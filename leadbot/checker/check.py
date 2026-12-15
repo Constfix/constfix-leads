@@ -7,8 +7,8 @@ import re
 import threading
 
 from ..db import norm_domain
-from . import apis, rules
-from .site import crawl
+from . import apis, corpname, rules
+from .site import crawl, fact_pages
 
 NOT_CORPORATE = "not confirmed corporate (PECR)"
 
@@ -109,7 +109,7 @@ def _check(ctx, firm, ev: dict) -> dict:
     for p in site.phones:
         if rules.suppressed_phone(db, p):
             raise Reject("phone number on do-not-contact / already-messaged list")
-    text = site.text
+    text = site.scan        # space between elements: 'LettingsRTM' / 'SE1 7PBTel' don't hide words (agent 12)
 
     # ---- fit: group-owned / chain, segment, competitor, area
     g = rules.group_or_chain(text)
@@ -246,8 +246,8 @@ def _corporate(ctx, firm, site, domain: str) -> dict:
                         "evidence": {"quote": quote, "url": url, "companies_house": rec["name"]}, "ch_name": rec["name"]}
             if rec:
                 why = f"Companies House {no} is {rec['status']} {rec['type']}"
-        if not stated:
-            raise Reject(f"{NOT_CORPORATE}: {why}")
+        if not stated:      # the number isn't an active company: the name may still be (agent 12)
+            return corpname.by_name(ctx, firm, site, out, f"{NOT_CORPORATE}: {why}")
     if stated:
         quote, url = stated[1]
         return {**out, "company_type": stated[0], "company_status": "active", "evidence": {"quote": quote, "url": url}}
@@ -258,21 +258,7 @@ def _corporate(ctx, firm, site, domain: str) -> dict:
     if not has_key:
         raise Reject(f"{NOT_CORPORATE}: no Companies House key")
     # no number on the site: exact name match, plus 'Name Ltd' on the site or the registered postcode on the site
-    try:
-        recs = [r for r in apis.ch_search(ctx, firm["name"]) if apis.is_corporate_record(r)
-                and rules.norm_name(r["name"]) == rules.norm_name(firm["name"])]
-    except apis.APIError as e:
-        raise Reject(f"{NOT_CORPORATE}: {e}, retry later")
-    low, flat = text.lower(), text.replace(" ", "").upper()
-    core = r"\W+".join(re.escape(w) for w in rules.norm_name(firm["name"]).split())
-    named = bool(core) and re.search(core + r"\W*(?:ltd|limited|llp|plc)\b", low)
-    good = [r for r in recs if named or (r["postcode"] and r["postcode"].replace(" ", "") in flat)]
-    if len(good) != 1:
-        raise Reject(NOT_CORPORATE + (": several Companies House matches" if len(good) > 1 else ""))
-    r = good[0]
-    return {**out, "company_no": r["number"], "company_type": r["type"], "company_status": "active", "strong": False,
-            "evidence": {"companies_house": r["name"], "match": "name + suffix on site" if named else "name + postcode"},
-            "ch_name": r["name"]}
+    return corpname.by_name(ctx, firm, site, out, NOT_CORPORATE)
 
 
 # ---------------------------------------------------------------- fact
@@ -281,7 +267,7 @@ def _verify_quote(site, quote: str, url: str | None):
     if len(q.split()) < 5:
         return None
     pages = sorted(site.pages, key=lambda p: p.url != url)
-    return next((p.url for p in pages if q in p.text), None)
+    return next((p.url for p in pages if rules.quote_in(q, p.text)), None)
 
 
 _PRONOUNS = re.compile(r"(?i)\b(we|we're|we've|our|ours|us|you|your|yours|i|my)\b")
@@ -313,7 +299,7 @@ def _fact(ctx, name: str, site, places) -> tuple[str, str, str] | None:
     short = short_firm(name)
     if getattr(ctx.llm, "available", False):
         try:
-            pages = "\n\n".join(f"PAGE {p.url}\n{p.text[:1800]}" for p in site.pages[:3])
+            pages = "\n\n".join(f"PAGE {p.url}\n{(p.body or p.text)[:1800]}" for p in fact_pages(site)[:3])
             d = ctx.llm.json(
                 "From this UK firm's own website text, pick ONE true, specific fact about the firm's business that a "
                 "repairs contractor could mention in a first email: e.g. how many blocks/homes/properties it manages, "
