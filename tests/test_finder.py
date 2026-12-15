@@ -24,7 +24,7 @@ def test_keyword_bank_seed_pick_stats_variants_retire(ctx):
     assert keywords.seed(ctx) == 0                                    # unchanged seeds: no-op
     db = ctx.db
     for src in ("brave", "places"):
-        assert db.one("SELECT 1 FROM keywords WHERE query='managing agent SE1' AND source=?", (src,))
+        assert db.one("SELECT 1 FROM keywords WHERE query='block management company SE1' AND source=?", (src,))
     assert not db.one("SELECT 1 FROM keywords WHERE query='housing co-operative SE1'")
     assert db.scalar("SELECT weight FROM keywords WHERE query='kitchen installer Croydon' AND source='brave'") == 0.0   # sellers off at start
     assert db.scalar("SELECT COUNT(*) FROM keywords WHERE segment='portals' AND source='places'") == 0
@@ -46,15 +46,17 @@ def test_keyword_bank_seed_pick_stats_variants_retire(ctx):
     assert (row["found"], row["verified"]) == (5, 2)            # only usable no-CAPTCHA form firms count (Ray)
     assert keywords.form_yield(ctx) == {"brave": 2}
     assert keywords.add_variants(ctx) >= 2
-    assert db.scalar("SELECT weight FROM keywords WHERE query='block managers Croydon' AND source='brave'") == 0.8
+    parent = db.scalar("SELECT weight FROM keywords WHERE query='block management company Croydon' AND source='brave'")
+    assert db.scalar("SELECT weight FROM keywords WHERE query='block managers Croydon' AND source='brave'") == \
+        round(parent * 0.8, 4)                                           # variants: 0.8 x parent (tunable v4 weights)
 
-    db.execute("UPDATE keywords SET runs=4 WHERE query IN ('managing agent SE2', ?)", (q,))
+    db.execute("UPDATE keywords SET runs=4 WHERE query IN ('managing agents for flats SE2', ?)", (q,))
     db.execute("INSERT INTO firms(name, domain, source, keyword, status) VALUES ('P','p.co.uk','places',"
-               "'managing agent SE2','found')")
+               "'managing agents for flats SE2','found')")
     keywords.retire(ctx)
     retired = {(r["query"], r["source"]) for r in db.all("SELECT query, source FROM keywords WHERE retired=1")}
-    assert ("managing agent SE2", "brave") in retired         # 4 runs, nothing verified
-    assert ("managing agent SE2", "places") not in retired    # a firm still waits for the checker
+    assert ("managing agents for flats SE2", "brave") in retired         # 4 runs, nothing verified
+    assert ("managing agents for flats SE2", "places") not in retired    # a firm still waits for the checker
     assert (q, "brave") not in retired                        # has verified firms
 
 
