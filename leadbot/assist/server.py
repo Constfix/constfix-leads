@@ -196,6 +196,8 @@ def make_handler(ctx, mgr=None, limiter=None):
                 if path == "/assist/worker/frame":
                     return self._json(200, mgr.worker_frame(dev, body))
                 return self._json(200, mgr.worker_result(dev, body))
+            except remote.BadRequest as e:
+                return self._json(400, {"error": str(e)})
             except AssistError as e:
                 return self._json(409, {"error": str(e)})
             except Exception as e:

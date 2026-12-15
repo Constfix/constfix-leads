@@ -202,7 +202,8 @@ class BaseSession:
     def public(self) -> dict:
         return {"sid": self.sid, "state": self.state, "msg": self.msg, "seq": self.seq, "firm": self.name,
                 "domain": self.domain, "captcha": self.captcha, "text_field": self.text_field, "what": self.what,
-                "where": self.where, "w": int(self.clip[2]) if self.clip else 0, "h": int(self.clip[3]) if self.clip else 0,
+                "where": self.where, "solved": getattr(self, "solved", None),
+                "w": int(self.clip[2]) if self.clip else 0, "h": int(self.clip[3]) if self.clip else 0,
                 "result": self.result, "idle_left": max(0, int(self.mgr.idle_s - (time.monotonic() - self.last)))}
 
     def rate_ok(self) -> bool:

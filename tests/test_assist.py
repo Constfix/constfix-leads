@@ -732,7 +732,7 @@ def test_worker_http_through_the_dashboard(web, api, actx):
     assert code == 200 and json.loads(body)["seq"] == 1
     code, h, png = call(web + f"/api/assist/shot?sid={sid}&seq=1", owner)
     assert code == 200 and h["Content-Type"] == "image/png" and png[:4] == b"\x89PNG"
-    assert post("result", {"job": sid, "status": "bogus"})[0] == 409
+    assert post("result", {"job": sid, "status": "bogus"})[0] == 400          # the worker falls back on 400
     t0 = time.monotonic()
     assert post("poll", {"wait": 1.5})[0] == 200 and time.monotonic() - t0 >= 1.2          # long-poll waits
     code, _, body = call(web + "/api/assist/devkey", owner, b"{}")
@@ -741,3 +741,100 @@ def test_worker_http_through_the_dashboard(web, api, actx):
     assert call(web + "/api/assist/where", owner, b'{"where":"server"}')[0] == 200 and core.get_where(actx) == "server"
     assert call(web + "/api/assist/devkeys_off", owner, b"{}")[0] == 200
     assert post("poll", {"wait": 0})[0] == 403                                             # revoked
+
+
+def test_home_worker_not_solved_keeps_the_form_open(actx):
+    """agent 15: the PC refuses Done until the CAPTCHA is solved and says 'not_solved' - nothing was clicked."""
+    fid = add_firm(actx, "https://a.test", "c", key="aaa")
+    mgr = Manager(actx)
+    mgr.worker_poll("dev1", {}, 0)
+    s = mgr.open(fid, where="pc")
+    mgr.worker_poll("dev1", {"jobs": [], "free": 3}, 1)                   # extra poll fields are fine
+    mgr.worker_frame("dev1", {"job": s.sid, "png": tiny_png(), "rect": {"x": 1}, "state": {"solved": False}})
+    assert s.public()["solved"] is False
+
+    def done_then(status, **extra):
+        t = threading.Thread(target=lambda: mgr.action(s.sid, "submit", timeout=8))
+        t.start()
+        time.sleep(0.3)
+        assert [a["op"] for a in mgr.worker_poll("dev1", {}, 2)["actions"]] == ["done"]
+        assert actx.db.scalar("SELECT status FROM messages WHERE id=?", (s.mid,)) == "sending"
+        r = mgr.worker_result("dev1", {"job": s.sid, "status": status, **extra})
+        t.join(5)
+        return r
+    r = done_then("not_solved", detail="not sent: Done was tapped before the CAPTCHA was solved")
+    assert r["state"] == "ready" and s.state == "ready" and "Finish the CAPTCHA" in s.msg
+    m = actx.db.one("SELECT * FROM messages WHERE id=?", (s.mid,))
+    assert m["status"] == "drafted" and m["sent_at"] is None                 # not a contact, nothing recorded
+    mgr.worker_frame("dev1", {"job": s.sid, "png": tiny_png(), "state": {"solved": True}})
+    r = done_then("sent", detail="thank-you text")
+    assert r["state"] == "done" and actx.db.scalar("SELECT status FROM messages WHERE id=?", (s.mid,)) == "sent"
+
+
+# ---------------------------------------------------------------- agent 15's real worker against this real server
+def _home_worker_module():
+    import importlib.util
+    import sys
+    path = Path(__file__).resolve().parent.parent / "homeworker" / "worker.py"
+    if not path.exists():
+        return None
+    spec = importlib.util.spec_from_file_location("cfw_worker_a14", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["cfw_worker_a14"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_real_home_worker_typed_captcha_end_to_end(web, api, actx, site, tmp_path, monkeypatch):
+    """homeworker/worker.py (agent 15) <-> dashboard proxy <-> assist API <-> RemoteSession, on a local text CAPTCHA:
+    the PC fills the form, Ray types the answer in the Mini App flow, Done -> exactly one POST -> recorded as sent."""
+    W = _home_worker_module()
+    if W is None:
+        pytest.skip("homeworker/worker.py not in this tree")
+    from playwright.sync_api import sync_playwright
+    monkeypatch.setenv("no_proxy", "127.0.0.1,localhost")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
+    _, mgr = api
+    fid = add_firm(actx, site, "text.html", key="texty")
+    key = core.new_device_key(actx, "test PC")
+    kw = {"headless": True, "viewport": W.VIEWPORT, "args": ["--no-proxy-server"]}
+    if os.environ.get("CHROME_PATH"):
+        kw["executable_path"] = os.environ["CHROME_PATH"]
+    with sync_playwright() as pw:
+        bctx = pw.chromium.launch_persistent_context(str(tmp_path / "profile"), **kw)
+        w = W.Worker(W.Api(web, key, "test-pc"), bctx, tmp_path)
+
+        def drive(cond, n=150):
+            for _ in range(n):
+                w.step(wait=0)
+                if cond():
+                    return True
+                time.sleep(0.05)
+            return False
+
+        w.step(wait=0)                                                  # the PC says hello: online
+        assert mgr.worker_online()
+        s = mgr.open(fid)                                               # Auto -> My PC
+        assert s.where == "pc"
+        assert drive(lambda: s.state == "ready"), s.public()
+        assert s.text_field and s.png[:4] == b"\x89PNG"
+        res = {}
+        t = threading.Thread(target=lambda: res.update(mgr.action(s.sid, "type", {"text": "K7PX2"})))
+        seq = s.seq
+        t.start()
+        assert drive(lambda: s.seq > seq)
+        t.join(15)
+        assert Site.posts == []                                         # nothing sent before Done
+        t = threading.Thread(target=lambda: res.update(mgr.action(s.sid, "submit", timeout=60)))
+        t.start()
+        assert drive(lambda: s.state in ("done", "failed", "closed"), n=300), s.public()
+        t.join(30)
+        bctx.close()
+    assert s.state == "done" and s.result["status"] == "sent", s.public()
+    assert len(Site.posts) == 1
+    post = Site.posts[0]
+    assert post["captcha_code"] == "K7PX2" and post["your-name"] == "Ray" and post["your-email"] == "sales@constfix.co.uk"
+    assert post.get("hp_website", "") == "" and "news" not in post
+    m = actx.db.one("SELECT * FROM messages WHERE firm_id=?", (fid,))
+    assert m["status"] == "sent" and m["variant"] == "assist"
+    assert json.loads(actx.db.scalar("SELECT data FROM events WHERE type='form_sent' AND firm_id=?", (fid,)))["where"] == "pc"

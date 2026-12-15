@@ -158,6 +158,7 @@ th{color:var(--hint);font-weight:600;font-size:12px}td.n{text-align:right;font-v
       placeholder="Type the characters / answer"><button id="send" style="flex:0 0 auto">Type</button></div>
     <div class="bar"><button id="bs">⌫</button><button id="rf">🔄 New picture</button><button id="cl">✖ Close</button></div>
     <div class="bar"><button id="done" class="ok">✅ Done — submit</button></div>
+    <div id="dhint" class="sub" hidden>Your PC says the CAPTCHA isn't solved yet.</div>
   </div>
 </div>
 <script src="/assist.js"></script>
@@ -251,6 +252,7 @@ function render(s) {
   for (const id of ["#done", "#send", "#bs", "#rf", "#txt"]) $(id).disabled = s.state !== "ready" || busy;
   $("#txt").placeholder = s.text_field ? "Type the characters / answer" : "Answer (tap its box first)";
   $("#pic").hidden = fin || !s.seq;
+  $("#dhint").hidden = !(s.state === "ready" && s.where === "pc" && s.solved === false);
   if (s.state === "ready" && s.seq !== seq) pic();
   if (fin) { clearInterval(poll); $("#cl").textContent = "Next form"; } else $("#cl").textContent = "✖ Close";
 }

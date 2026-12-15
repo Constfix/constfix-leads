@@ -175,6 +175,7 @@ The answers:
 |---|---|---|
 | 200 | OK | Carry on |
 | 403 | Bad or removed key | Stop and ask Ray for a new key |
+| 400 | Malformed request (for example an unknown `status`) | Fall back (agent 15's worker uses `closed`) |
 | 409 | Refused, with `{"error": "..."}` (not your job, job closed, bad picture, already recorded) | Drop the job |
 | 413 | Body too big | Send a smaller picture |
 | 429 | Slow down | Wait, then retry |
@@ -187,14 +188,15 @@ The worker should call from a normal HTTPS client. No CORS headers are sent.
 The worker calls this in a loop.
 
 ```json
-→ {"wait": 20, "worker": {"name": "Ray-PC", "version": "1.0"}}
+→ {"wait": 20, "worker": {"name": "Ray-PC", "version": "1.0"}, "jobs": ["<open job ids>"], "free": 2}
 ← {"job": null | JOB, "actions": [ACTION, ...], "server_time": 1765800000}
 ```
 
 - `wait` is 0–20 s. The answer comes as soon as something is waiting, otherwise after `wait`.
 - Polling keeps the worker **online**. It counts as online for 45 s after the last poll; Auto uses My PC while it
   is online.
-- A device gets one job at a time. A new job is offered only when its previous one has finished.
+- A device gets one job at a time. A new job is offered only when its previous one has finished. `jobs` and
+  `free` are accepted; jobs filled in advance are a possible later addition.
 
 JOB fields:
 
@@ -243,6 +245,8 @@ After every `tap`, `type`, `key` and `refresh`, send a `frame`.
 - `seq` is this frame's number. Taps refer to it as `frame`.
 - `ack` is the last action number you carried out.
 - `text_field` is true if the CAPTCHA has a box to type into.
+- Optional extras: `rect` is ignored. From `state`, only `solved` (a bool) is used: when it is false, the Mini App
+  shows "Your PC says the CAPTCHA isn't solved yet" under Done.
 
 ### 3. `result`: how it ended
 
@@ -258,6 +262,7 @@ After every `tap`, `type`, `key` and `refresh`, send a `frame`.
 | `skipped` | The form couldn't be done: no form, site blocked, a required field we can't fill honestly, multi-step… | Not offered again today |
 | `no_captcha` | The form has no CAPTCHA any more | Nothing is sent; the forms lane picks it up |
 | `closed` | The worker gave up without sending | The session closes |
+| `not_solved` | **Not final.** The PC refused a `done` because the CAPTCHA isn't solved, so nothing was clicked | The message goes back from `sending`, the session returns to `ready` with the detail for Ray, and he can tap Done again. A send without Done is never possible. |
 
 The optional `screenshot` is the after-picture of the form page. It is stored under
 `<data>/screenshots/forms/<day>/` and shown as proof. A second `result` for a job gets 409.
@@ -362,6 +367,9 @@ No compose change is needed:
   - The whole home-worker protocol: job contents, frames, taps, Done, the result and screenshot, Done never
     delivered, no answer after Done, sent without Done, no_captcha, close, dry run, long-poll, and HTTP limits.
   - Per-kind pass rates.
+- **Integration test:** agent 15's real `homeworker/worker.py` against this real server, through the dashboard
+  proxy, on a local text CAPTCHA. The PC fills the form, Ray types the answer, then Done gives exactly one POST,
+  recorded as sent with `where` = pc.
 - **`tests/test_assist_patch.py`** checks, on a patched copy:
   - all three patches apply;
   - the real `send_gate` clears a CAPTCHA form only with `assist=True` and still blocks suppression, PECR,

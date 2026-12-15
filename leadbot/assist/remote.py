@@ -27,7 +27,11 @@ DONE_DELIVER_S = 45    # "Done" must reach the worker within this; if not, nothi
 RESULT_S = 150         # after the worker took "Done": no answer -> probably sent (like a forms-lane crash after the click)
 MAX_WAIT_S = 20        # long-poll
 SUBMIT_WAIT_S = 25     # Ray's Done waits this long for the PC's answer (the screen keeps polling after)
-RESULTS = ("sent", "unconfirmed", "failed", "skipped", "closed", "no_captcha")
+RESULTS = ("sent", "unconfirmed", "failed", "skipped", "closed", "no_captcha", "not_solved")   # not_solved: not final
+
+
+class BadRequest(AssistError):
+    """A malformed worker request (HTTP 400)."""
 RULES = [
     "Open form_url in a fresh window; stay on allowed_hosts until Done (never follow links off the site).",
     "Fill only the fields described: identity values exactly as given, the message (use message_fits[N] when a box "
@@ -60,6 +64,7 @@ class RemoteSession(BaseSession):
         self.done_taken_at: float | None = None
         self.taken_at: float | None = None
         self.recorded = False
+        self.solved: bool | None = None   # the worker's view of the last frame (state.solved); None = not said
 
     # ---------------------------------------------------------------- set-up (in Manager.open, outside its lock)
     def begin(self) -> None:
@@ -209,10 +214,11 @@ class RemoteSession(BaseSession):
         return self.public()
 
     # ---------------------------------------------------------------- what the worker reports
-    def on_frame(self, png: bytes, ack: int, text_field: bool, note: str) -> int:
+    def on_frame(self, png: bytes, ack: int, text_field: bool, note: str, solved: bool | None = None) -> int:
         w, h = core.png_size(png)
         with self.mgr.changed:
             self.png, self.clip, self.text_field = png, (0, 0, w, h), bool(text_field)
+            self.solved = solved
             self.acked = max(self.acked, int(ack or 0))
             self.seq += 1
             if self.state == "loading":
@@ -233,6 +239,16 @@ class RemoteSession(BaseSession):
         with self.mgr.changed:
             if self.recorded or self.state in TERMINAL:
                 raise AssistError("already recorded")
+            if status == "not_solved":                                # the PC refused Done: nothing was clicked
+                if self.state == "submitting":
+                    core.unmark_sending(ctx, self.mid)
+                    self.done_n = self.done_at = self.done_taken_at = None
+                    self.state = "ready"
+                    self.last = time.monotonic()
+                self.msg = (f"Not sent: {detail.removeprefix('not sent: ') or 'the CAPTCHA is not solved yet'}. "
+                            "Finish the CAPTCHA, then tap Done again.")
+                self.mgr.changed.notify_all()
+                return {"ok": True, "state": self.state}
             if status in ("sent", "unconfirmed", "failed"):
                 self.recorded = True
                 if self.done_n is None or self.delivered < self.done_n:
@@ -363,14 +379,16 @@ def frame(mgr, device: str, body: dict) -> dict:
         ack = 0
     note = str(body.get("note") or "")[:120]
     note = "".join(ch for ch in note if ch.isprintable())
-    return {"ok": True, "seq": s.on_frame(png, ack, bool(body.get("text_field")), note)}
+    st = body.get("state") if isinstance(body.get("state"), dict) else {}
+    solved = st.get("solved") if isinstance(st.get("solved"), bool) else None
+    return {"ok": True, "seq": s.on_frame(png, ack, bool(body.get("text_field")), note, solved)}
 
 
 def result(mgr, device: str, body: dict) -> dict:
     s = _owned(mgr, device, body.get("job"))
     status = body.get("status")
     if status not in RESULTS:
-        raise AssistError(f"status must be one of {', '.join(RESULTS)}")
+        raise BadRequest(f"status must be one of {', '.join(RESULTS)}")
     detail = "".join(ch for ch in str(body.get("detail") or "")[:200] if ch.isprintable())
     proof = "".join(ch for ch in str(body.get("proof_text") or "")[:500] if ch.isprintable() or ch == "\n")
     after = None
