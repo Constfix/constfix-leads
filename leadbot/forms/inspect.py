@@ -111,7 +111,8 @@ RESIDENT_FIELD = re.compile(r"\b(?:flat|apartment|unit)\s*(?:no\.?|number|#)?\b|
 CAREERS = re.compile(r"careers?\b|vacanc|job\s+application|apply\s+for\s+(?:this|a|the)\s+(?:job|position|role)|"
                      r"\bcv\b|curriculum\s+vitae|r[ée]sum[ée]", re.I)
 ROLES = [  # checked in order against label + name + id + placeholder + autocomplete
-    ("email", r"e-?mail"), ("phone", r"phone|\btel\b|mobile|contact\s*(?:no|number)"),
+    ("email", r"e-?mail"),
+    ("phone", r"phone|\btel(?:e|ephone)?\b|\btel\.|\bmob(?:ile)?\b|mobile|contact\s*(?:no|number|tel)"),
     ("website", r"website|web\s*site|\burl\b|web\s*address"),
     ("company", r"compan|organi[sz]ation|business\s+name|\bbusiness\b|\bfirm\b|employer"),
     ("first_name", r"first[\s_-]?name|\bfname|given|forename"), ("last_name", r"last[\s_-]?name|\blname|surname|family[\s_-]?name"),
@@ -140,11 +141,48 @@ UNFIT = re.compile(r"report\s+(?:a\s+)?(?:repair|fault|defect|issue|problem)|rep
 TEXT_TYPES = {"text", "email", "tel", "url", "search", "textarea", "", "input"}
 
 
+# Split-name boxes often carry only a bare sub-label ('First' / 'Last', Gravity Forms renders 'First First'):
+# judge the label's own words, after dropping filler, before the general patterns.
+_FILLER = {"your", "required", "please", "enter", "the", "a"}
+_FIRST_WORDS, _FIRST_NEED = {"first", "forename", "forenames", "given", "name", "names"}, {"first", "forename", "forenames", "given"}
+_LAST_WORDS, _LAST_NEED = {"last", "surname", "family", "name", "names"}, {"last", "surname", "family"}
+# Spam traps: never filled, never counted as a required field we couldn't answer.
+HONEYPOT = re.compile(r"validation\s+purposes|leave\s+(?:this|it)\s+(?:field\s+)?(?:blank|empty)|"
+                      r"\b(?:do\s+not|don'?t)\s+fill\b|if\s+you\s+are\s+(?:a\s+)?human|humans?\s+(?:should|must)\s+leave|"
+                      r"\bhoneypot\b|\bhp[_-]?field\b", re.I)
+
+
+def _name_part(f: dict) -> str | None:
+    words = [w for w in re.findall(r"[a-z]+", (f["label"] or f["ph"] or "").lower()) if w not in _FILLER]
+    if not words or len(words) > 4:
+        return None
+    if set(words) <= _FIRST_WORDS and set(words) & _FIRST_NEED:
+        return "first_name"
+    if set(words) <= _LAST_WORDS and set(words) & _LAST_NEED:
+        return "last_name"
+    return None
+
+
+def is_honeypot(f: dict) -> bool:
+    return bool(f.get("hp")) or bool(HONEYPOT.search(" ".join((f.get("label") or "", f.get("name") or "",
+                                                                  f.get("id") or "", f.get("note") or ""))))
+
+
 def _role(f: dict) -> str:
     if f["type"] == "email":
         return "email"
     if f["type"] == "tel":
         return "phone"
+    ac = (f.get("ac") or "").lower()
+    if re.search(r"\bgiven-name\b", ac):
+        return "first_name"
+    if re.search(r"\bfamily-name\b", ac):
+        return "last_name"
+    if re.search(r"\btel\b", ac):
+        return "phone"
+    part = _name_part(f)
+    if part:
+        return part
     key = " ".join((f["label"], f["name"], f["id"], f["ph"], f["ac"])).lower()
     for role, pat in ROLES:
         if re.search(pat, key):
@@ -318,7 +356,7 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
 
     for f in form["fields"]:
         t = f["type"]
-        if t in ("hidden", "submit", "button", "image", "reset") or not f["vis"]:
+        if t in ("hidden", "submit", "button", "image", "reset") or not f["vis"] or is_honeypot(f):
             continue                                   # honeypots, hidden fields and later steps stay untouched
         label = f["label"] or f["ph"] or f["name"]
         key = " ".join((f["label"], f["name"], f["id"], f["ph"], f["group"])).lower()
