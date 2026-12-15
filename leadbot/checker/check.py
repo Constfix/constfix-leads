@@ -137,8 +137,10 @@ def _check(ctx, firm, ev: dict) -> dict:
     if g:
         raise Reject(g)
     segment, firm_type, seg_score, comp = rules.classify(site.strong, text)
+    ev["segment_by"] = "rules" if segment else "none"
     if segment is None and getattr(ctx.llm, "available", False):
-        segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp)
+        segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp, firm_id=firm["id"])
+        ev["segment_by"] = "ai" if segment else "ai: none"
     # The firm's own website must show it is one of our target types (the finder's guess is not enough).
     firm_type = firm_type or firm["firm_type"]
     ev.update(segment=segment, finder_segment=firm["segment"], segment_score=seg_score, competitor_score=comp)
@@ -236,7 +238,13 @@ def _portal(ctx, firm) -> None:
     raise Reject("council / large housing association: supplier portal only, listed for Ray")
 
 
-def _llm_segment(ctx, name, site, comp):
+SEGMENT_AI_FAILED = "segment check failed (AI error), retry later"
+
+
+def _llm_segment(ctx, name, site, comp, firm_id=None):
+    """The AI's segment for a site the keyword rules couldn't place. IMP1 16 Dec (live 15 Dec: 918 paid segment calls,
+    only ~20 firms verified by the AI, 862 'no target segment fit' rejects): an AI error used to be swallowed and
+    became a 'no target segment fit' reject. Now it's logged and the firm is retried later (RETRYABLE)."""
     segs = ctx.tunables.get("segments", default={}) or {}
     try:
         d = ctx.llm.json(
@@ -244,8 +252,14 @@ def _llm_segment(ctx, name, site, comp):
             + json.dumps({k: v.get("types", []) for k, v in segs.items()})
             + '. Return {"segment": "<segment key or none>", "firm_type": "<short>", "repair_contractor": true|false}.',
             f"Firm: {name}\nHome page: {site.strong}\n\n{site.text[:4000]}", max_tokens=250, purpose="checker:segment")
-    except Exception:
-        return None, None, comp
+    except Exception as e:
+        try:
+            ctx.db.log_event("segment_llm_error", firm_id, "checker", {"error": str(e)[:200] or type(e).__name__})
+        except Exception:
+            pass
+        raise Reject(SEGMENT_AI_FAILED)
+    if not isinstance(d, dict):
+        raise Reject(SEGMENT_AI_FAILED)
     seg = d.get("segment") if d.get("segment") in segs else None
     return seg, (d.get("firm_type") or None) if seg else None, comp + (10 if d.get("repair_contractor") else 0)
 

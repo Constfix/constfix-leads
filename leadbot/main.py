@@ -361,6 +361,11 @@ def job_hygiene(ctx):
         rescue_daily(ctx)
     except Exception as e:
         log.warning("rescue daily batch failed: %s", type(e).__name__)
+    try:
+        from .checker.segment_rescue import daily as segment_rescue_daily    # IMP1: AI-segment false rejects
+        segment_rescue_daily(ctx)
+    except Exception as e:
+        log.warning("segment rescue batch failed: %s", type(e).__name__)
 
 
 def job_deliverability(ctx):
@@ -436,7 +441,7 @@ def _quiet_http_logs() -> None:
 
 
 PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chance", "finder.doctor", "forms.submit",
-             "forms.inspect", "forms.captcha", "forms.proof", "forms.tracking", "forms.ack_predict", "checker.check", "checker.legal", "checker.rescue",
+             "forms.inspect", "forms.captcha", "forms.proof", "forms.tracking", "forms.ack_predict", "checker.check", "checker.legal", "checker.rescue", "checker.segment_rescue",
              "checker.recheck", "outreach_mail.sender",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
@@ -489,6 +494,13 @@ def run():
             log.info("rescue requeue: %s no-fact + %s PECR rejects back to the checker", res["fact"], res["pecr"])
     except Exception:
         log.exception("rescue requeue failed")
+    try:        # IMP1 16 Dec: firms rejected as 'no target segment fit' while the AI segment check was failing
+        from .checker.segment_rescue import daily as segment_rescue_daily
+        res = segment_rescue_daily(ctx)
+        if res:
+            log.info("segment rescue: %s back to the checker, %s left", res["requeued"], res["left"])
+    except Exception:
+        log.exception("segment rescue failed")
     if ctx.settings.telegram_token:
         notifier = TelegramNotifier(ctx.settings.telegram_token, ctx.db)
         ctx.notifier = notifier
