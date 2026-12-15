@@ -313,7 +313,36 @@ def costs(c, limits, now: datetime, dry_run: bool) -> dict:
             "paid_usd": round(paid, 2), "paid_cap_usd": float(_lim(limits, "budget", "default_monthly_usd", default=0))}
 
 
-SECTIONS = {"today": today, "forms_by_day": forms_by_day, "spam": spam_check, "success": success,
+def deliverability(c, limits, now: datetime, dry_run: bool) -> dict:
+    """The daily DNS/blocklist check (leadbot/deliverability.py, kv 'deliverability_last') + 14 days of spam checks."""
+    import json
+    raw = _kv(c, "deliverability_last")
+    try:
+        res = json.loads(raw) if raw else None
+    except ValueError:
+        res = None
+    start = now.date() - timedelta(days=13)
+    per: dict[date, Counter] = defaultdict(Counter)
+    for r in c.execute("SELECT result, sent_at FROM placement_tests WHERE sent_at>=?", (day_bounds(start)[0],)):
+        d = uk_day(r["sent_at"])
+        if d:
+            per[d][r["result"] if r["result"] in ("inbox", "spam") else "other"] += 1
+    days = [{"day": (start + timedelta(days=i)).strftime("%d %b"), "dow": (start + timedelta(days=i)).strftime("%a")[:2],
+             **{k: per[start + timedelta(days=i)][k] for k in ("inbox", "spam", "other")}} for i in range(14)]
+    out = {"days": days, "inbox_14d": sum(d["inbox"] for d in days), "spam_14d": sum(d["spam"] for d in days)}
+    if not res:
+        return {**out, "checked": None}
+    checks = [{"name": n.upper(), "status": res.get(n, {}).get("status", "unknown"),
+               "note": res.get(n, {}).get("note", ""), "fix": res.get(n, {}).get("fix", "")}
+              for n in ("spf", "dkim", "dmarc", "mx")]
+    bl = [{"name": b.get("name"), "target": b.get("target"), "result": b.get("result", "unknown")}
+          for b in res.get("blocklists", [])]
+    return {**out, "checked": uk_time(res.get("checked_at")), "domain": res.get("domain"),
+            "overall": res.get("overall", "unknown"), "checks": checks, "blocklists": bl,
+            "problems": [{"text": p.get("text"), "fix": p.get("fix")} for p in res.get("problems", [])]}
+
+
+SECTIONS = {"today": today, "forms_by_day": forms_by_day, "spam": spam_check, "deliverability": deliverability, "success": success,
             "pipeline": pipeline, "leads": leads, "rotation": rotation, "costs": costs}
 
 
