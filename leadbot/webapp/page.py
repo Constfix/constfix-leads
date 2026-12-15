@@ -246,6 +246,24 @@ function tendersCard() {
   return h;
 }
 
+function registrationsCard() {
+  const R = D.registrations; if (!R) return "";
+  if (R.error) return card("Supplier registrations", `<span class="err">${esc(R.error)}</span>`);
+  const c = R.counts || {}, sent = (c.sent || 0) + (c.unconfirmed || 0), wait = (c.waiting_ray || 0) + (c.prepared || 0);
+  let h = `<div class="grid">` + card("Sent by the bot", `<div class="big">${+sent}</div><div class="sub">supplier forms</div>`)
+        + card("Waiting for you", `<div class="big">${+wait}</div><div class="sub">${+(c.found || 0)} found, not started</div>`) + `</div>`;
+  const pl = R.profile_left || [];
+  h += card("Company profile", pl.length ? `<div class="sub">${pl.length} of ${+R.profile_total} questions left. Send /profile to the bot to answer them (once).</div>`
+      + pl.slice(0, 4).map(q => `<div class="sub">• ${esc(q)}</div>`).join("")
+      : `<div class="sub">All answered. Forms use it automatically. Bank details, UTR and passwords are never stored: you type those yourself.</div>`);
+  const w = (R.waiting || []).map(x => `<div class="lead"><b>${link(x.url, x.firm)}</b><span class="sub">#${+x.id} ${esc(x.why)}</span>${(x.left || []).length
+      ? `<p>You fill: ${(x.left || []).map(esc).join(", ")}</p>` : ""}</div>`).join("");
+  if (w) h += card("Supplier forms waiting for you", w + `<div class="sub">Done one? Send /reg_done &lt;#&gt; to the bot.</div>`);
+  const s = (R.sent || []).map(x => `<div class="lead"><b>${esc(x.firm)}</b><span class="sub">${x.confirmed ? "✅" : "🟡 no thank-you"} ${esc(x.when)}</span></div>`).join("");
+  if (s) h += card("Supplier forms sent", s);
+  return h;
+}
+
 function blockersCard() {
   const B = D.blockers; if (!B) return "";
   if (B.error) return card("What's stopping forms", `<span class="err">${esc(B.error)}</span>`);
@@ -266,7 +284,7 @@ function vLeads() {
   const q = (L.queue || []).map(x => `<div class="lead"><b>${esc(kinds[x.kind] || x.kind)}</b>
       <span class="sub">${esc(x.when)}</span><p>${link(x.url, x.title)}</p></div>`).join("") || `<div class="sub">Nothing waiting for you.</div>`;
   const cnt = Object.entries(L.queue_counts || {}).map(([k, v]) => `${esc(kinds[k] || k)}: ${v}`).join(" · ");
-  return warmCard() + tendersCard() + card("Latest replies", rep) + card(`Waiting for you${cnt ? " (" + cnt + ")" : ""}`, q);
+  return warmCard() + tendersCard() + registrationsCard() + card("Latest replies", rep) + card(`Waiting for you${cnt ? " (" + cnt + ")" : ""}`, q);
 }
 
 function placementChart(days) {

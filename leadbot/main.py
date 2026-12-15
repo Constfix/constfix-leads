@@ -240,6 +240,18 @@ def job_portals(ctx):
     run_monthly(ctx)
 
 
+def job_registrations_find(ctx):
+    from .registrations.discover import run
+    run(ctx, limit=40)
+
+
+def job_registrations(ctx):
+    if ctx.forms_paused:
+        return
+    from .registrations.run import run
+    run(ctx)
+
+
 def job_warm(ctx):
     from .warm import run
     run(ctx)
@@ -310,6 +322,8 @@ def jobs() -> list[Job]:
         Job("ray_sync", job_ray_sync, every=timedelta(hours=2), pausable=False),
         Job("warm", job_warm, every=timedelta(minutes=30), when=_in_window),
         Job("portals", job_portals, at="07:20"),
+        Job("registrations_find", job_registrations_find, every=timedelta(hours=4), when=_in_window, lane="find"),
+        Job("registrations", job_registrations, every=timedelta(minutes=30), when=_in_window, lane="forms"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),

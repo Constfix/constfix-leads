@@ -1,0 +1,51 @@
+# ConstFix company profile for contractor / supplier registration forms (agent 7, 15 Dec 2026).
+# Only facts from Ray's own documents and docs/MEMORY.md. Every answer says where it came from.
+# Ray's answers to the /profile questionnaire are stored in the bot's database and override these.
+#
+# NEVER STORED, NEVER TYPED BY THE BOT (agreed with Ray): bank account numbers, sort codes, IBAN/BIC, UTR,
+# passwords, National Insurance / passport / driving-licence numbers, dates of birth. Forms that need any of
+# these (as required boxes), account sign-ups and legal declarations are left for Ray to finish himself.
+version: 1
+fields:
+  company_name: {value: "ConstFix Ltd", source: "Companies House / insurance certificate"}
+  company_number: {value: "12550743", source: "Companies House (CONSTFIX LTD, 12550743); never 07618138 (wrong on the SafeContractor certificate)"}
+  company_type: {value: "Private limited company", source: "Companies House"}
+  registered_in: {value: "England and Wales", source: "email signature / Companies House"}
+  address_line1: {value: "71-75 Shelton Street", source: "registered office (docs/MEMORY.md, insurance certificate)"}
+  town: {value: "London", source: "registered office"}
+  postcode: {value: "WC2H 9JQ", source: "registered office"}
+  country: {value: "United Kingdom", source: "registered office"}
+  website: {value: "https://constfix.co.uk", source: "docs/MEMORY.md"}
+  contact_first_name: {value: "Ray", source: "outreach identity (config/limits.yaml)"}
+  contact_last_name: {value: "Tsatiashvili", source: "outreach identity (config/limits.yaml)"}
+  contact_role: {value: "Manager", source: "docs/MEMORY.md"}
+  contact_email: {value: "sales@constfix.co.uk", source: "Ray's outreach email (never info@)"}
+  contact_phone: {value: "020 3290 8568", source: "Ray's outreach line (never 020 8144 8113)"}
+  accounts_email: {value: "accounts@constfix.co.uk", source: "info@ registration email, 18 Nov 2026"}
+  director: {value: "Giorgi Tsatiashvili", source: "Companies House officer / docs/MEMORY.md"}
+  hs_contact: {value: "Sulkhan Bordzger, Senior Manager (H&S and finance contact)", source: "docs/MEMORY.md"}
+  team: {value: "30+ tradespeople behind a lead team of 5", source: "docs/MEMORY.md"}
+  insurer: {value: "Zurich Insurance Co Ltd (Zurich Tradesman Insurance)", source: "insurance certificate 22/06/2026"}
+  insurance_policy: {value: "GQ638300/205632", source: "insurance certificate 22/06/2026"}
+  insurance_start: {value: "2026-07-05", source: "insurance certificate"}
+  insurance_expiry: {value: "2027-07-04", source: "insurance certificate"}
+  public_liability: {value: "5000000", source: "insurance certificate: £5,000,000 any one incident"}
+  employers_liability: {value: "10000000", source: "insurance certificate: £10,000,000 any one incident"}
+  professional_indemnity: {value: "100000", source: "insurance certificate: £100,000 aggregate"}
+  chas_number: {value: "CHAS-29025871", source: "CHAS certificate (SSIP Deem to Satisfy)"}
+  chas_expiry: {value: "2027-04-01", source: "CHAS certificate"}
+  safecontractor_number: {value: "UP0952", source: "SafeContractor certificate"}
+  safecontractor_expiry: {value: "2027-04-01", source: "SafeContractor certificate"}
+  waste_licence: {value: "CBDU545021", source: "upper-tier waste carrier, broker and dealer (docs/MEMORY.md)"}
+  call_out: {value: "£120 + VAT call-out; every job quoted before work starts", source: "docs/MEMORY.md (the only price we give)"}
+  warranty: {value: "12 months on every job", source: "docs/MEMORY.md"}
+  emergency: {value: "24/7 emergency call-out, including Christmas and bank holidays", source: "capability statement"}
+  areas: {value: "London and the towns within about an hour of it: all London boroughs plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and Bedfordshire", source: "docs/MEMORY.md / capability statement"}
+  clients: {value: "Urang, Crabtree, IPM, Rendall & Rittner", source: "docs/MEMORY.md (clients we may name)"}
+# Documents the bot may attach (shipped in the image under docs/company/).
+documents:
+  insurance: {file: "insurance_certificate_2026-27.pdf", label: "Insurance certificate 2026-27"}
+  chas: {file: "chas_certificate.pdf", label: "CHAS certificate"}
+  capability: {file: "capability_statement.pdf", label: "Capability statement"}
+  # Not attached until SafeContractor reissues it: it prints the wrong company number (07618138).
+  safecontractor: {file: "safecontractor_certificate.pdf", label: "SafeContractor certificate", attach: false}

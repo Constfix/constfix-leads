@@ -260,7 +260,8 @@ def form_blockers(conn, limits, now: datetime, dry_run: bool) -> dict:
     return {"rows": rows, "attempted_day": out["day"]["attempted"], "attempted_week": out["week"]["attempted"]}
 
 
-CARDS = {"warm": warm_leads, "tenders": tenders_portals, "blockers": form_blockers}
+from .registrations_card import safe_card as registrations   # noqa: E402  (agent 7)
+CARDS = {"warm": warm_leads, "tenders": tenders_portals, "blockers": form_blockers, "registrations": registrations}
 
 
 def all_cards(conn, limits, now: datetime, dry_run: bool) -> dict:
