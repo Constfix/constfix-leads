@@ -223,6 +223,10 @@ class BaseSession:
                                    "abandoned" if reason == "closed by Ray" else "skipped")
         if state != "done":
             core.close_message(self.ctx, self.mid, reason)
+        try:
+            core.release(self.ctx, self.firm_id, self.sid)
+        except Exception:
+            pass
         if tried_days is not None:
             core.mark_tried(self.ctx, self.firm_id, tried_days)
         try:
@@ -449,7 +453,11 @@ class ServerSession(BaseSession):
             ctx.db.execute("UPDATE messages SET screenshot_path=? WHERE id=?", (self.filled_shot, mid))
             if wd.fired:
                 raise TimeoutError("site hung")
-        self._snap(scroll=True)
+        try:
+            self._snap(scroll=True)
+        except AssistError:          # live 15 Dec: some CAPTCHAs only appear when sending - skip fast, say why
+            return self._skip("the CAPTCHA doesn't show on the page until you send, so there's no picture: "
+                              "do this one in Edge", days=1)
         self.state, self.msg = "ready", "Solve the CAPTCHA in the picture, then tap ✅ Done — submit."
         self.opened = True
         ctx.db.log_event("assist_open", fid, "assist", {"sid": self.sid[:6], "message_id": mid, "via": self.via,
@@ -541,7 +549,11 @@ class ServerSession(BaseSession):
                                "tickbox": "That's not the CAPTCHA's tick box: I never tick other boxes.",
                                "select": "Only the CAPTCHA can be tapped."}.get(where, "Nothing to tap there."))
         self.page.mouse.click(px, py)
-        self.page.wait_for_timeout(900)
+        self.page.wait_for_timeout(700)
+        try:                                             # picture puzzles load their images after the tap
+            self.page.wait_for_load_state("networkidle", timeout=2500)
+        except Exception:
+            pass
         self._snap()
         return self.public()
 
@@ -684,8 +696,10 @@ class Manager:
         return max(live)[1] if live else None
 
     def resolve_where(self, where: str | None) -> str:
+        """Where a picture-flow form opens. 'extension' (Ray's Edge, the default) has no picture flow here: if Ray
+        opens one on his phone anyway, it runs like 'auto'."""
         where = where if where in ("auto", "server", "pc") else core.get_where(self.ctx)
-        if where == "auto":
+        if where in ("auto", "extension"):
             return "pc" if self.worker_online() else "server"
         return where
 
@@ -717,6 +731,8 @@ class Manager:
                 s = RemoteSession(self, firm_id, via)
             else:
                 s = ServerSession(self, firm_id, via)
+            if not core.claim(ctx, int(firm_id), f"{where}:{s.sid}", s.sid, seconds=int(self.max_s) + 60):
+                raise AssistError("That form is being done in Edge right now.")
             self.sessions[s.sid] = s
         s.begin()
         return s

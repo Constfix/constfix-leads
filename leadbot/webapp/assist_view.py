@@ -21,7 +21,9 @@ MAX_BIG_BODY = 2_200_000                      # a home-worker frame / result: PN
 OPS_GET = {"list", "state", "shot"}
 OPS_POST = {"open", "tap", "type", "key", "refresh", "submit", "close", "where", "devkey", "devkeys_off"}
 # Ray's home worker (agent 15): no Telegram sign-in there; the bot checks its device key (X-Assist-Key)
-OPS_WORKER = {"worker/poll": MAX_BODY, "worker/frame": MAX_BIG_BODY, "worker/result": MAX_BIG_BODY}
+OPS_WORKER = {"worker/poll": MAX_BODY, "worker/frame": MAX_BIG_BODY, "worker/result": MAX_BIG_BODY,
+              # Ray's Edge extension (agent 15): same device key
+              "ext/next": MAX_BODY, "ext/result": 1_200_000, "ext/skip": MAX_BODY}
 QUERY_OK = re.compile(r"(?:sid=[A-Za-z0-9_-]{16,40})?(?:&?seq=\d{1,9})?")
 
 
@@ -72,6 +74,12 @@ def handle(h, cfg) -> bool:
             h._json(413, {"error": "Too big."})
             return True
         _proxy(h, cfg, "POST", op, "", h.rfile.read(n) if n else b"{}")
+        return True
+    if h.command in ("GET", "HEAD") and op == "ext/summary":    # device key, checked by the bot
+        if u.query:
+            h._json(400, {"error": "Bad request."})
+            return True
+        _proxy(h, cfg, "GET", op)
         return True
     if h.command == "GET" and op in OPS_GET:
         if not h._authed():
@@ -136,7 +144,7 @@ th{color:var(--hint);font-weight:600;font-size:12px}td.n{text-align:right;font-v
 <div id="top" class="sub">Loading…</div>
 <div id="where" class="card" hidden>
   <div class="row" style="padding-top:0"><b>Where to run</b><span id="wstat" class="sub"></span></div>
-  <div class="seg"><button data-w="auto">Auto</button><button data-w="server">Server</button><button data-w="pc">My PC</button></div>
+  <div class="seg"><button data-w="extension">Edge</button><button data-w="auto">Auto</button><button data-w="server">Server</button><button data-w="pc">My PC</button></div>
   <div id="whint" class="sub" style="margin-top:6px"></div>
 </div>
 <div id="list"></div>
@@ -182,12 +190,14 @@ function say(t, cls) { const m = $("#msg"); m.textContent = t || ""; m.className
 function el(tag, txt, cls) { const e = document.createElement(tag); if (txt !== undefined) e.textContent = txt; if (cls) e.className = cls; return e; }
 
 let where = "auto";
-const WN = {server: "Server", pc: "My PC"};
+const WN = {server: "Server", pc: "My PC", extension: "Edge"};
 function lists(show) { for (const id of ["#where", "#list", "#rates", "#pc"]) $(id).hidden = !show; }
 function drawWhere(j) {
   where = j.where; $("#wstat").textContent = j.worker.online ? `My PC online${j.worker.name ? " (" + j.worker.name + ")" : ""}` : "My PC offline";
   for (const b of document.querySelectorAll(".seg button")) b.className = b.dataset.w === where ? "on" : "";
-  $("#whint").textContent = `Forms open on: ${WN[j.runs_on]}` + (where === "auto" ? " (My PC when it's online)" : "");
+  $("#whint").textContent = where === "extension"
+    ? "Do them in Edge on your laptop: press Start in the ConstFix helper. Pick Auto, Server or My PC to solve pictures here instead."
+    : `Picture backup: forms open on ${WN[j.runs_on]}` + (where === "auto" ? " (My PC when it's online)" : "");
   $("#pcinfo").textContent = `${j.devices} PC key${j.devices === 1 ? "" : "s"} set up. ` +
     "The home worker opens forms in your own browser at home (often an easy one-tick CAPTCHA).";
   const rt = $("#rt"); rt.replaceChildren(); const rows = j.stats || [];
@@ -224,8 +234,10 @@ async function loadList() {
       "Waiting for the send-gate hook to be installed.", "sub")); return; }
     for (const it of j.items) {
       const r = el("div", undefined, "row"); const left = el("span"); left.append(el("div", it.name));
-      left.append(el("span", `${it.captcha}${it.kind === "rotation" ? " · 2-week rotation" : ""}`, "pill"));
-      const b = el("button", "Solve", "go"); b.onclick = () => openItem(it.firm_id, b); r.append(left, b); box.append(r);
+      left.append(el("span", `${it.effort_label || it.captcha}${it.kind === "rotation" ? " · 2-week rotation" : ""}`, "pill"));
+      r.append(left);
+      if (where !== "extension") { const b = el("button", "Solve", "go"); b.onclick = () => openItem(it.firm_id, b); r.append(b); }
+      box.append(r);
     }
   } catch (e) { $("#top").textContent = e.message; }
 }

@@ -23,7 +23,9 @@ log = logging.getLogger("leadbot.assist")
 DEFAULT_PORT = 8091
 MAX_BODY = 2048
 MAX_BIG_BODY = 2_200_000          # a frame / after-picture: PNG <= 1.5 MB as base64, plus a little JSON
-WORKER_OPS = {"/assist/worker/poll": 120, "/assist/worker/frame": 120, "/assist/worker/result": 30}   # per minute
+WORKER_OPS = {"/assist/worker/poll": 120, "/assist/worker/frame": 120, "/assist/worker/result": 30,   # per minute
+              "/assist/ext/next": 30, "/assist/ext/result": 60, "/assist/ext/skip": 60, "/assist/ext/summary": 60}
+EXT_BODY = 1_200_000              # an Edge extension result: JPEG <= 800 KB as base64, plus a little JSON
 SID = re.compile(r"[A-Za-z0-9_-]{16,40}")
 
 
@@ -44,7 +46,7 @@ def make_handler(ctx, mgr=None, limiter=None):
     from leadbot.webapp.server import FailLimiter
     import time
     from collections import defaultdict, deque
-    from . import remote
+    from . import ext, remote
     limiter = limiter or FailLimiter(per_minute=20)
     mgr = mgr or manager(ctx)
     hits: dict = defaultdict(deque)
@@ -148,6 +150,8 @@ def make_handler(ctx, mgr=None, limiter=None):
                 return self._send(200, b"ok", "text/plain")
             if not u.path.startswith("/assist/"):
                 return self._send(404, b"not found", "text/plain")
+            if u.path == "/assist/ext/summary":           # the Edge extension: device key, not Telegram
+                return self._worker(u.path)
             if not self._authed():
                 return None
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -186,17 +190,29 @@ def make_handler(ctx, mgr=None, limiter=None):
                 return None
             if not device_rate_ok(dev, path):
                 return self._json(429, {"error": "Too many requests from this device."})
-            body = self._body(MAX_BIG_BODY if path != "/assist/worker/poll" else MAX_BODY)
+            if path == "/assist/ext/summary":
+                body = {}
+            else:
+                body = self._body({"/assist/worker/frame": MAX_BIG_BODY, "/assist/worker/result": MAX_BIG_BODY,
+                                   "/assist/ext/result": EXT_BODY}.get(path, MAX_BODY))
             if body is None:
                 return None
             try:
+                if path == "/assist/ext/summary":
+                    return self._json(200, ext.summary(ctx, dev))
+                if path == "/assist/ext/next":
+                    return self._json(200, ext.next_jobs(ctx, dev, body.get("n", 1)))
+                if path == "/assist/ext/result":
+                    return self._json(200, ext.result(ctx, dev, body))
+                if path == "/assist/ext/skip":
+                    return self._json(200, ext.skip(ctx, dev, body))
                 if path == "/assist/worker/poll":
                     info = body.get("worker") if isinstance(body.get("worker"), dict) else {}
                     return self._json(200, mgr.worker_poll(dev, info, body.get("wait", 0)))
                 if path == "/assist/worker/frame":
                     return self._json(200, mgr.worker_frame(dev, body))
                 return self._json(200, mgr.worker_result(dev, body))
-            except remote.BadRequest as e:
+            except (remote.BadRequest, ext.BadRequest) as e:
                 return self._json(400, {"error": str(e)})
             except AssistError as e:
                 return self._json(409, {"error": str(e)})
@@ -210,6 +226,8 @@ def make_handler(ctx, mgr=None, limiter=None):
                 return self._worker(path)
             ops = {"/assist/open", "/assist/tap", "/assist/type", "/assist/key", "/assist/refresh", "/assist/submit",
                    "/assist/close", "/assist/where", "/assist/devkey", "/assist/devkeys_off"}
+            if path == "/assist/ext/summary":
+                return self._send(405, b"use GET", "text/plain")
             if path not in ops:
                 return self._send(404, b"not found", "text/plain")
             if not self._authed():
@@ -226,7 +244,7 @@ def make_handler(ctx, mgr=None, limiter=None):
                     where = body.get("where") if body.get("where") in ("auto", "server", "pc") else None
                     return self._json(200, mgr.open(fid, via="webapp", where=where).public())
                 if path == "/assist/where":
-                    if body.get("where") not in ("auto", "server", "pc"):
+                    if body.get("where") not in core.WHERES:
                         return self._json(400, {"error": "Bad request."})
                     core.set_where(ctx, body["where"])
                     return self._json(200, {"where": body["where"], "runs_on": mgr.resolve_where(None)})

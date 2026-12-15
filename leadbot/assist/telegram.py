@@ -74,7 +74,8 @@ def command(ctx, arg: str) -> str:
         back = core.requeue_captcha_rejects(ctx)
         hooked = core.gate_hooked()
         return ("🧩 CAPTCHA help is on. When CAPTCHA forms are ready I'll send one short message (at most twice a "
-                f"day): you solve each CAPTCHA, I press send. Daily max {core.daily_max(ctx)}."
+                f"day). Do them in Edge on your laptop with the ConstFix helper (/assist pc gives its key). "
+                f"Daily max {core.daily_max(ctx)}."
                 + (f" {back} CAPTCHA-only firms go back for a re-check." if back else "")
                 + ("" if hooked else "\n⚠️ The send gate hook isn't installed yet, so the list stays empty."))
     if a and a[0] == "off":
@@ -86,13 +87,18 @@ def command(ctx, arg: str) -> str:
         if len(a) > 1 and a[1] == "off":
             return f"💻 {core.revoke_device_keys(ctx)} PC key(s) removed: the home worker can't connect until you add a new key."
         key = core.new_device_key(ctx, "Ray's PC")
-        return ("💻 Key for the home worker on your PC (paste it there once; I only keep a fingerprint, so I can't "
+        return ("💻 Key for the ConstFix helper in Edge (paste it there once; I only keep a fingerprint, so I can't "
                 f"show it again):\n\n{key}\n\nYou can delete this message afterwards. /assist pc off removes all PC keys.")
+    if a and a[0] in ("phone", "edge"):
+        core.set_where(ctx, "auto" if a[0] == "phone" else "extension")
+        return ("🧩 Phone pictures on (backup): Open shows each CAPTCHA as a picture to tap. /assist edge to go back."
+                if a[0] == "phone" else
+                "🧩 CAPTCHA forms are done in Edge on your laptop: press Start in the ConstFix helper.")
     if a and a[0] == "where":
-        if len(a) < 2 or a[1] not in ("auto", "server", "pc"):
-            return "Usage: /assist where auto (My PC when it's online) · /assist where server · /assist where pc"
+        if len(a) < 2 or a[1] not in core.WHERES:
+            return "Usage: /assist where extension|auto|server|pc"
         core.set_where(ctx, a[1])
-        return f"🧩 CAPTCHA forms open on: {manager(ctx).resolve_where(None).replace('pc', 'My PC').replace('server', 'Server')}."
+        return f"🧩 CAPTCHA forms: {_where_words(ctx)}."
     if a and a[0] == "max":
         try:
             n = core.set_max(ctx, int(a[1]))
@@ -106,9 +112,16 @@ def command(ctx, arg: str) -> str:
     rates = core.stats_text(ctx)
     return (f"🧩 CAPTCHA help is {'ON' if on else 'off'}. Today: {core.sent_today(ctx)} sent, "
             f"{core.done_today(ctx)}/{core.daily_max(ctx)} used, {ready}{'+' if ready >= 30 else ''} ready.\n"
-            f"Runs on: {core.get_where(ctx)} · My PC {'online' if w['online'] else 'offline'}\n"
+            f"Where: {_where_words(ctx)} · home worker {'online' if w['online'] else 'offline'}\n"
             + (rates + "\n" if rates else "")
-            + "/assist on · /assist off · /assist max 100 · /assist where auto|server|pc · /assist pc")
+            + "/assist on|off · /assist max 100 · /assist pc (key for the Edge helper) · /assist phone (picture backup)")
+
+
+def _where_words(ctx) -> str:
+    w = core.get_where(ctx)
+    if w == "extension":
+        return "in Edge on your laptop (ConstFix helper)"
+    return "phone pictures, " + {"auto": "auto", "server": "server browser", "pc": "home worker"}[w]
 
 
 # ---------------------------------------------------------------- prompt (twice a day at most)
@@ -126,6 +139,13 @@ def maybe_prompt(ctx, notifier) -> bool:
     if not items:
         return False
     n, n_text = len(items), sum(1 for i in items if i["captcha"] == "text")
+    if core.get_where(ctx) == "extension":          # Ray 17:01: his own Edge, no picture flow unless he asks
+        easy = sum(1 for i in items if i.get("effort") in ("press_send", "tick"))
+        notifier.send(f"🧩 {n}{'+' if n >= 30 else ''} CAPTCHA form{'s' if n != 1 else ''} ready"
+                      + (f" ({easy} just Send or one tick)" if easy else "")
+                      + " – open Edge on your laptop and press Start in the ConstFix helper.")
+        ctx.db.log_event("assist_prompt", source="assist", data={"ready": n, "where": "extension"})
+        return True
     text = (f"🧩 {n}{'+' if n >= 30 else ''} CAPTCHA form{'s' if n != 1 else ''} ready, about 30 s each. "
             "You solve the CAPTCHA, I press send."
             + ("" if webapp_url(ctx) else "\nOpen the Dashboard (menu button) → 🧩 CAPTCHA."))

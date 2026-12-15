@@ -386,6 +386,12 @@ def test_telegram_command_and_prompt(actx, monkeypatch):
     add_firm(actx, "http://x.test", "one.html")
     add_firm(actx, "http://x.test", "two.html", notes={"captcha_signals": ["https://www.google.com/recaptcha/api.js"]})
     monkeypatch.setenv("WEBAPP_URL", "https://dash.example/")
+    assert core.get_where(actx) == "extension"                          # default: Ray's Edge
+    assert atg.maybe_prompt(actx, n)                                     # 10:00 slot
+    assert "open Edge on your laptop and press Start in the ConstFix helper" in n.sent[-1]
+    assert not n.client.calls                                            # no picture buttons
+    actx.db.execute("DELETE FROM kv WHERE key LIKE 'assist_prompt:%'")
+    assert "Phone pictures on" in atg.command(actx, "phone") and core.get_where(actx) == "auto"
     actx.now = lambda: datetime(2026, 12, 15, 9, 0, tzinfo=UK)
     assert not atg.maybe_prompt(actx, n)                                   # before the first slot
     actx.now = lambda: TUESDAY_10AM
@@ -508,6 +514,7 @@ def test_mini_app_page_end_to_end(web, actx, site):
     """The real page in a browser (Telegram's script stubbed): Solve -> picture -> tap the CAPTCHA -> Done -> sent."""
     from playwright.sync_api import sync_playwright
     fid = add_firm(actx, site, "widget.html", notes={"captcha_signals": ["node:DIV fake-captcha captcha-box"]})
+    core.set_where(actx, "server")                                     # the phone picture flow (backup)
     kw = {"headless": True}
     if os.environ.get("CHROME_PATH"):
         kw["executable_path"] = os.environ["CHROME_PATH"]
@@ -838,3 +845,134 @@ def test_real_home_worker_typed_captcha_end_to_end(web, api, actx, site, tmp_pat
     m = actx.db.one("SELECT * FROM messages WHERE firm_id=?", (fid,))
     assert m["status"] == "sent" and m["variant"] == "assist"
     assert json.loads(actx.db.scalar("SELECT data FROM events WHERE type='form_sent' AND firm_id=?", (fid,)))["where"] == "pc"
+
+
+# ---------------------------------------------------------------- the Edge extension API (Ray's own browser)
+def tiny_jpeg(w=200, h=120) -> str:
+    import base64
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (w, h), (230, 240, 250)).save(buf, "JPEG", quality=80)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def test_edge_extension_api(actx):
+    from leadbot.assist import ext
+    site = "https://x.test"
+    tick = add_firm(actx, site, "tick", key="ticky", score=9,
+                    notes={"captcha_signals": ["https://www.google.com/recaptcha/api.js"]})
+    send = add_firm(actx, site, "send", key="sendy", score=1, notes={"captcha_type": "recaptcha_v3"})
+    typ = add_firm(actx, site, "sum", key="summy", score=5, notes={"captcha_signals": ["field:What is 3 + 4?"]})
+    dev = core.check_device_key(actx, core.new_device_key(actx))
+    sm = ext.summary(actx, dev)
+    assert sm["ready"]["total"] == 3 and [e["effort"] for e in sm["ready"]["by_effort"]] == ["press_send", "tick", "type"]
+    assert sm["ready"]["by_effort"][0]["label"] == "just press Send" and sm["today"]["max"] == 100
+    n0 = len(actx.gate_calls)
+    got = ext.next_jobs(actx, dev, 2)
+    jobs = got["jobs"]
+    assert [j["firm_id"] for j in jobs] == [send, tick]                  # easiest first, not best score first
+    assert len(actx.gate_calls) - n0 == 2                                # a fresh gate per job handed out
+    j = jobs[0]
+    assert j["captcha"]["effort"] == "press_send" and j["kind"] == "first" and j["message"] == BODY
+    assert j["identity"]["email"] == "sales@constfix.co.uk" and j["identity"]["last_name"] == "Tsatiashvili"
+    assert j["claim_until"] > time.time() + 500 and j["dry_run"] is False and j["rules"]
+    assert all(len(v) <= int(k) for k, v in j["message_fits"].items())
+    # the claim lock: no other helper, phone session or device gets these firms
+    assert core.candidate(actx, send) is None and core.candidate(actx, typ) is not None
+    with pytest.raises(AssistError):
+        Manager(actx).open(send, where="server")
+    other = core.check_device_key(actx, core.new_device_key(actx))
+    assert [x["firm_id"] for x in ext.next_jobs(actx, other, 3)["jobs"]] == [typ]
+    again = ext.next_jobs(actx, dev, 3)["jobs"]                          # after a browser restart: the same jobs
+    assert [x["job"] for x in again] == [jobs[0]["job"], jobs[1]["job"]]
+    # results: like a forms-lane send
+    with pytest.raises(AssistError, match="not your job"):
+        ext.result(actx, other, {"job": j["job"], "status": "sent"})
+    with pytest.raises(ext.BadRequest):
+        ext.result(actx, dev, {"job": j["job"], "status": "maybe"})
+    with pytest.raises(ext.BadRequest):
+        ext.result(actx, dev, {"job": j["job"], "status": "sent", "screenshot": tiny_png()[:10] + "!!"})
+    r = ext.result(actx, dev, {"job": j["job"], "status": "sent", "level": "server", "detail": "wpcf7mailsent",
+                               "proof_text": "Thank you for your message. It has been sent.", "screenshot": tiny_jpeg()})
+    assert r["recorded"] == "sent" and r["today"]["sent"] == 1
+    m = actx.db.one("SELECT * FROM messages WHERE firm_id=?", (send,))
+    assert m["status"] == "sent" and m["variant"] == "assist" and m["sent_at"] and m["kind"] == "first"
+    assert m["proof_level"] == "server" and m["proof_text"].startswith("Thank you")
+    assert m["screenshot_path"].endswith(".jpg") and Path(m["screenshot_path"]).exists()
+    assert actx.db.scalar("SELECT status FROM firms WHERE id=?", (send,)) == "contacted"
+    assert core.claim_of(actx, send) is None                              # lock released
+    ev = json.loads(actx.db.scalar("SELECT data FROM events WHERE type='form_sent' AND firm_id=?", (send,)))
+    assert ev["where"] == "extension" and ev["variant"] == "assist"
+    with pytest.raises(AssistError, match="already"):
+        ext.result(actx, dev, {"job": j["job"], "status": "sent"})
+    # Ray couldn't get through the puzzle: nothing sent, back for another day
+    r = ext.result(actx, dev, {"job": jobs[1]["job"], "status": "not_solved", "detail": "picture puzzle went on"})
+    assert actx.db.scalar("SELECT status FROM messages WHERE firm_id=?", (tick,)) == "blocked"
+    assert core.claim_of(actx, tick) is None and core.candidate(actx, tick) is None     # not again today
+    # skip (permanent: not for 2 weeks)
+    oj = ext.next_jobs(actx, other, 1)["jobs"][0]
+    ext.skip(actx, other, {"job": oj["job"], "reason": "form is for residents", "permanent": True})
+    assert actx.db.kv_get(f"{core.TRY_KEY}{typ}") == "2026-12-29"
+    assert core.stats(actx)[0]["where"] == "extension"
+    assert ext.summary(actx, dev)["today"]["sent"] == 1
+
+
+def test_edge_extension_limits_window_and_dry_run(actx):
+    from leadbot.assist import ext
+    for k in ("a", "b", "c"):
+        add_firm(actx, "https://x.test", k, key=k)
+    dev = core.check_device_key(actx, core.new_device_key(actx))
+    core.set_max(actx, 1)
+    got = ext.next_jobs(actx, dev, 3)
+    assert len(got["jobs"]) == 1 and got["left_today"] == 0
+    assert ext.next_jobs(actx, core.check_device_key(actx, core.new_device_key(actx)), 3)["note"].startswith("Today")
+    core.set_max(actx, 100)
+    actx.now = lambda: datetime(2026, 12, 15, 19, 0, tzinfo=UK)
+    assert ext.next_jobs(actx, dev, 3) == {"jobs": [], "note": "Not now: outside send window."}
+    actx.now = lambda: TUESDAY_10AM
+    actx.settings.dry_run = True
+    assert all(j["dry_run"] for j in ext.next_jobs(actx, dev, 3)["jobs"])
+    core.set_on(actx, False)
+    assert ext.next_jobs(actx, dev, 3)["jobs"] == []
+    with pytest.raises(ext.BadRequest):
+        ext.next_jobs(actx, dev, "lots")
+
+
+def test_edge_extension_over_https_path(web, api, actx):
+    """The public path: Caddy -> dashboard (/api/assist/ext/*) -> the bot's assist API, device key only."""
+    key = core.new_device_key(actx)
+    fid = add_firm(actx, "https://homey.test", "contact", key="homey")
+    hk = {"X-Assist-Key": key, "Content-Type": "application/json"}
+    code, _, body = call(web + "/api/assist/ext/summary", {"X-Assist-Key": key})
+    assert code == 200 and json.loads(body)["ready"]["total"] == 1
+    assert call(web + "/api/assist/ext/summary", {"X-Assist-Key": "cfx_00000000_" + "y" * 40})[0] == 403
+    assert call(web + "/api/assist/ext/summary", {"X-Telegram-Init-Data": init_data()})[0] == 403   # key needed
+    assert call(web + "/api/assist/ext/summary?x=1", {"X-Assist-Key": key})[0] == 400
+    code, _, body = call(web + "/api/assist/ext/next", hk, b'{"n": 3}')
+    jobs = json.loads(body)["jobs"]
+    assert code == 200 and [j["firm_id"] for j in jobs] == [fid]
+    assert call(web + "/api/assist/ext/result", hk, json.dumps({"job": jobs[0]["job"], "status": "nope"}).encode())[0] == 400
+    code, _, body = call(web + "/api/assist/ext/result", hk, json.dumps(
+        {"job": jobs[0]["job"], "status": "unconfirmed", "detail": "form cleared", "screenshot": tiny_jpeg()}).encode())
+    assert code == 200 and json.loads(body)["recorded"] == "unconfirmed"
+    m = actx.db.one("SELECT * FROM messages WHERE firm_id=?", (fid,))
+    assert m["status"] == "sent" and m["blocked_reason"].startswith("sent_unconfirmed") and m["proof_level"] == "unconfirmed"
+    assert call(web + "/api/assist/ext/skip", hk, json.dumps({"job": jobs[0]["job"]}).encode())[0] == 409
+    assert call(web + "/api/assist/ext/next", {"X-Telegram-Init-Data": init_data()}, b"{}")[0] == 403
+
+
+def test_phone_flow_skips_fast_when_no_captcha_picture(actx, site, monkeypatch):
+    """Live 15 Dec 16:57: 'I can't see the CAPTCHA on the page' -> now a quick, clear skip (not a generic error)."""
+    from leadbot.assist import session as SS
+    fid = add_firm(actx, site, "sum.html")
+
+    def no_picture(self, scroll=False):
+        raise AssistError("I can't see the CAPTCHA on the page.")
+    monkeypatch.setattr(SS.ServerSession, "_snap", no_picture)
+    mgr = Manager(actx)
+    s = mgr.open(fid, where="server")
+    st = mgr.wait(s.sid, 60)
+    assert st["state"] == "failed" and "do this one in Edge" in st["msg"]
+    assert actx.db.scalar("SELECT status FROM messages WHERE firm_id=?", (fid,)) == "blocked"
+    assert core.claim_of(actx, fid) is None
