@@ -39,6 +39,9 @@ email:
     send_if_published_on_own_site: [catch_all]
     never: [bad, invalid, disposable]
     recheck_later: [unknown, error]
+    # Ray (15 Dec): everything free, so no paid email checker. Without one, an address may be used only if it is
+    # published on the firm's own website and its domain has working mail servers (MX). Bounce rules still apply.
+    unverified_ok_if_published_and_mx: true
 
 placement:                         # "is our email going to spam?" checks, all day, every sending mailbox
   every_minutes: 120               # during the send window (plus one before the first send of the day)
@@ -69,7 +72,7 @@ forms:
   never_solve_captcha: true
 
 budget:
-  default_monthly_usd: 100
+  default_monthly_usd: 0           # Ray (15 Dec): free only. Free allowances (Brave's $5 credit) still work.
   hard_ceiling_usd: 300            # /budget can't go above this without a human editing this file
 
 identity:
@@ -81,5 +84,8 @@ identity:
   form_phone: "020 3290 8568"
   reply_to: "sales@constfix.co.uk"
   never_use: ["info@constfix.co.uk", "020 8144 8113", "02081448113"]
+
+llm:
+  monthly_cap_usd: 5               # AI on Ray's Claude credit; above this the bot uses its no-AI rules instead
 
 daily_report_time: "18:00"

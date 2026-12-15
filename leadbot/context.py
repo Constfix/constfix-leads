@@ -62,7 +62,8 @@ def build_context(settings: Settings | None = None, notifier: Notifier | None = 
     return Context(
         settings=s, db=db, limits=limits, tunables=tun,
         fetcher=PoliteFetcher(s.cache_dir),
-        llm=LLM(s.llm_provider, s.llm_key, s.llm_model, db=db),
+        llm=LLM(s.llm_provider, s.llm_key, s.llm_model, db=db,
+                monthly_cap_usd=float(limits.get("llm", "monthly_cap_usd", default=5))),
         budget=Budget(db, limits),
         notifier=notifier or Notifier(),
     )

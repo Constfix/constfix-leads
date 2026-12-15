@@ -33,7 +33,9 @@ def test_limits_locked(ctx):
 
 def test_budget(ctx):
     b = ctx.budget
-    assert b.cap_usd == 100
+    assert b.cap_usd == 0                         # free mode
+    assert b.can_spend("brave", 10)               # free allowance still usable
+    b.set_cap(100)
     assert b.cost_of("places", 500) == 0
     b.record("places", 1000)
     assert abs(b.cost_of("places", 1000) - 35) < 1e-6

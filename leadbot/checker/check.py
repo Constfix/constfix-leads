@@ -250,6 +250,9 @@ def contact_sendable(ctx, c) -> bool:
         return True
     if v in (ver.get("send_if_published_on_own_site") or ()) and c["published_on_own_site"]:
         return True
+    if v is None and ver.get("unverified_ok_if_published_and_mx") and not ctx.settings.millionverifier_key \
+            and c["published_on_own_site"]:
+        return True                     # free mode: published on their own site + MX checked above
     return v is None and ctx.dry_run
 
 

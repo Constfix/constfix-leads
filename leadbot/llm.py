@@ -17,7 +17,8 @@ class LLMError(RuntimeError):
 
 class LLM:
     def __init__(self, provider: str | None, key: str | None, model: str | None, db=None,
-                 client: httpx.Client | None = None):
+                 client: httpx.Client | None = None, monthly_cap_usd: float | None = None):
+        self.monthly_cap_usd = monthly_cap_usd
         self.provider = (provider or "").lower() or None
         self.key = key
         self.model = model or ("claude-haiku-5-5" if self.provider == "anthropic" else None)
@@ -31,6 +32,12 @@ class LLM:
     def complete(self, system: str, user: str, max_tokens: int = 600, purpose: str = "") -> str:
         if not self.available:
             raise LLMError("LLM not configured (LLM_PROVIDER, LLM_KEY, LLM_MODEL)")
+        if self.monthly_cap_usd is not None and self.db is not None:
+            from datetime import datetime, timezone
+            month = datetime.now(timezone.utc).strftime("%Y-%m-01 00:00:00")
+            spent = self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE provider='llm' AND ts>=?", (month,), 0.0)
+            if spent >= self.monthly_cap_usd:
+                raise LLMError("monthly AI cap reached")
         if self.provider == "anthropic":
             r = self.client.post(
                 "https://api.anthropic.com/v1/messages",

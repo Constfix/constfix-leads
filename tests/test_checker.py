@@ -94,6 +94,7 @@ def test_extraction_helpers():
 
 
 def test_verifies_block_manager(ctx, web):
+    ctx.budget.set_cap(100)                      # paid checker allowed in this test
     web["sites"]["acmeblocks.co.uk"] = ACME
     web["ch"]["08123456"] = CH_ACME
     web["mv"]["info@acmeblocks.co.uk"] = "catch_all"
@@ -214,12 +215,17 @@ def test_no_solicitation_form_and_live_unverified(ctx, web):
     fid = add_firm(ctx, "Sanford Housing Co-operative", "sanford.coop")
     assert check_firm(ctx, fid) == "verified"
     f = firm(ctx, fid)
-    assert f["channel"] == "none" and json.loads(f["form_notes"])["no_solicitation"] is True   # unverified, live
+    # free mode (no paid checker): published on its own site + MX ok -> usable in live
+    assert f["channel"] == "email" and json.loads(f["form_notes"])["no_solicitation"] is True
+    ctx.settings.millionverifier_key = "k"       # with a checker configured, unverified is not enough in live
+    ctx.budget.set_cap(0)
+    assert check_firm(ctx, fid) == "verified" and firm(ctx, fid)["channel"] == "none"
     ctx.settings.dry_run = True
     assert check_firm(ctx, fid) == "verified" and firm(ctx, fid)["channel"] == "email"          # dry run may use it
 
 
 def test_inspect_form_notes_win(ctx, web, monkeypatch):
+    ctx.budget.set_cap(100)                      # paid checker allowed in this test
     web["sites"]["acmeblocks.co.uk"] = ACME
     web["ch"]["08123456"] = CH_ACME
     notes = {"has_form": True, "form_url": "https://acmeblocks.co.uk/enquiry", "captcha": True, "careers": False}
