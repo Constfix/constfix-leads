@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 
 from ..db import norm_domain
 from . import apis, rules
@@ -148,9 +149,14 @@ def _check(ctx, firm, ev: dict) -> dict:
     sendable = [c for c in contacts if contact_sendable(ctx, c)]
     # Ray (15 Dec): form leads first. 'form' whenever there's a usable form without a CAPTCHA; email only when
     # there's no such form; neither -> not a lead for us.
-    if form_url and usable_form(notes):
+    platform_widget = bool(notes.get("platform_widget")) or (
+        bool(notes.get("platform") or _finder_hint(ctx, firm["id"], "agent_platform"))
+        and notes.get("form_kind") in ("valuation", "unknown"))
+    if platform_widget:
+        notes["platform_widget"] = True
+    if form_url and usable_form(notes) and not (platform_widget and sendable):
         channel = "form"
-    elif sendable:
+    elif sendable:      # no usable no-CAPTCHA form, or an estate-agency platform widget: email is better there
         channel = "email"
     elif notes.get("inspect_transient") and not form_url:
         raise Reject(f"form check failed ({notes.get('inspect_reason') or 'site not loading'}), retry later")
@@ -280,7 +286,7 @@ def fact_ok(fact: str, firm_short: str) -> bool:
     words = fact.split()
     first = re.sub(r"'s$", "", (firm_short.split() or [""])[0].lower())
     return (4 <= len(words) <= 24 and bool(first) and re.sub(r"'s$", "", words[0].lower()) == first
-            and not _PRONOUNS.search(fact) and not fact.endswith("?"))
+            and not _PRONOUNS.search(fact) and not fact.endswith("?") and not rules.bad_fact(fact))
 
 
 def _fact(ctx, name: str, site, places) -> tuple[str, str, str] | None:
@@ -291,13 +297,19 @@ def _fact(ctx, name: str, site, places) -> tuple[str, str, str] | None:
             d = ctx.llm.json(
                 "From this UK firm's own website text, pick ONE true, specific fact about the firm's business that a "
                 "repairs contractor could mention in a first email: e.g. how many blocks/homes/properties it manages, "
-                "the areas it covers, how long it has been trading, a named development or service. Not a story, not a "
-                "person, not a price. Use only the text given. Return {\"fact\": \"<a clause that completes 'I saw that "
+                "the areas it covers, how long it has been trading, the types of property, a named development or a "
+                "service it offers. Not a story, not a person, not a price. NEVER a regulatory or boilerplate line: "
+                "client money protection, redress schemes, Property Ombudsman / PRS / TPO, Propertymark / ARLA / RICS "
+                "membership, 'we are members of', accreditations, ICO / GDPR / privacy / cookies, registered office, "
+                "company number, VAT, 'all rights reserved', complaints procedure, fees or tenant fees, insurance or "
+                "professional indemnity, deposit schemes. Use only the text given. Return {\"fact\": \"<a clause that completes 'I saw that "
                 "...', third person, starting with the firm's name exactly as given below, max 20 words, no we/our/you>\", "
                 "\"quote\": \"<one sentence copied character for character from the text that proves it>\", "
                 "\"url\": \"<the PAGE url of the quote>\"}. If there is no such fact, return {\"fact\": \"\"}.",
                 f"Firm name to start with: {short}\n\n{pages}", max_tokens=200, purpose="checker:fact")
             ft = rules.ws(d.get("fact", "")).rstrip(".")
+            if ft and (rules.bad_fact(ft) or rules.bad_fact(d.get("quote", ""))):
+                ft = ""                                   # boilerplate / regulatory: never an opening fact
             url = _verify_quote(site, d.get("quote", ""), d.get("url")) if ft else None
             if url and fact_ok(ft, short):
                 return ft, rules.ws(d["quote"]), url
@@ -384,6 +396,11 @@ def _form(ctx, firm_id: int, site) -> tuple[str | None, dict]:
         notes = {}
     if url:
         ctx.db.execute("UPDATE firms SET form_url=? WHERE id=?", (url, firm_id))
+    if url and notes.get("form_kind") == "general" and not notes.get("captcha") and not notes.get("unknown_js") \
+            and not notes.get("no_solicitation"):
+        # a plain enquiry form with no CAPTCHA anywhere on its page: no need to start a browser now (slow); the
+        # forms lane looks at the live form again right before it sends
+        return url, {**notes, "inspect_skipped": "static form without CAPTCHA"}
     try:
         from leadbot.forms import inspect_form     # Agent 5 (Playwright); optional
     except ImportError:
@@ -391,7 +408,8 @@ def _form(ctx, firm_id: int, site) -> tuple[str | None, dict]:
     if not url and not site.pages:
         return None, notes
     try:
-        r = inspect_form(ctx, firm_id)
+        with _BROWSERS:                             # at most 2 checker browsers at once (memory)
+            r = inspect_form(ctx, firm_id)
     except Exception as e:
         notes["inspect_error"] = type(e).__name__
         return url, notes
@@ -419,6 +437,18 @@ def _form(ctx, firm_id: int, site) -> tuple[str | None, dict]:
     merged["usable"] = bool(r.get("usable", True)) and not merged["captcha"] and not merged["no_solicitation"] \
         and kind == "general"
     return b_url, merged
+
+
+def _finder_hint(ctx, firm_id: int, key: str) -> bool:
+    """A homepage hint the finder logged when it found the firm (e.g. 'agent_platform')."""
+    r = ctx.db.one("SELECT data FROM events WHERE type='found' AND firm_id=? ORDER BY id DESC LIMIT 1", (firm_id,))
+    try:
+        return bool(((json.loads(r["data"] or "{}") if r else {}).get("site_hints") or {}).get(key))
+    except (ValueError, TypeError):
+        return False
+
+
+_BROWSERS = threading.BoundedSemaphore(2)
 
 
 def usable_form(notes: dict) -> bool:

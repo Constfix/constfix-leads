@@ -10,7 +10,7 @@ from bs4 import BeautifulSoup
 
 from ..db import norm_domain
 
-MAX_PAGES = 9
+MAX_PAGES = 7      # home + contact + about pages; the extra form pages only when no usable form yet
 HINTS = {
     "contact": re.compile(r"contact|get-?in-?touch|find-us|reach-us|enquir|inquir|talk-?to-?us|speak-?to-?us", re.I),
     # pages that sometimes carry the general enquiry form (only used when no usable form was found yet)
@@ -76,6 +76,14 @@ JS_FORM_RE = [
     ("123formbuilder", re.compile(r"123formbuilder\.com", re.I)),
     ("paperform", re.compile(r"paperform\.co", re.I)),
 ]
+# Estate-agency website platforms (Agent 6: these have the most CAPTCHAs, and their forms are usually a property
+# valuation / viewing widget wired into the agent's CRM rather than a general enquiry form).
+AGENT_PLATFORM_RE = re.compile(r"(?i)reapit|homeflow|starberry|expertagent|expert-agent|vebra|alto\.|agentaccount|"
+                               r"\brezi\b|rezi\.|propertyfile|jupix|dezrez|street\.co\.uk/|agentos|"
+                               r"powered by (?:alto|reapit|homeflow|starberry|vebra|jupix|street)")
+PROPERTY_WIDGET_RE = re.compile(r"(?i)bedrooms?|min(?:imum)? price|max(?:imum)? price|price range|property type|"
+                                r"department|viewing|valuation|instruct|asking price|sales or lettings|"
+                                r"buying|selling|looking to (?:buy|sell|let|rent)")
 MESSAGE_FIELD_RE = re.compile(r"message|comment|enquir|inquir|details|how can we help|your question|tell us", re.I)
 GENERAL_RE = re.compile(r"enquir|inquir|message|get in touch|contact|question|how can we help|talk to us|"
                         r"speak to us|send us", re.I)
@@ -114,6 +122,7 @@ class Site:
     js_forms: list[dict] = field(default_factory=list)     # pages whose form only exists in a JS embed / iframe
     page_captcha: dict = field(default_factory=dict)       # url -> CAPTCHA kinds found anywhere on that page
     page_no_solicit: dict = field(default_factory=dict)    # url -> page says no sales/marketing approaches
+    platform: str | None = None                            # estate-agency website platform, if any
     error: str | None = None
 
     @property
@@ -198,10 +207,19 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
     # forms: every <form> on the page, plus JS-only form embeds; the best one is chosen after the crawl
     caps = page_captcha_kinds(html)
     site.page_captcha[url] = caps
+    plat = AGENT_PLATFORM_RE.search(html or "")
+    if plat and not site.platform:
+        site.platform = plat.group(0).lower().rstrip("./")
     title = soup.title.get_text(" ") if soup.title else ""
     for i, form in enumerate(soup.find_all("form")):
-        site.forms.append({**analyse_form(form, url, title), "page_kind": kind, "index": i,
-                           "captcha_kinds": sorted(set(caps) | set(form_captcha_kinds(form)))})
+        f = {**analyse_form(form, url, title), "page_kind": kind, "index": i,
+             "captcha_kinds": sorted(set(caps) | set(form_captcha_kinds(form)))}
+        if plat:
+            own = " ".join((str(form.get("action") or ""), str(form.get("id") or ""), " ".join(form.get("class") or []),
+                            " ".join(str(el.get("name") or "") for el in form.find_all(["input", "select"]))))
+            f["platform_widget"] = bool(AGENT_PLATFORM_RE.search(own) or f["kind"] == "valuation"
+                                        or PROPERTY_WIDGET_RE.search(form.get_text(" ") + " " + own))
+        site.forms.append(f)
     vendors = [name for name, rx in JS_FORM_RE if rx.search(html)]
     if vendors:
         site.js_forms.append({"url": url, "vendors": vendors, "page_kind": kind, "captcha_kinds": caps})
@@ -292,7 +310,7 @@ def choose_form(site: Site) -> tuple[str | None, dict]:
         return {"has_form": True, "form_kind": f.get("kind", "general"), "captcha": bool(caps), "captcha_kind": caps,
                 "unknown_js": False, "resident_repair_form": f.get("kind") == "repair",
                 "careers": f.get("kind") == "careers", "no_solicitation": bool(site.page_no_solicit.get(f["url"])),
-                **extra}
+                "platform": site.platform, "platform_widget": bool(f.get("platform_widget")), **extra}
     general = sorted((f for f in site.forms if f["kind"] == "general"),
                      key=lambda f: (PAGE_PRIORITY.get(f["page_kind"], 4), f["index"]))
     usable = [f for f in general if not f["captcha_kinds"] and not site.page_no_solicit.get(f["url"])]
@@ -376,8 +394,10 @@ def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES)
             return True
         return False
 
-    # 1) contact pages (links from the home page, else the usual addresses until one exists)
+    # 1) contact pages (links from the home page, else the usual addresses until one exists); stop at a usable form
     for url in links["contact"][:2]:
+        if has_usable_form(site):
+            break
         visit("contact", url)
     if not links["contact"]:
         for path in FALLBACK["contact"]:
@@ -388,7 +408,7 @@ def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES)
         for url in links["contact2"][:2]:
             visit("contact2", url)
     # 3) about pages (facts, people, company number)
-    for url in links["about"][:3]:
+    for url in links["about"][:2]:
         visit("about", url)
     if not links["about"]:
         visit("about", base + FALLBACK["about"][0])
