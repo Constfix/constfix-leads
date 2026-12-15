@@ -198,7 +198,13 @@ def our_words(quote: str) -> str:
 
 def pick_fact(pages, places: list[str]) -> tuple[str, str] | None:
     """Best sentence with a number/year/place and a 'fact word'. -> (quote, url)."""
-    best: tuple[int, str, str] | None = None
+    c = pick_facts(pages, places)
+    return c[0] if c else None
+
+
+def pick_facts(pages, places: list[str]) -> list[tuple[str, str]]:
+    """All candidate fact sentences, best first. -> [(quote, url)]."""
+    found: list[tuple[int, int, str, str]] = []
     order = {"about": 0, "home": 1, "contact": 2}
     for p in sorted(pages, key=lambda p: order.get(p.kind, 3)):
         for block in p.blocks:
@@ -209,9 +215,59 @@ def pick_fact(pages, places: list[str]) -> tuple[str, str] | None:
                 score = (2 if re.search(r"\b(?:18|19|20)\d\d\b", s) else 0) + (2 if re.search(r"\d", s) else 0)
                 score += 1 if any(re.search(r"\b" + re.escape(x) + r"\b", s) for x in places) else 0
                 score += 1 if p.kind == "about" else 0
-                if score >= 2 and (best is None or score > best[0]):
-                    best = (score, s, p.url)
-    return (best[1], best[2]) if best else None
+                if score >= 2 and not any(f[2] == s for f in found):
+                    found.append((score, -len(found), s, p.url))
+    return [(f[2], f[3]) for f in sorted(found, reverse=True)]
+
+
+_IRREG = {"are": "is", "were": "was", "have": "has", "do": "does", "go": "goes"}
+_PAST = {"had", "was", "began", "grew", "became", "won", "built", "took", "made", "set", "led", "ran", "saw", "got",
+         "brought", "bought", "sold", "kept", "held", "began", "can", "will", "would", "could", "may", "must"}
+_LEAD = re.compile(r"^(?:(?P<found>Founded|Established|Formed|Set up|Started|Incorporated) in (?P<fy>(?:18|19|20)\d\d)"
+                   r"|Since (?P<sy>(?:18|19|20)\d\d)|Today|Now|Currently|Over the years)\s*,?\s+", re.I)
+_FIRST = re.compile(r"(?i)\b(we|we're|we've|our|ours|us|you|your|yours|i|my|me)\b")
+
+
+def _third(verb: str) -> str:
+    v = verb.lower()
+    if v in _IRREG:
+        return _IRREG[v]
+    if v in _PAST or v.endswith("ed"):
+        return v
+    if re.search(r"(s|sh|ch|x|z|o)$", v):
+        return v + "es"
+    if re.search(r"[^aeiou]y$", v):
+        return v[:-1] + "ies"
+    return v + "s"
+
+
+def third_person(sentence: str, firm: str) -> str | None:
+    """'Founded in 1998, we now manage 140 blocks across Hackney.' -> 'Acme was founded in 1998 and now manages 140
+    blocks across Hackney'. Only 'we ...' sentences; anything else (stories, quotes, other pronouns) -> None."""
+    s = ws(sentence).rstrip(" .;:!")
+    lead = _LEAD.match(s)
+    rest = s[lead.end():] if lead else s
+    m = re.match(r"(?i)^(we're|we've|we)\s+(?:(now|also|currently|still|proudly)\s+)?([a-z]+)\b\s*(.*)$", rest)
+    if not m or not firm:
+        return None
+    subj, adv, verb, tail = m.group(1).lower(), (m.group(2) or "").lower(), m.group(3), m.group(4)
+    if subj == "we're":
+        tail, verb = f"{verb} {tail}".strip(), "is"
+    elif subj == "we've":
+        tail, verb = f"{verb} {tail}".strip(), "has"
+    else:
+        verb = _third(verb)
+    if _FIRST.search(tail) or not tail or len(tail.split()) < 2:
+        return None
+    adv = "now" if adv == "currently" else adv
+    core = " ".join(x for x in (adv, verb, tail) if x)
+    if lead and lead.group("found"):
+        return f"{firm} was {lead.group('found').lower()} in {lead.group('fy')} and {core}"
+    if lead and lead.group("sy"):
+        return f"{firm} {core} since {lead.group('sy')}"
+    if lead and re.match(r"(?i)today|now|currently", lead.group(0)) and not adv:
+        return f"{firm} now {core}"
+    return f"{firm} {core}"
 
 
 def ws(s: str) -> str:
@@ -229,7 +285,16 @@ GENERIC_LOCAL = {"info", "office", "enquiries", "enquiry", "hello", "admin", "co
                  "sales", "lettings", "lets", "property", "properties", "management", "reception", "team", "support",
                  "help", "general", "post", "maintenance", "repairs", "bookings", "service", "services",
                  "customerservice", "customerservices", "pm", "blockmanagement", "propertymanagement", "london",
-                 "manager", "estates", "accounts", "admin1", "hq", "us", "new", "business", "lettings1", "block"}
+                 "manager", "estates", "accounts", "admin1", "hq", "us", "new", "business", "lettings1", "block",
+                 "contracts", "contract", "projects", "project", "operations", "ops", "finance", "compliance", "hr",
+                 "careers", "jobs", "recruitment", "marketing", "media", "press", "tenders", "tender", "procurement",
+                 "facilities", "fm", "works", "technical", "surveys", "survey", "quotes", "quote", "estimates",
+                 "design", "showroom", "studio", "trade", "orders", "customercare", "care", "enquire", "ask",
+                 "letting", "residential", "commercial", "blocks", "leasehold", "lease", "rent", "rents", "payments",
+                 "invoices", "billing", "legal", "safety", "health", "fire", "director", "directors", "partners",
+                 "head", "main", "london1", "hello1", "noreply", "no", "reply", "web", "website", "online", "digital"}
+ROLE_WORDS = {"manager", "director", "team", "department", "officer", "administrator", "coordinator", "assistant",
+              "executive", "lead", "head", "partner", "surveyor", "agent", "consultant", "engineer", "supervisor"}
 
 
 def email_class(email: str, own_domains: set[str]) -> str | None:
@@ -252,4 +317,7 @@ def first_name_for(email: str, text: str) -> str | None:
     if is_generic(email) or not tok.isalpha() or len(tok) < 3:
         return None
     name = tok.capitalize()
-    return name if re.search(r"\b" + name + r"\s+[A-Z][a-z]+", text) else None
+    for m in re.finditer(r"\b" + name + r"\s+([A-Z][a-z]+)", text):
+        if m.group(1).lower() not in ROLE_WORDS and m.group(1).lower() not in GENERIC_LOCAL:
+            return name             # "Jane Smith" on the page next to jane@ -> a real person
+    return None

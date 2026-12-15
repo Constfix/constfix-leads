@@ -77,11 +77,14 @@ def _check(ctx, firm, ev: dict) -> dict:
     segment, firm_type, seg_score, comp = rules.classify(site.strong, text)
     if segment is None and getattr(ctx.llm, "available", False):
         segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp)
-    segment = firm["segment"] or segment
-    firm_type = firm["firm_type"] or firm_type
-    ev.update(segment=segment, segment_score=seg_score, competitor_score=comp)
+    # The firm's own website must show it is one of our target types (the finder's guess is not enough).
+    firm_type = firm_type or firm["firm_type"]
+    ev.update(segment=segment, finder_segment=firm["segment"], segment_score=seg_score, competitor_score=comp)
     if segment is None:
-        raise Reject("no target segment fit")
+        raise Reject("no target segment fit (site doesn't show a target type)")
+    seg_weight = float((ctx.tunables.get("segments", segment, default={}) or {}).get("weight", 0.5))
+    if seg_weight <= 0:
+        raise Reject(f"segment '{segment}' is switched off")
     if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER:
         raise Reject("repair contractor that competes with us")
     if rules.large_landlord(text) and segment == "core":
@@ -214,26 +217,49 @@ def _verify_quote(site, quote: str, url: str | None):
     return next((p.url for p in pages if q in p.text), None)
 
 
+_PRONOUNS = re.compile(r"(?i)\b(we|we're|we've|our|ours|us|you|your|yours|i|my)\b")
+
+
+def short_firm(name: str) -> str:
+    s = re.sub(r"(?i)[\s,]+(ltd\.?|limited|llp|plc|cic)$", "", (name or "").strip()).strip()
+    return s.title() if s.isupper() else s
+
+
+def fact_ok(fact: str, firm_short: str) -> bool:
+    """A clause that completes 'I saw that ...': third person, starts with the firm's name, short, no pronouns."""
+    words = fact.split()
+    first = re.sub(r"'s$", "", (firm_short.split() or [""])[0].lower())
+    return (4 <= len(words) <= 28 and bool(first) and re.sub(r"'s$", "", words[0].lower()) == first
+            and not _PRONOUNS.search(fact) and not fact.endswith("?"))
+
+
 def _fact(ctx, name: str, site, places) -> tuple[str, str, str] | None:
+    short = short_firm(name)
     if getattr(ctx.llm, "available", False):
         try:
-            pages = "\n\n".join(f"PAGE {p.url}\n{p.text[:3000]}" for p in site.pages[:4])
+            pages = "\n\n".join(f"PAGE {p.url}\n{p.text[:1800]}" for p in site.pages[:3])
             d = ctx.llm.json(
-                "Pick ONE true, specific fact about this UK firm from its own website text (e.g. number of blocks or "
-                "homes, years trading, areas covered, a named development) to open a short sales email. Use only the "
-                'text given. Return {"fact_text": "<max 25 words, our words, addressing the firm as you/your>", '
-                '"quote": "<one sentence copied character for character from the text that proves it>", '
-                '"url": "<the PAGE url of the quote>"}. No prices, no people\'s personal details.',
-                f"Firm: {name}\n\n{pages}", max_tokens=300, purpose="checker:fact")
-            url = _verify_quote(site, d.get("quote", ""), d.get("url"))
-            ft = rules.ws(d.get("fact_text", ""))
-            if url and 0 < len(ft.split()) <= 30:
+                "From this UK firm's own website text, pick ONE true, specific fact about the firm's business that a "
+                "repairs contractor could mention in a first email: e.g. how many blocks/homes/properties it manages, "
+                "the areas it covers, how long it has been trading, a named development or service. Not a story, not a "
+                "person, not a price. Use only the text given. Return {\"fact\": \"<a clause that completes 'I saw that "
+                "...', third person, starting with the firm's name exactly as given below, max 20 words, no we/our/you>\", "
+                "\"quote\": \"<one sentence copied character for character from the text that proves it>\", "
+                "\"url\": \"<the PAGE url of the quote>\"}. If there is no such fact, return {\"fact\": \"\"}.",
+                f"Firm name to start with: {short}\n\n{pages}", max_tokens=200, purpose="checker:fact")
+            ft = rules.ws(d.get("fact", "")).rstrip(".")
+            url = _verify_quote(site, d.get("quote", ""), d.get("url")) if ft else None
+            if url and fact_ok(ft, short):
                 return ft, rules.ws(d["quote"]), url
         except Exception:
             pass
-    picked = rules.pick_fact(site.pages, places)
-    if picked and _verify_quote(site, picked[0], picked[1]):
-        return rules.our_words(picked[0]), rules.ws(picked[0]), picked[1]
+    # No-AI fallback: a 'we ...' sentence from their own site, turned round to name the firm; or one that already
+    # names the firm. Stories, quotes and anything that doesn't read cleanly are skipped.
+    for quote, url in rules.pick_facts(site.pages, places)[:12]:
+        sent = rules.ws(quote).rstrip(" .")
+        clause = sent if fact_ok(sent, short) else rules.third_person(quote, short)
+        if clause and fact_ok(clause, short) and _verify_quote(site, quote, url):
+            return clause, rules.ws(quote), url
     return None
 
 

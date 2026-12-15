@@ -67,9 +67,12 @@ def fact_sentence(text: str | None) -> str:
         return ""
     if re.match(r"(?i)i (saw|noticed|read|see)\b", t):
         return t[0].upper() + t[1:] + "."
-    if t.split(" ", 1)[0] in ("The", "Your", "Their", "Its", "A", "An", "This", "That"):
+    if re.match(r"(?i)(but|and|so|or|because|since|however|although|while|when|if)\b", t) or \
+            re.search(r"(?i)\b(we|we're|we've|our|ours|us|my)\b", t):
+        return ""                   # reads badly as 'I saw that ...' -> caller blocks the message
+    if t.split(" ", 1)[0] in ("The", "Their", "Its", "A", "An", "This", "That"):
         t = t[0].lower() + t[1:]
-    return f"I saw {t}."
+    return f"I saw that {t}."
 
 
 def _smooth(ctx, sentence: str) -> str:
@@ -177,6 +180,8 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
         else:
             if not (firm["fact_text"] or "").strip():
                 problems.append("no personal fact from the firm's own site")
+            elif not fact_sentence(firm["fact_text"]):
+                problems.append("fact doesn't read cleanly after 'I saw that' (needs re-check)")
             if ctx.limits.get("contact_rules", "require_fact_quote", default=True) and not (firm["fact_quote"] or "").strip():
                 problems.append("no exact quote backing the fact (no quote, no send)")
             body = first_body(ctx, firm, first, channel, max_words)

@@ -103,10 +103,17 @@ def pick(ctx, source: str, n: int, segments: tuple[str, ...] | None = None) -> l
         "AND (last_run IS NULL OR last_run < datetime('now', ?))", (source, f"-{COOLDOWN_DAYS} days"))
     if segments:
         rows = [r for r in rows if r["segment"] in segments]
+    segs = ctx.tunables.get("segments", default={}) or {}
+    seg_w = {k: float((v or {}).get("weight", 0.5)) for k, v in segs.items()}
+    rows = [r for r in rows if r["segment"] not in seg_w or seg_w[r["segment"]] > 0]   # a segment at 0 is switched off
+    if source == "companies_house":
+        from .companies_house import allowed_code
+        rows = [r for r in rows if allowed_code(r["query"])]
     rng = random.Random(f"{ctx.now().date()}:{source}")
 
     def key(r):
-        score = r["weight"] * (1 + 2 * r["verified"] + 5 * r["positive"] + 0.2 * r["found"]) / (1 + r["runs"])
+        cur = seg_w.get(r["segment"], 1.0)
+        score = r["weight"] * cur * (1 + 2 * r["verified"] + 5 * r["positive"] + 0.2 * r["found"]) / (1 + r["runs"])
         return rng.random() ** (1.0 / max(score, 1e-6))
 
     return sorted(rows, key=key, reverse=True)[:n]

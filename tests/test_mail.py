@@ -137,7 +137,7 @@ def m(ctx, monkeypatch):
 
 
 def add_firm(ctx, name="Acme Blocks Ltd", domain="acmeblocks.co.uk", mail="sarah@acmeblocks.co.uk", first="Sarah",
-             generic=0, fact="your team manages 40 blocks across Hackney and Islington", segment="core"):
+             generic=0, fact="Acme Blocks manages 40 blocks across Hackney and Islington", segment="core"):
     fid = ctx.db.insert("INSERT INTO firms(name, domain, source, status, channel, segment, fact_text, fact_quote, "
                         "fact_url, score, is_corporate) VALUES (?,?,?,?,?,?,?,?,?,?,1)",
                         (name, domain, "test", "verified", "email", segment, fact, "We manage 40 blocks",
@@ -159,7 +159,7 @@ def test_first_email_passes_checker_with_exact_signature(m):   # launch tests (d
     r = msg_row(m, write_message(m, fid))
     assert r["status"] == "drafted", r["blocked_reason"]
     body = r["body"]
-    assert body.startswith("Hi Sarah,\n\nI saw your team manages 40 blocks across Hackney and Islington.")
+    assert body.startswith("Hi Sarah,\n\nI saw that Acme Blocks manages 40 blocks across Hackney and Islington.")
     assert body.endswith(f"{OPT_OUT_LINE}\n\n{SIGN_OFF}\n{SIGNATURE}")
     assert check_text(body, r["subject"]).ok
     assert len(body.split(SIGN_OFF)[0].split()) <= 120

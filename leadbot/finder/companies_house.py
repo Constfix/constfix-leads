@@ -66,6 +66,15 @@ def _get(ctx, store: Store, path: str, params: dict) -> dict | None:
     return r.json()
 
 
+def allowed_code(query: str) -> bool:
+    """Keyword rows look like 'sic:68320 Croydon'. Only codes still in SIC (or the RMC code) are run."""
+    m = re.match(r"sic:(\d+)", query or "")
+    if not m:
+        return True
+    codes = {c for seg in SIC.values() for c in seg} | {RMC}
+    return m.group(1) in codes
+
+
 def care_of(addr: dict) -> str | None:
     """'C/O Acme Block Management Ltd, 12 High St' -> 'Acme Block Management Ltd'."""
     for field in ("care_of", "premises", "address_line_1", "address_line_2"):

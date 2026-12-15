@@ -89,6 +89,19 @@ def test_extraction_helpers():
     assert rules.matches_name("Neon Properties London Ltd", "Neon Property Services Ltd (Neon Properties London)")
     assert [rules.postcode_closeness(p) for p in ("E8 1AA", "GU1 1AA", "MK9 1AA", "M1 1AE")] == [1.0, 0.8, 0.5, 0.0]
     assert rules.our_words("We manage 40 blocks in Hackney.") == "you manage 40 blocks in Hackney"
+    tp = rules.third_person
+    assert tp("We manage 40 blocks in Hackney.", "Acme") == "Acme manages 40 blocks in Hackney"
+    assert tp("Founded in 1998, we now manage 140 blocks across Hackney.", "Acme") == \
+        "Acme was founded in 1998 and now manages 140 blocks across Hackney"
+    assert tp("Since 1978, we have supplied luxury bathrooms in London.", "West One") == \
+        "West One has supplied luxury bathrooms in London since 1978"
+    assert tp("We're a family firm covering 12 boroughs.", "Acme") == "Acme is a family firm covering 12 boroughs"
+    assert tp("But 20 years ago, Diana saw a gap in the market.", "Acme") is None          # a story, not a fact
+    assert tp("Since 1978, your ethos has been quality.", "Acme") is None
+    assert tp("We look after our clients' 300 homes.", "Acme") is None                    # 'our' left over
+    assert rules.first_name_for("contracts@x.co.uk", "Contracts Manager: call us") is None
+    assert rules.first_name_for("jane@x.co.uk", "Jane Smith, Director") == "Jane"
+    assert rules.first_name_for("jane@x.co.uk", "Jane Manager") is None
     assert rules.is_generic("info@x.co.uk") and not rules.is_generic("jane.smith@x.co.uk")
     assert rules.email_class("privacy@acme.co.uk", {"acme.co.uk"}) is None
 
@@ -103,7 +116,8 @@ def test_verifies_block_manager(ctx, web):
     f = firm(ctx, fid)
     assert (f["company_no"], f["company_type"], f["is_corporate"], f["segment"]) == ("08123456", "ltd", 1, "core")
     assert f["fact_quote"] == "Founded in 1998, we now manage 140 blocks across Hackney, Islington and Haringey."
-    assert f["fact_text"].startswith("Founded in 1998, you now manage 140 blocks") and len(f["fact_text"].split()) <= 30
+    assert f["fact_text"] == ("Acme Block Management was founded in 1998 and now manages 140 blocks across Hackney, "
+                              "Islington and Haringey")
     assert f["fact_url"] == "https://acmeblocks.co.uk/" and f["channel"] == "email" and f["angle"] == "approved_contractor"
     assert f["score"] == 1.0 and f["postcode"] == "E8 1AA"
     assert f["form_url"] == "https://acmeblocks.co.uk/contact-us"
@@ -130,14 +144,15 @@ def test_llm_fact_must_be_verbatim(ctx, web):
             self.quote = quote
 
         def json(self, system, user, **kw):
-            return {"fact_text": "you manage 140 blocks", "quote": self.quote, "url": "https://acmeblocks.co.uk/"}
+            return {"fact": "Acme Block Management manages 140 blocks", "quote": self.quote,
+                    "url": "https://acmeblocks.co.uk/"}
 
     ctx.llm = FakeLLM("We manage   500 blocks across London.")      # invented -> deterministic fallback
     fid = add_firm(ctx, "Acme Block Management", "acmeblocks.co.uk")
     assert check_firm(ctx, fid) == "verified" and "140 blocks" in firm(ctx, fid)["fact_quote"]
     ctx.llm = FakeLLM("we now manage 140 blocks   across Hackney, Islington and Haringey")
     assert check_firm(ctx, fid) == "verified"
-    assert firm(ctx, fid)["fact_text"] == "you manage 140 blocks"
+    assert firm(ctx, fid)["fact_text"] == "Acme Block Management manages 140 blocks"
     assert firm(ctx, fid)["fact_quote"] == "we now manage 140 blocks across Hackney, Islington and Haringey"
 
 
@@ -178,7 +193,7 @@ def test_suppressed_domain_rejected_without_crawl(ctx, web):
 
 
 def test_name_search_needs_suffix_or_postcode(ctx, web):
-    body = "<p>Letting agents in Hackney E8 1AA since 2001, managing 60 homes for landlords.</p>"
+    body = "<p>We have been letting agents in Hackney E8 1AA since 2001, managing 60 homes for landlords.</p>"
     rec = {"title": "SMITH LETTINGS LIMITED", "company_number": "07000001", "company_status": "active",
            "company_type": "ltd", "address": {"postal_code": "N1 1AA"}}
     web["search"] = [rec]
