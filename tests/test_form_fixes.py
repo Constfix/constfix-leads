@@ -1,0 +1,164 @@
+"""Live 'form unchanged' / 'validation' failures (16 Dec): Wix-style greyed-out Send buttons, a JS 'Send' button
+outside the form, page-wide ASP.NET forms with a search button first, phone-format and privacy checks done by the
+site's script, required selects hidden behind styled dropdowns, a CAPTCHA that refuses the send, and honest reasons
+for what can't be fixed."""
+import json
+
+import pytest
+
+import leadbot.forms.submit as S
+from leadbot.forms import submit_due_forms
+from leadbot.forms import unblock as U
+from tests.test_forms import Handler, add_firm, browser, fctx, site  # noqa: F401  fixtures
+
+
+@pytest.fixture
+def live(fctx, monkeypatch):
+    fctx.settings.dry_run = False
+    monkeypatch.setattr(S, "SUBMIT_BUDGET_S", 18)            # 3 s for a result, no extra wait (fast tests)
+    return fctx
+
+
+def _run(ctx, browser):
+    return submit_due_forms(ctx, 5, browser=browser, sleep=lambda s: None)
+
+
+def _msg(ctx, fid):
+    return ctx.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+
+
+def _ev(ctx, fid, typ):
+    r = ctx.db.one("SELECT data FROM events WHERE type=? AND firm_id=? ORDER BY id DESC LIMIT 1", (typ, fid))
+    return json.loads(r["data"]) if r else None
+
+
+def _posted():
+    return [d for path, d in Handler.posts if path in ("/api/enquiry", "/submit")]
+
+
+def test_wix_style_button_waits_for_blur_events(live, site, browser):
+    fid = add_firm(live, site, "fixes.html?p=wix_blur", key="fx_blur")
+    Handler.posts.clear()
+    assert _run(live, browser)["sent"] == 1
+    assert _msg(live, fid)["status"] == "sent" and len(_posted()) == 1
+
+
+def test_wix_style_phone_check_gets_our_number_in_digits(live, site, browser):
+    fid = add_firm(live, site, "fixes.html?p=wix_phone", key="fx_phone")
+    Handler.posts.clear()
+    assert _run(live, browser)["sent"] == 1
+    assert _posted()[0]["phone"] == "02032908568"
+    assert any("phone as 02032908568" in x for x in _ev(live, fid, "form_sent")["fixes"])
+
+
+def test_send_button_that_stays_grey_is_never_clicked(live, site, browser):
+    fid = add_firm(live, site, "fixes.html?p=wix_never", key="fx_never")
+    Handler.posts.clear()
+    c = _run(live, browser)
+    assert c["failed"] == 1 and not _posted()
+    m = _msg(live, fid)
+    assert m["status"] == "failed" and m["sent_at"] is None
+    assert m["blocked_reason"].startswith("the Send button stayed greyed out – their form didn't accept our entries")
+    assert live.db.kv_get("forms_last_submit_ts") is None             # no click: no pacing, nothing counted
+    assert S.done_today(live) == 0
+    assert _ev(live, fid, "form_failed")["submitted"] is False
+
+
+def test_js_send_button_outside_the_form(live, site, browser):
+    fid = add_firm(live, site, "fixes.html?p=js_button", key="fx_js")
+    Handler.posts.clear()
+    assert _run(live, browser)["sent"] == 1
+    assert len(_posted()) == 1 and _ev(live, fid, "form_sent")["send_button"]["text"] == "Send enquiry"
+
+
+def test_page_wide_aspnet_form_presses_send_not_the_search_button(live, site, browser):
+    fid = add_firm(live, site, "fixes.html?p=aspnet", key="fx_asp")
+    Handler.posts.clear()
+    assert _run(live, browser)["sent"] == 1
+    post = dict(Handler.posts)["/submit"]
+    assert "ctl00$btnGo" not in post and post["message"]
+    assert _ev(live, fid, "form_sent")["send_button"]["text"] == "Send message"
+
+
+def test_validator_wanting_a_postal_address_fails_with_a_clear_reason(live, site, browser):
+    fid = add_firm(live, site, "fixes.html?p=aspnet_validators", key="fx_addr")
+    Handler.posts.clear()
+    assert _run(live, browser)["failed"] == 1 and not _posted()
+    assert _msg(live, fid)["blocked_reason"] == ("error or validation message: 'Please enter your address'; "
+                                                 "left empty: Address (we don't make those up)")
+
+
+def test_phone_rejected_by_the_sites_script_is_retried_in_digits(live, site, browser):
+    fid = add_firm(live, site, "fixes.html?p=phone_js", key="fx_pjs")
+    Handler.posts.clear()
+    assert _run(live, browser)["sent"] == 1
+    assert len(_posted()) == 1 and _posted()[0]["phone"] == "02032908568"     # nothing went the first time
+    fixes = _ev(live, fid, "form_sent")["fixes"]
+    assert any("Please enter a valid phone number" in x and "phone as 02032908568" in x for x in fixes), fixes
+
+
+def test_privacy_box_the_script_insists_on(live, site, browser):
+    live.settings.allow_privacy_tickbox = True
+    fid = add_firm(live, site, "fixes.html?p=consent_js", key="fx_pv")
+    Handler.posts.clear()
+    assert _run(live, browser)["sent"] == 1
+    assert _posted()[0]["privacy"] == "on"
+    assert any("ticked 'I agree to the privacy policy'" in x for x in _ev(live, fid, "form_sent")["fixes"])
+
+
+def test_privacy_box_without_ray_saying_yes_fails_with_the_sites_words(live, site, browser):
+    live.settings.allow_privacy_tickbox = None
+    fid = add_firm(live, site, "fixes.html?p=consent_js", key="fx_pv2")
+    Handler.posts.clear()
+    assert _run(live, browser)["failed"] == 1 and not _posted()
+    assert _msg(live, fid)["blocked_reason"] == "error or validation message: 'Please accept the privacy policy'"
+
+
+def test_required_select_hidden_behind_a_styled_dropdown(live, site, browser):
+    Handler.posts.clear()
+    add_firm(live, site, "fixes.html?p=hidden_select", key="fx_sel")
+    assert _run(live, browser)["sent"] == 1
+    assert dict(Handler.posts)["/submit"]["status"] == "other"                   # never 'Landlord'
+
+
+def test_captcha_that_refuses_the_send_moves_the_firm_to_rays_queue(live, site, browser):
+    fid = add_firm(live, site, "fixes.html?p=verify_failed", key="fx_cap")
+    c = _run(live, browser)
+    assert c["failed"] == 1
+    m = _msg(live, fid)
+    assert m["blocked_reason"] == "CAPTCHA refused: 'reCAPTCHA verification failed'" and m["sent_at"] is None
+    f = live.db.one("SELECT channel, form_notes FROM firms WHERE id=?", (fid,))
+    notes = json.loads(f["form_notes"])
+    assert notes["captcha"] is True and notes["captcha_refused"].startswith("CAPTCHA refused")
+    assert f["channel"] == "assist"                                              # Ray's CAPTCHA queue
+    assert _ev(live, fid, "form_captcha_refused")["channel"] == "assist"
+    assert live.db.kv_get(f"form_retry:{fid}") == "0"                            # no blind retry
+
+
+def test_button_that_greys_out_after_the_click_and_nothing_happens(live, site, browser):
+    fid = add_firm(live, site, "fixes.html?p=grey_after", key="fx_grey")
+    assert _run(live, browser)["failed"] == 1
+    assert _msg(live, fid)["blocked_reason"] == ("no confirmation and the form is unchanged "
+                                                 "(the Send button went grey and stayed grey)")
+
+
+def test_message_minimum_longer_than_ours_fails_honestly(live, site, browser):
+    fid = add_firm(live, site, "fixes.html?p=minlength", key="fx_min")
+    Handler.posts.clear()
+    assert _run(live, browser)["failed"] == 1 and not _posted()
+    why = _msg(live, fid)["blocked_reason"]
+    assert why.startswith("browser validation stopped the form: Message"), why
+
+
+def test_words():
+    assert U.CAPTCHA_ERR.search("reCAPTCHA verification failed")
+    assert U.CAPTCHA_ERR.search("Please complete the captcha")
+    assert U.CAPTCHA_ERR.search("Are you a robot?")
+    assert not U.CAPTCHA_ERR.search("This site is protected by reCAPTCHA and the Google Privacy Policy")
+    assert not U.CAPTCHA_ERR.search("Thank you, your message was sent")
+    assert U.phone_formats("020 3290 8568") == ["020 3290 8568", "02032908568", "+44 20 3290 8568", "+442032908568"]
+    before = {"all": "Contact us Send", "near": "Send"}
+    after = {"all": "Contact us Send reCAPTCHA verification failed", "near": "Send | reCAPTCHA verification failed",
+             "added": "reCAPTCHA verification failed"}
+    assert U.new_captcha_refusal(before, after) == "reCAPTCHA verification failed"
+    assert U.new_captcha_refusal(before, before) is None

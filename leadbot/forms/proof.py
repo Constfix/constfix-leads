@@ -28,7 +28,9 @@ STRONG = re.compile(r"thank\s*(?:you|s)\b|has\s+been\s+(?:sent|received|submitte
                     r"message\s+sent|be\s+in\s+touch|get\s+back\s+to\s+you|we(?:'ve|\s+have)\s+received|"
                     r"received\s+your", re.I)
 WEAK = re.compile(r"\breceived\b|successful(?:ly)?|\bsuccess\b|\bsubmitted\b|\bsent\b", re.I)
-ERROR = re.compile(r"\berror\b|\binvalid\b|is\s+required|required\s+field|please\s+(?:fill|complete|enter|check|correct)|"
+ERROR = re.compile(r"\berror\b|\binvalid\b|is\s+required|required\s+field|please\s+(?:fill|complete|enter|check|correct|"
+                   r"accept|agree|tick|select|choose|provide|confirm)|enter\s+a\s+valid|(?:is\s+)?not\s+(?:a\s+)?valid|"
+                   r"you\s+must\s+(?:accept|agree|enter|provide|complete|select|tick)|must\s+be\s+(?:a\s+)?valid|"
                    r"failed\s+to\s+send|could\s+not\s+be\s+sent|couldn't\s+be\s+sent|was\s+a\s+problem|try\s+again", re.I)
 
 # cookie / consent banners: their text never counts, and they are hidden for the proof picture
@@ -388,7 +390,7 @@ TEXT_JS = r"""
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
   const txt = el => ((el.innerText || el.textContent || '') + '').replace(/\s+/g, ' ').trim();
   let consent = []; try { consent = Array.from(document.querySelectorAll(consentSel)); } catch (e) {}
-  consent = consent.filter(e => !consent.some(o => o !== e && o.contains(e)));
+  consent = consent.filter(e => !e.closest('form') && !consent.some(o => o !== e && o.contains(e)));   // banners only
   const inConsent = el => consent.some(c => c.contains(el));
   let all = document.body ? (document.body.innerText || '') : '';
   for (const c of consent) { const t = c.innerText || ''; if (t.trim().length > 3) all = all.split(t).join(' '); }
@@ -413,6 +415,7 @@ MARK_JS = r"""
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
   const txt = el => ((el.innerText || el.textContent || '') + '').replace(/\s+/g, ' ').trim();
   let consent = []; try { consent = Array.from(document.querySelectorAll(consentSel)); } catch (e) {}
+  consent = consent.filter(e => !e.closest('form'));
   const inConsent = el => consent.some(c => c.contains(el));
   document.querySelectorAll('[data-lbconfirm]').forEach(e => e.removeAttribute('data-lbconfirm'));
   const ok = el => el && vis(el) && !inConsent(el) && txt(el).length > 2;
@@ -446,7 +449,7 @@ SHOT_JS = r"""
 ([consentSel, formIndex]) => {
   const keepers = Array.from(document.querySelectorAll('[data-lbconfirm], [data-lbwrap], [data-lbframe]'));
   if (formIndex !== null) { const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (f) keepers.push(f); }
-  const keeps = e => keepers.some(k => e.contains(k));
+  const keeps = e => keepers.some(k => e.contains(k) || k.contains(e)) || !!e.closest('form');   // never our form
   let n = 0;
   const hide = e => { if (keeps(e)) return; e.setAttribute('data-lbhide', '1'); n++; };
   try { document.querySelectorAll(consentSel).forEach(hide); } catch (e) {}
@@ -477,11 +480,16 @@ def prepare(page, form: dict) -> None:
             continue
 
 
+VENDOR_FRAME = re.compile(r"recaptcha|hcaptcha|challenges\.cloudflare\.com|turnstile|google\.com/recaptcha", re.I)
+
+
 def texts(page) -> dict:
     """{'all': page text without cookie banners, 'near': text around our form, 'added': text that appeared since
     prepare()} over every frame."""
     out = {"all": [], "near": [], "added": []}
     for fr in page.frames:
+        if VENDOR_FRAME.search(getattr(fr, "url", "") or ""):
+            continue                           # the CAPTCHA widget's own frame ('protected by reCAPTCHA')
         try:
             r = fr.evaluate(TEXT_JS, [CONSENT_SEL])
         except Exception:
@@ -529,6 +537,19 @@ def _stage_paths(shots_dir: Path, firm, stage: str) -> tuple[Path, Path]:
     shots_dir.mkdir(parents=True, exist_ok=True)
     stem = f"{firm['id']}-{re.sub(r'[^a-z0-9.-]', '_', (firm['domain'] or 'firm').lower())}-{stage}"
     return shots_dir / f"{stem}-proof.jpg", shots_dir / f"{stem}.png"
+
+
+UNHIDE_JS = ("() => { document.querySelectorAll('[data-lbhide]').forEach(e => e.removeAttribute('data-lbhide'));"
+             " const s = document.getElementById('lb-shot-css'); if (s) s.remove(); }")
+
+
+def unhide(page) -> None:
+    """Put the page back as the site drew it (after the picture taken before the click)."""
+    for fr in page.frames:
+        try:
+            fr.evaluate(UNHIDE_JS)
+        except Exception:
+            continue
 
 
 def full_path_of(crop: str | None) -> str | None:

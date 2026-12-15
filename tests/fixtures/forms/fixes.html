@@ -1,0 +1,67 @@
+<!doctype html><html><head><title>Contact - Fixes</title>
+<style>.btn{padding:8px 20px}.btn[disabled]{background:#ccc}.hide{display:none}.ok{color:#060}.bad{color:#c00}
+.styled{border:1px solid #999;padding:4px;width:200px}</style></head><body>
+<form id="search" action="/search" method="get"><input name="q" placeholder="Search"><button type="submit">Search</button></form>
+<h2>Contact us</h2>
+<div id="wrap">
+<form id="f" action="/submit" method="post">
+  <input type="hidden" name="__VIEWSTATE" id="vs" value="" disabled>
+  <p id="srow" class="hide"><input name="sitesearch" id="ss"><input type="submit" name="ctl00$btnGo" value="Go" id="go"></p>
+  <p><label for="n">Your name *</label><input id="n" name="your-name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="your-email" required></p>
+  <p><label for="ph">Phone</label><input id="ph" type="tel" name="phone"></p>
+  <p id="selrow" class="hide"><label for="st">Your status *</label><select id="st" name="status" style="display:none">
+     <option value="">Choose</option><option value="landlord">Landlord</option><option value="other">Other</option></select>
+     <span class="styled" id="fake">Choose</span></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <p id="addrrow" class="hide"><label for="ad">Address</label><input id="ad" name="ctl00$txtAddress"></p>
+  <p id="consentrow" class="hide"><label><input type="checkbox" name="privacy" id="pv"> I agree to the privacy policy</label></p>
+  <p id="err" class="bad"></p>
+  <button type="submit" class="btn" id="send">Send message</button>
+</form>
+<button type="button" class="btn hide" id="jsbtn">Send enquiry</button>
+</div>
+<script>
+// Each ?p= acts out a live cause of 'form unchanged' / 'validation' (tests/test_form_fixes.py)
+const p = new URLSearchParams(location.search).get('p') || '';
+const $ = id => document.getElementById(id), f = $('f'), send = $('send');
+const thanks = () => { const d = document.createElement('div'); d.className = 'ok'; d.textContent = 'Thank you! We will be in touch.'; f.after(d); f.style.display = 'none'; };
+const post = () => fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams(new FormData(f))});
+const phoneOk = v => !v || /^\+?\d{10,13}$/.test(v);              // digits only, like many JS widgets
+if (p === 'wix_blur' || p === 'wix_phone' || p === 'wix_never') {
+  // Wix-style: the button stays disabled until the form's own state says every box is valid; state updates on blur
+  send.disabled = true;
+  const state = {};
+  const check = () => { const okAll = state.n && state.e && state.m && phoneOk(state.ph || '') && p !== 'wix_never';
+    send.disabled = !okAll; $('ph').setAttribute('aria-invalid', phoneOk(state.ph || '') ? 'false' : 'true'); };
+  for (const id of ['n', 'e', 'ph', 'm']) $(id).addEventListener('blur', () => { state[id] = $(id).value; check(); });
+  f.addEventListener('submit', async e => { e.preventDefault(); if (send.disabled) return; await post(); thanks(); });
+} else if (p === 'js_button') {      // the only 'Send' is a type=button outside the form with a JS handler
+  send.remove(); $('jsbtn').classList.remove('hide');
+  $('jsbtn').addEventListener('click', async () => { if (!f.reportValidity()) return; await post(); thanks(); });
+  f.addEventListener('submit', e => { e.preventDefault(); });   // pressing Enter / requestSubmit does nothing
+} else if (p === 'aspnet') {         // one page-wide form: a site-search 'Go' button first, then our 'Send message'
+  $('srow').classList.remove('hide'); $('vs').disabled = false; $('vs').value = 'dDwtMTI3OTMzNDM4NDs7Pg==';
+} else if (p === 'aspnet_validators') {   // 'All fields are required': a validator wants a postal address
+  $('srow').classList.remove('hide'); $('addrrow').classList.remove('hide');
+  f.addEventListener('submit', e => { if (!$('ad').value) { e.preventDefault(); $('err').textContent = 'Please enter your address'; } });
+} else if (p === 'phone_js') {       // client-side check on submit: phone must be digits only
+  f.addEventListener('submit', async e => { e.preventDefault();
+    if (!phoneOk($('ph').value)) { $('err').textContent = 'Please enter a valid phone number'; return; }
+    $('err').textContent = ''; await post(); thanks(); });
+} else if (p === 'consent_js') {     // the privacy box isn't marked required, but the site's script insists
+  $('consentrow').classList.remove('hide');
+  f.addEventListener('submit', async e => { e.preventDefault();
+    if (!$('pv').checked) { $('err').textContent = 'Please accept the privacy policy'; return; }
+    $('err').textContent = ''; await post(); thanks(); });
+} else if (p === 'hidden_select') {  // a required <select> hidden behind a styled dropdown
+  $('selrow').classList.remove('hide'); $('st').required = true;
+  $('st').addEventListener('change', () => { $('fake').textContent = $('st').selectedOptions[0].text; });
+} else if (p === 'verify_failed') { // an invisible check the old checker missed refuses the send
+  f.addEventListener('submit', e => { e.preventDefault(); $('err').textContent = 're' + 'CAP' + 'TCHA verification failed'; });
+} else if (p === 'grey_after') {     // the button greys out ('sending...') and nothing ever happens
+  f.addEventListener('submit', e => { e.preventDefault(); send.disabled = true; });
+} else if (p === 'minlength') {      // asks for a longer message than ours
+  $('m').minLength = 5000;
+}
+</script></body></html>

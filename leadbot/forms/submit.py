@@ -18,6 +18,7 @@ from ..facts import OPT_OUT_LINE, SIGN_OFF, check_form_message
 from . import browser as B
 from . import captcha as CAP
 from . import proof as P
+from . import unblock as U
 from .caps import forms_cap_today
 from .inspect import classify, inspect_page, store_notes
 
@@ -124,6 +125,8 @@ def _shot(ctx, page, firm, stage: str, form: dict | None = None, confirm_frame: 
     """Proof picture: a phone-sized crop centred on the thank-you (outlined) or the form, cookie banners hidden, plus
     the full page next to it (P.full_path_of). -> the crop's path (the full page if the crop failed)."""
     crop, full = P.proof_shots(page, _shots_dir(ctx), firm, stage, form, confirm_frame=confirm_frame)
+    if stage == "filled":
+        P.unhide(page)                         # the click happens on the page as the site drew it
     if crop is None:
         raise RuntimeError("screenshot failed")
     return crop
@@ -290,6 +293,27 @@ def _skip_captcha(ctx, firm, notes: dict, signals: list[str], mid: int | None, w
     return "skipped_captcha"
 
 
+def _captcha_on(page, form) -> bool:
+    try:
+        return bool(CAP.live_signals(page, form))
+    except Exception:
+        return False
+
+
+def _captcha_refused(ctx, firm, notes: dict, detail: str) -> None:
+    """We pressed Send and the form's own CAPTCHA (often an invisible reCAPTCHA v3) refused it - 'reCAPTCHA
+    verification failed', a CF7 'spam' verdict on a CAPTCHA page, or nothing at all on a CAPTCHA form. Nothing went.
+    The form is marked as a CAPTCHA form, so a verified lead moves to Ray's CAPTCHA queue (channel 'assist')."""
+    notes = {**(notes or {}), "captcha": True, "usable": False, "captcha_refused": detail[:120],
+             "captcha_signals": list(dict.fromkeys(list((notes or {}).get("captcha_signals") or [])
+                                                   + ["refused after submit"]))[:8]}
+    store_notes(ctx, firm["id"], notes)
+    from ..checker.recheck import channel_after_captcha
+    new = channel_after_captcha(ctx, firm["id"])
+    ctx.db.kv_set(f"form_retry:{firm['id']}", "0")
+    ctx.db.log_event("form_captcha_refused", firm["id"], "forms", {"detail": detail[:160], "channel": new})
+
+
 TICK_REASON = {None: "needs privacy tick (Ray to decide)", False: "required tick box (Ray said no)"}
 
 
@@ -372,15 +396,28 @@ def _check(loc) -> None:
         loc.check(force=True, timeout=5000)
 
 
+LEAVE_JS = ("e => { e.dispatchEvent(new Event('change', {bubbles: true}));"
+            " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); e.dispatchEvent(new FocusEvent('blur')); }")
+
+
 def _fill(page, plan: list[dict], values: dict, tick: bool) -> None:
+    """Type our answers. Each box also gets the change / blur events JS forms (React, Wix, Vue) check on; a required
+    <select> hidden behind a styled dropdown is set directly (its own change event updates the styled one)."""
     for st in plan:
         loc = page.frames[st["frame"]].locator(f'[data-lb="{st["i"]}"]')
         if st["act"] == "fill":
             loc.fill(st["value"] if st.get("value") is not None else values[st["role"]])
         elif st["act"] == "select":
-            loc.select_option(value=st["value"])
+            loc.select_option(value=st["value"], force=bool(st.get("hidden")))
         elif st["act"] == "radio" or (st["act"] == "tick" and tick):
             _check(loc)
+            continue
+        else:
+            continue
+        try:
+            loc.evaluate(LEAVE_JS)
+        except Exception:
+            pass
 
 
 def _all_text(page) -> str:
@@ -418,6 +455,9 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
         return "failed", net["rejected"][0]["note"]
     if new_bad:
         _proof(before, "failed", None, net)
+        before["error_words"] = new_bad[0].split(":", 1)[-1]
+        if U.CAPTCHA_ERR.search(new_bad[0]):
+            return "failed", f"CAPTCHA refused: '{before['error_words'][:100]}'"
         return "failed", "error shown: " + new_bad[0]
     if new_ok:
         words = new_ok[0].split(":", 1)[1] if ":" in new_ok[0] and not new_ok[0].startswith("cf7:") else None
@@ -431,9 +471,15 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
         _proof(before, "page", None, net)
         return "sent", f"redirected to {url.path}{'?' + url.query if url.query else ''}"[:120]
     after = P.texts(page)
+    refused = U.new_captcha_refusal(before["texts"], after)
+    if refused:                                # 'reCAPTCHA verification failed': their hidden CAPTCHA said no
+        _proof(before, "failed", refused, net)
+        return "failed", f"CAPTCHA refused: '{refused}'"
     if P.new_error(before["texts"], after) or _invalid(page) > before["invalid"]:
         _proof(before, "failed", None, net)
-        return "failed", "error or validation message"
+        words = U.new_error_words(before["texts"], after, P.ERROR)
+        before["error_words"] = words
+        return "failed", "error or validation message" + (f": '{words}'" if words else "")
     if P.new_success(before["texts"], after):
         _proof(before, "page", None, net)
         return "sent", "success message seen"
@@ -460,6 +506,14 @@ def _grey_zone(page, before: dict) -> tuple[str, str]:
     if net["posted"]:
         return UNCONFIRMED, f"the site's server took it ({net['posted'][0]['note']}) but showed no thank-you"
     _proof(before, "failed", None, net)
+    try:                                      # nothing happened: is a hidden CAPTCHA holding the form back?
+        cap = CAP.live_signals(page, {"frame": before["frame"], "index": before["index"]})
+    except Exception:
+        cap = []
+    if cap:
+        return "failed", f"CAPTCHA refused: nothing happened and the form has a hidden CAPTCHA ({cap[0][:50]})"
+    if U.send_disabled(page, {"frame": before["frame"], "index": before["index"]}):
+        return "failed", "no confirmation and the form is unchanged (the Send button went grey and stayed grey)"
     return "failed", "no confirmation and the form is unchanged"
 
 
@@ -467,23 +521,18 @@ REQUEST_SUBMIT_JS = ("f => { const b = f.querySelector('button[type=submit], inp
                      "button:not([type])'); f.requestSubmit(b || undefined); }")
 
 
-def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
-            fields: list[int] | None = None, extra_s: float = 0.0) -> tuple[str, str, bool]:
-    """Click submit and read the result. -> (status 'sent' | 'sent_unconfirmed' | 'failed', detail, submitted?).
-    state['clicked'] is set just before the submit, so a crash after it is never retried (no double sends).
-    If something (e.g. a cookie banner that only offers 'accept') covers the button, the form is submitted with
-    requestSubmit() - its own submit event and validation still run - instead of accepting cookies."""
-    fr = page.frames[form["frame"]]
-    floc = fr.locator(f'form[data-lbf="{form["index"]}"]')
-    if not floc.evaluate("f => f.checkValidity()"):
-        return "failed", "browser validation stopped the form", False
-    B.hook_cf7(page)
-    P.prepare(page, form)                      # note what appears next to the form after the click
-    before = {"frame": form["frame"], "index": form["index"], "fields": fields or [], "url": page.url,
-              "texts": P.texts(page), "invalid": _invalid(page)}
-    before["state"] = B.judge_state(page, before["frame"], before["index"], before["fields"])
-    if state is not None:
-        state["before"] = before
+def _click(page, form: dict, floc, send: dict) -> None:
+    """Press Send. The marked Send button (U.find_send) if there is one: a real click, or - when something like a
+    cookie banner that only offers 'accept' covers it - the button's own click event (never accepting cookies).
+    No button found: the form's requestSubmit(), so its own submit event and validation still run."""
+    if send.get("found"):
+        btn = page.frames[form["frame"]].locator("[data-lbsend]").first
+        try:
+            btn.click(trial=True, timeout=3000)
+            btn.click(timeout=10_000)
+        except Exception:
+            btn.dispatch_event("click")
+        return
     btn = floc.locator(SUBMIT_SEL).first
     clickable = False
     if btn.count():
@@ -492,31 +541,72 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
             clickable = True
         except Exception:
             clickable = False
-    before["net"] = P.NetLog(page).arm()        # what the site's server answers (summaries only, never bodies)
-    if state is not None:
-        state["clicked"] = True
     if clickable:
         btn.click(timeout=10_000)
     else:
         floc.evaluate(REQUEST_SUBMIT_JS)
-    try:
-        deadline = time.monotonic() + wait_s
-        while time.monotonic() < deadline:
-            page.wait_for_timeout(700)
-            B.settle(page, 3000)
-            verdict = _judge(page, before)
-            if verdict:
-                return verdict[0], verdict[1], True
-        deadline = time.monotonic() + extra_s     # nothing clear yet: a little longer before calling it unconfirmed
-        while time.monotonic() < deadline:
-            page.wait_for_timeout(1000)
-            verdict = _judge(page, before)
-            if verdict:
-                return verdict[0], verdict[1], True
-        status, detail = _grey_zone(page, before)
-        return status, detail, True
-    finally:
-        before["net"].detach()
+
+
+def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
+            fields: list[int] | None = None, extra_s: float = 0.0) -> tuple[str, str, bool]:
+    """Click submit and read the result. -> (status 'sent' | 'sent_unconfirmed' | 'failed', detail, submitted?).
+    Before the click: the right Send button (next to our message box), and - if the form isn't ready (browser
+    validation fails, or the Send button is greyed out) - honest fixes (U.unblock_before_click); a disabled button
+    is never clicked. After the click: a site error we can fix (phone format, privacy tick) gets up to two more
+    tries; nothing the site accepted is ever sent again. state['clicked'] is set just before the first click, so a
+    crash after it is never retried (no double sends). state: phone_fields / phone / allow_tick (from _process),
+    fixes (what was tried), before (the last snapshot)."""
+    st = state if state is not None else {}
+    fr = page.frames[form["frame"]]
+    floc = fr.locator(f'form[data-lbf="{form["index"]}"]')
+    send = U.find_send(page, form)
+    st["send"] = {k: send.get(k) for k in ("found", "text", "inside", "count", "aspnet")}
+    st.setdefault("fixes", [])
+    if not floc.evaluate("f => f.checkValidity()") or send.get("disabled"):
+        ok, why, fixes = U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])
+        st["fixes"] += fixes
+        if not ok:
+            return "failed", why, False
+    attempts = 0
+    while True:
+        B.hook_cf7(page)
+        P.prepare(page, form)                  # note what appears next to the form after the click
+        before = {"frame": form["frame"], "index": form["index"], "fields": fields or [], "url": page.url,
+                  "texts": P.texts(page), "invalid": _invalid(page)}
+        before["state"] = B.judge_state(page, before["frame"], before["index"], before["fields"])
+        st["before"] = before
+        before["net"] = P.NetLog(page).arm()    # what the site's server answers (summaries only, never bodies)
+        st["clicked"] = True
+        _click(page, form, floc, send)
+        try:
+            verdict = None
+            deadline = time.monotonic() + wait_s
+            while time.monotonic() < deadline and not verdict:
+                page.wait_for_timeout(700)
+                B.settle(page, 3000)
+                verdict = _judge(page, before)
+            deadline = time.monotonic() + extra_s     # nothing clear yet: a little longer before calling it unconfirmed
+            while time.monotonic() < deadline and not verdict:
+                page.wait_for_timeout(1000)
+                verdict = _judge(page, before)
+            if not verdict:
+                verdict = _grey_zone(page, before)
+        finally:
+            before["net"].detach()
+        status, detail = verdict
+        if status != "failed" or attempts >= 2 or detail.startswith("CAPTCHA refused") or page.url != before["url"] \
+                or before["net"].evaluate()["accepted"]:
+            return status, detail, True
+        fix = U.fix_after_error(page, form, st, before.get("error_words") or detail)
+        if not fix:
+            if detail.startswith(("error or validation message", "error shown", "no confirmation and the form")):
+                detail = U.with_empty(detail, page, form)[:300]
+            return status, detail, True
+        st["fixes"].append(f"after '{(before.get('error_words') or detail)[:50]}': {fix}")
+        attempts += 1
+        send = U.find_send(page, form)
+        if send.get("disabled") and not U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])[0]:
+            return status, detail, True
 
 
 def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> str:
@@ -670,6 +760,11 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
             # finds this 'sending' row and counts it as contacted instead of sending the form again
             ctx.db.execute("UPDATE messages SET status='sending', sent_at=? WHERE id=?", (_utc(ctx), mid))
             fields = [st["i"] for st in plan if st["act"] == "fill" and st["frame"] == form["frame"]]
+            state.update(phone=ident.get("form_phone", ""), allow_tick=allow,
+                         nudge_fields=[st["i"] for st in plan if st["act"] in ("fill", "select")
+                                       and st["frame"] == form["frame"]],
+                         phone_fields=[st["i"] for st in plan if st["act"] == "fill" and st.get("role") == "phone"
+                                       and st["frame"] == form["frame"]])
             main_s, extra_s = P.wait_s(SUBMIT_BUDGET_S)
             status, detail, submitted = _submit(page, form, wait_s=main_s, state=state, fields=fields, extra_s=extra_s)
             if submitted:
@@ -708,12 +803,17 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
             ctx.db.execute("UPDATE messages SET proof_level=?, proof_text=?, proof_net=? WHERE id=?",
                            (proof["level"], (proof.get("text") or None) and str(proof["text"])[:140],
                             (proof.get("net") or None) and str(proof["net"])[:200], mid))
-        if not sent_like:
+        refused = not sent_like and (detail.startswith("CAPTCHA refused") or (
+            "spam" in detail and _captcha_on(page, form)))
+        if refused:                                    # their CAPTCHA said no: Ray's CAPTCHA queue, not a retry
+            _captcha_refused(ctx, firm, notes, detail)
+        elif not sent_like:
             _failed_submit(ctx, firm, detail, rotation)    # still a form lead: one more try another day
         ctx.db.log_event({"sent": "form_sent", UNCONFIRMED: "form_sent_unconfirmed"}.get(status, "form_failed"), fid,
                          "forms", {"message_id": mid, "url": url, "detail": detail, "submitted": submitted,
                                    "filled_shot": filled, "after_shot": after, "kind": kind,
                                    "proof": proof["level"], "net": (proof.get("net") or "")[:200],
+                                   "fixes": (state.get("fixes") or [])[:6], "send_button": state.get("send"),
                                    "secs": round((t_filled - t0) + (time.monotonic() - t1), 1)})   # pacing not counted
         return status
     except Exception as e:  # one bad site never stops the run

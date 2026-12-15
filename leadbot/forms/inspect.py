@@ -396,6 +396,20 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
 
     for f in form["fields"]:
         t = f["type"]
+        if f["tag"] == "select" and f["req"] and not f["vis"] and not HONEYPOT.search(
+                " ".join((f.get("label") or "", f.get("name") or "", f.get("id") or "", f.get("note") or ""))):
+            # (a hidden select has no size, so the size-based honeypot sign can't apply; spam traps are text boxes)
+            # a required <select> hidden behind a styled dropdown (select2, nice-select, Wix...): set it directly when
+            # it has a fitting answer; never a reason to skip the form (it may belong to a hidden variant)
+            key = " ".join((f["label"], f["name"], f["id"], f["ph"], f["group"])).lower()
+            kind = _kind(key)
+            if not _never(key) and not re.search(r"title|salutation", key):
+                choice = (_pick_option(f["options"], KIND_PREF[kind]) if kind in KIND_PREF
+                          else pick_choice(f["options"], SELECT_PREF, True)[0])
+                if choice is not None:
+                    plan.append({"i": f["i"], "frame": form["frame"], "label": (f["label"] or f["name"])[:80],
+                                 "act": "select", "value": choice, "hidden": True})
+            continue
         if t in ("hidden", "submit", "button", "image", "reset") or not f["vis"] or is_honeypot(f):
             continue                                   # honeypots, hidden fields and later steps stay untouched
         label = f["label"] or f["ph"] or f["name"]
