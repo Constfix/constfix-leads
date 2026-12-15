@@ -8,6 +8,9 @@
     python -m leadbot.tools.dircheck --profile <config name> "<profile url>"
                                                          # what that directory config takes from one profile page:
                                                          # name, website, postcode, company no, kept or why not
+    python -m leadbot.tools.dircheck --cards <config name> "<listing url>"
+                                                         # that config's cards on one page: name, postcode,
+                                                         # website, kept or why not (FIA, TPI)
     python -m leadbot.tools.dircheck --xhr "<url>" ["<input selector>" "<text>"]
                                                          # headless browser (robots.txt checked, honest user agent):
                                                          # optionally type <text> into the search box and press
@@ -119,6 +122,25 @@ def _profile(ctx, name: str, url: str) -> int:
     return 0
 
 
+def _cards(ctx, name: str, url: str) -> int:
+    from leadbot.finder.directories import DIRECTORIES, card_verdict, cards_of
+    cfg = next((c for c in DIRECTORIES if c["name"] == name), None)
+    if cfg is None or not (cfg.get("cards") or cfg.get("card_heading")):
+        print("no card-style directory config called", name)
+        return 2
+    page = ctx.fetcher.get(url, use_cache=False)
+    print(f"status {page.status} blocked={page.blocked} error={page.error} final={page.final_url}")
+    if not page.ok:
+        return 1
+    got = cards_of(cfg, page)
+    host = urlparse(page.final_url).netloc
+    print(f"{len(got)} cards, {sum(1 for c in got if not card_verdict(cfg, c, host)[1])} kept")
+    for c in got:
+        site, why = card_verdict(cfg, c, host)
+        print(f"  {c['name'][:44]:44} {c['postcode'] or '-':9} {site or '-':38} {why or 'kept'}")
+    return 0
+
+
 def _xhr(ctx, url: str, selector: str | None, text: str | None) -> int:
     from leadbot.finder.render import Renderer
     r = Renderer(ctx)
@@ -174,6 +196,8 @@ def main(argv: list[str]) -> int:
     ctx = build_context()
     if mode == "--profile":
         return _profile(ctx, argv[0], argv[1])
+    if mode == "--cards":
+        return _cards(ctx, argv[0], argv[1])
     if mode == "--xhr":
         return _xhr(ctx, argv[0], argv[1] if len(argv) > 2 else None, argv[2] if len(argv) > 2 else None)
     url = argv[0]
