@@ -241,6 +241,23 @@ DIRECTORIES = [
                               "buckinghamshire", "bedfordshire", "east-sussex", "west-sussex")],
      "profile": r"^/asbestos-industry-directory/(?!asbestos-testing-consultancy-specialist-)[\w-]+/?$",
      "scope": None},
+    # ARHM (Association of Retirement Housing Managers; ~55 members, ~100,000 retirement homes). Agent 5, 15 Dec
+    # (docs/IDEAS_CHANNELS.md): /member-search/ lists members as plain links to profiles at ROOT slugs, e.g.
+    # /amplius, /Housing-21, /paramount-block-estate-management/ (mixed case, optional trailing slash); /tag/<Region>/
+    # links are filters. Many members are London / South East managers (Paramount Block & Estate Management,
+    # Grange, Remus, Premier Estates, Peabody, Catalyst...). Clients and partners (Rendall & Rittner, FirstPort's
+    # existing contacts) are dropped by the store's suppression check. LIVE CHECK NEEDED: robots.txt, whether the
+    # list is in the HTML without JavaScript, and that a profile shows a website link:
+    #   python -m leadbot.tools.dircheck --links https://www.arhm.org/member-search/
+    #   python -m leadbot.tools.dircheck --profile arhm https://www.arhm.org/Housing-21
+    {"name": "arhm", "enabled": False, "render": False, "segment": "core",
+     "firm_type": "retirement housing manager (ARHM member)", "areas": None,
+     "start_urls": ["https://www.arhm.org/member-search/"],
+     "profile": r"^/(?!(?:tag|category|member-search|members?|news|events?|about|contact|privacy|cookies?|terms|"
+                r"wp-[\w-]*|login|log-in|join|membership|resources|code-of-practice|search|page|feed|author|"
+                r"training|careers|jobs|sitemap)(?:[/-]|$))[A-Za-z0-9][A-Za-z0-9-]{2,}/?$",
+     "name_skip": r"(?i)^\s*(home|about|contact|news|events?|members?|join|login|search|read more|more)\s*$",
+     "scope": None, "next": r"(?!)"},
     # RICS firms: results load with JavaScript; office pages (/office/<id>/<Name>) show no website link. Off.
     {"name": "rics", "enabled": False, "render": True, "segment": "finders",
      "firm_type": "RICS-regulated surveying firm", "areas": None,

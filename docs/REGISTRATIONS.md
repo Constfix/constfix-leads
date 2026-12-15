@@ -49,3 +49,14 @@ cold forms and emails then respect the 30-day rule, and no cold form follows it.
 laptop could open `registrations.url`, fill the prefill boxes by label, attach the PDFs from `docs/company/`, and
 leave the `left_json` boxes for Ray and his own password manager. The bot never receives what Ray types there.
 Nothing in this repo sends those values through the server.
+
+## Contractor networks and marketplaces (agent 5, 15 Dec)
+
+`leadbot/registrations/networks.py` (job `registrations_networks`, find lane, every 12 h) adds registration pages
+of insurer repair networks (Sedgwick UK, Davies), home-emergency trade networks (HomeServe UK, 24|7 Home Rescue,
+CORGI HomePlan), maintenance marketplaces (Plentific, Fixflo Contractor Marketplace), London repairs main
+contractors' supply chains (Mears, Wates, Ian Williams, Fortem, United Living, Osborne, Rydon, Mulalley, Equans)
+and housing associations with open approved-contractor lists (Co-op Homes) to this table. The page must name the
+network; home pages are only followed to their join / supply-chain links; networks get a firms row with status
+'rejected' ("contractor network: registrations only") so no sales lane contacts them. Switch one off with tunables
+`network_targets_off: [key, ...]`. Research and the ranked list: docs/IDEAS_CHANNELS.md.
