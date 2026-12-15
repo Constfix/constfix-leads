@@ -42,7 +42,7 @@ def o365(rcpt, orig_id, status="5.1.10", sender=SALES,
     return raw(f"""From: Microsoft Outlook <postmaster@{dom}>
 To: {sender}
 Subject: {subject}
-Message-ID: <6f1e2a@{dom}>
+Message-ID: <6f1e2a.{local}@{dom}>
 Content-Type: multipart/report; report-type=delivery-status; boundary="O1"
 MIME-Version: 1.0
 
@@ -656,3 +656,89 @@ def test_quarantine_glued_contacts(m):
     assert m.db.scalar("SELECT verify_status FROM contacts WHERE id=?", (cid,)) == "bad"
     assert m.db.scalar("SELECT dead FROM contacts WHERE id=?", (ok,)) == 0
     assert m.db.is_suppressed("email", "2300enquiries@newagelettings.co.uk")
+
+
+# ------------------------------------------------------------------ one-off back-scan
+class ScanIMAP:
+    """Read-only fake for the back-scan: SINCE returns every message; FETCH must PEEK."""
+    store: dict = {}
+
+    def __init__(self, host, port, ssl_context=None):
+        self.acct = self.folder = None
+
+    def login(self, user, password):
+        self.acct = user
+
+    def list(self):
+        return "OK", [b'(\\HasNoChildren \\All) "/" "[Gmail]/All Mail"', b'(\\HasNoChildren) "/" "INBOX"']
+
+    def select(self, mbox, readonly=False):
+        assert readonly, "mailboxes must be opened read-only"
+        self.folder = mbox.strip('"')
+        return "OK", [b"1"]
+
+    def uid(self, cmd, *args):
+        box = type(self).store.get(self.acct, [])
+        if cmd == "SEARCH":
+            assert args[1] == "SINCE"
+            return "OK", [" ".join(str(i + 1) for i in range(len(box))).encode()]
+        assert cmd == "FETCH" and "PEEK" in args[1], "never mark messages read"
+        raw = box[int(args[0]) - 1]
+        if "HEADER.FIELDS" in args[1]:
+            raw = raw.split(b"\r\n\r\n", 1)[0] + b"\r\n\r\n"
+        return "OK", [(b"1 (UID 1 BODY[] {1}", raw), b")"]
+
+    def logout(self):
+        pass
+
+
+def dated(raw_bytes: bytes, when: str) -> bytes:
+    return f"Date: {when}\r\n".encode() + raw_bytes
+
+
+def test_rescan_files_earlier_notices_once_without_double_counting(m, monkeypatch):
+    import leadbot.ray_sync as RS
+    from leadbot.outreach_mail.common import health_row, today
+    monkeypatch.setattr(RS, "_imap_factory", ScanIMAP)
+    m.settings.dry_run = False
+    bots = _bot_from_sales(m, ["lettings@newagelettings.co.uk", "info@sajiproperty.com"], 31)
+    (_, c1, id1), (_, c2, id2) = bots.values()
+    counted = dated(o365("lettings@newagelettings.co.uk", id1), "Wed, 16 Dec 2026 09:48:00 +0000")
+    # the old code already filed and counted this one (a replies row with its Message-ID, 1 bounce on sales@)
+    m.db.insert("INSERT INTO replies(firm_id, message_id, mailbox, rfc_message_id, category, handled) "
+                "VALUES (?,?,?,?,?,1)", (None, None, SALES, "<6f1e2a.lettings@newagelettings.co.uk>", "bounce"))
+    from leadbot.outreach_mail.common import bump
+    bump(m, SALES, "bounces")
+    ScanIMAP.store = {SALES: [
+        counted,
+        dated(gmail("info@sajiproperty.com", id2), "Wed, 16 Dec 2026 09:53:00 +0000"),
+        dated(o365("2300enquiries@newagelettings.co.uk", RAY_ID), "Mon, 14 Dec 2026 16:02:00 +0000"),
+        inbound("client@bigclient.co.uk", "Invoice 123", "Please find the invoice attached."),
+    ], OUT: [dated(postfix("nobody@oldfirm.co.uk", "<other@x>"), "Tue, 15 Dec 2026 12:00:00 +0000")]}
+    r = B.rescan(m, 2)
+    assert (r["notices"], r["bot"], r["ray"], r["errors"]) == (4, 2, 1, [])
+    assert health_row(m, SALES, today(m))["bounces"] == 2         # 1 already counted + 1 new, never 3
+    assert all(m.db.scalar("SELECT verify_status FROM contacts WHERE id=?", (c,)) == "bad" for c in (c1, c2))
+    assert m.db.is_suppressed("email", "lettings@newagelettings.co.uk")
+    row = m.db.one("SELECT * FROM ray_dead_addresses WHERE address='2300enquiries@newagelettings.co.uk'")
+    assert row["first_seen"] == "2026-12-14 16:02:00" and row["cause"] == B.CAUSE_GLUED
+    assert m.db.scalar("SELECT COUNT(*) FROM replies WHERE category='bounce'") == 2
+    assert "Bot emails: 2 bounced" in B.bounces_text(m) and "2300enquiries" in B.bounces_text(m)
+    again = B.rescan(m, 2)                                         # safe to repeat
+    assert again["notices"] == 0 and again["already"] == 4
+    assert health_row(m, SALES, today(m))["bounces"] == 2
+    assert m.db.scalar("SELECT times FROM ray_dead_addresses") == 1
+
+
+def test_rescan_one_mailbox_failing_does_not_stop_the_rest(m, monkeypatch):
+    import leadbot.ray_sync as RS
+
+    class Broken(ScanIMAP):
+        def login(self, user, password):
+            if user == OUT:
+                raise OSError("down")
+            self.acct = user
+    monkeypatch.setattr(RS, "_imap_factory", Broken)
+    Broken.store = {SALES: [dated(qmail("office@qfirm.co.uk", RAY_ID), "Wed, 16 Dec 2026 08:00:00 +0000")]}
+    r = B.rescan(m, 2)
+    assert r["ray"] == 1 and r["errors"] == [f"{OUT}: OSError"]
