@@ -334,6 +334,13 @@ def job_ops(ctx):
     run_nightly(ctx)
 
 
+def job_tracking(ctx):
+    """INV3 (15 Dec): honest form tracking - accepted / no clear answer / refused, and automatic replies expected vs
+    received - recomputed from stored evidence for the last 7 days (cheap: no network)."""
+    from .forms.tracking import refresh
+    refresh(ctx)
+
+
 def job_hygiene(ctx):
     from .hygiene import run_nightly
     run_nightly(ctx)
@@ -392,6 +399,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("send", job_send, every=timedelta(minutes=2), when=_in_window),
         Job("prospects", job_prospects, every=timedelta(minutes=15), when=_in_window),
         Job("forms", job_forms, every=timedelta(minutes=1), when=_in_forms_window, lane="forms"),
+        Job("tracking", job_tracking, every=timedelta(minutes=15), pausable=False),
         Job("report", job_report, at="18:00", pausable=False),
         Job("variants", job_variants, at="18:05"),
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
@@ -420,7 +428,7 @@ def _quiet_http_logs() -> None:
 
 
 PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chance", "finder.doctor", "forms.submit",
-             "forms.inspect", "forms.captcha", "forms.proof", "checker.check", "checker.legal", "checker.rescue",
+             "forms.inspect", "forms.captcha", "forms.proof", "forms.tracking", "checker.check", "checker.legal", "checker.rescue",
              "checker.recheck", "outreach_mail.sender",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
@@ -458,6 +466,14 @@ def run():
     import_forms_rotation(ctx.db, ctx.settings.seed_dir)
     if not ctx.db.kv_get("first_run_on"):
         ctx.db.kv_set("first_run_on", ctx.now().date().isoformat())
+    try:        # INV3: backfill honest form tracking for every real send so far (once, kv tracking_backfill)
+        from .forms.tracking import refresh as _tracking_refresh
+        if ctx.db.kv_get("tracking_backfill") != "1":
+            res = _tracking_refresh(ctx, since="2026-12-09 00:00:00")
+            ctx.db.kv_set("tracking_backfill", "1")
+            log.info("form tracking backfill: %s", res)
+    except Exception:
+        log.exception("form tracking backfill failed")
     try:        # once per release (kv flag): last 7 days' no-fact / PECR rejects back through the new checks (agent 13)
         from .checker.rescue import startup as rescue_startup
         res = rescue_startup(ctx)

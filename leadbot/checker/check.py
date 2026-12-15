@@ -390,7 +390,9 @@ def _fact(ctx, name: str, site, places, use_llm: bool = True) -> tuple[str, str,
             why = "no fact offered" if not ft else ("quote not found on the site" if not url else "fact not in house style")
             ctx.db.log_event("fact_llm_skip", source=short, data={"why": why, "fact": ft[:160]})
         except Exception as e:
-            ctx.db.log_event("fact_llm_error", source=short, data={"error": type(e).__name__})
+            # INV3 15 Dec: 1,460 of these in 9 h said only 'LLMError' - the reason (not configured / monthly AI cap /
+            # 'anthropic 4xx') is in the message, which never holds the key
+            ctx.db.log_event("fact_llm_error", source=short, data={"error": type(e).__name__, "msg": str(e)[:100]})
     # No-AI fallback: a 'we ...' sentence from their own site, turned round to name the firm; or one that already
     # names the firm. Stories, quotes and anything that doesn't read cleanly are skipped.
     for quote, url in rules.pick_facts(site.pages, places)[:12]:

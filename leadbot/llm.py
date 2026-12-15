@@ -24,6 +24,7 @@ class LLM:
         self.model = model or ("claude-haiku-5-5" if self.provider == "anthropic" else None)
         self.db = db
         self.client = client or httpx.Client(timeout=60.0)
+        self.last_stop = None
 
     @property
     def available(self) -> bool:
@@ -49,6 +50,7 @@ class LLM:
                 raise LLMError(f"anthropic {r.status_code}")
             d = r.json()
             text = "".join(b.get("text", "") for b in d.get("content", []))
+            self.last_stop = d.get("stop_reason")          # 'max_tokens' = the answer was cut off (INV3)
             usage = d.get("usage", {})
             tin, tout = usage.get("input_tokens", 0), usage.get("output_tokens", 0)
         elif self.provider == "openai":
@@ -62,6 +64,7 @@ class LLM:
                 raise LLMError(f"openai {r.status_code}")
             d = r.json()
             text = d["choices"][0]["message"]["content"] or ""
+            self.last_stop = d["choices"][0].get("finish_reason")
             usage = d.get("usage", {})
             tin, tout = usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
         else:
@@ -76,6 +79,7 @@ class LLM:
     def json(self, system: str, user: str, max_tokens: int = 600, purpose: str = "") -> Any:
         text = self.complete(system + "\nAnswer with one JSON object only, no other text.", user, max_tokens, purpose)
         m = re.search(r"\{.*\}", text, flags=re.S)
-        if not m:
-            raise LLMError("no JSON in answer")
+        if not m:                     # INV3 15 Dec: say why (cut off at max_tokens? prose instead of JSON?)
+            stop = getattr(self, "last_stop", None)
+            raise LLMError(f"no JSON in answer (stop={stop}, {len(text)} chars, max_tokens={max_tokens})")
         return json.loads(m.group(0))
