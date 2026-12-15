@@ -22,7 +22,7 @@ def check_firm(ctx, firm_id: int) -> str:
     firm = db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
     if firm is None:
         raise ValueError(f"no firm {firm_id}")
-    if ctx.paused or firm["status"] in ("dnc", "contacted", "replied"):
+    if ctx.paused or firm["status"] in ("dnc", "contacted", "replied", "approved", "dup", "excluded"):
         return firm["status"]
     db.execute("UPDATE firms SET status='checking', updated_at=datetime('now') WHERE id=?", (firm_id,))
     ev: dict = {}

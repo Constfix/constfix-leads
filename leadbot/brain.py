@@ -190,6 +190,11 @@ def weekly(ctx) -> str:
     stats7 = source_stats(ctx, weekly_window(ctx, 7))
     changes = adjust_keywords(ctx) + adjust_sources(ctx, source_stats(ctx)) + adjust_segments(ctx) + \
         ab_subjects(ctx) + adjust_send_hours(ctx)
+    try:                                # form wordings: favour the best one once each has 30+ sends
+        from .outreach_mail.writer import apply_best_variants
+        changes += apply_best_variants(ctx)
+    except Exception as e:
+        ctx.db.log_event("brain_variants_error", data={"error": type(e).__name__})
     ctx.db.log_event("brain_weekly", data={"changes": changes})
     lines = ["🧠 Weekly learning"]
     if stats7:

@@ -187,6 +187,11 @@ def job_trial(ctx):
             ctx.db.kv_set("trial_report_on", ctx.now().date().isoformat())
 
 
+def job_hygiene(ctx):
+    from .hygiene import run_nightly
+    run_nightly(ctx)
+
+
 def job_deliverability(ctx):
     from .deliverability import run_daily
     run_daily(ctx)
@@ -224,6 +229,7 @@ def jobs() -> list[Job]:
         Job("report", job_report, at="18:00", pausable=False),
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
         Job("deliverability", job_deliverability, at="07:15", pausable=False),
+        Job("hygiene", job_hygiene, at="02:30"),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
         Job("backup", job_backup, at="02:00", pausable=False),
