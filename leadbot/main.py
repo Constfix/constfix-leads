@@ -323,10 +323,27 @@ def _quiet_http_logs() -> None:
         logging.getLogger(name).setLevel(logging.WARNING)
 
 
+PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chance", "finder.doctor", "forms.submit",
+             "forms.inspect", "forms.captcha", "forms.proof", "checker.check", "checker.recheck", "outreach_mail.sender",
+             "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server")
+
+
+def _preimport() -> None:
+    """15 Dec live: 'job forms failed: KeyError: leadbot.finder' right after start - two threads importing the same
+    package at once. Import them all here, in the main thread, before any thread starts."""
+    import importlib
+    for m in PREIMPORT:
+        try:
+            importlib.import_module(f"{__package__}.{m}")
+        except Exception as e:                       # a missing optional module must never stop the bot
+            log.warning("pre-import %s failed: %s", m, type(e).__name__)
+
+
 def run():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     _quiet_http_logs()
     from .telegram_bot import TelegramBot, TelegramNotifier
+    _preimport()                     # load every lane's modules before any thread starts (no import races)
     ctx = build_context()
     import_seed(ctx.db, ctx.settings.seed_dir)
     import_forms_rotation(ctx.db, ctx.settings.seed_dir)
