@@ -18,7 +18,8 @@ async function cfg() {
 
 // every call to the bot goes through here (one place to change if the API changes).
 // Contract: agent 14's "Edge extension API" (docs/CAPTCHA_ASSIST.md) - summary (GET), next, result, skip;
-// sending / release are optional extras (used when the server has them, see extension/API.md).
+// plus sending (REQUIRED before every click: no answer / error / 404 = not sent) and release (optional, on Stop).
+// See extension/API.md.
 async function api(op, body, method = "POST") {
   const { server, key } = await cfg();
   if (!key) { const e = new Error("no helper key yet - open the helper's settings and paste it"); e.status = 401; throw e; }
@@ -57,8 +58,8 @@ const SUMMARY = () => api("summary", null, "GET");
 // ------------------------------------------------------------------ state (survives the worker being restarted)
 let S = null;
 function fresh() {
-  return { running: false, jobs: {}, order: [], current: null, n: 0, total: 0, fetching: false, empty: false,
-           windowId: null, msg: "", finished: [] };
+  return { running: false, jobs: {}, order: [], current: null, n: 0, total: 0, fetching: false, nextAt: 0, retryAt: 0,
+           windowId: null, msg: "", done: {}, again: {} };
 }
 async function load() {
   if (!S) S = (await chrome.storage.session.get("S")).S || fresh();
@@ -89,13 +90,13 @@ async function bump(status, secs) {
 }
 const avg = s => (s.timed ? Math.round(s.secs / s.timed) : null);
 
-async function ledgerHas(id) {
+async function ledger() {
   const { clicked } = await chrome.storage.local.get("clicked");
-  return !!(clicked && clicked[String(id)]);
+  return clicked || {};
 }
+async function ledgerHas(id) { return !!(await ledger())[String(id)]; }
 async function ledgerAdd(id) {
-  const { clicked } = await chrome.storage.local.get("clicked");
-  const c = clicked || {};
+  const c = await ledger();
   c[String(id)] = Date.now();
   const keys = Object.keys(c);
   if (keys.length > LEDGER_MAX) keys.sort((a, b) => c[a] - c[b]).slice(0, keys.length - LEDGER_MAX).forEach(k => delete c[k]);
@@ -105,6 +106,9 @@ async function ledgerAdd(id) {
 // ------------------------------------------------------------------ the session
 const open = () => S.order.filter(id => S.jobs[id]);
 const jobByTab = tabId => Object.values(S.jobs).find(j => j.tabId === tabId);
+// forms filled in advance (not the one on screen, not one being sent)
+const prefilled = () => open().map(id => S.jobs[id]).filter(j => j.id !== S.current && j.status !== "sending").length;
+let pending = 0;                     // result reports on their way: the bot counts those jobs as ours until they land
 
 async function start() {
   return locked(async () => {
@@ -120,47 +124,76 @@ async function start() {
   });
 }
 
+// Ask the bot for more forms. Only when fewer than 2 are filled in advance, only once every result report has
+// landed (else the bot hands back a job we just finished), and with the ids we have open. The session ends only
+// when the bot has nothing at all for us AND nothing is open.
 async function refill() {
-  if (S.running && S.empty && !open().length) return finishAll();      // nothing left: show the summary
-  if (!S.running || S.fetching || S.empty || Date.now() < (S.waitUntil || 0)) return;
-  if (AHEAD - open().length <= 0) return;
+  if (!S.running || S.fetching || pending > 0 || Date.now() < (S.nextAt || 0) || Date.now() < (S.retryAt || 0)) return;
+  if (open().length && prefilled() >= 2) return;
+  const need = AHEAD - open().length;
+  if (need <= 0) return;
   S.fetching = true;
-  let opened = 0, failed = false;
   try {
-    for (let attempt = 0; attempt < 3 && !failed && open().length < AHEAD; attempt++) {
-      const need = AHEAD - open().length;
+    // a bot that ignores 'open' hands our open jobs back first: then ask with room for them straight away
+    let n = S.openIgnored ? Math.min(3, need + open().length) : need;
+    for (let attempt = 0; attempt < 2; attempt++) {
       let r;
       try {
-        // the bot returns this key's unfinished jobs first, then new ones, up to n: always ask for AHEAD and take
-        // the ones we don't have open ('open' lets a server skip them)
-        r = await api("next", { n: AHEAD, open: open() });
+        r = await api("next", { n, open: open() });
       } catch (e) {
-        failed = true;
         S.msg = e.message;
         if (e.status === 401 || e.status === 403) S.running = false;
-        else S.waitUntil = Date.now() + (e.status === 429 ? 15000 : 5000);     // the 1-second tick tries again
-        break;
+        else S.retryAt = Date.now() + (e.status === 429 ? 15000 : 5000);      // the 1-second tick tries again
+        return;
       }
-      // (a job finished a moment ago may still be "unfinished" on the bot until our report lands: never reopen it)
-      const jobs = (r.jobs || []).filter(x => !S.jobs[jobId(x)] && !S.finished.includes(jobId(x)));
-      S.msg = r.jobs && r.jobs.length ? "" : (r.note || "");
-      if (!jobs.length) break;                                // the bot has nothing new right now
-      for (const job of jobs.slice(0, need)) {
+      const all = r.jobs || [];
+      if (!all.length) {                                       // the bot has nothing (more) for us right now
+        S.msg = r.note || "";
+        if (!open().length) await finishAll();
+        else S.nextAt = Date.now() + 10000;
+        return;
+      }
+      S.msg = "";
+      if (all.some(x => S.jobs[jobId(x)])) S.openIgnored = true;
+      let acted = false;
+      for (const job of all.filter(x => !S.jobs[jobId(x)])) {
+        if (open().length >= AHEAD) break;
         const id = jobId(job);
-        if (await ledgerHas(id)) {                          // clicked before on this PC: never again
-          await report("result", { job: id, status: "unconfirmed", detail: "send was already clicked on this PC earlier" });
+        // a job we already finished (all reports have landed, so the bot lost ours) or clicked on this PC before:
+        // tell the bot again, never reopen it - at most twice, then leave it
+        const again = (S.again[id] || 0);
+        if (await ledgerHas(id)) {
+          if (again < 2) {
+            S.again[id] = again + 1; acted = true;
+            tellBot(id, "result", { job: id, status: "unconfirmed", detail: "send was already clicked on this PC earlier" });
+          }
+          continue;
+        }
+        if (S.done[id]) {
+          if (again < 2) { S.again[id] = again + 1; acted = true; tellBot(id, S.done[id].op, S.done[id].body); }
           continue;
         }
         const first = !S.current && !open().length;
         const tab = await chrome.tabs.create({ url: job.form_url, active: first, ...(S.windowId ? { windowId: S.windowId } : {}) });
         S.jobs[id] = { id, job: { ...job, id }, tabId: tab.id, status: "loading", created: Date.now() };
         S.order.push(id);
-        opened++;
+        acted = true;
       }
+      if (acted) return;
+      // only jobs we already have open: a bot that doesn't leave out 'open' hands those back first - ask once
+      // more with room for them
+      n = Math.min(3, need + open().length);
+      if (n <= all.length) break;
     }
+    S.nextAt = Date.now() + 10000;                             // try again in 10 s, or after the next result
   } finally { S.fetching = false; }
-  if (!failed && !opened) S.empty = true;                 // nothing new to open: finish when the open ones are done
-  if (!open().length && S.empty) await finishAll();
+}
+
+// a report to the bot; when it has landed (or given up), look for more forms
+function tellBot(id, op, body) {
+  pending += 1;
+  // a finished form is a reason to ask again at once (the 10 s "nothing new" pause is only for idle waiting)
+  report(op, body).finally(() => { pending -= 1; locked(() => { S.nextAt = 0; return refill(); }); });
 }
 
 async function inject(j, mode) {
@@ -168,7 +201,7 @@ async function inject(j, mode) {
     await chrome.scripting.executeScript({ target: { tabId: j.tabId }, files: ["formrules.js", "content.js"] });
     await chrome.tabs.sendMessage(j.tabId, { type: mode, job: j.job, prevUrl: j.prevUrl || "" });
   } catch (e) {
-    // the page is still changing (redirect, reload): the next 'complete' tries again; the timeout above catches the rest
+    // the page is still changing (redirect, reload): the next 'complete' tries again; the timeout below catches the rest
     j.injectErrors = (j.injectErrors || 0) + 1;
     if (mode === "init" && j.injectErrors >= 4)
       await finish(j, "skipped", { detail: "the page couldn't be read (" + (e.message || "error").slice(0, 60) + ")" });
@@ -212,23 +245,24 @@ async function finish(j, status, data, opts = {}) {
   const secs = j.activeAt ? Math.round((Date.now() - j.activeAt) / 100) / 10 : 0;
   delete S.jobs[j.id];
   S.order = S.order.filter(id => id !== j.id);
-  S.finished = [...(S.finished || []), j.id].slice(-500);
   const wasCurrent = S.current === j.id;
   if (wasCurrent) S.current = null;
   chrome.tabs.remove(j.tabId).catch(() => {});
   if (wasCurrent) await activateNext();
   await bump(status, secs);
-  if (!opts.silent) {
-    if (status === "skipped") {
-      report("skip", { job: j.id, reason: (data.detail || "skipped").slice(0, 200), permanent: !!data.permanent });
-    } else {
-      const body = { job: j.id, status, detail: (data.detail || "").slice(0, 200), proof_text: (data.proof_text || "").slice(0, 500),
-                     level: data.level || "page", seconds: secs, url: (data.url || "").slice(0, 300) };
-      if (shot && shot.length * 0.75 < 800000) body.screenshot = shot.split(",")[1];
-      report("result", body);                       // retried; the bot also handles a send it never hears about
-    }
+  let op = "result", body;
+  if (status === "skipped") {
+    op = "skip";
+    body = { job: j.id, reason: (data.detail || "skipped").slice(0, 200), permanent: !!data.permanent };
+  } else {
+    body = { job: j.id, status, detail: (data.detail || "").slice(0, 200), proof_text: (data.proof_text || "").slice(0, 500),
+             level: data.level || "page", seconds: secs, url: (data.url || "").slice(0, 300) };
   }
-  await refill();
+  S.done[j.id] = { op, body: { ...body } };          // (kept without the picture, in case the bot lost it)
+  const keep = Object.keys(S.done);
+  if (keep.length > 300) keep.slice(0, keep.length - 300).forEach(k => delete S.done[k]);
+  if (shot && shot.length * 0.75 < 800000) body.screenshot = shot.split(",")[1];
+  tellBot(j.id, op, body);                          // retried; refill waits for it (see refill)
 }
 
 async function stop(why) {
@@ -252,7 +286,19 @@ async function finishAll() {
 }
 
 // ------------------------------------------------------------------ events
+const noHash = u => String(u || "").split("#")[0];
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.url) {
+    // the form on screen left its page without our checked send (a site script sent it after Ray's CAPTCHA):
+    // count it as Ray's send - never sent again - and read the new page
+    locked(async () => {
+      const j = jobByTab(tabId);
+      if (!j || j.status !== "current" || !j.pageUrl || noHash(info.url) === noHash(j.pageUrl)) return;
+      await ledgerAdd(j.id);
+      j.status = "sending"; j.prevUrl = j.pageUrl; j.sendingAt = Date.now();
+      api("sending", { job: j.id, by_ray: true }).catch(() => {});
+    });
+  }
   if (info.status !== "complete" || !/^https?:/.test((tab && tab.url) || "")) return;   // not the blank start page
   locked(async () => {
     const j = jobByTab(tabId);
@@ -262,7 +308,7 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   });
 });
 
-// a form that never gets ready (page hangs, script blocked) is handed back after a while
+// every second while running: hand back forms that never got ready, show the next one, look for more
 const READY_TIMEOUT_MS = 45000;
 setInterval(() => {
   if (!S || !S.running) return;
@@ -273,6 +319,7 @@ setInterval(() => {
         await finish(j, "skipped", { detail: "the page didn't load in time" });
     }
     if (!S.current) await activateNext();
+    await refill();
   });
 }, 1000);
 
@@ -303,7 +350,7 @@ async function handle(m, sender) {
     if (!j) return { ok: false, reason: "not a helper tab" };
     switch (m.type) {
       case "ready":
-        j.status = "ready"; j.kind = m.kind;
+        j.status = "ready"; j.kind = m.kind; j.pageUrl = m.url || "";
         if (!S.current) await activateNext();
         return { ok: true };
       case "skip":
@@ -329,15 +376,18 @@ async function handle(m, sender) {
         }
         if (j.status === "sending" || await ledgerHas(j.id)) return { ok: false, reason: "already sent" };
         if (j.job.dry_run) return { ok: false, dry: true, reason: "dry run - filled in, not sent" };
+        // the bot's last check, right before the click. No answer, an error or a bot without this call: NOT sent
+        // (fail closed); Ray can press Send to try again, or Skip.
         let r;
         try { r = await api("sending", { job: j.id }); }
         catch (e) {
-          if (e.status === 404 || e.status === 405) r = { ok: true };            // server without the last check
-          else return { ok: false, reason: e.message + " - nothing was sent" };
+          const why = e.status === 404 || e.status === 405 ? "the bot can't confirm this form yet" : e.message;
+          return { ok: false, retry: true, reason: `Can't check with the bot (${why}) - not sent. Press Send to try again, or Skip.` };
         }
-        if (!r.ok) {                                     // the bot says no (gate): close it, nothing sent
-          setTimeout(() => locked(() => finish(j, "skipped", { detail: "bot said no: " + (r.reason || "") }, { silent: true })), 1500);
-          return { ok: false, reason: r.reason || "the bot said no" };
+        if (!r || r.ok !== true) {                       // the bot says no (gate): close it, nothing sent
+          const why = (r && r.reason) || "the bot said no";
+          setTimeout(() => locked(() => finish(j, "skipped", { detail: "bot said no: " + why })), 1500);
+          return { ok: false, reason: why };
         }
         await ledgerAdd(j.id);                           // before the click
         j.status = "sending"; j.prevUrl = m.prevUrl || ""; j.sendingAt = Date.now();
@@ -354,11 +404,15 @@ async function status() {
   await load();
   const s = await stats();
   const { key } = await cfg();
-  return { running: S.running, current: S.n, total: S.total, open: open().length, msg: S.msg, hasKey: !!key,
-           stats: s, avg: avg(s), labels: KIND_LABEL };
+  return { running: S.running, current: S.n, total: S.total, open: open().length, prefilled: S.running ? prefilled() : 0,
+           pending, msg: S.msg, hasKey: !!key, stats: s, avg: avg(s), labels: KIND_LABEL };
 }
 
-// tests drive the helper directly
-self.startSession = start;
-self.stopSession = () => locked(() => stop("stopped"));
-self.helperStatus = status;
+// test hook (agent 6's harness and tests/test_edge_extension.py use only this, never the internals)
+globalThis.__constfixTest = {
+  configure: async (server, key) => { await chrome.storage.local.set({ server, key }); },
+  start: () => start(),
+  stop: () => locked(() => stop("stopped")),
+  status: () => status(),
+  clicked: async () => Object.keys(await ledger()),
+};

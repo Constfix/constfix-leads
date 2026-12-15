@@ -10,7 +10,8 @@
   if (window.__cfhContent) return;
   window.__cfhContent = true;
 
-  let job = null, prep = null, kind = "none", active = false, sending = false, done = false, bar = null, info = {};
+  let job = null, prep = null, kind = "none", active = false, sending = false, done = false, bar = null;
+  let manualOnly = false;              // after "can't check with the bot": only Ray's Send tries again
   let watch = null, leaving = false;
   addEventListener("beforeunload", () => { leaving = true; }, true);    // the site is already sending by itself
   const tell = m => chrome.runtime.sendMessage(m).catch(() => ({ ok: false, reason: "helper restarted" }));
@@ -36,7 +37,7 @@
         return tell({ type: "no_captcha" });
       }
       CFH.fillPlan(prep.plan);
-      tell({ type: "ready", kind, fields: prep.captcha.fields });
+      tell({ type: "ready", kind, fields: prep.captcha.fields, url: location.href });
     } catch (e) {
       tell({ type: "skip", reason: "helper error: " + (e && e.name || "error") });
     }
@@ -80,8 +81,10 @@
   function setBar(text, tone) {
     if (!bar) return;
     const b = bar.querySelector(".b");
-    b.className = "b" + (tone ? " " + tone : "");
-    bar.querySelector(".w").textContent = text;
+    if (text !== null) {
+      b.className = "b" + (tone ? " " + tone : "");
+      bar.querySelector(".w").textContent = text;
+    }
     const can = !sending && !done && (noPuzzle() || solved());
     bar.querySelector("[data-act=send]").disabled = !can;
   }
@@ -102,6 +105,7 @@
     if (watch) clearInterval(watch);
     watch = setInterval(() => {
       if (sending || done) return;
+      if (manualOnly) { setBar(null); return; }                            // keep the message, refresh the button
       const st = CFH.state();
       if (WIDGET.includes(kind) && st.solved) trySend("solved");          // the site's CAPTCHA has its answer
       else setBar(what());
@@ -121,18 +125,25 @@
     }
   }, true);
 
-  // Ray pressed the site's own send button himself: it goes; we only record it (never a second click)
-  document.addEventListener("submit", e => {
+  // Every submit of our form goes through the bot's last check first - also when Ray presses the site's own Send
+  // button. Ray's submit is held back (the site's handlers don't see it), checked, then sent once by us. After our
+  // checked send, the site's own re-submits (v3 / invisible CAPTCHA scripts) go through; Ray's extra clicks don't.
+  let allowOnce = false;
+  window.addEventListener("submit", e => {
     const f = e.target;
-    if (!active || sending || done || !f || f.getAttribute("data-cfh") !== "1" || !e.isTrusted) return;
-    sending = true;
-    CFH.beforeSubmit();
-    tell({ type: "sending", prevUrl: location.href, byRay: true });
-    setBar("Sending…");
-    waitResult();
+    if (!active || !f || !f.getAttribute || f.getAttribute("data-cfh") !== "1") return;
+    if (allowOnce) { allowOnce = false; return; }                     // our own checked send
+    if (sending && !(e.isTrusted && e.submitter && userClick)) return;  // the site's script finishing the send
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (!sending && !done) trySend(e.submitter ? "button" : "enter", e.submitter || null);
+  }, true);
+  let userClick = false;                 // was the last click on our form's send button Ray's own?
+  window.addEventListener("click", e => {
+    const b = e.target && e.target.closest && e.target.closest(CFH.SUBMIT_SEL);
+    userClick = !!(e.isTrusted && b && b.form && b.form.getAttribute("data-cfh") === "1");
   }, true);
 
-  async function trySend(how) {
+  async function trySend(how, submitter) {
     if (sending || done || !active) return;
     const st = CFH.state();
     const ok = st.solved || (noPuzzle() && how !== "solved");        // answered, or nothing to answer + Ray's press
@@ -140,19 +151,26 @@
     const pre = CFH.beforeSubmit();
     if (!pre.ok) { setBar(pre.reason, "warn"); return; }
     sending = true;
-    setBar("Sending…");
+    setBar("Checking with the bot…");
     const r = await tell({ type: "sending", prevUrl: location.href });
     if (r && r.dry) { done = true; setBar("Dry run: filled in, not sent", "warn"); setTimeout(() => tell({ type: "dryRun" }), 1200); return; }
+    if (r && r.retry) {                        // couldn't check with the bot: NOT sent, Ray may try again
+      sending = false; manualOnly = true; setBar(r.reason, "bad"); return;
+    }
     if (!r || !r.ok) { done = true; setBar("Not sent: " + ((r && r.reason) || "no answer from the helper"), "bad"); return; }
+    setBar("Sending…");
     const form = document.querySelector('form[data-cfh="1"]');
     if (leaving) { waitResult(); return; }                         // the site's CAPTCHA sent the form itself
     if (!form) { finishWith({ verdict: "unconfirmed", detail: "the form disappeared before sending" }); return; }
-    const btn = form.querySelector(CFH.SUBMIT_SEL);
+    const btn = submitter && submitter.isConnected ? submitter : form.querySelector(CFH.SUBMIT_SEL);
+    userClick = false;
+    allowOnce = true;                          // the submit event our click causes is let through once
     try {
       if (btn) btn.click(); else form.requestSubmit();
     } catch (e) {
       try { form.requestSubmit(); } catch (e2) { /* the result check reports what happened */ }
     }
+    allowOnce = false;
     waitResult();
   }
 

@@ -34,6 +34,7 @@ class Fake:
         self.recorded: set[str] = set()
         self.dupes: list = []
         self.supports_sending = True
+        self.next_calls = 0
         self.given: list[str] = []
         self.refuse: set[str] = set()
         self.sending: list[dict] = []
@@ -96,10 +97,11 @@ def _handler(fake: Fake):
                 op = u.path.rsplit("/", 1)[1]
                 with fake.lock:
                     if op == "next":
+                        fake.next_calls += 1
                         n = int(body.get("n") or 0)
                         if not 1 <= n <= 3:
                             return self._json(400, {"error": "n must be 1-3"})
-                        jobs = list(fake.claimed.values())[:n]           # this key's unfinished jobs first
+                        jobs = list(fake.claimed.values())[:n]           # unfinished first ('open' not honoured)
                         while len(jobs) < n and fake.queue:
                             j = fake.queue.pop(0)
                             fake.recorded.discard(j["job"])          # (a re-offered id = its result was lost)
@@ -194,6 +196,11 @@ def job(jid, base, page):
 DUMP = {}
 
 
+def hook(sw, fn, *args):
+    """The extension's own test hook (globalThis.__constfixTest): configure / start / stop / status / clicked."""
+    return sw.evaluate("([fn, args]) => globalThis.__constfixTest[fn](...args)", [fn, list(args)])
+
+
 def wait(control, cond, timeout=15.0, what=""):
     end = time.time() + timeout
     while time.time() < end:
@@ -207,7 +214,7 @@ def wait(control, cond, timeout=15.0, what=""):
     extra = ""
     if DUMP.get("sw") is not None:
         try:
-            st = DUMP["sw"].evaluate("() => chrome.storage.session.get('S').then(r => r.S)")
+            st = DUMP["sw"].evaluate("() => chrome.storage.session.get('S').then(r => r.S)")   # debugging only
             st = {k: v for k, v in (st or {}).items() if k != "jobs"} | {"jobs": {k: {x: y for x, y in v.items() if x != "job"}
                                                                           for k, v in ((st or {}).get("jobs") or {}).items()}}
             extra = f" | state={st} | results={[(r['job'], r['status'], r.get('detail', '')[:40]) for r in DUMP['fake'].results]}"
@@ -253,8 +260,8 @@ def test_full_session(server, browser):
                       job("j4", base, "nosales.html?f=4"), job("j5", base, "nocaptcha.html?f=5"),
                       job("j6", base, "cf7.html?f=6"), job("j1", base, "cf7.html?f=1again")]
         fake.refuse = {"j3"}
-    sw.evaluate("([s, k]) => chrome.storage.local.set({server: s, key: k})", [base, KEY])
-    assert sw.evaluate("() => startSession()")["ok"] is True
+    hook(sw, "configure", base, KEY)
+    assert hook(sw, "start")["ok"] is True
 
     # j1 is shown with the bar; j2 and j3 are filled in background tabs while Ray is on j1
     p1 = wait(control, lambda: (lambda p: p if has_bar(p) else None)(tab(ctx, "f=1")), what="j1 bar")
@@ -313,15 +320,18 @@ def test_full_session(server, browser):
     wait(control, lambda: fake.result("j6"), what="j6 result")
     assert fake.result("j6")["status"] == "skipped" and "Ray" in fake.result("j6")["detail"] and len(fake.posts) == 2
 
-    # j1 offered again in the same session (our report not landed yet, as the bot sees it): ignored, never reopened;
-    # then the queue is empty -> done page
+    # j1 handed out again after its report landed (as if the bot lost it): clicked on this PC before -> reported
+    # "already clicked", never reopened or sent; then the bot has nothing left and nothing is open -> done page
     wait(control, lambda: tab(ctx, "done.html"), what="done page")
+    assert fake.result("j1")["status"] == "unconfirmed" and "already clicked" in fake.result("j1")["detail"]
     assert tab(ctx, "f=1again") is None and len(fake.posts) == 2
-    st = sw.evaluate("() => helperStatus()")
+    st = hook(sw, "status")
     assert st["running"] is False and st["stats"]["sent"] == 2
-    ledger = sw.evaluate("() => chrome.storage.local.get('clicked').then(r => Object.keys(r.clicked || {}))")
-    assert sorted(ledger) == ["j1", "j2"]
+    assert sorted(hook(sw, "clicked")) == ["j1", "j2"]
     assert fake.bad == [] and fake.auth_fail == 0
+    # 7 jobs handed out by a bot that ignores 'open' (agent 6's e2e checks the honouring bot: <= forms + 2): about
+    # one 'next' per form, plus the start, learning that 'open' is ignored, the re-offered j1 and the final "nothing"
+    assert fake.next_calls <= 7 + 5, fake.next_calls
 
 
 def test_stop_releases_open_forms(server, browser):
@@ -332,23 +342,30 @@ def test_stop_releases_open_forms(server, browser):
                       job("k4", base, "cf7.html?f=k4")]
         fake.supports_sending = False                    # a bot without the last check: the hand-out gate is enough
     posts = len(fake.posts)
-    assert sw.evaluate("() => startSession()")["ok"] is True
+    assert hook(sw, "start")["ok"] is True
     p = wait(control, lambda: (lambda p: p if has_bar(p) else None)(tab(ctx, "f=k1")), what="k1 bar")
     wait(control, lambda: tab(ctx, "f=k3"), what="k3 opened")
     assert tab(ctx, "f=k4") is None                      # only 3 open at once
     p.locator("#cfh-bar-host button[data-act=stop]").click()
     wait(control, lambda: not any(tab(ctx, f"f={k}") for k in ("k1", "k2", "k3")), what="tabs closed")
-    assert len(fake.posts) == posts and sw.evaluate("() => helperStatus()")["running"] is False
+    assert len(fake.posts) == posts and hook(sw, "status")["running"] is False
     assert sorted(fake.claimed) == ["k1", "k2", "k3"]    # still Ray's: they come back first next time
 
-    # start again: the same unfinished k1..k3 come back first; Ray sends k1 (no 'sending' call on this bot)
-    assert sw.evaluate("() => startSession()")["ok"] is True
+    # start again: the same unfinished k1..k3 come back first. This bot has no last-check call: Ray solves k1, but
+    # the helper can't check with the bot -> NOT sent (fail closed); once the bot answers, Ray's Send sends it once
+    assert hook(sw, "start")["ok"] is True
     p = wait(control, lambda: (lambda p: p if has_bar(p) else None)(tab(ctx, "f=k1")), what="k1 bar again")
     p.click("#fakebox")
+    wait(control, lambda: "Can't check with the bot" in bar_text(p), what="k1 fail closed")
+    control.wait_for_timeout(800)                         # the watcher must not keep retrying by itself
+    assert len(fake.posts) == posts and fake.result("k1") is None
+    with fake.lock:
+        fake.supports_sending = True
+    p.locator("#cfh-bar-host button[data-act=send]").click()
     wait(control, lambda: fake.result("k1"), what="k1 result")
     assert fake.result("k1")["status"] == "sent" and len(fake.posts) == posts + 1
     wait(control, lambda: tab(ctx, "f=k4"), what="k4 opened after k1")   # 3 open again: k2, k3 + new k4
-    sw.evaluate("() => stopSession()")
+    hook(sw, "stop")
 
 
 def test_dry_run_fills_but_never_sends(server, browser):
@@ -359,26 +376,26 @@ def test_dry_run_fills_but_never_sends(server, browser):
         fake.queue = [{**job("d1", base, "cf7.html?f=d1"), "dry_run": True}, job("j1", base, "cf7.html?f=j1later")]
         fake.supports_sending = True
     posts, sends = len(fake.posts), len(fake.sending)
-    assert sw.evaluate("() => startSession()")["ok"] is True
+    assert hook(sw, "start")["ok"] is True
     p = wait(control, lambda: (lambda p: p if has_bar(p) else None)(tab(ctx, "f=d1")), what="d1 bar")
     p.click("#fakebox")
     wait(control, lambda: fake.result("d1"), what="d1 result")
     assert fake.result("d1")["status"] == "skipped" and fake.result("d1")["detail"] == "dry run"
     assert len(fake.posts) == posts and len(fake.sending) == sends
-    assert "d1" not in sw.evaluate("() => chrome.storage.local.get('clicked').then(r => Object.keys(r.clicked || {}))")
+    assert "d1" not in hook(sw, "clicked")
     # a new session is handed j1 again (its result was lost, as the bot sees it): clicked before on this PC ->
     # reported as "already clicked", never opened or sent again
     wait(control, lambda: fake.result("j1") and fake.result("j1")["status"] == "unconfirmed", what="j1 ledger")
     assert "already clicked" in fake.result("j1")["detail"] and tab(ctx, "f=j1later") is None
-    wait(control, lambda: sw.evaluate("() => helperStatus()")["running"] is False, what="session end")
+    wait(control, lambda: hook(sw, "status")["running"] is False, what="session end")
     assert len(fake.posts) == posts
 
 
 def test_bad_key_does_not_start(server, browser):
     fake, base = server
     ctx, sw, control = browser
-    sw.evaluate("([s]) => chrome.storage.local.set({server: s, key: 'wrong'})", [base])
+    hook(sw, "configure", base, "wrong")
     with pytest.raises(Exception) as e:
-        sw.evaluate("() => startSession()")
+        hook(sw, "start")
     assert "key" in str(e.value).lower() and "wrong" not in str(e.value)
-    sw.evaluate("([s, k]) => chrome.storage.local.set({server: s, key: k})", [base, KEY])
+    hook(sw, "configure", base, KEY)

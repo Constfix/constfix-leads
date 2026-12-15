@@ -346,26 +346,19 @@ def test_extension_runs_ten_forms_fast_and_safe(fake_site, tmp_path):
     with sync_playwright() as pw:
         ctx = _launch(pw, tmp_path, ext)
         sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker", timeout=15000)
-        how = sw.evaluate("""() => (typeof globalThis.__constfixTest === 'object' && globalThis.__constfixTest)
-            ? 'hook' : (typeof globalThis.start === 'function' ? 'start' : '')""")
-        if not how:
+        if not sw.evaluate("() => typeof globalThis.__constfixTest === 'object'"):
             ctx.close()
-            pytest.skip("extension has no way to start from a test: add globalThis.__constfixTest = {configure(base, key),"
-                        " start()} to the service worker (docs/CAPTCHA_FINDINGS.md, 'Test hooks')")
-        if how == "hook":
-            sw.evaluate("async ([b, k]) => { await globalThis.__constfixTest.configure(b, k); }", [base, KEY])
-            sw.evaluate("async () => { await globalThis.__constfixTest.start(); }")
-        else:                                    # agent 15's extension as of 15 Dec: settings in storage, start()
-            sw.evaluate("async ([b, k]) => { await chrome.storage.local.set({server: b, key: k}); }", [base, KEY])
-            started = sw.evaluate("async () => { try { return JSON.stringify(await globalThis.start()); }"
-                                  " catch (e) { return 'error: ' + e.message; } }")
-            end = time.monotonic() + 15
-            while time.monotonic() < end and not fake.handed:
-                time.sleep(0.2)
-            if not fake.handed:
-                st = sw.evaluate("async () => { try { return JSON.stringify(await status()); } catch (e) { return ''; } }")
-                ctx.close()
-                pytest.fail(f"the extension asked for no forms in 15 s: start() -> {started}; status -> {st[:300]}")
+            pytest.fail("the extension has no test hook: globalThis.__constfixTest = {configure, start, stop, status}")
+        sw.evaluate("async ([b, k]) => { await globalThis.__constfixTest.configure(b, k); }", [base, KEY])
+        started = sw.evaluate("async () => { try { return JSON.stringify(await globalThis.__constfixTest.start()); }"
+                              " catch (e) { return 'error: ' + e.message; } }")
+        end = time.monotonic() + 15
+        while time.monotonic() < end and not fake.handed:
+            time.sleep(0.2)
+        if not fake.handed:
+            st = sw.evaluate("async () => JSON.stringify(await globalThis.__constfixTest.status())")
+            ctx.close()
+            pytest.fail(f"the extension asked for no forms in 15 s: start() -> {started}; status -> {st[:300]}")
         def active_url():
             try:
                 return sw.evaluate("async () => { const t = await chrome.tabs.query({active: true});"
@@ -385,5 +378,7 @@ def test_extension_runs_ten_forms_fast_and_safe(fake_site, tmp_path):
     assert not score["same_form_opened_twice"], score
     assert not score["missing_result"], score
     assert not score["wrong_result"], score
+    assert score["submits_without_sending_check"] == 0, score  # QA B2: the bot's last check before every send
+    assert score["next_calls"] <= len(JOB_IDS) + 2, score       # QA B4: about one 'next' per form
     assert out["max_wait_s"] < 3.0, out                       # target: Ray never waits more than ~3 s
     assert out["total_s"] < 10 * THINK_S + 45, out            # 10 forms (one 3 s slow site): about a minute
