@@ -68,7 +68,7 @@ background:var(--bg);padding:8px;border-radius:8px}.grey{opacity:.45}
 JS = r"""
 const tg = window.Telegram && window.Telegram.WebApp;
 const TABS = [["forms","Forms"],["today","Today"],["quality","Lead quality"],["leads","Leads"],["find","Find a firm"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
-              ["rotation","Rotation"],["costs","Costs"]];
+              ["rotation","Rotation"],["costs","Costs"],["changes","What's new"]];
 let D = null, tab = "forms", win = "7d", fq = "", fres = null, ftimer = null;
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -308,7 +308,8 @@ function healthStrip() {
     return `<span><i class="dot" style="background:${ok ? "var(--good)" : "var(--warn)"}"></i>${label} <b>${m >= 1e9 ? "never" : ago(m)}</b></span>`; };
   return `<div class="strip">${lane("Bot", ["send", "replies", "placement"])}${lane("Finding", ["discovery", "check"])}${lane("Forms", ["forms"])}
     <span>Errors 24h <b style="color:${H.failed_24h ? "var(--bad)" : "inherit"}">${H.failed_24h}</b></span>
-    ${H.disk_used_pct != null ? `<span>Disk <b>${H.disk_used_pct}%</b></span>` : ""}${H.db_mb != null ? `<span>DB <b>${H.db_mb} MB</b></span>` : ""}</div>`;
+    ${H.disk_used_pct != null ? `<span>Disk <b>${H.disk_used_pct}%</b></span>` : ""}${H.db_mb != null ? `<span>DB <b>${H.db_mb} MB</b></span>` : ""}
+    ${H.version ? `<span>Version <b>${esc(H.version.version)}</b>${H.version.deployed ? " · " + esc(H.version.deployed) : ""}</span>` : ""}</div>`;
 }
 
 function healthCard() {
@@ -382,7 +383,19 @@ async function showShot(id) {
 document.addEventListener("click", e => { const s = e.target.closest("[data-shot]"); if (s) showShot(s.getAttribute("data-shot")); });
 document.addEventListener("click", e => { if (e.target.id === "ovx") { $("#ov").style.display = "none"; $("#ovb").innerHTML = ""; } });
 
-const VIEWS = {find: vFind, forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts};
+const AREA = {forms: "📝", leads: "🔎", email: "✉️", dashboard: "📱", safety: "🛡️", spam: "📬", replies: "💬",
+              reports: "📊", server: "🖥️", other: "•"};
+function vChanges() {
+  const C = D.changelog; if (!C || C.error) return card("What's new", `<span class="err">${esc(C && C.error)}</span>`);
+  const H = D.health || {}, v = H.version || {};
+  const head = v.version ? `<div class="sub" style="margin-bottom:6px">Running version ${esc(v.version)}${v.deployed ? ", updated " + esc(v.deployed) : ""}</div>` : "";
+  const list = (C.entries || []).map(e => `<div class="lead"><b>${AREA[e.area] || "•"} ${esc(e.title)}</b>
+      <span class="sub">${esc(e.when)}</span>${e.text ? `<p>${esc(e.text)}</p>` : ""}</div>`).join("")
+      || `<div class="sub">No changes recorded yet. Each update to the bot will appear here.</div>`;
+  return card("What's new in your bot", head + list);
+}
+
+const VIEWS = {changes: vChanges, find: vFind, forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts};
 
 function render() {
   tabsBar(); if (!D) return;

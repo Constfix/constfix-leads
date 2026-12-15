@@ -437,3 +437,59 @@ def test_find_route_owner_only(live):
     assert code == 200 and d["results"][0]["name"] == "Acme Blocks Ltd" and TOKEN not in body
     code, _, body = get(base + "/api/firm?q=a", {"X-Telegram-Init-Data": init_data()})
     assert code == 200 and json.loads(body)["results"] == []
+
+
+# ------------------------------------------------------------------ changelog + version
+def test_changelog_and_version_files(tmp_path):
+    import subprocess
+    from pathlib import Path
+    from leadbot.webapp import changelog as cl
+    root = Path(__file__).resolve().parent.parent
+    script = root / "deploy" / "write-changelog.sh"
+    data_dir = tmp_path / "data-run"
+    env = {"PATH": "/usr/bin:/bin:/usr/local/bin", "APP": str(tmp_path), "DATA": str(data_dir), "VERSION": "B05F9F5"}
+    assert cl.read_changelog(data_dir) == [] and cl.read_version(data_dir) == {"version": "unknown", "deployed": ""}
+    r = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
+    assert r.returncode == 2                                                   # a title is required
+    for title, text, area in (("Forms now skip CAPTCHA sites", "You only get forms that really went in.", "forms"),
+                              ("<script>alert(1)</script> Dashboard", "Find a firm\x07 search‮ added", "dashboard"),
+                              ("Weird area", "", "nonsense")):
+        r = subprocess.run(["bash", str(script), title, text, area], env=env, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+    entries = cl.read_changelog(data_dir)
+    assert [e["title"] for e in entries][0] == "Weird area" and len(entries) == 3   # newest first
+    assert entries[0]["area"] == "other" and entries[2]["area"] == "forms"
+    assert entries[1]["title"].startswith("<script>")                          # kept as text; the page escapes it
+    assert "\x07" not in entries[1]["text"] and "‮" not in entries[1]["text"]
+    assert cl.escape(entries[1]["title"]).startswith("&lt;script&gt;")
+    assert set(entries[0]) == {"date", "time", "title", "text", "area", "when"}
+    v = cl.read_version(data_dir)
+    assert v["version"] == "b05f9f5" and v["deployed"]
+    env["VERSION"] = "not-a-hash; rm -rf /"
+    assert subprocess.run(["bash", str(script), "--version-only"], env=env).returncode == 0
+    assert cl.read_version(data_dir)["version"] == "unknown" and len(cl.read_changelog(data_dir)) == 3
+    # validation: broken entries are dropped, the newest 50 are kept, oversized files are ignored
+    raw = [{"date": f"2026-11-{d:02d}", "time": "09:00", "title": f"t{d}", "text": "x" * 5000, "area": "leads"}
+           for d in range(1, 29)] * 3 + [{"date": "15/12/2026", "title": "bad date"}, {"date": "2026-12-01"}, "junk", 7]
+    (data_dir / "changelog.json").write_text(json.dumps(raw))
+    got = cl.read_changelog(data_dir)
+    assert len(got) == 50 and got[0]["date"] == "2026-11-28" and len(got[0]["text"]) <= 600
+    assert all(e["title"] not in ("bad date",) for e in got)
+    (data_dir / "changelog.json").write_text("[" + ",".join(['{"date":"2026-12-01","title":"' + "y" * 900 + '"}'] * 1200) + "]")
+    assert cl.read_changelog(data_dir) == []                                    # > 1 MB: ignored
+    (data_dir / "changelog.json").write_text("not json")
+    assert cl.read_changelog(data_dir) == []
+
+
+def test_changelog_in_dashboard_owner_only(live):
+    base, cfg = live
+    (cfg.data_dir / "changelog.json").write_text(json.dumps([
+        {"date": "2026-12-15", "time": "14:05", "title": "Find a firm search", "text": "Search any firm.", "area": "dashboard"}]))
+    (cfg.data_dir / "version.json").write_text(json.dumps({"version": "b05f9f5", "deployed_at": "2026-12-15 14:05"}))
+    assert get(base + "/api/dashboard")[0] == 403
+    d = json.loads(get(base + "/api/dashboard", {"X-Telegram-Init-Data": init_data()})[2])
+    assert d["changelog"]["entries"][0]["title"] == "Find a firm search"
+    assert d["changelog"]["entries"][0]["when"] == "Tue 15 Dec 14:05"
+    assert d["health"]["version"] == {"version": "b05f9f5", "deployed": "15 Dec 14:05"}
+    for path in ("/changelog.json", "/version.json", "/data/changelog.json"):
+        assert get(base + path)[0] == 404                                       # only via the signed API

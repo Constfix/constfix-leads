@@ -536,6 +536,8 @@ def health(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = None
             except OSError:
                 pass
         out["db_mb"] = round(size / 1e6, 1)
+        from .changelog import read_version
+        out["version"] = read_version(data_dir)
     return out
 
 
@@ -714,7 +716,13 @@ def find_firms(c, limits, now: datetime, dry_run: bool, q: str, data_dir: Path |
 
 def _cols(c, table: str) -> set:
     return {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
-WITH_DIR = {"forms": forms_tab, "health": health}
+def changelog(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = None) -> dict:
+    """What changed in the bot (newest first, last 50), from <data>/changelog.json written by each deploy."""
+    from .changelog import read_changelog
+    return {"entries": read_changelog(data_dir) if data_dir is not None else []}
+
+
+WITH_DIR = {"forms": forms_tab, "health": health, "changelog": changelog}
 
 
 def dashboard(conn: sqlite3.Connection, limits: dict, now: datetime, dry_run: bool,
