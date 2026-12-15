@@ -83,6 +83,15 @@ Files on the server:
    git fetch origin diag-results && git show origin/diag-results:status/deploy.json
    ```
 
+
+### Branch releases (when tags can't be pushed)
+The coordinator's git proxy may refuse tag pushes. The updater also treats a branch `release/YYYYMMDD-HHMM[-N]` as
+the release `release-YYYYMMDD-HHMM[-N]` (same ordering, never older than the deployed one). Its head commit message
+is the release note (first line = title, optional `area:` line, then text):
+```
+git push origin HEAD:refs/heads/release/20261215-2000
+```
+
 ## Diagnostics without SSH (coordinator)
 
 Push a file `diag/requests/<id>.sh` to `main`. The id may use letters, digits, `-` and `_`, e.g.
