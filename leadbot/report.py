@@ -321,6 +321,11 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
     lines.append(f"✅ Approved us: {x['approved']} · 🚫 Stops: {x['stops']} · ⚠️ Complaints: {x['complaints']}")
 
     lines.append(spam_check_line(ctx, health))
+    try:
+        from .deliverability import report_line
+        lines.append(report_line(ctx))
+    except Exception as e:          # the report must always go out
+        lines.append(f"📬 Deliverability: not available ({type(e).__name__})")
     if health:
         lights = health.get("lights") or {}
         if lights and health.get("overall") != "green":

@@ -36,6 +36,7 @@ HELP = """Commands:
 /budget 100 - monthly cap for paid data in USD
 /hunter_on, /hunter_off - start/stop the Hunter trial
 /spamcheck - send spam-check test emails now
+/mailcheck - check SPF, DKIM, DMARC and blocklists for our email now
 /golive - start really sending (after the dry run looks right)
 /dryrun - back to dry run (nothing really sent)"""
 
@@ -364,6 +365,13 @@ class TelegramBot:
             db.kv_set("placement_force", "1")
             db.kv_set("placement_report_pending", "1")
             reply = "Spam check queued: test emails go out within a few minutes; I'll report where they land."
+        elif cmd == "/mailcheck":
+            try:
+                from .deliverability import report_line, run_daily
+                run_daily(ctx)
+                reply = report_line(ctx)
+            except Exception as e:
+                reply = f"Mail check couldn't run ({type(e).__name__}). I'll try again at 07:15."
         elif cmd == "/hunter_on":
             db.kv_set("hunter_trial", "1")
             reply = "Hunter trial on (only used for firms whose site shows no email)."
