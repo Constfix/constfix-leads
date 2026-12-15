@@ -35,6 +35,34 @@ ConstFix facts used (docs/MEMORY.md): CHAS (CHAS-29025871) and SafeContractor (U
 
 Priority-1 items (1–9) are what the bot queues first (6 per month, then the rest).
 
+## Registration sheet (copy-ready answers for each portal)
+
+Every portal task in Ray's queue ends with "Copy-ready answers: send /sheet <key>". The sheet is built by
+`portals.registration_sheet(ctx, key)` from docs/MEMORY.md facts only, and also saved in kv `portal_sheet:<key>`
+for the dashboard. It has:
+- **Company:** name, number 12550743, registered office, the Liverpool office (only if a form asks), website,
+  director, H&S contact.
+- **Contact for portals:** Ray, sales@constfix.co.uk, 020 3290 8568.
+- **What we do:** services, areas ("London and the towns within about an hour of it"; never M25 or Home Counties),
+  team size, waste carrier number, 12-month warranty, the clients that may be named.
+- **Accreditations:** CHAS (standard) CHAS-29025871 and SafeContractor UP0952, valid to 01/04/2027. The sheet warns
+  "renewal due soon" 60 days before and "EXPIRED" after that date.
+- **Insurance:** PL £5m (to 04/07/2027), EL £10m (Zurich), PI £100k.
+- **CPV codes to tick:** 11 codes covering repairs and maintenance, refurbishment, plumbing, electrical, roofing,
+  joinery, painting, plastering, floor/wall covering and masonry.
+- **Descriptions:** a 50-word and a 150-word company description (facts only; they pass the same forbidden-phrase
+  rules as outgoing messages).
+- **"YOU FILL IN YOURSELF: bank details, VAT number, UTR, passwords and any sign-in codes."** These are never on the
+  sheet.
+- **Size:** under 4,000 characters, so it fits one Telegram message.
+
+## Tender keywords for core ConstFix work
+
+Void property works (void works, void refurbishment, void repairs, empty homes/property), housing disrepair (works,
+claims, cases) and damp and mould ("damp & mould", "damp/mould", "mould remediation", "condensation and mould",
+"damp proofing") all count as strong repairs work: they pass the work check even under generic CPV codes and rank
+higher.
+
 ## What the tenders job now looks for
 
 - **Sources:** Contracts Finder OCDS search and Find a Tender OCDS release packages (both free, `stages=tender`),

@@ -14,6 +14,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from .facts import AREA_WORDING, FACTS, MAY_NAME_CLIENTS
+
 
 @dataclass(frozen=True)
 class Portal:
@@ -121,6 +123,128 @@ PORTALS: list[Portal] = [
            "Paid (Ray to decide).", "Clarion prefers Achilles Silver + status for its suppliers.", 3, free=False),
 ]
 
+# ---------------------------------------------------------------- registration sheet (facts: docs/MEMORY.md s.2)
+COMPANY = {
+    "name": "ConstFix Ltd",
+    "number": "12550743",
+    "registered": "registered in England and Wales",
+    "registered_office": "71-75 Shelton Street, London WC2H 9JQ",
+    "other_office": "Level One, Basecamp Liverpool, 49 Jamaica Street, Liverpool L1 0AH",
+    "director": "Giorgi Tsatiashvili (Director)",
+    "hs_contact": "Sulkhan Bordzger (Senior Manager; H&S and finance contact)",
+    "contact_name": "Ray Tsatiashvili (Manager)",
+    "email": "sales@constfix.co.uk",
+    "phone": "020 3290 8568",
+    "website": "constfix.co.uk",
+    "team": "30+ tradespeople behind a lead team of 5",
+    "waste": "Registered upper-tier waste carrier, broker and dealer CBDU545021",
+    "warranty": FACTS["warranty"],
+}
+ACCREDITATIONS = [("CHAS (standard)", "CHAS-29025871", date(2027, 4, 1)),
+                  ("SafeContractor", "UP0952", date(2027, 4, 1))]
+INSURANCE_LINES = [("Public liability", "£5m", date(2027, 7, 4)), ("Employers' liability (Zurich)", "£10m", None),
+                   ("Professional indemnity", "£100k", None)]
+# CPV codes to tick on portals that ask for categories (repairs/maintenance trades ConstFix does).
+CPV_TO_TICK = [
+    ("50700000", "Repair and maintenance services of building installations"),
+    ("45453000", "Overhaul and refurbishment work"),
+    ("45262690", "Refurbishment of run-down buildings"),
+    ("45330000", "Plumbing and sanitary works"),
+    ("45310000", "Electrical installation work"),
+    ("45261900", "Roof repair and maintenance work"),
+    ("45421000", "Joinery work"),
+    ("45442100", "Painting work"),
+    ("45410000", "Plastering work"),
+    ("45430000", "Floor and wall covering work"),
+    ("45262500", "Masonry and bricklaying work"),
+]
+DESCRIPTION_50 = (
+    "ConstFix Ltd is a London repairs and maintenance contractor for managing agents, block managers, housing "
+    "associations, landlords and insurers, mainly in blocks of flats. Our 30+ tradespeople cover plumbing, electrics, "
+    "leaks, damp and mould, roofs, fire doors, voids and refurbishment across London and the towns within about an "
+    "hour of it.")
+DESCRIPTION_150 = (
+    "ConstFix Ltd is a London repairs and maintenance contractor working for managing agents, block managers, housing "
+    "associations, landlords and letting agents, insurers and loss adjusters. Most of our work is in blocks of flats. "
+    "A lead team and 30+ tradespeople cover plumbing, electrics, carpentry, drainage and gutters; leak detection, "
+    "escape-of-water make-safe and reinstatement; damp and mould; roofs; fire doors (FD30 and FD60, closers, seals "
+    "and fire stopping); doors, locks and glazing; voids and refurbishment, kitchens, bathrooms, decorating and "
+    "flooring; masonry, brickwork and repointing; access and waste removal. We work across London and the towns "
+    "within about an hour of it, offer a 24/7 emergency call-out, quote every job before work starts and give a "
+    "12-month warranty. We are CHAS and SafeContractor accredited, a registered waste carrier, and hold £5m public "
+    "liability and £10m employers' liability insurance. Clients include Urang, Crabtree, IPM and Rendall & Rittner.")
+
+
+def _accreditation_line(name: str, ref: str, until: date, today: date) -> str:
+    if today > until:
+        state = f"⚠️ EXPIRED {until:%d/%m/%Y}: renew before registering"
+    elif (until - today).days <= 60:
+        state = f"⚠️ expires {until:%d/%m/%Y}: renewal due soon"
+    else:
+        state = f"valid to {until:%d/%m/%Y} (check it's still current)"
+    return f"• {name}: {ref}, {state}"
+
+
+def registration_sheet(ctx, key: str | None = None) -> str:
+    """Copy-ready facts for filling a supplier portal's form (docs/MEMORY.md only). Never bank, VAT, UTR or
+    passwords: Ray types those himself."""
+    today = ctx.now().date()
+    portal = next((p for p in PORTALS if p.key == key), None) if key else None
+    c = COMPANY
+    lines = []
+    if portal:
+        lines += [f"📋 Registration sheet: {portal.name}", f"Register at: {portal.url}", f"Needs: {portal.need}", ""]
+    else:
+        lines += ["📋 ConstFix registration sheet", ""]
+    lines += [
+        "COMPANY",
+        f"• Name: {c['name']} (private limited company, {c['registered']})",
+        f"• Company number: {c['number']}",
+        f"• Registered office: {c['registered_office']}",
+        f"• Other office (only if a form asks for one): {c['other_office']}",
+        f"• Website: {c['website']}",
+        f"• Director: {c['director']}",
+        "",
+        "CONTACT FOR THIS PORTAL",
+        f"• {c['contact_name']}",
+        f"• Email: {c['email']}",
+        f"• Phone: {c['phone']}",
+        f"• H&S contact (if asked): {c['hs_contact']}",
+        "",
+        "WHAT WE DO",
+        f"• Services: {FACTS['services']}",
+        f"• Areas covered: {AREA_WORDING} (never write 'M25' or 'Home Counties')",
+        f"• Team: {c['team']}",
+        f"• {c['waste']}",
+        f"• Warranty: {c['warranty']}",
+        "• Clients you may name: " + ", ".join(MAY_NAME_CLIENTS[:4]),
+        "",
+        "ACCREDITATIONS",
+        *[_accreditation_line(n, r, u, today) for n, r, u in ACCREDITATIONS],
+        "• Public check: SSIP Portal, search 'Constfix'",
+        "",
+        "INSURANCE",
+        *[f"• {n}: {amt}" + (f" (to {u:%d/%m/%Y})" if u else "") for n, amt, u in INSURANCE_LINES],
+        "",
+        "CATEGORIES / CPV CODES TO TICK",
+        *[f"• {code} {label}" for code, label in CPV_TO_TICK],
+        "",
+        "SHORT DESCRIPTION (50 words)",
+        DESCRIPTION_50,
+        "",
+        "LONGER DESCRIPTION (150 words)",
+        DESCRIPTION_150,
+        "",
+        "YOU FILL IN YOURSELF: bank details, VAT number, UTR, passwords and any sign-in codes. "
+        "The bot never stores or types these.",
+    ]
+    return "\n".join(lines)
+
+
+def sheet_command_hint(p: Portal) -> str:
+    return f"Copy-ready answers: send /sheet {p.key}"
+
+
 CHECK_EVERY_DAYS = 28
 MAX_QUEUED_PER_RUN = 6
 
@@ -139,7 +263,7 @@ def title_of(p: Portal) -> str:
 def detail_of(p: Portal) -> str:
     cost = "" if ("free" in p.need.lower() or "paid" in p.need.lower()) else ("Free. " if p.free else "PAID. ")
     return (f"Who buys through it: {p.covers}. What you need: {cost}{p.need} Why: {p.why} "
-            "The bot never signs up for you; tap Done when registered.")
+            f"{sheet_command_hint(p)}. The bot never signs up for you; tap Done when registered.")
 
 
 def page_up(ctx, p: Portal) -> bool | None:
@@ -167,6 +291,11 @@ def run_monthly(ctx, force: bool = False) -> dict:
     for p in sorted(PORTALS, key=lambda x: (x.priority, not x.free)):
         if _done(ctx, p):
             out["skipped_done"] += 1
+            # items still waiting for Ray get the current wording and sheet (e.g. after an update)
+            ctx.db.execute("UPDATE ray_queue SET detail=? WHERE kind='portal' AND title=? AND status='open'",
+                           (detail_of(p), title_of(p)))
+            if ctx.db.one("SELECT 1 FROM ray_queue WHERE kind='portal' AND title=? AND status='open'", (title_of(p),)):
+                ctx.db.kv_set(f"portal_sheet:{p.key}", registration_sheet(ctx, p.key))
             continue
         up = page_up(ctx, p)
         out["checked"] += 1
@@ -178,6 +307,7 @@ def run_monthly(ctx, force: bool = False) -> dict:
         if out["queued"] >= MAX_QUEUED_PER_RUN:
             continue
         ctx.db.queue_for_ray("portal", title_of(p), detail_of(p), p.url)
+        ctx.db.kv_set(f"portal_sheet:{p.key}", registration_sheet(ctx, p.key))
         out["queued"] += 1
     ctx.db.kv_set("portals_last_run", today.isoformat())
     ctx.db.log_event("portals_run", source="portals", data=out)
