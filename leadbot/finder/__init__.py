@@ -1,6 +1,7 @@
 """Agent 2: lead finder (discovery) and tenders. Contract: leadbot/interfaces.py.
 
-run_discovery picks sources by tunables 'sources' weights, free first (companies_house, osm, directories), then paid
+run_discovery picks sources by tunables 'sources' weights, free first (ch_bulk, companies_house, osm, directories),
+then paid
 (brave, places) while the budget allows. Each source gets a share of what is still needed, so a source that
 under-delivers leaves more for the next. A source with no key configured is skipped.
 """
@@ -8,15 +9,15 @@ from __future__ import annotations
 
 import math
 
-from . import brave, companies_house, directories, keywords, osm, places
+from . import brave, ch_bulk, companies_house, directories, keywords, osm, places
 from .store import Store
 from .tenders import run_tenders
 
 __all__ = ["run_discovery", "run_tenders"]
 
-FREE = ("companies_house", "osm", "directories")
+FREE = ("ch_bulk", "companies_house", "osm", "directories")
 PAID = ("brave", "places")
-RUNNERS = {"companies_house": companies_house.discover, "osm": osm.discover, "directories": directories.discover,
+RUNNERS = {"ch_bulk": ch_bulk.discover, "companies_house": companies_house.discover, "osm": osm.discover, "directories": directories.discover,
            "brave": brave.discover, "places": places.discover}
 
 

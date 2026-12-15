@@ -205,7 +205,7 @@ def weekly(ctx) -> str:
 def source_trial_report(ctx) -> str:
     """After 4 weeks (then monthly): is each paid source worth it?"""
     stats = source_stats(ctx, weekly_window(ctx, 28))
-    free = [d for s, d in stats.items() if s.split(":")[0] in ("companies_house", "osm", "directory", "directories",
+    free = [d for s, d in stats.items() if s.split(":")[0] in ("ch_bulk", "companies_house", "osm", "directory", "directories",
                                                                   "case_study", "seed")]
     free_pos = sum((d["positive"] or 0) for d in free)
     free_ver = sum((d["forms"] or 0) for d in free)
