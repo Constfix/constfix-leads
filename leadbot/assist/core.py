@@ -15,6 +15,7 @@ import json
 import logging
 import re
 import secrets
+import time
 from datetime import timedelta, timezone
 from pathlib import Path
 
@@ -163,14 +164,73 @@ def _cached_gate(ctx, firm_id: int, kind: str) -> tuple[bool, str]:
     return ok, why
 
 
+# ---------------------------------------------------------------- claim locks (no double work between lanes)
+CLAIM_KEY = "assist_claim:"       # kv assist_claim:<firm id> = "<until epoch, 10 digits>|<who>|<job id>"
+CLAIM_S = 600                     # 10 minutes
+
+
+def claim(ctx, firm_id: int, who: str, job: str, seconds: int = CLAIM_S) -> bool:
+    """Lock a firm for one helper (Edge extension, phone session...). False if someone else holds a live claim."""
+    now = int(time.time())
+    with ctx.db.transaction():
+        cur = ctx.db.kv_get(f"{CLAIM_KEY}{firm_id}") or ""
+        until, _, rest = cur.partition("|")
+        if until.isdigit() and int(until) > now and rest.split("|")[0] != who:
+            return False
+        ctx.db.kv_set(f"{CLAIM_KEY}{firm_id}", f"{now + int(seconds):010d}|{who}|{job}")
+    return True
+
+
+def claim_of(ctx, firm_id: int) -> tuple[int, str, str] | None:
+    until, _, rest = (ctx.db.kv_get(f"{CLAIM_KEY}{firm_id}") or "").partition("|")
+    if not until.isdigit():
+        return None
+    who, _, job = rest.partition("|")
+    return int(until), who, job
+
+
+def release(ctx, firm_id: int, job: str | None = None) -> None:
+    c = claim_of(ctx, firm_id)
+    if c and (job is None or c[2] == job):
+        ctx.db.kv_set(f"{CLAIM_KEY}{firm_id}", None)
+
+
+def claimed_now(ctx) -> int:
+    return ctx.db.scalar("SELECT COUNT(*) FROM kv WHERE key LIKE ? AND value > ?",
+                         (CLAIM_KEY + "%", f"{int(time.time()):010d}"), 0)
+
+
 _BASE = ("SELECT * FROM firms f WHERE f.status IN ('verified','contacted') AND f.is_corporate=1 AND f.form_url IS NOT NULL "
          "AND COALESCE(f.channel,'') IN ('form','assist') AND COALESCE(json_extract(f.form_notes,'$.captcha'),0)=1 "
          "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key=?||f.id AND kv.value >= ?) "
+         "AND NOT EXISTS (SELECT 1 FROM kv c WHERE c.key='" + CLAIM_KEY + "'||f.id AND c.value > ?) "
          "AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status IN ('drafted','sending') "
          "                AND COALESCE(m.variant,'') != 'assist' AND m.created_at >= datetime('now','-15 minutes')) ")
 
 
-def _item(ctx, r) -> dict | None:
+def _base_args(ctx) -> tuple:
+    return TRY_KEY, ctx.now().date().isoformat(), f"{int(time.time()):010d}"
+
+
+def effort(notes: dict | None) -> tuple[str, str, str]:
+    """(kind, effort, Ray's words) from agent 5's per-form CAPTCHA notes (leadbot.forms.captcha)."""
+    try:
+        from leadbot.forms.captcha import EFFORT_LABEL, notes_kind
+        k, eff = notes_kind(notes)
+        return k, eff or "unknown", EFFORT_LABEL.get(eff or "unknown", "a CAPTCHA")
+    except Exception:
+        return captcha_kind(notes), "unknown", "a CAPTCHA"
+
+
+def easy_key(notes: dict | None) -> tuple:
+    try:
+        from leadbot.forms.captcha import easiest_first
+        return easiest_first(notes)
+    except Exception:
+        return (3, 0)
+
+
+def _item(ctx, r, *, fresh: bool = False) -> dict | None:
     from leadbot.checker.gate import next_form_kind
     try:
         notes = json.loads(r["form_notes"] or "{}")
@@ -179,14 +239,34 @@ def _item(ctx, r) -> dict | None:
     if not form_ok_but_captcha(notes) or (notes.get("tickbox") and not _tick_allowed(ctx)):
         return None
     kind = next_form_kind(ctx, r)
-    if kind is None or not _cached_gate(ctx, r["id"], kind)[0]:
+    if kind is None:
         return None
-    return {"firm_id": r["id"], "name": r["name"], "domain": r["domain"], "kind": kind, "captcha": captcha_kind(notes)}
+    ok = gate(ctx, r["id"], kind)[0] if fresh else _cached_gate(ctx, r["id"], kind)[0]
+    if not ok:
+        return None
+    k, eff, label = effort(notes)
+    return {"firm_id": r["id"], "name": r["name"], "domain": r["domain"], "kind": kind, "captcha": captcha_kind(notes),
+            "captcha_type": k, "effort": eff, "effort_label": label}
+
+
+def ready_rows(ctx, limit: int = 3000) -> list:
+    """Every firm that could be offered (cheap checks only, no gate), easiest CAPTCHA first, then best score."""
+    rows = ctx.db.all(_BASE + "ORDER BY f.score IS NULL, f.score DESC, f.id LIMIT ?", (*_base_args(ctx), limit))
+    out = []
+    for r in rows:
+        try:
+            notes = json.loads(r["form_notes"] or "{}")
+        except ValueError:
+            continue
+        if form_ok_but_captcha(notes) and not (notes.get("tickbox") and not _tick_allowed(ctx)):
+            out.append((easy_key(notes), r, notes))
+    out.sort(key=lambda t: t[0])                    # stable: best score first within the same effort
+    return [(r, n) for _, r, n in out]
 
 
 def candidates(ctx, limit: int | None = None, *, exclude: set[int] | frozenset = frozenset(),
                running: int = 0) -> list[dict]:
-    """CAPTCHA forms Ray could help with now: best score first. Empty while assist is off, the gate hook is missing,
+    """CAPTCHA forms Ray could help with now: easiest CAPTCHA first ('just press Send', one tick...), then score. Empty while assist is off, the gate hook is missing,
     or today's room is used up. Each firm is gated once a day for lists (send_gate runs again when Ray opens it
     and right before the click)."""
     if not is_on(ctx) or not gate_hooked():
@@ -195,8 +275,7 @@ def candidates(ctx, limit: int | None = None, *, exclude: set[int] | frozenset =
     limit = room if limit is None else min(limit, room)
     if limit <= 0:
         return []
-    rows = ctx.db.all(_BASE + "ORDER BY f.score IS NULL, f.score DESC, f.id LIMIT ?",
-                      (TRY_KEY, ctx.now().date().isoformat(), limit * 3 + 10))
+    rows = [r for r, _ in ready_rows(ctx)][: limit * 3 + 10]          # easiest CAPTCHA first
     out: list[dict] = []
     for r in rows:
         if r["id"] in exclude:
@@ -213,7 +292,7 @@ def candidate(ctx, firm_id: int, running: int = 0) -> dict | None:
     """The same checks for one firm (when Ray opens it)."""
     if not is_on(ctx) or not gate_hooked() or room_today(ctx, running) <= 0:
         return None
-    r = ctx.db.one(_BASE + "AND f.id=?", (TRY_KEY, ctx.now().date().isoformat(), int(firm_id)))
+    r = ctx.db.one(_BASE + "AND f.id=?", (*_base_args(ctx), int(firm_id)))
     return _item(ctx, r) if r else None
 
 
@@ -289,7 +368,8 @@ def unmark_sending(ctx, mid: int) -> None:
 
 
 def record_send(ctx, firm, mid: int, status: str, detail: str, *, kind: str, where: str, url: str = "",
-                after: str | None = None, filled: str | None = None, proof: str = "") -> bool:
+                after: str | None = None, filled: str | None = None, proof: str = "",
+                proof_level: str | None = None) -> bool:
     """Exactly like a forms-lane send: 'sent' / 'sent_unconfirmed' -> message sent (sent_at), firm contacted (the
     2-week rotation starts); 'failed' -> message failed, no sent_at (not a contact). -> sent-like?"""
     from leadbot.forms.submit import UNCONFIRMED
@@ -302,12 +382,25 @@ def record_send(ctx, firm, mid: int, status: str, detail: str, *, kind: str, whe
     if sent_like:
         ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=?", (fid,))
         ctx.db.kv_set(f"form_retry:{fid}", "0")
+    level = proof_level or ("page" if status == "sent" else "unconfirmed" if sent_like else "failed")
+    set_proof(ctx, mid, level, proof or detail)
     ctx.db.log_event({"sent": "form_sent", UNCONFIRMED: "form_sent_unconfirmed"}.get(status, "form_failed"), fid,
                      "assist", {"message_id": mid, "url": url, "detail": detail[:200], "submitted": True,
                                 "filled_shot": filled, "after_shot": after, "kind": kind, "variant": VARIANT,
                                 "where": where, **({"proof": proof[:500]} if proof else {})})
     mark_tried(ctx, fid)
     return sent_like
+
+
+def set_proof(ctx, mid: int, level: str, text: str) -> None:
+    """agent 2's delivery-evidence columns (proof_level email|server|page|unconfirmed|failed, proof_text <= 140)."""
+    try:
+        cols = {r["name"] for r in ctx.db.all("PRAGMA table_info(messages)")}
+        if "proof_level" in cols:
+            ctx.db.execute("UPDATE messages SET proof_level=?, proof_text=? WHERE id=?",
+                           (level, (text or "")[:140] or None, mid))
+    except Exception:
+        log.warning("proof columns not written for message %s", mid)
 
 
 def save_png(ctx, firm, stage: str, png: bytes) -> str:
@@ -346,13 +439,18 @@ def png_size(raw: bytes) -> tuple[int, int]:
 WHERE_KEY = "assist_where"
 
 
+WHERES = ("extension", "auto", "server", "pc")
+
+
 def get_where(ctx) -> str:
-    v = ctx.db.kv_get(WHERE_KEY) or "auto"
-    return v if v in ("auto", "server", "pc") else "auto"
+    """'extension' (default, Ray 17:01: CAPTCHAs in his own Edge with the ConstFix helper); the phone picture flow
+    ('auto' / 'server' / 'pc') is the backup, on only when Ray asks (/assist phone)."""
+    v = ctx.db.kv_get(WHERE_KEY) or "extension"
+    return v if v in WHERES else "extension"
 
 
 def set_where(ctx, where: str) -> str:
-    if where not in ("auto", "server", "pc"):
+    if where not in WHERES:
         raise ValueError(where)
     ctx.db.kv_set(WHERE_KEY, where)
     ctx.db.log_event("assist_setting", source="assist", data={"where": where})

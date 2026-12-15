@@ -6,58 +6,62 @@ Ray asked for this on 15 Dec:
 - *"as easy as possible… like 250 a day as well"*
 - *"i want everything on web3 bot on telegram"*
 
-The forms lane skips every form with a CAPTCHA. CAPTCHA assist lets Ray clear those forms from the Telegram Mini
-App. The form is filled in honestly, exactly like the forms lane does it. Ray solves the CAPTCHA himself. The form's
-own send button is then pressed once.
+He tried the phone picture flow live at 16:56 and said: *"captchas dont work at all and even if they do need to
+waste like 5 minutes on each"*.
 
-The form can open in one of two browsers. Both use the **same** Mini App screens:
+The forms lane skips every form with a CAPTCHA. CAPTCHA assist lets Ray clear those forms himself. The form is filled
+in honestly, exactly like the forms lane does it. Ray does the CAPTCHA, and the form is sent once.
+
+**Since 17:01, the main way is Ray's own Edge on his laptop, with agent 15's "ConstFix helper" extension.** It runs
+on his home connection and Google sign-in, so most CAPTCHAs are "just press Send" or one tick, and the extension asks
+for the easiest first. The server side is the **Edge extension API** below.
+
+The phone picture flow is now only a backup. It is off unless Ray sends `/assist phone`, and it has two drivers with
+the same Mini App screens:
 
 | Where | Browser | Good for |
 |---|---|---|
-| **Server** | Headless Chromium on the server (data-centre IP) | Typed CAPTCHAs (letters, sums) and tick-box CAPTCHAs that pass |
-| **My PC** | Ray's own Edge at home (home IP), through agent 15's home worker | reCAPTCHA / hCaptcha / Turnstile. These are usually one tick on a home connection, but hard puzzles or refusals on a data-centre IP. |
+| **Edge** (default) | Ray's Edge + the ConstFix helper extension | Everything, easiest first |
+| **Server** (backup) | Headless Chromium on the server (data-centre IP) | Typed CAPTCHAs (letters, sums) and tick boxes that pass |
+| **My PC** (backup) | Ray's PC through agent 15's home worker | Picture flow on a home connection |
 
 **What never happens:**
 
-- The bot (or the worker) never solves, guesses, bypasses or outsources a CAPTCHA.
-- It never calls a solving service.
+- No one but Ray ever solves, guesses or bypasses a CAPTCHA.
+- No solving service is ever used.
 - One CAPTCHA can't "solve all": a token belongs to one site, works once and expires, and reusing one would be a
   bypass.
-- Only Ray's own taps and typing ever touch a CAPTCHA.
 
 ## How it works for Ray
 
-1. Send `/assist on` to the bot.
-2. Up to twice a day, inside the send window, the bot sends one message when CAPTCHA forms are ready, for example
-   "🧩 7 CAPTCHA forms ready, about 30 s each". Tap **🧩 Open**.
-3. In the Mini App, **Where to run** is *Auto* by default: My PC while the home worker is online, otherwise Server.
-   You can pin it to Server or My PC.
-4. Tap **Solve** on a firm. A picture of only the CAPTCHA appears; the rest of the form is already filled in.
-   - Tap the picture where you'd tap the real CAPTCHA.
-   - Or type the letters or the answer to the sum.
-5. Tap **✅ Done — submit**. The form's send button is pressed once, and you see "Sent", "Probably sent" or
-   "Not sent".
+1. Send `/assist on` to the bot. Then send `/assist pc` to get a key, and paste it into the ConstFix helper in Edge
+   once. The key is shown only that once; the bot keeps just a fingerprint.
+2. Up to twice a day, inside the send window, the bot says: "🧩 N CAPTCHA forms ready – open Edge on your laptop and
+   press Start in the ConstFix helper."
+3. In Edge, press **Start**. The helper:
+   - asks for up to 3 forms, easiest first ("just press Send", then "one tick", then "type the answer");
+   - opens and fills each one;
+   - you do the CAPTCHA and press Send;
+   - it tells the bot what happened, with a screenshot.
 
-**How well it works (14 days)** shows, per place and per kind of CAPTCHA, how many of the forms you worked on were
-sent. That tells you which place works better for which kind.
+   Each form is reserved for you for 10 minutes, so nothing else touches it.
+4. Every send counts as a normal form send, so the firm joins the 2-week rotation, and it shows in the 18:00 report.
 
-**💻 My PC → Connect a PC** shows a key once. Paste it into the home worker. Only a fingerprint is kept.
-"Disconnect all" removes every key.
-
-**Typed CAPTCHAs in the chat:** use **⌨️ Type the text ones here**. The bot sends the picture, you reply with what
-you see, and you tap ✅ Done — submit.
-
-A form you close, or leave for 5 minutes, stays for later. Assisted forms have **their own daily limit**: 100 by
-default, up to 250 with `/assist max 250`, on top of the bot's own 250 forms. Each one counts as a normal form send,
-so the firm joins the 2-week rotation. The 18:00 report shows how many you helped with.
+Assisted forms have **their own daily limit**: 100 by default, up to 250 with `/assist max 250`, on top of the bot's
+own 250 forms.
 
 **Telegram commands:**
 
-- `/assist` shows the status, today's numbers and the pass rates.
+- `/assist` shows the status, today's numbers and how well each kind of CAPTCHA works.
 - `/assist on` / `/assist off` turns it on or off (off is the default).
 - `/assist max 100` sets the daily limit (0–250).
-- `/assist where auto|server|pc` chooses where forms open.
-- `/assist pc` creates a home-worker key (shown once). `/assist pc off` removes all keys.
+- `/assist pc` creates a new key for the Edge helper (shown once). `/assist pc off` removes all keys.
+- `/assist phone` turns on the phone picture backup (Open → tap the CAPTCHA picture). `/assist edge` goes back to
+  Edge.
+
+**Phone backup:** in the Mini App, "Where to run" is set to Auto, Server or My PC; "Edge" is the default. Tap
+**Solve**, then tap or type on the picture of the CAPTCHA, then tap ✅ Done — submit. A form whose CAPTCHA only shows
+up when sending is now skipped at once, with the reason "do this one in Edge".
 
 ## Design
 
@@ -77,7 +81,8 @@ A firm is offered only if **all** of the following hold:
 - `next_form_kind()` gives `first` or `rotation`.
 - **`send_gate(…, assist=True)` clears it.** That covers corporate only, suppression and DNC, Ray's 30-day rule,
   the 2-week rotation, never after a reply, forms paused, and the live Gmail check of sales@.
-- It wasn't sent, failed or skipped today, and it isn't open in another session.
+- It wasn't sent, failed or skipped today, and nobody holds its claim lock (an Edge job or an open phone session,
+  10 minutes; kv `assist_claim:<firm>`).
 
 The gate runs:
 
@@ -162,9 +167,144 @@ connects out over HTTPS long-poll (see the protocol below):
   and 30 results a minute per device.
 - Bodies are limited to 2 KB, or 2.2 MB for a frame or result.
 
+## Edge extension API
+
+This is the contract for agent 15's ConstFix helper in Ray's Edge (`/home/claude/agent15/extension`).
+
+**Address:** `https://<dashboard host>/api/assist/ext/<op>`. Today that is
+`https://srv2272028.hstgr.cloud/api/assist/ext/<op>`. Caddy proxies every path to the dashboard, which forwards
+`/api/assist/ext/*` to the bot's assist API.
+
+**Auth:** the header `X-Assist-Key: cfx_<8 hex>_<secret>`. Ray creates the key with `/assist pc` or "Connect a PC" in
+the Mini App; only its SHA-256 is stored. Telegram initData is **not** accepted here.
+
+**Where to call from:** the extension's background service worker, or its own pages, with `host_permissions` for the
+dashboard host. No CORS headers are sent, so content scripts must not call the API directly.
+
+**Rate limits:**
+
+| Call | Per minute, per key |
+|---|---|
+| `next` | 30 |
+| `result`, `skip`, `summary` | 60 |
+
+**Answers:**
+
+| Answer | Meaning | What the extension does |
+|---|---|---|
+| 200 | OK | Carry on |
+| 400 | Bad request (unknown `status`, bad `n`, bad screenshot) | Fix the request |
+| 403 | Bad or removed key | Ask Ray for a new key (`/assist pc`) |
+| 409 | `{"error": ...}`: unknown job, not your job, or already recorded | Drop the job |
+| 413 | Too big | Send a smaller screenshot |
+| 429 | Slow down | Wait, then retry |
+| 503 | Bot unreachable | Retry with back-off |
+
+### `GET /api/assist/ext/summary`
+
+```json
+← {"on": true, "where": "extension", "dry_run": false, "not_now": null | "outside send window" | "paused" | ...,
+   "today": {"sent": 12, "failed": 1, "used": 13, "max": 100, "left": 87},
+   "mine": 2,
+   "ready": {"total": 140, "by_effort": [{"effort": "press_send", "label": "just press Send", "n": 30},
+                                         {"effort": "tick", "label": "one tick (sometimes a picture puzzle)", "n": 90},
+                                         {"effort": "type", "label": "type the letters or the answer", "n": 15},
+                                         {"effort": "unknown", "label": "a CAPTCHA we can't name", "n": 5}]}}
+```
+
+- `mine` is the number of jobs this key holds now.
+- `ready` is a quick count from cheap checks. The full send gate runs when a job is handed out.
+- Efforts come from agent 5's `leadbot.forms.captcha` (`notes_kind`, `EFFORT_LABEL`).
+
+### `POST /api/assist/ext/next`
+
+```json
+→ {"n": 3}                       (1–3)
+← {"jobs": [JOB, ...], "left_today": 85, "note": "only when no jobs: why (off / not now / nothing ready / limit)"}
+```
+
+How jobs are chosen:
+
+- This key's unfinished jobs come first, re-claimed for another 10 minutes. After a browser restart you get the same
+  job ids.
+- New jobs come in **easiest-first** order (`easiest_first`: just press Send, one tick, type, unknown), and by score
+  within the same effort.
+- Each new job has passed a **fresh** `send_gate(assist=True)`: corporate only, suppression and DNC, Ray's 30 days,
+  the 2-week rotation, never after a reply, forms paused, and the Gmail check.
+- Each job then gets a **10-minute claim lock** (kv `assist_claim:<firm>`). While it holds, no other key, no phone
+  session and no lane works on that firm, and the forms lane leaves it alone today.
+- The daily limit counts live claims.
+- Nothing is handed out outside the send window, on bank holidays, while paused, or while assist is off.
+
+JOB fields:
+
+| Field | Contents |
+|---|---|
+| `job` | The job id: send it back in `result` / `skip` |
+| `firm_id`, `firm` | The firm's id and name |
+| `form_url` | The form to open |
+| `allowed_hosts` | Hosts the tab may be on |
+| `kind` | `first` or `rotation` |
+| `captcha` | `{"type": "recaptcha_v2_checkbox", "label": "reCAPTCHA tick box", "effort": "tick", "effort_label": "one tick (sometimes a picture puzzle)"}` |
+| `subject` | The subject line |
+| `message` | The exact text for the message box |
+| `message_fits` | `{"2000": "...", "1000": ..., "500": ..., "300": ..., "200": ...}`: the message shortened honestly. Use the largest key ≤ the box's `maxlength`. |
+| `identity` | `name`, `first_name`, `last_name`, `company`, `email`, `phone`, `phone_digits`, `website`, `job_title`: exactly as the forms lane uses them |
+| `privacy_tick_allowed` | Bool |
+| `field_notes` | `[{label, type, role, required}]` from the checker |
+| `tickbox_label` | The privacy tick box's label |
+| `claim_until` | Unix time when the lock ends |
+| `dry_run` | Bool: when true, fill the form but **never** send it, then report `skipped` with detail `dry run` |
+| `rules` | The rules below, in words |
+
+### `POST /api/assist/ext/result`
+
+```json
+→ {"job": "<id>", "status": "sent|unconfirmed|failed|skipped|not_solved|no_captcha",
+   "detail": "≤200", "proof_text": "the site's own words ≤500", "level": "server|page",
+   "screenshot": "<base64 JPEG ≤800 KB, the result area after Send>", "permanent": false}
+← {"ok": true, "recorded": "sent", "today": {...}}
+```
+
+| `status` | When | What the server records |
+|---|---|---|
+| `sent` | The site confirmed it | Recorded exactly like a forms-lane send: message (variant `assist`, channel form) `sent` with `sent_at`, firm `contacted`, the 2-week rotation, `proof_level` = `level` (`server` for e.g. Contact Form 7's own event, `page` for thank-you text or a redirect; default `page`), `proof_text` (first 140 characters), screenshot saved under `<data>/screenshots/forms/<day>/<firm>-<domain>-ext-after.jpg`, and the `form_sent` event (source `assist`, where `extension`) |
+| `unconfirmed` | The form cleared or left the page with no thank-you and no error | Probably sent: `sent` + `sent_unconfirmed`, `proof_level` `unconfirmed` |
+| `failed` | An error or validation message showed after Send | `failed`, no `sent_at`, so it is not a contact |
+| `skipped` | Not usable, or Ray skipped it | Nothing sent. Not offered again today, or for 14 days with `"permanent": true` |
+| `not_solved` | Ray couldn't get through the CAPTCHA | Nothing sent. Not offered again today |
+| `no_captcha` | The form has no CAPTCHA now | Nothing sent; the bot's forms lane will send it |
+
+Every result releases the lock, and a second result for the same job gets 409. Results also feed the "how well it
+works" numbers (where = extension, per CAPTCHA type).
+
+### `POST /api/assist/ext/skip`
+
+```json
+→ {"job": "<id>", "reason": "≤200", "permanent": false}
+```
+
+The same as a `result` with status `skipped`.
+
+### Extension rules (also in `JOB.rules`)
+
+- Fill only what the job describes:
+  - the identity values exactly as given;
+  - the message (or `message_fits[N]`) and the subject;
+  - an enquiry-type choice of General / Other / Enquiry.
+- Never:
+  - fill hidden fields or honeypots;
+  - tick marketing or newsletter boxes;
+  - type passwords, bank details, VAT or UTR numbers.
+- A required privacy box may be ticked only when `privacy_tick_allowed` is true.
+- **Never solve, guess or bypass the CAPTCHA, and never use a solving service.** Ray does it himself.
+- The form is sent once, by Ray pressing its Send button, or by the helper right after Ray says so.
+- When `dry_run` is true, fill the form but never send it.
+- Report each job within `claim_until`. Calling `next` again keeps your unfinished jobs.
+
 ## Home worker protocol
 
-This is the contract between this server and agent 15's worker (`/home/claude/agent15/docs/HOME_WORKER.md` follows
+This protocol is now a backup. It is used only in "My PC" phone mode. This is the contract between this server and agent 15's worker (`/home/claude/agent15/docs/HOME_WORKER.md` follows
 it). All calls are `POST`, with a JSON body and JSON answers, to `https://<dashboard host>/api/assist/worker/<op>`,
 with the header `X-Assist-Key: cfx_<8 hex>_<secret>`. Ray creates the key with "Connect a PC" in the Mini App or with
 `/assist pc`.
@@ -287,6 +427,8 @@ The optional `screenshot` is the after-picture of the form page. It is stored un
 
 ## Hooks for files other agents own
 
+All of these are already applied on master since `901837f`. They are kept here for reference.
+
 1. **`leadbot/checker/gate.py`:** `git apply docs/patches/gate_assist.patch`. It adds the keyword `assist=False`.
    With `assist=True`, the only changes are:
    - a CAPTCHA is allowed;
@@ -370,6 +512,15 @@ No compose change is needed:
 - **Integration test:** agent 15's real `homeworker/worker.py` against this real server, through the dashboard
   proxy, on a local text CAPTCHA. The PC fills the form, Ray types the answer, then Done gives exactly one POST,
   recorded as sent with `where` = pc.
+- **Edge extension API tests:**
+  - jobs come easiest first, each after a fresh gate, under the claim lock (no double work with a phone session or
+    another key), and the same jobs come back after a restart;
+  - the daily limit, the send window and dry run are respected;
+  - results are recorded like a lane send (`proof_level` / `proof_text`, JPEG screenshot, rotation), and the lock
+    is released;
+  - `not_solved`, skip (and permanent skip), a second result, another key's job, a bad status and a bad
+    screenshot are all handled;
+  - the public path through the dashboard proxy accepts only device keys.
 - **`tests/test_assist_patch.py`** checks, on a patched copy:
   - all three patches apply;
   - the real `send_gate` clears a CAPTCHA form only with `assist=True` and still blocks suppression, PECR,
