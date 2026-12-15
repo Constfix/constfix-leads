@@ -1,0 +1,6 @@
+# agent10: live delivery rates by form tool / proof (predictor check, read-only)
+version
+sql: SELECT COALESCE(provider,'(none)') AS tool, COUNT(*) AS tried, SUM(track_state='accepted') AS accepted, SUM(track_state='rejected') AS rejected, SUM(track_state IN ('unknown','no_effect')) AS unclear, SUM(status='failed') AS failed FROM messages WHERE channel='form' AND COALESCE(variant,'') NOT IN ('assist','by_hand') AND created_at >= datetime('now','-3 days') AND track_state IS NOT NULL AND track_state NOT IN ('skipped') GROUP BY tool ORDER BY tried DESC LIMIT 30
+sql: SELECT track_state, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= datetime('now','-3 days') GROUP BY track_state ORDER BY n DESC
+sql: SELECT substr(COALESCE(blocked_reason, proof_text, ''),1,70) AS why, COUNT(*) n FROM messages WHERE channel='form' AND status='failed' AND created_at >= datetime('now','-1 days') GROUP BY why ORDER BY n DESC LIMIT 25
+sql: SELECT CASE WHEN form_notes LIKE '%wix%' THEN 'wix' WHEN form_notes LIKE '%squarespace%' THEN 'squarespace' WHEN form_notes LIKE '%wpcf7%' OR form_notes LIKE '%contact-form-7%' THEN 'cf7' WHEN form_notes LIKE '%elementor%' THEN 'elementor' ELSE 'other' END AS kind, COUNT(*) n FROM firms WHERE status='verified' AND channel='form' GROUP BY kind
