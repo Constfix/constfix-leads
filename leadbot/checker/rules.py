@@ -367,6 +367,43 @@ def ws(s: str) -> str:
     return " ".join((s or "").split())
 
 
+# ---------------------------------------------------------------- parked / for-sale / placeholder sites
+# Live 15 Dec: vxblockmanagement.co.uk (a GoDaddy parking page) was verified. A parking or for-sale page is not a firm.
+# The phrases below count anywhere near the top of the home page; a hosting company's name, 'coming soon' and the
+# like only on a near-empty page (a real small firm's site can say 'Website by GoDaddy' in its footer).
+PARKED_STRONG = re.compile(
+    r"(?i)\bdomain (?:name )?(?:is|may be) (?:for sale|available)|\bbuy this domain\b|\bget this domain\b|"
+    r"\bmake an offer on this domain\b|\bthis domain (?:name )?(?:is|has been) (?:parked|registered|for sale)|"
+    r"\b(?:is|was) parked (?:free|for free)\b|\bparked (?:free|domain|page)\b|\bthis (?:web ?page|website|site) is "
+    r"parked\b|\bsedoparking\b|\bhugedomains\b|\bafternic\b|\bdan\.com\b|\b(?:this )?domain (?:name )?has expired\b|"
+    r"\b(?:account|website|site) (?:has been )?suspended\b|\bdefault web ?(?:site )?page\b|\bwelcome to nginx\b|"
+    r"\bapache2? (?:ubuntu |debian )?default page\b|\bindex of /")
+PARKED_WEAK = re.compile(r"(?i)(?<!powered by )(?<!website by )(?<!built with )(?<!site by )\bgo ?daddy\b|"
+                         r"\bcoming soon\b|\bunder construction\b|\bfuture home of\b|\bit works!|"
+                         r"\blaunching soon\b|\bwebsite is on its way\b")
+_CONTACT_DETAIL = re.compile(r"\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b|(?:\+44|\b0)\s?\d{2,4}[\s\d]{6,10}\b|@\w")
+PARKING_HOSTS = ("sedoparking.com", "sedo.com", "hugedomains.com", "dan.com", "afternic.com", "parkingcrew.net",
+                 "bodis.com", "above.com", "undeveloped.com", "parklogic.com", "godaddy.com")
+NEAR_EMPTY = 600            # characters of visible home-page text
+
+
+def parked_reason(home_text: str, domains=()) -> str | None:
+    """Why a home page is a parking / for-sale / placeholder page, or None for a real site."""
+    for d in domains or ():
+        d = (d or "").lower()
+        if any(d == h or d.endswith("." + h) for h in PARKING_HOSTS):
+            return f"lands on {d}"
+    t = ws(home_text)[:4000]
+    m = PARKED_STRONG.search(t)
+    if m:
+        return f"says '{m.group(0)}'"
+    if len(t) < NEAR_EMPTY and not _CONTACT_DETAIL.search(t):     # a tiny real site still shows a phone/postcode
+        m = PARKED_WEAK.search(t)
+        if m:
+            return f"near-empty page that says '{m.group(0)}'"
+    return None
+
+
 # ---------------------------------------------------------------- emails
 FREEMAIL = {"gmail.com", "googlemail.com", "hotmail.com", "hotmail.co.uk", "outlook.com", "live.com", "live.co.uk",
             "yahoo.com", "yahoo.co.uk", "btinternet.com", "icloud.com", "me.com", "aol.com", "msn.com", "sky.com",

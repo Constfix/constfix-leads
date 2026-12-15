@@ -55,6 +55,18 @@ def sent_to():
     return [m["To"] for m in FakeSMTP.sent]
 
 
+def send_paced(ctx, n: int, start=None, step_min: int = 10, max_runs: int = 30) -> int:
+    """Email pacing sends one per mailbox per run with a gap: run the 2-minute job forward in time until n went."""
+    t = start or at(2026, 12, 16, 15, 0)
+    for _ in range(max_runs):
+        ctx.now = (lambda x: (lambda: x))(t)
+        send_due(ctx)
+        if len(FakeSMTP.sent) >= n:
+            break
+        t += timedelta(minutes=step_min)
+    return len(FakeSMTP.sent)
+
+
 # ---------------------------------------------------------------- 1. every cold email passes send_gate
 def test_every_cold_email_passes_the_gate(live, monkeypatch):
     ctx, gmail = live
@@ -418,8 +430,7 @@ def test_golive_check_script_passes_after_real_sends(live):
     from leadbot import golive_check
     for i in range(3):
         email_firm(ctx, f"Check{i} Estates", f"check{i}estates.co.uk")
-    send_due(ctx)
-    assert len(FakeSMTP.sent) == 3
+    assert send_paced(ctx, 3) == 3
     res = {name.split()[0]: verdict for name, verdict, _ in golive_check.run(ctx)}
     assert all(res[k] == "PASS" for k in ("1", "5", "6", "7", "8", "9", "10")), res
     ctx.db.execute("UPDATE messages SET body = body || ' call 020 8144 8113' WHERE id = (SELECT MIN(id) FROM messages)")
@@ -479,3 +490,385 @@ def test_checker_stores_phones(ctx):
             _sys.modules.pop("leadbot.forms", None)
         else:
             _sys.modules["leadbot.forms"] = saved
+
+
+# ================================================================ round 3 (after going live, 15 Dec)
+# ---------------------------------------------------------------- email pacing: no bursts
+def _sent_times(ctx):
+    from leadbot.outreach_mail.common import parse_utc
+    return [parse_utc(r["sent_at"]) for r in ctx.db.all(
+        "SELECT sent_at FROM messages WHERE channel='email' AND status IN ('sent','sending') AND sent_at IS NOT NULL "
+        "ORDER BY sent_at")]
+
+
+def test_late_start_never_bursts(live):
+    """Live 15 Dec: going live at 14:33 made ~35 of the day's 50 emails 'due' at once; they went 14:51 x3, 14:53 x3.
+    Now one email per mailbox per run, the rest of the allowance spread over the rest of the window, >= 5 min apart."""
+    ctx, _ = live
+    for i in range(40):
+        email_firm(ctx, f"Pace{i} Estates", f"pace{i}estates.co.uk")
+    t0 = at(2026, 12, 16, 14, 33)
+    ctx.now = lambda: t0
+    for _ in range(5):                                             # the 2-minute job firing repeatedly at once
+        send_due(ctx)
+    assert len(FakeSMTP.sent) == 1
+    ctx.now = lambda: t0 + timedelta(minutes=3)
+    send_due(ctx)
+    assert len(FakeSMTP.sent) == 1                                 # still inside the gap
+    t = t0
+    while t < at(2026, 12, 16, 17, 30):                            # the rest of the day, job every 2 minutes
+        t += timedelta(minutes=2)
+        ctx.now = (lambda x: (lambda: x))(t)
+        send_due(ctx)
+    times = _sent_times(ctx)
+    gaps = [(b - a).total_seconds() for a, b in zip(times, times[1:])]
+    assert len(times) >= 10 and min(gaps) >= 300, (len(times), min(gaps))    # never two within 5 minutes
+    assert len(times) <= 36                                        # 177 minutes left / 5-minute floor
+
+
+def test_full_day_still_reaches_the_cap_without_bursts(live):
+    ctx, _ = live
+    for i in range(60):
+        email_firm(ctx, f"Day{i} Estates", f"day{i}estates.co.uk")
+    t = at(2026, 12, 16, 8, 0)
+    while t < at(2026, 12, 16, 17, 30):
+        ctx.now = (lambda x: (lambda: x))(t)
+        send_due(ctx)
+        t += timedelta(minutes=2)
+    times = _sent_times(ctx)
+    gaps = [(b - a).total_seconds() for a, b in zip(times, times[1:])]
+    assert 44 <= len(times) <= 50 and min(gaps) >= 300, (len(times), min(gaps))
+    mean = sum(gaps) / len(gaps)
+    assert 500 <= mean <= 800, mean                                # ~11 minutes apart on average (34,200 s / 50)
+    assert len({m["To"] for m in FakeSMTP.sent}) == len(FakeSMTP.sent)
+
+
+def test_prospects_and_new_emails_share_the_gap(live, monkeypatch):
+    ctx, _ = live
+    import leadbot.checker as chk
+
+    def fake_check(c, fid):
+        c.db.execute("UPDATE firms SET status='verified', is_corporate=1, channel='email', fact_quote='q', "
+                     "fact_url='https://x' WHERE id=?", (fid,))
+        c.db.execute("UPDATE contacts SET published_on_own_site=1, mx_ok=1 WHERE firm_id=?", (fid,))
+        return "verified"
+    monkeypatch.setattr(chk, "check_firm", fake_check)
+    for i in range(5):
+        email_firm(ctx, f"Share{i} Estates", f"share{i}estates.co.uk")
+    ctx.db.kv_set("prospects_ok", "1")
+    t0 = at(2026, 12, 16, 11, 0)
+    ctx.now = lambda: t0
+    n = send_prospect_batch(ctx) + send_due(ctx)["sent"]
+    assert n == 1 and len(FakeSMTP.sent) == 1                      # one cold email from sales@, not one of each
+
+
+# ---------------------------------------------------------------- directory firms still need a live company
+def test_directory_firm_with_dissolved_company_is_never_verified(live, monkeypatch):
+    from types import SimpleNamespace
+
+    from leadbot.checker import apis
+    ctx, _ = live
+    ctx.settings.companies_house_key = "k"
+    monkeypatch.setattr(apis, "ch_profile", lambda c, no: {"number": no, "name": "OLD BLOCKS LTD",
+                                                          "status": "dissolved", "type": "ltd", "postcode": None})
+    monkeypatch.setattr(apis, "ch_search", lambda c, name: [])
+    firm = {"name": "Old Blocks", "company_no": "07000001", "source": "directory:tpi",
+            "corporate_evidence": "TPI member listing: Old Blocks Ltd (07000001)"}
+    site = SimpleNamespace(text="Old Blocks manages 40 blocks.", statements={}, company_numbers=[])
+    with pytest.raises(check.Reject) as e:
+        check._corporate(ctx, firm, site, "oldblocks.co.uk")
+    assert "not confirmed corporate" in str(e.value)
+    fid = email_firm(ctx, "Old Blocks", "oldblocks.co.uk", is_corporate=0, source="directory:tpi")
+    ok, why = send_gate(ctx, fid, "email", "first")
+    assert not ok and "corporate" in why
+
+
+# ---------------------------------------------------------------- warm leads: nothing is sent without Ray's tap
+def test_warm_leads_never_send_by_themselves(live):
+    from leadbot import warm
+    from leadbot.outreach_mail.common import utc_str
+    ctx, _ = live
+    fids = []
+    for i, (cat, day, answered) in enumerate((("interested", 7, True), ("certs", 14, False))):
+        fid = email_firm(ctx, f"Warm{i} Estates", f"warm{i}estates.co.uk", status="contacted")
+        ctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES (?,?,?,?,?,?)",
+                      (fid, "form", "first", "x", "sent", utc_str(at(2026, 12, 1, 11))))
+        ctx.db.insert("INSERT INTO replies(firm_id, mailbox, rfc_message_id, from_addr, subject, snippet, category, "
+                      "received_at) VALUES (?,?,?,?,?,?,?,?)",
+                      (fid, SALES, f"<w{i}@x>", f"jane@warm{i}estates.co.uk", "Re: Contractor enquiry",
+                       "Thanks, please send your insurance", cat, utc_str(at(2026, 12, day, 10))))
+        if answered:
+            ctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES (?,?,?,?,?,?)",
+                          (fid, "email", "reply", "answer", "sent", utc_str(at(2026, 12, 8, 10))))
+        fids.append(fid)
+    ctx.now = lambda: at(2026, 12, 16, 11, 0)
+    before = ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE status IN ('sent','sending')")
+    warm.run(ctx)
+    warm.run(ctx)
+    assert FakeSMTP.sent == []
+    assert ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE status IN ('sent','sending')") == before
+    offered = [kw for _t, kw in ctx.notifier.sent if "warm_draft:" in json.dumps(kw)]
+    assert offered                                                  # Ray was offered a draft button: that's all
+    # Ray taps 'Make follow-up draft': a DRAFT (sales@ Drafts), never an SMTP send
+    warm.handle_callback(ctx, f"warm_draft:{fids[0]}")
+    assert FakeSMTP.sent == []
+    assert ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE kind='warm_followup' AND status IN ('sent','sending')") == 0
+    send_due(ctx)                                                    # the cold sender never picks drafts up
+    assert all(m["To"] not in ("jane@warm0estates.co.uk", "jane@warm1estates.co.uk") for m in FakeSMTP.sent)
+
+
+# ---------------------------------------------------------------- slow-query log never holds values
+def test_slow_query_log_never_records_values(ctx, monkeypatch):
+    import leadbot.db as dbm
+    monkeypatch.setattr(dbm, "SLOW_MS", 0.0)                         # count every query as slow
+    db = ctx.db
+    db.flush_slow_queries()
+    db.all("SELECT * FROM contacts WHERE email=? OR email='jane.doe@acmeblocks.co.uk' OR first_name='Jane'",
+           ("secret.person@example.co.uk",))
+    db.all("SELECT * FROM firms WHERE phones LIKE '%020 7123 4567%' OR id IN (1,2,3)")
+    out = db.flush_slow_queries() or {}
+    blob = json.dumps(out) + " ".join(r["data"] or "" for r in db.all(
+        "SELECT data FROM events WHERE type='slow_queries'"))
+    assert out.get("queries"), out
+    for bad in ("@", "secret.person", "jane.doe", "Jane", "020 7123", "acmeblocks"):
+        assert bad not in blob, bad
+
+
+# ---------------------------------------------------------------- reply drafts: one price, nothing 'attached'
+def test_reply_templates_only_quote_the_callout_and_attach_nothing():
+    import re
+
+    from leadbot.outreach_mail import replies
+    for key, tpl in replies.TEMPLATES.items():
+        text = tpl if isinstance(tpl, str) else json.dumps(tpl)
+        prices = re.findall(r"£\s?[\d,.]+", text)
+        assert all(p.replace(" ", "") == "£120" for p in prices), (key, prices)
+        if prices:
+            assert "£120 + VAT" in text, key
+        assert not re.search(r"(?i)\battach(ed|ment)\b", text), key
+        assert not identity_problem(text), key
+        assert "!" not in text, key
+
+
+# ---------------------------------------------------------------- portal sheets: never bank/VAT/UTR/password values
+def test_portal_sheets_hold_no_secret_values(ctx):
+    import re
+
+    from leadbot import portals
+    keys = [None] + [p.key for p in portals.PORTALS]
+    for k in keys:
+        s = portals.registration_sheet(ctx, k)
+        assert s and len(s) < 4096, k
+        assert not identity_problem(s), k
+        assert not re.search(r"\b\d{2}-\d{2}-\d{2}\b", s), k                 # sort code
+        assert not re.search(r"(?i)\b(account (no|number)|sort code)\s*[:#]?\s*\d", s), k
+        assert not re.search(r"(?i)\bGB\s?\d{9}\b|\bVAT( reg(istration)?)?( no| number)?\s*[:#]?\s*\d{6,}", s), k
+        assert not re.search(r"(?i)\bUTR\s*[:#]?\s*\d{6,}", s), k
+        assert not re.search(r"(?i)password\s*[:=]\s*\S", s), k
+        assert not re.search(r"\b[A-Z]{2}\d{2}[A-Z]{4}\d{14}\b", s), k        # IBAN
+
+
+# ---------------------------------------------------------------- client guard: phones catch clients, never cascade
+def test_client_guard_phone_rule_does_not_cascade(live):
+    from leadbot import hygiene
+    ctx, _ = live
+    db = ctx.db
+    db.suppress("phone", "02071110000", "client's number", "test")
+    client_like = email_firm(ctx, "Quiet Block Services", "quietblocks.co.uk", phones='["020 7111 0000"]',
+                             company_no="09000001")
+    guarded = email_firm(ctx, "Guarded Ltd", "guardedltd.co.uk", phones='["020 7222 0000"]', status="excluded",
+                         reject_reason="client guard: Urang matches the exclude list", company_no="09000002")
+    sister = email_firm(ctx, "Sister Lettings", "sisterlettings.co.uk", phones='["020 7222 0000"]',
+                        company_no="09000003")
+    switchboard = [email_firm(ctx, f"Hub{i} Estates", f"hub{i}estates.co.uk", phones='["0333 000 1111"]',
+                              company_no=f"0910000{i}") for i in range(6)]
+    db.execute("UPDATE firms SET phones='[\"0333 000 1111\"]', status='excluded', "
+               "reject_reason='client guard: Crabtree matches the exclude list' WHERE id=?", (switchboard[0],))
+    hygiene.client_guard(ctx, pages=0)
+    st = {r["id"]: r["status"] for r in db.all("SELECT id, status FROM firms")}
+    assert st[client_like] == "excluded"                          # a do-not-contact number always counts
+    assert st[sister] == "excluded"                               # a guarded firm's own (unshared) number counts
+    assert all(st[f] == "verified" for f in switchboard[1:]), st  # a number 6 firms share is a switchboard
+    hygiene.client_guard(ctx, pages=0)                            # a second night: still no cascade
+    assert all(db.scalar("SELECT status FROM firms WHERE id=?", (f,)) == "verified" for f in switchboard[1:])
+    assert guarded and not send_gate(ctx, sister, "email", "first")[0]
+
+
+def test_gap_spreads_the_rest_of_the_allowance_over_the_rest_of_the_day(live):
+    from leadbot.outreach_mail.common import email_gap_seconds
+    ctx, _ = live
+    ctx.now = lambda: at(2026, 12, 16, 8, 0)
+    g = email_gap_seconds(ctx, SALES, 50)                          # 9.5 h / 50 = 684 s, +-30%
+    assert 684 * 0.7 - 1 <= g <= 684 * 1.3 + 1, g
+    ctx.now = lambda: at(2026, 12, 16, 14, 33)                     # late start: 177 min / 50 = 212 s -> 5-min floor
+    assert email_gap_seconds(ctx, SALES, 50) == 300
+    ctx.now = lambda: at(2026, 12, 16, 16, 0)                      # 90 min left, 5 left -> ~18 min, +-30%
+    fid = email_firm(ctx, "Busy Estates", "busyestates.co.uk")
+    for i in range(45):
+        ctx.db.insert("INSERT INTO messages(firm_id, channel, kind, mailbox, body, status, sent_at) "
+                      "VALUES (?, 'email', 'first', ?, 'x', 'sent', ?)", (fid, SALES, f"2026-12-16 0{8 + i // 10}:{(i % 10) * 5:02d}:00"))
+    g = email_gap_seconds(ctx, SALES, 50)
+    assert 1080 * 0.7 - 1 <= g <= 1080 * 1.3 + 1, g
+
+
+# ---------------------------------------------------------------- live audit (15 Dec, step 30)
+from tests.test_checker import ACME, CH_ACME, web  # noqa: E402,F401  (the offline-web fixture)
+
+LIVE_BAD_FACTS = ["Cosyhome Consulting Ltd was originally founded by Max in 1993",
+                  "CB Buildings and Claims Limited.Registered Address: 13-17 High Beech Road",
+                  "Gardiner Resi Ltd is covered by the Propertymark Client Money Protection scheme",
+                  "Kravens Limited has traded from 19b Craven Road since 1990",
+                  "Locus Estates may only charge tenants a default fee as set out in the Tenant Fees Act"]
+GODADDY_PARKED = ("<html><head><title>vxblockmanagement.co.uk</title></head><body><div>vxblockmanagement.co.uk</div>"
+                  "<p>This domain is registered, but may still be available.</p><a href='#'>Get this domain</a>"
+                  "<footer>Copyright 1999-2026 GoDaddy Operating Company, LLC. All rights reserved.</footer>"
+                  "</body></html>")
+GODADDY_LANDER = ("<html><head><title>vxblockmanagement.co.uk</title><script src='https://img1.wsimg.com/"
+                  "parking-lander/static/js/main.js'></script></head><body><div id='root'>vxblockmanagement.co.uk"
+                  "</div><span>GoDaddy</span></body></html>")
+
+
+def _form_firm(ctx, name, domain, captcha=True, **kw):
+    notes = {"has_form": True, "form_kind": "general", "captcha": captcha, "captcha_kind": ["recaptcha"] if captcha
+             else [], "inspected": True, "usable": not captcha}
+    return mk(ctx, name, domain, channel="form", form_url=f"https://{domain}/contact",
+              form_notes=json.dumps(notes), **kw)
+
+
+def test_captcha_form_leads_leave_the_form_queue(live):
+    """Audit: 4 form-ready firms with a CAPTCHA noted still had channel 'form'. Now: email if sendable, else none;
+    form_notes kept; a contacted firm's channel untouched; the forms lane does the same when it finds a CAPTCHA."""
+    from leadbot import audit
+    from leadbot.checker import recheck
+    from leadbot.forms import submit
+    ctx, _ = live
+    db = ctx.db
+    to_email = _form_firm(ctx, "Merlin Estates", "merlinestates.co.uk")
+    to_none = _form_firm(ctx, "Este Management", "estemanagement.co.uk")
+    db.execute("UPDATE contacts SET verify_status='invalid' WHERE firm_id=?", (to_none,))
+    contacted = _form_firm(ctx, "Glide Property Management", "glidepm.co.uk", status="contacted")
+    clean = _form_firm(ctx, "Auris Lettings", "aurislettings.co.uk", captcha=False)
+    before = db.scalar("SELECT form_notes FROM firms WHERE id=?", (to_email,))
+    out = recheck.requeue_captcha_forms(ctx)
+    ch = {r["id"]: r["channel"] for r in db.all("SELECT id, channel FROM firms")}
+    assert (ch[to_email], ch[to_none], ch[contacted], ch[clean]) == ("email", "none", "form", "form")
+    assert out["email"] == 1 and out["none"] == 1
+    assert db.scalar("SELECT form_notes FROM firms WHERE id=?", (to_email,)) == before
+    assert audit.check_form_ready(db).count == 0
+    assert recheck.requeue_captcha_forms(ctx)["firms"] == []                  # idempotent
+    # the forms lane finds a CAPTCHA at send time
+    firm = db.one("SELECT * FROM firms WHERE id=?", (clean,))
+    assert submit._skip_captcha(ctx, firm, json.loads(firm["form_notes"]), ["recaptcha"], None, "before submit") \
+        == "skipped_captcha"
+    row = db.one("SELECT channel, form_notes FROM firms WHERE id=?", (clean,))
+    assert row["channel"] == "email" and json.loads(row["form_notes"])["captcha"] is True
+    assert not send_gate(ctx, to_none, "form", "first")[0]
+
+
+def test_bad_facts_are_never_sent(live):
+    """Audit: 14 verified facts that are boilerplate/people/addresses. The writer refuses them (first messages
+    blocked, rotation as if no fact) and the email lane sends nothing for them."""
+    from leadbot.outreach_mail.writer import rotation_pick
+    ctx, _ = live
+    db = ctx.db
+    assert all(check.rules.bad_fact(f) for f in LIVE_BAD_FACTS)
+    fids = [email_firm(ctx, f"{f.split()[0]} Estates", f"badfact{i}.co.uk", fact_text=f, fact_quote=f + ".")
+            for i, f in enumerate(LIVE_BAD_FACTS)]
+    for fid in fids:
+        for channel in ("email", "form"):
+            mid = write_message(ctx, fid, "first", channel)
+            m = db.one("SELECT status, blocked_reason, body FROM messages WHERE id=?", (mid,))
+            assert m["status"] == "blocked" and "boilerplate, a person or an address" in m["blocked_reason"]
+    send_paced(ctx, 1, max_runs=6)
+    assert FakeSMTP.sent == []
+    firm = db.one("SELECT * FROM firms WHERE id=?", (fids[0],))
+    for _ in range(4):
+        label, body = rotation_pick(ctx, firm, None, "a couple of weeks ago")
+        assert label != "rot-2" and "Max" not in body and "founded" not in body
+
+
+def test_refact_repicks_fixes_or_rejects_bad_facts(live, web):
+    from leadbot import main as main_mod
+    from leadbot.checker import recheck
+    from leadbot.finder import second_chance as sc
+    ctx, _ = live
+    db = ctx.db
+    web["sites"]["acmeblocks.co.uk"] = ACME
+    thin_html = ("<html><head><title>Thin Lettings</title></head><body><h1>Thin Lettings</h1><p>Lettings and "
+                 "management in Hackney, London E8 1AA.</p><p>Registered office: 1 Mare Street, London E8 1AA.</p>"
+                 "</body></html>")
+    for d in ("thinsite.co.uk", "thinsite2.co.uk", "thinsite3.co.uk"):
+        web["sites"][d] = {"/": thin_html}
+    web["sites"]["vxblockmanagement.co.uk"] = {"/": GODADDY_PARKED}
+    bad = LIVE_BAD_FACTS[1]
+    acme = email_firm(ctx, "Acme Block Management", "acmeblocks.co.uk", fact_text=bad, fact_quote=bad)
+    thin = email_firm(ctx, "Thin Lettings", "thinsite.co.uk", fact_text=bad, fact_quote=bad)
+    ray = email_firm(ctx, "Thin Lettings Two", "thinsite2.co.uk", fact_text=bad, fact_quote=bad, source="forms_used")
+    sent_one = email_firm(ctx, "Thin Lettings Three", "thinsite3.co.uk", fact_text=bad, fact_quote=bad,
+                          status="contacted")
+    parked = email_firm(ctx, "VX Block Management", "vxblockmanagement.co.uk", fact_text=bad, fact_quote=bad)
+    good = email_firm(ctx, "Good Estates", "goodestates.co.uk")
+    dry = recheck.refact_bad_facts(ctx, limit=None, apply=False)              # read-only: nothing changes
+    assert dry["checked"] == 5 and db.scalar("SELECT COUNT(*) FROM firms WHERE fact_text=?", (bad,)) == 5
+    ctx.db.execute("DELETE FROM kv WHERE key LIKE 'refact:%'")
+    calls = []
+    import leadbot.finder.second_chance as _sc_mod
+    orig = _sc_mod.second_chance
+    _sc_mod.second_chance = lambda c: calls.append(1)
+    try:
+        main_mod.job_recheck(ctx)                                             # hourly job runs it
+    finally:
+        _sc_mod.second_chance = orig
+    f = {r["id"]: r for r in db.all("SELECT * FROM firms")}
+    assert f[acme]["status"] == "verified" and not check.rules.bad_fact(f[acme]["fact_text"])
+    assert "140 blocks" in f[acme]["fact_text"] and "140 blocks" in f[acme]["fact_quote"], f[acme]["fact_text"]
+    assert (f[thin]["status"], f[thin]["reject_reason"]) == ("rejected", "no verifiable fact")
+    assert f[ray]["status"] == "verified" and f[ray]["fact_text"] is None              # Ray's past form firm
+    assert f[sent_one]["status"] == "contacted" and f[sent_one]["fact_text"] == bad    # kept; writer won't use it
+    assert (f[parked]["status"], f[parked]["reject_reason"]) == ("rejected", check.PARKED)
+    assert f[good]["fact_text"] == "Good manages 40 blocks in Hackney"                # good facts untouched
+    old = db.one("SELECT data FROM events WHERE type='refact' AND firm_id=?", (acme,))
+    assert json.loads(old["data"])["old"]["fact_text"] == bad                          # nothing lost
+    n = len(web["calls"])
+    assert recheck.refact_bad_facts(ctx)["checked"] == 0                               # contacted one waits 7 days
+    assert len(web["calls"]) == n
+
+
+@pytest.mark.parametrize("html,host", [(GODADDY_PARKED, None), (GODADDY_LANDER, None),
+                                       ("<html><body><p>example.co.uk</p></body></html>", "www.hugedomains.com"),
+                                       ("<html><body><h1>example.co.uk is for sale!</h1><p>Buy this domain</p>"
+                                        "</body></html>", None)],
+                         ids=["godaddy-parked", "godaddy-lander", "hugedomains-redirect", "for-sale"])
+def test_parked_or_for_sale_sites_are_rejected(live, web, html, host):
+    from leadbot.checker import check_firm
+    ctx, _ = live
+    domain = "vxblockmanagement.co.uk"
+    if host:
+        web["sites"][host.removeprefix("www.")] = {"/": html}
+        import httpx as _h
+        real = ctx.fetcher.client._transport.handler
+
+        def handler(req):
+            if req.url.host == domain:
+                return _h.Response(302, headers={"location": f"https://{host}/domain_profile.cfm"})
+            if req.url.host == host:
+                return _h.Response(200, html=html)
+            return real(req)
+        ctx.fetcher.client._transport = _h.MockTransport(handler)
+    else:
+        web["sites"][domain] = {"/": html}
+    web["ch"]["08123456"] = CH_ACME
+    fid = ctx.db.insert("INSERT INTO firms(name, domain, website, source, segment) VALUES "
+                        "('VX Block Management', ?, ?, 'directory', 'block')",
+                        (domain, f"https://{domain}/"))
+    assert check_firm(ctx, fid) == "rejected"
+    assert ctx.db.scalar("SELECT reject_reason FROM firms WHERE id=?", (fid,)) == check.PARKED
+
+
+def test_real_small_sites_are_not_parked():
+    r = check.rules.parked_reason
+    assert r(" ".join(ACME.values())) is None
+    assert r("Smith Lettings, lettings in Hackney. Call 020 7946 0000. Website by GoDaddy") is None
+    assert r("Smith Lettings. New website coming soon. Call us on 020 7946 0000, E8 1AA") is None
+    assert r("Smith Lettings Powered by GoDaddy") is None
+    assert r("vxblockmanagement.co.uk GoDaddy") is not None

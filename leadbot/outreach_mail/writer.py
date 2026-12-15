@@ -11,6 +11,8 @@ from datetime import date
 from leadbot.facts import (MAY_NAME_CLIENTS, OPT_OUT_LINE, SIGN_OFF, SIGNATURE, check_form_message,
                            check_text)
 
+from leadbot.checker.rules import bad_fact
+
 from .common import now_uk, parse_utc, pick_contact, utc_str
 
 FORM_SIGN = "Ray, ConstFix Ltd"
@@ -327,7 +329,9 @@ def email_first(ctx, firm, first: str | None, max_words: int = 120) -> tuple[str
 def rotation_pick(ctx, firm, first: str | None, when: str) -> tuple[str, str]:
     """(variant label, body) for the 2-week rotation: never the wording this firm got last time; else fewest sends."""
     line, ask = ANGLES[angle_of(ctx, firm)]
-    fact = fact_sentence(firm["fact_text"]) if (firm["fact_text"] or "").strip() else ""
+    quote = firm["fact_quote"] if "fact_quote" in firm.keys() else ""
+    fact = fact_sentence(firm["fact_text"]) if (firm["fact_text"] or "").strip() and not bad_fact(firm["fact_text"]) \
+        and not bad_fact(quote or "") else ""       # a boilerplate / person / address 'fact': as if there were none
     labels = [v for v in ROTATION_VARIANTS if fact or v != "rot-2"]
     last = ctx.db.scalar("SELECT variant FROM messages WHERE firm_id=? AND channel='form' AND kind='rotation' "
                          "AND status!='blocked' ORDER BY id DESC LIMIT 1", (firm["id"],), None)
@@ -538,6 +542,8 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
                 problems.append("no personal fact from the firm's own site")
             elif not fact_sentence(firm["fact_text"]):
                 problems.append("fact doesn't read cleanly after 'I saw that' (needs re-check)")
+            elif bad_fact(firm["fact_text"]) or bad_fact(firm["fact_quote"] or ""):
+                problems.append("fact looks like boilerplate, a person or an address (needs re-check)")
             if ctx.limits.get("contact_rules", "require_fact_quote", default=True) and not (firm["fact_quote"] or "").strip():
                 problems.append("no exact quote backing the fact (no quote, no send)")
             if channel == "form":

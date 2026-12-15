@@ -11,6 +11,7 @@ from datetime import timedelta
 
 from .caps import daily_caps, record_bounce
 from .common import (STATUS_RE, all_mailboxes, alert_once, build_email, bump, cold_sent_today, day_bounds, due_by_now,
+                     email_gap_ok,
                      in_window, is_spam_block, now_uk, pick_contact, sales_address, sentlike, smtp_error_parts,
                      smtp_send, today, utc_str)
 from .writer import write_message
@@ -168,6 +169,8 @@ def send_due(ctx, max_n: int | None = None) -> dict:
         return {**out, "reason": "outside the send window"}
     caps = daily_caps(ctx)
     room = {a: max(0, due_by_now(ctx, c) - cold_sent_today(ctx, a)) for a, c in caps.items()}
+    # no bursts: one email per mailbox per run, and only once its gap since the last cold email has passed
+    room = {a: (min(r, 1) if r > 0 and email_gap_ok(ctx, a, caps[a]) else 0) for a, r in room.items()}
     total_left = int(ctx.limits.get("email", "total_daily_cap", default=250)) - cold_sent_today(ctx)
     left = min(sum(room.values()), total_left, max_n if max_n is not None else total_left)
     if left <= 0:
