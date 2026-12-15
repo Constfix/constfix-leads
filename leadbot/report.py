@@ -482,6 +482,13 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
             lines.append(rl)
     except Exception:
         pass
+    try:                                                 # IMP1: which sources' firms reply
+        from .finder.source_score import report_line as source_line
+        sl = source_line(ctx)
+        if sl:
+            lines.append(sl)
+    except Exception:
+        pass
     x = crossed_off_today(ctx)
     lines.append(f"✅ Approved us: {x['approved']} · 🚫 Stops: {x['stops']} · ⚠️ Complaints: {x['complaints']}")
 

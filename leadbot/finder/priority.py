@@ -94,6 +94,11 @@ def found_priority(ctx, source: str | None, segment: str | None, hints: dict | N
         base += 0.05                  # incorporated in the last few days (new_companies.py)
     if h.get("award"):
         base += 0.1                   # just won a repairs contract (awards.py)
+    try:                              # IMP1 (16 Dec): sources whose firms actually reply are checked first
+        from .source_score import tilt
+        base += tilt(ctx, source, keyword)
+    except Exception:
+        pass
     seg_w = 0.5
     if segment:
         seg_w = float((ctx.tunables.get("segments", segment, default={}) or {}).get("weight", 0.5))

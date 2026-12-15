@@ -114,6 +114,7 @@ leadbot tools.reject_sample --reason pecr --n 25 --hours 6 [--summary] [--count]
 leadbot checker.recheck [--refact-all] [--limit N]    # read-only (no --apply)
 leadbot checker.email_cleanup                         # read-only (no --apply)
 leadbot supply --report                               # form supply, forecast to midnight, what it would fix
+leadbot finder.source_score --report --days 30          # IMP1: funnel per source (found -> sent -> replies) + weights
 leadbot tools.dircheck --source rics --pages 1 --profiles 12   # one directory config, live, read-only
 leadbot tools.dircheck --source ukala --calls         # XHR/fetch calls behind a JavaScript search ("Next" clicked)
 logs leadbot --since 2h --tail 800 --grep assist|captcha     # services: leadbot webapp settings caddy; max 48h
