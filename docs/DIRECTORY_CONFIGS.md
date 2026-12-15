@@ -2,7 +2,28 @@
 
 Everything here was researched from the workspace with WebSearch/WebFetch (text only: no JavaScript, no network
 panel). A directory stays `enabled: False` in `leadbot/finder/directories.py` until checked on the server. **On
-(15 Dec): `tpi` (step 21), `lca`, `fia`, `ipla` (step 22), `tpo` (step 23).**
+(15 Dec): `tpi` (step 21), `lca`, `fia`, `ipla` (step 22), `tpo` (step 23), `rics` (evening, guarded: A5).**
+
+## Live check through the diagnostics channel (no SSH, no URL to type)
+
+`python -m leadbot.tools.dircheck --source <name>` runs one config end to end, read-only (no firms, no "seen"
+marks, no cursors, no name -> domain guess): its own start URLs, up to `--pages` (1-3) listing pages or sitemaps,
+up to `--profiles` (0-20) profiles each in crawl order, one line per firm (name, postcode, company no, segment,
+website, kept or why not) and a summary with kept per fetched page. `--calls` opens the first start URL in the
+headless browser, clicks "Next" once and lists the XHR/fetch calls (endpoint hunting for JavaScript searches).
+Allowed in `diag/requests/<id>.sh` (deploy/updater/core.py MODULES; names limited to the configs):
+
+```
+leadbot tools.dircheck --source rics --pages 1 --profiles 12
+leadbot tools.dircheck --source ukala --calls
+leadbot tools.dircheck --source safeagent --calls
+leadbot tools.dircheck --source tpo --pages 1 --profiles 10
+sql: SELECT source, COUNT(*) FROM firms WHERE source LIKE 'directory:%' GROUP BY source
+sql: SELECT type, source, data, created_at FROM events WHERE type IN ('directory_structure','source_blocked') ORDER BY id DESC LIMIT 20
+```
+
+Per-source yield: every directory adds firms with source `directory:<name>`, so `leadbot finder.doctor` shows each
+one on the "Form-ready yield (14 d) ... by directory" line (agent 3).
 
 ## Live check, one command per directory
 
@@ -168,13 +189,37 @@ Earlier notes:
   - If one is a plain GET returning JSON with firm name + website, and robots.txt on that host allows it, a
     "json" fetch mode is about 40 lines (GET with params, paging, field paths). Otherwise safeagent stays off.
 
-### A5. RICS firm finder: **NO**
-- Location pages `https://www.ricsfirms.com/search/<Town>_<id>/` (e.g. London_25837, Croydon_135, Guildford_188)
-  load their results with JavaScript.
-- Office pages `/office/<6-digit id>/<Firm-Name>` (a child sitemap `/sitemap/offices/` lists thousands) show the name,
-  address, "RICS Regulated Firm" and phone behind "Reveal number", but **no website link**.
-- robots.txt: no Disallow lines.
-- The config stays off. Surveyors come in through Companies House and Brave instead (section B).
+### A5. RICS Find a Surveyor: **GOOD via the offices sitemap: ON (config `rics`, 15 Dec evening)**
+- Search pages (`/search/London_25837/`, `/commercial/property-management/estate-block-management/?search=true`)
+  fill their results with JavaScript: no firm links in the HTML.
+- robots.txt is `User-agent: *` + a sitemap, no Disallow lines. `/sitemap.xml` is an index of `/sitemap/`,
+  `/sitemap/offices/`, `/sitemap/surveyors/`, `/sitemap/locations/`. **`/sitemap/offices/`** is one urlset of
+  ~9,300 office pages `/office/<6-digit id>/<Firm-Name>` (1.2 MB; no lastmod; one firm can have many offices,
+  e.g. RES Property Surveyors x15).
+- **Office pages are server-rendered** (seen: /office/763860/Pure-Block-Management-Limited, an Estate & Block
+  Management firm): h1 name; headings Type of surveyor / Works for / **Surveying services** (Block management,
+  Service charges, Property management, Residential property, Real estate management) / Business type /
+  Partners and Directors / RICS Personnel / Contact / RICS Regulated Firm / Address; **a link with text "Website"**
+  (pureblockmanagement.co.uk); phone behind "Reveal number"; `<meta property="business:contact_data:postal_code"
+  content="HU1 1XE.">` and `country_name` "United Kingdom"; no company number. (My earlier "no website link" note
+  was wrong for this office; offices without one go to the free name -> domain guess.)
+- Slugs carry no place. In a 770-URL slice ~14% of slugs had management words (Denhurst Management, South East
+  Leasehold, K and M Property Management, Julian Dyer Lettings and Management ...); most others are surveyors.
+- Config: place-name slugs first; then management words (core), then surveyor words (finders: surveyors were 0%
+  CAPTCHA in Ray's run), at most 12 second-pass offices per run and 2 offices per firm slug; foreign (Pty, GmbH,
+  Dubai ...), valuation, QS, land/rural and big-name slugs are never fetched. On the office: the "Surveying
+  services" section (not the site menu, which lists every service) decides the segment: block / property / estate
+  management -> core, building surveying / dilapidations / party wall / defects / condition surveys / PPM /
+  project management -> finders, anything else (valuation only) dropped. UK postcode in our areas required.
+- Guards (because this one wasn't live-checked before going on): a page with no h1, no services heading and no
+  postcode isn't marked seen and 3 such stop rics for the run; if 5+ offices and 80%+ of those parsed in a run
+  have no services heading, they're un-hidden and rics stops for the run. Both log event `directory_structure`.
+- Rough yield: ~1,300 management-word offices + ~4,000 surveyor-word offices to read over time; maybe a quarter
+  in London + 1 hour with a website -> several hundred form-capable firms (estimate). Measure it with the doctor's
+  "by directory" yield line.
+- **Live check after deploy:** `leadbot tools.dircheck --source rics --pages 1 --profiles 12`. Expect lines with
+  a London-area postcode, segment core/finders and a website marked "kept", and "services: ..." under each. If
+  every line says "(no services heading on the page)" or "page structure not recognised", fix `keep_section`.
 
 ### A6. Flat Living "Find an ARMA member": **NO**
 - The Foleon page now redirects to the November 2026 issue and has no member lists. ARMA has merged into TPI, so A1
@@ -188,6 +233,22 @@ Earlier notes:
 
 ### A8. PRS agent finder / 020.co.uk: **NO** (unchanged)
 - PRS is a single-lookup form. 020.co.uk wasn't reachable (15 Dec).
+
+### A9. UKALA "Find a UKALA agent": **MAYBE (config `ukala`, off; needs the paging call)**
+- `https://www.ukala.org.uk/agent-search/ukala-agent-directory/`: the first 10 agents A-Z are in the HTML (name,
+  address with postcode, website link when they have one, "Show on map"); about half have a website. Pages 1-9 +
+  "Next>" are `href="#"` (JavaScript); `/page/2/`, `?pg=2` and `?location=London&distance=20` all return page 1.
+- robots.txt: `Allow: /`, **`Disallow: /agent/`** (the per-agent pages) and `/wp-admin` (so no admin-ajax calls
+  from us), sitemap /sitemap.xml.
+- Live check: `leadbot tools.dircheck --source ukala --calls` (clicks "Next>" in the headless browser and lists
+  the call). If it's a plain GET on an allowed path (not /wp-admin/, not /agent/), put that URL with its page
+  number in `start_urls` (cards stay `card_heading`; check the heading tag with `--source ukala`) and turn it on.
+
+### A10. Not used, and why (15 Dec evening)
+- Propertymark: unchanged (A3): location search disallowed, no profile sitemap.
+- safeagent: unchanged (A4); `leadbot tools.dircheck --source safeagent --calls` now shows the search's calls
+  without typing a selector (it opens `?location=<area>` and clicks "Next" if there is one).
+- Zoopla / Rightmove agent lists: portals (agent 5's area, and their terms forbid scraping).
 
 ## B. Lowest-CAPTCHA segments: phrasing, Companies House codes, name rules, angles
 
@@ -352,7 +413,7 @@ segment-specific openers above are suggestions for the writer's owner.
 | UKATA | NO | – | – | training providers | Not surveyors |
 | ARCA | NO | – | – | asbestos **removal** contractors | Neither finders nor buyers |
 | CILA | NO | – | – | – | No public firm directory ("contact info@cila.co.uk to verify membership") |
-| RICS firms | NO | (A5) | – | – | – |
+| RICS firms | ON (guarded) | (A5) | – | – | – |
 
 Live check status: `fia`, `lca` and `ipla` listings checked (step 22) and on; LCA profile and TPO profile checked
 (step 23). Still to run: the IPLA profile again (fallback guess), `dircheck --cards fia` on page 1, then `atac`.

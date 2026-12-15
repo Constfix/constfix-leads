@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{name} - RICS Find a Surveyor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="{name}. {town} surveyors.">
+<meta property="og:title" content="{name} | RICSfirms.com">
+<meta property="og:type" content="business.business">
+<meta property="og:url" content="https://www.ricsfirms.com/office/{id}/{slug}">
+<meta property="business:contact_data:street_address" content="{street}">
+<meta property="business:contact_data:locality" content="{town}">
+<meta property="business:contact_data:region" content="{region}">
+<meta property="business:contact_data:postal_code" content="{postcode}.">
+<meta property="business:contact_data:country_name" content="{country}">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:site" content="find_a_surveyor">
+</head>
+<body>
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-PN72QGD" height="0" width="0"></iframe></noscript>
+<header>
+  <a href="https://www.ricsfirms.com/"><img src="/img/rics-logo.svg" alt="RICS Find a Surveyor"></a>
+  <nav class="mega">
+    <h3>Residential</h3>
+    <ul><li><a href="https://www.ricsfirms.com/residential/surveys/">Home surveys</a></li>
+        <li><a href="https://www.ricsfirms.com/residential/building-surveying/">Building Surveying</a></li>
+        <li><a href="https://www.ricsfirms.com/residential/party-wall/">Party Wall</a></li></ul>
+    <h3>Commercial</h3>
+    <ul><li><a href="https://www.ricsfirms.com/commercial/property-management/">Property Management</a></li>
+        <li><a href="https://www.ricsfirms.com/commercial/property-management/estate-block-management/">Estate &amp; Block Management</a></li>
+        <li><a href="https://www.ricsfirms.com/commercial/property-management/facilities-management/">Facilities Management</a></li>
+        <li><a href="https://www.ricsfirms.com/commercial/dilapidations/">Dilapidations</a></li></ul>
+    <h3>Surveying services</h3>
+    <ul><li><a href="https://www.ricsfirms.com/commercial/valuation/">Valuation</a></li></ul>
+  </nav>
+</header>
+<main>
+  <div class="office-header">
+    <h1>{name}</h1>
+    <p class="office-address">{street}, {town}, {region}, {postcode}</p>
+    <ul class="office-contact">
+      <li><a class="reveal" href="tel:{phone}">Reveal number</a></li>
+      {website_li}
+      <li><a href="#Contact">{emailtext} Email</a></li>
+    </ul>
+    <p class="ai-note"><a href="https://www.rics.org/news-insights/ai-generated-surveying-websites">Read about AI-generated surveying websites</a></p>
+  </div>
+  <div class="office-details">
+    <h2>Type of surveyor</h2>
+    <ul><li>{member_type}</li></ul>
+    <h2>Works for</h2>
+    <ul><li>{works_for}</li></ul>
+    {services_block}
+    <h2>Business type</h2>
+    <ul><li>Private Practice</li></ul>
+    <h2>Partners and Directors</h2>
+    <ul><li>A. Director</li></ul>
+    <h2>RICS Personnel</h2>
+    <ul><li>B. Surveyor</li></ul>
+  </div>
+  <section id="Contact">
+    <h2>Contact {name}</h2>
+    <form action="/office/{id}/contact" method="post"><input name="email"><textarea name="message"></textarea>
+      <button>Send</button></form>
+    <h3>Thank you!</h3>
+  </section>
+  <aside>
+    <h3>RICS Regulated Firm</h3>
+    <p><a href="https://www.rics.org/regulation/reporting-concerns/raising-concerns-about-a-regulated-member">Raise a concern</a></p>
+    <h3>Address</h3>
+    <p>{street}<br>{town}<br>{region}<br>{postcode}</p>
+  </aside>
+</main>
+<footer>
+  <p>RICS, Parliament Square, London SW1P 3AD</p>
+  <a href="https://www.rics.org/networking/find-a-member">Find a member</a>
+  <a href="mailto:findasurveyor@wearesunday.com">Advertise with us</a>
+  <a href="https://www.instagram.com/ricssurveyors/">Instagram</a>
+  <a href="https://www.facebook.com/ricssurveyors">Facebook</a>
+  <a href="http://www.linkedin.com/company/rics">LinkedIn</a>
+  <a href="https://www.youtube.com/user/ricsmediacentre">YouTube</a>
+</footer>
+</body>
+</html>

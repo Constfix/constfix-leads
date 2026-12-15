@@ -16,10 +16,20 @@
                                                          # optionally type <text> into the search box and press
                                                          # Enter, then list the XHR/fetch calls the page made, with
                                                          # status, content type and the start of each JSON reply
+    python -m leadbot.tools.dircheck --source <config name> [--pages 2] [--profiles 8] [--calls]
+                                                         # the whole config end to end, as discovery would run it:
+                                                         # up to --pages listing pages / sitemaps, then up to
+                                                         # --profiles profiles from each (in crawl order), one line
+                                                         # per firm (kept or why not) and a yield summary.
+                                                         # --calls: open the first start URL in the headless browser,
+                                                         # click "Next" once if there is one, and list the XHR/fetch
+                                                         # calls (finds the endpoint behind a JavaScript search).
+                                                         # Allowed through the diagnostics channel (no URL needed).
 
 Fetches the page politely (robots.txt, honest user agent, per-host delay), finds the repeated element around each
 external website link, and suggests "cards" / "card_name" selectors for leadbot/finder/directories.py. With selectors
-given, it shows what the crawler would extract (name -> website) and the next-page link. Nothing is stored.
+given, it shows what the crawler would extract (name -> website) and the next-page link. Nothing is stored: no
+firms, no 'seen' marks, no cursors; --source and --profile skip the name -> domain guess (it keeps a lookup cache).
 """
 from __future__ import annotations
 
@@ -115,11 +125,152 @@ def _profile(ctx, name: str, url: str) -> int:
     print(f"status {page.status} blocked={page.blocked} error={page.error} final={page.final_url}")
     if not page.ok:
         return 1
-    d = profile_details(ctx, cfg, page.text, page.final_url, urlparse(page.final_url).netloc)
-    for k in ("name", "website", "postcode", "company_no"):
-        print(f"  {k:10} {d[k]}")
+    d = profile_details(ctx, cfg, page.text, page.final_url, urlparse(page.final_url).netloc, guess=False)
+    for k in ("name", "website", "postcode", "company_no", "segment", "services"):
+        if k in ("name", "website", "postcode", "company_no") or d.get(k):
+            print(f"  {k:10} {(d[k] or '')[:150] if isinstance(d[k], str) else d[k]}")
     print("  kept" if not d["why"] else f"  dropped: {d['why']}")
     return 0
+
+
+def _config(ctx, name: str) -> tuple[dict | None, str]:
+    """The config discovery would use (tunables 'directories' if set, else built-in) and where it came from."""
+    from leadbot.finder.directories import DIRECTORIES
+    in_use = ctx.tunables.get("directories", default=None)
+    if in_use:
+        cfg = next((c for c in in_use if c.get("name") == name), None)
+        if cfg is not None:
+            return cfg, "tunables 'directories'"
+        built = next((c for c in DIRECTORIES if c["name"] == name), None)
+        return built, ("built-in, BUT tunables 'directories' is set and doesn't list it: discovery won't run it"
+                       if built else "")
+    cfg = next((c for c in DIRECTORIES if c["name"] == name), None)
+    return cfg, "built-in"
+
+
+def _line(name: str, postcode, company_no, segment, website, verdict: str) -> str:
+    return (f"  {(name or '?')[:40]:40} {postcode or '-':9} {company_no or '-':8} {(segment or '-')[:12]:12} "
+            f"{(website or '-')[:40]:40} {verdict}")
+
+
+def _source(ctx, name: str, pages: int = 2, profiles: int = 8) -> int:
+    """One directory config end to end, read-only: listing pages (or sitemaps) -> cards / profiles -> verdicts."""
+    from leadbot.finder import directories as d
+    pages, profiles = max(1, min(int(pages), 3)), max(0, min(int(profiles), 20))
+    cfg, origin = _config(ctx, name)
+    if cfg is None:
+        from leadbot.finder.directories import DIRECTORIES
+        print(f"no directory config called {name!r}; known: " + ", ".join(c["name"] for c in DIRECTORIES))
+        return 2
+    print(f"{name}: {'ON' if cfg.get('enabled', True) else 'off'} ({origin}); source tag directory:{name}; "
+          f"segment {cfg.get('segment')}; {'sitemap' if cfg.get('sitemap') else 'cards' if cfg.get('cards') or cfg.get('card_heading') else 'profiles'}"
+          f"{'; headless browser' if cfg.get('render') else ''}")
+    blocked_until = ctx.db.kv_get(f"dir_blocked:{name}")
+    if blocked_until:
+        print(f"  dir_blocked until {blocked_until}")
+    urls = d._start_urls(ctx, cfg)
+    print(f"  {len(urls)} start URL(s); reading up to {pages} listing page(s), {profiles} profile(s) each")
+    fetcher = d._Pages(ctx)
+    why: Counter = Counter()
+    n_pages = n_items = kept = with_no = 0
+    seen_pages: set[str] = set()
+    try:
+        for start, _area in urls:
+            nxt = start
+            while nxt and n_pages < pages and nxt not in seen_pages:
+                seen_pages.add(nxt)
+                page = fetcher.get(cfg, nxt) if cfg.get("render") else ctx.fetcher.get(nxt, use_cache=False)
+                n_pages += 1
+                print(f"page {n_pages}: {nxt}\n  status {page.status} blocked={page.blocked} error={page.error} "
+                      f"final={page.final_url} size={len(page.text or '')}")
+                if not page.ok:
+                    break
+                links, _ = d.parse(page.text, page.final_url, cfg.get("scope"))
+                host = urlparse(page.final_url).netloc
+                if cfg.get("cards") or cfg.get("card_heading"):
+                    got = d.cards_of(cfg, page)
+                    print(f"  {len(got)} cards")
+                    for c in got:
+                        site, w = d.card_verdict(cfg, c, host)
+                        n_items += 1
+                        kept += not w
+                        why[w or "kept"] += 1
+                        print(_line(c["name"], c["postcode"], None, cfg.get("segment"), site, w or "kept"))
+                else:
+                    cands = d._profiles_of(ctx, cfg, page, links, host)
+                    if cfg.get("sitemap"):
+                        total = len(d.sitemap_urls(page.text))
+                        first = sum(1 for _, _, s in cands if not s)
+                        print(f"  sitemap: {total} URLs; {len(cands)} pass the slug filters ({first} name a place, "
+                              f"{len(cands) - first} second pass); {sum(1 for u, _, _ in cands if d._seen_recently(ctx, cfg, u))}"
+                              f" fetched in the last {d.SEEN_DAYS} days")
+                    else:
+                        print(f"  {len(cands)} profile links")
+                    for prof, listed, second in cands[:profiles]:
+                        pp = fetcher.get(cfg, prof) if cfg.get("render_profiles", cfg.get("render")) else \
+                            ctx.fetcher.get(prof, use_cache=False)
+                        n_items += 1
+                        if not pp.ok:
+                            why[f"status {pp.status}"] += 1
+                            print(f"  {prof}  status {pp.status} blocked={pp.blocked} error={pp.error}")
+                            continue
+                        x = d.profile_details(ctx, cfg, pp.text, pp.final_url, host, listed, guess=False)
+                        verdict = x["why"] or "kept"
+                        kept += not x["why"]
+                        with_no += bool(not x["why"] and x["company_no"])
+                        why[verdict] += 1
+                        print(_line(x["name"], x["postcode"], x["company_no"], x["segment"], x["website"],
+                                    verdict + (" [2nd pass]" if second else "")))
+                        if cfg.get("keep_section") and x["why"] in ("services not ours", None):
+                            print("      services: " + ((x["services"] or "(empty)")[:140] if x["services"] is not None
+                                                        else "(no services heading on the page)"))
+                if cfg.get("sitemap"):
+                    break
+                all_links = d.parse(page.text, page.final_url)[0] if cfg.get("scope") else links
+                nxt = next((u for u, t in all_links if re.search(cfg.get("next", NEXT_TEXT), t)), None)
+            if n_pages >= pages:
+                break
+    finally:
+        fetcher.close()
+    card_mode = bool(cfg.get("cards") or cfg.get("card_heading"))
+    fetched = n_pages + (0 if card_mode else n_items)
+    summary = f"summary {name}: {n_pages} listing page(s), {n_items} firm(s) checked, {kept} kept"
+    if with_no:
+        summary += f" ({with_no} with a company number)"
+    if fetched:
+        summary += f"; {fetched} page fetch(es) -> {kept / fetched:.2f} kept per fetched page"
+    print(summary)
+    print("  why: " + (", ".join(f"{k} {v}" for k, v in why.most_common()) or "-"))
+    return 0
+
+
+NEXT_BUTTON = re.compile(r"(?i)^\s*(next|next page|next\s*>|›|»|>)\s*$")
+
+
+def _calls(ctx, name: str) -> int:
+    """Open the config's first start URL in the headless browser, click 'Next' once if there is one, and list the
+    XHR/fetch calls the page made (method, status, type, URL, post data, start of a JSON reply)."""
+    from leadbot.finder import directories as d
+    cfg, origin = _config(ctx, name)
+    if cfg is None:
+        print("no directory config called", name)
+        return 2
+    url = d._start_urls(ctx, cfg)[0][0]
+    print(f"{name} ({origin}): {url}")
+
+    def click_next(page) -> None:
+        for el in page.query_selector_all("a, button"):
+            try:
+                if NEXT_BUTTON.match(el.inner_text() or ""):
+                    print(f"  clicking {el.inner_text().strip()!r}")
+                    el.click(timeout=5_000)
+                    page.wait_for_load_state("networkidle", timeout=15_000)
+                    return
+            except Exception as e:                  # a stale or hidden element: try the next one
+                print(f"  click failed: {type(e).__name__}")
+        print("  no 'Next' link or button found")
+
+    return _xhr(ctx, url, None, None, action=click_next)
 
 
 def _cards(ctx, name: str, url: str) -> int:
@@ -141,9 +292,9 @@ def _cards(ctx, name: str, url: str) -> int:
     return 0
 
 
-def _xhr(ctx, url: str, selector: str | None, text: str | None) -> int:
-    from leadbot.finder.render import Renderer
-    r = Renderer(ctx)
+def _xhr(ctx, url: str, selector: str | None, text: str | None, action=None) -> int:
+    from leadbot.finder.directories import RENDERER
+    r = RENDERER(ctx)
     calls: list[tuple] = []
 
     def on_response(resp):
@@ -171,6 +322,8 @@ def _xhr(ctx, url: str, selector: str | None, text: str | None) -> int:
                 r._page.wait_for_load_state("networkidle", timeout=15_000)
             except Exception:
                 pass
+        if page.ok and action is not None:
+            action(r._page)
         for method, status, ctype, u, post, body in calls:
             print(f"  {method} {status} {ctype} {u}")
             if post:
@@ -188,8 +341,22 @@ def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__)
         return 2
+    if "--source" in argv:
+        import argparse
+        p = argparse.ArgumentParser(prog="python -m leadbot.tools.dircheck")
+        p.add_argument("--source", required=True)
+        p.add_argument("--pages", type=int, default=2)
+        p.add_argument("--profiles", type=int, default=8)
+        p.add_argument("--calls", action="store_true")
+        a = p.parse_args(argv)
+        from leadbot.context import build_context
+        ctx = build_context()
+        return _calls(ctx, a.source) if a.calls else _source(ctx, a.source, a.pages, a.profiles)
     mode = argv[0] if argv[0].startswith("--") else ""
     show_links = mode == "--links"
+    if mode not in ("", "--links", "--options", "--profile", "--cards", "--xhr"):
+        print(f"unknown option {mode}\n{__doc__}")
+        return 2
     if mode:
         argv = argv[1:]
     from leadbot.context import build_context

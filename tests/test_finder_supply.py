@@ -316,8 +316,8 @@ class FakeRenderer:
 
 
 def test_directories_off_by_default_and_render_cards(ctx, monkeypatch):
-    # only live-checked directories are on (TPI step 21; LCA, FIA, IPLA step 22; TPO step 23); the rest stay off
-    on = ["tpi", "tpo", "lca", "fia", "ipla"]
+    # live-checked directories are on (TPI step 21; LCA, FIA, IPLA step 22; TPO step 23) + RICS (guarded); rest off
+    on = ["tpi", "tpo", "lca", "fia", "ipla", "rics"]
     assert [c["name"] for c in directories.DIRECTORIES if c.get("enabled") is not False] == on
     assert [c["name"] for c in directories.configs(ctx)] == on
     made = []
@@ -333,7 +333,8 @@ def test_directories_off_by_default_and_render_cards(ctx, monkeypatch):
     assert made and made[0].closed and made[0].urls == [("https://dir.example/find?x=1", ".card")]
     assert directories.enable(ctx, "jsdir", False) and directories.configs(ctx) == []
     ctx.tunables.set(["directories"], None, "test")
-    assert directories.enable(ctx, "atac") and [c["name"] for c in directories.configs(ctx)] == on + ["atac"]
+    assert directories.enable(ctx, "atac") and [c["name"] for c in directories.configs(ctx)] == [
+        "tpi", "tpo", "lca", "fia", "ipla", "atac", "rics"]                       # list order
 
 
 # ---------------------------------------------------------------- the real headless browser
