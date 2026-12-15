@@ -13,7 +13,7 @@ from .store import homepage, name_tokens, site_blocked
 GENERIC = {"property", "properties", "management", "managing", "estates", "estate", "lettings", "letting",
            "services", "residential", "london", "block", "agents", "agent", "homes", "solutions", "uk", "and",
            "group", "company", "holdings", "the", "of", "co"}
-TLDS = (".co.uk", ".com", ".uk", ".london", ".org.uk")
+TLDS = (".co.uk", ".com", ".london", ".uk", ".org.uk")
 
 
 def _resolves(host: str) -> bool:
@@ -37,7 +37,7 @@ def candidates(name: str) -> list[str]:
                 "".join(distinct[:2]) if len(distinct) >= 3 else "", "".join(toks)):
         if lab and lab not in labels and len(lab.replace("-", "")) >= 5:   # the homepage must still name the firm
             labels.append(lab)
-    return [lab + tld for tld in TLDS for lab in labels[:4]]
+    return [lab + tld for tld in TLDS for lab in labels[:3]][:10]      # keep it quick: at most 10 guesses
 
 
 def _names_firm(text: str, name: str, company_no: str | None, postcode: str | None) -> bool:
@@ -73,6 +73,6 @@ def guess_website(ctx, name: str, company_no: str | None = None, postcode: str |
             final = homepage(page.final_url) or f"https://{host}/"
             ctx.db.log_event("website_guessed", source="guess", data={"name": name, "site": final})
             return final
-        if tried >= 4:
+        if tried >= 3:
             break
     return None

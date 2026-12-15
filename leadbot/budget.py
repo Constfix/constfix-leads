@@ -53,8 +53,21 @@ class Budget:
         billable = max(0, units - free_left)
         return billable * p["usd_per_unit"]
 
+    def units_today(self, provider: str) -> int:
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d 00:00:00")
+        return int(self.db.scalar("SELECT SUM(units) FROM spend WHERE ts>=? AND provider=?", (day, provider), 0))
+
     def can_spend(self, provider: str, units: int = 1) -> bool:
-        return self.spent_usd() + self.cost_of(provider, units) <= self.cap_usd
+        cost = self.cost_of(provider, units)
+        if cost == 0 and PRICES[provider]["free_per_month"] and self.cap_usd <= 0:
+            # Free mode: spread the free allowance over the month (about 1/30 a day, unused days roll on).
+            p = PRICES[provider]
+            now = datetime.now(timezone.utc)
+            days_left = max(1, 31 - now.day)
+            daily = max(1, (p["free_per_month"] - self.units_used(provider) + self.units_today(provider)) // days_left)
+            if self.units_today(provider) + units > daily:
+                return False
+        return self.spent_usd() + cost <= self.cap_usd
 
     def record(self, provider: str, units: int = 1, note: str = "") -> float:
         cost = self.cost_of(provider, units)
