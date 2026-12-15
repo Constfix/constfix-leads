@@ -170,6 +170,11 @@ def job_trial(ctx):
             ctx.db.kv_set("trial_report_on", ctx.now().date().isoformat())
 
 
+def job_deliverability(ctx):
+    from .deliverability import run_daily
+    run_daily(ctx)
+
+
 def job_weekly_report(ctx):
     from .report import weekly_report
     ctx.notifier.send(weekly_report(ctx))
@@ -201,6 +206,7 @@ def jobs() -> list[Job]:
         Job("forms", job_forms, every=timedelta(minutes=1), when=_in_window, lane="forms"),
         Job("report", job_report, at="18:00", pausable=False),
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
+        Job("deliverability", job_deliverability, at="07:15", pausable=False),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
         Job("backup", job_backup, at="02:00", pausable=False),
