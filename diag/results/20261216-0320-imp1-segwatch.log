@@ -1,0 +1,76 @@
+== diag 20261216-0320-imp1-segwatch at 2026-12-15T22:52:26Z (server time UTC) ==
+
+$ version
+release-20261215-2235 01a74eb44388
+
+$ sql: SELECT strftime('%H:%M', e.ts) AS t, e.type, COALESCE(json_extract(e.data,'$.segment_score'),-1) AS rule_score, substr(COALESCE(json_extract(e.data,'$.reason'),''),1,60) AS reason, substr(f.name,1,40) AS name, f.domain FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.ts >= '2026-12-15 22:40:00' AND e.type IN ('verified','rejected') ORDER BY e.id DESC LIMIT 40
+t	type	rule_score	reason	name	domain
+22:51	rejected	0	no target segment fit (site doesn't show a target type)	LEVY SPECIAL PROJECTS LIMITED	levyspecialprojects.co.uk
+22:51	rejected	0	no target segment fit (site doesn't show a target type)	MAYES ESTATES LIMITED	mayes.co.uk
+22:51	rejected	0	no target segment fit (site doesn't show a target type)	AMBO ESTATES LIMITED	amboestates.com
+22:51	rejected	0	no target segment fit (site doesn't show a target type)	VFIXING LIMITED	vfixing.co.uk
+22:51	verified	0		ST PAUL'S COURT LIMITED	stpaulscourt.co.uk
+22:51	rejected	0	no target segment fit (site doesn't show a target type)	MARBIN ESTATES LTD	marbin.co.uk
+22:51	verified	24		STONE HOUSING ESTATES LTD	stonehousing.co.uk
+22:51	rejected	0	no target segment fit (site doesn't show a target type)	TWO AVENUE ROAD LIMITED	twoavenueroad.com
+22:51	rejected	0	no target segment fit (site doesn't show a target type)	DORCHESTER ESTATES LIMITED	dorchesterestates.co.uk
+22:51	verified	5		G PEERS PROPERTY LTD	gpeersproperty.com
+22:51	rejected	0	no target segment fit (site doesn't show a target type)	NIPPON CLUB LIMITED	nipponclub.co.uk
+22:51	rejected	0	no target segment fit (site doesn't show a target type)	SAFE HAVEN ESTATES LTD	safehavenestates.com
+22:51	verified	9		YORKSHA PROPERTY LTD	yorkshaproperty.co.uk
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	ST LEONARDS HOUSE LTD	stleonardshouse.com
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	L&V ASSOCIATES LIMITED	lvassociates.co.uk
+22:50	verified	2		NESTCARER PROPERTY LIMITED	nestcarer.com
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	KSB REAL ESTATES LIMITED	ksbrealestates.com
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	ISLE OF CATS LIMITED	islecats.com
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	PROPERTY SALE GURU LTD	propertysaleguru.com
+22:50	verified	2		ATLAS CAPITAL PARTNERS LTD	atlascapitalpartners.co.uk
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	SUMAN BROS (WHOLESALE) LIMITED	sumanbros.com
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	JRS FINANCIAL LTD	jrsfinancial.co.uk
+22:50	rejected	3	not confirmed corporate (PECR)	DSS HOUSING LIMITED	dsshousing.co.uk
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	LADDER LADS LTD	ladderlads.co.uk
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	UKPROPERTY4U LTD	ukproperty4u.com
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	SRI BALAJI ESTATES LIMITED	sribalajiestates.com
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	KLX REAL ESTATE PARTNERS LTD	klx-rep.com
+22:50	verified	0		HANSSON HOUSING LTD	hanssonhousing.co.uk
+22:50	verified	0		MUSA ESTATES LTD	musaestates.com
+22:50	verified	5		HYPERION HOUSING LIMITED	hyperionhousing.com
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	DEDA PROPERTY SERVICES LTD	dedaps.co.uk
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	DUNE ESTATES LTD	duneestates.com
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	RIVERVIEW ESTATES LTD	riverviewestates.com
+22:50	verified	0		BELPARK ESTATES LTD	belparkestates.co.uk
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	LEON ESTATES LTD	leonestates.com
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	RADIANT HOUSING LIMITED	radianthousing.co.uk
+22:50	rejected	8	not confirmed corporate (PECR)	CLICK VIEW PROPERTY LTD	clickviewproperty.com
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	WEST MIDS HOUSING SERVICES LTD	westmidshousing.co.uk
+22:50	rejected	0	no target segment fit (site doesn't show a target type)	LAVOY ESTATES LTD	lavoyestates.co.uk
+22:50	verified	10		PHOENIX PROPERTY INTERNATIONAL LTD	phoenixpropertyinternational.co.uk
+(40 row(s))
+
+$ sql: SELECT type, COUNT(*) AS n FROM events WHERE ts >= '2026-12-15 22:40:00' GROUP BY type ORDER BY n DESC LIMIT 25
+type	n
+rejected	90
+found	14
+verified	14
+send_gate	7
+forms_run	4
+ch_bulk_run	2
+discovery_run	2
+form_cookie_banner	2
+form_sent	2
+form_skipped	2
+source_error	2
+check_requeued	1
+form_error	1
+form_failed	1
+form_field_blockers	1
+form_retry_later	1
+form_sent_unconfirmed	1
+forms_tracking_refresh	1
+supply	1
+(19 row(s))
+
+$ sql: SELECT note, COUNT(*) AS calls, ROUND(SUM(cost_usd),3) AS usd FROM spend WHERE provider='llm' AND ts >= '2026-12-15 22:40:00' GROUP BY note
+note	calls	usd
+checker:segment	37	0.085
+(1 row(s))
