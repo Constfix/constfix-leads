@@ -274,9 +274,9 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     return ids
 
 
-def _day_stats(ctx, stats: dict) -> None:
+def _day_stats(ctx, stats: dict, prefix: str = "finder_ch_stats") -> None:
     import json
-    key = f"finder_ch_stats:{ctx.now().date()}"
+    key = f"{prefix}:{ctx.now().date()}"
     day = json.loads(ctx.db.kv_get(key, "{}") or "{}")
     for k, v in stats.items():
         if isinstance(v, (int, float)):

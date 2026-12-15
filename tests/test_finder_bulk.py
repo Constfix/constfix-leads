@@ -111,6 +111,9 @@ def test_bulk_discovery_free_finder_and_care_of_agent(ctx, monkeypatch):
     assert ctx.db.scalar("SELECT COUNT(*) FROM ch_bulk WHERE state='new'") == 0       # each row looked at once
     assert ctx.db.one("SELECT 1 FROM keywords WHERE source='ch_bulk' AND query='bulk:68320 E'")
     assert not ctx.db.one("SELECT 1 FROM firms WHERE domain='milligan.com'")         # plain name needs proof
+    run = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='ch_bulk_run' ORDER BY id DESC LIMIT 1"))
+    assert run["rows_per_min"] > 0 and run["companies"] == len(KEPT)
+    assert json.loads(ctx.db.kv_get(f"finder_bulk_stats:{ctx.now().date()}"))["companies"] == len(KEPT)
 
 
 def test_plain_names_need_company_number_or_postcode():
