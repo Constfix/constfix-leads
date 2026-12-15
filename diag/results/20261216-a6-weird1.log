@@ -1,0 +1,214 @@
+== diag 20261216-a6-weird1 at 2026-12-15T22:41:06Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, f.domain, f.source, f.segment, substr(COALESCE(f.firm_type,''),1,40) ft, f.status, f.channel, f.score, substr(f.updated_at,1,16) upd FROM firms f WHERE f.status IN ('verified','contacted') AND f.updated_at >= datetime('now','-2 days') ORDER BY f.updated_at DESC LIMIT 150
+id	name	domain	source	segment	ft	status	channel	score	upd
+3044	INFUSION HOMES LIMITED	infusionhomes.co.uk	companies_house	core	letting agent that manages property	verified	email	0.8	2026-12-15 22:39
+3041	CORE LETTINGS LTD	corelettings.co.uk	companies_house	core	letting agent that manages property	contacted	form	0.6	2026-12-15 22:38
+3042	FAIRCROFT ESTATES LIMITED	faircroftestates.co.uk	companies_house	core	property management firm	verified	form	0.8	2026-12-15 22:38
+1264	DS BRIDGE LTD	dsbridge.uk	companies_house	operators	serviced accommodation operator	contacted	form	0.06	2026-12-15 22:37
+3040	GRANT & PARTNERS LIMITED	grantmillswood.com	companies_house	core	letting agent that manages property	contacted	form	0.8	2026-12-15 22:37
+3038	CLOUD RESIDENTIAL LTD	cloudresidential.com	companies_house	core	property management firm	verified	assist	0.8	2026-12-15 22:37
+58	LMV Properties	lmvproperty.co.uk	brave	operators	serviced accommodation operator	verified	none	0.06	2026-12-15 22:36
+2374	LEAWAY SERVICES LTD	leawayservices.com	ch_bulk	operators	serviced accommodation operator	contacted	form	0.08	2026-12-15 22:36
+2183	KEY STANDARD PROPERTY LTD	keystandardproperty.co.uk	ch_bulk	operators	serviced accommodation operator	contacted	form	0.08	2026-12-15 22:36
+2033	HOSTAIR LTD	hostair.co.uk	ch_bulk	operators	serviced accommodation operator	verified	none	0.08	2026-12-15 22:35
+2274	P & W Water Hygiene Ltd	pwwaterhygieneltd.co.uk	directory:lca	operators	care home	contacted	form	0.096	2026-12-15 22:35
+1631	PRIME ZONE ESTATES LTD	primezoneestates.co.uk	ch_bulk	operators	serviced accommodation operator	verified	form	0.12	2026-12-15 22:34
+2620	MASTER COHOST LTD	mastercohost.com	ch_bulk	operators	serviced accommodation operator	contacted	form	0.16	2026-12-15 22:34
+2856	Augustinian Care - St George's Park	stgeorgespark.co.uk	member_list:arco	operators	care home	verified	form	0.128	2026-12-15 22:34
+2978	EASTCOTE HERITAGE PALACE LIMITED	eastcoteheritagepalace.co.uk	companies_house	operators	serviced accommodation operator	verified	none	0.16	2026-12-15 22:34
+2792	CITY CARERS LTD	citycarers.com	ch_bulk	operators	care home	verified	form	0.16	2026-12-15 22:34
+2591	AZZURRA HOMES LTD	azzurrahomes.uk	companies_house	operators	co-living operator	contacted	form	0.16	2026-12-15 22:34
+3039	DOMINION LIMITED	dominion.london	companies_house	core	property management firm	verified	email	0.9	2026-12-15 22:33
+1988	DATUM FIRE SYSTEMS LTD	datumfire.co.uk	ch_bulk	operators	care home	verified	form	0.16	2026-12-15 22:32
+2352	FULLCIRCLE CLAIMS SOLUTIONS LIMITED	fullcircleclaims.co.uk	ch_bulk	event_driven	insurance claims management firm	contacted	form	0.28	2026-12-15 22:31
+1766	TUX ESTATES LTD	tuxestates.com	ch_bulk	operators	HMO manager	verified	form	0.16	2026-12-15 22:31
+1718	MAYFAIR GRAND RESIDENCES LTD	mayfairgrandresidences.com	ch_bulk	operators	serviced accommodation operator	contacted	form	0.16	2026-12-15 22:31
+2980	TARA HOMES LTD	tara-homes.co.uk	companies_house	operators	HMO manager	verified	none	0.18	2026-12-15 22:31
+2244	MR LEAK LTD	mrleak.co.uk	ch_bulk	event_driven	restoration firm	verified	none	0.256	2026-12-15 22:31
+2026	SOUTH DOWNS BUILDING SURVEYS LTD	southdownsbuildingsurveys.com	ch_bulk	finders	building surveyor	contacted	form	0.392	2026-12-15 22:30
+2411	MAINTAIN SAFETY CONSULTING LTD	maintainsafety.co.uk	ch_bulk	finders	health and safety consultant	verified	form	0.336	2026-12-15 22:30
+2331	CARDIAC SAFETY CONSULTANTS LTD	cardiacsafetyconsultants.com	ch_bulk	finders	EPC assessor	contacted	form	0.42	2026-12-15 22:29
+1582	HCS PROPERTY MANAGEMENT LTD	hcspropertymanagement.com	ch_bulk	core	property management firm	verified	form	0.4	2026-12-15 22:29
+33	Property Agent in London · Greater London Properties	greaterlondonproperties.co.uk	brave	core	letting agent that manages property	verified	none	0.4	2026-12-15 22:29
+2109	INDUSTRIAL ROOF SURVEYORS LTD	industrialroofsurveyors.co.uk	ch_bulk	finders	building surveyor	contacted	form	0.42	2026-12-15 22:29
+1996	YOUR NEIGHBOURHOOD SURVEYOR LIMITED	yourneighbourhoodsurveyor.co.uk	ch_bulk	finders	building surveyor	contacted	form	0.42	2026-12-15 22:29
+2326	ARDER ENGINEERING AND SURVEYING LTD	arderengineering.co.uk	ch_bulk	finders	building surveyor	contacted	form	0.56	2026-12-15 22:28
+2056	IRONCLAD FIRE PROTECTION LIMITED	ironcladfire.co.uk	ch_bulk	core	housing association	contacted	form	0.6	2026-12-15 22:28
+1598	LEGACY SURVEYORS LIMITED	legacysurveyors.co.uk	ch_bulk	finders	building surveyor	contacted	form	0.42	2026-12-15 22:27
+1992	FRAME BOUND SURVEYS LTD	frameboundsurveys.co.uk	ch_bulk	finders	building surveyor	verified	form	0.42	2026-12-15 22:27
+2956	RIDGEWAY SURVEYS LIMITED	ridgewaysurveys.com	ch_bulk	finders	building surveyor	contacted	form	0.448	2026-12-15 22:27
+2957	DAC SURVEYS LTD	dacsurveys.co.uk	ch_bulk	finders	asbestos surveyor	verified	none	0.448	2026-12-15 22:26
+2823	LIMA SURVEYS LTD	limasurveys.co.uk	ch_bulk	finders	building surveyor	contacted	form	0.448	2026-12-15 22:26
+2265	FAIRVIEW SURVEYORS LTD	fairviewsurveyors.co.uk	ch_bulk	finders	building surveyor	verified	form	0.448	2026-12-15 22:25
+2042	ANDERSON SURVEYING AND PROJECT MANAGEMENT LIMITED	andersonsurveying.co.uk	ch_bulk	finders	building surveyor	verified	form	0.448	2026-12-15 22:25
+2775	ASSURED LIVING SOLUTIONS LIMITED	assuredlivingsolutions.com	ch_bulk	core	housing association	contacted	form	0.48	2026-12-15 22:25
+1427	H & C SURVEYORS LIMITED	hcsurveyors.co.uk	ch_bulk	finders	building surveyor	verified	email	0.56	2026-12-15 22:25
+1436	ADDITION COMPLIANCE LIMITED	addcompliance.com	ch_bulk	core	letting agent that manages property	verified	email	0.8	2026-12-15 22:25
+1798	FERN BUILDING SURVEYORS LIMITED	fernbuildingsurveyors.com	ch_bulk	finders	building surveyor	verified	form	0.448	2026-12-15 22:25
+1789	PAYINLESS PROPERTY MANAGEMENT LIMITED	payinlesspm.co.uk	ch_bulk	core	property management firm	contacted	form	0.48	2026-12-15 22:24
+2627	INNOVA LETTINGS LIMITED	innovalettings.com	ch_bulk	core	letting agent that manages property	contacted	form	0.48	2026-12-15 22:24
+1390	Connect UK (Nationwide) Ltd	connectuknationwide.co.uk	directory:tpi	core	property management firm	verified	assist	0.48	2026-12-15 22:24
+3023	PLATINUM 1ST LIMITED	platinum1st.co.uk	companies_house	finders	building surveyor	contacted	form	0.56	2026-12-15 22:24
+2731	FIRECARE 999 LTD	firecare999.com	ch_bulk	finders	fire risk assessor	contacted	form	0.56	2026-12-15 22:24
+2334	MATTHEW CATTELL SURVEYOR LTD	matthewcattell.co.uk	ch_bulk	finders	building surveyor	contacted	form	0.56	2026-12-15 22:23
+2133	NATIONAL BUILDING CONSULTANTS LTD	nationalbuildingconsultants.co.uk	ch_bulk	finders	damp and mould surveyor	verified	form	0.56	2026-12-15 22:22
+2126	MARSHALL LAURENCE SURVEYORS LTD	marshalllaurencesurveyors.com	ch_bulk	finders	building surveyor	contacted	form	0.56	2026-12-15 22:22
+2115	SAMPAS SURVEYORS LTD	sampassurveyors.co.uk	ch_bulk	finders	building surveyor	verified	assist	0.56	2026-12-15 22:21
+2058	SAFETYVAULT SOLUTIONS LTD	safetyvaultsolutions.co.uk	ch_bulk	finders	health and safety consultant	verified	form	0.56	2026-12-15 22:21
+1948	CERTANLY LTD	certanly.co.uk	ch_bulk	finders	EICR testing firm	contacted	form	0.56	2026-12-15 22:21
+2039	PROTEC FIRE SAFETY LTD	protecfiresafety.co.uk	ch_bulk	finders	fire risk assessor	verified	form	0.56	2026-12-15 22:20
+1660	LOCATION SQUARE LTD	locationsquare.com	companies_house	finders	EICR testing firm	contacted	form	0.56	2026-12-15 22:20
+1597	NOBLE SURVEYORS LTD	noblesurveyors.co.uk	ch_bulk	finders	building surveyor	contacted	form	0.56	2026-12-15 22:19
+1425	NOOR FIRE ENGINEERING LTD	noorfire.co.uk	ch_bulk	finders	fire risk assessor	verified	form	0.56	2026-12-15 22:19
+2295	EVENINGS ESTATE AGENTS LIMITED	eveningsestate.com	companies_house	core	letting agent that manages property	contacted	form	0.6	2026-12-15 22:19
+1245	ALPINE PROPERTY SEARCH LIMITED	alpinepropertysearch.com	companies_house	core	property management firm	contacted	form	0.56	2026-12-15 22:19
+3012	YORK STREET HOMES LTD	yorkstreethomes.com	companies_house	core	property management firm	verified	assist	0.6	2026-12-15 22:18
+2634	NETA ESTATES LTD	netaestates.co.uk	companies_house	core	property management firm	verified	assist	0.6	2026-12-15 22:18
+2589	THIS IS PROJEKT LIMITED	thisisprojekt.com	companies_house	core	housing association	contacted	form	0.6	2026-12-15 22:18
+2275	Phoenix Compliancy Management Limited	pcm.co.com	directory:lca	core	housing association	contacted	form	0.6	2026-12-15 22:17
+2283	SELFCHECKINS LTD	selfcheckins.com	companies_house	core	property management firm	verified	form	0.6	2026-12-15 22:16
+2097	BERKSHIRE SAFETY CONSULTANTS LTD	berkshiresafetyconsultants.com	ch_bulk	core	housing association	contacted	form	0.6	2026-12-15 22:16
+1900	RENOVA ESTATES LTD	renovaltd.co.uk	ch_bulk	core	property management firm	verified	form	0.6	2026-12-15 22:15
+3034	MASON & VALE PROPERTY LIMITED	masonandvale.co.uk	companies_house	core	letting agent that manages property	verified	email	0.8	2026-12-15 22:15
+1696	SKYLINE NEXUS PROPERTY MANAGEMENT LTD	skylinenexus.co.uk	ch_bulk	core	property management firm	verified	form	0.6	2026-12-15 22:15
+1620	BEAUFIELD PROPERTY MANAGEMENT LIMITED	beaufieldproperty.com	ch_bulk	core	property management firm	contacted	form	0.6	2026-12-15 22:15
+3030	IMPERIUM HOUSING SOLUTIONS LTD	imperiumhousing.com	companies_house	core	housing association	verified	form	0.8	2026-12-15 22:15
+1611	WARWICK LETS LTD	warwicklets.com	ch_bulk	core	letting agent that manages property	contacted	form	0.6	2026-12-15 22:14
+1203	PROFOUNDLINK LIMITED	profoundlink.com	companies_house	core	property management firm	contacted	form	0.6	2026-12-15 22:14
+1563	FAST LET ESTATES LTD	fastletestates.co.uk	ch_bulk	core	letting agent that manages property	verified	assist	0.6	2026-12-15 22:13
+1249	DML PROPERTY SERVICES LTD	dmlpropertyservices.com	companies_house	core	letting agent that manages property	verified	none	0.6	2026-12-15 22:13
+2995	AJMS HOMES LIMITED	ajmshomes.com	ch_bulk	core	housing association	contacted	form	0.64	2026-12-15 22:13
+1722	REMVIO LTD	remvio.co.uk	ch_bulk	finders	building surveyor	verified	email	0.56	2026-12-15 22:13
+2664	FINEPOINT LETTINGS LTD	finepointltd.co.uk	ch_bulk	core	letting agent that manages property	verified	assist	0.64	2026-12-15 22:12
+1205	PROPERTY DYNAMICS CONSULTANCY LTD	propertydynamicsconsultancy.co.uk	companies_house	core	letting agent that manages property	verified	form	0.64	2026-12-15 22:12
+3027	TEMPSTAY LTD	tempstay.co.uk	companies_house	core	property management firm	contacted	form	0.8	2026-12-15 22:12
+2483	Energy Footprint Ltd T/A Ensure Safety & Compliance	ensuresc.com	directory:fia	core	housing association	verified	form	0.64	2026-12-15 22:12
+43	London EC2M	fraserbond.com	brave	core	letting agent that manages property	contacted	form	0.8	2026-12-15 22:11
+3004	WALLAKERS LIMITED	wallakers.com	ch_bulk	core	letting agent that manages property	verified	form	0.8	2026-12-15 22:11
+3000	REDWOOD RESIDENCES LTD	redwoodresidences.com	ch_bulk	core	letting agent that manages property	contacted	form	0.8	2026-12-15 22:11
+30	Letting Agents and Property Management Chelsea SW3	manage-my-property.co.uk	brave	core	letting agent that manages property	verified	form	0.9	2026-12-15 22:10
+2950	KEY2HANDPROPERTY LTD	key2handproperty.co.uk	ch_bulk	core	property management firm	contacted	form	0.8	2026-12-15 22:10
+2336	ANP FIRE ASSESSMENT LTD	anpfire.co.uk	ch_bulk	finders	fire risk assessor	verified	form	0.63	2026-12-15 22:08
+2101	MARS FIRE ENGINEERING LIMITED	marsfireengineering.com	ch_bulk	finders	fire engineering consultancy	contacted	form	0.63	2026-12-15 22:08
+2002	GROOMS FIRE SAFETY LTD	groomsfiresafety.co.uk	ch_bulk	finders	fire risk assessor	contacted	form	0.63	2026-12-15 22:07
+1207	PHILIP MARSH COLLINS DEUNG LIMITED	pmcd.co.uk	companies_house	finders	building surveyor	verified	email	0.504	2026-12-15 22:07
+2926	BOX FRESH LIVING LIMITED	boxfreshliving.com	ch_bulk	core	housing association	verified	form	0.8	2026-12-15 22:06
+108	PVS ANALYTICAL LTD	pvs-analytical.co.uk	companies_house	finders	damp and leak detection firm	verified	email	0.448	2026-12-15 22:06
+107	PREVENTAFIRE LTD	preventafire.co.uk	companies_house	finders	fire risk assessor	verified	email	0.448	2026-12-15 22:06
+1794	NC SAFETY SOLUTIONS LTD	ncsafetysolutions.co.uk	ch_bulk	finders	health and safety consultant	verified	form	0.63	2026-12-15 22:06
+3018	KEYSTAGE C.I.C.	keystagecic.co.uk	ch_bulk	core	housing association	verified	none	0.64	2026-12-15 22:06
+1417	LEDRA LETTINGS LIMITED	ledralettings.co.uk	ch_bulk	core	letting agent that manages property	verified	form	0.8	2026-12-15 22:06
+57	Brentwood Brentwood	nicheservicedapartments.co.uk	brave	operators	serviced accommodation operator	verified	email	0.056	2026-12-15 22:05
+2561	REDWOOD PROPERTY LETTINGS LTD	redwoodpropertylettings.co.uk	ch_bulk	core	letting agent that manages property	contacted	form	0.64	2026-12-15 22:05
+21	Clerk to the Trustees	almshouses.org	brave	core	almshouse	verified	email	0.72	2026-12-15 22:04
+50	AJ Premier Property	ajpremierproperty.co.uk	brave	operators	serviced accommodation operator	verified	email	0.06	2026-12-15 22:04
+1661	SAFEX SERVICES LTD	safexservices.co.uk	companies_house	operators	PBSA operator	verified	form	0.16	2026-12-15 22:04
+1493	CRISTOL CLEAR LIVING LTD	cristolclearliving.com	ch_bulk	operators	serviced accommodation operator	verified	form	0.16	2026-12-15 22:04
+2090	AVENMOR PROPERTY LIMITED	avenmorproperty.com	companies_house	core	letting agent that manages property	verified	email	0.8	2026-12-15 22:04
+1345	APARTMENTS4ALL LIMITED	apartments4all.co.uk	ch_bulk	core	letting agent that manages property	verified	form	0.8	2026-12-15 22:04
+1837	ECARG FINANCIAL SOLUTIONS LTD.	ecargfinancialsolutions.co.uk	companies_house	event_driven	probate solicitor	verified	form	0.32	2026-12-15 22:04
+2949	YOIREI LTD	yoireiltd.co.uk	ch_bulk	core	property management firm	verified	form	0.9	2026-12-15 22:04
+1779	WESTWOOD LEBER LETTINGS LTD	westwoodleber.co.uk	ch_bulk	core	letting agent that manages property	verified	form	0.9	2026-12-15 22:03
+2186	Legionella Control International Limited	legionellacontrol.com	directory:lca	core	property management firm	verified	email	0.6	2026-12-15 22:03
+3020	EASY LET EASY SELL LTD	easyleteasysell.co.uk	companies_house	core	property management firm	verified	form	0.8	2026-12-15 22:03
+2576	Fulmar Consulting Limited	fulmar.net	directory:ipla	event_driven	loss adjuster	verified	email	0.192	2026-12-15 22:03
+2899	CARTER & REEVES LIMITED	carterreeves.co.uk	companies_house	core	letting agent that manages property	verified	email	0.4	2026-12-15 22:03
+2887	MAYBURY ESTATES LTD	mayburyestates.co.uk	companies_house	core	letting agent that manages property	verified	email	0.9	2026-12-15 22:03
+2484	Facet Technical & Resource Solutions Ltd	facettechnical.co.uk	directory:fia	finders	fire risk assessor	verified	email	0.336	2026-12-15 22:02
+2607	SUPERA LIVING LIMITED	superaliving.co.uk	ch_bulk	core	letting agent that manages property	verified	form	0.8	2026-12-15 22:02
+2488	Risk Warden Ltd	riskwarden.com	directory:fia	finders	fire risk assessor	verified	email	0.42	2026-12-15 22:02
+2479	GF Fire Solutions Ltd	gffiresolutions.co.uk	directory:fia	finders	fire risk assessor	verified	email	0.63	2026-12-15 22:02
+2830	LETTOLOGY LIMITED	lettology.co.uk	ch_bulk	core	letting agent that manages property	verified	form	0.64	2026-12-15 22:02
+2762	GCS COMPLIANCE LTD	gcscompliance.co.uk	ch_bulk	core	housing association	verified	assist	0.72	2026-12-15 22:02
+2464	FINDLEY'S OF COODEN LIMITED	findleysofcooden.com	ch_bulk	core	block manager	verified	assist	0.737	2026-12-15 22:02
+3016	NORBURY PROPERTY SERVICES LIMITED	norburypropertyservices.com	companies_house	core	property management firm	contacted	form	0.8	2026-12-15 22:02
+1691	COUNTRYSIDE ESTATES (LETTINGS) LTD	countrysideestates.co.uk	ch_bulk	core	letting agent that manages property	verified	email	0.64	2026-12-15 22:01
+2883	R L SURVEYS LIMITED	rlsurveys.co.uk	ch_bulk	finders	building surveyor	verified	email	0.448	2026-12-15 22:01
+2857	HDR SURVEYS LIMITED	hdrsurveys.co.uk	ch_bulk	finders	EPC assessor	verified	email	0.56	2026-12-15 22:01
+2642	RICE RESI LTD	riceresi.com	companies_house	core	property management firm	verified	email	0.8	2026-12-15 22:01
+2417	INSURANCE CLAIMS PROFESSIONALS LTD	insuranceclaimsprofessionals.com	ch_bulk	event_driven	insurance claims management firm	verified	form	0.192	2026-12-15 22:01
+2420	RUSSO INSURANCE BROKERS LTD	russoinsurance.co.uk	ch_bulk	event_driven	insurance broker	verified	email	0.32	2026-12-15 22:01
+2612	NU LIVING LTD	nu-living.co.uk	ch_bulk	core	housing association	contacted	form	0.9	2026-12-15 22:00
+2968	JAPAN SERVICES RENT LTD	japanservices.co.uk	ch_bulk	core	letting agent that manages property	verified	email	0.8	2026-12-15 22:00
+3008	MICHAEL SEVILLA REAL ESTATE LIMITED	michaelsevilla.co.uk	companies_house	core	letting agent with management department	verified	form	0.8	2026-12-15 22:00
+2999	RHYTHMIC PROPERTY RELOCATION LTD	rhythmicproperty.co.uk	ch_bulk	core	housing association	contacted	form	0.8	2026-12-15 22:00
+2906	ADDRESS ESTATE AGENTS LIMITED	addressestateagents.co.uk	ch_bulk	core	letting agent that manages property	verified	email	0.64	2026-12-15 21:59
+1894	SELKENT SURVEYORS LIMITED	selkentsurveyors.co.uk	companies_house	finders	building surveyor	verified	email	0.56	2026-12-15 21:59
+1540	BLACKSTONE SURVEYORS LTD	blackstonesurveyors.co.uk	ch_bulk	finders	building surveyor	verified	email	0.56	2026-12-15 21:59
+2432	LETWELL LIVING LTD	letwellliving.com	ch_bulk	core	property management firm	verified	email	0.8	2026-12-15 21:59
+1524	TA APARTMENTS LIMITED	taapartments.co.uk	ch_bulk	core	letting agent that manages property	verified	form	0.9	2026-12-15 21:59
+1787	GIRIK LETTINGS LTD	giriklettings.com	ch_bulk	core	letting agent that manages property	verified	form	0.24	2026-12-15 21:59
+1434	LIVING LONDON PROPERTY MANAGEMENT LTD	livinglondon.com	ch_bulk	core	property management firm	verified	form	0.8	2026-12-15 21:59
+2606	AURELIA LIVING LTD	aurelialiving.uk	ch_bulk	operators	serviced accommodation operator	verified	email	0.16	2026-12-15 21:59
+1844	SIMON MILLER & COMPANY LETTINGS LIMITED	simonmiller.co.uk	ch_bulk	core	letting agent that manages property	verified	email	0.72	2026-12-15 21:59
+3021	LBC ESTATES LTD	lbcestates.co.uk	companies_house	core	letting agent that manages property	verified	email	0.6	2026-12-15 21:59
+2892	STJ PROPERTY MANAGEMENT LTD	stjproperty.co.uk	companies_house	core	property management firm	verified	form	0.8	2026-12-15 21:58
+2706	GLAD STAY LIMITED	gladstay.co.uk	companies_house	core	letting agent that manages property	contacted	form	0.8	2026-12-15 21:58
+2598	OLIVE PARTNERS LIMITED	olivepartners.co.uk	companies_house	core	housing association	contacted	form	0.8	2026-12-15 21:58
+1822	Bradley Environmental Consultants Limited	bradley-enviro.co.uk	directory:lca	finders	fire risk assessor	verified	email	0.504	2026-12-15 21:58
+2470	Keeleys Lettings Ltd	keeleysessex.co.uk	directory:tpo	core	letting agent that manages property	verified	email	0.72	2026-12-15 21:58
+2662	TN LETTINGS LTD	tnlettings.co.uk	ch_bulk	core	letting agent that manages property	verified	email	0.64	2026-12-15 21:58
+2061	Fortis Lettings	fortisblock.co.uk	directory:tpo	core	block manager	verified	email	0.9	2026-12-15 21:58
+2558	AZAD AYUB LIMITED	azadayub.co.uk	companies_house	core	letting agent that manages property	contacted	form	0.8	2026-12-15 21:58
+1928	GEO PROPERTY SERVICES LTD	geoproperty.co.uk	ch_bulk	core	property management firm	contacted	form	0.8	2026-12-15 21:57
+(150 row(s))
+
+$ sql: SELECT f.segment, substr(COALESCE(f.firm_type,''),1,40) ft, COUNT(*) n FROM firms f WHERE f.status IN ('verified','contacted') AND f.updated_at >= datetime('now','-3 days') GROUP BY f.segment, ft ORDER BY n DESC LIMIT 40
+segment	ft	n
+core	letting agent that manages property	528
+core	property management firm	288
+finders	building surveyor	97
+core	block manager	64
+core	housing association	44
+finders	fire risk assessor	44
+operators	serviced accommodation operator	42
+event_driven	restoration firm	15
+event_driven	insurance broker	13
+core	managing agent	11
+finders	health and safety consultant	11
+operators	HMO manager	11
+finders	EPC assessor	10
+event_driven	loss adjuster	8
+operators	PBSA operator	8
+finders	damp and leak detection firm	7
+operators	care home	7
+event_driven	probate solicitor	6
+finders	EICR testing firm	6
+core	almshouse	5
+event_driven	insurance claims management firm	4
+finders	asbestos surveyor	4
+core	RMC/RTM managing agent	3
+core	housing co-op	3
+event_driven	conveyancing firm	3
+finders	damp and mould surveyor	3
+finders	fire safety consultant	3
+finders	fire engineering consultancy	2
+finders	fire safety consultancy	2
+core	TMO	1
+core	independent residential estate agent wit	1
+core	letting agent with a management departme	1
+core	letting agent with management department	1
+event_driven	loss assessor	1
+finders	building safety and fire safety consulta	1
+finders	drainage CCTV firm	1
+finders	fire safety consultant (fire engineering	1
+finders	health and safety consultants	1
+finders	residential building surveyor	1
+operators	co-living operator	1
+(40 row(s))
+
+$ sql: SELECT f.source, COUNT(*) n FROM firms f WHERE f.status IN ('verified','contacted') AND f.updated_at >= datetime('now','-3 days') GROUP BY f.source ORDER BY n DESC LIMIT 20
+source	n
+ch_bulk	514
+forms_used	491
+companies_house	181
+directory:tpo	26
+directory:tpi	18
+brave	13
+directory:lca	11
+directory:fia	6
+osm	3
+directory:ipla	1
+member_list:arco	1
+(11 row(s))
