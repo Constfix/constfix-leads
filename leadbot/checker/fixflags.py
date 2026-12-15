@@ -25,4 +25,7 @@ ON = {
                               # SIC 68320 in the register, TPI / FIA member, TPO member with a management name)
     "activity": True,         # still alive (Ray 16 Dec 02:18): Companies House overdue / strike-off / dormant,
                               # placeholder or stale sites with no other sign of life, non-English sites
+    # 16 Dec (IMP3b, AI cost)
+    "segment_ai_last": True,  # the paid AI segment call (free rules undecided) runs after area / PECR / still-alive,
+                              # on half the text, cached per website for 90 days
 }
