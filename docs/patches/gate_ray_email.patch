@@ -1,0 +1,191 @@
+diff --git a/leadbot/checker/gate.py b/leadbot/checker/gate.py
+index ceed793..906334a 100644
+--- a/leadbot/checker/gate.py
++++ b/leadbot/checker/gate.py
+@@ -3,6 +3,7 @@ gmail_seen_domain: read-only IMAP search of sales@ (All Mail) for any mail invol
+ from __future__ import annotations
+ 
+ import imaplib
++from functools import lru_cache
+ import json
+ import re
+ import threading
+@@ -19,6 +20,19 @@ TERM_RE = re.compile(r"(?:[a-z0-9._%+-]+@)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,
+ COLD_KINDS = ("first", "followup", "prospect", "rotation")
+ NOT_REAL_REPLY = ("bounce", "ooo", "autoack", "newsletter")   # automatic mail is never a reply
+ WA_NOT_TOUCH = ("not_on_whatsapp", "auto_reply")
++# Ray's own emails from sales@ (ray_sync, source 'ray_sent'): they block bot contact for the 30-day gap only, and
++# never count as one of the bot's cold messages (a firm Ray emailed may get a FIRST form after 30 days; Ray, 15 Dec).
++RAY_CHANNEL = "email_ray"
++
++
++@lru_cache(maxsize=50000)
++def _name_variants(name: str | None) -> frozenset:
++    return frozenset(rules.name_variants(name or ""))
++
++
++def bot_touches(past: list[tuple[date, str]]) -> list[tuple[date, str]]:
++    """The touches that were cold messages from the bot / Ray's form runs (not Ray's own day-to-day emails)."""
++    return [p for p in past if p[1] != RAY_CHANNEL]
+ 
+ 
+ class GmailError(RuntimeError):
+@@ -154,8 +168,15 @@ def touches(ctx, firm) -> tuple[list[tuple[date, str]], bool]:
+                     "(channel='form' AND status IN ('failed','sending') AND sent_at IS NOT NULL))", (fid,)):
+         out.add((_day(m["sent_at"] or m["created_at"]) or date.min, m["channel"]))
+     replied = False
+-    for h in db.all("SELECT * FROM contact_history"):
+-        if not ((h["domain"] and h["domain"] in domains) or rules.same_firm_name(h["firm_name"], firm["name"])):
++    # Only rows that can match: this firm's domains, or rows with a firm name (name match). Ray's synced emails have
++    # no firm name, so the table can grow large without slowing every gate call down.
++    doms = sorted(domains)
++    sql = "SELECT * FROM contact_history WHERE firm_name IS NOT NULL"
++    if doms:
++        sql += " OR domain IN (" + ",".join("?" * len(doms)) + ")"
++    mine = _name_variants(firm["name"])
++    for h in db.all(sql, doms):
++        if not ((h["domain"] and h["domain"] in domains) or (mine and mine & _name_variants(h["firm_name"]))):
+             continue
+         replied |= bool(h["replied"])
+         if h["source"] == "forms_used:worked_not_sent":     # skipped / CAPTCHA / failed: nothing reached them
+@@ -176,7 +197,8 @@ def next_touch(ctx, firm_id: int) -> str | None:
+     if firm is None:
+         return None
+     past, replied = touches(ctx, firm)
+-    return None if replied else "first" if not past else "followup" if len(past) == 1 else None
++    bot = bot_touches(past)
++    return None if replied else "first" if not bot else "followup" if len(bot) == 1 else None
+ 
+ 
+ def next_form_kind(ctx, firm) -> str | None:
+@@ -184,8 +206,8 @@ def next_form_kind(ctx, firm) -> str | None:
+     past, replied = touches(ctx, firm)
+     if replied:
+         return None
+-    if not past:
+-        return "first"
++    if not bot_touches(past):
++        return "first"            # nothing from the bot yet (Ray's own emails only block the 30-day gap)
+     return "rotation" if any(ch == "form" for _, ch in past) else None   # emailed only: email rules apply
+ 
+ 
+@@ -253,6 +275,7 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
+     past, replied = touches(ctx, firm)
+     if replied:
+         return False, "they replied before: never cold-message"
++    bot = bot_touches(past)       # Ray's own emails count for the gaps below, not as the bot's cold messages
+     today = ctx.now().date()
+     gap = int(rules_cfg.get("min_days_between_messages", 30))
+     if kind == "rotation":                    # Ray's 2-week form rotation (locked limits: forms.rotation_*)
+@@ -266,20 +289,20 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
+             return False, f"contacted on {past[-1][0]} by {past[-1][1]} ({rot}-day form rotation)"
+         if past[-1][1] != "form" and (today - past[-1][0]).days < gap:
+             return False, f"emailed/messaged on {past[-1][0]} by {past[-1][1]} ({gap}-day rule after a non-form touch)"
+-        if most and len(past) >= most:
+-            return False, f"rotation limit reached ({len(past)} sends)"
+-    elif len(past) >= int(rules_cfg.get("max_unanswered_messages", 3)):
+-        return False, f"{len(past)} unanswered messages already"
++        if most and len(bot) >= most:
++            return False, f"rotation limit reached ({len(bot)} sends)"
++    elif len(bot) >= int(rules_cfg.get("max_unanswered_messages", 3)):
++        return False, f"{len(bot)} unanswered messages already"
+     if kind != "rotation" and past and (today - past[-1][0]).days < gap:
+         return False, f"contacted on {past[-1][0]} by {past[-1][1]} ({gap}-day rule)"
+-    if kind not in ("followup", "rotation") and past:
++    if kind not in ("followup", "rotation") and bot:
+         return False, "contacted before: only a cold follow-up is possible"
+     if kind == "followup":
+-        if not past:
++        if not bot:
+             return False, "nothing to follow up"
+-        if len(past) - 1 >= int(rules_cfg.get("max_cold_followups", 1)):
++        if len(bot) - 1 >= int(rules_cfg.get("max_cold_followups", 1)):
+             return False, "cold follow-up already used"
+-        if (today - past[0][0]).days < int(rules_cfg.get("followup_min_days", 30)):
++        if (today - bot[0][0]).days < int(rules_cfg.get("followup_min_days", 30)):
+             return False, "follow-up too soon after the first message"
+     if db.one("SELECT 1 FROM messages WHERE firm_id=? AND status='queued' AND channel!=?", (firm_id, channel)):
+         return False, "another channel is already queued (one channel per touch)"
+@@ -319,6 +342,19 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
+             if h["human_received"]:
+                 return False, f"{t} wrote to sales@ ({h['human_received']} non-automatic emails): Ray's conversation"
+         return True, "ok"
++    if kind != "followup":
++        # First message: Ray's own sales@ emails block only for the 30-day gap; anything they wrote to sales@ (not
++        # automatic) is Ray's conversation and blocks for good.
++        for t in sorted(x for x in terms if x):
++            try:
++                h = gmail_rotation_hits(ctx, t, gap)
++            except GmailError as e:
++                return False, f"gmail check failed ({e})"
++            if h["recent_sent"]:
++                return False, f"sales@ emailed {t} in the last {gap} days"
++            if h["human_received"]:
++                return False, f"{t} wrote to sales@ ({h['human_received']} non-automatic emails): Ray's conversation"
++        return True, "ok"
+     for t in sorted(x for x in terms if x):
+         try:
+             h = gmail_hits(ctx, t)
+diff --git a/leadbot/forms/submit.py b/leadbot/forms/submit.py
+index 5c1d226..301dbe6 100644
+--- a/leadbot/forms/submit.py
++++ b/leadbot/forms/submit.py
+@@ -601,6 +601,9 @@ def pick_firms(ctx, limit: int) -> list:
+     """New firms first (best score), then the 2-week rotation, oldest touch first. Nobody twice in one day."""
+     today = ctx.now().date().isoformat()
+     cutoff = (ctx.now().date() - timedelta(days=int(ctx.limits.get("forms", "rotation_days", default=14)))).isoformat()
++    # Ray's own emails (ray_sync) block a firm for the 30-day gap only; after that it may get a first form
++    gap_cutoff = (ctx.now().date() - timedelta(days=int(ctx.limits.get("contact_rules", "min_days_between_messages",
++                                                                       default=30)))).isoformat()
+     new = ctx.db.all("SELECT * FROM firms f WHERE status='verified' AND channel='form' "
+                      "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key=?||f.id AND kv.value=?) "
+                      # a CAPTCHA form is looked at again only a rotation later (it may have been removed by then)
+@@ -609,9 +612,10 @@ def pick_firms(ctx, limit: int) -> list:
+                      "AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND (m.status='sent' OR "
+                      "                (m.channel='form' AND m.status IN ('failed','sending') AND m.sent_at IS NOT NULL))) "
+                      "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain "
+-                     "                AND h.source!='forms_used:worked_not_sent') "
++                     "                AND h.source!='forms_used:worked_not_sent' "
++                     "                AND NOT (h.source='ray_sent' AND h.contacted_on < ?)) "
+                      "ORDER BY score IS NULL, score DESC, id LIMIT ?",
+-                     (_attempt_key(ctx), today, _attempt_key(ctx), cutoff, limit))
++                     (_attempt_key(ctx), today, _attempt_key(ctx), cutoff, gap_cutoff, limit))
+     if len(new) >= limit:
+         return list(new)
+     seen = {r["id"] for r in new}
+diff --git a/tests/test_checker_gate.py b/tests/test_checker_gate.py
+index a63a45d..e4c8f7e 100644
+--- a/tests/test_checker_gate.py
++++ b/tests/test_checker_gate.py
+@@ -88,10 +88,14 @@ def fake_imap(ctx, monkeypatch, sent_to=(), received_from=(), fail=False, recent
+ 
+ # ---------------------------------------------------------------- launch test (a)
+ def test_gmail_seen_domain_blocks_first_send(gctx, monkeypatch):
+-    calls = fake_imap(gctx, monkeypatch, sent_to={"emailedbefore.co.uk"})
++    calls = fake_imap(gctx, monkeypatch, sent_to={"emailedbefore.co.uk", "longago.co.uk"},
++                      recent_sent_to={"emailedbefore.co.uk"})
+     fid = mk(gctx, "Emailed Before Estates", "emailedbefore.co.uk")
+     ok, why = send_gate(gctx, fid, "email")
+-    assert not ok and "sales@ Gmail" in why
++    assert not ok and "sales@ emailed emailedbefore.co.uk in the last 30 days" in why
++    # Ray (15 Dec): his own sales@ emails block only for the 30-day gap
++    old = mk(gctx, "Long Ago Estates", "longago.co.uk")
++    assert send_gate(gctx, old, "email") == (True, "ok")
+     assert gmail_seen_domain(gctx, "https://www.emailedbefore.co.uk/x") is True
+     assert gmail_seen_domain(gctx, "neverseen.co.uk") is False
+     assert ("select", '"[Gmail]/All Mail"', True) in calls          # read-only
+@@ -99,12 +103,12 @@ def test_gmail_seen_domain_blocks_first_send(gctx, monkeypatch):
+     clean = mk(gctx, "Clean Estates", "cleanestates.co.uk")
+     assert send_gate(gctx, clean, "email") == (True, "ok")
+     ev = gctx.db.all("SELECT data FROM events WHERE type='send_gate'")
+-    assert len(ev) == 2 and "pw" not in "".join(r["data"] for r in ev)
++    assert len(ev) == 3 and "pw" not in "".join(r["data"] for r in ev)
+ 
+ 
+ def test_gmail_check_followup_and_freemail(gctx, monkeypatch):
+     fake_imap(gctx, monkeypatch, sent_to={"mailedonce.co.uk", "manualbatch.co.uk"},
+-              received_from={"answered.co.uk", "bob@gmail.com"})
++              received_from={"answered.co.uk", "bob@gmail.com"}, human_from={"bob@gmail.com"})
+     a = mk(gctx, "Mailed Once Estates", "mailedonce.co.uk")
+     b = mk(gctx, "Answered Estates", "answered.co.uk")
+     c = mk(gctx, "Bob Estates", "bobestates.co.uk", email="bob@gmail.com")
