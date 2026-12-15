@@ -557,7 +557,7 @@ def at(day: int, h: int, mi: int = 0) -> datetime:
 def test_fortnight_end_to_end(sim, monkeypatch):
     ctx, db = sim, sim.db
     from leadbot import hygiene, portals, ray_sync, warm
-    from leadbot.facts import OPT_OUT_LINE
+    from leadbot.facts import OPT_OUT_LINE, SAFE_OPT_OUT
     from leadbot.finder import ch_bulk, osm
     from leadbot.finder.store import Store
     from leadbot.forms import submit as S
@@ -669,7 +669,7 @@ def test_fortnight_end_to_end(sim, monkeypatch):
     nov = posted["november-blocks.test"]
     assert nov.get("privacy") == "on" and "news" not in nov                  # consent ticked, marketing never
     osc = posted["oscar-blocks.test"]["message"]
-    assert len(osc) <= SHORTBOX and OPT_OUT_LINE in osc.replace("\r\n", "\n"), osc    # posted with CRLF
+    assert len(osc) <= SHORTBOX and (OPT_OUT_LINE in osc.replace("\r\n", "\n") or SAFE_OPT_OUT in osc.replace("\r\n", "\n")), osc    # posted with CRLF
     assert len(posted["alpha-blocks.test"]["message"]) > len(osc)            # the others got the full message
     q = db.one("SELECT m.status, m.blocked_reason FROM messages m JOIN firms f ON f.id=m.firm_id "
                "WHERE f.domain='quebec-blocks.test' AND m.channel='form' AND m.sent_at IS NOT NULL")

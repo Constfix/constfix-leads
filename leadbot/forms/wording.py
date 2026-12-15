@@ -1,0 +1,53 @@
+"""Plain wording for contact forms, so a genuine message doesn't look like an injection attempt to a website firewall
+(INV4, 15 Dec 403 case: Fast To Let and Bartram Lettings answered with LiteSpeed's 403 page on the form POST).
+
+Tested against the OWASP Core Rule Set (ModSecurity) rules that see form values (ARGS). At paranoia level 1 (the
+default) our messages were clean. At level 2+ EVERY message matched rule 942521 ("SQL authentication bypass":
+any ASCII apostrophe followed by a word, e.g. "I'm", "you'd", "London's") and 942511 at level 3 ('no thanks' in
+single quotes). Some also matched 932200 ("24/7", "'re ... /") and 942130 ("you like a" = SQL LIKE). One critical
+match is enough to block at the default anomaly threshold. After the changes below, no rule matches at any
+paranoia level (tests/test_wording_waf.py keeps the rule patterns that matched).
+
+This changes wording only: same facts, same ask, same opt-out. Nothing hides who we are, and the bot's identity,
+IP and browser are unchanged.
+"""
+from __future__ import annotations
+
+import re
+
+from ..facts import OPT_OUT_LINE, SAFE_OPT_OUT
+
+OPT_OUT_LINES = (OPT_OUT_LINE, SAFE_OPT_OUT)
+
+_CONTRACTIONS = (
+    (r"\bI'm\b", "I am"), (r"\bI've\b", "I have"), (r"\bI'll\b", "I will"), (r"\bI'd\b", "I would"),
+    (r"\b([Yy])ou'd\b", r"\1ou would"), (r"\b([Yy])ou're\b", r"\1ou are"), (r"\b([Yy])ou've\b", r"\1ou have"),
+    (r"\b([Yy])ou'll\b", r"\1ou will"), (r"\b([Ww])e're\b", r"\1e are"), (r"\b([Ww])e've\b", r"\1e have"),
+    (r"\b([Ww])e'll\b", r"\1e will"), (r"\b([Ww])e'd\b", r"\1e would"), (r"\b([Tt])hey're\b", r"\1hey are"),
+    (r"\b([Ii])t's\b", r"\1t is"), (r"\b([Tt])hat's\b", r"\1hat is"), (r"\b([Tt])here's\b", r"\1here is"),
+    (r"\b([Ww])on't\b", r"\1ill not"), (r"\b([Cc])an't\b", r"\1annot"), (r"\b([Dd])on't\b", r"\1o not"),
+    (r"\b([Dd])oesn't\b", r"\1oes not"), (r"\b([Dd])idn't\b", r"\1id not"), (r"\b([Ii])sn't\b", r"\1s not"),
+    (r"\b([Aa])ren't\b", r"\1re not"), (r"\b([Ww])asn't\b", r"\1as not"), (r"\b([Hh])aven't\b", r"\1ave not"),
+    (r"\b([Ss])houldn't\b", r"\1hould not"), (r"\b([Ww])ouldn't\b", r"\1ould not"), (r"\b([Cc])ouldn't\b", r"\1ould not"),
+    (r"\b([Ll])et's\b", r"\1et us"),
+)
+_PHRASES = (
+    (r"\b24/7\b", "round-the-clock"),
+    (r"\bWould you like (a|an) ", r"Would it help to have \1 "),
+    (r"\bwould you like (a|an) ", r"would it help to have \1 "),
+)
+
+
+def waf_safe(text: str) -> str:
+    """Our form message with contractions written out, no quote marks around 'no thanks', no '24/7' and remaining
+    apostrophes (possessives in a firm's own name or fact) as the typographic apostrophe."""
+    t = (text or "").replace(OPT_OUT_LINE, SAFE_OPT_OUT)
+    for a, b in _CONTRACTIONS + _PHRASES:
+        t = re.sub(a, b, t)
+    t = re.sub(r"(\w)'(\w)", "\\1\u2019\\2", t)          # Nestlet London's -> London’s
+    t = re.sub(r"'([^'\n]{1,40})'", "\u2018\\1\u2019", t)   # any 'quoted words' left -> typographic quotes
+    return t
+
+
+def has_opt_out(body: str | None) -> bool:
+    return any(x in (body or "") for x in OPT_OUT_LINES)

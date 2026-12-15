@@ -10,7 +10,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from .context import UK, build_context
-from .facts import OPT_OUT_LINE, SIGNATURE, identity_problem
+from .facts import OPT_OUT_LINE, SAFE_OPT_OUT, SIGNATURE, identity_problem
 
 COLD = ("first", "followup", "rotation", "prospect")
 
@@ -70,7 +70,7 @@ def run(ctx=None) -> list[tuple[str, str, str]]:
     bad = [r["id"] for r in allm if identity_problem(f"{r['subject'] or ''}\n{r['body'] or ''}")]
     add("6 no info@ / 020 8144 8113", not bad, f"{len(allm)} messages today; bad: {bad[:10]}")
     # 7 signature + opt-out on every cold email / form
-    nosig = [m["id"] for m in msgs if OPT_OUT_LINE not in (m["body"] or "")
+    nosig = [m["id"] for m in msgs if not any(x in (m["body"] or "") for x in (OPT_OUT_LINE, SAFE_OPT_OUT))
              or (m["channel"] == "email" and not (m["body"] or "").rstrip().endswith(SIGNATURE))]
     add("7 signature and opt-out", not nosig, f"missing on: {nosig[:10]}")
     # 8 nobody twice, nothing stuck half-sent
