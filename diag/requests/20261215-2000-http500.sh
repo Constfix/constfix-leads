@@ -1,0 +1,3 @@
+# Ray 23:56: "site's server refused it (HTTP 500)" at 19:55 UK - why
+sql: SELECT m.id, m.created_at, m.status, m.proof_level, substr(COALESCE(m.proof_text,''),1,140) pt, substr(COALESCE(m.proof_net,''),1,400) net, f.domain, f.form_url FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= date('now','-2 days') AND (m.proof_text LIKE '%HTTP 5%' OR m.proof_text LIKE '%HTTP 4%' OR m.blocked_reason LIKE '%HTTP%') ORDER BY m.id DESC LIMIT 40
+sql: SELECT substr(COALESCE(proof_text,''),1,60) why, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= date('now','-2 days') AND status='failed' GROUP BY why ORDER BY n DESC LIMIT 30
