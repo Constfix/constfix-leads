@@ -1,0 +1,176 @@
+== diag 20261216-0255-imp1-rejects at 2026-12-15T22:38:46Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN instr(source,':')>0 AND source NOT LIKE 'directory:%' THEN substr(source,1,instr(source,':')-1) ELSE COALESCE(source,'-') END AS src, substr(COALESCE(reject_reason,'-'),1,70) AS reason, COUNT(*) AS n FROM firms WHERE status='rejected' AND created_at >= datetime('now','-3 days') GROUP BY src, reason ORDER BY n DESC LIMIT 60
+src	reason	n
+ch_bulk	no target segment fit (site doesn't show a target type)	309
+companies_house	no target segment fit (site doesn't show a target type)	214
+forms_used	not confirmed corporate (PECR)	185
+ch_bulk	not confirmed corporate (PECR)	148
+forms_used	site unreachable or blocks bots (blocked)	125
+companies_house	not confirmed corporate (PECR)	49
+directory:lca	no target segment fit (site doesn't show a target type)	42
+forms_used	no target segment fit (site doesn't show a target type)	41
+forms_used	site unreachable or blocks bots (ConnectError)	41
+forms_used	area unknown	35
+forms_used	site unreachable or blocks bots (ConnectTimeout)	35
+ch_bulk	no usable form without CAPTCHA, no email	26
+directory:tpi	outside area (London and the towns within about an hour of it)	26
+ch_bulk	not a firm type that hires contractors (property sourcing / investment	17
+brave	segment 'sellers' is switched off	16
+forms_used	outside area (London and the towns within about an hour of it)	16
+directory:lca	outside area (London and the towns within about an hour of it)	15
+forms_used	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser,	15
+companies_house	no usable form without CAPTCHA, no email	14
+directory:lca	site unreachable or blocks bots (blocked)	14
+companies_house	not a firm type that hires contractors (property sourcing / investment	13
+brave	not confirmed corporate (PECR)	12
+ch_bulk	repair contractor that competes with us	11
+ch_bulk	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser,	10
+forms_used	council / large housing association: supplier portal only, listed for 	10
+award	no target segment fit (site doesn't show a target type)	8
+directory:tpi	site unreachable or blocks bots (ConnectError)	8
+osm	site unreachable or blocks bots (blocked)	8
+brave	site unreachable or blocks bots (blocked)	7
+ch_bulk	sole trader / ordinary partnership (PECR)	7
+companies_house	repair contractor that competes with us	7
+brave	no target segment fit (site doesn't show a target type)	6
+ch_bulk	not a firm type that hires contractors (inventory clerk / referencing 	6
+ch_bulk	segment 'sellers' is switched off	6
+companies_house	outside area (London and the towns within about an hour of it)	6
+directory:tpi	site unreachable or blocks bots (blocked)	6
+directory:tpo	site unreachable or blocks bots (blocked)	6
+ch_bulk	council / large housing association: supplier portal only, listed for 	5
+directory:lca	repair contractor that competes with us	5
+brave	outside area (London and the towns within about an hour of it)	4
+companies_house	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser,	4
+companies_house	site unreachable or blocks bots (blocked)	4
+directory:tpo	site unreachable or blocks bots (ConnectError)	4
+forms_used	no usable form without CAPTCHA, no email	4
+forms_used	sole trader / ordinary partnership (PECR)	4
+brave	area unknown	3
+brave	repair contractor that competes with us	3
+brave	site unreachable or blocks bots (ConnectTimeout)	3
+ch_bulk	parked or for-sale website	3
+ch_bulk	phone number on do-not-contact / already-messaged list	3
+companies_house	not a firm type that hires contractors (inventory clerk / referencing 	3
+companies_house	segment 'sellers' is switched off	3
+companies_house	site unreachable or blocks bots (robots.txt disallows)	3
+directory:fia	site unreachable or blocks bots (ConnectError)	3
+directory:ipla	not confirmed corporate (PECR)	3
+directory:lca	big chain ('19 offices')	3
+directory:rics	site unreachable or blocks bots (blocked)	3
+directory:tpi	not confirmed corporate (PECR)	3
+directory:tpo	no target segment fit (site doesn't show a target type)	3
+forms_used	not a firm type that hires contractors (inventory clerk / referencing 	3
+(60 row(s))
+
+$ sql: SELECT substr(COALESCE(reject_reason,'-'),1,90) AS reason, COUNT(*) AS n FROM firms WHERE status='rejected' AND checked_at >= datetime('now','-2 days') GROUP BY reason ORDER BY n DESC LIMIT 40
+reason	n
+no target segment fit (site doesn't show a target type)	631
+not confirmed corporate (PECR)	407
+site unreachable or blocks bots (blocked)	176
+outside area (London and the towns within about an hour of it)	68
+site unreachable or blocks bots (ConnectError)	58
+no usable form without CAPTCHA, no email	45
+site unreachable or blocks bots (ConnectTimeout)	40
+area unknown	39
+not a firm type that hires contractors (property sourcing / investment deals)	32
+repair contractor that competes with us	27
+segment 'sellers' is switched off	25
+council / large housing association: supplier portal only, listed for Ray	20
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)	19
+not a firm type that hires contractors (inventory clerk / referencing / relocation)	14
+sole trader / ordinary partnership (PECR)	12
+site unreachable or blocks bots (robots.txt disallows)	5
+parked or for-sale website	5
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, turnstile)	5
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha)	5
+phone number on do-not-contact / already-messaged list	4
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, recaptcha)	4
+big chain ('19 offices')	4
+site unreachable or blocks bots (HTTP 500)	3
+site unreachable or blocks bots (HTTP 404)	3
+suppressed name 'synergy' (exclude/DNC/client list)	2
+not a firm type that hires contractors (sales-only estate agent)	2
+not a firm type that hires contractors (mortgage broker / conveyancer)	2
+no usable form without CAPTCHA, no email (only a valuation form)	2
+no usable form without CAPTCHA, no email (only a repair form)	2
+group-owned ('part of the Frankham Group')	2
+contractor network: registrations only (never a sales lead)	2
+suppressed name 'xl property' (exclude/DNC/client list)	1
+suppressed name 'vestra' (exclude/DNC/client list)	1
+suppressed name 'st pancras almshouses' (exclude/DNC/client list)	1
+suppressed name 'snow white property management' (exclude/DNC/client list)	1
+suppressed name 'sequence' (exclude/DNC/client list)	1
+suppressed name 's.h. properties' (exclude/DNC/client list)	1
+suppressed name 'rhw' (exclude/DNC/client list)	1
+suppressed name 'rent my block' (exclude/DNC/client list)	1
+suppressed name 'quadris' (exclude/DNC/client list)	1
+(40 row(s))
+
+$ sql: SELECT id, source, substr(name,1,45) AS name, domain, substr(reject_reason,1,110) AS reason FROM firms WHERE status='rejected' AND checked_at >= datetime('now','-2 days') AND reject_reason LIKE 'no target segment%' ORDER BY RANDOM() LIMIT 15
+id	source	name	domain	reason
+1432	ch_bulk	RBW ESTATES LIMITED	rbwestates.co.uk	no target segment fit (site doesn't show a target type)
+1347	ch_bulk	GREATGLEN ESTATES LTD	greatglenestates.co.uk	no target segment fit (site doesn't show a target type)
+1950	ch_bulk	WOOTTON EDGE BARNS LTD	woottonedgebarns.com	no target segment fit (site doesn't show a target type)
+3006	companies_house	BEST NEST HOMES LTD	bestnesthomes.com	no target segment fit (site doesn't show a target type)
+1418	ch_bulk	BEECHMOUNT ESTATES LTD	beechmountestates.co.uk	no target segment fit (site doesn't show a target type)
+2012	ch_bulk	REAL CREDO LTD	realcredo.com	no target segment fit (site doesn't show a target type)
+1480	companies_house	PARC ESTATES LTD	parcestates.com	no target segment fit (site doesn't show a target type)
+2850	member_list:arco	Auriens Group	auriens.com	no target segment fit (site doesn't show a target type)
+1656	companies_house	NESTCARER PROPERTY LIMITED	nestcarer.com	no target segment fit (site doesn't show a target type)
+1248	companies_house	JENSCO LTD	jensco.com	no target segment fit (site doesn't show a target type)
+1244	companies_house	AGH SERVICES LTD	aghservices.com	no target segment fit (site doesn't show a target type)
+1960	directory:lca	H2O Environmental Services Ltd	h2oenvironmental.co.uk	no target segment fit (site doesn't show a target type)
+1266	companies_house	DREAMS DELIGHT LTD	dreamsdelight.co.uk	no target segment fit (site doesn't show a target type)
+2579	companies_house	FELIX REALTY LIMITED	felixrealty.com	no target segment fit (site doesn't show a target type)
+2912	ch_bulk	NIMBUS (AEROPARK) MANAGEMENT LIMITED	nimbusaeropark.co.uk	no target segment fit (site doesn't show a target type)
+(15 row(s))
+
+$ sql: SELECT id, source, substr(name,1,45) AS name, domain, substr(reject_reason,1,110) AS reason FROM firms WHERE status='rejected' AND checked_at >= datetime('now','-2 days') AND (reject_reason LIKE 'not confirmed corporate%' OR reject_reason LIKE '%PECR%') ORDER BY RANDOM() LIMIT 15
+id	source	name	domain	reason
+794	forms_used	Homes & Co	homesandco.com	not confirmed corporate (PECR)
+678	forms_used	Wiser Safety	wisersafety.co.uk	sole trader / ordinary partnership (PECR)
+1221	companies_house	ARCHMARK ABODES LIMITED	archmarkabodes.co.uk	not confirmed corporate (PECR)
+2468	ch_bulk	HMO SUPPORT HOUSING LIMITED	hmosupporthousing.co.uk	not confirmed corporate (PECR)
+2806	ch_bulk	COHABIT HOMES LTD	cohabithomes.co.uk	sole trader / ordinary partnership (PECR)
+264	forms_used	Homecare Estates	homecareestates.co.uk	not confirmed corporate (PECR)
+1020	forms_used	Link Up Properties	linkprop.co.uk	not confirmed corporate (PECR)
+493	forms_used	Berkshire Fire Safety	berkshirefiresafety.co.uk	not confirmed corporate (PECR)
+2103	ch_bulk	HALLAM SAFETY SOLUTIONS LIMITED	hallamsafetysolutions.co.uk	not confirmed corporate (PECR)
+611	forms_used	Mercer Taylor	mercertaylor.co.uk	sole trader / ordinary partnership (PECR)
+1750	companies_house	IDEAL LETTING HOMES LTD	ideallettinghomes.co.uk	not confirmed corporate (PECR)
+2456	ch_bulk	WHITMORE RESIDENTIAL LTD	whitmoreresidential.co.uk	not confirmed corporate (PECR)
+1646	ch_bulk	BLONDEHOUSE ESTATES LTD	blondehouse.co.uk	not confirmed corporate (PECR)
+2471	directory:tpo	Simon Clarke Letting Agents	simonclarke.co.uk	not confirmed corporate (PECR)
+637	forms_used	Ryletts Residential	ryletts.com	not confirmed corporate (PECR)
+(15 row(s))
+
+$ sql: SELECT id, source, substr(name,1,45) AS name, domain, substr(reject_reason,1,110) AS reason FROM firms WHERE status='rejected' AND checked_at >= datetime('now','-2 days') AND reject_reason NOT LIKE 'no target segment%' AND reject_reason NOT LIKE 'not confirmed corporate%' AND reject_reason NOT LIKE 'outside area%' AND reject_reason NOT LIKE '%CAPTCHA%' ORDER BY RANDOM() LIMIT 25
+id	source	name	domain	reason
+484	forms_used	Baily Garner	bailygarner.co.uk	site unreachable or blocks bots (blocked)
+707	forms_used	BlockPrime Property Management	blockprimepm.co.uk	site unreachable or blocks bots (blocked)
+2062	directory:tpo	AJAX Property Lettings	ajaxpropertymanagement.co.uk	sole trader / ordinary partnership (PECR)
+711	forms_used	bpha	bpha.org.uk	council / large housing association: supplier portal only, listed for Ray
+626	forms_used	Property World	propertyworlduk.net	site unreachable or blocks bots (ConnectTimeout)
+651	forms_used	Spencer James	spencer-james.co.uk	site unreachable or blocks bots (blocked)
+1051	forms_used	Preferred Management Solutions (Preferred)	wearepreferred.co.uk	suppressed name 'preferred management solutions' (exclude/DNC/client list)
+2547	companies_house	AWC PROPERTY PARTNERS LIMITED	awcpropertypartners.co.uk	not a firm type that hires contractors (property sourcing / investment deals)
+771	forms_used	Great Portland Property Group	gppmgroup.co.uk	area unknown
+1451	directory:tpi	Janeteva Estate Management	janeteva.co.uk	site unreachable or blocks bots (ConnectError)
+520	forms_used	CityZen Properties	cityzenproperties.co.uk	group-owned ('part of the CityZEN Property Group')
+2148	ch_bulk	KENSHILL LTD	kenshill.com	repair contractor that competes with us
+2832	directory:rics	Marc Newton Associates (London) Limited	mnasurveyors.co.uk	site unreachable or blocks bots (HTTP 500)
+13	brave	Stylish Bathroom Refurbishment Redbridge	cgbathroomslimited.co.uk	segment 'sellers' is switched off
+45	brave	EC Residential	ecresidential.co.uk	area unknown
+701	forms_used	B3Living	b3living.org.uk	suppressed domain b3living.org.uk (exclude/DNC list)
+725	forms_used	Collier Stevens	collier-stevens.co.uk	site unreachable or blocks bots (blocked)
+59	brave	360properties	360properties.co.uk	site unreachable or blocks bots (HTTP 404)
+767	forms_used	Goodwood Fire Safety	goodwoodfiresafety.co.uk	area unknown
+2502	ch_bulk	ALMERO STUDENT LIMITED	almerostudent.com	group-owned ('part of Steyn Group')
+67	brave	London Bathroom Company Waltham Forest Bathro	londonbathroomcompany.com	segment 'sellers' is switched off
+948	forms_used	Ashmore and Co	ashmoreestates.com	site unreachable or blocks bots (ConnectError)
+603	forms_used	London Flats Insurance (Residentsline Ltd)	londonflatsinsurance.co.uk	site unreachable or blocks bots (blocked)
+1154	forms_used	LJF Lettings	ljflettings.uk	area unknown
+1100	forms_used	Beecroft Sons & Nicholson	beecrofts.org	group-owned ('part of the Beecroft Group')
+(25 row(s))

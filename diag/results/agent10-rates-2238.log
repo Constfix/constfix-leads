@@ -1,0 +1,68 @@
+== diag agent10-rates-2238 at 2026-12-15T22:38:46Z (server time UTC) ==
+
+$ version
+release-20261215-2235 01a74eb44388
+
+$ sql: SELECT COALESCE(provider,'(none)') AS tool, COUNT(*) AS tried, SUM(track_state='accepted') AS accepted, SUM(track_state='rejected') AS rejected, SUM(track_state IN ('unknown','no_effect')) AS unclear, SUM(status='failed') AS failed FROM messages WHERE channel='form' AND COALESCE(variant,'') NOT IN ('assist','by_hand') AND created_at >= datetime('now','-3 days') AND track_state IS NOT NULL AND track_state NOT IN ('skipped') GROUP BY tool ORDER BY tried DESC LIMIT 30
+tool	tried	accepted	rejected	unclear	failed
+(none)	229	109	47	30	77
+Contact Form 7	30	20	10	0	10
+Elementor	17	16	1	0	1
+WordPress (other plugin)	12	11	0	0	0
+WPForms	6	6	0	0	0
+Formspree	4	4	0	0	0
+Fluent Forms	4	4	0	0	0
+Ninja Forms	3	3	0	0	0
+Squarespace	1	1	0	0	0
+Jotform	1	1	0	0	0
+HubSpot	1	1	0	0	0
+Formstack	1	1	0	0	0
+(12 row(s))
+
+$ sql: SELECT track_state, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= datetime('now','-3 days') GROUP BY track_state ORDER BY n DESC
+track_state	n
+accepted	177
+rejected	58
+None	37
+no_effect	27
+attempted	21
+submitted	20
+skipped	17
+populated	3
+unknown	3
+(9 row(s))
+
+$ sql: SELECT substr(COALESCE(blocked_reason, proof_text, ''),1,70) AS why, COUNT(*) n FROM messages WHERE channel='form' AND status='failed' AND created_at >= datetime('now','-1 days') GROUP BY why ORDER BY n DESC LIMIT 25
+why	n
+no confirmation and the form is unchanged	27
+error or validation message: 'Verification Please confirm you're human	12
+the site's server refused it (Contact Form 7, HTTP 403)	5
+error or validation message	5
+the site's server refused it (HTTP 403)	4
+the site's own email is broken – they never got it (Contact Form 7: ma	4
+error or validation message: 'Please select an interest'	3
+the site's server refused it (HTTP 500)	2
+no confirmation and the form is unchanged (the Send button went grey a	2
+the site's server refused it (HTTP 409)	1
+the site's server refused it (HTTP 404)	1
+the site's server refused it (Contact Form 7, HTTP 404)	1
+the site said no: 'user.email or user.mobile is required'	1
+the site said no: 'Sorry, your request could not be sent. Please email	1
+the site said no: 'Something went wrong.'	1
+the site said no: 'Email sending is not configured.'	1
+the site said no (Elementor: 'Your submission failed because of a serv	1
+the Send button stayed greyed out – their form didn't accept our entri	1
+no confirmation and the form is unchanged; left empty: Leave this fiel	1
+form service refused it (HTTP 403)	1
+error shown: gravity:There was a problem with your submission. Please 	1
+error shown: generic:Something went wrong. Please try again or email u	1
+error shown: generic:Message could not be sent. Error: SMTP Error: Cou	1
+error shown: generic:Error! There was an error sending your message. S	1
+error shown: generic:Email configuration is incomplete. Please contact	1
+(25 row(s))
+
+$ sql: SELECT CASE WHEN form_notes LIKE '%wix%' THEN 'wix' WHEN form_notes LIKE '%squarespace%' THEN 'squarespace' WHEN form_notes LIKE '%wpcf7%' OR form_notes LIKE '%contact-form-7%' THEN 'cf7' WHEN form_notes LIKE '%elementor%' THEN 'elementor' ELSE 'other' END AS kind, COUNT(*) n FROM firms WHERE status='verified' AND channel='form' GROUP BY kind
+kind	n
+elementor	1
+other	279
+(2 row(s))
