@@ -61,7 +61,9 @@ def test_feed_and_counters(ctx):
     ids = seed(ctx)
     d = live.live(data.connect_ro(ctx.settings.db_path), limits(ctx), NOW, False, ctx.settings.data_dir)
     c = d["counters"]
-    assert (c["forms"], c["forms_target"], c["emails"], c["emails_cap"]) == (3, 500, 1, 50)   # sent + unconfirmed
+    cap = limits(ctx)["email"]["sales_mailbox"]["per_weekday"][NOW.weekday()]     # Ray 16 Dec: 80 a weekday
+    assert (c["forms"], c["forms_target"], c["emails"], c["emails_cap"]) == (3, 500, 1, cap)   # sent + unconfirmed
+    assert c["email_window"] == "08:00–12:00" and c["email_window_open"] is False       # 15:00: emails done for today
     assert c["window_open"] is True and c["window"] == "08:00–17:30"
     items = d["items"]
     texts = [i["text"] for i in items]

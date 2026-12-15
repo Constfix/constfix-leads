@@ -525,7 +525,7 @@ function vLive() {
   const c = LV.counters;
   let h = `<div class="grid">` +
     card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${+c.forms}</span><span class="sub">/ ${+c.forms_target}</span></div>${bar(c.forms, c.forms_target, "sent")}${c.dry_run ? "" : `<div class="sub">✅ ${+c.forms_confirmed} · 🟡 ${+c.forms_unconfirmed} · ❌ ${+c.forms_failed}</div>`}`) +
-    card("Emails today", `<div class="counter"><span class="big">${+c.emails}</span><span class="sub">/ ${+c.emails_cap}</span></div>${bar(c.emails, c.emails_cap, "new")}`) + `</div>`;
+    card("Emails today", `<div class="counter"><span class="big">${+c.emails}</span><span class="sub">/ ${+c.emails_cap}</span></div>${bar(c.emails, c.emails_cap, "new")}${c.email_window ? `<div class="sub">Emails go out ${esc(c.email_window)} on weekdays${c.email_window_open ? " (sending now)" : ""}</div>` : ""}${c.big_managers_email ? `<div class="sub">${+c.big_managers_email} big block managers (20+ blocks) in the email lane</div>` : ""}`) + `</div>`;
   h += `<div class="sub" style="margin:0 2px">${c.window_open ? `<span class="live-dot"></span>Sending now (${esc(c.window)})` : `Sending window ${esc(c.window)}: closed now`} · updated ${esc(LV.generated)} · refreshes every 15 s</div>`;
   const items = (LV.items || []).map(i => `<li class="${i.grey ? "grey" : ""}"><span class="tm">${esc(i.time)}</span><span class="ic">${esc(i.icon)}</span>
       <span class="tx">${i.site ? link(i.site, i.text) : `<b>${esc(i.text)}</b>`}${i.sub ? `<div class="sub">${esc(i.sub)}</div>` : ""}</span>

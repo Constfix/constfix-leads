@@ -267,6 +267,7 @@ EMAIL_VARIANT_NAMES = {
     "Claims · 24/7 + your brand", "email-white_label_install_support-1": "Back-up · under your brand",
     "email-white_label_install_support-2": "Back-up · busy weeks", "email-white_label_install_support-3":
     "Back-up · jobs you can't fit in",
+    "email-big-1": "Big block managers · approved contractor (Ray's email)",
 }
 # 2-week rotation (forms): honest second-and-later notes. '{when}' is the true time since our last form.
 ROTATION_VARIANTS: dict[str, tuple[str, str]] = {
@@ -731,6 +732,48 @@ def rotation_body(ctx, firm, first: str | None, channel: str = "form") -> tuple[
     return rotation_pick(ctx, firm, first, when)
 
 
+# ---- big block managers by email (IMP4, Ray 16 Dec 03:12-03:14: "the ones controlling that many blocks ... a
+# professional email with a good signature"). Firms managing 20+ blocks (checker/big_managers.py) get this first email
+# from sales@ instead of forms. MEMORY facts only: managing agents across London + the hour around it, services list,
+# 24/7 emergency call-out, same price evenings / weekends / bank holidays, SafeContractor + CHAS, fully insured,
+# 12-month warranty. No price, no links, no attachments; the full email SIGNATURE (facts.SIGNATURE).
+BIG_MANAGER_VARIANTS: dict[str, tuple[str, str]] = {
+    "email-big-1": (
+        "I'm Ray, Manager at ConstFix Ltd, a London repairs and maintenance contractor working with managing agents "
+        "across London and the towns within about an hour of it.",
+        "We handle leaks and escape of water, damp and mould, drainage, doors and locks, electrics and fire doors, "
+        "with a 24/7 emergency call-out and no extra charge for evenings, weekends or bank holidays. We're "
+        "SafeContractor and CHAS accredited, fully insured, and every job comes with a 12-month warranty. Could we be "
+        "added to your approved contractor list for the blocks you manage? I'm happy to send our insurance and "
+        "accreditation documents."),
+}
+BIG_MANAGER_SUBJECTS = {"bm-A": "Repairs contractor for your blocks",
+                        "bm-B": "Approved contractor enquiry – ConstFix Ltd"}
+
+
+def _is_big_manager(ctx, firm) -> bool:
+    try:
+        from leadbot.checker.big_managers import is_big
+        return is_big(ctx, firm) and (firm["channel"] or "") == "email"
+    except Exception:          # noqa: BLE001 - no column yet: not a big manager
+        return False
+
+
+def big_manager_first(ctx, first: str | None) -> tuple[str, str]:
+    """(body variant label, body) of the big block managers' first email (balanced on messages.body_variant)."""
+    label = pick_variant(ctx, list(BIG_MANAGER_VARIANTS), column="body_variant",
+                         weights_key=("email", "body_variant_weights"))
+    p1, p2 = BIG_MANAGER_VARIANTS[label]
+    return label, _fit(first, p1, p2, "email")
+
+
+def pick_big_subject(ctx) -> tuple[str, str]:
+    """A/B between Ray's two big-manager subjects: the one with fewer messages so far (balanced, deterministic)."""
+    counts = {k: ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE variant=?", (k,), 0) for k in BIG_MANAGER_SUBJECTS}
+    label = min(sorted(BIG_MANAGER_SUBJECTS), key=lambda k: counts[k])
+    return label, BIG_MANAGER_SUBJECTS[label]
+
+
 def pick_subject(ctx, firm) -> tuple[str, str]:
     """A/B subject: the variant with fewer messages so far (balanced, deterministic)."""
     variants = ctx.tunables.get("email", "subject_variants", default=None) or {"A": "Repairs contractor for {firm}"}
@@ -761,7 +804,8 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
     max_words = int(ctx.limits.get("email", "max_body_words", default=120))
     problems: list[str] = []
     variant = body_variant = None
-    nofact = kind == "first" and is_fact_fallback(ctx, firm)      # verified with no quotable fact (agent 13)
+    big = kind == "first" and channel == "email" and _is_big_manager(ctx, firm)   # IMP4: Ray's big-manager email
+    nofact = kind == "first" and (big or is_fact_fallback(ctx, firm))   # verified with no quotable fact (agent 13)
     if kind == "apology":
         body = compose(first, [APOLOGY], channel, opt_out=False)
         subj = subject or "Sorry for the unwanted email"
@@ -793,11 +837,14 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
                 variant, body = form_first(ctx, firm, first, nofact=nofact)
                 subj = subject or form_subject(ctx)       # IMP2c: the text the form's Subject box really gets
             else:
-                body_variant, body = email_first(ctx, firm, first, max_words, nofact=nofact)
+                if big:
+                    body_variant, body = big_manager_first(ctx, first)
+                else:
+                    body_variant, body = email_first(ctx, firm, first, max_words, nofact=nofact)
                 if subject:
                     subj = subject
                 else:
-                    variant, subj = pick_subject(ctx, firm)
+                    variant, subj = pick_big_subject(ctx) if big else pick_subject(ctx, firm)
         if channel == "form":
             check = check_form_message(body)
             problems += [p for p in check_text("", subj, require_signature=False, require_opt_out=False,

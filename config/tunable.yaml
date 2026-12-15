@@ -127,7 +127,8 @@ email:
   subject_variants:
     A: "Repairs contractor for {firm}"
     B: "{firm} - repairs and maintenance cover"
-  send_hours_weights: {8: 1, 9: 2, 10: 2, 11: 2, 12: 1, 13: 1, 14: 2, 15: 2, 16: 1, 17: 0.5}
+  # IMP4 (Ray 16 Dec 03:14): cold email only 08:00-12:00, spread evenly over those 4 hours
+  send_hours_weights: {8: 1, 9: 1, 10: 1, 11: 1, 12: 1, 13: 1, 14: 1, 15: 1, 16: 1, 17: 0.5}
 
 forms:
   per_day: 250        # Ray 15 Dec; limits.yaml forms.start_per_day/hard_cap still rule

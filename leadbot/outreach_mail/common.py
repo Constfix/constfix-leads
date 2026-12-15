@@ -52,8 +52,14 @@ def _hm(s: str) -> int:
     return int(h) * 60 + int(m)
 
 
+def window_cfg(ctx) -> dict:
+    """The cold-email window: email.cold_window (Ray 16 Dec 03:14: 08:00-12:00 weekdays), else send_window."""
+    w = ctx.limits.get("email", "cold_window", default=None) or ctx.limits.get("send_window", default={}) or {}
+    return dict(w)
+
+
 def window(ctx) -> tuple[list[int], int, int]:
-    w = ctx.limits.get("send_window", default={}) or {}
+    w = window_cfg(ctx)
     return list(w.get("days", (0, 1, 2, 3, 4))), _hm(w.get("start", "08:00")), _hm(w.get("end", "17:30"))
 
 

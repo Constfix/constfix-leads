@@ -270,12 +270,25 @@ def _check(ctx, firm, ev: dict) -> dict:
         channel = "assist"
     else:
         raise Reject(no_channel_reason(notes))
+    big = {}
+    try:                # IMP4 (Ray 16 Dec 03:12): firms managing 20+ blocks get a professional email, not forms
+        from . import big_managers
+        channel, n_blocks, why_big = big_managers.route(ctx, firm, (site.text or "") + " " + (site.strong or ""),
+                                                        channel, sendable, domain)
+        if n_blocks:
+            big = {"big_blocks": n_blocks}
+            ev["blocks"] = {"n": n_blocks, "why": why_big}
+            if channel == "email" and n_blocks >= big_managers.min_blocks(ctx):
+                ev["big_manager"] = why_big
+    except Exception as e:      # noqa: BLE001 - routing is extra, never stops a check
+        ev["big_manager_error"] = type(e).__name__
     seg_cfg = ctx.tunables.get("segments", segment, default={}) or {}
     evidence = min(1.0, 0.6 + (0.2 if corp["strong"] else 0) + (0.1 if any(not c["is_generic"] for c in sendable) else 0)
                    + (0.1 if any(c["verify_status"] == "good" for c in sendable) else 0))
     pot = _potential(ctx, firm, site, ev)          # IMP2d (Ray 16 Dec): per-lead job potential + its reasons
     return {
         **pot,
+        **big,
         "segment": segment, "firm_type": firm_type, "area": firm["area"] or place or (best_pc or "").split(" ")[0] or None,
         "postcode": firm["postcode"] or best_pc, "company_no": corp["company_no"], "company_type": corp["company_type"],
         "company_status": corp["company_status"], "is_corporate": 1,

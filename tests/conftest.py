@@ -25,6 +25,7 @@ import pytest as _pytest_replies
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "replies_on: run with REPLIES_TO_LEADS=True (switched-off reply code)")
+    config.addinivalue_line("markers", "email_live: run with Ray's 16 Dec email settings (08:00-12:00, 80-200/day)")
     config.addinivalue_line("markers", "pro_messages: run with Ray's live first-message set (forms.message_set pro)")
     config.addinivalue_line("markers", "quotes_off: run with the live setting contact_rules.firm_quotes false")
     config.addinivalue_line("markers", "dwell_on: keep the forms dwell time (forms.min_dwell_seconds) switched on")
@@ -90,4 +91,33 @@ def _dwell_switch(request, monkeypatch):
 def _no_crtsh(monkeypatch):
     from leadbot.finder import ctlog as _ct
     monkeypatch.setattr(_ct, "_http_get", lambda ctx, url: (0, "", "no network in tests"))
+    yield
+
+
+# IMP4 (Ray 16 Dec 03:12-03:14): cold email now runs 08:00-12:00 on weekdays (email.cold_window), sales@ starts at
+# 80/day (+10 after 2 healthy days, max 200) and the per-mailbox gap floor is 60 s. The older email tests were written
+# for the 15 Dec settings (send_window 08:00-17:30, 50/day +5 after 3 healthy days, max 70, 300 s floor), so they run
+# with those values unless marked email_live (tests/test_big_managers.py covers the live settings).
+_OLD_EMAIL = {("email", "cold_window"): None,
+              ("email", "sales_mailbox", "per_weekday"): {0: 50, 1: 50, 2: 50, 3: 50, 4: 50, 5: 0, 6: 0},
+              ("email", "sales_mailbox", "ramp_step"): 5,
+              ("email", "sales_mailbox", "max_per_day"): 70,
+              ("email", "big_manager_min_blocks"): 10 ** 9}          # big block managers stay on forms here
+_USE_DEFAULT = (("email", "min_seconds_between"), ("email", "sales_mailbox", "healthy_days_before_raise"))
+
+
+@_pytest_replies.fixture(autouse=True)
+def _email_settings_switch(request, monkeypatch):
+    if not request.node.get_closest_marker("email_live"):
+        from leadbot.limits import Limits
+        real = Limits.get
+
+        def get(self, *keys, default=None):
+            if keys in _OLD_EMAIL:
+                v = _OLD_EMAIL[keys]
+                return default if v is None else v
+            if keys in _USE_DEFAULT:
+                return default
+            return real(self, *keys, default=default)
+        monkeypatch.setattr(Limits, "get", get)
     yield

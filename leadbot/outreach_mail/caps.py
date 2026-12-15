@@ -152,6 +152,8 @@ def advance(ctx, r: dict, h: dict, day: date, placement_bad: int = 0) -> dict:
     if r["state"] == "stopped" or (not h["sent"] and not h["bounces"]):
         return r
     n = _o(ctx, "healthy_days_before_raise", 3)
+    if r["kind"] != "outreach":     # IMP4 (Ray 16 Dec): sales@ ramps after its own streak (2 healthy days)
+        n = int(_e(ctx, "sales_mailbox", "healthy_days_before_raise", default=n) or n)
     if h["bounces"] >= int(_e(ctx, "health", "bounces_per_day_halve", default=2)):
         r.update(state="halved", healthy_streak=0, reason=f"{h['bounces']} bounces on {day}")
     elif h["bounces"] or h["complaints"] or h["spam_blocks"] or h["blocklisted"] or placement_bad:

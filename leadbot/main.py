@@ -29,6 +29,13 @@ def _in_window(ctx) -> bool:
     return now.weekday() in days and start <= now.strftime("%H:%M") <= end
 
 
+def _in_email_window(ctx) -> bool:
+    """Cold email (job 'send', 'prospects'): email.cold_window, Mon-Fri 08:00-12:00 since Ray's 16 Dec 03:14 message;
+    else send_window. The sender checks it again before every email."""
+    from .outreach_mail.common import in_window
+    return in_window(ctx)
+
+
 def _in_forms_window(ctx) -> bool:
     """The forms lane's own window (forms.window: 24/7 since Ray's 15 Dec 17:40 message; else send_window).
     submit_due_forms checks it again (plus bank holidays, pause) before every form."""
@@ -183,6 +190,15 @@ def job_check(ctx, workers: int = CHECK_WORKERS):
 def job_send(ctx):
     from .outreach_mail import send_due
     send_due(ctx)
+
+
+def job_big_managers(ctx):
+    """IMP4 (Ray 16 Dec 03:12): verified form-lane firms managing 20+ blocks move to the email lane."""
+    from .checker.big_managers import sweep
+    res = sweep(ctx)
+    if res.get("moved"):
+        log.info("big block managers: %s moved to the email lane (%s without an address)", res["moved"],
+                 res["no_address"])
 
 
 def job_prospects(ctx):
@@ -491,8 +507,9 @@ def jobs(ctx=None) -> list[Job]:
         Job("awards", job_awards, at="07:40", lane="find"),
         Job("check", job_check, every=timedelta(minutes=1), lane="check"),
         Job("recheck", job_recheck, every=timedelta(hours=1), lane="check"),
-        Job("send", job_send, every=timedelta(minutes=2), when=_in_window),
-        Job("prospects", job_prospects, every=timedelta(minutes=15), when=_in_window),
+        Job("send", job_send, every=timedelta(minutes=1), when=_in_email_window),
+        Job("prospects", job_prospects, every=timedelta(minutes=15), when=_in_email_window),
+        Job("big_managers", job_big_managers, every=timedelta(minutes=30), lane="find"),
         Job("forms", job_forms, every=timedelta(minutes=1), when=_in_forms_window, lane="forms"),
         Job("tracking", job_tracking, every=timedelta(minutes=15), pausable=False),
         Job("ack_rates", job_ack_rates, at="06:50", pausable=False),
@@ -541,7 +558,7 @@ PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
              "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "tools.failure_report",
-             "ai_guard")
+             "ai_guard", "checker.big_managers")
 
 
 def _preimport() -> None:

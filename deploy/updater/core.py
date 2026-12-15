@@ -234,6 +234,7 @@ MODULES: dict[str, dict] = {
     "tools.failure_report": {"pos": set(), "flags": {"--hours": _int(1, 168), "--top": _int(1, 30)}},
     # IMP3: read-only - AI spend this month, pace, the date the monthly cap would run out, spend by purpose
     "ai_guard": {"pos": set(), "flags": {"--report": None}},
+    "checker.big_managers": {"pos": set(), "flags": {"--report": None}},   # IMP4: big block managers (read-only)
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")

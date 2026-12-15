@@ -80,7 +80,8 @@ def run(ctx=None) -> list[tuple[str, str, str]]:
     stuck = db.scalar("SELECT COUNT(*) FROM messages WHERE status='sending' AND sent_at<=datetime('now','-10 minutes')")
     add("8 no double sends", not dup and not stuck, f"firms twice today: {sorted(dup)[:10]}; stuck 'sending': {stuck}")
     # 9 emails only inside send_window; forms inside forms.window (Ray 15 Dec: forms 24/7)
-    ewin = ctx.limits.get("send_window", default={}) or {}
+    from .outreach_mail.common import window_cfg            # IMP4: email.cold_window (Ray 16 Dec: 08:00-12:00)
+    ewin = window_cfg(ctx)
     fwin = ctx.limits.get("forms", "window", default=None) or ewin
 
     def _out(m, t) -> bool:

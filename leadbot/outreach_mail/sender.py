@@ -109,6 +109,7 @@ def candidates(ctx, limit: int) -> list[tuple[int, str]]:
         "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.contacted_on>? OR h.replied=1)) "
         f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.status IN ({ph})) "
         f"AND {not_blocked_today} ORDER BY f.score DESC LIMIT ?", (cutoff_day, *st, day0, limit))
+    big = _big_managers_due(ctx, st, day0, limit)
     new = ctx.db.all(
         "SELECT f.id FROM firms f WHERE f.status='verified' AND f.channel='email' "
         "AND COALESCE(f.source,'')!='seed_prospects' "
@@ -116,12 +117,41 @@ def candidates(ctx, limit: int) -> list[tuple[int, str]]:
         f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.status IN ({ph})) "
         f"AND {not_blocked_today} ORDER BY f.score DESC, f.id LIMIT ?", (*st, day0, limit))
     out, seen = [], set()
-    for rows, kind in ((followups, "followup"), (forms_used, "followup"), (new, "first")):
+    for rows, kind in ((followups, "followup"), (big, "first"), (forms_used, "followup"), (new, "first")):
         for r in rows:
             if r["id"] not in seen:
                 seen.add(r["id"])
                 out.append((r["id"], kind))
     return out[:limit]
+
+
+def _big_managers_due(ctx, st: tuple, day0: str, limit: int) -> list:
+    """IMP4 (Ray 16 Dec): big block managers (firms.big_blocks >= email.big_manager_min_blocks) in the email lane that
+    have had no email from us yet, biggest first. A firm we (or Ray, Dec forms) reached by form gets its first email
+    once the 14-day form rotation gap has passed (send_gate checks it again)."""
+    try:
+        from leadbot.checker.big_managers import min_blocks
+        have = {r["name"] for r in ctx.db.all("PRAGMA table_info(firms)")}
+        if "big_blocks" not in have:
+            return []
+        rot = int((ctx.limits.get("forms", default={}) or {}).get("rotation_days", 14))
+        cutoff_day = (today(ctx) - timedelta(days=rot)).isoformat()
+        ph = ",".join("?" * len(st))
+        return ctx.db.all(
+            "SELECT f.id FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='email' "
+            "AND COALESCE(f.big_blocks,0) >= ? "
+            f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ({ph})) "
+            "AND NOT EXISTS (SELECT 1 FROM messages y WHERE y.firm_id=f.id AND y.status IN ('sent','sending') "
+            "  AND substr(y.sent_at,1,10) > ?) "
+            "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR "
+            "  (h.contacted_on > ? AND h.source!='forms_used:worked_not_sent'))) "
+            "AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN "
+            "  ('bounce','ooo','autoack','newsletter')) "
+            "AND NOT EXISTS (SELECT 1 FROM messages b WHERE b.firm_id=f.id AND b.status='blocked' AND b.created_at>=?) "
+            "ORDER BY f.big_blocks DESC, f.score DESC, f.id LIMIT ?",
+            (min_blocks(ctx), *st, cutoff_day, cutoff_day, day0, limit))
+    except Exception:          # noqa: BLE001 - the big-manager group is extra, never stops sending
+        return []
 
 
 def choose_mailbox(ctx, mbs: dict, caps: dict, room: dict, firm_id: int, contact: dict):
