@@ -871,12 +871,13 @@ def firm_text(ctx, arg: str) -> str:
 # ---------------------------------------------------------------- 13:00 ping when forms are behind
 def midday_ping(ctx, behind_ratio: float = 0.9) -> str | None:
     """'⏱ 62 forms by 13:00, on track for ~180 today ... main limit: ...' or None when forms are on pace."""
-    start = ctx.limits.get("send_window", "start", default="08:00")
-    end = ctx.limits.get("send_window", "end", default="17:30")
+    from .forms.submit import forms_window                 # forms keep their own window (24/7 since 15 Dec)
+    win = forms_window(ctx)
+    start, end = win.get("start", "08:00"), win.get("end", "17:30")
     now = ctx.now()
     to_min = lambda hm: int(hm[:2]) * 60 + int(hm[3:5])  # noqa: E731
     t0, t1, t = to_min(start), to_min(end), now.hour * 60 + now.minute
-    if now.weekday() not in (ctx.limits.get("send_window", "days", default=[0, 1, 2, 3, 4]) or []) or not t0 < t < t1:
+    if now.weekday() not in (win.get("days", [0, 1, 2, 3, 4]) or []) or not t0 < t < t1:
         return None
     f = forms_today(ctx)
     target, done = f["target"], f["done"]

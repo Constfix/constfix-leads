@@ -254,9 +254,11 @@ def test_send_due_never_exceeds_the_cap(live):
 def test_forms_caps(live):
     ctx, _ = live
     from leadbot.forms.caps import forms_cap_today
-    assert forms_cap_today(ctx) == 250
+    start, hard = int(ctx.limits.get("forms", "start_per_day")), int(ctx.limits.get("forms", "hard_cap_per_day"))
+    assert (start, hard) == (500, 550)                              # Ray 15 Dec 17:35: 500 forms a day
+    assert forms_cap_today(ctx) == start
     ctx.tunables.set(["forms", "per_day"], 1000, "test")
-    assert forms_cap_today(ctx) == 300
+    assert forms_cap_today(ctx) == hard                             # the brain can never go past the hard cap
 
 
 # ---------------------------------------------------------------- 5. /pause stops everything within a minute
@@ -348,19 +350,24 @@ def test_spam_placement_stops_sales(live):
     assert send_due(ctx)["sent"] == 0 and FakeSMTP.sent == []
 
 
-# ---------------------------------------------------------------- 9. nothing outside Mon-Fri 08:00-17:30
+# ---------------------------------------------------------------- 9. no email outside Mon-Fri 08:00-17:30
+# (forms have their own window, forms.window: 24/7 since Ray's 15 Dec 17:40 message - email keeps send_window)
 @pytest.mark.parametrize("when", [SAT, at(2026, 12, 20, 12), at(2026, 12, 16, 7, 59), at(2026, 12, 16, 17, 31),
                                   at(2026, 12, 16, 22, 0)])
 def test_nothing_outside_the_window(live, when):
     ctx, _ = live
-    from leadbot.forms.submit import _not_now
+    from leadbot.forms.submit import _not_now, forms_window
     email_firm(ctx, "Window Estates", "windowestates.co.uk")
     ctx.now = lambda: when
     ctx.db.kv_set("prospects_ok", "1")
+    sw = ctx.limits.get("send_window")
+    assert when.weekday() not in sw["days"] or not sw["start"] <= f"{when:%H:%M}" < sw["end"]
     assert send_due(ctx)["sent"] == 0
-    assert _not_now(ctx) is not None
     assert send_prospect_batch(ctx) == 0
     assert FakeSMTP.sent == []
+    fw = forms_window(ctx)
+    in_forms = when.weekday() in fw["days"] and fw["start"] <= f"{when:%H:%M}" < fw["end"]
+    assert (_not_now(ctx) is None) == in_forms
 
 
 # ---------------------------------------------------------------- 10. /golive restart can't double-send

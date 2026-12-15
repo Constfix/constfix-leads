@@ -230,7 +230,9 @@ def analyse(db, limits=None, now: datetime | None = None, hours: int = 3, settin
     """db: a read-only audit.RODB (or anything with all/one/scalar/kv_get/history_for). Reads only."""
     now = (now or datetime.now(timezone.utc)).astimezone(UK)
     hours = max(1, int(hours))
-    w = (limits.get("send_window", default={}) if limits is not None else {}) or {}
+    w = {}
+    if limits is not None:      # the forms lane's own window (forms.window, e.g. 24/7), else the email send_window
+        w = limits.get("forms", "window", default=None) or limits.get("send_window", default={}) or {}
     days = list(w.get("days", (0, 1, 2, 3, 4)))
     w_start, w_end = _hm(w.get("start", "08:00")), _hm(w.get("end", "17:30"))
     buckets = _buckets(now, hours)

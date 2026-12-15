@@ -733,15 +733,17 @@ def test_fortnight_end_to_end(sim, monkeypatch):
         assert fid and check_firm(ctx, fid) == "verified", dom
     dummy = db.insert("INSERT INTO firms(name, domain, website, source, status) VALUES "
                       "('Cap Filler Ltd','cap-filler.test','http://cap-filler.test/','test','dnc')")
-    for _ in range(249):                                                     # 249 already sent today
+    from leadbot.forms.caps import forms_cap_today
+    cap = forms_cap_today(ctx)                                               # 500 since Ray's 15 Dec message
+    for _ in range(cap - 1):                                                 # all but one already sent today
         db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES (?,?,?,?,?,?)",
                   (dummy, "form", "first", "x", "sent", "2026-12-02 08:00:00"))
     c = forms_run(3)
     day3 = hosts_on(3)
     assert len(day3) == 1 and day3[0] in LATER, (day3, c)
-    assert done_today(ctx) == 250
+    assert done_today(ctx) == cap
     db.execute("DELETE FROM messages WHERE firm_id=?", (dummy,))           # test scaffolding only
-    row(3, "reply asking for docs (checklist to Ray) + approval + /approved + /stop; 250 cap: 249 sent -> 1 form")
+    row(3, f"reply asking for docs (checklist to Ray) + approval + /approved + /stop; {cap} cap: {cap - 1} sent -> 1 form")
 
     # ---- days 4..15: daily runs; only the other new firm (day 4) is due
     for day in range(4, 16):

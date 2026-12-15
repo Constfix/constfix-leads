@@ -815,14 +815,16 @@ DEFAULT_MAX_PUSH = 3              # working days a firm's rotation may be pushed
 
 
 def working_days(ctx, start: date, n: int) -> list[date]:
-    """The next n send days from `start` (inclusive): weekdays in the send window, England & Wales bank holidays
-    excluded (cached list; no network)."""
+    """The next n form-sending days from `start` (inclusive): the forms window's days (forms.window, 24/7 since Ray's
+    15 Dec message; else the email send_window), England & Wales bank holidays excluded unless the window says
+    skip_bank_holidays: false (cached list; no network)."""
     from .finder.tenders import bank_holidays
+    from .forms.submit import forms_window
+    win = forms_window(ctx)
     try:
-        hols = bank_holidays(ctx, refresh=False)
+        hols = bank_holidays(ctx, refresh=False) if win.get("skip_bank_holidays", True) else frozenset()
     except Exception:
         hols = frozenset()
-    win = ctx.limits.get("send_window", default={}) or {}
     days_ok = tuple(win.get("days", (0, 1, 2, 3, 4)))
     out, d = [], start
     while len(out) < n:

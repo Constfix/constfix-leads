@@ -1,0 +1,386 @@
+"""Pure logic for the ConstFix Leads server updater (stdlib only: it runs on the host's python3, not in the bot image).
+
+Everything here is side-effect free or read-only, so it can be tested without docker, git or a server:
+  - release tag selection and tag-message parsing
+  - "is it quiet?" (no CAPTCHA/assist activity, no form mid-send) from a READ-ONLY view of the bot's database
+  - the health decision after a switch (ok / wait / fail -> roll back)
+  - the diagnostics allowlist parser (diag/requests/<id>.sh -> fixed commands, never a shell)
+  - redaction of tokens and secrets in anything that leaves the server
+"""
+from __future__ import annotations
+
+import re
+import shlex
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+
+# ---------------------------------------------------------------- release tags
+TAG_RE = re.compile(r"^release-(\d{8})-(\d{4})(?:-(\d{1,3}))?$")
+AREAS = ("forms", "leads", "email", "dashboard", "safety", "spam", "replies", "reports", "server", "other")
+
+
+def tag_key(tag: str) -> tuple[str, str, int] | None:
+    m = TAG_RE.match(tag or "")
+    if not m:
+        return None
+    day, hm, n = m.groups()
+    try:
+        datetime.strptime(day + hm, "%Y%m%d%H%M")
+    except ValueError:
+        return None
+    return day, hm, int(n or 0)
+
+
+def select_release(tags: list[str], deployed: str | None, failed: set[str] | list[str] = ()) -> str | None:
+    """Newest valid release tag that is newer than the deployed one and has not failed before. Never goes back."""
+    failed = set(failed or ())
+    valid = sorted((t.strip() for t in tags if tag_key(t.strip())), key=tag_key)
+    if not valid:
+        return None
+    floor = tag_key(deployed) if deployed and tag_key(deployed) else None
+    for t in reversed(valid):
+        if t in failed:
+            continue
+        if floor is not None and tag_key(t) <= floor:
+            return None
+        return t
+    return None
+
+
+def parse_tag_message(msg: str) -> dict:
+    """First line = title for "What's new"; an 'area: forms' line sets the area; the rest is the plain-English text."""
+    lines = [ln.rstrip() for ln in (msg or "").strip().splitlines()]
+    lines = [ln for ln in lines if not ln.startswith("-----BEGIN") and not ln.startswith("-----END")]
+    title = (lines[0].strip() if lines else "") or "Update"
+    area, body = "other", []
+    for ln in lines[1:]:
+        m = re.match(r"^\s*area\s*:\s*([a-z]+)\s*$", ln, re.I)
+        if m and m.group(1).lower() in AREAS:
+            area = m.group(1).lower()
+            continue
+        body.append(ln)
+    text = " ".join(" ".join(body).split())
+    return {"title": title[:100], "text": text[:600], "area": area}
+
+
+# ---------------------------------------------------------------- quiet window
+def _utc(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def open_ro(db_path: str) -> sqlite3.Connection:
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=10)
+    con.execute("PRAGMA query_only=1")
+    return con
+
+
+def quiet_status(db_path: str, now: datetime, quiet_minutes: int = 15,
+                 busy_prefixes: tuple[str, ...] = ("assist",)) -> tuple[bool, str]:
+    """Safe to restart? No form mid-send, and no Ray-facing session (CAPTCHA assist, registration finish...) in the
+    last `quiet_minutes`. A database that can't be read counts as NOT quiet (never restart blind)."""
+    try:
+        con = open_ro(db_path)
+    except sqlite3.Error as e:
+        return False, f"database not readable ({type(e).__name__})"
+    try:
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "messages" in tables:
+            n = con.execute("SELECT COUNT(*) FROM messages WHERE status='sending'").fetchone()[0]
+            if n:
+                return False, f"{n} form(s) mid-send"
+        if "events" in tables and busy_prefixes:
+            since = _utc(now - timedelta(minutes=quiet_minutes))
+            where = " OR ".join("type LIKE ?" for _ in busy_prefixes)
+            row = con.execute(f"SELECT type, MAX(ts) FROM events WHERE ts >= ? AND ({where})",
+                              (since, *[p + "%" for p in busy_prefixes])).fetchone()
+            if row and row[1]:
+                return False, f"Ray active: last {row[0]} at {row[1]} UTC (waiting for {quiet_minutes} quiet minutes)"
+        return True, "quiet"
+    except sqlite3.Error as e:
+        return False, f"database query failed ({type(e).__name__})"
+    finally:
+        con.close()
+
+
+def started_since(db_path: str, since: datetime) -> bool:
+    try:
+        con = open_ro(db_path)
+    except sqlite3.Error:
+        return False
+    try:
+        return bool(con.execute("SELECT 1 FROM events WHERE type='started' AND ts >= ? LIMIT 1",
+                                (_utc(since),)).fetchone())
+    except sqlite3.Error:
+        return False
+    finally:
+        con.close()
+
+
+# ---------------------------------------------------------------- health decision
+def traceback_errors(log_text: str, benign: str | None = None) -> list[str]:
+    """The final exception line of every Traceback in the log text, minus benign ones (regex)."""
+    out, lines = [], (log_text or "").splitlines()
+    bre = re.compile(benign) if benign else None
+    for i, ln in enumerate(lines):
+        if "Traceback (most recent call last)" not in ln:
+            continue
+        last = ""
+        for nxt in lines[i + 1:i + 80]:
+            body = re.sub(r"^[\w.-]+\s+\| ?", "", nxt)      # strip 'leadbot-1  | ' compose prefixes
+            if body.startswith((" ", "\t")) or not body.strip():
+                continue
+            if "Traceback (most recent call last)" in body:
+                break
+            last = body.strip()
+            break
+        if last and not (bre and bre.search(last)):
+            out.append(last[:200])
+    return out
+
+
+@dataclass
+class Observation:
+    elapsed_s: float
+    running: bool
+    restarts: int = 0
+    started_event: bool = False
+    tracebacks: list[str] = field(default_factory=list)
+    healthz: bool | None = None          # None = no dashboard in this deploy
+
+
+def health_decision(o: Observation, min_watch_s: int = 120, max_wait_s: int = 240,
+                    healthz_grace_s: int = 60) -> tuple[str, str]:
+    """-> ('ok' | 'wait' | 'fail', why). 'fail' means roll back now."""
+    if not o.running:
+        return "fail", "the bot container is not running"
+    if o.restarts > 0:
+        return "fail", f"the bot container restarted {o.restarts}x"
+    if o.tracebacks:
+        return "fail", "error after start: " + o.tracebacks[0]
+    if o.healthz is False and o.elapsed_s >= healthz_grace_s:
+        return "fail", "dashboard /healthz not answering"
+    if not o.started_event:
+        if o.elapsed_s >= max_wait_s:
+            return "fail", f"no 'started' event after {int(o.elapsed_s)} s"
+        return "wait", "waiting for the 'started' event"
+    if o.elapsed_s < min_watch_s:
+        return "wait", f"watching ({int(o.elapsed_s)}/{min_watch_s} s)"
+    return "ok", "healthy"
+
+
+# ---------------------------------------------------------------- diagnostics allowlist
+class RequestRejected(ValueError):
+    pass
+
+
+INT = ("int",)
+WORD = ("word",)
+
+
+def _int(lo: int, hi: int):
+    return ("int", lo, hi)
+
+
+# module -> {"pos": allowed positionals, "flags": {flag: None (bare) | validator}}
+MODULES: dict[str, dict] = {
+    "ops": {"pos": {"smoke"}, "flags": {"--quick": None}},
+    "finder.doctor": {"pos": set(), "flags": {}},
+    "tools.forms_rate": {"pos": set(), "flags": {"--hours": _int(1, 72)}},
+    "forms.proof_audit": {"pos": set(), "flags": {"--days": _int(1, 14)}},
+    "forms.captcha_audit": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},
+    "tools.reject_sample": {"pos": set(), "flags": {"--reason": WORD, "--n": _int(1, 2000), "--hours": _int(1, 336),
+                                                    "--count": None, "--summary": None, "--ch": None,
+                                                    "--ch-max": _int(1, 200)}},
+    "audit": {"pos": {"checks", "rotation", "all"}, "flags": {}},
+    "livewatch": {"pos": set(), "flags": {"--minutes": _int(1, 1440)}},
+    "golive_check": {"pos": set(), "flags": {}},
+    "checker.recheck": {"pos": set(), "flags": {"--limit": _int(1, 5000), "--refact-all": None}},
+    "checker.email_cleanup": {"pos": set(), "flags": {}},
+}
+SERVICES = ("leadbot", "webapp", "settings", "caddy")
+BUILTINS = ("ps", "status", "df", "uptime", "free", "version")
+SAFE_TOKEN = re.compile(r"^[A-Za-z0-9_.,:=/@%+-]{1,120}$")
+BAD_CHARS = re.compile(r"[;|&$`<>\\(){}\[\]!*?~\"']")
+SQL_FORBIDDEN = re.compile(r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|ATTACH|DETACH|PRAGMA|VACUUM|REINDEX|"
+                           r"ANALYZE|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|load_extension|writefile|readfile|"
+                           r"fts3_tokenizer)\b", re.I)
+DURATION = re.compile(r"^(\d{1,4})([mh])$")
+GREP_OK = re.compile(r"^[A-Za-z0-9 _|.:'-]{1,80}$")
+MAX_LINES = 25
+
+
+@dataclass
+class Cmd:
+    kind: str                      # module | logs | sql | shot | builtin
+    args: list[str] = field(default_factory=list)
+    text: str = ""                 # sql statement / grep pattern
+    line: str = ""
+
+    def argv(self, compose: list[str]) -> list[str] | None:
+        """The exact argv to run (no shell). sql/shot/builtin status are done in Python by the updater."""
+        if self.kind == "module":
+            return compose + ["exec", "-T", "leadbot", "python", "-m", "leadbot." + self.args[0], *self.args[1:]]
+        if self.kind == "logs":
+            return compose + ["logs", "--no-color", *self.args]
+        if self.kind == "builtin":
+            return {"ps": compose + ["ps"], "df": ["df", "-h", "/"], "uptime": ["uptime"], "free": ["free", "-m"]
+                    }.get(self.args[0])
+        return None
+
+
+def _validate_value(v: str, rule) -> bool:
+    if rule == WORD:
+        return bool(re.fullmatch(r"[a-z_]{1,30}", v))
+    if isinstance(rule, tuple) and rule and rule[0] == "int":
+        if not re.fullmatch(r"\d{1,6}", v):
+            return False
+        return rule[1] <= int(v) <= rule[2]
+    return False
+
+
+def _module_cmd(mod: str, rest: list[str], line: str) -> Cmd:
+    spec = MODULES.get(mod)
+    if spec is None:
+        raise RequestRejected(f"module not allowed: {mod}")
+    out, i = [mod], 0
+    while i < len(rest):
+        tok = rest[i]
+        if tok.startswith("--"):
+            name, _, inline = tok.partition("=")
+            if name not in spec["flags"]:
+                raise RequestRejected(f"{mod}: option not allowed: {name}")
+            rule = spec["flags"][name]
+            if rule is None:
+                if inline:
+                    raise RequestRejected(f"{mod}: {name} takes no value")
+                out.append(name)
+            else:
+                val = inline or (rest[i + 1] if i + 1 < len(rest) else "")
+                if not inline:
+                    i += 1
+                if not _validate_value(val, rule):
+                    raise RequestRejected(f"{mod}: bad value for {name}: {val!r}")
+                out += [name, val]
+        else:
+            if tok not in spec["pos"]:
+                raise RequestRejected(f"{mod}: argument not allowed: {tok!r}")
+            out.append(tok)
+        i += 1
+    return Cmd("module", out, line=line)
+
+
+def _logs_cmd(rest: list[str], line: str) -> Cmd:
+    if not rest or rest[0] not in SERVICES:
+        raise RequestRejected("logs: service must be one of " + ", ".join(SERVICES))
+    svc, since, tail, grep, i = rest[0], "30m", "400", "", 1
+    while i < len(rest):
+        tok, val = rest[i], (rest[i + 1] if i + 1 < len(rest) else "")
+        if tok == "--since":
+            m = DURATION.match(val)
+            if not m or (m.group(2) == "h" and int(m.group(1)) > 48) or (m.group(2) == "m" and int(m.group(1)) > 2880):
+                raise RequestRejected(f"logs: bad --since {val!r} (e.g. 30m, 6h; max 48h)")
+            since = val
+        elif tok == "--tail":
+            if not re.fullmatch(r"\d{1,5}", val) or not 1 <= int(val) <= 5000:
+                raise RequestRejected(f"logs: bad --tail {val!r} (1-5000)")
+            tail = val
+        elif tok == "--grep":
+            raise RequestRejected("logs: put --grep last, as: --grep pattern words")
+        else:
+            raise RequestRejected(f"logs: option not allowed: {tok!r}")
+        i += 2
+    return Cmd("logs", ["--since", since, "--tail", tail, svc], text=grep, line=line)
+
+
+def parse_request(text: str) -> list[Cmd]:
+    """diag/requests/<id>.sh -> commands. One command per line, '#' comments. Accepted lines:
+         leadbot <module> [args]            (or the full 'docker compose exec -T leadbot python -m leadbot.<module> ...')
+         logs <service> [--since 30m] [--tail 400] [--grep words|more]
+         sql: SELECT ...                    (one read-only statement; the database is opened read-only)
+         shot <message id>                  (that form's proof picture, as a file next to the result)
+         ps | status | df | uptime | free | version
+       Anything else -> RequestRejected (the whole request is refused; nothing runs)."""
+    cmds: list[Cmd] = []
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.lower().startswith("sql:"):
+            stmt = line[4:].strip().rstrip(";").strip()
+            if not re.match(r"^(SELECT|WITH)\b", stmt, re.I):
+                raise RequestRejected("sql: only SELECT / WITH statements")
+            if ";" in stmt or SQL_FORBIDDEN.search(stmt):
+                raise RequestRejected("sql: one read-only statement only")
+            cmds.append(Cmd("sql", text=stmt, line=line))
+            continue
+        grep = ""
+        if " --grep " in f" {line} ":
+            line_main, _, grep = line.partition("--grep")
+            grep = grep.strip()
+            if not GREP_OK.match(grep):
+                raise RequestRejected("logs: --grep may use letters, digits, spaces and | . : _ - only")
+            line = line_main.strip()
+        if BAD_CHARS.search(line):
+            raise RequestRejected(f"characters not allowed in: {raw.strip()[:80]!r}")
+        try:
+            toks = shlex.split(line)
+        except ValueError as e:
+            raise RequestRejected(f"can't read line: {e}") from None
+        if any(not SAFE_TOKEN.match(t) for t in toks):
+            raise RequestRejected(f"token not allowed in: {raw.strip()[:80]!r}")
+        full = ["docker", "compose", "exec", "-T", "leadbot", "python", "-m"]
+        if toks[:7] == full and len(toks) > 7 and toks[7].startswith("leadbot."):
+            toks = ["leadbot", toks[7][len("leadbot."):], *toks[8:]]
+        if toks[:3] == ["docker", "compose", "logs"]:
+            toks = ["logs", *[t for t in toks[3:] if t != "--no-color"]]
+        head = toks[0]
+        if grep and head != "logs":
+            raise RequestRejected("--grep only works with logs")
+        if head == "leadbot" and len(toks) >= 2:
+            cmds.append(_module_cmd(toks[1], toks[2:], raw.strip()))
+        elif head == "logs":
+            c = _logs_cmd(toks[1:], raw.strip())
+            c.text = grep
+            cmds.append(c)
+        elif head == "shot" and len(toks) == 2 and re.fullmatch(r"\d{1,9}", toks[1]):
+            cmds.append(Cmd("shot", [toks[1]], line=raw.strip()))
+        elif head in BUILTINS and len(toks) == 1:
+            cmds.append(Cmd("builtin", [head], line=raw.strip()))
+        else:
+            raise RequestRejected(f"command not allowed: {raw.strip()[:80]!r}")
+        if len(cmds) > MAX_LINES:
+            raise RequestRejected(f"at most {MAX_LINES} commands per request")
+    if not cmds:
+        raise RequestRejected("empty request")
+    return cmds
+
+
+REQUEST_NAME = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_-]{0,63})\.sh$")
+
+
+def request_id(filename: str) -> str | None:
+    if ".." in filename:
+        return None
+    m = REQUEST_NAME.match(filename.rsplit("/", 1)[-1])
+    return m.group(1) if m else None
+
+
+# ---------------------------------------------------------------- redaction
+REDACT = [
+    (re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{12,}"), "Bearer <redacted>"),
+    (re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{30,}\b"), "<telegram-token>"),
+    (re.compile(r"(?i)\b(bot)(\d{8,10}:)[A-Za-z0-9_-]{30,}"), r"\1<telegram-token>"),
+    (re.compile(r"(?i)((?:api[_-]?key|token|secret|password|passwd|authorization|app[_-]?password|x-assist-key)"
+                r"[\"']?\s*[:=]\s*[\"']?)(?!Bearer <redacted>)[^\s\"',;]+"), r"\1<redacted>"),
+    (re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"), "<api-key>"),
+    (re.compile(r"\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}\b"), "<github-token>"),
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"), "<private-key>"),
+    (re.compile(r"\b[a-z]{4} [a-z]{4} [a-z]{4} [a-z]{4}\b"), "<app-password?>"),
+]
+
+
+def redact(text: str) -> str:
+    for rx, rep in REDACT:
+        text = rx.sub(rep, text)
+    return text

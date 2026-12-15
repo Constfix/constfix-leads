@@ -41,13 +41,64 @@ def rctx(ctx, monkeypatch):
     return ctx
 
 
-def test_working_days_skip_weekends_and_christmas(rctx):
-    days = hygiene.working_days(rctx, date(2026, 12, 22), 6)
+class _FormsWindow:
+    """ctx.limits with another forms.window. Since Ray's 15 Dec 17:40 message the live forms window is 24/7
+    (bank holidays included); the spread logic is also checked on the old weekday window it was built for."""
+
+    def __init__(self, base, window):
+        self._base, self._window = base, window
+
+    def get(self, *keys, default=None):
+        if keys == ("forms", "window"):
+            return self._window
+        return self._base.get(*keys, default=default)
+
+    def __getattr__(self, name):
+        return getattr(self._base, name)
+
+
+@pytest.fixture
+def weekdays(rctx, monkeypatch):
+    """Mon-Fri forms with bank holidays off and a 250 cap (the policy before 15 Dec 17:35)."""
+    import leadbot.forms.caps as caps
+    rctx.limits = _FormsWindow(rctx.limits, {"days": [0, 1, 2, 3, 4], "start": "08:00", "end": "17:30",
+                                             "skip_bank_holidays": True})
+    monkeypatch.setattr(caps, "forms_cap_today", lambda c: 250)
+    return rctx
+
+
+def test_working_days_skip_weekends_and_christmas(weekdays):
+    days = hygiene.working_days(weekdays, date(2026, 12, 22), 6)
     assert days == [date(2026, 12, 22), date(2026, 12, 23), date(2026, 12, 24), date(2026, 12, 29),
                     date(2026, 12, 30), date(2026, 12, 31)]       # 25 Dec and 28 Dec are bank holidays
 
 
-def test_spread_caps_rotation_share_oldest_first(rctx):
+def test_working_days_follow_the_24_7_forms_window(rctx):
+    from leadbot.forms.submit import forms_window
+    win = forms_window(rctx)
+    days = hygiene.working_days(rctx, date(2026, 12, 22), 7)
+    if sorted(win["days"]) == list(range(7)) and win.get("skip_bank_holidays") is False:   # live config
+        assert days == [date(2026, 12, 22) + timedelta(days=i) for i in range(7)]          # Christmas included
+    assert all(d.weekday() in win["days"] for d in days)
+
+
+def test_spread_under_the_live_forms_policy(rctx):
+    from leadbot.forms.caps import forms_cap_today
+    from leadbot.forms.submit import forms_window
+    wave(rctx, 300, "2026-12-08")                                # due 22 Dec
+    quota = int(forms_cap_today(rctx) * 0.4)
+    out = hygiene.rotation_spread(rctx)
+    assert out["quota"] == quota and out["firms"] == 300
+    days = hygiene.working_days(rctx, date(2026, 12, 22), 3)
+    plan = out["planned_by_day"]
+    assert plan[days[0].isoformat()] == min(300, quota) and sum(plan.values()) == 300
+    assert out["deferred"] == max(0, 300 - quota)
+    if 5 in forms_window(rctx)["days"]:
+        assert set(plan) <= {d.isoformat() for d in days}       # pushes go to the next calendar days
+
+
+def test_spread_caps_rotation_share_oldest_first(weekdays):
+    rctx = weekdays
     from leadbot.forms.caps import forms_cap_today
     a = wave(rctx, 300, "2026-12-08")                            # due 22 Dec
     b = wave(rctx, 50, "2026-12-09", start=300)                  # due 23 Dec
@@ -94,7 +145,8 @@ def test_forms_used_pass_counts(rctx):
     assert sum(out["status"].values()) == n
 
 
-def test_audit_rotation_section(rctx):
+def test_audit_rotation_section(weekdays):
+    rctx = weekdays
     wave(rctx, 120, "2026-12-08")
     wave(rctx, 3, "2026-12-08", start=500, form_notes='{"has_form": true, "captcha": true}')
     rctx.db.execute("INSERT INTO firms(name, domain, source, status) VALUES ('Unchecked Ltd','unchecked.co.uk',"
@@ -136,9 +188,17 @@ def test_rotation_due_respects_the_spread(rctx):
 
 
 @pytest.mark.skipif(not HOLIDAY_PATCHED, reason="docs/patches/forms_bank_holidays.patch not applied yet")
-def test_no_forms_on_bank_holidays(rctx):
+def test_no_forms_on_bank_holidays(weekdays):
     from leadbot.forms.submit import _not_now
+    rctx = weekdays                                             # window with skip_bank_holidays (the default)
     at(rctx, 2026, 12, 25, 10)                                  # Friday, Christmas Day
     assert _not_now(rctx) == "bank holiday"
     at(rctx, 2026, 12, 24, 10)
     assert _not_now(rctx) is None
+
+
+def test_bank_holidays_follow_the_forms_window_setting(rctx):
+    from leadbot.forms.submit import _not_now, forms_window
+    at(rctx, 2026, 12, 25, 10)                                  # Christmas Day
+    skip = forms_window(rctx).get("skip_bank_holidays", True)
+    assert (_not_now(rctx) == "bank holiday") == bool(skip)     # Ray 15 Dec 17:40: forms 24/7 -> false (they go)

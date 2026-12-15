@@ -21,11 +21,21 @@ TICK_SECONDS = 30
 
 
 def _in_window(ctx) -> bool:
+    """The email send window (send_window: Mon-Fri 08:00-17:30)."""
     now = ctx.now()
     days = ctx.limits.get("send_window", "days")
     start = ctx.limits.get("send_window", "start")
     end = ctx.limits.get("send_window", "end")
     return now.weekday() in days and start <= now.strftime("%H:%M") <= end
+
+
+def _in_forms_window(ctx) -> bool:
+    """The forms lane's own window (forms.window: 24/7 since Ray's 15 Dec 17:40 message; else send_window).
+    submit_due_forms checks it again (plus bank holidays, pause) before every form."""
+    from .forms.submit import forms_window
+    win, now = forms_window(ctx), ctx.now()
+    return now.weekday() in tuple(win.get("days", (0, 1, 2, 3, 4))) and \
+        win.get("start", "08:00") <= now.strftime("%H:%M") < win.get("end", "17:30")
 
 
 class Job:
@@ -318,7 +328,7 @@ def jobs() -> list[Job]:
         Job("recheck", job_recheck, every=timedelta(hours=1), lane="check"),
         Job("send", job_send, every=timedelta(minutes=2), when=_in_window),
         Job("prospects", job_prospects, every=timedelta(minutes=15), when=_in_window),
-        Job("forms", job_forms, every=timedelta(minutes=1), when=_in_window, lane="forms"),
+        Job("forms", job_forms, every=timedelta(minutes=1), when=_in_forms_window, lane="forms"),
         Job("report", job_report, at="18:00", pausable=False),
         Job("variants", job_variants, at="18:05"),
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
