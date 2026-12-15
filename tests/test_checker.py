@@ -270,3 +270,30 @@ def test_paused_does_nothing(ctx, web):
     ctx.db.kv_set("paused", "1")
     fid = add_firm(ctx, "Acme Block Management", "acmeblocks.co.uk")
     assert check_firm(ctx, fid) == "found" and web["calls"] == []
+
+
+def test_directory_listing_number_is_confirmed_with_one_lookup(ctx, web, monkeypatch):
+    """Agent 3's directory firms come with a company number: one Companies House look-up confirms it, even when
+    the site itself shows no number and no 'Name Ltd'."""
+    web["ch"]["08123456"] = CH_ACME
+    home = HOME.replace("Acme Block Management Ltd. Registered in England and Wales No. 08123456.", "Acme.")
+    web["sites"]["acmeblocks.co.uk"] = {**ACME, "/": home}
+    fid = add_firm(ctx, "Acme Block Management", "acmeblocks.co.uk", source="directory:tpi", company_no="08123456",
+                   corporate_evidence="TPI member listing: Acme Block Management Ltd (08123456)")
+    assert check_firm(ctx, fid) == "verified"
+    f = firm(ctx, fid)
+    assert f["company_no"] == "08123456" and f["is_corporate"] == 1
+    ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='verified' AND firm_id=?", (fid,)))
+    assert ev["corporate_evidence"]["directory_listing"].startswith("TPI member listing")
+    assert ev["corporate_evidence"]["companies_house"] == "ACME BLOCK MANAGEMENT LTD"
+    # Companies House down: not a 'no', a 'try again later'
+    from leadbot.checker import apis
+
+    def down(c, no):
+        raise apis.APIError("Companies House 503")
+    monkeypatch.setattr(apis, "ch_profile", down)
+    web["sites"]["acmeblocks2.co.uk"] = {k: v.replace("acmeblocks.co.uk", "acmeblocks2.co.uk")
+                                         for k, v in {**ACME, "/": home}.items()}
+    fid2 = add_firm(ctx, "Acme Block Management", "acmeblocks2.co.uk", source="directory:tpi", company_no="07000002")
+    assert check_firm(ctx, fid2) == "rejected"
+    assert firm(ctx, fid2)["reject_reason"].endswith("retry later")
