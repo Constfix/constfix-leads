@@ -1,0 +1,150 @@
+# Contact form fields on block-manager and letting-agent sites (15 Dec 2026, agent 6)
+
+This is for agent 2, to widen field matching. It was prompted by the live skip *"required fields we can't fill
+honestly: Your Tele (required)"*.
+
+**Method.** I sampled 39 firms that Ray's 8–10 Dec run marked **Sent** with route `form`
+(`data/seed/forms_used.csv`):
+
+- 18 tagged `block`, 1 tagged `letting`;
+- 20 untagged block / lettings / management firms.
+
+I read each contact page with WebFetch on 15 Dec and submitted nothing. WebFetch shows the **rendered text only**: labels, helper
+text, select/radio options and required markers, but **not** `name` / `id` / `type` attributes or placeholders,
+and nothing from forms built by JavaScript. So:
+
+| Result | Sites |
+|---|---|
+| Form with readable labels | **27** |
+| Form present but rendered by JavaScript / placeholder-only (no labels in the text) | 7 (everpresent.london, lmssheridans.com, cecpm.biz, joandcoprop.com, tyersyanmanagement.com, aspire-management.co.uk; msestates.co.uk now shows a CAPTCHA image) |
+| No form found on the site's contact page, or site unreachable | 5 (pbmlimited.co.uk, sussexblockmanagement.com, langford-rae.co.uk, ccpropman.com, ultraestates.co.uk robots.txt unreachable) |
+
+Counts below are **out of the 27 readable forms**. A partly readable form counts only for what was visible.
+
+## 1. Field families: how often, and the labels seen
+
+| Field | Forms (of 27) | Required where shown | Labels seen (verbatim) |
+|---|---|---|---|
+| Message / free text | **23** | 8 | Message · Your message · Your Message · Comment or Message · Additional Notes · How can we help? · Your requirements · Tell us about your building or situation · Message (Details on the property you have) · Message + helper "Please give us a brief description about your enquiry" · Message (validation: "at least 10 characters") |
+| Email | **22** | 14 | Email · Email address · Email Address · E-Mail Address · Your email address |
+| Name: one field | 15 | 6 | Name · Your name · Full name · Full Name |
+| Name: First + Last | 7 | 5 | First name + Last name · First Name + Surname · Name with **First / Last sub-fields** (Gravity Forms style; placeholder "First Last") |
+| **Phone** | **14** | **7** | Phone · Phone number · Phone number (optional) · Telephone · Telephone Number · Contact Number · Phone No. · Phone / Mobile. Live skip on 15 Dec: **"Your Tele (required)"** |
+| Enquiry type / service (select) | 4 | 1 | What do you need? · Enquiry type · I'm interested in · Subject (select) |
+| "I am a" / role (select) | 1 | – | I am a: Freeholder / RMC director / Leaseholder / RTM company member / Other |
+| Property / building location or address | 5 | 1 | Property location (select of towns + "Other (please specify in message)") · Building location · Location · Property address · Site Address (if relevant) |
+| Number of units / flats | 2 | – | Number of units · Approximate number of flats |
+| Property type (select) | 1 | – | Type: Room To Let / Studio / Flat / … / Garage |
+| Nearest branch | 1 | ? | Nearest Branch? |
+| Preferred contact method | 5 | 2 | Preferred method of contact? (Either / Email / Telephone) ×2 · Preferred Method (radio: Call me / E-mail me) ×2 · checkboxes "contact me by telephone / email / SMS" ("You must select at least one method of contact") |
+| Title (select) | 3 | 0 | Mr, Mrs, Ms, Miss, Dr … also **Mx, Misc, Other** on two of them |
+| Subject (text) | 1 | – | Subject |
+| File upload | 2 | 0 | Attach Files ("Attachments (0)") |
+| "Website" field | 2 | 0 | Website: the **first** field on one form (before Your name), the last on another. Probably a honeypot (see §2) |
+| Explicit honeypot | 2 | – | "Do not fill this in" · "Instagram" with the note *"This field is for validation purposes and should be left unchanged."* |
+| **Company / organisation** | **0** | – | not seen on any of the 27 |
+| **How did you hear about us** | **0** | – | not seen on any of the 27 |
+
+## 2. What this means for matching (suggestions for agent 2; facts only, per docs/MEMORY.md)
+
+### Phone
+- **Phone is on about half the forms and required on a quarter.** Match by label **prefix**, not the whole word.
+- Suggested label regex:
+  `(?i)\b(tel|tele|teleph\w*|phone|ph\.?|mobile|mob\.?|contact (no|number)|phone no\.?|call(back)? number)\b`
+  - Truncated labels: "Your Tele (required)".
+  - Mixed labels: "Phone / Mobile".
+- Suggested attribute checks:
+  - `type="tel"`;
+  - `name` / `id` matching `(?i)^(your-)?tel(-\d+)?$|phone|mobile|telephone`. Contact Form 7's default name for a `[tel]` tag is `tel-NNN`, or `your-tel` in many themes.
+  - The `autocomplete="tel"` attribute.
+- **Fill only with a number docs/MEMORY.md allows.** Never 020 8144 8113.
+  - With no allowed number, the field can only be left empty when it is optional (7 of the 14).
+  - Optional phone fields often say so in the label, e.g. "Phone number (optional)".
+
+### Honeypots (do NOT fill)
+Of the 27 forms, 2 had an explicit honeypot and 2 more had a suspicious "Website" field. One more site, outside the
+sample (a council page found by web search), used the same Gravity Forms note as Keys Residential with the label **"Phone"**. Rules:
+- **Never fill a field that isn't visible to a person.** That means any of:
+  - `display:none`, `visibility:hidden`, zero size or off-screen;
+  - `aria-hidden="true"`;
+  - inside a hidden parent.
+- Skip fields whose label or description says "do not fill", "leave this empty" / "leave … unchanged", or
+  "for validation purposes".
+- Skip containers with class `gform_validation_container`. Gravity Forms gives its honeypot a random label such as
+  Name, Email, Phone, Comments, Company or Instagram. So **a label match on "Phone" is not enough: check
+  visibility first.**
+- Common honeypot names: `website` / `url` when hidden; `honeypot`, `hp`, `bot-field`, `_wpcf7_ak_hp`,
+  `fax`, `address2` when hidden.
+- A visible "Website" field that is optional: leave it empty. ConstFix's site may be a fact in MEMORY.md, but
+  filling an optional field gains nothing and risks a honeypot.
+
+### Selects and radios: honest neutral choices
+| Field | Pick (if present) | If none fits |
+|---|---|---|
+| Enquiry type / What do you need / Subject / I'm interested in | **General enquiry** / "General Enquiry" / **Other** | If required with only service options (e.g. "Full Property Management"), skip the form: claiming one would be dishonest |
+| "I am a" (Freeholder / RMC director / Leaseholder / RTM member / Other) | **Other** | skip if no "Other" |
+| Property location (towns + "Other (please specify in message)") | **Other**, and the message already says who we are | skip if no "Other" |
+| Preferred contact method | **Email** (Either / Email / Telephone; "E-mail me") | – |
+| Contact-method checkboxes (telephone / email / SMS, at least one) | tick **email** only | – |
+| Title (Mr/Mrs/…/Mx/Misc/Other) | leave unset when optional (all 3 seen were optional) | if required: the sender's real title only if MEMORY.md has one, else skip |
+| Property type / Nearest branch / Number of units | leave unset when optional | if required: skip the form (no honest answer for a supplier enquiry) |
+| Property address / Building location / Site address | leave empty when optional | if required: skip, or "N/A – supplier introduction" only if agent 2's rules allow free-text N/A |
+
+### Name / email / message
+- Name comes in three shapes:
+  - one field (15);
+  - First + Last as separate fields (5);
+  - one "Name" label over two sub-inputs (2, Gravity Forms: `input_N.3` first, `input_N.6` last).
+- Email labels are all variants of "email" / "e-mail": `(?i)e-?mail`.
+- Message wording varies widely. Match by element (`textarea`) first, then the label:
+  `(?i)message|comment|notes|enquiry|requirements|how can we help|tell us|details`.
+  - One form validates "at least 10 characters".
+
+### Consent / privacy wording
+| Kind | Forms (of 27) | Examples (first words) |
+|---|---|---|
+| Consent **checkbox** | 2 (+1 outside the 27: lmssheridans.com) | "I agree to Atlas using my details to respond to this enquiry" · "I consent to having this website store my submitted information so they can…" (Gravity Forms GDPR field, marked required) · "I consent to LMS Sheridan's Ltd contacting me via email or telephone…" |
+| **Notice only** (no checkbox) | 6 | "By submitting this form, you agree that we may contact you about…" · "By submitting this form, you agree to our Privacy Policy and Terms & Conditions." · "By submitting this form, you agree to be contacted regarding your enquiry" · "By submitting this form you agree to our privacy policy." · "Please read our privacy notice for information on how we use your details." (×2, same agency platform) |
+| reCAPTCHA notice ("This site is protected by reCAPTCHA and the Google Privacy Policy…") | 3 | Invisible reCAPTCHA badge text. These three forms were still **Sent** on 8–10 Dec, so the notice alone doesn't mean a blocking CAPTCHA, though the form may still refuse automated sends. Agent 2's CAPTCHA rule decides |
+
+Consent checkboxes that only allow a **reply to this enquiry** (or storing the details for that) can be ticked
+honestly. **Marketing / newsletter opt-ins: leave unticked.**
+
+## 3. Two form shapes worth special-casing
+1. **"Preferred method of contact? / Nearest Branch? / Additional Notes" + privacy-notice link** (southernbrook.co.uk,
+   circaproperty.co.uk). This is an estate-agency platform form. Name / email / phone are **not labelled in the
+   page text**, so they're probably placeholder-only. Match by placeholder and `type`.
+2. **"Preferred Method (Call me / E-mail me) / Title / First Name* / Surname* / E-Mail Address* / Phone No.* /
+   Message"** (locusestates.com, propsis.com). Another agency platform. **Phone is required**, so these can only
+   be sent with an allowed number.
+
+## 4. Per-site notes (27 readable forms)
+| Site | Fields in order (* = required where shown) |
+|---|---|
+| estemanagement.co.uk | Name*, Email* (+ reCAPTCHA notice) |
+| blockag.co.uk | Full name, Email address, Telephone, Number of units, Property address, Your requirements |
+| rentmyblock.co.uk | Name*, Email*, Message (Details on the property you have) |
+| ashdeanmanagement.com | Your name*, Phone number*, Email address*, Property location* (select), What do you need?* (select), Your message |
+| conceptpropertymanagement.co.uk | Name, Phone, Email, Message |
+| fortemproperty.co.uk | Name*, Email*, Phone, Building location, Message* |
+| amanahassets.co.uk | Name, Email*, Attach Files (+ reCAPTCHA notice) |
+| atlas-management.co.uk | Website (first!), Your name, Email, Telephone, Enquiry type (select), Location, Approximate number of flats, How can we help?, consent checkbox |
+| coadyphillips.co.uk | Name, Email, Message |
+| southernbrook.co.uk | Preferred method of contact? (Either/Email/Telephone), Additional Notes (+ unlabelled fields), privacy-notice link |
+| ltpsl.com | "Do not fill this in" (honeypot), Your name, Email address, Phone number (optional), I am a (select), Tell us about your building or situation |
+| rubican.co.uk | First name*, Last name*, Email*, Phone* (country flag), Message* |
+| spaceestates.com | Title (select), contact details (unlabelled), notice "By submitting this form, you agree that we may contact you…" |
+| cutteridgeyork.com | Name, Email*, Subject, Comment or Message*, Website |
+| defriespm.com | Name* (First/Last), Email*, Phone*, Your Message* |
+| lessel.co.uk | First Name, Surname, Contact Number, Email Address, Message |
+| propertymanagementcompany.uk | Message* (other fields not in the page text) |
+| keysresidential.co.uk | "Instagram" honeypot ("…should be left unchanged"), Name* (First/Last), Phone*, Email*, Message*, notice |
+| nexusppm.co.uk | Your name*, Phone number*, Your email address*, Your message*, notice |
+| samuelestates.com | Name*, Email*, Phone number, I'm interested in (select), Message, notice |
+| vxblockmanagement.co.uk | Name, Email*, Site Address (if relevant), Attach Files (+ reCAPTCHA notice) |
+| circaproperty.co.uk | Preferred method of contact?* (Either/Email/Telephone), Nearest Branch?, Additional Notes, privacy-notice link |
+| locusestates.com | Preferred Method (Call me/E-mail me), Title (select incl. Mx/Misc), First Name*, Surname*, E-Mail Address*, Phone No.*, Message |
+| barroque.co.uk | Full Name, Email Address, Subject (select: Sales / Lettings / Commercial / Property Valuation / Other), Message (min 10 chars) |
+| propsis.com | as locusestates.com; plus a Gravity Forms form: Name* (First/Last), Email*, Phone / Mobile*, Comment or Message*, GDPR Agreement* |
+| blackhorseestates.co.uk | Type (property-type select), Personal Info (unlabelled), Your Message, contact-method checkboxes (telephone/email/SMS, ≥1) |
+| oakblock.uk | First Name, Last Name, Email, Message |
