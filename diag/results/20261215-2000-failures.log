@@ -1,0 +1,484 @@
+== diag 20261215-2000-failures at 2026-12-15T19:56:16Z (server time UTC) ==
+
+$ version
+release-20261215-1950 4d67696d11b8
+
+$ status
+{
+ "failed": [],
+ "history": [
+  {
+   "at": "2026-12-15T19:53:58Z",
+   "tag": "release-20261215-1950",
+   "result": "deployed",
+   "why": "healthy"
+  }
+ ],
+ "last_fetch_error": "git clone --mirror git@github.com:Constfix/constfix-leads.git... exit 128: Cloning into bare repository '/opt/constfix-leads-src'...\ngit@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository e",
+ "last_tick": "2026-12-15T19:54:03Z",
+ "pending": null,
+ "waiting_since": "2026-12-15T19:51:48Z",
+ "alerted_wait": false,
+ "previous": "base",
+ "deployed": "release-20261215-1950",
+ "waiting_for": null
+}
+
+$ leadbot forms.proof_audit --days 1
+Form sends since 15 Dec 00:00 (UK): 117
+15 Dec 14:34  NO-THANKS 🟡   D&S Property Management  https://dandsproperty.com/contact_us
+      said: left the form page, no confirmation and no error
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:36  PAGE ✅        London Estates  https://www.londonestates.net/contactus
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:37  PAGE ✅        Westbridge Block Management  https://westbridgeblockmanagement.co.uk/contact?type=resident
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+      ⚠ wrong form? address looks special-purpose (/contact?type=resident)
+15 Dec 14:40  PAGE ✅        CASTLE RESIDENTIAL LIMITED  https://www.castleresidential.co.uk/contact
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:41  PAGE ✅        HH SALES & LETTINGS LTD  https://hhsaleslettings.com/contact/
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:42  PAGE ✅        TLS Lettings  https://tlslettings.co.uk/contact.html
+      said: redirected to /thank-you.html
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:43  FAILED ❌      Blakeney Leigh  https://blakeneyleigh.co.uk/contact/
+      said: no confirmation and the form is unchanged
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:46  SERVER ✅      Hallmark Property Management  https://hallmarkpml.com/contact-us/
+      said: confirmation shown: cf7:sent
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:47  PAGE ✅        MILLAR PROPERTY CONSULTANTS LIMITED  https://www.millarpropertyconsultants.com/contact-us/
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:49  NO-THANKS 🟡   SUGAR’S PROPERTY LTD  https://www.sugarsproperty.co.uk/
+      said: left the form page, no confirmation and no error
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:50  SERVER ✅      PROSSEAD HOMES LTD  https://www.prosseadhomes.co.uk/contact/
+      said: confirmation shown: cf7:mailsent
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:51  SERVER ✅      CONGREVE HORNER LLP  https://congrevehorner.com/
+      said: confirmation shown: elementor:Your submission was successful.
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:53  NO-THANKS 🟡   LONGSTAR ESTATES LIMITED  https://longstarestates.co.uk/contact/
+      said: form disappeared, no confirmation and no error
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:55  PAGE ✅        BSC LETTING LTD  https://www.bscletting.co.uk/contact
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:56  NO-THANKS 🟡   QUAY CROFT ESTATES  http://quaycroft.co.uk/Contact/
+      said: left the form page, no confirmation and no error
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:58  PAGE ✅        DAGENHAM ESTATES LIMITED  https://dagenhamestates.co.uk/contact/
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 14:59  PAGE ✅        CHASE RESIDENTIAL LIMITED  https://chaseresidential.co.uk/contact-us
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:01  FAILED ❌      RADDAF LTD  https://www.raddaf.co.uk/contact-us.php
+      said: error shown: generic:Message could not be sent. Error: SMTP Error: Could not authenticate.SMTP server
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:01  FAILED ❌      PARKMEAD ESTATES LTD  https://parkmeadestates.co.uk/
+      said: no confirmation and the form is unchanged
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:03  FAILED ❌      JSG BLOCK MANAGEMENT LTD  https://www.jsgblockmanagement.co.uk/contact/
+      said: no confirmation and the form is unchanged
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:06  SERVER ✅      CRESTHALL PROPERTY MANAGEMENT LIMITED  https://cresthall.co.uk/contact-us/
+      said: confirmation shown: elementor:The form was sent successfully.
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:07  PAGE ✅        EASTSIDE LETTINGS LIMITED  https://www.eastsidelettings.co.uk/contact/
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:07  FAILED ❌      SMARTLET ESTATES LTD  https://smartletestates.co.uk/contact/
+      said: error or validation message
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:09  FAILED ❌      Clare Warnham Ltd  https://clarewarnham.co.uk/contact-us/
+      said: no confirmation and the form is unchanged
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:12  SERVER ✅      DUNSIN SURVEYORS LIMITED  https://www.dunsinsurveyors.co.uk/contact-us/
+      said: confirmation shown: cf7:mailsent
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:13  PAGE ✅        Let Solutions Limited  https://letsolutions.co.uk/contact
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:15  SERVER ✅      HMO FUTURE SOLUTIONS LTD  https://hmofuturesolutions.co.uk/
+      said: confirmation shown: elementor:The form was sent successfully.
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:16  PAGE ✅        SANTIEN PROPERTY MANAGEMENT & LETTINGS L  https://santienpm.co.uk/contact/
+      said: redirected to /thanks/
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:17  PAGE ✅        SOL LEONE PROPERTY MANAGEMENT LTD  https://solleoneproperty.co.uk/contact
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:19  PAGE ✅        AXIOM ESTATE MANAGEMENT LIMITED  https://axiomestatemanagement.co.uk/
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:20  PAGE ✅        STAYZEN PROPERTY MANAGEMENT LTD  https://stayzenpm.co.uk/
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:20  FAILED ❌      VERO SAFETY SOLUTIONS LTD  https://www.verosafetysolutions.com/contact
+      said: error shown: generic:Something went wrong. Please try again or email us directly at marielou@verosafe
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:23  PAGE ✅        HILLS ESTATE LTD  https://hillsestate.co.uk/contact/
+      said: redirected to /contact/?hills_sent=1
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:23  FAILED ❌      DELTA DWELLINGS LTD  http://deltadwellings.co.uk/contact-us.aspx
+      said: error or validation message
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:31  NO-THANKS 🟡   PROPERTY EAGLE LETTINGS LTD  https://pe-homes.co.uk/contact-us/
+      said: form disappeared, no confirmation and no error
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:32  PAGE ✅        KHAIRA LETTINGS LTD  https://www.khairalettings.co.uk/contact
+      said: redirected to /thank-you
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:36  SERVER ✅      PEACEFUL SUITES LTD  https://peacefulsuites.com/contact/
+      said: confirmation shown: elementor:Your submission was successful.
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:50  NO-THANKS 🟡   KANIE’S NEST LTD  https://kaniesnest.co.uk/contact
+      said: form disappeared, no confirmation and no error
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:52  PAGE ✅        MARBELLA LETTINGS LTD  https://www.marbellalettings.com/
+      said: redirected to /thank-you.html
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:52  FAILED ❌      PRIME MOVE LETTINGS LTD  https://primemoveltd.co.uk/contact/
+      said: error or validation message
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:54  FAILED ❌      TRUSTED COMMUNITY HOUSING LTD  https://www.trustedcommunityhousing.co.uk/contact
+      said: error or validation message
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:55  FAILED ❌      GIRIK LETTINGS LTD  https://giriklettings.com/contact/
+      said: error or validation message
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:58  SERVER ✅      HAWK PROPERTY SURVEYS LTD  https://hawkpropertysurveys.co.uk/
+      said: confirmation shown: elementor:Your submission was successful.
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 15:59  PAGE ✅        OPUS BLOCK MANAGEMENT LTD  https://opusblockmanagement.co.uk/contact
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 16:01  PAGE ✅        APEX SAFETY CONSULTANTS LTD  https://apexsafetyconsultants.co.uk/
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 16:02  PAGE ✅        KA FIRE SAFETY SOLUTIONS LTD  https://kafiresafetysolutions.co.uk/contact-us/
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 16:11  PAGE ✅        WOODLAND PROPERTY MANAGEMENT LTD  https://www.woodlandltd.co.uk/contact-us
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 16:12  FAILED ❌      REGENCY LETTINGS & PROPERTY MANAGEMENT L  https://www.rlpm.co.uk/contact
+      said: no confirmation and the form is unchanged
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 16:15  FAILED ❌      KT Residential Ltd  https://ktresidential.co.uk/contact/
+      said: no confirmation and the form is unchanged
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 16:19  FAILED ❌      BRECKER GROSSMITH LIMITED  https://breckergrossmith.co.uk/contact
+      said: no confirmation and the form is unchanged
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 16:32  SERVER ✅      STEPPING STONES LETTING LTD  https://www.steppingstonesletting.com/contact-us/
+      said: confirmation shown: gravity:Thanks for contacting us! We will get in touch with you shortly.
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 16:34  NO-THANKS 🟡   CORPORATE GUARDIANS LTD  https://www.corporateguardians.co.uk/
+      said: form cleared, no confirmation and no error
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 16:36  NO-THANKS 🟡   ESTATEMINDERS LTD  https://estateminders.co.uk/contact
+      said: form disappeared, no confirmation and no error
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 16:37  SERVER ✅      West Surrey Lettings  https://westsurreylettings.co.uk/contact/
+      said: confirmation shown: gravity:Thank you for contacting us! We will get in touch with you shortly.
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 16:40  PAGE ✅        ANDERSONS ESTATES LTD  https://www.andersonsestates.co.uk/contactus
+      said: success message seen
+      network: (not recorded: sent before the 15 Dec update)
+15 Dec 16:45  FAILED ❌      WRENMORE ESTATES LTD  https://wrenmoreestates.co.uk/contact
+      said: form service refused it (HTTP 403)
+      network: form service refused it (HTTP 403)
+15 Dec 16:46  PAGE ✅        MODE LETTING LIMITED  https://www.modeletting.co.uk/contact-us/
+      said: The form was submitted successfully. Thank you.
+      network: the page took the form (HTTP 200)
+15 Dec 16:47  FAILED ❌      ASEDA PROPERTY SERVICES LTD  https://www.asedapropertyservices.com/contact-us/
+      said: the site said no: 'Something went wrong.'
+      network: the site said no: 'Something went wrong.'
+15 Dec 16:49  EMAIL ✉️      MOSTYN MANAGEMENT LIMITED  https://mostynmanagement.co.uk/contact-us/
+      said: Form submitted successfully. A confirmation email was sent to sales@constfix.co.
+      network: email: my-webform.com 'Submission Confirmation'; Ninja Forms: accepted
+15 Dec 16:51  SERVER ✅      Knight Bishop  https://knightbishop.co.uk/contact-us/
+      said: Message successfully sent. We will get back to you as soon as possible.
+      network: WordPress form: success
+15 Dec 16:52  PAGE ✅        HAMMOND ROW PROPERTY LTD  https://hammondrow.com/contact
+      said: Thank you
+      network: the site took the form (HTTP 200)
+15 Dec 16:53  SERVER ✅      PRIME LIVING RESIDENTIAL LTD  https://primelivingresidential.com/contact/
+      said: Thanks for contacting us! We will be in touch with you shortly.
+      network: WPForms: success
+15 Dec 16:55  SERVER ✅      LUMORA LIVING GROUP LTD  https://lumoraliving.co.uk/contact
+      said: Message sent
+      network: server said OK (HTTP 200)
+15 Dec 16:56  EMAIL ✉️      HOUSE OF HAVRE LIMITED  https://www.houseofhavre.com/contact/
+      said: Thank You
+      network: email: houseofhavre.com 'We ve received your message'; Fluent Forms: HTTP 200
+15 Dec 16:57  FAILED ❌      Rose Lettings  https://www.roselettingsproperty.com/contact
+      said: no confirmation and the form is unchanged
+15 Dec 17:00  SERVER ✅      ICARUS PROPERTY MANAGEMENT LTD  https://icarusproperty.co.uk/contact-us
+      said: Thank you — your enquiry has been sent. We'll be in touch shortly.
+      network: Formspree: accepted (HTTP 200)
+15 Dec 17:02  NO-THANKS 🟡   GO FORWARD PROPERTY MANAGEMENT LTD  https://www.goforwardpm.co.uk/
+      said: form cleared, no confirmation and no error
+15 Dec 17:03  EMAIL ✉️      ECCORD LIMITED  https://eccord.com/
+      said: Thank you. We will be in touch shortly.
+      network: email: eccord.com 'Thank you for your contact request'; server said OK (HTTP 200)
+15 Dec 17:06  EMAIL ✉️      OLIVER JAMES SURVEYORS LTD  https://oliverjamessurveyors.com/contact
+      said: Thank you. Your enquiry is on its way to Oliver James Chartered Surveyors.
+      network: email: notify.oliverjamessurveyors.com 'Acknowledgement of your survey enquiry'; 
+15 Dec 17:06  FAILED ❌      LLOYD BOLAM INSURANCE BROKERS LTD  https://lloydbolam.co.uk/contact-us/
+      said: the site's server refused it (Contact Form 7, HTTP 404)
+      network: the site's server refused it (Contact Form 7, HTTP 404)
+15 Dec 17:09  SERVER ✅      CORAL SURVEYORS LTD  https://coralsurveyors.com/contact-us/
+      said: Your submission was successful.
+      network: Elementor: success
+15 Dec 17:09  FAILED ❌      AMK SAFETY CONSULTANCY LIMITED  https://www.amksafetyconsultancy.co.uk/
+      said: the site's server refused it (Contact Form 7, HTTP 403)
+      network: the site's server refused it (Contact Form 7, HTTP 403)
+15 Dec 17:11  PAGE ✅        SOUTH SURVEYORS LTD  https://www.southsurveyors.co.uk/contact
+      said: We’ll be in touch as soon as possible.
+      network: the site took the form (HTTP 200)
+15 Dec 17:19  FAILED ❌      MASTERSHORES LIMITED  https://mastershores.com/contact/
+      said: the site's own email is broken – they never got it (Contact Form 7: mail_failed)
+      network: the site's own email is broken – they never got it (Contact Form 7: mail_failed)
+15 Dec 17:22  PAGE ✅        AEON PROPERTY MANAGEMENT LIMITED  https://aeonproperty.co.uk/contact-us/
+      said: Online enquiries are not available yet. No message has been sent. Please use the email link.
+15 Dec 17:29  PAGE ✅        CHANDLERS PROPERTY SOLUTIONS LIMITED  https://chandlersproperty.co.uk/contact
+      said: Thank you — we have your details.
+      network: the site took the form (HTTP 200)
+15 Dec 18:44  PAGE ✅        DALHAM MANAGEMENT LIMITED  https://www.dalham.co.uk/contact/
+      said: Your message has been successfully sent
+      network: WordPress form: HTTP 200
+      ⚠ wrong form? valuation / viewing / payment / newsletter form
+15 Dec 18:44  FAILED ❌      CHESHAM PROPERTY LONDON LTD  https://www.cheshamproperty.com/
+      said: error or validation message: 'Verification Please confirm you're human.'
+15 Dec 18:45  FAILED ❌      SEEASA LIMITED  https://seeasa.uk/property-management
+      said: the site said no: 'Sorry, your request could not be sent. Please email hello@se'
+      network: the site said no: 'Sorry, your request could not be sent. Please email hello@se'
+15 Dec 18:46  PAGE ✅        LONGBOW PROPERTY LIMITED  https://www.longbowproperty.london/contactus
+      said: Your request has been sent and will be processed shortly.
+      network: the page took the form (HTTP 200)
+15 Dec 18:47  FAILED ❌      APMD LTD  https://www.apmdltd.co.uk/contact-us/
+      said: the site's server refused it (Contact Form 7, HTTP 403)
+      network: the site's server refused it (Contact Form 7, HTTP 403)
+15 Dec 18:47  FAILED ❌      MAYFAIR ATRIUM LIMITED  http://mayfairatrium.com/contact.html
+      said: no confirmation and the form is unchanged
+15 Dec 18:49  SERVER ✅      JV Lets  https://www.jvlets.com/
+      said: Message Sent!
+      network: server said OK (HTTP 200)
+15 Dec 18:50  PAGE ✅        ARK RESIDENTIAL LETTING LTD  https://www.arkresidential.co.uk/contactus
+      said: Your request has been sent and will be processed shortly.
+      network: the page took the form (HTTP 200)
+15 Dec 18:51  SERVER ✅      PROPERA LIVING LTD  https://www.properaliving.co.uk/
+      said: Thank you for your message! We'll be in touch soon.
+      network: server said OK (HTTP 200)
+15 Dec 18:51  FAILED ❌      PROVANTAGE PROPERTY SOLUTIONS LTD  https://provantagepropertysolutions.com/contact/
+      said: the site's server refused it (Contact Form 7, HTTP 403)
+      network: the site's server refused it (Contact Form 7, HTTP 403)
+15 Dec 18:53  PAGE ✅        SOGNANDO LTD  https://sognando.co.uk/contact/
+      said: Thank You!
+      network: Jotform: HTTP 200
+15 Dec 18:53  SERVER ✅      LUX INFINITY HOMES LTD  https://luxinfinityhomes.co.uk/contact/
+      said: Thank you for your message. It has been sent.
+      network: Contact Form 7: mail_sent
+15 Dec 18:54  SERVER ✅      ACM MERIDIAN PROPERTY LTD  https://acmmeridianproperty.co.uk/landlord-enquiry/
+      said: Thank you for your message. We will get in touch with you shortly
+      network: Fluent Forms: success
+15 Dec 18:55  EMAIL ✉️      PANEK&PUGLESI LIMITED  https://panekpuglesi.co.uk/contact/
+      said: Thank you for your message. We will get in touch with you shortly
+      network: email: panekpuglesi.co.uk 'Your Enquiry Has Been Received - Panek & Puglesi'; Fluent Forms: success
+15 Dec 18:55  FAILED ❌      RAMSAY SAFETY SOLUTIONS LIMITED  https://www.ramsaysafetysolutions.co.uk/
+      said: the site's server refused it (HTTP 409)
+      network: the site's server refused it (HTTP 409); the site's server refused it (HTTP 404)
+15 Dec 18:57  SERVER ✅      EXTOL PROPERTY CONSULT LTD  https://extolpropertyconsult.com/contact/
+      said: Thank you for your message. It has been sent.
+      network: Contact Form 7: mail_sent
+15 Dec 18:58  SERVER ✅      TAMEER ESTATES LTD  https://www.tameer.co.uk/contact/
+      said: Thank you, your message has been sent. We will get back to you as soon as possible.
+      network: WordPress form: success
+15 Dec 18:59  PAGE ✅        TSK RESOURCES LTD  https://tskresources.co.uk/contact
+      said: Thank you for your enquiry. Our team will be in touch shortly.
+      network: the page took the form (HTTP 302 → /contact)
+15 Dec 19:00  SERVER ✅      CITY GUARDIANS LTD  https://www.cityguardians.co.uk/
+      said: Your submission was successful.
+      network: Elementor: success
+15 Dec 19:01  PAGE ✅        ABLE SURVEYORS LIMITED  https://www.ablesurveyors.com/
+      said: Thank You
+      network: the page took the form (HTTP 302 → /thank-you/)
+15 Dec 19:01  FAILED ❌      BERKLEYS ESTATE AGENTS LIMITED  https://berkleys.co.uk/contact/
+      said: error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer
+      network: the page took the form (HTTP 200)
+15 Dec 19:02  FAILED ❌      NESTLET LONDON LTD  https://nestlet.co.uk/contact/
+      said: the site's server refused it (HTTP 403)
+      network: the site's server refused it (HTTP 403)
+15 Dec 19:03  FAILED ❌      STRONGBRIDGE LIMITED  https://strongbridge.uk/
+      said: error or validation message: 'Please refresh the page and try again. SUBMIT'
+      network: the site took the form (HTTP 200)
+15 Dec 19:04  PAGE ✅        LMA PROPERTY LTD  https://lmaproperty.com/contact
+      said: Thank you, Ray! Your message has been sent. We'll get back to you soon.
+      network: the site took the form (HTTP 200)
+15 Dec 19:05  PAGE ✅        SURREY SURVEYORS LTD  https://www.surreysurveyors.co.uk/contact-us
+      said: Contact Us Fill out the form below and our team will respond within 24 hours. You can also call us on 01932 544569 or email enquiries@surrey
+      network: the page took the form (HTTP 303 → /contact-us)
+15 Dec 19:05  FAILED ❌      AJ Fire & Security Ltd  https://www.ajfire.co.uk/contact
+      said: browser validation stopped the form: Full Name* ('Please fill out this field.'), Email* ('Please fill out this field.'); left empty: Full Na
+      fixes tried: events; phone as 020 3290 8568
+15 Dec 19:06  PAGE ✅        STRUCTURAL INTEGRITY SURVEY LTD  https://structuralintegritysurvey.co.uk/contact
+      said: Thank you for contacting us. We will get back to you in 24 hours.
+      fixes tried: after 'Please enter a valid phone number': phone as 02032908
+15 Dec 19:07  SERVER ✅      DAVIES DANIEL LTD  https://daviesdaniel.com/contact/
+      said: Your message was sent successfully. Thanks.
+      network: Contact Form 7: mail_sent
+15 Dec 19:09  SERVER ✅      O'SHEA ESTATES LIMITED  https://osheaestates.co.uk/contact
+      said: Enquiry received — thank you.
+      network: server said OK (HTTP 200)
+15 Dec 19:10  PAGE ✅        YOURSTAYINN LTD  https://yourstayinn.com/contact/
+      said: Thank you. We have your enquiry.
+      network: the page took the form (HTTP 200)
+15 Dec 19:10  SERVER ✅      A2B LIVING LTD  https://www.a2bliving.co.uk/contact
+      said: Thank you for your message! We'll get back to you soon.
+      network: Formspree: accepted (HTTP 200)
+15 Dec 19:13  NO-THANKS 🟡   BAOWA LETTINGS LTD  https://baowa.co.uk/
+      said: left the form page, no confirmation and no error
+15 Dec 19:18  NO-THANKS 🟡   ZUBAR REAL ESTATE LTD  https://zubarrealestate.com/contact.html
+      said: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))
+      network: the page took the form (HTTP 200)
+15 Dec 19:20  FAILED ❌      PROPERTY GIFT AG LTD  https://propertygiftag.co.uk/contact/
+      said: no confirmation and the form is unchanged (the Send button went grey and stayed grey)
+15 Dec 19:30  SERVER ✅      INSPECTION EXPERTS LTD  https://inspectionexperts.co.uk/
+      said: Thank you! Your request has been submitted successfully.
+      network: server said OK (HTTP 200)
+15 Dec 19:32  PAGE ✅        DWELCROFT PROPERTY LTD  https://dwelcroft.com/contact
+      said: Thank you.
+15 Dec 19:38  PAGE ✅        FEAT FACTORY LTD  https://www.featfactory.com/contact
+      said: Thank you
+15 Dec 19:50  SERVER ✅      ELITE STONE HOMES LTD  https://elitestonehomes.co.uk/contact/
+      said: Thank you for your message. It has been sent.
+      network: Contact Form 7: mail_sent
+15 Dec 19:54  PAGE ✅        HAWA LETTINGS LTD  https://hawalettings.co.uk/contact
+      said: Your enquiry has been received by HAWA Lettings. Reference: FE043896
+      network: the site took the form (HTTP 201)
+      answered for us: I'm a → best 'who are you' option
+15 Dec 19:55  FAILED ❌      DINGLIS MANAGEMENT LIMITED  http://dinglis.com/contact_us.php?CR=7
+      said: the site's server refused it (HTTP 500)
+      network: the site's server refused it (HTTP 500)
+15 Dec 19:55  PAGE ✅        ALEX MARKS LIMITED  https://www.alexmarks.co.uk/contactus
+      said: Your request has been sent and will be processed shortly.
+      network: the page took the form (HTTP 200)
+Totals: EMAIL ✉️ 5 · SERVER ✅ 27 · PAGE ✅ 42 · NO-THANKS 🟡 11 · FAILED ❌ 32 · wrong-form flags 2 · with questions answered for us 1 · older sends without network evidence 55
+
+$ sql: SELECT m.id, substr(m.created_at,12,5) t, m.status, substr(COALESCE(m.blocked_reason,''),1,140) reason, f.domain, f.form_url FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= date('now') AND m.status IN ('failed','blocked') ORDER BY m.id DESC LIMIT 80
+id	t	status	reason	domain	form_url
+203	19:55	failed	the site's server refused it (HTTP 500)	dinglis.com	http://dinglis.com/contact_us.php?CR=7
+201	19:54	blocked	not sent: TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator resolved 	aohomelettings.co.uk	https://aohomelettings.co.uk/contact
+196	19:20	failed	no confirmation and the form is unchanged (the Send button went grey and stayed grey)	propertygiftag.co.uk	https://propertygiftag.co.uk/contact/
+190	19:09	blocked	not sent: Error: Locator.check: Element is outside of the viewport
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator res	reworkslondon.com	https://reworkslondon.com/contact/
+187	19:05	failed	browser validation stopped the form: Full Name* ('Please fill out this field.'), Email* ('Please fill out this field.'); left empty: Full Na	ajfire.co.uk	https://www.ajfire.co.uk/contact
+184	19:03	failed	error or validation message: 'Please refresh the page and try again. SUBMIT'	strongbridge.uk	https://strongbridge.uk/
+183	19:02	failed	the site's server refused it (HTTP 403)	nestlet.co.uk	https://nestlet.co.uk/contact/
+182	19:01	failed	error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer	berkleys.co.uk	https://berkleys.co.uk/contact/
+178	18:58	blocked	multi-step form: never reached a message box	keyriseproperty.co.uk	https://keyriseproperty.co.uk/
+176	18:57	blocked	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)	essentialvoids.com	https://essentialvoids.com/contacts/
+174	18:55	failed	the site's server refused it (HTTP 409)	ramsaysafetysolutions.co.uk	https://www.ramsaysafetysolutions.co.uk/
+173	18:55	blocked	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)	jvpropertyservices.co.uk	https://www.jvpropertyservices.co.uk/contact
+169	18:53	blocked	multi-step form: never reached a message box	aryzemanagement.com	https://aryzemanagement.com/contact
+167	18:51	failed	the site's server refused it (Contact Form 7, HTTP 403)	provantagepropertysolutions.com	https://provantagepropertysolutions.com/contact/
+163	18:49	blocked	fact looks like a property listing (boilerplate, a person, an address, a listing or fluff; needs re-check)	londonessexestates.co.uk	https://www.londonessexestates.co.uk/
+162	18:49	blocked	multi-step form: never reached a message box	sofinityliving.co.uk	https://sofinityliving.co.uk/contact/
+161	18:47	failed	no confirmation and the form is unchanged	mayfairatrium.com	http://mayfairatrium.com/contact.html
+160	18:47	blocked	multi-step form: never reached a message box	mashki.co.uk	https://www.mashki.co.uk/contact
+159	18:47	failed	the site's server refused it (Contact Form 7, HTTP 403)	apmdltd.co.uk	https://www.apmdltd.co.uk/contact-us/
+158	18:46	blocked	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)	kareestates.co.uk	https://www.kareestates.co.uk/contactus
+156	18:45	failed	the site said no: 'Sorry, your request could not be sent. Please email hello@se'	seeasa.uk	https://seeasa.uk/property-management
+155	18:45	blocked	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)	astragrid.uk	https://astragrid.uk/#contact
+154	18:44	failed	error or validation message: 'Verification Please confirm you're human.'	cheshamproperty.com	https://www.cheshamproperty.com/
+152	17:29	blocked	stopped while pacing	primex-property.co.uk	https://primex-property.co.uk/contact/
+149	17:19	failed	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	mastershores.com	https://mastershores.com/contact/
+148	17:12	blocked	multi-step form: never reached a message box	quaystays.co.uk	https://quaystays.co.uk/
+147	17:12	blocked	required fields we can't fill honestly: Postcode	robteeservices.co.uk	https://robteeservices.co.uk/contact/
+145	17:09	failed	the site's server refused it (Contact Form 7, HTTP 403)	amksafetyconsultancy.co.uk	https://www.amksafetyconsultancy.co.uk/
+143	17:06	failed	the site's server refused it (Contact Form 7, HTTP 404)	lloydbolam.co.uk	https://lloydbolam.co.uk/contact-us/
+139	17:00	blocked	assist: not sent (closed by Ray)	onlineestateagents.org.uk	https://www.onlineestateagents.org.uk/contact-us/
+138	16:59	blocked	assist: not sent (start error: AssistError)	heseml.co.uk	https://www.heseml.co.uk/general-enquiry.html
+136	16:58	blocked	multi-step form: never reached a message box	eliteletting.co.uk	https://eliteletting.co.uk/
+134	16:57	blocked	assist: not sent (start error: AssistError)	heseml.co.uk	https://www.heseml.co.uk/general-enquiry.html
+133	16:57	failed	no confirmation and the form is unchanged	roselettingsproperty.com	https://www.roselettingsproperty.com/contact
+132	16:57	blocked	multi-step form: never reached a message box	priorityfireservices.co.uk	https://priorityfireservices.co.uk/contact
+130	16:54	blocked	assist: not sent (timeout)	aurislettings.com	https://www.aurislettings.com/contact/
+124	16:47	failed	the site said no: 'Something went wrong.'	asedapropertyservices.com	https://www.asedapropertyservices.com/contact-us/
+122	16:45	failed	form service refused it (HTTP 403)	wrenmoreestates.co.uk	https://wrenmoreestates.co.uk/contact
+116	16:19	failed	no confirmation and the form is unchanged	breckergrossmith.co.uk	https://breckergrossmith.co.uk/contact
+115	16:15	failed	no confirmation and the form is unchanged	ktresidential.co.uk	https://ktresidential.co.uk/contact/
+114	16:12	failed	no confirmation and the form is unchanged	rlpm.co.uk	https://www.rlpm.co.uk/contact
+107	15:55	failed	error or validation message	giriklettings.com	https://giriklettings.com/contact/
+106	15:54	failed	error or validation message	trustedcommunityhousing.co.uk	https://www.trustedcommunityhousing.co.uk/contact
+105	15:52	failed	error or validation message	primemoveltd.co.uk	https://primemoveltd.co.uk/contact/
+100	15:32	blocked	multi-step form: never reached a message box	astonvaleproperty.com	https://astonvaleproperty.com/
+97	15:23	failed	error or validation message	deltadwellings.co.uk	http://deltadwellings.co.uk/contact-us.aspx
+95	15:20	failed	error shown: generic:Something went wrong. Please try again or email us directly at marielou@verosafe	verosafetysolutions.com	https://www.verosafetysolutions.com/contact
+90	15:15	blocked	multi-step form: never reached a message box	horizonoakestates.co.uk	https://horizonoakestates.co.uk/contact
+86	15:09	failed	no confirmation and the form is unchanged	clarewarnham.co.uk	https://clarewarnham.co.uk/contact-us/
+85	15:07	failed	error or validation message	smartletestates.co.uk	https://smartletestates.co.uk/contact/
+83	15:06	blocked	stopped while pacing	citylinkproperty.co.uk	https://citylinkproperty.co.uk/portal/page/index/id/1.html
+81	15:03	failed	no confirmation and the form is unchanged	jsgblockmanagement.co.uk	https://www.jsgblockmanagement.co.uk/contact/
+80	15:01	failed	no confirmation and the form is unchanged	parkmeadestates.co.uk	https://parkmeadestates.co.uk/
+79	15:01	failed	error shown: generic:Message could not be sent. Error: SMTP Error: Could not authenticate.SMTP server	raddaf.co.uk	https://www.raddaf.co.uk/contact-us.php
+77	14:58	blocked	stopped while pacing	jfblettings.co.uk	https://jfblettings.co.uk/
+75	14:56	blocked	multi-step form: never reached a message box	hamarproperty.co.uk	https://hamarproperty.co.uk/contact
+45	14:43	failed	no confirmation and the form is unchanged	blakeneyleigh.co.uk	https://blakeneyleigh.co.uk/contact/
+44	14:43	blocked	required fields we can't fill honestly: Are you a landlord or a tenant?(Required) (no fitting option: Landlord, Tenant)	anthealettings.com	https://www.anthealettings.com/contact-us/
+32	14:37	blocked	stopped while pacing	junaidmaroof.com	https://junaidmaroof.com/contact-us/
+17	14:29	blocked	captcha form (we only use forms without a CAPTCHA)	merlinestates.com	https://www.merlinestates.com/contact-us.html#sthash.Ax4Nl4uZ.dpbs
+11	14:21	blocked	sample for Ray (not sent)	harpurtrust.org.uk	https://www.harpurtrust.org.uk/contact-us/
+7	11:54	blocked	superseded: re-checked after quality fixes	short-term-accommodation.com	https://short-term-accommodation.com/contact-us/
+(62 row(s))
+
+$ sql: SELECT substr(COALESCE(blocked_reason,''),1,70) reason, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= date('now') AND status IN ('failed','blocked') GROUP BY reason ORDER BY n DESC LIMIT 40
+reason	n
+multi-step form: never reached a message box	10
+no confirmation and the form is unchanged	9
+error or validation message	5
+stopped while pacing	4
+fact looks like marketing fluff (boilerplate, a person, an address, a 	4
+the site's server refused it (Contact Form 7, HTTP 403)	3
+assist: not sent (start error: AssistError)	2
+the site's server refused it (HTTP 500)	1
+the site's server refused it (HTTP 409)	1
+the site's server refused it (HTTP 403)	1
+the site's server refused it (Contact Form 7, HTTP 404)	1
+the site's own email is broken – they never got it (Contact Form 7: ma	1
+the site said no: 'Sorry, your request could not be sent. Please email	1
+the site said no: 'Something went wrong.'	1
+superseded: re-checked after quality fixes	1
+sample for Ray (not sent)	1
+required fields we can't fill honestly: Postcode	1
+required fields we can't fill honestly: Are you a landlord or a tenant	1
+not sent: TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call l	1
+not sent: Error: Locator.check: Element is outside of the viewport
+Cal	1
+no confirmation and the form is unchanged (the Send button went grey a	1
+form service refused it (HTTP 403)	1
+fact looks like a property listing (boilerplate, a person, an address,	1
+error shown: gravity:There was a problem with your submission. Please 	1
+error shown: generic:Something went wrong. Please try again or email u	1
+error shown: generic:Message could not be sent. Error: SMTP Error: Cou	1
+error or validation message: 'Verification Please confirm you're human	1
+error or validation message: 'Please refresh the page and try again. S	1
+captcha form (we only use forms without a CAPTCHA)	1
+browser validation stopped the form: Full Name* ('Please fill out this	1
+assist: not sent (timeout)	1
+assist: not sent (closed by Ray)	1
+(32 row(s))
