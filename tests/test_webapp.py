@@ -221,6 +221,24 @@ def test_failed_sign_ins_are_limited(live):
     for _ in range(3):
         lim.fail()
     assert lim.blocked()
+    lim = server.FailLimiter(per_minute=3, max_clients=10)
+    for _ in range(3):
+        lim.fail("1.2.3.4")
+    assert lim.blocked("1.2.3.4") and not lim.blocked("5.6.7.8")       # per client
+    for i in range(50):
+        lim.fail(f"10.0.0.{i}")
+    assert len(lim.hits) <= 10                                            # bounded memory
+
+
+def test_someone_elses_failures_never_lock_ray_out(live):
+    """Review fix: the limiter used to be global and checked before the signature, so 30 bad requests a minute
+    from anyone locked the owner out (429). Now valid owner requests always pass and failures count per client."""
+    base, _ = live
+    for _ in range(40):
+        code, _, _ = get(base + "/api/dashboard", {"X-Telegram-Init-Data": "hash=bad", "X-Forwarded-For": "6.6.6.6"})
+    assert code == 429                                                    # the attacker is slowed down
+    code, _, _ = get(base + "/api/dashboard", {"X-Telegram-Init-Data": init_data(), "X-Forwarded-For": "7.7.7.7"})
+    assert code == 200                                                    # Ray still gets in
 
 
 def test_menu_button(monkeypatch):

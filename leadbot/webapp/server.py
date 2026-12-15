@@ -89,20 +89,34 @@ class Config:
 
 
 class FailLimiter:
-    """At most `per_minute` failed sign-in checks a minute (stops anyone hammering the API)."""
+    """At most `per_minute` failed sign-in checks a minute per client (stops anyone hammering the API). Counted per
+    client address, so someone else's failures can never lock Ray out; Ray's own valid requests are never counted.
+    Memory is bounded (oldest clients dropped)."""
 
-    def __init__(self, per_minute: int = 30):
-        self.per_minute, self.hits, self.lock = per_minute, [], threading.Lock()
+    def __init__(self, per_minute: int = 30, max_clients: int = 2000):
+        self.per_minute, self.max_clients, self.lock = per_minute, max_clients, threading.Lock()
+        self.hits: dict[str, list[float]] = {}
 
-    def blocked(self) -> bool:
+    def _recent(self, key: str, now: float) -> list[float]:
+        h = [t for t in self.hits.get(key, []) if now - t < 60]
+        if h:
+            self.hits[key] = h
+        else:
+            self.hits.pop(key, None)
+        return h
+
+    def blocked(self, key: str = "*") -> bool:
+        with self.lock:
+            return len(self._recent(key, time.monotonic())) >= self.per_minute
+
+    def fail(self, key: str = "*") -> None:
         with self.lock:
             now = time.monotonic()
-            self.hits = [t for t in self.hits if now - t < 60]
-            return len(self.hits) >= self.per_minute
-
-    def fail(self) -> None:
-        with self.lock:
-            self.hits.append(time.monotonic())
+            if key not in self.hits and len(self.hits) >= self.max_clients:
+                for k in list(self.hits)[: len(self.hits) // 2]:      # drop the oldest half
+                    self.hits.pop(k, None)
+            self.hits.setdefault(key, []).append(now)
+            self._recent(key, now)
 
 
 def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLimiter | None = None):
@@ -111,6 +125,13 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
     class Handler(BaseHTTPRequestHandler):
         server_version = "ConstFixDashboard"
         sys_version = ""
+        timeout = 20                                # a slow or stalled client can't hold a thread open for ever
+
+        def _client(self) -> str:
+            """Caddy / cloudflared put the visitor's address last in X-Forwarded-For (this server is only reachable
+            through them); fall back to the socket address."""
+            xff = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
+            return xff[:64] or self.client_address[0]
 
         def log_message(self, fmt, *args):          # path only: never headers or initData
             log.info("%s %s", self.command, self.path.split("?")[0][:60])
@@ -152,13 +173,14 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
         do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_POST
 
         def _api(self):
-            if limiter.blocked():
-                return self._json(429, {"error": "Too many tries. Wait a minute and reopen."})
             init = self.headers.get("X-Telegram-Init-Data") or ""
+            who = self._client()
             try:
-                auth.validate(init, cfg.token, cfg.owner_id())
+                auth.validate(init, cfg.token, cfg.owner_id())      # cheap HMAC check: always done first
             except auth.AuthError as e:
-                limiter.fail()
+                if limiter.blocked(who):
+                    return self._json(429, {"error": "Too many tries. Wait a minute and reopen."})
+                limiter.fail(who)
                 return self._json(403, {"error": f"Not allowed: {e}."})
             if not cfg.db_path.exists():
                 return self._json(503, {"error": "The bot is starting. Try again in a minute."})
