@@ -320,6 +320,20 @@ def job_rewatch(ctx):
     run(ctx)
 
 
+def job_form_predict(ctx):
+    """Agent 10 (Ray 16 Dec 02:11): nightly - learn real form delivery rates per tool / builder / human check, filter
+    firms whose forms proved broken, and re-order the forms queue by predicted success x score."""
+    from .forms.prefilter import nightly
+    nightly(ctx)
+
+
+def job_form_filter(ctx):
+    """Agent 10: every 30 min - firms whose form just failed with 'confirm you're human' -> Ray's CAPTCHA queue;
+    their mail broken / 404 -> Ray's send-by-hand list (never retried by the lane)."""
+    from .forms.prefilter import sweep_failures
+    sweep_failures(ctx, hours=6)
+
+
 def job_member_lists(ctx):
     """Agent 5: short trade-body member lists (ARCO) -> finder, once per member."""
     from .finder.member_lists import run
@@ -438,6 +452,8 @@ def jobs(ctx=None) -> list[Job]:
         Job("portal_users", job_portal_users, every=timedelta(hours=24), lane="find"),
         Job("ctlog", job_ctlog, every=timedelta(hours=6), lane="find"),
         Job("rewatch", job_rewatch, every=timedelta(hours=2), lane="find"),
+        Job("form_predict", job_form_predict, at="02:40"),
+        Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
@@ -456,7 +472,8 @@ PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chanc
              "checker.recheck", "outreach_mail.sender",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
-             "portal_hosts", "finder.portal_users", "finder.ctlog", "finder.rewatch")
+             "portal_hosts", "finder.portal_users", "finder.ctlog", "finder.rewatch",
+             "forms.signals", "forms.prefilter")
 
 
 def _preimport() -> None:

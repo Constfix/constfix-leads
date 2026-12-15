@@ -265,6 +265,11 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
     from leadbot.portal_hosts import portal_of
     if channel == "form" and portal_of(firm["form_url"]):
         return False, "form is on a tenants' repair portal (never ours to use)"
+    if channel == "form":           # agent 10: filtered before sending (human check / mailto / broken / 404)
+        from leadbot.forms.prefilter import gate_block
+        why = gate_block(ctx, firm_id, assist=assist)
+        if why:
+            return False, why
     if firm["status"] not in ("verified", "contacted"):
         return False, f"firm status is {firm['status']}"
     rules_cfg = ctx.limits.get("contact_rules", default={}) or {}

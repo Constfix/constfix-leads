@@ -217,6 +217,7 @@ MODULES: dict[str, dict] = {
     "finder.portal_users": {"pos": set(), "flags": {"--report": None}},
     "finder.ctlog": {"pos": set(), "flags": {"--report": None}},        # agent 10: CT new-website feed (read-only)
     "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
+    "forms.prefilter": {"pos": set(), "flags": {"--report": None}},     # agent 10: learned form success rates
     # INV2 (15 Dec, why so few auto-replies): read-only. ack_audit reads sales@ with BODY.PEEK on read-only folders;
     # ack_dns only does DNS lookups for the sites we sent forms to.
     "tools.ack_audit": {"pos": set(), "flags": {"--days": _int(1, 14), "--imap": None}},

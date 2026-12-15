@@ -1052,6 +1052,14 @@ def pulse_line(ctx, a, b, problems: list[str] | None = None) -> str | None:
     if n_prob:
         line = "⚠️ " + line + "\n   " + "; ".join((problems or []) + (
             [f"{c['complaints']} complaint(s)"] if c["complaints"] else []))[:300]
+    try:                                   # agent 10: forms filtered before sending today
+        from .forms.prefilter import filtered_line
+        day0 = ctx.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        fl = filtered_line(ctx.db, day0.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+        if fl:
+            line += "\n   🧹 " + fl
+    except Exception:
+        pass
     try:                                   # supply autopilot's last run (every 15 min): ready firms, forecast, fixes
         from .supply import pulse_line as supply_pulse
         sl = supply_pulse(ctx)

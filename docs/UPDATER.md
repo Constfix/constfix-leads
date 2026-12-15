@@ -116,6 +116,7 @@ leadbot checker.email_cleanup                         # read-only (no --apply)
 leadbot supply --report                               # form supply, forecast to midnight, what it would fix
 leadbot finder.ctlog --report                         # new websites from certificate logs (crt.sh): found / added
 leadbot finder.rewatch --report                       # CAPTCHA / no-form firms looked at again after 60 days
+leadbot forms.prefilter --report                      # learned form success rates, demoted groups, filtered firms
 leadbot tools.dircheck --source rics --pages 1 --profiles 12   # one directory config, live, read-only
 leadbot tools.dircheck --source ukala --calls         # XHR/fetch calls behind a JavaScript search ("Next" clicked)
 logs leadbot --since 2h --tail 800 --grep assist|captcha     # services: leadbot webapp settings caddy; max 48h
