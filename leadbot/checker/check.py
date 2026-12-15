@@ -7,8 +7,8 @@ import re
 import threading
 
 from ..db import norm_domain
-from . import apis, corpname, rules
-from .site import crawl, fact_pages
+from . import apis, corpname, fixflags, legal, rules
+from .site import crawl, fact_pages, fetch_legal
 
 NOT_CORPORATE = "not confirmed corporate (PECR)"
 PARKED = "parked or for-sale website"
@@ -155,18 +155,32 @@ def _check(ctx, firm, ev: dict) -> dict:
         raise Reject("outside area (London and the towns within about an hour of it)" if postcodes else "area unknown")
 
     # ---- corporate (PECR)
-    corp = _corporate(ctx, firm, site, domain)
+    try:
+        corp = _corporate(ctx, firm, site, domain)
+    except Reject as r:                 # not shown on the usual pages: the firm's legal pages (agent 13)
+        corp = _legal_corporate(ctx, firm, site, str(r), ev)
     ev["corporate_evidence"] = corp.pop("evidence")
     hit = rules.suppressed_name(db, corp.pop("ch_name", None))
     if hit:
         raise Reject(f"registered name matches suppressed '{hit}'")
 
     # ---- the personal fact
-    fact = _fact(ctx, firm["name"], site, places)
+    use_llm = True
+    if db.kv_get(f"fact_nollm:{firm['id']}") == "1":     # re-run of a recent 'no fact' reject: the AI found none
+        use_llm = False
+        db.kv_set(f"fact_nollm:{firm['id']}", "used")
+    fact = _fact(ctx, firm["name"], site, places, use_llm=use_llm)
+    fact_fb = False
     if fact is None:
-        if (firm["source"] or "") != "forms_used":
+        if (firm["source"] or "") == "forms_used":
+            fact = (None, None, None)      # Ray's past form firms: rotation wording doesn't need a fact
+        elif rules.fact_fallback_on(ctx):
+            # agent 13 (coordinator, 15 Dec): a firm that passed fit, area and PECR isn't dropped for want of a
+            # quotable sentence; it gets the no-fact wording (writer: '-nf' variants, messages.fact_fallback=1)
+            fact, fact_fb = (None, None, None), True
+            ev["fact_fallback"] = True
+        else:
             raise Reject("no verifiable fact")
-        fact = (None, None, None)      # Ray's past form firms: rotation wording doesn't need a fact
 
     # ---- contacts + form + channel
     contacts = _contacts(ctx, firm["id"], site, domain)
@@ -198,6 +212,7 @@ def _check(ctx, firm, ev: dict) -> dict:
         "company_status": corp["company_status"], "is_corporate": 1,
         "score": round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence * ftv.factor, 3),
         "angle": seg_cfg.get("angle"), "fact_text": fact[0], "fact_quote": fact[1], "fact_url": fact[2],
+        "fact_fallback": 1 if fact_fb else 0,
         "form_url": form_url, "form_notes": json.dumps(notes) if form_url else None, "channel": channel,
         "phones": json.dumps(sorted(site.phones)) if site.phones else None,
     }
@@ -282,6 +297,26 @@ def _corporate(ctx, firm, site, domain: str) -> dict:
     return corpname.by_name(ctx, firm, site, out, NOT_CORPORATE)
 
 
+def _legal_corporate(ctx, firm, site, reason: str, ev: dict) -> dict:
+    """The corporate check found nothing on the usual pages: read up to 3 of the firm's legal pages (privacy, terms,
+    complaints, legal, cookies) through the polite fetcher and try again there, with the same rule (its own
+    Ltd / LLP / PLC or company number, active at Companies House) plus a tie to the firm (checker/legal.py).
+    Nothing found -> the original reject. Companies House down / no key -> the original reject too."""
+    if not fixflags.ON.get("legal_pages") or not legal.rescuable(reason):
+        raise Reject(reason)
+    try:
+        most = int((ctx.tunables.get("checker", "legal_pages_max", default=3) if ctx.tunables else 3) or 0)
+    except Exception:
+        most = 3
+    pages, tried = fetch_legal(ctx.fetcher, site, min(most, 3))
+    ev["legal_pages"] = tried
+    res = legal.prove(ctx, firm, site, pages)
+    if res is None:
+        raise Reject(reason)
+    ev["corporate_via"] = "legal_page"
+    return res
+
+
 # ---------------------------------------------------------------- fact
 def _verify_quote(site, quote: str, url: str | None):
     q = rules.ws(quote)
@@ -316,9 +351,9 @@ def fact_ok(fact: str, firm_short: str) -> bool:
             and not _PRONOUNS.search(fact) and not fact.endswith("?") and not rules.bad_fact(fact))
 
 
-def _fact(ctx, name: str, site, places) -> tuple[str, str, str] | None:
+def _fact(ctx, name: str, site, places, use_llm: bool = True) -> tuple[str, str, str] | None:
     short = short_firm(name)
-    if getattr(ctx.llm, "available", False):
+    if use_llm and getattr(ctx.llm, "available", False):
         try:
             pages = "\n\n".join(f"PAGE {p.url}\n{(p.body or p.text)[:1800]}" for p in fact_pages(site)[:3])
             d = ctx.llm.json(

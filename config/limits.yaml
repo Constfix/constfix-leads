@@ -59,7 +59,10 @@ contact_rules:
   followup_min_days: 30
   one_channel_per_touch: true
   corporate_only: true             # no sole traders / ordinary partnerships (PECR)
-  require_fact_quote: true         # no quote, no send
+  require_fact_quote: true         # no quote, no send ...
+  fact_fallback: true              # ... except firms the checker verified with no quotable fact (fit, area and PECR
+                                   # all passed): they get the no-fact wording, MEMORY facts about ConstFix only, same
+                                   # phrase checker, marked messages.fact_fallback=1 (agent 13, coordinator 15 Dec)
 
 forms:                             # Ray (15 Dec 17:35): "our new form target… 500… needs to hit 500 within 24 hours"
   start_per_day: 500

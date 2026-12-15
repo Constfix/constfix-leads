@@ -49,6 +49,22 @@ Everything here is a proposal: no code was changed.
 Effort: **S** = under a day for one agent; **M** = 1–3 days; **L** = more. All numbers marked "estimate" are guesses
 to be checked against the live database before building.
 
+**Built (agent 13, 15 Dec, branch agent13, not deployed):**
+- **#1 fact fallback.** `checker/check.py` verifies a firm that passed fit, area and PECR but has no quotable fact,
+  if it has a plain form or a sendable email. It sets `firms.fact_fallback=1`.
+  - The writer uses the same wordings without the firm's sentence, labelled `<label>-nf`, and marks
+    `messages.fact_fallback=1`.
+  - The gate lets these firms past the fact-quote rule, and only these.
+  - `reply_rates` compares reply rates with and without the firm's own fact.
+  - The switch is `contact_rules.fact_fallback` in config/limits.yaml.
+  - `recheck.refact_bad_facts` now clears a bad fact to the fallback instead of rejecting the firm.
+- **#2 legal pages.** `checker/legal.py` and `site.fetch_legal` read at most 3 privacy / terms / complaints / legal /
+  cookie pages, with the same politeness limits. Ray's rule stays the same, and the company found must also be tied
+  to the firm. The switch is `fixflags.ON["legal_pages"]`.
+- **Re-run of recent rejects.** `python -m leadbot.checker.rescue [--days 7] [--apply]`, dry run by default. It runs
+  once at startup for each `RESCUE_VERSION` (kv `rescue_requeue_version`).
+- **Tests:** `tests/test_fact_fallback.py`, `tests/test_legal_pages.py`, `tests/test_rescue.py`.
+
 ## 1. All 21 ideas at a glance
 
 | Rank | Idea | Group | What it should add (estimate) | Effort | Risk |

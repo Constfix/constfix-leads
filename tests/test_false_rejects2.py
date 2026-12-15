@@ -10,6 +10,13 @@ from leadbot.checker import corpname, rules
 from leadbot.finder import guess
 from leadbot.finder.ch_bulk import ensure_table
 from leadbot.tools import reject_sample
+
+
+@pytest.fixture(autouse=True)
+def _no_fact_fallback(monkeypatch):
+    """These tests probe the fact picker through the 'no verifiable fact' reject. Agent 13's fact fallback (limits
+    contact_rules.fact_fallback, tests/test_fact_fallback.py) would verify those firms with the no-fact wording."""
+    monkeypatch.setattr(rules, "fact_fallback_on", lambda ctx: False)
 from leadbot.tools.reject_sample import flags
 from leadbot.virtual_offices import is_virtual_office
 from tests.test_checker import add_firm, firm, web  # noqa: F401

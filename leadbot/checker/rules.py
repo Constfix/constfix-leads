@@ -53,6 +53,25 @@ def same_firm_name(a: str | None, b: str | None) -> bool:
     return bool(va & vb)
 
 
+# ---------------------------------------------------------------- fact fallback (agent 13, 15 Dec)
+def fact_fallback_on(ctx) -> bool:
+    """config/limits.yaml contact_rules.fact_fallback: a verified firm with no quotable fact from its own site still
+    gets the no-fact wording (no firm-specific sentence; MEMORY facts about ConstFix only). Off if the key is missing."""
+    try:
+        return bool(ctx.limits.get("contact_rules", "fact_fallback", default=False))
+    except Exception:
+        return False
+
+
+def is_fact_fallback(ctx, firm) -> bool:
+    """This firm was verified without a fact (checker: firms.fact_fallback=1) and the fallback is on."""
+    try:
+        marked = "fact_fallback" in firm.keys() and firm["fact_fallback"] == 1
+    except (AttributeError, TypeError):
+        marked = bool(firm.get("fact_fallback") == 1) if isinstance(firm, dict) else False
+    return marked and not (firm["fact_text"] or "").strip() and fact_fallback_on(ctx)
+
+
 # ---------------------------------------------------------------- domains / phones
 def domain_chain(domain: str | None) -> list[str]:
     d = norm_domain(domain) or ""
