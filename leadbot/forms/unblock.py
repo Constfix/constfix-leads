@@ -406,38 +406,81 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
 
 
 GROUPS_JS = r"""
-(formIndex) => {
+([formIndex, all]) => {
   const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
-  const ERR = /(?:^|\s)(?:gfield_error|has-error|wpforms-has-error|is-invalid|frm_blank_field|elementor-error|error|invalid)(?:\s|$)/i;
-  const by = {};
+  const ERR = /(?:^|\s)(?:gfield_error|has-error|wpforms-has-error|is-invalid|frm_blank_field|elementor-error|error|invalid|not-valid)(?:\s|$)/i;
+  const ERRTXT = /required|please\s+(?:select|choose|pick|tick|answer|make)|select\s+(?:an?|one|your)|choose\s+(?:an?|one|your)|must\s+(?:select|choose)/i;
+  const GSEL = 'fieldset, .gfield, .wpforms-field, .form-group, [role=radiogroup], [role=group], [role=listbox], ' +
+               '.frm_form_field, .elementor-field-group, .nf-field-container, .ff-el-group, .form-field, .field-group, .field';
+  // INV1 (live 15 Dec): lordscover's Yes / No tick boxes had different names; expert's 'interest' was a row of styled
+  // buttons ('Please select an interest'). A question is the block holding its options, whatever they are made of.
+  const holder = (el, sel) => { let g = el.closest(GSEL);
+    if (g && g !== f && g.querySelectorAll(sel).length >= 1 && g.querySelectorAll('input:not([type=hidden]), textarea, select').length <= 14) return g;
+    let a = el.parentElement;
+    for (let k = 0; a && a !== f && k < 4; k++, a = a.parentElement) { const n = a.querySelectorAll(sel).length;
+      if (n >= 2 && n <= 14) return a; }
+    return null; };
+  const errNear = g => { if (!g) return '';
+    for (const e of [g, ...g.querySelectorAll('*'), g.nextElementSibling].filter(Boolean)) {
+      if (!vis(e) || /^(INPUT|SELECT|TEXTAREA|BUTTON|LABEL|OPTION)$/.test(e.tagName)) continue;
+      const c = typeof e.className === 'string' ? e.className : '';
+      const t = txt(e); if (!t || t.length > 140) continue;
+      if ((ERR.test(c) || e.getAttribute('role') === 'alert') && ERRTXT.test(t)) return t; }
+    return ''; };
+  const labelOf = (g, opts) => { if (!g) return '';
+    const lg = g.querySelector('legend, .gfield_label, .wpforms-field-label, label.frm_primary_label, .elementor-field-label, ' +
+                               '.nf-field-label, .ff-el-input--label, .field-label, [class*=label i]:not(input):not(label[for])');
+    let t = lg ? txt(lg) : txt(g);
+    if (!lg) for (const o of opts) t = t.replace(o, ' ');
+    return t.replace(/\s+/g, ' ').trim().slice(0, 120); };
+  const mark = e => { if (!e.getAttribute('data-lb')) e.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
+                      return e.getAttribute('data-lb'); };
+  const groups = new Map();
   for (const el of f.querySelectorAll('input[type=radio], input[type=checkbox]')) {
-    if (!el.name) continue;
-    (by[el.name] = by[el.name] || []).push(el);
+    const g = holder(el, 'input[type=' + el.type + ']') ;
+    const key = g || ('name:' + el.name);
+    if (!groups.has(key)) groups.set(key, {g, type: el.type, els: [], custom: false});
+    groups.get(key).els.push(el);
+  }
+  const CUSTOM = '[role=radio], [role=checkbox], [role=option], [aria-pressed], button[type=button][data-value], ' +
+                 'button[type=button][value], .pill, .chip, .option, .choice, [class*=pill i], [class*=chip i]';
+  for (const el of f.querySelectorAll(CUSTOM)) {
+    if (!vis(el) || el.closest('input') || /^(submit)$/i.test(el.type || '') || el.querySelector('input[type=radio], input[type=checkbox]')) continue;
+    const g = holder(el, CUSTOM); if (!g) continue;
+    if (!groups.has(g)) groups.set(g, {g, type: 'custom', els: [], custom: true});
+    if (groups.get(g).custom) groups.get(g).els.push(el);
   }
   const out = [];
-  for (const [name, els] of Object.entries(by)) {
-    if (els.some(e => e.checked)) continue;
-    const box = els[0].closest('fieldset, .gfield, .wpforms-field, .form-group, [role=radiogroup], .frm_form_field, ' +
-                                '.elementor-field-group, .nf-field-container, .ff-el-group') || els[0].parentElement;
-    const lg = box && box.querySelector('legend, .gfield_label, .wpforms-field-label, label.frm_primary_label, ' +
-                                        '.elementor-field-label, .nf-field-label, .ff-el-input--label');
-    const cls = box && typeof box.className === 'string' ? box.className : '';
-    const flagged = ERR.test(cls) || els.some(e => e.getAttribute('aria-invalid') === 'true') ||
-                    !!(box && box.querySelector('.validation_message, .wpforms-error, .frm_error, .elementor-message-danger'));
-    const req = els.some(e => e.required || e.getAttribute('aria-required') === 'true') || /required/i.test(cls);
-    if (!flagged && !req) continue;
-    els.forEach(e => { if (!e.getAttribute('data-lb')) e.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1)); });
-    out.push({name, label: (lg ? txt(lg) : txt(box)).slice(0, 120), type: els[0].type, flagged,
-              options: els.map(e => ({v: e.getAttribute('data-lb'),
-                                      t: (txt(e.labels && e.labels[0]) || txt(e.closest('label')) || e.value || '').slice(0, 80)}))});
+  for (const [key, G] of groups) {
+    const els = G.els;
+    const on = e => G.custom ? (e.getAttribute('aria-checked') === 'true' || e.getAttribute('aria-pressed') === 'true' ||
+                    e.getAttribute('aria-selected') === 'true' || /(?:^|\s)(?:active|selected|is-selected|checked|is-active)(?:\s|$)/i.test(typeof e.className === 'string' ? e.className : ''))
+                               : e.checked;
+    if (els.some(on)) continue;
+    if (G.custom && els.length < 2) continue;
+    const g = G.g;
+    const cls = g && typeof g.className === 'string' ? g.className : '';
+    const words = errNear(g);
+    const flagged = !!words || ERR.test(cls) || els.some(e => e.getAttribute('aria-invalid') === 'true') ||
+                    !!(g && g.querySelector('.validation_message, .wpforms-error, .frm_error, .elementor-message-danger'));
+    const req = els.some(e => e.required || e.getAttribute('aria-required') === 'true') || /required/i.test(cls) ||
+                !!(g && /\*/.test((g.querySelector('legend, label, .field-label, [class*=label i]') || {}).innerText || ''));
+    const aria = !G.custom || els.every(e => /^(radio|option|checkbox)$/.test(e.getAttribute('role') || '') || e.hasAttribute('aria-pressed'));
+    if (!flagged && !req && !(all && aria && labelOf(g, []))) continue;     // Ray 01:42: every question, required or not
+    const opts = els.map(e => ({v: mark(e), t: (G.custom ? txt(e) : (txt(e.labels && e.labels[0]) || txt(e.closest('label')) ||
+                                                     e.value || '')).slice(0, 80)}));
+    out.push({name: typeof key === 'string' ? key : ('box:' + (labelOf(g, opts.map(o => o.t)) || opts.map(o => o.t).join('/'))),
+              label: labelOf(g, opts.map(o => o.t)), type: G.type, flagged, words, custom: G.custom, options: opts});
   }
   return out.slice(0, 6);
 }
 """
 
 
-def answer_groups(page, form: dict, st: dict, words: str = "") -> list[str]:
+def answer_groups(page, form: dict, st: dict, words: str = "", every: bool = False) -> list[str]:
     """A required radio / check-box group nothing answered (Gravity's 'There was a problem with your submission...
     Preferred method of contact', live 15 Dec): the closest option by the same rules as everywhere (contact method ->
     Email, who-are-you -> Other / Supplier...). Never a marketing or declaration box; consent boxes are tick_privacy's.
@@ -445,7 +488,7 @@ def answer_groups(page, form: dict, st: dict, words: str = "") -> list[str]:
     from . import answers as A
     from .inspect import KIND_PREF, _kind, _pick_option, tick_kind
     try:
-        groups = page.frames[form["frame"]].evaluate(GROUPS_JS, form["index"]) or []
+        groups = page.frames[form["frame"]].evaluate(GROUPS_JS, [form["index"], bool(every)]) or []
     except Exception:
         return []
     done = st.setdefault("groups_answered", [])
@@ -455,6 +498,8 @@ def answer_groups(page, form: dict, st: dict, words: str = "") -> list[str]:
             continue
         if g["type"] == "checkbox" and len(g["options"]) < 2:
             continue                                   # a lone tick box is never a 'choice' (consent rules decide)
+        if not g.get("flagged") and not g.get("label"):
+            continue                                   # no question and no complaint from the site: leave it
         opts = [o for o in g["options"] if o["t"] and tick_kind(o["t"]) not in ("marketing", "declaration")]
         if g["type"] == "checkbox" and all(tick_kind(o["t"]) in ("privacy", "consent") for o in opts):
             continue                                   # consent boxes: tick_privacy decides
@@ -470,14 +515,76 @@ def answer_groups(page, form: dict, st: dict, words: str = "") -> list[str]:
             continue
         loc = page.frames[form["frame"]].locator(f'[data-lb="{pick}"]')
         try:
-            ok = loc.evaluate("e => { if (!e.checked) { const l = (e.labels && e.labels[0]) || e.closest('label');"
-                              " if (l) l.click(); if (!e.checked) e.click(); } return e.checked; }")
+            if g.get("custom"):                    # a styled button / pill / role=radio: a real click, as a person would
+                loc.first.scroll_into_view_if_needed(timeout=2000)
+                loc.first.click(timeout=5000)
+                ok = True
+            else:
+                ok = loc.evaluate("e => { if (!e.checked) { const l = (e.labels && e.labels[0]) || e.closest('label');"
+                                  " if (l) l.click(); if (!e.checked) e.click(); } return e.checked; }")
         except Exception:
             ok = False
         if ok:
             done.append(g["name"])
             out.append(g["label"][:40] or g["name"])
             st.setdefault("auto", []).append({"label": (g["label"] or g["name"])[:40], "as": "closest option"})
+    return out
+
+
+PLACEHOLDER_SELECTS_JS = r"""
+([formIndex, phSrc]) => {
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const PH = new RegExp(phSrc, 'i');
+  const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+  const out = [];
+  for (const el of f.querySelectorAll('select')) {
+    if (el.disabled || el.multiple) continue;
+    const o = el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
+    const on = !o || (el.value || '') === '' || PH.test(txt(o));
+    if (!on) continue;
+    if (!el.getAttribute('data-lb')) el.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
+    const lab = ((el.labels && el.labels[0] && txt(el.labels[0])) || el.getAttribute('aria-label') || el.name || '').slice(0, 80);
+    const hidden = !el.getClientRects().length || getComputedStyle(el).display === 'none';
+    out.push({i: el.getAttribute('data-lb'), label: lab, name: el.name || '', hidden,
+              options: Array.from(el.options).map(x => ({v: x.value, t: txt(x)}))});
+  }
+  return out.slice(0, 10);
+}
+"""
+
+
+def answer_placeholders(page, form: dict, st: dict) -> list[str]:
+    """Ray (15 Dec 01:42, 'select random'): before Send, no select is left on its placeholder ('I'm interested in…',
+    'Please select', '-- Select --', empty value) and no choice question unanswered - required or not. The true answer
+    where ConstFix has one, else Ray's order (answers.choose). -> the questions answered."""
+    from . import answers as A
+    from .inspect import KIND_PREF, PLACEHOLDER, _kind, _pick_option
+    out = []
+    try:
+        sels = page.frames[form["frame"]].evaluate(PLACEHOLDER_SELECTS_JS, [form["index"], PLACEHOLDER.pattern]) or []
+    except Exception:
+        sels = []
+    for sel in sels:
+        key = f"{sel['label']} {sel['name']}".lower()
+        if A.forbidden(key):
+            continue
+        real = [o for o in sel["options"] if o["v"] != "" and not PLACEHOLDER.search(o["t"] or "")]
+        kind = _kind(key)
+        pick = _pick_option(real, KIND_PREF[kind]) if kind in KIND_PREF else None
+        if pick is None:
+            pick, _how = A.choose(real, key, kind)
+        if pick is None:
+            continue
+        try:
+            page.frames[form["frame"]].locator(f'[data-lb="{sel["i"]}"]').select_option(
+                value=pick, force=bool(sel.get("hidden")), timeout=5000)
+            page.frames[form["frame"]].locator(f'[data-lb="{sel["i"]}"]').evaluate(
+                "e => { for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true})); }")
+            out.append((sel["label"] or sel["name"])[:40])
+            st.setdefault("auto", []).append({"label": (sel["label"] or sel["name"])[:40], "as": "closest option"})
+        except Exception:
+            continue
+    out += answer_groups(page, form, st, every=True)
     return out
 
 
@@ -568,6 +675,7 @@ def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
             return f"ticked '{t}'"
     filled = fill_empty(page, form, st)       # e.g. 'All fields are required': answer the boxes we left empty
     filled += answer_groups(page, form, st, error_words)
+    filled += answer_placeholders(page, form, st)
     if filled:
         return "answered: " + ", ".join(filled[:4])
     return None

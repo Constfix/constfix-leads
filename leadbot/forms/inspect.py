@@ -83,6 +83,8 @@ def tick_kind(text: str) -> str:
     return "other"
 
 
+COPY_ME = re.compile(r"send\s+(?:me\s+)?a\s+copy|e-?mail\s+(?:me\s+)?a\s+copy|copy\s+(?:to\s+)?(?:me|myself)|\bcc\s+(?:me|myself)|"
+                     r"receive\s+a\s+copy|copy\s+of\s+(?:this|my|your)\s+(?:message|enquiry|submission|form)", re.I)
 # a sign-up / account / payment page: nothing is ticked there by the bot (contractor sign-ups still need Ray)
 SIGNUP = re.compile(r"create\s+(?:an?\s+|your\s+)?account|open\s+an?\s+account|register\s+(?:for\s+)?(?:an?\s+|your\s+)?account|"
                     r"sign[\s-]?up\s+(?:for\s+)?(?:an?\s+)?(?:account|free\s+trial)|(?:choose|create|set|confirm)\s+(?:a\s+|your\s+)?"
@@ -138,7 +140,7 @@ RESIDENT_QUERY = re.compile(r"(?:^|&)[\w-]*=(?:residents?|tenants?|repairs?|main
 # address goes there)
 RESIDENT_FIELD = re.compile(r"\b(?:flat|apartment)\s*(?:no\.?|number|#)|tenancy|your\s+landlord|tenant\s+(?:name|ref)",
                             re.I)
-RELATABLE = ("who", "property_side", "heard", "budget", "count", "date", "location")
+RELATABLE = ("yes_no", "general", "who", "property_side", "heard", "budget", "count", "date", "location")
 CHOICE_KINDS = ("budget", "count", "date", "time", "town", "county", "address")
 ADDRESS_KINDS = ("postcode", "flat_number", "house_number", "house_name", "block_name", "address_line2", "street",
                  "county", "town", "address")
@@ -157,7 +159,8 @@ WRONG_LINK = re.compile(r"report|repair|maintenance|fault|resident|tenant|leaseh
 ROLES = [  # checked in order against label + name + id + placeholder + autocomplete
     ("email", r"e-?mail"),
     ("phone", r"phone|\btel(?:e|ephone)?\b|\btel\.|\bmob(?:ile)?\b|mobile|contact\s*(?:no|number|tel)"),
-    ("website", r"website|web\s*site|\burl\b|web\s*address"),
+    ("website", r"website|web\s*site|\burl\b|web\s*address|^\s*web\b|\bweb\s*(?:page|link)?\s*\*?\s*$|homepage|"
+                r"\bsite\s+address"),   # INV1, live 15 Dec: EXPAND STAYS' box was labelled just 'Web'
     ("company", r"compan|organi[sz]ation|business\s+name|\bbusiness\b|\bfirm\b|employer"),
     ("first_name", r"first[\s_-]?name|\bfname|given|forename"), ("last_name", r"last[\s_-]?name|\blname|surname|family[\s_-]?name"),
     ("name", r"\bname\b|full[\s_-]?name|your[\s_-]?name"), ("subject", r"subject|topic|regarding"),
@@ -380,6 +383,18 @@ def _never(key: str) -> str | None:
     return A.forbidden(key)
 
 
+PLACEHOLDER = re.compile(r"^\s*(?:-+\s*)?(?:please\s+)?(?:select|choose|pick)\b|^\s*-+\s*$|^\s*i'?m\s+interested\s+in|"
+                         r"^\s*(?:i\s+am|i'?m)\s*(?:a|an)?\s*(?:\.\.\.|…)\s*$|(?:\.\.\.|…)\s*$|^\s*\(?none\)?\s*$|"
+                         r"^\s*(?:select|choose)\s+(?:one|an?\s+option)", re.I)
+
+
+def on_placeholder(f: dict) -> bool:
+    """A select still showing its placeholder ('I'm interested in…', 'Please select', '-- Select --', empty value)."""
+    if f.get("tag") != "select":
+        return False
+    return (f.get("value") or "") == "" or bool(PLACEHOLDER.search(f.get("seltext") or ""))
+
+
 def _box_group(f: dict) -> str:
     """Tick boxes of one question: the same name (CF7 'x[]', Gravity 'input_5.1' / 'input_5.2'), or the same
     question label when a builder names each box differently."""
@@ -495,6 +510,11 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
             continue
         if t == "checkbox" and f["i"] in in_group:
             continue                                   # answered with its group below
+        if t == "checkbox" and COPY_ME.search(key) and tick_kind(key) not in ("marketing", "declaration") and not signup:
+            # 'send me a copy': a copy of OUR message to sales@ - proof it went (INV1, Ray 01:44); never marketing
+            plan.append({**step, "act": "copy_tick", "auto": "copy to us"})
+            fields_out.append({"label": label, "type": "checkbox", "role": "copy", "required": f["req"]})
+            continue
         if t == "checkbox":
             role = tick_kind(key)
             marketing += role == "marketing"
@@ -547,6 +567,10 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                 choice, auto = required_choice(f["options"], key, kind)
                 if choice is None:
                     block(_no_fit(label, f["options"]), "dropdown")
+            if choice is None and not forb and on_placeholder(f):
+                # Ray (15 Dec 01:42, LREO / Expert 'Please select an interest' with no 'required' attribute): a choice
+                # left on its placeholder is answered anyway - sites check it in their own script
+                choice, auto = required_choice(f["options"], key, kind)
             if choice is not None:
                 plan.append({**step, "act": "select", "value": choice, **({"auto": auto} if auto else {})})
         elif t in TEXT_TYPES or (t == "number" and _role(f) == "phone"):
@@ -580,8 +604,9 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                 elif f["req"]:
                     block(label, "phone_format")
             elif role == "website":
-                plan.append({**step, "act": "fill", "role": "website",
-                             "value": "https://constfix.co.uk" if t == "url" else "constfix.co.uk", "maxlen": f["maxlen"]})
+                from . import fieldfmt as F            # MEMORY.md 'Web constfix.co.uk'; https:// where the box wants it
+                urls = F.url_candidates(f) or ["https://constfix.co.uk" if t == "url" else "constfix.co.uk"]
+                plan.append({**step, "act": "fill", "role": "website", "value": urls[0], "maxlen": f["maxlen"]})
             elif forb:
                 role = forb
                 if f["req"]:
@@ -645,10 +670,11 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         opts = [{"v": str(g["i"]), "t": g["label"]} for g in group]
         glabel = group[0]["group"][:80] or name
         key = (group[0]["group"] + " " + name).lower()
-        req = any(g["req"] for g in group)
+        req = any(g["req"] for g in group) or "*" in (group[0]["group"] or "")[:120]
         kind = _kind(key)
         auto = None
-        if req:
+        pick = None
+        if req or not any(g.get("checked") for g in group):     # Ray 01:42: never left unanswered, required or not
             if kind in KIND_PREF:
                 pick = _pick_option(opts, KIND_PREF[kind])
                 if pick is None and kind == "best_time":
@@ -666,7 +692,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                     last_resort.append(glabel[:60])
             if pick is None:
                 pick, auto = required_choice(opts, key, kind)
-                if pick is None:
+                if pick is None and req:
                     block(_no_fit(glabel, opts), "radio")
             if pick is not None:
                 plan.append({"i": int(pick), "frame": form["frame"], "act": "radio", "label": glabel,
@@ -676,7 +702,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         name = group[0]["name"] or gkey
         glabel = (group[0].get("group") or "")[:80] or name
         req = any(g["req"] for g in group) or "*" in (group[0].get("group") or "")[:120]
-        if req:
+        if req or (group[0].get("group") and not any(g.get("checked") for g in group)):
             key = (glabel + " " + name).lower()
             opts = [{"v": str(g["i"]), "t": g["label"]} for g in group]
             kind = _kind(key)
@@ -684,7 +710,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
             auto = None
             if pick is None:
                 pick, auto = required_choice(opts, key, kind)
-            if pick is None:
+            if pick is None and req:
                 block(_no_fit(glabel, opts), "other_tickbox")
             else:
                 plan.append({"i": int(pick), "frame": form["frame"], "act": "choice_tick", "label": glabel,

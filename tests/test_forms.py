@@ -48,7 +48,16 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, "not found")
 
     def do_POST(self):
-        data = parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        if self.path == "/api/app":                        # INV1: an app posting its own JSON state (samsonhousing)
+            body = json.loads(raw or "{}")
+            Handler.posts.append((self.path, body))
+            user = body.get("user") or {}
+            if not (user.get("email") or user.get("mobile")):
+                return self._send(400, json.dumps({"ok": False, "message": "user.email or user.mobile is required"}),
+                                  "application/json")
+            return self._send(200, json.dumps({"ok": True}), "application/json")
+        data = parse_qs(raw)
         Handler.posts.append((self.path, {k: v[0] for k, v in data.items()}))
         if self.path == "/submit":
             return self._send(303, "", headers=[("Location", "/thanks.html")])
@@ -76,6 +85,10 @@ class Handler(BaseHTTPRequestHandler):
             import time as _t
             _t.sleep(7)
             return self._send(200, json.dumps({"success": True}), "application/json")
+        if self.path.startswith("/formmail"):              # an old PHP / FormMail script: posts, then redirects (INV1)
+            to = parse_qs(self.path.split("?", 1)[-1]).get("to", ["home"])[0]
+            loc = {"ok": "/landing.html", "err": "/home.html?error=1", "home": "/home.html"}[to]
+            return self._send(302, "", headers=[("Location", loc)])
         if self.path == "/static-thanks.html":             # a static host serving a plain page to a POST (INV1)
             return self._send(200, "<html><body><h1>Thank you for your message</h1></body></html>")
         if self.path == "/api/broken":                     # the site's server falls over

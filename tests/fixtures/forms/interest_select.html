@@ -1,0 +1,34 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<!-- INV1, live 15 Dec (LREO, Expert Estate Agents, Ray 01:40-01:42): 'I'm interested in…' left on its placeholder;
+     no 'required' attribute; their script says 'Please select an interest'. ?w=pills: the same as styled buttons. -->
+<form id="f" action="/submit" method="post" novalidate>
+  <p><label for="n">Name</label><input id="n" name="name"></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email"></p>
+  <div class="field" id="sel"><select id="i" name="interest">
+    <option value="">I'm interested in…</option><option value="buying">Buying</option><option value="selling">Selling</option>
+    <option value="lettings">Lettings</option><option value="renting">Renting</option></select></div>
+  <div class="field" id="pills" style="display:none"><span class="field-label">Interest</span>
+    <button type="button" class="pill" data-value="buying">Buying</button>
+    <button type="button" class="pill" data-value="selling">Selling</button>
+    <button type="button" class="pill" data-value="property-management">Property Management</button>
+    <button type="button" class="pill" data-value="other">Other</button>
+    <input type="hidden" name="interest2" id="i2"></div>
+  <p class="err" style="display:none"></p>
+  <p><label for="m">Message</label><textarea id="m" name="message"></textarea></p>
+  <p><label><input type="checkbox" name="news" value="1"> Keep me updated with news and offers</label></p>
+  <button type="submit">Send</button>
+</form>
+<script>
+const pills = new URLSearchParams(location.search).get('w') === 'pills';
+if (pills) { document.getElementById('sel').remove(); document.getElementById('pills').style.display = ''; }
+document.querySelectorAll('.pill').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.pill').forEach(x => x.classList.remove('active')); b.classList.add('active');
+  document.getElementById('i2').value = b.dataset.value; }));
+document.getElementById('f').addEventListener('submit', e => {
+  const v = pills ? document.getElementById('i2').value : document.getElementById('i').value;
+  const err = document.querySelector('.err');
+  if (!v) { e.preventDefault(); err.className = 'err error'; err.textContent = 'Please select an interest'; err.style.display = '';
+            (pills ? document.getElementById('pills') : document.getElementById('sel')).appendChild(err); }
+});
+</script>
+</body></html>

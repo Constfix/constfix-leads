@@ -108,7 +108,19 @@ PROPERTY_SIDE = [r"managing\s+agent|block\s+manag|property\s+manag|\bagent\b|\ba
                  r"\blettings?\b|\bsales?\b|\bcommercial\b|\bmanagement\b|\bblock\b"]
 CLIENT_SEEKER = re.compile(r"\btenants?\b|\bbuy(?:er|ers|ing)?\b|\bapplicants?\b|looking\s+for\s+(?:a\s+)?(?:home|"
                            r"property|flat|house|room)|\brent(?:er|ers|ing)\b|\bstudents?\b|\bpurchas\w*", re.I)
-NEVER_PICK = re.compile(r"unsubscribe|opt[\s-]?out|stop\s+(?:emails|contact)|remove\s+me", re.I)
+NEVER_PICK = re.compile(r"unsubscribe|opt[\s-]?out|stop\s+(?:emails|contact)|remove\s+me|"
+                        # Ray (15 Dec 01:42): never a marketing / newsletter opt-in, an account or a paid service
+                        r"newsletter|mailing\s+list|e-?mail\s+list|marketing|special\s+offers|subscribe|sign[\s-]*up|"
+                        r"create\s+(?:an?\s+)?account|register\s+(?:an?\s+)?account|\bpaid\b|premium|subscription|"
+                        r"buy\s+now|pricing\s+plan", re.I)
+# Ray (15 Dec 01:42, 'select random'): any choice still on its placeholder gets an answer - the true one where ConstFix
+# has one, else the closest to a contractor working for landlords and agents, in this order, else the first real one
+GENERAL_PREF = [r"\blettings?\b|\bletting\b", r"property\s+manag|block\s+manag|estate\s+manag|\bmanagement\b",
+                r"landlord", r"maintenance|repairs?", r"^\s*other\b|\bother\b|something\s+else",
+                r"general(?:\s+(?:enquiry|enquiries|inquiry|question|query))?|\benquir|\binquir",
+                r"partner(?:ship)?", r"supplier|contractor|\btrades?\b|service\s+provider"]
+WHO_KEY = re.compile(r"\bi\s*am\b|i'?m\s+an?\b|who\s+are\s+you|you\s+are\s+an?\b|are\s+you\s+an?\b|describe\s+yourself|"
+                     r"your\s+(?:role|status)|type\s+of\s+(?:customer|client|enquirer|enquiry)|enquirer|i'?m\s+(?:a|an)\s", re.I)
 UNSURE = re.compile(r"not\s+sure|unsure|don'?t\s+know|n/?a\b|tbc|to\s+be\s+confirmed|undecided|no\s+preference|"
                     r"\bflexible\b|\bany\b", re.I)
 SOON = re.compile(r"asap|as\s+soon|immediate|urgent|now|this\s+week|flexible|any\s*time|no\s+preference", re.I)
@@ -270,6 +282,10 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
         o = _first_match(real, [r"\blondon\b|central|west\s*end|covent|camden|westminster|city\s+of", r"\bother\b"], k)
         if o:
             return o["v"], "location"
+    if not WHO_KEY.search(key or ""):            # 'I'm interested in...', 'Department', 'Service'...: Ray's order
+        o = _first_match(real, GENERAL_PREF, k)
+        if o:
+            return o["v"], "general"
     o = _first_match(real, WHO_PREF, k, avoid=CLIENT_SEEKER)
     if o:
         return o["v"], "who"
@@ -282,7 +298,7 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
     return real[0]["v"], "client_side"
 
 
-LABEL = {"yes_no": "the true Yes / No for us", "postcode": "our postcode", "flat_number": "N/A", "house_number": "our building number",
+LABEL = {"general": "closest option (Ray's order)", "yes_no": "the true Yes / No for us", "postcode": "our postcode", "flat_number": "N/A", "house_number": "our building number",
          "house_name": "our company name", "block_name": "N/A", "address_line2": "our area", "street": "our street",
          "county": "our county", "town": "our town", "address": "our office address", "budget": "not sure / lowest",
          "count": "smallest / 1", "date": "next working day", "time": "10:00", "other": "a line about us",

@@ -557,7 +557,7 @@ def _type(loc, value: str) -> None:
 
 LEAVE_JS = ("e => { e.dispatchEvent(new Event('change', {bubbles: true}));"
             " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); e.dispatchEvent(new FocusEvent('blur')); }")
-TICK_ACTS = ("radio", "consent", "choice_tick")      # 'tick' (privacy) only when Ray allows it
+TICK_ACTS = ("radio", "consent", "choice_tick", "copy_tick")   # copy_tick: 'send me a copy' (INV1)      # 'tick' (privacy) only when Ray allows it
 
 
 def _fill(page, plan: list[dict], values: dict, tick: bool) -> None:
@@ -635,7 +635,17 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
         _proof(before, "server", None, net)
         return "sent", "server accepted (" + net["accepted"][0]["note"] + ")"
     url = urlparse(page.url)
-    if page.url != before["url"] and THANKS_URL.search(url.path + "?" + url.query):
+    if page.url != before["url"] and _left_browser(before):
+        # INV1 (live 15 Dec, Quillo: a 302 back to index.html): an old script's redirect read against the form's OWN
+        # success setting, and an error page named in the address
+        if P.same_target(page.url, before.get("targets") or []):
+            _proof(before, "server", None, net)
+            return "sent", f"their server sent us to the form's own success page ({url.path or '/'})"[:120]
+        if P.error_url(page.url):
+            _proof(before, "failed", f"{url.path}?{url.query}"[:140], net)
+            before["error_words"] = f"redirected to an error page ({url.path}?{url.query})"[:120]
+            return "failed", f"their form sent us to an error page ({url.path}{'?' + url.query if url.query else ''})"[:200]
+    if page.url != before["url"] and THANKS_URL.search(url.path + "?" + url.query + "#" + url.fragment):
         where = f"redirected to {url.path}{'?' + url.query if url.query else ''}"[:120]
         if _left_browser(before):
             _proof(before, "page", None, net)
@@ -676,6 +686,31 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
         _proof(before, "page", None, net)
         return "sent", "success message seen"
     return None
+
+
+def _retype(page, form: dict, st: dict) -> list[str]:
+    """Every box we filled, typed again with real key presses (select all, delete, type) and left - the events an app
+    that keeps its own state listens to. Only our own values, never anything else on the page."""
+    fr = page.frames[form["frame"]]
+    out = []
+    for i, role in (st.get("roles") or {}).items():
+        loc = fr.locator(f'[data-lb="{i}"]').first
+        try:
+            if not loc.count() or not loc.is_visible():
+                continue
+            val = loc.input_value()
+            if not val:
+                continue
+            loc.click(timeout=3000)
+            loc.press("Control+A")
+            loc.press("Delete")
+            loc.press_sequentially(val, delay=0)
+            loc.evaluate("e => { e.dispatchEvent(new Event('change', {bubbles: true}));"
+                         " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); e.dispatchEvent(new FocusEvent('blur')); }")
+            out.append(role)
+        except Exception:
+            continue
+    return out
 
 
 def _fix_flagged(page, form: dict, st: dict, when: str, rounds: int = 4) -> list[dict]:
@@ -838,16 +873,23 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         st["fixes"] += fixes
         if not ok:
             return "failed", why, False
+    done = U.answer_placeholders(page, form, st)       # Ray 01:42: no choice left on its placeholder before Send
+    if done:
+        st["fixes"].append("before Send, answered: " + ", ".join(done[:4]))
+        page.wait_for_timeout(300)
     _fix_flagged(page, form, st, "before Send")
     attempts = 0
     while True:
         B.hook_cf7(page)
         P.prepare(page, form)                  # note what appears next to the form after the click
         before = {"frame": form["frame"], "index": form["index"], "fields": fields or [], "url": page.url,
-                  "texts": P.texts(page), "invalid": _invalid(page), "ours": st.get("ours") or ""}
+                  "texts": P.texts(page), "invalid": _invalid(page), "ours": st.get("ours") or "",
+                  "targets": P.success_targets(page, form)}
         before["state"] = B.judge_state(page, before["frame"], before["index"], before["fields"])
         st["before"] = before
-        before["net"] = P.NetLog(page).arm()    # what the site's server answers (summaries only, never bodies)
+        before["net"] = P.NetLog(page)          # what the site's server answers (summaries only, never bodies)
+        before["net"].email = ((st.get("identity") or {}).get("email") or "").lower()
+        before["net"].arm()
         st["clicked"] = True
         _click(page, form, floc, send)
         before["t_click"] = time.monotonic()
@@ -893,6 +935,19 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         finally:
             before["net"].detach()
         status, detail = verdict
+        nl = before["net"]
+        if status == "failed" and hasattr(nl, "missing_ours") and nl.missing_ours() and not nl.evaluate()["accepted"]:
+            if not st.get("retyped"):
+                # INV1 (live 15 Dec, samsonhousing): their app sent its request without our details - it never took
+                # the boxes' values into its own state. Type them again key by key (as a person does), send once more.
+                st["retyped"] = True
+                typed = _retype(page, form, st)
+                if typed:
+                    st["fixes"].append("their app hadn't received our details: typed them key by key: " + ", ".join(typed[:5]))
+                    attempts += 1
+                    send = U.find_send(page, form)
+                    continue
+            detail = f"the site's app didn't receive our details ({detail})"[:300]
         if status != "failed" or attempts >= 2 or detail.startswith("CAPTCHA refused") or page.url != before["url"] \
                 or before["net"].evaluate()["accepted"]:
             return status, detail, True

@@ -1,0 +1,17 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact</h2>
+<!-- INV1, live 15 Dec (EXPAND STAYS): a box labelled just 'Web' that their script insists on -->
+<form id="f" action="/submit" method="post" novalidate>
+  <p><label for="n">Name</label><input id="n" name="name"></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email"></p>
+  <p><label for="w">Web</label><input id="w" name="web"></p>
+  <p><label for="m">Message</label><textarea id="m" name="message"></textarea></p>
+  <p class="out"></p>
+  <button type="submit">Send</button>
+</form>
+<script>
+document.getElementById('f').addEventListener('submit', e => {
+  if (!document.getElementById('w').value) { e.preventDefault();
+    document.querySelector('.out').textContent = 'We could not submit your enquiry just now. Please try again in a moment.'; }
+});
+</script>
+</body></html>

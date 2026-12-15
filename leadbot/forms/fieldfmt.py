@@ -87,9 +87,11 @@ def postcode_candidates(pc: str, f: dict, error_words: str = "") -> list[str]:
 
 
 def url_candidates(f: dict) -> list[str]:
-    order = ["https://constfix.co.uk", "https://www.constfix.co.uk", "constfix.co.uk", "www.constfix.co.uk"]
-    if (f.get("type") or "") != "url" and not re.search(r"https?://", f.get("ph") or ""):
-        order = order[2:] + order[:2]
+    # docs/MEMORY.md: 'Web constfix.co.uk' - only that address, with https:// where the box wants a full web address
+    order = ["https://constfix.co.uk", "constfix.co.uk"]
+    if (f.get("type") or "") != "url" and not re.search(r"https?://|url", (f.get("ph") or "") + " " + (f.get("pattern") or ""),
+                                                        re.I):
+        order = order[::-1]
     return [v for v in order if fits(v, f)]
 
 
@@ -157,11 +159,18 @@ FIELD_ERRORS_JS = r"""
     if (!words.length && el.willValidate && el.validity && !el.validity.valid && (el.value || '') !== '' && el.validationMessage)
       words.push(el.validationMessage);
     if (!words.length && !flagged) continue;
-    const lab = ((el.labels && el.labels[0] && txt(el.labels[0])) || el.getAttribute('aria-label') || el.placeholder ||
-                 el.name || el.type || '').replace(/\*/g, '').trim().slice(0, 40);
+    let lab = ((el.labels && el.labels[0] && txt(el.labels[0])) || el.getAttribute('aria-label') || el.placeholder ||
+               el.name || el.type || '');
+    if (/^(checkbox|radio)$/i.test(el.type || '')) {       // a tick box / radio: the QUESTION it belongs to
+      const g = el.closest('fieldset, .form-group, .gfield, .wpforms-field, .elementor-field-group, .field, [role=group], [role=radiogroup]');
+      const q = g && g.querySelector('legend, .gfield_label, .wpforms-field-label, .elementor-field-label, .field-label');
+      if (q && txt(q)) lab = txt(q);
+    }
+    lab = lab.replace(/\*/g, '').trim().slice(0, 60);
+    const said = Array.from(new Set(words)).join(' / ').slice(0, 160);
+    if (out.some(o => o.label === lab && o.words === said)) continue;
     out.push({i: el.getAttribute('data-lb'), label: lab, type: (el.type || el.tagName).toLowerCase(),
-              value: (el.value || '').slice(0, 60), words: Array.from(new Set(words)).join(' / ').slice(0, 160),
-              flagged});
+              value: (el.value || '').slice(0, 60), words: said, flagged});
   }
   return out.slice(0, 10);
 }

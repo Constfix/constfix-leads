@@ -366,7 +366,8 @@ __NEXT_HELPER__
       const cls = typeof el.className === 'string' ? el.className : '';
       return { i, tag: el.tagName.toLowerCase(), type, name: el.name || '', id: el.id || '',
         ph: el.getAttribute('placeholder') || '', ac: el.getAttribute('autocomplete') || '', label,
-        group: box ? groupOf(el) : '', value: el.value || '',
+        group: box ? groupOf(el) : '', value: el.value || '', checked: !!el.checked,
+        seltext: el.tagName === 'SELECT' && el.selectedIndex >= 0 ? clean(el.options[el.selectedIndex].text) : '',
         req: !!(el.required || el.getAttribute('aria-required') === 'true' || /required/i.test(cls) ||
                 el.closest(REQ) || /\*/.test(label)),
         vis: vis(el) || (box && (Array.from(el.labels || []).some(vis) || vis(el.closest('label')))),

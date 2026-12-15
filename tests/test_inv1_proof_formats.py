@@ -156,3 +156,75 @@ def test_our_own_no_thanks_never_counts_as_their_thank_you():
     assert P.new_success({"all": "Contact us."}, {"all": page})                  # without knowing our text: fooled
     assert not P.new_success({"all": "Contact us."}, {"all": page}, BODY)        # with it: not fooled
     assert P.new_success({"all": "Contact us."}, {"all": page + " Thank you for your enquiry."}, BODY)
+
+
+# ---------------------------------------------------------------- every question answered (Ray 01:38-01:42)
+def test_a_required_yes_no_question_made_of_tick_boxes_gets_the_true_answer(live, site, browser):
+    """lordscover.co.uk: 'Are you an overseas landlord / owner?*' as two tick boxes with different names."""
+    fid = add_firm(live, site, "lordscover.html", key="lords")
+    assert _run(live, browser)["sent"] == 1
+    p = _posts()[0]
+    assert p.get("overseas_no") == "No" and "overseas_yes" not in p      # the true answer for ConstFix: No
+    assert "signup" not in p                                              # the marketing box stays unticked
+
+
+@pytest.mark.parametrize("w,field,want", [("", "interest", "lettings"), ("pills", "interest2", "property-management")])
+def test_an_interest_choice_on_its_placeholder_is_answered_required_or_not(live, site, browser, w, field, want):
+    """LREO / Expert Estate Agents: 'Please select an interest' with no 'required' attribute."""
+    add_firm(live, site, "interest_select.html" + (f"?w={w}" if w else ""), key=f"interest_{w or 'select'}")
+    assert _run(live, browser)["sent"] == 1
+    p = _posts()[0]
+    assert p.get(field) == want and "news" not in p
+
+
+def test_a_box_labelled_web_gets_our_website(live, site, browser):
+    """EXPAND STAYS: 'Web' left empty -> 'We could not submit your enquiry just now'."""
+    add_firm(live, site, "website_box.html", key="web")
+    assert _run(live, browser)["sent"] == 1
+    assert _posts()[0]["web"] in ("constfix.co.uk", "https://constfix.co.uk")      # docs/MEMORY.md 'Web constfix.co.uk'
+
+
+def test_an_app_that_never_took_our_typing_gets_it_typed_key_by_key_once(live, site, browser):
+    """samsonhousing.org.uk: the page showed our details but the app's request didn't carry them."""
+    fid = add_firm(live, site, "app_state.html", key="app")
+    assert _run(live, browser)["sent"] == 1
+    posts = _posts("/api/app")
+    assert len(posts) == 2 and not posts[0]["user"]["email"]                     # first request: empty, refused
+    assert posts[1]["user"]["email"] == "sales@constfix.co.uk"                   # second: our details, accepted
+    assert any("typed them key by key" in f for f in _event(live, "form_sent", fid)["fixes"])
+
+
+@pytest.mark.parametrize("opts,key,want", [
+    (["Yes", "No"], "are you an overseas landlord / owner?", "No"),
+    (["Yes", "No"], "are you a tenant?", "No"),
+    (["Yes", "No"], "are you a business?", "Yes"),
+    (["I'm interested in…", "Buying", "Selling", "Lettings"], "i'm interested in", "Lettings"),
+    (["Please select", "Sales", "Property Management", "Other"], "department", "Property Management"),
+    (["Newsletter", "Valuation", "Other"], "interest", "Other"),
+    (["Landlord", "Tenant", "Other"], "i am a", "Other")])
+def test_choice_answers(opts, key, want):
+    from leadbot.forms import answers as A
+    o = [{"v": t, "t": t} for t in opts]
+    assert A.choose(o, key)[0] == want
+
+
+# ---------------------------------------------------------------- old scripts that redirect (Quillo, Ray 01:44)
+@pytest.mark.parametrize("v,status,level,why", [
+    ("ok", "sent", "server", "form's own success page"),
+    ("err", "failed", "failed", "error page"),
+    ("home", "sent_unconfirmed", "unconfirmed", "left the form page")])
+def test_an_old_scripts_redirect_is_read_against_the_forms_own_success_page(live, site, browser, v, status, level, why):
+    fid = add_firm(live, site, f"legacy_{v}.html", key=f"legacy_{v}")
+    c = _run(live, browser)
+    assert c[status] == 1, c
+    m = _msg(live, fid)
+    assert m["proof_level"] == level, (m["proof_level"], m["blocked_reason"])
+    assert why in (m["blocked_reason"] or _event(live, "form_sent", fid)["detail"]), m["blocked_reason"]
+    assert len(_posts(f"/formmail?to={v}")) == 1                        # posted once, never retried
+
+
+def test_send_me_a_copy_is_ticked_newsletter_never(live, site, browser):
+    fid = add_firm(live, site, "copy_me.html", key="copyme")
+    assert _run(live, browser)["sent"] == 1
+    p = _posts()[0]
+    assert p.get("copy") == "1" and "news" not in p

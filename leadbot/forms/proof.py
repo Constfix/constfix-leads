@@ -240,6 +240,8 @@ class NetLog:
         self._reqs: set[int] = set()
         self._done: set[int] = set()
         self._posts: dict[int, str] = {}         # POST / PUT / PATCH requests seen (url only, never the body)
+        self._carry: dict[int, bool] = {}        # per POST: did it carry our email address? (INV1, samsonhousing)
+        self.email = ""
         self._answered: set[int] = set()
         self._handlers: list = []
 
@@ -263,6 +265,13 @@ class NetLog:
                 n += 1
         return n
 
+    def missing_ours(self) -> int:
+        """Form requests to their site that went out WITHOUT our email in them (an app that never took our typing into
+        its own state - live 15 Dec samsonhousing: 'user.email or user.mobile is required')."""
+        if not self.email:
+            return 0
+        return sum(1 for i, ok in self._carry.items() if not ok and self._relevant(self._posts.get(i, "")))
+
     def static_posts(self) -> int:
         """POSTs that went only to a plain web page on their site (thank-you.html): a static page can't read a
         message, so on its own that is no proof anything arrived (INV1, 15 Dec)."""
@@ -283,6 +292,12 @@ class NetLog:
             try:
                 if req.method.upper() in ("POST", "PUT", "PATCH"):
                     self._posts[id(req)] = req.url
+                    if self.email:            # read-only, in memory: did OUR details go out in it? (never stored)
+                        body = req.post_data or ""
+                        if body:
+                            low = body.lower()
+                            self._carry[id(req)] = self.email in low or self.email.replace("@", "%40") in low or \
+                                self.email.replace("@", "\\u0040") in low
             except Exception:
                 pass
 
@@ -756,3 +771,43 @@ def wait_s(budget_s: float) -> tuple[float, float]:
 
 def now_mono() -> float:
     return time.monotonic()
+
+
+# ---------------------------------------------------------------- old PHP / FormMail / static scripts (INV1, Quillo)
+SUCCESS_TARGETS_JS = r"""
+(formIndex) => {
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const NAME = /^(?:_?redirect(?:_?(?:to|url|page))?|_?next|success(?:_?(?:url|page|redirect))?|thank(?:s|you|_you)(?:_?(?:url|page))?|return(?:_?url)?|goto|redirect_on_success|_success|ok_?url|_after)$/i;
+  const out = [];
+  for (const el of f.querySelectorAll('input[type=hidden]')) if (NAME.test(el.name || '') && (el.value || '').trim()) out.push(el.value.trim());
+  for (const a of ['data-redirect', 'data-success', 'data-success-url', 'data-thankyou', 'data-redirect-url'])
+    if (f.getAttribute(a)) out.push(f.getAttribute(a));
+  return out.slice(0, 6).map(u => { try { return new URL(u, location.href).href; } catch (e) { return ''; } }).filter(Boolean);
+}
+"""
+ERR_URL = re.compile(r"\b(?:error|err|fail(?:ed|ure)?|invalid|captcha|denied|rejected)\b", re.I)
+
+
+def success_targets(page, form: dict) -> list[str]:
+    """The success page the form itself names (a hidden 'redirect' / '_next' / 'success_url' / 'thankyou' field or a
+    data-redirect attribute): when their server sends us exactly there, it accepted the form."""
+    try:
+        return page.frames[form["frame"]].evaluate(SUCCESS_TARGETS_JS, form["index"]) or []
+    except Exception:
+        return []
+
+
+def same_target(url: str, targets: list[str]) -> bool:
+    u = urlparse(url or "")
+    for t in targets or []:
+        v = urlparse(t)
+        if (u.hostname or "").removeprefix("www.") == (v.hostname or "").removeprefix("www.") and \
+                (u.path.rstrip("/") or "/") == (v.path.rstrip("/") or "/"):
+            return True
+    return False
+
+
+def error_url(url: str) -> bool:
+    """A redirect to an error page: 'error' / 'failed' / 'invalid' in the query string or fragment."""
+    u = urlparse(url or "")
+    return bool(ERR_URL.search(f"{u.query} {u.fragment}"))
