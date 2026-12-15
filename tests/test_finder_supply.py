@@ -316,9 +316,10 @@ class FakeRenderer:
 
 
 def test_directories_off_by_default_and_render_cards(ctx, monkeypatch):
-    # only live-checked directories are on (TPI, 15 Dec); everything else stays off until checked
-    assert [c["name"] for c in directories.DIRECTORIES if c.get("enabled") is not False] == ["tpi"]
-    assert [c["name"] for c in directories.configs(ctx)] == ["tpi"]
+    # only live-checked directories are on (TPI step 21; LCA, FIA, IPLA step 22); the rest stay off until checked
+    on = ["tpi", "lca", "fia", "ipla"]
+    assert [c["name"] for c in directories.DIRECTORIES if c.get("enabled") is not False] == on
+    assert [c["name"] for c in directories.configs(ctx)] == on
     made = []
     monkeypatch.setattr(directories, "RENDERER", lambda c: made.append(FakeRenderer(c)) or made[-1])
     cfg = {"name": "jsdir", "render": True, "segment": "core", "firm_type": "agent", "areas": None,
@@ -332,7 +333,8 @@ def test_directories_off_by_default_and_render_cards(ctx, monkeypatch):
     assert made and made[0].closed and made[0].urls == [("https://dir.example/find?x=1", ".card")]
     assert directories.enable(ctx, "jsdir", False) and directories.configs(ctx) == []
     ctx.tunables.set(["directories"], None, "test")
-    assert directories.enable(ctx, "tpi") and [c["name"] for c in directories.configs(ctx)] == ["tpi"]
+    assert directories.enable(ctx, "tpo") and [c["name"] for c in directories.configs(ctx)] == ["tpi", "tpo", "lca",
+                                                                                               "fia", "ipla"]
 
 
 # ---------------------------------------------------------------- the real headless browser
