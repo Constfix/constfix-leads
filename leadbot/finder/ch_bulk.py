@@ -45,6 +45,10 @@ STRONG_NAME = re.compile(r"(?i)\b(block management|managing agents?|lettings|est
                          r"leasehold|estate management|residential management)\b")
 SCORE_VERSION = 2
 PRIOR_ROWS = 20          # smoothing: a group's hit rate counts as the overall rate until it has some rows
+PRIOR_CHECKED = 30       # smoothing for form yield: a SIC's form-ready rate counts as the bulk rate until checked
+DEAD_ROWS = 300          # a group looked up this often ...
+DEAD_RATE = 0.01         # ... with a website hit rate under 1% is skipped (live 15 Dec: 98000 SE/NW/WC, 68209 NW)
+PREV_NAMES = 3           # previous company names kept per row (extra domain guesses for renamed firms)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ch_bulk (
@@ -63,7 +67,9 @@ CREATE TABLE IF NOT EXISTS ch_bulk (
   snapshot TEXT,
   state TEXT NOT NULL DEFAULT 'new',   -- new | done
   site TEXT,
-  done_at TEXT
+  done_at TEXT,
+  prev_names TEXT,                     -- json list, most recent first (bulk file PreviousName_n.CompanyName)
+  skipped TEXT                         -- done without a website lookup (agent already seen, name blocked, ...)
 );
 CREATE INDEX IF NOT EXISTS ch_bulk_state ON ch_bulk(state, score);
 CREATE INDEX IF NOT EXISTS ch_bulk_pick ON ch_bulk(state, sic, area, score);
@@ -73,6 +79,25 @@ CREATE INDEX IF NOT EXISTS ch_bulk_name ON ch_bulk(name_norm);
 
 def ensure_table(ctx) -> None:
     ctx.db.executescript(SCHEMA)
+    cols = {r["name"] for r in ctx.db.all("PRAGMA table_info(ch_bulk)")}
+    if "skipped" not in cols:
+        ctx.db.execute("ALTER TABLE ch_bulk ADD COLUMN skipped TEXT")
+        # Rows done before this column: a 98000 row whose agent another row had already looked up was never
+        # looked up itself; count one row per agent, so 98000's hit rate is per lookup, not per RMC.
+        ctx.db.execute(
+            "UPDATE ch_bulk SET skipped='agent seen' WHERE sic=? AND state='done' AND site IS NULL AND EXISTS ("
+            "SELECT 1 FROM ch_bulk b WHERE b.sic=? AND b.state='done' AND b.care_of=ch_bulk.care_of "
+            "AND (COALESCE(b.done_at,'') < COALESCE(ch_bulk.done_at,'') OR (COALESCE(b.done_at,'') = "
+            "COALESCE(ch_bulk.done_at,'') AND b.company_no < ch_bulk.company_no)))", (chm.RMC, chm.RMC))
+    if "prev_names" not in cols:
+        ctx.db.execute("ALTER TABLE ch_bulk ADD COLUMN prev_names TEXT")
+        # Rows already loaded have no previous names: read the current snapshot again (the load job does it in
+        # 240 s steps; rows keep their state, so nothing is looked up twice).
+        if ctx.db.kv_get("ch_bulk_snapshot") and not ctx.db.kv_get(LOAD_KEY):
+            ctx.db.log_event("ch_bulk_reload", source="ch_bulk",
+                             data={"snapshot": ctx.db.kv_get("ch_bulk_snapshot"), "why": "previous names"})
+            ctx.db.kv_set("ch_bulk_snapshot", "")
+            ctx.db.kv_set("ch_bulk_checked", "")
 
 
 def wanted_codes() -> dict[str, str]:
@@ -85,6 +110,19 @@ def wanted_codes() -> dict[str, str]:
 def area_of(postcode: str | None) -> str | None:
     m = re.match(r"^\s*([A-Z]{1,2})\d", (postcode or "").upper())
     return m.group(1) if m else None
+
+
+def prev_names_of(row: dict, current: str) -> list[str]:
+    """Previous company names, most recent first (the bulk file has PreviousName_1..10, 1 = most recent)."""
+    cur = " ".join(name_tokens(current or ""))
+    out: list[str] = []
+    for i in range(1, 11):
+        nm = (row.get(f"PreviousName_{i}.CompanyName") or "").strip()
+        if nm and " ".join(name_tokens(nm)) not in (cur, "") and nm not in out:
+            out.append(nm)
+        if len(out) >= PREV_NAMES:
+            break
+    return out
 
 
 def care_of_name(row: dict) -> str | None:
@@ -147,12 +185,14 @@ def keep(row: dict, codes: dict[str, str], today: date | None = None) -> dict | 
         scored_name = name
     inc = (row.get("IncorporationDate") or "").strip()
     score = score_of(base, scored_name, area, inc, today or date.today())
+    prev = prev_names_of(row, name) if hit != chm.RMC else []
     return {"company_no": (row.get("CompanyNumber") or "").strip(), "name": name,
             "name_norm": " ".join(name_tokens(name)), "sic": hit, "segment": codes[hit],
             "postcode": (row.get("RegAddress.PostCode") or "").strip(), "area": area,
             "post_town": (row.get("RegAddress.PostTown") or "").strip(), "care_of": care,
             "category": (row.get("CompanyCategory") or "").strip(),
-            "incorporated": (row.get("IncorporationDate") or "").strip(), "score": score}
+            "incorporated": (row.get("IncorporationDate") or "").strip(), "score": score,
+            "prev_names": json.dumps(prev) if prev else None}
 
 
 def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float | None = None) -> dict:
@@ -171,9 +211,10 @@ def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float
             db.conn.execute("BEGIN")
             db.conn.executemany(
                 "INSERT INTO ch_bulk(company_no, name, name_norm, sic, segment, postcode, area, post_town, care_of,"
-                " category, incorporated, score, snapshot) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+                " category, incorporated, score, snapshot, prev_names) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
                 " ON CONFLICT(company_no) DO UPDATE SET snapshot=excluded.snapshot, postcode=excluded.postcode,"
-                " area=excluded.area, care_of=excluded.care_of, name=excluded.name, name_norm=excluded.name_norm",
+                " area=excluded.area, care_of=excluded.care_of, name=excluded.name, name_norm=excluded.name_norm,"
+                " prev_names=excluded.prev_names",
                 batch)
             db.conn.execute("COMMIT")
             batch.clear()
@@ -200,7 +241,7 @@ def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float
                         n["kept"] += 1
                         batch.append((rec["company_no"], rec["name"], rec["name_norm"], rec["sic"], rec["segment"],
                                       rec["postcode"], rec["area"], rec["post_town"], rec["care_of"], rec["category"],
-                                      rec["incorporated"], rec["score"], snapshot))
+                                      rec["incorporated"], rec["score"], snapshot, rec["prev_names"]))
                         if len(batch) >= 2000:
                             flush()
     flush()
@@ -310,6 +351,17 @@ def load_step(ctx, budget_s: float | None = None) -> dict | None:
     return st
 
 
+def load_urgent(ctx, few: int = 1000) -> bool:
+    """A monthly load is part-way and fewer than `few` rows wait in the queue: the load job should not wait its
+    20 minutes while the checker runs short (main.py)."""
+    if not ctx.db.kv_get(LOAD_KEY):
+        return False
+    try:
+        return ctx.db.scalar("SELECT COUNT(*) FROM ch_bulk WHERE state='new'", default=0) < few
+    except Exception:
+        return True
+
+
 def load_job(ctx) -> dict | None:
     """Scheduler entry (find lane, every 20 min): move the monthly load on by <= 240 s, whatever the pipeline
     target says (it only fills the ch_bulk table)."""
@@ -351,7 +403,7 @@ def next_batch(db, off_segments: list[str], limit: int, factors: dict[str, float
     fx = factors or {}
     best = sorted((((g["top"] or 0) * w, g["sic"], g["area"], w) for g in groups
                    for w0, ret in [weights.get(f"bulk:{g['sic']} {g['area']}", (1, 0))] if not ret and (w0 or 0) > 0
-                   for w in [w0 * fx.get(f"{g['sic']} {g['area']}", fx.get(f"sic:{g['sic']}", 1.0))]),
+                   for w in [w0 * fx.get(f"{g['sic']} {g['area']}", fx.get(f"sic:{g['sic']}", 1.0))] if w > 0),
                   key=lambda t: (t[0], t[1] or "", t[2] or ""))          # NULL sic/area safe
     for bound, sic, area, w in reversed(best):
         if len(cand) >= limit and bound < cand[limit - 1][0]:
@@ -381,13 +433,42 @@ def rescore(ctx) -> int:
     return len(upd)
 
 
+def _has_col(ctx, col: str) -> bool:
+    try:
+        return any(r["name"] == col for r in ctx.db.all("PRAGMA table_info(ch_bulk)"))
+    except Exception:
+        return False
+
+
+def form_rates(ctx, days: int = 14) -> dict:
+    """No-CAPTCHA form-ready share of the bulk firms the checker has finished, by SIC (from firms.keyword
+    'bulk:<sic> <area>'): {'by_sic': {sic: [checked, form]}, 'overall': [checked, form]}."""
+    from .keywords import FORM_OK, GOOD_STATUSES
+    good = ",".join("?" * len(GOOD_STATUSES))
+    out: dict = {"by_sic": {}, "overall": [0, 0]}
+    for r in ctx.db.all(
+            f"SELECT substr(f.keyword, 6, instr(substr(f.keyword, 6), ' ') - 1) AS sic, COUNT(*) AS n, "
+            f"SUM(f.status IN ({good}) AND {FORM_OK}) AS forms FROM firms f WHERE f.source='ch_bulk' "
+            "AND f.keyword LIKE 'bulk:% %' AND f.status NOT IN ('found','checking') "
+            "AND f.created_at >= datetime('now', ?) GROUP BY sic", (*GOOD_STATUSES, f"-{days} days")):
+        c = out["by_sic"].setdefault(r["sic"] or "-", [0, 0])
+        c[0] += r["n"] or 0
+        c[1] += r["forms"] or 0
+        out["overall"][0] += r["n"] or 0
+        out["overall"][1] += r["forms"] or 0
+    return out
+
+
 def hit_rates(ctx) -> dict:
-    """Website hit rate of finished bulk rows (site found / looked at), by group: {'by': {dimension: {value:
+    """Website hit rate of finished bulk rows (site found / looked up; rows done without a lookup, e.g. a 98000
+    row whose agent was already looked up, are left out), by group: {'by': {dimension: {value:
     [done, hits]}}, 'groups': {'sic area': [done, hits]}, 'overall': [done, hits]}."""
     by: dict[str, dict] = {"SIC": {}, "area": {}, "postcode area": {}, "name": {}}
     groups: dict[str, list] = {}
     tot = [0, 0]
-    for r in ctx.db.all("SELECT sic, area, name, care_of, site IS NOT NULL AS hit FROM ch_bulk WHERE state='done'"):
+    looked = " AND skipped IS NULL" if _has_col(ctx, "skipped") else ""
+    for r in ctx.db.all(f"SELECT sic, area, name, care_of, site IS NOT NULL AS hit FROM ch_bulk "
+                        f"WHERE state='done'{looked}"):
         h = 1 if r["hit"] else 0
         nm = r["care_of"] if r["sic"] == chm.RMC else r["name"]
         for dim, val in (("SIC", r["sic"]), ("area", area_class(r["area"])), ("postcode area", r["area"]),
@@ -404,30 +485,43 @@ def hit_rates(ctx) -> dict:
 
 
 def group_factors(ctx, refresh_minutes: int = 60) -> dict[str, float]:
-    """Per 'sic area' group: smoothed hit rate / overall hit rate (x0.2 .. x3), refreshed hourly. Groups that
-    give websites more often go first; before data every group is 1.0.
-    Two-level smoothing (live 15 Dec: SIC 74909 12%, 68201 9%, 98000 ~1%, overall 5%): a group with few rows counts
-    as its SIC's rate, and a SIC with few rows as the overall rate, so a weak SIC (98000) is held back in every
-    postcode area at once and a strong one (74909) pushed forward, before each small group has its own data."""
+    """Per 'sic area' group: expected no-CAPTCHA form-ready firms per row looked up, against the bulk average
+    (x0.2 .. x3), refreshed hourly; 0 = skipped. Before data every group is 1.0.
+    Expected value = website hit rate x form-ready share of the SIC's checked firms (Ray only wants form leads).
+    Hit rate: two-level smoothing (live 15 Dec: SIC 74909 12%, 68201 9%, 98000 ~1%, overall 5%): a group with few
+    rows counts as its SIC's rate, and a SIC with few rows as the overall rate, so a weak SIC is held back in every
+    postcode area at once and a strong one pushed forward. Form share: smoothed to the bulk rate over
+    PRIOR_CHECKED firms. A group looked up DEAD_ROWS times with a hit rate under DEAD_RATE is skipped (0)."""
     raw = ctx.db.kv_get("bulk_group_factors")
     if raw:
         d = json.loads(raw)
-        if d.get("at", "") > (ctx.now() - timedelta(minutes=refresh_minutes)).isoformat() and d.get("v") == 2:
+        if d.get("at", "") > (ctx.now() - timedelta(minutes=refresh_minutes)).isoformat() and d.get("v") == 3:
             return d["f"]
     hr = hit_rates(ctx)
+    fr = form_rates(ctx)
     done, hits = hr["overall"]
     f: dict[str, float] = {}
     if done >= 100 and hits:
         overall = hits / done
+        fc, ff = fr["overall"]
+        form_all = (ff / fc) if fc >= PRIOR_CHECKED and ff else None
+        def form_of(sic):
+            if form_all is None:
+                return 1.0
+            c, n = fr["by_sic"].get(sic, [0, 0])
+            return ((n + PRIOR_CHECKED * form_all) / (c + PRIOR_CHECKED)) / form_all
         sic_rate = {sic: (sh + PRIOR_ROWS * overall) / (sd + PRIOR_ROWS)
                     for sic, (sd, sh) in hr["by"]["SIC"].items()}
         for g, (gd, gh) in hr["groups"].items():
-            base = sic_rate.get(g.split(" ", 1)[0], overall)
-            rate = (gh + PRIOR_ROWS * base) / (gd + PRIOR_ROWS)
-            f[g] = round(min(3.0, max(0.2, rate / overall)), 3)
+            sic = g.split(" ", 1)[0]
+            if gd >= DEAD_ROWS and gh / gd < DEAD_RATE:
+                f[g] = 0.0
+                continue
+            rate = (gh + PRIOR_ROWS * sic_rate.get(sic, overall)) / (gd + PRIOR_ROWS)
+            f[g] = round(min(3.0, max(0.2, rate / overall * form_of(sic))), 3)
         for sic, r in sic_rate.items():                    # groups with no finished rows yet: their SIC's factor
-            f[f"sic:{sic}"] = round(min(3.0, max(0.2, r / overall)), 3)
-    ctx.db.kv_set("bulk_group_factors", json.dumps({"at": ctx.now().isoformat(), "v": 2, "f": f}))
+            f[f"sic:{sic}"] = round(min(3.0, max(0.2, r / overall * form_of(sic))), 3)
+    ctx.db.kv_set("bulk_group_factors", json.dumps({"at": ctx.now().isoformat(), "v": 3, "f": f}))
     return f
 
 
@@ -469,13 +563,15 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     ids: list[int] = []
     stats: dict = {}
     workers = int(ctx.tunables.get("finder", "guess_workers", default=8) or 8)
+    if getattr(store, "topup", False):        # checker running short: more lookups side by side (different hosts)
+        workers = max(workers, int(ctx.tunables.get("finder", "guess_workers_topup", default=12) or 12))
     segs = ctx.tunables.get("segments", default={}) or {}
     off = [k for k, v in segs.items() if float((v or {}).get("weight", 0.5)) <= 0] or ["-"]
     rescore(ctx)
     factors = group_factors(ctx)
     budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
     while len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
-        rows = next_batch(ctx.db, off, BATCH, factors)
+        rows = next_batch(ctx.db, off, max(BATCH, workers * 6), factors)
         if not rows:
             break
         todo = []
@@ -487,19 +583,23 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
                 rec = _agent_record(ctx, store, r)
                 if not rec:
                     chm._bump(stats, "skip_rmc")
+                    ctx.db.execute("UPDATE ch_bulk SET skipped='agent seen' WHERE company_no=?", (r["company_no"],))
                     continue
                 seg, ftype = "core", "managing agent (c/o on an RMC's registered office)"
             else:
                 if store.name_blocked(r["name"]) or ctx.db.one("SELECT 1 FROM firms WHERE company_no=?",
                                                                (r["company_no"],)):
                     chm._bump(stats, "skip_seen")
+                    ctx.db.execute("UPDATE ch_bulk SET skipped='seen' WHERE company_no=?", (r["company_no"],))
                     continue
-                rec = {"name": r["name"], "no": r["company_no"], "postcode": r["postcode"], "town": r["post_town"]}
+                prev = json.loads(r["prev_names"]) if "prev_names" in r.keys() and r["prev_names"] else []
+                rec = {"name": r["name"], "no": r["company_no"], "postcode": r["postcode"], "town": r["post_town"],
+                       "prev": prev}
                 seg = r["segment"]
                 ftype = chm.SIC.get(seg, {}).get(r["sic"])
             todo.append((r, rec, seg, ftype))
-        results = guess.guess_many(ctx, [(t[1]["name"], t[1]["no"], t[1]["postcode"]) for t in todo],
-                                   workers=workers)
+        results = guess.guess_many(ctx, [(t[1]["name"], t[1]["no"], t[1]["postcode"], t[1].get("prev") or [])
+                                         for t in todo], workers=workers)
         for (r, rec, seg, ftype), g in zip(todo, results):
             chm._bump(stats, "looked_up")
             chm._bump(stats, "lookup_seconds", round(g.seconds, 1))
@@ -512,6 +612,8 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
                 chm._bump(stats, "skip_trades_elsewhere")
                 continue
             chm._bump(stats, "guessed")
+            if g.reason.startswith("previous name"):
+                chm._bump(stats, "guessed_prev_name")
             if young(r["incorporated"], ctx.now().date()):
                 g.hints = {**(g.hints or {}), "young": True}
             kw_id = _kw(ctx, r)
