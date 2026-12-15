@@ -1,0 +1,15 @@
+# Fallback when another program already uses port 443 (but port 80 is free): the certificate is fetched over
+# port 80 (HTTP-01 challenge only) and the dashboard is served on WEBAPP_HTTPS_PORT (e.g. 8443) on the host.
+{$WEBAPP_HOST} {
+	tls {
+		issuer acme {
+			disable_tlsalpn_challenge
+		}
+	}
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy webapp:8080
+}
