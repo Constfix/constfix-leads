@@ -9,6 +9,14 @@ Never reads bodies, never marks anything read (BODY.PEEK on a read-only SELECT),
 Incremental by UID (kv cursor + UIDVALIDITY); the first run looks back LOOKBACK_DAYS. On any IMAP problem it logs,
 alerts Ray once a day and leaves the cursor where it was (nothing is skipped).
 The bot's own sends from sales@ (their Message-IDs are in messages.message_id_header) are not counted again.
+
+Ray's sales@ INBOX too (run_inbox, called at the end of run()): firms that answered Ray's own emails with
+'please remove us' / 'not interested' / 'stop emailing' (or complained) go on the suppression list for good
+(reason 'asked Ray to stop (sales@ inbox)', source 'ray_inbox'), and any other reply written by a person is recorded
+as contact_history replied=1, so the send gate treats the firm as Ray's own conversation. Read-only: one look at the
+first SNIPPET_BYTES of each message (never stored), BODY.PEEK on a read-only SELECT; never marks read, moves or
+deletes. Automatic mail (auto-acks, out of office, newsletters, bounces) is ignored, using the same rules as the
+bot's own reply handling (outreach_mail.replies). Keyword rules only (no AI): months of mail, free.
 """
 from __future__ import annotations
 
@@ -16,8 +24,9 @@ import imaplib
 import re
 import ssl
 from datetime import datetime, timedelta, timezone
-from email.parser import BytesHeaderParser
-from email.utils import getaddresses, parsedate_to_datetime
+from email import policy
+from email.parser import BytesHeaderParser, BytesParser
+from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 
 from .checker.rules import FREEMAIL
 from .db import norm_domain
@@ -32,6 +41,20 @@ SOURCE = "ray_sent"
 CHANNEL = "email_ray"
 _imap_factory = None        # tests swap this for a fake; None = imaplib.IMAP4_SSL at call time
 _UID_RE = re.compile(rb"UID (\d+)")
+
+# ---- sales@ inbox (run_inbox)
+INBOX_LOOKBACK_DAYS = 180
+INBOX_MAX_PER_RUN = 1500
+INBOX_BATCH = 50
+SNIPPET_BYTES = 16384        # the first 16 KB of each message, read in memory only (headers + start of the text)
+INBOX_SOURCE = "ray_inbox"
+STOP_REASON = "asked Ray to stop (sales@ inbox)"
+# 'it went to my spam folder' is not a complaint
+_SPAM_FOLDER = re.compile(r"(?i)\b(?:in|into|to|went to|gone to|landed in|ended up in|found (?:it |this |your \w+ )?in|"
+                          r"check(?:ed)?|from)\s+(?:my |your |our |the )?(?:spam|junk)(?:\s+(?:folder|box|filter|mail))?\b"
+                          r"|\b(?:spam|junk) (?:folder|box|filter)\b")
+# on their own these only count in a reply to Ray (a fresh email saying 'no thanks' is not about his emails)
+_WEAK_STOP = re.compile(r"(?i)^(?:no,? thanks?|no thank you|not interested)$")
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
@@ -136,8 +159,9 @@ def _record(db, domains: set[str], day: str) -> int:
     return n
 
 
-def run(ctx, max_messages: int | None = None) -> dict:
-    """Sync new Sent-folder headers into contact_history. Safe to call every couple of hours."""
+def run(ctx, max_messages: int | None = None, inbox: bool = True) -> dict:
+    """Sync new Sent-folder headers into contact_history, then the sales@ inbox (run_inbox). Safe to call every
+    couple of hours."""
     db = ctx.db
     mb = ctx.settings.sales_mailbox
     out = {"messages": 0, "rows": 0, "skipped_bot": 0, "last_uid": None}
@@ -190,6 +214,8 @@ def run(ctx, max_messages: int | None = None) -> dict:
         db.kv_set("ray_sync:ok_at", datetime.now(timezone.utc).isoformat())
         out["last_uid"] = done_upto
         db.log_event("ray_sync", source="sales", data=out)
+        if inbox:                                      # same connection; its own errors are its own (logged, alerted)
+            out["inbox"] = run_inbox(ctx, M)
         return out
     except Exception as e:     # fail closed: log, alert once; the cursor stays after the last fully read batch
         db.log_event("ray_sync_error", source="sales", data={"error": type(e).__name__})
@@ -206,6 +232,230 @@ def run(ctx, max_messages: int | None = None) -> dict:
                 M.logout()
             except Exception:
                 pass
+
+
+# ------------------------------------------------------------------ the sales@ inbox
+def _all_folder(M) -> str:
+    """Gmail's All Mail (\\All) holds archived replies too; else INBOX."""
+    try:
+        _, data = M.list()
+        for line in data or []:
+            s = line.decode("utf-8", "ignore") if isinstance(line, bytes) else str(line)
+            if "\\all" in s.split(")")[0].lower():
+                m = re.search(r'"([^"]+)"\s*$', s) or re.search(r"(\S+)\s*$", s)
+                if m:
+                    return m.group(1)
+    except Exception:
+        pass
+    return "INBOX"
+
+
+def _ids(value: str) -> set[str]:
+    return {_norm_msgid(x) for x in re.findall(r"<[^>]+>", value or "")}
+
+
+def _snippet_text(msg) -> str:
+    """The start of the message as plain text (works on a message cut at SNIPPET_BYTES)."""
+    from .outreach_mail.replies import body_text
+    try:
+        return body_text(msg) or ""
+    except Exception:
+        pass
+    out = []
+    for part in msg.walk():
+        if part.get_content_maintype() != "text":
+            continue
+        try:
+            raw = part.get_payload(decode=True) or b""
+            out.append(raw.decode(part.get_content_charset() or "utf-8", "ignore"))
+        except Exception:
+            out.append(str(part.get_payload())[:4000])
+    txt = "\n".join(out)
+    if "<" in txt and ">" in txt:
+        import html as _html
+        txt = _html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"(?i)<br\s*/?>|</p>|</div>", "\n", txt)))
+    return txt
+
+
+def verdict(subject: str, clean: str, is_reply: bool) -> str | None:
+    """'complaint' | 'stop' | None, with the bot's own reply rules (outreach_mail.replies)."""
+    from .outreach_mail.replies import COMPLAINT_CS, COMPLAINT_RE, STOP_RE, approved_us
+    if approved_us(clean):
+        return None
+    c = _SPAM_FOLDER.sub(" ", clean)
+    if COMPLAINT_RE.search(c) or COMPLAINT_CS.search(c):
+        return "complaint"
+    hits = [m.group(0).strip() for m in STOP_RE.finditer(f"{subject}\n{clean}")]
+    if hits and (is_reply or any(not _WEAK_STOP.match(h) for h in hits)):
+        return "stop"
+    return None
+
+
+def _record_reply(db, domains: set[str], day: str) -> int:
+    n = 0
+    for d in domains:
+        if db.one("SELECT 1 FROM contact_history WHERE domain=? AND contacted_on=? AND source=? AND replied=1",
+                  (d, day, INBOX_SOURCE)):
+            continue
+        db.insert("INSERT INTO contact_history(domain, firm_name, channel, contacted_on, source, replied) "
+                  "VALUES (?,?,?,?,?,1)", (d, None, CHANNEL, day, INBOX_SOURCE))
+        n += 1
+    return n
+
+
+def _stop(db, from_addr: str, domain: str, kind: str) -> str:
+    """Suppress for good. A firm's domain (and the address); freemail: only the exact address."""
+    if domain in FREEMAIL:
+        db.suppress("email", from_addr, STOP_REASON, INBOX_SOURCE)
+        db.log_event("ray_inbox_stop", source="sales", data={"kind": kind, "address": from_addr})
+        return from_addr
+    reg = registrable(domain)
+    db.suppress("email", from_addr, STOP_REASON, INBOX_SOURCE)
+    db.suppress("domain", reg, STOP_REASON, INBOX_SOURCE)
+    if reg != domain:
+        db.suppress("domain", domain, STOP_REASON, INBOX_SOURCE)
+    db.execute("UPDATE firms SET status='dnc', updated_at=datetime('now') WHERE (domain=? OR domain LIKE ?) "
+               "AND status IN ('found','checking','verified','contacted')", (reg, "%." + reg))
+    db.log_event("ray_inbox_stop", source="sales", data={"kind": kind, "domain": reg})
+    return reg
+
+
+def _inbox_message(ctx, raw: bytes, own: set[str], bot_ids: set[str], today: str, out: dict) -> None:
+    from .outreach_mail.replies import BOUNCE_SUBJ, automated_kind, strip_quoted
+    db = ctx.db
+    msg = BytesParser(policy=policy.default).parsebytes(raw or b"")
+    from_addr = parseaddr(str(msg.get("From", "")))[1].lower()
+    dom = norm_domain(from_addr) if "@" in from_addr else None
+    out["messages"] += 1
+    if not dom or "." not in dom or dom in own:
+        out["own"] += 1
+        return
+    rfc = _norm_msgid(str(msg.get("Message-ID", "")))
+    thread = _ids(str(msg.get("In-Reply-To", ""))) | _ids(str(msg.get("References", "")))
+    if (thread & bot_ids) or (rfc and db.one("SELECT 1 FROM replies WHERE lower(trim(rfc_message_id, '<>'))=?",
+                                             (rfc,))):
+        out["bot_thread"] += 1                      # a reply to the bot's own message: poll_replies handles it
+        return
+    subject = str(msg.get("Subject", "") or "")
+    if (msg.get_content_type() == "multipart/report" or BOUNCE_SUBJ.search(subject)
+            or re.match(r"(?:mailer-?daemon|postmaster|mail-daemon)@", from_addr)):
+        out["bounce"] += 1
+        return
+    full = _snippet_text(msg)
+    clean = strip_quoted(full)[:3000]
+    kind, _why = automated_kind(msg, from_addr, subject, full, clean)
+    if kind:
+        out[kind] = out.get(kind, 0) + 1
+        return
+    day = None
+    try:
+        dt = parsedate_to_datetime(str(msg.get("Date"))) if msg.get("Date") else None
+        day = dt.date().isoformat() if dt else None
+    except (TypeError, ValueError, IndexError):
+        day = None
+    is_reply = bool(thread) or bool(re.match(r"(?i)\s*(?:re|aw|sv|antw)\s*:", subject))
+    v = verdict(subject, clean, is_reply)
+    if v:
+        out[v] += 1
+        out["suppressed"].append(_stop(db, from_addr, dom, v))
+    if dom in FREEMAIL:
+        return                                       # no firm domain to record
+    doms = {dom}
+    reg = registrable(dom)
+    if reg != dom and reg not in FREEMAIL and reg not in own:
+        doms.add(reg)
+    out["human"] += 1
+    out["rows"] += _record_reply(db, doms, day or today)
+
+
+def run_inbox(ctx, M=None, max_messages: int | None = None) -> dict:
+    """Read new sales@ inbox mail (All Mail on Gmail), read-only; see the module docstring."""
+    db = ctx.db
+    mb = ctx.settings.sales_mailbox
+    out = {"messages": 0, "own": 0, "bot_thread": 0, "bounce": 0, "human": 0, "rows": 0, "stop": 0,
+           "complaint": 0, "suppressed": [], "last_uid": None}
+    if mb is None:
+        return {**out, "note": "sales@ not configured"}
+    cap = INBOX_MAX_PER_RUN if max_messages is None else max_messages
+    own = _own_domains(ctx)
+    opened = False
+    try:
+        if M is None:
+            M, opened = _open(mb), True
+        folder = _all_folder(M)
+        typ, _ = M.select(f'"{folder}"', readonly=True)
+        if typ != "OK":
+            raise RuntimeError("cannot open the inbox")
+        validity = _uidvalidity(M)
+        last = int(db.kv_get("ray_inbox:last_uid", "0") or 0)
+        if db.kv_get("ray_inbox:folder") not in (None, folder) or (
+                validity and db.kv_get("ray_inbox:uidvalidity") not in (None, validity)):
+            last = 0                                   # another folder / rebuilt: look back again (all idempotent)
+        not_us = ("NOT", "FROM", f'"{mb.address}"')
+        if last == 0:
+            since = (ctx.now() - timedelta(days=INBOX_LOOKBACK_DAYS)).date()
+            uids = _search(M, "SINCE", _imap_date(since), *not_us)
+        else:
+            uids = [u for u in _search(M, "UID", f"{last + 1}:*", *not_us) if u > last]
+        uids = uids[:cap]
+        bot_ids = {_norm_msgid(r["message_id_header"]) for r in
+                   db.all("SELECT message_id_header FROM messages WHERE message_id_header IS NOT NULL")}
+        today = ctx.now().date().isoformat()
+        done_upto = last
+        for i in range(0, len(uids), INBOX_BATCH):
+            chunk = uids[i:i + INBOX_BATCH]
+            typ, data = M.uid("FETCH", ",".join(map(str, chunk)), f"(BODY.PEEK[]<0.{SNIPPET_BYTES}>)")
+            if typ != "OK":
+                raise RuntimeError("FETCH refused")
+            for item in data or []:
+                if not (isinstance(item, tuple) and len(item) > 1):
+                    continue
+                _inbox_message(ctx, item[1], own, bot_ids, today, out)
+            done_upto = max(done_upto, chunk[-1])
+            db.kv_set("ray_inbox:last_uid", str(done_upto))
+        db.kv_set("ray_inbox:folder", folder)
+        if validity:
+            db.kv_set("ray_inbox:uidvalidity", validity)
+        db.kv_set("ray_inbox:ok_at", datetime.now(timezone.utc).isoformat())
+        out["last_uid"] = done_upto
+        new = sorted(set(out["suppressed"]))
+        out["suppressed"] = len(new)
+        db.log_event("ray_inbox", source="sales", data={**out, "examples": new[:10]})
+        if new:
+            try:
+                eg = ", ".join(new[:5]) + (f" and {len(new) - 5} more" if len(new) > 5 else "")
+                ctx.notifier.alert(f"🚫 From your sales@ inbox: {len(new)} firm(s) asked you to stop or complained "
+                                   f"({eg}). The bot will never contact them.")
+            except Exception:
+                pass
+        return out
+    except Exception as e:     # fail closed: log, alert once; the cursor stays after the last fully read batch
+        db.log_event("ray_inbox_error", source="sales", data={"error": type(e).__name__})
+        try:
+            from .outreach_mail.common import alert_once
+            alert_once(ctx, "ray_inbox", "⚠️ I couldn't read the sales@ inbox to check for 'please remove us' replies "
+                                         "to your own emails. I'll keep trying; nothing is skipped.")
+        except Exception:
+            pass
+        n = out["suppressed"]
+        return {**out, "suppressed": len(set(n)) if isinstance(n, list) else n, "error": type(e).__name__}
+    finally:
+        if opened and M is not None:
+            try:
+                M.logout()
+            except Exception:
+                pass
+
+
+def inbox_fresh(ctx, hours: float = 6) -> bool:
+    """True if the sales@ inbox was read successfully in the last `hours`."""
+    v = ctx.db.kv_get("ray_inbox:ok_at")
+    if not v:
+        return False
+    try:
+        return datetime.fromisoformat(v) > datetime.now(timezone.utc) - timedelta(hours=hours)
+    except ValueError:
+        return False
 
 
 def fresh(ctx, hours: float = 6) -> bool:

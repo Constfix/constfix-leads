@@ -32,9 +32,12 @@ class FakeSent:
         return "OK", [b'(\\HasNoChildren \\Drafts) "/" "[Gmail]/Drafts"',
                       b'(\\HasNoChildren \\Sent) "/" "[Gmail]/Sent Mail"']
 
+    selected = None
+
     def select(self, mbox, readonly=False):
-        assert readonly, "Sent must be opened read-only"
-        assert mbox == '"[Gmail]/Sent Mail"', mbox
+        assert readonly, "must be opened read-only"
+        assert mbox in ('"[Gmail]/Sent Mail"', '"INBOX"'), mbox        # INBOX: ray_sync.run_inbox (empty here)
+        FakeSent.selected = mbox
         return "OK", [str(len(FakeSent.msgs)).encode()]
 
     def response(self, code):
@@ -42,6 +45,9 @@ class FakeSent:
 
     def uid(self, cmd, *args):
         FakeSent.calls.append((cmd, args))
+        if FakeSent.selected == '"INBOX"':
+            assert cmd == "SEARCH", "nothing to fetch in the empty inbox"
+            return "OK", [b""]
         if cmd == "SEARCH":
             key = args[1]
             if key == "SINCE":

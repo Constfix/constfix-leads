@@ -48,6 +48,7 @@ def clean(ctx):
     cache(ctx, "https://oakblocks.co.uk/", GOOD_PAGE)
     ray_rows(ctx, {1: 120, 2: 150, 5: 140, 6: 160, 7: 90})
     ctx.db.kv_set("ray_sync:ok_at", datetime.now(timezone.utc).isoformat())
+    ctx.db.kv_set("ray_inbox:ok_at", datetime.now(timezone.utc).isoformat())
 
 
 def results(ctx):
