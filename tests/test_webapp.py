@@ -13,6 +13,9 @@ import yaml
 
 from leadbot.webapp import auth, data, server
 from leadbot.webapp.data import UK
+from leadbot.config import ROOT as _ROOT
+from leadbot.limits import Limits as _Limits
+FORMS_CAP = int(_Limits(_ROOT / "config" / "limits.yaml").get("forms", "start_per_day"))  # Ray 15 Dec: 500 a day
 
 TOKEN = "123456789:AAFakeTokenForTestsOnly_abcdefghijklmnop"
 OWNER = 777000111
@@ -116,7 +119,7 @@ def test_dashboard_numbers(ctx):
     assert not any("error" in v for v in d.values() if isinstance(v, dict)), d
     t = d["today"]
     assert (t["forms"]["new"], t["forms"]["rotation"], t["forms"]["total"], t["forms"]["failed"]) == (1, 1, 2, 1)
-    assert t["forms"]["target"] == 250 and t["emails"] == {"sent": 1, "cap": 50}
+    assert t["forms"]["target"] == FORMS_CAP and t["emails"] == {"sent": 1, "cap": 50}
     assert t["replies"]["total"] == 2 and t["approvals"] == 1 and t["stops"] == 1        # the bounce isn't a reply
     assert {"type": "Approved us", "n": 1} in t["replies"]["by_type"]
     assert d["forms_by_day"][-1] == {"day": "15 Dec", "dow": "Tu", "new": 1, "rotation": 1}
@@ -138,7 +141,8 @@ def test_dashboard_numbers(ctx):
     assert q["CAPTCHA form: Epsilon Ltd"]["url"] == "https://epsilon.co.uk/contact"
     assert q["javascript link"]["url"] == ""                                           # only http(s) links
     assert d["leads"]["replies"][0]["type"] == "Approved us"
-    assert d["costs"]["brave_left"] == 940 and d["costs"]["ai_usd"] == 0.42 and d["costs"]["ai_cap_usd"] == 5
+    assert d["costs"]["brave_left"] == 940 and d["costs"]["ai_usd"] == 0.42
+    assert d["costs"]["ai_cap_usd"] == float(limits(ctx)["llm"]["monthly_cap_usd"])     # Ray 15 Dec: $50
     assert d["meta"]["dry_run"] is False and d["meta"]["generated"].startswith("Tue 15 Dec")
 
 
@@ -208,7 +212,7 @@ def test_server_page_auth_and_no_secrets(live):
     code, h, body = get(base + "/api/dashboard", {"X-Telegram-Init-Data": init_data()})
     assert code == 200 and h["Cache-Control"] == "no-store"
     d = json.loads(body)
-    assert d["meta"]["dry_run"] is True and d["today"]["forms"]["target"] == 250
+    assert d["meta"]["dry_run"] is True and d["today"]["forms"]["target"] == FORMS_CAP
     for secret in (TOKEN, TOKEN.split(":")[1], "SALESPW", "sk-ant", "BRAVESECRET", "SECRET-BODY-TEXT",
                    "adzopank@gmail.com"):
         assert secret not in body
@@ -327,7 +331,7 @@ def test_forms_tab_quality_and_health(ctx):
     d = data.dashboard(data.connect_ro(ctx.settings.db_path), limits(ctx), NOW, False, ctx.settings.data_dir)
     F = d["forms"]
     # today: seed() sent 2 (one new, one rotation) + proof + outside + dotdot sent; 1 unconfirmed; failed 1 (+ seed's)
-    assert (F["sent"], F["unconfirmed"]) == (5, 1) and F["failed"] >= 1 and F["target"] == 250
+    assert (F["sent"], F["unconfirmed"]) == (5, 1) and F["failed"] >= 1 and F["target"] == FORMS_CAP
     assert F["done"] == F["sent"] + F["unconfirmed"]
     assert F["per_hour"] == round(6 * 3600 / 1500, 1) and F["captcha_skipped"] == 3
     assert F["no_captcha_rate"] == round(100 * 6 / 9, 1) and F["window"] == "open" and F["projected"] >= F["done"]
@@ -423,9 +427,15 @@ def test_find_firm_and_timeline(ctx):
     assert g["Gamma Homes Ltd"]["next_rotation"].startswith("never")
     T = data.timeline(conn, lim, NOW, False)
     hrs = {h["h"]: h for h in T["hours"]}
-    assert list(hrs)[0] == "08" and list(hrs)[-1] == "17"
+    win = lim["forms"].get("window") or lim["send_window"]               # forms' own window (24/7 since 15 Dec)
+    hm = lambda x: int(x[:2]) + int(x[3:5]) / 60                         # noqa: E731
+    first, last = hm(win["start"]), hm(win["end"])
+    assert list(hrs)[0] == f"{int(first):02d}" and list(hrs)[-1] == f"{int(last - 0.01):02d}"
     assert hrs["14"]["forms"] >= 2 and hrs["11"]["emails"] == 1 and hrs["15"]["now"] is True
-    assert T["need_per_hour"] == round(250 / 9.5, 1) and T["expected_now"] == round(250 * 7 / 9.5)
+    target = lim["forms"]["start_per_day"]
+    elapsed = NOW.hour + NOW.minute / 60 - first
+    assert T["need_per_hour"] == round(target / (last - first), 1)
+    assert T["expected_now"] == round(target * elapsed / (last - first))
     assert T["ahead"] == T["done"] - T["expected_now"]
 
 

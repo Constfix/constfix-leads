@@ -137,10 +137,11 @@ def load(ctx, monkeypatch, tmp_path):
     return ctx
 
 
-def test_300_firms_cap_pacing_and_no_stall(load):
+def test_300_firms_cap_pacing_and_no_stall(load, monkeypatch):
     ctx, db = load, load.db
     from leadbot.finder.store import Store
-    from leadbot.forms.submit import done_today, submit_due_forms
+    from leadbot.forms import submit as S
+    from leadbot.forms.submit import done_today, forms_window, submit_due_forms
 
     t_wall = _real_time.monotonic()
     store = Store(ctx)
@@ -156,11 +157,15 @@ def test_300_firms_cap_pacing_and_no_stall(load):
 
     gap = float(ctx.limits.get("forms", "min_seconds_between"))
     cap = int(ctx.limits.get("forms", "start_per_day"))
-    win = ctx.limits.get("send_window")
+    if cap >= N:                     # 500/day since 15 Dec: a smaller cap here so day 1 still stops at it
+        cap = N * 2 // 3
+        monkeypatch.setattr(S, "forms_cap_today", lambda c: cap)
+    win = forms_window(ctx)                                   # forms' own window (24/7 since 15 Dec)
     days = {}
     for day in (1, 2):
-        SIM["now"] = (START + timedelta(days=day - 1)).replace(hour=8, minute=0)
-        end = SIM["now"].replace(hour=int(win["end"][:2]), minute=int(win["end"][3:]))
+        midnight = (START + timedelta(days=day - 1)).replace(hour=0, minute=0)
+        SIM["now"] = midnight + timedelta(hours=int(win["start"][:2]), minutes=int(win["start"][3:]))
+        end = midnight + timedelta(hours=int(win["end"][:2]), minutes=int(win["end"][3:]))
         calls = 0
         while SIM["now"] < end:
             before = SIM["now"]
@@ -168,10 +173,11 @@ def test_300_firms_cap_pacing_and_no_stall(load):
             submit_due_forms(ctx, 10, sleep=FakeTime.sleep)       # the forms job, once a minute
             assert _real_time.monotonic() - t0 < 30, "one forms run took too long (stalled?)"
             calls += 1
-            assert calls < 2000, "the forms lane is spinning"
+            assert calls < 24 * 60 + 10, "the forms lane is spinning"
             if SIM["now"] - before < timedelta(seconds=60):
                 SIM["now"] = before + timedelta(seconds=60)
-        stamps = [t for t, _ in ctx.load_submits if t.date() == SIM["now"].date()]
+        stamps = [t for t, _ in ctx.load_submits if t.date() == midnight.date()]
+        SIM["now"] = min(SIM["now"], end - timedelta(seconds=1))     # done_today() for that day, not the next
         days[day] = {"sent": done_today(ctx), "calls": calls, "first": min(stamps), "last": max(stamps)}
 
     stamps = sorted(t for t, _ in ctx.load_submits)
@@ -186,8 +192,8 @@ def test_300_firms_cap_pacing_and_no_stall(load):
     assert days[1]["sent"] == cap                                  # exactly the cap
     assert days[2]["sent"] == N - cap                              # the rest the next day
     assert min(gaps) >= gap                                        # never faster than the locked minimum
-    for t in stamps:                                               # inside the window, weekdays
-        assert win["start"] <= t.strftime("%H:%M") < win["end"] and t.weekday() < 5
+    for t in stamps:                                               # inside the forms window
+        assert win["start"] <= t.strftime("%H:%M") < win["end"] and t.weekday() in win["days"]
     assert days[1]["last"].strftime("%H:%M") < win["end"]
     per_firm = db.all("SELECT firm_id, COUNT(*) n FROM messages WHERE channel='form' AND status='sent' GROUP BY 1")
     assert len(per_firm) == N and all(r["n"] == 1 for r in per_firm)          # nobody twice

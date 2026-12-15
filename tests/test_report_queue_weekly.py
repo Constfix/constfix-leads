@@ -9,6 +9,9 @@ from leadbot.telegram_bot import (MAX_PUSH_PER_DAY, TelegramBot, TelegramNotifie
                                   release_skipped, split_text)
 from tests.test_core_runtime import UK, msg
 from tests.test_report import NOW, firm, msg_row, seed
+from leadbot.config import ROOT as _ROOT
+from leadbot.limits import Limits as _Limits
+FORMS_CAP = int(_Limits(_ROOT / "config" / "limits.yaml").get("forms", "start_per_day"))  # Ray 15 Dec: 500 a day
 
 BODY = "Hello,\n\nI saw that Acme Blocks manages 40 blocks. <Ray> & co.\n\nKind regards"
 
@@ -125,7 +128,7 @@ def test_captcha_is_a_skipped_count_not_a_todo(ctx):
     ctx.db.insert("INSERT INTO events(ts, type, firm_id, source, data) VALUES (?,?,?,?,?)",
                   ("2026-12-16 15:01:00", "form_queued_for_ray", 1, "forms", json.dumps({"kind": "captcha_form"})))
     r = daily_report(ctx)
-    assert "skipped – CAPTCHA: 3" in r and "Forms sent (no CAPTCHA): 4 of 250" in r
+    assert "skipped – CAPTCHA: 3" in r and f"Forms sent (no CAPTCHA): 4 of {FORMS_CAP}" in r
     assert "CAPTCHA 2" not in r                                       # not mixed into the other skip reasons
 
 
@@ -181,7 +184,7 @@ def test_captcha_label_forms_run_figures_and_unconfirmed(ctx):
     msg_row(ctx, g, "form", "first", "sent", "2026-12-16 16:40:00")                              # agent 2's marker
     ctx.db.execute("UPDATE messages SET blocked_reason='sent_unconfirmed: no message seen' WHERE firm_id=?", (g,))
     r = daily_report(ctx)
-    assert "Forms sent (no CAPTCHA): 6 of 250 (2%) · 5 new, 1 rotation" in r
+    assert f"Forms sent (no CAPTCHA): 6 of {FORMS_CAP} ({round(600 / FORMS_CAP)}%) · 5 new, 1 rotation" in r
     assert "   of which sent (unconfirmed): 2 (no thank-you page seen; counted as sent)" in r
     assert "skipped – CAPTCHA: 5 (75% of forms found had no CAPTCHA)" in r
     f = forms_text(ctx)

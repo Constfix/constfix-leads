@@ -158,20 +158,22 @@ def test_candidates_are_picked_like_the_lane(c):
     assert lane["exact"] is True, lane.get("error")
     assert (lane["new"], lane["rotation_due"], lane["tried_today"]) == (1, 1, 1)
     assert lane["verified_form"] == 2 and lane["waiting_for_checker"] == 1
-    assert lane["cap"] == 250 and lane["done_today"] == 0 and lane["not_now"] is None
+    assert lane["cap"] == c.limits.get("forms", "start_per_day") and lane["done_today"] == 0
+    assert lane["not_now"] is None
 
 
 def test_cap_reached_is_the_verdict_after_it(c):
     seed(c)
+    cap = int(c.limits.get("forms", "start_per_day"))           # today's cap from config (no ramp, no tunable)
     f = _firm(c, "Capped Ltd", "capped.co.uk", status="contacted", channel="form", is_corporate=1)
     start = datetime(2026, 12, 15, 8, 0)
-    for i in range(250):                     # the 250th real form of the day goes out at 14:10
-        at = start + timedelta(seconds=i * ((6 * 3600 + 600) / 249))
+    for i in range(cap):                     # the cap-th real form of the day goes out at 14:10
+        at = start + timedelta(seconds=i * ((6 * 3600 + 600) / (cap - 1)))
         c.db.execute("INSERT INTO messages(firm_id, channel, kind, body, status, created_at, sent_at) "
                      "VALUES (?, 'form', 'first', 'x', 'sent', ?, ?)", (f, at.strftime("%Y-%m-%d %H:%M:%S"),
                                                                          at.strftime("%Y-%m-%d %H:%M:%S")))
     res = _analyse(c)
-    assert res["lane"]["done_today"] == 250
+    assert res["lane"]["cap"] == cap and res["lane"]["done_today"] == cap
     assert f"{res['lane']['cap_reached_at']:%H:%M}" == "14:10"
     h13, h14, h15 = res["forms"]
     assert h13.capped_secs == 0 and h14.capped_secs == pytest.approx(3000) and h15.capped_secs == pytest.approx(1800)
@@ -196,17 +198,42 @@ def test_skip_categories_and_reason_normalising():
         "<domain> found in sales@ Gmail (# sent)"
 
 
+class _Lim:
+    def __init__(self, data):
+        self.data = data
+
+    def get(self, *keys, default=None):
+        cur = self.data
+        for k in keys:
+            if not isinstance(cur, dict) or k not in cur:
+                return default
+            cur = cur[k]
+        return cur
+
+
 def test_quiet_and_out_of_window_hours(c):
     res = fr.analyse(RODB(c.settings.db_path), c.limits, now=datetime(2026, 12, 15, 10, 30, tzinfo=timezone.utc),
                      hours=2, settings=c.settings)
     h9, h10 = res["forms"]
     assert h9.verdict().startswith("not enough form-ready firms (the lane had nothing")
-    sat = fr.analyse(RODB(c.settings.db_path), c.limits, now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+    # the forms lane's own window (forms.window) is used, not the email send_window
+    win = c.limits.get("forms", "window", default=None) or c.limits.get("send_window")
+    sat = fr.analyse(RODB(c.settings.db_path), c.limits, now=datetime(2026, 12, 19, 12, 30, tzinfo=timezone.utc),
+                     hours=1, settings=c.settings)
+    if 5 in win["days"]:
+        assert sat["forms"][0].window_secs == pytest.approx(1800)
+    weekdays = _Lim({"forms": {"window": {"days": [0, 1, 2, 3, 4], "start": "08:00", "end": "17:30"}},
+                     "send_window": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "24:00"}})
+    sat = fr.analyse(RODB(c.settings.db_path), weekdays, now=datetime(2026, 12, 19, 12, 30, tzinfo=timezone.utc),
                      hours=1, settings=c.settings)
     assert sat["forms"][0].verdict() == "outside the send window"
-    early = fr.analyse(RODB(c.settings.db_path), c.limits, now=datetime(2026, 12, 15, 8, 30, tzinfo=timezone.utc),
+    early = fr.analyse(RODB(c.settings.db_path), weekdays, now=datetime(2026, 12, 15, 8, 30, tzinfo=timezone.utc),
                        hours=2, settings=c.settings)
     assert [h.window_secs for h in early["forms"]] == [0.0, pytest.approx(1800)]
+    late = fr.analyse(RODB(c.settings.db_path), _Lim({"forms": {"window": {"days": [0, 1, 2, 3, 4, 5, 6],
+                                                                            "start": "00:00", "end": "24:00"}}}),
+                      now=datetime(2026, 12, 19, 23, 59, tzinfo=timezone.utc), hours=1, settings=c.settings)
+    assert late["forms"][0].window_secs == pytest.approx(59 * 60)
 
 
 def test_read_only_and_render(c):

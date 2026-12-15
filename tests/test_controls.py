@@ -74,18 +74,25 @@ def test_outcome_buttons_only_accept_the_fixed_list(ctx):
 # ---------------------------------------------------------------- (2) controls, confirm first
 def test_forms_cap_needs_confirmation_and_respects_locked_limits(ctx):
     ctx.now = lambda: NOW
+    lo = int(ctx.limits.get("forms", "start_per_day"))           # locked floor and ceiling from config/limits.yaml
+    hi = int(ctx.limits.get("forms", "hard_cap_per_day"))
+    t0 = ctx.tunables.get("forms", "per_day")
+    up = min(hi, lo + 30)
     b, posts = bot(ctx)
-    b.handle_update(msg(111, "/forms_cap 280"))
-    assert "Set forms per day to 280?" in posts[-1]["text"] and ctx.tunables.get("forms", "per_day") == 250
-    assert "Today's cap is now 280" in tap(b, posts) and ctx.tunables.get("forms", "per_day") == 280
+    b.handle_update(msg(111, f"/forms_cap {up}"))
+    assert f"Set forms per day to {up}?" in posts[-1]["text"] and ctx.tunables.get("forms", "per_day") == t0
+    assert f"Today's cap is now {up}" in tap(b, posts) and ctx.tunables.get("forms", "per_day") == up
     b.handle_update(msg(111, "/forms_cap 100"))
-    assert "locked limits make that 250" in posts[-1]["text"]
-    assert tap(b, posts, "✖️ Cancel") == "Cancelled. Nothing changed." and ctx.tunables.get("forms", "per_day") == 280
+    assert f"locked limits make that {lo}" in posts[-1]["text"]
+    assert tap(b, posts, "✖️ Cancel") == "Cancelled. Nothing changed." and ctx.tunables.get("forms", "per_day") == up
+    b.handle_update(msg(111, "/forms_cap 4000"))
+    assert f"locked limits make that {hi}" in posts[-1]["text"]
+    assert tap(b, posts, "✖️ Cancel") == "Cancelled. Nothing changed." and ctx.tunables.get("forms", "per_day") == up
     b.handle_update(msg(111, "/forms_cap 9000"))
-    assert posts[-1]["text"].startswith("Send it like: /forms_cap 250")
-    b.handle_update(msg(111, "/forms_cap 260"))
+    assert posts[-1]["text"].startswith("Send it like: /forms_cap ") and f"between {lo} and {hi}" in posts[-1]["text"]
+    b.handle_update(msg(111, f"/forms_cap {up - 10}"))
     ctx.now = lambda: datetime(2026, 12, 16, 18, 30, tzinfo=UK)      # 30 minutes later: button too old
-    assert "older than 10 minutes" in tap(b, posts) and ctx.tunables.get("forms", "per_day") == 280
+    assert "older than 10 minutes" in tap(b, posts) and ctx.tunables.get("forms", "per_day") == up
 
 
 def test_pause_and_resume_forms(ctx):
@@ -160,17 +167,24 @@ def test_firm_summary(ctx):
 
 # ---------------------------------------------------------------- (3) 13:00 ping
 def test_midday_ping_only_when_behind(ctx):
+    import math
+    from leadbot.forms.submit import forms_window
     ctx.settings.dry_run = False
     ctx.now = lambda: WED_1300
+    win = forms_window(ctx)                                      # forms run in their own window (24/7 since 15 Dec)
+    t0 = int(win["start"][:2]) * 60 + int(win["start"][3:5])
+    t1 = int(win["end"][:2]) * 60 + int(win["end"][3:5])
+    target = int(ctx.limits.get("forms", "start_per_day"))
     ids = [firm(ctx, f"Done {i} Ltd", f"done{i}.co.uk") for i in range(62)]
     for i in ids:
         msg_row(ctx, i, "form", "first", "sent", "2026-12-16 09:00:00")
     for i in range(12):
         firm(ctx, f"Ready {i} Ltd", f"ready{i}.co.uk", status="verified")
     p = midday_ping(ctx)
-    assert p == ("⏱ 62 forms by 13:00, on track for ~118 today (target 250). "
+    projected = round(62 * (t1 - t0) / (13 * 60 - t0))
+    assert p == (f"⏱ 62 forms by 13:00, on track for ~{projected} today (target {target}). "
                  "Main limit: not enough form-ready firms (12 waiting).")
-    for i in range(400):
+    for i in range(target):
         firm(ctx, f"More {i} Ltd", f"more{i}.co.uk", status="verified")
     ctx.db.insert("INSERT INTO events(ts, type, source, data) VALUES (?,?,?,?)",
                   ("2026-12-16 12:00:00", "forms_run", "forms", json.dumps({"per_hour": 20, "forms_found": 10})))
@@ -178,12 +192,14 @@ def test_midday_ping_only_when_behind(ctx):
     ctx.db.kv_set("forms_paused", "1")
     assert midday_ping(ctx).endswith("Main limit: forms are paused (/resume_forms).")
     ctx.db.kv_set("forms_paused", "0")
-    for i in range(70):                                          # 132 by 13:00 -> ~251: on pace, no ping
+    on_pace = math.ceil(0.9 * target * (13 * 60 - t0) / (t1 - t0))
+    for i in range(on_pace - 62):                                # enough by 13:00 to be on pace: no ping
         j = firm(ctx, f"Late {i} Ltd", f"late{i}.co.uk")
         msg_row(ctx, j, "form", "first", "sent", "2026-12-16 12:30:00")
     assert midday_ping(ctx) is None
-    ctx.now = lambda: datetime(2026, 12, 19, 13, 0, tzinfo=UK)    # Saturday
-    assert midday_ping(ctx) is None
+    if 5 not in win["days"]:
+        ctx.now = lambda: datetime(2026, 12, 19, 13, 0, tzinfo=UK)    # Saturday
+        assert midday_ping(ctx) is None
 
 
 def test_midday_ping_sent_once_from_tick(ctx):

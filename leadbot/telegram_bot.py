@@ -332,7 +332,8 @@ class TelegramBot:
         """13:00 on send days: one ping, only if forms are behind pace."""
         ctx, db = self.ctx, self.ctx.db
         now = ctx.now()
-        if now.strftime("%H:%M") < "13:00" or db.kv_get("midday_ping_on") == now.date().isoformat():
+        # 13:00-13:59 only: forms now run 24/7, so a restart in the evening must not send a late "midday" ping
+        if not "13:00" <= now.strftime("%H:%M") < "14:00" or db.kv_get("midday_ping_on") == now.date().isoformat():
             return
         db.kv_set("midday_ping_on", now.date().isoformat())
         from .report import midday_ping
