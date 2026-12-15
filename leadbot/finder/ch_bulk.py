@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS ch_bulk (
   done_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ch_bulk_state ON ch_bulk(state, score);
+CREATE INDEX IF NOT EXISTS ch_bulk_pick ON ch_bulk(state, sic, area, score);
 CREATE INDEX IF NOT EXISTS ch_bulk_name ON ch_bulk(name_norm);
 """
 
@@ -310,6 +311,34 @@ def refresh(ctx, force: bool = False) -> dict | None:
 
 
 # ---------------------------------------------------------------- discovery
+def next_batch(db, off_segments: list[str], limit: int) -> list:
+    """The next `limit` waiting rows, best first: same rows, same order as
+        SELECT b.* FROM ch_bulk b LEFT JOIN keywords k ON k.source='ch_bulk' AND k.query='bulk:'||b.sic||' '||b.area
+        WHERE b.state='new' AND COALESCE(k.retired,0)=0 AND COALESCE(k.weight,1)>0 AND b.segment NOT IN (...)
+        ORDER BY b.score*COALESCE(k.weight,1) DESC, b.company_no LIMIT ?
+    but without sorting every waiting row (tens of thousands): the best `limit` rows of each (sic, area) group
+    come off the ch_bulk_pick index (state, sic, area, score), then the groups are merged by score x weight.
+    (Agent 11's speed fix, moved here from leadbot/tools/scale.py.)"""
+    off = [o for o in off_segments if o and o != "-"] or ["-"]
+    weights = {r["query"]: (r["weight"], r["retired"]) for r in
+               db.all("SELECT query, weight, retired FROM keywords WHERE source='ch_bulk'")}
+    groups = db.all("SELECT sic, area, MAX(score) AS top FROM ch_bulk WHERE state='new' GROUP BY sic, area")
+    cand: list = []
+    q = ",".join("?" * len(off))
+    best = sorted((((g["top"] or 0) * w, g["sic"], g["area"], w) for g in groups
+                   for w, ret in [weights.get(f"bulk:{g['sic']} {g['area']}", (1, 0))] if not ret and (w or 0) > 0),
+                  key=lambda t: (t[0], t[1] or "", t[2] or ""))          # NULL sic/area safe
+    for bound, sic, area, w in reversed(best):
+        if len(cand) >= limit and bound < cand[limit - 1][0]:
+            break                          # no row of this or any later group can make the top `limit`
+        rows = db.all(f"SELECT * FROM ch_bulk WHERE state='new' AND sic IS ? AND area IS ? AND segment NOT IN ({q}) "
+                      "ORDER BY score DESC, company_no LIMIT ?", (sic, area, *off, limit))
+        cand += [((r["score"] or 0) * w, r) for r in rows]
+        cand.sort(key=lambda x: (-x[0], x[1]["company_no"]))
+        del cand[limit:]
+    return [r for _, r in cand]
+
+
 def _kw(ctx, row) -> int:
     return keywords.ensure(ctx, f"bulk:{row['sic']} {row['area']}", "ch_bulk", row["segment"], row["area"])
 
@@ -352,12 +381,7 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     off = [k for k, v in segs.items() if float((v or {}).get("weight", 0.5)) <= 0] or ["-"]
     budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
     while len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
-        rows = ctx.db.all(
-            "SELECT b.* FROM ch_bulk b LEFT JOIN keywords k ON k.source='ch_bulk' "
-            " AND k.query='bulk:'||b.sic||' '||b.area "
-            f"WHERE b.state='new' AND COALESCE(k.retired,0)=0 AND COALESCE(k.weight,1)>0 "
-            f"AND b.segment NOT IN ({','.join('?' * len(off))}) "
-            "ORDER BY b.score*COALESCE(k.weight,1) DESC, b.company_no LIMIT ?", (*off, BATCH))
+        rows = next_batch(ctx.db, off, BATCH)
         if not rows:
             break
         todo = []
