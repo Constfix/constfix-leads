@@ -1,0 +1,12 @@
+[Unit]
+Description=ConstFix Leads updater (git release tags -> safe deploy; read-only diagnostics)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=UPDATER_CONFIG=/etc/constfix-updater/config.env
+ExecStart=/usr/bin/python3 /opt/constfix-updater/updater.py tick
+# a deploy can take a while (build + 2-minute health watch + possible rollback)
+TimeoutStartSec=45min
+Nice=5
