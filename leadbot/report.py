@@ -527,3 +527,143 @@ def weekly_report(ctx, days: int = 7) -> str:
     ok = ev("verified")
     lines.append(f"🗂 Leads: {found} found, {ok} checked OK")
     return "\n".join(lines)[:3900]
+
+
+# ---------------------------------------------------------------- Ray's lookups (/top_keywords, /firm)
+def keywords_text(ctx, best: bool = True, n: int = 10) -> str:
+    """Which searches find form-ready (no-CAPTCHA) firms. 'verified' in keywords = form-ready firms found."""
+    db = ctx.db
+    if best:
+        rows = db.all("SELECT * FROM keywords WHERE found>0 ORDER BY verified DESC, found DESC LIMIT ?", (n,))
+        title = "🔑 Best searches (form-ready firms / firms found):"
+    else:
+        rows = db.all("SELECT * FROM keywords WHERE runs>=2 AND retired=0 ORDER BY "
+                      "CAST(verified AS REAL)/MAX(found,1), runs DESC LIMIT ?", (n,))
+        title = "🪫 Weakest searches still running (form-ready / found, runs):"
+    lines = [title]
+    for r in rows:
+        lines.append(f" {r['verified']}/{r['found']}" + ("" if best else f" ({r['runs']} runs)")
+                     + f" · {r['query'][:50]} [{r['source']}" + (f", {r['segment']}" if r["segment"] else "") + "]")
+    if len(lines) == 1:
+        lines.append(" none yet")
+    try:
+        from .finder.keywords import form_yield
+        fy = form_yield(ctx)
+        if fy:
+            lines.append("By source: " + ", ".join(f"{k} {v}" for k, v in sorted(fy.items(), key=lambda kv: -kv[1])))
+    except Exception:
+        pass
+    return "\n".join(lines)
+
+
+def firm_text(ctx, arg: str) -> str:
+    """One screen about one firm: status, channel, form, last touches, next rotation, replies, why rejected."""
+    from .db import norm_domain
+    db = ctx.db
+    dom = norm_domain(arg or "") if "." in (arg or "") else None
+    f = db.one("SELECT * FROM firms WHERE domain=?", (dom,)) if dom else None
+    if f is None and (arg or "").strip():
+        rows = db.all("SELECT * FROM firms WHERE lower(name) LIKE ? ORDER BY id DESC LIMIT 4",
+                      (f"%{arg.strip().lower()}%",))
+        if len(rows) > 1:
+            return "Several firms match:\n" + "\n".join(f" /firm {r['domain'] or r['name']}" for r in rows)
+        f = rows[0] if rows else None
+    if f is None:
+        return "Send it like: /firm acmeblocks.co.uk (no firm found for that)."
+    notes = {}
+    try:
+        notes = json.loads(f["form_notes"] or "{}")
+    except ValueError:
+        pass
+    lines = [f"🏢 {f['name']} ({f['domain'] or '-'})",
+             f"Status: {f['status']} · channel: {f['channel'] or '-'} · type: {f['segment'] or '-'} · found via "
+             f"{f['source']}"]
+    if f["company_no"]:
+        lines.append(f"Company: {f['company_no']} ({f['company_type'] or '?'}, "
+                     + ("corporate ✓" if f["is_corporate"] == 1 else "not confirmed corporate") + ")")
+    form = ("CAPTCHA – skipped" if notes.get("captcha") else "no CAPTCHA") if f["form_url"] else None
+    lines.append(f"Form: {f['form_url'][:120]} ({form})" if f["form_url"] else "Form: none found")
+    past, replied = [], False
+    try:
+        from .checker.gate import touches
+        past, replied = touches(ctx, f)
+    except Exception:
+        pass
+    if past:
+        lines.append("Last touches: " + ", ".join(f"{d:%d %b} {ch}" for d, ch in reversed(past[-4:])))
+    else:
+        lines.append("Last touches: none")
+    sup = db.one("SELECT reason FROM suppression WHERE kind='domain' AND value=?", (f["domain"],)) if f["domain"] else None
+    rot = int(ctx.limits.get("forms", "rotation_days", default=14))
+    form_days = [d for d, ch in past if ch == "form"]
+    if sup or f["status"] in ("dnc", "approved", "rejected"):
+        lines.append("Next rotation: none (" + (sup["reason"][:60] if sup else f["status"]) + ")")
+    elif replied or f["status"] == "replied":
+        lines.append("Next rotation: none (they replied: your conversation)")
+    elif not f["form_url"] or notes.get("captcha"):
+        lines.append("Next rotation: none (no usable form)")
+    elif form_days:
+        nxt = max(form_days) + timedelta(days=rot)
+        lines.append(f"Next rotation: {nxt:%a %d %b}" + (" (due now)" if nxt <= ctx.now().date() else ""))
+    else:
+        lines.append("Next rotation: first form not sent yet")
+    reps = db.all("SELECT category, received_at FROM replies WHERE firm_id=? ORDER BY id DESC", (f["id"],))
+    if reps:
+        cats: dict[str, int] = {}
+        for r in reps:
+            cats[r["category"]] = cats.get(r["category"], 0) + 1
+        real = {k: v for k, v in cats.items() if k not in NOT_A_REPLY}
+        ign = sum(v for k, v in cats.items() if k in NOT_A_REPLY)
+        lines.append(f"Replies: {sum(real.values())}"
+                     + (" (" + ", ".join(f"{v} {REPLY_LABELS.get(k, k)}" for k, v in real.items()) + ")" if real else "")
+                     + (f" · {ign} automatic ignored" if ign else "")
+                     + f" · last {(reps[0]['received_at'] or '')[:10]}: {REPLY_LABELS.get(reps[0]['category'], reps[0]['category'])}")
+    else:
+        lines.append("Replies: none")
+    if f["status"] == "rejected" and f["reject_reason"]:
+        lines.append(f"Why rejected: {f['reject_reason'][:120]}")
+    if f["fact_text"]:
+        lines.append(f"Fact: {f['fact_text'][:140]}")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- 13:00 ping when forms are behind
+def midday_ping(ctx, behind_ratio: float = 0.9) -> str | None:
+    """'⏱ 62 forms by 13:00, on track for ~180 today ... main limit: ...' or None when forms are on pace."""
+    start = ctx.limits.get("send_window", "start", default="08:00")
+    end = ctx.limits.get("send_window", "end", default="17:30")
+    now = ctx.now()
+    to_min = lambda hm: int(hm[:2]) * 60 + int(hm[3:5])  # noqa: E731
+    t0, t1, t = to_min(start), to_min(end), now.hour * 60 + now.minute
+    if now.weekday() not in (ctx.limits.get("send_window", "days", default=[0, 1, 2, 3, 4]) or []) or not t0 < t < t1:
+        return None
+    f = forms_today(ctx)
+    target, done = f["target"], f["done"]
+    if target <= 0:
+        return None
+    projected = round(done * (t1 - t0) / (t - t0))
+    if projected >= behind_ratio * target:
+        return None
+    remaining = max(0, target - done)
+    waiting = pipeline_counts(ctx)["forms"] + rotation_due_count(ctx, 0)
+    hours_left = (t1 - t) / 60
+    if ctx.paused:
+        why = "the bot is paused (/resume)"
+    elif ctx.forms_paused:
+        why = "forms are paused (/resume_forms)"
+    elif ctx.db.kv_get("forms_cap_halved_on") == now.date().isoformat():
+        why = "today's cap was halved after a complaint"
+    elif waiting < remaining:
+        why = f"not enough form-ready firms ({waiting} waiting)"
+    elif f["per_hour"] and f["per_hour"] * hours_left < remaining:
+        why = f"forms are slow (about {f['per_hour']:g} an hour)"
+    elif f["failed"] + f["skipped"] > done:
+        top = f["top_reasons"][0][0] if f["top_reasons"] else "various"
+        why = f"many forms fail or get skipped (mostly: {top})"
+    elif f["no_captcha_rate"] is not None and f["no_captcha_rate"] < 0.5:
+        why = f"most forms found have a CAPTCHA ({100 - round(100 * f['no_captcha_rate'])}%)"
+    else:
+        why = "a slow start this morning; it should catch up"
+    verb = "filled (DRY RUN)" if ctx.dry_run else ""
+    return (f"⏱ {done} forms {verb + ' ' if verb else ''}by {now:%H:%M}, on track for ~{projected} today "
+            f"(target {target}). Main limit: {why}.")
