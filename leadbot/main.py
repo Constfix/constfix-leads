@@ -418,6 +418,13 @@ def job_deliverability(ctx):
     run_daily(ctx)
 
 
+def job_failure_report(ctx):
+    """IMP3 (16 Dec): the last 24 hours' form failures grouped by what went wrong (our side / their side / unclear),
+    new kinds marked, sent to Ray on Telegram (leadbot/tools/failure_report.py)."""
+    from .tools.failure_report import nightly
+    nightly(ctx)
+
+
 def job_weekly_report(ctx):
     from .report import weekly_report
     ctx.notifier.send(weekly_report(ctx))
@@ -459,6 +466,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("tracking", job_tracking, every=timedelta(minutes=15), pausable=False),
         Job("ack_rates", job_ack_rates, at="06:50", pausable=False),
         Job("report", job_report, at="18:00", pausable=False),
+        Job("failure_report", job_failure_report, at="06:45", pausable=False),   # IMP3: yesterday's failures grouped
         Job("variants", job_variants, at="18:05"),
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
         Job("deliverability", job_deliverability, at="07:15", pausable=False),
@@ -497,7 +505,7 @@ PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chanc
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
-             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity")
+             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "tools.failure_report")
 
 
 def _preimport() -> None:

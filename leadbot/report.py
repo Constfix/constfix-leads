@@ -569,6 +569,11 @@ def forms_text(ctx) -> str:
             lines += _tracking_lines(ctx.db, _since_utc(ctx))
         except Exception:
             pass
+    try:                                         # IMP3: the biggest kinds of failure in the last 24 h
+        from .tools.failure_report import build as _fail_build, load_seen as _fail_seen, short_lines as _fail_lines
+        lines += _fail_lines(_fail_build(ctx.db, 24, seen=_fail_seen(ctx.db)))
+    except Exception:
+        pass
     blockers = forms_blockers_today(ctx) or f["blocking_fields"]
     if blockers:
         lines.append("Blocked by: " + ", ".join(f"{k} {v}" for k, v in blockers))
