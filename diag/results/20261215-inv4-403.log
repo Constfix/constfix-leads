@@ -1,0 +1,95 @@
+== diag 20261215-inv4-403 at 2026-12-15T21:33:06Z (server time UTC) ==
+
+$ sql: SELECT m.id, m.created_at, f.domain, f.form_url, m.status, substr(COALESCE(m.blocked_reason,''),1,160) why, substr(COALESCE(m.proof_net,''),1,200) net, substr(COALESCE(m.proof_text,''),1,140) pt FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= '2026-12-14' AND ((COALESCE(m.blocked_reason,'')||COALESCE(m.proof_net,'')||COALESCE(m.proof_text,'')) LIKE '%HTTP 4%' OR f.name LIKE '%FAST TO LET%' OR f.domain LIKE '%fasttolet%') ORDER BY m.id
+id	created_at	domain	form_url	status	why	net	pt
+122	2026-12-15 16:45:25	wrenmoreestates.co.uk	https://wrenmoreestates.co.uk/contact	failed	form service refused it (HTTP 403)	form service refused it (HTTP 403)	
+143	2026-12-15 17:06:21	lloydbolam.co.uk	https://lloydbolam.co.uk/contact-us/	failed	the site's server refused it (Contact Form 7, HTTP 404)	the site's server refused it (Contact Form 7, HTTP 404)	
+145	2026-12-15 17:09:10	amksafetyconsultancy.co.uk	https://www.amksafetyconsultancy.co.uk/	failed	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	
+159	2026-12-15 18:47:03	apmdltd.co.uk	https://www.apmdltd.co.uk/contact-us/	failed	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	
+167	2026-12-15 18:51:32	provantagepropertysolutions.com	https://provantagepropertysolutions.com/contact/	failed	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	
+174	2026-12-15 18:55:57	ramsaysafetysolutions.co.uk	https://www.ramsaysafetysolutions.co.uk/	failed	the site's server refused it (HTTP 409)	the site's server refused it (HTTP 409); the site's server refused it (HTTP 404)	
+183	2026-12-15 19:02:02	nestlet.co.uk	https://nestlet.co.uk/contact/	failed	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	
+255	2026-12-15 21:26:11	fasttolet.com	https://fasttolet.com/contact/	failed	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	
+258	2026-12-15 21:27:29	bartramlettings.co.uk	https://bartramlettings.co.uk/contact-us/	failed	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	
+(9 row(s))
+
+$ sql: SELECT e.id, e.ts, e.type, e.firm_id, substr(e.data,1,900) d FROM events e WHERE e.type IN ('form_failed','form_sent','form_sent_unconfirmed','form_error') AND e.ts >= '2026-12-14' AND (e.data LIKE '%HTTP 4%' OR e.firm_id IN (SELECT id FROM firms WHERE domain LIKE '%fasttolet%')) ORDER BY e.id
+id	ts	type	firm_id	d
+4245	2026-12-15 16:45:30	form_failed	1977	{"message_id": 122, "url": "https://wrenmoreestates.co.uk/contact", "detail": "form service refused it (HTTP 403)", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-15/1977-wrenmoreestates.co.uk-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2026-12-15/1977-wrenmoreestat
+5498	2026-12-15 17:07:34	form_failed	2110	{"message_id": 143, "url": "https://lloydbolam.co.uk/contact-us/", "detail": "the site's server refused it (Contact Form 7, HTTP 404)", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-15/2110-lloydbolam.co.uk-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2026-12-15/211
+5598	2026-12-15 17:10:23	form_failed	2121	{"message_id": 145, "url": "https://www.amksafetyconsultancy.co.uk/", "detail": "the site's server refused it (Contact Form 7, HTTP 403)", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-15/2121-amksafetyconsultancy.co.uk-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2
+6607	2026-12-15 18:47:43	form_failed	2377	{"message_id": 159, "url": "https://www.apmdltd.co.uk/contact-us/", "detail": "the site's server refused it (Contact Form 7, HTTP 403)", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-15/2377-apmdltd.co.uk-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2026-12-15/2377-
+6697	2026-12-15 18:52:16	form_failed	2495	{"message_id": 167, "url": "https://provantagepropertysolutions.com/contact/", "detail": "the site's server refused it (Contact Form 7, HTTP 403)", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-15/2495-provantagepropertysolutions.com-filled-proof.jpg", "after_shot": "/data/scree
+6748	2026-12-15 18:56:55	form_failed	2332	{"message_id": 174, "url": "https://www.ramsaysafetysolutions.co.uk/", "detail": "the site's server refused it (HTTP 409)", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-15/2332-ramsaysafetysolutions.co.uk-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2026-12-15/2332
+6873	2026-12-15 19:03:17	form_failed	2544	{"message_id": 183, "url": "https://nestlet.co.uk/contact/", "detail": "the site's server refused it (HTTP 403)", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-15/2544-nestlet.co.uk-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2026-12-15/2544-nestlet.co.uk-after-pro
+8959	2026-12-15 21:27:23	form_failed	2646	{"message_id": 255, "url": "https://fasttolet.com/contact/", "detail": "the site's server refused it (HTTP 403)", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-15/2646-fasttolet.com-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2026-12-15/2646-fasttolet.com-after-pro
+8996	2026-12-15 21:28:44	form_failed	2000	{"message_id": 258, "url": "https://bartramlettings.co.uk/contact-us/", "detail": "the site's server refused it (HTTP 403)", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-15/2000-bartramlettings.co.uk-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2026-12-15/2000-bart
+(9 row(s))
+
+$ sql: SELECT m.id, f.domain, length(m.body) n, m.body FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= '2026-12-14' AND ((COALESCE(m.blocked_reason,'')||COALESCE(m.proof_net,'')) LIKE '%HTTP 403%' OR f.domain LIKE '%fasttolet%') ORDER BY m.id
+id	domain	n	body
+122	wrenmoreestates.co.uk	488	Hello,
+
+I saw that Wrenmore Estates Ltd is an independent residential estate agency based in Cheam, Sutton. I'm Ray from ConstFix Ltd, a London repairs and maintenance contractor.
+
+We handle escape-of-water make-safe and reinstatement, and damp and mould, across London and the towns within about an 
+145	amksafetyconsultancy.co.uk	579	Hello,
+
+I saw that AMK Safety Consultancy Limited offers comprehensive Legionella Risk Assessment services to property management companies, private landlords, commercial premises, and offices. I'm Ray from ConstFix Ltd, a London repairs and maintenance contractor.
+
+Your reports often lead to remedi
+159	apmdltd.co.uk	391	Hello,
+
+I saw that Apmd specialises in comprehensive block management services. I'm Ray from ConstFix Ltd, a London repairs and maintenance contractor, already working for Urang, Crabtree, IPM and Rendall & Rittner.
+
+Could we be added to your approved contractor list?
+
+If you'd rather not hear from 
+167	provantagepropertysolutions.com	493	Hello,
+
+I saw that Provantage Property Solutions specialises in looking after overseas landlords and is expert in managing Houses of Multiple Occupation. I'm Ray from ConstFix Ltd, a London repairs and maintenance contractor.
+
+Our call-out is £120 + VAT to attend, find the problem and quote, the sam
+183	nestlet.co.uk	577	Hello,
+
+I saw that Nestlet London's portfolio includes a diverse range of properties, from urban apartments and cozy family homes to luxurious estates and commercial investments. I'm Ray from ConstFix Ltd, a London repairs and maintenance contractor, already working for Urang, Crabtree, IPM and Rend
+255	fasttolet.com	380	Hello,
+
+I'm Ray from ConstFix Ltd, a London repairs and maintenance contractor.
+
+Our call-out is £120 + VAT to attend, find the problem and quote, the same price on evenings, weekends and bank holidays. Would that be useful for the buildings you look after?
+
+If you'd rather not hear from us, just re
+258	bartramlettings.co.uk	347	Hello,
+
+I'm Ray from ConstFix Ltd, a London repairs and maintenance contractor.
+
+Our call-out is £120 + VAT to attend, find the problem and quote, the same price every day. Could we be added to your approved contractor list?
+
+If you'd rather not hear from us, just reply 'no thanks' and we won't cont
+(7 row(s))
+
+$ sql: SELECT f.domain, f.form_url, substr(f.form_notes,1,600) notes FROM firms f WHERE f.domain LIKE '%fasttolet%' OR f.domain IN ('nestlet.co.uk','provantagepropertysolutions.com','apmdltd.co.uk','amksafetyconsultancy.co.uk','wrenmoreestates.co.uk')
+domain	form_url	notes
+wrenmoreestates.co.uk	https://wrenmoreestates.co.uk/contact	{"has_form": true, "form_url": "https://wrenmoreestates.co.uk/contact", "captcha": false, "captcha_signals": [], "tickbox": true, "tickbox_label": "I agree to Wrenmore Estates contacting me about this enquiry, as set out in the privacy policy .", "marketing_optins": 0, "no_solicitation": false, "res
+amksafetyconsultancy.co.uk	https://www.amksafetyconsultancy.co.uk/	{"has_form": true, "form_url": "https://www.amksafetyconsultancy.co.uk/", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "careers": false, "unfillable_required": [], "blockers": [], "fiel
+apmdltd.co.uk	https://www.apmdltd.co.uk/contact-us/	{"has_form": true, "form_url": "https://www.apmdltd.co.uk/contact-us/", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "careers": false, "unfillable_required": [], "blockers": [], "fields
+provantagepropertysolutions.com	https://provantagepropertysolutions.com/contact/	{"has_form": true, "form_url": "https://provantagepropertysolutions.com/contact/", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "careers": false, "unfillable_required": [], "blockers": 
+nestlet.co.uk	https://nestlet.co.uk/contact/	{"has_form": true, "form_url": "https://nestlet.co.uk/contact/", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "careers": false, "unfillable_required": [], "blockers": [], "fields": [{"l
+fasttolet.com	https://fasttolet.com/contact/	{"has_form": true, "form_url": "https://fasttolet.com/contact/", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "careers": false, "unfillable_required": [], "blockers": [], "fields": [{"l
+(6 row(s))
+
+$ shot 183
+saved as diag/results/20261215-inv4-403-shot-183.jpg
+
+$ shot 167
+saved as diag/results/20261215-inv4-403-shot-167.jpg
+
+$ shot 159
+saved as diag/results/20261215-inv4-403-shot-159.jpg
+
+$ shot 145
+saved as diag/results/20261215-inv4-403-shot-145.jpg
+
+$ shot 122
+saved as diag/results/20261215-inv4-403-shot-122.jpg
