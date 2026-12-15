@@ -568,6 +568,13 @@ def forms_text(ctx) -> str:
         lines += forms_lines(ctx)
     except Exception:
         pass
+    try:                                         # agent 8: replies per form message version
+        from .variant_review import lines as variant_lines
+        vl = variant_lines(ctx)
+        if vl:
+            lines += ["✍️ Form message versions (replies, judged after 150 sends):"] + ["   " + x for x in vl[:12]]
+    except Exception:
+        pass
     return "\n".join(l for l in lines if l)
 
 

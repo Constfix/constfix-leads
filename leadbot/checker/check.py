@@ -126,6 +126,12 @@ def _check(ctx, firm, ev: dict) -> dict:
     g = rules.group_or_chain(text)
     if g:
         raise Reject(g)
+    from . import firm_types                         # agent 8: firm types that never/rarely hire contractors
+    ftv = firm_types.verdict(ctx, firm["name"], site.strong, text)
+    if ftv.drop:
+        raise Reject(ftv.reason)
+    if ftv.reason:
+        ev["firm_type_rank"] = ftv.reason
     segment, firm_type, seg_score, comp = rules.classify(site.strong, text)
     if segment is None and getattr(ctx.llm, "available", False):
         segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp)
@@ -190,7 +196,7 @@ def _check(ctx, firm, ev: dict) -> dict:
         "segment": segment, "firm_type": firm_type, "area": firm["area"] or place or (best_pc or "").split(" ")[0] or None,
         "postcode": firm["postcode"] or best_pc, "company_no": corp["company_no"], "company_type": corp["company_type"],
         "company_status": corp["company_status"], "is_corporate": 1,
-        "score": round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence, 3),
+        "score": round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence * ftv.factor, 3),
         "angle": seg_cfg.get("angle"), "fact_text": fact[0], "fact_quote": fact[1], "fact_url": fact[2],
         "form_url": form_url, "form_notes": json.dumps(notes) if form_url else None, "channel": channel,
         "phones": json.dumps(sorted(site.phones)) if site.phones else None,

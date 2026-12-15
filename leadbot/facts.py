@@ -92,6 +92,40 @@ def identity_problem(text: str) -> str | None:
 _PRICE = re.compile(r"(?:£|GBP\s?)\s?(\d[\d,]*(?:\.\d\d)?)", re.I)
 
 
+# Plain English (agent 8, docs/IDEAS_LEADS_2.md 1b): Boomerang's 40M-email study found 3rd-grade-level emails got 36%
+# more replies than college-level ones. Our templates read at about grade 5-9 with the firm's own fact sentence;
+# only text far above that is blocked (usually a very long, jargon-heavy fact sentence copied from a website).
+FORM_MAX_GRADE = 14.0
+_WORD = re.compile(r"[A-Za-z][A-Za-z'\-]*")
+
+
+def _syllables(word: str) -> int:
+    w = re.sub(r"[^a-z]", "", word.lower())
+    if not w:
+        return 0
+    if len(w) <= 3:
+        return 1
+    w = re.sub(r"(?:[^laeiouy]es|ed|[^laeiouy]e)$", "", w)
+    w = re.sub(r"^y", "", w)
+    return max(1, len(re.findall(r"[aeiouy]{1,2}", w)))
+
+
+def reading_grade(text: str) -> float:
+    """Flesch-Kincaid grade level of the text (0 for empty text)."""
+    words = _WORD.findall(text or "")
+    if not words:
+        return 0.0
+    sentences = [x for x in re.split(r"[.?!]+(?:\s|$)|\n{2,}", text) if _WORD.search(x)]
+    syl = sum(_syllables(w) for w in words)
+    return round(0.39 * len(words) / max(1, len(sentences)) + 11.8 * syl / len(words) - 15.59, 1)
+
+
+def _main_text(body: str) -> str:
+    """The part a reader judges: before the sign-off, without the fixed opt-out line and greeting."""
+    main = (body or "").split(SIGN_OFF)[0].replace(OPT_OUT_LINE, " ")
+    return re.sub(r"^\s*(?:hello|hi|dear)\b[^\n]*\n", "", main, flags=re.I)
+
+
 @dataclass
 class CheckResult:
     ok: bool
@@ -99,7 +133,8 @@ class CheckResult:
 
 
 def check_text(body: str, subject: str = "", *, first_email: bool = True, require_signature: bool = True,
-               require_opt_out: bool = True, max_words: int | None = 120) -> CheckResult:
+               require_opt_out: bool = True, max_words: int | None = 120,
+               max_grade: float | None = None) -> CheckResult:
     """Phrase checker. Returns every problem found; ok only if there are none."""
     problems: list[str] = []
     for text, where in ((subject or "", "subject"), (body, "body")):
@@ -135,9 +170,14 @@ def check_text(body: str, subject: str = "", *, first_email: bool = True, requir
         words = len(main.split())
         if words > max_words:
             problems.append(f"body: {words} words before the sign-off (max {max_words})")
+    if max_grade is not None:
+        grade = reading_grade(_main_text(body))
+        if grade > max_grade:
+            problems.append(f"body: reads at grade {grade:g}, too hard to read (max {max_grade:g}; "
+                            f"usually a long fact sentence - pick a shorter fact)")
     return CheckResult(ok=not problems, problems=problems)
 
 
 def check_form_message(body: str) -> CheckResult:
-    """Form messages: same rules, signature optional (forms have their own name/email/phone fields)."""
-    return check_text(body, require_signature=False, max_words=150)
+    """Form messages: same rules, signature optional (forms have their own name/email/phone fields), plain English."""
+    return check_text(body, require_signature=False, max_words=150, max_grade=FORM_MAX_GRADE)
