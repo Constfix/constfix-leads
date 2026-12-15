@@ -83,7 +83,8 @@ def job_recheck(ctx):
 
 def job_check(ctx):
     from .checker import check_firm
-    rows = ctx.db.all("SELECT id FROM firms WHERE status='found' ORDER BY id LIMIT 30")
+    rows = ctx.db.all("SELECT id FROM firms WHERE status='found' ORDER BY CASE WHEN source='forms_used' THEN 0.9 "
+                      "ELSE COALESCE(score, 0) END DESC, id LIMIT 30")
     for r in rows:
         if ctx.paused:
             return
