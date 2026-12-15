@@ -12,7 +12,7 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 UK = ZoneInfo("Europe/London")
-NOT_REAL = ("bounce", "ooo")
+NOT_REAL = ("bounce", "ooo", "autoack", "newsletter")
 LEAD_CATS = ("approved", "job", "interested", "price", "certs", "call", "keep_on_file", "question", "other")
 POSITIVE = ("interested", "job", "price", "certs", "call", "approved")
 COLD_KINDS = ("first", "followup", "rotation", "prospect")

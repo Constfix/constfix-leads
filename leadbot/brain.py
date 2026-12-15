@@ -43,7 +43,7 @@ def source_stats(ctx, since: str | None = None) -> dict[str, dict]:
                    SUM(f.status IN ('verified','contacted','replied')) AS verified,
                    SUM(f.status IN ('verified','contacted','replied') AND {FORM_OK}) AS forms,
                    SUM(f.status IN ('contacted','replied')) AS contacted,
-                   SUM(EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo'))) AS replies,
+                   SUM(EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo','autoack','newsletter'))) AS replies,
                    SUM(EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category IN {POSITIVE})) AS positive,
                    SUM(EXISTS(SELECT 1 FROM outcomes o WHERE o.firm_id=f.id AND o.outcome='job')) AS jobs,
                    SUM(EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category='bounce')) AS bounces
@@ -136,7 +136,7 @@ def adjust_segments(ctx) -> list[str]:
 def ab_subjects(ctx) -> list[str]:
     db = ctx.db
     rows = db.all("SELECT m.variant v, COUNT(*) n, "
-                  "SUM(EXISTS(SELECT 1 FROM replies r WHERE r.message_id=m.id AND r.category NOT IN ('bounce','ooo','stop','complaint'))) good "
+                  "SUM(EXISTS(SELECT 1 FROM replies r WHERE r.message_id=m.id AND r.category NOT IN ('bounce','ooo','autoack','newsletter','stop','complaint'))) good "
                   "FROM messages m WHERE m.channel='email' AND m.status='sent' AND m.kind='first' "
                   "AND m.variant IS NOT NULL GROUP BY m.variant")
     stats = {r["v"]: (r["n"], r["good"] or 0) for r in rows}
@@ -161,7 +161,7 @@ def ab_subjects(ctx) -> list[str]:
 
 def adjust_send_hours(ctx) -> list[str]:
     rows = ctx.db.all("SELECT CAST(strftime('%H', m.sent_at) AS INTEGER) h, COUNT(*) n, "
-                      "SUM(EXISTS(SELECT 1 FROM replies r WHERE r.message_id=m.id AND r.category NOT IN ('bounce','ooo'))) good "
+                      "SUM(EXISTS(SELECT 1 FROM replies r WHERE r.message_id=m.id AND r.category NOT IN ('bounce','ooo','autoack','newsletter'))) good "
                       "FROM messages m WHERE m.channel='email' AND m.status='sent' GROUP BY h")
     weights = ctx.tunables.get("email", "send_hours_weights") or {}
     total_n = sum(r["n"] for r in rows)

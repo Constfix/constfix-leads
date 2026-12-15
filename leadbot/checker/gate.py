@@ -17,7 +17,7 @@ _conns: dict[tuple[str, str], object] = {}
 _lock = threading.Lock()                    # one IMAP connection is shared: never interleave commands
 TERM_RE = re.compile(r"(?:[a-z0-9._%+-]+@)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}")
 COLD_KINDS = ("first", "followup", "prospect", "rotation")
-NOT_REAL_REPLY = ("bounce", "ooo")
+NOT_REAL_REPLY = ("bounce", "ooo", "autoack", "newsletter")   # automatic mail is never a reply
 WA_NOT_TOUCH = ("not_on_whatsapp", "auto_reply")
 
 

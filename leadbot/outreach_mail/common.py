@@ -13,7 +13,7 @@ from email.utils import format_datetime, formataddr, make_msgid
 from zoneinfo import ZoneInfo
 
 UK = ZoneInfo("Europe/London")
-COLD_KINDS = ("first", "followup", "prospect")
+COLD_KINDS = ("first", "followup", "prospect", "rotation")
 HEALTH_FIELDS = ("sent", "bounces", "spam_blocks", "complaints", "optouts", "replies", "blocklisted")
 FREEMAIL = {"gmail.com", "googlemail.com", "hotmail.com", "hotmail.co.uk", "outlook.com", "live.com", "live.co.uk",
             "yahoo.com", "yahoo.co.uk", "btinternet.com", "icloud.com", "me.com", "aol.com", "msn.com", "sky.com",
