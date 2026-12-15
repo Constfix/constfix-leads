@@ -21,7 +21,12 @@ from .inspect import inspect_page, store_notes
 
 log = logging.getLogger("leadbot.forms")
 SUBJECT = "Repairs and maintenance contractor"
-COUNT_KEYS = ("sent", "failed", "dry_run", "queued_captcha", "queued_tickbox", "skipped")
+COUNT_KEYS = ("sent", "failed", "dry_run", "queued_captcha", "queued_tickbox", "skipped", "retry_later")
+# Hard time limits per form (pacing is not counted). Past them the watchdog kills this lane's Chromium, so a hanging
+# site can never stall the lane; the browser is relaunched for the next firm.
+FORM_BUDGET_S = 75          # load + find the form (up to 4 pages) + gate + write + cookie banner + fill + screenshot
+SUBMIT_BUDGET_S = 40        # click, wait for the result (<= 20 s), screenshot
+GRACE_S = 15
 SUCCESS = re.compile(r"thank\s*(?:you|s)\b|\breceived\b|has\s+been\s+sent|was\s+sent|message\s+sent|successfully|"
                      r"\bsuccess\b|be\s+in\s+touch|get\s+back\s+to\s+you|\bsubmitted\b", re.I)
 ERROR = re.compile(r"\berror\b|\binvalid\b|is\s+required|required\s+field|please\s+(?:fill|complete|enter|check|correct)|"
@@ -50,17 +55,44 @@ def _not_now(ctx) -> str | None:
 
 
 def done_today(ctx) -> int:
+    """Today's forms against the cap: real submissions (sent, or failed after the click) - plus dry-run fills, but
+    only while in dry run (so a morning of dry run doesn't eat the live cap after /golive)."""
     day = ctx.now().astimezone(timezone.utc).date().isoformat()
-    return ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND ((status IN ('sent','failed') "
-                         "AND date(sent_at)=?) OR (status='dry_run' AND date(created_at)=?))", (day, day), 0)
+    real = ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed') "
+                         "AND date(sent_at)=?", (day,), 0)
+    if not ctx.dry_run:
+        return real
+    return real + ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status='dry_run' "
+                                "AND date(created_at)=?", (day,), 0)
+
+
+def _attempt_key(ctx) -> str:
+    """kv prefix marking 'this firm was tried on <date>'. Separate in dry run so a dry-run day never blocks live."""
+    return "form_dry:" if ctx.dry_run else "form_try:"
+
+
+def _jitter(ctx, gap: float) -> float:
+    """Up to 40% random extra wait - cut to 5% when the rest of today's cap would not fit in the window otherwise.
+    Never below min_seconds_between (locked limit)."""
+    try:
+        now = ctx.now()
+        end = (ctx.limits.get("send_window", default={}) or {}).get("end", "17:30")
+        h, m = (int(x) for x in end.split(":"))
+        secs_left = (now.replace(hour=h, minute=m, second=0, microsecond=0) - now).total_seconds()
+        left = forms_cap_today(ctx) - done_today(ctx)
+        if left > 0 and secs_left / left < gap * 1.25:
+            return 0.05
+    except Exception:
+        pass
+    return 0.4
 
 
 def _pace(ctx, sleep) -> bool:
-    """Wait until min_seconds_between (+ up to 40% jitter) has passed since the last real submission.
+    """Wait until min_seconds_between (+ jitter) has passed since the last real submission.
     Sleeps in short steps so /pause takes effect within a minute. False if paused or the window closed."""
     gap = float(ctx.limits.get("forms", "min_seconds_between", default=150))
     last = float(ctx.db.kv_get("forms_last_submit_ts") or 0)
-    wait = last + gap * (1 + random.uniform(0, 0.4)) - time.time()
+    wait = last + gap * (1 + random.uniform(0, _jitter(ctx, gap))) - time.time()
     while wait > 0:
         step = min(wait, 10.0)
         sleep(step)
@@ -75,9 +107,9 @@ def _shot(ctx, page, firm, stage: str) -> str:
     d.mkdir(parents=True, exist_ok=True)
     path = d / f"{firm['id']}-{re.sub(r'[^a-z0-9.-]', '_', (firm['domain'] or 'firm').lower())}-{stage}.png"
     try:
-        page.screenshot(path=str(path), full_page=True)
+        page.screenshot(path=str(path), full_page=True, timeout=10_000)
     except Exception:
-        page.screenshot(path=str(path))
+        page.screenshot(path=str(path), timeout=10_000)
     return str(path)
 
 
@@ -86,6 +118,28 @@ def _skip(ctx, firm, reason: str, channel: str | None = "none") -> str:
         ctx.db.execute("UPDATE firms SET channel=?, updated_at=datetime('now') WHERE id=?", (channel, firm["id"]))
     ctx.db.log_event("form_skipped", firm["id"], "forms", {"reason": reason})
     return "skipped"
+
+
+def _permanent(ctx, firm, reason: str, rotation: bool) -> str:
+    """Won't work on a later day either (no form, 'no sales', unfillable, bot blocked...)."""
+    ctx.db.kv_set(f"form_retry:{firm['id']}", "0")
+    if rotation:     # drop the dead form from the 2-week rotation, but never touch the firm's email channel
+        ctx.db.execute("UPDATE firms SET form_url=NULL, updated_at=datetime('now') WHERE id=?", (firm["id"],))
+        return _skip(ctx, firm, reason, channel=None)
+    return _skip(ctx, firm, reason)
+
+
+def _transient(ctx, firm, reason: str, rotation: bool) -> str:
+    """Timeout / network / 5xx / hung site: one more try on a later day, then treated as permanent."""
+    fid = firm["id"]
+    if ctx.dry_run:
+        _skip(ctx, firm, f"{reason} (would retry another day)", channel=None)
+        return "retry_later"
+    if ctx.db.kv_get(f"form_retry:{fid}") == "1":
+        return _permanent(ctx, firm, f"{reason} (second time)", rotation)
+    ctx.db.kv_set(f"form_retry:{fid}", "1")
+    _skip(ctx, firm, f"{reason} (will retry another day)", channel=None)
+    return "retry_later"
 
 
 def _skip_reason(notes: dict) -> str | None:
@@ -146,18 +200,34 @@ def _judge(page, before: str, before_url: str, before_invalid: int) -> str | Non
     return "failed" if bad else "sent" if ok else None
 
 
-def _submit(page, form: dict, wait_s: float = 20.0) -> tuple[str, str, bool]:
-    """Click submit and confirm. -> (status 'sent'|'failed', detail, submitted?)."""
+REQUEST_SUBMIT_JS = ("f => { const b = f.querySelector('button[type=submit], input[type=submit], input[type=image], "
+                     "button:not([type])'); f.requestSubmit(b || undefined); }")
+
+
+def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None) -> tuple[str, str, bool]:
+    """Click submit and confirm. -> (status 'sent'|'failed', detail, submitted?).
+    state['clicked'] is set just before the submit, so a crash after it is never retried (no double sends).
+    If something (e.g. a cookie banner that only offers 'accept') covers the button, the form is submitted with
+    requestSubmit() - its own submit event and validation still run - instead of accepting cookies."""
     fr = page.frames[form["frame"]]
     floc = fr.locator(f'form[data-lbf="{form["index"]}"]')
     if not floc.evaluate("f => f.checkValidity()"):
         return "failed", "browser validation stopped the form", False
     before, before_url, before_invalid = _all_text(page), page.url, _invalid(page)
     btn = floc.locator(SUBMIT_SEL).first
+    clickable = False
     if btn.count():
+        try:
+            btn.click(trial=True, timeout=3000)
+            clickable = True
+        except Exception:
+            clickable = False
+    if state is not None:
+        state["clicked"] = True
+    if clickable:
         btn.click(timeout=10_000)
     else:
-        floc.evaluate("f => f.requestSubmit()")
+        floc.evaluate(REQUEST_SUBMIT_JS)
     deadline = time.monotonic() + wait_s
     while time.monotonic() < deadline:
         page.wait_for_timeout(700)
@@ -168,107 +238,155 @@ def _submit(page, form: dict, wait_s: float = 20.0) -> tuple[str, str, bool]:
     return "failed", "no success message seen", True
 
 
-def _process(ctx, browser, firm, sleep) -> str:
+def _process(ctx, session, browser, firm, sleep) -> str:
+    """One firm, start to finish. Hard time limits (watchdog) around everything except pacing. Never raises."""
     fid = firm["id"]
-    if not ctx.dry_run:                    # one real attempt per firm per day / per rotation
-        ctx.db.kv_set(f"form_try:{fid}", ctx.now().date().isoformat())
-    page = B.new_page(browser)
+    t0 = time.monotonic()
+    ctx.db.kv_set(f"{_attempt_key(ctx)}{fid}", ctx.now().date().isoformat())     # one attempt per firm per day
+    from leadbot.checker.gate import next_form_kind
+    kind = next_form_kind(ctx, firm) or "first"
+    rotation = kind == "rotation"
+    page, mid, state = None, None, {"clicked": False}
+    wd = wd2 = None
     try:
-        notes, form, plan = inspect_page(ctx, firm, page)
-        store_notes(ctx, fid, notes)
-        skip = _skip_reason(notes)
-        if skip:
-            return _skip(ctx, firm, skip)
-        allow = ctx.settings.allow_privacy_tickbox
-        if notes["tickbox"] and allow is False and not notes["captcha"]:
-            return _skip(ctx, firm, "required tick box (Ray said no)")
-        ray_kind = "captcha_form" if notes["captcha"] else "tickbox_form" if notes["tickbox"] and allow is None else None
+        with B.Watchdog(session, FORM_BUDGET_S + GRACE_S) as wd:
+            page = B.new_page(browser)
+            notes, form, plan = inspect_page(ctx, firm, page, t0 + FORM_BUDGET_S)
+            if wd.fired:
+                raise TimeoutError("time limit hit while loading the site")
+            store_notes(ctx, fid, notes)
+            if notes.get("transient"):
+                return _transient(ctx, firm, notes.get("reason", "site not loading"), rotation)
+            skip = _skip_reason(notes)
+            if skip:
+                return _permanent(ctx, firm, skip, rotation)
+            allow = ctx.settings.allow_privacy_tickbox
+            if notes["tickbox"] and allow is False and not notes["captcha"]:
+                return _permanent(ctx, firm, "required tick box (Ray said no)", rotation)
+            ray_kind = "captcha_form" if notes["captcha"] else "tickbox_form" if notes["tickbox"] and allow is None else None
 
-        from leadbot.checker import send_gate                      # lazy: Agent 3
-        from leadbot.checker.gate import next_form_kind
-        kind = next_form_kind(ctx, firm) or "first"
-        ok, reason = send_gate(ctx, fid, "form", kind)
-        if not ok:
-            return _skip(ctx, firm, f"send_gate: {reason}", channel=None if kind == "rotation" else "none")
-        from leadbot.outreach_mail import write_message            # lazy: Agent 4
-        mid = write_message(ctx, fid, kind=kind, channel="form")
-        msg = ctx.db.one("SELECT * FROM messages WHERE id=?", (mid,))
-        if msg is None or msg["status"] == "blocked":
-            return _skip(ctx, firm, "message blocked by the phrase checker", channel=None)
-        body = msg["body"]
-        chk = check_form_message(body)
-        if not chk.ok:
-            ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?", ("; ".join(chk.problems), mid))
-            return _skip(ctx, firm, "message failed check_form_message", channel=None)
-        url = notes["form_url"]
-        ctx.db.execute("UPDATE messages SET mailbox=?, subject=COALESCE(subject, ?) WHERE id=?", (url, SUBJECT, mid))
+            from leadbot.checker import send_gate                      # lazy: Agent 3
+            ok, reason = send_gate(ctx, fid, "form", kind)
+            if not ok:
+                return _skip(ctx, firm, f"send_gate: {reason}", channel=None if rotation else "none")
+            from leadbot.outreach_mail import write_message            # lazy: Agent 4
+            mid = write_message(ctx, fid, kind=kind, channel="form")
+            msg = ctx.db.one("SELECT * FROM messages WHERE id=?", (mid,))
+            if msg is None or msg["status"] == "blocked":
+                return _skip(ctx, firm, "message blocked by the phrase checker", channel=None)
+            body = msg["body"]
+            chk = check_form_message(body)
+            if not chk.ok:
+                ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?", ("; ".join(chk.problems), mid))
+                return _skip(ctx, firm, "message failed check_form_message", channel=None)
+            url = notes["form_url"]
+            ctx.db.execute("UPDATE messages SET mailbox=?, subject=COALESCE(subject, ?) WHERE id=?", (url, SUBJECT, mid))
 
-        if ray_kind:   # never solve, bypass or outsource a CAPTCHA; Ray decides on tick boxes
-            what = "CAPTCHA form" if ray_kind == "captcha_form" else f"Tick box form ('{notes['tickbox_label'][:60]}')"
-            ctx.db.queue_for_ray(ray_kind, f"{what}: {firm['name']}",
-                                 f"Form: {url}\nSubject: {SUBJECT}\n\n{body}", url=url, firm_id=fid)
-            ctx.db.execute("UPDATE firms SET channel='ray', updated_at=datetime('now') WHERE id=?", (fid,))
-            ctx.db.log_event("form_queued_for_ray", fid, "forms", {"kind": ray_kind, "message_id": mid})
-            return "queued_captcha" if ray_kind == "captcha_form" else "queued_tickbox"
+            if ray_kind:   # never solve, bypass or outsource a CAPTCHA; Ray decides on tick boxes
+                what = "CAPTCHA form" if ray_kind == "captcha_form" else f"Tick box form ('{notes['tickbox_label'][:60]}')"
+                ctx.db.queue_for_ray(ray_kind, f"{what}: {firm['name']}",
+                                     f"Form: {url}\nSubject: {SUBJECT}\n\n{body}", url=url, firm_id=fid)
+                if not rotation:
+                    ctx.db.execute("UPDATE firms SET channel='ray', updated_at=datetime('now') WHERE id=?", (fid,))
+                ctx.db.log_event("form_queued_for_ray", fid, "forms", {"kind": ray_kind, "message_id": mid})
+                return "queued_captcha" if ray_kind == "captcha_form" else "queued_tickbox"
 
-        ident = ctx.limits.get("identity", default={}) or {}
-        values = {"name": ident["form_name"], "first_name": ident["form_name"], "last_name": ident.get("form_last_name", ""),
-                  "company": ident["form_company"], "email": ident["form_email"], "phone": ident["form_phone"],
-                  "phone_digits": re.sub(r"\D", "", ident["form_phone"]), "subject": SUBJECT, "message": body,
-                  "website": "https://constfix.co.uk", "job_title": "Manager"}
-        never = [n.lower().replace(" ", "") for n in ident.get("never_use", ())]
-        if any(n in v.lower().replace(" ", "") for v in values.values() for n in never):
-            return _skip(ctx, firm, "identity would use a forbidden address or number", channel=None)
-        if any(st.get("maxlen") and len(values[st["role"]]) > st["maxlen"] for st in plan if st["act"] == "fill"):
-            return _skip(ctx, firm, "message longer than the form allows")
+            ident = ctx.limits.get("identity", default={}) or {}
+            values = {"name": ident["form_name"], "first_name": ident["form_name"], "last_name": ident.get("form_last_name", ""),
+                      "company": ident["form_company"], "email": ident["form_email"], "phone": ident["form_phone"],
+                      "phone_digits": re.sub(r"\D", "", ident["form_phone"]), "subject": SUBJECT, "message": body,
+                      "website": "https://constfix.co.uk", "job_title": "Manager"}
+            never = [n.lower().replace(" ", "") for n in ident.get("never_use", ())]
+            if any(n in v.lower().replace(" ", "") for v in values.values() for n in never):
+                return _skip(ctx, firm, "identity would use a forbidden address or number", channel=None)
+            if any(st.get("maxlen") and len(values[st["role"]]) > st["maxlen"] for st in plan if st["act"] == "fill"):
+                return _permanent(ctx, firm, "message longer than the form allows", rotation)
 
-        _fill(page, plan, values, tick=allow is True)
-        filled = _shot(ctx, page, firm, "filled")
-        if ctx.dry_run:
-            ctx.db.execute("UPDATE messages SET status='dry_run', screenshot_path=? WHERE id=?", (filled, mid))
-            ctx.db.log_event("form_dry_run", fid, "forms", {"message_id": mid, "url": url})
-            return "dry_run"
+            consent = B.dismiss_consent(page)          # reject / necessary-only, never accept
+            if consent:
+                ctx.db.log_event("form_cookie_banner", fid, "forms", {"clicked": consent[:60]})
+            _fill(page, plan, values, tick=allow is True)
+            filled = _shot(ctx, page, firm, "filled")
+            if ctx.dry_run:
+                ctx.db.execute("UPDATE messages SET status='dry_run', screenshot_path=? WHERE id=?", (filled, mid))
+                ctx.db.log_event("form_dry_run", fid, "forms",
+                                 {"message_id": mid, "url": url, "kind": kind, "secs": round(time.monotonic() - t0, 1)})
+                return "dry_run"
 
+        t_filled = time.monotonic()
         if not _pace(ctx, sleep):
+            ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
+                           ("stopped while pacing", mid))
             return _skip(ctx, firm, "stopped while pacing (paused or window closed)", channel=None)
-        status, detail, submitted = _submit(page, form)
-        if submitted:
-            ctx.db.kv_set("forms_last_submit_ts", str(time.time()))
-        after = _shot(ctx, page, firm, "after")
-        ctx.db.execute("UPDATE messages SET status=?, screenshot_path=?, sent_at=?, blocked_reason=? WHERE id=?",
-                       (status, after, _utc(ctx) if submitted else None, None if status == "sent" else detail, mid))
-        ctx.db.execute("UPDATE firms SET status=CASE WHEN ? THEN 'contacted' ELSE status END, "
-                       "channel=CASE WHEN ? THEN channel ELSE 'none' END, updated_at=datetime('now') WHERE id=?",
-                       (submitted, submitted, fid))
+        t1 = time.monotonic()
+        with B.Watchdog(session, SUBMIT_BUDGET_S + GRACE_S) as wd2:
+            status, detail, submitted = _submit(page, form, wait_s=min(20.0, SUBMIT_BUDGET_S - 15), state=state)
+            if submitted:
+                ctx.db.kv_set("forms_last_submit_ts", str(time.time()))
+            # record the outcome first: nothing after this point may cause a retry (no double sends)
+            ctx.db.execute("UPDATE messages SET status=?, sent_at=?, blocked_reason=? WHERE id=?",
+                           (status, _utc(ctx) if submitted else None, None if status == "sent" else detail, mid))
+            if submitted:
+                ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=?", (fid,))
+                ctx.db.kv_set(f"form_retry:{fid}", "0")
+            elif not rotation:
+                ctx.db.execute("UPDATE firms SET channel='none', updated_at=datetime('now') WHERE id=?", (fid,))
+            else:
+                ctx.db.execute("UPDATE firms SET form_url=NULL, updated_at=datetime('now') WHERE id=?", (fid,))
+            after = None
+            try:
+                after = _shot(ctx, page, firm, "after")
+                ctx.db.execute("UPDATE messages SET screenshot_path=? WHERE id=?", (after, mid))
+            except Exception:
+                pass
         ctx.db.log_event("form_sent" if status == "sent" else "form_failed", fid, "forms",
-                         {"message_id": mid, "url": url, "detail": detail, "submitted": submitted, "filled_shot": filled})
+                         {"message_id": mid, "url": url, "detail": detail, "submitted": submitted, "filled_shot": filled,
+                          "kind": kind, "secs": round((t_filled - t0) + (time.monotonic() - t1), 1)})   # pacing not counted
         return status
     except Exception as e:  # one bad site never stops the run
-        log.warning("form for firm %s failed: %s", fid, e)
-        ctx.db.log_event("form_error", fid, "forms", {"error": f"{type(e).__name__}: {str(e)[:200]}"})
-        return "skipped"
+        fired = bool((wd and wd.fired) or (wd2 and wd2.fired))
+        reason = "time limit hit (site hung)" if fired else f"{type(e).__name__}: {str(e)[:120]}"
+        log.warning("form for firm %s failed: %s", fid, reason)
+        ctx.db.log_event("form_error", fid, "forms", {"error": reason, "after_click": state["clicked"]})
+        if state["clicked"]:          # it may have gone: count it, never retry (no double sends)
+            if mid:
+                ctx.db.execute("UPDATE messages SET status='failed', sent_at=COALESCE(sent_at, ?), blocked_reason=? "
+                               "WHERE id=? AND status NOT IN ('sent','failed')", (_utc(ctx), f"result unknown: {reason}", mid))
+            ctx.db.kv_set("forms_last_submit_ts", str(time.time()))
+            ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=?", (fid,))
+            return "failed"
+        if mid:
+            ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
+                           (f"not sent: {reason}"[:300], mid))
+        return _transient(ctx, firm, reason, rotation)
     finally:
-        page.context.close()
+        if page is not None:
+            B.close_page(page)
 
 
 def rotation_due(ctx, limit: int) -> list:
     """Firms we've sent a form to before whose last touch is forms.rotation_days ago or more (Ray's 2-week rotation).
-    Crossed off = status approved / dnc / replied / rejected, or any suppression (checked again by send_gate)."""
+    Crossed off = status approved / dnc / replied / rejected, or any suppression (checked again by send_gate).
+    A firm tried in this rotation window is not picked again, except once on a later day after a transient failure."""
     from leadbot.checker.gate import touches
     rot = int(ctx.limits.get("forms", "rotation_days", default=14))
-    cutoff = (ctx.now().date() - timedelta(days=rot)).isoformat()
+    today = ctx.now().date()
+    cutoff = (today - timedelta(days=rot)).isoformat()
+    key = _attempt_key(ctx)
     rows = ctx.db.all(
         "SELECT * FROM (SELECT f.*, MAX("
         " COALESCE((SELECT MAX(substr(m.sent_at,1,10)) FROM messages m WHERE m.firm_id=f.id AND m.status='sent'),''),"
         " COALESCE((SELECT MAX(h.contacted_on) FROM contact_history h WHERE h.domain=f.domain "
         "           AND h.source!='forms_used:worked_not_sent'),'')) AS last_touch "
         " FROM firms f WHERE f.status IN ('verified','contacted') AND f.form_url IS NOT NULL AND f.is_corporate=1 "
-        "   AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key='form_try:'||f.id AND kv.value > ?)) "
-        "WHERE last_touch != '' AND last_touch <= ? ORDER BY last_touch, id LIMIT ?", (cutoff, cutoff, limit * 3))
+        "   AND NOT EXISTS (SELECT 1 FROM kv t WHERE t.key=?||f.id AND t.value > ? AND NOT (t.value < ? AND "
+        "       EXISTS (SELECT 1 FROM kv r WHERE r.key='form_retry:'||f.id AND r.value='1')))) "
+        "WHERE last_touch != '' AND last_touch <= ? ORDER BY last_touch, id LIMIT ?",
+        (key, cutoff, today.isoformat(), cutoff, limit * 3))
     out = []
     for r in rows:
         past, replied = touches(ctx, r)
-        if past and not replied and (ctx.now().date() - past[-1][0]).days >= rot:
+        if past and not replied and (today - past[-1][0]).days >= rot:
             out.append(r)
         if len(out) >= limit:
             break
@@ -276,22 +394,31 @@ def rotation_due(ctx, limit: int) -> list:
 
 
 def pick_firms(ctx, limit: int) -> list:
-    """New firms first (best score), then the 2-week rotation, oldest touch first."""
+    """New firms first (best score), then the 2-week rotation, oldest touch first. Nobody twice in one day."""
     today = ctx.now().date().isoformat()
     new = ctx.db.all("SELECT * FROM firms f WHERE status='verified' AND channel='form' "
-                     "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key='form_try:'||f.id AND kv.value=?) "
+                     "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key=?||f.id AND kv.value=?) "
                      "AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status='sent') "
                      "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain "
                      "                AND h.source!='forms_used:worked_not_sent') "
-                     "ORDER BY score IS NULL, score DESC, id LIMIT ?", (today, limit))
+                     "ORDER BY score IS NULL, score DESC, id LIMIT ?", (_attempt_key(ctx), today, limit))
     if len(new) >= limit:
         return list(new)
     seen = {r["id"] for r in new}
     return list(new) + [r for r in rotation_due(ctx, limit - len(new)) if r["id"] not in seen]
 
 
+def _alive(browser) -> bool:
+    try:
+        return bool(browser.is_connected())
+    except Exception:
+        return False
+
+
 def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict:
-    """Weekdays inside the send window, within today's forms cap, best-scored verified 'form' firms first."""
+    """Weekdays inside the send window, within today's forms cap: new firms first, then the 2-week rotation.
+    Own Chromium (relaunched after a crash or watchdog kill, and every browser.RECYCLE_EVERY forms) unless
+    `browser` is given (tests). Logs a 'forms_run' event with timings so the report can show forms per hour."""
     counts: dict = dict.fromkeys(COUNT_KEYS, 0)
     why = _not_now(ctx)
     room = 0 if why else min(max_n, forms_cap_today(ctx) - done_today(ctx))
@@ -301,7 +428,13 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict
     firms = pick_firms(ctx, room * 4 + 10)
     if not firms:
         return counts
-    with (B.browser_session() if browser is None else nullcontext(browser)) as br:
+    t_run, paced, form_secs = time.monotonic(), [0.0], []
+
+    def _sleep(sec: float) -> None:
+        paced[0] += sec
+        sleep(sec)
+
+    with (B.managed_session() if browser is None else nullcontext(None)) as sess:
         done = 0
         for firm in firms:
             if done >= room:
@@ -310,8 +443,26 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict
             if why:
                 counts["note"] = why
                 break
-            out = _process(ctx, br, firm, sleep)
+            if sess is None and not _alive(browser):
+                counts["note"] = "browser is gone"
+                break
+            try:
+                br = sess.get() if sess is not None else browser
+            except Exception as e:      # can't start Chromium at all: stop this run, try again next minute
+                ctx.db.log_event("forms_browser_error", source="forms", data={"error": f"{type(e).__name__}: {str(e)[:200]}"})
+                counts["note"] = f"browser would not start ({type(e).__name__})"
+                break
+            t, p0 = time.monotonic(), paced[0]
+            out = _process(ctx, sess, br, firm, _sleep)
+            form_secs.append(time.monotonic() - t - (paced[0] - p0))
             counts[out] += 1
             done += out in ("sent", "failed", "dry_run")
-    ctx.db.log_event("forms_run", source="forms", data=counts)
+        launches = sess.launches if sess is not None else 0
+    wall = time.monotonic() - t_run
+    real = counts["sent"] + counts["failed"] + counts["dry_run"]
+    data = {**counts, "secs": round(wall, 1), "pacing_secs": round(paced[0], 1),
+            "avg_form_secs": round(sum(form_secs) / len(form_secs), 1) if form_secs else 0.0,
+            "max_form_secs": round(max(form_secs), 1) if form_secs else 0.0,
+            "per_hour": round(real * 3600 / wall, 1) if wall > 0 else 0.0, "browser_launches": launches}
+    ctx.db.log_event("forms_run", source="forms", data=data)
     return counts
