@@ -118,6 +118,7 @@ def forms_target(ctx) -> int:
 
 
 SENT_STATUSES = ("sent", "sent_unconfirmed")   # submitted; 'unconfirmed' = no thank-you page seen (still counts)
+ICON = {"email": "✉️", "server": "✅", "page": "✅"}   # form proof levels (leadbot/proof_words.py)
 
 
 def _done_sql(ctx) -> tuple[str, str]:
@@ -293,8 +294,13 @@ def forms_today(ctx) -> dict:
     runs = forms_runs_today(ctx)
     if runs["runs"]:                       # the forms job's own run totals, when it has logged any today
         captcha = max(captcha, runs["skipped_captcha"] + runs["queued_captcha"])
+    by_email = 0 if ctx.dry_run else db.scalar(
+        f"SELECT COUNT(*) FROM messages WHERE channel='form' AND {cond} AND {col}>=? AND proof_level='email'",
+        (since,), 0)
     return {
         "unconfirmed": unconfirmed,
+        "confirmed": sum(by_kind.values()) - unconfirmed,
+        "by_email": by_email,
         "given_up": sum(gave.values()),
         "given_up_top": sorted(gave.items(), key=lambda kv: -kv[1])[:3],
         "blocking_fields": sorted(fields.items(), key=lambda kv: -kv[1])[:3],
@@ -983,7 +989,10 @@ def window_counts(ctx, a, b) -> dict:
                        "AND kind NOT IN ('apology')", (ua, ub), 0)
     reps = db.all("SELECT category FROM replies WHERE received_at>=? AND received_at<? AND category NOT IN "
                   + _NOT_A_REPLY_SQL, (ua, ub))
-    return {"forms": forms["n"] or 0, "unconfirmed": forms["u"] or 0, "emails": emails, "replies": len(reps),
+    failed = 0 if ctx.dry_run else db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status='failed' "
+                                             "AND created_at>=? AND created_at<?", (ua, ub), 0)
+    return {"forms": forms["n"] or 0, "unconfirmed": forms["u"] or 0, "failed": failed,
+            "confirmed": (forms["n"] or 0) - (forms["u"] or 0), "emails": emails, "replies": len(reps),
             "positive": sum(r["category"] in POSITIVE_CATS for r in reps),
             "complaints": sum(r["category"] == "complaint" for r in reps)}
 
@@ -997,11 +1006,13 @@ def pulse_line(ctx, a, b, problems: list[str] | None = None) -> str | None:
         return None
     f = forms_today(ctx)
     verb = "filled" if ctx.dry_run else "sent"
-    line = (f"⏱ {a:%H:%M}-{b:%H:%M}: {c['forms']} forms {verb}"
-            + (f" ({c['unconfirmed']} unconfirmed)" if c["unconfirmed"] else "")
+    proof = "" if ctx.dry_run or not (c["forms"] or c["failed"]) else \
+        f" (✅ {c['confirmed']} confirmed · 🟡 {c['unconfirmed']} no thank-you · ❌ {c['failed']} failed)"
+    line = (f"⏱ {a:%H:%M}-{b:%H:%M}: {c['forms']} forms {verb}" + proof
             + f", {c['emails']} emails, {c['replies']} replies"
             + (f" ({c['positive']} interested)" if c["positive"] else "")
-            + f", {n_prob} problem{'s' if n_prob != 1 else ''} · today {f['done']}/{f['target']}")
+            + f", {n_prob} problem{'s' if n_prob != 1 else ''} · today {f['done']}/{f['target']}"
+            + ("" if ctx.dry_run or not f["done"] else f" (✅ {f['confirmed']} confirmed)"))
     if n_prob:
         line = "⚠️ " + line + "\n   " + "; ".join((problems or []) + (
             [f"{c['complaints']} complaint(s)"] if c["complaints"] else []))[:300]
@@ -1009,16 +1020,18 @@ def pulse_line(ctx, a, b, problems: list[str] | None = None) -> str | None:
 
 
 def live_text(ctx, n: int = 10) -> str:
-    """/live: the last n things the bot did or got (forms, emails, replies), newest first."""
+    """/live: the last n things the bot did or got (forms, emails, replies), newest first.
+    Forms: ✅ confirmed (site / server) · ✉️ confirmed by email · 🟡 no thank-you (probably sent) · 📝 older sends."""
     db = ctx.db
+    lvl = "m.proof_level" if "proof_level" in {r["name"] for r in db.all("PRAGMA table_info(messages)")} else "NULL"
     rows = db.all(
         "SELECT * FROM ("
         " SELECT m.sent_at AS t, 'form' AS what, m.kind AS kind, f.name AS name, "
-        f"        ({M_UNCONF_SQL}) AS unconf, NULL AS cat FROM messages m LEFT JOIN firms f ON f.id=m.firm_id "
-        "  WHERE m.channel='form' AND m.status='sent' AND m.sent_at IS NOT NULL "
-        " UNION ALL SELECT m.sent_at, 'email', m.kind, f.name, 0, NULL FROM messages m "
+        f"        ({M_UNCONF_SQL}) AS unconf, NULL AS cat, {lvl} AS lvl FROM messages m "
+        "  LEFT JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='sent' AND m.sent_at IS NOT NULL "
+        " UNION ALL SELECT m.sent_at, 'email', m.kind, f.name, 0, NULL, NULL FROM messages m "
         "  LEFT JOIN firms f ON f.id=m.firm_id WHERE m.channel='email' AND m.status='sent' AND m.sent_at IS NOT NULL "
-        " UNION ALL SELECT r.received_at, 'reply', NULL, COALESCE(f.name, r.from_addr), 0, r.category FROM replies r "
+        " UNION ALL SELECT r.received_at, 'reply', NULL, COALESCE(f.name, r.from_addr), 0, r.category, NULL FROM replies r "
         "  LEFT JOIN firms f ON f.id=r.firm_id WHERE r.received_at IS NOT NULL "
         ") ORDER BY t DESC LIMIT ?", (n,))
     if not rows:
@@ -1030,8 +1043,11 @@ def live_text(ctx, n: int = 10) -> str:
         t = t[7:] if t.startswith(today) else t
         name = (r["name"] or "?")[:34]
         if r["what"] == "form":
-            lines.append(f"{t} 📝 form → {name}" + (" (rotation)" if r["kind"] == "rotation" else "")
-                         + (" · unconfirmed" if r["unconf"] else ""))
+            lv = r["lvl"] if r["lvl"] in ("email", "server", "page") else None
+            icon = "🟡" if r["unconf"] else ICON.get(lv, "📝") if lv else "📝"
+            lines.append(f"{t} {icon} form → {name}" + (" (rotation)" if r["kind"] == "rotation" else "")
+                         + (" · no thank-you (probably sent)" if r["unconf"] else
+                            " · confirmed by email" if lv == "email" else " · confirmed" if lv else ""))
         elif r["what"] == "email":
             lines.append(f"{t} ✉️ email → {name}" + (f" ({r['kind']})" if r["kind"] not in (None, "first") else ""))
         else:

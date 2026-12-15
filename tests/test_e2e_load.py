@@ -86,7 +86,7 @@ def stub_forms_lane(ctx, monkeypatch, captcha_ids: frozenset = frozenset()) -> l
         plan = [{"act": "fill", "role": r, "frame": 0, "i": k, "maxlen": None} for k, r in enumerate(roles)]
         return notes, {"frame": 0, "index": 0}, plan
 
-    def submit(page, form, wait_s=20.0, state=None, fields=None):
+    def submit(page, form, wait_s=20.0, state=None, fields=None, **kw):
         if state is not None:
             state["clicked"] = True
         submits.append((SIM["now"], current["firm"]))
@@ -101,7 +101,7 @@ def stub_forms_lane(ctx, monkeypatch, captcha_ids: frozenset = frozenset()) -> l
     monkeypatch.setattr(S, "inspect_page", inspect_page)
     monkeypatch.setattr(S, "_submit", submit)
     monkeypatch.setattr(S, "_fill", lambda *a, **kw: None)
-    monkeypatch.setattr(S, "_shot", lambda c, page, firm, stage: f"/tmp/{firm['id']}-{stage}.png")
+    monkeypatch.setattr(S, "_shot", lambda c, page, firm, stage, **kw: f"/tmp/{firm['id']}-{stage}.png")
     monkeypatch.setattr(B, "new_page", lambda browser, timeout_ms=15_000: object())
     monkeypatch.setattr(B, "close_page", lambda page: None)
     monkeypatch.setattr(B, "dismiss_consent", lambda page: None)

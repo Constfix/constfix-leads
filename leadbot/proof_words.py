@@ -1,0 +1,55 @@
+"""Form proof in plain words (no browser, no database): the dashboard, Telegram and the audit share these.
+
+Levels, best first: email > server > page > unconfirmed > failed (see leadbot/forms/proof.py)."""
+from __future__ import annotations
+
+import re
+
+LEVELS = ("email", "server", "page", "unconfirmed", "failed")
+RANK = {"email": 4, "server": 3, "page": 2, "unconfirmed": 1, "failed": 0}
+
+
+def _short(s, n: int = 60) -> str:
+    return " ".join(str(s or "").split())[:n]
+
+
+OLD_UNCONF = ("no success message", "result unknown")     # builds before 15 Dec: 'failed' + these = probably sent
+
+
+def level_of(status: str | None, reason: str | None, proof_level: str | None = None) -> str | None:
+    """The proof level of a form message; older rows (before proof_level existed) are read from status/reason."""
+    if proof_level in RANK:
+        return proof_level
+    r = reason or ""
+    if status == "sent":
+        return "unconfirmed" if r.startswith("sent_unconfirmed") else "page"
+    if status == "failed":
+        return "unconfirmed" if r.startswith(OLD_UNCONF) else "failed"
+    return None
+
+
+def caption(level: str | None, text: str | None, net: str | None, reason: str | None = None) -> tuple[str, str]:
+    """-> (tone good|warn|bad|none, one line for Ray under the proof picture)."""
+    t = _short(text, 120)
+    n = net or ""
+    if level == "email":
+        m = re.match(r"email: ([^;']+?)(?: '([^']*)')?(?:;|$)", n)
+        who = f" from {m.group(1).strip()}" if m else ""
+        return "good", f"Confirmed by email{who}" + (f" · site said '{t}'" if t else "")
+    if level == "server":
+        srv = next((p.strip() for p in n.split(";") if re.search(r"mail_sent|success|accepted|said OK", p)), "")
+        if t:
+            return "good", f"Site confirmed: '{t}'" + (f" · server accepted ({srv})" if srv else "")
+        return "good", f"Server accepted ({srv or 'the form plugin said it was sent'})"
+    if level == "page":
+        return "good", f"Site confirmed: '{t}'" if t else "Site showed a thank-you"
+    if level == "unconfirmed":
+        why = re.sub(r"^sent_unconfirmed:\s*", "", reason or "")
+        why = re.sub(r",?\s*no confirmation and no error", "", why).strip(" ,;")
+        return "warn", "No thank-you shown" + (f" – {why}" if why else "") + ", may not have arrived"
+    if level == "failed":
+        return "bad", "Didn't go: " + (_short(reason, 120) or "the site showed an error")
+    return "none", ""
+
+
+ICON = {"email": "✉️", "server": "✅", "page": "✅", "unconfirmed": "🟡", "failed": "❌"}

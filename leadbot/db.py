@@ -462,6 +462,7 @@ class DB:
         # email body wording label (email-<angle>-N); messages.variant keeps the email subject A/B label
         if "body_variant" not in {r["name"] for r in self.all("PRAGMA table_info(messages)")}:
             self.execute("ALTER TABLE messages ADD COLUMN body_variant TEXT")
+        self._migrate_form_proof()
         # contact_history name keys (agent 11): touches() looks rows up by index instead of scanning the whole table
         # with a regex per row. Filled in Python by backfill_name_keys(), never by a trigger (no custom SQL function
         # needed, so the sqlite3 CLI or a restore can still insert rows).
@@ -479,6 +480,15 @@ class DB:
         if self.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ch_bulk'"):
             for sql in CH_BULK_INDEXES:
                 self.execute(sql)
+
+    def _migrate_form_proof(self) -> None:
+        """Form delivery evidence (agent 2, 15 Dec): proof_level email|server|page|unconfirmed|failed, proof_text (the
+        site's own words or the server's status, <=140), proof_net (short network summary, never request bodies),
+        full_shot_path (full-page picture; screenshot_path is the phone-sized crop)."""
+        have = {r["name"] for r in self.all("PRAGMA table_info(messages)")}
+        for col in ("proof_level", "proof_text", "proof_net", "full_shot_path"):
+            if col not in have:
+                self.execute(f"ALTER TABLE messages ADD COLUMN {col} TEXT")
 
     @property
     def conn(self) -> sqlite3.Connection:

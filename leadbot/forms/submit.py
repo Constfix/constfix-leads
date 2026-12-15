@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 
 from ..facts import OPT_OUT_LINE, SIGN_OFF, check_form_message
 from . import browser as B
+from . import proof as P
 from .caps import forms_cap_today
 from .inspect import classify, inspect_page, store_notes
 
@@ -27,7 +28,7 @@ CAPTCHA_REASON = "captcha form (we only use forms without a CAPTCHA)"
 # Hard time limits per form (pacing is not counted). Past them the watchdog kills this lane's Chromium, so a hanging
 # site can never stall the lane; the browser is relaunched for the next firm.
 FORM_BUDGET_S = 75          # load + find the form (up to 4 pages) + gate + write + cookie banner + fill + screenshot
-SUBMIT_BUDGET_S = 40        # click, wait for the result (<= 20 s), screenshot
+SUBMIT_BUDGET_S = 50        # click, wait for the result (<= 20 s, +10 s before 'unconfirmed'), screenshots
 GRACE_S = 15
 SUCCESS = re.compile(r"thank\s*(?:you|s)\b|\breceived\b|has\s+been\s+sent|was\s+sent|message\s+sent|successfully|"
                      r"\bsuccess\b|be\s+in\s+touch|get\s+back\s+to\s+you|\bsubmitted\b", re.I)
@@ -112,15 +113,17 @@ def _pace(ctx, sleep) -> bool:
     return _not_now(ctx) is None
 
 
-def _shot(ctx, page, firm, stage: str) -> str:
-    d = Path(ctx.settings.screenshots_dir) / "forms" / ctx.now().date().isoformat()
-    d.mkdir(parents=True, exist_ok=True)
-    path = d / f"{firm['id']}-{re.sub(r'[^a-z0-9.-]', '_', (firm['domain'] or 'firm').lower())}-{stage}.png"
-    try:
-        page.screenshot(path=str(path), full_page=True, timeout=10_000)
-    except Exception:
-        page.screenshot(path=str(path), timeout=10_000)
-    return str(path)
+def _shots_dir(ctx) -> Path:
+    return Path(ctx.settings.screenshots_dir) / "forms" / ctx.now().date().isoformat()
+
+
+def _shot(ctx, page, firm, stage: str, form: dict | None = None, confirm_frame: int | None = None) -> str:
+    """Proof picture: a phone-sized crop centred on the thank-you (outlined) or the form, cookie banners hidden, plus
+    the full page next to it (P.full_path_of). -> the crop's path (the full page if the crop failed)."""
+    crop, full = P.proof_shots(page, _shots_dir(ctx), firm, stage, form, confirm_frame=confirm_frame)
+    if crop is None:
+        raise RuntimeError("screenshot failed")
+    return crop
 
 
 # ---------------------------------------------------------------- fitting our words into small boxes
@@ -394,38 +397,66 @@ def _invalid(page) -> int:
         return 0
 
 
+def _proof(before: dict, level: str, text: str | None, net: dict) -> None:
+    before["proof"] = {"level": level, "text": text, "net": net.get("summary") or ""}
+
+
 def _judge(page, before: dict) -> tuple[str, str] | None:
-    """-> ('sent' | 'failed', detail) once the page shows a clear result, else None (keep waiting).
-    Order: a form builder's own error / success markers, then a thank-you redirect, then plain success / error
-    wording that wasn't on the page before the click."""
+    """-> ('sent' | 'failed', detail) once there is clear evidence, else None (keep waiting). Sets before['proof'].
+    Order: a recognised form endpoint saying no (overrides anything on the page), a form builder's own error /
+    confirmation, the server saying yes, a thank-you redirect, then new error / thank-you wording - next to the form
+    or newly shown (cookie banners never count)."""
     st = B.judge_state(page, before["frame"], before["index"], before["fields"])
     new_bad = [b for b in st["bad"] if b not in before["state"]["bad"]]
     new_ok = [o for o in st["ok"] if o not in before["state"]["ok"]]
+    net = before["net"].evaluate() if before.get("net") else P.empty_net()
+    if net["rejected"]:
+        _proof(before, "failed", None, net)
+        return "failed", net["rejected"][0]["note"]
     if new_bad:
+        _proof(before, "failed", None, net)
         return "failed", "error shown: " + new_bad[0]
     if new_ok:
+        words = new_ok[0].split(":", 1)[1] if ":" in new_ok[0] and not new_ok[0].startswith("cf7:") else None
+        _proof(before, "page" if all(o.startswith("generic:") for o in new_ok) else "server", words, net)
         return "sent", "confirmation shown: " + new_ok[0]
+    if net["accepted"]:
+        _proof(before, "server", None, net)
+        return "sent", "server accepted (" + net["accepted"][0]["note"] + ")"
     url = urlparse(page.url)
     if page.url != before["url"] and THANKS_URL.search(url.path + "?" + url.query):
+        _proof(before, "page", None, net)
         return "sent", f"redirected to {url.path}{'?' + url.query if url.query else ''}"[:120]
-    after = _all_text(page)
-    if len(ERROR.findall(after)) > len(ERROR.findall(before["text"])) or _invalid(page) > before["invalid"]:
+    after = P.texts(page)
+    if P.new_error(before["texts"], after) or _invalid(page) > before["invalid"]:
+        _proof(before, "failed", None, net)
         return "failed", "error or validation message"
-    if len(SUCCESS.findall(after)) > len(SUCCESS.findall(before["text"])):
+    if P.new_success(before["texts"], after):
+        _proof(before, "page", None, net)
         return "sent", "success message seen"
     return None
 
 
 def _grey_zone(page, before: dict) -> tuple[str, str]:
-    """No clear message after waiting. Form emptied (or gone) and no error -> probably sent ('sent_unconfirmed':
-    counts toward the cap, rotates like a send, shown separately). Otherwise it didn't go."""
+    """No clear message after waiting. Form emptied (or gone), or the site's server took the POST, and no error ->
+    probably sent ('sent_unconfirmed': counts toward the cap, rotates like a send, shown separately in amber).
+    A bare HTTP error from the form's request, or nothing at all, -> it didn't go."""
     st = B.judge_state(page, before["frame"], before["index"], before["fields"])
+    net = before["net"].evaluate() if before.get("net") else P.empty_net()
+    took = f"; the site's server took it ({net['posted'][0]['note']})" if net["posted"] else ""
+    _proof(before, "unconfirmed", None, net)
+    if net["weak_rejected"] and not net["posted"]:
+        _proof(before, "failed", None, net)
+        return "failed", net["weak_rejected"][0]["note"]
     if not st["form_present"] and page.url != before["url"]:
-        return UNCONFIRMED, "left the form page, no confirmation and no error"
+        return UNCONFIRMED, "left the form page, no confirmation and no error" + took
     if st["cleared"]:
-        return UNCONFIRMED, "form cleared, no confirmation and no error"
+        return UNCONFIRMED, "form cleared, no confirmation and no error" + took
     if not st["form_present"]:
-        return UNCONFIRMED, "form disappeared, no confirmation and no error"
+        return UNCONFIRMED, "form disappeared, no confirmation and no error" + took
+    if net["posted"]:
+        return UNCONFIRMED, f"the site's server took it ({net['posted'][0]['note']}) but showed no thank-you"
+    _proof(before, "failed", None, net)
     return "failed", "no confirmation and the form is unchanged"
 
 
@@ -434,7 +465,7 @@ REQUEST_SUBMIT_JS = ("f => { const b = f.querySelector('button[type=submit], inp
 
 
 def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
-            fields: list[int] | None = None) -> tuple[str, str, bool]:
+            fields: list[int] | None = None, extra_s: float = 0.0) -> tuple[str, str, bool]:
     """Click submit and read the result. -> (status 'sent' | 'sent_unconfirmed' | 'failed', detail, submitted?).
     state['clicked'] is set just before the submit, so a crash after it is never retried (no double sends).
     If something (e.g. a cookie banner that only offers 'accept') covers the button, the form is submitted with
@@ -444,9 +475,12 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     if not floc.evaluate("f => f.checkValidity()"):
         return "failed", "browser validation stopped the form", False
     B.hook_cf7(page)
+    P.prepare(page, form)                      # note what appears next to the form after the click
     before = {"frame": form["frame"], "index": form["index"], "fields": fields or [], "url": page.url,
-              "text": _all_text(page), "invalid": _invalid(page)}
+              "texts": P.texts(page), "invalid": _invalid(page)}
     before["state"] = B.judge_state(page, before["frame"], before["index"], before["fields"])
+    if state is not None:
+        state["before"] = before
     btn = floc.locator(SUBMIT_SEL).first
     clickable = False
     if btn.count():
@@ -455,21 +489,31 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
             clickable = True
         except Exception:
             clickable = False
+    before["net"] = P.NetLog(page).arm()        # what the site's server answers (summaries only, never bodies)
     if state is not None:
         state["clicked"] = True
     if clickable:
         btn.click(timeout=10_000)
     else:
         floc.evaluate(REQUEST_SUBMIT_JS)
-    deadline = time.monotonic() + wait_s
-    while time.monotonic() < deadline:
-        page.wait_for_timeout(700)
-        B.settle(page, 3000)
-        verdict = _judge(page, before)
-        if verdict:
-            return verdict[0], verdict[1], True
-    status, detail = _grey_zone(page, before)
-    return status, detail, True
+    try:
+        deadline = time.monotonic() + wait_s
+        while time.monotonic() < deadline:
+            page.wait_for_timeout(700)
+            B.settle(page, 3000)
+            verdict = _judge(page, before)
+            if verdict:
+                return verdict[0], verdict[1], True
+        deadline = time.monotonic() + extra_s     # nothing clear yet: a little longer before calling it unconfirmed
+        while time.monotonic() < deadline:
+            page.wait_for_timeout(1000)
+            verdict = _judge(page, before)
+            if verdict:
+                return verdict[0], verdict[1], True
+        status, detail = _grey_zone(page, before)
+        return status, detail, True
+    finally:
+        before["net"].detach()
 
 
 def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> str:
@@ -597,7 +641,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
             if late:
                 _note_blockers(ctx, fid, ["captcha"], stats)
                 return _skip_captcha(ctx, firm, notes, late, mid, "after filling")
-            filled = _shot(ctx, page, firm, "filled")
+            filled = _shot(ctx, page, firm, "filled", form=form)
             if ctx.dry_run:
                 ctx.db.execute("UPDATE messages SET status='dry_run', screenshot_path=? WHERE id=?", (filled, mid))
                 ctx.db.log_event("form_dry_run", fid, "forms",
@@ -619,8 +663,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
             # finds this 'sending' row and counts it as contacted instead of sending the form again
             ctx.db.execute("UPDATE messages SET status='sending', sent_at=? WHERE id=?", (_utc(ctx), mid))
             fields = [st["i"] for st in plan if st["act"] == "fill" and st["frame"] == form["frame"]]
-            status, detail, submitted = _submit(page, form, wait_s=min(20.0, SUBMIT_BUDGET_S - 15), state=state,
-                                                fields=fields)
+            main_s, extra_s = P.wait_s(SUBMIT_BUDGET_S)
+            status, detail, submitted = _submit(page, form, wait_s=main_s, state=state, fields=fields, extra_s=extra_s)
             if submitted:
                 ctx.db.kv_set("forms_last_submit_ts", str(time.time()))
             # record the outcome first: nothing after this point may cause a retry (no double sends)
@@ -634,16 +678,35 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
                 ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=?", (fid,))
                 ctx.db.kv_set(f"form_retry:{fid}", "0")
             after = None
-            try:                                       # an after-screenshot for every send
-                after = _shot(ctx, page, firm, "after")
-                ctx.db.execute("UPDATE messages SET screenshot_path=? WHERE id=?", (after, mid))
+            proof = (state.get("before") or {}).get("proof") or {
+                "level": "unconfirmed" if status == UNCONFIRMED else "failed" if not sent_like else "page",
+                "text": None, "net": ""}
+            found = None
+            if proof["level"] in ("server", "page"):   # find the site's own words and outline them for the picture
+                try:
+                    found = P.mark_confirmation(page, B.SUCCESS_SELECTORS, (state.get("before") or {}).get("texts"))
+                    if found is None:                  # the server said yes first: give the page a moment to show it
+                        page.wait_for_timeout(1500)
+                        found = P.mark_confirmation(page, B.SUCCESS_SELECTORS, (state.get("before") or {}).get("texts"))
+                except Exception:
+                    found = None
+            if found and not proof.get("text"):
+                proof["text"] = found[1]
+            try:                                       # proof pictures for every send: crop on the thank-you + full page
+                after = _shot(ctx, page, firm, "after", form=form, confirm_frame=found[0] if found else None)
+                ctx.db.execute("UPDATE messages SET screenshot_path=?, full_shot_path=? WHERE id=?",
+                               (after, P.full_path_of(after), mid))
             except Exception:
                 pass
+            ctx.db.execute("UPDATE messages SET proof_level=?, proof_text=?, proof_net=? WHERE id=?",
+                           (proof["level"], (proof.get("text") or None) and str(proof["text"])[:140],
+                            (proof.get("net") or None) and str(proof["net"])[:200], mid))
         if not sent_like:
             _failed_submit(ctx, firm, detail, rotation)    # still a form lead: one more try another day
         ctx.db.log_event({"sent": "form_sent", UNCONFIRMED: "form_sent_unconfirmed"}.get(status, "form_failed"), fid,
                          "forms", {"message_id": mid, "url": url, "detail": detail, "submitted": submitted,
                                    "filled_shot": filled, "after_shot": after, "kind": kind,
+                                   "proof": proof["level"], "net": (proof.get("net") or "")[:200],
                                    "secs": round((t_filled - t0) + (time.monotonic() - t1), 1)})   # pacing not counted
         return status
     except Exception as e:  # one bad site never stops the run
@@ -653,8 +716,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
         ctx.db.log_event("form_error", fid, "forms", {"error": reason, "after_click": state["clicked"]})
         if state["clicked"]:          # it may have gone: count it as probably sent, never retry (no double sends)
             if mid:
-                ctx.db.execute("UPDATE messages SET status='sent', sent_at=COALESCE(sent_at, ?), blocked_reason=? "
-                               "WHERE id=? AND status IN ('drafted','sending')",
+                ctx.db.execute("UPDATE messages SET status='sent', sent_at=COALESCE(sent_at, ?), blocked_reason=?, "
+                               "proof_level='unconfirmed' WHERE id=? AND status IN ('drafted','sending')",
                                (_utc(ctx), f"{UNCONFIRMED}: result unknown ({reason})"[:300], mid))
             ctx.db.kv_set("forms_last_submit_ts", str(time.time()))
             ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=?", (fid,))
@@ -676,7 +739,8 @@ def recover_unfinished(ctx, older_than_min: int = 10) -> int:
     rows = ctx.db.all("SELECT id, firm_id FROM messages WHERE channel='form' AND status='sending' "
                       "AND sent_at <= datetime('now', ?)", (f"-{int(older_than_min)} minutes",))
     for r in rows:
-        ctx.db.execute("UPDATE messages SET status='sent', blocked_reason=? WHERE id=? AND status='sending'",
+        ctx.db.execute("UPDATE messages SET status='sent', blocked_reason=?, proof_level='unconfirmed' "
+                       "WHERE id=? AND status='sending'",
                        (f"{UNCONFIRMED}: result unknown (the bot stopped right after the click)", r["id"]))
         ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=? "
                        "AND status IN ('verified','checking','found')", (r["firm_id"],))

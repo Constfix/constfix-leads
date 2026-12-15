@@ -1,0 +1,40 @@
+<!doctype html><html><head><title>Contact - Proof</title>
+<style>body{margin:0;font-family:sans-serif}.msg{color:#060;padding:8px}</style></head><body>
+<div style="height:1400px;background:#ddd">Big hero picture</div>
+<h2>Contact us</h2>
+<div class="contact-box" id="box">
+<form id="f" action="/submit" method="post">
+  <p><label for="n">Your name *</label><input id="n" name="your-name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="your-email" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+</form>
+</div>
+<div style="height:1400px;background:#f4f4f4">Footer <p id="foot">Opening hours</p></div>
+<div id="cookie-notice" style="position:fixed;bottom:0;left:0;right:0;height:140px;background:#333;color:#fff">
+  We use cookies to run this site. <button type="button">Settings</button></div>
+<script>
+// Each ?p= acts out what a site does after the click (tests/test_form_proof.py)
+const p = new URLSearchParams(location.search).get('p') || '';
+const f = document.getElementById('f');
+const post = (url, extra) => { const fd = new URLSearchParams(new FormData(f));
+  for (const [k, v] of Object.entries(extra || {})) fd.append(k, v);
+  return fetch(url, {method: 'POST', body: fd}); };
+const say = text => { const d = document.createElement('div'); d.className = 'msg'; d.textContent = text; f.after(d); return d; };
+const CF7 = '/wp-json/contact-form-7/v1/contact-forms/5/feedback';
+const A = {
+  cf7rest: async () => { await post(CF7 + '?st=mail_sent'); },
+  cf7rest_msg: async () => { await post(CF7 + '?st=mail_sent'); setTimeout(() => say('Thank you for your message. It has been sent.'), 150); },
+  cf7spam_thanks: async () => { await post(CF7 + '?st=spam'); say('Thank you for your message.'); },
+  cf7mailfailed: async () => { await post(CF7 + '?st=mail_failed'); },
+  elementor_no: async () => { await post('/wp-admin/admin-ajax.php?ok=0', {action: 'elementor_pro_forms_send_form'}); },
+  elementor_yes: async () => { await post('/wp-admin/admin-ajax.php?ok=1', {action: 'elementor_pro_forms_send_form'}); },
+  heartbeat_only: async () => { await post('/wp-admin/admin-ajax.php?ok=1', {action: 'heartbeat'}); },
+  broken: async () => { await post('/api/broken'); },
+  silent: async () => { await post('/api/silent'); },
+  cookie_thanks: () => { document.getElementById('cookie-notice').textContent = 'Thanks! Your cookie choice has been received.'; },
+  far_weak: () => { document.getElementById('foot').textContent = 'Planning applications received and submitted successfully.'; },
+  near_weak: () => { say('Message received.'); },
+};
+f.addEventListener('submit', async e => { e.preventDefault(); if (A[p]) await A[p](); });
+</script></body></html>

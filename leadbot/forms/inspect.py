@@ -83,6 +83,7 @@ KINDS = [  # (kind, pattern)
     ("country", r"\bcountry\b"),
     ("city", r"\btown\b|\bcity\b"),
     ("who", r"are\s+you\s+an?\b|\bi\s+am\s+an?\b|\bi'?m\s+an?\b|who\s+are\s+you|your\s+role|you\s+are\s+an?\b|"
+            r"^\s*(?:i\s+am|i'?m|you\s+are)\s*(?:\.\.\.|…|:|\*|\?|$)|"
             r"type\s+of\s+(?:customer|client|enquir\w*|contact)|\benquirer\b|customer\s+type|client\s+type|"
             r"interested\s+in\s+(?:buying|selling|letting|renting)|\brelationship\b"),
 ]
@@ -110,6 +111,14 @@ RESIDENT_FIELD = re.compile(r"\b(?:flat|apartment|unit)\s*(?:no\.?|number|#)?\b|
                             r"development\s+name|tenancy|your\s+landlord|tenant\s+(?:name|ref)", re.I)
 CAREERS = re.compile(r"careers?\b|vacanc|job\s+application|apply\s+for\s+(?:this|a|the)\s+(?:job|position|role)|"
                      r"\bcv\b|curriculum\s+vitae|r[ée]sum[ée]", re.I)
+# other forms that are the wrong place for a supplier's note (used only when a general enquiry form may exist)
+WRONG_FORM = re.compile(r"book\s+(?:a\s+|your\s+)?(?:free\s+)?(?:valuation|viewing|appraisal)|request\s+(?:a\s+)?"
+                        r"(?:free\s+)?(?:valuation|viewing|appraisal)|(?:valuation|viewing)\s+(?:request|booking)|"
+                        r"arrange\s+(?:a\s+)?viewing|instant\s+valuation|make\s+a\s+payment|pay\s+(?:your\s+)?(?:rent|"
+                        r"invoice|service\s+charge)|newsletter|subscribe\s+to", re.I)
+# a contact link / URL that leads to one of those (residents' repairs, jobs, valuations, payments...)
+WRONG_LINK = re.compile(r"report|repair|maintenance|fault|resident|tenant|leaseholder|career|vacanc|\bjobs?\b|recruit|"
+                        r"valuation|viewing|apprais|payment|\bpay\b|arrears|newsletter|subscribe|complain|emergenc", re.I)
 ROLES = [  # checked in order against label + name + id + placeholder + autocomplete
     ("email", r"e-?mail"),
     ("phone", r"phone|\btel(?:e|ephone)?\b|\btel\.|\bmob(?:ile)?\b|mobile|contact\s*(?:no|number|tel)"),
@@ -129,10 +138,12 @@ SELECT_PREF = [r"^general(?:\s+(?:enquiry|enquiries|inquiry|inquiries|question|q
                r"^other\b|\bother\b|something\s+else|not\s+listed", r"\bgeneral\b",
                r"^(?:enquiry|inquiry|question|query|contact|information|info)$", r"enquir|inquir"]
 RADIO_PREF = [r"\bgeneral\b", r"\bcontractors?\b|\bsuppliers?\b", r"^other\b|\bother\b", r"enquir|inquir", r"e-?mail"]
-# client-side choices: only when a required field offers nothing better (we are not a landlord, tenant or vendor)
-LAST_RESORT = [r"\blandlords?\b", r"\b(?:property|home)\s*owners?\b|\bowners?\b", r"\bleaseholders?\b",
-               r"\btenants?\b", r"\bapplicants?\b", r"\blettings?\b|\brent(?:al|als|ing)?\b", r"\bsales?\b",
-               r"\bbuy(?:er|ers|ing)?\b|\bpurchas", r"\bsell(?:er|ers|ing)?\b|\bvendors?\b", r"valuation"]
+# department-style choices ('Lettings', 'Sales'): only when a required field offers nothing better. Never a
+# client identity or request: we are not a resident, tenant, landlord, buyer, seller or vendor (15 Dec).
+LAST_RESORT = [r"\blettings?\b|\brent(?:al|als|ing)?\b", r"\bsales?\b"]
+CLIENT_SIDE = re.compile(r"\b(?:landlords?|tenants?|residents?|leaseholders?|(?:property|home)\s*owners?|owners?|"
+                         r"applicants?|buy(?:er|ers|ing)?|purchas\w*|sell(?:er|ers|ing)?|vendors?|valuations?|"
+                         r"viewings?)\b", re.I)
 # never: these route us somewhere wrong (repair reports, complaints, jobs, bookings, payments...)
 UNFIT = re.compile(r"report\s+(?:a\s+)?(?:repair|fault|defect|issue|problem)|repair\s+request|maintenance\s+(?:request|issue)|"
                    r"\bemergenc|\bcomplain|\bcareers?\b|\bjobs?\b|vacanc|recruit|\bpress\b|\bmedia\b|\bviewings?\b|"
@@ -214,12 +225,13 @@ def pick_choice(options: list[dict], prefs: list[str], required: bool, key: str 
     if not required:
         return None, "none"
     real = _real_options(options, key)
-    neutral = [o for o in real if not UNFIT.search(o[key]) and not any(re.search(p, o[key], re.I) for p in LAST_RESORT)]
+    neutral = [o for o in real if not UNFIT.search(o[key]) and not CLIENT_SIDE.search(o[key])
+               and not any(re.search(p, o[key], re.I) for p in LAST_RESORT)]
     if neutral:
         return neutral[0]["v"], "neutral"
     for pat in LAST_RESORT:
         for o in real:
-            if re.search(pat, o[key], re.I) and not UNFIT.search(o[key]):
+            if re.search(pat, o[key], re.I) and not UNFIT.search(o[key]) and not CLIENT_SIDE.search(o[key]):
                 return o["v"], "last_resort"
     return None, "none"
 
@@ -240,7 +252,8 @@ def pick_form(forms: list[dict]) -> dict | None:
         if "wp-comments-post" in f["action"] or f["id"] == "commentform":
             continue
         meta = " ".join((f["id"], f["cls"], f["action"], f["heading"], f["text"][:300]))
-        score = (2 if CONTACT_LINK.search(meta) else 0) - (3 if RESIDENT.search(meta) or CAREERS.search(meta) else 0)
+        score = (2 if CONTACT_LINK.search(meta) else 0) - (3 if RESIDENT.search(meta) or CAREERS.search(meta) else 0) \
+            - (2 if WRONG_FORM.search(meta) else 0)
         if score > best_score:
             best, best_score = f, score
     return best
@@ -494,17 +507,57 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
 INSPECT_BUDGET_S = 60
 
 
-def _contact_links(info: dict, here: str) -> list[str]:
+def _contact_links(info: dict, here: str, *, skip_wrong: bool = False) -> list[str]:
+    """Same-site contact / enquiry links, general ones first: a link to residents' repairs, jobs, valuations or
+    payments ('Residents: report an issue' -> /contact?type=re) goes last, or is left out with skip_wrong."""
     host = (urlparse(here).hostname or "").removeprefix("www.")
     out: list[str] = []
+    wrong: set[str] = set()
     for href, text in info["links"]:
         p = urlparse(href)
         if p.scheme not in ("http", "https") or (p.hostname or "").removeprefix("www.") != host:
             continue
         url = href.split("#")[0]
-        if url and url != here.split("#")[0] and url not in out and (CONTACT_LINK.search(p.path) or CONTACT_LINK.search(text)):
-            out.append(url)
-    return sorted(out, key=lambda u: "contact" not in urlparse(u).path.lower())[:3]
+        if url and url != here.split("#")[0] and (CONTACT_LINK.search(p.path) or CONTACT_LINK.search(text)):
+            if WRONG_LINK.search(f"{text} {p.path} {p.query}"):
+                wrong.add(url)
+            if url not in out:
+                out.append(url)
+    if skip_wrong:
+        out = [u for u in out if u not in wrong]
+    return sorted(out, key=lambda u: (u in wrong, bool(urlparse(u).query), "contact" not in urlparse(u).path.lower()))[:3]
+
+
+def wrong_form(info: dict, form: dict, notes: dict) -> str | None:
+    """Why this form is the wrong place for a supplier's note, in plain words (None = a general enquiry form)."""
+    if notes.get("resident_repair_form"):
+        return "residents' repair form"
+    if notes.get("careers"):
+        return "careers form"
+    u = urlparse(info.get("url") or "")
+    page = " ".join((info.get("h1") or "", info.get("title") or ""))
+    if RESIDENT.search(page):
+        return "residents' repair page"
+    if CAREERS.search(page):
+        return "careers page"
+    meta = " ".join((form.get("heading") or "", form.get("text", "")[:300], page, form.get("id") or "",
+                     form.get("cls") or ""))
+    if WRONG_FORM.search(meta):
+        return "valuation / viewing / payment / newsletter form"
+    if u.query and WRONG_LINK.search(re.sub(r"[-_/=&]+", " ", u.query)):
+        return "residents' / special-purpose version of the contact page"
+    return None
+
+
+def _alternatives(info: dict, url: str) -> list[str]:
+    """Other pages that may hold the general enquiry form: the same page without its ?query, then general contact
+    links."""
+    u = urlparse(url)
+    out = []
+    if u.query:
+        out.append(u._replace(query="", fragment="").geturl())
+    out += [x for x in _contact_links(info, url, skip_wrong=True) if x not in out]
+    return [x for x in out if x.split("#")[0] != url.split("#")[0]][:3]
 
 
 EMBED = re.compile(r"hsforms|hubspot|typeform|jotform|wix(?:static|forms)?|formstack|cognitoforms|wufoo|zohopublic|"
@@ -520,6 +573,8 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
     if not start:
         return {"has_form": False, "reason": "no website"}, None, []
     queue, tried, errors, loaded = [start], [], [], 0
+    fallback: str | None = None          # a wrong-purpose form (residents' repairs...) used only if nothing better
+    ident = dict(ctx.limits.get("identity", default={}) or {})
     while queue and len(tried) < 4:
         left = (deadline - time.monotonic()) if deadline else None
         if left is not None and left < 3:
@@ -559,13 +614,48 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
             if opened:
                 info, form = opened
         if form:
-            notes, plan = classify(info, form, dict(ctx.limits.get("identity", default={}) or {}))
+            info, form, toggled = _supplier_toggle(page, info, form)
+        if form:
+            notes, plan = classify(info, form, ident)
+            if toggled:
+                notes["toggle"] = toggled[:50]
+            why = wrong_form(info, form, notes)
+            if why:
+                notes["wrong_form"] = why
+                alts = [a for a in _alternatives(info, info["url"]) if a not in tried and a not in queue]
+                if alts and fallback is None and (deadline is None or deadline - time.monotonic() > 12):
+                    fallback = info["url"]          # look for the general form first; come back here if none
+                    queue = alts + queue
+                    continue
             return notes, form, plan
         if len(tried) == 1:
             queue += _contact_links(info, info["url"])
+    if fallback and (deadline is None or deadline - time.monotonic() > 6):
+        status, blocked, err = B.goto(page, fallback)
+        if not blocked and not err and status < 400:
+            info = B.analyse(page)
+            form = pick_form(info["forms"])
+            if form:
+                info, form, toggled = _supplier_toggle(page, info, form)
+            if form:
+                notes, plan = classify(info, form, ident)
+                if toggled:
+                    notes["toggle"] = toggled[:50]
+                notes["wrong_form"] = wrong_form(info, form, notes) or "wrong-purpose form"
+                return notes, form, plan
     if errors and not loaded:
         return {"has_form": False, "transient": True, "reason": f"site not loading ({errors[0]})", "pages": tried}, None, []
     return {"has_form": False, "reason": "no general enquiry form found", "pages": tried}, None, []
+
+
+def _supplier_toggle(page, info: dict, form: dict) -> tuple[dict, dict | None, str | None]:
+    """'I am...' buttons next to the form: pick 'Something else' / 'Other' / 'Supplier' and read the form again."""
+    picked = B.choose_supplier_toggle(page, form)
+    if not picked:
+        return info, form, None
+    info2 = B.analyse(page)
+    form2 = pick_form(info2["forms"])
+    return (info2, form2, picked) if form2 else (info, form, None)
 
 
 def store_notes(ctx, firm_id: int, notes: dict) -> None:
