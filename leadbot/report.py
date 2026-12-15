@@ -1037,6 +1037,13 @@ def pulse_line(ctx, a, b, problems: list[str] | None = None) -> str | None:
     if n_prob:
         line = "⚠️ " + line + "\n   " + "; ".join((problems or []) + (
             [f"{c['complaints']} complaint(s)"] if c["complaints"] else []))[:300]
+    try:                                   # supply autopilot's last run (every 15 min): ready firms, forecast, fixes
+        from .supply import pulse_line as supply_pulse
+        sl = supply_pulse(ctx)
+        if sl:
+            line += "\n   " + sl
+    except Exception:
+        pass
     return line
 
 

@@ -197,6 +197,7 @@ MODULES: dict[str, dict] = {
     "golive_check": {"pos": set(), "flags": {}},
     "checker.recheck": {"pos": set(), "flags": {"--limit": _int(1, 5000), "--refact-all": None}},
     "checker.email_cleanup": {"pos": set(), "flags": {}},
+    "supply": {"pos": set(), "flags": {"--report": None}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")

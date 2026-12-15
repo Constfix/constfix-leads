@@ -614,6 +614,12 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     off = [k for k, v in segs.items() if float((v or {}).get("weight", 0.5)) <= 0] or ["-"]
     rescore(ctx)
     factors = group_factors(ctx)
+    try:                                          # supply autopilot well behind: given-up groups back, last in line
+        from ..supply import WIDEN_FLOOR, widen_on
+        if widen_on(ctx):
+            factors = {k: (v if v > 0 else WIDEN_FLOOR) for k, v in factors.items()}
+    except Exception:
+        pass
     try:                                          # biggest / growing / taking-over agents first (agents.py)
         from . import agents
         ids += agents.discover(ctx, store, max_new, workers)
