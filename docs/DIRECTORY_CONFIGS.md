@@ -1,8 +1,8 @@
 # Directory configs and finder targeting (15 Dec 2026, agent 6)
 
 Everything here was researched from the workspace with WebSearch/WebFetch (text only: no JavaScript, no network
-panel). **Every directory below is LIVE CHECK NEEDED** and stays `enabled: False` in
-`leadbot/finder/directories.py` until checked on the server.
+panel). A directory stays `enabled: False` in `leadbot/finder/directories.py` until checked on the server. **On
+(15 Dec): `tpi` (step 21), `lca`, `fia`, `ipla` (step 22).** `tpo` is ready but off until one profile is checked.
 
 ## Live check, one command per directory
 
@@ -10,7 +10,26 @@ panel). **Every directory below is LIVE CHECK NEEDED** and stays `enabled: False
 cd /docker/constfix-leads
 docker compose exec -T leadbot python -m leadbot.tools.dircheck "<listing url>"                 # suggests selectors
 docker compose exec -T leadbot python -m leadbot.tools.dircheck "<listing url>" "<cards>" "<card_name>"  # shows name -> website
+docker compose exec -T leadbot python -m leadbot.tools.dircheck --links "<url>"      # same-site links (filter IDs, profiles)
+docker compose exec -T leadbot python -m leadbot.tools.dircheck --options "<url>"    # <select> option values (FIA filter IDs)
+docker compose exec -T leadbot python -m leadbot.tools.dircheck --profile <config> "<profile url>"  # name, website, postcode,
+                                                                                     # company no, kept or why not
+docker compose exec -T leadbot python -m leadbot.tools.dircheck --xhr "<url>" ["<input selector>" "<text>"]
+                                                     # headless browser: the XHR/fetch calls a JavaScript search makes
 ```
+
+Not yet run, in this order:
+1. `dircheck --profile tpo "https://www.tpos.co.uk/business-search/springbok-properties-ltd/"`: expect name
+   "Springbok Properties Ltd", website springbokproperties.co.uk, postcode M32 0RS, company_no 09045757, and
+   "dropped: profile_keep filter" (sales only; Manchester). The four fields are what to confirm. If `<main>` is
+   missing, the whole page is used instead. If they're right: `directories.enable(ctx, "tpo")`.
+2. `dircheck --options "https://www.fia.uk.com/membership/member-directory.html"`: the regions /
+   businessCategories IDs. With "London & South East" and "Fire Risk Assessment" set in the `fia` start URLs,
+   about 9 pages replace the 145 unfiltered ones (the card text filter stays as a safety net).
+3. `dircheck --profile lca "https://www.legionellacontrolassociation.co.uk/company/3activelimited/"` and
+   `dircheck --profile ipla "https://lossassessors.org/members/harris-balcombe-llp/"`: confirm the profile parsing.
+4. `dircheck --xhr "https://safeagents.co.uk/find-an-agent/" "<location input selector>" London`: the safeagent
+   search endpoint (A4).
 
 `leadbot/tools/dircheck.py` is read-only. It fetches through PoliteFetcher (robots.txt, honest user agent,
 per-host delay), finds the element that repeats once per external website link, prints the text inside the first
@@ -61,16 +80,37 @@ card, and shows the next-page link. Once the output looks right:
 - **Filters seen, parameter names unknown:** "Consider smaller blocks", "Act in Right to Manage situations",
   "Consider collective enfranchisement work", etc. Not needed.
 
-### A2. TPO find-a-member: **MAYBE (needs the XHR endpoint)**
+### A2. TPO: **GOOD via sitemap + profile pages (config `tpo`, off until `dircheck --profile tpo`)**
+Endpoint research (15 Dec, agent 6):
+- The search (`/business-search/`, formerly `/find-a-member`) is JavaScript. The WordPress REST index
+  (`/wp-json/`) has **no businesses route**. Its namespaces are oembed, jwt-auth, redirection, simple-history,
+  yoast, duplicate-post, wp-mail-smtp, wp/v2, site-health, block-editor and abilities. Under wp/v2 the only TPO
+  route is the `business-sector` / `sectors` taxonomy. So there is no public JSON endpoint to call, and we
+  don't guess admin-ajax actions.
+- **Every member has a server-rendered profile `/business-search/<slug>/`.** Seen 15 Dec on
+  springbok-properties-ltd: registered name, **company number** (09045757), address with postcode, **website
+  link** (text = the URL), phone, email, sectors (e.g. "Residential Sales, Commercial Sales"), and "This business
+  is registered with our service".
+- **The Yoast sitemaps list every profile**: `businesses-sitemap.xml`, `businesses-sitemap2.xml` …
+  `businesses-sitemap39.xml`, about 1,000 URLs each (about 39k). Newest is last (sitemap39 lastmod 15 Dec), so the
+  config crawls 39 → 1, newest members first. robots.txt: `Allow: /`.
+- About 39k profiles is far too many to fetch (300 directory pages/day). Prefilter on the slug: keep only slugs
+  naming a London borough, a town within about an hour (tunables `areas`) or a London district
+  (`LONDON_PLACES`: wimbledon, clapham, …). Many slugs carry a place (`open-house-kingston-upon-thames`,
+  `ewemove-guildford`, `london-block-management-ltd`). Then the profile must show lettings / leasehold (block) /
+  property management in `<main>`, and its postcode must be in our areas.
+- The company number goes to `store.add(company_no=…)`: dedupe, plus the checker's corporate check (PECR).
+- Slugs without a place are skipped: a coverage trade-off for a high hit rate. Widen later only if the yield
+  is good.
+
+Earlier notes:
 - `https://www.tpos.co.uk/find-a-member`: the results area says "Search results will appear here" and is filled by
   JavaScript. The page's design system shows a card format of: trading name, address, **"Company name and number:
   … Limited 09876543"**, and "Status: Full Member". That would be a free PECR corporate check.
 - **robots.txt:** `Allow: /` for general crawlers. AI-training bots (GPTBot, ClaudeBot, CCBot…) are disallowed. We
   are a lookup crawler (ConstFixLeadBot), not a trainer. Content-Signal: search=yes, ai-train=no.
 - **Size:** 38,880 members (CTSI Approved Code page), sales and lettings, many of them sole traders.
-- **Live check:** in a real browser, search a town and note the request in the network panel (probably a WordPress
-  `/wp-json/...` route or `admin-ajax.php`), its parameters and its JSON fields. Then either set `render: True` with
-  the right URL and `cards`, or ask agent 3 for a small JSON adapter. Until then it stays off.
+- (Superseded: the sitemap + profile route above needs no JSON endpoint.)
 
 ### A3. Propertymark find-an-expert: **NO for location search; MAYBE only via an allowed endpoint**
 - `https://www.propertymark.co.uk/find-an-expert.html`: "Displaying 12,952 result(s)". The first 12 cards are in the
@@ -90,7 +130,18 @@ card, and shows the next-page link. Once the output looks right:
 - `https://safeagents.co.uk/find-an-agent`: fields are "Your location", "Search radius" (10/25/50/100/200/500 mi),
   "Results" (25/50/75/100) and "Schemes" (Any / Client Money Protection). The results load with JavaScript and
   parameter names aren't visible.
-- The old `nals` config was replaced by `safeagent` (a guessed URL, disabled). Live check as for TPO.
+- The old `nals` config was replaced by `safeagent` (a guessed URL, disabled).
+- **Endpoint research (15 Dec, agent 6): not findable from here.**
+  - The sitemap index has only post, page, goods, category, post_tag, goods_category and author sitemaps. There
+    is no agents/firms sitemap and no indexed agent profile pages.
+  - `/wp-json/` refuses outside callers.
+  - robots.txt: `Allow: /` for general bots (AI-training bots blocked; Content-Signal search=yes,
+    ai-train=no).
+  - The search probably calls the MySafeagent portal or a third-party API.
+  - **Live check:** `dircheck --xhr "https://safeagents.co.uk/find-an-agent/" "<location input selector>"
+    London` lists the calls the page makes.
+  - If one is a plain GET returning JSON with firm name + website, and robots.txt on that host allows it, a
+    "json" fetch mode is about 40 lines (GET with params, paging, field paths). Otherwise safeagent stays off.
 
 ### A5. RICS firm finder: **NO**
 - Location pages `https://www.ricsfirms.com/search/<Town>_<id>/` (e.g. London_25837, Croydon_135, Guildford_188)
@@ -249,9 +300,9 @@ segment-specific openers above are suggestions for the writer's owner.
 
 | Register | Verdict | URL / pattern | Shape | Fields | Notes |
 |---|---|---|---|---|---|
-| **Legionella Control Association** | **GOOD** (config `lca`, off until live-checked) | `legionellacontrolassociation.co.uk/directory/` → profiles `/company/<slug>/` (old domain legionellacontrol.org.uk redirects; old `/search/?r=5&p=N` region pages are gone) | one alphabetical page, static links | name; profile: address, email, website (to confirm) | Water-hygiene assessors flag plumbing work. Filters (region, category "Legionella Risk Assessment Services") exist; parameter names not visible yet |
-| **Fire Industry Association** | **GOOD** (config `fia`, needs filter IDs) | `fia.uk.com/membership/member-directory.html`; more via `/memberDirectory/loadMore/?q=&regions=&businessCategories=&servicesProvided=&page=N` | static HTML fragment, 10 cards a page | name, regions, services, accreditations (e.g. BAFE SP205), address, phone, Cloudflare email, sometimes "Visit Website" | 1,428 members, **88 Fire Risk Assessment**, 460 London & South East. Most members are alarm/extinguisher firms. robots.txt allows it. Run `dircheck --links` to read the IDs |
-| **Institute of Public Loss Assessors** | **GOOD** (config `ipla`, off) | `lossassessors.org/member-directory/` (+ members sitemap) | WordPress; probably static profile links | profile: credentials, contact details, specialisms | robots.txt allows (blocks /search/, /tag/…). Filters: claim type (Escape of Water, Fire, Flood…) × location (London, Home Counties, S.E.) |
+| **Legionella Control Association** | **GOOD: ON** (config `lca`, live-checked step 22) | `www.legionellacontrolassociation.co.uk/directory/` → profiles `/company/<slug>/` | one alphabetical page, static links | profile: h1 name, address + postcode, phone, Cloudflare email, website link (text = URL), services, "Regions covered" | Many members are chemical / cooling-tower / lab firms. Name keep: consult, compliance, risk, safety, assess, hygiene, environmental, legionella, water management, survey, health. Name skip: chemical, cooling, heating, laborator(y), labs, analytical, utilities, boiler, pumps, filtration, manufacturing, distribution, supplies, cleaning. Profile must list London / South East / Eastern Region. Postcode from the profile |
+| **Fire Industry Association** | **GOOD: ON** (config `fia`, step 22; filter IDs still to read) | `/memberDirectory/loadMore/?q=&regions=&businessCategories=&servicesProvided=&page=1..145` (unfiltered until the IDs are known) | HTML fragment, 10 cards a page, each a `<h3>` name with no stable class names (cards found by heading) | name, regions, services, accreditations (e.g. BAFE SP205), address, phone, "Email us", sometimes "Visit Website" | Card text must show a region (London & South East / South East / East of England / UK Wide) **and** a risk-assessment sign (SP205, "risk assess", consultancy). Postcode must be in our areas when shown. Filter IDs are `<select>` option values: `dircheck --options` |
+| **Institute of Public Loss Assessors** | **GOOD: ON** (config `ipla`, step 22) | `lossassessors.org/member-directory/` → `/members/<slug>/?utm_source=directory` (utm stripped) | WordPress, static profile links | profile: h1 name, claim types, named assessors. **No firm website, phone or address**: enquiries go via the IPLA helpline (seen on Morgan Clark and Harris Balcombe LLP) | The website comes from the free name → domain guess (`guess.guess_website`; the homepage must name the firm), else nothing is stored. Feefo and the web designer's footer links are ignored |
 | ATaC (asbestos testing & consultancy) | MAYBE (config `atac`, off) | `atac.org.uk/asbestos-industry-directory/asbestos-testing-consultancy-specialist-<county>` | static county pages | name, address, email; website only on some "More about us" pages | About 70 firms nationally, so small. robots.txt allows (blocks only /umbraco/, /bin/) |
 | BAFE SP205 register | MAYBE | `bafe.my.salesforce-sites.com/wb/wbCompanySearch` | Salesforce Visualforce form (postbacks) | name, BAFE reg no, region, service | 311 SP205 organisations nationally (24 Nov 2026). The crawler can't drive a postback form; FIA entries already show SP205 |
 | FPA member directory | MAYBE (low) | `thefpa.co.uk/membership/member-directory?page=N` | paginated, 516 results | name + industry only, no website | Names only, so they'd need the website finder. Mixed (individuals, housing associations, contractors) |
@@ -267,5 +318,11 @@ segment-specific openers above are suggestions for the writer's owner.
 | CILA | NO | – | – | – | No public firm directory ("contact info@cila.co.uk to verify membership") |
 | RICS firms | NO | (A5) | – | – | – |
 
-Live check order: `fia` (`dircheck --links` for the IDs, then `dircheck` on a loadMore page for the card selector),
-then `lca` and `ipla` (`dircheck --links` on the listing, then `dircheck` on one profile page), then `atac`.
+Live check status: `fia`, `lca` and `ipla` listings checked (step 22) and on. Still to run: `dircheck --options`
+for the FIA IDs, `dircheck --profile` on one LCA and one IPLA profile, then `atac`.
+
+Crawler behaviour that matters for these registers (15 Dec):
+- **Seen profiles.** A profile fetched in the last 60 days is not fetched again (`SEEN_DAYS`).
+- **Resuming.** A listing cut short by the page cap (30 a run) or by max_new is resumed next run. The 14-day
+  cooldown only starts once the listing has been read to the end. Before this, LCA's single alphabetical page
+  would have given about 29 profiles every 14 days.
