@@ -1,0 +1,72 @@
+== diag 20261216-a6-operators at 2026-12-15T22:50:16Z (server time UTC) ==
+
+$ sql: SELECT f.segment, COUNT(DISTINCT m.id) tried, SUM(m.status='sent') sent, SUM(m.status='failed') failed, SUM(m.status='blocked') blocked, SUM(COALESCE(m.proof_level,'')='server') server_ok, SUM(COALESCE(m.proof_level,'')='email') ack FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at>=date('now','-2 days') GROUP BY f.segment ORDER BY tried DESC
+segment	tried	sent	failed	blocked	server_ok	ack
+core	266	155	69	31	57	9
+finders	55	35	16	3	11	3
+operators	35	22	8	5	14	0
+event_driven	7	4	2	1	1	1
+(4 row(s))
+
+$ sql: SELECT substr(COALESCE(f.firm_type,''),1,36) ft, COUNT(DISTINCT m.id) tried, SUM(m.status='sent') sent, SUM(m.status='failed') failed, SUM(COALESCE(m.proof_level,'') IN ('server','email')) strong_ok FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at>=date('now','-2 days') GROUP BY ft HAVING tried>=4 ORDER BY tried DESC LIMIT 25
+ft	tried	sent	failed	strong_ok
+letting agent that manages property	128	77	33	30
+property management firm	101	58	26	28
+building surveyor	27	21	4	8
+serviced accommodation operator	21	14	4	8
+housing association	19	13	4	7
+block manager	14	6	5	1
+fire risk assessor	11	6	4	2
+health and safety consultant	6	1	5	1
+care home	6	3	2	3
+restoration firm	4	3	0	2
+HMO manager	4	2	2	2
+(11 row(s))
+
+$ sql: SELECT f.segment, COUNT(DISTINCT r.firm_id) firms_replied, SUM(r.category NOT IN ('autoack','auto','newsletter','bounce','ooo')) human FROM replies r JOIN firms f ON f.id=r.firm_id WHERE r.received_at>=date('now','-7 days') GROUP BY f.segment
+segment	firms_replied	human
+core	14	4
+event_driven	1	0
+finders	3	0
+(3 row(s))
+
+$ sql: SELECT f.name, f.domain, f.firm_type, m.status, substr(COALESCE(m.proof_text,m.blocked_reason,''),1,80) why FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND f.segment='operators' AND m.created_at>=date('now','-2 days') ORDER BY m.id DESC LIMIT 40
+name	domain	firm_type	status	why
+DS BRIDGE LTD	dsbridge.uk	serviced accommodation operator	sent	Thank You
+LMV Properties	lmvproperty.co.uk	serviced accommodation operator	blocked	multi-step form: never reached a message box
+LEAWAY SERVICES LTD	leawayservices.com	serviced accommodation operator	sent	
+KEY STANDARD PROPERTY LTD	keystandardproperty.co.uk	serviced accommodation operator	sent	Thank you — your enquiry has been sent. We will be in touch shortly.
+P & W Water Hygiene Ltd	pwwaterhygieneltd.co.uk	care home	sent	Thank you for your message. It has been sent.
+PRIME ZONE ESTATES LTD	primezoneestates.co.uk	serviced accommodation operator	failed	no confirmation and the form is unchanged
+Augustinian Care - St George's Park	stgeorgespark.co.uk	care home	failed	error or validation message: 'Contact Us Sorry, but you have not yet filled in a
+CITY CARERS LTD	citycarers.com	care home	blocked	not sent: Error: Locator.check: Clicking the checkbox did not change its state
+C
+MASTER COHOST LTD	mastercohost.com	serviced accommodation operator	sent	Thank you, that is with us
+AZZURRA HOMES LTD	azzurrahomes.uk	co-living operator	sent	sent_unconfirmed: the site's server took it (the site took the form (HTTP 200)) 
+DATUM FIRE SYSTEMS LTD	datumfire.co.uk	care home	failed	no confirmation and the form is unchanged
+TUX ESTATES LTD	tuxestates.com	HMO manager	failed	no confirmation and the form is unchanged
+MAYFAIR GRAND RESIDENCES LTD	mayfairgrandresidences.com	serviced accommodation operator	sent	Thank you. Your note has reached us and we will reply soon.
+PULAT LTD	pulat.co.uk	serviced accommodation operator	failed	no confirmation and the form is unchanged
+YOUR APARTMENT NORTH LONDON LTD	yourapartment.co.uk	serviced accommodation operator	sent	Thank You For Contacting Us
+EXPAND STAYS LTD	expandstays.com	serviced accommodation operator	failed	error or validation message: 'We could not submit your enquiry just now. Please 
+THE AMBITIOUS HOMES LTD	ambitioushomes.co.uk	care home	sent	Thanks for contacting us! We will be in touch with you shortly.
+REXSTONE LTD	rexstone.com	serviced accommodation operator	sent	Message: Hello, I\’m Ray from ConstFix Ltd, a London repairs and maintenance con
+ECO PROFESSIONALS LIMITED	ecoprofessionals.co.uk	serviced accommodation operator	failed	the site's own email is broken – they never got it (Contact Form 7: mail_failed)
+DREAM SERVICED STAYS LTD	dreamservicedstays.com	serviced accommodation operator	sent	Your submission was successful.
+NOBLE PRESTIGE APARTMENTS LTD	nobleprestigeapartments.co.uk	serviced accommodation operator	sent	Thank you for your message. It has been sent.
+MAYFAIR LIVING COLLECTION LIMITED	mayfairlivingcollection.co.uk	serviced accommodation operator	blocked	not sent: TimeoutError: Locator.select_option: Timeout 15000ms exceeded.
+Call lo
+TULIP REAL ESTATE LONDON LTD	tuliprealestate.co.uk	HMO manager	failed	the site said no (Elementor: 'Your submission failed because of a server error. 
+HUGS PROPERTY SERVICES LTD	hugsproperty.co.uk	PBSA operator	sent	Thank you for your message. It has been sent.
+HOME OF HMOS LTD	homeofhmos.co.uk	HMO manager	sent	Your submission was successful.
+ODYSSEY STAYS LTD	odysseystays.co.uk	serviced accommodation operator	sent	Thanks for getting in touch — we'll reply as soon as we can.
+FEAT FACTORY LTD	featfactory.com	PBSA operator	sent	Thank you
+A2B LIVING LTD	a2bliving.co.uk	serviced accommodation operator	sent	Thank you for your message! We'll get back to you soon.
+YOURSTAYINN LTD	yourstayinn.com	serviced accommodation operator	sent	Thank you. We have your enquiry.
+O'SHEA ESTATES LIMITED	osheaestates.co.uk	care home	sent	Enquiry received — thank you.
+QUAYSTAYS LTD	quaystays.co.uk	serviced accommodation operator	blocked	multi-step form: never reached a message box
+PRIME LIVING RESIDENTIAL LTD	primelivingresidential.com	serviced accommodation operator	sent	Thanks for contacting us! We will be in touch with you shortly.
+ESTATEMINDERS LTD	estateminders.co.uk	serviced accommodation operator	sent	sent_unconfirmed: form disappeared, no confirmation and no error
+HMO FUTURE SOLUTIONS LTD	hmofuturesolutions.co.uk	HMO manager	sent	
+Short Term Accommodation	short-term-accommodation.com	serviced accommodation management	blocked	superseded: re-checked after quality fixes
+(35 row(s))
