@@ -313,6 +313,11 @@ def job_hygiene(ctx):
         quarantine_glued(ctx)
     except Exception as e:
         log.warning("quarantine_glued failed: %s", type(e).__name__)
+    try:
+        from .checker.rescue import startup as rescue_daily      # agent 13 re-run: next daily batch, if any left
+        rescue_daily(ctx)
+    except Exception as e:
+        log.warning("rescue daily batch failed: %s", type(e).__name__)
 
 
 def job_deliverability(ctx):

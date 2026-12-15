@@ -19,6 +19,7 @@ Safe by design:
 from __future__ import annotations
 
 import argparse
+from datetime import date
 import json
 
 from . import fixflags, legal, rules
@@ -57,10 +58,12 @@ def candidates(ctx, days: int = 7) -> list[dict]:
 def requeue(ctx, days: int = 7, apply: bool = False, limit: int | None = None) -> dict:
     """Counts per kind; with apply=True the firms go back to 'found' (the checker picks them up)."""
     cands = candidates(ctx, days)
-    todo = [c for c in cands if not c["done"]][: limit if limit is not None else None]
+    todo = sorted((c for c in cands if not c["done"]), key=lambda c: c["kind"] != "fact")   # no-fact first: cheap
+    left = max(0, len(todo) - limit) if limit is not None else 0
+    todo = todo[: limit if limit is not None else None]
     out = {"days": days, "apply": apply, "fact": sum(c["kind"] == "fact" for c in todo),
            "pecr": sum(c["kind"] == "pecr" for c in todo), "already_done": sum(c["done"] for c in cands),
-           "requeued": 0, "sample": [f"{c['kind']}: {c['name']} ({c['domain']}) - {c['reject_reason']}"
+           "requeued": 0, "left": left, "sample": [f"{c['kind']}: {c['name']} ({c['domain']}) - {c['reject_reason']}"
                                      for c in todo[:10]]}
     if not apply:
         return out
@@ -80,12 +83,27 @@ def requeue(ctx, days: int = 7, apply: bool = False, limit: int | None = None) -
     return out
 
 
+DAILY_LIMIT = 2500     # 15 Dec: a week of rejects can be ~17,000 firms - a trickle keeps the checker (and Fixflo /
+                       # fresh firms) moving instead of one huge backlog
+
+
 def startup(ctx) -> dict | None:
-    """Once per RESCUE_VERSION, when the bot starts after a release: the --apply run over the last 7 days."""
+    """Per RESCUE_VERSION, once a day (bot start + the nightly job): up to DAILY_LIMIT of the 7 days before the first run's no-fact /
+    PECR rejects back to the checker, no-fact first, until none are left for this version."""
     if ctx.db.kv_get(KV_VERSION) == RESCUE_VERSION:
         return None
-    res = requeue(ctx, days=7, apply=True)
-    ctx.db.kv_set(KV_VERSION, RESCUE_VERSION)
+    day_key = f"rescue_day:{RESCUE_VERSION}"
+    today = ctx.now().date().isoformat()
+    if ctx.db.kv_get(day_key) == today:
+        return None
+    start_key = f"rescue_start:{RESCUE_VERSION}"          # the 7-day window is anchored at the first run, so a
+    start = ctx.db.kv_get(start_key) or today              # multi-day trickle still covers that week's rejects
+    ctx.db.kv_set(start_key, start)
+    days = 7 + (ctx.now().date() - date.fromisoformat(start)).days
+    res = requeue(ctx, days=days, apply=True, limit=DAILY_LIMIT)
+    ctx.db.kv_set(day_key, today)
+    if not res["left"]:
+        ctx.db.kv_set(KV_VERSION, RESCUE_VERSION)
     return res
 
 

@@ -97,3 +97,22 @@ def test_cli_dry_run(ctx, firms, capsys):
     out = capsys.readouterr().out
     assert '"fact": 1' in out and "dry run" in out
     assert status(ctx, firms["fact"]) == "rejected"
+
+
+def test_startup_trickles_daily_no_fact_first(ctx, firms, monkeypatch):
+    """15 Dec: a week of rejects can be ~17,000 firms - at most DAILY_LIMIT a day, no-fact firms first, and the
+    version is only finished when nothing is left."""
+    import datetime as dt
+    monkeypatch.setattr(rescue, "DAILY_LIMIT", 2)
+    day = [dt.datetime(2026, 12, 16, 3, 0)]
+    monkeypatch.setattr(ctx, "now", lambda: day[0], raising=False)
+    first = rescue.startup(ctx)
+    assert first["requeued"] == 2 and first["fact"] == 1 and first["pecr"] == 1 and first["left"] == 1
+    assert ctx.db.kv_get(rescue.KV_VERSION) != rescue.RESCUE_VERSION
+    assert rescue.startup(ctx) is None                                    # same day (restart / nightly): nothing
+    day[0] = dt.datetime(2026, 12, 17, 2, 30)
+    second = rescue.startup(ctx)
+    assert second["requeued"] == 1 and second["pecr"] == 1 and second["left"] == 0
+    assert ctx.db.kv_get(rescue.KV_VERSION) == rescue.RESCUE_VERSION
+    day[0] = dt.datetime(2026, 12, 18, 2, 30)
+    assert rescue.startup(ctx) is None
