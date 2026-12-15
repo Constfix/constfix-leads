@@ -13,9 +13,23 @@ from urllib.parse import urlparse
 from . import browser as B
 
 CONTACT_LINK = re.compile(r"contact|enquir|inquir|get[\s_-]?in[\s_-]?touch", re.I)
-CAPTCHA_SRC = re.compile(r"recaptcha|hcaptcha|turnstile|friendly-?captcha|mtcaptcha|funcaptcha|arkoselabs|geetest|captcha", re.I)
-QUIZ = re.compile(r"captcha|anti[\s-]?spam\s+question|are\s+you\s+(?:a\s+)?human|not\s+a\s+robot|security\s+(?:question|code)|"
-                  r"what\s+is\s+\d+\s*(?:\+|-|x|×|plus|minus|times)\s*\d+", re.I)
+# Any CAPTCHA or bot check (Ray, 15 Dec: we only use forms WITHOUT one; never try to pass one): reCAPTCHA v2/v3/
+# invisible/Enterprise, hCaptcha, Cloudflare Turnstile, Friendly Captcha, MTCaptcha, Arkose/FunCaptcha, GeeTest,
+# DataDome/PerimeterX challenges, plugin captchas, and maths / "are you human" questions.
+CAPTCHA_SRC = re.compile(r"recaptcha|hcaptcha|turnstile|friendly-?captcha|friendly-?challenge|frc-captcha|mtcaptcha|"
+                         r"funcaptcha|arkoselabs|arkose|geetest|captcha-delivery|perimeterx|px-captcha|captcha", re.I)
+_W = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+QUIZ = re.compile(r"captcha|anti[\s-]?spam|spam\s+(?:check|question|protection)|are\s+you\s+(?:a\s+)?human|"
+                  r"not\s+a\s+(?:ro)?bot|prove\s+you(?:'re|\s+are)\s+(?:a\s+)?human|human\s+(?:check|verification)|"
+                  r"security\s+(?:question|code|check)|verification\s+code|enter\s+the\s+(?:code|characters|letters)|"
+                  r"type\s+the\s+(?:code|characters|letters|word)|"
+                  # maths: '3 + 4 =', 'what is 7 x 2?', 'five plus two' - small numbers only, so phone numbers
+                  # like '020-7946-0000' never match
+                  r"\b\d{1,2}\s*(?:\+|×|\*|plus|minus|times)\s*\d{1,2}\b|"
+                  r"\b\d{1,2}\s*(?:-|−|x)\s*\d{1,2}\s*(?:=|\?)|"
+                  rf"\b(?:{_W}|\d{{1,2}})\s+(?:plus|minus|times|multiplied\s+by|added\s+to)\s+(?:{_W}|\d{{1,2}})\b|"
+                  rf"(?:what\s+is|how\s+much\s+is|solve|calculate)\s+(?:{_W}|\d{{1,2}})\s*(?:-|−|x)\s*(?:{_W}|\d{{1,2}})\b|"
+                  rf"sum\s+of\s+(?:{_W}|\d{{1,2}})\s+and\s+(?:{_W}|\d{{1,2}})", re.I)
 MARKETING = re.compile(r"marketing|newsletter|mailing\s+list|subscribe|promotion|special\s+offers|offers\s+and|"
                        r"keep\s+me\s+(?:informed|updated|posted)|latest\s+news|news\s+and\s+updates|hear\s+about|third[\s-]part", re.I)
 PRIVACY = re.compile(r"privacy|terms|consent|gdpr|data\s+protection|i\s+agree|i\s+accept|agree\s+to|policy|"
@@ -197,6 +211,8 @@ def _contact_links(info: dict, here: str) -> list[str]:
     return sorted(out, key=lambda u: "contact" not in urlparse(u).path.lower())[:3]
 
 
+EMBED = re.compile(r"hsforms|hubspot|typeform|jotform|wix(?:static|forms)?|formstack|cognitoforms|wufoo|zohopublic|"
+                   r"forms\.zoho|paperform|tally\.so|123formbuilder|formsite|gravityforms|ninja-forms|mailchimp", re.I)
 TRANSIENT_STATUS = (429, 500, 502, 503, 504, 520, 521, 522, 523, 524)
 
 
@@ -233,6 +249,11 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
         loaded += 1
         info = B.analyse(page)
         form = pick_form(info["forms"])
+        if not form and EMBED.search(" ".join(info["scripts"] + info["iframes"])) and \
+                (deadline is None or deadline - time.monotonic() > 8):
+            page.wait_for_timeout(3000)            # embedded form still rendering: decide in the browser
+            info = B.analyse(page)
+            form = pick_form(info["forms"])
         if form:
             notes, plan = classify(info, form, dict(ctx.limits.get("identity", default={}) or {}))
             return notes, form, plan
