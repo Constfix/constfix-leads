@@ -168,6 +168,53 @@ def report(ctx) -> str:
                 L.append(f"    skipped groups (under {DEAD_RATE:.0%} after {DEAD_ROWS} lookups): " + ", ".join(dead))
         except Exception:
             pass
+    try:
+        cs = json.loads(db.kv_get("guess_cache_stats", "") or "{}")
+        looked, cached = cs.get("dns_looked", 0), cs.get("dns_cached", 0)
+        if looked or cached:
+            from .ch_bulk import BULK_WORKERS
+            L.append(f"  website finder: {BULK_WORKERS}+ lookups side by side (24 while topping up); DNS answers from "
+                     f"cache {cached}/{looked + cached} = {cached / (looked + cached):.0%}; dead domains skipped "
+                     f"{cs.get('dead_skipped', 0)} (since deploy)")
+    except Exception:
+        pass
+
+    # ---- managing agents, takeovers, new companies, contract winners (agent 8's ideas, built 15 Dec)
+    try:
+        from . import agents
+        agents.ensure_table(ctx)
+        a = db.one("SELECT COUNT(*) n, SUM(blocks >= 2) big, SUM(state='done') done, SUM(firm_id IS NOT NULL) firms, "
+                   "SUM(gained > 0) took, SUM(new_blocks > 0) growing, SUM(state='new' AND (blocks >= 2 OR "
+                   "new_blocks > 0 OR gained > 0)) todo FROM ch_agents")
+        if a and a["n"]:
+            L.append(f"Managing agents (block companies care of them): {a['n']} agents, {a['big'] or 0} with 2+ blocks, "
+                     f"{a['growing'] or 0} with new blocks (120 d), {a['took'] or 0} took over blocks (60 d); "
+                     f"looked up {a['done'] or 0}, in firms {a['firms'] or 0}, still to look up {a['todo'] or 0}")
+            L.append("  top: " + "; ".join(
+                f"{r['label'][:40]} {r['blocks']} blocks" + (f", +{r['new_blocks']} new" if r["new_blocks"] else "")
+                + (f", took over {r['gained']}" if r["gained"] else "") + (" [in firms]" if r["firm_id"] else "")
+                for r in agents.top(ctx, 5)))
+            for r in db.all("SELECT label, gained_names FROM ch_agents WHERE gained > 0 ORDER BY gained_on DESC LIMIT 3"):
+                for blk, frm, on in json.loads(r["gained_names"] or "[]")[:1]:
+                    L.append(f"  takeover {on}: {r['label'][:40]} took over {blk[:40]}"
+                             + (f" from {frm[:40]}" if frm else ""))
+        else:
+            L.append("Managing agents: none counted yet (bulk file not loaded, or no block companies)")
+    except Exception as e:
+        L.append(f"Managing agents: could not work out ({type(e).__name__}: {e})")
+    nc = json.loads(db.kv_get("new_companies_last", "") or "{}")
+    L.append("New companies (Companies House, last 3 days): "
+             + (f"last run {_ago(ctx, nc.get('at'))}: {nc.get('seen', 0)} seen, {nc.get('queued', 0)} queued "
+                f"({nc.get('blocks', 0)} block companies)" if nc else "not run yet (needs the Companies House key)"))
+    aw = json.loads(db.kv_get("awards_last", "") or "{}")
+    try:
+        total = db.scalar("SELECT COUNT(*) FROM award_winners", default=0)
+    except Exception:
+        total = 0
+    L.append("Contract winners (award notices): "
+             + (f"last run {_ago(ctx, aw.get('at'))}: {aw.get('releases', 0)} notices, {aw.get('winners', 0)} "
+                f"winners, {aw.get('new', 0)} new, {aw.get('firms', 0)} added to firms; {total} winners kept"
+                if aw else "not run yet (daily 07:40)"))
     pc = db.one("SELECT data FROM events WHERE type='precheck_run' ORDER BY id DESC LIMIT 1")
     if pc:
         L.append(f"Contact-page pre-check (last run): {json.loads(pc['data'])}")

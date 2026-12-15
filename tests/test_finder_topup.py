@@ -43,11 +43,14 @@ def test_discovery_tops_up_at_once_when_checker_queue_is_short(ctx, monkeypatch)
     ctx.db.kv_set("job_last:discovery", (at(10) - timedelta(minutes=1)).isoformat())
     assert not disc.due(ctx)                                         # at most every 2 minutes
     ctx.db.kv_set("job_last:discovery", (at(10) - timedelta(minutes=3)).isoformat())
-    ctx.now = lambda: at(21)
-    assert pipeline.topup_need(ctx) == 0                             # outside 06:30-19:00
-    ctx.db.kv_set("job_last:discovery", (at(21) - timedelta(minutes=3)).isoformat())
-    assert not disc.due(ctx)                                         # night: the normal 20 minutes
+    ctx.now = lambda: at(3)
+    ctx.db.kv_set("job_last:discovery", (at(3) - timedelta(minutes=3)).isoformat())
+    assert pipeline.topup_need(ctx) > 0 and disc.due(ctx)          # forms run 24/7: so does the top-up
+    ctx.tunables.set(["finder", "topup_hours"], "06:30-19:00", "test")
+    assert pipeline.topup_need(ctx) == 0 and not disc.due(ctx)       # hours still tunable
+    ctx.tunables.set(["finder", "topup_hours"], "00:00-24:00", "test")
     ctx.now = lambda: at(10)
+    ctx.db.kv_set("job_last:discovery", (at(10) - timedelta(minutes=3)).isoformat())
     add_firms(ctx, 300)
     assert pipeline.topup_need(ctx) == 0 and not disc.due(ctx)       # enough waiting
     ctx.tunables.set(["finder", "topup_queue"], 500, "test")

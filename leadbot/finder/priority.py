@@ -15,6 +15,7 @@ A homepage that already loads a CAPTCHA goes to the back; estate-agency platform
 from __future__ import annotations
 
 import json
+import math
 from datetime import timedelta
 
 SOURCE_BASE = {"forms_used": 0.9, "osm": 0.45, "directory": 0.4, "ch_bulk": 0.35, "companies_house": 0.35, "brave": 0.3,
@@ -82,6 +83,16 @@ def found_priority(ctx, source: str | None, segment: str | None, hints: dict | N
         base -= 0.15                  # estate-agency platform sites: forms often CAPTCHA'd or portal-only
     if h.get("young"):
         base += 0.05                  # incorporated in the last 3 years: more open to a new contractor
+    if h.get("blocks"):               # managing agent: block companies registered care of it (agents.py)
+        base += min(0.15, 0.05 * math.log2(1 + int(h["blocks"])))
+    if h.get("new_blocks"):
+        base += 0.05                  # taking on new blocks now
+    if h.get("takeover"):
+        base += 0.2                   # just took over a block from another agent: needs contractors now
+    if h.get("new_company"):
+        base += 0.05                  # incorporated in the last few days (new_companies.py)
+    if h.get("award"):
+        base += 0.1                   # just won a repairs contract (awards.py)
     seg_w = 0.5
     if segment:
         seg_w = float((ctx.tunables.get("segments", segment, default={}) or {}).get("weight", 0.5))
