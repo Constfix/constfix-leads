@@ -144,7 +144,7 @@ def pro_labels(ctx) -> list[str]:
 FORM_SUBJECT_DEFAULT = "Repairs and maintenance contractor"
 FORM_SUBJECTS = {"fs-1": FORM_SUBJECT_DEFAULT,
                  "fs-2": "Repairs contractor available over Christmas and New Year",
-                 "fs-3": "24/7 repairs contractor, same price every day"}
+                 "fs-3": "Round-the-clock repairs and maintenance contractor"}   # lead 03:08: no fees; no "24/7" (WAF)
 FS_SEASONAL = {"fs-2": ((12, 1), (1, 1))}
 
 

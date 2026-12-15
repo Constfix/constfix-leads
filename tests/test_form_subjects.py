@@ -22,9 +22,12 @@ class _L:
         return self.over[k] if k in self.over else self.real(*k, default=default)
 
 
-def test_default_subject_is_what_the_box_gets(ctx):
+def test_default_subject_is_what_the_box_gets(ctx, monkeypatch):
     assert w.FORM_SUBJECT_DEFAULT == S.SUBJECT
-    assert w._subject_set(ctx) == "single" and w.form_subject(ctx) == S.SUBJECT
+    assert w._subject_set(ctx) == "ab"                          # live (lead decision 16 Dec 03:08, Ray delegated)
+    assert "24/7" not in w.FORM_SUBJECTS["fs-3"] and "price" not in w.FORM_SUBJECTS["fs-3"].lower()
+    monkeypatch.setattr(ctx, "limits", _L(ctx.limits.get, {("forms", "subject_set"): "single"}), raising=False)
+    assert w.form_subject(ctx) == S.SUBJECT
     mid = w.write_message(ctx, _firm(ctx), "first", "form")
     assert ctx.db.scalar("SELECT subject FROM messages WHERE id=?", (mid,)) == S.SUBJECT
 
