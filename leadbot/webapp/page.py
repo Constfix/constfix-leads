@@ -66,6 +66,13 @@ svg text{fill:var(--hint);font-size:9px}
 background:var(--bg);color:var(--fg);margin:10px 0 2px}
 details{margin:4px 0}summary{cursor:pointer;font-size:13px}pre{white-space:pre-wrap;font:12px/1.4 inherit;margin:6px 0;
 background:var(--bg);padding:8px;border-radius:8px}.grey{opacity:.45}
+.feed{list-style:none;margin:0;padding:0}.feed li{display:flex;gap:8px;align-items:flex-start;padding:8px 0;
+border-bottom:1px solid rgba(127,127,127,.15);min-height:44px}.feed li:last-child{border:0}
+.feed .tm{font-size:12px;color:var(--hint);min-width:44px;padding-top:2px;font-variant-numeric:tabular-nums}
+.feed .ic{font-size:18px;width:24px;text-align:center}.feed .tx{flex:1;min-width:0}.feed .tx b{display:block;font-weight:600}
+.feed .tx a{font-weight:600}.counter{display:flex;align-items:baseline;gap:6px}.counter .big{font-size:44px}
+.live-dot{display:inline-block;width:9px;height:9px;border-radius:5px;background:var(--good);margin-right:6px;
+animation:pulse 1.6s infinite}@keyframes pulse{50%{opacity:.25}}
 #ov{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9;display:none;overflow:auto;padding:12px}
 #ov img{width:100%;border-radius:8px;background:#fff}#ov button{position:sticky;top:0;float:right;margin-bottom:8px}
 </style></head>
@@ -80,8 +87,13 @@ background:var(--bg);padding:8px;border-radius:8px}.grey{opacity:.45}
 
 JS = r"""
 const tg = window.Telegram && window.Telegram.WebApp;
-const TABS = [["forms","Forms"],["today","Today"],["quality","Lead quality"],["leads","Leads"],["find","Find a firm"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
+const TABS_REST = [["forms","Forms"],["today","Today"],["quality","Lead quality"],["leads","Leads"],["find","Find a firm"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
               ["rotation","Rotation"],["costs","Costs"],["changes","What's new"]];
+let LV = null, liveBusy = false, picked = false;
+function tabsList() {
+  const live = ["live", "Live"], open = LV && LV.counters && LV.counters.window_open;
+  return open ? [live, ...TABS_REST] : [TABS_REST[0], live, ...TABS_REST.slice(1)];
+}
 let D = null, tab = "forms", win = "7d", fq = "", fres = null, ftimer = null;
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -99,8 +111,9 @@ document.addEventListener("click", e => {
 });
 
 function tabsBar() {
-  $("#tabs").innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
-  document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); window.scrollTo(0, 0); });
+  $("#tabs").innerHTML = tabsList().map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
+  document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { picked = true; tab = b.dataset.t; render(); window.scrollTo(0, 0);
+    if (tab === "live") loadLive(); });
   const on = $("#tabs button.on"); if (on && on.scrollIntoView) on.scrollIntoView({block: "nearest", inline: "center"});
 }
 
@@ -210,9 +223,10 @@ function warmCard() {
   const st = `<div class="stages">${(W.stages || []).filter(x => x.n || ["waiting_on_us", "onboarding", "approved"].includes(x.stage))
     .map(x => `<div class="stage"><b>${+x.n}</b><span>${esc(x.label)}</span></div>`).join("")}</div>`;
   const old = W.oldest_on_us ? `<div style="margin:8px 0" class="urgent">Oldest waiting on you: ${esc(W.oldest_on_us.firm)} (${esc(W.oldest_on_us.wait)})</div>` : "";
-  const acts = (W.actions || []).map(a => `<div class="lead"><b>${esc(a.firm)}</b>
+  const extra = (W.won_this_week != null || W.urgent != null) ? `<div class="sub" style="margin:4px 0">${W.won_this_week != null ? `✅ ${+W.won_this_week} approved us this week` : ""}${W.urgent ? ` · ⏰ ${+W.urgent} waiting over a day on you` : ""}</div>` : "";
+  const acts = (W.actions || []).map(a => `<div class="lead"><b class="${a.urgent ? "urgent" : ""}">${esc(a.firm)}</b>
       <span class="sub">${esc(a.stage)}${a.wait ? " · " + esc(a.wait) : ""}</span><p>Next: ${esc(a.next)}</p></div>`).join("");
-  return card("Warm leads", st + old + acts);
+  return card("Warm leads", st + extra + old + acts);
 }
 
 function tendersCard() {
@@ -226,7 +240,8 @@ function tendersCard() {
   const other = (T.tenders || []).filter(t => !(t.days_left != null && t.days_left <= 7)).slice(0, 5)
       .map(t => `<div class="lead"><b>${link(t.url, t.title)}</b><span class="sub">${t.deadline ? "closes " + esc(t.deadline) : "deadline not stated"}</span></div>`).join("");
   if (other) h += card("Other open tenders", other);
-  const po = (T.portals || []).map(x => `<div class="lead"><b>${link(x.url, x.title)}${x.paid ? " · PAID" : ""}</b><p>${esc(x.note)}</p></div>`).join("");
+  const po = (T.portals || []).map(x => `<div class="lead"><b>${link(x.url, x.title)}${x.paid ? " · PAID" : ""}</b><p>${esc(x.note)}</p>${x.sheet
+      ? `<details><summary>📋 Copy-ready answers for this portal</summary><pre>${esc(x.sheet)}</pre><button class="pbtn" data-copy="1">Copy</button></details>` : ""}</div>`).join("");
   if (po) h += card("Supplier portals to register on", po);
   return h;
 }
@@ -434,6 +449,12 @@ async function showShot(id) {
   } catch (e) { b.innerHTML = `<div id="msg">Couldn't load it. Try again.</div>`; }
 }
 document.addEventListener("click", e => { const s = e.target.closest("[data-shot]"); if (s) showShot(s.getAttribute("data-shot")); });
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-copy]"); if (!b) return;
+  const pre = b.parentElement && b.parentElement.querySelector("pre"); if (!pre) return;
+  try { await navigator.clipboard.writeText(pre.textContent); b.textContent = "Copied"; }
+  catch (err) { const r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); b.textContent = "Selected: copy it"; }
+});
 document.addEventListener("click", e => { if (e.target.id === "ovx") { $("#ov").style.display = "none"; $("#ovb").innerHTML = ""; } });
 
 const AREA = {forms: "📝", leads: "🔎", email: "✉️", dashboard: "📱", safety: "🛡️", spam: "📬", replies: "💬",
@@ -448,10 +469,43 @@ function vChanges() {
   return card("What's new in your bot", head + list);
 }
 
-const VIEWS = {changes: vChanges, find: vFind, forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts};
+function bar(v, max, cls) { const w = Math.min(100, 100 * v / Math.max(1, max)); return `<div class="bar" style="margin:6px 0;height:12px"><i class="${cls}" style="width:${w}%"></i></div>`; }
+
+function vLive() {
+  if (!LV) return card("Live", `<div class="sub">Loading the live feed…</div>`);
+  if (LV.error) return card("Live", `<span class="err">${esc(LV.error)}</span>`);
+  const c = LV.counters;
+  let h = `<div class="grid">` +
+    card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${+c.forms}</span><span class="sub">/ ${+c.forms_target}</span></div>${bar(c.forms, c.forms_target, "sent")}`) +
+    card("Emails today", `<div class="counter"><span class="big">${+c.emails}</span><span class="sub">/ ${+c.emails_cap}</span></div>${bar(c.emails, c.emails_cap, "new")}`) + `</div>`;
+  h += `<div class="sub" style="margin:0 2px">${c.window_open ? `<span class="live-dot"></span>Sending now (${esc(c.window)})` : `Sending window ${esc(c.window)}: closed now`} · updated ${esc(LV.generated)} · refreshes every 15 s</div>`;
+  const items = (LV.items || []).map(i => `<li class="${i.grey ? "grey" : ""}"><span class="tm">${esc(i.time)}</span><span class="ic">${esc(i.icon)}</span>
+      <span class="tx">${i.site ? link(i.site, i.text) : `<b>${esc(i.text)}</b>`}${i.sub ? `<div class="sub">${esc(i.sub)}</div>` : ""}</span>
+      ${i.proof_id ? `<button class="pbtn" data-shot="${+i.proof_id}">Proof</button>` : ""}</li>`).join("");
+  h += card("What's happening (last 24 hours)", items ? `<ul class="feed">${items}</ul>` : `<div class="sub">Nothing yet in the last 24 hours.</div>`);
+  return h;
+}
+
+async function loadLive() {
+  if (!tg || !tg.initData || liveBusy) return;
+  liveBusy = true;
+  try {
+    const r = await fetch("/api/live", {headers: {"X-Telegram-Init-Data": tg.initData}, cache: "no-store"});
+    const j = await r.json();
+    LV = r.ok ? j : {error: j.error || "Live feed not available"};
+  } catch (e) { if (!LV) LV = {error: "Can't reach the bot right now."}; }
+  liveBusy = false;
+  if (!picked && LV && LV.counters && LV.counters.window_open && tab !== "live") { tab = "live"; }
+  if (tab === "live" && $("#ov").style.display !== "block") { tabsBar(); $("#main").innerHTML = (D ? banners() : "") + vLive(); }
+  else tabsBar();
+}
+
+const VIEWS = {live: vLive, changes: vChanges, find: vFind, forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts};
 
 function render() {
-  tabsBar(); if (!D) return;
+  tabsBar();
+  if (tab === "live") { $("#main").innerHTML = (D ? banners() : "") + vLive(); $("#upd").textContent = D && D.meta ? "updated " + (D.meta.generated || "") : ""; return; }
+  if (!D) return;
   $("#main").innerHTML = banners() + VIEWS[tab]();
   document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { win = b.dataset.w; render(); });
   $("#upd").textContent = "updated " + ((D.meta && D.meta.generated) || "");
@@ -468,7 +522,8 @@ async function load() {
 }
 
 if (tg) { tg.ready(); tg.expand(); try { document.documentElement.dataset.theme = tg.colorScheme || ""; } catch (e) {} }
-tabsBar(); load();
+tabsBar(); loadLive(); load();
 setInterval(() => { if (!document.hidden && ($("#ov").style.display !== "block")) load(); }, 30000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+setInterval(() => { if (!document.hidden && tab === "live") loadLive(); }, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { load(); if (tab === "live") loadLive(); } });
 """
