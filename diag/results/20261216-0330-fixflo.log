@@ -1,0 +1,46 @@
+== diag 20261216-0330-fixflo at 2026-12-15T23:30:01Z (server time UTC) ==
+
+$ leadbot finder.portal_users --report --sources
+Agents using a repair portal (Fixflo / Dwellant)
+Fixflo portals found: none yet (job portal_users runs daily)
+Tagged firms: fixflo via site 12, dwellant via site 1
+  by status: verified 8 · rejected 4 · contacted 1
+  forms sent to tagged firms (30 days): 1
+  Aspect Property Management (aspectpropertymanagement.co.uk): dwellant, site
+  FAIRCROFT ESTATES LIMITED (faircroftestates.co.uk): fixflo, site
+  MAPLE ESTATE & LETTING AGENTS LIMITED (mapleestate.co.uk): fixflo, site
+  CARINGTON ESTATES LIMITED (carington.co.uk): fixflo, site
+  Premier Block Management Ltd (pbm-property.com): fixflo, site
+  EXPERT ESTATE AGENTS LTD (expertestateagents.co.uk): fixflo, site
+  MAXWELLS ESTATES LIMITED (maxwellsestates.com): fixflo, site
+  ANTHEA LETTINGS LIMITED (anthealettings.com): fixflo, site
+Per source (live counts)
+  tagged via site: 13
+  Common Crawl: crawls read 0
+  WARC look-ups done: 0
+  cache back-scan up to file time never
+  requeued (rejected for segment only): 0
+  job ads: last read never, employers seen 0
+  existing clients marked from Fixflo emails: 0
+
+$ sql: SELECT portal, COUNT(*) n FROM firm_portals GROUP BY portal
+portal	n
+dwellant	1
+fixflo	12
+(2 row(s))
+
+$ sql: SELECT f.status, f.channel, COUNT(*) n FROM firms f JOIN firm_portals p ON p.firm_id=f.id WHERE p.portal='fixflo' GROUP BY f.status, f.channel ORDER BY n DESC
+status	channel	n
+verified	email	4
+rejected	None	3
+verified	form	3
+contacted	form	1
+verified	none	1
+(5 row(s))
+
+$ sql: SELECT m.status, COUNT(*) n FROM messages m JOIN firm_portals p ON p.firm_id=m.firm_id WHERE p.portal='fixflo' AND m.channel='form' GROUP BY m.status
+status	n
+blocked	1
+failed	2
+sent	1
+(3 row(s))
