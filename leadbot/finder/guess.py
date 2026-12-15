@@ -1,78 +1,288 @@
-"""Free website lookup for a named firm (e.g. from Companies House): try the obvious domain names, keep only those
-that exist in DNS, then accept a site only if its own homepage clearly names this firm (company number, or the full
-name). No paid search used. The checker still does the strict corporate check afterwards."""
+"""Free website lookup for a named firm (e.g. from Companies House), no paid search.
+
+1. relevance(): cheap name check BEFORE any network work. Skips landlord SPVs (... PROPERTIES / INVESTMENTS /
+   HOLDINGS LTD), residents' and RTM companies, numbered-address management companies and other trades
+   (cleaning, plumbing, security, care, recruitment ...). Scores what is left (agent words score higher).
+2. candidates(): likely domains, most likely first (.co.uk full name, .co.uk without generic words, .com ...).
+3. All candidates (and www.) are resolved in DNS in parallel; at most 3 that resolve are fetched, best first,
+   with short timeouts, robots.txt respected, parked/for-sale pages ignored.
+4. A site is accepted only if its own homepage names this firm: company number, or the full name as words
+   (the domain itself doesn't count), or postcode + distinctive name words. The checker still does the strict
+   corporate check afterwards.
+Each company is time-boxed (DEADLINE_S); many companies run at once (guess_many) on different hosts.
+"""
 from __future__ import annotations
 
 import re
+import time
+import urllib.robotparser
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from urllib.parse import urlparse
 
 import dns.exception
 import dns.resolver
+import httpx
 
 from .store import homepage, name_tokens, site_blocked
+
+DEADLINE_S = 8.0           # whole lookup for one company
+DNS_LIFETIME_S = 2.0
+FETCH_TIMEOUT_S = 4.0
+MAX_FETCHES = 3
+MAX_BYTES = 400_000
+TLDS = (".co.uk", ".com", ".london", ".uk", ".org.uk")
+LEGAL = re.compile(r"(?i)\b(limited|ltd|llp|plc|cic|l\.?l\.?p)\b\.?")
 
 GENERIC = {"property", "properties", "management", "managing", "estates", "estate", "lettings", "letting",
            "services", "residential", "london", "block", "agents", "agent", "homes", "solutions", "uk", "and",
            "group", "company", "holdings", "the", "of", "co"}
-TLDS = (".co.uk", ".com", ".london", ".uk", ".org.uk")
+
+# ---------------------------------------------------------------- relevance (no network)
+# Other trades and competitors: never our buyers (or our competitors).
+OTHER_TRADE = re.compile(
+    r"(?i)\b(clean(?:ing|ers?)?|catering|caterers|security|guarding|guards?|recruit\w*|staffing|personnel|"
+    r"care (?:home|services|agency)|homecare|home care|nursing|plumb\w*|heating|gas|electric\w*|roof\w*|"
+    r"decorat\w*|paint\w*|glaz\w*|scaffold\w*|landscap\w*|garden(?:ing|ers)|tree surgeons?|removals?|waste|"
+    r"skip hire|pest|maintenance|repairs?|handyman|refurb\w*|renovat\w*|builders?|building contractors?|"
+    r"construction|contracts|contractors?|\w*build(?:ers?|ing)?(?! management)|joinery|carpentry|plastering|flooring|kitchens?|bathrooms?|"
+    r"windows|doors|locksmiths?|drainage|installations?|engineering|interiors|design|architects?|"
+    r"it (?:services|solutions|support)|software|digital|media|marketing|travel|logistics|transport|haulage|cars?|motors?|food|restaurant|"
+    r"cafe|hair|beauty|fitness|dental|pharmacy|printing|prints|dog|pets?|walking|tutoring|education|"
+    r"industria|trading|import|export|textiles?|fashion|clothing|jewell\w*|energy|solar)\b")
+# Landlord / investment vehicles and one-building companies: no website, not a managing agent.
+SPV_ALWAYS = re.compile(
+    r"(?i)^\d|\b(holdings?|nominees?|freeholds?|rtm|residents?|right to manage|tenants?|leaseholders?|"
+    r"no\.? ?\d+|\(management\)|management company|maintenance company|commonhold)\b")
+SPV_UNLESS_AGENT = re.compile(
+    r"(?i)\b(investments?|investors?|invest|developments?|developers?|capital|ventures?|assets?|portfolio|"
+    r"finance|funding|equity|trust(?:ees)?|land|horizon)\b")
+# A building/street name in front of 'management': a residents' management company.
+BUILDING = re.compile(
+    r"(?i)\b(court|house|lodge|gardens|mews|place|road|street|avenue|close|crescent|terrace|square|wharf|"
+    r"quay|mansions|apartments|flats|villas|heights|towers?|buildings|grove|walk|row|hall|manor|yard|"
+    r"rise|green|parade|works|studios|point|reach|view|cottages)\b.*\b(management|managing|maintenance)\b")
+AGENT_WORDS = re.compile(
+    r"(?i)\b(block management|property management|building management|managing agents?|estate agents?|letting agents?|lettings?|"
+    r"estates|property services|leasehold|residential management|surveyors|"
+    r"chartered surveyors|& co|and co|partners|realty|housing)\b")
+OPERATOR_WORDS = re.compile(
+    r"(?i)\b(lettings?|living|stays?|serviced|apartments|accommodation|rooms|hmo|student|residential|homes|"
+    r"housing|rentals?|property management|co-?living|lodgings?)\b")
 
 
-def _resolves(host: str) -> bool:
-    try:
-        dns.resolver.resolve(host, "A", lifetime=5)
-        return True
-    except dns.exception.DNSException:
-        return False
+def relevance(name: str, code: str | None = None) -> tuple[int, str]:
+    """(score, reason). score 0 = skip (reason says why). Higher = more likely a buyer with a website."""
+    n = " ".join(LEGAL.sub(" ", name or "").split())
+    if not n or len(n) < 3:
+        return 0, "no name"
+    if OTHER_TRADE.search(n):
+        return 0, "other trade / competitor"
+    agent = bool(AGENT_WORDS.search(n))
+    if SPV_ALWAYS.search(n) or BUILDING.search(n) or (SPV_UNLESS_AGENT.search(n) and not agent):
+        return 0, "landlord vehicle or residents' company"
+    if re.search(r"(?i)\bproperties\b", n) and not agent:
+        return 0, "'... properties' landlord vehicle"
+    if code == "68209" and not OPERATOR_WORDS.search(n):
+        return 0, "letting own property: not an operator name"
+    toks = [t for t in name_tokens(n) if t != "and"]
+    if not [t for t in toks if t not in GENERIC]:
+        return 0, "only generic words"
+    return (3 if agent else 1), "ok"
+
+
+# ---------------------------------------------------------------- candidates
+# Place names alone make poor domains (harrow.co.uk is not Harrow Estates): only used with other words.
+PLACES = {"london", "harrow", "croydon", "bromley", "enfield", "barnet", "ilford", "romford", "sutton", "kingston",
+          "richmond", "twickenham", "hounslow", "uxbridge", "wembley", "ealing", "camden", "hackney", "islington",
+          "chelsea", "kensington", "fulham", "hammersmith", "putney", "wimbledon", "clapham", "brixton", "greenwich",
+          "lewisham", "woolwich", "stratford", "watford", "luton", "reading", "slough", "guildford", "woking",
+          "crawley", "maidstone", "chelmsford", "southend", "basildon", "brentwood", "dartford", "sevenoaks",
+          "city", "central", "west", "east", "north", "south", "metro", "capital", "premier", "prime", "first",
+          "home", "house", "key", "united", "royal", "national", "british", "english", "global", "smart", "best"}
+ABBREV = {"property management": "pm", "block management": "bm", "estate agents": "ea", "estates": "estates",
+          "lettings": "lettings", "property services": "ps"}
 
 
 def candidates(name: str) -> list[str]:
-    """Likely domains, most likely first: every label on .co.uk, then .com, then the rest."""
-    clean = re.sub(r"(?i)\b(limited|ltd|llp|plc|cic)\b\.?", " ", name)
+    """Likely domains, most likely first. The homepage must still name the firm, so this only saves time."""
+    clean = LEGAL.sub(" ", name).replace("&", " and ")
     toks = [t for t in name_tokens(clean) if t != "and"]
     if not toks:
         return []
     no_the = [t for t in toks if t != "the"]
-    distinct = [t for t in toks if t not in GENERIC]
-    labels: list[str] = []
-    for lab in ("".join(no_the), "-".join(no_the), "".join(distinct),
-                "".join(distinct[:2]) if len(distinct) >= 3 else "", "".join(toks)):
-        if lab and lab not in labels and len(lab.replace("-", "")) >= 5:   # the homepage must still name the firm
-            labels.append(lab)
-    return [lab + tld for tld in TLDS for lab in labels[:3]][:10]      # keep it quick: at most 10 guesses
+    distinct = [t for t in no_the if t not in GENERIC]
+    full, hyph = "".join(no_the), "-".join(no_the)
+    dist = "".join(distinct) if not (len(distinct) == 1 and distinct[0] in PLACES) else ""
+    generic_tail = " ".join(t for t in no_the if t in GENERIC)
+    short = ""
+    for phrase, ab in ABBREV.items():
+        if phrase in generic_tail and dist:
+            short = dist + ab
+            break
+    first_gen = next((t for t in no_the if t in GENERIC), "")
+    dist_gen = dist + first_gen if dist and first_gen and dist + first_gen != full else ""
+    two = "".join(distinct[:2]) if len(distinct) >= 3 else ""
+    order = [(full, ".co.uk"), (dist_gen, ".co.uk"), (full, ".com"), (dist, ".co.uk"), (hyph, ".co.uk"),
+             (short, ".co.uk"), (full, ".london"), (dist, ".com"), (full, ".uk"), (two, ".co.uk"),
+             (dist_gen, ".com"), (full, ".org.uk")]
+    out: list[str] = []
+    for lab, tld in order:
+        if lab and len(lab.replace("-", "")) >= 5 and len(lab) <= 63 and lab + tld not in out:
+            out.append(lab + tld)
+    return out[:10]
 
 
-def _names_firm(text: str, name: str, company_no: str | None, postcode: str | None) -> bool:
-    low = " ".join(re.sub(r"<[^>]+>", " ", text or "").lower().split())
-    if company_no and re.search(r"\b0*" + re.escape(company_no.lstrip("0")) + r"\b", low):
+# ---------------------------------------------------------------- network (patchable in tests)
+def resolves(host: str) -> bool:
+    try:
+        dns.resolver.resolve(host, "A", lifetime=DNS_LIFETIME_S)
         return True
-    clean = " ".join(re.sub(r"(?i)\b(limited|ltd|llp|plc|cic)\b\.?", " ", name).lower().replace("&", "and").split())
-    clean = re.sub(r"[^a-z0-9 ]", "", clean)
-    low_n = re.sub(r"[^a-z0-9 ]", "", low.replace("&", "and"))
-    if len(clean) >= 6 and clean in low_n:
+    except (dns.exception.DNSException, OSError):
+        return False
+
+
+@dataclass
+class Fetched:
+    url: str
+    final_url: str
+    status_code: int
+    text: str
+
+
+def _get(client: httpx.Client, url: str, timeout: float) -> Fetched | None:
+    try:
+        with client.stream("GET", url, timeout=httpx.Timeout(timeout)) as r:
+            chunks, size = [], 0
+            for chunk in r.iter_bytes():
+                size += len(chunk)
+                chunks.append(chunk)
+                if size > MAX_BYTES:
+                    break
+            return Fetched(url, str(r.url), r.status_code, b"".join(chunks).decode(r.encoding or "utf-8", "replace"))
+    except (httpx.HTTPError, UnicodeError, ValueError):
+        return None
+
+
+def _robots_ok(client: httpx.Client, base: str, ua: str, timeout: float) -> bool:
+    r = _get(client, base + "/robots.txt", timeout)
+    if r is None or r.status_code != 200 or "<html" in r.text[:500].lower():
+        return True                 # no robots.txt (or an HTML error page) = allowed
+    rp = urllib.robotparser.RobotFileParser()
+    rp.parse(r.text.splitlines())
+    return rp.can_fetch(ua, base + "/")
+
+
+PARKED = re.compile(r"(?i)domain (?:name )?(?:is|may be) for sale|buy this domain|this domain (?:is|has been) "
+                    r"(?:parked|registered)|parked (?:free|domain)|sedoparking|hugedomains|dan\.com|afternic|"
+                    r"domain has expired|account (?:has been )?suspended|future home of|website coming soon|"
+                    r"under construction")
+
+
+def _text(html: str) -> str:
+    html = re.sub(r"(?is)<(script|style|noscript)\b.*?</\1>", " ", html or "")
+    return " ".join(re.sub(r"<[^>]+>", " ", html).split())
+
+
+def names_firm(html: str, name: str, company_no: str | None, postcode: str | None, domain: str = "") -> bool:
+    text = _text(html).lower()
+    if domain:                                          # the domain itself doesn't prove anything
+        for d in {domain, domain.removeprefix("www.")}:
+            text = text.replace(d.lower(), " ")
+    if PARKED.search(text[:3000]):
+        return False
+    if company_no:
+        no = company_no.strip().upper()
+        digits = no.lstrip("0") if no.isdigit() else no
+        if digits and re.search(r"(?i)\b0*" + re.escape(digits) + r"\b", text):
+            return True
+    words = re.sub(r"[^a-z0-9 ]", " ", text.replace("&", " and "))
+    words = " " + " ".join(words.split()) + " "
+    clean = " ".join(re.sub(r"[^a-z0-9 ]", " ", LEGAL.sub(" ", name).lower().replace("&", " and ")).split())
+    if len(clean) >= 6 and f" {clean} " in words:
         return True
-    return bool(postcode) and postcode.lower().replace(" ", "") in low.replace(" ", "") and \
-        all(t in low_n for t in name_tokens(clean) if t not in GENERIC)
+    distinct = [t for t in name_tokens(clean) if t not in GENERIC]
+    if postcode and distinct and postcode.lower().replace(" ", "") in text.replace(" ", ""):
+        return all(f" {t} " in words for t in distinct)
+    return False
+
+
+# ---------------------------------------------------------------- lookups
+CAPTCHA_HINT = re.compile(r"(?i)recaptcha|hcaptcha|cf-turnstile|challenges\.cloudflare\.com/turnstile|"
+                          r"friendly-?captcha|mtcaptcha|g-recaptcha")
+FORM_HINTS = {"wordpress": re.compile(r"(?i)/wp-content/|/wp-includes/"),
+              "cf7": re.compile(r"(?i)wpcf7|contact-form-7"),
+              "wpforms": re.compile(r"(?i)wpforms"),
+              "gravity": re.compile(r"(?i)gform_|gravityforms"),
+              "elementor_form": re.compile(r"(?i)elementor-form")}
+
+
+def site_hints(html: str) -> dict:
+    """What the homepage says about the contact form we'd get: CAPTCHA loaded site-wide (e.g. Contact Form 7 +
+    reCAPTCHA) means the form has one too; WordPress / form plugins usually mean a plain enquiry form."""
+    h = {k: True for k, rx in FORM_HINTS.items() if rx.search(html or "")}
+    if CAPTCHA_HINT.search(html or ""):
+        h["captcha"] = True
+    return h
+
+
+@dataclass
+class Guess:
+    site: str | None
+    tried: int          # domains fetched
+    seconds: float
+    reason: str
+    hints: dict | None = None
+
+
+def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = None, postcode: str | None = None,
+          deadline_s: float = DEADLINE_S) -> Guess:
+    t0 = time.monotonic()
+    left = lambda: deadline_s - (time.monotonic() - t0)          # noqa: E731
+    cands = [d for d in candidates(name) if not site_blocked(d)]
+    if not cands:
+        return Guess(None, 0, 0.0, "no candidate domains")
+    hosts = [h for d in cands for h in (d, "www." + d)]
+    with ThreadPoolExecutor(max_workers=min(10, len(hosts))) as pool:
+        ok = dict(zip(hosts, pool.map(resolves, hosts)))
+    live = [d for d in cands if ok.get(d) or ok.get("www." + d)]
+    tried = 0
+    for d in live[:MAX_FETCHES]:
+        if left() < 1.0:
+            return Guess(None, tried, time.monotonic() - t0, "time box")
+        host = d if ok.get(d) else "www." + d
+        tried += 1
+        page = None
+        for scheme in ("https", "http"):
+            t = min(FETCH_TIMEOUT_S, max(0.5, left() - 0.5))
+            if not _robots_ok(client, f"{scheme}://{host}", ua, min(t, 3.0)):
+                page = None
+                break
+            page = _get(client, f"{scheme}://{host}/", t)
+            if page is not None or left() < 1.0:
+                break
+        if page is None or page.status_code != 200:
+            continue
+        final = homepage(page.final_url) or f"https://{host}/"
+        final_dom = (urlparse(final).hostname or "").removeprefix("www.")
+        if site_blocked(final_dom):
+            continue
+        if names_firm(page.text, name, company_no, postcode, domain=d):
+            return Guess(final, tried, time.monotonic() - t0, "names the firm", site_hints(page.text))
+    return Guess(None, tried, time.monotonic() - t0, "no site names the firm" if live else "no domain resolves")
 
 
 def guess_website(ctx, name: str, company_no: str | None = None, postcode: str | None = None) -> str | None:
-    tried = 0
-    for dom in candidates(name):
-        if site_blocked(dom):
-            continue
-        host = None
-        for h in (dom, "www." + dom):
-            if _resolves(h):
-                host = h
-                break
-        if not host:
-            continue
-        tried += 1
-        page = ctx.fetcher.get(f"https://{host}/")
-        if not page.ok:
-            page = ctx.fetcher.get(f"http://{host}/")
-        if page.ok and _names_firm(page.text, name, company_no, postcode):
-            final = homepage(page.final_url) or f"https://{host}/"
-            ctx.db.log_event("website_guessed", source="guess", data={"name": name, "site": final})
-            return final
-        if tried >= 3:
-            break
-    return None
+    """One company (kept for callers that look up a single name)."""
+    from ..http import USER_AGENT
+    return guess(ctx.fetcher.client, USER_AGENT, name, company_no, postcode).site
+
+
+def guess_many(ctx, items: list[tuple[str, str | None, str | None]], workers: int = 8) -> list[Guess]:
+    """Look up many (name, company_no, postcode) at once; results in the same order. Different firms are
+    different hosts, so running them side by side stays polite to each site."""
+    from ..http import USER_AGENT
+    if not items:
+        return []
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items)))) as pool:
+        return list(pool.map(lambda it: guess(ctx.fetcher.client, USER_AGENT, *it), items))

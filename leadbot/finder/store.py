@@ -103,8 +103,9 @@ class Store:
 
     # Discovery runs every 30 minutes, so paid sources also have a daily cap that spreads the monthly free
     # allowance (Places 1,000, Brave ~1,000) over the month. Tunable: finder.<kind>_per_run / _per_day.
-    DEFAULT_CAPS = {"brave": 40, "places": 25, "ch_requests": 40, "directory_pages": 30}
-    DEFAULT_DAILY = {"brave": 60, "places": 40, "ch_requests": 400, "directory_pages": 300}
+    # Companies House allows 600 requests / 5 minutes; Overpass asks for light, occasional use.
+    DEFAULT_CAPS = {"brave": 40, "places": 25, "ch_requests": 120, "directory_pages": 30, "osm_queries": 2}
+    DEFAULT_DAILY = {"brave": 60, "places": 40, "ch_requests": 2500, "directory_pages": 300, "osm_queries": 30}
 
     def __init__(self, ctx):
         self.ctx, self.db = ctx, ctx.db
@@ -156,7 +157,8 @@ class Store:
 
     def add(self, *, name: str, website: str, source: str, keyword: str | None = None, segment: str | None = None,
             firm_type: str | None = None, area: str | None = None, postcode: str | None = None,
-            place_id: str | None = None, company_no: str | None = None, name_placeholder: bool = False) -> int | None:
+            place_id: str | None = None, company_no: str | None = None, name_placeholder: bool = False,
+            hints: dict | None = None) -> int | None:
         site = homepage(website)
         domain = norm_domain(site)
         if not site or not self.domain_new(domain) or self.name_blocked(name):
@@ -173,5 +175,8 @@ class Store:
         if not cur.rowcount:
             return None
         fid = cur.lastrowid
-        self.db.log_event("found", fid, source, {"keyword": keyword, "name_placeholder": name_placeholder})
+        data = {"keyword": keyword, "name_placeholder": name_placeholder}
+        if hints:
+            data["site_hints"] = hints          # e.g. {"wordpress": true, "cf7": true}: likely a plain enquiry form
+        self.db.log_event("found", fid, source, data)
         return fid
