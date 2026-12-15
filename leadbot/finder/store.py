@@ -104,8 +104,8 @@ class Store:
     # Discovery runs every 30 minutes, so paid sources also have a daily cap that spreads the monthly free
     # allowance (Places 1,000, Brave ~1,000) over the month. Tunable: finder.<kind>_per_run / _per_day.
     # Companies House allows 600 requests / 5 minutes; Overpass asks for light, occasional use.
-    DEFAULT_CAPS = {"brave": 40, "places": 25, "ch_requests": 120, "directory_pages": 30, "osm_queries": 2}
-    DEFAULT_DAILY = {"brave": 60, "places": 40, "ch_requests": 2500, "directory_pages": 300, "osm_queries": 30}
+    DEFAULT_CAPS = {"brave": 40, "places": 25, "ch_requests": 120, "directory_pages": 30, "osm_queries": 1}
+    DEFAULT_DAILY = {"brave": 60, "places": 40, "ch_requests": 2500, "directory_pages": 300, "osm_queries": 80}
 
     def __init__(self, ctx):
         self.ctx, self.db = ctx, ctx.db
@@ -121,6 +121,7 @@ class Store:
                 if set(toks) - _GENERIC:
                     self.bad_names.append(toks)
         self.bad_names += [name_tokens(n) for n in CHAIN_NAMES]
+        self._names: set[str] | None = None      # normalised names of firms we already have (built on first use)
 
     @property
     def halt(self) -> bool:
@@ -138,6 +139,24 @@ class Store:
     def can(self, kind: str) -> bool:
         day = int(self.db.kv_get(f"finder_used:{kind}:{self.ctx.now().date()}", "0") or 0)
         return kind not in self.dead and self.used[kind] < self.caps[kind] and day < self.daily[kind]
+
+    @staticmethod
+    def norm_name(name: str | None) -> str | None:
+        """'ACME BLOCK MANAGEMENT LIMITED' and 'Acme Block Management Ltd' -> 'acme block management'.
+        None when the name is too plain to tell two firms apart (only generic words, or a single short word)."""
+        toks = [t for t in name_tokens(name or "") if t not in ("and", "the")]
+        distinct = [t for t in toks if t not in _GENERIC and len(t) >= 3]
+        if not distinct or len(toks) < 2:
+            return None
+        return " ".join(toks)
+
+    def known_name(self, name: str | None) -> bool:
+        key = self.norm_name(name)
+        if not key:
+            return False
+        if self._names is None:
+            self._names = {k for k in (self.norm_name(r["name"]) for r in self.db.all("SELECT name FROM firms")) if k}
+        return key in self._names
 
     def name_blocked(self, name: str | None) -> bool:
         toks = name_tokens(name or "")
@@ -165,6 +184,9 @@ class Store:
             return None
         if company_no and self.db.one("SELECT 1 FROM firms WHERE company_no=?", (company_no,)):
             return None
+        if not name_placeholder and self.known_name(name):
+            self.db.log_event("duplicate_skipped", None, source, {"name": name, "domain": domain})
+            return None                     # same firm under another domain or branch: one lead
         if place_id and self.db.one("SELECT 1 FROM firms WHERE place_id=?", (place_id,)):
             return None
         from .priority import found_priority
@@ -176,6 +198,9 @@ class Store:
         if not cur.rowcount:
             return None
         fid = cur.lastrowid
+        key = None if name_placeholder else self.norm_name(name)
+        if key and self._names is not None:
+            self._names.add(key)
         data = {"keyword": keyword, "name_placeholder": name_placeholder}
         if hints:
             data["site_hints"] = hints          # e.g. {"wordpress": true, "cf7": true}: likely a plain enquiry form

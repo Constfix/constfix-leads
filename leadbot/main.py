@@ -81,14 +81,31 @@ def job_recheck(ctx):
     requeue_retryable(ctx)
 
 
-def job_check(ctx):
+CHECK_WORKERS = 4          # firms checked side by side: different sites, so each stays polite (3 s per host)
+
+
+def job_check(ctx, workers: int = CHECK_WORKERS):
+    """Up to 30 found firms, best first, `workers` at a time. Each firm is its own site and its own DB rows;
+    the fetcher's per-host delay keeps every site at one request per 3 s."""
+    from concurrent.futures import ThreadPoolExecutor
     from .checker import check_firm
     rows = ctx.db.all("SELECT id FROM firms WHERE status='found' ORDER BY CASE WHEN source='forms_used' THEN 0.9 "
                       "ELSE COALESCE(score, 0) END DESC, id LIMIT 30")
-    for r in rows:
+
+    def one(fid: int) -> None:
         if ctx.paused:
             return
-        check_firm(ctx, r["id"])
+        try:
+            check_firm(ctx, fid)
+        except Exception as e:          # check_firm already records errors; never let one firm stop the batch
+            log.error("check %s failed: %s", fid, type(e).__name__)
+
+    if workers <= 1:
+        for r in rows:
+            one(r["id"])
+        return
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="check") as pool:
+        list(pool.map(one, [r["id"] for r in rows]))
 
 
 def job_send(ctx):
@@ -170,6 +187,16 @@ def job_trial(ctx):
             ctx.db.kv_set("trial_report_on", ctx.now().date().isoformat())
 
 
+def job_ops(ctx):
+    from .ops import run_nightly
+    run_nightly(ctx)
+
+
+def job_hygiene(ctx):
+    from .hygiene import run_nightly
+    run_nightly(ctx)
+
+
 def job_deliverability(ctx):
     from .deliverability import run_daily
     run_daily(ctx)
@@ -207,6 +234,8 @@ def jobs() -> list[Job]:
         Job("report", job_report, at="18:00", pausable=False),
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
         Job("deliverability", job_deliverability, at="07:15", pausable=False),
+        Job("hygiene", job_hygiene, at="02:30"),
+        Job("ops", job_ops, at="03:15", pausable=False),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
         Job("backup", job_backup, at="02:00", pausable=False),

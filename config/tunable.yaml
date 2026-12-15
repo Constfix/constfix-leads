@@ -1,12 +1,14 @@
+# v9 (15 Dec): directories on (TPI live-checked).
 # TUNABLE SETTINGS. The brain may change these (within config/limits.yaml).
 # The live copy is kept in the database (table `tunables`); this file is only the starting point.
 # Raise `version` to push a new starting point to the live bot (replaces the brain's copy).
+# v8 (15 Dec, agent 3): bulk-file load time-boxed per run; bulk source at most 5 minutes per discovery run in all.
 # v7 (15 Dec): v6 from both agents combined: Companies House bulk file (ch_bulk) as the main free source (agent 3)
 # + sharper finder and insurance/loss keywords, the lowest-CAPTCHA segments (agent 6, docs/DIRECTORY_CONFIGS.md B).
 # v5 (15 Dec): agent 3's sources (OSM, finder) + agent 6's research. v4 (agent 6): tuned for Ray's goal "form leads with no CAPTCHA". Evidence: Ray's 8-10 Dec form run
 # (docs/LEAD_STRATEGY.md section 2). Estate-agent portal sites had the most CAPTCHAs (~30% of forms); fire/H&S
 # firms and surveyors almost none; block managers ~23%; insurance/loss ~18%.
-version: 7
+version: 9
 
 segments:
   core:
@@ -94,14 +96,15 @@ sources:      # relative effort per source; brain shifts these
   osm: 0.6            # OpenStreetMap estate/letting agents + property-management offices with a website (free)
   places: 1.0         # only used if a Places key is set (needs a Google billing account; Ray: nothing paid)
   brave: 1.0          # free share only (budget.py spreads 1,000/month)
-  directories: 0      # off: until checked live: TPI/Propertymark/NALS/safeagent/RICS have a JavaScript (render) path
+  directories: 0.8   # on: TPI member directory checked live 15 Dec (others stay off until checked)
   case_studies: 0.3
   hunter: 0.5         # only used if a Hunter key is set and /hunter_on (paid; off in free mode)
 
 finder:
   guess_workers: 8              # websites looked up side by side (different firms = different sites)
   brave_fallback_per_day: 8     # Companies House names the free finder misses (best-looking names only)
-  bulk_minutes_per_run: 12      # bulk-file lookups per discovery run (discovery runs every 20 minutes)
+  bulk_minutes_per_run: 5       # bulk source per discovery run, monthly load step included (find lane free again fast)
+  bulk_load_seconds_per_run: 240  # monthly bulk-file load: at most this much per run, carries on next run
 
 email:
   subject_variants:

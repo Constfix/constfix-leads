@@ -1,7 +1,9 @@
 """OpenStreetMap (free, open data, ODbL): estate / letting agents and property-management offices with a website.
 
-One Overpass API query per map tile (London and the towns within about an hour), at most a couple per run and a
-few dozen a day, with an honest user agent. The answer is kept on disk for CACHE_DAYS and worked through with a
+One Overpass API query per map tile (London and the towns within about an hour), one query per run and at most
+a few dozen a day, with an honest user agent. Before each query the server's /api/status is checked for a free
+slot; 429/502/503/504 and Overpass's own XHTML error pages (sent with HTTP 200) are logged with their message,
+Retry-After is respected, and after a refusal everywhere the source rests for an hour (kv osm_next_try). The answer is kept on disk for CACHE_DAYS and worked through with a
 cursor, so a tile is fetched once and its firms are added over as many runs as it takes. Big brands (tagged
 brand:wikidata) are skipped: chains are never targets. Every firm still goes through the checker.
 NEEDS LIVE CHECK: Overpass endpoint reachable from the server, answer sizes, share of agents with a website tag.
@@ -9,7 +11,9 @@ NEEDS LIVE CHECK: Overpass endpoint reachable from the server, answer sizes, sha
 from __future__ import annotations
 
 import json
+import re
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -21,8 +25,12 @@ from .store import Store, homepage, site_blocked
 OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
             "https://overpass.private.coffee/api/interpreter"]
 CACHE_DAYS = 30
-# Tiles over London and the commuter belt (south, west, north, east), 0.2 deg lat x 0.3 deg lon.
+PAUSE_S = 5.0            # between two requests to Overpass servers
+BACKOFF_MIN = 60         # after every server refused: rest this long
+QUERY_TIMEOUT_S = 60
+# Tiles over London and the commuter belt (south, west, north, east), 0.1 deg lat x 0.15 deg lon (small answers).
 SOUTH, NORTH, WEST, EAST = 51.15, 51.85, -0.95, 0.55
+TILE_LAT, TILE_LON = 0.1, 0.15
 TAGS = [("shop", "estate_agent"), ("office", "estate_agent"), ("office", "property_management"),
         ("office", "housing_association"), ("office", "letting_agent")]
 
@@ -33,17 +41,54 @@ def tiles() -> list[tuple[str, tuple[float, float, float, float]]]:
     while lat < NORTH - 1e-9:
         lon = WEST
         while lon < EAST - 1e-9:
-            b = (round(lat, 2), round(lon, 2), round(min(lat + 0.2, NORTH), 2), round(min(lon + 0.3, EAST), 2))
+            b = (round(lat, 2), round(lon, 2), round(min(lat + TILE_LAT, NORTH), 2),
+                 round(min(lon + TILE_LON, EAST), 2))
             out.append((f"osm:{b[0]:.2f},{b[1]:.2f}", b))
-            lon += 0.3
-        lat += 0.2
+            lon += TILE_LON
+        lat += TILE_LAT
     return out
 
 
 def query(bbox: tuple[float, float, float, float]) -> str:
     s, w, n, e = bbox
     parts = "".join(f'nwr["{k}"="{v}"]({s},{w},{n},{e});' for k, v in TAGS)
-    return f"[out:json][timeout:90];({parts});out tags center;"
+    return f"[out:json][timeout:{QUERY_TIMEOUT_S}];({parts});out tags center;"
+
+
+def overpass_error(text: str) -> str | None:
+    """Overpass reports errors as an XHTML page (often with HTTP 200): '<p><strong>Error</strong>: runtime
+    error: ...</p>'. Returns the message, or None if this isn't such a page."""
+    head = (text or "")[:600].lower()
+    if "<?xml" not in head and "<html" not in head and "<!doctype html" not in head:
+        return None
+    found = re.findall(r"(?is)<strong[^>]*>\s*error\s*</strong>\s*:?\s*(.*?)</p>", text)
+    msg = " | ".join(" ".join(re.sub(r"<[^>]+>", " ", x).split()) for x in found)
+    return (msg or "XHTML page without an error message")[:300]
+
+
+def slot_wait(client: httpx.Client, url: str) -> int:
+    """Seconds until this server has a free slot for us (0 = now, or status unknown)."""
+    status = url.rsplit("/api/", 1)[0] + "/api/status"
+    try:
+        r = client.get(status, timeout=httpx.Timeout(10.0))
+    except httpx.HTTPError:
+        return 0
+    if r.status_code != 200:
+        return 0
+    m = re.search(r"(\d+) slots? available now", r.text)
+    if m and int(m.group(1)) > 0:
+        return 0
+    waits = [int(x) for x in re.findall(r"in (\d+) seconds", r.text)]
+    return min(waits) if waits else 0
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def resting(ctx) -> bool:
+    nxt = ctx.db.kv_get("osm_next_try")
+    return bool(nxt) and nxt > _now().isoformat()
 
 
 def _cache(ctx, tile: str) -> Path:
@@ -63,28 +108,43 @@ def _fetch(ctx, store: Store, tile: str, bbox) -> list[dict] | None:
     cp = _cache(ctx, tile)
     if cp.exists() and time.time() - cp.stat().st_mtime < CACHE_DAYS * 86400:
         return json.loads(cp.read_text())
-    if store.halt or not store.take("osm_queries"):
+    if store.halt or resting(ctx) or not store.take("osm_queries"):
         return None
     from ..http import USER_AGENT
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/json",
-               "Content-Type": "application/x-www-form-urlencoded"}
-    r = None
-    for url in OVERPASS:
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    client = ctx.fetcher.client
+    r, rest_s = None, BACKOFF_MIN * 60
+    for i, url in enumerate(OVERPASS):
+        if i:
+            time.sleep(PAUSE_S)                 # one request at a time, with a pause
+        wait = slot_wait(client, url)
+        if wait > 30:
+            ctx.db.log_event("source_error", source="osm", data={"endpoint": url, "error": "no free slot",
+                                                                 "wait_s": wait})
+            continue
+        if wait:
+            time.sleep(wait)
         try:
-            r = ctx.fetcher.client.post(url, data={"data": query(bbox)}, headers=headers,
-                                        timeout=httpx.Timeout(120.0, connect=15.0))
+            resp = client.post(url, data={"data": query(bbox)}, headers=headers,
+                               timeout=httpx.Timeout(QUERY_TIMEOUT_S + 30.0, connect=15.0))
         except httpx.HTTPError as e:
             ctx.db.log_event("source_error", source="osm", data={"endpoint": url, "error": type(e).__name__,
                                                                  "msg": str(e)[:200]})
-            r = None
             continue
-        if r.status_code == 200 and "json" in r.headers.get("content-type", "json"):
+        err = overpass_error(resp.text) if resp.status_code == 200 else None
+        if resp.status_code == 200 and not err:
+            r = resp
             break
-        ctx.db.log_event("source_error", source="osm", data={"endpoint": url, "status": r.status_code,
-                                                             "body": r.text[:200]})
-        r = None
+        retry = resp.headers.get("Retry-After", "")
+        if retry.isdigit():
+            rest_s = max(rest_s, int(retry))
+        ctx.db.log_event("source_error", source="osm", data={
+            "endpoint": url, "status": resp.status_code,
+            "error": err or overpass_error(resp.text) or resp.text[:200], "retry_after": retry or None})
     if r is None:
-        store.dead.add("osm_queries")              # every server refused or failed: try again next run
+        # every server refused or failed: rest, then try again later today
+        ctx.db.kv_set("osm_next_try", (_now() + timedelta(seconds=rest_s)).isoformat())
+        store.dead.add("osm_queries")
         return None
     try:
         data = r.json()

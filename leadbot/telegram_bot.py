@@ -6,7 +6,10 @@ or TELEGRAM_OWNER_ID is set. Everyone else is ignored.
 from __future__ import annotations
 
 import html
+import json
 import logging
+import re
+import secrets
 import os
 import threading
 import time
@@ -29,7 +32,11 @@ HELP = """Commands:
 /caps - today's sending caps
 /pause - stop everything (within a minute)
 /resume - start again
-/resume_forms - restart forms after complaints
+/pause_forms, /resume_forms - stop / restart contact forms
+/forms_cap 250 - forms per day (the locked limits still apply)
+/source osm off - switch a lead source off (or on)
+/top_keywords, /worst_keywords - which searches find form-ready firms
+/firm domain.co.uk - everything about one firm
 /stop domain.co.uk - never contact this firm again
 /approved domain.co.uk - they approved us: cross them off cold emails and form rotation
 /unapproved domain.co.uk - undo a mistaken /approved
@@ -42,6 +49,9 @@ HELP = """Commands:
 
 
 MAX_MSG = 4000            # under Telegram's 4096, with room to spare
+OUTCOMES = {"interested": "interested", "job": "job", "approved": "approved us (crossed off)",
+            "not_interested": "not interested", "wrong_contact": "wrong contact"}
+CONFIRM_MINUTES = 10
 MAX_PUSH_PER_DAY = 20     # new CAPTCHA / tick-box forms pushed to Ray one by one; the rest wait in /queue
 FORM_KINDS = ("captcha_form", "tickbox_form")   # plus any other '<something>_form' kind: same three buttons
 
@@ -122,23 +132,85 @@ class TelegramNotifier(Notifier):
         if not chat:
             log.warning("no Telegram owner yet; message kept in log only")
             return
-        # Telegram's limit is 4096 characters: HTML messages are built short (see form_item_html); plain text is
-        # split on line breaks, buttons go on the last part.
-        parts = [text[:MAX_MSG]] if kw.get("html") else split_text(text)
+        # Telegram's limit is 4096 characters: split on whole lines (HTML keeps <pre> blocks closed per part);
+        # buttons go on the last part.
+        is_html = bool(kw.get("html"))
+        parts = split_html(text) if is_html else split_text(text)
         kb = self._keyboard(kw.get("buttons"))
         try:
             for i, part in enumerate(parts):
                 payload: dict[str, Any] = {"chat_id": chat, "text": part, "disable_web_page_preview": True}
-                if kw.get("html"):
+                if is_html:
                     payload["parse_mode"] = "HTML"
                 if kb and i == len(parts) - 1:
                     payload["reply_markup"] = kb
-                self.client.post(f"{self.base}/sendMessage", json=payload)
+                r = self.client.post(f"{self.base}/sendMessage", json=payload)
+                if not _ok(r):
+                    log.warning("telegram refused a message (%s): %s", r.status_code, _why(r))
+                    if is_html and r.status_code == 400:      # bad HTML: send the same words as plain text
+                        payload.pop("parse_mode", None)
+                        payload["text"] = html_to_text(part)
+                        r2 = self.client.post(f"{self.base}/sendMessage", json=payload)
+                        if not _ok(r2):
+                            log.error("telegram refused the plain-text retry too (%s)", r2.status_code)
             if kw.get("photo"):
                 with open(kw["photo"], "rb") as fh:
                     self.client.post(f"{self.base}/sendPhoto", data={"chat_id": chat}, files={"photo": fh})
         except httpx.HTTPError as e:
             log.error("telegram send failed: %s", type(e).__name__)
+
+
+def _ok(r) -> bool:
+    try:
+        return r.status_code == 200 and bool(r.json().get("ok", False))
+    except ValueError:
+        return False
+
+
+def _why(r) -> str:
+    try:
+        return str(r.json().get("description", ""))[:200]
+    except ValueError:
+        return ""
+
+
+def html_to_text(part: str) -> str:
+    return html.unescape(re.sub(r"<[^>]+>", "", part))
+
+
+def split_html(text: str, limit: int = MAX_MSG) -> list[str]:
+    """Split HTML on whole lines; a <pre> block cut between parts is closed and reopened, and an over-long line is
+    cut only between entities and tags (our HTML is escaped text plus <b>/<pre>)."""
+    lines: list[str] = []
+    for line in text.split("\n"):
+        while len(line) > limit - 20:
+            cut = limit - 20
+            amp, lt = line.rfind("&", 0, cut), line.rfind("<", 0, cut)
+            for pos in (amp, lt):                     # never cut inside &amp; or <tag>
+                if pos != -1 and (line.find(";" if pos == amp else ">", pos) >= cut):
+                    cut = pos
+            cut = max(cut, 1)
+            lines.append(line[:cut])
+            line = line[cut:]
+        lines.append(line)
+    parts, cur = [], ""
+    for line in lines:
+        if cur and len(cur) + 1 + len(line) > limit - 20:
+            parts.append(cur)
+            cur = line
+        else:
+            cur = f"{cur}\n{line}" if cur else line
+    parts.append(cur)
+    out, carry = [], False
+    for part in parts:
+        if carry:
+            part = "<pre>" + part
+        opens, closes = part.count("<pre>"), part.count("</pre>")
+        carry = opens > closes
+        if carry:
+            part += "</pre>"
+        out.append(part)
+    return out
 
 
 class TelegramBot:
@@ -188,6 +260,19 @@ class TelegramBot:
             pushed += 1
             db.kv_set(key, str(pushed))
         release_skipped(self.ctx)
+        self._midday()
+
+    def _midday(self) -> None:
+        """13:00 on send days: one ping, only if forms are behind pace."""
+        ctx, db = self.ctx, self.ctx.db
+        now = ctx.now()
+        if now.strftime("%H:%M") < "13:00" or db.kv_get("midday_ping_on") == now.date().isoformat():
+            return
+        db.kv_set("midday_ping_on", now.date().isoformat())
+        from .report import midday_ping
+        text = midday_ping(ctx)
+        if text:
+            self.n.send(text)
 
     def loop(self):
         while not self._stop.is_set():
@@ -255,9 +340,38 @@ class TelegramBot:
             db.log_event("resumed")
             reply = "▶️ Running again."
         elif cmd == "/resume_forms":
-            db.kv_set("forms_paused", "0")
-            db.log_event("forms_resumed")
-            reply = "Forms are back on (at half volume today)."
+            return self._ask("Restart contact forms? (After complaints they restart at half volume today.)",
+                             "resume_forms")
+        elif cmd == "/pause_forms":
+            return self._ask("Pause all contact forms until you send /resume_forms?", "pause_forms")
+        elif cmd == "/forms_cap":
+            lo = int(ctx.limits.get("forms", "start_per_day", default=0))
+            hi = int(ctx.limits.get("forms", "hard_cap_per_day", default=300))
+            try:
+                n = int(arg)
+            except ValueError:
+                n = -1
+            if not 0 <= n <= 5000:
+                reply = f"Send it like: /forms_cap 250 (the locked limits keep it between {lo} and {hi})"
+            else:
+                eff = min(hi, max(lo, n))
+                note = f" The locked limits make that {eff}." if eff != n else ""
+                return self._ask(f"Set forms per day to {n}?{note}", "forms_cap", n=n)
+        elif cmd == "/source":
+            name, _, state = arg.partition(" ")
+            name, state = name.strip().lower(), state.strip().lower()
+            sources = ctx.tunables.get("sources", default={}) or {}
+            if name not in sources or state not in ("on", "off"):
+                reply = "Send it like: /source osm off\nSources: " + ", ".join(
+                    f"{k} ({'on' if float(v or 0) > 0 else 'off'})" for k, v in sources.items())
+            else:
+                return self._ask(f"Switch the lead source '{name}' {state}?", "source", name=name, state=state)
+        elif cmd in ("/top_keywords", "/worst_keywords"):
+            from .report import keywords_text
+            reply = keywords_text(ctx, best=cmd == "/top_keywords")
+        elif cmd == "/firm":
+            from .report import firm_text
+            reply = firm_text(ctx, arg)
         elif cmd == "/status":
             reply = status_text(ctx)
         elif cmd == "/today":
@@ -383,6 +497,63 @@ class TelegramBot:
         self.n.send(reply)
         return reply
 
+    # ---------- confirm-before-applying controls ----------
+    def _ask(self, question: str, action: str, **args) -> str:
+        token = secrets.token_hex(4)
+        self.ctx.db.kv_set(f"confirm:{token}", json.dumps({"action": action, "args": args,
+                                                           "at": self.ctx.now().isoformat()}))
+        self.n.send(question, buttons=[[("✅ Yes", f"cfm:{token}"), ("✖️ Cancel", f"cfx:{token}")]])
+        return question
+
+    def _confirmed(self, kind: str, token: str) -> str:
+        from datetime import datetime
+        db = self.ctx.db
+        raw = db.kv_get(f"confirm:{token}")
+        db.execute("DELETE FROM kv WHERE key=?", (f"confirm:{token}",))
+        if not raw:
+            return "That button has already been used."
+        if kind == "cfx":
+            return "Cancelled. Nothing changed."
+        req = json.loads(raw)
+        if self.ctx.now() - datetime.fromisoformat(req["at"]) > timedelta(minutes=CONFIRM_MINUTES):
+            return f"That button is older than {CONFIRM_MINUTES} minutes. Send the command again."
+        return self._apply(req["action"], req.get("args") or {})
+
+    def _apply(self, action: str, args: dict) -> str:
+        ctx, db = self.ctx, self.ctx.db
+        if action == "pause_forms":
+            db.kv_set("forms_paused", "1")
+            db.log_event("forms_paused", source="telegram", data={"by": "Ray"})
+            return "⏸ Contact forms paused. /resume_forms to restart."
+        if action == "resume_forms":
+            db.kv_set("forms_paused", "0")
+            db.log_event("forms_resumed", source="telegram")
+            return "▶️ Contact forms are back on."
+        if action == "forms_cap":
+            ctx.tunables.set(["forms", "per_day"], int(args["n"]), "Ray: /forms_cap")
+            try:
+                from .forms.caps import forms_cap_today
+                eff = forms_cap_today(ctx)
+            except Exception:
+                eff = args["n"]
+            return f"✅ Forms per day set to {args['n']}. Today's cap is now {eff}."
+        if action == "source":
+            name, on = args["name"], args["state"] == "on"
+            cur = float(ctx.tunables.get("sources", name, default=0) or 0)
+            if not on:
+                if cur > 0:
+                    db.kv_set(f"source_last:{name}", str(cur))
+                ctx.tunables.set(["sources", name], 0, "Ray: /source off")
+                return f"⏹ Lead source '{name}' is off."
+            if cur > 0:
+                return f"Lead source '{name}' is already on ({cur:g})."
+            back = float(db.kv_get(f"source_last:{name}") or 0) or _file_weight(ctx, name) or 1.0
+            ctx.tunables.set(["sources", name], back, "Ray: /source on")
+            paid = name in ("places", "hunter") and ctx.budget.cap_usd <= 0
+            return (f"▶️ Lead source '{name}' is on ({back:g})."
+                    + (" It's a paid source and the budget is $0, so it won't spend anything." if paid else ""))
+        return "Unknown action."
+
     def handle_callback(self, data: str) -> None:
         ctx, db = self.ctx, self.ctx.db
         if data.startswith("send_draft:"):
@@ -394,10 +565,22 @@ class TelegramBot:
             except Exception as e:
                 self.n.send(f"Couldn't send ({type(e).__name__}); the draft is in sales@ Drafts.")
         elif data.startswith("outcome:"):
-            _, firm_id, outcome = data.split(":", 2)
-            db.execute("INSERT INTO outcomes(firm_id, outcome) VALUES (?,?)", (int(firm_id), outcome))
-            db.log_event("outcome", firm_id=int(firm_id), data={"outcome": outcome})
-            self.n.send(f"Noted: {outcome}.")
+            try:
+                _, firm_id_s, outcome = data.split(":", 2)
+                firm_id = int(firm_id_s)
+            except ValueError:
+                return
+            if outcome not in OUTCOMES or not db.one("SELECT 1 FROM firms WHERE id=?", (firm_id,)):
+                log.warning("ignored outcome button %r", data[:64])
+                return
+            db.execute("INSERT INTO outcomes(firm_id, outcome) VALUES (?,?)", (firm_id, outcome))
+            db.log_event("outcome", firm_id=firm_id, data={"outcome": outcome})
+            if outcome == "approved":
+                from .outreach_mail.replies import cross_off_approved
+                cross_off_approved(ctx, firm_id, "Ray: Approved button")
+            self.n.send(f"Noted: {OUTCOMES[outcome]}.")
+        elif data.startswith(("cfm:", "cfx:")):
+            self.n.send(self._confirmed(data[:3], data[4:]))
         elif data == "prospects_ok":
             db.kv_set("prospects_ok", "1")
             db.execute("UPDATE ray_queue SET status='done' WHERE kind='prospect' AND status='open'")
@@ -487,3 +670,12 @@ def release_skipped(ctx) -> int:
         db.execute("DELETE FROM kv WHERE key=?", (r["key"],))
         n += 1
     return n
+
+
+def _file_weight(ctx, name: str) -> float:
+    """The source's weight in config/tunable.yaml (the starting point), if it was on there."""
+    try:
+        import yaml
+        return float(((yaml.safe_load(ctx.tunables.path.read_text()) or {}).get("sources") or {}).get(name) or 0)
+    except Exception:
+        return 0.0

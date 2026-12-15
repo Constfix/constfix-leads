@@ -15,6 +15,12 @@ from leadbot.finder import companies_house, directories, guess, keywords, osm, r
 from leadbot.finder.store import Store
 
 
+
+@pytest.fixture(autouse=True)
+def _no_overpass_pause(monkeypatch):
+    from leadbot.finder import osm as _osm
+    monkeypatch.setattr(_osm, "PAUSE_S", 0)
+
 def mock(ctx, handler):
     ctx.fetcher.client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
     ctx.fetcher.per_host_delay = 0
@@ -252,7 +258,8 @@ def osm_el(i, name, website=None, **tags):
     return {"type": "node", "id": i, "tags": t}
 
 
-def test_osm_source(ctx):
+def test_osm_source(ctx, monkeypatch):
+    monkeypatch.setattr(osm, "PAUSE_S", 0)
     els = [osm_el(1, "Alder Lettings", "www.alderlettings.co.uk", **{"addr:postcode": "E8 1AA"}),
            osm_el(2, "Foxtons", "https://www.foxtons.co.uk/branch", **{"brand:wikidata": "Q5476496"}),
            osm_el(3, "No Website Estates"),
@@ -262,6 +269,8 @@ def test_osm_source(ctx):
     posts = []
 
     def handler(req):
+        if req.url.path.endswith("/api/status"):
+            return httpx.Response(200, text="Connected as: 1\nRate limit: 2\n2 slots available now.\n")
         assert req.url.host == "overpass-api.de" and req.method == "POST"
         posts.append(req.content.decode())
         return httpx.Response(200, json={"elements": els if len(posts) == 1 else []})
@@ -307,8 +316,9 @@ class FakeRenderer:
 
 
 def test_directories_off_by_default_and_render_cards(ctx, monkeypatch):
-    assert all(c.get("enabled") is False for c in directories.DIRECTORIES)
-    assert directories.configs(ctx) == []                                           # nothing runs unchecked
+    # only live-checked directories are on (TPI, 15 Dec); everything else stays off until checked
+    assert [c["name"] for c in directories.DIRECTORIES if c.get("enabled") is not False] == ["tpi"]
+    assert [c["name"] for c in directories.configs(ctx)] == ["tpi"]
     made = []
     monkeypatch.setattr(directories, "RENDERER", lambda c: made.append(FakeRenderer(c)) or made[-1])
     cfg = {"name": "jsdir", "render": True, "segment": "core", "firm_type": "agent", "areas": None,

@@ -4,10 +4,17 @@ import hashlib
 import json
 
 import httpx
+import pytest
 
 from leadbot.finder import brave, companies_house, directories, keywords, places, run_discovery
 from leadbot.finder.store import Store, site_blocked
 
+
+
+@pytest.fixture(autouse=True)
+def _no_overpass_pause(monkeypatch):
+    from leadbot.finder import osm as _osm
+    monkeypatch.setattr(_osm, "PAUSE_S", 0)
 
 def mock(ctx, handler):
     ctx.fetcher.client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)

@@ -45,13 +45,19 @@ DIRECTORIES = [
     # TPI (ARMA + IRPM): server-rendered member cards with name, address, website link, phone. 169 in London,
     # 211 in the South East (15 Dec). No profile pages: use "cards". robots.txt: no Disallow lines.
     # LIVE CHECK: run deploy/dircheck.py on the London URL to confirm the card / name selectors below.
-    {"name": "tpi", "enabled": False, "render": False, "segment": "core",
+    {"name": "tpi", "enabled": True, "render": False, "segment": "core",
      "firm_type": "block / estate manager (TPI member)", "areas": None,
+     # LIVE CHECKED 15 Dec (step 21, dircheck on the London page): 200, not blocked, 19 cards a page,
+     # card 'div.member-listing.member-listing__company-member', name 'div.member-listing__member-name',
+     # address 'div.member-listing__member-address', website = the external link in the card, emails are
+     # Cloudflare-protected (ignored), next page = link text "Next" (...&page=N#page-listing).
+     # East of England uses the same page template; firms outside London + ~1 hour are rejected by the checker.
      "start_urls": ["https://www.tpi.org.uk/tpi-community/member-directory/?region=London&q=&services=&page=1",
                     "https://www.tpi.org.uk/tpi-community/member-directory/?region=South+East&q=&services=&page=1",
                     "https://www.tpi.org.uk/tpi-community/member-directory/?region=East+of+England&q=&services=&page=1"],
-     "cards": "li.member, div.member, article.member, .member-card, .directory-item, .listing-item",
-     "card_name": ".member-name, .name, .title, h2, h3, h4, strong",
+     "cards": "div.member-listing.member-listing__company-member",
+     "card_name": "div.member-listing__member-name",
+     "card_address": "div.member-listing__member-address",
      "profile": r"^$", "scope": None, "next": r"(?i)^\s*next\s*$"},
     # TPO find-a-member: results load with JavaScript (empty "Search results will appear here" placeholder).
     # Cards show company name AND company number (free corporate check). robots.txt: Allow / for general bots
@@ -81,6 +87,44 @@ DIRECTORIES = [
      "firm_type": "letting agent (safeagent member)", "areas": "boroughs+towns",
      "start_urls": ["https://safeagents.co.uk/find-an-agent/?location={area}&radius=10&results=100"],
      "profile": r"/(agent|member|firm)s?/[\w-]+", "scope": None},
+    # ---- Finder / event-driven registers (researched 15 Dec, agent 6; docs/DIRECTORY_CONFIGS.md section C) ----
+    # Legionella Control Association (moved from legionellacontrol.org.uk to legionellacontrolassociation.co.uk):
+    # one alphabetical "Browse Members" page, each name links to /company/<slug>/. Water-hygiene risk assessors
+    # find plumbing work. Regions/category filters exist but their parameters weren't visible: crawl the whole list;
+    # the checker drops firms outside London + ~1 hour. LIVE CHECK: dircheck the listing and one /company/ page
+    # (does the profile show a website link?).
+    {"name": "lca", "enabled": False, "render": False, "segment": "finders",
+     "firm_type": "legionella / water hygiene (LCA member)", "areas": None,
+     "start_urls": ["https://www.legionellacontrolassociation.co.uk/directory/"],
+     "profile": r"^/company/[\w-]+/?$", "scope": None},
+    # Fire Industry Association: 1,428 members, mostly alarm/extinguisher firms; filter "Fire Risk Assessment" (88)
+    # and region "London & South East" (460). First 9 cards in the page, more from
+    # /memberDirectory/loadMore/?q=&regions=&businessCategories=&servicesProvided=&page=N (an HTML fragment of 10
+    # cards: name, regions, services, accreditations e.g. BAFE SP205, address, phone, Cloudflare email, sometimes a
+    # "Visit Website" link). robots.txt doesn't disallow it. LIVE CHECK: run dircheck with --links on
+    # /membership/member-directory.html to read the businessCategories / regions IDs, then set them below.
+    {"name": "fia", "enabled": False, "render": False, "segment": "finders",
+     "firm_type": "fire risk assessment company (FIA member)", "areas": None,
+     "start_urls": [f"https://www.fia.uk.com/memberDirectory/loadMore/?q=&regions=LIVECHECK_LSE"
+                    f"&businessCategories=LIVECHECK_FRA&servicesProvided=&page={n}" for n in range(1, 11)],
+     "cards": "LIVECHECK_CARD_SELECTOR", "card_name": None, "profile": r"^$", "scope": None},
+    # Institute of Public Loss Assessors (lossassessors.org, WordPress): /member-directory/ plus a members sitemap;
+    # robots.txt allows (blocks /search/, /tag/ ... only). Loss assessors act for policyholders after escape of water
+    # and fire = reinstatement work. LIVE CHECK: profile URL pattern and whether profiles show the firm's website.
+    {"name": "ipla", "enabled": False, "render": False, "segment": "event_driven",
+     "firm_type": "public loss assessor (IPLA member)", "areas": None,
+     "start_urls": ["https://lossassessors.org/member-directory/"],
+     "profile": r"^/members?/[\w-]+/?$", "scope": None},
+    # ATaC (asbestos testing & consultancy, ~70 member firms): static county pages
+    # /asbestos-industry-directory/asbestos-testing-consultancy-specialist-<county>; entries show name, address,
+    # email; website only via some 'More about us' pages. Small; LIVE CHECK the London/Kent/Surrey pages.
+    {"name": "atac", "enabled": False, "render": False, "segment": "finders",
+     "firm_type": "asbestos surveying consultancy (ATaC member)", "areas": None,
+     "start_urls": [f"https://www.atac.org.uk/asbestos-industry-directory/asbestos-testing-consultancy-specialist-{c}"
+                    for c in ("london", "greater-london", "kent", "surrey", "essex", "hertfordshire", "berkshire",
+                              "buckinghamshire", "bedfordshire", "east-sussex", "west-sussex")],
+     "profile": r"^/asbestos-industry-directory/(?!asbestos-testing-consultancy-specialist-)[\w-]+/?$",
+     "scope": None},
     # RICS firms: results load with JavaScript; office pages (/office/<id>/<Name>) show no website link. Off.
     {"name": "rics", "enabled": False, "render": True, "segment": "finders",
      "firm_type": "RICS-regulated surveying firm", "areas": None,
@@ -173,6 +217,38 @@ def enable(ctx, name: str, on: bool = True) -> bool:
     if hit:
         ctx.tunables.set(["directories"], cur, f"directory {name} {'on' if on else 'off'}")
     return hit
+
+
+POSTCODE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b", re.I)
+
+
+def postcode_of(text: str | None) -> str | None:
+    """Last UK postcode in an address, normalised: '... London, W1D2HZ' -> 'W1D 2HZ'. The inward code is always the
+    last 3 characters (digit + 2 letters), so postcodes typed without a space still split correctly."""
+    m = None
+    for m in POSTCODE.finditer(text or ""):
+        pass
+    if not m:
+        return None
+    raw = (m.group(1) + m.group(2)).upper()
+    return f"{raw[:-3]} {raw[-3:]}"
+
+
+def card_details(html: str, base: str, selector: str, name_sel: str | None = None,
+                 address_sel: str | None = None) -> list[dict]:
+    """Like cards(), plus the address text and postcode when the card shows one: [{name, links, address, postcode}]."""
+    soup = BeautifulSoup(html or "", "lxml")
+    out = []
+    for card in soup.select(selector):
+        el = card.select_one(name_sel) if name_sel else card.find(["h1", "h2", "h3", "h4", "strong"])
+        name = " ".join((el.get_text(" ") if el else "").split())
+        links = [(urljoin(base, a.get("href")), " ".join(a.get_text(" ").split())) for a in card.find_all("a")
+                 if a.get("href") and not a["href"].startswith(("#", "mailto:", "tel:", "javascript:"))]
+        ad = card.select_one(address_sel) if address_sel else None
+        address = " ".join(ad.get_text(" ").split()) if ad else None
+        if name:
+            out.append({"name": name, "links": links, "address": address, "postcode": postcode_of(address)})
+    return out
 
 
 def cards(html: str, base: str, selector: str, name_sel: str | None = None) -> list[tuple[str, list[tuple[str, str]]]]:
@@ -277,14 +353,16 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
         links, _ = parse(page.text, page.final_url, cfg.get("scope"))
         host = urlparse(page.final_url).netloc
         if cfg.get("cards"):
-            for name, clinks in cards(page.text, page.final_url, cfg["cards"], cfg.get("card_name")):
+            for c in card_details(page.text, page.final_url, cfg["cards"], cfg.get("card_name"),
+                                  cfg.get("card_address")):
                 if len(ids) >= max_new:
                     break
-                site = own_website(clinks, host)
+                site = own_website(c["links"], host)
                 if not site:
                     continue
-                fid = store.add(name=name, website=site, source=f"directory:{cfg['name']}", keyword=url,
-                                segment=cfg.get("segment"), firm_type=cfg.get("firm_type"), area=area)
+                fid = store.add(name=c["name"], website=site, source=f"directory:{cfg['name']}", keyword=url,
+                                segment=cfg.get("segment"), firm_type=cfg.get("firm_type"), area=area,
+                                postcode=c["postcode"])
                 if fid:
                     ids.append(fid)
         profiles = list(dict.fromkeys(u for u, _ in links

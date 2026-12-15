@@ -26,6 +26,10 @@ import httpx
 
 from .store import homepage, name_tokens, site_blocked
 
+# London and the towns within about an hour, as postcode areas (Ray / agent 6).
+OUR_AREAS = {"E", "EC", "N", "NW", "SE", "SW", "W", "WC", "BR", "CR", "DA", "EN", "HA", "IG", "KT", "RM", "SM",
+             "TW", "UB", "WD", "AL", "CM", "SS", "ME", "TN", "GU", "RH", "SL", "HP", "LU", "SG", "RG"}
+UK_POSTCODE = re.compile(r"\b([A-Z]{1,2})[0-9][A-Z0-9]? ?[0-9][ABD-HJLNP-UW-Z]{2}\b")
 DEADLINE_S = 8.0           # whole lookup for one company
 DNS_LIFETIME_S = 2.0
 FETCH_TIMEOUT_S = 4.0
@@ -82,13 +86,31 @@ CONSULTING_OK = re.compile(r"(?i)\b(property|estates?|block|leasehold|survey\w*|
 # Per SIC code: the name must say it (docs/LEAD_STRATEGY.md section 4, agent 6).
 REQUIRE_NAME = {
     "68310": r"letting|lettings|lets\b|property management|block|estate management|residential|managing",
-    "74909": r"fire|safety|risk|compliance|h ?& ?s\b|health and safety|asbestos|damp|survey",
-    "71200": r"fire|safety|asbestos|eicr|electrical testing|inspection|damp|leak|drain|survey",
-    "71129": r"survey|building consultan",
-    "66210": r"loss|adjust|assess|claims",
     "55900": r"serviced|apartment|aparthotel|student|co-?living|living\b",
     "68209": r"serviced|apartment|co-?living|hmo|student|lettings|living\b",
 }
+# Finders and insurance/loss: their own include/exclude rules (docs/DIRECTORY_CONFIGS.md B2, agent 6). They run
+# instead of the trade lists, so 'fire engineering', 'drainage survey', 'electrical testing' are not rejected.
+FINDER_CODES = {"74909", "70229", "71122", "71129", "71200", "74901", "74902"}
+LOSS_CODES = {"66210", "66220", "66290"}
+FINDER_WORDS = re.compile(
+    r"(?i)\b(fire (?:risk|safety|engineer\w*|consult\w*)|fire door (?:inspect\w*|survey\w*)|"
+    r"health (?:and|&) safety|h ?& ?s\b|safety (?:consult\w*|solutions|management|services)|risk assess\w*|"
+    r"asbestos (?:survey\w*|consult\w*|management)|legionella|water hygiene|damp (?:survey\w*|specialist\w*|consult\w*)|"
+    r"leak detection|building survey\w*|chartered surveyors?|building consultan\w*|surveyors?|"
+    r"drain(?:age)? survey\w*|cctv survey\w*)\b")
+FINDER_EXCLUDE = re.compile(
+    r"(?i)\b(install\w*|contractors?|contracting|maintenance|fire protection|passive fire|"
+    r"sprinkler\w*|alarms?|extinguisher\w*|security|training|academy|recruit\w*|removals?|remediation|abatement|"
+    r"stripping|plumb\w*|heating|electrical (?:services|contractors?|installations?)|builders?|construction|roofing|"
+    r"cleaning|land surveyors?|topograph\w*|measured building|marine|yacht|insurance)\b")
+LOSS_WORDS = re.compile(
+    r"(?i)\b(loss (?:adjust\w*|assess\w*)|claims? (?:management|consult\w*|assess\w*|services|solutions)|"
+    r"insurance (?:claims|assess\w*)|public loss|chartered loss|block (?:insurance|of flats)|"
+    r"property (?:owners )?insurance|landlord insurance|commercial insurance|insurance brokers?)\b")
+LOSS_EXCLUDE = re.compile(
+    r"(?i)\b(life|health insurance|pet|motor|cars?|van|taxi|fleet|travel|mortgages?|pensions?|"
+    r"wealth|financial (?:advice|planning|services)|personal injury|accident|legal|solicitors?|ppi|medical|dental|marine)\b")
 OPERATOR_WORDS = re.compile(r"(?i)\b(" + REQUIRE_NAME["68209"] + r"|stays?|accommodation|rooms|rentals?)")
 PROPERTIES_NEEDS = re.compile(r"(?i)\b(letting|lettings|management|managing|estates?)\b")
 
@@ -98,6 +120,12 @@ def relevance(name: str, code: str | None = None) -> tuple[int, str]:
     n = " ".join(LEGAL.sub(" ", name or "").split())
     if not n or len(n) < 3:
         return 0, "no name"
+    if SPV_ALWAYS.search(n):
+        return 0, "landlord vehicle or residents' company"
+    if code in FINDER_CODES:
+        return (2, "finder") if FINDER_WORDS.search(n) and not FINDER_EXCLUDE.search(n) else (0, "not a finder name")
+    if code in LOSS_CODES:
+        return (2, "loss/claims") if LOSS_WORDS.search(n) and not LOSS_EXCLUDE.search(n) else (0, "not a loss/claims name")
     need = REQUIRE_NAME.get(code or "")
     named = bool(need and re.search(r"(?i)\b(?:" + need + ")", n))
     if need and not named:
@@ -269,7 +297,17 @@ def site_hints(html: str) -> dict:
         h["captcha"] = True
     if AGENT_PLATFORM.search(html or ""):
         h["agent_platform"] = True
+    areas = sorted({m.group(1) for m in UK_POSTCODE.finditer(_text(html or ""))})
+    if areas:
+        h["areas"] = areas[:12]
     return h
+
+
+def trades_elsewhere(hints: dict | None) -> bool:
+    """The site shows UK postcodes and none is in our areas: registered here (often at an accountant's) but the
+    firm works somewhere else."""
+    areas = (hints or {}).get("areas") or []
+    return bool(areas) and not (set(areas) & OUR_AREAS)
 
 
 @dataclass

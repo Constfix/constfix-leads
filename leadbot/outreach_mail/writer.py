@@ -34,6 +34,83 @@ ANGLES = {
         "and the towns within about an hour of it.",
         "Could we be added to your list of repair contractors?"),
 }
+CLIENTS = "Urang, Crabtree, IPM and Rendall & Rittner"      # MEMORY 2: the only clients we may name
+FORM_MAX_WORDS = 90
+
+# ---- contact-form first messages: 3 honest variants per angle (MEMORY 2 facts only). '{fact}' is the firm's own
+# fact sentence ("I saw that ..."), '{who}' is INTRO plus (when it fits) "already working for <4 clients>",
+# '{fixes}' is a repair list without the finder's own field. Balanced by sends; the brain may weight winners.
+FORM_VARIANTS: dict[str, dict[str, tuple[str, str]]] = {
+    "approved_contractor": {
+        "form-approved-1": ("{fact} {who}.",
+                            "We look after blocks of flats, from leaks and electrics to damp, roofs and fire doors. "
+                            "Could we be added to your approved contractor list?"),
+        "form-approved-2": ("{fact} {intro}, SafeContractor and CHAS accredited.",
+                            "We cover electrics, damp and mould, roofs and fire doors across London and the towns "
+                            "within about an hour of it. Would you add us to your contractor list?"),
+        "form-approved-3": ("{fact} {intro}.",
+                            "Our call-out is £120 + VAT to attend, find the problem and quote, the same price every "
+                            "day. Could we be added to your approved contractor list?"),
+    },
+    "two_way_referrals": {
+        "form-referral-1": ("{fact} {intro}.",
+                            "When your inspections find repairs such as {fixes}, we can quote and fix them, and pass "
+                            "work in your field to you. Could we refer work both ways?"),
+        "form-referral-2": ("{fact} {intro}.",
+                            "Your reports often lead to remedials such as {fixes}. We can carry them out and send "
+                            "clients needing your services your way. Could we refer work both ways?"),
+        "form-referral-3": ("{fact} {intro}.",
+                            "If you find defects you don't fix yourselves, from {fixes}, we can put them right. We're "
+                            "SafeContractor and CHAS accredited. Would referring work both ways help?"),
+    },
+    "reinstatement": {
+        "form-reinstate-1": ("{fact} {intro}.",
+                             "We handle escape-of-water make-safe and reinstatement, and damp and mould, across London "
+                             "and the towns within about an hour of it. Could we be added to your list of repair "
+                             "contractors?"),
+        "form-reinstate-2": ("{fact} {who}.",
+                             "On escape-of-water claims we can find the leak, make safe and reinstate, with a 12-month "
+                             "warranty on every job. Would you add us to your contractor panel?"),
+        "form-reinstate-3": ("{fact} {intro}.",
+                             "We offer 24/7 emergency call-out, make-safe and reinstatement, and we are fully insured, "
+                             "SafeContractor and CHAS accredited. Could we quote on your next claim in London?"),
+    },
+    "white_label_install_support": {
+        "form-whitelabel-1": ("{fact} {intro}.",
+                              "When you're short of hands, we can attend under your brand for plumbing, electrics, "
+                              "carpentry, tiling, plastering and decorating. Would it help to have us as back-up?"),
+        "form-whitelabel-2": ("{fact} {who}.",
+                              "We can take on installs and repairs you can't cover, under your brand if you prefer, "
+                              "and every job is quoted before work starts. Could we be your back-up?"),
+        "form-whitelabel-3": ("{fact} {intro}.",
+                              "We do kitchens, bathrooms, flooring, tiling and plastering, and can attend under your "
+                              "brand. Would you like a reliable back-up team for busy weeks?"),
+    },
+}
+# 2-week rotation (forms): honest second-and-later notes. '{when}' is the true time since our last form.
+ROTATION_VARIANTS: dict[str, tuple[str, str]] = {
+    "rot-1": ("I got in touch through your website {when} and wanted to check it reached the right person. "
+              "{intro}, already working for {clients}.", "{ask}"),
+    "rot-2": ("{fact} {intro}. We wrote before, so apologies if this already reached you.",
+              "We work for {clients}. {ask}"),
+    "rot-3": ("A short note again from ConstFix Ltd, a London repairs and maintenance contractor already working for "
+              "{clients}.", "{line} {ask}"),
+}
+VARIANT_NAMES = {
+    "form-approved-1": "Approved list · blocks of flats", "form-approved-2": "Approved list · services + CHAS",
+    "form-approved-3": "Approved list · £120 + VAT call-out", "form-referral-1": "Referrals · inspections",
+    "form-referral-2": "Referrals · reports to remedials", "form-referral-3": "Referrals · defects you don't fix",
+    "form-reinstate-1": "Claims · make-safe + reinstatement", "form-reinstate-2": "Claims · find the leak + warranty",
+    "form-reinstate-3": "Claims · 24/7 + accredited", "form-whitelabel-1": "Back-up · under your brand",
+    "form-whitelabel-2": "Back-up · jobs you can't cover", "form-whitelabel-3": "Back-up · busy weeks",
+    "rot-1": "Rotation · reached the right person?", "rot-2": "Rotation · their fact + apology",
+    "rot-3": "Rotation · short note again",
+}
+# Finders' own field is never offered back to them (no leak-tracing to leak detection firms, no electrics to
+# EICR firms ...). Leak detection is never offered to finders at all.
+FINDER_FIXES = [("fire doors", r"fire\s*door"), ("damp and mould", r"damp|mould|mold"),
+                ("electrics", r"electric|eicr|testing"), ("roofs", r"roof"), ("plumbing", r"plumb|drain|leak")]
+
 APOLOGY = "Sorry for the unwanted email. I've taken your details off our list and we won't contact you again."
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December"]
@@ -113,6 +190,145 @@ def first_body(ctx, firm, first: str | None, channel: str = "email", max_words: 
     return body
 
 
+def finder_fixes(firm, most: int = 3) -> str:
+    own = " ".join(str(firm[k] or "") for k in ("firm_type", "name") if k in firm.keys()).lower()
+    fixes = [f for f, rx in FINDER_FIXES if not re.search(rx, own)][:most]
+    if len(fixes) < 2:
+        return fixes[0] if fixes else "repairs"
+    last = ", and " if any(" and " in f for f in fixes) else " and "      # "damp and mould, and electrics"
+    return ", ".join(fixes[:-1]) + last + fixes[-1]
+
+
+def _variant_counts(ctx, labels) -> dict[str, int]:
+    return {v: ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE variant=? AND status!='blocked'", (v,), 0)
+            for v in labels}
+
+
+def pick_variant(ctx, labels: list[str], exclude: set[str] = frozenset()) -> str:
+    """Fewest sends first (balanced), divided by the brain's weight for the variant (default 1)."""
+    weights = ctx.tunables.get("forms", "variant_weights", default={}) or {}
+    pool = [v for v in labels if v not in exclude] or list(labels)
+    counts = _variant_counts(ctx, pool)
+    return min(pool, key=lambda v: ((counts[v] + 1) / max(0.1, float(weights.get(v, 1.0))), labels.index(v)))
+
+
+def _fit(first: str | None, p1: str, p2: str, channel: str) -> str:
+    return compose(first, [" ".join(p1.split()), " ".join(p2.split())], channel)
+
+
+def form_first(ctx, firm, first: str | None) -> tuple[str, str]:
+    """(variant label, body) of a first contact-form message for the firm's angle."""
+    angle = angle_of(ctx, firm)
+    group = FORM_VARIANTS.get(angle) or FORM_VARIANTS["approved_contractor"]
+    label = pick_variant(ctx, list(group))
+    p1, p2 = group[label]
+    fact = _smooth(ctx, fact_sentence(firm["fact_text"]))
+    vals = {"fact": fact, "intro": INTRO, "who": f"{INTRO}, already working for {CLIENTS}", "fixes": finder_fixes(firm)}
+    body = _fit(first, p1.format(**vals), p2.format(**vals), "form")
+    for shorter in ({"who": INTRO}, {"who": INTRO, "fixes": finder_fixes(firm, 2)}):   # long fact: trim, never pad
+        if words_before_signoff(body) <= FORM_MAX_WORDS:
+            break
+        body = _fit(first, p1.format(**{**vals, **shorter}), p2.format(**{**vals, **shorter}), "form")
+    return label, body
+
+
+def rotation_pick(ctx, firm, first: str | None, when: str) -> tuple[str, str]:
+    """(variant label, body) for the 2-week rotation: never the wording this firm got last time; else fewest sends."""
+    line, ask = ANGLES[angle_of(ctx, firm)]
+    fact = fact_sentence(firm["fact_text"]) if (firm["fact_text"] or "").strip() else ""
+    labels = [v for v in ROTATION_VARIANTS if fact or v != "rot-2"]
+    last = ctx.db.scalar("SELECT variant FROM messages WHERE firm_id=? AND channel='form' AND kind='rotation' "
+                         "AND status!='blocked' ORDER BY id DESC LIMIT 1", (firm["id"],), None)
+    label = pick_variant(ctx, labels, exclude={last} if last else set())
+    p1, p2 = ROTATION_VARIANTS[label]
+    vals = {"fact": fact, "intro": INTRO, "clients": CLIENTS, "when": when, "line": line, "ask": ask}
+    return label, _fit(first, p1.format(**vals), p2.format(**vals), "form")
+
+
+# ---- which wording gets replies (dashboard 'Messages' card + the weekly brain)
+NOT_A_REPLY = ("bounce", "ooo", "autoack", "newsletter")
+POSITIVE_REPLY = ("interested", "job", "call", "price", "certs", "approved")
+MIN_SENDS_PER_FORM_VARIANT = 30
+
+
+def variant_stats(query, dry_run: bool = False) -> dict[str, dict]:
+    """{variant: {sent, replied, positive, stops}} for contact-form messages. `query(sql, params)` -> rows (works
+    with ctx.db.all and a read-only sqlite3 connection). A reply counts for the latest form message the firm got
+    before it; auto-acknowledgements and newsletters are not replies."""
+    ok = "m.status='sent' OR (m.status='failed' AND (m.blocked_reason LIKE 'no success message%' " \
+         "OR m.blocked_reason LIKE 'result unknown%'))" + (" OR m.status='dry_run'" if dry_run else "")
+    msgs = query(f"SELECT m.firm_id, m.variant, COALESCE(m.sent_at, m.created_at) AS t FROM messages m "
+                 f"WHERE m.channel='form' AND m.variant IS NOT NULL AND m.variant!='ray' AND ({ok}) "
+                 f"ORDER BY m.firm_id, t", ())
+    stats: dict[str, dict] = {}
+    per_firm: dict[int, list] = {}
+    for m in msgs:
+        stats.setdefault(m["variant"], {"sent": 0, "replied": 0, "positive": 0, "stops": 0})["sent"] += 1
+        per_firm.setdefault(m["firm_id"], []).append((m["t"] or "", m["variant"]))
+    if not per_firm:
+        return stats
+    ids = ",".join(str(int(i)) for i in per_firm)
+    credited: set = set()
+    for r in query(f"SELECT firm_id, category, received_at FROM replies WHERE firm_id IN ({ids}) "
+                   f"AND COALESCE(category,'other') NOT IN ({','.join('?' * len(NOT_A_REPLY))})", NOT_A_REPLY):
+        before = [x for x in per_firm[r["firm_id"]] if x[0] <= (r["received_at"] or "9999")]
+        if not before:
+            continue
+        t, variant = before[-1]
+        key = (r["firm_id"], t)
+        cat = r["category"] or "other"
+        st = stats[variant]
+        if key not in credited:
+            credited.add(key)
+            st["replied"] += 1
+        if cat in POSITIVE_REPLY and (key, "pos") not in credited:
+            credited.add((key, "pos"))
+            st["positive"] += 1
+        if cat in ("stop", "complaint") and (key, "stop") not in credited:
+            credited.add((key, "stop"))
+            st["stops"] += 1
+    return stats
+
+
+def variant_groups() -> dict[str, list[str]]:
+    return {**{a: list(g) for a, g in FORM_VARIANTS.items()}, "rotation": list(ROTATION_VARIANTS)}
+
+
+def best_variants(ctx, min_sends: int = MIN_SENDS_PER_FORM_VARIANT) -> dict[str, dict]:
+    """Per group (each angle, and the rotation): the variant with the best interested/approved rate (reply rate breaks
+    ties), only once every variant in the group has min_sends sends. {group: {"best": label|None, "stats": {...}}}"""
+    stats = variant_stats(ctx.db.all)
+    out = {}
+    for group, labels in variant_groups().items():
+        st = {v: stats.get(v, {"sent": 0, "replied": 0, "positive": 0, "stops": 0}) for v in labels}
+        ready = all(x["sent"] >= min_sends for x in st.values())
+        best = max(labels, key=lambda v: (st[v]["positive"] / st[v]["sent"], st[v]["replied"] / st[v]["sent"],
+                                          -labels.index(v))) if ready else None
+        out[group] = {"best": best, "stats": st}
+    return out
+
+
+def apply_best_variants(ctx, boost: float = 2.0) -> list[str]:
+    """For the weekly brain: the winner of each ready group gets weight `boost` (sent about twice as often), the
+    others 1.0, so every wording keeps being tested. Returns human-readable changes."""
+    weights = dict(ctx.tunables.get("forms", "variant_weights", default={}) or {})
+    changes = []
+    for group, res in best_variants(ctx).items():
+        if not res["best"]:
+            continue
+        for v in res["stats"]:
+            want = boost if v == res["best"] else 1.0
+            if float(weights.get(v, 1.0)) != want:
+                weights[v] = want
+                if v == res["best"]:
+                    st = res["stats"][v]
+                    changes.append(f"form wording '{VARIANT_NAMES.get(v, v)}' favoured "
+                                   f"({st['positive']}/{st['sent']} interested or approved)")
+    if changes:
+        ctx.tunables.set(["forms", "variant_weights"], weights, "weekly brain: best form wording")
+    return changes
+
+
 def prev_touch(ctx, firm) -> tuple[str | None, date | None, str | None]:
     """(channel, date, email subject) of the firm's first cold touch: ours, or the Dec forms-used list."""
     m = ctx.db.one("SELECT channel, sent_at, subject FROM messages WHERE firm_id=? AND status='sent' "
@@ -136,7 +352,7 @@ def followup_body(ctx, firm, first: str | None, channel: str = "email") -> str:
     return compose(first, [p1, ANGLES[angle_of(ctx, firm)][1]], channel)
 
 
-def rotation_body(ctx, firm, first: str | None, channel: str = "form") -> str:
+def rotation_body(ctx, firm, first: str | None, channel: str = "form") -> tuple[str, str]:
     """Ray's 2-week form rotation: the same firms again, so the wording changes each round. Honest: it says we got
     in touch before. Round 1 opens with the firm's own fact (fresh eyes may not have seen the first one)."""
     past = ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE firm_id=? AND channel='form' AND status='sent'",
@@ -156,21 +372,7 @@ def rotation_body(ctx, firm, first: str | None, channel: str = "form") -> str:
     when = ("a couple of weeks ago" if days is not None and days <= 21 else "a few weeks ago"
             if days is not None and days <= 45 else f"in {MONTHS[date.fromisoformat(last[:10]).month - 1]}"
             if days is not None and days <= 300 else "a while ago")
-    line, ask = ANGLES[angle_of(ctx, firm)]
-    c = MAY_NAME_CLIENTS[:4]
-    clients = f"{', '.join(c[:-1])} and {c[-1]}"
-    fact = fact_sentence(firm["fact_text"]) if (firm["fact_text"] or "").strip() else ""
-    variants = [
-        [f"I got in touch through your website {when} and wanted to make sure it reached the right "
-         f"person. {INTRO}, already working for {clients}.", f"{line} {ask}"],
-        [f"{fact} {INTRO}. We wrote before, so apologies if this has already reached you.".strip(),
-         f"We already work for {clients}. {ask}"],
-        [f"A short note again from ConstFix Ltd, a London repairs and maintenance contractor already working for "
-         f"{clients}.", f"{line} {ask}"],
-    ]
-    if not fact:
-        variants.pop(1)
-    return compose(first, variants[past % len(variants)], channel)
+    return rotation_pick(ctx, firm, first, when)
 
 
 def pick_subject(ctx, firm) -> tuple[str, str]:
@@ -209,9 +411,8 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
         check = check_text(body, "", first_email=False, require_opt_out=False, max_words=None)
     else:
         if kind == "rotation":
-            body = rotation_body(ctx, firm, first, channel)
-            variant, subj = pick_subject(ctx, firm)
-            subj = subject or subj
+            variant, body = rotation_body(ctx, firm, first, channel)
+            subj = subject or pick_subject(ctx, firm)[1]
         elif kind == "followup":
             body = followup_body(ctx, firm, first, channel)
             prev_subject = prev_touch(ctx, firm)[2]
@@ -225,19 +426,24 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
                 problems.append("fact doesn't read cleanly after 'I saw that' (needs re-check)")
             if ctx.limits.get("contact_rules", "require_fact_quote", default=True) and not (firm["fact_quote"] or "").strip():
                 problems.append("no exact quote backing the fact (no quote, no send)")
-            body = first_body(ctx, firm, first, channel, max_words)
-            if subject:
-                subj = subject
+            if channel == "form":
+                variant, body = form_first(ctx, firm, first)
+                subj = subject or pick_subject(ctx, firm)[1]       # subject A/B is for emails only
             else:
-                variant, subj = pick_subject(ctx, firm)
+                body = first_body(ctx, firm, first, channel, max_words)
+                if subject:
+                    subj = subject
+                else:
+                    variant, subj = pick_subject(ctx, firm)
         if channel == "form":
             check = check_form_message(body)
             problems += [p for p in check_text("", subj, require_signature=False, require_opt_out=False,
                                                max_words=None).problems if p.startswith("subject")]
         else:
             check = check_text(body, subj, first_email=(kind == "first"), max_words=max_words)
-        if words_before_signoff(body) > max_words:
-            problems.append(f"over {max_words} words before the sign-off")
+        limit = FORM_MAX_WORDS if channel == "form" and kind in ("first", "rotation") else max_words
+        if words_before_signoff(body) > limit:
+            problems.append(f"over {limit} words before the sign-off")
     problems += check.problems
     status = "blocked" if problems else "drafted"
     mid = ctx.db.insert(
