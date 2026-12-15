@@ -1,0 +1,69 @@
+== diag 20261215-1905-check at 2026-12-15T19:03:55Z (server time UTC) ==
+
+$ version
+b4c57fc
+
+$ status
+{
+ "failed": [],
+ "history": [],
+ "last_fetch_error": "git clone --mirror git@github.com:Constfix/constfix-leads.git... exit 128: Cloning into bare repository '/opt/constfix-leads-src'...\ngit@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository e",
+ "last_tick": "2026-12-15T19:01:43Z"
+}
+
+$ uptime
+ 19:03:55 up 1 day, 23:14,  1 user,  load average: 0.32, 0.35, 0.45
+
+$ sql: SELECT status, COUNT(*) n FROM messages WHERE channel='form' AND COALESCE(sent_at, created_at) >= date('now') GROUP BY status
+status	n
+blocked	28
+drafted	1
+dry_run	12
+failed	28
+sent	70
+(5 row(s))
+
+$ sql: SELECT COUNT(*) n FROM firms WHERE status='verified' AND channel='form'
+n
+174
+(1 row(s))
+
+$ leadbot tools.forms_rate --hours 3
+FORMS RATE · last 3 h to Tue 15 Dec 19:03 UK · read-only
+
+Forms lane, hour by hour:
+  17:00-18:00  sent 7 (+1 unconfirmed), 3 failed · tried 20 (20 new, 0 rotation) · skipped 9 [fields we can't fill 4, other 3, CAPTCHA 1, stopped (pause / window closed) 1]
+               runs 9 (9 ran out of firms) · window time: pacing 10%, loading+filling 4%, idle 86% · 7 s per form · 11/h
+               -> not enough form-ready firms (lane idle 86% of the window, 9 of 9 runs ran out of firms)
+  18:00-19:00  sent 12, 6 failed · tried 34 (34 new, 0 rotation) · skipped 16 [other 10, CAPTCHA 3, fields we can't fill 3]
+               runs 1 · window time: pacing 17%, loading+filling 8%, idle 75% · 9 s per form · 18/h
+               -> not enough form-ready firms (lane idle 75% of the window)
+  19:00-19:03  sent 2, 2 failed · tried 5 (5 new, 0 rotation) · skipped 1 [fields we can't fill 1]
+               runs 1 · window time: pacing 18%, loading+filling 10%, idle 72% · 5 s per form · 61/h
+               -> running at full speed
+
+Skip reasons (whole period):
+     5  other: multi-step form: never reached a message box
+     5  other: message blocked by the phrase checker
+     4  CAPTCHA: captcha form (we only use forms without a CAPTCHA)
+     2  fields we can't fill: required fields we can't fill honestly: I hereby agree <app-password?> be stored and p
+     2  other: no general enquiry form found
+     1  other: blocked (HTTP #)
+     1  fields we can't fill: required fields we can't fill honestly: Post Code, Region
+     1  fields we can't fill: step #: required fields we can't fill honestly: Postcode
+     1  fields we can't fill: required fields we can't fill honestly: Area or site location, Start date
+     1  stopped (pause / window closed): stopped while pacing (paused or window closed)
+     1  fields we can't fill: required fields we can't fill honestly: Tell us about your enquiry *
+     1  fields we can't fill: required fields we can't fill honestly: HOW CAN WE HELP?
+
+Form candidates now: 14 new form-ready firms · 0 due for the 2-week rotation · 171 already tried today (of 174 verified form firms) · 0 firms waiting for the checker
+Today: 70 real forms of a 500 cap
+
+Checker, hour by hour:
+  17:00-18:00  301 checked (5.0/min) -> form-ready 21 (7%), email 21, rejected 252 [no target segment fit (site doesn't show a target type) 106; no verifiable fact 71; not confirmed corporate (PECR) 30]
+  18:00-19:00  212 checked (3.5/min) -> form-ready 28 (13%), email 13, rejected 160 [no target segment fit (site doesn't show a target type) 56; no verifiable fact 51; not confirmed corporate (PECR) 19]
+  19:00-19:03  10 checked (2.5/min) -> form-ready 1 (10%), email 0, rejected 9 [no target segment fit (site doesn't show a target type) 4; site unreachable or blocks bots (ConnectError) 2; site unreachable or blocks bots (ConnectTimeout) 2]
+
+CHECKER (3 h): few firms come out form-ready (10%) - most rejected: no target segment fit (site doesn't show a target type) · 523 checked = 4.2/min · form-ready 50 (10%) · email 34 · rejected 421 (top: no target segment fit (site doesn't show a target type) 166; no verifiable fact 123; not confirmed corporate (PECR) 49)
+MAIN LIMIT (3 h): not enough form-ready firms (lane idle 80% of the window, 9 of 11 runs ran out of firms) · 33 forms in 2.1 window-hours = 16/h (design allows ~30+/h)
+  then: skips 44% of 59 tried (most: other 13)
