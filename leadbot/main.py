@@ -120,6 +120,12 @@ def job_discovery(ctx):
     run_discovery(ctx, max_new=max(150, need), topup=need > 0, free_only=not regular)
 
 
+def job_supply(ctx):
+    """Every 15 min: form supply vs today's 500, forecast to midnight, and fixes within Ray's rules (leadbot.supply)."""
+    from .supply import run
+    run(ctx)
+
+
 def job_new_companies(ctx):
     """Companies House: our SIC codes incorporated in the last 3 days, our postcode areas -> the bulk queue (free)."""
     from .finder.new_companies import run
@@ -346,6 +352,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("health", job_health, at="07:30", pausable=False),
         Job("placement", job_placement, every=timedelta(minutes=10), when=_placement_hours, pausable=False),
         Job("tenders", job_tenders, at="07:00"),
+        Job("supply", job_supply, every=timedelta(minutes=15), lane="find"),   # before discovery: its boost applies
         Job("discovery", job_discovery, every=DISCOVERY_EVERY, lane="find", urgent=_checker_short,
             urgent_every=TOPUP_EVERY),
         Job("bulk_load", job_bulk_load, every=timedelta(minutes=20), lane="find", urgent=_bulk_load_urgent,
@@ -382,7 +389,8 @@ def _quiet_http_logs() -> None:
 
 PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chance", "finder.doctor", "forms.submit",
              "forms.inspect", "forms.captcha", "forms.proof", "checker.check", "checker.recheck", "outreach_mail.sender",
-             "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server")
+             "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
+             "supply")
 
 
 def _preimport() -> None:

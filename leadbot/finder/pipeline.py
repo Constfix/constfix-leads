@@ -58,13 +58,18 @@ def rotation_ready(ctx) -> int:
 
 def forms_per_hour(ctx) -> tuple[float, float]:
     """(lane pace, today's actual pace) in forms per hour. Lane pace: what the lane does when it has firms, the
-    lower of min_seconds_between (+20% average jitter) and today's cap spread over the send window. Actual: real
-    forms in the last 3 hours of the window (0 outside it)."""
+    lower of min_seconds_between (+20% average jitter) x forms workers and today's cap spread over the forms
+    window (forms.window, 24/7 since 15 Dec; else the send window). Actual: real forms in the last 3 hours."""
     gap = float(ctx.limits.get("forms", "min_seconds_between", default=150) or 150)
-    pace = 3600 / (gap * 1.2)
     try:
-        start = ctx.limits.get("send_window", "start") or "08:00"
-        end = ctx.limits.get("send_window", "end") or "17:30"
+        from ..forms.submit import forms_window, forms_workers
+        win, workers = forms_window(ctx), forms_workers(ctx)
+    except Exception:
+        win, workers = ctx.limits.get("send_window", default={}) or {}, 1
+    pace = workers * 3600 / (gap * 1.2)
+    try:
+        start = win.get("start") or "08:00"
+        end = win.get("end") or "17:30"
         hours = (int(end[:2]) * 60 + int(end[3:5]) - int(start[:2]) * 60 - int(start[3:5])) / 60
         if hours > 0:
             pace = min(pace, forms_cap(ctx) / hours)
@@ -115,6 +120,11 @@ def topup_need(ctx) -> int:
     lo, _, hi = hours.partition("-")
     if not (lo.strip() <= ctx.now().strftime("%H:%M") < hi.strip()):
         return 0
+    try:                                   # supply autopilot (leadbot.supply): behind on today's forms -> x2 / x3
+        from ..supply import boost_level
+        queue *= 1 + boost_level(ctx)
+    except Exception:
+        pass
     waiting = ctx.db.scalar("SELECT COUNT(*) FROM firms WHERE status='found'", default=0)
     return max(0, queue - waiting)
 
