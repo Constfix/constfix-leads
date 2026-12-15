@@ -593,8 +593,10 @@ def _process(ctx, mb, M, uid: int, out: dict) -> None:
         return
     if ctx.db.one("SELECT 1 FROM replies WHERE rfc_message_id=?", (rfc_id,)):
         return
-    bounce = (hdr.get_content_type() == "multipart/report" or BOUNCE_SUBJ.search(str(hdr.get("Subject", "")))
-              or re.match(r"(?:mailer-?daemon|postmaster|mail-daemon)@", from_addr))
+    from leadbot.bounces import is_ndr
+    strong = hdr.get_content_type() == "multipart/report" or bool(
+        re.match(r"(?:mailer-?daemon|postmaster|mail-?daemon|microsoftexchange[0-9a-f]{20,})@", from_addr))
+    bounce = strong or is_ndr(hdr, from_addr)
     orig = None if bounce else _match(ctx, hdr, from_addr)
     msg = None
     if not bounce and not orig:
@@ -609,9 +611,14 @@ def _process(ctx, mb, M, uid: int, out: dict) -> None:
         msg = email.message_from_bytes(imap_fetch(M, uid, "BODY.PEEK[]") or raw_hdr, policy=policy.default)
     out["new"] += 1
     if bounce:
-        _on_bounce(ctx, mb, uid, rfc_id, msg, from_addr, out)
-    else:
-        _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out)
+        if _on_bounce(ctx, mb, uid, rfc_id, msg, from_addr, out) != "ignored" or strong:
+            return
+        orig = _match(ctx, hdr, from_addr)      # only the subject looked like a notice: treat it as mail
+        if not orig:
+            orig, _how = match_form_reply(ctx, msg, from_addr, body_text(msg))
+        if mb.kind == "sales" and not orig:
+            return
+    _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out)
 
 
 def _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, subject, snippet, category, return_date_=None,
@@ -623,29 +630,11 @@ def _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, subject, snippet, categ
          subject[:300], (snippet or "")[:500], category, return_date_, handled, utc_str(now_uk(ctx))))
 
 
-def _on_bounce(ctx, mb, uid, rfc_id, msg, from_addr, out) -> None:
-    text = _all_text(msg)
-    st = re.search(r"^Status:\s*([245]\.\d{1,3}\.\d{1,3})", text, re.M | re.I) or STATUS_RE.search(text)
-    status = st.group(1) if st else ""
-    orig = _msg_by_ids(ctx, [i for i in _ids("\n".join(re.findall(r"^(?:Message-ID|References|In-Reply-To):.*$",
-                                                                    text, re.M | re.I)))])
-    rcpt = re.search(r"^(?:Final|Original)-Recipient:\s*rfc822;\s*<?([^\s>;]+)", text, re.M | re.I)
-    rcpt = rcpt.group(1).lower() if rcpt else None
-    if orig is None and mb.kind == "sales":
-        return                                  # Ray's own outreach bounced: not ours, never counted
-    contact = ctx.db.one("SELECT id FROM contacts WHERE lower(email)=?", (rcpt,)) if rcpt else None
-    cid = contact["id"] if contact else (orig or {}).get("contact_id")
-    diag = re.search(r"^Diagnostic-Code:\s*(.+)$", text, re.M | re.I)
-    hard = status.startswith("5") or (not status and re.search(r"\b55\d\b|permanent", text, re.I))
-    spam = bool(hard) and is_spam_block(status, text)
-    _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, str(msg.get("Subject", "")),
-                  f"{status} {diag.group(1) if diag else ''}".strip(), "bounce", handled=1)
-    out["bounce"] += 1
-    sender = (orig or {}).get("mailbox") or mb.address
-    if spam:
-        record_bounce(ctx, sender, None, spam=True)
-    elif hard:
-        record_bounce(ctx, sender, cid if (orig or rcpt) else None)
+def _on_bounce(ctx, mb, uid, rfc_id, msg, from_addr, out) -> str:
+    """Delivery notices: parsed and acted on in leadbot.bounces (the bot's own -> dead address, suppression, form
+    channel, mailbox health; Ray's own -> his dead-address list, never counted). Returns 'bot', 'ray' or 'ignored'."""
+    from leadbot.bounces import handle
+    return handle(ctx, mb, uid, rfc_id, msg, from_addr, out)
 
 
 def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
