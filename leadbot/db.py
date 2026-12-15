@@ -479,6 +479,8 @@ class DB:
         # email body wording label (email-<angle>-N); messages.variant keeps the email subject A/B label
         if "body_variant" not in {r["name"] for r in self.all("PRAGMA table_info(messages)")}:
             self.execute("ALTER TABLE messages ADD COLUMN body_variant TEXT")
+        if "personal_line" not in {r["name"] for r in self.all("PRAGMA table_info(messages)")}:   # Ray 03:25: 1 = the
+            self.execute("ALTER TABLE messages ADD COLUMN personal_line INTEGER NOT NULL DEFAULT 0")  # CH line was in
         self._migrate_form_proof()
         from .forms.tracking import ensure_columns as _tracking_columns   # INV3: honest form tracking (additive)
         _tracking_columns(self)

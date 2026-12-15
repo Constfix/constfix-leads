@@ -53,8 +53,9 @@ def _table(db, name: str) -> bool:
     return bool(db.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)))
 
 
-def ch_blocks(db, firm) -> int:
-    """Block companies registered care of the firm at Companies House (ch_agents), by firm id, else by name key."""
+def ch_blocks(db, firm, by_name: bool = True) -> int:
+    """Block companies registered care of the firm at Companies House (ch_agents), by firm id, else by name key
+    (by_name=False: the firm id link only - for words that state the number to the firm)."""
     if not _table(db, "ch_agents"):
         return 0
     try:
@@ -65,7 +66,7 @@ def ch_blocks(db, firm) -> int:
     if fid:
         r = db.one("SELECT MAX(blocks) AS b FROM ch_agents WHERE firm_id=?", (fid,))
         best = int((r["b"] if r else 0) or 0)
-    if not best:
+    if not best and by_name:
         try:
             from leadbot.finder.store import Store, name_tokens
             name = firm["name"] or ""

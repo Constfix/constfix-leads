@@ -80,6 +80,10 @@ contact_rules:
   fact_fallback: true              # ... except firms the checker verified with no quotable fact (fit, area and PECR
                                    # all passed): they get the no-fact wording, MEMORY facts about ConstFix only, same
                                    # phrase checker, marked messages.fact_fallback=1 (agent 13, coordinator 15 Dec)
+  block_count_line: true           # Ray (16 Dec 03:25): "Companies House lists {n} residents' block companies with you as
+                                   # managing agent, ..." after the intro (3+ active block companies; "more than 50"
+                                   # over 50) in the big-manager email and the 'pro' first forms, only when it fits the
+                                   # word limit; messages.personal_line=1 (wording card: with vs without)
 
 forms:                             # Ray (15 Dec 17:35): "our new form target… 500… needs to hit 500 within 24 hours"
   rotation_set: both                # IMP2 (16 Dec): 'pro' = 2-week repeats in Ray's professional style

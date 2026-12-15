@@ -646,7 +646,8 @@ def messages(c, limits, now: datetime, dry_run: bool) -> dict:
                "email": ((tun.get("email") or {}).get("body_variant_weights") or {})}
     names = {"approved_contractor": "Approved contractor (block managers, agents)",
              "two_way_referrals": "Referrals (fire, surveyors, H&S)", "reinstatement": "Claims (loss adjusters)",
-             "white_label_install_support": "Back-up (installers)"}
+             "white_label_install_support": "Back-up (installers)",
+             "big_managers": "Big block managers (Ray's email)", "portal_users": "Fixflo / Dwellant users (Ray's email)"}
     form_live = str(_lim(limits, "forms", "message_set", default="pro") or "pro") == "pro"
     rot_live = str(_lim(limits, "forms", "rotation_set", default="old") or "old") in ("pro", "both")
 
@@ -702,6 +703,26 @@ def messages(c, limits, now: datetime, dry_run: bool) -> dict:
         out.append({"group": "Forms · older wording (before 16 Dec)", "channel": "form", "folded": True,
                     "variants": older})
     out += emails
+    try:                                        # Ray 03:25: the Companies House line, with vs without
+        from ..outreach_mail.writer import personal_line_stats
+        pst = personal_line_stats(q, dry_run)
+        pl_on = bool(_lim(limits, "contact_rules", "block_count_line", default=False))
+        if pl_on or any(k.endswith(":with") and v["sent"] for k, v in pst.items()):
+            rows = []
+            for key, name in (("form:with", "Your first forms · with the Companies House line"),
+                              ("form:without", "Your first forms · without it"),
+                              ("email:with", "Email lane first emails · with the line"),
+                              ("email:without", "Email lane first emails · without it")):
+                x = pst.get(key, {"sent": 0, "replied": 0, "positive": 0, "stops": 0, "acks": 0})
+                rows.append({"variant": key, "name": name, "sent": x["sent"], "acks": x["acks"],
+                             "ack_rate": _pct(x["acks"], x["sent"]), "replied": x["replied"], "positive": x["positive"],
+                             "stops": x["stops"], "reply_rate": _pct(x["replied"], x["sent"]),
+                             "positive_rate": _pct(x["positive"], x["sent"]),
+                             "too_early": x["sent"] < MIN_SENDS_PER_FORM_VARIANT, "favoured": False})
+            out.append({"group": "Companies House line · reply rate with vs without", "channel": "both",
+                        "live": pl_on, "variants": rows})
+    except sqlite3.Error:                       # database from before messages.personal_line
+        pass
     return {"groups": out, "min_sends": MIN_SENDS_PER_FORM_VARIANT}
 
 
