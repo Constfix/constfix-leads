@@ -63,8 +63,21 @@ def fact_fallback_on(ctx) -> bool:
         return False
 
 
+def quotes_on(ctx) -> bool:
+    """config/limits.yaml contact_rules.firm_quotes (Ray, 16 Dec 01:56: "the quotes we don't really need, waste of
+    cost"). Off: no AI or site-sentence quote search in the checker, and every first message / rotation uses the
+    no-quote wording. On if the key is missing (old configs)."""
+    try:
+        return bool(ctx.limits.get("contact_rules", "firm_quotes", default=True))
+    except Exception:
+        return True
+
+
 def is_fact_fallback(ctx, firm) -> bool:
-    """This firm was verified without a fact (checker: firms.fact_fallback=1) and the fallback is on."""
+    """This firm was verified without a fact (checker: firms.fact_fallback=1) and the fallback is on - or quotes are
+    switched off altogether (then every firm gets the no-quote wording)."""
+    if not quotes_on(ctx):
+        return True
     try:
         marked = "fact_fallback" in firm.keys() and firm["fact_fallback"] == 1
     except (AttributeError, TypeError):
@@ -93,6 +106,16 @@ def suppressed_phone(db, phone44: str) -> bool:
 
 
 # ---------------------------------------------------------------- segments
+# 'Restoration' alone is heritage / park / furniture / habitat restoration too (15 Dec live: THE ROYAL PARKS LIMITED
+# got a form as a 'restoration firm'). A restoration firm for us restores property after damage: the word must sit
+# next to fire / flood / water damage / insurance claims / disaster recovery / mould / make-safe (agent 13).
+_DAMAGE = (r"(?:fire|flood(?:s|ing|ed)?|water[- ]damage|escape[- ]of[- ]water|smoke|storm[- ]damage|"
+           r"insurance(?:[- ]claims?)?|insurers?|claims?|disaster(?:[- ]recovery)?|mould|mold|make[- ]safe|"
+           r"property[- ]damage)")
+RESTORATION_RE = (r"\b" + _DAMAGE + r"\b[^.!?\n]{0,40}?\brestor(?:ation|e|ing)\b"
+                  r"|\brestoration\b[^.!?\n]{0,60}?\b" + _DAMAGE + r"\b"
+                  r"|\b(?:property|building|home)s?\W+disaster recovery\b"
+                  r"|\bdisaster recovery\W+(?:\w+\W+){0,3}?(?:propert(?:y|ies)|buildings?|homes?|insurers?|insurance)\b")
 SEGMENT_RULES: dict[str, list[tuple[str, str]]] = {
     "core": [(r"block manage", "block manager"), (r"managing agents?", "managing agent"),
              (r"right to manage|\brtm\b|\brmc\b|residents?'? management compan", "RMC/RTM managing agent"),
@@ -118,7 +141,7 @@ SEGMENT_RULES: dict[str, list[tuple[str, str]]] = {
                   (r"care home|nursing home", "care home"), (r"independent school|prep school|boarding school",
                                                              "independent school")],
     "event_driven": [(r"loss adjust", "loss adjuster"), (r"insurance repair|claims repair", "insurance repair network"),
-                     (r"insurance broker", "insurance broker"), (r"restoration|disaster recovery", "restoration firm"),
+                     (r"insurance broker", "insurance broker"), (RESTORATION_RE, "restoration firm"),
                      (r"probate", "probate solicitor"), (r"conveyancing", "conveyancing firm"),
                      (r"house clearance|property clearance", "house clearance firm")],
 }

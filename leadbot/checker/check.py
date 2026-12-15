@@ -102,6 +102,10 @@ def _check(ctx, firm, ev: dict) -> dict:
     hit = rules.suppressed_name(db, firm["name"])
     if hit:
         raise Reject(f"suppressed name '{hit}' (exclude/DNC/client list)")
+    from . import firm_types
+    ftv = firm_types.early(ctx, firm["name"], {domain})   # agent 13: councils / NHS / police / Royal Parks: no fetch
+    if ftv.drop:
+        raise Reject(ftv.reason)
     if domain.endswith(".gov.uk") or firm["segment"] == "portals":
         _portal(ctx, firm)
 
@@ -147,8 +151,8 @@ def _check(ctx, firm, ev: dict) -> dict:
     ev.update(segment=segment, finder_segment=firm["segment"], segment_score=seg_score, competitor_score=comp)
     if segment is None:
         raise Reject("no target segment fit (site doesn't show a target type)")
-    from . import firm_types                         # agent 8: target-looking firms that never/rarely hire contractors
-    ftv = firm_types.verdict(ctx, firm["name"], site.strong, text)
+    # agent 8: target-looking firms that never/rarely hire contractors (agent 13: + parks / museums / public bodies)
+    ftv = firm_types.verdict(ctx, firm["name"], site.strong, text, site.domains | {domain})
     if ftv.drop:
         raise Reject(ftv.reason)
     if ftv.reason:
@@ -182,12 +186,13 @@ def _check(ctx, firm, ev: dict) -> dict:
     if db.kv_get(f"fact_nollm:{firm['id']}") == "1":     # re-run of a recent 'no fact' reject: the AI found none
         use_llm = False
         db.kv_set(f"fact_nollm:{firm['id']}", "used")
-    fact = _fact(ctx, firm["name"], site, places, use_llm=use_llm)
+    # Ray (16 Dec): quotes switched off -> no quote search at all (no AI spend); the no-quote wording is used
+    fact = _fact(ctx, firm["name"], site, places, use_llm=use_llm) if rules.quotes_on(ctx) else None
     fact_fb = False
     if fact is None:
         if (firm["source"] or "") == "forms_used":
             fact = (None, None, None)      # Ray's past form firms: rotation wording doesn't need a fact
-        elif rules.fact_fallback_on(ctx):
+        elif rules.fact_fallback_on(ctx) or not rules.quotes_on(ctx):
             # agent 13 (coordinator, 15 Dec): a firm that passed fit, area and PECR isn't dropped for want of a
             # quotable sentence; it gets the no-fact wording (writer: '-nf' variants, messages.fact_fallback=1)
             fact, fact_fb = (None, None, None), True
@@ -245,7 +250,7 @@ def _llm_segment(ctx, name, site, comp):
             "Classify a UK firm for a London repairs contractor's outreach. Segments and their firm types: "
             + json.dumps({k: v.get("types", []) for k, v in segs.items()})
             + '. Return {"segment": "<segment key or none>", "firm_type": "<short>", "repair_contractor": true|false}.',
-            f"Firm: {name}\nHome page: {site.strong}\n\n{site.text[:4000]}", max_tokens=150, purpose="checker:segment")
+            f"Firm: {name}\nHome page: {site.strong}\n\n{site.text[:4000]}", max_tokens=250, purpose="checker:segment")
     except Exception:
         return None, None, comp
     seg = d.get("segment") if d.get("segment") in segs else None
@@ -331,8 +336,24 @@ def _legal_corporate(ctx, firm, site, reason: str, ev: dict) -> dict:
 
 
 # ---------------------------------------------------------------- fact
-def _verify_quote(site, quote: str, url: str | None):
+QUOTE_MAX_WORDS = 45          # INV3 15 Dec: long website sentences made the JSON overflow max_tokens
+FACT_MAX_TOKENS = 500
+
+
+def trim_quote(quote: str) -> str:
+    """The AI's quote, at most QUOTE_MAX_WORDS whole words (the start of a longer sentence), with a trailing '...'
+    or '…' removed. A prefix of a sentence on the page is still a word-for-word match, so _verify_quote still
+    checks it against the site exactly."""
     q = rules.ws(quote)
+    q = re.sub(r"\s*(?:\.\.\.|…)\s*$", "", q)
+    words = q.split()
+    return " ".join(words[:QUOTE_MAX_WORDS]) if len(words) > QUOTE_MAX_WORDS else q
+
+
+def _verify_quote(site, quote: str, url: str | None):
+    """The page the quote is on, or None. The quote may be the first words of a longer sentence (a prefix match):
+    it still has to appear on the page word for word."""
+    q = trim_quote(quote)
     if len(q.split()) < 5:
         return None
     pages = sorted(site.pages, key=lambda p: p.url != url)
@@ -385,19 +406,26 @@ def _fact(ctx, name: str, site, places, use_llm: bool = True) -> tuple[str, str,
                 "experience', 'second to none', 'passionate', 'dedicated to', 'proud to'). Best of all: what the firm "
                 "manages or who it serves, and where (e.g. how many blocks, which boroughs). Use only the text given. Return {\"fact\": \"<a clause that completes 'I saw that "
                 "...', third person, starting with the firm's name exactly as given below, max 20 words, no we/our/you>\", "
-                "\"quote\": \"<one sentence copied character for character from the text that proves it>\", "
+                "\"quote\": \"<the sentence from the text that proves it, copied character for character; at most "
+                f"{QUOTE_MAX_WORDS} words: if the sentence is longer, copy only its first {QUOTE_MAX_WORDS} whole words "
+                "exactly, no '...'>\", "
                 "\"url\": \"<the PAGE url of the quote>\"}. If there is no such fact, return {\"fact\": \"\"}.",
-                f"Firm name to start with: {short}\n\n{pages}", max_tokens=200, purpose="checker:fact")
+                # INV3 15 Dec: was 200 - fact + a long quote + url didn't fit, the JSON was cut off and 1,460 paid
+                # answers in 9 h failed as 'no JSON in answer'. Output is billed per token used, not per token allowed.
+                f"Firm name to start with: {short}\n\n{pages}", max_tokens=FACT_MAX_TOKENS, purpose="checker:fact")
             ft = rules.ws(d.get("fact", "")).rstrip(".")
-            if ft and (rules.bad_fact(ft) or rules.bad_fact(d.get("quote", "")) or rules.self_praise(ft)):
+            quote = trim_quote(d.get("quote", ""))
+            if ft and (rules.bad_fact(ft) or rules.bad_fact(quote) or rules.self_praise(ft)):
                 ft = ""      # boilerplate / a person / an address / a listing / fluff / self-praise: never the opener
-            url = _verify_quote(site, d.get("quote", ""), d.get("url")) if ft else None
+            url = _verify_quote(site, quote, d.get("url")) if ft else None
             if url and fact_ok(ft, short):
-                return ft, rules.ws(d["quote"]), url
+                return ft, quote, url
             why = "no fact offered" if not ft else ("quote not found on the site" if not url else "fact not in house style")
             ctx.db.log_event("fact_llm_skip", source=short, data={"why": why, "fact": ft[:160]})
         except Exception as e:
-            ctx.db.log_event("fact_llm_error", source=short, data={"error": type(e).__name__})
+            # INV3 15 Dec: 1,460 of these in 9 h said only 'LLMError' - the reason (not configured / monthly AI cap /
+            # 'anthropic 4xx') is in the message, which never holds the key
+            ctx.db.log_event("fact_llm_error", source=short, data={"error": type(e).__name__, "msg": str(e)[:100]})
     # No-AI fallback: a 'we ...' sentence from their own site, turned round to name the firm; or one that already
     # names the firm. Stories, quotes and anything that doesn't read cleanly are skipped.
     for quote, url in rules.pick_facts(site.pages, places)[:12]:

@@ -404,6 +404,16 @@ function healthCard() {
   return card("Health", j + (H.disk_free_gb != null ? row("Disk free", H.disk_free_gb + " GB") : "")) + card("Job errors (24 h)", f);
 }
 
+function trackingLine(t) {      // INV3: how each "accepted" was shown, and automatic replies kept apart from it
+  if (!t || !t.sent) return "";
+  const ab = t.accept_by || {}, a = t.ack || {};
+  const how = [[ab.server, "form server"], [ab.email, "email"], [ab.redirect, "thank-you page"], [ab.page_text, "thank-you wording only"]]
+    .filter(x => x[0]).map(x => `${x[0]} ${x[1]}`).join(" · ");
+  return `<div class="sub">Shown by: ${esc(how || "–")}</div>
+    <div class="sub">✉️ Auto-reply expected for ${+a.expected || 0} of ${+t.accepted || 0} accepted forms (received ${+a.received_when_expected || 0})${(a.received || 0) > (a.received_when_expected || 0) ? ` · ${(a.received || 0) - (a.received_when_expected || 0)} more from sites we didn't expect` : ""}${a.waiting ? ` · ${+a.waiting} still within 3 days` : ""}${a.delivery_failed ? ` · ${+a.delivery_failed} sites' own email broken` : ""}</div>
+    <div class="sub">Judge the reply rate against the expected ones only: most contact forms just email the site owner, so silence from the rest is normal.</div>`;
+}
+
 function vForms() {
   const F = D.forms; if (!F || F.error) return card("Forms", `<span class="err">${esc(F && F.error)}</span>`);
   const T = Math.max(1, F.target), dry = D.meta && D.meta.dry_run;
@@ -412,8 +422,9 @@ function vForms() {
   h += card(dry ? "No-CAPTCHA forms today (dry run: filled, not sent)" : "No-CAPTCHA forms today",
     `<div class="big">${F.done} <span class="sub">of ${F.target}</span></div>
      <div class="bar" style="margin:8px 0;height:14px"><i class="sent" style="width:${w(dry ? F.dry_run : F.sent)}%"></i><i class="unconfirmed" style="width:${w(F.unconfirmed)}%"></i><i class="failed" style="width:${w(F.failed)}%"></i></div>
-     <div class="sub">${dry ? `■ ${F.dry_run} filled` : `✅ ${F.sent} confirmed${F.by_email ? ` (✉️ ${F.by_email} by email)` : ""}`} · 🟡 ${F.unconfirmed} no thank-you · ❌ ${F.failed} failed</div>
-     ${dry ? "" : `<div class="sub">Confirmed = their site, its server or an email said it arrived. No thank-you = probably sent, not proven.</div>`}`);
+     <div class="sub">${dry ? `■ ${F.dry_run} filled` : `✅ ${F.sent} accepted by the site${F.by_email ? ` (✉️ ${F.by_email} also emailed us)` : ""}`} · 🟡 ${F.unconfirmed} no clear answer · ❌ ${F.failed} failed</div>
+     ${dry ? "" : `<div class="sub">Accepted = their form server, a thank-you page or an email from them said it went in. No clear answer = Send was pressed, the site said nothing.</div>`}
+     ${dry ? "" : trackingLine(F.tracking)}`);
   h += `<div class="grid">` + card("Per hour", `<div class="big">${F.per_hour}</div><div class="sub">${F.last_hour} in the last hour</div>`)
      + card("By 17:30", `<div class="big">${F.projected == null ? "–" : F.projected}</div><div class="sub">window ${esc(F.window)}</div>`) + `</div>`;
   h += card("CAPTCHA filter today", row("Forms found", F.forms_found) + row("Skipped (had a CAPTCHA)", F.captcha_skipped)

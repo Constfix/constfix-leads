@@ -480,6 +480,8 @@ class DB:
         if "body_variant" not in {r["name"] for r in self.all("PRAGMA table_info(messages)")}:
             self.execute("ALTER TABLE messages ADD COLUMN body_variant TEXT")
         self._migrate_form_proof()
+        from .forms.tracking import ensure_columns as _tracking_columns   # INV3: honest form tracking (additive)
+        _tracking_columns(self)
         # contact_history name keys (agent 11): touches() looks rows up by index instead of scanning the whole table
         # with a regex per row. Filled in Python by backfill_name_keys(), never by a trigger (no custom SQL function
         # needed, so the sqlite3 CLI or a restore can still insert rows).

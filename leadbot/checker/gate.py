@@ -284,6 +284,10 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
     why = _suppression(ctx, firm, contacts)
     if why:
         return False, why
+    from . import firm_types        # agent 13 (after the suppression lists): a council / NHS / police / Royal Parks firm verified before the rule
+    pb = firm_types.early(ctx, firm["name"], {firm["domain"] or norm_domain(firm["website"]) or ""})
+    if pb.drop:                     # existed (THE ROYAL PARKS LIMITED, 15 Dec) gets no rotation form either
+        return False, pb.reason
 
     # ---- history: 30-day rule, max unanswered, one cold follow-up, never after a reply
     past, replied = touches(ctx, firm)
