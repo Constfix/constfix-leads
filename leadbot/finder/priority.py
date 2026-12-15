@@ -101,6 +101,11 @@ def found_priority(ctx, source: str | None, segment: str | None, hints: dict | N
         base += 0.1                   # registered with the ICO in the last 30 days: a new business (ico.py)
     if re.search(r"[23]", str(h.get("ico_tier") or "")):
         base += 0.05                  # ICO fee tier 2/3: a bigger organisation
+    try:                              # IMP1 (16 Dec): sources whose firms actually reply are checked first
+        from .source_score import tilt
+        base += tilt(ctx, source, keyword)
+    except Exception:
+        pass
     seg_w = 0.5
     if segment:
         seg_w = float((ctx.tunables.get("segments", segment, default={}) or {}).get("weight", 0.5))
