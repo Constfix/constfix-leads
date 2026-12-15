@@ -466,6 +466,9 @@ function vQuality() {
   h += card("By source", qTable(w.sources)) + card("By type of firm", qTable(w.segments));
   const rr = (w.reject_reasons || []).map(x => row(x.reason, x.n)).join("");
   if (rr) h += card("Top reasons firms were turned away", rr);
+  const ia = Q.inactive_today || {};
+  if (ia.n) h += card(`Dropped as inactive today: ${+ia.n}`, (ia.top || []).map(x => row(x.reason, x.n)).join("")
+    + `<div class="sub">Dead or forgotten companies (Companies House overdue / strike-off / dormant, placeholder or old websites with no other sign of life) and sites not in English.</div>`);
   return h;
 }
 

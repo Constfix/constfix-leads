@@ -25,7 +25,7 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from . import apis, fixflags
 
@@ -317,7 +317,7 @@ def sweep(ctx, apply: bool = True, limit: int = SWEEP_PER_RUN) -> dict | None:
     if apply:
         ctx.db.kv_set(cur_key, str(last))
         if len(rows) < limit:
-            ctx.db.kv_set(done_key, datetime.utcnow().strftime("%Y-%m-%d %H:%M"))
+            ctx.db.kv_set(done_key, datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M"))
     out["reasons"] = dict(out["reasons"].most_common(6))
     if apply and out["looked"]:
         ctx.db.log_event("activity_sweep", source="checker", data=out)
@@ -333,7 +333,11 @@ def short(reason: str | None) -> str:
 
 
 def today_counts(ctx, since_utc: str) -> tuple[int, Counter]:
-    rows = ctx.db.all("SELECT data FROM events WHERE type='rejected' AND ts>=?", (since_utc,))
+    return count_rows(ctx.db.all("SELECT data FROM events WHERE type='rejected' AND ts>=?", (since_utc,)))
+
+
+def count_rows(rows) -> tuple[int, Counter]:
+    """(how many, reasons) among 'rejected' event rows (dicts / sqlite rows with a 'data' JSON column)."""
     c = Counter()
     for r in rows:
         try:
@@ -352,10 +356,15 @@ def report_line(ctx, since_utc: str) -> str | None:
     return f"🪦 Dropped as inactive today: {n} (" + ", ".join(f"{k} {v}" for k, v in c.most_common(3)) + ")"
 
 
+def _utc(d: datetime) -> str:
+    if d.tzinfo is not None:
+        d = d.astimezone(timezone.utc)
+    return d.strftime("%Y-%m-%d %H:%M:%S")
+
+
 def report(ctx) -> str:
     now = ctx.now()
-    day = (now - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
-    week = (now - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+    day, week = _utc(now - timedelta(days=1)), _utc(now - timedelta(days=7))
     n1, c1 = today_counts(ctx, day)
     n7, c7 = today_counts(ctx, week)
     lines = [f"Still-alive check (version {ACTIVITY_VERSION}, {'on' if enabled() else 'OFF'})",
