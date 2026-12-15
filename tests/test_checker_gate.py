@@ -39,7 +39,7 @@ def sent(ctx, fid, day, kind="first", channel="email", mailbox=None):
                   "VALUES (?,?,?,?,?,'sent',?)", (fid, channel, kind, mailbox, "x", f"{day} 10:00:00"))
 
 
-def fake_imap(ctx, monkeypatch, sent_to=(), received_from=(), fail=False):
+def fake_imap(ctx, monkeypatch, sent_to=(), received_from=(), fail=False, recent_sent_to=(), human_from=()):
     """Gmail stand-in. Any method that could change the mailbox raises."""
     ctx.settings.sales_mailbox = Mailbox("sales@constfix.co.uk", "smtp.gmail.com", 587, "imap.gmail.com", 993,
                                          "sales@constfix.co.uk", "pw", "sales")
@@ -66,6 +66,12 @@ def fake_imap(ctx, monkeypatch, sent_to=(), received_from=(), fail=False):
             q = crit[1].strip('"')
             calls.append(("search", q))
             term = re.search(r"(?:from|to|cc|bcc):(?!me\b)(\S+)", q).group(1).strip("@)")
+            if "newer_than:" in q:                                   # rotation: sales@ mail in the last N days
+                n = int(term in recent_sent_to)
+                return "OK", [" ".join(str(i + 1) for i in range(n)).encode()]
+            if "-subject:" in q:                                     # rotation: non-automatic mail from them
+                n = int(term in human_from)
+                return "OK", [" ".join(str(i + 1) for i in range(n)).encode()]
             s, r = int(term in sent_to), int(term in received_from)
             n = s if q.startswith("from:me") else r if " OR " not in q else s + r
             return "OK", [" ".join(str(i + 1) for i in range(n)).encode()]

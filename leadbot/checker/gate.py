@@ -71,6 +71,47 @@ def gmail_hits(ctx, term: str) -> dict[str, int]:
         return _hits_locked(mb, key, queries)
 
 
+# Subject words of automatic mail (form acknowledgements, auto-replies, out of office). Gmail X-GM-RAW can't take
+# quoted phrases here (quotes are stripped), so single words only.
+AUTO_SUBJECT_WORDS = ("automatic", "autoreply", "auto", "thank", "thanks", "received", "receipt", "confirmation",
+                      "confirmed", "submission", "submitted", "acknowledgement", "acknowledgment", "notification",
+                      "office", "copy", "noreply")
+
+
+def gmail_rotation_hits(ctx, term: str, days: int) -> dict[str, int]:
+    """For the 2-week form rotation. -> {'recent_sent': mail from sales@ to them in the last `days` days,
+    'human_received': mail from them whose subject doesn't look automatic}. Raises GmailError (fail closed)."""
+    mb = ctx.settings.sales_mailbox
+    if mb is None:
+        raise GmailError("sales mailbox not configured")
+    term = term.strip().lower()
+    if not TERM_RE.fullmatch(term):
+        raise GmailError("bad search term")
+    q = term if "@" in term else "@" + term
+    queries = [f"from:me (to:{q} OR cc:{q} OR bcc:{q}) newer_than:{int(days)}d",
+               f"from:{q} -from:noreply -subject:({' OR '.join(AUTO_SUBJECT_WORDS)})"]
+    with _lock:
+        recent, human = _counts_locked(mb, (mb.imap_host, mb.username), queries)
+    return {"recent_sent": recent, "human_received": human}
+
+
+def _counts_locked(mb, key, queries) -> list[int]:
+    for attempt in (1, 2):
+        try:
+            conn = _conns.get(key) or _connect(mb)
+            _conns[key] = conn
+            return [_count(conn, x) for x in queries]
+        except (imaplib.IMAP4.error, OSError, GmailError) as e:
+            old = _conns.pop(key, None)
+            try:
+                old and old.logout()
+            except Exception:
+                pass
+            if attempt == 2:
+                raise GmailError(f"gmail {type(e).__name__}") from None
+    raise GmailError("unreachable")
+
+
 def _hits_locked(mb, key, queries) -> dict[str, int]:
     for attempt in (1, 2):
         try:
@@ -138,7 +179,11 @@ def next_touch(ctx, firm_id: int) -> str | None:
 def next_form_kind(ctx, firm) -> str | None:
     """Forms: 'first' if nothing has reached them yet, else 'rotation' (every forms.rotation_days, Ray 15 Dec)."""
     past, replied = touches(ctx, firm)
-    return None if replied else "rotation" if past else "first"
+    if replied:
+        return None
+    if not past:
+        return "first"
+    return "rotation" if any(ch == "form" for _, ch in past) else None   # emailed only: email rules apply
 
 
 # ---------------------------------------------------------------- the gate
@@ -212,8 +257,12 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
         rot, most = int(fl.get("rotation_days", 14)), int(fl.get("rotation_max", 0))
         if not past:
             return False, "nothing sent before: use a first message"
+        if not any(ch == "form" for _, ch in past):
+            return False, "never had a form from us: rotation is only for firms we've used forms on"
         if (today - past[-1][0]).days < rot:
             return False, f"contacted on {past[-1][0]} by {past[-1][1]} ({rot}-day form rotation)"
+        if past[-1][1] != "form" and (today - past[-1][0]).days < gap:
+            return False, f"emailed/messaged on {past[-1][0]} by {past[-1][1]} ({gap}-day rule after a non-form touch)"
         if most and len(past) >= most:
             return False, f"rotation limit reached ({len(past)} sends)"
     elif len(past) >= int(rules_cfg.get("max_unanswered_messages", 3)):
@@ -252,6 +301,18 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
     mb = ctx.settings.sales_mailbox.address.lower()
     ours = db.scalar("SELECT COUNT(*) FROM messages WHERE firm_id=? AND status='sent' AND channel='email' AND "
                      "lower(mailbox)=?", (firm_id, mb), 0)
+    if kind == "rotation":
+        rot = int((ctx.limits.get("forms", default={}) or {}).get("rotation_days", 14))
+        for t in sorted(x for x in terms if x):
+            try:
+                h = gmail_rotation_hits(ctx, t, rot)
+            except GmailError as e:
+                return False, f"gmail check failed ({e})"
+            if h["recent_sent"]:
+                return False, f"sales@ emailed {t} in the last {rot} days"
+            if h["human_received"]:
+                return False, f"{t} wrote to sales@ ({h['human_received']} non-automatic emails): Ray's conversation"
+        return True, "ok"
     for t in sorted(x for x in terms if x):
         try:
             h = gmail_hits(ctx, t)

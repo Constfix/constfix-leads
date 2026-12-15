@@ -59,7 +59,7 @@ def test_daily_report_and_brain_empty(ctx):
     from leadbot.brain import weekly, source_trial_report
     ctx.now = lambda: datetime(2026, 12, 16, 18, 0, tzinfo=UK)
     r = daily_report(ctx)
-    assert "DRY RUN" in r and "Leads:" in r
+    assert "DRY RUN" in r and "Leads today:" in r
     assert "Weekly learning" in weekly(ctx)
     assert "Paid vs free" in source_trial_report(ctx)
 
