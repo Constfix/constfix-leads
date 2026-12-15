@@ -92,6 +92,46 @@ def pro_labels(ctx) -> list[str]:
     return out
 
 
+# ---- form Subject boxes (IMP2c, 16 Dec). 'single' (default): every form's Subject box gets FORM_SUBJECT_DEFAULT
+# (= forms.submit.SUBJECT, what the box has always had) and messages.subject records exactly that (before this, form
+# rows stored an unused EMAIL subject). 'ab' (forms.subject_set, needs Ray's OK on the wording AND forms.submit typing
+# the message's own subject - submit.USES_MESSAGE_SUBJECT): balanced between FORM_SUBJECTS, fs-2 in December only.
+FORM_SUBJECT_DEFAULT = "Repairs and maintenance contractor"
+FORM_SUBJECTS = {"fs-1": FORM_SUBJECT_DEFAULT,
+                 "fs-2": "Repairs contractor available over Christmas and New Year",
+                 "fs-3": "24/7 repairs contractor, same price every day"}
+FS_SEASONAL = {"fs-2": ((12, 1), (1, 1))}
+
+
+def _subject_set(ctx) -> str:
+    try:
+        return str(ctx.limits.get("forms", "subject_set", default="single") or "single")
+    except Exception:
+        return "single"
+
+
+def form_subject_labels(ctx) -> list[str]:
+    d = now_uk(ctx).date()
+    return [k for k in FORM_SUBJECTS if k not in FS_SEASONAL or _in_season(d, FS_SEASONAL[k])]
+
+
+def form_subject(ctx) -> str:
+    """The text for a form's Subject box (and messages.subject). A/B only when switched on AND the forms lane types
+    the message's own subject (otherwise the record would say one thing and the box another)."""
+    if _subject_set(ctx) != "ab":
+        return FORM_SUBJECT_DEFAULT
+    try:
+        from leadbot.forms import submit as _submit
+        if not getattr(_submit, "USES_MESSAGE_SUBJECT", False):
+            return FORM_SUBJECT_DEFAULT
+    except Exception:
+        return FORM_SUBJECT_DEFAULT
+    labels = form_subject_labels(ctx)
+    counts = {k: ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND subject=? AND status!='blocked'",
+                               (FORM_SUBJECTS[k],), 0) for k in labels}
+    return FORM_SUBJECTS[min(labels, key=lambda k: (counts[k], labels.index(k)))]
+
+
 # ---- contact-form first messages: 3 honest variants per angle (MEMORY 2 facts only). '{fact}' is the firm's own
 # fact sentence ("I saw that ..."), '{who}' is INTRO plus (when it fits) "already working for <4 clients>",
 # '{fixes}' is a repair list without the finder's own field. Balanced by sends; the brain may weight winners.
@@ -490,7 +530,7 @@ POSITIVE_REPLY = ("interested", "job", "call", "price", "certs", "approved")
 MIN_SENDS_PER_FORM_VARIANT = 30
 
 
-def variant_stats(query, dry_run: bool = False, channel: str = "form") -> dict[str, dict]:
+def variant_stats(query, dry_run: bool = False, channel: str = "form", column: str | None = None) -> dict[str, dict]:
     """{variant: {sent, replied, positive, stops}} for contact-form messages (label in messages.variant) or first
     emails (label in messages.body_variant). `query(sql, params)` -> rows (works with ctx.db.all and a read-only
     sqlite3 connection). A reply counts for the latest message of that channel the firm got before it;
@@ -501,6 +541,7 @@ def variant_stats(query, dry_run: bool = False, channel: str = "form") -> dict[s
         col = "m.variant"
         ok = "m.status='sent' OR (m.status='failed' AND (m.blocked_reason LIKE 'no success message%' " \
              "OR m.blocked_reason LIKE 'result unknown%'))" + (" OR m.status='dry_run'" if dry_run else "")
+    col = column or col                          # IMP2c: e.g. 'm.subject' for the form subject A/B
     ch = "email" if channel == "email" else "form"
     where = f"m.channel='{ch}' AND {col} IS NOT NULL AND {col}!='ray' AND ({ok})"
     nr = ",".join("?" * len(NOT_A_REPLY))
@@ -542,7 +583,7 @@ def variant_stats(query, dry_run: bool = False, channel: str = "form") -> dict[s
     return stats
 
 
-def variant_acks(query, dry_run: bool = False, channel: str = "form") -> dict[str, int]:
+def variant_acks(query, dry_run: bool = False, channel: str = "form", column: str | None = None) -> dict[str, int]:
     """{variant: auto-replies} (IMP2b, 16 Dec): automatic acknowledgements credited, like replies, to the latest
     message of that channel the firm got before the ack. Kept apart from person replies: an auto-reply only proves the
     form arrived, it says nothing about whether the wording works."""
@@ -552,6 +593,7 @@ def variant_acks(query, dry_run: bool = False, channel: str = "form") -> dict[st
         col = "m.variant"
         ok = "m.status='sent' OR (m.status='failed' AND (m.blocked_reason LIKE 'no success message%' " \
              "OR m.blocked_reason LIKE 'result unknown%'))" + (" OR m.status='dry_run'" if dry_run else "")
+    col = column or col
     ch = "email" if channel == "email" else "form"
     where = f"m.channel='{ch}' AND {col} IS NOT NULL AND {col}!='ray' AND ({ok})"
     acks = query("SELECT firm_id, received_at FROM replies WHERE firm_id IS NOT NULL AND category='autoack'", ())
@@ -574,6 +616,16 @@ def variant_acks(query, dry_run: bool = False, channel: str = "form") -> dict[st
         seen.add((r["firm_id"], t))
         out[variant] = out.get(variant, 0) + 1
     return out
+
+
+def subject_stats(query, dry_run: bool = False) -> dict[str, dict]:
+    """{form Subject text: {sent, replied, positive, stops, acks}} (IMP2c, the form subject A/B): same crediting as the
+    wording card, keyed by the Subject box text recorded in messages.subject."""
+    st = variant_stats(query, dry_run, column="m.subject")
+    acks = variant_acks(query, dry_run, column="m.subject")
+    for k, v in st.items():
+        v["acks"] = acks.get(k, 0)
+    return st
 
 
 def variant_groups() -> dict[str, list[str]]:
@@ -713,7 +765,7 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
     else:
         if kind == "rotation":
             variant, body = rotation_body(ctx, firm, first, channel)
-            subj = subject or pick_subject(ctx, firm)[1]
+            subj = subject or (form_subject(ctx) if channel == "form" else pick_subject(ctx, firm)[1])
         elif kind == "followup":
             body = followup_body(ctx, firm, first, channel)
             prev_subject = prev_touch(ctx, firm)[2]
@@ -735,7 +787,7 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
                 problems.append("no exact quote backing the fact (no quote, no send)")
             if channel == "form":
                 variant, body = form_first(ctx, firm, first, nofact=nofact)
-                subj = subject or pick_subject(ctx, firm)[1]       # subject A/B is for emails only
+                subj = subject or form_subject(ctx)       # IMP2c: the text the form's Subject box really gets
             else:
                 body_variant, body = email_first(ctx, firm, first, max_words, nofact=nofact)
                 if subject:
