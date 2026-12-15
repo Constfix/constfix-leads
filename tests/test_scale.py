@@ -7,6 +7,7 @@ import random
 import sqlite3
 import threading
 import time
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -112,13 +113,169 @@ def test_indexed_touches_equals_gate_touches(big):
         assert scale.touches_indexed(big, f) == gate.touches(big, f), f["domain"]
 
 
-def test_success_onepass_equals_dashboard_success(big):
+# ---- the pre-agent-11 implementations, kept here only as references for the rewritten ones
+def _old_funnel(c, since, where="", params=()):
+    from collections import defaultdict
+    from leadbot.webapp.data import COLD_KINDS, NOT_REAL, POSITIVE, _pct, _scalar
+    kinds = ",".join("?" * len(COLD_KINDS))
+    firms = [r[0] for r in c.execute(
+        f"SELECT DISTINCT m.firm_id FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.status='sent' "
+        f"AND m.sent_at>=? AND m.kind IN ({kinds}) {where}", (since, *COLD_KINDS, *params))]
+    if not firms:
+        return {"contacted": 0, "replied": 0, "positive": 0, "approved": 0,
+                "reply_rate": 0.0, "positive_rate": 0.0, "approved_rate": 0.0}
+    ids = ",".join(str(int(i)) for i in firms)
+    cats = defaultdict(set)
+    for r in c.execute(f"SELECT firm_id, category FROM replies WHERE firm_id IN ({ids}) AND received_at>=?", (since,)):
+        cats[r["firm_id"]].add(r["category"] or "other")
+    replied = sum(1 for s in cats.values() if s - set(NOT_REAL))
+    positive = sum(1 for s in cats.values() if s & set(POSITIVE))
+    approved = _scalar(c, f"SELECT COUNT(*) FROM firms WHERE id IN ({ids}) AND status='approved'")
+    n = len(firms)
+    return {"contacted": n, "replied": replied, "positive": positive, "approved": approved,
+            "reply_rate": _pct(replied, n), "positive_rate": _pct(positive, n), "approved_rate": _pct(approved, n)}
+
+
+def _old_success(c, now):
+    from leadbot.webapp.data import utc_str
+    out = {}
+    for label, days in (("7d", 7), ("30d", 30)):
+        since = utc_str(now - timedelta(days=days))
+        segs = [r[0] or "unknown" for r in c.execute(
+            "SELECT DISTINCT COALESCE(f.segment,'unknown') FROM messages m JOIN firms f ON f.id=m.firm_id "
+            "WHERE m.status='sent' AND m.sent_at>=?", (since,))]
+        out[label] = {
+            "channels": {ch: _old_funnel(c, since, "AND m.channel=?", (ch,)) for ch in ("form", "email")},
+            "segments": sorted(({"segment": s, **_old_funnel(c, since, "AND COALESCE(f.segment,'unknown')=?", (s,))}
+                                for s in segs), key=lambda x: -x["contacted"]),
+        }
+    since = utc_str(now - timedelta(days=30))
+    ab = []
+    for r in c.execute("SELECT variant, COUNT(DISTINCT firm_id) n FROM messages WHERE channel='email' AND "
+                       "status='sent' AND sent_at>=? AND variant IS NOT NULL GROUP BY variant ORDER BY variant", (since,)):
+        f = _old_funnel(c, since, "AND m.channel='email' AND m.variant=?", (r["variant"],))
+        ab.append({"variant": r["variant"], "sent": r["n"], "reply_rate": f["reply_rate"],
+                   "positive_rate": f["positive_rate"]})
+    out["subjects"] = ab
+    return out
+
+
+def _old_variant_stats(query, dry_run=False, channel="form"):
+    from leadbot.outreach_mail.writer import NOT_A_REPLY, POSITIVE_REPLY
+    if channel == "email":
+        col, ok = "m.body_variant", "m.status='sent'" + (" OR m.status='dry_run'" if dry_run else "")
+    else:
+        col = "m.variant"
+        ok = "m.status='sent' OR (m.status='failed' AND (m.blocked_reason LIKE 'no success message%' " \
+             "OR m.blocked_reason LIKE 'result unknown%'))" + (" OR m.status='dry_run'" if dry_run else "")
+    ch = "email" if channel == "email" else "form"
+    msgs = query(f"SELECT m.firm_id, {col} AS variant, COALESCE(m.sent_at, m.created_at) AS t FROM messages m "
+                 f"WHERE m.channel='{ch}' AND {col} IS NOT NULL AND {col}!='ray' AND ({ok}) ORDER BY m.firm_id, t", ())
+    stats, per_firm = {}, {}
+    for m in msgs:
+        stats.setdefault(m["variant"], {"sent": 0, "replied": 0, "positive": 0, "stops": 0})["sent"] += 1
+        per_firm.setdefault(m["firm_id"], []).append((m["t"] or "", m["variant"]))
+    if not per_firm:
+        return stats
+    ids = ",".join(str(int(i)) for i in per_firm)
+    credited = set()
+    for r in query(f"SELECT firm_id, category, received_at FROM replies WHERE firm_id IN ({ids}) "
+                   f"AND COALESCE(category,'other') NOT IN ({','.join('?' * len(NOT_A_REPLY))})", NOT_A_REPLY):
+        before = [x for x in per_firm[r["firm_id"]] if x[0] <= (r["received_at"] or "9999")]
+        if not before:
+            continue
+        t, variant = before[-1]
+        key, cat, st = (r["firm_id"], t), r["category"] or "other", stats[variant]
+        if key not in credited:
+            credited.add(key); st["replied"] += 1
+        if cat in POSITIVE_REPLY and (key, "pos") not in credited:
+            credited.add((key, "pos")); st["positive"] += 1
+        if cat in ("stop", "complaint") and (key, "stop") not in credited:
+            credited.add((key, "stop")); st["stops"] += 1
+    return stats
+
+
+def _labelled(big):
+    """Give email messages a body_variant and a few form messages the 'ray' label / grey-zone states."""
+    db, rng = big.db, random.Random(9)
+    for r in db.all("SELECT id FROM messages WHERE channel='email'"):
+        db.execute("UPDATE messages SET body_variant=? WHERE id=?", (f"email-approved-{rng.randrange(1, 4)}", r["id"]))
+    db.execute("UPDATE messages SET variant='ray' WHERE id IN (SELECT id FROM messages WHERE channel='form' LIMIT 5)")
+    db.execute("UPDATE messages SET status='failed', blocked_reason='no success message seen' WHERE id IN "
+               "(SELECT id FROM messages WHERE channel='form' AND status='sent' LIMIT 20)")
+    db.execute("UPDATE messages SET status='dry_run' WHERE id IN (SELECT id FROM messages WHERE status='blocked' LIMIT 20)")
+
+
+def test_success_is_the_same_as_the_old_per_funnel_queries(big):
     from leadbot.webapp import data as wd
+    _labelled(big)
     c = wd.connect_ro(big.db.path)
+    for days_ago in (0, 20):
+        now = (datetime.now(timezone.utc) - timedelta(days=days_ago)).astimezone(wd.UK)
+        old = _old_success(c, now)
+        for label in ("7d", "30d"):                # ties on 'contacted' had no fixed order before; now by name
+            old[label]["segments"].sort(key=lambda x: (-x["contacted"], x["segment"]))
+        for dry in (False, True):
+            assert json.dumps(wd.success(c, {}, now, dry), sort_keys=True) == json.dumps(old, sort_keys=True)
+
+
+def test_variant_stats_is_the_same_as_before(big):
+    from leadbot.outreach_mail.writer import variant_stats
+    _labelled(big)
+    q = big.db.all
+    for kw in ({}, {"dry_run": True}, {"channel": "email"}, {"channel": "email", "dry_run": True}):
+        assert variant_stats(q, **kw) == _old_variant_stats(q, **kw), kw
+    assert variant_stats(q)                                           # non-trivial: there are form variants
+
+
+def test_lead_quality_7d_from_the_30d_rows_and_autoacks_are_not_replies(big):
+    from leadbot.webapp import data as wd
+    db = big.db
+    c = wd.connect_ro(db.path)
     now = datetime.now(timezone.utc).astimezone(wd.UK)
-    for dry in (False, True):
-        assert json.dumps(scale.success_onepass(c, {}, now, dry), sort_keys=True) == \
-            json.dumps(wd.success(c, {}, now, dry), sort_keys=True)
+    q = wd.lead_quality(c, {}, now, False)
+    # 7 days is a subset of 30 days, per source
+    s7 = {r["name"]: r for r in q["7d"]["sources"]}
+    for r in q["30d"]["sources"]:
+        assert s7.get(r["name"], {"found": 0})["found"] <= r["found"]
+    found7 = db.scalar("SELECT COUNT(*) FROM firms WHERE created_at>=?", (wd.utc_str(now - timedelta(days=7)),))
+    assert sum(r["found"] for r in q["7d"]["sources"]) == found7
+    # a firm whose only 'reply' is an auto-acknowledgement doesn't count as replied
+    fid = db.insert("INSERT INTO firms(name, domain, source, status, created_at) VALUES "
+                    "('Auto Ack Ltd', 'autoack-test.co.uk', 'osm', 'contacted', datetime('now'))")
+    db.insert("INSERT INTO replies(firm_id, mailbox, from_addr, category, received_at) VALUES "
+              "(?, 'sales@constfix.co.uk', 'noreply@autoack-test.co.uk', 'autoack', datetime('now'))", (fid,))
+    osm = {r["name"]: r for r in wd.lead_quality(c, {}, now, False)["7d"]["sources"]}
+    before = {r["name"]: r for r in q["7d"]["sources"]}
+    name = next(n for n in osm if osm[n]["found"] == before.get(n, {"found": 0})["found"] + 1)
+    assert osm[name]["replied"] == before.get(name, {"replied": 0})["replied"]
+
+
+def test_heavy_tabs_are_cached_for_five_minutes(big, monkeypatch):
+    from leadbot.webapp import data as wd
+    wd.clear_cache()
+    calls = Counter()
+    for name in wd.HEAVY_TABS:
+        fn = wd.SECTIONS[name]
+        monkeypatch.setitem(wd.SECTIONS, name, (lambda f, n: (lambda *a: (calls.update([n]), f(*a))[1]))(fn, name))
+    now = datetime.now(timezone.utc)
+    clock = [1000.0]
+    monkeypatch.setattr(wd.time, "monotonic", lambda: clock[0])
+    c = wd.connect_ro(big.db.path)
+    first = wd.dashboard(c, {}, now, False)
+    second = wd.dashboard(c, {}, now, False)
+    assert all(calls[n] == 1 for n in wd.HEAVY_TABS), calls             # second call served from the cache
+    assert first["success"] == second["success"] and "error" not in first["success"]
+    wd.dashboard(c, {}, now, True)                                         # dry run is cached separately
+    assert all(calls[n] == 2 for n in wd.HEAVY_TABS)
+    clock[0] += wd.CACHE_TTL + 1                                           # 5 minutes later: computed again
+    wd.dashboard(c, {}, now, False)
+    assert all(calls[n] == 3 for n in wd.HEAVY_TABS)
+    wd.clear_cache()
+    wd.dashboard(c, {}, now, False)
+    assert all(calls[n] == 4 for n in wd.HEAVY_TABS)
+    assert calls["today"] == 0                                             # light tabs aren't wrapped or cached
+    wd.clear_cache()
 
 
 def test_bulk_next_batch_equals_the_sorted_query(big):

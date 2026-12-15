@@ -8,6 +8,8 @@ import os
 import re
 import shutil
 import sqlite3
+import threading
+import time
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -189,45 +191,58 @@ def spam_check(c, limits, now: datetime, dry_run: bool) -> dict:
     return {"mailboxes": boxes, "tests": tests}
 
 
-def _funnel(c, since: str, where: str = "", params: tuple = ()) -> dict:
-    kinds = ",".join("?" * len(COLD_KINDS))
-    firms = [r[0] for r in c.execute(
-        f"SELECT DISTINCT m.firm_id FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.status='sent' "
-        f"AND m.sent_at>=? AND m.kind IN ({kinds}) {where}", (since, *COLD_KINDS, *params))]
-    if not firms:
-        return {"contacted": 0, "replied": 0, "positive": 0, "approved": 0,
-                "reply_rate": 0.0, "positive_rate": 0.0, "approved_rate": 0.0}
-    ids = ",".join(str(int(i)) for i in firms)
-    cats = defaultdict(set)
-    for r in c.execute(f"SELECT firm_id, category FROM replies WHERE firm_id IN ({ids}) AND received_at>=?", (since,)):
-        cats[r["firm_id"]].add(r["category"] or "other")
-    replied = sum(1 for s in cats.values() if s - set(NOT_REAL))
-    positive = sum(1 for s in cats.values() if s & set(POSITIVE))
-    approved = _scalar(c, f"SELECT COUNT(*) FROM firms WHERE id IN ({ids}) AND status='approved'")
-    n = len(firms)
-    return {"contacted": n, "replied": replied, "positive": positive, "approved": approved,
-            "reply_rate": _pct(replied, n), "positive_rate": _pct(positive, n), "approved_rate": _pct(approved, n)}
-
-
 def success(c, limits, now: datetime, dry_run: bool) -> dict:
+    """Funnels per channel / segment (7 and 30 days) and the email subject A/B. Same numbers as one _funnel() query
+    per channel, segment and subject, from ONE grouped query over the last 30 days + one replies query (agent 11:
+    ~17 queries over messages+firms per refresh -> 2). The 7-day figures are filtered from the same rows."""
+    since30, since7 = utc_str(now - timedelta(days=30)), utc_str(now - timedelta(days=7))
+    kinds = ",".join("?" * len(COLD_KINDS))
+    # one row per (firm, channel, subject variant, cold-or-not) with the latest send in the 30 days
+    rows = c.execute(
+        f"SELECT m.firm_id, m.channel, m.variant, m.kind IN ({kinds}) AS cold, MAX(m.sent_at) AS last, "
+        f"COALESCE(f.segment,'unknown') AS seg, f.status FROM messages m JOIN firms f ON f.id=m.firm_id "
+        f"WHERE m.status='sent' AND m.sent_at>=? GROUP BY m.firm_id, m.channel, m.variant, cold",
+        (*COLD_KINDS, since30)).fetchall()
+    ids = {r["firm_id"] for r in rows if r["cold"]}
+    reply_rows = []
+    if ids:
+        reply_rows = c.execute(f"SELECT firm_id, category, received_at FROM replies WHERE firm_id IN "
+                               f"({','.join(str(int(i)) for i in ids)}) AND received_at>=?", (since30,)).fetchall()
+    approved = {r["firm_id"] for r in rows if r["status"] == "approved"}
+
+    def funnel(firms: set, since: str) -> dict:
+        if not firms:
+            return {"contacted": 0, "replied": 0, "positive": 0, "approved": 0,
+                    "reply_rate": 0.0, "positive_rate": 0.0, "approved_rate": 0.0}
+        cats = defaultdict(set)
+        for r in reply_rows:
+            if r["firm_id"] in firms and (r["received_at"] or "") >= since:
+                cats[r["firm_id"]].add(r["category"] or "other")
+        replied = sum(1 for x in cats.values() if x - set(NOT_REAL))
+        positive = sum(1 for x in cats.values() if x & set(POSITIVE))
+        appr = len(firms & approved)
+        n = len(firms)
+        return {"contacted": n, "replied": replied, "positive": positive, "approved": appr,
+                "reply_rate": _pct(replied, n), "positive_rate": _pct(positive, n), "approved_rate": _pct(appr, n)}
+
     out = {}
-    for label, days in (("7d", 7), ("30d", 30)):
-        since = utc_str(now - timedelta(days=days))
-        segs = [r[0] or "unknown" for r in c.execute(
-            "SELECT DISTINCT COALESCE(f.segment,'unknown') FROM messages m JOIN firms f ON f.id=m.firm_id "
-            "WHERE m.status='sent' AND m.sent_at>=?", (since,))]
+    for label, since in (("7d", since7), ("30d", since30)):
+        win = [r for r in rows if (r["last"] or "") >= since]
+        cold = [r for r in win if r["cold"]]
+        segs = list(dict.fromkeys(r["seg"] for r in win))
         out[label] = {
-            "channels": {ch: _funnel(c, since, "AND m.channel=?", (ch,)) for ch in ("form", "email")},
-            "segments": sorted(({"segment": s, **_funnel(c, since, "AND COALESCE(f.segment,'unknown')=?", (s,))}
-                                for s in segs), key=lambda x: -x["contacted"]),
+            "channels": {ch: funnel({r["firm_id"] for r in cold if r["channel"] == ch}, since) for ch in ("form", "email")},
+            "segments": sorted(({"segment": sg, **funnel({r["firm_id"] for r in cold if r["seg"] == sg}, since)}
+                                for sg in segs), key=lambda x: (-x["contacted"], x["segment"])),
         }
-    since = utc_str(now - timedelta(days=30))
+    sent_by_variant: dict = {}
+    for r in rows:
+        if r["channel"] == "email" and r["variant"] is not None:
+            sent_by_variant.setdefault(r["variant"], set()).add(r["firm_id"])
     ab = []
-    for r in c.execute("SELECT variant, COUNT(DISTINCT firm_id) n FROM messages WHERE channel='email' AND "
-                       "status='sent' AND sent_at>=? AND variant IS NOT NULL GROUP BY variant ORDER BY variant",
-                       (since,)):
-        f = _funnel(c, since, "AND m.channel='email' AND m.variant=?", (r["variant"],))
-        ab.append({"variant": r["variant"], "sent": r["n"], "reply_rate": f["reply_rate"],
+    for v in sorted(sent_by_variant):
+        f = funnel({r["firm_id"] for r in rows if r["cold"] and r["channel"] == "email" and r["variant"] == v}, since30)
+        ab.append({"variant": v, "sent": len(sent_by_variant[v]), "reply_rate": f["reply_rate"],
                    "positive_rate": f["positive_rate"]})
     out["subjects"] = ab
     return out
@@ -456,20 +471,25 @@ def _source(s: str | None) -> str:
 
 
 def lead_quality(c, limits, now: datetime, dry_run: bool) -> dict:
+    """Funnel per source and segment for firms found in the last 7 / 30 days. One query for 30 days; the 7-day
+    figures are filtered from the same rows (agent 11). Auto-acknowledgements and newsletters are not replies."""
     sent_states = "('sent','dry_run')" if dry_run else "('sent')"
+    not_real = ",".join(f"'{x}'" for x in NOT_REAL)
+    since30 = utc_str(now - timedelta(days=30))
+    all_rows = c.execute(
+        "SELECT f.created_at, f.source, COALESCE(f.segment,'unknown') AS seg, f.status, f.form_url, f.reject_reason, "
+        " COALESCE(json_extract(f.form_notes,'$.captcha'),0) AS captcha, "
+        f" EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND "
+        f"        (m.status IN {sent_states} OR {UNCONFIRMED_SQL})) AS form_sent, "
+        " EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status='sent') AS any_sent, "
+        f" EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ({not_real})) AS replied, "
+        " (f.status='approved' OR EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category='approved')) "
+        "   AS approved "
+        "FROM firms f WHERE f.created_at>=?", (since30,)).fetchall()
     out = {}
     for label, days in (("7d", 7), ("30d", 30)):
         since = utc_str(now - timedelta(days=days))
-        rows = c.execute(
-            "SELECT f.source, COALESCE(f.segment,'unknown') AS seg, f.status, f.form_url, f.reject_reason, "
-            " COALESCE(json_extract(f.form_notes,'$.captcha'),0) AS captcha, "
-            f" EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND "
-            f"        (m.status IN {sent_states} OR {UNCONFIRMED_SQL})) AS form_sent, "
-            " EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status='sent') AS any_sent, "
-            " EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo')) AS replied, "
-            " (f.status='approved' OR EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category='approved')) "
-            "   AS approved "
-            "FROM firms f WHERE f.created_at>=?", (since,)).fetchall()
+        rows = [r for r in all_rows if (r["created_at"] or "") >= since]
         by_src: dict[str, Counter] = defaultdict(Counter)
         by_seg: dict[str, Counter] = defaultdict(Counter)
         reasons = Counter()
@@ -725,17 +745,49 @@ def changelog(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
 WITH_DIR = {"forms": forms_tab, "health": health, "changelog": changelog}
 
 
+# The page refreshes every 30 s; these tabs are trends that need not be newer than 5 minutes (agent 11).
+CACHE_TTL = 300
+HEAVY_TABS = ("success", "quality", "messages", "rotation")
+_CACHE: dict = {}
+_CACHE_LOCK = threading.Lock()
+
+
+def clear_cache() -> None:
+    with _CACHE_LOCK:
+        _CACHE.clear()
+
+
+def _db_file(conn) -> str:
+    try:
+        return str(conn.execute("PRAGMA database_list").fetchone()[2])
+    except (sqlite3.Error, TypeError, IndexError):
+        return "?"
+
+
 def dashboard(conn: sqlite3.Connection, limits: dict, now: datetime, dry_run: bool,
               data_dir: Path | None = None) -> dict:
     now = now.astimezone(UK) if now.tzinfo else now.replace(tzinfo=UK)
+    dbfile = _db_file(conn)
     out: dict = {"meta": {"dry_run": dry_run}}
     try:
         out["meta"] = meta(conn, limits, now, dry_run)
     except sqlite3.Error:
         out["meta"] = {"dry_run": dry_run, "generated": now.strftime("%a %d %b %H:%M")}
     for name, fn in [*WITH_DIR.items(), *SECTIONS.items()]:
+        key = (name, dbfile, bool(dry_run))
+        if name in HEAVY_TABS and CACHE_TTL > 0:
+            with _CACHE_LOCK:
+                hit = _CACHE.get(key)
+            if hit and hit[0] > time.monotonic():
+                out[name] = hit[1]
+                continue
         try:
             out[name] = fn(conn, limits, now, dry_run, data_dir) if name in WITH_DIR else fn(conn, limits, now, dry_run)
+            if name in HEAVY_TABS and CACHE_TTL > 0:
+                with _CACHE_LOCK:
+                    if len(_CACHE) > 64:                  # one bot, one database: keep it small regardless
+                        _CACHE.clear()
+                    _CACHE[key] = (time.monotonic() + CACHE_TTL, out[name])
         except (sqlite3.Error, ValueError, TypeError, KeyError, OSError, ImportError) as e:
             out[name] = {"error": f"not available yet ({type(e).__name__})"}
     return out
