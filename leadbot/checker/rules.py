@@ -93,6 +93,16 @@ def suppressed_phone(db, phone44: str) -> bool:
 
 
 # ---------------------------------------------------------------- segments
+# 'Restoration' alone is heritage / park / furniture / habitat restoration too (15 Dec live: THE ROYAL PARKS LIMITED
+# got a form as a 'restoration firm'). A restoration firm for us restores property after damage: the word must sit
+# next to fire / flood / water damage / insurance claims / disaster recovery / mould / make-safe (agent 13).
+_DAMAGE = (r"(?:fire|flood(?:s|ing|ed)?|water[- ]damage|escape[- ]of[- ]water|smoke|storm[- ]damage|"
+           r"insurance(?:[- ]claims?)?|insurers?|claims?|disaster(?:[- ]recovery)?|mould|mold|make[- ]safe|"
+           r"property[- ]damage)")
+RESTORATION_RE = (r"\b" + _DAMAGE + r"\b[^.!?\n]{0,40}?\brestor(?:ation|e|ing)\b"
+                  r"|\brestoration\b[^.!?\n]{0,60}?\b" + _DAMAGE + r"\b"
+                  r"|\b(?:property|building|home)s?\W+disaster recovery\b"
+                  r"|\bdisaster recovery\W+(?:\w+\W+){0,3}?(?:propert(?:y|ies)|buildings?|homes?|insurers?|insurance)\b")
 SEGMENT_RULES: dict[str, list[tuple[str, str]]] = {
     "core": [(r"block manage", "block manager"), (r"managing agents?", "managing agent"),
              (r"right to manage|\brtm\b|\brmc\b|residents?'? management compan", "RMC/RTM managing agent"),
@@ -118,7 +128,7 @@ SEGMENT_RULES: dict[str, list[tuple[str, str]]] = {
                   (r"care home|nursing home", "care home"), (r"independent school|prep school|boarding school",
                                                              "independent school")],
     "event_driven": [(r"loss adjust", "loss adjuster"), (r"insurance repair|claims repair", "insurance repair network"),
-                     (r"insurance broker", "insurance broker"), (r"restoration|disaster recovery", "restoration firm"),
+                     (r"insurance broker", "insurance broker"), (RESTORATION_RE, "restoration firm"),
                      (r"probate", "probate solicitor"), (r"conveyancing", "conveyancing firm"),
                      (r"house clearance|property clearance", "house clearance firm")],
 }

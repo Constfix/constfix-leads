@@ -9,10 +9,14 @@ Config: tunable.yaml `firm_types` (drop / rank_low lists). Each rule:
     label:  plain words for Ray ("sales-only estate agent")
     name:   regex on the firm's name (optional)
     page:   regex on the site's headline text (title, h1, meta: site.strong) and body text (optional)
+    domain: regex on the firm's domain(s) (optional; agent 13)
     unless: regex that rescues the firm (e.g. lettings / property management words) - checked on name + page
+    unless_name: regex that rescues the firm when its NAME or headline matches (optional; agent 13): for kinds of
+            firm we keep whatever their pages also mention (a park's 'schools' page must not rescue the park)
+    early:  drop only - also checked before the crawl on name + domain (agent 13: public bodies, no fetch needed)
     factor: rank_low only - score multiplier (0.1-0.9)
-A rule fires when (name matches or page matches) and `unless` does not. Drop rules raise a checker Reject
-"not a firm type that hires contractors (<label>)"; rank-low rules multiply the firm's score.
+A rule fires when (name, page or domain matches) and neither `unless` nor `unless_name` does. Drop rules raise a
+checker Reject "not a firm type that hires contractors (<label>)"; rank-low rules multiply the firm's score.
 The defaults below are used until the live tunables carry a `firm_types` section.
 """
 from __future__ import annotations
@@ -24,8 +28,31 @@ MANAGES = (r"lettings?|to let\b|letting agent|property management|block manageme
            r"leasehold management|residential management|landlords?\b|tenants?\b|service charges?|rtm\b|rmc\b|"
            r"maintenance requests?|report a repair")
 
+# Kinds of firm a public-attraction / public-body word on their pages must never drop (agent 13, coordinator 15 Dec)
+KEEP_NAMED = (r"housing (?:association|trust|co-?op(?:erative)?|society)|almshouses?|alms-houses?|schools?|academy|"
+              r"college|care homes?|nursing homes?|hospice|tenants?\b|residents?\b|tenant management")
+
 DEFAULTS: dict = {
     "drop": [
+        # 15 Dec live: THE ROYAL PARKS LIMITED (royalparks.org.uk) got a form and an auto-reply from Visitor Support.
+        # Councils, the NHS, the police, fire services: they buy through public procurement, not a contact form.
+        {"key": "public_body", "label": "council / NHS / police / public body (buys through public procurement)",
+         "early": True,
+         "name": r"\b(?:council|nhs|police|fire and rescue(?: service)?|borough of|royal parks)\b",
+         "domain": r"(?:^|\.)royalparks\.org\.uk$|\.(?:gov|nhs|police)\.uk$",
+         "unless_name": KEEP_NAMED},
+        {"key": "public_attraction", "label": "park / garden / museum / visitor attraction",
+         "name": r"\b(?:royal parks|museums?|galler(?:y|ies)|zoos?|cathedrals?|botanic(?:al)? gardens?|"
+                 r"visitor attractions?|heritage (?:trust|centre|site|attraction)s?|"
+                 r"parks? (?:trust|foundation|charity|conservancy)|gardens? trust|(?:country|theme|wildlife|safari) park)\b",
+         "page": r"\b(?:plan your visit|visitor information|visitor centre|(?:buy|book) (?:your )?tickets|"
+                 r"admission (?:prices|charges|tickets)|"
+                 r"(?:park|garden|museum|gallery|zoo|cathedral|palace|castle|exhibition)s?\W+(?:\w+\W+){0,4}?"
+                 r"opening (?:times|hours)|"
+                 r"opening (?:times|hours)\W+(?:\w+\W+){0,4}?(?:park|garden|museum|gallery|zoo|cathedral|palace|"
+                 r"castle|exhibition)s?)\b",
+         "unless": MANAGES,
+         "unless_name": KEEP_NAMED},
         {"key": "sales_only", "label": "sales-only estate agent",
          "page": r"\b(?:homes? for sale|properties for sale|sell your (?:home|property)|free (?:sales )?valuation|"
                  r"estate agents? (?:selling|sales))\b",
@@ -86,14 +113,34 @@ def _rx(p: str | None):
     return re.compile(p, re.I) if p else None
 
 
-def _fires(rule: dict, name: str, strong: str, text: str) -> bool:
+def _fires(rule: dict, name: str, strong: str, text: str, domains=()) -> bool:
     name_rx, page_rx, unless_rx = _rx(rule.get("name")), _rx(rule.get("page")), _rx(rule.get("unless"))
-    hit = bool((name_rx and name_rx.search(name)) or (page_rx and (page_rx.search(strong) or page_rx.search(text))))
+    dom_rx, keep_rx = _rx(rule.get("domain")), _rx(rule.get("unless_name"))
+    hit = bool((name_rx and name_rx.search(name)) or (page_rx and (page_rx.search(strong) or page_rx.search(text)))
+               or (dom_rx and any(dom_rx.search(d or "") for d in domains)))
     if not hit:
         return False
     if unless_rx and (unless_rx.search(name) or unless_rx.search(strong) or unless_rx.search(text)):
         return False
+    if keep_rx and (keep_rx.search(name) or keep_rx.search(strong)):
+        return False
     return True
+
+
+def early(ctx, name: str | None, domains) -> Verdict:
+    """Before the crawl: drop rules marked 'early' (public bodies), on the firm's name and domain only. No fetch."""
+    name = name or ""
+    for rule in config(ctx).get("drop") or []:
+        if not rule.get("early"):
+            continue
+        try:
+            if _fires({k: v for k, v in rule.items() if k != "page"}, name, "", "", tuple(domains)):
+                label = rule.get("label") or rule.get("key") or "firm type"
+                return Verdict(drop=True, factor=0.0, key=rule.get("key"),
+                               reason=f"not a firm type that hires contractors ({label})")
+        except re.error:
+            continue
+    return Verdict()
 
 
 def config(ctx) -> dict:
@@ -105,13 +152,13 @@ def config(ctx) -> dict:
     return cfg if isinstance(cfg, dict) and ("drop" in cfg or "rank_low" in cfg) else DEFAULTS
 
 
-def verdict(ctx, name: str | None, strong: str | None, text: str | None) -> Verdict:
+def verdict(ctx, name: str | None, strong: str | None, text: str | None, domains=()) -> Verdict:
     """Drop / rank-low decision for one firm. Never raises: a bad regex in the config just skips that rule."""
     name, strong, text = name or "", strong or "", (text or "")[:60000]
     cfg = config(ctx)
     for rule in cfg.get("drop") or []:
         try:
-            if _fires(rule, name, strong, text):
+            if _fires(rule, name, strong, text, tuple(domains)):
                 label = rule.get("label") or rule.get("key") or "firm type"
                 return Verdict(drop=True, factor=0.0, key=rule.get("key"),
                                reason=f"not a firm type that hires contractors ({label})")

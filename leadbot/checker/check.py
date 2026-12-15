@@ -102,6 +102,10 @@ def _check(ctx, firm, ev: dict) -> dict:
     hit = rules.suppressed_name(db, firm["name"])
     if hit:
         raise Reject(f"suppressed name '{hit}' (exclude/DNC/client list)")
+    from . import firm_types
+    ftv = firm_types.early(ctx, firm["name"], {domain})   # agent 13: councils / NHS / police / Royal Parks: no fetch
+    if ftv.drop:
+        raise Reject(ftv.reason)
     if domain.endswith(".gov.uk") or firm["segment"] == "portals":
         _portal(ctx, firm)
 
@@ -140,8 +144,8 @@ def _check(ctx, firm, ev: dict) -> dict:
     ev.update(segment=segment, finder_segment=firm["segment"], segment_score=seg_score, competitor_score=comp)
     if segment is None:
         raise Reject("no target segment fit (site doesn't show a target type)")
-    from . import firm_types                         # agent 8: target-looking firms that never/rarely hire contractors
-    ftv = firm_types.verdict(ctx, firm["name"], site.strong, text)
+    # agent 8: target-looking firms that never/rarely hire contractors (agent 13: + parks / museums / public bodies)
+    ftv = firm_types.verdict(ctx, firm["name"], site.strong, text, site.domains | {domain})
     if ftv.drop:
         raise Reject(ftv.reason)
     if ftv.reason:
