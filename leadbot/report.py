@@ -210,7 +210,8 @@ def forms_blockers_today(ctx, n: int = 3) -> list[tuple[str, int]]:
         for item in data:
             k, v = (item if isinstance(item, (list, tuple)) else (item.get("category"), item.get("n")))
             counts[str(k)] = counts.get(str(k), 0) + int(v or 0)
-    else:
+    if not any(v > 0 for k, v in counts.items() if k != "captcha"):
+        counts = {}                       # the helper had nothing (e.g. no per-field events yet): use forms_run
         for r in ctx.db.all("SELECT data FROM events WHERE type='forms_run' AND ts>=?", (_since_utc(ctx),)):
             try:
                 for k, v in (json.loads(r["data"] or "{}").get("blocked_by") or {}).items():
@@ -692,6 +693,11 @@ def weekly_report(ctx, days: int = 7) -> str:
         lines.append(win_report(ctx, compact=True))
     except Exception:                    # the weekly report always goes out
         pass
+    try:                                 # agent 10's tenders digest (top few; the report stays phone-sized)
+        from .finder.tenders import weekly_digest
+        lines += weekly_digest(ctx).splitlines()[:7]
+    except Exception:
+        pass
 
     rej: dict[str, int] = {}
     for r in db.all("SELECT data FROM events WHERE type='rejected' AND ts>=?", (since,)):
@@ -890,3 +896,127 @@ def warm_text(ctx, limit: int = 5) -> tuple[str, list[tuple[str, list]]]:
     if more > 0:
         lines.append(f"(showing the {len(cards)} most urgent below; {more} more on the dashboard)")
     return "\n".join(lines), cards
+
+
+# ---------------------------------------------------------------- live: hourly pulse, /live
+POSITIVE_CATS = ("interested", "job", "approved", "price", "certs", "call")
+
+
+def _utc(dt) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def livewatch_problems(ctx) -> list[str] | None:
+    """Failing 'must be zero' checks from leadbot.livewatch (agent 1), as short texts. None = livewatch not there.
+    Accepts must_be_zero(ctx) / checks(ctx) / run(ctx) / check(ctx) returning {name: n}, [(name, n|ok, detail)]
+    or [{'name', 'value'|'count'|'ok', 'detail'}]; anything non-zero / not ok is a problem."""
+    try:
+        import importlib
+        lw = importlib.import_module("leadbot.livewatch")
+    except ImportError:
+        return None
+    if callable(getattr(lw, "watch", None)):          # agent 1's livewatch.watch(ctx, minutes) -> dict
+        try:
+            r = lw.watch(ctx, minutes=60)
+        except Exception as e:
+            return [f"live check error ({type(e).__name__})"]
+        out = []
+        for key, title, who in (("blocked_sends", "sent to a firm already blocked", "firm"),
+                                ("duplicates", "same firm twice within 14 days", "firm"),
+                                ("identity", "info@ / 8144 in a sent message", "firm")):
+            rows = (r or {}).get(key) or []
+            if rows:
+                names = ", ".join(str(x.get(who) or "?") for x in rows[:3] if isinstance(x, dict))
+                out.append(f"{title} = {len(rows)}" + (f" ({names[:60]})" if names else ""))
+        return out
+    fn = next((getattr(lw, n) for n in ("must_be_zero", "checks", "run", "check") if callable(getattr(lw, n, None))),
+              None)
+    if fn is None:
+        return None
+    try:
+        res = fn(ctx)
+    except Exception as e:
+        return [f"live check error ({type(e).__name__})"]
+    out = []
+    items = res.items() if isinstance(res, dict) else (res or [])
+    for it in items:
+        if isinstance(it, dict):
+            name = it.get("name") or it.get("check") or "?"
+            val = it.get("value", it.get("count", it.get("ok")))
+            detail = it.get("detail") or ""
+        else:
+            name, val, detail = (list(it) + [None, ""])[:3]
+        bad = (val is False) or (isinstance(val, str) and val.upper() == "FAIL") or \
+              (isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0)
+        if bad:
+            out.append(f"{name}" + (f" = {val}" if isinstance(val, (int, float)) and not isinstance(val, bool) else "")
+                       + (f" ({str(detail)[:60]})" if detail else ""))
+    return out
+
+
+def window_counts(ctx, a, b) -> dict:
+    """What happened between a and b (aware datetimes)."""
+    db, ua, ub = ctx.db, _utc(a), _utc(b)
+    cond, col = _done_sql(ctx)
+    forms = db.one(f"SELECT COUNT(*) n, SUM(CASE WHEN {UNCONF_SQL} THEN 1 ELSE 0 END) u FROM messages "
+                   f"WHERE channel='form' AND {cond} AND {col}>=? AND {col}<?", (ua, ub))
+    emails = db.scalar(f"SELECT COUNT(*) FROM messages WHERE channel='email' AND {cond} AND {col}>=? AND {col}<? "
+                       "AND kind NOT IN ('apology')", (ua, ub), 0)
+    reps = db.all("SELECT category FROM replies WHERE received_at>=? AND received_at<? AND category NOT IN "
+                  + _NOT_A_REPLY_SQL, (ua, ub))
+    return {"forms": forms["n"] or 0, "unconfirmed": forms["u"] or 0, "emails": emails, "replies": len(reps),
+            "positive": sum(r["category"] in POSITIVE_CATS for r in reps),
+            "complaints": sum(r["category"] == "complaint" for r in reps)}
+
+
+def pulse_line(ctx, a, b, problems: list[str] | None = None) -> str | None:
+    """'⏱ 14:00-15:00: 31 forms sent (2 unconfirmed), 9 emails, 3 replies (1 interested), 0 problems · today 118/250'.
+    None when nothing happened and nothing is wrong."""
+    c = window_counts(ctx, a, b)
+    n_prob = len(problems or []) + c["complaints"]
+    if not (c["forms"] or c["emails"] or c["replies"] or n_prob):
+        return None
+    f = forms_today(ctx)
+    verb = "filled" if ctx.dry_run else "sent"
+    line = (f"⏱ {a:%H:%M}-{b:%H:%M}: {c['forms']} forms {verb}"
+            + (f" ({c['unconfirmed']} unconfirmed)" if c["unconfirmed"] else "")
+            + f", {c['emails']} emails, {c['replies']} replies"
+            + (f" ({c['positive']} interested)" if c["positive"] else "")
+            + f", {n_prob} problem{'s' if n_prob != 1 else ''} · today {f['done']}/{f['target']}")
+    if n_prob:
+        line = "⚠️ " + line + "\n   " + "; ".join((problems or []) + (
+            [f"{c['complaints']} complaint(s)"] if c["complaints"] else []))[:300]
+    return line
+
+
+def live_text(ctx, n: int = 10) -> str:
+    """/live: the last n things the bot did or got (forms, emails, replies), newest first."""
+    db = ctx.db
+    rows = db.all(
+        "SELECT * FROM ("
+        " SELECT m.sent_at AS t, 'form' AS what, m.kind AS kind, f.name AS name, "
+        f"        ({M_UNCONF_SQL}) AS unconf, NULL AS cat FROM messages m LEFT JOIN firms f ON f.id=m.firm_id "
+        "  WHERE m.channel='form' AND m.status='sent' AND m.sent_at IS NOT NULL "
+        " UNION ALL SELECT m.sent_at, 'email', m.kind, f.name, 0, NULL FROM messages m "
+        "  LEFT JOIN firms f ON f.id=m.firm_id WHERE m.channel='email' AND m.status='sent' AND m.sent_at IS NOT NULL "
+        " UNION ALL SELECT r.received_at, 'reply', NULL, COALESCE(f.name, r.from_addr), 0, r.category FROM replies r "
+        "  LEFT JOIN firms f ON f.id=r.firm_id WHERE r.received_at IS NOT NULL "
+        ") ORDER BY t DESC LIMIT ?", (n,))
+    if not rows:
+        return "Nothing yet." + (" (DRY RUN: nothing is really sent.)" if ctx.dry_run else "")
+    lines = [f"🔴 Live: last {len(rows)}" + (" (DRY RUN)" if ctx.dry_run else "")]
+    today = ctx.now().strftime("%d %b")
+    for r in rows:
+        t = _local_hhmm(ctx, r["t"])
+        t = t[7:] if t.startswith(today) else t
+        name = (r["name"] or "?")[:34]
+        if r["what"] == "form":
+            lines.append(f"{t} 📝 form → {name}" + (" (rotation)" if r["kind"] == "rotation" else "")
+                         + (" · unconfirmed" if r["unconf"] else ""))
+        elif r["what"] == "email":
+            lines.append(f"{t} ✉️ email → {name}" + (f" ({r['kind']})" if r["kind"] not in (None, "first") else ""))
+        else:
+            ignored = r["cat"] in NOT_A_REPLY
+            lines.append(f"{t} 💬 reply ← {name}: {REPLY_LABELS.get(r['cat'], r['cat'] or 'reply')}"
+                         + (" (ignored)" if ignored else ""))
+    return "\n".join(lines)
