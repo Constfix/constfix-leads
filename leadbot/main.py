@@ -240,6 +240,11 @@ def job_health(ctx):
     ctx.db.kv_set("last_health", __import__("json").dumps(summary, default=str))
 
 
+def job_variants(ctx):
+    from .variant_review import job
+    job(ctx)
+
+
 def job_report(ctx):
     import json
     from .report import daily_report
@@ -358,6 +363,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("prospects", job_prospects, every=timedelta(minutes=15), when=_in_window),
         Job("forms", job_forms, every=timedelta(minutes=1), when=_in_forms_window, lane="forms"),
         Job("report", job_report, at="18:00", pausable=False),
+        Job("variants", job_variants, at="18:05"),
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
         Job("deliverability", job_deliverability, at="07:15", pausable=False),
         Job("hygiene", job_hygiene, at="02:30"),

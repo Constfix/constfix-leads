@@ -53,6 +53,19 @@ FORM_VARIANTS: dict[str, dict[str, tuple[str, str]]] = {
         "form-approved-3": ("{fact} {intro}.",
                             "Our call-out is £120 + VAT to attend, find the problem and quote, the same price every "
                             "day. Could we be added to your approved contractor list?"),
+        # agent 8 (docs/IDEAS_LEADS_2.md): interest asks ("Would it be useful...", "Are you open to...") - Gong found
+        # them the best-performing ask on cold emails. Judged per version by leadbot/variant_review.py.
+        "form-approved-4": ("{fact} {intro}.",
+                            "When a leak, damp or a fire door needs sorting, we attend, find the cause and quote "
+                            "before any work starts. Would it be useful to have us on your contractor list?"),
+        "form-approved-5": ("{fact} {intro}.",
+                            "We're SafeContractor and CHAS accredited and fully insured, with a 12-month warranty on "
+                            "every job and a 24/7 emergency call-out. Are you open to adding another contractor for "
+                            "your London blocks?"),
+        "form-approved-6": ("{fact} {intro}.",
+                            "Our call-out is £120 + VAT to attend, find the problem and quote, the same price on "
+                            "evenings, weekends and bank holidays. Would that be useful for the buildings you look "
+                            "after?"),
     },
     "two_way_referrals": {
         "form-referral-1": ("{fact} {intro}.",
@@ -173,7 +186,10 @@ ROTATION_VARIANTS: dict[str, tuple[str, str]] = {
 }
 VARIANT_NAMES = {
     "form-approved-1": "Approved list · blocks of flats", "form-approved-2": "Approved list · services + CHAS",
-    "form-approved-3": "Approved list · £120 + VAT call-out", "form-referral-1": "Referrals · inspections",
+    "form-approved-3": "Approved list · £120 + VAT call-out",
+    "form-approved-4": "Approved list · leaks, damp, fire doors + interest ask",
+    "form-approved-5": "Approved list · accreditation + interest ask",
+    "form-approved-6": "Approved list · £120 call-out + interest ask", "form-referral-1": "Referrals · inspections",
     "form-referral-2": "Referrals · reports to remedials", "form-referral-3": "Referrals · defects you don't fix",
     "form-reinstate-1": "Claims · make-safe + reinstatement", "form-reinstate-2": "Claims · find the leak + warranty",
     "form-reinstate-3": "Claims · 24/7 + accredited", "form-whitelabel-1": "Back-up · under your brand",
@@ -298,7 +314,8 @@ def form_first(ctx, firm, first: str | None) -> tuple[str, str]:
     """(variant label, body) of a first contact-form message for the firm's angle."""
     angle = angle_of(ctx, firm)
     group = FORM_VARIANTS.get(angle) or FORM_VARIANTS["approved_contractor"]
-    label = pick_variant(ctx, list(group))
+    from leadbot.variant_review import active as _active_variants     # weak versions retired after 150+ sends
+    label = pick_variant(ctx, _active_variants(ctx, list(group)))
     p1, p2 = group[label]
     fact = _smooth(ctx, fact_sentence(firm["fact_text"]))
     vals = {"fact": fact, "intro": INTRO, "who": f"{INTRO}, already working for {CLIENTS}", "fixes": finder_fixes(firm)}
