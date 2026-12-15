@@ -181,9 +181,31 @@ def best_area(postcodes: list[str], places: list[str], text: str) -> tuple[float
 FACT_WORDS = re.compile(r"\b(blocks?|units?|properties|homes|flats|apartments|developments?|buildings?|estates?|"
                         r"landlords?|clients?|tenants?|residents?|leaseholders?|years?|since|established|founded|"
                         r"family[- ]run|independent|branches|offices|schemes?|boroughs?)\b", re.I)
-BAD_FACT = re.compile(r"cookie|privacy|copyright|©|all rights reserved|@|https?://|www\.|call us|click|"
+BAD_FACT = re.compile(r"cookie|privacy|copyright|\u00a9|all rights reserved|@|https?://|www\.|call us|click|"
                       r"subscribe|newsletter|\bterms\b|registered (?:in|office)|company (?:no|number|reg)|\bvat\b|"
-                      r"£|\$|!|\?|\btel\b|phone|fax|[\"\u201c\u201d]", re.I)    # quoted = testimonial
+                      r"\u00a3|\$|!|\?|\btel\b|phone|fax|[\"\u201c\u201d]", re.I)    # quoted = testimonial
+# Regulatory / boilerplate sentences: true, but a poor opening line for a sales email (Ray, 15 Dec).
+BOILERPLATE_FACT = re.compile(
+    r"client money protection|\bcmp\b|redress|ombudsman|\bprs\b|\btpo\b|property redress|propertymark|\barla\b|"
+    r"\bnaea\b|safeagent|\bukala\b|\bnals\b|\brics\b|regulated by|authori[sz]ed and regulated|\bfca\b|"
+    r"members? of|membership|accredit|approved code|code of practice|trading standards|\bico\b|gdpr|"
+    r"data protection|information commissioner|privacy|cookies?|registered office|registered in england|"
+    r"company (?:no|number|registration)|\bvat\b|all rights reserved|complaints?|complaints procedure|"
+    r"\bfees?\b|tenant fees|holding deposit|deposit (?:protection|scheme)|\btds\b|\bdps\b|mydeposits|"
+    r"insurance|insured|indemnity|anti[- ]money laundering|\baml\b|money laundering|disclaimer|website (?:by|design)|"
+    r"powered by|designed by|terms (?:and|&) conditions|covered by|protected by|subject to|licen[cs]e(?:d)? (?:by|under)",
+    re.I)
+# What a good opening fact talks about: size, area, years, property types, named developments, services.
+GOOD_FACT = re.compile(
+    r"\b(?:manag(?:e|es|ed|ing)|look(?:s|ed)? after|blocks?|units?|homes|flats|apartments|developments?|estates?|"
+    r"leaseholders|landlords|across|throughout|boroughs?|since|established|founded|years?|portfolio|schemes?|"
+    r"lettings?|block management|property management|residential|commercial|HMOs?|student)\b", re.I)
+
+
+def bad_fact(text: str) -> bool:
+    return bool(BAD_FACT.search(text or "") or BOILERPLATE_FACT.search(text or ""))
+
+
 _SWAP = {"We": "You", "we": "you", "Our": "Your", "our": "your", "us": "you", "ours": "yours",
          "We're": "You're", "we're": "you're", "We've": "You've", "we've": "you've", "I": "you", "my": "your"}
 
@@ -210,9 +232,10 @@ def pick_facts(pages, places: list[str]) -> list[tuple[str, str]]:
         for block in p.blocks:
             for s in re.split(r"(?<=[.;])\s+", block):
                 s = s.strip()
-                if not 8 <= len(s.split()) <= 30 or BAD_FACT.search(s) or not FACT_WORDS.search(s):
+                if not 8 <= len(s.split()) <= 30 or bad_fact(s) or not FACT_WORDS.search(s):
                     continue
                 score = (2 if re.search(r"\b(?:18|19|20)\d\d\b", s) else 0) + (2 if re.search(r"\d", s) else 0)
+                score += min(3, len(GOOD_FACT.findall(s)))
                 score += 1 if any(re.search(r"\b" + re.escape(x) + r"\b", s) for x in places) else 0
                 score += 1 if p.kind == "about" else 0
                 if score >= 2 and not any(f[2] == s for f in found):

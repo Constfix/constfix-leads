@@ -81,14 +81,31 @@ def job_recheck(ctx):
     requeue_retryable(ctx)
 
 
-def job_check(ctx):
+CHECK_WORKERS = 4          # firms checked side by side: different sites, so each stays polite (3 s per host)
+
+
+def job_check(ctx, workers: int = CHECK_WORKERS):
+    """Up to 30 found firms, best first, `workers` at a time. Each firm is its own site and its own DB rows;
+    the fetcher's per-host delay keeps every site at one request per 3 s."""
+    from concurrent.futures import ThreadPoolExecutor
     from .checker import check_firm
     rows = ctx.db.all("SELECT id FROM firms WHERE status='found' ORDER BY CASE WHEN source='forms_used' THEN 0.9 "
                       "ELSE COALESCE(score, 0) END DESC, id LIMIT 30")
-    for r in rows:
+
+    def one(fid: int) -> None:
         if ctx.paused:
             return
-        check_firm(ctx, r["id"])
+        try:
+            check_firm(ctx, fid)
+        except Exception as e:          # check_firm already records errors; never let one firm stop the batch
+            log.error("check %s failed: %s", fid, type(e).__name__)
+
+    if workers <= 1:
+        for r in rows:
+            one(r["id"])
+        return
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="check") as pool:
+        list(pool.map(one, [r["id"] for r in rows]))
 
 
 def job_send(ctx):

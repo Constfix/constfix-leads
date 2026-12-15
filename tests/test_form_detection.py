@@ -154,10 +154,25 @@ def test_form_first_then_email_then_reject(ctx, web):
     assert firm(ctx, c)["reject_reason"].startswith("no usable form without CAPTCHA, no email (form has a CAPTCHA")
 
 
+def test_plain_static_form_skips_the_browser(ctx, web, monkeypatch):
+    import types
+    called = []
+    web["ch"]["08123456"] = CH_ACME
+    web["sites"]["acmeblocks.co.uk"] = ACME
+    monkeypatch.setitem(sys.modules, "leadbot.forms", types.SimpleNamespace(
+        inspect_form=lambda c, f: called.append(f) or {"has_form": True, "captcha": False}))
+    fid = add_firm(ctx, "Acme Block Management", "acmeblocks.co.uk")
+    assert check_firm(ctx, fid) == "verified" and firm(ctx, fid)["channel"] == "form" and called == []
+    assert json.loads(firm(ctx, fid)["form_notes"])["inspect_skipped"]
+
+
+HUB = '''<script src="//js-eu1.hsforms.net/forms/embed/v2.js"></script><script>hbspt.forms.create({portalId:"1"});</script>'''
+
+
 def test_transient_browser_keeps_the_crawled_form(ctx, web, monkeypatch):
     import types
     web["ch"]["08123456"] = CH_ACME
-    web["sites"]["acmeblocks.co.uk"] = ACME
+    web["sites"]["acmeblocks.co.uk"] = {**ACME, "/contact-us": ACME["/contact-us"].split("<form")[0] + HUB + "</body></html>"}
     monkeypatch.setitem(sys.modules, "leadbot.forms", types.SimpleNamespace(
         inspect_form=lambda c, f: {"has_form": False, "transient": True, "reason": "site not loading (Timeout)"}))
     fid = add_firm(ctx, "Acme Block Management", "acmeblocks.co.uk")
@@ -165,7 +180,7 @@ def test_transient_browser_keeps_the_crawled_form(ctx, web, monkeypatch):
     f = firm(ctx, fid)
     notes = json.loads(f["form_notes"])
     assert f["channel"] == "form" and f["form_url"] == "https://acmeblocks.co.uk/contact-us"
-    assert notes["inspect_transient"] is True and notes["inspected"] is False
+    assert notes["inspect_transient"] is True and notes["inspected"] is False and notes["unknown_js"] is True
     # the browser (not transient) finding no form at all wins over the crawl: email, since it has addresses
     monkeypatch.setitem(sys.modules, "leadbot.forms", types.SimpleNamespace(
         inspect_form=lambda c, f: {"has_form": False, "reason": "no general enquiry form found"}))

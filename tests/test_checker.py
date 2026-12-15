@@ -246,7 +246,9 @@ def test_no_solicitation_form_and_live_unverified(ctx, web):
 
 def test_inspect_form_notes_win(ctx, web, monkeypatch):
     ctx.budget.set_cap(100)                      # paid checker allowed in this test
-    web["sites"]["acmeblocks.co.uk"] = ACME
+    # the crawl only sees a JS (HubSpot) form, so the browser is asked; a plain static form skips the browser
+    hub = ACME["/contact-us"].split("<form")[0] + '''<script src="//js-eu1.hsforms.net/forms/embed/v2.js"></script><script>hbspt.forms.create({portalId:"1"});</script></body></html>'''
+    web["sites"]["acmeblocks.co.uk"] = {**ACME, "/contact-us": hub}
     web["ch"]["08123456"] = CH_ACME
     notes = {"has_form": True, "form_url": "https://acmeblocks.co.uk/enquiry", "captcha": True, "careers": False}
     monkeypatch.setitem(sys.modules, "leadbot.forms", types.SimpleNamespace(inspect_form=lambda c, f: dict(notes)))
