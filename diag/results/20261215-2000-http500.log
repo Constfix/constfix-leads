@@ -1,0 +1,19 @@
+== diag 20261215-2000-http500 at 2026-12-15T19:58:26Z (server time UTC) ==
+
+$ sql: SELECT m.id, m.created_at, m.status, m.proof_level, substr(COALESCE(m.proof_text,''),1,140) pt, substr(COALESCE(m.proof_net,''),1,400) net, f.domain, f.form_url FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= date('now','-2 days') AND (m.proof_text LIKE '%HTTP 5%' OR m.proof_text LIKE '%HTTP 4%' OR m.blocked_reason LIKE '%HTTP%') ORDER BY m.id DESC LIMIT 40
+id	created_at	status	proof_level	pt	net	domain	form_url
+203	2026-12-15 19:55:14	failed	failed		the site's server refused it (HTTP 500)	dinglis.com	http://dinglis.com/contact_us.php?CR=7
+195	2026-12-15 19:18:04	sent	unconfirmed		the page took the form (HTTP 200)	zubarrealestate.com	https://zubarrealestate.com/contact.html
+183	2026-12-15 19:02:02	failed	failed		the site's server refused it (HTTP 403)	nestlet.co.uk	https://nestlet.co.uk/contact/
+174	2026-12-15 18:55:57	failed	failed		the site's server refused it (HTTP 409); the site's server refused it (HTTP 404)	ramsaysafetysolutions.co.uk	https://www.ramsaysafetysolutions.co.uk/
+167	2026-12-15 18:51:32	failed	failed		the site's server refused it (Contact Form 7, HTTP 403)	provantagepropertysolutions.com	https://provantagepropertysolutions.com/contact/
+159	2026-12-15 18:47:03	failed	failed		the site's server refused it (Contact Form 7, HTTP 403)	apmdltd.co.uk	https://www.apmdltd.co.uk/contact-us/
+145	2026-12-15 17:09:10	failed	failed		the site's server refused it (Contact Form 7, HTTP 403)	amksafetyconsultancy.co.uk	https://www.amksafetyconsultancy.co.uk/
+143	2026-12-15 17:06:21	failed	failed		the site's server refused it (Contact Form 7, HTTP 404)	lloydbolam.co.uk	https://lloydbolam.co.uk/contact-us/
+122	2026-12-15 16:45:25	failed	failed		form service refused it (HTTP 403)	wrenmoreestates.co.uk	https://wrenmoreestates.co.uk/contact
+(9 row(s))
+
+$ sql: SELECT substr(COALESCE(proof_text,''),1,60) why, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= date('now','-2 days') AND status='failed' GROUP BY why ORDER BY n DESC LIMIT 30
+why	n
+	33
+(1 row(s))
