@@ -56,7 +56,7 @@ def test_relevance_skips_before_any_network():
 def test_candidates_most_likely_first():
     c = guess.candidates("ACME BLOCK MANAGEMENT LTD")
     assert c[0] == "acmeblockmanagement.co.uk" and "acmeblock.co.uk" in c[:3] and "acmebm.co.uk" in c
-    assert len(c) <= 10 and len(set(c)) == len(c)
+    assert len(c) <= 13 and len(set(c)) == len(c)                                    # 10 + 3 fallback shapes
     h = guess.candidates("HARROW ESTATES LTD")
     assert "harrow.co.uk" not in h and h[0] == "harrowestates.co.uk"               # a place name alone is no domain
 

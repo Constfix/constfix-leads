@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from leadbot.context import UK
-from leadbot.finder import ch_bulk, osm
+from leadbot.finder import ch_bulk, guess, osm
 from leadbot.finder.doctor import report
 from leadbot.finder.precheck import classify, precheck_job
 from leadbot.finder.store import Store
@@ -116,3 +116,61 @@ def test_rescore_puts_strong_names_and_inner_london_first(ctx):
     assert ch_bulk.rescore(ctx) == 2 and ch_bulk.rescore(ctx) == 0
     s = {r["company_no"]: r["score"] for r in ctx.db.all("SELECT company_no, score FROM ch_bulk")}
     assert s["01"] == 3 + 1 + 1 and s["02"] == 3                 # agent words 3, +strong name, +inner London
+
+
+def test_weak_sic_held_back_everywhere_strong_sic_first(ctx):
+    """Live 15 Dec: 98000 ~1%, 74909 12%, overall 5%. A small new group of a weak SIC must be held back even with
+    no rows of its own, and a small group of a strong SIC pushed forward (two-level smoothing)."""
+    ch_bulk.ensure_table(ctx)
+    rows = []
+    def done(prefix, sic, area, n, every):
+        for i in range(n):
+            rows.append((f"{prefix}{i:06d}", f"Firm {prefix}{i} Lettings", sic, "core", area, 3, "done",
+                         "https://x.co.uk/" if every and i % every == 0 else None))
+    done("A", "98000", "SE", 300, 100)        # 1%
+    done("B", "74909", "SW", 200, 8)          # 12.5%
+    done("C", "68320", "N", 600, 20)          # 5%
+    for i in range(10):                       # waiting, same score, in areas with no finished rows of their own
+        rows.append((f"W{i:05d}", f"Rmc {i} Ltd", "98000", "core", "NW", 3, "new", None))
+        rows.append((f"X{i:05d}", f"Fire {i} Consultants Ltd", "74909", "finders", "E", 3, "new", None))
+        rows.append((f"Y{i:05d}", f"Lett {i} Lettings Ltd", "68320", "core", "W", 3, "new", None))
+    ctx.db.conn.executemany("INSERT INTO ch_bulk(company_no, name, sic, segment, area, score, state, site) "
+                            "VALUES (?,?,?,?,?,?,?,?)", rows)
+    f = ch_bulk.group_factors(ctx)
+    assert f["sic:98000"] < 0.5 < 1.5 < f["sic:74909"]
+    assert f["98000 SE"] < 0.5 and f["74909 SW"] > 1.5
+    batch = ch_bulk.next_batch(ctx.db, [], 30, f)
+    order = [r["sic"] for r in batch]
+    assert order[:10] == ["74909"] * 10 and order[-10:] == ["98000"] * 10     # strong SIC first, weak last
+
+
+def test_plain_name_proved_on_contact_page(ctx, monkeypatch):
+    """Plain names need the company number or registered postcode; small firms often print them only on the
+    contact page. The homepage must already show the name's distinctive word, and only then is /contact-us read."""
+    from tests.test_finder_supply import Web, mock, page
+    from leadbot.http import USER_AGENT
+    web = Web({"milligan.co.uk": (200, page("<h1>Milligan</h1><p>Lettings in Ealing</p>"), 0),
+               "manrin.co.uk": (200, page("<h1>Garden furniture</h1>"), 0)})
+    base = web.handler
+    def handler(req):
+        if req.url.host == "milligan.co.uk" and req.url.path == "/contact-us":
+            return __import__("httpx").Response(200, html=page("Milligan Ltd, Company No. 07123456, W5 2AA"))
+        if req.url.host == "manrin.co.uk" and req.url.path in ("/contact-us", "/contact"):
+            return __import__("httpx").Response(200, html=page("Manrin Ltd 07999999"))
+        return base(req)
+    monkeypatch.setattr(guess, "resolves", web.resolves)
+    mock(ctx, handler)
+    c = ctx.fetcher.client
+    g = guess.guess(c, USER_AGENT, "MILLIGAN LIMITED", "07123456", "W5 2AA")
+    assert g.site == "https://milligan.co.uk/" and g.reason == "proof on /contact-us"
+    g2 = guess.guess(c, USER_AGENT, "MANRIN LIMITED", "07999999", None)
+    assert g2.site is None                                                   # homepage never names the firm
+    assert ("manrin.co.uk", "/contact-us") not in web.hits                  # so its contact page isn't read
+    assert guess.guess(c, USER_AGENT, "MILLIGAN LIMITED").site is None      # no number/postcode: no proof possible
+
+
+def test_extra_domain_shapes_tried_last():
+    from leadbot.finder.guess import candidates
+    c = candidates("MILLIGAN LIMITED")
+    assert c[:2] == ["milligan.co.uk", "milligan.com"] and c[-3:] == ["milliganltd.co.uk", "milliganlondon.co.uk",
+                                                                      "milliganuk.co.uk"]

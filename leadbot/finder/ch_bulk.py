@@ -351,7 +351,7 @@ def next_batch(db, off_segments: list[str], limit: int, factors: dict[str, float
     fx = factors or {}
     best = sorted((((g["top"] or 0) * w, g["sic"], g["area"], w) for g in groups
                    for w0, ret in [weights.get(f"bulk:{g['sic']} {g['area']}", (1, 0))] if not ret and (w0 or 0) > 0
-                   for w in [w0 * fx.get(f"{g['sic']} {g['area']}", 1.0)]),
+                   for w in [w0 * fx.get(f"{g['sic']} {g['area']}", fx.get(f"sic:{g['sic']}", 1.0))]),
                   key=lambda t: (t[0], t[1] or "", t[2] or ""))          # NULL sic/area safe
     for bound, sic, area, w in reversed(best):
         if len(cand) >= limit and bound < cand[limit - 1][0]:
@@ -404,22 +404,30 @@ def hit_rates(ctx) -> dict:
 
 
 def group_factors(ctx, refresh_minutes: int = 60) -> dict[str, float]:
-    """Per 'sic area' group: smoothed hit rate / overall hit rate (x0.3 .. x3), refreshed hourly. Groups that
-    give websites more often go first; before data every group is 1.0."""
+    """Per 'sic area' group: smoothed hit rate / overall hit rate (x0.2 .. x3), refreshed hourly. Groups that
+    give websites more often go first; before data every group is 1.0.
+    Two-level smoothing (live 15 Dec: SIC 74909 12%, 68201 9%, 98000 ~1%, overall 5%): a group with few rows counts
+    as its SIC's rate, and a SIC with few rows as the overall rate, so a weak SIC (98000) is held back in every
+    postcode area at once and a strong one (74909) pushed forward, before each small group has its own data."""
     raw = ctx.db.kv_get("bulk_group_factors")
     if raw:
         d = json.loads(raw)
-        if d.get("at", "") > (ctx.now() - timedelta(minutes=refresh_minutes)).isoformat():
+        if d.get("at", "") > (ctx.now() - timedelta(minutes=refresh_minutes)).isoformat() and d.get("v") == 2:
             return d["f"]
     hr = hit_rates(ctx)
     done, hits = hr["overall"]
     f: dict[str, float] = {}
     if done >= 100 and hits:
         overall = hits / done
+        sic_rate = {sic: (sh + PRIOR_ROWS * overall) / (sd + PRIOR_ROWS)
+                    for sic, (sd, sh) in hr["by"]["SIC"].items()}
         for g, (gd, gh) in hr["groups"].items():
-            rate = (gh + PRIOR_ROWS * overall) / (gd + PRIOR_ROWS)
-            f[g] = round(min(3.0, max(0.3, rate / overall)), 3)
-    ctx.db.kv_set("bulk_group_factors", json.dumps({"at": ctx.now().isoformat(), "f": f}))
+            base = sic_rate.get(g.split(" ", 1)[0], overall)
+            rate = (gh + PRIOR_ROWS * base) / (gd + PRIOR_ROWS)
+            f[g] = round(min(3.0, max(0.2, rate / overall)), 3)
+        for sic, r in sic_rate.items():                    # groups with no finished rows yet: their SIC's factor
+            f[f"sic:{sic}"] = round(min(3.0, max(0.2, r / overall)), 3)
+    ctx.db.kv_set("bulk_group_factors", json.dumps({"at": ctx.now().isoformat(), "v": 2, "f": f}))
     return f
 
 

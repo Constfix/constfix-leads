@@ -105,6 +105,7 @@ finder:
   brave_fallback_per_day: 8     # Companies House names the free finder misses (best-looking names only)
   bulk_minutes_per_run: 5       # bulk source per discovery run, monthly load step included (find lane free again fast)
   bulk_load_seconds_per_run: 240  # monthly bulk-file load: at most this much per run, carries on next run
+  directory_pages_per_day: 600  # all member directories together (TPO second pass ~5,500 profiles); per-host delay unchanged
 
 email:
   subject_variants:

@@ -188,14 +188,16 @@ def candidates(name: str) -> list[str]:
     first_gen = next((t for t in no_the if t in GENERIC), "")
     dist_gen = dist + first_gen if dist and first_gen and dist + first_gen != full else ""
     two = "".join(distinct[:2]) if len(distinct) >= 3 else ""
+    # dist+ltd / dist+london / dist+uk: common when the plain name was taken (live 15 Dec: plain names hit 3%)
+    extra = [(dist + suf, ".co.uk") for suf in ("ltd", "london", "uk") if dist and not dist.endswith(suf)]
     order = [(full, ".co.uk"), (dist_gen, ".co.uk"), (full, ".com"), (dist, ".co.uk"), (hyph, ".co.uk"),
              (short, ".co.uk"), (full, ".london"), (dist, ".com"), (full, ".uk"), (two, ".co.uk"),
-             (dist_gen, ".com"), (full, ".org.uk")]
+             (dist_gen, ".com"), (full, ".org.uk")] + extra
     out: list[str] = []
     for lab, tld in order:
         if lab and len(lab.replace("-", "")) >= 5 and len(lab) <= 63 and lab + tld not in out:
             out.append(lab + tld)
-    return out[:10]
+    return out[:13]
 
 
 # ---------------------------------------------------------------- network (patchable in tests)
@@ -319,6 +321,20 @@ class Guess:
     hints: dict | None = None
 
 
+PROOF_PATHS = ("/contact-us", "/contact")
+
+
+def _mentions_name(html: str, name: str, domain: str = "") -> bool:
+    """The page shows at least one distinctive word of the name (outside the domain itself)."""
+    text = _text(html).lower()
+    for d in {domain, domain.removeprefix("www.")} if domain else ():
+        text = text.replace(d.lower(), " ")
+    words = " " + " ".join(re.sub(r"[^a-z0-9 ]", " ", text.replace("&", " and ")).split()) + " "
+    clean = " ".join(re.sub(r"[^a-z0-9 ]", " ", LEGAL.sub(" ", name).lower().replace("&", " and ")).split())
+    distinct = [t for t in name_tokens(clean) if t not in GENERIC and len(t) >= 3]
+    return bool(distinct) and any(f" {t} " in words for t in distinct)
+
+
 def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = None, postcode: str | None = None,
           deadline_s: float = DEADLINE_S) -> Guess:
     t0 = time.monotonic()
@@ -353,6 +369,18 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
             continue
         if names_firm(page.text, name, company_no, postcode, domain=d):
             return Guess(final, tried, time.monotonic() - t0, "names the firm", site_hints(page.text))
+        # The homepage shows the name but not the proof (plain names need the company number or registered
+        # postcode): small firms often print those only on the contact/about page or its footer. One or two
+        # extra fetches, only for a homepage that already shows a distinctive word of the name.
+        if (company_no or postcode) and _mentions_name(page.text, name, d):
+            base = final.rstrip("/")
+            for path in PROOF_PATHS:
+                if left() < 1.5:
+                    break
+                sub = _get(client, base + path, min(FETCH_TIMEOUT_S, max(0.5, left() - 0.5)))
+                if sub is not None and sub.status_code == 200 and names_firm(sub.text, name, company_no, postcode,
+                                                                              domain=d, strict=True):
+                    return Guess(final, tried, time.monotonic() - t0, f"proof on {path}", site_hints(page.text))
     return Guess(None, tried, time.monotonic() - t0, "no site names the firm" if live else "no domain resolves")
 
 
