@@ -1,0 +1,459 @@
+== diag 20261215-2215-inv3-export2 at 2026-12-15T21:39:47Z (server time UTC) ==
+
+$ sql: SELECT m.id, m.firm_id, m.kind, m.status, substr(COALESCE(m.blocked_reason,''),1,CASE WHEN instr(COALESCE(m.blocked_reason,''),char(10))>0 THEN min(instr(COALESCE(m.blocked_reason,''),char(10))-1,160) ELSE 160 END) reason, m.sent_at, m.created_at, m.proof_level, substr(COALESCE(m.proof_text,''),1,CASE WHEN instr(COALESCE(m.proof_text,''),char(10))>0 THEN min(instr(COALESCE(m.proof_text,''),char(10))-1,140) ELSE 140 END) pt, substr(COALESCE(m.proof_net,''),1,CASE WHEN instr(COALESCE(m.proof_net,''),char(10))>0 THEN min(instr(COALESCE(m.proof_net,''),char(10))-1,200) ELSE 200 END) net, COALESCE(m.variant,'') variant, f.domain FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status IN ('sent','failed','blocked','sending') AND m.created_at >= '2026-12-09' ORDER BY m.id
+id	firm_id	kind	status	reason	sent_at	created_at	proof_level	pt	net	variant	domain
+7	55	first	blocked	superseded: re-checked after quality fixes	None	2026-12-15 11:54:48	None			A	short-term-accommodation.com
+11	910	first	blocked	sample for Ray (not sent)	None	2026-12-15 14:21:08	None			form-approved-1	harpurtrust.org.uk
+17	1158	first	blocked	captcha form (we only use forms without a CAPTCHA)	None	2026-12-15 14:29:01	None			form-approved-2	merlinestates.com
+28	1117	first	sent	sent_unconfirmed: left the form page, no confirmation and no error	2026-12-15 14:34:39	2026-12-15 14:34:18	None			form-approved-3	dandsproperty.com
+30	1155	first	sent		2026-12-15 14:36:05	2026-12-15 14:34:43	None			form-approved-1	londonestates.net
+31	1193	first	sent		2026-12-15 14:37:32	2026-12-15 14:36:09	None			form-approved-2	westbridgeblockmanagement.co.uk
+32	1477	first	blocked	stopped while pacing	None	2026-12-15 14:37:35	None			form-approved-3	junaidmaroof.com
+38	1328	first	sent		2026-12-15 14:40:09	2026-12-15 14:40:02	None			form-approved-3	castleresidential.co.uk
+39	1435	first	sent		2026-12-15 14:41:32	2026-12-15 14:40:14	None			form-approved-1	hhsaleslettings.com
+41	1188	first	sent		2026-12-15 14:42:54	2026-12-15 14:41:35	None			form-approved-2	tlslettings.co.uk
+44	1335	first	blocked	required fields we can't fill honestly: Are you a landlord or a tenant?(Required) (no fitting option: Landlord, Tenant)	None	2026-12-15 14:43:01	None			form-approved-3	anthealettings.com
+45	1102	first	failed	no confirmation and the form is unchanged	None	2026-12-15 14:43:07	None			form-approved-3	blakeneyleigh.co.uk
+48	1129	first	sent		2026-12-15 14:46:03	2026-12-15 14:44:41	None			form-approved-1	hallmarkpml.com
+49	1257	first	sent		2026-12-15 14:47:25	2026-12-15 14:46:06	None			form-approved-2	millarpropertyconsultants.com
+53	1268	first	sent	sent_unconfirmed: left the form page, no confirmation and no error	2026-12-15 14:49:06	2026-12-15 14:47:29	None			form-approved-3	sugarsproperty.co.uk
+62	1273	first	sent		2026-12-15 14:50:34	2026-12-15 14:49:16	None			form-approved-1	prosseadhomes.co.uk
+63	1308	first	sent		2026-12-15 14:51:58	2026-12-15 14:50:37	None			form-approved-2	congrevehorner.com
+68	1331	first	sent	sent_unconfirmed: form disappeared, no confirmation and no error	2026-12-15 14:53:43	2026-12-15 14:52:04	None			form-approved-3	longstarestates.co.uk
+72	1520	first	sent		2026-12-15 14:55:05	2026-12-15 14:54:19	None			form-approved-1	bscletting.co.uk
+73	1313	first	sent	sent_unconfirmed: left the form page, no confirmation and no error	2026-12-15 14:56:49	2026-12-15 14:55:07	None			form-approved-2	quaycroft.co.uk
+75	1360	first	blocked	multi-step form: never reached a message box	None	2026-12-15 14:56:51	None			form-approved-3	hamarproperty.co.uk
+76	1411	first	sent		2026-12-15 14:58:12	2026-12-15 14:56:54	None			form-approved-3	dagenhamestates.co.uk
+77	1497	first	blocked	stopped while pacing	None	2026-12-15 14:58:21	None			form-approved-1	jfblettings.co.uk
+78	1577	first	sent		2026-12-15 14:59:48	2026-12-15 14:59:47	None			form-approved-1	chaseresidential.co.uk
+79	1277	first	failed	error shown: generic:Message could not be sent. Error: SMTP Error: Could not authenticate.SMTP server	None	2026-12-15 15:01:26	None			form-approved-2	raddaf.co.uk
+80	1348	first	failed	no confirmation and the form is unchanged	None	2026-12-15 15:01:33	None			form-approved-3	parkmeadestates.co.uk
+81	1401	first	failed	no confirmation and the form is unchanged	None	2026-12-15 15:03:14	None			form-approved-1	jsgblockmanagement.co.uk
+82	1408	first	sent		2026-12-15 15:06:15	2026-12-15 15:04:57	None			form-approved-2	cresthall.co.uk
+83	1416	first	blocked	stopped while pacing	None	2026-12-15 15:06:18	None			form-approved-3	citylinkproperty.co.uk
+84	1530	first	sent		2026-12-15 15:07:40	2026-12-15 15:07:09	None			form-approved-3	eastsidelettings.co.uk
+85	1554	first	failed	error or validation message	None	2026-12-15 15:07:47	None			form-approved-1	smartletestates.co.uk
+86	1388	first	failed	no confirmation and the form is unchanged	None	2026-12-15 15:09:14	None			form-approved-2	clarewarnham.co.uk
+87	1340	first	sent		2026-12-15 15:12:11	2026-12-15 15:10:54	None			form-referral-2	dunsinsurveyors.co.uk
+88	1458	first	sent		2026-12-15 15:13:44	2026-12-15 15:13:43	None			form-approved-3	letsolutions.co.uk
+89	1561	first	sent		2026-12-15 15:15:09	2026-12-15 15:13:54	None			form-approved-1	hmofuturesolutions.co.uk
+90	1642	first	blocked	multi-step form: never reached a message box	None	2026-12-15 15:15:47	None			form-approved-2	horizonoakestates.co.uk
+91	1579	first	sent		2026-12-15 15:16:34	2026-12-15 15:15:50	None			form-approved-2	santienpm.co.uk
+92	1585	first	sent		2026-12-15 15:17:56	2026-12-15 15:16:37	None			form-approved-3	solleoneproperty.co.uk
+93	1605	first	sent		2026-12-15 15:19:19	2026-12-15 15:18:00	None			form-approved-1	axiomestatemanagement.co.uk
+94	1641	first	sent		2026-12-15 15:20:45	2026-12-15 15:19:30	None			form-approved-2	stayzenpm.co.uk
+95	1625	first	failed	error shown: generic:Something went wrong. Please try again or email us directly at marielou@verosafe	None	2026-12-15 15:20:47	None			form-referral-3	verosafetysolutions.com
+96	1655	first	sent		2026-12-15 15:23:30	2026-12-15 15:22:39	None			form-approved-3	hillsestate.co.uk
+97	1667	first	failed	error or validation message	None	2026-12-15 15:23:33	None			form-approved-1	deltadwellings.co.uk
+98	1679	first	sent	sent_unconfirmed: form disappeared, no confirmation and no error	2026-12-15 15:31:00	2026-12-15 15:30:39	None			form-approved-2	pe-homes.co.uk
+99	1681	first	sent		2026-12-15 15:32:24	2026-12-15 15:31:02	None			form-approved-3	khairalettings.co.uk
+100	1684	first	blocked	multi-step form: never reached a message box	None	2026-12-15 15:32:56	None			form-approved-1	astonvaleproperty.com
+101	1726	first	sent		2026-12-15 15:36:10	2026-12-15 15:36:08	None			form-approved-1	peacefulsuites.com
+103	1762	first	sent	sent_unconfirmed: form disappeared, no confirmation and no error	2026-12-15 15:50:42	2026-12-15 15:50:19	None			form-approved-2	kaniesnest.co.uk
+104	1778	first	sent		2026-12-15 15:52:48	2026-12-15 15:52:45	None			form-approved-3	marbellalettings.com
+105	1782	first	failed	error or validation message	None	2026-12-15 15:52:52	None			form-approved-1	primemoveltd.co.uk
+106	1790	first	failed	error or validation message	None	2026-12-15 15:54:50	None			form-approved-2	trustedcommunityhousing.co.uk
+107	1787	first	failed	error or validation message	None	2026-12-15 15:55:40	None			form-approved-3	giriklettings.com
+108	1804	first	sent		2026-12-15 15:58:33	2026-12-15 15:57:04	None			form-referral-1	hawkpropertysurveys.co.uk
+109	1793	first	sent		2026-12-15 15:59:57	2026-12-15 15:59:07	None			form-approved-1	opusblockmanagement.co.uk
+110	1801	first	sent		2026-12-15 16:01:21	2026-12-15 16:00:04	None			form-approved-2	apexsafetyconsultants.co.uk
+111	1799	first	sent		2026-12-15 16:02:46	2026-12-15 16:01:25	None			form-referral-2	kafiresafetysolutions.co.uk
+113	1842	first	sent		2026-12-15 16:11:30	2026-12-15 16:11:26	None			form-approved-3	woodlandltd.co.uk
+114	1849	first	failed	no confirmation and the form is unchanged	None	2026-12-15 16:12:34	None			form-approved-1	rlpm.co.uk
+115	1872	first	failed	no confirmation and the form is unchanged	None	2026-12-15 16:15:55	None			form-approved-2	ktresidential.co.uk
+116	1892	first	failed	no confirmation and the form is unchanged	None	2026-12-15 16:19:57	None			form-approved-3	breckergrossmith.co.uk
+117	1904	first	sent		2026-12-15 16:32:01	2026-12-15 16:31:58	None			form-approved-1	steppingstonesletting.com
+118	1933	first	sent	sent_unconfirmed: form cleared, no confirmation and no error	2026-12-15 16:34:34	2026-12-15 16:34:12	None			form-approved-2	corporateguardians.co.uk
+119	1943	first	sent	sent_unconfirmed: form disappeared, no confirmation and no error	2026-12-15 16:36:17	2026-12-15 16:35:50	None			form-approved-3	estateminders.co.uk
+120	1953	first	sent		2026-12-15 16:37:40	2026-12-15 16:36:50	None			form-approved-1	westsurreylettings.co.uk
+121	1971	first	sent		2026-12-15 16:40:15	2026-12-15 16:40:13	None			form-approved-2	andersonsestates.co.uk
+122	1977	first	failed	form service refused it (HTTP 403)	None	2026-12-15 16:45:25	failed		form service refused it (HTTP 403)	form-reinstate-1	wrenmoreestates.co.uk
+123	1991	first	sent		2026-12-15 16:46:52	2026-12-15 16:46:32	page	The form was submitted successfully. Thank you.	the page took the form (HTTP 200)	form-approved-3	modeletting.co.uk
+124	2001	first	failed	the site said no: 'Something went wrong.'	None	2026-12-15 16:47:57	failed		the site said no: 'Something went wrong.'	form-approved-1	asedapropertyservices.com
+125	1756	first	sent		2026-12-15 16:49:41	2026-12-15 16:49:21	email	Form submitted successfully. A confirmation email was sent to sales@constfix.co.	email: my-webform.com 'Submission Confirmation'; Ninja Forms: accepted	form-approved-2	mostynmanagement.co.uk
+126	1149	first	sent		2026-12-15 16:51:08	2026-12-15 16:49:49	server	Message successfully sent. We will get back to you as soon as possible.	WordPress form: success	form-approved-3	knightbishop.co.uk
+127	2011	first	sent		2026-12-15 16:52:30	2026-12-15 16:51:17	page	Thank you	the site took the form (HTTP 200)	form-approved-1	hammondrow.com
+128	2008	first	sent		2026-12-15 16:53:56	2026-12-15 16:52:36	server	Thanks for contacting us! We will be in touch with you shortly.	WPForms: success	form-approved-2	primelivingresidential.com
+129	2017	first	sent		2026-12-15 16:55:23	2026-12-15 16:54:36	server	Message sent	server said OK (HTTP 200)	form-approved-3	lumoraliving.co.uk
+130	1512	first	blocked	assist: not sent (timeout)	None	2026-12-15 16:54:57	None			assist	aurislettings.com
+131	2034	first	sent		2026-12-15 16:56:55	2026-12-15 16:55:31	email	Thank You	email: houseofhavre.com 'We ve received your message'; Fluent Forms: HTTP 200	form-approved-1	houseofhavre.com
+132	2060	first	blocked	multi-step form: never reached a message box	None	2026-12-15 16:57:09	None			form-approved-2	priorityfireservices.co.uk
+133	2063	first	failed	no confirmation and the form is unchanged	None	2026-12-15 16:57:16	failed			form-approved-2	roselettingsproperty.com
+134	999	first	blocked	assist: not sent (start error: AssistError)	None	2026-12-15 16:57:43	None			assist	heseml.co.uk
+136	2019	first	blocked	multi-step form: never reached a message box	None	2026-12-15 16:58:53	None			form-approved-3	eliteletting.co.uk
+137	2043	first	sent		2026-12-15 17:00:13	2026-12-15 16:58:54	server	Thank you — your enquiry has been sent. We'll be in touch shortly.	Formspree: accepted (HTTP 200)	form-approved-3	icarusproperty.co.uk
+138	999	first	blocked	assist: not sent (start error: AssistError)	None	2026-12-15 16:59:59	None			assist	heseml.co.uk
+139	1650	first	blocked	assist: not sent (closed by Ray)	None	2026-12-15 17:00:12	None			assist	onlineestateagents.org.uk
+140	1698	first	sent	sent_unconfirmed: form cleared, no confirmation and no error	2026-12-15 17:02:07	2026-12-15 17:00:55	unconfirmed			form-approved-1	goforwardpm.co.uk
+141	2092	first	sent		2026-12-15 17:03:31	2026-12-15 17:02:40	email	Thank you. We will be in touch shortly.	email: eccord.com 'Thank you for your contact request'; server said OK (HTTP 200)	form-approved-2	eccord.com
+142	2096	first	sent		2026-12-15 17:06:10	2026-12-15 17:06:05	email	Thank you. Your enquiry is on its way to Oliver James Chartered Surveyors.	email: notify.oliverjamessurveyors.com 'Acknowledgement of your survey enquiry'; 	form-referral-3	oliverjamessurveyors.com
+143	2110	first	failed	the site's server refused it (Contact Form 7, HTTP 404)	None	2026-12-15 17:06:21	failed		the site's server refused it (Contact Form 7, HTTP 404)	form-reinstate-2	lloydbolam.co.uk
+144	2116	first	sent		2026-12-15 17:09:01	2026-12-15 17:08:07	server	Your submission was successful.	Elementor: success	form-referral-1	coralsurveyors.com
+145	2121	first	failed	the site's server refused it (Contact Form 7, HTTP 403)	None	2026-12-15 17:09:10	failed		the site's server refused it (Contact Form 7, HTTP 403)	form-referral-2	amksafetyconsultancy.co.uk
+146	2124	first	sent		2026-12-15 17:11:49	2026-12-15 17:10:25	page	We’ll be in touch as soon as possible.	the site took the form (HTTP 200)	form-referral-3	southsurveyors.co.uk
+147	2173	first	blocked	required fields we can't fill honestly: Postcode	None	2026-12-15 17:12:29	None			form-approved-3	robteeservices.co.uk
+148	2149	first	blocked	multi-step form: never reached a message box	None	2026-12-15 17:12:34	None			form-approved-3	quaystays.co.uk
+149	2209	first	failed	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	None	2026-12-15 17:19:37	failed		the site's own email is broken – they never got it (Contact Form 7: mail_failed)	form-approved-3	mastershores.com
+150	2213	first	sent		2026-12-15 17:22:46	2026-12-15 17:22:42	page	Online enquiries are not available yet. No message has been sent. Please use the email link.		form-approved-1	aeonproperty.co.uk
+151	2228	first	sent		2026-12-15 17:29:56	2026-12-15 17:29:53	page	Thank you — we have your details.	the site took the form (HTTP 200)	form-approved-2	chandlersproperty.co.uk
+152	2229	first	blocked	stopped while pacing	None	2026-12-15 17:29:59	None			form-referral-1	primex-property.co.uk
+153	2249	first	sent		2026-12-15 18:44:29	2026-12-15 18:44:25	page	Your message has been successfully sent	WordPress form: HTTP 200	form-approved-3	dalham.co.uk
+154	2404	first	failed	error or validation message: 'Verification Please confirm you're human.'	None	2026-12-15 18:44:36	failed			form-approved-1	cheshamproperty.com
+155	2237	first	blocked	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)	None	2026-12-15 18:45:23	None			form-approved-2	astragrid.uk
+156	2254	first	failed	the site said no: 'Sorry, your request could not be sent. Please email hello@se'	None	2026-12-15 18:45:25	failed		the site said no: 'Sorry, your request could not be sent. Please email hello@se'	form-approved-2	seeasa.uk
+157	2290	first	sent		2026-12-15 18:46:56	2026-12-15 18:46:10	page	Your request has been sent and will be processed shortly.	the page took the form (HTTP 200)	form-approved-3	longbowproperty.london
+158	2370	first	blocked	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)	None	2026-12-15 18:46:59	None			form-approved-1	kareestates.co.uk
+159	2377	first	failed	the site's server refused it (Contact Form 7, HTTP 403)	None	2026-12-15 18:47:03	failed		the site's server refused it (Contact Form 7, HTTP 403)	form-approved-1	apmdltd.co.uk
+160	2388	first	blocked	multi-step form: never reached a message box	None	2026-12-15 18:47:49	None			form-approved-2	mashki.co.uk
+161	2400	first	failed	no confirmation and the form is unchanged	None	2026-12-15 18:47:51	failed			form-approved-2	mayfairatrium.com
+162	2429	first	blocked	multi-step form: never reached a message box	None	2026-12-15 18:49:02	None			form-approved-3	sofinityliving.co.uk
+163	2433	first	blocked	fact looks like a property listing (boilerplate, a person, an address, a listing or fluff; needs re-check)	None	2026-12-15 18:49:08	None			form-approved-3	londonessexestates.co.uk
+164	2435	first	sent		2026-12-15 18:49:49	2026-12-15 18:49:17	server	Message Sent!	server said OK (HTTP 200)	form-approved-3	jvlets.com
+165	2379	first	sent		2026-12-15 18:50:40	2026-12-15 18:49:59	page	Your request has been sent and will be processed shortly.	the page took the form (HTTP 200)	form-approved-1	arkresidential.co.uk
+166	2422	first	sent		2026-12-15 18:51:28	2026-12-15 18:50:43	server	Thank you for your message! We'll be in touch soon.	server said OK (HTTP 200)	form-approved-2	properaliving.co.uk
+167	2495	first	failed	the site's server refused it (Contact Form 7, HTTP 403)	None	2026-12-15 18:51:32	failed		the site's server refused it (Contact Form 7, HTTP 403)	form-approved-3	provantagepropertysolutions.com
+168	2499	first	sent		2026-12-15 18:53:03	2026-12-15 18:52:48	page	Thank You!	Jotform: HTTP 200	form-approved-1	sognando.co.uk
+169	2514	first	blocked	multi-step form: never reached a message box	None	2026-12-15 18:53:07	None			form-approved-2	aryzemanagement.com
+170	2516	first	sent		2026-12-15 18:53:52	2026-12-15 18:53:14	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-approved-2	luxinfinityhomes.co.uk
+171	2525	first	sent		2026-12-15 18:54:40	2026-12-15 18:53:58	server	Thank you for your message. We will get in touch with you shortly	Fluent Forms: success	form-approved-3	acmmeridianproperty.co.uk
+172	2534	first	sent		2026-12-15 18:55:37	2026-12-15 18:54:43	email	Thank you for your message. We will get in touch with you shortly	email: panekpuglesi.co.uk 'Your Enquiry Has Been Received - Panek & Puglesi'; Fluent Forms: success	form-approved-1	panekpuglesi.co.uk
+173	2381	first	blocked	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)	None	2026-12-15 18:55:51	None			form-approved-2	jvpropertyservices.co.uk
+174	2332	first	failed	the site's server refused it (HTTP 409)	None	2026-12-15 18:55:57	failed		the site's server refused it (HTTP 409); the site's server refused it (HTTP 404)	form-referral-1	ramsaysafetysolutions.co.uk
+175	2253	first	sent		2026-12-15 18:57:44	2026-12-15 18:57:06	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-approved-2	extolpropertyconsult.com
+176	2255	first	blocked	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)	None	2026-12-15 18:57:48	None			form-approved-3	essentialvoids.com
+177	2386	first	sent		2026-12-15 18:58:31	2026-12-15 18:58:01	server	Thank you, your message has been sent. We will get back to you as soon as possible.	WordPress form: success	form-approved-3	tameer.co.uk
+178	2387	first	blocked	multi-step form: never reached a message box	None	2026-12-15 18:58:42	None			form-approved-1	keyriseproperty.co.uk
+179	2452	first	sent		2026-12-15 18:59:19	2026-12-15 18:58:47	page	Thank you for your enquiry. Our team will be in touch shortly.	the page took the form (HTTP 302 → /contact)	form-approved-1	tskresources.co.uk
+180	2459	first	sent		2026-12-15 19:00:06	2026-12-15 18:59:23	server	Your submission was successful.	Elementor: success	form-approved-2	cityguardians.co.uk
+181	2307	first	sent		2026-12-15 19:01:03	2026-12-15 19:00:13	page	Thank You	the page took the form (HTTP 302 → /thank-you/)	form-referral-2	ablesurveyors.com
+182	2540	first	failed	error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer	None	2026-12-15 19:01:40	failed		the page took the form (HTTP 200)	form-approved-3	berkleys.co.uk
+183	2544	first	failed	the site's server refused it (HTTP 403)	None	2026-12-15 19:02:02	failed		the site's server refused it (HTTP 403)	form-approved-1	nestlet.co.uk
+184	2546	first	failed	error or validation message: 'Please refresh the page and try again. SUBMIT'	None	2026-12-15 19:03:25	failed		the site took the form (HTTP 200)	form-approved-2	strongbridge.uk
+185	2549	first	sent		2026-12-15 19:04:52	2026-12-15 19:04:08	page	Thank you, Ray! Your message has been sent. We'll get back to you soon.	the site took the form (HTTP 200)	form-approved-3	lmaproperty.com
+186	2308	first	sent		2026-12-15 19:05:40	2026-12-15 19:04:55	page	Contact Us Fill out the form below and our team will respond within 24 hours. You can also call us on 01932 544569 or email enquiries@surrey	the page took the form (HTTP 303 → /contact-us)	form-referral-3	surreysurveyors.co.uk
+187	2481	first	failed	browser validation stopped the form: Full Name* ('Please fill out this field.'), Email* ('Please fill out this field.'); left empty: Full Name, Email, Your mess	None	2026-12-15 19:05:53	failed			form-referral-1	ajfire.co.uk
+188	2321	first	sent		2026-12-15 19:06:31	2026-12-15 19:06:29	page	Thank you for contacting us. We will get back to you in 24 hours.		form-referral-2	structuralintegritysurvey.co.uk
+189	2507	first	sent		2026-12-15 19:07:25	2026-12-15 19:06:35	server	Your message was sent successfully. Thanks.	Contact Form 7: mail_sent	form-reinstate-3	daviesdaniel.com
+190	2515	first	blocked	not sent: Error: Locator.check: Element is outside of the viewport	None	2026-12-15 19:09:05	None			form-reinstate-1	reworkslondon.com
+191	2367	first	sent		2026-12-15 19:09:22	2026-12-15 19:09:17	server	Enquiry received — thank you.	server said OK (HTTP 200)	form-approved-1	osheaestates.co.uk
+192	2240	first	sent		2026-12-15 19:10:08	2026-12-15 19:09:26	page	Thank you. We have your enquiry.	the page took the form (HTTP 200)	form-approved-2	yourstayinn.com
+193	2430	first	sent		2026-12-15 19:10:55	2026-12-15 19:10:52	server	Thank you for your message! We'll get back to you soon.	Formspree: accepted (HTTP 200)	form-approved-3	a2bliving.co.uk
+194	2562	first	sent	sent_unconfirmed: left the form page, no confirmation and no error	2026-12-15 19:13:30	2026-12-15 19:12:58	unconfirmed			form-approved-1	baowa.co.uk
+195	2586	first	sent	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	2026-12-15 19:18:36	2026-12-15 19:18:04	unconfirmed		the page took the form (HTTP 200)	form-approved-2	zubarrealestate.com
+196	2587	first	failed	no confirmation and the form is unchanged (the Send button went grey and stayed grey)	None	2026-12-15 19:20:17	failed			form-approved-3	propertygiftag.co.uk
+197	2601	first	sent		2026-12-15 19:30:23	2026-12-15 19:30:21	server	Thank you! Your request has been submitted successfully.	server said OK (HTTP 200)	form-approved-1	inspectionexperts.co.uk
+198	2603	first	sent		2026-12-15 19:32:29	2026-12-15 19:32:28	page	Thank you.		form-approved-2	dwelcroft.com
+199	2621	first	sent		2026-12-15 19:38:34	2026-12-15 19:38:33	page	Thank you		form-approved-3	featfactory.com
+200	2655	first	sent		2026-12-15 19:50:53	2026-12-15 19:50:49	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-approved-1	elitestonehomes.co.uk
+201	2666	first	blocked	not sent: TimeoutError: Locator.fill: Timeout 15000ms exceeded.	None	2026-12-15 19:54:08	None			form-approved-2	aohomelettings.co.uk
+202	2667	first	sent		2026-12-15 19:54:11	2026-12-15 19:54:09	page	Your enquiry has been received by HAWA Lettings. Reference: FE043896	the site took the form (HTTP 201)	form-approved-3	hawalettings.co.uk
+203	2671	first	failed	the site's server refused it (HTTP 500)	None	2026-12-15 19:55:14	failed		the site's server refused it (HTTP 500)	form-approved-2	dinglis.com
+204	2672	first	sent		2026-12-15 19:55:32	2026-12-15 19:55:26	page	Your request has been sent and will be processed shortly.	the page took the form (HTTP 200)	form-approved-1	alexmarks.co.uk
+205	2681	first	failed	error or validation message: 'This field is required.'; left empty: Email	None	2026-12-15 19:57:36	failed			form-approved-2	agrichards.co.uk
+206	2685	first	sent		2026-12-15 19:58:28	2026-12-15 19:57:55	server	Your submission was successful.	Elementor: success	form-approved-3	zorbapropertysolutions.co.uk
+207	2688	first	failed	error or validation message: 'Server Error 500 - Internal server error. There is a problem w'	None	2026-12-15 19:59:01	failed		the site's server refused it (HTTP 500)	form-approved-1	countyestatepubs.co.uk
+208	2713	first	sent		2026-12-15 20:18:34	2026-12-15 20:18:29	server	Thank you for getting in touch. We will respond within one business day.	server said OK (HTTP 200)	form-approved-2	citywalkestates.com
+209	2724	first	sent	sent_unconfirmed: the site's server took it (the site took the form (HTTP 204)) but showed no thank-you	2026-12-15 20:20:54	2026-12-15 20:20:22	unconfirmed		the site took the form (HTTP 204)	form-approved-3	richmondhmo.co.uk
+210	2735	first	sent		2026-12-15 20:21:45	2026-12-15 20:21:36	page	Thank You!	the page took the form (HTTP 200)	form-approved-1	eatonpremier.com
+211	2739	first	blocked	not sent: TimeoutError: Locator.fill: Timeout 15000ms exceeded.	None	2026-12-15 20:21:41	None			form-approved-2	platform.life
+212	2740	first	sent		2026-12-15 20:22:39	2026-12-15 20:22:00	email	Thank you	email: formstack.com 'We Have Received Your Contact Us Submission'; the page took the form (HTTP 302 → /thank-you)	form-reinstate-1	royalparks.org.uk
+213	2805	first	sent		2026-12-15 20:43:43	2026-12-15 20:43:36	server	Your submission was successful.	Elementor: success	form-approved-4	smithlachter.com
+214	1926	first	sent		2026-12-15 20:44:43	2026-12-15 20:44:37	server	Thank you Your request has been submitted One of our team will be in touch to di	the page took the form (HTTP 200)	form-approved-5	vhhomes.co.uk
+215	2809	first	sent		2026-12-15 20:45:40	2026-12-15 20:44:51	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-referral-3	abasurveying.co.uk
+216	2827	first	sent		2026-12-15 20:44:56	2026-12-15 20:44:51	page	THANK YOU FOR YOUR MESSAGE. IT HAS BEEN SENT. ×	WordPress form: HTTP 200	form-approved-6	randallspropertyagents.co.uk
+217	2813	first	sent		2026-12-15 20:46:01	2026-12-15 20:45:59	page	Thanks for getting in touch — we'll reply as soon as we can.	the site took the form (HTTP 200)	form-approved-4	odysseystays.co.uk
+218	2790	first	failed	error or validation message: 'ERROR - TRY AGAIN'	None	2026-12-15 20:46:13	failed			form-approved-5	apexairspace.co.uk
+219	2819	first	sent		2026-12-15 20:47:36	2026-12-15 20:47:33	page	Thank you for your message		form-approved-6	hendersonproperty.co.uk
+220	2826	first	blocked	body: never 'Home Counties'	None	2026-12-15 20:48:40	None			form-referral-1	redbridgefire.com
+221	1415	first	sent		2026-12-15 20:54:16	2026-12-15 20:54:15	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-approved-4	inbetweenlets.co.uk
+222	1528	first	sent		2026-12-15 20:54:24	2026-12-15 20:54:18	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-approved-5	scpropertymanagementservices.com
+223	1139	first	sent		2026-12-15 21:11:42	2026-12-15 21:11:40	page	Your request has been sent and will be processed shortly.	the page took the form (HTTP 200)	form-approved-6	howardblockmanagement.co.uk
+224	2807	first	sent		2026-12-15 21:12:49	2026-12-15 21:12:46	server	Your submission was successful.	Elementor: success	form-approved-1-nf	homeofhmos.co.uk
+225	2143	first	sent		2026-12-15 21:13:02	2026-12-15 21:12:56	server	Thanks for contacting us! We will get in touch with you shortly.	the page took the form (HTTP 200)	form-approved-2-nf	taylorwilliams.co.uk
+226	2580	first	sent		2026-12-15 21:14:06	2026-12-15 21:14:02	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-approved-3-nf	klmrealestate.co.uk
+227	2583	first	sent		2026-12-15 21:14:11	2026-12-15 21:14:06	server	Thanks for contacting us! We will be in touch with you shortly.	the page took the form (HTTP 200)	form-approved-4-nf	cityofservices.co.uk
+228	2027	first	sent	sent_unconfirmed: form cleared, no confirmation and no error; the site's server took it (WordPress form: HTTP 200)	2026-12-15 21:15:29	2026-12-15 21:14:14	unconfirmed		WordPress form: HTTP 200	form-approved-5-nf	oceanresidential.com
+229	2750	first	sent		2026-12-15 21:15:01	2026-12-15 21:14:14	server	Thanks for contacting us! We will get in touch with you shortly.	the page took the form (HTTP 200)	form-approved-6-nf	mayfairprivatemanagement.com
+230	2821	first	sent		2026-12-15 21:15:53	2026-12-15 21:15:12	server	Your message was sent successfully. Thanks.	Contact Form 7: mail_sent	form-approved-1-nf	harrps.co.uk
+231	1638	first	sent		2026-12-15 21:16:18	2026-12-15 21:15:33	server	Thanks for contacting us! We will be in touch with you shortly.	the page took the form (HTTP 200)	form-approved-2-nf	evertrustpropertymanagement.co.uk
+232	1937	first	failed	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	None	2026-12-15 21:15:59	failed		the site's own email is broken – they never got it (Contact Form 7: mail_failed)	form-referral-1-nf	propertyvisuals360.com
+233	1606	first	sent		2026-12-15 21:17:05	2026-12-15 21:16:20	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-approved-3-nf	hugsproperty.co.uk
+234	2840	first	failed	the site said no (Elementor: 'Your submission failed because of a server error. Your submi	None	2026-12-15 21:16:49	failed		the site said no (Elementor: 'Your submission failed because of a server error. Your submi	form-approved-4-nf	tuliprealestate.co.uk
+235	1318	first	sent		2026-12-15 21:17:53	2026-12-15 21:17:46	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-approved-5-nf	woodlandsestates.com
+236	1576	first	sent		2026-12-15 21:18:45	2026-12-15 21:17:57	server	Thanks for contacting us! We will be in touch with you shortly.	WPForms: success	form-approved-4	rigleyestates.co.uk
+237	2297	first	sent	sent_unconfirmed: result unknown (time limit hit (site hung))	2026-12-15 21:18:17	2026-12-15 21:18:10	unconfirmed			form-approved-6-nf	hayhillpropertyservices.com
+238	1666	first	sent		2026-12-15 21:19:33	2026-12-15 21:18:48	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-approved-1-nf	estatesinn.co.uk
+239	1856	first	sent		2026-12-15 21:20:14	2026-12-15 21:19:29	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-approved-2-nf	visionspropertymanagement.co.uk
+240	1850	first	sent		2026-12-15 21:20:25	2026-12-15 21:19:36	server	Your submission was successful.	Elementor: success	form-approved-3-nf	chantriesandpewleys.com
+241	2938	first	sent		2026-12-15 21:21:04	2026-12-15 21:20:23	email	Thank You!	email: silwoods.co.uk 'Thank you for your enquiry Ray'; the page took the form (HTTP 200)	form-approved-5	silwoods.co.uk
+242	2526	first	sent		2026-12-15 21:21:30	2026-12-15 21:20:50	page		WPForms: HTTP 200	form-approved-4-nf	brightfoxlettings.co.uk
+243	2937	first	sent		2026-12-15 21:21:57	2026-12-15 21:21:16	server	Your submission was successful.	Elementor: success	form-approved-5-nf	liberty-black.co.uk
+244	1893	first	sent		2026-12-15 21:22:18	2026-12-15 21:21:39	page	Thank you for completing your contact form.		form-referral-1	pegasusbuildingsurveys.co.uk
+245	2320	first	sent		2026-12-15 21:22:50	2026-12-15 21:22:07	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-referral-2-nf	partywallssurveyors.co.uk
+246	2409	first	sent	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the site took the form (HTTP 200))	2026-12-15 21:23:34	2026-12-15 21:22:23	unconfirmed		the site took the form (HTTP 200)	form-referral-3-nf	stadiumsupportservices.co.uk
+247	2349	first	sent		2026-12-15 21:23:38	2026-12-15 21:22:53	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-referral-1-nf	ianmarlowsafetyservices.co.uk
+248	2614	first	blocked	not sent: TimeoutError: Locator.select_option: Timeout 15000ms exceeded.	None	2026-12-15 21:23:43	None			form-approved-6-nf	mayfairlivingcollection.co.uk
+249	2611	first	sent		2026-12-15 21:24:25	2026-12-15 21:23:49	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	form-approved-1-nf	nobleprestigeapartments.co.uk
+250	2605	first	sent		2026-12-15 21:24:29	2026-12-15 21:24:02	server	Your submission was successful.	Elementor: success	form-approved-6-nf	dreamservicedstays.com
+251	2931	first	failed	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	None	2026-12-15 21:24:38	failed		the site's own email is broken – they never got it (Contact Form 7: mail_failed)	form-approved-2-nf	ecoprofessionals.co.uk
+252	1713	first	sent		2026-12-15 21:25:16	2026-12-15 21:25:05	page	Thank you! We will get back to you as soon as possible.	WordPress form: HTTP 200	form-approved-3-nf	howeswilliams.com
+253	1935	first	sent		2026-12-15 21:26:04	2026-12-15 21:25:19	server	Enquiry received. Reference TR-2026-PAYY. We reply by email within two working days.	server said OK (HTTP 200)	form-approved-4-nf	tablerent.uk
+254	2774	first	sent		2026-12-15 21:26:07	2026-12-15 21:25:50	page	Thank you. Your enquiry has been sent.	the page took the form (HTTP 302 → /contact/)	form-approved-5-nf	lasch.co.uk
+255	2646	first	failed	the site's server refused it (HTTP 403)	None	2026-12-15 21:26:11	failed		the site's server refused it (HTTP 403)	form-approved-6-nf	fasttolet.com
+256	1979	first	failed	no confirmation and the form is unchanged	None	2026-12-15 21:26:12	failed			form-approved-1-nf	crownlets4u.co.uk
+257	2791	first	sent		2026-12-15 21:28:08	2026-12-15 21:27:26	page	Thank you for contacting us. We will get back to you as soon as we can.	the site took the form (HTTP 200)	form-approved-2-nf	newmartmanagement.com
+258	2000	first	failed	the site's server refused it (HTTP 403)	None	2026-12-15 21:27:29	failed		the site's server refused it (HTTP 403)	form-approved-3-nf	bartramlettings.co.uk
+259	2105	first	sent		2026-12-15 21:29:03	2026-12-15 21:28:29	server	Thank you for sending your email. We will be in touch shortly	Fluent Forms: success	form-referral-2-nf	wilsontrue.co.uk
+260	2258	first	blocked	message box too small (max 180 characters)	None	2026-12-15 21:28:48	None			form-approved-4-nf	cortadoproperty.co.uk
+261	2865	first	sent		2026-12-15 21:29:34	2026-12-15 21:28:52	page	Thank You	Elementor: HTTP 200; the site took the form (HTTP 200)	form-referral-2	jbsurveyingltd.co.uk
+262	2954	first	failed	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	None	2026-12-15 21:29:06	failed		the site's own email is broken – they never got it (Contact Form 7: mail_failed)	form-referral-3-nf	kndsurveys.com
+263	2955	first	sent		2026-12-15 21:30:32	2026-12-15 21:29:36	server	Your submission was successful.	Elementor: success	form-referral-1-nf	rsfireprotectioncouk.kinsta.cloud
+264	2594	first	sent		2026-12-15 21:30:43	2026-12-15 21:30:29	server	Thank you, we will get back to you shortly.	Elementor: success	form-approved-4-nf	tilacommercial.com
+265	1994	first	sent		2026-12-15 21:31:25	2026-12-15 21:30:35	page	Thank You	WordPress form: HTTP 200	form-reinstate-1-nf	cornerstonepropertysurveying.co.uk
+266	2919	first	sent		2026-12-15 21:31:35	2026-12-15 21:30:45	server	Thank you for your enquiry. We will aim to get back to you within 48 hours.	Ninja Forms: accepted	form-approved-5-nf	formial.co.uk
+267	2837	first	sent		2026-12-15 21:32:13	2026-12-15 21:31:28	page	Message: Hello, I\’m Ray from ConstFix Ltd, a London repairs and maintenance contractor. Our call-out is £120 + VAT to attend, find the prob	the page took the form (HTTP 200)	form-approved-6-nf	rexstone.com
+268	1303	first	failed	error or validation message: 'Please select an interest'	None	2026-12-15 21:31:39	failed			form-approved-6	woodward.co.uk
+269	1428	first	failed	the site's server refused it (Contact Form 7, HTTP 403)	None	2026-12-15 21:32:27	failed		the site's server refused it (Contact Form 7, HTTP 403)	form-approved-1-nf	metrocapitallettings.co.uk
+270	1965	first	sent		2026-12-15 21:33:01	2026-12-15 21:32:47	server	Thank you for your enquiry. We will be in touch soon.	WordPress form: success	form-approved-2-nf	gordonlindsayassociates.com
+271	2160	first	failed	no confirmation and the form is unchanged	None	2026-12-15 21:33:05	failed			form-approved-3-nf	lordscover.co.uk
+272	2306	first	sent		2026-12-15 21:34:02	2026-12-15 21:33:18	server	Form submitted successfully.	Ninja Forms: accepted	form-approved-4-nf	auconsultancy.co.uk
+273	1774	first	sent		2026-12-15 21:34:50	2026-12-15 21:34:09	server	Thank you! Your message was sent.	WordPress form: success	form-approved-5-nf	barrattsaleslettings.com
+274	2341	first	sent		2026-12-15 21:35:38	2026-12-15 21:34:52	page	Thank you	the page took the form (HTTP 200)	form-approved-6-nf	kwiproperty.co.uk
+275	2519	first	sent		2026-12-15 21:35:38	2026-12-15 21:34:53	server	✓ MESSAGE SENT	server said OK (HTTP 200)	form-approved-1-nf	extramileproperty.co.uk
+276	2860	first	sent		2026-12-15 21:36:25	2026-12-15 21:35:41	page	Thank you, Faybrook.com	the page took the form (HTTP 303 → /contact/thank-you)	form-approved-4	faybrook.com
+277	2461	first	sent		2026-12-15 21:36:26	2026-12-15 21:35:41	page	Thank you! We've got your details and will call you back soon.	the site took the form (HTTP 200)	form-approved-2-nf	propertyadministrators.co.uk
+278	2879	first	failed	error or validation message: 'Rent Fees & Terms About Us Contact Us Contact Us Please enter all the required fields... Thank you. '	None	2026-12-15 21:36:29	failed		the page took the form (HTTP 200)	form-approved-5	gorangates.co.uk
+279	2333	first	sent		2026-12-15 21:37:13	2026-12-15 21:36:37	page	Message was successfully sent	WordPress form: HTTP 200	form-referral-2-nf	rsa-safety-management.co.uk
+280	2158	first	blocked	not sent: Error: Locator.check: Element is not visible	None	2026-12-15 21:37:18	None			form-approved-3-nf	hostedbysleepover.co.uk
+281	2878	first	sent		2026-12-15 21:38:02	2026-12-15 21:37:20	page	Thank You	the page took the form (HTTP 302 → thank-you.html)	form-approved-6	property00001.co.uk
+282	2891	first	sent		2026-12-15 21:38:01	2026-12-15 21:37:28	server	Thanks for contacting us! We will be in touch with you shortly.	WPForms: success	form-approved-3-nf	ambitioushomes.co.uk
+283	2610	first	failed	error or validation message: 'Verification Please confirm you're human.'	None	2026-12-15 21:38:08	failed			form-approved-4-nf	lornik.co.uk
+284	2981	first	failed	error or validation message: 'Please select an interest'	None	2026-12-15 21:38:41	failed			form-approved-5-nf	expertestateagents.co.uk
+285	2139	first	failed	error or validation message: 'We could not submit your enquiry just now. Please try again in a moment.'; left empty: Website	None	2026-12-15 21:38:58	failed		the site's server refused it (HTTP 403)	form-approved-6-nf	expandstays.com
+286	1583	first	sending		2026-12-15 21:39:38	2026-12-15 21:39:00	None			form-approved-1-nf	samsonhousing.org.uk
+(229 row(s))
+
+$ sql: SELECT e.id, e.type, e.firm_id, json_extract(e.data,'$.message_id') mid, substr(COALESCE(json_extract(e.data,'$.detail'),''),1,CASE WHEN instr(COALESCE(json_extract(e.data,'$.detail'),''),char(10))>0 THEN min(instr(COALESCE(json_extract(e.data,'$.detail'),''),char(10))-1,160) ELSE 160 END) detail, json_extract(e.data,'$.submitted') submitted, substr(COALESCE(json_extract(e.data,'$.net'),''),1,CASE WHEN instr(COALESCE(json_extract(e.data,'$.net'),''),char(10))>0 THEN min(instr(COALESCE(json_extract(e.data,'$.net'),''),char(10))-1,160) ELSE 160 END) net, COALESCE(json_extract(e.data,'$.proof'),'') proof FROM events e WHERE e.type IN ('form_sent','form_sent_unconfirmed','form_failed','form_error','form_result_unknown') AND e.ts >= '2026-12-09' ORDER BY e.id
+id	type	firm_id	mid	detail	submitted	net	proof
+2342	form_sent_unconfirmed	1117	28	left the form page, no confirmation and no error	1		
+2373	form_sent	1155	30	success message seen	1		
+2402	form_sent	1193	31	success message seen	1		
+2465	form_sent	1328	38	success message seen	1		
+2496	form_sent	1435	39	success message seen	1		
+2533	form_sent	1188	41	redirected to /thank-you.html	1		
+2575	form_failed	1102	45	no confirmation and the form is unchanged	1		
+2604	form_sent	1129	48	confirmation shown: cf7:sent	1		
+2649	form_sent	1257	49	success message seen	1		
+2711	form_sent_unconfirmed	1268	53	left the form page, no confirmation and no error	1		
+2759	form_sent	1273	62	confirmation shown: cf7:mailsent	1		
+2814	form_sent	1308	63	confirmation shown: elementor:Your submission was successful.	1		
+2865	form_sent_unconfirmed	1331	68	form disappeared, no confirmation and no error	1		
+2904	form_sent	1520	72	success message seen	1		
+2926	form_sent_unconfirmed	1313	73	left the form page, no confirmation and no error	1		
+2943	form_sent	1411	76	success message seen	1		
+2962	form_sent	1577	78	success message seen	1		
+2967	form_error	1276	None		None		
+2971	form_failed	1277	79	error shown: generic:Message could not be sent. Error: SMTP Error: Could not authenticate.SMTP server	1		
+2975	form_failed	1348	80	no confirmation and the form is unchanged	1		
+2979	form_failed	1401	81	no confirmation and the form is unchanged	1		
+2981	form_sent	1408	82	confirmation shown: elementor:The form was sent successfully.	1		
+2993	form_sent	1530	84	success message seen	1		
+2996	form_failed	1554	85	error or validation message	1		
+3030	form_failed	1388	86	no confirmation and the form is unchanged	1		
+3092	form_sent	1340	87	confirmation shown: cf7:mailsent	1		
+3149	form_error	1507	None		None		
+3154	form_sent	1458	88	success message seen	1		
+3187	form_sent	1561	89	confirmation shown: elementor:The form was sent successfully.	1		
+3210	form_sent	1579	91	redirected to /thanks/	1		
+3226	form_sent	1585	92	success message seen	1		
+3245	form_sent	1605	93	success message seen	1		
+3263	form_sent	1641	94	success message seen	1		
+3279	form_failed	1625	95	error shown: generic:Something went wrong. Please try again or email us directly at marielou@verosafe	1		
+3286	form_sent	1655	96	redirected to /contact/?hills_sent=1	1		
+3292	form_failed	1667	97	error or validation message	1		
+3331	form_sent_unconfirmed	1679	98	form disappeared, no confirmation and no error	1		
+3353	form_sent	1681	99	redirected to /thank-you	1		
+3442	form_error	1700	None		None		
+3463	form_sent	1726	101	confirmation shown: elementor:Your submission was successful.	1		
+3549	form_sent_unconfirmed	1762	103	form disappeared, no confirmation and no error	1		
+3617	form_sent	1778	104	redirected to /thank-you.html	1		
+3652	form_failed	1782	105	error or validation message	1		
+3703	form_failed	1790	106	error or validation message	1		
+3727	form_failed	1787	107	error or validation message	1		
+3743	form_sent	1804	108	confirmation shown: elementor:Your submission was successful.	1		
+3760	form_sent	1793	109	success message seen	1		
+3768	form_sent	1801	110	success message seen	1		
+3778	form_sent	1799	111	success message seen	1		
+3802	form_sent	1842	113	success message seen	1		
+3843	form_failed	1849	114	no confirmation and the form is unchanged	1		
+3901	form_failed	1872	115	no confirmation and the form is unchanged	1		
+3986	form_failed	1892	116	no confirmation and the form is unchanged	1		
+4037	form_sent	1904	117	confirmation shown: gravity:Thanks for contacting us! We will get in touch with you shortly.	1		
+4101	form_sent_unconfirmed	1933	118	form cleared, no confirmation and no error	1		
+4158	form_sent_unconfirmed	1943	119	form disappeared, no confirmation and no error	1		
+4190	form_sent	1953	120	confirmation shown: gravity:Thank you for contacting us! We will get in touch with you shortly.	1		
+4196	form_sent	1971	121	success message seen	1		
+4245	form_failed	1977	122	form service refused it (HTTP 403)	1	form service refused it (HTTP 403)	failed
+4306	form_sent	1991	123	success message seen	1	the page took the form (HTTP 200)	page
+4384	form_failed	2001	124	the site said no: 'Something went wrong.'	1	the site said no: 'Something went wrong.'	failed
+4763	form_sent	1756	125	confirmation shown: ninja:Form submitted successfully. A confirmation email was sent to sales@constfix.co.	1	Ninja Forms: accepted	server
+4820	form_sent	1149	126	server accepted (WordPress form: success)	1	WordPress form: success	server
+4854	form_sent	2011	127	success message seen	1	the site took the form (HTTP 200)	page
+4885	form_sent	2008	128	confirmation shown: wpforms:Thanks for contacting us! We will be in touch with you shortly.	1	WPForms: success	server
+4933	form_sent	2017	129	server accepted (server said OK (HTTP 200))	1	server said OK (HTTP 200)	server
+4986	form_sent	2034	131	redirected to /houseofhavre-com-thank-you/	1	Fluent Forms: HTTP 200	page
+5313	form_failed	2063	133	no confirmation and the form is unchanged	1		failed
+5330	form_sent	2043	137	server accepted (Formspree: accepted (HTTP 200))	1	Formspree: accepted (HTTP 200)	server
+5356	form_sent_unconfirmed	1698	140	form cleared, no confirmation and no error	1		unconfirmed
+5362	form_sent	2092	141	server accepted (server said OK (HTTP 200))	1	server said OK (HTTP 200)	server
+5440	form_sent	2096	142	redirected to /thank-you	1		page
+5498	form_failed	2110	143	the site's server refused it (Contact Form 7, HTTP 404)	1	the site's server refused it (Contact Form 7, HTTP 404)	failed
+5553	form_sent	2116	144	confirmation shown: elementor:Your submission was successful.	1	Elementor: success	server
+5598	form_failed	2121	145	the site's server refused it (Contact Form 7, HTTP 403)	1	the site's server refused it (Contact Form 7, HTTP 403)	failed
+5636	form_sent	2124	146	success message seen	1	the site took the form (HTTP 200)	page
+5691	form_failed	2209	149	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	1	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	failed
+5704	form_sent	2213	150	success message seen	1		page
+5762	form_sent	2228	151	success message seen	1	the site took the form (HTTP 200)	page
+6507	form_sent	2249	153	success message seen	1	WordPress form: HTTP 200	page
+6521	form_failed	2404	154	error or validation message: 'Verification Please confirm you're human.'	1		failed
+6558	form_failed	2254	156	the site said no: 'Sorry, your request could not be sent. Please email hello@se'	1	the site said no: 'Sorry, your request could not be sent. Please email hello@se'	failed
+6585	form_sent	2290	157	success message seen	1	the page took the form (HTTP 200)	page
+6607	form_failed	2377	159	the site's server refused it (Contact Form 7, HTTP 403)	1	the site's server refused it (Contact Form 7, HTTP 403)	failed
+6641	form_failed	2400	161	no confirmation and the form is unchanged	1		failed
+6665	form_sent	2435	164	server accepted (server said OK (HTTP 200))	1	server said OK (HTTP 200)	server
+6675	form_sent	2379	165	success message seen	1	the page took the form (HTTP 200)	page
+6689	form_sent	2422	166	server accepted (server said OK (HTTP 200))	1	server said OK (HTTP 200)	server
+6697	form_failed	2495	167	the site's server refused it (Contact Form 7, HTTP 403)	1	the site's server refused it (Contact Form 7, HTTP 403)	failed
+6702	form_sent	2499	168	success message seen	1	Jotform: HTTP 200	page
+6713	form_sent	2516	170	confirmation shown: cf7:sent	1	Contact Form 7: mail_sent	server
+6725	form_sent	2525	171	server accepted (Fluent Forms: success)	1	Fluent Forms: success	server
+6729	form_sent	2534	172	server accepted (Fluent Forms: success)	1	Fluent Forms: success	server
+6748	form_failed	2332	174	the site's server refused it (HTTP 409)	1	the site's server refused it (HTTP 409); the site's server refused it (HTTP 404)	failed
+6758	form_sent	2253	175	confirmation shown: cf7:mailsent	1	Contact Form 7: mail_sent	server
+6774	form_sent	2386	177	server accepted (WordPress form: success)	1	WordPress form: success	server
+6807	form_sent	2452	179	success message seen	1	the page took the form (HTTP 302 → /contact)	page
+6846	form_sent	2459	180	confirmation shown: elementor:Your submission was successful.	1	Elementor: success	server
+6858	form_sent	2307	181	redirected to /thank-you/	1	the page took the form (HTTP 302 → /thank-you/)	page
+6869	form_failed	2540	182	error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer	1	the page took the form (HTTP 200)	failed
+6873	form_failed	2544	183	the site's server refused it (HTTP 403)	1	the site's server refused it (HTTP 403)	failed
+6877	form_failed	2546	184	error or validation message: 'Please refresh the page and try again. SUBMIT'	1	the site took the form (HTTP 200)	failed
+6880	form_sent	2549	185	success message seen	1	the site took the form (HTTP 200)	page
+6886	form_sent	2308	186	redirected to /contact-us?form=sent	1	the page took the form (HTTP 303 → /contact-us)	page
+6896	form_failed	2481	187	browser validation stopped the form: Full Name* ('Please fill out this field.'), Email* ('Please fill out this field.'); left empty: Full Name, Email, Your mess	0		failed
+6898	form_sent	2321	188	success message seen	1		page
+6907	form_sent	2507	189	confirmation shown: cf7:sent	1	Contact Form 7: mail_sent	server
+6913	form_error	7	None		None		
+6920	form_error	2515	None		None		
+6925	form_sent	2367	191	server accepted (server said OK (HTTP 200))	1	server said OK (HTTP 200)	server
+6930	form_sent	2240	192	redirected to /thank-you/enquiry/	1	the page took the form (HTTP 200)	page
+6945	form_sent	2430	193	server accepted (Formspree: accepted (HTTP 200))	1	Formspree: accepted (HTTP 200)	server
+6969	form_sent_unconfirmed	2562	194	left the form page, no confirmation and no error	1		unconfirmed
+7017	form_sent_unconfirmed	2586	195	left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	1	the page took the form (HTTP 200)	unconfirmed
+7026	form_failed	2587	196	no confirmation and the form is unchanged (the Send button went grey and stayed grey)	1		failed
+7064	form_sent	2601	197	server accepted (server said OK (HTTP 200))	1	server said OK (HTTP 200)	server
+7072	form_sent	2603	198	success message seen	1		page
+7131	form_sent	2621	199	success message seen	1		page
+7228	form_sent	2655	200	confirmation shown: cf7:sent	1	Contact Form 7: mail_sent	server
+7265	form_sent	2667	202	success message seen	1	the site took the form (HTTP 201)	page
+7267	form_error	2666	None		None		
+7284	form_sent	2672	204	success message seen	1	the page took the form (HTTP 200)	page
+7289	form_failed	2671	203	the site's server refused it (HTTP 500)	1	the site's server refused it (HTTP 500)	failed
+7325	form_failed	2681	205	error or validation message: 'This field is required.'; left empty: Email	1		failed
+7339	form_sent	2685	206	confirmation shown: elementor:Your submission was successful.	1	Elementor: success	server
+7355	form_failed	2688	207	error or validation message: 'Server Error 500 - Internal server error. There is a problem w'	1	the site's server refused it (HTTP 500)	failed
+7504	form_sent	2713	208	server accepted (server said OK (HTTP 200))	1	server said OK (HTTP 200)	server
+7560	form_sent_unconfirmed	2724	209	the site's server took it (the site took the form (HTTP 204)) but showed no thank-you	1	the site took the form (HTTP 204)	unconfirmed
+7594	form_sent	2735	210	redirected to /contact-us/thank-you/	1	the page took the form (HTTP 200)	page
+7602	form_error	2739	None		None		
+7635	form_sent	2740	212	redirected to /thank-you	1	the page took the form (HTTP 302 → /thank-you)	page
+7651	form_error	2738	None		None		
+7857	form_sent	2805	213	confirmation shown: elementor:Your submission was successful.	1	Elementor: success	server
+7892	form_sent	1926	214	confirmation shown: gravity:Thank you Your request has been submitted One of our team will be in touch to di	1	the page took the form (HTTP 200)	server
+7903	form_sent	2827	216	confirmation shown: generic:THANK YOU FOR YOUR MESSAGE. IT HAS BEEN SENT. ×	1	WordPress form: HTTP 200	page
+7909	form_sent	2809	215	confirmation shown: cf7:mailsent	1	Contact Form 7: mail_sent	server
+7915	form_sent	2813	217	confirmation shown: generic:Thanks for getting in touch — we'll reply as soon as we can.	1	the site took the form (HTTP 200)	page
+7930	form_failed	2790	218	error or validation message: 'ERROR - TRY AGAIN'	1		failed
+7966	form_sent	2819	219	success message seen	1		page
+8068	form_sent	1415	221	confirmation shown: cf7:mailsent	1	Contact Form 7: mail_sent	server
+8075	form_sent	1528	222	confirmation shown: cf7:sent	1	Contact Form 7: mail_sent	server
+8493	form_sent	1139	223	success message seen	1	the page took the form (HTTP 200)	page
+8519	form_sent	2807	224	confirmation shown: elementor:Your submission was successful.	1	Elementor: success	server
+8524	form_sent	2143	225	confirmation shown: gravity:Thanks for contacting us! We will get in touch with you shortly.	1	the page took the form (HTTP 200)	server
+8567	form_sent	2580	226	confirmation shown: cf7:mailsent	1	Contact Form 7: mail_sent	server
+8569	form_sent	2583	227	confirmation shown: wpforms:Thanks for contacting us! We will be in touch with you shortly.	1	the page took the form (HTTP 200)	server
+8603	form_sent	2750	229	confirmation shown: gravity:Thanks for contacting us! We will get in touch with you shortly.	1	the page took the form (HTTP 200)	server
+8620	form_sent_unconfirmed	2027	228	form cleared, no confirmation and no error; the site's server took it (WordPress form: HTTP 200)	1	WordPress form: HTTP 200	unconfirmed
+8623	form_sent	2821	230	confirmation shown: cf7:mailsent	1	Contact Form 7: mail_sent	server
+8641	form_sent	1638	231	confirmation shown: wpforms:Thanks for contacting us! We will be in touch with you shortly.	1	the page took the form (HTTP 200)	server
+8660	form_failed	1937	232	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	1	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	failed
+8667	form_sent	1606	233	confirmation shown: cf7:sent	1	Contact Form 7: mail_sent	server
+8671	form_failed	2840	234	the site said no (Elementor: 'Your submission failed because of a server error. Your submi	1	the site said no (Elementor: 'Your submission failed because of a server error. Your submi	failed
+8680	form_sent	1318	235	confirmation shown: cf7:mailsent	1	Contact Form 7: mail_sent	server
+8707	form_sent	1576	236	confirmation shown: wpforms:Thanks for contacting us! We will be in touch with you shortly.	1	WPForms: success	server
+8716	form_error	2297	None		None		
+8717	form_sent_unconfirmed	2297	237	result unknown: time limit hit (site hung)	None		
+8721	form_sent	1666	238	confirmation shown: cf7:sent	1	Contact Form 7: mail_sent	server
+8738	form_sent	1856	239	confirmation shown: cf7:sent	1	Contact Form 7: mail_sent	server
+8751	form_sent	1850	240	confirmation shown: elementor:Your submission was successful.	1	Elementor: success	server
+8767	form_sent	2938	241	redirected to /contact-us/thank-you/	1	the page took the form (HTTP 200)	page
+8769	form_sent	2526	242	redirected to /thank-you/	1	WPForms: HTTP 200	page
+8780	form_sent	2937	243	confirmation shown: elementor:Your submission was successful.	1	Elementor: success	server
+8787	form_sent	1893	244	success message seen	1		page
+8803	form_sent	2320	245	confirmation shown: cf7:sent	1	Contact Form 7: mail_sent	server
+8834	form_sent_unconfirmed	2409	246	form disappeared, no confirmation and no error; the site's server took it (the site took the form (HTTP 200))	1	the site took the form (HTTP 200)	unconfirmed
+8836	form_sent	2349	247	confirmation shown: cf7:sent	1	Contact Form 7: mail_sent	server
+8845	form_error	2614	None		None		
+8858	form_sent	2611	249	confirmation shown: cf7:mailsent	1	Contact Form 7: mail_sent	server
+8861	form_sent	2605	250	confirmation shown: elementor:Your submission was successful.	1	Elementor: success	server
+8893	form_sent	1713	252	confirmation shown: generic:Thank you! We will get back to you as soon as possible.	1	WordPress form: HTTP 200	page
+8896	form_failed	2931	251	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	1	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	failed
+8908	form_sent	1935	253	server accepted (server said OK (HTTP 200))	1	server said OK (HTTP 200)	server
+8916	form_sent	2774	254	redirected to /contact/?enquiry=sent	1	the page took the form (HTTP 302 → /contact/)	page
+8953	form_failed	1979	256	no confirmation and the form is unchanged	1		failed
+8959	form_failed	2646	255	the site's server refused it (HTTP 403)	1	the site's server refused it (HTTP 403)	failed
+8972	form_sent	2791	257	success message seen	1	the site took the form (HTTP 200)	page
+8996	form_failed	2000	258	the site's server refused it (HTTP 403)	1	the site's server refused it (HTTP 403)	failed
+9020	form_sent	2105	259	server accepted (Fluent Forms: success)	1	Fluent Forms: success	server
+9030	form_sent	2865	261	redirected to /thank-you/	1	Elementor: HTTP 200; the site took the form (HTTP 200)	page
+9038	form_failed	2954	262	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	1	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	failed
+9059	form_sent	2955	263	confirmation shown: elementor:Your submission was successful.	1	Elementor: success	server
+9066	form_sent	2594	264	confirmation shown: elementor:Thank you, we will get back to you shortly.	1	Elementor: success	server
+9077	form_sent	1994	265	redirected to /thank-you/	1	WordPress form: HTTP 200	page
+9082	form_sent	2919	266	confirmation shown: ninja:Thank you for your enquiry. We will aim to get back to you within 48 hours.	1	Ninja Forms: accepted	server
+9106	form_sent	2837	267	success message seen	1	the page took the form (HTTP 200)	page
+9115	form_failed	1303	268	error or validation message: 'Please select an interest'	1		failed
+9131	form_sent	1965	270	server accepted (WordPress form: success)	1	WordPress form: success	server
+9134	form_failed	1428	269	the site's server refused it (Contact Form 7, HTTP 403)	1	the site's server refused it (Contact Form 7, HTTP 403)	failed
+9158	form_sent	2306	272	confirmation shown: ninja:Form submitted successfully.	1	Ninja Forms: accepted	server
+9180	form_failed	2160	271	no confirmation and the form is unchanged	1		failed
+9181	form_sent	1774	273	server accepted (WordPress form: success)	1	WordPress form: success	server
+9211	form_sent	2519	275	server accepted (server said OK (HTTP 200))	1	server said OK (HTTP 200)	server
+9212	form_sent	2341	274	redirected to /thank-you	1	the page took the form (HTTP 200)	page
+9232	form_sent	2860	276	redirected to /contact/thank-you	1	the page took the form (HTTP 303 → /contact/thank-you)	page
+9234	form_sent	2461	277	success message seen	1	the site took the form (HTTP 200)	page
+9269	form_failed	2879	278	error or validation message: 'Rent Fees & Terms About Us Contact Us Contact Us Please enter all the required fields... Thank you. '	1	the page took the form (HTTP 200)	failed
+9272	form_sent	2333	279	confirmation shown: generic:Message was successfully sent	1	WordPress form: HTTP 200	page
+9277	form_error	2158	None		None		
+9292	form_sent	2878	281	redirected to /thank-you.html	1	the page took the form (HTTP 302 → thank-you.html)	page
+9293	form_sent	2891	282	confirmation shown: wpforms:Thanks for contacting us! We will be in touch with you shortly.	1	WPForms: success	server
+9313	form_failed	2610	283	error or validation message: 'Verification Please confirm you're human.'	1		failed
+9321	form_failed	2981	284	error or validation message: 'Please select an interest'	1		failed
+9347	form_failed	2139	285	error or validation message: 'We could not submit your enquiry just now. Please try again in a moment.'; left empty: Website	1	the site's server refused it (HTTP 403)	failed
+(204 row(s))
+
+$ sql: SELECT r.id, r.firm_id, r.message_id, r.category, r.received_at FROM replies r WHERE r.received_at >= '2026-11-01' ORDER BY r.id
+id	firm_id	message_id	category	received_at
+1	1281	50	ooo	2026-12-15 14:57:28
+2	1431	54	bounce	2026-12-15 14:57:29
+3	1356	59	bounce	2026-12-15 14:57:30
+4	1502	69	bounce	2026-12-15 14:57:30
+5	1392	42	stop	2026-12-15 15:37:37
+6	1641	94	interested	2026-12-15 16:07:42
+7	1756	125	certs	2026-12-15 16:57:57
+8	2034	131	autoack	2026-12-15 16:57:58
+9	2096	142	autoack	2026-12-15 17:07:59
+10	2092	141	autoack	2026-12-15 18:18:04
+11	2534	172	autoack	2026-12-15 18:58:21
+12	2740	212	autoack	2026-12-15 20:28:42
+13	2938	241	autoack	2026-12-15 21:29:39
+(13 row(s))
