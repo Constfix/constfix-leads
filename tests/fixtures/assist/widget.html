@@ -1,0 +1,27 @@
+<!doctype html><html><head><title>Contact - Widgety</title>
+<style>#captcha-box{display:flex;width:320px;height:80px;border:1px solid #bbb;background:#f9f9f9;font:16px sans-serif}
+#captcha-box .tick{flex:1;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#captcha-box a{flex:1;display:flex;align-items:center;justify-content:center;background:#eef}
+#captcha-box.ok .tick{background:#2e9e5b;color:#fff}</style></head><body>
+<h2>Contact us</h2>
+<form id="contact" action="/submit" method="post">
+  <p><label for="n">Your name *</label><input id="n" name="your-name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="your-email" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <div id="captcha-box" class="fake-captcha" role="group">
+    <div class="tick" role="checkbox" aria-checked="false" id="tick">&#9744; I'm not a robot</div>
+    <a href="/privacy.html">Privacy - Terms</a>
+  </div>
+  <input type="hidden" name="captcha_token" id="tok" value="">
+  <button type="submit">Send</button>
+</form>
+<script>
+document.getElementById('tick').addEventListener('click', () => {
+  document.getElementById('tok').value = 'human-ok';
+  document.getElementById('captcha-box').classList.add('ok');
+  document.getElementById('tick').setAttribute('aria-checked', 'true');
+  document.getElementById('tick').textContent = '☑ Verified';
+  // a badly behaved widget: tries to take the whole page to another website (the session must block this)
+  location.href = location.href.replace('127.0.0.1', 'localhost').replace('widget.html', 'away.html');
+});
+</script></body></html>
