@@ -229,7 +229,78 @@ CREATE TABLE IF NOT EXISTS kv (
   key TEXT PRIMARY KEY,
   value TEXT
 );
+
+-- Daily counts of old telemetry events (agent 11): raw rows older than 90 days are rolled up here, then removed.
+CREATE TABLE IF NOT EXISTS events_daily (
+  day TEXT NOT NULL,
+  type TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  n INTEGER NOT NULL,
+  PRIMARY KEY(day, type, source)
+);
 """
+
+
+# Indexes for the hot paths at scale (agent 11, 15 Dec: 100k firms, 1M events, 50k messages). IF NOT EXISTS, so
+# they are added once to a live database on the next start (a few seconds on a big events table). Each one is used
+# by a query that otherwise scans a whole table; see tests/test_scale.py for the timings.
+INDEXES = (
+    # contacts by firm (gate, checker, writer) and reply matching by address (lower(email))
+    "CREATE INDEX IF NOT EXISTS contacts_firm ON contacts(firm_id)",
+    "CREATE INDEX IF NOT EXISTS contacts_email_lower ON contacts(lower(email))",
+    # messages: 'sent in a window' (reports, dashboard funnels, caps) as an index-only scan
+    "CREATE INDEX IF NOT EXISTS messages_status_sent ON messages(status, sent_at, channel, kind, firm_id)",
+    "CREATE INDEX IF NOT EXISTS messages_status_created ON messages(status, created_at)",
+    "CREATE INDEX IF NOT EXISTS messages_firm_status ON messages(firm_id, status, sent_at)",
+    "CREATE INDEX IF NOT EXISTS messages_channel_variant ON messages(channel, variant, firm_id)",
+    "CREATE INDEX IF NOT EXISTS messages_msgid ON messages(message_id_header) WHERE message_id_header IS NOT NULL",
+    # replies by firm / sender domain / time
+    "CREATE INDEX IF NOT EXISTS replies_firm ON replies(firm_id, received_at)",
+    "CREATE INDEX IF NOT EXISTS replies_from_domain ON replies(from_domain)",
+    "CREATE INDEX IF NOT EXISTS replies_received ON replies(received_at)",
+    # events per firm (gate reads the last 'verified' event of a firm; dashboard firm lookup)
+    "CREATE INDEX IF NOT EXISTS events_firm ON events(firm_id, type) WHERE firm_id IS NOT NULL",
+    # firms: forms lane picks, check order, reports by checked_at, hygiene groupings
+    "CREATE INDEX IF NOT EXISTS firms_status_channel ON firms(status, channel, score)",
+    "CREATE INDEX IF NOT EXISTS firms_status_checked ON firms(status, checked_at)",
+    "CREATE INDEX IF NOT EXISTS firms_source ON firms(source, status)",
+    "CREATE INDEX IF NOT EXISTS firms_company_no ON firms(company_no)",
+    "CREATE INDEX IF NOT EXISTS firms_postcode ON firms(postcode)",
+    # contact_history: name keys (see backfill_name_keys) and source/date
+    "CREATE INDEX IF NOT EXISTS ch_name_key ON contact_history(name_key)",
+    "CREATE INDEX IF NOT EXISTS ch_name_key2 ON contact_history(name_key2) WHERE name_key2 IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS ch_name_pending ON contact_history(id) WHERE name_key IS NULL AND firm_name IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS ch_source ON contact_history(source)",
+    # small tables that are still read often
+    "CREATE INDEX IF NOT EXISTS placement_mailbox ON placement_tests(mailbox, sent_at)",
+    "CREATE INDEX IF NOT EXISTS spend_provider_ts ON spend(provider, ts)",
+    "CREATE INDEX IF NOT EXISTS ray_queue_status ON ray_queue(status, kind)",
+    "CREATE INDEX IF NOT EXISTS keywords_source ON keywords(source, retired)",
+)
+CH_BULK_INDEXES = (     # ch_bulk is created by finder/ch_bulk.py; these are only added when the table exists
+    "CREATE INDEX IF NOT EXISTS ch_bulk_pick ON ch_bulk(state, sic, area, score)",
+)
+
+# Event types that are pure telemetry (counts, timings, skips). ONLY these are ever rolled up and removed after
+# keep_days. Everything else (verified, approved, dup, opt_out, form_complaint, forms_paused, unapproved, excluded,
+# seed_imported, brain_weekly, ...) is kept forever: some code reads it back as business state.
+TELEMETRY_EVENTS = (
+    "send_gate", "form_skipped", "form_dry_run", "website_guessed", "duplicate_skipped", "check_requeued",
+    "source_error", "forms_run", "message_blocked", "ch_bulk_progress", "ch_bulk_run", "job_failed",
+    "placement_send_error", "imap_error", "fact_llm_skip", "fact_llm_error", "deliverability_check",
+    "ops_sqlite_maintenance", "ops_analyze_weekly", "ops_backup_check", "ops_disk_check", "ops_screenshots_report",
+    "ops_cache_cap", "ops_process_check", "hygiene_run", "finder_stats", "forms_given_up_retry",
+)
+
+# SQLite settings for several threads + the read-only dashboard on one WAL file (agent 11).
+CONN_PRAGMAS = (
+    "PRAGMA foreign_keys=ON",
+    "PRAGMA busy_timeout=30000",       # wait up to 30 s for a writer instead of 'database is locked'
+    "PRAGMA synchronous=NORMAL",       # safe with WAL (a power cut can lose the last commit, never corrupt)
+    "PRAGMA cache_size=-32000",        # 32 MB page cache per connection
+    "PRAGMA mmap_size=268435456",      # 256 MB memory-mapped reads
+    "PRAGMA temp_store=MEMORY",
+)
 
 
 def norm_domain(value: str | None) -> str | None:
@@ -252,6 +323,11 @@ def utcnow() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
+# Names used to notice a change in checker.rules name normalisation (keys are rebuilt if their variants change).
+_NAME_PROBES = ("Neon Property Services Ltd (Neon Properties London)", "Mayfords (block management)",
+                "J & K Estates Limited", "O'Neill's Lettings LLP", "The Property Team plc")
+
+
 class DB:
     def __init__(self, path: Path | str):
         self.path = str(path)
@@ -260,7 +336,7 @@ class DB:
         self._migrate()
 
     def _migrate(self) -> None:
-        """Add columns that newer versions need (never drops anything)."""
+        """Add columns and indexes that newer versions need (never drops anything; safe on a live DB)."""
         have = {r["name"] for r in self.all("PRAGMA table_info(firms)")}
         for col in ("phones", "corporate_evidence"):
             if col not in have:
@@ -268,6 +344,23 @@ class DB:
         # email body wording label (email-<angle>-N); messages.variant keeps the email subject A/B label
         if "body_variant" not in {r["name"] for r in self.all("PRAGMA table_info(messages)")}:
             self.execute("ALTER TABLE messages ADD COLUMN body_variant TEXT")
+        # contact_history name keys (agent 11): touches() looks rows up by index instead of scanning the whole table
+        # with a regex per row. Filled in Python by backfill_name_keys(), never by a trigger (no custom SQL function
+        # needed, so the sqlite3 CLI or a restore can still insert rows).
+        have = {r["name"] for r in self.all("PRAGMA table_info(contact_history)")}
+        for col in ("name_key", "name_key2"):
+            if col not in have:
+                self.execute(f"ALTER TABLE contact_history ADD COLUMN {col} TEXT")
+        # replies.from_domain: a generated column, so 'mail from @their-domain' is an index lookup, not LIKE '%@x'
+        have = {r["name"] for r in self.all("PRAGMA table_xinfo(replies)")}
+        if "from_domain" not in have:
+            self.execute("ALTER TABLE replies ADD COLUMN from_domain TEXT GENERATED ALWAYS AS "
+                         "(lower(substr(from_addr, instr(from_addr, '@') + 1))) VIRTUAL")
+        for sql in INDEXES:
+            self.execute(sql)
+        if self.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ch_bulk'"):
+            for sql in CH_BULK_INDEXES:
+                self.execute(sql)
 
     @property
     def conn(self) -> sqlite3.Connection:
@@ -275,8 +368,8 @@ class DB:
         if c is None:
             c = sqlite3.connect(self.path, timeout=30, isolation_level=None)
             c.row_factory = sqlite3.Row
-            c.execute("PRAGMA foreign_keys=ON")
-            c.execute("PRAGMA busy_timeout=30000")
+            for pragma in CONN_PRAGMAS:
+                c.execute(pragma)
             self._local.conn = c
         return c
 
@@ -298,6 +391,94 @@ class DB:
     def scalar(self, sql: str, params: Iterable[Any] = (), default: Any = None) -> Any:
         r = self.conn.execute(sql, tuple(params)).fetchone()
         return default if r is None or r[0] is None else r[0]
+
+    # ---- contact_history lookups (agent 11) ----
+    def backfill_name_keys(self, limit: int = 20000) -> int:
+        """Fill contact_history.name_key/name_key2 for rows that have a firm_name but no key yet (new rows from the
+        importer, hygiene, Ray's sync...). Keys are checker.rules.name_variants(firm_name)[0] and [1]; '' when the
+        name has no usable variant. If the name rules change, all keys are rebuilt once. Cheap when nothing is new
+        (partial index ch_name_pending)."""
+        from .checker.rules import name_variants          # lazy: rules imports this module
+        if not getattr(self, "_name_keys_checked", False):
+            probe = "|".join(";".join(name_variants(n)) for n in _NAME_PROBES)
+            if self.kv_get("ch_name_key_rules") != probe:
+                self.execute("UPDATE contact_history SET name_key=NULL, name_key2=NULL WHERE firm_name IS NOT NULL")
+                self.kv_set("ch_name_key_rules", probe)
+            self._name_keys_checked = True
+        rows = self.all("SELECT id, firm_name FROM contact_history WHERE name_key IS NULL AND firm_name IS NOT NULL "
+                        "LIMIT ?", (limit,))
+        if not rows:
+            return 0
+        upd = []
+        for r in rows:
+            v = name_variants(r["firm_name"] or "")
+            upd.append((v[0] if v else "", v[1] if len(v) > 1 else None, r["id"]))
+        for i in range(0, len(upd), 2000):          # short write transactions: other threads wait < ~50 ms
+            with self.transaction():
+                self.conn.executemany("UPDATE contact_history SET name_key=?, name_key2=? WHERE id=?",
+                                      upd[i:i + 2000])
+        return len(upd)
+
+    def transaction(self):
+        """`with db.transaction():` one IMMEDIATE write transaction on this thread's connection (commit or roll back)."""
+        db = self
+
+        class _Tx:
+            def __enter__(self_):
+                db.conn.execute("BEGIN IMMEDIATE")
+
+            def __exit__(self_, et, ev, tb):
+                db.conn.execute("ROLLBACK" if et else "COMMIT")
+                return False
+        return _Tx()
+
+    def rollup_events(self, keep_days: int = 90, types: Iterable[str] = TELEMETRY_EVENTS, batch: int = 20000,
+                      max_batches: int = 50) -> dict:
+        """Roll telemetry events older than keep_days into events_daily (day, type, source, count) and remove those
+        raw rows, in short batches. Only `types` (TELEMETRY_EVENTS) are touched; business records (firms, messages,
+        replies, contact_history, suppression...) and business events are never removed. Safe to re-run."""
+        types = tuple(types)
+        cutoff = datetime.now(timezone.utc).strftime("%Y-%m-%d 00:00:00")
+        cutoff = self.scalar("SELECT datetime(?, ?)", (cutoff, f"-{int(keep_days)} days"))
+        q = ",".join("?" * len(types))
+        moved = 0
+        for _ in range(max_batches):
+            with self.transaction():
+                ids = [r[0] for r in self.all(f"SELECT id FROM events WHERE type IN ({q}) AND ts < ? ORDER BY id "
+                                              f"LIMIT ?", (*types, cutoff, batch))]
+                if not ids:
+                    break
+                lo, hi = ids[0], ids[-1]
+                self.execute(f"INSERT INTO events_daily(day, type, source, n) "
+                             f"SELECT substr(ts,1,10), type, COALESCE(source,''), COUNT(*) FROM events "
+                             f"WHERE id BETWEEN ? AND ? AND type IN ({q}) AND ts < ? GROUP BY 1, 2, 3 "
+                             f"ON CONFLICT(day, type, source) DO UPDATE SET n = n + excluded.n",
+                             (lo, hi, *types, cutoff))
+                moved += self.execute(f"DELETE FROM events WHERE id BETWEEN ? AND ? AND type IN ({q}) AND ts < ?",
+                                      (lo, hi, *types, cutoff)).rowcount
+        if moved:
+            self.log_event("events_rolled_up", data={"rows": moved, "keep_days": keep_days})
+        return {"rolled_up": moved, "cutoff": cutoff}
+
+    def history_for(self, domains: Iterable[str | None], name: str | None) -> list[sqlite3.Row]:
+        """contact_history rows for a firm: same domain, or a name that rules.same_firm_name() would match
+        (a shared name variant). Same rows as scanning the table with same_firm_name, by index."""
+        from .checker.rules import name_variants
+        self.backfill_name_keys()
+        doms = [d for d in dict.fromkeys(domains) if d]
+        names = name_variants(name or "")
+        parts, params = [], []          # a UNION of indexed lookups (never a scan, whatever the table statistics say)
+        if doms:
+            parts.append(f"SELECT * FROM contact_history WHERE domain IN ({','.join('?' * len(doms))})")
+            params += doms
+        if names:
+            q = ",".join("?" * len(names))
+            parts += [f"SELECT * FROM contact_history WHERE name_key IN ({q})",
+                      f"SELECT * FROM contact_history WHERE name_key2 IN ({q})"]
+            params += names + names
+        if not parts:
+            return []
+        return self.all(" UNION ".join(parts) + " ORDER BY id", params)
 
     # ---- small helpers used everywhere ----
     def log_event(self, type_: str, firm_id: int | None = None, source: str | None = None, data: Any = None) -> None:
