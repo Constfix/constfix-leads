@@ -441,13 +441,15 @@ const SRC = {companies_house: "Companies House", osm: "OpenStreetMap", brave: "W
   forms_used: "Your Dec forms", seed_prospects: "Your prospects", tenders: "Tenders", places: "Google Places", unknown: "Other"};
 function messagesCard() {
   const M = D.messages; if (!M || M.error || !(M.groups || []).length) return "";
-  const body = M.groups.map(g => `<div class="sub" style="margin:8px 0 2px;font-weight:600">${esc(g.group)}</div>
-    <div class="tw"><table><tr><th>Wording</th><th>Sent</th><th>Replies</th><th>Interested / approved</th></tr>` +
-    g.variants.map(v => `<tr><td>${v.favoured ? "★ " : ""}${esc(v.name)}</td><td>${v.sent}</td>` +
+  const table = g => `<div class="tw"><table><tr><th>Wording</th><th>Sent</th><th>Auto-replies</th><th>Person replies</th><th>Interested / approved</th></tr>` +
+    g.variants.map(v => `<tr><td>${v.favoured ? "★ " : ""}${esc(v.name)}</td><td>${v.sent}</td><td class="sub">${v.acks || 0}</td>` +
       (v.too_early ? `<td colspan="2" class="sub">too early (${v.sent}/${M.min_sends})</td>`
                    : `<td>${v.replied} (${pct(v.reply_rate)})</td><td>${v.positive} (${pct(v.positive_rate)})</td>`) + `</tr>`).join("")
-    + `</table></div>`).join("");
-  return card("Messages: which wording gets replies", body + `<div class="sub" style="margin-top:6px">Replies don't count auto-replies or newsletters. ★ = sent more often because it does best.</div>`);
+    + `</table></div>`;
+  const body = M.groups.map(g => g.folded
+    ? `<details style="margin:8px 0 2px"><summary class="sub" style="font-weight:600">${esc(g.group)} · ${g.variants.length} versions</summary>${table(g)}</details>`
+    : `<div class="sub" style="margin:8px 0 2px;font-weight:600">${esc(g.group)}${g.live === false ? " · switched off" : ""}</div>${table(g)}`).join("");
+  return card("Messages: which wording gets replies", body + `<div class="sub" style="margin-top:6px">Auto-replies only prove the form arrived; person replies don't count them (or newsletters). ★ = sent more often because it does best.</div>`);
 }
 
 function qTable(rows) {

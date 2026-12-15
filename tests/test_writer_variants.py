@@ -121,11 +121,10 @@ def test_variant_stats_best_and_brain_hook(ctx):
     assert ctx.tunables.get("forms", "variant_weights")["form-approved-3"] == 2.0
     assert w.apply_best_variants(ctx) == []                                      # no change the second time
     m = wdata.messages(wdata.connect_ro(ctx.settings.db_path), {}, None, False)
-    g = {x["group"]: x for x in m["groups"]}["Forms · Approved contractor (block managers, agents)"]
+    g = {x["group"]: x for x in m["groups"]}["Forms · older wording (before 16 Dec)"]   # IMP2b: per-angle sets folded
     v3 = {r["variant"]: r for r in g["variants"]}["form-approved-3"]
     assert v3["favoured"] and not v3["too_early"] and v3["positive"] == 1
-    rot = {x["group"]: x for x in m["groups"]}["Forms · 2-week rotation"]
-    assert {r["variant"]: r for r in rot["variants"]}["rot-1"]["too_early"] is True
+    assert {r["variant"]: r for r in g["variants"]}["rot-1"]["too_early"] is True   # old rotation folded too
 
 
 # ------------------------------------------------------------------ first emails (sales@)
