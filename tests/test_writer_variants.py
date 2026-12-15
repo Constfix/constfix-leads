@@ -109,20 +109,82 @@ def test_variant_stats_best_and_brain_hook(ctx):
     assert st["form-approved-1"]["replied"] == 0
     assert st["form-approved-2"] == {"sent": 2, "replied": 1, "positive": 0, "stops": 1}
     assert st["form-approved-3"] == {"sent": 1, "replied": 1, "positive": 1, "stops": 0}
-    assert w.best_variants(ctx)["approved_contractor"]["best"] is None          # too early
+    assert w.best_variants(ctx)["form:approved_contractor"]["best"] is None          # too early
     assert w.apply_best_variants(ctx) == []
     for i in range(30):                                       # make every approved variant 'ready'
         for v in ("form-approved-1", "form-approved-2", "form-approved-3"):
             _send(ctx, firm(ctx, f"G{v}{i} Ltd", f"g{v}{i}.co.uk"), v, "2026-12-05 10:00:00")
     res = w.best_variants(ctx)
-    assert res["approved_contractor"]["best"] == "form-approved-3"
+    assert res["form:approved_contractor"]["best"] == "form-approved-3"
     ch = w.apply_best_variants(ctx)
-    assert len(ch) == 1 and "£120 + VAT call-out" in ch[0]
+    assert len(ch) == 1 and "£120 + VAT call-out" in ch[0] and ch[0].startswith("form wording")
     assert ctx.tunables.get("forms", "variant_weights")["form-approved-3"] == 2.0
     assert w.apply_best_variants(ctx) == []                                      # no change the second time
     m = wdata.messages(wdata.connect_ro(ctx.settings.db_path), {}, None, False)
-    g = {x["group"]: x for x in m["groups"]}["Approved contractor (block managers, agents)"]
+    g = {x["group"]: x for x in m["groups"]}["Forms · Approved contractor (block managers, agents)"]
     v3 = {r["variant"]: r for r in g["variants"]}["form-approved-3"]
     assert v3["favoured"] and not v3["too_early"] and v3["positive"] == 1
-    rot = {x["group"]: x for x in m["groups"]}["2-week rotation"]
+    rot = {x["group"]: x for x in m["groups"]}["Forms · 2-week rotation"]
     assert {r["variant"]: r for r in rot["variants"]}["rot-1"]["too_early"] is True
+
+
+# ------------------------------------------------------------------ first emails (sales@)
+def efirm(ctx, i, segment="core", angle=None, ftype=None, fact=None):
+    fid = firm(ctx, f"Mail{i} Estates Ltd", f"mail{i}.co.uk", segment, angle, fact=fact, ftype=ftype)
+    ctx.db.execute("UPDATE firms SET channel='email' WHERE id=?", (fid,))
+    ctx.db.insert("INSERT INTO contacts(firm_id, email, first_name, is_generic, source_url, source_kind, "
+                  "published_on_own_site, mx_ok, verify_status) VALUES (?,?,?,?,?,?,?,?,?)",
+                  (fid, f"sarah@mail{i}.co.uk", "Sarah", 0, f"https://mail{i}.co.uk/contact", "own_site", 1, 1, "good"))
+    return fid
+
+
+def test_email_variants_honest_balanced_and_separate_from_subjects(ctx):
+    angles = {"approved_contractor": "core", "two_way_referrals": "finders", "reinstatement": "event_driven",
+              "white_label_install_support": "sellers"}
+    i = 0
+    for angle, seg in angles.items():
+        for label in w.EMAIL_VARIANTS[angle]:
+            for fact in (None, LONG_FACT):
+                i += 1
+                ctx.tunables.set(["email", "body_variant_weights"],
+                                 {v: (100.0 if v == label else 1.0) for v in w.EMAIL_VARIANTS[angle]}, "test")
+                fid = efirm(ctx, i, seg, angle, "leak detection firm" if seg == "finders" else None,
+                            fact=fact and fact.replace("Acme Estates", f"Mail{i} Estates"))
+                m = msg(ctx, w.write_message(ctx, fid, "first", "email"))
+                assert m["status"] == "drafted", (label, m["blocked_reason"])
+                assert m["body_variant"] == label and label == f"email-{angle}-{label[-1]}"
+                assert m["variant"] in ("A", "B")                                   # subject A/B untouched
+                assert check_text(m["body"], m["subject"], first_email=True, max_words=120).ok
+                assert m["body"].startswith(f"Hi Sarah,\n\nI saw that Mail{i} ")
+                assert not any(n in m["body"] for n in PARTNERS + ("HML", "Fexco", "Encore"))
+                if seg == "finders":
+                    assert not re.search(r"leak", m["body"].split("Kind regards")[0], re.I), label
+    ctx.tunables.set(["email", "body_variant_weights"], {}, "test")
+    used = [msg(ctx, w.write_message(ctx, efirm(ctx, 100 + k), "first", "email"))["body_variant"] for k in range(6)]
+    assert len(set(used)) == 3 and max(Counter(used).values()) - min(Counter(used).values()) <= 1
+
+
+def test_email_variant_stats_and_brain(ctx):
+    db = ctx.db
+    fids = [efirm(ctx, 200 + k) for k in range(3)]
+    for k, v in enumerate(("email-approved_contractor-1", "email-approved_contractor-2", "email-approved_contractor-3")):
+        for j in range(30):
+            f = fids[k] if j == 0 else efirm(ctx, 1000 + k * 100 + j)
+            db.insert("INSERT INTO messages(firm_id, channel, kind, body, variant, body_variant, status, sent_at) "
+                      "VALUES (?,?,?,?,?,?,?,?)", (f, "email", "first", "x", "A", v, "sent", "2026-12-05 10:00:00"))
+    _reply(ctx, fids[1], "interested", "2026-12-06 10:00:00")
+    _reply(ctx, fids[0], "autoack", "2026-12-05 10:01:00")
+    st = w.variant_stats(db.all, channel="email")
+    assert st["email-approved_contractor-2"]["positive"] == 1 and st["email-approved_contractor-1"]["replied"] == 0
+    assert "email-approved_contractor-2" not in w.variant_stats(db.all)                 # forms stats don't mix
+    res = w.best_variants(ctx)
+    assert res["email:approved_contractor"]["best"] == "email-approved_contractor-2"
+    assert res["form:approved_contractor"]["best"] is None
+    ch = w.apply_best_variants(ctx)
+    assert any(c.startswith("email wording") for c in ch)
+    assert ctx.tunables.get("email", "body_variant_weights")["email-approved_contractor-2"] == 2.0
+    m = wdata.messages(wdata.connect_ro(ctx.settings.db_path), {}, None, False)
+    g = {x["group"]: x for x in m["groups"]}
+    assert "Emails · Approved contractor (block managers, agents)" in g
+    assert {r["variant"]: r for r in g["Emails · Approved contractor (block managers, agents)"]["variants"]}[
+        "email-approved_contractor-2"]["favoured"]

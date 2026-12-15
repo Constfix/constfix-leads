@@ -265,6 +265,9 @@ class DB:
         for col in ("phones", "corporate_evidence"):
             if col not in have:
                 self.execute(f"ALTER TABLE firms ADD COLUMN {col} TEXT")
+        # email body wording label (email-<angle>-N); messages.variant keeps the email subject A/B label
+        if "body_variant" not in {r["name"] for r in self.all("PRAGMA table_info(messages)")}:
+            self.execute("ALTER TABLE messages ADD COLUMN body_variant TEXT")
 
     @property
     def conn(self) -> sqlite3.Connection:

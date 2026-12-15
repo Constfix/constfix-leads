@@ -187,8 +187,10 @@ def adjust_send_hours(ctx) -> list[str]:
 
 def weekly(ctx) -> str:
     kwbank.refresh_stats(ctx)           # keyword form yield up to date before judging
+    from .finder import health
+    recovered = health.recover(ctx)     # sources backed off by the daily health check that yield again
     stats7 = source_stats(ctx, weekly_window(ctx, 7))
-    changes = adjust_keywords(ctx) + adjust_sources(ctx, source_stats(ctx)) + adjust_segments(ctx) + \
+    changes = recovered + adjust_keywords(ctx) + adjust_sources(ctx, source_stats(ctx)) + adjust_segments(ctx) + \
         ab_subjects(ctx) + adjust_send_hours(ctx)
     try:                                # form wordings: favour the best one once each has 30+ sends
         from .outreach_mail.writer import apply_best_variants
