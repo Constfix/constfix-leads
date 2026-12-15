@@ -132,3 +132,61 @@ def test_browser_is_recycled_every_n_forms(fctx, site, browser, monkeypatch):
     run = _event(fctx, "forms_run")
     assert run["browser_launches"] == 3 and run["per_hour"] > 0, run          # 4 + 4 + 1
     assert browser.is_connected()
+
+
+# ---------------------------------------------------------------- Ray 15 Dec: no-CAPTCHA forms only
+@pytest.mark.parametrize("page,where", [("maths.html", "inspection"), ("turnstile.html", "inspection"),
+                                        ("recaptcha.html", "inspection"), ("latecaptcha.html", "after filling")])
+def test_any_captcha_is_skipped_never_passed(fctx, site, browser, page, where):
+    fctx.settings.dry_run = False
+    fid = add_firm(fctx, site, page)
+    c = submit_due_forms(fctx, 5, browser=browser, sleep=lambda s: None)
+    assert c["skipped_captcha"] == 1 and c["sent"] == 0 and c["queued_captcha"] == 0, c
+    assert not Handler.posts                                                  # nothing submitted
+    ev = json.loads(fctx.db.one("SELECT data FROM events WHERE type='form_skipped' AND firm_id=?", (fid,))["data"])
+    assert ev["captcha"] and ev["where"] == where, ev
+    assert json.loads(fctx.db.scalar("SELECT form_notes FROM firms WHERE id=?", (fid,)))["captcha"] is True
+    assert fctx.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "form"
+    assert not fctx.db.scalar("SELECT COUNT(*) FROM ray_queue WHERE kind='captcha_form'")
+    blocked = fctx.db.all("SELECT status FROM messages WHERE firm_id=?", (fid,))
+    assert all(m["status"] == "blocked" for m in blocked)                     # a written message never goes out
+
+
+def test_captcha_firm_is_rechecked_only_a_rotation_later(fctx, site, browser):
+    fctx.settings.dry_run = False
+    fid = add_firm(fctx, site, "recaptcha.html")
+    assert submit_due_forms(fctx, 5, browser=browser)["skipped_captcha"] == 1
+    for days, expect in ((1, False), (13, False), (15, True)):
+        fctx.now = lambda d=days: TUESDAY_10AM + timedelta(days=d)
+        assert (fid in [r["id"] for r in S.pick_firms(fctx, 10)]) is expect, days
+
+
+def test_rotation_needs_an_earlier_form_and_gate_runs_before_the_page(fctx, site, browser):
+    db = fctx.db
+    mail_only = db.insert("INSERT INTO firms(name, domain, website, source, status, channel, form_url, is_corporate) "
+                          "VALUES ('Mail Ltd','mail.test',?, 'test','contacted','email',?,1)",
+                          (f"{site}/home.html", f"{site}/contact.html"))
+    db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES (?,?,?,?,?,?)",
+              (mail_only, "email", "first", "x", "sent", "2026-11-01 10:00:00"))
+    assert S.rotation_due(fctx, 10) == []                                    # emailed only: not a form rotation
+    gated = add_firm(fctx, site, "contact.html", key="gated")
+    db.kv_set(f"gate_block_{gated}", "1")
+    c = submit_due_forms(fctx, 5, browser=browser)
+    assert c["skipped"] == 1 and gated in [g[0] for g in fctx.gate_calls]
+    assert db.scalar("SELECT form_notes FROM firms WHERE id=?", (gated,)) is None   # page never loaded
+
+
+def test_embedded_js_form_is_decided_in_the_browser(fctx, site, browser):
+    fid = add_firm(fctx, site, "embed.html")
+    c = submit_due_forms(fctx, 5, browser=browser)
+    assert c["dry_run"] == 1, c                                              # waited for the embed, no CAPTCHA
+    assert json.loads(fctx.db.scalar("SELECT form_notes FROM firms WHERE id=?", (fid,)))["has_form"] is True
+
+
+def test_run_stats_show_the_no_captcha_hit_rate(fctx, site, browser):
+    for p in ("contact.html", "recaptcha.html", "turnstile.html", "nosales.html"):
+        add_firm(fctx, site, p)
+    c = submit_due_forms(fctx, 10, browser=browser)
+    run = _event(fctx, "forms_run")
+    assert (run["attempted"], run["dry_run"], run["skipped_captcha"], run["skipped_other"]) == (4, 1, 2, 1), run
+    assert run["forms_found"] == 4 and run["no_captcha_rate"] == 0.5, run

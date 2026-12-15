@@ -44,7 +44,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, "<title>Access denied</title>Access denied")
         f = FIX / path
         if path and f.is_file():
-            return self._send(200, f.read_text())
+            return self._send(200, f.read_text(), "application/javascript" if path.endswith(".js") else "text/html")
         self._send(404, "not found")
 
     def do_POST(self):
@@ -213,14 +213,25 @@ def test_submit_respects_window_pause_and_routing(fctx, site, browser, monkeypat
     fctx.db.kv_set(f"gate_block_{gated}", "1")
     assert fctx.settings.allow_privacy_tickbox is None
     c = submit_due_forms(fctx, 5, browser=browser, sleep=lambda s: None)
-    assert (c["queued_captcha"], c["queued_tickbox"], c["skipped"], c["dry_run"]) == (1, 1, 2, 0), c
+    # Ray (15 Dec): CAPTCHA forms are skipped, not queued (no-CAPTCHA forms only)
+    assert (c["skipped_captcha"], c["queued_captcha"], c["queued_tickbox"], c["skipped"], c["dry_run"]) == \
+        (1, 0, 1, 2, 0), c
     q = {r["kind"]: r for r in fctx.db.all("SELECT * FROM ray_queue WHERE status='open'")}
-    assert q["captcha_form"]["firm_id"] == cap and OPT_OUT_LINE in q["captcha_form"]["detail"]
-    assert q["tickbox_form"]["firm_id"] == tick
+    assert "captcha_form" not in q and q["tickbox_form"]["firm_id"] == tick
     ch = {r["id"]: r["channel"] for r in fctx.db.all("SELECT id, channel FROM firms")}
-    assert ch[cap] == "ray" and ch[tick] == "ray" and ch[nos] == "none" and ch[gated] == "none"
-    assert nos not in [g[0] for g in fctx.gate_calls]               # no_solicitation skipped before any gate
+    assert ch[cap] == "form" and ch[tick] == "ray" and ch[nos] == "none" and ch[gated] == "none"
+    assert json.loads(fctx.db.scalar("SELECT form_notes FROM firms WHERE id=?", (cap,)))["captcha"] is True
+    skip = fctx.db.one("SELECT data FROM events WHERE type='form_skipped' AND firm_id=?", (cap,))
+    assert json.loads(skip["data"])["captcha"] is True and "captcha" in json.loads(skip["data"])["reason"]
+    assert gated in [g[0] for g in fctx.gate_calls]                 # send_gate runs before the page is loaded
     assert not Handler.posts
+
+    fctx.db.kv_set("forms_captcha_to_ray", "1")                     # old behaviour, behind a switch (default off)
+    cap2 = add_firm(fctx, site, "recaptcha.html?2", score=4, key="recaptcha2")
+    assert submit_due_forms(fctx, 5, browser=browser)["queued_captcha"] == 1
+    assert fctx.db.one("SELECT firm_id FROM ray_queue WHERE kind='captcha_form'")["firm_id"] == cap2
+    assert OPT_OUT_LINE in fctx.db.one("SELECT detail FROM ray_queue WHERE kind='captcha_form'")["detail"]
+    fctx.db.kv_set("forms_captcha_to_ray", "0")
 
     fctx.settings.allow_privacy_tickbox = False                     # Ray said no: skip, don't queue
     t2 = add_firm(fctx, site, "tickbox.html?b", score=5, key="tickbox2")

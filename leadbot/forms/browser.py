@@ -274,7 +274,8 @@ ANALYSE_JS = r"""
       action: f.getAttribute('action') || '', text: clean(c.textContent).slice(0, 3000), heading: headingBefore(f),
       vis: vis(f), fields };
   });
-  const capSel = '.g-recaptcha, .grecaptcha-badge, .h-captcha, .cf-turnstile, .frc-captcha, [data-sitekey], ' +
+  const capSel = '.g-recaptcha, .grecaptcha-badge, .h-captcha, .cf-turnstile, .frc-captcha, .mtcaptcha, #mtcaptcha, ' +
+                 '[data-sitekey], [data-captcha], [id*="arkose" i], [class*="arkose" i], [id*="funcaptcha" i], ' +
                  '[class*="captcha" i], [id*="captcha" i], [name*="captcha" i], [src*="captcha" i]';
   const scripts = Array.from(document.scripts);
   const inline = scripts.filter(s => !s.src).map(s => s.textContent).join('\n');
@@ -286,7 +287,7 @@ ANALYSE_JS = r"""
     scripts: scripts.map(s => s.src).filter(Boolean),
     cap_nodes: Array.from(document.querySelectorAll(capSel)).slice(0, 10)
       .map(e => (e.tagName + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + (e.id || '')).slice(0, 120)),
-    inline_captcha: (inline.match(/grecaptcha\.(?:execute|render|ready)|recaptcha\/api\.js|hcaptcha\.com|challenges\.cloudflare\.com\/turnstile|friendlycaptcha|wpcf7_recaptcha|["']sitekey["']\s*:\s*["'][^"']+/gi) || []).slice(0, 5),
+    inline_captcha: (inline.match(/grecaptcha\.(?:execute|render|ready|enterprise)|recaptcha\/(?:api|enterprise)\.js|hcaptcha\.(?:com|render)|challenges\.cloudflare\.com\/turnstile|turnstile\.render|friendlycaptcha|friendlyChallenge|mtcaptcha|arkose|funcaptcha|wpcf7_recaptcha|["']sitekey["']\s*:\s*["'][^"']+/gi) || []).slice(0, 5),
     forms };
 }
 """
@@ -355,3 +356,36 @@ def dismiss_consent(page) -> str | None:
             except Exception:
                 continue
     return None
+
+
+# ---------------------------------------------------------------- live CAPTCHA / bot-check probe
+CAPTCHA_LIVE_JS = r"""
+() => {
+  const out = [];
+  const w = window;
+  for (const [k, v] of [['grecaptcha', w.grecaptcha], ['___grecaptcha_cfg', w.___grecaptcha_cfg], ['hcaptcha', w.hcaptcha],
+                        ['turnstile', w.turnstile], ['friendlyChallenge', w.friendlyChallenge], ['mtcaptcha', w.mtcaptcha],
+                        ['mtcaptchaConfig', w.mtcaptchaConfig], ['ArkoseEnforcement', w.ArkoseEnforcement],
+                        ['arkoseLabsClientApi', w.arkoseLabsClientApi], ['initGeetest', w.initGeetest]])
+    if (v) out.push('global:' + k);
+  const rx = /recaptcha|hcaptcha|turnstile|friendly-?captcha|friendly-?challenge|mtcaptcha|funcaptcha|arkoselabs|geetest|captcha-delivery|perimeterx|captcha/i;
+  for (const s of document.scripts) if (s.src && rx.test(s.src)) out.push('script:' + s.src.slice(0, 100));
+  for (const f of document.querySelectorAll('iframe')) if (rx.test(f.src || '') || rx.test(f.title || '')) out.push('iframe:' + (f.src || f.title).slice(0, 100));
+  const sel = '.g-recaptcha, .grecaptcha-badge, .h-captcha, .cf-turnstile, .frc-captcha, .mtcaptcha, [data-sitekey], ' +
+              '[class*="captcha" i], [id*="captcha" i], [name*="captcha" i], [name="cf-turnstile-response"], ' +
+              '[name="g-recaptcha-response"], [name="h-captcha-response"], [name="frc-captcha-solution"]';
+  for (const e of document.querySelectorAll(sel)) { out.push('node:' + (e.tagName + ' ' + (e.name || e.id || '')).slice(0, 60)); break; }
+  return out.slice(0, 8);
+}
+"""
+
+
+def captcha_live(page) -> list[str]:
+    """CAPTCHA / bot-check signals on the page right now, in every frame (they can load late, e.g. on focus)."""
+    found: list[str] = []
+    for fr in page.frames:
+        try:
+            found += fr.evaluate(CAPTCHA_LIVE_JS)
+        except Exception:
+            continue
+    return found[:8]

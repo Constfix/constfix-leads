@@ -1,0 +1,10 @@
+<!doctype html><html><head><title>Contact - Late captcha</title></head><body><h2>Contact us</h2>
+<form action="/submit" method="post">
+  <p><label for="n">Your name *</label><input id="n" name="your-name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="your-email" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button></form>
+<script>document.getElementById('n').addEventListener('focus', () => {   // invisible reCAPTCHA loaded on first focus
+  const k = 'grec' + 'aptcha'; if (window[k]) return; window[k] = {ready: () => {}};
+  const s = document.createElement('script'); s.src = '/re' + 'captcha/api.js?render=explicit'; document.head.appendChild(s); });</script>
+</body></html>

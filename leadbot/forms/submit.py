@@ -21,7 +21,9 @@ from .inspect import inspect_page, store_notes
 
 log = logging.getLogger("leadbot.forms")
 SUBJECT = "Repairs and maintenance contractor"
-COUNT_KEYS = ("sent", "failed", "dry_run", "queued_captcha", "queued_tickbox", "skipped", "retry_later")
+COUNT_KEYS = ("sent", "failed", "dry_run", "queued_captcha", "queued_tickbox", "skipped", "skipped_captcha",
+              "retry_later")
+CAPTCHA_REASON = "captcha form (we only use forms without a CAPTCHA)"
 # Hard time limits per form (pacing is not counted). Past them the watchdog kills this lane's Chromium, so a hanging
 # site can never stall the lane; the browser is relaunched for the next firm.
 FORM_BUDGET_S = 75          # load + find the form (up to 4 pages) + gate + write + cookie banner + fill + screenshot
@@ -142,6 +144,27 @@ def _transient(ctx, firm, reason: str, rotation: bool) -> str:
     return "retry_later"
 
 
+def captcha_to_ray(ctx) -> bool:
+    """Ray (15 Dec): 'we only care about form leads with no captcha'. CAPTCHA forms are skipped. The old path
+    (queue them for Ray to fill by hand) stays behind a switch that is OFF unless set: kv forms_captcha_to_ray=1
+    or settings.captcha_forms_to_ray."""
+    return ctx.db.kv_get("forms_captcha_to_ray") == "1" or bool(getattr(ctx.settings, "captcha_forms_to_ray", False))
+
+
+def _skip_captcha(ctx, firm, notes: dict, signals: list[str], mid: int | None, where: str) -> str:
+    """Never try to pass a CAPTCHA. Mark the form so it isn't picked again until it's re-checked a rotation
+    (forms.rotation_days) later; the firm's channel is left as it is."""
+    notes = {**notes, "captcha": True, "usable": False,
+             "captcha_signals": list(dict.fromkeys((notes.get("captcha_signals") or []) + signals))[:8]}
+    store_notes(ctx, firm["id"], notes)
+    if mid:
+        ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
+                       (CAPTCHA_REASON, mid))
+    ctx.db.log_event("form_skipped", firm["id"], "forms",
+                     {"reason": CAPTCHA_REASON, "captcha": True, "where": where, "signals": notes["captcha_signals"][:4]})
+    return "skipped_captcha"
+
+
 def _skip_reason(notes: dict) -> str | None:
     if notes.get("blocked"):
         return notes.get("reason", "site blocks the bot")
@@ -238,14 +261,20 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None) -
     return "failed", "no success message seen", True
 
 
-def _process(ctx, session, browser, firm, sleep) -> str:
+def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> str:
     """One firm, start to finish. Hard time limits (watchdog) around everything except pacing. Never raises."""
     fid = firm["id"]
     t0 = time.monotonic()
     ctx.db.kv_set(f"{_attempt_key(ctx)}{fid}", ctx.now().date().isoformat())     # one attempt per firm per day
     from leadbot.checker.gate import next_form_kind
-    kind = next_form_kind(ctx, firm) or "first"
+    kind = next_form_kind(ctx, firm)
+    if kind is None:
+        return _skip(ctx, firm, "they replied before, or never had a form from us: no cold form", channel=None)
     rotation = kind == "rotation"
+    from leadbot.checker import send_gate                      # lazy: Agent 3. Before the page: saves browser time
+    ok, reason = send_gate(ctx, fid, "form", kind)
+    if not ok:
+        return _skip(ctx, firm, f"send_gate: {reason}", channel=None if rotation else "none")
     page, mid, state = None, None, {"clicked": False}
     wd = wd2 = None
     try:
@@ -254,21 +283,22 @@ def _process(ctx, session, browser, firm, sleep) -> str:
             notes, form, plan = inspect_page(ctx, firm, page, t0 + FORM_BUDGET_S)
             if wd.fired:
                 raise TimeoutError("time limit hit while loading the site")
+            if stats is not None:
+                stats["forms_found"] += bool(notes.get("has_form"))
             store_notes(ctx, fid, notes)
             if notes.get("transient"):
                 return _transient(ctx, firm, notes.get("reason", "site not loading"), rotation)
             skip = _skip_reason(notes)
             if skip:
                 return _permanent(ctx, firm, skip, rotation)
+            to_ray = captcha_to_ray(ctx)
+            if notes["captcha"] and not to_ray:
+                return _skip_captcha(ctx, firm, notes, [], None, "inspection")
             allow = ctx.settings.allow_privacy_tickbox
             if notes["tickbox"] and allow is False and not notes["captcha"]:
                 return _permanent(ctx, firm, "required tick box (Ray said no)", rotation)
             ray_kind = "captcha_form" if notes["captcha"] else "tickbox_form" if notes["tickbox"] and allow is None else None
 
-            from leadbot.checker import send_gate                      # lazy: Agent 3
-            ok, reason = send_gate(ctx, fid, "form", kind)
-            if not ok:
-                return _skip(ctx, firm, f"send_gate: {reason}", channel=None if rotation else "none")
             from leadbot.outreach_mail import write_message            # lazy: Agent 4
             mid = write_message(ctx, fid, kind=kind, channel="form")
             msg = ctx.db.one("SELECT * FROM messages WHERE id=?", (mid,))
@@ -306,6 +336,9 @@ def _process(ctx, session, browser, firm, sleep) -> str:
             if consent:
                 ctx.db.log_event("form_cookie_banner", fid, "forms", {"clicked": consent[:60]})
             _fill(page, plan, values, tick=allow is True)
+            late = B.captcha_live(page)                # CAPTCHAs often load late (on focus / after typing)
+            if late:
+                return _skip_captcha(ctx, firm, notes, late, mid, "after filling")
             filled = _shot(ctx, page, firm, "filled")
             if ctx.dry_run:
                 ctx.db.execute("UPDATE messages SET status='dry_run', screenshot_path=? WHERE id=?", (filled, mid))
@@ -320,6 +353,9 @@ def _process(ctx, session, browser, firm, sleep) -> str:
             return _skip(ctx, firm, "stopped while pacing (paused or window closed)", channel=None)
         t1 = time.monotonic()
         with B.Watchdog(session, SUBMIT_BUDGET_S + GRACE_S) as wd2:
+            late = B.captcha_live(page)                # last look, right before the click
+            if late:
+                return _skip_captcha(ctx, firm, notes, late, mid, "before submit")
             status, detail, submitted = _submit(page, form, wait_s=min(20.0, SUBMIT_BUDGET_S - 15), state=state)
             if submitted:
                 ctx.db.kv_set("forms_last_submit_ts", str(time.time()))
@@ -383,10 +419,14 @@ def rotation_due(ctx, limit: int) -> list:
         "       EXISTS (SELECT 1 FROM kv r WHERE r.key='form_retry:'||f.id AND r.value='1')))) "
         "WHERE last_touch != '' AND last_touch <= ? ORDER BY last_touch, id LIMIT ?",
         (key, cutoff, today.isoformat(), cutoff, limit * 3))
+    gap = int(ctx.limits.get("contact_rules", "min_days_between_messages", default=30))
     out = []
     for r in rows:
         past, replied = touches(ctx, r)
-        if past and not replied and (today - past[-1][0]).days >= rot:
+        if not past or replied or not any(ch == "form" for _, ch in past):    # rotation = firms we've used forms on
+            continue
+        days = (today - past[-1][0]).days
+        if days >= rot and (past[-1][1] == "form" or days >= gap):           # same rule as send_gate
             out.append(r)
         if len(out) >= limit:
             break
@@ -396,12 +436,17 @@ def rotation_due(ctx, limit: int) -> list:
 def pick_firms(ctx, limit: int) -> list:
     """New firms first (best score), then the 2-week rotation, oldest touch first. Nobody twice in one day."""
     today = ctx.now().date().isoformat()
+    cutoff = (ctx.now().date() - timedelta(days=int(ctx.limits.get("forms", "rotation_days", default=14)))).isoformat()
     new = ctx.db.all("SELECT * FROM firms f WHERE status='verified' AND channel='form' "
                      "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key=?||f.id AND kv.value=?) "
+                     # a CAPTCHA form is looked at again only a rotation later (it may have been removed by then)
+                     "AND NOT (COALESCE(json_extract(f.form_notes, '$.captcha'), 0) "
+                     "         AND EXISTS (SELECT 1 FROM kv c WHERE c.key=?||f.id AND c.value > ?)) "
                      "AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status='sent') "
                      "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain "
                      "                AND h.source!='forms_used:worked_not_sent') "
-                     "ORDER BY score IS NULL, score DESC, id LIMIT ?", (_attempt_key(ctx), today, limit))
+                     "ORDER BY score IS NULL, score DESC, id LIMIT ?",
+                     (_attempt_key(ctx), today, _attempt_key(ctx), cutoff, limit))
     if len(new) >= limit:
         return list(new)
     seen = {r["id"] for r in new}
@@ -429,6 +474,7 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict
     if not firms:
         return counts
     t_run, paced, form_secs = time.monotonic(), [0.0], []
+    stats = {"attempted": 0, "forms_found": 0}
 
     def _sleep(sec: float) -> None:
         paced[0] += sec
@@ -453,14 +499,21 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict
                 counts["note"] = f"browser would not start ({type(e).__name__})"
                 break
             t, p0 = time.monotonic(), paced[0]
-            out = _process(ctx, sess, br, firm, _sleep)
+            stats["attempted"] += 1
+            out = _process(ctx, sess, br, firm, _sleep, stats)
             form_secs.append(time.monotonic() - t - (paced[0] - p0))
             counts[out] += 1
             done += out in ("sent", "failed", "dry_run")
         launches = sess.launches if sess is not None else 0
     wall = time.monotonic() - t_run
     real = counts["sent"] + counts["failed"] + counts["dry_run"]
-    data = {**counts, "secs": round(wall, 1), "pacing_secs": round(paced[0], 1),
+    found = stats["forms_found"]
+    data = {**counts, "attempted": stats["attempted"], "forms_found": found,
+            "skipped_other": stats["attempted"] - real - counts["skipped_captcha"],
+            # share of the forms we found that had no CAPTCHA (Ray only wants those)
+            "no_captcha_rate": round((found - counts["skipped_captcha"] - counts["queued_captcha"]) / found, 2)
+            if found else None,
+            "secs": round(wall, 1), "pacing_secs": round(paced[0], 1),
             "avg_form_secs": round(sum(form_secs) / len(form_secs), 1) if form_secs else 0.0,
             "max_form_secs": round(max(form_secs), 1) if form_secs else 0.0,
             "per_hour": round(real * 3600 / wall, 1) if wall > 0 else 0.0, "browser_launches": launches}
