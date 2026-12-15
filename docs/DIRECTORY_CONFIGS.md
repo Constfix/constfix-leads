@@ -103,8 +103,30 @@ Endpoint research (15 Dec, agent 6):
   `ewemove-guildford`, `london-block-management-ltd`). Then the profile must show lettings / leasehold (block) /
   property management in `<main>`, and its postcode must be in our areas.
 - The company number goes to `store.add(company_no=…)`: dedupe, plus the checker's corporate check (PECR).
-- Slugs without a place are skipped: a coverage trade-off for a high hit rate. Widen later only if the yield
-  is good.
+- ~~Slugs without a place are skipped~~ → **second pass added 15 Dec (restarted agent 6)**, see below.
+
+**Second pass (slugs without a place name), measured 15 Dec:**
+- Sample: 290 slugs from `businesses-sitemap39.xml` (newest members). The place-name pass keeps only **2**
+  (0.7%: `belvoir-sutton-coldfield`, `luton-estate-and-lettings-ltd`).
+- Slugs with a management / lettings word (`block|management|managing|letting(s)|lets|residential|pm`, minus
+  auctions, relocation, surveyors, consultants, eXp/Yopa/EweMove/Jackson-Stops franchises, commercial, new homes,
+  investment, international, student): **42 of 290 (14%)**.
+- Spot check of 8 of those profiles: **4 in our areas, all with a website and lettings / leasehold management**
+  (Newington Property Management W1H 1SN, Opus Block Management KT12 1GE, White Dome Property Management TW9 1DJ,
+  Averys Property Management SW3 6RD), 4 outside (Plymouth PL4 (also no website), Hull HU1, York YO1, Ipswich IP5).
+  None of the four in-area firms has a place in its slug, so the place pass alone never finds them.
+- Rough yield: 39k × 14% ≈ 5,500 profiles to fetch, ~50% in our areas → **~2,500 extra form-capable London-area
+  managing / letting agents** over time (the newest sitemap may not be typical; treat as an order of magnitude).
+- Config: `slug_extra`, `slug_extra_skip`, `slug_extra_per_run: 15`. Place-name slugs are fetched first, then at
+  most 15 second-pass profiles per sitemap per run; the sitemap is then left "incomplete" so the next run carries
+  on (profiles fetched in the last 60 days are skipped). Filters on the profile are unchanged (lettings /
+  leasehold / block / property management + postcode in our areas + website).
+- **Limit: the shared directory page budget** (store `directory_pages`: 30 per run, 300 per day across TPI, TPO,
+  LCA, FIA, IPLA). At ~150 TPO profiles/day the second pass takes about 5 weeks; raising
+  `directory_pages_per_day` (agent 3's finder settings) to 600 would halve that. TPO is one host at 3 s between
+  requests, so 300 extra fetches is ~15 minutes of polite crawling a day.
+- Live TPO profiles label block management as **"Residential Leasehold Management - Option A"**; `profile_keep`
+  matches it ("leasehold management"), tested.
 
 Earlier notes:
 - `https://www.tpos.co.uk/find-a-member`: the results area says "Search results will appear here" and is filled by
@@ -300,6 +322,17 @@ segment-specific openers above are suggestions for the writer's owner.
 
 
 ## C. Registers for the lowest-CAPTCHA segments (researched 15 Dec)
+
+**FIA live results (15 Dec, step 29 + WebFetch of pages 2, 8, 15), q=risk+assessment:**
+- Page 1: 10 cards, 1 kept (Anstey Horne & Co Ltd, EC1Y 4UP); Midlands / South West / Wales cards dropped by
+  `card_keep`, Fire Safety Assessments (East of England, Norwich NR4) by postcode.
+- Page 2: 3 of 10 would be kept (Aventum Fire EC1V, GF Fire Solutions SM5, Ashby Fire Safety "UK Wide" SG1);
+  Benfield (SO53) and Clear Safety (CT13) say "London & South East" but are outside our hour → postcode drops them;
+  DPR has no website link. Page 8: 4 of 10 (MetroSRM SE1, Millwood SM6, South East Fire Protection RH13, Ahead
+  Start ME12); Mitie "UK Wide" Derby DE72 dropped by postcode. Page 15: empty (listing ends ~page 11).
+- **Decision: keep both filters.** Region text alone would admit Southampton / Kent-coast firms ("London & South
+  East" covers the whole South East); postcode alone would keep a Midlands-labelled card registered in our area.
+  Expect ~25-35 FIA firms in total. Tests: `tests/test_directory_live_checks.py`.
 
 | Register | Verdict | URL / pattern | Shape | Fields | Notes |
 |---|---|---|---|---|---|
