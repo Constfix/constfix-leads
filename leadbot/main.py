@@ -70,15 +70,19 @@ class Job:
 # ---------------- job functions ----------------
 def job_discovery(ctx):
     from .finder import run_discovery
-    ready = ctx.db.scalar("SELECT COUNT(*) FROM firms WHERE status IN ('found','checking','verified')", (), 0)
-    target = 1500         # forms (250+/day) and email both draw on this pipeline
-    if ready < target:
-        run_discovery(ctx, max_new=min(150, target - ready))
+    run_discovery(ctx, max_new=150)        # the finder's pipeline controller decides how many (0 = rest)
+
+
+def job_bulk_load(ctx):
+    from .finder.ch_bulk import load_job
+    load_job(ctx)                          # monthly Companies House file, <= 240 s per run, carries on next run
 
 
 def job_recheck(ctx):
     from .checker.check import requeue_retryable
     requeue_retryable(ctx)
+    from .finder.second_chance import second_chance
+    second_chance(ctx)
 
 
 CHECK_WORKERS = 4          # firms checked side by side: different sites, so each stays polite (3 s per host)
@@ -231,6 +235,7 @@ def jobs() -> list[Job]:
         Job("placement", job_placement, every=timedelta(minutes=10), when=_placement_hours, pausable=False),
         Job("tenders", job_tenders, at="07:00"),
         Job("discovery", job_discovery, every=timedelta(minutes=20), lane="find"),
+        Job("bulk_load", job_bulk_load, every=timedelta(minutes=20), lane="find"),
         Job("check", job_check, every=timedelta(minutes=1), lane="check"),
         Job("recheck", job_recheck, every=timedelta(hours=1), lane="check"),
         Job("send", job_send, every=timedelta(minutes=2), when=_in_window),
