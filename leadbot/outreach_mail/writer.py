@@ -11,7 +11,7 @@ from datetime import date
 from leadbot.facts import (MAY_NAME_CLIENTS, OPT_OUT_LINE, SIGN_OFF, SIGNATURE, check_form_message,
                            check_text)
 
-from leadbot.checker.rules import bad_fact, is_fact_fallback, why_bad_fact
+from leadbot.checker.rules import bad_fact, is_fact_fallback, quotes_on, why_bad_fact
 
 from .common import now_uk, parse_utc, pick_contact, utc_str
 
@@ -281,7 +281,7 @@ def angle_of(ctx, firm) -> str:
 
 def first_body(ctx, firm, first: str | None, channel: str = "email", max_words: int = 120) -> str:
     line, ask = ANGLES[angle_of(ctx, firm)]
-    fact = _smooth(ctx, fact_sentence(firm["fact_text"]))
+    fact = _smooth(ctx, fact_sentence(firm["fact_text"])) if quotes_on(ctx) else ""
     c = MAY_NAME_CLIENTS[:4]
     with_clients = f"{INTRO} already working for {', '.join(c[:-1])} and {c[-1]}."
     body = ""
@@ -361,8 +361,8 @@ def rotation_pick(ctx, firm, first: str | None, when: str) -> tuple[str, str]:
     """(variant label, body) for the 2-week rotation: never the wording this firm got last time; else fewest sends."""
     line, ask = ANGLES[angle_of(ctx, firm)]
     quote = firm["fact_quote"] if "fact_quote" in firm.keys() else ""
-    fact = fact_sentence(firm["fact_text"]) if (firm["fact_text"] or "").strip() and not bad_fact(firm["fact_text"]) \
-        and not bad_fact(quote or "") else ""       # a boilerplate / person / address 'fact': as if there were none
+    fact = fact_sentence(firm["fact_text"]) if quotes_on(ctx) and (firm["fact_text"] or "").strip() \
+        and not bad_fact(firm["fact_text"]) and not bad_fact(quote or "") else ""   # quotes off / bad 'fact': none
     labels = [v for v in ROTATION_VARIANTS if fact or v != "rot-2"]
     last = ctx.db.scalar("SELECT variant FROM messages WHERE firm_id=? AND channel='form' AND kind='rotation' "
                          "AND status!='blocked' ORDER BY id DESC LIMIT 1", (firm["id"],), None)

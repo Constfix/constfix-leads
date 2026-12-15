@@ -25,6 +25,7 @@ import pytest as _pytest_replies
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "replies_on: run with REPLIES_TO_LEADS=True (switched-off reply code)")
+    config.addinivalue_line("markers", "quotes_off: run with the live setting contact_rules.firm_quotes false")
     config.addinivalue_line("markers", "dwell_on: keep the forms dwell time (forms.min_dwell_seconds) switched on")
 
 
@@ -39,6 +40,21 @@ def _replies_switch(request, monkeypatch):
 # Agent 4, 15 Dec: real form sends wait until the page has been open ~20-35 s (forms.min_dwell_seconds). Tests that
 # send with the real time.sleep would each wait that long, so the dwell is off in tests unless marked dwell_on
 # (tests/test_autoack_dwell.py covers it).
+# Ray (16 Dec): firm quotes are off live (contact_rules.firm_quotes: false). Older tests were written for the quote
+# wording, so quotes stay on in tests unless marked quotes_off (tests/test_quotes_off.py covers the live setting).
+@_pytest_replies.fixture(autouse=True)
+def _quotes_switch(request, monkeypatch):
+    if not request.node.get_closest_marker("quotes_off"):
+        from leadbot.checker import rules as _r
+        monkeypatch.setattr(_r, "quotes_on", lambda ctx: True)
+        try:
+            from leadbot.outreach_mail import writer as _w
+            monkeypatch.setattr(_w, "quotes_on", lambda ctx: True)
+        except Exception:
+            pass
+    yield
+
+
 @_pytest_replies.fixture(autouse=True)
 def _dwell_switch(request, monkeypatch):
     if not request.node.get_closest_marker("dwell_on"):

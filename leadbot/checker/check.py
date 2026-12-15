@@ -175,12 +175,13 @@ def _check(ctx, firm, ev: dict) -> dict:
     if db.kv_get(f"fact_nollm:{firm['id']}") == "1":     # re-run of a recent 'no fact' reject: the AI found none
         use_llm = False
         db.kv_set(f"fact_nollm:{firm['id']}", "used")
-    fact = _fact(ctx, firm["name"], site, places, use_llm=use_llm)
+    # Ray (16 Dec): quotes switched off -> no quote search at all (no AI spend); the no-quote wording is used
+    fact = _fact(ctx, firm["name"], site, places, use_llm=use_llm) if rules.quotes_on(ctx) else None
     fact_fb = False
     if fact is None:
         if (firm["source"] or "") == "forms_used":
             fact = (None, None, None)      # Ray's past form firms: rotation wording doesn't need a fact
-        elif rules.fact_fallback_on(ctx):
+        elif rules.fact_fallback_on(ctx) or not rules.quotes_on(ctx):
             # agent 13 (coordinator, 15 Dec): a firm that passed fit, area and PECR isn't dropped for want of a
             # quotable sentence; it gets the no-fact wording (writer: '-nf' variants, messages.fact_fallback=1)
             fact, fact_fb = (None, None, None), True
