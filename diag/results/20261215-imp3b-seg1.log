@@ -1,0 +1,50 @@
+== diag 20261215-imp3b-seg1 at 2026-12-15T22:47:57Z (server time UTC) ==
+
+$ sql: SELECT date(ts) d, COUNT(*) calls, ROUND(SUM(cost_usd),3) usd FROM spend WHERE note='checker:segment' AND ts >= datetime('now','-3 days') GROUP BY d ORDER BY d
+d	calls	usd
+2026-12-15	921	2.059
+(1 row(s))
+
+$ sql: SELECT type, CASE WHEN json_extract(data,'$.reason') LIKE 'outside area%' OR json_extract(data,'$.reason') LIKE 'area unknown%' THEN 'area' WHEN json_extract(data,'$.reason') LIKE '%PECR%' OR json_extract(data,'$.reason') LIKE 'not confirmed corporate%' OR json_extract(data,'$.reason') LIKE 'registered name%' OR json_extract(data,'$.reason') LIKE 'sole trader%' THEN 'pecr' WHEN json_extract(data,'$.reason') LIKE 'looks inactive%' THEN 'activity' WHEN json_extract(data,'$.reason') LIKE 'no target segment fit%' THEN 'no_segment' WHEN json_extract(data,'$.reason') LIKE 'repair contractor%' THEN 'competitor' WHEN json_extract(data,'$.reason') LIKE 'not a firm type%' THEN 'firm_type' ELSE substr(COALESCE(json_extract(data,'$.reason'),'(verified)'),1,40) END bucket, COUNT(*) n FROM events WHERE type IN ('verified','rejected') AND source='checker' AND ts >= datetime('now','-3 days') AND COALESCE(json_extract(data,'$.segment_score'),0)=0 AND json_extract(data,'$.pages') IS NOT NULL GROUP BY type, bucket ORDER BY n DESC LIMIT 30
+type	bucket	n
+rejected	no_segment	865
+rejected	site unreachable or blocks bots (Connect	278
+rejected	site unreachable or blocks bots (blocked	176
+verified	(verified)	20
+rejected	pecr	17
+rejected	no verifiable fact	12
+rejected	no usable form without CAPTCHA, no email	7
+rejected	parked or for-sale website	5
+rejected	phone number on do-not-contact / already	5
+rejected	site unreachable or blocks bots (robots.	5
+rejected	big chain ('19 offices')	4
+rejected	site unreachable or blocks bots (RemoteP	4
+rejected	site unreachable or blocks bots (HTTP 40	3
+rejected	site unreachable or blocks bots (HTTP 50	3
+rejected	group-owned ('part of the Frankham Group	2
+rejected	big chain ('10 Offices')	1
+rejected	big chain ('10 offices')	1
+rejected	big chain ('100 branches')	1
+rejected	big chain ('11 offices')	1
+rejected	big chain ('1100 offices')	1
+rejected	big chain ('12+ branches')	1
+rejected	big chain ('130 branches')	1
+rejected	big chain ('1400 Offices')	1
+rejected	big chain ('15 offices')	1
+rejected	big chain ('17 branches')	1
+rejected	big chain ('170 branches')	1
+rejected	big chain ('20 branches')	1
+rejected	big chain ('20 offices')	1
+rejected	big chain ('230 offices')	1
+rejected	big chain ('29 offices')	1
+(30 row(s))
+
+$ sql: SELECT COUNT(*) all_checked, SUM(CASE WHEN COALESCE(json_extract(data,'$.segment_score'),0)=0 AND json_extract(data,'$.pages') IS NOT NULL THEN 1 ELSE 0 END) rules_undecided FROM events WHERE type IN ('verified','rejected') AND source='checker' AND ts >= datetime('now','-3 days')
+all_checked	rules_undecided
+4498	1472
+(1 row(s))
+
+$ sql: SELECT COUNT(DISTINCT f.domain) doms, COUNT(*) checks FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type IN ('verified','rejected') AND e.source='checker' AND e.ts >= datetime('now','-3 days') AND COALESCE(json_extract(e.data,'$.segment_score'),0)=0 AND json_extract(e.data,'$.pages') IS NOT NULL
+doms	checks
+1077	1472
+(1 row(s))
