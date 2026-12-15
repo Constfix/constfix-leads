@@ -381,7 +381,8 @@ def _quiet_http_logs() -> None:
 
 
 PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chance", "finder.doctor", "forms.submit",
-             "forms.inspect", "forms.captcha", "forms.proof", "checker.check", "checker.recheck", "outreach_mail.sender",
+             "forms.inspect", "forms.captcha", "forms.proof", "checker.check", "checker.legal", "checker.rescue",
+             "checker.recheck", "outreach_mail.sender",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server")
 
 
@@ -416,6 +417,13 @@ def run():
     import_forms_rotation(ctx.db, ctx.settings.seed_dir)
     if not ctx.db.kv_get("first_run_on"):
         ctx.db.kv_set("first_run_on", ctx.now().date().isoformat())
+    try:        # once per release (kv flag): last 7 days' no-fact / PECR rejects back through the new checks (agent 13)
+        from .checker.rescue import startup as rescue_startup
+        res = rescue_startup(ctx)
+        if res:
+            log.info("rescue requeue: %s no-fact + %s PECR rejects back to the checker", res["fact"], res["pecr"])
+    except Exception:
+        log.exception("rescue requeue failed")
     if ctx.settings.telegram_token:
         notifier = TelegramNotifier(ctx.settings.telegram_token, ctx.db)
         ctx.notifier = notifier

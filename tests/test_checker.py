@@ -12,6 +12,13 @@ from leadbot.checker.site import cf_decode, norm_company_no, norm_phone
 from leadbot.http import PoliteFetcher
 
 
+@pytest.fixture(autouse=True)
+def _no_fact_fallback(monkeypatch):
+    """These tests probe the fact picker through the 'no verifiable fact' reject. Agent 13's fact fallback (limits
+    contact_rules.fact_fallback, tests/test_fact_fallback.py) would verify those firms with the no-fact wording."""
+    monkeypatch.setattr(rules, "fact_fallback_on", lambda ctx: False)
+
+
 def cf(email, key=0x42):
     return f"{key:02x}" + "".join(f"{ord(c) ^ key:02x}" for c in email)
 

@@ -17,4 +17,7 @@ ON = {
     "segment_words2": True,   # letting / management / surveying / housing / claims / short-let wordings
     "fact_more": True,        # 'Our portfolio ...', 'With over 20 years' experience, we ...', management sentences
                               # with gardens/parking, and an extra about/services page when nothing usable was read
+    # 15 Dec (agent 13)
+    "legal_pages": True,      # nothing corporate on the usual pages: up to 3 privacy / terms / complaints / cookie
+                              # pages, same rule (own Ltd / number, active at Companies House) + a tie to the firm
 }

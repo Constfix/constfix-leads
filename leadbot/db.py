@@ -459,6 +459,11 @@ class DB:
         for col in ("phones", "corporate_evidence"):
             if col not in have:
                 self.execute(f"ALTER TABLE firms ADD COLUMN {col} TEXT")
+        # fact fallback (agent 13, 15 Dec): firms verified with no quotable fact, and the messages they got
+        if "fact_fallback" not in have:
+            self.execute("ALTER TABLE firms ADD COLUMN fact_fallback INTEGER")
+        if "fact_fallback" not in {r["name"] for r in self.all("PRAGMA table_info(messages)")}:
+            self.execute("ALTER TABLE messages ADD COLUMN fact_fallback INTEGER")
         # email body wording label (email-<angle>-N); messages.variant keeps the email subject A/B label
         if "body_variant" not in {r["name"] for r in self.all("PRAGMA table_info(messages)")}:
             self.execute("ALTER TABLE messages ADD COLUMN body_variant TEXT")

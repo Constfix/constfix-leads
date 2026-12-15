@@ -832,7 +832,8 @@ def test_refact_repicks_fixes_or_rejects_bad_facts(live, web):
     f = {r["id"]: r for r in db.all("SELECT * FROM firms")}
     assert f[acme]["status"] == "verified" and not check.rules.bad_fact(f[acme]["fact_text"])
     assert "140 blocks" in f[acme]["fact_text"] and "140 blocks" in f[acme]["fact_quote"], f[acme]["fact_text"]
-    assert (f[thin]["status"], f[thin]["reject_reason"]) == ("rejected", "no verifiable fact")
+    # agent 13 (fact fallback, limits contact_rules.fact_fallback): no good fact -> cleared, no-fact wording
+    assert (f[thin]["status"], f[thin]["fact_text"], f[thin]["fact_fallback"]) == ("verified", None, 1)
     assert f[ray]["status"] == "verified" and f[ray]["fact_text"] is None              # Ray's past form firm
     assert f[sent_one]["status"] == "contacted" and f[sent_one]["fact_text"] == bad    # kept; writer won't use it
     assert (f[parked]["status"], f[parked]["reject_reason"]) == ("rejected", check.PARKED)
