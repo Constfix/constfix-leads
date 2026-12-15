@@ -222,21 +222,29 @@ def pick_facts(pages, places: list[str]) -> list[tuple[str, str]]:
 
 _IRREG = {"are": "is", "were": "was", "have": "has", "do": "does", "go": "goes"}
 _PAST = {"had", "was", "began", "grew", "became", "won", "built", "took", "made", "set", "led", "ran", "saw", "got",
-         "brought", "bought", "sold", "kept", "held", "began", "can", "will", "would", "could", "may", "must"}
+         "brought", "bought", "sold", "kept", "held", "went", "gave", "found", "put", "cut", "lent", "spent", "sent",
+         "met", "paid", "said", "told", "thought", "chose", "drew", "rose", "knew", "left", "felt"}
+_MODAL = {"can", "could", "will", "would", "shall", "should", "may", "might", "must", "cannot"}
+_EED_PRESENT = {"need", "succeed", "exceed", "proceed", "feed", "speed", "seed", "breed", "embed"}
+_ADVERBS = ("now", "also", "currently", "still", "proudly", "only", "mainly", "primarily", "exclusively", "already",
+            "actively", "specifically", "personally", "directly", "successfully", "always", "even", "today")
 _LEAD = re.compile(r"^(?:(?P<found>Founded|Established|Formed|Set up|Started|Incorporated) in (?P<fy>(?:18|19|20)\d\d)"
                    r"|Since (?P<sy>(?:18|19|20)\d\d)|Today|Now|Currently|Over the years)\s*,?\s+", re.I)
+# Verbs we conjugate after 'and'/'or' ('let and manage' -> 'lets and manages'). Only words that are rarely nouns in
+# a list, so 'care, support and housing' is never turned into verbs.
 _VERBS = {"manage", "let", "sell", "offer", "provide", "cover", "maintain", "look", "run", "deliver", "specialise",
           "specialize", "operate", "own", "build", "develop", "supply", "install", "repair", "serve", "handle",
-          "work", "help", "support", "care", "advise", "rent", "lease", "buy", "design", "renovate", "refurbish",
-          "service", "clean", "protect", "oversee", "administer", "collect", "source", "acquire", "invest", "house"}
-_FIRST = re.compile(r"(?i)\b(we|we're|we've|our|ours|us|you|your|yours|i|my|me)\b")
+          "advise", "buy", "renovate", "refurbish", "oversee", "administer", "collect", "acquire", "invest", "employ",
+          "act", "represent", "arrange", "carry", "undertake", "look", "take"}
+_SAME_AS_PARTICIPLE = {"let", "run", "set", "put", "cut"}
+_FIRST = re.compile(r"(?i)\b(we|we're|we've|we'll|we'd|our|ours|us|you|your|yours|i|my|me)\b")
 
 
 def _third(verb: str) -> str:
     v = verb.lower()
     if v in _IRREG:
         return _IRREG[v]
-    if v in _PAST or v.endswith("ed"):
+    if v in _MODAL or v in _PAST or (v.endswith("ed") and v not in _EED_PRESENT):
         return v
     if re.search(r"(s|sh|ch|x|z|o)$", v):
         return v + "es"
@@ -247,29 +255,52 @@ def _third(verb: str) -> str:
 
 def third_person(sentence: str, firm: str) -> str | None:
     """'Founded in 1998, we now manage 140 blocks across Hackney.' -> 'Acme was founded in 1998 and now manages 140
-    blocks across Hackney'. Only 'we ...' sentences; anything else (stories, quotes, other pronouns) -> None."""
+    blocks across Hackney'. Only plain 'we ...' sentences; anything it can't turn round cleanly -> None."""
     s = ws(sentence).rstrip(" .;:!")
+    if not firm or "?" in s:
+        return None
     lead = _LEAD.match(s)
     rest = s[lead.end():] if lead else s
-    m = re.match(r"(?i)^(we're|we've|we)\s+(?:(now|also|currently|still|proudly)\s+)?([a-z]+)\b\s*(.*)$", rest)
-    if not m or not firm:
+    m = re.match(r"(?i)^(we're|we've|we)\s+(?:(" + "|".join(_ADVERBS) + r")\s+)?([a-z]+)(?=\s|$)\s*(.*)$", rest)
+    if not m:
         return None
     subj, adv, verb, tail = m.group(1).lower(), (m.group(2) or "").lower(), m.group(3), m.group(4)
+    vl = verb.lower()
+    if vl.endswith("ly") or vl in ("not", "never", "no", "dont"):
+        return None                                   # an adverb we don't know, or a negative: don't guess
+    aux = None
     if subj == "we're":
-        tail, verb = f"{verb} {tail}".strip(), "is"
+        tail, verb, aux = f"{verb} {tail}".strip(), "is", "be"
     elif subj == "we've":
-        tail, verb = f"{verb} {tail}".strip(), "has"
+        tail, verb, aux = f"{verb} {tail}".strip(), "has", "have"
     else:
+        aux = "be" if vl in ("are", "were") else "have" if vl in ("have", "had") else "modal" if vl in _MODAL else None
         verb = _third(verb)
-    # 'let and manage ... and sell ...' -> 'lets and manages ... and sells ...'
-    tail = re.sub(r"\b(and|or|but also)\s+(" + "|".join(sorted(_VERBS)) + r")\b",
-                  lambda m: f"{m.group(1)} {_third(m.group(2))}",
-                  tail)
+    # 'and (now) manage' -> 'and (now) manages'. After a modal or 'to' the verbs stay as they are, and if a
+    # coordinated verb's form is ambiguous we give up rather than risk 'can manage and maintains'.
+    coord = re.compile(r"\b(and|or|but also)\s+(?:(now|also|still|currently)\s+)?(" + "|".join(sorted(_VERBS)) + r")\b")
+    if coord.search(tail):
+        before_first = tail[:coord.search(tail).start()]
+        if aux == "modal" or re.search(r"\bto\s+\w+", before_first):
+            return None
+
+        def conj(mm):
+            v = mm.group(3)
+            if aux == "have" and not mm.group(2) and v in _SAME_AS_PARTICIPLE:
+                return mm.group(0)                    # 'has let and run' (participles), not 'runs'
+            return " ".join(x for x in (mm.group(1), mm.group(2), _third(v)) if x)
+        tail = coord.sub(conj, tail)
+    # a base-form verb left in a comma list ('buys, sell and lets') reads badly: give up
+    if re.search(r",\s+(?:" + "|".join(sorted(_VERBS - {"look", "take", "act", "carry"})) + r")\s", tail):
+        return None
     # drop a trailing ', ensuring ...' / ', which ...' / ', so ...' add-on: keeps the fact short and plain
     tail = re.split(r",\s+(?:ensuring|making|giving|providing|allowing|which|so|meaning|helping|offering)\b", tail)[0]
-    if _FIRST.search(tail) or not tail or len(tail.split()) < 2:
+    if _FIRST.search(tail) or not tail or len(tail.split()) < 2 or "'" in tail.split()[0]:
         return None
-    adv = "now" if adv == "currently" else adv
+    words = [w for w in tail.split() if w[:1].isalpha()]
+    if len(words) >= 3 and sum(w[0].isupper() for w in words) / len(words) > 0.6:
+        return None                                   # a Title Case Heading, not a sentence
+    adv = "now" if adv in ("currently", "today") else adv
     core = " ".join(x for x in (adv, verb, tail) if x)
     if lead and lead.group("found"):
         return f"{firm} was {lead.group('found').lower()} in {lead.group('fy')} and {core}"

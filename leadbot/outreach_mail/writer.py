@@ -143,12 +143,25 @@ def rotation_body(ctx, firm, first: str | None, channel: str = "form") -> str:
                          (firm["id"],), 0) + ctx.db.scalar(
         "SELECT COUNT(*) FROM contact_history WHERE domain=? AND channel='form' AND source!='forms_used:worked_not_sent'",
         (firm["domain"],), 0)
+    last = max([x for x in (
+        ctx.db.scalar("SELECT MAX(substr(sent_at,1,10)) FROM messages WHERE firm_id=? AND channel='form' "
+                      "AND status='sent'", (firm["id"],), None),
+        ctx.db.scalar("SELECT MAX(contacted_on) FROM contact_history WHERE domain=? AND channel='form' "
+                      "AND source!='forms_used:worked_not_sent'", (firm["domain"],), None)) if x] or [""])
+    try:
+        days = (now_uk(ctx).date() - date.fromisoformat(last[:10])).days
+    except ValueError:
+        days = None
+    # say when, truthfully: the rotation is every 2 weeks, but a firm can come round later than that
+    when = ("a couple of weeks ago" if days is not None and days <= 21 else "a few weeks ago"
+            if days is not None and days <= 45 else f"in {MONTHS[date.fromisoformat(last[:10]).month - 1]}"
+            if days is not None and days <= 300 else "a while ago")
     line, ask = ANGLES[angle_of(ctx, firm)]
     c = MAY_NAME_CLIENTS[:4]
     clients = f"{', '.join(c[:-1])} and {c[-1]}"
     fact = fact_sentence(firm["fact_text"]) if (firm["fact_text"] or "").strip() else ""
     variants = [
-        [f"I got in touch through your website a couple of weeks ago and wanted to make sure it reached the right "
+        [f"I got in touch through your website {when} and wanted to make sure it reached the right "
          f"person. {INTRO}, already working for {clients}.", f"{line} {ask}"],
         [f"{fact} {INTRO}. We wrote before, so apologies if this has already reached you.".strip(),
          f"We already work for {clients}. {ask}"],
