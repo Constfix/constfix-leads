@@ -554,6 +554,10 @@ class TelegramBot:
 
     def handle_callback(self, data: str) -> None:
         ctx, db = self.ctx, self.ctx.db
+        if data.startswith("warm_"):                       # warm-lead buttons (leadbot/warm.py)
+            from .warm import handle_callback as warm_cb
+            self.n.send(warm_cb(ctx, data))
+            return
         if data.startswith("send_draft:"):
             rid = int(data.split(":")[1])
             try:

@@ -408,6 +408,11 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
         lines.append(dup_summary(ctx).splitlines()[0])
     except Exception:               # never block the report
         pass
+    try:
+        from .warm import summary as warm_summary
+        lines.append(warm_summary(ctx))
+    except Exception:
+        pass
     if health:
         lights = health.get("lights") or {}
         if lights and health.get("overall") != "green":

@@ -191,6 +191,11 @@ def job_trial(ctx):
             ctx.db.kv_set("trial_report_on", ctx.now().date().isoformat())
 
 
+def job_warm(ctx):
+    from .warm import run
+    run(ctx)
+
+
 def job_ray_sync(ctx):
     from .ray_sync import run
     run(ctx)
@@ -247,6 +252,7 @@ def jobs() -> list[Job]:
         Job("hygiene", job_hygiene, at="02:30"),
         Job("ops", job_ops, at="03:15", pausable=False),
         Job("ray_sync", job_ray_sync, every=timedelta(hours=2), pausable=False),
+        Job("warm", job_warm, every=timedelta(minutes=30), when=_in_window),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
         Job("backup", job_backup, at="02:00", pausable=False),

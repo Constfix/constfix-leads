@@ -646,6 +646,11 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
     if cat == "approved" and firm_id:
         cross_off_approved(ctx, firm_id, "they approved us (reply)")
     out["lead"] += 1
+    try:
+        from leadbot.warm import on_reply
+        on_reply(ctx, rid, clean)
+    except Exception as e:          # never block reply handling
+        ctx.db.log_event("warm_on_reply_error", firm_id, data={"error": type(e).__name__})
     tpl = TEMPLATE_FOR.get(cat, "G")
     draft = _make_draft(ctx, firm_id, from_addr, subject, rfc_id, refs, first, tpl) if firm_id else None
     if draft:
