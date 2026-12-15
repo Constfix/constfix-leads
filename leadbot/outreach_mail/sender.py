@@ -126,20 +126,23 @@ def candidates(ctx, limit: int) -> list[tuple[int, str]]:
 
 
 def _big_managers_due(ctx, st: tuple, day0: str, limit: int) -> list:
-    """IMP4 (Ray 16 Dec): big block managers (firms.big_blocks >= email.big_manager_min_blocks) in the email lane that
-    have had no email from us yet, biggest first. A firm we (or Ray, Dec forms) reached by form gets its first email
+    """IMP4 (Ray 16 Dec): big block managers (firms.big_blocks >= email.big_manager_min_blocks) and Fixflo / Dwellant
+    users (firm_portals; Ray 03:34) in the email lane that have had no email from us yet, biggest first. A firm we (or Ray, Dec forms) reached by form gets its first email
     once the 14-day form rotation gap has passed (send_gate checks it again)."""
     try:
-        from leadbot.checker.big_managers import min_blocks
+        from leadbot.checker.big_managers import lane_portals, min_blocks
         have = {r["name"] for r in ctx.db.all("PRAGMA table_info(firms)")}
         if "big_blocks" not in have:
             return []
+        portals = lane_portals(ctx) or ("-",)      # Ray 03:34: Fixflo / Dwellant users too (after the big managers)
+        pp = ",".join("?" * len(portals))
         rot = int((ctx.limits.get("forms", default={}) or {}).get("rotation_days", 14))
         cutoff_day = (today(ctx) - timedelta(days=rot)).isoformat()
         ph = ",".join("?" * len(st))
         return ctx.db.all(
             "SELECT f.id FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='email' "
-            "AND COALESCE(f.big_blocks,0) >= ? "
+            "AND (COALESCE(f.big_blocks,0) >= ? OR EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id "
+            f"  AND p.portal IN ({pp}))) "
             f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ({ph})) "
             "AND NOT EXISTS (SELECT 1 FROM messages y WHERE y.firm_id=f.id AND y.status IN ('sent','sending') "
             "  AND substr(y.sent_at,1,10) > ?) "
@@ -148,8 +151,8 @@ def _big_managers_due(ctx, st: tuple, day0: str, limit: int) -> list:
             "AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN "
             "  ('bounce','ooo','autoack','newsletter')) "
             "AND NOT EXISTS (SELECT 1 FROM messages b WHERE b.firm_id=f.id AND b.status='blocked' AND b.created_at>=?) "
-            "ORDER BY f.big_blocks DESC, f.score DESC, f.id LIMIT ?",
-            (min_blocks(ctx), *st, cutoff_day, cutoff_day, day0, limit))
+            "ORDER BY COALESCE(f.big_blocks,0) DESC, f.score DESC, f.id LIMIT ?",
+            (min_blocks(ctx), *portals, *st, cutoff_day, cutoff_day, day0, limit))
     except Exception:          # noqa: BLE001 - the big-manager group is extra, never stops sending
         return []
 

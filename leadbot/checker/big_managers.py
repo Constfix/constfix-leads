@@ -14,6 +14,13 @@ going like this; such leads need emails."
 - A firm that already had a form from us (or one of Ray's own December forms) gets the email only when the 14-day
   form rotation would have given it the next form (forms.rotation_days); rotation forms stop for it (send_gate).
 - firms.big_blocks holds the count; the dashboard shows how many big managers are in the email lane.
+
+Repair-portal users (Ray, 16 Dec 03:34: "Fixflo leads also take over to emails; don't spam them with forms, send
+them email like block managers"): a verified firm tagged with a repair portal in email.portal_users_to_email
+(default fixflo, dwellant; firm_portals, agent 5) goes to the same email lane with the same rules and the same
+email. The only wording change: a firm that is not a block manager (firm type not block / estate / RMC-RTM /
+leasehold management, and fewer than BLOCK_FIRM_MIN block companies care of it) is asked about "the properties
+you manage" instead of "the blocks you manage" (manages_blocks()).
 """
 from __future__ import annotations
 
@@ -22,6 +29,9 @@ import re
 from .potential import site_signals
 
 SWEEP_PER_RUN = 200
+PORTALS_DEFAULT = ("fixflo", "dwellant")
+BLOCK_FIRM_MIN = 3                  # block companies care of a firm that make it a block manager for the wording
+BLOCK_TYPE = re.compile(r"block|\brmc\b|\brtm\b|estate manag|leasehold|freehold|service charge", re.I)
 GENERIC_LOCAL = re.compile(r"^(info|enquir|hello|office|admin|contact|mail|lettings?|property|management|reception|"
                            r"accounts?|team|help|support|sales)", re.I)
 
@@ -85,6 +95,58 @@ def is_big(ctx, firm) -> bool:
         return False
 
 
+def lane_portals(ctx) -> tuple[str, ...]:
+    """Repair portals whose users go to the email lane (email.portal_users_to_email; [] switches it off)."""
+    try:
+        v = ctx.limits.get("email", "portal_users_to_email", default=None)
+    except Exception:          # noqa: BLE001
+        v = None
+    return tuple(PORTALS_DEFAULT if v is None else (str(p).lower() for p in v))
+
+
+def portal_of(ctx, firm) -> str | None:
+    """The repair portal (fixflo / dwellant) the firm is tagged with, if its users go to the email lane."""
+    want = lane_portals(ctx)
+    if not want or not _table(ctx.db, "firm_portals"):
+        return None
+    try:
+        fid = firm["id"]
+    except (KeyError, IndexError, TypeError):
+        return None
+    have = {r["portal"] for r in ctx.db.all("SELECT portal FROM firm_portals WHERE firm_id=?", (fid,))}
+    return next((p for p in want if p in have), None)
+
+
+def lane(ctx, firm) -> str | None:
+    """Why the firm belongs in the email lane: 'big' (20+ blocks), 'fixflo' / 'dwellant' (portal user), or None.
+    Callers check firm['channel'] == 'email' themselves."""
+    if is_big(ctx, firm):
+        return "big"
+    try:
+        return portal_of(ctx, firm)
+    except Exception:          # noqa: BLE001 - no portal table: not a portal user
+        return None
+
+
+def lane_label(which: str | None) -> str:
+    return "big block manager" if which == "big" else f"{(which or '').capitalize()} user" if which else ""
+
+
+def manages_blocks(ctx, firm) -> bool:
+    """Block manager for the wording ("the blocks you manage"): block / estate / RMC-RTM / leasehold firm type, or
+    BLOCK_FIRM_MIN+ block companies care of it (Companies House, or the count the checker stored)."""
+    try:
+        if BLOCK_TYPE.search(firm["firm_type"] or ""):
+            return True
+    except (KeyError, IndexError, TypeError):
+        pass
+    try:
+        stored = int(firm["big_blocks"] or 0)
+    except (KeyError, IndexError, TypeError, ValueError):
+        stored = 0
+    return max(stored, ch_blocks(ctx.db, firm)) >= BLOCK_FIRM_MIN
+
+
 def own_domain(email: str, domain: str | None) -> bool:
     if not email or "@" not in email or not domain:
         return False
@@ -94,11 +156,19 @@ def own_domain(email: str, domain: str | None) -> bool:
 
 
 def route(ctx, firm, text: str, channel: str, sendable: list, domain: str | None) -> tuple[str, int, str]:
-    """(channel, blocks, why) for the checker: a big manager with an own-domain sendable address -> 'email'."""
+    """(channel, blocks, why) for the checker: a big manager or a Fixflo / Dwellant user with an own-domain sendable
+    address -> 'email'."""
     n, why = block_count(ctx.db, firm, text)
-    if n >= min_blocks(ctx) and channel in ("form", "assist", "ray") and \
-            any(own_domain(c["email"], domain) for c in sendable):
+    if channel not in ("form", "assist", "ray") or not any(own_domain(c["email"], domain) for c in sendable):
+        return channel, n, why
+    if n >= min_blocks(ctx):
         return "email", n, f"big block manager ({why}): email instead of forms"
+    try:
+        portal = portal_of(ctx, firm)
+    except Exception:          # noqa: BLE001
+        portal = None
+    if portal:
+        return "email", n, f"uses {portal.capitalize()} (repair portal): email instead of forms"
     return channel, n, why
 
 
@@ -132,7 +202,45 @@ def sweep(ctx, limit: int = SWEEP_PER_RUN) -> dict:
         db.log_event("big_manager_to_email", f["id"], "checker",
                      {"blocks": n, "from": f["channel"], "address": ok[0]["email"].split("@")[0] + "@…"})
         out["moved"] += 1
+    want = lane_portals(ctx)
+    if want and _table(db, "firm_portals") and out["looked"] < limit:        # Ray 03:34: Fixflo / Dwellant users too
+        ph = ",".join("?" * len(want))
+        rows = db.all(
+            "SELECT f.*, MIN(p.portal) AS portal FROM firms f JOIN firm_portals p ON p.firm_id=f.id "
+            f"WHERE p.portal IN ({ph}) AND f.status IN ('verified','contacted') "
+            "AND COALESCE(f.channel,'') IN ('form','assist','ray') "
+            "AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN "
+            "  ('bounce','ooo','autoack','newsletter')) "
+            "AND NOT EXISTS (SELECT 1 FROM events e WHERE e.firm_id=f.id AND e.type='portal_user_no_address') "
+            "GROUP BY f.id ORDER BY f.score DESC, f.id LIMIT ?", (*want, int(limit) - out["looked"]))
+        for f in rows:
+            out["looked"] += 1
+            contacts = db.all("SELECT * FROM contacts WHERE firm_id=?", (f["id"],))
+            ok = [c for c in contacts if own_domain(c["email"], f["domain"]) and contact_sendable(ctx, c)]
+            if not ok:
+                out["no_address"] += 1          # logged once so the sweep doesn't look at it every 30 minutes
+                db.log_event("portal_user_no_address", f["id"], "checker", {"portal": f["portal"]})
+                continue
+            db.execute("UPDATE firms SET channel='email', updated_at=datetime('now') WHERE id=?", (f["id"],))
+            db.log_event("portal_user_to_email", f["id"], "checker",
+                         {"portal": f["portal"], "from": f["channel"], "address": ok[0]["email"].split("@")[0] + "@…"})
+            out["moved"] += 1
+            out["portal_moved"] = out.get("portal_moved", 0) + 1
     return out
+
+
+def portal_lane_count(db, need: int = 20, portals=PORTALS_DEFAULT) -> int:
+    """Fixflo / Dwellant users in the email lane that aren't big block managers (dashboard; no double count)."""
+    try:
+        if not _table(db, "firm_portals") or not portals:
+            return 0
+        ph = ",".join("?" * len(portals))
+        return int(db.scalar(
+            "SELECT COUNT(DISTINCT f.id) FROM firms f JOIN firm_portals p ON p.firm_id=f.id "
+            f"WHERE p.portal IN ({ph}) AND f.channel='email' AND f.status IN ('verified','contacted') "
+            "AND COALESCE(f.big_blocks,0) < ?", (*portals, int(need)), default=0) or 0)
+    except Exception:          # noqa: BLE001
+        return 0
 
 
 def lane_count(db, need: int = 20) -> int:

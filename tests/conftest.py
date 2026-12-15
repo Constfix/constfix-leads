@@ -102,7 +102,8 @@ _OLD_EMAIL = {("email", "cold_window"): None,
               ("email", "sales_mailbox", "per_weekday"): {0: 50, 1: 50, 2: 50, 3: 50, 4: 50, 5: 0, 6: 0},
               ("email", "sales_mailbox", "ramp_step"): 5,
               ("email", "sales_mailbox", "max_per_day"): 70,
-              ("email", "big_manager_min_blocks"): 10 ** 9}          # big block managers stay on forms here
+              ("email", "big_manager_min_blocks"): 10 ** 9,          # big block managers stay on forms here
+              ("email", "portal_users_to_email"): []}                # and so do Fixflo / Dwellant users
 _USE_DEFAULT = (("email", "min_seconds_between"), ("email", "sales_mailbox", "healthy_days_before_raise"))
 
 

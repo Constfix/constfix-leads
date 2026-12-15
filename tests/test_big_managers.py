@@ -202,3 +202,121 @@ def test_sender_picks_big_managers_first_after_the_form_gap(ctx, monkeypatch):
     monkeypatch.setattr(ctx, "now", lambda: dt.datetime(2026, 12, 16, 9, 0), raising=False)
     picked = sender.candidates(ctx, 10)
     assert (due, "first") in picked and all(fid != wait for fid, _ in picked)
+
+
+# ---------------------------------------------------------------- Fixflo / Dwellant users (Ray 16 Dec 03:34)
+def _portal(ctx, fid, portal="fixflo"):
+    from leadbot.portal_hosts import tag
+    tag(ctx.db, fid, portal, f"https://quillbrook.{portal}.com/", "ct")
+
+
+def _letting_agent(ctx, name="Harlow Lettings Ltd", domain="harlowlets.test", channel="form", status="verified"):
+    return ctx.db.insert(
+        "INSERT INTO firms(name, domain, website, source, status, segment, firm_type, channel, is_corporate, "
+        "form_url, score) VALUES (?,?,?,'test',?, 'core', 'letting agent that manages property', ?, 1, ?, 0.8)",
+        (name, domain, f"https://{domain}/", status, channel, f"https://{domain}/contact"))
+
+
+def _row(ctx, fid):
+    return ctx.db.one("SELECT * FROM firms WHERE id=?", (fid,))
+
+
+def test_fixflo_letting_agent_goes_to_email_and_is_asked_about_properties(ctx):
+    fid = _letting_agent(ctx)
+    _portal(ctx, fid)
+    own = [{"email": "office@harlowlets.test"}]
+    ch, n, why = bm.route(ctx, _row(ctx, fid), "Lettings and property management in Harlow.", "form", own,
+                          "harlowlets.test")
+    assert ch == "email" and n == 0 and "Fixflo" in why
+    ctx.db.execute("UPDATE firms SET channel='email' WHERE id=?", (fid,))
+    _contact(ctx, fid, "office@harlowlets.test")
+    assert bm.lane(ctx, _row(ctx, fid)) == "fixflo" and not bm.manages_blocks(ctx, _row(ctx, fid))
+    seen = set()
+    for _ in range(2):
+        m = ctx.db.one("SELECT * FROM messages WHERE id=?", (w.write_message(ctx, fid, "first", "email"),))
+        assert m["status"] == "drafted", m["blocked_reason"]
+        assert "for the properties you manage?" in m["body"] and "blocks" not in m["body"] + m["subject"]
+        assert m["body_variant"] == "email-big-1p" and m["body"].rstrip().endswith(SIGNATURE)
+        assert check_text(m["body"], m["subject"]).ok and w.words_before_signoff(m["body"]) <= 120
+        seen.add((m["variant"], m["subject"]))
+    assert seen == {("bm-Ap", "Repairs contractor for your properties"),
+                    ("bm-B", "Approved contractor enquiry – ConstFix Ltd")}
+    assert "email-big-1p" in w.EMAIL_VARIANT_NAMES
+
+
+def test_fixflo_block_manager_goes_to_email_and_is_asked_about_blocks(ctx):
+    fid = _firm(ctx)                                               # firm type 'block / estate manager', 0 blocks known
+    _portal(ctx, fid)
+    own = [{"email": "info@quillbrookblocks.test"}]
+    assert bm.route(ctx, _row(ctx, fid), "", "form", own, "quillbrookblocks.test")[0] == "email"
+    ctx.db.execute("UPDATE firms SET channel='email' WHERE id=?", (fid,))
+    _contact(ctx, fid, "info@quillbrookblocks.test")
+    m = ctx.db.one("SELECT * FROM messages WHERE id=?", (w.write_message(ctx, fid, "first", "email"),))
+    assert m["status"] == "drafted", m["blocked_reason"]
+    assert "for the blocks you manage?" in m["body"] and m["body_variant"] == "email-big-1"
+    # a letting agent with 3+ block companies care of it at Companies House counts as a block manager too
+    la = _letting_agent(ctx, "Brookfield Lettings Ltd", "brookfieldlets.test")
+    assert not bm.manages_blocks(ctx, _row(ctx, la))
+    _agents(ctx, la, 3, "Brookfield Lettings Ltd")
+    assert bm.manages_blocks(ctx, _row(ctx, la))
+
+
+def test_untagged_small_firm_stays_on_forms_and_dwellant_counts_too(ctx):
+    fid = _letting_agent(ctx)
+    own = [{"email": "office@harlowlets.test"}]
+    assert bm.route(ctx, _row(ctx, fid), "We manage 4 blocks.", "form", own, "harlowlets.test")[0] == "form"
+    assert bm.lane(ctx, _row(ctx, fid)) is None
+    _portal(ctx, fid, "dwellant")
+    assert bm.route(ctx, _row(ctx, fid), "", "form", own, "harlowlets.test")[0] == "email"
+    # no address on its own domain: still a form lead
+    assert bm.route(ctx, _row(ctx, fid), "", "form", [{"email": "x@gmail.com"}], "harlowlets.test")[0] == "form"
+
+
+def test_portal_lane_can_be_switched_off(ctx, monkeypatch):
+    from leadbot.limits import Limits
+    real = Limits.get
+    monkeypatch.setattr(Limits, "get", lambda self, *k, default=None: [] if k == ("email", "portal_users_to_email")
+                        else real(self, *k, default=default))
+    fid = _letting_agent(ctx)
+    _portal(ctx, fid)
+    assert bm.route(ctx, _row(ctx, fid), "", "form", [{"email": "office@harlowlets.test"}], "harlowlets.test")[0] == "form"
+
+
+def test_sweep_moves_fixflo_users_once_and_gate_keeps_the_form_gap(ctx, monkeypatch):
+    moved, noaddr = _letting_agent(ctx), _letting_agent(ctx, "Brookfield Lettings Ltd", "brookfieldlets.test")
+    plain = _letting_agent(ctx, "Kestrel Lettings Ltd", "kestrellets.test")
+    for fid in (moved, noaddr):
+        _portal(ctx, fid)
+    _contact(ctx, moved, "office@harlowlets.test")
+    _contact(ctx, plain, "office@kestrellets.test")
+    monkeypatch.setattr("leadbot.checker.contact_sendable", lambda c, x: True)
+    assert bm.sweep(ctx) == {"looked": 2, "moved": 1, "no_address": 1, "portal_moved": 1}
+    assert [_row(ctx, f)["channel"] for f in (moved, noaddr, plain)] == ["email", "form", "form"]
+    assert bm.sweep(ctx)["looked"] == 0                       # the one without an address isn't re-read every run
+    assert bm.portal_lane_count(ctx.db) == 1 and bm.lane_count(ctx.db) == 0
+    # the gate: 14 days after the last form, then the email; no more rotation forms
+    ctx.db.execute("UPDATE firms SET status='contacted' WHERE id=?", (moved,))
+    _form_sent(ctx, moved, "2026-12-10")
+    monkeypatch.setattr(ctx, "now", lambda: dt.datetime(2026, 12, 16, 9, 0), raising=False)
+    ok, why = send_gate(ctx, moved, "email", "first")
+    assert not ok and why.startswith("Fixflo user:") and "14-day form gap" in why
+    ok, why = send_gate(ctx, moved, "form", "rotation")
+    assert not ok and "moved to the email lane" in why
+    monkeypatch.setattr(ctx, "now", lambda: dt.datetime(2026, 12, 24, 9, 0), raising=False)
+    ok, why = send_gate(ctx, moved, "email", "first")
+    assert ok, why
+    from leadbot.outreach_mail import sender
+    assert (moved, "first") in sender.candidates(ctx, 10)
+
+
+def test_dashboard_counts_both_email_lane_groups(ctx):
+    from leadbot.webapp import data, live
+    from tests.test_webapp import limits
+    big = _firm(ctx, channel="email", big=121)
+    _portal(ctx, big)                                              # a big manager on Fixflo is counted once
+    fx = _letting_agent(ctx, channel="email")
+    _portal(ctx, fx)
+    _portal(ctx, _letting_agent(ctx, "Kestrel Lettings Ltd", "kestrellets.test"))        # still on forms
+    c = live.counters(data.connect_ro(ctx.settings.db_path), limits(ctx), dt.datetime(2026, 12, 16, 10, 0, tzinfo=UK),
+                      False)
+    assert (c["big_managers_email"], c["portal_users_email"]) == (1, 1)

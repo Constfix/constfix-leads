@@ -193,12 +193,13 @@ def job_send(ctx):
 
 
 def job_big_managers(ctx):
-    """IMP4 (Ray 16 Dec 03:12): verified form-lane firms managing 20+ blocks move to the email lane."""
+    """IMP4 (Ray 16 Dec 03:12 / 03:34): verified form-lane firms managing 20+ blocks, and Fixflo / Dwellant users,
+    move to the email lane."""
     from .checker.big_managers import sweep
     res = sweep(ctx)
     if res.get("moved"):
-        log.info("big block managers: %s moved to the email lane (%s without an address)", res["moved"],
-                 res["no_address"])
+        log.info("email lane: %s moved (%s Fixflo / Dwellant users; %s without an address)", res["moved"],
+                 res.get("portal_moved", 0), res["no_address"])
 
 
 def job_prospects(ctx):

@@ -268,6 +268,7 @@ EMAIL_VARIANT_NAMES = {
     "email-white_label_install_support-2": "Back-up · busy weeks", "email-white_label_install_support-3":
     "Back-up · jobs you can't fit in",
     "email-big-1": "Big block managers · approved contractor (Ray's email)",
+    "email-big-1p": "Fixflo / Dwellant users · approved contractor (Ray's email, 'properties')",
 }
 # 2-week rotation (forms): honest second-and-later notes. '{when}' is the true time since our last form.
 ROTATION_VARIANTS: dict[str, tuple[str, str]] = {
@@ -749,28 +750,50 @@ BIG_MANAGER_VARIANTS: dict[str, tuple[str, str]] = {
 }
 BIG_MANAGER_SUBJECTS = {"bm-A": "Repairs contractor for your blocks",
                         "bm-B": "Approved contractor enquiry – ConstFix Ltd"}
+# Fixflo / Dwellant users that aren't block managers (Ray 16 Dec 03:34): the same email asking about "the properties
+# you manage"; subject A says "properties" too. Own labels (…p) so the wording card shows them apart.
+PROPERTIES_SUFFIX = "p"
+BLOCKS_ASK, PROPERTIES_ASK = "for the blocks you manage?", "for the properties you manage?"
+PROPERTIES_SUBJECT_A = "Repairs contractor for your properties"
 
 
 def _is_big_manager(ctx, firm) -> bool:
+    """In the email lane as a big block manager or a Fixflo / Dwellant user (checker/big_managers.lane)."""
     try:
-        from leadbot.checker.big_managers import is_big
-        return is_big(ctx, firm) and (firm["channel"] or "") == "email"
+        from leadbot.checker.big_managers import lane
+        return (firm["channel"] or "") == "email" and lane(ctx, firm) is not None
     except Exception:          # noqa: BLE001 - no column yet: not a big manager
         return False
 
 
-def big_manager_first(ctx, first: str | None) -> tuple[str, str]:
-    """(body variant label, body) of the big block managers' first email (balanced on messages.body_variant)."""
+def _manages_blocks(ctx, firm) -> bool:
+    try:
+        from leadbot.checker.big_managers import manages_blocks
+        return manages_blocks(ctx, firm)
+    except Exception:          # noqa: BLE001 - unknown: "properties" is true of every managing / letting agent
+        return False
+
+
+def big_manager_first(ctx, first: str | None, blocks: bool = True) -> tuple[str, str]:
+    """(body variant label, body) of the email lane's first email (balanced on messages.body_variant). blocks=False:
+    the 'properties' wording for Fixflo / Dwellant users that aren't block managers (label + 'p')."""
     label = pick_variant(ctx, list(BIG_MANAGER_VARIANTS), column="body_variant",
                          weights_key=("email", "body_variant_weights"))
     p1, p2 = BIG_MANAGER_VARIANTS[label]
+    if not blocks:
+        label, p2 = label + PROPERTIES_SUFFIX, p2.replace(BLOCKS_ASK, PROPERTIES_ASK)
     return label, _fit(first, p1, p2, "email")
 
 
-def pick_big_subject(ctx) -> tuple[str, str]:
-    """A/B between Ray's two big-manager subjects: the one with fewer messages so far (balanced, deterministic)."""
-    counts = {k: ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE variant=?", (k,), 0) for k in BIG_MANAGER_SUBJECTS}
+def pick_big_subject(ctx, blocks: bool = True) -> tuple[str, str]:
+    """A/B between Ray's two big-manager subjects: the one with fewer messages so far (balanced, deterministic).
+    blocks=False: subject A asks about 'your properties' (label bm-Ap, counted with bm-A for the balance)."""
+    def n(*labels):
+        return sum(ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE variant=?", (k,), 0) for k in labels)
+    counts = {"bm-A": n("bm-A", "bm-A" + PROPERTIES_SUFFIX), "bm-B": n("bm-B")}
     label = min(sorted(BIG_MANAGER_SUBJECTS), key=lambda k: counts[k])
+    if label == "bm-A" and not blocks:
+        return "bm-A" + PROPERTIES_SUFFIX, PROPERTIES_SUBJECT_A
     return label, BIG_MANAGER_SUBJECTS[label]
 
 
@@ -837,14 +860,15 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
                 variant, body = form_first(ctx, firm, first, nofact=nofact)
                 subj = subject or form_subject(ctx)       # IMP2c: the text the form's Subject box really gets
             else:
+                blocks = big and _manages_blocks(ctx, firm)    # Ray 03:34: "properties" for non-block firms
                 if big:
-                    body_variant, body = big_manager_first(ctx, first)
+                    body_variant, body = big_manager_first(ctx, first, blocks)
                 else:
                     body_variant, body = email_first(ctx, firm, first, max_words, nofact=nofact)
                 if subject:
                     subj = subject
                 else:
-                    variant, subj = pick_big_subject(ctx) if big else pick_subject(ctx, firm)
+                    variant, subj = pick_big_subject(ctx, blocks) if big else pick_subject(ctx, firm)
         if channel == "form":
             check = check_form_message(body)
             problems += [p for p in check_text("", subj, require_signature=False, require_opt_out=False,

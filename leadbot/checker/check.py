@@ -271,7 +271,8 @@ def _check(ctx, firm, ev: dict) -> dict:
     else:
         raise Reject(no_channel_reason(notes))
     big = {}
-    try:                # IMP4 (Ray 16 Dec 03:12): firms managing 20+ blocks get a professional email, not forms
+    try:                # IMP4 (Ray 16 Dec 03:12 / 03:34): firms managing 20+ blocks and Fixflo / Dwellant users get a
+                        # professional email, not forms
         from . import big_managers
         channel, n_blocks, why_big = big_managers.route(ctx, firm, (site.text or "") + " " + (site.strong or ""),
                                                         channel, sendable, domain)
@@ -280,6 +281,8 @@ def _check(ctx, firm, ev: dict) -> dict:
             ev["blocks"] = {"n": n_blocks, "why": why_big}
             if channel == "email" and n_blocks >= big_managers.min_blocks(ctx):
                 ev["big_manager"] = why_big
+        if channel == "email" and "repair portal" in why_big:       # Ray 03:34: Fixflo / Dwellant user
+            ev["portal_user"] = why_big
     except Exception as e:      # noqa: BLE001 - routing is extra, never stops a check
         ev["big_manager_error"] = type(e).__name__
     seg_cfg = ctx.tunables.get("segments", segment, default={}) or {}
