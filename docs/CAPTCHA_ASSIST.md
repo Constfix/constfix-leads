@@ -185,8 +185,8 @@ dashboard host. No CORS headers are sent, so content scripts must not call the A
 
 | Call | Per minute, per key |
 |---|---|
-| `next` | 30 |
-| `result`, `skip`, `summary` | 60 |
+| `next`, `release` | 30 |
+| `result`, `skip`, `summary`, `sending` | 60 |
 
 **Answers:**
 
@@ -219,9 +219,13 @@ dashboard host. No CORS headers are sent, so content scripts must not call the A
 ### `POST /api/assist/ext/next`
 
 ```json
-→ {"n": 3}                       (1–3)
+→ {"n": 3, "open": ["<job ids the extension has open>"]}      (n 1–3; open optional, up to 20 ids)
 ← {"jobs": [JOB, ...], "left_today": 85, "note": "only when no jobs: why (off / not now / nothing ready / limit)"}
 ```
+
+- **`open`** (QA bug B1): those jobs are left out of the reply and their locks are renewed. The reply holds only
+  jobs the extension doesn't have yet, filled up to `n` with new ones. Zero jobs (or a `note`) means nothing new is
+  ready right now.
 
 How jobs are chosen:
 
@@ -277,6 +281,35 @@ JOB fields:
 
 Every result releases the lock, and a second result for the same job gets 409. Results also feed the "how well it
 works" numbers (where = extension, per CAPTCHA type).
+
+### `POST /api/assist/ext/sending`: the last-moment check, right before clicking Send (QA bug B2)
+
+```json
+→ {"job": "<id>"}                     or  {"job": "<id>", "by_ray": true}
+← {"ok": true}                        or  {"ok": false, "reason": "they replied before: never cold-message"}
+```
+
+- The server runs `_not_now` and the **send gate again**, and checks that nobody else holds the firm's lock.
+- `ok: true`: the message is written down as `sending` before the click, and the lock is renewed. If the result
+  never arrives, the forms lane's `recover_unfinished` counts it as probably sent after 10 minutes, so it is never
+  sent twice.
+- `ok: false`: **do not click.** The server has already ended the job: message closed, lock released, not offered
+  again for a day if the gate said no. Don't report it.
+- `by_ray: true` means Ray already pressed the site's own button. The form has gone, so the server only writes
+  down `sending`.
+- In dry run the answer is always `ok: false`.
+- A 404 here would mean an old server. Since this version it never returns 404, so don't treat 404 as "OK".
+
+### `POST /api/assist/ext/release`: Stop
+
+```json
+→ {"jobs": ["<id>", ...]}             (up to 20)
+← {"ok": true, "released": 2}
+```
+
+Unfinished jobs of this key go straight back to the queue. They are not marked tried, and their message drafts are
+reused. A job already marked `sending` is never released (it may have gone). A late `result` for a released job is
+still recorded.
 
 ### `POST /api/assist/ext/skip`
 

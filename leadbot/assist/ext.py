@@ -89,14 +89,25 @@ def _own_claims(ctx, device: str) -> list[tuple[int, str]]:
     return [(int(r["key"][len(core.CLAIM_KEY):]), r["value"].rsplit("|", 1)[1]) for r in rows]
 
 
-def next_jobs(ctx, device: str, n) -> dict:
-    """Up to n (<= 3) jobs: this device's unfinished ones first (re-claimed), then new ones, easiest CAPTCHA first."""
+def _open_ids(open_) -> set[str]:
+    if open_ is None:
+        return set()
+    if not isinstance(open_, list) or len(open_) > 20 or not all(isinstance(x, str) and len(x) <= 40 for x in open_):
+        raise BadRequest("open must be a list of up to 20 job ids")
+    return set(open_)
+
+
+def next_jobs(ctx, device: str, n, open_=None) -> dict:
+    """Up to n (<= 3) jobs: this device's unfinished ones first (re-claimed), then new ones, easiest CAPTCHA first.
+    Jobs listed in `open` (already open in the extension) are left out of the reply - their locks are renewed - so
+    the reply is only what the extension doesn't have yet (QA bug B1)."""
     from leadbot.checker.gate import next_form_kind
     from leadbot.forms import submit as S
     try:
         n = max(1, min(MAX_N, int(n or 1)))
     except (TypeError, ValueError):
         raise BadRequest("n must be 1 to 3") from None
+    have = _open_ids(open_)
     if not core.is_on(ctx):
         return {"jobs": [], "note": "CAPTCHA help is off: send /assist on to the bot."}
     if not core.gate_hooked():
@@ -116,6 +127,8 @@ def next_jobs(ctx, device: str, n) -> dict:
             continue
         until = int(time.time()) + core.CLAIM_S
         core.claim(ctx, fid, who, jid)
+        if jid in have:                                           # already open in the extension: keep, don't repeat
+            continue
         p = _payload(ctx, firm, json.loads(firm["form_notes"] or "{}"), rec["kind"], msg["body"], jid, until)
         if p:
             jobs.append(p)
@@ -193,7 +206,7 @@ def result(ctx, device: str, body: dict) -> dict:
         raise AssistError("unknown job")
     if rec.get("dev") != device:
         raise AssistError("not your job")
-    if rec.get("done"):
+    if rec.get("done") and rec["done"] != "released":        # released on Stop: a late result is still the truth
         raise AssistError("already recorded")
     status = body.get("status")
     if status not in RESULTS:
@@ -233,6 +246,86 @@ def result(ctx, device: str, body: dict) -> dict:
                                                       "captcha": rec.get("captcha") or "other", "opened": opened,
                                                       "outcome": outcome, "reason": detail[:200]})
     return {"ok": True, "recorded": status, "today": today(ctx)}
+
+
+def _own_job(ctx, device: str, jid) -> dict:
+    rec = _job_rec(ctx, jid)
+    if rec is None:
+        raise AssistError("unknown job")
+    if rec.get("dev") != device:
+        raise AssistError("not your job")
+    return rec
+
+
+def _end_job(ctx, jid: str, rec: dict, outcome: str, reason: str, tried_days: int | None) -> None:
+    """A job that ends without a send (the last gate said no, Stop...). Message closed (status only), lock released."""
+    core.close_message(ctx, rec["mid"], reason[:120])
+    if tried_days is not None:
+        core.mark_tried(ctx, rec["fid"], tried_days)
+    rec["done"] = outcome
+    ctx.db.kv_set(f"{JOB_KEY}{jid}", json.dumps(rec))
+    core.release(ctx, rec["fid"], jid)
+    ctx.db.log_event("assist_closed", rec["fid"], "assist", {"job": jid[:7], "where": "extension", "via": "extension",
+                                                             "captcha": rec.get("captcha") or "other", "opened": True,
+                                                             "outcome": outcome, "reason": reason[:200]})
+
+
+def sending(ctx, device: str, body: dict) -> dict:
+    """Right before the extension clicks the form's send button (QA bug B2: the last-moment gate).
+    -> {"ok": true}: the message is written down as 'sending' (a crash after the click counts as probably sent,
+    never sent twice). -> {"ok": false, "reason"}: don't send; the job is ended here (the extension won't report it).
+    by_ray=true: Ray pressed the site's own button, the form has gone: just written down as 'sending'."""
+    from leadbot.forms import submit as S
+    jid = body.get("job")
+    rec = _own_job(ctx, device, jid)
+    if rec.get("done"):
+        return {"ok": False, "reason": f"this job is finished ({rec['done']})"}
+    msg = ctx.db.one("SELECT status FROM messages WHERE id=?", (rec["mid"],))
+    if msg is None or msg["status"] not in ("drafted", "sending"):
+        return {"ok": False, "reason": "this message can't be sent any more"}
+    if body.get("by_ray"):                                       # already on its way: just write it down
+        core.mark_sending(ctx, rec["mid"])
+        ctx.db.log_event("assist_sending", rec["fid"], "assist", {"job": jid[:7], "by_ray": True})
+        return {"ok": True}
+    c = core.claim_of(ctx, rec["fid"])
+    if c and c[0] > time.time() and c[2] != jid:
+        return {"ok": False, "reason": "this form is being done elsewhere"}
+    if ctx.dry_run:
+        _end_job(ctx, jid, rec, "dry_run", "dry run: not sent", 0)
+        return {"ok": False, "reason": "dry run: nothing is sent"}
+    why = S._not_now(ctx)
+    if why:
+        _end_job(ctx, jid, rec, "gate", f"not now: {why}", None)
+        return {"ok": False, "reason": f"not now: {why}"}
+    ok, reason = core.gate(ctx, rec["fid"], rec["kind"])            # the last look, right before the click
+    if not ok:
+        _end_job(ctx, jid, rec, "gate", f"send_gate: {reason}", 1)
+        return {"ok": False, "reason": reason}
+    core.mark_sending(ctx, rec["mid"])
+    core.claim(ctx, rec["fid"], f"ext:{device}", jid)              # a few more minutes to report the result
+    ctx.db.log_event("assist_sending", rec["fid"], "assist", {"job": jid[:7]})
+    return {"ok": True}
+
+
+def release_jobs(ctx, device: str, body: dict) -> dict:
+    """Stop: hand unfinished jobs back at once (nothing sent, not marked tried, their drafts are reused later).
+    A job already marked 'sending' is never released: it may have gone (recover_unfinished settles it)."""
+    jobs = body.get("jobs")
+    if not isinstance(jobs, list) or len(jobs) > 20 or not all(isinstance(x, str) for x in jobs):
+        raise BadRequest("jobs must be a list of up to 20 job ids")
+    n = 0
+    for jid in jobs:
+        rec = _job_rec(ctx, jid)
+        if not rec or rec.get("dev") != device or rec.get("done"):
+            continue
+        st = ctx.db.scalar("SELECT status FROM messages WHERE id=?", (rec["mid"],))
+        if st == "sending":
+            continue
+        rec["done"] = "released"
+        ctx.db.kv_set(f"{JOB_KEY}{jid}", json.dumps(rec))
+        core.release(ctx, rec["fid"], jid)
+        n += 1
+    return {"ok": True, "released": n}
 
 
 def skip(ctx, device: str, body: dict) -> dict:

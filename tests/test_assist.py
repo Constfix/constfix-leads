@@ -1007,3 +1007,88 @@ def test_phone_flow_skips_fast_when_no_captcha_picture(actx, site, monkeypatch):
     assert st["state"] == "failed" and "do this one in Edge" in st["msg"]
     assert actx.db.scalar("SELECT status FROM messages WHERE firm_id=?", (fid,)) == "blocked"
     assert core.claim_of(actx, fid) is None
+
+
+def test_edge_extension_sending_release_and_open(actx):
+    """QA (agent 6) B1/B2: the last-moment gate before Send, Stop hands jobs back, `open` leaves known jobs out."""
+    from leadbot.assist import ext
+    ids = [add_firm(actx, "https://x.test", k, key=k, score=s) for k, s in (("a", 9), ("b", 8), ("c", 7), ("d", 6))]
+    dev = core.check_device_key(actx, core.new_device_key(actx))
+    first = ext.next_jobs(actx, dev, 2)["jobs"]
+    assert [j["firm_id"] for j in first] == ids[:2]
+    # B1: the ids it has open are left out; the reply is only new jobs, filled up to n
+    more = ext.next_jobs(actx, dev, 2, [j["job"] for j in first])["jobs"]
+    assert [j["firm_id"] for j in more] == ids[2:4]
+    with pytest.raises(ext.BadRequest):
+        ext.next_jobs(actx, dev, 3, "not-a-list")
+    # B2: sending runs the gate again and writes 'sending' before the click
+    j = first[0]
+    n0 = len(actx.gate_calls)
+    assert ext.sending(actx, dev, {"job": j["job"]}) == {"ok": True}
+    assert len(actx.gate_calls) == n0 + 1
+    assert actx.db.scalar("SELECT status FROM messages WHERE firm_id=?", (ids[0],)) == "sending"
+    r = ext.result(actx, dev, {"job": j["job"], "status": "sent", "level": "page", "proof_text": "Thanks!"})
+    assert r["recorded"] == "sent" and actx.db.scalar("SELECT status FROM messages WHERE firm_id=?", (ids[0],)) == "sent"
+    assert ext.sending(actx, dev, {"job": j["job"]})["ok"] is False                     # finished: never again
+    # the gate says no at the last moment (e.g. they replied): no send, the job is ended here
+    j2 = first[1]
+    actx.db.kv_set(f"gate_block_{ids[1]}", "1")
+    r = ext.sending(actx, dev, {"job": j2["job"]})
+    assert r["ok"] is False and r["reason"] == "test gate"
+    m = actx.db.one("SELECT * FROM messages WHERE firm_id=?", (ids[1],))
+    assert m["status"] == "blocked" and m["sent_at"] is None and core.claim_of(actx, ids[1]) is None
+    with pytest.raises(AssistError, match="already"):
+        ext.result(actx, dev, {"job": j2["job"], "status": "sent"})
+    with pytest.raises(AssistError, match="not your job"):
+        ext.sending(actx, core.check_device_key(actx, core.new_device_key(actx)), {"job": more[0]["job"]})
+    # Ray pressed the site's own button: it has gone, just written down
+    assert ext.sending(actx, dev, {"job": more[0]["job"], "by_ray": True}) == {"ok": True}
+    assert actx.db.scalar("SELECT status FROM messages WHERE firm_id=?", (ids[2],)) == "sending"
+    # Stop: release hands back what hasn't been sent; a 'sending' one is never released
+    r = ext.release_jobs(actx, dev, {"jobs": [more[0]["job"], more[1]["job"], "xNOTAJOB12345"]})
+    assert r == {"ok": True, "released": 1}
+    assert core.claim_of(actx, ids[3]) is None and core.candidate(actx, ids[3]) is not None   # back in the queue
+    assert actx.db.scalar("SELECT status FROM messages WHERE firm_id=?", (ids[3],)) == "drafted"   # reused later
+    nxt = ext.next_jobs(actx, dev, 3)["jobs"]
+    assert [x["firm_id"] for x in nxt] == [ids[3]]                                      # same draft, new job
+    with pytest.raises(ext.BadRequest):
+        ext.release_jobs(actx, dev, {"jobs": "all"})
+    # dry run: the server never lets it send
+    actx.settings.dry_run = True
+    assert ext.sending(actx, dev, {"job": nxt[0]["job"]})["ok"] is False
+
+
+def test_edge_sending_over_https_path(web, api, actx):
+    key = core.new_device_key(actx)
+    add_firm(actx, "https://homey.test", "contact", key="homey")
+    hk = {"X-Assist-Key": key, "Content-Type": "application/json"}
+    jobs = json.loads(call(web + "/api/assist/ext/next", hk, b'{"n": 1, "open": []}')[2])["jobs"]
+    code, _, body = call(web + "/api/assist/ext/sending", hk, json.dumps({"job": jobs[0]["job"]}).encode())
+    assert code == 200 and json.loads(body) == {"ok": True}                          # no more 404 (B2)
+    code, _, body = call(web + "/api/assist/ext/release", hk, json.dumps({"jobs": [jobs[0]["job"]]}).encode())
+    assert code == 200 and json.loads(body)["released"] == 0                          # already 'sending': kept
+    assert call(web + "/api/assist/ext/sending", {"X-Telegram-Init-Data": init_data()}, b"{}")[0] == 403
+
+
+def test_phone_backup_qa_fixes(actx, site, monkeypatch):
+    """QA B5: a form that can't show its CAPTCHA (or fails to load) isn't offered again today; Google's
+    'automated queries' page ends the form at once with a clear reason; the screen polls every 3 s and fetches
+    each picture once."""
+    from leadbot.assist import session as SS
+    from leadbot.webapp.assist_view import JS
+    fid = add_firm(actx, site, "sum.html")
+    real_snap = SS.ServerSession._snap
+    monkeypatch.setattr(SS.ServerSession, "_snap", lambda self, scroll=False: (_ for _ in ()).throw(
+        AssistError("I can't see the CAPTCHA on the page.")))
+    mgr = Manager(actx)
+    s = mgr.open(fid, where="server")
+    assert mgr.wait(s.sid, 60)["state"] == "failed"
+    assert core.candidate(actx, fid) is None                                           # not offered again today
+    monkeypatch.setattr(SS.ServerSession, "_snap", real_snap)
+    fid2 = add_firm(actx, site, "widget.html", key="wid", notes={"captcha_signals": ["node:DIV fake-captcha"]})
+    monkeypatch.setattr(SS.ServerSession, "_google_refused", lambda self: self.seq >= 1)
+    s = mgr.open(fid2, where="server")
+    st = ready(mgr, s)
+    st = mgr.action(s.sid, "refresh")
+    assert st["state"] == "failed" and "do this one in Edge" in st["msg"] and core.candidate(actx, fid2) is None
+    assert "}, 3000);" in JS and "want === fetching" in JS
