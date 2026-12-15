@@ -185,7 +185,7 @@ def test_smoke_passes_on_a_healthy_bot(octx):
     octx.settings.companies_house_key = "x"
     octx.settings.sales_mailbox = Mailbox("a@b.test", "s", 587, "i", 993, "a@b.test", "pw", "sales")
     _fresh_lanes(octx)
-    lines, ok = ops.smoke(octx, http_get=lambda u: _R(200))
+    lines, ok = ops.smoke(octx, http_get=lambda u: _R(200), deep=False)
     text = "\n".join(lines)
     assert ok and lines[-1] == "SMOKE: PASS", text
     assert text.startswith("PASS imports: ") and "PASS database: all " in text and "PASS dashboard:" in text
@@ -201,7 +201,7 @@ def test_smoke_fails_on_missing_column_stale_lane_settings_and_dashboard(octx, m
     _fresh_lanes(octx, minutes=300)                                        # nothing ran for 5 hours
     monkeypatch.setattr(M, "_in_window", lambda c: True)                   # the forms lane could run now
     octx.db.execute("DROP INDEX IF EXISTS messages_firm")                  # a migration that didn't run
-    lines, ok = ops.smoke(octx, http_get=lambda u: _R(502))
+    lines, ok = ops.smoke(octx, http_get=lambda u: _R(502), deep=False)
     text = "\n".join(lines)
     assert not ok and lines[-1] == "SMOKE: FAIL"
     assert "FAIL database: missing index messages_firm" in text, text
@@ -214,7 +214,7 @@ def test_smoke_quiet_lanes_outside_hours_are_only_a_warning(octx, monkeypatch):
     from leadbot import main as M
     _fresh_lanes(octx, minutes=600)
     monkeypatch.setattr(M, "_in_window", lambda c: False)
-    lines, _ok = ops.smoke(octx, http_get=lambda u: _R(200))
+    lines, _ok = ops.smoke(octx, http_get=lambda u: _R(200), deep=False)
     assert any(x.startswith("WARN lane forms:") and "can run right now" in x for x in lines), lines
 
 
@@ -223,3 +223,67 @@ def test_smoke_cli_exit_code(octx, monkeypatch, capsys):
     assert ops.main(["ops", "smoke"]) == 0 and "SMOKE: PASS" in capsys.readouterr().out
     monkeypatch.setattr(ops, "smoke", lambda *a, **k: (["FAIL x", "SMOKE: FAIL"], False))
     assert ops.main(["ops", "smoke"]) == 1
+
+
+# ---------------------------------------------------------------- smoke: audit + go-live checks + live watch
+def _healthy(octx):
+    from leadbot.config import Mailbox
+    octx.settings.telegram_token = "x"
+    octx.settings.companies_house_key = "x"
+    octx.settings.sales_mailbox = Mailbox("a@b.test", "s", 587, "i", 993, "a@b.test", "pw", "sales")
+    _fresh_lanes(octx)
+
+
+def test_smoke_deep_folds_in_audit_golive_and_livewatch(octx, monkeypatch):
+    from leadbot import golive_check, livewatch
+    _healthy(octx)
+    octx.settings.dry_run = True
+    rows = [("1 live mode", "FAIL", "dry_run=True"), ("3 spam check today", "FAIL", "no result yet")] + \
+           [(f"{k} x", "PASS", "") for k in (2, 4, 5, 6, 7, 8, 9, 10)]
+    monkeypatch.setattr(golive_check, "run", lambda ctx=None: rows)
+    monkeypatch.setattr(livewatch, "watch", lambda ctx, minutes=60: {"ok": True, "sends": [1, 2], "rates": {"forms_per_hour": 2.0}})
+    lines, ok = ops.smoke(octx, http_get=lambda u: _R(200))
+    text = "\n".join(lines)
+    assert ok, text                                                   # dry run + no spam test yet: not a failure
+    assert any(x.startswith(("PASS audit", "WARN audit")) for x in lines), text      # e.g. Ray sync never ran: WARN
+    assert not any(x.startswith("FAIL audit") for x in lines), text
+    assert "INFO go-live 1 live mode: dry run" in text and "WARN go-live 3 spam check today" in text, text
+    assert "PASS live watch (60 min): 2 sends" in text, text
+
+
+def test_smoke_deep_fails_on_safety_breaches(octx, monkeypatch):
+    from leadbot import golive_check, livewatch
+    _healthy(octx)
+    rows = [("6 no info@ / 020 8144 8113", "FAIL", "bad: [12]")] + [(f"{k} x", "PASS", "") for k in (1, 2, 3, 4, 5, 7, 8, 9, 10)]
+    monkeypatch.setattr(golive_check, "run", lambda ctx=None: rows)
+    monkeypatch.setattr(livewatch, "watch", lambda ctx, minutes=60: {"ok": False, "sends": [], "blocked_sends": [1],
+                                                                    "duplicates": [], "identity": [], "rates": {}})
+    # a verified firm on the suppression list: audit check 1 must be 0
+    octx.db.suppress("domain", "client-co.test", "client", "seed")
+    octx.db.execute("INSERT INTO firms(name, domain, website, source, status, channel, is_corporate) "
+                    "VALUES ('Client Co Ltd','client-co.test','https://client-co.test/','test','verified','form',1)")
+    lines, ok = ops.smoke(octx, http_get=lambda u: _R(200))
+    text = "\n".join(lines)
+    assert not ok and lines[-1] == "SMOKE: FAIL", text
+    assert "FAIL go-live 6 no info@ / 020 8144 8113" in text, text
+    assert "FAIL live watch (60 min): blocked firm sends 1" in text, text
+    assert any(x.startswith("FAIL audit 1.") for x in lines), text
+
+
+def test_smoke_deep_checker_crash_is_only_a_warning(octx, monkeypatch):
+    from leadbot import golive_check
+    _healthy(octx)
+    def boom(ctx=None):
+        raise RuntimeError("nope")
+    monkeypatch.setattr(golive_check, "run", boom)
+    lines, _ok = ops.smoke(octx, http_get=lambda u: _R(200))
+    assert any(x.startswith("WARN go-live checks couldn't run: RuntimeError") for x in lines), lines
+
+
+def test_smoke_cli_quick_skips_deep(octx, monkeypatch, capsys):
+    seen = {}
+    monkeypatch.setattr(ops, "smoke", lambda *a, **k: (seen.update(k), (["SMOKE: PASS"], True))[1])
+    ops.main(["ops", "smoke", "--quick"])
+    assert seen == {"deep": False}
+    ops.main(["ops", "smoke"])
+    assert seen == {"deep": True}
