@@ -63,8 +63,21 @@ def fact_fallback_on(ctx) -> bool:
         return False
 
 
+def quotes_on(ctx) -> bool:
+    """config/limits.yaml contact_rules.firm_quotes (Ray, 16 Dec 01:56: "the quotes we don't really need, waste of
+    cost"). Off: no AI or site-sentence quote search in the checker, and every first message / rotation uses the
+    no-quote wording. On if the key is missing (old configs)."""
+    try:
+        return bool(ctx.limits.get("contact_rules", "firm_quotes", default=True))
+    except Exception:
+        return True
+
+
 def is_fact_fallback(ctx, firm) -> bool:
-    """This firm was verified without a fact (checker: firms.fact_fallback=1) and the fallback is on."""
+    """This firm was verified without a fact (checker: firms.fact_fallback=1) and the fallback is on - or quotes are
+    switched off altogether (then every firm gets the no-quote wording)."""
+    if not quotes_on(ctx):
+        return True
     try:
         marked = "fact_fallback" in firm.keys() and firm["fact_fallback"] == 1
     except (AttributeError, TypeError):

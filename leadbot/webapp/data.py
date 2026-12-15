@@ -490,7 +490,9 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
                        "state": _form_state(r["status"], r["blocked_reason"], r["proof_level"]),
                        "proof": _shot_ok(r["screenshot_path"], data_dir),
                        **({} if dry_run else proof_info(r, data_dir))})
-    return {"target": target, "sent": cnt["sent"], "confirmed": cnt["sent"], "by_email": by_email,
+    from ..forms.tracking import summary as _tracking
+    tracking = {} if dry_run else _tracking(c, a, b)      # INV3: accepted vs automatic replies, kept apart
+    return {"target": target, "sent": cnt["sent"], "confirmed": cnt["sent"], "by_email": by_email, "tracking": tracking,
             "unconfirmed": cnt["unconfirmed"], "failed": cnt["failed"],
             "dry_run": cnt["dry run"], "done": done, "last_hour": last_hour, "per_hour": per_hour,
             "projected": projected, "window": window, "captcha_skipped": run["skipped_captcha"] + run["queued_captcha"],

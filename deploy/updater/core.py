@@ -176,6 +176,7 @@ class RequestRejected(ValueError):
 
 INT = ("int",)
 WORD = ("word",)
+DATE = ("date",)          # YYYY-MM-DD
 
 
 def _int(lo: int, hi: int):
@@ -198,6 +199,8 @@ MODULES: dict[str, dict] = {
     "finder.doctor": {"pos": set(), "flags": {}},
     "tools.forms_rate": {"pos": set(), "flags": {"--hours": _int(1, 72)}},
     "forms.proof_audit": {"pos": set(), "flags": {"--days": _int(1, 14)}},
+    # INV3: honest form tracking, DRY RUN only (no --apply here: the bot's own 15-minute job writes the columns)
+    "forms.tracking": {"pos": set(), "flags": {"--since": DATE}},
     "forms.captcha_audit": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},
     "tools.reject_sample": {"pos": set(), "flags": {"--reason": WORD, "--n": _int(1, 2000), "--hours": _int(1, 336),
                                                     "--count": None, "--summary": None, "--ch": None,
@@ -251,6 +254,8 @@ class Cmd:
 def _validate_value(v: str, rule) -> bool:
     if rule == WORD:
         return bool(re.fullmatch(r"[a-z_]{1,30}", v))
+    if rule == DATE:
+        return bool(re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])", v))
     if isinstance(rule, tuple) and rule and rule[0] == "choice":
         return v in rule[1]
     if isinstance(rule, tuple) and rule and rule[0] == "int":
