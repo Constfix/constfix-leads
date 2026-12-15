@@ -1,7 +1,8 @@
 """OpenStreetMap (free, open data, ODbL): estate / letting agents and property-management offices with a website.
 
 One Overpass API query per map tile (London and the towns within about an hour), one query per run and at most
-a few dozen a day, with an honest user agent. Before each query the server's /api/status is checked for a free
+a few dozen a day, with an honest user agent. Most tiles are fetched in the night window (02:00-06:00 UK, when
+Overpass is quiet) by prefetch_job(); in the day at most DAY_QUERIES live queries. Before each query the server's /api/status is checked for a free
 slot; 429/502/503/504 and Overpass's own XHTML error pages (sent with HTTP 200) are logged with their message,
 Retry-After is respected, and after a refusal everywhere the source rests for an hour (kv osm_next_try). The answer is kept on disk for CACHE_DAYS and worked through with a
 cursor, so a tile is fetched once and its firms are added over as many runs as it takes. Big brands (tagged
@@ -21,9 +22,12 @@ import httpx
 from . import keywords
 from .store import Store, homepage, site_blocked
 
-# Public Overpass servers, tried in turn (the main one refuses busy clients with 429/504; mirrors share the load).
-OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
-            "https://overpass.private.coffee/api/interpreter"]
+# Public Overpass servers, tried in turn (the main one refuses busy clients with 429/504; kumi shares the load).
+# private.coffee dropped 15 Dec: 'runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base'.
+OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
+# Overpass is quiet at night: most tiles are fetched 02:00-06:00 UK by prefetch_job(); in the day only a few.
+NIGHT = (2, 6)
+DAY_QUERIES = 4
 CACHE_DAYS = 30
 PAUSE_S = 5.0            # between two requests to Overpass servers
 BACKOFF_MIN = 60         # after every server refused: rest this long
@@ -86,6 +90,23 @@ def _now():
     return datetime.now(timezone.utc)
 
 
+def night(ctx) -> bool:
+    return NIGHT[0] <= ctx.now().hour < NIGHT[1]
+
+
+def _day_quota_left(ctx) -> bool:
+    """Outside the night window only DAY_QUERIES live queries a day."""
+    if night(ctx):
+        return True
+    return int(ctx.db.kv_get(f"osm_day_used:{ctx.now().date()}", "0") or 0) < DAY_QUERIES
+
+
+def _count_day_query(ctx) -> None:
+    if not night(ctx):
+        k = f"osm_day_used:{ctx.now().date()}"
+        ctx.db.kv_set(k, str(int(ctx.db.kv_get(k, "0") or 0) + 1))
+
+
 def resting(ctx) -> bool:
     nxt = ctx.db.kv_get("osm_next_try")
     return bool(nxt) and nxt > _now().isoformat()
@@ -108,8 +129,9 @@ def _fetch(ctx, store: Store, tile: str, bbox) -> list[dict] | None:
     cp = _cache(ctx, tile)
     if cp.exists() and time.time() - cp.stat().st_mtime < CACHE_DAYS * 86400:
         return json.loads(cp.read_text())
-    if store.halt or resting(ctx) or not store.take("osm_queries"):
+    if store.halt or resting(ctx) or not _day_quota_left(ctx) or not store.take("osm_queries"):
         return None
+    _count_day_query(ctx)
     from ..http import USER_AGENT
     headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     client = ctx.fetcher.client
@@ -155,6 +177,23 @@ def _fetch(ctx, store: Store, tile: str, bbox) -> list[dict] | None:
     els.sort(key=lambda e: (e.get("type", ""), e.get("id", 0)))
     cp.write_text(json.dumps(els))
     return els
+
+
+def prefetch_job(ctx) -> dict | None:
+    """Scheduler entry (find lane, every 15 min): in the night window, fetch the next tile that has no fresh copy
+    on disk (one per call), whatever the pipeline target says. Discovery then works from the saved tiles."""
+    if not night(ctx) or resting(ctx):
+        return None
+    store = Store(ctx)
+    for tile, bbox in tiles():
+        cp = _cache(ctx, tile)
+        if cp.exists() and time.time() - cp.stat().st_mtime < CACHE_DAYS * 86400:
+            continue
+        els = _fetch(ctx, store, tile, bbox)
+        out = {"tile": tile, "elements": None if els is None else len(els)}
+        ctx.db.log_event("osm_prefetch", source="osm", data=out)
+        return out
+    return {"tile": None, "elements": 0}           # every tile is fresh
 
 
 def website_of(tags: dict) -> str | None:
