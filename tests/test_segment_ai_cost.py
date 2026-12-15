@@ -138,3 +138,16 @@ def test_segment_text_is_half_and_puts_the_telling_pages_first():
     assert len(t) <= C.SEG_AI_TEXT
     assert t.startswith("HOME") and "SERVICES" in t and t.index("SERVICES") < (t.index("NEWS") if "NEWS" in t else 10**9)
     assert "CONTACT" not in t
+
+
+def test_ai_error_after_the_free_checks_is_retried_and_not_cached(ctx, web):
+    class Broken(LLM):
+        def json(self, system, user, **kw):
+            self.calls.append(kw.get("purpose"))
+            raise RuntimeError("no JSON in answer (stop=max_tokens)")
+    ctx.llm = Broken()
+    fid = add(ctx)
+    assert check_firm(ctx, fid) == "rejected"
+    reason = ctx.db.scalar("SELECT reject_reason FROM firms WHERE id=?", (fid,))
+    assert reason == C.SEGMENT_AI_FAILED and C.RETRYABLE.search(reason)
+    assert ctx.db.kv_get(f"segai:{DOM}") is None                 # an error is never remembered as a verdict

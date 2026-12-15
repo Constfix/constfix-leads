@@ -293,6 +293,9 @@ def _portal(ctx, firm) -> None:
     raise Reject("council / large housing association: supplier portal only, listed for Ray")
 
 
+SEGMENT_AI_FAILED = "segment check failed (AI error), retry later"     # IMP1: retried (RETRYABLE), not a 'no fit'
+
+
 def _segment_rules_after(ctx, firm, site, text, ev, segment, firm_type, seg_score, comp):
     """The segment-dependent rules, run once the segment is known (straight away when the free rules decided it;
     after area / PECR / still-alive when the paid AI had to - IMP3b). -> (segment, firm_type)."""
