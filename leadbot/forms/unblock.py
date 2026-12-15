@@ -139,6 +139,9 @@ CAPTCHA_ERR = re.compile(
 # CF7 mail_failed, 'Something went wrong. Please ... email us directly at x@...', 'could not be sent. Please email ...')
 MAIL_BROKEN = re.compile(
     r"\bsmtp\b|mail_failed|own\s+email\s+is\s+broken|could\s*n[o']t\s+authenticate|phpmailer|"
+    # INV1 (live 15 Dec, NC Safety Solutions): 'Email sending is not configured'
+    r"(?:e-?mail|mail)\s+sending\s+is\s+not\s+(?:configured|set\s+up|enabled)|not\s+configured\s+to\s+send|"
+    r"could\s+not\s+instantiate\s+mail|mail\(\)\s+(?:has\s+been\s+)?disabled|"
     r"mail(?:er)?\s+(?:server\s+|function\s+)?(?:error|failure|failed)|(?:failed|unable)\s+to\s+send\s+(?:the\s+)?(?:e-?mail|mail)|"
     r"(?:e-?mail|contact)\s+us\s+(?:directly\s+)?(?:at|on|via)\s+\S*@|please\s+e-?mail\s+(?:us\s+)?(?:directly\s+)?(?:at\s+|on\s+)?\S*@",
     re.I)
@@ -560,6 +563,8 @@ def answer_placeholders(page, form: dict, st: dict) -> list[str]:
     from . import answers as A
     from .inspect import KIND_PREF, PLACEHOLDER, _kind, _pick_option
     out = []
+    if st.get("tenant_form"):                  # a tenant's room / viewing form: optional tenancy questions stay empty
+        return out
     try:
         sels = page.frames[form["frame"]].evaluate(PLACEHOLDER_SELECTS_JS, [form["index"], PLACEHOLDER.pattern]) or []
     except Exception:

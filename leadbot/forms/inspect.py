@@ -83,6 +83,23 @@ def tick_kind(text: str) -> str:
     return "other"
 
 
+# a form that only opens the visitor's email program (action="mailto:", or a note saying so, any language): nothing
+# reaches their server (INV1, live 15 Dec: mlpropertyconsulting.co.uk 'Отправить по email')
+MAILTO_NOTE = re.compile(r"mailto:|(?:opens?|launch(?:es)?|starts?)\s+(?:up\s+)?(?:your|the|a)\s+(?:default\s+)?(?:e-?mail|mail)\s+"
+                         r"(?:program|programme|client|app|application|software)|(?:e-?mail|mail)\s+(?:program|programme|client|"
+                         r"app)\s+will\s+open|data\s+(?:is|are)\s+not\s+sent\s+to\s+(?:the|our)\s+(?:site|website|server)|"
+                         r"почтов\w*\s+(?:программ|клиент)|не\s+(?:отправля|передаю)\w*\s+на\s+сервер|"
+                         r"e-?mail-?programm|programme\s+de\s+messagerie|client\s+de\s+messagerie|programa\s+de\s+correo|"
+                         r"cliente\s+de\s+correo|programma\s+di\s+posta|programa\s+de\s+e-?mail", re.I)
+# a tenant's room / viewing / tenancy application form (INV1, live 15 Dec brenroseproperty 'Enquire about a room':
+# we gave a move-in date and 'Under 3 months') - used only when the site has no general form, and then its optional
+# tenancy questions stay EMPTY (we never invent a tenancy)
+TENANT_FORM = re.compile(r"enquire\s+about\s+(?:a|the|this)\s+room|room\s+enquir|enquire\s+about\s+(?:a|the|this)\s+"
+                         r"(?:property|flat|room)\b|book\s+(?:a\s+)?viewing|viewing\s+request|tenan(?:t|cy)\s+application|"
+                         r"rental\s+application|apply\s+(?:for|to\s+rent)\s+(?:a|this|the)\s+(?:room|property|flat)|"
+                         r"(?:preferred\s+)?move[\s-]?in\s+date|how\s+long\s+(?:do|would|will)\s+you\s+(?:need|like|want|stay)|"
+                         r"length\s+of\s+(?:stay|tenancy)", re.I)
+TENANT_KINDS = {"date", "time", "budget", "count", "length"}
 COPY_ME = re.compile(r"send\s+(?:me\s+)?a\s+copy|e-?mail\s+(?:me\s+)?a\s+copy|copy\s+(?:to\s+)?(?:me|myself)|\bcc\s+(?:me|myself)|"
                      r"receive\s+a\s+copy|copy\s+of\s+(?:this|my|your)\s+(?:message|enquiry|submission|form)", re.I)
 # a sign-up / account / payment page: nothing is ticked there by the bot (contractor sign-ups still need Ray)
@@ -463,6 +480,8 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
     signup = bool(form.get("has_password")) or bool(SIGNUP.search(" ".join((
         form.get("heading") or "", (form.get("text") or "")[:1500], form.get("id") or "", form.get("cls") or "",
         form.get("action") or ""))))
+    tenant = bool(TENANT_FORM.search(" ".join((form.get("heading") or "", (form.get("text") or "")[:1500],
+                                                info.get("h1") or "", info.get("title") or ""))))
     boxes: dict[str, list[dict]] = {}
     for f in form["fields"]:
         if f["type"] == "checkbox" and (f["name"] or f.get("group")) and f["vis"] and not is_honeypot(f):
@@ -567,7 +586,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                 choice, auto = required_choice(f["options"], key, kind)
                 if choice is None:
                     block(_no_fit(label, f["options"]), "dropdown")
-            if choice is None and not forb and on_placeholder(f):
+            if choice is None and not forb and on_placeholder(f) and not tenant:   # a tenant form: optional ones stay empty
                 # Ray (15 Dec 01:42, LREO / Expert 'Please select an interest' with no 'required' attribute): a choice
                 # left on its placeholder is answered anyway - sites check it in their own script
                 choice, auto = required_choice(f["options"], key, kind)
@@ -674,7 +693,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         kind = _kind(key)
         auto = None
         pick = None
-        if req or not any(g.get("checked") for g in group):     # Ray 01:42: never left unanswered, required or not
+        if req or (not tenant and not any(g.get("checked") for g in group)):   # Ray 01:42: never left unanswered
             if kind in KIND_PREF:
                 pick = _pick_option(opts, KIND_PREF[kind])
                 if pick is None and kind == "best_time":
@@ -702,7 +721,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         name = group[0]["name"] or gkey
         glabel = (group[0].get("group") or "")[:80] or name
         req = any(g["req"] for g in group) or "*" in (group[0].get("group") or "")[:120]
-        if req or (group[0].get("group") and not any(g.get("checked") for g in group)):
+        if req or (not tenant and group[0].get("group") and not any(g.get("checked") for g in group)):
             key = (glabel + " " + name).lower()
             opts = [{"v": str(g["i"]), "t": g["label"]} for g in group]
             kind = _kind(key)
@@ -725,6 +744,9 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         "no_solicitation": no_solicitation(info["text"]) or no_solicitation(form["text"]),
         "resident_repair_form": bool(RESIDENT.search(meta) or RESIDENT.search(path) or resident_field
                                      or RESIDENT_QUERY.search(query)),
+        "mailto_form": bool((form.get("action") or "").strip().lower().startswith("mailto:")
+                            or MAILTO_NOTE.search(" ".join((form.get("text") or "", form.get("heading") or "")))),
+        "tenant_form": tenant,
         "careers": bool(CAREERS.search(form["heading"] + " " + form["text"][:500] + " " + path + " " + info["title"])),
         "unfillable_required": sorted(set(unfillable))[:10], "blockers": sorted(set(blockers)), "fields": fields_out,
         "choice_last_resort": last_resort[:4], "multi_step": bool(form.get("next_vis")),
@@ -777,6 +799,8 @@ def wrong_form(info: dict, form: dict, notes: dict) -> str | None:
                      form.get("cls") or ""))
     if WRONG_FORM.search(meta):
         return "valuation / viewing / payment / newsletter form"
+    if notes.get("tenant_form"):
+        return "a tenant's room / viewing enquiry form"
     if u.query and WRONG_LINK.search(re.sub(r"[-_/=&]+", " ", u.query)):
         return "residents' / special-purpose version of the contact page"
     return None

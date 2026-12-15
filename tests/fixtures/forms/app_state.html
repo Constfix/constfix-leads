@@ -17,8 +17,10 @@ for (const [id, k] of Object.entries(keys)) {
   const el = document.getElementById(id);
   el.addEventListener('keyup', () => { state[k] = el.value; });     // real typing only
 }
+const silent = new URLSearchParams(location.search).get('mode') === 'silent';   // bank-bridge: no request, no error
 document.getElementById('f').addEventListener('submit', async e => {
   e.preventDefault();
+  if (silent && !state.email) return;
   const r = await fetch('/api/app', {method: 'POST', headers: {'Content-Type': 'application/json'},
                                       body: JSON.stringify({user: {name: state.name, email: state.email, mobile: state.mobile},
                                                             message: state.message})});

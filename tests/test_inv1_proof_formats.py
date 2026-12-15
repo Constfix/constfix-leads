@@ -228,3 +228,38 @@ def test_send_me_a_copy_is_ticked_newsletter_never(live, site, browser):
     assert _run(live, browser)["sent"] == 1
     p = _posts()[0]
     assert p.get("copy") == "1" and "news" not in p
+
+
+# ---------------------------------------------------------------- Ray 02:05 cases
+@pytest.mark.parametrize("page", ["mailto.html", "mailto_ru.html"])
+def test_a_mailto_form_is_never_pressed_and_goes_to_rays_list(live, site, browser, page):
+    """mlpropertyconsulting.co.uk: 'Отправить по email' only opens the visitor's mail program."""
+    fid = add_firm(live, site, page, key="mt_" + page.split(".")[0])
+    c = _run(live, browser)
+    assert c["failed"] == 0 and c["sent"] == 0 and not Handler.posts
+    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "ray"
+    ev = _event(live, "form_skipped", fid)
+    assert "only opens an email program" in ev["reason"]
+
+
+def test_an_app_that_sends_nothing_until_typed_gets_typed_key_by_key(live, site, browser):
+    """bank-bridge.co.uk: every box filled, no error, nothing sent - the app never took our values."""
+    fid = add_firm(live, site, "app_state.html?mode=silent", key="app_silent")
+    assert _run(live, browser)["sent"] == 1
+    posts = _posts("/api/app")
+    assert len(posts) == 1 and posts[0]["user"]["email"] == "sales@constfix.co.uk"
+    assert any("typed our details key by key" in f for f in _event(live, "form_sent", fid)["fixes"])
+
+
+def test_a_tenant_room_form_leaves_its_optional_tenancy_questions_empty(live, site, browser):
+    """brenroseproperty.co.uk: we gave a move-in date and 'Under 3 months' as if we wanted a room."""
+    add_firm(live, site, "tenant_room.html", key="room")
+    _run(live, browser)
+    p = _posts()[0]
+    assert p.get("movein", "") == "" and p.get("length", "") == ""
+
+
+def test_new_broken_mail_wordings():
+    from leadbot.forms import unblock as U
+    assert U.MAIL_BROKEN.search("Email sending is not configured")
+    assert U.MAIL_BROKEN.search("PHPMailer Error: SMTP Error: Could not authenticate.")

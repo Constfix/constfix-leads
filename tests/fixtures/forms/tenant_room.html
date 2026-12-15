@@ -1,0 +1,12 @@
+<!doctype html><html><head><title>Rooms</title></head><body><h1>Enquire about a room</h1>
+<!-- INV1, live 15 Dec (brenroseproperty.co.uk): a tenant's room enquiry; the only form on the site -->
+<form action="/submit" method="post">
+  <p><label for="n">Name*</label><input id="n" name="name" required></p>
+  <p><label for="e">Email*</label><input id="e" type="email" name="email" required></p>
+  <p><label for="d">Preferred move-in date</label><select id="d" name="movein">
+    <option value="">Please select</option><option value="asap">ASAP</option><option value="next">Next month</option></select></p>
+  <p><label for="l">How long do you need the room?</label><select id="l" name="length">
+    <option value="">Please select</option><option value="short">Under 3 months</option><option value="long">6+ months</option></select></p>
+  <p><label for="m">Message*</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send enquiry</button>
+</form></body></html>

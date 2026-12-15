@@ -948,6 +948,18 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
                     send = U.find_send(page, form)
                     continue
             detail = f"the site's app didn't receive our details ({detail})"[:300]
+        elif status == "failed" and not st.get("retyped") and hasattr(nl, "any_posts") and not nl.any_posts() \
+                and page.url == before["url"] and re.search(r"nothing was sent|form is unchanged", detail) \
+                and not st.get("flagged_left") and not before.get("field_errs"):
+            # INV1 (live 15 Dec, bank-bridge / Box Fresh / Apartments4All): every box filled, no error, nothing sent -
+            # an app that never took our values. Type them key by key, as a person does, and press Send once more
+            st["retyped"] = True
+            typed = _retype(page, form, st)
+            if typed:
+                st["fixes"].append("nothing had left the browser: typed our details key by key: " + ", ".join(typed[:5]))
+                attempts += 1
+                send = U.find_send(page, form)
+                continue
         if status != "failed" or attempts >= 2 or detail.startswith("CAPTCHA refused") or page.url != before["url"] \
                 or before["net"].evaluate()["accepted"]:
             return status, detail, True
@@ -1190,6 +1202,13 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             if notes.get("captcha") and not to_ray:
                 _note_blockers(ctx, fid, ["captcha"], stats)
                 return _skip_captcha(ctx, firm, notes, [], None, "inspection")
+            if notes.get("mailto_form"):
+                # INV1 (live 15 Dec, mlpropertyconsulting): Send only opens the visitor's email program - nothing goes to
+                # their server. Never pressed; Ray's 'send by hand' list (no automatic email, Ray 16 Dec 00:13)
+                why = "this form only opens an email program; nothing goes to their server"
+                to = _reroute(ctx, firm, notes, rotation, why, True, url=notes.get("form_url") or firm["form_url"] or "")
+                ctx.db.log_event("form_skipped", fid, "forms", {"reason": why, "to": to})
+                return "skipped"
             skip = _skip_reason(notes)
             if skip:
                 _note_blockers(ctx, fid, _page_blockers(notes), stats)
@@ -1253,7 +1272,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                          # so a box the site flags can go in its next allowed format (fieldfmt.refit)
                          field_info={str(f["i"]): f for f in form.get("fields") or [] if "i" in f},
                          roles={str(st["i"]): st.get("role") for st in plan if st["act"] == "fill" and st.get("role")},
-                         ours=values["message"])
+                         ours=values["message"], tenant_form=bool(notes.get("tenant_form")))
             plan_all = list(plan)
             message_done = any(st.get("role") == "message" for st in plan)
             step_no = 1

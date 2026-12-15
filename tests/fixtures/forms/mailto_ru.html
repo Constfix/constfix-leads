@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Контакты</title></head><body><h2>Напишите нам</h2>
+<!-- INV1, live 15 Dec (mlpropertyconsulting.co.uk): the button only opens the visitor's mail program -->
+<form id="f" action="#">
+  <p><label for="n">Имя</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Сообщение</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Отправить по email</button>
+  <p class="note">Кнопка откроет почтовую программу с подготовленным письмом. Данные не отправляются на сервер сайта.</p>
+</form>
+<script>document.getElementById('f').addEventListener('submit', e => { e.preventDefault();
+  location.href = 'mailto:info@mailto.test?body=' + encodeURIComponent(document.getElementById('m').value); });</script>
+</body></html>
