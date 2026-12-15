@@ -151,3 +151,46 @@ def test_ai_error_after_the_free_checks_is_retried_and_not_cached(ctx, web):
     reason = ctx.db.scalar("SELECT reject_reason FROM firms WHERE id=?", (fid,))
     assert reason == C.SEGMENT_AI_FAILED and C.RETRYABLE.search(reason)
     assert ctx.db.kv_get(f"segai:{DOM}") is None                 # an error is never remembered as a verdict
+
+
+# ---------------------------------------------------------------- the no-property-words gate (shadow -> on)
+NOWORDS_HOME = """<html><head><title>{name}</title></head><body><h1>{name}</h1><p>Bespoke software and design studio.</p>
+<footer><p>{name} Ltd. Registered in England and Wales No. 07654321. Office: 10 Mare Street, London E8 1AA.</p></footer>
+</body></html>"""
+
+
+def test_property_words_cover_every_segment_world():
+    for t in ("We manage blocks of flats", "letting agent", "fire risk assessments", "EICR testing",
+              "kitchen installer", "serviced accommodation", "loss adjusters", "restoration after a flood",
+              "HMO management", "leak detection", "damp and mould surveys", "student accommodation"):
+        assert C.PROPERTY_WORDS.search(t), t
+    assert not C.PROPERTY_WORDS.search("Bespoke software and design studio. Contact us.")
+
+
+def test_gate_shadows_then_switches_on_with_evidence(ctx, web, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "HOME", NOWORDS_HOME)
+    monkeypatch.setattr(sys.modules[__name__], "ABOUT", "<html><body><h1>About</h1><p>A small design studio.</p></body></html>")
+    ctx.llm = LLM(segment="none")
+    assert C._gate_state(ctx) == "shadow"
+    fid = add(ctx)
+    assert check_firm(ctx, fid) == "rejected" and seg_calls(ctx.llm) == 1          # shadow: still asks
+    ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='segment_gate'"))
+    assert ev["ai_segment"] is None
+    for i in range(C.GATE_MIN_SAMPLES):                                             # enough evidence: all 'none'
+        ctx.db.log_event("segment_gate", None, "checker", {"ai_segment": None})
+    assert C._gate_state(ctx) == "on" and ctx.db.kv_get("segment_gate_on") == "1"
+    fid2 = add(ctx, dom="other-studio.co.uk", name="Other Studio")
+    assert check_firm(ctx, fid2) == "rejected" and seg_calls(ctx.llm) == 1          # gated: no new paid call
+    assert ctx.db.scalar("SELECT reject_reason FROM firms WHERE id=?", (fid2,)).startswith("no target segment fit")
+
+
+def test_gate_stays_shadow_when_the_ai_finds_targets(ctx):
+    for i in range(C.GATE_MIN_SAMPLES):
+        ctx.db.log_event("segment_gate", None, "checker", {"ai_segment": "core" if i % 10 == 0 else None})
+    assert C._gate_state(ctx) == "shadow"                                           # 10% targets: keep asking
+
+
+def test_sites_with_property_words_are_never_gated(ctx, web):
+    ctx.db.kv_set("segment_gate_on", "1")
+    ctx.llm = LLM()
+    assert check_firm(ctx, add(ctx)) == "verified" and seg_calls(ctx.llm) == 1     # 'buildings' etc: still asked

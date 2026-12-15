@@ -318,6 +318,44 @@ def _ai_segment_deferred(ctx) -> bool:
     return bool(fixflags.ON.get("segment_ai_last", True))
 
 
+# IMP3b (16 Dec): the AI says 'none' to ~87% of the sites the free rules can't place (live, fixed path). A site with
+# not one word from ANY of our segments' worlds (property, lettings, blocks, fire safety, kitchens, claims ...) is
+# almost never a target. 'Shadow' first: the AI is still asked and the bot records what it said for those sites; the
+# gate only starts skipping the call once >= GATE_MIN_SAMPLES shadow answers show <= GATE_MAX_YES of them were targets.
+PROPERTY_WORDS = re.compile(
+    r"\b(?:propert(?:y|ies)|lettings?|letting agents?|landlords?|tenants?|tenanc(?:y|ies)|leasehold\w*|freehold\w*|"
+    r"blocks? of flats|block manage\w*|managing agents?|estate agents?|estates?|residential|housing|homes?|flats?|"
+    r"apartments?|buildings?|maintenance|repairs?|refurbish\w*|surveys?|surveyors?|surveying|facilities|"
+    r"accommodation|rental|rent(?:ing|ed)?|leases?|portfolio|real estate|service charges?|hmos?|co-?living|"
+    r"students?|care homes?|almshouses?|fire (?:safety|risk|doors?)|eicr|electrical|damp|mould|leak\w*|"
+    r"kitchens?|bathrooms?|flooring|doors?|windows?|plumb\w*|insurance|claims?|loss (?:adjust|assess)\w*|"
+    r"restoration|health and safety|asbestos|epc|inventor(?:y|ies)|rtm|rmc|leaseholders?|housing association)\b", re.I)
+GATE_MIN_SAMPLES = 150
+GATE_MAX_YES = 0.02
+
+
+def _gate_state(ctx) -> str:
+    """'off' | 'shadow' | 'on'. fixflags 'segment_gate' (default 'auto': shadow until the evidence says on)."""
+    mode = fixflags.ON.get("segment_gate", "auto")
+    if mode in (False, "off"):
+        return "off"
+    if mode in (True, "on"):
+        return "on"
+    if ctx.db.kv_get("segment_gate_on") == "1":
+        return "on"
+    try:
+        rows = ctx.db.all("SELECT data FROM events WHERE type='segment_gate' AND ts >= datetime('now','-14 days')")
+        said = [json.loads(r["data"]).get("ai_segment") for r in rows]
+        if len(said) >= GATE_MIN_SAMPLES and sum(1 for x in said if x) / len(said) <= GATE_MAX_YES:
+            ctx.db.kv_set("segment_gate_on", "1")
+            ctx.db.log_event("segment_gate_switched_on", None, "checker",
+                             {"samples": len(said), "targets": sum(1 for x in said if x)})
+            return "on"
+    except Exception:                 # noqa: BLE001
+        pass
+    return "shadow"
+
+
 SEG_AI_TEXT = 2000          # IMP3b: half the old 4000 characters, the most telling text first
 SEG_AI_CACHE_DAYS = 90
 _SEG_PAGE_HINT = re.compile(r"about|who-we-are|what-we-do|services|our-services|management|lettings|landlords", re.I)
@@ -370,7 +408,17 @@ def _llm_segment(ctx, name, site, comp, domain: str | None = None, firm_id=None)
     (headline + about/services first) and the verdict remembered per website for 90 days (a re-check, rotation or a
     second firm on the same site doesn't pay again)."""
     segs = ctx.tunables.get("segments", default={}) or {}
+    no_words = not PROPERTY_WORDS.search(f"{site.strong}\n{site.text}")
+    gate = _gate_state(ctx) if no_words else "off"
+    if gate == "on":                  # proven: sites with none of these words are never targets - no paid call
+        try:
+            ctx.db.execute("INSERT INTO events(type, source, data) VALUES ('segment_ai', 'checker', ?)",
+                           (json.dumps({"gated": True}),))
+        except Exception:             # noqa: BLE001
+            pass
+        return None, None, comp
     d = _seg_cache_get(ctx, domain)
+    cached = d is not None
     try:                              # a daily count for the AI spend guard / report: paid calls vs cache hits
         ctx.db.execute("INSERT INTO events(type, source, data) VALUES ('segment_ai', 'checker', ?)",
                        (json.dumps({"cached": d is not None}),))
@@ -395,6 +443,11 @@ def _llm_segment(ctx, name, site, comp, domain: str | None = None, firm_id=None)
         _seg_cache_put(ctx, domain, {"segment": d.get("segment"), "firm_type": d.get("firm_type"),
                                      "repair_contractor": bool(d.get("repair_contractor"))})
     seg = d.get("segment") if d.get("segment") in segs else None
+    if gate == "shadow" and not cached:   # what the AI said for a no-property-words site (the gate's evidence)
+        try:
+            ctx.db.log_event("segment_gate", firm_id, "checker", {"ai_segment": seg, "domain": domain})
+        except Exception:             # noqa: BLE001
+            pass
     return seg, (d.get("firm_type") or None) if seg else None, comp + (10 if d.get("repair_contractor") else 0)
 
 

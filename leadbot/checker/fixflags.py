@@ -28,4 +28,6 @@ ON = {
     # 16 Dec (IMP3b, AI cost)
     "segment_ai_last": True,  # the paid AI segment call (free rules undecided) runs after area / PECR / still-alive,
                               # on half the text, cached per website for 90 days
+    "segment_gate": "auto",   # no property-world words at all: shadow-ask the AI until 150 answers show <=2% targets,
+                              # then skip the paid call for such sites ('on' / 'off' to force)
 }
