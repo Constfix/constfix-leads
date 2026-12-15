@@ -11,11 +11,15 @@ from datetime import date
 from leadbot.facts import (MAY_NAME_CLIENTS, OPT_OUT_LINE, SIGN_OFF, SIGNATURE, check_form_message,
                            check_text)
 
-from leadbot.checker.rules import bad_fact, is_fact_fallback, why_bad_fact
+from leadbot.checker.rules import bad_fact, is_fact_fallback, quotes_on, why_bad_fact
 
 from .common import now_uk, parse_utc, pick_contact, utc_str
 
-FORM_SIGN = "Ray, ConstFix Ltd"
+# Ray (16 Dec 02:01): forms carry the full contact details (website, phone, email); MEMORY section 3 outreach line
+# and email only. The website is plain text, not a link (links make some sites' anti-spam block the form).
+FORM_SIGN = ("Ray\nManager, ConstFix Ltd\n"
+             "Call or WhatsApp 020 3290 8568 | sales@constfix.co.uk | constfix.co.uk\n"
+             "SafeContractor and CHAS accredited | Fully insured | 24/7 emergency call-out")
 INTRO = "I'm Ray from ConstFix Ltd, a London repairs and maintenance contractor"
 # segment angle -> (what we do for this kind of firm, the one clear ask). Facts only (MEMORY section 2).
 ANGLES = {
@@ -38,6 +42,55 @@ ANGLES = {
 }
 CLIENTS = "Urang, Crabtree, IPM and Rendall & Rittner"      # MEMORY 2: the only clients we may name
 FORM_MAX_WORDS = 90
+
+# ---- Ray's chosen first contact-form messages (16 Dec 02:02, "those type of ones are good"): professional, open with
+# "I'm Ray", no call-out price, no firm quote, MEMORY facts only (same price evenings/weekends/bank holidays and
+# Christmas, 24/7 emergencies, SafeContractor + CHAS, fully insured, 12-month warranty; never an arrival time; no gas).
+# Used for every angle while forms.message_set is "pro" (default). pro-1 is seasonal: Dec only, off from 2 January.
+PRO_INTRO = "I'm Ray, Manager at ConstFix Ltd"
+FORM_PRO_VARIANTS: dict[str, tuple[str, str]] = {
+    "form-pro-1": (
+        f"{PRO_INTRO}, a London repairs and maintenance contractor.",
+        "Over Christmas and New Year, when many contractors close until January, we keep working, with no extra "
+        "charge for bank holidays, evenings or weekends. We're SafeContractor and CHAS accredited, fully insured, and "
+        "every job comes with a 12-month warranty. Could we be added to your approved contractor list, so you have "
+        "cover over the holidays and beyond?"),
+    "form-pro-2": (
+        f"{PRO_INTRO}, a London repairs and maintenance contractor with a 24/7 emergency call-out.",
+        "Leaks, damp, drainage, doors and locks, electrics and fire doors: one contractor for all of it, with no extra "
+        "charge for evenings, weekends or bank holidays, and a 12-month warranty on every job. Could we be added to "
+        "your approved contractor list?"),
+    "form-pro-3": (
+        f"{PRO_INTRO}, a repairs and maintenance contractor covering London and the towns within about an hour of it.",
+        "We're SafeContractor and CHAS accredited and fully insured, we work 24/7 including Christmas, and every job "
+        "comes with a 12-month warranty. Would it be useful to have us as a backup or first-call contractor for the "
+        "buildings you manage?"),
+}
+PRO_SEASONAL = {"form-pro-1": ((12, 1), (1, 1))}      # label -> (first month/day on, last month/day on), wraps the year
+
+
+def _message_set(ctx) -> str:
+    """forms.message_set: 'pro' (Ray's set, default) or 'angles' (the older per-angle versions)."""
+    try:
+        return str(ctx.limits.get("forms", "message_set", default="pro") or "pro")
+    except Exception:
+        return "pro"
+
+
+def pro_labels(ctx) -> list[str]:
+    """Ray's set, minus seasonal versions out of season (pro-1: 1 Dec - 1 Jan)."""
+    d = now_uk(ctx).date()
+    out = []
+    for v in FORM_PRO_VARIANTS:
+        if v in PRO_SEASONAL:
+            (m1, d1), (m2, d2) = PRO_SEASONAL[v]
+            md = (d.month, d.day)
+            in_season = (md >= (m1, d1) or md <= (m2, d2)) if (m1, d1) > (m2, d2) else ((m1, d1) <= md <= (m2, d2))
+            if not in_season:
+                continue
+        out.append(v)
+    return out
+
 
 # ---- contact-form first messages: 3 honest variants per angle (MEMORY 2 facts only). '{fact}' is the firm's own
 # fact sentence ("I saw that ..."), '{who}' is INTRO plus (when it fits) "already working for <4 clients>",
@@ -185,6 +238,8 @@ ROTATION_VARIANTS: dict[str, tuple[str, str]] = {
               "{clients}.", "{line} {ask}"),
 }
 VARIANT_NAMES = {
+    "form-pro-1": "Ray's set · Christmas and New Year cover", "form-pro-2": "Ray's set · 24/7, one contractor",
+    "form-pro-3": "Ray's set · accredited, backup or first call",
     "form-approved-1": "Approved list · blocks of flats", "form-approved-2": "Approved list · services + CHAS",
     "form-approved-3": "Approved list · £120 + VAT call-out",
     "form-approved-4": "Approved list · leaks, damp, fire doors + interest ask",
@@ -262,7 +317,7 @@ def _smooth(ctx, sentence: str) -> str:
     try:
         d = llm.json("You tidy one sentence for a short UK business email. Keep every fact, number and name exactly; "
                      "add nothing; plain UK English; no exclamation marks; at most 30 words. Return {\"sentence\": ...}.",
-                     sentence, max_tokens=120, purpose="smooth_fact")
+                     sentence, max_tokens=200, purpose="smooth_fact")
         new = str(d.get("sentence", "")).strip()
     except Exception:
         return sentence
@@ -281,7 +336,7 @@ def angle_of(ctx, firm) -> str:
 
 def first_body(ctx, firm, first: str | None, channel: str = "email", max_words: int = 120) -> str:
     line, ask = ANGLES[angle_of(ctx, firm)]
-    fact = _smooth(ctx, fact_sentence(firm["fact_text"]))
+    fact = _smooth(ctx, fact_sentence(firm["fact_text"])) if quotes_on(ctx) else ""
     c = MAY_NAME_CLIENTS[:4]
     with_clients = f"{INTRO} already working for {', '.join(c[:-1])} and {c[-1]}."
     body = ""
@@ -322,7 +377,13 @@ def _fit(first: str | None, p1: str, p2: str, channel: str) -> str:
 
 def form_first(ctx, firm, first: str | None, nofact: bool = False) -> tuple[str, str]:
     """(variant label, body) of a first contact-form message for the firm's angle. nofact: the fact fallback's
-    wording (no firm-specific sentence), labelled '<label>-nf'."""
+    wording (no firm-specific sentence), labelled '<label>-nf'. forms.message_set 'pro' (default, Ray 16 Dec): Ray's
+    chosen set for every angle, no firm quote."""
+    if _message_set(ctx) == "pro":
+        from leadbot.variant_review import active as _active_variants
+        label = pick_variant(ctx, _active_variants(ctx, pro_labels(ctx)))
+        p1, p2 = FORM_PRO_VARIANTS[label]
+        return label, _fit(None, p1, p2, "form")
     angle = angle_of(ctx, firm)
     group = FORM_VARIANTS.get(angle) or FORM_VARIANTS["approved_contractor"]
     from leadbot.variant_review import active as _active_variants     # weak versions retired after 150+ sends
@@ -361,8 +422,8 @@ def rotation_pick(ctx, firm, first: str | None, when: str) -> tuple[str, str]:
     """(variant label, body) for the 2-week rotation: never the wording this firm got last time; else fewest sends."""
     line, ask = ANGLES[angle_of(ctx, firm)]
     quote = firm["fact_quote"] if "fact_quote" in firm.keys() else ""
-    fact = fact_sentence(firm["fact_text"]) if (firm["fact_text"] or "").strip() and not bad_fact(firm["fact_text"]) \
-        and not bad_fact(quote or "") else ""       # a boilerplate / person / address 'fact': as if there were none
+    fact = fact_sentence(firm["fact_text"]) if quotes_on(ctx) and (firm["fact_text"] or "").strip() \
+        and not bad_fact(firm["fact_text"]) and not bad_fact(quote or "") else ""   # quotes off / bad 'fact': none
     labels = [v for v in ROTATION_VARIANTS if fact or v != "rot-2"]
     last = ctx.db.scalar("SELECT variant FROM messages WHERE firm_id=? AND channel='form' AND kind='rotation' "
                          "AND status!='blocked' ORDER BY id DESC LIMIT 1", (firm["id"],), None)

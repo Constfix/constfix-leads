@@ -130,10 +130,26 @@ forms:
 
 # Firm types that never / rarely hire a repairs contractor (agent 8, docs/IDEAS_LEADS_2.md section 4).
 # drop -> checker rejects 'not a firm type that hires contractors (<label>)'; rank_low -> score x factor.
-# A rule fires when name or page matches and 'unless' doesn't. Same as leadbot/checker/firm_types.DEFAULTS;
-# the live bot uses the code defaults until a version bump pushes this file.
+# A rule fires when name, page or domain matches and neither 'unless' (name + pages) nor 'unless_name' (name +
+# headline) does; 'early' drop rules are also checked before the crawl (agent 13: public bodies). Same as
+# leadbot/checker/firm_types.DEFAULTS; the live bot uses the code defaults until a version bump pushes this file.
 firm_types:
   drop:
+  - key: public_body
+    label: council / NHS / police / public body (buys through public procurement)
+    early: true
+    name: '\b(?:council|nhs|police|fire and rescue(?: service)?|borough of|royal parks)\b'
+    domain: (?:^|\.)royalparks\.org\.uk$|\.(?:gov|nhs|police)\.uk$
+    unless_name: housing (?:association|trust|co-?op(?:erative)?|society)|almshouses?|alms-houses?|schools?|academy|college|care homes?|nursing homes?|hospice|tenants?\b|residents?\b|tenant management
+  - key: public_attraction
+    label: park / garden / museum / visitor attraction
+    name: \b(?:royal parks|museums?|galler(?:y|ies)|zoos?|cathedrals?|botanic(?:al)? gardens?|visitor attractions?|heritage (?:trust|centre|site|attraction)s?|parks? (?:trust|foundation|charity|conservancy)|gardens?
+      trust|(?:country|theme|wildlife|safari) park)\b
+    page: \b(?:plan your visit|visitor information|visitor centre|(?:buy|book) (?:your )?tickets|admission (?:prices|charges|tickets)|(?:park|garden|museum|gallery|zoo|cathedral|palace|castle|exhibition)s?\W+(?:\w+\W+){0,4}?opening
+      (?:times|hours)|opening (?:times|hours)\W+(?:\w+\W+){0,4}?(?:park|garden|museum|gallery|zoo|cathedral|palace|castle|exhibition)s?)\b
+    unless: lettings?|to let\b|letting agent|property management|block management|estate management|managing agents?|leasehold management|residential management|landlords?\b|tenants?\b|service charges?|rtm\b|rmc\b|maintenance
+      requests?|report a repair
+    unless_name: housing (?:association|trust|co-?op(?:erative)?|society)|almshouses?|alms-houses?|schools?|academy|college|care homes?|nursing homes?|hospice|tenants?\b|residents?\b|tenant management
   - key: sales_only
     label: sales-only estate agent
     page: \b(?:homes? for sale|properties for sale|sell your (?:home|property)|free (?:sales )?valuation|estate agents? (?:selling|sales))\b

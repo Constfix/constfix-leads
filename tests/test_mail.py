@@ -73,8 +73,9 @@ class FakeIMAP:
                       b'(\\HasNoChildren \\Sent) "/" "[Gmail]/Sent Mail"']
 
     def status(self, mbox, what):
-        box = FakeIMAP.store[self.acct]["INBOX"]
-        return "OK", [f'"INBOX" (UIDNEXT {max([u for u, _ in box] or [0]) + 1} UIDVALIDITY 7)'.encode()]
+        name = mbox.strip('"')
+        box = FakeIMAP.store[self.acct].get(name, [])
+        return "OK", [f'"{name}" (UIDNEXT {max([u for u, _ in box] or [0]) + 1} UIDVALIDITY 7)'.encode()]
 
     def select(self, mbox, readonly=False):
         assert readonly, "mailboxes must be opened read-only"
