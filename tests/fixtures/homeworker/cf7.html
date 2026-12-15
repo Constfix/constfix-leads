@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Contact us - Acme Block Management</title>
+<style>body{font-family:sans-serif;margin:0} .spacer{height:1200px;background:#eef} form{position:static;width:600px;margin:20px}
+label{display:block;margin-top:8px} .honeypot-field{position:absolute;left:-9999px;top:0}
+.g-recaptcha{position:absolute;left:280px;top:1680px;width:304px;height:78px;border:1px solid #999;background:#f9f9f9}
+#fakebox{position:absolute;left:20px;top:24px;width:28px;height:28px;border:2px solid #555;background:#fff;cursor:pointer}
+#fakebox.ok{background:#2a2}
+.after{height:400px}</style></head><body>
+<h1>Contact us</h1><div class="spacer">Top of page</div>
+<div class="wpcf7"><h2>Send us a message</h2>
+<form class="wpcf7-form" id="contact" action="/cf7-feedback" method="post" novalidate>
+ <label>Your Name* <input name="your-name" required></label>
+ <label>Email* <input type="email" name="your-email" required></label>
+ <label>Phone <input type="tel" name="your-tel"></label>
+ <label>Company <input name="company"></label>
+ <label>I am <select name="iam" required><option value="">Please select</option><option>A resident reporting an issue</option><option>Looking for a managing agent</option><option>Something else</option></select></label>
+ <div class="honeypot-field"><label>Leave this blank <input name="website-hp" tabindex="-1"></label></div>
+ <label>Your message* <textarea name="your-message" required></textarea></label>
+ <label><input type="checkbox" name="news" value="1"> Send me your newsletter and special offers</label>
+ <label><input type="checkbox" name="privacy" value="1" required> I agree to the privacy policy *</label>
+ <div class="g-recaptcha" data-sitekey="test-key"><div id="fakebox" title="I'm not a robot"></div>
+   <textarea name="g-recaptcha-response" class="g-recaptcha-response" style="display:none"></textarea></div>
+ <a id="terms" href="/terms.html" style="position:absolute;left:300px;top:1761px;font-size:12px;line-height:12px">Terms</a>
+ <div style="height:120px"></div>
+ <button type="submit">Send</button>
+ <div class="wpcf7-response-output"></div>
+</form></div><div class="after"></div>
+<script>
+ document.getElementById('fakebox').addEventListener('click', e => {
+   if (!e.isTrusted) return;                       // only real input (Ray's relayed tap), never a script click
+   document.querySelector('[name=g-recaptcha-response]').value = 'tok_' + 'x'.repeat(40);
+   e.target.classList.add('ok'); });
+ document.getElementById('contact').addEventListener('submit', async e => {
+   e.preventDefault(); const f = e.target;
+   const r = await fetch('/cf7-feedback', {method: 'POST', body: new URLSearchParams(new FormData(f))});
+   const j = await r.json();
+   if (j.status === 'mail_sent') { f.classList.add('sent'); f.querySelector('.wpcf7-response-output').textContent = 'Thank you for your message. It has been sent.';
+     f.dispatchEvent(new CustomEvent('wpcf7mailsent', {bubbles: true})); }
+   else { f.classList.add('spam'); f.querySelector('.wpcf7-response-output').textContent = 'There was an error trying to send your message.';
+     f.dispatchEvent(new CustomEvent('wpcf7spam', {bubbles: true})); }
+ });
+</script></body></html>

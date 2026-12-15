@@ -3,3 +3,4 @@ data/run/
 __pycache__/
 *.pyc
 .pytest_cache/
+homeworker/.venv/
