@@ -857,6 +857,11 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
                        **({"buttons": buttons} if buttons else {}))
     ctx.db.execute("UPDATE replies SET alerted_at=?, draft_ref=? WHERE id=?",
                    (utc_str(now_uk(ctx)), str(draft) if draft else None, rid))
+    try:            # IMP2c: documents + a suggested answer for Ray to forward himself (never sent to the lead)
+        from .reply_kit import offer as _reply_kit
+        _reply_kit(ctx, firm_id, cat, clean, who)
+    except Exception as e:
+        ctx.db.log_event("reply_kit_error", firm_id, data={"error": type(e).__name__})
 
 
 def confirm_form_by_email(ctx, firm, orig, from_addr: str, subject: str, kind: str) -> int | None:
