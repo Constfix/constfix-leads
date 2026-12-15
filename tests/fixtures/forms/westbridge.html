@@ -1,0 +1,32 @@
+<!doctype html><html><head><title>Westbridge Block Management</title></head><body>
+<h1 id="hero"></h1>
+<div class="card"><form id="f" action="/submit" method="post">
+  <p>I am...</p>
+  <div class="who">
+    <button type="button" data-who="agent">Looking for a managing agent</button>
+    <button type="button" data-who="resident">A resident reporting an issue</button>
+    <button type="button" data-who="other">Something else</button>
+  </div>
+  <input type="hidden" name="who" id="who" value="">
+  <p><label for="n">Name *</label><input id="n" name="name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="email" required></p>
+  <div id="res"><p><label for="b">Building name or address *</label><input id="b" name="building"></p>
+       <p><label for="fl">Your flat number *</label><input id="fl" name="flat"></p></div>
+  <p><label for="m" id="ml">How can we help? *</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send report</button>
+</form></div>
+<footer><a href="/westbridge.html?type=re">Residents: report an issue</a> · <a href="/westbridge.html">Contact</a></footer>
+<script>
+// Westbridge (15 Dec): ?type=re opens the residents' version (repair report); 'I am...' buttons switch the form
+const q = new URLSearchParams(location.search);
+const resident = q.get('type') === 're';
+document.getElementById('hero').textContent = resident && q.get('hero') !== 'plain' ? 'Report an issue with your building' : 'Contact us';
+const set = w => { document.getElementById('who').value = w;
+  document.querySelectorAll('[data-who]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.who === w ? 'true' : 'false');
+                                                         b.classList.toggle('active', b.dataset.who === w); });
+  const res = document.getElementById('res'), on = w === 'resident';
+  res.style.display = on ? '' : 'none'; res.querySelectorAll('input').forEach(i => i.required = on);
+  document.getElementById('ml').textContent = on ? 'What needs attention, and where is it? *' : 'How can we help? *'; };
+document.querySelectorAll('[data-who]').forEach(b => b.addEventListener('click', () => set(b.dataset.who)));
+set(resident ? 'resident' : '');
+</script></body></html>

@@ -1,0 +1,606 @@
+"""Did the form really reach them? Hard evidence per form send, and proof pictures Ray can read on a phone.
+
+Evidence, best first (messages.proof_level):
+  email       - their system emailed us back (auto-reply / out-of-office / a real reply) within 72 h (replies.py)
+  server      - the site's server or form plugin said it was accepted: Contact Form 7 'mail_sent', Elementor /
+                WPForms / Ninja Forms {success: true}, HubSpot / Formspree / Wix / Squarespace 2xx, any JSON
+                {success|ok: true}; or a form builder's own confirmation box (it only shows on the server's yes)
+  page        - new thank-you wording next to the form (or a thank-you page after a redirect)
+  unconfirmed - only weak signs: the form emptied, we left the page, it disappeared, or the server took the POST
+                (HTTP 200) without saying more. Counts and rotates like a send, but may not have arrived.
+  failed      - the site said no (CF7 spam / mail_failed / validation_failed, {success: false}, HTTP 4xx/5xx...)
+
+Network evidence comes from the responses the browser saw after the click (all frames). Only a short summary is
+kept (endpoint kind, HTTP status, parsed status). Request bodies (our message) and cookies are never stored.
+"""
+from __future__ import annotations
+
+import json
+import re
+import time
+from pathlib import Path
+from urllib.parse import parse_qs, unquote_plus, urlparse
+
+from ..proof_words import ICON, LEVELS, RANK, caption, level_of  # noqa: F401  (one place for Ray's words)
+
+# 'thank you' and friends count wherever they newly appear on the page; the weak words only next to the form
+STRONG = re.compile(r"thank\s*(?:you|s)\b|has\s+been\s+(?:sent|received|submitted)|was\s+(?:sent|received)|"
+                    r"message\s+sent|be\s+in\s+touch|get\s+back\s+to\s+you|we(?:'ve|\s+have)\s+received|"
+                    r"received\s+your", re.I)
+WEAK = re.compile(r"\breceived\b|successful(?:ly)?|\bsuccess\b|\bsubmitted\b|\bsent\b", re.I)
+ERROR = re.compile(r"\berror\b|\binvalid\b|is\s+required|required\s+field|please\s+(?:fill|complete|enter|check|correct)|"
+                   r"failed\s+to\s+send|could\s+not\s+be\s+sent|couldn't\s+be\s+sent|was\s+a\s+problem|try\s+again", re.I)
+
+# cookie / consent banners: their text never counts, and they are hidden for the proof picture
+CONSENT_SEL = ", ".join((
+    "[id*='cookie' i]", "[class*='cookie' i]", "[id*='consent' i]", "[class*='consent' i]", "[id*='gdpr' i]",
+    "[class*='gdpr' i]", "#onetrust-banner-sdk", "#onetrust-consent-sdk", "#CybotCookiebotDialog", "[id^='cmplz-']",
+    "[class*='cmplz-cookiebanner' i]", ".cky-consent-container", ".cc-window", "#cookie-law-info-bar", "#moove_gdpr_cookie_info_bar",
+    "[aria-label*='cookie' i]", "[class*='iubenda' i]", "#usercentrics-root", "[class*='osano' i]", "[id*='didomi' i]",
+    "[class*='termly' i]", "#truste-consent-track", "[class*='qc-cmp' i]", "[id*='borlabs' i]"))
+
+# ---------------------------------------------------------------- the network side
+# hosts/paths that are never the form: analytics, ads, chat, consent tools, CAPTCHA scripts, WordPress noise
+NOT_FORM = re.compile(
+    r"google-analytics|googletagmanager|doubleclick|googlesyndication|googleadservices|google\.[a-z.]+/(?:pagead|ccm|"
+    r"g/collect|ads)|facebook\.(?:com|net)|fbcdn|connect\.facebook|hotjar|clarity\.ms|segment\.(?:io|com)|mixpanel|"
+    r"sentry|newrelic|nr-data|cloudflareinsights|/cdn-cgi/(?:rum|challenge)|stats\.wp\.com|pixel|bat\.bing|"
+    r"linkedin\.com/(?:px|li)|snap\.licdn|matomo|piwik|plausible|fullstory|heapanalytics|intercom|tawk\.to|livechat|"
+    r"zendesk|zopim|crisp\.chat|drift\.com|tiktok|pinterest|twitter\.com/i|analytics|cookie|consent|onetrust|cookiebot|"
+    r"usercentrics|recaptcha|hcaptcha|turnstile|gstatic|/collect\b|/track(?:ing)?\b|/beacon\b|/log(?:s|ging)?\b|"
+    r"/events?\b|/metrics\b|/rum\b|heartbeat|wc-ajax=get_refreshed_fragments|wp-json/wp/v2|/wp-cron\.php", re.I)
+# third-party form services (other hosts are ignored unless they are one of these)
+FORM_HOSTS = re.compile(r"hsforms\.(?:com|net)|hubspot\.com|hubapi\.com|formspree\.io|jotform\.com|wix(?:apps|site)?\.|"
+                        r"docs\.google\.com|forms\.office\.com|forms\.microsoft\.com|"
+                        r"squarespace\.com|netlify|typeform\.com|zoho(?:public)?\.|forms\.zoho|123formbuilder|"
+                        r"cognitoforms|formstack|paperform|tally\.so|basin\.|getform\.io|formsubmit\.co|formcarry|"
+                        r"web3forms|staticforms|kwesforms|formbold", re.I)
+AJAX_FORM_ACTION = re.compile(r"form|submit|send|contact|enquir|inquir|entr(?:y|ies)|message|lead", re.I)
+KNOWN_AJAX = {"elementor_pro_forms_send_form": "Elementor", "wpforms_submit": "WPForms", "nf_ajax_submit": "Ninja Forms",
+              "frm_entries_create": "Formidable", "fluentform_submit": "Fluent Forms",
+              "forminator_submit_form_custom-forms": "Forminator", "happyforms_message": "HappyForms",
+              "everest_forms_ajax_form_submission": "Everest Forms", "wpcf7_submit": "Contact Form 7"}
+CF7_PATH = re.compile(r"contact-form-7/v\d+/contact-forms/\d+/feedback", re.I)
+GF_PATH = re.compile(r"/gf/v2/forms/\d+/submissions", re.I)
+CF7_REJECT = {"spam": "the site's spam filter rejected it",
+              "mail_failed": "the site's own email is broken – they never got it",
+              "validation_failed": "the site said a field was wrong",
+              "acceptance_missing": "a required tick box wasn't ticked",
+              "aborted": "the site stopped it"}
+SECOND_LEVEL = {"co", "org", "ac", "gov", "ltd", "plc", "net", "me", "sch", "nhs", "police", "com"}
+
+
+def base_domain(host: str) -> str:
+    parts = (host or "").lower().removeprefix("www.").split(".")
+    if len(parts) >= 3 and parts[-2] in SECOND_LEVEL and len(parts[-1]) == 2:
+        return ".".join(parts[-3:])
+    return ".".join(parts[-2:])
+
+
+def _short(s, n: int = 60) -> str:
+    return " ".join(str(s or "").split())[:n]
+
+
+def _msg_of(d) -> str:
+    """A short human message out of a JSON error answer."""
+    if isinstance(d, dict):
+        for k in ("message", "msg", "error", "errors", "data", "detail", "response"):
+            v = d.get(k)
+            if isinstance(v, str) and v.strip():
+                return re.sub(r"<[^>]+>", " ", v)
+            if isinstance(v, (dict, list)) and v:
+                m = _msg_of(v)
+                if m:
+                    return m
+    if isinstance(d, list):
+        for x in d:
+            m = _msg_of(x) if isinstance(x, (dict, list)) else (x if isinstance(x, str) else "")
+            if m:
+                return m
+    return ""
+
+
+def _json(body: str | None):
+    if not body:
+        return None
+    s = body.strip()
+    if not s or s[0] not in "{[":
+        return None
+    try:
+        return json.loads(s[:200_000])
+    except ValueError:
+        return None
+
+
+def _ajax_action(post_data: str | None) -> str:
+    """The admin-ajax 'action' name only (the rest of the request - our message - is never kept)."""
+    if not post_data:
+        return ""
+    m = re.search(r"(?:^|&)action=([\w-]{1,80})", post_data) or \
+        re.search(r'name="action"\r?\n\r?\n([\w-]{1,80})', post_data)
+    return m.group(1) if m else ""
+
+
+def _no_echo(m: str, echo: str) -> str:
+    """A site's message that repeats what we typed (our message, name...) is dropped: request bodies are never kept."""
+    if not m or not echo:
+        return m
+    low = " ".join(echo.lower().split())
+    probe = " ".join(m.lower().split())
+    return "" if (probe[:25] in low or any(w in low for w in re.findall(r"\S{12,}", probe))) else m
+
+
+def classify_response(url: str, method: str, status: int, ctype: str, body: str | None, *, action: str = "",
+                      page_host: str = "", rtype: str = "xhr", location: str = "", echo: str = "") -> dict | None:
+    """One response seen after the click -> {kind, verdict: accept|reject|posted, strong: bool, note} or None when it
+    is not the form (analytics, a GET, another site). 'strong' rejects come from a recognised form endpoint and
+    override anything the page shows; weak ones (a bare HTTP error) only count when nothing else says 'sent'."""
+    if (method or "").upper() not in ("POST", "PUT", "PATCH"):
+        return None
+    p = urlparse(url)
+    host = (p.hostname or "").lower()
+    if NOT_FORM.search(host + p.path + "?" + p.query):
+        return None
+    same = bool(page_host) and base_domain(host) == base_domain(page_host)
+    if not same and not FORM_HOSTS.search(host):
+        return None
+    full = p.path + "?" + p.query
+    d = _json(body) if ("json" in (ctype or "") or (body or "").lstrip()[:1] in ("{", "[")) else None
+    http_bad = status >= 400
+
+    def out(kind, verdict, note, strong=False):
+        return {"kind": kind, "verdict": verdict, "strong": strong, "status": status, "note": _short(note, 90)}
+
+    def said(x) -> str:                       # the site's own words from a JSON answer, never an echo of ours
+        return _no_echo(_short(_msg_of(x), 60), echo)
+
+    if CF7_PATH.search(full) or "contact-form-7" in full and "feedback" in full:
+        st = str((d or {}).get("status") or "") if isinstance(d, dict) else ""
+        if st == "mail_sent":
+            return out("cf7", "accept", "Contact Form 7: mail_sent")
+        if st in CF7_REJECT:
+            return out("cf7", "reject", f"{CF7_REJECT[st]} (Contact Form 7: {st})", True)
+        if http_bad:
+            return out("cf7", "reject", f"the site's server refused it (Contact Form 7, HTTP {status})", True)
+        return out("cf7", "posted", f"Contact Form 7: HTTP {status} {st or 'no status'}")
+    if p.path.endswith("admin-ajax.php") or "wc-ajax=" in p.query:
+        if not action or not AJAX_FORM_ACTION.search(action):
+            return None                                    # some other WordPress call
+        name = KNOWN_AJAX.get(action, "WordPress form")
+        if isinstance(d, dict):
+            if d.get("success") is True:
+                return out("ajax", "accept", f"{name}: success")
+            if d.get("success") is False:
+                m = said(d.get("data")) or said(d)
+                return out("ajax", "reject", f"the site said no ({name}" + (f": '{m}')" if m else ")"), True)
+            errs = d.get("errors")
+            if name == "Ninja Forms" and "errors" in d:
+                if errs:
+                    return out("ajax", "reject", f"the site said no (Ninja Forms: '{said(errs)}')", True)
+                return out("ajax", "accept", "Ninja Forms: accepted")
+            if errs:
+                return out("ajax", "reject", f"the site said no ({name}: '{said(errs)}')", True)
+        if http_bad:
+            return out("ajax", "reject", f"the site's server refused it ({name}, HTTP {status})", True)
+        return out("ajax", "posted", f"{name}: HTTP {status}")
+    if GF_PATH.search(full):
+        if isinstance(d, dict) and d.get("is_valid") is True:
+            return out("gravity", "accept", "Gravity Forms: accepted")
+        if isinstance(d, dict) and d.get("is_valid") is False:
+            return out("gravity", "reject", "the site said a field was wrong (Gravity Forms)", True)
+        return out("gravity", "reject" if http_bad else "posted", f"Gravity Forms: HTTP {status}", http_bad)
+    for rx, name in ((r"hsforms\.|hubspot\.com|hubapi\.com", "HubSpot"), (r"formspree\.io", "Formspree"),
+                     (r"getform\.io|formsubmit\.co|formcarry|web3forms|staticforms|basin\.|kwesforms|formbold", "form service")):
+        if re.search(rx, host):
+            if http_bad or (isinstance(d, dict) and (d.get("ok") is False or d.get("success") is False or d.get("errors"))):
+                m = said(d) if d else ""
+                return out(name.lower(), "reject", f"{name} refused it (HTTP {status}" + (f": '{m}')" if m else ")"), True)
+            return out(name.lower(), "accept", f"{name}: accepted (HTTP {status})")
+    if "/_api/wix-forms/" in p.path or "/_api/form-submission-service/" in p.path or "/_api/forms-submission" in p.path:
+        return out("wix", "reject" if http_bad else "accept", f"Wix forms: HTTP {status}", http_bad)
+    if re.search(r"/api/form/FormSubmission|/api/form-submission", p.path, re.I) or "squarespace.com" in host:
+        return out("squarespace", "reject" if http_bad else "accept", f"Squarespace: HTTP {status}", http_bad)
+    if "jotform.com" in host:
+        return out("jotform", "reject" if http_bad else "posted", f"Jotform: HTTP {status}")
+    if isinstance(d, dict):                                 # any JSON answer that says yes or no
+        st = str(d.get("status") or d.get("result") or "").lower()
+        if d.get("success") is True or d.get("ok") is True or d.get("sent") is True or \
+                st in ("success", "ok", "sent", "mail_sent", "submitted", "received"):
+            return out("json", "accept", f"server said OK (HTTP {status})")
+        if d.get("success") is False or d.get("ok") is False or st in ("error", "fail", "failed", "spam", "invalid") \
+                or d.get("errors") or (d.get("error") not in (None, False, "", 0)):
+            m = said(d)
+            return out("json", "reject", "the site said no" + (f": '{m}'" if m else f" (HTTP {status})"), True)
+    if http_bad:
+        return out("http", "reject", f"the site's server refused it (HTTP {status})")
+    where = f" → {urlparse(location).path or '/'}" if location else ""
+    what = "the page" if rtype == "document" else "the site"
+    return out("http", "posted", f"{what} took the form (HTTP {status}{where})")
+
+
+class NetLog:
+    """Responses the browser saw after the click, in every frame. Armed just before the click."""
+
+    def __init__(self, page):
+        self.page = page
+        self.page_host = urlparse(page.url).hostname or ""
+        self.items: list[dict] = []
+        self._reqs: set[int] = set()
+        self._done: set[int] = set()
+        self._handlers: list = []
+
+    def arm(self) -> "NetLog":
+        def on_request(req):
+            self._reqs.add(id(req))
+
+        def on_response(resp):
+            try:
+                req = resp.request
+                if id(req) in self._reqs:
+                    self.items.append({"resp": resp, "req": req, "read": False, "res": None, "t": time.monotonic()})
+            except Exception:
+                pass
+
+        def on_finished(req):
+            self._done.add(id(req))
+
+        def on_failed(req):
+            try:
+                if id(req) in self._reqs and req.method.upper() in ("POST", "PUT", "PATCH"):
+                    self.items.append({"resp": None, "req": req, "read": True, "res": None,
+                                       "failed": _short(req.failure or "network error", 40)})
+            except Exception:
+                pass
+        for ev, fn in (("request", on_request), ("response", on_response), ("requestfinished", on_finished),
+                       ("requestfailed", on_failed)):
+            try:
+                self.page.on(ev, fn)
+                self._handlers.append((ev, fn))
+            except Exception:
+                pass
+        return self
+
+    def detach(self) -> None:
+        for ev, fn in self._handlers:
+            try:
+                self.page.remove_listener(ev, fn)
+            except Exception:
+                pass
+        self._handlers = []
+
+    def _read(self, it: dict) -> None:
+        resp, req = it["resp"], it["req"]
+        if resp is None:              # the request failed in the browser (blocked, offline, CORS...)
+            u = urlparse(req.url)
+            if NOT_FORM.search((u.hostname or "") + u.path) or not (
+                    base_domain(u.hostname or "") == base_domain(self.page_host) or FORM_HOSTS.search(u.hostname or "")):
+                it["res"] = None
+            else:
+                it["res"] = {"kind": "network", "verdict": "reject", "strong": False, "status": 0,
+                             "note": f"the form's request failed in the browser ({it.get('failed')})"}
+            return
+        try:
+            method, url, rtype = req.method, req.url, req.resource_type
+        except Exception:
+            it["res"] = None
+            return
+        if rtype in ("ping", "image", "stylesheet", "font", "script", "media"):
+            it["res"] = None
+            return
+        try:
+            status = int(resp.status)
+            headers = resp.headers or {}
+        except Exception:
+            it["res"] = None
+            return
+        ctype = (headers.get("content-type") or "").lower()
+        body, action = None, ""
+        u = urlparse(url)
+        if u.path.endswith("admin-ajax.php") or "wc-ajax=" in u.query:
+            try:
+                action = _ajax_action(req.post_data)
+            except Exception:
+                action = ""
+            if not action:                       # action in the URL (?action=...)
+                action = (parse_qs(u.query).get("action") or [""])[0][:80]
+        if method.upper() in ("POST", "PUT", "PATCH") and not (300 <= status < 400) and \
+                ("json" in ctype or "javascript" in ctype or "text/plain" in ctype or ctype == "" or
+                 "contact-form-7" in url or "admin-ajax" in url) and "html" not in ctype:
+            try:
+                n = int(headers.get("content-length") or 0)
+            except ValueError:
+                n = 0
+            if n <= 300_000 and (id(req) in self._done or time.monotonic() - it.get("t", 0) > 3):
+                try:
+                    body = resp.text()[:200_000]
+                except Exception:
+                    body = None
+            elif n <= 300_000:
+                return                           # not finished yet: look again on the next poll
+        try:
+            echo = unquote_plus(req.post_data or "")[:20_000]       # in memory only, to drop echoes of what we typed
+        except Exception:
+            echo = ""
+        it["res"] = classify_response(url, method, status, ctype, body, action=action, page_host=self.page_host,
+                                      rtype=rtype, location=headers.get("location") or "", echo=echo)
+        it["read"] = True
+
+    def evaluate(self) -> dict:
+        """-> {'accepted': [...], 'rejected': [...] (strong), 'weak_rejected': [...], 'posted': [...], 'summary'}"""
+        for it in self.items:
+            if not it["read"]:
+                try:
+                    self._read(it)
+                except Exception:
+                    it["read"], it["res"] = True, None
+        res = [it["res"] for it in self.items if it["res"]]
+        out = {"accepted": [r for r in res if r["verdict"] == "accept"],
+               "rejected": [r for r in res if r["verdict"] == "reject" and r["strong"]],
+               "weak_rejected": [r for r in res if r["verdict"] == "reject" and not r["strong"]],
+               "posted": [r for r in res if r["verdict"] == "posted"]}
+        out["summary"] = summary(res)
+        return out
+
+
+def summary(res: list[dict]) -> str:
+    seen, parts = set(), []
+    for r in res:
+        k = (r["kind"], r["verdict"], r["note"])
+        if k not in seen:
+            seen.add(k)
+            parts.append(r["note"])
+    return "; ".join(parts)[:200]
+
+
+def empty_net() -> dict:
+    return {"accepted": [], "rejected": [], "weak_rejected": [], "posted": [], "summary": ""}
+
+
+# ---------------------------------------------------------------- the page side
+PREP_JS = r"""
+([formIndex]) => {
+  window.__lbAdded = []; window.__lbAddedSet = new Set();
+  const add = e => { if (!e || e.nodeType !== 1 || window.__lbAddedSet.has(e) || window.__lbAdded.length > 400) return;
+                     window.__lbAddedSet.add(e); window.__lbAdded.push(e); };
+  if (window.__lbObs) window.__lbObs.disconnect();
+  window.__lbObs = new MutationObserver(ms => { for (const m of ms) {
+    if (m.type === 'childList') m.addedNodes.forEach(n => add(n.nodeType === 1 ? n : n.parentElement));
+    else if (m.type === 'characterData') add(m.target.parentElement);
+    else if (m.type === 'attributes') { const zone = document.querySelector('[data-lbzone]');
+      if (zone && zone.contains(m.target)) add(m.target); } } });   // shown by a class/style change: near the form only
+  window.__lbObs.observe(document.documentElement, {childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-hidden']});
+  if (formIndex !== null) { const f = document.querySelector('form[data-lbf="' + formIndex + '"]');
+    if (f) { let w = f;
+      for (let k = 0; k < 4; k++) { const p = w.parentElement;
+        if (!p || p === document.body || ((p.innerText || '').length > 4000)) break; w = p; }
+      document.querySelectorAll('[data-lbwrap], [data-lbzone]').forEach(e => {
+        e.removeAttribute('data-lbwrap'); e.removeAttribute('data-lbzone'); });
+      w.setAttribute('data-lbwrap', '1');
+      const z = w.parentElement;            // 'next to the form': the wrapper's parent, unless that is most of the page
+      (z && z !== document.body && (z.innerText || '').length <= 6000 ? z : w).setAttribute('data-lbzone', '1'); } }
+  return true;
+}
+"""
+TEXT_JS = r"""
+([consentSel]) => {
+  const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const txt = el => ((el.innerText || el.textContent || '') + '').replace(/\s+/g, ' ').trim();
+  let consent = []; try { consent = Array.from(document.querySelectorAll(consentSel)); } catch (e) {}
+  consent = consent.filter(e => !consent.some(o => o !== e && o.contains(e)));
+  const inConsent = el => consent.some(c => c.contains(el));
+  let all = document.body ? (document.body.innerText || '') : '';
+  for (const c of consent) { const t = c.innerText || ''; if (t.trim().length > 3) all = all.split(t).join(' '); }
+  const w = document.querySelector('[data-lbwrap]'), z = document.querySelector('[data-lbzone]');
+  const near = [w && vis(w) && !inConsent(w) ? txt(w) : ''];
+  const added = []; let n = 0;
+  for (const e of (window.__lbAdded || [])) {
+    if (n > 4000) break;
+    if (!vis(e) || inConsent(e) || (w && e.contains(w)) || e === document.body) continue;
+    const t = txt(e).slice(0, 400); if (!t) continue;
+    added.push(t); n += t.length;
+    if (z && z.contains(e) && !(w && w.contains(e))) near.push(t);
+  }
+  return {all: all.replace(/\s+/g, ' ').slice(0, 40000), near: near.filter(Boolean).join(' | ').slice(0, 6000),
+          added: added.join(' | ')};
+}
+"""
+MARK_JS = r"""
+([okSel, consentSel, strongSrc, weakSrc, beforeNear, beforeAll]) => {
+  const STRONG = new RegExp(strongSrc, 'i'), WEAK = new RegExp(weakSrc, 'i');
+  const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const txt = el => ((el.innerText || el.textContent || '') + '').replace(/\s+/g, ' ').trim();
+  let consent = []; try { consent = Array.from(document.querySelectorAll(consentSel)); } catch (e) {}
+  const inConsent = el => consent.some(c => c.contains(el));
+  document.querySelectorAll('[data-lbconfirm]').forEach(e => e.removeAttribute('data-lbconfirm'));
+  const ok = el => el && vis(el) && !inConsent(el) && txt(el).length > 2;
+  const smallest = (els, rx, skip) => { let best = null, bl = 1e9;
+    for (const e of els) { if (!ok(e)) continue; const t = txt(e); if (t.length > 400 || !rx.test(t)) continue;
+      if (skip && skip.includes(t)) continue; if (t.length < bl) { best = e; bl = t.length; } }
+    return best; };
+  let pick = null;
+  for (const sel of Object.values(okSel)) { let els = []; try { els = Array.from(document.querySelectorAll(sel)); } catch (e) {}
+    pick = els.find(ok); if (pick) break; }
+  if (!pick) { const o = Array.from(document.querySelectorAll('form.wpcf7-form.sent .wpcf7-response-output, .wpcf7-response-output'));
+    pick = o.find(e => ok(e) && !/error|invalid|fail|problem/i.test(txt(e))) || null; }
+  const added = (window.__lbAdded || []).filter(e => e.isConnected);
+  const inside = el => { const a = [el]; for (const x of el.querySelectorAll('*')) { if (a.length > 3000) break; a.push(x); }
+                         return a; };
+  const w = document.querySelector('[data-lbwrap]'), z = document.querySelector('[data-lbzone]');
+  const pool = [], near = [];
+  for (const a of added) { if (pool.length > 3000) break; const els = inside(a); pool.push(...els);
+                           if (z && z.contains(a)) near.push(...els); }
+  if (w) near.push(...inside(w));
+  if (!pick) pick = smallest(near, STRONG, beforeNear) || smallest(pool, STRONG, beforeNear) ||
+                    smallest(near, WEAK, beforeNear);
+  if (!pick && document.body) pick = smallest(document.body.querySelectorAll('h1,h2,h3,h4,p,div,span,li,strong,section'),
+                                             STRONG, beforeAll);
+  if (!pick) return null;
+  pick.setAttribute('data-lbconfirm', '1');
+  return txt(pick).slice(0, 140);
+}
+"""
+SHOT_JS = r"""
+([consentSel, formIndex]) => {
+  const keepers = Array.from(document.querySelectorAll('[data-lbconfirm], [data-lbwrap], [data-lbframe]'));
+  if (formIndex !== null) { const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (f) keepers.push(f); }
+  const keeps = e => keepers.some(k => e.contains(k));
+  let n = 0;
+  const hide = e => { if (keeps(e)) return; e.setAttribute('data-lbhide', '1'); n++; };
+  try { document.querySelectorAll(consentSel).forEach(hide); } catch (e) {}
+  for (const e of document.querySelectorAll('body *')) {
+    const p = getComputedStyle(e).position;
+    if ((p === 'fixed' || p === 'sticky') && e.getClientRects().length) hide(e);
+  }
+  if (!document.getElementById('lb-shot-css')) { const s = document.createElement('style'); s.id = 'lb-shot-css';
+    s.textContent = '[data-lbhide]{visibility:hidden!important}' +
+      '[data-lbconfirm]{outline:4px solid #e00!important;outline-offset:3px!important}' +
+      'html,body{overflow:auto!important}';
+    (document.head || document.documentElement).appendChild(s); }
+  let t = document.querySelector('[data-lbconfirm]');
+  if (!t && formIndex !== null) t = document.querySelector('form[data-lbf="' + formIndex + '"]');
+  if (!t) t = document.querySelector('[data-lbwrap]');
+  if (t) t.scrollIntoView({block: 'center', inline: 'nearest'});
+  return {hidden: n, target: !!t};
+}
+"""
+
+
+def prepare(page, form: dict) -> None:
+    """Before the click: mark the form's surroundings and start noting what changes on the page."""
+    for fi, fr in enumerate(page.frames):
+        try:
+            fr.evaluate(PREP_JS, [form["index"] if fi == form["frame"] else None])
+        except Exception:
+            continue
+
+
+def texts(page) -> dict:
+    """{'all': page text without cookie banners, 'near': text around our form, 'added': text that appeared since
+    prepare()} over every frame."""
+    out = {"all": [], "near": [], "added": []}
+    for fr in page.frames:
+        try:
+            r = fr.evaluate(TEXT_JS, [CONSENT_SEL])
+        except Exception:
+            continue
+        for k in out:
+            if r.get(k):
+                out[k].append(r[k])
+    return {k: "\n".join(v) for k, v in out.items()}
+
+
+def _count(rx, s: str) -> int:
+    return len(rx.findall(s or ""))
+
+
+def new_success(before: dict, after: dict) -> bool:
+    """New thank-you wording: 'thank you'-type words new anywhere on the page or in what appeared after the click
+    (cookie banners left out); the weak words ('received', 'successfully', 'submitted'...) only when new next to
+    the form."""
+    if _count(STRONG, after.get("all")) > _count(STRONG, before.get("all")):
+        return True
+    if _count(STRONG, (after.get("near") or "") + "\n" + (after.get("added") or "")) > _count(STRONG, before.get("near")):
+        return True
+    return _count(WEAK, after.get("near")) > _count(WEAK, before.get("near"))
+
+
+def new_error(before: dict, after: dict) -> bool:
+    return _count(ERROR, after.get("all")) > _count(ERROR, before.get("all"))
+
+
+def mark_confirmation(page, ok_selectors: dict, before: dict | None = None) -> tuple[int, str] | None:
+    """Find the confirmation on the page (any frame), outline it for the picture. -> (frame index, its words)."""
+    b = before or {}
+    for fi, fr in enumerate(page.frames):
+        try:
+            t = fr.evaluate(MARK_JS, [ok_selectors, CONSENT_SEL, STRONG.pattern, WEAK.pattern,
+                                      (b.get("near") or "")[:4000], (b.get("all") or "")[:40000]])
+        except Exception:
+            continue
+        if t:
+            return fi, t
+    return None
+
+
+def _stage_paths(shots_dir: Path, firm, stage: str) -> tuple[Path, Path]:
+    shots_dir.mkdir(parents=True, exist_ok=True)
+    stem = f"{firm['id']}-{re.sub(r'[^a-z0-9.-]', '_', (firm['domain'] or 'firm').lower())}-{stage}"
+    return shots_dir / f"{stem}-proof.jpg", shots_dir / f"{stem}.png"
+
+
+def full_path_of(crop: str | None) -> str | None:
+    """The full-page picture that sits next to a proof crop ('...-after-proof.jpg' -> '...-after.png')."""
+    if not crop:
+        return None
+    if crop.endswith("-proof.jpg"):
+        full = crop[: -len("-proof.jpg")] + ".png"
+        return full if Path(full).exists() else None
+    return crop
+
+
+def proof_shots(page, shots_dir: Path, firm, stage: str, form: dict | None = None,
+                confirm_frame: int | None = None) -> tuple[str | None, str | None]:
+    """Two pictures: a phone-sized crop (1280x900 JPEG) centred on the confirmation - outlined in red - or on the
+    form, with cookie banners and fixed/sticky overlays hidden (never clicked); and the full page (PNG).
+    -> (crop path, full path); either may be None if the browser couldn't take it."""
+    crop_p, full_p = _stage_paths(shots_dir, firm, stage)
+    f_frame = form["frame"] if form else None
+    f_index = form["index"] if form else None
+    for fi, fr in enumerate(page.frames):            # an iframe that holds the form / confirmation is never hidden
+        if fi and fi in (f_frame, confirm_frame):
+            try:
+                fr.frame_element().evaluate("e => e.setAttribute('data-lbframe', '1')")
+            except Exception:
+                pass
+    order = list(range(len(page.frames)))
+    target = confirm_frame if confirm_frame is not None else f_frame
+    if target is not None and target in order:       # scroll the frame with the target last, so it wins
+        order.remove(target)
+        order.append(target)
+    for fi in order:
+        try:
+            page.frames[fi].evaluate(SHOT_JS, [CONSENT_SEL, f_index if fi == f_frame else None])
+        except Exception:
+            continue
+    if target:                                       # inside an iframe: bring the iframe itself to the middle too
+        try:
+            page.frames[target].frame_element().evaluate("e => e.scrollIntoView({block: 'center'})")
+            page.frames[target].evaluate(
+                "() => { const t = document.querySelector('[data-lbconfirm]') || document.querySelector('[data-lbwrap]');"
+                " if (t) t.scrollIntoView({block: 'center'}); }")
+        except Exception:
+            pass
+    try:
+        page.wait_for_timeout(250)
+    except Exception:
+        pass
+    crop = full = None
+    try:
+        page.screenshot(path=str(crop_p), type="jpeg", quality=75, timeout=10_000)
+        crop = str(crop_p)
+    except Exception:
+        crop = None
+    try:
+        page.screenshot(path=str(full_p), full_page=True, timeout=10_000)
+        full = str(full_p)
+    except Exception:
+        try:
+            page.screenshot(path=str(full_p), timeout=10_000)
+            full = str(full_p)
+        except Exception:
+            full = None
+    return crop or full, full
+
+
+def wait_s(budget_s: float) -> tuple[float, float]:
+    """(main wait, extra grey-zone wait) for a submit budget: 20 s + up to 10 s more before 'unconfirmed'."""
+    main = min(20.0, max(1.0, budget_s - 15))
+    extra = min(10.0, max(0.0, budget_s - 30))
+    return main, extra
+
+
+def now_mono() -> float:
+    return time.monotonic()

@@ -361,18 +361,46 @@ def deliverability(c, limits, now: datetime, dry_run: bool) -> dict:
 
 
 # ------------------------------------------------------------------ forms (Ray: only no-CAPTCHA form leads matter)
-UNCONFIRMED_SQL = ("(m.status='failed' AND (m.blocked_reason LIKE 'no success message%' "
-                   "OR m.blocked_reason LIKE 'result unknown%'))")
+# 'Probably sent' forms are status 'sent' with a 'sent_unconfirmed: ...' reason (report.py's markers, one source).
+from ..proof_words import ICON as PROOF_ICON, caption as proof_caption, level_of as proof_level_of  # noqa: E402
+from ..report import M_UNCONF_SQL  # noqa: E402
+
+from ..proof_words import OLD_UNCONF  # noqa: E402
+
+# probably sent: 'sent' + 'sent_unconfirmed: ...'; builds before 15 Dec wrote 'failed' + 'no success message...'
+UNCONFIRMED_SQL = "((" + M_UNCONF_SQL + ") OR (m.status='failed' AND (" + " OR ".join(
+    f"COALESCE(m.blocked_reason,'') LIKE '{x}%'" for x in OLD_UNCONF) + ")))"
 
 
-def _form_state(status: str, reason: str | None) -> str:
-    if status == "sent":
-        return "sent"
+def _form_state(status: str, reason: str | None, level: str | None = None) -> str:
+    """'sent' (confirmed: site, server or email said so) | 'unconfirmed' (no thank-you) | 'failed' | 'dry run'."""
     if status == "dry_run":
         return "dry run"
-    if status == "failed" and (reason or "").startswith(("no success message", "result unknown")):
+    lv = proof_level_of(status, reason, level)
+    if lv == "unconfirmed":
         return "unconfirmed"
-    return "failed"
+    return "sent" if status == "sent" else "failed"
+
+
+def proof_cols(c, alias: str = "m") -> str:
+    """The proof columns, or NULLs on a database the bot hasn't upgraded yet (the dashboard may start first)."""
+    try:
+        have = {r[1] for r in c.execute("PRAGMA table_info(messages)")}
+    except sqlite3.Error:
+        have = set()
+    cols = ("proof_level", "proof_text", "proof_net", "full_shot_path")
+    return ", ".join(f"{alias}.{x}" if x in have else f"NULL AS {x}" for x in cols)
+
+
+def proof_info(r, data_dir: Path | None) -> dict:
+    """What the Proof button shows: tone (good / warn / bad), one caption line, and whether a full page exists."""
+    keys = r.keys() if hasattr(r, "keys") else r
+    get = (lambda k: r[k] if k in keys else None)
+    lv = proof_level_of(get("status"), get("blocked_reason"), get("proof_level"))
+    tone, cap = proof_caption(lv, get("proof_text"), get("proof_net"), get("blocked_reason"))
+    return {"level": lv, "tone": tone, "caption": cap, "icon": PROOF_ICON.get(lv or "", ""),
+            "legacy": get("proof_level") is None,       # sent before proof levels existed (15 Dec)
+            "full": _shot_ok(get("full_shot_path"), data_dir) and get("full_shot_path") != get("screenshot_path")}
 
 
 def _hm(s: str, default: str) -> tuple[int, int]:
@@ -410,14 +438,18 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
     d = now.date()
     a, b = day_bounds(d)
     target = int(_lim(limits, "forms", "start_per_day", default=250))
+    pc = proof_cols(c)
     if dry_run:
-        rows = c.execute("SELECT m.status, m.blocked_reason, m.created_at AS t FROM messages m WHERE m.channel='form' "
-                         "AND m.status='dry_run' AND m.created_at>=? AND m.created_at<?", (a, b)).fetchall()
+        rows = c.execute(f"SELECT m.status, m.blocked_reason, m.created_at AS t, {pc} FROM messages m "
+                         "WHERE m.channel='form' AND m.status='dry_run' AND m.created_at>=? AND m.created_at<?",
+                         (a, b)).fetchall()
     else:
-        rows = c.execute("SELECT m.status, m.blocked_reason, COALESCE(m.sent_at, m.created_at) AS t FROM messages m "
-                         "WHERE m.channel='form' AND m.status IN ('sent','failed') AND m.sent_at IS NOT NULL "
-                         "AND m.sent_at>=? AND m.sent_at<?", (a, b)).fetchall()
-    cnt = Counter(_form_state(r["status"], r["blocked_reason"]) for r in rows)
+        # sent (incl. probably sent) by sent_at; failed ones have no sent_at, so they are counted by created_at
+        rows = c.execute(f"SELECT m.status, m.blocked_reason, COALESCE(m.sent_at, m.created_at) AS t, {pc} "
+                         "FROM messages m WHERE m.channel='form' AND ((m.status='sent' AND m.sent_at>=? AND m.sent_at<?) "
+                         "OR (m.status='failed' AND m.created_at>=? AND m.created_at<?))", (a, b, a, b)).fetchall()
+    cnt = Counter(_form_state(r["status"], r["blocked_reason"], r["proof_level"]) for r in rows)
+    by_email = sum(1 for r in rows if r["proof_level"] == "email")
     hour_ago = utc_str(now - timedelta(hours=1))
     last_hour = sum(1 for r in rows if (r["t"] or "") >= hour_ago)
     run = Counter()
@@ -446,19 +478,20 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
     else:
         projected, window = done, "closed"
     recent = []
-    status_sql = "('dry_run')" if dry_run else "('sent','failed')"
+    which = "m.status='dry_run'" if dry_run else "(m.status='sent' AND m.sent_at IS NOT NULL) OR m.status='failed'"
     for r in c.execute(
             f"SELECT m.id, m.kind, m.status, m.blocked_reason, m.screenshot_path, COALESCE(m.sent_at, m.created_at) t, "
-            f"f.name, f.domain, f.website FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND "
-            f"m.status IN {status_sql} {'' if dry_run else 'AND m.sent_at IS NOT NULL'} "
-            f"ORDER BY COALESCE(m.sent_at, m.created_at) DESC, m.id DESC LIMIT 20"):
+            f"{pc}, f.name, f.domain, f.website FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' "
+            f"AND ({which}) ORDER BY COALESCE(m.sent_at, m.created_at) DESC, m.id DESC LIMIT 20"):
         site = r["website"] if (r["website"] or "").startswith(("https://", "http://")) else (
             f"https://{r['domain']}/" if r["domain"] else "")
         recent.append({"id": r["id"], "when": uk_time(r["t"]), "firm": r["name"], "site": site,
                        "kind": "rotation" if r["kind"] == "rotation" else "new",
-                       "state": _form_state(r["status"], r["blocked_reason"]),
-                       "proof": _shot_ok(r["screenshot_path"], data_dir)})
-    return {"target": target, "sent": cnt["sent"], "unconfirmed": cnt["unconfirmed"], "failed": cnt["failed"],
+                       "state": _form_state(r["status"], r["blocked_reason"], r["proof_level"]),
+                       "proof": _shot_ok(r["screenshot_path"], data_dir),
+                       **({} if dry_run else proof_info(r, data_dir))})
+    return {"target": target, "sent": cnt["sent"], "confirmed": cnt["sent"], "by_email": by_email,
+            "unconfirmed": cnt["unconfirmed"], "failed": cnt["failed"],
             "dry_run": cnt["dry run"], "done": done, "last_hour": last_hour, "per_hour": per_hour,
             "projected": projected, "window": window, "captcha_skipped": run["skipped_captcha"] + run["queued_captcha"],
             "forms_found": found, "no_captcha_rate": no_captcha_rate, "recent": recent}
@@ -683,19 +716,22 @@ def find_firms(c, limits, now: datetime, dry_run: bool, q: str, data_dir: Path |
         else:
             captcha = "not checked yet"
         flags = [k.replace("_", " ") for k in ("tickbox", "no_solicitation", "resident_repair_form", "careers")
-                 if notes.get(k)]
+                 if notes.get(k)] + ([f"wrong form: {notes['wrong_form']}"] if notes.get("wrong_form") else [])
         msgs = []
         bv = "body_variant" if "body_variant" in _cols(c, "messages") else "NULL AS body_variant"
+        pcm = proof_cols(c, "messages")
         for m in c.execute(f"SELECT id, channel, kind, status, blocked_reason, variant, {bv}, subject, body, "
-                           "screenshot_path, COALESCE(sent_at, created_at) t FROM messages WHERE firm_id=? "
+                           f"screenshot_path, {pcm}, COALESCE(sent_at, created_at) t FROM messages WHERE firm_id=? "
                            "ORDER BY id DESC LIMIT 10", (f["id"],)):
             label = m["body_variant"] or (m["variant"] if m["channel"] == "form" else None)
+            is_form_send = m["channel"] == "form" and m["status"] in ("sent", "failed")
             msgs.append({"id": m["id"], "when": uk_time(m["t"]), "channel": m["channel"], "kind": m["kind"],
-                         "state": _form_state(m["status"], m["blocked_reason"]) if m["channel"] == "form"
-                         else m["status"], "why": (m["blocked_reason"] or "")[:160] if m["status"] in
-                         ("blocked", "failed") else "", "wording": VARIANT_NAMES.get(label, label or ""),
+                         "state": _form_state(m["status"], m["blocked_reason"], m["proof_level"])
+                         if m["channel"] == "form" else m["status"], "why": (m["blocked_reason"] or "")[:160]
+                         if m["status"] in ("blocked", "failed") else "", "wording": VARIANT_NAMES.get(label, label or ""),
                          "subject": m["subject"] or "", "text": (m["body"] or "")[:1500],
-                         "proof": _shot_ok(m["screenshot_path"], data_dir) if m["channel"] == "form" else False})
+                         "proof": _shot_ok(m["screenshot_path"], data_dir) if m["channel"] == "form" else False,
+                         **(proof_info(m, data_dir) if is_form_send else {})})
         hist = [{"when": r["contacted_on"], "channel": r["channel"] or "", "what": (r["source"] or "").split(":")[-1]
                  .replace("_", " ")} for r in c.execute(
             "SELECT contacted_on, channel, source FROM contact_history WHERE domain=? ORDER BY contacted_on DESC "

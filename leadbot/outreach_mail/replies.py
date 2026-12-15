@@ -654,6 +654,8 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
     firm_id = (orig or {}).get("firm_id")
     firm = ctx.db.one("SELECT * FROM firms WHERE id=?", (firm_id,)) if firm_id else None
     kind, why = automated_kind(msg, from_addr, subject, body_text(msg), clean)
+    if kind != "newsletter":
+        confirm_form_by_email(ctx, firm, orig, from_addr, subject, kind or "reply")
     if kind == "ooo":
         _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, subject, clean, "ooo", return_date(clean, today(ctx)), 1)
         out["ooo"] += 1
@@ -720,6 +722,33 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
                        **({"buttons": buttons} if buttons else {}))
     ctx.db.execute("UPDATE replies SET alerted_at=?, draft_ref=? WHERE id=?",
                    (utc_str(now_uk(ctx)), str(draft) if draft else None, rid))
+
+
+def confirm_form_by_email(ctx, firm, orig, from_addr: str, subject: str, kind: str) -> int | None:
+    """Mail back from a firm within 72 h of a form we sent them (their auto-reply, an out-of-office from the inbox
+    the form goes to, or a real reply) proves the form arrived: that form's proof_level becomes 'email' (the best
+    level, agent 2, 15 Dec). From the firm's own domain, or mail already matched to a form (a CRM sending for them).
+    -> the form message id, or None."""
+    try:
+        if firm is None:
+            return None
+        dom = norm_domain(from_addr) or ""
+        if dom != (firm["domain"] or "") and (orig or {}).get("channel") != "form":
+            return None
+        since = utc_str(now_uk(ctx) - timedelta(hours=72))
+        m = ctx.db.one("SELECT id, proof_net FROM messages WHERE firm_id=? AND channel='form' AND status='sent' "
+                       "AND sent_at>=? AND COALESCE(proof_level,'')!='email' ORDER BY sent_at DESC LIMIT 1",
+                       (firm["id"], since))
+        if m is None:
+            return None
+        subj = re.sub(r"['\s]+", " ", subject or "").strip()[:60]
+        net = (f"email: {dom or 'their system'} '{subj}'; " + (m["proof_net"] or ""))[:200]
+        ctx.db.execute("UPDATE messages SET proof_level='email', proof_net=? WHERE id=?", (net, m["id"]))
+        ctx.db.log_event("form_confirmed_email", firm["id"], "reply",
+                         {"message_id": m["id"], "by": kind, "from_domain": dom})
+        return m["id"]
+    except Exception:          # evidence only: never let it stop reply handling
+        return None
 
 
 def cross_off_approved(ctx, firm_id: int, why: str) -> None:

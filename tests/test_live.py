@@ -45,8 +45,8 @@ def test_pulse_line_counts_the_hour(ctx):
     ctx.now = lambda: T15
     hour_of_activity(ctx)
     a, b = datetime(2026, 12, 16, 14, 0, tzinfo=UK), datetime(2026, 12, 16, 15, 0, tzinfo=UK)
-    assert pulse_line(ctx, a, b) == ("⏱ 14:00-15:00: 4 forms sent (1 unconfirmed), 1 emails, 2 replies "
-                                     "(1 interested), 0 problems · today 5/250")
+    assert pulse_line(ctx, a, b) == ("⏱ 14:00-15:00: 4 forms sent (✅ 3 confirmed · 🟡 1 no thank-you · ❌ 0 failed), "
+                                     "1 emails, 2 replies (1 interested), 0 problems · today 5/250 (✅ 4 confirmed)")
     p = pulse_line(ctx, a, b, ["forms sent outside the window = 2"])
     assert p.startswith("⚠️ ⏱ 14:00-15:00") and "1 problem ·" in p and "outside the window = 2" in p
     quiet = datetime(2026, 12, 16, 10, 0, tzinfo=UK), datetime(2026, 12, 16, 11, 0, tzinfo=UK)
@@ -122,7 +122,7 @@ def test_live_command_lists_last_actions(ctx, monkeypatch):
     t = live_text(ctx)
     lines = t.splitlines()
     assert lines[0] == "🔴 Live: last 9"
-    assert lines[1] == "14:40 📝 form → Beta Homes Ltd (rotation) · unconfirmed"
+    assert lines[1] == "14:40 🟡 form → Beta Homes Ltd (rotation) · no thank-you (probably sent)"
     assert "14:30 💬 reply ← Acme Blocks Ltd: interested" in t
     assert "14:30 💬 reply ← Acme Blocks Ltd: autoack (ignored)" in t
     assert "14:20 ✉️ email → Beta Homes Ltd" in t and "13:59 📝 form → Acme Blocks Ltd" in t

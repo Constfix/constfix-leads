@@ -321,7 +321,7 @@ ANALYSE_JS = r"""
   const scripts = Array.from(document.scripts);
   const inline = scripts.filter(s => !s.src).map(s => s.textContent).join('\n');
   return {
-    url: location.href, title: document.title || '',
+    url: location.href, title: document.title || '', h1: txt(document.querySelector('h1')).slice(0, 200),
     text: document.body ? clean(document.body.innerText).slice(0, 30000) : '',
     links: Array.from(document.querySelectorAll('a[href]')).slice(0, 500).map(a => [a.href, txt(a).slice(0, 80)]),
     iframes: Array.from(document.querySelectorAll('iframe')).map(f => f.src || '').filter(Boolean),
@@ -350,7 +350,7 @@ def analyse(page) -> dict:
         info["forms"] += part["forms"]
         for k in ("iframes", "scripts", "cap_nodes", "inline_captcha"):
             info[k] += part[k]
-    return info or {"url": page.url, "title": "", "text": "", "links": [], "iframes": [], "scripts": [],
+    return info or {"url": page.url, "title": "", "h1": "", "text": "", "links": [], "iframes": [], "scripts": [],
                     "cap_nodes": [], "inline_captcha": [], "forms": []}
 
 
@@ -597,3 +597,56 @@ def click_next(page, form_frame: int, form_index: int) -> bool:
     page.wait_for_timeout(800)
     settle(page, 2000)
     return True
+
+
+# ---------------------------------------------------------------- 'I am...' toggle buttons (Westbridge, 15 Dec)
+# Some forms change with a row of buttons ('Looking for a managing agent' / 'A resident reporting an issue' /
+# 'Something else'). We are a supplier: pick 'Something else' / 'Other' / 'Supplier' / 'Business', never a
+# resident / tenant / landlord / buyer / seller one.
+TOGGLE_BAD = (r"\b(?:residents?|tenants?|leaseholders?|landlords?|home\s*owners?|owners?|buyers?|sellers?|vendors?|"
+              r"applicants?)\b|report(?:ing)?\s+(?:a|an)\s+(?:repair|issue|problem|fault|defect)|"
+              r"looking\s+for\s+(?:a\s+)?(?:managing\s+agent|property|home|flat)")
+TOGGLE_GOOD = r"something\s+else|\bother\b|supplier|contractor|\btrades?\b|tradesperson|business|partner|\bgeneral\b"
+TOGGLE_JS = r"""
+([formIndex, badSrc, goodSrc]) => {
+  const BAD = new RegExp(badSrc, 'i'), GOOD = new RegExp(goodSrc, 'i');
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const txt = el => ((el.innerText || el.textContent || el.value || '') + '').replace(/\s+/g, ' ').trim();
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return null;
+  let scope = f;
+  for (let k = 0; k < 2 && scope.parentElement && scope.parentElement !== document.body; k++) scope = scope.parentElement;
+  document.querySelectorAll('[data-lbtoggle]').forEach(e => e.removeAttribute('data-lbtoggle'));
+  const cands = Array.from(scope.querySelectorAll('button, [role=radio], [role=tab], [aria-pressed], a[href^="#"]'))
+    .filter(e => vis(e) && !e.closest('nav, header, footer') &&
+                 !(e.tagName === 'BUTTON' && (e.getAttribute('type') || 'submit').toLowerCase() === 'submit' && e.form))
+    .map(e => ({e, t: txt(e)})).filter(x => x.t && x.t.length <= 50);
+  const bad = cands.filter(x => BAD.test(x.t)), good = cands.filter(x => GOOD.test(x.t) && !BAD.test(x.t));
+  if (!bad.length || !good.length) return null;
+  const on = e => ['aria-pressed', 'aria-selected', 'aria-checked'].some(a => e.getAttribute(a) === 'true') ||
+    /(?:^|\s)(?:active|selected|is-active|is-selected|checked|current|on)(?:\s|$)/i.test(typeof e.className === 'string' ? e.className : '');
+  const already = good.find(x => on(x.e)); if (already) return {already: already.t};
+  let pick = null;
+  for (const rx of [/something\s+else|\bother\b/i, /supplier|contractor|trade|business|partner/i, /general/i]) {
+    pick = good.find(x => rx.test(x.t)); if (pick) break; }
+  pick = pick || good[0];
+  pick.e.setAttribute('data-lbtoggle', '1');
+  return {pick: pick.t, bad: bad.map(x => x.t).slice(0, 3)};
+}
+"""
+
+
+def choose_supplier_toggle(page, form: dict) -> str | None:
+    """Click 'Something else' (or 'Other' / 'Supplier'...) in an 'I am...' row of buttons next to the form, when the
+    row also offers resident / tenant / landlord options. -> the button's words, or None if nothing was clicked."""
+    try:
+        fr = page.frames[form["frame"]]
+        r = fr.evaluate(TOGGLE_JS, [form["index"], TOGGLE_BAD, TOGGLE_GOOD])
+        if not r or not r.get("pick"):
+            return None
+        fr.locator("[data-lbtoggle]").first.click(timeout=5000)
+        page.wait_for_timeout(600)
+        return r["pick"]
+    except Exception:
+        return None
+

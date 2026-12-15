@@ -54,6 +54,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(303, "", headers=[("Location", "/thanks.html")])
         if self.path == "/api/enquiry":
             return self._send(200, json.dumps({"ok": True}), "application/json")
+        if self.path == "/api/silent":                     # took it, says nothing (grey zone)
+            return self._send(200, "", "text/html")
+        if self.path.startswith("/wp-json/contact-form-7/v1/contact-forms/5/feedback"):   # proof.html: CF7 REST
+            st = parse_qs(self.path.split("?", 1)[-1]).get("st", ["mail_sent"])[0]
+            return self._send(200, json.dumps({"status": st, "message": "msg", "into": "#wpcf7-f5"}), "application/json")
+        if self.path.startswith("/wp-admin/admin-ajax.php"):                              # proof.html: Elementor
+            ok = parse_qs(self.path.split("?", 1)[-1]).get("ok", ["1"])[0] == "1"
+            return self._send(200, json.dumps({"success": ok, "data": {"message": "Your submission failed because "
+                                                                                   "of an error." if not ok else "ok"}}),
+                              "application/json")
+        if self.path == "/api/broken":                     # the site's server falls over
+            return self._send(500, "Internal Server Error", "text/html")
         self._send(200, (FIX / "error.html").read_text().replace("<form", "<p class='error'>There was a problem sending "
                                                                   "your message. Please try again.</p><form", 1))
 
