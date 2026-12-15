@@ -467,8 +467,8 @@ function vQuality() {
   const rr = (w.reject_reasons || []).map(x => row(x.reason, x.n)).join("");
   if (rr) h += card("Top reasons firms were turned away", rr);
   const ia = Q.inactive_today || {};
-  if (ia.n) h += card(`Dropped as inactive today: ${+ia.n}`, (ia.top || []).map(x => row(x.reason, x.n)).join("")
-    + `<div class="sub">Dead or forgotten companies (Companies House overdue / strike-off / dormant, placeholder or old websites with no other sign of life) and sites not in English.</div>`);
+  if (ia.n) h += card(`Dropped as inactive or not a fit today: ${+ia.n}`, (ia.top || []).map(x => row(x.reason, x.n)).join("")
+    + `<div class="sub">Dead or forgotten companies (Companies House overdue / strike-off / dormant, placeholder or old websites with no other sign of life), sites not in English, and firms that are really installers, trainers, home-care agencies or financial advisers.</div>`);
   return h;
 }
 

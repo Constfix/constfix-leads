@@ -162,6 +162,13 @@ def _check(ctx, firm, ev: dict) -> dict:
         raise Reject(ftv.reason)
     if ftv.reason:
         ev["firm_type_rank"] = ftv.reason
+    from . import oddities                    # agent 6 (Ray 16 Dec): what the firm IS by its own name / headline
+    odd, odd_why, segment, firm_type = oddities.judge(firm["name"], site.strong, segment, firm_type)
+    if odd == "reject":
+        raise Reject(odd_why)
+    if odd == "relabel":
+        ev["relabel"] = odd_why
+        ev["segment"] = segment
     seg_weight = float((ctx.tunables.get("segments", segment, default={}) or {}).get("weight", 0.5))
     if seg_weight <= 0:
         raise Reject(f"segment '{segment}' is switched off")

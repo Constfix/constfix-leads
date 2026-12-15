@@ -217,7 +217,7 @@ def test_sweep_drops_dead_firms_never_touches_contacted_ones_and_runs_once(ctx, 
     assert A.sweep(ctx, apply=True) is None                              # this version is done
     since = "2000-01-01 00:00:00"
     line = A.report_line(ctx, since)
-    assert line.startswith("🪦 Dropped as inactive today: 1") and "accounts overdue" in line
+    assert line.startswith("🪦 Dropped as inactive or not a fit today: 1") and "accounts overdue" in line
     rep = A.report(ctx)
     assert "Sweep of verified firms nobody has contacted: finished" in rep
 
