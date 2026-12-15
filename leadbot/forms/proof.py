@@ -373,9 +373,10 @@ class NetLog:
                 action = ""
             if not action:                       # action in the URL (?action=...)
                 action = (parse_qs(u.query).get("action") or [""])[0][:80]
-        if method.upper() in ("POST", "PUT", "PATCH") and not (300 <= status < 400) and \
+        refused = method.upper() in ("POST", "PUT", "PATCH") and status >= 400    # INV4: read who refused it, any type
+        if method.upper() in ("POST", "PUT", "PATCH") and not (300 <= status < 400) and (refused or (
                 ("json" in ctype or "javascript" in ctype or "text/plain" in ctype or ctype == "" or
-                 "contact-form-7" in url or "admin-ajax" in url) and "html" not in ctype:
+                 "contact-form-7" in url or "admin-ajax" in url) and "html" not in ctype)):
             try:
                 n = int(headers.get("content-length") or 0)
             except ValueError:
@@ -391,8 +392,18 @@ class NetLog:
             echo = unquote_plus(req.post_data or "")[:20_000]       # in memory only, to drop echoes of what we typed
         except Exception:
             echo = ""
-        it["res"] = classify_response(url, method, status, ctype, body, action=action, page_host=self.page_host,
+        it["res"] = classify_response(url, method, status, ctype, (body or "")[:200_000] if not refused or "html" not in ctype
+                                      else None, action=action, page_host=self.page_host,
                                       rtype=rtype, location=headers.get("location") or "", echo=echo)
+        if refused and it["res"] and it["res"].get("verdict") == "reject":
+            try:                                  # INV4 blockinfo: who refused it and why (redacted, <=160 chars)
+                from . import blockinfo
+                bi = blockinfo.describe(status, headers, (body or "")[:20_000], echo)
+                it["res"]["cls"] = bi.get("cls")
+                if bi.get("note") and bi.get("cls") != "unknown":
+                    it["res"]["note"] = _short(bi["note"], 90)
+            except Exception:
+                pass
         it["read"] = True
 
     def evaluate(self) -> dict:
@@ -435,6 +446,14 @@ def http_case(net: dict) -> tuple[str, int, str] | None:
     if net.get("accepted"):
         return None
     items = list(net.get("rejected") or []) + list(net.get("weak_rejected") or [])
+    for r in items:                           # INV4 blockinfo classes first, where the answer said who it was
+        cls, st, code = r.get("cls"), int(r.get("status") or 0), r.get("code") or ""
+        if cls == "site_config" and NONCE.search(code):
+            return "stale", st, code
+        if cls in ("bot_block", "server_rule", "waf_rule"):
+            return "firewall", st, code
+        if cls == "site_error" and st >= 500:
+            return "server_error", st, ""
     for r in items:
         st, code = int(r.get("status") or 0), r.get("code") or ""
         if st in (401, 403, 419) and NONCE.search(code) or st == 419:

@@ -448,7 +448,7 @@ function vForms() {
   h += card(dry ? "No-CAPTCHA forms today (dry run: filled, not sent)" : "No-CAPTCHA forms today",
     `<div class="big">${F.done} <span class="sub">of ${F.target}</span></div>
      <div class="bar" style="margin:8px 0;height:14px"><i class="sent" style="width:${w(dry ? F.dry_run : F.sent)}%"></i><i class="unconfirmed" style="width:${w(F.unconfirmed)}%"></i><i class="failed" style="width:${w(F.failed)}%"></i></div>
-     <div class="sub">${dry ? `■ ${F.dry_run} filled` : `✅ ${F.sent} confirmed${F.by_email ? ` (✉️ ${F.by_email} by email)` : ""}`} · 🟡 ${F.unconfirmed} no thank-you · ❌ ${F.failed} failed</div>
+     <div class="sub">${dry ? `■ ${F.dry_run} filled` : `✅ ${F.sent} confirmed${F.by_email ? ` (✉️ ${F.by_email} by email)` : ""}`} · 🟡 ${F.unconfirmed} no thank-you · ❌ ${F.failed} failed (bot's side)${F.failed_theirs ? ` · ↪ ${F.failed_theirs} their side (broken form / firewall / human check: your list or CAPTCHA queue)` : ""}</div>
      ${dry ? "" : `<div class="sub">Confirmed = their site, its server or an email said it arrived. No thank-you = probably sent, not proven.</div>`}`);
   h += `<div class="grid">` + card("Per hour", `<div class="big">${F.per_hour}</div><div class="sub">${F.last_hour} in the last hour</div>`)
      + card("By 17:30", `<div class="big">${F.projected == null ? "–" : F.projected}</div><div class="sub">window ${esc(F.window)}</div>`) + `</div>`;

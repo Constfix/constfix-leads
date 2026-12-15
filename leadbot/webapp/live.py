@@ -110,8 +110,10 @@ def counters(conn, limits: dict, now: datetime, dry_run: bool) -> dict:
         old = conn.execute(f"SELECT COUNT(*) FROM messages WHERE status='failed' AND sent_at>=? AND channel='form' "
                            f"AND ({OLD_UNCONF_SQL})", (a,)).fetchone()[0]      # older builds' 'probably sent'
         forms, unconfirmed = forms + old, unconfirmed + old
-        failed = conn.execute("SELECT COUNT(*) FROM messages WHERE status='failed' AND channel='form' AND "
-                              f"created_at>=? AND NOT ({OLD_UNCONF_SQL})", (a,)).fetchone()[0]
+        from leadbot.proof_words import side as _side          # Ray: red = only what the bot got wrong
+        reasons = [x[0] for x in conn.execute("SELECT blocked_reason FROM messages WHERE status='failed' AND channel='form' "
+                                              f"AND created_at>=? AND NOT ({OLD_UNCONF_SQL})", (a,)).fetchall()]
+        failed = sum(1 for x in reasons if _side(x) == "ours")
         emails = conn.execute("SELECT COUNT(*) FROM messages WHERE status='sent' AND sent_at>=? AND channel='email' "
                               "AND kind IN ('first','followup','rotation','prospect')", (a,)).fetchone()[0]
     per_wd = _lim(limits, "email", "sales_mailbox", "per_weekday", default={}) or {}

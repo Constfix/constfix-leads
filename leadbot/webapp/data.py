@@ -490,8 +490,12 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
                        "state": _form_state(r["status"], r["blocked_reason"], r["proof_level"]),
                        "proof": _shot_ok(r["screenshot_path"], data_dir),
                        **({} if dry_run else proof_info(r, data_dir))})
+    from leadbot.proof_words import side as _side
+    theirs = sum(1 for r in rows if _form_state(r["status"], r["blocked_reason"], r["proof_level"]) == "failed"
+                 and _side(r["blocked_reason"]) == "theirs")
     return {"target": target, "sent": cnt["sent"], "confirmed": cnt["sent"], "by_email": by_email,
-            "unconfirmed": cnt["unconfirmed"], "failed": cnt["failed"],
+            "unconfirmed": cnt["unconfirmed"], "failed": cnt["failed"] - theirs, "failed_theirs": theirs,
+            "failed_all": cnt["failed"],
             "dry_run": cnt["dry run"], "done": done, "last_hour": last_hour, "per_hour": per_hour,
             "projected": projected, "window": window, "captcha_skipped": run["skipped_captcha"] + run["queued_captcha"],
             "forms_found": found, "no_captcha_rate": no_captcha_rate, "recent": recent}

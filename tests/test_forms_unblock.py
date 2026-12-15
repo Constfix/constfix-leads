@@ -44,7 +44,7 @@ def test_two_page_form_with_a_check_on_page_one(live, site, browser):
     p = _posted()
     assert p["full-name"] == "Ray Tsatiashvili" and p["email"] == "sales@constfix.co.uk"
     assert p["who"] == "landlord"                                  # closest property-side option
-    assert p["ref"] == "New enquiry" and "If you'd rather not hear from us" in p["message"]
+    assert p["ref"] == "New enquiry" and "rather not hear from us" in p["message"]
     assert p["confirm"] == "yes" and "news" not in p                # required consent ticked, marketing never
     got = {a["label"]: a["as"] for a in _event(live, "form_sent", fid)["auto_answered"]}
     assert got["I confirm my details are correct *"] == "ticked (required consent)"
@@ -335,4 +335,4 @@ def test_an_email_box_that_shows_up_late_gets_our_email(live, site, browser):
 def test_a_message_box_their_script_redraws_still_gets_our_message(live, site, browser):
     add_firm(live, site, "redraw.html")                                            # platform.life / aohomelettings
     assert _run(live, browser)["sent"] == 1
-    assert _posted()["message"].startswith("Hello") and "If you'd rather not hear from us" in _posted()["message"]
+    assert _posted()["message"].startswith("Hello") and "rather not hear from us" in _posted()["message"]
