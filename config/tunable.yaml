@@ -1,5 +1,7 @@
 # TUNABLE SETTINGS. The brain may change these (within config/limits.yaml).
 # The live copy is kept in the database (table `tunables`); this file is only the starting point.
+# Raise `version` to push a new starting point to the live bot (replaces the brain's copy).
+version: 2
 
 segments:
   core:
@@ -39,7 +41,7 @@ sources:      # relative effort per source; brain shifts these
   companies_house: 1.0
   places: 1.0
   brave: 1.0
-  directories: 0.8
+  directories: 0      # off: TPI and Propertymark load results with JavaScript; TPO/PRS/020 searches not reachable (checked 15 Dec)
   case_studies: 0.3
   hunter: 0.5
 

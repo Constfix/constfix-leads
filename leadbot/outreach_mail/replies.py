@@ -1,0 +1,533 @@
+"""poll_replies / send_draft_reply: read replies over IMAP (read-only), classify, act, alert Ray, draft answers.
+
+- INBOX of sales@ and every outreach mailbox, opened read-only (EXAMINE + BODY.PEEK): nothing is marked read,
+  moved or deleted. Only messages that arrived after the bot first looked are handled (tracked by UID + Message-ID).
+- sales@ is Ray's own inbox: only replies to the bot's own messages (In-Reply-To/References = our Message-IDs, or
+  from an address/domain the bot emailed) are touched; bounces only if they quote one of our Message-IDs.
+- bounce: hard -> address dead + bounce counted for the sending mailbox; spam-block (5.7.x blocked/spam) ->
+  spam_blocks (stops the mailbox). out-of-office -> return date noted (follow-up waits). stop -> permanent DNC + ONE
+  apology (template F) from the same mailbox in the same thread. complaint -> DNC + alert Ray + complaint counted
+  (or leadbot.forms.on_complaint if the last touch was a form); no reply is sent. Everything else -> instant alert
+  with buttons and a draft (templates A-E) saved in sales@ Drafts, never stating anything only Ray knows.
+- Runs while paused too (opt-outs must always be honoured); apologies wait until the pause ends.
+"""
+from __future__ import annotations
+
+import email
+import html
+import imaplib
+import json
+import re
+import time
+from datetime import date, timedelta
+from email import policy
+from email.utils import parseaddr
+
+from leadbot.db import norm_domain
+from leadbot.facts import SIGN_OFF, SIGNATURE, check_text
+
+from .caps import record_bounce, record_complaint
+from .common import (COLD_KINDS, FREEMAIL, STATUS_RE, all_mailboxes, alert_once, build_email, bump, find_folder,
+                     imap_close, imap_fetch, imap_open, imap_search, is_spam_block, now_uk, sentlike, smtp_send,
+                     today, utc_str)
+from .writer import clean_first, greeting, write_message
+
+LEAD_CATS = ("interested", "job", "price", "certs", "call", "keep_on_file", "question", "other")
+COMPLAINT_RE = re.compile(r"\bspam\b|\btout(?:ing)?\b|\breport(?:ed|ing)? (?:you|this|it)\b|data protection|"
+                          r"information commissioner|\bhow did you get\b|\bwhere did you get\b|\bunsolicited\b|\bharass",
+                          re.I)
+COMPLAINT_CS = re.compile(r"\bGDPR\b|\bICO\b")
+STOP_RE = re.compile(r"\bno,? thanks?\b|\bno thank you\b|\bunsubscribe\b|\bremove (?:me|us|our|my)\b|"
+                     r"\btake (?:me|us) off\b|\bnot interested\b|\bdo not (?:contact|e-?mail)\b|"
+                     r"\bdon'?t (?:contact|e-?mail)\b|\bstop (?:e-?mailing|contacting|sending|messaging)\b|"
+                     r"^\s*stop\W*$|\bopt(?:ed)?[ -]?out\b", re.I | re.M)
+RULES = [
+    ("job", r"\b(?:leak(?:s|ing)?|burst|blocked drain|no (?:hot water|heating|power)|attend|come (?:out|and)|"
+            r"have a look|quote for|flat \d+|address is|purchase order|works? order|job)\b"),
+    ("price", r"\b(?:prices?|pricing|rates?|costs?|how much|charges?|fees?|tariff)\b"),
+    ("certs", r"\b(?:insurance|certificates?|certs?|accreditations?|accredited|chas|safecontractor|constructionline|"
+              r"documents?|pqq|questionnaire|rams|method statements?|health and safety)\b"),
+    ("keep_on_file", r"\b(?:on file|on record|keep your details|in touch (?:if|when)|future reference|bear you in mind)\b"),
+    ("call", r"\b(?:call|ring|phone|meeting|meet|teams|zoom|catch up)\b"),
+    ("interested", r"\b(?:interested|sounds good|happy to|please send|send (?:me|us|over)|approved (?:contractor|supplier)|"
+                   r"supplier (?:form|list)|application|register|onboard\w*)\b"),
+]
+QUOTE_MARKERS = [re.compile(p, re.M | re.S | re.I) for p in (
+    r"^On .{0,300}?wrote:", r"^-{2,}\s*Original Message", r"^_{10,}", r"^From:\s.+", r"^Sent from my ",
+    r"If you'd rather not hear from us", r"^Manager, ConstFix Ltd")]
+BOUNCE_SUBJ = re.compile(r"undeliver|delivery status notification|delivery (?:has )?failed|mail delivery (?:failed|"
+                         r"subsystem)|returned mail|failure notice|could not be delivered", re.I)
+GENERIC_WORDS = {"info", "admin", "office", "team", "the", "sales", "enquiries", "accounts", "reception", "property",
+                 "estates", "management", "lettings", "housing", "customer", "support", "mail", "hello", "contact"}
+MON = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+TEMPLATES = {   # MEMORY 6.4: A price, B certificates/contractor list, C keep on file, D job request, E call
+    "A": ["Thanks for getting back to me.",
+          "We don't work to set rates, as every job is different. Our call-out is £120 + VAT, which covers attending, "
+          "investigating, finding the problem and preparing a quote, and every job is quoted before work starts.",
+          "If you have a job in mind, send me the address and a short description, with photos if you have them, and "
+          "I'll come back to you."],
+    "B": ["Thanks for your reply.",
+          "ConstFix Ltd is SafeContractor and CHAS accredited and fully insured. You can check our accreditations on "
+          "the SSIP Portal by searching for Constfix.",
+          "I'll send over our capability statement, insurance certificate and accreditation certificates. If you have "
+          "a contractor application or supplier form, please send it across too."],
+    "C": ["Thanks for letting me know, and for keeping our details on file.",
+          "If your usual contractors are ever busy or can't attend, we'd be glad to be your back-up. We cover London "
+          "and the towns within about an hour of it, with a 24/7 emergency call-out, and every job is quoted before "
+          "work starts."],
+    "D": ["Thanks for sending this over.",
+          "So we can look into it, could you send me:\n- the property address and flat number\n- a short description "
+          "of the problem\n- photos or a short video, if you have them\n- access details (who to contact, keys or "
+          "concierge)\n- your purchase order number, if you use one",
+          "Once I have these I'll come back to you with next steps. Our call-out is £120 + VAT, which covers "
+          "attending, finding the problem and preparing a quote, and every job is quoted before work starts."],
+    "E": ["Thanks for your reply, I'd be glad to talk.",
+          "Could you send me a calendar invite for a time that suits you? My number is below if a call is easier."],
+    "G": ["Thanks for your reply.", "I'll come back to you on this shortly."],
+}
+TEMPLATE_FOR = {"price": "A", "certs": "B", "interested": "B", "keep_on_file": "C", "job": "D", "call": "E"}
+LABEL = {"job": "JOB REQUEST", "interested": "Interested", "price": "Price question", "certs": "Certificates asked",
+         "call": "Call/meeting asked", "keep_on_file": "Keep on file", "question": "Question", "other": "Reply"}
+
+
+# ------------------------------------------------------------------ text helpers
+def strip_quoted(body: str) -> str:
+    text = "\n".join(l for l in (body or "").replace("\r\n", "\n").split("\n") if not l.lstrip().startswith(">"))
+    cut = min([m.start() for rx in QUOTE_MARKERS if (m := rx.search(text))] or [len(text)])
+    return text[:cut].strip()
+
+
+def body_text(msg) -> str:
+    part = msg.get_body(preferencelist=("plain", "html"))
+    if part is None:
+        return ""
+    try:
+        txt = part.get_content()
+    except Exception:
+        txt = (part.get_payload(decode=True) or b"").decode("utf-8", "ignore")
+    if part.get_content_type() == "text/html":
+        txt = re.sub(r"<br\s*/?>|</p>|</div>", "\n", txt, flags=re.I)
+        txt = html.unescape(re.sub(r"<[^>]+>", " ", txt))
+    return txt
+
+
+def _all_text(msg) -> str:
+    """Every readable part of a bounce, including the delivery-status and the quoted original headers."""
+    chunks = []
+    for part in msg.walk():
+        ct = part.get_content_type()
+        try:
+            if ct == "message/delivery-status":
+                chunks += [str(p) for p in part.get_payload()]
+            elif ct == "message/rfc822":
+                chunks += ["\n".join(f"{k}: {v}" for k, v in part.get_payload(0).items())]
+            elif ct.startswith("text/"):
+                chunks.append(part.get_content())
+        except Exception:
+            continue
+    return "\n".join(chunks)
+
+
+def return_date(text: str, day: date) -> str | None:
+    t = (text or "").lower()
+    kw = r"(?:back|return\w*|until|till)\b[^.\n]{0,40}?\b"
+    mon = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
+    if m := re.search(kw + r"(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?", t):
+        d, mo, y = int(m[1]), int(m[2]), m[3]
+    elif m := re.search(kw + r"(\d{1,2})(?:st|nd|rd|th)?(?:\s+of)?\s+" + mon + r"(?:,?\s+(\d{4}))?", t):
+        d, mo, y = int(m[1]), MON.index(m[2]) + 1, m[3]
+    elif m := re.search(kw + mon + r"\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?", t):
+        mo, d, y = MON.index(m[1]) + 1, int(m[2]), m[3]
+    else:
+        return None
+    try:
+        yr = int(y) + (2000 if y and int(y) < 100 else 0) if y else day.year
+        rd = date(yr, mo, d)
+        if not y and rd < day:
+            rd = date(yr + 1, mo, d)
+    except ValueError:
+        return None
+    return rd.isoformat() if day <= rd <= day + timedelta(days=180) else None
+
+
+def classify(ctx, subject: str, clean: str) -> tuple[str, str, str | None]:
+    """(category, one-line summary, first name or None). Keyword stop/complaint always wins (safe side)."""
+    text = f"{subject}\n{clean}"
+    summary = " ".join(clean.split())[:160] or subject[:160]
+    first, llm_cat = None, None
+    if getattr(ctx.llm, "available", False):
+        try:
+            d = ctx.llm.json("Classify a reply to a cold email from a London repairs contractor. category is one of: "
+                             "stop, complaint, interested, job, price, certs, call, keep_on_file, question, other. "
+                             "Return {\"category\", \"summary\" (one line, under 25 words), \"first_name\" (sender's, "
+                             "or null)}.", text[:3000], max_tokens=200, purpose="reply_classify")
+            llm_cat = d.get("category")
+            summary = " ".join(str(d.get("summary") or summary).split())[:200]
+            first = clean_first(d.get("first_name"))
+        except Exception:
+            pass
+    if COMPLAINT_RE.search(clean) or COMPLAINT_CS.search(clean):
+        return "complaint", summary, first
+    if STOP_RE.search(text):
+        return "stop", summary, first
+    if llm_cat in ("stop", "complaint") or llm_cat in LEAD_CATS:
+        return llm_cat, summary, first
+    for cat, rx in RULES:
+        if re.search(rx, clean, re.I):
+            return cat, summary, first
+    return ("question" if "?" in clean else "other"), summary, first
+
+
+def _display_first(msg, firm_name: str | None) -> str | None:
+    name = parseaddr(str(msg.get("From", "")))[0].strip().strip('"')
+    if "," in name:
+        last, _, given = name.partition(",")
+        name = f"{given.strip()} {last.strip()}"
+    parts = name.split()
+    if (len(parts) >= 2 and re.fullmatch(r"[A-Z][a-z'\-]+", parts[0]) and parts[0].lower() not in GENERIC_WORDS
+            and parts[0].lower() not in (firm_name or "").lower()):
+        return parts[0]
+    return None
+
+
+def _re(subject: str) -> str:
+    s = (subject or "").strip()
+    return s if re.match(r"(?i)re:", s) else f"Re: {s}"
+
+
+# ------------------------------------------------------------------ matching to our messages
+def _ids(text: str) -> list[str]:
+    return re.findall(r"<[^<>\s]+>", text or "")
+
+
+def _msg_by_ids(ctx, ids: list[str]) -> dict | None:
+    if not ids:
+        return None
+    r = ctx.db.one(f"SELECT * FROM messages WHERE message_id_header IN ({','.join('?' * len(ids))}) "
+                   "ORDER BY id DESC LIMIT 1", ids)
+    return dict(r) if r else None
+
+
+def _match(ctx, hdr, from_addr: str) -> dict | None:
+    m = _msg_by_ids(ctx, _ids(f"{hdr.get('In-Reply-To', '')} {hdr.get('References', '')}"))
+    if m:
+        return m
+    st = sentlike(ctx)
+    ph, kinds = ",".join("?" * len(st)), ",".join(f"'{k}'" for k in COLD_KINDS)
+    r = ctx.db.one(f"SELECT m.* FROM messages m JOIN contacts c ON c.id=m.contact_id WHERE lower(c.email)=? "
+                   f"AND m.status IN ({ph}) AND m.kind IN ({kinds}) ORDER BY m.sent_at DESC LIMIT 1", (from_addr, *st))
+    dom = norm_domain(from_addr)
+    if r is None and dom and dom not in FREEMAIL:
+        r = ctx.db.one(f"SELECT m.* FROM messages m JOIN firms f ON f.id=m.firm_id WHERE f.domain=? "
+                       f"AND m.status IN ({ph}) AND m.kind IN ({kinds}) ORDER BY m.sent_at DESC LIMIT 1", (dom, *st))
+    return dict(r) if r else None
+
+
+# ------------------------------------------------------------------ polling
+def poll_replies(ctx) -> dict:
+    out = {"new": 0, "bounce": 0, "ooo": 0, "stop": 0, "complaint": 0, "lead": 0, "drafts": 0, "errors": 0}
+    for mb in all_mailboxes(ctx):
+        try:
+            _poll_mailbox(ctx, mb, out)
+        except Exception as e:
+            out["errors"] += 1
+            ctx.db.log_event("imap_error", source=mb.address, data={"error": type(e).__name__})
+            alert_once(ctx, f"imap:{mb.address}", f"Email: could not read {mb.address} ({type(e).__name__}).")
+    if not ctx.paused:
+        _send_pending_apologies(ctx)
+    return out
+
+
+def _poll_mailbox(ctx, mb, out: dict) -> None:
+    key = f"imap_uid:{mb.address}"
+    M = imap_open(mb)
+    try:
+        _, data = M.status("INBOX", "(UIDNEXT UIDVALIDITY)")
+        s = data[0].decode() if isinstance(data[0], bytes) else str(data[0])
+        uidnext, validity = int(re.search(r"UIDNEXT (\d+)", s)[1]), re.search(r"UIDVALIDITY (\d+)", s)[1]
+        saved = json.loads(ctx.db.kv_get(key) or "{}")
+        if saved.get("v") != validity:       # first look (or mailbox rebuilt): start from now, never the backlog
+            ctx.db.kv_set(key, json.dumps({"v": validity, "last": uidnext - 1}))
+            return
+        last = int(saved["last"])
+        if uidnext - 1 <= last:
+            return
+        typ, _ = M.select("INBOX", readonly=True)
+        if typ != "OK":
+            raise RuntimeError("cannot open INBOX")
+        for uid in sorted(u for u in imap_search(M, "UID", f"{last + 1}:*") if u > last):
+            try:
+                _process(ctx, mb, M, uid, out)
+            except Exception as e:
+                fkey = f"imap_fail:{mb.address}:{uid}"
+                fails = int(ctx.db.kv_get(fkey) or 0) + 1
+                ctx.db.kv_set(fkey, str(fails))
+                ctx.db.log_event("reply_error", source=mb.address, data={"uid": uid, "error": type(e).__name__})
+                if fails < 3:
+                    break             # retry this message next poll, in order
+                alert_once(ctx, f"reply_skip:{mb.address}:{uid}",
+                           f"Email: skipped one message in {mb.address} after 3 failed attempts; please check it.")
+            ctx.db.kv_set(key, json.dumps({"v": validity, "last": uid}))
+    finally:
+        imap_close(M)
+
+
+def _process(ctx, mb, M, uid: int, out: dict) -> None:
+    raw_hdr = imap_fetch(M, uid, "BODY.PEEK[HEADER]")
+    if not raw_hdr:
+        return
+    hdr = email.message_from_bytes(raw_hdr, policy=policy.default)
+    from_addr = parseaddr(str(hdr.get("From", "")))[1].lower()
+    rfc_id = str(hdr.get("Message-ID", "")).strip() or f"<uid{uid}.{mb.address}>"
+    if from_addr in {m.address.lower() for m in all_mailboxes(ctx)}:
+        return
+    if ctx.db.one("SELECT 1 FROM replies WHERE rfc_message_id=?", (rfc_id,)):
+        return
+    bounce = (hdr.get_content_type() == "multipart/report" or BOUNCE_SUBJ.search(str(hdr.get("Subject", "")))
+              or re.match(r"(?:mailer-?daemon|postmaster|mail-daemon)@", from_addr))
+    orig = None if bounce else _match(ctx, hdr, from_addr)
+    if mb.kind == "sales" and not bounce and not orig:
+        return                                  # Ray's own mail: never touched
+    msg = email.message_from_bytes(imap_fetch(M, uid, "BODY.PEEK[]") or raw_hdr, policy=policy.default)
+    out["new"] += 1
+    if bounce:
+        _on_bounce(ctx, mb, uid, rfc_id, msg, from_addr, out)
+    else:
+        _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out)
+
+
+def _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, subject, snippet, category, return_date_=None,
+                  handled=0, firm_id=None) -> int:
+    return ctx.db.insert(
+        "INSERT INTO replies(firm_id, message_id, mailbox, imap_uid, rfc_message_id, from_addr, subject, snippet, "
+        "category, return_date, handled, received_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        (firm_id or (orig or {}).get("firm_id"), (orig or {}).get("id"), mb.address, str(uid), rfc_id, from_addr,
+         subject[:300], (snippet or "")[:500], category, return_date_, handled, utc_str(now_uk(ctx))))
+
+
+def _on_bounce(ctx, mb, uid, rfc_id, msg, from_addr, out) -> None:
+    text = _all_text(msg)
+    st = re.search(r"^Status:\s*([245]\.\d{1,3}\.\d{1,3})", text, re.M | re.I) or STATUS_RE.search(text)
+    status = st.group(1) if st else ""
+    orig = _msg_by_ids(ctx, [i for i in _ids("\n".join(re.findall(r"^(?:Message-ID|References|In-Reply-To):.*$",
+                                                                    text, re.M | re.I)))])
+    rcpt = re.search(r"^(?:Final|Original)-Recipient:\s*rfc822;\s*<?([^\s>;]+)", text, re.M | re.I)
+    rcpt = rcpt.group(1).lower() if rcpt else None
+    if orig is None and mb.kind == "sales":
+        return                                  # Ray's own outreach bounced: not ours, never counted
+    contact = ctx.db.one("SELECT id FROM contacts WHERE lower(email)=?", (rcpt,)) if rcpt else None
+    cid = contact["id"] if contact else (orig or {}).get("contact_id")
+    diag = re.search(r"^Diagnostic-Code:\s*(.+)$", text, re.M | re.I)
+    hard = status.startswith("5") or (not status and re.search(r"\b55\d\b|permanent", text, re.I))
+    spam = bool(hard) and is_spam_block(status, text)
+    _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, str(msg.get("Subject", "")),
+                  f"{status} {diag.group(1) if diag else ''}".strip(), "bounce", handled=1)
+    out["bounce"] += 1
+    sender = (orig or {}).get("mailbox") or mb.address
+    if spam:
+        record_bounce(ctx, sender, None, spam=True)
+    elif hard:
+        record_bounce(ctx, sender, cid if (orig or rcpt) else None)
+
+
+def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
+    subject = str(msg.get("Subject", ""))
+    clean = strip_quoted(body_text(msg))
+    firm_id = (orig or {}).get("firm_id")
+    firm = ctx.db.one("SELECT * FROM firms WHERE id=?", (firm_id,)) if firm_id else None
+    auto = str(msg.get("Auto-Submitted", "no")).lower()
+    if (auto.startswith("auto-") or msg.get("X-Autoreply") or msg.get("X-Autorespond")
+            or str(msg.get("Precedence", "")).lower() == "auto_reply"
+            or re.match(r"(?i)\s*(automatic reply|auto[- ]?reply|autoreply|out of (the )?office|ooo\b)", subject)):
+        _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, subject, clean, "ooo", return_date(clean, today(ctx)), 1)
+        out["ooo"] += 1
+        return
+    cat, summary, first = classify(ctx, subject, clean)
+    first = first or _display_first(msg, firm["name"] if firm else None)
+    rid = _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, subject, clean, cat)
+    counted = (orig or {}).get("mailbox") if (orig or {}).get("channel") == "email" else None
+    counted = counted or (mb.address if mb.kind == "outreach" else None)
+    if counted:
+        bump(ctx, counted, "replies")
+    refs = f"{msg.get('References', '')} {rfc_id}".strip()
+    who = f"{firm['name'] if firm else from_addr}"
+    if cat in ("stop", "complaint"):
+        _dnc(ctx, firm_id, [from_addr], "asked us to stop" if cat == "stop" else "complained")
+        if cat == "stop":
+            out["stop"] += 1
+            if counted:
+                bump(ctx, counted, "optouts")
+            ctx.db.kv_set(f"apology_ctx:{rid}", json.dumps({"first": first, "refs": refs}))
+            ctx.db.log_event("opt_out", firm_id, "reply", {"from": from_addr})
+            return                    # apology goes out from _send_pending_apologies (not while paused)
+        out["complaint"] += 1
+        if _last_touch_was_form(ctx, firm_id, firm):
+            try:
+                from leadbot.forms import on_complaint
+                on_complaint(ctx, firm_id)
+            except ImportError:
+                pass
+            except Exception as e:
+                ctx.db.log_event("forms_on_complaint_error", firm_id, data={"error": type(e).__name__})
+        elif counted:
+            record_complaint(ctx, counted)
+        ctx.db.queue_for_ray("complaint", f"Complaint from {who}", summary, firm_id=firm_id)
+        ctx.notifier.alert(f"Complaint from {who} <{from_addr}>: {summary}\nAdded to do-not-contact. "
+                           "No reply sent; please handle it yourself.")
+        ctx.db.execute("UPDATE replies SET handled=1, alerted_at=? WHERE id=?", (utc_str(now_uk(ctx)), rid))
+        return
+    out["lead"] += 1
+    tpl = TEMPLATE_FOR.get(cat, "G")
+    draft = _make_draft(ctx, firm_id, from_addr, subject, rfc_id, refs, first, tpl) if firm_id else None
+    if draft:
+        out["drafts"] += 1
+    if firm_id:
+        ctx.db.execute("UPDATE firms SET status='replied', updated_at=datetime('now') WHERE id=? AND status!='dnc'",
+                       (firm_id,))
+    person = f"{first} " if first else ""
+    note = f"Draft reply (template {tpl}) saved in sales@ Drafts." if draft else "No draft saved."
+    buttons = ([[("Send draft", f"send_draft:{rid}"), ("Interested", f"outcome:{firm_id}:interested"),
+                 ("Job", f"outcome:{firm_id}:job")]] if draft else
+               [[("Interested", f"outcome:{firm_id}:interested"), ("Job", f"outcome:{firm_id}:job")]] if firm_id else None)
+    ctx.notifier.alert(f"{LABEL.get(cat, 'Reply')} from {who}: {person}<{from_addr}>\n{summary}\n{note}",
+                       **({"buttons": buttons} if buttons else {}))
+    ctx.db.execute("UPDATE replies SET alerted_at=?, draft_ref=? WHERE id=?",
+                   (utc_str(now_uk(ctx)), str(draft) if draft else None, rid))
+
+
+def _dnc(ctx, firm_id, emails: list[str], reason: str) -> None:
+    if firm_id:
+        f = ctx.db.one("SELECT name, domain FROM firms WHERE id=?", (firm_id,))
+        if f and f["domain"] and f["domain"] not in FREEMAIL:
+            ctx.db.suppress("domain", f["domain"], reason, "reply")
+        if f and f["name"]:
+            ctx.db.suppress("name", f["name"], reason, "reply")
+        ctx.db.execute("UPDATE firms SET status='dnc', updated_at=datetime('now') WHERE id=?", (firm_id,))
+    for e in {e for e in emails if e}:
+        ctx.db.suppress("email", e, reason, "reply")
+        if not firm_id and norm_domain(e) not in FREEMAIL:
+            ctx.db.suppress("domain", e, reason, "reply")
+
+
+def _last_touch_was_form(ctx, firm_id, firm) -> bool:
+    if not firm_id:
+        return False
+    r = ctx.db.one("SELECT channel FROM messages WHERE firm_id=? AND status IN ('sent','dry_run') AND kind IN "
+                   "('first','followup','prospect') ORDER BY COALESCE(sent_at, created_at) DESC LIMIT 1", (firm_id,))
+    if r:
+        return r["channel"] == "form"
+    h = ctx.db.one("SELECT channel FROM contact_history WHERE domain=? ORDER BY contacted_on DESC LIMIT 1",
+                   (firm["domain"],)) if firm else None
+    return bool(h and h["channel"] == "form")
+
+
+# ------------------------------------------------------------------ apology (template F), exactly one per firm
+def _send_pending_apologies(ctx) -> None:
+    for r in ctx.db.all("SELECT * FROM replies WHERE category='stop' AND handled=0 ORDER BY id"):
+        mb = next((m for m in all_mailboxes(ctx) if m.address == r["mailbox"]), None)
+        extra = json.loads(ctx.db.kv_get(f"apology_ctx:{r['id']}") or "{}")
+        done = r["firm_id"] and ctx.db.one("SELECT 1 FROM messages WHERE firm_id=? AND kind='apology' AND status IN "
+                                           "('sent','dry_run','failed')", (r["firm_id"],))
+        if mb is None or not r["firm_id"] or done:
+            ctx.db.execute("UPDATE replies SET handled=1 WHERE id=?", (r["id"],))
+            continue
+        mid = write_message(ctx, r["firm_id"], "apology", "email", subject=_re(r["subject"]),
+                            first_name=extra.get("first"))
+        m = ctx.db.one("SELECT * FROM messages WHERE id=?", (mid,))
+        status = m["status"]
+        if status != "blocked":
+            em = build_email(ctx, mb.address, r["from_addr"], m["subject"], m["body"], in_reply_to=r["rfc_message_id"],
+                             references=extra.get("refs") or r["rfc_message_id"], cold=False)
+            status = "dry_run"
+            if not ctx.dry_run:
+                try:
+                    smtp_send(mb, em)
+                    status = "sent"
+                except Exception as e:
+                    status = "failed"
+                    alert_once(ctx, f"apology:{r['firm_id']}", f"Email: the apology to {r['from_addr']} failed "
+                               f"({type(e).__name__}). They are on do-not-contact; you may want to reply yourself.")
+            ctx.db.execute("UPDATE messages SET status=?, mailbox=?, sent_at=?, message_id_header=? WHERE id=?",
+                           (status, mb.address, utc_str(now_uk(ctx)), em["Message-ID"], mid))
+        ctx.db.execute("UPDATE replies SET handled=1 WHERE id=?", (r["id"],))
+
+
+# ------------------------------------------------------------------ drafts for Ray
+def _make_draft(ctx, firm_id, to, subject, their_id, refs, first, tpl) -> int | None:
+    sales = ctx.settings.sales_mailbox
+    if not sales:
+        return None
+    body = "\n\n".join([greeting(first), *TEMPLATES[tpl]]) + f"\n\n{SIGN_OFF}\n{SIGNATURE}"
+    chk = check_text(body, "", first_email=False, require_opt_out=False, max_words=None)
+    if not chk.ok:
+        ctx.db.log_event("draft_blocked", firm_id, data={"problems": chk.problems})
+        return None
+    subj = _re(subject)
+    em = build_email(ctx, sales.address, to, subj, body, in_reply_to=their_id, references=refs, cold=False)
+    contact = ctx.db.one("SELECT id FROM contacts WHERE lower(email)=?", (to,))
+    mid = ctx.db.insert(
+        "INSERT INTO messages(firm_id, contact_id, channel, kind, mailbox, subject, body, variant, status, "
+        "message_id_header, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (firm_id, contact["id"] if contact else None, "email", "reply", sales.address, subj, body, tpl, "drafted",
+         em["Message-ID"], utc_str(now_uk(ctx))))
+    if not ctx.dry_run:   # dry run: the draft lives in the DB only
+        M = None
+        try:
+            M = imap_open(sales)
+            folder = find_folder(M, "\\Drafts", "[Gmail]/Drafts")
+            typ, _ = M.append(f'"{folder}"', "(\\Draft)", imaplib.Time2Internaldate(time.time()),
+                              em.as_bytes(policy=em.policy.clone(linesep="\r\n")))
+            if typ != "OK":
+                raise RuntimeError("APPEND refused")
+        except Exception as e:
+            ctx.db.log_event("draft_append_error", firm_id, data={"error": type(e).__name__})
+        finally:
+            if M is not None:
+                imap_close(M)
+    return mid
+
+
+def _already_replied(sales, their_id: str) -> bool:
+    M = imap_open(sales)
+    try:
+        folder = find_folder(M, "\\Sent", "[Gmail]/Sent Mail")
+        typ, _ = M.select(f'"{folder}"', readonly=True)
+        if typ != "OK":
+            raise RuntimeError("cannot open Sent")
+        return bool(imap_search(M, "HEADER", "In-Reply-To", their_id))
+    finally:
+        imap_close(M)
+
+
+def send_draft_reply(ctx, reply_id: int) -> bool:
+    """Ray tapped 'Send draft': send the saved draft from sales@ in the same thread. Fails closed."""
+    r = ctx.db.one("SELECT * FROM replies WHERE id=?", (reply_id,))
+    sales = ctx.settings.sales_mailbox
+    if ctx.paused or not r or r["handled"] or not r["draft_ref"] or not sales:
+        return False
+    m = ctx.db.one("SELECT * FROM messages WHERE id=? AND kind='reply'", (int(r["draft_ref"]),))
+    if not m or m["status"] != "drafted" or ctx.db.is_suppressed("email", r["from_addr"]):
+        return False
+    if not check_text(m["body"], "", first_email=False, require_opt_out=False, max_words=None).ok:
+        return False
+    if ctx.dry_run:
+        ctx.db.execute("UPDATE messages SET status='dry_run', sent_at=? WHERE id=?", (utc_str(now_uk(ctx)), m["id"]))
+        ctx.db.execute("UPDATE replies SET handled=1 WHERE id=?", (reply_id,))
+        return True
+    try:
+        if _already_replied(sales, r["rfc_message_id"]):
+            ctx.db.execute("UPDATE replies SET handled=1 WHERE id=?", (reply_id,))
+            ctx.notifier.send(f"Not sent: sales@ already has a reply to {r['from_addr']} in Sent.")
+            return False
+        em = build_email(ctx, sales.address, r["from_addr"], m["subject"], m["body"], msgid=m["message_id_header"],
+                         in_reply_to=r["rfc_message_id"], cold=False)
+        smtp_send(sales, em)
+    except Exception as e:
+        ctx.db.log_event("draft_send_error", r["firm_id"], data={"error": type(e).__name__})
+        ctx.notifier.send(f"Could not send the draft to {r['from_addr']} ({type(e).__name__}). It is still in Drafts.")
+        return False
+    ctx.db.execute("UPDATE messages SET status='sent', sent_at=? WHERE id=?", (utc_str(now_uk(ctx)), m["id"]))
+    ctx.db.execute("UPDATE replies SET handled=1 WHERE id=?", (reply_id,))
+    ctx.db.log_event("draft_sent", r["firm_id"], "sales", {"reply_id": reply_id})
+    ctx.notifier.send(f"Sent your reply to {r['from_addr']}. The Gmail draft is still in Drafts; discard it there.")
+    return True

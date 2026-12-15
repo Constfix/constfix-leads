@@ -1,0 +1,181 @@
+"""send_due: pick due firms, write, gate, send over SMTP (or record in a dry run), spread across the UK window.
+
+Order each tick: due follow-ups (30+ days after our first message, one only, no reply, not before an
+out-of-office return date), follow-ups for the Dec forms-used firms that now have a published address, then new
+verified email firms by score. One tick sends at most what is due by now (tunables email.send_hours_weights).
+"""
+from __future__ import annotations
+
+import smtplib
+from datetime import timedelta
+
+from .caps import daily_caps, record_bounce
+from .common import (STATUS_RE, all_mailboxes, alert_once, build_email, bump, cold_sent_today, day_bounds, due_by_now,
+                     in_window, is_spam_block, now_uk, pick_contact, sales_address, sentlike, smtp_error_parts,
+                     smtp_send, today, utc_str)
+from .writer import write_message
+
+
+def gate(ctx, firm_id: int, kind: str) -> tuple[bool, str]:
+    """leadbot.checker.send_gate, called immediately before each send. Fails closed."""
+    try:
+        from leadbot.checker import send_gate
+    except ImportError:
+        return False, "checker.send_gate not available"
+    try:
+        ok, reason = send_gate(ctx, firm_id, "email", kind)
+        return bool(ok), str(reason)
+    except Exception as e:
+        return False, f"send_gate error ({type(e).__name__})"
+
+
+def mark(ctx, mid: int, status: str, *, mailbox=None, sent_at=None, msgid=None, reason=None) -> None:
+    ctx.db.execute("UPDATE messages SET status=?, mailbox=COALESCE(?,mailbox), sent_at=COALESCE(?,sent_at), "
+                   "message_id_header=COALESCE(?,message_id_header), blocked_reason=COALESCE(?,blocked_reason) "
+                   "WHERE id=?", (status, mailbox, sent_at, msgid, reason, mid))
+
+
+def deliver(ctx, mb, mid: int, to_email: str, contact_id: int | None = None) -> str:
+    """Send one stored message. Returns sent | dry_run | failed | mailbox_error."""
+    m = ctx.db.one("SELECT * FROM messages WHERE id=?", (mid,))
+    thread = None
+    if m["kind"] == "followup":
+        prev = ctx.db.one("SELECT message_id_header FROM messages WHERE firm_id=? AND channel='email' AND status='sent' "
+                          "AND kind IN ('first','prospect') AND message_id_header IS NOT NULL ORDER BY sent_at DESC "
+                          "LIMIT 1", (m["firm_id"],))
+        thread = prev["message_id_header"] if prev else None
+    em = build_email(ctx, mb.address, to_email, m["subject"], m["body"], in_reply_to=thread)
+    ts, msgid = utc_str(now_uk(ctx)), em["Message-ID"]
+    if ctx.dry_run:
+        mark(ctx, mid, "dry_run", mailbox=mb.address, sent_at=ts, msgid=msgid)
+        ctx.db.log_event("email_dry_run", m["firm_id"], mb.address, {"message_id": mid, "kind": m["kind"]})
+        return "dry_run"
+    try:
+        smtp_send(mb, em)
+    except smtplib.SMTPRecipientsRefused as e:
+        code, text = next(iter(e.recipients.values()), (0, b""))
+        text = text.decode("utf-8", "ignore") if isinstance(text, bytes) else str(text)
+        mark(ctx, mid, "failed", mailbox=mb.address, reason=f"recipient refused {code}")
+        if int(code) >= 500:
+            st = STATUS_RE.search(text)
+            record_bounce(ctx, mb.address, contact_id, spam=is_spam_block(st.group(1) if st else "", text))
+        return "failed"
+    except (smtplib.SMTPException, OSError) as e:
+        code, status, text = smtp_error_parts(e)
+        mark(ctx, mid, "failed", mailbox=mb.address, reason=f"{type(e).__name__} {code or ''}".strip())
+        if code >= 500 and is_spam_block(status, text):
+            record_bounce(ctx, mb.address, None, spam=True)
+        alert_once(ctx, f"smtp:{mb.address}",
+                   f"Email: sending from {mb.address} failed ({type(e).__name__} {code or ''}). Skipping it for now.")
+        return "mailbox_error"
+    mark(ctx, mid, "sent", mailbox=mb.address, sent_at=ts, msgid=msgid)
+    ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=? "
+                   "AND status IN ('found','checking','verified','contacted')", (m["firm_id"],))
+    bump(ctx, mb.address, "sent")
+    ctx.db.execute("UPDATE mailboxes SET first_send_on=? WHERE address=? AND first_send_on IS NULL",
+                   (today(ctx).isoformat(), mb.address))
+    ctx.db.log_event("email_sent", m["firm_id"], mb.address, {"message_id": mid, "kind": m["kind"]})
+    return "sent"
+
+
+def candidates(ctx, limit: int) -> list[tuple[int, str]]:
+    st = sentlike(ctx)
+    ph = ",".join("?" * len(st))
+    days = int(ctx.limits.get("contact_rules", "followup_min_days", default=30))
+    cutoff = utc_str(now_uk(ctx) - timedelta(days=days))
+    cutoff_day = (today(ctx) - timedelta(days=days)).isoformat()
+    day0 = day_bounds(today(ctx))[0]
+    not_blocked_today = "NOT EXISTS (SELECT 1 FROM messages b WHERE b.firm_id=f.id AND b.status='blocked' AND b.created_at>=?)"
+    followups = ctx.db.all(
+        "SELECT f.id FROM firms f WHERE f.status IN ('contacted','verified') "
+        "AND EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.kind IN ('first','prospect') AND m.status='sent') "
+        "AND (SELECT MAX(m.sent_at) FROM messages m WHERE m.firm_id=f.id AND m.status='sent') <= ? "
+        f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.kind='followup' AND x.status IN ({ph})) "
+        "AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo')) "
+        "AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category='ooo' AND r.return_date>?) "
+        f"AND {not_blocked_today} ORDER BY f.score DESC LIMIT ?",
+        (cutoff, *st, today(ctx).isoformat(), day0, limit))
+    forms_used = ctx.db.all(
+        "SELECT f.id FROM firms f WHERE f.status='verified' AND COALESCE(f.source,'')!='seed_prospects' "
+        "AND EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain "
+        "  AND h.source IN ('forms_used:sent','forms_used:probably_sent')) "
+        "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.contacted_on>? OR h.replied=1)) "
+        f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.status IN ({ph})) "
+        f"AND {not_blocked_today} ORDER BY f.score DESC LIMIT ?", (cutoff_day, *st, day0, limit))
+    new = ctx.db.all(
+        "SELECT f.id FROM firms f WHERE f.status='verified' AND f.channel='email' "
+        "AND COALESCE(f.source,'')!='seed_prospects' "
+        "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain) "
+        f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.status IN ({ph})) "
+        f"AND {not_blocked_today} ORDER BY f.score DESC, f.id LIMIT ?", (*st, day0, limit))
+    out, seen = [], set()
+    for rows, kind in ((followups, "followup"), (forms_used, "followup"), (new, "first")):
+        for r in rows:
+            if r["id"] not in seen:
+                seen.add(r["id"])
+                out.append((r["id"], kind))
+    return out[:limit]
+
+
+def choose_mailbox(ctx, mbs: dict, caps: dict, room: dict, firm_id: int, contact: dict):
+    """Same mailbox as the earlier email if it has room; else the outreach mailbox with most room; else sales@."""
+    sales = sales_address(ctx)
+
+    def ok(addr: str) -> bool:
+        if room.get(addr, 0) <= 0:
+            return False
+        if addr == sales and contact.get("is_generic"):   # generic inboxes at most a third of sales@ volume
+            share = float(ctx.limits.get("email", "sales_mailbox", "max_generic_share", default=0.34))
+            return cold_sent_today(ctx, addr, generic=True) < int(caps.get(addr, 0) * share)
+        return True
+
+    prev = ctx.db.one("SELECT mailbox FROM messages WHERE firm_id=? AND channel='email' AND status='sent' "
+                      "ORDER BY sent_at DESC LIMIT 1", (firm_id,))
+    if prev and prev["mailbox"] in mbs and ok(prev["mailbox"]):
+        return mbs[prev["mailbox"]]
+    outreach = [a for a in room if a != sales and ok(a)]
+    if outreach:
+        return mbs[max(outreach, key=lambda a: room[a])]
+    return mbs[sales] if sales in mbs and ok(sales) else None
+
+
+def send_due(ctx, max_n: int | None = None) -> dict:
+    out = {"sent": 0, "dry_run": 0, "blocked": 0, "failed": 0, "skipped": 0}
+    if ctx.paused:
+        return {**out, "reason": "paused"}
+    if not in_window(ctx):
+        return {**out, "reason": "outside the send window"}
+    caps = daily_caps(ctx)
+    room = {a: max(0, due_by_now(ctx, c) - cold_sent_today(ctx, a)) for a, c in caps.items()}
+    total_left = int(ctx.limits.get("email", "total_daily_cap", default=250)) - cold_sent_today(ctx)
+    left = min(sum(room.values()), total_left, max_n if max_n is not None else total_left)
+    if left <= 0:
+        return {**out, "reason": "daily total cap reached" if total_left <= 0 else "nothing due yet"}
+    mbs = {mb.address: mb for mb in all_mailboxes(ctx)}
+    for firm_id, kind in candidates(ctx, left * 3 + 10):
+        if left <= 0 or ctx.paused:
+            break
+        contact = pick_contact(ctx, firm_id)
+        mb = choose_mailbox(ctx, mbs, caps, room, firm_id, contact) if contact else None
+        if mb is None:
+            out["skipped"] += 1
+            continue
+        mid = write_message(ctx, firm_id, kind, "email", contact_id=contact["id"])
+        if ctx.db.scalar("SELECT status FROM messages WHERE id=?", (mid,)) == "blocked":
+            out["blocked"] += 1
+            continue
+        ok, reason = gate(ctx, firm_id, kind)
+        if not ok:
+            mark(ctx, mid, "blocked", reason=f"send_gate: {reason}")
+            out["blocked"] += 1
+            continue
+        res = deliver(ctx, mb, mid, contact["email"], contact["id"])
+        if res == "mailbox_error":
+            room[mb.address] = 0
+            out["failed"] += 1
+            continue
+        out[res] += 1
+        if res in ("sent", "dry_run"):
+            room[mb.address] -= 1
+            left -= 1
+    return out

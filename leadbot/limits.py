@@ -53,10 +53,14 @@ class Tunables:
         self.db = db
         self.path = path
         row = db.one("SELECT value FROM tunables WHERE key='all'")
+        file_data = yaml.safe_load(path.read_text())
         if row:
             self._data = json.loads(row["value"])
+            if int(file_data.get("version", 0)) > int(self._data.get("version", 0)):
+                self._data = file_data
+                self.save(f"new starting point v{file_data.get('version')}")
         else:
-            self._data = yaml.safe_load(path.read_text())
+            self._data = file_data
             self.save("initial load")
 
     def get(self, *keys: str, default: Any = None) -> Any:

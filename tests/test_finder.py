@@ -286,6 +286,7 @@ def test_directory_crawler_fixture(ctx):
 # ---------------- run_discovery ----------------
 def test_run_discovery_paused_and_no_keys(ctx):
     mock(ctx, lambda req: httpx.Response(404))
+    ctx.tunables.set(["sources", "directories"], 0.8, "test: directories on")
     ctx.db.kv_set("paused", "1")
     assert run_discovery(ctx, 10) == []
     ctx.db.kv_set("paused", "0")
