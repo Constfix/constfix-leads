@@ -126,6 +126,18 @@ def test_required_select_hidden_behind_a_styled_dropdown(live, site, browser):
     assert dict(Handler.posts)["/submit"]["status"] == "other"                   # never 'Landlord'
 
 
+def test_a_human_check_shown_only_after_send_goes_to_rays_queue(live, site, browser):
+    """Ray 01:40-02:10: 'Verification Please confirm you're human.' after Send (Lornik, McQueen, Ledra, Yoirei,
+    Michael Sevilla, STJ): Ray's CAPTCHA queue, never a blind retry, never counted as the bot's own failure."""
+    from leadbot.proof_words import side
+    fid = add_firm(live, site, "fixes.html?p=human_after", key="fx_human")
+    _run(live, browser)
+    m = _msg(live, fid)
+    assert m["blocked_reason"].startswith("CAPTCHA refused") and m["sent_at"] is None, m["blocked_reason"]
+    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "assist"
+    assert side(m["blocked_reason"]) == "theirs"
+
+
 def test_captcha_that_refuses_the_send_moves_the_firm_to_rays_queue(live, site, browser):
     fid = add_firm(live, site, "fixes.html?p=verify_failed", key="fx_cap")
     c = _run(live, browser)

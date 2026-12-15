@@ -116,7 +116,10 @@ NEVER_PICK = re.compile(r"unsubscribe|opt[\s-]?out|stop\s+(?:emails|contact)|rem
 # Ray (15 Dec 01:42, 'select random'): any choice still on its placeholder gets an answer - the true one where ConstFix
 # has one, else the closest to a contractor working for landlords and agents, in this order, else the first real one
 GENERAL_PREF = [r"\blettings?\b|\bletting\b", r"property\s+manag|block\s+manag|estate\s+manag|\bmanagement\b",
-                r"landlord", r"maintenance|repairs?", r"^\s*other\b|\bother\b|something\s+else",
+                r"landlord", r"maintenance|repairs?",
+                # Ray 02:20: the form's own neutral option ('Choose what you need, or 'Advice required'')
+                r"advice\s+(?:required|needed|only|please)|general\s+advice|not\s+sure|unsure|help\s+(?:me\s+)?choose",
+                r"^\s*other\b|\bother\b|something\s+else",
                 r"general(?:\s+(?:enquiry|enquiries|inquiry|question|query))?|\benquir|\binquir",
                 r"partner(?:ship)?", r"supplier|contractor|\btrades?\b|service\s+provider"]
 WHO_KEY = re.compile(r"\bi\s*am\b|i'?m\s+an?\b|who\s+are\s+you|\byou\s+are\b|are\s+you\s+an?\b|describe\s+yourself|"

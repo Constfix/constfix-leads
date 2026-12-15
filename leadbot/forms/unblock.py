@@ -347,8 +347,11 @@ def _empty(page, form: dict) -> list[dict]:
 
 
 def left_empty(page, form: dict) -> list[str]:
-    """Visible boxes still empty (labels)."""
-    return [b["label"] for b in _empty(page, form)]
+    """Visible boxes still empty (labels). A site's trap box ('Leave this field empty', honeypot) is never listed:
+    it's meant to stay empty and listing it confused Ray (16 Dec, fire-engineering form)."""
+    from .inspect import HONEYPOT
+    return [b["label"] for b in _empty(page, form)
+            if not HONEYPOT.search(" ".join(str(b.get(k) or "") for k in ("label", "name", "type")))]
 
 
 def with_empty(why: str, page, form: dict) -> str:

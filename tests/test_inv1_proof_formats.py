@@ -263,3 +263,29 @@ def test_new_broken_mail_wordings():
     from leadbot.forms import unblock as U
     assert U.MAIL_BROKEN.search("Email sending is not configured")
     assert U.MAIL_BROKEN.search("PHPMailer Error: SMTP Error: Could not authenticate.")
+
+
+@pytest.mark.parametrize("w", ["", "buttons"])
+def test_a_choose_all_that_apply_group_gets_the_forms_own_neutral_option(live, site, browser, w):
+    """Ray 02:20 (a fire-engineering firm): 'Choose what you need, or 'Advice required'. Choose all that apply' -
+    styled tiles over hidden tick boxes (or aria-pressed buttons); none picked -> refused. Pick the form's own neutral
+    option, never a trap box, and the 'left empty' note never names the trap box."""
+    fid = add_firm(live, site, "fire_needs.html" + (f"?w={w}" if w else ""), key=f"fire_{w or 'tiles'}")
+    res = _run(live, browser)
+    assert res["sent"] == 1, res
+    p = _posts()[0]
+    if w:
+        assert "advice" in (p.get("needs2") or "").split(","), p
+    else:
+        assert p.get("needs[]") == "advice", p
+    assert not p.get("hp_check")
+    evs = [e for e in live.db.all("SELECT data FROM events WHERE firm_id=?", (fid,))]
+    assert not any("Leave this field empty" in (e["data"] or "") for e in evs)
+
+
+def test_left_empty_never_lists_a_trap_box(monkeypatch):
+    from leadbot.forms import unblock as U2
+    monkeypatch.setattr(U2, "_empty", lambda page, form: [{"label": "Leave this field empty", "name": "hp_check"},
+                                                         {"label": "Company", "name": "company"}])
+    assert U2.left_empty(None, {}) == ["Company"]
+    assert U2.with_empty("no confirmation", None, {}) == "no confirmation; left empty: Company"
