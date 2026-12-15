@@ -119,6 +119,7 @@ def mark_run(ctx, keyword_id: int, found: int) -> None:
 
 def refresh_stats(ctx) -> None:
     """Recompute found / verified / positive from the firms table (checker and replies move them on)."""
+    ctx.db.execute("CREATE INDEX IF NOT EXISTS firms_keyword_source ON firms(keyword, source)")
     good = ",".join("?" * len(GOOD_STATUSES))
     pos = ",".join("?" * len(POSITIVE_REPLIES))
     ctx.db.execute(f"""

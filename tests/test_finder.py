@@ -279,8 +279,8 @@ def test_directory_crawler_fixture(ctx):
     assert ("dir.example", "/member/99") not in paths           # outside the scope element
     assert ctx.db.kv_get("dir_blocked:blockdir")                # blocked site skipped for 30 days
     n = len(paths)
-    directories.discover(ctx, Store(ctx), 10)
-    assert not [p for p in paths[n:] if p[0] == "blocked.example"]
+    assert directories.discover(ctx, Store(ctx), 10) == []
+    assert paths[n:] == []          # blocked directory skipped; crawled listing in its 14-day cooldown
 
 
 # ---------------- run_discovery ----------------

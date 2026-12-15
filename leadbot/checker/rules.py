@@ -157,6 +157,10 @@ NEAR = {"AL", "LU", "SG", "HP", "SL", "RG", "GU", "RH", "TN", "ME", "CM", "SS", 
 EDGE = {"MK", "BN", "CT", "CO"}
 
 
+# Third-party addresses printed in many footers (redress schemes, Propertymark, ICO): never the firm's own area.
+IGNORE_POSTCODES = {"WD6 1JH", "SP1 2BP", "CV34 6LG", "SK9 5AF"}
+
+
 def postcode_closeness(pc: str) -> float:
     m = re.match(r"([A-Z]{1,2})\d", pc.upper().strip())
     a = m.group(1) if m else ""
@@ -165,6 +169,7 @@ def postcode_closeness(pc: str) -> float:
 
 def best_area(postcodes: list[str], places: list[str], text: str) -> tuple[float, str | None, str | None]:
     """-> (closeness, best postcode, place name found in text). 0.0 = outside area / unknown."""
+    postcodes = [p for p in postcodes if p.upper() not in IGNORE_POSTCODES]
     best = max(((postcode_closeness(p), p) for p in postcodes), default=(0.0, None))
     place = next((p for p in places if re.search(r"\b" + re.escape(p) + r"\b", text)), None)
     if best[0] == 0.0 and not postcodes and place:
@@ -178,7 +183,7 @@ FACT_WORDS = re.compile(r"\b(blocks?|units?|properties|homes|flats|apartments|de
                         r"family[- ]run|independent|branches|offices|schemes?|boroughs?)\b", re.I)
 BAD_FACT = re.compile(r"cookie|privacy|copyright|©|all rights reserved|@|https?://|www\.|call us|click|"
                       r"subscribe|newsletter|\bterms\b|registered (?:in|office)|company (?:no|number|reg)|\bvat\b|"
-                      r"£|\$|!|\?|\btel\b|phone|fax", re.I)
+                      r"£|\$|!|\?|\btel\b|phone|fax|[\"\u201c\u201d]", re.I)    # quoted = testimonial
 _SWAP = {"We": "You", "we": "you", "Our": "Your", "our": "your", "us": "you", "ours": "yours",
          "We're": "You're", "we're": "you're", "We've": "You've", "we've": "you've", "I": "you", "my": "your"}
 

@@ -6,10 +6,11 @@ from datetime import datetime
 
 import pytest
 
-from leadbot.checker import gate, gmail_seen_domain, send_gate
+from leadbot.checker import gate, gmail_seen_domain, next_touch, send_gate
 from leadbot.checker.site import norm_phone
 from leadbot.config import Mailbox
 from leadbot.context import UK
+from leadbot.db import norm_domain
 from leadbot.importer import DNC_DOMAINS, DNC_EMAILS, DNC_NAMES, DNC_PHONES, NEVER_COLD_NAMES
 
 
@@ -33,9 +34,9 @@ def mk(ctx, name, domain, email=None, **kw):
     return fid
 
 
-def sent(ctx, fid, day, kind="first", channel="email"):
-    ctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES (?,?,?,?,'sent',?)",
-                  (fid, channel, kind, "x", f"{day} 10:00:00"))
+def sent(ctx, fid, day, kind="first", channel="email", mailbox=None):
+    ctx.db.insert("INSERT INTO messages(firm_id, channel, kind, mailbox, body, status, sent_at) "
+                  "VALUES (?,?,?,?,?,'sent',?)", (fid, channel, kind, mailbox, "x", f"{day} 10:00:00"))
 
 
 def fake_imap(ctx, monkeypatch, sent_to=(), received_from=(), fail=False):
@@ -64,7 +65,7 @@ def fake_imap(ctx, monkeypatch, sent_to=(), received_from=(), fail=False):
             assert crit[0] == "X-GM-RAW"
             q = crit[1].strip('"')
             calls.append(("search", q))
-            term = re.search(r"(\S*@[^\s)]+)", q).group(1).lstrip("@")
+            term = re.search(r"(?:from|to|cc|bcc):(?!me\b)(\S+)", q).group(1).strip("@)")
             s, r = int(term in sent_to), int(term in received_from)
             n = s if q.startswith("from:me") else r if " OR " not in q else s + r
             return "OK", [" ".join(str(i + 1) for i in range(n)).encode()]
@@ -96,15 +97,20 @@ def test_gmail_seen_domain_blocks_first_send(gctx, monkeypatch):
 
 
 def test_gmail_check_followup_and_freemail(gctx, monkeypatch):
-    fake_imap(gctx, monkeypatch, sent_to={"mailedonce.co.uk"}, received_from={"answered.co.uk", "bob@gmail.com"})
+    fake_imap(gctx, monkeypatch, sent_to={"mailedonce.co.uk", "manualbatch.co.uk"},
+              received_from={"answered.co.uk", "bob@gmail.com"})
     a = mk(gctx, "Mailed Once Estates", "mailedonce.co.uk")
     b = mk(gctx, "Answered Estates", "answered.co.uk")
     c = mk(gctx, "Bob Estates", "bobestates.co.uk", email="bob@gmail.com")
-    for f in (a, b):
-        sent(gctx, f, "2026-11-01")
+    d = mk(gctx, "Manual Batch Estates", "manualbatch.co.uk")
+    sent(gctx, a, "2026-11-01", mailbox="sales@constfix.co.uk")      # our own first email went from sales@
+    for f in (b, d):
+        sent(gctx, f, "2026-11-01", channel="form")
     assert send_gate(gctx, a, "email", "followup") == (True, "ok")   # our own sent mail is fine for the follow-up
     ok, why = send_gate(gctx, b, "email", "followup")
     assert not ok and "answered.co.uk" in why
+    ok, why = send_gate(gctx, d, "email", "followup")                # form + a sales@ email we never recorded
+    assert not ok and "outside the bot" in why
     ok, why = send_gate(gctx, c, "email")                           # free-mail contact searched by full address
     assert not ok and "bob@gmail.com" in why
 
@@ -129,7 +135,7 @@ def test_no_sales_mailbox(gctx):
 # ---------------------------------------------------------------- launch test (b)
 def test_exclude_dnc_and_name_lists_all_blocked(gctx):
     seed = gctx.settings.seed_dir
-    domains = json.loads((seed / "exclude_domains.json").read_text()) + DNC_DOMAINS
+    domains = list(dict.fromkeys(json.loads((seed / "exclude_domains.json").read_text()) + DNC_DOMAINS))
     for i, d in enumerate(domains):
         ok, why = send_gate(gctx, mk(gctx, f"Firm D{i}", d), "email")
         assert not ok and "suppressed" in why, d
@@ -150,10 +156,11 @@ def test_exclude_dnc_and_name_lists_all_blocked(gctx):
 
 def test_forms_used_and_whatsapp_firms_within_30_days_blocked(gctx):
     with open(gctx.settings.seed_dir / "forms_used.csv", newline="") as f:
-        rows = [r for r in csv.DictReader(f) if r["Status"].strip() == "Sent"][:20]
+        rows = [r for r in csv.DictReader(f) if r["Status"].strip() == "Sent"
+                and not gctx.db.is_suppressed("domain", r["Website"])][:20]
     ids = []
     for r in rows:
-        fid = mk(gctx, r["Firm"] + " (test)", r["Website"].replace("https://", "").replace("www.", "").strip("/"))
+        fid = mk(gctx, r["Firm"], norm_domain(r["Website"]))
         ids.append(fid)
         for kind in ("first", "followup"):
             ok, why = send_gate(gctx, fid, "email", kind)
@@ -163,6 +170,7 @@ def test_forms_used_and_whatsapp_firms_within_30_days_blocked(gctx):
     assert not ok and "whatsapp" in why
     gctx.now = lambda: datetime(2027, 1, 20, 10, 0, tzinfo=UK)                # 30 days are up
     for fid in ids[:5]:
+        assert next_touch(gctx, fid) == "followup"
         assert send_gate(gctx, fid, "email", "followup")[0]                   # their one email follow-up
         ok, why = send_gate(gctx, fid, "email", "first")
         assert not ok and "contacted before" in why
@@ -174,7 +182,7 @@ def test_contact_rules(gctx):
     sent(gctx, a, "2026-11-05")
     assert not send_gate(gctx, a, "email", "first")[0]
     assert send_gate(gctx, a, "email", "followup")[0]
-    sent(gctx, a, "2026-11-10", kind="followup")
+    sent(gctx, a, "2026-12-01", kind="followup")
     assert "30-day" in send_gate(gctx, a, "email", "followup")[1]
     gctx.now = lambda: datetime(2027, 3, 1, 10, 0, tzinfo=UK)
     assert "follow-up already used" in send_gate(gctx, a, "email", "followup")[1]
@@ -188,7 +196,9 @@ def test_contact_rules(gctx):
               "'interested')")
     assert "replied" in send_gate(gctx, b, "email", "followup")[1]
     assert send_gate(gctx, b, "email", "followup")[0] is False
+    assert next_touch(gctx, b) is None and next_touch(gctx, a) is None
     c = mk(gctx, "Gamma Estates", "gamma-est.co.uk")
+    assert next_touch(gctx, c) == "first"
     assert "nothing to follow up" in send_gate(gctx, c, "email", "followup")[1]
 
 

@@ -33,18 +33,21 @@ CREATE TABLE IF NOT EXISTS firms (
       -- found -> checking -> verified | rejected ; verified -> contacted -> replied ; any -> dnc
   reject_reason TEXT,
   score REAL,
-  channel TEXT,              -- email | form | none (chosen by checker)
+  channel TEXT,              -- email | form | none | ray (form handed to Ray: captcha/tick-box)
   fact_text TEXT,            -- the true personal fact (our words)
   fact_quote TEXT,           -- exact quote from their site that backs it
   fact_url TEXT,
   form_url TEXT,
   form_notes TEXT,           -- json: captcha, tickbox, no_solicitation, fields...
   angle TEXT,
+  phones TEXT,               -- json list of published phone numbers (for the DNC phone check)
+  corporate_evidence TEXT,   -- json: how we know it's a corporate body (CH record or quote)
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   checked_at TEXT
 );
 CREATE INDEX IF NOT EXISTS firms_status ON firms(status);
+CREATE INDEX IF NOT EXISTS firms_keyword_source ON firms(keyword, source);
 
 CREATE TABLE IF NOT EXISTS contacts (
   id INTEGER PRIMARY KEY,
@@ -254,6 +257,14 @@ class DB:
         self.path = str(path)
         self._local = threading.local()
         self.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """Add columns that newer versions need (never drops anything)."""
+        have = {r["name"] for r in self.all("PRAGMA table_info(firms)")}
+        for col in ("phones", "corporate_evidence"):
+            if col not in have:
+                self.execute(f"ALTER TABLE firms ADD COLUMN {col} TEXT")
 
     @property
     def conn(self) -> sqlite3.Connection:
@@ -317,6 +328,12 @@ class DB:
         v = value.strip().lower()
         if kind == "domain":
             v = norm_domain(v) or v
+        elif kind == "phone":
+            v = "".join(ch for ch in v if ch.isdigit())
+            if v.startswith("0"):          # UK national -> international form as stored (44...)
+                alt = "44" + v[1:]
+                if self.one("SELECT 1 FROM suppression WHERE kind='phone' AND value IN (?,?)", (v, alt)):
+                    return True
         return self.one("SELECT 1 FROM suppression WHERE kind=? AND value=?", (kind, v)) is not None
 
     def queue_for_ray(self, kind: str, title: str, detail: str | None = None, url: str | None = None,

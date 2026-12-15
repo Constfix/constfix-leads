@@ -5,6 +5,7 @@ from __future__ import annotations
 import imaplib
 import json
 import re
+import threading
 from datetime import date
 
 from ..db import norm_domain
@@ -13,6 +14,7 @@ from .check import contact_sendable
 
 _imap_factory = imaplib.IMAP4_SSL          # tests swap this for a fake
 _conns: dict[tuple[str, str], object] = {}
+_lock = threading.Lock()                    # one IMAP connection is shared: never interleave commands
 TERM_RE = re.compile(r"(?:[a-z0-9._%+-]+@)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}")
 COLD_KINDS = ("first", "followup", "prospect")
 NOT_REAL_REPLY = ("bounce", "ooo")
@@ -65,6 +67,11 @@ def gmail_hits(ctx, term: str) -> dict[str, int]:
     q = term if "@" in term else "@" + term
     queries = [f"from:{q} OR to:{q} OR cc:{q} OR bcc:{q}", f"from:{q}", f"from:me (to:{q} OR cc:{q} OR bcc:{q})"]
     key = (mb.imap_host, mb.username)
+    with _lock:
+        return _hits_locked(mb, key, queries)
+
+
+def _hits_locked(mb, key, queries) -> dict[str, int]:
     for attempt in (1, 2):
         try:
             conn = _conns.get(key) or _connect(mb)
@@ -116,6 +123,16 @@ def touches(ctx, firm) -> tuple[list[tuple[date, str]], bool]:
     return sorted(out), replied
 
 
+def next_touch(ctx, firm_id: int) -> str | None:
+    """Which cold message a firm could get next: 'first', 'followup' (one earlier touch, e.g. the forms-used firms)
+    or None. send_gate still decides; this only tells Agents 4/5 which kind to ask for."""
+    firm = ctx.db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
+    if firm is None:
+        return None
+    past, replied = touches(ctx, firm)
+    return None if replied else "first" if not past else "followup" if len(past) == 1 else None
+
+
 # ---------------------------------------------------------------- the gate
 def send_gate(ctx, firm_id: int, channel: str, kind: str = "first") -> tuple[bool, str]:
     try:
@@ -164,7 +181,7 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
     rules_cfg = ctx.limits.get("contact_rules", default={}) or {}
     if rules_cfg.get("corporate_only", True) and firm["is_corporate"] != 1:
         return False, "not confirmed corporate (PECR)"
-    if kind != "followup" and rules_cfg.get("require_fact_quote", True) and not (firm["fact_quote"] and firm["fact_url"]):
+    if rules_cfg.get("require_fact_quote", True) and not (firm["fact_quote"] and firm["fact_url"]):
         return False, "no fact quote (no quote, no send)"
     if kind != "followup" and channel != firm["channel"]:
         return False, f"channel {channel} but the checker chose {firm['channel']}"
@@ -212,6 +229,9 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
     for c in contacts:
         dom = c["email"].split("@")[1]
         terms.add(c["email"] if dom in rules.FREEMAIL else dom)
+    mb = ctx.settings.sales_mailbox.address.lower()
+    ours = db.scalar("SELECT COUNT(*) FROM messages WHERE firm_id=? AND status='sent' AND channel='email' AND "
+                     "lower(mailbox)=?", (firm_id, mb), 0)
     for t in sorted(x for x in terms if x):
         try:
             h = gmail_hits(ctx, t)
@@ -219,6 +239,8 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
             return False, f"gmail check failed ({e})"
         if kind == "followup" and h["total"] > h["sent"]:
             return False, f"mail from or involving {t} in sales@ Gmail"
+        if kind == "followup" and h["sent"] > ours:      # sent from sales@ outside the bot = an extra touch
+            return False, f"sales@ already emailed {t} outside the bot (no second cold follow-up)"
         if kind != "followup" and h["total"]:
             return False, f"{t} found in sales@ Gmail ({h['sent']} sent, {h['received']} received)"
     return True, "ok"

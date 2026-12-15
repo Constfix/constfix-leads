@@ -31,7 +31,9 @@ AGENT 3  leadbot/checker/       (verification, dedupe, compliance)
       exclude lists, MEMORY-named firms, contact_history 30-day rule, max unanswered, one channel per touch,
       corporate-only, fact quote present, and a live Gmail search of sales@ (sent+received) for the domain.
       Returns (ok, reason). Must be called by Agents 4 and 5 immediately before sending.
-  def gmail_seen_domain(ctx, domain: str) -> bool
+      Only clears kinds 'first', 'followup', 'prospect' (never apologies/draft replies). Fact quote required.
+  def next_touch(ctx, firm_id: int) -> str | None    # 'first' | 'followup' | None
+  def gmail_seen_domain(ctx, domain: str) -> bool     # raises GmailError when it can't tell (gate blocks)
       True if sales@ has any sent or received mail involving the domain (IMAP X-GM-RAW search).
 
 AGENT 4  leadbot/outreach_mail/  (writing, sending, deliverability, replies)

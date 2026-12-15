@@ -1,0 +1,285 @@
+"""Shared helpers for outreach_mail: UK clock, send window, mailboxes, counters, contacts, SMTP/IMAP transport."""
+from __future__ import annotations
+
+import imaplib
+import json
+import math
+import re
+import smtplib
+import ssl
+from datetime import date, datetime, timedelta, timezone
+from email.message import EmailMessage
+from email.utils import format_datetime, formataddr, make_msgid
+from zoneinfo import ZoneInfo
+
+UK = ZoneInfo("Europe/London")
+COLD_KINDS = ("first", "followup", "prospect")
+HEALTH_FIELDS = ("sent", "bounces", "spam_blocks", "complaints", "optouts", "replies", "blocklisted")
+FREEMAIL = {"gmail.com", "googlemail.com", "hotmail.com", "hotmail.co.uk", "outlook.com", "live.com", "live.co.uk",
+            "yahoo.com", "yahoo.co.uk", "btinternet.com", "icloud.com", "me.com", "aol.com", "msn.com", "sky.com",
+            "virginmedia.com", "talktalk.net", "protonmail.com", "mail.com", "gmx.com", "ymail.com"}
+STATUS_RE = re.compile(r"\b([245]\.\d{1,3}\.\d{1,3})\b")
+
+
+# ------------------------------------------------------------------ clock and window
+def now_uk(ctx) -> datetime:
+    n = ctx.now()
+    return n.replace(tzinfo=UK) if n.tzinfo is None else n.astimezone(UK)
+
+
+def today(ctx) -> date:
+    return now_uk(ctx).date()
+
+
+def utc_str(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def parse_utc(s: str) -> datetime:
+    return datetime.strptime(s[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+
+
+def day_bounds(day: date) -> tuple[str, str]:
+    """UTC timestamps for the start and end of a UK calendar day."""
+    nxt = day + timedelta(days=1)
+    return (utc_str(datetime(day.year, day.month, day.day, tzinfo=UK)),
+            utc_str(datetime(nxt.year, nxt.month, nxt.day, tzinfo=UK)))
+
+
+def _hm(s: str) -> int:
+    h, m = str(s).split(":")
+    return int(h) * 60 + int(m)
+
+
+def window(ctx) -> tuple[list[int], int, int]:
+    w = ctx.limits.get("send_window", default={}) or {}
+    return list(w.get("days", (0, 1, 2, 3, 4))), _hm(w.get("start", "08:00")), _hm(w.get("end", "17:30"))
+
+
+def send_day(ctx, day: date) -> bool:
+    return day.weekday() in window(ctx)[0]
+
+
+def in_window(ctx, now: datetime | None = None) -> bool:
+    now = now or now_uk(ctx)
+    days, start, end = window(ctx)
+    return now.weekday() in days and start <= now.hour * 60 + now.minute < end
+
+
+def window_fraction(ctx, now: datetime) -> float:
+    """Share of today's volume that may have gone by `now`, following tunables email.send_hours_weights."""
+    _, start, end = window(ctx)
+    raw = ctx.tunables.get("email", "send_hours_weights", default=None) or {}
+    weights = {int(k): float(v) for k, v in raw.items()} or {h: 1.0 for h in range(24)}
+
+    def mass(upto: float) -> float:
+        total = 0.0
+        for h, w in weights.items():
+            lo, hi = max(h * 60, start), min(h * 60 + 60, end, upto)
+            if hi > lo:
+                total += w * (hi - lo) / 60
+        return total
+
+    full = mass(end)
+    if full <= 0:
+        return 1.0
+    return max(0.0, min(1.0, mass(now.hour * 60 + now.minute + now.second / 60) / full))
+
+
+def due_by_now(ctx, cap: int) -> int:
+    return min(cap, math.ceil(cap * window_fraction(ctx, now_uk(ctx)) - 1e-9))
+
+
+# ------------------------------------------------------------------ mailboxes and counters
+def all_mailboxes(ctx) -> list:
+    out = list(ctx.settings.outreach_mailboxes or [])
+    if ctx.settings.sales_mailbox:
+        out.append(ctx.settings.sales_mailbox)
+    return out
+
+
+def sales_address(ctx) -> str | None:
+    mb = ctx.settings.sales_mailbox
+    return mb.address if mb else None
+
+
+def kind_of(ctx, address: str) -> str:
+    return "sales" if address == sales_address(ctx) else "outreach"
+
+
+def sentlike(ctx) -> tuple[str, ...]:
+    """Statuses that count as 'sent' for caps and dedupe (dry runs count against themselves only)."""
+    return ("sent", "dry_run") if ctx.dry_run else ("sent",)
+
+
+def cold_sent_today(ctx, mailbox: str | None = None, generic: bool | None = None, kind: str | None = None) -> int:
+    st = sentlike(ctx)
+    a, b = day_bounds(today(ctx))
+    sql = ("SELECT COUNT(*) FROM messages m LEFT JOIN contacts c ON c.id=m.contact_id WHERE m.channel='email' "
+           f"AND m.kind IN ('first','followup','prospect') AND m.status IN ({','.join('?' * len(st))}) "
+           "AND m.sent_at>=? AND m.sent_at<?")
+    params: list = [*st, a, b]
+    if mailbox:
+        sql += " AND m.mailbox=?"
+        params.append(mailbox)
+    if generic is not None:
+        sql += " AND COALESCE(c.is_generic,0)=?"
+        params.append(int(generic))
+    if kind:
+        sql += " AND m.kind=?"
+        params.append(kind)
+    return int(ctx.db.scalar(sql, params, 0))
+
+
+def bump(ctx, mailbox: str, field: str, n: int = 1, day: date | None = None) -> None:
+    if field not in HEALTH_FIELDS:
+        raise ValueError(field)
+    d = (day or today(ctx)).isoformat()
+    ctx.db.execute(f"INSERT INTO health_daily(day, mailbox, {field}) VALUES (?,?,?) "
+                   f"ON CONFLICT(day, mailbox) DO UPDATE SET {field}={field}+excluded.{field}", (d, mailbox, n))
+
+
+def health_row(ctx, mailbox: str, day: date) -> dict:
+    r = ctx.db.one("SELECT * FROM health_daily WHERE day=? AND mailbox=?", (day.isoformat(), mailbox))
+    return dict(r) if r else {f: 0 for f in HEALTH_FIELDS}
+
+
+def alert_once(ctx, key: str, text: str, **kw) -> None:
+    """One Telegram alert per key per day."""
+    k, d = f"alerted:{key}", today(ctx).isoformat()
+    if ctx.db.kv_get(k) != d:
+        ctx.db.kv_set(k, d)
+        ctx.notifier.alert(text, **kw)
+
+
+def dns_state(ctx, domain: str) -> dict | None:
+    v = ctx.db.kv_get(f"dns:{domain.lower()}")
+    return json.loads(v) if v else None
+
+
+def is_spam_block(status: str, text: str) -> bool:
+    """Bounce/SMTP error that means 'blocked as spam / reputation / auth', not a dead address."""
+    if re.search(r"spamhaus|barracuda|spamcop|black ?list|block ?list|listed (?:at|on|by)", text or "", re.I):
+        return True
+    return (status or "").startswith("5.7") and bool(
+        re.search(r"spam|block|reputation|abuse|unauthenticated|dmarc|5\.7\.2[5-7]", text or "", re.I))
+
+
+# ------------------------------------------------------------------ contacts
+def _sendable(ctx, c) -> bool:
+    try:
+        from leadbot.checker import contact_sendable
+        return bool(contact_sendable(ctx, c))
+    except ImportError:   # same rule as the checker: good; catch_all only if published; unverified only in dry run
+        if c["dead"] or c["mx_ok"] != 1 or ctx.db.is_suppressed("email", c["email"]):
+            return False
+        v = ctx.limits.get("email", "verification", default={}) or {}
+        if c["verify_status"] in (v.get("send") or ("good",)):
+            return True
+        if c["verify_status"] in (v.get("send_if_published_on_own_site") or ()) and c["published_on_own_site"]:
+            return True
+        return c["verify_status"] is None and ctx.dry_run
+
+
+def pick_contact(ctx, firm_id: int, for_send: bool = True) -> dict | None:
+    """Best published address for a firm: named people before generic inboxes."""
+    for c in ctx.db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0 ORDER BY is_generic, first_name IS NULL, id",
+                        (firm_id,)):
+        if not for_send or _sendable(ctx, c):
+            return dict(c)
+    return None
+
+
+# ------------------------------------------------------------------ transport
+def build_email(ctx, from_addr: str, to: str, subject: str, body: str, *, msgid: str | None = None,
+                in_reply_to: str | None = None, references: str | None = None, cold: bool = True) -> EmailMessage:
+    m = EmailMessage()
+    m["From"] = formataddr((ctx.limits.get("identity", "from_name", default="Ray, ConstFix Ltd"), from_addr))
+    m["To"] = to
+    reply_to = ctx.limits.get("identity", "reply_to", default=None)
+    if reply_to:
+        m["Reply-To"] = reply_to
+    m["Subject"] = subject
+    m["Date"] = format_datetime(now_uk(ctx))
+    m["Message-ID"] = msgid or make_msgid(domain=from_addr.split("@")[-1])
+    if in_reply_to:
+        m["In-Reply-To"] = in_reply_to
+        m["References"] = references or in_reply_to
+    if cold:
+        m["List-Unsubscribe"] = f"<mailto:{from_addr}?subject=unsubscribe>"
+    m.set_content(body, subtype="plain", charset="utf-8")   # plain text only, no tracking
+    return m
+
+
+def smtp_send(mb, msg: EmailMessage) -> None:
+    tls = ssl.create_default_context()
+    if int(mb.smtp_port) == 465:
+        s = smtplib.SMTP_SSL(mb.smtp_host, int(mb.smtp_port), timeout=30, context=tls)
+    else:
+        s = smtplib.SMTP(mb.smtp_host, int(mb.smtp_port), timeout=30)
+    try:
+        if int(mb.smtp_port) != 465:
+            s.ehlo()
+            s.starttls(context=tls)
+            s.ehlo()
+        s.login(mb.username, mb.password)
+        s.send_message(msg)
+    finally:
+        try:
+            s.quit()
+        except Exception:
+            pass
+
+
+def smtp_error_parts(e: Exception) -> tuple[int, str, str]:
+    """(smtp code, enhanced status, text) from an smtplib exception."""
+    code = getattr(e, "smtp_code", 0) or 0
+    text = getattr(e, "smtp_error", b"") or b""
+    text = text.decode("utf-8", "ignore") if isinstance(text, bytes) else str(text)
+    m = STATUS_RE.search(text)
+    return int(code), (m.group(1) if m else ""), text
+
+
+def imap_open(mb):
+    M = imaplib.IMAP4_SSL(mb.imap_host, int(mb.imap_port), ssl_context=ssl.create_default_context())
+    M.login(mb.username, mb.password)
+    return M
+
+
+def imap_close(M) -> None:
+    try:
+        M.logout()
+    except Exception:
+        pass
+
+
+def imap_fetch(M, uid, what: str) -> bytes | None:
+    typ, data = M.uid("FETCH", str(uid), f"({what})")
+    if typ != "OK":
+        return None
+    for item in data or []:
+        if isinstance(item, tuple) and len(item) > 1:
+            return item[1]
+    return None
+
+
+def imap_search(M, *criteria) -> list[int]:
+    typ, data = M.uid("SEARCH", None, *criteria)
+    if typ != "OK" or not data or not data[0]:
+        return []
+    return [int(x) for x in data[0].split()]
+
+
+def find_folder(M, flag: str, default: str | None) -> str | None:
+    """Folder with a special-use flag (\\Drafts, \\Sent, \\Junk) from LIST, else the default."""
+    try:
+        _, data = M.list()
+        for line in data or []:
+            s = line.decode("utf-8", "ignore") if isinstance(line, bytes) else str(line)
+            if flag.lower() in s.split(")")[0].lower():
+                m = re.search(r'"([^"]+)"\s*$', s) or re.search(r"(\S+)\s*$", s)
+                if m:
+                    return m.group(1)
+    except Exception:
+        pass
+    return default

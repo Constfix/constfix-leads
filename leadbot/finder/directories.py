@@ -148,8 +148,9 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
         while cursor < len(urls) and len(ids) < max_new and not store.halt:
             url, area = urls[cursor]
             kw_id = keywords.ensure(ctx, url, f"directory:{name}", cfg.get("segment"), area)
-            if ctx.db.scalar("SELECT retired FROM keywords WHERE id=?", (kw_id,)):
-                cursor += 1
+            if ctx.db.one("SELECT 1 FROM keywords WHERE id=? AND (retired=1 OR last_run >= datetime('now', ?))",
+                          (kw_id, f"-{keywords.COOLDOWN_DAYS} days")):
+                cursor += 1         # retired, or crawled in the last 14 days (pages are cached that long anyway)
                 continue
             got, blocked = _crawl_listing(ctx, store, cfg, url, area, max_new - len(ids))
             ids += got

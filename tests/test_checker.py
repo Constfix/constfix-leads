@@ -149,8 +149,12 @@ def test_llm_fact_must_be_verbatim(ctx, web):
      {}, [], "sole trader"),
     (page("Fixit Plumbing | Emergency plumber", "<p>Plumbing for letting agents and letting agents. E8 1AA</p>"),
      {}, [], "competes with us"),
-    (page("Smith Lettings | Letting agents", "<p>Letting agents in Manchester M1 1AE since 2001.</p>"),
+    (page("Smith Lettings | Letting agents", "<p>Letting agents in Manchester M1 1AE since 2001.</p>"
+          "<p>Member of the Property Redress Scheme, Premiere House, Elstree Way, Borehamwood WD6 1JH.</p>"),
      {}, [], "outside area"),
+    (page("Smith Lettings | Letting agents", "<p>Letting agents in E8 1AA since 2001, 60 homes.</p>"
+          "<p>Company No. 01234567</p>"), {"01234567": {**CH_ACME, "type": "limited-partnership"}}, [],
+     "limited-partnership"),
     (page("Smith Lettings | Letting agents", "<p>Letting agents in Hackney E8 1AA. Get in touch today.</p>"
           "<p>Registered in England No. 08123456</p>"), {"08123456": CH_ACME}, [], "no verifiable fact"),
     (page("Smith Lettings | Letting agents", "<p>Smith Lettings is part of the Big Estates Group. E8 1AA</p>"),

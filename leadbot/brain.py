@@ -66,7 +66,19 @@ def adjust_keywords(ctx) -> list[str]:
     return changes
 
 
+def _by_source_key(stats: dict) -> dict:
+    """'directory:tpo' etc. are added up under the tunables key 'directories'."""
+    out: dict[str, dict] = {}
+    for src, d in stats.items():
+        key = "directories" if src.startswith("directory") else src.split(":")[0]
+        agg = out.setdefault(key, {"found": 0, "verified": 0})
+        agg["found"] += d.get("found") or 0
+        agg["verified"] += d.get("verified") or 0
+    return out
+
+
 def adjust_sources(ctx, stats: dict) -> list[str]:
+    stats = _by_source_key(stats)
     weights = ctx.tunables.get("sources") or {}
     changes = []
     for src, w in weights.items():

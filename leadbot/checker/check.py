@@ -165,6 +165,7 @@ def _corporate(ctx, firm, site, domain: str) -> dict:
         stated = ("royal-charter", st["charter"])
     has_key = bool(ctx.settings.companies_house_key)
     if site.company_numbers and has_key:
+        why = "company number on site is not an active Companies House record"
         for no, quote, url in site.company_numbers:
             try:
                 rec = apis.ch_profile(ctx, no)
@@ -173,8 +174,10 @@ def _corporate(ctx, firm, site, domain: str) -> dict:
             if apis.is_corporate_record(rec):
                 return {**out, "company_no": rec["number"] or no, "company_type": rec["type"], "company_status": "active",
                         "evidence": {"quote": quote, "url": url, "companies_house": rec["name"]}, "ch_name": rec["name"]}
+            if rec:
+                why = f"Companies House {no} is {rec['status']} {rec['type']}"
         if not stated:
-            raise Reject(f"{NOT_CORPORATE}: company number on site is not an active Companies House record")
+            raise Reject(f"{NOT_CORPORATE}: {why}")
     if stated:
         quote, url = stated[1]
         return {**out, "company_type": stated[0], "company_status": "active", "evidence": {"quote": quote, "url": url}}
