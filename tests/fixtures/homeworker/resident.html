@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Westbridge</title></head><body>
+<h2>Report a repair</h2>
+<form id="repair" action="/submit" method="post"><label>Your name <input name="rn" required></label>
+<label>Flat number <input name="flat" required></label><label>What needs fixing? <textarea name="issue" required></textarea></label><button>Report</button></form>
+<h2>Contact us</h2>
+<form id="general" action="/submit" method="post"><label>Name <input name="name" required></label>
+<label>Email <input type="email" name="email" required></label>
+<fieldset><legend>I am</legend><label><input type="radio" name="who" value="res"> A resident reporting an issue</label>
+<label><input type="radio" name="who" value="agent"> Looking for a managing agent</label>
+<label><input type="radio" name="who" value="else"> Something else</label></fieldset>
+<label>Message <textarea name="message" required></textarea></label>
+<div class="g-recaptcha" data-sitekey="k" style="width:304px;height:78px;border:1px solid #999"><textarea name="g-recaptcha-response" style="display:none"></textarea></div>
+<button type="submit">Send</button></form></body></html>
