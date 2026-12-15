@@ -372,6 +372,16 @@ def _addr_dom(value: str) -> str:
     return parseaddr(value or "")[1].lower().rpartition("@")[2]
 
 
+_OUR_ECHO = re.compile(r"(?i)constfix|sales@|020\s?3290\s?8568|repairs and maintenance contractor")
+
+
+def _before_our_echo(text: str) -> str:
+    """The part of an automated mail before it starts repeating our own form details back (our name, address, phone
+    or pitch). Everything after that point is our text, not theirs."""
+    m = _OUR_ECHO.search(text or "")
+    return (text or "")[:m.start()] if m else (text or "")
+
+
 def automated_kind(msg, from_addr: str, subject: str, full: str, clean: str) -> tuple[str | None, str]:
     """('autoack' | 'newsletter' | 'ooo' | None, why). None = a person wrote it (classify as a real reply)."""
     h = lambda k: str(msg.get(k, "") or "")  # noqa: E731
@@ -392,7 +402,14 @@ def automated_kind(msg, from_addr: str, subject: str, full: str, clean: str) -> 
     mkt = sum(1 for rx in MKT_BODY if rx.search(full or ""))
     score = 2 * crm + 2 * sys_hdr + 2 * ack_subj + 3 * auto_body + bool(msg.get("X-Auto-Response-Suppress")) \
         + quoted_ours + min(weak, 3)
-    human = bool(HUMAN_ASK.search(clean or "")) and not auto_body
+    ask_text = clean or ""
+    if quoted_ours and not re.match(r"(?i)\s*(?:re|aw|sv|antw|fw|fwd)\s*:", subject or ""):
+        # INV2, 15 Dec live: a form system echoing our own submission back (my-webform 'Submission Confirmation':
+        # "| Message: | ... SafeContractor and CHAS accredited ...") was read as a person asking about our
+        # accreditation ('certs'): firm marked 'replied', Ray alerted. Our own words can't be their question, so
+        # only the text before the echo of our details counts as theirs.
+        ask_text = _before_our_echo(ask_text)
+    human = bool(HUMAN_ASK.search(ask_text)) and not auto_body
     if approved_us(clean):
         return None, "approval statement"                      # even from a portal: Ray must know
     if re.match(r"(?i)\s*(?:out of (?:the )?office|ooo\b)", subject or "") or (
@@ -543,43 +560,55 @@ def poll_replies(ctx) -> dict:
             out["errors"] += 1
             ctx.db.log_event("imap_error", source=mb.address, data={"error": type(e).__name__})
             alert_once(ctx, f"imap:{mb.address}", f"Email: could not read {mb.address} ({type(e).__name__}).")
+    try:
+        out["relinked"] = relink_form_replies(ctx)
+    except Exception as e:
+        ctx.db.log_event("relink_error", source="replies", data={"error": type(e).__name__})
     if not ctx.paused:
         _send_pending_apologies(ctx)
     return out
 
 
 def _poll_mailbox(ctx, mb, out: dict) -> None:
-    key = f"imap_uid:{mb.address}"
     M = imap_open(mb)
     try:
-        _, data = M.status("INBOX", "(UIDNEXT UIDVALIDITY)")
-        s = data[0].decode() if isinstance(data[0], bytes) else str(data[0])
-        uidnext, validity = int(re.search(r"UIDNEXT (\d+)", s)[1]), re.search(r"UIDVALIDITY (\d+)", s)[1]
-        saved = json.loads(ctx.db.kv_get(key) or "{}")
-        if saved.get("v") != validity:       # first look (or mailbox rebuilt): start from now, never the backlog
-            ctx.db.kv_set(key, json.dumps({"v": validity, "last": uidnext - 1}))
-            return
-        last = int(saved["last"])
-        if uidnext - 1 <= last:
-            return
-        typ, _ = M.select("INBOX", readonly=True)
-        if typ != "OK":
-            raise RuntimeError("cannot open INBOX")
-        for uid in sorted(u for u in imap_search(M, "UID", f"{last + 1}:*") if u > last):
-            try:
-                _process(ctx, mb, M, uid, out)
-            except Exception as e:
-                fkey = f"imap_fail:{mb.address}:{uid}"
-                fails = int(ctx.db.kv_get(fkey) or 0) + 1
-                ctx.db.kv_set(fkey, str(fails))
-                ctx.db.log_event("reply_error", source=mb.address, data={"uid": uid, "error": type(e).__name__})
-                if fails < 3:
-                    break             # retry this message next poll, in order
-                alert_once(ctx, f"reply_skip:{mb.address}:{uid}",
-                           f"Email: skipped one message in {mb.address} after 3 failed attempts; please check it.")
-            ctx.db.kv_set(key, json.dumps({"v": validity, "last": uid}))
+        _poll_inbox(ctx, mb, M, out)
+        try:
+            _scan_junk(ctx, mb, M, out)
+        except Exception as e:          # Spam is a second look: never let it stop the inbox
+            ctx.db.log_event("junk_scan_error", source=mb.address, data={"error": type(e).__name__})
     finally:
         imap_close(M)
+
+
+def _poll_inbox(ctx, mb, M, out: dict) -> None:
+    key = f"imap_uid:{mb.address}"
+    _, data = M.status("INBOX", "(UIDNEXT UIDVALIDITY)")
+    s = data[0].decode() if isinstance(data[0], bytes) else str(data[0])
+    uidnext, validity = int(re.search(r"UIDNEXT (\d+)", s)[1]), re.search(r"UIDVALIDITY (\d+)", s)[1]
+    saved = json.loads(ctx.db.kv_get(key) or "{}")
+    if saved.get("v") != validity:       # first look (or mailbox rebuilt): start from now, never the backlog
+        ctx.db.kv_set(key, json.dumps({"v": validity, "last": uidnext - 1}))
+        return
+    last = int(saved["last"])
+    if uidnext - 1 <= last:
+        return
+    typ, _ = M.select("INBOX", readonly=True)
+    if typ != "OK":
+        raise RuntimeError("cannot open INBOX")
+    for uid in sorted(u for u in imap_search(M, "UID", f"{last + 1}:*") if u > last):
+        try:
+            _process(ctx, mb, M, uid, out)
+        except Exception as e:
+            fkey = f"imap_fail:{mb.address}:{uid}"
+            fails = int(ctx.db.kv_get(fkey) or 0) + 1
+            ctx.db.kv_set(fkey, str(fails))
+            ctx.db.log_event("reply_error", source=mb.address, data={"uid": uid, "error": type(e).__name__})
+            if fails < 3:
+                break             # retry this message next poll, in order
+            alert_once(ctx, f"reply_skip:{mb.address}:{uid}",
+                       f"Email: skipped one message in {mb.address} after 3 failed attempts; please check it.")
+        ctx.db.kv_set(key, json.dumps({"v": validity, "last": uid}))
 
 
 def _process(ctx, mb, M, uid: int, out: dict) -> None:
@@ -589,9 +618,10 @@ def _process(ctx, mb, M, uid: int, out: dict) -> None:
     hdr = email.message_from_bytes(raw_hdr, policy=policy.default)
     from_addr = parseaddr(str(hdr.get("From", "")))[1].lower()
     rfc_id = str(hdr.get("Message-ID", "")).strip() or f"<uid{uid}.{mb.address}>"
-    if from_addr in {m.address.lower() for m in all_mailboxes(ctx)}:
-        return
     if ctx.db.one("SELECT 1 FROM replies WHERE rfc_message_id=?", (rfc_id,)):
+        return
+    if from_addr in {m.address.lower() for m in all_mailboxes(ctx)}:
+        _copy_as_us(ctx, mb, M, uid, rfc_id, hdr, from_addr, out)
         return
     from leadbot.bounces import is_ndr
     strong = hdr.get_content_type() == "multipart/report" or bool(
@@ -619,6 +649,121 @@ def _process(ctx, mb, M, uid: int, out: dict) -> None:
         if mb.kind == "sales" and not orig:
             return
     _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out)
+
+
+def _copy_as_us(ctx, mb, M, uid, rfc_id, hdr, from_addr, out) -> None:
+    """Mail in the inbox 'From' our own address that we didn't send: many WordPress forms send the visitor's copy
+    'from' the visitor's own address. Such a copy proves the form arrived, so it confirms the form (proof 'email');
+    it is never a reply, never alerted, never counted (INV2, 15 Dec). Our own sends are skipped by Message-ID."""
+    subject = str(hdr.get("Subject", "") or "")
+    if ctx.db.one("SELECT 1 FROM messages WHERE message_id_header=?", (rfc_id,)):
+        return                                             # one of the bot's own emails (sent to ourselves)
+    raw = imap_fetch(M, uid, "BODY.PEEK[]")
+    if not raw:
+        return
+    msg = email.message_from_bytes(raw, policy=policy.default)
+    full = body_text(msg)
+    if not (ACK_SUBJ.search(subject) or re.search(r"\b(CF[0-9A-F]{10})\b", full or "")
+            or ("constfix" in full.lower() and "repairs and maintenance contractor" in full.lower())):
+        return
+    orig, how = match_form_reply(ctx, msg, from_addr, full)
+    if not orig or orig.get("channel") != "form":
+        return
+    firm = ctx.db.one("SELECT * FROM firms WHERE id=?", (orig.get("firm_id"),))
+    if confirm_form_by_email(ctx, firm, orig, from_addr, subject, "copy sent as us") is None:
+        return
+    _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, subject, f"[form copy sent as us; {how}]", "autoack",
+                  handled=1)
+    out["autoack"] = out.get("autoack", 0) + 1
+    ctx.db.log_event("form_copy_as_us", orig.get("firm_id"), "reply", {"how": how})
+
+
+def relink_form_replies(ctx, days: int = 7) -> int:
+    """Replies already stored that prove a form arrived but whose form isn't marked 'email' yet (e.g. a firm that
+    answered a form before form proof existed: stayzenpm.co.uk, 15 Dec 16:05). Any reply/ack/out-of-office from the
+    firm within 72 h after the form counts. Idempotent; cheap; runs after every poll."""
+    n = 0
+    rows = ctx.db.all(
+        "SELECT r.id, r.firm_id, r.from_addr, r.subject, r.category, r.received_at, om.channel AS ochan, f.domain "
+        "FROM replies r JOIN firms f ON f.id=r.firm_id LEFT JOIN messages om ON om.id=r.message_id "
+        "WHERE r.category NOT IN ('bounce','newsletter') AND r.received_at >= ?",
+        (utc_str(now_uk(ctx) - timedelta(days=int(days))),))
+    for r in rows:
+        dom = norm_domain(r["from_addr"] or "") or ""
+        if dom != (r["domain"] or "") and r["ochan"] != "form":
+            continue
+        m = ctx.db.one("SELECT id, proof_net FROM messages WHERE firm_id=? AND channel='form' AND status='sent' "
+                       "AND sent_at <= ? AND sent_at >= datetime(?, '-72 hours') AND COALESCE(proof_level,'')!='email' "
+                       "ORDER BY sent_at DESC LIMIT 1", (r["firm_id"], r["received_at"], r["received_at"]))
+        if not m:
+            continue
+        subj = re.sub(r"['\s]+", " ", r["subject"] or "").strip()[:60]
+        net = (f"email: {dom or 'their system'} '{subj}'; " + (m["proof_net"] or ""))[:200]
+        ctx.db.execute("UPDATE messages SET proof_level='email', proof_net=? WHERE id=?", (net, m["id"]))
+        ctx.db.log_event("form_confirmed_email", r["firm_id"], "reply",
+                         {"message_id": m["id"], "by": f"relink:{r['category']}", "from_domain": dom})
+        n += 1
+    return n
+
+
+def _scan_junk(ctx, mb, M, out: dict) -> None:
+    """Replies and form acknowledgements that the mail provider put in Spam/Junk (INV2, 15 Dec: the bot only read
+    INBOX, so an ack or a real reply in Spam was invisible). Read-only: nothing is moved, marked or deleted. Only
+    mail that matches a firm we contacted is handled (Ray's own spam is never touched); a person's reply found there
+    is alerted to Ray with a 'check Spam' note."""
+    folder = find_folder(M, "\\Junk", None)
+    if not folder:
+        return
+    typ, _ = M.select(f'"{folder}"', readonly=True)
+    if typ != "OK":
+        return
+    key = f"imap_junk:{mb.address}"
+    _, data = M.status(f'"{folder}"', "(UIDNEXT UIDVALIDITY)")
+    st = data[0].decode() if data and isinstance(data[0], bytes) else str((data or [""])[0])
+    nxt, val = re.search(r"UIDNEXT (\d+)", st), re.search(r"UIDVALIDITY (\d+)", st)
+    if not nxt:
+        return
+    uidnext, validity = int(nxt[1]), (val[1] if val else "")
+    saved = json.loads(ctx.db.kv_get(key) or "{}")
+    last = int(saved["last"]) if saved.get("v") == validity else max(0, uidnext - 1 - JUNK_MAX)  # first look: newest
+    typ, _ = M.select(f'"{folder}"', readonly=True)
+    if typ != "OK":
+        return
+    own = {m.address.lower() for m in all_mailboxes(ctx)}
+    for uid in sorted(u for u in imap_search(M, "UID", f"{last + 1}:*") if u > last)[:JUNK_MAX]:
+        ctx.db.kv_set(key, json.dumps({"v": validity, "last": uid}))     # a bad message is never retried forever
+        raw_hdr = imap_fetch(M, uid, "BODY.PEEK[HEADER]")
+        if not raw_hdr:
+            continue
+        hdr = email.message_from_bytes(raw_hdr, policy=policy.default)
+        rfc_id = str(hdr.get("Message-ID", "")).strip() or f"<junk{uid}.{mb.address}>"
+        if ctx.db.one("SELECT 1 FROM replies WHERE rfc_message_id=?", (rfc_id,)):
+            continue
+        from_addr = parseaddr(str(hdr.get("From", "")))[1].lower()
+        if not from_addr or from_addr in own:
+            continue
+        from leadbot.bounces import is_ndr
+        if hdr.get_content_type() == "multipart/report" or is_ndr(hdr, from_addr):
+            continue                                     # bounces are handled from INBOX only
+        orig = _match(ctx, hdr, from_addr)
+        msg = email.message_from_bytes(imap_fetch(M, uid, "BODY.PEEK[]") or raw_hdr, policy=policy.default)
+        how = "thread / address / domain"
+        if not orig:
+            orig, how = match_form_reply(ctx, msg, from_addr, body_text(msg))
+        if not orig:
+            continue                                     # not about a firm we contacted: not ours to look at
+        out["spam"] = out.get("spam", 0) + 1
+        out["new"] += 1
+        ctx.db.log_event("reply_in_spam", orig.get("firm_id"), "reply",
+                         {"from": from_addr, "how": how, "mailbox": mb.address})
+        _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out)
+        r = ctx.db.one("SELECT category FROM replies WHERE rfc_message_id=?", (rfc_id,))
+        if r and r["category"] not in ("autoack", "newsletter", "ooo"):
+            alert_once(ctx, f"spam_reply:{rfc_id}", f"📥 The reply from {from_addr} was in {mb.address}'s Spam folder. "
+                                                     "Please open it there and mark it 'Not spam'.")
+
+
+JUNK_MAX = 300           # Spam messages looked at per poll (headers only, unless they match a firm we contacted)
 
 
 def _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, subject, snippet, category, return_date_=None,
