@@ -6,6 +6,7 @@ services:
     image: constfix-leads:latest
     restart: unless-stopped
     init: true                          # reaps leftover Chromium processes
+    stop_grace_period: 3m               # on stop/redeploy the bot finishes the email or form it is sending
     env_file: .env                      # non-secret defaults only; keys live in data-run/secrets.env
     environment:
       LEADBOT_LIMITS: /app/config/limits.yaml

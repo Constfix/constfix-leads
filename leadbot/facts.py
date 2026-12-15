@@ -72,6 +72,22 @@ FORBIDDEN: list[tuple[str, str]] = [
     (r"\bFirstPort\b|\bFoxtons\b|\bSavills\b", "never name other firms as clients"),
 ]
 
+# The two identifiers that must never go out in ANY form (Ray): checked on every outgoing message and form field.
+_INFO_RE = re.compile(r"info\s*(?:@|\[at\]|\(at\))\s*constfix", re.I)
+_NUMBER_RUN = re.compile(r"[\d][\d\s().+\-]{8,}[\d]")
+
+
+def identity_problem(text: str) -> str | None:
+    """'info@' or the website emergency number (020 8144 8113 in any spacing, +44 form included), else None."""
+    t = text or ""
+    if _INFO_RE.search(t):
+        return "never use info@ for outreach"
+    for run in _NUMBER_RUN.findall(t):
+        if "2081448113" in re.sub(r"\D", "", run):
+            return "never use the website emergency number for outreach"
+    return None
+
+
 # Any GBP amount other than the GBP120 call-out is Ray-only.
 _PRICE = re.compile(r"(?:£|GBP\s?)\s?(\d[\d,]*(?:\.\d\d)?)", re.I)
 
@@ -89,6 +105,9 @@ def check_text(body: str, subject: str = "", *, first_email: bool = True, requir
     for text, where in ((subject or "", "subject"), (body, "body")):
         # the signature itself is fixed and allowed (it contains constfix.co.uk etc.)
         scan = text.replace(SIGNATURE, "") if where == "body" else text
+        ident = identity_problem(text)                 # the signature is checked too: it must never hold them
+        if ident:
+            problems.append(f"{where}: {ident}")
         for pat, reason in FORBIDDEN:
             if pat.startswith("https?") and not first_email:
                 continue

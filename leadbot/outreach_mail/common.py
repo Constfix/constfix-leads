@@ -109,7 +109,7 @@ def kind_of(ctx, address: str) -> str:
 
 def sentlike(ctx) -> tuple[str, ...]:
     """Statuses that count as 'sent' for caps and dedupe (dry runs count against themselves only)."""
-    return ("sent", "dry_run") if ctx.dry_run else ("sent",)
+    return ("sent", "sending", "dry_run") if ctx.dry_run else ("sent", "sending")      # 'sending' = may have gone
 
 
 def cold_sent_today(ctx, mailbox: str | None = None, generic: bool | None = None, kind: str | None = None) -> int:
@@ -211,7 +211,18 @@ def build_email(ctx, from_addr: str, to: str, subject: str, body: str, *, msgid:
     return m
 
 
+class ForbiddenContent(smtplib.SMTPException):
+    """The message holds info@ or the website emergency number: never sent, whatever path built it."""
+    smtp_code = 0
+    smtp_error = b""
+
+
 def smtp_send(mb, msg: EmailMessage) -> None:
+    from leadbot.facts import identity_problem
+    probe = msg.as_string()
+    why = identity_problem(probe) or (identity_problem(str(msg.get("From", ""))) if msg.get("From") else None)
+    if why:
+        raise ForbiddenContent(why)
     tls = ssl.create_default_context()
     if int(mb.smtp_port) == 465:
         s = smtplib.SMTP_SSL(mb.smtp_host, int(mb.smtp_port), timeout=30, context=tls)

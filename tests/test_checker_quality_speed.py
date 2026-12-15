@@ -172,3 +172,54 @@ def test_check_lane_runs_firms_side_by_side(ctx, web, monkeypatch):
     st = [r["status"] for r in ctx.db.all(f"SELECT status FROM firms WHERE id IN ({','.join('?' * 16)})", ids2)]
     assert st.count("found") == 0 and st.count("checking") == 0
     assert parallel < serial / 2.2, (serial, parallel)
+
+
+# ---------------------------------------------------------------- live examples (step 22): people, addresses, praise
+PEOPLE_AND_ADDRESSES = [
+    "Zuplex is led by Ihsan Asan, who brings over 15 years of experience as a mortgage broker in London.",
+    "Abbey Estate Agents includes a team of experienced high street estate agents based in Rainham, RM13 9AB.",
+    "We were founded by John Smith in 1978 and manage 40 blocks.",
+    "Our managing director has 25 years of experience in block management across Kent.",
+    "Sarah Jones, our founder, set up the firm in 2005 to manage 100 homes.",
+    "We are based at 12 Mare Street, Hackney, and manage 60 blocks.",
+    "He has managed blocks in Hackney since 1998 and now looks after 40.",
+]
+
+
+@pytest.mark.parametrize("s", PEOPLE_AND_ADDRESSES)
+def test_people_and_addresses_are_never_facts(s):
+    assert rules.bad_fact(s)
+    assert rules.pick_facts([_page(s)], ["Hackney", "Kent"]) == []
+
+
+@pytest.mark.parametrize("s", ["We work with RMC directors on 80 blocks across Croydon.",
+                               "We help 300 home owners and landlords in Ealing since 2001."])
+def test_business_facts_mentioning_roles_are_fine(s):
+    assert not rules.bad_fact(s)
+
+
+def test_self_praise_ranks_below_a_concrete_fact():
+    praise = ("Allen Davies & Co is locally recognised as Leytons No.1 Independent Estate Agents, managing 300 homes "
+              "since 1990.")
+    concrete = "We manage 300 homes across Leyton and Walthamstow since 1990."
+    assert rules.self_praise(praise) and not rules.self_praise(concrete)
+    assert rules.pick_facts([_page(praise + " " + concrete)], ["Leyton"])[0][0] == concrete
+
+
+def test_llm_person_or_praise_fact_is_refused(ctx, web):
+    for i, bad in enumerate(("Acme Block Management is led by Jane Smith, who brings 20 years of experience",
+                             "Acme Block Management is recognised as Hackney's No.1 block manager")):
+        dom = f"acmeblocks{i}.co.uk"
+        class FakeLLM:
+            available = True
+
+            def json(self, system, user, **kw):
+                assert "self-praise" in system and "person" in system
+                return {"fact": bad, "url": f"https://{dom}/",
+                        "quote": "Founded in 1998, we now manage 140 blocks across Hackney, Islington and Haringey."}
+        ctx.llm = FakeLLM()
+        web["ch"]["08123456"] = CH_ACME
+        web["sites"][dom] = {k: v.replace("acmeblocks.co.uk", dom) for k, v in ACME.items()}
+        fid = add_firm(ctx, "Acme Block Management", dom)
+        assert check_firm(ctx, fid) == "verified"
+        assert firm(ctx, fid)["fact_text"].endswith("manages 140 blocks across Hackney, Islington and Haringey")

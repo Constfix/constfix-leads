@@ -285,20 +285,45 @@ def run():
     all_jobs = [j for j in jobs() if j.lane == "main"]
     stop = threading.Event()
     lanes = start_lanes(ctx, stop)
+    term = install_sigterm(stop)
     from .config import secrets_path
     sp = secrets_path(ctx.settings.data_dir)
     stamp = sp.stat().st_mtime if sp.exists() else None
+    main_ctx = LaneCtx(ctx, stop)       # reads as paused once a stop is asked for: a send loop ends after this email
     while True:
         for j in all_jobs:
-            if j.due(ctx):
-                j.run(ctx)
+            if term.is_set():
+                break
+            if j.due(main_ctx):
+                j.run(main_ctx)
+        if term.is_set():               # docker stop / redeploy: the current email or form has finished
+            log.info("stop requested, finishing the lanes' current step")
+            stop_lanes(stop, lanes)
+            raise SystemExit(0)
         # Ray saved new settings (or /golive): exit; Docker restarts us with the new values.
         now_stamp = sp.stat().st_mtime if sp.exists() else None
         if now_stamp != stamp:
             log.info("settings changed, restarting (letting the lanes finish their current step)")
             stop_lanes(stop, lanes)
             raise SystemExit(0)
-        time.sleep(TICK_SECONDS)
+        term.wait(TICK_SECONDS)
+
+
+def install_sigterm(stop: threading.Event) -> threading.Event:
+    """SIGTERM (docker stop, compose up) no longer kills the bot mid-send: it asks every lane to stop after its
+    current step (LaneCtx reads as paused) and the main loop to exit after its current job. Compose gives it
+    stop_grace_period to do so."""
+    import signal
+    term = threading.Event()
+
+    def handler(signum, frame):
+        term.set()
+        stop.set()
+    try:
+        signal.signal(signal.SIGTERM, handler)
+    except ValueError:                  # not the main thread (tests)
+        pass
+    return term
 
 
 LANES = ("find", "check", "forms")      # slow jobs, each in its own thread so they never hold up sending/replies
