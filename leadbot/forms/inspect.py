@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
@@ -180,6 +181,9 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
     return notes, plan
 
 
+INSPECT_BUDGET_S = 60
+
+
 def _contact_links(info: dict, here: str) -> list[str]:
     host = (urlparse(here).hostname or "").removeprefix("www.")
     out: list[str] = []
@@ -193,24 +197,40 @@ def _contact_links(info: dict, here: str) -> list[str]:
     return sorted(out, key=lambda u: "contact" not in urlparse(u).path.lower())[:3]
 
 
-def inspect_page(ctx, firm, page) -> tuple[dict, dict | None, list[dict]]:
-    """Leaves `page` on the chosen form. -> (notes, form, plan)."""
+TRANSIENT_STATUS = (429, 500, 502, 503, 504, 520, 521, 522, 523, 524)
+
+
+def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, dict | None, list[dict]]:
+    """Leaves `page` on the chosen form. -> (notes, form, plan).
+    deadline (time.monotonic()) stops trying further pages once passed. notes['transient'] = True when nothing
+    loaded because of timeouts / network / 5xx / 429 (worth one more try another day), never for 'no form'."""
     start = firm["form_url"] or firm["website"] or (f"https://{firm['domain']}" if firm["domain"] else None)
     if not start:
         return {"has_form": False, "reason": "no website"}, None, []
-    queue, tried = [start], []
+    queue, tried, errors, loaded = [start], [], [], 0
     while queue and len(tried) < 4:
+        left = (deadline - time.monotonic()) if deadline else None
+        if left is not None and left < 3:
+            errors.append("time budget used up")
+            break
         url = queue.pop(0)
         if url in tried:
             continue
         tried.append(url)
         if not ctx.fetcher.allowed(url):
             return {"blocked": True, "has_form": False, "reason": "robots.txt disallows", "form_url": url}, None, []
-        status, blocked, err = B.goto(page, url)
+        status, blocked, err = B.goto(page, url, int(left * 1000) if left is not None else B.NAV_TIMEOUT_MS)
+        if blocked and status in TRANSIENT_STATUS:
+            return {"blocked": True, "has_form": False, "transient": True, "reason": f"busy (HTTP {status})",
+                    "form_url": url}, None, []
         if blocked:
             return {"blocked": True, "has_form": False, "reason": f"blocked (HTTP {status})", "form_url": url}, None, []
-        if err or status >= 400:
+        if err or status in TRANSIENT_STATUS:
+            errors.append(err or f"HTTP {status}")
             continue
+        if status >= 400:
+            continue
+        loaded += 1
         info = B.analyse(page)
         form = pick_form(info["forms"])
         if form:
@@ -218,6 +238,8 @@ def inspect_page(ctx, firm, page) -> tuple[dict, dict | None, list[dict]]:
             return notes, form, plan
         if len(tried) == 1:
             queue += _contact_links(info, info["url"])
+    if errors and not loaded:
+        return {"has_form": False, "transient": True, "reason": f"site not loading ({errors[0]})", "pages": tried}, None, []
     return {"has_form": False, "reason": "no general enquiry form found", "pages": tried}, None, []
 
 
@@ -232,13 +254,19 @@ def inspect_form(ctx, firm_id: int, *, browser=None) -> dict:
     firm = ctx.db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
     if firm is None:
         return {"has_form": False, "reason": "unknown firm"}
-    if browser is None:
-        with B.browser_session() as br:
-            return inspect_form(ctx, firm_id, browser=br)
+    if browser is None:              # the checker's lane: own browser, hard time limit so a hanging site can't stall it
+        with B.managed_session() as sess:
+            with B.Watchdog(sess, INSPECT_BUDGET_S + 15) as wd:
+                try:
+                    return inspect_form(ctx, firm_id, browser=sess.get())
+                except Exception as e:
+                    if not wd.fired:
+                        raise
+                    return {"has_form": False, "transient": True, "reason": f"site hung ({type(e).__name__})"}
     page = B.new_page(browser)
     try:
-        notes, _, _ = inspect_page(ctx, firm, page)
+        notes, _, _ = inspect_page(ctx, firm, page, time.monotonic() + INSPECT_BUDGET_S)
     finally:
-        page.context.close()
+        B.close_page(page)
     store_notes(ctx, firm_id, notes)
     return notes

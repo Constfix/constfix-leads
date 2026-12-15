@@ -1,0 +1,14 @@
+<!doctype html><html><head><title>Contact - Accept only</title></head><body><h2>Contact us</h2>
+<form id="contact" action="/submit" method="post">
+  <p><label for="n">Your name *</label><input id="n" name="your-name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="your-email" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <input type="hidden" name="cookie_choice" id="choice" value="">
+  <button type="submit">Send</button>
+</form>
+<div id="cookie-consent-banner" style="position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999">
+  <div style="background:#fff;margin:100px auto;width:400px;padding:20px">We use cookies to improve your experience.
+    <button id="acc" onclick="choose('accepted')">Accept all</button>
+    </div></div>
+<script>function choose(c){document.getElementById('choice').value=c;document.getElementById('cookie-consent-banner').remove();}</script>
+</body></html>
