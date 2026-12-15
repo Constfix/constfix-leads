@@ -2,12 +2,15 @@
 form-ready; 1002 rejected.)
 
     python -m leadbot.tools.reject_sample --reason pecr|segment|fact|area|blocked [--n 25] [--hours 6] [--ch]
+    python -m leadbot.tools.reject_sample --reason segment|pecr|fact --summary [--n 400] [--hours 6] [--ch]
     python -m leadbot.tools.reject_sample --count [--n 1000] [--ch] [--ch-max 600]
 
 Sample mode prints, for the most recent rejects with that reason: firm name, domain, source, the stored reason,
 and what the checker saw on the firm's pages: the legal / footer line, company numbers and postcodes (old and new
 patterns), Companies House names that would be tried, segment words per segment, and every candidate fact with
-the reason it was dropped. Then where the firm would stop with today's fixes.
+the reason it was dropped. Then where the firm would stop with today's fixes. --summary instead counts the rejects
+by what kind of firm the site looks like (segment), what corporate proof it shows (pecr) or why every candidate
+fact was dropped (fact), with how many get past that stop now.
 
 Count mode replays the last N rejects twice (code as before 15 Dec, and with each fix of leadbot.checker.fixflags
 on its own, and all together) and counts how many would get past their old reject and how many would come out
@@ -141,7 +144,7 @@ def build_site(fetcher, firm):
     from ..checker.site import crawl
     from ..db import norm_domain
     domain = firm["domain"] or norm_domain(firm["website"])
-    return crawl(fetcher, firm["website"], domain) if domain else None
+    return crawl(fetcher, firm["website"], domain, name=firm["name"]) if domain else None
 
 
 # ------------------------------------------------------------------ the checker's stages, read-only
@@ -215,62 +218,54 @@ def segment_words(site) -> list[str]:
     return out
 
 
+def _verdict(s: str, p, short: str, places: list[str]) -> str:
+    """What the no-AI fact fallback does with one sentence."""
+    from ..checker import check, rules
+    n = len(s.split())
+    if not 5 <= n <= 30:
+        return f"dropped: {n} words"
+    why = rules.why_bad_fact(s) if hasattr(rules, "why_bad_fact") else ("boilerplate" if rules.bad_fact(s) else None)
+    if why:
+        return f"dropped: {why}"
+    if not rules.pick_facts([p.__class__(p.url, p.kind, s, [s])], places):
+        return "dropped: too short or nothing concrete (number, area, business word)"
+    sent = rules.ws(s).rstrip(" .")
+    clause = sent if check.fact_ok(sent, short) else rules.third_person(s, short)
+    if not (clause and check.fact_ok(clause, short)):
+        return f"dropped: can't be turned round to start with '{short}'"
+    return f"usable: '{mask(clause, 100)}'"
+
+
 def fact_candidates(site, firm_name: str, places: list[str], limit: int = 8) -> list[str]:
-    """Every sentence that looks like a fact, with why the no-AI fallback dropped it (or that it is now used)."""
+    """Every sentence that looks like a fact, with what the no-AI fallback does with it now (and before, if
+    different). Sentences about a person, and addresses, are hidden."""
     from ..checker import check, rules
     short = check.short_firm(firm_name)
-    out = []
-    seen = set()
+    out, seen = [], set()
     for p in sorted(site.pages, key=lambda p: {"about": 0, "services": 1, "home": 2}.get(p.kind, 3)):
         for block in p.blocks:
             for s in re.split(r"(?<=[.;])\s+", block):
                 s = s.strip()
-                if s in seen or not (rules.FACT_WORDS.search(s) or re.search(r"\d", s)):
+                if s in seen or not (rules.FACT_WORDS.search(s) or re.search(r"\d", s)) or not 5 <= len(s.split()) <= 30:
                     continue
                 seen.add(s)
-                n = len(s.split())
-                if n < 5 or n > 30:
-                    continue
-                why = None
                 if rules.PERSON_FACT.search(s):
                     out.append(f"(a sentence about a person: hidden) -> dropped: about a person [{p.kind}]")
-                    continue
-                if rules.ADDRESS_FACT.search(s):
+                elif rules.ADDRESS_FACT.search(s):
                     out.append(f"(an address: hidden) -> dropped: an address [{p.kind}]")
-                    continue
-                m = rules.BAD_FACT.search(s) or rules.BOILERPLATE_FACT.search(s)
-                if m:
-                    why = f"boilerplate / contact line ('{mask(m.group(0), 30)}')"
-                elif not rules.FACT_WORDS.search(s):
-                    why = "no business word (blocks, homes, years, since ...)"
-                elif n < 8:
+                else:
                     with flags(set()):
-                        old = rules.pick_facts([p.__class__(p.url, p.kind, s, [s])], places)
-                    new = rules.pick_facts([p.__class__(p.url, p.kind, s, [s])], places)
-                    why = f"short ({n} words)" + (" [now allowed]" if new and not old else "")
-                if why is None or why.endswith("[now allowed]"):
-                    sent = rules.ws(s).rstrip(" .")
-                    with flags(set()):
-                        old_ok = check.fact_ok(sent, short) or bool(
-                            (c := rules.third_person(s, short)) and check.fact_ok(c, short))
-                    new_c = sent if check.fact_ok(sent, short) else rules.third_person(s, short)
-                    new_ok = bool(new_c and check.fact_ok(new_c, short))
-                    cands = rules.pick_facts([p.__class__(p.url, p.kind, s, [s])], places)
-                    if not cands:
-                        why = (why + "; " if why else "") + "not concrete enough (score < 2)"
-                    elif not new_ok:
-                        why = (why + "; " if why else "") + f"can't be turned round to start with '{short}'"
-                    elif not old_ok:
-                        why = (why + "; " if why else "") + f"now usable: '{mask(new_c, 100)}'"
-                    else:
-                        why = (why + "; " if why else "") + "usable"
-                out.append(f"'{mask(s, 110)}' -> {why} [{p.kind}]")
+                        before = _verdict(s, p, short, places)
+                    now = _verdict(s, p, short, places)
+                    out.append(f"'{mask(s, 110)}' -> {now}" + (f" [before: {before}]" if before != now else "")
+                               + f" [{p.kind}]")
                 if len(out) >= limit:
                     return out
     return out
 
 
-def describe(ctx, db, fetcher, firm, key: str, places, segs) -> list[str]:
+def describe(ctx, db, fetcher, f, key: str, places, segs) -> list[str]:
+    firm = f
     from ..checker import corpname, rules, site as sitemod
     from ..checker.check import short_firm
     lines = []
@@ -311,9 +306,18 @@ def describe(ctx, db, fetcher, firm, key: str, places, segs) -> list[str]:
         evid = evd.get("corporate_evidence")
         if evid:
             lines.append(f"   corporate evidence stored: {mask(json.dumps(evid), 120)}")
+        if (f["source"] or "") in corpname.REGISTER_SOURCES:
+            from ..virtual_offices import is_virtual_office
+            ev = f["corporate_evidence"] if "corporate_evidence" in f.keys() else None
+            row = corpname._bulk_row(db, (f["company_no"] or "").upper())
+            lines.append(f"   register firm: company {f['company_no'] or '-'}"
+                         + (f", bulk {row['snapshot']} '{mask(row['category'], 40)}'" if row is not None else "")
+                         + f", registered postcode {f['postcode'] or '-'}"
+                         + (" (a virtual office: not proof)" if is_virtual_office(f["postcode"]) else "")
+                         + f"; website lookup proof: {(json.loads(ev).get('proof') if ev else None) or 'not recorded'}")
+            lines.append(f"   hard proof on the site now: {corpname.hard_proof(ctx, f, new_site) or 'none (name only: the name match decides)'}")
     if key == "segment":
         lines.append(f"   home title/meta/h1: '{mask(new_site.strong, 140)}'")
-        old = rules.classify(old_site.strong, old_site.scan) if old_site else (None, None, 0, 0)
         sw = segment_words(new_site)
         lines.append("   segment words: " + ("; ".join(sw) if sw else "none of the target wordings"))
         with flags(set()):
@@ -406,6 +410,97 @@ def sample(a) -> str:
         out.append("With the fixes, these firms would stop at: " + ", ".join(f"{k} {v}" for k, v in stages.most_common()))
     if a.ch:
         out.append(f"Companies House look-ups used: {fetcher.ch_calls}")
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------ summary: what kind of firm each reject is
+LOOKS = [
+    ("letting / property management", re.compile(r"letting|lettings|landlords?|tenants?|to let\b|to rent\b|"
+                                                 r"property management|managed propert|rent collection")),
+    ("block / residential management", re.compile(r"block|leasehold|service charges?|freehold|residents?'? "
+                                                  r"(?:association|management)|managing agent|\brtm\b|\brmc\b")),
+    ("surveyor / fire / safety / damp", re.compile(r"surveyor|surveys?\b|fire (?:risk|safety)|asbestos|damp|eicr|"
+                                                   r"health and safety|section 20")),
+    ("housing / care / accommodation", re.compile(r"housing|almshouse|accommodation|hmo|co-?living|care home|"
+                                                  r"short[- ]lets?|serviced apartments")),
+    ("insurance / claims / restoration", re.compile(r"insur|claims|loss (?:adjust|assess)|restoration|subsidence")),
+    ("developer / investor", re.compile(r"\bdevelop(?:er|ers|ment|ments)\b|invest(?:ment|ments|or|ors)\b|portfolio")),
+    ("estate agent, sales", re.compile(r"estate agents?|for sale|sold stc|valuations?|buying|selling")),
+]
+
+
+def looks_like(site) -> str:
+    from ..checker import rules
+    if site is None or not site.pages:
+        return "no pages in the cache"
+    hay = (site.strong + " " + site.scan).lower()
+    if len(site.scan) < 300:
+        return "thin page (under 300 characters: JS site or placeholder)"
+    comp = len(re.findall(rules.COMPETITOR_RE, hay))
+    for label, rx in LOOKS:
+        if len(rx.findall(hay)) >= 2:
+            return label + (" (also trade words)" if comp >= 2 else "")
+    if comp >= 2:
+        return "builder / trade (competitor words)"
+    return "other business"
+
+
+def _bucket(ctx, db, f, key: str, site, places) -> str:
+    from ..checker import corpname
+    from ..virtual_offices import is_virtual_office
+    if key == "segment":
+        return looks_like(site)
+    if key == "pecr":
+        if site is None or not site.pages:
+            return f"{f['source'] or '-'}: no pages in the cache"
+        hp = corpname.hard_proof(ctx, f, site) if (f["source"] or "") in corpname.REGISTER_SOURCES else None
+        if hp:
+            return f"{f['source']}: {hp}"
+        if site.company_numbers:
+            return f"{f['source'] or '-'}: a company number on the site"
+        if f["postcode"] and is_virtual_office(f["postcode"]):
+            return f"{f['source'] or '-'}: registered at a virtual office, no number on the site"
+        if corpname.legal_names(site.scan):
+            return f"{f['source'] or '-'}: a legal name on the site, no number"
+        return f"{f['source'] or '-'}: name only"
+    if key == "fact":
+        if site is None or not site.pages:
+            return "no pages in the cache"
+        verdicts = []
+        for line in fact_candidates(site, f["name"], places, limit=30):
+            verdicts.append(line.split(" -> ", 1)[1].split(" [")[0] if " -> " in line else "")
+        if not verdicts:
+            return "no sentence with a number, area or business word on the pages read"
+        if any(v.startswith("usable") for v in verdicts):
+            return "a usable sentence now"
+        c = Counter(re.sub(r"'.*", "", v).strip() for v in verdicts)
+        return "all dropped, mostly: " + c.most_common(1)[0][0].removeprefix("dropped: ")
+    if key == "area":
+        return "postcode found now" if site and site.postcodes else "no postcode or town on the pages read"
+    return mask(f["reject_reason"], 60)
+
+
+def summary(a) -> str:
+    db, fetcher, ctx, places, segs = _setup(a)
+    rows = _firms(db, [a.reason], a.n, a.hours)
+    rank = {s: i for i, s in enumerate(STAGES)}
+    buckets, recovered, ready = Counter(), Counter(), Counter()
+    for f in rows:
+        try:
+            site = build_site(fetcher, f)
+            b = _bucket(ctx, db, f, a.reason, site, places)
+            stage, _ = evaluate(ctx, f, site, places, segs)
+        except Exception as e:
+            b, stage = f"could not replay ({type(e).__name__})", a.reason
+        buckets[b] += 1
+        recovered[b] += rank.get(stage, 0) > rank.get(a.reason, 0)
+        ready[b] += stage == "form-ready"
+    out = [f"{len(rows)} most recent '{a.reason}' rejects" + (f" in the last {a.hours} h" if a.hours else "")
+           + f", by what the site looks like (crawl cache, no AI; Companies House {'on' if a.ch else 'off'}).",
+           f"  {'n':>4}  {'past it now':>11}  {'form-ready':>10}  kind"]
+    for b, n in buckets.most_common():
+        out.append(f"  {n:4}  {recovered[b]:11}  {ready[b]:10}  {b}")
+    out.append(f"  {sum(buckets.values()):4}  {sum(recovered.values()):11}  {sum(ready.values()):10}  total")
     return "\n".join(out)
 
 
@@ -505,6 +600,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--n", type=int, default=None, help="how many (default 25 for a sample, 1000 for --count)")
     ap.add_argument("--hours", type=int, default=None, help="only rejects checked in the last N hours")
     ap.add_argument("--count", action="store_true", help="replay the last N rejects with and without each fix")
+    ap.add_argument("--summary", action="store_true", help="with --reason: counts by kind of firm, no per-firm detail")
     ap.add_argument("--ch", action="store_true", help="allow read-only Companies House look-ups")
     ap.add_argument("--ch-max", type=int, default=600, help="at most this many Companies House look-ups (default 600)")
     ap.add_argument("--db", help="database path (default: the bot's)")
@@ -514,7 +610,7 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("give --reason or --count")
     if a.n is None:
         a.n = 1000 if a.count else 25
-    print(count(a) if a.count else sample(a))
+    print(count(a) if a.count else summary(a) if a.summary else sample(a))
     return 0
 
 

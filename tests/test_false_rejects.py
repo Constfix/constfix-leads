@@ -354,7 +354,8 @@ def tool(ctx, *args):
     ("pecr", ["company numbers: old pattern none | new 08123456", "legal/footer:"]),
     ("segment", ["segment: before none", "now core", "[new wording]"]),
     ("area", ["postcodes: before none | now SE1 7PB"]),
-    ("fact", ["short (6 words) [now allowed]", "about a person", "boilerplate"]),
+    ("fact", ["-> usable: 'Acme Estates manages 140 blocks across Hackney' [before: dropped: too short",
+              "about a person", "dropped: boilerplate"]),
     ("blocked", ["home page cached: no"]),
 ])
 def test_reject_sample_shows_what_was_seen(ctx, rejected, monkeypatch, capsys, reason, expect):

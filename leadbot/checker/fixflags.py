@@ -11,4 +11,10 @@ ON = {
     "fact_quote": True,       # quote found on the page ignoring curly quotes / dashes / non-breaking spaces
     "fact_short": True,       # short concrete sentences ('We manage 140 blocks across Hackney.')
     "fact_lead": True,        # 'Founded in 1998, Acme manages ...' / 'Based in Croydon, we ...' turned round
+    # 16 Dec
+    "bulk_proof": True,       # Companies House register firms: number / registered postcode on the site + the
+                              # register row (or one profile call) confirm corporate; virtual offices never prove
+    "segment_words2": True,   # letting / management / surveying / housing / claims / short-let wordings
+    "fact_more": True,        # 'Our portfolio ...', 'With over 20 years' experience, we ...', management sentences
+                              # with gardens/parking, and an extra about/services page when nothing usable was read
 }

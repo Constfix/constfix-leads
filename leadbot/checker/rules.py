@@ -118,6 +118,26 @@ EXTRA_SEGMENT_RULES: dict[str, list[tuple[str, str]]] = {
     "operators": [(r"co-?living", "co-living operator")],
     "event_driven": [(r"loss assess", "loss assessor"), (r"(?:insurance )?claims management", "insurance claims management firm")],
 }
+# 16 Dec (353 'no target segment fit' in 6 h). Ray's targets: anyone who hires repair contractors for properties
+# they manage or insure. Each wording names what such a firm does; none overlaps an older pattern (no double count
+# of one mention) and the score threshold (2) is unchanged.
+EXTRA_SEGMENT_RULES2: dict[str, list[tuple[str, str]]] = {
+    "core": [(r"\bletting\b(?!\s+agen)(?!\s+(?:you|your|us|our|them|their|me|people|customers|clients)\b)",
+              "letting agent that manages property"),
+             (r"\bto (?:let|rent)\b(?!\s+(?:you|your|us|our|them|their|me|people|customers|clients)\b)",
+              "letting agent that manages property"),
+             (r"fully managed|full(?:y)? management service|rent collection|tenant find|let only|"
+              r"(?:landlord|managed) services? for landlords|guaranteed rent", "letting agent that manages property"),
+             (r"supported housing|social housing|sheltered housing|housing (?:provider|charity|society)",
+              "housing association")],
+    "finders": [(r"(?:residential|property|rics(?: regulated)?) surveyors?|surveying (?:practice|services|firm)|"
+                 r"(?:homebuyer|structural|level [23]|condition|dilapidations?) (?:surveys?|reports?)", "building surveyor"),
+                (r"fire (?:door|compartmentation) (?:inspections?|surveys?)", "fire risk assessor")],
+    "operators": [(r"short[- ]lets?\b|holiday lets?\b|airbnb (?:management|hosts?|properties)", "serviced accommodation operator")],
+    "event_driven": [(r"\binsurers?\b|\bunderwriting\b", "insurance broker"),
+                     (r"claims? handl|property claims|escape of water|subsidence claims|insurance claims?\b",
+                      "insurance claims management firm")],
+}
 SERVICE_LINK_RE = re.compile(r"block[\s_-]?manag|property[\s_-]?manag|estate[\s_-]?manag|lettings?|managing[\s_-]?agen|"
                              r"residential|leasehold|rtm|rmc|housing|what[\s_-]?we[\s_-]?do|services", re.I)
 COMPETITOR_RE = (r"plumb(?:er|ing)|electricians?|handyman|building contractors?|\bbuilders\b|property maintenance|"
@@ -137,6 +157,8 @@ def classify(strong: str, body: str) -> tuple[str | None, str | None, int, int]:
     for seg, rules in SEGMENT_RULES.items():
         if fixflags.ON["segment_words"]:
             rules = rules + EXTRA_SEGMENT_RULES.get(seg, [])
+        if fixflags.ON["segment_words2"]:
+            rules = rules + EXTRA_SEGMENT_RULES2.get(seg, [])
         total, top = 0, (None, 0)
         for pat, label in rules:
             h = _hits(pat, strong, body)
@@ -298,9 +320,20 @@ CONCRETE_FACT = re.compile(
     r"\bresidents'? (?:management )?compan(?:y|ies)\b|\bRMCs?\b|\btenant find\b|\bpropert(?:y|ies) maintenance\b")
 
 
+# A sentence about managing blocks / estates can mention gardens, parking or freehold without being a listing
+# (16 Dec: 'We look after the communal gardens, parking and lifts in 80 developments'): two weak signs alone
+# don't make it one then. Strong signs (bedrooms, prices, 'to let', 'delighted to present' ...) always do.
+MANAGING_CONTEXT = re.compile(r"(?i)\b(?:manag(?:e|es|ed|ing)|look(?:s|ed|ing)? after|maintain(?:s|ed|ing)?|"
+                              r"leaseholders?|residents?|freeholders?|service charges?|blocks|developments|estates)\b")
+
+
 def listing_fact(text: str) -> bool:
     t = text or ""
-    return bool(LISTING_STRONG.search(t)) or len(LISTING_WEAK.findall(t)) >= 2
+    if LISTING_STRONG.search(t):
+        return True
+    if fixflags.ON["fact_more"] and MANAGING_CONTEXT.search(t):
+        return False
+    return len(LISTING_WEAK.findall(t)) >= 2
 
 
 def fluff_fact(text: str) -> bool:
@@ -418,6 +451,10 @@ def third_person(sentence: str, firm: str) -> str | None:
     s = ws(sentence).rstrip(" .;:!")
     if not firm or "?" in s:
         return None
+    if fixflags.ON["fact_more"]:
+        out = _more_turnrounds(s, firm)
+        if out is not None:
+            return out or None
     lead = _LEAD.match(s)
     based = None
     if not lead and fixflags.ON["fact_lead"]:
@@ -483,6 +520,43 @@ def third_person(sentence: str, firm: str) -> str | None:
     if based:
         return f"{firm} is based in {based.group(1)} and {core}"
     return f"{firm} {core}"
+
+
+_OUR = re.compile(r"^Our\s+(portfolio|team|company|business|firm|agency|practice|office|offices|branch|branches|"
+                  r"department|lettings department|property management department|management portfolio|clients|"
+                  r"client base|landlords|services|work)\s+(.+)$")
+_EXPERIENCE = re.compile(r"^(?:With|Having)\s+((?:over|more than|almost|nearly|around)\s+)?(\d{1,3}\+?)\s+years'?\u2019?"
+                         r"\s+(?:of\s+)?(?:combined\s+)?experience(?:\s+in\s+([a-z][a-z ,&-]{2,40}?))?\s*,\s+"
+                         r"(?=we\s)")
+_FOR_YEARS = re.compile(r"^For\s+((?:over|more than|almost|nearly|around)\s+)?(\d{1,3})\s+years\s*,?\s+(?=we\s)")
+
+
+def _more_turnrounds(s: str, firm: str) -> str | None:
+    """'' = recognised but can't be turned round cleanly; None = not one of these shapes.
+    'Our portfolio includes 200 blocks in Croydon' -> 'Acme's portfolio includes 200 blocks in Croydon';
+    'With over 20 years' experience, we manage 60 blocks' -> 'Acme has over 20 years' experience and manages 60
+    blocks'; 'For over 30 years, we have managed ...' -> 'Acme has managed ... for over 30 years'."""
+    m = _OUR.match(s)
+    if m:
+        rest = m.group(2)
+        if _FIRST.search(rest) or len(rest.split()) < 2:
+            return ""
+        own = f"{firm}'" if firm.endswith("s") and " " in firm else f"{firm}'s"
+        return f"{own} {m.group(1)} {rest}"
+    m = _EXPERIENCE.match(s)
+    if m:
+        core = third_person(s[m.end():], firm)
+        if not core:
+            return ""
+        years = f"{m.group(1) or ''}{m.group(2)} years' experience" + (f" in {m.group(3).strip()}" if m.group(3) else "")
+        return f"{firm} has {years} and {core[len(firm) + 1:]}"
+    m = _FOR_YEARS.match(s)
+    if m:
+        core = third_person(s[m.end():], firm)
+        if not core:
+            return ""
+        return f"{core} for {m.group(1) or ''}{m.group(2)} years"
+    return None
 
 
 def _firm_named_first(rest: str, firm: str) -> str | None:

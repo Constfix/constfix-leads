@@ -105,7 +105,7 @@ def _check(ctx, firm, ev: dict) -> dict:
     if domain.endswith(".gov.uk") or firm["segment"] == "portals":
         _portal(ctx, firm)
 
-    site = crawl(ctx.fetcher, firm["website"], domain)
+    site = crawl(ctx.fetcher, firm["website"], domain, name=firm["name"])
     ev["pages"] = [p.url for p in site.pages]
     if not site.pages:
         raise Reject(f"site unreachable or blocks bots ({site.error})")
@@ -236,6 +236,8 @@ def _corporate(ctx, firm, site, domain: str) -> dict:
     elif "charter" in st:
         stated = ("royal-charter", st["charter"])
     has_key = bool(ctx.settings.companies_house_key)
+    if (reg := corpname.from_register(ctx, firm, site)):    # register firm + number/postcode on its site (agent 12)
+        return {**out, **reg}
     # Directory listings (agent 3): the directory gave the company number; one Companies House look-up confirms it
     if firm["company_no"] and (firm["source"] or "").startswith("directory:") and has_key and not site.company_numbers:
         try:
