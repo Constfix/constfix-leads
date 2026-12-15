@@ -185,11 +185,26 @@ def job_prospects(ctx):
         send_prospect_batch(ctx)
 
 
-def job_forms(ctx):
+def job_forms(ctx, worker: int = 0):
     if ctx.forms_paused:
         return
     from .forms import submit_due_forms
-    submit_due_forms(ctx, max_n=10)         # own lane, so it can take its time; pacing inside
+    submit_due_forms(ctx, max_n=10, worker=worker)   # own lane per worker, so it can take its time; pacing inside
+
+
+def _forms_worker_job(worker: int):
+    def job(ctx):
+        return job_forms(ctx, worker=worker)
+    job.__name__ = f"job_forms_w{worker}"
+    return job
+
+
+def forms_worker_lanes(ctx=None) -> list[str]:
+    """Extra lanes for forms workers 2.. (forms.workers in config/limits.yaml; worker 1 is the 'forms' lane)."""
+    if ctx is None:
+        return []
+    from .forms.submit import forms_workers
+    return [f"forms{i + 1}" for i in range(1, forms_workers(ctx))]
 
 
 def job_replies(ctx):
@@ -322,8 +337,11 @@ def job_backup(ctx):
     out.close()
 
 
-def jobs() -> list[Job]:
-    return [
+def jobs(ctx=None) -> list[Job]:
+    """All jobs. With a ctx, one extra forms job per extra forms worker (forms.workers), each in its own lane."""
+    extra = [Job(f"forms_{lane[5:]}", _forms_worker_job(int(lane[5:]) - 1), every=timedelta(minutes=1),
+                 when=_in_forms_window, lane=lane) for lane in forms_worker_lanes(ctx)]
+    return extra + [
         Job("replies", job_replies, every=timedelta(minutes=10), pausable=False),   # opt-outs must always be honoured
         Job("health", job_health, at="07:30", pausable=False),
         Job("placement", job_placement, every=timedelta(minutes=10), when=_placement_hours, pausable=False),
@@ -411,7 +429,7 @@ def run():
     ctx.db.log_event("started", data={"dry_run": ctx.dry_run, "limits_sha256": ctx.limits.sha256})
     if ctx.db.kv_get("telegram_owner_id"):
         ctx.notifier.send("🤖 ConstFix Leads started" + (" in DRY RUN (nothing is really sent)." if ctx.dry_run else "."))
-    all_jobs = [j for j in jobs() if j.lane == "main"]
+    all_jobs = [j for j in jobs(ctx) if j.lane == "main"]
     stop = threading.Event()
     lanes = start_lanes(ctx, stop)
     term = install_sigterm(stop)
@@ -493,10 +511,14 @@ def _lane_loop(ctx, lane_jobs, stop: threading.Event) -> None:
         stop.wait(TICK_SECONDS)
 
 
-def start_lanes(ctx, stop: threading.Event, lane_names=LANES) -> list[threading.Thread]:
+def start_lanes(ctx, stop: threading.Event, lane_names=None) -> list[threading.Thread]:
+    """One thread per lane: find, check, forms, plus forms2.. for extra forms workers (forms.workers)."""
     threads = []
+    if lane_names is None:
+        lane_names = tuple(LANES) + tuple(forms_worker_lanes(ctx))
+    all_jobs = jobs(ctx)
     for lane in lane_names:
-        lane_jobs = [j for j in jobs() if j.lane == lane]
+        lane_jobs = [j for j in all_jobs if j.lane == lane]
         t = threading.Thread(target=_lane_loop, args=(LaneCtx(ctx, stop), lane_jobs, stop), name=f"lane-{lane}",
                              daemon=True)
         t.start()
@@ -518,7 +540,7 @@ def once(name: str):
     _quiet_http_logs()
     ctx = build_context()
     import_seed(ctx.db, ctx.settings.seed_dir)
-    for j in jobs():
+    for j in jobs(ctx):
         if j.name == name:
             j.run(ctx)
             print(ctx.notifier.sent[-5:] if ctx.notifier.sent else "done")
