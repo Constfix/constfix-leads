@@ -330,6 +330,17 @@ def _inbox_message(ctx, raw: bytes, own: set[str], bot_ids: set[str], today: str
     if not dom or "." not in dom or dom in own:
         out["own"] += 1
         return
+    if dom == "fixflo.com" or dom.endswith(".fixflo.com"):
+        # agent 5 (Ray, 16 Dec): a Fixflo job / works-order notification = that agency already sends ConstFix work.
+        # Its name, reply-to domain and portal are marked as an existing client (never cold-pitched).
+        try:
+            from .finder.portal_sources import mark_client_from_fixflo_email
+            mark_client_from_fixflo_email(db, msg, own)
+            out["fixflo_client"] = out.get("fixflo_client", 0) + 1
+        except Exception as e:                      # a bad notice must never stop the sync
+            import logging
+            logging.getLogger("leadbot").warning("fixflo client mark failed: %s", type(e).__name__)
+        return
     rfc = _norm_msgid(str(msg.get("Message-ID", "")))
     thread = _ids(str(msg.get("In-Reply-To", ""))) | _ids(str(msg.get("References", "")))
     if (thread & bot_ids) or (rfc and db.one("SELECT 1 FROM replies WHERE lower(trim(rfc_message_id, '<>'))=?",
@@ -404,6 +415,7 @@ def run_inbox(ctx, M=None, max_messages: int | None = None) -> dict:
         else:
             uids = [u for u in _search(M, "UID", f"{last + 1}:*", *not_us) if u > last]
         uids = uids[:cap]
+        _fixflo_backfill(ctx, M, own)
         bot_ids = {_norm_msgid(r["message_id_header"]) for r in
                    db.all("SELECT message_id_header FROM messages WHERE message_id_header IS NOT NULL")}
         today = ctx.now().date().isoformat()
@@ -451,6 +463,40 @@ def run_inbox(ctx, M=None, max_messages: int | None = None) -> dict:
                 M.logout()
             except Exception:
                 pass
+
+
+FIXFLO_BACKFILL_DAYS = 730
+
+
+def _fixflo_backfill(ctx, M, own: set[str]) -> None:
+    """Once (agent 5, 16 Dec): Fixflo job notifications already in the inbox (last 2 years) mark their agencies as
+    existing clients, so the new Fixflo lead finder never cold-pitches them. Read-only, same snippet as run_inbox."""
+    db = ctx.db
+    if db.kv_get("ray_inbox:fixflo_backfill"):
+        return
+    from .finder.portal_sources import mark_client_from_fixflo_email
+    marked = 0
+    try:
+        since = (ctx.now() - timedelta(days=FIXFLO_BACKFILL_DAYS)).date()
+        uids = _search(M, "SINCE", _imap_date(since), "FROM", '"fixflo.com"')
+        for i in range(0, len(uids), INBOX_BATCH):
+            chunk = uids[i:i + INBOX_BATCH]
+            typ, data = M.uid("FETCH", ",".join(map(str, chunk)), f"(BODY.PEEK[]<0.{SNIPPET_BYTES}>)")
+            if typ != "OK":
+                return                                   # try again next run
+            for item in data or []:
+                if not (isinstance(item, tuple) and len(item) > 1):
+                    continue
+                msg = BytesParser(policy=policy.default).parsebytes(item[1] or b"")
+                dom = norm_domain(parseaddr(str(msg.get("From", "")))[1].lower()) or ""
+                if dom == "fixflo.com" or dom.endswith(".fixflo.com"):     # only Fixflo's own notifications
+                    mark_client_from_fixflo_email(db, msg, own)
+                    marked += 1
+    except Exception as e:                               # never stops the inbox sync; tried again next run
+        db.log_event("fixflo_client_backfill_error", source="sales", data={"error": type(e).__name__})
+        return
+    db.kv_set("ray_inbox:fixflo_backfill", ctx.now().date().isoformat())
+    db.log_event("fixflo_client_backfill", source="sales", data={"messages": len(uids), "marked": marked})
 
 
 def inbox_fresh(ctx, hours: float = 6) -> bool:

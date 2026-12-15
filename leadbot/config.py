@@ -50,6 +50,10 @@ class Settings:
     allow_privacy_tickbox: bool | None = None   # Ray's one-time decision; None = ask (queue)
     test_inboxes: list[str] = field(default_factory=list)
     seed_inboxes: list[Mailbox] = field(default_factory=list)   # our own test inboxes for spam-placement checks
+    # Fixflo job-ad leads (agent 5, 16 Dec; finder/portal_users.py): free official API keys; empty = off
+    reed_key: str | None = None
+    adzuna_app_id: str | None = None
+    adzuna_app_key: str | None = None
 
     def __repr__(self) -> str:
         return f"Settings(data_dir={self.data_dir}, dry_run={self.dry_run})"
@@ -141,4 +145,7 @@ def load_settings() -> Settings:
         test_inboxes=[m.address for m in seeds] or
                      [x.strip() for x in (_env("TEST_INBOXES", "") or "").split(",") if x.strip()],
         seed_inboxes=seeds,
+        reed_key=_env("REED_API_KEY"),
+        adzuna_app_id=_env("ADZUNA_APP_ID"),
+        adzuna_app_key=_env("ADZUNA_APP_KEY"),
     )

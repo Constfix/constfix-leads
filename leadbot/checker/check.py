@@ -137,6 +137,16 @@ def _check(ctx, firm, ev: dict) -> dict:
     if g:
         raise Reject(g)
     segment, firm_type, seg_score, comp = rules.classify(site.strong, text)
+    # agent 5 (Ray, 16 Dec): a firm running a Fixflo repair portal manages repairs and hires contractors - that is
+    # proof enough of a target type (segment / firm-type rules only; group, competitor, area, PECR, DNC all still apply)
+    from leadbot.portal_hosts import tags_of
+    try:
+        on_fixflo = "fixflo" in tags_of(db, firm["id"])
+    except (KeyError, IndexError, TypeError):   # stub firms in tests carry no id
+        on_fixflo = False
+    if segment is None and on_fixflo:
+        segment, firm_type = "core", "managing / letting agent (uses Fixflo)"
+        ev["segment_from"] = "fixflo portal"
     if segment is None and getattr(ctx.llm, "available", False):
         segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp)
     # The firm's own website must show it is one of our target types (the finder's guess is not enough).
@@ -144,9 +154,10 @@ def _check(ctx, firm, ev: dict) -> dict:
     ev.update(segment=segment, finder_segment=firm["segment"], segment_score=seg_score, competitor_score=comp)
     if segment is None:
         raise Reject("no target segment fit (site doesn't show a target type)")
-    # agent 8: target-looking firms that never/rarely hire contractors (agent 13: + parks / museums / public bodies)
+    # agent 8: target-looking firms that never/rarely hire contractors (agent 13: + parks / museums / public bodies;
+    # agent 5: a firm that runs a Fixflo repair portal manages property, so a firm-type drop doesn't apply)
     ftv = firm_types.verdict(ctx, firm["name"], site.strong, text, site.domains | {domain})
-    if ftv.drop:
+    if ftv.drop and not (on_fixflo and ftv.key not in ("public_body", "public_attraction")):
         raise Reject(ftv.reason)
     if ftv.reason:
         ev["firm_type_rank"] = ftv.reason

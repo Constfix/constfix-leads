@@ -1,0 +1,20 @@
+{
+ "results": [
+  {
+   "employerName": "Kingsway Residential Ltd",
+   "jobTitle": "Property Manager",
+   "locationName": "London",
+   "jobUrl": "https://www.reed.co.uk/jobs/property-manager/1"
+  },
+  {
+   "employerName": "Hays Recruitment",
+   "jobTitle": "Lettings Negotiator",
+   "jobUrl": "https://www.reed.co.uk/jobs/2"
+  },
+  {
+   "employerName": "Kingsway Residential Ltd",
+   "jobTitle": "Block Manager",
+   "jobUrl": "https://www.reed.co.uk/jobs/3"
+  }
+ ]
+}

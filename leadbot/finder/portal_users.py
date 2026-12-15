@@ -210,9 +210,6 @@ def _lookup_company(ctx, store, name: str) -> dict:
 
 def resolve(ctx, store, row) -> dict:
     """One portal -> the agent: added / tagged / skipped / retry, with why."""
-    from .directories import GUESS, first_postcode, in_our_areas, page_text
-    from .store import homepage
-    db = ctx.db
     sub = row["sub"]
     portal_url = f"https://{sub}.fixflo.com/"
     page = ctx.fetcher.get(portal_url)
@@ -224,11 +221,26 @@ def resolve(ctx, store, row) -> dict:
     name = info["name"] or clean_name(row["title"])
     if not name:
         return {"status": "skipped", "why": "no agent name on the portal page"}
+    return resolve_agent(ctx, store, name, info["website"], source=SOURCE, keyword=portal_url,
+                         tag_url=portal_url, how=row["found_by"])
+
+
+def resolve_agent(ctx, store, name: str, website: str | None, *, source: str, keyword: str, tag_url: str | None,
+                  how: str) -> dict:
+    """An agent known to use Fixflo -> its own website (given, else Companies House match + name guess) -> London +
+    1 hour postcode -> Store.add + firm_portals tag (or just the tag for a firm we already have)."""
+    from .directories import GUESS, first_postcode, in_our_areas, page_text
+    from .store import homepage
+    db = ctx.db
     company = _lookup_company(ctx, store, name)
-    website = info["website"] or GUESS(ctx, name, company.get("company_no"), company.get("postcode"))
+    website = website or GUESS(ctx, name, company.get("company_no"), company.get("postcode"))
     if not website:
         return {"status": "skipped", "why": "agent's own website not found", "name": name}
     site = homepage(website)
+    known = db.one("SELECT id FROM firms WHERE domain=?", (norm_domain(site),))
+    if known:                                   # already ours: tag only (the checker / gate decide the rest)
+        tag(db, known["id"], PORTAL, tag_url, how)
+        return {"status": "tagged", "name": name, "website": site, "firm_id": known["id"], "why": None}
     home = ctx.fetcher.get(site)
     postcode = first_postcode(page_text(home.text)) if home.ok else None
     postcode = postcode or company.get("postcode")
@@ -236,17 +248,12 @@ def resolve(ctx, store, row) -> dict:
     if not area:
         return {"status": "skipped", "name": name, "website": site,
                 "why": f"outside London + 1 hour ({postcode})" if area is False else "no postcode to check the area"}
-    fid = store.add(name=name, website=site, source=SOURCE, keyword=portal_url, segment="core", firm_type=FIRM_TYPE,
+    fid = store.add(name=name, website=site, source=source, keyword=keyword, segment="core", firm_type=FIRM_TYPE,
                     postcode=postcode, company_no=company.get("company_no"), hints={"portal": PORTAL})
-    status = "added"
     if not fid:
-        known = db.one("SELECT id FROM firms WHERE domain=?", (norm_domain(site),))
-        if not known:
-            return {"status": "skipped", "why": "not added (suppressed or duplicate name)", "name": name,
-                    "website": site}
-        fid, status = known["id"], "tagged"
-    tag(db, fid, PORTAL, portal_url, row["found_by"])
-    return {"status": status, "name": name, "website": site, "firm_id": fid, "why": None}
+        return {"status": "skipped", "why": "not added (suppressed or duplicate name)", "name": name, "website": site}
+    tag(db, fid, PORTAL, tag_url, how)
+    return {"status": "added", "name": name, "website": site, "firm_id": fid, "why": None}
 
 
 # ---------------------------------------------------------------- run
@@ -265,6 +272,16 @@ def run(ctx, max_n: int = PER_RUN) -> dict:
     found = search_portals(ctx, store)
     out["search"] = len(found)
     out["new"] += sum(remember(db, s, "search", t) for s, t in found)
+    from . import portal_sources as PS                         # Ray 16 Dec 01:11: many more Fixflo users
+    for key, step in (("commoncrawl", PS.cc_subdomains_step), ("cache", PS.cache_backscan),
+                      ("warc", PS.cc_confirm_sites), ("jobs", PS.jobs_step), ("requeue", PS.requeue_tagged)):
+        try:
+            out[key] = step(ctx, store) if key == "jobs" else step(ctx)
+        except Exception as e:                                   # noqa: BLE001 - one source never stops the rest
+            out[key] = {"error": type(e).__name__}
+            db.log_event("source_error", source=f"portal_users:{key}", data={"error": type(e).__name__,
+                                                                             "msg": str(e)[:200]})
+    out["new"] += (out.get("commoncrawl") or {}).get("new", 0)
     rows = db.all("SELECT * FROM portal_subs WHERE portal=? AND (status='new' OR (status='retry' AND tries < ? AND "
                   "looked_at <= datetime('now','-1 day'))) ORDER BY status='retry', first_seen, sub LIMIT ?",
                   (PORTAL, RETRY_MAX, int(max_n)))
@@ -328,12 +345,15 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m leadbot.finder.portal_users",
                                  description="Read-only: agents found through repair portals (Fixflo / Dwellant).")
     ap.add_argument("--report", action="store_true", help="print the report (the default; nothing is changed)")
+    ap.add_argument("--sources", action="store_true", help="also live counts per source (read-only)")
     ap.add_argument("--db", help="database path (default: the bot's)")
     a = ap.parse_args(argv)
     from ..audit import RODB
     from ..config import load_settings
+    from .portal_sources import sources_report
     path = Path(a.db) if a.db else load_settings().db_path
-    print(report(RODB(path)))
+    db = RODB(path)
+    print(report(db) + ("\n" + "\n".join(sources_report(db)) if a.sources else ""))
     return 0
 
 
