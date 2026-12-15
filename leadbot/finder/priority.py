@@ -16,11 +16,13 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from datetime import timedelta
 
 SOURCE_BASE = {"forms_used": 0.9, "osm": 0.45, "directory": 0.4, "ch_bulk": 0.35, "companies_house": 0.35, "brave": 0.3,
                "places": 0.3, "tender": 0.2, "seed_prospects": 0.5,
-               "portal": 0.85}     # agents found through their Fixflo portal (portal_users.py): checked first
+               "portal": 0.85,     # agents found through their Fixflo portal (portal_users.py): checked first
+               "ico": 0.35}        # ICO register of fee payers (finder/ico.py): companies with a property name
 FORM_PLUGINS = ("cf7", "wpforms", "gravity", "elementor_form")
 
 # One-line ORDER BY for the checker queue (same order as next_to_check).
@@ -94,6 +96,10 @@ def found_priority(ctx, source: str | None, segment: str | None, hints: dict | N
         base += 0.05                  # incorporated in the last few days (new_companies.py)
     if h.get("award"):
         base += 0.1                   # just won a repairs contract (awards.py)
+    if h.get("ico_fresh"):
+        base += 0.1                   # registered with the ICO in the last 30 days: a new business (ico.py)
+    if re.search(r"[23]", str(h.get("ico_tier") or "")):
+        base += 0.05                  # ICO fee tier 2/3: a bigger organisation
     seg_w = 0.5
     if segment:
         seg_w = float((ctx.tunables.get("segments", segment, default={}) or {}).get("weight", 0.5))

@@ -135,7 +135,14 @@ def _check(ctx, firm, ev: dict) -> dict:
     segment, firm_type, seg_score, comp = rules.classify(site.strong, text)
     if segment is None and getattr(ctx.llm, "available", False):
         segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp)
-    # The firm's own website must show it is one of our target types (the finder's guess is not enough).
+    if segment is None:              # the site says nothing: an official record may (agent 6, idea #5: block
+        from .records import enabled as _rec_on, record_segment     # companies care of it, SIC 68320, TPI ...)
+        rec = record_segment(ctx, firm) if _rec_on(ctx) else None
+        if rec:
+            segment, firm_type, ev["segment_record"] = rec
+            ev["segment_from"] = "record"
+    # The firm's own website must show it is one of our target types (the finder's guess is not enough), unless an
+    # official record above does.
     firm_type = firm_type or firm["firm_type"]
     ev.update(segment=segment, finder_segment=firm["segment"], segment_score=seg_score, competitor_score=comp)
     if segment is None:

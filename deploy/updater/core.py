@@ -212,6 +212,8 @@ MODULES: dict[str, dict] = {
     "tools.dircheck": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--pages": _int(1, 3),
                                                "--profiles": _int(0, 20), "--calls": None}},
     "finder.portal_users": {"pos": set(), "flags": {"--report": None}},
+    "finder.ico": {"pos": set(), "flags": {"--report": None}},          # read-only report (agent 6)
+    "checker.records": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},   # dry run only: no --apply here
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")

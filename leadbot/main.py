@@ -306,6 +306,13 @@ def job_portal_users(ctx):
     run(ctx)
 
 
+def job_ico(ctx):
+    """Agent 6 (idea #8): ICO register of fee payers -> companies with a property name in our areas -> finder.
+    The register is downloaded at most once a day (only when the ICO's file changed); lookups every run."""
+    from .finder.ico import run
+    run(ctx)
+
+
 def job_member_lists(ctx):
     """Agent 5: short trade-body member lists (ARCO) -> finder, once per member."""
     from .finder.member_lists import run
@@ -347,6 +354,11 @@ def job_hygiene(ctx):
         rescue_daily(ctx)
     except Exception as e:
         log.warning("rescue daily batch failed: %s", type(e).__name__)
+    try:            # agent 6: past segment rejects an official record shows are a target type, once per firm
+        from .checker.records import sweep as record_sweep
+        record_sweep(ctx, apply=True)
+    except Exception as e:
+        log.warning("segment record sweep failed: %s", type(e).__name__)
 
 
 def job_deliverability(ctx):
@@ -406,6 +418,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("registrations_networks", job_registrations_networks, every=timedelta(hours=12), lane="find"),
         Job("member_lists", job_member_lists, every=timedelta(hours=24), lane="find"),
         Job("portal_users", job_portal_users, every=timedelta(hours=24), lane="find"),
+        Job("ico", job_ico, every=timedelta(hours=6), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
@@ -424,7 +437,7 @@ PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chanc
              "checker.recheck", "outreach_mail.sender",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
-             "portal_hosts", "finder.portal_users")
+             "portal_hosts", "finder.portal_users", "finder.ico", "checker.records")
 
 
 def _preimport() -> None:
