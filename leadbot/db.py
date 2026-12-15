@@ -484,6 +484,8 @@ class DB:
         _tracking_columns(self)
         from .forms.prefilter import ensure_columns as _prefilter_columns  # agent 10: form success predictor
         _prefilter_columns(self)
+        from .checker.potential import ensure_columns as _potential_columns  # IMP2d: per-lead job potential
+        _potential_columns(self)
         # contact_history name keys (agent 11): touches() looks rows up by index instead of scanning the whole table
         # with a regex per row. Filled in Python by backfill_name_keys(), never by a trigger (no custom SQL function
         # needed, so the sqlite3 CLI or a restore can still insert rows).

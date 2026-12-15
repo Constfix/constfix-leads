@@ -219,6 +219,7 @@ MODULES: dict[str, dict] = {
     "finder.portal_users": {"pos": set(), "flags": {"--report": None, "--sources": None}},
     "forms.prefilter": {"pos": set(), "flags": {"--report": None}},     # agent 10: learned form success rates
     "checker.activity": {"pos": set(), "flags": {"--report": None}},  # still-alive check counts (read-only, agent 6)
+    "checker.potential": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 100)}},  # IMP2d job potential (read-only)
     # INV2 (15 Dec, why so few auto-replies): read-only. ack_audit reads sales@ with BODY.PEEK on read-only folders;
     # ack_dns only does DNS lookups for the sites we sent forms to.
     "tools.ack_audit": {"pos": set(), "flags": {"--days": _int(1, 14), "--imap": None}},

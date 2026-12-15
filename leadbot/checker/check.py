@@ -276,7 +276,9 @@ def _check(ctx, firm, ev: dict) -> dict:
     seg_cfg = ctx.tunables.get("segments", segment, default={}) or {}
     evidence = min(1.0, 0.6 + (0.2 if corp["strong"] else 0) + (0.1 if any(not c["is_generic"] for c in sendable) else 0)
                    + (0.1 if any(c["verify_status"] == "good" for c in sendable) else 0))
+    pot = _potential(ctx, firm, site, ev)          # IMP2d (Ray 16 Dec): per-lead job potential + its reasons
     return {
+        **pot,
         "segment": segment, "firm_type": firm_type, "area": firm["area"] or place or (best_pc or "").split(" ")[0] or None,
         "postcode": firm["postcode"] or best_pc, "company_no": corp["company_no"], "company_type": corp["company_type"],
         "company_status": corp["company_status"], "is_corporate": 1,
@@ -287,6 +289,19 @@ def _check(ctx, firm, ev: dict) -> dict:
         "form_url": form_url, "form_notes": json.dumps(notes) if form_url else None, "channel": channel,
         "phones": json.dumps(sorted(site.phones)) if site.phones else None,
     }
+
+
+def _potential(ctx, firm, site, ev: dict) -> dict:
+    """{'potential', 'potential_why'} for the firm being verified (checker/potential.py); {} if it can't be scored."""
+    try:
+        from . import potential
+        fid = firm["id"]
+        text = (site.text or "") + " " + (site.strong or "")
+        p, why = potential.score(ctx.db, fid, text, ev, getattr(site, "portals", None))
+        ev["potential"] = {"score": p, "why": why}
+        return {"potential": p, "potential_why": " · ".join(why)}
+    except Exception:              # noqa: BLE001 - a score never stops a check (and stub firms carry no id)
+        return {}
 
 
 def _portal(ctx, firm) -> None:

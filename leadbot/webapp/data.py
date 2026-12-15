@@ -562,7 +562,20 @@ def lead_quality(c, limits, now: datetime, dry_run: bool) -> dict:
         out["inactive_today"] = {"n": n, "top": [{"reason": k, "n": v} for k, v in why.most_common(4)]}
     except Exception:
         out["inactive_today"] = {"n": 0, "top": []}
+    out["best"] = best_leads(c)
     return out
+
+
+def best_leads(c, n: int = 15) -> list[dict]:
+    """IMP2d (Ray 16 Dec: 'it's about the lead, not the category'): verified leads not yet contacted, strongest job
+    potential first, each with its reasons (checker/potential.py)."""
+    if "potential" not in _cols(c, "firms"):
+        return []
+    rows = c.execute("SELECT name, domain, firm_type, segment, potential, potential_why FROM firms "
+                     "WHERE status='verified' AND potential IS NOT NULL ORDER BY potential DESC, id DESC LIMIT ?",
+                     (int(n),)).fetchall()
+    return [{"name": r["name"], "domain": r["domain"] or "", "type": r["firm_type"] or r["segment"] or "",
+             "potential": round(float(r["potential"]), 2), "why": r["potential_why"] or ""} for r in rows]
 
 
 # ------------------------------------------------------------------ health
@@ -826,6 +839,8 @@ def find_firms(c, limits, now: datetime, dry_run: bool, q: str, data_dir: Path |
                     "source": _source(f["source"]), "reject_reason": f["reject_reason"] or "",
                     "form_url": f["form_url"] if (f["form_url"] or "").startswith(("https://", "http://")) else "",
                     "captcha": captcha, "form_flags": flags, "fact": f["fact_text"] or "",
+                    "potential": f["potential"] if "potential" in f.keys() else None,
+                    "potential_why": (f["potential_why"] or "") if "potential_why" in f.keys() else "",
                     "next_rotation": next_rot, "suppressed": sup, "messages": msgs, "history": hist,
                     "replies": reps, "queue": queue})
     return out
