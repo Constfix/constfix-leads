@@ -194,7 +194,7 @@ def test_gate_lets_fallback_firms_past_the_quote_rule_only(ctx):
 
 def test_groups_and_names(ctx):
     g = w.variant_groups()
-    assert g["form:nf:approved_contractor"] == ["form-approved-1-nf", "form-approved-2-nf", "form-approved-3-nf"]
+    assert g["form:nf:approved_contractor"] == [f"form-approved-{i}-nf" for i in range(1, 7)]
     assert all(v in w.VARIANT_NAMES for labels in g.values() for v in labels)
     res = w.best_variants(ctx)
     assert res["form:nf:approved_contractor"]["best"] is None and res["email:nf:reinstatement"]["best"] is None
