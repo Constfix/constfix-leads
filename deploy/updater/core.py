@@ -212,6 +212,10 @@ MODULES: dict[str, dict] = {
     "tools.dircheck": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--pages": _int(1, 3),
                                                "--profiles": _int(0, 20), "--calls": None}},
     "finder.portal_users": {"pos": set(), "flags": {"--report": None}},
+    # INV2 (15 Dec, why so few auto-replies): read-only. ack_audit reads sales@ with BODY.PEEK on read-only folders;
+    # ack_dns only does DNS lookups for the sites we sent forms to.
+    "tools.ack_audit": {"pos": set(), "flags": {"--days": _int(1, 14), "--imap": None}},
+    "tools.ack_dns": {"pos": set(), "flags": {"--days": _int(1, 14), "--limit": _int(1, 300)}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")
