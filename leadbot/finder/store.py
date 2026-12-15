@@ -167,11 +167,12 @@ class Store:
             return None
         if place_id and self.db.one("SELECT 1 FROM firms WHERE place_id=?", (place_id,)):
             return None
+        from .priority import found_priority
         cur = self.db.execute(
             "INSERT OR IGNORE INTO firms(name, domain, website, segment, firm_type, area, postcode, source, keyword,"
-            " place_id, company_no, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,'found')",
+            " place_id, company_no, status, score) VALUES (?,?,?,?,?,?,?,?,?,?,?,'found',?)",
             ((name or domain).strip()[:200], domain, site, segment, firm_type, area, postcode, source, keyword,
-             place_id, company_no))
+             place_id, company_no, found_priority(self.ctx, source, segment, hints)))
         if not cur.rowcount:
             return None
         fid = cur.lastrowid
