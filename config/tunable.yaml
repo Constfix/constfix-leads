@@ -1,12 +1,13 @@
 # TUNABLE SETTINGS. The brain may change these (within config/limits.yaml).
 # The live copy is kept in the database (table `tunables`); this file is only the starting point.
 # Raise `version` to push a new starting point to the live bot (replaces the brain's copy).
+# v8 (15 Dec, agent 3): bulk-file load time-boxed per run; bulk source at most 5 minutes per discovery run in all.
 # v7 (15 Dec): v6 from both agents combined: Companies House bulk file (ch_bulk) as the main free source (agent 3)
 # + sharper finder and insurance/loss keywords, the lowest-CAPTCHA segments (agent 6, docs/DIRECTORY_CONFIGS.md B).
 # v5 (15 Dec): agent 3's sources (OSM, finder) + agent 6's research. v4 (agent 6): tuned for Ray's goal "form leads with no CAPTCHA". Evidence: Ray's 8-10 Dec form run
 # (docs/LEAD_STRATEGY.md section 2). Estate-agent portal sites had the most CAPTCHAs (~30% of forms); fire/H&S
 # firms and surveyors almost none; block managers ~23%; insurance/loss ~18%.
-version: 7
+version: 8
 
 segments:
   core:
@@ -101,7 +102,8 @@ sources:      # relative effort per source; brain shifts these
 finder:
   guess_workers: 8              # websites looked up side by side (different firms = different sites)
   brave_fallback_per_day: 8     # Companies House names the free finder misses (best-looking names only)
-  bulk_minutes_per_run: 12      # bulk-file lookups per discovery run (discovery runs every 20 minutes)
+  bulk_minutes_per_run: 5       # bulk source per discovery run, monthly load step included (find lane free again fast)
+  bulk_load_seconds_per_run: 240  # monthly bulk-file load: at most this much per run, carries on next run
 
 email:
   subject_variants:

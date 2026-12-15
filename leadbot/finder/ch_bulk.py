@@ -24,6 +24,8 @@ from pathlib import Path
 
 import httpx
 
+from datetime import date, datetime
+
 from . import companies_house as chm
 from . import guess, keywords
 from .store import Store, name_tokens
@@ -32,9 +34,10 @@ PAGE_URL = "https://download.companieshouse.gov.uk/en_output.html"
 PART_RE = re.compile(r'href="?([^"\s>]*BasicCompanyData-(\d{4}-\d{2}-\d{2})-part(\d+)_(\d+)\.zip)', re.I)
 MAX_PART_BYTES = 400_000_000
 # Registered-office postcode areas: London and the towns within about an hour (agent 6 / Ray).
-POSTCODE_AREAS = {"E", "EC", "N", "NW", "SE", "SW", "W", "WC", "BR", "CR", "DA", "EN", "HA", "IG", "KT", "RM", "SM",
-                  "TW", "UB", "WD", "AL", "CM", "SS", "ME", "TN", "GU", "RH", "SL", "HP", "LU", "SG", "RG"}
+POSTCODE_AREAS = guess.OUR_AREAS
 INNER = {"E", "EC", "N", "NW", "SE", "SW", "W", "WC"}
+YOUNG_YEARS = 3          # newer firms are more open to a new contractor
+CHECK_EVERY = 500        # rows between time-budget checks while loading
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ch_bulk (
@@ -83,7 +86,19 @@ def care_of_name(row: dict) -> str | None:
                         "address_line_2": row.get("RegAddress.AddressLine2") or ""})
 
 
-def keep(row: dict, codes: dict[str, str]) -> dict | None:
+def young(incorporated: str | None, today: date) -> bool:
+    """Incorporated within YOUNG_YEARS ('dd/mm/yyyy' in the bulk file, 'yyyy-mm-dd' from the API)."""
+    s = (incorporated or "").strip()
+    for fmt in ("%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            d = datetime.strptime(s, fmt).date()
+            return (today - d).days <= 365 * YOUNG_YEARS
+        except ValueError:
+            continue
+    return False
+
+
+def keep(row: dict, codes: dict[str, str], today: date | None = None) -> dict | None:
     """One CSV row -> a ch_bulk record, or None. Cheap checks first."""
     if (row.get("CompanyStatus") or "").strip() != "Active":
         return None
@@ -106,6 +121,8 @@ def keep(row: dict, codes: dict[str, str]) -> dict | None:
         if not score:
             return None
     score += 1 if area in INNER else 0
+    inc = (row.get("IncorporationDate") or "").strip()
+    score += 1 if young(inc, today or date.today()) else 0
     return {"company_no": (row.get("CompanyNumber") or "").strip(), "name": name,
             "name_norm": " ".join(name_tokens(name)), "sic": hit, "segment": codes[hit],
             "postcode": (row.get("RegAddress.PostCode") or "").strip(), "area": area,
@@ -114,10 +131,15 @@ def keep(row: dict, codes: dict[str, str]) -> dict | None:
             "incorporated": (row.get("IncorporationDate") or "").strip(), "score": score}
 
 
-def parse_zip(path: Path, snapshot: str, db) -> dict:
-    """Stream the CSV(s) inside one ZIP part into ch_bulk. Returns counts."""
+def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float | None = None) -> dict:
+    """Stream the CSV(s) inside one ZIP part into ch_bulk, from data row `start_row` until the part ends or the
+    deadline (time.monotonic()) passes. Returns {'rows', 'kept', 'next_row', 'finished'}."""
     codes = wanted_codes()
-    n = {"rows": 0, "kept": 0}
+    try:
+        snap_day = datetime.strptime(snapshot, "%Y-%m-%d").date()
+    except ValueError:
+        snap_day = date.today()
+    n = {"rows": 0, "kept": 0, "next_row": start_row, "finished": False}
     batch: list[tuple] = []
 
     def flush():
@@ -132,16 +154,24 @@ def parse_zip(path: Path, snapshot: str, db) -> dict:
             db.conn.execute("COMMIT")
             batch.clear()
 
+    idx = 0
     with zipfile.ZipFile(path) as zf:
-        for member in zf.namelist():
-            if not member.lower().endswith(".csv"):
-                continue
+        for member in sorted(m for m in zf.namelist() if m.lower().endswith(".csv")):
             with zf.open(member) as raw:
                 reader = csv.reader(io.TextIOWrapper(raw, encoding="utf-8", errors="replace", newline=""))
                 header = [h.strip() for h in next(reader, [])]
                 for values in reader:
+                    if idx < start_row:          # already done in an earlier run
+                        idx += 1
+                        continue
+                    if deadline is not None and idx % CHECK_EVERY == 0 and idx > start_row \
+                            and time.monotonic() > deadline:
+                        flush()
+                        n["next_row"] = idx
+                        return n
+                    idx += 1
                     n["rows"] += 1
-                    rec = keep(dict(zip(header, values)), codes)
+                    rec = keep(dict(zip(header, values)), codes, snap_day)
                     if rec and rec["company_no"]:
                         n["kept"] += 1
                         batch.append((rec["company_no"], rec["name"], rec["name_norm"], rec["sic"], rec["segment"],
@@ -150,6 +180,7 @@ def parse_zip(path: Path, snapshot: str, db) -> dict:
                         if len(batch) >= 2000:
                             flush()
     flush()
+    n["next_row"], n["finished"] = idx, True
     return n
 
 
@@ -193,42 +224,77 @@ def _download(ctx, url: str, dest: Path) -> bool:
         return False
 
 
-def refresh(ctx, force: bool = False) -> dict | None:
-    """Load a newer monthly snapshot if there is one (checked at most once a day). Returns counts or None."""
+LOAD_KEY = "ch_bulk_load"
+
+
+def _load_state(ctx) -> dict | None:
+    raw = ctx.db.kv_get(LOAD_KEY)
+    return json.loads(raw) if raw else None
+
+
+def load_step(ctx, budget_s: float | None = None) -> dict | None:
+    """Move the monthly load forward by at most budget_s seconds (default finder.bulk_load_seconds_per_run, 240),
+    so a live bot's find lane is never held for long. Picks up at the same part and row next time.
+    Returns the load state (with 'done': True when the snapshot is complete), or None if there is nothing to do."""
     ensure_table(ctx)
-    today = ctx.now().date().isoformat()
-    if not force and ctx.db.kv_get("ch_bulk_checked") == today:
-        return None
-    ctx.db.kv_set("ch_bulk_checked", today)
-    found = latest_parts(ctx)
-    if not found:
-        return None
-    snap, urls = found
-    if not force and ctx.db.kv_get("ch_bulk_snapshot") == snap:
-        return None
+    budget = float(budget_s if budget_s is not None else
+                   (ctx.tunables.get("finder", "bulk_load_seconds_per_run", default=240) or 240))
+    t0 = time.monotonic()
+    st = _load_state(ctx)
+    if not st:
+        today = ctx.now().date().isoformat()
+        if ctx.db.kv_get("ch_bulk_checked") == today:
+            return None
+        ctx.db.kv_set("ch_bulk_checked", today)
+        found = latest_parts(ctx)
+        if not found:
+            return None
+        snap, urls = found
+        if ctx.db.kv_get("ch_bulk_snapshot") == snap:
+            return None
+        st = {"snapshot": snap, "urls": urls, "part": 0, "row": 0, "rows": 0, "kept": 0, "seconds": 0.0}
+        ctx.db.log_event("ch_bulk_load_started", source="ch_bulk", data={"snapshot": snap, "parts": len(urls)})
     work = Path(ctx.settings.data_dir) / "ch_bulk"
     work.mkdir(parents=True, exist_ok=True)
-    tmp = work / "part.zip"                      # one part on disk at a time, overwritten each time
-    total = {"rows": 0, "kept": 0, "parts": 0}
-    t0 = time.monotonic()
-    done = json.loads(ctx.db.kv_get(f"ch_bulk_parts:{snap}", "[]") or "[]")
-    for url in urls:
-        if url in done:
-            continue                             # resumed after a restart
-        if not _download(ctx, url, tmp):
-            ctx.db.kv_set("ch_bulk_checked", "")  # try again later today
-            return None
-        n = parse_zip(tmp, snap, ctx.db)
-        total["rows"] += n["rows"]
-        total["kept"] += n["kept"]
-        total["parts"] += 1
-        done.append(url)
-        ctx.db.kv_set(f"ch_bulk_parts:{snap}", json.dumps(done))
-    tmp.write_bytes(b"")                         # keep disk use small until next month
-    ctx.db.kv_set("ch_bulk_snapshot", snap)
-    total["seconds"] = round(time.monotonic() - t0, 1)
-    ctx.db.log_event("ch_bulk_loaded", source="ch_bulk", data={"snapshot": snap, **total})
-    return total
+    tmp = work / "part.zip"                      # one part on disk at a time
+    while st["part"] < len(st["urls"]) and time.monotonic() - t0 < budget:
+        url = st["urls"][st["part"]]
+        if ctx.db.kv_get("ch_bulk_file") != url or not tmp.exists() or tmp.stat().st_size == 0:
+            if not _download(ctx, url, tmp):
+                break                            # try again next run
+            ctx.db.kv_set("ch_bulk_file", url)
+        n = parse_zip(tmp, st["snapshot"], ctx.db, start_row=st["row"], deadline=t0 + budget)
+        st["rows"] += n["rows"]
+        st["kept"] += n["kept"]
+        st["row"] = n["next_row"]
+        if n["finished"]:
+            st["part"] += 1
+            st["row"] = 0
+            tmp.write_bytes(b"")                 # keep disk use small
+            ctx.db.kv_set("ch_bulk_file", "")
+    st["seconds"] = round(st.get("seconds", 0.0) + time.monotonic() - t0, 1)
+    if st["part"] >= len(st["urls"]):
+        ctx.db.kv_set("ch_bulk_snapshot", st["snapshot"])
+        ctx.db.kv_set(LOAD_KEY, "")
+        st["done"] = True
+        ctx.db.log_event("ch_bulk_loaded", source="ch_bulk", data={k: v for k, v in st.items() if k != "urls"})
+    else:
+        ctx.db.kv_set(LOAD_KEY, json.dumps(st))
+        ctx.db.log_event("ch_bulk_progress", source="ch_bulk",
+                         data={"snapshot": st["snapshot"], "part": st["part"] + 1, "of": len(st["urls"]),
+                               "row": st["row"], "rows": st["rows"], "kept": st["kept"], "seconds": st["seconds"]})
+    return st
+
+
+def refresh(ctx, force: bool = False) -> dict | None:
+    """Whole load in one go (manual / tests). force: load the latest snapshot even if it is already in."""
+    if force:
+        ctx.db.kv_set("ch_bulk_checked", "")
+        ctx.db.kv_set("ch_bulk_snapshot", "")
+    st = load_step(ctx, budget_s=10 ** 9)
+    if not st or not st.get("done"):
+        return None
+    return {"rows": st["rows"], "kept": st["kept"], "parts": len(st["urls"]), "seconds": st["seconds"]}
 
 
 # ---------------------------------------------------------------- discovery
@@ -257,18 +323,20 @@ def _agent_record(ctx, store: Store, row) -> dict | None:
 
 
 def discover(ctx, store: Store, max_new: int) -> list[int]:
+    """Bounded: the monthly load step (<= bulk_load_seconds_per_run) plus lookups, together at most
+    finder.bulk_minutes_per_run (default 5) minutes, so the find lane is free again quickly."""
     ensure_table(ctx)
+    t0 = time.monotonic()
     try:
-        refresh(ctx)
+        load_step(ctx)
     except Exception as e:                        # a failed monthly load must not stop today's discovery
         ctx.db.log_event("source_error", source="ch_bulk", data={"error": type(e).__name__, "msg": str(e)[:200]})
     ids: list[int] = []
     stats: dict = {}
     workers = int(ctx.tunables.get("finder", "guess_workers", default=8) or 8)
-    t0 = time.monotonic()
     segs = ctx.tunables.get("segments", default={}) or {}
     off = [k for k, v in segs.items() if float((v or {}).get("weight", 0.5)) <= 0] or ["-"]
-    budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=12) or 12)
+    budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
     while len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
         rows = ctx.db.all(
             "SELECT b.* FROM ch_bulk b LEFT JOIN keywords k ON k.source='ch_bulk' "
@@ -308,7 +376,12 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
             if (g.hints or {}).get("captcha"):
                 chm._bump(stats, "skip_captcha_site")
                 continue
+            if guess.trades_elsewhere(g.hints):
+                chm._bump(stats, "skip_trades_elsewhere")
+                continue
             chm._bump(stats, "guessed")
+            if young(r["incorporated"], ctx.now().date()):
+                g.hints = {**(g.hints or {}), "young": True}
             kw_id = _kw(ctx, r)
             fid = store.add(name=rec["name"], website=g.site, source="ch_bulk", keyword=f"bulk:{r['sic']} {r['area']}",
                             segment=seg, firm_type=ftype, area=rec["town"], postcode=rec["postcode"],

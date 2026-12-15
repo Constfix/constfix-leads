@@ -39,12 +39,17 @@ SIC = {
              "68310": "letting agent with management (SIC 68310)",          # name must have a letting/management word
              "68201": "housing association (SIC 68201)"},
     # finders: SIC 71200 / 74902 / 74909 gave electricians, digital agencies etc. in the 15 Dec live test without
-    # name rules; with guess.REQUIRE_NAME only fire / safety / survey / asbestos / damp / drainage names pass.
-    "finders": {"74909": "fire / H&S consultancy (SIC 74909)", "71200": "testing / inspection (SIC 71200)",
-                "71129": "building surveying (SIC 71129)"},
+    # name rules; with guess.FINDER_WORDS / FINDER_EXCLUDE only fire / safety / survey / asbestos / damp / leak /
+    # drain-survey consultancies pass (docs/DIRECTORY_CONFIGS.md B2).
+    "finders": {"74909": "fire / H&S / surveying consultancy (SIC 74909)", "70229": "H&S consultancy (SIC 70229)",
+                "71122": "fire / building engineering consultancy (SIC 71122)",
+                "71129": "surveying / engineering consultancy (SIC 71129)", "71200": "testing / inspection (SIC 71200)",
+                "74901": "environmental / asbestos consultancy (SIC 74901)",
+                "74902": "building / quantity surveyor (SIC 74902)"},
     # 81100 (facilities support) dropped 15 Dec: live sample was cleaners, plumbers, security = competitors.
     "operators": {"55900": "accommodation operator (SIC 55900)", "68209": "letting operator (SIC 68209)"},
-    "event_driven": {"66210": "loss adjuster / assessor (SIC 66210)"},
+    "event_driven": {"66210": "loss adjuster / assessor (SIC 66210)", "66290": "claims management (SIC 66290)",
+                     "66220": "insurance broker (SIC 66220)"},
 }
 COMPANY_TYPES = {"68201": None, RMC: None}          # default 'ltd,llp,plc'; housing / RMCs: any type
 SLICED_BY_YEAR = ("68320", "68310", RMC)           # London slices for the big codes
@@ -299,6 +304,12 @@ def _process(ctx, store: Store, chunk: list[dict], kw, code: str, stats: dict) -
             _bump(stats, "skip_captcha_site")      # Ray: only no-CAPTCHA form leads count
             _mark_seen(ctx, t["no"])
             continue
+        if site and guess.trades_elsewhere(g.hints):
+            _bump(stats, "skip_trades_elsewhere")  # registered office here, the firm works elsewhere
+            _mark_seen(ctx, t["no"])
+            continue
+        if site and t.get("young"):
+            g.hints = {**(g.hints or {}), "young": True}
         if site:
             _bump(stats, "guessed")
         elif _brave_fallback_ok(ctx, store, t["score"]):
@@ -328,8 +339,11 @@ def _prepare_company(ctx, store: Store, it: dict, kw, code: str, stats: dict) ->
         _bump(stats, "skip_seen")
         return None
     addr = it.get("registered_office_address") or {}
+    from .ch_bulk import young
+    is_young = young(it.get("date_of_creation"), ctx.now().date())
     return {"name": name, "no": no, "postcode": addr.get("postal_code"), "town": addr.get("locality") or kw["area"],
-            "segment": kw["segment"], "firm_type": SIC.get(kw["segment"], {}).get(code), "score": score}
+            "segment": kw["segment"], "firm_type": SIC.get(kw["segment"], {}).get(code),
+            "score": score + (1 if is_young else 0), "young": is_young}
 
 
 def _prepare_rmc(ctx, store: Store, it: dict, kw, stats: dict) -> dict | None:

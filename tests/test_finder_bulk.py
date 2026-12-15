@@ -4,8 +4,10 @@ import csv
 import io
 import json
 import zipfile
+from datetime import datetime, timedelta, timezone
 
 import httpx
+import pytest
 
 from leadbot.finder import ch_bulk, guess, osm, run_discovery
 from leadbot.finder.store import Store
@@ -16,6 +18,12 @@ HEADER = ["CompanyName", " CompanyNumber", "RegAddress.CareOf", "RegAddress.POBo
           "RegAddress.PostCode", "CompanyCategory", "CompanyStatus", "CountryOfOrigin", "DissolutionDate",
           "IncorporationDate", "SICCode.SicText_1", "SICCode.SicText_2", "SICCode.SicText_3", "SICCode.SicText_4"]
 
+
+
+@pytest.fixture(autouse=True)
+def _no_overpass_pause(monkeypatch):
+    from leadbot.finder import osm as _osm
+    monkeypatch.setattr(_osm, "PAUSE_S", 0)
 
 def row(name, no, sic, pc="E8 1AA", status="Active", care="", line1="1 High St", town="LONDON"):
     return [name, no, care, "", line1, "", town, "", "", pc, "Private Limited Company", status, "United Kingdom", "",
@@ -117,24 +125,141 @@ def test_plain_names_need_company_number_or_postcode():
                     ("MUNCHMIN FOODS LTD", "68320"), ("HARROW ESTATES LTD", "68310"), ("BLUE SKY CONSULTING LTD", "74909")):
         assert guess.relevance(n, code)[0] == 0, n
     for n, code in (("MAKE IT HOME LETTINGS LTD", "68320"), ("KESTREL FIRE ENGINEERING LTD", "74909"),
-                    ("ABC ELECTRICAL TESTING LTD", "71200"), ("SMITH LOSS ASSESSORS LTD", "66210"),
+                    ("SOUTHERN LEAK DETECTION LTD", "71200"), ("SMITH LOSS ASSESSORS LTD", "66210"),
                     ("PROPERTY CONSULTING GROUP LTD", "68320")):
         assert guess.relevance(n, code)[0] > 0, n
     assert guess.site_hints('<script src="https://x.reapit.net/forms.js">')["agent_platform"]
 
 
-def test_osm_falls_back_to_another_server_and_logs_why(ctx):
+XHTML_ERR = ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" '
+             '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html><body><p>The data included in this document is '
+             'from www.openstreetmap.org.</p><p><strong style="color:#FF0000">Error</strong>: runtime error: open64: 0 '
+             'Success /osm3s_osm_base Dispatcher_Client::request_read_and_idx::rate_limited. Please check /api/status '
+             'for the quota of your IP address. </p></body></html>')
+
+
+def test_osm_falls_back_reads_error_pages_and_rests(ctx, monkeypatch):
+    monkeypatch.setattr(osm, "PAUSE_S", 0)
     calls = []
 
     def handler(req):
-        calls.append(req.url.host)
+        calls.append((req.url.host, req.method))
+        if req.url.path.endswith("/api/status"):
+            return httpx.Response(200, text="1 slots available now.")
         if req.url.host == "overpass-api.de":
-            return httpx.Response(429, text="Too Many Requests: rate_limited")
+            return httpx.Response(502, text="This Overpass API server is currently at capacity.")
+        if req.url.host == "overpass.kumi.systems":
+            return httpx.Response(200, text=XHTML_ERR, headers={"content-type": "text/html"})
         return httpx.Response(200, json={"elements": [{"type": "node", "id": 1, "tags": {
             "name": "Gorse Lettings", "shop": "estate_agent", "website": "gorselettings.co.uk"}}]})
 
     mock(ctx, handler)
     ids = osm.discover(ctx, Store(ctx), 1)
-    assert ids and calls[:2] == ["overpass-api.de", "overpass.kumi.systems"]
-    ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='source_error' AND source='osm'"))
-    assert ev["status"] == 429 and "rate_limited" in ev["body"]
+    assert ids
+    assert [h for h, m in calls if m == "POST"] == ["overpass-api.de", "overpass.kumi.systems",
+                                                    "overpass.private.coffee"]
+    errs = [json.loads(r["data"]) for r in ctx.db.all("SELECT data FROM events WHERE type='source_error' AND source='osm'")]
+    assert errs[0]["status"] == 502 and "capacity" in errs[0]["error"]
+    assert "rate_limited" in errs[1]["error"] and "<" not in errs[1]["error"]     # the message, not the page
+    assert not osm.resting(ctx)
+
+
+def test_osm_rests_after_every_server_refuses(ctx, monkeypatch):
+    monkeypatch.setattr(osm, "PAUSE_S", 0)
+    calls = []
+
+    def handler(req):
+        calls.append(req.url.path)
+        if req.url.path.endswith("/api/status"):
+            return httpx.Response(200, text="1 slots available now.")
+        return httpx.Response(429, text="Too Many Requests", headers={"Retry-After": "7200"})
+
+    mock(ctx, handler)
+    assert osm.discover(ctx, Store(ctx), 5) == []
+    assert osm.resting(ctx)
+    nxt = datetime.fromisoformat(ctx.db.kv_get("osm_next_try"))
+    assert nxt - datetime.now(timezone.utc) > timedelta(minutes=110)               # Retry-After respected
+    n = len(calls)
+    assert osm.discover(ctx, Store(ctx), 5) == [] and len(calls) == n               # resting: no requests at all
+    assert osm.overpass_error('{"elements": []}') is None
+    assert osm.query(osm.tiles()[0][1]).startswith("[out:json][timeout:60];(nwr[")
+    assert len(osm.tiles()) >= 60                                                   # smaller tiles
+
+
+def test_slot_wait_reads_api_status():
+    def client(text):
+        return httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, text=text)))
+    url = "https://overpass-api.de/api/interpreter"
+    assert osm.slot_wait(client("Rate limit: 2\n2 slots available now."), url) == 0
+    assert osm.slot_wait(client("0 slots available now.\nSlot available after: x, in 95 seconds.\n"
+                                "Slot available after: y, in 40 seconds."), url) == 40
+
+
+def test_bulk_load_is_time_boxed_and_resumes(ctx, monkeypatch):
+    bulk_site(ctx, monkeypatch)
+    monkeypatch.setattr(ch_bulk, "CHECK_EVERY", 1)
+    t = [0.0]
+    monkeypatch.setattr(ch_bulk.time, "monotonic", lambda: t.__setitem__(0, t[0] + 1.0) or t[0])   # 1 s per call
+    steps = []
+    for _ in range(40):
+        st = ch_bulk.load_step(ctx, budget_s=3)                 # a few rows per run, then hand the lane back
+        if st is None:
+            break
+        steps.append((st["part"], st["row"], st.get("done")))
+        if st.get("done"):
+            break
+    assert steps[-1][2] and len(steps) > 3                       # took several runs ...
+    assert {r["company_no"] for r in ctx.db.all("SELECT company_no FROM ch_bulk")} == KEPT   # ... and got it all
+    prog = ctx.db.all("SELECT data FROM events WHERE type='ch_bulk_progress'")
+    assert prog and "row" in json.loads(prog[0]["data"])
+    assert ctx.db.kv_get("ch_bulk_load") == "" and ctx.db.kv_get("ch_bulk_snapshot") == "2026-12-01"
+
+
+def test_young_firms_and_trading_elsewhere():
+    from datetime import date
+    today = date(2026, 12, 15)
+    assert ch_bulk.young("01/06/2025", today) and ch_bulk.young("2024-01-02", today)
+    assert not ch_bulk.young("01/01/2015", today) and not ch_bulk.young("", today)
+    codes = ch_bulk.wanted_codes()
+    old = ch_bulk.keep(dict(zip([h.strip() for h in HEADER], row("ALDER BLOCK MANAGEMENT LTD", "1", "68320"))), codes, today)
+    new_row = row("ALDER BLOCK MANAGEMENT LTD", "1", "68320")
+    new_row[14] = "01/03/2025"
+    new = ch_bulk.keep(dict(zip([h.strip() for h in HEADER], new_row)), codes, today)
+    assert new["score"] == old["score"] + 1
+    assert guess.site_hints(page("<p>Our office: 12 High St, Manchester M1 2AB</p>"))["areas"] == ["M"]
+    assert guess.trades_elsewhere(guess.site_hints(page("<p>Manchester M1 2AB, Leeds LS1 4DY</p>")))
+    assert not guess.trades_elsewhere(guess.site_hints(page("<p>Manchester M1 2AB and London SE1 7PB</p>")))
+    assert not guess.trades_elsewhere(guess.site_hints(page("<p>No address here</p>")))
+
+
+def test_finder_and_loss_rules_from_agent6():
+    passes = ["London Fire Risk Assessments", "Safe House Fire Safety Consultants", "Acme Health & Safety Consultancy",
+              "Quantum Asbestos Surveys", "Aqua Legionella Risk Assessments", "Southern Leak Detection",
+              "Smith Chartered Surveyors LLP", "North London Building Surveyors", "Damp Survey Specialists",
+              "City Fire Engineering Consultants", "Pro Fire Door Inspections"]
+    rejected = ["ABC Fire Protection", "XYZ Fire Alarms & Security", "Sprinkler Installations UK",
+                "Asbestos Removals (London)", "Safety Training Academy", "Bright Electrical Contractors",
+                "Precision Land Surveyors", "Fire Extinguisher Services", "Measured Building Surveys"]
+    for code in ("74909", "70229", "71122", "71129", "71200", "74901", "74902"):
+        assert all(guess.relevance(n, code)[0] for n in passes), code
+        assert not any(guess.relevance(n, code)[0] for n in rejected), code
+    for n in ["London Loss Assessors", "Crown Loss Adjusters", "Property Claims Management", "Alpha Insurance Brokers"]:
+        assert guess.relevance(n, "66210")[0] and guess.relevance(n, "66290")[0], n
+    for n in ["Smith Motor Insurance Brokers", "Life & Pensions Advice", "Personal Injury Claims", "Pet Insurance Co"]:
+        assert not guess.relevance(n, "66220")[0], n
+
+
+def test_store_dedupes_by_company_number_and_name(ctx):
+    st = Store(ctx)
+    a = st.add(name="ALDER BLOCK MANAGEMENT LIMITED", website="https://alderbm.co.uk", source="ch_bulk",
+               company_no="01000001")
+    assert a
+    assert st.add(name="Alder Block Management Ltd", website="https://alder-block-management.com",
+                  source="osm") is None                                          # same firm, other domain
+    assert st.add(name="Some Other Name", website="https://x-other.co.uk", source="ch_bulk",
+                  company_no="01000001") is None                                 # same company number
+    assert Store(ctx).add(name="Alder Block Management", website="https://alderbm-london.co.uk",
+                          source="brave") is None                                # later run: still known
+    assert Store(ctx).add(name="Alder Lettings", website="https://alderlettings.co.uk", source="osm")
+    assert Store.norm_name("PROPERTY MANAGEMENT LTD") is None                    # too plain to compare
+    assert ctx.db.one("SELECT 1 FROM events WHERE type='duplicate_skipped'")
