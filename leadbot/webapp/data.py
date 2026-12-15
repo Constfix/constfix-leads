@@ -3,7 +3,10 @@ dashboard can never change the bot's data. Each section is computed on its own: 
 card instead of breaking the page. Nothing secret is ever selected (no passwords, keys, tokens, email bodies)."""
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
 import sqlite3
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
@@ -342,20 +345,218 @@ def deliverability(c, limits, now: datetime, dry_run: bool) -> dict:
             "problems": [{"text": p.get("text"), "fix": p.get("fix")} for p in res.get("problems", [])]}
 
 
+# ------------------------------------------------------------------ forms (Ray: only no-CAPTCHA form leads matter)
+UNCONFIRMED_SQL = ("(m.status='failed' AND (m.blocked_reason LIKE 'no success message%' "
+                   "OR m.blocked_reason LIKE 'result unknown%'))")
+
+
+def _form_state(status: str, reason: str | None) -> str:
+    if status == "sent":
+        return "sent"
+    if status == "dry_run":
+        return "dry run"
+    if status == "failed" and (reason or "").startswith(("no success message", "result unknown")):
+        return "unconfirmed"
+    return "failed"
+
+
+def _hm(s: str, default: str) -> tuple[int, int]:
+    try:
+        h, m = (s or default).split(":")
+        return int(h), int(m)
+    except ValueError:
+        h, m = default.split(":")
+        return int(h), int(m)
+
+
+def _shot_ok(path: str | None, data_dir: Path | None) -> bool:
+    if not path or data_dir is None:
+        return False
+    return safe_shot(path, data_dir) is not None
+
+
+def safe_shot(path: str, data_dir: Path) -> Path | None:
+    """The screenshot file, only if it really is a picture inside <data>/screenshots (no ../, no links out)."""
+    try:
+        root = (Path(data_dir) / "screenshots").resolve(strict=True)
+        p = Path(path)
+        if not p.is_absolute():
+            p = root / p
+        rp = p.resolve(strict=True)
+        rp.relative_to(root)
+    except (OSError, ValueError, RuntimeError):
+        return None
+    if rp.suffix.lower() not in (".png", ".jpg", ".jpeg") or not rp.is_file() or rp.stat().st_size > 15_000_000:
+        return None
+    return rp
+
+
+def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = None) -> dict:
+    d = now.date()
+    a, b = day_bounds(d)
+    target = int(_lim(limits, "forms", "start_per_day", default=250))
+    if dry_run:
+        rows = c.execute("SELECT m.status, m.blocked_reason, m.created_at AS t FROM messages m WHERE m.channel='form' "
+                         "AND m.status='dry_run' AND m.created_at>=? AND m.created_at<?", (a, b)).fetchall()
+    else:
+        rows = c.execute("SELECT m.status, m.blocked_reason, COALESCE(m.sent_at, m.created_at) AS t FROM messages m "
+                         "WHERE m.channel='form' AND m.status IN ('sent','failed') AND m.sent_at IS NOT NULL "
+                         "AND m.sent_at>=? AND m.sent_at<?", (a, b)).fetchall()
+    cnt = Counter(_form_state(r["status"], r["blocked_reason"]) for r in rows)
+    hour_ago = utc_str(now - timedelta(hours=1))
+    last_hour = sum(1 for r in rows if (r["t"] or "") >= hour_ago)
+    run = Counter()
+    for r in c.execute("SELECT data FROM events WHERE type='forms_run' AND ts>=? AND ts<?", (a, b)):
+        try:
+            x = json.loads(r["data"] or "{}")
+        except ValueError:
+            continue
+        for k in ("sent", "failed", "dry_run", "skipped_captcha", "queued_captcha", "forms_found", "attempted"):
+            run[k] += int(x.get(k) or 0)
+        run["secs"] += float(x.get("secs") or 0)
+    real = run["sent"] + run["failed"] + run["dry_run"]
+    per_hour = round(real * 3600 / run["secs"], 1) if run["secs"] > 0 else 0.0
+    found = run["forms_found"]
+    no_captcha_rate = round(100.0 * (found - run["skipped_captcha"] - run["queued_captcha"]) / found, 1) if found else None
+    days = _lim(limits, "send_window", "days", default=[0, 1, 2, 3, 4]) or []
+    sh, sm = _hm(_lim(limits, "send_window", "start", default="08:00"), "08:00")
+    eh, em = _hm(_lim(limits, "send_window", "end", default="17:30"), "17:30")
+    start = now.replace(hour=sh, minute=sm, second=0, microsecond=0)
+    end = now.replace(hour=eh, minute=em, second=0, microsecond=0)
+    done = cnt["sent"] + cnt["unconfirmed"] + cnt["dry run"]
+    if now.weekday() in days and now < end:
+        hours_left = (end - max(now, start)).total_seconds() / 3600
+        projected = int(done + per_hour * hours_left) if per_hour else None
+        window = "open" if now >= start else f"opens {start.strftime('%H:%M')}"
+    else:
+        projected, window = done, "closed"
+    recent = []
+    status_sql = "('dry_run')" if dry_run else "('sent','failed')"
+    for r in c.execute(
+            f"SELECT m.id, m.kind, m.status, m.blocked_reason, m.screenshot_path, COALESCE(m.sent_at, m.created_at) t, "
+            f"f.name, f.domain, f.website FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND "
+            f"m.status IN {status_sql} {'' if dry_run else 'AND m.sent_at IS NOT NULL'} "
+            f"ORDER BY COALESCE(m.sent_at, m.created_at) DESC, m.id DESC LIMIT 20"):
+        site = r["website"] if (r["website"] or "").startswith(("https://", "http://")) else (
+            f"https://{r['domain']}/" if r["domain"] else "")
+        recent.append({"id": r["id"], "when": uk_time(r["t"]), "firm": r["name"], "site": site,
+                       "kind": "rotation" if r["kind"] == "rotation" else "new",
+                       "state": _form_state(r["status"], r["blocked_reason"]),
+                       "proof": _shot_ok(r["screenshot_path"], data_dir)})
+    return {"target": target, "sent": cnt["sent"], "unconfirmed": cnt["unconfirmed"], "failed": cnt["failed"],
+            "dry_run": cnt["dry run"], "done": done, "last_hour": last_hour, "per_hour": per_hour,
+            "projected": projected, "window": window, "captcha_skipped": run["skipped_captcha"] + run["queued_captcha"],
+            "forms_found": found, "no_captcha_rate": no_captcha_rate, "recent": recent}
+
+
+# ------------------------------------------------------------------ lead quality
+def _source(s: str | None) -> str:
+    s = (s or "unknown").split(":")[0]
+    return "directories" if s.startswith("director") else s
+
+
+def lead_quality(c, limits, now: datetime, dry_run: bool) -> dict:
+    sent_states = "('sent','dry_run')" if dry_run else "('sent')"
+    out = {}
+    for label, days in (("7d", 7), ("30d", 30)):
+        since = utc_str(now - timedelta(days=days))
+        rows = c.execute(
+            "SELECT f.source, COALESCE(f.segment,'unknown') AS seg, f.status, f.form_url, f.reject_reason, "
+            " COALESCE(json_extract(f.form_notes,'$.captcha'),0) AS captcha, "
+            f" EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND "
+            f"        (m.status IN {sent_states} OR {UNCONFIRMED_SQL})) AS form_sent, "
+            " EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status='sent') AS any_sent, "
+            " EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo')) AS replied, "
+            " (f.status='approved' OR EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category='approved')) "
+            "   AS approved "
+            "FROM firms f WHERE f.created_at>=?", (since,)).fetchall()
+        by_src: dict[str, Counter] = defaultdict(Counter)
+        by_seg: dict[str, Counter] = defaultdict(Counter)
+        reasons = Counter()
+        for r in rows:
+            verified = r["status"] in ("verified", "contacted", "replied", "approved") or bool(r["any_sent"]) \
+                or bool(r["form_sent"])
+            form = verified and bool(r["form_url"]) and str(r["captcha"]) not in ("1", "true")
+            steps = {"found": 1, "verified": verified, "form": form or bool(r["form_sent"]),
+                     "sent": bool(r["form_sent"]), "replied": bool(r["replied"]), "approved": bool(r["approved"])}
+            for k, v in steps.items():
+                by_src[_source(r["source"])][k] += int(bool(v))
+                by_seg[r["seg"]][k] += int(bool(v))
+            if r["status"] == "rejected":
+                reasons[short_reason(r["reject_reason"])] += 1
+
+        def rows_of(groups):
+            res = []
+            for name, cn in sorted(groups.items(), key=lambda kv: -kv[1]["found"]):
+                res.append({"name": name, **{k: cn[k] for k in ("found", "verified", "form", "sent", "replied",
+                                                               "approved")},
+                            "verified_pct": _pct(cn["verified"], cn["found"]), "form_pct": _pct(cn["form"], cn["verified"]),
+                            "sent_pct": _pct(cn["sent"], cn["form"]), "replied_pct": _pct(cn["replied"], cn["sent"]),
+                            "approved_pct": _pct(cn["approved"], cn["sent"]),
+                            "found_to_sent_pct": _pct(cn["sent"], cn["found"])})
+            return res
+        out[label] = {"sources": rows_of(by_src), "segments": rows_of(by_seg),
+                      "reject_reasons": [{"reason": k, "n": v} for k, v in reasons.most_common(8)]}
+    return out
+
+
+# ------------------------------------------------------------------ health
+def health(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = None) -> dict:
+    jobs = []
+    for r in c.execute("SELECT key, value FROM kv WHERE key LIKE 'job_last:%' ORDER BY key"):
+        name = r["key"].split(":", 1)[1]
+        try:
+            t = datetime.fromisoformat(r["value"])
+            t = t if t.tzinfo else t.replace(tzinfo=UK)
+            mins = int((now - t).total_seconds() // 60)
+        except (TypeError, ValueError):
+            mins = None
+        jobs.append({"job": name, "mins_ago": mins})
+    since = utc_str(now - timedelta(hours=24))
+    fails = []
+    for r in c.execute("SELECT ts, data FROM events WHERE type='job_failed' AND ts>=? ORDER BY id DESC LIMIT 50",
+                       (since,)):
+        try:
+            x = json.loads(r["data"] or "{}")
+        except ValueError:
+            x = {}
+        fails.append({"job": x.get("job", "?"), "error": x.get("error", "?"), "when": uk_time(r["ts"])})
+    out = {"jobs": jobs, "failed_24h": len(fails), "failures": fails[:10]}
+    if data_dir is not None:
+        try:
+            du = shutil.disk_usage(data_dir)
+            out["disk_used_pct"] = round(100.0 * du.used / du.total, 1) if du.total else None
+            out["disk_free_gb"] = round(du.free / 1e9, 1)
+        except OSError:
+            pass
+        size = 0
+        for suffix in ("", "-wal"):
+            try:
+                size += os.path.getsize(Path(data_dir) / f"leadbot.sqlite3{suffix}")
+            except OSError:
+                pass
+        out["db_mb"] = round(size / 1e6, 1)
+    return out
+
+
 SECTIONS = {"today": today, "forms_by_day": forms_by_day, "spam": spam_check, "deliverability": deliverability, "success": success,
-            "pipeline": pipeline, "leads": leads, "rotation": rotation, "costs": costs}
+            "pipeline": pipeline, "quality": lead_quality, "leads": leads, "rotation": rotation, "costs": costs}
 
 
-def dashboard(conn: sqlite3.Connection, limits: dict, now: datetime, dry_run: bool) -> dict:
+WITH_DIR = {"forms": forms_tab, "health": health}
+
+
+def dashboard(conn: sqlite3.Connection, limits: dict, now: datetime, dry_run: bool,
+              data_dir: Path | None = None) -> dict:
     now = now.astimezone(UK) if now.tzinfo else now.replace(tzinfo=UK)
     out: dict = {"meta": {"dry_run": dry_run}}
     try:
         out["meta"] = meta(conn, limits, now, dry_run)
     except sqlite3.Error:
         out["meta"] = {"dry_run": dry_run, "generated": now.strftime("%a %d %b %H:%M")}
-    for name, fn in SECTIONS.items():
+    for name, fn in [*WITH_DIR.items(), *SECTIONS.items()]:
         try:
-            out[name] = fn(conn, limits, now, dry_run)
-        except (sqlite3.Error, ValueError, TypeError, KeyError) as e:
+            out[name] = fn(conn, limits, now, dry_run, data_dir) if name in WITH_DIR else fn(conn, limits, now, dry_run)
+        except (sqlite3.Error, ValueError, TypeError, KeyError, OSError) as e:
             out[name] = {"error": f"not available yet ({type(e).__name__})"}
     return out

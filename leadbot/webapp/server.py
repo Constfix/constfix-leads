@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -23,7 +24,7 @@ from .page import HTML, JS
 log = logging.getLogger("webapp")
 DATA = Path(os.environ.get("LEADBOT_DATA_DIR", "/data"))
 LIMITS = Path(os.environ.get("LEADBOT_LIMITS", "/app/config/limits.yaml"))
-CSP = ("default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; img-src 'self' data:; "
+CSP = ("default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; img-src 'self' data: blob:; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'; "
        "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org")
 
@@ -144,6 +145,9 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
                 return self._send(200, b"ok", "text/plain")
             if path == "/api/dashboard":
                 return self._api()
+            m = re.fullmatch(r"/api/shot/(\d{1,12})", path)
+            if m:
+                return self._shot(int(m.group(1)))
             return self._send(404, b"not found", "text/plain")
 
         def do_POST(self):
@@ -151,15 +155,41 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
 
         do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_POST
 
-        def _api(self):
+        def _authed(self) -> bool:
             if limiter.blocked():
-                return self._json(429, {"error": "Too many tries. Wait a minute and reopen."})
+                self._json(429, {"error": "Too many tries. Wait a minute and reopen."})
+                return False
             init = self.headers.get("X-Telegram-Init-Data") or ""
             try:
                 auth.validate(init, cfg.token, cfg.owner_id())
             except auth.AuthError as e:
                 limiter.fail()
-                return self._json(403, {"error": f"Not allowed: {e}."})
+                self._json(403, {"error": f"Not allowed: {e}."})
+                return False
+            return True
+
+        def _shot(self, message_id: int):
+            """Proof screenshot of one form message: owner only, and only a picture inside <data>/screenshots."""
+            if not self._authed():
+                return None
+            try:
+                conn = data.connect_ro(cfg.db_path)
+            except sqlite3.Error:
+                return self._send(404, b"not found", "text/plain")
+            try:
+                r = conn.execute("SELECT screenshot_path FROM messages WHERE id=? AND channel='form'",
+                                 (message_id,)).fetchone()
+            finally:
+                conn.close()
+            f = data.safe_shot(r[0], cfg.data_dir) if r and r[0] else None
+            if f is None:
+                return self._send(404, b"not found", "text/plain")
+            ctype = "image/png" if f.suffix.lower() == ".png" else "image/jpeg"
+            return self._send(200, f.read_bytes(), ctype, "private, no-store")
+
+        def _api(self):
+            if not self._authed():
+                return None
             if not cfg.db_path.exists():
                 return self._json(503, {"error": "The bot is starting. Try again in a minute."})
             try:
@@ -167,7 +197,7 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
             except sqlite3.Error:
                 return self._json(503, {"error": "The bot's data isn't readable right now. Try again shortly."})
             try:
-                return self._json(200, data.dashboard(conn, cfg.limits, now(), cfg.dry_run))
+                return self._json(200, data.dashboard(conn, cfg.limits, now(), cfg.dry_run, cfg.data_dir))
             finally:
                 conn.close()
 
