@@ -3,14 +3,18 @@ out only when something is wrong (once a day per problem). Nothing here deletes 
 fetcher cache entries that have already expired, and a screenshot PNG once its JPEG copy is written, checked and
 the database points at it.
 
-Main entry: run_nightly(ctx) (all checks; ANALYZE once a week)."""
+Main entry: run_nightly(ctx) (events rollup + all checks; ANALYZE once a week).
+After a deploy: `python -m leadbot.ops smoke` prints PASS / WARN / FAIL lines (exit code 1 on any FAIL):
+every module imports, the database has every table / column / index the code expects, each lane ran recently,
+the settings are there (names only, never values), and the dashboard answers /healthz.
+`python -m leadbot.ops nightly` runs run_nightly now and prints the result."""
 from __future__ import annotations
 
 import os
 import shutil
 import sqlite3
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 DISK_ALERT_PCT = 80
@@ -264,10 +268,17 @@ def process_check(ctx) -> dict:
 
 
 # ------------------------------------------------------------------ all of it
+def events_rollup(ctx, keep_days: int = 90) -> dict:
+    """Telemetry events older than keep_days -> daily counts (agent 11's DB.rollup_events); business records stay."""
+    return _log(ctx, "events_rollup", ctx.db.rollup_events(keep_days=keep_days))
+
+
 def run_nightly(ctx) -> dict:
-    """Run every check; one failing check never stops the others."""
+    """Run every check; one failing check never stops the others. The rollup goes first, so the WAL checkpoint and
+    the weekly ANALYZE see the smaller events table."""
     out: dict = {}
-    for name, fn in (("sqlite", sqlite_maintenance), ("analyze", analyze_weekly), ("backup", backup_check),
+    for name, fn in (("events_rollup", events_rollup), ("sqlite", sqlite_maintenance), ("analyze", analyze_weekly),
+                     ("backup", backup_check),
                      ("disk", disk_check), ("screenshots", screenshots_report), ("cache", cache_cap),
                      ("procs", process_check)):
         try:
@@ -276,3 +287,162 @@ def run_nightly(ctx) -> dict:
             out[name] = {"error": f"{type(e).__name__}: {str(e)[:120]}"}
             _log(ctx, name, out[name])
     return out
+
+
+# ------------------------------------------------------------------ smoke test after a deploy
+REQUIRED_SETTINGS = (("TELEGRAM_TOKEN", lambda s: s.telegram_token),
+                     ("SALES_ADDRESS / SALES_PASSWORD", lambda s: s.sales_mailbox),
+                     ("COMPANIES_HOUSE_KEY", lambda s: s.companies_house_key))
+OPTIONAL_SETTINGS = (("SEED_1 (spam-check inbox)", lambda s: s.seed_inboxes),
+                     ("BRAVE_KEY", lambda s: s.brave_key),
+                     ("LLM_KEY", lambda s: s.llm_key))
+
+
+def _schema(con) -> tuple[dict[str, set[str]], set[str]]:
+    """({table: {columns}}, {index names}) of a SQLite connection (generated columns included)."""
+    tables: dict[str, set[str]] = {}
+    for (name,) in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"):
+        tables[name] = {r[1] for r in con.execute(f'PRAGMA table_xinfo("{name}")')}
+    idx = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='index' AND sql IS NOT NULL")}
+    return tables, idx
+
+
+def _check_schema(ctx) -> tuple[str, str]:
+    """The live database against a fresh one built by this code version (SCHEMA + migrations)."""
+    import tempfile
+    from .db import DB
+    with tempfile.TemporaryDirectory() as d:
+        ref = DB(Path(d) / "ref.sqlite3")
+        want_t, want_i = _schema(ref.conn)
+        ref.conn.close()
+    have_t, have_i = _schema(ctx.db.conn)
+    missing = [t for t in want_t if t not in have_t]
+    missing += [f"{t}.{c}" for t in want_t if t in have_t for c in sorted(want_t[t] - have_t[t])]
+    missing += [f"index {i}" for i in sorted(want_i - have_i)]
+    cols = sum(len(c) for c in want_t.values())
+    if missing:
+        return "FAIL", f"database: missing {', '.join(missing[:12])}" + (" ..." if len(missing) > 12 else "")
+    return "PASS", f"database: all {len(want_t)} tables, {cols} columns and {len(want_i)} indexes the code expects"
+
+
+def _check_lanes(ctx) -> list[tuple[str, str]]:
+    """Each lane (main / find / check / forms): has one of its regular jobs run recently? Jobs that can't run now
+    (outside the send window, paused) don't count against it."""
+    from .main import jobs
+    now = datetime.now(timezone.utc)
+    out = []
+    by_lane: dict[str, list] = {}
+    for j in jobs():
+        if j.every:
+            by_lane.setdefault(j.lane, []).append(j)
+    for lane in sorted(by_lane, key=lambda x: ("main", "find", "check", "forms").index(x)
+                       if x in ("main", "find", "check", "forms") else 9):
+        fresh, could_run, ages = False, False, []
+        for j in by_lane[lane]:
+            can = not (j.pausable and ctx.paused) and (j.when is None or bool(j.when(ctx)))
+            could_run |= can
+            last = ctx.db.kv_get(f"job_last:{j.name}")
+            if not last:
+                continue
+            try:
+                age = (now - datetime.fromisoformat(last).astimezone(timezone.utc)).total_seconds() / 60
+            except ValueError:
+                continue
+            ages.append(f"{j.name} {age:.0f} min ago")
+            if age <= max(15.0, 3 * j.every.total_seconds() / 60):
+                fresh = True
+        what = f"lane {lane}: " + (", ".join(ages) if ages else "no job has run yet")
+        if fresh:
+            out.append(("PASS", what))
+        elif not could_run:
+            out.append(("WARN", what + " (none of its jobs can run right now)"))
+        else:
+            out.append(("FAIL", what))
+    return out
+
+
+def _check_settings(ctx) -> list[tuple[str, str]]:
+    s = ctx.settings
+    out = []
+    miss = [n for n, f in REQUIRED_SETTINGS if not f(s)]
+    have = [n for n, f in REQUIRED_SETTINGS if f(s)]
+    out.append(("FAIL" if miss else "PASS", "settings: " + (f"missing {', '.join(miss)}" if miss else
+                                                             f"{', '.join(have)} set")))
+    opt_miss = [n for n, f in OPTIONAL_SETTINGS if not f(s)]
+    if opt_miss:
+        out.append(("WARN", f"optional settings not set: {', '.join(opt_miss)}"))
+    out.append(("INFO", f"mode: {'DRY RUN (nothing really sent)' if ctx.dry_run else 'LIVE'}; "
+                        f"limits {ctx.limits.sha256[:12]}"))
+    return out
+
+
+def _check_webapp(url: str, get=None) -> tuple[str, str]:
+    import httpx
+    get = get or (lambda u: httpx.get(u, timeout=5.0, trust_env=False))
+    try:
+        r = get(url)
+    except httpx.ConnectError as e:
+        if "Name or service not known" in str(e) or "nodename nor servname" in str(e) or "resolution" in str(e).lower():
+            return "WARN", f"dashboard: {url} not found (is the webapp service running?)"
+        return "FAIL", f"dashboard: {url} refused the connection"
+    except httpx.HTTPError as e:
+        return "FAIL", f"dashboard: {url} ({type(e).__name__})"
+    return ("PASS", f"dashboard: {url} -> 200") if r.status_code == 200 else \
+        ("FAIL", f"dashboard: {url} -> HTTP {r.status_code}")
+
+
+def smoke(ctx=None, *, healthz_url: str | None = None, http_get=None) -> tuple[list[str], bool]:
+    """Post-deploy checks. -> (lines 'PASS ...' / 'WARN ...' / 'FAIL ...' / 'INFO ...', ok = no FAIL)."""
+    import importlib
+    import pkgutil
+
+    import leadbot
+    results: list[tuple[str, str]] = []
+    bad, n = [], 0
+    for m in pkgutil.walk_packages(leadbot.__path__, "leadbot."):
+        if m.name.endswith("__main__"):
+            continue
+        try:
+            importlib.import_module(m.name)
+            n += 1
+        except Exception as e:
+            bad.append(f"{m.name} ({type(e).__name__}: {str(e)[:80]})")
+    results.append(("FAIL" if bad else "PASS", f"imports: {n} modules" + (f"; broken: {'; '.join(bad)}" if bad else "")))
+    if ctx is None:
+        try:
+            from .context import build_context
+            ctx = build_context()
+        except Exception as e:
+            results.append(("FAIL", f"context: can't start ({type(e).__name__}: {str(e)[:120]})"))
+            return [f"{a:4} {b}" for a, b in results], False
+    for step in (lambda: [_check_schema(ctx)], lambda: _check_lanes(ctx), lambda: _check_settings(ctx),
+                 lambda: [_check_webapp(healthz_url or os.environ.get("WEBAPP_HEALTHZ", "http://webapp:8080/healthz"),
+                                        http_get)]):
+        try:
+            results += step()
+        except Exception as e:
+            results.append(("FAIL", f"check crashed: {type(e).__name__}: {str(e)[:120]}"))
+    ok = not any(st == "FAIL" for st, _ in results)
+    lines = [f"{st:4} {what}" for st, what in results]
+    lines.append(f"SMOKE: {'PASS' if ok else 'FAIL'}")
+    return lines, ok
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[1] if len(argv) > 1 else "smoke"
+    if cmd == "smoke":
+        lines, ok = smoke()
+        print("\n".join(lines))
+        return 0 if ok else 1
+    if cmd == "nightly":
+        import json
+        from .context import build_context
+        print(json.dumps(run_nightly(build_context()), indent=1, default=str)[:8000])
+        return 0
+    print("usage: python -m leadbot.ops [smoke|nightly]")
+    return 2
+
+
+if __name__ == "__main__":
+    import sys
+    raise SystemExit(main(sys.argv))
