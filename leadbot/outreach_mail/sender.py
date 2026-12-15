@@ -50,19 +50,25 @@ def deliver(ctx, mb, mid: int, to_email: str, contact_id: int | None = None) -> 
         mark(ctx, mid, "dry_run", mailbox=mb.address, sent_at=ts, msgid=msgid)
         ctx.db.log_event("email_dry_run", m["firm_id"], mb.address, {"message_id": mid, "kind": m["kind"]})
         return "dry_run"
+    # written down BEFORE the SMTP call: if the bot stops between the send and the result, the next run sees
+    # 'sending' (counted as sent everywhere) and never emails this firm again
+    ctx.db.execute("UPDATE messages SET status='sending', mailbox=?, sent_at=?, message_id_header=? WHERE id=?",
+                   (mb.address, ts, msgid, mid))
     try:
         smtp_send(mb, em)
     except smtplib.SMTPRecipientsRefused as e:
         code, text = next(iter(e.recipients.values()), (0, b""))
         text = text.decode("utf-8", "ignore") if isinstance(text, bytes) else str(text)
         mark(ctx, mid, "failed", mailbox=mb.address, reason=f"recipient refused {code}")
+        ctx.db.execute("UPDATE messages SET sent_at=NULL WHERE id=?", (mid,))
         if int(code) >= 500:
             st = STATUS_RE.search(text)
             record_bounce(ctx, mb.address, contact_id, spam=is_spam_block(st.group(1) if st else "", text))
         return "failed"
     except (smtplib.SMTPException, OSError) as e:
         code, status, text = smtp_error_parts(e)
-        mark(ctx, mid, "failed", mailbox=mb.address, reason=f"{type(e).__name__} {code or ''}".strip())
+        mark(ctx, mid, "failed", mailbox=mb.address, reason=f"{type(e).__name__} {code or ''} {e}"[:200].strip())
+        ctx.db.execute("UPDATE messages SET sent_at=NULL WHERE id=?", (mid,))
         if code >= 500 and is_spam_block(status, text):
             record_bounce(ctx, mb.address, None, spam=True)
         alert_once(ctx, f"smtp:{mb.address}",
@@ -139,8 +145,23 @@ def choose_mailbox(ctx, mbs: dict, caps: dict, room: dict, firm_id: int, contact
     return mbs[sales] if sales in mbs and ok(sales) else None
 
 
+def recover_unfinished(ctx, older_than_min: int = 10) -> int:
+    """Emails left in 'sending' (the bot stopped during the SMTP call): they may have gone, so they are recorded as
+    sent (result unknown) and the firm as contacted. Never sent again."""
+    rows = ctx.db.all("SELECT id, firm_id FROM messages WHERE channel='email' AND status='sending' "
+                      "AND sent_at <= datetime('now', ?)", (f"-{int(older_than_min)} minutes",))
+    for r in rows:
+        ctx.db.execute("UPDATE messages SET status='sent', blocked_reason='result unknown (bot stopped while sending)' "
+                       "WHERE id=? AND status='sending'", (r["id"],))
+        ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=? "
+                       "AND status IN ('found','checking','verified')", (r["firm_id"],))
+        ctx.db.log_event("email_result_unknown", r["firm_id"], "outreach_mail", {"message_id": r["id"]})
+    return len(rows)
+
+
 def send_due(ctx, max_n: int | None = None) -> dict:
     out = {"sent": 0, "dry_run": 0, "blocked": 0, "failed": 0, "skipped": 0}
+    recover_unfinished(ctx)
     if ctx.paused:
         return {**out, "reason": "paused"}
     if not in_window(ctx):

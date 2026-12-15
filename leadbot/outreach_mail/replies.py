@@ -708,7 +708,7 @@ def _send_pending_apologies(ctx) -> None:
         mb = next((m for m in all_mailboxes(ctx) if m.address == r["mailbox"]), None)
         extra = json.loads(ctx.db.kv_get(f"apology_ctx:{r['id']}") or "{}")
         done = r["firm_id"] and ctx.db.one("SELECT 1 FROM messages WHERE firm_id=? AND kind='apology' AND status IN "
-                                           "('sent','dry_run','failed')", (r["firm_id"],))
+                                           "('sent','sending','dry_run','failed')", (r["firm_id"],))
         if mb is None or not r["firm_id"] or done:
             ctx.db.execute("UPDATE replies SET handled=1 WHERE id=?", (r["id"],))
             continue
@@ -721,6 +721,7 @@ def _send_pending_apologies(ctx) -> None:
                              references=extra.get("refs") or r["rfc_message_id"], cold=False)
             status = "dry_run"
             if not ctx.dry_run:
+                ctx.db.execute("UPDATE messages SET status='sending' WHERE id=?", (mid,))   # never twice
                 try:
                     smtp_send(mb, em)
                     status = "sent"

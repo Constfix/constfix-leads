@@ -22,9 +22,13 @@ def check_firm(ctx, firm_id: int) -> str:
     firm = db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
     if firm is None:
         raise ValueError(f"no firm {firm_id}")
-    if ctx.paused or firm["status"] in ("dnc", "contacted", "replied", "approved", "dup", "excluded"):
+    final = ("dnc", "contacted", "replied", "approved", "dup", "excluded")
+    if ctx.paused or firm["status"] in final:
         return firm["status"]
-    db.execute("UPDATE firms SET status='checking', updated_at=datetime('now') WHERE id=?", (firm_id,))
+    cur = db.execute(f"UPDATE firms SET status='checking', updated_at=datetime('now') WHERE id=? "
+                     f"AND status NOT IN ({','.join('?' * len(final))})", (firm_id, *final))
+    if not cur.rowcount:                # changed to a final status a moment ago
+        return db.scalar("SELECT status FROM firms WHERE id=?", (firm_id,))
     ev: dict = {}
     try:
         upd = _check(ctx, firm, ev)
@@ -34,12 +38,16 @@ def check_firm(ctx, firm_id: int) -> str:
         reason = f"checker error ({type(e).__name__}), retry later"
     else:
         cols = ", ".join(f"{k}=?" for k in upd)
-        db.execute(f"UPDATE firms SET {cols}, status='verified', reject_reason=NULL, checked_at=datetime('now'), "
-                   f"updated_at=datetime('now') WHERE id=?", (*upd.values(), firm_id))
+        cur = db.execute(f"UPDATE firms SET {cols}, status='verified', reject_reason=NULL, checked_at=datetime('now'), "
+                         f"updated_at=datetime('now') WHERE id=? AND status='checking'", (*upd.values(), firm_id))
+        if not cur.rowcount:            # hygiene / a reply / Ray changed this firm while we were checking: theirs wins
+            return db.scalar("SELECT status FROM firms WHERE id=?", (firm_id,))
         db.log_event("verified", firm_id, "checker", {**ev, "channel": upd["channel"], "score": upd["score"]})
         return "verified"
-    db.execute("UPDATE firms SET status='rejected', reject_reason=?, checked_at=datetime('now'), "
-               "updated_at=datetime('now') WHERE id=?", (reason, firm_id))
+    cur = db.execute("UPDATE firms SET status='rejected', reject_reason=?, checked_at=datetime('now'), "
+                     "updated_at=datetime('now') WHERE id=? AND status='checking'", (reason, firm_id))
+    if not cur.rowcount:
+        return db.scalar("SELECT status FROM firms WHERE id=?", (firm_id,))
     db.log_event("rejected", firm_id, "checker", {**ev, "reason": reason})
     return "rejected"
 
@@ -302,14 +310,16 @@ def _fact(ctx, name: str, site, places) -> tuple[str, str, str] | None:
                 "client money protection, redress schemes, Property Ombudsman / PRS / TPO, Propertymark / ARLA / RICS "
                 "membership, 'we are members of', accreditations, ICO / GDPR / privacy / cookies, registered office, "
                 "company number, VAT, 'all rights reserved', complaints procedure, fees or tenant fees, insurance or "
-                "professional indemnity, deposit schemes. Use only the text given. Return {\"fact\": \"<a clause that completes 'I saw that "
+                "professional indemnity, deposit schemes. Never a fact about a person (no names, directors, founders, "
+                "'who brings X years'), never an address or postcode, and no self-praise ('No.1', 'leading', 'best', "
+                "'award-winning', 'recognised as'): a concrete business fact. Use only the text given. Return {\"fact\": \"<a clause that completes 'I saw that "
                 "...', third person, starting with the firm's name exactly as given below, max 20 words, no we/our/you>\", "
                 "\"quote\": \"<one sentence copied character for character from the text that proves it>\", "
                 "\"url\": \"<the PAGE url of the quote>\"}. If there is no such fact, return {\"fact\": \"\"}.",
                 f"Firm name to start with: {short}\n\n{pages}", max_tokens=200, purpose="checker:fact")
             ft = rules.ws(d.get("fact", "")).rstrip(".")
-            if ft and (rules.bad_fact(ft) or rules.bad_fact(d.get("quote", ""))):
-                ft = ""                                   # boilerplate / regulatory: never an opening fact
+            if ft and (rules.bad_fact(ft) or rules.bad_fact(d.get("quote", "")) or rules.self_praise(ft)):
+                ft = ""                       # boilerplate / a person / an address / self-praise: never the opener
             url = _verify_quote(site, d.get("quote", ""), d.get("url")) if ft else None
             if url and fact_ok(ft, short):
                 return ft, rules.ws(d["quote"]), url
@@ -347,11 +357,14 @@ def contact_sendable(ctx, c) -> bool:
 
 
 def _store(db, firm_id, email, url, kind, own, first_name=None, role=None) -> None:
-    row = db.one("SELECT firm_id FROM contacts WHERE email=?", (email,))
+    row = db.one("SELECT firm_id, published_on_own_site FROM contacts WHERE email=?", (email,))
     if row is None:
         db.insert("INSERT INTO contacts(firm_id, email, first_name, role, is_generic, source_url, source_kind, "
                   "published_on_own_site) VALUES (?,?,?,?,?,?,?,?)",
                   (firm_id, email, first_name, role, int(rules.is_generic(email)), url, kind, int(own)))
+    elif own and row["firm_id"] == firm_id and not row["published_on_own_site"]:
+        # an address we already had (e.g. Ray's prospects file) that the crawl now finds on the firm's own site
+        db.execute("UPDATE contacts SET published_on_own_site=1, source_url=? WHERE email=?", (url, email))
 
 
 def _contacts(ctx, firm_id: int, site, domain: str) -> list:

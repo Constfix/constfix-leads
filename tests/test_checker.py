@@ -195,7 +195,8 @@ def test_suppressed_domain_rejected_without_crawl(ctx, web):
 
 
 def test_name_search_needs_suffix_or_postcode(ctx, web):
-    body = "<p>We have been letting agents in Hackney E8 1AA since 2001, managing 60 homes for landlords.</p>"
+    body = ("<p>We have been letting agents in Hackney since 2001, managing 60 homes for landlords.</p>"
+            "<p>Our office: London E8 1AA.</p>")
     rec = {"title": "SMITH LETTINGS LIMITED", "company_number": "07000001", "company_status": "active",
            "company_type": "ltd", "address": {"postal_code": "N1 1AA"}}
     web["search"] = [rec]

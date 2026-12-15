@@ -202,8 +202,35 @@ GOOD_FACT = re.compile(
     r"lettings?|block management|property management|residential|commercial|HMOs?|student)\b", re.I)
 
 
+# About a person, not the business (live: "Zuplex is led by Ihsan Asan, who brings over 15 years of experience as
+# a mortgage broker"): never an opening fact.
+PERSON_FACT = re.compile(
+    r"(?i:\b(?:he|she|his|her|him|himself|herself)\b|\bwho\s+(?:brings|has|is|was|joined|founded|started|leads|"
+    r"set|began|worked|holds)\b|\bexperience as an?\b|\b(?:managing|sales|lettings|operations|founding|company)\s+"
+    r"director\b|\bfounder\b|\bco-?founder\b|\bceo\b|\bchairman\b|\bchairwoman\b|\bproprietor\b|"
+    r"\b(?:mr|mrs|ms|miss|dr)\.?\s+[a-z])|"
+    r"\b(?:led|founded|run|owned|headed|started|established|set up|managed)\s+by\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?|"
+    r"\b[A-Z][a-z]+\s+[A-Z][a-z]+,\s+(?:our\s+|the\s+)?(?:director|founder|owner|MD|CEO|partner|principal)")
+# An address is not a fact (live: "... based in Rainham, RM13 9AB").
+ADDRESS_FACT = re.compile(
+    r"\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b|\b\d+[A-Za-z]?,?\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s+(?:Street|St|Road|Rd|"
+    r"Lane|Avenue|Ave|Close|Way|Drive|Place|Square|Terrace|Crescent|Gardens|Grove|Parade|Mews|Hill|Row|Walk)\b")
+# Self-praise reads badly when repeated back (live: "... recognised as Leytons No.1 Independent Estate Agents"):
+# kept out of the AI's answer and ranked below concrete facts in the no-AI fallback.
+SUPERLATIVE = re.compile(
+    r"(?i)\bno\.?\s?1\b|\bnumber one\b|#1\b|\bleading\b|\bbest\b|\baward[- ]winning\b|\bpremier\b|\btop\b|"
+    r"\bmost trusted\b|\bunrivall?ed\b|\brenowned\b|\brecogni[sz]ed as\b|\bfinest\b|\boutstanding\b|"
+    r"\bexceptional\b|\bfirst[- ]class\b|\bmarket[- ]lead(?:ing|er)\b|\bsecond to none\b|\bunbeatable\b|"
+    r"\bunparall?eled\b|\bworld[- ]class\b|\bultimate\b|\bpremium\b|\bexcellen(?:t|ce)\b|\bpride ourselves\b")
+
+
 def bad_fact(text: str) -> bool:
-    return bool(BAD_FACT.search(text or "") or BOILERPLATE_FACT.search(text or ""))
+    t = text or ""
+    return bool(BAD_FACT.search(t) or BOILERPLATE_FACT.search(t) or PERSON_FACT.search(t) or ADDRESS_FACT.search(t))
+
+
+def self_praise(text: str) -> bool:
+    return bool(SUPERLATIVE.search(text or ""))
 
 
 _SWAP = {"We": "You", "we": "you", "Our": "Your", "our": "your", "us": "you", "ours": "yours",
@@ -236,6 +263,8 @@ def pick_facts(pages, places: list[str]) -> list[tuple[str, str]]:
                     continue
                 score = (2 if re.search(r"\b(?:18|19|20)\d\d\b", s) else 0) + (2 if re.search(r"\d", s) else 0)
                 score += min(3, len(GOOD_FACT.findall(s)))
+                if self_praise(s):
+                    score -= 4                    # concrete facts first; self-praise only as a last resort
                 score += 1 if any(re.search(r"\b" + re.escape(x) + r"\b", s) for x in places) else 0
                 score += 1 if p.kind == "about" else 0
                 if score >= 2 and not any(f[2] == s for f in found):
