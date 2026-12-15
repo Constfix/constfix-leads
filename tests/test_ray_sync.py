@@ -177,8 +177,7 @@ def test_ray_email_blocks_bot_contact_for_30_days(ray):
     for f, ch in ((fid, "form"), (eid, "email")):
         ok, why = send_gate(ray, f, ch, "first")
         assert not ok and "30-day rule" in why, (ch, why)
-    assert next_form_kind(ray, firm) is None                 # emailed only: no form rotation either
-    ray.now = lambda: datetime(2027, 1, 9, 10, 0, tzinfo=UK)                       # day 30 after Ray's email
+    ray.now = lambda: datetime(2027, 1, 8, 10, 0, tzinfo=UK)                       # day 29 after Ray's email
     assert not send_gate(ray, fid, "form", "first")[0]
 
 
@@ -197,3 +196,121 @@ def test_rotation_counts_ray_email_as_non_form_touch(ray):
     assert not ok and "30-day rule after a non-form touch" in why
     ray.now = lambda: datetime(2027, 1, 10, 10, 0, tzinfo=UK)                      # 31 days after Ray's email
     assert send_gate(ray, fid, "form", "rotation")[0]
+
+
+# ------------------------------------------------------------------ docs/patches/gate_ray_email.patch
+# Ray (15 Dec): his own emails block bot contact for the 30-day gap only. These tests pass once the patch is applied
+# to leadbot/checker/gate.py and leadbot/forms/submit.py; until then they are skipped.
+from leadbot.checker import gate as _gate_mod  # noqa: E402
+
+PATCHED = hasattr(_gate_mod, "RAY_CHANNEL")
+needs_patch = pytest.mark.skipif(not PATCHED, reason="docs/patches/gate_ray_email.patch not applied yet")
+
+
+def ray_email(ray, domain, days_ago):
+    FakeSent.msgs.append((len(FakeSent.msgs) + 1, hdr(f"office@{domain}", ray.now() - timedelta(days=days_ago))))
+    ray.settings.sales_mailbox = SALES
+    ray_sync.run(ray)
+    ray.settings.sales_mailbox = None                        # gate: dry run, no live Gmail search
+
+
+@needs_patch
+def test_after_30_days_a_ray_emailed_firm_may_get_a_first_form(ray):
+    from leadbot.checker.gate import next_touch
+    from leadbot.forms.submit import pick_firms
+    fid = form_ready(ray, "Acme Block Management Ltd", "acmeblocks.co.uk", score=0.9)
+    eid = mk(ray, "Beta Lettings Ltd", "betalets.co.uk")
+    ray_email(ray, "acmeblocks.co.uk", 31)
+    ray_email(ray, "betalets.co.uk", 31)
+    firm = ray.db.one("SELECT * FROM firms WHERE id=?", (fid,))
+    assert next_form_kind(ray, firm) == "first" and send_gate(ray, fid, "form", "first")[0]
+    assert next_touch(ray, eid) == "first" and send_gate(ray, eid, "email", "first")[0]
+    assert fid in [r["id"] for r in pick_firms(ray, 50)]
+    ray_email(ray, "acmeblocks.co.uk", 3)                    # Ray writes again: blocked for another 30 days
+    ok, why = send_gate(ray, fid, "form", "first")
+    assert not ok and "30-day rule" in why
+    assert fid not in [r["id"] for r in pick_firms(ray, 50)]
+
+
+@needs_patch
+def test_ray_emails_are_not_bot_messages_for_followups_and_rotation(ray):
+    from leadbot.checker.gate import next_touch
+    eid = mk(ray, "Gamma Estates Ltd", "gammaestates.co.uk", status="contacted")
+    sent(ray, eid, "2026-10-01")                              # the bot's first email
+    for d in (60, 50, 40):                                    # three Ray emails, all over 30 days ago
+        ray_email(ray, "gammaestates.co.uk", d)
+    assert next_touch(ray, eid) == "followup"                 # Ray's emails don't use up the follow-up
+    assert send_gate(ray, eid, "email", "followup")[0]
+    fid = form_ready(ray, "Delta Lettings Ltd", "deltalets.co.uk", status="contacted")
+    sent(ray, fid, "2026-11-01", channel="form")
+    ray_email(ray, "deltalets.co.uk", 35)
+    firm = ray.db.one("SELECT * FROM firms WHERE id=?", (fid,))
+    assert next_form_kind(ray, firm) == "rotation" and send_gate(ray, fid, "form", "rotation")[0]
+
+
+class FakeGmail:
+    """All Mail X-GM-RAW counts for the gate's live check: recent sent / old sent / human received per domain."""
+    data: dict = {}
+
+    def __init__(self, host, port):
+        pass
+
+    def login(self, u, p):
+        pass
+
+    def list(self):
+        return "OK", [b'(\\HasNoChildren \\All) "/" "[Gmail]/All Mail"']
+
+    def select(self, box, readonly=False):
+        assert readonly
+        return "OK", [b"1"]
+
+    def search(self, charset, key, q):
+        q = q.strip('"')
+        dom = next((d for d in FakeGmail.data if d in q), None)
+        d = FakeGmail.data.get(dom, {})
+        if q.startswith("from:me") and "newer_than" in q:
+            n = d.get("recent_sent", 0)
+        elif q.startswith("from:me"):
+            n = d.get("recent_sent", 0) + d.get("old_sent", 0)
+        elif q.startswith("from:@") and "-subject" in q:
+            n = d.get("human", 0)
+        elif q.startswith("from:@"):
+            n = d.get("human", 0) + d.get("auto", 0)
+        else:
+            n = sum(d.values())
+        return "OK", [" ".join(str(i) for i in range(1, n + 1)).encode()]
+
+    def logout(self):
+        pass
+
+
+@needs_patch
+def test_live_gmail_check_for_first_messages(ray, monkeypatch):
+    monkeypatch.setattr(_gate_mod, "_imap_factory", FakeGmail)
+    _gate_mod._conns.clear()
+    FakeGmail.data = {"oldsent.co.uk": {"old_sent": 4}, "recent.co.uk": {"recent_sent": 1, "old_sent": 2},
+                      "talking.co.uk": {"old_sent": 1, "human": 2}, "autoack.co.uk": {"auto": 3}}
+    ray.settings.sales_mailbox = SALES
+    res = {}
+    for dom in FakeGmail.data:
+        fid = form_ready(ray, f"{dom.split('.')[0].title()} Lettings Ltd", dom)
+        res[dom] = send_gate(ray, fid, "form", "first")
+    assert res["oldsent.co.uk"][0] and res["autoack.co.uk"][0]
+    assert not res["recent.co.uk"][0] and "in the last 30 days" in res["recent.co.uk"][1]
+    assert not res["talking.co.uk"][0] and "Ray's conversation" in res["talking.co.uk"][1]
+    _gate_mod._conns.clear()
+
+
+@needs_patch
+def test_touches_stays_fast_with_months_of_ray_emails(ray):
+    import time as _t
+    ray.db.conn.executemany("INSERT INTO contact_history(domain, firm_name, channel, contacted_on, source) "
+                            "VALUES (?,?,?,?,?)", [(f"firm{i}.co.uk", None, "email_ray", "2026-12-01", "ray_sent")
+                                                   for i in range(15000)])
+    fid = form_ready(ray, "Acme Block Management Ltd", "acmeblocks.co.uk")
+    firm = ray.db.one("SELECT * FROM firms WHERE id=?", (fid,))
+    t = _t.time()
+    for _ in range(10):
+        touches(ray, firm)
+    assert (_t.time() - t) / 10 < 0.05

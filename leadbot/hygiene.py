@@ -210,12 +210,18 @@ def company_owners(ctx, company_no: str, budget: dict) -> list[dict] | None:
     return owners
 
 
-def _owner_blocked(ctx, owner: dict, chain_names: list[str], excluded_names: list[str]) -> str | None:
-    """Why this owner means 'never contact' (a chain / client / exclude-list name, or a firm we must not contact)."""
+def _owner_blocked(ctx, owner: dict, chain_names: list[str], excluded_names) -> str | None:
+    """Why this owner means 'never contact' (a chain / client / exclude-list name, or a firm we must not contact).
+    excluded_names: a ClientGuard (all spellings), or a plain list of names."""
     name = owner.get("name") or ""
-    for x in excluded_names:
-        if rules.matches_name(name, x):
-            return f"owned by {name} (exclude list: {x})"
+    if isinstance(excluded_names, ClientGuard):
+        hit = excluded_names.match(name)
+        if hit:
+            return f"owned by {name} (exclude list: {hit[0]})"
+    else:
+        for x in excluded_names:
+            if rules.matches_name(name, x):
+                return f"owned by {name} (exclude list: {x})"
     for c in chain_names:
         if rules.matches_name(name, c):
             return f"owned by {name} (chain {c})"
@@ -239,7 +245,7 @@ def check_owners(ctx, limit: int | None = None) -> dict:
     if limit <= 0 or not getattr(ctx.settings, "companies_house_key", None):
         return out
     chain_names = list(CHAIN_NAMES)
-    excluded_names = [r["value"] for r in db.all("SELECT value FROM suppression WHERE kind='name'")]
+    excluded_names = ClientGuard(guard_names(ctx))
     rows = db.all(
         "SELECT id, name, domain, company_no, status FROM firms WHERE company_no IS NOT NULL AND company_no!='' "
         "AND status IN ('found','verified','contacted') "
@@ -534,6 +540,260 @@ def dedupe(ctx, owner_links: list[tuple[int, str]] | None = None) -> dict:
     return out
 
 
+# ------------------------------------------------------------------ client guard
+# Ray's clients, partners, warm leads, group-owned brands and everyone on the exclude / do-not-contact lists must
+# never get a cold form or email, under any spelling. client_guard() runs nightly before dedupe.
+PROPERTY_WORDS = {"block", "blocks", "property", "properties", "estate", "estates", "lettings", "letting",
+                  "management", "managing", "residential", "leasehold", "homes", "housing", "facilities", "lets"}
+OWNER_TRIGGER = re.compile(
+    r"\b(?:(?:is\s+)?(?:a\s+)?part\s+of|(?:a\s+)?member\s+of|(?:a\s+)?subsidiary\s+of|(?:wholly\s+)?owned\s+by|"
+    r"(?:a\s+)?division\s+of|(?:a\s+)?trading\s+(?:name|style)\s+of|(?:a\s+)?brand\s+of|operated\s+by|"
+    r"managed\s+by|acquired\s+by)\s+(?:the\s+)?(.{1,70})")
+A_COMPANY = re.compile(r"\ban?\s+((?:[a-z0-9]+\s+){0,3}[a-z0-9]+)\s+(?:group\s+)?(?:company|business|brand)\b")
+DEFAULT_GUARD_PAGES = 200
+GUARD_RECHECK_DAYS = 30
+DEFAULT_CLIENT_LOOKUPS = 40
+
+
+class ClientGuard:
+    """All the ways a guarded name can appear. match(name, domain) -> (label, how) or None."""
+
+    def __init__(self, names: list[str]):
+        self.entries: list[dict] = []
+        self.index: dict[str, set[int]] = defaultdict(set)
+        seen: dict[str, str] = {}
+        for n in names:                      # one entry per name, whatever the case (first spelling wins)
+            if n and n.strip() and n.strip().lower() not in seen:
+                seen[n.strip().lower()] = n.strip()
+        for label in seen.values():
+            phrases: set[str] = set()
+            initials: set[str] = set()
+            tokens: tuple = ()
+            for v in rules.name_variants(label):
+                if not v:
+                    continue
+                phrases.add(v)
+                phrases.add(" ".join(t for t in v.split() if t != "and"))           # '&'/'and' optional
+                dist = [t for t in v.split() if t not in rules.GENERIC_WORDS and t != "and"]
+                if len(dist) >= 2:
+                    tokens = tuple(dist)
+                if (" and " in f" {v} " or "&" in label) and 2 <= len(dist) <= 4:   # partnership names: 'R&R'
+                    letters = [t[0] for t in dist]
+                    initials |= {"".join(letters), " ".join(letters),
+                                 " ".join(letters[:-1]) + " and " + letters[-1]}
+            phrases = {x for x in phrases if x}
+            i = len(self.entries)
+            self.entries.append({"label": label, "phrases": phrases, "tokens": tokens, "initials": initials})
+            for x in phrases | initials:
+                self.index[x.split()[0]].add(i)
+            for t in tokens:
+                self.index[t].add(i)
+
+    def match(self, name: str | None, domain: str | None = None) -> tuple[str, str] | None:
+        n = rules.norm_name(name)
+        if not n:
+            return None
+        hay = f" {n} "
+        toks = set(n.split())
+        label_dom = (registrable(norm_domain(domain)).split(".")[0].replace("-", "") if domain and "." in domain
+                     else "")
+        cands = set().union(*(self.index.get(t, set()) for t in toks)) if toks else set()
+        for i in sorted(cands):
+            e = self.entries[i]
+            if any(f" {ph} " in hay for ph in e["phrases"]):
+                return e["label"], "name"
+            if e["tokens"] and all(t in toks for t in e["tokens"]):
+                return e["label"], "name words"
+            for ini in e["initials"]:
+                squash = ini.replace(" ", "").replace("and", "")
+                # initials alone are weak evidence: a property word in the name, or (3+ letters) a domain
+                # that starts with them ('rrblocks.co.uk' is not enough for 'R&R'; 'abcestates.co.uk' is for 'ABC')
+                if f" {ini} " in hay and (toks & PROPERTY_WORDS or
+                                          (len(squash) >= 3 and label_dom and label_dom.startswith(squash))):
+                    return e["label"], f"initials '{ini.upper()}'"
+        return None
+
+    def owner_in_text(self, html: str | None) -> tuple[str, str] | None:
+        """'part of the Foxtons Group', 'a member of the Rendall & Rittner group', 'a Foxtons company' ..."""
+        text = re.sub(r"<script.*?</script>|<style.*?</style>", " ", html or "", flags=re.S | re.I)
+        text = re.sub(r"<[^>]+>", " ", text)
+        text = re.sub(r"&amp;|&#0?38;", "&", text)
+        low = " ".join(text.lower().replace("&", " and ").split())
+        for m in OWNER_TRIGGER.finditer(low):
+            hit = self.match(m.group(1))
+            if hit:
+                return hit[0], f"site says '{m.group(0)[:60].strip()}'"
+        for m in A_COMPANY.finditer(low):
+            hit = self.match(m.group(1))
+            if hit:
+                return hit[0], f"site says '{m.group(0)[:60].strip()}'"
+        return None
+
+
+def guard_names(ctx) -> list[str]:
+    from .importer import NEVER_COLD_NAMES
+    names = [r["value"] for r in ctx.db.all("SELECT value FROM suppression WHERE kind='name'")]
+    return [*NEVER_COLD_NAMES, *names]
+
+
+def _ch_search(ctx, q: str, budget: dict) -> list[dict] | None:
+    if budget["left"] <= 0 or not getattr(ctx.settings, "companies_house_key", None):
+        return None
+    budget["left"] -= 1
+    try:
+        r = ctx.fetcher.client.get(API + "/search/companies", params={"q": q, "items_per_page": 10},
+                                   auth=(ctx.settings.companies_house_key, ""), timeout=httpx.Timeout(20.0))
+    except httpx.HTTPError as e:
+        ctx.db.log_event("source_error", source="hygiene_ch", data={"error": type(e).__name__})
+        budget["left"] = 0
+        return None
+    if r.status_code != 200:
+        ctx.db.log_event("source_error", source="hygiene_ch", data={"status": r.status_code, "path": "search"})
+        budget["left"] = 0
+        return None
+    return r.json().get("items") or []
+
+
+def client_numbers(ctx, guard: ClientGuard, limit: int | None = None) -> dict[str, str]:
+    """Companies House numbers of guarded names (cached 90 days in kv 'client_no:<label>'), looked up by name with a
+    nightly cap. A result counts only if its title is the guarded name plus generic/legal words."""
+    db = ctx.db
+    cfg = ctx.tunables.get("hygiene", default={}) or {}
+    limit = int(cfg.get("client_lookups_per_night", DEFAULT_CLIENT_LOOKUPS)) if limit is None else limit
+    budget = {"left": limit}
+    out: dict[str, str] = {}
+    for e in guard.entries:
+        key = f"client_no:{e['label'].lower()}"
+        cached = db.kv_get(key)
+        if cached:
+            try:
+                c = json.loads(cached)
+                fresh = datetime.fromisoformat(c["at"]) > datetime.now(timezone.utc) - timedelta(days=PSC_CACHE_DAYS)
+            except (ValueError, KeyError, TypeError):
+                c, fresh = {"numbers": []}, False
+            for no in c.get("numbers", []):
+                out[no] = e["label"]
+            if fresh:
+                continue
+        if budget["left"] <= 0 or not getattr(ctx.settings, "companies_house_key", None):
+            continue
+        items = _ch_search(ctx, e["label"], budget)
+        if items is None:
+            continue
+        nums = []
+        for it in items:
+            title = rules.norm_name(it.get("title"))
+            if it.get("company_status") not in (None, "active"):
+                continue
+            hit = any(f" {ph} " in f" {title} " for ph in e["phrases"]) and \
+                set(title.split()) - {t for ph in e["phrases"] for t in ph.split()} <= (rules.GENERIC_WORDS | LEGALISH)
+            no = norm_company_no(it.get("company_number"))
+            if hit and no:
+                nums.append(no)
+                out[no] = e["label"]
+        db.kv_set(key, json.dumps({"at": datetime.now(timezone.utc).isoformat(), "numbers": nums}))
+    return out
+
+
+def client_guard(ctx, pages: int | None = None) -> dict:
+    """Mark every firm that is (or belongs to) a guarded client / partner / excluded name as 'excluded'.
+    Name variants, known domains (+ redirect targets), homepage ownership lines, Companies House numbers, corporate
+    owners (PSC / corporate officers, from the owners cache) and shared phone numbers."""
+    db = ctx.db
+    _ensure(db)
+    guard = ClientGuard(guard_names(ctx))
+    cfg = ctx.tunables.get("hygiene", default={}) or {}
+    pages = int(cfg.get("guard_pages_per_night", DEFAULT_GUARD_PAGES)) if pages is None else pages
+    out = {"checked": 0, "excluded": 0, "pages": 0, "by": defaultdict(int)}
+    numbers = client_numbers(ctx, guard)
+    # numbers and phones of firms already known to be guarded (rejected by an exclude list, or excluded)
+    known = db.all("SELECT company_no, phones FROM firms WHERE status='excluded' OR "
+                   "(status='rejected' AND reject_reason LIKE 'suppressed%')")
+    for r in known:
+        no = norm_company_no(r["company_no"])
+        if no:
+            numbers.setdefault(no, "a guarded firm")
+    phones: dict[str, str] = {}
+    for r in db.all("SELECT value FROM suppression WHERE kind='phone'"):
+        p = norm_phone(r["value"])
+        if p:
+            phones[p] = "a do-not-contact number"
+    for r in known:
+        try:
+            for p in json.loads(r["phones"] or "[]"):
+                if norm_phone(p):
+                    phones.setdefault(norm_phone(p), "a guarded firm's number")
+        except ValueError:
+            pass
+    owners = {}
+    for r in db.all("SELECT key, value FROM kv WHERE key LIKE 'owners:%'"):
+        try:
+            owners[r["key"].split(":", 1)[1]] = json.loads(r["value"] or "{}").get("owners") or []
+        except ValueError:
+            pass
+    final = {int(r["key"].split(":", 1)[1]): r["value"] for r in
+             db.all("SELECT key, value FROM kv WHERE key LIKE 'final_domain:%' AND value!=''")}
+    page_left = pages
+    rows = db.all("SELECT * FROM firms WHERE status IN ('found','verified','contacted','dup') "
+                  "ORDER BY CASE status WHEN 'verified' THEN 0 WHEN 'contacted' THEN 1 WHEN 'found' THEN 2 ELSE 3 END, "
+                  "CASE channel WHEN 'form' THEN 0 ELSE 1 END, COALESCE(score,0) DESC, id")
+    for f in rows:
+        if ctx.paused:
+            break
+        out["checked"] += 1
+        why = None
+        hit = guard.match(f["name"], f["domain"])
+        if hit:
+            why = (f"{hit[1]} matches {hit[0]}", "name")
+        if not why:
+            for d in (f["domain"], norm_domain(f["website"]), norm_domain(f["form_url"]), final.get(f["id"])):
+                x = rules.suppressed_domain(db, d) if d else None
+                if x:
+                    why = (f"website {d} is on the exclude list ({x})", "domain")
+                    break
+        no = norm_company_no(f["company_no"])
+        if not why and no and no in numbers:
+            why = (f"company number {no} is {numbers[no]}", "company number")
+        if not why and no:
+            for o in owners.get(no, []):
+                h = guard.match(o.get("name"))
+                on = norm_company_no(o.get("number"))
+                if h or (on and on in numbers):
+                    why = (f"owned by {o.get('name')} ({h[0] if h else numbers[on]})", "owner")
+                    break
+        if not why:
+            try:
+                ph = [norm_phone(p) for p in json.loads(f["phones"] or "[]")]
+            except ValueError:
+                ph = []
+            for p in ph:
+                if p and p in phones:
+                    why = (f"phone number is {phones[p]}", "phone")
+                    break
+        if not why and page_left > 0 and f["website"] and f["status"] != "dup":
+            last = db.kv_get(f"guard_page:{f['id']}")
+            stale = not last or last < (ctx.now().date() - timedelta(days=GUARD_RECHECK_DAYS)).isoformat()
+            if stale:
+                page_left -= 1
+                out["pages"] += 1
+                try:
+                    page = ctx.fetcher.get(f["website"])
+                    text = page.text if page.ok else ""
+                except Exception:
+                    text = ""
+                db.kv_set(f"guard_page:{f['id']}", ctx.now().date().isoformat())
+                h = guard.owner_in_text(text)
+                if h:
+                    why = (f"{h[1]} ({h[0]})", "homepage")
+        if why:
+            exclude(ctx, f["id"], f"client guard: {why[0]}")
+            out["excluded"] += 1
+            out["by"][why[1]] += 1
+    out["by"] = dict(out["by"])
+    db.log_event("client_guard", source="hygiene", data=out)
+    return out
+
+
 # ------------------------------------------------------------------ the nightly job
 def run_nightly(ctx) -> dict:
     """Owners (capped), redirects (capped), dedupe, touch mirroring. Logs one 'hygiene_run' event."""
@@ -553,6 +813,11 @@ def run_nightly(ctx) -> dict:
         out.update({"owners_looked_up": own["looked_up"], "excluded": own["excluded"]})
     except Exception as e:
         out["owners_error"] = type(e).__name__
+    try:
+        g = client_guard(ctx)
+        out.update({"guard_excluded": g["excluded"], "guard_pages": g["pages"]})
+    except Exception as e:
+        out["guard_error"] = type(e).__name__
     out.update(dedupe(ctx, links))
     ctx.db.log_event("hygiene_run", source="hygiene", data=out)
     return out

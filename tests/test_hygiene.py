@@ -188,10 +188,11 @@ def test_group_owned_brands_excluded_and_owner_links(ctx, monkeypatch):
     assert "FOXTONS GROUP LIMITED" in ctx.db.scalar("SELECT reject_reason FROM firms WHERE id=?", (chain_brand,))
     assert ctx.db.is_suppressed("domain", "kensingtonlets.co.uk")
     assert (st(ctx, parent), st(ctx, child)) == ("verified", "dup")       # owned by one of our firms: one lead
-    n = len(calls)
-    assert n <= 2 * 3 and all("chkey" not in json.dumps(r["data"] or "") for r in ctx.db.all("SELECT data FROM events"))
-    hygiene.run_nightly(ctx)                                              # cached for 90 days: no new requests
-    assert len(calls) == n
+    n = sum("/company/" in c for c in calls)
+    assert n <= 2 * 3                                                     # PSC + officers per company
+    assert all("chkey" not in json.dumps(r["data"] or "") for r in ctx.db.all("SELECT data FROM events"))
+    hygiene.run_nightly(ctx)                                    # owners cached for 90 days: no new company requests
+    assert sum("/company/" in c for c in calls) == n
     assert st(ctx, child) == "dup"                                        # the owner link holds on later nights
     ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='hygiene_run' ORDER BY id DESC LIMIT 1"))
     assert ev["groups"] >= 1 and "marked_dup" in ev
@@ -247,3 +248,108 @@ def test_fast_on_thousands_of_firms(ctx, monkeypatch):
     t = time.time()
     out = hygiene.dedupe(ctx)
     assert time.time() - t < 20 and out["groups"] > 100
+
+
+# ------------------------------------------------------------------ client guard
+def guard_ctx(ctx, monkeypatch, pages=None):
+    pages = pages or {}
+    monkeypatch.setattr(ctx.fetcher, "get",
+                        lambda url, use_cache=True: Page(url, url, 200, pages.get(url, "<html><p>Welcome</p></html>")))
+    ctx.settings.companies_house_key = None
+
+
+def test_client_names_every_spelling(ctx, monkeypatch):
+    guard_ctx(ctx, monkeypatch)
+    g = hygiene.ClientGuard(hygiene.guard_names(ctx))       # clients, partners, exclude lists, never-cold
+    hits = {
+        "Rendall and Rittner Ltd": "Rendall & Rittner",
+        "RENDALL & RITTNER LIMITED": "Rendall & Rittner",
+        "Rendall Rittner Block Management": "Rendall & Rittner",
+        "R&R Block Management": "Rendall & Rittner",
+        "R and R Property Management Ltd": "Rendall & Rittner",
+        "Urang Property Management": "Urang",
+        "Urang Group Ltd": "Urang",
+        "Crabtree PM Ltd": "Crabtree",
+        "IPM Property Management": "IPM",
+        "Petty, Son and Prestwich": "Petty Son & Prestwich",
+        "PSP Lettings": "Petty Son & Prestwich",
+        "Aldermartin Baines and Cuthbert Ltd": "ABC Estates (Aldermartin Baines & Cuthbert)",
+        "Foxtons Lettings Hackney": "Foxtons",
+    }
+    for name, label in hits.items():
+        m = g.match(name)
+        assert m and m[0].lower() == label.lower(), (name, m)
+    for name in ("Durango Lettings", "R and R Catering Ltd", "R&R Ltd", "Purley Lettings Ltd", "Crabtrees Garden Centre",
+                 "Urangutan Toys", "Constant Estates"):
+        assert g.match(name) is None, (name, g.match(name))
+
+
+def test_client_guard_excludes_by_name_domain_number_owner_phone_and_homepage(ctx, monkeypatch):
+    pages = {"https://kbs-london.co.uk/": "<p>Kensington Block Services is a member of the Rendall &amp; Rittner "
+                                          "group of companies.</p>",
+             "https://readinglets.co.uk/": "<footer>&copy; 2026 Reading Lettings Centre, a Foxtons company</footer>",
+             "https://workswith.co.uk/": "<p>We work alongside Urang and other agents across London.</p>"}
+    guard_ctx(ctx, monkeypatch, pages)
+    by_name = add(ctx, "R&R Block Management", "rrblocks.co.uk", "verified", channel="form")
+    by_domain = add(ctx, "Some Old Name", "oldname.co.uk", "found", form_url="https://www.urang.co.uk/contact-us")
+    page1 = add(ctx, "Kensington Block Services", "kbs-london.co.uk", "verified", channel="form")
+    page2 = add(ctx, "Reading Lettings Centre", "readinglets.co.uk", "found")
+    fine = add(ctx, "Works With Lettings", "workswith.co.uk", "verified", channel="form")
+    known = add(ctx, "Client Co", "clientco.co.uk", "rejected", company_no="07222222",
+                reject_reason="suppressed name 'client co' (exclude/DNC/client list)", phones='["442079460123"]')
+    by_no = add(ctx, "Totally Different Ltd", "different.co.uk", "found", company_no="7222222")
+    by_phone = add(ctx, "Phone Twin Lettings", "phonetwin.co.uk", "found", phones='["020 7946 0123"]')
+    dnc_phone = add(ctx, "WhatsApp Lettings", "walets.co.uk", "found", phones='["07943 881076"]')   # DNC list
+    owned = add(ctx, "Little Lettings Ltd", "littlelets.co.uk", "verified", company_no="06666666", channel="form")
+    ctx.db.kv_set("owners:06666666", json.dumps({"at": datetime.now().astimezone().isoformat(),
+                                                 "owners": [{"name": "URANG GROUP LIMITED", "number": "05000005",
+                                                             "kind": "psc"}]}))
+    stop = add(ctx, "Urang Lettings", "urang-lettings.co.uk", "dnc")                # locked: left alone
+    out = hygiene.client_guard(ctx)
+    for fid in (by_name, by_domain, page1, page2, by_no, by_phone, dnc_phone, owned):
+        assert st(ctx, fid) == "excluded", (fid, ctx.db.scalar("SELECT name FROM firms WHERE id=?", (fid,)))
+    assert st(ctx, fine) == "verified" and st(ctx, stop) == "dnc" and st(ctx, known) == "rejected"
+    assert out["excluded"] == 8 and set(out["by"]) == {"name", "domain", "homepage", "company number", "phone",
+                                                        "owner"}
+    why = ctx.db.scalar("SELECT reject_reason FROM firms WHERE id=?", (page1,))
+    assert why.startswith("client guard:") and "Rendall & Rittner" in why
+    assert ctx.db.is_suppressed("domain", "rrblocks.co.uk")
+    # pages are looked at once a month, not every night
+    assert hygiene.client_guard(ctx)["pages"] == 0
+
+
+def test_client_numbers_from_companies_house(ctx, monkeypatch):
+    monkeypatch.setattr(ctx.fetcher, "get", lambda url, use_cache=True: Page(url, url, 200, ""))
+    calls = []
+
+    def handler(req):
+        calls.append(str(req.url))
+        q = req.url.params.get("q", "").lower()
+        items = []
+        if q == "urang":
+            items = [{"title": "URANG PROPERTY MANAGEMENT LIMITED", "company_number": "5000005",
+                      "company_status": "active"},
+                     {"title": "URANGUTAN TOYS LTD", "company_number": "09999999", "company_status": "active"},
+                     {"title": "URANG CATERING SUPPLIES LTD", "company_number": "08888888", "company_status": "active"}]
+        return httpx.Response(200, json={"items": items})
+    ctx.fetcher.client = httpx.Client(transport=httpx.MockTransport(handler))
+    ctx.settings.companies_house_key = "chkey"
+    g = hygiene.ClientGuard(["Urang"])
+    nums = hygiene.client_numbers(ctx, g, limit=5)
+    assert nums == {"05000005": "Urang"}                       # name + generic words only; not Urangutan / catering
+    twin = add(ctx, "UPM Services Ltd", "upmservices.co.uk", "verified", company_no="05000005", channel="form")
+    monkeypatch.setattr(hygiene, "guard_names", lambda c: ["Urang"])
+    hygiene.client_guard(ctx)
+    assert st(ctx, twin) == "excluded"
+    n = len(calls)
+    hygiene.client_numbers(ctx, g, limit=5)                    # cached
+    assert len(calls) == n
+
+
+def test_nightly_runs_the_guard_before_dedupe(ctx, monkeypatch):
+    guard_ctx(ctx, monkeypatch)
+    a = add(ctx, "Urang Lettings Branch", "urang-branch.co.uk", "verified", company_no="04444444", channel="form")
+    b = add(ctx, "Branch Lettings", "branch-lettings.co.uk", "found", company_no="04444444")
+    out = hygiene.run_nightly(ctx)
+    assert out["guard_excluded"] >= 1 and st(ctx, a) == "excluded"
+    assert st(ctx, b) == "dup" and hygiene.dup_of(ctx, b) == a                     # its group follows the client
