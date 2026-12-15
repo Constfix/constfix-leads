@@ -307,8 +307,9 @@ class FakeRenderer:
 
 
 def test_directories_off_by_default_and_render_cards(ctx, monkeypatch):
-    assert all(c.get("enabled") is False for c in directories.DIRECTORIES)
-    assert directories.configs(ctx) == []                                           # nothing runs unchecked
+    # only live-checked directories are on (TPI, 15 Dec); everything else stays off until checked
+    assert [c["name"] for c in directories.DIRECTORIES if c.get("enabled") is not False] == ["tpi"]
+    assert [c["name"] for c in directories.configs(ctx)] == ["tpi"]
     made = []
     monkeypatch.setattr(directories, "RENDERER", lambda c: made.append(FakeRenderer(c)) or made[-1])
     cfg = {"name": "jsdir", "render": True, "segment": "core", "firm_type": "agent", "areas": None,

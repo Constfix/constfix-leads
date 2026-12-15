@@ -1,6 +1,8 @@
 """Live check for a directory config (run on the server, read-only):
 
     python -m leadbot.tools.dircheck "<listing url>" [cards selector] [card_name selector]
+    python -m leadbot.tools.dircheck --links "<url>"     # same-site links with a query string or a profile-like path
+                                                         # (shows filter IDs such as ?businessCategories=12)
 
 Fetches the page politely (robots.txt, honest user agent, per-host delay), finds the repeated element around each
 external website link, and suggests "cards" / "card_name" selectors for leadbot/finder/directories.py. With selectors
@@ -68,10 +70,25 @@ def first_card_children(html: str, selector: str) -> list[tuple[str, str]]:
     return out[:8]
 
 
+def site_links(html: str, base: str, limit: int = 80) -> list[tuple[str, str]]:
+    """Same-site links that carry a query string or look like a profile: [(url, text)]."""
+    host = norm_domain(base)
+    links, _ = parse(html, base)
+    out = []
+    for u, t in links:
+        pu = urlparse(u)
+        if norm_domain(u) == host and (pu.query or re.search(r"/(company|member|members|office|firm|profile)s?/", pu.path)):
+            out.append((u, t))
+    return list(dict.fromkeys(out))[:limit]
+
+
 def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__)
         return 2
+    show_links = argv[0] == "--links"
+    if show_links:
+        argv = argv[1:]
     from leadbot.context import build_context
     ctx = build_context()
     url = argv[0]
@@ -80,6 +97,10 @@ def main(argv: list[str]) -> int:
     if not page.ok:
         return 1
     soup = BeautifulSoup(page.text, "lxml")
+    if show_links:
+        for u, t in site_links(page.text, page.final_url):
+            print(f"  {t[:40]:40} {u}")
+        return 0
     print("external website links on page:", len(external_links(soup, page.final_url)))
     for sel, c in suggest(page.text, page.final_url):
         print(f"  cards candidate: {sel!r} x{c}")
