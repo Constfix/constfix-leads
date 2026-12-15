@@ -204,13 +204,16 @@ def test_tunable_yaml_matches_code_defaults():
 
 
 def test_checker_hook_rejects_with_the_reason(ctx, monkeypatch):
+    """The hook runs after the segment test: a site that looks like a target (lettings / property management words)
+    but is really a deal sourcer is dropped with the plain reason; a sales-only agent already fails the segment test."""
     from leadbot.checker import check as C
-    page = SimpleNamespace(url="https://www.barneshomes.co.uk/", kind="home",
-                           text="Homes for sale in Putney. Book a free valuation with our sales team.")
-    site = SimpleNamespace(pages=[page], strong="Barnes Homes | Homes for sale in Putney", domains={"barneshomes.co.uk"},
-                           phones=set(), scan=page.text, error=None, text=page.text)
+    text = ("Property sourcing for landlords and investors: below market value deals and rent-to-rent. "
+            "We also offer a property management service for landlords with tenants in Croydon.")
+    page = SimpleNamespace(url="https://www.acmesourcing.co.uk/", kind="home", text=text)
+    site = SimpleNamespace(pages=[page], strong="Acme Property Sourcing | Landlords and property management",
+                           domains={"acmesourcing.co.uk"}, phones=set(), scan=text, error=None, text=text)
     monkeypatch.setattr(C, "crawl", lambda *a, **k: site)
-    firm = {"name": "Barnes Homes Estate Agents Ltd", "domain": "barneshomes.co.uk",
-            "website": "https://www.barneshomes.co.uk/", "segment": None}
-    with pytest.raises(C.Reject, match=r"not a firm type that hires contractors \(sales-only estate agent\)"):
+    firm = {"name": "Acme Property Sourcing Ltd", "domain": "acmesourcing.co.uk", "firm_type": None,
+            "website": "https://www.acmesourcing.co.uk/", "segment": None}
+    with pytest.raises(C.Reject, match=r"not a firm type that hires contractors \(property sourcing / investment deals\)"):
         C._check(ctx, firm, {})

@@ -55,10 +55,9 @@ FORM_VARIANTS: dict[str, dict[str, tuple[str, str]]] = {
                             "day. Could we be added to your approved contractor list?"),
         # agent 8 (docs/IDEAS_LEADS_2.md): interest asks ("Would it be useful...", "Are you open to...") - Gong found
         # them the best-performing ask on cold emails. Judged per version by leadbot/variant_review.py.
-        "form-approved-4": ("{fact} {who}.",
-                            "If a leak, damp or a fire door needs sorting at one of your buildings, we attend, find "
-                            "the problem and quote before any work starts. Would it be useful to have us on your "
-                            "contractor list?"),
+        "form-approved-4": ("{fact} {intro}.",
+                            "When a leak, damp or a fire door needs sorting, we attend, find the cause and quote "
+                            "before any work starts. Would it be useful to have us on your contractor list?"),
         "form-approved-5": ("{fact} {intro}.",
                             "We're SafeContractor and CHAS accredited and fully insured, with a 12-month warranty on "
                             "every job and a 24/7 emergency call-out. Are you open to adding another contractor for "
@@ -188,7 +187,7 @@ ROTATION_VARIANTS: dict[str, tuple[str, str]] = {
 VARIANT_NAMES = {
     "form-approved-1": "Approved list · blocks of flats", "form-approved-2": "Approved list · services + CHAS",
     "form-approved-3": "Approved list · £120 + VAT call-out",
-    "form-approved-4": "Approved list · interest ask + clients",
+    "form-approved-4": "Approved list · leaks, damp, fire doors + interest ask",
     "form-approved-5": "Approved list · accreditation + interest ask",
     "form-approved-6": "Approved list · £120 call-out + interest ask", "form-referral-1": "Referrals · inspections",
     "form-referral-2": "Referrals · reports to remedials", "form-referral-3": "Referrals · defects you don't fix",

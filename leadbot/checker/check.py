@@ -126,12 +126,6 @@ def _check(ctx, firm, ev: dict) -> dict:
     g = rules.group_or_chain(text)
     if g:
         raise Reject(g)
-    from . import firm_types                         # agent 8: firm types that never/rarely hire contractors
-    ftv = firm_types.verdict(ctx, firm["name"], site.strong, text)
-    if ftv.drop:
-        raise Reject(ftv.reason)
-    if ftv.reason:
-        ev["firm_type_rank"] = ftv.reason
     segment, firm_type, seg_score, comp = rules.classify(site.strong, text)
     if segment is None and getattr(ctx.llm, "available", False):
         segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp)
@@ -140,6 +134,12 @@ def _check(ctx, firm, ev: dict) -> dict:
     ev.update(segment=segment, finder_segment=firm["segment"], segment_score=seg_score, competitor_score=comp)
     if segment is None:
         raise Reject("no target segment fit (site doesn't show a target type)")
+    from . import firm_types                         # agent 8: target-looking firms that never/rarely hire contractors
+    ftv = firm_types.verdict(ctx, firm["name"], site.strong, text)
+    if ftv.drop:
+        raise Reject(ftv.reason)
+    if ftv.reason:
+        ev["firm_type_rank"] = ftv.reason
     seg_weight = float((ctx.tunables.get("segments", segment, default={}) or {}).get("weight", 0.5))
     if seg_weight <= 0:
         raise Reject(f"segment '{segment}' is switched off")

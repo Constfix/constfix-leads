@@ -52,11 +52,11 @@ def test_every_variant_is_honest_and_short(ctx):
 
 def test_balanced_and_weighted_assignment(ctx):
     used = [msg(ctx, w.write_message(ctx, firm(ctx, f"Core {i} Ltd", f"core{i}.co.uk"), "first", "form"))["variant"]
-            for i in range(6)]
-    assert Counter(used) == Counter({"form-approved-1": 2, "form-approved-2": 2, "form-approved-3": 2})
+            for i in range(12)]
+    assert Counter(used) == Counter({f"form-approved-{k}": 2 for k in range(1, 7)})   # 3 originals + agent 8's 3
     ctx.tunables.set(["forms", "variant_weights"], {"form-approved-3": 2.0}, "test")
     more = [msg(ctx, w.write_message(ctx, firm(ctx, f"More {i} Ltd", f"more{i}.co.uk"), "first", "form"))["variant"]
-            for i in range(8)]
+            for i in range(14)]
     c = Counter(used + more)
     assert c["form-approved-3"] > c["form-approved-1"] and c["form-approved-3"] > c["form-approved-2"]
     # emails keep the subject A/B labels; forms never take them
@@ -112,7 +112,7 @@ def test_variant_stats_best_and_brain_hook(ctx):
     assert w.best_variants(ctx)["form:approved_contractor"]["best"] is None          # too early
     assert w.apply_best_variants(ctx) == []
     for i in range(30):                                       # make every approved variant 'ready'
-        for v in ("form-approved-1", "form-approved-2", "form-approved-3"):
+        for v in [f"form-approved-{k}" for k in range(1, 7)]:
             _send(ctx, firm(ctx, f"G{v}{i} Ltd", f"g{v}{i}.co.uk"), v, "2026-12-05 10:00:00")
     res = w.best_variants(ctx)
     assert res["form:approved_contractor"]["best"] == "form-approved-3"

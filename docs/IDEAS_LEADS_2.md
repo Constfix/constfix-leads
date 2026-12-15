@@ -34,7 +34,7 @@ Format matches `FORM_VARIANTS` (two paragraphs; `{fact}` = "I saw that …", `{i
 
 ```python
 "form-approved-4": ("{fact} {who}.",
-                    "If a leak, damp or a fire door needs sorting at one of your buildings, we attend, find the "
+                    "When a leak, damp or a fire door needs sorting, we attend, find the cause and quote before any "
                     "problem and quote before any work starts. Would it be useful to have us on your contractor list?"),
 "form-approved-5": ("{fact} {intro}.",
                     "We're SafeContractor and CHAS accredited and fully insured, with a 12-month warranty on every "
