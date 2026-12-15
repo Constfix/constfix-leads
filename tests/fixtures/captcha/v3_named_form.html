@@ -1,0 +1,4 @@
+<!doctype html><html><head><title>Contact us | Acme Lettings</title><script src="https://www.google.com/recaptcha/api.js?render=6LcTEST"></script></head><body><h2>Contact us</h2><form id="contact-form" action="/send" method="post"><label>Name<input name="your-name"></label><label>Email<input type="email" name="your-email"></label><label>Message<textarea name="your-message"></textarea></label><input type="hidden" name="token" id="tok"><button type="submit">Send</button></form>
+<script>document.getElementById('contact-form').addEventListener('submit', function (e) { e.preventDefault();
+grecaptcha.ready(function () { grecaptcha.execute('6LcTEST', {action: 'contact'}).then(function (t) {
+document.getElementById('tok').value = t; e.target.submit(); }); }); });</script></body></html>

@@ -70,6 +70,8 @@ CAPTCHA_KINDS = [
     ("geetest", re.compile(r"geetest", re.I)),
     ("captcha", re.compile(r"captcha|securimage", re.I)),       # anything else that calls itself a captcha
 ]
+# per-form CAPTCHA details stored with the form flags (leadbot/forms/captcha.py note_fields)
+CAPTCHA_NOTE_KEYS = ("captcha_type", "captcha_effort", "captcha_evidence", "captcha_elsewhere", "captcha_ambiguous")
 # plugin settings that say the captcha is OFF ("recaptcha":false, "captcha_enabled":"0") are not a captcha
 CAPTCHA_OFF_RE = re.compile(r"""["']?[\w-]*captcha[\w-]*["']?\s*[:=]\s*(?:false|0|null|["'](?:0|no|off|false)?["'])""", re.I)
 # a question a person has to answer: "What is 3 + 4?", "anti-spam question", "are you human"
@@ -244,25 +246,36 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
         dec = cf_decode(el["data-cfemail"])
         el.replace_with(dec)
         _add_email(site, dec, url, "cloudflare")
-    # forms: every <form> on the page, plus JS-only form embeds; the best one is chosen after the crawl
-    caps = page_captcha_kinds(soup, site.domains | {norm_domain(url) or ""})
-    site.page_captcha[url] = caps
+    # forms: every <form> on the page, plus JS-only form embeds; the best one is chosen after the crawl.
+    # CAPTCHA per form (agent 5, 15 Dec): only a CAPTCHA that protects THAT form counts - one in the footer's
+    # newsletter box, a cookie banner's service list or switched-off plugin settings don't (leadbot/forms/captcha.py)
+    from leadbot.forms.captcha import analyse_page, decide, note_fields     # lazy: no import cycle
+    cap_page = analyse_page(soup, site.domains | {norm_domain(url) or ""}, url)
+    whole = decide(cap_page, None)
+    caps = whole["families"]                        # page-wide: for JS-only embeds the HTML can't show
     plat = AGENT_PLATFORM_RE.search(html or "")
     if plat and not site.platform:
         site.platform = plat.group(0).lower().rstrip("./")
     title = soup.title.get_text(" ") if soup.title else ""
+    general_caps = None
     for i, form in enumerate(soup.find_all("form")):
+        cap = decide(cap_page, form)
         f = {**analyse_form(form, url, title), "page_kind": kind, "index": i,
-             "captcha_kinds": sorted(set(caps) | set(form_captcha_kinds(form)))}
+             "captcha_kinds": cap["families"], **note_fields(cap)}
+        if f["kind"] == "general" and general_caps is None:
+            general_caps = cap["families"]
         if plat:
             own = " ".join((str(form.get("action") or ""), str(form.get("id") or ""), " ".join(form.get("class") or []),
                             " ".join(str(el.get("name") or "") for el in form.find_all(["input", "select"]))))
             f["platform_widget"] = bool(AGENT_PLATFORM_RE.search(own) or f["kind"] == "valuation"
                                         or PROPERTY_WIDGET_RE.search(form.get_text(" ") + " " + own))
         site.forms.append(f)
+    # what protects this page's (first) general enquiry form; no such form -> the page-wide view (conservative)
+    site.page_captcha[url] = caps if general_caps is None else general_caps
     vendors = [name for name, rx in JS_FORM_RE if rx.search(html)]
     if vendors:
-        site.js_forms.append({"url": url, "vendors": vendors, "page_kind": kind, "captcha_kinds": caps})
+        site.js_forms.append({"url": url, "vendors": vendors, "page_kind": kind, "captcha_kinds": caps,
+                              **note_fields(whole)})
     text, blocks = _visible(soup)
     site.page_no_solicit[url] = bool(NO_SOLICIT_RE.search(text))
     # pattern searches run on a copy joined WITH a space between elements: '<span>020 8123 2300</span><span>
@@ -425,7 +438,9 @@ def choose_form(site: Site) -> tuple[str | None, dict]:
     embed (the browser decides). Then a general form that has a CAPTCHA (recorded, not usable). -> (url, flags)"""
     def flags(f: dict, **extra) -> dict:
         caps = f.get("captcha_kinds") or []
+        cap_info = {k: f[k] for k in CAPTCHA_NOTE_KEYS if k in f and (caps or k == "captcha_elsewhere")}
         return {"has_form": True, "form_kind": f.get("kind", "general"), "captcha": bool(caps), "captcha_kind": caps,
+                **cap_info,
                 "unknown_js": False, "resident_repair_form": f.get("kind") == "repair",
                 "careers": f.get("kind") == "careers", "no_solicitation": bool(site.page_no_solicit.get(f["url"])),
                 "platform": site.platform, "platform_widget": bool(f.get("platform_widget")), **extra}
@@ -446,6 +461,7 @@ def choose_form(site: Site) -> tuple[str | None, dict]:
         j = js[0]
         return j["url"], {"has_form": True, "form_kind": "unknown", "captcha": bool(j["captcha_kinds"]),
                           "captcha_kind": j["captcha_kinds"], "unknown_js": True, "js_vendors": j["vendors"],
+                          **{k: j[k] for k in CAPTCHA_NOTE_KEYS if k in j and j["captcha_kinds"]},
                           "resident_repair_form": False, "careers": False,
                           "no_solicitation": bool(site.page_no_solicit.get(j["url"]))}
     other = sorted((f for f in site.forms if f["kind"] in ("repair", "careers", "valuation")),

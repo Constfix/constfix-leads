@@ -303,8 +303,35 @@ def src_is_captcha(src: str, page_url: str) -> bool:
 
 
 def captcha_signals(info: dict) -> list[str]:
+    """CAPTCHA signals for the chosen form. With the per-form verdict (info['captcha_form'], set by inspect_page from
+    the live DOM: leadbot/forms/captcha.py) only a CAPTCHA that protects OUR form counts, or one on the page that no
+    other form explains; without it (old callers) anything CAPTCHA-like on the page counts (conservative)."""
+    cf = info.get("captcha_form")
+    if cf is not None:
+        if not cf.get("protected"):
+            return []
+        tag = "page:" if cf.get("ambiguous") else "form:"
+        return [tag + e for e in (cf.get("evidence") or ["CAPTCHA"])][:8]
     sig = [s[:120] for s in info["iframes"] + info["scripts"] if src_is_captcha(s, info.get("url", ""))]
     return sig + ["node:" + n for n in info["cap_nodes"]] + ["inline:" + m[:60] for m in info["inline_captcha"]]
+
+
+def _captcha_note(info: dict, captcha: list[str]) -> dict:
+    """captcha_type / captcha_effort / captcha_evidence for the notes (what Ray will have to do in CAPTCHA assist)."""
+    from . import captcha as CAP
+    cf = info.get("captcha_form")
+    if not captcha:
+        return {"captcha_type": "none", **({"captcha_elsewhere": cf["elsewhere"][:3]} if cf and cf.get("elsewhere") else {})}
+    if cf and cf.get("protected"):
+        out = CAP.note_fields(cf)
+        fields = [c for c in captcha if c.startswith("field:")]
+        if fields and out["captcha_type"] not in ("text_image", "math_quiz", "cf7_quiz"):
+            k = CAP.kind_from_signals(fields)          # a question box on top of the widget: typing wins
+            out["captcha_type"], out["captcha_effort"] = k, CAP.effort_of(k, ["question"])
+        return out
+    k = CAP.kind_from_signals(captcha)
+    return {"captcha_type": k, "captcha_effort": CAP.effort_of(k, ["question"] if all(
+        c.startswith("field:") for c in captcha) else []), "captcha_evidence": [c[:110] for c in captcha[:4]]}
 
 
 def _kind(key: str) -> str | None:
@@ -498,6 +525,7 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
         "careers": bool(CAREERS.search(form["heading"] + " " + form["text"][:500] + " " + path + " " + info["title"])),
         "unfillable_required": sorted(set(unfillable))[:10], "blockers": sorted(set(blockers)), "fields": fields_out,
         "choice_last_resort": last_resort[:4], "multi_step": bool(form.get("next_vis")),
+        **_captcha_note(info, captcha),
     }
     notes["usable"] = not (notes["captcha"] or notes["no_solicitation"] or notes["resident_repair_form"]
                            or notes["careers"] or notes["unfillable_required"])
@@ -616,6 +644,11 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
         if form:
             info, form, toggled = _supplier_toggle(page, info, form)
         if form:
+            try:                                   # per-form CAPTCHA verdict from the live DOM (agent 5, 15 Dec)
+                from . import captcha as CAP
+                info["captcha_form"] = CAP.classify_live(page, form)
+            except Exception:
+                info.pop("captcha_form", None)     # no verdict: the page-wide check decides (conservative)
             notes, plan = classify(info, form, ident)
             if toggled:
                 notes["toggle"] = toggled[:50]
@@ -638,6 +671,11 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
             if form:
                 info, form, toggled = _supplier_toggle(page, info, form)
             if form:
+                try:
+                    from . import captcha as CAP
+                    info["captcha_form"] = CAP.classify_live(page, form)
+                except Exception:
+                    info.pop("captcha_form", None)
                 notes, plan = classify(info, form, ident)
                 if toggled:
                     notes["toggle"] = toggled[:50]
