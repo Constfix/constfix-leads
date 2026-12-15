@@ -167,9 +167,11 @@ def _check(ctx, firm, ev: dict) -> dict:
             ev["segment_from"] = "record"
     # IMP3b (16 Dec, AI cost): when the free rules can't tell, the paid AI segment call waits until the free checks
     # below (area, PECR, still alive) have passed - a firm those reject never costs an AI call.
+    ev["segment_by"] = "rules" if segment else "none"          # IMP1: where the segment came from
     ai_segment = segment is None and getattr(ctx.llm, "available", False) and _ai_segment_deferred(ctx)
     if segment is None and getattr(ctx.llm, "available", False) and not ai_segment:
-        segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp, domain)
+        segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp, domain, firm_id=firm["id"])
+        ev["segment_by"] = "ai" if segment else "ai: none"
     if segment is None and not ai_segment:
         raise Reject("no target segment fit (site doesn't show a target type)")
     # agent 8: target-looking firms that never/rarely hire contractors (agent 13: + parks / museums / public bodies;
@@ -207,8 +209,9 @@ def _check(ctx, firm, ev: dict) -> dict:
         ev["activity"] = act.as_ev()
 
     if ai_segment:                   # IMP3b: area, PECR and still-alive all passed - now the paid segment call
-        segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp, domain)
+        segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp, domain, firm_id=firm["id"])
         ev["segment_from"] = ev.get("segment_from") or "ai"
+        ev["segment_by"] = "ai" if segment else "ai: none"
         if segment is None:
             ev.update(segment=None, finder_segment=firm["segment"], segment_score=seg_score, competitor_score=comp)
             raise Reject("no target segment fit (site doesn't show a target type)")
@@ -359,7 +362,7 @@ def _seg_cache_put(ctx, domain: str | None, d: dict) -> None:
         pass
 
 
-def _llm_segment(ctx, name, site, comp, domain: str | None = None):
+def _llm_segment(ctx, name, site, comp, domain: str | None = None, firm_id=None):
     """Paid AI segment verdict, used only when the free rules can't tell. IMP3b (16 Dec, AI cost): half the text
     (headline + about/services first) and the verdict remembered per website for 90 days (a re-check, rotation or a
     second firm on the same site doesn't pay again)."""
@@ -378,10 +381,14 @@ def _llm_segment(ctx, name, site, comp, domain: str | None = None):
                 + '. Return {"segment": "<segment key or none>", "firm_type": "<short>", "repair_contractor": true|false}.',
                 f"Firm: {name}\nHome page: {site.strong}\n\n{segment_text(site)}", max_tokens=250,
                 purpose="checker:segment")
-        except Exception:
-            return None, None, comp
+        except Exception as e:        # IMP1: an AI error is not a verdict - logged, and the firm is retried later
+            try:
+                ctx.db.log_event("segment_llm_error", firm_id, "checker", {"error": str(e)[:200] or type(e).__name__})
+            except Exception:
+                pass
+            raise Reject(SEGMENT_AI_FAILED)
         if not isinstance(d, dict):
-            return None, None, comp
+            raise Reject(SEGMENT_AI_FAILED)
         _seg_cache_put(ctx, domain, {"segment": d.get("segment"), "firm_type": d.get("firm_type"),
                                      "repair_contractor": bool(d.get("repair_contractor"))})
     seg = d.get("segment") if d.get("segment") in segs else None
