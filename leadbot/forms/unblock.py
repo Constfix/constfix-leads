@@ -109,9 +109,12 @@ EMPTY_JS = r"""
     const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
     const lab = ((el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute('aria-label') ||
                  el.placeholder || el.name || '').replace(/\s+/g, ' ').replace(/\*/g, '').trim().slice(0, 30);
-    if (lab && !/search/i.test(lab)) out.push(lab);
+    if (lab && !/search/i.test(lab))
+      out.push({label: lab, i: el.getAttribute('data-lb'), tag: el.tagName.toLowerCase(), type: (el.type || '').toLowerCase(),
+                name: el.name || '', maxlen: el.maxLength > 0 ? el.maxLength : null,
+                options: el.tagName === 'SELECT' ? Array.from(el.options).map(o => ({v: o.value, t: (o.text || '').trim()})) : null});
   }
-  return out.slice(0, 6);
+  return out.slice(0, 8);
 }
 """
 
@@ -272,18 +275,63 @@ def clear_optional(page, form: dict, bad: list[dict], st: dict) -> list[str]:
     return out
 
 
-def left_empty(page, form: dict) -> list[str]:
-    """Visible boxes we left empty (things we don't make up: postal address, postcode, budget...)."""
+def _empty(page, form: dict) -> list[dict]:
     try:
         return page.frames[form["frame"]].evaluate(EMPTY_JS, form["index"]) or []
     except Exception:
         return []
 
 
+def left_empty(page, form: dict) -> list[str]:
+    """Visible boxes still empty (labels)."""
+    return [b["label"] for b in _empty(page, form)]
+
+
 def with_empty(why: str, page, form: dict) -> str:
-    """Add the boxes we left empty to a 'didn't go' reason, so Ray sees what the site probably wanted."""
+    """Add the boxes still empty to a 'didn't go' reason, so Ray sees what the site probably wanted."""
     empty = left_empty(page, form)
-    return why + (f"; left empty: {', '.join(empty[:4])} (we don't make those up)" if empty else "")
+    return why + (f"; left empty: {', '.join(empty[:4])}" if empty else "")
+
+
+def fill_empty(page, form: dict, st: dict) -> list[str]:
+    """Ray (16 Dec): the site wants a box we left empty (an 'All fields are required' validator, a box that wasn't
+    marked required) -> answer it from our data like a required one (office address, 1, next working day, a line
+    about us). Never bank / tax / ID / password boxes, never email / phone boxes (ours are already in), never
+    a box we already answered. -> the labels answered."""
+    from . import answers as A
+    from .inspect import _role
+    done = st.setdefault("filled_empty", [])
+    out = []
+    for b in _empty(page, form):
+        if b.get("i") is None or b["i"] in done:
+            continue
+        key = f"{b['label']} {b.get('name') or ''}".lower()
+        if A.forbidden(key) or b.get("type") in ("email", "tel", "password", "url"):
+            continue
+        role = _role({"type": b.get("type") or "text", "label": b["label"], "name": b.get("name") or "", "id": "",
+                      "ph": "", "ac": ""})
+        if role in ("email", "phone", "website"):
+            continue
+        loc = page.frames[form["frame"]].locator(f'[data-lb="{b["i"]}"]')
+        try:
+            if b.get("tag") == "select":
+                v, how = A.choose(b.get("options") or [], key)
+                if v is None:
+                    continue
+                loc.select_option(value=v, force=True)
+                loc.evaluate("e => e.dispatchEvent(new Event('change', {bubbles: true}))")
+            else:
+                tk = A.text_kind(key) or "other"
+                v = A.text_value(tk, {"type": b.get("type") or "text", "maxlen": b.get("maxlen")})
+                if v is None or not _set(page, form, b["i"], v):
+                    continue
+        except Exception:
+            continue
+        done.append(b["i"])
+        out.append(b["label"])
+        st.setdefault("auto", []).append({"label": b["label"][:40], "as": A.describe(
+            "who" if b.get("tag") == "select" else (A.text_kind(key) or "other"))})
+    return out
 
 
 def describe(bad: list[dict]) -> str:
@@ -331,6 +379,12 @@ def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple
         page.wait_for_timeout(300)
         if ready():
             return True, "", fixes
+    filled = fill_empty(page, form, st)
+    if filled:
+        fixes.append("answered: " + ", ".join(filled[:4]))
+        page.wait_for_timeout(300)
+        if ready():
+            return True, "", fixes
     bad = invalid_fields(page, form)
     cleared = clear_optional(page, form, bad, st)
     if cleared:
@@ -360,4 +414,7 @@ def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
         t = tick_privacy(page, form, st)
         if t:
             return f"ticked '{t}'"
+    filled = fill_empty(page, form, st)       # e.g. 'All fields are required': answer the boxes we left empty
+    if filled:
+        return "answered: " + ", ".join(filled[:4])
     return None

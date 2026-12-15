@@ -1,0 +1,28 @@
+<!doctype html><html><head><title>Contact - Lots of questions</title></head><body><h2>Contact us</h2>
+<form action="/submit" method="post">
+  <p><label for="n">Your name *</label><input id="n" name="your-name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="your-email" required></p>
+  <p><label for="w">I am a *</label><select id="w" name="who" required><option value="">Please choose</option>
+     <option value="tenant">Tenant</option><option value="landlord">Landlord</option><option value="buyer">Buyer</option>
+     <option value="owner">Property owner</option></select></p>
+  <p><label for="h">How did you hear about us? *</label><input id="h" name="heard" required></p>
+  <p><label for="b">Budget *</label><select id="b" name="budget" required><option value="">Select</option>
+     <option value="b2">£500 - £1,000</option><option value="b1">£100 - £500</option><option value="b3">£1,000+</option></select></p>
+  <p><label for="d">Preferred viewing date *</label><input id="d" type="date" name="viewing" required></p>
+  <p><label for="bd">Number of bedrooms *</label><select id="bd" name="beds" required><option value="">-</option>
+     <option>3</option><option>1</option><option>2</option></select></p>
+  <fieldset><legend>Property type *</legend>
+     <label><input type="radio" name="ptype" value="flat" required> Flat</label>
+     <label><input type="radio" name="ptype" value="house" required> House</label>
+     <label><input type="radio" name="ptype" value="commercial" required> Commercial</label></fieldset>
+  <p><label for="pa">Your property address *</label><input id="pa" name="property_address" required></p>
+  <p><label for="t">Town *</label><input id="t" name="town" required></p>
+  <p><label for="pc">Postcode *</label><input id="pc" name="postcode" maxlength="8" required></p>
+  <p><label for="c">Company name *</label><input id="c" name="company" required></p>
+  <p><label for="j">Job title *</label><input id="j" name="job" required></p>
+  <p><label for="ws">Website *</label><input id="ws" name="site" required></p>
+  <p><label for="s">Subject *</label><input id="s" name="subject" required></p>
+  <p><label for="x">Anything else we should know? *</label><input id="x" name="extra" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <p><label for="sc">Sort code</label><input id="sc" name="sortcode"></p>
+  <button type="submit">Send</button></form></body></html>

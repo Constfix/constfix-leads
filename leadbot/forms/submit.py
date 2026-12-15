@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 from ..facts import OPT_OUT_LINE, SIGN_OFF, check_form_message
 from . import browser as B
 from . import captcha as CAP
+from . import answers as A
 from . import proof as P
 from . import unblock as U
 from .caps import forms_cap_today
@@ -296,6 +297,13 @@ def _skip_captcha(ctx, firm, notes: dict, signals: list[str], mid: int | None, w
     ctx.db.log_event("form_skipped", firm["id"], "forms",
                      {"reason": CAPTCHA_REASON, "captcha": True, "where": where, "signals": notes["captcha_signals"][:4]})
     return "skipped_captcha"
+
+
+def _auto_answered(plan: list[dict], state: dict | None = None) -> list[dict]:
+    """Required questions answered from our own data (Ray 16 Dec): box label -> what kind of answer (short; never
+    the long values). Includes boxes answered after the site asked for them (state['auto'], unblock.fill_empty)."""
+    out = [{"label": (st.get("label") or "")[:40], "as": A.describe(st["auto"])} for st in plan if st.get("auto")]
+    return (out + list((state or {}).get("auto") or []))[:10]
 
 
 def _captcha_on(page, form) -> bool:
@@ -747,7 +755,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
             if ctx.dry_run:
                 ctx.db.execute("UPDATE messages SET status='dry_run', screenshot_path=? WHERE id=?", (filled, mid))
                 ctx.db.log_event("form_dry_run", fid, "forms",
-                                 {"message_id": mid, "url": url, "kind": kind, "secs": round(time.monotonic() - t0, 1)})
+                                 {"message_id": mid, "url": url, "kind": kind, "secs": round(time.monotonic() - t0, 1),
+                                  "auto_answered": _auto_answered(plan)})
                 return "dry_run"
 
         t_filled = time.monotonic()
@@ -819,6 +828,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
                                    "filled_shot": filled, "after_shot": after, "kind": kind,
                                    "proof": proof["level"], "net": (proof.get("net") or "")[:200],
                                    "fixes": (state.get("fixes") or [])[:6], "send_button": state.get("send"),
+                                   "auto_answered": _auto_answered(plan, state),
                                    "secs": round((t_filled - t0) + (time.monotonic() - t1), 1)})   # pacing not counted
         return status
     except Exception as e:  # one bad site never stops the run
