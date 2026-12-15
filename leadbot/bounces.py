@@ -19,10 +19,13 @@ be delivered ... 2300enquiries wasn't found at newagelettings.co.uk" (550 5.1.10
 """
 from __future__ import annotations
 
+import email
 import html
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import timedelta, timezone
+from email import policy
 from email.utils import parseaddr
 
 from leadbot.db import norm_domain
@@ -154,7 +157,7 @@ def classify(address: str, status: str, code: str, diag: str, context: str = "")
     plain = EMAIL_RE.sub(" ", words)
     if dom:
         plain = re.sub(r"[\w.-]*" + re.escape(dom), " ", plain)
-    if is_spam_block(status or (f"5.7.0" if code in ("550", "554") and "5.7" in plain else status), plain) or \
+    if is_spam_block(status or ("5.7.0" if code in ("550", "554") and "5.7" in plain else status), plain) or \
             re.search(r"spamhaus|barracuda|spamcop|blacklist|blocklist|listed (?:at|on|by)|banned sending ip|"
                       r"access denied, banned|5\.7\.(?:6\d\d|7\d\d)|unsolicited mail|poor reputation|"
                       r"sender reputation|bulk mail", plain):
@@ -375,7 +378,6 @@ def owner_message(ctx, ndr: NDR, mailbox: str | None, kind: str | None) -> dict 
     orig = bot_message(ctx, ndr)
     if orig is not None or ndr.quoted_ids or not ndr.failures:
         return orig
-    from datetime import timedelta
     from leadbot.outreach_mail.common import today
     q = ("SELECT m.* FROM messages m JOIN contacts c ON c.id=m.contact_id WHERE m.channel='email' AND "
          "m.status='sent' AND lower(c.email) IN (" + ",".join("?" * len(ndr.failures)) + ")")
@@ -422,13 +424,14 @@ def _move_to_form(ctx, firm_id: int | None) -> bool:
     return False
 
 
-def handle_bot_bounce(ctx, ndr: NDR, orig: dict, mailbox: str) -> dict:
-    """A notice about the bot's own email: dead address, suppression, form channel, mailbox health."""
+def handle_bot_bounce(ctx, ndr: NDR, orig: dict, mailbox: str, count_health: bool = True) -> dict:
+    """A notice about the bot's own email: dead address, suppression, form channel, mailbox health.
+    count_health=False (back-scan of a notice already counted, or from an earlier day): everything but health."""
     from leadbot.outreach_mail.caps import record_bounce
     from leadbot.outreach_mail.common import alert_once
     out = {"hard": 0, "soft": 0, "block": 0, "moved_to_form": 0}
     sender = orig.get("mailbox") or mailbox
-    counted = False
+    counted = not count_health
     for f in ndr.failures:
         c = ctx.db.one("SELECT * FROM contacts WHERE lower(email)=?", (f.address,))
         if c is None and orig.get("contact_id"):
@@ -442,10 +445,11 @@ def handle_bot_bounce(ctx, ndr: NDR, orig: dict, mailbox: str) -> dict:
             if not counted:
                 record_bounce(ctx, sender, None, spam=True)  # -> check_stop: mailbox stopped (locked restart rule)
                 counted = True
-            alert_once(ctx, f"spam_block:{sender}",
-                       f"⚠️ A firm's mail server refused a {sender} email as spam ({f.status or f.code}): "
-                       f"{f.diag[:160]}\nCold email from {sender} is stopped. Your own emails from it may be "
-                       f"affected too.")
+            if count_health:
+                alert_once(ctx, f"spam_block:{sender}",
+                           f"⚠️ A firm's mail server refused a {sender} email as spam ({f.status or f.code}): "
+                           f"{f.diag[:160]}\nCold email from {sender} is stopped. Your own emails from it may be "
+                           f"affected too.")
             ctx.db.log_event("bounce_block", firm_id, "bounces", {"to": f.address, "status": f.status,
                                                                   "diag": f.diag[:200]})
             continue
@@ -470,13 +474,13 @@ def handle_bot_bounce(ctx, ndr: NDR, orig: dict, mailbox: str) -> dict:
 
 
 # ------------------------------------------------------------------ Ray's own bounces
-def handle_ray_bounce(ctx, ndr: NDR) -> dict:
+def handle_ray_bounce(ctx, ndr: NDR, when: str | None = None) -> dict:
     """A notice about one of Ray's own sales@ emails: never counted for the bot. Dead addresses are listed for Ray
     and suppressed for the bot."""
     from leadbot.outreach_mail.common import alert_once, today
     ensure_schema(ctx.db)
     out = {"dead": 0, "soft": 0, "block": 0}
-    now = _now(ctx)
+    now = when or _now(ctx)
     for f in ndr.failures:
         kind = f.kind
         if kind == "soft" and f.cause == CAUSE_FULL and _soft_strikes(ctx, f.address) >= 3:
@@ -495,7 +499,8 @@ def handle_ray_bounce(ctx, ndr: NDR) -> dict:
         out["dead"] += 1
         ctx.db.execute(
             "INSERT INTO ray_dead_addresses(address, domain, first_seen, last_seen, times, status, kind, cause, diag) "
-            "VALUES (?,?,?,?,1,?,?,?,?) ON CONFLICT(address) DO UPDATE SET last_seen=excluded.last_seen, "
+            "VALUES (?,?,?,?,1,?,?,?,?) ON CONFLICT(address) DO UPDATE SET last_seen=MAX(last_seen, excluded.last_seen), "
+            "first_seen=MIN(first_seen, excluded.first_seen), "
             "times=times+1, status=excluded.status, cause=excluded.cause, diag=excluded.diag",
             (f.address, norm_domain(f.address.split("@")[1]), now, now, f.status or f.code, kind, f.cause, f.diag))
         ctx.db.suppress("email", f.address, f"Ray's email bounced: {f.cause}", "ray_bounce")
@@ -549,6 +554,92 @@ def scan(ctx, msg, uid=None) -> dict | None:
     res = handle_ray_bounce(ctx, ndr)
     _mark_seen(ctx, rfc, "ray", len(ndr.failures))
     return {"owner": "ray", **res}
+
+
+# ------------------------------------------------------------------ one-off back-scan
+RESCAN_MAX_BYTES = 262144
+
+
+def _notice_time(msg) -> str | None:
+    from email.utils import parsedate_to_datetime
+    try:
+        dt = parsedate_to_datetime(str(msg.get("Date")))
+    except (TypeError, ValueError, IndexError):
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def rescan(ctx, days: int = 2) -> dict:
+    """Read the last `days` days of every bot mailbox (sales@ All Mail, the outreach inboxes) again, read-only, for
+    delivery notices that came in before this code ran (or that the sync skipped). Safe to repeat: each notice is
+    handled once. A bot notice the old code already counted (it has a replies row) is not counted for health again;
+    nor is one from an earlier day. Ray's own notices go on the dead-address list with their real date."""
+    from leadbot import ray_sync as RS
+    from leadbot.outreach_mail.common import all_mailboxes, today
+    ensure_schema(ctx.db)
+    out = {"mailboxes": 0, "messages": 0, "notices": 0, "bot": 0, "ray": 0, "already": 0, "errors": []}
+    ours = our_addresses(ctx)
+    since = today(ctx) - timedelta(days=max(0, int(days)))
+    for mb in all_mailboxes(ctx):
+        M = None
+        try:
+            M = RS._open(mb)
+            folder = RS._all_folder(M) if mb.kind == "sales" else "INBOX"
+            typ, _ = M.select(f'"{folder}"', readonly=True)
+            if typ != "OK":
+                raise RuntimeError(f"cannot open {folder}")
+            out["mailboxes"] += 1
+            for uid in RS._search(M, "SINCE", RS._imap_date(since)):
+                out["messages"] += 1
+                typ, data = M.uid("FETCH", str(uid), "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT CONTENT-TYPE)])")
+                head = next((it[1] for it in data or [] if isinstance(it, tuple) and len(it) > 1), b"")
+                h = email.message_from_bytes(head, policy=policy.default)
+                if not is_ndr(h, parseaddr(str(h.get("From", "")))[1].lower()):
+                    continue
+                typ, data = M.uid("FETCH", str(uid), f"(BODY.PEEK[]<0.{RESCAN_MAX_BYTES}>)")
+                raw = next((it[1] for it in data or [] if isinstance(it, tuple) and len(it) > 1), b"")
+                msg = email.message_from_bytes(raw, policy=policy.default)
+                rfc = str(msg.get("Message-ID", "") or "").strip() or f"<rescan-{mb.address}-{uid}>"
+                if _seen(ctx, rfc):
+                    out["already"] += 1
+                    continue
+                ndr = parse_ndr(msg, ours)
+                if ndr is None or not ndr.failures:
+                    _mark_seen(ctx, rfc, "none", 0)
+                    continue
+                out["notices"] += 1
+                when = _notice_time(msg)
+                orig = owner_message(ctx, ndr, mb.address, mb.kind)
+                if orig is not None:
+                    counted = bool(ctx.db.one("SELECT 1 FROM replies WHERE rfc_message_id=?", (rfc,)))
+                    if not counted:
+                        from leadbot.outreach_mail.replies import _insert_reply
+                        f0 = ndr.failures[0]
+                        _insert_reply(ctx, mb, uid, rfc, orig, parseaddr(str(msg.get("From", "")))[1].lower(),
+                                      str(msg.get("Subject", "")), f"{f0.status or f0.code} {f0.cause}: {f0.diag}".strip(),
+                                      "bounce", handled=1)
+                    fresh = (when or "")[:10] == today(ctx).isoformat()
+                    handle_bot_bounce(ctx, ndr, orig, mb.address, count_health=fresh and not counted)
+                    _mark_seen(ctx, rfc, "bot", len(ndr.failures))
+                    out["bot"] += 1
+                elif mb.kind == "sales":
+                    handle_ray_bounce(ctx, ndr, when=when)
+                    _mark_seen(ctx, rfc, "ray", len(ndr.failures))
+                    out["ray"] += 1
+                else:
+                    _mark_seen(ctx, rfc, "none", len(ndr.failures))
+        except Exception as e:                          # one mailbox failing never stops the others
+            out["errors"].append(f"{mb.address}: {type(e).__name__}")
+        finally:
+            if M is not None:
+                try:
+                    M.logout()
+                except Exception:
+                    pass
+    ctx.db.log_event("bounces_rescan", data={k: v for k, v in out.items()})
+    return out
 
 
 # ------------------------------------------------------------------ Ray-facing text
@@ -624,3 +715,18 @@ def quarantine_glued(ctx) -> int:
     if n:
         ctx.db.log_event("quarantine_glued", data={"contacts": n})
     return n
+
+
+if __name__ == "__main__":                              # python -m leadbot.bounces --rescan-days 2
+    import argparse
+
+    from leadbot.context import build_context
+    ap = argparse.ArgumentParser(description="Read recent delivery notices again (read-only) and file them.")
+    ap.add_argument("--rescan-days", type=int, default=2)
+    a = ap.parse_args()
+    _ctx = build_context()
+    r = rescan(_ctx, a.rescan_days)
+    print(f"Read {r['messages']} messages in {r['mailboxes']} mailboxes: {r['notices']} new notices "
+          f"({r['bot']} about the bot's emails, {r['ray']} about Ray's own), {r['already']} already handled."
+          + (f" Errors: {', '.join(r['errors'])}" if r["errors"] else ""))
+    print(summary_line(_ctx) or "No bounces to list.")
