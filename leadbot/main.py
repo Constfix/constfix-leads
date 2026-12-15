@@ -393,6 +393,16 @@ def job_tracking(ctx):
     refresh(ctx)
 
 
+def job_reclassify(ctx):
+    """IMP2c: once per detector version - stored replies that were automated mail misread as a person (e.g. a form
+    system echoing our message) get their real category back; the firm returns to rotation. Never sends anything."""
+    from .outreach_mail.reclassify import auto
+    res = auto(ctx)
+    if res:
+        log.info("reclassify: %s misreads, %s changed, %s firms back in rotation", res["misreads"], res["changed"],
+                 res["firms_restored"])
+
+
 def job_hygiene(ctx):
     from .hygiene import run_nightly
     run_nightly(ctx)
@@ -479,6 +489,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
         Job("deliverability", job_deliverability, at="07:15", pausable=False),
         Job("hygiene", job_hygiene, at="02:30"),
+        Job("reclassify", job_reclassify, every=timedelta(hours=6)),
         Job("ops", job_ops, at="03:15", pausable=False),
         Job("ray_sync", job_ray_sync, every=timedelta(hours=2), pausable=False),
         Job("warm", job_warm, every=timedelta(minutes=30), when=_in_window),
@@ -507,7 +518,8 @@ def _quiet_http_logs() -> None:
         logging.getLogger(name).setLevel(logging.WARNING)
 
 
-PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chance", "finder.doctor", "forms.submit",
+PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
+             "finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chance", "finder.doctor", "forms.submit",
              "forms.inspect", "forms.captcha", "forms.proof", "forms.tracking", "forms.ack_predict", "checker.check", "checker.legal", "checker.rescue",
              "checker.recheck", "outreach_mail.sender",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
