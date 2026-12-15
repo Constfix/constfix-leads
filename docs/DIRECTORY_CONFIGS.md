@@ -22,7 +22,7 @@ card, and shows the next-page link. Once the output looks right:
 
 ## A. Directories
 
-### A1. TPI (The Property Institute: ARMA + IRPM). **GOOD: build this one first**
+### A1. TPI (The Property Institute: ARMA + IRPM). **GOOD: LIVE CHECKED 15 Dec (step 21) and ENABLED**
 - **What:** residential managing agents (block and estate managers). These are core targets; about 23% CAPTCHA by
   firm type in Ray's run.
 - **URLs (server-rendered, no JavaScript needed):**
@@ -50,8 +50,13 @@ card, and shows the next-page link. Once the output looks right:
   template text. The cards are in the HTML anyway.
 - **robots.txt:** one `User-agent: *` group with no Disallow lines. Sitemaps: tpi.org.uk/sitemap and
   buildingsafetyhub.org.uk/sitemap.
-- **Config** (now in `directories.py`, disabled): `"cards"` and `"card_name"` are best guesses. **Confirm them with
-  dircheck.** Expected yield: roughly 400+ managing agents across London, the South East and East (estimate; some are
+- **Live check 15 Dec 13:20:** 200, not blocked, 19 cards a page.
+  - card: `div.member-listing.member-listing__company-member`
+  - name: `div.member-listing__member-name`
+  - address: `div.member-listing__member-address`. The crawler now keeps the postcode (`card_address`).
+  - Emails are Cloudflare-protected and ignored. The next page is the link text "Next".
+  - The config is **enabled** for London, South East and East of England; it runs once `sources.directories` > 0.
+  - Real members already on Ray's exclude or contacted lists (e.g. Brunsfield) are skipped by the store. Expected yield: roughly 400+ managing agents across London, the South East and East (estimate; some are
   chains already on the exclude lists).
 - **Filters seen, parameter names unknown:** "Consider smaller blocks", "Act in Right to Manage situations",
   "Consider collective enfranchisement work", etc. Not needed.
@@ -238,3 +243,29 @@ SIC 74909 and 70229 are huge codes, so the name rule must run **before** any DNS
 
 The writer's existing `two_way_referrals` and `reinstatement` angle texts already fit these facts. The
 segment-specific openers above are suggestions for the writer's owner.
+
+
+## C. Registers for the lowest-CAPTCHA segments (researched 15 Dec)
+
+| Register | Verdict | URL / pattern | Shape | Fields | Notes |
+|---|---|---|---|---|---|
+| **Legionella Control Association** | **GOOD** (config `lca`, off until live-checked) | `legionellacontrolassociation.co.uk/directory/` → profiles `/company/<slug>/` (old domain legionellacontrol.org.uk redirects; old `/search/?r=5&p=N` region pages are gone) | one alphabetical page, static links | name; profile: address, email, website (to confirm) | Water-hygiene assessors flag plumbing work. Filters (region, category "Legionella Risk Assessment Services") exist; parameter names not visible yet |
+| **Fire Industry Association** | **GOOD** (config `fia`, needs filter IDs) | `fia.uk.com/membership/member-directory.html`; more via `/memberDirectory/loadMore/?q=&regions=&businessCategories=&servicesProvided=&page=N` | static HTML fragment, 10 cards a page | name, regions, services, accreditations (e.g. BAFE SP205), address, phone, Cloudflare email, sometimes "Visit Website" | 1,428 members, **88 Fire Risk Assessment**, 460 London & South East. Most members are alarm/extinguisher firms. robots.txt allows it. Run `dircheck --links` to read the IDs |
+| **Institute of Public Loss Assessors** | **GOOD** (config `ipla`, off) | `lossassessors.org/member-directory/` (+ members sitemap) | WordPress; probably static profile links | profile: credentials, contact details, specialisms | robots.txt allows (blocks /search/, /tag/…). Filters: claim type (Escape of Water, Fire, Flood…) × location (London, Home Counties, S.E.) |
+| ATaC (asbestos testing & consultancy) | MAYBE (config `atac`, off) | `atac.org.uk/asbestos-industry-directory/asbestos-testing-consultancy-specialist-<county>` | static county pages | name, address, email; website only on some "More about us" pages | About 70 firms nationally, so small. robots.txt allows (blocks only /umbraco/, /bin/) |
+| BAFE SP205 register | MAYBE | `bafe.my.salesforce-sites.com/wb/wbCompanySearch` | Salesforce Visualforce form (postbacks) | name, BAFE reg no, region, service | 311 SP205 organisations nationally (24 Nov 2026). The crawler can't drive a postback form; FIA entries already show SP205 |
+| FPA member directory | MAYBE (low) | `thefpa.co.uk/membership/member-directory?page=N` | paginated, 516 results | name + industry only, no website | Names only, so they'd need the website finder. Mixed (individuals, housing associations, contractors) |
+| CABE "Find a building engineer" | MAYBE | via cbuilde.com (sign-up page `cbuilde.com/FBE_signup`) | unknown | "company details and professional services" | Directory URL not found from the workspace |
+| IFE Fire Risk Assessors Register | NO | `ife.org.uk/Fire-Risk-Assessors-Register` | interactive map | **individuals** | Personal register, not firms |
+| FRACS (Warrington Certification) | NO | – | – | – | **Withdrawn 31 Dec 2024**; NSI took over temporarily, moving firms to BAFE SP205 |
+| IFSM TFRAR / NFRAR | NO | `nfrar.co.uk` | search by name, ID or town | **individuals** | – |
+| IOSH / OSHCR | NO | – | – | individuals | No public company directory |
+| CIOB | NO | – | – | chartered building *companies* | Builders = competitors |
+| Property Care Association | NO (for now) | `property-care.org` find a specialist | – | – | Our fetcher was refused even robots.txt. Members are mostly damp-proofing **contractors** (competitors); only "Independent/Freelance Surveyor" members are finders. Re-check robots for our user agent on the server before any use |
+| UKATA | NO | – | – | training providers | Not surveyors |
+| ARCA | NO | – | – | asbestos **removal** contractors | Neither finders nor buyers |
+| CILA | NO | – | – | – | No public firm directory ("contact info@cila.co.uk to verify membership") |
+| RICS firms | NO | (A5) | – | – | – |
+
+Live check order: `fia` (`dircheck --links` for the IDs, then `dircheck` on a loadMore page for the card selector),
+then `lca` and `ipla` (`dircheck --links` on the listing, then `dircheck` on one profile page), then `atac`.
