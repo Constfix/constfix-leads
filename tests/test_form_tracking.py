@@ -116,7 +116,9 @@ def test_refresh_states_and_backfill(ctx, live):
     assert r["legacy_cf7"]["provider"] == "Contact Form 7"
     assert r["legacy_redirect"]["accept_by"] == "redirect"
     assert r["legacy_unconf"]["track_state"] == "submitted" and r["legacy_unconf"]["proof_level"] == "unconfirmed"
-    assert r["server"]["track_state"] == "accepted" and r["server"]["ack_expect"] == "unknown"
+    assert r["server"]["track_state"] == "accepted" and r["server"]["ack_expect"] == "unlikely"   # CF7 default
+    assert "Contact Form 7" in r["server"]["ack_expect_why"]
+    assert r["acked"]["ack_expect"] == "likely" and r["page_neg"]["ack_expect"] == "unknown"   # Fluent / no tool
     assert r["ninja"]["ack_expect"] == "yes" and "confirmation email" in r["ninja"]["ack_expect_why"]
     assert r["ninja"]["provider"] == "Ninja Forms"
     assert r["broken"]["track_state"] == "rejected" and r["broken"]["ack_state"] == "delivery_failed"
@@ -177,13 +179,14 @@ def test_summary_and_report_lines(ctx, live):
     s = T.summary(ctx.db, "2026-12-15 00:00:00", "2026-12-16 00:00:00")
     assert s["sent"] == 8 and s["accepted"] == 7 and s["states"]["submitted"] == 1
     assert s["accept_by"] == {"email": 1, "server": 3, "redirect": 1, "page_text": 2}
-    assert s["ack"]["expected"] == 1 and s["ack"]["received"] == 1 and s["ack"]["autoack"] == 1
+    assert s["ack"]["expected"] == 2 and s["ack"]["received"] == 1 and s["ack"]["autoack"] == 1   # ninja + fluent
+    assert s["ack"]["received_when_expected"] == 1
     assert s["ack"]["delivery_failed"] == 1
     assert s["by_provider"]["Contact Form 7"] == {"sent": 2, "acks": 0}
     lines = T.report_lines(ctx.db, "2026-12-15 00:00:00", "2026-12-16 00:00:00")
     assert lines[0].startswith("🔎 Accepted by the site: 7 of 8 sent") and "Send did nothing: 1" in lines[0]
-    assert "1 sites said they'd email us (0 did)" in lines[1]
-    assert "no automatic reply is normal" in lines[2]
+    assert lines[1].startswith("✉️ Auto-reply expected for 2 of 7 accepted forms (received 1)")
+    assert "silence from the rest is normal" in lines[2]
 
 
 def test_dashboard_never_counts_evidence_less_rows_as_confirmed(ctx, live):

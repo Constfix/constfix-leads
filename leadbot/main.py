@@ -334,6 +334,13 @@ def job_ops(ctx):
     run_nightly(ctx)
 
 
+def job_ack_rates(ctx):
+    """INV3: each form tool's real automatic-reply rate from our own sends (last 30 days), used by the pre-send
+    prediction once a tool has 10+ sends with a known outcome."""
+    from .forms.ack_predict import learn_rates
+    learn_rates(ctx)
+
+
 def job_tracking(ctx):
     """INV3 (15 Dec): honest form tracking - accepted / no clear answer / refused, and automatic replies expected vs
     received - recomputed from stored evidence for the last 7 days (cheap: no network)."""
@@ -400,6 +407,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("prospects", job_prospects, every=timedelta(minutes=15), when=_in_window),
         Job("forms", job_forms, every=timedelta(minutes=1), when=_in_forms_window, lane="forms"),
         Job("tracking", job_tracking, every=timedelta(minutes=15), pausable=False),
+        Job("ack_rates", job_ack_rates, at="06:50", pausable=False),
         Job("report", job_report, at="18:00", pausable=False),
         Job("variants", job_variants, at="18:05"),
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
@@ -428,7 +436,7 @@ def _quiet_http_logs() -> None:
 
 
 PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chance", "finder.doctor", "forms.submit",
-             "forms.inspect", "forms.captcha", "forms.proof", "forms.tracking", "checker.check", "checker.legal", "checker.rescue",
+             "forms.inspect", "forms.captcha", "forms.proof", "forms.tracking", "forms.ack_predict", "checker.check", "checker.legal", "checker.rescue",
              "checker.recheck", "outreach_mail.sender",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",

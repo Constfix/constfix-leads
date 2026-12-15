@@ -410,8 +410,8 @@ function trackingLine(t) {      // INV3: how each "accepted" was shown, and auto
   const how = [[ab.server, "form server"], [ab.email, "email"], [ab.redirect, "thank-you page"], [ab.page_text, "thank-you wording only"]]
     .filter(x => x[0]).map(x => `${x[0]} ${x[1]}`).join(" · ");
   return `<div class="sub">Shown by: ${esc(how || "–")}</div>
-    <div class="sub">✉️ Automatic replies: ${+a.received || 0} of ${+t.sent} · ${+a.expected || 0} sites said they'd email us${a.expected ? ` (${+a.received_when_expected || 0} did)` : ""}${a.waiting ? ` · ${+a.waiting} still within 3 days` : ""}${a.delivery_failed ? ` · ${+a.delivery_failed} sites' own email broken` : ""}</div>
-    <div class="sub">Most contact forms only email the site owner, so no automatic reply is normal: it doesn't mean the form didn't arrive.</div>`;
+    <div class="sub">✉️ Auto-reply expected for ${+a.expected || 0} of ${+t.accepted || 0} accepted forms (received ${+a.received_when_expected || 0})${(a.received || 0) > (a.received_when_expected || 0) ? ` · ${(a.received || 0) - (a.received_when_expected || 0)} more from sites we didn't expect` : ""}${a.waiting ? ` · ${+a.waiting} still within 3 days` : ""}${a.delivery_failed ? ` · ${+a.delivery_failed} sites' own email broken` : ""}</div>
+    <div class="sub">Judge the reply rate against the expected ones only: most contact forms just email the site owner, so silence from the rest is normal.</div>`;
 }
 
 function vForms() {

@@ -20,10 +20,11 @@ This module keeps the two questions apart, per form message (additive columns on
                   rejected    - Send clicked and the site said no (error, refused, their own mail broken)
   accept_by       how acceptance was shown: email | server | redirect | page_text (None unless accepted)
   provider        the form tool, when the evidence names it (Contact Form 7, Elementor, Ninja Forms ...)
-  ack_expect      yes      - the site told us it emails a confirmation ("a confirmation email was sent to ..."),
-                             or this firm has sent us an automatic acknowledgement before
-                  unknown  - accepted, but nothing says whether the site sends acknowledgements (most don't)
-                  no       - nothing to acknowledge (not sent, or the site said no)
+  ack_predict     the PRE-SEND prediction stored right before the click (leadbot.forms.ack_predict: form tool,
+                  page promise, 'send me a copy' box, this firm's history) - yes | likely | unlikely | unknown
+  ack_expect      the final expectation: the prediction, upgraded to 'yes' when the thank-you itself promised an
+                  email or the firm auto-replied before; 'no' when nothing was sent. Rows sent before predictions
+                  existed get the form tool's expectation (measured rate once known, else the default)
   ack_expect_why  one short line
   ack_state       received        - mail from the firm (or the system acting for them) after this form
                   waiting         - accepted/submitted less than ACK_WAIT_H hours ago, nothing yet
@@ -45,6 +46,7 @@ from datetime import datetime, timedelta, timezone
 
 COLUMNS = ("track_state", "accept_by", "provider", "ack_expect", "ack_expect_why", "ack_state", "ack_kind",
            "ack_reply_id", "ack_at", "tracked_at")
+PRESEND_COLUMNS = ("form_tool", "ack_predict", "ack_predict_why")   # written before the click (forms.ack_predict)
 TRACK_STATES = ("skipped", "attempted", "populated", "submitted", "no_effect", "unknown", "accepted", "rejected")
 ACK_WAIT_H = 72
 NOT_A_RESPONSE = ("bounce", "newsletter")     # mail that isn't the firm answering (our own email bouncing, marketing)
@@ -65,6 +67,13 @@ PROVIDERS = (
     (r"formstack", "Formstack"),
     (r"typeform", "Typeform"),
     (r"my-webform", "my-webform"),
+    (r"zoho", "Zoho Forms"),
+    (r"pipedrive", "Pipedrive"),
+    (r"homeflow", "Homeflow"),
+    (r"estateapps", "EstateApps"),
+    (r"agentplus", "AgentPlus"),
+    (r"reapit", "Reapit"),
+    (r"formidable", "Formidable"),
     (r"wordpress form", "WordPress (other plugin)"),
 )
 
@@ -108,7 +117,7 @@ def _parse(s: str | None) -> datetime | None:
 def ensure_columns(db) -> None:
     """Additive migration (called from DB._migrate). Safe on a live database; never drops or rewrites data."""
     have = {r["name"] for r in db.all("PRAGMA table_info(messages)")}
-    for col in COLUMNS:
+    for col in COLUMNS + PRESEND_COLUMNS:
         if col not in have:
             db.execute(f"ALTER TABLE messages ADD COLUMN {col} {'INTEGER' if col == 'ack_reply_id' else 'TEXT'}")
     db.execute("CREATE INDEX IF NOT EXISTS messages_track ON messages(channel, track_state, sent_at)")
@@ -156,7 +165,8 @@ def _accept_by(level: str | None, net: str | None, text: str | None, detail: str
     return None
 
 
-def classify(m: dict, ev: dict | None, now: datetime, acks: list[dict], prior_ack: bool) -> dict:
+def classify(m: dict, ev: dict | None, now: datetime, acks: list[dict], prior_ack: bool,
+             learned: dict | None = None) -> dict:
     """One form message -> its tracking columns. `m`: the messages row (dict). `ev`: its latest form_* event data.
     `acks`: replies from this firm after the send (oldest first). `prior_ack`: the firm auto-acknowledged an earlier
     form or email from us."""
@@ -208,8 +218,11 @@ def classify(m: dict, ev: dict | None, now: datetime, acks: list[dict], prior_ac
         expect, why = "yes", "their thank-you said a confirmation email is sent"
     elif prior_ack:
         expect, why = "yes", "they auto-replied to us before"
-    else:
-        expect, why = "unknown", "nothing says whether they send one (most contact forms don't)"
+    elif m.get("ack_predict"):                             # the prediction made right before the click
+        expect, why = m["ack_predict"], (m.get("ack_predict_why") or "predicted before sending")
+    else:                                                  # sent before predictions existed: by form tool
+        from .ack_predict import by_tool
+        expect, why = by_tool(m.get("form_tool") or provider_of(net, detail, text), learned)
     # ---- did they?
     sent_at = _parse(m.get("sent_at"))
     ack = acks[0] if acks else None
@@ -227,7 +240,8 @@ def classify(m: dict, ev: dict | None, now: datetime, acks: list[dict], prior_ac
         ack_state = "none"
     return {
         "track_state": state, "accept_by": accept_by if state == "accepted" else None,
-        "provider": provider_of(net, detail, text), "ack_expect": expect, "ack_expect_why": why[:80],
+        "provider": m.get("form_tool") or provider_of(net, detail, text), "ack_expect": expect,
+        "ack_expect_why": why[:80],
         "ack_state": ack_state, "ack_kind": (ack or {}).get("category") if ack_state == "received" else None,
         "ack_reply_id": (ack or {}).get("id") if ack_state == "received" else None,
         "ack_at": (ack or {}).get("received_at") if ack_state == "received" else None,
@@ -270,6 +284,8 @@ def refresh(ctx, since: str | None = None, now: datetime | None = None, write: b
     for r in db.all("SELECT id, firm_id, message_id, category, received_at FROM replies "
                     "WHERE firm_id IS NOT NULL ORDER BY received_at, id"):
         replies.setdefault(r["firm_id"], []).append(dict(r))
+    from .ack_predict import rates as _rates
+    learned = _rates(db)
     counts: dict[str, int] = {}
     updates = []
     for m in msgs:
@@ -281,7 +297,7 @@ def refresh(ctx, since: str | None = None, now: datetime | None = None, write: b
                  and _parse(r["received_at"]) - _parse(sent_at) <= timedelta(days=7)]
         later.sort(key=lambda r: (r.get("message_id") != m["id"], r["received_at"] or ""))   # linked reply first
         prior = any((r["category"] == "autoack") and (r["received_at"] or "") < (sent_at or "") for r in firm_replies)
-        c = classify(m, events.get(m["id"]), now, later, prior)
+        c = classify(m, events.get(m["id"]), now, later, prior, learned)
         if c["track_state"] is None:
             continue
         for k in ("track_state", "ack_expect", "ack_state"):
@@ -332,12 +348,12 @@ def summary(db, since: str, until: str | None = None) -> dict:
         if st == "accepted" and r["accept_by"]:
             s["accept_by"][r["accept_by"]] = s["accept_by"].get(r["accept_by"], 0) + 1
         a = s["ack"]
-        if r["ack_expect"] == "yes":
+        if r["ack_expect"] in ("yes", "likely") and st == "accepted":
             a["expected"] += 1
         if r["ack_state"] in ("received", "waiting", "none", "delivery_failed"):
             a[r["ack_state"]] += 1
         if r["ack_state"] == "received":
-            a["received_when_expected"] += r["ack_expect"] == "yes"
+            a["received_when_expected"] += r["ack_expect"] in ("yes", "likely") and st == "accepted"
             if r["ack_kind"] in ("autoack", "email", "ooo"):
                 a["autoack"] += 1
             else:
@@ -366,13 +382,14 @@ def report_lines(db, since: str, until: str | None = None) -> list[str]:
              + (f" · refused: {s['states']['rejected']}" if s["states"]["rejected"] else "")
              + (f" · Send did nothing: {s['states']['no_effect']}" if s["states"]["no_effect"] else "")]
     a = s["ack"]
-    lines.append(f"✉️ Automatic replies: {a['received']} received ({a['autoack']} auto, {a['real_reply']} real)"
-                 + f" · {a['expected']} sites said they'd email us" + (f" ({a['received_when_expected']} did)"
-                                                                       if a["expected"] else "")
+    other = a["received"] - a["received_when_expected"]
+    lines.append(f"✉️ Auto-reply expected for {a['expected']} of {s['accepted']} accepted forms "
+                 f"(received {a['received_when_expected']})"
+                 + (f" · {other} more from sites we didn't expect" if other > 0 else "")
                  + (f" · {a['waiting']} still within 3 days" if a["waiting"] else "")
                  + (f" · {a['delivery_failed']} sites' own email broken" if a["delivery_failed"] else ""))
-    lines.append("   Most contact forms only email the site owner, so no automatic reply is normal; "
-                 "an accepted form still reached them.")
+    lines.append("   Judge the reply rate against the expected ones only: most contact forms just email the site "
+                 "owner, so silence from the rest is normal.")
     return lines
 
 
