@@ -391,9 +391,20 @@ CAPTCHA_LIVE_JS = r"""
                         ['mtcaptchaConfig', w.mtcaptchaConfig], ['ArkoseEnforcement', w.ArkoseEnforcement],
                         ['arkoseLabsClientApi', w.arkoseLabsClientApi], ['initGeetest', w.initGeetest]])
     if (v) out.push('global:' + k);
-  const rx = /recaptcha|hcaptcha|turnstile|friendly-?captcha|friendly-?challenge|mtcaptcha|funcaptcha|arkoselabs|geetest|captcha-delivery|perimeterx|captcha/i;
-  for (const s of document.scripts) if (s.src && rx.test(s.src)) out.push('script:' + s.src.slice(0, 100));
-  for (const f of document.querySelectorAll('iframe')) if (rx.test(f.src || '') || rx.test(f.title || '')) out.push('iframe:' + (f.src || f.title).slice(0, 100));
+  const rx = /recaptcha|hcaptcha|turnstile|friendly-?captcha|friendly-?challenge|frc-captcha|mtcaptcha|funcaptcha|arkoselabs|arkose|geetest|captcha-delivery|perimeterx|px-captcha|captcha/i;
+  // third-party host: host + path; the firm's own host: only self-hosted CAPTCHA words in the path, after taking the
+  // firm's own name out (a firm named 'Turnstile Homes' with /assets/turnstile-homes.js is fine)
+  const own = location.hostname.toLowerCase().replace(/^www\./, '');
+  const label = own.split('.')[0] || '';
+  const toks = [label, ...label.split(/[-_]/)].filter(t => t.length >= 4).sort((a, b) => b.length - a.length);
+  const strip = t => toks.reduce((acc, k) => acc.split(k).join(' '), (t || '').toLowerCase());
+  const ownRx = /captcha|geetest|friendly-?challenge/i;
+  const isCap = src => { if (!src) return false; let u; try { u = new URL(src, location.href); } catch (e) { return false; }
+    const h = u.hostname.toLowerCase().replace(/^www\./, '');
+    const same = !h || h === own || h.endsWith('.' + own) || own.endsWith('.' + h);
+    return same ? ownRx.test(strip(u.pathname + u.search)) : rx.test(h + u.pathname + u.search); };
+  for (const s of document.scripts) if (s.src && isCap(s.src)) out.push('script:' + s.src.slice(0, 100));
+  for (const f of document.querySelectorAll('iframe')) if (isCap(f.src) || /captcha/i.test(strip(f.title))) out.push('iframe:' + (f.src || f.title).slice(0, 100));
   const sel = '.g-recaptcha, .grecaptcha-badge, .h-captcha, .cf-turnstile, .frc-captcha, .mtcaptcha, [data-sitekey], ' +
               '[class*="captcha" i], [id*="captcha" i], [name*="captcha" i], [name="cf-turnstile-response"], ' +
               '[name="g-recaptcha-response"], [name="h-captcha-response"], [name="frc-captcha-solution"]';

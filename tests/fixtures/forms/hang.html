@@ -2,4 +2,5 @@
 <form action="/submit" method="post"><input name="your-name" aria-label="Name" required>
 <input type="email" name="your-email" aria-label="Email" required><textarea name="message" aria-label="Message" required></textarea>
 <button type="submit">Send</button></form>
-<script>setTimeout(() => { while (true) {} }, 50);</script></body></html>
+<script>// hangs only once the page has loaded, so it is always the watchdog (not a load timeout) that ends it
+window.addEventListener('load', () => setTimeout(() => { while (true) {} }, 200));</script></body></html>
