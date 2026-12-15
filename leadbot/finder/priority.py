@@ -6,12 +6,16 @@ Higher first:
 - Ray's own past form firms (source 'forms_used'): they rejoin the 2-week rotation, so check them early;
 - homepage hints of a plain enquiry form (WordPress + Contact Form 7 / WPForms / Gravity / Elementor form);
 - sources rich in small independent firms with their own websites (OpenStreetMap high-street agents,
-  member directories, Companies House agents);
+  member directories, Companies House agents); once a source (each member directory, each bulk-file SIC) has
+  30+ checked firms, its measured no-CAPTCHA form-ready share replaces the fixed guess (pipeline.yields);
 - the segment's current weight (core first);
 - recently incorporated firms (small bonus).
 A homepage that already loads a CAPTCHA goes to the back; estate-agency platform sites lower down.
 """
 from __future__ import annotations
+
+import json
+from datetime import timedelta
 
 SOURCE_BASE = {"forms_used": 0.9, "osm": 0.45, "directory": 0.4, "ch_bulk": 0.35, "companies_house": 0.35, "brave": 0.3,
                "places": 0.3, "tender": 0.2, "seed_prospects": 0.5}
@@ -21,8 +25,52 @@ FORM_PLUGINS = ("cf7", "wpforms", "gravity", "elementor_form")
 CHECK_ORDER_SQL = ("ORDER BY CASE WHEN source='forms_used' THEN 0.9 ELSE COALESCE(score, 0) END DESC, id")
 
 
-def found_priority(ctx, source: str | None, segment: str | None, hints: dict | None = None) -> float:
+MIN_CHECKED = 30             # checked firms before a source's own form-ready share is used
+YIELD_REFRESH_MIN = 60
+
+
+def _yields(ctx) -> dict:
+    """pipeline.yields, cached in kv for an hour (Store.add calls this for every firm found)."""
+    raw = ctx.db.kv_get("found_priority_yields")
+    if raw:
+        d = json.loads(raw)
+        if d.get("at", "") > (ctx.now() - timedelta(minutes=YIELD_REFRESH_MIN)).isoformat():
+            return d["y"]
+    from .pipeline import yields
+    try:
+        y = yields(ctx)
+    except Exception:
+        y = {}
+    ctx.db.kv_set("found_priority_yields", json.dumps({"at": ctx.now().isoformat(), "y": y}))
+    return y
+
+
+def measured_base(ctx, source: str | None, keyword: str | None = None) -> float | None:
+    """0.2 .. 0.7 from the measured form-ready share of the most specific group with enough data (bulk SIC or
+    member directory, then the source); None before there is data."""
+    from .health import key_of
+    src = source or ""
+    keys = []
+    if src == "ch_bulk" and (keyword or "").startswith("bulk:"):
+        keys.append("sic:" + keyword[5:].split(" ")[0])
+    if src.startswith("directory:"):
+        keys.append("dir:" + src.split(":", 1)[1])
+    keys.append("source:" + key_of(src))
+    y = _yields(ctx)
+    for k in keys:
+        n, f = y.get(k, [0, 0])
+        if n >= MIN_CHECKED:
+            return round(min(0.7, max(0.2, 0.25 + 1.5 * f / n)), 3)
+    return None
+
+
+def found_priority(ctx, source: str | None, segment: str | None, hints: dict | None = None,
+                   keyword: str | None = None) -> float:
     base = SOURCE_BASE.get((source or "").split(":")[0], 0.3)
+    if (source or "").split(":")[0] not in ("forms_used", "seed_prospects"):
+        m = measured_base(ctx, source, keyword)
+        if m is not None:
+            base = m
     h = hints or {}
     if any(h.get(k) for k in FORM_PLUGINS):
         base += 0.25

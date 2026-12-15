@@ -34,6 +34,8 @@ DEADLINE_S = 8.0           # whole lookup for one company
 DNS_LIFETIME_S = 2.0
 FETCH_TIMEOUT_S = 4.0
 MAX_FETCHES = 3
+MAX_ALT_FETCHES = 2         # extra fetches for domains made from a previous company name
+ALT_CANDIDATES = 4          # domains tried per previous name
 MAX_BYTES = 400_000
 TLDS = (".co.uk", ".com", ".london", ".uk", ".org.uk")
 LEGAL = re.compile(r"(?i)\b(limited|ltd|llp|plc|cic|l\.?l\.?p)\b\.?")
@@ -336,18 +338,28 @@ def _mentions_name(html: str, name: str, domain: str = "") -> bool:
 
 
 def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = None, postcode: str | None = None,
-          deadline_s: float = DEADLINE_S) -> Guess:
+          deadline_s: float = DEADLINE_S, alt_names: tuple[str, ...] | list[str] = ()) -> Guess:
+    """alt_names: previous company names. Their domains are tried after the current name's (a renamed firm often
+    keeps its old domain). A page only counts for an old name with hard proof (company number, or registered
+    postcode + a word of that name): someone else may use the old name now."""
     t0 = time.monotonic()
     left = lambda: deadline_s - (time.monotonic() - t0)          # noqa: E731
     cands = [d for d in candidates(name) if not site_blocked(d)]
-    if not cands:
+    alts = [a for a in (alt_names or ())[:2] if a and a != name]
+    alt_doms: list[str] = []
+    if company_no or postcode:                                     # no proof possible without them
+        for a in alts:
+            alt_doms += [d for d in candidates(a)[:ALT_CANDIDATES]
+                         if not site_blocked(d) and d not in cands and d not in alt_doms]
+    if not cands and not alt_doms:
         return Guess(None, 0, 0.0, "no candidate domains")
-    hosts = [h for d in cands for h in (d, "www." + d)]
+    hosts = [h for d in cands + alt_doms for h in (d, "www." + d)]
     with ThreadPoolExecutor(max_workers=min(10, len(hosts))) as pool:
         ok = dict(zip(hosts, pool.map(resolves, hosts)))
-    live = [d for d in cands if ok.get(d) or ok.get("www." + d)]
+    live = [d for d in cands if ok.get(d) or ok.get("www." + d)][:MAX_FETCHES]
+    live += [d for d in alt_doms if ok.get(d) or ok.get("www." + d)][:MAX_ALT_FETCHES]
     tried = 0
-    for d in live[:MAX_FETCHES]:
+    for d in live:
         if left() < 1.0:
             return Guess(None, tried, time.monotonic() - t0, "time box")
         host = d if ok.get(d) else "www." + d
@@ -367,19 +379,24 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
         final_dom = (urlparse(final).hostname or "").removeprefix("www.")
         if site_blocked(final_dom):
             continue
-        if names_firm(page.text, name, company_no, postcode, domain=d):
-            return Guess(final, tried, time.monotonic() - t0, "names the firm", site_hints(page.text))
+        from_alt = d in alt_doms                       # this domain only came from a previous name
+        if (not from_alt and names_firm(page.text, name, company_no, postcode, domain=d)) or (
+                from_alt and names_firm(page.text, name, company_no, postcode, domain=d, strict=True)):
+            return Guess(final, tried, time.monotonic() - t0, "previous name, proved" if from_alt else "names the firm",
+                         site_hints(page.text))
+        if any(names_firm(page.text, a, company_no, postcode, domain=d, strict=True) for a in alts):
+            return Guess(final, tried, time.monotonic() - t0, "previous name, proved", site_hints(page.text))
         # The homepage shows the name but not the proof (plain names need the company number or registered
         # postcode): small firms often print those only on the contact/about page or its footer. One or two
         # extra fetches, only for a homepage that already shows a distinctive word of the name.
-        if (company_no or postcode) and _mentions_name(page.text, name, d):
+        if (company_no or postcode) and any(_mentions_name(page.text, n, d) for n in (name, *alts)):
             base = final.rstrip("/")
             for path in PROOF_PATHS:
                 if left() < 1.5:
                     break
                 sub = _get(client, base + path, min(FETCH_TIMEOUT_S, max(0.5, left() - 0.5)))
-                if sub is not None and sub.status_code == 200 and names_firm(sub.text, name, company_no, postcode,
-                                                                              domain=d, strict=True):
+                if sub is not None and sub.status_code == 200 and any(
+                        names_firm(sub.text, n, company_no, postcode, domain=d, strict=True) for n in (name, *alts)):
                     return Guess(final, tried, time.monotonic() - t0, f"proof on {path}", site_hints(page.text))
     return Guess(None, tried, time.monotonic() - t0, "no site names the firm" if live else "no domain resolves")
 
@@ -390,11 +407,15 @@ def guess_website(ctx, name: str, company_no: str | None = None, postcode: str |
     return guess(ctx.fetcher.client, USER_AGENT, name, company_no, postcode).site
 
 
-def guess_many(ctx, items: list[tuple[str, str | None, str | None]], workers: int = 8) -> list[Guess]:
-    """Look up many (name, company_no, postcode) at once; results in the same order. Different firms are
-    different hosts, so running them side by side stays polite to each site."""
+def guess_many(ctx, items: list[tuple], workers: int = 8) -> list[Guess]:
+    """Look up many (name, company_no, postcode[, previous names]) at once; results in the same order. Different
+    firms are different hosts, so running them side by side stays polite to each site."""
     from ..http import USER_AGENT
     if not items:
         return []
+
+    def one(it):
+        return guess(ctx.fetcher.client, USER_AGENT, it[0], it[1], it[2],
+                     alt_names=tuple(it[3]) if len(it) > 3 and it[3] else ())
     with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items)))) as pool:
-        return list(pool.map(lambda it: guess(ctx.fetcher.client, USER_AGENT, *it), items))
+        return list(pool.map(one, items))
