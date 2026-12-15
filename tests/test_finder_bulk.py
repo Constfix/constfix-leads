@@ -151,20 +151,17 @@ def test_osm_falls_back_reads_error_pages_and_rests(ctx, monkeypatch):
             return httpx.Response(200, text="1 slots available now.")
         if req.url.host == "overpass-api.de":
             return httpx.Response(502, text="This Overpass API server is currently at capacity.")
-        if req.url.host == "overpass.kumi.systems":
-            return httpx.Response(200, text=XHTML_ERR, headers={"content-type": "text/html"})
         return httpx.Response(200, json={"elements": [{"type": "node", "id": 1, "tags": {
             "name": "Gorse Lettings", "shop": "estate_agent", "website": "gorselettings.co.uk"}}]})
 
     mock(ctx, handler)
     ids = osm.discover(ctx, Store(ctx), 1)
     assert ids
-    assert [h for h, m in calls if m == "POST"] == ["overpass-api.de", "overpass.kumi.systems",
-                                                    "overpass.private.coffee"]
+    assert [h for h, m in calls if m == "POST"] == ["overpass-api.de", "overpass.kumi.systems"]
     errs = [json.loads(r["data"]) for r in ctx.db.all("SELECT data FROM events WHERE type='source_error' AND source='osm'")]
     assert errs[0]["status"] == 502 and "capacity" in errs[0]["error"]
-    assert "rate_limited" in errs[1]["error"] and "<" not in errs[1]["error"]     # the message, not the page
     assert not osm.resting(ctx)
+    assert "rate_limited" in osm.overpass_error(XHTML_ERR) and "<" not in osm.overpass_error(XHTML_ERR)
 
 
 def test_osm_rests_after_every_server_refuses(ctx, monkeypatch):

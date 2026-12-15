@@ -39,6 +39,12 @@ INNER = {"E", "EC", "N", "NW", "SE", "SW", "W", "WC"}
 YOUNG_YEARS = 3          # newer firms are more open to a new contractor
 CHECK_EVERY = 500        # rows between time-budget checks while loading
 BATCH = 48               # bulk rows per lookup batch: 8 workers stay busy (6 lookups each, <= 8 s per lookup)
+OUTER = {"BR", "CR", "DA", "EN", "HA", "IG", "KT", "RM", "SM", "TW", "UB", "WD"}
+# Names that say exactly what we look for go first (Ray / coordinator, 15 Dec).
+STRONG_NAME = re.compile(r"(?i)\b(block management|managing agents?|lettings|estates|property management|"
+                         r"leasehold|estate management|residential management)\b")
+SCORE_VERSION = 2
+PRIOR_ROWS = 20          # smoothing: a group's hit rate counts as the overall rate until it has some rows
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ch_bulk (
@@ -100,6 +106,22 @@ def young(incorporated: str | None, today: date) -> bool:
     return False
 
 
+def area_class(area: str | None) -> str:
+    return "inner London" if area in INNER else "outer London" if area in OUTER else "commuter belt"
+
+
+def name_type(name: str | None) -> str:
+    if STRONG_NAME.search(name or ""):
+        return "strong (block mgmt / managing agents / lettings / estates)"
+    return "agent words" if guess.AGENT_WORDS.search(name or "") else "plain"
+
+
+def score_of(base: int, name: str, area: str | None, incorporated: str | None, today: date) -> int:
+    """Queue order inside a group: name says it (+1 strong words), inner London (+1), young firm (+1)."""
+    return (base + (1 if STRONG_NAME.search(name or "") else 0) + (1 if area in INNER else 0)
+            + (1 if young(incorporated, today) else 0))
+
+
 def keep(row: dict, codes: dict[str, str], today: date | None = None) -> dict | None:
     """One CSV row -> a ch_bulk record, or None. Cheap checks first."""
     if (row.get("CompanyStatus") or "").strip() != "Active":
@@ -117,14 +139,14 @@ def keep(row: dict, codes: dict[str, str], today: date | None = None) -> dict | 
         care = care_of_name(row)
         if not care or not guess.relevance(care)[0]:
             return None
-        score = 3
+        base, scored_name = 3, care
     else:
-        score, _ = guess.relevance(name, hit)
-        if not score:
+        base, _ = guess.relevance(name, hit)
+        if not base:
             return None
-    score += 1 if area in INNER else 0
+        scored_name = name
     inc = (row.get("IncorporationDate") or "").strip()
-    score += 1 if young(inc, today or date.today()) else 0
+    score = score_of(base, scored_name, area, inc, today or date.today())
     return {"company_no": (row.get("CompanyNumber") or "").strip(), "name": name,
             "name_norm": " ".join(name_tokens(name)), "sic": hit, "segment": codes[hit],
             "postcode": (row.get("RegAddress.PostCode") or "").strip(), "area": area,
@@ -311,22 +333,25 @@ def refresh(ctx, force: bool = False) -> dict | None:
 
 
 # ---------------------------------------------------------------- discovery
-def next_batch(db, off_segments: list[str], limit: int) -> list:
+def next_batch(db, off_segments: list[str], limit: int, factors: dict[str, float] | None = None) -> list:
     """The next `limit` waiting rows, best first: same rows, same order as
         SELECT b.* FROM ch_bulk b LEFT JOIN keywords k ON k.source='ch_bulk' AND k.query='bulk:'||b.sic||' '||b.area
         WHERE b.state='new' AND COALESCE(k.retired,0)=0 AND COALESCE(k.weight,1)>0 AND b.segment NOT IN (...)
         ORDER BY b.score*COALESCE(k.weight,1) DESC, b.company_no LIMIT ?
     but without sorting every waiting row (tens of thousands): the best `limit` rows of each (sic, area) group
     come off the ch_bulk_pick index (state, sic, area, score), then the groups are merged by score x weight.
-    (Agent 11's speed fix, moved here from leadbot/tools/scale.py.)"""
+    (Agent 11's speed fix, moved here from leadbot/tools/scale.py.) `factors` ({'sic area': x}, from
+    group_factors) multiply each group's weight: groups with a better website hit rate go first."""
     off = [o for o in off_segments if o and o != "-"] or ["-"]
     weights = {r["query"]: (r["weight"], r["retired"]) for r in
                db.all("SELECT query, weight, retired FROM keywords WHERE source='ch_bulk'")}
     groups = db.all("SELECT sic, area, MAX(score) AS top FROM ch_bulk WHERE state='new' GROUP BY sic, area")
     cand: list = []
     q = ",".join("?" * len(off))
+    fx = factors or {}
     best = sorted((((g["top"] or 0) * w, g["sic"], g["area"], w) for g in groups
-                   for w, ret in [weights.get(f"bulk:{g['sic']} {g['area']}", (1, 0))] if not ret and (w or 0) > 0),
+                   for w0, ret in [weights.get(f"bulk:{g['sic']} {g['area']}", (1, 0))] if not ret and (w0 or 0) > 0
+                   for w in [w0 * fx.get(f"{g['sic']} {g['area']}", 1.0)]),
                   key=lambda t: (t[0], t[1] or "", t[2] or ""))          # NULL sic/area safe
     for bound, sic, area, w in reversed(best):
         if len(cand) >= limit and bound < cand[limit - 1][0]:
@@ -337,6 +362,65 @@ def next_batch(db, off_segments: list[str], limit: int) -> list:
         cand.sort(key=lambda x: (-x[0], x[1]["company_no"]))
         del cand[limit:]
     return [r for _, r in cand]
+
+
+def rescore(ctx) -> int:
+    """Re-score waiting rows once per SCORE_VERSION (rows loaded before a scoring change)."""
+    if ctx.db.kv_get("ch_bulk_score_version") == str(SCORE_VERSION):
+        return 0
+    today = ctx.now().date()
+    upd = []
+    for r in ctx.db.all("SELECT company_no, name, sic, area, care_of, incorporated FROM ch_bulk WHERE state='new'"):
+        nm = r["care_of"] if r["sic"] == chm.RMC else r["name"]
+        base = 3 if r["sic"] == chm.RMC else (guess.relevance(nm, r["sic"])[0] or 1)
+        upd.append((score_of(base, nm, r["area"], r["incorporated"], today), r["company_no"]))
+    ctx.db.conn.execute("BEGIN")
+    ctx.db.conn.executemany("UPDATE ch_bulk SET score=? WHERE company_no=?", upd)
+    ctx.db.conn.execute("COMMIT")
+    ctx.db.kv_set("ch_bulk_score_version", str(SCORE_VERSION))
+    return len(upd)
+
+
+def hit_rates(ctx) -> dict:
+    """Website hit rate of finished bulk rows (site found / looked at), by group: {'by': {dimension: {value:
+    [done, hits]}}, 'groups': {'sic area': [done, hits]}, 'overall': [done, hits]}."""
+    by: dict[str, dict] = {"SIC": {}, "area": {}, "postcode area": {}, "name": {}}
+    groups: dict[str, list] = {}
+    tot = [0, 0]
+    for r in ctx.db.all("SELECT sic, area, name, care_of, site IS NOT NULL AS hit FROM ch_bulk WHERE state='done'"):
+        h = 1 if r["hit"] else 0
+        nm = r["care_of"] if r["sic"] == chm.RMC else r["name"]
+        for dim, val in (("SIC", r["sic"]), ("area", area_class(r["area"])), ("postcode area", r["area"]),
+                         ("name", name_type(nm))):
+            c = by[dim].setdefault(val or "-", [0, 0])
+            c[0] += 1
+            c[1] += h
+        g = groups.setdefault(f"{r['sic']} {r['area']}", [0, 0])
+        g[0] += 1
+        g[1] += h
+        tot[0] += 1
+        tot[1] += h
+    return {"by": by, "groups": groups, "overall": tot}
+
+
+def group_factors(ctx, refresh_minutes: int = 60) -> dict[str, float]:
+    """Per 'sic area' group: smoothed hit rate / overall hit rate (x0.3 .. x3), refreshed hourly. Groups that
+    give websites more often go first; before data every group is 1.0."""
+    raw = ctx.db.kv_get("bulk_group_factors")
+    if raw:
+        d = json.loads(raw)
+        if d.get("at", "") > (ctx.now() - timedelta(minutes=refresh_minutes)).isoformat():
+            return d["f"]
+    hr = hit_rates(ctx)
+    done, hits = hr["overall"]
+    f: dict[str, float] = {}
+    if done >= 100 and hits:
+        overall = hits / done
+        for g, (gd, gh) in hr["groups"].items():
+            rate = (gh + PRIOR_ROWS * overall) / (gd + PRIOR_ROWS)
+            f[g] = round(min(3.0, max(0.3, rate / overall)), 3)
+    ctx.db.kv_set("bulk_group_factors", json.dumps({"at": ctx.now().isoformat(), "f": f}))
+    return f
 
 
 def _kw(ctx, row) -> int:
@@ -379,9 +463,11 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     workers = int(ctx.tunables.get("finder", "guess_workers", default=8) or 8)
     segs = ctx.tunables.get("segments", default={}) or {}
     off = [k for k, v in segs.items() if float((v or {}).get("weight", 0.5)) <= 0] or ["-"]
+    rescore(ctx)
+    factors = group_factors(ctx)
     budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
     while len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
-        rows = next_batch(ctx.db, off, BATCH)
+        rows = next_batch(ctx.db, off, BATCH, factors)
         if not rows:
             break
         todo = []

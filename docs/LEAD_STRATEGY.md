@@ -166,6 +166,34 @@ system repairs", "out of hours repairs", "estate maintenance". Small buyers (TMO
 charities, academy trusts) become **email** prospects. A London responsive-repairs award won by a main contractor is a
 **supply-chain portal** lead for Ray, not a cold form.
 
+### 5a. Ten more free sources for small London block managers / letting agents (researched 15 Dec, agent 6)
+
+The aim is small independent firms that are likely to have a plain form. Every source was checked for robots.txt
+and terms, and whether it lists firms rather than individuals. **No new source earns GOOD.** The GOOD sources for
+this niche are the ones already running:
+- the **TPO businesses sitemap → profiles** (directory `tpo`, on 15 Dec: company number, postcode, website,
+  sectors);
+- the **TPI member directory** (`tpi`);
+- **Companies House** SIC 68320 / 68310 with London postcodes and name words (agent 3);
+- **OSM** `office=estate_agent` (agent 3).
+
+The cheapest next gain is widening the TPO slug filter (docs/DIRECTORY_CONFIGS.md A2), not a new source.
+
+| # | Source | What it gives | robots / terms / data | Verdict |
+|---|---|---|---|---|
+| 1 | **FreeIndex** London categories (`freeindex.co.uk/london-letting_agents.htm`, plus property-management categories) | Small independents that list themselves (24 under "London letting agents"); profile pages | robots.txt allows category and profile pages for general bots (blocks /admin/, /private/, quote requests, /business-advice/). **Terms not found from here**: read freeindex.co.uk's terms before any use | **MAYBE** (small; terms first) |
+| 2 | **rentright.co.uk** borough lists (`/agents/greater_london_<borough>/…`) | Letting agents per borough: name, address, phone | robots.txt allows /agents/. Pages didn't load from here, so it's unknown whether entries link to the firm's own site. Listings look portal-fed (more agency platforms, ~30% CAPTCHA). Terms unchecked | **MAYBE** (live-check `dircheck --links`, then terms) |
+| 3 | **020.co.uk** London letting-agent / property-management pages | Small London firms, with the firm's domain shown in the listing text | Not reachable from here (DIRECTORY_CONFIGS A8); config `020` exists, off. robots / terms unchecked | **MAYBE** (live-check on the server) |
+| 4 | **First-tier Tribunal (Property Chamber) London decisions** on GOV.UK (`assets.publishing.service.gov.uk/...` PDFs) | Service-charge decisions name the **managing-agent firm** of London blocks (e.g. "Respondent's managing agent") | Public decisions; PDFs need text extraction; firm names only → free website guess. **Never mention the case in a message**; leave out individuals (applicants are people) | **MAYBE** (low priority: effort vs yield) |
+| 5 | Borough **property-licence public registers** (Camden open data, Barnet CSV, RBKC / Greenwich / Newham PDFs) | Licence holder and **managing agent** name + address | Housing Act 2004 s.232 transparency registers. Barnet's says "**not intended for marketing purposes**" (Camden likewise, §5); mostly landlords' personal data; Ealing only by appointment / paid | **NO** (reconfirmed) |
+| 6 | Council **Gold Standard / landlord charter** registers (Southwark, Wandsworth, H&F) | Charter members | Southwark: 16 entries, about ¾ individuals, no websites | **NO** |
+| 7 | **London Landlord Accreditation Scheme (LLAS)** / Mayor's **London Rental Standard** | Accredited landlords / agents | No public list of accredited agents: councils point to checking a named landlord. The LRS sign-up list (307 firms) is a 2015 programme, not a live register | **NO** |
+| 8 | **Client-money-protection** member lists (Client Money Protect, Money Shield, UKALA CMP) | Letting agents holding client money | Client Money Protect's members page has **no list** (member portal only); Money Shield's search didn't load from here; at best single lookups | **NO** |
+| 9 | **Yell** | Business listings | robots.txt disallows `/ucs/` (the search URLs) and `/search/`; Yell's terms prohibit automated means to monitor or copy the site | **NO** |
+| 10 | **London Chamber of Commerce** member directory | Member companies by category | Directory states third-party use of its data for any commercial purpose is prohibited | **NO** |
+| – | **GLA Rogue Landlord & Agent Checker** | Prosecuted / fined / expelled landlords and agents (all 33 London authorities feed it) | Not a lead source. Possible **exclusion / flag** input for Ray to decide (contacting prosecuted agents is a reputational risk) | **NO** as a source |
+| – | Rightmove / Zoopla / OnTheMarket agent lists | ~3,800 London letting agents | Terms forbid (already in §5) | **NO** |
+
 ## 6. Keywords (config/tunable.yaml v4)
 
 - Brave's free share is about 30 searches a day, so templates are fewer and sharper, and worded the way **small

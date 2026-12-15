@@ -8,7 +8,7 @@ import json
 import re
 import time
 from datetime import datetime, timezone
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from . import browser as B
 
@@ -213,8 +213,46 @@ def no_solicitation(text: str) -> bool:
     return any(NO_SOLICIT.search(s) and not OWN_MAILINGS.search(s) for s in sentences)
 
 
+def _host(url: str) -> str:
+    return (urlparse(url).hostname or "").lower().removeprefix("www.")
+
+
+# On the firm's own host only words that mean a self-hosted CAPTCHA count (Turnstile, Arkose, PerimeterX... always
+# load from their own hosts, which the third-party check sees).
+OWN_CAPTCHA = re.compile(r"captcha|geetest|friendly-?challenge", re.I)
+
+
+def own_name_tokens(page_url: str) -> list[str]:
+    """'www.turnstile-homes.co.uk' -> ['turnstile-homes', 'turnstile', 'homes']: the firm's own name, which may
+    appear in its theme files and iframe titles and must never count as a CAPTCHA word."""
+    own = _host(page_url or "")
+    label = own.split(".")[0] if own else ""
+    toks = [label] + [t for t in re.split(r"[-_]", label) if t != label]
+    return sorted({t for t in toks if len(t) >= 4}, key=len, reverse=True)
+
+
+def _strip_own(text: str, page_url: str) -> str:
+    for t in own_name_tokens(page_url):
+        text = re.sub(re.escape(t), " ", text, flags=re.I)
+    return text
+
+
+def src_is_captcha(src: str, page_url: str) -> bool:
+    """A script / iframe address that loads a CAPTCHA. On a third-party host the host counts too
+    (www.google.com/recaptcha, challenges.cloudflare.com/turnstile, hcaptcha.com...); on the firm's own host only
+    the path does, without the firm's own name - a firm called e.g. 'Turnstile Homes' must not look like a CAPTCHA
+    on every script it serves."""
+    u = urlparse(urljoin(page_url or "", src or ""))
+    host, own = _host(u.geturl()), _host(page_url or "")
+    same = not host or (bool(own) and (host == own or host.endswith("." + own) or own.endswith("." + host)))
+    target = (u.path or "") + ("?" + u.query if u.query else "")
+    if same:
+        return bool(OWN_CAPTCHA.search(_strip_own(target, page_url)))
+    return bool(CAPTCHA_SRC.search(f"{host}{target}"))
+
+
 def captcha_signals(info: dict) -> list[str]:
-    sig = [s[:120] for s in info["iframes"] + info["scripts"] if CAPTCHA_SRC.search(s)]
+    sig = [s[:120] for s in info["iframes"] + info["scripts"] if src_is_captcha(s, info.get("url", ""))]
     return sig + ["node:" + n for n in info["cap_nodes"]] + ["inline:" + m[:60] for m in info["inline_captcha"]]
 
 

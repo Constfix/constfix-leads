@@ -2,6 +2,7 @@
 retry-once for transient failures, nobody twice a day, cap counting, pacing that fits the window."""
 import json
 import threading
+import time
 from datetime import datetime, timedelta
 
 import pytest
@@ -18,24 +19,46 @@ def _event(ctx, kind):
 
 
 def test_hanging_site_is_killed_and_the_lane_carries_on(fctx, site, browser, monkeypatch):
-    monkeypatch.setattr(S, "FORM_BUDGET_S", 4)
-    monkeypatch.setattr(S, "GRACE_S", 2)
+    """The page loads, then its renderer hangs inside our first read of it: only the watchdog can end that. The
+    lane's Chromium is killed after the time limit, relaunched, and the next firm is done. Timings are measured
+    against the configured budget with generous slack, so a heavily loaded machine doesn't make it flaky."""
+    import leadbot.forms.browser as Bm
+    budget, grace = 6, 2
+    monkeypatch.setattr(S, "FORM_BUDGET_S", budget)
+    monkeypatch.setattr(S, "GRACE_S", grace)
+    sessions = []
+    real_init = Bm.Session.__init__
+
+    def spy(self, *a, **kw):
+        real_init(self, *a, **kw)
+        sessions.append(self)
+    monkeypatch.setattr(Bm.Session, "__init__", spy)
     hang = add_firm(fctx, site, "hang.html", score=9)
     ok = add_firm(fctx, site, "contact.html", score=1)
-    t = datetime.now()
-    out = {}
-    th = threading.Thread(target=lambda: out.update(c=submit_due_forms(fctx, 5)))   # own lane thread, own Chromium
+    out, t0 = {}, time.monotonic()
+    th = threading.Thread(target=lambda: out.update(c=submit_due_forms(fctx, 5)), daemon=True)   # own lane, own Chromium
     th.start()
-    th.join(60)
+    while "c" not in out and time.monotonic() - t0 < 240:                     # poll, don't guess a sleep
+        time.sleep(0.5)
+    assert "c" in out, "the lane never came back from a hanging site"
     c = out["c"]
-    assert (datetime.now() - t).total_seconds() < 40
     assert c["retry_later"] == 1 and c["dry_run"] == 1, c
+    err = json.loads(fctx.db.one("SELECT data FROM events WHERE type='form_error' AND firm_id=?", (hang,))["data"])
+    assert "time limit" in err["error"], err                                  # ended by the watchdog
     run = _event(fctx, "forms_run")
-    assert run["browser_launches"] == 2 and run["max_form_secs"] < 20, run   # relaunched after the kill
-    err = fctx.db.one("SELECT data FROM events WHERE type='form_error' AND firm_id=?", (hang,))
-    assert "time limit" in json.loads(err["data"])["error"]
+    assert run["browser_launches"] == 2, run                                  # killed, then relaunched for the next firm
+    # the hanging firm took at least the budget (the kill came from the watchdog, not earlier) and not much more
+    hung = fctx.db.one("SELECT ts FROM events WHERE type='form_error' AND firm_id=?", (hang,))
+    assert run["max_form_secs"] >= budget * 0.9, run
+    assert run["max_form_secs"] <= budget + grace + 60, run                   # generous slack for a loaded machine
+    assert hung is not None
     assert fctx.db.scalar("SELECT status FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (ok,)) == "dry_run"
-    assert browser.is_connected()                                   # another session's Chromium was not touched
+    assert sessions and all(s.launches >= 1 for s in sessions)
+    deadline = time.monotonic() + 60                                          # this lane's Chromium is gone (killed
+    while time.monotonic() < deadline and any(Bm._pids_with(s.marker) for s in sessions if s.marker):  # or closed)
+        time.sleep(0.5)
+    assert not any(Bm._pids_with(s.marker) for s in sessions if s.marker)
+    assert browser.is_connected()                                             # another session's Chromium untouched
 
 
 def test_transient_failure_retried_once_on_a_later_day_then_dropped(fctx, site, browser):

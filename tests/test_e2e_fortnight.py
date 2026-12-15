@@ -839,8 +839,6 @@ def test_unconfirmed_form_rejoins_rotation(sim):
     assert fid in [r["id"] for r in rotation_due(ctx, 10)], "an unconfirmed form never rotates"
 
 
-@pytest.mark.xfail(strict=False, reason="bug: forms/submit.py:419 store_notes() runs before the transient check, so "
-                   "one day of 'site not loading' replaces the checker's good form notes and the gate drops the firm")
 def test_one_bad_day_does_not_lose_a_form_lead(sim):
     """Site down (503) on the first live day: the form must still go on a later day (retry once), not be dropped."""
     ctx, db = sim, sim.db
@@ -861,8 +859,6 @@ def test_one_bad_day_does_not_lose_a_form_lead(sim):
         dict(db.one("SELECT channel, form_notes FROM firms WHERE id=?", (fid,)))
 
 
-@pytest.mark.xfail(strict=False, reason="finding: forms/submit.py _rank() gives 'We wrote before...' rank 0, so "
-                   "fit_message drops it first and a small box gets the first message's words again")
 def test_small_box_rotation_keeps_its_admission():
     """A rotation message squeezed into a 380-character box should still say we wrote before."""
     from leadbot.facts import OPT_OUT_LINE, SIGN_OFF
