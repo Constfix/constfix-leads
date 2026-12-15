@@ -91,8 +91,9 @@ def test_bank_holidays_are_not_working_time():
 
 # ------------------------------------------------------------------ the main path
 @pytest.mark.replies_on
-def test_reply_to_followup_to_onboarding_to_approved(wctx):
+def test_reply_to_followup_to_onboarding_to_approved(wctx, monkeypatch):
     ctx = wctx
+    monkeypatch.setattr(warm, "HOT_NUDGE_HOURS", warm.NUDGE_US_HOURS)    # this test is about the one-day timing
     fid = firm(ctx)
     rid = reply(ctx, fid, at(7, 10), "interested", "Thanks Ray, sounds good. Can you tell me more?", draft=True)
     s = warm.stage_of(ctx, fid)
@@ -152,8 +153,9 @@ def test_reply_to_followup_to_onboarding_to_approved(wctx):
     assert warm.make_followup_draft(ctx, fid)[0] is None            # no follow-ups once approved
 
 
-def test_weekend_wait_not_counted(wctx):
+def test_weekend_wait_not_counted(wctx, monkeypatch):
     ctx = wctx
+    monkeypatch.setattr(warm, "HOT_NUDGE_HOURS", warm.NUDGE_US_HOURS)    # this test is about the one-day timing
     fid = firm(ctx)
     reply(ctx, fid, at(4, 16), "price", "What are your rates?")
     set_now(ctx, at(7, 15))
@@ -460,3 +462,23 @@ def test_no_nudges_on_bank_holidays(wctx):
     assert not [t for t in texts(ctx) if t.startswith("⏰")]
     set_now(ctx, at(29, 11))                                       # Tue 29 Dec: Thu 8 h + Tue 3 h = 11 working h
     assert warm.run(ctx)["nudged_us"] == 1
+
+
+def test_hot_reply_nudges_after_two_working_hours_others_after_a_day(wctx):
+    """IMP2 (16 Dec): an interested / job / call / price reply reminds Ray after 2 working hours, not a whole day;
+    'question'/'other' replies keep the one-working-day reminder. Still Telegram to Ray only, never to the lead."""
+    ctx = wctx
+    hot = firm(ctx)
+    cool = firm(ctx, name="Bravo Lettings Ltd", domain="bravolets.co.uk", email="tom@bravolets.co.uk")
+    reply(ctx, hot, at(7, 10), "interested", "Happy to include you in our contractor network.")
+    reply(ctx, cool, at(7, 10), "question", "Which areas do you cover?")
+    set_now(ctx, at(7, 11, 30))
+    assert warm.run(ctx)["nudged_us"] == 0                          # 1.5 working hours: too soon for both
+    set_now(ctx, at(7, 12, 30))
+    assert warm.run(ctx)["nudged_us"] == 1                          # 2.5 h: the hot one only
+    assert any("Acme Block Management" in t for t, _ in ctx.notifier.sent)
+    assert not any("Bravo Lettings" in t for t, _ in ctx.notifier.sent)
+    assert warm.run(ctx)["nudged_us"] == 0                          # once only
+    ctx.tunables.set(["warm", "hot_nudge_hours"], 4, "test")
+    assert warm._nudge_after(ctx, {"last_category": "job"}) == 4.0
+    assert warm._nudge_after(ctx, {"last_category": "question"}) == float(warm.NUDGE_US_HOURS)

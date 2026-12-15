@@ -42,6 +42,8 @@ OUR_REPLY_STATUSES = ("sent", "dry_run")                  # messages kind='reply
 WORK_START, WORK_END = 8, 18  # UK working hours, Monday to Friday (nudges only inside them)
 WORK_DAY_HOURS = WORK_END - WORK_START
 NUDGE_US_HOURS = WORK_DAY_HOURS   # one working day waiting on us -> one reminder (e.g. Mon 10:00 -> Tue 10:00)
+HOT_CATS = ("job", "call", "interested", "price", "approved")   # IMP2 (16 Dec): a hot reply shouldn't wait a whole
+HOT_NUDGE_HOURS = 2               # working day for its reminder: 2 working hours (tunable warm.hot_nudge_hours)
 NUDGE_THEM_DAYS = 5          # working days we wait on them before offering a follow-up draft
 QUIET_LOST_DAYS = 20         # working days of silence after a follow-up was offered -> 'lost' (label only)
 ONBOARDING_REMIND_DAYS = 3   # working days an open portal task may sit before one reminder
@@ -438,6 +440,17 @@ def stage_of(ctx, firm_id: int) -> dict | None:
     return _stage(_Bulk(ctx, "?", (firm_id,), single=True), firm_id, now_uk(ctx))
 
 
+def _nudge_after(ctx, lead: dict) -> float:
+    """Working hours a reply may wait on us before Ray's one reminder: hot replies (a job, a call, interest, a price
+    question) after warm.hot_nudge_hours (default 2), everything else after one working day."""
+    if (lead.get("last_category") or "other") in HOT_CATS:
+        try:
+            return float(ctx.tunables.get("warm", "hot_nudge_hours", default=HOT_NUDGE_HOURS))
+        except Exception:
+            return float(HOT_NUDGE_HOURS)
+    return float(NUDGE_US_HOURS)
+
+
 def _next_action(i: dict) -> str:
     st = i["stage"]
     if st == "approved":
@@ -576,7 +589,7 @@ def run(ctx) -> dict:
         if lead["stage"] in ("approved", "lost"):
             continue
         fid = lead["firm_id"]
-        if lead["waiting_on"] == "us" and (lead.get("waiting_hours") or 0) > NUDGE_US_HOURS:
+        if lead["waiting_on"] == "us" and (lead.get("waiting_hours") or 0) > _nudge_after(ctx, lead):
             key = f"warm_nudge_us:{lead['last_in_reply_id']}"
             if not db.kv_get(key):
                 db.kv_set(key, utc_str(now))
