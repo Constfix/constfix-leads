@@ -1,0 +1,148 @@
+== diag 20261216-0350-imp6-a at 2026-12-15T23:47:26Z (server time UTC) ==
+
+$ sql: SELECT COUNT(*) n, SUM(care_of IS NOT NULL AND care_of!='') with_care, MIN(incorporated) first, MAX(incorporated) last FROM ch_bulk WHERE sic='98000' AND incorporated >= date('now','-21 days')
+n	with_care	first	last
+1225	1225	21/01/1985	31/12/1991
+(1 row(s))
+
+$ sql: SELECT name, care_of, postcode, incorporated FROM ch_bulk WHERE sic='98000' AND incorporated >= date('now','-21 days') ORDER BY incorporated DESC LIMIT 25
+name	care_of	postcode	incorporated
+5 SINCLAIR GARDENS RESIDENTS ASSOCIATION LIMITED	ELCO ACCOUNTING	WD3 1DD	31/12/1991
+COLLINGWOOD COURT RESIDENTS COMPANY LIMITED	STERLING ESTATES MANAGEMENT LIMITED	HA7 4AR	31/12/1986
+SPARROWS HERNE FREEHOLD LIMITED	TANT BUILDING MANAGEMENT LTD	EN5 5SU	31/10/2019
+85 EDITH ROAD RTM COMPANY LTD	ALFRED PROPERTY MANAGEMENT	AL7 1HU	31/10/2013
+77 - 109 ONSLOW SQUARE RTM COMPANY LIMITED	URANG PROPERTY MANAGEMENT LIMITED	SW6 4NF	31/10/2011
+HURSTWOOD COURT LIMITED	JFM BLOCK AND ESTATE MANAGEMENT	HA1 1BQ	31/10/2007
+WINCOTT STREET MANAGEMENT COMPANY LIMITED	GLENN REYNOLDS	SE11 4NT	31/10/2007
+CEDAR COURT (CATERHAM) MANAGEMENT LIMITED	MR. PETER J HAZZARD	CR3 5NF	31/10/2005
+PEGASUS (CASTLE HILL READING) MANAGEMENT COMPANY LIMITED	CHANEYS LIMITED ROOM	RG2 6UB	31/10/2005
+NEWMANS CLOSE MANAGEMENT COMPANY LTD	LORRAINE BRAND	SG8 8SD	31/10/2005
+160 RECO LIMITED	MICHAEL CARRINGTON PROPERTY MANAGEMENT LTD	SW1H 0HW	31/10/2003
+9 ST CHARLES SQUARE LIMITED	BLUE CRYSTAL RESIDENTIAL LTD	W4 5YG	31/10/2003
+URBANIDYLL PROPERTY MANAGEMENT LIMITED	URANG PROPERTY MANAGEMENT LTD	SW6 4NF	31/10/2001
+30 REDCLIFFE GARDENS MANAGEMENT COMPANY LIMITED	BAWTRYS ESTATE MANAGEMENT SUITE	HP1 3AH	31/10/2000
+TAVISTOCK MEWS RESIDENTS ASSOCIATION LIMITED	NEIL DOUGLAS BLOCK MANAGEMENT LIMITED PORTLAND HOUSE	LU7 9GU	31/10/2000
+CRANLEIGH HOUSE PROPERTY MANAGEMENT (1997) LIMITED	LFG PROPERTY MANAGEMENT	EC2A 4NA	31/10/1997
+40 CLAPHAM ROAD MANAGEMENT LIMITED	PARRY PROPERTY MANAGEMENT	CM7 1JP	31/10/1995
+31 MORETON TERRACE LIMITED	DEXTERS BLOCK MANAGEMENT	N10 1DJ	31/08/2017
+IMPERIAL COURT RESIDENTS LIMITED	C/O MARSHALLS PROPERTY SERVICES	SL4 3BP	31/08/1984
+COMMONSIDE MEWS MANAGEMENT LIMITED	CARRINGTONS RML THE LODGE	CM19 5FP	31/08/1983
+35 WARPLE WAY RTM COMPANY LIMITED	BOHD MANAGEMENT	EC1R 5HL	31/07/2025
+113 BROADHURST GARDENS RTM COMPANY LIMITED	TANT BUILDING MANAGEMENT LTD HIGHSTONE HOUSE	EN5 5SU	31/07/2017
+ST. SAVIOURS HOUSE FREEHOLD LIMITED	MIH PM	SE1 9RY	31/07/2003
+50 CHARLEVILLE ROAD LIMITED	URANG PROPERTY MANAGEMENT LTD	SW6 4NF	31/07/2001
+COPSEM WAY (ESHER) MANAGEMENT COMPANY LIMITED	PSP ASSOCIATES LIMITED	KT18 5AD	31/07/1989
+(25 row(s))
+
+$ sql: SELECT type, substr(data,1,200) d, ts FROM events WHERE type='new_companies' ORDER BY id DESC LIMIT 4
+type	d	ts
+new_companies	{"seen": 1123, "queued": 20, "blocks": 0, "pages": 3}	2026-12-15 20:16:30
+(1 row(s))
+
+$ sql: SELECT COUNT(*) agents, SUM(new_blocks>0) with_new, SUM(firm_id IS NOT NULL) linked, SUM(state='new') queued FROM ch_agents
+agents	with_new	linked	queued
+1177	15	101	44
+(1 row(s))
+
+$ sql: SELECT f.status, COUNT(*) n FROM firms f WHERE f.source LIKE 'directory:tpi%' GROUP BY f.status
+status	n
+contacted	4
+dnc	1
+rejected	53
+verified	14
+(4 row(s))
+
+$ sql: SELECT source, status, COUNT(*) n FROM firms WHERE source LIKE 'directory%' GROUP BY source, status ORDER BY source
+source	status	n
+directory:fia	found	2
+directory:fia	rejected	11
+directory:fia	verified	6
+directory:ipla	rejected	3
+directory:ipla	verified	1
+directory:lca	contacted	3
+directory:lca	found	22
+directory:lca	rejected	67
+directory:lca	verified	8
+directory:rics	rejected	4
+directory:tpi	contacted	4
+directory:tpi	dnc	1
+directory:tpi	rejected	53
+directory:tpi	verified	14
+directory:tpo	checking	1
+directory:tpo	contacted	3
+directory:tpo	rejected	20
+directory:tpo	verified	23
+(18 row(s))
+
+$ sql: SELECT id, name, domain, status FROM firms WHERE source='brave' ORDER BY id DESC LIMIT 40
+id	name	domain	status
+90	Lawson Rutter Estate Agents in Fulham, Hammersmith & West Kensington	lawsonrutter.com	rejected
+89	Rory MacDonald	rorymacproperty.com	contacted
+88	The Library Blog	libraryblog.lbrut.org.uk	rejected
+87	CarePlace	careplace.org.uk	rejected
+86	OpenCharities	opencharities.uk	rejected
+85	New Almshouses for the elderly with mobility needs	richmondcarers.org	rejected
+78	Bathroom Shop Wandsworth	bathroomshopwandsworth.co.uk	rejected
+77	West One Bathrooms	westonebathrooms.com	rejected
+76	Bathroom Showroom London, Fulham, Wandsworth, Battersea	bathroomsatsource.co.uk	rejected
+75	Bathroom Shop Earlsfield	bathroomshopearlsfield.co.uk	rejected
+74	Design, Install, Tiles, Online	bathroomsatsource.com	rejected
+68	Bathroom Installers	bathroominstallers.uk	rejected
+67	London Bathroom Company Waltham Forest Bathroom Design Installation	londonbathroomcompany.com	rejected
+66	Bathroom Showrooms in Walthamstow	walthamforest.org.uk	rejected
+65	2 Year Guarantee	vantageplumbingandheating.co.uk	rejected
+60	RK Serviced Apartments	rkservicedapartmentsltd.co.uk	rejected
+59	360properties	360properties.co.uk	rejected
+58	LMV Properties	lmvproperty.co.uk	verified
+57	Brentwood Brentwood	nicheservicedapartments.co.uk	verified
+56	Situ	staysitu.com	rejected
+55	Short Term Accommodation	short-term-accommodation.com	rejected
+54	Space Apartments	brentwoodconnected.co.uk	rejected
+53	Essex	servicedapartments.co.uk	rejected
+52	Amber Stays	amberstays.com	rejected
+51	Brozier Stays	brozierstays.co.uk	rejected
+50	AJ Premier Property	ajpremierproperty.co.uk	verified
+49	Ideal Serviced Accommodation In Brentwood For Contractors	nezt.co.uk	rejected
+48	Comfy Workers	comfyworkers.com	verified
+47	Rich Property	richproperty.co.uk	rejected
+46	Rockman Residences	rockmanresidences.co.uk	rejected
+45	EC Residential	ecresidential.co.uk	found
+44	Johns&Co: London Estate Agents	johnsand.co	found
+43	London EC2M	fraserbond.com	contacted
+42	HOME	pickwickestates.co.uk	rejected
+41	Managing agent	lloyds.com	rejected
+40	Leasehold Advisory Service	lease-advice.org	rejected
+39	Choose My Agent	choosemyagent.co.uk	rejected
+38	Homemove	homemove.com	rejected
+37	Leaders	leaders.co.uk	verified
+36	Commercial & Residential Property Management	propertymanagementco.co.uk	rejected
+(40 row(s))
+
+$ leadbot tools.dircheck --source tpi --pages 1 --profiles 0
+tpi: ON (built-in); source tag directory:tpi; segment core; cards
+  3 start URL(s); reading up to 1 listing page(s), 0 profile(s) each
+page 1: https://www.tpi.org.uk/tpi-community/member-directory/?region=London&q=&services=&page=1
+  status 200 blocked=False error=None final=https://www.tpi.org.uk/tpi-community/member-directory/?region=London&q=&services=&page=1 size=129368
+  20 cards
+  2ManageProperty Ltd                      TW6 6DD   -        core         https://2mangeproperty.co.uk             kept
+  A Dandy Wren                             N1 7BJ    -        core         https://www.adandywren.com               kept
+  ART-M Block Management Limited           N10 1NH   -        core         https://www.art-mbm.com                  kept
+  Acorn Estate Management Ltd              BR2 9HG   -        core         https://www.acorngroup.co.uk/estatemanag kept
+  Adelaide Jones & Co Ltd                  W1H 1NW   -        core         https://www.adelaidejones.co.uk          kept
+  Albion Residential Group Ltd             EC1V 2NX  -        core         -                                        no website link
+  Alliance Managing Agents Limited         E14 9UD   -        core         http://www.alliancema.co.uk              kept
+  Altus PM Ltd                             TW9 1BP   -        core         https://altus-pm.com/                    kept
+  Andrew Purnell & Co                      SW20 0LP  -        core         https://www.andrewpurnell.co.uk/         kept
+  Ariston Properties Limited               N19 3QN   -        core         https://www.aristonproperty.co.uk        kept
+  Aspect Property Management Limited       CB2 1JP   -        core         https://www.aspectpropertymanagement.co. kept
+  Aspire Block and Estate Management Limit WD24 7ND  -        core         https://www.aspire-management.co.uk      kept
+  BW Residential Limited                   SO45 2QL  -        core         https://www.bwresidential.co.uk          kept
+  Banner Property Services Limited         HP12 3YZ  -        core         https://www.bpsltd.co.uk/                kept
+  Beckenham and Bromley Property Managemen DA3 8RN   -        core         http://www.becbromprop.co.uk/            kept
+  Bespoke Property Management (BPM) Limite W1S 2FB   -        core         https://bpm.london                       kept
+  Blue Crystal Property Management         W4 5YG    -        core         https://bluecrystallondon.co.uk          kept
+  Bowood (London) Limited                  SW11 2LN  -        core         https://www.bowood.com                   kept
+  Brackenbury Property Management Ltd      W6 0LJ    -        core         https://www.brackenbury-management.co.uk kept
+  Broadoak Management Limited              LU7 9NB   -        core         https://www.broadoakmanagement.com       kept
+summary tpi: 1 listing page(s), 20 firm(s) checked, 19 kept; 1 page fetch(es) -> 19.00 kept per fetched page
+  why: kept 19, no website link 1
