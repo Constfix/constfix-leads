@@ -188,7 +188,7 @@ def _choice(*names: str):
 
 # leadbot/finder/directories.py DIRECTORIES names (a test keeps the two lists equal). The updater runs on the host
 # without the bot's code, so the names are listed here.
-DIRECTORY_NAMES = ("tpi", "tpo", "prs", "020", "propertymark", "safeagent", "lca", "fia", "ipla", "atac", "rics",
+DIRECTORY_NAMES = ("tpi", "tpo", "prs", "020", "propertymark", "safeagent", "lca", "fia", "ipla", "atac", "rics", "arhm",
                    "ukala")
 
 
