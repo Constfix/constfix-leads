@@ -368,6 +368,13 @@ def job_deliverability(ctx):
     run_daily(ctx)
 
 
+def job_ai_guard(ctx):
+    """IMP3 (16 Dec): AI spend vs the monthly cap - one Telegram warning at 70% / 90% / running out early / cap
+    reached, each at most once a month (leadbot/ai_guard.py)."""
+    from .ai_guard import check
+    check(ctx)
+
+
 def job_failure_report(ctx):
     """IMP3 (16 Dec): the last 24 hours' form failures grouped by what went wrong (our side / their side / unclear),
     new kinds marked, sent to Ray on Telegram (leadbot/tools/failure_report.py)."""
@@ -417,6 +424,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("ack_rates", job_ack_rates, at="06:50", pausable=False),
         Job("report", job_report, at="18:00", pausable=False),
         Job("failure_report", job_failure_report, at="06:45", pausable=False),   # IMP3: yesterday's failures grouped
+        Job("ai_guard", job_ai_guard, every=timedelta(hours=1), pausable=False),   # IMP3: AI budget warnings
         Job("variants", job_variants, at="18:05"),
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
         Job("deliverability", job_deliverability, at="07:15", pausable=False),
@@ -448,7 +456,7 @@ PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chanc
              "checker.recheck", "outreach_mail.sender",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
-             "portal_hosts", "finder.portal_users", "tools.failure_report")
+             "portal_hosts", "finder.portal_users", "tools.failure_report", "ai_guard")
 
 
 def _preimport() -> None:

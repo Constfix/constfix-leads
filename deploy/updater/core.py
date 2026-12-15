@@ -221,6 +221,8 @@ MODULES: dict[str, dict] = {
     "tools.ack_dns": {"pos": set(), "flags": {"--days": _int(1, 14), "--limit": _int(1, 300)}},
     # IMP3: read-only - the last N hours' form failures grouped by what went wrong (no --db, nothing written)
     "tools.failure_report": {"pos": set(), "flags": {"--hours": _int(1, 168), "--top": _int(1, 30)}},
+    # IMP3: read-only - AI spend this month, pace, the date the monthly cap would run out, spend by purpose
+    "ai_guard": {"pos": set(), "flags": {"--report": None}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")
