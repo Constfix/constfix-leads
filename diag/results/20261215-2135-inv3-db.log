@@ -1,0 +1,344 @@
+== diag 20261215-2135-inv3-db at 2026-12-15T21:21:46Z (server time UTC) ==
+
+$ version
+release-20261215-2120 d92d65967687
+
+$ sql: SELECT substr(COALESCE(sent_at,created_at),1,10) d, status, COALESCE(proof_level,'-') lvl, CASE WHEN COALESCE(blocked_reason,'') LIKE 'sent_unconfirmed%' THEN 'unconf' WHEN COALESCE(blocked_reason,'') LIKE 'no success message%' OR COALESCE(blocked_reason,'') LIKE 'result unknown%' THEN 'old_unconf' ELSE '' END u, kind, COUNT(*) n FROM messages WHERE channel='form' AND COALESCE(sent_at,created_at) >= '2026-12-09' AND status IN ('sent','failed','sending','sent_unconfirmed') GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5
+d	status	lvl	u	kind	n
+2026-12-15	failed	-		first	14
+2026-12-15	failed	failed		first	23
+2026-12-15	sent	-		first	33
+2026-12-15	sent	-	unconf	first	8
+2026-12-15	sent	email		first	6
+2026-12-15	sent	page		first	26
+2026-12-15	sent	server		first	37
+2026-12-15	sent	unconfirmed	unconf	first	6
+(8 row(s))
+
+$ sql: SELECT m.firm_id, COUNT(*) n, GROUP_CONCAT(m.id) ids, GROUP_CONCAT(substr(m.sent_at,6,11)) ts FROM messages m WHERE m.channel='form' AND m.status IN ('sent','sending') AND m.sent_at >= '2026-12-09' GROUP BY m.firm_id HAVING n > 1 ORDER BY n DESC LIMIT 60
+firm_id	n	ids	ts
+(0 row(s))
+
+$ sql: SELECT f.domain, COUNT(DISTINCT m.firm_id) firms, COUNT(*) sends, GROUP_CONCAT(m.id) ids FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status IN ('sent','sending') AND m.sent_at >= '2026-12-09' GROUP BY f.domain HAVING sends > 1 ORDER BY sends DESC LIMIT 60
+domain	firms	sends	ids
+(0 row(s))
+
+$ sql: SELECT lower(m.mailbox) url, COUNT(*) sends, GROUP_CONCAT(m.id) ids FROM messages m WHERE m.channel='form' AND m.status IN ('sent','sending') AND m.sent_at >= '2026-12-09' GROUP BY lower(m.mailbox) HAVING sends > 1 ORDER BY sends DESC LIMIT 40
+url	sends	ids
+(0 row(s))
+
+$ sql: SELECT id, firm_id, status, sent_at, created_at, substr(COALESCE(blocked_reason,''),1,80) r FROM messages WHERE status='sending' OR (channel='form' AND status='sent' AND sent_at IS NULL) OR (channel='form' AND status='sent' AND proof_level IS NULL AND sent_at >= '2026-12-15 12:00') LIMIT 60
+id	firm_id	status	sent_at	created_at	r
+28	1117	sent	2026-12-15 14:34:39	2026-12-15 14:34:18	sent_unconfirmed: left the form page, no confirmation and no error
+30	1155	sent	2026-12-15 14:36:05	2026-12-15 14:34:43	
+31	1193	sent	2026-12-15 14:37:32	2026-12-15 14:36:09	
+38	1328	sent	2026-12-15 14:40:09	2026-12-15 14:40:02	
+39	1435	sent	2026-12-15 14:41:32	2026-12-15 14:40:14	
+41	1188	sent	2026-12-15 14:42:54	2026-12-15 14:41:35	
+48	1129	sent	2026-12-15 14:46:03	2026-12-15 14:44:41	
+49	1257	sent	2026-12-15 14:47:25	2026-12-15 14:46:06	
+53	1268	sent	2026-12-15 14:49:06	2026-12-15 14:47:29	sent_unconfirmed: left the form page, no confirmation and no error
+62	1273	sent	2026-12-15 14:50:34	2026-12-15 14:49:16	
+63	1308	sent	2026-12-15 14:51:58	2026-12-15 14:50:37	
+68	1331	sent	2026-12-15 14:53:43	2026-12-15 14:52:04	sent_unconfirmed: form disappeared, no confirmation and no error
+72	1520	sent	2026-12-15 14:55:05	2026-12-15 14:54:19	
+73	1313	sent	2026-12-15 14:56:49	2026-12-15 14:55:07	sent_unconfirmed: left the form page, no confirmation and no error
+76	1411	sent	2026-12-15 14:58:12	2026-12-15 14:56:54	
+78	1577	sent	2026-12-15 14:59:48	2026-12-15 14:59:47	
+82	1408	sent	2026-12-15 15:06:15	2026-12-15 15:04:57	
+84	1530	sent	2026-12-15 15:07:40	2026-12-15 15:07:09	
+87	1340	sent	2026-12-15 15:12:11	2026-12-15 15:10:54	
+88	1458	sent	2026-12-15 15:13:44	2026-12-15 15:13:43	
+89	1561	sent	2026-12-15 15:15:09	2026-12-15 15:13:54	
+91	1579	sent	2026-12-15 15:16:34	2026-12-15 15:15:50	
+92	1585	sent	2026-12-15 15:17:56	2026-12-15 15:16:37	
+93	1605	sent	2026-12-15 15:19:19	2026-12-15 15:18:00	
+94	1641	sent	2026-12-15 15:20:45	2026-12-15 15:19:30	
+96	1655	sent	2026-12-15 15:23:30	2026-12-15 15:22:39	
+98	1679	sent	2026-12-15 15:31:00	2026-12-15 15:30:39	sent_unconfirmed: form disappeared, no confirmation and no error
+99	1681	sent	2026-12-15 15:32:24	2026-12-15 15:31:02	
+101	1726	sent	2026-12-15 15:36:10	2026-12-15 15:36:08	
+103	1762	sent	2026-12-15 15:50:42	2026-12-15 15:50:19	sent_unconfirmed: form disappeared, no confirmation and no error
+104	1778	sent	2026-12-15 15:52:48	2026-12-15 15:52:45	
+108	1804	sent	2026-12-15 15:58:33	2026-12-15 15:57:04	
+109	1793	sent	2026-12-15 15:59:57	2026-12-15 15:59:07	
+110	1801	sent	2026-12-15 16:01:21	2026-12-15 16:00:04	
+111	1799	sent	2026-12-15 16:02:46	2026-12-15 16:01:25	
+113	1842	sent	2026-12-15 16:11:30	2026-12-15 16:11:26	
+117	1904	sent	2026-12-15 16:32:01	2026-12-15 16:31:58	
+118	1933	sent	2026-12-15 16:34:34	2026-12-15 16:34:12	sent_unconfirmed: form cleared, no confirmation and no error
+119	1943	sent	2026-12-15 16:36:17	2026-12-15 16:35:50	sent_unconfirmed: form disappeared, no confirmation and no error
+120	1953	sent	2026-12-15 16:37:40	2026-12-15 16:36:50	
+121	1971	sent	2026-12-15 16:40:15	2026-12-15 16:40:13	
+(41 row(s))
+
+$ sql: SELECT m.id, m.status, m.proof_level, substr(m.sent_at,1,16) t FROM messages m WHERE m.channel='form' AND m.status='sent' AND m.sent_at >= '2026-12-14' AND NOT EXISTS (SELECT 1 FROM events e WHERE e.type IN ('form_sent','form_sent_unconfirmed','form_result_unknown','assist_sent','registration_sent') AND e.firm_id=m.firm_id AND e.ts >= datetime(m.sent_at,'-2 hours')) LIMIT 80
+id	status	proof_level	t
+(0 row(s))
+
+$ sql: SELECT e.type, json_extract(e.data,'$.proof') proof, COUNT(*) n, SUM(CASE WHEN m.id IS NULL THEN 1 ELSE 0 END) no_msg, SUM(CASE WHEN m.status <> CASE e.type WHEN 'form_failed' THEN 'failed' ELSE 'sent' END THEN 1 ELSE 0 END) status_mismatch, SUM(CASE WHEN COALESCE(m.proof_level,'') <> COALESCE(json_extract(e.data,'$.proof'),'') THEN 1 ELSE 0 END) proof_changed FROM events e LEFT JOIN messages m ON m.id=json_extract(e.data,'$.message_id') WHERE e.type IN ('form_sent','form_sent_unconfirmed','form_failed') AND e.ts >= '2026-12-14' GROUP BY 1,2 ORDER BY 1,2
+type	proof	n	no_msg	status_mismatch	proof_changed
+form_failed	None	14	0	0	0
+form_failed	failed	23	0	0	0
+form_sent	None	33	0	0	0
+form_sent	page	29	0	0	3
+form_sent	server	40	0	0	3
+form_sent_unconfirmed	None	9	0	0	1
+form_sent_unconfirmed	unconfirmed	5	0	0	0
+(7 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MIN(substr(ts,6,11)) first, MAX(substr(ts,6,11)) last FROM events WHERE ts >= datetime('now','-48 hours') AND (type LIKE 'form%' OR type LIKE 'forms%' OR type LIKE 'job%' OR type LIKE '%error%' OR type LIKE '%fail%' OR type LIKE 'reply%' OR type LIKE 'ray_sync%' OR type LIKE 'imap%' OR type IN ('started','stopped','restart','claim_lost')) GROUP BY type ORDER BY n DESC LIMIT 80
+type	n	first	last
+fact_llm_error	1459	12-15 12:38	12-15 21:20
+form_sent	102	12-15 14:36	12-15 21:21
+form_skipped	102	12-15 14:12	12-15 21:20
+forms_run	93	12-15 11:54	12-15 21:17
+form_field_blockers	76	12-15 14:24	12-15 21:20
+form_cookie_banner	39	12-15 14:24	12-15 21:14
+form_failed	37	12-15 14:44	12-15 21:17
+form_retry_later	37	12-15 14:44	12-15 21:17
+started	32	12-15 10:33	12-15 21:09
+job_failed	17	12-15 10:33	12-15 16:44
+form_sent_unconfirmed	14	12-15 14:34	12-15 21:19
+form_dry_run	12	12-15 14:24	12-15 14:33
+source_error	11	12-15 13:03	12-15 21:20
+form_error	9	12-15 15:01	12-15 21:19
+form_confirmed_email	6	12-15 16:57	12-15 20:28
+ray_sync	4	12-15 14:18	12-15 20:19
+reply_matched	3	12-15 16:57	12-15 20:28
+form_message_shortened	1	12-15 18:47	12-15 18:47
+form_queued_for_ray	1	12-15 11:54	12-15 11:54
+forms_rotation_imported	1	12-15 12:38	12-15 12:38
+(20 row(s))
+
+$ sql: SELECT json_extract(data,'$.job') job, json_extract(data,'$.error') err, COUNT(*) n, MIN(substr(ts,6,11)) first, MAX(substr(ts,6,11)) last FROM events WHERE type='job_failed' AND ts >= datetime('now','-48 hours') GROUP BY 1,2 ORDER BY n DESC LIMIT 40
+job	err	n	first	last
+send	ImportError	7	12-15 10:34	12-15 10:46
+forms	KeyError	3	12-15 13:07	12-15 16:44
+check	ImportError	2	12-15 13:07	12-15 14:38
+placement	ImportError	2	12-15 10:33	12-15 10:43
+replies	ImportError	2	12-15 10:33	12-15 10:43
+health	ImportError	1	12-15 10:33	12-15 10:33
+(6 row(s))
+
+$ sql: SELECT substr(ts,1,16) t, type, substr(data,1,160) d FROM events WHERE type IN ('started','stopped') AND ts >= datetime('now','-48 hours') ORDER BY id LIMIT 60
+t	type	d
+2026-12-15 10:33	started	{"dry_run": true, "limits_sha256": "f884ee52a2850d8410ef74068caa2e13d9ded9e51e07b00845cd14492310e50f"}
+2026-12-15 10:48	started	{"dry_run": true, "limits_sha256": "f884ee52a2850d8410ef74068caa2e13d9ded9e51e07b00845cd14492310e50f"}
+2026-12-15 10:55	started	{"dry_run": true, "limits_sha256": "f884ee52a2850d8410ef74068caa2e13d9ded9e51e07b00845cd14492310e50f"}
+2026-12-15 11:04	started	{"dry_run": true, "limits_sha256": "f884ee52a2850d8410ef74068caa2e13d9ded9e51e07b00845cd14492310e50f"}
+2026-12-15 11:08	started	{"dry_run": true, "limits_sha256": "f884ee52a2850d8410ef74068caa2e13d9ded9e51e07b00845cd14492310e50f"}
+2026-12-15 11:28	started	{"dry_run": true, "limits_sha256": "f884ee52a2850d8410ef74068caa2e13d9ded9e51e07b00845cd14492310e50f"}
+2026-12-15 11:33	started	{"dry_run": true, "limits_sha256": "f89cb0c103401029a52a5b1bfcdbe1ff90f60d5341bd6cda8ca979b3fe863a11"}
+2026-12-15 11:42	started	{"dry_run": true, "limits_sha256": "f89cb0c103401029a52a5b1bfcdbe1ff90f60d5341bd6cda8ca979b3fe863a11"}
+2026-12-15 11:47	started	{"dry_run": true, "limits_sha256": "f89cb0c103401029a52a5b1bfcdbe1ff90f60d5341bd6cda8ca979b3fe863a11"}
+2026-12-15 11:54	started	{"dry_run": true, "limits_sha256": "f89cb0c103401029a52a5b1bfcdbe1ff90f60d5341bd6cda8ca979b3fe863a11"}
+2026-12-15 11:57	started	{"dry_run": true, "limits_sha256": "f89cb0c103401029a52a5b1bfcdbe1ff90f60d5341bd6cda8ca979b3fe863a11"}
+2026-12-15 12:24	started	{"dry_run": true, "limits_sha256": "b4c11efcec98eb0bb3a17728f0f370e1ede56f5464c9398d0686e9f17937e836"}
+2026-12-15 12:38	started	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 12:53	started	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 12:59	started	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 12:59	started	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 13:07	started	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 13:20	started	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 13:36	started	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 14:18	started	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 14:23	started	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 14:33	started	{"dry_run": false, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 14:38	started	{"dry_run": false, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 14:59	started	{"dry_run": false, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 15:06	started	{"dry_run": false, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 15:29	started	{"dry_run": false, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 16:44	started	{"dry_run": false, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+2026-12-15 18:44	started	{"dry_run": false, "limits_sha256": "c027a1a9392830fe241fe860b9be7d97eb560a253d7d10958ad192268823036a"}
+2026-12-15 19:52	started	{"dry_run": false, "limits_sha256": "e91665287f4b2300a241160c9dec3eaaacb119cd866baa9f070de92a17198e7b"}
+2026-12-15 20:35	started	{"dry_run": false, "limits_sha256": "645be364142406baa82baa4c33e51506f3565ff80213364688433969c38b34fc"}
+2026-12-15 20:53	started	{"dry_run": false, "limits_sha256": "d6d469a71af719ad64a343d34566299152d53ef19695e512daa684dee26473d0"}
+2026-12-15 21:09	started	{"dry_run": false, "limits_sha256": "d6d469a71af719ad64a343d34566299152d53ef19695e512daa684dee26473d0"}
+(32 row(s))
+
+$ sql: SELECT substr(received_at,1,10) d, mailbox, category, (firm_id IS NOT NULL) has_firm, (message_id IS NOT NULL) has_msg, COUNT(*) n FROM replies WHERE received_at >= '2026-12-09' GROUP BY 1,2,3,4,5 ORDER BY 1,2,3
+d	mailbox	category	has_firm	has_msg	n
+2026-12-15	sales@constfix.co.uk	autoack	1	1	5
+2026-12-15	sales@constfix.co.uk	bounce	1	1	3
+2026-12-15	sales@constfix.co.uk	certs	1	1	1
+2026-12-15	sales@constfix.co.uk	interested	1	1	1
+2026-12-15	sales@constfix.co.uk	ooo	1	1	1
+2026-12-15	sales@constfix.co.uk	stop	1	1	1
+(6 row(s))
+
+$ sql: SELECT r.id, substr(r.received_at,1,16) t, r.mailbox, r.from_domain fd, r.category, r.firm_id, r.message_id, substr(r.subject,1,70) subj, f.domain firm_dom, (SELECT m.id FROM messages m WHERE m.firm_id=r.firm_id AND m.channel='form' ORDER BY m.id DESC LIMIT 1) form_mid, (SELECT m.proof_level FROM messages m WHERE m.firm_id=r.firm_id AND m.channel='form' ORDER BY m.id DESC LIMIT 1) form_lvl FROM replies r LEFT JOIN firms f ON f.id=r.firm_id WHERE r.received_at >= '2026-12-14' ORDER BY r.id LIMIT 120
+id	t	mailbox	fd	category	firm_id	message_id	subj	firm_dom	form_mid	form_lvl
+1	2026-12-15 14:57	sales@constfix.co.uk	estama.co.uk	ooo	1281	50	Automatic reply: [Newsletter] Repairs contractor for ESTAMA	estama.co.uk	None	None
+2	2026-12-15 14:57	sales@constfix.co.uk	googlemail.com	bounce	1431	54	Delivery Status Notification (Failure)	hobartsproperty.co.uk	None	None
+3	2026-12-15 14:57	sales@constfix.co.uk	googlemail.com	bounce	1356	59	Delivery Status Notification (Failure)	sajiproperty.com	None	None
+4	2026-12-15 14:57	sales@constfix.co.uk	newagelettings.co.uk	bounce	1502	69	Undeliverable: NEW AGE LETTINGS - repairs and maintenance cover	newagelettings.co.uk	None	None
+5	2026-12-15 15:37	sales@constfix.co.uk	courtneygreen.co.uk	stop	1392	42	FW: Repairs contractor for Courtney Green Block & Estate Management	courtneygreen.co.uk	None	None
+6	2026-12-15 16:07	sales@constfix.co.uk	stayzenpm.co.uk	interested	1641	94	Re: Contractor Services	stayzenpm.co.uk	94	None
+7	2026-12-15 16:57	sales@constfix.co.uk	my-webform.com	certs	1756	125	Submission Confirmation 	mostynmanagement.co.uk	125	email
+8	2026-12-15 16:57	sales@constfix.co.uk	houseofhavre.com	autoack	2034	131	We've received your message	houseofhavre.com	131	email
+9	2026-12-15 17:07	sales@constfix.co.uk	notify.oliverjamessurveyors.com	autoack	2096	142	Acknowledgement of your survey enquiry	oliverjamessurveyors.com	142	email
+10	2026-12-15 18:18	sales@constfix.co.uk	eccord.com	autoack	2092	141	Thank you for your contact request	eccord.com	141	email
+11	2026-12-15 18:58	sales@constfix.co.uk	panekpuglesi.co.uk	autoack	2534	172	Your Enquiry Has Been Received - Panek & Puglesi	panekpuglesi.co.uk	172	email
+12	2026-12-15 20:28	sales@constfix.co.uk	formstack.com	autoack	2740	212	We Have Received Your Contact Us Submission	royalparks.org.uk	212	email
+(12 row(s))
+
+$ sql: SELECT key, substr(value,1,60) v FROM kv WHERE (key LIKE '%imap%' OR key LIKE '%sync%' OR key LIKE 'job_last:%' OR key LIKE '%uidnext%' OR key LIKE '%last_uid%' OR key LIKE 'paused%') AND key NOT LIKE '%token%' AND key NOT LIKE '%secret%' AND key NOT LIKE '%pass%' AND key NOT LIKE '%key:%' ORDER BY key LIMIT 120
+key	v
+imap_uid:sales@constfix.co.uk	{"v": "1", "last": 1863}
+job_last:awards	2026-12-15T20:16:30.791011+00:00
+job_last:backup	2026-12-15T10:34:59.005945+00:00
+job_last:bulk_load	2026-12-15T21:20:35.611390+00:00
+job_last:check	2026-12-15T21:19:29.721355+00:00
+job_last:deliverability	2026-12-15T13:20:28.909350+00:00
+job_last:discovery	2026-12-15T21:21:06.778137+00:00
+job_last:doc_expiry	2026-12-15T14:59:35.727575+00:00
+job_last:forms	2026-12-15T21:17:35.704875+00:00
+job_last:forms_2	2026-12-15T21:18:03.156318+00:00
+job_last:health	2026-12-15T10:33:29.676774+00:00
+job_last:hygiene	2026-12-15T13:36:52.289361+00:00
+job_last:member_lists	2026-12-15T20:51:49.779695+00:00
+job_last:new_companies	2026-12-15T20:16:30.343430+00:00
+job_last:ops	2026-12-15T14:18:19.848560+00:00
+job_last:placement	2026-12-15T17:54:01.597696+00:00
+job_last:portal_users	2026-12-15T21:20:35.611771+00:00
+job_last:portals	2026-12-15T14:18:21.544523+00:00
+job_last:prospects	2026-12-15T17:23:29.521061+00:00
+job_last:ray_sync	2026-12-15T20:19:09.459396+00:00
+job_last:recheck	2026-12-15T21:01:35.980573+00:00
+job_last:registrations_networks	2026-12-15T20:51:42.310932+00:00
+job_last:replies	2026-12-15T21:19:37.120106+00:00
+job_last:report	2026-12-15T18:00:02.466054+00:00
+job_last:send	2026-12-15T17:30:29.806195+00:00
+job_last:supply	2026-12-15T21:09:06.338760+00:00
+job_last:tenders	2026-12-15T10:33:29.678163+00:00
+job_last:variants	2026-12-15T20:35:59.602744+00:00
+job_last:warm	2026-12-15T17:19:29.493713+00:00
+ray_inbox:last_uid	12483
+ray_sync:last_uid	2246
+ray_sync:ok_at	2026-12-15T20:19:10.078804+00:00
+ray_sync:uidvalidity	5
+(33 row(s))
+
+$ sql: SELECT m.id, substr(m.sent_at,6,11) t, m.proof_level, substr(m.proof_text,1,110) pt, substr(m.proof_net,1,90) net FROM messages m WHERE m.channel='form' AND m.status='sent' AND m.sent_at >= '2026-12-14' ORDER BY m.id LIMIT 200
+id	t	proof_level	pt	net
+28	12-15 14:34	None	None	None
+30	12-15 14:36	None	None	None
+31	12-15 14:37	None	None	None
+38	12-15 14:40	None	None	None
+39	12-15 14:41	None	None	None
+41	12-15 14:42	None	None	None
+48	12-15 14:46	None	None	None
+49	12-15 14:47	None	None	None
+53	12-15 14:49	None	None	None
+62	12-15 14:50	None	None	None
+63	12-15 14:51	None	None	None
+68	12-15 14:53	None	None	None
+72	12-15 14:55	None	None	None
+73	12-15 14:56	None	None	None
+76	12-15 14:58	None	None	None
+78	12-15 14:59	None	None	None
+82	12-15 15:06	None	None	None
+84	12-15 15:07	None	None	None
+87	12-15 15:12	None	None	None
+88	12-15 15:13	None	None	None
+89	12-15 15:15	None	None	None
+91	12-15 15:16	None	None	None
+92	12-15 15:17	None	None	None
+93	12-15 15:19	None	None	None
+94	12-15 15:20	None	None	None
+96	12-15 15:23	None	None	None
+98	12-15 15:31	None	None	None
+99	12-15 15:32	None	None	None
+101	12-15 15:36	None	None	None
+103	12-15 15:50	None	None	None
+104	12-15 15:52	None	None	None
+108	12-15 15:58	None	None	None
+109	12-15 15:59	None	None	None
+110	12-15 16:01	None	None	None
+111	12-15 16:02	None	None	None
+113	12-15 16:11	None	None	None
+117	12-15 16:32	None	None	None
+118	12-15 16:34	None	None	None
+119	12-15 16:36	None	None	None
+120	12-15 16:37	None	None	None
+121	12-15 16:40	None	None	None
+123	12-15 16:46	page	The form was submitted successfully. Thank you.	the page took the form (HTTP 200)
+125	12-15 16:49	email	Form submitted successfully. A confirmation email was sent to sales@constfix.co.	email: my-webform.com 'Submission Confirmation'; Ninja Forms: accepted
+126	12-15 16:51	server	Message successfully sent. We will get back to you as soon as possible.	WordPress form: success
+127	12-15 16:52	page	Thank you	the site took the form (HTTP 200)
+128	12-15 16:53	server	Thanks for contacting us! We will be in touch with you shortly.	WPForms: success
+129	12-15 16:55	server	Message sent	server said OK (HTTP 200)
+131	12-15 16:56	email	Thank You	email: houseofhavre.com 'We ve received your message'; Fluent Forms: HTTP 200
+137	12-15 17:00	server	Thank you — your enquiry has been sent. We'll be in touch shortly.	Formspree: accepted (HTTP 200)
+140	12-15 17:02	unconfirmed	None	None
+141	12-15 17:03	email	Thank you. We will be in touch shortly.	email: eccord.com 'Thank you for your contact request'; server said OK (HTTP 200)
+142	12-15 17:06	email	Thank you. Your enquiry is on its way to Oliver James Chartered Surveyors.	email: notify.oliverjamessurveyors.com 'Acknowledgement of your survey enquiry'; 
+144	12-15 17:09	server	Your submission was successful.	Elementor: success
+146	12-15 17:11	page	We’ll be in touch as soon as possible.	the site took the form (HTTP 200)
+150	12-15 17:22	page	Online enquiries are not available yet. No message has been sent. Please use the email link.	None
+151	12-15 17:29	page	Thank you — we have your details.	the site took the form (HTTP 200)
+153	12-15 18:44	page	Your message has been successfully sent	WordPress form: HTTP 200
+157	12-15 18:46	page	Your request has been sent and will be processed shortly.	the page took the form (HTTP 200)
+164	12-15 18:49	server	Message Sent!	server said OK (HTTP 200)
+165	12-15 18:50	page	Your request has been sent and will be processed shortly.	the page took the form (HTTP 200)
+166	12-15 18:51	server	Thank you for your message! We'll be in touch soon.	server said OK (HTTP 200)
+168	12-15 18:53	page	Thank You!	Jotform: HTTP 200
+170	12-15 18:53	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent
+171	12-15 18:54	server	Thank you for your message. We will get in touch with you shortly	Fluent Forms: success
+172	12-15 18:55	email	Thank you for your message. We will get in touch with you shortly	email: panekpuglesi.co.uk 'Your Enquiry Has Been Received - Panek & Puglesi'; Fluent Forms
+175	12-15 18:57	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent
+177	12-15 18:58	server	Thank you, your message has been sent. We will get back to you as soon as possible.	WordPress form: success
+179	12-15 18:59	page	Thank you for your enquiry. Our team will be in touch shortly.	the page took the form (HTTP 302 → /contact)
+180	12-15 19:00	server	Your submission was successful.	Elementor: success
+181	12-15 19:01	page	Thank You	the page took the form (HTTP 302 → /thank-you/)
+185	12-15 19:04	page	Thank you, Ray! Your message has been sent. We'll get back to you soon.	the site took the form (HTTP 200)
+186	12-15 19:05	page	Contact Us Fill out the form below and our team will respond within 24 hours. You can also call us on 01932 54	the page took the form (HTTP 303 → /contact-us)
+188	12-15 19:06	page	Thank you for contacting us. We will get back to you in 24 hours.	None
+189	12-15 19:07	server	Your message was sent successfully. Thanks.	Contact Form 7: mail_sent
+191	12-15 19:09	server	Enquiry received — thank you.	server said OK (HTTP 200)
+192	12-15 19:10	page	Thank you. We have your enquiry.	the page took the form (HTTP 200)
+193	12-15 19:10	server	Thank you for your message! We'll get back to you soon.	Formspree: accepted (HTTP 200)
+194	12-15 19:13	unconfirmed	None	None
+195	12-15 19:18	unconfirmed	None	the page took the form (HTTP 200)
+197	12-15 19:30	server	Thank you! Your request has been submitted successfully.	server said OK (HTTP 200)
+198	12-15 19:32	page	Thank you.	None
+199	12-15 19:38	page	Thank you	None
+200	12-15 19:50	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent
+202	12-15 19:54	page	Your enquiry has been received by HAWA Lettings. Reference: FE043896	the site took the form (HTTP 201)
+204	12-15 19:55	page	Your request has been sent and will be processed shortly.	the page took the form (HTTP 200)
+206	12-15 19:58	server	Your submission was successful.	Elementor: success
+208	12-15 20:18	server	Thank you for getting in touch. We will respond within one business day.	server said OK (HTTP 200)
+209	12-15 20:20	unconfirmed	None	the site took the form (HTTP 204)
+210	12-15 20:21	page	Thank You!	the page took the form (HTTP 200)
+212	12-15 20:22	email	Thank you	email: formstack.com 'We Have Received Your Contact Us Submission'; the page took the form
+213	12-15 20:43	server	Your submission was successful.	Elementor: success
+214	12-15 20:44	server	Thank you Your request has been submitted One of our team will be in touch to di	the page took the form (HTTP 200)
+215	12-15 20:45	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent
+216	12-15 20:44	page	THANK YOU FOR YOUR MESSAGE. IT HAS BEEN SENT. ×	WordPress form: HTTP 200
+217	12-15 20:46	page	Thanks for getting in touch — we'll reply as soon as we can.	the site took the form (HTTP 200)
+219	12-15 20:47	page	Thank you for your message	None
+221	12-15 20:54	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent
+222	12-15 20:54	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent
+223	12-15 21:11	page	Your request has been sent and will be processed shortly.	the page took the form (HTTP 200)
+224	12-15 21:12	server	Your submission was successful.	Elementor: success
+225	12-15 21:13	server	Thanks for contacting us! We will get in touch with you shortly.	the page took the form (HTTP 200)
+226	12-15 21:14	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent
+227	12-15 21:14	server	Thanks for contacting us! We will be in touch with you shortly.	the page took the form (HTTP 200)
+228	12-15 21:15	unconfirmed	None	WordPress form: HTTP 200
+229	12-15 21:15	server	Thanks for contacting us! We will get in touch with you shortly.	the page took the form (HTTP 200)
+230	12-15 21:15	server	Your message was sent successfully. Thanks.	Contact Form 7: mail_sent
+231	12-15 21:16	server	Thanks for contacting us! We will be in touch with you shortly.	the page took the form (HTTP 200)
+233	12-15 21:17	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent
+235	12-15 21:17	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent
+236	12-15 21:18	server	Thanks for contacting us! We will be in touch with you shortly.	WPForms: success
+237	12-15 21:18	unconfirmed	None	None
+238	12-15 21:19	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent
+239	12-15 21:20	server	Thank you for your message. It has been sent.	Contact Form 7: mail_sent
+240	12-15 21:20	server	Your submission was successful.	Elementor: success
+241	12-15 21:21	page	Thank You!	the page took the form (HTTP 200)
+242	12-15 21:21	page	None	WPForms: HTTP 200
+(116 row(s))
+
+$ logs leadbot --since 48h --tail 3000 --grep Traceback|ERROR|Error|failed|Exception|database is locked|timed out
+leadbot-1  | 2026-12-15 21:19:22,810 WARNING leadbot.forms: form for firm 2297 failed: time limit hit (site hung)
