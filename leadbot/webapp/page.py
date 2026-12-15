@@ -52,7 +52,7 @@ svg text{fill:var(--hint);font-size:9px}
 
 JS = r"""
 const tg = window.Telegram && window.Telegram.WebApp;
-const TABS = [["today","Today"],["leads","Leads"],["spam","Spam check"],["results","Success"],["pipeline","Pipeline"],
+const TABS = [["today","Today"],["leads","Leads"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
               ["rotation","Rotation"],["costs","Costs"]];
 let D = null, tab = "today", win = "7d";
 const $ = s => document.querySelector(s);
@@ -127,13 +127,48 @@ function vLeads() {
   return card("Latest replies", rep) + card(`Waiting for you${cnt ? " (" + cnt + ")" : ""}`, q);
 }
 
+function placementChart(days) {
+  if (!days || !days.length) return "";
+  const W = 320, H = 70, pad = 4, n = days.length, bw = (W - pad) / n - 4;
+  const max = Math.max(2, ...days.map(d => d.inbox + d.spam + d.other));
+  let s = `<svg viewBox="0 0 ${W} ${H + 14}" width="100%" role="img" aria-label="Spam checks per day">`;
+  days.forEach((d, i) => {
+    const x = pad + i * ((W - pad) / n); let y = H;
+    for (const [k, col] of [["inbox", "var(--good)"], ["spam", "var(--bad)"], ["other", "#999"]]) {
+      const h = H * d[k] / max; y -= h;
+      if (h > 0) s += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="2" style="fill:${col}"><title>${esc(d.day)}: ${d[k]} ${k}</title></rect>`;
+    }
+    if (i % 2 === 0) s += `<text x="${x + bw / 2}" y="${H + 11}" text-anchor="middle">${esc(d.dow)}</text>`;
+  });
+  return s + "</svg>";
+}
+
+function vDeliv() {
+  const V = D.deliverability; if (!V || V.error) return card("Deliverability", `<span class="err">${esc(V && V.error)}</span>`);
+  const mark = {ok: "✅", warn: "⚠️", bad: "❌", unknown: "❔"};
+  let inner = "";
+  if (!V.checked) inner = `<div class="sub">The daily DNS check runs at 07:15. No result yet.</div>`;
+  else {
+    inner = `<div class="sub" style="margin-bottom:6px">${esc(V.domain)} · checked ${esc(V.checked)}</div>`;
+    inner += (V.checks || []).map(c => `<div class="row"><span>${mark[c.status] || "❔"} ${esc(c.name)}</span><span style="font-weight:400">${esc(c.note)}</span></div>`).join("");
+    const groups = {};
+    (V.blocklists || []).forEach(b => { (groups[b.target] = groups[b.target] || []).push(b); });
+    inner += Object.entries(groups).map(([t, bs]) => `<div class="row"><span>Blocklists: ${esc(t)}</span><span>${bs.map(b =>
+      `<span class="pill ${b.result === "clean" ? "inbox" : b.result === "listed" ? "spam" : "pending"}" title="${esc(b.name)}">${esc(b.name)}: ${esc(b.result)}</span>`).join(" ")}</span></div>`).join("");
+    const fixes = (V.problems || []).filter(p => p.fix).map(p => `<div class="lead"><b>${esc(p.text)}</b><p>Fix: ${esc(p.fix)}</p></div>`).join("");
+    if (fixes) inner += `<div style="margin-top:8px">${fixes}</div>`;
+  }
+  inner += `<div style="margin-top:10px" class="sub">Spam checks, last 14 days: ${V.inbox_14d} inbox · ${V.spam_14d} spam</div>` + placementChart(V.days);
+  return card("Deliverability", inner);
+}
+
 function vSpam() {
-  const S = D.spam; if (!S || S.error) return card("Spam check", `<span class="err">${esc(S && S.error)}</span>`);
-  let h = (S.mailboxes || []).map(m => card(m.mailbox,
+  const S = D.spam; if (!S || S.error) return vDeliv() + card("Spam check", `<span class="err">${esc(S && S.error)}</span>`);
+  let h = vDeliv() + (S.mailboxes || []).map(m => card(m.mailbox,
       `<div style="margin-bottom:6px">Last test: <span class="pill ${esc(m.last_result)}">${esc(m.last_result)}</span> <span class="sub">${esc(m.last_at)}</span></div>
        ${row("Landed in inbox (14 days)", m.inbox)}${row("Landed in spam", m.spam)}${row("Missing", m.missing)}
        ${row("Sending", m.state === "active" ? "on" : m.state + (m.state_reason ? " – " + m.state_reason : ""))}`)).join("");
-  if (!h) h = card("Spam check", `<div class="sub">No spam-check tests yet. Send /spamcheck in the chat.</div>`);
+  if (!(S.mailboxes || []).length) h += card("Spam check", `<div class="sub">No spam-check tests yet. Send /spamcheck in the chat.</div>`);
   const t = (S.tests || []).map(x => `<tr><td>${esc(x.sent)}</td><td>${esc(x.seed)}</td><td><span class="pill ${esc(x.result)}">${esc(x.result)}</span></td></tr>`).join("");
   return h + (t ? card("Latest tests", `<table><tr><th>Sent</th><th>Test inbox</th><th>Result</th></tr>${t}</table>`) : "");
 }
