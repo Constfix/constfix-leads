@@ -1,0 +1,111 @@
+"""Brave Search API: main web search (never scrape Google/Bing result pages).
+
+$5 monthly credit (~1,000 queries) then $5 / 1,000: every request checks ctx.budget.can_spend('brave') first and
+records one unit after a successful response.
+"""
+from __future__ import annotations
+
+import re
+
+import httpx
+
+from ..db import norm_domain
+from . import keywords
+from .store import Store, homepage, main_label, name_tokens, site_blocked
+
+API = "https://api.search.brave.com/res/v1/web/search"
+GENERIC = {"property", "properties", "management", "managing", "estates", "estate", "lettings", "letting",
+           "services", "residential", "london", "block", "agents", "agent", "homes", "solutions", "uk"}
+
+
+def search(ctx, store: Store, q: str, note: str = "search") -> list[dict] | None:
+    """Web results for q, or None when Brave can't be used now (no key, budget, run cap, error)."""
+    key = ctx.settings.brave_key
+    if not key or store.halt or not ctx.budget.can_spend("brave") or not store.take("brave"):
+        return None
+    try:
+        r = ctx.fetcher.client.get(API, params={"q": q, "country": "GB", "count": 20},
+                                   headers={"X-Subscription-Token": key, "Accept": "application/json"})
+    except httpx.HTTPError as e:
+        ctx.db.log_event("source_error", source="brave", data={"error": type(e).__name__})
+        return []
+    if r.status_code != 200:
+        if r.status_code in (401, 402, 403, 429):
+            store.dead.add("brave")
+        ctx.db.log_event("source_error", source="brave", data={"status": r.status_code})
+        return None if "brave" in store.dead else []
+    ctx.budget.record("brave", 1, note=note)
+    return (r.json().get("web") or {}).get("results") or []
+
+
+def title_name(title: str, query: str, domain: str) -> str:
+    """Placeholder firm name from a result title: the part with fewest query words."""
+    parts = [p.strip() for p in re.split(r"\s+[|\-–—:]\s+", title or "") if p.strip()]
+    qt = set(name_tokens(query))
+    if not parts:
+        return main_label(domain)
+    return min(parts, key=lambda p: (len(set(name_tokens(p)) & qt), len(p)))[:120]
+
+
+def portal_hits(ctx, results: list[dict], query: str) -> int:
+    """'portals' keywords: list supplier/contractor registration pages for Ray (never sign up)."""
+    n = 0
+    for res in results[:8]:
+        title, url = res.get("title") or "", res.get("url") or ""
+        if not re.search(r"(?i)supplier|contractor|procurement|tender", title + " " + (res.get("description") or "")):
+            continue
+        if ctx.db.one("SELECT 1 FROM ray_queue WHERE kind='portal' AND (url=? OR title=?)", (url, title)):
+            continue
+        ctx.db.queue_for_ray("portal", title[:200], f"Found by web search '{query}'. Supplier/approved-contractor "
+                             "page for Ray to review; the bot never signs up or accepts terms.", url)
+        n += 1
+    return n
+
+
+def discover(ctx, store: Store, max_new: int) -> list[int]:
+    ids: list[int] = []
+    for kw in keywords.pick(ctx, "brave", store.caps["brave"]):
+        if len(ids) >= max_new:
+            break
+        results = search(ctx, store, kw["query"])
+        if results is None:
+            break
+        if kw["segment"] == "portals":
+            portal_hits(ctx, results, kw["query"])
+            keywords.mark_run(ctx, kw["id"], 0)
+            continue
+        new = 0
+        for res in results:
+            url = res.get("url") or ""
+            domain = norm_domain(url)
+            if len(ids) >= max_new or site_blocked(domain):
+                continue
+            fid = store.add(name=title_name(res.get("title", ""), kw["query"], domain), website=homepage(url) or "",
+                            source="brave", keyword=kw["query"], segment=kw["segment"],
+                            firm_type=keywords.firm_type_of(kw["query"], kw["area"]), area=kw["area"],
+                            name_placeholder=True)
+            if fid:
+                ids.append(fid)
+                new += 1
+        keywords.mark_run(ctx, kw["id"], new)
+    return ids
+
+
+def find_website(ctx, store: Store, name: str, town: str | None) -> str | None:
+    """Website of a named firm (e.g. from Companies House): search '<name> <town>' and accept a result only if
+    its domain or title clearly carries the firm's distinctive name words."""
+    clean = re.sub(r"(?i)\b(limited|ltd|llp|plc)\b\.?", "", name).strip(" ,.")
+    distinct = [t for t in name_tokens(clean) if t not in GENERIC and len(t) >= 3]
+    if not distinct:
+        return None
+    results = search(ctx, store, f"{clean.title()} {town or ''}".strip(), note="website_lookup")
+    for res in results or []:
+        url = res.get("url") or ""
+        domain = norm_domain(url)
+        if site_blocked(domain):
+            continue
+        label = main_label(domain).replace("-", "")
+        title_toks = set(name_tokens(res.get("title") or ""))
+        if distinct[0] in label or all(t in title_toks for t in distinct):
+            return homepage(url)
+    return None

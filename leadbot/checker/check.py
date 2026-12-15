@@ -1,0 +1,309 @@
+"""check_firm: crawl the firm's own site, confirm it is a corporate body (PECR), fit, area, one quoted fact,
+published contacts (MX + MillionVerifier), contact form, channel and score."""
+from __future__ import annotations
+
+import json
+import re
+
+from ..db import norm_domain
+from . import apis, rules
+from .site import crawl
+
+NOT_CORPORATE = "not confirmed corporate (PECR)"
+
+
+class Reject(Exception):
+    pass
+
+
+def check_firm(ctx, firm_id: int) -> str:
+    db = ctx.db
+    firm = db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
+    if firm is None:
+        raise ValueError(f"no firm {firm_id}")
+    if ctx.paused or firm["status"] in ("dnc", "contacted", "replied"):
+        return firm["status"]
+    db.execute("UPDATE firms SET status='checking', updated_at=datetime('now') WHERE id=?", (firm_id,))
+    ev: dict = {}
+    try:
+        upd = _check(ctx, firm, ev)
+    except Reject as r:
+        reason = str(r)
+    except Exception as e:     # never leave a firm half-checked; a retry can run later
+        reason = f"checker error ({type(e).__name__}), retry later"
+    else:
+        cols = ", ".join(f"{k}=?" for k in upd)
+        db.execute(f"UPDATE firms SET {cols}, status='verified', reject_reason=NULL, checked_at=datetime('now'), "
+                   f"updated_at=datetime('now') WHERE id=?", (*upd.values(), firm_id))
+        db.log_event("verified", firm_id, "checker", {**ev, "channel": upd["channel"], "score": upd["score"]})
+        return "verified"
+    db.execute("UPDATE firms SET status='rejected', reject_reason=?, checked_at=datetime('now'), "
+               "updated_at=datetime('now') WHERE id=?", (reason, firm_id))
+    db.log_event("rejected", firm_id, "checker", {**ev, "reason": reason})
+    return "rejected"
+
+
+def _check(ctx, firm, ev: dict) -> dict:
+    db = ctx.db
+    domain = firm["domain"] or norm_domain(firm["website"])
+    if not domain:
+        raise Reject("no website")
+    hit = rules.suppressed_domain(db, domain, firm["website"])
+    if hit:
+        raise Reject(f"suppressed domain {hit} (exclude/DNC list)")
+    hit = rules.suppressed_name(db, firm["name"])
+    if hit:
+        raise Reject(f"suppressed name '{hit}' (exclude/DNC/client list)")
+    if domain.endswith(".gov.uk") or firm["segment"] == "portals":
+        _portal(ctx, firm)
+
+    site = crawl(ctx.fetcher, firm["website"], domain)
+    ev["pages"] = [p.url for p in site.pages]
+    if not site.pages:
+        raise Reject(f"site unreachable or blocks bots ({site.error})")
+    hit = rules.suppressed_domain(db, *site.domains)
+    if hit:
+        raise Reject(f"suppressed domain {hit} (site redirects there)")
+    ev["phones"] = sorted(site.phones)
+    for p in site.phones:
+        if rules.suppressed_phone(db, p):
+            raise Reject("phone number on do-not-contact / already-messaged list")
+    text = site.text
+
+    # ---- fit: group-owned / chain, segment, competitor, area
+    g = rules.group_or_chain(text)
+    if g:
+        raise Reject(g)
+    segment, firm_type, seg_score, comp = rules.classify(site.strong, text)
+    if segment is None and getattr(ctx.llm, "available", False):
+        segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp)
+    segment = firm["segment"] or segment
+    firm_type = firm["firm_type"] or firm_type
+    ev.update(segment=segment, segment_score=seg_score, competitor_score=comp)
+    if segment is None:
+        raise Reject("no target segment fit")
+    if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER:
+        raise Reject("repair contractor that competes with us")
+    if rules.large_landlord(text) and segment == "core":
+        _portal(ctx, firm)
+    places = (ctx.tunables.get("areas", "boroughs", default=[]) or []) + (ctx.tunables.get("areas", "towns", default=[]) or [])
+    postcodes = list(site.postcodes) + ([firm["postcode"]] if firm["postcode"] else [])
+    closeness, best_pc, place = rules.best_area(postcodes, places, site.strong + " " + text)
+    ev.update(postcodes=postcodes[:10], closeness=closeness)
+    if closeness == 0.0:
+        raise Reject("outside area (London and the towns within about an hour of it)" if postcodes else "area unknown")
+
+    # ---- corporate (PECR)
+    corp = _corporate(ctx, firm, site, domain)
+    ev["corporate_evidence"] = corp.pop("evidence")
+    hit = rules.suppressed_name(db, corp.pop("ch_name", None))
+    if hit:
+        raise Reject(f"registered name matches suppressed '{hit}'")
+
+    # ---- the personal fact
+    fact = _fact(ctx, firm["name"], site, places)
+    if fact is None:
+        raise Reject("no verifiable fact")
+
+    # ---- contacts + form + channel
+    contacts = _contacts(ctx, firm["id"], site, domain)
+    form_url, notes = _form(ctx, firm["id"], site)
+    sendable = [c for c in contacts if contact_sendable(ctx, c)]
+    form_ok = bool(form_url and notes.get("has_form", True)) and not any(
+        notes.get(k) for k in ("no_solicitation", "resident_repair_form", "careers"))
+    channel = "email" if sendable else "form" if form_ok else "none"
+    seg_cfg = ctx.tunables.get("segments", segment, default={}) or {}
+    evidence = min(1.0, 0.6 + (0.2 if corp["strong"] else 0) + (0.1 if any(not c["is_generic"] for c in sendable) else 0)
+                   + (0.1 if any(c["verify_status"] == "good" for c in sendable) else 0))
+    return {
+        "segment": segment, "firm_type": firm_type, "area": firm["area"] or place or (best_pc or "").split(" ")[0] or None,
+        "postcode": firm["postcode"] or best_pc, "company_no": corp["company_no"], "company_type": corp["company_type"],
+        "company_status": corp["company_status"], "is_corporate": 1,
+        "score": round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence, 3),
+        "angle": seg_cfg.get("angle"), "fact_text": fact[0], "fact_quote": fact[1], "fact_url": fact[2],
+        "form_url": form_url, "form_notes": json.dumps(notes) if form_url else None, "channel": channel,
+    }
+
+
+def _portal(ctx, firm) -> None:
+    ctx.db.queue_for_ray("portal", f"Supplier portal / tenders only: {firm['name']}",
+                         "Council or large housing association: register via their supplier portal (Ray only).",
+                         firm["website"], firm["id"])
+    raise Reject("council / large housing association: supplier portal only, listed for Ray")
+
+
+def _llm_segment(ctx, name, site, comp):
+    segs = ctx.tunables.get("segments", default={}) or {}
+    try:
+        d = ctx.llm.json(
+            "Classify a UK firm for a London repairs contractor's outreach. Segments and their firm types: "
+            + json.dumps({k: v.get("types", []) for k, v in segs.items()})
+            + '. Return {"segment": "<segment key or none>", "firm_type": "<short>", "repair_contractor": true|false}.',
+            f"Firm: {name}\nHome page: {site.strong}\n\n{site.text[:4000]}", max_tokens=150, purpose="checker:segment")
+    except Exception:
+        return None, None, comp
+    seg = d.get("segment") if d.get("segment") in segs else None
+    return seg, (d.get("firm_type") or None) if seg else None, comp + (10 if d.get("repair_contractor") else 0)
+
+
+# ---------------------------------------------------------------- corporate check
+def _corporate(ctx, firm, site, domain: str) -> dict:
+    out = {"company_no": None, "company_type": None, "company_status": None, "strong": True}
+    text = site.text
+    if apis.is_public_body(domain):
+        return {**out, "company_type": "public-body", "company_status": "active",
+                "evidence": f"public body domain ({domain})"}
+    if re.search(r"\bsole trader\b|\b(?:is|are) an? (?:ordinary )?partnership\b", text, re.I):
+        raise Reject("sole trader / ordinary partnership (PECR)")
+    st = site.statements
+    stated = None
+    if "society" in st:
+        stated = ("registered-society", st["society"])
+    elif "cio" in st:
+        stated = ("charitable-incorporated-organisation", st["cio"])
+    elif "charter" in st:
+        stated = ("royal-charter", st["charter"])
+    has_key = bool(ctx.settings.companies_house_key)
+    if site.company_numbers and has_key:
+        for no, quote, url in site.company_numbers:
+            try:
+                rec = apis.ch_profile(ctx, no)
+            except apis.APIError as e:
+                raise Reject(f"{NOT_CORPORATE}: {e}, retry later")
+            if apis.is_corporate_record(rec):
+                return {**out, "company_no": rec["number"] or no, "company_type": rec["type"], "company_status": "active",
+                        "evidence": {"quote": quote, "url": url, "companies_house": rec["name"]}, "ch_name": rec["name"]}
+        if not stated:
+            raise Reject(f"{NOT_CORPORATE}: company number on site is not an active Companies House record")
+    if stated:
+        quote, url = stated[1]
+        return {**out, "company_type": stated[0], "company_status": "active", "evidence": {"quote": quote, "url": url}}
+    if site.company_numbers and "charity" in st:   # charitable company, no CH key to confirm the number
+        no, quote, url = site.company_numbers[0]
+        return {**out, "company_no": no, "company_type": "charitable-company", "company_status": "active",
+                "evidence": {"quote": quote + " | " + st["charity"][0], "url": url}}
+    if not has_key:
+        raise Reject(f"{NOT_CORPORATE}: no Companies House key")
+    # no number on the site: exact name match, plus 'Name Ltd' on the site or the registered postcode on the site
+    try:
+        recs = [r for r in apis.ch_search(ctx, firm["name"]) if apis.is_corporate_record(r)
+                and rules.norm_name(r["name"]) == rules.norm_name(firm["name"])]
+    except apis.APIError as e:
+        raise Reject(f"{NOT_CORPORATE}: {e}, retry later")
+    low, flat = text.lower(), text.replace(" ", "").upper()
+    core = r"\W+".join(re.escape(w) for w in rules.norm_name(firm["name"]).split())
+    named = bool(core) and re.search(core + r"\W*(?:ltd|limited|llp|plc)\b", low)
+    good = [r for r in recs if named or (r["postcode"] and r["postcode"].replace(" ", "") in flat)]
+    if len(good) != 1:
+        raise Reject(NOT_CORPORATE + (": several Companies House matches" if len(good) > 1 else ""))
+    r = good[0]
+    return {**out, "company_no": r["number"], "company_type": r["type"], "company_status": "active", "strong": False,
+            "evidence": {"companies_house": r["name"], "match": "name + suffix on site" if named else "name + postcode"},
+            "ch_name": r["name"]}
+
+
+# ---------------------------------------------------------------- fact
+def _verify_quote(site, quote: str, url: str | None):
+    q = rules.ws(quote)
+    if len(q.split()) < 5:
+        return None
+    pages = sorted(site.pages, key=lambda p: p.url != url)
+    return next((p.url for p in pages if q in p.text), None)
+
+
+def _fact(ctx, name: str, site, places) -> tuple[str, str, str] | None:
+    if getattr(ctx.llm, "available", False):
+        try:
+            pages = "\n\n".join(f"PAGE {p.url}\n{p.text[:3000]}" for p in site.pages[:4])
+            d = ctx.llm.json(
+                "Pick ONE true, specific fact about this UK firm from its own website text (e.g. number of blocks or "
+                "homes, years trading, areas covered, a named development) to open a short sales email. Use only the "
+                'text given. Return {"fact_text": "<max 25 words, our words, addressing the firm as you/your>", '
+                '"quote": "<one sentence copied character for character from the text that proves it>", '
+                '"url": "<the PAGE url of the quote>"}. No prices, no people\'s personal details.',
+                f"Firm: {name}\n\n{pages}", max_tokens=300, purpose="checker:fact")
+            url = _verify_quote(site, d.get("quote", ""), d.get("url"))
+            ft = rules.ws(d.get("fact_text", ""))
+            if url and 0 < len(ft.split()) <= 30:
+                return ft, rules.ws(d["quote"]), url
+        except Exception:
+            pass
+    picked = rules.pick_fact(site.pages, places)
+    if picked and _verify_quote(site, picked[0], picked[1]):
+        return rules.our_words(picked[0]), rules.ws(picked[0]), picked[1]
+    return None
+
+
+# ---------------------------------------------------------------- contacts
+def contact_sendable(ctx, c) -> bool:
+    """Per limits email.verification: good; catch_all only if published on own site; unverified only in dry run."""
+    if c["dead"] or c["mx_ok"] != 1 or not c["source_url"]:
+        return False
+    if ctx.db.is_suppressed("email", c["email"]) or rules.suppressed_domain(ctx.db, c["email"].split("@")[1]):
+        return False
+    v = c["verify_status"]
+    ver = ctx.limits.get("email", "verification", default={}) or {}
+    if v in (ver.get("send") or ("good",)):
+        return True
+    if v in (ver.get("send_if_published_on_own_site") or ()) and c["published_on_own_site"]:
+        return True
+    return v is None and ctx.dry_run
+
+
+def _store(db, firm_id, email, url, kind, own, first_name=None, role=None) -> None:
+    row = db.one("SELECT firm_id FROM contacts WHERE email=?", (email,))
+    if row is None:
+        db.insert("INSERT INTO contacts(firm_id, email, first_name, role, is_generic, source_url, source_kind, "
+                  "published_on_own_site) VALUES (?,?,?,?,?,?,?,?)",
+                  (firm_id, email, first_name, role, int(rules.is_generic(email)), url, kind, int(own)))
+
+
+def _contacts(ctx, firm_id: int, site, domain: str) -> list:
+    db = ctx.db
+    found = {e: u for e, u in site.emails.items() if rules.email_class(e, site.domains)}
+    own = {e: u for e, u in found.items() if rules.email_class(e, site.domains) == "own"}
+    for e, u in (own or found).items():       # firm-domain addresses preferred; free-mail only if none
+        if not db.is_suppressed("email", e) and not rules.suppressed_domain(db, e.split("@")[1]):
+            _store(db, firm_id, e, u, "own_site", True, rules.first_name_for(e, site.text))
+    if not found:
+        for h in apis.hunter_published(ctx, domain):
+            if db.is_suppressed("email", h["email"]) or apis.mx_lookup(domain) is not True:
+                continue
+            if apis.mv_verify(ctx, h["email"]) == "good":
+                _store(db, firm_id, h["email"], h["source_url"], "hunter", h["own"], h.get("first_name"), h.get("role"))
+                db.execute("UPDATE contacts SET mx_ok=1, verify_status='good', verified_at=datetime('now') "
+                           "WHERE email=? AND firm_id=?", (h["email"], firm_id))
+    rows = db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0 ORDER BY is_generic, id", (firm_id,))
+    recheck = set(ctx.limits.get("email", "verification", "recheck_later", default=("unknown", "error")) or ())
+    checks = 0
+    for c in rows:
+        mx = c["mx_ok"]
+        if mx is None:
+            r = apis.mx_lookup(c["email"].split("@")[1])
+            mx = None if r is None else int(r)
+            db.execute("UPDATE contacts SET mx_ok=? WHERE id=?", (mx, c["id"]))
+        if mx == 1 and checks < 3 and (c["verify_status"] is None or c["verify_status"] in recheck):
+            v = apis.mv_verify(ctx, c["email"])
+            if v is not None:
+                checks += 1
+                db.execute("UPDATE contacts SET verify_status=?, verified_at=datetime('now') WHERE id=?", (v, c["id"]))
+    return db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0 ORDER BY is_generic, id", (firm_id,))
+
+
+# ---------------------------------------------------------------- form
+def _form(ctx, firm_id: int, site) -> tuple[str | None, dict]:
+    if not site.form_url:
+        return None, {}
+    ctx.db.execute("UPDATE firms SET form_url=? WHERE id=?", (site.form_url, firm_id))
+    notes = {**site.form_flags, "has_form": True, "inspected": False}
+    try:
+        from leadbot.forms import inspect_form     # Agent 5 (Playwright); optional
+    except ImportError:
+        return site.form_url, notes
+    try:
+        r = inspect_form(ctx, firm_id)
+        if isinstance(r, dict):
+            notes = {**r, "inspected": True}       # the browser's view wins (it is what will submit)
+    except Exception as e:
+        notes["inspect_error"] = type(e).__name__
+    return (notes.get("form_url") if notes.get("has_form") and notes.get("form_url") else site.form_url), notes

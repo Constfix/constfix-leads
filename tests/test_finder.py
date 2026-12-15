@@ -1,0 +1,317 @@
+"""Finder tests: keyword bank, filters/dedupe, Brave, Places, Companies House, directories, run_discovery.
+All HTTP goes through httpx.MockTransport injected into ctx.fetcher.client (no network)."""
+import hashlib
+import json
+
+import httpx
+
+from leadbot.finder import brave, companies_house, directories, keywords, places, run_discovery
+from leadbot.finder.store import Store, site_blocked
+
+
+def mock(ctx, handler):
+    ctx.fetcher.client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
+    ctx.fetcher.per_host_delay = 0
+
+
+def firm(ctx, domain):
+    return ctx.db.one("SELECT * FROM firms WHERE domain=?", (domain,))
+
+
+# ---------------- keyword bank ----------------
+def test_keyword_bank_seed_pick_stats_variants_retire(ctx):
+    assert keywords.seed(ctx) > 3000
+    assert keywords.seed(ctx) == 0                                    # unchanged seeds: no-op
+    db = ctx.db
+    for src in ("brave", "places"):
+        assert db.one("SELECT 1 FROM keywords WHERE query='managing agent SE1' AND source=?", (src,))
+    assert not db.one("SELECT 1 FROM keywords WHERE query='housing co-operative SE1'")
+    assert db.scalar("SELECT weight FROM keywords WHERE query='kitchen installer Croydon' AND source='brave'") == 0.3
+    assert db.scalar("SELECT COUNT(*) FROM keywords WHERE segment='portals' AND source='places'") == 0
+
+    picked = keywords.pick(ctx, "places", 10)
+    assert len({r["id"] for r in picked}) == 10
+    keywords.mark_run(ctx, picked[0]["id"], 3)
+    assert picked[0]["id"] not in {r["id"] for r in keywords.pick(ctx, "places", 5000)}   # cooldown
+
+    q = "block management company Croydon"
+    for i, status in enumerate(["verified", "contacted", "found"]):
+        db.execute("INSERT INTO firms(name, domain, source, keyword, status) VALUES (?,?,?,?,?)",
+                   (f"F{i}", f"f{i}.co.uk", "brave", q, status))
+    keywords.refresh_stats(ctx)
+    row = db.one("SELECT * FROM keywords WHERE query=? AND source='brave'", (q,))
+    assert (row["found"], row["verified"]) == (3, 2)
+    assert keywords.add_variants(ctx) >= 2
+    assert db.scalar("SELECT weight FROM keywords WHERE query='block managers Croydon' AND source='brave'") == 0.8
+
+    db.execute("UPDATE keywords SET runs=4 WHERE query IN ('managing agent SE2', ?)", (q,))
+    db.execute("INSERT INTO firms(name, domain, source, keyword, status) VALUES ('P','p.co.uk','places',"
+               "'managing agent SE2','found')")
+    keywords.retire(ctx)
+    retired = {(r["query"], r["source"]) for r in db.all("SELECT query, source FROM keywords WHERE retired=1")}
+    assert ("managing agent SE2", "brave") in retired         # 4 runs, nothing verified
+    assert ("managing agent SE2", "places") not in retired    # a firm still waits for the checker
+    assert (q, "brave") not in retired                        # has verified firms
+
+
+# ---------------- filters and dedupe ----------------
+def test_store_filters_and_dedupe(ctx):
+    for d in ["rightmove.co.uk", "facebook.com", "savills.co.uk", "camden.gov.uk", "foo.wixsite.com",
+              "uk.linkedin.com", "find-and-update.company-information.service.gov.uk"]:
+        assert site_blocked(d), d
+    assert not site_blocked("acmeblocks.co.uk")
+    st = Store(ctx)
+    assert st.name_blocked("Rendall and Rittner Limited")
+    assert st.name_blocked("Foxtons Lettings Ltd")
+    assert st.name_blocked("Neon Properties London")              # alias in brackets on the exclude list
+    assert not st.name_blocked("Acme Block Management Ltd")
+    assert not st.domain_new("chestertons.co.uk")                 # seed exclude list
+    used = ctx.db.scalar("SELECT domain FROM contact_history WHERE domain IS NOT NULL LIMIT 1")
+    assert not st.domain_new(used)                                # forms-used firms are not new leads
+    fid = st.add(name="Acme", website="https://www.acmeblocks.co.uk/contact", source="brave", keyword="k")
+    f = firm(ctx, "acmeblocks.co.uk")
+    assert f["id"] == fid and f["website"] == "https://www.acmeblocks.co.uk/" and f["status"] == "found"
+    assert st.add(name="Acme 2", website="http://acmeblocks.co.uk", source="places") is None
+    assert st.add(name="Acme 3", website="https://lettings.acmeblocks.co.uk/", source="brave") is None
+    assert st.add(name="Acme Lettings", website="https://acme-lettings.co.uk", source="places") is not None
+    ctx.db.suppress("domain", "stopped.co.uk", "test", "test")
+    assert st.add(name="Stopped", website="https://www.stopped.co.uk", source="brave") is None
+    ev = ctx.db.one("SELECT * FROM events WHERE type='found' AND firm_id=?", (fid,))
+    assert ev["source"] == "brave" and json.loads(ev["data"])["keyword"] == "k"
+
+
+def test_store_run_and_daily_caps(ctx):
+    ctx.tunables.set(["finder"], {"places_per_run": 2, "places_per_day": 3}, "test")
+    a = Store(ctx)
+    assert a.take("places") and a.take("places") and not a.take("places")      # per run
+    b = Store(ctx)
+    assert b.take("places") and not b.take("places")                           # per day (3 used today)
+
+
+# ---------------- Brave ----------------
+BRAVE_RESULTS = [
+    {"url": "https://www.rightmove.co.uk/x", "title": "Rightmove"},
+    {"url": "https://www.facebook.com/acme", "title": "Acme | Facebook"},
+    {"url": "https://www.savills.co.uk/services", "title": "Savills Block Management"},
+    {"url": "https://www.chestertons.co.uk/", "title": "Chestertons"},
+    {"url": "https://www.acmeblocks.co.uk/block-management", "title": "Block Management Croydon | Acme Blocks Ltd"},
+    {"url": "https://acmeblocks.co.uk/about", "title": "About Acme"},
+    {"url": "https://www.croydon.gov.uk/housing", "title": "Croydon Council"},
+    {"url": "https://zeta-pm.co.uk/", "title": "Zeta Property Management - Block Management Company Croydon"},
+]
+
+
+def test_brave_discovery_filters_dedupes_and_records_budget(ctx):
+    ctx.settings.brave_key = "test-brave-key"
+    seen = []
+
+    def handler(req):
+        assert req.url.host == "api.search.brave.com"
+        assert req.headers["X-Subscription-Token"] == "test-brave-key"
+        assert req.url.params["country"] == "GB" and req.url.params["count"] == "20"
+        seen.append(req.url.params["q"])
+        return httpx.Response(200, json={"web": {"results": BRAVE_RESULTS}})
+
+    mock(ctx, handler)
+    keywords.seed(ctx)
+    st = Store(ctx)
+    st.caps["brave"] = 2
+    ids = brave.discover(ctx, st, 10)
+    assert len(seen) == 2 and len(ids) == 2
+    assert {ctx.db.scalar("SELECT domain FROM firms WHERE id=?", (i,)) for i in ids} == {"acmeblocks.co.uk",
+                                                                                       "zeta-pm.co.uk"}
+    f = firm(ctx, "acmeblocks.co.uk")
+    assert f["source"] == "brave" and f["keyword"] == seen[0] and f["name"] == "Acme Blocks Ltd"
+    assert f["area"] and f["firm_type"] and f["area"] not in f["firm_type"]
+    assert ctx.budget.units_used("brave") == 2
+    assert ctx.db.scalar("SELECT runs FROM keywords WHERE query=? AND source='brave'", (seen[0],)) == 1
+    st2 = Store(ctx)
+    ctx.settings.brave_key = None
+    assert brave.discover(ctx, st2, 10) == [] and len(seen) == 2          # no key: no request
+
+
+def test_brave_portal_hits_go_to_ray(ctx):
+    res = [{"url": "https://peabody.org.uk/suppliers", "title": "Supplier registration - Peabody"},
+           {"url": "https://example.co.uk/blog", "title": "Our blog"}]
+    assert brave.portal_hits(ctx, res, "supplier registration housing association") == 1
+    assert brave.portal_hits(ctx, res, "supplier registration housing association") == 0
+    assert ctx.db.one("SELECT * FROM ray_queue WHERE kind='portal'")["url"] == "https://peabody.org.uk/suppliers"
+
+
+# ---------------- Places ----------------
+def test_places_discovery(ctx):
+    ctx.settings.places_key = "test-places-key"
+    calls = []
+
+    def handler(req):
+        assert req.method == "POST" and req.url.path == "/v1/places:searchText"
+        assert req.headers["X-Goog-Api-Key"] == "test-places-key"
+        assert "places.websiteUri" in req.headers["X-Goog-FieldMask"]
+        body = json.loads(req.content)
+        assert body["regionCode"] == "GB" and body["pageSize"] == 20 and body["textQuery"]
+        calls.append(body["textQuery"])
+        return httpx.Response(200, json={"places": [
+            {"id": "ChIJ1", "displayName": {"text": "Omega Lettings"}, "websiteUri": "https://www.omegalets.co.uk/",
+             "businessStatus": "OPERATIONAL", "formattedAddress": "1 High St, London"},
+            {"id": "ChIJ2", "displayName": {"text": "Closed Co"}, "websiteUri": "https://closed.co.uk/",
+             "businessStatus": "CLOSED_PERMANENTLY"},
+            {"id": "ChIJ3", "displayName": {"text": "No Site"}, "businessStatus": "OPERATIONAL"},
+            {"id": "ChIJ4", "displayName": {"text": "Zoopla"}, "websiteUri": "https://www.zoopla.co.uk/"},
+        ]})
+
+    mock(ctx, handler)
+    keywords.seed(ctx)
+    st = Store(ctx)
+    st.caps["places"] = 1
+    ids = places.discover(ctx, st, 10)
+    assert len(calls) == 1 and len(ids) == 1
+    f = firm(ctx, "omegalets.co.uk")
+    assert f["place_id"] == "ChIJ1" and f["source"] == "places" and f["postcode"] is None
+    assert json.loads(ctx.db.scalar("SELECT data FROM events WHERE firm_id=?", (f["id"],)))["name_placeholder"]
+    assert ctx.budget.units_used("places") == 1
+
+
+# ---------------- Companies House ----------------
+def test_care_of():
+    assert companies_house.care_of({"address_line_1": "C/O Acme Block Management Ltd, 1 High St"}) == \
+        "Acme Block Management Ltd"
+    assert companies_house.care_of({"premises": "c/o Beta Estates 12 Long Lane"}) == "Beta Estates"
+    assert companies_house.care_of({"care_of": "Gamma PM Limited"}) == "Gamma PM Limited"
+    assert companies_house.care_of({"address_line_1": "C/O Smith & Co Chartered Accountants"}) is None
+    assert companies_house.care_of({"address_line_1": "12 High Street"}) is None
+
+
+def test_companies_house_sic_and_rmc_care_of(ctx):
+    ctx.settings.companies_house_key = "test-ch-key"
+    ctx.settings.brave_key = "test-brave-key"
+    brave_qs = []
+    rmcs = [{"company_name": "1-3 PARK ROAD RMC LIMITED", "company_number": "R1", "company_status": "active",
+             "registered_office_address": {"address_line_1": "C/O Acme Block Management Ltd, 1 High St",
+                                           "locality": "London"}},
+            {"company_name": "5 ELM COURT LIMITED", "company_number": "R2", "company_status": "active",
+             "registered_office_address": {"address_line_1": "c/o Smith & Co Accountants", "locality": "London"}},
+            {"company_name": "7 ELM COURT LIMITED", "company_number": "R3", "company_status": "active",
+             "registered_office_address": {"premises": "C/O ACME BLOCK MANAGEMENT LTD", "locality": "London"}}]
+    agents = [{"company_name": "BETA ESTATES LIMITED", "company_number": "02", "company_status": "active",
+               "registered_office_address": {"locality": "London"}},
+              {"company_name": "GAMMA PROPERTY MANAGEMENT LTD", "company_number": "03", "company_status": "active",
+               "registered_office_address": {"locality": "London", "postal_code": "N1 1AA"}},
+              {"company_name": "12 HIGH STREET HOLDINGS LTD", "company_number": "04", "company_status": "active"},
+              {"company_name": "RENDALL & RITTNER LIMITED", "company_number": "05", "company_status": "active"}]
+    brave_map = {"acme": [{"url": "https://www.acmeblocks.co.uk/about", "title": "Acme Block Management | London"}],
+                 "gamma": [{"url": "https://gammapm.co.uk/", "title": "Gamma Property Management"}],
+                 "beta": [{"url": "https://www.yell.com/b", "title": "Beta Estates - Yell"},
+                          {"url": "https://unrelated.co.uk/", "title": "Some other firm"}]}
+
+    def handler(req):
+        if req.url.host == "api.search.brave.com":
+            q = req.url.params["q"]
+            brave_qs.append(q)
+            return httpx.Response(200, json={"web": {"results": next(
+                (v for k, v in brave_map.items() if k in q.lower()), [])}})
+        assert req.url.host == "api.company-information.service.gov.uk"
+        assert req.headers["authorization"].startswith("Basic ")
+        if req.url.path == "/search/companies":
+            return httpx.Response(200, json={"items": [{"title": "ACME BLOCK MANAGEMENT LTD",
+                                  "company_number": "01234567", "company_status": "active",
+                                  "address": {"locality": "London", "postal_code": "SE1 1AA"}}]})
+        p = req.url.params
+        assert p["company_status"] == "active" and p["location"] == "London"
+        return httpx.Response(200, json={"items": rmcs if p["sic_codes"] == "98000" else agents})
+
+    mock(ctx, handler)
+    companies_house._seed(ctx)
+    ctx.db.execute("UPDATE keywords SET weight=0 WHERE source='companies_house' "
+                   "AND query NOT IN ('sic:98000 London', 'sic:68320 London')")
+    ids = companies_house.discover(ctx, Store(ctx), 10)
+    acme, gamma = firm(ctx, "acmeblocks.co.uk"), firm(ctx, "gammapm.co.uk")
+    assert len(ids) == 2 and acme and gamma
+    assert acme["company_no"] == "01234567" and acme["segment"] == "core" and "managing agent" in acme["firm_type"]
+    assert gamma["company_no"] == "03" and gamma["postcode"] == "N1 1AA" and gamma["source"] == "companies_house"
+    assert not ctx.db.one("SELECT 1 FROM firms WHERE company_no='02'")     # no website found: not inserted
+    assert sorted(q.split()[0].lower() for q in brave_qs) == ["acme", "beta", "gamma"]   # one lookup per agent
+    kw = ctx.db.scalar("SELECT id FROM keywords WHERE query='sic:68320 London'")
+    assert ctx.db.kv_get(f"ch_cursor:{kw}") == "0"                          # short page: wrapped round
+
+
+# ---------------- directories ----------------
+LIST1 = """<html><body><nav><a href="/member/99">Sponsor</a></nav><div class="results">
+<a href="/member/1">Alpha</a> <a href="/member/2">Bravo</a> <a href="/member/3">Charlie</a>
+<a href="https://twitter.com/dir">Tweet</a></div><a href="/list?page=2">Next</a></body></html>"""
+LIST2 = '<div class="results"><a href="/member/4">Delta</a></div>'
+PROFILES = {
+    "/member/1": '<h1>Alpha Lettings Ltd</h1><a href="https://facebook.com/a">fb</a>'
+                 '<a href="https://alphalettings.co.uk/">Visit website</a>',
+    "/member/2": '<h1>Bravo</h1><a href="https://one.co.uk">one</a><a href="https://two.co.uk">two</a>',
+    "/member/3": '<h1>Charlie</h1><a href="https://charlie.co.uk">Website</a>',
+    "/member/4": '<h1>Delta Block Management</h1><a href="http://www.deltablocks.co.uk">www.deltablocks.co.uk</a>',
+    "/member/99": '<h1>Sponsor</h1><a href="https://sponsor.co.uk">Website</a>',
+}
+
+
+def test_directory_crawler_fixture(ctx):
+    paths = []
+
+    def handler(req):
+        paths.append((req.url.host, req.url.path))
+        if req.url.host == "blocked.example":
+            return httpx.Response(403, text="Access denied")
+        if req.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /member/3\n")
+        if req.url.path == "/list":
+            return httpx.Response(200, text=LIST2 if req.url.params.get("page") == "2" else LIST1)
+        if req.url.path in PROFILES:
+            return httpx.Response(200, text=PROFILES[req.url.path])
+        return httpx.Response(404)
+
+    mock(ctx, handler)
+    cfgs = [{"name": "testdir", "segment": "core", "firm_type": "agent", "areas": None,
+             "start_urls": ["https://dir.example/list"], "profile": r"/member/\d+", "scope": ".results"},
+            {"name": "blockdir", "segment": "core", "areas": None, "start_urls": ["https://blocked.example/list"],
+             "profile": r"/m/"}]
+    ctx.tunables.set(["directories"], cfgs, "test")
+    ids = directories.discover(ctx, Store(ctx), 10)
+    assert {ctx.db.scalar("SELECT domain FROM firms WHERE id=?", (i,)) for i in ids} == {"alphalettings.co.uk",
+                                                                                       "deltablocks.co.uk"}
+    f = firm(ctx, "alphalettings.co.uk")
+    assert f["name"] == "Alpha Lettings Ltd" and f["source"] == "directory:testdir"
+    assert ("dir.example", "/member/3") not in paths            # robots.txt respected
+    assert ("dir.example", "/member/99") not in paths           # outside the scope element
+    assert ctx.db.kv_get("dir_blocked:blockdir")                # blocked site skipped for 30 days
+    n = len(paths)
+    directories.discover(ctx, Store(ctx), 10)
+    assert not [p for p in paths[n:] if p[0] == "blocked.example"]
+
+
+# ---------------- run_discovery ----------------
+def test_run_discovery_paused_and_no_keys(ctx):
+    mock(ctx, lambda req: httpx.Response(404))
+    ctx.db.kv_set("paused", "1")
+    assert run_discovery(ctx, 10) == []
+    ctx.db.kv_set("paused", "0")
+    assert run_discovery(ctx, 10) == []                          # only directories (all 404 here); no crash
+    ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='discovery_run'"))
+    assert set(ev["by_source"]) == {"directories"}
+
+
+def test_run_discovery_mixes_paid_sources_within_max(ctx):
+    ctx.settings.brave_key, ctx.settings.places_key = "b", "p"
+
+    def handler(req):
+        if req.url.host == "api.search.brave.com":
+            h = hashlib.md5(req.url.params["q"].encode()).hexdigest()[:8]
+            return httpx.Response(200, json={"web": {"results": [
+                {"url": f"https://b{h}{i}.co.uk/", "title": f"Firm {h}{i}"} for i in range(3)]}})
+        if req.url.host == "places.googleapis.com":
+            h = hashlib.md5(req.content).hexdigest()[:8]
+            return httpx.Response(200, json={"places": [
+                {"id": f"P{h}{i}", "displayName": {"text": "X"}, "websiteUri": f"https://p{h}{i}.co.uk"}
+                for i in range(3)]})
+        return httpx.Response(404)
+
+    mock(ctx, handler)
+    ids = run_discovery(ctx, 5)
+    assert len(ids) == 5
+    by = {r["source"]: r["n"] for r in ctx.db.all("SELECT source, COUNT(*) n FROM firms GROUP BY source")}
+    assert by == {"brave": 3, "places": 2}
+    assert ctx.budget.units_used("brave") == 1 and ctx.budget.units_used("places") == 1

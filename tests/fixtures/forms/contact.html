@@ -1,0 +1,13 @@
+<!doctype html><html><head><title>Contact - Acme</title></head><body>
+<h2>Get in touch</h2>
+<form id="contact" action="/submit" method="post">
+  <p><label for="n">Your name *</label><input id="n" name="your-name" required></p>
+  <p><label for="c">Company</label><input id="c" name="company"></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="your-email" required></p>
+  <p><label for="p">Phone</label><input id="p" type="tel" name="phone"></p>
+  <p><label for="t">Enquiry type</label><select id="t" name="type"><option value="">Please choose</option><option>Sales</option><option value="general">General enquiry</option><option>Other</option></select></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <p style="display:none"><label>Leave empty</label><input name="hp_website"></p>
+  <p><label><input type="checkbox" name="news"> Sign me up to the newsletter</label></p>
+  <button type="submit">Send</button>
+</form><p>We will never send you unsolicited marketing.</p></body></html>

@@ -1,0 +1,224 @@
+"""send_gate: the last check right before any cold send (email or form). Fails closed.
+gmail_seen_domain: read-only IMAP search of sales@ (All Mail) for any mail involving a domain."""
+from __future__ import annotations
+
+import imaplib
+import json
+import re
+from datetime import date
+
+from ..db import norm_domain
+from . import rules
+from .check import contact_sendable
+
+_imap_factory = imaplib.IMAP4_SSL          # tests swap this for a fake
+_conns: dict[tuple[str, str], object] = {}
+TERM_RE = re.compile(r"(?:[a-z0-9._%+-]+@)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}")
+COLD_KINDS = ("first", "followup", "prospect")
+NOT_REAL_REPLY = ("bounce", "ooo")
+WA_NOT_TOUCH = ("not_on_whatsapp", "auto_reply")
+
+
+class GmailError(RuntimeError):
+    pass
+
+
+# ---------------------------------------------------------------- Gmail (read-only)
+def _all_mail(conn) -> str:
+    try:
+        typ, rows = conn.list()
+        for r in rows or []:
+            line = r.decode() if isinstance(r, bytes) else str(r)
+            if "\\All" in line:
+                m = re.search(r'"([^"]+)"\s*$', line)
+                if m:
+                    return f'"{m.group(1)}"'
+    except imaplib.IMAP4.error:
+        pass
+    return '"[Gmail]/All Mail"'
+
+
+def _connect(mb):
+    conn = _imap_factory(mb.imap_host, mb.imap_port)
+    conn.login(mb.username, mb.password)
+    typ, _ = conn.select(_all_mail(conn), readonly=True)     # EXAMINE: the mailbox is never changed
+    if typ != "OK":
+        raise GmailError("cannot open All Mail")
+    return conn
+
+
+def _count(conn, query: str) -> int:
+    typ, data = conn.search(None, "X-GM-RAW", '"' + query.replace("\\", "").replace('"', "") + '"')
+    if typ != "OK":
+        raise GmailError("search failed")
+    return len((data[0] or b"").split()) if data else 0
+
+
+def gmail_hits(ctx, term: str) -> dict[str, int]:
+    """term = domain or full address. -> {'total', 'received', 'sent'}. Raises GmailError (callers fail closed)."""
+    mb = ctx.settings.sales_mailbox
+    if mb is None:
+        raise GmailError("sales mailbox not configured")
+    term = term.strip().lower()
+    if not TERM_RE.fullmatch(term):
+        raise GmailError("bad search term")
+    q = term if "@" in term else "@" + term
+    queries = [f"from:{q} OR to:{q} OR cc:{q} OR bcc:{q}", f"from:{q}", f"from:me (to:{q} OR cc:{q} OR bcc:{q})"]
+    key = (mb.imap_host, mb.username)
+    for attempt in (1, 2):
+        try:
+            conn = _conns.get(key) or _connect(mb)
+            _conns[key] = conn
+            total, received, sent = (_count(conn, x) for x in queries)
+            return {"total": total, "received": received, "sent": sent}
+        except (imaplib.IMAP4.error, OSError, GmailError) as e:
+            old = _conns.pop(key, None)
+            try:
+                old and old.logout()
+            except Exception:
+                pass
+            if attempt == 2:
+                raise GmailError(f"gmail {type(e).__name__}") from None
+    raise GmailError("unreachable")
+
+
+def gmail_seen_domain(ctx, domain: str) -> bool:
+    """True if sales@ has any sent or received mail involving the domain. Raises GmailError if it cannot tell."""
+    return gmail_hits(ctx, norm_domain(domain) or domain)["total"] > 0
+
+
+# ---------------------------------------------------------------- history
+def _day(s: str | None) -> date | None:
+    try:
+        return date.fromisoformat((s or "")[:10])
+    except ValueError:
+        return None
+
+
+def touches(ctx, firm) -> tuple[list[tuple[date, str]], bool]:
+    """All earlier outbound touches (our messages + forms-used + WhatsApp log) and whether they ever replied."""
+    db, fid = ctx.db, firm["id"]
+    domains = {d for d in (firm["domain"], norm_domain(firm["website"])) if d}
+    out: set[tuple[date, str]] = set()
+    for m in db.all("SELECT channel, sent_at, created_at FROM messages WHERE firm_id=? AND status='sent'", (fid,)):
+        out.add((_day(m["sent_at"] or m["created_at"]) or date.min, m["channel"]))
+    replied = False
+    for h in db.all("SELECT * FROM contact_history"):
+        if not ((h["domain"] and h["domain"] in domains) or rules.same_firm_name(h["firm_name"], firm["name"])):
+            continue
+        replied |= bool(h["replied"])
+        if h["source"].startswith("whatsapp_log:") and h["source"].split(":", 1)[1] in WA_NOT_TOUCH:
+            continue
+        out.add((_day(h["contacted_on"]) or date.min, h["channel"] or "?"))
+    like = [f"%@{d}" for d in domains]
+    cats = db.all("SELECT category FROM replies WHERE firm_id=?" + " OR from_addr LIKE ?" * len(like), (fid, *like))
+    replied |= any(r["category"] not in NOT_REAL_REPLY for r in cats)
+    return sorted(out), replied
+
+
+# ---------------------------------------------------------------- the gate
+def send_gate(ctx, firm_id: int, channel: str, kind: str = "first") -> tuple[bool, str]:
+    try:
+        ok, reason = _gate(ctx, firm_id, channel, kind)
+    except Exception as e:
+        ok, reason = False, f"gate error ({type(e).__name__}): blocked"
+    try:
+        ctx.db.log_event("send_gate", firm_id, "checker", {"ok": ok, "reason": reason, "channel": channel, "kind": kind})
+    except Exception:
+        pass
+    return ok, reason
+
+
+def _suppression(ctx, firm, contacts) -> str | None:
+    db = ctx.db
+    hit = rules.suppressed_domain(db, firm["domain"], firm["website"])
+    if hit:
+        return f"suppressed domain {hit}"
+    for c in contacts:
+        dom = c["email"].split("@")[1]
+        if db.is_suppressed("email", c["email"]) or (dom not in rules.FREEMAIL and rules.suppressed_domain(db, dom)):
+            return f"suppressed address {c['email']}"
+    hit = rules.suppressed_name(db, firm["name"])
+    if hit:
+        return f"suppressed name '{hit}'"
+    ev = db.one("SELECT data FROM events WHERE firm_id=? AND type='verified' ORDER BY id DESC LIMIT 1", (firm["id"],))
+    for p in (json.loads(ev["data"] or "{}").get("phones", []) if ev else []):
+        if rules.suppressed_phone(db, p):
+            return "suppressed phone number"
+    return None
+
+
+def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
+    db = ctx.db
+    if ctx.paused:
+        return False, "paused"
+    if kind not in COLD_KINDS:
+        return False, f"send_gate clears cold messages only (kind={kind})"
+    if channel not in ("email", "form"):
+        return False, f"unknown channel {channel}"
+    firm = db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
+    if firm is None:
+        return False, "unknown firm"
+    if firm["status"] not in ("verified", "contacted"):
+        return False, f"firm status is {firm['status']}"
+    rules_cfg = ctx.limits.get("contact_rules", default={}) or {}
+    if rules_cfg.get("corporate_only", True) and firm["is_corporate"] != 1:
+        return False, "not confirmed corporate (PECR)"
+    if kind != "followup" and rules_cfg.get("require_fact_quote", True) and not (firm["fact_quote"] and firm["fact_url"]):
+        return False, "no fact quote (no quote, no send)"
+    if kind != "followup" and channel != firm["channel"]:
+        return False, f"channel {channel} but the checker chose {firm['channel']}"
+    contacts = db.all("SELECT * FROM contacts WHERE firm_id=?", (firm_id,))
+    why = _suppression(ctx, firm, contacts)
+    if why:
+        return False, why
+
+    # ---- history: 30-day rule, max unanswered, one cold follow-up, never after a reply
+    past, replied = touches(ctx, firm)
+    if replied:
+        return False, "they replied before: never cold-message"
+    today = ctx.now().date()
+    gap = int(rules_cfg.get("min_days_between_messages", 30))
+    if len(past) >= int(rules_cfg.get("max_unanswered_messages", 3)):
+        return False, f"{len(past)} unanswered messages already"
+    if past and (today - past[-1][0]).days < gap:
+        return False, f"contacted on {past[-1][0]} by {past[-1][1]} ({gap}-day rule)"
+    if kind != "followup" and past:
+        return False, "contacted before: only a cold follow-up is possible"
+    if kind == "followup":
+        if not past:
+            return False, "nothing to follow up"
+        if len(past) - 1 >= int(rules_cfg.get("max_cold_followups", 1)):
+            return False, "cold follow-up already used"
+        if (today - past[0][0]).days < int(rules_cfg.get("followup_min_days", 30)):
+            return False, "follow-up too soon after the first message"
+    if db.one("SELECT 1 FROM messages WHERE firm_id=? AND status='queued' AND channel!=?", (firm_id, channel)):
+        return False, "another channel is already queued (one channel per touch)"
+
+    # ---- channel readiness
+    if channel == "email" and not any(contact_sendable(ctx, c) for c in contacts):
+        return False, "no sendable published address"
+    if channel == "form":
+        notes = json.loads(firm["form_notes"] or "{}")
+        if ctx.forms_paused:
+            return False, "forms paused"
+        if not firm["form_url"] or any(notes.get(k) for k in ("no_solicitation", "resident_repair_form", "careers")):
+            return False, "no usable contact form"
+
+    # ---- live Gmail search of sales@ (last: slowest)
+    if ctx.settings.sales_mailbox is None:
+        return (True, "ok; gmail not checked (dry run)") if ctx.dry_run else (False, "sales@ not configured: gmail check impossible")
+    terms = {firm["domain"] or norm_domain(firm["website"])}
+    for c in contacts:
+        dom = c["email"].split("@")[1]
+        terms.add(c["email"] if dom in rules.FREEMAIL else dom)
+    for t in sorted(x for x in terms if x):
+        try:
+            h = gmail_hits(ctx, t)
+        except GmailError as e:
+            return False, f"gmail check failed ({e})"
+        if kind == "followup" and h["total"] > h["sent"]:
+            return False, f"mail from or involving {t} in sales@ Gmail"
+        if kind != "followup" and h["total"]:
+            return False, f"{t} found in sales@ Gmail ({h['sent']} sent, {h['received']} received)"
+    return True, "ok"

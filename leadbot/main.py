@@ -106,6 +106,16 @@ def job_replies(ctx):
     poll_replies(ctx)
 
 
+def job_placement(ctx):
+    from .outreach_mail import run_placement_tests
+    run_placement_tests(ctx)
+
+
+def _placement_hours(ctx) -> bool:
+    now = ctx.now()
+    return now.weekday() in ctx.limits.get("send_window", "days") and "07:30" <= now.strftime("%H:%M") <= "18:00"
+
+
 def job_tenders(ctx):
     from .finder import run_tenders
     run_tenders(ctx)
@@ -161,6 +171,7 @@ def jobs() -> list[Job]:
     return [
         Job("replies", job_replies, every=timedelta(minutes=10), pausable=False),   # opt-outs must always be honoured
         Job("health", job_health, at="07:30", pausable=False),
+        Job("placement", job_placement, every=timedelta(minutes=10), when=_placement_hours, pausable=False),
         Job("tenders", job_tenders, at="07:00"),
         Job("discovery", job_discovery, every=timedelta(minutes=30)),
         Job("check", job_check, every=timedelta(minutes=5)),
@@ -190,10 +201,18 @@ def run():
     if ctx.db.kv_get("telegram_owner_id"):
         ctx.notifier.send("🤖 ConstFix Leads started" + (" in DRY RUN (nothing is really sent)." if ctx.dry_run else "."))
     all_jobs = jobs()
+    from .config import secrets_path
+    sp = secrets_path(ctx.settings.data_dir)
+    stamp = sp.stat().st_mtime if sp.exists() else None
     while True:
         for j in all_jobs:
             if j.due(ctx):
                 j.run(ctx)
+        # Ray saved new settings (or /golive): exit; Docker restarts us with the new values.
+        now_stamp = sp.stat().st_mtime if sp.exists() else None
+        if now_stamp != stamp:
+            log.info("settings changed, restarting")
+            raise SystemExit(0)
         time.sleep(TICK_SECONDS)
 
 

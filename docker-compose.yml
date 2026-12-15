@@ -1,18 +1,35 @@
-# ConstFix Leads: its own Docker project, separate from anything else on the server.
+# ConstFix Leads: its own Docker project (/docker/constfix-leads), separate from everything else on the server.
 name: constfix-leads
 services:
   leadbot:
     build: .
     image: constfix-leads:latest
     restart: unless-stopped
-    env_file: .env                      # secrets live only here (chmod 600), typed in by Ray
+    env_file: .env                      # non-secret defaults only; keys live in data-run/secrets.env
     environment:
       LEADBOT_LIMITS: /app/config/limits.yaml
     volumes:
-      - ./data-run:/data                # database, cache, screenshots, backups
+      - ./data-run:/data                # database, cache, screenshots, backups, secrets.env
       - ./config/limits.yaml:/app/config/limits.yaml:ro   # locked limits: read-only for the bot
     mem_limit: 3g
     cpus: 2.0
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "5"}
+
+  settings:                             # Ray's settings page, reachable only through his SSH tunnel
+    image: constfix-leads:latest
+    depends_on: [leadbot]
+    restart: unless-stopped
+    command: ["python", "-m", "leadbot.settings_page"]
+    environment:
+      LEADBOT_LIMITS: /app/config/limits.yaml
+    volumes:
+      - ./data-run:/data
+      - ./config/limits.yaml:/app/config/limits.yaml:ro
+    ports:
+      - "127.0.0.1:8765:8765"           # localhost only, never public
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}

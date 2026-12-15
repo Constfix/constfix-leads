@@ -1,0 +1,167 @@
+"""Shared filtering, dedupe and insert for every discovery source.
+
+A firm is only inserted when: its website domain is a real firm site (not a directory, portal, social network,
+public body or big chain), the domain is new (firms + contact history), and neither the domain nor the name is
+suppressed. Name matching is token based and deliberately conservative: over-blocking only costs a lead.
+"""
+from __future__ import annotations
+
+import re
+from urllib.parse import urlparse
+
+from ..db import norm_domain
+
+# Directories, aggregators, portals, social networks, search engines, news and job sites.
+BLOCKED_SITES = {
+    "rightmove", "zoopla", "onthemarket", "primelocation", "yell", "checkatrade", "mybuilder", "ratedpeople",
+    "trustatrader", "bark", "facebook", "linkedin", "instagram", "twitter", "x", "youtube", "tiktok", "pinterest",
+    "companieshouse", "company-information", "wikipedia", "trustpilot", "endole", "companycheck", "opencorporates",
+    "bizdb", "yelp", "thomsonlocal", "scoot", "freeindex", "cylex", "cylex-uk", "hotfrog", "192", "allagents",
+    "getagent", "google", "bing", "duckduckgo", "amazon", "reddit", "gumtree", "indeed", "glassdoor", "reed",
+    "totaljobs", "cv-library", "bbc", "theguardian", "nextdoor", "houzz", "tripadvisor", "booking", "airbnb",
+    "spareroom", "openrent", "tpos", "theprs", "propertymark", "arma", "tpi", "020", "find-tender",
+    "contractsfinder", "compareblockmanagers", "allmanagingagents", "homeflow", "apple", "wordpress", "wix",
+    "medium", "quora", "foursquare", "uk-companies", "companiesintheuk", "doorstepdirectory", "yably",
+    "yelu", "brownbook", "misterwhat", "near-me", "nearme", "lettingagenttoday", "propertyindustryeye",
+    "estateagenttoday", "rics", "stotles", "constfix",
+    # shared hosting: one registrable domain for many unrelated sites, so it can't be a dedupe key
+    "wixsite", "business", "squarespace", "godaddysites", "weebly", "blogspot",
+}
+BLOCKED_SUFFIXES = (".gov.uk", ".nhs.uk", ".ac.uk", ".sch.uk", ".police.uk", ".mod.uk", ".parliament.uk",
+                    ".gov", ".edu")
+# Big chains and group-owned brands (brief section 3, MEMORY section 5). Compared with the domain's main label.
+CHAINS = {
+    "foxtons", "savills", "chestertons", "knightfrank", "jll", "firstport", "hamptons", "hamptonsinternational",
+    "winkworth", "kfh", "bairstoweves", "countrywide", "connells", "connellsgroup", "cbre", "cushmanwakefield",
+    "colliers", "struttandparker", "carterjonas", "dexters", "marshandparsons", "johndwood", "your-move",
+    "yourmove", "reedsrains", "lslps", "sequencehome", "williamhbrown", "foxandsons", "rendallandrittner",
+    "rendall", "hmlgroup", "hml", "rmguk", "allsop", "lsh", "haart", "purplebricks", "goodlord", "abbotts",
+    "gascoignepees", "wilsonpeacock", "haslams", "lomond", "brownandmerry", "intercounty", "jnp",
+}
+CHAIN_NAMES = ["Foxtons", "Savills", "Chestertons", "Knight Frank", "JLL", "FirstPort", "Hamptons", "Winkworth",
+               "Kinleigh Folkard", "Bairstow Eves", "Countrywide", "Connells", "CBRE", "Cushman", "Colliers",
+               "Strutt", "Carter Jonas", "Dexters", "Marsh Parsons", "John D Wood", "Your Move", "Reeds Rains",
+               "Residential Management Group", "Allsop", "Haart", "Purplebricks"]
+TWO_LEVEL = {"co.uk", "org.uk", "ltd.uk", "plc.uk", "me.uk", "net.uk", "uk.com", "uk.net", "gb.com", "co.com"}
+_STOP = {"ltd", "limited", "llp", "plc", "the", "and", "co", "uk", "group", "lp", "cic"}
+# A suppressed-name part made only of these words (e.g. "(block management)", "(West London)") is not used.
+_GENERIC = {"property", "properties", "management", "managing", "block", "blocks", "estate", "estates", "london",
+            "west", "east", "north", "south", "central", "office", "housing", "association", "residential",
+            "services", "service", "real", "agents", "agent", "sister", "of", "facilities", "my", "surveyors",
+            "surveying", "chartered", "lettings", "letting", "homes", "asset", "in", "a"}
+
+
+def registrable(domain: str) -> str:
+    """'lettings.example.co.uk' -> 'example.co.uk'."""
+    parts = domain.split(".")
+    n = 3 if ".".join(parts[-2:]) in TWO_LEVEL else 2
+    return ".".join(parts[-n:])
+
+
+def main_label(domain: str) -> str:
+    return registrable(domain).split(".")[0]
+
+
+def site_blocked(domain: str | None) -> bool:
+    if not domain or "." not in domain:
+        return True
+    if domain.endswith(BLOCKED_SUFFIXES):
+        return True
+    label = main_label(domain)
+    return label in BLOCKED_SITES or label in CHAINS or label.replace("-", "") in CHAINS
+
+
+def homepage(url: str) -> str | None:
+    p = urlparse(url if "://" in url else "https://" + url)
+    if not p.netloc:
+        return None
+    return f"{p.scheme or 'https'}://{p.netloc.lower()}/"
+
+
+def name_tokens(name: str) -> tuple[str, ...]:
+    t = re.sub(r"[^a-z0-9& ]+", " ", (name or "").lower()).replace("&", " and ")
+    return tuple(w for w in t.split() if w not in _STOP)
+
+
+def _contains(hay: tuple, needle: tuple) -> bool:
+    n = len(needle)
+    return n > 0 and any(hay[i:i + n] == needle for i in range(len(hay) - n + 1))
+
+
+class Store:
+    """One per discovery run: holds the suppressed-name index, per-run caps and counters."""
+
+    # Discovery runs every 30 minutes, so paid sources also have a daily cap that spreads the monthly free
+    # allowance (Places 1,000, Brave ~1,000) over the month. Tunable: finder.<kind>_per_run / _per_day.
+    DEFAULT_CAPS = {"brave": 40, "places": 25, "ch_requests": 40, "directory_pages": 30}
+    DEFAULT_DAILY = {"brave": 60, "places": 40, "ch_requests": 400, "directory_pages": 300}
+
+    def __init__(self, ctx):
+        self.ctx, self.db = ctx, ctx.db
+        caps = ctx.tunables.get("finder", default={}) or {}
+        self.caps = {k: int(caps.get(k + "_per_run", v)) for k, v in self.DEFAULT_CAPS.items()}
+        self.daily = {k: int(caps.get(k + "_per_day", v)) for k, v in self.DEFAULT_DAILY.items()}
+        self.used = {k: 0 for k in self.caps}
+        self.dead: set[str] = set()      # sources that failed/blocked/ran out this run
+        self.bad_names: list[tuple] = []
+        for r in self.db.all("SELECT value FROM suppression WHERE kind='name'"):
+            for part in re.split(r"[()/]", r["value"]):
+                toks = name_tokens(part)
+                if set(toks) - _GENERIC:
+                    self.bad_names.append(toks)
+        self.bad_names += [name_tokens(n) for n in CHAIN_NAMES]
+
+    @property
+    def halt(self) -> bool:
+        return self.ctx.paused
+
+    def take(self, kind: str) -> bool:
+        """Use one unit of this run's allowance for `kind` (brave, places, ch_requests, directory_pages)."""
+        if not self.can(kind):
+            return False
+        key = f"finder_used:{kind}:{self.ctx.now().date()}"
+        self.db.kv_set(key, str(int(self.db.kv_get(key, "0") or 0) + 1))
+        self.used[kind] += 1
+        return True
+
+    def can(self, kind: str) -> bool:
+        day = int(self.db.kv_get(f"finder_used:{kind}:{self.ctx.now().date()}", "0") or 0)
+        return kind not in self.dead and self.used[kind] < self.caps[kind] and day < self.daily[kind]
+
+    def name_blocked(self, name: str | None) -> bool:
+        toks = name_tokens(name or "")
+        return any(_contains(toks, b) for b in self.bad_names)
+
+    def domain_new(self, domain: str | None) -> bool:
+        """Real firm site, not in firms, not suppressed, not in outside contact history."""
+        if site_blocked(domain):
+            return False
+        reg = registrable(domain)
+        for d in {domain, reg}:
+            if self.db.is_suppressed("domain", d):
+                return False
+        if self.db.one("SELECT 1 FROM firms WHERE domain IN (?,?) OR domain LIKE ?", (domain, reg, "%." + reg)):
+            return False
+        return self.db.one("SELECT 1 FROM contact_history WHERE domain IN (?,?)", (domain, reg)) is None
+
+    def add(self, *, name: str, website: str, source: str, keyword: str | None = None, segment: str | None = None,
+            firm_type: str | None = None, area: str | None = None, postcode: str | None = None,
+            place_id: str | None = None, company_no: str | None = None, name_placeholder: bool = False) -> int | None:
+        site = homepage(website)
+        domain = norm_domain(site)
+        if not site or not self.domain_new(domain) or self.name_blocked(name):
+            return None
+        if company_no and self.db.one("SELECT 1 FROM firms WHERE company_no=?", (company_no,)):
+            return None
+        if place_id and self.db.one("SELECT 1 FROM firms WHERE place_id=?", (place_id,)):
+            return None
+        cur = self.db.execute(
+            "INSERT OR IGNORE INTO firms(name, domain, website, segment, firm_type, area, postcode, source, keyword,"
+            " place_id, company_no, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,'found')",
+            ((name or domain).strip()[:200], domain, site, segment, firm_type, area, postcode, source, keyword,
+             place_id, company_no))
+        if not cur.rowcount:
+            return None
+        fid = cur.lastrowid
+        self.db.log_event("found", fid, source, {"keyword": keyword, "name_placeholder": name_placeholder})
+        return fid

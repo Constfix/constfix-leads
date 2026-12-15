@@ -149,6 +149,17 @@ CREATE TABLE IF NOT EXISTS health_daily (
   PRIMARY KEY(day, mailbox)
 );
 
+-- Spam-placement tests: a test email from each sending mailbox to each of our own seed inboxes.
+CREATE TABLE IF NOT EXISTS placement_tests (
+  id INTEGER PRIMARY KEY,
+  mailbox TEXT NOT NULL,          -- sending address
+  seed TEXT NOT NULL,             -- seed inbox address
+  token TEXT NOT NULL UNIQUE,     -- unique code in the subject/body to find it
+  sent_at TEXT NOT NULL,
+  checked_at TEXT,
+  result TEXT                     -- inbox | spam | missing | error
+);
+
 CREATE TABLE IF NOT EXISTS keywords (
   id INTEGER PRIMARY KEY,
   query TEXT NOT NULL,

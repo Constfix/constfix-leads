@@ -20,12 +20,13 @@ email:
     warm_min_per_day: 30
     warm_max_per_day: 50
   sales_mailbox:                  # sales@constfix.co.uk
-    # Ray already sends ~200 a day from sales@ himself (15 Dec), so the bot sends NO cold email from sales@.
-    # It only reads sales@ (dedupe, replies to the bot's own emails, Stotles alerts) and saves drafts there.
-    # Old agreed caps (MEMORY 6.1) were Mon-Wed 30, Thu-Fri 40, max 50: restore only if Ray stops his own sending.
-    per_weekday: {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
-    max_per_day: 0
-    prospects_per_day: 10          # the 30 Ray-approved prospect drafts, only after his Telegram OK
+    # Ray (15 Dec): the bot sends 50-70 a day from sales@ (Ray also sends his own emails from it).
+    # Starts at 50, +5 after each 3 healthy days (placement tests clean, no complaints), never above 70.
+    # Any placement test in spam stops the bot's sales@ sending at once (see placement below).
+    per_weekday: {0: 50, 1: 50, 2: 50, 3: 50, 4: 50, 5: 0, 6: 0}
+    ramp_step: 5
+    max_per_day: 70
+    prospects_per_day: 10          # the 30 Ray-approved prospect drafts (count inside the sales@ cap)
     max_generic_share: 0.34        # generic inboxes at most a third
     stop_when_outreach_warm: true
   health:
@@ -38,6 +39,15 @@ email:
     send_if_published_on_own_site: [catch_all]
     never: [bad, invalid, disposable]
     recheck_later: [unknown, error]
+
+placement:                         # "is our email going to spam?" checks, all day, every sending mailbox
+  every_minutes: 120               # during the send window (plus one before the first send of the day)
+  check_after_minutes: 10          # then look in each seed inbox: Inbox / Spam / missing
+  give_up_after_minutes: 60        # still missing after this = 'missing'
+  spam_stops_mailbox: true         # any test in spam: stop cold sending from that mailbox, alert Ray
+  missing_twice_alert: true
+  clean_tests_to_restart: 2        # restart (at half volume) only after 2 clean tests in a row
+  before_first_send: true          # no cold email from a mailbox today until one test lands in Inbox
 
 contact_rules:
   min_days_between_messages: 30

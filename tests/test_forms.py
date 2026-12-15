@@ -1,0 +1,260 @@
+"""Agent 5 (contact forms). Local fixtures only: a threaded http.server on 127.0.0.1 serves tests/fixtures/forms."""
+import json
+import os
+import threading
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs
+
+import pytest
+
+import leadbot.checker
+import leadbot.outreach_mail
+from leadbot.context import UK
+from leadbot.facts import OPT_OUT_LINE, SIGN_OFF
+from leadbot.forms import forms_cap_today, inspect_form, on_complaint, submit_due_forms
+from leadbot.forms import browser as B
+from leadbot.forms.inspect import classify, no_solicitation
+
+FIX = Path(__file__).parent / "fixtures" / "forms"
+TUESDAY_10AM = datetime(2026, 12, 15, 10, 0, tzinfo=UK)
+BODY = ("Hello,\n\nI saw on your website that you look after 40 blocks in Hackney. ConstFix Ltd is a London repairs and "
+        "maintenance contractor for managing agents. Could we be added to your approved contractor list?\n\n"
+        f"{OPT_OUT_LINE}\n\n{SIGN_OFF}\nRay")
+
+
+class Handler(BaseHTTPRequestHandler):
+    posts: list = []
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body, ctype="text/html", headers=()):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        for k, v in headers:
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def do_GET(self):
+        path = self.path.split("?")[0].lstrip("/")
+        if path == "blocked.html":
+            return self._send(403, "<title>Access denied</title>Access denied")
+        f = FIX / path
+        if path and f.is_file():
+            return self._send(200, f.read_text())
+        self._send(404, "not found")
+
+    def do_POST(self):
+        data = parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
+        Handler.posts.append((self.path, {k: v[0] for k, v in data.items()}))
+        if self.path == "/submit":
+            return self._send(303, "", headers=[("Location", "/thanks.html")])
+        if self.path == "/api/enquiry":
+            return self._send(200, json.dumps({"ok": True}), "application/json")
+        self._send(200, (FIX / "error.html").read_text().replace("<form", "<p class='error'>There was a problem sending "
+                                                                  "your message. Please try again.</p><form", 1))
+
+
+@pytest.fixture(scope="module")
+def site():
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    if not os.environ.get("CHROME_PATH") and Path("/usr/bin/google-chrome").exists():
+        os.environ["CHROME_PATH"] = "/usr/bin/google-chrome"
+    with B.browser_session() as b:
+        yield b
+
+
+@pytest.fixture
+def fctx(ctx, monkeypatch):
+    ctx.now = lambda: TUESDAY_10AM
+    Handler.posts.clear()
+    gate_calls = []
+
+    def send_gate(c, firm_id, channel, kind="first"):
+        gate_calls.append((firm_id, channel))
+        return (c.db.kv_get(f"gate_block_{firm_id}") is None, "test gate")
+
+    def write_message(c, firm_id, kind="first", channel="email"):
+        assert channel == "form"
+        return c.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status) VALUES (?,?,?,?,?)",
+                           (firm_id, channel, kind, BODY, "drafted"))
+
+    monkeypatch.setattr(leadbot.checker, "send_gate", send_gate, raising=False)
+    monkeypatch.setattr(leadbot.outreach_mail, "write_message", write_message, raising=False)
+    ctx.gate_calls = gate_calls
+    return ctx
+
+
+def add_firm(ctx, site, page, score=1.0, form_url=True, key=None):
+    name = key or page.split(".")[0]
+    return ctx.db.insert(
+        "INSERT INTO firms(name, domain, website, source, status, channel, score, form_url, is_corporate) "
+        "VALUES (?,?,?,?,?,?,?,?,1)",
+        (f"{name.title()} Ltd", f"{name}.test", f"{site}/home.html", "test", "verified", "form", score,
+         f"{site}/{page}" if form_url else None))
+
+
+# ---------------------------------------------------------------- inspection
+def test_inspect_finds_contact_page_and_stores_notes(fctx, site, browser):
+    fid = add_firm(fctx, site, "contact.html", form_url=False)
+    notes = inspect_form(fctx, fid, browser=browser)
+    assert notes["has_form"] and notes["usable"], notes
+    assert notes["form_url"].endswith("/contact.html")
+    assert not (notes["captcha"] or notes["tickbox"] or notes["no_solicitation"] or notes["resident_repair_form"])
+    assert notes["marketing_optins"] == 1
+    roles = {f["role"] for f in notes["fields"]}
+    assert {"name", "email", "phone", "company", "message"} <= roles and "hp_website" not in json.dumps(notes)
+    row = fctx.db.one("SELECT form_url, form_notes FROM firms WHERE id=?", (fid,))
+    assert row["form_url"].endswith("/contact.html") and json.loads(row["form_notes"])["has_form"]
+
+
+@pytest.mark.parametrize("page,flag", [("recaptcha.html", "captcha"), ("tickbox.html", "tickbox"),
+                                       ("nosales.html", "no_solicitation"), ("resident.html", "resident_repair_form")])
+def test_inspect_flags(fctx, site, browser, page, flag):
+    notes = inspect_form(fctx, add_firm(fctx, site, page), browser=browser)
+    assert notes["has_form"] and notes[flag], notes
+    others = {"captcha", "tickbox", "no_solicitation", "resident_repair_form"} - {flag}
+    assert not any(notes[k] for k in others), notes
+
+
+def test_inspect_blocked_site_is_skipped(fctx, site, browser):
+    assert inspect_form(fctx, add_firm(fctx, site, "blocked.html"), browser=browser)["blocked"] is True
+
+
+def _info(fields, **kw):
+    base = {"url": "https://x.test/contact", "title": "Contact", "text": "", "links": [], "iframes": [], "scripts": [],
+            "cap_nodes": [], "inline_captcha": []}
+    form = {"frame": 0, "index": 0, "id": "", "cls": "", "action": "", "text": "", "heading": "Contact", "vis": True,
+            "fields": [{"i": i, "tag": "input", "type": "text", "name": "", "id": "", "ph": "", "ac": "", "label": "",
+                        "group": "", "value": "", "req": False, "vis": True, "maxlen": None, "options": None, **f}
+                       for i, f in enumerate(fields)]}
+    return {**base, **kw}, form
+
+
+def test_classifier_rules():
+    msg = {"tag": "textarea", "type": "textarea", "label": "Message", "req": True}
+    ident = {"form_name": "Ray"}
+    # invisible reCAPTCHA v3 badge and inline grecaptcha.execute both count as a CAPTCHA
+    info, form = _info([msg], cap_nodes=["DIV grecaptcha-badge"])
+    assert classify(info, form, ident)[0]["captcha"]
+    info, form = _info([msg], inline_captcha=["grecaptcha.execute"])
+    assert classify(info, form, ident)[0]["captcha"]
+    info, form = _info([msg, {"label": "What is 3 + 4?", "req": True}])
+    assert classify(info, form, ident)[0]["captcha"]
+    # careers, required marketing box, required last name without identity, unknown required select
+    info, form = _info([msg, {"type": "file", "label": "Upload your CV", "req": True}], url="https://x.test/careers/")
+    notes = classify(info, form, ident)[0]
+    assert notes["careers"] and notes["unfillable_required"] and not notes["usable"]
+    info, form = _info([msg, {"type": "checkbox", "label": "Sign me up to marketing emails", "req": True},
+                        {"label": "Surname", "req": True},
+                        {"tag": "select", "type": "select-one", "label": "Branch", "req": True,
+                         "options": [{"v": "", "t": "Choose"}, {"v": "n", "t": "North"}]}])
+    notes, plan = classify(info, form, ident)
+    assert notes["unfillable_required"] == ["Branch", "Sign me up to marketing emails", "Surname"]
+    assert not any(p["act"] == "tick" for p in plan)
+    # select prefers General / Other / Enquiry
+    info, form = _info([msg, {"tag": "select", "type": "select-one", "label": "Reason", "req": True,
+                              "options": [{"v": "", "t": "Please select"}, {"v": "s", "t": "Sales"},
+                                          {"v": "o", "t": "Other"}, {"v": "g", "t": "General Enquiry"}]}])
+    assert [p["value"] for p in classify(info, form, ident)[1] if p["act"] == "select"] == ["g"]
+    assert no_solicitation("Please, no sales calls or cold calling.")
+    assert no_solicitation("Unsolicited emails will be ignored.")
+    assert not no_solicitation("We will never send you unsolicited marketing. Our solicitors are in London.")
+
+
+# ---------------------------------------------------------------- caps and complaints
+def test_caps_ramp_and_complaints(fctx):
+    db = fctx.db
+    assert forms_cap_today(fctx) == 40
+    fid = add_firm(fctx, "http://x", "acme.html")
+    db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES (?,?,?,?,?,?)",
+              (fid, "form", "first", "x", "sent", "2026-11-30 10:00:00"))
+    assert forms_cap_today(fctx) == 80                       # two complaint-free weeks: 40 + 2 x 20
+    fctx.tunables.set(["forms", "per_day"], 60, "test")
+    assert forms_cap_today(fctx) == 100
+    db.execute("UPDATE messages SET sent_at='2026-09-01 10:00:00'")
+    assert forms_cap_today(fctx) == 120                      # hard cap
+    fctx.tunables.set(["forms", "per_day"], 40, "test")
+    db.execute("UPDATE messages SET sent_at='2026-11-30 10:00:00'")
+    on_complaint(fctx, fid)
+    assert forms_cap_today(fctx) == 40                       # 80 halved today
+    assert db.is_suppressed("domain", "acme.test") and db.is_suppressed("name", "Acme Ltd")
+    assert db.scalar("SELECT status FROM firms WHERE id=?", (fid,)) == "dnc"
+    assert "complaint" in fctx.notifier.sent[-1][0].lower() and not fctx.forms_paused
+    on_complaint(fctx, add_firm(fctx, "http://x", "beta.html"))
+    assert fctx.forms_paused and "/resume_forms" in fctx.notifier.sent[-1][0]
+    assert submit_due_forms(fctx, 5)["note"].startswith("forms paused")
+
+
+# ---------------------------------------------------------------- submitting
+def test_submit_respects_window_pause_and_routing(fctx, site, browser, monkeypatch):
+    fctx.now = lambda: datetime(2026, 12, 19, 10, 0, tzinfo=UK)          # Saturday
+    assert submit_due_forms(fctx, 5, browser=browser)["note"] == "not a weekday"
+    fctx.now = lambda: datetime(2026, 12, 15, 18, 0, tzinfo=UK)
+    assert submit_due_forms(fctx, 5, browser=browser)["note"] == "outside send window"
+    fctx.now = lambda: TUESDAY_10AM
+    fctx.db.kv_set("paused", "1")
+    assert submit_due_forms(fctx, 5, browser=browser)["note"] == "paused"
+    fctx.db.kv_set("paused", "0")
+
+    cap = add_firm(fctx, site, "recaptcha.html", score=9)
+    tick = add_firm(fctx, site, "tickbox.html", score=8)
+    nos = add_firm(fctx, site, "nosales.html", score=7)
+    gated = add_firm(fctx, site, "contact.html", score=6)
+    fctx.db.kv_set(f"gate_block_{gated}", "1")
+    assert fctx.settings.allow_privacy_tickbox is None
+    c = submit_due_forms(fctx, 5, browser=browser, sleep=lambda s: None)
+    assert (c["queued_captcha"], c["queued_tickbox"], c["skipped"], c["dry_run"]) == (1, 1, 2, 0), c
+    q = {r["kind"]: r for r in fctx.db.all("SELECT * FROM ray_queue WHERE status='open'")}
+    assert q["captcha_form"]["firm_id"] == cap and OPT_OUT_LINE in q["captcha_form"]["detail"]
+    assert q["tickbox_form"]["firm_id"] == tick
+    ch = {r["id"]: r["channel"] for r in fctx.db.all("SELECT id, channel FROM firms")}
+    assert ch[cap] == "ray" and ch[tick] == "ray" and ch[nos] == "none" and ch[gated] == "none"
+    assert nos not in [g[0] for g in fctx.gate_calls]               # no_solicitation skipped before any gate
+    assert not Handler.posts
+
+    fctx.settings.allow_privacy_tickbox = False                     # Ray said no: skip, don't queue
+    t2 = add_firm(fctx, site, "tickbox.html?b", score=5, key="tickbox2")
+    assert submit_due_forms(fctx, 5, browser=browser)["skipped"] == 1
+    assert fctx.db.scalar("SELECT channel FROM firms WHERE id=?", (t2,)) == "none"
+
+
+def test_launch_g_fill_three_then_submit_controlled_form(fctx, site, browser):
+    """Launch test (g): fill 3 forms without submitting (screenshots), then really submit forms we control."""
+    fctx.settings.allow_privacy_tickbox = True
+    ids = [add_firm(fctx, site, p, score=s) for p, s in (("contact.html", 3), ("tickbox.html", 2), ("ajax.html", 1))]
+    c = submit_due_forms(fctx, 10, browser=browser)
+    assert c["dry_run"] == 3 and c["sent"] == 0, c
+    rows = fctx.db.all("SELECT * FROM messages WHERE channel='form' AND status='dry_run'")
+    assert len(rows) == 3 and all(Path(r["screenshot_path"]).stat().st_size > 1000 for r in rows)
+    assert not Handler.posts                                         # nothing submitted in dry run
+    assert all(fctx.db.scalar("SELECT status FROM firms WHERE id=?", (i,)) == "verified" for i in ids)
+
+    fctx.settings.dry_run = False
+    fctx.db.execute("UPDATE firms SET channel='none' WHERE id=?", (ids[1],))
+    err = add_firm(fctx, site, "error.html", score=0)
+    sleeps = []
+    c = submit_due_forms(fctx, 10, browser=browser, sleep=sleeps.append)
+    assert (c["sent"], c["failed"]) == (2, 1), c
+    assert sum(sleeps) >= 150                                        # paced between real submissions
+    posted = dict(Handler.posts)
+    form = posted["/submit"]
+    assert form["your-name"] == "Ray" and form["company"] == "ConstFix Ltd" and form["type"] == "general"
+    assert form["your-email"] == "sales@constfix.co.uk" and form["phone"] == "020 3290 8568"
+    assert form["message"].replace("\r\n", "\n") == BODY and "news" not in form and not form.get("hp_website")
+    assert posted["/api/enquiry"]["subject"] == "Repairs and maintenance contractor"
+    assert "info@" not in json.dumps(Handler.posts) and "8144" not in json.dumps(Handler.posts)
+    st = {r["firm_id"]: r for r in fctx.db.all("SELECT * FROM messages WHERE status IN ('sent','failed')")}
+    assert st[ids[0]]["status"] == "sent" and st[ids[2]]["status"] == "sent" and st[err]["status"] == "failed"
+    assert all(Path(r["screenshot_path"]).exists() and r["mailbox"].startswith(site) for r in st.values())
+    assert fctx.db.scalar("SELECT status FROM firms WHERE id=?", (ids[0],)) == "contacted"

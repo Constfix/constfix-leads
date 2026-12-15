@@ -28,7 +28,10 @@ HELP = """Commands:
 /resume_forms - restart forms after complaints
 /stop domain.co.uk - never contact this firm again
 /budget 100 - monthly cap for paid data in USD
-/hunter_on, /hunter_off - start/stop the Hunter trial"""
+/hunter_on, /hunter_off - start/stop the Hunter trial
+/spamcheck - send spam-check test emails now
+/golive - start really sending (after the dry run looks right)
+/dryrun - back to dry run (nothing really sent)"""
 
 
 class TelegramNotifier(Notifier):
@@ -190,6 +193,20 @@ class TelegramBot:
                 reply = f"Paid-data budget set to ${usd:.0f} a month."
             except ValueError:
                 reply = f"Budget is ${ctx.budget.cap_usd:.0f} a month. Change it like: /budget 100"
+        elif cmd in ("/golive", "/dryrun"):
+            from .config import secrets_path
+            live = cmd == "/golive"
+            sp = secrets_path(ctx.settings.data_dir)
+            lines = [l for l in (sp.read_text().splitlines() if sp.exists() else []) if not l.startswith("DRY_RUN=")]
+            lines.append("DRY_RUN=" + ("0" if live else "1"))
+            sp.write_text("\n".join(lines) + "\n")
+            os.chmod(sp, 0o600)
+            db.log_event("golive" if live else "dryrun")
+            reply = ("🚀 Going LIVE: restarting in about a minute. Emails and forms will really go out, within the caps."
+                     if live else "Back to DRY RUN: restarting in about a minute. Nothing will really be sent.")
+        elif cmd == "/spamcheck":
+            db.kv_set("placement_force", "1")
+            reply = "Spam check queued: test emails go out within a few minutes; I'll report where they land."
         elif cmd == "/hunter_on":
             db.kv_set("hunter_trial", "1")
             reply = "Hunter trial on (only used for firms whose site shows no email)."

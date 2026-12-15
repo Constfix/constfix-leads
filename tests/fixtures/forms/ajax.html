@@ -1,0 +1,9 @@
+<!doctype html><html><head><title>Enquiries</title></head><body><h2>Enquiries</h2>
+<form id="f" action="#"><input name="first_name" placeholder="First name" required aria-label="First name">
+<input name="company_name" placeholder="Company name"><input name="email" placeholder="Email address" required>
+<input name="subject" placeholder="Subject"><textarea name="enquiry" placeholder="How can we help?" required></textarea>
+<input type="submit" value="Send enquiry"></form><div id="out"></div>
+<script>document.getElementById('f').addEventListener('submit', async e => { e.preventDefault();
+ const r = await fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams(new FormData(e.target))});
+ const j = await r.json(); document.getElementById('out').textContent = j.ok ? 'Thank you, your message has been sent.' : 'Sorry, there was a problem.';
+ if (j.ok) e.target.reset(); });</script></body></html>

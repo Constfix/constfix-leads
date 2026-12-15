@@ -1,0 +1,250 @@
+"""Deterministic rules: name normalisation + suppression matching, segment fit, area, fact choice, email classes."""
+from __future__ import annotations
+
+import re
+
+from ..db import norm_domain
+
+# ---------------------------------------------------------------- names
+LEGAL_WORDS = {"ltd", "limited", "llp", "plc", "lp", "co", "company", "uk", "the", "cic", "inc"}
+GENERIC_WORDS = {"block", "blocks", "management", "managing", "property", "properties", "estate", "estates", "agent",
+                 "agents", "group", "housing", "association", "residential", "services", "london", "office",
+                 "lettings", "letting", "and", "of", "homes", "home", "partners", "op", "brand"}
+
+
+def norm_name(name: str | None) -> str:
+    n = (name or "").lower().replace("&", " and ").replace("'", "").replace("’", "")
+    n = re.sub(r"[^a-z0-9]+", " ", n)
+    return " ".join(t for t in n.split() if t not in LEGAL_WORDS)
+
+
+def name_variants(name: str) -> list[str]:
+    """'Neon Property Services Ltd (Neon Properties London)' -> ['neon property services', 'neon properties london'].
+    A bracketed part made only of generic words ('(block management)', '(London office)') is not a name."""
+    m = re.match(r"^(.*?)\((.*)\)\s*$", name or "")
+    main, extra = (m.group(1), m.group(2)) if m else (name, "")
+    out = [norm_name(main)] if norm_name(main) else []
+    x = norm_name(extra)
+    if x and not set(x.split()) <= GENERIC_WORDS:
+        out.append(x)
+    return out
+
+
+def matches_name(firm_name: str, listed: str) -> bool:
+    """Whole-word, normalised: 'Foxtons Lettings Ltd' matches 'Foxtons'; 'Mayfordsville' does not."""
+    hay = f" {norm_name(firm_name)} "
+    return any(f" {v} " in hay for v in name_variants(listed))
+
+
+def suppressed_name(db, *names: str | None) -> str | None:
+    rows = db.all("SELECT value FROM suppression WHERE kind='name'")
+    for n in names:
+        if not n:
+            continue
+        for r in rows:
+            if matches_name(n, r["value"]):
+                return r["value"]
+    return None
+
+
+def same_firm_name(a: str | None, b: str | None) -> bool:
+    va, vb = set(name_variants(a or "")), set(name_variants(b or ""))
+    return bool(va & vb)
+
+
+# ---------------------------------------------------------------- domains / phones
+def domain_chain(domain: str | None) -> list[str]:
+    d = norm_domain(domain) or ""
+    parts = d.split(".")
+    return [".".join(parts[i:]) for i in range(len(parts) - 1)] if len(parts) >= 2 else []
+
+
+def suppressed_domain(db, *domains: str | None) -> str | None:
+    for d in domains:
+        for x in domain_chain(d):
+            if db.is_suppressed("domain", x):
+                return x
+    return None
+
+
+def suppressed_phone(db, phone44: str) -> bool:
+    return any(db.one("SELECT 1 FROM suppression WHERE kind='phone' AND value=?", (v,))
+               for v in (phone44, "0" + phone44[2:], "+" + phone44))
+
+
+# ---------------------------------------------------------------- segments
+SEGMENT_RULES: dict[str, list[tuple[str, str]]] = {
+    "core": [(r"block manage", "block manager"), (r"managing agents?", "managing agent"),
+             (r"right to manage|\brtm\b|\brmc\b|residents?'? management compan", "RMC/RTM managing agent"),
+             (r"letting agents?|lettings", "letting agent that manages property"),
+             (r"property management|property managers?|estate management|leasehold management",
+              "property management firm"),
+             (r"tenant management organi[sz]ation|\btmo\b|\btmc\b|\brmo\b", "TMO"),
+             (r"housing co-?op(?:erative)?", "housing co-op"), (r"almshouse", "almshouse"),
+             (r"community land trust", "community land trust"), (r"housing association|housing trust", "housing association")],
+    "finders": [(r"fire risk assess", "fire risk assessor"),
+                (r"\beicrs?\b|electrical (?:installation )?(?:condition|testing)", "EICR testing firm"),
+                (r"\bepcs?\b|energy performance certificate", "EPC assessor"),
+                (r"leak detection|damp survey", "damp and leak detection firm"),
+                (r"cctv drain|drainage cctv|drain(?:age)? survey", "drainage CCTV firm"),
+                (r"asbestos survey", "asbestos surveyor"), (r"building surveyor|chartered surveyor", "building surveyor"),
+                (r"section 20", "Section 20 project manager")],
+    "sellers": [(r"kitchens? (?:showroom|supplier|design|fitter|installer)", "kitchen supplier/installer"),
+                (r"bathrooms? (?:showroom|supplier|design|fitter|installer)", "bathroom supplier/installer"),
+                (r"flooring|carpet (?:supplier|fitter)", "flooring supplier"),
+                (r"doors? (?:supplier|manufacturer|installer)", "door supplier/installer")],
+    "operators": [(r"serviced (?:accommodation|apartments)", "serviced accommodation operator"),
+                  (r"student accommodation|\bpbsa\b", "PBSA operator"), (r"\bhmos?\b", "HMO manager"),
+                  (r"care home|nursing home", "care home"), (r"independent school|prep school|boarding school",
+                                                             "independent school")],
+    "event_driven": [(r"loss adjust", "loss adjuster"), (r"insurance repair|claims repair", "insurance repair network"),
+                     (r"insurance broker", "insurance broker"), (r"restoration|disaster recovery", "restoration firm"),
+                     (r"probate", "probate solicitor"), (r"conveyancing", "conveyancing firm"),
+                     (r"house clearance|property clearance", "house clearance firm")],
+}
+COMPETITOR_RE = (r"plumb(?:er|ing)|electricians?|handyman|building contractors?|\bbuilders\b|property maintenance|"
+                 r"maintenance (?:company|contractor|services)|roof(?:er|ing) (?:contractor|services|company)|"
+                 r"general building|facilities management|refurbishment contractor|painters? and decorators?")
+FINDER_SELLER = {"finders", "sellers"}
+
+
+def _hits(pat: str, strong: str, body: str) -> int:
+    return 3 * len(re.findall(pat, strong)) + min(len(re.findall(pat, body)), 5)
+
+
+def classify(strong: str, body: str) -> tuple[str | None, str | None, int, int]:
+    """-> (segment, firm_type, segment score, competitor score). Strong = home title/meta/h1, weighted x3."""
+    strong, body = strong.lower(), body.lower()
+    best: tuple[str | None, str | None, int] = (None, None, 0)
+    for seg, rules in SEGMENT_RULES.items():
+        total, top = 0, (None, 0)
+        for pat, label in rules:
+            h = _hits(pat, strong, body)
+            total += h
+            if h > top[1]:
+                top = (label, h)
+        if total > best[2]:
+            best = (seg, top[0], total)
+    comp = _hits(COMPETITOR_RE, strong, body)
+    if best[2] < 2:
+        return None, None, 0, comp
+    return best[0], best[1], best[2], comp
+
+
+GROUP_RE = re.compile(r"\b(?:part of|member of|subsidiary of|owned by|a division of)\s+(?:the\s+)?"
+                      r"([A-Z][\w&'.-]*(?:\s+[A-Z][\w&'.-]*){0,4})\s+(?:Group|plc|PLC|Holdings)\b")
+CHAIN_RE = re.compile(r"\b(\d{2,4})\+?\s+(?:branches|offices)\b", re.I)
+HOMES_RE = re.compile(r"\b(\d{1,3}(?:,\d{3})+|\d{5,})\s+(?:homes|properties)\b", re.I)
+
+
+def group_or_chain(text: str) -> str | None:
+    m = GROUP_RE.search(text)
+    if m:
+        return f"group-owned ('{m.group(0)[:80]}')"
+    m = CHAIN_RE.search(text)
+    if m and int(m.group(1)) >= 10:
+        return f"big chain ('{m.group(0)}')"
+    return None
+
+
+def large_landlord(text: str) -> bool:
+    return any(int(m.group(1).replace(",", "")) >= 10000 for m in HOMES_RE.finditer(text))
+
+
+# ---------------------------------------------------------------- area
+LONDON = {"E", "EC", "N", "NW", "SE", "SW", "W", "WC", "BR", "CR", "DA", "EN", "HA", "IG", "KT", "RM", "SM", "TW", "UB"}
+NEAR = {"AL", "LU", "SG", "HP", "SL", "RG", "GU", "RH", "TN", "ME", "CM", "SS", "WD"}
+EDGE = {"MK", "BN", "CT", "CO"}
+
+
+def postcode_closeness(pc: str) -> float:
+    m = re.match(r"([A-Z]{1,2})\d", pc.upper().strip())
+    a = m.group(1) if m else ""
+    return 1.0 if a in LONDON else 0.8 if a in NEAR else 0.5 if a in EDGE else 0.0
+
+
+def best_area(postcodes: list[str], places: list[str], text: str) -> tuple[float, str | None, str | None]:
+    """-> (closeness, best postcode, place name found in text). 0.0 = outside area / unknown."""
+    best = max(((postcode_closeness(p), p) for p in postcodes), default=(0.0, None))
+    place = next((p for p in places if re.search(r"\b" + re.escape(p) + r"\b", text)), None)
+    if best[0] == 0.0 and not postcodes and place:
+        return 0.8, None, place
+    return best[0], best[1], place
+
+
+# ---------------------------------------------------------------- personal fact
+FACT_WORDS = re.compile(r"\b(blocks?|units?|properties|homes|flats|apartments|developments?|buildings?|estates?|"
+                        r"landlords?|clients?|tenants?|residents?|leaseholders?|years?|since|established|founded|"
+                        r"family[- ]run|independent|branches|offices|schemes?|boroughs?)\b", re.I)
+BAD_FACT = re.compile(r"cookie|privacy|copyright|©|all rights reserved|@|https?://|www\.|call us|click|"
+                      r"subscribe|newsletter|\bterms\b|registered (?:in|office)|company (?:no|number|reg)|\bvat\b|"
+                      r"£|\$|!|\?|\btel\b|phone|fax", re.I)
+_SWAP = {"We": "You", "we": "you", "Our": "Your", "our": "your", "us": "you", "ours": "yours",
+         "We're": "You're", "we're": "you're", "We've": "You've", "we've": "you've", "I": "you", "my": "your"}
+
+
+def our_words(quote: str) -> str:
+    s = re.sub(r"\b(We're|we're|We've|we've|We|we|Our|our|us|ours|my)\b|(?<![\w'])I(?![\w'])",
+               lambda m: _SWAP[m.group(0)], quote).rstrip(" .;:")
+    words = s.split()
+    s = " ".join(words[:30])
+    return s[0].lower() + s[1:] if s.startswith(("You ", "Your ")) else s
+
+
+def pick_fact(pages, places: list[str]) -> tuple[str, str] | None:
+    """Best sentence with a number/year/place and a 'fact word'. -> (quote, url)."""
+    best: tuple[int, str, str] | None = None
+    order = {"about": 0, "home": 1, "contact": 2}
+    for p in sorted(pages, key=lambda p: order.get(p.kind, 3)):
+        for block in p.blocks:
+            for s in re.split(r"(?<=[.;])\s+", block):
+                s = s.strip()
+                if not 8 <= len(s.split()) <= 30 or BAD_FACT.search(s) or not FACT_WORDS.search(s):
+                    continue
+                score = (2 if re.search(r"\b(?:18|19|20)\d\d\b", s) else 0) + (2 if re.search(r"\d", s) else 0)
+                score += 1 if any(re.search(r"\b" + re.escape(x) + r"\b", s) for x in places) else 0
+                score += 1 if p.kind == "about" else 0
+                if score >= 2 and (best is None or score > best[0]):
+                    best = (score, s, p.url)
+    return (best[1], best[2]) if best else None
+
+
+def ws(s: str) -> str:
+    return " ".join((s or "").split())
+
+
+# ---------------------------------------------------------------- emails
+FREEMAIL = {"gmail.com", "googlemail.com", "hotmail.com", "hotmail.co.uk", "outlook.com", "live.com", "live.co.uk",
+            "yahoo.com", "yahoo.co.uk", "btinternet.com", "icloud.com", "me.com", "aol.com", "msn.com", "sky.com",
+            "virginmedia.com", "talktalk.net", "protonmail.com", "mail.com", "gmx.com", "ymail.com"}
+NEVER_LOCAL = re.compile(r"^(?:no-?reply|do-?not-?reply|privacy|dpo|gdpr|data|dataprotection|complaints?|careers|"
+                         r"jobs|recruitment|hr|accounts(?:payable)?|invoices?|billing|finance|webmaster|postmaster|"
+                         r"abuse|unsubscribe|legal)$")
+GENERIC_LOCAL = {"info", "office", "enquiries", "enquiry", "hello", "admin", "contact", "contactus", "mail", "email",
+                 "sales", "lettings", "lets", "property", "properties", "management", "reception", "team", "support",
+                 "help", "general", "post", "maintenance", "repairs", "bookings", "service", "services",
+                 "customerservice", "customerservices", "pm", "blockmanagement", "propertymanagement", "london",
+                 "manager", "estates", "accounts", "admin1", "hq", "us", "new", "business", "lettings1", "block"}
+
+
+def email_class(email: str, own_domains: set[str]) -> str | None:
+    """-> 'own' | 'freemail' | None (third party / never use)."""
+    local, _, dom = email.partition("@")
+    if NEVER_LOCAL.match(local):
+        return None
+    if any(dom == d or dom.endswith("." + d) for d in own_domains):
+        return "own"
+    return "freemail" if dom in FREEMAIL else None
+
+
+def is_generic(email: str) -> bool:
+    toks = [t for t in re.split(r"[._+-]", email.split("@")[0]) if t]
+    return all(t in GENERIC_LOCAL or t.isdigit() for t in toks)
+
+
+def first_name_for(email: str, text: str) -> str | None:
+    tok = re.split(r"[._+-]", email.split("@")[0])[0]
+    if is_generic(email) or not tok.isalpha() or len(tok) < 3:
+        return None
+    name = tok.capitalize()
+    return name if re.search(r"\b" + name + r"\s+[A-Z][a-z]+", text) else None
