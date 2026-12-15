@@ -25,7 +25,7 @@ log = logging.getLogger("leadbot.telegram")
 
 HELP = """Daily
 /today - today so far · /forms - today's forms · /week - last 7 days
-/live - last 10 actions · /pulse on|off - hourly update
+/live - last 10 actions · /pulse on|off - hourly update · /bounces - dead addresses
 /queue - things only you can do · /status - mode, caps, supply
 
 Controls (I ask you to confirm the big ones)
@@ -436,6 +436,9 @@ class TelegramBot:
         elif cmd == "/live":
             from .report import live_text
             reply = live_text(ctx)
+        elif cmd == "/bounces":
+            from .bounces import bounces_text
+            reply = bounces_text(ctx)
         elif cmd == "/pulse":
             if arg.strip().lower() in ("on", "off"):
                 db.kv_set("pulse_on", "1" if arg.strip().lower() == "on" else "0")

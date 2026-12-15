@@ -447,6 +447,13 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
     hot = interested_today(ctx)
     if hot:
         lines.append("🔥 For you: " + "; ".join(hot[:5]))
+    try:
+        from .bounces import summary_line
+        bl = summary_line(ctx)
+        if bl:
+            lines.append(bl)
+    except Exception:
+        pass
     x = crossed_off_today(ctx)
     lines.append(f"✅ Approved us: {x['approved']} · 🚫 Stops: {x['stops']} · ⚠️ Complaints: {x['complaints']}")
 

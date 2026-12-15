@@ -340,6 +340,12 @@ def _inbox_message(ctx, raw: bytes, own: set[str], bot_ids: set[str], today: str
     if (msg.get_content_type() == "multipart/report" or BOUNCE_SUBJ.search(subject)
             or re.match(r"(?:mailer-?daemon|postmaster|mail-daemon)@", from_addr)):
         out["bounce"] += 1
+        try:
+            from leadbot.bounces import scan as _ndr_scan
+            _ndr_scan(ctx, msg)
+        except Exception as e:                      # a bad notice must never stop the sync
+            import logging
+            logging.getLogger("leadbot").warning("bounce scan failed: %s", type(e).__name__)
         return
     full = _snippet_text(msg)
     clean = strip_quoted(full)[:3000]

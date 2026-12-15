@@ -219,6 +219,11 @@ def job_ops(ctx):
 def job_hygiene(ctx):
     from .hygiene import run_nightly
     run_nightly(ctx)
+    try:
+        from .bounces import quarantine_glued
+        quarantine_glued(ctx)
+    except Exception as e:
+        log.warning("quarantine_glued failed: %s", type(e).__name__)
 
 
 def job_deliverability(ctx):
