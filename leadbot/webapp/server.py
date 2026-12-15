@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 
-from . import auth, cards, data, live
+from . import assist_view, auth, cards, data, live
 from .page import HTML, JS
 
 log = logging.getLogger("webapp")
@@ -157,6 +157,8 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
             self.do_GET()
 
         def do_GET(self):
+            if assist_view.handle(self, cfg):
+                return None
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
                 return self._send(200, HTML.encode(), "text/html; charset=utf-8", "no-cache")
@@ -176,6 +178,8 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
             return self._send(404, b"not found", "text/plain")
 
         def do_POST(self):
+            if assist_view.handle(self, cfg):
+                return None
             return self._send(405, b"not allowed", "text/plain")
 
         do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_POST

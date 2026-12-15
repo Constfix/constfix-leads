@@ -200,13 +200,16 @@ def next_form_kind(ctx, firm) -> str | None:
 
 
 # ---------------------------------------------------------------- the gate
-def send_gate(ctx, firm_id: int, channel: str, kind: str = "first") -> tuple[bool, str]:
+def send_gate(ctx, firm_id: int, channel: str, kind: str = "first", *, assist: bool = False) -> tuple[bool, str]:
+    """assist=True (agent 14, CAPTCHA assist): the same rules, except that a CAPTCHA on the form is allowed,
+    because Ray solves it himself. Only leadbot.assist passes it."""
     try:
-        ok, reason = _gate(ctx, firm_id, channel, kind)
+        ok, reason = _gate(ctx, firm_id, channel, kind, assist)
     except Exception as e:
         ok, reason = False, f"gate error ({type(e).__name__}): blocked"
     try:
-        ctx.db.log_event("send_gate", firm_id, "checker", {"ok": ok, "reason": reason, "channel": channel, "kind": kind})
+        ctx.db.log_event("send_gate", firm_id, "checker", {"ok": ok, "reason": reason, "channel": channel, "kind": kind,
+                                                            **({"assist": True} if assist else {})})
     except Exception:
         pass
     return ok, reason
@@ -245,7 +248,7 @@ def firm_phones(db, firm) -> list[str]:
         return []
 
 
-def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
+def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> tuple[bool, str]:
     db = ctx.db
     if ctx.paused:
         return False, "paused"
@@ -266,7 +269,10 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
         return False, "no fact quote (no quote, no send)"
     if kind == "rotation" and channel != "form":
         return False, "rotation is for contact forms only"
-    if kind not in ("followup", "rotation") and channel != firm["channel"]:
+    if assist and channel != "form":
+        return False, "CAPTCHA assist is for contact forms only"
+    if kind not in ("followup", "rotation") and channel != firm["channel"] and \
+            not (assist and firm["channel"] in ("form", "assist")):
         return False, f"channel {channel} but the checker chose {firm['channel']}"
     contacts = db.all("SELECT * FROM contacts WHERE firm_id=?", (firm_id,))
     why = _suppression(ctx, firm, contacts)
@@ -316,10 +322,14 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
         notes = json.loads(firm["form_notes"] or "{}")
         if ctx.forms_paused:
             return False, "forms paused"
-        if notes.get("captcha"):            # Ray (15 Dec): only forms without a CAPTCHA, rotation included
+        if notes.get("captcha") and not assist:   # Ray (15 Dec): only forms without a CAPTCHA, rotation included
             return False, f"form has a CAPTCHA ({', '.join(notes.get('captcha_kind') or ['yes'])})"
         from .check import usable_form
-        if not firm["form_url"] or not usable_form(notes):
+        if assist:                                 # Ray solves the CAPTCHA himself (leadbot.assist); all else applies
+            from leadbot.assist.core import form_ok_but_captcha
+            if not firm["form_url"] or not form_ok_but_captcha(notes):
+                return False, "no usable contact form for CAPTCHA assist"
+        elif not firm["form_url"] or not usable_form(notes):
             return False, "no usable contact form without CAPTCHA"
 
     # ---- live Gmail search of sales@ (last: slowest)

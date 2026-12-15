@@ -179,6 +179,8 @@ def _check(ctx, firm, ev: dict) -> dict:
         channel = "email"
     elif notes.get("inspect_transient") and not form_url:
         raise Reject(f"form check failed ({notes.get('inspect_reason') or 'site not loading'}), retry later")
+    elif form_url and _assist_wanted(ctx, notes):   # only a CAPTCHA form: Ray solves it (CAPTCHA assist, agent 14)
+        channel = "assist"
     else:
         raise Reject(no_channel_reason(notes))
     seg_cfg = ctx.tunables.get("segments", segment, default={}) or {}
@@ -473,6 +475,17 @@ def _finder_hint(ctx, firm_id: int, key: str) -> bool:
 
 
 _BROWSERS = threading.BoundedSemaphore(2)
+
+
+ASSIST_HOOK = 1      # agent 14: CAPTCHA-only firms become channel 'assist' while Ray has /assist on
+
+
+def _assist_wanted(ctx, notes: dict) -> bool:
+    try:
+        from leadbot.assist.core import assist_wanted
+        return assist_wanted(ctx, notes)
+    except Exception:
+        return False
 
 
 def usable_form(notes: dict) -> bool:

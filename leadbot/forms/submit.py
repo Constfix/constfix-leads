@@ -70,12 +70,14 @@ def done_today(ctx) -> int:
     only while in dry run (so a morning of dry run doesn't eat the live cap after /golive)."""
     day = ctx.now().astimezone(timezone.utc).date()
     lo, hi = f"{day.isoformat()} 00:00:00", f"{(day + timedelta(days=1)).isoformat()} 00:00:00"   # index-friendly
+    # CAPTCHA forms Ray solves himself (variant 'assist') have their own daily cap (leadbot.assist), not this one
     real = ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') "
-                         "AND sent_at >= ? AND sent_at < ?", (lo, hi), 0)
+                         "AND sent_at >= ? AND sent_at < ? AND COALESCE(variant,'') != 'assist'", (lo, hi), 0)
     if not ctx.dry_run:
         return real
     return real + ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status='dry_run' "
-                                "AND created_at >= ? AND created_at < ?", (lo, hi), 0)
+                                "AND created_at >= ? AND created_at < ? AND COALESCE(variant,'') != 'assist'",
+                                (lo, hi), 0)
 
 
 def _attempt_key(ctx) -> str:

@@ -25,14 +25,14 @@ log = logging.getLogger("leadbot.telegram")
 
 HELP = """Daily
 /today - today so far · /forms - today's forms · /week - last 7 days
-/live - last 10 actions · /pulse on|off - hourly update · /bounces - dead addresses
+/live - last 10 actions · /pulse on|off · /bounces
 /queue - things only you can do · /status - mode, caps, supply
 
 Controls (I ask you to confirm the big ones)
 /pause, /resume - everything · /pause_forms, /resume_forms
 /forms_cap 250 · /source osm off (or on) · /budget 100
 /golive - really send · /dryrun - back to dry run
-/spamcheck · /mailcheck · /hunter_on, /hunter_off
+/spamcheck · /mailcheck · /hunter_on|off · /assist on|off (CAPTCHAs)
 
 Lookups
 /firm site.co.uk · /warm · /top_keywords, /worst_keywords · /dups · /caps
@@ -239,6 +239,11 @@ class TelegramBot:
             self._pulse()
         except Exception:
             log.exception("pulse failed")
+        try:
+            from .assist.telegram import maybe_prompt as assist_prompt
+            assist_prompt(self.ctx, self.n)
+        except Exception:
+            log.exception("assist prompt failed")
         db = self.ctx.db
         last = int(db.kv_get("queue_pushed_max_id") or 0)
         if not last:          # first run: don't flood Ray with the backlog; it's all in /queue
@@ -384,6 +389,9 @@ class TelegramBot:
             return
         if user != self.n.owner:
             return   # ignore everyone else, silently
+        from .assist.telegram import handle_text as assist_text
+        if assist_text(self.ctx, self.n, text):
+            return
         self.handle_command(text)
 
     def handle_command(self, text: str) -> str:
@@ -593,6 +601,9 @@ class TelegramBot:
         elif cmd == "/hunter_off":
             db.kv_set("hunter_trial", "0")
             reply = "Hunter trial off."
+        elif cmd == "/assist":
+            from .assist.telegram import command as assist_command
+            reply = assist_command(ctx, arg)
         else:
             reply = HELP
         self.n.send(reply)
@@ -656,6 +667,9 @@ class TelegramBot:
 
     def handle_callback(self, data: str) -> None:
         ctx, db = self.ctx, self.ctx.db
+        from .assist.telegram import handle_callback as assist_cb
+        if assist_cb(ctx, self.n, data):
+            return
         if data.startswith("warm_"):                       # warm-lead buttons (leadbot/warm.py)
             from .warm import handle_callback as warm_cb
             self.n.send(warm_cb(ctx, data))

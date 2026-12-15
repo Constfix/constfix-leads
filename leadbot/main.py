@@ -336,6 +336,11 @@ def run():
         notifier = TelegramNotifier(ctx.settings.telegram_token, ctx.db)
         ctx.notifier = notifier
         TelegramBot(ctx, notifier).start_thread()
+        try:
+            from .assist.server import start_server as start_assist_api
+            start_assist_api(ctx)
+        except Exception:
+            log.exception("assist API failed to start")
     log.info("leadbot started (dry_run=%s, limits sha256=%s)", ctx.dry_run, ctx.limits.sha256[:12])
     ctx.db.log_event("started", data={"dry_run": ctx.dry_run, "limits_sha256": ctx.limits.sha256})
     if ctx.db.kv_get("telegram_owner_id"):

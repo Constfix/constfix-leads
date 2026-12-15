@@ -433,6 +433,12 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
         also.append(f"gave up on {f['given_up']} forms (" + ", ".join(f"{k} {v}" for k, v in f["given_up_top"]) + ")")
     if f["tickbox_open"]:
         lines.append(f"   Waiting for you: {f['tickbox_open']} tick-box forms (/queue)")
+    try:
+        from .assist.core import is_on as assist_on, report_line as assist_line, sent_today as assist_sent
+        if assist_on(ctx) or assist_sent(ctx):
+            lines.append(assist_line(ctx))
+    except Exception:
+        pass
 
     e = emails_today(ctx)
     cap = sum(caps.values()) if caps else None
