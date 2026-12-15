@@ -1,0 +1,16 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<form action="/submit" method="post" id="gf">
+  <div class="gfield"><label for="n">Name *</label><input id="n" name="name" required></div>
+  <div class="gfield"><label for="e">Email *</label><input id="e" type="email" name="email" required></div>
+  <div class="gfield"><label for="m">Message *</label><textarea id="m" name="message" required></textarea></div>
+  <fieldset class="gfield" id="pref"><legend class="gfield_label">Preferred method of contact</legend>
+    <label><input type="radio" name="pref" value="phone"> Phone</label>
+    <label><input type="radio" name="pref" value="email"> Email</label></fieldset>
+  <div id="err"></div>
+  <button type="submit">Submit</button>
+</form>
+<script>document.getElementById('gf').addEventListener('submit', e => {   // checked by their script only
+  if (!document.querySelector('[name=pref]:checked')) { e.preventDefault();
+    document.getElementById('pref').classList.add('gfield_error');
+    document.getElementById('err').innerHTML = '<div class="validation_error">There was a problem with your submission. Please review the fields below. Preferred method of contact is required.</div>'; } });</script>
+</body></html>

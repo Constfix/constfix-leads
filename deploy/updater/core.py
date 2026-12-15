@@ -202,6 +202,7 @@ MODULES: dict[str, dict] = {
     # INV3: honest form tracking, DRY RUN only (no --apply here: the bot's own 15-minute job writes the columns)
     "forms.tracking": {"pos": set(), "flags": {"--since": DATE}},
     "forms.captcha_audit": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},
+    "forms.requeue_fixed": {"pos": set(), "flags": {"--days": _int(1, 7)}},      # dry run only (no --apply)
     "tools.reject_sample": {"pos": set(), "flags": {"--reason": WORD, "--n": _int(1, 2000), "--hours": _int(1, 336),
                                                     "--count": None, "--summary": None, "--ch": None,
                                                     "--ch-max": _int(1, 200)}},
@@ -219,6 +220,11 @@ MODULES: dict[str, dict] = {
     "finder.portal_users": {"pos": set(), "flags": {"--report": None, "--sources": None}},
     "forms.prefilter": {"pos": set(), "flags": {"--report": None}},     # agent 10: learned form success rates
     "checker.activity": {"pos": set(), "flags": {"--report": None}},  # still-alive check counts (read-only, agent 6)
+    # INV4 (15 Dec investigation): bot vs 8-10 Dec Edge batch ack rates by website platform; page cache only, no network
+    "tools.cohort_platforms": {"pos": set(), "flags": {"--days": _int(1, 14), "--list": None}},
+    # INV4: the ONE entry that can submit a form - only to ConstFix's own website (hard-coded in the module), a fixed
+    # TEST text, at most once per 20 h, nothing recorded as a contact. Without --send it is a dry run (no click).
+    "forms.selftest": {"pos": set(), "flags": {"--send": None, "--confirm": _choice("OWN-SITE-TEST")}},
     # INV2 (15 Dec, why so few auto-replies): read-only. ack_audit reads sales@ with BODY.PEEK on read-only folders;
     # ack_dns only does DNS lookups for the sites we sent forms to.
     "tools.ack_audit": {"pos": set(), "flags": {"--days": _int(1, 14), "--imap": None}},

@@ -470,7 +470,10 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
     eh, em = _hm(_lim(limits, "send_window", "end", default="17:30"), "17:30")
     start = now.replace(hour=sh, minute=sm, second=0, microsecond=0)
     end = now.replace(hour=eh, minute=em, second=0, microsecond=0)
-    done = cnt["sent"] + cnt["unconfirmed"] + cnt["dry run"]
+    # Ray (16 Dec 02:41): the 500 counts only forms the site ACCEPTED; 'tried' = every click (forms.cap_counts)
+    by_attempts = str(_lim(limits, "forms", "cap_counts", default="accepted") or "accepted").lower().startswith("attempt")
+    tried = cnt["sent"] + cnt["unconfirmed"] + cnt["failed"] + cnt["dry run"]
+    done = (cnt["sent"] + cnt["unconfirmed"] + cnt["dry run"]) if by_attempts else (cnt["sent"] + cnt["dry run"])
     if now.weekday() in days and now < end:
         hours_left = (end - max(now, start)).total_seconds() / 3600
         projected = int(done + per_hour * hours_left) if per_hour else None
@@ -490,10 +493,15 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
                        "state": _form_state(r["status"], r["blocked_reason"], r["proof_level"]),
                        "proof": _shot_ok(r["screenshot_path"], data_dir),
                        **({} if dry_run else proof_info(r, data_dir))})
+    from leadbot.proof_words import side as _side          # Ray: red = only what the bot got wrong
+    theirs = sum(1 for r in rows if _form_state(r["status"], r["blocked_reason"], r["proof_level"]) == "failed"
+                 and _side(r["blocked_reason"]) == "theirs")
     from ..forms.tracking import summary as _tracking
     tracking = {} if dry_run else _tracking(c, a, b)      # INV3: accepted vs automatic replies, kept apart
-    return {"target": target, "sent": cnt["sent"], "confirmed": cnt["sent"], "by_email": by_email, "tracking": tracking,
-            "unconfirmed": cnt["unconfirmed"], "failed": cnt["failed"],
+    return {"target": target, "tried": tried, "counts": "attempts" if by_attempts else "accepted",
+            "sent": cnt["sent"], "confirmed": cnt["sent"], "by_email": by_email, "tracking": tracking,
+            "unconfirmed": cnt["unconfirmed"], "failed": cnt["failed"] - theirs, "failed_theirs": theirs,
+            "failed_all": cnt["failed"],
             "dry_run": cnt["dry run"], "done": done, "last_hour": last_hour, "per_hour": per_hour,
             "projected": projected, "window": window, "captcha_skipped": run["skipped_captcha"] + run["queued_captcha"],
             "forms_found": found, "no_captcha_rate": no_captcha_rate, "recent": recent}

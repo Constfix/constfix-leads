@@ -1,0 +1,31 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact</h2>
+<!-- INV1, live 15 Dec (samsonhousing.org.uk, Ray 01:40): an app that keeps its own state and builds its own JSON.
+     It only learns a value from real typing (keydown); a value set without key events never reaches it, and the
+     server then says 'user.email or user.mobile is required'. -->
+<form id="f" novalidate>
+  <p><label for="n">Name</label><input id="n" name="name"></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email"></p>
+  <p><label for="p">Phone (optional)</label><input id="p" type="tel" name="mobile"></p>
+  <p><label for="m">Message</label><textarea id="m" name="message"></textarea></p>
+  <p class="out"></p>
+  <button type="submit">Send</button>
+</form>
+<script>
+const state = {name: '', email: '', mobile: '', message: ''};
+const keys = {n: 'name', e: 'email', p: 'mobile', m: 'message'};
+for (const [id, k] of Object.entries(keys)) {
+  const el = document.getElementById(id);
+  el.addEventListener('keyup', () => { state[k] = el.value; });     // real typing only
+}
+const silent = new URLSearchParams(location.search).get('mode') === 'silent';   // bank-bridge: no request, no error
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (silent && !state.email) return;
+  const r = await fetch('/api/app', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                      body: JSON.stringify({user: {name: state.name, email: state.email, mobile: state.mobile},
+                                                            message: state.message})});
+  const d = await r.json();
+  document.querySelector('.out').textContent = d.ok ? 'Thank you, your enquiry has been sent.' : 'Something went wrong';
+});
+</script>
+</body></html>

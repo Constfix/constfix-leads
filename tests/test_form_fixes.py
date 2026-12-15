@@ -110,7 +110,9 @@ def test_privacy_box_the_script_insists_on(live, site, browser):
 
 
 def test_privacy_box_without_ray_saying_yes_fails_with_the_sites_words(live, site, browser):
+    from tests.test_forms import Override
     live.settings.allow_privacy_tickbox = None
+    live.limits = Override(live.limits, {("forms", "tick_required_consents"): False})   # before Ray's 23:53 yes
     fid = add_firm(live, site, "fixes.html?p=consent_js", key="fx_pv2")
     Handler.posts.clear()
     assert _run(live, browser)["failed"] == 1 and not _posted()
@@ -122,6 +124,18 @@ def test_required_select_hidden_behind_a_styled_dropdown(live, site, browser):
     add_firm(live, site, "fixes.html?p=hidden_select", key="fx_sel")
     assert _run(live, browser)["sent"] == 1
     assert dict(Handler.posts)["/submit"]["status"] == "other"                   # never 'Landlord'
+
+
+def test_a_human_check_shown_only_after_send_goes_to_rays_queue(live, site, browser):
+    """Ray 01:40-02:10: 'Verification Please confirm you're human.' after Send (Lornik, McQueen, Ledra, Yoirei,
+    Michael Sevilla, STJ): Ray's CAPTCHA queue, never a blind retry, never counted as the bot's own failure."""
+    from leadbot.proof_words import side
+    fid = add_firm(live, site, "fixes.html?p=human_after", key="fx_human")
+    _run(live, browser)
+    m = _msg(live, fid)
+    assert m["blocked_reason"].startswith("CAPTCHA refused") and m["sent_at"] is None, m["blocked_reason"]
+    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "assist"
+    assert side(m["blocked_reason"]) == "theirs"
 
 
 def test_captcha_that_refuses_the_send_moves_the_firm_to_rays_queue(live, site, browser):
@@ -141,8 +155,10 @@ def test_captcha_that_refuses_the_send_moves_the_firm_to_rays_queue(live, site, 
 def test_button_that_greys_out_after_the_click_and_nothing_happens(live, site, browser):
     fid = add_firm(live, site, "fixes.html?p=grey_after", key="fx_grey")
     assert _run(live, browser)["failed"] == 1
-    assert _msg(live, fid)["blocked_reason"] == ("no confirmation and the form is unchanged "
-                                                 "(the Send button went grey and stayed grey)")
+    # nothing left the browser: their page held it back (said plainly, not 'unchanged')
+    assert _msg(live, fid)["blocked_reason"] == ("their page never sent it: the Send button went grey and stayed grey, "
+                                                 "and nothing was sent to their site (a check on their side held it "
+                                                 "back)")
 
 
 def test_message_minimum_longer_than_ours_fails_honestly(live, site, browser):

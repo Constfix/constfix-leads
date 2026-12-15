@@ -332,7 +332,8 @@ def test_forms_tab_quality_and_health(ctx):
     F = d["forms"]
     # today: seed() sent 2 (one new, one rotation) + proof + outside + dotdot sent; 1 unconfirmed; failed 1 (+ seed's)
     assert (F["sent"], F["unconfirmed"]) == (5, 1) and F["failed"] >= 1 and F["target"] == FORMS_CAP
-    assert F["done"] == F["sent"] + F["unconfirmed"]
+    assert F["done"] == F["sent"] and F["counts"] == "accepted"          # Ray 02:41: the 500 counts accepted forms
+    assert F["tried"] == F["sent"] + F["unconfirmed"] + F["failed_all"]
     assert F["per_hour"] == round(6 * 3600 / 1500, 1) and F["captcha_skipped"] == 3
     assert F["no_captcha_rate"] == round(100 * 6 / 9, 1) and F["window"] == "open" and F["projected"] >= F["done"]
     assert F["last_hour"] >= 3

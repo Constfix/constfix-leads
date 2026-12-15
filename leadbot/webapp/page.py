@@ -264,14 +264,49 @@ function registrationsCard() {
   return h;
 }
 
+function byHandCard() {
+  const H = D.byhand; if (!H || H.error || !(H.items || []).length) return "";
+  const items = H.items.map(x => `<div class="lead" id="bh${+x.id}"><b>${link(x.url, x.firm)}</b>
+      <div class="sub">Why the bot couldn't: ${esc(x.why)}${(x.emails || []).length ? ` · their address: ${esc(x.emails.join(", "))}` : ""}</div>
+      <textarea readonly rows="5" style="width:100%;margin:6px 0" id="bhm${+x.id}">${esc(x.message)}</textarea>
+      <button data-bh="copy" data-id="${+x.id}">📋 Copy message</button> <button data-bh="sent" data-id="${+x.id}">✅ Sent</button>
+      <button data-bh="skip" data-id="${+x.id}">✖ Skip</button></div>`).join("");
+  return card(`📮 Send by hand (${H.items.length} today · ${H.waiting} waiting)`, items +
+    `<div class="sub">The bot can't send these (their firewall or their own email). Open the link, paste the message, send it, then tap Sent. Best firms first, at most ${+H.cap} a day.</div>`);
+}
+
+function bhCopy(id) {
+  const t = $("#bhm" + id); if (!t) return;
+  (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).catch(() => { t.select(); document.execCommand("copy"); });
+}
+
+document.addEventListener("click", e => {       // inline handlers are blocked by the page's CSP
+  const b = e.target.closest("button[data-bh]"); if (!b) return;
+  const id = +b.getAttribute("data-id"), what = b.getAttribute("data-bh");
+  if (what === "copy") bhCopy(id); else bhDone(id, what === "sent");
+});
+
+function bhSay(m) { if (tg && tg.showAlert) tg.showAlert(m); else alert(m); }
+
+async function bhDone(id, sent) {
+  try {
+    const r = await fetch("/api/assist/byhand_done", {method: "POST", cache: "no-store",
+      headers: {"X-Telegram-Init-Data": tg.initData, "Content-Type": "application/json"}, body: JSON.stringify({id, sent})});
+    const j = await r.json();
+    if (r.ok && j.ok) { const e = $("#bh" + id); if (e) e.remove(); } else bhSay(j.error || "Didn't work. Try again.");
+  } catch (e) { bhSay("Didn't work. Try again."); }
+}
+
 function blockersCard() {
   const B = D.blockers; if (!B) return "";
   if (B.error) return card("What's stopping forms", `<span class="err">${esc(B.error)}</span>`);
   const F = B.filtered_line ? `<div class="sub" style="margin-top:6px">🧹 ${esc(B.filtered_line)}</div>` : "";
-  if (!(B.rows || []).length) return card("What's stopping forms", `<div class="sub">Nothing blocked forms in the last 7 days.</div>` + F);
-  const r = `<table><tr><th>Blocker</th><th>Today</th><th>Week</th></tr>` + B.rows.map(x =>
+  const fx = (B.fixed || []).length ? `<div class="sub" style="margin-top:8px"><b>No longer blocking</b> (answered now):</div>` +
+    B.fixed.map(x => `<div class="sub">✓ ${esc(x.label)} – ${esc(x.hint)} (${+x.week} this week before the fix)</div>`).join("") : "";
+  if (!(B.rows || []).length) return card("What's stopping forms", `<div class="sub">Nothing blocked forms in the last 7 days.</div>` + fx + F);
+  const r = `<table><tr><th>Still blocking</th><th>Today</th><th>Week</th></tr>` + B.rows.map(x =>
     `<tr><td><b>${esc(x.label)}</b><div class="sub">${esc(x.hint)}</div></td><td class="num">${+x.day}</td><td class="num">${+x.week}</td></tr>`).join("") + `</table>`;
-  return card("What's stopping forms", r + `<div class="sub" style="margin-top:6px">Forms tried: ${+B.attempted_day} today, ${+B.attempted_week} this week.</div>` + F);
+  return card("What's stopping forms", r + fx + `<div class="sub" style="margin-top:6px">Forms tried: ${+B.attempted_day} today, ${+B.attempted_week} this week.</div>` + F);
 }
 
 function vLeads() {
@@ -280,6 +315,7 @@ function vLeads() {
       <span class="sub">${esc(x.when)}${x.handled ? " · handled" : ""}</span><p>${esc(x.text)}</p></div>`).join("")
       || `<div class="sub">No replies yet.</div>`;
   const kinds = {captcha_form: "CAPTCHA form (fill by hand)", tickbox_form: "Tick-box form", complaint: "Complaint",
+                 form_by_hand: "📮 Send by hand (Forms tab)",
                  portal: "Supplier portal", idea: "Idea",
                  prospect: "Prospects to OK", tender: "Tender", draft: "Draft reply"};
   const q = (L.queue || []).map(x => `<div class="lead"><b>${esc(kinds[x.kind] || x.kind)}</b>
@@ -421,16 +457,16 @@ function vForms() {
   const w = v => Math.min(100, 100 * v / T);
   let h = healthStrip();
   h += card(dry ? "No-CAPTCHA forms today (dry run: filled, not sent)" : "No-CAPTCHA forms today",
-    `<div class="big">${F.done} <span class="sub">of ${F.target}</span></div>
+    `<div class="big">${F.done} <span class="sub">${F.counts === "attempts" ? `of ${F.target}` : `of ${F.target} accepted`}${F.tried != null && !dry ? ` · ${F.tried} tried` : ""}</span></div>
      <div class="bar" style="margin:8px 0;height:14px"><i class="sent" style="width:${w(dry ? F.dry_run : F.sent)}%"></i><i class="unconfirmed" style="width:${w(F.unconfirmed)}%"></i><i class="failed" style="width:${w(F.failed)}%"></i></div>
-     <div class="sub">${dry ? `■ ${F.dry_run} filled` : `✅ ${F.sent} accepted by the site${F.by_email ? ` (✉️ ${F.by_email} also emailed us)` : ""}`} · 🟡 ${F.unconfirmed} no clear answer · ❌ ${F.failed} failed</div>
+     <div class="sub">${dry ? `■ ${F.dry_run} filled` : `✅ ${F.sent} accepted by the site${F.by_email ? ` (✉️ ${F.by_email} also emailed us)` : ""}`} · 🟡 ${F.unconfirmed} no clear answer · ❌ ${F.failed} failed (bot's side)${F.failed_theirs ? ` · ↪ ${F.failed_theirs} their side (broken form / firewall / human check: your list or CAPTCHA queue)` : ""}</div>
      ${dry ? "" : `<div class="sub">Accepted = their form server, a thank-you page or an email from them said it went in. No clear answer = Send was pressed, the site said nothing.</div>`}
      ${dry ? "" : trackingLine(F.tracking)}`);
   h += `<div class="grid">` + card("Per hour", `<div class="big">${F.per_hour}</div><div class="sub">${F.last_hour} in the last hour</div>`)
      + card("By 17:30", `<div class="big">${F.projected == null ? "–" : F.projected}</div><div class="sub">window ${esc(F.window)}</div>`) + `</div>`;
   h += card("CAPTCHA filter today", row("Forms found", F.forms_found) + row("Skipped (had a CAPTCHA)", F.captcha_skipped)
        + row("No-CAPTCHA share", F.no_captcha_rate == null ? "–" : F.no_captcha_rate + "%"));
-  h += blockersCard();
+  h += byHandCard() + blockersCard();
   const list = (F.recent || []).map(x => `<div class="fl"><span class="t">${esc(x.when)}</span>
       <span class="n"><b>${link(x.site, x.firm)}</b><span class="sub">${x.kind === "rotation" ? "2-week rotation" : "new firm"} · <span class="pill ${x.state === "dry run" ? "dryp" : esc(x.state)}">${esc(STATE_WORD[x.state] || x.state)}</span>${x.caption ? `<br>${esc(x.icon || "")} ${esc(x.caption)}` : ""}</span></span>
       ${x.proof ? proofBtn(x.id, x.tone, x.caption, x.full) : ""}</div>`).join("") || `<div class="sub">No forms yet today.</div>`;
@@ -520,7 +556,7 @@ function vLive() {
   if (LV.error) return card("Live", `<span class="err">${esc(LV.error)}</span>`);
   const c = LV.counters;
   let h = `<div class="grid">` +
-    card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${+c.forms}</span><span class="sub">/ ${+c.forms_target}</span></div>${bar(c.forms, c.forms_target, "sent")}${c.dry_run ? "" : `<div class="sub">✅ ${+c.forms_confirmed} · 🟡 ${+c.forms_unconfirmed} · ❌ ${+c.forms_failed}</div>`}`) +
+    card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${c.dry_run ? +c.forms : +c.forms_confirmed}</span><span class="sub">/ ${+c.forms_target}${c.dry_run ? "" : ` accepted · ${+c.forms_tried} tried`}</span></div>${bar(c.dry_run ? c.forms : c.forms_confirmed, c.forms_target, "sent")}${c.dry_run ? "" : `<div class="sub">✅ ${+c.forms_confirmed} · 🟡 ${+c.forms_unconfirmed} · ❌ ${+c.forms_failed}</div>`}`) +
     card("Emails today", `<div class="counter"><span class="big">${+c.emails}</span><span class="sub">/ ${+c.emails_cap}</span></div>${bar(c.emails, c.emails_cap, "new")}`) + `</div>`;
   h += `<div class="sub" style="margin:0 2px">${c.window_open ? `<span class="live-dot"></span>Sending now (${esc(c.window)})` : `Sending window ${esc(c.window)}: closed now`} · updated ${esc(LV.generated)} · refreshes every 15 s</div>`;
   const items = (LV.items || []).map(i => `<li class="${i.grey ? "grey" : ""}"><span class="tm">${esc(i.time)}</span><span class="ic">${esc(i.icon)}</span>

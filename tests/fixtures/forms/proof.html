@@ -32,9 +32,18 @@ const A = {
   heartbeat_only: async () => { await post('/wp-admin/admin-ajax.php?ok=1', {action: 'heartbeat'}); },
   broken: async () => { await post('/api/broken'); },
   silent: async () => { await post('/api/silent'); },
+  nonce: async () => { await post(CF7 + '?st=nonce'); },
+  waf: async () => { await post('/api/forbidden'); },
+  mailbroken: async () => { const r = await post('/api/mailfail'); const j = await r.json(); say(j.message); },
+  human: () => { const d = say('Verification Please confirm you\'re human.'); d.className = 'error'; },
+  slow: async () => { const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Sending...';
+    const r = await post('/api/slow'); const j = await r.json(); if (j.success) { say('Thank you, we will be in touch.'); f.reset(); } },
+  stuck: () => { const b = f.querySelector('button'); b.disabled = true; },
+  tryagain: () => { const d = say('ERROR - TRY AGAIN'); d.className = 'error'; },
   cookie_thanks: () => { document.getElementById('cookie-notice').textContent = 'Thanks! Your cookie choice has been received.'; },
   far_weak: () => { document.getElementById('foot').textContent = 'Planning applications received and submitted successfully.'; },
-  near_weak: () => { say('Message received.'); },
+  near_weak: async () => { await fetch('/api/silent', {method: 'POST', body: new URLSearchParams(new FormData(f))});
+                         say('Message received.'); },   // INV1: a request leaves, then the weak word
 };
 f.addEventListener('submit', async e => { e.preventDefault(); if (A[p]) await A[p](); });
 </script></body></html>

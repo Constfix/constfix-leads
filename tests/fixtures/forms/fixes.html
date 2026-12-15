@@ -59,6 +59,8 @@ if (p === 'wix_blur' || p === 'wix_phone' || p === 'wix_never') {
   $('st').addEventListener('change', () => { $('fake').textContent = $('st').selectedOptions[0].text; });
 } else if (p === 'verify_failed') { // an invisible check the old checker missed refuses the send
   f.addEventListener('submit', e => { e.preventDefault(); $('err').textContent = 're' + 'CAP' + 'TCHA verification failed'; });
+} else if (p === 'human_after') {   // live 15 Dec (Lornik, McQueen, Ledra, Yoirei...): a check shown only after Send
+  f.addEventListener('submit', e => { e.preventDefault(); $('err').textContent = "Verification Please confirm you're human."; });
 } else if (p === 'grey_after') {     // the button greys out ('sending...') and nothing ever happens
   f.addEventListener('submit', e => { e.preventDefault(); send.disabled = true; });
 } else if (p === 'minlength') {      // asks for a longer message than ours

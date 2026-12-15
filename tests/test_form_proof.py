@@ -168,7 +168,7 @@ def test_server_rejection_beats_a_thank_you_on_the_page(live, site, browser):
     assert live.db.kv_get(f"form_retry:{fid}") == "1"                   # one more try another day, as before
 
 
-@pytest.mark.parametrize("p,words", [("cf7mailfailed", "they never got it"), ("elementor_no", "submission failed"),
+@pytest.mark.parametrize("p,words", [("cf7mailfailed", "email is broken"), ("elementor_no", "submission failed"),
                                      ("broken", "HTTP 500")])
 def test_the_site_saying_no_is_a_failure(live, site, browser, p, words):
     fid = add_firm(live, site, f"proof.html?p={p}", key=f"pr_{p}")
@@ -197,7 +197,7 @@ def test_server_took_it_but_said_nothing_is_unconfirmed(live, site, browser):
 def test_cookie_banners_far_words_and_wordpress_noise_never_count(live, site, browser, p):
     fid = add_firm(live, site, f"proof.html?p={p}", key=f"pr_{p}")
     assert _run(live, browser)["failed"] == 1
-    assert _msg(live, fid)["blocked_reason"] == "no confirmation and the form is unchanged"
+    assert _msg(live, fid)["blocked_reason"].startswith("no confirmation and the form is unchanged")
 
 
 def test_weak_word_next_to_the_form_counts(live, site, browser):
@@ -322,7 +322,8 @@ def test_dashboard_counts_and_captions(ctx):
     conn = data.connect_ro(ctx.settings.db_path)
     lim = {"forms": {"start_per_day": 250}}
     F = data.forms_tab(conn, lim, now, False, ctx.settings.data_dir)
-    assert (F["sent"], F["unconfirmed"], F["failed"], F["by_email"], F["done"]) == (3, 1, 1, 1, 4)
+    assert (F["sent"], F["unconfirmed"], F["failed"], F["by_email"], F["done"]) == (3, 1, 1, 1, 3)   # Ray 02:41:
+    assert F["counts"] == "accepted" and F["tried"] == 5      # done = accepted only; tried = every click
     caps = {r["level"]: (r["tone"], r["caption"]) for r in F["recent"]}
     assert caps["server"] == ("good", "Site confirmed: 'Thank you for your message.' · server accepted "
                                       "(Contact Form 7: mail_sent)")

@@ -1,0 +1,14 @@
+<!doctype html><html><head><title>Join our supplier list</title><style>.b{display:none}</style></head>
+<body><h2>Contact our team</h2>
+<form action="/submit" method="post">
+  <div class="a"><p><label for="n">Name *</label><input id="n" name="name" required></p>
+    <p><label for="e">Email *</label><input id="e" type="email" name="email" required></p>
+    <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+    <button type="button" id="nx">Continue</button></div>
+  <div class="b"><h3>Create your account</h3>
+    <p><label for="pw">Choose a password *</label><input id="pw" type="password" name="pw" required></p>
+    <p><label><input type="checkbox" name="terms" value="yes" required> I agree to the terms and conditions *</label></p>
+    <button type="submit">Send</button></div>
+</form>
+<script>document.getElementById('nx').onclick = () => { document.querySelector('.a').style.display = 'none';
+  document.querySelector('.b').style.display = 'block'; };</script></body></html>

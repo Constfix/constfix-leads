@@ -48,8 +48,30 @@ def caption(level: str | None, text: str | None, net: str | None, reason: str | 
         why = re.sub(r",?\s*no confirmation and no error", "", why).strip(" ,;")
         return "warn", "No thank-you shown" + (f" – {why}" if why else "") + ", may not have arrived"
     if level == "failed":
-        return "bad", "Didn't go: " + (_short(reason, 120) or "the site showed an error")
+        r = reason or ""
+        if r.startswith("their site had an error (HTTP 5"):       # their server crashed: unknown, not a 'no'
+            return "warn", "Not sure it arrived: " + _short(r, 140)
+        if r.startswith(("their website's email is broken", "their site's firewall", "their page had gone stale",
+                         "their form refused it again", "their site had an error again", "their page never sent it")):
+            return "bad", "Didn't go: " + _short(r, 160)
+        return "bad", "Didn't go: " + (_short(r, 120) or "the site showed an error")
     return "none", ""
 
 
 ICON = {"email": "✉️", "server": "✅", "page": "✅", "unconfirmed": "🟡", "failed": "❌"}
+
+
+# Ray (16 Dec): the red 'failed' count shows only what the BOT got wrong. Their side: their mail / endpoint is broken,
+# their firewall or a form service turned the bot away (-> his send-by-hand list), a hidden human check (-> his CAPTCHA
+# queue), their server crashed, their form isn't connected to anything. Everything else is ours to fix.
+THEIRS = re.compile(r"their\s+(?:site|form|page|server|website|app\b)|own\s+email\s+is\s+broken|email\s+is\s+broken|smtp|"
+                    r"mail_failed|phpmailer|mail\s+sending\s+is\s+not|firewall|turned\s+the\s+(?:form|bot)\s+away|"
+                    r"server\s+refused\s+it\s+\(http\s+40[34]|service\s+refused|http\s+(?:403|404|406|409|429|5\d\d)|"
+                    r"captcha|confirm\s+you(?:'|’)?re\s+human|human\s+check|isn't\s+connected|only\s+opens\s+an\s+email|"
+                    r"cloudflare|imunify|sucuri|wordfence|litespeed|modsecurity|bot_block|server_rule|site_error|"
+                    r"something\s+went\s+wrong.*e-?mail|please\s+e-?mail", re.I)
+
+
+def side(reason: str | None) -> str:
+    """'theirs' | 'ours' for a failed form (blocked_reason)."""
+    return "theirs" if THEIRS.search(reason or "") else "ours"

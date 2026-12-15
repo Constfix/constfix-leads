@@ -157,6 +157,9 @@ def make_handler(ctx, mgr=None, limiter=None):
                 return None
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             try:
+                if u.path == "/assist/byhand":            # 📮 Ray's 'send by hand' list (forms/by_hand.py)
+                    from leadbot.forms import by_hand
+                    return self._json(200, by_hand.todays(ctx.db.conn, ctx.limits, ctx.now()))
                 if u.path == "/assist/list":
                     remote.sweep(mgr)
                     live = mgr.running()
@@ -230,7 +233,7 @@ def make_handler(ctx, mgr=None, limiter=None):
             if path in WORKER_OPS:
                 return self._worker(path)
             ops = {"/assist/open", "/assist/tap", "/assist/type", "/assist/key", "/assist/refresh", "/assist/submit",
-                   "/assist/close", "/assist/where", "/assist/devkey", "/assist/devkeys_off"}
+                   "/assist/close", "/assist/where", "/assist/devkey", "/assist/devkeys_off", "/assist/byhand_done"}
             if path == "/assist/ext/summary":
                 return self._send(405, b"use GET", "text/plain")
             if path not in ops:
@@ -258,6 +261,13 @@ def make_handler(ctx, mgr=None, limiter=None):
                                             "devices": len(core.devices(ctx))})
                 if path == "/assist/devkeys_off":
                     return self._json(200, {"removed": core.revoke_device_keys(ctx)})
+                if path == "/assist/byhand_done":         # Ray tapped 'Sent' / 'Skip': nothing is ever sent by us
+                    from leadbot.forms import by_hand
+                    try:
+                        qid = int(body.get("id"))
+                    except (TypeError, ValueError):
+                        return self._json(400, {"error": "Bad request."})
+                    return self._json(200, by_hand.mark(ctx, qid, bool(body.get("sent"))))
                 sid = self._sid(body)
                 if sid is None:
                     return self._json(400, {"error": "Bad request."})

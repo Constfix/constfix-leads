@@ -1,0 +1,46 @@
+<!doctype html><html><head><title>Request a quote</title></head><body><h2>Request a fire safety quote</h2>
+<!-- INV1, live 15 Dec ~22:1x (Ray 02:20, a fire-engineering firm): 'Choose what you need, or 'Advice required'.
+     Choose all that apply' as styled tiles over hidden checkboxes; nothing picked -> their script refuses.
+     ?w=buttons: the same as aria-pressed toggle buttons writing a hidden input. A trap box 'Leave this field empty'. -->
+<form id="f" action="/submit" method="post" novalidate>
+  <fieldset id="tiles"><legend>What do you need?</legend><p class="hint">Choose all that apply.</p>
+    <label class="tile"><input type="checkbox" name="needs[]" value="fra" style="display:none"> Fire risk assessment</label>
+    <label class="tile"><input type="checkbox" name="needs[]" value="strategy" style="display:none"> Fire strategy</label>
+    <label class="tile"><input type="checkbox" name="needs[]" value="doors" style="display:none"> Fire doors</label>
+    <label class="tile"><input type="checkbox" name="needs[]" value="ews" style="display:none"> External wall</label>
+    <label class="tile"><input type="checkbox" name="needs[]" value="drawings" style="display:none"> Drawings and layouts</label>
+    <label class="tile"><input type="checkbox" name="needs[]" value="advice" style="display:none"> Advice required</label>
+  </fieldset>
+  <div id="btns" style="display:none"><span class="field-label">What do you need? Choose all that apply.</span>
+    <button type="button" class="opt" aria-pressed="false" data-value="fra">Fire risk assessment</button>
+    <button type="button" class="opt" aria-pressed="false" data-value="doors">Fire doors</button>
+    <button type="button" class="opt" aria-pressed="false" data-value="ews">External wall</button>
+    <button type="button" class="opt" aria-pressed="false" data-value="advice">Advice required</button>
+    <input type="hidden" name="needs2" id="n2"></div>
+  <p class="err" style="display:none"></p>
+  <fieldset><legend>Building type</legend>
+    <label class="tile"><input type="radio" name="btype" value="residential" style="display:none"> Residential</label>
+    <label class="tile"><input type="radio" name="btype" value="commercial" style="display:none"> Commercial</label>
+    <label class="tile"><input type="radio" name="btype" value="other" style="display:none"> Other</label></fieldset>
+  <p><label for="pc">Postcode</label><input id="pc" name="postcode"></p>
+  <p><label for="n">Name</label><input id="n" name="name"></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email"></p>
+  <p><label for="ph">Phone (optional)</label><input id="ph" type="tel" name="phone"></p>
+  <p><label for="m">Notes (optional)</label><textarea id="m" name="message"></textarea></p>
+  <p style="position:absolute;left:-9999px"><label for="hp">Leave this field empty</label><input id="hp" name="hp_check"></p>
+  <button type="submit">Request quote</button>
+</form>
+<script>
+const buttons = new URLSearchParams(location.search).get('w') === 'buttons';
+if (buttons) { document.getElementById('tiles').remove(); document.getElementById('btns').style.display = ''; }
+document.querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => {
+  b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+  document.getElementById('n2').value = Array.from(document.querySelectorAll('.opt[aria-pressed=true]')).map(x => x.dataset.value).join(',');
+}));
+document.getElementById('f').addEventListener('submit', e => {
+  const picked = buttons ? document.getElementById('n2').value : document.querySelectorAll('input[name="needs[]"]:checked').length;
+  if (!picked) { e.preventDefault(); const err = document.querySelector('.err'); err.className = 'err error';
+    err.textContent = "Choose what you need, or 'Advice required'."; err.style.display = ''; }
+});
+</script>
+</body></html>

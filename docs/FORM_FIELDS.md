@@ -1,5 +1,33 @@
 # Contact form fields on block-manager and letting-agent sites (15 Dec 2026, agent 6)
 
+> **16 Dec update (Ray 15 Dec 23:50 "many of these shouldn't be blocking"; 23:53 "yes click them i agree";
+> 16 Dec 00:13 "send by hand", no automatic email moves).**
+>
+> - **Multi-page forms** are filled page by page (`submit._next_step`): the same answers on every page, Next /
+>   Continue pressed, a page that won't move on gets its empty boxes answered and one more press. A later page with a
+>   CAPTCHA goes to Ray's CAPTCHA queue; one with bank / tax / ID / password boxes or an account sign-up is skipped.
+> - **Required consent / terms boxes are ticked** (`forms.tick_required_consents: true`, `inspect.CONSENT`):
+>   privacy, "I agree to be contacted", terms and conditions, "my details are correct", GDPR. Never optional
+>   marketing / newsletter boxes, never a declaration / credit check / signature box, never anything on a sign-up,
+>   account or payment page. `ALLOW_PRIVACY_TICKBOX=no` still turns all ticking off. Ticked boxes are listed in
+>   `auto_answered` (proof).
+> - A required group of check boxes ("Services you're interested in") gets the closest option, like a radio group;
+>   a reference / job number box gets "New enquiry"; a required "prove you're human" question makes it a CAPTCHA
+>   form (Ray's queue).
+> - One-page sites: a page-wide `aria-hidden` or a theme class like `section-hp-contact` no longer makes every box a
+>   "honeypot"; reveal-on-scroll boxes are shown by a quick scroll before the form is read.
+> - **Their side, never evaded** (no other IP, user agent or fingerprint, no retries meant to slip past a block):
+>   firewall 403 / 406 / 429 or a block page, and "their own email is broken" (SMTP errors, CF7 mail_failed, "please
+>   email us at …") go to Ray's **📮 Send by hand** list (Mini App Forms tab, `/assist hand`; max 30 a day, best firms
+>   first; he taps Sent or Skip; nothing is sent automatically, nobody is moved to email). An expired page (WordPress
+>   `rest_cookie_invalid_nonce`, "Please refresh the page", HTTP 404 / 409 from the form's endpoint) gets one more try
+>   on a freshly loaded page (`?_cb=`) 15 minutes later. HTTP 5xx: "we can't tell whether it arrived", one more try
+>   6 hours later, then the form is marked broken.
+> - Pacing happens before the page loads, so a form is loaded, filled and sent within seconds (never minutes later).
+> - `python -m leadbot.forms.requeue_fixed` (dry run; `--apply`) gives firms skipped or failed for these reasons one
+>   more try; the forms lane runs it once by itself after this release.
+
+
 > **Current rule (Ray, 15 Dec 17:34), which replaces the "skip the form" advice further down.**
 > *"asks for property address then put our office address; a required question we can't answer > answer what u
 > think using our data; who are you > doesn't mean u need to put contractor, put anything… we just want their

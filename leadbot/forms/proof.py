@@ -31,7 +31,12 @@ WEAK = re.compile(r"\breceived\b|successful(?:ly)?|\bsuccess\b|\bsubmitted\b|\bs
 ERROR = re.compile(r"\berror\b|\binvalid\b|is\s+required|required\s+field|please\s+(?:fill|complete|enter|check|correct|"
                    r"accept|agree|tick|select|choose|provide|confirm)|enter\s+a\s+valid|(?:is\s+)?not\s+(?:a\s+)?valid|"
                    r"you\s+must\s+(?:accept|agree|enter|provide|complete|select|tick)|must\s+be\s+(?:a\s+)?valid|"
-                   r"failed\s+to\s+send|could\s+not\s+be\s+sent|couldn't\s+be\s+sent|was\s+a\s+problem|try\s+again", re.I)
+                   r"failed\s+to\s+send|could\s+not\s+be\s+sent|couldn't\s+be\s+sent|was\s+a\s+problem|try\s+again|"
+                   # INV1 (live 15 Dec, aeonproperty): 'Online enquiries are not available yet. No message has been sent.'
+                   r"(?:enquiries|submissions|messages|forms?|this\s+form)\s+(?:are|is)\s+(?:currently\s+)?(?:not|no\s+longer)\s+"
+                   r"(?:yet\s+)?(?:available|accepted|active|enabled|working)|no\s+message\s+(?:has\s+been|was)\s+sent|"
+                   r"(?:has|have|was|were)\s+not\s+been\s+sent|wasn't\s+sent|not\s+(?:been\s+)?(?:sent|submitted|delivered)\b",
+                   re.I)
 
 # cookie / consent banners: their text never counts, and they are hidden for the proof picture
 CONSENT_SEL = ", ".join((
@@ -57,6 +62,7 @@ FORM_HOSTS = re.compile(r"hsforms\.(?:com|net)|hubspot\.com|hubapi\.com|formspre
                         r"squarespace\.com|netlify|typeform\.com|zoho(?:public)?\.|forms\.zoho|123formbuilder|"
                         r"cognitoforms|formstack|paperform|tally\.so|basin\.|getform\.io|formsubmit\.co|formcarry|"
                         r"web3forms|staticforms|kwesforms|formbold", re.I)
+STATIC_PAGE = re.compile(r"\.(?:s?html?|txt)$", re.I)
 AJAX_FORM_ACTION = re.compile(r"form|submit|send|contact|enquir|inquir|entr(?:y|ies)|message|lead", re.I)
 KNOWN_AJAX = {"elementor_pro_forms_send_form": "Elementor", "wpforms_submit": "WPForms", "nf_ajax_submit": "Ninja Forms",
               "frm_entries_create": "Formidable", "fluentform_submit": "Fluent Forms",
@@ -149,9 +155,11 @@ def classify_response(url: str, method: str, status: int, ctype: str, body: str 
     full = p.path + "?" + p.query
     d = _json(body) if ("json" in (ctype or "") or (body or "").lstrip()[:1] in ("{", "[")) else None
     http_bad = status >= 400
+    code = _short(d.get("code"), 40) if isinstance(d, dict) and isinstance(d.get("code"), str) else ""
 
     def out(kind, verdict, note, strong=False):
-        return {"kind": kind, "verdict": verdict, "strong": strong, "status": status, "note": _short(note, 90)}
+        return {"kind": kind, "verdict": verdict, "strong": strong, "status": status, "note": _short(note, 90),
+                **({"code": code} if code else {})}
 
     def said(x) -> str:                       # the site's own words from a JSON answer, never an echo of ours
         return _no_echo(_short(_msg_of(x), 60), echo)
@@ -214,6 +222,8 @@ def classify_response(url: str, method: str, status: int, ctype: str, body: str 
             m = said(d)
             return out("json", "reject", "the site said no" + (f": '{m}'" if m else f" (HTTP {status})"), True)
     if http_bad:
+        if status >= 500:
+            return out("http", "reject", f"their site had an error (HTTP {status})")
         return out("http", "reject", f"the site's server refused it (HTTP {status})")
     where = f" → {urlparse(location).path or '/'}" if location else ""
     what = "the page" if rtype == "document" else "the site"
@@ -229,15 +239,72 @@ class NetLog:
         self.items: list[dict] = []
         self._reqs: set[int] = set()
         self._done: set[int] = set()
+        self._posts: dict[int, str] = {}         # POST / PUT / PATCH requests seen (url only, never the body)
+        self._carry: dict[int, bool] = {}        # per POST: did it carry our email address? (INV1, samsonhousing)
+        self.email = ""
+        self._answered: set[int] = set()
         self._handlers: list = []
+
+    def _relevant(self, url: str) -> bool:
+        u = urlparse(url)
+        host = (u.hostname or "").lower()
+        if NOT_FORM.search(host + u.path + "?" + u.query):
+            return False
+        return base_domain(host) == base_domain(self.page_host) or bool(FORM_HOSTS.search(host))
+
+    def posts(self) -> int:
+        """How many form-like requests (POST to their site or a form service) left the browser since the click."""
+        return sum(1 for u in self._posts.values() if self._relevant(u))
+
+    def any_posts(self) -> int:
+        """POSTs to ANY host since the click except analytics / consent / CAPTCHA noise (a CRM or webhook counts)."""
+        n = 0
+        for u in self._posts.values():
+            p = urlparse(u)
+            if not NOT_FORM.search((p.hostname or "") + p.path + "?" + p.query):
+                n += 1
+        return n
+
+    def missing_ours(self) -> int:
+        """Form requests to their site that went out WITHOUT our email in them (an app that never took our typing into
+        its own state - live 15 Dec samsonhousing: 'user.email or user.mobile is required')."""
+        if not self.email:
+            return 0
+        return sum(1 for i, ok in self._carry.items() if not ok and self._relevant(self._posts.get(i, "")))
+
+    def static_posts(self) -> int:
+        """POSTs that went only to a plain web page on their site (thank-you.html): a static page can't read a
+        message, so on its own that is no proof anything arrived (INV1, 15 Dec)."""
+        n = 0
+        for u in self._posts.values():
+            p = urlparse(u)
+            if self._relevant(u) and STATIC_PAGE.search(p.path) and not FORM_HOSTS.search(p.hostname or ""):
+                n += 1
+        return n
+
+    def pending(self) -> int:
+        """Form-like requests sent that have no answer yet (their server is still working on it)."""
+        return sum(1 for i, u in self._posts.items() if i not in self._answered and self._relevant(u))
 
     def arm(self) -> "NetLog":
         def on_request(req):
             self._reqs.add(id(req))
+            try:
+                if req.method.upper() in ("POST", "PUT", "PATCH"):
+                    self._posts[id(req)] = req.url
+                    if self.email:            # read-only, in memory: did OUR details go out in it? (never stored)
+                        body = req.post_data or ""
+                        if body:
+                            low = body.lower()
+                            self._carry[id(req)] = self.email in low or self.email.replace("@", "%40") in low or \
+                                self.email.replace("@", "\\u0040") in low
+            except Exception:
+                pass
 
         def on_response(resp):
             try:
                 req = resp.request
+                self._answered.add(id(req))
                 if id(req) in self._reqs:
                     self.items.append({"resp": resp, "req": req, "read": False, "res": None, "t": time.monotonic()})
             except Exception:
@@ -247,6 +314,7 @@ class NetLog:
             self._done.add(id(req))
 
         def on_failed(req):
+            self._answered.add(id(req))
             try:
                 if id(req) in self._reqs and req.method.upper() in ("POST", "PUT", "PATCH"):
                     self.items.append({"resp": None, "req": req, "read": True, "res": None,
@@ -305,9 +373,10 @@ class NetLog:
                 action = ""
             if not action:                       # action in the URL (?action=...)
                 action = (parse_qs(u.query).get("action") or [""])[0][:80]
-        if method.upper() in ("POST", "PUT", "PATCH") and not (300 <= status < 400) and \
+        refused = method.upper() in ("POST", "PUT", "PATCH") and status >= 400    # INV4: read who refused it, any type
+        if method.upper() in ("POST", "PUT", "PATCH") and not (300 <= status < 400) and (refused or (
                 ("json" in ctype or "javascript" in ctype or "text/plain" in ctype or ctype == "" or
-                 "contact-form-7" in url or "admin-ajax" in url) and "html" not in ctype:
+                 "contact-form-7" in url or "admin-ajax" in url) and "html" not in ctype)):
             try:
                 n = int(headers.get("content-length") or 0)
             except ValueError:
@@ -323,8 +392,18 @@ class NetLog:
             echo = unquote_plus(req.post_data or "")[:20_000]       # in memory only, to drop echoes of what we typed
         except Exception:
             echo = ""
-        it["res"] = classify_response(url, method, status, ctype, body, action=action, page_host=self.page_host,
+        it["res"] = classify_response(url, method, status, ctype, (body or "")[:200_000] if not refused or "html" not in ctype
+                                      else None, action=action, page_host=self.page_host,
                                       rtype=rtype, location=headers.get("location") or "", echo=echo)
+        if refused and it["res"] and it["res"].get("verdict") == "reject":
+            try:                                  # INV4 blockinfo: who refused it and why (redacted, <=160 chars)
+                from . import blockinfo
+                bi = blockinfo.describe(status, headers, (body or "")[:20_000], echo)
+                it["res"]["cls"] = bi.get("cls")
+                if bi.get("note") and bi.get("cls") != "unknown":
+                    it["res"]["note"] = _short(bi["note"], 90)
+            except Exception:
+                pass
         it["read"] = True
 
     def evaluate(self) -> dict:
@@ -352,6 +431,43 @@ def summary(res: list[dict]) -> str:
             seen.add(k)
             parts.append(r["note"])
     return "; ".join(parts)[:200]
+
+
+NONCE = re.compile(r"nonce|cookie_invalid|csrf|xsrf|token|expired|session", re.I)
+
+
+def http_case(net: dict) -> tuple[str, int, str] | None:
+    """What a refused send means, from the form's own HTTP answers (nothing the server accepted):
+    ('stale', status, code)  - an expired page: WordPress 'rest_cookie_invalid_nonce' / CSRF token (401 / 403 / 419),
+                               or 404 / 409 from the form's endpoint -> one more try on a freshly loaded page
+    ('firewall', status, '') - 403 / 406 / 429 / 401 otherwise: their firewall or anti-spam -> we stop (never evade)
+    ('server_error', status, '') - 5xx: their site crashed (often its mail plugin, after saving the message) ->
+                               we can't tell whether it arrived."""
+    if net.get("accepted"):
+        return None
+    items = list(net.get("rejected") or []) + list(net.get("weak_rejected") or [])
+    for r in items:                           # INV4 blockinfo classes first, where the answer said who it was
+        cls, st, code = r.get("cls"), int(r.get("status") or 0), r.get("code") or ""
+        if cls == "site_config" and NONCE.search(code):
+            return "stale", st, code
+        if cls in ("bot_block", "server_rule", "waf_rule"):
+            return "firewall", st, code
+        if cls == "site_error" and st >= 500:
+            return "server_error", st, ""
+    for r in items:
+        st, code = int(r.get("status") or 0), r.get("code") or ""
+        if st in (401, 403, 419) and NONCE.search(code) or st == 419:
+            return "stale", st, code
+    for r in items:
+        if int(r.get("status") or 0) in (404, 409):
+            return "stale", int(r["status"]), r.get("code") or ""
+    for r in items:
+        if int(r.get("status") or 0) in (401, 403, 406, 429):
+            return "firewall", int(r["status"]), r.get("code") or ""
+    for r in items:
+        if int(r.get("status") or 0) >= 500:
+            return "server_error", int(r["status"]), ""
+    return None
 
 
 def empty_net() -> dict:
@@ -386,9 +502,19 @@ PREP_JS = r"""
 """
 TEXT_JS = r"""
 ([consentSel]) => {
+  // INV1 (15 Dec): buttons are hidden while we read, so a Send button relabelled 'Thank you' (live: featfactory) is
+  // never read as their thank-you; form boxes never count either (a redrawn textarea holds OUR 'no thanks')
+  const hideBtn = document.createElement('style'); hideBtn.setAttribute('data-lbtmp', '1');
+  hideBtn.textContent = 'button, [role=button], input[type=submit], input[type=button] {visibility: hidden !important}';
+  (document.head || document.documentElement).appendChild(hideBtn);
+  try {
   const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
-  const txt = el => ((el.innerText || el.textContent || '') + '').replace(/\s+/g, ' ').trim();
+  const CTL = /^(TEXTAREA|INPUT|SELECT|OPTION|BUTTON|SCRIPT|STYLE|NOSCRIPT)$/;
+  const txt = el => { if (!el || CTL.test(el.tagName) || (el.getAttribute && /^button$/i.test(el.getAttribute('role') || ''))) return '';
+    let t = el.innerText || '';
+    if (!t && !(el.querySelector && el.querySelector('textarea, input, select, button'))) t = el.textContent || '';
+    return (t + '').replace(/\s+/g, ' ').trim(); };
   let consent = []; try { consent = Array.from(document.querySelectorAll(consentSel)); } catch (e) {}
   consent = consent.filter(e => !e.closest('form') && !consent.some(o => o !== e && o.contains(e)));   // banners only
   const inConsent = el => consent.some(c => c.contains(el));
@@ -406,6 +532,7 @@ TEXT_JS = r"""
   }
   return {all: all.replace(/\s+/g, ' ').slice(0, 40000), near: near.filter(Boolean).join(' | ').slice(0, 6000),
           added: added.join(' | ')};
+  } finally { hideBtn.remove(); }
 }
 """
 MARK_JS = r"""
@@ -413,7 +540,11 @@ MARK_JS = r"""
   const STRONG = new RegExp(strongSrc, 'i'), WEAK = new RegExp(weakSrc, 'i');
   const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
-  const txt = el => ((el.innerText || el.textContent || '') + '').replace(/\s+/g, ' ').trim();
+  const CTL = /^(TEXTAREA|INPUT|SELECT|OPTION|BUTTON|SCRIPT|STYLE|NOSCRIPT)$/;   // INV1: never a box's own text
+  const txt = el => { if (!el || CTL.test(el.tagName) || (el.getAttribute && /^(button|submit)$/i.test(el.getAttribute('role') || el.type || ''))) return '';
+    let t = el.innerText || '';
+    if (!t && !(el.querySelector && el.querySelector('textarea, input, select, button'))) t = el.textContent || '';
+    return (t + '').replace(/\s+/g, ' ').trim(); };
   let consent = []; try { consent = Array.from(document.querySelectorAll(consentSel)); } catch (e) {}
   consent = consent.filter(e => !e.closest('form'));
   const inConsent = el => consent.some(c => c.contains(el));
@@ -504,15 +635,49 @@ def _count(rx, s: str) -> int:
     return len(rx.findall(s or ""))
 
 
-def new_success(before: dict, after: dict) -> bool:
+# a success word in a denied sentence ('No message has been sent', 'was not sent', 'unable to send') is no success
+NEGATED = re.compile(r"\b(?:no|not|never|unable|cannot|can't|couldn't|failed|unavailable|isn't|aren't|wasn't|haven't|"
+                     r"hasn't|didn't|nothing)\b", re.I)
+
+
+def _hits(rx, s: str) -> int:
+    """Matches of rx that aren't denied in the same short clause (up to 6 words before them)."""
+    n = 0
+    for m in rx.finditer(s or ""):
+        lead = re.split(r"[.!?\n|]", (s or "")[max(0, m.start() - 60):m.start()])[-1]
+        if NEGATED.search(" ".join(lead.split()[-6:])) and not re.match(r"thank", m.group(0), re.I):
+            continue
+        n += 1
+    return n
+
+
+def strip_ours(text: str, ours: str) -> str:
+    """Drop every sentence of OUR message from page text: a site that redraws the form or shows 'you wrote: ...' must
+    not make our own 'no thanks' (facts.OPT_OUT_LINE) look like their thank-you (INV1, 15 Dec)."""
+    if not text or not ours:
+        return text or ""
+    out = " ".join(text.split())
+    for part in re.split(r"(?<=[.!?])\s+|\n+", ours):
+        p = " ".join(part.split())
+        if len(p) >= 12:
+            out = out.replace(p, " ")
+    for frag in ("no thanks", "Kind regards"):          # our opt-out line and sign-off, even when cut by a box limit
+        if frag.lower() in (ours or "").lower():
+            out = re.sub(r"reply\s+'?no\s+thanks'?[^.]*\.?", " ", out, flags=re.I)
+    return out
+
+
+def new_success(before: dict, after: dict, ours: str = "") -> bool:
     """New thank-you wording: 'thank you'-type words new anywhere on the page or in what appeared after the click
-    (cookie banners left out); the weak words ('received', 'successfully', 'submitted'...) only when new next to
-    the form."""
-    if _count(STRONG, after.get("all")) > _count(STRONG, before.get("all")):
+    (cookie banners, form boxes, buttons and our own message left out; denied sentences don't count); the weak words
+    ('received', 'successfully', 'submitted'...) only when new next to the form."""
+    def t(d, k):
+        return strip_ours(d.get(k) or "", ours)
+    if _hits(STRONG, t(after, "all")) > _hits(STRONG, t(before, "all")):
         return True
-    if _count(STRONG, (after.get("near") or "") + "\n" + (after.get("added") or "")) > _count(STRONG, before.get("near")):
+    if _hits(STRONG, t(after, "near") + "\n" + t(after, "added")) > _hits(STRONG, t(before, "near")):
         return True
-    return _count(WEAK, after.get("near")) > _count(WEAK, before.get("near"))
+    return _hits(WEAK, t(after, "near")) > _hits(WEAK, t(before, "near"))
 
 
 def new_error(before: dict, after: dict) -> bool:
@@ -625,3 +790,43 @@ def wait_s(budget_s: float) -> tuple[float, float]:
 
 def now_mono() -> float:
     return time.monotonic()
+
+
+# ---------------------------------------------------------------- old PHP / FormMail / static scripts (INV1, Quillo)
+SUCCESS_TARGETS_JS = r"""
+(formIndex) => {
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const NAME = /^(?:_?redirect(?:_?(?:to|url|page))?|_?next|success(?:_?(?:url|page|redirect))?|thank(?:s|you|_you)(?:_?(?:url|page))?|return(?:_?url)?|goto|redirect_on_success|_success|ok_?url|_after)$/i;
+  const out = [];
+  for (const el of f.querySelectorAll('input[type=hidden]')) if (NAME.test(el.name || '') && (el.value || '').trim()) out.push(el.value.trim());
+  for (const a of ['data-redirect', 'data-success', 'data-success-url', 'data-thankyou', 'data-redirect-url'])
+    if (f.getAttribute(a)) out.push(f.getAttribute(a));
+  return out.slice(0, 6).map(u => { try { return new URL(u, location.href).href; } catch (e) { return ''; } }).filter(Boolean);
+}
+"""
+ERR_URL = re.compile(r"\b(?:error|err|fail(?:ed|ure)?|invalid|captcha|denied|rejected)\b", re.I)
+
+
+def success_targets(page, form: dict) -> list[str]:
+    """The success page the form itself names (a hidden 'redirect' / '_next' / 'success_url' / 'thankyou' field or a
+    data-redirect attribute): when their server sends us exactly there, it accepted the form."""
+    try:
+        return page.frames[form["frame"]].evaluate(SUCCESS_TARGETS_JS, form["index"]) or []
+    except Exception:
+        return []
+
+
+def same_target(url: str, targets: list[str]) -> bool:
+    u = urlparse(url or "")
+    for t in targets or []:
+        v = urlparse(t)
+        if (u.hostname or "").removeprefix("www.") == (v.hostname or "").removeprefix("www.") and \
+                (u.path.rstrip("/") or "/") == (v.path.rstrip("/") or "/"):
+            return True
+    return False
+
+
+def error_url(url: str) -> bool:
+    """A redirect to an error page: 'error' / 'failed' / 'invalid' in the query string or fragment."""
+    u = urlparse(url or "")
+    return bool(ERR_URL.search(f"{u.query} {u.fragment}"))

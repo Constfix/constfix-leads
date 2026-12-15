@@ -222,6 +222,27 @@ def close_page(page) -> None:
         pass
 
 
+# Reveal-on-scroll themes (WOW.js, AOS...) keep boxes invisible until scrolled past: their required 'Full name' /
+# 'Email' boxes were missed and then stopped the send (live 15 Dec). A quick scroll down and back shows them.
+WAKE_JS = r"""
+async () => {
+  const h = Math.min(document.body ? document.body.scrollHeight : 0, 40000);
+  const step = Math.max((window.innerHeight || 900) * 0.8, h / 12);
+  for (let y = step; y < h; y += step) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 90)); }
+  window.scrollTo(0, 0);
+  return true;
+}
+"""
+
+
+def wake(page) -> None:
+    try:
+        page.main_frame.evaluate(WAKE_JS)
+        page.wait_for_timeout(250)
+    except Exception:
+        pass
+
+
 def settle(page, ms: int = 5000) -> None:
     try:
         page.wait_for_load_state("networkidle", timeout=ms)
@@ -244,8 +265,37 @@ def goto(page, url: str, timeout_ms: int = NAV_TIMEOUT_MS) -> tuple[int, bool, s
     return status, status in (401, 403, 429) or bool(CHALLENGE_TITLE.search(title)), None
 
 
+NEXT_HELPER_JS = r"""
+  // a form's own 'Next' / 'Continue' button (multi-step forms). A Send-type button counts only when it plainly says
+  // 'Next' (CF7 multi-step, Formidable): never a 'Continue' that may be the final Send.
+  const nextButton = (f, vis) => {
+    const lab = b => ((b.innerText || b.value || b.getAttribute('aria-label') || b.title || '') + '').replace(/\s+/g, ' ').trim();
+    const cls = b => (typeof b.className === 'string' ? b.className : '') + ' ' + (b.id || '');
+    const NEXT = /^(?:next|continue|next\s+(?:step|page)|proceed|go\s+to\s+(?:the\s+)?(?:next\s+)?step(?:\s*\d+)?|step\s*\d+|continue\s+to\s+(?:step\s*\d+|the\s+next\s+step))\b|^(?:›|→|>|»)$/i;
+    const NEXT_CLS = /gform_next_button|wpforms-page-next|ff-btn-next|forminator-button-next|nf-next|frm_next|(?:^|[\s_-])(?:btn-next|next-step|next-page|page-next|button-next|step-next|nextstep|next)(?:$|[\s_-])/i;
+    const NOT_TXT = /\b(?:send|submit|enquire|finish|done|back|previous|prev|search|subscribe|sign\s*up|log\s*in|reading)\b/i;
+    const NOT_CLS = /slick|swiper|carousel|slider|owl-|(?:^|[\s_-])prev/i;
+    const isSubmit = b => (b.tagName === 'BUTTON' && (b.getAttribute('type') || 'submit').toLowerCase() === 'submit') ||
+                          (b.tagName === 'INPUT' && /^(submit|image)$/i.test(b.type || ''));
+    const outside = f.id ? Array.from(document.querySelectorAll('[form="' + CSS.escape(f.id) + '"]')) : [];
+    for (const b of [...f.querySelectorAll('button, input[type=button], input[type=submit], a, [role=button]'), ...outside]) {
+      if (!vis(b) || b.disabled) continue;
+      const t = lab(b), c = cls(b);
+      if (NOT_TXT.test(t) || NOT_CLS.test(c)) continue;
+      const byText = NEXT.test(t), byCls = NEXT_CLS.test(c) && t.length <= 30;
+      if (!byText && !byCls) continue;
+      if (isSubmit(b) && !/^next(?:\s+(?:step|page))?\b|^(?:›|→|>|»)$/i.test(t) && !(byCls && !/continue|proceed/i.test(t)))
+        continue;
+      return {el: b, text: t.slice(0, 30), submit: isSubmit(b)};
+    }
+    return null;
+  };
+"""
+
+
 ANALYSE_JS = r"""
 (fi) => {
+__NEXT_HELPER__
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
   const txt = el => el ? clean(el.innerText || el.textContent) : '';
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
@@ -270,20 +320,42 @@ ANALYSE_JS = r"""
     return best; };
   const HP_CLS = '.gform_validation_container, [class*="honeypot"], [id*="honeypot"], [class*="hp-field"], ' +
                  '.ohnohoney, .akismet-fields-container, .wpforms-field-hp, .nf-field-hp, [class*="-hp-"]';
-  const hpOf = (el, box) => {
-    if (el.closest(HP_CLS) || el.closest('[aria-hidden="true"]')) return true;
+  // a spam trap's wrapper sits INSIDE the form: a page-wide aria-hidden (cookie / menu overlay open) or a theme class
+  // like 'section-hp-contact' around the whole form never makes every box a 'honeypot' (live 15 Dec: 'never reached
+  // a message box' on one-page sites)
+  const inside = (el, sel, f) => { const a = el.closest(sel); return !!a && a !== f && f.contains(a); };
+  const offPage = q => q.right + (window.scrollX || 0) < 0 || q.bottom + (window.scrollY || 0) < -100 ||
+                       q.left > (window.innerWidth || 1280) + 1000;
+  const hpOf = (el, box, f) => {
+    if (inside(el, HP_CLS, f) || inside(el, '[aria-hidden="true"]', f)) return true;
     if (box) return false;                       // styled tick boxes hide the real input on purpose
     if (el.getAttribute('tabindex') === '-1') return true;
     const r = el.getBoundingClientRect();
     if (r.width < 2 && r.height < 2) return true;
-    if (r.right < 0 || r.bottom < -500 || r.left > (window.innerWidth || 1280) + 1000) return true;
+    // page coordinates (a scrolled page never makes the top boxes 'off screen'); a form in a slider is not a trap
+    if (offPage(r) && !offPage(f.getBoundingClientRect())) return true;
     return false;
   };
-  const groupOf = el => { const g = el.closest('fieldset, [role=radiogroup], .form-group, .gfield, .wpforms-field');
-    const lg = g && g.querySelector('legend, .gfield_label, .wpforms-field-label');
+  // the question a tick box / radio belongs to (INV1, live 15 Dec lordscover: 'Are you an overseas landlord / owner?*'
+  // as two tick boxes Yes / No): the builder's group and its label, else the nearest block holding 2+ of these boxes
+  const GROUP_SEL = 'fieldset, [role=radiogroup], [role=group], .form-group, .gfield, .wpforms-field, .elementor-field-group, ' +
+                    '.ff-el-group, .nf-field-container, .frm_form_field, .form-field, .field-group, .wpcf7-form-control-wrap';
+  const groupOf = el => { let g = el.closest(GROUP_SEL);
+    if (g && g.classList && g.classList.contains('wpcf7-form-control-wrap') && g.parentElement) g = g.parentElement;
+    if (!g) { let a = el.parentElement;            // only a block of short OPTIONS (Yes / No, services), never a run of
+      for (let k = 0; a && a.tagName !== 'FORM' && k < 4; k++, a = a.parentElement) {     // consent / marketing sentences
+        const bs = Array.from(a.querySelectorAll('input[type=' + el.type + ']'));
+        if (bs.length >= 2 && bs.length <= 12) {
+          const others = a.querySelectorAll('input:not([type=hidden]):not([type=' + el.type + ']), textarea, select').length;
+          const short = others <= 1 && bs.every(b => { const l = (b.labels && b.labels[0]) || b.closest('label');
+                                                       return txt(l || b.parentElement).length <= 30; });
+          if (short) g = a;
+          break; } } }
+    const lg = g && g.querySelector('legend, .gfield_label, .wpforms-field-label, .elementor-field-label, ' +
+                                    '.ff-el-input--label, .nf-field-label, label.frm_primary_label, .field-label');
     return (lg ? txt(lg) : (g ? txt(g) : '')).slice(0, 200); };
-  const REQ = '.gfield_contains_required, .wpforms-field-required, .required, .is-required, ' +
-              '.wpcf7-validates-as-required, .wpcf7-acceptance:not(.optional)';
+  const REQ = '.gfield_contains_required, .wpforms-field-required, .required, .is-required, .elementor-field-required, ' +
+              '.required-field, .ff-el-is-required, .wpcf7-validates-as-required, .wpcf7-acceptance:not(.optional)';
   const headingBefore = f => { let h = '';
     for (const e of document.querySelectorAll('h1,h2,h3,h4'))
       if (e.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) h = txt(e);
@@ -299,21 +371,29 @@ ANALYSE_JS = r"""
       const cls = typeof el.className === 'string' ? el.className : '';
       return { i, tag: el.tagName.toLowerCase(), type, name: el.name || '', id: el.id || '',
         ph: el.getAttribute('placeholder') || '', ac: el.getAttribute('autocomplete') || '', label,
-        group: box ? groupOf(el) : '', value: el.value || '',
+        group: box ? groupOf(el) : '', value: el.value || '', checked: !!el.checked,
+        seltext: el.tagName === 'SELECT' && el.selectedIndex >= 0 ? clean(el.options[el.selectedIndex].text) : '',
         req: !!(el.required || el.getAttribute('aria-required') === 'true' || /required/i.test(cls) ||
                 el.closest(REQ) || /\*/.test(label)),
         vis: vis(el) || (box && (Array.from(el.labels || []).some(vis) || vis(el.closest('label')))),
-        hp: hpOf(el, box), note: (() => { const w = ownWrap(el); return w ? txt(w).slice(0, 200) : ''; })(),
+        hp: hpOf(el, box, f), note: (() => { const w = ownWrap(el); return w ? txt(w).slice(0, 200) : ''; })(),
         maxlen: el.maxLength > 0 ? el.maxLength : null, minlen: el.minLength > 0 ? el.minLength : null,
-        pattern: el.getAttribute('pattern') || '',
+        pattern: el.getAttribute('pattern') || '', inputmode: el.getAttribute('inputmode') || '',
+        // INV1 15 Dec: the validator's own hints (jQuery Validate / Parsley classes and data-rule-*, CF7
+        // validates-as-*, intl-tel-input, masks) so the value goes in the format the box wants first time
+        hint: (cls + ' ' + Array.from(el.attributes).filter(a => /^data-(?:rule|validat|parsley|mask|inputmask|msg)/i
+                 .test(a.name)).map(a => a.name + '=' + a.value).join(' ') + ' ' +
+               ((el.closest('.iti, .intl-tel-input') || el.classList.contains('iti__tel-input')) ? 'iti' : '') + ' ' +
+               (() => { const w = el.closest('.wpcf7-form-control-wrap, .gfield, .wpforms-field, .elementor-field-group, ' +
+                          '.form-group, .ff-el-group, .nf-field-container');
+                        return w && typeof w.className === 'string' ? w.className : ''; })()).slice(0, 300),
         options: el.tagName === 'SELECT' ? Array.from(el.options).map(o => ({ v: o.value, t: clean(o.text) })) : null };
     });
-    const btns = Array.from(f.querySelectorAll('button, input[type=button], input[type=submit], a, [role=button]'));
-    const NEXT = /^(?:next|continue|next\s+step|proceed|go\s+to\s+step\s*\d+|step\s*\d+)\b/i;
     return { frame: fi, index: k, id: f.id || '', cls: typeof f.className === 'string' ? f.className : '',
       action: f.getAttribute('action') || '', text: clean(c.textContent).slice(0, 3000), heading: headingBefore(f),
       vis: vis(f), fields, has_textarea: !!f.querySelector('textarea'),
-      next_vis: btns.some(b => vis(b) && b.type !== 'submit' && NEXT.test(clean(b.innerText || b.value || ''))) };
+      has_password: Array.from(f.querySelectorAll('input[type=password]')).some(vis),
+      next_vis: !!nextButton(f, vis) };
   });
   const capSel = '.g-recaptcha, .grecaptcha-badge, .h-captcha, .cf-turnstile, .frc-captcha, .mtcaptcha, #mtcaptcha, ' +
                  '[data-sitekey], [data-captcha], [id*="arkose" i], [class*="arkose" i], [id*="funcaptcha" i], ' +
@@ -332,6 +412,8 @@ ANALYSE_JS = r"""
     forms };
 }
 """
+
+ANALYSE_JS = ANALYSE_JS.replace("__NEXT_HELPER__", NEXT_HELPER_JS)
 
 
 def analyse(page) -> dict:
@@ -587,17 +669,35 @@ TRIGGER = re.compile(r"^(?:contact(?:\s+us)?|enquire(?:\s+now)?|make\s+an\s+enqu
                      r"enquiry\s+form|contact\s+form|request\s+(?:a\s+)?quote)\s*[!.>»›→]*$", re.I)
 NEXT_JS = r"""
 (formIndex) => {
+__NEXT_HELPER__
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
   const f = document.querySelector('form[data-lbf="' + formIndex + '"]');
-  if (!f) return false;
+  if (!f) return null;
   document.querySelectorAll('[data-lbn]').forEach(e => e.removeAttribute('data-lbn'));
-  const NEXT = /^(?:next|continue|next\s+step|proceed|go\s+to\s+step\s*\d+|step\s*\d+)\b/i;
-  for (const b of f.querySelectorAll('button, input[type=button], input[type=submit], a, [role=button]')) {
-    const t = ((b.innerText || b.value || '') + '').replace(/\s+/g, ' ').trim();
-    if (vis(b) && b.type !== 'submit' && NEXT.test(t)) { b.setAttribute('data-lbn', '1'); return true; }
-  }
-  return false;
+  const n = nextButton(f, vis);
+  if (!n) return null;
+  n.el.setAttribute('data-lbn', '1');
+  // more of the form still hidden (boxes or a Send button on a later page): then even 'Continue' is a page button
+  const trap = e => /hp|honey|trap|bot|leave|website_url|url_field/i.test((e.name || '') + ' ' + (e.id || '') + ' ' +
+                     (typeof e.className === 'string' ? e.className : '')) || !!e.closest('[aria-hidden="true"], ' +
+                     '.gform_validation_container, [class*="honeypot" i], .wpforms-field-hp, .nf-field-hp');
+  const more = Array.from(f.querySelectorAll('input, select, textarea, button, [role=button]')).some(e =>
+    !vis(e) && !trap(e) && !/^(hidden|checkbox|radio|file|reset|image)$/i.test(e.type || '') &&
+    !(e.tagName === 'BUTTON' && (e.getAttribute('type') || 'submit').toLowerCase() !== 'submit'));
+  return {text: n.text, submit: n.submit, more};
+}
+""".replace("__NEXT_HELPER__", NEXT_HELPER_JS)
+# what the form shows right now: its visible boxes (a new page of a multi-step form shows other boxes)
+STEP_SIG_JS = r"""
+(formIndex) => {
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]');
+  if (!f) return null;
+  return Array.from(f.querySelectorAll('input, select, textarea'))
+    .filter(e => !/^hidden$/i.test(e.type || '') && vis(e))
+    .map(e => e.getAttribute('data-lb') || ('new:' + (e.name || e.id || e.type || e.tagName))).join(',');
 }
 """
 
@@ -622,18 +722,39 @@ def open_form_triggers(page, try_one) -> object | None:
     return None
 
 
-def click_next(page, form_frame: int, form_index: int) -> bool:
-    """Click the form's own 'Next' / 'Continue' button (multi-step forms). False if there isn't one."""
+def find_next(page, form_frame: int, form_index: int) -> dict | None:
+    """Mark the form's own 'Next' / 'Continue' button ([data-lbn]). -> {text, submit} or None if there isn't one."""
     try:
-        fr = page.frames[form_frame]
-        if not fr.evaluate(NEXT_JS, form_index):
-            return False
-        fr.locator('[data-lbn="1"]').first.click(timeout=5000)
+        return page.frames[form_frame].evaluate(NEXT_JS, form_index) or None
     except Exception:
-        return False
+        return None
+
+
+def click_next(page, form_frame: int, form_index: int) -> dict | None:
+    """Click the form's own 'Next' / 'Continue' button (multi-step forms). -> {text, submit}, or None if there isn't
+    one (or it couldn't be clicked)."""
+    nxt = find_next(page, form_frame, form_index)
+    if not nxt:
+        return None
+    loc = page.frames[form_frame].locator('[data-lbn="1"]').first
+    try:
+        loc.click(timeout=5000)
+    except Exception:
+        try:
+            loc.dispatch_event("click")
+        except Exception:
+            return None
     page.wait_for_timeout(800)
     settle(page, 2000)
-    return True
+    return nxt
+
+
+def step_signature(page, form_frame: int, form_index: int) -> str | None:
+    """The boxes the form shows now (None: the form is gone, e.g. the next page loaded)."""
+    try:
+        return page.frames[form_frame].evaluate(STEP_SIG_JS, form_index)
+    except Exception:
+        return None
 
 
 # ---------------------------------------------------------------- 'I am...' toggle buttons (Westbridge, 15 Dec)

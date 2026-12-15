@@ -1,0 +1,26 @@
+<!doctype html><html><head><title>Contact - three pages</title><style>.pg{display:none}.pg.on{display:block}</style></head>
+<body><h2>Get in touch</h2>
+<form action="/submit" method="post" id="f3">
+  <div class="pg on" id="p1">
+    <p><label for="fn">First name *</label><input id="fn" name="first" required></p>
+    <p><label for="ln">Last name *</label><input id="ln" name="last" required></p>
+    <button class="next">Next step</button></div>
+  <div class="pg" id="p2">
+    <fieldset class="required"><legend>Which services are you interested in? *</legend>
+      <label><input type="checkbox" name="svc[]" value="sales"> Sales</label>
+      <label><input type="checkbox" name="svc[]" value="lettings"> Lettings</label>
+      <label><input type="checkbox" name="svc[]" value="other"> Something else</label></fieldset>
+    <p><label for="em">Email address *</label><input id="em" type="email" name="email" required></p>
+    <button type="button" class="cont">Continue</button></div>
+  <div class="pg" id="p3">
+    <p><label for="msg">Your message *</label><textarea id="msg" name="message" required></textarea></p>
+    <button type="submit">Submit</button></div>
+</form>
+<script>
+const go = (a, b) => { document.getElementById(a).classList.remove('on'); document.getElementById(b).classList.add('on'); };
+document.querySelector('.next').addEventListener('click', e => { e.preventDefault();      // a Send-type 'Next step'
+  if (!document.getElementById('fn').value || !document.getElementById('ln').value) return; go('p1', 'p2'); });
+document.querySelector('.cont').addEventListener('click', () => {
+  if (!document.querySelector('[name="svc[]"]:checked') || !document.getElementById('em').checkValidity()) return;
+  go('p2', 'p3'); });
+</script></body></html>

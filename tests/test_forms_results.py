@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 import leadbot.forms.submit as S
-from leadbot.facts import OPT_OUT_LINE, check_form_message
+from leadbot.facts import OPT_OUT_LINE, SAFE_OPT_OUT, check_form_message
 from leadbot.forms import submit_due_forms
 from tests.test_forms import BODY, TUESDAY_10AM, Handler, add_firm, browser, fctx, site  # noqa: F401  fixtures
 
@@ -57,7 +57,9 @@ def test_failed_patterns_keep_the_form_lead(live, site, browser, p, marker):
     assert Path(m["screenshot_path"]).exists()
     f = live.db.one("SELECT status, channel FROM firms WHERE id=?", (fid,))
     assert (f["status"], f["channel"]) == ("verified", "form")                         # still a form lead
-    assert live.db.kv_get(f"form_retry:{fid}") == "1"
+    # one more try either way: another day, or (their own "something went wrong / try again" words, def6881) on a
+    # freshly loaded page 15 minutes later
+    assert live.db.kv_get(f"form_retry:{fid}") == "1" or live.db.kv_get(f"form_retry_at:{fid}")
 
 
 def test_grey_zone_form_cleared_is_sent_unconfirmed(live, site, browser):
@@ -66,7 +68,7 @@ def test_grey_zone_form_cleared_is_sent_unconfirmed(live, site, browser):
     assert c["sent_unconfirmed"] == 1 and c["sent"] == 0, c
     m = _msg(live, fid)
     assert m["status"] == "sent" and m["blocked_reason"].startswith("sent_unconfirmed: form cleared")
-    assert S.done_today(live) == 1                                                       # counts toward the cap
+    assert S.attempts_today(live) == 1 and S.done_today(live) == 0    # a click, but not accepted (Ray 02:41)
     assert live.db.scalar("SELECT COUNT(*) FROM events WHERE type='form_sent_unconfirmed' AND firm_id=?", (fid,)) == 1
     assert Path(m["screenshot_path"]).exists()
     live.now = lambda: TUESDAY_10AM + timedelta(days=15)                               # rotates like a send
@@ -120,7 +122,7 @@ def test_short_box_gets_the_short_version(live, site, browser):
     assert _run(live, browser)["sent"] == 1
     posted = dict(Handler.posts)["/submit"]
     msg = posted["message"].replace("\r\n", "\n")
-    assert len(msg) <= 300 and OPT_OUT_LINE in msg and msg != BODY.strip()
+    assert len(msg) <= 300 and SAFE_OPT_OUT in msg and msg != BODY.strip()
     assert posted["subject"] == "Contractor enquiry"                                     # 34 chars won't fit 20
     assert _msg(live, fid)["body"] == msg                                                # the record matches
     assert live.db.scalar("SELECT COUNT(*) FROM events WHERE type='form_message_shortened' AND firm_id=?", (fid,)) == 1

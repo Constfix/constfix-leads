@@ -1,0 +1,22 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<!-- INV1, live 15 Dec (lordscover.co.uk, Ray 01:38): a REQUIRED question made of two tick boxes with different names
+     (Yes / No), checked only in their script, plus a marketing sign-up box that must stay unticked -->
+<form id="f" action="/submit" method="post" novalidate>
+  <div class="form-group"><label for="n">Name*</label><input id="n" name="name"></div>
+  <div class="form-group"><label for="e">Email*</label><input id="e" type="email" name="email"></div>
+  <div class="form-group question"><span class="field-label">Are you an overseas landlord / owner?*</span>
+    <label><input type="checkbox" name="overseas_yes" value="Yes"> Yes</label>
+    <label><input type="checkbox" name="overseas_no" value="No"> No</label>
+    <span class="error-text" style="display:none"></span></div>
+  <div class="form-group"><label for="m">Message*</label><textarea id="m" name="message"></textarea></div>
+  <div class="form-group"><label><input type="checkbox" name="signup" value="1"> Sign-up to our email list for news and offers</label></div>
+  <button type="submit">Send</button>
+</form>
+<script>
+document.getElementById('f').addEventListener('submit', e => {
+  const any = document.querySelector('[name=overseas_yes]').checked || document.querySelector('[name=overseas_no]').checked;
+  const err = document.querySelector('.error-text');
+  if (!any) { e.preventDefault(); err.className = 'error-text error'; err.textContent = 'This field is required'; err.style.display = ''; }
+});
+</script>
+</body></html>

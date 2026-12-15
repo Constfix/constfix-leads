@@ -71,7 +71,10 @@ contact_rules:
 
 forms:                             # Ray (15 Dec 17:35): "our new form target… 500… needs to hit 500 within 24 hours"
   rotation_set: both                # IMP2 (16 Dec): 'pro' = 2-week repeats in Ray's professional style
-                                   # (writer.ROTATION_PRO_VARIANTS) - OFF until Ray approves the wording
+                                   # (writer.ROTATION_PRO_VARIANTS) - Ray 02:42: old + new side by side
+  cap_counts: accepted              # Ray (16 Dec 02:41): the daily cap counts only forms the SITE ACCEPTED (server /
+                                   # redirect / thank-you / email back); 'attempts' = every click counts (the old way)
+  max_attempts_per_day: 900        # hard ceiling on clicks a day, so failures can never spin the lane
   message_set: pro                 # Ray (16 Dec 02:02): his chosen professional first messages (writer.FORM_PRO_VARIANTS);
                                    # 'angles' = the older per-angle versions
   start_per_day: 500
@@ -88,6 +91,8 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
   min_dwell_seconds: 0             # OFF on purpose (15 Dec): a timed, randomised wait "like a person" exists only to get
   dwell_jitter: 0                  # past sites' time-trap anti-bot checks - that's disguising the bot, which we don't do.
                                    # Waiting for the page's own scripts (below) is normal page loading and stays on.
+  waf_safe_wording: true          # INV4 15 Dec: contractions written out, no quote marks / "24/7" in form messages, so
+                                   # a genuine message does not look like SQL injection to site firewalls (CRS PL2+)
   hidden_token_wait_seconds: 8     # the site's own hidden check fields (nonce, Akismet ak_js, CleanTalk JS check):
   empty_token_action: retry        # wait for its own script to fill them; still empty -> retry another day once, then
                                    # send flagged. retry | send (log only) | off. We never fill them ourselves
@@ -98,6 +103,12 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
   complaints_to_stop: 2
   complaints_window_days: 7
   never_solve_captcha: true
+  tick_required_consents: true     # Ray (15 Dec 23:53, "yes click them i agree"): tick every REQUIRED consent /
+                                   # terms box on contact forms (privacy, 'I agree to be contacted', terms, 'my details
+                                   # are correct', GDPR). Never optional marketing / newsletter boxes, never sign-up,
+                                   # account, payment or declaration pages. ALLOW_PRIVACY_TICKBOX=no still wins.
+  server_error_retry_hours: 6      # their site errored (HTTP 5xx): one more try this many hours later, then broken
+  by_hand_per_day: 30              # Ray (16 Dec 00:13): 'send by hand' list (their firewall / broken mail), best first
 
 budget:
   default_monthly_usd: 0           # Ray (15 Dec): free only. Free allowances (Brave's $5 credit) still work.

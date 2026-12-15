@@ -99,6 +99,8 @@ def command(ctx, arg: str) -> str:
             return "Usage: /assist where extension|auto|server|pc"
         core.set_where(ctx, a[1])
         return f"🧩 CAPTCHA forms: {_where_words(ctx)}."
+    if a and a[0] in ("hand", "byhand"):            # 📮 forms the bot must not send: Ray sends them from his phone
+        return hand_list(ctx, notifier=getattr(ctx, "notifier", None))
     if a and a[0] == "max":
         try:
             n = core.set_max(ctx, int(a[1]))
@@ -110,11 +112,35 @@ def command(ctx, arg: str) -> str:
     ready = len(core.candidates(ctx, 30)) if on else 0
     w = worker_status(manager(ctx))
     rates = core.stats_text(ctx)
-    return (f"🧩 CAPTCHA help is {'ON' if on else 'off'}. Today: {core.sent_today(ctx)} sent, "
+    try:
+        from leadbot.forms import by_hand
+        hand = by_hand.summary_line(ctx)
+    except Exception:
+        hand = None
+    return ((hand + "\n" if hand else "") + f"🧩 CAPTCHA help is {'ON' if on else 'off'}. Today: {core.sent_today(ctx)} sent, "
             f"{core.done_today(ctx)}/{core.daily_max(ctx)} used, {ready}{'+' if ready >= 30 else ''} ready.\n"
             f"Where: {_where_words(ctx)} · home worker {'online' if w['online'] else 'offline'}\n"
             + (rates + "\n" if rates else "")
             + "/assist on|off · /assist max 100 · /assist pc (key for the Edge helper) · /assist phone (picture backup)")
+
+
+def hand_list(ctx, notifier=None, n: int = 5) -> str:
+    """📮 The 'send by hand' list: one message per form (firm, link, why, the ready message to copy) with
+    ✅ Sent / ✖ Skip buttons. Best firms first, at most today's cap (forms.by_hand_per_day)."""
+    from leadbot.forms import by_hand
+    t = by_hand.todays(ctx.db.conn, ctx.limits, ctx.now())
+    if not t["items"]:
+        return ("📮 Nothing to send by hand." if not t["waiting"] else
+                f"📮 Today's {t['cap']} are done ({t['waiting']} more tomorrow).")
+    if notifier is not None:
+        for it in t["items"][:n]:
+            text = (f"📮 {it['firm']}\n{it['url']}\nWhy the bot couldn't: {it['why']}"
+                    + (f"\nTheir address: {', '.join(it['emails'])}" if it["emails"] else "")
+                    + f"\n\nMessage to paste:\n{it['message']}")[:3900]
+            _say(notifier, text, {"inline_keyboard": [[{"text": "✅ Sent", "callback_data": f"assist_hand:{it['id']}"},
+                                                       {"text": "✖ Skip", "callback_data": f"assist_handx:{it['id']}"}]]})
+    return (f"📮 {t['waiting']} form{'s' if t['waiting'] != 1 else ''} to send by hand; today's {len(t['items'])} "
+            f"(best firms first, max {t['cap']} a day)" + (f" – first {n} above." if notifier is not None else "."))
 
 
 def _where_words(ctx) -> str:
@@ -228,6 +254,15 @@ def handle_callback(ctx, notifier, data: str) -> bool:
                    [[("🔄 New picture", f"assist_new:{sid}"), ("✖ Close", f"assist_x:{sid}")]])
         except AssistError as e:
             notifier.send(f"🧩 {e}")
+    elif op in ("assist_hand", "assist_handx"):
+        from leadbot.forms import by_hand
+        try:
+            r = by_hand.mark(ctx, int(sid), op == "assist_hand")
+        except ValueError:
+            r = {"ok": False, "error": "Bad button."}
+        notifier.send("📮 " + ("Marked as sent. Thanks!" if r.get("status") == "done" else
+                               "Skipped." if r.get("status") == "dismissed" else
+                               f"Already {r['already']}." if r.get("already") else r.get("error", "Done.")))
     elif op == "assist_x":
         try:
             mgr.action(sid, "close")

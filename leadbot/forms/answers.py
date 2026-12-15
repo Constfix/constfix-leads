@@ -76,6 +76,9 @@ def is_captcha_box(key: str) -> bool:
 # Text boxes we answer (checked in order: postcode before address, line 2 before street...)
 TEXT_KINDS = [
     ("postcode", r"post\s*code|postal\s*code|\bzip\b|\bpost\s*town\b"),
+    # a reference / job / order number: we have none yet -> 'New enquiry' (Ray 15 Dec: answer, don't skip)
+    ("reference", r"\b(?:your\s+)?ref(?:erence)?\b\.?(?:\s*(?:no\.?|number|#|code))?|\b(?:job|order|enquiry|inquiry|quote|"
+                  r"booking|case|ticket|invoice|customer|client|account\s+ref)\s*(?:no\.?|number|ref(?:erence)?|id|#)\b"),
     ("flat_number", r"\b(?:flat|apartment|unit)\s*(?:no\.?|number|#)|^\s*(?:flat|apartment|unit)\s*\*?\s*$"),
     ("house_number", r"house\s+(?:no|number)|building\s+(?:no|number)|street\s+number|door\s+number|\bno\.\s*$"),
     ("house_name", r"house\s+name|building\s+name"),
@@ -105,7 +108,24 @@ PROPERTY_SIDE = [r"managing\s+agent|block\s+manag|property\s+manag|\bagent\b|\ba
                  r"\blettings?\b|\bsales?\b|\bcommercial\b|\bmanagement\b|\bblock\b"]
 CLIENT_SEEKER = re.compile(r"\btenants?\b|\bbuy(?:er|ers|ing)?\b|\bapplicants?\b|looking\s+for\s+(?:a\s+)?(?:home|"
                            r"property|flat|house|room)|\brent(?:er|ers|ing)\b|\bstudents?\b|\bpurchas\w*", re.I)
-NEVER_PICK = re.compile(r"unsubscribe|opt[\s-]?out|stop\s+(?:emails|contact)|remove\s+me", re.I)
+NEVER_PICK = re.compile(r"unsubscribe|opt[\s-]?out|stop\s+(?:emails|contact)|remove\s+me|"
+                        # Ray (15 Dec 01:42): never a marketing / newsletter opt-in, an account or a paid service
+                        r"newsletter|mailing\s+list|e-?mail\s+list|marketing|special\s+offers|subscribe|sign[\s-]*up|"
+                        r"create\s+(?:an?\s+)?account|register\s+(?:an?\s+)?account|\bpaid\b|premium|subscription|"
+                        r"buy\s+now|pricing\s+plan", re.I)
+# Ray (15 Dec 01:42, 'select random'): any choice still on its placeholder gets an answer - the true one where ConstFix
+# has one, else the closest to a contractor working for landlords and agents, in this order, else the first real one
+GENERAL_PREF = [r"\blettings?\b|\bletting\b", r"property\s+manag|block\s+manag|estate\s+manag|\bmanagement\b",
+                r"landlord", r"maintenance|repairs?",
+                # Ray 02:20: the form's own neutral option ('Choose what you need, or 'Advice required'')
+                r"advice\s+(?:required|needed|only|please)|general\s+advice|not\s+sure|unsure|help\s+(?:me\s+)?choose",
+                r"^\s*other\b|\bother\b|something\s+else",
+                r"general(?:\s+(?:enquiry|enquiries|inquiry|question|query))?|\benquir|\binquir",
+                r"partner(?:ship)?", r"supplier|contractor|\btrades?\b|service\s+provider"]
+WHO_KEY = re.compile(r"\bi\s*am\b|i'?m\s+an?\b|who\s+are\s+you|\byou\s+are\b|are\s+you\s+an?\b|describe\s+yourself|"
+                     # the reason / nature of OUR enquiry has a true answer (partnership, supplier, general, other)
+                     r"reason|nature\s+of|enquiry\s+(?:type|about)|type\s+of\s+enquiry|regarding|purpose|query\s+type|"
+                     r"your\s+(?:role|status)|type\s+of\s+(?:customer|client|enquirer|enquiry)|enquirer|i'?m\s+(?:a|an)\s", re.I)
 UNSURE = re.compile(r"not\s+sure|unsure|don'?t\s+know|n/?a\b|tbc|to\s+be\s+confirmed|undecided|no\s+preference|"
                     r"\bflexible\b|\bany\b", re.I)
 SOON = re.compile(r"asap|as\s+soon|immediate|urgent|now|this\s+week|flexible|any\s*time|no\s+preference", re.I)
@@ -177,9 +197,16 @@ def text_value(kind: str, f: dict, today: date | None = None) -> str | None:
         "count": ["1"],
         "date": [day.strftime("%d/%m/%Y"), day.strftime("%d/%m/%y")],
         "time": ["10:00"],
-        "other": [TAGLINE, TAGLINE_SHORT, "Contractor", "N/A"],
-    }.get(kind, [TAGLINE, TAGLINE_SHORT, "Contractor", "N/A"])
-    return _fit(vals, ml)
+        "reference": ["New enquiry", "New", "N/A", "-"],
+        "other": [TAGLINE, TAGLINE_SHORT, "Contractor", "N/A", "-"],
+    }.get(kind, [TAGLINE, TAGLINE_SHORT, "Contractor", "N/A", "-"])
+    from . import fieldfmt as F            # INV1: the format the box's own rules (pattern, placeholder) allow first
+    if kind == "postcode":
+        vals = F.postcode_candidates(o["postcode"], f) + vals
+    elif kind == "date":
+        vals = F.date_candidates(day, f) + vals
+    good = next((v for v in vals if F.fits(v, f)), None)
+    return good if good is not None else _fit(vals, ml)
 
 
 def _first_match(opts: list[dict], pats: list[str], key: str = "t", avoid=None) -> dict | None:
@@ -201,12 +228,45 @@ def _num(s: str) -> float:
     return v * (1000 if re.search(rf"{re.escape(m.group(0))}\s*k\b", s or "", re.I) else 1)
 
 
+# Yes / No questions (INV1, live 15 Dec lordscover.co.uk 'Are you an overseas landlord / owner?*' as two required tick
+# boxes): the TRUE answer for ConstFix Ltd. Yes only where it is true of us (a business, a contractor / supplier,
+# insured and accredited, working in London, happy to be contacted); No for everything a property client would be
+# (overseas landlord, owner, tenant, buyer, existing client...) and for anything we can't say yes to.
+YES = re.compile(r"^\s*(?:yes|y|yeah|yep)\b", re.I)
+NO = re.compile(r"^\s*(?:no|n|nope|not\s+(?:yet|at\s+the\s+moment|currently))\b", re.I)
+TRUE_FOR_US = re.compile(r"\b(?:business|company|commercial|corporate|trade|professional|b2b|contractor|supplier|"
+                         r"tradesperson|trades(?:wo)?man|service\s+provider|vendor|insured|insurance|accredited|"
+                         r"chas|safecontractor|vat\s+registered|based\s+in\s+london|cover\s+london|in\s+london|"
+                         r"happy\s+(?:for\s+us\s+)?to\s+be\s+contacted|can\s+we\s+(?:contact|call|email)|"
+                         r"may\s+we\s+(?:contact|call|email)|okay\s+to\s+(?:contact|call|email))\b", re.I)
+NEVER_YES = re.compile(r"newsletter|marketing|offers|subscribe|mailing\s+list|email\s+list|updates|overseas|abroad|"
+                       r"tenant|landlord|owner|leaseholder|resident|buyer|buying|selling|seller|first[\s-]time|"
+                       r"mortgage|valuation|existing\s+(?:client|customer)|already\s+(?:a\s+)?(?:client|customer|"
+                       r"registered)|student|emergency|urgent", re.I)
+
+
+def yes_no(options: list[dict], key: str, k: str = "t") -> tuple[str | None, str]:
+    """A Yes / No question -> (the true option for ConstFix, 'yes_no'); (None, 'none') if it isn't one."""
+    real = _real(options, k)
+    yes = [o for o in real if YES.search(o[k])]
+    no = [o for o in real if NO.search(o[k])]
+    if not (yes and no) or len(yes) + len(no) < len(real) - 1:        # not a Yes / No question (one extra allowed)
+        return None, "none"
+    q = key or ""
+    if TRUE_FOR_US.search(q) and not NEVER_YES.search(q):
+        return yes[0]["v"], "yes_no"
+    return no[0]["v"], "yes_no"
+
+
 def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "t") -> tuple[str | None, str]:
-    """A required select / radio choice by Ray's rule. -> (value, how): how is 'who' / 'heard' / 'budget' / 'count' /
-    'date' / 'property_side' / 'any' / 'client_side' (only when nothing else exists), or (None, 'none')."""
+    """A required select / radio choice by Ray's rule. -> (value, how): how is 'yes_no' / 'who' / 'heard' / 'budget' /
+    'count' / 'date' / 'property_side' / 'any' / 'client_side' (only when nothing else exists), or (None, 'none')."""
     real = [o for o in _real(options, k) if not NEVER_PICK.search(o[k])]
     if not real:
         return None, "none"
+    v, how = yes_no(real, key, k)
+    if v is not None:
+        return v, how
     if kind == "heard" or re.search(r"hear|find\s+(?:out\s+about\s+)?us|referr|source", key, re.I):
         o = _first_match(real, HEARD_PREF, k)
         if o:
@@ -227,6 +287,10 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
         o = _first_match(real, [r"\blondon\b|central|west\s*end|covent|camden|westminster|city\s+of", r"\bother\b"], k)
         if o:
             return o["v"], "location"
+    if not WHO_KEY.search(key or ""):            # 'I'm interested in...', 'Department', 'Service'...: Ray's order
+        o = _first_match(real, GENERAL_PREF, k)
+        if o:
+            return o["v"], "general"
     o = _first_match(real, WHO_PREF, k, avoid=CLIENT_SEEKER)
     if o:
         return o["v"], "who"
@@ -239,7 +303,7 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
     return real[0]["v"], "client_side"
 
 
-LABEL = {"postcode": "our postcode", "flat_number": "N/A", "house_number": "our building number",
+LABEL = {"general": "closest option (Ray's order)", "yes_no": "the true Yes / No for us", "postcode": "our postcode", "flat_number": "N/A", "house_number": "our building number",
          "house_name": "our company name", "block_name": "N/A", "address_line2": "our area", "street": "our street",
          "county": "our county", "town": "our town", "address": "our office address", "budget": "not sure / lowest",
          "count": "smallest / 1", "date": "next working day", "time": "10:00", "other": "a line about us",
@@ -247,7 +311,8 @@ LABEL = {"postcode": "our postcode", "flat_number": "N/A", "house_number": "our 
          "any": "first neutral option", "client_side": "only option left", "location": "London",
          "title": "Mr", "job_title": "Manager", "company": "ConstFix Ltd", "website": "constfix.co.uk",
          "subject": "our subject", "contact_method": "email", "best_time": "any time", "country": "United Kingdom",
-         "city": "London"}
+         "city": "London", "reference": "'New enquiry'", "privacy": "ticked (privacy box)",
+         "consent": "ticked (required consent)", "choice_tick": "ticked (closest option)"}
 
 
 def describe(kind: str) -> str:
