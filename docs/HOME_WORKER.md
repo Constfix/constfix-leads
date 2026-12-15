@@ -1,5 +1,10 @@
 # Home browser worker (agent 15)
 
+> **Backup only since 17:01 on 15 Dec.** Ray does CAPTCHA forms in his own Edge with the **ConstFix form helper**
+> extension (`extension/`, contract in `extension/API.md`). This Python worker and the picture relay remain only for
+> agent 14's "My PC" phone mode. Both share the bot's form rules: `extension/formrules.js` and
+> `homeworker/formrules.js` are the same file, and a test checks that.
+
 Ray's only screen is the Telegram Mini App. The CAPTCHA forms open in a real Edge window on Ray's own Windows PC:
 home connection, its own profile folder, a visible window, no stealth or fingerprint tricks. The PC connects **out**
 to the bot over HTTPS and opens no port.

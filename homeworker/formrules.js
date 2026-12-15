@@ -532,7 +532,44 @@
   const formEl = () => document.querySelector('form[data-cfh="1"]');
   let lastForm = null;
 
-  function prepare(job) {
+  // the server's job -> the names used here (agent 14's identity keys: name / first_name / last_name ...)
+  function normaliseJob(job) {
+    const id = job.identity || {};
+    const first = id.first || id.first_name || id.name || "";
+    const last = id.last != null ? id.last : (id.last_name || "");
+    const variants = (job.message_variants || []).slice();
+    const fits = job.message_fits || {};
+    Object.keys(fits).sort((a, b) => +b - +a).forEach(k => { if (fits[k] && !variants.includes(fits[k])) variants.push(fits[k]); });
+    return { ...job, message_variants: variants, identity: {
+      first, last, full: id.full || id.name || [first, last].filter(Boolean).join(" "), company: id.company || "",
+      email: id.email || "", phone: id.phone || "", website: id.website || "https://constfix.co.uk",
+      job_title: id.job_title || "Manager" } };
+  }
+
+  // set a value the way typing would (works with React / Vue controlled inputs too)
+  function setValue(el, v) {
+    const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype
+      : el.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    const d = Object.getOwnPropertyDescriptor(proto, "value");
+    if (d && d.set) d.set.call(el, v); else el.value = v;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    el.dispatchEvent(new FocusEvent("blur"));
+  }
+  // carry out prepare()'s plan in the page (the extension; the PC worker uses Playwright input instead)
+  function fillPlan(steps) {
+    let n = 0;
+    for (const st of steps || []) {
+      const el = document.querySelector(`[data-cfh-i="${st.i}"]`);
+      if (!el) continue;
+      if (st.act === "fill" || st.act === "select") { setValue(el, st.value); n++; }
+      else if ((st.act === "radio" || st.act === "tick") && !el.checked) { el.click(); if (!el.checked) el.checked = true; n++; }
+    }
+    return n;
+  }
+
+  function prepare(rawJob) {
+    const job = normaliseJob(rawJob || {});
     dismissConsent();
     document.querySelectorAll("[data-cfh],[data-cfh-i],[data-cfh-cap]").forEach(e => {
       e.removeAttribute("data-cfh"); e.removeAttribute("data-cfh-i"); e.removeAttribute("data-cfh-cap"); });
@@ -770,5 +807,5 @@
   }
 
   root.CFH = { prepare, captchaRect, state, beforeSubmit, result, greyZone, afterNavigation, proofRect, challengeVisible,
-               tapTarget, textTarget };
+               tapTarget, textTarget, fillPlan, normaliseJob, SUBMIT_SEL };
 })(typeof window !== "undefined" ? window : globalThis);
