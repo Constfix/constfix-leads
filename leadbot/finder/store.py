@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import timedelta
 from urllib.parse import urlparse
 
 from ..db import norm_domain
@@ -116,7 +117,8 @@ class Store:
     # allowance (Places 1,000, Brave ~1,000) over the month. Tunable: finder.<kind>_per_run / _per_day.
     # Companies House allows 600 requests / 5 minutes; Overpass asks for light, occasional use.
     DEFAULT_CAPS = {"brave": 40, "places": 25, "ch_requests": 120, "directory_pages": 30, "osm_queries": 1}
-    DEFAULT_DAILY = {"brave": 60, "places": 40, "ch_requests": 2500, "directory_pages": 300, "osm_queries": 80}
+    # directory_pages: 600/day (agent 6: TPO's second pass alone is ~5,500 profiles); per-host politeness unchanged.
+    DEFAULT_DAILY = {"brave": 60, "places": 40, "ch_requests": 2500, "directory_pages": 600, "osm_queries": 80}
 
     def __init__(self, ctx):
         self.ctx, self.db = ctx, ctx.db
@@ -183,7 +185,14 @@ class Store:
                 return False
         if self.db.one("SELECT 1 FROM firms WHERE domain IN (?,?) OR domain LIKE ?", (domain, reg, "%." + reg)):
             return False
-        return self.db.one("SELECT 1 FROM contact_history WHERE domain IN (?,?)", (domain, reg)) is None
+        # Any outside contact blocks a domain, except Ray's own sales@ emails (channel 'email_ray') that are older
+        # than the contact gap (30 days) and got no reply: after that the send rules allow a first form/email, so
+        # the firm may come back as a lead. A reply (replied=1, e.g. ray_inbox rows) is Ray's conversation: blocks.
+        gap = int(self.ctx.limits.get("contact_rules", "min_days_between_messages", default=30))
+        cutoff = (self.ctx.now().date() - timedelta(days=gap)).isoformat()
+        return self.db.one(
+            "SELECT 1 FROM contact_history WHERE domain IN (?,?) AND NOT (channel='email_ray' "
+            "AND COALESCE(replied,0)=0 AND contacted_on IS NOT NULL AND contacted_on < ?)", (domain, reg, cutoff)) is None
 
     def add(self, *, name: str, website: str, source: str, keyword: str | None = None, segment: str | None = None,
             firm_type: str | None = None, area: str | None = None, postcode: str | None = None,

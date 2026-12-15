@@ -332,3 +332,46 @@ def test_run_discovery_mixes_paid_sources_within_max(ctx):
     by = {r["source"]: r["n"] for r in ctx.db.all("SELECT source, COUNT(*) n FROM firms GROUP BY source")}
     assert by == {"brave": 3, "places": 2}
     assert ctx.budget.units_used("brave") == 1 and ctx.budget.units_used("places") == 1
+
+
+# ---------------- Ray's own emails (agent 3, 15 Dec) ----------------
+def test_domain_new_and_rays_own_emails(ctx):
+    from datetime import datetime, timedelta
+    from leadbot.context import UK
+    ctx.now = lambda: datetime(2026, 12, 15, 10, 0, tzinfo=UK)
+    st = Store(ctx)
+
+    def hist(domain, day, channel="email_ray", source="ray_sent", replied=0):
+        ctx.db.execute("INSERT INTO contact_history(domain, firm_name, channel, contacted_on, source, replied) "
+                       "VALUES (?,?,?,?,?,?)", (domain, None, channel, day, source, replied))
+
+    hist("oldray.co.uk", "2026-11-01")                                   # Ray emailed 44 days ago, no reply
+    hist("newray.co.uk", "2026-12-10")                                   # 5 days ago
+    hist("edge.co.uk", (datetime(2026, 12, 15) - timedelta(days=30)).date().isoformat())   # exactly 30 days
+    hist("replied.co.uk", "2026-10-01", source="ray_inbox", replied=1)   # they answered Ray: his conversation
+    hist("formed.co.uk", "2026-10-01", channel="form", source="forms_used:sent")  # a form long ago
+    hist("both.co.uk", "2026-10-01")
+    hist("both.co.uk", "2026-12-12")                                     # emailed again recently
+    assert st.domain_new("oldray.co.uk")                                 # comes back as a lead
+    assert not st.domain_new("newray.co.uk")
+    assert not st.domain_new("edge.co.uk")                               # strictly older than the gap only
+    assert not st.domain_new("replied.co.uk")
+    assert not st.domain_new("formed.co.uk")                             # other channels still block (rotation does those)
+    assert not st.domain_new("both.co.uk")
+    assert st.add(name="Old Ray Lettings Ltd", website="https://oldray.co.uk", source="test") is not None
+
+
+def test_directory_page_budget_is_600_a_day(ctx):
+    st = Store(ctx)
+    assert st.daily["directory_pages"] == 600
+    ctx.tunables.set(["finder", "directory_pages_per_day"], 450, "test")
+    assert Store(ctx).daily["directory_pages"] == 450
+
+
+def test_finder_never_stores_email_addresses():
+    """Email addresses only come from the checker (validated there); no finder module writes contacts."""
+    import pathlib
+    import leadbot.finder as pkg
+    for f in pathlib.Path(pkg.__file__).parent.glob("*.py"):
+        text = f.read_text()
+        assert "INSERT INTO contacts" not in text and "INTO contacts(" not in text, f.name

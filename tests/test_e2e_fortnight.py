@@ -874,9 +874,6 @@ def test_ray_emailed_firm_gets_a_first_form_after_30_days(sim):
     assert sorted({h for _d, h, _x in W.posts}) == ["uniform-blocks.test"], (c, why)
 
 
-@pytest.mark.xfail(strict=False, reason="finding (agent 3): finder/store.py Store.domain_new() refuses any domain "
-                   "in contact_history, Ray's own 'ray_sent' rows included, so a firm Ray emailed over 30 days ago "
-                   "can never become a new lead")
 def test_finder_takes_a_firm_ray_emailed_over_30_days_ago(sim):
     ctx, db = sim, sim.db
     from leadbot import ray_sync
