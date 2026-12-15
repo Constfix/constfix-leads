@@ -50,16 +50,21 @@ def _utc(ctx) -> str:
     return ctx.now().astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
+def forms_window(ctx) -> dict:
+    """forms.window (Ray 15 Dec: 500 a day, 07:00-22:00 every day) if set, else the email send_window."""
+    return ctx.limits.get("forms", "window", default=None) or ctx.limits.get("send_window", default={}) or {}
+
+
 def _not_now(ctx) -> str | None:
     if ctx.paused:
         return "paused"
     if ctx.forms_paused:
         return "forms paused (needs /resume_forms)"
-    now, win = ctx.now(), ctx.limits.get("send_window", default={}) or {}
+    now, win = ctx.now(), forms_window(ctx)
     if now.weekday() not in tuple(win.get("days", (0, 1, 2, 3, 4))):
-        return "not a weekday"
+        return "not a forms day"
     from leadbot.finder.tenders import bank_holidays          # offices are shut: no forms on bank holidays
-    if now.date() in bank_holidays(ctx, refresh=False):
+    if win.get("skip_bank_holidays", True) and now.date() in bank_holidays(ctx, refresh=False):
         return "bank holiday"
     if not (win.get("start", "08:00") <= now.strftime("%H:%M") < win.get("end", "17:30")):
         return "outside send window"
@@ -91,7 +96,7 @@ def _jitter(ctx, gap: float) -> float:
     Never below min_seconds_between (locked limit)."""
     try:
         now = ctx.now()
-        end = (ctx.limits.get("send_window", default={}) or {}).get("end", "17:30")
+        end = forms_window(ctx).get("end", "17:30")
         h, m = (int(x) for x in end.split(":"))
         secs_left = (now.replace(hour=h, minute=m, second=0, microsecond=0) - now).total_seconds()
         left = forms_cap_today(ctx) - done_today(ctx)
