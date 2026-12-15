@@ -107,6 +107,12 @@ def _check(ctx, firm, ev: dict) -> dict:
 
     site = crawl(ctx.fetcher, firm["website"], domain, name=firm["name"])
     ev["pages"] = [p.url for p in site.pages]
+    portals = getattr(site, "portals", None) or {}
+    if portals:                          # links to / embeds a repair portal (Fixflo, Dwellant): strong-lead tag
+        ev["portals"] = dict(portals)
+        from leadbot.portal_hosts import tag
+        for name, url in portals.items():
+            tag(db, firm["id"], name, url, "site")
     if not site.pages:
         raise Reject(f"site unreachable or blocks bots ({site.error})")
     parked = rules.parked_reason(home_text(site), site.domains)

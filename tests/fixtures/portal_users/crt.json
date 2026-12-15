@@ -1,0 +1,9 @@
+[{"issuer_name":"C=US, O=Let's Encrypt, CN=R11","common_name":"*.fixflo.com","name_value":"*.fixflo.com\nfixflo.com","id":1},
+ {"common_name":"help.fixflo.com","name_value":"help.fixflo.com","id":2},
+ {"common_name":"acmeestates.fixflo.com","name_value":"acmeestates.fixflo.com","id":3},
+ {"common_name":"status.fixflo.com","name_value":"status.fixflo.com\nbluebird-lettings.fixflo.com","id":4},
+ {"common_name":"contractor-help.fixflo.com","name_value":"contractor-help.fixflo.com\nlandlord-help.fixflo.com","id":5},
+ {"common_name":"arthur-staging.fixflo.com","name_value":"arthur-staging.fixflo.com\nwwwtest.fixflo.com\nletflo.fixflo.com","id":6},
+ {"common_name":"acmeestates.fixflo.com","name_value":"acmeestates.fixflo.com","id":7},
+ {"common_name":"x.dev.fixflo.com","name_value":"*.dev.fixflo.com\nagent-uat.fixflo.com\napi-docs.fixflo.com","id":8},
+ {"common_name":"northgate.fixflo.com","name_value":"northgate.fixflo.com","id":9}]

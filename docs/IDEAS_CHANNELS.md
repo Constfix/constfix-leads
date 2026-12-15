@@ -112,6 +112,34 @@ listing page Ray gives it once and reports when the name, phone or postcode diff
 `config/company_profile.yaml` (office 71-75 Shelton Street, WC2H 9JQ; sales line 020 3290 8568; never info@ or
 020 8144 8113). It never logs in or edits a listing.
 
+## 4. Agents that use a repair portal (Fixflo, Dwellant) - Ray, 16 Dec 00:15
+
+"Find all the leads that use Fixflo, those will be strong leads": an agent on Fixflo manages repairs actively and
+hands the jobs to outside contractors. Built: `leadbot/portal_hosts.py` (confirmed portal hosts, tag helper) and
+`leadbot/finder/portal_users.py` (job `portal_users`, find lane, daily).
+
+- **Confirmed from real pages (nothing guessed):** Fixflo's own help page tells tenants to report through "your
+  property manager's own Fixflo site", found by searching the agent's name + Fixflo; portal pages are titled
+  "<Agency> tenant repair reporting – Fixflo" (agents' portals: `<agent>.fixflo.com`). Dwellant (Codwellers.com
+  Ltd) gives each managing agent a branded resident portal on dwellant.com and sends works orders to the agents'
+  contractors through it.
+- **Certificate Transparency** (crt.sh JSON, Cert Spotter as fallback; once a day): a check through Cert Spotter on
+  15 Dec showed Fixflo serves portals under a **wildcard certificate** (`*.fixflo.com`): CT lists Fixflo's own
+  hosts (help, contractor-help, landlord-help, status, blog, letflo, info, sales, api-docs, wwwtest,
+  arthur-staging) and few or no agents. Kept (cheap, filters Fixflo's own names), but expect little from it.
+- **Search** (the finder's Brave key, free share, 2 queries a day, rotating `site:fixflo.com ...` queries): lists
+  agents' portals with the agent's name in the result title. This and the checker's site links are the main sources.
+- **Each portal**: one GET of the public landing page (no log-in, nothing submitted) for the agent's name and its own
+  website (logo / website link); else Companies House name match + the free name -> domain guess. Added only with a
+  postcode in London + about an hour (homepage first, else the registered office). Source `portal:fixflo`.
+- **Checker**: any firm whose own site links to or embeds a Fixflo / Dwellant portal is tagged (`firm_portals`, how
+  `site`). Tagged firms go first in the forms queue.
+- **Never the portal**: it is the tenants' repair-reporting system. A form that posts to a portal host counts as a
+  residents' repair form in the checker, the live form check refuses it ("fixflo" / "dwellant" in the form), and the
+  send gate refuses any form_url on a portal host. Agents are contacted only through their own website's form, with
+  every normal rule (corporate only, do-not-contact, area, rotation, no CAPTCHA forms).
+- Read-only report: `leadbot finder.portal_users --report` (diagnostics allowlist).
+
 ## Live checks the server still needs (commands for the coordinator)
 
 - ARHM: `python -m leadbot.tools.dircheck https://www.arhm.org/member-search/` then
