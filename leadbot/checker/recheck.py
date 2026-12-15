@@ -155,6 +155,16 @@ def refact_bad_facts(ctx, limit: int | None = 30, retry_days: int = 7, apply: bo
                 if cur.rowcount:
                     db.log_event("refact", f["id"], "checker", {"outcome": "cleared", "old": old})
             continue
+        if rules.fact_fallback_on(ctx):     # agent 13: a verified firm isn't dropped for want of a fact
+            out["fallback"] = out.get("fallback", 0) + 1
+            out["firms"].append((f["name"], f"{was} -> no good fact: cleared, no-fact wording (fact fallback)"))
+            if apply:
+                cur = db.execute("UPDATE firms SET fact_text=NULL, fact_quote=NULL, fact_url=NULL, fact_fallback=1, "
+                                 "updated_at=datetime('now') WHERE id=? AND status='verified' AND fact_text IS ?",
+                                 (f["id"], f["fact_text"]))
+                if cur.rowcount:
+                    db.log_event("refact", f["id"], "checker", {"outcome": "fact fallback", "old": old})
+            continue
         out["rejected"] += 1
         out["firms"].append((f["name"], f"{was} -> rejected: no verifiable fact"))
         if apply:

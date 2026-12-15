@@ -261,13 +261,17 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
     firm = db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
     if firm is None:
         return False, "unknown firm"
+    # agent 5 (16 Dec): a tenants' repair portal (Fixflo / Dwellant) is never a place for our message
+    from leadbot.portal_hosts import portal_of
+    if channel == "form" and portal_of(firm["form_url"]):
+        return False, "form is on a tenants' repair portal (never ours to use)"
     if firm["status"] not in ("verified", "contacted"):
         return False, f"firm status is {firm['status']}"
     rules_cfg = ctx.limits.get("contact_rules", default={}) or {}
     if rules_cfg.get("corporate_only", True) and firm["is_corporate"] != 1:
         return False, "not confirmed corporate (PECR)"
     if rules_cfg.get("require_fact_quote", True) and kind != "rotation" and \
-            not (firm["fact_quote"] and firm["fact_url"]):
+            not (firm["fact_quote"] and firm["fact_url"]) and not rules.is_fact_fallback(ctx, firm):
         return False, "no fact quote (no quote, no send)"
     if kind == "rotation" and channel != "form":
         return False, "rotation is for contact forms only"

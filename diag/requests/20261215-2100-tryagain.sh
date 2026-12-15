@@ -1,0 +1,3 @@
+# Ray 00:47 Tbilisi: 20:46 UK "error or validation message: 'ERROR - TRY AGAIN'" - which site, what went
+sql: SELECT m.id, m.created_at, f.domain, f.form_url, substr(COALESCE(m.blocked_reason,''),1,120) why, substr(COALESCE(m.proof_net,''),1,600) net, m.full_shot_path FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= datetime('now','-3 hours') AND m.status IN ('failed','blocked') ORDER BY m.id DESC LIMIT 15
+sql: SELECT type, created_at, substr(data,1,700) FROM events WHERE type IN ('form_failed','form_error','form_sent') AND ts >= datetime('now','-1 hours') ORDER BY id DESC LIMIT 6

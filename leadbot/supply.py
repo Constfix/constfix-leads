@@ -1,0 +1,522 @@
+"""Supply autopilot (agent 10, 15 Dec; Ray: '500 forms a day, 100% within 24 hours, without me doing anything').
+
+Every 15 minutes (job 'supply', find lane):
+
+1. Measure: form-ready firms the lane can use now (new + 2-week rotation due, the lane's own pickers), today's forms
+   against the cap, forms per hour over the last 3 h, the lane's top pace (workers x the locked gap + filling time),
+   new form-ready firms per hour coming out of the checker (last 3 h), firms waiting for the checker, how many firms
+   tried give a real send today, and finder throughput by source (last 3 h).
+2. Forecast today's forms by the end of today's forms window (midnight UK while forms run 24/7) and say what holds
+   it back: 'on track', 'short of firms', 'lane too slow', 'checker behind'.
+3. When short of firms, fix it, inside Ray's rules (PECR corporate only, do-not-contact lists, no CAPTCHA forms,
+   London + 1 hour area, 14-day rotation - none of these is ever touched; the checker and the send gate still
+   run every rule on every firm):
+     - discovery boost: the checker-queue top-up target goes up (x2, x3 when well behind) for 40 minutes, so
+       discovery keeps topping up (free sources only between its regular runs; every source keeps its own limits);
+     - well behind: bulk-file groups the finder had given up on (website hit rate under 1%) come back at the
+       lowest weight, so they are only reached once every better group is used up;
+     - retryable rejects (Companies House errors, timeouts) back to the checker after 2 h instead of 6
+       (still at most 3 tries per firm);
+     - firms rejected before a checker rule was loosened (LOOSENED) checked again, at most 40 a run and 400 a day,
+       once per firm;
+     - rotation firms the nightly spread had pushed to a later day (all already 14+ days since their last touch)
+       released now, at most 40 a run.
+   When the checker is the bottleneck nothing is added to its queue (it would only wait longer); rotation releases
+   still help at once.
+4. Telegram: one line in the hourly pulse (from the last run); an alert only when it can't fix itself (lane too
+   slow, checker behind, or still well behind after its fixes), at most every 6 hours and only 06:00-20:00 UK.
+
+Read-only report (diagnostics allowlist):  python -m leadbot.supply --report
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+EVERY = timedelta(minutes=15)
+FILL_S = 25.0                 # loading + filling one form, on top of the locked gap between forms
+JITTER = 0.2                  # average random extra wait (submit._jitter: up to 40%)
+DEFAULT_SEND_YIELD = 0.6      # real sends per firm tried, before there is data today
+MIN_TRIED = 20                # firms tried today before today's send yield is trusted
+DEFAULT_FORM_RATE = 0.2       # form-ready share of checked firms, before there is data
+ON_TRACK = 0.98               # forecast >= 98% of the cap = on track
+WELL_BEHIND = 0.8             # forecast under 80% of the cap = well behind (level 2)
+BOOST_MINUTES = 40            # a boost lasts this long unless the next run renews it
+RETRY_AFTER_H = 2             # behind: retryable rejects back after 2 h (normally 6 h, hourly recheck job)
+RECHECK_PER_RUN = 40
+RECHECK_PER_DAY = 400
+RELEASE_PER_RUN = 40
+WIDEN_FLOOR = 0.1             # weight for bulk groups the finder had given up on (others are 0.2 .. 3)
+ALERT_EVERY = timedelta(hours=6)
+ALERT_HOURS = "06:00-20:00"   # UK; tunable supply.alert_hours
+LAST_KEY = "supply_last"
+BOOST_KEY = "supply_boost"
+WIDEN_KEY = "supply_widen"
+
+# Checker rules that were loosened (fewer false rejects). Firms rejected with one of these reasons before `since`
+# (UTC, SQLite format) are checked again once. since=None: from the first time this code saw the entry.
+LOOSENED = (
+    {"name": "false_rejects_15dec",           # agent 12: c032ff1 + dd2cf77 (fixflags), live by 15 Dec 18:44
+     "since": "2026-12-15 18:44:00",
+     "reasons": ("not confirmed corporate", "no target segment fit", "no verifiable fact", "area unknown")},
+)
+
+
+# ------------------------------------------------------------------ small helpers
+def _hm(s: str) -> int:
+    h, m = str(s).split(":")[:2]
+    return int(h) * 60 + int(m)
+
+
+def _tun(ctx, key: str, default):
+    try:
+        v = ctx.tunables.get("supply", key, default=None)
+    except Exception:
+        v = None
+    return default if v is None else v
+
+
+def _workers(ctx) -> int:
+    try:
+        from .forms.submit import forms_workers
+        return forms_workers(ctx)
+    except Exception:
+        return 1
+
+
+def lane_pace(ctx) -> float:
+    """Forms per hour the lane can do with firms to hand: every worker keeps the locked gap (+ average jitter) and
+    needs ~25 s to load and fill a form."""
+    gap = float(ctx.limits.get("forms", "min_seconds_between", default=150) or 150)
+    return round(_workers(ctx) * 3600 / (gap * (1 + JITTER) + FILL_S), 1)
+
+
+def hours_left(ctx) -> float:
+    """Hours of today's forms window still to come (0 outside a forms day; before the start: the whole window)."""
+    try:
+        from .forms.submit import forms_window
+        win = forms_window(ctx)
+    except Exception:
+        win = {}
+    now = ctx.now()
+    if now.weekday() not in tuple(win.get("days", (0, 1, 2, 3, 4))):
+        return 0.0
+    try:
+        from .finder.tenders import bank_holidays
+        if win.get("skip_bank_holidays", True) and now.date() in bank_holidays(ctx, refresh=False):
+            return 0.0
+    except Exception:
+        pass
+    start, end = _hm(win.get("start", "08:00")), _hm(win.get("end", "17:30"))
+    cur = now.hour * 60 + now.minute + now.second / 60
+    return round(max(0.0, end - max(cur, start)) / 60, 2)
+
+
+def _today_counts(ctx) -> dict:
+    from .forms.caps import forms_cap_today
+    from .forms.submit import _attempt_key, done_today
+    today = ctx.now().date().isoformat()
+    tried = ctx.db.scalar("SELECT COUNT(*) FROM kv WHERE key LIKE ? AND value=?", (_attempt_key(ctx) + "%", today), 0)
+    return {"cap": forms_cap_today(ctx), "done": done_today(ctx), "tried": tried}
+
+
+def _inflow(ctx, hours: int = 3) -> float:
+    """New form-ready firms per hour out of the checker (events 'verified' with channel form, last `hours`)."""
+    n = ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='verified' AND ts >= datetime('now', ?) "
+                      "AND json_extract(data, '$.channel')='form'", (f"-{int(hours)} hours",), 0)
+    return round(n / hours, 1)
+
+
+def _checked_per_hour(ctx, hours: int = 3) -> float:
+    n = ctx.db.scalar("SELECT COUNT(*) FROM firms WHERE checked_at >= datetime('now', ?)", (f"-{int(hours)} hours",), 0)
+    return round(n / hours, 1)
+
+
+def _finder_by_source(ctx, hours: int = 3) -> dict[str, int]:
+    """Firms found per source key in the last `hours` (finder throughput)."""
+    try:
+        from .finder.health import key_of
+    except Exception:
+        def key_of(s):
+            return (s or "-").split(":", 1)[0]
+    out: dict[str, int] = {}
+    for r in ctx.db.all("SELECT source, COUNT(*) AS n FROM firms WHERE created_at >= datetime('now', ?) "
+                        "GROUP BY source", (f"-{int(hours)} hours",)):
+        k = key_of(r["source"] or "-")
+        out[k] = out.get(k, 0) + (r["n"] or 0)
+    return dict(sorted(out.items(), key=lambda kv: -kv[1]))
+
+
+def active(ctx, key: str) -> dict | None:
+    """A boost / widen flag still in force, else None."""
+    raw = ctx.db.kv_get(key)
+    if not raw:
+        return None
+    try:
+        d = json.loads(raw)
+        return d if d.get("until", "") > ctx.now().isoformat() else None
+    except (ValueError, AttributeError):
+        return None
+
+
+def boost_level(ctx) -> int:
+    """0 = no boost; 1 / 2 = discovery boost in force (read by finder.pipeline.topup_need)."""
+    d = active(ctx, BOOST_KEY)
+    try:
+        return max(0, min(2, int(d.get("level", 0)))) if d else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def widen_on(ctx) -> bool:
+    """Bulk groups the finder had given up on come back at the lowest weight (read by finder.ch_bulk.discover)."""
+    return active(ctx, WIDEN_KEY) is not None
+
+
+# ------------------------------------------------------------------ measure + forecast
+def measure(ctx) -> dict:
+    """Everything the forecast needs. Read-only (works on a read-only database too)."""
+    from .finder import pipeline
+    m: dict = {"at": ctx.now().isoformat(timespec="seconds")}
+    m.update(_today_counts(ctx))
+    m["new"] = pipeline.form_ready(ctx)
+    m["rotation"] = pipeline.rotation_ready(ctx)
+    m["pace"] = lane_pace(ctx)
+    m["actual"] = round(ctx.db.scalar(
+        "SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed') "
+        "AND sent_at >= datetime('now','-3 hours') AND COALESCE(variant,'') != 'assist'", default=0) / 3, 1)
+    m["inflow"] = _inflow(ctx)
+    m["checked_per_h"] = _checked_per_hour(ctx)
+    m["in_check"] = pipeline.in_check(ctx)
+    try:
+        m["backlog_limit"] = pipeline.backlog_limit(ctx)
+    except Exception:
+        m["backlog_limit"] = None
+    m["finder_3h"] = _finder_by_source(ctx)
+    m["hours_left"] = hours_left(ctx)
+    m["send_yield"] = round(m["done"] / m["tried"], 2) if m["tried"] >= MIN_TRIED else DEFAULT_SEND_YIELD
+    m["send_yield"] = min(1.0, max(0.1, m["send_yield"]))
+    try:
+        m["form_rate"] = round(pipeline.form_rate(ctx), 3)
+    except Exception:
+        m["form_rate"] = DEFAULT_FORM_RATE
+    m["deferred"] = ctx.db.scalar("SELECT COUNT(*) FROM kv WHERE key LIKE 'rot_defer:%' AND value > ?",
+                                  (ctx.now().date().isoformat(),), 0)
+    m["paused"] = bool(getattr(ctx, "paused", False) or getattr(ctx, "forms_paused", False))
+    return m
+
+
+def forecast(m: dict) -> dict:
+    """Expected forms by the end of today's window and what holds them back."""
+    cap, done, h = m["cap"], m["done"], m["hours_left"]
+    left = max(0, cap - done)
+    capacity = m["pace"] * h
+    firms = m["new"] + m["rotation"] + m["inflow"] * h
+    from_supply = firms * m["send_yield"]
+    expected = min(cap, done + int(min(capacity, from_supply)))
+    f = {"left": left, "capacity": round(capacity), "firms": round(firms), "from_supply": round(from_supply),
+         "expected": expected, "shortfall": max(0, cap - expected),
+         "supply_hours": round((m["new"] + m["rotation"]) * m["send_yield"] / m["pace"], 1) if m["pace"] else None}
+    checker_behind = m.get("backlog_limit") is not None and m["in_check"] >= m["backlog_limit"]
+    f["checker_behind"] = checker_behind
+    if left <= 0:
+        f["verdict"], f["level"] = "cap reached", 0
+    elif m["paused"]:
+        f["verdict"], f["level"] = "paused", 0
+    elif h <= 0:
+        f["verdict"], f["level"] = "no forms window left today", 0
+    elif expected >= cap * ON_TRACK:
+        f["verdict"], f["level"] = "on track", 0
+    else:
+        f["level"] = 2 if expected < cap * WELL_BEHIND else 1
+        if capacity <= from_supply:
+            f["verdict"] = "lane too slow"
+        elif checker_behind:
+            f["verdict"] = "checker behind"
+        else:
+            f["verdict"] = "short of firms"
+    return f
+
+
+# ------------------------------------------------------------------ fixes
+def _ran_today(ctx, key: str, n: int = 0) -> int:
+    """Per-day counter in kv (key:<date>): add n, return the new total."""
+    k = f"{key}:{ctx.now().date().isoformat()}"
+    cur = int(ctx.db.kv_get(k) or 0) + n
+    if n:
+        ctx.db.kv_set(k, str(cur))
+    return cur
+
+
+def loosened_since(ctx, entry: dict, apply: bool = True) -> str:
+    """UTC time from which the loosened rule was in force (SQLite format)."""
+    if entry.get("since"):
+        return entry["since"]
+    key = f"supply_loosened_seen:{entry['name']}"
+    seen = ctx.db.kv_get(key)
+    if not seen:
+        seen = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        if apply:
+            ctx.db.kv_set(key, seen)
+    return seen
+
+
+def recheck_loosened(ctx, limit: int = RECHECK_PER_RUN, apply: bool = True) -> int:
+    """Firms rejected for a reason a later checker change loosened, before that change: back to the checker
+    (status 'found'), best score first, once per firm per entry (kv supply_recheck:<id>), at most `limit` a run and
+    RECHECK_PER_DAY a day. The checker then runs every current rule again (PECR, DNC, area, CAPTCHA...)."""
+    room = min(limit, RECHECK_PER_DAY - _ran_today(ctx, "supply_rechecked"))
+    if room <= 0:
+        return 0
+    n = 0
+    for e in LOOSENED:
+        if n >= room:
+            break
+        like = " OR ".join("f.reject_reason LIKE ?" for _ in e["reasons"])
+        rows = ctx.db.all(
+            f"SELECT f.id FROM firms f WHERE f.status='rejected' AND ({like}) AND f.checked_at < ? "
+            "AND NOT EXISTS (SELECT 1 FROM kv k WHERE k.key='supply_recheck:'||f.id AND k.value=?) "
+            "ORDER BY COALESCE(f.score, 0) DESC, f.checked_at DESC LIMIT ?",
+            (*[r + "%" for r in e["reasons"]], loosened_since(ctx, e, apply), e["name"], room - n))
+        for r in rows:
+            if not apply:
+                n += 1
+                continue
+            ctx.db.kv_set(f"supply_recheck:{r['id']}", e["name"])
+            cur = ctx.db.execute("UPDATE firms SET status='found', updated_at=datetime('now') "
+                                 "WHERE id=? AND status='rejected'", (r["id"],))
+            n += cur.rowcount or 0
+    if apply and n:
+        _ran_today(ctx, "supply_rechecked", n)
+    return n
+
+
+def release_rotation(ctx, limit: int = RELEASE_PER_RUN) -> int:
+    """Rotation firms the nightly spread (hygiene.rotation_spread) pushed to a later day: due again now, oldest
+    planned day first. Every one of them is already 14+ days past its last touch (the spread never plans earlier
+    than the 14-day rule, and rotation_due / the send gate check it again)."""
+    if limit <= 0:
+        return 0
+    today = ctx.now().date().isoformat()
+    rows = ctx.db.all("SELECT key FROM kv WHERE key LIKE 'rot_defer:%' AND value > ? ORDER BY value, key LIMIT ?",
+                      (today, int(limit)))
+    for r in rows:
+        ctx.db.kv_set(r["key"], None)
+    return len(rows)
+
+
+def fix(ctx, m: dict, f: dict) -> dict:
+    """Act on the forecast (only when short of firms or the checker is behind). Returns what was done."""
+    done: dict = {}
+    if f["level"] <= 0 or f["verdict"] not in ("short of firms", "checker behind"):
+        return done
+    need_firms = math.ceil(f["shortfall"] / max(m["send_yield"], 0.1))
+    rel = release_rotation(ctx, min(RELEASE_PER_RUN, need_firms))
+    if rel:
+        done["rotation_released"] = rel
+    if f["verdict"] == "checker behind":
+        return done                       # more firms in the checker queue would only wait longer
+    until = (ctx.now() + timedelta(minutes=BOOST_MINUTES)).isoformat()
+    ctx.db.kv_set(BOOST_KEY, json.dumps({"until": until, "level": f["level"], "shortfall": f["shortfall"]}))
+    done["discovery_boost"] = f["level"]
+    if f["level"] >= 2:
+        ctx.db.kv_set(WIDEN_KEY, json.dumps({"until": until}))
+        done["bulk_widened"] = True
+    try:
+        from .checker.check import requeue_retryable
+        rq = requeue_retryable(ctx, after_hours=RETRY_AFTER_H)
+        if rq.get("requeued"):
+            done["retryable_requeued"] = rq["requeued"]
+    except Exception as e:
+        done["requeue_error"] = type(e).__name__
+    rc = recheck_loosened(ctx, min(RECHECK_PER_RUN, math.ceil(need_firms / max(m["form_rate"], 0.05))))
+    if rc:
+        done["loosened_rechecked"] = rc
+    return done
+
+
+# ------------------------------------------------------------------ text
+FIX_WORDS = {"discovery_boost": "finder sped up", "bulk_widened": "more bulk-file groups",
+             "retryable_requeued": "{} timed-out firms re-checked", "loosened_rechecked": "{} old rejects re-checked",
+             "rotation_released": "{} rotation firms brought forward"}
+
+
+def fixes_text(done: dict) -> str:
+    parts = []
+    for k, w in FIX_WORDS.items():
+        if k in done:
+            parts.append(w.format(done[k]) if "{}" in w else w)
+    return ", ".join(parts)
+
+
+def summary_line(m: dict, f: dict, done: dict | None = None) -> str:
+    """'📦 Supply: 180 new + 40 rotation ready (~3.1 h) · +22 form-ready/h · forecast 470/500 by midnight · short of
+    firms - fixing: finder sped up, 12 old rejects re-checked'"""
+    end = "midnight" if m.get("hours_left", 0) and _window_end_is_midnight(m) else "close"
+    sh = f.get("supply_hours")
+    line = (f"📦 Supply: {m['new']} new + {m['rotation']} rotation ready"
+            + (f" (~{sh} h)" if sh is not None else "")
+            + f" · +{m['inflow']:g} form-ready/h · {m['in_check']} waiting for the checker")
+    if f["verdict"] in ("cap reached", "paused", "no forms window left today"):
+        return line + f" · today {m['done']}/{m['cap']} ({f['verdict']})"
+    line += f" · forecast {f['expected']}/{m['cap']} by {end}"
+    if f["verdict"] == "on track":
+        return line + " ✅"
+    line += f" · {f['verdict']}"
+    txt = fixes_text(done or {})
+    return line + (f" - fixing: {txt}" if txt else "")
+
+
+def _window_end_is_midnight(m: dict) -> bool:
+    return m.get("window_end", "24:00") == "24:00"
+
+
+def alert_text(m: dict, f: dict, done: dict) -> str | None:
+    """Plain-English alert when the bot can't fix the shortfall itself, else None."""
+    if f["level"] < 2:
+        return None
+    head = f"Forms: about {f['expected']} of {m['cap']} by the end of today, not {m['cap']}."
+    if f["verdict"] == "lane too slow":
+        return (f"{head} There are enough firms, but with {f['capacity']} forms possible in the {m['hours_left']:g} h "
+                f"left the lane can't catch up today (locked gap between forms). Nothing for you to do; it will "
+                f"start on time tomorrow.")
+    if f["verdict"] == "checker behind":
+        return (f"{head} {m['in_check']} firms are waiting for the checker (it checks ~{m['checked_per_h']:g}/h), "
+                f"so new form leads are slow to come through. I've brought rotation firms forward where allowed.")
+    if f["verdict"] == "short of firms" and not any(k in done for k in ("rotation_released", "retryable_requeued",
+                                                                        "loosened_rechecked")):
+        return (f"{head} Only {m['new'] + m['rotation']} firms are ready and ~{m['inflow']:g} new form leads an hour "
+                f"are coming through. The finder is sped up and nothing else is left to re-check today.")
+    return None
+
+
+# ------------------------------------------------------------------ the job
+def run(ctx) -> dict:
+    """The 15-minute job: measure, forecast, fix, remember (kv supply_last), alert if it can't fix itself."""
+    m = measure(ctx)
+    try:
+        from .forms.submit import forms_window
+        m["window_end"] = str(forms_window(ctx).get("end", "17:30"))
+    except Exception:
+        pass
+    f = forecast(m)
+    done = fix(ctx, m, f)
+    rec = {"m": m, "f": f, "done": done}
+    ctx.db.kv_set(LAST_KEY, json.dumps(rec, default=str))
+    if done or f["level"]:
+        ctx.db.log_event("supply", source="supply", data={
+            "verdict": f["verdict"], "level": f["level"], "expected": f["expected"], "cap": m["cap"],
+            "new": m["new"], "rotation": m["rotation"], "inflow": m["inflow"], "in_check": m["in_check"],
+            "done": done})
+    _maybe_alert(ctx, m, f, done)
+    return rec
+
+
+def _maybe_alert(ctx, m: dict, f: dict, done: dict) -> None:
+    prev = ctx.db.kv_get("supply_level_prev")
+    ctx.db.kv_set("supply_level_prev", str(f["level"]))
+    if f["level"] < 2 or prev != "2":                   # only when still well behind after the last run's fixes
+        return
+    text = alert_text(m, f, done)
+    if not text:
+        return
+    hours = str(_tun(ctx, "alert_hours", ALERT_HOURS))
+    lo, _, hi = hours.partition("-")
+    if not (lo.strip() <= ctx.now().strftime("%H:%M") < hi.strip()):
+        return
+    last = ctx.db.kv_get("supply_alert_at")
+    if last:
+        try:
+            if ctx.now() - datetime.fromisoformat(last) < ALERT_EVERY:
+                return
+        except ValueError:
+            pass
+    ctx.db.kv_set("supply_alert_at", ctx.now().isoformat())
+    ctx.notifier.alert(text)
+
+
+def pulse_line(ctx, max_age: timedelta = timedelta(minutes=40)) -> str | None:
+    """The hourly pulse's supply line, from the last run (None if there is no recent run)."""
+    raw = ctx.db.kv_get(LAST_KEY)
+    if not raw:
+        return None
+    try:
+        rec = json.loads(raw)
+        at = datetime.fromisoformat(rec["m"]["at"])
+        if ctx.now() - at > max_age:
+            return None
+        return summary_line(rec["m"], rec["f"], rec.get("done"))
+    except Exception:
+        return None
+
+
+# ------------------------------------------------------------------ read-only report
+def report(ctx) -> str:
+    """Read-only: today's supply, forecast and what the autopilot would do (nothing is changed)."""
+    m = measure(ctx)
+    try:
+        from .forms.submit import forms_window
+        m["window_end"] = str(forms_window(ctx).get("end", "17:30"))
+    except Exception:
+        pass
+    f = forecast(m)
+    lines = [f"Supply report {m['at']} (UK)",
+             f"Today: {m['done']}/{m['cap']} forms · firms tried {m['tried']} · real sends per firm tried "
+             f"{m['send_yield']:g}",
+             f"Ready now: {m['new']} new + {m['rotation']} rotation due · {m['deferred']} rotation pushed to later days",
+             f"Lane: top pace {m['pace']:g}/h ({_workers(ctx)} workers) · actual {m['actual']:g}/h (last 3 h) · "
+             f"{m['hours_left']:g} h of window left",
+             f"Checker: {m['in_check']} waiting (limit {m['backlog_limit']}) · {m['checked_per_h']:g} checked/h · "
+             f"+{m['inflow']:g} form-ready/h · form-ready rate {m['form_rate']:.1%}",
+             "Finder last 3 h: " + (", ".join(f"{k} {v}" for k, v in m["finder_3h"].items()) or "nothing found"),
+             f"Forecast: {f['expected']}/{m['cap']} (capacity {f['capacity']}, from supply {f['from_supply']}) -> "
+             f"{f['verdict']} (level {f['level']})"]
+    if f["level"] and f["verdict"] in ("short of firms", "checker behind"):
+        need = math.ceil(f["shortfall"] / max(m["send_yield"], 0.1))
+        would = [f"bring forward up to {min(RELEASE_PER_RUN, need, m['deferred'])} rotation firms"]
+        if f["verdict"] == "short of firms":
+            would += [f"discovery boost level {f['level']}"] + (["bulk groups widened"] if f["level"] >= 2 else [])
+            cand = recheck_loosened(ctx, RECHECK_PER_RUN, apply=False)
+            would += [f"re-check {cand} old rejects (loosened rules)", "retryable rejects back after 2 h"]
+        lines.append("Would do: " + "; ".join(would))
+    b = active(ctx, BOOST_KEY)
+    lines.append(f"In force: discovery boost {'level ' + str(b.get('level')) + ' until ' + b['until'][11:16] if b else 'off'}"
+                 f" · bulk widened {'yes' if widen_on(ctx) else 'no'}")
+    raw = ctx.db.kv_get(LAST_KEY)
+    if raw:
+        try:
+            rec = json.loads(raw)
+            lines.append(f"Last run {rec['m']['at'][11:16]}: {rec['f']['verdict']}"
+                         + (f" - did: {fixes_text(rec.get('done') or {})}" if rec.get("done") else ""))
+        except Exception:
+            pass
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m leadbot.supply",
+                                 description="Read-only: form supply, today's forecast and what the autopilot would do.")
+    ap.add_argument("--report", action="store_true", help="print the report (the default; nothing is changed)")
+    ap.add_argument("--db", help="database path (default: the bot's)")
+    a = ap.parse_args(argv)
+    from .audit import RODB
+    from .config import load_settings
+    from .limits import Limits
+    from .tools.forms_rate import RoCtx
+    st = load_settings()
+    db = RODB(Path(a.db) if a.db else st.db_path)
+    try:
+        limits = Limits(st.limits_path)
+    except Exception:
+        limits = None
+    tun = getattr(st, "tunable_path", None) or (Path(st.limits_path).parent / "tunable.yaml")
+    print(report(RoCtx(db, limits, st, tunables_path=tun)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -120,6 +120,12 @@ def job_discovery(ctx):
     run_discovery(ctx, max_new=max(150, need), topup=need > 0, free_only=not regular)
 
 
+def job_supply(ctx):
+    """Every 15 min: form supply vs today's 500, forecast to midnight, and fixes within Ray's rules (leadbot.supply)."""
+    from .supply import run
+    run(ctx)
+
+
 def job_new_companies(ctx):
     """Companies House: our SIC codes incorporated in the last 3 days, our postcode areas -> the bulk queue (free)."""
     from .finder.new_companies import run
@@ -240,6 +246,11 @@ def job_health(ctx):
     ctx.db.kv_set("last_health", __import__("json").dumps(summary, default=str))
 
 
+def job_variants(ctx):
+    from .variant_review import job
+    job(ctx)
+
+
 def job_report(ctx):
     import json
     from .report import daily_report
@@ -283,6 +294,24 @@ def job_registrations_find(ctx):
     run(ctx, limit=40)
 
 
+def job_registrations_networks(ctx):
+    """Agent 5: contractor networks / marketplaces / main contractors' supply chains -> registrations table."""
+    from .registrations.networks import run
+    run(ctx)
+
+
+def job_portal_users(ctx):
+    """Agent 5 (Ray, 16 Dec 00:15): agents that use the Fixflo repair portal -> finder, tagged (forms queue first)."""
+    from .finder.portal_users import run
+    run(ctx)
+
+
+def job_member_lists(ctx):
+    """Agent 5: short trade-body member lists (ARCO) -> finder, once per member."""
+    from .finder.member_lists import run
+    run(ctx)
+
+
 def job_registrations(ctx):
     if ctx.forms_paused:
         return
@@ -313,6 +342,11 @@ def job_hygiene(ctx):
         quarantine_glued(ctx)
     except Exception as e:
         log.warning("quarantine_glued failed: %s", type(e).__name__)
+    try:
+        from .checker.rescue import startup as rescue_daily      # agent 13 re-run: next daily batch, if any left
+        rescue_daily(ctx)
+    except Exception as e:
+        log.warning("rescue daily batch failed: %s", type(e).__name__)
 
 
 def job_deliverability(ctx):
@@ -346,6 +380,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("health", job_health, at="07:30", pausable=False),
         Job("placement", job_placement, every=timedelta(minutes=10), when=_placement_hours, pausable=False),
         Job("tenders", job_tenders, at="07:00"),
+        Job("supply", job_supply, every=timedelta(minutes=15), lane="find"),   # before discovery: its boost applies
         Job("discovery", job_discovery, every=DISCOVERY_EVERY, lane="find", urgent=_checker_short,
             urgent_every=TOPUP_EVERY),
         Job("bulk_load", job_bulk_load, every=timedelta(minutes=20), lane="find", urgent=_bulk_load_urgent,
@@ -358,6 +393,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("prospects", job_prospects, every=timedelta(minutes=15), when=_in_window),
         Job("forms", job_forms, every=timedelta(minutes=1), when=_in_forms_window, lane="forms"),
         Job("report", job_report, at="18:00", pausable=False),
+        Job("variants", job_variants, at="18:05"),
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
         Job("deliverability", job_deliverability, at="07:15", pausable=False),
         Job("hygiene", job_hygiene, at="02:30"),
@@ -367,6 +403,9 @@ def jobs(ctx=None) -> list[Job]:
         Job("portals", job_portals, at="07:20"),
         Job("registrations_find", job_registrations_find, every=timedelta(hours=4), when=_in_window, lane="find"),
         Job("registrations", job_registrations, every=timedelta(minutes=30), when=_in_window, lane="forms"),
+        Job("registrations_networks", job_registrations_networks, every=timedelta(hours=12), lane="find"),
+        Job("member_lists", job_member_lists, every=timedelta(hours=24), lane="find"),
+        Job("portal_users", job_portal_users, every=timedelta(hours=24), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
@@ -381,8 +420,11 @@ def _quiet_http_logs() -> None:
 
 
 PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chance", "finder.doctor", "forms.submit",
-             "forms.inspect", "forms.captcha", "forms.proof", "checker.check", "checker.recheck", "outreach_mail.sender",
-             "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server")
+             "forms.inspect", "forms.captcha", "forms.proof", "checker.check", "checker.legal", "checker.rescue",
+             "checker.recheck", "outreach_mail.sender",
+             "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
+             "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
+             "portal_hosts", "finder.portal_users")
 
 
 def _preimport() -> None:
@@ -416,6 +458,13 @@ def run():
     import_forms_rotation(ctx.db, ctx.settings.seed_dir)
     if not ctx.db.kv_get("first_run_on"):
         ctx.db.kv_set("first_run_on", ctx.now().date().isoformat())
+    try:        # once per release (kv flag): last 7 days' no-fact / PECR rejects back through the new checks (agent 13)
+        from .checker.rescue import startup as rescue_startup
+        res = rescue_startup(ctx)
+        if res:
+            log.info("rescue requeue: %s no-fact + %s PECR rejects back to the checker", res["fact"], res["pecr"])
+    except Exception:
+        log.exception("rescue requeue failed")
     if ctx.settings.telegram_token:
         notifier = TelegramNotifier(ctx.settings.telegram_token, ctx.db)
         ctx.notifier = notifier

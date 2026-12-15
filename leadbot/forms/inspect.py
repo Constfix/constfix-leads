@@ -128,7 +128,8 @@ NO_SOLICIT = re.compile(
 OWN_MAILINGS = re.compile(r"\bwe\s+(?:will\s+)?(?:never|not|won't|do\s+not|don't)\s+(?:send|share|sell|pass)", re.I)
 RESIDENT = re.compile(
     r"report\s+(?:a|an)\s+(?:repair|fault|problem|issue|defect|maintenance)|repairs?\s+request|maintenance\s+request|"
-    r"request\s+a\s+repair|repairs?\s+reporting|tenant\s+(?:portal|login|repair)|resident\s+(?:portal|login|repair)|fixflo", re.I)
+    r"request\s+a\s+repair|repairs?\s+reporting|tenant\s+(?:portal|login|repair)|resident\s+(?:portal|login|repair)|fixflo|"
+    r"dwellant", re.I)
 # a REQUIRED box like these means a residents' repair form (a property address alone does not: Ray, 15 Dec - our office
 # address goes there)
 RESIDENT_FIELD = re.compile(r"\b(?:flat|apartment)\s*(?:no\.?|number|#)|tenancy|your\s+landlord|tenant\s+(?:name|ref)",

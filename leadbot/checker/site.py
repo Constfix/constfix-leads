@@ -24,6 +24,19 @@ HINTS = {
                            r"fire[\s_-]?(?:risk|safety)|eicr|loss[\s_-]?(?:adjust|assess)", re.I),
 }
 FALLBACK = {"contact": ["/contact-us", "/contact", "/get-in-touch"], "about": ["/about-us", "/about"]}
+# The firm's legal pages (agent 13, 15 Dec): read only when the corporate (PECR) check found nothing on the usual
+# pages. Letting / managing agents publish a complaints procedure, and a privacy notice names the data controller,
+# so the firm's own 'X Ltd' or company number is often only there. Best first; at most 3 fetches per firm.
+LEGAL_KINDS = (
+    ("privacy", re.compile(r"privacy|data[\s_-]?protection|gdpr", re.I)),
+    ("terms", re.compile(r"terms|t\s*&\s*c|t-and-c|conditions|disclaimer", re.I)),
+    ("complaints", re.compile(r"complain", re.I)),
+    ("legal", re.compile(r"legal|imprint|company[\s_-]?(?:info|details|information)|regulatory", re.I)),
+    ("cookies", re.compile(r"cookie", re.I)),
+)
+LEGAL_FALLBACK = ["/privacy-policy", "/privacy", "/terms-and-conditions", "/terms", "/complaints-procedure",
+                  "/cookie-policy"]
+LEGAL_MAX_FETCHES = 3
 SKIP_EXT = (".pdf", ".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp", ".zip", ".doc", ".docx", ".mp4", ".xml")
 BLOCK_TAGS = ["p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "td", "th", "table",
               "section", "article", "header", "footer", "nav", "aside", "main", "blockquote", "address",
@@ -147,7 +160,9 @@ class Site:
     page_captcha: dict = field(default_factory=dict)       # url -> CAPTCHA kinds found anywhere on that page
     page_no_solicit: dict = field(default_factory=dict)    # url -> page says no sales/marketing approaches
     platform: str | None = None                            # estate-agency website platform, if any
+    portals: dict = field(default_factory=dict)            # repair portal it links to / embeds -> url (agent 5)
     error: str | None = None
+    legal_links: list[str] = field(default_factory=list)  # the home page's privacy / terms / complaints / cookie links
 
     @property
     def text(self) -> str:
@@ -230,6 +245,15 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
             bits.append(m.get("content") or "")
         bits += [h.get_text(" ") for h in soup.find_all("h1")[:2]]
         site.strong = " ".join(" ".join(bits).split()).lower()
+    # repair-reporting portals the firm links to or embeds (Fixflo, Dwellant: leadbot/portal_hosts.py): a strong-lead
+    # signal (agent 5, Ray 16 Dec 00:15). Only recorded here; the portal itself is never used for our message.
+    from leadbot.portal_hosts import portal_of                              # no dependencies: no import cycle
+    for el, attr in ((e, a) for a, tags in (("href", ("a",)), ("src", ("iframe", "script")), ("action", ("form",)))
+                     for e in soup.find_all(list(tags), attrs={a: True})):
+        link = urljoin(url, str(el.get(attr) or "").strip())
+        name = portal_of(link) if link.startswith(("http://", "https://")) else None
+        if name and name not in site.portals:
+            site.portals[name] = link.split("#")[0][:300]
     # emails: mailto, Cloudflare, plain text
     for a in soup.find_all("a", href=True):
         href = a["href"].strip()
@@ -412,8 +436,11 @@ def analyse_form(form, url: str, title: str = "") -> dict:
     message = form.find("textarea") is not None or any(
         MESSAGE_FIELD_RE.search(" ".join(str(i.get(a) or "") for a in ("name", "id", "placeholder", "aria-label")))
         for i in inputs if (i.get("type") or "text").lower() in ("text", ""))
+    from leadbot.portal_hosts import portal_of
     if "password" in types:
         kind = "login"
+    elif portal_of(urljoin(url, str(form.get("action") or ""))):
+        kind = "repair"                 # posts into a tenants' repair portal (Fixflo / Dwellant): never ours to use
     elif CAREERS_RE.search(ctx_text) or any(t == "file" for t in types) and re.search(r"\bcv\b|resume|career", ctx_text, re.I):
         kind = "careers"
     elif REPAIR_FORM_RE.search(ctx_text):
@@ -543,6 +570,59 @@ def _links(html: str, base: str, domains: set[str]) -> dict[str, list[str]]:
     return out
 
 
+def legal_links(html: str, base: str, domains: set[str]) -> list[str]:
+    """Same-site links to the firm's privacy / terms / complaints / legal / cookie pages, best first (no PDFs)."""
+    found: dict[str, int] = {}
+    for a in BeautifulSoup(html or "", "lxml").find_all("a", href=True):
+        url = urljoin(base, a["href"].strip()).split("#")[0]
+        p = urlparse(url)
+        if p.scheme not in ("http", "https") or not _same_site(url, domains) or p.path.lower().endswith(SKIP_EXT) \
+                or p.path in ("", "/"):
+            continue
+        label = unquote(p.path) + " " + a.get_text(" ")
+        rank = next((i for i, (_k, rx) in enumerate(LEGAL_KINDS) if rx.search(label)), None)
+        if rank is not None and (url not in found or rank < found[url]):
+            found[url] = rank
+    return sorted(found, key=lambda u: (found[u], len(u)))
+
+
+def _legal_page(url: str, html: str) -> SitePage:
+    """A legal page as text only. Unlike _parse it adds nothing to the Site (no emails, phones, forms, numbers):
+    the corporate check reads it on its own (checker/legal.py)."""
+    soup = BeautifulSoup(html, "lxml")
+    text, blocks = _visible(soup)
+    scan = " ".join(soup.get_text(" ").split())
+    return SitePage(url=url, kind="legal", text=text, blocks=blocks, scan=scan, body="")
+
+
+def fetch_legal(fetcher, site: Site, most: int = LEGAL_MAX_FETCHES) -> tuple[list[SitePage], list[str]]:
+    """Up to `most` (never more than 3) fetches of the firm's legal pages through the same polite fetcher as the
+    crawl (robots.txt, per-host delay, cache): the linked pages first, then the usual addresses. A page that blocks
+    us ends it (the site said no). -> (pages read, urls tried)."""
+    most = max(0, min(int(most), LEGAL_MAX_FETCHES))
+    if not site.pages or most == 0:
+        return [], []
+    home = next((p for p in site.pages if p.kind == "home"), site.pages[0])
+    base = f"{urlparse(home.url).scheme}://{urlparse(home.url).netloc}"
+    done = {p.url.rstrip("/") for p in site.pages}
+    want = [u for u in site.legal_links if u.rstrip("/") not in done]
+    if len(want) < most:
+        want += [base + path for path in LEGAL_FALLBACK if (base + path).rstrip("/") not in done]
+    pages: list[SitePage] = []
+    tried: list[str] = []
+    for url in dict.fromkeys(want):
+        if len(tried) >= most:
+            break
+        tried.append(url)
+        page = fetcher.get(url)
+        if page.blocked:
+            break
+        if page.ok and _same_site(page.final_url, site.domains) and page.final_url.rstrip("/") not in done:
+            done.add(page.final_url.rstrip("/"))
+            pages.append(_legal_page(page.final_url, page.text))
+    return pages, tried
+
+
 ABOUT_FIRST = re.compile(r"about|who-?we-?are|our-?story|our-?company|history", re.I)
 
 
@@ -569,6 +649,7 @@ def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES,
     if final:
         site.domains.add(final)
     links = _links(home.text, home.final_url, site.domains)
+    site.legal_links = legal_links(home.text, home.final_url, site.domains)
     site.pages.append(_parse(site, home.final_url, home.text, "home"))
     base = f"{urlparse(home.final_url).scheme}://{urlparse(home.final_url).netloc}"
     seen = {home.final_url.rstrip("/")}

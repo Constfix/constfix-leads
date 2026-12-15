@@ -172,6 +172,46 @@ def _pace(ctx, sleep, worker: int = 0) -> bool:
     return _not_now(ctx) is None
 
 
+def _dwell_target(ctx) -> float:
+    """Seconds the form page should have been open before we press Send (agent 4, 15 Dec, auto-ack study):
+    forms.min_dwell_seconds (default 20) plus 0-dwell_jitter (default 75%) random extra - about 20-35 s, the time a
+    person takes. Time-trap anti-spam (Akismet's ak_js stamp, WP Armour, CleanTalk, Antispam Bee) quietly bins forms
+    sent within seconds of the page loading. 0 turns it off."""
+    base = float(ctx.limits.get("forms", "min_dwell_seconds", default=20) or 0)
+    if base <= 0:
+        return 0.0
+    jit = max(0.0, float(ctx.limits.get("forms", "dwell_jitter", default=0.75) or 0))
+    return base * (1 + random.uniform(0, jit))
+
+
+def _dwell(ctx, sleep, opened_at: float, target: float) -> bool:
+    """Wait until the form page has been open `target` seconds (opened_at: time.monotonic() when it was loaded).
+    Runs after pacing, so the two waits overlap and only the longer one counts. Short steps so /pause works.
+    False if paused or the window closed meanwhile."""
+    wait = target - (time.monotonic() - opened_at)
+    while wait > 0:
+        step = min(wait, 10.0)
+        sleep(step)
+        wait -= step
+        if _not_now(ctx):
+            return False
+    return True
+
+
+def _token_check(ctx, page, form: dict) -> tuple[list[str], list[str]]:
+    """The site's own hidden check fields in our form (browser.hidden_tokens): wait up to
+    forms.hidden_token_wait_seconds (default 8) for its own code to fill them. -> (names seen, names still empty).
+    Never fills them for the site."""
+    if str(ctx.limits.get("forms", "empty_token_action", default="retry")).lower() == "off":
+        return [], []
+    toks = B.hidden_tokens(page, form)
+    deadline = time.monotonic() + float(ctx.limits.get("forms", "hidden_token_wait_seconds", default=8) or 0)
+    while any(t["empty"] for t in toks) and time.monotonic() < deadline:
+        page.wait_for_timeout(1000)                # the page keeps running its scripts while we wait
+        toks = B.hidden_tokens(page, form)
+    return [t["name"] for t in toks], [t["name"] for t in toks if t["empty"]]
+
+
 def _shots_dir(ctx) -> Path:
     return Path(ctx.settings.screenshots_dir) / "forms" / ctx.now().date().isoformat()
 
@@ -951,7 +991,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
     if not ok:
         return _skip(ctx, firm, f"send_gate: {reason}", channel=None if rotation else "none")
     page, mid, state = None, None, {"clicked": False}
-    wd = wd2 = None
+    wd = wd2 = wd3 = None
     # Pacing BEFORE the page loads (live 15 Dec: 'Please refresh the page and try again', expired WordPress nonces):
     # the form is loaded fresh, filled and sent within seconds, never minutes later.
     if not _pace(ctx, sleep, worker):
@@ -962,7 +1002,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
         with B.Watchdog(session, FORM_BUDGET_S + GRACE_S) as wd:
             page = B.new_page(browser)
             notes, form, plan = inspect_page(ctx, firm, page, t0 + FORM_BUDGET_S)
-            t_loaded = time.monotonic()
+            t_loaded = t_open = time.monotonic()        # loaded and read: the dwell / staleness clocks start
             if wd.fired:
                 raise TimeoutError("time limit hit while loading the site")
             if stats is not None:
@@ -1111,10 +1151,26 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 return "dry_run"
 
         t_filled = time.monotonic()
-        if not _pace(ctx, sleep, worker):
+        # pacing (gap since this worker's last send), then the dwell (the page open ~20-35 s, like a person): the
+        # two waits overlap, so the dwell only adds time when the pacing wait was shorter
+        if not _pace(ctx, sleep, worker) or not _dwell(ctx, sleep, t_open, _dwell_target(ctx)):
             ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
                            ("stopped while pacing", mid))
             return _skip(ctx, firm, "stopped while pacing (paused or window closed)", channel=None)
+        dwell_s = round(time.monotonic() - t_open, 1)
+        tok_wait = float(ctx.limits.get("forms", "hidden_token_wait_seconds", default=8) or 0)
+        with B.Watchdog(session, tok_wait + GRACE_S) as wd3:
+            tok_seen, tok_empty = _token_check(ctx, page, form)
+        if tok_empty:          # the site's own script never filled its check field: it would likely bin the message
+            action = str(ctx.limits.get("forms", "empty_token_action", default="retry")).lower()
+            retry = action == "retry" and ctx.db.kv_get(f"form_retry:{fid}") != "1"
+            ctx.db.log_event("form_token_empty", fid, "forms", {"message_id": mid, "url": url, "fields": tok_empty[:6],
+                                                                "action": "retry another day" if retry else "sent anyway"})
+            if retry:          # once: another day the site's script may load. The second time it goes, flagged.
+                why = f"the site's own hidden check field stayed empty ({', '.join(tok_empty[:3])})"
+                ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
+                               (f"not sent: {why}"[:300], mid))
+                return _transient(ctx, firm, why, rotation)
         t1 = time.monotonic()
         with B.Watchdog(session, SUBMIT_BUDGET_S + GRACE_S) as wd2:
             late = CAP.live_signals(page, form)        # last look, right before the click (only OUR form's CAPTCHA)
@@ -1195,10 +1251,11 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                                    "proof": proof["level"], "net": (proof.get("net") or "")[:200],
                                    "fixes": (state.get("fixes") or [])[:6], "send_button": state.get("send"),
                                    "auto_answered": _auto_answered(plan, state),
+                                   "dwell": dwell_s, "tokens": tok_seen[:6], "tokens_empty": tok_empty[:6],
                                    "secs": round((t_filled - t0) + (time.monotonic() - t1), 1)})   # pacing not counted
         return status
     except Exception as e:  # one bad site never stops the run
-        fired = bool((wd and wd.fired) or (wd2 and wd2.fired))
+        fired = bool((wd and wd.fired) or (wd2 and wd2.fired) or (wd3 and wd3.fired))
         reason = "time limit hit (site hung)" if fired else f"{type(e).__name__}: {str(e)[:120]}"
         log.warning("form for firm %s failed: %s", fid, reason)
         ctx.db.log_event("form_error", fid, "forms", {"error": reason, "after_click": state["clicked"]})
@@ -1295,7 +1352,9 @@ def pick_firms(ctx, limit: int) -> list:
                      "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain "
                      "                AND h.source!='forms_used:worked_not_sent' "
                      "                AND NOT (h.source='ray_sent' AND h.contacted_on < ?)) "
-                     "ORDER BY score IS NULL, score DESC, id LIMIT ?",
+                     # agents that use a repair portal (Fixflo / Dwellant: firm_portals) first (Ray, 16 Dec 00:15)
+                     "ORDER BY EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id) DESC, "
+                     "score IS NULL, score DESC, id LIMIT ?",
                      (_attempt_key(ctx), today, _tick_ok(ctx), _attempt_key(ctx), cutoff, gap_cutoff, limit))
     if len(new) >= limit:
         return list(new)

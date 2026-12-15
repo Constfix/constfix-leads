@@ -118,3 +118,62 @@ email:
 
 forms:
   per_day: 250        # Ray 15 Dec; limits.yaml forms.start_per_day/hard_cap still rule
+
+# Firm types that never / rarely hire a repairs contractor (agent 8, docs/IDEAS_LEADS_2.md section 4).
+# drop -> checker rejects 'not a firm type that hires contractors (<label>)'; rank_low -> score x factor.
+# A rule fires when name or page matches and 'unless' doesn't. Same as leadbot/checker/firm_types.DEFAULTS;
+# the live bot uses the code defaults until a version bump pushes this file.
+firm_types:
+  drop:
+  - key: sales_only
+    label: sales-only estate agent
+    page: \b(?:homes? for sale|properties for sale|sell your (?:home|property)|free (?:sales )?valuation|estate agents? (?:selling|sales))\b
+    unless: lettings?|to let\b|letting agent|property management|block management|estate management|managing agents?|leasehold management|residential management|landlords?\b|tenants?\b|service charges?|rtm\b|rmc\b|maintenance
+      requests?|report a repair
+  - key: developer
+    label: developer / housebuilder
+    name: \b(?:developments?|housebuilders?|house builders?|new homes|property developers?)\b
+    page: \b(?:housebuilder|award-winning (?:home|house) ?builder|our new homes|new build homes for sale|we (?:design and )?build (?:new )?homes)\b
+    unless: lettings?|to let\b|letting agent|property management|block management|estate management|managing agents?|leasehold management|residential management|landlords?\b|tenants?\b|service charges?|rtm\b|rmc\b|maintenance
+      requests?|report a repair
+  - key: sourcing
+    label: property sourcing / investment deals
+    name: \b(?:property sourcing|sourcing)\b
+    page: \b(?:property sourcing|deal sourcing|sourcing agents?|investment deals|below market value|bmv deals?|rent[- ]to[- ]rent)\b
+    unless: block management|leasehold management|managing agents?
+  - key: auction
+    label: property auction house
+    name: \bauctions?\b|\bauctioneers?\b
+    page: \b(?:property auctions?|next auction|auction catalogue|lots? for auction)\b
+    unless: block management|leasehold management|managing agents?|property management
+  - key: finance_legal
+    label: mortgage broker / conveyancer
+    name: \b(?:mortgages?|conveyancing|conveyancers?|solicitors?|financial services|finance)\b
+    page: \b(?:mortgage advice|remortgag\w*|conveyancing quote|conveyancing services)\b
+    unless: block management|leasehold management|managing agents?|property management|lettings?
+  - key: inventory
+    label: inventory clerk / referencing / relocation
+    name: \b(?:inventor(?:y|ies)|inventory clerks?|referencing|relocation)\b
+    page: \b(?:inventory clerks?|check-?in and check-?out reports|tenant referencing|relocation services)\b
+    unless: block management|leasehold management|property management|managing agents?
+  - key: cosec
+    label: company secretary / registered office service
+    name: \b(?:company secretar(?:y|ial)|secretarial services|registered office services|formations?|virtual office)\b
+    page: \b(?:company secretarial services|registered office address service|company formation)\b
+    unless: block management|leasehold management|property management|managing agents?
+  rank_low:
+  - key: commercial_only
+    label: commercial-only agent
+    factor: 0.3
+    page: \b(?:commercial property agents?|office space to let|retail units?|industrial units?|commercial (?:lettings|agency))\b
+    unless: residential|flats\b|apartments?|blocks? of flats|leasehold|tenants?\b|landlords?\b|block management|rtm\b|rmc\b
+  - key: let_only
+    label: let-only / online letting agent
+    factor: 0.4
+    page: \b(?:tenant find only|let only|online letting agents?|no high street (?:fees|branch))\b
+    unless: fully managed|property management|block management|maintenance
+  - key: short_let
+    label: short-let / holiday-let operator
+    factor: 0.5
+    page: \b(?:holiday lets?|short lets?|airbnb management|serviced accommodation operator|guest bookings?)\b
+    unless: block management|leasehold management|managing agents?|blocks? of flats

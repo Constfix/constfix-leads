@@ -44,16 +44,23 @@ def is_site_notice(subject: str) -> bool:
 
 def reply_rates(ctx) -> dict:
     """{'since': first send day, 'days': {day: {'form': [sent, replied], 'email': [...]}},
-    'total': {'form': [sent, replied], 'email': [...]}} - firms, not messages."""
+    'total': {'form': [sent, replied], 'email': [...]},
+    'by_fact': {'form': {'fact': [sent, replied], 'nofact': [...]}, 'email': {...}}} - firms, not messages.
+    by_fact compares firms whose first message had their own fact with the fact fallback's firms (agent 13:
+    messages.fact_fallback=1 on any of the firm's sends on that channel)."""
     db = ctx.db
-    sends = db.all("SELECT m.firm_id, m.channel, m.sent_at, f.name FROM messages m LEFT JOIN firms f ON f.id=m.firm_id "
+    sends = db.all("SELECT m.firm_id, m.channel, m.sent_at, f.name, COALESCE(m.fact_fallback, 0) AS ff "
+                   "FROM messages m LEFT JOIN firms f ON f.id=m.firm_id "
                    "WHERE m.status='sent' AND m.sent_at IS NOT NULL AND m.channel IN ('form','email') "
                    "AND m.kind NOT IN ('reply','apology') ORDER BY m.sent_at")
     by_firm: dict[tuple[int, str], list[str]] = {}          # (firm, channel) -> send times (UTC, ascending)
     sent_day: dict[tuple[str, str], set] = {}                # (day, channel) -> firms
     form_names: dict[str, set] = {}                          # normalised firm name -> firm ids sent a form
+    nofact: set[tuple[int, str]] = set()                     # (firm, channel) that got the fact fallback's wording
     for s in sends:
         by_firm.setdefault((s["firm_id"], s["channel"]), []).append(s["sent_at"])
+        if s["ff"] == 1:
+            nofact.add((s["firm_id"], s["channel"]))
         sent_day.setdefault((_day(ctx, s["sent_at"]), s["channel"]), set()).add(s["firm_id"])
         if s["channel"] == "form" and len(_norm(s["name"])) >= 6:
             form_names.setdefault(_norm(s["name"]), set()).add(s["firm_id"])
@@ -89,12 +96,30 @@ def reply_rates(ctx) -> dict:
         days.setdefault(d, {c: [0, 0] for c in CHANNELS})[ch][0] = len(firms)
     for (d, ch), firms in replied_day.items():
         days.setdefault(d, {c: [0, 0] for c in CHANNELS})[ch][1] = len(firms)
-    total = {}
+    total, by_fact = {}, {}
     for ch in CHANNELS:
         sent_firms = {f for (_d, c), fs in sent_day.items() if c == ch for f in fs}
         rep_firms = {f for (_d, c), fs in replied_day.items() if c == ch for f in fs}
         total[ch] = [len(sent_firms), len(rep_firms & sent_firms)]
-    return {"since": min(days) if days else None, "days": days, "total": total}
+        nf = {f for f in sent_firms if (f, ch) in nofact}
+        by_fact[ch] = {"fact": [len(sent_firms - nf), len((rep_firms & sent_firms) - nf)],
+                       "nofact": [len(nf), len(rep_firms & nf)]}
+    return {"since": min(days) if days else None, "days": days, "total": total, "by_fact": by_fact}
+
+
+def fact_line(r: dict) -> str | None:
+    """'with their own fact: forms 3 of 120 (3%) · no site fact: forms 1 of 40 (3%)', only once there are
+    fact-fallback sends (agent 13)."""
+    bf = r.get("by_fact") or {}
+    if not any(bf.get(ch, {}).get("nofact", [0])[0] for ch in CHANNELS):
+        return None
+    parts = []
+    for ch, label in (("form", "forms"), ("email", "emails")):
+        x = bf.get(ch) or {}
+        if x.get("nofact", [0])[0]:
+            parts.append(f"{label}: own fact {x['fact'][1]} of {x['fact'][0]}{_pct(*x['fact'])}, "
+                         f"no site fact {x['nofact'][1]} of {x['nofact'][0]}{_pct(*x['nofact'])}")
+    return "🧪 Replies with vs without the firm's own fact: " + " · ".join(parts)
 
 
 def _pct(sent: int, replied: int) -> str:
@@ -120,9 +145,11 @@ def report_line(ctx) -> str | None:
     today = ctx.now().date().isoformat()
     t = r["days"].get(today, {c: [0, 0] for c in CHANNELS})
     tot = r["total"]
-    return ("📮 Real replies (not auto-replies), firms who wrote back: "
+    line = ("📮 Real replies (not auto-replies), firms who wrote back: "
             f"{_pair('forms', tot['form'])}, {_pair('emails', tot['email'])} since {_date(r['since'])}"
             f" · sent today: {_pair('forms', t['form'])}, {_pair('emails', t['email'])}")
+    fl = fact_line(r)
+    return f"{line}\n{fl}" if fl else line
 
 
 def forms_lines(ctx, last_days: int = 7) -> list[str]:
@@ -136,4 +163,7 @@ def forms_lines(ctx, last_days: int = 7) -> list[str]:
         out.append(f" {_date(d)}: {_pair('forms', v['form'])} · {_pair('emails', v['email'])}")
     tot = r["total"]
     out.append(f"Since {_date(r['since'])}: {_pair('forms', tot['form'])} · {_pair('emails', tot['email'])}")
+    fl = fact_line(r)
+    if fl:
+        out.append(fl)
     return out

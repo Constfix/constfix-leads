@@ -11,7 +11,7 @@ from datetime import date
 from leadbot.facts import (MAY_NAME_CLIENTS, OPT_OUT_LINE, SIGN_OFF, SIGNATURE, check_form_message,
                            check_text)
 
-from leadbot.checker.rules import bad_fact, why_bad_fact
+from leadbot.checker.rules import bad_fact, is_fact_fallback, why_bad_fact
 
 from .common import now_uk, parse_utc, pick_contact, utc_str
 
@@ -53,6 +53,19 @@ FORM_VARIANTS: dict[str, dict[str, tuple[str, str]]] = {
         "form-approved-3": ("{fact} {intro}.",
                             "Our call-out is £120 + VAT to attend, find the problem and quote, the same price every "
                             "day. Could we be added to your approved contractor list?"),
+        # agent 8 (docs/IDEAS_LEADS_2.md): interest asks ("Would it be useful...", "Are you open to...") - Gong found
+        # them the best-performing ask on cold emails. Judged per version by leadbot/variant_review.py.
+        "form-approved-4": ("{fact} {intro}.",
+                            "When a leak, damp or a fire door needs sorting, we attend, find the cause and quote "
+                            "before any work starts. Would it be useful to have us on your contractor list?"),
+        "form-approved-5": ("{fact} {intro}.",
+                            "We're SafeContractor and CHAS accredited and fully insured, with a 12-month warranty on "
+                            "every job and a 24/7 emergency call-out. Are you open to adding another contractor for "
+                            "your London blocks?"),
+        "form-approved-6": ("{fact} {intro}.",
+                            "Our call-out is £120 + VAT to attend, find the problem and quote, the same price on "
+                            "evenings, weekends and bank holidays. Would that be useful for the buildings you look "
+                            "after?"),
     },
     "two_way_referrals": {
         "form-referral-1": ("{fact} {intro}.",
@@ -173,7 +186,10 @@ ROTATION_VARIANTS: dict[str, tuple[str, str]] = {
 }
 VARIANT_NAMES = {
     "form-approved-1": "Approved list · blocks of flats", "form-approved-2": "Approved list · services + CHAS",
-    "form-approved-3": "Approved list · £120 + VAT call-out", "form-referral-1": "Referrals · inspections",
+    "form-approved-3": "Approved list · £120 + VAT call-out",
+    "form-approved-4": "Approved list · leaks, damp, fire doors + interest ask",
+    "form-approved-5": "Approved list · accreditation + interest ask",
+    "form-approved-6": "Approved list · £120 call-out + interest ask", "form-referral-1": "Referrals · inspections",
     "form-referral-2": "Referrals · reports to remedials", "form-referral-3": "Referrals · defects you don't fix",
     "form-reinstate-1": "Claims · make-safe + reinstatement", "form-reinstate-2": "Claims · find the leak + warranty",
     "form-reinstate-3": "Claims · 24/7 + accredited", "form-whitelabel-1": "Back-up · under your brand",
@@ -182,6 +198,16 @@ VARIANT_NAMES = {
     "rot-3": "Rotation · short note again",
     **EMAIL_VARIANT_NAMES,
 }
+# ---- fact fallback (agent 13, 15 Dec): firms the checker verified with no quotable fact from their own site get the
+# same first wordings without the '{fact}' sentence, labelled '<label>-nf' (own A/B groups, own reply counts;
+# messages.fact_fallback=1). Each one opens with who we are and stays MEMORY-only; the phrase checker is unchanged.
+NOFACT = "-nf"
+VARIANT_NAMES.update({v + NOFACT: VARIANT_NAMES.get(v, v) + " · no site fact"
+                      for g in (*FORM_VARIANTS.values(), *EMAIL_VARIANTS.values()) for v in g})
+
+
+def _base_label(label: str) -> str:
+    return label[:-len(NOFACT)] if label.endswith(NOFACT) else label
 # Finders' own field is never offered back to them (no leak-tracing to leak detection firms, no electrics to
 # EICR firms ...). Leak detection is never offered to finders at all.
 FINDER_FIXES = [("fire doors", r"fire\s*door"), ("damp and mould", r"damp|mould|mold"),
@@ -294,13 +320,16 @@ def _fit(first: str | None, p1: str, p2: str, channel: str) -> str:
     return compose(first, [" ".join(p1.split()), " ".join(p2.split())], channel)
 
 
-def form_first(ctx, firm, first: str | None) -> tuple[str, str]:
-    """(variant label, body) of a first contact-form message for the firm's angle."""
+def form_first(ctx, firm, first: str | None, nofact: bool = False) -> tuple[str, str]:
+    """(variant label, body) of a first contact-form message for the firm's angle. nofact: the fact fallback's
+    wording (no firm-specific sentence), labelled '<label>-nf'."""
     angle = angle_of(ctx, firm)
     group = FORM_VARIANTS.get(angle) or FORM_VARIANTS["approved_contractor"]
-    label = pick_variant(ctx, list(group))
-    p1, p2 = group[label]
-    fact = _smooth(ctx, fact_sentence(firm["fact_text"]))
+    from leadbot.variant_review import active as _active_variants     # weak versions retired after 150+ sends
+    live = _active_variants(ctx, list(group))
+    label = pick_variant(ctx, [v + NOFACT for v in live] if nofact else live)
+    p1, p2 = group[_base_label(label)]
+    fact = "" if nofact else _smooth(ctx, fact_sentence(firm["fact_text"]))
     vals = {"fact": fact, "intro": INTRO, "who": f"{INTRO}, already working for {CLIENTS}", "fixes": finder_fixes(firm)}
     body = _fit(first, p1.format(**vals), p2.format(**vals), "form")
     for shorter in ({"who": INTRO}, {"who": INTRO, "fixes": finder_fixes(firm, 2)}):   # long fact: trim, never pad
@@ -310,13 +339,15 @@ def form_first(ctx, firm, first: str | None) -> tuple[str, str]:
     return label, body
 
 
-def email_first(ctx, firm, first: str | None, max_words: int = 120) -> tuple[str, str]:
-    """(body variant label, body) of a first email for the firm's angle. Balanced on messages.body_variant."""
+def email_first(ctx, firm, first: str | None, max_words: int = 120, nofact: bool = False) -> tuple[str, str]:
+    """(body variant label, body) of a first email for the firm's angle. Balanced on messages.body_variant.
+    nofact: the fact fallback's wording, labelled '<label>-nf'."""
     angle = angle_of(ctx, firm)
     group = EMAIL_VARIANTS.get(angle) or EMAIL_VARIANTS["approved_contractor"]
-    label = pick_variant(ctx, list(group), column="body_variant", weights_key=("email", "body_variant_weights"))
-    p1, p2 = group[label]
-    fact = _smooth(ctx, fact_sentence(firm["fact_text"]))
+    label = pick_variant(ctx, [v + NOFACT for v in group] if nofact else list(group), column="body_variant",
+                         weights_key=("email", "body_variant_weights"))
+    p1, p2 = group[_base_label(label)]
+    fact = "" if nofact else _smooth(ctx, fact_sentence(firm["fact_text"]))
     vals = {"fact": fact, "intro": INTRO, "who": f"{INTRO}, already working for {CLIENTS}", "fixes": finder_fixes(firm)}
     body = _fit(first, p1.format(**vals), p2.format(**vals), "email")
     for shorter in ({"who": INTRO}, {"who": INTRO, "fixes": finder_fixes(firm, 2)}):
@@ -400,9 +431,12 @@ def variant_stats(query, dry_run: bool = False, channel: str = "form") -> dict[s
 
 
 def variant_groups() -> dict[str, list[str]]:
-    """'form:<angle>', 'rotation' (forms) and 'email:<angle>' groups: forms and emails are judged separately."""
+    """'form:<angle>', 'rotation' (forms) and 'email:<angle>' groups: forms and emails are judged separately.
+    The fact fallback's wordings are their own groups ('form:nf:<angle>', 'email:nf:<angle>')."""
     return {**{f"form:{a}": list(g) for a, g in FORM_VARIANTS.items()}, "rotation": list(ROTATION_VARIANTS),
-            **{f"email:{a}": list(g) for a, g in EMAIL_VARIANTS.items()}}
+            **{f"email:{a}": list(g) for a, g in EMAIL_VARIANTS.items()},
+            **{f"form:nf:{a}": [v + NOFACT for v in g] for a, g in FORM_VARIANTS.items()},
+            **{f"email:nf:{a}": [v + NOFACT for v in g] for a, g in EMAIL_VARIANTS.items()}}
 
 
 def best_variants(ctx, min_sends: int = MIN_SENDS_PER_FORM_VARIANT) -> dict[str, dict]:
@@ -523,6 +557,7 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
     max_words = int(ctx.limits.get("email", "max_body_words", default=120))
     problems: list[str] = []
     variant = body_variant = None
+    nofact = kind == "first" and is_fact_fallback(ctx, firm)      # verified with no quotable fact (agent 13)
     if kind == "apology":
         body = compose(first, [APOLOGY], channel, opt_out=False)
         subj = subject or "Sorry for the unwanted email"
@@ -538,20 +573,23 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
             if not subj:
                 variant, subj = pick_subject(ctx, firm)
         else:
-            if not (firm["fact_text"] or "").strip():
+            if nofact:
+                pass                # the no-fact wording has no firm-specific sentence to check
+            elif not (firm["fact_text"] or "").strip():
                 problems.append("no personal fact from the firm's own site")
             elif not fact_sentence(firm["fact_text"]):
                 problems.append("fact doesn't read cleanly after 'I saw that' (needs re-check)")
             elif bad_fact(firm["fact_text"]) or bad_fact(firm["fact_quote"] or ""):
                 problems.append(f"fact looks like {why_bad_fact(firm['fact_text']) or why_bad_fact(firm['fact_quote'])} "
                                 "(boilerplate, a person, an address, a listing or fluff; needs re-check)")
-            if ctx.limits.get("contact_rules", "require_fact_quote", default=True) and not (firm["fact_quote"] or "").strip():
+            if not nofact and ctx.limits.get("contact_rules", "require_fact_quote", default=True) \
+                    and not (firm["fact_quote"] or "").strip():
                 problems.append("no exact quote backing the fact (no quote, no send)")
             if channel == "form":
-                variant, body = form_first(ctx, firm, first)
+                variant, body = form_first(ctx, firm, first, nofact=nofact)
                 subj = subject or pick_subject(ctx, firm)[1]       # subject A/B is for emails only
             else:
-                body_variant, body = email_first(ctx, firm, first, max_words)
+                body_variant, body = email_first(ctx, firm, first, max_words, nofact=nofact)
                 if subject:
                     subj = subject
                 else:
@@ -571,9 +609,9 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
         body_variant = variant                          # forms: the wording label is the variant
     mid = ctx.db.insert(
         "INSERT INTO messages(firm_id, contact_id, channel, kind, subject, body, variant, body_variant, status, "
-        "blocked_reason, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "blocked_reason, created_at, fact_fallback) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         (firm_id, contact["id"] if contact else None, channel, kind, subj, body, variant, body_variant, status,
-         "; ".join(dict.fromkeys(problems)) or None, utc_str(now_uk(ctx))))
+         "; ".join(dict.fromkeys(problems)) or None, utc_str(now_uk(ctx)), 1 if nofact else 0))
     if problems:
         ctx.db.log_event("message_blocked", firm_id, "outreach_mail", {"message_id": mid, "problems": problems})
     return mid

@@ -573,6 +573,13 @@ def forms_text(ctx) -> str:
         lines += forms_lines(ctx)
     except Exception:
         pass
+    try:                                         # agent 8: replies per form message version
+        from .variant_review import lines as variant_lines
+        vl = variant_lines(ctx)
+        if vl:
+            lines += ["✍️ Form message versions (replies, judged after 150 sends):"] + ["   " + x for x in vl[:12]]
+    except Exception:
+        pass
     return "\n".join(l for l in lines if l)
 
 
@@ -1035,6 +1042,13 @@ def pulse_line(ctx, a, b, problems: list[str] | None = None) -> str | None:
     if n_prob:
         line = "⚠️ " + line + "\n   " + "; ".join((problems or []) + (
             [f"{c['complaints']} complaint(s)"] if c["complaints"] else []))[:300]
+    try:                                   # supply autopilot's last run (every 15 min): ready firms, forecast, fixes
+        from .supply import pulse_line as supply_pulse
+        sl = supply_pulse(ctx)
+        if sl:
+            line += "\n   " + sl
+    except Exception:
+        pass
     return line
 
 

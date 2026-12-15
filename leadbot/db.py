@@ -234,6 +234,18 @@ CREATE TABLE IF NOT EXISTS kv (
   value TEXT
 );
 
+-- Repair-reporting portals a firm uses (agent 5, 16 Dec: leadbot/portal_hosts.py, finder/portal_users.py).
+-- portal: fixflo | dwellant; how: ct (Certificate Transparency + the portal's landing page) | site (its own site
+-- links to / embeds the portal). Tagged firms go first in the forms queue; the portal itself is never contacted.
+CREATE TABLE IF NOT EXISTS firm_portals (
+  firm_id INTEGER NOT NULL,
+  portal TEXT NOT NULL,
+  url TEXT,
+  how TEXT NOT NULL,
+  seen_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY(firm_id, portal)
+);
+
 -- Daily counts of old telemetry events (agent 11): raw rows older than 90 days are rolled up here, then removed.
 CREATE TABLE IF NOT EXISTS events_daily (
   day TEXT NOT NULL,
@@ -459,6 +471,11 @@ class DB:
         for col in ("phones", "corporate_evidence"):
             if col not in have:
                 self.execute(f"ALTER TABLE firms ADD COLUMN {col} TEXT")
+        # fact fallback (agent 13, 15 Dec): firms verified with no quotable fact, and the messages they got
+        if "fact_fallback" not in have:
+            self.execute("ALTER TABLE firms ADD COLUMN fact_fallback INTEGER")
+        if "fact_fallback" not in {r["name"] for r in self.all("PRAGMA table_info(messages)")}:
+            self.execute("ALTER TABLE messages ADD COLUMN fact_fallback INTEGER")
         # email body wording label (email-<angle>-N); messages.variant keeps the email subject A/B label
         if "body_variant" not in {r["name"] for r in self.all("PRAGMA table_info(messages)")}:
             self.execute("ALTER TABLE messages ADD COLUMN body_variant TEXT")

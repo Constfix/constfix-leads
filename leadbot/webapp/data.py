@@ -622,8 +622,10 @@ def messages(c, limits, now: datetime, dry_run: bool) -> dict:
     for g, labels in variant_groups().items():
         ch = "email" if g.startswith("email:") else "form"
         angle = g.split(":", 1)[1] if ":" in g else g
+        nf = angle.startswith("nf:")           # the fact fallback's wordings (agent 13): no firm-specific sentence
+        angle = angle[3:] if nf else angle
         title = "Forms · 2-week rotation" if g == "rotation" else \
-            f"{'Emails' if ch == 'email' else 'Forms'} · {names.get(angle, angle)}"
+            f"{'Emails' if ch == 'email' else 'Forms'} · {names.get(angle, angle)}" + (" · no site fact" if nf else "")
         rows = []
         for v in labels:
             x = st[ch].get(v, {"sent": 0, "replied": 0, "positive": 0, "stops": 0})
