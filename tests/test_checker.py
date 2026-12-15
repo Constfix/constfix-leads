@@ -6,6 +6,7 @@ import types
 import httpx
 import pytest
 
+import leadbot.forms.captcha  # noqa: F401  (site.py needs it; the fixtures below stub the leadbot.forms package)
 from leadbot.checker import apis, check_firm, rules
 from leadbot.checker.site import cf_decode, norm_company_no, norm_phone
 from leadbot.http import PoliteFetcher

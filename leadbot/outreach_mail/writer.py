@@ -11,7 +11,7 @@ from datetime import date
 from leadbot.facts import (MAY_NAME_CLIENTS, OPT_OUT_LINE, SIGN_OFF, SIGNATURE, check_form_message,
                            check_text)
 
-from leadbot.checker.rules import bad_fact
+from leadbot.checker.rules import bad_fact, why_bad_fact
 
 from .common import now_uk, parse_utc, pick_contact, utc_str
 
@@ -543,7 +543,8 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
             elif not fact_sentence(firm["fact_text"]):
                 problems.append("fact doesn't read cleanly after 'I saw that' (needs re-check)")
             elif bad_fact(firm["fact_text"]) or bad_fact(firm["fact_quote"] or ""):
-                problems.append("fact looks like boilerplate, a person or an address (needs re-check)")
+                problems.append(f"fact looks like {why_bad_fact(firm['fact_text']) or why_bad_fact(firm['fact_quote'])} "
+                                "(boilerplate, a person, an address, a listing or fluff; needs re-check)")
             if ctx.limits.get("contact_rules", "require_fact_quote", default=True) and not (firm["fact_quote"] or "").strip():
                 problems.append("no exact quote backing the fact (no quote, no send)")
             if channel == "form":

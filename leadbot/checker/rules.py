@@ -244,9 +244,92 @@ SUPERLATIVE = re.compile(
     r"\bunparall?eled\b|\bworld[- ]class\b|\bultimate\b|\bpremium\b|\bexcellen(?:t|ce)\b|\bpride ourselves\b")
 
 
+# A property listing is not a fact about the firm (live 16 Dec: "MFS Estate Agents are delighted to present this
+# beautifully maintained three bedroom semi..."). One strong sign, or two weak ones, makes a sentence a listing.
+LISTING_STRONG = re.compile(
+    r"(?i)\b\d+\s*-?\s*beds?\b|\b\d+\s*-?\s*bedroom|\b(?:one|two|three|four|five|six|seven|studio)[- ]bed(?:room)?s?\b|"
+    r"\bbedrooms?\b|\bbathrooms?\b|(?-i:\bbaths?\b)|\bsemi\b(?!-(?:commercial|retired|independent))|"
+    r"\bsemi[- ]detached\b|\bend[- ]of[- ]terrace\b|\bguide price\b|\b\d[\d,.]*\s?(?:k|pcm|pw|p/w|p\.c\.m\.?)(?!\w)|"
+    r"\bper (?:calendar )?(?:month|week|annum)\b|\bfor sale\b|\bto let\b(?!\s+(?:you|your|us|our|them|their|"
+    r"landlords?|owners?|tenants?|residents?|clients?|people|leaseholders?)\b)|\boffers (?:in excess of|over|around|"
+    r"in the region of)\b|\boieo\b|\boiro\b|\b(?:delighted|pleased|proud|thrilled|excited) to (?:present|offer|bring|"
+    r"introduce|market|welcome)\b|\bthis (?:beautifully|stunning|charming|spacious|delightful|lovely|well[- ]presented|"
+    r"immaculate|deceptively|superb|fantastic|wonderful|attractive|impressive|substantial|newly)\b|\bchain[- ]free\b|"
+    r"\bno onward chain\b|\bunder offer\b|\bsold stc\b|\bsubject to contract\b|\blet agreed\b|\ben[- ]suite\b|"
+    r"\breception rooms?\b|\bsq\.?\s?ft\b|\bsquare f(?:ee|oo)t\b|\bcouncil tax band\b|\bepc\b|"
+    r"\bavailable (?:now|immediately|from)\b|\b(?:early )?viewings? (?:is |are )?(?:highly )?(?:recommended|advised)\b|"
+    r"\bbook a viewing\b|\barrange a viewing\b")
+LISTING_WEAK = re.compile(
+    r"(?i)(?-i:\bgardens?\b)|\bdetached\b|(?-i:\bterraced?\b)|\bviewings?\b|\bkitchen\b|\bparking\b|"
+    r"\b(?:un)?furnished\b|\bfreehold\b|\bspacious\b|\bstunning\b|\bcharming\b|\bwell[- ]presented\b|"
+    r"\bimmaculate\b|\bconservatory\b|\bdriveway\b|\bloft\b|\b(?:ground|first|top) floor\b|\bpatio\b|"
+    r"\bperiod (?:property|home|house|features)\b|\bbalcony\b|\blounge\b|\bcul[- ]de[- ]sac\b")
+# Marketing fluff (live 16 Dec: "Neil Douglas was built to provide a more satisfying experience for those needing
+# help and..."). Hard fluff is about the experience, never a fact; soft fluff is fine only beside a concrete detail
+# (live: "Zuplex proudly serves landlords across Enfield, Barnet" is kept: it names the areas).
+FLUFF_HARD = re.compile(
+    r"(?i)\bbuilt to (?:provide|deliver|offer|give|help|make)\b|\b(?:a |an )?(?:more|better|truly|totally|really) "
+    r"(?:satisfying|personal|rewarding|enjoyable|seamless|positive|pleasant|efficient|transparent)\b|"
+    r"\bsatisfying experience\b|\bsecond to none\b|\bexceed(?:s|ing|ed)? (?:your |their |our |client |customer )?"
+    r"expectations\b|\bextra mile\b|\babove and beyond\b|\bpeace of mind\b|\bhassle[- ]free\b|\bstress[- ]free\b|"
+    r"\bpersonal touch\b|\bwhatever your\b|\bthose (?:needing|looking|seeking|wanting|who need|who want)\b|"
+    r"\b(?:our|its|their) (?:vision|mission|ethos|philosophy|values)\b|\bmake (?:the|your) (?:process|experience|journey)\b|"
+    r"\b(?:the|your) (?:customer|client) (?:experience|journey)\b|\bat the heart of\b|\bgo(?:es)? the distance\b")
+FLUFF_SOFT = re.compile(
+    r"(?i)\bpassion(?:ate|ately)?\b|\bdedicat(?:ed|ion) to\b|\bcommit(?:ted|ment) to\b|\bproud(?:ly)?\b|"
+    r"\bprides? (?:ourselves|itself|themselves)\b|\bpride\b|\bstriv(?:e|es|ing)\b|\baims? to\b|\bensur(?:e|es|ing)\b|"
+    r"\btailored\b|\bbespoke\b|\bhigh(?:est)? (?:standards?|level of service|quality)\b|\bquality service\b|"
+    r"\b(?:excellent|great|outstanding|friendly|professional|personal|reliable) service\b|\bfriendly\b|\bunique\b|"
+    r"\btrusted\b|\breliable\b|\bcustomer (?:service|satisfaction|care)\b|\bexperience(?:d)? team\b|"
+    r"\bteam of (?:dedicated|experienced|friendly|professional)\b|\bloves?\b|\benjoys?\b|\bhelp(?:ing)? (?:you|people|"
+    r"clients|customers)\b")
+# A concrete detail that makes a sentence with soft fluff still worth repeating: a count or a year, named areas
+# served, or named services.
+CONCRETE_FACT = re.compile(
+    r"\b\d[\d,]*\+?\s+(?:\w+\s+){0,2}(?:blocks?|units?|properties|homes|flats|apartments|developments?|buildings?|"
+    r"estates?|schemes?|landlords?|clients?|tenants?|leaseholders?|residents?|years?|branches|offices|staff|"
+    r"people|boroughs?)\b|\b(?:since|in|from|established|founded)\s+(?:18|19|20)\d\d\b|"
+    r"\b(?:across|throughout|covering|serving|serves|in|around|within)\s+(?:north|south|east|west|central|greater)?\s*"
+    r"(?-i:[A-Z][a-z]+(?:[- ][A-Z][a-z]+)?)(?:\s*(?:,|and|&)\s*(?-i:[A-Z][a-z]+))+|"
+    r"\b(?:across|throughout|covering|serving)\s+(?:north |south |east |west |central |greater )?(?-i:[A-Z][a-z]+)|"
+    r"\b(?:block|estate|property|leasehold|residential|facilities|portfolio|asset) management\b|\blettings\b|"
+    r"\brent collection\b|\bservice charges?\b|\bsection 20\b|\bright to manage\b|\bRTM\b|\bHMOs?\b|"
+    r"\bstudent (?:accommodation|lets|lettings)\b|\bsocial housing\b|\bhousing associations?\b|"
+    r"\bresidents'? (?:management )?compan(?:y|ies)\b|\bRMCs?\b|\btenant find\b|\bpropert(?:y|ies) maintenance\b")
+
+
+def listing_fact(text: str) -> bool:
+    t = text or ""
+    return bool(LISTING_STRONG.search(t)) or len(LISTING_WEAK.findall(t)) >= 2
+
+
+def fluff_fact(text: str) -> bool:
+    t = text or ""
+    return bool(FLUFF_HARD.search(t)) or (bool(FLUFF_SOFT.search(t)) and not CONCRETE_FACT.search(t))
+
+
 def bad_fact(text: str) -> bool:
     t = text or ""
-    return bool(BAD_FACT.search(t) or BOILERPLATE_FACT.search(t) or PERSON_FACT.search(t) or ADDRESS_FACT.search(t))
+    return bool(BAD_FACT.search(t) or BOILERPLATE_FACT.search(t) or PERSON_FACT.search(t) or ADDRESS_FACT.search(t)
+                or listing_fact(t) or fluff_fact(t))
+
+
+def why_bad_fact(text: str) -> str | None:
+    """Which rule a fact fails, in plain words (for the recheck list and the writer's block reason)."""
+    t = text or ""
+    for name, hit in (("boilerplate", BAD_FACT.search(t) or BOILERPLATE_FACT.search(t)),
+                      ("about a person", PERSON_FACT.search(t)), ("an address", ADDRESS_FACT.search(t)),
+                      ("a property listing", listing_fact(t)), ("marketing fluff", fluff_fact(t))):
+        if hit:
+            return name
+    return None
+
+
+# What the firm manages / serves, and where: the best kind of opening fact.
+MANAGE_WHERE = re.compile(
+    r"(?i)\b(?:manag(?:e|es|ing)|look(?:s|ing)? after|serv(?:e|es|ing)|cover(?:s|ing)?|let(?:s|ting)?|operat(?:e|es|ing)|"
+    r"work(?:s|ing)? (?:with|for)|act(?:s|ing)? for)\b.{0,80}?\b(?:across|throughout|in|covering|around)\s+"
+    r"(?-i:[A-Z][a-z]+)")
 
 
 def self_praise(text: str) -> bool:
@@ -286,8 +369,9 @@ def pick_facts(pages, places: list[str]) -> list[tuple[str, str]]:
                     continue
                 score = (2 if re.search(r"\b(?:18|19|20)\d\d\b", s) else 0) + (2 if re.search(r"\d", s) else 0)
                 score += min(3, len(GOOD_FACT.findall(s)))
-                if self_praise(s):
+                if self_praise(s) or FLUFF_SOFT.search(s):
                     score -= 4                    # concrete facts first; self-praise only as a last resort
+                score += 3 if MANAGE_WHERE.search(s) else 0     # what they manage / serve, and where: best of all
                 score += 1 if any(re.search(r"\b" + re.escape(x) + r"\b", s) for x in places) else 0
                 score += 1 if p.kind == "about" else 0
                 if score >= 2 and not any(f[2] == s for f in found):
