@@ -1,0 +1,12 @@
+<!doctype html><html><head><title>Welcome - Modal</title>
+<style>#modal{display:none;position:fixed;inset:10%;background:#fff;border:1px solid #333}</style></head><body>
+<h1>Block management in London</h1><p>We look after blocks across north London.</p>
+<button type="button" id="open" data-bs-toggle="modal">Contact us</button>
+<div id="modal" role="dialog"><h2>Get in touch</h2>
+<form action="/submit" method="post">
+  <p><label for="n">Your name *</label><input id="n" name="your-name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="your-email" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button></form></div>
+<script>document.getElementById('open').onclick = () => { document.getElementById('modal').style.display = 'block'; };</script>
+</body></html>

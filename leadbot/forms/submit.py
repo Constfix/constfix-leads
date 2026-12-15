@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 from ..facts import OPT_OUT_LINE, SIGN_OFF, check_form_message
 from . import browser as B
 from .caps import forms_cap_today
-from .inspect import inspect_page, store_notes
+from .inspect import classify, inspect_page, store_notes
 
 log = logging.getLogger("leadbot.forms")
 SUBJECT = "Repairs and maintenance contractor"
@@ -180,8 +180,13 @@ def _fit_fields(values: dict, plan: list[dict]) -> tuple[dict | None, str]:
             "website": [values["website"], "constfix.co.uk"]}
     limits: dict[str, int] = {}
     for st in plan:
-        if st["act"] == "fill" and st.get("maxlen"):
-            limits[st["role"]] = min(limits.get(st["role"], 10**6), int(st["maxlen"]))
+        if st["act"] != "fill" or not st.get("maxlen"):
+            continue
+        if st.get("value") is not None:              # a fixed answer for this box (phone format, 'United Kingdom'...)
+            if len(st["value"]) > int(st["maxlen"]):
+                return None, f"the {st['role'].replace('_', ' ')} box is too small (max {st['maxlen']} characters)"
+            continue
+        limits[st["role"]] = min(limits.get(st["role"], 10**6), int(st["maxlen"]))
     out = dict(values)
     for role, limit in limits.items():
         if role == "message":
@@ -266,6 +271,41 @@ def _skip_captcha(ctx, firm, notes: dict, signals: list[str], mid: int | None, w
     return "skipped_captcha"
 
 
+TICK_REASON = {None: "needs privacy tick (Ray to decide)", False: "required tick box (Ray said no)"}
+
+
+def _note_blockers(ctx, fid: int, cats: list[str], stats: dict | None) -> None:
+    """Which kinds of field stop us filling forms (Ray wants to see what blocks volume)."""
+    cats = [c for c in dict.fromkeys(cats) if c]
+    if not cats:
+        return
+    ctx.db.log_event("form_field_blockers", fid, "forms", {"fields": cats})
+    if stats is not None:
+        for c in cats:
+            stats["blocked_by"][c] = stats["blocked_by"].get(c, 0) + 1
+
+
+def _page_blockers(notes: dict) -> list[str]:
+    if notes.get("blocked"):
+        return ["bot_blocked"]
+    if not notes.get("has_form"):
+        return ["no_form"]
+    cats = [k2 for k, k2 in (("no_solicitation", "no_solicitation"), ("resident_repair_form", "residents_form"),
+                             ("careers", "careers_form")) if notes.get(k)]
+    return cats + list(notes.get("blockers") or [])
+
+
+def _skip_tick(ctx, firm, notes: dict, allow, stats: dict | None, mid: int | None = None) -> str:
+    """A required privacy tick box. Ray decides (settings.allow_privacy_tickbox): until he says yes the form is
+    skipped but the firm stays a form lead (picked again once ticking is allowed)."""
+    reason = TICK_REASON.get(allow, TICK_REASON[None])
+    if mid:
+        ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
+                       (reason, mid))
+    _note_blockers(ctx, firm["id"], ["privacy_tick"], stats)
+    return _skip(ctx, firm, f"{reason}: '{(notes.get('tickbox_label') or '')[:60]}'", channel=None)
+
+
 def _skip_reason(notes: dict) -> str | None:
     if notes.get("blocked"):
         return notes.get("reason", "site blocks the bot")
@@ -290,7 +330,7 @@ def _fill(page, plan: list[dict], values: dict, tick: bool) -> None:
     for st in plan:
         loc = page.frames[st["frame"]].locator(f'[data-lb="{st["i"]}"]')
         if st["act"] == "fill":
-            loc.fill(values[st["role"]])
+            loc.fill(st["value"] if st.get("value") is not None else values[st["role"]])
         elif st["act"] == "select":
             loc.select_option(value=st["value"])
         elif st["act"] == "radio" or (st["act"] == "tick" and tick):
@@ -419,16 +459,18 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
             store_notes(ctx, fid, notes)
             if notes.get("transient"):
                 return _transient(ctx, firm, notes.get("reason", "site not loading"), rotation)
+            to_ray = captcha_to_ray(ctx)
+            if notes.get("captcha") and not to_ray:
+                _note_blockers(ctx, fid, ["captcha"], stats)
+                return _skip_captcha(ctx, firm, notes, [], None, "inspection")
             skip = _skip_reason(notes)
             if skip:
+                _note_blockers(ctx, fid, _page_blockers(notes), stats)
                 return _permanent(ctx, firm, skip, rotation)
-            to_ray = captcha_to_ray(ctx)
-            if notes["captcha"] and not to_ray:
-                return _skip_captcha(ctx, firm, notes, [], None, "inspection")
             allow = ctx.settings.allow_privacy_tickbox
-            if notes["tickbox"] and allow is False and not notes["captcha"]:
-                return _permanent(ctx, firm, "required tick box (Ray said no)", rotation)
-            ray_kind = "captcha_form" if notes["captcha"] else "tickbox_form" if notes["tickbox"] and allow is None else None
+            if notes["tickbox"] and allow is not True and not notes["captcha"]:
+                return _skip_tick(ctx, firm, notes, allow, stats)
+            ray_kind = "captcha_form" if notes["captcha"] else None
 
             from leadbot.outreach_mail import write_message            # lazy: Agent 4
             mid = write_message(ctx, fid, kind=kind, channel="form")
@@ -463,19 +505,57 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
             fitted, why = _fit_fields(values, plan)
             if fitted is None:
                 ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?", (why, mid))
+                _note_blockers(ctx, fid, ["message_box" if why.startswith("message") else "field_length"], stats)
                 return _permanent(ctx, firm, why, rotation)
-            if fitted["message"] != body:              # record exactly what goes into the form
-                ctx.db.execute("UPDATE messages SET body=? WHERE id=?", (fitted["message"], mid))
-                ctx.db.log_event("form_message_shortened", fid, "forms",
-                                 {"from_chars": len(body), "to_chars": len(fitted["message"])})
             values = fitted
 
             consent = B.dismiss_consent(page)          # reject / necessary-only, never accept
             if consent:
                 ctx.db.log_event("form_cookie_banner", fid, "forms", {"clicked": consent[:60]})
             _fill(page, plan, values, tick=allow is True)
+            plan_all, message_done, step_no = list(plan), any(st.get("role") == "message" for st in plan), 1
+            while step_no < 5 and B.click_next(page, form["frame"], form["index"]):   # multi-step: fill each step
+                step_no += 1
+                if time.monotonic() > t0 + FORM_BUDGET_S:
+                    raise TimeoutError("time limit hit on a multi-step form")
+                info2 = B.analyse(page)
+                form2 = next((x for x in info2["forms"] if x["frame"] == form["frame"] and x["index"] == form["index"]), None)
+                if form2 is None:
+                    break
+                notes2, plan2 = classify(info2, form2, dict(ident))
+                where = f"step {step_no}"
+                if notes2["captcha"]:
+                    _note_blockers(ctx, fid, ["captcha"], stats)
+                    return _skip_captcha(ctx, firm, notes, notes2["captcha_signals"], mid, where)
+                skip2 = _skip_reason(notes2)
+                if skip2:
+                    ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?", (skip2, mid))
+                    _note_blockers(ctx, fid, _page_blockers(notes2), stats)
+                    return _permanent(ctx, firm, f"{where}: {skip2}", rotation)
+                if notes2["tickbox"] and allow is not True:
+                    return _skip_tick(ctx, firm, notes2, allow, stats, mid)
+                fitted2, why2 = _fit_fields(values, plan2)
+                if fitted2 is None:
+                    ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?", (why2, mid))
+                    _note_blockers(ctx, fid, ["message_box" if why2.startswith("message") else "field_length"], stats)
+                    return _permanent(ctx, firm, f"{where}: {why2}", rotation)
+                values = fitted2
+                _fill(page, plan2, values, tick=allow is True)
+                plan_all += plan2
+                message_done |= any(st.get("role") == "message" for st in plan2)
+            if not message_done:
+                ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?",
+                               ("multi-step form: never reached a message box", mid))
+                _note_blockers(ctx, fid, ["multi_step"], stats)
+                return _permanent(ctx, firm, "multi-step form: never reached a message box", rotation)
+            plan = plan_all
+            if values["message"] != body:              # record exactly what goes into the form
+                ctx.db.execute("UPDATE messages SET body=? WHERE id=?", (values["message"], mid))
+                ctx.db.log_event("form_message_shortened", fid, "forms",
+                                 {"from_chars": len(body), "to_chars": len(values["message"])})
             late = B.captcha_live(page)                # CAPTCHAs often load late (on focus / after typing)
             if late:
+                _note_blockers(ctx, fid, ["captcha"], stats)
                 return _skip_captcha(ctx, firm, notes, late, mid, "after filling")
             filled = _shot(ctx, page, firm, "filled")
             if ctx.dry_run:
@@ -493,6 +573,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
         with B.Watchdog(session, SUBMIT_BUDGET_S + GRACE_S) as wd2:
             late = B.captcha_live(page)                # last look, right before the click
             if late:
+                _note_blockers(ctx, fid, ["captcha"], stats)
                 return _skip_captcha(ctx, firm, notes, late, mid, "before submit")
             # written down BEFORE the click: if the bot dies between the click and the result, the next run
             # finds this 'sending' row and counts it as contacted instead of sending the form again
@@ -563,6 +644,10 @@ def recover_unfinished(ctx, older_than_min: int = 10) -> int:
     return len(rows)
 
 
+def _tick_ok(ctx) -> int:
+    return 1 if ctx.settings.allow_privacy_tickbox is True else 0
+
+
 def rotation_due(ctx, limit: int) -> list:
     """Firms we've sent a form to before whose last touch is forms.rotation_days ago or more (Ray's 2-week rotation).
     Crossed off = status approved / dnc / replied / rejected, or any suppression (checked again by send_gate).
@@ -579,10 +664,11 @@ def rotation_due(ctx, limit: int) -> list:
         " COALESCE((SELECT MAX(h.contacted_on) FROM contact_history h WHERE h.domain=f.domain "
         "           AND h.source!='forms_used:worked_not_sent'),'')) AS last_touch "
         " FROM firms f WHERE f.status IN ('verified','contacted') AND f.form_url IS NOT NULL AND f.is_corporate=1 "
+        "   AND (? OR NOT COALESCE(json_extract(f.form_notes, '$.tickbox'), 0)) "
         "   AND NOT EXISTS (SELECT 1 FROM kv t WHERE t.key=?||f.id AND t.value > ? AND NOT (t.value < ? AND "
         "       EXISTS (SELECT 1 FROM kv r WHERE r.key='form_retry:'||f.id AND r.value='1')))) "
         "WHERE last_touch != '' AND last_touch <= ? ORDER BY last_touch, id LIMIT ?",
-        (key, cutoff, today.isoformat(), cutoff, limit * 3))
+        (_tick_ok(ctx), key, cutoff, today.isoformat(), cutoff, limit * 3))
     gap = int(ctx.limits.get("contact_rules", "min_days_between_messages", default=30))
     out = []
     for r in rows:
@@ -603,6 +689,8 @@ def pick_firms(ctx, limit: int) -> list:
     cutoff = (ctx.now().date() - timedelta(days=int(ctx.limits.get("forms", "rotation_days", default=14)))).isoformat()
     new = ctx.db.all("SELECT * FROM firms f WHERE status='verified' AND channel='form' "
                      "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key=?||f.id AND kv.value=?) "
+                     # a privacy-tick form waits until Ray allows the tick
+                     "AND (? OR NOT COALESCE(json_extract(f.form_notes, '$.tickbox'), 0)) "
                      # a CAPTCHA form is looked at again only a rotation later (it may have been removed by then)
                      "AND NOT (COALESCE(json_extract(f.form_notes, '$.captcha'), 0) "
                      "         AND EXISTS (SELECT 1 FROM kv c WHERE c.key=?||f.id AND c.value > ?)) "
@@ -611,7 +699,7 @@ def pick_firms(ctx, limit: int) -> list:
                      "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain "
                      "                AND h.source!='forms_used:worked_not_sent') "
                      "ORDER BY score IS NULL, score DESC, id LIMIT ?",
-                     (_attempt_key(ctx), today, _attempt_key(ctx), cutoff, limit))
+                     (_attempt_key(ctx), today, _tick_ok(ctx), _attempt_key(ctx), cutoff, limit))
     if len(new) >= limit:
         return list(new)
     seen = {r["id"] for r in new}
@@ -640,7 +728,7 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict
     if not firms:
         return counts
     t_run, paced, form_secs = time.monotonic(), [0.0], []
-    stats = {"attempted": 0, "forms_found": 0}
+    stats = {"attempted": 0, "forms_found": 0, "blocked_by": {}}
 
     def _sleep(sec: float) -> None:
         paced[0] += sec
@@ -674,7 +762,7 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict
     wall = time.monotonic() - t_run
     real = counts["sent"] + counts["sent_unconfirmed"] + counts["failed"] + counts["dry_run"]
     found = stats["forms_found"]
-    data = {**counts, "attempted": stats["attempted"], "forms_found": found,
+    data = {**counts, "attempted": stats["attempted"], "forms_found": found, "blocked_by": stats["blocked_by"],
             "skipped_other": stats["attempted"] - real - counts["skipped_captcha"],
             # share of the forms we found that had no CAPTCHA (Ray only wants those)
             "no_captcha_rate": round((found - counts["skipped_captcha"] - counts["queued_captcha"]) / found, 2)

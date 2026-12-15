@@ -286,12 +286,16 @@ ANALYSE_JS = r"""
         req: !!(el.required || el.getAttribute('aria-required') === 'true' || /required/i.test(cls) ||
                 el.closest(REQ) || /\*/.test(label)),
         vis: vis(el) || (box && (Array.from(el.labels || []).some(vis) || vis(el.closest('label')))),
-        maxlen: el.maxLength > 0 ? el.maxLength : null,
+        maxlen: el.maxLength > 0 ? el.maxLength : null, minlen: el.minLength > 0 ? el.minLength : null,
+        pattern: el.getAttribute('pattern') || '',
         options: el.tagName === 'SELECT' ? Array.from(el.options).map(o => ({ v: o.value, t: clean(o.text) })) : null };
     });
+    const btns = Array.from(f.querySelectorAll('button, input[type=button], input[type=submit], a, [role=button]'));
+    const NEXT = /^(?:next|continue|next\s+step|proceed|go\s+to\s+step\s*\d+|step\s*\d+)\b/i;
     return { frame: fi, index: k, id: f.id || '', cls: typeof f.className === 'string' ? f.className : '',
       action: f.getAttribute('action') || '', text: clean(c.textContent).slice(0, 3000), heading: headingBefore(f),
-      vis: vis(f), fields };
+      vis: vis(f), fields, has_textarea: !!f.querySelector('textarea'),
+      next_vis: btns.some(b => vis(b) && b.type !== 'submit' && NEXT.test(clean(b.innerText || b.value || ''))) };
   });
   const capSel = '.g-recaptcha, .grecaptcha-badge, .h-captcha, .cf-turnstile, .frc-captcha, .mtcaptcha, #mtcaptcha, ' +
                  '[data-sitekey], [data-captcha], [id*="arkose" i], [class*="arkose" i], [id*="funcaptcha" i], ' +
@@ -490,3 +494,77 @@ def hook_cf7(page) -> None:
             fr.evaluate(CF7_HOOK_JS)
         except Exception:
             continue
+
+
+# ---------------------------------------------------------------- forms behind a button, and multi-step forms
+TRIGGER_JS = r"""
+(rxSrc) => {
+  const RX = new RegExp(rxSrc, 'i');
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  document.querySelectorAll('[data-lbt]').forEach(e => e.removeAttribute('data-lbt'));
+  const out = [];
+  for (const el of document.querySelectorAll('button, a, [role=button], [data-toggle], [data-bs-toggle], [aria-haspopup], [aria-controls]')) {
+    if (el.closest('form') || !vis(el)) continue;
+    const href = el.tagName === 'A' ? (el.getAttribute('href') || '') : '';
+    if (href && !/^\s*(#|javascript:)/i.test(href)) continue;        // real links are followed as pages instead
+    const t = ((el.innerText || el.value || el.getAttribute('aria-label') || '') + '').replace(/\s+/g, ' ').trim();
+    if (!t || t.length > 40 || !RX.test(t)) continue;
+    el.setAttribute('data-lbt', String(out.length)); out.push(t);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+"""
+TRIGGER = re.compile(r"^(?:contact(?:\s+us)?|enquire(?:\s+now)?|make\s+an\s+enquiry|send\s+(?:us\s+)?(?:a\s+)?message|"
+                     r"get\s+in\s+touch|message\s+us|e-?mail\s+us|write\s+to\s+us|ask\s+(?:us\s+)?a\s+question|"
+                     r"enquiry\s+form|contact\s+form|request\s+(?:a\s+)?quote)\s*[!.>»›→]*$", re.I)
+NEXT_JS = r"""
+(formIndex) => {
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]');
+  if (!f) return false;
+  document.querySelectorAll('[data-lbn]').forEach(e => e.removeAttribute('data-lbn'));
+  const NEXT = /^(?:next|continue|next\s+step|proceed|go\s+to\s+step\s*\d+|step\s*\d+)\b/i;
+  for (const b of f.querySelectorAll('button, input[type=button], input[type=submit], a, [role=button]')) {
+    const t = ((b.innerText || b.value || '') + '').replace(/\s+/g, ' ').trim();
+    if (vis(b) && b.type !== 'submit' && NEXT.test(t)) { b.setAttribute('data-lbn', '1'); return true; }
+  }
+  return false;
+}
+"""
+
+
+def open_form_triggers(page, try_one) -> object | None:
+    """Click 'Contact us' / 'Enquire' buttons that open a form on the same page (modal, pop-up, slide-in), up to
+    three, and return whatever try_one() finds after each click (None if nothing)."""
+    try:
+        labels = page.main_frame.evaluate(TRIGGER_JS, TRIGGER.pattern)
+    except Exception:
+        return None
+    for k in range(len(labels or [])):
+        try:
+            page.main_frame.locator(f'[data-lbt="{k}"]').first.click(timeout=3000)
+        except Exception:
+            continue
+        page.wait_for_timeout(1200)
+        settle(page, 2000)
+        found = try_one()
+        if found:
+            return found
+    return None
+
+
+def click_next(page, form_frame: int, form_index: int) -> bool:
+    """Click the form's own 'Next' / 'Continue' button (multi-step forms). False if there isn't one."""
+    try:
+        fr = page.frames[form_frame]
+        if not fr.evaluate(NEXT_JS, form_index):
+            return False
+        fr.locator('[data-lbn="1"]').first.click(timeout=5000)
+    except Exception:
+        return False
+    page.wait_for_timeout(800)
+    settle(page, 2000)
+    return True

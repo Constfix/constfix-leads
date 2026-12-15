@@ -1,0 +1,24 @@
+<!doctype html><html><head><title>Contact - Lots of fields</title></head><body><h2>Contact us</h2>
+<form action="/submit" method="post">
+  <p><label for="fn">First name *</label><input id="fn" name="first_name" required></p>
+  <p><label for="ln">Last name *</label><input id="ln" name="last_name" required></p>
+  <p><label for="co">Company *</label><input id="co" name="company" required></p>
+  <p><label for="ws">Company website</label><input id="ws" type="url" name="site"></p>
+  <p><label for="ph">Phone *</label><input id="ph" type="tel" name="phone" placeholder="+44 20 1234 5678" pattern="\+44 ?[0-9 ]{10,13}" required></p>
+  <p><label for="em">Email *</label><input id="em" type="email" name="email" required></p>
+  <p><label for="em2">Confirm email *</label><input id="em2" type="email" name="email_confirm" required></p>
+  <p><label for="su">Subject *</label><input id="su" name="subject" required></p>
+  <p><label for="hh">How did you hear about us? *</label><select id="hh" name="heard" required>
+     <option value="">Please choose</option><option>Friend</option><option value="se">Search engine</option><option>Other</option></select></p>
+  <fieldset><legend>Preferred contact method *</legend>
+     <label><input type="radio" name="method" value="phone" required> Phone</label>
+     <label><input type="radio" name="method" value="email" required> Email</label></fieldset>
+  <p><label for="bt">Best time to call</label><input id="bt" name="best_time"></p>
+  <p><label for="cy">Country *</label><select id="cy" name="country" required><option value="">Select</option>
+     <option value="FR">France</option><option value="GB">United Kingdom</option></select></p>
+  <fieldset><legend>Are you a... *</legend>
+     <label><input type="radio" name="who" value="landlord" required> Landlord</label>
+     <label><input type="radio" name="who" value="tenant" required> Tenant</label>
+     <label><input type="radio" name="who" value="other" required> Other</label></fieldset>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button></form></body></html>

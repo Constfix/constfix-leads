@@ -1,0 +1,14 @@
+<!doctype html><html><head><title>Contact - Multi-step</title><style>.step2{display:none}</style></head><body><h2>Contact us</h2>
+<form action="/submit" method="post">
+  <div class="step1">
+    <p><label for="n">Your name *</label><input id="n" name="your-name" required></p>
+    <p><label for="e">Email *</label><input id="e" type="email" name="your-email" required></p>
+    <button type="button" id="next">Next</button></div>
+  <div class="step2">
+    <p><label for="c">Company</label><input id="c" name="company"></p>
+    <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+    <button type="submit">Send</button></div>
+</form>
+<script>document.getElementById('next').onclick = () => {
+  document.querySelector('.step1').style.display = 'none'; document.querySelector('.step2').style.display = 'block'; };</script>
+</body></html>
