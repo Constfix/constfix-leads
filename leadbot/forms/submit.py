@@ -977,8 +977,10 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
         ctx.db.kv_set(f"form_fresh:{fid}", "1")
         _retry_at(ctx, fid, 15, f"stale page ({what})")
         _note_blockers(ctx, fid, ["stale_page"], stats)
-        return (f"their form said {what} – one more try on a freshly loaded page in 15 minutes" if retry_words
-                else f"their page had gone stale ({what}) – one more try on a freshly loaded page in 15 minutes")
+        prov = re.search(r"error shown: ([A-Za-z0-9_-]+):", detail or "")      # keep the form tool's name (Ray's
+        tag = f" ({prov.group(1)})" if prov else ""                              # proof list shows which tool said it)
+        return (f"their form said {what}{tag} – one more try on a freshly loaded page in 15 minutes" if retry_words
+                else f"their page had gone stale ({what}){tag} – one more try on a freshly loaded page in 15 minutes")
     if (case and case[0] == "firewall") or waf:
         what = f"HTTP {case[1]}" if case else "a block page"
         to = _reroute(ctx, firm, notes, rotation, f"their firewall turned the form away ({what})", True, url=url,
@@ -988,7 +990,8 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
     if case and case[0] == "server_error":
         if ctx.db.kv_get(f"form_5xx:{fid}") == "1":
             ctx.db.kv_set(f"form_5xx:{fid}", "2")
-            to = _reroute(ctx, firm, notes, rotation, f"their site errored twice (HTTP {case[1]})", False, url=url)
+            to = _reroute(ctx, firm, notes, rotation, f"their site errored twice (HTTP {case[1]})", True, url=url,
+                          mid=mid)                                # 5xx twice: Ray's 'send by hand' list (brief)
             _note_blockers(ctx, fid, ["server_error"], stats)
             return f"their site had an error again (HTTP {case[1]}): their form looks broken – {LANE[to]}"
         hours = float(ctx.limits.get("forms", "server_error_retry_hours", default=6) or 6)
