@@ -214,6 +214,9 @@ MODULES: dict[str, dict] = {
     "finder.portal_users": {"pos": set(), "flags": {"--report": None}},
     # INV4 (15 Dec investigation): bot vs 8-10 Dec Edge batch ack rates by website platform; page cache only, no network
     "tools.cohort_platforms": {"pos": set(), "flags": {"--days": _int(1, 14), "--list": None}},
+    # INV4: the ONE entry that can submit a form - only to ConstFix's own website (hard-coded in the module), a fixed
+    # TEST text, at most once per 20 h, nothing recorded as a contact. Without --send it is a dry run (no click).
+    "forms.selftest": {"pos": set(), "flags": {"--send": None, "--confirm": _choice("OWN-SITE-TEST")}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")
