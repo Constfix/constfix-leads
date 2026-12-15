@@ -273,9 +273,13 @@ def fit_message(body: str, maxlen: int | None) -> str | None:
         versions.append([[x for j, x in enumerate(para) if (i, j) in keep] for i, para in enumerate(paras)])
     shorter_intro = [[re.sub(r",?\s+already working for [^.?!]+([.?!])", r"\1", x) for x in para] for para in versions[-1]]
     versions.append(shorter_intro)
-    for sig in (sign, short_sign):
-        for v in versions:
-            mid = [" ".join(para) for para in v if para]
+    sigs = [sign, short_sign]
+    if "\n" in short_sign and "ConstFix Ltd" in short_sign:      # Ray's multi-line form signature (16 Dec): in a small
+        compact = "Ray, ConstFix Ltd · 020 3290 8568 · constfix.co.uk"   # box the contact lines shrink before any
+        sigs += [f"{SIGN_OFF}\n{compact}", compact, f"{SIGN_OFF}\nRay, ConstFix Ltd", "Ray, ConstFix Ltd"]  # sentence goes
+    for v in versions:
+        mid = [" ".join(para) for para in v if para]
+        for sig in sigs:
             for joiner in ("\n\n", "\n"):
                 text = joiner.join([greeting, *mid, OPT_OUT_LINE, sig])
                 if _box_len(text) <= maxlen and check_form_message(text).ok:
@@ -839,6 +843,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 _note_blockers(ctx, fid, ["captcha"], stats)
                 return _skip_captcha(ctx, firm, notes, late, mid, "after filling")
             filled = _shot(ctx, page, firm, "filled", form=form)
+            from . import ack_predict as _ackp      # INV3: will they auto-reply? Written down only, decides nothing
+            _ackp.before_click(ctx, page, form, plan, firm, mid)
             if ctx.dry_run:
                 ctx.db.execute("UPDATE messages SET status='dry_run', screenshot_path=? WHERE id=?", (filled, mid))
                 ctx.db.log_event("form_dry_run", fid, "forms",

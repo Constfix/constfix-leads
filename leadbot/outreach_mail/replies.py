@@ -249,7 +249,7 @@ def classify(ctx, subject: str, clean: str) -> tuple[str, str, str | None]:
                              "stop, complaint, approved (they have approved us or added us to their contractor/supplier list), "
                              "interested, job, price, certs, call, keep_on_file, question, other. "
                              "Return {\"category\", \"summary\" (one line, under 25 words), \"first_name\" (sender's, "
-                             "or null)}.", text[:3000], max_tokens=200, purpose="reply_classify")
+                             "or null)}.", text[:3000], max_tokens=300, purpose="reply_classify")
             llm_cat = d.get("category")
             summary = " ".join(str(d.get("summary") or summary).split())[:200]
             first = clean_first(d.get("first_name"))

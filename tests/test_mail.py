@@ -188,7 +188,8 @@ def test_hello_for_generic_and_form_message(m):
     r = msg_row(m, write_message(m, fid))
     assert r["body"].startswith("Hello,\n\n") and "referring work both ways" in r["body"]
     f = msg_row(m, write_message(m, fid, channel="form"))
-    assert f["status"] == "drafted" and f["body"].endswith("Kind regards,\nRay, ConstFix Ltd")
+    from leadbot.outreach_mail.writer import FORM_SIGN
+    assert f["status"] == "drafted" and f["body"].endswith("Kind regards,\n" + FORM_SIGN)   # Ray 16 Dec: full details
     assert SIGNATURE not in f["body"] and check_form_message(f["body"]).ok
 
 
