@@ -1,0 +1,2 @@
+== diag 20261216-0420-imp1-pecr2 at 2026-12-15T23:14:45Z (server time UTC) ==
+REJECTED (nothing ran): sql: one read-only statement only
