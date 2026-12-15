@@ -107,17 +107,181 @@ def _ocds(ctx, url: str, params: dict | None, source: str) -> list[dict]:
     return releases
 
 
-def working_days(start: date, end: date) -> int:
-    """Mon-Fri days after `start` up to and including `end` (bank holidays not counted out)."""
+BANK_HOLIDAYS_URL = "https://www.gov.uk/bank-holidays.json"
+# England & Wales, from gov.uk (checked 15 Dec 2026). Used when the feed can't be fetched; merged with it otherwise.
+FALLBACK_HOLIDAYS = frozenset(date.fromisoformat(d) for d in (
+    "2026-01-01", "2026-04-03", "2026-04-06", "2026-05-04", "2026-05-25", "2026-08-31", "2026-12-25", "2026-12-28",
+    "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30", "2027-12-27", "2027-12-28"))
+HOLIDAY_REFRESH_DAYS = 30
+
+
+def bank_holidays(ctx, refresh: bool = True) -> frozenset:
+    """England & Wales bank holidays: gov.uk JSON fetched at most monthly (cached in kv), plus the built-in list.
+    refresh=False only reads the cache (no network), e.g. for reports."""
+    cached = ctx.db.kv_get("bank_holidays_ew")
+    fetched = ctx.db.kv_get("bank_holidays_fetched")
+    today = ctx.now().date()
+    fresh = fetched and (today - date.fromisoformat(fetched)).days < HOLIDAY_REFRESH_DAYS
+    if refresh and not fresh:
+        try:
+            r = ctx.fetcher.client.get(BANK_HOLIDAYS_URL)
+            if r.status_code == 200:
+                events = (r.json().get("england-and-wales") or {}).get("events") or []
+                days = sorted({e["date"] for e in events if re.match(r"\d{4}-\d{2}-\d{2}$", str(e.get("date", "")))})
+                if days:
+                    cached = json.dumps(days)
+                    ctx.db.kv_set("bank_holidays_ew", cached)
+            ctx.db.kv_set("bank_holidays_fetched", today.isoformat())   # don't hammer gov.uk on failures either
+        except (httpx.HTTPError, ValueError) as e:
+            ctx.db.log_event("source_error", source="bank_holidays", data={"error": type(e).__name__})
+    extra = set()
+    if cached:
+        try:
+            extra = {date.fromisoformat(d) for d in json.loads(cached)}
+        except (ValueError, TypeError):
+            extra = set()
+    return frozenset(FALLBACK_HOLIDAYS | extra)
+
+
+def _workday(d: date, holidays) -> bool:
+    return d.weekday() < 5 and d not in holidays
+
+
+def working_days(start: date, end: date, holidays=FALLBACK_HOLIDAYS) -> int:
+    """Working days after `start` up to and including `end`: Mon-Fri, England & Wales bank holidays skipped."""
     if end <= start:
         return 0
-    days = (end - start).days
-    full, rest = divmod(days, 7)
-    n = full * 5
-    for i in range(1, rest + 1):
-        if (start + timedelta(days=full * 7 + i)).weekday() < 5:
-            n += 1
-    return n
+    return sum(1 for i in range(1, (end - start).days + 1) if _workday(start + timedelta(days=i), holidays))
+
+
+def minus_working_days(d: date, n: int, holidays=FALLBACK_HOLIDAYS) -> date:
+    for _ in range(n):
+        d -= timedelta(days=1)
+        while not _workday(d, holidays):
+            d -= timedelta(days=1)
+    return d
+
+
+# ConstFix facts (docs/MEMORY.md section 2): what we can show a buyer.
+OURS = {"pl": 5_000_000, "el": 10_000_000, "pi": 100_000}
+NEED = re.compile(r"(?i)\b(must|required|requirement|require|essential|mandatory|minimum|min\.|need to hold|"
+                  r"must hold|hold a valid|accredited to|certified to|certification to|only accept|shall hold|"
+                  r"will need|are expected to hold|pass/fail|pass or fail)\b")
+# (label for Ray, pattern). Matched only when a 'required' word is nearby; a bare mention becomes a 'check'.
+NOT_HELD = [
+    ("Constructionline (we don't have it)", re.compile(r"(?i)\bconstructionline\b(\s+(gold|silver|platinum))?")),
+    ("CHAS Elite / Premium Plus (we have standard CHAS)",
+     re.compile(r"(?i)\bchas (elite|premium plus)\b|common assessment standard")),
+    ("Gas Safe (not on file)", re.compile(r"(?i)\bgas safe\b")),
+    ("NICEIC / NAPIT (not on file)", re.compile(r"(?i)\b(niceic|napit|elecsa|eca member)\b")),
+    ("ISO 9001/14001/45001 (not on file)", re.compile(r"(?i)\biso\s?(9001|14001|45001|18001)\b")),
+    ("PAS 2030/2035, TrustMark or MCS (not on file)", re.compile(r"(?i)\b(pas\s?20(30|35)|trustmark|mcs)\b")),
+    ("third-party fire door / fire stopping certification (BM TRADA, FIRAS, IFC, BRE)",
+     re.compile(r"(?i)\b(bm trada|firas|ifc certification|bre certified|q-mark)\b")),
+    ("Achilles UVDB / Building Confidence", re.compile(r"(?i)\bachilles\b")),
+    ("Cyber Essentials (not on file)", re.compile(r"(?i)\bcyber essentials( plus)?\b")),
+    ("HSE asbestos licence", re.compile(r"(?i)\blicensed asbestos|asbestos licen[cs]e\b|hse licen[cs]e\b")),
+]
+WE_HOLD = re.compile(r"(?i)\b(chas|safecontractor|ssip|safe contractor)\b")
+MONEY = r"£\s?(\d+(?:[.,]\d+)?)\s?(m\b|million|mn\b|k\b|,000,000|000,000|,000\b)?"
+INSURANCE = [
+    ("pi", "professional indemnity", re.compile(r"(?i)(?:professional indemnity|\bPII?\b)[^£.;]{0,60}" + MONEY)),
+    ("pl", "public liability", re.compile(r"(?i)(?:public (?:and products )?liability|\bPL\b)[^£.;]{0,60}" + MONEY)),
+    ("el", "employer's liability", re.compile(r"(?i)(?:employer'?s'? liability|\bEL\b)[^£.;]{0,60}" + MONEY)),
+]
+TURNOVER = re.compile(r"(?i)turnover[^£.;]{0,40}" + MONEY)
+SOFT = re.compile(r"(?i)\b(desirable|preferred|preferable|advantageous|beneficial|welcome[ds]?|nice to have|"
+                  r"or equivalent|or similar)\b")
+TRADE_BLOCKERS = [
+    ("gas work (needs Gas Safe, not on file)", re.compile(r"(?i)\b(gas (servicing|safety|repairs?|installations?)|"
+                                                         r"boiler (servicing|replacements?|installations?))\b")),
+    ("fire doors above FD60 (we never do FD90/FD120)", re.compile(r"(?i)\bFD\s?(90|120)\b")),
+    ("asbestos removal (licensed work)", re.compile(r"(?i)\basbestos removal\b")),
+]
+
+
+def _amount(num: str, unit: str | None) -> float:
+    v = float(num.replace(",", "")) if num.replace(",", "").replace(".", "").isdigit() else 0.0
+    u = (unit or "").lower()
+    if u in ("m", "million", "mn", ",000,000", "000,000"):
+        v *= 1_000_000
+    elif u in ("k", ",000"):
+        v *= 1_000
+    return v
+
+
+def _short(v: float) -> str:
+    return f"£{v / 1_000_000:g}m" if v >= 1_000_000 else f"£{v / 1000:g}k"
+
+
+def _all_text(t: dict) -> str:
+    """Every string in the tender (titles, descriptions, lots, selection criteria, terms), no URLs."""
+    out: list[str] = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k not in ("url", "uri", "id"):
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+        elif isinstance(x, str):
+            out.append(x)
+    walk(t)
+    return " ".join(" ".join(out).split())
+
+
+def fit(t: dict) -> dict:
+    """ConstFix fit (docs/MEMORY.md): blockers (things a buyer requires that we can't show), checks (things to
+    look at), pluses (requirements we meet)."""
+    text = _all_text(t)
+    sentences = re.split(r"(?<=[.;!?])\s+", text)
+    blockers, checks, pluses = [], [], []
+    for label, rx in NOT_HELD:
+        hits = [x for x in sentences if rx.search(x)]
+        if not hits:
+            continue
+        short = label.split(" (")[0]
+        if any(NEED.search(x) and not SOFT.search(x) for x in hits):
+            blockers.append(f"needs {label}")
+        elif any(SOFT.search(x) for x in hits):
+            checks.append(f"{short} preferred")
+        else:
+            checks.append(f"mentions {short}")
+    for key, name, rx in INSURANCE:
+        for m in rx.finditer(text):
+            v = _amount(m.group(1), m.group(2))
+            if v < 10_000:
+                continue
+            if v > OURS[key]:
+                blockers.append(f"needs {_short(v)} {name} (we have {_short(OURS[key])})")
+            else:
+                pluses.append(f"{_short(v)} {name} ✓")
+            break
+    m = TURNOVER.search(text)
+    if m and _amount(m.group(1), m.group(2)) >= 10_000:
+        checks.append(f"turnover {_short(_amount(m.group(1), m.group(2)))} asked")
+    title = t.get("title") or ""
+    for label, rx in TRADE_BLOCKERS:
+        if rx.search(title) or (label.startswith("fire doors") and rx.search(text)):
+            blockers.append(label)
+            if label.startswith("gas work"):         # one gas line is enough
+                blockers = [b for b in blockers if b != "needs Gas Safe (not on file)"]
+    if WE_HOLD.search(text):
+        pluses.append("asks for SSIP/CHAS/SafeContractor ✓")
+    return {"blockers": list(dict.fromkeys(blockers)), "checks": list(dict.fromkeys(checks)),
+            "pluses": list(dict.fromkeys(pluses))}
+
+
+def fit_line(f: dict) -> str:
+    if f["blockers"]:
+        line = "⚠️ Blockers: " + "; ".join(f["blockers"])
+    else:
+        line = "✅ No blockers found" + (" (" + ", ".join(f["pluses"]) + ")" if f["pluses"] else "")
+    if f["checks"]:
+        line += ". Check: " + "; ".join(f["checks"])
+    return line
 
 
 def buyer_type(rel: dict) -> tuple[str, int]:
@@ -156,7 +320,7 @@ def nice_date(d: date) -> str:
     return f"{DAYS[d.weekday()]} {d.day} {MONTHS[d.month - 1]} {d.year}"
 
 
-def judge(rel: dict, today: str) -> dict | None:
+def judge(rel: dict, today: str, holidays=FALLBACK_HOLIDAYS) -> dict | None:
     """Return a ranked, plain-English summary if this release is an open repairs-type tender a small London
     contractor could realistically go for, else None."""
     t = rel.get("tender") or {}
@@ -194,7 +358,7 @@ def judge(rel: dict, today: str) -> dict | None:
         if end_d is not None:
             if end_d < t0:
                 return None
-            left = working_days(t0, end_d)
+            left = working_days(t0, end_d, holidays)
             if left < MIN_WORKING_DAYS:
                 return None
     # value band
@@ -221,7 +385,8 @@ def judge(rel: dict, today: str) -> dict | None:
     score += 1 if value and value <= 500_000 else 0
     score += 1 if local else 0
     work = sorted({m.group(0).lower() for m in STRONG.finditer(text)})[:3]
-    bits = [f"Buyer: {buyer} ({btype})" if buyer else f"Buyer type: {btype}"]
+    f = fit(t)
+    bits = [fit_line(f), f"Buyer: {buyer} ({btype})" if buyer else f"Buyer type: {btype}"]
     if end:
         bits.append(f"Closes {nice_date(date.fromisoformat(end))} ({left} working days left)")
     else:
@@ -239,16 +404,12 @@ def judge(rel: dict, today: str) -> dict | None:
         bits.append("Covers all of England (London included)")
     todo = "Open the link, register on the buyer's portal if asked (usually free) and decide"
     if end and left is not None:
-        decide = date.fromisoformat(end)
-        for _ in range(3):                      # 3 working days before it closes
-            decide -= timedelta(days=1)
-            while decide.weekday() >= 5:
-                decide -= timedelta(days=1)
+        decide = minus_working_days(date.fromisoformat(end), 3, holidays)     # 3 working days before it closes
         todo += f" by {nice_date(max(decide, t0))}"
     detail = " · ".join(bits) + ". " + todo + "."
     head = f"{title} ({buyer})" if buyer else title
     return {"title": head[:200], "detail": detail, "score": score, "buyer": buyer, "end": end,
-            "key": dedupe_key(title, buyer)}
+            "key": dedupe_key(title, buyer), "blockers": f["blockers"], "left": left}
 
 
 def dedupe_key(title: str, buyer: str) -> str:
@@ -256,15 +417,17 @@ def dedupe_key(title: str, buyer: str) -> str:
     return hashlib.sha1(norm.encode()).hexdigest()[:16]
 
 
-def _queue(ctx, title: str, detail: str, url: str | None, key: str | None = None) -> bool:
+def _queue(ctx, title: str, detail: str, url: str | None, key: str | None = None, meta: dict | None = None) -> bool:
     if key and ctx.db.kv_get(f"tender_seen:{key}"):
         return False
     if ctx.db.one("SELECT 1 FROM ray_queue WHERE kind='tender' AND (title=? OR (? IS NOT NULL AND url=?))",
                   (title, url, url)):
         return False
-    ctx.db.queue_for_ray("tender", title, detail, url)
+    qid = ctx.db.queue_for_ray("tender", title, detail, url)
     if key:
         ctx.db.kv_set(f"tender_seen:{key}", ctx.now().date().isoformat())
+    if meta is not None:                      # for the Monday digest: deadline, rank, blockers
+        ctx.db.kv_set(f"tender_meta:{qid}", json.dumps(meta))
     return True
 
 
@@ -345,6 +508,7 @@ def run_tenders(ctx) -> int:
     now = ctx.now()
     since = ctx.db.kv_get("tenders_since") or (now - timedelta(days=14)).strftime("%Y-%m-%dT%H:%M:%S")
     today = now.date().isoformat()
+    holidays = bank_holidays(ctx)
     found: dict[str, tuple[dict, str | None, str]] = {}
     seen = 0
     for source, url, params, link in (
@@ -353,21 +517,61 @@ def run_tenders(ctx) -> int:
     ):
         for rel in _ocds(ctx, url, params, source):
             seen += 1
-            info = judge(rel, today)
+            info = judge(rel, today, holidays)
             if not info:
                 continue
             prev = found.get(info["key"])           # same tender on both sites: keep one (prefer the higher score)
             if prev is None or info["score"] > prev[0]["score"]:
                 found[info["key"]] = (info, link(rel), source)
-    ranked = sorted(found.values(), key=lambda x: (-x[0]["score"], x[0]["end"] or "9999"))
+    # no blockers first, then best score, then soonest deadline
+    ranked = sorted(found.values(), key=lambda x: (bool(x[0]["blockers"]), -x[0]["score"], x[0]["end"] or "9999"))
     n = 0
     label = {"contracts_finder": "Contracts Finder", "find_a_tender": "Find a Tender"}
     for info, url, source in ranked:
         if n >= MAX_QUEUE_PER_RUN:
             break
-        if _queue(ctx, info["title"], f"{info['detail']} [{label[source]}]", url, info["key"]):
+        meta = {"end": info["end"], "score": info["score"], "blockers": info["blockers"], "buyer": info["buyer"]}
+        if _queue(ctx, info["title"], f"{info['detail']} [{label[source]}]", url, info["key"], meta):
             n += 1
     n += read_stotles(ctx)
     ctx.db.kv_set("tenders_since", (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S"))
     ctx.db.log_event("tenders_run", data={"queued": n, "checked": seen, "matched": len(found)})
     return n
+
+
+def weekly_digest(ctx, top: int = 5) -> str:
+    """Monday report lines: open tenders in Ray's queue, no-blocker ones first, and what closes this week."""
+    today = ctx.now().date()
+    holidays = bank_holidays(ctx, refresh=False)
+    # this week = up to Friday (from a weekend: next Friday)
+    week_end = today + timedelta(days=(4 - today.weekday()) % 7)
+    rows = ctx.db.all("SELECT id, title, url FROM ray_queue WHERE kind='tender' AND status='open' "
+                      "AND created_at >= datetime('now', '-90 days')")
+    items = []
+    for r in rows:
+        meta = {}
+        raw = ctx.db.kv_get(f"tender_meta:{r['id']}")
+        if raw:
+            try:
+                meta = json.loads(raw)
+            except ValueError:
+                meta = {}
+        end = meta.get("end") or ""
+        try:
+            end_d = date.fromisoformat(end) if end else None
+        except ValueError:
+            end_d = None
+        if end_d is not None and end_d < today:
+            continue                                          # closed: drop from the digest
+        items.append((bool(meta.get("blockers")), -(meta.get("score") or 0), end or "9999", r, end_d, meta))
+    if not items:
+        return "📑 Tenders: none open in your queue right now."
+    items.sort(key=lambda x: (x[0], x[1], x[2]))
+    this_week = [i for i in items if i[4] is not None and i[4] <= week_end]
+    lines = [f"📑 Tenders: {len(items)} open in your queue · {len(this_week)} close by {nice_date(week_end)[:-5]}"]
+    for blocked, _s, _e, r, end_d, meta in items[:top]:
+        when = (f"closes {nice_date(end_d)[:-5]} ({working_days(today, end_d, holidays)} working days)"
+                if end_d else "no deadline stated")
+        flag = " ⚠️ " + meta["blockers"][0] if blocked else ""
+        lines.append(f"   • {r['title'][:70]} – {when}{flag}")
+    return "\n".join(lines)

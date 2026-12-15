@@ -52,7 +52,26 @@ Priority-1 items (1–9) are what the bot queues first (6 per month, then the re
   - over £1m: only if it's a DPS, dynamic market, open framework or approved list (join and get invited to
     quotes), or split into 2+ SME-friendly lots;
   - over £25m: only the join-any-time kinds.
-- **Time:** at least 5 working days before it closes.
+- **Time:** at least 5 working days before it closes. Working days skip England & Wales bank holidays: the gov.uk
+  feed (https://www.gov.uk/bank-holidays.json) is fetched at most monthly and cached, merged with a built-in
+  2026–2027 list for when it can't be reached.
+- **Fit with ConstFix (docs/MEMORY.md).** Each tender's whole text (description, lots, selection criteria) is
+  checked against what ConstFix can show. A requirement only counts as a blocker when the same sentence says
+  must/required/minimum; "desirable" or "preferred" makes it a check.
+  - **Blockers:**
+    - professional indemnity above £100k, public liability above £5m, employers' liability above £10m;
+    - Constructionline (any level);
+    - CHAS Elite / Premium Plus / Common Assessment Standard (we have standard CHAS);
+    - Gas Safe, NICEIC/NAPIT, ISO 9001/14001/45001, PAS 2030/2035/TrustMark/MCS;
+    - third-party fire door certification (BM TRADA, FIRAS, IFC, Q-Mark);
+    - Achilles, Cyber Essentials;
+    - an asbestos licence;
+    - gas/boiler work in the title;
+    - FD90/FD120.
+  - **Checks:** a turnover figure asked for; accreditations mentioned but not required.
+  - **Pluses:** insurance levels we meet; SSIP/CHAS/SafeContractor asked for.
+  - The queue text starts with "✅ No blockers found (…)" or "⚠️ Blockers: …", and tenders with no blockers are
+    queued first.
 - **Ranking:**
   - buyer type (housing association / council 3, school or academy / NHS 2, university / other public 1);
   - join-any-time route +3;
@@ -67,9 +86,11 @@ Priority-1 items (1–9) are what the bot queues first (6 per month, then the re
   - Contracts Finder: the notice page is `tender.documents[documentType=tenderNotice].url`, or the release id without its `-NNNNNN` suffix. The ocid's GUID is a different id, so the old link was wrong.
   - Find a Tender: `/Notice/<release id nnnnnn-yyyy>`, falling back to `/procurement/<ocid>`.
 
+- **Monday digest:** `weekly_digest(ctx)` lists open tenders in Ray's queue, no-blocker ones first, how many close
+  by Friday, and each one's working days left. It uses cached bank holidays only, with no network call.
+
 ## Notes
 
-- Working days don't skip bank holidays (e.g. 25–28 Dec, 1 Jan).
 - PfH's new DPS page doesn't say whether applications are open right now; the task asks Ray to check on the PfH
   page.
 - Nothing here costs money unless Ray chooses a paid accreditation (19, 20).
