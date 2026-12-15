@@ -1,0 +1,363 @@
+"""Why didn't the form go, and what can we honestly fix? (agent 2, 16 Dec: live 'form unchanged' / 'validation')
+
+- the right Send button: the one next to our message box (multi-button and ASP.NET forms hold a search box, a
+  newsletter box...), a button outside the <form> (form="id"), or a type=button / link with a JS handler
+- a Send button that stays greyed out (Wix and other JS forms keep it disabled until their own checks pass): we
+  fire the input / change / blur events those frameworks listen to, try our phone number in other formats, leave
+  an optional box the site won't accept empty, and only then give up - never a click on a disabled button
+- after the click: the site's own error words ('Please enter a valid phone number', 'You must accept the privacy
+  policy', 'reCAPTCHA verification failed') -> another phone format, the privacy tick (when Ray allows it), or
+  'CAPTCHA refused' (the firm then goes to Ray's CAPTCHA queue). Marketing boxes are never ticked.
+"""
+from __future__ import annotations
+
+import re
+
+SEND_WORDS = (r"\b(?:send|submit|enquire|enquiry|get\s+in\s+touch|let'?s\s+talk|contact\s+(?:us|me)|message\s+us|"
+              r"request\s+(?:a\s+)?(?:call|quote|callback)|go|post|done|ok)\b|^\s*(?:➜|→|>)\s*$")
+NOT_SEND = (r"\b(?:search|subscribe|sign\s*up|newsletter|log\s*in|login|sign\s*in|reset|clear|cancel|back|previous|"
+            r"prev|upload|browse|attach|add\s+file|choose\s+file|next|continue|book\s+(?:a\s+)?viewing|valuation|"
+            r"close|menu|accept|reject|cookie)\b")
+
+FIND_SEND_JS = r"""
+([formIndex, sendSrc, notSrc]) => {
+  const SEND = new RegExp(sendSrc, 'i'), NOT = new RegExp(notSrc, 'i');
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const txt = el => ((el.innerText || el.value || el.getAttribute('aria-label') || el.title || '') + '').replace(/\s+/g, ' ').trim();
+  document.querySelectorAll('[data-lbsend]').forEach(e => e.removeAttribute('data-lbsend'));
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return null;
+  const msg = f.querySelector('textarea') || f;
+  const isSubmit = b => (b.tagName === 'BUTTON' && (b.getAttribute('type') || 'submit').toLowerCase() === 'submit') ||
+                        (b.tagName === 'INPUT' && /^(submit|image)$/i.test(b.type));
+  const sel = 'button, input[type=submit], input[type=image], input[type=button], a[role=button], [role=button], a.btn, a.button, a[href^="javascript"]';
+  const inside = Array.from(f.querySelectorAll(sel));
+  const outside = f.id ? Array.from(document.querySelectorAll('[form="' + CSS.escape(f.id) + '"]')).filter(b => !f.contains(b)) : [];
+  let near = [];       // a JS 'Send' button just after the form (same wrapper), not in another form
+  let w = f.parentElement;
+  for (let k = 0; k < 2 && w && w !== document.body; k++, w = w.parentElement)
+    near = near.concat(Array.from(w.querySelectorAll(sel)).filter(b => !f.contains(b) && !b.closest('form')));
+  const all = [...new Set([...inside, ...outside, ...near])].filter(vis);
+  const disabled = b => !!(b.disabled || b.getAttribute('aria-disabled') === 'true' || b.closest('fieldset[disabled]') ||
+    /(?:^|\s)(?:is-)?disabled(?:\s|$)/i.test(typeof b.className === 'string' ? b.className : '') ||
+    getComputedStyle(b).pointerEvents === 'none');
+  const after = b => !!(msg.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const score = b => { const t = txt(b); let s = 0;
+    if (NOT.test(t)) s -= 10;
+    if (SEND.test(t)) s += 4;
+    if (isSubmit(b)) s += 3;
+    if (f.contains(b)) s += 2; else if (outside.includes(b)) s += 2;
+    if (after(b)) s += 2;
+    if (!t) s -= 1;
+    return s; };
+  let best = null, bs = -1e9, dist = 1e9;
+  const order = Array.from(document.querySelectorAll('*'));
+  const mi = order.indexOf(msg);
+  for (const b of all) { const s = score(b), d = Math.abs(order.indexOf(b) - mi);
+    if (s > bs || (s === bs && d < dist)) { best = b; bs = s; dist = d; } }
+  if (!best || bs < 2) return {found: false, count: all.length};
+  best.setAttribute('data-lbsend', '1');
+  return {found: true, text: txt(best).slice(0, 40), inside: f.contains(best), submit: isSubmit(best),
+          disabled: disabled(best), count: all.length, aspnet: !!document.querySelector('input[name="__VIEWSTATE"]')};
+}
+"""
+DISABLED_JS = r"""
+() => { const b = document.querySelector('[data-lbsend]'); if (!b) return null;
+  return !!(b.disabled || b.getAttribute('aria-disabled') === 'true' || b.closest('fieldset[disabled]') ||
+    /(?:^|\s)(?:is-)?disabled(?:\s|$)/i.test(typeof b.className === 'string' ? b.className : '') ||
+    getComputedStyle(b).pointerEvents === 'none'); }
+"""
+INVALID_JS = r"""
+(formIndex) => {
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none'; };
+  const out = [];
+  for (const el of f.querySelectorAll('input, select, textarea')) {
+    if (/^(hidden|submit|button|image|reset)$/i.test(el.type || '')) continue;
+    const bad = (el.willValidate && el.validity && !el.validity.valid) || el.getAttribute('aria-invalid') === 'true';
+    if (!bad) continue;
+    if (!vis(el) && !(el.type === 'checkbox' || el.type === 'radio' || el.tagName === 'SELECT')) continue;
+    const lab = ((el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute('aria-label') ||
+                 el.placeholder || el.name || el.type || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    out.push({i: el.getAttribute('data-lb'), label: lab, type: (el.type || el.tagName).toLowerCase(),
+              required: !!(el.required || el.getAttribute('aria-required') === 'true'),
+              checked: !!el.checked, why: (el.validationMessage || '').slice(0, 80)});
+  }
+  return out.slice(0, 8);
+}
+"""
+UNTICKED_JS = r"""
+(formIndex) => {
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+  return Array.from(f.querySelectorAll('input[type=checkbox]')).filter(c => !c.checked && c.getAttribute('data-lb'))
+    .map(c => ({i: c.getAttribute('data-lb'),
+                label: (txt(c.labels && c.labels[0]) || txt(c.closest('label')) || txt(c.parentElement) || c.name || '').slice(0, 200)}));
+}
+"""
+
+EMPTY_JS = r"""
+(formIndex) => {
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const out = [];
+  for (const el of f.querySelectorAll('input, select, textarea')) {
+    if (/^(hidden|submit|button|image|reset|checkbox|radio|file|search)$/i.test(el.type || '') || !vis(el)) continue;
+    if ((el.value || '').trim()) continue;
+    const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
+    const lab = ((el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute('aria-label') ||
+                 el.placeholder || el.name || '').replace(/\s+/g, ' ').replace(/\*/g, '').trim().slice(0, 30);
+    if (lab && !/search/i.test(lab)) out.push(lab);
+  }
+  return out.slice(0, 6);
+}
+"""
+
+# the site's own error words (shown after the click). CAPTCHA words only count next to a failure word.
+CAPTCHA_ERR = re.compile(
+    r"(?:re-?captcha|h-?captcha|captcha|turnstile|anti-?spam|spam\s+(?:check|protection|filter)|security\s+check|"
+    r"human\s+verification|bot\s+(?:check|detection))\W+(?:\w+\W+){0,6}?(?:fail\w*|invalid|error|incorrect|wrong|"
+    r"could\s*n[o']t|unable|not\s+(?:verified|valid|complete)|expired|required|missing)|"
+    r"(?:fail\w*|invalid|error|incorrect|could\s*n[o']t|unable|please\s+(?:complete|confirm|tick|check|verify))\W+"
+    r"(?:\w+\W+){0,6}?(?:re-?captcha|h-?captcha|captcha|turnstile|spam\s+check|security\s+check|"
+    r"you\s+are\s+(?:a\s+)?human|you(?:'re|\s+are)\s+not\s+a\s+robot)|"
+    r"verification\s+(?:has\s+)?failed|are\s+you\s+(?:a\s+)?(?:robot|human)\??|suspected\s+spam|flagged\s+as\s+spam|"
+    r"spam\s+detected|detected\s+as\s+spam|looks?\s+like\s+spam", re.I)
+PHONE_ERR = re.compile(r"phone|telephone|\btel\b|mobile|contact\s+number|valid\s+number|digits", re.I)
+PRIVACY_ERR = re.compile(r"privacy|consent|agree|accept|terms|gdpr|tick|check\s+(?:the\s+)?box|confirm\s+that", re.I)
+
+
+def _count(rx, s: str) -> int:
+    return len(rx.findall(s or ""))
+
+
+def new_captcha_refusal(before: dict, after: dict) -> str | None:
+    """'reCAPTCHA verification failed' / 'Please complete the captcha' newly on the page -> those words."""
+    if _count(CAPTCHA_ERR, after.get("all")) <= _count(CAPTCHA_ERR, before.get("all")):
+        return None
+    m = None
+    for seg in (after.get("added") or "").split(" | ") + [after.get("near") or "", after.get("all") or ""]:
+        m = CAPTCHA_ERR.search(seg)
+        if m and seg.strip():
+            s = seg if len(seg) <= 120 else seg[max(0, m.start() - 40): m.end() + 40]
+            return " ".join(s.split())[:100]
+    return "CAPTCHA check failed"
+
+
+def new_error_words(before: dict, after: dict, rx) -> str:
+    """The new error line itself (what the site said), from what appeared after the click; '' if not found."""
+    seen = (before.get("all") or "")
+    for seg in (after.get("added") or "").split(" | ") + (after.get("near") or "").split(" | "):
+        seg = " ".join(seg.split())
+        if seg and rx.search(seg) and seg not in seen and len(seg) <= 200:
+            return seg[:100]
+    a = after.get("all") or ""
+    for m in rx.finditer(a):
+        s = " ".join(a[max(0, m.start() - 50): m.end() + 50].split())
+        if s and s not in seen:
+            return s[:100]
+    return ""
+
+
+def find_send(page, form: dict) -> dict:
+    """Mark the form's Send button ([data-lbsend]). -> {found, text, inside, submit, disabled, count, aspnet}."""
+    try:
+        r = page.frames[form["frame"]].evaluate(FIND_SEND_JS, [form["index"], SEND_WORDS, NOT_SEND])
+    except Exception:
+        r = None
+    return r or {"found": False}
+
+
+def send_disabled(page, form: dict) -> bool:
+    try:
+        return bool(page.frames[form["frame"]].evaluate(DISABLED_JS))
+    except Exception:
+        return False
+
+
+def invalid_fields(page, form: dict) -> list[dict]:
+    try:
+        return page.frames[form["frame"]].evaluate(INVALID_JS, form["index"]) or []
+    except Exception:
+        return []
+
+
+def nudge(page, form: dict, fields: list[int]) -> None:
+    """The events JS form frameworks (React / Wix / Vue) listen to: input, change, then leaving the box (blur)."""
+    fr = page.frames[form["frame"]]
+    for i in fields:
+        try:
+            fr.locator(f'[data-lb="{i}"]').evaluate(
+                "e => { for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true}));"
+                " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); e.dispatchEvent(new FocusEvent('blur')); }")
+        except Exception:
+            continue
+
+
+def phone_formats(phone: str) -> list[str]:
+    """Our number in the formats UK forms accept: 020 3290 8568, 02032908568, +44 20 3290 8568, +442032908568."""
+    digits = re.sub(r"\D", "", phone or "")
+    if not digits:
+        return []
+    out = [phone, digits, "+44 " + phone.lstrip("0"), "+44" + digits[1:] if digits.startswith("0") else "+" + digits]
+    return list(dict.fromkeys(x for x in out if x))
+
+
+def _set(page, form: dict, i, value: str) -> bool:
+    try:
+        loc = page.frames[form["frame"]].locator(f'[data-lb="{i}"]')
+        loc.fill(value)
+        loc.evaluate("e => { e.dispatchEvent(new Event('change', {bubbles: true}));"
+                     " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); e.dispatchEvent(new FocusEvent('blur')); }")
+        return True
+    except Exception:
+        return False
+
+
+def next_phone(page, form: dict, st: dict) -> str | None:
+    """Put our phone number in the next format not tried yet. -> the new value, or None when none are left."""
+    tried = st.setdefault("phone_tried", [])
+    for i in st.get("phone_fields") or []:
+        try:
+            cur = page.frames[form["frame"]].locator(f'[data-lb="{i}"]').input_value()
+        except Exception:
+            cur = ""
+        if cur and cur not in tried:
+            tried.append(cur)
+    for v in phone_formats(st.get("phone") or ""):
+        if v in tried:
+            continue
+        tried.append(v)
+        if any(_set(page, form, i, v) for i in st.get("phone_fields") or []):
+            return v
+    return None
+
+
+def tick_privacy(page, form: dict, st: dict) -> str | None:
+    """Tick an unticked privacy / consent box (only when Ray allows privacy ticks; never a marketing box)."""
+    if st.get("allow_tick") is not True:
+        return None
+    from .inspect import tick_kind
+    try:
+        boxes = page.frames[form["frame"]].evaluate(UNTICKED_JS, form["index"]) or []
+    except Exception:
+        return None
+    for b in boxes:
+        if tick_kind(b["label"]) == "privacy":
+            loc = page.frames[form["frame"]].locator(f'[data-lb="{b["i"]}"]')
+            try:
+                loc.check(timeout=4000)
+            except Exception:
+                try:
+                    loc.check(force=True, timeout=4000)
+                except Exception:
+                    continue
+            return b["label"][:60]
+    return None
+
+
+def clear_optional(page, form: dict, bad: list[dict], st: dict) -> list[str]:
+    """Optional boxes the site won't accept as we filled them are left empty instead (honest: we skip them)."""
+    out = []
+    for b in bad:
+        if b.get("required") or b.get("type") in ("checkbox", "radio") or b.get("i") is None:
+            continue
+        if b["i"] in st.get("cleared", []):
+            continue
+        if _set(page, form, b["i"], ""):
+            st.setdefault("cleared", []).append(b["i"])
+            out.append(b["label"] or b["type"])
+    return out
+
+
+def left_empty(page, form: dict) -> list[str]:
+    """Visible boxes we left empty (things we don't make up: postal address, postcode, budget...)."""
+    try:
+        return page.frames[form["frame"]].evaluate(EMPTY_JS, form["index"]) or []
+    except Exception:
+        return []
+
+
+def with_empty(why: str, page, form: dict) -> str:
+    """Add the boxes we left empty to a 'didn't go' reason, so Ray sees what the site probably wanted."""
+    empty = left_empty(page, form)
+    return why + (f"; left empty: {', '.join(empty[:4])} (we don't make those up)" if empty else "")
+
+
+def describe(bad: list[dict]) -> str:
+    parts = []
+    for b in bad[:4]:
+        lab = b.get("label") or b.get("type") or "a box"
+        parts.append(f"{lab}" + (f" ('{b['why']}')" if b.get("why") else ""))
+    return ", ".join(parts)
+
+
+def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple[bool, str, list[str]]:
+    """The form won't submit yet (browser validation fails or the Send button is greyed out). Try honest fixes, in
+    order, until it is ready. -> (ready?, why not (plain words), fixes tried)."""
+    fixes: list[str] = []
+    fr = page.frames[form["frame"]]
+    floc = fr.locator(f'form[data-lbf="{form["index"]}"]')
+
+    def ready() -> bool:
+        try:
+            valid = bool(floc.evaluate("f => f.checkValidity()"))
+        except Exception:
+            valid = True
+        return valid and not send_disabled(page, form)
+
+    nudge(page, form, fields)
+    page.wait_for_timeout(300)
+    if ready():
+        return True, "", ["fired input/change/blur events"]
+    fixes.append("events")
+    for _ in range(3):                                   # the phone box is the usual culprit
+        bad = invalid_fields(page, form)
+        phone_bad = any(str(b.get("i")) in {str(x) for x in st.get("phone_fields") or []} for b in bad)
+        if not (phone_bad or (not bad and st.get("phone_fields"))):
+            break
+        v = next_phone(page, form, st)
+        if v is None:
+            break
+        fixes.append(f"phone as {v}")
+        page.wait_for_timeout(300)
+        if ready():
+            return True, "", fixes
+    t = tick_privacy(page, form, st)
+    if t:
+        fixes.append(f"ticked '{t}'")
+        page.wait_for_timeout(300)
+        if ready():
+            return True, "", fixes
+    bad = invalid_fields(page, form)
+    cleared = clear_optional(page, form, bad, st)
+    if cleared:
+        fixes.append("left empty: " + ", ".join(cleared))
+        page.wait_for_timeout(300)
+        if ready():
+            return True, "", fixes
+    bad = invalid_fields(page, form)
+    disabled = send_disabled(page, form)
+    if disabled:
+        why = ("the Send button stayed greyed out – their form didn't accept our entries"
+               + (f" ({describe(bad)})" if bad else " (no box flagged: probably a hidden check)"))
+    else:
+        why = "browser validation stopped the form" + (f": {describe(bad)}" if bad else "")
+    return False, with_empty(why, page, form), fixes
+
+
+def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
+    """The site showed an error after the click (nothing accepted). One honest fix we can make, or None."""
+    bad = invalid_fields(page, form)
+    phone_bad = any(str(b.get("i")) in {str(x) for x in st.get("phone_fields") or []} for b in bad)
+    if st.get("phone_fields") and (phone_bad or PHONE_ERR.search(error_words or "")):
+        v = next_phone(page, form, st)
+        if v:
+            return f"phone as {v}"
+    if PRIVACY_ERR.search(error_words or "") or any(b.get("type") == "checkbox" and b.get("required") for b in bad):
+        t = tick_privacy(page, form, st)
+        if t:
+            return f"ticked '{t}'"
+    return None
