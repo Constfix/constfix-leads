@@ -70,7 +70,7 @@ contact_rules:
                                    # phrase checker, marked messages.fact_fallback=1 (agent 13, coordinator 15 Dec)
 
 forms:                             # Ray (15 Dec 17:35): "our new form target… 500… needs to hit 500 within 24 hours"
-  rotation_set: old                # IMP2 (16 Dec): 'pro' = 2-week repeats in Ray's professional style
+  rotation_set: both                # IMP2 (16 Dec): 'pro' = 2-week repeats in Ray's professional style
                                    # (writer.ROTATION_PRO_VARIANTS) - OFF until Ray approves the wording
   subject_set: single              # IMP2c (16 Dec): 'ab' = test the Subject box between writer.FORM_SUBJECTS (needs Ray's OK on
                                    # the wording + forms.submit typing the message's subject: USES_MESSAGE_SUBJECT)

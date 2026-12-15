@@ -1,0 +1,8 @@
+WARC/1.0
+WARC-Type: response
+WARC-Target-URI: https://oakwood.test/report-a-repair/
+
+HTTP/1.1 200 OK
+Content-Type: text/html
+
+<html><body><h1>Report a repair</h1><p>Tenants: please use our <a href="https://oakwood.fixflo.com/Issue/Create">repair reporting system</a>.</p></body></html>

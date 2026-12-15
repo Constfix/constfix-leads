@@ -20,4 +20,11 @@ ON = {
     # 15 Dec (agent 13)
     "legal_pages": True,      # nothing corporate on the usual pages: up to 3 privacy / terms / complaints / cookie
                               # pages, same rule (own Ltd / number, active at Companies House) + a tie to the firm
+    # 16 Dec (agent 6)
+    "segment_record": True,   # site shows no target type: an official record can (block companies care of the firm,
+                              # SIC 68320 in the register, TPI / FIA member, TPO member with a management name)
+    "activity": True,         # still alive (Ray 16 Dec 02:18): Companies House overdue / strike-off / dormant,
+                              # placeholder or stale sites with no other sign of life, non-English sites
+    "oddities": True,         # weird-lead rules (agent 6 audit 16 Dec): installers / trainers / home-care / finance
+                              # dropped by their own name or headline; water hygiene / compliance / H&S -> finders
 }

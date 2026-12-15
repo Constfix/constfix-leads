@@ -67,8 +67,9 @@ def registrations_text(ctx) -> str:
     ensure_table(db)
     rows = db.all("SELECT r.id, r.status, r.kind, r.detail, r.url, r.left_json, r.updated_at, f.name "
                   "FROM registrations r JOIN firms f ON f.id=r.firm_id ORDER BY r.updated_at DESC LIMIT 200")
+    hint = _job_keys_hint(ctx)
     if not rows:
-        return "🏗 Supplier registrations: none found yet. The bot looks on firms' sites twice a day."
+        return "🏗 Supplier registrations: none found yet. The bot looks on firms' sites twice a day." + hint
     sent = [r for r in rows if r["status"] in ("sent", "unconfirmed")]
     wait = [r for r in rows if r["status"] in ("waiting_ray", "prepared")]
     found = [r for r in rows if r["status"] == "found"]
@@ -88,7 +89,21 @@ def registrations_text(ctx) -> str:
                   for r in sent[:8]]
     if found:
         lines.append("\nFOUND, NOT STARTED: " + "; ".join(r["name"] for r in found[:8]) + (" …" if len(found) > 8 else ""))
-    return "\n".join(lines)
+    return "\n".join(lines) + hint
+
+
+def _job_keys_hint(ctx) -> str:
+    """Agent 5: Fixflo job-ad leads stay off until Ray adds a free key (settings page)."""
+    s = ctx.settings
+    missing = [label for label, ok in (
+        ("Reed: reed.co.uk/developers/jobseeker (register; key by email) -> REED_API_KEY",
+         bool(getattr(s, "reed_key", None))),
+        ("Adzuna: developer.adzuna.com (sign up; dashboard) -> ADZUNA_APP_ID + ADZUNA_APP_KEY",
+         bool(getattr(s, "adzuna_app_id", None) and getattr(s, "adzuna_app_key", None)))) if not ok]
+    if not missing:
+        return ""
+    return ("\n\n🔑 Fixflo job-ad leads are off until you add a free key on the settings page:\n• "
+            + "\n• ".join(missing))
 
 
 def send_document(notifier, path: str, caption: str) -> bool:

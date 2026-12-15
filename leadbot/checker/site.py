@@ -286,6 +286,11 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
         cap = decide(cap_page, form)
         f = {**analyse_form(form, url, title), "page_kind": kind, "index": i,
              "captcha_kinds": cap["families"], **note_fields(cap)}
+        try:                        # agent 10 (Ray 16 Dec 02:11): what the page tells us before we send
+            from leadbot.forms.signals import form_signals
+            f["signals"] = form_signals(soup, form, url, html=html)
+        except Exception:           # noqa: BLE001 - signals are extra, never stop the crawl
+            pass
         if f["kind"] == "general" and general_caps is None:
             general_caps = cap["families"]
         if plat:
@@ -467,12 +472,14 @@ def choose_form(site: Site) -> tuple[str | None, dict]:
         caps = f.get("captcha_kinds") or []
         cap_info = {k: f[k] for k in CAPTCHA_NOTE_KEYS if k in f and (caps or k == "captcha_elsewhere")}
         return {"has_form": True, "form_kind": f.get("kind", "general"), "captcha": bool(caps), "captcha_kind": caps,
-                **cap_info,
+                **cap_info, **({"signals": f["signals"]} if f.get("signals") else {}),
                 "unknown_js": False, "resident_repair_form": f.get("kind") == "repair",
                 "careers": f.get("kind") == "careers", "no_solicitation": bool(site.page_no_solicit.get(f["url"])),
                 "platform": site.platform, "platform_widget": bool(f.get("platform_widget")), **extra}
+    # a tenant-only / room / viewing form is used only when the site has no other general form (agent 10)
     general = sorted((f for f in site.forms if f["kind"] == "general"),
-                     key=lambda f: (PAGE_PRIORITY.get(f["page_kind"], 4), f["index"]))
+                     key=lambda f: (bool((f.get("signals") or {}).get("tenant_only")),
+                                    PAGE_PRIORITY.get(f["page_kind"], 4), f["index"]))
     usable = [f for f in general if not f["captcha_kinds"] and not site.page_no_solicit.get(f["url"])]
     if usable:
         return usable[0]["url"], flags(usable[0])

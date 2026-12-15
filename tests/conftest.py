@@ -66,9 +66,28 @@ def _message_set_switch(request, monkeypatch):
     yield
 
 
+# agent 6 (16 Dec): Companies House profiles are remembered for an hour in-process; tests reuse company numbers with
+# different profiles, so the memory starts empty for every test.
+@_pytest_replies.fixture(autouse=True)
+def _ch_profile_memory():
+    from leadbot.checker import apis as _apis
+    _apis._PROFILES.clear()
+    yield
+    _apis._PROFILES.clear()
+
+
 @_pytest_replies.fixture(autouse=True)
 def _dwell_switch(request, monkeypatch):
     if not request.node.get_closest_marker("dwell_on"):
         from leadbot.forms import submit as _s
         monkeypatch.setattr(_s, "_dwell_target", lambda ctx: 0.0)
+    yield
+
+
+# Agent 10, 16 Dec: the Certificate Transparency feed (leadbot.finder.ctlog) reads crt.sh. Tests never touch the
+# network: by default crt.sh "can't be reached"; tests that need answers patch ctlog._http_get themselves.
+@_pytest_replies.fixture(autouse=True)
+def _no_crtsh(monkeypatch):
+    from leadbot.finder import ctlog as _ct
+    monkeypatch.setattr(_ct, "_http_get", lambda ctx, url: (0, "", "no network in tests"))
     yield

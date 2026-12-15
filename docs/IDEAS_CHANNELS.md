@@ -138,7 +138,20 @@ hands the jobs to outside contractors. Built: `leadbot/portal_hosts.py` (confirm
   residents' repair form in the checker, the live form check refuses it ("fixflo" / "dwellant" in the form), and the
   send gate refuses any form_url on a portal host. Agents are contacted only through their own website's form, with
   every normal rule (corporate only, do-not-contact, area, rotation, no CAPTCHA forms).
-- Read-only report: `leadbot finder.portal_users --report` (diagnostics allowlist).
+- Read-only report: `leadbot finder.portal_users --report` (diagnostics allowlist); `--sources` adds live counts
+  per source.
+
+### 4b. More Fixflo users (Ray, 16 Dec 01:11) - `leadbot/finder/portal_sources.py`
+
+| Source | What it gives | Requests | Terms (read 16 Dec) | Status |
+|---|---|---|---|---|
+| **Common Crawl URL index** (index.commoncrawl.org CDX, `url=*.fixflo.com&output=json&fl=url`, newest 6 crawls) | agents' portal subdomains seen by Common Crawl's crawler -> the same portal -> name -> own website flow | 1 at a time, at most 4 a run (job every 4 h), page cursor per crawl, each crawl read once, 14-day fetcher cache; 503 / 429 / 403 -> Common Crawl paused 6 h | Common Crawl's Terms of Use: commercial use of the data is not excluded (Common Crawl team, developer list); no abusive use; the CDX server is strictly rate-limited and may block an IP that sends too many requests | BUILT, on |
+| **Agents' own repair pages in Common Crawl** (CDX `url=<agent domain>/*`, filter repair / maintenance / report URLs, newest crawl) | for agents we already know: the WARC record of their repair page; one byte-range read from data.commoncrawl.org confirms a link to `*.fixflo.com` | 1 CDX look-up + at most 2 record reads per firm, 6 firms a run, each firm once per 90 days | same as above | BUILT, on |
+| **Our own fetch cache** (every page already fetched, any firm, any status) | firms whose pages link to / embed a Fixflo or Dwellant portal | **none** (incremental by file time) | n/a | BUILT, on |
+| **Requeue** | tagged firms rejected ONLY for "no target segment fit" / "not a firm type that hires contractors" go back to the checker (score 0.85); the checker now counts a Fixflo portal as proof of a core firm. PECR, do-not-contact, area, competitor, group-owned rejects stay out | none | n/a | BUILT, on |
+| **Job ads**: Reed.co.uk Jobs API, Adzuna API ("Fixflo", London) | employers using Fixflo who are hiring (recruitment agencies skipped) -> own website -> area -> lead + tag | 1 request per API a day | official APIs with free keys | BUILT, **off until Ray adds a key** (settings page: REED_API_KEY; ADZUNA_APP_ID + ADZUNA_APP_KEY). `/registrations` tells him where to get them |
+| **Existing clients**: Fixflo job notifications in the sales@ inbox (ray_sync) | agency name (From name without "via Fixflo"), reply-to domain and portal -> suppression "existing client", portal marked `client` (never resolved into a lead) | none (read-only inbox; one back-fill over the last 2 years, then new mail) | n/a | BUILT, on. info@ is not connected to the bot, so only sales@ is read |
+| Wayback Machine CDX (web.archive.org) | would also list subdomains | — | archive.org's Terms of Use grant access to the collections "for scholarship and research purposes only"; lead generation is commercial | **NOT USED** |
 
 ## Live checks the server still needs (commands for the coordinator)
 

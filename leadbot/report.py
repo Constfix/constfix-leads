@@ -482,6 +482,13 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
             lines.append(rl)
     except Exception:
         pass
+    try:                                                 # IMP1: which sources' firms reply
+        from .finder.source_score import report_line as source_line
+        sl = source_line(ctx)
+        if sl:
+            lines.append(sl)
+    except Exception:
+        pass
     x = crossed_off_today(ctx)
     lines.append(f"✅ Approved us: {x['approved']} · 🚫 Stops: {x['stops']} · ⚠️ Complaints: {x['complaints']}")
 
@@ -522,10 +529,23 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
     lines.append(f"🔁 Rotation due tomorrow: about {rotation_due_count(ctx, 1)} firms")
     p, n = pipeline_counts(ctx), daily_numbers(ctx)
     lines.append(f"🗂 Leads today: {n['found']} found, {n['verified']} checked OK, {n['rejected']} rejected")
+    try:                                   # agent 6 (Ray 16 Dec): dead / forgotten / non-English firms dropped today
+        from .checker.activity import report_line as act_line
+        al = act_line(ctx, _since_utc(ctx))
+        if al:
+            lines.append("   " + al)
+    except Exception:
+        pass
     lines.append(f"   Pipeline: {p['forms']} ready for forms · {p['email']} for email · {p['to_check']} to check")
     left, free = free_brave_left(ctx)
     spent, ai_cap = ai_spend(ctx)
-    also.append(f"🔎 free Brave searches left {left} of {free} · 🤖 AI ${spent:.2f} of ${ai_cap:.0f} this month")
+    ai_line = f"🤖 AI ${spent:.2f} of ${ai_cap:.0f} this month"
+    try:                                         # IMP3: pace and the date the cap would run out
+        from .ai_guard import report_line, status as _ai_status
+        ai_line = report_line(_ai_status(ctx.db, ai_cap))
+    except Exception:
+        pass
+    also.append(f"🔎 free Brave searches left {left} of {free} · {ai_line}")
     paid = round(ctx.budget.spent_usd(), 2)
     if paid or ctx.budget.cap_usd:
         also.append(f"paid data ${paid} of ${ctx.budget.cap_usd:.0f}")
@@ -555,6 +575,11 @@ def forms_text(ctx) -> str:
             lines += _tracking_lines(ctx.db, _since_utc(ctx))
         except Exception:
             pass
+    try:                                         # IMP3: the biggest kinds of failure in the last 24 h
+        from .tools.failure_report import build as _fail_build, load_seen as _fail_seen, short_lines as _fail_lines
+        lines += _fail_lines(_fail_build(ctx.db, 24, seen=_fail_seen(ctx.db)))
+    except Exception:
+        pass
     blockers = forms_blockers_today(ctx) or f["blocking_fields"]
     if blockers:
         lines.append("Blocked by: " + ", ".join(f"{k} {v}" for k, v in blockers))
@@ -1052,6 +1077,14 @@ def pulse_line(ctx, a, b, problems: list[str] | None = None) -> str | None:
     if n_prob:
         line = "⚠️ " + line + "\n   " + "; ".join((problems or []) + (
             [f"{c['complaints']} complaint(s)"] if c["complaints"] else []))[:300]
+    try:                                   # agent 10: forms filtered before sending today
+        from .forms.prefilter import filtered_line
+        day0 = ctx.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        fl = filtered_line(ctx.db, day0.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+        if fl:
+            line += "\n   🧹 " + fl
+    except Exception:
+        pass
     try:                                   # supply autopilot's last run (every 15 min): ready firms, forecast, fixes
         from .supply import pulse_line as supply_pulse
         sl = supply_pulse(ctx)

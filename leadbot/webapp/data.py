@@ -552,6 +552,16 @@ def lead_quality(c, limits, now: datetime, dry_run: bool) -> dict:
             return res
         out[label] = {"sources": rows_of(by_src), "segments": rows_of(by_seg),
                       "reject_reasons": [{"reason": k, "n": v} for k, v in reasons.most_common(8)]}
+    try:                                   # agent 6 (Ray 16 Dec): dead / forgotten / non-English firms dropped today
+        from leadbot.checker.activity import count_rows
+        day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        if day0.tzinfo is not None:
+            day0 = day0.astimezone(timezone.utc)
+        n, why = count_rows(c.execute("SELECT data FROM events WHERE type='rejected' AND ts>=?",
+                                      (day0.strftime("%Y-%m-%d %H:%M:%S"),)).fetchall())
+        out["inactive_today"] = {"n": n, "top": [{"reason": k, "n": v} for k, v in why.most_common(4)]}
+    except Exception:
+        out["inactive_today"] = {"n": 0, "top": []}
     return out
 
 

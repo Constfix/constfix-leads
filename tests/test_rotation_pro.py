@@ -1,4 +1,5 @@
-"""IMP2 (16 Dec): the 2-week rotation in Ray's professional style. OFF until Ray approves (forms.rotation_set 'old')."""
+"""IMP2 (16 Dec): the 2-week rotation in Ray's professional style. Ray (02:42): "old versions and new versions both
+are good, you decide" -> forms.rotation_set 'both': side by side, balanced, the review keeps the better ones."""
 import datetime as dt
 
 from leadbot.facts import MAY_NAME_CLIENTS, check_form_message
@@ -12,10 +13,21 @@ def _firm(ctx):
     return ctx.db.one("SELECT * FROM firms WHERE id=?", (fid,))
 
 
-def test_off_by_default_in_the_live_config(ctx):
-    assert w._rotation_set(ctx) == "old"
-    label, _ = w.rotation_pick(ctx, _firm(ctx), None, "a couple of weeks ago")
-    assert label in w.ROTATION_VARIANTS
+def test_live_config_runs_old_and_new_side_by_side(ctx, monkeypatch):
+    assert w._rotation_set(ctx) == "both"
+    monkeypatch.setattr(w, "now_uk", lambda c: dt.datetime(2026, 12, 22, 10, 0))
+    seen = set()
+    for i in range(10):
+        f = ctx.db.one("SELECT * FROM firms WHERE id=?", (ctx.db.insert(
+            "INSERT INTO firms(name, domain, website, source, status, segment, channel, is_corporate) VALUES "
+            "(?, ?, ?, 'test', 'verified', 'core', 'form', 1)", (f"Firm {i} Ltd", f"f{i}.co.uk", f"https://f{i}.co.uk/")),))
+        label, body = w.rotation_pick(ctx, f, None, "a couple of weeks ago")
+        ctx.db.execute("INSERT INTO messages(firm_id, channel, kind, status, variant, body) VALUES (?, 'form', "
+                       "'rotation', 'sent', ?, ?)", (f["id"], label, body))
+        assert check_form_message(body).ok and body.endswith(w.FORM_SIGN)
+        seen.add(label)
+    assert {"rot-pro-1", "rot-pro-2", "rot-pro-3"} <= seen and seen & set(w.ROTATION_VARIANTS)   # both kinds in use
+    assert "rot-2" not in seen                                  # quotes are off: the 'their fact' version never runs
 
 
 def test_every_pro_rotation_message_is_honest_and_passes():

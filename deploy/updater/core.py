@@ -211,16 +211,28 @@ MODULES: dict[str, dict] = {
     "checker.recheck": {"pos": set(), "flags": {"--limit": _int(1, 5000), "--refact-all": None}},
     "checker.email_cleanup": {"pos": set(), "flags": {}},
     "supply": {"pos": set(), "flags": {"--report": None}},
+    "finder.source_score": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 120)}},  # IMP1 (read-only)
+    "checker.segment_rescue": {"pos": set(), "flags": {"--limit": _int(1, 2000)}},   # IMP1: dry run only (no --apply)
     # read-only live parse of one directory config (no URL argument: the config's own start URLs; nothing stored)
     "tools.dircheck": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--pages": _int(1, 3),
                                                "--profiles": _int(0, 20), "--calls": None}},
-    "finder.portal_users": {"pos": set(), "flags": {"--report": None}},
+    "finder.portal_users": {"pos": set(), "flags": {"--report": None, "--sources": None}},
+    "forms.prefilter": {"pos": set(), "flags": {"--report": None}},     # agent 10: learned form success rates
+    "checker.activity": {"pos": set(), "flags": {"--report": None}},  # still-alive check counts (read-only, agent 6)
     # INV2 (15 Dec, why so few auto-replies): read-only. ack_audit reads sales@ with BODY.PEEK on read-only folders;
     # ack_dns only does DNS lookups for the sites we sent forms to.
     "tools.ack_audit": {"pos": set(), "flags": {"--days": _int(1, 14), "--imap": None}},
     # IMP2c: dry run only (no --apply here) - stored replies an automated mail misread as a person
     "outreach_mail.reclassify": {"pos": set(), "flags": {"--days": _int(1, 90)}},
     "tools.ack_dns": {"pos": set(), "flags": {"--days": _int(1, 14), "--limit": _int(1, 300)}},
+    "finder.ctlog": {"pos": set(), "flags": {"--report": None}},        # agent 10: CT new-website feed (read-only)
+    "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
+    "finder.ico": {"pos": set(), "flags": {"--report": None}},          # read-only report (agent 6)
+    "checker.records": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},   # dry run only: no --apply here
+    # IMP3: read-only - the last N hours' form failures grouped by what went wrong (no --db, nothing written)
+    "tools.failure_report": {"pos": set(), "flags": {"--hours": _int(1, 168), "--top": _int(1, 30)}},
+    # IMP3: read-only - AI spend this month, pace, the date the monthly cap would run out, spend by purpose
+    "ai_guard": {"pos": set(), "flags": {"--report": None}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")

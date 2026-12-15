@@ -306,6 +306,51 @@ def job_portal_users(ctx):
     run(ctx)
 
 
+def job_ctlog(ctx):
+    """Agent 10 (idea #3): new letting / block-management websites from Certificate Transparency (crt.sh), one
+    keyword per run, handed to the finder in batches (source 'ctlog')."""
+    from .finder.ctlog import run
+    run(ctx)
+
+
+def job_rewatch(ctx):
+    """Agent 10 (idea #7): firms set aside 60+ days ago for a CAPTCHA or no contact form get one cheap look; a plain
+    form now -> back to the checker (and out of Ray's CAPTCHA queue). At most 300 a day."""
+    from .finder.rewatch import run
+    run(ctx)
+
+
+def job_activity_sweep(ctx):
+    """Agent 6 (Ray 16 Dec 02:18): the still-alive check over verified firms nobody has contacted yet, one batch per
+    run, once per checker.activity.ACTIVITY_VERSION (dead / forgotten companies out, stale ones ranked lower)."""
+    from .checker.activity import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("looked"):
+        log.info("activity sweep: %s looked at, %s dropped, %s ranked lower", res["looked"], res["dropped"],
+                 res["ranked_low"])
+
+
+def job_ico(ctx):
+    """Agent 6 (idea #8): ICO register of fee payers -> companies with a property name in our areas -> finder.
+    The register is downloaded at most once a day (only when the ICO's file changed); lookups every run."""
+    from .finder.ico import run
+    run(ctx)
+
+
+def job_form_predict(ctx):
+    """Agent 10 (Ray 16 Dec 02:11): nightly - learn real form delivery rates per tool / builder / human check, filter
+    firms whose forms proved broken, and re-order the forms queue by predicted success x score."""
+    from .forms.prefilter import nightly
+    nightly(ctx)
+
+
+def job_form_filter(ctx):
+    """Agent 10: every 30 min - firms whose form just failed with 'confirm you're human' -> Ray's CAPTCHA queue;
+    their mail broken / 404 -> Ray's send-by-hand list (never retried by the lane)."""
+    from .forms.prefilter import sweep_failures
+    sweep_failures(ctx, hours=6)
+
+
 def job_member_lists(ctx):
     """Agent 5: short trade-body member lists (ARCO) -> finder, once per member."""
     from .finder.member_lists import run
@@ -371,11 +416,35 @@ def job_hygiene(ctx):
         rescue_daily(ctx)
     except Exception as e:
         log.warning("rescue daily batch failed: %s", type(e).__name__)
+    try:            # agent 6: past segment rejects an official record shows are a target type, once per firm
+        from .checker.records import sweep as record_sweep
+        record_sweep(ctx, apply=True)
+    except Exception as e:
+        log.warning("segment record sweep failed: %s", type(e).__name__)
+    try:
+        from .checker.segment_rescue import daily as segment_rescue_daily    # IMP1: AI-segment false rejects
+        segment_rescue_daily(ctx)
+    except Exception as e:
+        log.warning("segment rescue batch failed: %s", type(e).__name__)
 
 
 def job_deliverability(ctx):
     from .deliverability import run_daily
     run_daily(ctx)
+
+
+def job_ai_guard(ctx):
+    """IMP3 (16 Dec): AI spend vs the monthly cap - one Telegram warning at 70% / 90% / running out early / cap
+    reached, each at most once a month (leadbot/ai_guard.py)."""
+    from .ai_guard import check
+    check(ctx)
+
+
+def job_failure_report(ctx):
+    """IMP3 (16 Dec): the last 24 hours' form failures grouped by what went wrong (our side / their side / unclear),
+    new kinds marked, sent to Ray on Telegram (leadbot/tools/failure_report.py)."""
+    from .tools.failure_report import nightly
+    nightly(ctx)
 
 
 def job_weekly_report(ctx):
@@ -419,6 +488,8 @@ def jobs(ctx=None) -> list[Job]:
         Job("tracking", job_tracking, every=timedelta(minutes=15), pausable=False),
         Job("ack_rates", job_ack_rates, at="06:50", pausable=False),
         Job("report", job_report, at="18:00", pausable=False),
+        Job("failure_report", job_failure_report, at="06:45", pausable=False),   # IMP3: yesterday's failures grouped
+        Job("ai_guard", job_ai_guard, every=timedelta(hours=1), pausable=False),   # IMP3: AI budget warnings
         Job("variants", job_variants, at="18:05"),
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
         Job("deliverability", job_deliverability, at="07:15", pausable=False),
@@ -432,7 +503,13 @@ def jobs(ctx=None) -> list[Job]:
         Job("registrations", job_registrations, every=timedelta(minutes=30), when=_in_window, lane="forms"),
         Job("registrations_networks", job_registrations_networks, every=timedelta(hours=12), lane="find"),
         Job("member_lists", job_member_lists, every=timedelta(hours=24), lane="find"),
-        Job("portal_users", job_portal_users, every=timedelta(hours=24), lane="find"),
+        Job("portal_users", job_portal_users, every=timedelta(hours=4), lane="find"),
+        Job("ctlog", job_ctlog, every=timedelta(hours=6), lane="find"),
+        Job("rewatch", job_rewatch, every=timedelta(hours=2), lane="find"),
+        Job("ico", job_ico, every=timedelta(hours=6), lane="find"),
+        Job("form_predict", job_form_predict, at="02:40"),
+        Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
+        Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
@@ -448,11 +525,13 @@ def _quiet_http_logs() -> None:
 
 PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chance", "finder.doctor", "forms.submit",
-             "forms.inspect", "forms.captcha", "forms.proof", "forms.tracking", "forms.ack_predict", "checker.check", "checker.legal", "checker.rescue",
+             "forms.inspect", "forms.captcha", "forms.proof", "forms.tracking", "forms.ack_predict", "checker.check", "checker.legal", "checker.rescue", "checker.segment_rescue",
              "checker.recheck", "outreach_mail.sender",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
-             "portal_hosts", "finder.portal_users")
+             "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
+             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "tools.failure_report",
+             "ai_guard")
 
 
 def _preimport() -> None:
@@ -501,6 +580,13 @@ def run():
             log.info("rescue requeue: %s no-fact + %s PECR rejects back to the checker", res["fact"], res["pecr"])
     except Exception:
         log.exception("rescue requeue failed")
+    try:        # IMP1 16 Dec: firms rejected as 'no target segment fit' while the AI segment check was failing
+        from .checker.segment_rescue import daily as segment_rescue_daily
+        res = segment_rescue_daily(ctx)
+        if res:
+            log.info("segment rescue: %s back to the checker, %s left", res["requeued"], res["left"])
+    except Exception:
+        log.exception("segment rescue failed")
     if ctx.settings.telegram_token:
         notifier = TelegramNotifier(ctx.settings.telegram_token, ctx.db)
         ctx.notifier = notifier

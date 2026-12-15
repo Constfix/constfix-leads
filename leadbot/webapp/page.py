@@ -267,10 +267,11 @@ function registrationsCard() {
 function blockersCard() {
   const B = D.blockers; if (!B) return "";
   if (B.error) return card("What's stopping forms", `<span class="err">${esc(B.error)}</span>`);
-  if (!(B.rows || []).length) return card("What's stopping forms", `<div class="sub">Nothing blocked forms in the last 7 days.</div>`);
+  const F = B.filtered_line ? `<div class="sub" style="margin-top:6px">🧹 ${esc(B.filtered_line)}</div>` : "";
+  if (!(B.rows || []).length) return card("What's stopping forms", `<div class="sub">Nothing blocked forms in the last 7 days.</div>` + F);
   const r = `<table><tr><th>Blocker</th><th>Today</th><th>Week</th></tr>` + B.rows.map(x =>
     `<tr><td><b>${esc(x.label)}</b><div class="sub">${esc(x.hint)}</div></td><td class="num">${+x.day}</td><td class="num">${+x.week}</td></tr>`).join("") + `</table>`;
-  return card("What's stopping forms", r + `<div class="sub" style="margin-top:6px">Forms tried: ${+B.attempted_day} today, ${+B.attempted_week} this week.</div>`);
+  return card("What's stopping forms", r + `<div class="sub" style="margin-top:6px">Forms tried: ${+B.attempted_day} today, ${+B.attempted_week} this week.</div>` + F);
 }
 
 function vLeads() {
@@ -468,6 +469,9 @@ function vQuality() {
   h += card("By source", qTable(w.sources)) + card("By type of firm", qTable(w.segments));
   const rr = (w.reject_reasons || []).map(x => row(x.reason, x.n)).join("");
   if (rr) h += card("Top reasons firms were turned away", rr);
+  const ia = Q.inactive_today || {};
+  if (ia.n) h += card(`Dropped as inactive or not a fit today: ${+ia.n}`, (ia.top || []).map(x => row(x.reason, x.n)).join("")
+    + `<div class="sub">Dead or forgotten companies (Companies House overdue / strike-off / dormant, placeholder or old websites with no other sign of life), sites not in English, and firms that are really installers, trainers, home-care agencies or financial advisers.</div>`);
   return h;
 }
 
