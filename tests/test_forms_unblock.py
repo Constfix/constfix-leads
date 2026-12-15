@@ -297,3 +297,37 @@ def test_requeue_fixed_dry_run_then_apply_once(fctx):
     fctx.settings.dry_run = False
     assert R.auto_once(fctx) == {"retry": 0, "fresh": 0, "server": 0, "hand": 0}
     assert R.auto_once(fctx) is None                                   # never twice
+
+
+# ---------------------------------------------------------------- more live cases (15 Dec 21:00 diagnostics)
+def test_error_try_again_gets_one_fresh_try_then_rays_list(live, site, browser):
+    fid = add_firm(live, site, "proof.html?p=tryagain", key="tryagain")           # apexairspace.co.uk
+    assert _run(live, browser)["failed"] == 1
+    assert _msg(live, fid)["blocked_reason"] == ("their form said 'ERROR - TRY AGAIN' – one more try on a freshly "
+                                                 "loaded page in 15 minutes")
+    later = live.now() + timedelta(minutes=20)
+    live.now = lambda: later
+    assert _run(live, browser)["failed"] == 1
+    assert "put on your 'send by hand' list" in _msg(live, fid)["blocked_reason"]
+    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "ray"
+
+
+def test_a_choice_their_script_insists_on_is_answered(live, site, browser):
+    fid = add_firm(live, site, "gfgroup.html")                                     # berkleys.co.uk (Gravity)
+    assert _run(live, browser)["sent"] == 1
+    assert _posted()["pref"] == "email"
+    assert {"label": "Preferred method of contact", "as": "closest option"} in \
+        _event(live, "form_sent", fid)["auto_answered"]
+
+
+def test_an_email_box_that_shows_up_late_gets_our_email(live, site, browser):
+    add_firm(live, site, "lateemail.html")                                         # agrichards / ajfire
+    assert _run(live, browser)["sent"] == 1
+    p = _posted()
+    assert p["email"] == "sales@constfix.co.uk" and p["fullname"] == "Ray Tsatiashvili"
+
+
+def test_a_message_box_their_script_redraws_still_gets_our_message(live, site, browser):
+    add_firm(live, site, "redraw.html")                                            # platform.life / aohomelettings
+    assert _run(live, browser)["sent"] == 1
+    assert _posted()["message"].startswith("Hello") and "If you'd rather not hear from us" in _posted()["message"]

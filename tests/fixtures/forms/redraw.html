@@ -1,0 +1,12 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<form action="/submit" method="post" id="rf">
+  <p><label for="n">Name *</label><input id="n" name="name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="email" required></p>
+  <p id="mrow"><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+</form>
+<script>let done = false;           // their script re-draws the message box once typing starts (React-style)
+document.getElementById('n').addEventListener('input', () => { if (done) return; done = true;
+  const old = document.getElementById('m'), neu = document.createElement('textarea');
+  neu.id = 'm'; neu.name = 'message'; neu.required = true; old.replaceWith(neu); });</script>
+</body></html>

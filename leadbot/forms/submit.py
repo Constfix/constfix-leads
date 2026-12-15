@@ -504,7 +504,22 @@ SET_JS = ("([e, v]) => { const p = e.tagName === 'TEXTAREA' ? HTMLTextAreaElemen
           " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); return e.value === v; }")
 
 
+def _gone(loc) -> bool:
+    """The box we planned for isn't there or isn't showing any more (a script replaced it, a section closed): it is
+    skipped, never typed into blind (live 15 Dec: 'Locator.fill: Timeout' on platform.life, aohomelettings). A
+    required one the site still wants is answered after a fresh look (unblock.fill_empty)."""
+    try:
+        return loc.count() == 0 or not loc.first.is_visible()
+    except Exception:
+        return True
+
+
 def _check(loc) -> None:
+    try:
+        if loc.count() == 0:
+            return
+    except Exception:
+        return
     try:
         loc.scroll_into_view_if_needed(timeout=2000)
     except Exception:
@@ -524,6 +539,8 @@ def _check(loc) -> None:
 
 
 def _type(loc, value: str) -> None:
+    if _gone(loc):
+        return
     try:
         loc.scroll_into_view_if_needed(timeout=2000)
     except Exception:
@@ -552,7 +569,9 @@ def _fill(page, plan: list[dict], values: dict, tick: bool) -> None:
         if st["act"] == "fill":
             _type(loc, st["value"] if st.get("value") is not None else values[st["role"]])
         elif st["act"] == "select":
-            loc.select_option(value=st["value"], force=bool(st.get("hidden")))
+            if loc.count() == 0:
+                continue
+            loc.select_option(value=st["value"], force=bool(st.get("hidden")), timeout=8000)
         elif st["act"] in TICK_ACTS or (st["act"] == "tick" and tick):
             _check(loc)
             continue
@@ -811,7 +830,7 @@ def _next_step(page, form: dict, st: dict) -> tuple[bool, str]:
             page.wait_for_timeout(400)
         if attempt:
             break
-        fixed = U.fill_empty(page, form, st)
+        fixed = U.fill_empty(page, form, st) + U.answer_groups(page, form, st)
         t = U.tick_privacy(page, form, st)
         if t:
             fixed.append(f"ticked '{t}'")
@@ -944,8 +963,12 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
     case = P.http_case(net)
     waf = bool(U.WAF.search(title) or U.WAF.search(after.get("all") or "")) and \
         not U.WAF.search((before.get("texts") or {}).get("all") or "")
-    if (case and case[0] == "stale") or (not case and U.STALE.search(words + " " + new_text)):
-        what = f"HTTP {case[1]}" + (f": {case[2]}" if case and case[2] else "") if case else "'refresh the page'"
+    retry_words = U.TRY_AGAIN.search(before.get("error_words") or "") if not case else None
+    if (case and case[0] == "stale") or (not case and U.STALE.search(words + " " + new_text)) or retry_words:
+        if case:
+            what = f"HTTP {case[1]}" + (f": {case[2]}" if case[2] else "")
+        else:
+            what = f"'{(before.get('error_words') or 'refresh the page')[:60]}'"
         if ctx.db.kv_get(f"form_fresh:{fid}") in ("1", "used"):
             ctx.db.kv_set(f"form_fresh:{fid}", "used")
             to = _reroute(ctx, firm, notes, rotation, f"refused again on a fresh page ({what})", True, url=url, mid=mid)
@@ -954,7 +977,8 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
         ctx.db.kv_set(f"form_fresh:{fid}", "1")
         _retry_at(ctx, fid, 15, f"stale page ({what})")
         _note_blockers(ctx, fid, ["stale_page"], stats)
-        return f"their page had gone stale ({what}) – one more try on a freshly loaded page in 15 minutes"
+        return (f"their form said {what} – one more try on a freshly loaded page in 15 minutes" if retry_words
+                else f"their page had gone stale ({what}) – one more try on a freshly loaded page in 15 minutes")
     if (case and case[0] == "firewall") or waf:
         what = f"HTTP {case[1]}" if case else "a block page"
         to = _reroute(ctx, firm, notes, rotation, f"their firewall turned the form away ({what})", True, url=url,
@@ -1069,7 +1093,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                          signup=bool(notes.get("signup_form")),
                          identity={"name": values["name"], "first_name": values["first_name"],
                                    "last_name": values["last_name"], "email": values["email"], "phone": values["phone"],
-                                   "company": values["company"]},
+                                   "company": values["company"], "message": values["message"],
+                                   "subject": values["subject"]},
                          nudge_fields=[st["i"] for st in plan if st["act"] in ("fill", "select")],
                          phone_fields=[st["i"] for st in plan if st["act"] == "fill" and st.get("role") == "phone"])
             plan_all = list(plan)

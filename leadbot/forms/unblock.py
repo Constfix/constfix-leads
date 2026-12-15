@@ -91,6 +91,8 @@ UNTICKED_JS = r"""
 (formIndex) => {
   const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+  for (const c of f.querySelectorAll('input[type=checkbox]'))
+    if (!c.getAttribute('data-lb')) c.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
   return Array.from(f.querySelectorAll('input[type=checkbox]')).filter(c => !c.checked && c.getAttribute('data-lb'))
     .map(c => ({i: c.getAttribute('data-lb'),
                 label: (txt(c.labels && c.labels[0]) || txt(c.closest('label')) || txt(c.parentElement) || c.name || '').slice(0, 200)}));
@@ -107,6 +109,7 @@ EMPTY_JS = r"""
     if (/^(hidden|submit|button|image|reset|checkbox|radio|file|search)$/i.test(el.type || '') || !vis(el)) continue;
     if ((el.value || '').trim()) continue;
     const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
+    if (!el.getAttribute('data-lb')) el.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
     const lab = ((el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute('aria-label') ||
                  el.placeholder || el.name || '').replace(/\s+/g, ' ').replace(/\*/g, '').trim().slice(0, 30);
     if (lab && !/search/i.test(lab))
@@ -139,6 +142,11 @@ MAIL_BROKEN = re.compile(
     r"mail(?:er)?\s+(?:server\s+|function\s+)?(?:error|failure|failed)|(?:failed|unable)\s+to\s+send\s+(?:the\s+)?(?:e-?mail|mail)|"
     r"(?:e-?mail|contact)\s+us\s+(?:directly\s+)?(?:at|on|via)\s+\S*@|please\s+e-?mail\s+(?:us\s+)?(?:directly\s+)?(?:at\s+|on\s+)?\S*@",
     re.I)
+# a bare 'ERROR - TRY AGAIN' / 'Something went wrong, please try again' with no box named (live 15 Dec, apexairspace):
+# a fresh page and one more try; the same answer again -> Ray's 'send by hand' list
+TRY_AGAIN = re.compile(r"^\W*(?:error\W*)?(?:-\W*)?(?:please\s+)?try\s+again\W*$|something\s+went\s+wrong|"
+                       r"an?\s+(?:unexpected\s+)?error\s+(?:has\s+)?occurred|(?:could\s*n[o']t|unable\s+to)\s+(?:submit|send)"
+                       r"\s+(?:the\s+|your\s+)?(?:form|message|enquiry)\W*(?:please\s+)?try\s+again", re.I)
 # an expired page: 'Please refresh the page and try again' (live 15 Dec), expired nonce / session / token
 STALE = re.compile(r"refresh\s+(?:the|this)\s+page|reload\s+(?:the|this)\s+page|page\s+(?:has\s+)?expired|"
                    r"session\s+(?:has\s+)?(?:expired|timed\s+out)|(?:invalid|expired)\s+(?:security\s+)?(?:token|nonce|key)|"
@@ -366,7 +374,8 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
         role = _role({"type": b.get("type") or "text", "label": b["label"], "name": b.get("name") or "", "id": "",
                       "ph": "", "ac": ""})
         loc = page.frames[form["frame"]].locator(f'[data-lb="{b["i"]}"]')
-        if role in ("email", "phone", "website", "name", "first_name", "last_name", "company") and b.get("tag") != "select":
+        if role in ("email", "phone", "website", "name", "first_name", "last_name", "company", "message", "subject") \
+                and b.get("tag") != "select":
             v = {"website": "https://constfix.co.uk" if b.get("type") == "url" else "constfix.co.uk"}.get(role) or ours.get(role)
             if role == "name" and re.search(r"full\s*name", key) and ours.get("last_name"):
                 v = f"{ours.get('first_name') or ours.get('name')} {ours['last_name']}"
@@ -393,6 +402,82 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
         out.append(b["label"])
         st.setdefault("auto", []).append({"label": b["label"][:40], "as": A.describe(
             "who" if b.get("tag") == "select" else (A.text_kind(key) or "other"))})
+    return out
+
+
+GROUPS_JS = r"""
+(formIndex) => {
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+  const ERR = /(?:^|\s)(?:gfield_error|has-error|wpforms-has-error|is-invalid|frm_blank_field|elementor-error|error|invalid)(?:\s|$)/i;
+  const by = {};
+  for (const el of f.querySelectorAll('input[type=radio], input[type=checkbox]')) {
+    if (!el.name) continue;
+    (by[el.name] = by[el.name] || []).push(el);
+  }
+  const out = [];
+  for (const [name, els] of Object.entries(by)) {
+    if (els.some(e => e.checked)) continue;
+    const box = els[0].closest('fieldset, .gfield, .wpforms-field, .form-group, [role=radiogroup], .frm_form_field, ' +
+                                '.elementor-field-group, .nf-field-container, .ff-el-group') || els[0].parentElement;
+    const lg = box && box.querySelector('legend, .gfield_label, .wpforms-field-label, label.frm_primary_label, ' +
+                                        '.elementor-field-label, .nf-field-label, .ff-el-input--label');
+    const cls = box && typeof box.className === 'string' ? box.className : '';
+    const flagged = ERR.test(cls) || els.some(e => e.getAttribute('aria-invalid') === 'true') ||
+                    !!(box && box.querySelector('.validation_message, .wpforms-error, .frm_error, .elementor-message-danger'));
+    const req = els.some(e => e.required || e.getAttribute('aria-required') === 'true') || /required/i.test(cls);
+    if (!flagged && !req) continue;
+    els.forEach(e => { if (!e.getAttribute('data-lb')) e.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1)); });
+    out.push({name, label: (lg ? txt(lg) : txt(box)).slice(0, 120), type: els[0].type, flagged,
+              options: els.map(e => ({v: e.getAttribute('data-lb'),
+                                      t: (txt(e.labels && e.labels[0]) || txt(e.closest('label')) || e.value || '').slice(0, 80)}))});
+  }
+  return out.slice(0, 6);
+}
+"""
+
+
+def answer_groups(page, form: dict, st: dict, words: str = "") -> list[str]:
+    """A required radio / check-box group nothing answered (Gravity's 'There was a problem with your submission...
+    Preferred method of contact', live 15 Dec): the closest option by the same rules as everywhere (contact method ->
+    Email, who-are-you -> Other / Supplier...). Never a marketing or declaration box; consent boxes are tick_privacy's.
+    -> the group labels answered."""
+    from . import answers as A
+    from .inspect import KIND_PREF, _kind, _pick_option, tick_kind
+    try:
+        groups = page.frames[form["frame"]].evaluate(GROUPS_JS, form["index"]) or []
+    except Exception:
+        return []
+    done = st.setdefault("groups_answered", [])
+    out = []
+    for g in groups:
+        if g["name"] in done:
+            continue
+        if g["type"] == "checkbox" and len(g["options"]) < 2:
+            continue                                   # a lone tick box is never a 'choice' (consent rules decide)
+        opts = [o for o in g["options"] if o["t"] and tick_kind(o["t"]) not in ("marketing", "declaration")]
+        if g["type"] == "checkbox" and all(tick_kind(o["t"]) in ("privacy", "consent") for o in opts):
+            continue                                   # consent boxes: tick_privacy decides
+        opts = [o for o in opts if tick_kind(o["t"]) == "other"]
+        if not opts:
+            continue
+        key = f"{g['label']} {g['name']}".lower()
+        kind = _kind(key)
+        pick = _pick_option(opts, KIND_PREF[kind]) if kind in KIND_PREF else None
+        if pick is None:
+            pick, _how = A.choose(opts, key, kind)
+        if pick is None:
+            continue
+        loc = page.frames[form["frame"]].locator(f'[data-lb="{pick}"]')
+        try:
+            ok = loc.evaluate("e => { if (!e.checked) { const l = (e.labels && e.labels[0]) || e.closest('label');"
+                              " if (l) l.click(); if (!e.checked) e.click(); } return e.checked; }")
+        except Exception:
+            ok = False
+        if ok:
+            done.append(g["name"])
+            out.append(g["label"][:40] or g["name"])
+            st.setdefault("auto", []).append({"label": (g["label"] or g["name"])[:40], "as": "closest option"})
     return out
 
 
@@ -441,7 +526,7 @@ def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple
         page.wait_for_timeout(300)
         if ready():
             return True, "", fixes
-    filled = fill_empty(page, form, st)
+    filled = fill_empty(page, form, st) + answer_groups(page, form, st)
     if filled:
         fixes.append("answered: " + ", ".join(filled[:4]))
         page.wait_for_timeout(300)
@@ -477,6 +562,7 @@ def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
         if t:
             return f"ticked '{t}'"
     filled = fill_empty(page, form, st)       # e.g. 'All fields are required': answer the boxes we left empty
+    filled += answer_groups(page, form, st, error_words)
     if filled:
         return "answered: " + ", ".join(filled[:4])
     return None
