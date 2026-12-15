@@ -1,6 +1,6 @@
 """Supplier portals (agent 10): monthly check + 'register here' tasks for Ray, best first, never repeated, never
 signs up by itself."""
-from datetime import datetime
+from datetime import date, datetime
 
 import httpx
 import pytest
@@ -118,3 +118,32 @@ def test_queue_items_point_to_the_sheet(pctx):
     pctx.now = lambda: datetime(2027, 1, 13, 7, 20, tzinfo=UK)
     portals.run_monthly(pctx)
     assert "/sheet find_a_tender_cdp" in pctx.db.one("SELECT detail FROM ray_queue WHERE id=?", (row["id"],))["detail"]
+
+
+def test_expiry_watch_reminders_once_each(pctx):
+    pctx.now = lambda: datetime(2026, 12, 15, 8, 10, tzinfo=UK)
+    assert portals.expiry_watch(pctx) == []                                     # nothing due yet
+    pctx.now = lambda: datetime(2027, 1, 31, 8, 10, tzinfo=UK)                  # CHAS + SafeContractor: 60 days
+    sent = portals.expiry_watch(pctx)
+    assert len(sent) == 2 and all("expires in 60 days (Thu 1 Apr 2027)" in s for s in sent)
+    assert "CHAS accreditation (CHAS-29025871)" in sent[0] and "SafeContractor certificate (UP0952)" in sent[1]
+    assert portals.expiry_watch(pctx) == []                                     # once only
+    pctx.now = lambda: datetime(2027, 3, 20, 8, 10, tzinfo=UK)                  # bot was off at 30 days: one catch-up
+    sent = portals.expiry_watch(pctx)
+    assert len(sent) == 2 and "expires in 12 days" in sent[0]
+    pctx.now = lambda: datetime(2027, 3, 25, 8, 10, tzinfo=UK)
+    assert len(portals.expiry_watch(pctx)) == 2                                # the 7-day step
+    pctx.now = lambda: datetime(2027, 3, 26, 8, 10, tzinfo=UK)
+    assert portals.expiry_watch(pctx) == []
+    pctx.now = lambda: datetime(2027, 4, 2, 8, 10, tzinfo=UK)
+    sent = portals.expiry_watch(pctx)
+    assert len(sent) == 2 and "EXPIRED on Thu 1 Apr 2027" in sent[0]
+    assert portals.expiry_watch(pctx) == []
+    pctx.now = lambda: datetime(2027, 5, 5, 8, 10, tzinfo=UK)                  # public liability to 4 Jul 2027
+    sent = portals.expiry_watch(pctx)
+    assert any("Public liability insurance (£5m, Zurich) expires in 60 days" in s for s in sent)
+    # Ray renewed CHAS: the new date takes over, reminders restart for it, and the sheet shows it
+    assert portals.set_expiry(pctx, "chas", date(2028, 4, 1)) and not portals.set_expiry(pctx, "nope", date(2028, 1, 1))
+    assert not any("CHAS" in s for s in portals.expiry_watch(pctx))
+    assert "CHAS-29025871, valid to 01/04/2028" in portals.registration_sheet(pctx)
+    assert pctx.notifier.sent[-1][0].startswith("📄")

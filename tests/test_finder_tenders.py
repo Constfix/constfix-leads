@@ -258,3 +258,24 @@ def test_voids_disrepair_damp_and_mould_are_watched():
                               "additionalClassifications": [], "documents": []}}
     info = tenders.judge(rel, "2026-12-15")
     assert info and "Work: damp & mould" in info["detail"]
+
+
+def test_sweep_is_read_only_unless_queue(tctx, capsys):
+    setup(tctx, [load("cf_page1.json"), load("cf_page2.json")], load("fts_page1.json"))
+    before = (tctx.db.kv_get("tenders_since"), tctx.db.scalar("SELECT COUNT(*) FROM events"),
+              tctx.db.scalar("SELECT COUNT(*) FROM ray_queue"), tctx.db.scalar("SELECT COUNT(*) FROM kv"))
+    rows = tenders.sweep(tctx, days=30, top=15)
+    assert [r["buyer"] for r in rows] == ["Wandle Housing Association Limited", "London Borough of Hackney",
+                                         "Procurement for Housing", "Kent Housing Group", "Islington Council"]
+    assert rows[-1]["blockers"] and rows[1]["url"].startswith("https://www.contractsfinder.service.gov.uk/Notice/")
+    assert (tctx.db.kv_get("tenders_since"), tctx.db.scalar("SELECT COUNT(*) FROM events"),
+            tctx.db.scalar("SELECT COUNT(*) FROM ray_queue"), tctx.db.scalar("SELECT COUNT(*) FROM kv")) == before
+    text = tenders.format_sweep(rows, date(2026, 12, 15))
+    assert text.splitlines()[0] == "Top 5 open opportunities (no blockers first):"
+    assert "BLOCKED: needs £2m professional indemnity (we have £100k)" in text and "about £250k" in text
+    assert len(tenders.sweep(tctx, top=2)) == 2
+    queued = tenders.sweep(tctx, queue=True)
+    assert all(r["queued"] for r in queued)
+    assert tctx.db.scalar("SELECT COUNT(*) FROM ray_queue WHERE kind='tender'") == 5
+    assert not any(r["queued"] for r in tenders.sweep(tctx, queue=True))         # never twice
+    assert tenders.format_sweep([], date(2026, 12, 15)).startswith("No open opportunities")

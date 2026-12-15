@@ -8,6 +8,25 @@ applications or accepting terms").
 ConstFix facts used (docs/MEMORY.md): CHAS (CHAS-29025871) and SafeContractor (UP0952), both SSIP and valid to
 01/04/2027; public liability £5m, employers' liability £10m, PI £100k; London + about an hour around it.
 
+## First 5 things Ray should register for this week (in this order)
+
+Times are estimates for a first registration; all five are free. Use the bot's copy-ready sheet for each (send
+`/sheet <key>` in Telegram). Bank details, VAT number, UTR and passwords you type yourself.
+
+| # | What | Why first | Time | Cost | `/sheet` key |
+|---|---|---|---|---|---|
+| 1 | **Find a Tender supplier registration (PPON)**: https://www.find-tender.service.gov.uk/ | Required since 1 Apr 2026 for public contracts of £30k+ inc VAT; every portal below may ask for the PPON | 20–30 min (GOV.UK One Login, then company details) | Free | `find_a_tender_cdp` |
+| 2 | **London Tenders Portal (ProContract)**: https://procontract.due-north.com/register | One registration covers ~23 London boroughs; boroughs invite quotes under £100k from registered suppliers. Tick the CPV codes on the sheet for alerts | 20–30 min | Free | `london_tenders_portal` |
+| 3 | **Southern Housing (MyTenders)**: https://southernhousing.mytenders.co.uk/ | London repairs & voids DPS you can join any time; CHAS meets their SSIP rule, our £5m PL and £10m EL meet theirs | 15–20 min to register; DPS questionnaire 1–2 h when invited | Free | `southern_housing_mytenders` |
+| 4 | **L&Q supplier portal (In-Tend)**: https://in-tendhost.co.uk/lqsupplychainmanagement/aspx/Home | L&Q's disrepair and reactive repairs DPSs take new suppliers | 15–20 min | Free | `lq_supplier_portal` |
+| 5 | **CCS Housing Maintenance & Repair DPS (RM6241)**: https://supplierregistration.cabinetoffice.gov.uk/dps/RM6241 | National marketplace for reactive/planned repairs and voids, open until Feb 2029; buyers shortlist from it without a full tender | 2–3 h (read the bid pack, then the online questionnaire) | Free | `ccs_rm6241` |
+
+Next week: Delta eSourcing (Peabody, Newham), Procurement for Housing's repairs DPS, LHC's repairs DPS and the AXIS
+subcontractor portal.
+
+Before any of these: CHAS and SafeContractor are valid to 01/04/2027 and public liability to 04/07/2027. The bot
+sends a Telegram reminder 60, 30 and 7 days before each expires.
+
 ## Top 20 worth Ray's time (best first)
 
 | # | Portal / DPS | Cost | Who buys through it | Why it's worth it |
@@ -122,3 +141,11 @@ higher.
 - PfH's new DPS page doesn't say whether applications are open right now; the task asks Ray to check on the PfH
   page.
 - Nothing here costs money unless Ray chooses a paid accreditation (19, 20).
+
+## Server commands
+
+- One-off tender sweep (read-only): `docker compose exec -T leadbot python -m leadbot.finder.tender_sweep --days 30 --top 15`.
+  Add `--queue` to also put the results in Ray's Telegram queue (never twice).
+- Expiry watch: `portals.expiry_watch(ctx)` runs daily. It sends a reminder 60, 30 and 7 days before, and once when
+  a document has expired. If the bot was off, it sends only the most urgent missed reminder. After a renewal, store
+  the new date with `portals.set_expiry(ctx, "chas" | "safecontractor" | "public_liability", date)`.

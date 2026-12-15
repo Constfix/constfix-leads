@@ -82,15 +82,17 @@ BUYER_TYPES = [
 ]
 
 
-def _ocds(ctx, url: str, params: dict | None, source: str) -> list[dict]:
+def _ocds(ctx, url: str, params: dict | None, source: str, max_pages: int = MAX_PAGES,
+          log: bool = True) -> list[dict]:
     releases: list[dict] = []
     retried = False
     pages = 0
-    while pages < MAX_PAGES:
+    while pages < max_pages:
         try:
             r = ctx.fetcher.client.get(url, params=params)
         except httpx.HTTPError as e:
-            ctx.db.log_event("source_error", source=source, data={"error": type(e).__name__})
+            if log:
+                ctx.db.log_event("source_error", source=source, data={"error": type(e).__name__})
             break
         if r.status_code in (429, 503) and not retried:     # FTS: wait Retry-After once if it's short
             wait = r.headers.get("Retry-After", "")
@@ -99,7 +101,8 @@ def _ocds(ctx, url: str, params: dict | None, source: str) -> list[dict]:
                 _sleep(int(wait))
                 continue
         if r.status_code != 200:     # CF: 403 = rate limited (wait 5 min); FTS: 429/503 + Retry-After. Stop.
-            ctx.db.log_event("source_error", source=source, data={"status": r.status_code})
+            if log:
+                ctx.db.log_event("source_error", source=source, data={"status": r.status_code})
             break
         pages += 1
         data = r.json()
@@ -579,3 +582,48 @@ def weekly_digest(ctx, top: int = 5) -> str:
         flag = " ⚠️ " + meta["blockers"][0] if blocked else ""
         lines.append(f"   • {r['title'][:70]} – {when}{flag}")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- one-off sweep (Ray / coordinator, on the server)
+def sweep(ctx, days: int = 30, top: int = 15, queue: bool = False, max_pages: int = 40) -> list[dict]:
+    """Read-only look at the last `days` of Contracts Finder + Find a Tender with the same rules as the daily job.
+    Returns the top open opportunities (no blockers first). Writes nothing unless queue=True, which queues them for
+    Ray exactly like the daily job (never twice)."""
+    now = ctx.now()
+    since = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
+    today = now.date().isoformat()
+    holidays = bank_holidays(ctx, refresh=False)          # cached copy + built-in list: no writes
+    found: dict[str, dict] = {}
+    for source, url, params, link in (
+        ("contracts_finder", CF_URL, {"publishedFrom": since, "stages": "tender", "limit": 100}, _cf_link),
+        ("find_a_tender", FTS_URL, {"updatedFrom": since, "stages": "tender", "limit": 100}, _fts_link),
+    ):
+        for rel in _ocds(ctx, url, params, source, max_pages=max_pages, log=queue):
+            info = judge(rel, today, holidays)
+            if not info:
+                continue
+            prev = found.get(info["key"])
+            if prev is None or info["score"] > prev["score"]:
+                found[info["key"]] = {**info, "url": link(rel), "source": source,
+                                      "value": _value(rel.get("tender") or {})}
+    ranked = sorted(found.values(), key=lambda x: (bool(x["blockers"]), -x["score"], x["end"] or "9999"))[:top]
+    if queue:
+        label = {"contracts_finder": "Contracts Finder", "find_a_tender": "Find a Tender"}
+        for x in ranked:
+            meta = {"end": x["end"], "score": x["score"], "blockers": x["blockers"], "buyer": x["buyer"]}
+            x["queued"] = _queue(ctx, x["title"], f"{x['detail']} [{label[x['source']]}]", x["url"], x["key"], meta)
+    return ranked
+
+
+def format_sweep(rows: list[dict], today: date) -> str:
+    if not rows:
+        return "No open opportunities matched (London repairs/maintenance, 5+ working days left)."
+    out = [f"Top {len(rows)} open opportunities (no blockers first):"]
+    for i, x in enumerate(rows, 1):
+        end = date.fromisoformat(x["end"]) if x["end"] else None
+        when = f"closes {nice_date(end)} ({x['left']} working days)" if end else "no deadline stated"
+        flag = ("BLOCKED: " + "; ".join(x["blockers"])) if x["blockers"] else "no blockers"
+        out.append(f"{i:2}. [{x['score']:>2}] {x['title'][:90]}\n    {money(x.get('value'))} · {when} · {flag}"
+                   f"\n    {x['url'] or '(no link)'}" + ("  → queued" if x.get("queued") else ""))
+    return "\n".join(out)
+
