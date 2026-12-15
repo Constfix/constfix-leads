@@ -1,0 +1,32 @@
+== diag 20261215-2100-tryagain at 2026-12-15T20:50:56Z (server time UTC) ==
+
+$ sql: SELECT m.id, m.created_at, f.domain, f.form_url, substr(COALESCE(m.blocked_reason,''),1,120) why, substr(COALESCE(m.proof_net,''),1,600) net, m.full_shot_path FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= datetime('now','-3 hours') AND m.status IN ('failed','blocked') ORDER BY m.id DESC LIMIT 15
+id	created_at	domain	form_url	why	net	full_shot_path
+220	2026-12-15 20:48:40	redbridgefire.com	https://redbridgefire.com/contact/	body: never 'Home Counties'		None
+218	2026-12-15 20:46:13	apexairspace.co.uk	https://www.apexairspace.co.uk/contact	error or validation message: 'ERROR - TRY AGAIN'		/data/screenshots/forms/2026-12-15/2790-apexairspace.co.uk-after.png
+211	2026-12-15 20:21:41	platform.life	https://platform.life/contact	not sent: TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+   		None
+207	2026-12-15 19:59:01	countyestatepubs.co.uk	https://countyestatepubs.co.uk/contact.html	error or validation message: 'Server Error 500 - Internal server error. There is a problem w'	the site's server refused it (HTTP 500)	/data/screenshots/forms/2026-12-15/2688-countyestatepubs.co.uk-after.png
+205	2026-12-15 19:57:36	agrichards.co.uk	https://agrichards.co.uk/contact/	error or validation message: 'This field is required.'; left empty: Email		/data/screenshots/forms/2026-12-15/2681-agrichards.co.uk-after.png
+203	2026-12-15 19:55:14	dinglis.com	http://dinglis.com/contact_us.php?CR=7	the site's server refused it (HTTP 500)	the site's server refused it (HTTP 500)	/data/screenshots/forms/2026-12-15/2671-dinglis.com-after.png
+201	2026-12-15 19:54:08	aohomelettings.co.uk	https://aohomelettings.co.uk/contact	not sent: TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+   		None
+196	2026-12-15 19:20:17	propertygiftag.co.uk	https://propertygiftag.co.uk/contact/	no confirmation and the form is unchanged (the Send button went grey and stayed grey)		/data/screenshots/forms/2026-12-15/2587-propertygiftag.co.uk-after.png
+190	2026-12-15 19:09:05	reworkslondon.com	https://reworkslondon.com/contact/	not sent: Error: Locator.check: Element is outside of the viewport
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+		None
+187	2026-12-15 19:05:53	ajfire.co.uk	https://www.ajfire.co.uk/contact	browser validation stopped the form: Full Name* ('Please fill out this field.'), Email* ('Please fill out this field.');		/data/screenshots/forms/2026-12-15/2481-ajfire.co.uk-after.png
+184	2026-12-15 19:03:25	strongbridge.uk	https://strongbridge.uk/	error or validation message: 'Please refresh the page and try again. SUBMIT'	the site took the form (HTTP 200)	/data/screenshots/forms/2026-12-15/2546-strongbridge.uk-after.png
+183	2026-12-15 19:02:02	nestlet.co.uk	https://nestlet.co.uk/contact/	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	/data/screenshots/forms/2026-12-15/2544-nestlet.co.uk-after.png
+182	2026-12-15 19:01:40	berkleys.co.uk	https://berkleys.co.uk/contact/	error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer	the page took the form (HTTP 200)	/data/screenshots/forms/2026-12-15/2540-berkleys.co.uk-after.png
+178	2026-12-15 18:58:42	keyriseproperty.co.uk	https://keyriseproperty.co.uk/	multi-step form: never reached a message box		None
+176	2026-12-15 18:57:48	essentialvoids.com	https://essentialvoids.com/contacts/	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)		None
+(15 row(s))
+
+$ sql: SELECT type, created_at, substr(data,1,700) FROM events WHERE type IN ('form_failed','form_error','form_sent') AND ts >= datetime('now','-1 hours') ORDER BY id DESC LIMIT 6
+(error: OperationalError: no such column: created_at)
