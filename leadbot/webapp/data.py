@@ -544,33 +544,176 @@ SECTIONS = {"today": today, "forms_by_day": forms_by_day, "spam": spam_check, "d
 
 
 def messages(c, limits, now: datetime, dry_run: bool) -> dict:
-    """Which form wording gets replies: per variant, sent -> real replies -> interested/approved ('too early' < 30)."""
+    """Which wording gets replies: per variant, sent -> real replies -> interested/approved ('too early' < 30).
+    Contact forms and first emails are separate groups (forms use messages.variant, emails messages.body_variant)."""
     from ..outreach_mail.writer import (MIN_SENDS_PER_FORM_VARIANT, VARIANT_NAMES, variant_groups, variant_stats)
-    st = variant_stats(lambda sql, p: c.execute(sql, p).fetchall(), dry_run)
+    q = lambda sql, p: c.execute(sql, p).fetchall()  # noqa: E731
+    st = {"form": variant_stats(q, dry_run)}
+    try:
+        st["email"] = variant_stats(q, dry_run, channel="email")
+    except sqlite3.OperationalError:            # database from before the body_variant column
+        st["email"] = {}
     try:
         row = c.execute("SELECT value FROM tunables WHERE key='all'").fetchone()
-        weights = (json.loads(row[0]).get("forms", {}) or {}).get("variant_weights", {}) if row else {}
-    except (sqlite3.Error, ValueError, AttributeError):
-        weights = {}
-    groups = {"approved_contractor": "Approved contractor (block managers, agents)",
-              "two_way_referrals": "Referrals (fire, surveyors, H&S)", "reinstatement": "Claims (loss adjusters)",
-              "white_label_install_support": "Back-up (installers)", "rotation": "2-week rotation"}
+        tun = json.loads(row[0]) if row else {}
+    except (sqlite3.Error, ValueError):
+        tun = {}
+    weights = {"form": ((tun.get("forms") or {}).get("variant_weights") or {}),
+               "email": ((tun.get("email") or {}).get("body_variant_weights") or {})}
+    names = {"approved_contractor": "Approved contractor (block managers, agents)",
+             "two_way_referrals": "Referrals (fire, surveyors, H&S)", "reinstatement": "Claims (loss adjusters)",
+             "white_label_install_support": "Back-up (installers)"}
     out = []
     for g, labels in variant_groups().items():
+        ch = "email" if g.startswith("email:") else "form"
+        angle = g.split(":", 1)[1] if ":" in g else g
+        title = "Forms · 2-week rotation" if g == "rotation" else \
+            f"{'Emails' if ch == 'email' else 'Forms'} · {names.get(angle, angle)}"
         rows = []
         for v in labels:
-            x = st.get(v, {"sent": 0, "replied": 0, "positive": 0, "stops": 0})
+            x = st[ch].get(v, {"sent": 0, "replied": 0, "positive": 0, "stops": 0})
             rows.append({"variant": v, "name": VARIANT_NAMES.get(v, v), "sent": x["sent"], "replied": x["replied"],
                          "positive": x["positive"], "stops": x["stops"], "reply_rate": _pct(x["replied"], x["sent"]),
                          "positive_rate": _pct(x["positive"], x["sent"]),
                          "too_early": x["sent"] < MIN_SENDS_PER_FORM_VARIANT,
-                         "favoured": float(weights.get(v, 1.0)) > 1.0})
+                         "favoured": float(weights[ch].get(v, 1.0)) > 1.0})
         if any(r["sent"] for r in rows):
-            out.append({"group": groups.get(g, g), "variants": rows})
+            out.append({"group": title, "channel": ch, "variants": rows})
     return {"groups": out, "min_sends": MIN_SENDS_PER_FORM_VARIANT}
 
 
 SECTIONS["messages"] = messages
+
+
+# ------------------------------------------------------------------ today, hour by hour
+def timeline(c, limits, now: datetime, dry_run: bool) -> dict:
+    """Forms (and emails) per UK hour today vs the pace needed for the forms target by the end of the window."""
+    target = int(_lim(limits, "forms", "start_per_day", default=250))
+    sh, sm = _hm(_lim(limits, "send_window", "start", default="08:00"), "08:00")
+    eh, em = _hm(_lim(limits, "send_window", "end", default="17:30"), "17:30")
+    start = now.replace(hour=sh, minute=sm, second=0, microsecond=0)
+    end = now.replace(hour=eh, minute=em, second=0, microsecond=0)
+    span_h = max(0.5, (end - start).total_seconds() / 3600)
+    a, b = day_bounds(now.date())
+    hours = {h: {"forms": 0, "emails": 0} for h in range(sh, eh + (1 if em else 0))}
+    form_ok = ("m.status='dry_run'" if dry_run else
+               f"(m.status='sent' OR {UNCONFIRMED_SQL})")
+    col = "m.created_at" if dry_run else "m.sent_at"
+    for r in c.execute(f"SELECT m.channel, {col} AS t FROM messages m WHERE {col}>=? AND {col}<? AND "
+                       f"((m.channel='form' AND {form_ok}) OR (m.channel='email' AND m.status=? AND "
+                       f"m.kind IN ('first','followup','rotation','prospect')))",
+                       (a, b, "dry_run" if dry_run else "sent")):
+        try:
+            h = datetime.strptime(r["t"][:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).astimezone(UK).hour
+        except (TypeError, ValueError):
+            continue
+        slot = hours.setdefault(h, {"forms": 0, "emails": 0})
+        slot["forms" if r["channel"] == "form" else "emails"] += 1
+    done = sum(v["forms"] for v in hours.values())
+    frac = min(1.0, max(0.0, (now - start).total_seconds() / (end - start).total_seconds())) \
+        if end > start and now.weekday() in (_lim(limits, "send_window", "days", default=[0, 1, 2, 3, 4]) or []) else 0.0
+    expected = int(round(target * frac))
+    return {"hours": [{"h": f"{h:02d}", **v, "now": h == now.hour} for h, v in sorted(hours.items())],
+            "need_per_hour": round(target / span_h, 1), "target": target, "done": done,
+            "expected_now": expected, "ahead": done - expected, "emails": sum(v["emails"] for v in hours.values())}
+
+
+SECTIONS["timeline"] = timeline
+
+
+# ------------------------------------------------------------------ find a firm (read-only search)
+GREY_REPLIES = ("autoack", "newsletter", "ooo", "bounce")
+
+
+def _like(q: str) -> str:
+    return "%" + re.sub(r"([\\%_])", r"\\\1", q.lower()) + "%"
+
+
+def find_firms(c, limits, now: datetime, dry_run: bool, q: str, data_dir: Path | None = None,
+               limit: int = 20) -> list[dict]:
+    """Firms whose name or web address contains q (parameterised LIKE, max 20), with everything the bot did."""
+    from ..outreach_mail.writer import VARIANT_NAMES
+    q = " ".join((q or "").split())[:60]
+    if len(q) < 2:
+        return []
+    pat = _like(q)
+    firms = c.execute(
+        "SELECT * FROM firms WHERE lower(name) LIKE ? ESCAPE '\\' OR lower(COALESCE(domain,'')) LIKE ? ESCAPE '\\' "
+        "OR lower(COALESCE(website,'')) LIKE ? ESCAPE '\\' "
+        "ORDER BY (status IN ('contacted','replied','approved')) DESC, updated_at DESC, id DESC LIMIT ?",
+        (pat, pat, pat, max(1, min(int(limit), 20)))).fetchall()
+    rot = int(_lim(limits, "forms", "rotation_days", default=14))
+    out = []
+    for f in firms:
+        try:
+            notes = json.loads(f["form_notes"] or "{}")
+        except ValueError:
+            notes = {}
+        if not f["form_url"]:
+            captcha = "no form found"
+        elif notes.get("captcha"):
+            captcha = "CAPTCHA (" + (", ".join((notes.get("captcha_signals") or [])[:3]) or "detected") + ")"
+        elif "captcha" in notes:
+            captcha = "no CAPTCHA"
+        else:
+            captcha = "not checked yet"
+        flags = [k.replace("_", " ") for k in ("tickbox", "no_solicitation", "resident_repair_form", "careers")
+                 if notes.get(k)]
+        msgs = []
+        bv = "body_variant" if "body_variant" in _cols(c, "messages") else "NULL AS body_variant"
+        for m in c.execute(f"SELECT id, channel, kind, status, blocked_reason, variant, {bv}, subject, body, "
+                           "screenshot_path, COALESCE(sent_at, created_at) t FROM messages WHERE firm_id=? "
+                           "ORDER BY id DESC LIMIT 10", (f["id"],)):
+            label = m["body_variant"] or (m["variant"] if m["channel"] == "form" else None)
+            msgs.append({"id": m["id"], "when": uk_time(m["t"]), "channel": m["channel"], "kind": m["kind"],
+                         "state": _form_state(m["status"], m["blocked_reason"]) if m["channel"] == "form"
+                         else m["status"], "why": (m["blocked_reason"] or "")[:160] if m["status"] in
+                         ("blocked", "failed") else "", "wording": VARIANT_NAMES.get(label, label or ""),
+                         "subject": m["subject"] or "", "text": (m["body"] or "")[:1500],
+                         "proof": _shot_ok(m["screenshot_path"], data_dir) if m["channel"] == "form" else False})
+        hist = [{"when": r["contacted_on"], "channel": r["channel"] or "", "what": (r["source"] or "").split(":")[-1]
+                 .replace("_", " ")} for r in c.execute(
+            "SELECT contacted_on, channel, source FROM contact_history WHERE domain=? ORDER BY contacted_on DESC "
+            "LIMIT 10", (f["domain"] or "-",))]
+        reps = [{"when": uk_time(r["received_at"]), "type": CAT_LABEL.get(r["category"], r["category"] or "Reply"),
+                 "auto": (r["category"] or "") in GREY_REPLIES,
+                 "text": " ".join((r["snippet"] or r["subject"] or "").split())[:300]}
+                for r in c.execute("SELECT category, snippet, subject, received_at FROM replies WHERE firm_id=? "
+                                   "ORDER BY id DESC LIMIT 10", (f["id"],))]
+        sup = [r["reason"] for r in c.execute("SELECT reason FROM suppression WHERE kind='domain' AND value=? LIMIT 3",
+                                              (f["domain"] or "-",))]
+        last = max([x for x in [
+            _scalar(c, "SELECT MAX(substr(sent_at,1,10)) FROM messages WHERE firm_id=? AND channel='form' AND "
+                       "status IN ('sent','failed') AND sent_at IS NOT NULL", (f["id"],), None),
+            _scalar(c, "SELECT MAX(contacted_on) FROM contact_history WHERE domain=? AND channel='form' AND "
+                       "source!='forms_used:worked_not_sent'", (f["domain"] or "-",), None)] if x] or [""])
+        if f["status"] in ("approved", "dnc", "replied", "rejected") or sup:
+            next_rot = {"approved": "never (approved us)", "dnc": "never (do not contact)",
+                        "replied": "stopped (they replied)", "rejected": "never (turned away)"}.get(
+                f["status"], "never (on the do-not-contact list)")
+        elif not f["form_url"]:
+            next_rot = "no form"
+        elif last:
+            nd = date.fromisoformat(last[:10]) + timedelta(days=rot)
+            next_rot = "due now" if nd <= now.date() else nd.strftime("%a %d %b")
+        else:
+            next_rot = "not sent yet"
+        queue = [{"kind": r["kind"], "title": r["title"]} for r in c.execute(
+            "SELECT kind, title FROM ray_queue WHERE firm_id=? AND status='open' LIMIT 5", (f["id"],))]
+        site = f["website"] if (f["website"] or "").startswith(("https://", "http://")) else (
+            f"https://{f['domain']}/" if f["domain"] else "")
+        out.append({"id": f["id"], "name": f["name"], "domain": f["domain"] or "", "site": site,
+                    "status": f["status"], "channel": f["channel"] or "", "segment": f["segment"] or "",
+                    "source": _source(f["source"]), "reject_reason": f["reject_reason"] or "",
+                    "form_url": f["form_url"] if (f["form_url"] or "").startswith(("https://", "http://")) else "",
+                    "captcha": captcha, "form_flags": flags, "fact": f["fact_text"] or "",
+                    "next_rotation": next_rot, "suppressed": sup, "messages": msgs, "history": hist,
+                    "replies": reps, "queue": queue})
+    return out
+
+
+def _cols(c, table: str) -> set:
+    return {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
 WITH_DIR = {"forms": forms_tab, "health": health}
 
 

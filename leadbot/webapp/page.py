@@ -49,6 +49,10 @@ svg text{fill:var(--hint);font-size:9px}
 .pbtn{border:0;border-radius:8px;padding:5px 9px;background:var(--btn);color:var(--btnt);font-size:12px}
 .sent{background:var(--good)}.unconfirmed{background:var(--warn)}.failed{background:var(--bad)}.dryp{background:#999}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{font-size:12px;min-width:340px}.tw td,.tw th{padding:4px 3px}
+.search{width:100%;padding:10px 12px;font-size:16px;border-radius:10px;border:1px solid rgba(127,127,127,.35);
+background:var(--bg);color:var(--fg);margin:10px 0 2px}
+details{margin:4px 0}summary{cursor:pointer;font-size:13px}pre{white-space:pre-wrap;font:12px/1.4 inherit;margin:6px 0;
+background:var(--bg);padding:8px;border-radius:8px}.grey{opacity:.45}
 #ov{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9;display:none;overflow:auto;padding:12px}
 #ov img{width:100%;border-radius:8px;background:#fff}#ov button{position:sticky;top:0;float:right;margin-bottom:8px}
 </style></head>
@@ -63,9 +67,9 @@ svg text{fill:var(--hint);font-size:9px}
 
 JS = r"""
 const tg = window.Telegram && window.Telegram.WebApp;
-const TABS = [["forms","Forms"],["today","Today"],["quality","Lead quality"],["leads","Leads"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
+const TABS = [["forms","Forms"],["today","Today"],["quality","Lead quality"],["leads","Leads"],["find","Find a firm"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
               ["rotation","Rotation"],["costs","Costs"]];
-let D = null, tab = "forms", win = "7d";
+let D = null, tab = "forms", win = "7d", fq = "", fres = null, ftimer = null;
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const row = (k, v) => `<div class="row"><span>${esc(k)}</span><span>${esc(v)}</span></div>`;
@@ -110,10 +114,70 @@ function formsChart(days) {
   return s + "</svg>";
 }
 
+function timelineCard() {
+  const L = D.timeline; if (!L || L.error || !(L.hours || []).length) return "";
+  const W = 320, H = 90, pad = 18, n = L.hours.length, bw = (W - pad) / n - 3;
+  const max = Math.max(L.need_per_hour * 1.3, ...L.hours.map(h => h.forms), ...L.hours.map(h => h.emails), 5);
+  let s = `<svg viewBox="0 0 ${W} ${H + 14}" width="100%" role="img" aria-label="Forms per hour today">`;
+  L.hours.forEach((h, i) => {
+    const x = pad + i * ((W - pad) / n), hf = H * h.forms / max, he = H * h.emails / max;
+    s += `<rect x="${x}" y="${H - hf}" width="${bw * 0.65}" height="${hf}" rx="2" style="fill:var(--btn)${h.now ? ";opacity:.75" : ""}"><title>${esc(h.h)}:00 ${h.forms} forms</title></rect>`;
+    s += `<rect x="${x + bw * 0.68}" y="${H - he}" width="${bw * 0.3}" height="${he}" rx="1" style="fill:var(--good)"><title>${esc(h.h)}:00 ${h.emails} emails</title></rect>`;
+    s += `<text x="${x + bw / 2}" y="${H + 11}" text-anchor="middle">${esc(h.h)}</text>`;
+  });
+  const y = H - H * L.need_per_hour / max;
+  s += `<line x1="${pad}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--warn)" stroke-dasharray="4 3"/><text x="0" y="${y + 3}">${Math.round(L.need_per_hour)}</text></svg>`;
+  const pace = L.ahead >= 0 ? `<span style="color:var(--good)">${L.ahead} ahead of pace</span>` : `<span style="color:var(--bad)">${-L.ahead} behind pace</span>`;
+  return card("Today hour by hour", s + `<div class="sub"><span style="color:var(--btn)">■</span> forms · <span style="color:var(--good)">■</span> emails · dashed line = ${L.need_per_hour}/hour needed for ${L.target} by 17:30</div>
+    <div style="margin-top:6px">${L.done} forms done, ${L.expected_now} needed by now: ${pace}</div>`);
+}
+
+function vFind() {
+  return `<input class="search" id="fq" type="search" placeholder="Firm name or web address (2+ letters)" value="${esc(fq)}" autocomplete="off">
+    <div id="fres">${findResults()}</div>`;
+}
+
+function findResults() {
+  if (fq.trim().length < 2) return `<div class="sub" style="margin:8px 2px">Type part of a firm's name or web address to see everything the bot did with it.</div>`;
+  if (fres === null) return `<div class="sub" style="margin:8px 2px">Searching…</div>`;
+  if (fres.error) return `<div class="err" style="margin:8px 2px">${esc(fres.error)}</div>`;
+  if (!fres.results.length) return `<div class="sub" style="margin:8px 2px">No firm matches “${esc(fq)}”.</div>`;
+  return fres.results.map(f => {
+    let h = `<div class="sub">${esc(f.status)} · ${esc(f.channel || "no channel")} · ${esc(f.segment || "?")} · from ${esc(f.source)}</div>`;
+    if (f.reject_reason) h += row("Turned away", f.reject_reason);
+    if (f.suppressed.length) h += row("Do not contact", f.suppressed.join("; "));
+    h += row("Contact form", f.form_url ? "" : "none") + (f.form_url ? `<div style="margin:-4px 0 4px">${link(f.form_url, f.form_url)}</div>` : "");
+    h += row("CAPTCHA", f.captcha) + (f.form_flags.length ? row("Form notes", f.form_flags.join(", ")) : "");
+    h += row("Next rotation", f.next_rotation);
+    if (f.fact) h += `<div class="sub" style="margin:4px 0">Fact: ${esc(f.fact)}</div>`;
+    h += (f.history || []).map(x => row(`Before the bot: ${x.when}`, `${x.channel} ${x.what}`)).join("");
+    h += (f.messages || []).map(m => `<details><summary>${esc(m.when)} · ${esc(m.channel)} ${esc(m.kind)} · <b>${esc(m.state)}</b>${m.wording ? " · " + esc(m.wording) : ""}</summary>
+        ${m.why ? `<div class="sub">${esc(m.why)}</div>` : ""}${m.subject && m.channel === "email" ? `<div class="sub">Subject: ${esc(m.subject)}</div>` : ""}
+        <pre>${esc(m.text)}</pre>${m.proof ? `<button class="pbtn" data-shot="${+m.id}">Proof</button>` : ""}</details>`).join("");
+    h += (f.replies || []).map(r => `<div class="lead ${r.auto ? "grey" : ""}"><b>${esc(r.type)}${r.auto ? " (automatic)" : ""}</b><span class="sub">${esc(r.when)}</span><p>${esc(r.text)}</p></div>`).join("");
+    h += (f.queue || []).map(x => row("Waiting for you", x.title)).join("");
+    return card(f.name, `<div style="margin:-4px 0 6px">${link(f.site, f.domain || f.site)}</div>` + h);
+  }).join("");
+}
+
+async function runFind() {
+  const q = fq.trim(); if (q.length < 2) { fres = null; $("#fres").innerHTML = findResults(); return; }
+  fres = null; $("#fres").innerHTML = findResults();
+  try {
+    const r = await fetch("/api/firm?q=" + encodeURIComponent(q), {headers: {"X-Telegram-Init-Data": tg.initData}, cache: "no-store"});
+    const j = await r.json(); if (q !== fq.trim()) return;
+    fres = r.ok ? j : {error: j.error || "Search failed"};
+  } catch (e) { fres = {error: "Can't reach the bot right now."}; }
+  if (tab === "find") $("#fres").innerHTML = findResults();
+}
+document.addEventListener("input", e => {
+  if (e.target.id !== "fq") return; fq = e.target.value; clearTimeout(ftimer); ftimer = setTimeout(runFind, 350);
+});
+
 function vToday() {
-  const t = D.today; if (!t || t.error) return card("Today", `<span class="err">${esc(t && t.error)}</span>`);
+  const t = D.today; if (!t || t.error) return timelineCard() + card("Today", `<span class="err">${esc(t && t.error)}</span>`);
   const f = t.forms, pn = Math.min(100, 100 * f.new / Math.max(1, f.target)), pr = Math.min(100 - pn, 100 * f.rotation / Math.max(1, f.target));
-  let h = card(D.meta && D.meta.dry_run ? "Contact forms today (dry run)" : "Contact forms today",
+  let h = timelineCard() + card(D.meta && D.meta.dry_run ? "Contact forms today (dry run)" : "Contact forms today",
     `<div class="big">${f.total} <span class="sub">of ${f.target} target</span></div>
      <div class="bar" style="margin:8px 0"><i class="new" style="width:${pn}%"></i><i class="rot" style="width:${pr}%"></i></div>
      <div class="sub"><span style="color:var(--btn)">■</span> ${f.new} new firms &nbsp; <span style="color:var(--rot)">■</span> ${f.rotation} 2-week rotation &nbsp; ✗ ${f.failed} failed${f.halved ? " &nbsp; ⚠ cap halved today (complaint)" : ""}</div>`);
@@ -318,7 +382,7 @@ async function showShot(id) {
 document.addEventListener("click", e => { const s = e.target.closest("[data-shot]"); if (s) showShot(s.getAttribute("data-shot")); });
 document.addEventListener("click", e => { if (e.target.id === "ovx") { $("#ov").style.display = "none"; $("#ovb").innerHTML = ""; } });
 
-const VIEWS = {forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts};
+const VIEWS = {find: vFind, forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts};
 
 function render() {
   tabsBar(); if (!D) return;
@@ -333,7 +397,7 @@ async function load() {
     const r = await fetch("/api/dashboard", {headers: {"X-Telegram-Init-Data": tg.initData}, cache: "no-store"});
     const j = await r.json();
     if (!r.ok) { $("#main").innerHTML = `<div id="msg">${esc(j.error || "Not allowed")}</div>`; return; }
-    D = j; render();
+    D = j; if (tab !== "find" || !$("#fq")) render();
   } catch (e) { if (!D) $("#main").innerHTML = `<div id="msg">Can't reach the bot right now. Pull down or reopen.</div>`; }
 }
 
