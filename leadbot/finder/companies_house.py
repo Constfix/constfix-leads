@@ -102,13 +102,22 @@ def _brave_ready(ctx, store: Store) -> bool:
     return bool(ctx.settings.brave_key) and store.can("brave") and ctx.budget.can_spend("brave")
 
 
+def _website(ctx, store: Store, name: str, town: str | None, no: str | None, postcode: str | None) -> str | None:
+    """Free domain guess first; Brave only while its free credit lasts."""
+    from .guess import guess_website
+    site = guess_website(ctx, name, no, postcode)
+    if site or not _brave_ready(ctx, store):
+        return site
+    return brave.find_website(ctx, store, name, town)
+
+
 def discover(ctx, store: Store, max_new: int) -> list[int]:
     if not ctx.settings.companies_house_key:
         return []
     _seed(ctx)
     ids: list[int] = []
-    for kw in keywords.pick(ctx, "companies_house", 8):
-        if len(ids) >= max_new or not _brave_ready(ctx, store):
+    for kw in keywords.pick(ctx, "companies_house", 12):
+        if len(ids) >= max_new or store.halt:
             break
         code, loc = kw["query"][4:].split(" ", 1)
         cursor_key = f"ch_cursor:{kw['id']}"
@@ -123,7 +132,7 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
         items = data.get("items") or []
         used, new = 0, 0
         for it in items:
-            if len(ids) >= max_new or not _brave_ready(ctx, store) or store.halt:
+            if len(ids) >= max_new or store.halt:
                 break
             used += 1
             fid = (_from_rmc if code == RMC else _from_company)(ctx, store, it, kw, code)
@@ -144,7 +153,7 @@ def _from_company(ctx, store: Store, it: dict, kw, code: str) -> int | None:
         return None
     addr = it.get("registered_office_address") or {}
     town = addr.get("locality") or kw["area"]
-    site = brave.find_website(ctx, store, name, town)
+    site = _website(ctx, store, name, town, no, addr.get("postal_code"))
     if not site:
         return None
     return store.add(name=name, website=site, source="companies_house", keyword=kw["query"],
@@ -166,7 +175,7 @@ def _from_rmc(ctx, store: Store, it: dict, kw, code: str) -> int | None:
     if store.name_blocked(name) or (no and ctx.db.one("SELECT 1 FROM firms WHERE company_no=?", (no,))):
         return None
     town = (co.get("address") or {}).get("locality") or addr.get("locality") or kw["area"]
-    site = brave.find_website(ctx, store, name, town)
+    site = _website(ctx, store, name, town, no, (co.get("address") or {}).get("postal_code"))
     if not site:
         return None
     return store.add(name=name, website=site, source="companies_house", keyword=kw["query"], segment="core",

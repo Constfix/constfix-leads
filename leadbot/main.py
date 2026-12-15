@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 import sys
+import threading
 import time
 import traceback
 from datetime import datetime, timedelta
@@ -29,8 +30,9 @@ def _in_window(ctx) -> bool:
 
 class Job:
     def __init__(self, name, fn, every: timedelta | None = None, at: str | None = None, weekday: int | None = None,
-                 when=None, pausable: bool = True):
+                 when=None, pausable: bool = True, lane: str = "main"):
         self.name, self.fn, self.every, self.at, self.weekday = name, fn, every, at, weekday
+        self.lane = lane            # main | work | forms: each lane runs in its own thread
         self.when = when            # extra condition (ctx) -> bool
         self.pausable = pausable
         self.failures = 0
@@ -69,14 +71,14 @@ class Job:
 def job_discovery(ctx):
     from .finder import run_discovery
     ready = ctx.db.scalar("SELECT COUNT(*) FROM firms WHERE status IN ('found','checking','verified')", (), 0)
-    target = 600          # keep about 2 days of sending in the pipeline
+    target = 1500         # forms (250+/day) and email both draw on this pipeline
     if ready < target:
-        run_discovery(ctx, max_new=min(60, target - ready))
+        run_discovery(ctx, max_new=min(150, target - ready))
 
 
 def job_check(ctx):
     from .checker import check_firm
-    rows = ctx.db.all("SELECT id FROM firms WHERE status='found' ORDER BY id LIMIT 15")
+    rows = ctx.db.all("SELECT id FROM firms WHERE status='found' ORDER BY id LIMIT 30")
     for r in rows:
         if ctx.paused:
             return
@@ -98,7 +100,7 @@ def job_forms(ctx):
     if ctx.forms_paused:
         return
     from .forms import submit_due_forms
-    submit_due_forms(ctx, max_n=3)          # small batches; pacing inside
+    submit_due_forms(ctx, max_n=10)         # own lane, so it can take its time; pacing inside
 
 
 def job_replies(ctx):
@@ -180,11 +182,11 @@ def jobs() -> list[Job]:
         Job("health", job_health, at="07:30", pausable=False),
         Job("placement", job_placement, every=timedelta(minutes=10), when=_placement_hours, pausable=False),
         Job("tenders", job_tenders, at="07:00"),
-        Job("discovery", job_discovery, every=timedelta(minutes=30)),
-        Job("check", job_check, every=timedelta(minutes=5)),
+        Job("discovery", job_discovery, every=timedelta(minutes=20), lane="work"),
+        Job("check", job_check, every=timedelta(minutes=1), lane="work"),
         Job("send", job_send, every=timedelta(minutes=2), when=_in_window),
         Job("prospects", job_prospects, every=timedelta(minutes=15), when=_in_window),
-        Job("forms", job_forms, every=timedelta(minutes=3), when=_in_window),
+        Job("forms", job_forms, every=timedelta(minutes=1), when=_in_window, lane="forms"),
         Job("report", job_report, at="18:00", pausable=False),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
@@ -207,7 +209,10 @@ def run():
     ctx.db.log_event("started", data={"dry_run": ctx.dry_run, "limits_sha256": ctx.limits.sha256})
     if ctx.db.kv_get("telegram_owner_id"):
         ctx.notifier.send("🤖 ConstFix Leads started" + (" in DRY RUN (nothing is really sent)." if ctx.dry_run else "."))
-    all_jobs = jobs()
+    all_jobs = [j for j in jobs() if j.lane == "main"]
+    for lane in ("work", "forms"):          # slow jobs get their own threads so they don't hold up sending/replies
+        lane_jobs = [j for j in jobs() if j.lane == lane]
+        threading.Thread(target=_lane_loop, args=(ctx, lane_jobs), name=f"lane-{lane}", daemon=True).start()
     from .config import secrets_path
     sp = secrets_path(ctx.settings.data_dir)
     stamp = sp.stat().st_mtime if sp.exists() else None
@@ -220,6 +225,14 @@ def run():
         if now_stamp != stamp:
             log.info("settings changed, restarting")
             raise SystemExit(0)
+        time.sleep(TICK_SECONDS)
+
+
+def _lane_loop(ctx, lane_jobs) -> None:
+    while True:
+        for j in lane_jobs:
+            if j.due(ctx):
+                j.run(ctx)
         time.sleep(TICK_SECONDS)
 
 

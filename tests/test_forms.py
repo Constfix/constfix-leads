@@ -175,19 +175,18 @@ def test_classifier_rules():
 # ---------------------------------------------------------------- caps and complaints
 def test_caps_ramp_and_complaints(fctx):
     db = fctx.db
-    assert forms_cap_today(fctx) == 40
+    assert forms_cap_today(fctx) == 250                      # Ray: at least 250 a day from the start
     fid = add_firm(fctx, "http://x", "acme.html")
     db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES (?,?,?,?,?,?)",
               (fid, "form", "first", "x", "sent", "2026-11-30 10:00:00"))
-    assert forms_cap_today(fctx) == 80                       # two complaint-free weeks: 40 + 2 x 20
-    fctx.tunables.set(["forms", "per_day"], 60, "test")
-    assert forms_cap_today(fctx) == 100
-    db.execute("UPDATE messages SET sent_at='2026-09-01 10:00:00'")
-    assert forms_cap_today(fctx) == 120                      # hard cap
-    fctx.tunables.set(["forms", "per_day"], 40, "test")
-    db.execute("UPDATE messages SET sent_at='2026-11-30 10:00:00'")
+    assert forms_cap_today(fctx) == 250                      # no weekly ramp any more
+    fctx.tunables.set(["forms", "per_day"], 280, "test")
+    assert forms_cap_today(fctx) == 280                      # brain may raise it
+    fctx.tunables.set(["forms", "per_day"], 400, "test")
+    assert forms_cap_today(fctx) == 300                      # hard cap
+    fctx.tunables.set(["forms", "per_day"], 250, "test")
     on_complaint(fctx, fid)
-    assert forms_cap_today(fctx) == 40                       # 80 halved today
+    assert forms_cap_today(fctx) == 125                      # halved for the rest of the day after a complaint
     assert db.is_suppressed("domain", "acme.test") and db.is_suppressed("name", "Acme Ltd")
     assert db.scalar("SELECT status FROM firms WHERE id=?", (fid,)) == "dnc"
     assert "complaint" in fctx.notifier.sent[-1][0].lower() and not fctx.forms_paused
