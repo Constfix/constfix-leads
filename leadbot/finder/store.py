@@ -6,6 +6,7 @@ suppressed. Name matching is token based and deliberately conservative: over-blo
 """
 from __future__ import annotations
 
+import json
 import re
 from urllib.parse import urlparse
 
@@ -91,6 +92,16 @@ def homepage(url: str) -> str | None:
 def name_tokens(name: str) -> tuple[str, ...]:
     t = re.sub(r"[^a-z0-9& ]+", " ", (name or "").lower()).replace("&", " and ")
     return tuple(w for w in t.split() if w not in _STOP)
+
+
+def norm_company_no(no: str | None) -> str | None:
+    """'8123456' -> '08123456', 'SC 12345' -> 'SC012345', 'oc301234' -> 'OC301234'; junk -> None."""
+    s = re.sub(r"[\s.\-]", "", (no or "")).upper()
+    m = re.fullmatch(r"([A-Z]{2})?(\d{1,8})", s)
+    if not m or not m.group(2).strip("0"):
+        return None
+    prefix, digits = m.group(1) or "", m.group(2)
+    return prefix + digits.zfill(8 - len(prefix)) if len(prefix + digits) <= 8 else None
 
 
 def _contains(hay: tuple, needle: tuple) -> bool:
@@ -182,6 +193,7 @@ class Store:
         domain = norm_domain(site)
         if not site or not self.domain_new(domain) or self.name_blocked(name):
             return None
+        company_no = norm_company_no(company_no)
         if company_no and self.db.one("SELECT 1 FROM firms WHERE company_no=?", (company_no,)):
             return None
         if not name_placeholder and self.known_name(name):
@@ -190,11 +202,17 @@ class Store:
         if place_id and self.db.one("SELECT 1 FROM firms WHERE place_id=?", (place_id,)):
             return None
         from .priority import found_priority
+        evidence = None
+        if company_no and (source or "").startswith("directory:"):
+            # A member directory (e.g. TPO) lists the firm's company number next to its website: the same listing
+            # ties the number to this site, so the checker can confirm it with one Companies House profile call.
+            evidence = json.dumps({"from": source, "company_no": company_no, "listing": keyword,
+                                   "note": "company number shown with this website in the member directory"})
         cur = self.db.execute(
             "INSERT OR IGNORE INTO firms(name, domain, website, segment, firm_type, area, postcode, source, keyword,"
-            " place_id, company_no, status, score) VALUES (?,?,?,?,?,?,?,?,?,?,?,'found',?)",
+            " place_id, company_no, corporate_evidence, status, score) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'found',?)",
             ((name or domain).strip()[:200], domain, site, segment, firm_type, area, postcode, source, keyword,
-             place_id, company_no, found_priority(self.ctx, source, segment, hints)))
+             place_id, company_no, evidence, found_priority(self.ctx, source, segment, hints)))
         if not cur.rowcount:
             return None
         fid = cur.lastrowid

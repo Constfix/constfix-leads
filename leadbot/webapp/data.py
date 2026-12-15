@@ -622,6 +622,9 @@ def timeline(c, limits, now: datetime, dry_run: bool) -> dict:
 
 SECTIONS["timeline"] = timeline
 
+from .warm_card import card_data as _warm_card                    # agent 9: warm leads card (read-only)
+SECTIONS["warm"] = lambda c, limits, now, dry_run: _warm_card(c, now)
+
 
 # ------------------------------------------------------------------ find a firm (read-only search)
 GREY_REPLIES = ("autoack", "newsletter", "ooo", "bounce")

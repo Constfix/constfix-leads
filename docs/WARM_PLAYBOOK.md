@@ -30,11 +30,14 @@ anyone on the do-not-contact list, or for approved/lost leads.
 
 ## Documents checklist (when a firm asks for paperwork)
 
-Sent to Ray once per reply, pre-filled from docs/MEMORY.md only:
+Sent to Ray once per reply, pre-filled from docs/MEMORY.md only, word for word (`warm.DOC_FACTS`; a test checks
+every fact is still in MEMORY). Anything with an expiry date says "(check this is still current)"; within 60 days of
+expiry it says "⚠️ expires …", and after it "⚠️ EXPIRED …: renew before sending". Never contains bank, VAT or UTR
+details.
 - Capability statement
-- Insurance certificate 2026-27: £5m public liability, £10m employers' liability (Zurich), PL to 04/07/2027; PI £100k
-- CHAS certificate (CHAS-29025871, valid to 01/04/2027)
-- SafeContractor certificate (UP0952, valid to 01/04/2027); public check on the SSIP Portal ("Constfix")
+- Insurance certificate 2026-27: £5m public liability, £10m employers' liability (Zurich), PL to 04/07/2027. PI is £100k.
+- CHAS certificate: CHAS (CHAS-29025871), valid to 01/04/2027
+- SafeContractor certificate: SafeContractor (cert UP0952), valid to 01/04/2027; Public check: SSIP Portal search "Constfix".
 - On request: H&S Policy, Waste carrier licence
 - Public contractor pack: constfix.co.uk/wp-content/uploads/2026/12/ConstFix-contractor-pack.zip
 - Known details: ConstFix Ltd, company no. 12550743, registered office 71-75 Shelton Street, London WC2H 9JQ
@@ -60,5 +63,14 @@ by the bot.
 - telegram_bot.py, in handle_callback before the final else:
   `elif data.startswith("warm_"): from .warm import handle_callback as warm_cb; self.n.send(warm_cb(ctx, data))`
 - report.py (daily report): `from .warm import summary as warm_summary` then `lines.append(warm_summary(ctx))`
-- webapp/data.py (dashboard): `from leadbot.warm import list_leads` → one row per warm lead with stage, waiting
-  time, last message, portals and next action.
+- webapp/data.py (dashboard card, read-only connection): after the SECTIONS dict,
+  `from .warm_card import card_data as _warm_card; SECTIONS["warm"] = lambda c, limits, now, dry_run: _warm_card(c, now)`
+- report.py weekly report (Monday): `from .warm import win_report; lines.append(win_report(ctx, compact=True))`
+  (2 lines), or send the full block separately: `ctx.notifier.send(win_report(ctx))` (up to 4 lines).
+
+## Weekly win report
+
+`win_report(ctx)`: firms that approved us this week (earliest sign: an approval reply, Ray's outcome button, the
+`approved` event, or Ray marking the lead approved), and replies → approved over the last 90 days by source
+(Companies House, OpenStreetMap, directories, 8-10 Dec forms, …) and by wording (the form `variant` or email
+`body_variant` of the last cold message before their first real reply; "before the bot" if none).
