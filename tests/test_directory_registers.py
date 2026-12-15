@@ -2,7 +2,9 @@
 Saved page shapes from 15 Dec with made-up firms (real members may be on Ray's exclude / contacted lists)."""
 import httpx
 
-from leadbot.finder import directories
+from urllib.parse import urlparse
+
+from leadbot.finder import directories, guess
 from leadbot.finder.directories import (
     clean_url,
     company_no_of,
@@ -88,6 +90,8 @@ FIA_P2 = "<div>" + "".join([
              "BAFE SP205-Life Safety Risk Assessment", "Unit 15, Bassett Park, Epping, CM16 6AA", "quillonrisk.co.uk"),
     fia_card(5, "Tarnwell Fire Consultancy", "South East", "Consultancy", "", "2 Bridge St, Guildford, GU1 4RY",
              "tarnwellfire.co.uk", web=False),                                               # no website: skipped
+    fia_card(6, "Kingsmere University Estates Fire Team", "London & South East", "",
+             "BAFE SP205-Life Safety Risk Assessment", "Gower St, London, WC1E 6BT", "kingsmere.ac.uk"),  # in-house
 ]) + "</div>"
 
 
@@ -109,11 +113,11 @@ def test_fia_heading_cards_from_fragment():
 
 def test_fia_config_and_crawl_keeps_only_local_risk_assessors(ctx):
     fia = cfg_of("fia")
-    assert fia["enabled"] and fia["card_heading"] == "h3" and len(fia["start_urls"]) == 145
-    assert all("LIVECHECK" not in u for u in fia["start_urls"])
+    assert fia["enabled"] and fia["card_heading"] == "h3" and len(fia["start_urls"]) == 15
+    assert all("q=risk+assessment" in u and "LIVECHECK" not in u for u in fia["start_urls"])
     seen = []
-    serve(ctx, {"/memberDirectory/loadMore/?q=&regions=&businessCategories=&servicesProvided=&page=1": FIA_P1,
-                "/memberDirectory/loadMore/?q=&regions=&businessCategories=&servicesProvided=&page=2": FIA_P2}, seen)
+    key = lambda u: urlparse(u).path + "?" + urlparse(u).query                      # noqa: E731
+    serve(ctx, {key(fia["start_urls"][0]): FIA_P1, key(fia["start_urls"][1]): FIA_P2}, seen)
     ctx.tunables.set(["directories"], [dict(fia, start_urls=fia["start_urls"][:2])], "test")
     ids = directories.discover(ctx, Store(ctx), 10)
     assert {ctx.db.scalar("SELECT domain FROM firms WHERE id=?", (i,)) for i in ids} == {
@@ -122,6 +126,13 @@ def test_fia_config_and_crawl_keeps_only_local_risk_assessors(ctx):
     assert (f["name"], f["postcode"], f["segment"], f["source"]) == (
         "Quillon Risk Assessment Services", "CM16 6AA", "finders", "directory:fia")
     assert not any("larkspurfra" in u or "mailto" in u or "page=3" in u for u in seen)   # no card links fetched
+    host = "www.fia.uk.com"
+    verdicts = {c["name"]: directories.card_verdict(fia, c, host)[1]
+                for c in heading_cards(FIA_P1 + FIA_P2, "https://www.fia.uk.com/", "h3")}
+    assert verdicts == {"Larkspur Fire Risk Consultants": None, "Pellow Alarms Ltd": "card_keep filter",
+                        "Glynmoor Fire Safety": "postcode outside our areas",
+                        "Quillon Risk Assessment Services": None, "Tarnwell Fire Consultancy": "no website link",
+                        "Kingsmere University Estates Fire Team": "name filter"}
 
 
 # ---------------------------------------------------------------- LCA (listing -> profiles, name rules)
@@ -216,17 +227,19 @@ def ipla_profile(name):
 def test_ipla_strips_utm_and_guesses_website(ctx, monkeypatch):
     ipla = cfg_of("ipla")
     assert ipla["enabled"] and ipla["guess_website"]
-    seen, asked = [], []
+    seen, asked, proof = [], [], []
     serve(ctx, {"/member-directory/": IPLA_LIST,
                 "/members/brackley-loss-assessors/": ipla_profile("Brackley Loss Assessors"),
                 "/members/morwen-claims/": ipla_profile("Morwen Claims")}, seen)
     monkeypatch.setattr(directories, "GUESS", lambda c, name, no, pc: asked.append(name) or (
         "https://www.brackleyloss.co.uk/" if name == "Brackley Loss Assessors" else None))
+    monkeypatch.setattr(directories, "PROOF_GUESS", lambda c, name, rx: proof.append((name, rx)) or None)
     ctx.tunables.set(["directories"], [ipla], "test")
     ids = directories.discover(ctx, Store(ctx), 10)
     assert [ctx.db.scalar("SELECT domain FROM firms WHERE id=?", (i,)) for i in ids] == ["brackleyloss.co.uk"]
     assert firm(ctx, "brackleyloss.co.uk")["segment"] == "event_driven"
     assert asked == ["Brackley Loss Assessors", "Morwen Claims"]               # feefo / designer links ignored
+    assert proof == [("Morwen Claims", ipla["guess_proof"])]                   # fallback only when the guess fails
     assert not any("utm_source" in u for u in seen if "/members/" in u)
 
 
@@ -272,12 +285,12 @@ TPO_PAGES = {
 
 def test_tpo_sitemap_profiles_company_number_and_filters(ctx):
     tpo = cfg_of("tpo")
-    assert tpo["enabled"] is False and tpo["sitemap"] and tpo["render"] is False
+    assert tpo["enabled"] is True and tpo["sitemap"] and tpo["render"] is False         # step 23
     assert tpo["start_urls"][0].endswith("businesses-sitemap39.xml")              # newest members first
     assert tpo["start_urls"][-1] == "https://www.tpos.co.uk/businesses-sitemap.xml"
     seen = []
     serve(ctx, TPO_PAGES, seen)
-    ctx.tunables.set(["directories"], [dict(tpo, enabled=True, start_urls=tpo["start_urls"][:1])], "test")
+    ctx.tunables.set(["directories"], [dict(tpo, start_urls=tpo["start_urls"][:1])], "test")
     ids = directories.discover(ctx, Store(ctx), 10)
     assert {ctx.db.scalar("SELECT domain FROM firms WHERE id=?", (i,)) for i in ids} == {
         "harlowcross.co.uk", "stalbridgelettings.co.uk"}
@@ -293,3 +306,39 @@ def test_dircheck_reads_select_options():
     </option></select><select id="cats"><option value="7">Fire Risk Assessment</option></select></form>"""
     assert select_options(html) == [("regions", [("", "All"), ("31", "London & South East")]),
                                     ("cats", [("7", "Fire Risk Assessment")])]
+
+
+# ---------------------------------------------------------------- IPLA fallback: full name + loss-assessor wording
+def home(body):
+    return f"<html><head><title>x</title><script>var a='loss assessors';</script></head><body>{body}</body></html>"
+
+
+def test_proof_guess_needs_full_name_and_trade_words(ctx, monkeypatch):
+    sites = {
+        "harrisbalcombe.co.uk": home("<h1>Harris Balcombe</h1><p>Chartered loss assessors acting for policyholders"
+                                     " after fire and escape of water.</p>"),
+        "harrisbalcombe.com": home("<h1>Harris Balcombe</h1><p>Loss assessors.</p>"),
+        "harris-balcombe.co.uk": home("<p>Welcome to harris-balcombe.co.uk: loss assessors.</p>"),   # domain only
+        "pellowgrange.co.uk": home("<h1>Pellow Grange</h1><p>Family solicitors.</p>"),               # no trade words
+        "kestonfield.co.uk": home("<p>This domain is for sale. Kestonfield loss assessors</p>"),     # parked
+    }
+    fetched = []
+
+    def handler(req):
+        fetched.append(str(req.url))
+        host = req.url.host.removeprefix("www.")
+        if req.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+        return httpx.Response(200, html=sites[host]) if host in sites and req.url.path == "/" else httpx.Response(404)
+
+    mock(ctx, handler)
+    rx = cfg_of("ipla")["guess_proof"]
+    monkeypatch.setattr(guess, "resolves", lambda h: h.removeprefix("www.") in sites)
+    assert directories._proof_guess(ctx, "Harris Balcombe LLP", rx) == "https://harrisbalcombe.co.uk/"
+    monkeypatch.setattr(guess, "resolves", lambda h: h == "harris-balcombe.co.uk")
+    assert directories._proof_guess(ctx, "Harris Balcombe LLP", rx) is None       # the domain text doesn't count
+    monkeypatch.setattr(guess, "resolves", lambda h: h.removeprefix("www.") in sites)
+    assert directories._proof_guess(ctx, "Pellow Grange", rx) is None              # names it, but not an assessor
+    assert directories._proof_guess(ctx, "Kestonfield", rx) is None                # parked page
+    assert directories._proof_guess(ctx, "A B", rx) is None                        # too short to look up
+    assert not any("/contact" in u for u in fetched)                               # homepages only

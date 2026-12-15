@@ -63,13 +63,14 @@ def _not_now(ctx) -> str | None:
 def done_today(ctx) -> int:
     """Today's forms against the cap: real submissions (sent, or failed after the click) - plus dry-run fills, but
     only while in dry run (so a morning of dry run doesn't eat the live cap after /golive)."""
-    day = ctx.now().astimezone(timezone.utc).date().isoformat()
+    day = ctx.now().astimezone(timezone.utc).date()
+    lo, hi = f"{day.isoformat()} 00:00:00", f"{(day + timedelta(days=1)).isoformat()} 00:00:00"   # index-friendly
     real = ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') "
-                         "AND date(sent_at)=?", (day,), 0)
+                         "AND sent_at >= ? AND sent_at < ?", (lo, hi), 0)
     if not ctx.dry_run:
         return real
     return real + ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status='dry_run' "
-                                "AND date(created_at)=?", (day,), 0)
+                                "AND created_at >= ? AND created_at < ?", (lo, hi), 0)
 
 
 def _attempt_key(ctx) -> str:
@@ -127,11 +128,17 @@ def _box_len(text: str) -> int:
     return len(text) + text.count("\n")          # forms may count a line break as two characters (CRLF)
 
 
+ADMISSION = re.compile(r"\b(?:wrote|written|got\s+in\s+touch|contacted\s+you|reached\s+out|sent\s+(?:you\s+)?(?:a|an|this|"
+                       r"our|my)\s+(?:short\s+)?(?:note|message|enquiry))\b.*\b(?:before|earlier|ago|previously|last)\b|"
+                       r"\bagain\b", re.I)
+
+
 def _rank(sentence: str) -> int:
-    """What to keep longest when a box is small: the ask, then who we are, then the personal line."""
+    """What to keep longest when a box is small: the ask, then who we are and - in a rotation message - that we
+    wrote before (never pass a repeat off as a first message), then the personal line."""
     if sentence.rstrip().endswith("?"):
         return 3
-    if "ConstFix" in sentence:
+    if "ConstFix" in sentence or ADMISSION.search(sentence):
         return 2
     if re.match(r"I (?:saw|noticed|got in touch|wrote)", sentence):
         return 1
@@ -283,6 +290,21 @@ def _note_blockers(ctx, fid: int, cats: list[str], stats: dict | None) -> None:
     if stats is not None:
         for c in cats:
             stats["blocked_by"][c] = stats["blocked_by"].get(c, 0) + 1
+
+
+def forms_blockers(ctx, days: int = 7, top: int = 8) -> list[tuple[str, int]]:
+    """What stopped us filling forms in the last `days` days, most common first: [(field type, forms), ...].
+    From the form_field_blockers events (one per skipped form, each field type counted once per form)."""
+    since = (ctx.now().astimezone(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+    totals: dict[str, int] = {}
+    for r in ctx.db.all("SELECT data FROM events WHERE type='form_field_blockers' AND ts >= ?", (since,)):
+        try:
+            cats = json.loads(r["data"] or "{}").get("fields") or []
+        except ValueError:
+            continue
+        for c in set(cats):
+            totals[c] = totals.get(c, 0) + 1
+    return sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))[:top]
 
 
 def _page_blockers(notes: dict) -> list[str]:
@@ -456,9 +478,9 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
                 raise TimeoutError("time limit hit while loading the site")
             if stats is not None:
                 stats["forms_found"] += bool(notes.get("has_form"))
-            store_notes(ctx, fid, notes)
-            if notes.get("transient"):
+            if notes.get("transient"):     # a bad day: keep the checker's good notes (and the form lead) as they are
                 return _transient(ctx, firm, notes.get("reason", "site not loading"), rotation)
+            store_notes(ctx, fid, notes)
             to_ray = captcha_to_ray(ctx)
             if notes.get("captcha") and not to_ray:
                 _note_blockers(ctx, fid, ["captcha"], stats)

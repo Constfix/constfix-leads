@@ -223,6 +223,17 @@ def _corporate(ctx, firm, site, domain: str) -> dict:
     elif "charter" in st:
         stated = ("royal-charter", st["charter"])
     has_key = bool(ctx.settings.companies_house_key)
+    # Directory listings (agent 3): the directory gave the company number; one Companies House look-up confirms it
+    if firm["company_no"] and (firm["source"] or "").startswith("directory:") and has_key and not site.company_numbers:
+        try:
+            rec = apis.ch_profile(ctx, firm["company_no"])
+        except apis.APIError as e:
+            raise Reject(f"{NOT_CORPORATE}: {e}, retry later")
+        if apis.is_corporate_record(rec):
+            listing = firm["corporate_evidence"] if "corporate_evidence" in firm.keys() else None
+            return {**out, "company_no": rec["number"] or firm["company_no"], "company_type": rec["type"],
+                    "company_status": "active",
+                    "evidence": {"directory_listing": listing, "companies_house": rec["name"]}, "ch_name": rec["name"]}
     if site.company_numbers and has_key:
         why = "company number on site is not an active Companies House record"
         for no, quote, url in site.company_numbers:

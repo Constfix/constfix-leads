@@ -74,3 +74,47 @@ def test_portal_list_is_sane():
         assert p.url.startswith("https://") and p.priority in (1, 2, 3)
         assert p.free or "paid" in p.need.lower()
         assert "8144" not in p.need and "info@" not in p.need                  # never Ray's private numbers
+
+
+def test_registration_sheet_facts_only(pctx):
+    from leadbot.facts import FORBIDDEN, identity_problem
+    import re
+    sheet = portals.registration_sheet(pctx, "london_tenders_portal")
+    assert sheet.startswith("📋 Registration sheet: London Tenders Portal (ProContract)")
+    for must in ("12550743", "71-75 Shelton Street, London WC2H 9JQ", "sales@constfix.co.uk", "020 3290 8568",
+                 "constfix.co.uk", "London and the towns within about an hour of it", "CHAS-29025871", "UP0952",
+                 "valid to 01/04/2027 (check it's still current)", "Public liability: £5m (to 04/07/2027)",
+                 "Employers' liability (Zurich): £10m", "Professional indemnity: £100k", "CBDU545021",
+                 "50700000 Repair and maintenance services of building installations",
+                 "YOU FILL IN YOURSELF: bank details, VAT number, UTR, passwords"):
+        assert must in sheet, must
+    # never Ray's private details, never the website numbers, nothing secret
+    assert identity_problem(sheet) is None
+    for bad in ("info@", "8144", "sort code", "account number", "IBAN", "password:", "UTR:"):
+        assert bad.lower() not in sheet.lower().replace("passwords and", "").replace("vat number, utr", ""), bad
+    assert len(sheet) < 4000                                                      # one Telegram message
+    # the descriptions are what Ray pastes into the portal: same rules as outgoing text
+    for desc, lo, hi in ((portals.DESCRIPTION_50, 40, 55), (portals.DESCRIPTION_150, 130, 155)):
+        assert lo <= len(desc.split()) <= hi
+        for pattern, why in FORBIDDEN:
+            if "links" in why or "Re:" in why:
+                continue
+            assert not re.search(pattern, desc, re.I | re.M), why
+    # accreditation expiry warnings
+    pctx.now = lambda: datetime(2027, 2, 20, 9, 0, tzinfo=UK)
+    assert "expires 01/04/2027: renewal due soon" in portals.registration_sheet(pctx)
+    pctx.now = lambda: datetime(2027, 4, 2, 9, 0, tzinfo=UK)
+    assert "EXPIRED 01/04/2027: renew before registering" in portals.registration_sheet(pctx)
+
+
+def test_queue_items_point_to_the_sheet(pctx):
+    portals.run_monthly(pctx)
+    row = pctx.db.one("SELECT * FROM ray_queue WHERE kind='portal' ORDER BY id LIMIT 1")
+    assert "Copy-ready answers: send /sheet find_a_tender_cdp" in row["detail"]
+    sheet = pctx.db.kv_get("portal_sheet:find_a_tender_cdp")
+    assert sheet and "Company number: 12550743" in sheet
+    # an older open item gets the new wording on the next run
+    pctx.db.execute("UPDATE ray_queue SET detail='old text' WHERE id=?", (row["id"],))
+    pctx.now = lambda: datetime(2027, 1, 13, 7, 20, tzinfo=UK)
+    portals.run_monthly(pctx)
+    assert "/sheet find_a_tender_cdp" in pctx.db.one("SELECT detail FROM ray_queue WHERE id=?", (row["id"],))["detail"]

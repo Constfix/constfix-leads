@@ -116,3 +116,16 @@ def test_golive_check_runs_once_after_the_restart(ctx, monkeypatch):
     assert out.endswith("ALL GOOD")
     b.handle_update(msg(111, "/dryrun"))
     assert ctx.db.kv_get("golive_check_pending") == ""
+
+
+def test_weekly_has_win_report_and_survives_its_errors(ctx, monkeypatch):
+    import leadbot.warm as W
+    from leadbot.report import weekly_report
+    seed(ctx)
+    monkeypatch.setattr(W, "win_report", lambda c, days=7, compact=False:
+                        f"🏆 Approved us this week: 2 (Acme, Beta) compact={compact}\n   Replies → approved (90 days): 2 of 9 (22%)")
+    r = weekly_report(ctx)
+    assert "🏆 Approved us this week: 2 (Acme, Beta) compact=True" in r and "2 of 9 (22%)" in r
+    assert len(r.splitlines()) <= 25
+    monkeypatch.setattr(W, "win_report", lambda c, days=7, compact=False: 1 / 0)
+    assert weekly_report(ctx).startswith("📅 Week to")

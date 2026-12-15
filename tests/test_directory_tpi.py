@@ -43,8 +43,8 @@ def test_tpi_config_is_live_checked_and_enabled():
     assert tpi["cards"] == "div.member-listing.member-listing__company-member"
     assert tpi["card_name"] == "div.member-listing__member-name"
     assert any("region=South+East" in u for u in tpi["start_urls"])
-    # Only live-checked directories are on (TPI step 21; LCA, FIA, IPLA step 22).
-    assert [c["name"] for c in directories.DIRECTORIES if c.get("enabled")] == ["tpi", "lca", "fia", "ipla"]
+    # Only live-checked directories are on (TPI step 21; LCA, FIA, IPLA step 22; TPO step 23).
+    assert [c["name"] for c in directories.DIRECTORIES if c.get("enabled")] == ["tpi", "tpo", "lca", "fia", "ipla"]
 
 
 def test_tpi_cards_name_website_postcode():

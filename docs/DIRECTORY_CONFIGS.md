@@ -2,7 +2,7 @@
 
 Everything here was researched from the workspace with WebSearch/WebFetch (text only: no JavaScript, no network
 panel). A directory stays `enabled: False` in `leadbot/finder/directories.py` until checked on the server. **On
-(15 Dec): `tpi` (step 21), `lca`, `fia`, `ipla` (step 22).** `tpo` is ready but off until one profile is checked.
+(15 Dec): `tpi` (step 21), `lca`, `fia`, `ipla` (step 22), `tpo` (step 23).**
 
 ## Live check, one command per directory
 
@@ -12,32 +12,35 @@ docker compose exec -T leadbot python -m leadbot.tools.dircheck "<listing url>" 
 docker compose exec -T leadbot python -m leadbot.tools.dircheck "<listing url>" "<cards>" "<card_name>"  # shows name -> website
 docker compose exec -T leadbot python -m leadbot.tools.dircheck --links "<url>"      # same-site links (filter IDs, profiles)
 docker compose exec -T leadbot python -m leadbot.tools.dircheck --options "<url>"    # <select> option values (FIA filter IDs)
+docker compose exec -T leadbot python -m leadbot.tools.dircheck --cards <config> "<listing url>"   # each card: kept or why not
 docker compose exec -T leadbot python -m leadbot.tools.dircheck --profile <config> "<profile url>"  # name, website, postcode,
                                                                                      # company no, kept or why not
 docker compose exec -T leadbot python -m leadbot.tools.dircheck --xhr "<url>" ["<input selector>" "<text>"]
                                                      # headless browser: the XHR/fetch calls a JavaScript search makes
 ```
 
-Not yet run, in this order:
-1. `dircheck --profile tpo "https://www.tpos.co.uk/business-search/springbok-properties-ltd/"`: expect name
-   "Springbok Properties Ltd", website springbokproperties.co.uk, postcode M32 0RS, company_no 09045757, and
-   "dropped: profile_keep filter" (sales only; Manchester). The four fields are what to confirm. If `<main>` is
-   missing, the whole page is used instead. If they're right: `directories.enable(ctx, "tpo")`.
-2. `dircheck --options "https://www.fia.uk.com/membership/member-directory.html"`: the regions /
-   businessCategories IDs. With "London & South East" and "Fire Risk Assessment" set in the `fia` start URLs,
-   about 9 pages replace the 145 unfiltered ones (the card text filter stays as a safety net).
-3. `dircheck --profile lca "https://www.legionellacontrolassociation.co.uk/company/3activelimited/"` and
-   `dircheck --profile ipla "https://lossassessors.org/members/harris-balcombe-llp/"`: confirm the profile parsing.
-4. `dircheck --xhr "https://safeagents.co.uk/find-an-agent/" "<location input selector>" London`: the safeagent
-   search endpoint (A4).
+Step 23 results (15 Dec): TPO profile exactly as expected (tpo enabled). LCA profile parse right (3active
+dropped by the name filter, as intended). IPLA Harris Balcombe: no website (fixed below). FIA `--options`: no
+`<select>` in the static HTML (the IDs come from JavaScript) -> replaced by the keyword search `q=risk+assessment`.
 
-`leadbot/tools/dircheck.py` is read-only. It fetches through PoliteFetcher (robots.txt, honest user agent,
-per-host delay), finds the element that repeats once per external website link, prints the text inside the first
-card, and shows the next-page link. Once the output looks right:
-
-1. Put the selectors into the config.
-2. Run `directories.enable(ctx, "<name>")`.
-3. Set tunables `sources.directories` above 0.
+Next deploy, in this order (expected output in brackets):
+1. `dircheck --profile ipla "https://lossassessors.org/members/harris-balcombe-llp/"`
+   [website = harrisbalcombe.co.uk or .com IF that homepage shows "Harris Balcombe" and loss-assessor wording;
+   otherwise "no website on profile; guess found none". Either way, paste the line. If it's still none, run
+   `curl -sI https://harrisbalcombe.co.uk/ https://www.harrisbalcombe.com/` to see which domain is theirs.]
+2. `dircheck --cards fia "https://www.fia.uk.com/memberDirectory/loadMore/?q=risk+assessment&regions=&businessCategories=&servicesProvided=&page=1"`
+   [10 cards, all with SP205. Kept: London & South East / South East / East of England / UK Wide firms with
+   a website link and a postcode in our areas (e.g. Anstey Horne & Co Ltd if its card has "Visit Website").
+   Dropped: Midlands / South West firms (card_keep filter) and 5 Steps (CF40, postcode outside our areas).]
+3. `dircheck --cards fia "...same URL...&page=12"` [0 cards: the keyword results end before page 12; pages 1-15
+   are crawled.]
+4. `dircheck --profile tpo "https://www.tpos.co.uk/business-search/london-block-management-ltd/"`
+   [name, website, a London postcode, a company number; "kept" if its sectors include lettings / leasehold
+   management.]
+5. After one discovery run: `SELECT source, count(*) FROM firms WHERE source LIKE 'directory:%' GROUP BY source;`
+   and `SELECT key, value FROM kv WHERE key LIKE 'dir_cursor:%' OR key LIKE 'dir_blocked:%';`
+   [tpi / tpo / lca / fia / ipla rows growing; no dir_blocked keys.]
+6. Optional: `dircheck --xhr "https://safeagents.co.uk/find-an-agent/" "<location input selector>" London` (A4).
 
 ## A. Directories
 
@@ -80,7 +83,7 @@ card, and shows the next-page link. Once the output looks right:
 - **Filters seen, parameter names unknown:** "Consider smaller blocks", "Act in Right to Manage situations",
   "Consider collective enfranchisement work", etc. Not needed.
 
-### A2. TPO: **GOOD via sitemap + profile pages (config `tpo`, off until `dircheck --profile tpo`)**
+### A2. TPO: **GOOD via sitemap + profile pages: ON (config `tpo`, profile live-checked step 23)**
 Endpoint research (15 Dec, agent 6):
 - The search (`/business-search/`, formerly `/find-a-member`) is JavaScript. The WordPress REST index
   (`/wp-json/`) has **no businesses route**. Its namespaces are oembed, jwt-auth, redirection, simple-history,
@@ -301,8 +304,8 @@ segment-specific openers above are suggestions for the writer's owner.
 | Register | Verdict | URL / pattern | Shape | Fields | Notes |
 |---|---|---|---|---|---|
 | **Legionella Control Association** | **GOOD: ON** (config `lca`, live-checked step 22) | `www.legionellacontrolassociation.co.uk/directory/` → profiles `/company/<slug>/` | one alphabetical page, static links | profile: h1 name, address + postcode, phone, Cloudflare email, website link (text = URL), services, "Regions covered" | Many members are chemical / cooling-tower / lab firms. Name keep: consult, compliance, risk, safety, assess, hygiene, environmental, legionella, water management, survey, health. Name skip: chemical, cooling, heating, laborator(y), labs, analytical, utilities, boiler, pumps, filtration, manufacturing, distribution, supplies, cleaning. Profile must list London / South East / Eastern Region. Postcode from the profile |
-| **Fire Industry Association** | **GOOD: ON** (config `fia`, step 22; filter IDs still to read) | `/memberDirectory/loadMore/?q=&regions=&businessCategories=&servicesProvided=&page=1..145` (unfiltered until the IDs are known) | HTML fragment, 10 cards a page, each a `<h3>` name with no stable class names (cards found by heading) | name, regions, services, accreditations (e.g. BAFE SP205), address, phone, "Email us", sometimes "Visit Website" | Card text must show a region (London & South East / South East / East of England / UK Wide) **and** a risk-assessment sign (SP205, "risk assess", consultancy). Postcode must be in our areas when shown. Filter IDs are `<select>` option values: `dircheck --options` |
-| **Institute of Public Loss Assessors** | **GOOD: ON** (config `ipla`, step 22) | `lossassessors.org/member-directory/` → `/members/<slug>/?utm_source=directory` (utm stripped) | WordPress, static profile links | profile: h1 name, claim types, named assessors. **No firm website, phone or address**: enquiries go via the IPLA helpline (seen on Morgan Clark and Harris Balcombe LLP) | The website comes from the free name → domain guess (`guess.guess_website`; the homepage must name the firm), else nothing is stored. Feefo and the web designer's footer links are ignored |
+| **Fire Industry Association** | **GOOD: ON** (config `fia`, step 22) | `/memberDirectory/loadMore/?q=risk+assessment&regions=&businessCategories=&servicesProvided=&page=1..15`. The region/category IDs are filled in by JavaScript (step 23: no `<select>` in the HTML), and label values return nothing. The keyword `q` does filter: SP205 risk assessors only; page 6 still full, page 12 empty, page 0 = page 1 | HTML fragment, 10 cards a page, each a `<h3>` name with no stable class names (cards found by heading) | name, regions, services, accreditations (e.g. BAFE SP205), address, phone, "Email us", sometimes "Visit Website" | Card text must show a region (London & South East / South East / East of England / UK Wide) **and** a risk-assessment sign (SP205, "risk assess", consultancy). Postcode must be in our areas when shown. Universities, councils, NHS bodies and similar in-house teams are skipped by name |
+| **Institute of Public Loss Assessors** | **GOOD: ON** (config `ipla`, step 22) | `lossassessors.org/member-directory/` → `/members/<slug>/?utm_source=directory` (utm stripped) | WordPress, static profile links | profile: h1 name, claim types, named assessors. **No firm website, phone or address**: enquiries go via the IPLA helpline (seen on Morgan Clark and Harris Balcombe LLP) | The website comes from the free name → domain guess (`guess.guess_website`; the homepage must name the firm), else nothing is stored. Step 23: Harris Balcombe LLP found none. `candidates()` does try harrisbalcombe.co.uk/.com (LLP stripped), but `needs_proof()` makes a two-word name without agent words need a company number or postcode on the homepage, and IPLA shows neither. Fallback `guess_proof`: the homepage names the firm in full as words (domain text removed) **and** uses loss-assessor wording (loss assess, public loss, claims assess, policyholders, IPLA). Feefo and the web designer's footer links are ignored |
 | ATaC (asbestos testing & consultancy) | MAYBE (config `atac`, off) | `atac.org.uk/asbestos-industry-directory/asbestos-testing-consultancy-specialist-<county>` | static county pages | name, address, email; website only on some "More about us" pages | About 70 firms nationally, so small. robots.txt allows (blocks only /umbraco/, /bin/) |
 | BAFE SP205 register | MAYBE | `bafe.my.salesforce-sites.com/wb/wbCompanySearch` | Salesforce Visualforce form (postbacks) | name, BAFE reg no, region, service | 311 SP205 organisations nationally (24 Nov 2026). The crawler can't drive a postback form; FIA entries already show SP205 |
 | FPA member directory | MAYBE (low) | `thefpa.co.uk/membership/member-directory?page=N` | paginated, 516 results | name + industry only, no website | Names only, so they'd need the website finder. Mixed (individuals, housing associations, contractors) |
@@ -318,8 +321,8 @@ segment-specific openers above are suggestions for the writer's owner.
 | CILA | NO | – | – | – | No public firm directory ("contact info@cila.co.uk to verify membership") |
 | RICS firms | NO | (A5) | – | – | – |
 
-Live check status: `fia`, `lca` and `ipla` listings checked (step 22) and on. Still to run: `dircheck --options`
-for the FIA IDs, `dircheck --profile` on one LCA and one IPLA profile, then `atac`.
+Live check status: `fia`, `lca` and `ipla` listings checked (step 22) and on; LCA profile and TPO profile checked
+(step 23). Still to run: the IPLA profile again (fallback guess), `dircheck --cards fia` on page 1, then `atac`.
 
 Crawler behaviour that matters for these registers (15 Dec):
 - **Seen profiles.** A profile fetched in the last 60 days is not fetched again (`SEEN_DAYS`).

@@ -1,0 +1,14 @@
+diff --git a/leadbot/forms/submit.py b/leadbot/forms/submit.py
+index 4c46d36..672d232 100644
+--- a/leadbot/forms/submit.py
++++ b/leadbot/forms/submit.py
+@@ -55,6 +55,9 @@ def _not_now(ctx) -> str | None:
+     now, win = ctx.now(), ctx.limits.get("send_window", default={}) or {}
+     if now.weekday() not in tuple(win.get("days", (0, 1, 2, 3, 4))):
+         return "not a weekday"
++    from leadbot.finder.tenders import bank_holidays          # offices are shut: no forms on bank holidays
++    if now.date() in bank_holidays(ctx, refresh=False):
++        return "bank holiday"
+     if not (win.get("start", "08:00") <= now.strftime("%H:%M") < win.get("end", "17:30")):
+         return "outside send window"
+     return None

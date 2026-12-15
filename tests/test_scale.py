@@ -416,3 +416,185 @@ def test_full_size_benchmark(tmp_path):
     slow = {k: v for k, v in res.items() if not k.startswith("_") and isinstance(v, float) and v > 1000}
     print(json.dumps(res, indent=1, default=str))
     assert not slow, slow
+
+
+# ------------------------------------------------------------------ warm.py bulk loading (docs/patches/warm_bulk.patch)
+def _warm_patched(tmp_path):
+    """leadbot.warm with docs/patches/warm_bulk.patch applied: the real module once agent 9 has applied it,
+    else a patched copy loaded as leadbot._warm_bulk_patched."""
+    import importlib.util
+    import shutil
+    import subprocess
+    from pathlib import Path
+    import leadbot.warm as warm
+    src = Path(warm.__file__)
+    if "class _Bulk" in src.read_text():
+        return warm
+    work = tmp_path / "patched"
+    (work / "leadbot").mkdir(parents=True)
+    shutil.copy(src, work / "leadbot" / "warm.py")
+    patch = Path(__file__).resolve().parent.parent / "docs" / "patches" / "warm_bulk.patch"
+    subprocess.run(["git", "apply", str(patch)], cwd=work, check=True, capture_output=True)
+    spec = importlib.util.spec_from_file_location("leadbot._warm_bulk_patched", work / "leadbot" / "warm.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _warm_scenarios(big):
+    """Warm leads covering every branch of stage_of(): our replies, Ray's own mail, 'answered' taps, manual stages,
+    onboarding, follow-up offers, outcomes, approved/dnc firms and suppression rows."""
+    db, rng = big.db, random.Random(21)
+    fids = [r["firm_id"] for r in db.all("SELECT DISTINCT firm_id FROM replies WHERE firm_id IS NOT NULL "
+                                         "AND category NOT IN ('bounce','ooo','autoack','newsletter') LIMIT 80")]
+    now = datetime.now(timezone.utc)
+    for i, fid in enumerate(fids):
+        f = db.one("SELECT * FROM firms WHERE id=?", (fid,))
+        db.execute("UPDATE replies SET received_at=?, subject=?, snippet=? WHERE firm_id=?",
+                   ((now - timedelta(days=rng.randrange(1, 40), hours=rng.randrange(24))).strftime("%Y-%m-%d %H:%M:%S"),
+                    "Re: Repairs", rng.choice(["Thanks, please send your insurance certificate.",
+                                               "Please register on https://acme.fixflo.com to be added",
+                                               "Could you complete our PQQ?", "We'll keep you on file.",
+                                               "Can you quote for a leak at flat 3?"]), fid))
+        kind = i % 9
+        if kind == 1:
+            db.execute("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES "
+                       "(?, 'email', 'reply', 'x', 'sent', ?)", (fid, (now - timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")))
+        elif kind == 2:
+            db.execute("INSERT INTO contact_history(domain, channel, contacted_on, source) VALUES (?,?,?,?)",
+                       (f["domain"], "email_ray", (now - timedelta(days=1)).date().isoformat(), "ray_sent"))
+        elif kind == 3:
+            r = db.one("SELECT id FROM replies WHERE firm_id=? ORDER BY id LIMIT 1", (fid,))
+            db.kv_set(f"warm_answered:{r['id']}", (now - timedelta(hours=3)).strftime("%Y-%m-%d %H:%M:%S"))
+        elif kind == 4:
+            db.kv_set(f"warm_set:{fid}", json.dumps({"stage": rng.choice(["onboarding", "lost", "approved"])}))
+        elif kind == 5:
+            db.kv_set(f"warm_onb:{fid}", json.dumps({"portals": [{"name": "Fixflo", "url": None, "note": ""}],
+                                                     "signals": ["pqq"]}))
+        elif kind == 6:
+            db.execute("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES "
+                       "(?, 'email', 'warm_followup', 'x', 'dry_run', ?)",
+                       (fid, (now - timedelta(days=30)).strftime("%Y-%m-%d %H:%M:%S")))
+            db.kv_set(f"warm_offer:{fid}", (now - timedelta(days=35)).strftime("%Y-%m-%d %H:%M:%S"))
+        elif kind == 7:
+            db.execute("INSERT INTO outcomes(firm_id, outcome) VALUES (?, ?)", (fid, rng.choice(["interested", "not_interested",
+                                                                                         "added_to_list"])))
+        elif kind == 8:
+            db.suppress("domain", f["domain"], rng.choice(["approved ConstFix as contractor", "asked us to stop"]),
+                        rng.choice(["approved", "reply"]))
+            db.suppress("name", f["name"], "exclude list", "seed")
+        if i % 13 == 0:
+            db.execute("UPDATE firms SET status=? WHERE id=?", (rng.choice(["approved", "dnc", "excluded"]), fid))
+    return fids
+
+
+def test_warm_bulk_patch_gives_identical_leads(big, tmp_path):
+    import leadbot.warm as warm
+    patched = _warm_patched(tmp_path)
+    fids = _warm_scenarios(big)
+    fixed = datetime.now(timezone.utc)
+    big.now = lambda: fixed
+    # reference: the per-firm path (stage_of without a preloaded source = the original queries)
+    order = {"new": 0, "waiting_on_us": 1, "onboarding": 2, "waiting_on_them": 3, "approved": 4, "lost": 5}
+    ref = [s for fid in warm._warm_firm_ids(big) if (s := warm.stage_of(big, fid))]
+    ref.sort(key=lambda r: (order[r["stage"]], -(r.get("waiting_hours") or 0), -(r.get("waiting_days") or 0)))
+    assert len(ref) >= 20 and len({r["stage"] for r in ref}) >= 5, {r["stage"] for r in ref}
+    calls = Counter()
+    orig_all, orig_one = big.db.all, big.db.one
+    big.db.all = lambda *a, **k: (calls.update(["q"]), orig_all(*a, **k))[1]
+    big.db.one = lambda *a, **k: (calls.update(["q"]), orig_one(*a, **k))[1]
+    try:
+        got = patched.leads(big)
+        assert json.dumps(got, sort_keys=True, default=str) == json.dumps(ref, sort_keys=True, default=str)
+        assert calls["q"] <= 12, calls                          # was ~8 per warm firm
+        assert patched.summary(big) == warm.summary(big)
+        for stages in (("new",), ("waiting_on_us", "onboarding"), ("lost",)):
+            assert patched.leads(big, stages) == [r for r in ref if r["stage"] in stages]
+    finally:
+        big.db.all, big.db.one = orig_all, orig_one
+    # single-firm callers keep working the same way (no preloaded source)
+    for fid in fids[:10]:
+        assert patched.stage_of(big, fid) == warm.stage_of(big, fid)
+    # the dashboard's read-only context (all/one/kv_get only) works with the bulk path too
+    from leadbot.webapp import data as wd
+    from leadbot.webapp.cards import _ReadOnlyCtx
+    ro = _ReadOnlyCtx(wd.connect_ro(big.db.path), fixed)
+    assert json.dumps(patched.leads(ro), sort_keys=True, default=str) == json.dumps(ref, sort_keys=True, default=str)
+
+
+# ------------------------------------------------------------------ slow-query monitor
+def _fresh_db(tmp_path, name="slow.sqlite3"):
+    return DB(tmp_path / name)
+
+
+def test_slow_queries_are_counted_by_shape_without_values(tmp_path, monkeypatch):
+    import leadbot.db as dbm
+    db = _fresh_db(tmp_path)
+    monkeypatch.setattr(dbm, "SLOW_MS", 0.0)                     # every query counts as slow for this test
+    for i in range(30):
+        db.all("SELECT * FROM kv WHERE key=?", (f"secret{i}@client.co.uk",))
+        db.one(f"SELECT {i} AS n, 'literal-{i}@x.co.uk' AS e")
+    out = db.flush_slow_queries()
+    text = json.dumps(out)
+    assert "@" not in text and "secret" not in text and "literal" not in text          # never values
+    shapes = {q["sql"]: q for q in out["queries"]}
+    assert shapes["SELECT * FROM kv WHERE key=?"]["n"] == 30
+    assert shapes["SELECT ? AS n, ? AS e"]["n"] == 30                                   # literals stripped
+    q = shapes["SELECT * FROM kv WHERE key=?"]
+    assert set(q) >= {"n", "total_ms", "p95_ms", "max_ms", "callers"} and q["p95_ms"] <= q["max_ms"]
+    assert all(c.startswith("tests.test_scale:test_slow_queries") or c.startswith("test_scale:")
+               for c in q["callers"]), q["callers"]
+    monkeypatch.setattr(dbm, "SLOW_MS", 250.0)
+    assert db.scalar("SELECT COUNT(*) FROM events WHERE type='slow_queries'") == 1
+    assert db.flush_slow_queries() is None                                               # nothing new
+
+
+def test_slow_query_event_flushed_every_ten_minutes_and_top_ten(tmp_path, monkeypatch):
+    import leadbot.db as dbm
+    db = _fresh_db(tmp_path)
+    clock = [1000.0]
+    monkeypatch.setattr(dbm.time, "monotonic", lambda: clock[0])
+    db._slow.next_flush = clock[0] + dbm.SLOW_FLUSH_S
+    monkeypatch.setattr(dbm, "SLOW_MS", 0.0)
+    for i in range(15):                                  # 15 different shapes
+        db.all(f"SELECT * FROM firms WHERE name=? AND id>? {' AND 1' * i}", ("x", 1))
+    assert db.scalar("SELECT COUNT(*) FROM events WHERE type='slow_queries'") == 0      # not yet
+    clock[0] += dbm.SLOW_FLUSH_S + 1
+    db.one("SELECT 1")                                   # any query after 10 minutes flushes
+    ev = json.loads(db.one("SELECT data FROM events WHERE type='slow_queries'")["data"])
+    assert len(ev["queries"]) == dbm.SLOW_TOP and ev["shapes"] >= 15
+    assert ev["queries"] == sorted(ev["queries"], key=lambda q: -q["total_ms"])
+
+
+def test_only_queries_over_the_threshold_count_and_the_kill_switch(tmp_path, monkeypatch):
+    import leadbot.db as dbm
+    db = _fresh_db(tmp_path)
+    db.all("SELECT * FROM kv")                           # fast: not counted at 250 ms
+    assert not db._slow.pending
+    monkeypatch.setattr(dbm, "SLOW_MS", 0.0)
+    db.kv_set("slowlog_off", "1")
+    db._slow.off_until = 0                               # re-read the switch now (normally once a minute)
+    db.all("SELECT * FROM kv")
+    assert not db._slow.pending and db.flush_slow_queries() is None
+    db.kv_set("slowlog_off", "0")
+    db._slow.off_until = 0
+    db.all("SELECT * FROM kv")
+    assert db._slow.pending
+
+
+def test_monitor_overhead_is_small(tmp_path):
+    """The monitor adds two perf_counter() calls, a multiply, a compare and a flag test per query. Timed in
+    isolation (robust on a shared machine) and compared with a typical bot query on a small table."""
+    import timeit
+    import leadbot.db as dbm
+    g = {"_perf": dbm._perf, "SLOW_MS": dbm.SLOW_MS, "_SLOW_PENDING": dbm._SLOW_PENDING, "_TICK": dbm._TICK}
+    added = "t = _perf()\nx = (_perf() - t) * 1000.0 >= SLOW_MS or (_SLOW_PENDING[0] and not next(_TICK) & 255)"
+    added_ns = min(timeit.repeat(added, globals=g, number=200_000, repeat=7)) / 200_000 * 1e9
+    db = _fresh_db(tmp_path)
+    db.execute("CREATE TABLE IF NOT EXISTS t (id INTEGER PRIMARY KEY, v TEXT)")
+    db.conn.executemany("INSERT INTO t(v) VALUES (?)", [("x" * 50,) for _ in range(2000)])
+    q = lambda: db.conn.execute("SELECT * FROM t WHERE id>=? LIMIT 50", (7,)).fetchall()   # noqa: E731
+    query_ns = min(timeit.repeat(q, number=500, repeat=7)) / 500 * 1e9
+    assert added_ns < 2000, added_ns                                       # measured ~0.2-0.3 us
+    assert added_ns / query_ns < 0.02, (added_ns, query_ns)                # < 2% of a typical 50-row read
+    assert db.one("SELECT v FROM t WHERE id=?", (1,))["v"] == "x" * 50    # and the wrapped methods still work

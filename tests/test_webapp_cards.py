@@ -28,7 +28,9 @@ def ro(ctx):
 
 
 def test_warm_leads_from_warm_module_read_only(ctx, monkeypatch):
-    monkeypatch.setitem(sys.modules, "leadbot.webapp.warm_card", None)     # agent 9's module missing: fallback
+    import leadbot.webapp as pkg                    # test the fallback path: hide agent 9's warm_card module
+    monkeypatch.setitem(sys.modules, "leadbot.webapp.warm_card", None)
+    monkeypatch.delattr(pkg, "warm_card", raising=False)
     a = firm(ctx, "Waiting Ltd", "waiting.co.uk")
     reply(ctx, a, "certs", "2026-12-14 09:00:00", "Please send your insurance certificate")
     b = firm(ctx, "Approved Ltd", "approved.co.uk", status="approved")

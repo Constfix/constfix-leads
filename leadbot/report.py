@@ -687,6 +687,11 @@ def weekly_report(ctx, days: int = 7) -> str:
     stops = reps.get("stop", 0) + db.scalar("SELECT COUNT(*) FROM suppression WHERE source='telegram' AND created_at>=?",
                                             (since,), 0)
     lines.append(f"✅ Approved us: {ev('approved')} · 🚫 Stops / not a fit: {stops} · ⚠️ Complaints: {reps.get('complaint', 0)}")
+    try:                                 # agent 9's win report: 2 lines (approvals, reply -> approved rate)
+        from .warm import win_report
+        lines.append(win_report(ctx, compact=True))
+    except Exception:                    # the weekly report always goes out
+        pass
 
     rej: dict[str, int] = {}
     for r in db.all("SELECT data FROM events WHERE type='rejected' AND ts>=?", (since,)):

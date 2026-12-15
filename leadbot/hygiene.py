@@ -575,8 +575,9 @@ class ClientGuard:
                 phrases.add(v)
                 phrases.add(" ".join(t for t in v.split() if t != "and"))           # '&'/'and' optional
                 dist = [t for t in v.split() if t not in rules.GENERIC_WORDS and t != "and"]
-                if len(dist) >= 2:
-                    tokens = tuple(dist)
+                words = tuple(dict.fromkeys(t for t in dist if len(t) >= 3))    # 'J J Homes' has no such words
+                if len(words) >= 2:
+                    tokens = words
                 if (" and " in f" {v} " or "&" in label) and 2 <= len(dist) <= 4:   # partnership names: 'R&R'
                     letters = [t[0] for t in dist]
                     initials |= {"".join(letters), " ".join(letters),
@@ -595,8 +596,6 @@ class ClientGuard:
             return None
         hay = f" {n} "
         toks = set(n.split())
-        label_dom = (registrable(norm_domain(domain)).split(".")[0].replace("-", "") if domain and "." in domain
-                     else "")
         cands = set().union(*(self.index.get(t, set()) for t in toks)) if toks else set()
         for i in sorted(cands):
             e = self.entries[i]
@@ -605,11 +604,9 @@ class ClientGuard:
             if e["tokens"] and all(t in toks for t in e["tokens"]):
                 return e["label"], "name words"
             for ini in e["initials"]:
-                squash = ini.replace(" ", "").replace("and", "")
-                # initials alone are weak evidence: a property word in the name, or (3+ letters) a domain
-                # that starts with them ('rrblocks.co.uk' is not enough for 'R&R'; 'abcestates.co.uk' is for 'ABC')
-                if f" {ini} " in hay and (toks & PROPERTY_WORDS or
-                                          (len(squash) >= 3 and label_dom and label_dom.startswith(squash))):
+                # initials alone are weak evidence: they count only with a property word in the name
+                # ('R&R Block Management' yes; 'R&R Ltd', 'ABC Gone' no). Known domains are on the exclude list.
+                if f" {ini} " in hay and toks & PROPERTY_WORDS:
                     return e["label"], f"initials '{ini.upper()}'"
         return None
 
@@ -695,7 +692,7 @@ def client_numbers(ctx, guard: ClientGuard, limit: int | None = None) -> dict[st
     return out
 
 
-def client_guard(ctx, pages: int | None = None) -> dict:
+def client_guard(ctx, pages: int | None = None, source: str | None = None) -> dict:
     """Mark every firm that is (or belongs to) a guarded client / partner / excluded name as 'excluded'.
     Name variants, known domains (+ redirect targets), homepage ownership lines, Companies House numbers, corporate
     owners (PSC / corporate officers, from the owners cache) and shared phone numbers."""
@@ -735,8 +732,9 @@ def client_guard(ctx, pages: int | None = None) -> dict:
              db.all("SELECT key, value FROM kv WHERE key LIKE 'final_domain:%' AND value!=''")}
     page_left = pages
     rows = db.all("SELECT * FROM firms WHERE status IN ('found','verified','contacted','dup') "
+                  + ("AND source=? " if source else "") +
                   "ORDER BY CASE status WHEN 'verified' THEN 0 WHEN 'contacted' THEN 1 WHEN 'found' THEN 2 ELSE 3 END, "
-                  "CASE channel WHEN 'form' THEN 0 ELSE 1 END, COALESCE(score,0) DESC, id")
+                  "CASE channel WHEN 'form' THEN 0 ELSE 1 END, COALESCE(score,0) DESC, id", (source,) if source else ())
     for f in rows:
         if ctx.paused:
             break
@@ -794,6 +792,137 @@ def client_guard(ctx, pages: int | None = None) -> dict:
     return out
 
 
+# ------------------------------------------------------------------ rotation spread (Ray's 8-10 Dec wave)
+DEFAULT_ROTATION_SHARE = 0.4      # rotation may take at most this share of a day's forms cap
+DEFAULT_MAX_PUSH = 3              # working days a firm's rotation may be pushed back
+
+
+def working_days(ctx, start: date, n: int) -> list[date]:
+    """The next n send days from `start` (inclusive): weekdays in the send window, England & Wales bank holidays
+    excluded (cached list; no network)."""
+    from .finder.tenders import bank_holidays
+    try:
+        hols = bank_holidays(ctx, refresh=False)
+    except Exception:
+        hols = frozenset()
+    win = ctx.limits.get("send_window", default={}) or {}
+    days_ok = tuple(win.get("days", (0, 1, 2, 3, 4)))
+    out, d = [], start
+    while len(out) < n:
+        if d.weekday() in days_ok and d not in hols:
+            out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+def natural_due(ctx, firm) -> date | None:
+    """When a firm's 2-week rotation form is next allowed (same rules as the send gate), or None if it isn't a
+    rotation firm (never had a form, replied, ...)."""
+    from .checker.gate import touches
+    past, replied = touches(ctx, firm)
+    if replied or not past or not any(ch == "form" for _, ch in past):
+        return None
+    rot = int(ctx.limits.get("forms", "rotation_days", default=14))
+    gap = int(ctx.limits.get("contact_rules", "min_days_between_messages", default=30))
+    last, ch = past[-1]
+    return last + timedelta(days=rot if ch == "form" else max(rot, gap))
+
+
+def rotation_candidates(ctx) -> list[tuple[int, date, date]]:
+    """[(firm id, natural due date, last touch date)] for firms that will rotate (usable no-CAPTCHA form)."""
+    from .checker.check import usable_form
+    from .checker.gate import touches
+    out = []
+    for f in ctx.db.all("SELECT * FROM firms WHERE status IN ('verified','contacted') AND form_url IS NOT NULL "
+                        "AND is_corporate=1"):
+        try:
+            notes = json.loads(f["form_notes"] or "{}")
+        except ValueError:
+            notes = {}
+        if notes.get("captcha") or not usable_form(notes):
+            continue
+        due = natural_due(ctx, f)
+        if due is None:
+            continue
+        out.append((f["id"], due, touches(ctx, f)[0][-1][0]))
+    return out
+
+
+def rotation_spread(ctx, horizon: int = 40) -> dict:
+    """Stop one day's rotation wave crowding out new firms: at most `rotation_share` of the forms cap per send day.
+    Overflow (newest contacts first) is pushed to the next send days, at most `rotation_max_push` working days after
+    its own due day (kv 'rot_defer:<id>' = the planned date; never earlier than the 14-day rule). Recomputed
+    nightly from scratch, so it adapts as firms are checked, sent, or crossed off."""
+    from .forms.caps import forms_cap_today
+    db = ctx.db
+    cfg = ctx.tunables.get("hygiene", default={}) or {}
+    share = float(cfg.get("rotation_share", DEFAULT_ROTATION_SHARE))
+    max_push = int(cfg.get("rotation_max_push", DEFAULT_MAX_PUSH))
+    quota = max(1, int(forms_cap_today(ctx) * share))
+    today = ctx.now().date()
+    days = working_days(ctx, today, horizon)
+    first_day: dict[int, date] = {}
+    last_touch: dict[int, date] = {}
+    for fid, due, last in rotation_candidates(ctx):
+        d = next((x for x in days if x >= max(due, today)), None)
+        if d is None:
+            continue                                 # due beyond the planning horizon
+        first_day[fid], last_touch[fid] = d, last
+    by_day: dict[date, list[int]] = defaultdict(list)
+    for fid, d in first_day.items():
+        by_day[d].append(fid)
+    plan: dict[int, date] = {}
+    over: dict[str, int] = {}
+    for i, d in enumerate(days):
+        bucket = sorted(by_day.get(d, []), key=lambda f: (last_touch[f], f))      # oldest contact first
+        keep, carry = bucket[:quota], bucket[quota:]
+        for f in keep:
+            plan[f] = d
+        if not carry:
+            continue
+        nxt = days[i + 1] if i + 1 < len(days) else None
+        for f in carry:
+            limit = days[min(days.index(first_day[f]) + max_push, len(days) - 1)]
+            if nxt is None or d >= limit:
+                plan[f] = d                          # pushed as far as allowed: goes today even over the quota
+                over[d.isoformat()] = over.get(d.isoformat(), 0) + 1
+            else:
+                by_day[nxt].append(f)
+    deferred = 0
+    planned = set(plan)
+    for fid, d in plan.items():
+        key = f"rot_defer:{fid}"
+        if d > first_day[fid]:
+            if db.kv_get(key) != d.isoformat():
+                db.kv_set(key, d.isoformat())
+            deferred += 1
+        elif db.kv_get(key):
+            db.kv_set(key, None)
+    for r in db.all("SELECT key FROM kv WHERE key LIKE 'rot_defer:%' AND value IS NOT NULL"):
+        fid = int(r["key"].split(":", 1)[1])
+        if fid not in planned:                       # no longer a rotation firm (sent, crossed off, ...)
+            db.kv_set(r["key"], None)
+    per_day: dict[str, int] = defaultdict(int)
+    natural: dict[str, int] = defaultdict(int)
+    for fid, d in plan.items():
+        per_day[d.isoformat()] += 1
+        natural[first_day[fid].isoformat()] += 1
+    out = {"quota": quota, "firms": len(plan), "deferred": deferred, "over_quota": over,
+           "due_by_day": dict(sorted(natural.items())), "planned_by_day": dict(sorted(per_day.items()))}
+    db.log_event("rotation_spread", source="hygiene", data=out)
+    return out
+
+
+def forms_used_pass(ctx, pages: int = 0) -> dict:
+    """Client-guard + dedupe pass over Ray's 8-10 Dec form firms (source 'forms_used'), with counts."""
+    g = client_guard(ctx, pages=pages, source="forms_used")
+    d = dedupe(ctx)
+    counts = {r["status"]: r["n"] for r in ctx.db.all(
+        "SELECT status, COUNT(*) n FROM firms WHERE source='forms_used' GROUP BY status")}
+    return {"guard_excluded_now": g["excluded"], "guard_by": g["by"], "dedupe": d, "status": counts,
+            "total": sum(counts.values())}
+
+
 # ------------------------------------------------------------------ the nightly job
 def run_nightly(ctx) -> dict:
     """Owners (capped), redirects (capped), dedupe, touch mirroring. Logs one 'hygiene_run' event."""
@@ -819,6 +948,11 @@ def run_nightly(ctx) -> dict:
     except Exception as e:
         out["guard_error"] = type(e).__name__
     out.update(dedupe(ctx, links))
+    try:
+        sp = rotation_spread(ctx)
+        out.update({"rotation_deferred": sp["deferred"], "rotation_quota": sp["quota"]})
+    except Exception as e:
+        out["spread_error"] = type(e).__name__
     ctx.db.log_event("hygiene_run", source="hygiene", data=out)
     return out
 
