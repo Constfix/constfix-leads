@@ -8,6 +8,9 @@
 - Every mailbox: 2 bounces in a day -> next day halved; a complaint, spam-block bounce, blocklisting, bounce rate
   over 3% (7-day window) or a placement test in spam -> stopped at once. Restart at half volume after 7 days
   (time-based stops), only if on no blocklist and, when seed inboxes exist, after 2 clean placement rounds in a row.
+- Same day, at once (not just next morning): 2 hard bounces today -> the rest of today at half volume; 3 hard
+  bounces today, or a bounce rate of 3% or more once 20+ were sent today -> no more cold email from that mailbox
+  today. Ray is alerted once per mailbox per day. Tomorrow the 2-bounce rule above halves the day.
 - No cold email from a mailbox until today's first placement test landed in Inbox (live runs with seeds only).
 - A healthy day: mail sent, no bounce, no complaint, no spam block, no spam/missing placement result.
 - Sum of all caps <= email.total_daily_cap (250). Weekdays only; the UK send window is enforced by the sender.
@@ -20,6 +23,8 @@ from . import placement
 from .common import (all_mailboxes, bump, dns_state, health_row, kind_of, sales_address, send_day, today)
 
 MIN_RATE_SAMPLE = 34   # below this many sends in 7 days one bounce never trips the 3% rule (1/34 < 3%)
+DAY_RATE_SAMPLE = 20   # same-day rule: a bounce rate of 3%+ stops the rest of the day once 20+ were sent today
+DAY_STOP_BOUNCES = 3   # same-day rule: 3 hard bounces stop the rest of the day, however many were sent
 
 
 def _e(ctx, *keys, default=None):
@@ -89,6 +94,40 @@ def check_stop(ctx, address: str, day: date | None = None) -> None:
         stop(ctx, address, f"bounce rate {w['bounces']}/{w['sent']} over 7 days")
 
 
+def day_state(ctx, address: str, day: date | None = None) -> str | None:
+    """Today's hard bounces, applied at once: 'stopped' (no more cold email today), 'halved' or None."""
+    h = health_row(ctx, address, day or today(ctx))
+    b, s = int(h["bounces"] or 0), int(h["sent"] or 0)
+    rate = float(_e(ctx, "health", "bounce_rate_stop", default=0.03))
+    if b >= int(_e(ctx, "health", "day_stop_bounces", default=DAY_STOP_BOUNCES)) or (
+            b and s >= int(_e(ctx, "health", "day_rate_min_sent", default=DAY_RATE_SAMPLE)) and b / s >= rate):
+        return "stopped"
+    if b >= int(_e(ctx, "health", "bounces_per_day_halve", default=2)):
+        return "halved"
+    return None
+
+
+def _day_alert(ctx, address: str, day: date) -> None:
+    from .common import alert_once
+    st = day_state(ctx, address, day)
+    if st is None or mailbox_row(ctx, address)["state"] == "stopped":
+        return
+    h = health_row(ctx, address, day)
+    b, s = int(h["bounces"] or 0), int(h["sent"] or 0)
+    if st == "stopped":
+        if ctx.db.kv_get(f"day_stopped:{address}") != day.isoformat():
+            ctx.db.kv_set(f"day_stopped:{address}", day.isoformat())
+            ctx.db.log_event("mailbox_day_stopped", source=address, data={"bounces": b, "sent": s})
+        alert_once(ctx, f"day_stop:{address}",
+                   f"Email health: {b} hard bounce{'s' if b != 1 else ''} today from {address} ({b} of {s} sent). "
+                   "No more cold email from it today; tomorrow it runs at half volume. "
+                   "Bounced addresses are blocked from future emails. /bounces shows them.")
+    else:
+        alert_once(ctx, f"day_halve:{address}",
+                   f"Email health: {b} hard bounces today from {address} ({b} of {s} sent). "
+                   "The rest of today runs at half volume. A 3rd bounce stops it for the day.")
+
+
 def record_bounce(ctx, address: str, contact_id: int | None = None, spam: bool = False) -> None:
     if spam:
         bump(ctx, address, "spam_blocks")
@@ -97,6 +136,8 @@ def record_bounce(ctx, address: str, contact_id: int | None = None, spam: bool =
         if contact_id:
             ctx.db.execute("UPDATE contacts SET dead=1 WHERE id=?", (contact_id,))
     check_stop(ctx, address)
+    if not spam:
+        _day_alert(ctx, address, today(ctx))
 
 
 def record_complaint(ctx, address: str) -> None:
@@ -201,6 +242,11 @@ def cap_for(ctx, r: dict, day: date, sales_stopped: bool, gate_placement: bool =
             return 0
         c = min(base + int(r["daily_cap"] or 0), int(_e(ctx, "sales_mailbox", "max_per_day", default=base)))
     if r["state"] == "halved":
+        c //= 2
+    ds = day_state(ctx, r["address"], day)               # today's hard bounces act at once
+    if ds == "stopped":
+        return 0
+    if ds == "halved":
         c //= 2
     if (gate_placement and not ctx.dry_run and placement.configured(ctx)
             and ctx.limits.get("placement", "before_first_send", default=True)
