@@ -1,0 +1,84 @@
+== diag 20261216-imp2d-kinds1 at 2026-12-15T22:59:16Z (server time UTC) ==
+
+$ sql: SELECT segment, firm_type, COUNT(*) n FROM firms WHERE status IN ('verified','contacted','replied') GROUP BY segment, firm_type ORDER BY n DESC LIMIT 70
+segment	firm_type	n
+core	letting agent that manages property	533
+core	property management firm	296
+finders	building surveyor	97
+core	block manager	64
+core	housing association	45
+finders	fire risk assessor	44
+operators	serviced accommodation operator	43
+event_driven	restoration firm	15
+event_driven	insurance broker	14
+operators	HMO manager	12
+core	managing agent	11
+finders	health and safety consultant	11
+finders	EPC assessor	10
+event_driven	loss adjuster	8
+operators	PBSA operator	8
+event_driven	probate solicitor	7
+finders	damp and leak detection firm	7
+operators	care home	7
+finders	EICR testing firm	6
+core	almshouse	5
+event_driven	insurance claims management firm	4
+finders	asbestos surveyor	4
+finders	damp and mould surveyor	4
+core	RMC/RTM managing agent	3
+core	housing co-op	3
+event_driven	conveyancing firm	3
+finders	fire safety consultant	3
+finders	fire engineering consultancy	2
+finders	fire safety consultancy	2
+core	TMO	1
+core	independent residential estate agent with lettings and management	1
+core	letting agent with a management department	1
+core	letting agent with management department	1
+core	resident-owned estate management company (RMC-style, freehold owner)	1
+event_driven	loss assessor	1
+finders	building safety and fire safety consultancy	1
+finders	drainage CCTV firm	1
+finders	fire safety consultant (fire engineering and fire risk management)	1
+finders	health and safety consultants	1
+finders	residential building surveyor	1
+operators	HMO and co-living investor-operator	1
+operators	co-living operator	1
+operators	holiday cottage / serviced accommodation operator	1
+operators	independent school	1
+(44 row(s))
+
+$ sql: SELECT COUNT(*) form_rows, SUM(status='sent') sent, SUM(track_state='accepted') accepted, SUM(track_state IS NOT NULL) tracked, MIN(created_at) first, MAX(created_at) last FROM messages WHERE channel='form'
+form_rows	sent	accepted	tracked	first	last
+371	222	195	359	2026-12-15 11:54:48	2026-12-15 22:54:00
+(1 row(s))
+
+$ sql: SELECT r.category, COUNT(*) n, COUNT(DISTINCT r.firm_id) firms FROM replies r GROUP BY r.category ORDER BY n DESC
+category	n	firms
+autoack	10	10
+bounce	3	3
+stop	1	1
+other	1	1
+ooo	1	1
+interested	1	1
+certs	1	1
+(7 row(s))
+
+$ sql: SELECT f.segment, f.firm_type, r.category, substr(r.received_at,1,16) t, f.name FROM replies r JOIN firms f ON f.id=r.firm_id WHERE r.category NOT IN ('bounce','newsletter') ORDER BY r.id DESC LIMIT 40
+segment	firm_type	category	t	name
+finders	building surveyor	autoack	2026-12-15 22:30	LIMA SURVEYS LTD
+finders	building surveyor	autoack	2026-12-15 22:30	MARSHALL LAURENCE SURVEYORS LTD
+core	letting agent that manages property	other	2026-12-15 22:09	DEFOE LETTINGS LIMITED
+core	letting agent that manages property	autoack	2026-12-15 21:59	VINCENT'S YARD LTD
+core	housing association	autoack	2026-12-15 21:49	H&T EXPERTS LIMITED
+core	letting agent that manages property	autoack	2026-12-15 21:29	SILWOODS LIMITED
+event_driven	restoration firm	autoack	2026-12-15 20:28	THE ROYAL PARKS LIMITED
+core	letting agent that manages property	autoack	2026-12-15 18:58	PANEK&PUGLESI LIMITED
+core	letting agent that manages property	autoack	2026-12-15 18:18	ECCORD LIMITED
+finders	building surveyor	autoack	2026-12-15 17:07	OLIVER JAMES SURVEYORS LTD
+core	property management firm	autoack	2026-12-15 16:57	HOUSE OF HAVRE LIMITED
+core	property management firm	certs	2026-12-15 16:57	MOSTYN MANAGEMENT LIMITED
+core	property management firm	interested	2026-12-15 16:07	STAYZEN PROPERTY MANAGEMENT LTD
+core	letting agent that manages property	stop	2026-12-15 15:37	Courtney Green Block & Estate Management
+core	property management firm	ooo	2026-12-15 14:57	ESTAMA LTD
+(15 row(s))
