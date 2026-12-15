@@ -212,6 +212,8 @@ MODULES: dict[str, dict] = {
     "tools.dircheck": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--pages": _int(1, 3),
                                                "--profiles": _int(0, 20), "--calls": None}},
     "finder.portal_users": {"pos": set(), "flags": {"--report": None}},
+    # INV4 (15 Dec investigation): bot vs 8-10 Dec Edge batch ack rates by website platform; page cache only, no network
+    "tools.cohort_platforms": {"pos": set(), "flags": {"--days": _int(1, 14), "--list": None}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")
