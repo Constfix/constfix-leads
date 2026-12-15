@@ -543,6 +543,34 @@ SECTIONS = {"today": today, "forms_by_day": forms_by_day, "spam": spam_check, "d
             "pipeline": pipeline, "quality": lead_quality, "leads": leads, "rotation": rotation, "costs": costs}
 
 
+def messages(c, limits, now: datetime, dry_run: bool) -> dict:
+    """Which form wording gets replies: per variant, sent -> real replies -> interested/approved ('too early' < 30)."""
+    from ..outreach_mail.writer import (MIN_SENDS_PER_FORM_VARIANT, VARIANT_NAMES, variant_groups, variant_stats)
+    st = variant_stats(lambda sql, p: c.execute(sql, p).fetchall(), dry_run)
+    try:
+        row = c.execute("SELECT value FROM tunables WHERE key='all'").fetchone()
+        weights = (json.loads(row[0]).get("forms", {}) or {}).get("variant_weights", {}) if row else {}
+    except (sqlite3.Error, ValueError, AttributeError):
+        weights = {}
+    groups = {"approved_contractor": "Approved contractor (block managers, agents)",
+              "two_way_referrals": "Referrals (fire, surveyors, H&S)", "reinstatement": "Claims (loss adjusters)",
+              "white_label_install_support": "Back-up (installers)", "rotation": "2-week rotation"}
+    out = []
+    for g, labels in variant_groups().items():
+        rows = []
+        for v in labels:
+            x = st.get(v, {"sent": 0, "replied": 0, "positive": 0, "stops": 0})
+            rows.append({"variant": v, "name": VARIANT_NAMES.get(v, v), "sent": x["sent"], "replied": x["replied"],
+                         "positive": x["positive"], "stops": x["stops"], "reply_rate": _pct(x["replied"], x["sent"]),
+                         "positive_rate": _pct(x["positive"], x["sent"]),
+                         "too_early": x["sent"] < MIN_SENDS_PER_FORM_VARIANT,
+                         "favoured": float(weights.get(v, 1.0)) > 1.0})
+        if any(r["sent"] for r in rows):
+            out.append({"group": groups.get(g, g), "variants": rows})
+    return {"groups": out, "min_sends": MIN_SENDS_PER_FORM_VARIANT}
+
+
+SECTIONS["messages"] = messages
 WITH_DIR = {"forms": forms_tab, "health": health}
 
 
@@ -557,6 +585,6 @@ def dashboard(conn: sqlite3.Connection, limits: dict, now: datetime, dry_run: bo
     for name, fn in [*WITH_DIR.items(), *SECTIONS.items()]:
         try:
             out[name] = fn(conn, limits, now, dry_run, data_dir) if name in WITH_DIR else fn(conn, limits, now, dry_run)
-        except (sqlite3.Error, ValueError, TypeError, KeyError, OSError) as e:
+        except (sqlite3.Error, ValueError, TypeError, KeyError, OSError, ImportError) as e:
             out[name] = {"error": f"not available yet ({type(e).__name__})"}
     return out

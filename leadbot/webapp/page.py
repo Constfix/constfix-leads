@@ -271,11 +271,22 @@ function vForms() {
       <span class="n"><b>${link(x.site, x.firm)}</b><span class="sub">${x.kind === "rotation" ? "2-week rotation" : "new firm"} · <span class="pill ${x.state === "dry run" ? "dryp" : esc(x.state)}">${esc(x.state)}</span></span></span>
       ${x.proof ? `<button class="pbtn" data-shot="${+x.id}">Proof</button>` : ""}</div>`).join("") || `<div class="sub">No forms yet today.</div>`;
   h += card("Last 20 forms", list);
-  return h + healthCard();
+  return h + messagesCard() + healthCard();
 }
 
 const SRC = {companies_house: "Companies House", osm: "OpenStreetMap", brave: "Web search", directories: "Directories",
   forms_used: "Your Dec forms", seed_prospects: "Your prospects", tenders: "Tenders", places: "Google Places", unknown: "Other"};
+function messagesCard() {
+  const M = D.messages; if (!M || M.error || !(M.groups || []).length) return "";
+  const body = M.groups.map(g => `<div class="sub" style="margin:8px 0 2px;font-weight:600">${esc(g.group)}</div>
+    <div class="tw"><table><tr><th>Wording</th><th>Sent</th><th>Replies</th><th>Interested / approved</th></tr>` +
+    g.variants.map(v => `<tr><td>${v.favoured ? "★ " : ""}${esc(v.name)}</td><td>${v.sent}</td>` +
+      (v.too_early ? `<td colspan="2" class="sub">too early (${v.sent}/${M.min_sends})</td>`
+                   : `<td>${v.replied} (${pct(v.reply_rate)})</td><td>${v.positive} (${pct(v.positive_rate)})</td>`) + `</tr>`).join("")
+    + `</table></div>`).join("");
+  return card("Messages: which wording gets replies", body + `<div class="sub" style="margin-top:6px">Replies don't count auto-replies or newsletters. ★ = sent more often because it does best.</div>`);
+}
+
 function qTable(rows) {
   if (!rows || !rows.length) return `<div class="sub">No firms found in this period.</div>`;
   return `<div class="tw"><table><tr><th></th><th>Found</th><th>OK</th><th>Form</th><th>Sent</th><th>Reply</th><th>Appr.</th></tr>` + rows.map(r =>
