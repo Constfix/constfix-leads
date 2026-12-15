@@ -326,6 +326,8 @@ def release_jobs(ctx, device: str, body: dict) -> dict:
         rec["done"] = "released"
         ctx.db.kv_set(f"{JOB_KEY}{jid}", json.dumps(rec))
         core.release(ctx, rec["fid"], jid)
+        # nothing was sent: drop today's per-firm claim too (agent 11's one-claim-per-day) so Ray gets it back today
+        ctx.db.execute("DELETE FROM kv WHERE key=?", (f"{S._attempt_key(ctx)}{rec['fid']}",))
         n += 1
     return {"ok": True, "released": n}
 
