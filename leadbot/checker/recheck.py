@@ -108,18 +108,20 @@ def refact_bad_facts(ctx, limit: int | None = 30, retry_days: int = 7, apply: bo
             break
         out["checked"] += 1
         old = {"fact_text": f["fact_text"], "fact_quote": f["fact_quote"], "fact_url": f["fact_url"]}
+        why = rules.why_bad_fact(f["fact_text"] or "") or rules.why_bad_fact(f["fact_quote"] or "") or "bad fact"
+        was = f"[{why}] '{(f['fact_text'] or f['fact_quote'] or '')[:70]}'"
         domain = f["domain"] or norm_domain(f["website"])
         site = crawl(ctx.fetcher, f["website"], domain) if domain else None
         if not site or not site.pages:
             out["unreachable"] += 1
-            out["firms"].append((f["name"], "site unreachable: fact left (the writer won't use it)"))
+            out["firms"].append((f["name"], f"{was} -> site unreachable: fact left (the writer won't use it)"))
             if apply:
                 db.kv_set(f"refact:{f['id']}", today)
             continue
         parked = rules.parked_reason(home_text(site), site.domains)
         if parked and f["status"] == "verified":
             out["parked"] += 1
-            out["firms"].append((f["name"], f"rejected: {PARKED} ({parked})"))
+            out["firms"].append((f["name"], f"{was} -> rejected: {PARKED} ({parked})"))
             if apply:
                 _reject(ctx, f, PARKED, {"parked": parked, **old})
             continue
@@ -128,7 +130,7 @@ def refact_bad_facts(ctx, limit: int | None = 30, retry_days: int = 7, apply: bo
             fact = None
         if fact:
             out["new_fact"] += 1
-            out["firms"].append((f["name"], f"new fact: {fact[0][:90]}"))
+            out["firms"].append((f["name"], f"{was} -> new fact: {fact[0][:90]}"))
             if apply:
                 cur = db.execute("UPDATE firms SET fact_text=?, fact_quote=?, fact_url=?, updated_at=datetime('now') "
                                  "WHERE id=? AND status=? AND fact_text IS ?",
@@ -141,11 +143,11 @@ def refact_bad_facts(ctx, limit: int | None = 30, retry_days: int = 7, apply: bo
             db.kv_set(f"refact:{f['id']}", today)
         if f["status"] != "verified":
             out["kept"] += 1
-            out["firms"].append((f["name"], "contacted: no better fact, kept (the writer won't use it)"))
+            out["firms"].append((f["name"], f"{was} -> contacted: no better fact, kept (the writer won't use it)"))
             continue
         if (f["source"] or "") == "forms_used":     # Ray's past form firms: rotation wording needs no fact
             out["cleared"] += 1
-            out["firms"].append((f["name"], "no good fact: cleared (Ray's past form firm)"))
+            out["firms"].append((f["name"], f"{was} -> no good fact: cleared (Ray's past form firm)"))
             if apply:
                 cur = db.execute("UPDATE firms SET fact_text=NULL, fact_quote=NULL, fact_url=NULL, "
                                  "updated_at=datetime('now') WHERE id=? AND status='verified' AND fact_text IS ?",
@@ -154,7 +156,7 @@ def refact_bad_facts(ctx, limit: int | None = 30, retry_days: int = 7, apply: bo
                     db.log_event("refact", f["id"], "checker", {"outcome": "cleared", "old": old})
             continue
         out["rejected"] += 1
-        out["firms"].append((f["name"], "rejected: no verifiable fact"))
+        out["firms"].append((f["name"], f"{was} -> rejected: no verifiable fact"))
         if apply:
             _reject(ctx, f, "no verifiable fact", {"refact": True, **old})
     if apply and out["checked"]:
@@ -189,23 +191,35 @@ def hourly(ctx) -> dict:
     return {"captcha": requeue_captcha_forms(ctx), "refact": refact_bad_facts(ctx, limit=30)}
 
 
-def main(argv: list[str] | None = None, ctx=None) -> int:
-    ap = argparse.ArgumentParser(description="Tidy firms already checked: CAPTCHA form leads, bad facts, parked sites")
-    ap.add_argument("--apply", action="store_true", help="make the changes (default: read-only list)")
-    ap.add_argument("--limit", type=int, default=None, help="at most this many firms per part")
-    a = ap.parse_args(argv)
-    if ctx is None:
-        from ..context import build_context
-        ctx = build_context()
-    cap = requeue_captcha_forms(ctx, apply=a.apply)
-    print(f"CAPTCHA form leads moved off the form queue: {cap['email']} to email, {cap['none']} to none")
-    for name, ch in cap["firms"]:
-        print(f"  {name}: -> {ch}")
-    rf = refact_bad_facts(ctx, limit=a.limit, retry_days=0 if not a.apply else 7, apply=a.apply)
+def _print_refact(rf: dict) -> None:
     print(f"bad facts: {rf['checked']} looked at: {rf['new_fact']} new fact, {rf['cleared']} cleared, "
           f"{rf['rejected']} rejected, {rf['parked']} parked, {rf['kept']} kept, {rf['unreachable']} unreachable")
     for name, what in rf["firms"]:
         print(f"  {name}: {what}")
+
+
+def main(argv: list[str] | None = None, ctx=None) -> int:
+    ap = argparse.ArgumentParser(description="Tidy firms already checked: CAPTCHA form leads, bad facts, parked sites")
+    ap.add_argument("--apply", action="store_true", help="make the changes (default: read-only list)")
+    ap.add_argument("--limit", type=int, default=None, help="at most this many firms per part")
+    ap.add_argument("--refact-all", action="store_true",
+                    help="only re-pick facts: every verified/contacted firm whose fact fails the current rule "
+                         "(listings, fluff, boilerplate, people, addresses), ignoring the 7-day wait")
+    a = ap.parse_args(argv)
+    if ctx is None:
+        from ..context import build_context
+        ctx = build_context()
+    if a.refact_all:
+        _print_refact(refact_bad_facts(ctx, limit=a.limit, retry_days=0, apply=a.apply))
+        if not a.apply:
+            print("read-only run: add --apply to make these changes")
+        return 0
+    cap = requeue_captcha_forms(ctx, apply=a.apply)
+    print(f"CAPTCHA form leads moved off the form queue: {cap.get('assist', 0)} to Ray's CAPTCHA queue (assist), "
+          f"{cap['email']} to email, {cap['none']} to none")
+    for name, ch in cap["firms"]:
+        print(f"  {name}: -> {ch}")
+    _print_refact(refact_bad_facts(ctx, limit=a.limit, retry_days=0 if not a.apply else 7, apply=a.apply))
     pk = reject_parked_verified(ctx, limit=a.limit, apply=a.apply)
     print(f"parked / for-sale websites among {pk['checked']} verified firms: {pk['parked']}")
     for name, why in pk["firms"]:

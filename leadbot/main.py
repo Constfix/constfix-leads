@@ -332,6 +332,16 @@ def _preimport() -> None:
     """15 Dec live: 'job forms failed: KeyError: leadbot.finder' right after start - two threads importing the same
     package at once. Import them all here, in the main thread, before any thread starts."""
     import importlib
+    for ext in ("lxml.etree", "bs4", "bs4.builder"):   # 15 Dec live: 'checker error (FeatureNotFound)' after restarts -
+        try:                                            # lxml half-imported by two threads, so bs4 had no lxml builder
+            importlib.import_module(ext)
+        except Exception as e:
+            log.warning("pre-import %s failed: %s", ext, type(e).__name__)
+    try:
+        from bs4 import BeautifulSoup
+        BeautifulSoup("<p>ok</p>", "lxml")
+    except Exception as e:
+        log.error("lxml parser not available: %s", type(e).__name__)
     for m in PREIMPORT:
         try:
             importlib.import_module(f"{__package__}.{m}")
