@@ -91,6 +91,9 @@ def test_cookie_banner_reject_is_clicked_never_accept(fctx, site, browser):
 
 
 def test_cap_counts_real_submissions_and_dry_run_only_in_dry_run(fctx):
+    """forms.cap_counts 'attempts' (the old count; the live default is 'accepted': tests/test_cap_accepted.py)."""
+    from tests.test_forms_workers import _Limits
+    fctx.limits = _Limits(fctx.limits, cap_counts="attempts")
     db = fctx.db
     fid = db.insert("INSERT INTO firms(name, domain, source, status) VALUES ('X Ltd','x.test','test','verified')")
     day = "2026-12-15 09:00:00"

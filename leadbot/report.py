@@ -1038,6 +1038,14 @@ def window_counts(ctx, a, b) -> dict:
             "complaints": sum(r["category"] == "complaint" for r in reps)}
 
 
+def _cap_by_attempts(ctx) -> bool:
+    """forms.cap_counts: 'accepted' (default, Ray 16 Dec 02:41) or 'attempts' (the old count)."""
+    try:
+        return str(ctx.limits.get("forms", "cap_counts", default="accepted") or "accepted").lower().startswith("attempt")
+    except Exception:
+        return False
+
+
 def pulse_line(ctx, a, b, problems: list[str] | None = None) -> str | None:
     """'⏱ 14:00-15:00: 31 forms sent (2 unconfirmed), 9 emails, 3 replies (1 interested), 0 problems · today 118/250'.
     None when nothing happened and nothing is wrong."""
@@ -1052,8 +1060,9 @@ def pulse_line(ctx, a, b, problems: list[str] | None = None) -> str | None:
     line = (f"⏱ {a:%H:%M}-{b:%H:%M}: {c['forms']} forms {verb}" + proof
             + f", {c['emails']} emails, {c['replies']} replies"
             + (f" ({c['positive']} interested)" if c["positive"] else "")
-            + f", {n_prob} problem{'s' if n_prob != 1 else ''} · today {f['done']}/{f['target']}"
-            + ("" if ctx.dry_run or not f["done"] else f" (✅ {f['confirmed']} confirmed)"))
+            + f", {n_prob} problem{'s' if n_prob != 1 else ''} · today "
+            + (f"{f['done']}/{f['target']}" if ctx.dry_run or _cap_by_attempts(ctx) else
+               f"{f['confirmed']}/{f['target']} accepted · {f['done'] + (f.get('failed') or 0)} tried"))
     if n_prob:
         line = "⚠️ " + line + "\n   " + "; ".join((problems or []) + (
             [f"{c['complaints']} complaint(s)"] if c["complaints"] else []))[:300]

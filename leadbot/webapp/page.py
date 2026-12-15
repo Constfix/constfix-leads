@@ -456,7 +456,7 @@ function vForms() {
   const w = v => Math.min(100, 100 * v / T);
   let h = healthStrip();
   h += card(dry ? "No-CAPTCHA forms today (dry run: filled, not sent)" : "No-CAPTCHA forms today",
-    `<div class="big">${F.done} <span class="sub">of ${F.target}</span></div>
+    `<div class="big">${F.done} <span class="sub">${F.counts === "attempts" ? `of ${F.target}` : `of ${F.target} accepted`}${F.tried != null && !dry ? ` · ${F.tried} tried` : ""}</span></div>
      <div class="bar" style="margin:8px 0;height:14px"><i class="sent" style="width:${w(dry ? F.dry_run : F.sent)}%"></i><i class="unconfirmed" style="width:${w(F.unconfirmed)}%"></i><i class="failed" style="width:${w(F.failed)}%"></i></div>
      <div class="sub">${dry ? `■ ${F.dry_run} filled` : `✅ ${F.sent} accepted by the site${F.by_email ? ` (✉️ ${F.by_email} also emailed us)` : ""}`} · 🟡 ${F.unconfirmed} no clear answer · ❌ ${F.failed} failed (bot's side)${F.failed_theirs ? ` · ↪ ${F.failed_theirs} their side (broken form / firewall / human check: your list or CAPTCHA queue)` : ""}</div>
      ${dry ? "" : `<div class="sub">Accepted = their form server, a thank-you page or an email from them said it went in. No clear answer = Send was pressed, the site said nothing.</div>`}
@@ -550,7 +550,7 @@ function vLive() {
   if (LV.error) return card("Live", `<span class="err">${esc(LV.error)}</span>`);
   const c = LV.counters;
   let h = `<div class="grid">` +
-    card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${+c.forms}</span><span class="sub">/ ${+c.forms_target}</span></div>${bar(c.forms, c.forms_target, "sent")}${c.dry_run ? "" : `<div class="sub">✅ ${+c.forms_confirmed} · 🟡 ${+c.forms_unconfirmed} · ❌ ${+c.forms_failed}</div>`}`) +
+    card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${c.dry_run ? +c.forms : +c.forms_confirmed}</span><span class="sub">/ ${+c.forms_target}${c.dry_run ? "" : ` accepted · ${+c.forms_tried} tried`}</span></div>${bar(c.dry_run ? c.forms : c.forms_confirmed, c.forms_target, "sent")}${c.dry_run ? "" : `<div class="sub">✅ ${+c.forms_confirmed} · 🟡 ${+c.forms_unconfirmed} · ❌ ${+c.forms_failed}</div>`}`) +
     card("Emails today", `<div class="counter"><span class="big">${+c.emails}</span><span class="sub">/ ${+c.emails_cap}</span></div>${bar(c.emails, c.emails_cap, "new")}`) + `</div>`;
   h += `<div class="sub" style="margin:0 2px">${c.window_open ? `<span class="live-dot"></span>Sending now (${esc(c.window)})` : `Sending window ${esc(c.window)}: closed now`} · updated ${esc(LV.generated)} · refreshes every 15 s</div>`;
   const items = (LV.items || []).map(i => `<li class="${i.grey ? "grey" : ""}"><span class="tm">${esc(i.time)}</span><span class="ic">${esc(i.icon)}</span>

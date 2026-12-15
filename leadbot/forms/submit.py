@@ -27,6 +27,9 @@ from .inspect import classify, consents_on, inspect_page, pick_form, store_notes
 
 log = logging.getLogger("leadbot.forms")
 SUBJECT = "Repairs and maintenance contractor"
+# IMP2c (16 Dec): the form's Subject box gets the message's own subject (messages.subject, set by the writer: Ray's
+# default unless his subject A/B is switched on), so the record and the box always say the same thing.
+USES_MESSAGE_SUBJECT = True
 COUNT_KEYS = ("sent", "sent_unconfirmed", "failed", "dry_run", "queued_captcha", "queued_tickbox", "skipped",
               "skipped_captcha", "retry_later")
 CAPTCHA_REASON = "captcha form (we only use forms without a CAPTCHA)"
@@ -77,19 +80,66 @@ def _not_now(ctx) -> str | None:
     return None
 
 
-def done_today(ctx) -> int:
-    """Today's forms against the cap: real submissions (sent, or failed after the click) - plus dry-run fills, but
-    only while in dry run (so a morning of dry run doesn't eat the live cap after /golive)."""
+# Ray (16 Dec 02:41): the 500 a day counts only forms the SITE ACCEPTED (forms.cap_counts: accepted, the default).
+# Accepted = a 'sent' row with evidence (their server, a redirect, a thank-you, an email back): not 'no clear answer',
+# not failed, not Ray's CAPTCHA queue ('assist') or send-by-hand list. forms.max_attempts_per_day (900) is the hard
+# ceiling on clicks, so failures can never spin the lane. cap_counts: attempts = the old count (every click).
+_OWN = "COALESCE(variant,'') NOT IN ('assist','by_hand')"
+_ATTEMPT = f"channel='form' AND status IN ('sent','failed','sending') AND {_OWN}"
+_ACCEPTED = (f"channel='form' AND {_OWN} AND (status='sending' OR (status='sent' AND "
+             f"COALESCE(blocked_reason,'') NOT LIKE '{UNCONFIRMED}%' AND "
+             f"COALESCE(proof_level,'') NOT IN ('unconfirmed','failed')))")      # 'sending' counts: it may be accepted
+
+
+def cap_counts(ctx) -> str:
+    try:
+        v = str(ctx.limits.get("forms", "cap_counts", default="accepted") or "accepted").lower()
+    except Exception:
+        v = "accepted"
+    return "attempts" if v.startswith("attempt") else "accepted"
+
+
+def max_attempts_per_day(ctx) -> int:
+    try:
+        return max(1, int(ctx.limits.get("forms", "max_attempts_per_day", default=900) or 900))
+    except (TypeError, ValueError):
+        return 900
+
+
+def _day_bounds(ctx) -> tuple[str, str]:
     day = ctx.now().astimezone(timezone.utc).date()
-    lo, hi = f"{day.isoformat()} 00:00:00", f"{(day + timedelta(days=1)).isoformat()} 00:00:00"   # index-friendly
-    # CAPTCHA forms Ray solves himself (variant 'assist') have their own daily cap (leadbot.assist), not this one
-    real = ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') "
-                         "AND sent_at >= ? AND sent_at < ? AND COALESCE(variant,'') NOT IN ('assist','by_hand')", (lo, hi), 0)
+    return f"{day.isoformat()} 00:00:00", f"{(day + timedelta(days=1)).isoformat()} 00:00:00"   # index-friendly
+
+
+def attempts_today(ctx) -> int:
+    """Today's clicks (sent, failed after the click, sending) - plus dry-run fills while in dry run."""
+    lo, hi = _day_bounds(ctx)
+    real = ctx.db.scalar(f"SELECT COUNT(*) FROM messages WHERE {_ATTEMPT} AND sent_at >= ? AND sent_at < ?", (lo, hi), 0)
     if not ctx.dry_run:
         return real
-    return real + ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status='dry_run' "
-                                "AND created_at >= ? AND created_at < ? AND COALESCE(variant,'') NOT IN ('assist','by_hand')",
-                                (lo, hi), 0)
+    return real + ctx.db.scalar(f"SELECT COUNT(*) FROM messages WHERE channel='form' AND status='dry_run' "
+                                f"AND created_at >= ? AND created_at < ? AND {_OWN}", (lo, hi), 0)
+
+
+def accepted_today(ctx) -> int:
+    """Today's forms the site accepted (+ any mid-send), the count Ray's 500 is measured against. In dry run, fills."""
+    lo, hi = _day_bounds(ctx)
+    real = ctx.db.scalar(f"SELECT COUNT(*) FROM messages WHERE {_ACCEPTED} AND sent_at >= ? AND sent_at < ?", (lo, hi), 0)
+    if not ctx.dry_run:
+        return real
+    return real + ctx.db.scalar(f"SELECT COUNT(*) FROM messages WHERE channel='form' AND status='dry_run' "
+                                f"AND created_at >= ? AND created_at < ? AND {_OWN}", (lo, hi), 0)
+
+
+def done_today(ctx) -> int:
+    """Today's forms against the cap: accepted forms (forms.cap_counts accepted, the default) or every click
+    (cap_counts attempts). Dry-run fills count only while in dry run (a morning of dry run never eats the live cap)."""
+    return accepted_today(ctx) if cap_counts(ctx) == "accepted" else attempts_today(ctx)
+
+
+def room_today(ctx) -> int:
+    """How many more clicks today: under the cap (by cap_counts) AND under the attempts ceiling."""
+    return max(0, min(forms_cap_today(ctx) - done_today(ctx), max_attempts_per_day(ctx) - attempts_today(ctx)))
 
 
 def _attempt_key(ctx) -> str:
@@ -106,7 +156,7 @@ def _jitter(ctx, gap: float) -> float:
         h, m = (int(x) for x in end.split(":"))            # "24:00" (24/7 forms) = midnight tonight
         day_end = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(hours=h, minutes=m)
         secs_left = (day_end - now).total_seconds()
-        left = forms_cap_today(ctx) - done_today(ctx)
+        left = room_today(ctx)
         if left > 0 and secs_left / left < gap * 1.25:
             return 0.05
     except Exception:
@@ -146,16 +196,16 @@ def claim_firm(ctx, fid: int) -> bool:
 
 
 def _reserve_send(ctx, mid: int) -> bool:
-    """Right before the click: 'sending' + sent_at in ONE statement that only succeeds while today's real forms
-    (sent / failed after a click / sending, the same count as done_today) are under today's cap. With several
-    workers this is what keeps the daily cap exact; SQLite runs writes one at a time."""
-    day = ctx.now().astimezone(timezone.utc).date()
-    lo, hi = f"{day.isoformat()} 00:00:00", f"{(day + timedelta(days=1)).isoformat()} 00:00:00"
+    """Right before the click: 'sending' + sent_at in ONE statement that only succeeds while today's count (accepted
+    or attempts, forms.cap_counts) is under today's cap AND today's clicks are under forms.max_attempts_per_day. With
+    several workers this is what keeps the daily cap exact; SQLite runs writes one at a time."""
+    lo, hi = _day_bounds(ctx)
+    counted = _ACCEPTED if cap_counts(ctx) == "accepted" else _ATTEMPT
     cur = ctx.db.execute(
         "UPDATE messages SET status='sending', sent_at=? WHERE id=? AND "
-        "(SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') "
-        " AND sent_at >= ? AND sent_at < ? AND COALESCE(variant,'') NOT IN ('assist','by_hand')) < ?",   # same count as done_today
-        (_utc(ctx), mid, lo, hi, forms_cap_today(ctx)))
+        f"(SELECT COUNT(*) FROM messages WHERE {counted} AND sent_at >= ? AND sent_at < ?) < ? AND "
+        f"(SELECT COUNT(*) FROM messages WHERE {_ATTEMPT} AND sent_at >= ? AND sent_at < ?) < ?",
+        (_utc(ctx), mid, lo, hi, forms_cap_today(ctx), lo, hi, max_attempts_per_day(ctx)))
     return cur.rowcount > 0
 
 
@@ -295,7 +345,7 @@ def fit_message(body: str, maxlen: int | None) -> str | None:
 
 def _fit_fields(values: dict, plan: list[dict]) -> tuple[dict | None, str]:
     """Make every value fit its box's maxlength (shorter honest alternatives), or say which box is too small."""
-    alts = {"subject": [SUBJECT, "Contractor enquiry", "Enquiry"],
+    alts = {"subject": list(dict.fromkeys([values.get("subject") or SUBJECT, SUBJECT, "Contractor enquiry", "Enquiry"])),
             "phone": [values["phone"], values["phone_digits"]],
             "company": [values["company"], "ConstFix"],
             "website": [values["website"], "constfix.co.uk"]}
@@ -1237,11 +1287,18 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 return _skip(ctx, firm, "message failed check_form_message", channel=None)
             url = notes["form_url"]
             ctx.db.execute("UPDATE messages SET mailbox=?, subject=COALESCE(subject, ?) WHERE id=?", (url, SUBJECT, mid))
+            subject = SUBJECT                  # the message's own subject only where the writer sets FORM subjects
+            try:                               # (IMP2c's writer.form_subject); older writers stored an email subject
+                from leadbot.outreach_mail import writer as _w
+                if hasattr(_w, "form_subject") and "subject" in msg.keys() and msg["subject"]:
+                    subject = msg["subject"]
+            except Exception:
+                pass
 
             if ray_kind:   # never solve, bypass or outsource a CAPTCHA; Ray decides on tick boxes
                 what = "CAPTCHA form" if ray_kind == "captcha_form" else f"Tick box form ('{notes['tickbox_label'][:60]}')"
                 ctx.db.queue_for_ray(ray_kind, f"{what}: {firm['name']}",
-                                     f"Form: {url}\nSubject: {SUBJECT}\n\n{body}", url=url, firm_id=fid)
+                                     f"Form: {url}\nSubject: {subject}\n\n{body}", url=url, firm_id=fid)
                 if not rotation:
                     ctx.db.execute("UPDATE firms SET channel='ray', updated_at=datetime('now') WHERE id=?", (fid,))
                 ctx.db.log_event("form_queued_for_ray", fid, "forms", {"kind": ray_kind, "message_id": mid})
@@ -1250,7 +1307,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             ident = ctx.limits.get("identity", default={}) or {}
             values = {"name": ident["form_name"], "first_name": ident["form_name"], "last_name": ident.get("form_last_name", ""),
                       "company": ident["form_company"], "email": ident["form_email"], "phone": ident["form_phone"],
-                      "phone_digits": re.sub(r"\D", "", ident["form_phone"]), "subject": SUBJECT, "message": body,
+                      "phone_digits": re.sub(r"\D", "", ident["form_phone"]), "subject": subject, "message": body,
                       "website": "https://constfix.co.uk", "job_title": "Manager"}
             never = [n.lower().replace(" ", "") for n in ident.get("never_use", ())]
             if any(n in v.lower().replace(" ", "") for v in values.values() for n in never):
@@ -1596,8 +1653,10 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
     except Exception:
         log.exception("requeue_fixed (auto, once) failed")
     why = _not_now(ctx)
-    room = 0 if why else min(max_n, forms_cap_today(ctx) - done_today(ctx))
+    room = 0 if why else min(max_n, room_today(ctx))
     if why or room <= 0:
+        if not why and attempts_today(ctx) >= max_attempts_per_day(ctx):
+            why = f"attempts ceiling reached for today ({max_attempts_per_day(ctx)} tries)"
         counts["note"] = why or "forms cap reached for today"
         return counts
     firms = pick_firms(ctx, room * 4 + 10)

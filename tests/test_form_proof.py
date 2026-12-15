@@ -322,7 +322,8 @@ def test_dashboard_counts_and_captions(ctx):
     conn = data.connect_ro(ctx.settings.db_path)
     lim = {"forms": {"start_per_day": 250}}
     F = data.forms_tab(conn, lim, now, False, ctx.settings.data_dir)
-    assert (F["sent"], F["unconfirmed"], F["failed"], F["by_email"], F["done"]) == (3, 1, 1, 1, 4)
+    assert (F["sent"], F["unconfirmed"], F["failed"], F["by_email"], F["done"]) == (3, 1, 1, 1, 3)   # Ray 02:41:
+    assert F["counts"] == "accepted" and F["tried"] == 5      # done = accepted only; tried = every click
     caps = {r["level"]: (r["tone"], r["caption"]) for r in F["recent"]}
     assert caps["server"] == ("good", "Site confirmed: 'Thank you for your message.' · server accepted "
                                       "(Contact Form 7: mail_sent)")

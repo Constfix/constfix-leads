@@ -68,7 +68,7 @@ def test_grey_zone_form_cleared_is_sent_unconfirmed(live, site, browser):
     assert c["sent_unconfirmed"] == 1 and c["sent"] == 0, c
     m = _msg(live, fid)
     assert m["status"] == "sent" and m["blocked_reason"].startswith("sent_unconfirmed: form cleared")
-    assert S.done_today(live) == 1                                                       # counts toward the cap
+    assert S.attempts_today(live) == 1 and S.done_today(live) == 0    # a click, but not accepted (Ray 02:41)
     assert live.db.scalar("SELECT COUNT(*) FROM events WHERE type='form_sent_unconfirmed' AND firm_id=?", (fid,)) == 1
     assert Path(m["screenshot_path"]).exists()
     live.now = lambda: TUESDAY_10AM + timedelta(days=15)                               # rotates like a send

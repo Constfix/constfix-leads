@@ -68,6 +68,9 @@ contact_rules:
                                    # phrase checker, marked messages.fact_fallback=1 (agent 13, coordinator 15 Dec)
 
 forms:                             # Ray (15 Dec 17:35): "our new form target… 500… needs to hit 500 within 24 hours"
+  cap_counts: accepted              # Ray (16 Dec 02:41): the daily cap counts only forms the SITE ACCEPTED (server /
+                                   # redirect / thank-you / email back); 'attempts' = every click counts (the old way)
+  max_attempts_per_day: 900        # hard ceiling on clicks a day, so failures can never spin the lane
   message_set: pro                 # Ray (16 Dec 02:02): his chosen professional first messages (writer.FORM_PRO_VARIANTS);
                                    # 'angles' = the older per-angle versions
   start_per_day: 500
