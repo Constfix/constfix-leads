@@ -162,3 +162,25 @@ def test_weekly_report(ctx):
     bot, posts = bot_with_posts(ctx)
     bot.handle_update(msg(111, "/week"))
     assert posts[-1]["text"].startswith("📅 Week to")
+
+
+def test_captcha_label_forms_run_figures_and_unconfirmed(ctx):
+    from leadbot.report import _friendly, forms_text
+    seed(ctx)
+    ctx.settings.dry_run = False
+    assert _friendly("captcha form (we only use forms without a CAPTCHA)") == "CAPTCHA form, skipped"
+    assert _friendly("site blocks the bot") == "site blocks bots"
+    for d in ({"skipped_captcha": 3, "queued_captcha": 0, "forms_found": 10, "per_hour": 28.0},
+              {"skipped_captcha": 2, "queued_captcha": 0, "forms_found": 10, "per_hour": 31.5}):
+        ctx.db.insert("INSERT INTO events(ts, type, source, data) VALUES (?,?,?,?)",
+                      ("2026-12-16 16:00:00", "forms_run", "forms", json.dumps(d)))
+    fid = firm(ctx, "Unconf Ltd", "unconf.co.uk")
+    msg_row(ctx, fid, "form", "first", "sent", "2026-12-16 16:30:00")
+    ctx.db.execute("UPDATE messages SET status='sent_unconfirmed' WHERE firm_id=?", (fid,))
+    r = daily_report(ctx)
+    assert "Forms sent (no CAPTCHA): 5 of 250 (2%) (1 unconfirmed) · 4 new, 1 rotation" in r
+    assert "skipped – CAPTCHA: 5 (75% of forms found had no CAPTCHA)" in r
+    f = forms_text(ctx)
+    assert "(1 unconfirmed)" in f and "about 31.5/hour" in f and "no-CAPTCHA rate 75%" in f
+    assert "Unconf Ltd (unconf.co.uk) · unconfirmed" in f
+    assert "Forms (no CAPTCHA): 6 ·" in weekly_report(ctx)

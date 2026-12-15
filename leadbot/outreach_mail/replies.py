@@ -235,6 +235,223 @@ def _re(subject: str) -> str:
     return s if re.match(r"(?i)re:", s) else f"Re: {s}"
 
 
+# ------------------------------------------------------------------ automatic acknowledgements and newsletters
+# Our forms give sales@ as the email, so firms' websites and CRMs send "thanks, we've received your enquiry" mails,
+# ticket numbers, and sometimes add sales@ to their newsletter. None of that is a reply: stored as 'autoack' or
+# 'newsletter', never alerted, never counted, firm status unchanged.
+NOT_A_REPLY = ("bounce", "ooo", "autoack", "newsletter")
+OUR_KINDS = tuple(dict.fromkeys(COLD_KINDS + ("rotation",)))
+CRM_DOMAINS = (
+    "reapit.com", "reapit.net", "reapit.cloud", "reapitcloud.com", "alto.co.uk", "altosoftware.co.uk", "vebra.com",
+    "vebra.co.uk", "jupix.co.uk", "jupix.com", "street.co.uk", "arthuronline.co.uk", "fixflo.com", "fixflo.co.uk",
+    "dezrez.com", "expertagent.co.uk", "agentos.com", "goodlord.co", "rezi.cloud", "loop.software",
+    "hubspot.com", "hubspotemail.net", "hs-email.net", "hubspotstarter.net", "hubspotfree.net", "zendesk.com",
+    "freshdesk.com", "freshservice.com", "freshworks.com", "zohodesk.com", "zohodesk.eu", "zoho.com", "zoho.eu",
+    "helpscout.net", "intercom-mail.com", "intercom.io", "gorgias.com", "mailchimp.com", "mcsv.net", "mcdlv.net",
+    "mailchimpapp.net", "rsgsv.net", "list-manage.com", "sendgrid.net", "mailgun.org", "mailgun.net", "amazonses.com",
+    "sparkpostmail.com", "mandrillapp.com", "postmarkapp.com", "sendinblue.com", "brevo.com", "constantcontact.com",
+    "createsend.com", "campaign-archive.com", "wix.com", "wixforms.com", "wixemails.com", "squarespace.com",
+    "squarespace-mail.com", "shared1.ccsend.com", "formspree.io", "jotform.com", "typeform.com",
+    "123formbuilder.com", "salesforce.com", "force.com", "pipedrive.com", "pipedrivemail.com", "activecampaign.com",
+    "acems1.com", "klaviyomail.com", "dotdigital.com", "dotmailer.com", "mailjet.com", "mailerlite.com", "wordpress.com")
+NOREPLY_RE = re.compile(
+    r"^(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|donotreply|noreply|notifications?|notify|mailer|automated?|"
+    r"auto[-_.]?(?:reply|responder|response)|system|alerts?|wordpress|web[-_.]?forms?|website[-_.]?forms?|"
+    r"forms?|robot|daemon|bounces?|news(?:letter)?s?|marketing|e?news)(?:[-_.+][^@]*)?@", re.I)
+SYSTEM_HEADERS = re.compile(r"^X-(?:Zendesk|Freshdesk|HelpScout|HubSpot|Mailgun|SES|SG-EID|MC-User|Mailchimp|"
+                            r"Campaign|Reapit|Jupix|Alto|Fixflo|Salesforce|Pipedrive|Intercom|Zoho)", re.I)
+SYSTEM_MAILER = re.compile(r"wordpress|phpmailer|wpforms|gravity ?forms|contact form 7|ninja ?forms|zendesk|freshdesk|"
+                           r"hubspot|reapit|jupix|alto|vebra|mailchimp|salesforce|sendgrid|mailgun|zoho|helpscout", re.I)
+OOO_RE = re.compile(r"\bout of (?:the )?office\b|\bon (?:annual |parental |maternity |paternity )?leave\b|"
+                    r"\baway from (?:the|my) (?:office|desk)\b|\blimited access to (?:my )?e-?mails?\b|"
+                    r"\bon holiday\b|\bback in the office\b|\bwill return on\b|\breturning (?:on|to the office)\b", re.I)
+OOO_SUBJ = re.compile(r"(?i)\s*(automatic reply|auto[- ]?reply|autoreply|out of (the )?office|ooo\b)")
+ACK_SUBJ = re.compile(
+    r"(?i)thank(?:s| you) for (?:your |the )?(?:enquiry|inquiry|message|email|e-mail|contacting|getting in touch|"
+    r"submission|request|interest|reaching out)|"
+    r"\b(?:we(?:'ve| have) )?received your (?:enquiry|inquiry|message|email|request|submission|details)|"
+    r"\b(?:enquiry|inquiry|request|message|submission|form|ticket|case)\s+(?:has been\s+)?(?:received|confirmation|"
+    r"submitted|logged|created|acknowledg\w*)|\bauto(?:matic|mated)?[- ]?(?:response|acknowledg\w*)|"
+    r"\backnowledg(?:e)?ment\b|\bnew (?:contact )?form submission\b|\bwebsite (?:enquiry|form|contact)\b|"
+    r"\b(?:ticket|case|request|reference|ref|enquiry)\s*(?:#|no\.?|number|id)\s*:?\s*[A-Z]{0,4}-?\d{3,}|"
+    r"[\[(]#\s?\d{3,}[\])]")
+AUTO_BODY = re.compile(
+    r"(?i)\bthis is an? (?:automated|automatic|auto-generated|computer[- ]generated|system[- ]generated) "
+    r"(?:response|reply|message|e-?mail|notification|acknowledg\w*)|\b(?:please )?do not reply (?:directly )?"
+    r"(?:to )?this (?:e-?mail|message|address)|\bthis (?:e-?mail|mailbox|inbox|address) (?:address )?is "
+    r"(?:not monitored|unmonitored|not checked|send[- ]only)|\breplies to this (?:e-?mail|message) "
+    r"(?:will not|won't|are not|cannot)|\bthis (?:message|e-?mail) was (?:sent|generated) automatically\b")
+ACK_BODY = [re.compile(p, re.I) for p in (
+    r"\bthank(?:s| you) for (?:your |the )?(?:enquiry|inquiry|message|email|e-mail|contacting|getting in touch|"
+    r"reaching out|submission|interest)\b",
+    r"\bwe(?:'ve| have) (?:successfully )?received your\b",
+    r"\byour (?:enquiry|inquiry|message|request|submission|email|form) (?:has been|was|is being) (?:received|submitted|"
+    r"logged|passed|forwarded|reviewed|sent)\b",
+    r"\b(?:one of our|a member of (?:our|the)) (?:team|staff|advisers|advisors|agents|consultants|colleagues)\b"
+    r".{0,60}\b(?:will|shall)\b",
+    r"\bwe (?:will|'ll|aim to|endeavour to|try to|shall) (?:respond|reply|get back to you|be in touch|contact you)\b",
+    r"\bwithin (?:\d+|one|two|three|five) (?:working |business )?(?:hours|days)\b",
+    r"\b(?:your|a) (?:ticket|case|reference|enquiry) (?:number|no\.?|id|reference)\b",
+    r"\b(?:a )?copy of your (?:submission|enquiry|message|form)\b|\byou (?:submitted|sent) the following\b|"
+    r"\bhere(?:'s| is) (?:a copy of )?(?:what|the details) you (?:sent|submitted)\b",
+)]
+MKT_BODY = [re.compile(p, re.I) for p in (
+    r"\bunsubscribe\b", r"\bview (?:this )?(?:e-?mail |newsletter )?(?:in|on) (?:your |a )?(?:web )?browser\b",
+    r"\b(?:update|manage) (?:your )?(?:e-?mail )?(?:preferences|subscription)\b",
+    r"\byou(?:'re| are)? receiv(?:ing|ed) this (?:e-?mail|newsletter|message)\b", r"\bnewsletter\b",
+    r"\b(?:market update|property market|latest (?:news|properties|listings)|new instructions|just listed|"
+    r"featured propert(?:y|ies))\b", r"\bfollow us on\b", r"©|\bcopyright \d{4}\b", r"\bopt[- ]?in\b")]
+HUMAN_ASK = re.compile(
+    r"(?i)\b(?:insurance|public liability|certificates?|accreditations?|chas|safecontractor|constructionline|pqq|"
+    r"price list|day rates?|your rates|quote for|(?:send|provide) (?:us |me )?(?:a |your )?quot(?:e|ation)|"
+    r"approved contractor (?:form|application|pack)|supplier (?:form|application|pack|questionnaire)|"
+    r"register (?:as|on|with) our|are you available|(?:can|could) you (?:attend|quote|come|send|provide|call)|"
+    r"give (?:me|us) a (?:call|ring)|call me\b|meet (?:up|you)|teams call|zoom call|interested in (?:using|working))")
+_DOMAIN_IN_TEXT = re.compile(r"(?i)(?:https?://)?(?:www\.)?((?:[a-z0-9-]+\.)+(?:co\.uk|org\.uk|london|uk|com|net|co))\b")
+
+
+def _dom_in(domain: str | None, suffixes) -> bool:
+    d = (domain or "").lower()
+    return any(d == x or d.endswith("." + x) for x in suffixes)
+
+
+def _addr_dom(value: str) -> str:
+    return parseaddr(value or "")[1].lower().rpartition("@")[2]
+
+
+def automated_kind(msg, from_addr: str, subject: str, full: str, clean: str) -> tuple[str | None, str]:
+    """('autoack' | 'newsletter' | 'ooo' | None, why). None = a person wrote it (classify as a real reply)."""
+    h = lambda k: str(msg.get(k, "") or "")  # noqa: E731
+    auto_sub = h("Auto-Submitted").strip().lower()
+    prec = h("Precedence").strip().lower()
+    auto_hdr = (auto_sub not in ("", "no") or bool(msg.get("X-Autoreply")) or bool(msg.get("X-Autorespond"))
+                or prec in ("auto_reply", "bulk", "junk", "list"))
+    list_hdr = bool(msg.get("List-Unsubscribe") or msg.get("List-Id")) or prec in ("bulk", "list")
+    noreply = bool(NOREPLY_RE.match(from_addr or ""))
+    senders = {_addr_dom(from_addr), _addr_dom(h("Sender")), _addr_dom(h("Return-Path"))}
+    crm = any(_dom_in(d, CRM_DOMAINS) for d in senders if d)
+    sys_hdr = any(SYSTEM_HEADERS.match(k) for k in msg.keys()) or bool(SYSTEM_MAILER.search(h("X-Mailer")))
+    text = f"{subject}\n{full}"
+    ack_subj = bool(ACK_SUBJ.search(subject or ""))
+    auto_body = bool(AUTO_BODY.search(full or ""))
+    weak = sum(1 for rx in ACK_BODY if rx.search(full or ""))
+    quoted_ours = "constfix" in (full or "").lower() and "repairs and maintenance contractor" in (full or "").lower()
+    mkt = sum(1 for rx in MKT_BODY if rx.search(full or ""))
+    score = 2 * crm + 2 * sys_hdr + 2 * ack_subj + 3 * auto_body + bool(msg.get("X-Auto-Response-Suppress")) \
+        + quoted_ours + min(weak, 3)
+    human = bool(HUMAN_ASK.search(clean or "")) and not auto_body
+    if approved_us(clean):
+        return None, "approval statement"                      # even from a portal: Ray must know
+    if re.match(r"(?i)\s*(?:out of (?:the )?office|ooo\b)", subject or "") or (
+            (auto_hdr or OOO_SUBJ.match(subject or "")) and OOO_RE.search(text)):
+        return "ooo", "out of office"                   # 'Automatic reply:' alone is not enough: check the words
+    if OOO_SUBJ.match(subject or ""):
+        auto_hdr = True                                 # 'Automatic reply: ...' without leave wording = an ack
+    ack_like = ack_subj or auto_body or weak >= 2
+    if auto_hdr:
+        return ("newsletter", "bulk mail") if (list_hdr and mkt and not ack_like) else ("autoack", "auto-submitted")
+    if noreply:
+        reply_to = parseaddr(h("Reply-To"))[1].lower()
+        if human and reply_to and not NOREPLY_RE.match(reply_to):
+            return None, "person via a no-reply relay"
+        return ("newsletter", "no-reply marketing") if (mkt >= 2 and not ack_like) else ("autoack", "no-reply sender")
+    if list_hdr:
+        if score >= 2 or ack_like:
+            return "autoack", "list mail acknowledging the form"
+        return (None, "person on a list server") if human else ("newsletter", "mailing list")
+    if score >= 3 and not human:
+        return "autoack", f"acknowledgement (score {score})"
+    if mkt >= 3 and not human and not re.match(r"(?i)\s*re\s*:", subject or "") and not STOP_RE.search(clean[:300]):
+        return "newsletter", "marketing"
+    return None, "person"
+
+
+# ------------------------------------------------------------------ matching form replies from CRMs
+_RECENT: dict = {}
+
+
+def _recent_firms(ctx, days: int = 90) -> list[tuple[int, str, str | None]]:
+    """(firm_id, normalised name, domain) for firms we've really contacted lately; cached for 5 minutes."""
+    key = id(ctx.db)
+    hit = _RECENT.get(key)
+    if hit and time.time() - hit[0] < 300:
+        return hit[1]
+    kinds = ",".join(f"'{k}'" for k in OUR_KINDS)
+    rows = ctx.db.all(f"SELECT DISTINCT f.id, f.name, f.domain FROM firms f JOIN messages m ON m.firm_id=f.id "
+                      f"WHERE m.status IN ('sent','sent_unconfirmed') AND m.kind IN ({kinds}) AND m.sent_at>=datetime('now', ?)",
+                      (f"-{days} days",))
+    out = []
+    for r in rows:
+        n = _norm_name(r["name"])
+        if len(n) >= 6 and (" " in n or len(n) >= 8):          # short one-word names match too much
+            out.append((r["id"], n, r["domain"]))
+    _RECENT[key] = (time.time(), out)
+    return out
+
+
+def _norm_name(name: str | None) -> str:
+    n = re.sub(r"(?i)\b(?:limited|ltd|llp|plc|cic|the)\b\.?", " ", name or "").lower().replace("&", " and ")
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", n).split())
+
+
+def _last_sent(ctx, firm_id: int) -> dict | None:
+    kinds = ",".join(f"'{k}'" for k in OUR_KINDS)
+    r = ctx.db.one(f"SELECT * FROM messages WHERE firm_id=? AND status IN ('sent','sent_unconfirmed') AND kind IN ({kinds}) "
+                   "ORDER BY sent_at DESC LIMIT 1", (firm_id,))
+    return dict(r) if r else None
+
+
+def match_form_reply(ctx, msg, from_addr: str, full: str) -> tuple[dict | None, str]:
+    """For mail that didn't match by thread / address / domain (e.g. sent by a CRM): find the firm we sent a form to.
+    Order: a form token, Reply-To domain, firm domains in the text, the sender's display name, the firm's name in
+    an automated mail or one that quotes our form back. Ambiguous -> no match."""
+    db = ctx.db
+    tok = re.search(r"\b(CF[0-9A-F]{10})\b", full or "")
+    if tok:
+        r = db.one("SELECT firm_id FROM messages WHERE body LIKE ? AND status IN ('sent','sent_unconfirmed') "
+                   "ORDER BY id DESC LIMIT 1",
+                   (f"%{tok.group(1)}%",))
+        if r:
+            return _last_sent(ctx, r["firm_id"]), "form token"
+    doms = []
+    for addr in (str(msg.get("Reply-To", "") or "").split(",")):
+        d = norm_domain(parseaddr(addr)[1]) if "@" in addr else None
+        if d and d not in FREEMAIL and not _dom_in(d, CRM_DOMAINS):
+            doms.append(d)
+    low_full = (full or "").lower()
+    automated = bool(NOREPLY_RE.match(from_addr or "") or _dom_in(_addr_dom(from_addr), CRM_DOMAINS)
+                     or str(msg.get("Auto-Submitted", "no")).lower() not in ("", "no") or msg.get("List-Unsubscribe"))
+    ours_quoted = "constfix" in low_full and "repairs and maintenance contractor" in low_full
+    if automated or ours_quoted:      # Ray's own mail that merely mentions a firm's website is never claimed
+        text_doms = [norm_domain(m.group(1)) for m in _DOMAIN_IN_TEXT.finditer((full or "")[:20000])]
+        doms += [d for d in text_doms if d and d not in FREEMAIL and not _dom_in(d, CRM_DOMAINS)
+                 and not d.endswith("constfix.co.uk")]
+    for d in dict.fromkeys(doms):
+        r = db.one("SELECT id FROM firms WHERE domain=?", (d,))
+        if r:
+            m = _last_sent(ctx, r["id"])
+            if m:
+                return m, f"domain {d}"
+    firms = _recent_firms(ctx)
+    display = _norm_name(re.split(r"(?i)\s+(?:via|from|\(|-|\|)\s*", parseaddr(str(msg.get("From", "")))[0])[0])
+    if display:
+        hits = {fid for fid, n, _ in firms if n == display}
+        if len(hits) == 1:
+            return _last_sent(ctx, hits.pop()), "display name"
+    low = " " + _norm_name(full or "") + " "
+    if automated or ours_quoted:
+        hits = {}
+        for fid, n, _ in firms:
+            if f" {n} " in low:
+                hits[fid] = max(hits.get(fid, 0), len(n))
+        if hits:
+            best = max(hits.values())
+            top = [f for f, ln in hits.items() if ln == best]
+            if len(top) == 1:
+                return _last_sent(ctx, top[0]), "firm name in the text"
+    return None, ""
+
+
 # ------------------------------------------------------------------ matching to our messages
 def _ids(text: str) -> list[str]:
     return re.findall(r"<[^<>\s]+>", text or "")
@@ -252,19 +469,20 @@ def _match(ctx, hdr, from_addr: str) -> dict | None:
     m = _msg_by_ids(ctx, _ids(f"{hdr.get('In-Reply-To', '')} {hdr.get('References', '')}"))
     if m:
         return m
-    kinds = ",".join(f"'{k}'" for k in COLD_KINDS)   # really sent only: a dry run never acts on Ray's real mail
+    kinds = ",".join(f"'{k}'" for k in OUR_KINDS)    # really sent only: a dry run never acts on Ray's real mail
     r = ctx.db.one(f"SELECT m.* FROM messages m JOIN contacts c ON c.id=m.contact_id WHERE lower(c.email)=? "
-                   f"AND m.status='sent' AND m.kind IN ({kinds}) ORDER BY m.sent_at DESC LIMIT 1", (from_addr,))
+                   f"AND m.status IN ('sent','sent_unconfirmed') AND m.kind IN ({kinds}) ORDER BY m.sent_at DESC LIMIT 1", (from_addr,))
     dom = norm_domain(from_addr)
     if r is None and dom and dom not in FREEMAIL:
         r = ctx.db.one(f"SELECT m.* FROM messages m JOIN firms f ON f.id=m.firm_id WHERE f.domain=? "
-                       f"AND m.status='sent' AND m.kind IN ({kinds}) ORDER BY m.sent_at DESC LIMIT 1", (dom,))
+                       f"AND m.status IN ('sent','sent_unconfirmed') AND m.kind IN ({kinds}) ORDER BY m.sent_at DESC LIMIT 1", (dom,))
     return dict(r) if r else None
 
 
 # ------------------------------------------------------------------ polling
 def poll_replies(ctx) -> dict:
-    out = {"new": 0, "bounce": 0, "ooo": 0, "stop": 0, "complaint": 0, "lead": 0, "drafts": 0, "errors": 0}
+    out = {"new": 0, "bounce": 0, "ooo": 0, "autoack": 0, "newsletter": 0, "stop": 0, "complaint": 0, "lead": 0,
+           "drafts": 0, "errors": 0}
     for mb in all_mailboxes(ctx):
         try:
             _poll_mailbox(ctx, mb, out)
@@ -325,9 +543,17 @@ def _process(ctx, mb, M, uid: int, out: dict) -> None:
     bounce = (hdr.get_content_type() == "multipart/report" or BOUNCE_SUBJ.search(str(hdr.get("Subject", "")))
               or re.match(r"(?:mailer-?daemon|postmaster|mail-daemon)@", from_addr))
     orig = None if bounce else _match(ctx, hdr, from_addr)
+    msg = None
+    if not bounce and not orig:
+        # Maybe a reply / acknowledgement to one of our forms sent by the firm's CRM (read-only, nothing marked).
+        msg = email.message_from_bytes(imap_fetch(M, uid, "BODY.PEEK[]") or raw_hdr, policy=policy.default)
+        orig, how = match_form_reply(ctx, msg, from_addr, body_text(msg))
+        if orig:
+            ctx.db.log_event("reply_matched", orig.get("firm_id"), "reply", {"how": how, "from": from_addr})
     if mb.kind == "sales" and not bounce and not orig:
         return                                  # Ray's own mail: never touched
-    msg = email.message_from_bytes(imap_fetch(M, uid, "BODY.PEEK[]") or raw_hdr, policy=policy.default)
+    if msg is None:
+        msg = email.message_from_bytes(imap_fetch(M, uid, "BODY.PEEK[]") or raw_hdr, policy=policy.default)
     out["new"] += 1
     if bounce:
         _on_bounce(ctx, mb, uid, rfc_id, msg, from_addr, out)
@@ -374,12 +600,14 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
     clean = strip_quoted(body_text(msg))
     firm_id = (orig or {}).get("firm_id")
     firm = ctx.db.one("SELECT * FROM firms WHERE id=?", (firm_id,)) if firm_id else None
-    auto = str(msg.get("Auto-Submitted", "no")).lower()
-    if (auto.startswith("auto-") or msg.get("X-Autoreply") or msg.get("X-Autorespond")
-            or str(msg.get("Precedence", "")).lower() == "auto_reply"
-            or re.match(r"(?i)\s*(automatic reply|auto[- ]?reply|autoreply|out of (the )?office|ooo\b)", subject)):
+    kind, why = automated_kind(msg, from_addr, subject, body_text(msg), clean)
+    if kind == "ooo":
         _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, subject, clean, "ooo", return_date(clean, today(ctx)), 1)
         out["ooo"] += 1
+        return
+    if kind in ("autoack", "newsletter"):     # stored for the record; no alert, no count, firm status unchanged
+        _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, subject, f"[{why}] {clean}", kind, handled=1)
+        out[kind] = out.get(kind, 0) + 1
         return
     cat, summary, first = classify(ctx, subject, clean)
     first = first or _display_first(msg, firm["name"] if firm else None)

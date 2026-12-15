@@ -5,6 +5,9 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
+NOT_A_REPLY = ("bounce", "ooo", "autoack", "newsletter")   # same as outreach_mail.replies.NOT_A_REPLY
+_NOT_A_REPLY_SQL = "(" + ",".join(f"'{c}'" for c in NOT_A_REPLY) + ")"
+
 
 def _day_bounds_utc(ctx):
     start_local = ctx.now().replace(hour=0, minute=0, second=0, microsecond=0)
@@ -26,7 +29,7 @@ def daily_numbers(ctx) -> dict:
         "forms_dry": q("SELECT COUNT(*) FROM messages WHERE channel='form' AND status='dry_run' AND created_at>=?", since),
         "blocked": q("SELECT COUNT(*) FROM messages WHERE status='blocked' AND created_at>=?", since),
         "bounces": q("SELECT COUNT(*) FROM replies WHERE category='bounce' AND received_at>=?", since),
-        "replies": q("SELECT COUNT(*) FROM replies WHERE category NOT IN ('bounce','ooo') AND received_at>=?", since),
+        "replies": q("SELECT COUNT(*) FROM replies WHERE category NOT IN " + _NOT_A_REPLY_SQL + " AND received_at>=?", since),
         "optouts": q("SELECT COUNT(*) FROM replies WHERE category='stop' AND received_at>=?", since),
         "complaints": q("SELECT COUNT(*) FROM replies WHERE category='complaint' AND received_at>=?", since),
         "pipeline": q("SELECT COUNT(*) FROM firms WHERE status='verified' AND channel IN ('email','form')"),
@@ -71,7 +74,7 @@ FRIENDLY_REASONS = [            # first match wins: plain words for Ray
     (r"resident_repair_form", "residents' repair form"),
     (r"careers", "careers form"),
     (r"can't fill honestly|unfillable", "fields we can't fill"),
-    (r"captcha", "CAPTCHA"),
+    (r"captcha", "CAPTCHA form, skipped"),          # before 'site blocks bots'; shown as its own count
     (r"block|challenge", "site blocks bots"),
     (r"replied", "they replied before"),
     (r"suppressed|do-not-contact|dnc", "do-not-contact"),
@@ -114,14 +117,44 @@ def forms_target(ctx) -> int:
         return int(ctx.limits.get("forms", "start_per_day", default=250))
 
 
+SENT_STATUSES = ("sent", "sent_unconfirmed")   # submitted; 'unconfirmed' = no thank-you page seen (still counts)
+
+
+def _done_sql(ctx) -> tuple[str, str]:
+    """(status condition, time column) for forms/emails 'done': filled in dry run, submitted when live."""
+    if ctx.dry_run:
+        return "status='dry_run'", "created_at"
+    return "status IN ('sent','sent_unconfirmed')", "sent_at"
+
+
+def forms_runs_today(ctx) -> dict:
+    """Totals of today's forms_run events (the forms job logs one per run)."""
+    tot = {"skipped_captcha": 0, "queued_captcha": 0, "forms_found": 0, "runs": 0, "per_hour": None}
+    for r in ctx.db.all("SELECT data FROM events WHERE type='forms_run' AND ts>=? ORDER BY id", (_since_utc(ctx),)):
+        try:
+            d = json.loads(r["data"] or "{}")
+        except ValueError:
+            continue
+        tot["runs"] += 1
+        for k in ("skipped_captcha", "queued_captcha", "forms_found"):
+            tot[k] += int(d.get(k) or 0)
+        if d.get("per_hour"):
+            tot["per_hour"] = d["per_hour"]
+    f = tot["forms_found"]
+    tot["no_captcha_rate"] = round((f - tot["skipped_captcha"] - tot["queued_captcha"]) / f, 2) if f else None
+    return tot
+
+
 def forms_today(ctx) -> dict:
     """Forms done today. In dry run, 'done' means filled but not submitted."""
     db, since = ctx.db, _since_utc(ctx)
-    done_status = "dry_run" if ctx.dry_run else "sent"
-    col = "created_at" if ctx.dry_run else "sent_at"
-    rows = db.all(f"SELECT kind, COUNT(*) n FROM messages WHERE channel='form' AND status=? AND {col}>=? GROUP BY kind",
-                  (done_status, since))
-    by_kind = {r["kind"]: r["n"] for r in rows}
+    cond, col = _done_sql(ctx)
+    rows = db.all(f"SELECT kind, status, COUNT(*) n FROM messages WHERE channel='form' AND {cond} AND {col}>=? "
+                  "GROUP BY kind, status", (since,))
+    by_kind: dict[str, int] = {}
+    for r in rows:
+        by_kind[r["kind"]] = by_kind.get(r["kind"], 0) + r["n"]
+    unconfirmed = sum(r["n"] for r in rows if r["status"] == "sent_unconfirmed")
     reasons: dict[str, int] = {}
     for r in db.all("SELECT data FROM events WHERE type='form_skipped' AND ts>=?", (since,)):
         try:
@@ -130,13 +163,19 @@ def forms_today(ctx) -> dict:
             key = "unknown"
         reasons[key] = reasons.get(key, 0) + 1
     # Ray (15 Dec): only no-CAPTCHA forms count; CAPTCHA forms are skipped (older builds queued them for him)
-    captcha = reasons.pop("CAPTCHA", 0)
+    captcha = reasons.pop("CAPTCHA form, skipped", 0)
     for r in db.all("SELECT data FROM events WHERE type='form_queued_for_ray' AND ts>=?", (since,)):
         try:
             captcha += json.loads(r["data"] or "{}").get("kind") == "captcha_form"
         except ValueError:
             pass
+    runs = forms_runs_today(ctx)
+    if runs["runs"]:                       # the forms job's own run totals, when it has logged any today
+        captcha = max(captcha, runs["skipped_captcha"] + runs["queued_captcha"])
     return {
+        "unconfirmed": unconfirmed,
+        "no_captcha_rate": runs["no_captcha_rate"],
+        "per_hour": runs["per_hour"],
         "done": sum(by_kind.values()),
         "rotation": by_kind.get("rotation", 0),
         "new": sum(v for k, v in by_kind.items() if k != "rotation"),
@@ -158,7 +197,8 @@ def rotation_due_count(ctx, days_ahead: int = 0) -> int:
     cutoff = (day - timedelta(days=rot)).isoformat()
     return int(ctx.db.scalar(
         "SELECT COUNT(*) FROM (SELECT f.id, MAX("
-        " COALESCE((SELECT MAX(substr(m.sent_at,1,10)) FROM messages m WHERE m.firm_id=f.id AND m.status='sent'),''),"
+        " COALESCE((SELECT MAX(substr(m.sent_at,1,10)) FROM messages m WHERE m.firm_id=f.id "
+        "           AND m.status IN ('sent','sent_unconfirmed')),''),"
         " COALESCE((SELECT MAX(h.contacted_on) FROM contact_history h WHERE h.domain=f.domain "
         "           AND h.source!='forms_used:worked_not_sent'),'')) AS last_touch "
         " FROM firms f WHERE f.status IN ('verified','contacted') AND f.form_url IS NOT NULL AND f.is_corporate=1 "
@@ -179,7 +219,7 @@ def emails_today(ctx) -> dict:
 
 def replies_today(ctx) -> dict[str, int]:
     rows = ctx.db.all("SELECT category, COUNT(*) n FROM replies WHERE received_at>=? AND category NOT IN "
-                      "('bounce','ooo') GROUP BY category ORDER BY n DESC", (_since_utc(ctx),))
+                      "" + _NOT_A_REPLY_SQL + " GROUP BY category ORDER BY n DESC", (_since_utc(ctx),))
     return {r["category"] or "other": r["n"] for r in rows}
 
 
@@ -247,11 +287,14 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
     f = forms_today(ctx)
     verb = "filled" if ctx.dry_run else "sent"
     lines.append(f"📝 Forms {verb} (no CAPTCHA): {f['done']} of {f['target']}{_pct(f['done'], f['target'])}"
-                 f" · {f['new']} new, {f['rotation']} rotation")
+                 + (f" ({f['unconfirmed']} unconfirmed)" if f["unconfirmed"] else "")
+                 + f" · {f['new']} new, {f['rotation']} rotation")
     if f["failed"] or f["skipped"] or f["captcha_skipped"]:
         why = ", ".join(f"{k} {v}" for k, v in f["top_reasons"])
         lines.append(f"   Not sent: {f['failed']} failed, {f['skipped']} skipped" + (f" ({why})" if why else "")
-                     + f" · skipped – CAPTCHA: {f['captcha_skipped']}")
+                     + f" · skipped – CAPTCHA: {f['captcha_skipped']}"
+                     + (f" ({round(100 * f['no_captcha_rate'])}% of forms found had no CAPTCHA)"
+                        if f["no_captcha_rate"] is not None else ""))
     if f["tickbox_open"]:
         lines.append(f"   Waiting for you: {f['tickbox_open']} tick-box forms (/queue)")
 
@@ -265,9 +308,12 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
                  + (f" · {kinds}" if kinds else "") + (f" · {e['bounces']} bounced" if e["bounces"] else ""))
 
     r = replies_today(ctx)
-    if r:
-        lines.append(f"💬 Replies: {sum(r.values())} (" +
-                     ", ".join(f"{v} {REPLY_LABELS.get(k, k)}" for k, v in r.items()) + ")")
+    auto = ctx.db.scalar("SELECT COUNT(*) FROM replies WHERE category IN ('autoack','newsletter') AND received_at>=?",
+                         (_since_utc(ctx),), 0)
+    if r or auto:
+        lines.append(f"💬 Replies: {sum(r.values())}" + (" (" + ", ".join(
+            f"{v} {REPLY_LABELS.get(k, k)}" for k, v in r.items()) + ")" if r else "")
+            + (f" · {auto} automatic 'thanks for your enquiry' / newsletters ignored" if auto else ""))
     hot = interested_today(ctx)
     if hot:
         lines.append("🔥 For you: " + "; ".join(hot[:5]))
@@ -303,17 +349,23 @@ def forms_text(ctx) -> str:
     """/forms: today's forms, the last 5 sent, and the next rotation batch."""
     f = forms_today(ctx)
     verb = "filled today (no CAPTCHA; DRY RUN: not submitted)" if ctx.dry_run else "sent today (no CAPTCHA)"
-    lines = [f"📝 Forms {verb}: {f['done']} of {f['target']} · {f['new']} new, {f['rotation']} rotation"]
+    lines = [f"📝 Forms {verb}: {f['done']} of {f['target']}"
+             + (f" ({f['unconfirmed']} unconfirmed)" if f["unconfirmed"] else "")
+             + f" · {f['new']} new, {f['rotation']} rotation" + (f" · about {f['per_hour']:g}/hour" if f["per_hour"] else "")]
     if f["failed"] or f["skipped"] or f["captcha_skipped"]:
-        lines.append(f"Not sent: {f['failed']} failed, {f['skipped']} skipped · skipped – CAPTCHA: {f['captcha_skipped']}")
-    status, col = ("dry_run", "created_at") if ctx.dry_run else ("sent", "sent_at")
-    rows = ctx.db.all(f"SELECT m.kind, m.{col} AS t, f.name, f.domain FROM messages m JOIN firms f ON f.id=m.firm_id "
-                      f"WHERE m.channel='form' AND m.status=? ORDER BY m.{col} DESC, m.id DESC LIMIT 5", (status,))
+        lines.append(f"Not sent: {f['failed']} failed, {f['skipped']} skipped · skipped – CAPTCHA: {f['captcha_skipped']}"
+                     + (f" · no-CAPTCHA rate {round(100 * f['no_captcha_rate'])}%" if f["no_captcha_rate"] is not None
+                        else ""))
+    cond, col = _done_sql(ctx)
+    rows = ctx.db.all(f"SELECT m.kind, m.status, m.{col} AS t, f.name, f.domain FROM messages m "
+                      f"JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.{cond} "
+                      f"ORDER BY m.{col} DESC, m.id DESC LIMIT 5")
     if rows:
         lines.append("Last 5:")
         for r in rows:
             t = _local_hhmm(ctx, r["t"])
-            lines.append(f" {t} {r['name'][:32]} ({r['domain'] or '-'})" + (" · rotation" if r["kind"] == "rotation" else ""))
+            lines.append(f" {t} {r['name'][:32]} ({r['domain'] or '-'})" + (" · rotation" if r["kind"] == "rotation" else "")
+                         + (" · unconfirmed" if r["status"] == "sent_unconfirmed" else ""))
     else:
         lines.append("None yet today." if not f["done"] else "")
     lines.append(f"🔁 Next rotation batch: about {rotation_due_count(ctx, 0)} firms due now "
@@ -391,47 +443,47 @@ def weekly_report(ctx, days: int = 7) -> str:
     """Last 7 days for Ray: forms, emails, replies and reply rates, best subject, approvals, stops, top rejection
     reasons, spam check. Under ~25 short lines."""
     db, since = ctx.db, weekly_window(ctx, days)
-    status, col = ("dry_run", "created_at") if ctx.dry_run else ("sent", "sent_at")
+    sts, col = (("dry_run", "dry_run"), "created_at") if ctx.dry_run else (SENT_STATUSES, "sent_at")
     lines = [f"📅 Week to {ctx.now():%a %d %b}" + ("  (DRY RUN: nothing really sent)" if ctx.dry_run else "")]
 
     fk = {r["kind"]: r["n"] for r in db.all(
-        f"SELECT kind, COUNT(*) n FROM messages WHERE channel='form' AND status=? AND {col}>=? GROUP BY kind",
-        (status, since))}
+        f"SELECT kind, COUNT(*) n FROM messages WHERE channel='form' AND status IN (?,?) AND {col}>=? GROUP BY kind",
+        (*sts, since))}
     forms = sum(fk.values())
     lines.append(f"📝 Forms (no CAPTCHA): {forms} · {forms - fk.get('rotation', 0)} new, {fk.get('rotation', 0)} rotation"
                  f" · about {round(forms / 5)} a weekday")
     ek = {r["kind"]: r["n"] for r in db.all(
-        f"SELECT kind, COUNT(*) n FROM messages WHERE channel='email' AND status=? AND {col}>=? "
-        "AND kind NOT IN ('reply','apology') GROUP BY kind", (status, since))}
+        f"SELECT kind, COUNT(*) n FROM messages WHERE channel='email' AND status IN (?,?) AND {col}>=? "
+        "AND kind NOT IN ('reply','apology') GROUP BY kind", (*sts, since))}
     lines.append(f"✉️ Emails: {sum(ek.values())} · {ek.get('first', 0)} new, {ek.get('followup', 0)} follow-ups, "
                  f"{ek.get('prospect', 0)} prospects")
 
     reps = {r["category"] or "other": r["n"] for r in db.all(
-        "SELECT category, COUNT(*) n FROM replies WHERE received_at>=? AND category NOT IN ('bounce','ooo') "
+        "SELECT category, COUNT(*) n FROM replies WHERE received_at>=? AND category NOT IN " + _NOT_A_REPLY_SQL + " "
         "GROUP BY category ORDER BY n DESC", (since,))}
     lines.append(f"💬 Replies: {sum(reps.values())}" + (" (" + ", ".join(
         f"{v} {REPLY_LABELS.get(k, k)}" for k, v in reps.items()) + ")" if reps else ""))
 
     # reply rate: firms we contacted this week on that channel who replied (not bounce / out-of-office)
     replied_sql = ("EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=m.firm_id AND r.received_at>=? "
-                   "AND r.category NOT IN ('bounce','ooo'))")
+                   "AND r.category NOT IN " + _NOT_A_REPLY_SQL + ")")
     per_channel = []
     for ch in ("form", "email"):
         row = db.one(f"SELECT COUNT(DISTINCT m.firm_id) n, COUNT(DISTINCT CASE WHEN {replied_sql} THEN m.firm_id END) r "
-                     f"FROM messages m WHERE m.channel=? AND m.status=? AND m.{col}>=?", (since, ch, status, since))
+                     f"FROM messages m WHERE m.channel=? AND m.status IN (?,?) AND m.{col}>=?", (since, ch, *sts, since))
         per_channel.append(f"{'forms' if ch == 'form' else 'emails'} {_rate(row['r'], row['n'])} ({row['r']}/{row['n']})")
     lines.append("📈 Reply rate: " + " · ".join(per_channel))
     seg = db.all(f"SELECT COALESCE(f.segment,'other') seg, COUNT(DISTINCT m.firm_id) n, "
                  f"COUNT(DISTINCT CASE WHEN {replied_sql} THEN m.firm_id END) r FROM messages m "
-                 f"JOIN firms f ON f.id=m.firm_id WHERE m.status=? AND m.{col}>=? AND m.channel IN ('form','email') "
-                 "GROUP BY 1 ORDER BY n DESC LIMIT 5", (since, status, since))
+                 f"JOIN firms f ON f.id=m.firm_id WHERE m.status IN (?,?) AND m.{col}>=? AND m.channel IN ('form','email') "
+                 "GROUP BY 1 ORDER BY n DESC LIMIT 5", (since, *sts, since))
     if seg:
         lines.append("   By type: " + " · ".join(f"{r['seg']} {_rate(r['r'], r['n'])} ({r['r']}/{r['n']})" for r in seg))
 
     subj = db.all(f"SELECT m.variant v, MAX(m.subject) subject, COUNT(DISTINCT m.firm_id) n, "
                   f"COUNT(DISTINCT CASE WHEN {replied_sql} THEN m.firm_id END) r FROM messages m "
-                  f"WHERE m.channel='email' AND m.kind='first' AND m.status=? AND m.{col}>=? "
-                  "AND m.variant IS NOT NULL AND m.variant!='ray' GROUP BY m.variant", (since, status, since))
+                  f"WHERE m.channel='email' AND m.kind='first' AND m.status IN (?,?) AND m.{col}>=? "
+                  "AND m.variant IS NOT NULL AND m.variant!='ray' GROUP BY m.variant", (since, *sts, since))
     enough = [r for r in subj if r["n"] >= 20]
     if enough:
         best = max(enough, key=lambda r: (r["r"] / r["n"], r["n"]))
