@@ -73,12 +73,21 @@ PRO_SEASONAL = {"form-pro-1": ((12, 1), (1, 1))}      # label -> (first month/da
 # 'Active', one row per company number) gets this sentence straight after the "I'm Ray, Manager at ConstFix Ltd, ..."
 # intro in Ray's big-manager email and his 'pro' first forms. Over BLOCK_LINE_CAP: "more than 50". Only the firm id
 # link counts (finder/agents.py matched the agent to the firm), never a name guess. Never names a block or a person,
-# never "already working in ...". If the message would go over its word limit (forms FORM_MAX_WORDS, emails
-# email.max_body_words) the line is left out - never one of Ray's sentences. messages.personal_line=1 when it's in.
-# Switch: contact_rules.block_count_line.
-BLOCK_LINE = ("Companies House lists {n} residents' block companies with you as managing agent, and we cover London "
-              "and the towns within about an hour of it.")
+# never "already working in ...". Coordinator 16 Dec: the shorter line (no repeated area clause) and a little more room
+# for messages that carry it - forms FORM_MAX_WORDS_WITH_LINE (105; Ray's base messages still checked at 90), emails
+# email.max_body_words_with_line (135; 120 without). Over that, the line is left out - never one of Ray's sentences.
+# messages.personal_line=1 when it's in. Switch: contact_rules.block_count_line.
+BLOCK_LINE = "Companies House lists {n} residents' block companies with you as managing agent."
 BLOCK_LINE_MIN, BLOCK_LINE_CAP = 3, 50
+FORM_MAX_WORDS_WITH_LINE = 105
+EMAIL_MAX_WORDS_WITH_LINE = 135
+
+
+def email_line_limit(ctx) -> int:
+    try:
+        return int(ctx.limits.get("email", "max_body_words_with_line", default=EMAIL_MAX_WORDS_WITH_LINE))
+    except Exception:          # noqa: BLE001
+        return EMAIL_MAX_WORDS_WITH_LINE
 
 
 def block_count_line(ctx, firm) -> str | None:
@@ -96,7 +105,8 @@ def block_count_line(ctx, firm) -> str | None:
 
 
 def with_block_line(first, p1: str, p2: str, channel: str, line, limit: int) -> str:
-    """Ray's intro + the Companies House line + the rest, if it stays within `limit` words; else without the line."""
+    """Ray's intro + the Companies House line + the rest, if it stays within `limit` words (the with-the-line limit);
+    else without the line."""
     if line:
         body = _fit(first, f"{p1} {line}", p2, channel)
         if words_before_signoff(body) <= limit:
@@ -462,7 +472,7 @@ def form_first(ctx, firm, first: str | None, nofact: bool = False, line: str | N
         from leadbot.variant_review import active as _active_variants
         label = pick_variant(ctx, _active_variants(ctx, pro_labels(ctx)))
         p1, p2 = FORM_PRO_VARIANTS[label]
-        return label, with_block_line(None, p1, p2, "form", line, FORM_MAX_WORDS)   # the CH line only if it fits
+        return label, with_block_line(None, p1, p2, "form", line, FORM_MAX_WORDS_WITH_LINE)   # CH line if it fits
     angle = angle_of(ctx, firm)
     group = FORM_VARIANTS.get(angle) or FORM_VARIANTS["approved_contractor"]
     from leadbot.variant_review import active as _active_variants     # weak versions retired after 150+ sends
@@ -920,7 +930,7 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
             else:
                 blocks = big and _manages_blocks(ctx, firm)    # Ray 03:34: "properties" for non-block firms
                 if big:
-                    body_variant, body = big_manager_first(ctx, first, blocks, line, max_words)
+                    body_variant, body = big_manager_first(ctx, first, blocks, line, email_line_limit(ctx))
                 else:
                     body_variant, body = email_first(ctx, firm, first, max_words, nofact=nofact)
                 if subject:
@@ -932,8 +942,11 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
             problems += [p for p in check_text("", subj, require_signature=False, require_opt_out=False,
                                                max_words=None).problems if p.startswith("subject")]
         else:
-            check = check_text(body, subj, first_email=(kind == "first"), max_words=max_words)
+            check = check_text(body, subj, first_email=(kind == "first"),
+                               max_words=email_line_limit(ctx) if line and line in body else max_words)
         limit = FORM_MAX_WORDS if channel == "form" and kind in ("first", "rotation") else max_words
+        if line and line in body:                       # the CH line's own room (coordinator, 16 Dec)
+            limit = FORM_MAX_WORDS_WITH_LINE if channel == "form" else email_line_limit(ctx)
         if words_before_signoff(body) > limit:
             problems.append(f"over {limit} words before the sign-off")
     problems += check.problems

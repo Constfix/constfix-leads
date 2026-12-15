@@ -22,6 +22,7 @@ email:
   portal_users_to_email: [fixflo, dwellant]   # Ray 16 Dec 03:34: Fixflo / Dwellant users get emails, not forms ([] = off)
   total_daily_cap: 250            # all cold emails (new + follow-ups) across all mailboxes
   max_body_words: 120
+  max_body_words_with_line: 135    # coordinator 16 Dec: room for the Companies House line (writer.BLOCK_LINE) only
   outreach_mailbox:
     warmup_start_per_day: 15      # 10-20 at first
     warmup_step_per_day: 3        # added after each streak of healthy days
@@ -80,10 +81,11 @@ contact_rules:
   fact_fallback: true              # ... except firms the checker verified with no quotable fact (fit, area and PECR
                                    # all passed): they get the no-fact wording, MEMORY facts about ConstFix only, same
                                    # phrase checker, marked messages.fact_fallback=1 (agent 13, coordinator 15 Dec)
-  block_count_line: true           # Ray (16 Dec 03:25): "Companies House lists {n} residents' block companies with you as
-                                   # managing agent, ..." after the intro (3+ active block companies; "more than 50"
-                                   # over 50) in the big-manager email and the 'pro' first forms, only when it fits the
-                                   # word limit; messages.personal_line=1 (wording card: with vs without)
+  block_count_line: true           # Ray (16 Dec 03:25) / coordinator: "Companies House lists {n} residents' block
+                                   # companies with you as managing agent." after the intro (3+ active block companies;
+                                   # "more than 50" over 50) in the email lane's first email and the 'pro' first forms;
+                                   # forms up to 105 words and emails up to email.max_body_words_with_line with it,
+                                   # else left out; messages.personal_line=1 (wording card: with vs without)
 
 forms:                             # Ray (15 Dec 17:35): "our new form target… 500… needs to hit 500 within 24 hours"
   rotation_set: both                # IMP2 (16 Dec): 'pro' = 2-week repeats in Ray's professional style
