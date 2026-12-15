@@ -194,40 +194,63 @@ def tenders_portals(conn, limits, now: datetime, dry_run: bool) -> dict:
 
 # ------------------------------------------------------------------ what's stopping forms
 # category -> (plain words, one-line hint). Categories come from forms/inspect.py and forms/submit.py.
+# Still stopping a form today:
 BLOCKERS = {
-    "captcha": ("Has a CAPTCHA", "skipped on purpose: you only want forms without one"),
-    "property_address": ("Asks for a property address", "can't fill honestly: we have no property for them"),
-    "address": ("Asks for a street address", "we don't make one up, so the form can't go"),
-    "postcode": ("Asks for a postcode", "no honest postcode for a first enquiry"),
+    "captcha": ("Has a CAPTCHA", "goes to your CAPTCHA queue: the bot never solves one"),
     "flat_number": ("Asks for a flat number", "it's a residents' repair form, not for contractors"),
     "date_of_birth": ("Asks for a date of birth", "personal data we never give"),
-    "budget": ("Asks for a budget", "prices are yours to give, never the bot's"),
+    "id_number": ("Asks for ID (date of birth, NI, passport)", "personal data we never give"),
+    "bank_details": ("Asks for bank details", "never typed by the bot"),
+    "tax_number": ("Asks for a UTR / tax number", "never typed by the bot"),
     "password": ("Wants an account and password", "sign-ups are for you to do, never the bot"),
-    "who_are_you": ("'Who are you?' list has no fitting option", "none of the choices fits a contractor"),
-    "heard_about": ("'How did you hear about us?' has no true option", "we won't pick an untrue answer"),
-    "dropdown": ("A required list with no honest choice", "the bot never picks a random option"),
-    "radio": ("Required options with no honest choice", "the bot never picks a random option"),
     "file_upload": ("Needs a file upload", "we don't attach files to first enquiries"),
     "last_name": ("Needs a surname", "set the surname for forms in the bot's settings"),
-    "phone_format": ("Phone box wants another format", "e.g. +44 only; most of these can be taught"),
-    "unknown_text": ("A required question we can't answer", "odd questions (job number etc.) are left alone"),
-    "date": ("Asks for a date or time", "usually a booking form, not an enquiry form"),
-    "time": ("Asks for a time", "usually a booking form, not an enquiry form"),
-    "multi_step": ("Form spread over several pages", "not handled yet"),
+    "phone_format": ("Phone box wants a format we can't match", "our number is tried in 5 formats first"),
     "marketing_tickbox": ("Requires a marketing opt-in tick", "we never tick marketing boxes"),
-    "other_tickbox": ("Requires another tick box", "only privacy boxes are ticked, and only if you allow it"),
-    "privacy_tick": ("Needs a privacy-policy tick", "waiting for your yes/no on ticking privacy boxes"),
+    "declaration_tickbox": ("Requires a legal declaration tick", "declarations, credit checks and signatures need you"),
+    "signup_tickbox": ("Tick box on a sign-up / payment page", "nothing is ticked on sign-up or payment pages"),
+    "other_tickbox": ("Requires an odd tick box", "consent and terms boxes are ticked now (your yes); only odd ones "
+                      "like 'I am over 18' still stop a form"),
+    "no_message_box": ("No box for our message", "the form only takes contact details"),
+    "multi_step_stuck": ("A page of the form wouldn't move on", "one more try another day; the proof lists the boxes"),
+    "message_box": ("Message box too small", "even the shortest honest version doesn't fit"),
+    "field_length": ("A box too small for our details", "e.g. a 10-character email box"),
+    "firewall": ("Their firewall turns the bot away", "never got round: it's on your 'send by hand' list"),
+    "mail_broken": ("Their website's email is broken", "the message never reaches them: on your 'send by hand' list"),
+    "server_error": ("Their site had an error (HTTP 5xx)", "can't tell if it arrived: one more try in 6 hours, "
+                     "then the form is marked broken"),
+    "stale_page": ("Their page had gone stale (expired security code)", "one more try on a freshly loaded page"),
     "no_form": ("No contact form found", "the site only has email or phone"),
     "bot_blocked": ("Site blocks the bot", "their firewall turns us away"),
     "no_solicitation": ("Says 'no sales enquiries'", "we respect it and don't send"),
     "residents_form": ("Residents' repair form", "meant for tenants, not suppliers"),
     "careers_form": ("Careers form", "not for business enquiries"),
 }
+# Used to stop forms, answered now (Ray 15 Dec: 'many of these shouldn't be blocking'): shown apart, with what the
+# bot does instead
+FIXED = {
+    "property_address": ("Asks for a property address", "answered with our office address"),
+    "address": ("Asks for a street address", "answered with our office address (71-75 Shelton Street)"),
+    "postcode": ("Asks for a postcode", "answered with our postcode (WC2H 9JQ)"),
+    "budget": ("Asks for a budget", "answered 'Not sure – every job is quoted'"),
+    "who_are_you": ("'Who are you?' list with no fitting option", "answered with the closest property option"),
+    "heard_about": ("'How did you hear about us?'", "answered 'Online search'"),
+    "dropdown": ("A required list", "answered with the closest option"),
+    "radio": ("Required options", "answered with the closest option"),
+    "unknown_text": ("A required question we couldn't answer", "answered from our details ('New enquiry' for "
+                     "reference numbers); a 'prove you're human' question goes to your CAPTCHA queue"),
+    "date": ("Asks for a date", "answered with the next working day"),
+    "time": ("Asks for a time", "answered 10:00"),
+    "multi_step": ("Form spread over several pages", "filled page by page now"),
+    "privacy_tick": ("Needs a privacy-policy tick", "ticked (you said yes)"),
+}
 
 
 def blocker_words(cat: str) -> tuple[str, str]:
     if cat in BLOCKERS:
         return BLOCKERS[cat]
+    if cat in FIXED:
+        return FIXED[cat]
     words = re.sub(r"[^a-z0-9]+", " ", (cat or "other").lower()).strip() or "other"
     return (f"Required '{words}' field", "a field we can't fill honestly")
 
@@ -252,16 +275,29 @@ def form_blockers(conn, limits, now: datetime, dry_run: bool) -> dict:
         out[label] = {"counts": dict(cnt), "attempted": attempted, "forms_found": found}
     cats = sorted(set(out["day"]["counts"]) | set(out["week"]["counts"]),
                   key=lambda c: (-out["week"]["counts"].get(c, 0), -out["day"]["counts"].get(c, 0), c))
-    rows = []
-    for c in cats[:10]:
+    rows, fixed = [], []
+    for c in cats:
         words, hint = blocker_words(c)
-        rows.append({"cat": c, "label": words, "hint": hint, "day": out["day"]["counts"].get(c, 0),
-                     "week": out["week"]["counts"].get(c, 0)})
-    return {"rows": rows, "attempted_day": out["day"]["attempted"], "attempted_week": out["week"]["attempted"]}
+        row = {"cat": c, "label": words, "hint": hint, "day": out["day"]["counts"].get(c, 0),
+               "week": out["week"]["counts"].get(c, 0)}
+        (fixed if c in FIXED else rows).append(row)
+    return {"rows": rows[:10], "fixed": fixed[:10], "attempted_day": out["day"]["attempted"],
+            "attempted_week": out["week"]["attempted"]}
+
+
+def send_by_hand(conn, limits, now: datetime, dry_run: bool) -> dict:
+    """📮 Forms the bot must not send (their firewall, their broken mail): Ray sends them from his phone."""
+    from leadbot.forms import by_hand
+    t = by_hand.todays(conn, limits, now)
+    for it in t["items"]:
+        it["url"] = _link(it["url"])
+        it["message"] = (it["message"] or "")[:3000]
+    return t
 
 
 from .registrations_card import safe_card as registrations   # noqa: E402  (agent 7)
-CARDS = {"warm": warm_leads, "tenders": tenders_portals, "blockers": form_blockers, "registrations": registrations}
+CARDS = {"warm": warm_leads, "tenders": tenders_portals, "blockers": form_blockers, "registrations": registrations,
+         "byhand": send_by_hand}
 
 
 def all_cards(conn, limits, now: datetime, dry_run: bool) -> dict:

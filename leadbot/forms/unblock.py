@@ -91,6 +91,8 @@ UNTICKED_JS = r"""
 (formIndex) => {
   const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+  for (const c of f.querySelectorAll('input[type=checkbox]'))
+    if (!c.getAttribute('data-lb')) c.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
   return Array.from(f.querySelectorAll('input[type=checkbox]')).filter(c => !c.checked && c.getAttribute('data-lb'))
     .map(c => ({i: c.getAttribute('data-lb'),
                 label: (txt(c.labels && c.labels[0]) || txt(c.closest('label')) || txt(c.parentElement) || c.name || '').slice(0, 200)}));
@@ -107,6 +109,7 @@ EMPTY_JS = r"""
     if (/^(hidden|submit|button|image|reset|checkbox|radio|file|search)$/i.test(el.type || '') || !vis(el)) continue;
     if ((el.value || '').trim()) continue;
     const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
+    if (!el.getAttribute('data-lb')) el.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
     const lab = ((el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute('aria-label') ||
                  el.placeholder || el.name || '').replace(/\s+/g, ' ').replace(/\*/g, '').trim().slice(0, 30);
     if (lab && !/search/i.test(lab))
@@ -127,7 +130,47 @@ CAPTCHA_ERR = re.compile(
     r"(?:\w+\W+){0,6}?(?:re-?captcha|h-?captcha|captcha|turnstile|spam\s+check|security\s+check|"
     r"you\s+are\s+(?:a\s+)?human|you(?:'re|\s+are)\s+not\s+a\s+robot)|"
     r"verification\s+(?:has\s+)?failed|are\s+you\s+(?:a\s+)?(?:robot|human)\??|suspected\s+spam|flagged\s+as\s+spam|"
-    r"spam\s+detected|detected\s+as\s+spam|looks?\s+like\s+spam", re.I)
+    r"spam\s+detected|detected\s+as\s+spam|looks?\s+like\s+spam|"
+    # 'Verification: Please confirm you're human.' (live 15 Dec): a hidden CAPTCHA -> Ray's CAPTCHA queue
+    r"(?:confirm|verify|prove|show)\s+(?:that\s+)?you(?:'|’)?re\s+(?:a\s+)?(?:human|real|not\s+a\s+(?:ro)?bot)|"
+    r"(?:confirm|verify|prove)\s+(?:that\s+)?you\s+are\s+(?:a\s+)?(?:human|real|not\s+a\s+(?:ro)?bot)|"
+    r"you(?:'|’)?re\s+not\s+a\s+(?:ro)?bot|human\s+verification", re.I)
+# their own mail is broken: the message never reaches them (live 15 Dec: 'SMTP Error: Could not authenticate',
+# CF7 mail_failed, 'Something went wrong. Please ... email us directly at x@...', 'could not be sent. Please email ...')
+MAIL_BROKEN = re.compile(
+    r"\bsmtp\b|mail_failed|own\s+email\s+is\s+broken|could\s*n[o']t\s+authenticate|phpmailer|"
+    r"mail(?:er)?\s+(?:server\s+|function\s+)?(?:error|failure|failed)|(?:failed|unable)\s+to\s+send\s+(?:the\s+)?(?:e-?mail|mail)|"
+    r"(?:e-?mail|contact)\s+us\s+(?:directly\s+)?(?:at|on|via)\s+\S*@|please\s+e-?mail\s+(?:us\s+)?(?:directly\s+)?(?:at\s+|on\s+)?\S*@",
+    re.I)
+# a bare 'ERROR - TRY AGAIN' / 'Something went wrong, please try again' with no box named (live 15 Dec, apexairspace):
+# a fresh page and one more try; the same answer again -> Ray's 'send by hand' list
+TRY_AGAIN = re.compile(r"^\W*(?:error\W*)?(?:-\W*)?(?:please\s+)?try\s+again\W*$|something\s+went\s+wrong|"
+                       r"an?\s+(?:unexpected\s+)?error\s+(?:has\s+)?occurred|(?:could\s*n[o']t|unable\s+to)\s+(?:submit|send)"
+                       r"\s+(?:the\s+|your\s+)?(?:form|message|enquiry)\W*(?:please\s+)?try\s+again", re.I)
+# an expired page: 'Please refresh the page and try again' (live 15 Dec), expired nonce / session / token
+STALE = re.compile(r"refresh\s+(?:the|this)\s+page|reload\s+(?:the|this)\s+page|page\s+(?:has\s+)?expired|"
+                   r"session\s+(?:has\s+)?(?:expired|timed\s+out)|(?:invalid|expired)\s+(?:security\s+)?(?:token|nonce|key)|"
+                   r"\bnonce\b|\bcsrf\b|token\s+mismatch", re.I)
+# a firewall / anti-spam block page after the click: we stop there, never try to get round it
+WAF = re.compile(r"you\s+have\s+been\s+blocked|access\s+(?:to\s+this\s+(?:site|page|website)\s+)?(?:has\s+been\s+)?"
+                 r"(?:denied|limited|restricted|blocked)|request\s+(?:was\s+|has\s+been\s+)?(?:blocked|rejected|denied)|"
+                 r"\bnot\s+acceptable!?|mod_?security|\bwordfence\b|sucuri\s+website\s+firewall|cloudflare\s+ray\s+id|"
+                 r"\b403\s+forbidden\b|web\s+application\s+firewall|blocked\s+by\s+(?:the\s+)?(?:site'?s?\s+)?"
+                 r"(?:firewall|security)", re.I)
+BUSY_JS = r"""
+(formIndex) => {
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return false;
+  let w = f; for (let k = 0; k < 2 && w.parentElement && w.parentElement !== document.body; k++) w = w.parentElement;
+  if (f.getAttribute('aria-busy') === 'true' || w.querySelector('[aria-busy="true"]')) return true;
+  for (const e of w.querySelectorAll('[class*="spinner" i], [class*="loading" i], [class*="loader" i], [class*="sending" i], ' +
+                                     '[class*="submitting" i], .fa-spin, [class*="is-busy" i], [class*="processing" i]'))
+    if (vis(e)) return true;
+  const b = document.querySelector('[data-lbsend]');
+  return !!(b && /sending|please\s+wait|submitting|processing|loading/i.test((b.innerText || b.value || '') + ''));
+}
+"""
 PHONE_ERR = re.compile(r"phone|telephone|\btel\b|mobile|contact\s+number|valid\s+number|digits", re.I)
 PRIVACY_ERR = re.compile(r"privacy|consent|agree|accept|terms|gdpr|tick|check\s+(?:the\s+)?box|confirm\s+that", re.I)
 
@@ -176,6 +219,14 @@ def find_send(page, form: dict) -> dict:
 def send_disabled(page, form: dict) -> bool:
     try:
         return bool(page.frames[form["frame"]].evaluate(DISABLED_JS))
+    except Exception:
+        return False
+
+
+def busy(page, form: dict) -> bool:
+    """A spinner / 'Sending...' / aria-busy next to the form: their page is still sending it."""
+    try:
+        return bool(page.frames[form["frame"]].evaluate(BUSY_JS, form["index"]))
     except Exception:
         return False
 
@@ -239,8 +290,13 @@ def next_phone(page, form: dict, st: dict) -> str | None:
 
 
 def tick_privacy(page, form: dict, st: dict) -> str | None:
-    """Tick an unticked privacy / consent box (only when Ray allows privacy ticks; never a marketing box)."""
-    if st.get("allow_tick") is not True:
+    """Tick an unticked privacy box (when Ray allows privacy ticks) or another consent / terms box (when
+    forms.tick_required_consents is on - Ray 15 Dec 23:53). Never a marketing box, never a declaration, never on a
+    sign-up / account / payment form."""
+    if st.get("signup"):
+        return None
+    kinds = ({"privacy"} if st.get("allow_tick") is True else set()) | ({"consent"} if st.get("consents") else set())
+    if not kinds:
         return None
     from .inspect import tick_kind
     try:
@@ -248,7 +304,7 @@ def tick_privacy(page, form: dict, st: dict) -> str | None:
     except Exception:
         return None
     for b in boxes:
-        if tick_kind(b["label"]) == "privacy":
+        if tick_kind(b["label"]) in kinds:
             loc = page.frames[form["frame"]].locator(f'[data-lb="{b["i"]}"]')
             try:
                 loc.check(timeout=4000)
@@ -256,7 +312,12 @@ def tick_privacy(page, form: dict, st: dict) -> str | None:
                 try:
                     loc.check(force=True, timeout=4000)
                 except Exception:
-                    continue
+                    try:
+                        if not loc.evaluate("e => { if (!e.checked) e.click(); return e.checked; }"):
+                            continue
+                    except Exception:
+                        continue
+            st.setdefault("auto", []).append({"label": b["label"][:60], "as": "ticked (required consent)"})
             return b["label"][:60]
     return None
 
@@ -296,23 +357,33 @@ def with_empty(why: str, page, form: dict) -> str:
 def fill_empty(page, form: dict, st: dict) -> list[str]:
     """Ray (15 Dec): the site wants a box we left empty (an 'All fields are required' validator, a box that wasn't
     marked required) -> answer it from our data like a required one (office address, 1, next working day, a line
-    about us). Never bank / tax / ID / password boxes, never email / phone boxes (ours are already in), never
-    a box we already answered. -> the labels answered."""
+    about us). Our own details go in a name / email / phone / company box we missed (a box that only showed up
+    later: 'browser validation stopped the form: Full Name*, Email*', live 15 Dec). Never bank / tax / ID / password
+    boxes, never a box we already answered. -> the labels answered."""
     from . import answers as A
     from .inspect import _role
     done = st.setdefault("filled_empty", [])
+    ours = st.get("identity") or {}
     out = []
     for b in _empty(page, form):
         if b.get("i") is None or b["i"] in done:
             continue
         key = f"{b['label']} {b.get('name') or ''}".lower()
-        if A.forbidden(key) or A.is_captcha_box(key) or b.get("type") in ("email", "tel", "password", "url"):
+        if A.forbidden(key) or A.is_captcha_box(key) or b.get("type") == "password":
             continue
         role = _role({"type": b.get("type") or "text", "label": b["label"], "name": b.get("name") or "", "id": "",
                       "ph": "", "ac": ""})
-        if role in ("email", "phone", "website"):
-            continue
         loc = page.frames[form["frame"]].locator(f'[data-lb="{b["i"]}"]')
+        if role in ("email", "phone", "website", "name", "first_name", "last_name", "company", "message", "subject") \
+                and b.get("tag") != "select":
+            v = {"website": "https://constfix.co.uk" if b.get("type") == "url" else "constfix.co.uk"}.get(role) or ours.get(role)
+            if role == "name" and re.search(r"full\s*name", key) and ours.get("last_name"):
+                v = f"{ours.get('first_name') or ours.get('name')} {ours['last_name']}"
+            if v and (not b.get("maxlen") or len(v) <= int(b["maxlen"])) and _set(page, form, b["i"], v):
+                done.append(b["i"])
+                out.append(b["label"])
+                st.setdefault("auto", []).append({"label": b["label"][:40], "as": f"our {role.replace('_', ' ')}"})
+            continue
         try:
             if b.get("tag") == "select":
                 v, how = A.choose(b.get("options") or [], key)
@@ -331,6 +402,82 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
         out.append(b["label"])
         st.setdefault("auto", []).append({"label": b["label"][:40], "as": A.describe(
             "who" if b.get("tag") == "select" else (A.text_kind(key) or "other"))})
+    return out
+
+
+GROUPS_JS = r"""
+(formIndex) => {
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+  const ERR = /(?:^|\s)(?:gfield_error|has-error|wpforms-has-error|is-invalid|frm_blank_field|elementor-error|error|invalid)(?:\s|$)/i;
+  const by = {};
+  for (const el of f.querySelectorAll('input[type=radio], input[type=checkbox]')) {
+    if (!el.name) continue;
+    (by[el.name] = by[el.name] || []).push(el);
+  }
+  const out = [];
+  for (const [name, els] of Object.entries(by)) {
+    if (els.some(e => e.checked)) continue;
+    const box = els[0].closest('fieldset, .gfield, .wpforms-field, .form-group, [role=radiogroup], .frm_form_field, ' +
+                                '.elementor-field-group, .nf-field-container, .ff-el-group') || els[0].parentElement;
+    const lg = box && box.querySelector('legend, .gfield_label, .wpforms-field-label, label.frm_primary_label, ' +
+                                        '.elementor-field-label, .nf-field-label, .ff-el-input--label');
+    const cls = box && typeof box.className === 'string' ? box.className : '';
+    const flagged = ERR.test(cls) || els.some(e => e.getAttribute('aria-invalid') === 'true') ||
+                    !!(box && box.querySelector('.validation_message, .wpforms-error, .frm_error, .elementor-message-danger'));
+    const req = els.some(e => e.required || e.getAttribute('aria-required') === 'true') || /required/i.test(cls);
+    if (!flagged && !req) continue;
+    els.forEach(e => { if (!e.getAttribute('data-lb')) e.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1)); });
+    out.push({name, label: (lg ? txt(lg) : txt(box)).slice(0, 120), type: els[0].type, flagged,
+              options: els.map(e => ({v: e.getAttribute('data-lb'),
+                                      t: (txt(e.labels && e.labels[0]) || txt(e.closest('label')) || e.value || '').slice(0, 80)}))});
+  }
+  return out.slice(0, 6);
+}
+"""
+
+
+def answer_groups(page, form: dict, st: dict, words: str = "") -> list[str]:
+    """A required radio / check-box group nothing answered (Gravity's 'There was a problem with your submission...
+    Preferred method of contact', live 15 Dec): the closest option by the same rules as everywhere (contact method ->
+    Email, who-are-you -> Other / Supplier...). Never a marketing or declaration box; consent boxes are tick_privacy's.
+    -> the group labels answered."""
+    from . import answers as A
+    from .inspect import KIND_PREF, _kind, _pick_option, tick_kind
+    try:
+        groups = page.frames[form["frame"]].evaluate(GROUPS_JS, form["index"]) or []
+    except Exception:
+        return []
+    done = st.setdefault("groups_answered", [])
+    out = []
+    for g in groups:
+        if g["name"] in done:
+            continue
+        if g["type"] == "checkbox" and len(g["options"]) < 2:
+            continue                                   # a lone tick box is never a 'choice' (consent rules decide)
+        opts = [o for o in g["options"] if o["t"] and tick_kind(o["t"]) not in ("marketing", "declaration")]
+        if g["type"] == "checkbox" and all(tick_kind(o["t"]) in ("privacy", "consent") for o in opts):
+            continue                                   # consent boxes: tick_privacy decides
+        opts = [o for o in opts if tick_kind(o["t"]) == "other"]
+        if not opts:
+            continue
+        key = f"{g['label']} {g['name']}".lower()
+        kind = _kind(key)
+        pick = _pick_option(opts, KIND_PREF[kind]) if kind in KIND_PREF else None
+        if pick is None:
+            pick, _how = A.choose(opts, key, kind)
+        if pick is None:
+            continue
+        loc = page.frames[form["frame"]].locator(f'[data-lb="{pick}"]')
+        try:
+            ok = loc.evaluate("e => { if (!e.checked) { const l = (e.labels && e.labels[0]) || e.closest('label');"
+                              " if (l) l.click(); if (!e.checked) e.click(); } return e.checked; }")
+        except Exception:
+            ok = False
+        if ok:
+            done.append(g["name"])
+            out.append(g["label"][:40] or g["name"])
+            st.setdefault("auto", []).append({"label": (g["label"] or g["name"])[:40], "as": "closest option"})
     return out
 
 
@@ -379,7 +526,7 @@ def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple
         page.wait_for_timeout(300)
         if ready():
             return True, "", fixes
-    filled = fill_empty(page, form, st)
+    filled = fill_empty(page, form, st) + answer_groups(page, form, st)
     if filled:
         fixes.append("answered: " + ", ".join(filled[:4]))
         page.wait_for_timeout(300)
@@ -415,6 +562,7 @@ def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
         if t:
             return f"ticked '{t}'"
     filled = fill_empty(page, form, st)       # e.g. 'All fields are required': answer the boxes we left empty
+    filled += answer_groups(page, form, st, error_words)
     if filled:
         return "answered: " + ", ".join(filled[:4])
     return None

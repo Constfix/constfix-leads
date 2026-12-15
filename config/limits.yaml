@@ -89,6 +89,12 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
   complaints_to_stop: 2
   complaints_window_days: 7
   never_solve_captcha: true
+  tick_required_consents: true     # Ray (15 Dec 23:53, "yes click them i agree"): tick every REQUIRED consent /
+                                   # terms box on contact forms (privacy, 'I agree to be contacted', terms, 'my details
+                                   # are correct', GDPR). Never optional marketing / newsletter boxes, never sign-up,
+                                   # account, payment or declaration pages. ALLOW_PRIVACY_TICKBOX=no still wins.
+  server_error_retry_hours: 6      # their site errored (HTTP 5xx): one more try this many hours later, then broken
+  by_hand_per_day: 30              # Ray (16 Dec 00:13): 'send by hand' list (their firewall / broken mail), best first
 
 budget:
   default_monthly_usd: 0           # Ray (15 Dec): free only. Free allowances (Brave's $5 credit) still work.

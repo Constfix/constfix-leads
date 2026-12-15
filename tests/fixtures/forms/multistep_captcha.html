@@ -1,0 +1,13 @@
+<!doctype html><html><head><title>Contact - pages with a sum</title><style>.s2{display:none}</style></head>
+<body><h2>Contact</h2>
+<form action="/submit" method="post">
+  <div class="s1"><p><label for="n">Name *</label><input id="n" name="name" required></p>
+    <p><label for="e">Email *</label><input id="e" type="email" name="email" required></p>
+    <button type="button" id="nx">Next</button></div>
+  <div class="s2"><p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+    <p id="qrow"></p>
+    <button type="submit">Send</button></div>
+</form>
+<script>document.getElementById('nx').onclick = () => { document.querySelector('.s1').style.display = 'none';
+  document.querySelector('.s2').style.display = 'block';      // the sum only appears on page 2
+  document.getElementById('qrow').innerHTML = '<label for="q">What is 3 + 4? *</label><input id="q" name="quiz" required>'; };</script></body></html>

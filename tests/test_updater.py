@@ -166,11 +166,20 @@ def test_parse_request_allowed():
     assert cmds[7].text.startswith("SELECT status")
 
 
+def test_requeue_fixed_dry_run_is_allowed():
+    cmds = core.parse_request("leadbot forms.requeue_fixed\nleadbot forms.requeue_fixed --days 3")
+    assert [c.args for c in cmds] == [["forms.requeue_fixed"], ["forms.requeue_fixed", "--days", "3"]]
+    assert cmds[1].argv(["docker", "compose"])[-4:] == ["python", "-m", "leadbot.forms.requeue_fixed", "--days"] or \
+        cmds[1].argv(["docker", "compose"])[-3:] == ["leadbot.forms.requeue_fixed", "--days", "3"]
+
+
 @pytest.mark.parametrize("line", [
     "leadbot checker.recheck --apply",
     "leadbot checker.email_cleanup --apply",
     "leadbot forms.captcha_audit --apply",
     "leadbot forms.captcha_audit --fetch 10",
+    "leadbot forms.requeue_fixed --apply",                    # dry run only from diagnostics
+    "leadbot forms.requeue_fixed --days 30",
     "leadbot tools.reject_sample --db /data/leadbot.sqlite3",
     "leadbot main run",
     "leadbot bounces --rescan-days 2",

@@ -1,0 +1,25 @@
+<!doctype html><html><head><title>Contact - two pages with checks</title><style>.step{display:none}.step.on{display:block}.err{color:#a00}</style></head>
+<body><h2>Contact us</h2>
+<form action="/submit" method="post" id="ms">
+  <div class="step on" data-step="1">
+    <p><label for="n">Full name *</label><input id="n" name="full-name" required></p>
+    <p><label for="e">Email *</label><input id="e" type="email" name="email" required></p>
+    <fieldset><legend>Are you a landlord or a tenant? *</legend>
+      <label><input type="radio" name="who" value="tenant" required> Tenant</label>
+      <label><input type="radio" name="who" value="landlord" required> Landlord</label></fieldset>
+    <p class="err" id="err1"></p>
+    <button type="button" class="btn next-step">Next</button></div>
+  <div class="step" data-step="2">
+    <p><label for="r">Reference number *</label><input id="r" name="ref" required></p>
+    <p><label for="m">How can we help? *</label><textarea id="m" name="message" required></textarea></p>
+    <p><label><input type="checkbox" name="confirm" value="yes" required> I confirm my details are correct *</label></p>
+    <p><label><input type="checkbox" name="news" value="yes"> Keep me updated with news and offers</label></p>
+    <button type="submit">Send enquiry</button></div>
+</form>
+<script>
+document.querySelector('.next-step').addEventListener('click', () => {
+  const s1 = document.querySelector('[data-step="1"]');
+  const bad = Array.from(s1.querySelectorAll('input')).filter(i => !i.checkValidity());
+  if (bad.length) { document.getElementById('err1').textContent = 'Please fill in the required fields.'; return; }
+  s1.classList.remove('on'); document.querySelector('[data-step="2"]').classList.add('on'); });
+</script></body></html>

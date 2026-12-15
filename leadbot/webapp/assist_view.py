@@ -18,8 +18,8 @@ from urllib.parse import urlsplit
 
 MAX_BODY = 2048
 MAX_BIG_BODY = 2_200_000                      # a home-worker frame / result: PNG <= 1.5 MB as base64
-OPS_GET = {"list", "state", "shot"}
-OPS_POST = {"open", "tap", "type", "key", "refresh", "submit", "close", "where", "devkey", "devkeys_off"}
+OPS_GET = {"list", "state", "shot", "byhand"}
+OPS_POST = {"open", "tap", "type", "key", "refresh", "submit", "close", "where", "devkey", "devkeys_off", "byhand_done"}
 # Ray's home worker (agent 15): no Telegram sign-in there; the bot checks its device key (X-Assist-Key)
 OPS_WORKER = {"worker/poll": MAX_BODY, "worker/frame": MAX_BIG_BODY, "worker/result": MAX_BIG_BODY,
               # Ray's Edge extension (agent 15): same device key

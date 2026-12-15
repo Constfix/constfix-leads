@@ -180,6 +180,9 @@ def test_tick_box_classes_are_strict(text, kind):
 
 
 def test_privacy_tick_only_when_ray_allows_and_never_marketing(live, site, browser):
+    from tests.test_forms import Override
+    consents_cfg = live.limits
+    live.limits = Override(consents_cfg, {("forms", "tick_required_consents"): False})   # before Ray's 23:53 yes
     fid = add_firm(live, site, "tickbox.html")
     assert _run(live, browser)["skipped"] == 1                                     # Ray hasn't decided: skip
     assert _skip(live, fid).startswith("needs privacy tick (Ray to decide)")
@@ -202,6 +205,7 @@ def test_run_reports_blockers_by_field_type(fctx, site, browser):
         add_firm(fctx, site, p)
     submit_due_forms(fctx, 10, browser=browser)
     run = json.loads(fctx.db.one("SELECT data FROM events WHERE type='forms_run' ORDER BY id DESC")["data"])
-    # address / postcode / 'who are you' are answered now (Ray 15 Dec); a privacy tick still waits for Ray
-    assert run["blocked_by"] == {"privacy_tick": 1}
-    assert run["dry_run"] == 3
+    # address / postcode / 'who are you' are answered now (Ray 15 Dec); privacy and other required consent boxes
+    # are ticked since his 23:53 yes (forms.tick_required_consents): nothing blocks these four
+    assert run["blocked_by"] == {}
+    assert run["dry_run"] == 4
