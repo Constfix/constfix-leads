@@ -288,8 +288,11 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
         notes = json.loads(firm["form_notes"] or "{}")
         if ctx.forms_paused:
             return False, "forms paused"
-        if not firm["form_url"] or any(notes.get(k) for k in ("no_solicitation", "resident_repair_form", "careers")):
-            return False, "no usable contact form"
+        if notes.get("captcha"):            # Ray (15 Dec): only forms without a CAPTCHA, rotation included
+            return False, f"form has a CAPTCHA ({', '.join(notes.get('captcha_kind') or ['yes'])})"
+        from .check import usable_form
+        if not firm["form_url"] or not usable_form(notes):
+            return False, "no usable contact form without CAPTCHA"
 
     # ---- live Gmail search of sales@ (last: slowest)
     if ctx.settings.sales_mailbox is None:

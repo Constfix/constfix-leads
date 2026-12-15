@@ -118,10 +118,12 @@ def test_verifies_block_manager(ctx, web):
     assert f["fact_quote"] == "Founded in 1998, we now manage 140 blocks across Hackney, Islington and Haringey."
     assert f["fact_text"] == ("Acme Block Management was founded in 1998 and now manages 140 blocks across Hackney, "
                               "Islington and Haringey")
-    assert f["fact_url"] == "https://acmeblocks.co.uk/" and f["channel"] == "email" and f["angle"] == "approved_contractor"
+    # form first (Ray, 15 Dec): a usable contact form without a CAPTCHA wins over email
+    assert f["fact_url"] == "https://acmeblocks.co.uk/" and f["channel"] == "form" and f["angle"] == "approved_contractor"
     assert f["score"] == 1.0 and f["postcode"] == "E8 1AA"
     assert f["form_url"] == "https://acmeblocks.co.uk/contact-us"
-    assert json.loads(f["form_notes"])["inspected"] is False
+    notes = json.loads(f["form_notes"])
+    assert notes["inspected"] is False and notes["form_kind"] == "general" and notes["captcha"] is False
     cs = {c["email"]: c for c in ctx.db.all("SELECT * FROM contacts WHERE firm_id=?", (fid,))}
     assert set(cs) == {"info@acmeblocks.co.uk", "jane.smith@acmeblocks.co.uk"}                  # no third party
     assert cs["jane.smith@acmeblocks.co.uk"]["verify_status"] == "good"
@@ -197,10 +199,12 @@ def test_name_search_needs_suffix_or_postcode(ctx, web):
     rec = {"title": "SMITH LETTINGS LIMITED", "company_number": "07000001", "company_status": "active",
            "company_type": "ltd", "address": {"postal_code": "N1 1AA"}}
     web["search"] = [rec]
-    web["sites"]["smithlettings.co.uk"] = page("Smith Lettings | Letting agents", body)
+    form = "<form><input name='name'><textarea name='message'></textarea></form>"
+    web["sites"]["smithlettings.co.uk"] = page("Smith Lettings | Letting agents", body, form)
     fid = add_firm(ctx, "Smith Lettings", "smithlettings.co.uk")
     assert check_firm(ctx, fid) == "rejected"                    # same name, no proof it is this firm
-    web["sites"]["smithlettings2.co.uk"] = page("Smith Lettings | Letting agents", body + "<p>Smith Lettings Ltd</p>")
+    web["sites"]["smithlettings2.co.uk"] = page("Smith Lettings | Letting agents", body + "<p>Smith Lettings Ltd</p>",
+                                                form)
     fid = add_firm(ctx, "Smith Lettings", "smithlettings2.co.uk")
     assert check_firm(ctx, fid) == "verified" and firm(ctx, fid)["company_no"] == "07000001"
 
@@ -234,7 +238,8 @@ def test_no_solicitation_form_and_live_unverified(ctx, web):
     assert f["channel"] == "email" and json.loads(f["form_notes"])["no_solicitation"] is True
     ctx.settings.millionverifier_key = "k"       # with a checker configured, unverified is not enough in live
     ctx.budget.set_cap(0)
-    assert check_firm(ctx, fid) == "verified" and firm(ctx, fid)["channel"] == "none"
+    assert check_firm(ctx, fid) == "rejected"   # the form says no sales approaches and the email can't be used
+    assert "no sales approaches" in firm(ctx, fid)["reject_reason"]
     ctx.settings.dry_run = True
     assert check_firm(ctx, fid) == "verified" and firm(ctx, fid)["channel"] == "email"          # dry run may use it
 
@@ -247,11 +252,15 @@ def test_inspect_form_notes_win(ctx, web, monkeypatch):
     monkeypatch.setitem(sys.modules, "leadbot.forms", types.SimpleNamespace(inspect_form=lambda c, f: dict(notes)))
     web["mv"] = {"info@acmeblocks.co.uk": "invalid", "jane.smith@acmeblocks.co.uk": "unknown"}
     fid = add_firm(ctx, "Acme Block Management", "acmeblocks.co.uk")
+    # the browser saw a CAPTCHA and the addresses are bad/unknown: nothing we may use -> not a lead
+    assert check_firm(ctx, fid) == "rejected"
+    assert "form has a CAPTCHA" in firm(ctx, fid)["reject_reason"]
+    assert {c["verify_status"] for c in ctx.db.all("SELECT * FROM contacts")} == {"bad", "unknown"}
+    notes.update(captcha=False, usable=True)                     # browser: usable, no CAPTCHA -> form channel
     assert check_firm(ctx, fid) == "verified"
     f = firm(ctx, fid)
     assert f["form_url"] == "https://acmeblocks.co.uk/enquiry" and json.loads(f["form_notes"])["inspected"] is True
-    assert f["channel"] == "form"                                  # bad + unknown addresses are not sendable
-    assert {c["verify_status"] for c in ctx.db.all("SELECT * FROM contacts")} == {"bad", "unknown"}
+    assert f["channel"] == "form"
 
 
 def test_paused_does_nothing(ctx, web):

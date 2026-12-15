@@ -146,9 +146,16 @@ def _check(ctx, firm, ev: dict) -> dict:
     contacts = _contacts(ctx, firm["id"], site, domain)
     form_url, notes = _form(ctx, firm["id"], site)
     sendable = [c for c in contacts if contact_sendable(ctx, c)]
-    form_ok = bool(form_url and notes.get("has_form", True)) and not any(
-        notes.get(k) for k in ("no_solicitation", "resident_repair_form", "careers"))
-    channel = "email" if sendable else "form" if form_ok else "none"
+    # Ray (15 Dec): form leads first. 'form' whenever there's a usable form without a CAPTCHA; email only when
+    # there's no such form; neither -> not a lead for us.
+    if form_url and usable_form(notes):
+        channel = "form"
+    elif sendable:
+        channel = "email"
+    elif notes.get("inspect_transient") and not form_url:
+        raise Reject(f"form check failed ({notes.get('inspect_reason') or 'site not loading'}), retry later")
+    else:
+        raise Reject(no_channel_reason(notes))
     seg_cfg = ctx.tunables.get("segments", segment, default={}) or {}
     evidence = min(1.0, 0.6 + (0.2 if corp["strong"] else 0) + (0.1 if any(not c["is_generic"] for c in sendable) else 0)
                    + (0.1 if any(c["verify_status"] == "good" for c in sendable) else 0))
@@ -369,18 +376,73 @@ def _contacts(ctx, firm_id: int, site, domain: str) -> list:
 
 # ---------------------------------------------------------------- form
 def _form(ctx, firm_id: int, site) -> tuple[str | None, dict]:
-    if not site.form_url:
-        return None, {}
-    ctx.db.execute("UPDATE firms SET form_url=? WHERE id=?", (site.form_url, firm_id))
-    notes = {**site.form_flags, "has_form": True, "inspected": False}
+    """The firm's contact form and what we know about it. Static crawl first (CAPTCHA kinds, form kind, JS-only
+    embeds); then the browser's view (Agent 5), which wins when it saw a form, except that a CAPTCHA either of us
+    found counts. A transient browser failure (site slow / down) keeps the crawled form: unknown, try again later."""
+    url, notes = site.form_url, {**site.form_flags, "inspected": False}
+    if not url:
+        notes = {}
+    if url:
+        ctx.db.execute("UPDATE firms SET form_url=? WHERE id=?", (url, firm_id))
     try:
         from leadbot.forms import inspect_form     # Agent 5 (Playwright); optional
     except ImportError:
-        return site.form_url, notes
+        return url, notes
+    if not url and not site.pages:
+        return None, notes
     try:
         r = inspect_form(ctx, firm_id)
-        if isinstance(r, dict):
-            notes = {**r, "inspected": True}       # the browser's view wins (it is what will submit)
     except Exception as e:
         notes["inspect_error"] = type(e).__name__
-    return (notes.get("form_url") if notes.get("has_form") and notes.get("form_url") else site.form_url), notes
+        return url, notes
+    if not isinstance(r, dict):
+        return url, notes
+    if r.get("transient"):
+        notes.update(inspect_transient=True, inspect_reason=r.get("reason"))
+        return url, notes
+    if not r.get("has_form"):
+        if url and r.get("blocked"):
+            return url, {**notes, "inspected": True, "browser_blocked": True, "usable": False,
+                         "inspect_reason": r.get("reason")}
+        # the browser (what will submit) found no form: none usable, whatever the crawl thought
+        return url, {**notes, **{k: v for k, v in r.items() if k != "form_url"}, "has_form": False, "inspected": True,
+                     "usable": False}
+    b_url = r.get("form_url") or url
+    static_caps = site.page_captcha.get(b_url, []) if b_url else []
+    caps = sorted(set(static_caps) | set(notes.get("captcha_kind", []) if b_url == url else [])
+                  | ({"browser"} if r.get("captcha") else set()))
+    kind = ("repair" if r.get("resident_repair_form") else "careers" if r.get("careers")
+            else notes.get("form_kind") if b_url == url and notes.get("form_kind") not in (None, "unknown") else "general")
+    merged = {**r, "inspected": True, "form_kind": kind, "captcha": bool(caps), "captcha_kind": caps,
+              "unknown_js": False,
+              "no_solicitation": bool(r.get("no_solicitation")) or bool(site.page_no_solicit.get(b_url))}
+    merged["usable"] = bool(r.get("usable", True)) and not merged["captcha"] and not merged["no_solicitation"] \
+        and kind == "general"
+    return b_url, merged
+
+
+def usable_form(notes: dict) -> bool:
+    """A form we may send to: a general enquiry form, no CAPTCHA, no 'no sales approaches' notice, nothing the browser
+    couldn't fill. A JS-only embed nobody could inspect yet counts (the forms lane's browser decides at send time)."""
+    if not notes or not notes.get("has_form", True):
+        return False
+    if notes.get("captcha") or notes.get("no_solicitation") or notes.get("resident_repair_form") or notes.get("careers"):
+        return False
+    if notes.get("inspected"):
+        return bool(notes.get("usable", True))
+    if notes.get("unknown_js"):
+        return True
+    return notes.get("form_kind", "general") == "general"
+
+
+def no_channel_reason(notes: dict) -> str:
+    if not notes:
+        return "no usable form without CAPTCHA, no email (no contact form found)"
+    if notes.get("captcha"):
+        return f"no usable form without CAPTCHA, no email (form has a CAPTCHA: {', '.join(notes.get('captcha_kind') or ['yes'])})"
+    if notes.get("no_solicitation"):
+        return "no usable form without CAPTCHA, no email (site says no sales approaches)"
+    kind = notes.get("form_kind")
+    if kind and kind not in ("general", "unknown"):
+        return f"no usable form without CAPTCHA, no email (only a {kind} form)"
+    return "no usable form without CAPTCHA, no email"

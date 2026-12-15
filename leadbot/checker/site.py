@@ -10,12 +10,14 @@ from bs4 import BeautifulSoup
 
 from ..db import norm_domain
 
-MAX_PAGES = 6
+MAX_PAGES = 9
 HINTS = {
-    "contact": re.compile(r"contact|get-?in-?touch|find-us|reach-us|enquir", re.I),
+    "contact": re.compile(r"contact|get-?in-?touch|find-us|reach-us|enquir|inquir|talk-?to-?us|speak-?to-?us", re.I),
+    # pages that sometimes carry the general enquiry form (only used when no usable form was found yet)
+    "contact2": re.compile(r"landlords?\b|request-?a-?call|call-?back|book-?a-?valuation|free-?valuation", re.I),
     "about": re.compile(r"about|who-?we-?are|our-?story|our-?company|history|team|people|meet-", re.I),
 }
-FALLBACK = {"contact": ["/contact-us", "/contact"], "about": ["/about-us", "/about"]}
+FALLBACK = {"contact": ["/contact-us", "/contact", "/get-in-touch"], "about": ["/about-us", "/about"]}
 SKIP_EXT = (".pdf", ".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp", ".zip", ".doc", ".docx", ".mp4", ".xml")
 BLOCK_TAGS = ["p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "td", "th", "table",
               "section", "article", "header", "footer", "nav", "aside", "main", "blockquote", "address",
@@ -35,6 +37,51 @@ CIO_RE = re.compile(r"charitable\s+incorporated\s+organi[sz]ation", re.I)
 CHARTER_RE = re.compile(r"incorporated\s+by\s+royal\s+charter", re.I)
 CHARITY_RE = re.compile(r"charity\s*(?:reg(?:istration|istered)?\.?\s*)?(?:no\.?|number)\s*[:.]?\s*\d{6,7}", re.I)
 CAPTCHA_RE = re.compile(r"g-recaptcha|recaptcha|h-captcha|hcaptcha|cf-turnstile|frc-captcha|captcha", re.I)
+# ---- CAPTCHA (conservative: any of these on the form's page = a CAPTCHA form; Ray only wants forms without one)
+CAPTCHA_KINDS = [
+    ("recaptcha", re.compile(r"g-recaptcha|grecaptcha|recaptcha/(?:api|enterprise)\.js|google\.com/recaptcha|"
+                             r"gstatic\.com/recaptcha|recaptcha\.net|wpcf7-recaptcha|wpforms-recaptcha|"
+                             r"gform_recaptcha|ginput_recaptcha|recaptcha", re.I)),
+    ("hcaptcha", re.compile(r"h-captcha|hcaptcha", re.I)),
+    ("turnstile", re.compile(r"cf-turnstile|challenges\.cloudflare\.com/turnstile|turnstile/v0", re.I)),
+    ("friendly_captcha", re.compile(r"frc-captcha|friendlycaptcha|friendly-challenge|friendly-captcha", re.I)),
+    ("mtcaptcha", re.compile(r"mtcaptcha", re.I)),
+    ("arkose", re.compile(r"funcaptcha|arkoselabs", re.I)),
+    ("aws_waf", re.compile(r"awswaf|aws-waf-token|captcha\.awswaf", re.I)),
+    ("geetest", re.compile(r"geetest", re.I)),
+    ("captcha", re.compile(r"captcha|securimage", re.I)),       # anything else that calls itself a captcha
+]
+# plugin settings that say the captcha is OFF ("recaptcha":false, "captcha_enabled":"0") are not a captcha
+CAPTCHA_OFF_RE = re.compile(r"""["']?[\w-]*captcha[\w-]*["']?\s*[:=]\s*(?:false|0|null|["'](?:0|no|off|false)?["'])""", re.I)
+# a question a person has to answer: "What is 3 + 4?", "anti-spam question", "are you human"
+QUIZ_RE = re.compile(
+    r"\b(?:what\s+is|what's|solve|calculate|sum\s+of|please\s+add)\s*:?\s*\d+\s*(?:\+|plus|-|\u2212|minus|x|\u00d7|\*|times)"
+    r"\s*\d+|\b\d+\s*(?:\+|plus|minus|\u00d7|x)\s*\d+\s*=|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+"
+    r"(?:plus|add|minus|times)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten)\b|anti[\s-]?spam\s+question|"
+    r"security\s+question|are\s+you\s+(?:a\s+)?human|not\s+a\s+robot|prove\s+you(?:'re|\s+are)\s+(?:a\s+)?human|"
+    r"human\s+verification|enter\s+the\s+(?:code|characters|letters)\s+(?:shown|above|below|in\s+the\s+image)", re.I)
+# forms that only exist after JavaScript runs (or in an iframe): the browser decides
+JS_FORM_RE = [
+    ("hubspot", re.compile(r"js(?:-eu1)?\.hsforms\.net|hbspt\.forms\.create|hs-form-iframe|forms\.hsforms\.com", re.I)),
+    ("typeform", re.compile(r"embed\.typeform\.com|typeform\.com/to/|data-tf-widget", re.I)),
+    ("jotform", re.compile(r"jotform\.com|jotfor\.ms", re.I)),
+    ("wix", re.compile(r"wix-forms|wixforms|static\.parastorage\.com|_wixCIDX|wix-warmup-data", re.I)),
+    ("google_forms", re.compile(r"docs\.google\.com/forms|forms\.gle/", re.I)),
+    ("microsoft_forms", re.compile(r"forms\.office\.com", re.I)),
+    ("cognito", re.compile(r"cognitoforms\.com", re.I)),
+    ("formstack", re.compile(r"formstack\.com", re.I)),
+    ("zoho", re.compile(r"forms\.zoho|zohopublic\.", re.I)),
+    ("tally", re.compile(r"tally\.so/", re.I)),
+    ("wufoo", re.compile(r"wufoo\.com", re.I)),
+    ("123formbuilder", re.compile(r"123formbuilder\.com", re.I)),
+    ("paperform", re.compile(r"paperform\.co", re.I)),
+]
+MESSAGE_FIELD_RE = re.compile(r"message|comment|enquir|inquir|details|how can we help|your question|tell us", re.I)
+GENERAL_RE = re.compile(r"enquir|inquir|message|get in touch|contact|question|how can we help|talk to us|"
+                        r"speak to us|send us", re.I)
+VALUATION_RE = re.compile(r"valuation|value my|market appraisal|what'?s my (?:home|property) worth|instant valu", re.I)
+NEWSLETTER_RE = re.compile(r"newsletter|subscribe|mailing list|sign up for|keep up to date|latest news", re.I)
+PAGE_PRIORITY = {"contact": 0, "contact2": 1, "home": 2, "about": 3, "contact_link": 1}
 NO_SOLICIT_RE = re.compile(r"no (?:sales|marketing|solicitation)|unsolicited|not (?:accept|welcome)\w* (?:sales|"
                            r"marketing)|(?:sales|marketing) (?:calls|emails|enquiries) (?:are )?not", re.I)
 REPAIR_FORM_RE = re.compile(r"report (?:a )?repair|repair request|maintenance request|reporting (?:a )?(?:repair|fault)",
@@ -63,6 +110,10 @@ class Site:
     statements: dict[str, tuple[str, str]] = field(default_factory=dict)        # society/cio/charter/charity
     form_url: str | None = None
     form_flags: dict = field(default_factory=dict)
+    forms: list[dict] = field(default_factory=list)        # every <form> seen, analysed (see analyse_form)
+    js_forms: list[dict] = field(default_factory=list)     # pages whose form only exists in a JS embed / iframe
+    page_captcha: dict = field(default_factory=dict)       # url -> CAPTCHA kinds found anywhere on that page
+    page_no_solicit: dict = field(default_factory=dict)    # url -> page says no sales/marketing approaches
     error: str | None = None
 
     @property
@@ -144,21 +195,18 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
         dec = cf_decode(el["data-cfemail"])
         el.replace_with(dec)
         _add_email(site, dec, url)
-    # contact form: a <form> with a <textarea>
-    if site.form_url is None:
-        for form in soup.find_all("form"):
-            if form.find("textarea") is None:
-                continue
-            ftext = form.get_text(" ") + " " + url
-            flags = {"has_form": True, "captcha": bool(CAPTCHA_RE.search(str(form)) or CAPTCHA_RE.search(html)),
-                     "resident_repair_form": bool(REPAIR_FORM_RE.search(ftext)),
-                     "careers": bool(CAREERS_RE.search(ftext))}
-            if not (flags["resident_repair_form"] or flags["careers"]):
-                site.form_url, site.form_flags = url, flags
-                break
+    # forms: every <form> on the page, plus JS-only form embeds; the best one is chosen after the crawl
+    caps = page_captcha_kinds(html)
+    site.page_captcha[url] = caps
+    title = soup.title.get_text(" ") if soup.title else ""
+    for i, form in enumerate(soup.find_all("form")):
+        site.forms.append({**analyse_form(form, url, title), "page_kind": kind, "index": i,
+                           "captcha_kinds": sorted(set(caps) | set(form_captcha_kinds(form)))})
+    vendors = [name for name, rx in JS_FORM_RE if rx.search(html)]
+    if vendors:
+        site.js_forms.append({"url": url, "vendors": vendors, "page_kind": kind, "captcha_kinds": caps})
     text, blocks = _visible(soup)
-    if site.form_url == url:
-        site.form_flags["no_solicitation"] = bool(NO_SOLICIT_RE.search(text))
+    site.page_no_solicit[url] = bool(NO_SOLICIT_RE.search(text))
     deob = re.sub(r"\s*[\[(]\s*at\s*[\])]\s*", "@", text, flags=re.I)
     deob = re.sub(r"\s*[\[(]\s*dot\s*[\])]\s*", ".", deob, flags=re.I)
     for e in EMAIL_RE.findall(deob):
@@ -182,6 +230,100 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
     return SitePage(url=url, kind=kind, text=text, blocks=blocks)
 
 
+def page_captcha_kinds(html: str) -> list[str]:
+    """CAPTCHA kinds anywhere on the page (markup, scripts, iframes, inline config). Conservative on purpose."""
+    h = CAPTCHA_OFF_RE.sub(" ", html or "")
+    found = []
+    for name, rx in CAPTCHA_KINDS:
+        if rx.search(h):
+            found.append(name)
+            h = rx.sub(" ", h)          # 'captcha' (generic) only counts if a named kind didn't explain it
+    return found
+
+
+def form_captcha_kinds(form) -> list[str]:
+    """A question the visitor must answer inside the form (maths / 'are you human')."""
+    txt = " ".join(form.get_text(" ").split())
+    attrs = " ".join(str(el.get(a) or "") for el in form.find_all(["input", "label", "img"])
+                     for a in ("placeholder", "aria-label", "alt", "title"))
+    return ["question"] if QUIZ_RE.search(txt + " " + attrs) else []
+
+
+def analyse_form(form, url: str, title: str = "") -> dict:
+    """-> {'url', 'kind': general|repair|careers|newsletter|valuation|login|search|other, 'message_field'}."""
+    inputs = form.find_all("input")
+    types = [(i.get("type") or "text").lower() for i in inputs]
+    names = " ".join(" ".join(str(el.get(a) or "") for a in ("name", "id", "placeholder", "aria-label", "value"))
+                     for el in form.find_all(["input", "textarea", "select", "button", "label"]))
+    heading_el = form.find_previous(["h1", "h2", "h3", "h4"])
+    heading = heading_el.get_text(" ") if heading_el else ""
+    own = " ".join((form.get_text(" "), names, " ".join(form.get("class") or []), str(form.get("id") or ""),
+                    str(form.get("action") or "")))
+    ctx_text = " ".join((own, heading, urlparse(url).path.replace("-", " ").replace("/", " "), title))
+    message = form.find("textarea") is not None or any(
+        MESSAGE_FIELD_RE.search(" ".join(str(i.get(a) or "") for a in ("name", "id", "placeholder", "aria-label")))
+        for i in inputs if (i.get("type") or "text").lower() in ("text", ""))
+    if "password" in types:
+        kind = "login"
+    elif CAREERS_RE.search(ctx_text) or any(t == "file" for t in types) and re.search(r"\bcv\b|resume|career", ctx_text, re.I):
+        kind = "careers"
+    elif REPAIR_FORM_RE.search(ctx_text):
+        kind = "repair"
+    elif not message and (NEWSLETTER_RE.search(own) or (types.count("email") == 1 and len(inputs) <= 3
+                                                         and re.search(r"sign ?up|subscribe", own, re.I))):
+        kind = "newsletter"
+    elif not message and (form.get("role") == "search" or "search" in types
+                          or re.search(r"search", str(form.get("action") or "") + " " + str(form.get("id") or ""), re.I)):
+        kind = "search"
+    elif VALUATION_RE.search(heading + " " + own + " " + urlparse(url).path) and not GENERAL_RE.search(heading + " " + title):
+        kind = "valuation"
+    elif message:
+        kind = "general"
+    else:
+        kind = "other"                  # e.g. a call-back form with no message box: nowhere to put our message
+    return {"url": url, "kind": kind, "message_field": message}
+
+
+def choose_form(site: Site) -> tuple[str | None, dict]:
+    """Best form for us: a general enquiry form with no CAPTCHA on its page, contact pages first. Then a JS-only
+    embed (the browser decides). Then a general form that has a CAPTCHA (recorded, not usable). -> (url, flags)"""
+    def flags(f: dict, **extra) -> dict:
+        caps = f.get("captcha_kinds") or []
+        return {"has_form": True, "form_kind": f.get("kind", "general"), "captcha": bool(caps), "captcha_kind": caps,
+                "unknown_js": False, "resident_repair_form": f.get("kind") == "repair",
+                "careers": f.get("kind") == "careers", "no_solicitation": bool(site.page_no_solicit.get(f["url"])),
+                **extra}
+    general = sorted((f for f in site.forms if f["kind"] == "general"),
+                     key=lambda f: (PAGE_PRIORITY.get(f["page_kind"], 4), f["index"]))
+    usable = [f for f in general if not f["captcha_kinds"] and not site.page_no_solicit.get(f["url"])]
+    if usable:
+        return usable[0]["url"], flags(usable[0])
+    js = sorted(site.js_forms, key=lambda j: (bool(j["captcha_kinds"]), PAGE_PRIORITY.get(j["page_kind"], 4)))
+    if js and not js[0]["captcha_kinds"] and not site.page_no_solicit.get(js[0]["url"]):
+        j = js[0]
+        return j["url"], {"has_form": True, "form_kind": "unknown", "captcha": False, "captcha_kind": [],
+                          "unknown_js": True, "js_vendors": j["vendors"], "resident_repair_form": False,
+                          "careers": False, "no_solicitation": False}
+    if general:
+        return general[0]["url"], flags(general[0])
+    if js:
+        j = js[0]
+        return j["url"], {"has_form": True, "form_kind": "unknown", "captcha": bool(j["captcha_kinds"]),
+                          "captcha_kind": j["captcha_kinds"], "unknown_js": True, "js_vendors": j["vendors"],
+                          "resident_repair_form": False, "careers": False,
+                          "no_solicitation": bool(site.page_no_solicit.get(j["url"]))}
+    other = sorted((f for f in site.forms if f["kind"] in ("repair", "careers", "valuation")),
+                   key=lambda f: PAGE_PRIORITY.get(f["page_kind"], 4))
+    if other:                       # recorded so the reason is clear; never usable
+        return other[0]["url"], flags(other[0])
+    return None, {}
+
+
+def has_usable_form(site: Site) -> bool:
+    url, fl = choose_form(site)
+    return bool(url) and fl.get("form_kind") == "general" and not fl.get("captcha") and not fl.get("no_solicitation")
+
+
 def _add_email(site: Site, email: str, url: str) -> None:
     e = email.strip().strip(".").lower()
     if EMAIL_RE.fullmatch(e) and not e.endswith(SKIP_EXT) and len(e) <= 80:
@@ -189,7 +331,7 @@ def _add_email(site: Site, email: str, url: str) -> None:
 
 
 def _links(html: str, base: str, domains: set[str]) -> dict[str, list[str]]:
-    out: dict[str, list[str]] = {"contact": [], "about": []}
+    out: dict[str, list[str]] = {"contact": [], "contact2": [], "about": []}
     soup = BeautifulSoup(html, "lxml")
     for a in soup.find_all("a", href=True):
         url = urljoin(base, a["href"].strip()).split("#")[0]
@@ -219,18 +361,45 @@ def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES)
     links = _links(home.text, home.final_url, site.domains)
     site.pages.append(_parse(site, home.final_url, home.text, "home"))
     base = f"{urlparse(home.final_url).scheme}://{urlparse(home.final_url).netloc}"
-    plan = [("contact", u) for u in links["contact"][:2]] + [("about", u) for u in links["about"][:3]]
-    for kind in ("contact", "about"):
-        if not links[kind]:
-            plan += [(kind, base + FALLBACK[kind][0])]
     seen = {home.final_url.rstrip("/")}
-    for kind, url in plan:
-        if len(site.pages) >= max_pages:
-            break
-        if url.rstrip("/") in seen:
-            continue
+    contact_html: list[tuple[str, str]] = []
+
+    def visit(kind: str, url: str) -> bool:
+        if len(site.pages) >= max_pages or url.rstrip("/") in seen:
+            return False
         seen.add(url.rstrip("/"))
         page = fetcher.get(url)
         if page.ok and _same_site(page.final_url, site.domains):
             site.pages.append(_parse(site, page.final_url, page.text, kind))
+            if kind in ("contact", "contact2", "contact_link"):
+                contact_html.append((page.final_url, page.text))
+            return True
+        return False
+
+    # 1) contact pages (links from the home page, else the usual addresses until one exists)
+    for url in links["contact"][:2]:
+        visit("contact", url)
+    if not links["contact"]:
+        for path in FALLBACK["contact"]:
+            if visit("contact", base + path):
+                break
+    # 2) still no usable form: landlords / call-back / valuation pages (a general form is sometimes only there)
+    if not has_usable_form(site):
+        for url in links["contact2"][:2]:
+            visit("contact2", url)
+    # 3) about pages (facts, people, company number)
+    for url in links["about"][:3]:
+        visit("about", url)
+    if not links["about"]:
+        visit("about", base + FALLBACK["about"][0])
+    # 4) still nothing: one more level, links on the contact pages that say contact / enquire / get in touch
+    if not has_usable_form(site):
+        more: list[str] = []
+        for page_url, html in contact_html:
+            for u in _links(html, page_url, site.domains)["contact"]:
+                if u.rstrip("/") not in seen and u not in more:
+                    more.append(u)
+        for url in more[:2]:
+            visit("contact_link", url)
+    site.form_url, site.form_flags = choose_form(site)
     return site

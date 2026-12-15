@@ -20,6 +20,7 @@ def at(ctx, y, mo, d):
 
 
 def form_firm(ctx, name, domain, **kw):
+    kw.setdefault("form_notes", '{"has_form": true, "form_kind": "general", "captcha": false}')
     return mk(ctx, name, domain, channel="form", form_url=f"https://{domain}/contact", **kw)
 
 
