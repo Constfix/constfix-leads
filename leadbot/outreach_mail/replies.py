@@ -43,11 +43,38 @@ STOP_RE = re.compile(r"\bno,? thanks?\b|\bno thank you\b|\bunsubscribe\b|\bremov
                      r"^\s*stop\W*$|\bopt(?:ed)?[ -]?out\b", re.I | re.M)
 # They've approved us / added us to their list: cross them off all cold outreach (Ray, 15 Dec) and tell Ray.
 APPROVED_RE = re.compile(
-    r"\b(?:you(?:'ve| have)? been|you are|you're|now|been|are now|is now) (?:an? )?(?:fully )?approved\b|"
+    r"\b(?:you(?:'ve| have) (?:now )?been|you are now|you're now|you've now been|constfix(?: ltd)? (?:has|have) "
+    r"(?:now )?been|your (?:company|firm|application) (?:has|have) (?:now )?been) (?:an? )?(?:fully )?approved\b|"
+    r"\bare now (?:an? )?approved (?:contractor|supplier)\b|"
     r"\b(?:added|put|placed|set up|registered|included) (?:you|constfix(?: ltd)?|your (?:company|firm|details)) "
-    r"(?:on|to|onto|as|in) (?:our|the) (?:approved |preferred )?(?:contractors?|suppliers?|vendors?)(?: list| panel| database)?\b|"
+    r"(?:on|to|onto|as|in) (?:our|the|an?) (?:approved |preferred )?(?:contractors?|suppliers?|vendors?)"
+    r"(?: list| panel| database| framework)?\b|"
     r"\bwelcome (?:on ?board|to (?:our|the) (?:approved |preferred )?(?:contractor|supplier)s?)\b|"
-    r"\bapproved (?:contractor|supplier) (?:status|account) (?:has been|is) (?:granted|confirmed|set up)\b", re.I)
+    r"\bapproved (?:contractor|supplier) (?:status|account) (?:has been|is) (?:now )?(?:granted|confirmed|set up)\b",
+    re.I)
+# Words before the match in the same sentence that mean it hasn't happened (yet): "once you're approved",
+# "we haven't added you to our approved contractor list", "if you are approved".
+_NOT_YET = re.compile(r"\b(?:if|once|when|until|before|after|unless|whether|provided|subject to|pending|not|never|"
+                      r"no longer|unable|cannot|can't|won't|wouldn't|haven't|hasn't|isn't|aren't|weren't|wasn't|"
+                      r"didn't|don't|yet to|in order to|so that|to be|will|would|could|might|may)\b", re.I)
+
+
+def approved_us(text: str) -> bool:
+    """True only for a plain statement that they've approved us / added us to their list."""
+    for m in APPROVED_RE.finditer(text or ""):
+        start = max((text.rfind(ch, 0, m.start()) for ch in ".!?\n"), default=-1) + 1
+        ends = [i for i in (text.find(ch, m.end()) for ch in ".!?\n") if i != -1]
+        end = min(ends) if ends else len(text)
+        before, after = text[start:m.start()], text[m.end():end + 1]
+        if _NOT_YET.search(before) or after.rstrip().endswith("?") or text[m.end():m.end() + 1] == "?":
+            continue
+        if re.match(r"\s+by\s+(?:chas|safecontractor|constructionline|acclaim|smas|trustmark|nic\w*|gas safe)",
+                    after, re.I):
+            continue                                  # an accreditation scheme, not their own approval
+        return True
+    return False
+
+
 RULES = [
     ("job", r"\b(?:leak(?:s|ing)?|burst|blocked drain|no (?:hot water|heating|power)|attend|come (?:out|and)|"
             r"have a look|quote for|flat \d+|address is|purchase order|works? order|job)\b"),
@@ -179,8 +206,10 @@ def classify(ctx, subject: str, clean: str) -> tuple[str, str, str | None]:
         return "complaint", summary, first
     if STOP_RE.search(text):
         return "stop", summary, first
-    if APPROVED_RE.search(clean) or llm_cat == "approved":
+    if approved_us(clean):
         return "approved", summary, first
+    if llm_cat == "approved":     # the AI alone never crosses a firm off: without a plain statement it's a lead
+        llm_cat = "interested"
     if llm_cat in ("stop", "complaint") or llm_cat in LEAD_CATS:
         return llm_cat, summary, first
     for cat, rx in RULES:

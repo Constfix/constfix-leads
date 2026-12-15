@@ -1,0 +1,134 @@
+"""Forms at volume (250+ a day for weeks): hard time limits, browser relaunch, cookie banners (reject only),
+retry-once for transient failures, nobody twice a day, cap counting, pacing that fits the window."""
+import json
+import threading
+from datetime import datetime, timedelta
+
+import pytest
+
+import leadbot.forms.submit as S
+from leadbot.context import UK
+from leadbot.forms import submit_due_forms
+from tests.test_forms import TUESDAY_10AM, Handler, add_firm, browser, fctx, site  # noqa: F401  fixtures
+
+
+def _event(ctx, kind):
+    r = ctx.db.one("SELECT data FROM events WHERE type=? ORDER BY id DESC LIMIT 1", (kind,))
+    return json.loads(r["data"]) if r else None
+
+
+def test_hanging_site_is_killed_and_the_lane_carries_on(fctx, site, browser, monkeypatch):
+    monkeypatch.setattr(S, "FORM_BUDGET_S", 4)
+    monkeypatch.setattr(S, "GRACE_S", 2)
+    hang = add_firm(fctx, site, "hang.html", score=9)
+    ok = add_firm(fctx, site, "contact.html", score=1)
+    t = datetime.now()
+    out = {}
+    th = threading.Thread(target=lambda: out.update(c=submit_due_forms(fctx, 5)))   # own lane thread, own Chromium
+    th.start()
+    th.join(60)
+    c = out["c"]
+    assert (datetime.now() - t).total_seconds() < 40
+    assert c["retry_later"] == 1 and c["dry_run"] == 1, c
+    run = _event(fctx, "forms_run")
+    assert run["browser_launches"] == 2 and run["max_form_secs"] < 20, run   # relaunched after the kill
+    err = fctx.db.one("SELECT data FROM events WHERE type='form_error' AND firm_id=?", (hang,))
+    assert "time limit" in json.loads(err["data"])["error"]
+    assert fctx.db.scalar("SELECT status FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (ok,)) == "dry_run"
+    assert browser.is_connected()                                   # another session's Chromium was not touched
+
+
+def test_transient_failure_retried_once_on_a_later_day_then_dropped(fctx, site, browser):
+    fctx.settings.dry_run = False
+    dead = fctx.db.insert("INSERT INTO firms(name, domain, website, source, status, channel, score, form_url, "
+                          "is_corporate) VALUES ('Down Ltd','down.test','http://127.0.0.1:9/','test','verified',"
+                          "'form',5,'http://127.0.0.1:9/contact',1)")
+    c = submit_due_forms(fctx, 5, browser=browser, sleep=lambda s: None)
+    assert c["retry_later"] == 1 and fctx.db.kv_get(f"form_retry:{dead}") == "1", c
+    assert fctx.db.scalar("SELECT channel FROM firms WHERE id=?", (dead,)) == "form"       # kept for the retry
+    assert submit_due_forms(fctx, 5, browser=browser)["retry_later"] == 0                  # not twice in one day
+    fctx.now = lambda: TUESDAY_10AM + timedelta(days=1)
+    c = submit_due_forms(fctx, 5, browser=browser, sleep=lambda s: None)
+    assert c["skipped"] == 1 and c["retry_later"] == 0, c                                  # second time: dropped
+    assert fctx.db.scalar("SELECT channel FROM firms WHERE id=?", (dead,)) == "none"
+    assert not Handler.posts
+
+
+def test_cookie_banner_reject_is_clicked_never_accept(fctx, site, browser):
+    fctx.settings.dry_run = False
+    a = add_firm(fctx, site, "cookie.html", score=2)
+    b = add_firm(fctx, site, "cookie_accept_only.html", score=1)
+    c = submit_due_forms(fctx, 5, browser=browser, sleep=lambda s: None)
+    assert c["sent"] == 2, c
+    choices = [p[1].get("cookie_choice") or "" for p in Handler.posts if p[0] == "/submit"]   # blank = untouched
+    assert sorted(choices) == ["", "rejected"], choices          # rejected where offered; accept never clicked
+    assert "accepted" not in json.dumps(Handler.posts)
+    assert fctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='form_cookie_banner' AND firm_id=?", (a,)) == 1
+    assert fctx.db.scalar("SELECT status FROM firms WHERE id=?", (b,)) == "contacted"
+
+
+def test_cap_counts_real_submissions_and_dry_run_only_in_dry_run(fctx):
+    db = fctx.db
+    fid = db.insert("INSERT INTO firms(name, domain, source, status) VALUES ('X Ltd','x.test','test','verified')")
+    day = "2026-12-15 09:00:00"
+    for st, sent in (("sent", day), ("failed", day), ("failed", None), ("dry_run", None), ("queued", None)):
+        db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at, created_at) VALUES "
+                  "(?,?,?,?,?,?,?)", (fid, "form", "first", "x", st, sent, day))
+    assert S.done_today(fctx) == 3                     # dry run: sent + failed-after-click + dry_run fill
+    fctx.settings.dry_run = False
+    assert S.done_today(fctx) == 2                     # live: only real submissions
+
+
+def test_rotation_firm_permanent_skip_keeps_email_channel(fctx, site, browser):
+    fctx.settings.dry_run = False
+    fid = fctx.db.insert(
+        "INSERT INTO firms(name, domain, website, source, status, channel, score, form_url, is_corporate) "
+        "VALUES (?,?,?,?,?,?,?,?,1)", ("Nosales Ltd", "nosales.test", f"{site}/home.html", "test", "contacted",
+                                       "email", 1, f"{site}/nosales.html"))
+    fctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES "
+                   "(?,?,?,?,?,?)", (fid, "form", "first", "x", "sent", "2026-11-25 10:00:00"))
+    assert [r["id"] for r in S.rotation_due(fctx, 5)] == [fid]
+    c = submit_due_forms(fctx, 5, browser=browser, sleep=lambda s: None)
+    assert c["skipped"] == 1, c
+    f = fctx.db.one("SELECT channel, form_url FROM firms WHERE id=?", (fid,))
+    assert f["channel"] == "email" and f["form_url"] is None          # out of the form rotation, email untouched
+    assert S.rotation_due(fctx, 5) == []
+
+
+def test_pacing_fits_250_in_the_window(fctx, monkeypatch):
+    fctx.settings.dry_run = False
+    gap = float(fctx.limits.get("forms", "min_seconds_between"))
+    window = 9.5 * 3600
+    per_form = 25                                         # load + fill + submit, mostly overlapped with the wait
+    assert 250 * (gap * 1.2 + 5) < window                 # average interval ~ gap*1.2 (+ a few s for submit)
+    assert 250 * max(gap * 1.4, per_form) < window * 1.2  # even with full jitter it's within ~an hour of the window
+    monkeypatch.setattr(S, "forms_cap_today", lambda c: 250)
+    monkeypatch.setattr(S, "done_today", lambda c: 0)
+    assert S._jitter(fctx, gap) == 0.4                    # 10:00, 250 to go: 27,000 s / 250 = 108 s each: on time
+    fctx.now = lambda: datetime(2026, 12, 15, 15, 0, tzinfo=UK)
+    assert S._jitter(fctx, gap) == 0.05                   # behind: 9,000 s / 250 -> no extra jitter (never < gap)
+
+
+def test_dry_run_never_reloads_a_firm_the_same_day(fctx, site, browser):
+    fid = add_firm(fctx, site, "contact.html")
+    assert submit_due_forms(fctx, 5, browser=browser)["dry_run"] == 1
+    assert submit_due_forms(fctx, 5, browser=browser)["dry_run"] == 0          # same day: not loaded again
+    assert fctx.db.kv_get(f"form_dry:{fid}") == "2026-12-15" and fctx.db.kv_get(f"form_try:{fid}") is None
+    fctx.settings.dry_run = False                                              # /golive the same day: live is fresh
+    assert [r["id"] for r in __import__("leadbot.forms.submit", fromlist=["x"]).pick_firms(fctx, 5)] == [fid]
+
+
+def test_browser_is_recycled_every_n_forms(fctx, site, browser, monkeypatch):
+    import leadbot.forms.browser as Bm
+    monkeypatch.setattr(Bm, "RECYCLE_EVERY", 4)
+    monkeypatch.setattr(Bm.Session.__init__, "__defaults__", (4,))
+    for i in range(9):
+        add_firm(fctx, site, f"contact.html?{i}", key=f"recycle{i}")
+    out = {}
+    th = threading.Thread(target=lambda: out.update(c=submit_due_forms(fctx, 20)))
+    th.start()
+    th.join(120)
+    assert out["c"]["dry_run"] == 9, out
+    run = _event(fctx, "forms_run")
+    assert run["browser_launches"] == 3 and run["per_hour"] > 0, run          # 4 + 4 + 1
+    assert browser.is_connected()

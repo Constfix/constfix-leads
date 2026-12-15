@@ -7,34 +7,200 @@ from __future__ import annotations
 
 import os
 import re
+import signal
+import threading
+import time
+import uuid
 from contextlib import contextmanager
 
 NAV_TIMEOUT_MS = 30_000
+RECYCLE_EVERY = 25          # fresh Chromium after this many forms (memory stays flat over weeks)
 CHALLENGE_TITLE = re.compile(
     r"just a moment|attention required|access denied|verify you are human|are you a robot|security check|"
     r"ddos-guard|pardon our interruption|request rejected|bot verification", re.I)
 
 
+def _proc_tree(root: int) -> list[int]:
+    """root and all its descendants (Linux /proc), children first."""
+    kids: dict[int, list[int]] = {}
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            with open(f"/proc/{d}/stat", "rb") as f:
+                ppid = int(f.read().rsplit(b")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            continue
+        kids.setdefault(ppid, []).append(int(d))
+    out: list[int] = []
+
+    def walk(pid: int) -> None:
+        for c in kids.get(pid, []):
+            walk(c)
+        out.append(pid)
+    walk(root)
+    return out
+
+
+def _pids_with(marker: str) -> list[int]:
+    found = []
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            with open(f"/proc/{d}/cmdline", "rb") as f:
+                if marker.encode() in f.read():
+                    found.append(int(d))
+        except OSError:
+            continue
+    return found
+
+
+class Session:
+    """One Playwright driver + one Chromium that can be killed from a watchdog thread and relaunched.
+
+    Each Chromium gets a unique marker switch on its command line, so a kill only ever hits this session's own
+    browser processes (the checker's lane may be running its own browser in the same container)."""
+
+    def __init__(self, recycle_every: int = RECYCLE_EVERY):
+        self.recycle_every = recycle_every
+        self._pw = None
+        self.browser = None
+        self.marker = ""
+        self.uses = 0
+        self.launches = 0
+        self.killed = False
+        self._dead_pids: list[int] = []
+
+    def _launch(self) -> None:
+        from playwright.sync_api import sync_playwright
+        if self._pw is None:
+            self._pw = sync_playwright().start()
+        self.marker = f"--constfix-session={uuid.uuid4().hex}"
+        kw: dict = {"headless": True, "args": [self.marker]}
+        if os.environ.get("CHROME_PATH"):
+            kw["executable_path"] = os.environ["CHROME_PATH"]
+        self.browser = self._pw.chromium.launch(**kw)
+        self.uses, self.killed = 0, False
+        self.launches += 1
+
+    def get(self):
+        """A live browser: relaunched after a crash, a watchdog kill, or every recycle_every forms."""
+        dead = self.browser is None or self.killed
+        if not dead:
+            try:
+                dead = not self.browser.is_connected()
+            except Exception:
+                dead = True
+        if dead or self.uses >= self.recycle_every:
+            self._close_browser()
+            self.reap()
+            self._launch()
+        self.uses += 1
+        return self.browser
+
+    def kill(self) -> None:
+        """Watchdog: SIGKILL this session's Chromium (safe from any thread; uses no Playwright objects)."""
+        self.killed = True
+        for root in _pids_with(self.marker) if self.marker else []:
+            for pid in _proc_tree(root):
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                    self._dead_pids.append(pid)
+                except OSError:
+                    pass
+
+    def reap(self) -> None:
+        """Collect killed Chromium helpers that were re-parented to us. In Docker the bot is PID 1, which would
+        otherwise leave them as zombies for weeks. Only pids this session killed are touched."""
+        left = []
+        for pid in self._dead_pids:
+            try:
+                done, _ = os.waitpid(pid, os.WNOHANG)
+                if done == 0:
+                    left.append(pid)          # still exiting: try again next time
+            except ChildProcessError:
+                pass                          # not ours (the driver reaps the browser itself) or already gone
+            except OSError:
+                pass
+        self._dead_pids = left[-200:]
+
+    def _close_browser(self) -> None:
+        if self.browser is not None:
+            try:
+                self.browser.close()
+            except Exception:
+                pass
+        self.browser = None
+
+    def close(self) -> None:
+        self._close_browser()
+        self.reap()
+        if self._pw is not None:
+            try:
+                self._pw.stop()
+            except Exception:
+                pass
+            self._pw = None
+
+
+class Watchdog:
+    """Hard time limit for one step: if `seconds` pass, the session's browser is killed, so any Playwright call
+    stuck on a hanging site raises instead of stalling the lane. Use as a context manager."""
+
+    def __init__(self, session: Session | None, seconds: float):
+        self.session, self.seconds, self.fired = session, seconds, False
+        self._t: threading.Timer | None = None
+
+    def _fire(self) -> None:
+        self.fired = True
+        if self.session is not None:
+            self.session.kill()
+
+    def __enter__(self):
+        if self.session is not None and self.seconds > 0:
+            self._t = threading.Timer(self.seconds, self._fire)
+            self._t.daemon = True
+            self._t.start()
+        return self
+
+    def __exit__(self, *exc):
+        if self._t is not None:
+            self._t.cancel()
+        return False
+
+
 @contextmanager
 def browser_session():
-    from playwright.sync_api import sync_playwright
-    kw: dict = {"headless": True}
-    if os.environ.get("CHROME_PATH"):
-        kw["executable_path"] = os.environ["CHROME_PATH"]
-    with sync_playwright() as p:
-        b = p.chromium.launch(**kw)
-        try:
-            yield b
-        finally:
-            b.close()
+    s = Session()
+    try:
+        yield s.get()
+    finally:
+        s.close()
 
 
-def new_page(browser):
+@contextmanager
+def managed_session():
+    s = Session()
+    try:
+        yield s
+    finally:
+        s.close()
+
+
+def new_page(browser, timeout_ms: int = 15_000):
     """Fresh context per firm (no shared cookies)."""
     context = browser.new_context(viewport={"width": 1280, "height": 900}, locale="en-GB")
     page = context.new_page()
-    page.set_default_timeout(15_000)
+    page.set_default_timeout(timeout_ms)
     return page
+
+
+def close_page(page) -> None:
+    try:
+        page.context.close()
+    except Exception:
+        pass
 
 
 def settle(page, ms: int = 5000) -> None:
@@ -44,13 +210,13 @@ def settle(page, ms: int = 5000) -> None:
         pass
 
 
-def goto(page, url: str) -> tuple[int, bool, str | None]:
+def goto(page, url: str, timeout_ms: int = NAV_TIMEOUT_MS) -> tuple[int, bool, str | None]:
     """Load url. Returns (http status, blocked, error)."""
     try:
-        resp = page.goto(url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
+        resp = page.goto(url, wait_until="domcontentloaded", timeout=max(1000, min(NAV_TIMEOUT_MS, timeout_ms)))
     except Exception as e:  # DNS, TLS, timeout
         return 0, False, type(e).__name__
-    settle(page)
+    settle(page, min(5000, max(500, timeout_ms // 4)))
     status = resp.status if resp else 0
     try:
         title = page.title() or ""
@@ -133,6 +299,8 @@ def analyse(page) -> dict:
         try:
             part = frame.evaluate(ANALYSE_JS, fi)
         except Exception:
+            if fi == 0:      # the page itself can't be read (hung, crashed, browser killed): not "no form"
+                raise
             continue
         if info is None:
             info = part
@@ -142,3 +310,48 @@ def analyse(page) -> dict:
             info[k] += part[k]
     return info or {"url": page.url, "title": "", "text": "", "links": [], "iframes": [], "scripts": [],
                     "cap_nodes": [], "inline_captcha": [], "forms": []}
+
+
+# ---------------------------------------------------------------- cookie / consent banners
+# Only ever the most privacy-preserving choice: reject / necessary only. Never accept, never "allow all".
+REJECT = re.compile(r"\b(?:reject|decline|deny|refuse|disagree)\b|do\s*n[o']t\s+agree|\bnot\s+agree|"
+                    r"(?:only|strictly)\s+(?:necessary|essential)|(?:necessary|essential)(?:\s+cookies)?\s+only|"
+                    r"use\s+(?:only\s+)?necessary|without\s+accepting|continue\s+without", re.I)
+ACCEPTISH = re.compile(r"^\s*(?:accept|allow|agree|ok|okay|got\s+it|i\s+understand|yes)\b|accept\s+all|allow\s+all", re.I)
+CONSENT_JS = r"""
+([rejectSrc, acceptSrc]) => {
+  const REJ = new RegExp(rejectSrc, 'i'), ACC = new RegExp(acceptSrc, 'i');
+  const box = /cookie|consent|gdpr|cmp|onetrust|cookiebot|cybot|didomi|cky|cmplz|osano|iubenda|termly|qc-cmp|sp_message|truste|usercentrics|cookiescript|moove|borlabs|privacy-banner|cn-|cookie-notice/i;
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const inBox = el => { for (let w = el; w && w !== document.body; w = w.parentElement) {
+      const id = (w.id || '') + ' ' + (typeof w.className === 'string' ? w.className : '') + ' ' + (w.getAttribute('aria-label') || '');
+      if (box.test(id)) return true; } return /consent|cmp|cookie/i.test(location.href); };
+  document.querySelectorAll('[data-lbc]').forEach(e => e.removeAttribute('data-lbc'));
+  const els = document.querySelectorAll('button, a, [role=button], input[type=button], input[type=submit]');
+  for (const el of els) {
+    const t = ((el.innerText || el.value || el.getAttribute('aria-label') || '') + '').replace(/\s+/g, ' ').trim();
+    if (!t || t.length > 60 || !vis(el) || !inBox(el)) continue;
+    if (REJ.test(t) && !ACC.test(t)) { el.setAttribute('data-lbc', '1'); return t; }
+  }
+  return null;
+}
+"""
+
+
+def dismiss_consent(page) -> str | None:
+    """If a cookie/consent banner is showing, click its reject / necessary-only button. Returns the button text
+    clicked, or None. Banners that only offer 'accept' are left alone (the submit falls back to requestSubmit)."""
+    for fr in page.frames:
+        try:
+            label = fr.evaluate(CONSENT_JS, [REJECT.pattern, ACCEPTISH.pattern])
+        except Exception:
+            continue
+        if label:
+            try:
+                fr.locator('[data-lbc="1"]').first.click(timeout=3000)
+                page.wait_for_timeout(400)
+                return label
+            except Exception:
+                continue
+    return None
