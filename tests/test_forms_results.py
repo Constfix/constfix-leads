@@ -57,7 +57,9 @@ def test_failed_patterns_keep_the_form_lead(live, site, browser, p, marker):
     assert Path(m["screenshot_path"]).exists()
     f = live.db.one("SELECT status, channel FROM firms WHERE id=?", (fid,))
     assert (f["status"], f["channel"]) == ("verified", "form")                         # still a form lead
-    assert live.db.kv_get(f"form_retry:{fid}") == "1"
+    # one more try either way: another day, or (their own "something went wrong / try again" words, def6881) on a
+    # freshly loaded page 15 minutes later
+    assert live.db.kv_get(f"form_retry:{fid}") == "1" or live.db.kv_get(f"form_retry_at:{fid}")
 
 
 def test_grey_zone_form_cleared_is_sent_unconfirmed(live, site, browser):

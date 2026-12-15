@@ -176,7 +176,10 @@ def test_a_server_error_means_unknown_and_one_retry_six_hours_later(live, site, 
     live.now = lambda: later
     assert _run(live, browser)["failed"] == 1                                  # tried again, errors again
     assert "their form looks broken" in _msg(live, fid)["blocked_reason"]
-    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "none"
+    assert "send by hand" in _msg(live, fid)["blocked_reason"]
+    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "ray"         # Ray's by-hand list,
+    assert live.db.one("SELECT * FROM ray_queue WHERE kind='form_by_hand' AND firm_id=?", (fid,))   # never email
+    assert not live.db.scalar("SELECT COUNT(*) FROM messages WHERE firm_id=? AND channel='email'", (fid,))
 
 
 def test_confirm_youre_human_is_a_hidden_captcha_for_rays_queue(live, site, browser):
