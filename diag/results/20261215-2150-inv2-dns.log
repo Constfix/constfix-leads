@@ -1,0 +1,16 @@
+== diag 20261215-2150-inv2-dns at 2026-12-15T21:26:20Z (server time UTC) ==
+
+$ sql: SELECT key, substr(value,1,1500) FROM kv WHERE key IN ('deliverability_last')
+key	substr(value,1,1500)
+deliverability_last	{"domain": "constfix.co.uk", "checked_at": "2026-12-15 13:20:31", "spf": {"record": "v=spf1 include:_spf.google.com include:_spf.mail.hostinger.com -all", "lookups": 4, "google": true, "all": "-all", "status": "ok", "note": "OK, 4/10 lookups, ends -all", "fix": ""}, "dkim": {"status": "ok", "selecto
+(1 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,400) FROM events WHERE type LIKE 'placement%' OR type LIKE 'deliverability%' ORDER BY id DESC LIMIT 8
+ts	type	substr(data,1,400)
+2026-12-15 13:20:32	deliverability_check	{"overall": "ok", "problems": [], "unknown": 0}
+(1 row(s))
+
+$ sql: SELECT key, substr(value,1,600) FROM kv WHERE key LIKE 'placement%' LIMIT 10
+key	substr(value,1,600)
+placement_force	0
+(1 row(s))
