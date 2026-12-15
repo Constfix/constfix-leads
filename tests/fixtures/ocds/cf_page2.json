@@ -1,0 +1,64 @@
+{
+ "releases": [
+  {
+   "id": "44444444-5555-6666-7777-888888888888-100004",
+   "ocid": "ocds-b5fd17-56565656-7878-9090-1212-343434343434",
+   "buyer": {
+    "name": "Kent Housing Group"
+   },
+   "parties": [
+    {
+     "name": "Kent Housing Group",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "region": "UKJ4 Kent"
+     }
+    }
+   ],
+   "tender": {
+    "title": "Building works framework",
+    "status": "active",
+    "tenderPeriod": {
+     "endDate": "2027-01-20T12:00:00Z"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    },
+    "items": []
+   }
+  },
+  {
+   "id": "55555555-6666-7777-8888-999999999999-100005",
+   "ocid": "ocds-b5fd17-78787878-9090-1212-3434-565656565656",
+   "buyer": {
+    "name": "Camden Council"
+   },
+   "parties": [
+    {
+     "name": "Camden Council",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "postalCode": "N1C 4AG"
+     }
+    }
+   ],
+   "tender": {
+    "title": "Software maintenance and support",
+    "status": "active",
+    "tenderPeriod": {
+     "endDate": "2027-01-20T12:00:00Z"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "72267000"
+    },
+    "items": []
+   }
+  }
+ ]
+}

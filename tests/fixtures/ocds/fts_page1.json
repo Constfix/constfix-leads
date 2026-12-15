@@ -1,0 +1,238 @@
+{
+ "uri": "https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?stages=tender&limit=100",
+ "releases": [
+  {
+   "id": "118625-2026",
+   "ocid": "ocds-h6vhtk-07d2cb",
+   "tag": [
+    "tender"
+   ],
+   "buyer": {
+    "name": "Dumfries and Galloway Health Board"
+   },
+   "parties": [
+    {
+     "name": "Dumfries and Galloway Health Board",
+     "roles": [
+      "buyer",
+      "centralPurchasingBody"
+     ],
+     "address": {
+      "locality": "Dumfries",
+      "region": "UKM92",
+      "postalCode": "DG1 4AP"
+     },
+     "details": {
+      "classifications": [
+       {
+        "scheme": "TED_CA_TYPE",
+        "id": "BODY_PUBLIC"
+       },
+       {
+        "scheme": "COFOG",
+        "id": "07",
+        "description": "Health"
+       }
+      ]
+     }
+    }
+   ],
+   "tender": {
+    "title": "NHSDG Estates & Property - Term Plumbing Contractor",
+    "status": "active",
+    "tenderPeriod": {
+     "endDate": "2027-01-14T12:00:00Z"
+    },
+    "value": {
+     "amount": 300000,
+     "currency": "GBP"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    },
+    "items": [
+     {
+      "id": "1",
+      "relatedLot": "1",
+      "additionalClassifications": [
+       {
+        "scheme": "CPV",
+        "id": "50712000"
+       }
+      ],
+      "deliveryAddresses": [
+       {
+        "region": "UKM92"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "090348-2026",
+   "ocid": "ocds-h6vhtk-07790c",
+   "tag": [
+    "tender"
+   ],
+   "buyer": {
+    "name": "Procurement for Housing"
+   },
+   "parties": [
+    {
+     "name": "Procurement for Housing",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "locality": "Warrington",
+      "region": "UKD61",
+      "postalCode": "WA1 1RG"
+     }
+    }
+   ],
+   "tender": {
+    "title": "Responsive Repairs, Voids and Associated Works (E,W NI) Dynamic Purchasing System",
+    "description": "Organisations can apply to become qualified suppliers in one or more lots.",
+    "status": "active",
+    "tenderPeriod": {
+     "endDate": "2031-03-31T12:00:00Z"
+    },
+    "value": {
+     "amount": 490000000,
+     "currency": "GBP"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50000000"
+    },
+    "lots": [
+     {
+      "id": "2",
+      "title": "General Repairs and Joinery"
+     },
+     {
+      "id": "3",
+      "title": "Plumbing and Heating"
+     },
+     {
+      "id": "4",
+      "title": "Electrical"
+     }
+    ],
+    "items": [
+     {
+      "id": "1",
+      "deliveryAddresses": [
+       {
+        "region": "UK"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "071605-2025",
+   "ocid": "ocds-h6vhtk-0699aa",
+   "tag": [
+    "tender"
+   ],
+   "buyer": {
+    "name": "Wandle Housing Association Limited"
+   },
+   "parties": [
+    {
+     "name": "Wandle Housing Association Limited",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "locality": "London",
+      "region": "UKI44",
+      "postalCode": "SE1 8NW"
+     }
+    }
+   ],
+   "tender": {
+    "title": "Supply Chain Partners (Trades) Framework",
+    "description": "Wandle Housing Association will establish an Open Framework for the provision of trades. Lot 1 - Responsive Repairs. Lot 2 - Major Works (Voids and Disrepairs). Suitable for SMEs.",
+    "status": "active",
+    "tenderPeriod": {
+     "endDate": "2027-01-29T12:00:00Z"
+    },
+    "value": {
+     "amount": 57600000,
+     "currency": "GBP"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    },
+    "lots": [
+     {
+      "id": "1",
+      "title": "Responsive Repairs"
+     },
+     {
+      "id": "2",
+      "title": "Major Works"
+     },
+     {
+      "id": "3",
+      "title": "Damp and/or Mould Works and Surveys"
+     }
+    ],
+    "items": [
+     {
+      "id": "1",
+      "deliveryAddresses": [
+       {
+        "region": "UKI44"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "120001-2026",
+   "ocid": "ocds-h6vhtk-07e001",
+   "tag": [
+    "tender"
+   ],
+   "buyer": {
+    "name": "London Borough of Hackney"
+   },
+   "parties": [
+    {
+     "name": "London Borough of Hackney",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "region": "UKI41"
+     }
+    }
+   ],
+   "tender": {
+    "title": "Responsive repairs and void works to council homes (minor works)",
+    "status": "active",
+    "tenderPeriod": {
+     "endDate": "2027-01-20T12:00:00Z"
+    },
+    "value": {
+     "amount": 250000,
+     "currency": "GBP"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    },
+    "items": []
+   }
+  }
+ ],
+ "links": {}
+}
