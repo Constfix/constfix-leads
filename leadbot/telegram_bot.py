@@ -23,29 +23,21 @@ from .report import forms_text, queue_text, status_text
 
 log = logging.getLogger("leadbot.telegram")
 
-HELP = """Commands:
-/status - what the bot is doing
-/today - today's numbers so far
-/forms - today's forms, the last 5 sent, the next rotation batch
-/week - the last 7 days (also sent Mondays 08:00)
-/queue - things only you can do
-/caps - today's sending caps
-/pause - stop everything (within a minute)
-/resume - start again
-/pause_forms, /resume_forms - stop / restart contact forms
-/forms_cap 250 - forms per day (the locked limits still apply)
-/source osm off - switch a lead source off (or on)
-/top_keywords, /worst_keywords - which searches find form-ready firms
-/firm domain.co.uk - everything about one firm
-/stop domain.co.uk - never contact this firm again
-/approved domain.co.uk - they approved us: cross them off cold emails and form rotation
-/unapproved domain.co.uk - undo a mistaken /approved
-/budget 100 - monthly cap for paid data in USD
-/hunter_on, /hunter_off - start/stop the Hunter trial
-/spamcheck - send spam-check test emails now
-/mailcheck - check SPF, DKIM, DMARC and blocklists for our email now
-/golive - start really sending (after the dry run looks right)
-/dryrun - back to dry run (nothing really sent)"""
+HELP = """Daily
+/today - today so far · /forms - today's forms · /week - last 7 days
+/queue - things only you can do · /status - mode, caps, supply
+
+Controls (I ask you to confirm the big ones)
+/pause, /resume - everything · /pause_forms, /resume_forms
+/forms_cap 250 · /source osm off (or on) · /budget 100
+/golive - really send · /dryrun - back to dry run
+/spamcheck · /mailcheck · /hunter_on, /hunter_off
+
+Lookups
+/firm site.co.uk · /top_keywords, /worst_keywords · /dups · /caps
+
+Crossing off
+/approved site.co.uk · /unapproved site.co.uk · /stop site.co.uk"""
 
 
 MAX_MSG = 4000            # under Telegram's 4096, with room to spare
@@ -369,6 +361,12 @@ class TelegramBot:
         elif cmd in ("/top_keywords", "/worst_keywords"):
             from .report import keywords_text
             reply = keywords_text(ctx, best=cmd == "/top_keywords")
+        elif cmd == "/dups":
+            try:
+                from .hygiene import summary as dup_summary
+                reply = dup_summary(ctx, days=7)
+            except Exception as e:
+                reply = f"Duplicate summary not available ({type(e).__name__})."
         elif cmd == "/firm":
             from .report import firm_text
             reply = firm_text(ctx, arg)
