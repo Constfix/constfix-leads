@@ -1,0 +1,16 @@
+<!doctype html><html><head><title>Contact - Token Ltd</title></head><body>
+<h2>Get in touch</h2>
+<form id="contact" action="/submit" method="post">
+  <p><label for="n">Your name *</label><input id="n" name="your-name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="your-email" required></p>
+  <p><label for="p">Phone</label><input id="p" type="tel" name="phone"></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <input type="hidden" name="_wpnonce" value="a1b2c3d4e5">
+  <input type="hidden" id="ak_js_1" name="ak_js" value="117">
+  <input type="hidden" name="_wpcf7_posted_data_hash" value="">
+  <p style="display:none"><textarea name="ak_hp_textarea"></textarea></p>
+  <button type="submit">Send</button>
+</form>
+<script>/* Akismet-style: the site's own script stamps the time a moment after load */
+setTimeout(function () { document.getElementById("ak_js_1").setAttribute("value", (new Date()).getTime()); }, 1200);
+</script></body></html>
