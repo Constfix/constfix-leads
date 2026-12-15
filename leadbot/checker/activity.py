@@ -286,7 +286,7 @@ def sweep(ctx, apply: bool = True, limit: int = SWEEP_PER_RUN) -> dict | None:
     from .site import crawl
     after = int(ctx.db.kv_get(cur_key) or 0)
     rows = candidates(ctx, after, limit)
-    out = {"looked": 0, "dropped": 0, "ranked_low": 0, "kept": 0, "no_site": 0, "reasons": Counter()}
+    out = {"looked": 0, "dropped": 0, "ranked_low": 0, "kept": 0, "relabelled": 0, "no_site": 0, "reasons": Counter()}
     last = after
     for f in rows:
         last = f["id"]
@@ -296,6 +296,16 @@ def sweep(ctx, apply: bool = True, limit: int = SWEEP_PER_RUN) -> dict | None:
             out["no_site"] += 1
             continue
         reason = language(site) if enabled() else None
+        from . import oddities                    # the weird-lead rules (installers, trainers, home care ...) too
+        odd, odd_why, seg2, ft2 = oddities.judge(f["name"], site.strong, f["segment"], f["firm_type"])
+        if not reason and odd == "reject":
+            reason = odd_why
+        if odd == "relabel":
+            out["relabelled"] += 1
+            if apply:
+                ctx.db.execute("UPDATE firms SET segment=?, firm_type=?, updated_at=datetime('now') WHERE id=? "
+                               "AND status='verified'", (seg2, ft2, f["id"]))
+                ctx.db.log_event("relabel", f["id"], "activity_sweep", {"why": odd_why})
         v = Verdict(True, 0.0, reason) if reason else verdict(ctx, f, site, f["company_no"])
         if v.drop:
             out["dropped"] += 1
@@ -336,6 +346,14 @@ def today_counts(ctx, since_utc: str) -> tuple[int, Counter]:
     return count_rows(ctx.db.all("SELECT data FROM events WHERE type='rejected' AND ts>=?", (since_utc,)))
 
 
+def _odd_reasons() -> set[str]:
+    from .oddities import RULES
+    return {str(r[5]) for r in RULES if r[4] == "reject"}
+
+
+ODD_REASONS = _odd_reasons()
+
+
 def count_rows(rows) -> tuple[int, Counter]:
     """(how many, reasons) among 'rejected' event rows (dicts / sqlite rows with a 'data' JSON column)."""
     c = Counter()
@@ -346,6 +364,8 @@ def count_rows(rows) -> tuple[int, Counter]:
             continue
         if why.startswith(INACTIVE) or why.startswith(NOT_ENGLISH):
             c[short(why) if why.startswith(INACTIVE) else "not in English"] += 1
+        elif why in ODD_REASONS:
+            c[why.split(" (")[0].split(":")[0]] += 1
     return sum(c.values()), c
 
 
@@ -353,7 +373,7 @@ def report_line(ctx, since_utc: str) -> str | None:
     n, c = today_counts(ctx, since_utc)
     if not n:
         return None
-    return f"🪦 Dropped as inactive today: {n} (" + ", ".join(f"{k} {v}" for k, v in c.most_common(3)) + ")"
+    return f"🪦 Dropped as inactive or not a fit today: {n} (" + ", ".join(f"{k} {v}" for k, v in c.most_common(3)) + ")"
 
 
 def _utc(d: datetime) -> str:
