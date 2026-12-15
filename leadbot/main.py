@@ -405,7 +405,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("registrations", job_registrations, every=timedelta(minutes=30), when=_in_window, lane="forms"),
         Job("registrations_networks", job_registrations_networks, every=timedelta(hours=12), lane="find"),
         Job("member_lists", job_member_lists, every=timedelta(hours=24), lane="find"),
-        Job("portal_users", job_portal_users, every=timedelta(hours=24), lane="find"),
+        Job("portal_users", job_portal_users, every=timedelta(hours=4), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
@@ -424,7 +424,7 @@ PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chanc
              "checker.recheck", "outreach_mail.sender",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
-             "portal_hosts", "finder.portal_users")
+             "portal_hosts", "finder.portal_users", "finder.portal_sources")
 
 
 def _preimport() -> None:

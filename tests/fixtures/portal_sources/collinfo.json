@@ -1,0 +1,58 @@
+[
+ {
+  "id": "CC-MAIN-2026-49",
+  "name": "Crawl CC-MAIN-2026-49",
+  "timegate": "https://index.commoncrawl.org/CC-MAIN-2026-49/",
+  "cdx-api": "https://index.commoncrawl.org/CC-MAIN-2026-49-index",
+  "from": "2026-11-01T00:00:00",
+  "to": "2026-11-14T00:00:00"
+ },
+ {
+  "id": "CC-MAIN-2026-45",
+  "name": "Crawl CC-MAIN-2026-45",
+  "timegate": "https://index.commoncrawl.org/CC-MAIN-2026-45/",
+  "cdx-api": "https://index.commoncrawl.org/CC-MAIN-2026-45-index",
+  "from": "2026-11-01T00:00:00",
+  "to": "2026-11-14T00:00:00"
+ },
+ {
+  "id": "CC-MAIN-2026-40",
+  "name": "Crawl CC-MAIN-2026-40",
+  "timegate": "https://index.commoncrawl.org/CC-MAIN-2026-40/",
+  "cdx-api": "https://index.commoncrawl.org/CC-MAIN-2026-40-index",
+  "from": "2026-11-01T00:00:00",
+  "to": "2026-11-14T00:00:00"
+ },
+ {
+  "id": "CC-MAIN-2026-36",
+  "name": "Crawl CC-MAIN-2026-36",
+  "timegate": "https://index.commoncrawl.org/CC-MAIN-2026-36/",
+  "cdx-api": "https://index.commoncrawl.org/CC-MAIN-2026-36-index",
+  "from": "2026-11-01T00:00:00",
+  "to": "2026-11-14T00:00:00"
+ },
+ {
+  "id": "CC-MAIN-2026-32",
+  "name": "Crawl CC-MAIN-2026-32",
+  "timegate": "https://index.commoncrawl.org/CC-MAIN-2026-32/",
+  "cdx-api": "https://index.commoncrawl.org/CC-MAIN-2026-32-index",
+  "from": "2026-11-01T00:00:00",
+  "to": "2026-11-14T00:00:00"
+ },
+ {
+  "id": "CC-MAIN-2026-27",
+  "name": "Crawl CC-MAIN-2026-27",
+  "timegate": "https://index.commoncrawl.org/CC-MAIN-2026-27/",
+  "cdx-api": "https://index.commoncrawl.org/CC-MAIN-2026-27-index",
+  "from": "2026-11-01T00:00:00",
+  "to": "2026-11-14T00:00:00"
+ },
+ {
+  "id": "CC-MAIN-2026-22",
+  "name": "Crawl CC-MAIN-2026-22",
+  "timegate": "https://index.commoncrawl.org/CC-MAIN-2026-22/",
+  "cdx-api": "https://index.commoncrawl.org/CC-MAIN-2026-22-index",
+  "from": "2026-11-01T00:00:00",
+  "to": "2026-11-14T00:00:00"
+ }
+]
