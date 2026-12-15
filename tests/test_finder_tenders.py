@@ -279,3 +279,18 @@ def test_sweep_is_read_only_unless_queue(tctx, capsys):
     assert tctx.db.scalar("SELECT COUNT(*) FROM ray_queue WHERE kind='tender'") == 5
     assert not any(r["queued"] for r in tenders.sweep(tctx, queue=True))         # never twice
     assert tenders.format_sweep([], date(2026, 12, 15)).startswith("No open opportunities")
+
+
+def test_sweep_command_line(tctx, capsys, monkeypatch):
+    setup(tctx, [load("cf_page1.json"), load("cf_page2.json")], load("fts_page1.json"))
+    import leadbot.context as lc
+    monkeypatch.setattr(lc, "build_context", lambda: tctx)
+    queue_before = tctx.db.scalar("SELECT COUNT(*) FROM ray_queue")
+    text = tenders.main(["sweep", "--top", "3"])
+    out = capsys.readouterr().out
+    assert out.startswith("Top 3 open opportunities") and text.strip() == out.strip()
+    assert tctx.db.scalar("SELECT COUNT(*) FROM ray_queue") == queue_before        # read-only without --queue
+    from leadbot.finder import tender_sweep
+    assert tender_sweep.main(["--top", "2"]).startswith("Top 2 open opportunities")
+    with pytest.raises(SystemExit):
+        tenders.main(["nonsense"])

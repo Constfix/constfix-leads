@@ -627,3 +627,24 @@ def format_sweep(rows: list[dict], today: date) -> str:
                    f"\n    {x['url'] or '(no link)'}" + ("  → queued" if x.get("queued") else ""))
     return "\n".join(out)
 
+
+def main(argv=None) -> str:
+    """docker compose exec -T leadbot python -m leadbot.finder.tenders sweep [--days 30] [--top 15] [--queue]
+    Read-only unless --queue (then the results go to Ray's Telegram queue, never twice)."""
+    import argparse
+    from ..context import build_context
+    ap = argparse.ArgumentParser(prog="python -m leadbot.finder.tenders",
+                                 description="Tender sweep: Contracts Finder + Find a Tender with ConstFix's rules")
+    ap.add_argument("command", choices=["sweep"])
+    ap.add_argument("--days", type=int, default=30)
+    ap.add_argument("--top", type=int, default=15)
+    ap.add_argument("--queue", action="store_true", help="also queue them for Ray in Telegram (never twice)")
+    a = ap.parse_args(argv)
+    ctx = build_context()
+    text = format_sweep(sweep(ctx, a.days, a.top, a.queue), ctx.now().date())
+    print(text)
+    return text
+
+
+if __name__ == "__main__":
+    main()

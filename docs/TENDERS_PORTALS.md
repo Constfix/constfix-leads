@@ -144,8 +144,10 @@ higher.
 
 ## Server commands
 
-- One-off tender sweep (read-only): `docker compose exec -T leadbot python -m leadbot.finder.tender_sweep --days 30 --top 15`.
+- One-off tender sweep (read-only): `docker compose exec -T leadbot python -m leadbot.finder.tenders sweep --days 30 --top 15`
+  (same as `python -m leadbot.finder.tender_sweep`).
   Add `--queue` to also put the results in Ray's Telegram queue (never twice).
-- Expiry watch: `portals.expiry_watch(ctx)` runs daily. It sends a reminder 60, 30 and 7 days before, and once when
+- Expiry watch: `portals.expiry_watch(ctx)` runs every morning (job `doc_expiry`, 07:25; a daily check is needed to hit
+  the exact 60/30/7-day marks). It sends a reminder 60, 30 and 7 days before, and once when
   a document has expired. If the bot was off, it sends only the most urgent missed reminder. After a renewal, store
   the new date with `portals.set_expiry(ctx, "chas" | "safecontractor" | "public_liability", date)`.
