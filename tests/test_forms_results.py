@@ -110,8 +110,10 @@ def test_fit_message_keeps_whole_sentences_and_the_opt_out():
     for n in (500, 400, 300, 260):
         f = S.fit_message(body, n)
         assert f and S._box_len(f) <= n and OPT_OUT_LINE in f and ask in f and check_form_message(f).ok, n
+        from leadbot.outreach_mail.writer import FORM_SIGN
+        sig_lines = set(FORM_SIGN.split("\n")) | {"Ray, ConstFix Ltd · 020 3290 8568 · constfix.co.uk"}
         for part in f.split("\n"):
-            assert not part or part.endswith((".", "?", ",", "Ltd")), part                # no cut sentences
+            assert not part or part in sig_lines or part.endswith((".", "?", ",", "Ltd")), part   # no cut sentences
     assert S.fit_message(body, 200) is None
 
 

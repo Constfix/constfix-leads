@@ -128,8 +128,11 @@ def _done_sql(ctx) -> tuple[str, str]:
     return "status IN ('sent','sent_unconfirmed')", "sent_at"
 
 
-UNCONF_SQL = "status='sent_unconfirmed' OR COALESCE(blocked_reason,'') LIKE 'sent_unconfirmed%'"
-M_UNCONF_SQL = "m.status='sent_unconfirmed' OR COALESCE(m.blocked_reason,'') LIKE 'sent_unconfirmed%'"
+# INV3 15 Dec: also proof_level 'unconfirmed' - the tracking backfill stores it on old 'sent' rows that have no evidence
+UNCONF_SQL = ("status='sent_unconfirmed' OR COALESCE(blocked_reason,'') LIKE 'sent_unconfirmed%' "
+              "OR COALESCE(proof_level,'')='unconfirmed'")
+M_UNCONF_SQL = ("m.status='sent_unconfirmed' OR COALESCE(m.blocked_reason,'') LIKE 'sent_unconfirmed%' "
+                "OR COALESCE(m.proof_level,'')='unconfirmed'")
 FIELD_TYPES = [                 # first match wins: what kind of required field stopped an honest fill
     (r"\b(?:landlord|tenant|owner|leaseholder|resident|buyer|seller|vendor|applicant)\b.*no fitting option|"
      r"no fitting option.*\b(?:landlord|tenant|owner|leaseholder|resident|buyer|seller|vendor|applicant)\b",
@@ -425,6 +428,12 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
                  + f" · {f['new']} new, {f['rotation']} rotation")
     if f["unconfirmed"]:
         lines.append(f"   of which sent (unconfirmed): {f['unconfirmed']} (no thank-you page seen; counted as sent)")
+    if not ctx.dry_run:                       # INV3: accepted vs automatic replies, from the tracking columns
+        try:
+            from .forms.tracking import report_lines as _tracking_lines
+            lines += ["   " + x.strip() for x in _tracking_lines(ctx.db, _since_utc(ctx))]
+        except Exception:
+            pass
     if f["failed"] or f["skipped"] or f["captcha_skipped"]:
         why = ", ".join(f"{k} {v}" for k, v in f["top_reasons"])
         lines.append(f"   Not sent: {f['failed']} failed, {f['skipped']} skipped" + (f" ({why})" if why else "")
@@ -545,6 +554,12 @@ def forms_text(ctx) -> str:
                         else ""))
     if f["unconfirmed"]:
         lines.insert(1, f"Of which sent (unconfirmed): {f['unconfirmed']}")
+    if not ctx.dry_run:                       # INV3: accepted vs automatic replies
+        try:
+            from .forms.tracking import report_lines as _tracking_lines
+            lines += _tracking_lines(ctx.db, _since_utc(ctx))
+        except Exception:
+            pass
     blockers = forms_blockers_today(ctx) or f["blocking_fields"]
     if blockers:
         lines.append("Blocked by: " + ", ".join(f"{k} {v}" for k, v in blockers))

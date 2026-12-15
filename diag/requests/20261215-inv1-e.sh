@@ -1,0 +1,4 @@
+# INV1: newest failures (Ray's lordscover / expert / lornik / samson / expand stays cases) + all failed forms 14-16 Dec
+sql: SELECT m.id, substr(m.created_at,6,11) t, f.domain, m.mailbox, substr(COALESCE(m.blocked_reason,''),1,260) why, substr(COALESCE(m.proof_net,''),1,160) net, substr(COALESCE(json_extract(e.data,'$.fixes'),''),1,160) fixes FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN events e ON e.type IN ('form_failed','form_sent','form_sent_unconfirmed') AND json_extract(e.data,'$.message_id')=m.id WHERE m.channel='form' AND m.created_at >= '2026-12-15 21:24' ORDER BY m.id
+sql: SELECT json_extract(f.form_notes,'$.fields') fields, f.domain FROM firms f WHERE f.domain LIKE '%lordscover%' OR f.domain LIKE '%samson%' OR f.domain LIKE '%expandstays%' OR f.domain LIKE '%lornik%' OR f.name LIKE 'EXPERT%'
+sql: SELECT COUNT(*) n, MIN(created_at), MAX(created_at) FROM messages WHERE channel='form' AND status='failed' AND created_at >= '2026-12-14'

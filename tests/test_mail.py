@@ -73,8 +73,9 @@ class FakeIMAP:
                       b'(\\HasNoChildren \\Sent) "/" "[Gmail]/Sent Mail"']
 
     def status(self, mbox, what):
-        box = FakeIMAP.store[self.acct]["INBOX"]
-        return "OK", [f'"INBOX" (UIDNEXT {max([u for u, _ in box] or [0]) + 1} UIDVALIDITY 7)'.encode()]
+        name = mbox.strip('"')
+        box = FakeIMAP.store[self.acct].get(name, [])
+        return "OK", [f'"{name}" (UIDNEXT {max([u for u, _ in box] or [0]) + 1} UIDVALIDITY 7)'.encode()]
 
     def select(self, mbox, readonly=False):
         assert readonly, "mailboxes must be opened read-only"
@@ -187,7 +188,8 @@ def test_hello_for_generic_and_form_message(m):
     r = msg_row(m, write_message(m, fid))
     assert r["body"].startswith("Hello,\n\n") and "referring work both ways" in r["body"]
     f = msg_row(m, write_message(m, fid, channel="form"))
-    assert f["status"] == "drafted" and f["body"].endswith("Kind regards,\nRay, ConstFix Ltd")
+    from leadbot.outreach_mail.writer import FORM_SIGN
+    assert f["status"] == "drafted" and f["body"].endswith("Kind regards,\n" + FORM_SIGN)   # Ray 16 Dec: full details
     assert SIGNATURE not in f["body"] and check_form_message(f["body"]).ok
 
 

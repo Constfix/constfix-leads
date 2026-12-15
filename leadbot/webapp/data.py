@@ -490,10 +490,12 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
                        "state": _form_state(r["status"], r["blocked_reason"], r["proof_level"]),
                        "proof": _shot_ok(r["screenshot_path"], data_dir),
                        **({} if dry_run else proof_info(r, data_dir))})
-    from leadbot.proof_words import side as _side
+    from leadbot.proof_words import side as _side          # Ray: red = only what the bot got wrong
     theirs = sum(1 for r in rows if _form_state(r["status"], r["blocked_reason"], r["proof_level"]) == "failed"
                  and _side(r["blocked_reason"]) == "theirs")
-    return {"target": target, "sent": cnt["sent"], "confirmed": cnt["sent"], "by_email": by_email,
+    from ..forms.tracking import summary as _tracking
+    tracking = {} if dry_run else _tracking(c, a, b)      # INV3: accepted vs automatic replies, kept apart
+    return {"target": target, "sent": cnt["sent"], "confirmed": cnt["sent"], "by_email": by_email, "tracking": tracking,
             "unconfirmed": cnt["unconfirmed"], "failed": cnt["failed"] - theirs, "failed_theirs": theirs,
             "failed_all": cnt["failed"],
             "dry_run": cnt["dry run"], "done": done, "last_hour": last_hour, "per_hour": per_hour,
