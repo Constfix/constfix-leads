@@ -709,3 +709,166 @@ def test_gap_spreads_the_rest_of_the_allowance_over_the_rest_of_the_day(live):
                       "VALUES (?, 'email', 'first', ?, 'x', 'sent', ?)", (fid, SALES, f"2026-12-16 0{8 + i // 10}:{(i % 10) * 5:02d}:00"))
     g = email_gap_seconds(ctx, SALES, 50)
     assert 1080 * 0.7 - 1 <= g <= 1080 * 1.3 + 1, g
+
+
+# ---------------------------------------------------------------- live audit (15 Dec, step 30)
+from tests.test_checker import ACME, CH_ACME, web  # noqa: E402,F401  (the offline-web fixture)
+
+LIVE_BAD_FACTS = ["Cosyhome Consulting Ltd was originally founded by Max in 1993",
+                  "CB Buildings and Claims Limited.Registered Address: 13-17 High Beech Road",
+                  "Gardiner Resi Ltd is covered by the Propertymark Client Money Protection scheme",
+                  "Kravens Limited has traded from 19b Craven Road since 1990",
+                  "Locus Estates may only charge tenants a default fee as set out in the Tenant Fees Act"]
+GODADDY_PARKED = ("<html><head><title>vxblockmanagement.co.uk</title></head><body><div>vxblockmanagement.co.uk</div>"
+                  "<p>This domain is registered, but may still be available.</p><a href='#'>Get this domain</a>"
+                  "<footer>Copyright 1999-2026 GoDaddy Operating Company, LLC. All rights reserved.</footer>"
+                  "</body></html>")
+GODADDY_LANDER = ("<html><head><title>vxblockmanagement.co.uk</title><script src='https://img1.wsimg.com/"
+                  "parking-lander/static/js/main.js'></script></head><body><div id='root'>vxblockmanagement.co.uk"
+                  "</div><span>GoDaddy</span></body></html>")
+
+
+def _form_firm(ctx, name, domain, captcha=True, **kw):
+    notes = {"has_form": True, "form_kind": "general", "captcha": captcha, "captcha_kind": ["recaptcha"] if captcha
+             else [], "inspected": True, "usable": not captcha}
+    return mk(ctx, name, domain, channel="form", form_url=f"https://{domain}/contact",
+              form_notes=json.dumps(notes), **kw)
+
+
+def test_captcha_form_leads_leave_the_form_queue(live):
+    """Audit: 4 form-ready firms with a CAPTCHA noted still had channel 'form'. Now: email if sendable, else none;
+    form_notes kept; a contacted firm's channel untouched; the forms lane does the same when it finds a CAPTCHA."""
+    from leadbot import audit
+    from leadbot.checker import recheck
+    from leadbot.forms import submit
+    ctx, _ = live
+    db = ctx.db
+    to_email = _form_firm(ctx, "Merlin Estates", "merlinestates.co.uk")
+    to_none = _form_firm(ctx, "Este Management", "estemanagement.co.uk")
+    db.execute("UPDATE contacts SET verify_status='invalid' WHERE firm_id=?", (to_none,))
+    contacted = _form_firm(ctx, "Glide Property Management", "glidepm.co.uk", status="contacted")
+    clean = _form_firm(ctx, "Auris Lettings", "aurislettings.co.uk", captcha=False)
+    before = db.scalar("SELECT form_notes FROM firms WHERE id=?", (to_email,))
+    out = recheck.requeue_captcha_forms(ctx)
+    ch = {r["id"]: r["channel"] for r in db.all("SELECT id, channel FROM firms")}
+    assert (ch[to_email], ch[to_none], ch[contacted], ch[clean]) == ("email", "none", "form", "form")
+    assert out["email"] == 1 and out["none"] == 1
+    assert db.scalar("SELECT form_notes FROM firms WHERE id=?", (to_email,)) == before
+    assert audit.check_form_ready(db).count == 0
+    assert recheck.requeue_captcha_forms(ctx)["firms"] == []                  # idempotent
+    # the forms lane finds a CAPTCHA at send time
+    firm = db.one("SELECT * FROM firms WHERE id=?", (clean,))
+    assert submit._skip_captcha(ctx, firm, json.loads(firm["form_notes"]), ["recaptcha"], None, "before submit") \
+        == "skipped_captcha"
+    row = db.one("SELECT channel, form_notes FROM firms WHERE id=?", (clean,))
+    assert row["channel"] == "email" and json.loads(row["form_notes"])["captcha"] is True
+    assert not send_gate(ctx, to_none, "form", "first")[0]
+
+
+def test_bad_facts_are_never_sent(live):
+    """Audit: 14 verified facts that are boilerplate/people/addresses. The writer refuses them (first messages
+    blocked, rotation as if no fact) and the email lane sends nothing for them."""
+    from leadbot.outreach_mail.writer import rotation_pick
+    ctx, _ = live
+    db = ctx.db
+    assert all(check.rules.bad_fact(f) for f in LIVE_BAD_FACTS)
+    fids = [email_firm(ctx, f"{f.split()[0]} Estates", f"badfact{i}.co.uk", fact_text=f, fact_quote=f + ".")
+            for i, f in enumerate(LIVE_BAD_FACTS)]
+    for fid in fids:
+        for channel in ("email", "form"):
+            mid = write_message(ctx, fid, "first", channel)
+            m = db.one("SELECT status, blocked_reason, body FROM messages WHERE id=?", (mid,))
+            assert m["status"] == "blocked" and "boilerplate, a person or an address" in m["blocked_reason"]
+    send_paced(ctx, 1, max_runs=6)
+    assert FakeSMTP.sent == []
+    firm = db.one("SELECT * FROM firms WHERE id=?", (fids[0],))
+    for _ in range(4):
+        label, body = rotation_pick(ctx, firm, None, "a couple of weeks ago")
+        assert label != "rot-2" and "Max" not in body and "founded" not in body
+
+
+def test_refact_repicks_fixes_or_rejects_bad_facts(live, web):
+    from leadbot import main as main_mod
+    from leadbot.checker import recheck
+    from leadbot.finder import second_chance as sc
+    ctx, _ = live
+    db = ctx.db
+    web["sites"]["acmeblocks.co.uk"] = ACME
+    thin_html = ("<html><head><title>Thin Lettings</title></head><body><h1>Thin Lettings</h1><p>Lettings and "
+                 "management in Hackney, London E8 1AA.</p><p>Registered office: 1 Mare Street, London E8 1AA.</p>"
+                 "</body></html>")
+    for d in ("thinsite.co.uk", "thinsite2.co.uk", "thinsite3.co.uk"):
+        web["sites"][d] = {"/": thin_html}
+    web["sites"]["vxblockmanagement.co.uk"] = {"/": GODADDY_PARKED}
+    bad = LIVE_BAD_FACTS[1]
+    acme = email_firm(ctx, "Acme Block Management", "acmeblocks.co.uk", fact_text=bad, fact_quote=bad)
+    thin = email_firm(ctx, "Thin Lettings", "thinsite.co.uk", fact_text=bad, fact_quote=bad)
+    ray = email_firm(ctx, "Thin Lettings Two", "thinsite2.co.uk", fact_text=bad, fact_quote=bad, source="forms_used")
+    sent_one = email_firm(ctx, "Thin Lettings Three", "thinsite3.co.uk", fact_text=bad, fact_quote=bad,
+                          status="contacted")
+    parked = email_firm(ctx, "VX Block Management", "vxblockmanagement.co.uk", fact_text=bad, fact_quote=bad)
+    good = email_firm(ctx, "Good Estates", "goodestates.co.uk")
+    dry = recheck.refact_bad_facts(ctx, limit=None, apply=False)              # read-only: nothing changes
+    assert dry["checked"] == 5 and db.scalar("SELECT COUNT(*) FROM firms WHERE fact_text=?", (bad,)) == 5
+    ctx.db.execute("DELETE FROM kv WHERE key LIKE 'refact:%'")
+    calls = []
+    import leadbot.finder.second_chance as _sc_mod
+    orig = _sc_mod.second_chance
+    _sc_mod.second_chance = lambda c: calls.append(1)
+    try:
+        main_mod.job_recheck(ctx)                                             # hourly job runs it
+    finally:
+        _sc_mod.second_chance = orig
+    f = {r["id"]: r for r in db.all("SELECT * FROM firms")}
+    assert f[acme]["status"] == "verified" and not check.rules.bad_fact(f[acme]["fact_text"])
+    assert "140 blocks" in f[acme]["fact_text"] and "140 blocks" in f[acme]["fact_quote"], f[acme]["fact_text"]
+    assert (f[thin]["status"], f[thin]["reject_reason"]) == ("rejected", "no verifiable fact")
+    assert f[ray]["status"] == "verified" and f[ray]["fact_text"] is None              # Ray's past form firm
+    assert f[sent_one]["status"] == "contacted" and f[sent_one]["fact_text"] == bad    # kept; writer won't use it
+    assert (f[parked]["status"], f[parked]["reject_reason"]) == ("rejected", check.PARKED)
+    assert f[good]["fact_text"] == "Good manages 40 blocks in Hackney"                # good facts untouched
+    old = db.one("SELECT data FROM events WHERE type='refact' AND firm_id=?", (acme,))
+    assert json.loads(old["data"])["old"]["fact_text"] == bad                          # nothing lost
+    n = len(web["calls"])
+    assert recheck.refact_bad_facts(ctx)["checked"] == 0                               # contacted one waits 7 days
+    assert len(web["calls"]) == n
+
+
+@pytest.mark.parametrize("html,host", [(GODADDY_PARKED, None), (GODADDY_LANDER, None),
+                                       ("<html><body><p>example.co.uk</p></body></html>", "www.hugedomains.com"),
+                                       ("<html><body><h1>example.co.uk is for sale!</h1><p>Buy this domain</p>"
+                                        "</body></html>", None)],
+                         ids=["godaddy-parked", "godaddy-lander", "hugedomains-redirect", "for-sale"])
+def test_parked_or_for_sale_sites_are_rejected(live, web, html, host):
+    from leadbot.checker import check_firm
+    ctx, _ = live
+    domain = "vxblockmanagement.co.uk"
+    if host:
+        web["sites"][host.removeprefix("www.")] = {"/": html}
+        import httpx as _h
+        real = ctx.fetcher.client._transport.handler
+
+        def handler(req):
+            if req.url.host == domain:
+                return _h.Response(302, headers={"location": f"https://{host}/domain_profile.cfm"})
+            if req.url.host == host:
+                return _h.Response(200, html=html)
+            return real(req)
+        ctx.fetcher.client._transport = _h.MockTransport(handler)
+    else:
+        web["sites"][domain] = {"/": html}
+    web["ch"]["08123456"] = CH_ACME
+    fid = ctx.db.insert("INSERT INTO firms(name, domain, website, source, segment) VALUES "
+                        "('VX Block Management', ?, ?, 'directory', 'block')",
+                        (domain, f"https://{domain}/"))
+    assert check_firm(ctx, fid) == "rejected"
+    assert ctx.db.scalar("SELECT reject_reason FROM firms WHERE id=?", (fid,)) == check.PARKED
+
+
+def test_real_small_sites_are_not_parked():
+    r = check.rules.parked_reason
+    assert r(" ".join(ACME.values())) is None
+    assert r("Smith Lettings, lettings in Hackney. Call 020 7946 0000. Website by GoDaddy") is None
+    assert r("Smith Lettings. New website coming soon. Call us on 020 7946 0000, E8 1AA") is None
+    assert r("Smith Lettings Powered by GoDaddy") is None
+    assert r("vxblockmanagement.co.uk GoDaddy") is not None

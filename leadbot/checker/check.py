@@ -11,6 +11,13 @@ from . import apis, rules
 from .site import crawl
 
 NOT_CORPORATE = "not confirmed corporate (PECR)"
+PARKED = "parked or for-sale website"
+
+
+def home_text(site) -> str:
+    """Visible text of the home page (title/meta/h1 first), or '' if the crawl got nothing."""
+    home = next((p for p in site.pages if p.kind == "home"), site.pages[0] if site.pages else None)
+    return f"{site.strong} {home.text}" if home else ""
 
 
 class Reject(Exception):
@@ -102,6 +109,10 @@ def _check(ctx, firm, ev: dict) -> dict:
     ev["pages"] = [p.url for p in site.pages]
     if not site.pages:
         raise Reject(f"site unreachable or blocks bots ({site.error})")
+    parked = rules.parked_reason(home_text(site), site.domains)
+    if parked:
+        ev["parked"] = parked
+        raise Reject(PARKED)
     hit = rules.suppressed_domain(db, *site.domains)
     if hit:
         raise Reject(f"suppressed domain {hit} (site redirects there)")

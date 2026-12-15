@@ -83,6 +83,8 @@ def job_recheck(ctx):
     requeue_retryable(ctx)
     from .finder.second_chance import second_chance
     second_chance(ctx)
+    from .checker.recheck import hourly     # CAPTCHA form leads off the form queue; bad facts re-picked
+    hourly(ctx)
 
 
 CHECK_WORKERS = 4          # firms checked side by side: different sites, so each stays polite (3 s per host)
