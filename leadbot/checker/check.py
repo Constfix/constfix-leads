@@ -229,7 +229,7 @@ def fact_ok(fact: str, firm_short: str) -> bool:
     """A clause that completes 'I saw that ...': third person, starts with the firm's name, short, no pronouns."""
     words = fact.split()
     first = re.sub(r"'s$", "", (firm_short.split() or [""])[0].lower())
-    return (4 <= len(words) <= 28 and bool(first) and re.sub(r"'s$", "", words[0].lower()) == first
+    return (4 <= len(words) <= 24 and bool(first) and re.sub(r"'s$", "", words[0].lower()) == first
             and not _PRONOUNS.search(fact) and not fact.endswith("?"))
 
 
@@ -251,8 +251,10 @@ def _fact(ctx, name: str, site, places) -> tuple[str, str, str] | None:
             url = _verify_quote(site, d.get("quote", ""), d.get("url")) if ft else None
             if url and fact_ok(ft, short):
                 return ft, rules.ws(d["quote"]), url
-        except Exception:
-            pass
+            why = "no fact offered" if not ft else ("quote not found on the site" if not url else "fact not in house style")
+            ctx.db.log_event("fact_llm_skip", source=short, data={"why": why, "fact": ft[:160]})
+        except Exception as e:
+            ctx.db.log_event("fact_llm_error", source=short, data={"error": type(e).__name__})
     # No-AI fallback: a 'we ...' sentence from their own site, turned round to name the firm; or one that already
     # names the firm. Stories, quotes and anything that doesn't read cleanly are skipped.
     for quote, url in rules.pick_facts(site.pages, places)[:12]:

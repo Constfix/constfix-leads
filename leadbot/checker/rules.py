@@ -225,6 +225,10 @@ _PAST = {"had", "was", "began", "grew", "became", "won", "built", "took", "made"
          "brought", "bought", "sold", "kept", "held", "began", "can", "will", "would", "could", "may", "must"}
 _LEAD = re.compile(r"^(?:(?P<found>Founded|Established|Formed|Set up|Started|Incorporated) in (?P<fy>(?:18|19|20)\d\d)"
                    r"|Since (?P<sy>(?:18|19|20)\d\d)|Today|Now|Currently|Over the years)\s*,?\s+", re.I)
+_VERBS = {"manage", "let", "sell", "offer", "provide", "cover", "maintain", "look", "run", "deliver", "specialise",
+          "specialize", "operate", "own", "build", "develop", "supply", "install", "repair", "serve", "handle",
+          "work", "help", "support", "care", "advise", "rent", "lease", "buy", "design", "renovate", "refurbish",
+          "service", "clean", "protect", "oversee", "administer", "collect", "source", "acquire", "invest", "house"}
 _FIRST = re.compile(r"(?i)\b(we|we're|we've|our|ours|us|you|your|yours|i|my|me)\b")
 
 
@@ -257,6 +261,12 @@ def third_person(sentence: str, firm: str) -> str | None:
         tail, verb = f"{verb} {tail}".strip(), "has"
     else:
         verb = _third(verb)
+    # 'let and manage ... and sell ...' -> 'lets and manages ... and sells ...'
+    tail = re.sub(r"\b(and|or|but also)\s+(" + "|".join(sorted(_VERBS)) + r")\b",
+                  lambda m: f"{m.group(1)} {_third(m.group(2))}",
+                  tail)
+    # drop a trailing ', ensuring ...' / ', which ...' / ', so ...' add-on: keeps the fact short and plain
+    tail = re.split(r",\s+(?:ensuring|making|giving|providing|allowing|which|so|meaning|helping|offering)\b", tail)[0]
     if _FIRST.search(tail) or not tail or len(tail.split()) < 2:
         return None
     adv = "now" if adv == "currently" else adv

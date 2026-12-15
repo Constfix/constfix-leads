@@ -29,6 +29,9 @@ BLOCKED_SITES = {
     "kompass", "globaldatabase", "pomanda", "ukbizdb", "bizstats", "companiesofuk", "companieslondon",
     "find-and-update", "checkcompany", "companysearchesmadesimple", "cybo", "infobel", "opengovuk", "ukcompanies",
     "duedil", "creditsafe", "experian", "fame", "lead411", "zaubacorp", "cbinsights", "owler", "craft",
+    # charity and care directories, council sites (live test 15 Dec, almshouse searches)
+    "opencharities", "careplace", "charitycommission", "findthatcharity", "charitybase", "charitychoice",
+    "carehome", "carehomes", "autumna", "housingcare", "lbrut", "lgcplus", "insidehousing", "almshouses",
     # shared hosting: one registrable domain for many unrelated sites, so it can't be a dedupe key
     "wixsite", "business", "squarespace", "godaddysites", "weebly", "blogspot",
 }
@@ -72,6 +75,8 @@ def site_blocked(domain: str | None) -> bool:
         return True
     if domain.endswith(BLOCKED_SUFFIXES):
         return True
+    if domain.split(".")[0] in ("blog", "blogs", "news", "forum", "community", "jobs", "careers", "shop"):
+        return True                 # blog/news/forum sub-sites are not a firm's own site
     label = main_label(domain)
     return label in BLOCKED_SITES or label in CHAINS or label.replace("-", "") in CHAINS
 
