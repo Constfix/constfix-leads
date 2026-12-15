@@ -27,15 +27,21 @@ def tctx(ctx):
     return ctx
 
 
-def setup(ctx, cf_pages, fts, calls=None):
+EMPTY = {"releases": [], "links": {}}
+
+
+def setup(ctx, cf_pages, fts, calls=None, cf_planning=None, fts_planning=None):
     def handler(req):
         if calls is not None:
             calls.append(str(req.url))
+        stage = req.url.params.get("stages", "tender")
+        assert stage in ("tender", "planning")
         if req.url.host == "www.contractsfinder.service.gov.uk":
-            assert req.url.params.get("stages", "tender") == "tender"
+            if stage == "planning":
+                return httpx.Response(200, json=cf_planning or EMPTY)
             return httpx.Response(200, json=cf_pages[1] if "cursor" in str(req.url) else cf_pages[0])
         if req.url.host == "www.find-tender.service.gov.uk":
-            return httpx.Response(200, json=fts)
+            return httpx.Response(200, json=(fts_planning or EMPTY) if stage == "planning" else fts)
         return httpx.Response(404)
     ctx.fetcher.client = httpx.Client(transport=httpx.MockTransport(handler))
 
@@ -190,13 +196,14 @@ def test_retry_after_once(tctx, monkeypatch):
         return httpx.Response(503, headers={"Retry-After": "120"})      # too long: give up quietly
     tctx.fetcher.client = httpx.Client(transport=httpx.MockTransport(handler))
     assert run_tenders(tctx) == 0
-    assert slept == [3] and n["cf"] == 2
-    assert tctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='source_error'") == 1
+    assert slept == [3] and n["cf"] == 3                 # 429 -> wait 3 s -> tender page; then the planning page
+    assert tctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='source_error'") == 1      # FTS once, not twice
 
 
 def test_tenders_api_errors_are_quiet(tctx):
     tctx.fetcher.client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(403, text="slow down")))
     assert run_tenders(tctx) == 0                                  # no sales mailbox configured either
+    # one error per site: a refused site isn't called again for the heads-up (planning) notices in the same run
     assert tctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='source_error'") == 2
 
 
@@ -271,7 +278,7 @@ def test_sweep_is_read_only_unless_queue(tctx, capsys):
     assert (tctx.db.kv_get("tenders_since"), tctx.db.scalar("SELECT COUNT(*) FROM events"),
             tctx.db.scalar("SELECT COUNT(*) FROM ray_queue"), tctx.db.scalar("SELECT COUNT(*) FROM kv")) == before
     text = tenders.format_sweep(rows, date(2026, 12, 15))
-    assert text.splitlines()[0] == "Top 5 open opportunities (no blockers first):"
+    assert text.splitlines()[0].startswith("Top 5 open opportunities (no blockers first")
     assert "BLOCKED: needs £2m professional indemnity (we have £100k)" in text and "about £250k" in text
     assert len(tenders.sweep(tctx, top=2)) == 2
     queued = tenders.sweep(tctx, queue=True)
@@ -294,3 +301,84 @@ def test_sweep_command_line(tctx, capsys, monkeypatch):
     assert tender_sweep.main(["--top", "2"]).startswith("Top 2 open opportunities")
     with pytest.raises(SystemExit):
         tenders.main(["nonsense"])
+
+
+# ---------------------------------------------------------------- heads-ups: pipeline / early engagement / planned
+def all_fixtures(ctx, calls=None):
+    setup(ctx, [load("cf_page1.json"), load("cf_page2.json")], load("fts_page1.json"), calls=calls,
+          cf_planning=load("cf_planning.json"), fts_planning=load("fts_planning.json"))
+
+
+def test_heads_up_notices_queued_after_open_tenders(tctx):
+    calls = []
+    all_fixtures(tctx, calls)
+    assert run_tenders(tctx) == 9
+    assert any("stages=planning" in c and "contractsfinder" in c for c in calls)
+    assert any("stages=planning" in c and "find-tender" in c for c in calls)
+    rows = tctx.db.all("SELECT * FROM ray_queue WHERE kind='tender' ORDER BY id")
+    titles = [r["title"] for r in rows]
+    # open tenders without blockers first, then the heads-ups (best first), then the blocked open tender
+    assert not any(t.startswith("Coming up") for t in titles[:4])
+    assert titles[4:8] == [
+        "Coming up: Responsive Repairs and Voids Dynamic Purchasing System (DPS) (London Borough of Lewisham)",
+        "Coming up: Housing repairs and maintenance framework (London) (Clarion Housing Association Limited)",
+        "Coming up: Minor works and multi-trades framework (Peabody Trust)",
+        "Coming up: Preliminary market engagement: voids and responsive repairs "
+        "(London Borough of Hammersmith and Fulham)"]
+    assert titles[8] == "Responsive repairs and voids to Islington homes (Islington Council)"
+    lew, clarion, peabody, hf = rows[4:8]
+    assert lew["detail"].startswith("📅 Coming up (planned procurement): opens on Mon 15 Feb 2027 · ✅ No blockers")
+    assert "About £400k" in lew["detail"]                                   # from the planning budget
+    assert "Heads-up only: register on the buyer's portal now" in lew["detail"]
+    assert "from Mon 15 Feb 2027" in lew["detail"] and "[Contracts Finder]" in lew["detail"]
+    assert lew["url"] == "https://www.contractsfinder.service.gov.uk/Notice/3b1c9d2e-1111-4a2b-8c3d-4e5f6a7b8c9d"
+    assert clarion["url"] == "https://www.find-tender.service.gov.uk/Notice/118500-2026"
+    assert "opens on Mon 1 Mar 2027" in clarion["detail"] and "[Find a Tender]" in clarion["detail"]
+    assert "They ask for expressions of interest now" in peabody["detail"]
+    assert hf["detail"].startswith("📅 Coming up (early market engagement): opening date not given yet")
+    # left out: the Amey notice whose date passed in November, the 2028 programme (too far ahead), Glasgow, and
+    # the bereavement services notice
+    assert not any("Region East" in t or "2028" in t or "Glasgow" in t or "Bereavement" in t for t in titles)
+    meta = json.loads(tctx.db.kv_get(f"tender_meta:{lew['id']}"))
+    assert meta["planned"] is True and meta["opens"] == "2027-02-15" and meta["end"] == ""
+    assert run_tenders(tctx) == 0                                            # nothing twice
+
+
+def test_heads_up_and_the_real_tender_are_both_queued():
+    rel = load("cf_planning.json")["releases"][0]
+    planned = tenders.judge(rel, "2026-12-15")
+    opened = json.loads(json.dumps(rel))
+    opened["tag"], opened["tender"]["status"] = ["tender"], "active"
+    opened["tender"]["tenderPeriod"] = {"endDate": "2027-03-15T12:00:00Z"}
+    real = tenders.judge(opened, "2027-02-16")
+    assert planned["planned"] and not real["planned"]
+    assert planned["key"] == real["key"] + ":planned"                       # different keys: Ray hears both times
+    assert real["detail"].startswith("✅ No blockers") and "Closes Mon 15 Mar 2027" in real["detail"]
+    # the heads-up goes stale a week after its opening date (the tender notice takes over)
+    assert tenders.judge(rel, "2027-02-21") and tenders.judge(rel, "2027-02-23") is None
+
+
+def test_heads_ups_capped_per_run(tctx, monkeypatch):
+    monkeypatch.setattr(tenders, "MAX_PLANNED_PER_RUN", 2)
+    all_fixtures(tctx)
+    assert run_tenders(tctx) == 7
+    assert tctx.db.scalar("SELECT COUNT(*) FROM ray_queue WHERE title LIKE 'Coming up:%'") == 2
+
+
+def test_digest_and_sweep_show_opening_dates(tctx):
+    all_fixtures(tctx)
+    run_tenders(tctx)
+    tctx.now = lambda: datetime(2027, 1, 18, 8, 0, tzinfo=UK)
+    text = tenders.weekly_digest(tctx, top=12)
+    lines = text.splitlines()
+    assert lines[0] == "📑 Tenders: 5 open in your queue · 3 close by Fri 22 Jan · 4 coming up"
+    assert any(ln.startswith("   • 📅 Responsive Repairs and Voids Dynamic Purchasing System (DPS) (London")
+               and ln.endswith("– opens Mon 15 Feb") for ln in lines)
+    assert any(ln.startswith("   • 📅 Preliminary market engagement") and "opening date not given" in ln for ln in lines)
+    assert not any("Coming up:" in ln for ln in lines)
+    tctx.now = lambda: datetime(2027, 2, 23, 8, 0, tzinfo=UK)               # Lewisham opened 8 days ago: gone
+    assert not any("Voids Dynamic Purchasing System (DPS) (London" in ln
+                   for ln in tenders.weekly_digest(tctx, top=12).splitlines())
+    tctx.now = lambda: datetime(2026, 12, 15, 7, 0, tzinfo=UK)
+    out = tenders.format_sweep(tenders.sweep(tctx, top=15), date(2026, 12, 15))
+    assert "COMING UP: opens on Mon 15 Feb 2027" in out and "COMING UP: opening date not given yet" in out

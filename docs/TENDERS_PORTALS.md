@@ -142,6 +142,23 @@ higher.
   page.
 - Nothing here costs money unless Ray chooses a paid accreditation (19, 20).
 
+## Heads-ups: pipeline, early engagement and planned procurement notices
+
+Besides open tenders, the daily job also reads both sites' `stages=planning` feeds: Procurement Act pipeline (UK1),
+preliminary market engagement (UK2) and planned procurement (UK3) notices, and Contracts Finder 'future
+opportunity' notices. Both APIs publish them with `tag: ["planning"]`, `tender.status: "planned"` (or "planning")
+and `tender.communication.futureNoticeDate` = when the tender is expected (checked live 15 Dec 2026).
+
+- Same rules as tenders (repairs work, London area, value bands, fit check). Value comes from the planning budget
+  when the notice has none.
+- Queue text starts `📅 Coming up (planned procurement | early market engagement): opens on <date>` (or 'opening
+  date not given yet'), says when they ask for expressions of interest now, and tells Ray to register on the buyer's
+  portal now so he's ready.
+- Kept from 7 days before up to 12 months after today; a heads-up whose opening date passed more than 7 days ago is
+  dropped (the tender notice itself takes over and is queued separately, so Ray hears both times).
+- Open tenders rank first; at most 4 heads-ups a run. The Monday digest marks them 📅 with 'opens <date>' and counts
+  them as 'coming up'.
+
 ## Server commands
 
 - One-off tender sweep (read-only): `docker compose exec -T leadbot python -m leadbot.finder.tenders sweep --days 30 --top 15`
