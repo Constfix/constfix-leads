@@ -1,64 +1,122 @@
 """Companies House public API (free): active firms by SIC code and registered-office location.
 
-Auth: HTTP basic, API key as username, empty password. Companies House gives no websites, so each firm is handed
-to brave.find_website ("<name> <town>") and only inserted when its website is found.
+Auth: HTTP basic, API key as username, empty password. Companies House gives no websites, so each firm goes
+to the free website finder (guess.py); Brave is only a small daily fallback for the best-looking names.
+Cheap name checks (guess.relevance) run BEFORE any DNS/web work, so landlord SPVs, residents' companies and
+other trades cost nothing.
 SIC 98000 residents' management companies: the registered office is often "c/o <managing agent>"; we extract
 the agent's name, look it up on Companies House (company number, status) and then find its website.
-Each (sic, location) pair is a row in the keyword bank (source 'companies_house') with a paging cursor in kv.
+
+Each slice is a row in the keyword bank (source 'companies_house'):
+  'sic:68320 Croydon'          code + registered-office location
+  'sic:68320 London ~2019'     London is huge, so it is split by year of incorporation ('~pre1990' = before 1990)
+A slice keeps a paging cursor (kv ch_cursor:<id>) and is worked through over as many runs as it takes; only
+when it is finished does it go into the 14-day cooldown. Companies already looked at are remembered
+(kv ch_seen:<company number>) so a slice that comes round again never repeats the work.
 """
 from __future__ import annotations
 
 import re
+import time
+from datetime import date, timedelta
 
 import httpx
 
-from . import brave, keywords
+from . import brave, guess, keywords
 from .store import Store, name_tokens
 
 API = "https://api.company-information.service.gov.uk"
 RMC = "98000"
-# segment -> {SIC: firm_type}. Codes marked "uncertain" are broad classes; their yield must be checked live.
+PAGE = 100
+CHUNK = 16                  # companies looked up side by side
+PAGES_PER_SLICE_RUN = 5     # then give other slices a turn
+SEEN_DAYS = 120             # a company with no website found is not looked at again for this long
+
+# segment -> {SIC: firm_type}
 SIC = {
     "core": {"68320": "property management (SIC 68320)", "68310": "estate / letting agent (SIC 68310)",
-             "81100": "facilities management (SIC 81100)"},
+             "68201": "housing association (SIC 68201)"},
     # finders: SIC 71200 / 74902 / 74909 gave electricians, digital agencies etc. in the 15 Dec live test, so finders
-    # now come from Brave keyword searches (fire risk assessor, EICR testing ...) instead of Companies House.
+    # come from Brave keyword searches (fire risk assessor, EICR testing ...) instead of Companies House.
     "finders": {},
-    "event_driven": {"66210": "loss adjuster (SIC 66210)"},           # risk and damage evaluation
+    # 81100 (facilities support) dropped 15 Dec: live sample was cleaners, plumbers, security = competitors.
+    "operators": {"68209": "lets / operates own property (SIC 68209)"},     # name must look like an operator
+    "event_driven": {"66210": "loss adjuster (SIC 66210)"},
 }
+COMPANY_TYPES = {"68201": None, RMC: None}          # default 'ltd,llp,plc'; housing / RMCs: any type
+SLICED_BY_YEAR = ("68320", "68310", RMC)           # London slices for the big codes
+FIRST_YEAR = 1990
+
+# Registered-office localities: outer-London post towns and commuter towns within about an hour.
 OUTER_LONDON = ["London", "Croydon", "Bromley", "Harrow", "Enfield", "Barnet", "Ilford", "Romford", "Sutton",
                 "Kingston upon Thames", "Richmond", "Twickenham", "Hounslow", "Uxbridge", "Wembley", "Bexleyheath"]
-SKIP_NAME = re.compile(r"^\d|\b(holdings?|investments?|nominees?|freeholds?|rtm|residents?|right to manage|flats|"
-                       r"mansions|developments?|properties|no\.? ?\d+)\b", re.I)
+POST_TOWNS = ["Orpington", "Beckenham", "West Wickham", "Chislehurst", "Sidcup", "Welling", "Erith", "Hornchurch",
+              "Upminster", "Dagenham", "Barking", "Woodford Green", "Chingford", "Edgware", "Stanmore", "Pinner",
+              "Ruislip", "Northwood", "Hayes", "Southall", "Greenford", "Northolt", "Isleworth", "Feltham",
+              "Teddington", "Surbiton", "New Malden", "Morden", "Mitcham", "Wallington", "Carshalton", "Purley",
+              "Coulsdon", "South Croydon", "Thornton Heath", "Mill Hill", "Potters Bar", "Borehamwood",
+              "Waltham Cross", "Cheshunt", "Loughton", "Epping", "Chigwell", "Grays", "Gravesend", "Rochester",
+              "Chatham", "Gillingham", "Tonbridge", "Reigate", "Redhill", "Epsom", "Leatherhead", "Dorking",
+              "Staines", "Egham", "Weybridge", "Walton-on-Thames", "Esher", "Windsor", "Maidenhead",
+              "Beaconsfield", "Amersham", "Rickmansworth", "Welwyn Garden City", "Hatfield", "Harpenden",
+              "Hitchin", "Bishop's Stortford", "Billericay", "Rayleigh", "Hoddesdon", "Ware", "Dartford",
+              "Swanley", "Caterham", "Banstead", "Camberley"]
 CARE_OF = re.compile(r"(?i)(?:^|\b)(?:c/o|c\\o|care of)[\s:.\-]*(.+)")
 NOT_AGENT = re.compile(r"(?i)accountan|solicitor|secretar|audit|\btax\b|formation|registered office|chartered")
+QUERY = re.compile(r"^sic:(\d+) (.+?)(?: ~(\d{4}|pre\d{4}))?$")
+
+
+def locations(ctx) -> list[str]:
+    towns = ctx.tunables.get("areas", "towns", default=[]) or []
+    return list(dict.fromkeys(OUTER_LONDON + POST_TOWNS + towns))
+
+
+def parse_query(q: str) -> tuple[str, str, str | None] | None:
+    m = QUERY.match(q or "")
+    return (m.group(1), m.group(2), m.group(3)) if m else None
+
+
+def _years(today: date) -> list[str]:
+    return [f"pre{FIRST_YEAR}"] + [str(y) for y in range(FIRST_YEAR, today.year + 1)]
 
 
 def _seed(ctx) -> None:
-    sig = repr((SIC, OUTER_LONDON, ctx.tunables.get("areas", "towns", default=[])))
+    years = _years(ctx.now().date())
+    sig = repr((SIC, locations(ctx), SLICED_BY_YEAR, years[-1]))
     if ctx.db.kv_get("ch_keywords_sig") == sig:
         return
     segs = ctx.tunables.get("segments", default={}) or {}
-    locs = OUTER_LONDON + (ctx.tunables.get("areas", "towns", default=[]) or [])
     for seg, codes in [*SIC.items(), ("core", {RMC: ""})]:
         w = float((segs.get(seg) or {}).get("weight", 0.5))
         for code in codes:
-            for loc in locs:
-                keywords.ensure(ctx, f"sic:{code} {loc}", "companies_house", seg, loc, w)
+            for loc in locations(ctx):
+                if loc == "London" and code in SLICED_BY_YEAR:
+                    for y in years:
+                        keywords.ensure(ctx, f"sic:{code} London ~{y}", "companies_house", seg, "London", w)
+                    # the unsliced London row only ever saw the first pages: the year slices replace it
+                    ctx.db.execute("UPDATE keywords SET weight=0 WHERE source='companies_house' AND query=?",
+                                   (f"sic:{code} London",))
+                else:
+                    keywords.ensure(ctx, f"sic:{code} {loc}", "companies_house", seg, loc, w)
     ctx.db.kv_set("ch_keywords_sig", sig)
 
 
 def _get(ctx, store: Store, path: str, params: dict) -> dict | None:
-    """GET an API path. {} = no results (404); None = stop using Companies House this run."""
+    """GET an API path. {} = no results (404); {'_bad': status} = this query is wrong or past the end;
+    None = stop using Companies House this run (limits, auth, network)."""
     if store.halt or not store.take("ch_requests"):
         return None
     try:
-        r = ctx.fetcher.client.get(API + path, params=params, auth=(ctx.settings.companies_house_key, ""))
+        r = ctx.fetcher.client.get(API + path, params=params, auth=(ctx.settings.companies_house_key, ""),
+                                   timeout=httpx.Timeout(20.0))
     except httpx.HTTPError as e:
         ctx.db.log_event("source_error", source="companies_house", data={"error": type(e).__name__})
         return None
     if r.status_code == 404:
         return {}
+    if r.status_code in (400, 416, 422):
+        ctx.db.log_event("source_error", source="companies_house", data={"status": r.status_code, "path": path})
+        return {"_bad": r.status_code}
     if r.status_code != 200:
         store.dead.add("ch_requests")
         ctx.db.log_event("source_error", source="companies_house", data={"status": r.status_code})
@@ -102,82 +160,195 @@ def _brave_ready(ctx, store: Store) -> bool:
     return bool(ctx.settings.brave_key) and store.can("brave") and ctx.budget.can_spend("brave")
 
 
+def _brave_fallback_ok(ctx, store: Store, score: int) -> bool:
+    """Brave's free share is small (~30/day) and the keyword searches need it too: only the best-looking names,
+    at most finder.brave_fallback_per_day a day."""
+    if score < 3 or not _brave_ready(ctx, store):
+        return False
+    cap = int(ctx.tunables.get("finder", "brave_fallback_per_day", default=8) or 0)
+    key = f"ch_brave_fallback:{ctx.now().date()}"
+    used = int(ctx.db.kv_get(key, "0") or 0)
+    if used >= cap:
+        return False
+    ctx.db.kv_set(key, str(used + 1))
+    return True
+
+
 def _website(ctx, store: Store, name: str, town: str | None, no: str | None, postcode: str | None) -> str | None:
-    """Free domain guess first; Brave only while its free credit lasts."""
-    from .guess import guess_website
-    site = guess_website(ctx, name, no, postcode)
-    if site or not _brave_ready(ctx, store):
+    """One name: free guess first, then (rarely) Brave."""
+    site = guess.guess_website(ctx, name, no, postcode)
+    if site or not _brave_fallback_ok(ctx, store, guess.relevance(name)[0]):
         return site
     return brave.find_website(ctx, store, name, town)
 
 
+def _seen(ctx, company_no: str | None) -> bool:
+    if not company_no:
+        return False
+    d = ctx.db.kv_get(f"ch_seen:{company_no}")
+    return bool(d) and d >= (ctx.now().date() - timedelta(days=SEEN_DAYS)).isoformat()
+
+
+def _mark_seen(ctx, company_no: str | None) -> None:
+    if company_no:
+        ctx.db.kv_set(f"ch_seen:{company_no}", ctx.now().date().isoformat())
+
+
+def _bump(stats: dict, key: str, n: int = 1) -> None:
+    stats[key] = stats.get(key, 0) + n
+
+
+# ---------------------------------------------------------------- discovery
 def discover(ctx, store: Store, max_new: int) -> list[int]:
     if not ctx.settings.companies_house_key:
         return []
     _seed(ctx)
     ids: list[int] = []
+    stats: dict = {}
+    t0 = time.monotonic()
     for kw in keywords.pick(ctx, "companies_house", 12):
         if len(ids) >= max_new or store.halt:
             break
-        code, loc = kw["query"][4:].split(" ", 1)
+        p = parse_query(kw["query"])
+        if not p:
+            continue
+        code, loc, year = p
         cursor_key = f"ch_cursor:{kw['id']}"
         start = int(ctx.db.kv_get(cursor_key, "0") or 0)
-        params = {"sic_codes": code, "location": loc, "company_status": "active", "size": 100,
-                  "start_index": start}
-        if code != RMC:
-            params["company_type"] = "ltd,llp,plc"
-        data = _get(ctx, store, "/advanced-search/companies", params)
-        if data is None:
-            break
-        items = data.get("items") or []
-        used, new = 0, 0
-        for it in items:
+        new, done, stop = 0, False, False
+        for _ in range(PAGES_PER_SLICE_RUN):
             if len(ids) >= max_new or store.halt:
                 break
-            used += 1
-            fid = (_from_rmc if code == RMC else _from_company)(ctx, store, it, kw, code)
-            if fid:
-                ids.append(fid)
-                new += 1
-        done = used >= len(items) and len(items) < 100
-        ctx.db.kv_set(cursor_key, "0" if done else str(start + used))
-        keywords.mark_run(ctx, kw["id"], new)
+            params = {"sic_codes": code, "location": loc, "company_status": "active", "size": PAGE,
+                      "start_index": start}
+            ctype = COMPANY_TYPES.get(code, "ltd,llp,plc")
+            if ctype:
+                params["company_type"] = ctype
+            if year:
+                if year.startswith("pre"):
+                    params["incorporated_to"] = f"{int(year[3:]) - 1}-12-31"
+                else:
+                    params["incorporated_from"], params["incorporated_to"] = f"{year}-01-01", f"{year}-12-31"
+            data = _get(ctx, store, "/advanced-search/companies", params)
+            if data is None:
+                stop = True
+                break
+            if data.get("_bad"):
+                if start == 0:      # the query itself is wrong: retire it, keep the others going
+                    ctx.db.execute("UPDATE keywords SET retired=1 WHERE id=?", (kw["id"],))
+                done = True         # past the end of what the API will page through
+                break
+            items = data.get("items") or []
+            pos = 0
+            while pos < len(items) and len(ids) < max_new and not store.halt:
+                chunk = items[pos:pos + CHUNK]
+                got = _process(ctx, store, chunk, kw, code, stats)
+                ids += got
+                new += len(got)
+                pos += len(chunk)
+            start += pos
+            if pos >= len(items) and len(items) < PAGE:
+                done = True
+                break
+            if pos < len(items):
+                break               # max_new reached part-way through the page
+        ctx.db.kv_set(cursor_key, "0" if done else str(start))
+        if done:
+            keywords.mark_run(ctx, kw["id"], new)       # finished: 14-day cooldown
+        elif new:
+            ctx.db.execute("UPDATE keywords SET found=found+? WHERE id=?", (new, kw["id"]))
+        if stop:
+            break
+    stats["seconds"] = round(time.monotonic() - t0, 1)
+    stats["new"] = len(ids)
+    _day_stats(ctx, stats)
+    ctx.db.log_event("ch_run", source="companies_house", data=stats)
     return ids
 
 
-def _from_company(ctx, store: Store, it: dict, kw, code: str) -> int | None:
+def _day_stats(ctx, stats: dict) -> None:
+    import json
+    key = f"finder_ch_stats:{ctx.now().date()}"
+    day = json.loads(ctx.db.kv_get(key, "{}") or "{}")
+    for k, v in stats.items():
+        if isinstance(v, (int, float)):
+            day[k] = round(day.get(k, 0) + v, 1)
+    ctx.db.kv_set(key, json.dumps(day))
+
+
+def _process(ctx, store: Store, chunk: list[dict], kw, code: str, stats: dict) -> list[int]:
+    """Cheap filters first, then the website lookups side by side, then (rarely) Brave; insert serially."""
+    todo: list[dict] = []
+    for it in chunk:
+        _bump(stats, "companies")
+        prep = _prepare_rmc(ctx, store, it, kw, stats) if code == RMC else _prepare_company(ctx, store, it, kw,
+                                                                                            code, stats)
+        if prep:
+            todo.append(prep)
+    workers = int(ctx.tunables.get("finder", "guess_workers", default=8) or 8)
+    results = guess.guess_many(ctx, [(t["name"], t["no"], t["postcode"]) for t in todo], workers=workers)
+    ids: list[int] = []
+    for t, g in zip(todo, results):
+        _bump(stats, "looked_up")
+        _bump(stats, "lookup_seconds", round(g.seconds, 1))
+        site = g.site
+        if site and (g.hints or {}).get("captcha"):
+            _bump(stats, "skip_captcha_site")      # Ray: only no-CAPTCHA form leads count
+            _mark_seen(ctx, t["no"])
+            continue
+        if site:
+            _bump(stats, "guessed")
+        elif _brave_fallback_ok(ctx, store, t["score"]):
+            site = brave.find_website(ctx, store, t["name"], t["town"])
+            _bump(stats, "brave_fallback")
+        _mark_seen(ctx, t["no"])
+        if not site:
+            continue
+        fid = store.add(name=t["name"], website=site, source="companies_house", keyword=kw["query"],
+                        segment=t["segment"], firm_type=t["firm_type"], area=t["town"], postcode=t["postcode"],
+                        company_no=t["no"], hints=g.hints)
+        if fid:
+            ids.append(fid)
+    return ids
+
+
+def _prepare_company(ctx, store: Store, it: dict, kw, code: str, stats: dict) -> dict | None:
     name, no = it.get("company_name") or "", it.get("company_number")
-    if it.get("company_status", "active") != "active" or SKIP_NAME.search(name) or store.name_blocked(name):
+    if it.get("company_status", "active") != "active" or store.name_blocked(name):
+        _bump(stats, "skip_blocked")
         return None
-    if no and ctx.db.one("SELECT 1 FROM firms WHERE company_no=?", (no,)):
+    score, why = guess.relevance(name, code)
+    if not score:
+        _bump(stats, "skip_name")
+        return None
+    if _seen(ctx, no) or (no and ctx.db.one("SELECT 1 FROM firms WHERE company_no=?", (no,))):
+        _bump(stats, "skip_seen")
         return None
     addr = it.get("registered_office_address") or {}
-    town = addr.get("locality") or kw["area"]
-    site = _website(ctx, store, name, town, no, addr.get("postal_code"))
-    if not site:
-        return None
-    return store.add(name=name, website=site, source="companies_house", keyword=kw["query"],
-                     segment=kw["segment"], firm_type=SIC.get(kw["segment"], {}).get(code), area=town,
-                     postcode=addr.get("postal_code"), company_no=no)
+    return {"name": name, "no": no, "postcode": addr.get("postal_code"), "town": addr.get("locality") or kw["area"],
+            "segment": kw["segment"], "firm_type": SIC.get(kw["segment"], {}).get(code), "score": score}
 
 
-def _from_rmc(ctx, store: Store, it: dict, kw, code: str) -> int | None:
+def _prepare_rmc(ctx, store: Store, it: dict, kw, stats: dict) -> dict | None:
+    """A residents' management company only matters for its 'c/o' managing agent (each agent looked up once)."""
     addr = it.get("registered_office_address") or {}
     agent = care_of(addr)
     norm = " ".join(name_tokens(agent or ""))
     if not norm or ctx.db.kv_get(f"ch_agent:{norm}") or store.name_blocked(agent):
+        _bump(stats, "skip_rmc")
         return None
-    ctx.db.kv_set(f"ch_agent:{norm}", "1")       # each agent looked up once, however many RMCs name it
+    ctx.db.kv_set(f"ch_agent:{norm}", "1")
+    score, _ = guess.relevance(agent)
+    if not score:
+        _bump(stats, "skip_name")
+        return None
     co = _lookup(ctx, store, agent) or {}
     if co and co.get("company_status") != "active":
         return None
     name, no = co.get("title") or agent, co.get("company_number")
     if store.name_blocked(name) or (no and ctx.db.one("SELECT 1 FROM firms WHERE company_no=?", (no,))):
         return None
-    town = (co.get("address") or {}).get("locality") or addr.get("locality") or kw["area"]
-    site = _website(ctx, store, name, town, no, (co.get("address") or {}).get("postal_code"))
-    if not site:
-        return None
-    return store.add(name=name, website=site, source="companies_house", keyword=kw["query"], segment="core",
-                     firm_type="managing agent (c/o on an RMC's registered office)", area=town,
-                     postcode=(co.get("address") or {}).get("postal_code"), company_no=no)
+    caddr = co.get("address") or {}
+    return {"name": name, "no": no, "postcode": caddr.get("postal_code"),
+            "town": caddr.get("locality") or addr.get("locality") or kw["area"], "segment": "core",
+            "firm_type": "managing agent (c/o on an RMC's registered office)", "score": max(score, 3)}

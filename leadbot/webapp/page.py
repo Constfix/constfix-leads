@@ -1,0 +1,215 @@
+"""The dashboard page (one HTML file + one JS file, served by server.py). No data is in the page: it asks
+/api/dashboard with Telegram's signed initData, and the server answers only for the bot's owner."""
+
+HTML = """<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>ConstFix Leads</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--fg:var(--tg-theme-text-color,#1b1b1b);--hint:var(--tg-theme-hint-color,#8a8a8a);
+--card:var(--tg-theme-secondary-bg-color,#f2f2f4);--link:var(--tg-theme-link-color,#2481cc);--btn:var(--tg-theme-button-color,#2481cc);
+--btnt:var(--tg-theme-button-text-color,#fff);--good:#2e9e5b;--bad:#d64545;--warn:#d68a1e;--rot:#8c6bd6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.35 -apple-system,system-ui,Segoe UI,Roboto,Arial,sans-serif;
+padding:0 0 calc(24px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;background:var(--bg);z-index:2;padding:10px 12px 0}
+h1{font-size:17px;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center}
+h1 small{font-weight:400;color:var(--hint);font-size:12px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+.tabs button{border:0;border-radius:16px;padding:6px 12px;background:var(--card);color:var(--fg);font-size:13px;white-space:nowrap}
+.tabs button.on{background:var(--btn);color:var(--btnt)}
+main{padding:0 12px}.card{background:var(--card);border-radius:12px;padding:12px;margin:10px 0}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--hint);margin:0 0 8px;font-weight:600}
+.big{font-size:30px;font-weight:700}.sub{color:var(--hint);font-size:13px}
+.row{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid rgba(127,127,127,.15)}
+.row:last-child{border-bottom:0}.row span:last-child{font-weight:600;text-align:right}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid .card{margin:0}
+.bar{height:10px;border-radius:5px;background:rgba(127,127,127,.2);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}.new{background:var(--btn)}.rot{background:var(--rot)}
+.pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600;color:#fff}
+.inbox{background:var(--good)}.spam{background:var(--bad)}.missing,.error{background:var(--warn)}.pending{background:#999}
+.banner{border-radius:10px;padding:9px 12px;margin:8px 0;font-weight:600;font-size:14px}
+.dry{background:#fff3cd;color:#7a5600}.stopb{background:#fde2e2;color:#8a1f1f}
+.lead{padding:8px 0;border-bottom:1px solid rgba(127,127,127,.15)}.lead:last-child{border:0}
+.lead b{display:block}.lead p{margin:3px 0 0;font-size:13px;color:var(--fg);opacity:.85}
+a{color:var(--link);text-decoration:none}.err{color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 4px;text-align:right}td:first-child,th:first-child{text-align:left}
+th{color:var(--hint);font-weight:600}tr+tr td{border-top:1px solid rgba(127,127,127,.15)}
+.seg{display:flex;gap:6px;margin:0 0 8px}.seg button{flex:1;border:0;border-radius:8px;padding:6px;background:rgba(127,127,127,.15);color:var(--fg)}
+.seg button.on{background:var(--btn);color:var(--btnt)}
+svg text{fill:var(--hint);font-size:9px}
+#msg{padding:30px 16px;text-align:center;color:var(--hint)}
+</style></head>
+<body>
+<header><h1>ConstFix Leads <small id="upd"></small></h1>
+<nav class="tabs" id="tabs"></nav></header>
+<main id="main"><div id="msg">Loading…</div></main>
+<script src="/app.js"></script>
+</body></html>
+"""
+
+JS = r"""
+const tg = window.Telegram && window.Telegram.WebApp;
+const TABS = [["today","Today"],["leads","Leads"],["spam","Spam check"],["results","Success"],["pipeline","Pipeline"],
+              ["rotation","Rotation"],["costs","Costs"]];
+let D = null, tab = "today", win = "7d";
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const row = (k, v) => `<div class="row"><span>${esc(k)}</span><span>${esc(v)}</span></div>`;
+const card = (title, inner) => `<div class="card"><h2>${esc(title)}</h2>${inner}</div>`;
+const pct = v => `${(+v || 0).toFixed(1)}%`;
+
+function link(url, text) {
+  if (!/^https?:\/\//.test(url || "")) return esc(text);
+  return `<a href="#" data-url="${esc(url)}">${esc(text)}</a>`;
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[data-url]"); if (!a) return; e.preventDefault();
+  const u = a.getAttribute("data-url"); if (tg && tg.openLink) tg.openLink(u); else window.open(u, "_blank", "noopener");
+});
+
+function tabsBar() {
+  $("#tabs").innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
+  document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
+}
+
+function banners() {
+  const m = D.meta || {}; let h = "";
+  if (m.dry_run) h += `<div class="banner dry">DRY RUN: nothing is really sent yet. Numbers show what would have gone out.</div>`;
+  if (m.paused) h += `<div class="banner stopb">Bot is PAUSED (send /resume in the chat).</div>`;
+  if (m.forms_paused) h += `<div class="banner stopb">Forms are paused after complaints (send /resume_forms).</div>`;
+  return h;
+}
+
+function formsChart(days) {
+  if (!days || !days.length) return "";
+  const W = 320, H = 110, pad = 16, n = days.length, bw = (W - pad) / n - 4;
+  const max = Math.max(10, ...days.map(d => d.new + d.rotation));
+  let s = `<svg viewBox="0 0 ${W} ${H + 14}" width="100%" role="img" aria-label="Forms per day">`;
+  days.forEach((d, i) => {
+    const x = pad + i * ((W - pad) / n), hn = H * d.new / max, hr = H * d.rotation / max;
+    s += `<rect x="${x}" y="${H - hn}" width="${bw}" height="${hn}" rx="2" class="new" style="fill:var(--btn)"><title>${esc(d.day)}: ${d.new} new</title></rect>`;
+    s += `<rect x="${x}" y="${H - hn - hr}" width="${bw}" height="${hr}" rx="2" style="fill:var(--rot)"><title>${esc(d.day)}: ${d.rotation} rotation</title></rect>`;
+    if (i % 2 === 0 || n <= 8) s += `<text x="${x + bw / 2}" y="${H + 11}" text-anchor="middle">${esc(d.dow)}</text>`;
+  });
+  const t = (D.today && D.today.forms && D.today.forms.target) || 0;
+  if (t && t <= max) { const y = H - H * t / max; s += `<line x1="${pad}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--good)" stroke-dasharray="3 3"/><text x="0" y="${y + 3}">${t}</text>`; }
+  return s + "</svg>";
+}
+
+function vToday() {
+  const t = D.today; if (!t || t.error) return card("Today", `<span class="err">${esc(t && t.error)}</span>`);
+  const f = t.forms, pn = Math.min(100, 100 * f.new / Math.max(1, f.target)), pr = Math.min(100 - pn, 100 * f.rotation / Math.max(1, f.target));
+  let h = card(D.meta && D.meta.dry_run ? "Contact forms today (dry run)" : "Contact forms today",
+    `<div class="big">${f.total} <span class="sub">of ${f.target} target</span></div>
+     <div class="bar" style="margin:8px 0"><i class="new" style="width:${pn}%"></i><i class="rot" style="width:${pr}%"></i></div>
+     <div class="sub"><span style="color:var(--btn)">■</span> ${f.new} new firms &nbsp; <span style="color:var(--rot)">■</span> ${f.rotation} 2-week rotation &nbsp; ✗ ${f.failed} failed${f.halved ? " &nbsp; ⚠ cap halved today (complaint)" : ""}</div>`);
+  h += `<div class="grid">` + card("Emails (sales@)", `<div class="big">${t.emails.sent}</div><div class="sub">cap today ${t.emails.cap}</div>`)
+     + card("Replies today", `<div class="big">${t.replies.total}</div><div class="sub">✅ ${t.approvals} approved us</div>`) + `</div>`;
+  h += card("Last 14 days: forms", formsChart(D.forms_by_day));
+  let r = (t.replies.by_type || []).map(x => row(x.type, x.n)).join("") || `<div class="sub">No replies yet today.</div>`;
+  r += row("Asked us to stop", t.stops) + row("Complaints", t.complaints);
+  return h + card("Replies by type", r);
+}
+
+function vLeads() {
+  const L = D.leads; if (!L || L.error) return card("Leads", `<span class="err">${esc(L && L.error)}</span>`);
+  const rep = (L.replies || []).map(x => `<div class="lead"><b>${esc(x.type)}: ${esc(x.firm)}</b>
+      <span class="sub">${esc(x.when)}${x.handled ? " · handled" : ""}</span><p>${esc(x.text)}</p></div>`).join("")
+      || `<div class="sub">No replies yet.</div>`;
+  const kinds = {captcha_form: "CAPTCHA form (fill by hand)", tickbox_form: "Tick-box form", complaint: "Complaint",
+                 prospect: "Prospects to OK", tender: "Tender", draft: "Draft reply"};
+  const q = (L.queue || []).map(x => `<div class="lead"><b>${esc(kinds[x.kind] || x.kind)}</b>
+      <span class="sub">${esc(x.when)}</span><p>${link(x.url, x.title)}</p></div>`).join("") || `<div class="sub">Nothing waiting for you.</div>`;
+  const cnt = Object.entries(L.queue_counts || {}).map(([k, v]) => `${esc(kinds[k] || k)}: ${v}`).join(" · ");
+  return card("Latest replies", rep) + card(`Waiting for you${cnt ? " (" + cnt + ")" : ""}`, q);
+}
+
+function vSpam() {
+  const S = D.spam; if (!S || S.error) return card("Spam check", `<span class="err">${esc(S && S.error)}</span>`);
+  let h = (S.mailboxes || []).map(m => card(m.mailbox,
+      `<div style="margin-bottom:6px">Last test: <span class="pill ${esc(m.last_result)}">${esc(m.last_result)}</span> <span class="sub">${esc(m.last_at)}</span></div>
+       ${row("Landed in inbox (14 days)", m.inbox)}${row("Landed in spam", m.spam)}${row("Missing", m.missing)}
+       ${row("Sending", m.state === "active" ? "on" : m.state + (m.state_reason ? " – " + m.state_reason : ""))}`)).join("");
+  if (!h) h = card("Spam check", `<div class="sub">No spam-check tests yet. Send /spamcheck in the chat.</div>`);
+  const t = (S.tests || []).map(x => `<tr><td>${esc(x.sent)}</td><td>${esc(x.seed)}</td><td><span class="pill ${esc(x.result)}">${esc(x.result)}</span></td></tr>`).join("");
+  return h + (t ? card("Latest tests", `<table><tr><th>Sent</th><th>Test inbox</th><th>Result</th></tr>${t}</table>`) : "");
+}
+
+function funnelRows(o) {
+  return row("Firms contacted", o.contacted) + row("Replied", `${o.replied} (${pct(o.reply_rate)})`)
+       + row("Interested / jobs", `${o.positive} (${pct(o.positive_rate)})`) + row("Approved us", `${o.approved} (${pct(o.approved_rate)})`);
+}
+
+function vResults() {
+  const S = D.success; if (!S || S.error) return card("Success", `<span class="err">${esc(S && S.error)}</span>`);
+  const w = S[win] || {channels: {}, segments: []};
+  let h = `<div class="seg">${["7d", "30d"].map(k => `<button data-w="${k}" class="${k === win ? "on" : ""}">Last ${k === "7d" ? "7" : "30"} days</button>`).join("")}</div>`;
+  h += card("Contact forms", funnelRows(w.channels.form || {})) + card("Emails", funnelRows(w.channels.email || {}));
+  const seg = (w.segments || []).map(s => `<tr><td>${esc(s.segment)}</td><td>${s.contacted}</td><td>${pct(s.reply_rate)}</td><td>${pct(s.positive_rate)}</td><td>${s.approved}</td></tr>`).join("");
+  if (seg) h += card("By type of firm", `<table><tr><th>Type</th><th>Sent</th><th>Reply</th><th>Interested</th><th>Approved</th></tr>${seg}</table>`);
+  const ab = (S.subjects || []).map(s => `<tr><td>${esc(s.variant)}</td><td>${s.sent}</td><td>${pct(s.reply_rate)}</td><td>${pct(s.positive_rate)}</td></tr>`).join("");
+  if (ab) h += card("Email subject test (30 days)", `<table><tr><th>Subject</th><th>Sent</th><th>Reply</th><th>Interested</th></tr>${ab}</table>`);
+  return h;
+}
+
+function vPipeline() {
+  const P = D.pipeline; if (!P || P.error) return card("Pipeline", `<span class="err">${esc(P && P.error)}</span>`);
+  const s = P.by_status || {};
+  let h = `<div class="grid">` + card("Ready for forms", `<div class="big">${P.ready_forms}</div>`)
+        + card("Ready for email", `<div class="big">${P.ready_email}</div>`) + `</div>`;
+  h += card("All firms", row("Found today", P.found_today) + row("Waiting to be checked", (s.found || 0) + (s.checking || 0))
+        + row("Checked OK", s.verified || 0) + row("Contacted", s.contacted || 0) + row("Replied", s.replied || 0)
+        + row("Approved us", s.approved || 0) + row("Turned away", s.rejected || 0) + row("Do not contact", s.dnc || 0));
+  const rr = (P.reject_reasons || []).map(x => row(x.reason, x.n)).join("");
+  if (rr) h += card("Why firms were turned away (7 days)", rr);
+  const so = (P.sources_7d || []).map(x => row(x.source, x.n)).join("");
+  if (so) h += card("Where new firms came from (7 days)", so);
+  return h;
+}
+
+function vRotation() {
+  const R = D.rotation; if (!R || R.error) return card("Rotation", `<span class="err">${esc(R && R.error)}</span>`);
+  return card(`2-week form rotation (every ${R.days} days)`, row("Due now", R.due_today) + row("Due tomorrow", R.due_tomorrow)
+      + row("Sent today", R.sent_today) + row("Waiting (sent recently)", R.waiting))
+    + card("Crossed off", row("Approved us", R.crossed_off.approved) + row("Asked to stop / complained", R.crossed_off.dnc)
+      + row("Replied (your conversation now)", R.crossed_off.replied))
+    + card("Your 8–10 Dec forms", row("Loaded into the rotation", R.past_forms.imported) + row("Checked so far", R.past_forms.checked));
+}
+
+function vCosts() {
+  const C = D.costs; if (!C || C.error) return card("Costs", `<span class="err">${esc(C && C.error)}</span>`);
+  const b = Math.min(100, 100 * C.brave_used / Math.max(1, C.brave_free)), a = Math.min(100, 100 * C.ai_usd / Math.max(0.01, C.ai_cap_usd));
+  return card("Free web searches (Brave) this month", `<div class="big">${C.brave_left} <span class="sub">left of ${C.brave_free}</span></div>
+      <div class="bar" style="margin:8px 0"><i class="new" style="width:${b}%"></i></div><div class="sub">${C.brave_today} used today</div>`)
+    + card("AI this month", `<div class="big">$${(+C.ai_usd).toFixed(2)} <span class="sub">of $${(+C.ai_cap_usd).toFixed(2)} cap</span></div>
+      <div class="bar" style="margin:8px 0"><i class="${a > 90 ? "spam" : "new"}" style="width:${a}%"></i></div>`)
+    + card("Paid data", row("Spent this month", "$" + (+C.paid_usd).toFixed(2)) + row("Budget", "$" + (+C.paid_cap_usd).toFixed(2) + (C.paid_cap_usd ? "" : " (free mode)")));
+}
+
+const VIEWS = {today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts};
+
+function render() {
+  tabsBar(); if (!D) return;
+  $("#main").innerHTML = banners() + VIEWS[tab]();
+  document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { win = b.dataset.w; render(); });
+  $("#upd").textContent = "updated " + ((D.meta && D.meta.generated) || "");
+}
+
+async function load() {
+  if (!tg || !tg.initData) { $("#main").innerHTML = `<div id="msg">Open this from the ConstFix Leads bot in Telegram (menu button “Dashboard”).</div>`; return; }
+  try {
+    const r = await fetch("/api/dashboard", {headers: {"X-Telegram-Init-Data": tg.initData}, cache: "no-store"});
+    const j = await r.json();
+    if (!r.ok) { $("#main").innerHTML = `<div id="msg">${esc(j.error || "Not allowed")}</div>`; return; }
+    D = j; render();
+  } catch (e) { if (!D) $("#main").innerHTML = `<div id="msg">Can't reach the bot right now. Pull down or reopen.</div>`; }
+}
+
+if (tg) { tg.ready(); tg.expand(); }
+tabsBar(); load();
+setInterval(() => { if (!document.hidden) load(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+"""

@@ -1,7 +1,7 @@
 # TUNABLE SETTINGS. The brain may change these (within config/limits.yaml).
 # The live copy is kept in the database (table `tunables`); this file is only the starting point.
 # Raise `version` to push a new starting point to the live bot (replaces the brain's copy).
-version: 3
+version: 4
 
 segments:
   core:
@@ -39,11 +39,16 @@ seed_keywords:
 
 sources:      # relative effort per source; brain shifts these
   companies_house: 1.0
+  osm: 0.6            # OpenStreetMap estate/letting agents + property-management offices with a website (free)
   places: 1.0
   brave: 1.0
-  directories: 0      # off: TPI and Propertymark load results with JavaScript; TPO/PRS/020 searches not reachable (checked 15 Dec)
+  directories: 0      # off until checked live: TPI/Propertymark/NALS/safeagent/RICS now have a JavaScript (render) path
   case_studies: 0.3
   hunter: 0.5
+
+finder:
+  guess_workers: 8              # websites looked up side by side (different firms = different sites)
+  brave_fallback_per_day: 8     # Companies House names the free finder misses (best-looking names only)
 
 email:
   subject_variants:

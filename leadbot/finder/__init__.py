@@ -1,6 +1,6 @@
 """Agent 2: lead finder (discovery) and tenders. Contract: leadbot/interfaces.py.
 
-run_discovery picks sources by tunables 'sources' weights, free first (companies_house, directories), then paid
+run_discovery picks sources by tunables 'sources' weights, free first (companies_house, osm, directories), then paid
 (brave, places) while the budget allows. Each source gets a share of what is still needed, so a source that
 under-delivers leaves more for the next. A source with no key configured is skipped.
 """
@@ -8,22 +8,22 @@ from __future__ import annotations
 
 import math
 
-from . import brave, companies_house, directories, keywords, places
+from . import brave, companies_house, directories, keywords, osm, places
 from .store import Store
 from .tenders import run_tenders
 
 __all__ = ["run_discovery", "run_tenders"]
 
-FREE = ("companies_house", "directories")
+FREE = ("companies_house", "osm", "directories")
 PAID = ("brave", "places")
-RUNNERS = {"companies_house": companies_house.discover, "directories": directories.discover,
+RUNNERS = {"companies_house": companies_house.discover, "osm": osm.discover, "directories": directories.discover,
            "brave": brave.discover, "places": places.discover}
 
 
 def _available(ctx, source: str) -> bool:
     s = ctx.settings
-    if source == "companies_house":     # needs Brave to find each firm's website
-        return bool(s.companies_house_key and s.brave_key)
+    if source == "companies_house":     # websites come from the free finder (guess.py); Brave is optional
+        return bool(s.companies_house_key)
     if source == "brave":
         return bool(s.brave_key)
     if source == "places":
