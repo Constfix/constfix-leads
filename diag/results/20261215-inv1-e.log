@@ -1,0 +1,64 @@
+== diag 20261215-inv1-e at 2026-12-15T21:42:06Z (server time UTC) ==
+
+$ sql: SELECT m.id, substr(m.created_at,6,11) t, f.domain, m.mailbox, substr(COALESCE(m.blocked_reason,''),1,260) why, substr(COALESCE(m.proof_net,''),1,160) net, substr(COALESCE(json_extract(e.data,'$.fixes'),''),1,160) fixes FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN events e ON e.type IN ('form_failed','form_sent','form_sent_unconfirmed') AND json_extract(e.data,'$.message_id')=m.id WHERE m.channel='form' AND m.created_at >= '2026-12-15 21:24' ORDER BY m.id
+id	t	domain	mailbox	why	net	fixes
+250	12-15 21:24	dreamservicedstays.com	https://dreamservicedstays.com/contact/		Elementor: success	[]
+251	12-15 21:24	ecoprofessionals.co.uk	https://ecoprofessionals.co.uk/	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	[]
+252	12-15 21:25	howeswilliams.com	https://www.howeswilliams.com/contact/		WordPress form: HTTP 200	[]
+253	12-15 21:25	tablerent.uk	https://tablerent.uk/		server said OK (HTTP 200)	[]
+254	12-15 21:25	lasch.co.uk	https://www.lasch.co.uk/contact/		the page took the form (HTTP 302 → /contact/)	[]
+255	12-15 21:26	fasttolet.com	https://fasttolet.com/contact/	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	[]
+256	12-15 21:26	crownlets4u.co.uk	https://www.crownlets4u.co.uk/contact-us	no confirmation and the form is unchanged		[]
+257	12-15 21:27	newmartmanagement.com	https://www.newmartmanagement.com/contact-us/		the site took the form (HTTP 200)	[]
+258	12-15 21:27	bartramlettings.co.uk	https://bartramlettings.co.uk/contact-us/	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	[]
+259	12-15 21:28	wilsontrue.co.uk	https://wilsontrue.co.uk/contact/		Fluent Forms: success	[]
+260	12-15 21:28	cortadoproperty.co.uk	https://cortadoproperty.co.uk/contact/	message box too small (max 180 characters)		
+261	12-15 21:28	jbsurveyingltd.co.uk	https://jbsurveyingltd.co.uk/		Elementor: HTTP 200; the site took the form (HTTP 200)	[]
+262	12-15 21:29	kndsurveys.com	https://kndsurveys.com/contact-us/	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	[]
+263	12-15 21:29	rsfireprotectioncouk.kinsta.cloud	https://rsfireprotectioncouk.kinsta.cloud/getting-in-touch		Elementor: success	[]
+264	12-15 21:30	tilacommercial.com	https://tilacommercial.com/contact/		Elementor: success	[]
+265	12-15 21:30	cornerstonepropertysurveying.co.uk	https://cornerstonepropertysurveying.co.uk/contact/		WordPress form: HTTP 200	[]
+266	12-15 21:30	formial.co.uk	https://formial.co.uk/contact/		Ninja Forms: accepted	[]
+267	12-15 21:31	rexstone.com	https://www.rexstone.com/contact/		the page took the form (HTTP 200)	[]
+268	12-15 21:31	woodward.co.uk	https://www.woodward.co.uk/contact/	error or validation message: 'Please select an interest'		[]
+269	12-15 21:32	metrocapitallettings.co.uk	https://metrocapitallettings.co.uk/contact-us-here/	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	["after 'the site's server refused it (Contact Form 7, HTTP': answered: text-808"]
+270	12-15 21:32	gordonlindsayassociates.com	https://gordonlindsayassociates.com/		WordPress form: success	[]
+271	12-15 21:33	lordscover.co.uk	https://lordscover.co.uk/contact-or-request-a-quote	no confirmation and the form is unchanged		["after 'Please enter a valid phone number': phone as 02032908568","after 'no confirmation and the form is unchanged': answered: Landlord / Owner Private Addre,
+272	12-15 21:33	auconsultancy.co.uk	https://www.auconsultancy.co.uk/contact-us/		Ninja Forms: accepted	[]
+273	12-15 21:34	barrattsaleslettings.com	https://barrattsaleslettings.com/contact/		WordPress form: success	[]
+274	12-15 21:34	kwiproperty.co.uk	https://kwiproperty.co.uk/contact		the page took the form (HTTP 200)	[]
+275	12-15 21:34	extramileproperty.co.uk	https://extramileproperty.co.uk/pages/web/contact		server said OK (HTTP 200)	[]
+276	12-15 21:35	faybrook.com	https://www.faybrook.com/contact		the page took the form (HTTP 303 → /contact/thank-you)	[]
+277	12-15 21:35	propertyadministrators.co.uk	https://propertyadministrators.co.uk/		the site took the form (HTTP 200)	[]
+278	12-15 21:36	gorangates.co.uk	https://www.gorangates.co.uk/contact	error or validation message: 'Rent Fees & Terms About Us Contact Us Contact Us Please enter all the required fields... Thank you. '	the page took the form (HTTP 200)	[]
+279	12-15 21:36	rsa-safety-management.co.uk	https://www.rsa-safety-management.co.uk/		WordPress form: HTTP 200	[]
+280	12-15 21:37	hostedbysleepover.co.uk	https://www.hostedbysleepover.co.uk/contact	not sent: Error: Locator.check: Element is not visible
+Call log:
+  - waiting for locator("[data-lb=\"34\"]")
+    - locator resolved to <i		
+281	12-15 21:37	property00001.co.uk	https://property00001.co.uk/#contact		the page took the form (HTTP 302 → thank-you.html)	[]
+282	12-15 21:37	ambitioushomes.co.uk	https://ambitioushomes.co.uk/contact/		WPForms: success	[]
+283	12-15 21:38	lornik.co.uk	https://www.lornik.co.uk/contact	error or validation message: 'Verification Please confirm you're human.'		[]
+284	12-15 21:38	expertestateagents.co.uk	https://www.expertestateagents.co.uk/contact	error or validation message: 'Please select an interest'		[]
+285	12-15 21:38	expandstays.com	https://expandstays.com/contact	error or validation message: 'We could not submit your enquiry just now. Please try again in a moment.'; left empty: Website	the site's server refused it (HTTP 403)	[]
+286	12-15 21:39	samsonhousing.org.uk	https://samsonhousing.org.uk/contact	the site said no: 'user.email or user.mobile is required'	the site said no: 'user.email or user.mobile is required'	["after 'the site said no: 'user.email or user.mobile is re': phone as 02032908568","after 'the site said no: 'user.email or user.mobile is re': phone as +44 20
+287	12-15 21:39	yourapartment.co.uk	https://yourapartment.co.uk/contact		Contact Form 7: HTTP 200 no status	[]
+288	12-15 21:39	belve.co.uk	https://www.belve.co.uk/contact			[]
+289	12-15 21:40	pulat.co.uk	https://www.pulat.co.uk/landlords	no confirmation and the form is unchanged		[]
+290	12-15 21:40	londonrealestateoffice.co.uk	https://londonrealestateoffice.co.uk/contact/	error or validation message: 'Please select an interest'		[]
+291	12-15 21:41	toplandlord.co.uk	https://toplandlord.co.uk/			
+(42 row(s))
+
+$ sql: SELECT json_extract(f.form_notes,'$.fields') fields, f.domain FROM firms f WHERE f.domain LIKE '%lordscover%' OR f.domain LIKE '%samson%' OR f.domain LIKE '%expandstays%' OR f.domain LIKE '%lornik%' OR f.name LIKE 'EXPERT%'
+fields	domain
+[{"label":"First Name *","type":"text","role":"first_name","required":true},{"label":"Last Name *","type":"text","role":"last_name","required":true},{"label":"Email *","type":"email","role":"email","required":true},{"label":"Phone (optional)","type":"tel","role":"phone","required":false},{"label":"I	samsonhousing.org.uk
+[{"label":"Full Name *","type":"text","role":"name","required":true},{"label":"Email Address *","type":"email","role":"email","required":true},{"label":"Phone Number","type":"tel","role":"phone","required":false},{"label":"Subject","type":"text","role":"subject","required":false},{"label":"Service o	expandstays.com
+[{"label":"First Name*","type":"text","role":"first_name","required":true},{"label":"Last Name*","type":"text","role":"last_name","required":true},{"label":"Contact Number*","type":"text","role":"phone","required":true},{"label":"Email*","type":"text","role":"email","required":true},{"label":"Yes","	lordscover.co.uk
+[{"label":"Name","type":"text","role":"name","required":true},{"label":"Email","type":"email","role":"email","required":true},{"label":"Subject","type":"text","role":"subject","required":false},{"label":"Leave us a message...","type":"textarea","role":"message","required":false}]	lornik.co.uk
+[{"label":"Full name","type":"text","role":"name","required":false},{"label":"Email address","type":"email","role":"email","required":false},{"label":"Telephone","type":"text","role":"phone","required":false},{"label":"Message...","type":"textarea","role":"message","required":false}]	expertestateagents.co.uk
+(5 row(s))
+
+$ sql: SELECT COUNT(*) n, MIN(created_at), MAX(created_at) FROM messages WHERE channel='form' AND status='failed' AND created_at >= '2026-12-14'
+n	MIN(created_at)	MAX(created_at)
+52	2026-12-15 14:43:07	2026-12-15 21:40:44
+(1 row(s))
