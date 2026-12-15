@@ -5,6 +5,7 @@ services:
     build: .
     image: constfix-leads:latest
     restart: unless-stopped
+    init: true                          # reaps leftover Chromium processes
     env_file: .env                      # non-secret defaults only; keys live in data-run/secrets.env
     environment:
       LEADBOT_LIMITS: /app/config/limits.yaml
