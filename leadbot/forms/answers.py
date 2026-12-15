@@ -183,7 +183,13 @@ def text_value(kind: str, f: dict, today: date | None = None) -> str | None:
         "reference": ["New enquiry", "New", "N/A", "-"],
         "other": [TAGLINE, TAGLINE_SHORT, "Contractor", "N/A", "-"],
     }.get(kind, [TAGLINE, TAGLINE_SHORT, "Contractor", "N/A", "-"])
-    return _fit(vals, ml)
+    from . import fieldfmt as F            # INV1: the format the box's own rules (pattern, placeholder) allow first
+    if kind == "postcode":
+        vals = F.postcode_candidates(o["postcode"], f) + vals
+    elif kind == "date":
+        vals = F.date_candidates(day, f) + vals
+    good = next((v for v in vals if F.fits(v, f)), None)
+    return good if good is not None else _fit(vals, ml)
 
 
 def _first_match(opts: list[dict], pats: list[str], key: str = "t", avoid=None) -> dict | None:
@@ -205,12 +211,45 @@ def _num(s: str) -> float:
     return v * (1000 if re.search(rf"{re.escape(m.group(0))}\s*k\b", s or "", re.I) else 1)
 
 
+# Yes / No questions (INV1, live 15 Dec lordscover.co.uk 'Are you an overseas landlord / owner?*' as two required tick
+# boxes): the TRUE answer for ConstFix Ltd. Yes only where it is true of us (a business, a contractor / supplier,
+# insured and accredited, working in London, happy to be contacted); No for everything a property client would be
+# (overseas landlord, owner, tenant, buyer, existing client...) and for anything we can't say yes to.
+YES = re.compile(r"^\s*(?:yes|y|yeah|yep)\b", re.I)
+NO = re.compile(r"^\s*(?:no|n|nope|not\s+(?:yet|at\s+the\s+moment|currently))\b", re.I)
+TRUE_FOR_US = re.compile(r"\b(?:business|company|commercial|corporate|trade|professional|b2b|contractor|supplier|"
+                         r"tradesperson|trades(?:wo)?man|service\s+provider|vendor|insured|insurance|accredited|"
+                         r"chas|safecontractor|vat\s+registered|based\s+in\s+london|cover\s+london|in\s+london|"
+                         r"happy\s+(?:for\s+us\s+)?to\s+be\s+contacted|can\s+we\s+(?:contact|call|email)|"
+                         r"may\s+we\s+(?:contact|call|email)|okay\s+to\s+(?:contact|call|email))\b", re.I)
+NEVER_YES = re.compile(r"newsletter|marketing|offers|subscribe|mailing\s+list|email\s+list|updates|overseas|abroad|"
+                       r"tenant|landlord|owner|leaseholder|resident|buyer|buying|selling|seller|first[\s-]time|"
+                       r"mortgage|valuation|existing\s+(?:client|customer)|already\s+(?:a\s+)?(?:client|customer|"
+                       r"registered)|student|emergency|urgent", re.I)
+
+
+def yes_no(options: list[dict], key: str, k: str = "t") -> tuple[str | None, str]:
+    """A Yes / No question -> (the true option for ConstFix, 'yes_no'); (None, 'none') if it isn't one."""
+    real = _real(options, k)
+    yes = [o for o in real if YES.search(o[k])]
+    no = [o for o in real if NO.search(o[k])]
+    if not (yes and no) or len(yes) + len(no) < len(real) - 1:        # not a Yes / No question (one extra allowed)
+        return None, "none"
+    q = key or ""
+    if TRUE_FOR_US.search(q) and not NEVER_YES.search(q):
+        return yes[0]["v"], "yes_no"
+    return no[0]["v"], "yes_no"
+
+
 def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "t") -> tuple[str | None, str]:
-    """A required select / radio choice by Ray's rule. -> (value, how): how is 'who' / 'heard' / 'budget' / 'count' /
-    'date' / 'property_side' / 'any' / 'client_side' (only when nothing else exists), or (None, 'none')."""
+    """A required select / radio choice by Ray's rule. -> (value, how): how is 'yes_no' / 'who' / 'heard' / 'budget' /
+    'count' / 'date' / 'property_side' / 'any' / 'client_side' (only when nothing else exists), or (None, 'none')."""
     real = [o for o in _real(options, k) if not NEVER_PICK.search(o[k])]
     if not real:
         return None, "none"
+    v, how = yes_no(real, key, k)
+    if v is not None:
+        return v, how
     if kind == "heard" or re.search(r"hear|find\s+(?:out\s+about\s+)?us|referr|source", key, re.I):
         o = _first_match(real, HEARD_PREF, k)
         if o:
@@ -243,7 +282,7 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
     return real[0]["v"], "client_side"
 
 
-LABEL = {"postcode": "our postcode", "flat_number": "N/A", "house_number": "our building number",
+LABEL = {"yes_no": "the true Yes / No for us", "postcode": "our postcode", "flat_number": "N/A", "house_number": "our building number",
          "house_name": "our company name", "block_name": "N/A", "address_line2": "our area", "street": "our street",
          "county": "our county", "town": "our town", "address": "our office address", "budget": "not sure / lowest",
          "count": "smallest / 1", "date": "next working day", "time": "10:00", "other": "a line about us",

@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 from ..facts import OPT_OUT_LINE, SIGN_OFF, check_form_message
 from . import browser as B
 from . import captcha as CAP
+from . import fieldfmt as F
 from . import answers as A
 from . import proof as P
 from . import unblock as U
@@ -624,32 +625,89 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
         return "failed", "error shown: " + new_bad[0]
     if new_ok:
         words = new_ok[0].split(":", 1)[1] if ":" in new_ok[0] and not new_ok[0].startswith("cf7:") else None
-        _proof(before, "page" if all(o.startswith("generic:") for o in new_ok) else "server", words, net)
-        return "sent", "confirmation shown: " + new_ok[0]
+        generic = all(o.startswith("generic:") for o in new_ok)
+        if generic and not _left_browser(before):      # a theme's own 'success' box with nothing sent: not proof
+            before["page_ok"] = "confirmation shown: " + new_ok[0]
+        else:
+            _proof(before, "page" if generic else "server", words, net)
+            return "sent", "confirmation shown: " + new_ok[0]
     if net["accepted"]:
         _proof(before, "server", None, net)
         return "sent", "server accepted (" + net["accepted"][0]["note"] + ")"
     url = urlparse(page.url)
     if page.url != before["url"] and THANKS_URL.search(url.path + "?" + url.query):
-        _proof(before, "page", None, net)
-        return "sent", f"redirected to {url.path}{'?' + url.query if url.query else ''}"[:120]
+        where = f"redirected to {url.path}{'?' + url.query if url.query else ''}"[:120]
+        if _left_browser(before):
+            _proof(before, "page", None, net)
+            return "sent", where
+        before["page_ok"] = where                     # a thank-you page reached with nothing sent to any server
     after = P.texts(page)
     refused = U.new_captcha_refusal(before["texts"], after)
     if refused:                                # 'reCAPTCHA verification failed': their hidden CAPTCHA said no
         _proof(before, "failed", refused, net)
         return "failed", f"CAPTCHA refused: '{refused}'"
+    fm = {"frame": before["frame"], "index": before["index"]}
     if P.new_error(before["texts"], after) or _invalid(page) > before["invalid"]:
+        errs = [e for e in F.field_errors(page, fm) if e.get("words")]
+        if errs:                               # the site's own words, box by box (INV1: crownlets4u 15 Dec)
+            before["error_words"], before["field_errs"] = errs[0]["words"], errs
+            _proof(before, "failed", F.say(errs)[:140], net)
+            return "failed", F.say(errs)
         _proof(before, "failed", None, net)
         words = U.new_error_words(before["texts"], after, P.ERROR)
         if not words:                          # no readable words: name the boxes their page flagged instead
-            bad = U.invalid_fields(page, {"frame": before["frame"], "index": before["index"]})
+            bad = U.invalid_fields(page, fm)
             words = ("boxes flagged: " + U.describe(bad))[:120] if bad else ""
         before["error_words"] = words
         return "failed", "error or validation message" + (f": '{words}'" if words else "")
-    if P.new_success(before["texts"], after):
+    nl = before.get("net")
+    if not (nl is not None and hasattr(nl, "posts") and nl.posts()) and time.monotonic() - before.get("t_click", 0) > 1.5:
+        # INV1 (live 15 Dec, crownlets4u): an error the site put under a box BEFORE the click (jQuery Validate checks a
+        # box when we leave it) is not 'new' text, but it still stops the Send - read it, box by box
+        errs = [e for e in F.field_errors(page, fm) if e.get("words")]
+        if errs:
+            before["error_words"], before["field_errs"] = errs[0]["words"], errs
+            _proof(before, "failed", F.say(errs)[:140], net)
+            return "failed", F.say(errs)
+    if P.new_success(before["texts"], after, before.get("ours") or ""):
+        if not _left_browser(before):          # INV1: a thank-you with nothing sent (live: featfactory's Send button
+            before["page_ok"] = "success message seen"     # relabelled itself 'Thank you') - keep waiting, then judge
+            return None
         _proof(before, "page", None, net)
         return "sent", "success message seen"
     return None
+
+
+def _fix_flagged(page, form: dict, st: dict, when: str, rounds: int = 4) -> list[dict]:
+    """INV1 (live 15 Dec, crownlets4u): boxes the site flags (its words under the box, aria-invalid, error classes,
+    the browser's own validationMessage) go in their next allowed format - a phone as digits only for a 'valid
+    number' rule, +44 for intl-tel-input, a postcode without the space... -> the boxes still flagged."""
+    errs = F.field_errors(page, form)
+    for _ in range(rounds):
+        if not errs:
+            break
+        fx = F.refit(page, form, st, errs)
+        if not fx:
+            break
+        st.setdefault("fixes", []).append(f"{when} ('{(errs[0].get('words') or errs[0].get('label') or '')[:50]}'): "
+                                          + ", ".join(fx))
+        page.wait_for_timeout(400)
+        errs = F.field_errors(page, form)
+    st["flagged_left"] = errs
+    return errs
+
+
+def _left_browser(before: dict) -> bool:
+    """Did our message leave the browser for a server (their site, a form service, a CRM...) after the click? A page
+    can only be proof when something was sent: no request at all means the 'thank you' was drawn by their own script
+    and nothing reached anyone (INV1, live 15 Dec: featfactory, aeon). Older callers without a network log: yes."""
+    nl = before.get("net")
+    if nl is None or not hasattr(nl, "any_posts"):
+        return True
+    try:
+        return bool(nl.any_posts() - (nl.static_posts() if hasattr(nl, "static_posts") else 0) > 0)
+    except Exception:
+        return True
 
 
 def _grey_zone(page, before: dict) -> tuple[str, str]:
@@ -663,6 +721,30 @@ def _grey_zone(page, before: dict) -> tuple[str, str]:
     if net["weak_rejected"] and not net["posted"]:
         _proof(before, "failed", None, net)
         return "failed", net["weak_rejected"][0]["note"]
+    nl0 = before.get("net")
+    logged = nl0 is not None and hasattr(nl0, "any_posts")
+    left = _left_browser(before)
+    if logged and not left:
+        errs = [e for e in F.field_errors(page, {"frame": before["frame"], "index": before["index"]}) if e.get("words")]
+        if errs:                               # the site refused a box (its own words) and nothing was sent
+            before["error_words"], before["field_errs"] = errs[0]["words"], errs
+            _proof(before, "failed", F.say(errs)[:140], net)
+            return "failed", F.say(errs)
+        if _get_submitted(page, before):       # an old GET form: our message went out in the web address
+            return UNCONFIRMED, "their form sent our message in the web address (a GET form) - no confirmation"
+        if before.get("page_ok"):
+            static = nl0.static_posts() if hasattr(nl0, "static_posts") else 0
+            if static:
+                return UNCONFIRMED, (f"{before['page_ok']}, but their form only posts to a plain web page, which "
+                                     "can't receive messages - result unknown")
+            _proof(before, "failed", None, net)
+            return "failed", (f"nothing was sent: their page showed a thank-you ({before['page_ok']}) but no request "
+                              "left the browser - their form isn't connected to anything")
+        if not st["form_present"] or st["cleared"] or page.url != before["url"]:
+            _proof(before, "failed", None, net)
+            what = ("went to another page" if page.url != before["url"] else
+                    "emptied the form" if st["cleared"] else "hid the form")
+            return "failed", f"nothing was sent: their page {what}, but no request left the browser"
     if not st["form_present"] and page.url != before["url"]:
         return UNCONFIRMED, "left the form page, no confirmation and no error" + took
     if st["cleared"]:
@@ -690,6 +772,16 @@ def _grey_zone(page, before: dict) -> tuple[str, str]:
     if not sent_any:
         return "failed", "no confirmation and the form is unchanged (nothing was sent to their site)"
     return "failed", "no confirmation and the form is unchanged"
+
+
+def _get_submitted(page, before: dict) -> bool:
+    """A GET form puts the boxes in the address: our email address in the new URL means the message did go out."""
+    try:
+        from urllib.parse import unquote_plus
+        u = unquote_plus(page.url or "").lower()
+        return page.url != before["url"] and ("@constfix.co.uk" in u or "constfix" in u)
+    except Exception:
+        return False
 
 
 REQUEST_SUBMIT_JS = ("f => { const b = f.querySelector('button[type=submit], input[type=submit], input[type=image], "
@@ -746,17 +838,19 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         st["fixes"] += fixes
         if not ok:
             return "failed", why, False
+    _fix_flagged(page, form, st, "before Send")
     attempts = 0
     while True:
         B.hook_cf7(page)
         P.prepare(page, form)                  # note what appears next to the form after the click
         before = {"frame": form["frame"], "index": form["index"], "fields": fields or [], "url": page.url,
-                  "texts": P.texts(page), "invalid": _invalid(page)}
+                  "texts": P.texts(page), "invalid": _invalid(page), "ours": st.get("ours") or ""}
         before["state"] = B.judge_state(page, before["frame"], before["index"], before["fields"])
         st["before"] = before
         before["net"] = P.NetLog(page).arm()    # what the site's server answers (summaries only, never bodies)
         st["clicked"] = True
         _click(page, form, floc, send)
+        before["t_click"] = time.monotonic()
         try:
             verdict = None
             deadline = time.monotonic() + wait_s
@@ -977,8 +1071,10 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
         ctx.db.kv_set(f"form_fresh:{fid}", "1")
         _retry_at(ctx, fid, 15, f"stale page ({what})")
         _note_blockers(ctx, fid, ["stale_page"], stats)
-        return (f"their form said {what} – one more try on a freshly loaded page in 15 minutes" if retry_words
-                else f"their page had gone stale ({what}) – one more try on a freshly loaded page in 15 minutes")
+        src = re.match(r"error shown: (\w+):", detail or "")      # keep the form builder's name for Ray / the audit
+        tag = f" [{src.group(1)}]" if src else ""
+        return (f"their form said {what}{tag} – one more try on a freshly loaded page in 15 minutes" if retry_words
+                else f"their page had gone stale ({what}){tag} – one more try on a freshly loaded page in 15 minutes")
     if (case and case[0] == "firewall") or waf:
         what = f"HTTP {case[1]}" if case else "a block page"
         to = _reroute(ctx, firm, notes, rotation, f"their firewall turned the form away ({what})", True, url=url,
@@ -1096,7 +1192,12 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                                    "company": values["company"], "message": values["message"],
                                    "subject": values["subject"]},
                          nudge_fields=[st["i"] for st in plan if st["act"] in ("fill", "select")],
-                         phone_fields=[st["i"] for st in plan if st["act"] == "fill" and st.get("role") == "phone"])
+                         phone_fields=[st["i"] for st in plan if st["act"] == "fill" and st.get("role") == "phone"],
+                         # INV1: each box's own rules (pattern, placeholder, validator hints) and what we put in it,
+                         # so a box the site flags can go in its next allowed format (fieldfmt.refit)
+                         field_info={str(f["i"]): f for f in form.get("fields") or [] if "i" in f},
+                         roles={str(st["i"]): st.get("role") for st in plan if st["act"] == "fill" and st.get("role")},
+                         ours=values["message"])
             plan_all = list(plan)
             message_done = any(st.get("role") == "message" for st in plan)
             step_no = 1

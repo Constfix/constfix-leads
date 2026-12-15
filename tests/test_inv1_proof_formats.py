@@ -1,0 +1,158 @@
+"""INV1 (15 Dec investigation, '91 confirmed forms, <3 auto-replies'): what a form send may be counted as, and boxes
+in the format the site wants.
+
+Live cases behind each test:
+- crownlets4u.co.uk (Ray 01:28): phone typed as '020 3290 8568'; a jQuery-Validate 'number' rule put 'Please enter a
+  valid number.' under the box as soon as we left it, blocked Send, and the proof said 'form unchanged'.
+- featfactory.com #199: the Send BUTTON relabelled itself 'Thank you'; nothing was sent; we counted it as sent.
+- aeonproperty.co.uk #150: 'Online enquiries are not available yet. No message has been sent.' counted as sent.
+- dwelcroft / henderson / pegasus: a thank-you panel with no request seen at all.
+- westbridgeblockmanagement.co.uk #31: the residents' form /contact?type=resident was used.
+Nothing here gets past a site's checks: we only change the format of our own details."""
+import json
+
+import pytest
+
+import leadbot.forms.submit as S
+from leadbot.facts import OPT_OUT_LINE
+from leadbot.forms import fieldfmt as F
+from leadbot.forms import proof as P
+from leadbot.forms import submit_due_forms
+from tests.test_forms import BODY, Handler, add_firm, browser, fctx, site  # noqa: F401  fixtures
+
+
+@pytest.fixture
+def live(fctx, monkeypatch):
+    fctx.settings.dry_run = False
+    monkeypatch.setattr(S, "SUBMIT_BUDGET_S", 18)
+    monkeypatch.setattr(S, "PENDING_WAIT_S", 4, raising=False)
+    return fctx
+
+
+def _run(ctx, browser, n=5):
+    return submit_due_forms(ctx, n, browser=browser, sleep=lambda s: None)
+
+
+def _msg(ctx, fid):
+    return ctx.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC", (fid,))
+
+
+def _event(ctx, typ, fid):
+    r = ctx.db.one("SELECT data FROM events WHERE type=? AND firm_id=? ORDER BY id DESC", (typ, fid))
+    return json.loads(r["data"]) if r else None
+
+
+def _posts(path="/submit"):
+    return [d for p, d in Handler.posts if p == path]
+
+
+# ---------------------------------------------------------------- boxes in the format the site wants
+def test_jquery_validate_number_rule_shown_on_leaving_the_box_is_fixed_before_send(live, site, browser):
+    fid = add_firm(live, site, "phone_jqv.html?when=blur", key="jqv_blur")
+    assert _run(live, browser)["sent"] == 1
+    posts = _posts()
+    assert len(posts) == 1 and posts[0]["phone"] == "02032908568"           # one send, digits only
+    ev = _event(live, "form_sent", fid)
+    assert any("Please enter a valid number" in f and "phone as 02032908568" in f for f in ev["fixes"]), ev["fixes"]
+
+
+def test_jquery_validate_number_rule_shown_only_on_send_gets_one_reformat_and_resend(live, site, browser):
+    fid = add_firm(live, site, "phone_jqv.html?when=submit", key="jqv_submit")
+    assert _run(live, browser)["sent"] == 1
+    posts = _posts()
+    assert len(posts) == 1 and posts[0]["phone"] == "02032908568"           # the blocked click sent nothing
+    assert any("phone as 02032908568" in f for f in _event(live, "form_sent", fid)["fixes"])
+
+
+def test_a_rule_none_of_our_formats_meets_is_reported_in_the_sites_own_words(live, site, browser):
+    fid = add_firm(live, site, "phone_jqv.html?when=blur&rule=never", key="jqv_never")
+    assert _run(live, browser)["failed"] == 1 and not _posts()
+    m = _msg(live, fid)
+    assert m["status"] == "failed"
+    assert "the site said: Please enter a valid number. (Phone)" in m["blocked_reason"], m["blocked_reason"]
+    assert "form is unchanged" not in m["blocked_reason"]
+
+
+def test_a_digits_only_pattern_gets_digits_first_time(live, site, browser):
+    fid = add_firm(live, site, "phone_digits.html", key="digits")
+    assert _run(live, browser)["sent"] == 1
+    assert _posts()[0]["phone"] == "02032908568"
+    assert not any("phone as" in f for f in _event(live, "form_sent", fid)["fixes"])   # right first time
+
+
+def test_an_intl_tel_input_box_gets_plus_44(live, site, browser):
+    add_firm(live, site, "phone_iti.html", key="iti")
+    assert _run(live, browser)["sent"] == 1
+    assert _posts()[0]["phone"].replace(" ", "") == "+442032908568"
+
+
+def test_a_postcode_with_a_pattern_goes_without_the_space(live, site, browser):
+    add_firm(live, site, "postcode_pattern.html", key="pc")
+    assert _run(live, browser)["sent"] == 1
+    assert _posts()[0]["postcode"] == "WC2H9JQ"
+
+
+@pytest.mark.parametrize("f,want", [
+    ({"hint": "form-control required number"}, "02032908568"),          # jQuery Validate class rule
+    ({"hint": "data-rule-digits=true"}, "02032908568"),
+    ({"hint": "wpcf7-validates-as-number"}, "02032908568"),
+    ({"inputmode": "numeric"}, "02032908568"),
+    ({"pattern": "[0-9()#&+*-=.]+"}, "02032908568"),                    # Elementor's tel pattern: no spaces
+    ({"hint": "iti"}, "+442032908568"),
+    ({"ph": "+44 7700 900000"}, "+44 20 3290 8568"),
+    ({"ph": "07700 900000"}, "020 3290 8568"),
+    ({"type": "number"}, "2032908568"),
+    ({}, "020 3290 8568")])
+def test_phone_formats_from_the_boxs_hints(f, want):
+    assert F.phone_candidates("020 3290 8568", f)[0] == want
+
+
+def test_phone_error_words_point_to_digits():
+    assert F.phone_candidates("020 3290 8568", {}, "Please enter a valid number.")[0] == "02032908568"
+    assert F.phone_candidates("020 3290 8568", {}, "Numbers only please")[0] == "02032908568"
+
+
+# ---------------------------------------------------------------- nothing is a success without evidence
+@pytest.mark.parametrize("v,why", [("panel", "nothing was sent"), ("button", "nothing was sent"),
+                                   ("notavail", "No message has been sent")])
+def test_a_thank_you_with_nothing_sent_is_not_a_send(live, site, browser, v, why):
+    fid = add_firm(live, site, f"fake_thanks.html?v={v}", key=f"fake_{v}")
+    c = _run(live, browser)
+    assert c["sent"] == 0 and c["sent_unconfirmed"] == 0, c
+    m = _msg(live, fid)
+    assert m["status"] == "failed" and why in m["blocked_reason"], m["blocked_reason"]
+    assert m["proof_level"] == "failed"
+
+
+def test_a_form_that_only_posts_to_a_plain_page_is_unknown_not_confirmed(live, site, browser):
+    fid = add_firm(live, site, "static_post.html", key="static")
+    c = _run(live, browser)
+    assert c["sent"] == 0 and c["sent_unconfirmed"] == 1, c
+    m = _msg(live, fid)
+    assert m["proof_level"] == "unconfirmed" and "plain web page" in m["blocked_reason"], m["blocked_reason"]
+
+
+def test_a_residents_form_named_in_the_address_is_swapped_for_the_general_one(live, site, browser):
+    """westbridge #31: /contact?type=resident is the residents' version; the bot now uses the same page without the
+    residents' query (the general contact form), never the residents' one."""
+    fid = add_firm(live, site, "residents_query.html?type=resident", key="resq")
+    _run(live, browser)
+    m = _msg(live, fid)
+    assert "type=resident" not in (m["mailbox"] or ""), m["mailbox"]
+    notes = json.loads(live.db.scalar("SELECT form_notes FROM firms WHERE id=?", (fid,)))
+    assert "type=resident" not in notes["form_url"]
+
+
+# ---------------------------------------------------------------- the success words themselves
+def test_a_denied_sentence_is_no_success():
+    assert not P.new_success({"all": ""}, {"all": "Online enquiries are not available yet. No message has been sent."})
+    assert P.new_success({"all": ""}, {"all": "Thank you, your message has been sent."})
+    assert P.new_success({"all": ""}, {"all": "Thanks! We'll get back to you, no later than 2 days."})
+    assert P.ERROR.search("Online enquiries are not available yet. No message has been sent.")
+
+
+def test_our_own_no_thanks_never_counts_as_their_thank_you():
+    page = f"Contact us. You wrote: {OPT_OUT_LINE}"
+    assert P.new_success({"all": "Contact us."}, {"all": page})                  # without knowing our text: fooled
+    assert not P.new_success({"all": "Contact us."}, {"all": page}, BODY)        # with it: not fooled
+    assert P.new_success({"all": "Contact us."}, {"all": page + " Thank you for your enquiry."}, BODY)

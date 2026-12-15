@@ -551,6 +551,11 @@ def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple
 
 def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
     """The site showed an error after the click (nothing accepted). One honest fix we can make, or None."""
+    from . import fieldfmt as F
+    errs = F.field_errors(page, form)          # INV1: the flagged box itself, in its next allowed format, first
+    fx = F.refit(page, form, st, errs) if errs else []
+    if fx:
+        return ", ".join(fx)
     bad = invalid_fields(page, form)
     phone_bad = any(str(b.get("i")) in {str(x) for x in st.get("phone_fields") or []} for b in bad)
     if st.get("phone_fields") and (phone_bad or PHONE_ERR.search(error_words or "")):

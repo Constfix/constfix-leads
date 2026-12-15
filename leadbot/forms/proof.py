@@ -31,7 +31,12 @@ WEAK = re.compile(r"\breceived\b|successful(?:ly)?|\bsuccess\b|\bsubmitted\b|\bs
 ERROR = re.compile(r"\berror\b|\binvalid\b|is\s+required|required\s+field|please\s+(?:fill|complete|enter|check|correct|"
                    r"accept|agree|tick|select|choose|provide|confirm)|enter\s+a\s+valid|(?:is\s+)?not\s+(?:a\s+)?valid|"
                    r"you\s+must\s+(?:accept|agree|enter|provide|complete|select|tick)|must\s+be\s+(?:a\s+)?valid|"
-                   r"failed\s+to\s+send|could\s+not\s+be\s+sent|couldn't\s+be\s+sent|was\s+a\s+problem|try\s+again", re.I)
+                   r"failed\s+to\s+send|could\s+not\s+be\s+sent|couldn't\s+be\s+sent|was\s+a\s+problem|try\s+again|"
+                   # INV1 (live 15 Dec, aeonproperty): 'Online enquiries are not available yet. No message has been sent.'
+                   r"(?:enquiries|submissions|messages|forms?|this\s+form)\s+(?:are|is)\s+(?:currently\s+)?(?:not|no\s+longer)\s+"
+                   r"(?:yet\s+)?(?:available|accepted|active|enabled|working)|no\s+message\s+(?:has\s+been|was)\s+sent|"
+                   r"(?:has|have|was|were)\s+not\s+been\s+sent|wasn't\s+sent|not\s+(?:been\s+)?(?:sent|submitted|delivered)\b",
+                   re.I)
 
 # cookie / consent banners: their text never counts, and they are hidden for the proof picture
 CONSENT_SEL = ", ".join((
@@ -57,6 +62,7 @@ FORM_HOSTS = re.compile(r"hsforms\.(?:com|net)|hubspot\.com|hubapi\.com|formspre
                         r"squarespace\.com|netlify|typeform\.com|zoho(?:public)?\.|forms\.zoho|123formbuilder|"
                         r"cognitoforms|formstack|paperform|tally\.so|basin\.|getform\.io|formsubmit\.co|formcarry|"
                         r"web3forms|staticforms|kwesforms|formbold", re.I)
+STATIC_PAGE = re.compile(r"\.(?:s?html?|txt)$", re.I)
 AJAX_FORM_ACTION = re.compile(r"form|submit|send|contact|enquir|inquir|entr(?:y|ies)|message|lead", re.I)
 KNOWN_AJAX = {"elementor_pro_forms_send_form": "Elementor", "wpforms_submit": "WPForms", "nf_ajax_submit": "Ninja Forms",
               "frm_entries_create": "Formidable", "fluentform_submit": "Fluent Forms",
@@ -257,6 +263,16 @@ class NetLog:
                 n += 1
         return n
 
+    def static_posts(self) -> int:
+        """POSTs that went only to a plain web page on their site (thank-you.html): a static page can't read a
+        message, so on its own that is no proof anything arrived (INV1, 15 Dec)."""
+        n = 0
+        for u in self._posts.values():
+            p = urlparse(u)
+            if self._relevant(u) and STATIC_PAGE.search(p.path) and not FORM_HOSTS.search(p.hostname or ""):
+                n += 1
+        return n
+
     def pending(self) -> int:
         """Form-like requests sent that have no answer yet (their server is still working on it)."""
         return sum(1 for i, u in self._posts.items() if i not in self._answered and self._relevant(u))
@@ -452,9 +468,19 @@ PREP_JS = r"""
 """
 TEXT_JS = r"""
 ([consentSel]) => {
+  // INV1 (15 Dec): buttons are hidden while we read, so a Send button relabelled 'Thank you' (live: featfactory) is
+  // never read as their thank-you; form boxes never count either (a redrawn textarea holds OUR 'no thanks')
+  const hideBtn = document.createElement('style'); hideBtn.setAttribute('data-lbtmp', '1');
+  hideBtn.textContent = 'button, [role=button], input[type=submit], input[type=button] {visibility: hidden !important}';
+  (document.head || document.documentElement).appendChild(hideBtn);
+  try {
   const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
-  const txt = el => ((el.innerText || el.textContent || '') + '').replace(/\s+/g, ' ').trim();
+  const CTL = /^(TEXTAREA|INPUT|SELECT|OPTION|BUTTON|SCRIPT|STYLE|NOSCRIPT)$/;
+  const txt = el => { if (!el || CTL.test(el.tagName) || (el.getAttribute && /^button$/i.test(el.getAttribute('role') || ''))) return '';
+    let t = el.innerText || '';
+    if (!t && !(el.querySelector && el.querySelector('textarea, input, select, button'))) t = el.textContent || '';
+    return (t + '').replace(/\s+/g, ' ').trim(); };
   let consent = []; try { consent = Array.from(document.querySelectorAll(consentSel)); } catch (e) {}
   consent = consent.filter(e => !e.closest('form') && !consent.some(o => o !== e && o.contains(e)));   // banners only
   const inConsent = el => consent.some(c => c.contains(el));
@@ -472,6 +498,7 @@ TEXT_JS = r"""
   }
   return {all: all.replace(/\s+/g, ' ').slice(0, 40000), near: near.filter(Boolean).join(' | ').slice(0, 6000),
           added: added.join(' | ')};
+  } finally { hideBtn.remove(); }
 }
 """
 MARK_JS = r"""
@@ -479,7 +506,11 @@ MARK_JS = r"""
   const STRONG = new RegExp(strongSrc, 'i'), WEAK = new RegExp(weakSrc, 'i');
   const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
-  const txt = el => ((el.innerText || el.textContent || '') + '').replace(/\s+/g, ' ').trim();
+  const CTL = /^(TEXTAREA|INPUT|SELECT|OPTION|BUTTON|SCRIPT|STYLE|NOSCRIPT)$/;   // INV1: never a box's own text
+  const txt = el => { if (!el || CTL.test(el.tagName) || (el.getAttribute && /^(button|submit)$/i.test(el.getAttribute('role') || el.type || ''))) return '';
+    let t = el.innerText || '';
+    if (!t && !(el.querySelector && el.querySelector('textarea, input, select, button'))) t = el.textContent || '';
+    return (t + '').replace(/\s+/g, ' ').trim(); };
   let consent = []; try { consent = Array.from(document.querySelectorAll(consentSel)); } catch (e) {}
   consent = consent.filter(e => !e.closest('form'));
   const inConsent = el => consent.some(c => c.contains(el));
@@ -570,15 +601,49 @@ def _count(rx, s: str) -> int:
     return len(rx.findall(s or ""))
 
 
-def new_success(before: dict, after: dict) -> bool:
+# a success word in a denied sentence ('No message has been sent', 'was not sent', 'unable to send') is no success
+NEGATED = re.compile(r"\b(?:no|not|never|unable|cannot|can't|couldn't|failed|unavailable|isn't|aren't|wasn't|haven't|"
+                     r"hasn't|didn't|nothing)\b", re.I)
+
+
+def _hits(rx, s: str) -> int:
+    """Matches of rx that aren't denied in the same short clause (up to 6 words before them)."""
+    n = 0
+    for m in rx.finditer(s or ""):
+        lead = re.split(r"[.!?\n|]", (s or "")[max(0, m.start() - 60):m.start()])[-1]
+        if NEGATED.search(" ".join(lead.split()[-6:])) and not re.match(r"thank", m.group(0), re.I):
+            continue
+        n += 1
+    return n
+
+
+def strip_ours(text: str, ours: str) -> str:
+    """Drop every sentence of OUR message from page text: a site that redraws the form or shows 'you wrote: ...' must
+    not make our own 'no thanks' (facts.OPT_OUT_LINE) look like their thank-you (INV1, 15 Dec)."""
+    if not text or not ours:
+        return text or ""
+    out = " ".join(text.split())
+    for part in re.split(r"(?<=[.!?])\s+|\n+", ours):
+        p = " ".join(part.split())
+        if len(p) >= 12:
+            out = out.replace(p, " ")
+    for frag in ("no thanks", "Kind regards"):          # our opt-out line and sign-off, even when cut by a box limit
+        if frag.lower() in (ours or "").lower():
+            out = re.sub(r"reply\s+'?no\s+thanks'?[^.]*\.?", " ", out, flags=re.I)
+    return out
+
+
+def new_success(before: dict, after: dict, ours: str = "") -> bool:
     """New thank-you wording: 'thank you'-type words new anywhere on the page or in what appeared after the click
-    (cookie banners left out); the weak words ('received', 'successfully', 'submitted'...) only when new next to
-    the form."""
-    if _count(STRONG, after.get("all")) > _count(STRONG, before.get("all")):
+    (cookie banners, form boxes, buttons and our own message left out; denied sentences don't count); the weak words
+    ('received', 'successfully', 'submitted'...) only when new next to the form."""
+    def t(d, k):
+        return strip_ours(d.get(k) or "", ours)
+    if _hits(STRONG, t(after, "all")) > _hits(STRONG, t(before, "all")):
         return True
-    if _count(STRONG, (after.get("near") or "") + "\n" + (after.get("added") or "")) > _count(STRONG, before.get("near")):
+    if _hits(STRONG, t(after, "near") + "\n" + t(after, "added")) > _hits(STRONG, t(before, "near")):
         return True
-    return _count(WEAK, after.get("near")) > _count(WEAK, before.get("near"))
+    return _hits(WEAK, t(after, "near")) > _hits(WEAK, t(before, "near"))
 
 
 def new_error(before: dict, after: dict) -> bool:

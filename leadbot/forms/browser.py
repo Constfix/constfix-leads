@@ -336,11 +336,21 @@ __NEXT_HELPER__
     if (offPage(r) && !offPage(f.getBoundingClientRect())) return true;
     return false;
   };
-  const groupOf = el => { const g = el.closest('fieldset, [role=radiogroup], .form-group, .gfield, .wpforms-field');
-    const lg = g && g.querySelector('legend, .gfield_label, .wpforms-field-label');
+  // the question a tick box / radio belongs to (INV1, live 15 Dec lordscover: 'Are you an overseas landlord / owner?*'
+  // as two tick boxes Yes / No): the builder's group and its label, else the nearest block holding 2+ of these boxes
+  const GROUP_SEL = 'fieldset, [role=radiogroup], [role=group], .form-group, .gfield, .wpforms-field, .elementor-field-group, ' +
+                    '.ff-el-group, .nf-field-container, .frm_form_field, .form-field, .field-group, .wpcf7-form-control-wrap';
+  const groupOf = el => { let g = el.closest(GROUP_SEL);
+    if (g && g.classList && g.classList.contains('wpcf7-form-control-wrap') && g.parentElement) g = g.parentElement;
+    if (!g) { let a = el.parentElement;
+      for (let k = 0; a && a.tagName !== 'FORM' && k < 4; k++, a = a.parentElement) {
+        const n = a.querySelectorAll('input[type=' + el.type + ']').length;
+        if (n >= 2 && n <= 12) { g = a; break; } } }
+    const lg = g && g.querySelector('legend, .gfield_label, .wpforms-field-label, .elementor-field-label, ' +
+                                    '.ff-el-input--label, .nf-field-label, label.frm_primary_label, .field-label');
     return (lg ? txt(lg) : (g ? txt(g) : '')).slice(0, 200); };
-  const REQ = '.gfield_contains_required, .wpforms-field-required, .required, .is-required, ' +
-              '.wpcf7-validates-as-required, .wpcf7-acceptance:not(.optional)';
+  const REQ = '.gfield_contains_required, .wpforms-field-required, .required, .is-required, .elementor-field-required, ' +
+              '.required-field, .ff-el-is-required, .wpcf7-validates-as-required, .wpcf7-acceptance:not(.optional)';
   const headingBefore = f => { let h = '';
     for (const e of document.querySelectorAll('h1,h2,h3,h4'))
       if (e.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) h = txt(e);
@@ -362,7 +372,15 @@ __NEXT_HELPER__
         vis: vis(el) || (box && (Array.from(el.labels || []).some(vis) || vis(el.closest('label')))),
         hp: hpOf(el, box, f), note: (() => { const w = ownWrap(el); return w ? txt(w).slice(0, 200) : ''; })(),
         maxlen: el.maxLength > 0 ? el.maxLength : null, minlen: el.minLength > 0 ? el.minLength : null,
-        pattern: el.getAttribute('pattern') || '',
+        pattern: el.getAttribute('pattern') || '', inputmode: el.getAttribute('inputmode') || '',
+        // INV1 15 Dec: the validator's own hints (jQuery Validate / Parsley classes and data-rule-*, CF7
+        // validates-as-*, intl-tel-input, masks) so the value goes in the format the box wants first time
+        hint: (cls + ' ' + Array.from(el.attributes).filter(a => /^data-(?:rule|validat|parsley|mask|inputmask|msg)/i
+                 .test(a.name)).map(a => a.name + '=' + a.value).join(' ') + ' ' +
+               ((el.closest('.iti, .intl-tel-input') || el.classList.contains('iti__tel-input')) ? 'iti' : '') + ' ' +
+               (() => { const w = el.closest('.wpcf7-form-control-wrap, .gfield, .wpforms-field, .elementor-field-group, ' +
+                          '.form-group, .ff-el-group, .nf-field-container');
+                        return w && typeof w.className === 'string' ? w.className : ''; })()).slice(0, 300),
         options: el.tagName === 'SELECT' ? Array.from(el.options).map(o => ({ v: o.value, t: clean(o.text) })) : null };
     });
     return { frame: fi, index: k, id: f.id || '', cls: typeof f.className === 'string' ? f.className : '',

@@ -1,0 +1,17 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact</h2>
+<!-- an intl-tel-input box: their script wants the number with its country code -->
+<form id="f" action="/submit" method="post" novalidate>
+  <p><label for="n">Name*</label><input id="n" name="name" required></p>
+  <p><label for="e">Email*</label><input id="e" type="email" name="email" required></p>
+  <p><label for="p">Phone*</label><span class="iti iti--allow-dropdown"><input id="p" type="tel" name="phone"
+     class="iti__tel-input" required></span><span id="perr" class="iti-error error" style="display:none"></span></p>
+  <p><label for="m">Message*</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+</form>
+<script>
+document.getElementById('f').addEventListener('submit', e => {
+  const v = document.getElementById('p').value, err = document.getElementById('perr');
+  if (!/^\+44\d{10}$/.test(v.replace(/\s/g, ''))) { e.preventDefault(); err.textContent = 'Invalid number'; err.style.display = ''; }
+});
+</script>
+</body></html>

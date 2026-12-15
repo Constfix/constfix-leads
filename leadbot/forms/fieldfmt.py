@@ -1,0 +1,250 @@
+"""Fields in the format each box wants, and the site's own words when a box is refused (INV1, 15 Dec).
+
+Live 15 Dec (crownlets4u.co.uk, Ray 01:28): we typed the phone as "020 3290 8568"; the site's jQuery Validate rule
+'number' showed "Please enter a valid number." under the box as soon as we left it, blocked the Send, and our proof
+said "no confirmation and the form is unchanged" - the error was already on the page BEFORE the click, so it wasn't
+'new' and nobody read it. Two fixes live here:
+
+1. Before typing: read every hint a box gives - type, pattern, min/max length, placeholder, inputmode, the validator's
+   classes and data-rule attributes (jQuery Validate 'number' / 'digits', Parsley, CF7 'validates-as-number',
+   intl-tel-input, input masks) - and try our value in the formats that satisfy them, best first (candidates()).
+2. Before AND after pressing Send: read the field-level errors the site shows (text under / next to a box,
+   aria-invalid, error classes, the browser's validationMessage) with the box they belong to (field_errors()); put
+   that box's value in its next format (refit()) and only press Send when no box is flagged.
+
+Nothing here touches CAPTCHA, honeypot or hidden check fields: only boxes we filled ourselves are ever changed.
+"""
+from __future__ import annotations
+
+import re
+
+# ---------------------------------------------------------------- hints a box gives about its format
+DIGITS_HINT = re.compile(r"(?:^|[\s_-])(?:digits|number|numeric|numbers?only|integer|int)(?:$|[\s_-])|"
+                         r"data-rule-(?:digits|number)|validates-as-number|parsley-type=(?:digits|number|integer)|"
+                         r"inputmode=numeric|data-validation=(?:number|digits)", re.I)
+INTL_HINT = re.compile(r"\biti\b|intl-tel|iti__|international|e\.?164|country\s*code|flag-container", re.I)
+SPACES_PH = re.compile(r"\d[\d]*\s+\d")                     # a placeholder that shows spaces: '020 1234 5678'
+
+
+def _rx(pattern: str):
+    if not pattern:
+        return None
+    try:
+        return re.compile(f"(?:{pattern})")
+    except re.error:
+        return None                                  # a JS-only pattern: the browser's own check decides
+
+
+def fits(v: str, f: dict) -> bool:
+    """Does this value satisfy the box's own rules we can read (length, pattern, number type)?"""
+    if f.get("maxlen") and len(v) > int(f["maxlen"]):
+        return False
+    if f.get("minlen") and len(v) < int(f["minlen"]):
+        return False
+    rx = _rx(f.get("pattern") or "")
+    if rx and not rx.fullmatch(v):
+        return False
+    if (f.get("type") or "") == "number" and not re.fullmatch(r"-?\d+(?:\.\d+)?", v):
+        return False
+    return True
+
+
+def hints(f: dict) -> str:
+    return " ".join(str(f.get(k) or "") for k in ("hint", "cls", "ph", "pattern", "type", "inputmode"))
+
+
+def phone_candidates(uk: str, f: dict, error_words: str = "") -> list[str]:
+    """Our phone number in every honest format, the ones this box's hints (and the site's error words) point to
+    first, then filtered by the box's own rules: '020 3290 8568', '02032908568', '+44 20 3290 8568', '+442032908568'."""
+    digits = re.sub(r"\D", "", uk or "")
+    if not digits:
+        return []
+    national, intl_sp = uk, "+44 " + (uk or "").lstrip("0")
+    intl = "+44" + digits[1:] if digits.startswith("0") else "+" + digits
+    h, ph, w = hints(f), (f.get("ph") or "").strip(), error_words or ""
+    if (f.get("type") or "") == "number":
+        order = [digits[1:] if digits.startswith("0") else digits, digits]    # number boxes drop a leading 0
+    elif ph.startswith("+") or "+44" in ph:
+        order = [intl_sp, intl, national, digits] if " " in ph else [intl, intl_sp, national, digits]
+    elif INTL_HINT.search(h) or re.search(r"international|country\s+code", w, re.I):
+        order = [intl, intl_sp, digits, national]
+    elif DIGITS_HINT.search(h) or re.search(r"valid\s+number|digits|numbers?\s+only|only\s+numbers|numeric", w, re.I) \
+            or re.fullmatch(r"0\d{9,}", ph) or re.fullmatch(r"\d{9,}", ph):
+        order = [digits, intl, national, intl_sp]
+    elif SPACES_PH.search(ph):
+        order = [national, digits, intl_sp, intl]
+    else:
+        order = [national, digits, intl_sp, intl, "44" + digits[1:]]
+    out = [v for v in dict.fromkeys(order) if v and fits(v, f)]
+    return out
+
+
+def postcode_candidates(pc: str, f: dict, error_words: str = "") -> list[str]:
+    tight = pc.replace(" ", "")
+    order = [tight, pc] if (re.search(r"[A-Z]{1,2}\d", f.get("ph") or "") and " " not in (f.get("ph") or "")) \
+        else [pc, tight]
+    return [v for v in dict.fromkeys(order) if fits(v, f)]
+
+
+def url_candidates(f: dict) -> list[str]:
+    order = ["https://constfix.co.uk", "https://www.constfix.co.uk", "constfix.co.uk", "www.constfix.co.uk"]
+    if (f.get("type") or "") != "url" and not re.search(r"https?://", f.get("ph") or ""):
+        order = order[2:] + order[:2]
+    return [v for v in order if fits(v, f)]
+
+
+def date_candidates(day, f: dict) -> list[str]:
+    """The next working day in the format the box shows (placeholder 'dd/mm/yyyy', 'yyyy-mm-dd', 'mm/dd/yyyy')."""
+    ph = (f.get("ph") or "").lower()
+    uk, iso, us = day.strftime("%d/%m/%Y"), day.isoformat(), day.strftime("%m/%d/%Y")
+    if re.search(r"y{4}-m{2}-d{2}", ph):
+        order = [iso, uk]
+    elif re.search(r"m{2}/d{2}", ph):
+        order = [us, uk, iso]
+    elif re.search(r"d{2}-m{2}-y{2,4}", ph):
+        order = [day.strftime("%d-%m-%Y"), uk, iso]
+    elif (f.get("type") or "") == "date":
+        order = [iso]
+    else:
+        order = [uk, day.strftime("%d/%m/%y"), iso]
+    return [v for v in dict.fromkeys(order) if fits(v, f)]
+
+
+def number_candidates(n: str, f: dict) -> list[str]:
+    return [v for v in dict.fromkeys([n, re.sub(r"\D", "", n) or "1", "1"]) if fits(v, f)]
+
+
+# ---------------------------------------------------------------- the site's field-level errors
+ERR_CLS = (r"(?:^|\s)(?:error|errors|invalid|is-invalid|not-valid|wpcf7-not-valid|has-error|input-error|field-error|"
+           r"parsley-error|gfield_error|wpforms-error|nf-error|ff-el-is-error|elementor-error|form-invalid|"
+           r"user-invalid|validation-error|text-danger)(?:\s|$)")
+FIELD_ERRORS_JS = r"""
+([formIndex, errCls]) => {
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const ERR = new RegExp(errCls, 'i');
+  const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const txt = el => ((el && el.innerText) || '').replace(/\s+/g, ' ').trim();
+  const cls = el => (el && typeof el.className === 'string') ? el.className : '';
+  const isCtl = el => /^(INPUT|SELECT|TEXTAREA|BUTTON|OPTION|LABEL)$/.test(el.tagName) && !ERR.test(cls(el));
+  const errText = el => {           // a short visible text element that is an error message, not a label / control
+    if (!el || !vis(el) || isCtl(el)) return '';
+    const t = txt(el); if (!t || t.length > 160) return '';
+    return (ERR.test(cls(el)) || el.getAttribute('role') === 'alert' || /\berror\b|invalid|not-valid|tip/i.test(el.id || '')) ? t : '';
+  };
+  const out = [];
+  for (const el of f.querySelectorAll('input, select, textarea')) {
+    if (/^(hidden|submit|button|image|reset)$/i.test(el.type || '')) continue;
+    if (!vis(el) && !/^(checkbox|radio)$/i.test(el.type || '')) continue;
+    const words = [];
+    // jQuery Validate / similar: <label class="error" for="id">
+    if (el.id) for (const l of document.querySelectorAll('label[for="' + CSS.escape(el.id) + '"]'))
+      if (ERR.test(cls(l)) && vis(l) && txt(l)) words.push(txt(l));
+    // aria-describedby / aria-errormessage targets
+    for (const a of ['aria-describedby', 'aria-errormessage'])
+      for (const id of (el.getAttribute(a) || '').split(/\s+/).filter(Boolean)) {
+        const t = errText(document.getElementById(id)); if (t) words.push(t); }
+    // the next few siblings and the box's own small wrapper
+    let s = el.nextElementSibling;
+    for (let k = 0; s && k < 4; k++, s = s.nextElementSibling) { const t = errText(s); if (t) { words.push(t); break; }
+      for (const c of s.querySelectorAll ? s.querySelectorAll('*') : []) { const t2 = errText(c); if (t2) { words.push(t2); break; } } }
+    let w = el.parentElement;
+    for (let k = 0; w && w !== f && k < 3 && !words.length; k++, w = w.parentElement) {
+      if (w.querySelectorAll('input, select, textarea').length > 3) break;
+      for (const c of w.querySelectorAll('*')) { if (c === el) continue; const t = errText(c); if (t) { words.push(t); break; } } }
+    const flagged = el.getAttribute('aria-invalid') === 'true' || ERR.test(cls(el)) ||
+                    (el.willValidate && el.validity && !el.validity.valid && (el.value || '') !== '');
+    if (!words.length && el.willValidate && el.validity && !el.validity.valid && (el.value || '') !== '' && el.validationMessage)
+      words.push(el.validationMessage);
+    if (!words.length && !flagged) continue;
+    const lab = ((el.labels && el.labels[0] && txt(el.labels[0])) || el.getAttribute('aria-label') || el.placeholder ||
+                 el.name || el.type || '').replace(/\*/g, '').trim().slice(0, 40);
+    out.push({i: el.getAttribute('data-lb'), label: lab, type: (el.type || el.tagName).toLowerCase(),
+              value: (el.value || '').slice(0, 60), words: Array.from(new Set(words)).join(' / ').slice(0, 160),
+              flagged});
+  }
+  return out.slice(0, 10);
+}
+"""
+
+
+def field_errors(page, form: dict) -> list[dict]:
+    """Boxes in our form the site flags right now, with the site's own words. [] when none / unreadable."""
+    try:
+        return page.frames[form["frame"]].evaluate(FIELD_ERRORS_JS, [form["index"], ERR_CLS]) or []
+    except Exception:
+        return []
+
+
+def say(errs: list[dict]) -> str:
+    """'the site said: Please enter a valid number (Phone)' - the site's exact words, box by box."""
+    parts = []
+    for e in errs[:3]:
+        lab = e.get("label") or e.get("type") or "a box"
+        parts.append(f"{e['words']} ({lab})" if e.get("words") else f"{lab} flagged")
+    return "the site said: " + "; ".join(parts) if parts else ""
+
+
+def kind_of(err: dict, roles: dict) -> str | None:
+    """What a flagged box holds: our plan's role for it, else guessed from its label / words."""
+    r = roles.get(str(err.get("i")))
+    if r:
+        return r
+    s = f"{err.get('label', '')} {err.get('words', '')}".lower()
+    for k, rx in (("phone", r"phone|tel|mobile|contact\s*(?:no|number)"), ("postcode", r"post\s*code|postal|zip"),
+                  ("email", r"e-?mail"), ("website", r"website|url|web\s*address"), ("date", r"date|dd/mm")):
+        if re.search(rx, s):
+            return k
+    return None
+
+
+def _set(page, form: dict, i, value: str) -> bool:
+    try:
+        loc = page.frames[form["frame"]].locator(f'[data-lb="{i}"]')
+        loc.fill(value)
+        loc.evaluate("e => { for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true}));"
+                     " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); e.dispatchEvent(new FocusEvent('blur')); }")
+        return True
+    except Exception:
+        return False
+
+
+def candidates_for(kind: str, f: dict, st: dict, words: str = "") -> list[str]:
+    """Every honest value for a box of this kind, best format first (our own details only)."""
+    from datetime import date as _d
+    from . import answers as A
+    if kind == "phone":
+        return phone_candidates(st.get("phone") or "", f, words)
+    if kind == "postcode":
+        return postcode_candidates(A.office()["postcode"], f, words)
+    if kind == "website":
+        return url_candidates(f)
+    if kind == "date":
+        return date_candidates(A.next_working_day(_d.today()), f)
+    if kind in ("count", "number", "budget", "house_number"):
+        return number_candidates(str(f.get("value") or "1"), f)
+    return []
+
+
+def refit(page, form: dict, st: dict, errs: list[dict]) -> list[str]:
+    """Put each flagged box we filled in its next format that its rules allow. -> what changed ('phone as 0203...')."""
+    info, roles = st.get("field_info") or {}, st.get("roles") or {}
+    tried = st.setdefault("fmt_tried", {})
+    done = []
+    for e in errs:
+        i = str(e.get("i"))
+        kind = kind_of(e, roles)
+        if not kind or i == "None":
+            continue
+        f = info.get(i) or {"type": e.get("type")}
+        seen = tried.setdefault(i, [])
+        if e.get("value") and e["value"] not in seen:
+            seen.append(e["value"])
+        for v in candidates_for(kind, f, st, e.get("words") or ""):
+            if v in seen:
+                continue
+            seen.append(v)
+            if _set(page, form, i, v):
+                done.append(f"{kind} as {v}")
+                break
+    return done

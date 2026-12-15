@@ -130,6 +130,10 @@ RESIDENT = re.compile(
     r"report\s+(?:a|an)\s+(?:repair|fault|problem|issue|defect|maintenance)|repairs?\s+request|maintenance\s+request|"
     r"request\s+a\s+repair|repairs?\s+reporting|tenant\s+(?:portal|login|repair)|resident\s+(?:portal|login|repair)|fixflo|"
     r"dwellant", re.I)
+# the residents' version of a contact page named in its address (INV1, live 15 Dec: westbridgeblockmanagement.co.uk
+# /contact?type=resident - 'Report an issue with your building', logged by them as resident report #9)
+RESIDENT_QUERY = re.compile(r"(?:^|&)[\w-]*=(?:residents?|tenants?|repairs?|maintenance|report[\w-]*issue|leaseholders?)(?:&|$)",
+                            re.I)
 # a REQUIRED box like these means a residents' repair form (a property address alone does not: Ray, 15 Dec - our office
 # address goes there)
 RESIDENT_FIELD = re.compile(r"\b(?:flat|apartment)\s*(?:no\.?|number|#)|tenancy|your\s+landlord|tenant\s+(?:name|ref)",
@@ -376,36 +380,21 @@ def _never(key: str) -> str | None:
     return A.forbidden(key)
 
 
+def _box_group(f: dict) -> str:
+    """Tick boxes of one question: the same name (CF7 'x[]', Gravity 'input_5.1' / 'input_5.2'), or the same
+    question label when a builder names each box differently."""
+    g = (f.get("group") or "").strip()
+    if g and len(g) <= 200:
+        return "g:" + g
+    return "n:" + re.sub(r"(?:\.\d+|\[\d*\]|_\d+)$", "", f.get("name") or "")
+
+
 def phone_value(identity: dict, f: dict) -> str | None:
-    """Our phone number in the format this box wants (placeholder, pattern, min/max length), or None."""
-    uk = identity.get("form_phone", "")
-    digits = re.sub(r"\D", "", uk)
-    if not digits:
-        return None
-    intl, intl_d = "+44 " + uk.lstrip("0"), "+44" + digits[1:]
-    ph = (f.get("ph") or "").strip()
-    if f.get("type") == "number":
-        order = [digits[1:] if digits.startswith("0") else digits, digits]   # number boxes drop a leading 0 anyway
-    elif ph.startswith("+") or "+44" in ph:
-        order = [intl, intl_d, uk, digits]
-    elif re.fullmatch(r"\d{9,}", ph):
-        order = [digits, intl_d, uk, intl]
-    else:
-        order = [uk, digits, intl, intl_d, "44" + digits[1:]]
-    pat = f.get("pattern") or ""
-    try:
-        rx = re.compile(f"(?:{pat})") if pat else None
-    except re.error:
-        rx = None                                    # a JS-only pattern: let the browser's own check decide
-    for v in order:
-        if f.get("maxlen") and len(v) > f["maxlen"]:
-            continue
-        if f.get("minlen") and len(v) < f["minlen"]:
-            continue
-        if rx and not rx.fullmatch(v):
-            continue
-        return v
-    return None
+    """Our phone number in the format this box wants: placeholder, pattern, min/max length, number type, and the
+    validator's own hints (jQuery Validate 'number' / 'digits', intl-tel-input...) - fieldfmt.phone_candidates."""
+    from . import fieldfmt as F
+    c = F.phone_candidates(identity.get("form_phone", ""), f)
+    return c[0] if c else None
 
 
 def consents_on(ctx) -> bool:
@@ -461,10 +450,12 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         form.get("action") or ""))))
     boxes: dict[str, list[dict]] = {}
     for f in form["fields"]:
-        if f["type"] == "checkbox" and f["name"] and f["vis"] and not is_honeypot(f):
-            boxes.setdefault(f["name"], []).append(f)
-    # a group of plain choices (no privacy / consent / marketing box among them) answered like a radio group
+        if f["type"] == "checkbox" and (f["name"] or f.get("group")) and f["vis"] and not is_honeypot(f):
+            boxes.setdefault(_box_group(f), []).append(f)
+    # a group of plain choices (no privacy / consent / marketing box among them) answered like a radio group - a
+    # QUESTION, not a consent tick (INV1, live 15 Dec lordscover: Yes / No tick boxes under one required question)
     choice_groups = {n: g for n, g in boxes.items() if len(g) >= 2 and all(tick_kind(x["label"]) == "other" for x in g)}
+    in_group = {x["i"] for g in choice_groups.values() for x in g}
 
     def block(label: str, cat: str) -> None:
         unfillable.append(label)
@@ -502,7 +493,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         if QUIZ.search(key):
             captcha.append("field:" + label[:60])
             continue
-        if t == "checkbox" and f["name"] in choice_groups:
+        if t == "checkbox" and f["i"] in in_group:
             continue                                   # answered with its group below
         if t == "checkbox":
             role = tick_kind(key)
@@ -681,9 +672,10 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                 plan.append({"i": int(pick), "frame": form["frame"], "act": "radio", "label": glabel,
                              **({"auto": auto} if auto else {})})
         fields_out.append({"label": glabel, "type": "radio", "role": kind or "choice", "required": req})
-    for name, group in choice_groups.items():
+    for gkey, group in choice_groups.items():
+        name = group[0]["name"] or gkey
         glabel = (group[0].get("group") or "")[:80] or name
-        req = any(g["req"] for g in group)
+        req = any(g["req"] for g in group) or "*" in (group[0].get("group") or "")[:120]
         if req:
             key = (glabel + " " + name).lower()
             opts = [{"v": str(g["i"]), "t": g["label"]} for g in group]
@@ -700,11 +692,13 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         fields_out.append({"label": glabel, "type": "checkboxes", "role": "choice", "required": req})
     meta = " ".join((form["text"], form["heading"], form["id"], form["cls"], form["action"]))
     path = re.sub(r"[-_/]+", " ", urlparse(info["url"]).path)
+    query = urlparse(info["url"]).query
     notes = {
         "has_form": True, "form_url": no_cache_bust(info["url"]), "captcha": bool(captcha), "captcha_signals": captcha[:6],
         "tickbox": bool(tickbox_label), "tickbox_label": tickbox_label[:120], "marketing_optins": marketing,
         "no_solicitation": no_solicitation(info["text"]) or no_solicitation(form["text"]),
-        "resident_repair_form": bool(RESIDENT.search(meta) or RESIDENT.search(path) or resident_field),
+        "resident_repair_form": bool(RESIDENT.search(meta) or RESIDENT.search(path) or resident_field
+                                     or RESIDENT_QUERY.search(query)),
         "careers": bool(CAREERS.search(form["heading"] + " " + form["text"][:500] + " " + path + " " + info["title"])),
         "unfillable_required": sorted(set(unfillable))[:10], "blockers": sorted(set(blockers)), "fields": fields_out,
         "choice_last_resort": last_resort[:4], "multi_step": bool(form.get("next_vis")),

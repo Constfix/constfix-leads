@@ -1,0 +1,9 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<form action="/submit" method="post">
+  <p><label for="n">Name*</label><input id="n" name="name" required></p>
+  <p><label for="e">Email*</label><input id="e" type="email" name="email" required></p>
+  <p><label for="pc">Postcode*</label><input id="pc" name="postcode" required pattern="[A-Z0-9]{5,7}"
+     placeholder="SW1A1AA"></p>
+  <p><label for="m">Message*</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+</form></body></html>
