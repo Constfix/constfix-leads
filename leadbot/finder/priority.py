@@ -12,7 +12,7 @@ A homepage that already loads a CAPTCHA goes to the back.
 """
 from __future__ import annotations
 
-SOURCE_BASE = {"forms_used": 0.9, "osm": 0.45, "directory": 0.4, "companies_house": 0.35, "brave": 0.3,
+SOURCE_BASE = {"forms_used": 0.9, "osm": 0.45, "directory": 0.4, "ch_bulk": 0.35, "companies_house": 0.35, "brave": 0.3,
                "places": 0.3, "tender": 0.2, "seed_prospects": 0.5}
 FORM_PLUGINS = ("cf7", "wpforms", "gravity", "elementor_form")
 

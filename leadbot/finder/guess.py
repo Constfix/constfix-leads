@@ -39,56 +39,93 @@ GENERIC = {"property", "properties", "management", "managing", "estates", "estat
            "group", "company", "holdings", "the", "of", "co"}
 
 # ---------------------------------------------------------------- relevance (no network)
-# Other trades and competitors: never our buyers (or our competitors).
-OTHER_TRADE = re.compile(
-    r"(?i)\b(clean(?:ing|ers?)?|catering|caterers|security|guarding|guards?|recruit\w*|staffing|personnel|"
-    r"care (?:home|services|agency)|homecare|home care|nursing|plumb\w*|heating|gas|electric\w*|roof\w*|"
+# Trades that are never buyers (or are our competitors), even under a finder SIC code.
+HARD_TRADE = re.compile(
+    r"(?i)\b(clean(?:ing|ers?)?|janitorial|catering|caterers|security|guarding|guards?|recruit\w*|staffing|"
+    r"personnel|care (?:home|services|agency)|homecare|home care|nursing|plumb\w*|heating|gas|roof\w*|"
     r"decorat\w*|paint\w*|glaz\w*|scaffold\w*|landscap\w*|garden(?:ing|ers)|tree surgeons?|removals?|waste|"
-    r"skip hire|pest|maintenance|repairs?|handyman|refurb\w*|renovat\w*|builders?|building contractors?|"
-    r"construction|contracts|contractors?|\w*build(?:ers?|ing)?(?! management)|joinery|carpentry|plastering|flooring|kitchens?|bathrooms?|"
-    r"windows|doors|locksmiths?|drainage|installations?|engineering|interiors|design|architects?|"
-    r"it (?:services|solutions|support)|software|digital|media|marketing|travel|logistics|transport|haulage|cars?|motors?|food|restaurant|"
-    r"cafe|hair|beauty|fitness|dental|pharmacy|printing|prints|dog|pets?|walking|tutoring|education|"
-    r"industria|trading|import|export|textiles?|fashion|clothing|jewell\w*|energy|solar)\b")
+    r"skip hire|pest|handyman|refurb\w*|renovat\w*|builders?|building contractors?|building services|"
+    r"construction|contracts|contractors?|contracting|\w*build(?:ers?|ing)?(?! management| consultan| survey)|"
+    r"joinery|carpentry|plastering|flooring|kitchens?|bathrooms?|windows|doors|locksmiths?|"
+    r"software|digital|media|marketing|travel|logistics|transport|haulage|cars?|motors?|foods?|restaurants?|"
+    r"cafe|hair|beauty|fitness|dental|pharmacy|printing|prints?|dog|pets?|walking|tutoring|education|"
+    r"industria|trading|import|export|textiles?|fashion|clothing|jewell\w*|energy|solar|power|"
+    r"tech|technology|technologies|telecom\w*|networks?|it(?=\s*$| (?:services|solutions|support|consult))|"
+    r"computers?|games?|music|film|events?|"
+    r"wellness|therapy|clinic|medical|vets?|farm\w*|agri\w*|investment|investments|wealth|"
+    r"accountan\w*|bookkeep\w*|tax|legal|law|solicitors?|insurance brokers?)\b")
+# Other trades that are fine when a finder/event SIC's own words are in the name (e.g. 'electrical testing',
+# 'drainage CCTV survey', 'fire engineering').
+SOFT_TRADE = re.compile(r"(?i)\b(electric\w*|drainage|installations?|engineering|maintenance|repairs?|interiors|"
+                        r"design|architects?)\b")
 # Landlord / investment vehicles and one-building companies: no website, not a managing agent.
 SPV_ALWAYS = re.compile(
-    r"(?i)^\d|\b(holdings?|nominees?|freeholds?|rtm|residents?|right to manage|tenants?|leaseholders?|"
-    r"no\.? ?\d+|\(management\)|management company|maintenance company|commonhold)\b")
+    r"(?i)^\d|\bno\.? ?\d|\(\d|\b(holdings?|nominees?|freeholds?|rtm|residents?|right to manage|tenants?|"
+    r"leaseholders?|spv|\(management\)|management company|maintenance company|commonhold)\b")
 SPV_UNLESS_AGENT = re.compile(
-    r"(?i)\b(investments?|investors?|invest|developments?|developers?|capital|ventures?|assets?|portfolio|"
-    r"finance|funding|equity|trust(?:ees)?|land|horizon)\b")
+    r"(?i)\b(investors?|invest|developments?|developers?|capital|ventures?|assets?|portfolio|"
+    r"finance|funding|equity|trust(?:ees)?|land|horizon|enterprises?)\b")
 # A building/street name in front of 'management': a residents' management company.
 BUILDING = re.compile(
     r"(?i)\b(court|house|lodge|gardens|mews|place|road|street|avenue|close|crescent|terrace|square|wharf|"
     r"quay|mansions|apartments|flats|villas|heights|towers?|buildings|grove|walk|row|hall|manor|yard|"
-    r"rise|green|parade|works|studios|point|reach|view|cottages)\b.*\b(management|managing|maintenance)\b")
+    r"rise|green|parade|works|studios|point|reach|view|cottages)\b.*\b(management|managing|maintenance|"
+    r"residents|freehold|rtm)\b")
 AGENT_WORDS = re.compile(
-    r"(?i)\b(block management|property management|building management|managing agents?|estate agents?|letting agents?|lettings?|"
-    r"estates|property services|leasehold|residential management|surveyors|"
-    r"chartered surveyors|& co|and co|partners|realty|housing)\b")
-OPERATOR_WORDS = re.compile(
-    r"(?i)\b(lettings?|living|stays?|serviced|apartments|accommodation|rooms|hmo|student|residential|homes|"
-    r"housing|rentals?|property management|co-?living|lodgings?)\b")
+    r"(?i)\b(block management|property management|building management|estate management|managing agents?|"
+    r"estate agents?|letting agents?|lettings?|lets|estates|property services|leasehold|residential management|"
+    r"surveyors|chartered surveyors|& co|and co|partners|realty|housing)\b")
+# 'Consulting' is only a buyer when it is about property, building safety or surveying.
+CONSULTING = re.compile(r"(?i)\b(consult\w*|advisory|advisers?|advisors?)\b")
+CONSULTING_OK = re.compile(r"(?i)\b(property|estates?|block|leasehold|survey\w*|fire|safety|risk|compliance|"
+                           r"building|asbestos|damp|housing|lettings?|management)\b")
+# Per SIC code: the name must say it (docs/LEAD_STRATEGY.md section 4, agent 6).
+REQUIRE_NAME = {
+    "68310": r"letting|lettings|lets\b|property management|block|estate management|residential|managing",
+    "74909": r"fire|safety|risk|compliance|h ?& ?s\b|health and safety|asbestos|damp|survey",
+    "71200": r"fire|safety|asbestos|eicr|electrical testing|inspection|damp|leak|drain|survey",
+    "71129": r"survey|building consultan",
+    "66210": r"loss|adjust|assess|claims",
+    "55900": r"serviced|apartment|aparthotel|student|co-?living|living\b",
+    "68209": r"serviced|apartment|co-?living|hmo|student|lettings|living\b",
+}
+OPERATOR_WORDS = re.compile(r"(?i)\b(" + REQUIRE_NAME["68209"] + r"|stays?|accommodation|rooms|rentals?)")
+PROPERTIES_NEEDS = re.compile(r"(?i)\b(letting|lettings|management|managing|estates?)\b")
 
 
 def relevance(name: str, code: str | None = None) -> tuple[int, str]:
-    """(score, reason). score 0 = skip (reason says why). Higher = more likely a buyer with a website."""
+    """(score, reason). score 0 = skip (reason says why). 3 = name says what we look for, 1 = plain name."""
     n = " ".join(LEGAL.sub(" ", name or "").split())
     if not n or len(n) < 3:
         return 0, "no name"
-    if OTHER_TRADE.search(n):
+    need = REQUIRE_NAME.get(code or "")
+    named = bool(need and re.search(r"(?i)\b(?:" + need + ")", n))
+    if need and not named:
+        return 0, f"SIC {code}: name doesn't say what we look for"
+    if HARD_TRADE.search(n) or (SOFT_TRADE.search(n) and not named):
         return 0, "other trade / competitor"
-    agent = bool(AGENT_WORDS.search(n))
+    if CONSULTING.search(n) and not CONSULTING_OK.search(n):
+        return 0, "consultancy outside property"
+    agent = bool(AGENT_WORDS.search(n)) or named
     if SPV_ALWAYS.search(n) or BUILDING.search(n) or (SPV_UNLESS_AGENT.search(n) and not agent):
         return 0, "landlord vehicle or residents' company"
-    if re.search(r"(?i)\bproperties\b", n) and not agent:
+    if re.search(r"(?i)\bproperties\b", n) and not PROPERTIES_NEEDS.search(n):
         return 0, "'... properties' landlord vehicle"
-    if code == "68209" and not OPERATOR_WORDS.search(n):
-        return 0, "letting own property: not an operator name"
     toks = [t for t in name_tokens(n) if t != "and"]
     if not [t for t in toks if t not in GENERIC]:
         return 0, "only generic words"
     return (3 if agent else 1), "ok"
+
+
+def needs_proof(name: str) -> bool:
+    """A short or plain name (MILLIGAN LIMITED, MANRIN LIMITED, J SMITH LTD) is shared by many firms, so a site
+    showing it proves nothing: then only the company number or the registered postcode on the site counts."""
+    n = " ".join(LEGAL.sub(" ", name or "").split())
+    toks = [t for t in name_tokens(n) if t not in ("and", "the")]
+    distinct = [t for t in toks if t not in GENERIC and len(t) >= 3]
+    if AGENT_WORDS.search(n) and len(toks) >= 2 and distinct:
+        return False
+    return not (len(toks) >= 3 and len(distinct) >= 2)
 
 
 # ---------------------------------------------------------------- candidates
@@ -184,7 +221,11 @@ def _text(html: str) -> str:
     return " ".join(re.sub(r"<[^>]+>", " ", html).split())
 
 
-def names_firm(html: str, name: str, company_no: str | None, postcode: str | None, domain: str = "") -> bool:
+def names_firm(html: str, name: str, company_no: str | None, postcode: str | None, domain: str = "",
+               strict: bool | None = None) -> bool:
+    """Does this page belong to this firm? strict (default: needs_proof(name)): only company number / postcode."""
+    if strict is None:
+        strict = needs_proof(name)
     text = _text(html).lower()
     if domain:                                          # the domain itself doesn't prove anything
         for d in {domain, domain.removeprefix("www.")}:
@@ -199,17 +240,20 @@ def names_firm(html: str, name: str, company_no: str | None, postcode: str | Non
     words = re.sub(r"[^a-z0-9 ]", " ", text.replace("&", " and "))
     words = " " + " ".join(words.split()) + " "
     clean = " ".join(re.sub(r"[^a-z0-9 ]", " ", LEGAL.sub(" ", name).lower().replace("&", " and ")).split())
-    if len(clean) >= 6 and f" {clean} " in words:
-        return True
     distinct = [t for t in name_tokens(clean) if t not in GENERIC]
-    if postcode and distinct and postcode.lower().replace(" ", "") in text.replace(" ", ""):
-        return all(f" {t} " in words for t in distinct)
-    return False
+    if postcode and distinct and re.sub(r"\s", "", postcode.lower()) in re.sub(r"\s", "", text):
+        return any(f" {t} " in words for t in distinct) if strict else all(f" {t} " in words for t in distinct)
+    if strict:
+        return False
+    return len(clean) >= 6 and f" {clean} " in words
 
 
 # ---------------------------------------------------------------- lookups
 CAPTCHA_HINT = re.compile(r"(?i)recaptcha|hcaptcha|cf-turnstile|challenges\.cloudflare\.com/turnstile|"
                           r"friendly-?captcha|mtcaptcha|g-recaptcha")
+# Estate-agency platforms (docs/LEAD_STRATEGY.md): portal-built sites, forms often CAPTCHA'd or portal-only.
+AGENT_PLATFORM = re.compile(r"(?i)reapit|homeflow|starberry|expertagent|vebra|alto\.|spectre|agentaccount|"
+                            r"rezi\b|rezi\.|propertyfile|jupix|dezrez|street\.co\.uk/|agentos")
 FORM_HINTS = {"wordpress": re.compile(r"(?i)/wp-content/|/wp-includes/"),
               "cf7": re.compile(r"(?i)wpcf7|contact-form-7"),
               "wpforms": re.compile(r"(?i)wpforms"),
@@ -223,6 +267,8 @@ def site_hints(html: str) -> dict:
     h = {k: True for k, rx in FORM_HINTS.items() if rx.search(html or "")}
     if CAPTCHA_HINT.search(html or ""):
         h["captcha"] = True
+    if AGENT_PLATFORM.search(html or ""):
+        h["agent_platform"] = True
     return h
 
 

@@ -17,7 +17,9 @@ import httpx
 from . import keywords
 from .store import Store, homepage, site_blocked
 
-OVERPASS = "https://overpass-api.de/api/interpreter"
+# Public Overpass servers, tried in turn (the main one refuses busy clients with 429/504; mirrors share the load).
+OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+            "https://overpass.private.coffee/api/interpreter"]
 CACHE_DAYS = 30
 # Tiles over London and the commuter belt (south, west, north, east), 0.2 deg lat x 0.3 deg lon.
 SOUTH, NORTH, WEST, EAST = 51.15, 51.85, -0.95, 0.55
@@ -45,9 +47,16 @@ def query(bbox: tuple[float, float, float, float]) -> str:
 
 
 def _cache(ctx, tile: str) -> Path:
-    d = Path(ctx.settings.data_dir) / "osm"
-    d.mkdir(parents=True, exist_ok=True)
-    return d / (tile.replace(":", "_").replace(",", "_") + ".json")
+    name = tile.replace(":", "_").replace(",", "_") + ".json"
+    for d in (Path(ctx.settings.data_dir) / "osm", Path(ctx.fetcher.cache_dir) / "osm"):
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            probe = d / ".w"
+            probe.write_text("1")
+            return d / name
+        except OSError:
+            continue
+    raise OSError("no writable folder for the OpenStreetMap cache")
 
 
 def _fetch(ctx, store: Store, tile: str, bbox) -> list[dict] | None:
@@ -56,18 +65,33 @@ def _fetch(ctx, store: Store, tile: str, bbox) -> list[dict] | None:
         return json.loads(cp.read_text())
     if store.halt or not store.take("osm_queries"):
         return None
+    from ..http import USER_AGENT
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json",
+               "Content-Type": "application/x-www-form-urlencoded"}
+    r = None
+    for url in OVERPASS:
+        try:
+            r = ctx.fetcher.client.post(url, data={"data": query(bbox)}, headers=headers,
+                                        timeout=httpx.Timeout(120.0, connect=15.0))
+        except httpx.HTTPError as e:
+            ctx.db.log_event("source_error", source="osm", data={"endpoint": url, "error": type(e).__name__,
+                                                                 "msg": str(e)[:200]})
+            r = None
+            continue
+        if r.status_code == 200 and "json" in r.headers.get("content-type", "json"):
+            break
+        ctx.db.log_event("source_error", source="osm", data={"endpoint": url, "status": r.status_code,
+                                                             "body": r.text[:200]})
+        r = None
+    if r is None:
+        store.dead.add("osm_queries")              # every server refused or failed: try again next run
+        return None
     try:
-        r = ctx.fetcher.client.post(OVERPASS, data={"data": query(bbox)}, timeout=httpx.Timeout(120.0))
-    except httpx.HTTPError as e:
-        store.dead.add("osm_queries")
-        ctx.db.log_event("source_error", source="osm", data={"error": type(e).__name__})
+        data = r.json()
+    except ValueError:
+        ctx.db.log_event("source_error", source="osm", data={"error": "not JSON", "body": r.text[:200]})
         return None
-    if r.status_code != 200:
-        if r.status_code in (429, 503, 504):
-            store.dead.add("osm_queries")          # busy: try again next run
-        ctx.db.log_event("source_error", source="osm", data={"status": r.status_code})
-        return None
-    els = [e for e in (r.json().get("elements") or []) if (e.get("tags") or {}).get("name")]
+    els = [e for e in (data.get("elements") or []) if (e.get("tags") or {}).get("name")]
     els.sort(key=lambda e: (e.get("type", ""), e.get("id", 0)))
     cp.write_text(json.dumps(els))
     return els
