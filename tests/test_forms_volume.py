@@ -118,18 +118,26 @@ def test_rotation_firm_permanent_skip_keeps_email_channel(fctx, site, browser):
     assert S.rotation_due(fctx, 5) == []
 
 
-def test_pacing_fits_250_in_the_window(fctx, monkeypatch):
+def test_pacing_fits_the_daily_target_in_the_forms_window(fctx, monkeypatch):
+    """Ray 15 Dec 17:35/17:40: 500 forms a day, sent 24/7 - one lane at min_seconds_between fits it in the window."""
+    from leadbot.forms.submit import forms_window
     fctx.settings.dry_run = False
     gap = float(fctx.limits.get("forms", "min_seconds_between"))
-    window = 9.5 * 3600
+    target = int(fctx.limits.get("forms", "start_per_day"))
+    win = forms_window(fctx)
+    hm = lambda s: int(s[:2]) * 60 + int(s[3:5])          # noqa: E731
+    window = (hm(win["end"]) - hm(win["start"])) * 60
     per_form = 25                                         # load + fill + submit, mostly overlapped with the wait
-    assert 250 * (gap * 1.2 + 5) < window                 # average interval ~ gap*1.2 (+ a few s for submit)
-    assert 250 * max(gap * 1.4, per_form) < window * 1.2  # even with full jitter it's within ~an hour of the window
-    monkeypatch.setattr(S, "forms_cap_today", lambda c: 250)
+    assert target * (gap * 1.2 + 5) < window              # average interval ~ gap*1.2 (+ a few s for submit)
+    assert target * max(gap * 1.4, per_form) < window     # even with full jitter it fits
+    monkeypatch.setattr(S, "forms_cap_today", lambda c: target)
     monkeypatch.setattr(S, "done_today", lambda c: 0)
-    assert S._jitter(fctx, gap) == 0.4                    # 10:00, 250 to go: 27,000 s / 250 = 108 s each: on time
-    fctx.now = lambda: datetime(2026, 12, 15, 15, 0, tzinfo=UK)
-    assert S._jitter(fctx, gap) == 0.05                   # behind: 9,000 s / 250 -> no extra jitter (never < gap)
+    start = datetime(2026, 12, 15, 0, 0, tzinfo=UK) + timedelta(minutes=hm(win["start"]) + 30)
+    fctx.now = lambda: start
+    assert S._jitter(fctx, gap) == 0.4                    # early, all to go: plenty of time each
+    late = datetime(2026, 12, 15, 0, 0, tzinfo=UK) + timedelta(minutes=hm(win["end"]) - 120)
+    fctx.now = lambda: late
+    assert S._jitter(fctx, gap) == 0.05                   # behind: no extra jitter (never < gap)
 
 
 def test_dry_run_never_reloads_a_firm_the_same_day(fctx, site, browser):

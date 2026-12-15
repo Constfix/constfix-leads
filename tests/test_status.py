@@ -5,6 +5,9 @@ from leadbot.report import _blocking_fields, ch_bulk_line, daily_report, forms_t
 from tests.test_controls import bot
 from tests.test_core_runtime import msg
 from tests.test_report import NOW, firm, seed
+from leadbot.config import ROOT as _ROOT
+from leadbot.limits import Limits as _Limits
+FORMS_CAP = int(_Limits(_ROOT / "config" / "limits.yaml").get("forms", "start_per_day"))  # Ray 15 Dec: 500 a day
 
 
 def ev(ctx, typ, data, ts="2026-12-16 15:00:00"):
@@ -60,7 +63,7 @@ def test_status_shows_mode_tickbox_cap_rate_supply_and_sources(ctx):
     lines = s.splitlines()
     assert lines[0] == "⚙️ Running · 🧪 DRY RUN: nothing really sent · forms on"
     assert "Privacy tick-boxes: YES: privacy-consent boxes only, never marketing" in s
-    assert "Forms cap today: 250 · done so far: 0" in s and "Checking: 2.0 firms a minute (last 15 min)" in s
+    assert f"Forms cap today: {FORMS_CAP} · done so far: 0" in s and "Checking: 2.0 firms a minute (last 15 min)" in s
     assert "Form-ready firms waiting: 3 new + about 0 rotation due" in s
     assert "CH bulk file: not loaded yet" in s
     src_line = next(l for l in lines if l.startswith("Sources on: "))

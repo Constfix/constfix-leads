@@ -130,19 +130,26 @@ def test_first_live_day_replay(live, monkeypatch):
 
     ids = seed(db)
     assert ids["ray_sent_rows"] == 850
+    from leadbot.forms.caps import forms_cap_today
+    from leadbot.forms.submit import forms_window, pick_firms
     submits = stub_forms_lane(ctx, monkeypatch, captcha_ids=frozenset(ids["captcha"]))
-    end = DAY.replace(hour=17, minute=30)
+    end = DAY.replace(hour=17, minute=30)                                  # email: send_window (Mon-Fri 08:00-17:30)
+    fwin = forms_window(ctx)                                               # forms: their own window (24/7 since 15 Dec)
+    f_start = DAY.replace(hour=0, minute=0) + timedelta(hours=int(fwin["start"][:2]), minutes=int(fwin["start"][3:]))
+    f_end = DAY.replace(hour=0, minute=0) + timedelta(hours=int(fwin["end"][:2]), minutes=int(fwin["end"][3:]))
+    cap = forms_cap_today(ctx)
 
-    # ---- forms lane (its own thread in production): 08:00-17:30, once a minute, max 10 a run
-    SIM["now"] = DAY.replace(hour=8)
+    # ---- forms lane (its own thread in production): the whole forms window, once a minute, max 10 a run
+    SIM["now"] = f_start
     runs = 0
-    while SIM["now"] < end:
+    while SIM["now"] < f_end - timedelta(seconds=60):
         before = SIM["now"]
         submit_due_forms(ctx, 10, sleep=FakeTime.sleep)
         runs += 1
-        assert runs < 2000, "the forms lane is spinning"
+        assert runs < 24 * 60 + 10, "the forms lane is spinning"
         if SIM["now"] - before < timedelta(seconds=60):
             SIM["now"] = before + timedelta(seconds=60)
+    ran_out = not pick_firms(ctx, 1)                                       # nothing eligible left today
 
     # ---- main lane: spam check every 10 minutes from 07:30, cold email every 2 minutes in the window
     SIM["now"] = DAY.replace(hour=7, minute=30)
@@ -179,8 +186,8 @@ def test_first_live_day_replay(live, monkeypatch):
 
     form_firms = {f for _t, f in forms}
     email_firms = {f for _t, f, _m in emails}
-    assert len(forms) <= 250 and len(forms) == len(form_firms)            # cap, nobody twice
-    assert len(forms) == 250                                                # enough eligible firms to fill it
+    assert len(forms) <= cap and len(forms) == len(form_firms)            # cap, nobody twice
+    assert len(forms) == cap or ran_out, (len(forms), cap)                 # filled the cap or used every firm
     assert {f for _t, f in submits} == form_firms
     assert len(emails) <= 50 and all(m == CFG["sales"] for _t, _f, m in emails)
     assert emails and len(emails) <= max(caps_seen), (len(emails), max(caps_seen))
@@ -195,8 +202,10 @@ def test_first_live_day_replay(live, monkeypatch):
     assert not form_firms & ids["captcha"], "a CAPTCHA form was submitted"
     assert form_firms <= set(ids["form"]) | ids["used_not_reached"]
     assert email_firms <= set(ids["email"])
-    for t, *_ in forms + emails:
+    for t, *_ in emails:                                                    # email: Mon-Fri 08:00-17:30 only
         assert t.weekday() < 5 and "08:00" <= t.strftime("%H:%M") < "17:30", t
+    for t, *_ in forms:                                                     # forms: inside the forms window
+        assert t.weekday() in fwin["days"] and fwin["start"] <= t.strftime("%H:%M") < fwin["end"], t
     # ---- the rotation opens exactly 14 days after Ray's run: nothing on Mon 21 Dec, 8 Dec firms on Tue 22 Dec
     def forms_on(day, runs):
         n0 = len(submits)

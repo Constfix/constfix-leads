@@ -155,7 +155,7 @@ function timelineCard() {
   const y = H - H * L.need_per_hour / max;
   s += `<line x1="${pad}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--warn)" stroke-dasharray="4 3"/><text x="0" y="${y + 3}">${Math.round(L.need_per_hour)}</text></svg>`;
   const pace = L.ahead >= 0 ? `<span style="color:var(--good)">${L.ahead} ahead of pace</span>` : `<span style="color:var(--bad)">${-L.ahead} behind pace</span>`;
-  return card("Today hour by hour", s + `<div class="sub"><span style="color:var(--btn)">■</span> forms · <span style="color:var(--good)">■</span> emails · dashed line = ${L.need_per_hour}/hour needed for ${L.target} by 17:30</div>
+  return card("Today hour by hour", s + `<div class="sub"><span style="color:var(--btn)">■</span> forms · <span style="color:var(--good)">■</span> emails · dashed line = ${L.need_per_hour}/hour needed for ${L.target} by ${L.end || '17:30'}</div>
     <div style="margin-top:6px">${L.done} forms done, ${L.expected_now} needed by now: ${pace}</div>`);
 }
 

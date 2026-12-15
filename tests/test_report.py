@@ -5,6 +5,9 @@ from datetime import datetime
 from leadbot.config import Mailbox
 from leadbot.report import _reason_key, daily_report, forms_text, rotation_due_count
 from tests.test_core_runtime import UK, make_bot, msg
+from leadbot.config import ROOT as _ROOT
+from leadbot.limits import Limits as _Limits
+FORMS_CAP = int(_Limits(_ROOT / "config" / "limits.yaml").get("forms", "start_per_day"))  # Ray 15 Dec: 500 a day
 
 SALES = "sales@constfix.co.uk"
 NOW = datetime(2026, 12, 16, 18, 0, tzinfo=UK)          # Wednesday 18:00 (UTC+0 in December)
@@ -62,12 +65,12 @@ def seed(ctx):
 def test_report_dry_run_and_live(ctx):
     seed(ctx)
     r = daily_report(ctx)
-    assert "DRY RUN" in r and "Forms filled (no CAPTCHA): 0 of 250" in r                      # dry run counts fills only
+    assert "DRY RUN" in r and f"Forms filled (no CAPTCHA): 0 of {FORMS_CAP}" in r            # dry run counts fills only
     ctx.settings.dry_run = False
     r = daily_report(ctx, caps={SALES: 50})
     lines = r.splitlines()
     assert len(lines) <= 25 and "DRY RUN" not in r
-    assert "📝 Forms sent (no CAPTCHA): 4 of 250 (2%) · 3 new, 1 rotation" in r
+    assert f"📝 Forms sent (no CAPTCHA): 4 of {FORMS_CAP} ({round(400 / FORMS_CAP)}%) · 3 new, 1 rotation" in r
     assert "Not sent: 1 failed, 4 skipped (not due yet 2, no form 1, site says no sales 1) · skipped – CAPTCHA: 0" in r
     assert "Waiting for you: 1 tick-box forms (/queue)" in r and "1 CAPTCHA" not in r
     assert "✉️ Emails sent: 3 of 50 · 2 new, 1 follow-ups · 1 bounced" in r
@@ -117,11 +120,11 @@ def test_forms_command_today_and_unapproved(ctx):
     ctx.db.kv_set("telegram_owner_id", "111")
     bot.handle_update(msg(111, "/forms"))
     out = sent[-1]["text"]
-    assert out.startswith("📝 Forms sent today (no CAPTCHA): 4 of 250 · 3 new, 1 rotation")
+    assert out.startswith(f"📝 Forms sent today (no CAPTCHA): 4 of {FORMS_CAP} · 3 new, 1 rotation")
     assert "Last 5:" in out and "16 Dec 11:00 Firm 3 Ltd (firm3.co.uk) · rotation" in out
     assert "Next rotation batch: about 1 firms due now" in out and "about 2 tomorrow" in out
     bot.handle_update(msg(111, "/today"))
-    assert "so far" in sent[-1]["text"] and "Forms sent (no CAPTCHA): 4 of 250" in sent[-1]["text"]
+    assert "so far" in sent[-1]["text"] and f"Forms sent (no CAPTCHA): 4 of {FORMS_CAP}" in sent[-1]["text"]
     # /approved then /unapproved: only the approval rows go; a separate stop stays
     bot.handle_update(msg(111, "/approved rotone.co.uk"))
     assert ctx.db.is_suppressed("domain", "rotone.co.uk")
@@ -141,5 +144,5 @@ def test_forms_command_today_and_unapproved(ctx):
 def test_report_survives_empty_db(ctx):
     ctx.now = lambda: NOW
     r = daily_report(ctx)
-    assert "Forms filled (no CAPTCHA): 0 of 250" in r and "Rotation due tomorrow: about 0" in r
+    assert f"Forms filled (no CAPTCHA): 0 of {FORMS_CAP}" in r and "Rotation due tomorrow: about 0" in r
     assert "None yet today." in forms_text(ctx)
