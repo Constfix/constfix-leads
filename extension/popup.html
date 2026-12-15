@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><title>ConstFix form helper</title>
+<style>body{font:14px/1.4 system-ui,Segoe UI,Arial,sans-serif;margin:0;width:300px;color:#13213a}
+header{background:#10408c;color:#fff;padding:10px 14px;font-weight:700}main{padding:12px 14px}
+.big{font-size:22px;font-weight:700}.sub{color:#556;margin:2px 0 10px}.row{margin:6px 0}
+button{font:700 15px system-ui,Segoe UI,Arial,sans-serif;border:0;border-radius:8px;padding:10px;width:100%;cursor:pointer}
+#go{background:#10408c;color:#fff}#stop{background:#eee;color:#13213a;margin-top:8px}.err{color:#a32020}
+a{color:#10408c}</style></head><body>
+<header>ConstFix form helper</header>
+<main>
+  <div id="setup" hidden>No helper key yet. <a href="#" id="opt">Open settings</a> and paste the key from Telegram (/assist pc).</div>
+  <div id="main" hidden>
+    <div class="big" id="ready">…</div><div class="sub" id="kinds"></div>
+    <div class="row" id="today"></div>
+    <button id="go">Start CAPTCHA forms</button><button id="stop" hidden>Stop</button>
+  </div>
+  <div class="row err" id="err"></div>
+</main><script src="popup.js"></script></body></html>
