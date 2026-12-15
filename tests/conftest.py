@@ -25,6 +25,7 @@ import pytest as _pytest_replies
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "replies_on: run with REPLIES_TO_LEADS=True (switched-off reply code)")
+    config.addinivalue_line("markers", "dwell_on: keep the forms dwell time (forms.min_dwell_seconds) switched on")
 
 
 @_pytest_replies.fixture(autouse=True)
@@ -32,4 +33,15 @@ def _replies_switch(request, monkeypatch):
     if request.node.get_closest_marker("replies_on"):
         from leadbot.outreach_mail import replies as _r
         monkeypatch.setattr(_r, "REPLIES_TO_LEADS", True)
+    yield
+
+
+# Agent 4, 15 Dec: real form sends wait until the page has been open ~20-35 s (forms.min_dwell_seconds). Tests that
+# send with the real time.sleep would each wait that long, so the dwell is off in tests unless marked dwell_on
+# (tests/test_autoack_dwell.py covers it).
+@_pytest_replies.fixture(autouse=True)
+def _dwell_switch(request, monkeypatch):
+    if not request.node.get_closest_marker("dwell_on"):
+        from leadbot.forms import submit as _s
+        monkeypatch.setattr(_s, "_dwell_target", lambda ctx: 0.0)
     yield

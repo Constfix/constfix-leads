@@ -517,6 +517,43 @@ def judge_state(page, form_frame: int, form_index: int, field_idx: list[int]) ->
     return out
 
 
+# ---------------------------------------------------------------- the site's own hidden check fields (agent 4, 15 Dec)
+# Hidden inputs a site fills itself - on the server (nonces, CSRF tokens) or with its own JavaScript once the page has
+# run (Akismet's ak_js time stamp, CleanTalk's JS check / bot-detector token, time-trap stamps). Left empty, many
+# anti-spam plugins quietly bin the message while still telling the browser "thank you". We never write these
+# ourselves: we only wait for the site's own code to fill them, and say so when it didn't.
+TOKEN_EXPECT = (r"nonce|csrf|xsrf|authenticity_token|requestverificationtoken|^_?token$|form_?token|^security$|"
+                r"^ak_js$|ct_checkjs|ct_bot_detector_event_token|js_?check|js_?enabled|has_?js|^javascript$|"
+                r"timestamp|form_?time|time_?start|start_?time|loaded_?at|^time$|^ts$|_ts$")
+# empty on purpose (honeypots) or filled by the site's script at the moment of sending (CAPTCHA answers, CF7's hash)
+TOKEN_SKIP = r"hp|honeypot|captcha|turnstile|posted_data_hash|response$|^ak_hp"
+
+TOKENS_JS = r"""
+([formIndex, expect, skip]) => {
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]');
+  if (!f) return null;
+  const ex = new RegExp(expect, 'i'), sk = new RegExp(skip, 'i'), out = [];
+  for (const el of f.querySelectorAll('input[type=hidden]')) {
+    const n = (el.getAttribute('name') || el.id || '') + '';
+    if (!n || sk.test(n) || !ex.test(n)) continue;
+    const v = ((el.value || '') + '').trim();
+    // Akismet ships a small placeholder number and its script swaps in the time in milliseconds
+    const stale = n === 'ak_js' ? !/^\d{12,}$/.test(v) : !v;
+    out.push({name: n.slice(0, 60), empty: stale});
+  }
+  return out.slice(0, 20);
+}
+"""
+
+
+def hidden_tokens(page, form: dict) -> list[dict]:
+    """[{name, empty}] for the site's own hidden check fields in our form (see TOKEN_EXPECT). [] if none / unreadable."""
+    try:
+        return page.frames[form["frame"]].evaluate(TOKENS_JS, [form["index"], TOKEN_EXPECT, TOKEN_SKIP]) or []
+    except Exception:
+        return []
+
+
 def hook_cf7(page) -> None:
     for fr in page.frames:
         try:
