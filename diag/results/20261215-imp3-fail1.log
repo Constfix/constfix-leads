@@ -1,0 +1,179 @@
+== diag 20261215-imp3-fail1 at 2026-12-15T22:36:36Z (server time UTC) ==
+
+$ sql: SELECT m.status, COALESCE(m.track_state,'') ts, substr(COALESCE(m.blocked_reason,''),1,160) reason, substr(COALESCE(m.proof_text,''),1,100) pt, f.domain FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= datetime('now','-30 hours') AND m.status IN ('failed','blocked') ORDER BY m.id DESC LIMIT 400
+status	ts	reason	pt	domain
+failed		no confirmation and the form is unchanged		primezoneestates.co.uk
+failed		error or validation message: 'Contact Us Sorry, but you have not yet filled in all of the required fields: It appears you are not '; left empty: Address, Postco		stgeorgespark.co.uk
+blocked		not sent: Error: Locator.check: Clicking the checkbox did not change its state
+Call log:
+  - waiting for locator("[data-lb=\"16\"]")
+    		citycarers.com
+failed		no confirmation and the form is unchanged		datumfire.co.uk
+failed		no confirmation and the form is unchanged		tuxestates.com
+failed		error or validation message: 'Network error. Please try again or call us.'		maintainsafety.co.uk
+failed		error or validation message: 'We couldn’t send your message. Please try again or call us directly.'		hcspropertymanagement.com
+blocked	skipped	stopped while pacing		frameboundsurveys.co.uk
+failed	rejected	error or validation message: 'Verification Please confirm you're human.'		fairviewsurveyors.co.uk
+failed	rejected	error or validation message: 'Verification Please confirm you're human.'		andersonsurveying.co.uk
+failed	populated	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:		fernbuildingsurveyors.com
+failed	populated	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)		nationalbuildingconsultants.co.uk
+failed	no_effect	no confirmation and the form is unchanged		safetyvaultsolutions.co.uk
+failed	no_effect	no confirmation and the form is unchanged		protecfiresafety.co.uk
+failed	no_effect	no confirmation and the form is unchanged; left empty: Leave this field empty		noorfire.co.uk
+failed	rejected	the site's server refused it (HTTP 500)		selfcheckins.com
+failed	rejected	error shown: generic:Email configuration is incomplete. Please contact the site administrator.		renovaltd.co.uk
+failed	rejected	error or validation message: 'Verification Please confirm you're human.'		skylinenexus.co.uk
+blocked	attempted	not sent: TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator resolved to <		imperiumhousing.com
+failed	rejected	error or validation message: 'Verification Please confirm you're human.'		propertydynamicsconsultancy.co.uk
+failed	rejected	error shown: generic:Error! There was an error sending your message. Server Error 403 Forbidden You d		ensuresc.com
+failed	rejected	error or validation message: 'Server Error 404 Page Not Found This page either doesn't exist'		wallakers.com
+failed	rejected	the site's server refused it (Contact Form 7, HTTP 403)		manage-my-property.co.uk
+failed	no_effect	no confirmation and the form is unchanged		anpfire.co.uk
+failed	no_effect	no confirmation and the form is unchanged		boxfreshliving.com
+failed	rejected	the site said no: 'Email sending is not configured.'		ncsafetysolutions.co.uk
+failed	rejected	error or validation message: 'Verification Please confirm you're human.'		ledralettings.co.uk
+failed	no_effect	no confirmation and the form is unchanged		apartments4all.co.uk
+failed	rejected	error or validation message: 'Verification Please confirm you're human.'		yoireiltd.co.uk
+blocked	attempted	not sent: Error: Locator.check: Element is outside of the viewport
+Call log:
+  - waiting for locator("[data-lb=\"13\"]")
+    - locator re		westwoodleber.co.uk
+failed	rejected	error or validation message: 'Message could not be sent. PHPMailer Error: SMTP Error: Could not authenticate.'		easyleteasysell.co.uk
+failed	rejected	error or validation message: 'This field is required'		superaliving.co.uk
+failed	rejected	the site's server refused it (HTTP 404)		lettology.co.uk
+failed	rejected	error or validation message: 'Verification Please confirm you're human.'		michaelsevilla.co.uk
+failed	rejected	the site's server refused it (HTTP 403)		taapartments.co.uk
+failed	rejected	error or validation message: 'Verification Please confirm you're human.'		stjproperty.co.uk
+failed	rejected	error or validation message: 'Verification Please confirm you're human.'		angellettings.co.uk
+failed	no_effect	no confirmation and the form is unchanged		mlpropertyconsulting.co.uk
+failed	no_effect	no confirmation and the form is unchanged		bank-bridge.co.uk
+failed	rejected	error or validation message: 'Verification Please confirm you're human.'		mcqueenapartments.com
+failed	no_effect	no confirmation and the form is unchanged		brenroseproperty.co.uk
+failed	no_effect	no confirmation and the form is unchanged		norvexproperty.com
+failed	no_effect	no confirmation and the form is unchanged		nesteggrentals.com
+failed	no_effect	no confirmation and the form is unchanged		seekerestates.com
+failed	no_effect	no confirmation and the form is unchanged		crestgrovelennox.co.uk
+failed	no_effect	no confirmation and the form is unchanged (the Send button went grey and stayed grey)		toplandlord.co.uk
+failed	rejected	error or validation message: 'Please select an interest'		londonrealestateoffice.co.uk
+failed	no_effect	no confirmation and the form is unchanged		pulat.co.uk
+failed	rejected	the site said no: 'user.email or user.mobile is required'		samsonhousing.org.uk
+failed	rejected	error or validation message: 'We could not submit your enquiry just now. Please try again in a moment.'; left empty: Website		expandstays.com
+failed	rejected	error or validation message: 'Please select an interest'		expertestateagents.co.uk
+failed	rejected	error or validation message: 'Verification Please confirm you're human.'		lornik.co.uk
+blocked	attempted	not sent: Error: Locator.check: Element is not visible
+Call log:
+  - waiting for locator("[data-lb=\"34\"]")
+    - locator resolved to <i		hostedbysleepover.co.uk
+failed	rejected	error or validation message: 'Rent Fees & Terms About Us Contact Us Contact Us Please enter all the required fields... Thank you. '		gorangates.co.uk
+failed	no_effect	no confirmation and the form is unchanged		lordscover.co.uk
+failed	rejected	the site's server refused it (Contact Form 7, HTTP 403)		metrocapitallettings.co.uk
+failed	rejected	error or validation message: 'Please select an interest'		woodward.co.uk
+failed	rejected	the site's own email is broken – they never got it (Contact Form 7: mail_failed)		kndsurveys.com
+blocked	attempted	message box too small (max 180 characters)		cortadoproperty.co.uk
+failed	rejected	the site's server refused it (HTTP 403)		bartramlettings.co.uk
+failed	no_effect	no confirmation and the form is unchanged		crownlets4u.co.uk
+failed	rejected	the site's server refused it (HTTP 403)		fasttolet.com
+failed	rejected	the site's own email is broken – they never got it (Contact Form 7: mail_failed)		ecoprofessionals.co.uk
+blocked	attempted	not sent: TimeoutError: Locator.select_option: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"12\"]")
+    - locator res		mayfairlivingcollection.co.uk
+failed	rejected	the site said no (Elementor: 'Your submission failed because of a server error. Your submi		tuliprealestate.co.uk
+failed	rejected	the site's own email is broken – they never got it (Contact Form 7: mail_failed)		propertyvisuals360.com
+blocked	skipped	body: never 'Home Counties'		redbridgefire.com
+failed	rejected	error or validation message: 'ERROR - TRY AGAIN'		apexairspace.co.uk
+blocked	attempted	not sent: TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator resolved to <		platform.life
+failed	rejected	error or validation message: 'Server Error 500 - Internal server error. There is a problem w'		countyestatepubs.co.uk
+failed	rejected	error or validation message: 'This field is required.'; left empty: Email		agrichards.co.uk
+failed	rejected	the site's server refused it (HTTP 500)		dinglis.com
+blocked	attempted	not sent: TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator resolved to <		aohomelettings.co.uk
+failed	no_effect	no confirmation and the form is unchanged (the Send button went grey and stayed grey)		propertygiftag.co.uk
+blocked	attempted	not sent: Error: Locator.check: Element is outside of the viewport
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator res		reworkslondon.com
+failed	populated	browser validation stopped the form: Full Name* ('Please fill out this field.'), Email* ('Please fill out this field.'); left empty: Full Name, Email, Your mess		ajfire.co.uk
+failed	rejected	error or validation message: 'Please refresh the page and try again. SUBMIT'		strongbridge.uk
+failed	rejected	the site's server refused it (HTTP 403)		nestlet.co.uk
+failed	rejected	error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer		berkleys.co.uk
+blocked	attempted	multi-step form: never reached a message box		keyriseproperty.co.uk
+blocked	skipped	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)		essentialvoids.com
+failed	rejected	the site's server refused it (HTTP 409)		ramsaysafetysolutions.co.uk
+blocked	skipped	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)		jvpropertyservices.co.uk
+blocked	attempted	multi-step form: never reached a message box		aryzemanagement.com
+failed	rejected	the site's server refused it (Contact Form 7, HTTP 403)		provantagepropertysolutions.com
+blocked	skipped	fact looks like a property listing (boilerplate, a person, an address, a listing or fluff; needs re-check)		londonessexestates.co.uk
+blocked	attempted	multi-step form: never reached a message box		sofinityliving.co.uk
+failed	no_effect	no confirmation and the form is unchanged		mayfairatrium.com
+blocked	attempted	multi-step form: never reached a message box		mashki.co.uk
+failed	rejected	the site's server refused it (Contact Form 7, HTTP 403)		apmdltd.co.uk
+blocked	skipped	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)		kareestates.co.uk
+failed	rejected	the site said no: 'Sorry, your request could not be sent. Please email hello@se'		seeasa.uk
+blocked	skipped	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)		astragrid.uk
+failed	rejected	error or validation message: 'Verification Please confirm you're human.'		cheshamproperty.com
+blocked	skipped	stopped while pacing		primex-property.co.uk
+failed	rejected	the site's own email is broken – they never got it (Contact Form 7: mail_failed)		mastershores.com
+blocked	attempted	multi-step form: never reached a message box		quaystays.co.uk
+blocked	attempted	required fields we can't fill honestly: Postcode		robteeservices.co.uk
+failed	rejected	the site's server refused it (Contact Form 7, HTTP 403)		amksafetyconsultancy.co.uk
+failed	rejected	the site's server refused it (Contact Form 7, HTTP 404)		lloydbolam.co.uk
+blocked	skipped	assist: not sent (closed by Ray)		onlineestateagents.org.uk
+blocked	skipped	assist: not sent (start error: AssistError)		heseml.co.uk
+blocked	attempted	multi-step form: never reached a message box		eliteletting.co.uk
+blocked	skipped	assist: not sent (start error: AssistError)		heseml.co.uk
+failed	no_effect	no confirmation and the form is unchanged		roselettingsproperty.com
+blocked	attempted	multi-step form: never reached a message box		priorityfireservices.co.uk
+blocked	skipped	assist: not sent (timeout)		aurislettings.com
+failed	rejected	the site said no: 'Something went wrong.'		asedapropertyservices.com
+failed	rejected	form service refused it (HTTP 403)		wrenmoreestates.co.uk
+failed	no_effect	no confirmation and the form is unchanged		breckergrossmith.co.uk
+failed	no_effect	no confirmation and the form is unchanged		ktresidential.co.uk
+failed	no_effect	no confirmation and the form is unchanged		rlpm.co.uk
+failed	rejected	error or validation message		giriklettings.com
+failed	rejected	error or validation message		trustedcommunityhousing.co.uk
+failed	rejected	error or validation message		primemoveltd.co.uk
+blocked	attempted	multi-step form: never reached a message box		astonvaleproperty.com
+failed	rejected	error or validation message		deltadwellings.co.uk
+failed	rejected	error shown: generic:Something went wrong. Please try again or email us directly at marielou@verosafe		verosafetysolutions.com
+blocked	attempted	multi-step form: never reached a message box		horizonoakestates.co.uk
+failed	no_effect	no confirmation and the form is unchanged		clarewarnham.co.uk
+failed	rejected	error or validation message		smartletestates.co.uk
+blocked	skipped	stopped while pacing		citylinkproperty.co.uk
+failed	no_effect	no confirmation and the form is unchanged		jsgblockmanagement.co.uk
+failed	no_effect	no confirmation and the form is unchanged		parkmeadestates.co.uk
+failed	rejected	error shown: generic:Message could not be sent. Error: SMTP Error: Could not authenticate.SMTP server		raddaf.co.uk
+blocked	skipped	stopped while pacing		jfblettings.co.uk
+blocked	attempted	multi-step form: never reached a message box		hamarproperty.co.uk
+failed	no_effect	no confirmation and the form is unchanged		blakeneyleigh.co.uk
+blocked	attempted	required fields we can't fill honestly: Are you a landlord or a tenant?(Required) (no fitting option: Landlord, Tenant)		anthealettings.com
+blocked	skipped	stopped while pacing		junaidmaroof.com
+blocked	attempted	captcha form (we only use forms without a CAPTCHA)		merlinestates.com
+blocked	skipped	sample for Ray (not sent)		harpurtrust.org.uk
+blocked	skipped	superseded: re-checked after quality fixes		short-term-accommodation.com
+(133 row(s))
+
+$ sql: SELECT COALESCE(track_state,'?') ts, status, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= datetime('now','-30 hours') GROUP BY ts, status ORDER BY n DESC
+ts	status	n
+accepted	sent	177
+rejected	failed	58
+no_effect	failed	27
+attempted	blocked	21
+submitted	sent	20
+skipped	blocked	17
+?	dry_run	12
+?	sent	11
+?	failed	6
+populated	failed	3
+unknown	sent	3
+?	drafted	2
+?	blocked	1
+(13 row(s))

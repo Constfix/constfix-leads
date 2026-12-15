@@ -1,0 +1,79 @@
+== diag 20261216-0245-imp1-funnel at 2026-12-15T22:36:36Z (server time UTC) ==
+
+$ sql: WITH s AS (SELECT m.id, m.firm_id, m.channel, CASE WHEN f.source LIKE 'directory:%' THEN f.source WHEN instr(f.source,':')>0 THEN substr(f.source,1,instr(f.source,':')-1) ELSE COALESCE(f.source,'-') END AS src, m.status, m.proof_level FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel IN ('form','email') AND m.created_at >= '2026-12-14' AND m.kind IN ('first','rotation')) SELECT src, channel, COUNT(*) AS tried, SUM(status='sent') AS sent, SUM(status='sent' AND proof_level IN ('server','email','page')) AS accepted, (SELECT COUNT(DISTINCT r.firm_id) FROM replies r WHERE r.category='autoack' AND r.firm_id IN (SELECT s2.firm_id FROM s s2 WHERE s2.src=s.src AND s2.channel=s.channel)) AS acks, (SELECT COUNT(DISTINCT r.firm_id) FROM replies r WHERE r.category IN ('interested','job','price','certs','call','keep_on_file','question','other','stop') AND r.firm_id IN (SELECT s2.firm_id FROM s s2 WHERE s2.src=s.src AND s2.channel=s.channel)) AS human, (SELECT COUNT(DISTINCT r.firm_id) FROM replies r WHERE r.category IN ('interested','job','keep_on_file') AND r.firm_id IN (SELECT s2.firm_id FROM s s2 WHERE s2.src=s.src AND s2.channel=s.channel)) AS positive FROM s GROUP BY src, channel ORDER BY tried DESC
+src	channel	tried	sent	accepted	acks	human	positive
+ch_bulk	form	245	151	133	7	2	1
+companies_house	form	75	44	38	3	1	0
+ch_bulk	email	22	22	None	0	0	0
+forms_used	form	18	7	6	0	0	0
+companies_house	email	8	5	0	0	0	0
+directory:tpo	form	8	3	3	0	0	0
+brave	email	7	1	0	0	0	0
+directory:tpi	email	4	3	0	0	1	0
+brave	form	3	1	1	0	0	0
+directory:lca	form	3	3	2	0	0	0
+directory:tpi	form	3	2	2	0	0	0
+directory:fia	form	2	0	0	0	0	0
+forms_used	email	1	0	0	0	0	0
+member_list	form	1	0	0	0	0	0
+(14 row(s))
+
+$ sql: SELECT CASE WHEN source LIKE 'directory:%' THEN source WHEN instr(source,':')>0 THEN substr(source,1,instr(source,':')-1) ELSE COALESCE(source,'-') END AS src, COUNT(*) AS found_3d, SUM(status NOT IN ('found','checking')) AS checked, SUM(status IN ('verified','contacted')) AS verified, SUM(status IN ('verified','contacted') AND channel='form') AS form_leads, SUM(status='rejected') AS rejected FROM firms WHERE created_at >= datetime('now','-3 days') GROUP BY src ORDER BY found_3d DESC
+src	found_3d	checked	verified	form_leads	rejected
+ch_bulk	1091	1091	514	236	575
+forms_used	1081	1081	491	162	589
+companies_house	512	512	179	78	332
+directory:lca	100	100	11	3	89
+brave	75	75	13	4	62
+directory:tpi	72	72	18	4	53
+directory:tpo	47	47	26	5	21
+osm	19	19	3	0	16
+directory:fia	19	19	6	2	13
+award	8	8	0	0	8
+member_list	7	7	1	1	6
+directory:rics	4	4	0	0	4
+directory:ipla	4	4	1	0	3
+network	2	2	0	0	2
+(14 row(s))
+
+$ sql: SELECT f.segment, f.firm_type, COUNT(DISTINCT m.firm_id) AS firms_sent, COUNT(DISTINCT CASE WHEN r.category IN ('interested','job','price','certs','call','keep_on_file','question','other','stop') THEN r.firm_id END) AS human, COUNT(DISTINCT CASE WHEN r.category='autoack' THEN r.firm_id END) AS acks FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN replies r ON r.firm_id=f.id WHERE m.status='sent' AND m.channel IN ('form','email') AND m.created_at >= '2026-12-14' GROUP BY f.segment, f.firm_type ORDER BY firms_sent DESC LIMIT 40
+segment	firm_type	firms_sent	human	acks
+core	letting agent that manages property	87	2	4
+core	property management firm	68	2	1
+finders	building surveyor	24	0	3
+core	housing association	14	0	1
+operators	serviced accommodation operator	11	0	0
+core	block manager	6	0	0
+finders	fire risk assessor	6	0	0
+event_driven	restoration firm	4	0	1
+finders	EICR testing firm	3	0	0
+finders	EPC assessor	3	0	0
+operators	care home	3	0	0
+event_driven	probate solicitor	2	0	0
+finders	damp and leak detection firm	2	0	0
+operators	HMO manager	2	0	0
+operators	PBSA operator	2	0	0
+core	managing agent	1	0	0
+event_driven	insurance claims management firm	1	0	0
+finders	fire engineering consultancy	1	0	0
+finders	health and safety consultant	1	0	0
+operators	co-living operator	1	0	0
+(20 row(s))
+
+$ sql: SELECT r.category, f.source, f.segment, f.firm_type, substr(f.name,1,40) AS name, substr(r.received_at,1,16) AS at FROM replies r JOIN firms f ON f.id=r.firm_id WHERE r.received_at >= '2026-12-08' AND r.category NOT IN ('bounce','ooo','newsletter') ORDER BY r.received_at DESC LIMIT 60
+category	source	segment	firm_type	name	at
+autoack	ch_bulk	finders	building surveyor	MARSHALL LAURENCE SURVEYORS LTD	2026-12-15 22:30
+autoack	ch_bulk	finders	building surveyor	LIMA SURVEYS LTD	2026-12-15 22:30
+other	ch_bulk	core	letting agent that manages property	DEFOE LETTINGS LIMITED	2026-12-15 22:09
+autoack	ch_bulk	core	letting agent that manages property	VINCENT'S YARD LTD	2026-12-15 21:59
+autoack	ch_bulk	core	housing association	H&T EXPERTS LIMITED	2026-12-15 21:49
+autoack	companies_house	core	letting agent that manages property	SILWOODS LIMITED	2026-12-15 21:29
+autoack	ch_bulk	event_driven	restoration firm	THE ROYAL PARKS LIMITED	2026-12-15 20:28
+autoack	companies_house	core	letting agent that manages property	PANEK&PUGLESI LIMITED	2026-12-15 18:58
+autoack	companies_house	core	letting agent that manages property	ECCORD LIMITED	2026-12-15 18:18
+autoack	ch_bulk	finders	building surveyor	OLIVER JAMES SURVEYORS LTD	2026-12-15 17:07
+autoack	ch_bulk	core	property management firm	HOUSE OF HAVRE LIMITED	2026-12-15 16:57
+certs	companies_house	core	property management firm	MOSTYN MANAGEMENT LIMITED	2026-12-15 16:57
+interested	ch_bulk	core	property management firm	STAYZEN PROPERTY MANAGEMENT LTD	2026-12-15 16:07
+stop	directory:tpi	core	letting agent that manages property	Courtney Green Block & Estate Management	2026-12-15 15:37
+(14 row(s))

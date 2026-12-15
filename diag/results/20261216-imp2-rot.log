@@ -1,0 +1,20 @@
+== diag 20261216-imp2-rot at 2026-12-15T22:36:36Z (server time UTC) ==
+
+$ version
+release-20261215-2235 01a74eb44388
+
+$ sql: SELECT substr(sent_at,1,10) day, kind, COUNT(*) n FROM messages WHERE channel='form' AND status='sent' GROUP BY day, kind ORDER BY day DESC LIMIT 20
+day	kind	n
+2026-12-15	first	211
+(1 row(s))
+
+$ sql: SELECT substr(contacted_on,1,10) day, COUNT(DISTINCT domain) firms FROM contact_history WHERE channel='form' GROUP BY day ORDER BY day DESC LIMIT 20
+day	firms
+2026-12-10	251
+2026-12-09	553
+2026-12-08	526
+(3 row(s))
+
+$ sql: SELECT variant, COUNT(*) n FROM messages WHERE channel='form' AND kind='rotation' GROUP BY variant
+variant	n
+(0 row(s))
