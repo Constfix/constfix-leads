@@ -1,0 +1,40 @@
+== diag 20261216-0305-imp1-segment at 2026-12-15T22:43:22Z (server time UTC) ==
+
+$ sql: SELECT json_array_length(json_extract(e.data,'$.pages')) AS pages, COALESCE(json_extract(e.data,'$.segment_score'),-1) AS seg_score, COUNT(*) AS n FROM events e WHERE e.type='rejected' AND e.ts >= datetime('now','-2 days') AND json_extract(e.data,'$.reason') LIKE 'no target segment%' GROUP BY pages, seg_score ORDER BY n DESC LIMIT 30
+pages	seg_score	n
+3	0	257
+1	0	221
+4	0	153
+2	0	122
+5	0	72
+6	0	24
+7	0	6
+9	0	5
+8	0	2
+(9 row(s))
+
+$ sql: SELECT date(ts) AS day, note, COUNT(*) AS calls, ROUND(SUM(cost_usd),2) AS usd FROM spend WHERE provider='llm' AND ts >= '2026-12-01' GROUP BY day, note ORDER BY day, note
+day	note	calls	usd
+2026-12-15	checker:fact	1591	4.84
+2026-12-15	checker:segment	918	2.05
+2026-12-15	reply_classify	4	0.0
+2026-12-15	smooth_fact	241	0.12
+(4 row(s))
+
+$ sql: SELECT ROUND(SUM(cost_usd),2) AS month_usd, COUNT(*) AS calls FROM spend WHERE provider='llm' AND ts >= '2026-12-01'
+month_usd	calls
+7.01	2754
+(1 row(s))
+
+$ sql: SELECT type, COUNT(*) AS n FROM events WHERE ts >= datetime('now','-2 days') AND (type LIKE '%llm%' OR type LIKE '%segment%' OR type LIKE '%cap%') GROUP BY type ORDER BY n DESC
+type	n
+fact_llm_error	1568
+captcha_recheck	579
+fact_llm_skip	14
+captcha_audit_apply	2
+(4 row(s))
+
+$ sql: SELECT date(f.checked_at) AS day, SUM(f.reject_reason LIKE 'no target segment%') AS no_segment, COUNT(*) AS checked FROM firms f WHERE f.checked_at >= '2026-12-10' GROUP BY day ORDER BY day
+day	no_segment	checked
+2026-12-15	631	3045
+(1 row(s))

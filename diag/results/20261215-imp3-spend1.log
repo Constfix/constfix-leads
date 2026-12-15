@@ -1,0 +1,25 @@
+== diag 20261215-imp3-spend1 at 2026-12-15T22:43:22Z (server time UTC) ==
+
+$ sql: SELECT substr(ts,1,10) day, COUNT(*) calls, ROUND(SUM(cost_usd),3) usd FROM spend WHERE provider='llm' AND ts >= '2026-12-01' GROUP BY day ORDER BY day
+day	calls	usd
+2026-12-15	2754	7.009
+(1 row(s))
+
+$ sql: SELECT COALESCE(note,'?') purpose, COUNT(*) calls, ROUND(SUM(cost_usd),3) usd FROM spend WHERE provider='llm' AND ts >= datetime('now','-24 hours') GROUP BY purpose ORDER BY usd DESC
+purpose	calls	usd
+checker:fact	1591	4.836
+checker:segment	918	2.053
+smooth_fact	241	0.115
+reply_classify	4	0.005
+(4 row(s))
+
+$ sql: SELECT substr(ts,1,13) hour, COUNT(*) calls, ROUND(SUM(cost_usd),3) usd FROM spend WHERE provider='llm' AND ts >= datetime('now','-6 hours') GROUP BY hour ORDER BY hour
+hour	calls	usd
+2026-12-15 16	179	0.453
+2026-12-15 17	249	0.598
+2026-12-15 18	264	0.685
+2026-12-15 19	166	0.395
+2026-12-15 20	214	0.548
+2026-12-15 21	356	0.914
+2026-12-15 22	120	0.259
+(7 row(s))
