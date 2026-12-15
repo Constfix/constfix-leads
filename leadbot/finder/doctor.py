@@ -112,6 +112,25 @@ def report(ctx) -> str:
                  f"{d.get('skip_name', 0)}, CAPTCHA site {d.get('skip_captcha_site', 0)}, trades elsewhere "
                  f"{d.get('skip_trades_elsewhere', 0)}")
 
+    try:
+        from .ch_bulk import hit_rates
+        hr = hit_rates(ctx)
+    except Exception:
+        hr = None
+    if hr and hr["overall"][0]:
+        d, h = hr["overall"]
+        L.append(f"  bulk website hit rate: {h}/{d} = {h / d:.0%} overall")
+        for dim in ("area", "name", "SIC"):
+            parts = sorted(hr["by"][dim].items(), key=lambda kv: -(kv[1][1] / kv[1][0] if kv[1][0] else 0))
+            L.append(f"    by {dim}: " + "; ".join(f"{v} {c[1]}/{c[0]} = {c[1] / c[0]:.0%}" for v, c in parts if c[0]))
+        groups = sorted(((g, c) for g, c in hr["groups"].items() if c[0] >= 20), key=lambda gc: -gc[1][1] / gc[1][0])
+        if groups:
+            L.append("    best groups: " + "; ".join(f"{g} {c[1] / c[0]:.0%} of {c[0]}" for g, c in groups[:5]))
+            L.append("    worst groups: " + "; ".join(f"{g} {c[1] / c[0]:.0%} of {c[0]}" for g, c in groups[-5:]))
+    pc = db.one("SELECT data FROM events WHERE type='precheck_run' ORDER BY id DESC LIMIT 1")
+    if pc:
+        L.append(f"Contact-page pre-check (last run): {json.loads(pc['data'])}")
+
     # ---- other sources' state
     nxt = db.kv_get("osm_next_try")
     from .osm import resting
