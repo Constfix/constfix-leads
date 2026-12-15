@@ -33,9 +33,10 @@ def live(ctx, monkeypatch):
     monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
     monkeypatch.setattr(smtplib, "SMTP_SSL", FakeSMTP)
     monkeypatch.setattr(imaplib, "IMAP4_SSL", FakeIMAP)
-    gmail = {"sent_to": set(), "received_from": set()}
+    gmail = {"sent_to": set(), "received_from": set(), "recent_sent_to": set(), "human_from": set()}
     gate._conns.clear()
-    fake_imap(ctx, monkeypatch, sent_to=gmail["sent_to"], received_from=gmail["received_from"])
+    fake_imap(ctx, monkeypatch, sent_to=gmail["sent_to"], received_from=gmail["received_from"],
+              recent_sent_to=gmail["recent_sent_to"], human_from=gmail["human_from"])
     ctx.settings.sales_mailbox = mbox(SALES, "sales")
     ctx.settings.outreach_mailboxes = []
     ctx.settings.seed_inboxes = []
@@ -75,6 +76,10 @@ def test_every_cold_email_passes_the_gate(live, monkeypatch):
     bad["not_corporate"] = email_firm(ctx, "Sole Trader Estates", "soletrader.co.uk", is_corporate=0)
     bad["gmail_seen"] = email_firm(ctx, "Seen Estates", "seenestates.co.uk")
     gmail["sent_to"].add("seenestates.co.uk")
+    gmail["recent_sent_to"].add("seenestates.co.uk")         # Ray emailed them in the last 30 days
+    bad["gmail_talking"] = email_firm(ctx, "Talking Estates", "talkingestates.co.uk")
+    gmail["received_from"].add("talkingestates.co.uk")
+    gmail["human_from"].add("talkingestates.co.uk")           # they wrote to sales@: Ray's conversation
     bad["replied"] = email_firm(ctx, "Replied Estates", "repliedestates.co.uk")
     db.insert("INSERT INTO replies(firm_id, mailbox, from_addr, category) VALUES (?,?,?,?)",
               (bad["replied"], SALES, "jo@repliedestates.co.uk", "interested"))
@@ -420,3 +425,57 @@ def test_golive_check_script_passes_after_real_sends(live):
     ctx.db.execute("UPDATE messages SET body = body || ' call 020 8144 8113' WHERE id = (SELECT MIN(id) FROM messages)")
     res = {name.split()[0]: verdict for name, verdict, _ in golive_check.run(ctx)}
     assert res["6"] == "FAIL"                                       # the check really looks
+
+
+def test_ray_emailed_long_ago_may_get_a_first_message(live):
+    """Coordinator decision (15 Dec): Ray's own sales@ emails block only for the 30-day gap."""
+    ctx, gmail = live
+    fid = email_firm(ctx, "Old Contact Estates", "oldcontact.co.uk")
+    gmail["sent_to"].add("oldcontact.co.uk")                  # Ray emailed them, but not in the last 30 days
+    assert send_gate(ctx, fid, "email", "first")[0]
+
+
+def test_gate_reads_phones_from_the_firm_row(live):
+    ctx, _ = live
+    db = ctx.db
+    fid = email_firm(ctx, "Phone Row Estates", "phonerow.co.uk", phones='["442079460000"]')
+    assert send_gate(ctx, fid, "email", "first")[0]
+    db.suppress("phone", "020 7946 0000", "said no", "test")
+    ok, why = send_gate(ctx, fid, "email", "first")
+    assert not ok and "phone" in why
+    old = email_firm(ctx, "Phone Event Estates", "phoneevent.co.uk")            # older firm: number only in the event
+    db.log_event("verified", old, "checker", {"phones": ["442079460000"]})
+    assert not send_gate(ctx, old, "email", "first")[0]
+
+
+def test_checker_stores_phones(ctx):
+    import httpx as _h
+    import sys as _sys
+    from pathlib import Path as _P
+    from leadbot.checker import apis
+    from leadbot.http import PoliteFetcher as _PF
+    from tests.test_checker import ACME, CH_ACME
+    saved = _sys.modules.get("leadbot.forms", "missing")
+    _sys.modules["leadbot.forms"] = None                       # no Playwright here
+
+    def handler(req):
+        if req.url.host == "api.company-information.service.gov.uk":
+            return _h.Response(200, json=CH_ACME if req.url.path.startswith("/company/") else {"items": []})
+        p = ACME.get(req.url.path)
+        return _h.Response(200, html=p) if p else _h.Response(404)
+    ctx.fetcher = _PF(_P(f"/tmp/cf-phones-{id(ctx)}"), per_host_delay=0, cache_days=0,
+                      client=_h.Client(transport=_h.MockTransport(handler), follow_redirects=True))
+    ctx.settings.companies_house_key = "k"
+    orig = apis.mx_lookup
+    apis.mx_lookup = lambda d: True
+    try:
+        fid = ctx.db.insert("INSERT INTO firms(name, domain, website, source) VALUES "
+                            "('Acme Block Management','acmeblocks.co.uk','https://acmeblocks.co.uk/','test')")
+        assert check.check_firm(ctx, fid) == "verified"
+        assert json.loads(ctx.db.scalar("SELECT phones FROM firms WHERE id=?", (fid,))) == ["442071234567"]
+    finally:
+        apis.mx_lookup = orig
+        if saved == "missing":
+            _sys.modules.pop("leadbot.forms", None)
+        else:
+            _sys.modules["leadbot.forms"] = saved

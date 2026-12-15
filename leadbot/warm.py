@@ -158,8 +158,34 @@ def onboarding_signals(text: str) -> list[str]:
     return sorted({m.group(0).strip().lower() for m in ONBOARDING_TEXT.finditer(text or "")})
 
 
-def checklist(text: str = "", firm_name: str = "") -> str:
-    """What Ray attaches when a firm asks for documents. Facts from docs/MEMORY.md only."""
+# Every fact below is copied word for word from docs/MEMORY.md (line numbers as of 15 Dec); a test checks each one
+# is still there. Items with an expiry date are always flagged 'check this is still current'.
+DOC_FACTS = {
+    "insurance": "£5m public liability, £10m employers' liability (Zurich), PL to 04/07/2027. PI is £100k.",   # l.34
+    "chas": "CHAS (CHAS-29025871)",                                                                          # l.33
+    "safecontractor": "SafeContractor (cert UP0952)",                                                        # l.33
+    "accreditation_expiry": "valid to 01/04/2027",                                                           # l.33
+    "ssip": "Public check: SSIP Portal search \"Constfix\".",                                                 # l.33
+    "pack": "constfix.co.uk/wp-content/uploads/2026/12/ConstFix-contractor-pack.zip",                        # l.77
+    "company": "company no. 12550743",                                                                       # l.28
+    "office": "71-75 Shelton Street, London WC2H 9JQ",                                                       # l.28
+}
+EXPIRIES = {"insurance": (2027, 7, 4), "chas": (2027, 4, 1), "safecontractor": (2027, 4, 1)}   # from DOC_FACTS
+
+
+def _expiry_note(key: str, today_) -> str:
+    y, m, d = EXPIRIES[key]
+    exp = datetime(y, m, d).date()
+    if today_ and today_ > exp:
+        return f" ⚠️ EXPIRED {exp:%d/%m/%Y}: renew before sending"
+    if today_ and (exp - today_).days <= 60:
+        return f" ⚠️ expires {exp:%d/%m/%Y}: check this is still current"
+    return " (check this is still current)"
+
+
+def checklist(text: str = "", firm_name: str = "", today_=None) -> str:
+    """What Ray attaches when a firm asks for documents. Facts from docs/MEMORY.md only, word for word.
+    Never contains bank, VAT or UTR details (MEMORY: Ray types those himself)."""
     t = text or ""
 
     def asked(rx: str) -> bool:
@@ -168,28 +194,29 @@ def checklist(text: str = "", firm_name: str = "") -> str:
     def box(rx: str) -> str:
         return "☑" if asked(rx) else "☐"
 
+    f = DOC_FACTS
     lines = [f"📎 Documents for {firm_name or 'this firm'} (from MEMORY; ☑ = they asked for it):",
              box(r"capabilit") + " Capability statement",
-             box(r"insur|liabilit|indemnity") + " Insurance certificate 2026-27: £5m public liability, £10m employers' "
-             "liability (Zurich), PL to 04/07/2027; PI £100k",
-             box(r"chas|accredit|ssip|certif") + " CHAS certificate (CHAS-29025871, valid to 01/04/2027)",
-             box(r"safe\s?contractor|accredit|ssip|certif") + " SafeContractor certificate (UP0952, valid to 01/04/2027). "
-             "Public check: SSIP Portal, search 'Constfix'"]
+             box(r"insur|liabilit|indemnity") + " Insurance certificate 2026-27: " + f["insurance"] +
+             _expiry_note("insurance", today_),
+             box(r"chas|accredit|ssip|certif") + f" CHAS certificate: {f['chas']}, {f['accreditation_expiry']}" +
+             _expiry_note("chas", today_),
+             box(r"safe\s?contractor|accredit|ssip|certif") + f" SafeContractor certificate: {f['safecontractor']}, "
+             f"{f['accreditation_expiry']}" + _expiry_note("safecontractor", today_),
+             "   " + f["ssip"]]
     if asked(r"h\s?&\s?s|health (?:and|&) safety|\bpolicy\b"):
         lines.append("☑ H&S Policy (on request)")
     if asked(r"waste"):
         lines.append("☑ Waste carrier licence (on request)")
-    lines.append("🔗 Public contractor pack (no Ray number): "
-                 "constfix.co.uk/wp-content/uploads/2026/12/ConstFix-contractor-pack.zip")
-    lines.append("Known details: ConstFix Ltd, company no. 12550743, registered office 71-75 Shelton Street, "
-                 "London WC2H 9JQ; sales@constfix.co.uk; 020 3290 8568; constfix.co.uk")
+    lines.append(f"🔗 Public contractor pack (no Ray number): {f['pack']}")
+    lines.append(f"Known details: ConstFix Ltd, {f['company']}, registered office {f['office']}")
     ray_only = []
     if asked(r"\brams\b|risk assessments?|method statements?"):
         ray_only.append("RAMS / method statements (not in our document list)")
     if asked(r"references?"):
         ray_only.append("references (ask the client first)")
-    if asked(r"bank details|\bvat\b|\butr\b|sort code|account number"):
-        ray_only.append("bank / VAT / UTR details (you type these yourself)")
+    if asked(r"bank|\bvat\b|\butr\b|sort code|account (?:number|details)|payment details"):
+        ray_only.append("bank, VAT or UTR details: you fill these in yourself (never kept here)")
     if asked(r"terms|agreement|contract|sign"):
         ray_only.append("terms or agreements to sign (your decision)")
     if ray_only:
@@ -390,7 +417,7 @@ def on_reply(ctx, reply_id: int, full_text: str = "") -> dict:
     if (r["category"] in ("certs", "interested") or signals) and DOC_ASK.search(text) and \
             not db.kv_get(f"warm_checklist:{reply_id}"):
         db.kv_set(f"warm_checklist:{reply_id}", utc_str(now_uk(ctx)))
-        ctx.notifier.send(checklist(text, firm["name"] if firm else ""))
+        ctx.notifier.send(checklist(text, firm["name"] if firm else "", now_uk(ctx).date()))
         out["checklist"] = True
     return out
 
@@ -585,3 +612,93 @@ def handle_callback(ctx, data: str) -> str:
     except (ValueError, TypeError):
         pass
     return "That button has expired."
+
+
+# ------------------------------------------------------------------ weekly win report (Monday)
+SOURCE_LABEL = {"companies_house": "Companies House", "ch_bulk": "Companies House", "osm": "OpenStreetMap",
+                "directories": "directories", "brave": "web search", "places": "Google Places",
+                "forms_used": "8-10 Dec forms", "seed_prospects": "Ray's prospects", "tenders": "tenders"}
+COLD_KINDS_SENT = ("first", "followup", "rotation", "prospect")
+
+
+def _source_label(src: str | None) -> str:
+    s = (src or "unknown").split(":")[0]
+    s = "directories" if s.startswith("director") else s
+    return SOURCE_LABEL.get(s, s)
+
+
+def approved_at(ctx, firm_id: int) -> str | None:
+    """When a firm approved us (UTC string), from the earliest sign: an approval reply, Ray's outcome button,
+    the 'approved' event (cross_off_approved / /approved) or Ray marking the warm lead approved."""
+    db, times = ctx.db, []
+    for sql in ("SELECT MIN(received_at) FROM replies WHERE firm_id=? AND category='approved'",
+                "SELECT MIN(ts) FROM outcomes WHERE firm_id=? AND outcome IN ('approved','added_to_list')",
+                "SELECT MIN(ts) FROM events WHERE firm_id=? AND type='approved'"):
+        v = db.scalar(sql, (firm_id,))
+        if v:
+            times.append(v[:19])
+    manual = _manual(ctx, firm_id)
+    if manual and manual.get("stage") == "approved" and manual.get("ts"):
+        times.append(manual["ts"][:19])
+    return min(times) if times else None
+
+
+def _wording(ctx, firm_id: int, first_reply: str) -> str:
+    """The wording of the last cold message before their first real reply (form: variant; email: body_variant)."""
+    m = ctx.db.one(f"SELECT channel, variant, body_variant FROM messages WHERE firm_id=? "
+                   f"AND kind IN ({','.join('?' * len(COLD_KINDS_SENT))}) AND status='sent' AND sent_at IS NOT NULL "
+                   f"AND sent_at <= ? ORDER BY sent_at DESC, id DESC LIMIT 1", (firm_id, *COLD_KINDS_SENT, first_reply))
+    if not m:
+        return "before the bot"
+    if m["channel"] == "email":
+        return m["body_variant"] or m["variant"] or "email"
+    return m["variant"] or "form"
+
+
+def win_stats(ctx, days: int = 7, lookback_days: int = 90) -> dict:
+    """Wins this week + replies -> approved conversion (last `lookback_days`) by source and by wording."""
+    db, now = ctx.db, now_uk(ctx)
+    since, since_lb = utc_str(now - timedelta(days=days)), utc_str(now - timedelta(days=lookback_days))
+    wins, by_source, by_wording = [], {}, {}
+    rows = db.all(f"SELECT firm_id, MIN(received_at) first_reply FROM replies WHERE firm_id IS NOT NULL "
+                  f"AND received_at >= ? AND COALESCE(category,'other') NOT IN ({','.join('?' * len(NOT_REAL))}) "
+                  f"GROUP BY firm_id", (since_lb, *NOT_REAL))
+    for r in rows:
+        f = db.one("SELECT id, name, source, status FROM firms WHERE id=?", (r["firm_id"],))
+        if not f:
+            continue
+        at = approved_at(ctx, f["id"])
+        won = bool(at) or f["status"] == "approved"
+        for bucket, key in ((by_source, _source_label(f["source"])), (by_wording, _wording(ctx, f["id"], r["first_reply"]))):
+            b = bucket.setdefault(key, {"replied": 0, "approved": 0})
+            b["replied"] += 1
+            b["approved"] += won
+        if at and at >= since:
+            wins.append({"firm_id": f["id"], "name": f["name"], "approved_at": at, "source": _source_label(f["source"])})
+    wins.sort(key=lambda w: w["approved_at"])
+    replied = sum(b["replied"] for b in by_source.values())
+    approved = sum(b["approved"] for b in by_source.values())
+    return {"days": days, "lookback_days": lookback_days, "wins": wins, "replied": replied, "approved": approved,
+            "by_source": by_source, "by_wording": by_wording}
+
+
+def _rates(bucket: dict, limit: int = 5) -> str:
+    items = sorted(bucket.items(), key=lambda kv: (-kv[1]["approved"], -kv[1]["replied"], kv[0]))[:limit]
+    return " · ".join(f"{k} {v['approved']}/{v['replied']}" for k, v in items)
+
+
+def win_report(ctx, days: int = 7, compact: bool = False) -> str:
+    """Monday report block. compact=True gives two lines for the weekly report; the full block is <= 6 lines."""
+    st = win_stats(ctx, days)
+    names = ", ".join(w["name"] for w in st["wins"][:6]) + (f" and {len(st['wins']) - 6} more"
+                                                             if len(st["wins"]) > 6 else "")
+    lines = [f"🏆 Approved us this week: {len(st['wins'])}" + (f" ({names})" if st["wins"] else "")]
+    if st["replied"]:
+        pct = round(100 * st["approved"] / st["replied"])
+        lines.append(f"   Replies → approved ({st['lookback_days']} days): {st['approved']} of {st['replied']} ({pct}%)")
+        if not compact:
+            lines.append("   By source: " + _rates(st["by_source"]))
+            lines.append("   By wording: " + _rates(st["by_wording"]))
+    else:
+        lines.append("   No real replies yet to measure.")
+    return "\n".join(lines)

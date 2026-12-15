@@ -709,6 +709,9 @@ def pick_firms(ctx, limit: int) -> list:
     """New firms first (best score), then the 2-week rotation, oldest touch first. Nobody twice in one day."""
     today = ctx.now().date().isoformat()
     cutoff = (ctx.now().date() - timedelta(days=int(ctx.limits.get("forms", "rotation_days", default=14)))).isoformat()
+    # Ray's own emails (ray_sync) block a firm for the 30-day gap only; after that it may get a first form
+    gap_cutoff = (ctx.now().date() - timedelta(days=int(ctx.limits.get("contact_rules", "min_days_between_messages",
+                                                                       default=30)))).isoformat()
     new = ctx.db.all("SELECT * FROM firms f WHERE status='verified' AND channel='form' "
                      "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key=?||f.id AND kv.value=?) "
                      # a privacy-tick form waits until Ray allows the tick
@@ -719,9 +722,10 @@ def pick_firms(ctx, limit: int) -> list:
                      "AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND (m.status='sent' OR "
                      "                (m.channel='form' AND m.status IN ('failed','sending') AND m.sent_at IS NOT NULL))) "
                      "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain "
-                     "                AND h.source!='forms_used:worked_not_sent') "
+                     "                AND h.source!='forms_used:worked_not_sent' "
+                     "                AND NOT (h.source='ray_sent' AND h.contacted_on < ?)) "
                      "ORDER BY score IS NULL, score DESC, id LIMIT ?",
-                     (_attempt_key(ctx), today, _tick_ok(ctx), _attempt_key(ctx), cutoff, limit))
+                     (_attempt_key(ctx), today, _tick_ok(ctx), _attempt_key(ctx), cutoff, gap_cutoff, limit))
     if len(new) >= limit:
         return list(new)
     seen = {r["id"] for r in new}

@@ -175,6 +175,57 @@ def _blocking_fields(d: dict) -> list[str]:
     return list(dict.fromkeys(_field_type(str(x)) for x in labels if str(x).strip()))
 
 
+BLOCKER_WORDS = {
+    "captcha": "CAPTCHA", "bot_blocked": "site blocks bots", "no_form": "no form on the site",
+    "no_solicitation": "site says no sales", "residents_form": "residents-only repair form",
+    "careers_form": "careers form", "privacy_tick": "privacy tick box", "message_box": "message box too short",
+    "field_length": "a field too short for our details", "multi_step": "multi-step form",
+    "marketing_tickbox": "required marketing tick box", "other_tickbox": "required tick box we won't tick",
+    "file_upload": "file upload", "phone_format": "phone number format", "last_name": "surname box",
+    "unknown_text": "a question we can't answer", "date": "date box", "flat_number": "flat number",
+    "property_address": "property address", "postcode": "postcode", "address": "address",
+    "date_of_birth": "date of birth", "budget": "budget", "password": "password / account needed",
+    "who_are_you": "'are you a landlord/tenant' choice", "heard_about": "'how did you hear' with no fit",
+    "dropdown": "dropdown with no fitting option", "radio": "options with no fitting choice",
+}
+
+
+def forms_blockers_today(ctx, n: int = 3) -> list[tuple[str, int]]:
+    """Top reasons forms couldn't be filled today, in plain words (CAPTCHA has its own count, so it's left out).
+    Uses forms.forms_blockers(ctx, days) when the forms package has it, else today's forms_run 'blocked_by'."""
+    counts: dict[str, int] = {}
+    data = None
+    try:
+        from .forms import submit as _sub
+        fb = getattr(_sub, "forms_blockers", None)
+        if fb is None:
+            from . import forms as _f
+            fb = getattr(_f, "forms_blockers", None)
+        data = fb(ctx, 1) if fb else None
+    except Exception:
+        data = None
+    if isinstance(data, dict):
+        counts = {str(k): int(v or 0) for k, v in data.items()}
+    elif isinstance(data, list):
+        for item in data:
+            k, v = (item if isinstance(item, (list, tuple)) else (item.get("category"), item.get("n")))
+            counts[str(k)] = counts.get(str(k), 0) + int(v or 0)
+    else:
+        for r in ctx.db.all("SELECT data FROM events WHERE type='forms_run' AND ts>=?", (_since_utc(ctx),)):
+            try:
+                for k, v in (json.loads(r["data"] or "{}").get("blocked_by") or {}).items():
+                    counts[k] = counts.get(k, 0) + int(v or 0)
+            except (ValueError, AttributeError, TypeError):
+                pass
+    counts.pop("captcha", None)
+    words: dict[str, int] = {}
+    for k, v in counts.items():
+        if v > 0:
+            w = BLOCKER_WORDS.get(k, k.replace("_", " "))
+            words[w] = words.get(w, 0) + v
+    return sorted(words.items(), key=lambda kv: -kv[1])[:n]
+
+
 def forms_runs_today(ctx) -> dict:
     """Totals of today's forms_run events (the forms job logs one per run)."""
     tot = {"skipped_captcha": 0, "queued_captcha": 0, "forms_found": 0, "runs": 0, "per_hour": None}
@@ -351,10 +402,10 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
     lines = [f"📊 {ctx.now():%a %d %b} · {when}"]
     if ctx.dry_run:
         lines.append("🧪 DRY RUN: nothing is really sent or submitted (forms filled, emails drafted)")
-    if ctx.paused:
-        lines.append("⏸ Bot is PAUSED (/resume to restart)")
-    if ctx.forms_paused:
-        lines.append("⏸ Forms are paused after complaints (/resume_forms)")
+    if ctx.paused or ctx.forms_paused:
+        lines.append("⏸ " + " · ".join(x for x in ("Bot is PAUSED (/resume)" if ctx.paused else "",
+                                                   "Forms are paused (/resume_forms)" if ctx.forms_paused else "") if x))
+    also: list[str] = []          # optional bits share one '➕ Also:' line so the report stays phone-sized
 
     f = forms_today(ctx)
     verb = "filled" if ctx.dry_run else "sent"
@@ -368,10 +419,11 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
                      + f" · skipped – CAPTCHA: {f['captcha_skipped']}"
                      + (f" ({round(100 * f['no_captcha_rate'])}% of forms found had no CAPTCHA)"
                         if f["no_captcha_rate"] is not None else ""))
-    if f["blocking_fields"]:
-        lines.append("   Blocking fields: " + ", ".join(f"{k} {v}" for k, v in f["blocking_fields"]))
+    blockers = forms_blockers_today(ctx) or f["blocking_fields"]
+    if blockers:
+        lines.append("   Blocked by: " + ", ".join(f"{k} {v}" for k, v in blockers))
     if f["given_up"]:
-        lines.append(f"   Gave up on: {f['given_up']} (" + ", ".join(f"{k} {v}" for k, v in f["given_up_top"]) + ")")
+        also.append(f"gave up on {f['given_up']} forms (" + ", ".join(f"{k} {v}" for k, v in f["given_up_top"]) + ")")
     if f["tickbox_open"]:
         lines.append(f"   Waiting for you: {f['tickbox_open']} tick-box forms (/queue)")
 
@@ -397,29 +449,32 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
     x = crossed_off_today(ctx)
     lines.append(f"✅ Approved us: {x['approved']} · 🚫 Stops: {x['stops']} · ⚠️ Complaints: {x['complaints']}")
 
+    try:
+        from .warm import summary as warm_summary
+        w = warm_summary(ctx)
+        (also if w.endswith("none yet") else lines).append(w)
+    except Exception:               # never block the report
+        pass
     lines.append(spam_check_line(ctx, health))
     try:
         from .deliverability import report_line
-        lines.append(report_line(ctx))
+        d = report_line(ctx)
+        (lines if any(m in d for m in ("✗", "⚠", "listed", "not run")) else also).append(d)
     except Exception as e:          # the report must always go out
         lines.append(f"📬 Deliverability: not available ({type(e).__name__})")
-    try:
-        from .hygiene import summary as dup_summary
-        lines.append(dup_summary(ctx).splitlines()[0])
-    except Exception:               # never block the report
-        pass
-    try:
-        from .warm import summary as warm_summary
-        lines.append(warm_summary(ctx))
-    except Exception:
-        pass
     if health:
         lights = health.get("lights") or {}
         if lights and health.get("overall") != "green":
             lines.append(f"Email health: {health.get('overall', '')} " +
                          ", ".join(f"{k.split('@')[0]}@ {v}" for k, v in lights.items()))
         if health.get("caps_tomorrow_total") is not None:
-            lines.append(f"Next sending day's email cap: {health['caps_tomorrow_total']}")
+            also.append(f"next sending day's email cap {health['caps_tomorrow_total']}")
+    for name, fn in (("hygiene", "summary"), ("portals", "summary")):
+        try:
+            mod = __import__(f"leadbot.{name}", fromlist=[fn])
+            also.append(getattr(mod, fn)(ctx).splitlines()[0])
+        except Exception:
+            pass
 
     lines.append(f"🔁 Rotation due tomorrow: about {rotation_due_count(ctx, 1)} firms")
     p, n = pipeline_counts(ctx), daily_numbers(ctx)
@@ -427,13 +482,15 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
     lines.append(f"   Pipeline: {p['forms']} ready for forms · {p['email']} for email · {p['to_check']} to check")
     left, free = free_brave_left(ctx)
     spent, ai_cap = ai_spend(ctx)
-    lines.append(f"🔎 Free Brave searches left: {left} of {free} · 🤖 AI: ${spent:.2f} of ${ai_cap:.0f} this month")
+    also.append(f"🔎 free Brave searches left {left} of {free} · 🤖 AI ${spent:.2f} of ${ai_cap:.0f} this month")
     paid = round(ctx.budget.spent_usd(), 2)
     if paid or ctx.budget.cap_usd:
-        lines.append(f"Paid data this month: ${paid} of ${ctx.budget.cap_usd:.0f}")
+        also.append(f"paid data ${paid} of ${ctx.budget.cap_usd:.0f}")
     q = ctx.db.scalar("SELECT COUNT(*) FROM ray_queue WHERE status='open'", (), 0)
     if q:
         lines.append(f"📥 Your queue: {q} items (/queue)")
+    if also:
+        lines.append("➕ Also: " + " · ".join(a.strip() for a in also if a and a.strip()))
     return "\n".join(lines)
 
 
@@ -449,8 +506,9 @@ def forms_text(ctx) -> str:
                         else ""))
     if f["unconfirmed"]:
         lines.insert(1, f"Of which sent (unconfirmed): {f['unconfirmed']}")
-    if f["blocking_fields"]:
-        lines.append("Blocking fields: " + ", ".join(f"{k} {v}" for k, v in f["blocking_fields"]))
+    blockers = forms_blockers_today(ctx) or f["blocking_fields"]
+    if blockers:
+        lines.append("Blocked by: " + ", ".join(f"{k} {v}" for k, v in blockers))
     if f["given_up"]:
         lines.append(f"Gave up on: {f['given_up']} (" + ", ".join(f"{k} {v}" for k, v in f["given_up_top"]) + ")")
     cond, col = _done_sql(ctx)
@@ -794,3 +852,36 @@ def midday_ping(ctx, behind_ratio: float = 0.9) -> str | None:
     verb = "filled (DRY RUN)" if ctx.dry_run else ""
     return (f"⏱ {done} forms {verb + ' ' if verb else ''}by {now:%H:%M}, on track for ~{projected} today "
             f"(target {target}). Main limit: {why}.")
+
+
+# ---------------------------------------------------------------- /warm
+def warm_text(ctx, limit: int = 5) -> tuple[str, list[tuple[str, list]]]:
+    """Warm leads by stage, plus up to `limit` lead cards with buttons (callbacks handled by leadbot.warm)."""
+    from .warm import STAGE_LABEL, STAGES, leads
+    rows = leads(ctx)
+    if not rows:
+        return "🤝 Warm leads: none yet. They appear here once a firm really replies.", []
+    lines = [f"🤝 Warm leads: {len(rows)}"]
+    for st in STAGES:
+        group = [r for r in rows if r["stage"] == st]
+        if group:
+            names = " · ".join(r["name"][:28] for r in group[:6]) + (" …" if len(group) > 6 else "")
+            lines.append(f"{STAGE_LABEL[st].capitalize()} ({len(group)}): {names}")
+    cards = []
+    for r in [x for x in rows if x["stage"] not in ("approved", "lost")][:limit]:
+        fid = r["firm_id"]
+        wait = (f" · waiting on us {round(r['waiting_hours'])}h" if r.get("waiting_on") == "us" and r.get("waiting_hours")
+                else f" · waiting on them {r['waiting_days']} working days" if r.get("waiting_days") else "")
+        text = (f"🤝 {r['name']} ({r['domain'] or '-'}) · {STAGE_LABEL[r['stage']]}{wait}\n"
+                f"Next: {r['next_action']}" + (f"\nLast: \u201c{r['snippet'][:140]}\u201d" if r.get("snippet") else ""))
+        row = []
+        if r.get("waiting_on") == "us":
+            row.append(("✅ Answered already", f"warm_done:{r['last_in_reply_id']}"))
+        elif r["stage"] == "waiting_on_them":
+            row.append(("📝 Follow-up draft", f"warm_draft:{fid}"))
+        cards.append((text[:900], [row, [("Approved", f"warm_stage:{fid}:approved"), ("Lost", f"warm_stage:{fid}:lost")]]
+                      if row else [[("Approved", f"warm_stage:{fid}:approved"), ("Lost", f"warm_stage:{fid}:lost")]]))
+    more = len([x for x in rows if x["stage"] not in ("approved", "lost")]) - len(cards)
+    if more > 0:
+        lines.append(f"(showing the {len(cards)} most urgent below; {more} more on the dashboard)")
+    return "\n".join(lines), cards

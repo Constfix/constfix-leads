@@ -242,7 +242,7 @@ def test_companies_house_sic_and_rmc_care_of(ctx, monkeypatch):
     acme, gamma = firm(ctx, "acmeblocks.co.uk"), firm(ctx, "gammapm.co.uk")
     assert len(ids) == 2 and acme and gamma
     assert acme["company_no"] == "01234567" and acme["segment"] == "core" and "managing agent" in acme["firm_type"]
-    assert gamma["company_no"] == "03" and gamma["postcode"] == "N1 1AA" and gamma["source"] == "companies_house"
+    assert gamma["company_no"] == "00000003" and gamma["postcode"] == "N1 1AA" and gamma["source"] == "companies_house"
     assert not ctx.db.one("SELECT 1 FROM firms WHERE company_no='02'")     # no website found: not inserted
     assert sorted(q.split()[0].lower() for q in brave_qs) == ["acme", "beta", "gamma"]   # one lookup per agent
     kw = ctx.db.scalar("SELECT id FROM keywords WHERE query='sic:68320 London ~2015'")

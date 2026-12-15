@@ -34,7 +34,8 @@ Controls (I ask you to confirm the big ones)
 /spamcheck · /mailcheck · /hunter_on, /hunter_off
 
 Lookups
-/firm site.co.uk · /top_keywords, /worst_keywords · /dups · /caps
+/firm site.co.uk · /warm · /top_keywords, /worst_keywords · /dups · /caps
+/portal_done key - you registered on a supplier portal
 
 Crossing off
 /approved site.co.uk · /unapproved site.co.uk · /stop site.co.uk"""
@@ -44,6 +45,7 @@ MAX_MSG = 4000            # under Telegram's 4096, with room to spare
 OUTCOMES = {"interested": "interested", "job": "job", "approved": "approved us (crossed off)",
             "not_interested": "not interested", "wrong_contact": "wrong contact"}
 CONFIRM_MINUTES = 10
+BOOT = secrets.token_hex(4)    # this process; the go-live check runs in the process started by /golive's restart
 MAX_PUSH_PER_DAY = 20     # new CAPTCHA / tick-box forms pushed to Ray one by one; the rest wait in /queue
 FORM_KINDS = ("captcha_form", "tickbox_form")   # plus any other '<something>_form' kind: same three buttons
 
@@ -229,6 +231,7 @@ class TelegramBot:
         """Every poll cycle: push newly queued CAPTCHA / tick-box forms to Ray (with buttons)."""
         if not self.n.owner:
             return
+        self._golive_check()
         db = self.ctx.db
         last = int(db.kv_get("queue_pushed_max_id") or 0)
         if not last:          # first run: don't flood Ray with the backlog; it's all in /queue
@@ -253,6 +256,32 @@ class TelegramBot:
             db.kv_set(key, str(pushed))
         release_skipped(self.ctx)
         self._midday()
+
+    def _golive_check(self) -> None:
+        """Once, in the process started by /golive's restart: run leadbot.golive_check and send the results."""
+        db = self.ctx.db
+        raw = db.kv_get("golive_check_pending")
+        if not raw:
+            return
+        try:
+            req = json.loads(raw)
+        except ValueError:
+            req = {}
+        if req.get("boot") == BOOT:          # still the old process (before the restart): wait
+            return
+        db.kv_set("golive_check_pending", "")
+        try:
+            from .golive_check import run as golive_run
+            rows = golive_run(self.ctx)
+        except Exception as e:
+            self.n.send(f"🚀 Go-live check couldn't run ({type(e).__name__}). Please look at the dashboard.")
+            return
+        fails = sum(v == "FAIL" for _, v, _ in rows)
+        icon = {"PASS": "✅", "WARN": "⚠️", "FAIL": "❌"}
+        text = "🚀 Go-live check:\n" + "\n".join(f"{icon.get(v, v)} {v} {name}: {detail[:160]}" for name, v, detail in rows)
+        text += "\n" + ("ALL GOOD" if not fails else f"{fails} FAIL(S): send /pause and look before going on")
+        db.log_event("golive_check", data={"fails": fails, "rows": [[n, v] for n, v, _ in rows]})
+        self.n.send(text)
 
     def _midday(self) -> None:
         """13:00 on send days: one ping, only if forms are behind pace."""
@@ -361,6 +390,24 @@ class TelegramBot:
         elif cmd in ("/top_keywords", "/worst_keywords"):
             from .report import keywords_text
             reply = keywords_text(ctx, best=cmd == "/top_keywords")
+        elif cmd == "/warm":
+            from .report import warm_text
+            text_, cards = warm_text(ctx)
+            self.n.send(text_)
+            for card, buttons in cards:
+                self.n.send(card, buttons=buttons)
+            return text_
+        elif cmd == "/portal_done":
+            try:
+                from . import portals
+                keys = [p.key for p in portals.PORTALS]
+                if arg.strip().lower() in keys and portals.mark_done(ctx, arg.strip().lower()):
+                    name = next(p.name for p in portals.PORTALS if p.key == arg.strip().lower())
+                    reply = f"✅ {name}: marked as registered. I won't ask about it again."
+                else:
+                    reply = "Send it like: /portal_done " + (keys[0] if keys else "key") + "\nKeys: " + ", ".join(keys)
+            except Exception as e:
+                reply = f"Portals not available ({type(e).__name__})."
         elif cmd == "/dups":
             try:
                 from .hygiene import summary as dup_summary
@@ -373,7 +420,6 @@ class TelegramBot:
         elif cmd == "/status":
             reply = status_text(ctx)
         elif cmd == "/today":
-            import json
             from .report import daily_report
             caps = None
             try:
@@ -471,6 +517,7 @@ class TelegramBot:
             sp.write_text("\n".join(lines) + "\n")
             os.chmod(sp, 0o600)
             db.log_event("golive" if live else "dryrun")
+            db.kv_set("golive_check_pending", json.dumps({"boot": BOOT, "at": ctx.now().isoformat()}) if live else "")
             reply = ("🚀 Going LIVE: restarting in about a minute. Emails and forms will really go out, within the caps."
                      if live else "Back to DRY RUN: restarting in about a minute. Nothing will really be sent.")
         elif cmd == "/spamcheck":

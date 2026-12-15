@@ -116,7 +116,7 @@ def test_reply_to_followup_to_onboarding_to_approved(wctx):
     tasks = ctx.db.all("SELECT * FROM ray_queue WHERE kind='portal' AND firm_id=?", (fid,))
     assert len(tasks) == 1 and tasks[0]["url"] == "https://acme.fixflo.com/" and "Fixflo" in tasks[0]["title"]
     cl = [t for t in texts(ctx) if t.startswith("📎")][-1]
-    assert "☑ Insurance certificate" in cl and "☑ CHAS certificate (CHAS-29025871" in cl
+    assert "☑ Insurance certificate" in cl and "☑ CHAS certificate: CHAS (CHAS-29025871)" in cl
     assert "12550743" in cl and "8144" not in cl and "info@" not in cl
     assert warm.stage_of(ctx, fid)["stage"] == "onboarding"
     assert warm.on_reply(ctx, rid2, "")["checklist"] is False       # checklist once per reply
@@ -257,7 +257,7 @@ def test_onboarding_signals_and_checklist():
     assert warm.onboarding_signals("Thanks for your email, we'll be in touch.") == []
     cl = warm.checklist("Can you send RAMS, a waste carrier licence, H&S policy and your bank details?", "Acme")
     assert "☑ Waste carrier licence" in cl and "☑ H&S Policy" in cl
-    assert "Only you:" in cl and "RAMS" in cl and "bank / VAT / UTR" in cl
+    assert "Only you:" in cl and "RAMS" in cl and "bank, VAT or UTR details" in cl
     assert "☐ Capability statement" in cl
 
 
@@ -314,3 +314,113 @@ def test_live_followup_goes_to_gmail_drafts_only(wctx, monkeypatch):
     assert f"In-Reply-To: {rfc}".encode() in raw and b"List-Unsubscribe" not in raw
     assert b"documents reached you" in raw
     assert ctx.db.scalar("SELECT status FROM messages WHERE id=?", (mid,)) == "drafted"
+
+
+# ------------------------------------------------------------------ checklist facts (word for word from MEMORY)
+def test_checklist_facts_are_word_for_word_in_memory(ctx):
+    from pathlib import Path
+    memory = Path(__file__).resolve().parents[1].joinpath("docs", "MEMORY.md").read_text()
+    for key, fact in warm.DOC_FACTS.items():
+        assert fact in memory, (key, fact)
+    for key, (y, m, d) in warm.EXPIRIES.items():                   # expiry dates are the ones MEMORY states
+        assert f"{d:02d}/{m:02d}/{y}" in memory
+    from datetime import date
+    cl = warm.checklist("Please send insurance, CHAS and SafeContractor certificates", "Acme", date(2026, 12, 15))
+    for line in cl.splitlines():
+        if any(k in line for k in ("Insurance certificate", "CHAS certificate", "SafeContractor certificate")):
+            assert "check this is still current" in line, line
+    assert "Zurich" in cl and "PI is £100k" in cl and "UP0952" in cl and "CHAS-29025871" in cl
+
+
+def test_checklist_never_carries_bank_vat_utr_details():
+    from datetime import date
+    ask = ("Please send your bank details (sort code and account number), VAT number and UTR. For reference ours is "
+           "VAT GB123456789, sort code 12-34-56, account 12345678.")
+    cl = warm.checklist(ask, "Acme", date(2026, 12, 15))
+    assert "you fill these in yourself" in cl
+    for bad in ("GB123456789", "12-34-56", "12345678", "sort code 1", "IBAN"):
+        assert bad not in cl
+    import re
+    assert set(re.findall(r"\d{6,}", cl)) <= {"12550743", "29025871"}   # only the company and CHAS numbers
+
+
+def test_expiry_warnings():
+    from datetime import date
+    soon = warm.checklist("insurance", "Acme", date(2027, 5, 20))
+    assert "⚠️ expires 04/07/2027: check this is still current" in soon
+    assert "⚠️ EXPIRED 01/04/2027: renew before sending" in soon
+    assert soon.count("EXPIRED") == 2                             # CHAS and SafeContractor
+
+
+# ------------------------------------------------------------------ dashboard card (read-only connection)
+def test_warm_card_on_read_only_connection(wctx):
+    from leadbot.webapp.data import connect_ro
+    from leadbot.webapp.warm_card import card_data
+    ctx = wctx
+    a = firm(ctx)
+    reply(ctx, a, at(3, 10), "price", "What do you charge? https://acme.fixflo.com/ for jobs once registered")
+    b = firm(ctx, "Beta Lettings Ltd", "betalettings.co.uk", "tom@betalettings.co.uk")
+    reply(ctx, b, at(4, 10), "interested", "Interested", sender="tom@betalettings.co.uk")
+    we_answered(ctx, b, at(4, 12))
+    c = firm(ctx, "Gamma Estates Ltd", "gammaestates.co.uk", "sam@gammaestates.co.uk")
+    reply(ctx, c, at(5, 10), "approved", "You have been approved, welcome on board.", sender="sam@gammaestates.co.uk")
+    conn = connect_ro(ctx.db.path)
+    try:
+        d = card_data(conn, at(7, 12))
+    finally:
+        conn.close()
+    assert d["total"] == 3 and d["counts"]["onboarding"] == 1 and d["counts"]["approved"] == 1
+    assert d["urgent"] == 1 and d["won_this_week"] == 1
+    first = d["rows"][0]
+    assert first["firm"] == "Acme Block Management Ltd" and first["urgent"] and first["waiting"].startswith("waiting on us")
+    assert first["portals"] == [{"name": "Fixflo", "url": "https://acme.fixflo.com/"}]
+    assert all("from_addr" not in r and "@" not in r["text"] for r in d["rows"])
+    stages = [r["stage"] for r in d["rows"]]
+    assert stages == [r["stage"] for r in warm.leads(ctx)]          # same logic as the nudges
+
+
+def test_warm_card_adapter_refuses_writes(wctx):
+    from leadbot.webapp.warm_card import _ReadOnlyDB
+    from leadbot.webapp.data import connect_ro
+    conn = connect_ro(wctx.db.path)
+    try:
+        db = _ReadOnlyDB(conn)
+        for fn in (db.execute, db.insert, db.kv_set, db.log_event, db.suppress, db.queue_for_ray):
+            with pytest.raises(PermissionError):
+                fn("x")
+        with pytest.raises(Exception):
+            conn.execute("INSERT INTO kv(key, value) VALUES ('a','b')")
+    finally:
+        conn.close()
+
+
+# ------------------------------------------------------------------ weekly win report
+def test_win_report(wctx):
+    ctx = wctx
+    set_now(ctx, at(14, 8))                                        # Monday 14 Dec, 08:00
+    a = firm(ctx)                                                  # source 'test'
+    ctx.db.execute("UPDATE firms SET source='ch_bulk' WHERE id=?", (a,))
+    ctx.db.execute("UPDATE messages SET variant='form-approved-2' WHERE firm_id=?", (a,))
+    reply(ctx, a, at(9, 10), "approved", "We've added you to our approved contractor list.")
+    b = firm(ctx, "Beta Lettings Ltd", "betalettings.co.uk", "tom@betalettings.co.uk")
+    ctx.db.execute("UPDATE firms SET source='directories:tpi' WHERE id=?", (b,))
+    ctx.db.execute("UPDATE messages SET channel='email', body_variant='email-approved-1' WHERE firm_id=?", (b,))
+    reply(ctx, b, at(2, 10), "interested", "Interested", sender="tom@betalettings.co.uk")
+    c = firm(ctx, "Gamma Estates Ltd", "gammaestates.co.uk", "sam@gammaestates.co.uk")
+    ctx.db.execute("UPDATE firms SET source='forms_used' WHERE id=?", (c,))
+    ctx.db.execute("DELETE FROM messages WHERE firm_id=?", (c,))    # reached by Ray's 8-10 Dec forms only
+    reply(ctx, c, at(1, 10), "certs", "Send insurance", sender="sam@gammaestates.co.uk")
+    ctx.db.execute("INSERT INTO outcomes(firm_id, outcome, ts) VALUES (?,?,?)", (c, "added_to_list", "2026-12-03 10:00:00"))
+    st = warm.win_stats(ctx)
+    assert [w["name"] for w in st["wins"]] == ["Acme Block Management Ltd"]
+    assert st["replied"] == 3 and st["approved"] == 2
+    assert st["by_source"]["Companies House"] == {"replied": 1, "approved": 1}
+    assert st["by_source"]["directories"] == {"replied": 1, "approved": 0}
+    assert st["by_source"]["8-10 Dec forms"] == {"replied": 1, "approved": 1}
+    assert st["by_wording"]["form-approved-2"] == {"replied": 1, "approved": 1}
+    assert st["by_wording"]["email-approved-1"] == {"replied": 1, "approved": 0}
+    assert st["by_wording"]["before the bot"] == {"replied": 1, "approved": 1}
+    full = warm.win_report(ctx)
+    assert full.splitlines()[0] == "🏆 Approved us this week: 1 (Acme Block Management Ltd)"
+    assert "2 of 3 (67%)" in full and "By source:" in full and "By wording:" in full
+    assert len(warm.win_report(ctx, compact=True).splitlines()) == 2

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 
-from . import auth, data
+from . import auth, cards, data
 from .page import HTML, JS
 
 log = logging.getLogger("webapp")
@@ -241,7 +241,10 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
             except sqlite3.Error:
                 return self._json(503, {"error": "The bot's data isn't readable right now. Try again shortly."})
             try:
-                return self._json(200, data.dashboard(conn, cfg.limits, now(), cfg.dry_run, cfg.data_dir))
+                t = now()
+                out = data.dashboard(conn, cfg.limits, t, cfg.dry_run, cfg.data_dir)
+                out.update(cards.all_cards(conn, cfg.limits, t, cfg.dry_run))
+                return self._json(200, out)
             finally:
                 conn.close()
 

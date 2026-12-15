@@ -308,9 +308,12 @@ def hot_paths(ctx) -> dict:
         import yaml
         lim = yaml.safe_load(Path(os.environ.get("LEADBOT_LIMITS", "config/limits.yaml")).read_text()) or {}
         now = datetime.now(timezone.utc)
-        paths["dashboard (all tabs)"] = lambda: wd.dashboard(conn, lim, now, True, Path(ctx.settings.data_dir))
-        paths["dashboard success (current)"] = lambda: wd.success(conn, lim, now.astimezone(wd.UK), True)
-        paths["dashboard success (proposed one-pass)"] = lambda: success_onepass(conn, lim, now.astimezone(wd.UK), True)
+        paths["dashboard (all tabs, cold cache)"] = lambda: (wd.clear_cache(),
+                                                             wd.dashboard(conn, lim, now, True, Path(ctx.settings.data_dir)))
+        paths["dashboard (all tabs, 30 s refresh)"] = lambda: wd.dashboard(conn, lim, now, True, Path(ctx.settings.data_dir))
+        paths["dashboard success"] = lambda: wd.success(conn, lim, now.astimezone(wd.UK), True)
+        paths["dashboard messages (variant stats)"] = lambda: wd.messages(conn, lim, now.astimezone(wd.UK), True)
+        paths["dashboard rotation"] = lambda: wd.rotation(conn, lim, now.astimezone(wd.UK), True)
         paths["dashboard lead_quality"] = lambda: wd.lead_quality(conn, lim, now, True)
         paths["dashboard forms_tab"] = lambda: wd.forms_tab(conn, lim, now, True, Path(ctx.settings.data_dir))
     except ImportError:
@@ -438,65 +441,6 @@ def touches_indexed(ctx, firm):
     replied |= any(r["category"] not in NOT_REAL_REPLY for r in cats)
     return sorted(out), replied
 
-
-
-# ------------------------------------------------------------------ proposed success() for leadbot/webapp/data.py
-def success_onepass(c, limits, now, dry_run: bool) -> dict:
-    """Same output as webapp.data.success(), from ONE grouped 'sent in the last 30 days' query (+ one replies query)
-    instead of ~17 queries over messages+firms per refresh. The 7-day figures are filtered from the same rows."""
-    from datetime import timedelta
-    from leadbot.webapp.data import COLD_KINDS, NOT_REAL, POSITIVE, _pct, utc_str
-    since30, since7 = utc_str(now - timedelta(days=30)), utc_str(now - timedelta(days=7))
-    # one row per (firm, channel, kind-is-cold, variant, segment) with the latest send time in the window
-    rows = c.execute(
-        "SELECT m.firm_id, m.channel, m.variant, m.kind IN (" + ",".join("?" * len(COLD_KINDS)) + ") AS cold, "
-        "MAX(m.sent_at) AS last, COALESCE(f.segment,'unknown') AS seg, f.status "
-        "FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.status='sent' AND m.sent_at>=? "
-        "GROUP BY m.firm_id, m.channel, m.variant, cold", (*COLD_KINDS, since30)).fetchall()
-    ids = {r["firm_id"] for r in rows if r["cold"]}
-    reply_rows = []
-    if ids:
-        q = ",".join(str(int(i)) for i in ids)
-        reply_rows = c.execute(f"SELECT firm_id, category, received_at FROM replies WHERE firm_id IN ({q}) "
-                               f"AND received_at>=?", (since30,)).fetchall()
-
-    def funnel(firms: set, since: str) -> dict:
-        if not firms:
-            return {"contacted": 0, "replied": 0, "positive": 0, "approved": 0,
-                    "reply_rate": 0.0, "positive_rate": 0.0, "approved_rate": 0.0}
-        cats: dict = {}
-        for r in reply_rows:
-            if r["firm_id"] in firms and (r["received_at"] or "") >= since:
-                cats.setdefault(r["firm_id"], set()).add(r["category"] or "other")
-        replied = sum(1 for s in cats.values() if s - set(NOT_REAL))
-        positive = sum(1 for s in cats.values() if s & set(POSITIVE))
-        appr = len(firms & approved)
-        n = len(firms)
-        return {"contacted": n, "replied": replied, "positive": positive, "approved": appr,
-                "reply_rate": _pct(replied, n), "positive_rate": _pct(positive, n), "approved_rate": _pct(appr, n)}
-
-    approved = {r["firm_id"] for r in rows if r["status"] == "approved"}
-    out = {}
-    for label, since in (("7d", since7), ("30d", since30)):
-        win = [r for r in rows if (r["last"] or "") >= since]
-        cold = [r for r in win if r["cold"]]
-        segs = list(dict.fromkeys(r["seg"] for r in win))
-        out[label] = {
-            "channels": {ch: funnel({r["firm_id"] for r in cold if r["channel"] == ch}, since) for ch in ("form", "email")},
-            "segments": sorted(({"segment": s, **funnel({r["firm_id"] for r in cold if r["seg"] == s}, since)}
-                                for s in segs), key=lambda x: -x["contacted"]),
-        }
-    sent_n: dict = {}
-    for r in rows:
-        if r["channel"] == "email" and r["variant"] is not None:
-            sent_n.setdefault(r["variant"], set()).add(r["firm_id"])
-    ab = []
-    for v in sorted(sent_n):
-        f = funnel({r["firm_id"] for r in rows if r["cold"] and r["channel"] == "email" and r["variant"] == v}, since30)
-        ab.append({"variant": v, "sent": len(sent_n[v]), "reply_rate": f["reply_rate"],
-                   "positive_rate": f["positive_rate"]})
-    out["subjects"] = ab
-    return out
 
 
 # ------------------------------------------------------------------ proposed bulk batch for leadbot/finder/ch_bulk.py
