@@ -1,3 +1,4 @@
+# SUPERSEDED 16 Dec: built into leadbot/forms/submit.py (_OWN) by INV1's accepted-forms cap; kept for history.
 --- a/leadbot/forms/submit.py
 +++ b/leadbot/forms/submit.py
 @@ -68,12 +68,14 @@
