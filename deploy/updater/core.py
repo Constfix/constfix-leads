@@ -182,6 +182,16 @@ def _int(lo: int, hi: int):
     return ("int", lo, hi)
 
 
+def _choice(*names: str):
+    return ("choice", frozenset(names))
+
+
+# leadbot/finder/directories.py DIRECTORIES names (a test keeps the two lists equal). The updater runs on the host
+# without the bot's code, so the names are listed here.
+DIRECTORY_NAMES = ("tpi", "tpo", "prs", "020", "propertymark", "safeagent", "lca", "fia", "ipla", "atac", "rics",
+                   "ukala")
+
+
 # module -> {"pos": allowed positionals, "flags": {flag: None (bare) | validator}}
 MODULES: dict[str, dict] = {
     "ops": {"pos": {"smoke"}, "flags": {"--quick": None}},
@@ -197,6 +207,9 @@ MODULES: dict[str, dict] = {
     "golive_check": {"pos": set(), "flags": {}},
     "checker.recheck": {"pos": set(), "flags": {"--limit": _int(1, 5000), "--refact-all": None}},
     "checker.email_cleanup": {"pos": set(), "flags": {}},
+    # read-only live parse of one directory config (no URL argument: the config's own start URLs; nothing stored)
+    "tools.dircheck": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--pages": _int(1, 3),
+                                               "--profiles": _int(0, 20), "--calls": None}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")
@@ -232,6 +245,8 @@ class Cmd:
 def _validate_value(v: str, rule) -> bool:
     if rule == WORD:
         return bool(re.fullmatch(r"[a-z_]{1,30}", v))
+    if isinstance(rule, tuple) and rule and rule[0] == "choice":
+        return v in rule[1]
     if isinstance(rule, tuple) and rule and rule[0] == "int":
         if not re.fullmatch(r"\d{1,6}", v):
             return False

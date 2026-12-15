@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><title>UKALA Agent Directory - UKALA</title></head>
+<body>
+<header><nav><a href="https://www.ukala.org.uk/agent-search/ukala-agent-directory/">Find a UKALA agent</a>
+<a href="https://www.linkedin.com/company/the-uk-association-of-letting-agents/about/">LinkedIn</a></nav></header>
+<main>
+<h1>UKALA Agent Directory</h1>
+<form class="agent-search"><h2>Search</h2>
+  <label><input type="radio" name="type" value="agent" checked> Agent</label>
+  <label><input type="radio" name="type" value="location"> Location</label>
+  <input type="text" name="q">
+  <select name="distance"><option value="">All agents</option><option value="20">+20 miles</option>
+    <option value="50">+50 miles</option><option value="100">+100 miles</option></select>
+  <a href="#">Reset Search</a></form>
+<div class="agent-results">
+{agents}
+</div>
+<div class="pagination"><a href="#">1</a><a href="#">2</a><a href="#">3</a><a href="#">4</a><a href="#">5</a>
+<a href="#">6</a><a href="#">7</a><a href="#">8</a><a href="#">9</a><a href="#">Next&gt;</a></div>
+</main>
+<footer><a href="https://www.ukala.org.uk/services/agent-handbooks/">Agent handbooks</a></footer>
+</body></html>

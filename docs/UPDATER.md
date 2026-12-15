@@ -113,6 +113,8 @@ leadbot forms.captcha_audit --limit 2000              # read-only (no --apply / 
 leadbot tools.reject_sample --reason pecr --n 25 --hours 6 [--summary] [--count] [--ch --ch-max 150]
 leadbot checker.recheck [--refact-all] [--limit N]    # read-only (no --apply)
 leadbot checker.email_cleanup                         # read-only (no --apply)
+leadbot tools.dircheck --source rics --pages 1 --profiles 12   # one directory config, live, read-only
+leadbot tools.dircheck --source ukala --calls         # XHR/fetch calls behind a JavaScript search ("Next" clicked)
 logs leadbot --since 2h --tail 800 --grep assist|captcha     # services: leadbot webapp settings caddy; max 48h
 sql: SELECT status, COUNT(*) FROM messages WHERE channel='form' GROUP BY status
 shot 143                                              # that form message's proof picture

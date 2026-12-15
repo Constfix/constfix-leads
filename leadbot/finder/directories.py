@@ -21,12 +21,24 @@ Profile extras: "profile_postcode" (first postcode in the profile text), "profil
 12345678"), "guess_website" (profile shows no website: free name -> domain guess, guess.guess_website).
 "sitemap": True means the start URLs are XML sitemaps; their <loc> URLs matching "profile" are the profiles.
 "slug_areas": "boroughs+towns" keeps only profile URLs whose last path part names one of those areas or a London
-district (a cheap prefilter before fetching thousands of profiles).
+district (a cheap prefilter before fetching thousands of profiles). "slug_extra" (one regex, or a list in priority
+order) lets slugs without a place in as a capped second pass ("slug_extra_per_run"); "slug_max" caps offices of one
+firm (same slug) per sitemap.
+Profile sections (RICS, 15 Dec): "keep_section" = heading regex; profile_keep / "profile_segments" are matched
+against the text under that heading only (site menus repeat every service name). "profile_segments":
+[[regex, segment, firm_type], ...], first match sets the firm's segment; no match drops the profile.
+"profile_postcode": "meta" reads <meta property="business:contact_data:postal_code"> (country_name must be the UK),
+falling back to the "address_section" heading; "need_postcode" drops profiles with no UK postcode.
+A profile whose page shape isn't recognised (no h1, no keep_section and no postcode) is not marked as seen, and
+three in one run stop that directory for the run (event 'directory_structure'), so a changed template can't burn
+the page budget or hide profiles for SEEN_DAYS.
 Profiles already fetched are remembered for SEEN_DAYS, and a listing cut short by the page cap is resumed next run
 (no 14-day cooldown until it has been read to the end).
 
 ALL CONFIGS BELOW NEED A LIVE CHECK: URLs and link patterns are best guesses written without network access.
-Every built-in config is "enabled": False until it has been checked live; turn one on with enable(ctx, name)
+Every built-in config is "enabled": False until it has been checked live (exception: rics, read through WebFetch
+and guarded by the page-structure checks above; `python -m leadbot.tools.dircheck --source <name>` is the live
+check, also allowed through the updater's diagnostics channel); turn one on with enable(ctx, name)
 (copies the built-in list into tunables 'directories' with that one enabled), and give tunables
 sources.directories a weight above 0.
 """
@@ -241,11 +253,62 @@ DIRECTORIES = [
                               "buckinghamshire", "bedfordshire", "east-sussex", "west-sussex")],
      "profile": r"^/asbestos-industry-directory/(?!asbestos-testing-consultancy-specialist-)[\w-]+/?$",
      "scope": None},
-    # RICS firms: results load with JavaScript; office pages (/office/<id>/<Name>) show no website link. Off.
-    {"name": "rics", "enabled": False, "render": True, "segment": "finders",
-     "firm_type": "RICS-regulated surveying firm", "areas": None,
-     "start_urls": ["https://www.ricsfirms.com/search/London_25837/"],
-     "profile": r"^/office/\d+/[\w-]+$", "scope": None},
+    # RICS Find a Surveyor (ricsfirms.com; agent 6, 15 Dec evening, WebFetch). The search pages
+    # (/search/London_25837/, /commercial/property-management/estate-block-management/?search=true) fill their
+    # results with JavaScript, but robots.txt has no Disallow lines and the sitemap index lists /sitemap/offices/:
+    # one urlset of ~9,300 office pages /office/<6-digit id>/<Firm-Name> (1.2 MB, no lastmod; the same firm often
+    # has several offices). An office page (seen: /office/763860/Pure-Block-Management-Limited) is server-rendered:
+    # h1 = firm name; headings "Type of surveyor", "Works for", "Surveying services" (e.g. Block management,
+    # Service charges, Property management, Residential property, Real estate management), "Business type", ...,
+    # "Address"; a link with text "Website" to the firm's site (other external links are rics.org and social
+    # networks, all site_blocked); phone behind "Reveal number"; <meta property="business:contact_data:postal_code"
+    # content="HU1 1XE."> and country_name "United Kingdom". No company number.
+    # Slugs carry no place, so: place-name slugs first (rare), then slugs with management words (core), then
+    # surveyor words (finders: surveyors are ~0% CAPTCHA, docs/LEAD_STRATEGY.md), capped per run; foreign, valuation,
+    # QS, land/rural and big-name slugs are never fetched. Kept: services section names block / property / estate
+    # management (segment core) or building-surveying work (segment finders), UK postcode in our areas, a website
+    # (link, else the free name -> domain guess). In a 770-URL slice of the sitemap ~14% of slugs had management
+    # words. LIVE CHECK after deploy: `leadbot tools.dircheck --source rics --pages 1 --profiles 12`.
+    {"name": "rics", "enabled": True, "render": False, "segment": "core",
+     "firm_type": "RICS-regulated firm", "areas": None, "sitemap": True,
+     "start_urls": ["https://www.ricsfirms.com/sitemap/offices/"],
+     "profile": r"^/office/\d+/[^/]+$", "scope": None, "slug_areas": "boroughs+towns",
+     "slug_extra": [(r"(?:^|-)(block|blocks|management|managing|estates?|leasehold|lettings?|residential|property"
+                     r"|properties)(?:-|$)"),
+                    r"(?:^|-)(building|surveyors?|surveying|surveys|chartered|party-wall|dilapidations?)(?:-|$)"],
+     "slug_extra_skip": r"(?:^|-)(international|global|pty|sdn|bhd|gmbh|llc|inc|limitada|ltda|pvt|pte|sarl|srl|bv"
+                        r"|sa|ag|valuations?|valuers?|valuation|quantity|qs|costs?|auctions?|auctioneers?"
+                        r"|agricultural|rural|farms?|land|minerals?|planning|appraisals?|china|india|dubai|hong|kong"
+                        r"|singapore|malaysia|australia|canada|ireland|dublin|cyprus|uae|qatar|saudi|nigeria|ghana"
+                        r"|kenya|brazil|knight-frank|savills|jll|cbre|cushman|colliers|bnp|deloitte|capita|jacobs"
+                        r"|aecom|arcadis|gleeds|avison|allsop|strutt|bidwells|connells|countrywide|e-surv)(?:-|$)",
+     "slug_extra_per_run": 12, "slug_max": 2,
+     "keep_section": r"(?i)^\s*surveying services\s*:?\s*$",
+     "profile_segments": [
+         [(r"(?i)block management|service charges?|property management|estate management|lettings? management"
+           r"|residential lettings|leasehold management|management of (?:residential )?blocks?"),
+          "core", "block / property manager (RICS-regulated firm)"],
+         [(r"(?i)building surveying|building surveys?|dilapidations?|party walls?|defects?\b|condition surveys?"
+           r"|planned (?:preventa?tive )?maintenance|reinstatement cost|contract administration|project management"
+           r"|building pathology|\bdamp\b|structural surveys?|home ?buyer|level [23]\b|schedules? of condition"
+           r"|fire safety|health (?:and|&) safety|insurance (?:claims|reinstatement)|building consultancy"),
+          "finders", "building surveyor (RICS-regulated firm)"]],
+     "profile_postcode": "meta", "address_section": r"(?i)^\s*address\s*:?\s*$", "need_postcode": True,
+     "our_areas": True, "guess_website": True,
+     "name_skip": r"(?i)\b(knight frank|savills|jll|jones lang|cbre|cushman|colliers|bnp paribas|deloitte|capita"
+                  r"|jacobs|aecom|arcadis|gleeds|rider levett|turner (?:&|and) townsend|avison young|lambert smith"
+                  r"|allsop|strutt|carter jonas|bidwells|montagu evans|gerald eve|connells|countrywide|e\.?surv)\b"},
+    # UKALA "Find a UKALA agent" (agent 6, 15 Dec evening, WebFetch): https://www.ukala.org.uk/agent-search/
+    # ukala-agent-directory/ shows the first 10 agents A-Z in the HTML (name, address with postcode, website link
+    # when the agent has one, "Show on map"); pages 2.. and the Agent / Location search come from JavaScript (page
+    # links are href="#"; /page/2/, ?pg=2 and ?location=London all return page 1). robots.txt disallows /agent/
+    # (per-agent pages) and /wp-admin (so no admin-ajax calls from us). Off: page 1 alone is 10 firms. LIVE CHECK:
+    # `leadbot tools.dircheck --source ukala --calls` lists the calls the page makes when "Next" is clicked; if the
+    # paging is a plain GET on an allowed path, put that URL (with its page number) in start_urls and turn it on.
+    {"name": "ukala", "enabled": False, "render": False, "segment": "core",
+     "firm_type": "letting / managing agent (UKALA member)", "areas": None,
+     "start_urls": ["https://www.ukala.org.uk/agent-search/ukala-agent-directory/"],
+     "card_heading": "h3", "profile": r"^$", "scope": None, "next": r"(?!)", "our_areas": True},
 ]
 
 
@@ -403,6 +466,59 @@ def page_text(html: str, scope: str | None = None) -> str:
         t.decompose()
     el = (soup.select_one(scope) if scope else None) or soup.body or soup
     return " ".join(el.get_text(" ").split())
+
+
+HEADING_TAGS = ("h1", "h2", "h3", "h4", "h5", "h6")
+LABEL_TAGS = ("dt", "th", "strong", "b", "label", "p", "span", "div")
+
+
+def section_text(html: str, heading: str) -> str | None:
+    """Text under the first heading (after the page's h1, so site menus above it don't count) whose text matches
+    `heading`, up to the next heading. Headings are h1-h6; if none matches, a short label element (dt, strong, p,
+    div ...) whose whole text matches, ended by the next element of the same tag and class. None when there is no
+    such heading (the page template isn't the one the config was written for)."""
+    from bs4 import Comment, NavigableString
+    soup = BeautifulSoup(html or "", "lxml")
+    for t in soup(["script", "style", "noscript", "template"]):
+        t.decompose()
+    h1 = soup.find("h1")
+    pool = h1.find_all_next(True) if h1 is not None else soup.find_all(True)
+
+    def own(el) -> str:
+        return " ".join(el.get_text(" ").split())
+
+    head = next((el for el in pool if el.name in HEADING_TAGS and len(own(el)) <= 80 and re.search(heading, own(el))),
+                None)
+    label = False
+    if head is None:
+        head = next((el for el in pool if el.name in LABEL_TAGS and len(own(el)) <= 60
+                     and re.search(heading, own(el))), None)
+        label = True
+    if head is None:
+        return None
+    parts: list[str] = []
+    for el in head.next_elements:
+        if isinstance(el, Comment):
+            continue
+        if isinstance(el, NavigableString):
+            if head not in el.parents:
+                parts.append(str(el))
+            continue
+        if el.name in HEADING_TAGS or (label and el.name == head.name and el.get("class") == head.get("class")
+                                       and head not in el.parents):
+            break
+    return " ".join(" ".join(parts).split())
+
+
+def meta_content(html: str, prop: str) -> str | None:
+    """<meta property="..." content="..."> (or name="...")."""
+    soup = BeautifulSoup(html or "", "lxml")
+    m = soup.find("meta", attrs={"property": prop}) or soup.find("meta", attrs={"name": prop})
+    v = (m.get("content") or "").strip() if m else ""
+    return v or None
+
+
+UK_COUNTRY = re.compile(r"(?i)united kingdom|great britain|^\s*(uk|gb|england|scotland|wales|northern ireland)\s*$")
 
 
 def _a_links(els, base: str) -> list[tuple[str, str]]:
@@ -615,23 +731,53 @@ def _seen_recently(ctx, cfg: dict, url: str) -> bool:
     return bool(d) and d >= (ctx.now().date() - timedelta(days=SEEN_DAYS)).isoformat()
 
 
-def profile_details(ctx, cfg: dict, html: str, final_url: str, host: str, listed_name: str | None = None) -> dict:
-    """What a profile page gives: name, website, postcode, company number, and whether the filters keep it
-    ('why' says why not). Used by the crawler and by dircheck --profile."""
+def profile_details(ctx, cfg: dict, html: str, final_url: str, host: str, listed_name: str | None = None,
+                    guess: bool = True) -> dict:
+    """What a profile page gives: name, website, postcode, company number, segment / firm type, and whether the
+    filters keep it ('why' says why not; 'structure_ok' False = the page shape wasn't recognised). Used by the
+    crawler and by dircheck --profile / --source (guess=False there: no name -> domain lookups)."""
     plinks, h1 = parse(html, final_url, cfg.get("profile_scope"))
     name = " ".join((h1 or listed_name or "").split())
     text = page_text(html, cfg.get("text_scope"))
-    out = {"name": name, "website": own_website(plinks, host), "postcode": None, "company_no": None, "why": None}
-    if cfg.get("profile_postcode"):
+    out = {"name": name, "website": own_website(plinks, host), "postcode": None, "company_no": None, "why": None,
+           "segment": cfg.get("segment"), "firm_type": cfg.get("firm_type"), "structure_ok": True, "services": None}
+    keep_text = text
+    if cfg.get("keep_section"):
+        sec = out["services"] = section_text(html, cfg["keep_section"])        # None: no such heading on the page
+        keep_text = sec or ""
+    country = None
+    if cfg.get("profile_postcode") == "meta":
+        out["postcode"] = postcode_of(meta_content(html, "business:contact_data:postal_code"))
+        country = meta_content(html, "business:contact_data:country_name")
+        if not out["postcode"] and cfg.get("address_section"):
+            out["postcode"] = first_postcode(section_text(html, cfg["address_section"]))
+    elif cfg.get("profile_postcode"):
         out["postcode"] = first_postcode(text)
     if cfg.get("profile_company_no"):
         out["company_no"] = company_no_of(text)
+    if cfg.get("keep_section") and (not h1 or (sec is None and not out["postcode"] and not country)):
+        out["structure_ok"] = False
+    seg = None
+    if cfg.get("profile_segments"):
+        seg = next(((s, ft) for rx, s, ft in cfg["profile_segments"] if re.search(rx, keep_text)), None)
+        if seg:
+            out["segment"], out["firm_type"] = seg
     if not name_ok(cfg, name):
         out["why"] = "name filter"
-    elif not rx_ok(cfg.get("profile_keep"), text):
+    elif not out["structure_ok"]:
+        out["why"] = "page structure not recognised (no h1, services heading or postcode)"
+    elif country and not UK_COUNTRY.search(country):
+        out["why"] = f"outside the UK ({country})"
+    elif not rx_ok(cfg.get("profile_keep"), keep_text):
         out["why"] = "profile_keep filter"
+    elif cfg.get("profile_segments") and not seg:
+        out["why"] = "services not ours"
+    elif cfg.get("need_postcode") and not out["postcode"]:
+        out["why"] = "no UK postcode"
     elif cfg.get("our_areas") and in_our_areas(out["postcode"]) is False:
         out["why"] = "postcode outside our areas"
+    elif not out["website"] and cfg.get("guess_website") and name and not guess:
+        out["why"] = "no website on profile (name -> domain guess not run here)"
     elif not out["website"] and cfg.get("guess_website") and name:
         out["website"] = GUESS(ctx, name, out["company_no"], out["postcode"])
         if not out["website"] and cfg.get("guess_proof"):
@@ -661,24 +807,46 @@ def _profiles_of(ctx, cfg: dict, page, links: list[tuple[str, str]], host: str) 
             best.setdefault(u, t)
     words = slug_words(ctx, cfg["slug_areas"]) if cfg.get("slug_areas") else None
     first, extra = [], []
+    per_slug: dict[str, int] = {}
+    cap = int(cfg.get("slug_max", 0) or 0)
     for u, t in best.items():
         if not name_ok(cfg, t):
             continue
+        if cap:
+            slug = _slug(u)
+            per_slug[slug] = per_slug.get(slug, 0) + 1
+            if per_slug[slug] > cap:
+                continue            # the same firm's 3rd, 4th ... office: same website, not worth a fetch
         if words is None or slug_ok(u, words):
             first.append((u, t, False))
-        elif slug_extra_ok(cfg, u):
-            extra.append((u, t, True))
-    return first + extra
+        else:
+            rank = slug_extra_rank(cfg, u)
+            if rank is not None:
+                extra.append((rank, u, t))
+    extra.sort(key=lambda r: r[0])             # stable: sitemap order within one priority
+    return first + [(u, t, True) for _, u, t in extra]
+
+
+def _slug(url: str) -> str:
+    parts = [p for p in urlparse(url).path.lower().split("/") if p]
+    return parts[-1] if parts else ""
+
+
+def slug_extra_rank(cfg: dict, url: str) -> int | None:
+    """Second pass: index of the first "slug_extra" regex the slug matches (a list is in priority order), None when
+    none matches or a skip word is there. No place name needed."""
+    pats = cfg.get("slug_extra")
+    if not pats:
+        return None
+    slug = _slug(url)
+    if cfg.get("slug_extra_skip") and re.search(cfg["slug_extra_skip"], slug):
+        return None
+    return next((i for i, p in enumerate([pats] if isinstance(pats, str) else pats) if re.search(p, slug)), None)
 
 
 def slug_extra_ok(cfg: dict, url: str) -> bool:
     """Second pass: a slug with a management / lettings word (and none of the skip words), no place name needed."""
-    if not cfg.get("slug_extra"):
-        return False
-    parts = [p for p in urlparse(url).path.lower().split("/") if p]
-    slug = parts[-1] if parts else ""
-    return bool(re.search(cfg["slug_extra"], slug)) and not (
-        cfg.get("slug_extra_skip") and re.search(cfg["slug_extra_skip"], slug))
+    return slug_extra_rank(cfg, url) is not None
 
 
 def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max_new: int,
@@ -713,7 +881,8 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
                 if fid:
                     ids.append(fid)
         else:
-            extra_cap, extra_n = int(cfg.get("slug_extra_per_run", 0) or 0), 0
+            extra_cap, extra_n, odd, parsed = int(cfg.get("slug_extra_per_run", 0) or 0), 0, 0, 0
+            nosec: list[str] = []
             for prof, listed, second in _profiles_of(ctx, cfg, page, links, host):
                 if _seen_recently(ctx, cfg, prof):
                     continue
@@ -726,14 +895,32 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
                 pp = pages.get(cfg, prof) if cfg.get("render_profiles", cfg.get("render")) else ctx.fetcher.get(prof)
                 if pp.blocked:
                     return ids, True, False
-                ctx.db.kv_set(_seen_key(cfg, prof), ctx.now().date().isoformat())
-                if not pp.ok:
+                d = profile_details(ctx, cfg, pp.text, pp.final_url, host, listed) if pp.ok else None
+                if d is not None and not d["structure_ok"]:
+                    # Not the page shape this config was written for: don't hide it for SEEN_DAYS, and stop after
+                    # three so a changed template can't eat the shared page budget.
+                    odd += 1
+                    if odd >= 3:
+                        ctx.db.log_event("directory_structure", source=src, data={"url": prof})
+                        return ids, False, False
                     continue
-                d = profile_details(ctx, cfg, pp.text, pp.final_url, host, listed)
-                if d["why"] or not d["website"]:
+                ctx.db.kv_set(_seen_key(cfg, prof), ctx.now().date().isoformat())
+                if d is not None and cfg.get("keep_section"):
+                    parsed += 1
+                    if d["services"] is None:
+                        nosec.append(prof)
+                        if len(nosec) >= 5 and len(nosec) >= 0.8 * parsed:
+                            # Nearly every office lacks the services heading: the template changed, not the
+                            # offices. Un-hide them (a fixed config sees them again) and stop for this run.
+                            for u in nosec:
+                                ctx.db.kv_set(_seen_key(cfg, u), None)
+                            ctx.db.log_event("directory_structure", source=src,
+                                             data={"url": prof, "why": "no services heading"})
+                            return ids, False, False
+                if d is None or d["why"] or not d["website"]:
                     continue
                 fid = store.add(name=d["name"] or norm_domain(d["website"]), website=d["website"], source=src,
-                                keyword=url, segment=cfg.get("segment"), firm_type=cfg.get("firm_type"), area=area,
+                                keyword=url, segment=d["segment"], firm_type=d["firm_type"], area=area,
                                 postcode=d["postcode"], company_no=d["company_no"])
                 if fid:
                     ids.append(fid)
