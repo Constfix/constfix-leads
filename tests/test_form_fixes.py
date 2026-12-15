@@ -1,4 +1,4 @@
-"""Live 'form unchanged' / 'validation' failures (16 Dec): Wix-style greyed-out Send buttons, a JS 'Send' button
+"""Live 'form unchanged' / 'validation' failures (15 Dec): Wix-style greyed-out Send buttons, a JS 'Send' button
 outside the form, page-wide ASP.NET forms with a search button first, phone-format and privacy checks done by the
 site's script, required selects hidden behind styled dropdowns, a CAPTCHA that refuses the send, and honest reasons
 for what can't be fixed."""
@@ -80,12 +80,15 @@ def test_page_wide_aspnet_form_presses_send_not_the_search_button(live, site, br
     assert _ev(live, fid, "form_sent")["send_button"]["text"] == "Send message"
 
 
-def test_validator_wanting_a_postal_address_fails_with_a_clear_reason(live, site, browser):
+def test_validator_wanting_a_postal_address_gets_our_office_on_the_retry(live, site, browser):
+    """'All fields are required' (ASP.NET validators, the box isn't marked required): Ray 15 Dec - answer it."""
     fid = add_firm(live, site, "fixes.html?p=aspnet_validators", key="fx_addr")
     Handler.posts.clear()
-    assert _run(live, browser)["failed"] == 1 and not _posted()
-    assert _msg(live, fid)["blocked_reason"] == ("error or validation message: 'Please enter your address'; "
-                                                 "left empty: Address (we don't make those up)")
+    assert _run(live, browser)["sent"] == 1
+    assert dict(Handler.posts)["/submit"]["ctl00$txtAddress"] == "71-75 Shelton Street, London WC2H 9JQ"
+    ev = _ev(live, fid, "form_sent")
+    assert any("answered: Address" in x for x in ev["fixes"]) and \
+        {"label": "Address", "as": "our office address"} in ev["auto_answered"]
 
 
 def test_phone_rejected_by_the_sites_script_is_retried_in_digits(live, site, browser):

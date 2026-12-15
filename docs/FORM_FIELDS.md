@@ -1,5 +1,39 @@
 # Contact form fields on block-manager and letting-agent sites (15 Dec 2026, agent 6)
 
+> **Current rule (Ray, 15 Dec 17:34), which replaces the "skip the form" advice further down.**
+> *"asks for property address then put our office address; a required question we can't answer > answer what u
+> think using our data; who are you > doesn't mean u need to put contractor, put anything… we just want their
+> attention to see our message; all these type of questions… make it relatable to us and answer, don't ignore them"*
+>
+> The forms lane never skips or fails a form because of a **required** box it could fill. The code is in
+> `leadbot/forms/answers.py`, used by `inspect.classify` and by `unblock.fill_empty` (for boxes the site asks for only
+> after the click, e.g. ASP.NET "All fields are required").
+>
+> | Required box | Answer |
+> |---|---|
+> | Address / property address / site address / location of the property | our registered office **71-75 Shelton Street, London WC2H 9JQ** (from `config/company_profile.yaml`; shortened to "71-75 Shelton Street" for small boxes) |
+> | Street / address line 1 · house or building number · address line 2 · town / city · county · postcode | 71-75 Shelton Street · 71-75 · Covent Garden · London · Greater London · WC2H 9JQ |
+> | Flat / unit number · block or development name | N/A (a *required* flat number or tenancy box still marks a residents' repair form, which the wrong-form guard avoids) |
+> | "Who are you" / I am a / you are / enquiry type / reason (select or radio) | Other / Something else, then Supplier / Contractor / Maintenance, then Business / Commercial / Partnership, then General enquiry. If none exists: the option closest to a property-maintenance business (Managing agent, Freeholder, Developer, Landlord, Property owner…). Tenant / buyer / applicant only if nothing else exists. Never "Unsubscribe". |
+> | How did you hear about us | Online search (or Search engine / Google / Website / Other in a list) |
+> | Budget / price range | "Not sure" if offered, else the lowest range; a text box gets "Not sure - every job is quoted" |
+> | Dates (move-in, viewing, start, preferred day) | the next working day (date boxes in their own format, text boxes dd/mm/yyyy; "ASAP" / "Flexible" in a list) |
+> | Number of properties / units / bedrooms | the smallest option, or 1 |
+> | Company / business name · job title · website · subject | ConstFix Ltd · Manager · constfix.co.uk · "Repairs and maintenance contractor" |
+> | Title | Mr |
+> | Any other required free text | "Repairs and maintenance contractor - London" (shorter versions for small boxes) |
+>
+> **Still never filled:** honeypots, marketing / newsletter boxes, CAPTCHAs, and bank, tax, ID or password boxes:
+> sort code, account number, IBAN, card, UTR, VAT number, NI number, passport, driving licence, date of birth,
+> password. A form that **requires** one of these is skipped with that reason. A required file upload, a privacy tick
+> Ray hasn't allowed, and a phone box whose pattern our number can't match are also still skipped. A CAPTCHA or
+> anti-spam *question* box ("What is 3 + 4?", "Type the characters shown", a CF7 quiz) is never answered by the bot,
+> not even with "a line about us": it stays empty for the CAPTCHA rules (`answers.is_captcha_box`).
+>
+> Every send logs what was answered for us in the `form_sent` event: `auto_answered: [{label, as}]`, where `as` is
+> the kind of answer (e.g. "our office address"), never the long value. `python -m leadbot.forms.proof_audit`
+> prints it per send ("answered for us: …").
+
 This is for agent 2, to widen field matching. It was prompted by the live skip *"required fields we can't fill
 honestly: Your Tele (required)"*.
 
