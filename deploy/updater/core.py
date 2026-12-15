@@ -215,6 +215,7 @@ MODULES: dict[str, dict] = {
     "tools.dircheck": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--pages": _int(1, 3),
                                                "--profiles": _int(0, 20), "--calls": None}},
     "finder.portal_users": {"pos": set(), "flags": {"--report": None, "--sources": None}},
+    "forms.prefilter": {"pos": set(), "flags": {"--report": None}},     # agent 10: learned form success rates
     # INV2 (15 Dec, why so few auto-replies): read-only. ack_audit reads sales@ with BODY.PEEK on read-only folders;
     # ack_dns only does DNS lookups for the sites we sent forms to.
     "tools.ack_audit": {"pos": set(), "flags": {"--days": _int(1, 14), "--imap": None}},

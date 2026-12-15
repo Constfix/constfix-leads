@@ -267,10 +267,11 @@ function registrationsCard() {
 function blockersCard() {
   const B = D.blockers; if (!B) return "";
   if (B.error) return card("What's stopping forms", `<span class="err">${esc(B.error)}</span>`);
-  if (!(B.rows || []).length) return card("What's stopping forms", `<div class="sub">Nothing blocked forms in the last 7 days.</div>`);
+  const F = B.filtered_line ? `<div class="sub" style="margin-top:6px">🧹 ${esc(B.filtered_line)}</div>` : "";
+  if (!(B.rows || []).length) return card("What's stopping forms", `<div class="sub">Nothing blocked forms in the last 7 days.</div>` + F);
   const r = `<table><tr><th>Blocker</th><th>Today</th><th>Week</th></tr>` + B.rows.map(x =>
     `<tr><td><b>${esc(x.label)}</b><div class="sub">${esc(x.hint)}</div></td><td class="num">${+x.day}</td><td class="num">${+x.week}</td></tr>`).join("") + `</table>`;
-  return card("What's stopping forms", r + `<div class="sub" style="margin-top:6px">Forms tried: ${+B.attempted_day} today, ${+B.attempted_week} this week.</div>`);
+  return card("What's stopping forms", r + `<div class="sub" style="margin-top:6px">Forms tried: ${+B.attempted_day} today, ${+B.attempted_week} this week.</div>` + F);
 }
 
 function vLeads() {

@@ -50,6 +50,12 @@ def check_firm(ctx, firm_id: int) -> str:
         if not cur.rowcount:            # hygiene / a reply / Ray changed this firm while we were checking: theirs wins
             return db.scalar("SELECT status FROM firms WHERE id=?", (firm_id,))
         db.log_event("verified", firm_id, "checker", {**ev, "channel": upd["channel"], "score": upd["score"]})
+        if upd.get("channel") in ("ray", "assist", "form"):
+            try:                        # agent 10: file the check-time filter (mailto / human check)
+                from leadbot.forms import prefilter
+                prefilter.after_verify(ctx, firm_id)
+            except Exception:           # noqa: BLE001
+                pass
         return "verified"
     cur = db.execute("UPDATE firms SET status='rejected', reject_reason=?, checked_at=datetime('now'), "
                      "updated_at=datetime('now') WHERE id=? AND status='checking'", (reason, firm_id))
@@ -214,6 +220,15 @@ def _check(ctx, firm, ev: dict) -> dict:
     # ---- contacts + form + channel
     contacts = _contacts(ctx, firm["id"], site, domain)
     form_url, notes = _form(ctx, firm["id"], site)
+    if form_url and notes:          # agent 10: learned human checks, mailto (leadbot/forms/prefilter.py)
+        sig = (site.form_flags or {}).get("signals")
+        if sig and not notes.get("signals") and form_url == site.form_url:
+            notes = {**notes, "signals": sig}
+        try:
+            from leadbot.forms import prefilter
+            notes = prefilter.at_check(ctx, firm["id"], notes)
+        except Exception as e:      # noqa: BLE001 - the filter is extra, never stops a check
+            ev["prefilter_error"] = type(e).__name__
     sendable = [c for c in contacts if contact_sendable(ctx, c)]
     # Ray (15 Dec): form leads first. 'form' whenever there's a usable form without a CAPTCHA; email only when
     # there's no such form; neither -> not a lead for us.
@@ -224,6 +239,10 @@ def _check(ctx, firm, ev: dict) -> dict:
         notes["platform_widget"] = True
     if form_url and usable_form(notes) and not (platform_widget and sendable):
         channel = "form"
+    elif form_url and notes.get("mailto"):          # agent 10: a mailto 'form' -> Ray's send-by-hand list
+        channel = "ray"
+    elif form_url and notes.get("human_check") and _assist_wanted(ctx, notes):
+        channel = "assist"                          # agent 10: a human check on the page -> Ray's CAPTCHA queue
     elif sendable:      # no usable no-CAPTCHA form, or an estate-agency platform widget: email is better there
         channel = "email"
     elif notes.get("inspect_transient") and not form_url:
@@ -239,7 +258,7 @@ def _check(ctx, firm, ev: dict) -> dict:
         "segment": segment, "firm_type": firm_type, "area": firm["area"] or place or (best_pc or "").split(" ")[0] or None,
         "postcode": firm["postcode"] or best_pc, "company_no": corp["company_no"], "company_type": corp["company_type"],
         "company_status": corp["company_status"], "is_corporate": 1,
-        "score": round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence * ftv.factor, 3),
+        **_queue_score(ctx, round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence * ftv.factor, 3), notes),
         "angle": seg_cfg.get("angle"), "fact_text": fact[0], "fact_quote": fact[1], "fact_url": fact[2],
         "fact_fallback": 1 if fact_fb else 0,
         "form_url": form_url, "form_notes": json.dumps(notes) if form_url else None, "channel": channel,
@@ -564,6 +583,21 @@ def _form(ctx, firm_id: int, site) -> tuple[str | None, dict]:
     return b_url, merged
 
 
+def _queue_score(ctx, base: float, notes: dict) -> dict:
+    """The checker's own score, and the forms-queue score = it x predicted form success (agent 10, prefilter)."""
+    out = {"score": base}
+    try:
+        from leadbot.forms import prefilter
+        have = {r["name"] for r in ctx.db.all("PRAGMA table_info(firms)")}
+        if "check_score" not in have:
+            return out
+        score, pred, why = prefilter.score_for(ctx, base, notes)
+        out.update(score=score, check_score=base, form_pred=pred, form_pred_why=why[:120])
+    except Exception:               # noqa: BLE001 - never stops a check
+        pass
+    return out
+
+
 def _finder_hint(ctx, firm_id: int, key: str) -> bool:
     """A homepage hint the finder logged when it found the firm (e.g. 'agent_platform')."""
     r = ctx.db.one("SELECT data FROM events WHERE type='found' AND firm_id=? ORDER BY id DESC LIMIT 1", (firm_id,))
@@ -592,7 +626,8 @@ def usable_form(notes: dict) -> bool:
     couldn't fill. A JS-only embed nobody could inspect yet counts (the forms lane's browser decides at send time)."""
     if not notes or not notes.get("has_form", True):
         return False
-    if notes.get("captcha") or notes.get("no_solicitation") or notes.get("resident_repair_form") or notes.get("careers"):
+    if notes.get("captcha") or notes.get("no_solicitation") or notes.get("resident_repair_form") or notes.get("careers") \
+            or notes.get("mailto"):
         return False
     if notes.get("inspected"):
         return bool(notes.get("usable", True))

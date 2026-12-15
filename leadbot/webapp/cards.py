@@ -257,7 +257,16 @@ def form_blockers(conn, limits, now: datetime, dry_run: bool) -> dict:
         words, hint = blocker_words(c)
         rows.append({"cat": c, "label": words, "hint": hint, "day": out["day"]["counts"].get(c, 0),
                      "week": out["week"]["counts"].get(c, 0)})
-    return {"rows": rows, "attempted_day": out["day"]["attempted"], "attempted_week": out["week"]["attempted"]}
+    res = {"rows": rows, "attempted_day": out["day"]["attempted"], "attempted_week": out["week"]["attempted"]}
+    try:                            # agent 10: filtered before sending today (human check / mailto / broken)
+        from leadbot.forms.prefilter import filtered_line
+        day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        line = filtered_line(_ReadOnlyDB(conn), _utc(day0))
+        if line:
+            res["filtered_line"] = line
+    except Exception:               # noqa: BLE001 - extra line only
+        pass
+    return res
 
 
 from .registrations_card import safe_card as registrations   # noqa: E402  (agent 7)

@@ -46,6 +46,8 @@ EVERY = timedelta(minutes=15)
 FILL_S = 25.0                 # loading + filling one form, on top of the locked gap between forms
 JITTER = 0.2                  # average random extra wait (submit._jitter: up to 40%)
 DEFAULT_SEND_YIELD = 0.6      # real sends per firm tried, before there is data today
+DEFAULT_ACCEPT_RATE = 0.6     # share of real sends the site accepted, before there is data (agent 10, 16 Dec)
+MIN_DONE_FOR_RATE = 20        # real sends today before today's accepted share is trusted
 MIN_TRIED = 20                # firms tried today before today's send yield is trusted
 DEFAULT_FORM_RATE = 0.2       # form-ready share of checked firms, before there is data
 ON_TRACK = 0.98               # forecast >= 98% of the cap = on track
@@ -124,6 +126,36 @@ def hours_left(ctx) -> float:
     start, end = _hm(win.get("start", "08:00")), _hm(win.get("end", "17:30"))
     cur = now.hour * 60 + now.minute + now.second / 60
     return round(max(0.0, end - max(cur, start)) / 60, 2)
+
+
+def _accepted_today(ctx) -> int:
+    """Forms the SITE ACCEPTED today (agent 10, Ray 16 Dec: 'more failed than confirmed'): INV3's tracking state where
+    it's set (job 'tracking', every 15 min), else a sent form whose proof isn't 'unconfirmed'."""
+    day = ctx.now().astimezone(timezone.utc).date()
+    lo, hi = f"{day.isoformat()} 00:00:00", f"{(day + timedelta(days=1)).isoformat()} 00:00:00"
+    have = {r["name"] for r in ctx.db.all("PRAGMA table_info(messages)")}
+    proof = "AND COALESCE(proof_level,'') != 'unconfirmed'" if "proof_level" in have else ""
+    if "track_state" in have:
+        cond = f"(track_state='accepted' OR (track_state IS NULL AND status='sent' {proof}))"
+    else:
+        cond = f"(status='sent' {proof})"
+    return ctx.db.scalar(f"SELECT COUNT(*) FROM messages WHERE channel='form' AND {cond} AND sent_at >= ? AND "
+                         "sent_at < ? AND COALESCE(variant,'') != 'assist'", (lo, hi), 0)
+
+
+def accept_rate(ctx, accepted: int, done: int) -> tuple[float, str]:
+    """Share of real sends the site accepts: today's when there are MIN_DONE_FOR_RATE+ sends, else the form success
+    predictor's learned overall rate (leadbot.forms.prefilter), else a default."""
+    if done >= MIN_DONE_FOR_RATE:
+        return round(accepted / done, 3), "today"
+    try:
+        from .forms.prefilter import rates
+        o = rates(ctx.db).get("overall") or {}
+        if int(o.get("n") or 0) >= MIN_DONE_FOR_RATE and o.get("rate") is not None:
+            return round(float(o["rate"]), 3), "learned (30 days)"
+    except Exception:
+        pass
+    return DEFAULT_ACCEPT_RATE, "default"
 
 
 def _today_counts(ctx) -> dict:
@@ -214,6 +246,11 @@ def measure(ctx) -> dict:
         m["form_rate"] = round(pipeline.form_rate(ctx), 3)
     except Exception:
         m["form_rate"] = DEFAULT_FORM_RATE
+    try:                                    # agent 10: what the sites actually accepted, and the share they accept
+        m["accepted"] = _accepted_today(ctx)
+    except Exception:
+        m["accepted"] = m["done"]
+    m["accept_rate"], m["accept_rate_from"] = accept_rate(ctx, m["accepted"], m["done"])
     m["deferred"] = ctx.db.scalar("SELECT COUNT(*) FROM kv WHERE key LIKE 'rot_defer:%' AND value > ?",
                                   (ctx.now().date().isoformat(),), 0)
     m["paused"] = bool(getattr(ctx, "paused", False) or getattr(ctx, "forms_paused", False))
@@ -228,8 +265,10 @@ def forecast(m: dict) -> dict:
     firms = m["new"] + m["rotation"] + m["inflow"] * h
     from_supply = firms * m["send_yield"]
     expected = min(cap, done + int(min(capacity, from_supply)))
+    rate = float(m.get("accept_rate", DEFAULT_ACCEPT_RATE))
+    expected_accepted = int(m.get("accepted", done)) + int(max(0, expected - done) * rate)
     f = {"left": left, "capacity": round(capacity), "firms": round(firms), "from_supply": round(from_supply),
-         "expected": expected, "shortfall": max(0, cap - expected),
+         "expected": expected, "shortfall": max(0, cap - expected), "expected_accepted": expected_accepted,
          "supply_hours": round((m["new"] + m["rotation"]) * m["send_yield"] / m["pace"], 1) if m["pace"] else None}
     checker_behind = m.get("backlog_limit") is not None and m["in_check"] >= m["backlog_limit"]
     f["checker_behind"] = checker_behind
@@ -428,9 +467,12 @@ def summary_line(m: dict, f: dict, done: dict | None = None) -> str:
     line = (f"📦 Supply: {m['new']} new + {m['rotation']} rotation ready"
             + (f" (~{sh} h)" if sh is not None else "")
             + f" · +{m['inflow']:g} form-ready/h · {m['in_check']} waiting for the checker")
+    acc = (f" ({m['accepted']} accepted by the sites)" if "accepted" in m else "")
     if f["verdict"] in ("cap reached", "paused", "no forms window left today"):
-        return line + f" · today {m['done']}/{m['cap']} ({f['verdict']})"
+        return line + f" · today {m['done']}/{m['cap']}{acc} ({f['verdict']})"
     line += f" · forecast {f['expected']}/{m['cap']} by {end}"
+    if "expected_accepted" in f and "accept_rate" in m:          # agent 10: what the sites will actually accept
+        line += f" (~{f['expected_accepted']} accepted at {m['accept_rate']:.0%})"
     if f["verdict"] == "on track":
         return line + " ✅"
     line += f" · {f['verdict']}"
@@ -540,8 +582,10 @@ def report(ctx) -> str:
              f"Checker: {m['in_check']} waiting (limit {m['backlog_limit']}) · {m['checked_per_h']:g} checked/h · "
              f"+{m['inflow']:g} form-ready/h · form-ready rate {m['form_rate']:.1%}",
              "Finder last 3 h: " + (", ".join(f"{k} {v}" for k, v in m["finder_3h"].items()) or "nothing found"),
-             f"Forecast: {f['expected']}/{m['cap']} (capacity {f['capacity']}, from supply {f['from_supply']}) -> "
-             f"{f['verdict']} (level {f['level']})"]
+             f"Accepted by the sites today: {m.get('accepted', '?')} of {m['done']} real sends · accept rate "
+             f"{m.get('accept_rate', DEFAULT_ACCEPT_RATE):.0%} ({m.get('accept_rate_from', 'default')})",
+             f"Forecast: {f['expected']}/{m['cap']} (capacity {f['capacity']}, from supply {f['from_supply']}), "
+             f"~{f.get('expected_accepted', '?')} accepted -> {f['verdict']} (level {f['level']})"]
     if f["level"] and f["verdict"] in ("short of firms", "checker behind"):
         need = math.ceil(f["shortfall"] / max(m["send_yield"], 0.1))
         would = [f"bring forward up to {min(RELEASE_PER_RUN, need, m['deferred'])} rotation firms"]

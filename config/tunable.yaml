@@ -130,6 +130,13 @@ email:
 forms:
   per_day: 250        # Ray 15 Dec; limits.yaml forms.start_per_day/hard_cap still rule
 
+# Agent 10 (Ray 16 Dec 02:11): human checks on a form page that send the firm to Ray's CAPTCHA queue instead of the
+# bot's lane (leadbot/forms/prefilter.py). Plugins learned from real "confirm you're human" failures are always added;
+# reCAPTCHA v3 is only added once its learned success rate is under 10% over 20+ tries.
+forms_filter:
+  hard_human: [turnstile, hcaptcha, recaptcha_invisible, cleantalk, friendlycaptcha, altcha, captchafox, vaptcha,
+               mcaptcha, mtcaptcha]
+
 # Firm types that never / rarely hire a repairs contractor (agent 8, docs/IDEAS_LEADS_2.md section 4).
 # drop -> checker rejects 'not a firm type that hires contractors (<label>)'; rank_low -> score x factor.
 # A rule fires when name, page or domain matches and neither 'unless' (name + pages) nor 'unless_name' (name +
