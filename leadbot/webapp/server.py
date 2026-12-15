@@ -166,6 +166,8 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
                 return self._send(200, b"ok", "text/plain")
             if path == "/api/dashboard":
                 return self._api()
+            if path == "/api/firm":
+                return self._find()
             m = re.fullmatch(r"/api/shot/(\d{1,12})", path)
             if m:
                 return self._shot(int(m.group(1)))
@@ -208,6 +210,26 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
                 return self._send(404, b"not found", "text/plain")
             ctype = "image/png" if f.suffix.lower() == ".png" else "image/jpeg"
             return self._send(200, f.read_bytes(), ctype, "private, no-store")
+
+        def _find(self):
+            """Read-only firm search for the owner: ?q=part of a name or web address (max 20 results)."""
+            if not self._authed():
+                return None
+            from urllib.parse import parse_qs, urlsplit
+            q = (parse_qs(urlsplit(self.path).query).get("q") or [""])[0][:60]
+            if not cfg.db_path.exists():
+                return self._json(503, {"error": "The bot is starting. Try again in a minute."})
+            try:
+                conn = data.connect_ro(cfg.db_path)
+            except sqlite3.Error:
+                return self._json(503, {"error": "The bot's data isn't readable right now."})
+            try:
+                res = data.find_firms(conn, cfg.limits, now(), cfg.dry_run, q, cfg.data_dir)
+            except sqlite3.Error:
+                return self._json(503, {"error": "Search isn't available right now."})
+            finally:
+                conn.close()
+            return self._json(200, {"q": q, "results": res})
 
         def _api(self):
             if not self._authed():

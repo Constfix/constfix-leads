@@ -388,3 +388,52 @@ def test_proof_screenshot_route(live):
     d = json.loads(body)
     assert d["meta"]["dry_run"] is False
     assert any(r["proof"] for r in d["forms"]["recent"]) and str(ctxdir) not in body   # no server paths sent
+
+
+# ------------------------------------------------------------------ find a firm, today's timeline
+def test_find_firm_and_timeline(ctx):
+    forms_setup(ctx)
+    db = ctx.db
+    acme = db.scalar("SELECT id FROM firms WHERE domain='acmeblocks.co.uk'")
+    db.execute("UPDATE firms SET form_notes=? WHERE id=?", (json.dumps({"captcha": False}), acme))
+    db.insert("INSERT INTO replies(firm_id, mailbox, category, snippet, received_at) VALUES (?,?,?,?,?)",
+              (acme, "sales@constfix.co.uk", "autoack", "Thanks for your enquiry", "2026-12-15 14:31:00"))
+    db.insert("INSERT INTO contact_history(domain, firm_name, channel, contacted_on, source) VALUES (?,?,?,?,?)",
+              ("acmeblocks.co.uk", "Acme Blocks Ltd", "form", "2026-12-09", "forms_used:sent"))
+    for i in range(25):
+        db.insert("INSERT INTO firms(name, domain, source, status) VALUES (?,?,?,?)",
+                  (f"Zeta {i} Ltd", f"zeta{i}.co.uk", "osm", "found"))
+    conn = data.connect_ro(ctx.settings.db_path)
+    lim = limits(ctx)
+    r = data.find_firms(conn, lim, NOW, False, "acme", ctx.settings.data_dir)
+    assert [x["name"] for x in r] == ["Acme Blocks Ltd"]
+    a = r[0]
+    assert a["captcha"] == "no CAPTCHA" and a["form_url"] == "https://acmeblocks.co.uk/contact"
+    assert any(m["proof"] for m in a["messages"]) and any("SECRET-BODY-TEXT" in m["text"] for m in a["messages"])
+    assert {m["state"] for m in a["messages"]} >= {"sent", "failed"}
+    assert [x["auto"] for x in a["replies"]][0] is True                               # auto-ack shown greyed
+    assert a["history"][0]["when"] == "2026-12-09" and a["next_rotation"] == "Tue 29 Dec"
+    assert data.find_firms(conn, lim, NOW, False, "ACMEBLOCKS.CO", None)[0]["name"] == "Acme Blocks Ltd"
+    assert len(data.find_firms(conn, lim, NOW, False, "zeta", None)) == 20            # max 20
+    assert data.find_firms(conn, lim, NOW, False, "%", None) == []                     # too short
+    assert data.find_firms(conn, lim, NOW, False, "%%", None) == []                    # wildcards are literal
+    assert data.find_firms(conn, lim, NOW, False, "__", None) == []
+    assert data.find_firms(conn, lim, NOW, False, "'; DROP TABLE firms; --", None) == []
+    g = {x["name"]: x for x in data.find_firms(conn, lim, NOW, False, "ltd", None)}
+    assert g["Gamma Homes Ltd"]["next_rotation"].startswith("never")
+    T = data.timeline(conn, lim, NOW, False)
+    hrs = {h["h"]: h for h in T["hours"]}
+    assert list(hrs)[0] == "08" and list(hrs)[-1] == "17"
+    assert hrs["14"]["forms"] >= 2 and hrs["11"]["emails"] == 1 and hrs["15"]["now"] is True
+    assert T["need_per_hour"] == round(250 / 9.5, 1) and T["expected_now"] == round(250 * 7 / 9.5)
+    assert T["ahead"] == T["done"] - T["expected_now"]
+
+
+def test_find_route_owner_only(live):
+    base, _ = live
+    assert get(base + "/api/firm?q=acme")[0] == 403
+    code, _, body = get(base + "/api/firm?q=acme", {"X-Telegram-Init-Data": init_data()})
+    d = json.loads(body)
+    assert code == 200 and d["results"][0]["name"] == "Acme Blocks Ltd" and TOKEN not in body
+    code, _, body = get(base + "/api/firm?q=a", {"X-Telegram-Init-Data": init_data()})
+    assert code == 200 and json.loads(body)["results"] == []
