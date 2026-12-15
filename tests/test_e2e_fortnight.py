@@ -66,7 +66,14 @@ FIRMS = {
     "papa-lettings.test": ("Papa Lettings", "07100015", "E15 1AA", "branch"),                # ... and its branch
     "quebec-blocks.test": ("Quebec Block Management Ltd", "07100016", "E17 1AA", "unconfirmed"),  # no confirmation
     "romeo-blocks.test": ("Romeo Block Management Ltd", "07100017", "N4 1AA", "plain"),       # CRM auto-ack
+    "tango-blocks.test": ("Tango Block Management Ltd", "07100020", "N5 1AA", "plain"),       # Ray emailed them
+    "victor-blocks.test": ("Victor Block Management Ltd", "07100021", "N6 1AA", "email_only"),  # Ray emailed them
+    "whiskey-blocks.test": ("Whiskey Block Management Ltd", "07100022", "N7 1AA", "plain"),   # Ray: /approved
+    "xray-blocks.test": ("Xray Block Management Ltd", "07100023", "N8 1AA", "plain"),         # owned by a client
 }
+RAY_EMAILED = ("tango-blocks.test", "victor-blocks.test")       # from sales@ himself, 5 days before day 1
+OWNERS = {"07100023": [{"kind": "corporate-entity-person-with-significant-control", "name": "MAYFORDS LIMITED",
+                        "identification": {"registration_number": "04999999"}}]}      # Mayfords: never cold
 LATER = {   # found on day 3 by another source
     "juliet-blocks.test": ("Juliet Block Management Ltd", "07100011", "E1 1UV", "plain"),
     "kilo-blocks.test": ("Kilo Block Management Ltd", "07100012", "E1 2WX", "plain"),
@@ -234,7 +241,12 @@ def fetch_handler(req: httpx.Request) -> httpx.Response:
     host, path = req.url.host, req.url.path
     if host == "api.company-information.service.gov.uk":
         if path.startswith("/company/"):
-            d = ch_record(path.rstrip("/").split("/")[2]) if path.count("/") == 2 else None
+            bits = path.rstrip("/").split("/")
+            if len(bits) == 4 and bits[3] == "persons-with-significant-control":
+                return httpx.Response(200, json={"items": OWNERS.get(bits[2], [])})
+            if len(bits) == 4 and bits[3] == "officers":
+                return httpx.Response(200, json={"items": []})
+            d = ch_record(bits[2]) if len(bits) == 3 else None
             return httpx.Response(200, json=d) if d else httpx.Response(404, json={})
         q = (req.url.params.get("q") or "").lower()
         items = [{"title": name.upper(), "company_number": n, "company_status": "active", "company_type": "ltd",
@@ -260,7 +272,19 @@ def fetch_handler(req: httpx.Request) -> httpx.Response:
     if dom in REG:
         p = pages(dom).get(path)
         return httpx.Response(200, html=p) if p else httpx.Response(404, text="not found")
+    if host in PORTAL_HOSTS:                     # supplier-portal pages answer (the monthly check)
+        return httpx.Response(200, text="User-agent: *\nAllow: /\n") if path == "/robots.txt" else \
+            httpx.Response(200, html="<html><body><h1>Supplier registration</h1></body></html>")
     return httpx.Response(404, text="offline test")
+
+
+def _portal_hosts() -> set[str]:
+    from urllib.parse import urlparse
+    from leadbot.portals import PORTALS
+    return {urlparse(p.check_url or p.url).hostname for p in PORTALS}
+
+
+PORTAL_HOSTS = _portal_hosts()
 
 
 # ------------------------------------------------------------------ fake Gmail (IMAP + SMTP)
@@ -364,6 +388,9 @@ class FakeIMAP:
         self.folder = mbox.strip('"')
         return "OK", [b"1"]
 
+    def response(self, code):
+        return code, [b"7"]
+
     def _box(self):
         acct = Mail.accounts[self.acct]
         if self.folder == ALL_MAIL:
@@ -383,15 +410,21 @@ class FakeIMAP:
             if key == "UID":
                 lo = int(vals[0].split(":")[0])
                 hits = [u for u, _r, _m in box if u >= lo]
+            elif key == "SINCE":
+                hits = [u for u, _r, _m in box]
             else:
                 hits = [u for u, raw, _m in box if vals[-1] in raw.decode("utf-8", "ignore").lower()]
             return "OK", [" ".join(map(str, hits)).encode()]
         if cmd == "FETCH":
             assert "PEEK" in args[1], "never mark messages read"
-            raw = {u: r for u, r, _m in box}[int(args[0])]
-            if "HEADER" in args[1]:
-                raw = raw.split(b"\r\n\r\n", 1)[0] + b"\r\n\r\n"
-            return "OK", [(b"1 (UID 1 BODY[] {1}", raw), b")"]
+            by_uid = {u: r for u, r, _m in box}
+            out = []
+            for uid in (int(x) for x in str(args[0]).split(",")):
+                raw = by_uid[uid]
+                if "HEADER" in args[1]:
+                    raw = raw.split(b"\r\n\r\n", 1)[0] + b"\r\n\r\n"
+                out += [(f"{uid} (UID {uid} BODY[] {{{len(raw)}}}".encode(), raw), b")"]
+            return "OK", out
         raise AssertionError(cmd)
 
     def append(self, mbox, flags, date_time, message):
@@ -447,6 +480,16 @@ def incoming(frm: str, subject: str, body: str, headers: dict | None = None) -> 
         m[k] = v
     m.set_content(body)
     Mail.add(CFG["sales"], m.as_bytes(policy=policy.SMTP), "INBOX")
+
+
+def ray_sent(to: str, when: datetime) -> None:
+    """Ray's own email from sales@ (in Gmail's Sent folder)."""
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"] = CFG["sales"], to, "ConstFix Ltd - repairs and maintenance"
+    m["Date"] = formatdate(when.timestamp(), localtime=True)
+    m["Message-ID"] = make_msgid(domain="constfix.test")
+    m.set_content("Hello, I'm Ray from ConstFix Ltd.")
+    Mail.add(CFG["sales"], m.as_bytes(policy=policy.SMTP), "[Gmail]/Sent Mail")
 
 
 # ------------------------------------------------------------------ fixtures
@@ -538,7 +581,7 @@ def at(day: int, h: int, mi: int = 0) -> datetime:
 
 def test_fortnight_end_to_end(sim, monkeypatch):
     ctx, db = sim, sim.db
-    from leadbot import hygiene
+    from leadbot import hygiene, portals, ray_sync, warm
     from leadbot.facts import OPT_OUT_LINE
     from leadbot.finder import ch_bulk, osm
     from leadbot.finder.store import Store
@@ -576,10 +619,24 @@ def test_fortnight_end_to_end(sim, monkeypatch):
     # ---- day 1 (Mon 30 Nov): DRY RUN. find (OpenStreetMap + Companies House bulk file), check, fill only
     W.day = 1
     assert ctx.dry_run
+    for dom in RAY_EMAILED:                                                 # Ray's own emails, 5 days ago
+        ray_sent("Jane Doe <jane" + "@" + dom + ">", START - timedelta(days=5, hours=-7))
+    SIM["now"] = at(1, 7, 10)
+    rs = ray_sync.run(ctx)
+    assert rs.get("rows") == 2 and not rs.get("error"), rs
+    assert {r["domain"] for r in db.all("SELECT domain FROM contact_history WHERE source='ray_sent'")} == \
+        set(RAY_EMAILED)
+    SIM["now"] = at(1, 7, 15)
+    smtp_before = len(FakeSMTP.sent)
+    pt = portals.run_monthly(ctx)                                           # supplier portals: tasks for Ray only
+    assert pt["queued"] >= 1 and db.scalar("SELECT COUNT(*) FROM ray_queue WHERE kind='portal'") == pt["queued"], pt
+    assert len(FakeSMTP.sent) == smtp_before and not W.posts               # nothing sent by it
     poll(1, 7)                                                              # first poll only remembers where it is
     SIM["now"] = at(1, 7, 30)
     ids = osm.discover(ctx, Store(ctx), 50)
-    assert len(ids) >= len(FIRMS) - 1, ids                                  # (the client may be refused at once)
+    assert len(ids) >= len(FIRMS) - 1 - len(RAY_EMAILED), ids               # (the client may be refused at once)
+    found = {r["domain"] for r in db.all("SELECT domain FROM firms")}
+    assert not found & set(RAY_EMAILED), found & set(RAY_EMAILED)      # Ray emailed them: not even a new lead
     bulk = ch_bulk.discover(ctx, Store(ctx), 10)
     kept = {r["company_no"] for r in db.all("SELECT company_no FROM ch_bulk")}
     assert kept == {"07100018"}, kept                     # restaurant, Leeds and dissolved rows were dropped
@@ -589,7 +646,7 @@ def test_fortnight_end_to_end(sim, monkeypatch):
     st = {r["domain"]: (r["status"], r["channel"], r["reject_reason"]) for r in db.all("SELECT * FROM firms")}
     form_firms = [d for d, v in ALL.items() if v[3] in ("plain", "latecaptcha", "consent", "shortbox", "unconfirmed",
                                                          "branch")
-                  and d not in LATER and d != CLIENT]
+                  and d not in LATER and d != CLIENT and d not in RAY_EMAILED]
     for dom in form_firms:
         assert st[dom][:2] == ("verified", "form"), (dom, st[dom])
     assert st["india-blocks.test"][:2] == ("verified", "email"), st["india-blocks.test"]
@@ -607,6 +664,9 @@ def test_fortnight_end_to_end(sim, monkeypatch):
     hyg = hygiene.run_nightly(ctx)
     papa = {r["domain"]: r["status"] for r in db.all("SELECT domain, status FROM firms WHERE domain LIKE 'papa-%' OR domain LIKE 'papa.%'")}
     assert sorted(papa.values()) == ["dup", "verified"], (papa, hyg)
+    xr = db.one("SELECT status, reject_reason FROM firms WHERE domain='xray-blocks.test'")
+    assert xr["status"] == "excluded" and "mayfords" in xr["reject_reason"].lower(), (dict(xr), hyg)   # client-owned
+    assert db.is_suppressed("domain", "xray-blocks.test")
 
     # ---- day 2 (Tue 1 Dec): LIVE
     W.day = 2
@@ -618,7 +678,8 @@ def test_fortnight_end_to_end(sim, monkeypatch):
     assert pl["inbox"] >= 1, pl
     c = forms_run(2)
     kept_papa = next(d for d, v in papa.items() if v == "verified")
-    expect = sorted({d for d in form_firms if not d.startswith("papa-") and d != "lima-blocks.test"} | {kept_papa})
+    skip2 = {"lima-blocks.test", "xray-blocks.test", *RAY_EMAILED}       # CAPTCHA now, client-owned, Ray emailed
+    expect = sorted({d for d in form_firms if not d.startswith("papa-") and d not in skip2} | {kept_papa})
     if hosts_on(2) != expect:
         miss = set(expect) - set(hosts_on(2))
         info = [(dict(f), [dict(e) for e in db.all("SELECT type, data FROM events WHERE firm_id=? ORDER BY id DESC "
@@ -661,8 +722,6 @@ def test_fortnight_end_to_end(sim, monkeypatch):
              "Thank you for your enquiry. A member of the Romeo Block Management team will be in touch shortly.\n\n"
              "Your enquiry:\n" + posted["romeo-blocks.test"]["message"][:200])
     poll(2, 12)
-    # TODO (agent 7, leadbot/ray_sync.py not on master yet): Ray's own mail from sales@ to a firm (in Sent) should
-    # count as a touch and keep that firm out of the next 14 days of forms. Add: Mail.add(sales, raw, Sent) + sync.
     row(2, f"LIVE: spam check inbox; {c['sent'] + c['sent_unconfirmed']} sent ({c['sent_unconfirmed']} unconfirmed: crash + no confirmation); 1 email; "
            f"3 auto-acks ignored (1 via a CRM)")
 
@@ -682,8 +741,17 @@ def test_fortnight_end_to_end(sim, monkeypatch):
         assert stat[d] == "contacted", (d, stat[d])                          # auto-acks are not replies
     cats = {r["category"] for r in db.all("SELECT category FROM replies")}
     assert "autoack" in cats and {"certs", "approved"} & cats, cats
-    TelegramBot(ctx, ctx.notifier).handle_command("/stop echo-management.test")
+    docs = [t for t, *_ in ctx.notifier.sent if "Documents for Bravo" in str(t)]
+    assert docs and "Insurance certificate" in docs[0] and "Only you: RAMS" in docs[0], docs   # warm lead checklist
+    bot = TelegramBot(ctx, ctx.notifier)
+    bot.handle_command("/stop echo-management.test")
     assert db.scalar("SELECT status FROM firms WHERE domain='echo-management.test'") == "dnc"
+    bot.handle_command("/approved whiskey-blocks.test")
+    assert db.scalar("SELECT status FROM firms WHERE domain='whiskey-blocks.test'") == "approved"
+    smtp_before = len(FakeSMTP.sent)
+    SIM["now"] = at(3, 10)
+    warm.run(ctx)                                                           # nudges Ray; never sends on its own
+    assert len(FakeSMTP.sent) == smtp_before
     store = Store(ctx)
     for dom, (name, _num, pc, _k) in LATER.items():
         fid = store.add(name=name, website=f"http://{dom}", source="test_source", segment="core", postcode=pc)
@@ -698,7 +766,7 @@ def test_fortnight_end_to_end(sim, monkeypatch):
     assert len(day3) == 1 and day3[0] in LATER, (day3, c)
     assert done_today(ctx) == 250
     db.execute("DELETE FROM messages WHERE firm_id=?", (dummy,))           # test scaffolding only
-    row(3, "1 real reply + 1 approval + /stop; 250 cap: 249 already sent -> 1 form")
+    row(3, "reply asking for docs (checklist to Ray) + approval + /approved + /stop; 250 cap: 249 sent -> 1 form")
 
     # ---- days 4..15: daily runs; only the other new firm (day 4) is due
     for day in range(4, 16):
@@ -730,14 +798,15 @@ def test_fortnight_end_to_end(sim, monkeypatch):
     by_host = defaultdict(list)
     for d, hst, data in W.posts:
         by_host[hst].append((d, data))
-    never = {CLIENT, "charlie-estates.test", "lima-blocks.test", "india-blocks.test"} | \
-        {d for d, v in papa.items() if v == "dup"}
+    never = {CLIENT, "charlie-estates.test", "lima-blocks.test", "india-blocks.test", "xray-blocks.test",
+             *RAY_EMAILED} | {d for d, v in papa.items() if v == "dup"}
     assert not never & set(by_host), never & set(by_host)                    # client, CAPTCHA, email-only, dup branch
     for hst, sends in by_host.items():
         days = [d for d, _x in sends]
         assert all(b - a >= 14 for a, b in zip(days, days[1:])), (hst, days)  # never twice inside 14 days
     assert [d for d, _x in by_host["hotel-crash.test"]].count(2) == 1         # no double submit after the crash
-    expect_rot = sorted(set(hosts_on(2)) - {"bravo-lettings.test", "delta-property.test", "echo-management.test"})
+    expect_rot = sorted(set(hosts_on(2)) - {"bravo-lettings.test", "delta-property.test", "echo-management.test",
+                                            "whiskey-blocks.test"})
     assert rot == expect_rot, (rot, expect_rot)       # auto-acks (also via a CRM), unconfirmed and crash all rotate
     honest = ("a couple of weeks ago", "a few weeks ago", "wrote before", "short note again", "got in touch",
               "earlier", "again")
@@ -749,6 +818,8 @@ def test_fortnight_end_to_end(sim, monkeypatch):
         assert any(w in msg for w in honest) and "only follow-up" not in msg, msg
         assert msg != first, hst
     assert all(n <= 50 for n in emails_by_day.values())
+    emailed = {parseaddr(str(m["To"]))[1].split("@")[-1] for _d, m in FakeSMTP.sent}
+    assert "victor-blocks.test" not in emailed and "india-blocks.test" in emailed       # Ray's emails count
 
 
 def test_unconfirmed_form_rejoins_rotation(sim):
@@ -804,3 +875,26 @@ def test_small_box_rotation_keeps_its_admission():
     out = fit_message(body, 380)
     assert out and OPT_OUT_LINE in out
     assert "wrote before" in out, out
+
+
+@pytest.mark.xfail(strict=False, reason="pending (agent 1): a firm Ray emailed himself should get a first form once "
+                   "30 days have passed; today finder Store.domain_new() refuses any domain in contact_history, "
+                   "next_form_kind() returns None for an email-only past touch, and send_gate's first-message Gmail "
+                   "check blocks any domain with mail in sales@")
+def test_ray_emailed_firm_gets_a_first_form_after_30_days(sim):
+    ctx, db = sim, sim.db
+    from leadbot import ray_sync
+    from leadbot.finder.store import Store
+    from leadbot.forms.submit import submit_due_forms
+    REG["uniform-blocks.test"] = ("Uniform Block Management Ltd", "07100024", "N9 1AA", "plain")
+    ray_sent("Jane Doe <jane" + "@uniform-blocks.test>", START - timedelta(days=31))
+    SIM["now"] = at(2, 7)
+    assert ray_sync.run(ctx)["rows"] == 1
+    fid = Store(ctx).add(name="Uniform Block Management Ltd", website="http://uniform-blocks.test", source="test",
+                         segment="core")
+    assert check_firm(ctx, fid) == "verified"
+    ctx.settings.dry_run = False
+    W.day = 2
+    SIM["now"] = at(2, 9)
+    submit_due_forms(ctx, 5, sleep=lambda s: None)
+    assert [h for _d, h, _x in W.posts] == ["uniform-blocks.test"]

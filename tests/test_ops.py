@@ -3,7 +3,7 @@ import os
 import sqlite3
 import time
 from collections import namedtuple
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -147,5 +147,79 @@ def test_process_check_counts_and_alerts(octx, monkeypatch):
 def test_run_nightly_survives_a_broken_check(octx, monkeypatch):
     monkeypatch.setattr(ops, "disk_check", lambda c: 1 / 0)
     out = ops.run_nightly(octx)
-    assert set(out) == {"sqlite", "analyze", "backup", "disk", "screenshots", "cache", "procs"}
+    assert set(out) == {"events_rollup", "sqlite", "analyze", "backup", "disk", "screenshots", "cache", "procs"}
     assert "ZeroDivisionError" in out["disk"]["error"] and "error" not in out["sqlite"]
+
+
+def test_nightly_rolls_up_old_telemetry_only(octx):
+    db = octx.db
+    for t in ("send_gate", "send_gate", "forms_run", "verified", "opt_out"):
+        db.execute("INSERT INTO events(type, source, data, ts) VALUES (?,?,?,datetime('now','-120 days'))", (t, "x", "{}"))
+    db.execute("INSERT INTO events(type, source, data) VALUES ('send_gate','x','{}')")          # recent: stays
+    out = ops.run_nightly(octx)
+    assert out["events_rollup"]["rolled_up"] == 3, out["events_rollup"]
+    left = {r["type"]: r["n"] for r in db.all("SELECT type, COUNT(*) n FROM events WHERE ts < datetime('now','-90 days') "
+                                               "GROUP BY type")}
+    assert left == {"verified": 1, "opt_out": 1}                    # business events are never rolled up
+    daily = {r["type"]: r["n"] for r in db.all("SELECT type, SUM(n) n FROM events_daily GROUP BY type")}
+    assert daily == {"send_gate": 2, "forms_run": 1}
+    assert db.scalar("SELECT COUNT(*) FROM events WHERE type='send_gate' AND ts >= datetime('now','-1 day')") == 1
+
+
+# ---------------------------------------------------------------- smoke
+class _R:
+    def __init__(self, code):
+        self.status_code = code
+
+
+def _fresh_lanes(ctx, minutes=2):
+    from leadbot.main import jobs
+    t = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
+    for j in jobs():
+        ctx.db.kv_set(f"job_last:{j.name}", t)
+
+
+def test_smoke_passes_on_a_healthy_bot(octx):
+    from leadbot.config import Mailbox
+    octx.settings.telegram_token = "x"
+    octx.settings.companies_house_key = "x"
+    octx.settings.sales_mailbox = Mailbox("a@b.test", "s", 587, "i", 993, "a@b.test", "pw", "sales")
+    _fresh_lanes(octx)
+    lines, ok = ops.smoke(octx, http_get=lambda u: _R(200))
+    text = "\n".join(lines)
+    assert ok and lines[-1] == "SMOKE: PASS", text
+    assert text.startswith("PASS imports: ") and "PASS database: all " in text and "PASS dashboard:" in text
+    for lane in ("main", "find", "check", "forms"):
+        assert f"lane {lane}:" in text, text
+    assert "pw" not in text and "a@b.test" not in text                 # names only, never values
+    assert "WARN optional settings not set: SEED_1" in text
+
+
+def test_smoke_fails_on_missing_column_stale_lane_settings_and_dashboard(octx, monkeypatch):
+    from leadbot import main as M
+    octx.settings.telegram_token = None
+    _fresh_lanes(octx, minutes=300)                                        # nothing ran for 5 hours
+    monkeypatch.setattr(M, "_in_window", lambda c: True)                   # the forms lane could run now
+    octx.db.execute("DROP INDEX IF EXISTS messages_firm")                  # a migration that didn't run
+    lines, ok = ops.smoke(octx, http_get=lambda u: _R(502))
+    text = "\n".join(lines)
+    assert not ok and lines[-1] == "SMOKE: FAIL"
+    assert "FAIL database: missing index messages_firm" in text, text
+    assert "FAIL lane check:" in text and "FAIL lane forms:" in text, text
+    assert "FAIL settings: missing TELEGRAM_TOKEN" in text
+    assert "FAIL dashboard: http://webapp:8080/healthz -> HTTP 502" in text
+
+
+def test_smoke_quiet_lanes_outside_hours_are_only_a_warning(octx, monkeypatch):
+    from leadbot import main as M
+    _fresh_lanes(octx, minutes=600)
+    monkeypatch.setattr(M, "_in_window", lambda c: False)
+    lines, _ok = ops.smoke(octx, http_get=lambda u: _R(200))
+    assert any(x.startswith("WARN lane forms:") and "can run right now" in x for x in lines), lines
+
+
+def test_smoke_cli_exit_code(octx, monkeypatch, capsys):
+    monkeypatch.setattr(ops, "smoke", lambda *a, **k: (["PASS x", "SMOKE: PASS"], True))
+    assert ops.main(["ops", "smoke"]) == 0 and "SMOKE: PASS" in capsys.readouterr().out
+    monkeypatch.setattr(ops, "smoke", lambda *a, **k: (["FAIL x", "SMOKE: FAIL"], False))
+    assert ops.main(["ops", "smoke"]) == 1
