@@ -27,7 +27,8 @@ def ro(ctx):
     return data.connect_ro(ctx.settings.db_path)
 
 
-def test_warm_leads_from_warm_module_read_only(ctx):
+def test_warm_leads_from_warm_module_read_only(ctx, monkeypatch):
+    monkeypatch.setitem(sys.modules, "leadbot.webapp.warm_card", None)     # agent 9's module missing: fallback
     a = firm(ctx, "Waiting Ltd", "waiting.co.uk")
     reply(ctx, a, "certs", "2026-12-14 09:00:00", "Please send your insurance certificate")
     b = firm(ctx, "Approved Ltd", "approved.co.uk", status="approved")
@@ -37,6 +38,8 @@ def test_warm_leads_from_warm_module_read_only(ctx):
     d = firm(ctx, "Robot Ltd", "robot.co.uk")
     reply(ctx, d, "autoack", "2026-12-16 11:00:00", "Thanks for your message")      # not a warm lead
     before = ctx.db.scalar("SELECT COUNT(*) FROM kv")
+    import leadbot.webapp as pkg
+    monkeypatch.delattr(pkg, "warm_card", raising=False)
     w = cards.warm_leads(ro(ctx), {}, NOW, False)
     assert w["source"] == "warm" and w["total"] == 3
     st = {x["stage"]: x["n"] for x in w["stages"]}
@@ -46,6 +49,21 @@ def test_warm_leads_from_warm_module_read_only(ctx):
     assert "Approved Ltd" not in names and "Robot Ltd" not in names and {"Waiting Ltd", "Portal Ltd"} <= set(names)
     assert any("Fixflo" in x["next"] for x in w["actions"])
     assert ctx.db.scalar("SELECT COUNT(*) FROM kv") == before                       # nothing written
+
+
+def test_agent9_warm_card_is_used_and_normalised(ctx):
+    a = firm(ctx, "Waiting Ltd", "waiting.co.uk")
+    reply(ctx, a, "certs", "2026-12-14 09:00:00", "Please send your insurance certificate")
+    b = firm(ctx, "Approved Ltd", "approved.co.uk", status="approved")
+    reply(ctx, b, "approved", "2026-12-15 10:00:00", "We've added you to our approved contractor list")
+    before = ctx.db.scalar("SELECT COUNT(*) FROM kv")
+    w = cards.warm_leads(ro(ctx), {}, NOW, False)
+    assert w["source"] == "warm_card" and w["total"] == 2
+    st = {x["stage"]: x["n"] for x in w["stages"]}
+    assert st["approved"] == 1 and sum(st.values()) == 2
+    assert [x["firm"] for x in w["actions"]] == ["Waiting Ltd"] and w["actions"][0]["next"]
+    assert w["oldest_on_us"]["firm"] == "Waiting Ltd" and "won_this_week" in w
+    assert ctx.db.scalar("SELECT COUNT(*) FROM kv") == before
 
 
 def test_warm_card_module_wins_when_present(ctx, monkeypatch):

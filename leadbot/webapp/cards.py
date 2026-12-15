@@ -72,9 +72,12 @@ def warm_leads(conn, limits, now: datetime, dry_run: bool) -> dict:
     try:
         from . import warm_card                                     # type: ignore[attr-defined]
         if hasattr(warm_card, "card_data"):
-            d = warm_card.card_data(conn)
+            try:
+                d = warm_card.card_data(conn, now)
+            except TypeError:
+                d = warm_card.card_data(conn)
             if isinstance(d, dict):
-                return {**d, "source": "warm_card"}
+                return {**_from_warm_card(d), "source": "warm_card"}
     except ImportError:
         pass
     from .. import warm
@@ -91,6 +94,27 @@ def warm_leads(conn, limits, now: datetime, dry_run: bool) -> dict:
     return {"source": "warm", "total": len(rows), "stages": stages,
             "oldest_on_us": {"firm": oldest["name"], "wait": _wait(oldest.get("waiting_hours"), None)} if oldest else None,
             "actions": actions}
+
+
+def _from_warm_card(d: dict) -> dict:
+    """Agent 9's card_data ({counts, labels, rows, urgent, won_this_week}) in this card's shape (extra keys kept)."""
+    if "stages" in d and "actions" in d:
+        return d
+    labels = d.get("labels") or {}
+    counts = d.get("counts") or {}
+    order = list(labels) or list(counts)
+    stages = [{"stage": s, "label": labels.get(s, s.replace("_", " ")), "n": int(counts.get(s, 0) or 0)} for s in order]
+    rows = d.get("rows") or []
+    open_rows = [r for r in rows if r.get("stage") not in ("approved", "lost")]
+    on_us = [r for r in open_rows if str(r.get("waiting", "")).startswith("waiting on us")]
+    oldest = on_us[0] if on_us else None                       # warm.leads already puts the longest wait first
+    actions = [{"firm": r.get("firm", ""), "domain": r.get("domain", ""), "stage": r.get("stage_label") or r.get("stage"),
+                "waiting_on": "us" if r in on_us else "them", "wait": r.get("waiting", ""), "next": r.get("next", ""),
+                "urgent": bool(r.get("urgent")), "portals": r.get("portals") or [], "last": r.get("text", ""),
+                "when": r.get("last_when", "")} for r in open_rows[:10]]
+    return {**d, "stages": stages, "actions": actions,
+            "oldest_on_us": {"firm": oldest.get("firm", ""), "wait": str(oldest.get("waiting", ""))
+                             .replace("waiting on us ", "")} if oldest else None}
 
 
 # ------------------------------------------------------------------ tenders & portals
