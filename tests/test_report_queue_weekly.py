@@ -176,14 +176,18 @@ def test_captcha_label_forms_run_figures_and_unconfirmed(ctx):
                       ("2026-12-16 16:00:00", "forms_run", "forms", json.dumps(d)))
     fid = firm(ctx, "Unconf Ltd", "unconf.co.uk")
     msg_row(ctx, fid, "form", "first", "sent", "2026-12-16 16:30:00")
-    ctx.db.execute("UPDATE messages SET status='sent_unconfirmed' WHERE firm_id=?", (fid,))
+    ctx.db.execute("UPDATE messages SET status='sent_unconfirmed' WHERE firm_id=?", (fid,))      # older builds
+    g = firm(ctx, "Grey Ltd", "grey.co.uk")
+    msg_row(ctx, g, "form", "first", "sent", "2026-12-16 16:40:00")                              # agent 2's marker
+    ctx.db.execute("UPDATE messages SET blocked_reason='sent_unconfirmed: no message seen' WHERE firm_id=?", (g,))
     r = daily_report(ctx)
-    assert "Forms sent (no CAPTCHA): 5 of 250 (2%) (1 unconfirmed) · 4 new, 1 rotation" in r
+    assert "Forms sent (no CAPTCHA): 6 of 250 (2%) · 5 new, 1 rotation" in r
+    assert "   of which sent (unconfirmed): 2 (no thank-you page seen; counted as sent)" in r
     assert "skipped – CAPTCHA: 5 (75% of forms found had no CAPTCHA)" in r
     f = forms_text(ctx)
-    assert "(1 unconfirmed)" in f and "about 31.5/hour" in f and "no-CAPTCHA rate 75%" in f
-    assert "Unconf Ltd (unconf.co.uk) · unconfirmed" in f
-    assert "Forms (no CAPTCHA): 6 ·" in weekly_report(ctx)
+    assert "Of which sent (unconfirmed): 2" in f and "about 31.5/hour" in f and "no-CAPTCHA rate 75%" in f
+    assert "Unconf Ltd (unconf.co.uk) · sent (unconfirmed)" in f and "Grey Ltd (grey.co.uk) · sent (unconfirmed)" in f
+    assert "Forms (no CAPTCHA): 7 ·" in weekly_report(ctx)
 
 
 def test_deliverability_line_and_mailcheck(ctx, monkeypatch):

@@ -127,6 +127,54 @@ def _done_sql(ctx) -> tuple[str, str]:
     return "status IN ('sent','sent_unconfirmed')", "sent_at"
 
 
+UNCONF_SQL = "status='sent_unconfirmed' OR COALESCE(blocked_reason,'') LIKE 'sent_unconfirmed%'"
+M_UNCONF_SQL = "m.status='sent_unconfirmed' OR COALESCE(m.blocked_reason,'') LIKE 'sent_unconfirmed%'"
+FIELD_TYPES = [                 # first match wins: what kind of required field stopped an honest fill
+    (r"\b(?:landlord|tenant|owner|leaseholder|resident|buyer|seller|vendor|applicant)\b.*no fitting option|"
+     r"no fitting option.*\b(?:landlord|tenant|owner|leaseholder|resident|buyer|seller|vendor|applicant)\b",
+     "landlord/tenant-only dropdown"),
+    (r"address|postcode|post code|flat|house (?:no|number)|street", "required property address"),
+    (r"budget|price|rent|valuation|£", "budget / price"),
+    (r"bedroom|property type|type of property|no\.? of (?:units|flats)", "property details"),
+    (r"\bdate\b|\bwhen\b|\btime\b", "date / time"),
+    (r"upload|attach|\bfile\b|\bcv\b|resume", "file upload"),
+    (r"hear about|find us|\bsource\b|referr", "'how did you hear'"),
+    (r"consent|agree|terms|privacy|gdpr|marketing", "tick box we won't tick"),
+    (r"no fitting option", "dropdown with no fitting option"),
+]
+
+
+def _split_fields(text: str) -> list[str]:
+    out, depth, cur = [], 0, ""
+    for ch in text:
+        depth += ch == "("
+        depth -= ch == ")"
+        if ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        out.append(cur.strip())
+    return out
+
+
+def _field_type(label: str) -> str:
+    for rx, name in FIELD_TYPES:
+        if re.search(rx, label or "", re.I):
+            return name
+    return " ".join((label or "other").lower().split())[:30] or "other"
+
+
+def _blocking_fields(d: dict) -> list[str]:
+    """Field types that made a form unfillable, from a form_skipped event ('fields' list or the reason text)."""
+    labels = d.get("fields") if isinstance(d.get("fields"), list) else None
+    if labels is None:
+        m = re.search(r"can't fill honestly:\s*(.+)$", d.get("reason") or "", re.I | re.S)
+        labels = _split_fields(m.group(1)) if m else []
+    return list(dict.fromkeys(_field_type(str(x)) for x in labels if str(x).strip()))
+
+
 def forms_runs_today(ctx) -> dict:
     """Totals of today's forms_run events (the forms job logs one per run)."""
     tot = {"skipped_captcha": 0, "queued_captcha": 0, "forms_found": 0, "runs": 0, "per_hour": None}
@@ -149,19 +197,40 @@ def forms_today(ctx) -> dict:
     """Forms done today. In dry run, 'done' means filled but not submitted."""
     db, since = ctx.db, _since_utc(ctx)
     cond, col = _done_sql(ctx)
-    rows = db.all(f"SELECT kind, status, COUNT(*) n FROM messages WHERE channel='form' AND {cond} AND {col}>=? "
-                  "GROUP BY kind, status", (since,))
+    rows = db.all(f"SELECT kind, ({UNCONF_SQL}) AS unconf, COUNT(*) n FROM messages WHERE channel='form' AND {cond} "
+                  f"AND {col}>=? GROUP BY kind, unconf", (since,))
     by_kind: dict[str, int] = {}
     for r in rows:
         by_kind[r["kind"]] = by_kind.get(r["kind"], 0) + r["n"]
-    unconfirmed = sum(r["n"] for r in rows if r["status"] == "sent_unconfirmed")
+    unconfirmed = sum(r["n"] for r in rows if r["unconf"])
     reasons: dict[str, int] = {}
+    fields: dict[str, int] = {}
     for r in db.all("SELECT data FROM events WHERE type='form_skipped' AND ts>=?", (since,)):
         try:
-            key = _friendly(json.loads(r["data"] or "{}").get("reason"))
+            d = json.loads(r["data"] or "{}")
         except ValueError:
-            key = "unknown"
+            d = {}
+        key = _friendly(d.get("reason"))
         reasons[key] = reasons.get(key, 0) + 1
+        for ft in _blocking_fields(d):
+            fields[ft] = fields.get(ft, 0) + 1
+    for r in db.all("SELECT data FROM events WHERE type='forms_run' AND ts>=?", (since,)):
+        try:                                     # if the forms lane logs per-field counts, use them too
+            for k, v in (json.loads(r["data"] or "{}").get("field_skips") or {}).items():
+                ft = _field_type(k)
+                fields[ft] = fields.get(ft, 0) + int(v or 0)
+        except (ValueError, AttributeError, TypeError):
+            pass
+    gave: dict[str, int] = {}
+    for r in db.all("SELECT data FROM events WHERE type='form_given_up' AND ts>=?", (since,)):
+        try:
+            why = json.loads(r["data"] or "{}").get("reason") or ""
+        except ValueError:
+            why = ""
+        why = re.sub(r"(?i)^gave up:\s*", "", why)
+        why = re.sub(r"(?i)^form failed twice\s*\((.*)\)$", r"failed twice: \1", why)
+        k = _reason_key(why) if why else "unknown"
+        gave[k] = gave.get(k, 0) + 1
     # Ray (15 Dec): only no-CAPTCHA forms count; CAPTCHA forms are skipped (older builds queued them for him)
     captcha = reasons.pop("CAPTCHA form, skipped", 0)
     for r in db.all("SELECT data FROM events WHERE type='form_queued_for_ray' AND ts>=?", (since,)):
@@ -174,6 +243,9 @@ def forms_today(ctx) -> dict:
         captcha = max(captcha, runs["skipped_captcha"] + runs["queued_captcha"])
     return {
         "unconfirmed": unconfirmed,
+        "given_up": sum(gave.values()),
+        "given_up_top": sorted(gave.items(), key=lambda kv: -kv[1])[:3],
+        "blocking_fields": sorted(fields.items(), key=lambda kv: -kv[1])[:3],
         "no_captcha_rate": runs["no_captcha_rate"],
         "per_hour": runs["per_hour"],
         "done": sum(by_kind.values()),
@@ -287,14 +359,19 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
     f = forms_today(ctx)
     verb = "filled" if ctx.dry_run else "sent"
     lines.append(f"📝 Forms {verb} (no CAPTCHA): {f['done']} of {f['target']}{_pct(f['done'], f['target'])}"
-                 + (f" ({f['unconfirmed']} unconfirmed)" if f["unconfirmed"] else "")
                  + f" · {f['new']} new, {f['rotation']} rotation")
+    if f["unconfirmed"]:
+        lines.append(f"   of which sent (unconfirmed): {f['unconfirmed']} (no thank-you page seen; counted as sent)")
     if f["failed"] or f["skipped"] or f["captcha_skipped"]:
         why = ", ".join(f"{k} {v}" for k, v in f["top_reasons"])
         lines.append(f"   Not sent: {f['failed']} failed, {f['skipped']} skipped" + (f" ({why})" if why else "")
                      + f" · skipped – CAPTCHA: {f['captcha_skipped']}"
                      + (f" ({round(100 * f['no_captcha_rate'])}% of forms found had no CAPTCHA)"
                         if f["no_captcha_rate"] is not None else ""))
+    if f["blocking_fields"]:
+        lines.append("   Blocking fields: " + ", ".join(f"{k} {v}" for k, v in f["blocking_fields"]))
+    if f["given_up"]:
+        lines.append(f"   Gave up on: {f['given_up']} (" + ", ".join(f"{k} {v}" for k, v in f["given_up_top"]) + ")")
     if f["tickbox_open"]:
         lines.append(f"   Waiting for you: {f['tickbox_open']} tick-box forms (/queue)")
 
@@ -326,6 +403,11 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
         lines.append(report_line(ctx))
     except Exception as e:          # the report must always go out
         lines.append(f"📬 Deliverability: not available ({type(e).__name__})")
+    try:
+        from .hygiene import summary as dup_summary
+        lines.append(dup_summary(ctx).splitlines()[0])
+    except Exception:               # never block the report
+        pass
     if health:
         lights = health.get("lights") or {}
         if lights and health.get("overall") != "green":
@@ -355,14 +437,19 @@ def forms_text(ctx) -> str:
     f = forms_today(ctx)
     verb = "filled today (no CAPTCHA; DRY RUN: not submitted)" if ctx.dry_run else "sent today (no CAPTCHA)"
     lines = [f"📝 Forms {verb}: {f['done']} of {f['target']}"
-             + (f" ({f['unconfirmed']} unconfirmed)" if f["unconfirmed"] else "")
              + f" · {f['new']} new, {f['rotation']} rotation" + (f" · about {f['per_hour']:g}/hour" if f["per_hour"] else "")]
     if f["failed"] or f["skipped"] or f["captcha_skipped"]:
         lines.append(f"Not sent: {f['failed']} failed, {f['skipped']} skipped · skipped – CAPTCHA: {f['captcha_skipped']}"
                      + (f" · no-CAPTCHA rate {round(100 * f['no_captcha_rate'])}%" if f["no_captcha_rate"] is not None
                         else ""))
+    if f["unconfirmed"]:
+        lines.insert(1, f"Of which sent (unconfirmed): {f['unconfirmed']}")
+    if f["blocking_fields"]:
+        lines.append("Blocking fields: " + ", ".join(f"{k} {v}" for k, v in f["blocking_fields"]))
+    if f["given_up"]:
+        lines.append(f"Gave up on: {f['given_up']} (" + ", ".join(f"{k} {v}" for k, v in f["given_up_top"]) + ")")
     cond, col = _done_sql(ctx)
-    rows = ctx.db.all(f"SELECT m.kind, m.status, m.{col} AS t, f.name, f.domain FROM messages m "
+    rows = ctx.db.all(f"SELECT m.kind, ({M_UNCONF_SQL}) AS unconf, m.{col} AS t, f.name, f.domain FROM messages m "
                       f"JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.{cond} "
                       f"ORDER BY m.{col} DESC, m.id DESC LIMIT 5")
     if rows:
@@ -370,7 +457,7 @@ def forms_text(ctx) -> str:
         for r in rows:
             t = _local_hhmm(ctx, r["t"])
             lines.append(f" {t} {r['name'][:32]} ({r['domain'] or '-'})" + (" · rotation" if r["kind"] == "rotation" else "")
-                         + (" · unconfirmed" if r["status"] == "sent_unconfirmed" else ""))
+                         + (" · sent (unconfirmed)" if r["unconf"] else ""))
     else:
         lines.append("None yet today." if not f["done"] else "")
     lines.append(f"🔁 Next rotation batch: about {rotation_due_count(ctx, 0)} firms due now "
@@ -394,19 +481,54 @@ def _local_hhmm(ctx, utc: str | None) -> str:
 
 
 def status_text(ctx) -> str:
+    """/status: what mode the bot is in and whether lead supply is keeping up."""
     db = ctx.db
-    total = db.scalar("SELECT COUNT(*) FROM firms", (), 0)
-    ready = db.scalar("SELECT COUNT(*) FROM firms WHERE status='verified'", (), 0)
-    contacted = db.scalar("SELECT COUNT(*) FROM firms WHERE status='contacted'", (), 0)
-    dnc = db.scalar("SELECT COUNT(*) FROM suppression", (), 0)
+    tick = getattr(ctx.settings, "allow_privacy_tickbox", None)
+    tick_txt = ("YES: privacy-consent boxes only, never marketing" if tick else
+                "NO: forms with a required tick box are skipped" if tick is False else "not decided (asks you)")
+    checked = db.scalar("SELECT COUNT(*) FROM events WHERE type IN ('verified','rejected') "
+                        "AND ts>=datetime('now','-15 minutes')", (), 0)
+    p = pipeline_counts(ctx)
+    srcs = ctx.tunables.get("sources", default={}) or {}
+    on = [f"{k} {float(v):g}" for k, v in srcs.items() if float(v or 0) > 0]
+    off = [k for k, v in srcs.items() if not float(v or 0) > 0]
     lines = [
-        "Status: " + ("PAUSED" if ctx.paused else "running") + (" (dry run)" if ctx.dry_run else ""),
-        "Forms: " + ("paused (/resume_forms)" if ctx.forms_paused else "on"),
-        f"Firms: {total} total, {ready} ready, {contacted} contacted",
-        f"Do-not-contact entries: {dnc}",
-        f"Budget: ${ctx.budget.spent_usd():.2f} of ${ctx.budget.cap_usd:.0f} this month",
+        "⚙️ " + ("⏸ PAUSED (/resume)" if ctx.paused else "Running") + " · "
+        + ("🧪 DRY RUN: nothing really sent" if ctx.dry_run else "🟢 LIVE: really sending")
+        + " · forms " + ("paused (/resume_forms)" if ctx.forms_paused else "on"),
+        f"Privacy tick-boxes: {tick_txt}",
+        f"Forms cap today: {forms_target(ctx)} · done so far: {forms_today(ctx)['done']}",
+        f"Checking: {checked / 15:.1f} firms a minute (last 15 min)",
+        f"Form-ready firms waiting: {p['forms']} new + about {rotation_due_count(ctx, 0)} rotation due · "
+        f"{p['email']} for email · {p['to_check']} to check",
+        ch_bulk_line(ctx),
+        "Sources on: " + (", ".join(on) or "none") + (" · off: " + ", ".join(off) if off else ""),
+        f"Firms: {db.scalar('SELECT COUNT(*) FROM firms', (), 0)} · do-not-contact entries: "
+        f"{db.scalar('SELECT COUNT(*) FROM suppression', (), 0)}",
     ]
     return "\n".join(lines)
+
+
+def ch_bulk_line(ctx) -> str:
+    """Companies House bulk file: load progress, then how many of its companies have been looked up."""
+    db = ctx.db
+    try:
+        st = json.loads(db.kv_get("ch_bulk_load") or "null")
+    except ValueError:
+        st = None
+    if st and st.get("urls") is not None:
+        return (f"CH bulk file: loading part {int(st.get('part', 0)) + 1} of {len(st['urls'])} "
+                f"({int(st.get('rows', 0)):,} rows read, {int(st.get('kept', 0)):,} kept)")
+    try:
+        total = db.scalar("SELECT COUNT(*) FROM ch_bulk", (), 0)
+        done = db.scalar("SELECT COUNT(*) FROM ch_bulk WHERE state='done'", (), 0)
+    except Exception:          # table not made yet
+        total = done = 0
+    snap = db.kv_get("ch_bulk_snapshot")
+    if not total:
+        return "CH bulk file: not loaded yet"
+    return (f"CH bulk file: loaded" + (f" ({snap})" if snap else "") + f" · {total:,} companies, "
+            f"{done:,} looked up ({_rate(done, total)})")
 
 
 def queue_text(ctx, limit: int = 15, kinds_out: tuple = ()) -> tuple[str, list]:
