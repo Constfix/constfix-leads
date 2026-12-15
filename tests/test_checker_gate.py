@@ -88,10 +88,14 @@ def fake_imap(ctx, monkeypatch, sent_to=(), received_from=(), fail=False, recent
 
 # ---------------------------------------------------------------- launch test (a)
 def test_gmail_seen_domain_blocks_first_send(gctx, monkeypatch):
-    calls = fake_imap(gctx, monkeypatch, sent_to={"emailedbefore.co.uk"})
+    calls = fake_imap(gctx, monkeypatch, sent_to={"emailedbefore.co.uk", "longago.co.uk"},
+                      recent_sent_to={"emailedbefore.co.uk"})
     fid = mk(gctx, "Emailed Before Estates", "emailedbefore.co.uk")
     ok, why = send_gate(gctx, fid, "email")
-    assert not ok and "sales@ Gmail" in why
+    assert not ok and "sales@ emailed emailedbefore.co.uk in the last 30 days" in why
+    # coordinator decision (15 Dec): Ray's own sales@ emails block only for the 30-day gap
+    old = mk(gctx, "Long Ago Estates", "longago.co.uk")
+    assert send_gate(gctx, old, "email") == (True, "ok")
     assert gmail_seen_domain(gctx, "https://www.emailedbefore.co.uk/x") is True
     assert gmail_seen_domain(gctx, "neverseen.co.uk") is False
     assert ("select", '"[Gmail]/All Mail"', True) in calls          # read-only
@@ -99,12 +103,12 @@ def test_gmail_seen_domain_blocks_first_send(gctx, monkeypatch):
     clean = mk(gctx, "Clean Estates", "cleanestates.co.uk")
     assert send_gate(gctx, clean, "email") == (True, "ok")
     ev = gctx.db.all("SELECT data FROM events WHERE type='send_gate'")
-    assert len(ev) == 2 and "pw" not in "".join(r["data"] for r in ev)
+    assert len(ev) == 3 and "pw" not in "".join(r["data"] for r in ev)
 
 
 def test_gmail_check_followup_and_freemail(gctx, monkeypatch):
     fake_imap(gctx, monkeypatch, sent_to={"mailedonce.co.uk", "manualbatch.co.uk"},
-              received_from={"answered.co.uk", "bob@gmail.com"})
+              received_from={"answered.co.uk", "bob@gmail.com"}, human_from={"bob@gmail.com"})
     a = mk(gctx, "Mailed Once Estates", "mailedonce.co.uk")
     b = mk(gctx, "Answered Estates", "answered.co.uk")
     c = mk(gctx, "Bob Estates", "bobestates.co.uk", email="bob@gmail.com")
