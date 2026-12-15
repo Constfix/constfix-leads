@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
+from pathlib import Path
 
 from .context import Notifier
 from .report import forms_text, queue_text, status_text
@@ -155,6 +156,22 @@ class TelegramNotifier(Notifier):
                     self.client.post(f"{self.base}/sendPhoto", data={"chat_id": chat}, files={"photo": fh})
         except httpx.HTTPError as e:
             log.error("telegram send failed: %s", type(e).__name__)
+
+
+    def send_file(self, path: str, caption: str = "") -> bool:
+        """A document to Ray's own chat only (the owner); IMP2c reply kit. False if there's no owner or it failed."""
+        super().send_file(path, caption)
+        chat = self.owner
+        if not chat:
+            return False
+        try:
+            with open(path, "rb") as fh:
+                r = self.client.post(f"{self.base}/sendDocument", data={"chat_id": str(chat), "caption": caption[:900]},
+                                     files={"document": (Path(path).name, fh)}, timeout=60)
+            return _ok(r)
+        except (OSError, httpx.HTTPError) as e:
+            log.error("telegram file send failed: %s", type(e).__name__)
+            return False
 
 
 def _ok(r) -> bool:

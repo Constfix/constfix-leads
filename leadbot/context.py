@@ -28,6 +28,10 @@ class Notifier:
     def alert(self, text: str, **kw) -> None:     # instant alerts (interested replies, complaints, stops)
         self.send("⚠️ " + text if not text.startswith("⚠️") else text, **kw)
 
+    def send_file(self, path: str, caption: str = "") -> bool:   # a file to RAY's own chat (never to anyone else)
+        self.sent.append((f"[file] {path}", {"file": path, "caption": caption}))
+        return True
+
 
 @dataclass
 class Context:

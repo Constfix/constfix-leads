@@ -53,6 +53,8 @@ placement:                         # "is our email going to spam?" checks, all d
   before_first_send: true          # no cold email from a mailbox today until one test lands in Inbox
 
 contact_rules:
+  reply_kit: true                  # IMP2c (16 Dec): a person's interested / docs reply -> Ray's Telegram gets the documents
+                                   # + a one-line suggested answer to forward himself (never sent to the lead)
   min_days_between_messages: 30
   max_unanswered_messages: 3
   max_cold_followups: 1

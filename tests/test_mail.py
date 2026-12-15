@@ -442,7 +442,7 @@ def test_interested_reply_alerts_with_buttons_and_saves_gmail_draft(m, sent):
                                 "Thanks Ray, please send your insurance certificate and we can add you.", mid))
     assert poll_replies(m)["drafts"] == 1
     rid = m.db.scalar("SELECT id FROM replies WHERE category='certs'")
-    text, kw = m.notifier.sent[-1]
+    text, kw = [(t, k) for t, k in m.notifier.sent if "Certificates asked from" in t][-1]   # the reply kit follows it
     assert "Certificates asked from Acme Blocks Ltd" in text and kw["buttons"] == [[
         ("Send draft", f"send_draft:{rid}"), ("Interested", f"outcome:{fid}:interested"), ("Job", f"outcome:{fid}:job")]]
     (_, raw), = FakeIMAP.store[SALES]["[Gmail]/Drafts"]
