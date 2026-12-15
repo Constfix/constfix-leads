@@ -1,0 +1,67 @@
+== diag 20261216-0410-imp1-pecr at 2026-12-15T23:10:06Z (server time UTC) ==
+
+$ sql: SELECT f.source, COUNT(*) AS n, SUM(f.company_no IS NOT NULL) AS with_no, SUM(f.postcode IS NOT NULL) AS with_pc, SUM(instr(json_extract(e.data,'$.postcodes'), f.postcode) > 0) AS ro_pc_on_site, SUM(json_array_length(json_extract(e.data,'$.postcodes')) > 0) AS any_pc_on_site FROM firms f JOIN events e ON e.firm_id=f.id AND e.type='rejected' AND e.ts >= datetime('now','-7 days') WHERE f.status='rejected' AND f.reject_reason LIKE 'not confirmed corporate%' AND json_extract(e.data,'$.reason') LIKE 'not confirmed corporate%' GROUP BY f.source ORDER BY n DESC
+source	n	with_no	with_pc	ro_pc_on_site	any_pc_on_site
+forms_used	374	0	0	None	344
+ch_bulk	285	283	283	283	285
+companies_house	94	94	94	94	94
+brave	24	0	0	None	18
+directory:tpi	6	0	6	6	6
+directory:ipla	6	0	0	None	6
+osm	4	0	4	4	4
+directory:tpo	4	0	4	4	4
+member_list:arco	2	0	0	None	2
+directory:lca	2	0	2	2	2
+directory:fia	2	0	2	2	2
+(11 row(s))
+
+$ sql: SELECT f.id, f.source, substr(f.name,1,40) AS name, f.domain, f.company_no, f.postcode, substr(json_extract(e.data,'$.postcodes'),1,60) AS site_pcs, substr(f.reject_reason,1,70) AS reason FROM firms f JOIN events e ON e.firm_id=f.id AND e.type='rejected' AND e.ts >= datetime('now','-7 days') WHERE f.status='rejected' AND f.reject_reason LIKE 'not confirmed corporate%' AND json_extract(e.data,'$.reason') LIKE 'not confirmed corporate%' ORDER BY RANDOM() LIMIT 40
+id	source	name	domain	company_no	postcode	site_pcs	reason
+245	forms_used	Gravesend Churches Housing Association (	gcha.org.uk	None	None	["DA11 9JQ"]	not confirmed corporate (PECR)
+6	brave	Full Fit-Out	trustedplumberlondon.co.uk	None	None	[]	not confirmed corporate (PECR)
+242	forms_used	Gloucester Grove Estate TMO	gloucestergrovetmo.org	None	None	["SE17 2NG","SE15 5JR","SE15 6QD"]	not confirmed corporate (PECR)
+786	forms_used	Heminstone Estates & Block Management	heminstone-block-management.uk	None	None	["DA16 1TJ"]	not confirmed corporate (PECR)
+164	forms_used	Brunswick Close TMO	brunswicktmo.co.uk	None	None	["EC1V 0ER"]	not confirmed corporate (PECR)
+1253	companies_house	CR STAYS LTD	crstays.com	16609300	EN1 1JP	["EN1 1JP"]	not confirmed corporate (PECR)
+582	forms_used	ISOHS	isohs.co.uk	None	None	[]	not confirmed corporate (PECR)
+592	forms_used	Keymove Estates	keymoveestates.co.uk	None	None	["E12 6PG"]	not confirmed corporate (PECR)
+98	companies_house	CAS SERVICES LTD	casaenvironmental.co.uk	14605409	DA2 8DX	["BS30 6EL","SO15 0HW","PL7 4JH","ST18 0TW","DA1 4SB","DA1 4	not confirmed corporate (PECR)
+188	forms_used	CKB Estate Agents	ckbestateagents.co.uk	None	None	["SE26 5QE","SE9 6SF"]	not confirmed corporate (PECR)
+2979	companies_house	MSM REALTY LTD	msmrealty.uk	16596728	HA5 2DJ	["HA5 2DJ"]	not confirmed corporate (PECR)
+1085	forms_used	The Property Studio	tpsbarnet.co.uk	None	None	["EN4 8SY"]	not confirmed corporate (PECR)
+2402	companies_house	LETS GO LETTS LTD	letsgoletts.co.uk	13364521	SE8 4RL	["SE8 4RL"]	not confirmed corporate (PECR)
+1805	ch_bulk	IDEAL PROPERTY MANAGEMENT LIMITED	idealpropertymanagement.com	01622426	GU10 4LW	["GU10 4LW"]	not confirmed corporate (PECR)
+472	forms_used	Approved Fire Risk Assessments	approvedfireriskassessment.co.uk	None	None	["W1W 5PF"]	not confirmed corporate (PECR)
+176	forms_used	CDS Co-operatives	cds.coop	None	None	["SE1 3GN"]	not confirmed corporate (PECR)
+194	forms_used	Concept Property Management	conceptpropertymanagement.co.uk	None	None	["RH1 5JY"]	not confirmed corporate (PECR): several Companies House matches
+425	forms_used	The Neighbour	theneighbour.co.uk	None	None	["CR0 6PQ","BR3 1AG","SE25 5DR","CR0 7DG","CR0 6DL","CR7 7LU	not confirmed corporate (PECR)
+203	forms_used	David James	djames.co.uk	None	None	["BR2 8AR"]	not confirmed corporate (PECR)
+740	forms_used	Delta Residential	deltaresidential.net	None	None	["CM14 5AG","CO15 4TR"]	not confirmed corporate (PECR)
+2456	ch_bulk	WHITMORE RESIDENTIAL LTD	whitmoreresidential.co.uk	14914987	EC1V 2NX	["EC1V 2NX","EC1V 2NX"]	not confirmed corporate (PECR)
+385	forms_used	Rolfe East	rolfe-east.com	None	None	["W3 6LE","W5 1QY","W5 4XB","DT9 3BJ"]	not confirmed corporate (PECR)
+1283	companies_house	SELSIAN LIMITED	selsian.com	06751649	EC3V 1LR	["EC3V 1LR"]	not confirmed corporate (PECR)
+1981	ch_bulk	AVENOR LETTINGS AND MANAGEMENT LTD	avenorlettings.co.uk	17268589	NW2 1NX	["NW2 1NX"]	not confirmed corporate (PECR)
+41	brave	Managing agent	lloyds.com	None	None	["EC3M 7HA","ME4 4RN"]	not confirmed corporate (PECR)
+1280	companies_house	SOUTH LONDON ESTATES LIMITED	southlondonestates.co.uk	06692763	SW19 3NW	["SE6 2HF","SW19 3NW"]	not confirmed corporate (PECR)
+921	forms_used	Tudor Estates	tudor-estates.com	None	None	["WD18 0PY"]	not confirmed corporate (PECR)
+1315	ch_bulk	LIBERTY PROPERTY MANAGEMENT LIMITED	libertypropertymanagement.com	02763322	N14 4PU	["N14 4PU"]	not confirmed corporate (PECR)
+203	forms_used	David James	djames.co.uk	None	None	["BR2 8AR"]	not confirmed corporate (PECR)
+2639	companies_house	RIGHT DOOR PROPERTY LTD	rightdoorproperty.co.uk	15995007	EC2A 4NE	["EC2A 4NE"]	not confirmed corporate (PECR)
+625	forms_used	Property Insurance Centre	propertyinsurancecentre.co.uk	None	None	["BT7 1SH","EC2R 6PJ","BT23 7ET"]	not confirmed corporate (PECR)
+2801	ch_bulk	INVENTORY CLERK SOLUTIONS LTD	inventoryclerksolutions.com	06413870	BR1 2EB	["BR1 2EB"]	not confirmed corporate (PECR)
+2373	ch_bulk	MY HEALTH CARE SUPPORT LTD	myhealthcaresupport.co.uk	08766582	E6 2JA	["E6 2JA"]	not confirmed corporate (PECR)
+2098	ch_bulk	MURCON SAFETY SOLUTIONS LTD	murconsafetysolutions.co.uk	16323118	N1 7GU	["N1 7GU"]	not confirmed corporate (PECR)
+1333	ch_bulk	TIGER ESTATES LIMITED	tigerestates.co.uk	04827402	N5 2SL	["FY4 2JA","FY3 9AA","N5 2SL"]	not confirmed corporate (PECR)
+1503	ch_bulk	DPM PROPERTY MANAGEMENT LIMITED	dpmproperty.co.uk	10773020	SE18 6SS	["EC1V 2NX","SE18 6SS"]	not confirmed corporate (PECR)
+566	forms_used	Grafton Building Consultancy	graftonbc.co.uk	None	None	["SG13 7BJ","SW1W 0DH","NR11 6BX"]	not confirmed corporate (PECR)
+2705	companies_house	EXTREME PROPERTY MANAGEMENT LTD	extremepropertymanagement.com	12204887	HA0 3HY	["HA0 3HY"]	not confirmed corporate (PECR)
+625	forms_used	Property Insurance Centre	propertyinsurancecentre.co.uk	None	None	["BT7 1SH","EC2R 6PJ","BT23 7ET"]	not confirmed corporate (PECR)
+1519	ch_bulk	OCCUPIED PROPERTIES AND LETTINGS LTD	occupiedproperties.co.uk	11657869	E17 7JY	["E17 7JY"]	not confirmed corporate (PECR)
+(40 row(s))
+
+$ sql: SELECT substr(reject_reason,1,90) AS reason, COUNT(*) AS n FROM firms WHERE status='rejected' AND reject_reason LIKE 'not confirmed corporate%' AND checked_at >= datetime('now','-7 days') GROUP BY reason ORDER BY n DESC LIMIT 12
+reason	n
+not confirmed corporate (PECR)	415
+not confirmed corporate (PECR): several Companies House matches	1
+not confirmed corporate (PECR): Companies House 05773214 is dissolved ltd	1
+(3 row(s))

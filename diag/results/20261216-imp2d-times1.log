@@ -1,0 +1,45 @@
+== diag 20261216-imp2d-times1 at 2026-12-15T23:10:06Z (server time UTC) ==
+
+$ sql: SELECT CAST(substr(COALESCE(m.sent_at, m.created_at),12,2) AS INTEGER) AS hr, COUNT(*) tried, SUM(m.status='sent') sent, SUM(m.track_state='accepted') accepted, SUM(m.status='failed') failed, SUM(EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=m.firm_id AND r.category='autoack')) acks, SUM(EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=m.firm_id AND r.category IN ('interested','job','price','call','keep_on_file','question','other','stop','certs'))) people FROM messages m WHERE m.channel='form' AND m.status IN ('sent','failed') GROUP BY hr ORDER BY hr
+hr	tried	sent	accepted	failed	acks	people
+14	17	16	12	1	0	0
+15	27	17	15	10	0	1
+16	21	15	13	6	1	1
+17	11	8	7	3	2	0
+18	18	12	12	6	1	0
+19	26	18	16	8	0	0
+20	13	12	11	1	1	0
+21	98	69	62	29	3	0
+22	88	55	47	33	3	1
+(9 row(s))
+
+$ sql: SELECT CASE WHEN CAST(substr(COALESCE(m.sent_at, m.created_at),12,2) AS INTEGER) BETWEEN 8 AND 17 THEN 'working 08-18' WHEN CAST(substr(COALESCE(m.sent_at, m.created_at),12,2) AS INTEGER) BETWEEN 18 AND 21 THEN 'evening 18-22' ELSE 'night 22-08' END band, COUNT(*) tried, SUM(m.status='sent') sent, SUM(m.track_state='accepted') accepted, SUM(EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=m.firm_id AND r.category='autoack')) acks FROM messages m WHERE m.channel='form' AND m.status IN ('sent','failed') GROUP BY band
+band	tried	sent	accepted	acks
+evening 18-22	155	111	101	5
+night 22-08	88	55	47	3
+working 08-18	76	56	47	3
+(3 row(s))
+
+$ sql: SELECT m.provider, CASE WHEN CAST(substr(COALESCE(m.sent_at, m.created_at),12,2) AS INTEGER) BETWEEN 8 AND 17 THEN 'day' ELSE 'out of hours' END band, COUNT(*) n, SUM(m.track_state='accepted') acc FROM messages m WHERE m.channel='form' AND m.status IN ('sent','failed') GROUP BY m.provider, band ORDER BY n DESC LIMIT 30
+provider	band	n	acc
+None	out of hours	170	86
+None	day	59	33
+Contact Form 7	out of hours	26	19
+WordPress (other plugin)	out of hours	15	13
+Elementor	out of hours	12	11
+Contact Form 7	day	6	3
+Elementor	day	6	6
+Formspree	out of hours	5	5
+WPForms	out of hours	5	5
+Fluent Forms	out of hours	3	3
+Jotform	out of hours	2	1
+Ninja Forms	out of hours	2	2
+Fluent Forms	day	1	1
+Formspree	day	1	1
+Formstack	out of hours	1	1
+HubSpot	out of hours	1	1
+Ninja Forms	day	1	1
+Squarespace	out of hours	1	1
+WPForms	day	1	1
+WordPress (other plugin)	day	1	1
+(20 row(s))
