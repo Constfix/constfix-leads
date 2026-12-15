@@ -27,6 +27,7 @@ HELP = """Commands:
 /resume - start again
 /resume_forms - restart forms after complaints
 /stop domain.co.uk - never contact this firm again
+/approved domain.co.uk - they approved us: cross them off cold emails and form rotation
 /budget 100 - monthly cap for paid data in USD
 /hunter_on, /hunter_off - start/stop the Hunter trial
 /spamcheck - send spam-check test emails now
@@ -187,6 +188,19 @@ class TelegramBot:
                 db.suppress("domain", dom, "Ray: /stop", "telegram")
                 db.execute("UPDATE firms SET status='dnc', updated_at=datetime('now') WHERE domain=?", (dom,))
                 reply = f"🚫 {dom} is on the do-not-contact list for good."
+        elif cmd == "/approved":
+            from .db import norm_domain
+            from .outreach_mail.replies import cross_off_approved
+            dom = norm_domain(arg)
+            rows = db.all("SELECT id FROM firms WHERE domain=?", (dom,)) if dom else []
+            if not dom:
+                reply = "Send it like: /approved example.co.uk"
+            else:
+                for r in rows:
+                    cross_off_approved(self.ctx, r["id"], "Ray: /approved")
+                if not rows:
+                    db.suppress("domain", dom, "approved ConstFix as contractor (Ray: /approved): no cold outreach", "approved")
+                reply = f"✅ {dom} marked as approved us. No more cold emails or rotation forms to them."
         elif cmd == "/budget":
             try:
                 usd = ctx.budget.set_cap(float(arg.replace("$", "")))

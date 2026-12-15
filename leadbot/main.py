@@ -14,7 +14,7 @@ import traceback
 from datetime import datetime, timedelta
 
 from .context import build_context
-from .importer import import_seed
+from .importer import import_forms_rotation, import_seed
 
 log = logging.getLogger("leadbot")
 TICK_SECONDS = 30
@@ -199,6 +199,7 @@ def run():
     from .telegram_bot import TelegramBot, TelegramNotifier
     ctx = build_context()
     import_seed(ctx.db, ctx.settings.seed_dir)
+    import_forms_rotation(ctx.db, ctx.settings.seed_dir)
     if not ctx.db.kv_get("first_run_on"):
         ctx.db.kv_set("first_run_on", ctx.now().date().isoformat())
     if ctx.settings.telegram_token:

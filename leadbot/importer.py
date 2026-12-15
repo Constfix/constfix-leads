@@ -88,3 +88,29 @@ def import_seed(db: DB, seed_dir: Path) -> dict:
     db.kv_set("seed_imported", "1")
     db.log_event("seed_imported", data=n)
     return n
+
+
+ROTATION_STATUSES = {"Sent", "Probably sent (not confirmed)", "Filled - Ray to tick/submit",   # reached them
+                     "Failed", "Captcha - left for Ray"}                                      # never reached them
+# 'Skipped (no usable form)' is left alone: no form to rotate to.
+
+
+def import_forms_rotation(db: DB, seed_dir: Path) -> int:
+    """Ray (15 Dec): the forms from 8-10 Dec go into the 2-week rotation. Adds each firm once (status 'found') so
+    the checker verifies it (corporate, form, exclude lists) before any form goes out. Runs once."""
+    if db.kv_get("forms_rotation_imported") == "1":
+        return 0
+    added = 0
+    with open(seed_dir / "forms_used.csv", newline="") as f:
+        for row in csv.DictReader(f):
+            dom = norm_domain(row["Website"])
+            if row["Status"].strip() not in ROTATION_STATUSES or not dom:
+                continue
+            if db.one("SELECT 1 FROM firms WHERE domain=?", (dom,)):
+                continue
+            db.execute("INSERT INTO firms(name, domain, website, source, status) VALUES (?,?,?,?,?)",
+                       (row["Firm"].strip(), dom, f"https://{dom}/", "forms_used", "found"))
+            added += 1
+    db.kv_set("forms_rotation_imported", "1")
+    db.log_event("forms_rotation_imported", data={"firms": added})
+    return added

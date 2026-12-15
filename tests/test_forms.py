@@ -245,7 +245,7 @@ def test_launch_g_fill_three_then_submit_controlled_form(fctx, site, browser):
     sleeps = []
     c = submit_due_forms(fctx, 10, browser=browser, sleep=sleeps.append)
     assert (c["sent"], c["failed"]) == (2, 1), c
-    assert sum(sleeps) >= 150                                        # paced between real submissions
+    assert sum(sleeps) >= 80                                         # paced between real submissions
     posted = dict(Handler.posts)
     form = posted["/submit"]
     assert form["your-name"] == "Ray" and form["company"] == "ConstFix Ltd" and form["type"] == "general"

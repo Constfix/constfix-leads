@@ -16,7 +16,7 @@ _imap_factory = imaplib.IMAP4_SSL          # tests swap this for a fake
 _conns: dict[tuple[str, str], object] = {}
 _lock = threading.Lock()                    # one IMAP connection is shared: never interleave commands
 TERM_RE = re.compile(r"(?:[a-z0-9._%+-]+@)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}")
-COLD_KINDS = ("first", "followup", "prospect")
+COLD_KINDS = ("first", "followup", "prospect", "rotation")
 NOT_REAL_REPLY = ("bounce", "ooo")
 WA_NOT_TOUCH = ("not_on_whatsapp", "auto_reply")
 
@@ -114,6 +114,8 @@ def touches(ctx, firm) -> tuple[list[tuple[date, str]], bool]:
         if not ((h["domain"] and h["domain"] in domains) or rules.same_firm_name(h["firm_name"], firm["name"])):
             continue
         replied |= bool(h["replied"])
+        if h["source"] == "forms_used:worked_not_sent":     # skipped / CAPTCHA / failed: nothing reached them
+            continue
         if h["source"].startswith("whatsapp_log:") and h["source"].split(":", 1)[1] in WA_NOT_TOUCH:
             continue
         out.add((_day(h["contacted_on"]) or date.min, h["channel"] or "?"))
@@ -131,6 +133,12 @@ def next_touch(ctx, firm_id: int) -> str | None:
         return None
     past, replied = touches(ctx, firm)
     return None if replied else "first" if not past else "followup" if len(past) == 1 else None
+
+
+def next_form_kind(ctx, firm) -> str | None:
+    """Forms: 'first' if nothing has reached them yet, else 'rotation' (every forms.rotation_days, Ray 15 Dec)."""
+    past, replied = touches(ctx, firm)
+    return None if replied else "rotation" if past else "first"
 
 
 # ---------------------------------------------------------------- the gate
@@ -181,9 +189,12 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
     rules_cfg = ctx.limits.get("contact_rules", default={}) or {}
     if rules_cfg.get("corporate_only", True) and firm["is_corporate"] != 1:
         return False, "not confirmed corporate (PECR)"
-    if rules_cfg.get("require_fact_quote", True) and not (firm["fact_quote"] and firm["fact_url"]):
+    if rules_cfg.get("require_fact_quote", True) and kind != "rotation" and \
+            not (firm["fact_quote"] and firm["fact_url"]):
         return False, "no fact quote (no quote, no send)"
-    if kind != "followup" and channel != firm["channel"]:
+    if kind == "rotation" and channel != "form":
+        return False, "rotation is for contact forms only"
+    if kind not in ("followup", "rotation") and channel != firm["channel"]:
         return False, f"channel {channel} but the checker chose {firm['channel']}"
     contacts = db.all("SELECT * FROM contacts WHERE firm_id=?", (firm_id,))
     why = _suppression(ctx, firm, contacts)
@@ -196,11 +207,20 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
         return False, "they replied before: never cold-message"
     today = ctx.now().date()
     gap = int(rules_cfg.get("min_days_between_messages", 30))
-    if len(past) >= int(rules_cfg.get("max_unanswered_messages", 3)):
+    if kind == "rotation":                    # Ray's 2-week form rotation (locked limits: forms.rotation_*)
+        fl = ctx.limits.get("forms", default={}) or {}
+        rot, most = int(fl.get("rotation_days", 14)), int(fl.get("rotation_max", 0))
+        if not past:
+            return False, "nothing sent before: use a first message"
+        if (today - past[-1][0]).days < rot:
+            return False, f"contacted on {past[-1][0]} by {past[-1][1]} ({rot}-day form rotation)"
+        if most and len(past) >= most:
+            return False, f"rotation limit reached ({len(past)} sends)"
+    elif len(past) >= int(rules_cfg.get("max_unanswered_messages", 3)):
         return False, f"{len(past)} unanswered messages already"
-    if past and (today - past[-1][0]).days < gap:
+    if kind != "rotation" and past and (today - past[-1][0]).days < gap:
         return False, f"contacted on {past[-1][0]} by {past[-1][1]} ({gap}-day rule)"
-    if kind != "followup" and past:
+    if kind not in ("followup", "rotation") and past:
         return False, "contacted before: only a cold follow-up is possible"
     if kind == "followup":
         if not past:

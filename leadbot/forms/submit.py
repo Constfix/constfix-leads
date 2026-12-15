@@ -10,7 +10,7 @@ import random
 import re
 import time
 from contextlib import nullcontext
-from datetime import timezone
+from datetime import timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -170,6 +170,8 @@ def _submit(page, form: dict, wait_s: float = 20.0) -> tuple[str, str, bool]:
 
 def _process(ctx, browser, firm, sleep) -> str:
     fid = firm["id"]
+    if not ctx.dry_run:                    # one real attempt per firm per day / per rotation
+        ctx.db.kv_set(f"form_try:{fid}", ctx.now().date().isoformat())
     page = B.new_page(browser)
     try:
         notes, form, plan = inspect_page(ctx, firm, page)
@@ -183,11 +185,13 @@ def _process(ctx, browser, firm, sleep) -> str:
         ray_kind = "captcha_form" if notes["captcha"] else "tickbox_form" if notes["tickbox"] and allow is None else None
 
         from leadbot.checker import send_gate                      # lazy: Agent 3
-        ok, reason = send_gate(ctx, fid, "form", "first")
+        from leadbot.checker.gate import next_form_kind
+        kind = next_form_kind(ctx, firm) or "first"
+        ok, reason = send_gate(ctx, fid, "form", kind)
         if not ok:
-            return _skip(ctx, firm, f"send_gate: {reason}")
+            return _skip(ctx, firm, f"send_gate: {reason}", channel=None if kind == "rotation" else "none")
         from leadbot.outreach_mail import write_message            # lazy: Agent 4
-        mid = write_message(ctx, fid, kind="first", channel="form")
+        mid = write_message(ctx, fid, kind=kind, channel="form")
         msg = ctx.db.one("SELECT * FROM messages WHERE id=?", (mid,))
         if msg is None or msg["status"] == "blocked":
             return _skip(ctx, firm, "message blocked by the phrase checker", channel=None)
@@ -247,6 +251,45 @@ def _process(ctx, browser, firm, sleep) -> str:
         page.context.close()
 
 
+def rotation_due(ctx, limit: int) -> list:
+    """Firms we've sent a form to before whose last touch is forms.rotation_days ago or more (Ray's 2-week rotation).
+    Crossed off = status approved / dnc / replied / rejected, or any suppression (checked again by send_gate)."""
+    from leadbot.checker.gate import touches
+    rot = int(ctx.limits.get("forms", "rotation_days", default=14))
+    cutoff = (ctx.now().date() - timedelta(days=rot)).isoformat()
+    rows = ctx.db.all(
+        "SELECT * FROM (SELECT f.*, MAX("
+        " COALESCE((SELECT MAX(substr(m.sent_at,1,10)) FROM messages m WHERE m.firm_id=f.id AND m.status='sent'),''),"
+        " COALESCE((SELECT MAX(h.contacted_on) FROM contact_history h WHERE h.domain=f.domain "
+        "           AND h.source!='forms_used:worked_not_sent'),'')) AS last_touch "
+        " FROM firms f WHERE f.status IN ('verified','contacted') AND f.form_url IS NOT NULL AND f.is_corporate=1 "
+        "   AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key='form_try:'||f.id AND kv.value > ?)) "
+        "WHERE last_touch != '' AND last_touch <= ? ORDER BY last_touch, id LIMIT ?", (cutoff, cutoff, limit * 3))
+    out = []
+    for r in rows:
+        past, replied = touches(ctx, r)
+        if past and not replied and (ctx.now().date() - past[-1][0]).days >= rot:
+            out.append(r)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def pick_firms(ctx, limit: int) -> list:
+    """New firms first (best score), then the 2-week rotation, oldest touch first."""
+    today = ctx.now().date().isoformat()
+    new = ctx.db.all("SELECT * FROM firms f WHERE status='verified' AND channel='form' "
+                     "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key='form_try:'||f.id AND kv.value=?) "
+                     "AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status='sent') "
+                     "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain "
+                     "                AND h.source!='forms_used:worked_not_sent') "
+                     "ORDER BY score IS NULL, score DESC, id LIMIT ?", (today, limit))
+    if len(new) >= limit:
+        return list(new)
+    seen = {r["id"] for r in new}
+    return list(new) + [r for r in rotation_due(ctx, limit - len(new)) if r["id"] not in seen]
+
+
 def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict:
     """Weekdays inside the send window, within today's forms cap, best-scored verified 'form' firms first."""
     counts: dict = dict.fromkeys(COUNT_KEYS, 0)
@@ -255,8 +298,7 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict
     if why or room <= 0:
         counts["note"] = why or "forms cap reached for today"
         return counts
-    firms = ctx.db.all("SELECT * FROM firms WHERE status='verified' AND channel='form' "
-                       "ORDER BY score IS NULL, score DESC, id LIMIT ?", (room * 4 + 10,))
+    firms = pick_firms(ctx, room * 4 + 10)
     if not firms:
         return counts
     with (B.browser_session() if browser is None else nullcontext(browser)) as br:

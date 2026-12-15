@@ -41,6 +41,13 @@ STOP_RE = re.compile(r"\bno,? thanks?\b|\bno thank you\b|\bunsubscribe\b|\bremov
                      r"\btake (?:me|us) off\b|\bnot interested\b|\bdo not (?:contact|e-?mail)\b|"
                      r"\bdon'?t (?:contact|e-?mail)\b|\bstop (?:e-?mailing|contacting|sending|messaging)\b|"
                      r"^\s*stop\W*$|\bopt(?:ed)?[ -]?out\b", re.I | re.M)
+# They've approved us / added us to their list: cross them off all cold outreach (Ray, 15 Dec) and tell Ray.
+APPROVED_RE = re.compile(
+    r"\b(?:you(?:'ve| have)? been|you are|you're|now|been|are now|is now) (?:an? )?(?:fully )?approved\b|"
+    r"\b(?:added|put|placed|set up|registered|included) (?:you|constfix(?: ltd)?|your (?:company|firm|details)) "
+    r"(?:on|to|onto|as|in) (?:our|the) (?:approved |preferred )?(?:contractors?|suppliers?|vendors?)(?: list| panel| database)?\b|"
+    r"\bwelcome (?:on ?board|to (?:our|the) (?:approved |preferred )?(?:contractor|supplier)s?)\b|"
+    r"\bapproved (?:contractor|supplier) (?:status|account) (?:has been|is) (?:granted|confirmed|set up)\b", re.I)
 RULES = [
     ("job", r"\b(?:leak(?:s|ing)?|burst|blocked drain|no (?:hot water|heating|power)|attend|come (?:out|and)|"
             r"have a look|quote for|flat \d+|address is|purchase order|works? order|job)\b"),
@@ -87,7 +94,8 @@ TEMPLATES = {   # MEMORY 6.4: A price, B certificates/contractor list, C keep on
 }
 TEMPLATE_FOR = {"price": "A", "certs": "B", "interested": "B", "keep_on_file": "C", "job": "D", "call": "E"}
 LABEL = {"job": "JOB REQUEST", "interested": "Interested", "price": "Price question", "certs": "Certificates asked",
-         "call": "Call/meeting asked", "keep_on_file": "Keep on file", "question": "Question", "other": "Reply"}
+         "call": "Call/meeting asked", "keep_on_file": "Keep on file", "question": "Question", "other": "Reply",
+         "approved": "✅ APPROVED US (crossed off cold outreach)"}
 
 
 # ------------------------------------------------------------------ text helpers
@@ -158,7 +166,8 @@ def classify(ctx, subject: str, clean: str) -> tuple[str, str, str | None]:
     if getattr(ctx.llm, "available", False):
         try:
             d = ctx.llm.json("Classify a reply to a cold email from a London repairs contractor. category is one of: "
-                             "stop, complaint, interested, job, price, certs, call, keep_on_file, question, other. "
+                             "stop, complaint, approved (they have approved us or added us to their contractor/supplier list), "
+                             "interested, job, price, certs, call, keep_on_file, question, other. "
                              "Return {\"category\", \"summary\" (one line, under 25 words), \"first_name\" (sender's, "
                              "or null)}.", text[:3000], max_tokens=200, purpose="reply_classify")
             llm_cat = d.get("category")
@@ -170,6 +179,8 @@ def classify(ctx, subject: str, clean: str) -> tuple[str, str, str | None]:
         return "complaint", summary, first
     if STOP_RE.search(text):
         return "stop", summary, first
+    if APPROVED_RE.search(clean) or llm_cat == "approved":
+        return "approved", summary, first
     if llm_cat in ("stop", "complaint") or llm_cat in LEAD_CATS:
         return llm_cat, summary, first
     for cat, rx in RULES:
@@ -375,13 +386,15 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
                            "No reply sent; please handle it yourself.")
         ctx.db.execute("UPDATE replies SET handled=1, alerted_at=? WHERE id=?", (utc_str(now_uk(ctx)), rid))
         return
+    if cat == "approved" and firm_id:
+        cross_off_approved(ctx, firm_id, "they approved us (reply)")
     out["lead"] += 1
     tpl = TEMPLATE_FOR.get(cat, "G")
     draft = _make_draft(ctx, firm_id, from_addr, subject, rfc_id, refs, first, tpl) if firm_id else None
     if draft:
         out["drafts"] += 1
     if firm_id:
-        ctx.db.execute("UPDATE firms SET status='replied', updated_at=datetime('now') WHERE id=? AND status!='dnc'",
+        ctx.db.execute("UPDATE firms SET status='replied', updated_at=datetime('now') WHERE id=? AND status NOT IN ('dnc','approved')",
                        (firm_id,))
     person = f"{first} " if first else ""
     note = f"Draft reply (template {tpl}) saved in sales@ Drafts." if draft else "No draft saved."
@@ -392,6 +405,18 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
                        **({"buttons": buttons} if buttons else {}))
     ctx.db.execute("UPDATE replies SET alerted_at=?, draft_ref=? WHERE id=?",
                    (utc_str(now_uk(ctx)), str(draft) if draft else None, rid))
+
+
+def cross_off_approved(ctx, firm_id: int, why: str) -> None:
+    """Ray (15 Dec): once a firm approves us, no more cold emails or rotation forms. Work comes through Ray now."""
+    f = ctx.db.one("SELECT name, domain FROM firms WHERE id=?", (firm_id,))
+    reason = f"approved ConstFix as contractor ({why}): no cold outreach"
+    if f and f["domain"] and f["domain"] not in FREEMAIL:
+        ctx.db.suppress("domain", f["domain"], reason, "approved")
+    if f and f["name"]:
+        ctx.db.suppress("name", f["name"], reason, "approved")
+    ctx.db.execute("UPDATE firms SET status='approved', updated_at=datetime('now') WHERE id=?", (firm_id,))
+    ctx.db.log_event("approved", firm_id, "reply", {"why": why})
 
 
 def _dnc(ctx, firm_id, emails: list[str], reason: str) -> None:

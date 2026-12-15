@@ -66,6 +66,9 @@ forms:                             # Ray (15 Dec): aim for at least 250 forms a 
   weekly_increase: 0
   hard_cap_per_day: 300
   min_seconds_between: 80          # +0-40% jitter and ~25 s per form: 250 fit in the 08:00-17:30 window
+  rotation_days: 14                # Ray (15 Dec): forms rotate - firms we used before get the form again every 2 weeks
+  rotation_max: 0                  # 0 = keep rotating until crossed off: they approve us, ask us to stop, complain,
+                                   # or reply (a reply is Ray's conversation, so cold forms stop)
   complaint_halves_cap: true
   complaints_to_stop: 2
   complaints_window_days: 7

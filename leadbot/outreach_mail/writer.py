@@ -136,6 +136,30 @@ def followup_body(ctx, firm, first: str | None, channel: str = "email") -> str:
     return compose(first, [p1, ANGLES[angle_of(ctx, firm)][1]], channel)
 
 
+def rotation_body(ctx, firm, first: str | None, channel: str = "form") -> str:
+    """Ray's 2-week form rotation: the same firms again, so the wording changes each round. Honest: it says we got
+    in touch before. Round 1 opens with the firm's own fact (fresh eyes may not have seen the first one)."""
+    past = ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE firm_id=? AND channel='form' AND status='sent'",
+                         (firm["id"],), 0) + ctx.db.scalar(
+        "SELECT COUNT(*) FROM contact_history WHERE domain=? AND channel='form' AND source!='forms_used:worked_not_sent'",
+        (firm["domain"],), 0)
+    line, ask = ANGLES[angle_of(ctx, firm)]
+    c = MAY_NAME_CLIENTS[:4]
+    clients = f"{', '.join(c[:-1])} and {c[-1]}"
+    fact = fact_sentence(firm["fact_text"]) if (firm["fact_text"] or "").strip() else ""
+    variants = [
+        [f"I got in touch through your website a couple of weeks ago and wanted to make sure it reached the right "
+         f"person. {INTRO}, already working for {clients}.", f"{line} {ask}"],
+        [f"{fact} {INTRO}. We wrote before, so apologies if this has already reached you.".strip(),
+         f"We already work for {clients}. {ask}"],
+        [f"A short note again from ConstFix Ltd, a London repairs and maintenance contractor already working for "
+         f"{clients}.", f"{line} {ask}"],
+    ]
+    if not fact:
+        variants.pop(1)
+    return compose(first, variants[past % len(variants)], channel)
+
+
 def pick_subject(ctx, firm) -> tuple[str, str]:
     """A/B subject: the variant with fewer messages so far (balanced, deterministic)."""
     variants = ctx.tunables.get("email", "subject_variants", default=None) or {"A": "Repairs contractor for {firm}"}
@@ -171,7 +195,11 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
         subj = subject or "Sorry for the unwanted email"
         check = check_text(body, "", first_email=False, require_opt_out=False, max_words=None)
     else:
-        if kind == "followup":
+        if kind == "rotation":
+            body = rotation_body(ctx, firm, first, channel)
+            variant, subj = pick_subject(ctx, firm)
+            subj = subject or subj
+        elif kind == "followup":
             body = followup_body(ctx, firm, first, channel)
             prev_subject = prev_touch(ctx, firm)[2]
             subj = subject or prev_subject or ""

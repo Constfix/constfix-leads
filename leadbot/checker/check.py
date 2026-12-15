@@ -106,7 +106,9 @@ def _check(ctx, firm, ev: dict) -> dict:
     # ---- the personal fact
     fact = _fact(ctx, firm["name"], site, places)
     if fact is None:
-        raise Reject("no verifiable fact")
+        if (firm["source"] or "") != "forms_used":
+            raise Reject("no verifiable fact")
+        fact = (None, None, None)      # Ray's past form firms: rotation wording doesn't need a fact
 
     # ---- contacts + form + channel
     contacts = _contacts(ctx, firm["id"], site, domain)
