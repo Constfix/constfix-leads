@@ -132,3 +132,20 @@ def test_api_includes_cards(live):
     assert get(base + "/api/dashboard")[0] == 403
     d = json.loads(get(base + "/api/dashboard", {"X-Telegram-Init-Data": init_data()})[2])
     assert {"warm", "tenders", "blockers"} <= set(d) and not any("error" in d[k] for k in ("tenders", "blockers"))
+
+
+def test_portal_sheet_tap_to_expand(ctx):
+    q = ctx.db.queue_for_ray
+    q("portal", "Register: London Tenders Portal", "Who buys through it: 23 boroughs. What you need: Free. Copy-ready "
+      "answers: send /sheet london_tenders. The bot never signs up for you; tap Done when registered.", "https://x.gov.uk")
+    q("portal", "Register: No sheet", "What you need: Free. nothing", "https://y.org.uk")
+    q("portal", "Register: Bad key", "Copy-ready answers: send /sheet ../../etc", "https://z.org.uk")
+    ctx.db.kv_set("portal_sheet:london_tenders", "ConstFix Ltd · company no. 12550743\n" + "x" * 5000)
+    t = cards.tenders_portals(ro(ctx), {}, NOW, False)
+    p = {x["title"]: x for x in t["portals"]}
+    lt = p["Register: London Tenders Portal"]
+    assert lt["key"] == "london_tenders" and lt["sheet"].startswith("ConstFix Ltd") and len(lt["sheet"]) == cards.SHEET_MAX
+    assert "/sheet" not in lt["note"] and "23 boroughs" in lt["note"]
+    assert p["Register: No sheet"]["sheet"] == "" and p["Register: No sheet"]["key"] == ""
+    assert p["Register: Bad key"]["sheet"] == ""                                   # no kv row for a junk key
+    assert cards.portal_sheet(ro(ctx), None) == ("", "")

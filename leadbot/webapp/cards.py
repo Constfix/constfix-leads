@@ -135,6 +135,25 @@ def _link(url: str | None) -> str:
     return url if (url or "").startswith(("https://", "http://")) else ""
 
 
+_SHEET_KEY = re.compile(r"/sheet\s+([a-z0-9][a-z0-9_-]{0,40})\b")
+SHEET_MAX = 4000
+
+
+def portal_sheet(conn, detail: str | None) -> tuple[str, str]:
+    """(key, copy-ready registration sheet) for a portal queue item: the key comes from the item's
+    'send /sheet <key>' hint, the text from kv portal_sheet:<key> (agent 10). ('', '') when there is none."""
+    m = _SHEET_KEY.search(detail or "")
+    if not m:
+        return "", ""
+    key = m.group(1)
+    try:
+        r = conn.execute("SELECT value FROM kv WHERE key=?", (f"portal_sheet:{key}",)).fetchone()
+    except sqlite3.Error:
+        return key, ""
+    text = (r[0] if r else "") or ""
+    return key, text[:SHEET_MAX]
+
+
 def tenders_portals(conn, limits, now: datetime, dry_run: bool) -> dict:
     today = now.date()
     week_end = today + timedelta(days=7)
@@ -161,8 +180,11 @@ def tenders_portals(conn, limits, now: datetime, dry_run: bool) -> dict:
                 closing.append(item)
         else:
             d = r["detail"] or ""
+            key, sheet = portal_sheet(conn, d)
+            note = _SHEET_KEY.sub("", d).replace("Copy-ready answers: send", "").strip()
             open_p.append({"title": r["title"], "url": _link(r["url"]), "added": _uk_time(r["created_at"]),
-                           "paid": bool(re.search(r"\bPAID\b", d)), "note": " ".join(d.split())[:200]})
+                           "paid": bool(re.search(r"\bPAID\b", d)), "note": " ".join(note.split())[:200],
+                           "key": key, "sheet": sheet})
     closing.sort(key=lambda x: x["days_left"])
     open_t.sort(key=lambda x: (x["days_left"] is None, x["days_left"] if x["days_left"] is not None else 0))
     return {"tenders_open": len(open_t), "closing_this_week": closing[:10], "no_deadline": no_date,

@@ -1,5 +1,7 @@
 """Live tab: real-time feed + today's counters (read-only, owner-only, never cached, indexed time filters)."""
 import json
+
+import pytest
 from datetime import datetime
 
 from leadbot.webapp import data, live
@@ -121,3 +123,43 @@ def test_live_route_owner_only_and_never_cached(live_server, ctx):
     ctx.db.execute("INSERT INTO events(type, ts) VALUES ('forms_paused', '2026-12-15 14:59:00')")
     d = json.loads(get(base + "/api/live", h)[2])
     assert d["items"][0]["text"] == "Forms paused" and len(d["items"]) == min(60, n + 1)   # fresh every call
+
+
+def test_live_tab_renders_headless(live_server, ctx):
+    """Real page in headless Chromium: Live tab first while the window is open, feed + counters, no page errors."""
+    pw = pytest.importorskip("playwright.sync_api")
+    base, _ = live_server
+    seed(ctx)
+    ctx.db.queue_for_ray("portal", "Register: London Tenders Portal", "Free. Copy-ready answers: send /sheet ltp.",
+                         "https://www.londontenders.org/")
+    ctx.db.kv_set("portal_sheet:ltp", "ConstFix Ltd\nCompany no. 12550743")
+    stub = ("window.Telegram={WebApp:{initData:%s,ready(){},expand(){},colorScheme:'dark',openLink(){},"
+            "themeParams:{}}};" % json.dumps(init_data()))
+    errors = []
+    try:
+        p = pw.sync_playwright().start()
+        browser = p.chromium.launch()
+    except Exception as e:                                       # no browser in this environment
+        pytest.skip(f"no headless browser: {e}")
+    try:
+        page = browser.new_page(viewport={"width": 360, "height": 740})
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route("**/telegram-web-app.js", lambda r: r.fulfill(status=200, content_type="text/javascript", body=stub))
+        page.goto(base + "/", wait_until="domcontentloaded")
+        page.wait_for_selector(".feed li", timeout=15000)
+        first_tab = page.locator("#tabs button").first.inner_text()
+        assert first_tab == "Live"                                # 15:00 on a Tuesday: sending window open
+        text = page.locator("#main").inner_text()
+        low = text.lower()                                        # card titles are upper-cased by CSS
+        assert "forms today" in low and "/ 250" in text and "emails today" in low
+        assert "Crossed off: Gamma Homes Ltd approved us" in text and "refreshes every 15 s" in text
+        assert page.locator(".feed li").count() >= 10
+        page.locator("#tabs button", has_text="Leads").click()
+        page.wait_for_timeout(300)
+        assert "warm leads" in page.locator("#main").inner_text().lower()
+        page.locator("summary", has_text="Copy-ready answers").click()
+        assert "Company no. 12550743" in page.locator("details pre").first.inner_text()
+        assert not errors, errors
+    finally:
+        browser.close()
+        p.stop()

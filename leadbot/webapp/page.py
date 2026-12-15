@@ -240,7 +240,8 @@ function tendersCard() {
   const other = (T.tenders || []).filter(t => !(t.days_left != null && t.days_left <= 7)).slice(0, 5)
       .map(t => `<div class="lead"><b>${link(t.url, t.title)}</b><span class="sub">${t.deadline ? "closes " + esc(t.deadline) : "deadline not stated"}</span></div>`).join("");
   if (other) h += card("Other open tenders", other);
-  const po = (T.portals || []).map(x => `<div class="lead"><b>${link(x.url, x.title)}${x.paid ? " · PAID" : ""}</b><p>${esc(x.note)}</p></div>`).join("");
+  const po = (T.portals || []).map(x => `<div class="lead"><b>${link(x.url, x.title)}${x.paid ? " · PAID" : ""}</b><p>${esc(x.note)}</p>${x.sheet
+      ? `<details><summary>📋 Copy-ready answers for this portal</summary><pre>${esc(x.sheet)}</pre><button class="pbtn" data-copy="1">Copy</button></details>` : ""}</div>`).join("");
   if (po) h += card("Supplier portals to register on", po);
   return h;
 }
@@ -448,6 +449,12 @@ async function showShot(id) {
   } catch (e) { b.innerHTML = `<div id="msg">Couldn't load it. Try again.</div>`; }
 }
 document.addEventListener("click", e => { const s = e.target.closest("[data-shot]"); if (s) showShot(s.getAttribute("data-shot")); });
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-copy]"); if (!b) return;
+  const pre = b.parentElement && b.parentElement.querySelector("pre"); if (!pre) return;
+  try { await navigator.clipboard.writeText(pre.textContent); b.textContent = "Copied"; }
+  catch (err) { const r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); b.textContent = "Selected: copy it"; }
+});
 document.addEventListener("click", e => { if (e.target.id === "ovx") { $("#ov").style.display = "none"; $("#ovb").innerHTML = ""; } });
 
 const AREA = {forms: "📝", leads: "🔎", email: "✉️", dashboard: "📱", safety: "🛡️", spam: "📬", replies: "💬",
