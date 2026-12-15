@@ -41,37 +41,51 @@ WEBSITE_TEXT = r"(?i)\bwebsite\b|visit (our |their )?site|\bwww\.|^https?://"
 NEXT_TEXT = r"(?i)^\s*(next|next page|›|»|>)\s*$"
 
 DIRECTORIES = [
-    # Checked 15 Dec: TPO / PRS / 020.co.uk searches not reachable, so these stay off.
-    {"name": "tpo", "enabled": False, "segment": "core", "firm_type": "agent (TPO member)", "areas": "boroughs+towns",
-     "start_urls": ["https://www.tpos.co.uk/find-a-member?location={area}"],
-     "profile": r"/(find-a-)?member/[\w-]+/?\d*", "scope": None},
+    # Researched 15 Dec (agent 6, docs/DIRECTORY_CONFIGS.md). Every entry: LIVE CHECK NEEDED, enabled False.
+    # TPI (ARMA + IRPM): server-rendered member cards with name, address, website link, phone. 169 in London,
+    # 211 in the South East (15 Dec). No profile pages: use "cards". robots.txt: no Disallow lines.
+    # LIVE CHECK: run deploy/dircheck.py on the London URL to confirm the card / name selectors below.
+    {"name": "tpi", "enabled": False, "render": False, "segment": "core",
+     "firm_type": "block / estate manager (TPI member)", "areas": None,
+     "start_urls": ["https://www.tpi.org.uk/tpi-community/member-directory/?region=London&q=&services=&page=1",
+                    "https://www.tpi.org.uk/tpi-community/member-directory/?region=South+East&q=&services=&page=1",
+                    "https://www.tpi.org.uk/tpi-community/member-directory/?region=East+of+England&q=&services=&page=1"],
+     "cards": "li.member, div.member, article.member, .member-card, .directory-item, .listing-item",
+     "card_name": ".member-name, .name, .title, h2, h3, h4, strong",
+     "profile": r"^$", "scope": None, "next": r"(?i)^\s*next\s*$"},
+    # TPO find-a-member: results load with JavaScript (empty "Search results will appear here" placeholder).
+    # Cards show company name AND company number (free corporate check). robots.txt: Allow / for general bots
+    # (only AI-training bots blocked). LIVE CHECK: open the page in a browser, search a town, note the XHR
+    # endpoint (likely /wp-json/... or admin-ajax.php) and its JSON shape; until then this stays off.
+    {"name": "tpo", "enabled": False, "render": True, "segment": "core", "firm_type": "agent (TPO member)",
+     "areas": "boroughs+towns", "start_urls": ["https://www.tpos.co.uk/find-a-member/?location={area}"],
+     "profile": r"/(find-a-)?member/[\w-]+/?\d*", "scope": None, "wait_for": "a[href*='member']"},
+    # Property Redress Scheme: single-lookup form, no list. Off for good.
     {"name": "prs", "enabled": False, "segment": "core", "firm_type": "agent (PRS member)", "areas": "boroughs+towns",
      "start_urls": ["https://www.theprs.co.uk/members/search?location={area}"],
      "profile": r"/members?/(details|view)?/?[\w-]+", "scope": None},
     {"name": "020", "enabled": False, "segment": "core", "firm_type": "property management (020.co.uk)",
      "areas": None, "start_urls": ["https://www.020.co.uk/property-management/", "https://www.020.co.uk/block-management/"],
      "profile": r"/(company|business|listing)/[\w-]+", "scope": None},
-    # JavaScript directories (15 Dec: results load with JavaScript). NEEDS LIVE CHECK: URL, wait_for, profile.
-    {"name": "tpi", "enabled": False, "render": True, "segment": "core",
-     "firm_type": "block manager (TPI/ARMA member)", "areas": "boroughs",
-     "start_urls": ["https://www.tpi.org.uk/find-a-member/?location={area}"],
-     "profile": r"/find-a-member/[\w-]+/?$", "scope": None, "wait_for": "a[href*='/find-a-member/']"},
-    {"name": "propertymark", "enabled": False, "render": True, "segment": "core",
-     "firm_type": "letting agent (Propertymark member)", "areas": "boroughs+towns",
-     "start_urls": ["https://www.propertymark.co.uk/find-an-expert.html?location={area}&type=lettings"],
-     "profile": r"/find-an-expert/[\w-]+", "scope": None},
-    {"name": "nals", "enabled": False, "render": True, "segment": "core",
-     "firm_type": "letting agent (NALS member)", "areas": "boroughs+towns",
-     "start_urls": ["https://www.nalscheme.co.uk/find-an-agent/?location={area}"],
-     "profile": r"/(agent|member)s?/[\w-]+", "scope": None},
+    # Propertymark: robots.txt DISALLOWS any URL with "?searchQuery=" (the location search) and /search.html?sortBy=.
+    # The unfiltered listing shows 12 cards in HTML, the rest via a JS "Load more"; profiles /company/<slug>.html are
+    # static (address, phone, website link whose text is the URL; email obfuscated). Without an allowed paginated
+    # listing this yields almost nothing: keep off unless a live check finds an allowed endpoint. Never use searchQuery.
+    {"name": "propertymark", "enabled": False, "render": False, "segment": "core",
+     "firm_type": "letting agent (Propertymark member)", "areas": None,
+     "start_urls": ["https://www.propertymark.co.uk/find-an-expert.html"],
+     "profile": r"^/company/[\w-]+\.html$", "scope": None},
+    # NALS is now safeagent (same scheme, renamed). Search (location, radius 10-500 mi, 25-100 results) loads with
+    # JavaScript. LIVE CHECK: note the XHR endpoint and parameters; guess below is unverified.
     {"name": "safeagent", "enabled": False, "render": True, "segment": "core",
      "firm_type": "letting agent (safeagent member)", "areas": "boroughs+towns",
-     "start_urls": ["https://safeagents.co.uk/find-an-agent/?location={area}"],
-     "profile": r"/(agent|member)s?/[\w-]+", "scope": None},
-    {"name": "rics", "enabled": False, "render": True, "segment": "core",
-     "firm_type": "RICS-regulated firm (property / block management)", "areas": "boroughs+towns",
-     "start_urls": ["https://www.ricsfirms.com/search-results/?location={area}&service=residential-block-management"],
-     "profile": r"/(firm|firms)/[\w-]+", "scope": None},
+     "start_urls": ["https://safeagents.co.uk/find-an-agent/?location={area}&radius=10&results=100"],
+     "profile": r"/(agent|member|firm)s?/[\w-]+", "scope": None},
+    # RICS firms: results load with JavaScript; office pages (/office/<id>/<Name>) show no website link. Off.
+    {"name": "rics", "enabled": False, "render": True, "segment": "finders",
+     "firm_type": "RICS-regulated surveying firm", "areas": None,
+     "start_urls": ["https://www.ricsfirms.com/search/London_25837/"],
+     "profile": r"^/office/\d+/[\w-]+$", "scope": None},
 ]
 
 
