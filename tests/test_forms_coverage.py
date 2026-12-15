@@ -70,10 +70,25 @@ def _cls(fields):
 MSG = {"tag": "textarea", "type": "textarea", "label": "Message", "req": True}
 
 
+@pytest.mark.parametrize("label,value,auto", [
+    ("Your address *", "71-75 Shelton Street, London WC2H 9JQ", "address"), ("Postcode *", "WC2H 9JQ", "postcode"),
+    ("Property address", "71-75 Shelton Street, London WC2H 9JQ", "address"), ("Street", "71-75 Shelton Street", "street"),
+    ("Town", "London", "town"), ("Your budget", "Not sure - every job is quoted", "budget"),
+    ("Number of properties", "1", "count"), ("Anything else we should know?", "Repairs and maintenance contractor - London",
+                                             "other")])
+def test_required_questions_get_our_answers(label, value, auto):
+    """Ray (15 Dec 17:34): a required question is answered from our data, never a reason to skip the form."""
+    notes, plan = _cls([MSG, {"label": label, "req": True}])
+    assert notes["usable"] and not notes["blockers"], notes
+    st = next(st for st in plan if st.get("label") == label)
+    assert (st["value"], st["auto"]) == (value, auto)
+
+
 @pytest.mark.parametrize("label,cat", [
-    ("Your address *", "address"), ("Postcode *", "postcode"), ("Flat number", "flat_number"),
-    ("Property address", "property_address"), ("Date of birth", "date_of_birth"), ("Your budget", "budget")])
-def test_never_invented(label, cat):
+    ("Date of birth", "id_number"), ("Sort code", "bank_details"), ("Account number", "bank_details"),
+    ("UTR number", "tax_number"), ("VAT number", "tax_number"), ("Passport number", "id_number"),
+    ("National Insurance number", "id_number")])
+def test_bank_tax_id_boxes_are_never_filled(label, cat):
     notes, plan = _cls([MSG, {"label": label, "req": True}])
     assert cat in notes["blockers"] and notes["unfillable_required"] and not notes["usable"], notes
     assert not any(st.get("label") == label for st in plan)
@@ -102,17 +117,21 @@ def test_full_name_box_gets_both_names_plain_name_stays_ray():
     assert names == {"Full name *": "Ray Tsatiashvili", "Your name": None}       # None -> 'Ray' at fill time
 
 
-def test_who_are_you_with_only_client_options_is_skipped(live, site, browser):
-    fid = add_firm(live, site, "who_unfit.html")
-    assert _run(live, browser)["skipped"] == 1 and not Handler.posts
-    assert "no fitting option" in _skip(live, fid) and "who_are_you" in _blockers(live, fid)
+def test_who_are_you_with_only_client_options_picks_the_property_side(live, site, browser):
+    """Landlord / Tenant / Buyer / Seller: Landlord is the closest to a property-maintenance business (Ray 15 Dec)."""
+    add_firm(live, site, "who_unfit.html")
+    assert _run(live, browser)["sent"] == 1
+    assert dict(Handler.posts)["/submit"]["who"] == "landlord"
 
 
-def test_required_address_and_postcode_are_never_invented(live, site, browser):
+def test_required_address_and_postcode_get_our_office(live, site, browser):
     fid = add_firm(live, site, "address.html")
-    assert _run(live, browser)["skipped"] == 1 and not Handler.posts
-    assert "can't fill honestly" in _skip(live, fid)
-    assert {"address", "postcode"} <= set(_blockers(live, fid))
+    assert _run(live, browser)["sent"] == 1
+    post = dict(Handler.posts)["/submit"]
+    assert post["address"] == "71-75 Shelton Street, London WC2H 9JQ" and post["postcode"] == "WC2H 9JQ"
+    auto = json.loads(live.db.one("SELECT data FROM events WHERE type='form_sent' AND firm_id=?", (fid,))["data"])
+    assert auto["auto_answered"] == [{"label": "Address *", "as": "our office address"},
+                                     {"label": "Postcode *", "as": "our postcode"}]
 
 
 # ---------------------------------------------------------------- where the form is
@@ -183,6 +202,6 @@ def test_run_reports_blockers_by_field_type(fctx, site, browser):
         add_firm(fctx, site, p)
     submit_due_forms(fctx, 10, browser=browser)
     run = json.loads(fctx.db.one("SELECT data FROM events WHERE type='forms_run' ORDER BY id DESC")["data"])
-    assert run["blocked_by"].get("address") == 1 and run["blocked_by"].get("postcode") == 1
-    assert run["blocked_by"].get("who_are_you") == 1 and run["blocked_by"].get("privacy_tick") == 1
-    assert run["dry_run"] == 1
+    # address / postcode / 'who are you' are answered now (Ray 15 Dec); a privacy tick still waits for Ray
+    assert run["blocked_by"] == {"privacy_tick": 1}
+    assert run["dry_run"] == 3

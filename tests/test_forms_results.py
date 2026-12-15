@@ -139,12 +139,12 @@ def test_dropdown_picks_contractor_over_landlord_tenant_valuation(live, site, br
     assert dict(Handler.posts)["/submit"]["who"] == "sup"
 
 
-def test_required_dropdown_with_only_unfitting_options_is_skipped(live, site, browser):
-    fid = add_firm(live, site, "dropdowns_unfit.html")
-    assert _run(live, browser)["skipped"] == 1
-    ev = json.loads(live.db.one("SELECT data FROM events WHERE type='form_skipped' AND firm_id=?", (fid,))["data"])
-    assert "no fitting option" in ev["reason"] and "Report a repair" in ev["reason"], ev
-    assert not Handler.posts
+def test_required_dropdown_with_only_odd_options_still_gets_an_answer(live, site, browser):
+    """'I am a: Report a repair / Make a complaint' (Ray 15 Dec: answer it, don't skip): the repairs one is the
+    closest to what we do."""
+    add_firm(live, site, "dropdowns_unfit.html")
+    assert _run(live, browser)["sent"] == 1
+    assert dict(Handler.posts)["/submit"]["who"] == "Report a repair"
 
 
 def test_choice_tiers():

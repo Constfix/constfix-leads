@@ -99,11 +99,11 @@ def form_rate(ctx, days: int = 7) -> float:
 
 
 TOPUP_QUEUE = 300          # firms waiting for the checker: under this in the day, discovery tops up at once
-TOPUP_HOURS = "06:30-19:00"  # the checker should always have work 07:00-19:00 (coordinator, 15 Dec)
+TOPUP_HOURS = "00:00-24:00"  # forms run 24/7 since 15 Dec 17:40 (Ray): the checker should never run dry
 
 
 def topup_need(ctx) -> int:
-    """Firms the checker queue is short of right now (0 = no top-up): in TOPUP_HOURS, when fewer than
+    """Firms the checker queue is short of right now (0 = no top-up): in TOPUP_HOURS (all day), when fewer than
     finder.topup_queue (300) firms wait for the checker. Discovery then runs again straight away (free sources
     only between its regular 20-minute runs) instead of waiting 20 minutes. Still subject to plan(): with 1.5
     days of form-ready firms waiting, or a checker backlog, discovery rests anyway."""

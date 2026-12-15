@@ -24,7 +24,8 @@ DEFAULT_PORT = 8091
 MAX_BODY = 2048
 MAX_BIG_BODY = 2_200_000          # a frame / after-picture: PNG <= 1.5 MB as base64, plus a little JSON
 WORKER_OPS = {"/assist/worker/poll": 120, "/assist/worker/frame": 120, "/assist/worker/result": 30,   # per minute
-              "/assist/ext/next": 30, "/assist/ext/result": 60, "/assist/ext/skip": 60, "/assist/ext/summary": 60}
+              "/assist/ext/next": 30, "/assist/ext/result": 60, "/assist/ext/skip": 60, "/assist/ext/summary": 60,
+              "/assist/ext/sending": 60, "/assist/ext/release": 30}
 EXT_BODY = 1_200_000              # an Edge extension result: JPEG <= 800 KB as base64, plus a little JSON
 SID = re.compile(r"[A-Za-z0-9_-]{16,40}")
 
@@ -201,7 +202,11 @@ def make_handler(ctx, mgr=None, limiter=None):
                 if path == "/assist/ext/summary":
                     return self._json(200, ext.summary(ctx, dev))
                 if path == "/assist/ext/next":
-                    return self._json(200, ext.next_jobs(ctx, dev, body.get("n", 1)))
+                    return self._json(200, ext.next_jobs(ctx, dev, body.get("n", 1), body.get("open")))
+                if path == "/assist/ext/sending":
+                    return self._json(200, ext.sending(ctx, dev, body))
+                if path == "/assist/ext/release":
+                    return self._json(200, ext.release_jobs(ctx, dev, body))
                 if path == "/assist/ext/result":
                     return self._json(200, ext.result(ctx, dev, body))
                 if path == "/assist/ext/skip":

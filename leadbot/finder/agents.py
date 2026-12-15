@@ -1,0 +1,231 @@
+"""Managing agents ranked by the blocks they run (agent 8's ideas #1 and #2, docs/IDEAS_LEADS.md).
+
+Every residents' management / right-to-manage company (SIC 98000) has a registered office, usually "c/o <its
+managing agent>". The bulk file we already load keeps those rows (ch_bulk, sic 98000, care_of), so for free:
+- blocks      = block companies registered care of the agent (bigger agent = more repair work);
+- new_blocks  = of those, incorporated in the last NEW_DAYS (an agent taking on blocks now);
+- gained      = blocks that came to the agent in the last TAKEOVER_DAYS (snapshot diff, ch_bulk.care_changed_on:
+                a takeover from another agent, or a block new to a named agent) - it needs contractors now.
+The ch_agents table holds one row per agent. Discovery looks agents up in this order (takeovers, then new blocks,
+then size) before the ordinary bulk rows, and Store.add carries the numbers as hints (priority.found_priority).
+After the checker has verified an agent, boost_verified() multiplies its score (the forms lane picks by score):
+x1.15 (1 block) .. x2 (100 blocks), x1.3 with new blocks, x2 after a takeover (60 days); at most x3.
+Company names only; no personal data.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+from collections import defaultdict
+from datetime import timedelta
+
+from . import companies_house as chm
+from .store import Store, name_tokens
+
+NEW_DAYS = 120
+TAKEOVER_DAYS = 60
+MIN_BLOCKS = 2              # one-block agents come up through the ordinary bulk rows anyway
+PER_RUN = 60                # agents looked up per discovery run (best first)
+MAX_BOOST = 3.0
+NOT_AGENT = re.compile(r"(?i)\b(?:accountan\w*|solicitors?|secretar\w*|audit\w*|\btax\b|formations?|chartered|"
+                       r"registered office|virtual office|company services)\b")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS ch_agents (
+  key TEXT PRIMARY KEY,          -- name tokens (same key as kv ch_agent:<key>)
+  label TEXT NOT NULL,           -- the spelling most block companies use
+  blocks INTEGER NOT NULL DEFAULT 0,
+  new_blocks INTEGER NOT NULL DEFAULT 0,
+  gained INTEGER NOT NULL DEFAULT 0,
+  gained_names TEXT,             -- json: up to 3 [block company, from agent or null, snapshot]
+  gained_on TEXT,
+  latest TEXT,                   -- newest block's incorporation date (ISO)
+  areas TEXT,                    -- json: top postcode areas
+  state TEXT NOT NULL DEFAULT 'new',   -- new | done (looked up)
+  site TEXT,
+  firm_id INTEGER,
+  done_at TEXT,
+  refreshed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ch_agents_queue ON ch_agents(state, gained, new_blocks, blocks);
+"""
+
+
+def ensure_table(ctx) -> None:
+    ctx.db.executescript(SCHEMA)
+
+
+def akey(name: str | None) -> str:
+    return " ".join(name_tokens(name or ""))
+
+
+def refresh(ctx, force: bool = False) -> int:
+    """Recount every agent from ch_bulk (once a day, or when a bulk load has finished). -> agents counted."""
+    from .ch_bulk import ensure_table as bulk_table, parse_day
+    ensure_table(ctx)
+    bulk_table(ctx)
+    today = ctx.now().date()
+    stamp = f"{today.isoformat()}|{ctx.db.kv_get('ch_bulk_snapshot') or ''}|" \
+            f"{ctx.db.scalar('SELECT COUNT(*) FROM ch_bulk WHERE sic=?', (chm.RMC,), default=0)}"
+    if not force and ctx.db.kv_get("ch_agents_refreshed") == stamp:
+        return 0
+    since_new = today - timedelta(days=NEW_DAYS)
+    since_gain = (today - timedelta(days=TAKEOVER_DAYS)).isoformat()
+    agg: dict[str, dict] = defaultdict(lambda: {"names": defaultdict(int), "blocks": 0, "new": 0, "gained": [],
+                                                "latest": "", "areas": defaultdict(int)})
+    for r in ctx.db.all("SELECT name, care_of, area, incorporated, prev_care_of, care_changed_on FROM ch_bulk "
+                        "WHERE sic=? AND care_of IS NOT NULL AND care_of != ''", (chm.RMC,)):
+        label = (r["care_of"] or "").strip()
+        k = akey(label)
+        if not k or NOT_AGENT.search(label):
+            continue
+        a = agg[k]
+        a["names"][label] += 1
+        a["blocks"] += 1
+        inc = parse_day(r["incorporated"])
+        if inc and inc >= since_new:
+            a["new"] += 1
+        if inc:
+            a["latest"] = max(a["latest"], inc.isoformat())
+        if r["area"]:
+            a["areas"][r["area"]] += 1
+        changed = (r["care_changed_on"] or "")[:10]
+        if changed and changed >= since_gain and akey(r["prev_care_of"]) != k:
+            a["gained"].append([r["name"], r["prev_care_of"], changed])
+    now = ctx.now().isoformat()
+    rows = []
+    for k, a in agg.items():
+        label = max(a["names"].items(), key=lambda kv: (kv[1], kv[0]))[0]
+        g = sorted(a["gained"], key=lambda x: x[2], reverse=True)
+        rows.append((k, label, a["blocks"], a["new"], len(g), json.dumps(g[:3]) if g else None,
+                     g[0][2] if g else None, a["latest"] or None,
+                     json.dumps([x for x, _ in sorted(a["areas"].items(), key=lambda kv: -kv[1])[:3]]), now))
+    ctx.db.conn.execute("BEGIN")
+    ctx.db.conn.executemany(
+        "INSERT INTO ch_agents(key, label, blocks, new_blocks, gained, gained_names, gained_on, latest, areas, "
+        "refreshed_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET label=excluded.label, "
+        "blocks=excluded.blocks, new_blocks=excluded.new_blocks, gained=excluded.gained, "
+        "gained_names=excluded.gained_names, gained_on=excluded.gained_on, latest=excluded.latest, "
+        "areas=excluded.areas, refreshed_at=excluded.refreshed_at", rows)
+    ctx.db.conn.execute("COMMIT")
+    # Agents already looked up (bulk rows / Companies House API) or already in firms: done, linked to the firm.
+    firms = {}
+    for f in ctx.db.all("SELECT id, name, status FROM firms"):
+        k = akey(f["name"])
+        if k and (k not in firms or f["status"] in ("verified", "contacted", "replied")):
+            firms[k] = f["id"]
+    upd = []
+    for r in ctx.db.all("SELECT key, state, firm_id FROM ch_agents"):
+        fid = r["firm_id"] or firms.get(r["key"])
+        looked = r["state"] == "done" or ctx.db.kv_get(f"ch_agent:{r['key']}") or fid
+        if looked and (r["state"] != "done" or fid != r["firm_id"]):
+            upd.append((fid, r["key"]))
+    if upd:
+        ctx.db.conn.executemany("UPDATE ch_agents SET state='done', firm_id=?, done_at=COALESCE(done_at, "
+                                "datetime('now')) WHERE key=?", upd)
+    ctx.db.kv_set("ch_agents_refreshed", stamp)
+    return len(rows)
+
+
+def queue(ctx, n: int) -> list:
+    """Agents still to look up, best first: takeovers, new blocks, size."""
+    ensure_table(ctx)
+    return ctx.db.all("SELECT * FROM ch_agents WHERE state='new' AND (blocks >= ? OR new_blocks > 0 OR gained > 0) "
+                      "ORDER BY gained DESC, new_blocks DESC, blocks DESC, key LIMIT ?", (MIN_BLOCKS, int(n)))
+
+
+def hints_of(a) -> dict:
+    h = {"blocks": int(a["blocks"] or 0)}
+    if a["new_blocks"]:
+        h["new_blocks"] = int(a["new_blocks"])
+    if a["gained"]:
+        h["takeover"] = True
+        h["took_over"] = [x[0] for x in json.loads(a["gained_names"] or "[]")][:3]
+    return h
+
+
+def discover(ctx, store: Store, max_new: int, workers: int = 8) -> list[int]:
+    """Look up the best agents not yet looked up (website finder), before the ordinary bulk rows."""
+    from . import guess
+    from .ch_bulk import _agent_record
+    refresh(ctx)
+    ids: list[int] = []
+    rows = queue(ctx, min(max_new, PER_RUN))
+    todo = []
+    for a in rows:
+        ctx.db.execute("UPDATE ch_agents SET state='done', done_at=datetime('now') WHERE key=?", (a["key"],))
+        if store.halt or store.name_blocked(a["label"]):
+            continue
+        rec = _agent_record(ctx, store, {"care_of": a["label"], "post_town": None})
+        if rec and rec.get("no"):            # the agent's own bulk row (if any) needs no second lookup
+            ctx.db.execute("UPDATE ch_bulk SET state='done', skipped='agent looked up', done_at=datetime('now') "
+                           "WHERE company_no=? AND state='new'", (rec["no"],))
+        if not rec or (rec.get("no") and ctx.db.one("SELECT 1 FROM firms WHERE company_no=?", (rec["no"],))):
+            continue
+        todo.append((a, rec))
+    if not todo:
+        return ids
+    results = guess.guess_many(ctx, [(rec["name"], rec["no"], rec["postcode"]) for _, rec in todo], workers=workers)
+    for (a, rec), g in zip(todo, results):
+        if not g.site or (g.hints or {}).get("captcha") or guess.trades_elsewhere(g.hints):
+            continue
+        area = (json.loads(a["areas"] or "[]") or ["-"])[0]
+        fid = store.add(name=rec["name"], website=g.site, source="ch_bulk", keyword=f"bulk:{chm.RMC} {area}",
+                        segment="core", firm_type=f"managing agent ({a['blocks']} block companies care of it)",
+                        area=rec["town"], postcode=rec["postcode"], company_no=rec["no"],
+                        hints={**(g.hints or {}), **hints_of(a)})
+        ctx.db.execute("UPDATE ch_agents SET site=?, firm_id=COALESCE(?, firm_id) WHERE key=?", (g.site, fid, a["key"]))
+        if fid:
+            ids.append(fid)
+            if a["gained"]:
+                ctx.db.log_event("lead_signal", fid, "ch_agents", {"kind": "takeover", **hints_of(a)})
+    ctx.db.log_event("agents_run", source="ch_agents", data={"looked": len(todo), "new": len(ids),
+                                                              "queue_left": len(queue(ctx, 10_000))})
+    return ids
+
+
+def boost(a) -> float:
+    """Score multiplier for an agent firm: size, new blocks, a takeover in the last TAKEOVER_DAYS."""
+    f = 1.0 + min(1.0, math.log10(1 + int(a["blocks"] or 0)) / 2)
+    if a["new_blocks"]:
+        f *= 1.3
+    if a["gained"]:
+        f *= 2.0
+    return round(min(MAX_BOOST, f), 3)
+
+
+def boost_verified(ctx) -> int:
+    """Multiply the checker's score of verified agent firms by boost() once per check (the checker sets the score
+    when it verifies; a re-check sets a fresh one). A changed boost (e.g. a takeover) is applied as the ratio.
+    -> firms changed."""
+    ensure_table(ctx)
+    n = 0
+    for r in ctx.db.all("SELECT a.key, a.blocks, a.new_blocks, a.gained, a.gained_names, f.id, f.score, f.checked_at "
+                        "FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.status IN ('verified','contacted') "
+                        "AND f.score IS NOT NULL"):
+        want = boost(r)
+        key = f"agent_boost:{r['id']}"
+        prev = json.loads(ctx.db.kv_get(key, "") or "{}")
+        if prev.get("checked_at") == r["checked_at"]:
+            old = float(prev.get("factor") or 1.0)
+            if abs(old - want) < 1e-6:
+                continue
+            factor = want / old
+        else:
+            factor = want
+        if abs(factor - 1.0) < 1e-6 and prev.get("checked_at") == r["checked_at"]:
+            continue
+        ctx.db.execute("UPDATE firms SET score=ROUND(score*?, 3) WHERE id=?", (factor, r["id"]))
+        ctx.db.kv_set(key, json.dumps({"checked_at": r["checked_at"], "factor": want}))
+        if r["gained"] and not prev.get("takeover"):
+            ctx.db.log_event("lead_signal", r["id"], "ch_agents",
+                             {"kind": "takeover", "took_over": [x[0] for x in json.loads(r["gained_names"] or "[]")]})
+            ctx.db.kv_set(key, json.dumps({"checked_at": r["checked_at"], "factor": want, "takeover": True}))
+        n += 1
+    return n
+
+
+def top(ctx, n: int = 5) -> list:
+    ensure_table(ctx)
+    return ctx.db.all("SELECT * FROM ch_agents ORDER BY gained DESC, new_blocks DESC, blocks DESC LIMIT ?", (n,))

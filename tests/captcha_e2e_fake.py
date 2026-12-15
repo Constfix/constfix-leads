@@ -12,8 +12,12 @@ the residents' form submitted, and timings (form ready, solve, submit, result re
 API: agent 14's "Edge extension API" (docs/CAPTCHA_ASSIST.md), as written on 15 Dec 17:10:
   header X-Assist-Key (bad key -> 403); no CORS headers, so only the extension's service worker can call it
   GET  /api/assist/ext/summary
-  POST /api/assist/ext/next    {"n": 1-3} -> {"jobs": [JOB...], "left_today": N}; this key's unfinished jobs first
-                                (same ids), then new ones easiest-first (press Send, tick, type)
+  POST /api/assist/ext/next    {"n": 1-3, "open": [ids]} -> {"jobs": [JOB...], "left_today": N}; this key's
+                                unfinished jobs first (same ids) except those in "open", then new ones easiest-first
+                                (press Send, tick, type)
+  POST /api/assist/ext/sending {"job", "by_ray"?} -> {"ok": true} | {"ok": false, "reason"}: the last gate check right
+                                before the click (QA B2); 409 for a job not handed out or already finished
+  POST /api/assist/ext/release {"jobs": [ids]} -> {"ok": true}: Stop hands unfinished jobs back
   POST /api/assist/ext/result  {"job", "status": sent|unconfirmed|failed|skipped|not_solved|no_captcha, "detail",
                                 "proof_text", "level", "screenshot", "permanent"}   second result -> 409
   POST /api/assist/ext/skip    {"job", "reason", "permanent"}
@@ -81,6 +85,9 @@ class Fake:
         self.rate: dict[str, list[float]] = {}
         self.rate_limited = 0
         self.form_opens: dict[str, int] = {}
+        self.sending: dict[str, list[float]] = {}
+        self.released: list[str] = []
+        self.next_calls = 0
         self.t0 = time.monotonic()
 
     # ---------------------------------------------------------------- what the extension asks for
@@ -96,8 +103,8 @@ class Fake:
                 "tickbox_label": "I agree to the privacy policy", "claim_until": int(time.time()) + 600,
                 "dry_run": False, "rules": "Never solve, guess or bypass the CAPTCHA. Ray does it himself."}
 
-    def next_jobs(self, n: int) -> list[dict]:
-        held = [j for j in self.handed if not self.finished(j)]          # this key's unfinished jobs come first
+    def next_jobs(self, n: int, open_ids=()) -> list[dict]:
+        held = [j for j in self.handed if not self.finished(j) and j not in open_ids]   # unfinished first, not 'open'
         out = [self.job(j) for j in held[:n]]
         if held[:n]:
             self.rehanded += len(held[:n])
@@ -145,6 +152,9 @@ class Fake:
         s["bad_key_calls"], s["rate_limited"] = self.bad_key, self.rate_limited
         s["second_results"], s["rehanded"] = self.second_results, self.rehanded
         s["same_form_opened_twice"] = sorted(j for j, n in self.form_opens.items() if n > 1)
+        s["next_calls"] = self.next_calls
+        s["submits_without_sending_check"] = sum(1 for j, subs in self.submits.items() for sub in subs
+                                                 if not any(t <= sub["t"] for t in self.sending.get(j, [])))
         return s
 
     def _rel(self, t):
@@ -250,7 +260,7 @@ def make_server(fake: Fake) -> ThreadingHTTPServer:
             p, now = u.path, time.monotonic()
             op = p.rsplit("/", 1)[-1]
             with fake.lock:
-                if p.startswith("/api/assist/ext/") and op in ("next", "result", "skip", "summary"):
+                if p.startswith("/api/assist/ext/") and op in ("next", "result", "skip", "summary", "sending", "release"):
                     hits = [t for t in fake.rate.get(op if op == "next" else "other", []) if now - t < 60]
                     if len(hits) >= (30 if op == "next" else 60):
                         fake.rate_limited += 1
@@ -267,11 +277,21 @@ def make_server(fake: Fake) -> ThreadingHTTPServer:
                     n = data.get("n", 1)
                     if not isinstance(n, int) or not 1 <= n <= 3:
                         return self._json(400, {"error": "n must be 1-3"})
-                    jobs = fake.next_jobs(n)
+                    fake.next_calls += 1
+                    jobs = fake.next_jobs(n, {str(x) for x in (data.get("open") or [])})
                     out = {"jobs": jobs, "left_today": 100 - len(fake.handed)}
                     if not jobs:
                         out["note"] = "nothing ready"
                     return self._json(200, out)
+                if p == "/api/assist/ext/sending":
+                    jid = str(data.get("job"))
+                    if jid not in fake.handed or fake.finished(jid):
+                        return self._json(409, {"error": "unknown or finished job"})
+                    fake.sending.setdefault(jid, []).append(now)
+                    return self._json(200, {"ok": True})
+                if p == "/api/assist/ext/release":
+                    fake.released += [str(x) for x in (data.get("jobs") or [])]
+                    return self._json(200, {"ok": True})
                 if p in ("/api/assist/ext/result", "/api/assist/ext/skip"):
                     jid = str(data.get("job"))
                     status = "skipped" if p.endswith("skip") else data.get("status")

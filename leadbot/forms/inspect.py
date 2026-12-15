@@ -10,6 +10,7 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import urljoin, urlparse
 
+from . import answers as A
 from . import browser as B
 
 CONTACT_LINK = re.compile(r"contact|enquir|inquir|get[\s_-]?in[\s_-]?touch", re.I)
@@ -60,17 +61,8 @@ def tick_kind(text: str) -> str:
     return "other"
 
 
-# What we must never make up (Ray 15 Dec): no business postal address to give, no property, no dates, no budgets.
-NEVER = [  # (category, pattern) checked against label + name + id + placeholder (+ group)
-    ("flat_number", r"\b(?:flat|apartment|unit)\s*(?:no\.?|number|#)?\b"),
-    ("property_address", r"property\s+(?:address|postcode|post\s+code|location|details|town|city|area)|"
-                         r"\byour\s+property\b|block\s+name|development\s+name"),
-    ("postcode", r"post\s*code|postal\s*code|\bzip\b"),
-    ("address", r"\baddress\b|\bstreet\b|\baddr\b|address\s*line|line\s*[12]\b|house\s+(?:no|number|name)|\bbuilding\b|\bcounty\b"),
-    ("date_of_birth", r"date\s+of\s+birth|\bdob\b|birth\s*day|\bage\b"),
-    ("budget", r"budget|price\s+range|how\s+much|\bspend\b|\bamount\b|£"),
-    ("password", r"password"),
-]
+# Boxes we never fill are in answers.FORBIDDEN (bank / tax / ID / password). Since Ray's 15 Dec rule, addresses,
+# budgets, dates and counts are answered from our own data (answers.py), not skipped.
 # Other questions we can answer honestly (kind -> what goes in a text box when it is required)
 KINDS = [  # (kind, pattern)
     ("heard", r"hear\s+(?:about|of)\s+us|how\s+did\s+you\s+(?:hear|find|come\s+across)|where\s+did\s+you\s+(?:hear|find)|"
@@ -107,8 +99,16 @@ OWN_MAILINGS = re.compile(r"\bwe\s+(?:will\s+)?(?:never|not|won't|do\s+not|don't
 RESIDENT = re.compile(
     r"report\s+(?:a|an)\s+(?:repair|fault|problem|issue|defect|maintenance)|repairs?\s+request|maintenance\s+request|"
     r"request\s+a\s+repair|repairs?\s+reporting|tenant\s+(?:portal|login|repair)|resident\s+(?:portal|login|repair)|fixflo", re.I)
-RESIDENT_FIELD = re.compile(r"\b(?:flat|apartment|unit)\s*(?:no\.?|number|#)?\b|property\s+address|block\s+name|"
-                            r"development\s+name|tenancy|your\s+landlord|tenant\s+(?:name|ref)", re.I)
+# a REQUIRED box like these means a residents' repair form (a property address alone does not: Ray, 15 Dec - our office
+# address goes there)
+RESIDENT_FIELD = re.compile(r"\b(?:flat|apartment)\s*(?:no\.?|number|#)|tenancy|your\s+landlord|tenant\s+(?:name|ref)",
+                            re.I)
+RELATABLE = ("who", "property_side", "heard", "budget", "count", "date", "location")
+CHOICE_KINDS = ("budget", "count", "date", "time", "town", "county", "address")
+ADDRESS_KINDS = ("postcode", "flat_number", "house_number", "house_name", "block_name", "address_line2", "street",
+                 "county", "town", "address")
+MESSAGE_LABEL = re.compile(r"message|enquiry|inquiry|comment|details|how\s+can\s+we\s+help|question|tell\s+us|notes|"
+                           r"requirements", re.I)
 CAREERS = re.compile(r"careers?\b|vacanc|job\s+application|apply\s+for\s+(?:this|a|the)\s+(?:job|position|role)|"
                      r"\bcv\b|curriculum\s+vitae|r[ée]sum[ée]", re.I)
 # other forms that are the wrong place for a supplier's note (used only when a general enquiry form may exist)
@@ -342,10 +342,7 @@ def _kind(key: str) -> str | None:
 
 
 def _never(key: str) -> str | None:
-    for cat, pat in NEVER:
-        if re.search(pat, key, re.I):
-            return cat
-    return None
+    return A.forbidden(key)
 
 
 def phone_value(identity: dict, f: dict) -> str | None:
@@ -380,10 +377,15 @@ def phone_value(identity: dict, f: dict) -> str | None:
     return None
 
 
-def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
+def classify(info: dict, form: dict, identity: dict, today=None) -> tuple[dict, list[dict]]:
     """-> (notes, fill plan). The plan lists what to type/select/tick; executing it is submit.py's job.
-    Only visible fields are planned (a multi-step form is classified again at each step). Anything required that we
-    can't answer honestly goes to notes['unfillable_required'] (labels) and notes['blockers'] (field categories)."""
+    Only visible fields are planned (a multi-step form is classified again at each step).
+    Ray (15 Dec 17:34): a REQUIRED question is answered from our own data, never a reason to skip (answers.py):
+    address -> our office, 'who are you' -> Other / Supplier / ... (else the closest property-side option), how did
+    you hear -> online search, budget -> not sure / lowest, dates -> next working day, counts -> 1, anything else ->
+    a short line about us. Plan steps answered that way carry 'auto' (logged in the form_sent event).
+    Still never: honeypots, marketing boxes, CAPTCHAs, bank / tax / ID / password boxes - those (and a required file
+    upload, or a surname we don't have) go to notes['unfillable_required'] and notes['blockers']."""
     plan: list[dict] = []
     fields_out, unfillable, blockers, captcha = [], [], [], captcha_signals(info)
     tickbox_label, marketing, message_seen, resident_field = "", 0, False, False
@@ -394,21 +396,29 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
         unfillable.append(label)
         blockers.append(cat)
 
+    def required_choice(options: list[dict], key: str, kind: str | None) -> tuple[str | None, str | None]:
+        """Ray's rule for a required choice nothing else picked: something relatable, never left unanswered."""
+        v, how = A.choose(options, key, kind)
+        return (v, how) if v is not None else (None, None)
+
     for f in form["fields"]:
         t = f["type"]
         if f["tag"] == "select" and f["req"] and not f["vis"] and not HONEYPOT.search(
                 " ".join((f.get("label") or "", f.get("name") or "", f.get("id") or "", f.get("note") or ""))):
             # (a hidden select has no size, so the size-based honeypot sign can't apply; spam traps are text boxes)
             # a required <select> hidden behind a styled dropdown (select2, nice-select, Wix...): set it directly when
-            # it has a fitting answer; never a reason to skip the form (it may belong to a hidden variant)
+            # it has an answer; never a reason to skip the form (it may belong to a hidden variant)
             key = " ".join((f["label"], f["name"], f["id"], f["ph"], f["group"])).lower()
             kind = _kind(key)
-            if not _never(key) and not re.search(r"title|salutation", key):
+            if not A.forbidden(key) and not re.search(r"title|salutation", key):
                 choice = (_pick_option(f["options"], KIND_PREF[kind]) if kind in KIND_PREF
                           else pick_choice(f["options"], SELECT_PREF, True)[0])
+                auto = None
+                if choice is None:
+                    choice, auto = required_choice(f["options"], key, kind)
                 if choice is not None:
                     plan.append({"i": f["i"], "frame": form["frame"], "label": (f["label"] or f["name"])[:80],
-                                 "act": "select", "value": choice, "hidden": True})
+                                 "act": "select", "value": choice, "hidden": True, **({"auto": auto} if auto else {})})
             continue
         if t in ("hidden", "submit", "button", "image", "reset") or not f["vis"] or is_honeypot(f):
             continue                                   # honeypots, hidden fields and later steps stay untouched
@@ -434,14 +444,14 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
             if f["req"]:
                 block(label, "file_upload")
         elif f["tag"] == "select":
-            role, kind, never = _role(f), _kind(key), _never(key)
-            choice = None
+            role, kind, forb = _role(f), _kind(key), A.forbidden(key)
+            choice, auto = None, None
             if re.search(r"title|salutation", key) and any(o["t"].lower() == "mr" for o in f["options"]):
                 choice = next(o["v"] for o in f["options"] if o["t"].lower() == "mr")
-            elif never:
-                role = never
+            elif forb:
+                role = forb
                 if f["req"]:
-                    block(label, never)
+                    block(label, forb)
             elif kind in KIND_PREF:
                 role = kind
                 if f["req"] or kind == "country":
@@ -449,25 +459,47 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
                     if choice is None and kind == "best_time":
                         real = _real_options(f["options"])
                         choice = real[0]["v"] if real else None
-                if choice is None and f["req"]:
-                    block(_no_fit(label, f["options"]), {"who": "who_are_you", "heard": "heard_about"}.get(kind, kind))
+            elif A.text_kind(key) in CHOICE_KINDS:     # budget / how many / when / where: Ray's answers (15 Dec)
+                role = A.text_kind(key)
+                if f["req"]:
+                    choice, auto = required_choice(f["options"], key, None)
             else:
                 choice, how = pick_choice(f["options"], SELECT_PREF, bool(f["req"]))
+                if f["req"] and how != "preferred":    # a more relatable answer (Commercial, Managing agent...)?
+                    v2, how2 = A.choose(f["options"], key, kind)
+                    if how2 in RELATABLE:
+                        choice, how, auto = v2, "relatable", how2
                 if how == "last_resort":
                     last_resort.append(label[:60])
-                if choice is None and f["req"]:
+            if choice is None and f["req"] and not forb:
+                choice, auto = required_choice(f["options"], key, kind)
+                if choice is None:
                     block(_no_fit(label, f["options"]), "dropdown")
             if choice is not None:
-                plan.append({**step, "act": "select", "value": choice})
+                plan.append({**step, "act": "select", "value": choice, **({"auto": auto} if auto else {})})
         elif t in TEXT_TYPES or (t == "number" and _role(f) == "phone"):
             role = _role(f)
-            never = None if role in ("email", "phone", "website") else _never(key)
-            if f["tag"] == "textarea" and not never:
-                role = "message" if not message_seen else "unknown"
-                message_seen = True
+            ours = role in ("email", "phone", "website")
+            forb = None if ours else A.forbidden(key)
+            capq = not ours and not forb and A.is_captcha_box(key)      # a CAPTCHA question: never answered by us
+            tk = None if ours or forb or capq else A.text_kind(key)
+            if tk and tk not in ADDRESS_KINDS and _kind(key):
+                tk = None                              # 'Best time to call', 'How did you hear': the KINDS answers
+            if f["tag"] == "textarea" and not forb and not capq:
+                if tk and not MESSAGE_LABEL.search(key):
+                    role = tk                          # e.g. a 'Property address' text area
+                else:
+                    tk = None
+                    role = "message" if not message_seen else "unknown"
+                    message_seen = True
             if f["req"] and RESIDENT_FIELD.search(key):
                 resident_field = True
-            if role == "email":
+            address_like = tk in ADDRESS_KINDS
+            if capq:
+                role = "captcha_question"
+                if f["req"]:
+                    block(label, "unknown_text")       # left for the CAPTCHA rules (skip / Ray's helper), never made up
+            elif role == "email":
                 plan.append({**step, "act": "fill", "role": "email", "maxlen": f["maxlen"]})   # incl. 'confirm email'
             elif role == "phone":
                 v = phone_value(identity, f)
@@ -478,10 +510,19 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
             elif role == "website":
                 plan.append({**step, "act": "fill", "role": "website",
                              "value": "https://constfix.co.uk" if t == "url" else "constfix.co.uk", "maxlen": f["maxlen"]})
-            elif never:
-                role = never
+            elif forb:
+                role = forb
                 if f["req"]:
-                    block(label, never)                # we have nothing honest to put (no postal address etc.)
+                    block(label, forb)                 # bank / tax / ID / password: never
+            elif tk and (address_like or role not in ("name", "first_name", "last_name", "company", "subject",
+                                                       "job_title", "message")):
+                role = tk
+                if f["req"]:                           # Ray: answer it from our data (office address, 1, next day...)
+                    v = A.text_value(tk, f, today)
+                    if v is None:
+                        block(label, tk)
+                    else:
+                        plan.append({**step, "act": "fill", "role": tk, "value": v, "maxlen": f["maxlen"], "auto": tk})
             elif role == "message" or role in ("name", "first_name", "last_name", "company", "subject", "job_title"):
                 if role == "last_name" and not identity.get("form_last_name"):
                     if f["req"]:
@@ -497,14 +538,36 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
                 kind = _kind(key)
                 if kind and f["req"]:
                     role = kind
-                    plan.append({**step, "act": "fill", "role": kind, "value": KIND_TEXT[kind], "maxlen": f["maxlen"]})
-                elif f["req"]:
+                    plan.append({**step, "act": "fill", "role": kind, "value": KIND_TEXT[kind], "maxlen": f["maxlen"],
+                                 "auto": kind})
+                elif f["req"]:                         # any other required question: a short line about us
+                    role = "other"
+                    v = A.text_value("other", f, today)
+                    if v is None:
+                        block(label, "unknown_text")
+                    else:
+                        plan.append({**step, "act": "fill", "role": "other", "value": v, "maxlen": f["maxlen"],
+                                     "auto": "other"})
+        else:                                          # date, number, time, password, colour...
+            forb = A.forbidden(key) or ("password" if t == "password" else None)
+            role = forb or t
+            if forb:
+                if f["req"]:
+                    block(label, forb)
+            elif A.is_captcha_box(key):                # e.g. <input type=number> 'What is 3 + 4?'
+                role = "captcha_question"
+                if f["req"]:
                     block(label, "unknown_text")
-        else:                                          # date, number, password, ... : nothing honest to put
-            never = _never(key)
-            role = never or t
-            if f["req"]:
-                block(label, never or ("date" if t in ("date", "datetime-local", "month", "week", "time") else t))
+            elif f["req"] and t in ("date", "datetime-local", "month", "week", "time", "number"):
+                tk = A.text_kind(key) or ("count" if t == "number" else "time" if t == "time" else "date")
+                v = A.text_value(tk, f, today)
+                role = tk
+                if v is None:
+                    block(label, tk)
+                else:
+                    plan.append({**step, "act": "fill", "role": tk, "value": v, "maxlen": f["maxlen"], "auto": tk})
+            elif f["req"]:
+                block(label, t)
         fields_out.append({"label": label[:80], "type": t, "role": role, "required": bool(f["req"])})
     for name, group in radios.items():
         opts = [{"v": str(g["i"]), "t": g["label"]} for g in group]
@@ -512,22 +575,30 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
         key = (group[0]["group"] + " " + name).lower()
         req = any(g["req"] for g in group)
         kind = _kind(key)
+        auto = None
         if req:
             if kind in KIND_PREF:
                 pick = _pick_option(opts, KIND_PREF[kind])
                 if pick is None and kind == "best_time":
                     real = _real_options(opts)
                     pick = real[0]["v"] if real else None
-                if pick is None:
-                    block(_no_fit(glabel, opts), {"who": "who_are_you", "heard": "heard_about"}.get(kind, kind))
+            elif A.text_kind(key) in CHOICE_KINDS:
+                pick, auto = required_choice(opts, key, None)
             else:
                 pick, how = pick_choice(opts, RADIO_PREF, True)
+                if how != "preferred":
+                    v2, how2 = A.choose(opts, key, kind)
+                    if how2 in RELATABLE:
+                        pick, how, auto = v2, "relatable", how2
                 if how == "last_resort":
                     last_resort.append(glabel[:60])
+            if pick is None:
+                pick, auto = required_choice(opts, key, kind)
                 if pick is None:
                     block(_no_fit(glabel, opts), "radio")
             if pick is not None:
-                plan.append({"i": int(pick), "frame": form["frame"], "act": "radio", "label": glabel})
+                plan.append({"i": int(pick), "frame": form["frame"], "act": "radio", "label": glabel,
+                             **({"auto": auto} if auto else {})})
         fields_out.append({"label": glabel, "type": "radio", "role": kind or "choice", "required": req})
     meta = " ".join((form["text"], form["heading"], form["id"], form["cls"], form["action"]))
     path = re.sub(r"[-_/]+", " ", urlparse(info["url"]).path)
@@ -539,6 +610,7 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
         "careers": bool(CAREERS.search(form["heading"] + " " + form["text"][:500] + " " + path + " " + info["title"])),
         "unfillable_required": sorted(set(unfillable))[:10], "blockers": sorted(set(blockers)), "fields": fields_out,
         "choice_last_resort": last_resort[:4], "multi_step": bool(form.get("next_vis")),
+        "auto_answers": [{"label": st["label"][:40], "as": A.describe(st["auto"])} for st in plan if st.get("auto")][:10],
         **_captcha_note(info, captcha),
     }
     notes["usable"] = not (notes["captcha"] or notes["no_solicitation"] or notes["resident_repair_form"]

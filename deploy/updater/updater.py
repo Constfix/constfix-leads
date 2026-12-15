@@ -305,9 +305,27 @@ class Updater:
 
     # ------------------------------------------------------------ deploy
     def tags(self) -> list[str]:
-        return self.git("tag", "-l", "release-*", cwd=self.src, check=False).split()
+        """Release tags release-YYYYMMDD-HHMM[-N], plus release BRANCHES release/YYYYMMDD-HHMM[-N] (the coordinator's
+        git proxy can push branches but not tags; a branch release is named like its tag twin)."""
+        out = self.git("tag", "-l", "release-*", cwd=self.src, check=False).split()
+        for ref in self.git("for-each-ref", "--format=%(refname)", "refs/heads/release/", cwd=self.src,
+                            check=False).split():
+            name = "release-" + ref.rsplit("/", 1)[-1]
+            if name not in out:
+                out.append(name)
+        return out
+
+    def ref_of(self, tag: str) -> str:
+        """The git ref behind a release name: the tag if it exists, else the release/ branch."""
+        if self.git("tag", "-l", tag, cwd=self.src, check=False).strip():
+            return f"refs/tags/{tag}"
+        return "refs/heads/release/" + tag[len("release-"):]
 
     def tag_ok(self, tag: str) -> tuple[bool, str]:
+        ref = self.ref_of(tag)
+        if ref.startswith("refs/heads/"):
+            return (True, "ok (release branch)") if self.git("rev-parse", "-q", "--verify", ref, cwd=self.src,
+                                                               check=False).strip() else (False, "no such branch")
         kind = self.git("cat-file", "-t", tag, cwd=self.src, check=False).strip()
         if kind != "tag":
             return False, "not an annotated tag (use git tag -a / -s with a message)"
@@ -320,6 +338,9 @@ class Updater:
         return True, "ok"
 
     def tag_message(self, tag: str) -> dict:
+        ref = self.ref_of(tag)
+        if ref.startswith("refs/heads/"):        # branch release: the head commit's message is the release note
+            return core.parse_tag_message(self.git("log", "-1", "--format=%B", ref, cwd=self.src, check=False))
         return core.parse_tag_message(self.git("tag", "-l", "--format=%(contents)", tag, cwd=self.src, check=False))
 
     def build(self, tag: str) -> Path:
@@ -327,9 +348,10 @@ class Updater:
         if stage.exists():
             shutil.rmtree(stage)
         stage.mkdir(parents=True)
-        arch = self.r.run(["git", "archive", "--format=tar", tag], cwd=self.src, timeout=300, check=True).stdout
+        ref = self.ref_of(tag)
+        arch = self.r.run(["git", "archive", "--format=tar", ref], cwd=self.src, timeout=300, check=True).stdout
         self.r.run(["tar", "-x", "-C", str(stage)], input_bytes=arch, timeout=300, check=True)
-        sha = self.git("rev-list", "-n", "1", tag, cwd=self.src).strip()[:12]
+        sha = self.git("rev-list", "-n", "1", ref, cwd=self.src).strip()[:12]
         (stage / "VERSION").write_text(f"{tag} {sha}\n")
         self.r.run(["docker", "build", "-q", "-t", f"{self.image}:{tag}", str(stage)], timeout=1800, check=True)
         return stage

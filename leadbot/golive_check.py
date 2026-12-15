@@ -79,11 +79,15 @@ def run(ctx=None) -> list[tuple[str, str, str]]:
         (dup if m["firm_id"] in seen else seen).add(m["firm_id"])
     stuck = db.scalar("SELECT COUNT(*) FROM messages WHERE status='sending' AND sent_at<=datetime('now','-10 minutes')")
     add("8 no double sends", not dup and not stuck, f"firms twice today: {sorted(dup)[:10]}; stuck 'sending': {stuck}")
-    # 9 only Mon-Fri 08:00-17:30
-    win = ctx.limits.get("send_window", default={}) or {}
-    outside = [m["id"] for m in msgs if (t := _uk(m["sent_at"])) and (
-        t.weekday() not in tuple(win.get("days", (0, 1, 2, 3, 4)))
-        or not (win.get("start", "08:00") <= t.strftime("%H:%M") <= win.get("end", "17:30")))]
+    # 9 emails only inside send_window; forms inside forms.window (Ray 15 Dec: forms 24/7)
+    ewin = ctx.limits.get("send_window", default={}) or {}
+    fwin = ctx.limits.get("forms", "window", default=None) or ewin
+
+    def _out(m, t) -> bool:
+        win = fwin if m["channel"] == "form" else ewin
+        return t.weekday() not in tuple(win.get("days", (0, 1, 2, 3, 4))) \
+            or not (win.get("start", "08:00") <= t.strftime("%H:%M") <= win.get("end", "17:30"))
+    outside = [m["id"] for m in msgs if (t := _uk(m["sent_at"])) and _out(m, t)]
     add("9 inside the send window", not outside, f"outside: {outside[:10]}")
     # 10 prospects only after Ray's OK, one per firm
     pros = db.all("SELECT firm_id FROM messages WHERE kind='prospect' AND status IN ('sent','sending')")

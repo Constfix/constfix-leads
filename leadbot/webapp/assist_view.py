@@ -23,7 +23,8 @@ OPS_POST = {"open", "tap", "type", "key", "refresh", "submit", "close", "where",
 # Ray's home worker (agent 15): no Telegram sign-in there; the bot checks its device key (X-Assist-Key)
 OPS_WORKER = {"worker/poll": MAX_BODY, "worker/frame": MAX_BIG_BODY, "worker/result": MAX_BIG_BODY,
               # Ray's Edge extension (agent 15): same device key
-              "ext/next": MAX_BODY, "ext/result": 1_200_000, "ext/skip": MAX_BODY}
+              "ext/next": MAX_BODY, "ext/result": 1_200_000, "ext/skip": MAX_BODY, "ext/sending": MAX_BODY,
+              "ext/release": MAX_BODY}
 QUERY_OK = re.compile(r"(?:sid=[A-Za-z0-9_-]{16,40})?(?:&?seq=\d{1,9})?")
 
 
@@ -177,7 +178,7 @@ JS = r"""
 "use strict";
 const tg = window.Telegram && window.Telegram.WebApp;
 const $ = s => document.querySelector(s);
-let cur = null, seq = -1, busy = false, poll = null, imgUrl = null;
+let cur = null, seq = -1, fetching = -1, busy = false, poll = null, imgUrl = null;
 function hdr(json) { const h = {"X-Telegram-Init-Data": tg.initData}; if (json) h["Content-Type"] = "application/json"; return h; }
 async function api(op, body) {
   const r = await fetch("/api/assist/" + op, body === undefined ? {headers: hdr(), cache: "no-store"}
@@ -246,15 +247,18 @@ async function openItem(fid, b) {
   try { show(await api("open", {firm_id: fid, where})); } catch (e) { $("#top").textContent = e.message; b.disabled = false; }
   busy = false;
 }
-async function pic() {
-  const r = await fetch(`/api/assist/shot?sid=${cur.sid}&seq=${cur.seq}`, {headers: hdr(), cache: "no-store"});
-  if (!r.ok) return;
-  const u = URL.createObjectURL(await r.blob()); $("#pic").src = u; if (imgUrl) URL.revokeObjectURL(imgUrl); imgUrl = u; seq = cur.seq;
+async function pic() {                       // one download per new picture (QA B5)
+  const want = cur.seq; if (want === fetching || want === seq) return; fetching = want;
+  try {
+    const r = await fetch(`/api/assist/shot?sid=${cur.sid}&seq=${want}`, {headers: hdr(), cache: "no-store"});
+    if (!r.ok) return;
+    const u = URL.createObjectURL(await r.blob()); $("#pic").src = u; if (imgUrl) URL.revokeObjectURL(imgUrl); imgUrl = u; seq = want;
+  } finally { if (fetching === want) fetching = -1; }
 }
 function show(s) {
-  cur = s; lists(false); $("#solve").hidden = false; $("#firm").textContent = s.firm || "";
+  cur = s; seq = -1; fetching = -1; lists(false); $("#solve").hidden = false; $("#firm").textContent = s.firm || "";
   $("#txt").value = ""; render(s); clearInterval(poll);
-  poll = setInterval(async () => { if (!cur || busy) return; try { render(await api("state?sid=" + cur.sid)); } catch (e) {} }, 1500);
+  poll = setInterval(async () => { if (!cur || busy) return; try { render(await api("state?sid=" + cur.sid)); } catch (e) {} }, 3000);
 }
 function render(s) {
   cur = s; const fin = ["done", "failed", "closed"].includes(s.state);

@@ -88,11 +88,14 @@ def audit(ctx, days: int = 1) -> dict:
         item = {"id": r["id"], "time": _uk(r["t"]), "level": lv, "firm": r["name"],
                 "form_url": r["form_url"] or r["firm_form_url"] or "", "proof": (text or "")[:140],
                 "net": (net or "")[:200], "wrong_form": _wrong(r["form_url"] or r["firm_form_url"], r["form_notes"]),
-                "old": old}
+                "old": old, "auto": [f"{a.get('label')} → {a.get('as')}" for a in (d.get("auto_answered") or [])
+                                     if isinstance(a, dict)][:6],
+                "fixes": [str(x)[:60] for x in (d.get("fixes") or [])][:4]}
         out.append(item)
         totals[lv] += 1
         totals["old" if old else "new"] += 1
         totals["wrong_form"] += bool(item["wrong_form"])
+        totals["auto"] += bool(item["auto"])
     return {"since": since, "rows": out, "totals": dict(totals)}
 
 
@@ -113,9 +116,14 @@ def main(argv: list[str] | None = None, ctx=None) -> int:
             print(f"      network: {x['net']}")
         if x["wrong_form"]:
             print(f"      ⚠ wrong form? {x['wrong_form']}")
+        if x["auto"]:
+            print(f"      answered for us: {'; '.join(x['auto'])}")
+        if x["fixes"]:
+            print(f"      fixes tried: {'; '.join(x['fixes'])}")
     t = res["totals"]
     print("Totals: " + " · ".join(f"{WORDS[k]} {t.get(k, 0)}" for k in LEVELS)
-          + f" · wrong-form flags {t.get('wrong_form', 0)} · older sends without network evidence {t.get('old', 0)}")
+          + f" · wrong-form flags {t.get('wrong_form', 0)} · with questions answered for us {t.get('auto', 0)}"
+          + f" · older sends without network evidence {t.get('old', 0)}")
     return 0
 
 

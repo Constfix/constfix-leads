@@ -22,6 +22,7 @@ from __future__ import annotations
 import logging
 import math
 import queue
+import re
 import secrets
 import threading
 import time
@@ -267,6 +268,7 @@ class ServerSession(BaseSession):
         self.nav_open = False        # top-level navigation off the firm's site: only during the submit click
         self.blocked_nav = 0
         self.filled_shot = None
+        self.refused = False
         self._bsess = None
         self._popups: list = []
         self._q: queue.Queue = queue.Queue()
@@ -291,7 +293,8 @@ class ServerSession(BaseSession):
             self._start()
         except Exception as e:
             log.warning("assist session for firm %s failed to start: %s", self.firm_id, type(e).__name__, exc_info=True)
-            self._end("failed", "The form didn't load properly. It stays for later.", f"start error: {type(e).__name__}")
+            self._end("failed", "The form didn't load properly. Skipped for today.", f"start error: {type(e).__name__}",
+                      tried_days=0)                          # QA B5: never offered again the same day
         try:
             while self.state not in TERMINAL:
                 try:
@@ -505,12 +508,30 @@ class ServerSession(BaseSession):
         self.png = page.screenshot(clip={"x": clip[0], "y": clip[1], "width": clip[2], "height": clip[3]},
                                    type="png", timeout=10_000)
         self.clip, self.what = clip, r["what"]
+        self.refused = self._google_refused()
         try:
             t = fr.evaluate(TEXT_TARGETS_JS, self.cap_idx)
             self.text_field = bool(t and t["n"])
         except Exception:
             self.text_field = False
         self.seq += 1
+
+    def _google_refused(self) -> bool:
+        """reCAPTCHA / hCaptcha telling the server's browser 'automated queries' / 'try again later' (QA B5)."""
+        for fr in self.page.frames:
+            if not re.search(r"recaptcha|hcaptcha", fr.url or "", re.I):
+                continue
+            try:
+                txt = fr.evaluate("() => document.body ? document.body.innerText.slice(0, 2000) : ''")
+            except Exception:
+                continue
+            if re.search(r"automated queries|try again later|unusual traffic", txt or "", re.I):
+                return True
+        return False
+
+    def _refused_end(self) -> dict:
+        self._skip("the CAPTCHA service won't show its puzzle to the server's browser: do this one in Edge", days=0)
+        return self.public()
 
     # ---------------------------------------------------------------- Ray's actions
     def _do(self, op: str, arg: dict) -> dict:
@@ -525,7 +546,7 @@ class ServerSession(BaseSession):
         if op == "refresh":
             self._log("refresh")
             self._snap()
-            return self.public()
+            return self._refused_end() if self.refused else self.public()
         if op == "tap":
             return self._tap(arg)
         if op == "type":
@@ -555,7 +576,7 @@ class ServerSession(BaseSession):
         except Exception:
             pass
         self._snap()
-        return self.public()
+        return self._refused_end() if self.refused else self.public()
 
     def _guard(self, px: float, py: float) -> str:
         where = self.page.main_frame.evaluate(GUARD_JS, [px, py])

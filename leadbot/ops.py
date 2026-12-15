@@ -333,7 +333,7 @@ def _check_lanes(ctx) -> list[tuple[str, str]]:
     now = datetime.now(timezone.utc)
     out = []
     by_lane: dict[str, list] = {}
-    for j in jobs():
+    for j in jobs(ctx):
         if j.every:
             by_lane.setdefault(j.lane, []).append(j)
     for lane in sorted(by_lane, key=lambda x: ("main", "find", "check", "forms").index(x)

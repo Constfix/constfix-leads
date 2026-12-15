@@ -191,7 +191,8 @@ def test_skip_categories_and_reason_normalising():
     assert cat("resident_repair_form") == "no usable form"
     assert cat("page did not load: timeout (will retry another day)") == "transient"
     assert cat("gave up: form failed twice (no confirmation)") == "gave up"
-    assert cat("stopped while pacing (paused or window closed)") == "stopped (pause / window closed)"
+    assert cat("stopped while pacing (paused or window closed)") == "stopped (pause / window closed / cap)"
+    assert cat("daily forms cap reached (stopped before the click)") == "stopped (pause / window closed / cap)"
     assert cat("something new") == "other"
     assert fr.norm_reason("send_gate: bob@acme.co.uk on 2026-12-01 'Acme'") == "<email> on <date> '…'"
     assert fr.norm_reason("send_gate: acme.co.uk found in sales@ Gmail (2 sent)") == \
@@ -273,3 +274,30 @@ def test_firms_tried_split_new_vs_rotation(c):
     h14 = _analyse(c)["forms"][1]
     assert (h14.tried_new, h14.tried_rotation) == (1, 1)
     assert "tried 2 (1 new, 1 rotation)" in fr.render(_analyse(c))
+
+
+def test_two_workers_are_shown_side_by_side(c):
+    """forms.workers = 2: each worker's runs, forms and time; the lane's idle share is of 2 x the window."""
+    for w, (sent, secs, pacing) in enumerate([(6, 1800, 900), (3, 900, 300)]):
+        _run(c, f"{TODAY} 14:50:00", secs, pacing, sent + 2, sent, worker=w, claimed_elsewhere=w * 4)
+    for m in range(9):
+        _ev(c, f"{TODAY} 14:{m + 10:02d}:00", "form_sent")
+    res = _analyse(c)
+    h14 = res["forms"][1]
+    assert h14.n_workers == 2 and h14.capacity_secs == pytest.approx(7200)
+    assert h14.idle_secs == pytest.approx(7200 - 2700)
+    w0, w1 = h14.workers[0], h14.workers[1]
+    assert (w0.runs, w0.real, w0.busy_secs, w0.pacing_secs) == (1, 6, pytest.approx(1800), pytest.approx(900))
+    assert (w1.runs, w1.real, w1.claimed_elsewhere) == (1, 3, 4)
+    h13 = res["forms"][0]
+    assert h13.n_workers == 2 and h13.idle_secs == pytest.approx(7200)          # configured 2, both idle
+    text = fr.render(res)
+    assert "2 workers" in text and "worker 1: 1 runs, 6 forms (6/h)" in text
+    assert "worker 2: 1 runs, 3 forms (3/h), tried 5, 4 already taken by the other worker" in text
+    assert "Per worker (whole period, 2 configured):" in text
+
+
+def test_old_single_lane_events_count_as_one_worker(c):
+    seed(c)                                                     # forms_run events without a 'worker' field
+    h14 = _analyse(c)["forms"][1]
+    assert h14.n_workers == 1 and h14.idle_secs == pytest.approx(1800)
