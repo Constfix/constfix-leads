@@ -454,6 +454,13 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
             lines.append(bl)
     except Exception:
         pass
+    try:
+        from .reply_rates import report_line
+        rl = report_line(ctx)
+        if rl:
+            lines.append(rl)
+    except Exception:
+        pass
     x = crossed_off_today(ctx)
     lines.append(f"✅ Approved us: {x['approved']} · 🚫 Stops: {x['stops']} · ⚠️ Complaints: {x['complaints']}")
 
@@ -537,6 +544,11 @@ def forms_text(ctx) -> str:
         lines.append(f"Waiting for you: {f['tickbox_open']} tick-box forms (/queue)")
     if ctx.forms_paused:
         lines.append("⏸ Forms are paused after complaints (/resume_forms)")
+    try:
+        from .reply_rates import forms_lines
+        lines += forms_lines(ctx)
+    except Exception:
+        pass
     return "\n".join(l for l in lines if l)
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import imaplib
 import json
 import math
+import random
 import re
 import smtplib
 import ssl
@@ -88,6 +89,43 @@ def window_fraction(ctx, now: datetime) -> float:
 
 def due_by_now(ctx, cap: int) -> int:
     return min(cap, math.ceil(cap * window_fraction(ctx, now_uk(ctx)) - 1e-9))
+
+
+# ------------------------------------------------------------------ pacing (no bursts)
+# due_by_now() alone let a late start (going live at 14:33, a restart, a /resume) catch up everything 'due' since
+# 08:00 at once: live on 15 Dec, emails went 14:51 x3, 14:53 x3. Now every cold email from a mailbox waits a gap:
+# what is left of today's allowance spread evenly over what is left of the send window (cap 50 over 08:00-17:30 =
+# one every ~11 min), +-30% jitter, never closer than email.min_seconds_between (default 300 s = 5 min), and at
+# most one per mailbox per run.
+COLD_EMAIL_KINDS = ("first", "followup", "prospect")
+
+
+def last_cold_send(ctx, address: str) -> datetime | None:
+    st = sentlike(ctx)
+    a, b = day_bounds(today(ctx))
+    v = ctx.db.scalar(f"SELECT MAX(sent_at) FROM messages WHERE channel='email' AND mailbox=? "
+                      f"AND kind IN ({','.join('?' * len(COLD_EMAIL_KINDS))}) "
+                      f"AND status IN ({','.join('?' * len(st))}) AND sent_at >= ? AND sent_at < ?",
+                      (address, *COLD_EMAIL_KINDS, *st, a, b))
+    return parse_utc(v) if v else None
+
+
+def email_gap_seconds(ctx, address: str, cap: int) -> float:
+    """Seconds to wait after the last cold email from this mailbox before the next one."""
+    now = now_uk(ctx)
+    _, start, end = window(ctx)
+    minute = now.hour * 60 + now.minute + now.second / 60
+    left_s = max(60.0, (end - max(minute, start)) * 60)                     # what's left of today's window
+    remaining = max(1, cap - cold_sent_today(ctx, address))                  # what's left of today's allowance
+    floor = float(ctx.limits.get("email", "min_seconds_between", default=300))
+    n = cold_sent_today(ctx, address)
+    jitter = random.Random(f"{address}:{today(ctx)}:{n}").uniform(0.7, 1.3)  # stable per send (testable)
+    return max(floor, (left_s / remaining) * jitter)
+
+
+def email_gap_ok(ctx, address: str, cap: int) -> bool:
+    last = last_cold_send(ctx, address)
+    return last is None or (now_uk(ctx) - last).total_seconds() >= email_gap_seconds(ctx, address, cap)
 
 
 # ------------------------------------------------------------------ mailboxes and counters

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from ..db import norm_domain
+from . import fixflags
 
 # ---------------------------------------------------------------- names
 LEGAL_WORDS = {"ltd", "limited", "llp", "plc", "lp", "co", "company", "uk", "the", "cic", "inc"}
@@ -102,6 +103,23 @@ SEGMENT_RULES: dict[str, list[tuple[str, str]]] = {
                      (r"probate", "probate solicitor"), (r"conveyancing", "conveyancing firm"),
                      (r"house clearance|property clearance", "house clearance firm")],
 }
+# Wordings for config types that had no pattern, or common ways the same type is written (agent 12, 15 Dec:
+# 163 'no target segment fit' in 3 h). Same threshold as before: the words must show up enough to score 2.
+EXTRA_SEGMENT_RULES: dict[str, list[tuple[str, str]]] = {
+    "core": [(r"letting agenc(?:y|ies)|lettings? (?:and|&) (?:property )?management", "letting agent that manages property"),
+             (r"estate managers?|residential (?:property )?management|freehold management|service charge management|"
+              r"ground rent (?:collection|management)", "property management firm"),
+             (r"registered providers? of social housing|registered social landlord|\brsl\b|social housing provider",
+              "housing association")],
+    "finders": [(r"fire safety (?:consult|survey|assess|engineer)", "fire safety consultant"),
+                (r"health (?:and|&) safety consult", "health and safety consultant"),
+                (r"damp (?:and|&) mould|mould survey", "damp and mould surveyor"),
+                (r"building surveying", "building surveyor")],
+    "operators": [(r"co-?living", "co-living operator")],
+    "event_driven": [(r"loss assess", "loss assessor"), (r"(?:insurance )?claims management", "insurance claims management firm")],
+}
+SERVICE_LINK_RE = re.compile(r"block[\s_-]?manag|property[\s_-]?manag|estate[\s_-]?manag|lettings?|managing[\s_-]?agen|"
+                             r"residential|leasehold|rtm|rmc|housing|what[\s_-]?we[\s_-]?do|services", re.I)
 COMPETITOR_RE = (r"plumb(?:er|ing)|electricians?|handyman|building contractors?|\bbuilders\b|property maintenance|"
                  r"maintenance (?:company|contractor|services)|roof(?:er|ing) (?:contractor|services|company)|"
                  r"general building|facilities management|refurbishment contractor|painters? and decorators?")
@@ -117,6 +135,8 @@ def classify(strong: str, body: str) -> tuple[str | None, str | None, int, int]:
     strong, body = strong.lower(), body.lower()
     best: tuple[str | None, str | None, int] = (None, None, 0)
     for seg, rules in SEGMENT_RULES.items():
+        if fixflags.ON["segment_words"]:
+            rules = rules + EXTRA_SEGMENT_RULES.get(seg, [])
         total, top = 0, (None, 0)
         for pat, label in rules:
             h = _hits(pat, strong, body)
@@ -259,7 +279,10 @@ def pick_facts(pages, places: list[str]) -> list[tuple[str, str]]:
         for block in p.blocks:
             for s in re.split(r"(?<=[.;])\s+", block):
                 s = s.strip()
-                if not 8 <= len(s.split()) <= 30 or bad_fact(s) or not FACT_WORDS.search(s):
+                n = len(s.split())
+                # 5-7 words only when concrete: a number and a business word ('We manage 140 blocks across Hackney.')
+                short_ok = fixflags.ON["fact_short"] and 5 <= n < 8 and re.search(r"\d", s) and GOOD_FACT.search(s)
+                if not (8 <= n <= 30 or short_ok) or bad_fact(s) or not FACT_WORDS.search(s):
                     continue
                 score = (2 if re.search(r"\b(?:18|19|20)\d\d\b", s) else 0) + (2 if re.search(r"\d", s) else 0)
                 score += min(3, len(GOOD_FACT.findall(s)))
@@ -312,7 +335,20 @@ def third_person(sentence: str, firm: str) -> str | None:
     if not firm or "?" in s:
         return None
     lead = _LEAD.match(s)
-    rest = s[lead.end():] if lead else s
+    based = None
+    if not lead and fixflags.ON["fact_lead"]:
+        based = re.match(r"^Based in ((?:[A-Z][a-z]+)(?:\s+(?:[A-Z][a-z]+|and|&)){0,3})\s*,\s+(?=we\s)", s)
+    rest = s[lead.end():] if lead else s[based.end():] if based else s
+    if lead and fixflags.ON["fact_lead"]:
+        named = _firm_named_first(rest, firm)
+        if named is not None:                        # 'Founded in 1998, Acme Lettings now manages 140 blocks'
+            if _FIRST.search(named) or len(named.split()) < 2:
+                return None
+            if lead.group("found"):
+                return f"{firm} was {lead.group('found').lower()} in {lead.group('fy')} and {named}"
+            if lead.group("sy"):
+                return f"{firm} {named} since {lead.group('sy')}"
+            return f"{firm} {named}"
     m = re.match(r"(?i)^(we're|we've|we)\s+(?:(" + "|".join(_ADVERBS) + r")\s+)?([a-z]+)(?=\s|$)\s*(.*)$", rest)
     if not m:
         return None
@@ -360,11 +396,81 @@ def third_person(sentence: str, firm: str) -> str | None:
         return f"{firm} {core} since {lead.group('sy')}"
     if lead and re.match(r"(?i)today|now|currently", lead.group(0)) and not adv:
         return f"{firm} now {core}"
+    if based:
+        return f"{firm} is based in {based.group(1)} and {core}"
     return f"{firm} {core}"
+
+
+def _firm_named_first(rest: str, firm: str) -> str | None:
+    """'Acme Lettings now manages 140 blocks' (firm 'Acme Lettings') -> 'now manages 140 blocks'; None if the
+    sentence doesn't start with the firm's name followed by a verb."""
+    words = firm.split()
+    for k in range(len(words), 0, -1):          # the full short name, or its first words ('Acme' for 'Acme Lettings')
+        head = " ".join(words[:k])
+        m = re.match(re.escape(head) + r"(?:'s)?\s+(?:(?:" + "|".join(_ADVERBS) + r")\s+)?([a-z]+)\b", rest)
+        if m:
+            verb = m.group(1)
+            if verb in _IRREG.values() or verb in _PAST or verb in _MODAL or verb in ("has", "is", "was") or \
+                    (verb.endswith("s") and verb[:-1] in _VERBS | {"specialise", "specialize"}) or \
+                    (verb.endswith("es") and verb[:-2] in _VERBS) or (verb.endswith("ies") and verb[:-3] + "y" in _VERBS):
+                return rest[len(head):].lstrip(" '").removeprefix("s ").strip()
+            return None
+    return None
+
+
+_TYPO = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201a": "'", "\u2032": "'", "\u201c": '"', "\u201d": '"',
+                       "\u2013": "-", "\u2014": "-", "\u2012": "-", "\u00a0": " ", "\u2026": "..."})
+
+
+def quote_in(quote: str, text: str) -> bool:
+    """The quote is on the page. Curly vs straight quotes, dashes and non-breaking spaces don't count as a
+    difference (the AI often straightens 'we\u2019ve' to "we've"); every word and number still has to match."""
+    if quote in text:
+        return True
+    if not fixflags.ON["fact_quote"]:
+        return False
+    return ws(quote.translate(_TYPO)) in ws(text.translate(_TYPO))
 
 
 def ws(s: str) -> str:
     return " ".join((s or "").split())
+
+
+# ---------------------------------------------------------------- parked / for-sale / placeholder sites
+# Live 15 Dec: vxblockmanagement.co.uk (a GoDaddy parking page) was verified. A parking or for-sale page is not a firm.
+# The phrases below count anywhere near the top of the home page; a hosting company's name, 'coming soon' and the
+# like only on a near-empty page (a real small firm's site can say 'Website by GoDaddy' in its footer).
+PARKED_STRONG = re.compile(
+    r"(?i)\bdomain (?:name )?(?:is|may be) (?:for sale|available)|\bbuy this domain\b|\bget this domain\b|"
+    r"\bmake an offer on this domain\b|\bthis domain (?:name )?(?:is|has been) (?:parked|registered|for sale)|"
+    r"\b(?:is|was) parked (?:free|for free)\b|\bparked (?:free|domain|page)\b|\bthis (?:web ?page|website|site) is "
+    r"parked\b|\bsedoparking\b|\bhugedomains\b|\bafternic\b|\bdan\.com\b|\b(?:this )?domain (?:name )?has expired\b|"
+    r"\b(?:account|website|site) (?:has been )?suspended\b|\bdefault web ?(?:site )?page\b|\bwelcome to nginx\b|"
+    r"\bapache2? (?:ubuntu |debian )?default page\b|\bindex of /")
+PARKED_WEAK = re.compile(r"(?i)(?<!powered by )(?<!website by )(?<!built with )(?<!site by )\bgo ?daddy\b|"
+                         r"\bcoming soon\b|\bunder construction\b|\bfuture home of\b|\bit works!|"
+                         r"\blaunching soon\b|\bwebsite is on its way\b")
+_CONTACT_DETAIL = re.compile(r"\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b|(?:\+44|\b0)\s?\d{2,4}[\s\d]{6,10}\b|@\w")
+PARKING_HOSTS = ("sedoparking.com", "sedo.com", "hugedomains.com", "dan.com", "afternic.com", "parkingcrew.net",
+                 "bodis.com", "above.com", "undeveloped.com", "parklogic.com", "godaddy.com")
+NEAR_EMPTY = 600            # characters of visible home-page text
+
+
+def parked_reason(home_text: str, domains=()) -> str | None:
+    """Why a home page is a parking / for-sale / placeholder page, or None for a real site."""
+    for d in domains or ():
+        d = (d or "").lower()
+        if any(d == h or d.endswith("." + h) for h in PARKING_HOSTS):
+            return f"lands on {d}"
+    t = ws(home_text)[:4000]
+    m = PARKED_STRONG.search(t)
+    if m:
+        return f"says '{m.group(0)}'"
+    if len(t) < NEAR_EMPTY and not _CONTACT_DETAIL.search(t):     # a tiny real site still shows a phone/postcode
+        m = PARKED_WEAK.search(t)
+        if m:
+            return f"near-empty page that says '{m.group(0)}'"
+    return None
 
 
 # ---------------------------------------------------------------- emails

@@ -269,10 +269,13 @@ def captcha_to_ray(ctx) -> bool:
 
 def _skip_captcha(ctx, firm, notes: dict, signals: list[str], mid: int | None, where: str) -> str:
     """Never try to pass a CAPTCHA. Mark the form so it isn't picked again until it's re-checked a rotation
-    (forms.rotation_days) later; the firm's channel is left as it is."""
+    (forms.rotation_days) later. A verified (never contacted) form lead moves to email if it has a sendable address,
+    else to 'none'; a contacted firm's channel is left as it is."""
     notes = {**notes, "captcha": True, "usable": False,
              "captcha_signals": list(dict.fromkeys((notes.get("captcha_signals") or []) + signals))[:8]}
     store_notes(ctx, firm["id"], notes)
+    from ..checker.recheck import channel_after_captcha
+    channel_after_captcha(ctx, firm["id"])      # a verified form lead moves to Ray's CAPTCHA queue (channel assist)
     if mid:
         ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
                        (CAPTCHA_REASON, mid))

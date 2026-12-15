@@ -61,6 +61,21 @@ def report(ctx) -> str:
                  f"{info['form_rate']:.0%} -> discovery asks for {n} ({info['why']})")
     except Exception as e:
         L.append(f"Pipeline: could not work out ({type(e).__name__}: {e})")
+    try:
+        sh = pipeline.supply_hours(ctx)
+        hrs = "-" if sh["hours"] is None else f"{sh['hours']:.1f} h"
+        L.append(f"Form supply left: {hrs} = {sh['new']} new + {sh['rotation']} rotation firms the forms lane can use "
+                 f"now / {sh['pace']:.0f} forms per hour (lane pace; last 3 h: {sh['actual']:.0f}/h)")
+    except Exception as e:
+        L.append(f"Form supply left: could not work out ({type(e).__name__}: {e})")
+    try:
+        need = pipeline.topup_need(ctx)
+        waiting = db.scalar("SELECT COUNT(*) FROM firms WHERE status='found'", default=0)
+        L.append(f"Checker queue: {waiting} firms waiting; top-up "
+                 + (f"ON (short by {need}: discovery runs again every 2 min, free sources between regular runs)"
+                    if need else "off"))
+    except Exception as e:
+        L.append(f"Checker queue: could not work out ({type(e).__name__}: {e})")
     rest = db.one("SELECT ts, data FROM events WHERE type='discovery_rest' ORDER BY id DESC LIMIT 1")
     run = db.one("SELECT ts, data FROM events WHERE type='discovery_run' ORDER BY id DESC LIMIT 1")
     L.append(f"Last discovery run: {_ago(ctx, run['ts']) if run else 'never'}"
@@ -90,6 +105,24 @@ def report(ctx) -> str:
                  f"{s.get('forms', 0):<6}  {r.get('runs', 0)}/{r.get('errors', 0)} "
                  f"({r.get('seconds', 0):.0f}s)  {msg}{flag}")
 
+    # ---- form-ready yield (what Ray wants): ranks sources, directories, bulk SICs
+    try:
+        y = pipeline.yields(ctx)
+        fx = pipeline.source_factors(ctx, list(weights))
+
+        def part(items, factor=None):
+            return " · ".join(f"{k} {f}/{n} = {f / n:.0%}" + (f" x{factor[k]:.2f}" if factor and k in factor else "")
+                              for k, (n, f) in sorted(items, key=lambda kv: (-(kv[1][1] / kv[1][0]), -kv[1][0])) if n)
+        n_all, f_all = y.get("all", [0, 0])
+        L.append("")
+        L.append(f"Form-ready yield (14 d, checked firms -> no-CAPTCHA form): all {f_all}/{n_all}"
+                 + (f" = {f_all / n_all:.0%}" if n_all else ""))
+        L.append("  by source: " + (part([(k[7:], v) for k, v in y.items() if k.startswith("source:")], fx) or "-"))
+        L.append("  by directory: " + (part([(k[4:], v) for k, v in y.items() if k.startswith("dir:")]) or "-"))
+        L.append("  by bulk SIC: " + (part([(k[4:], v) for k, v in y.items() if k.startswith("sic:")]) or "-"))
+    except Exception as e:
+        L.append(f"Form-ready yield: could not work out ({type(e).__name__}: {e})")
+
     # ---- bulk file
     L.append("")
     try:
@@ -110,7 +143,8 @@ def report(ctx) -> str:
         L.append(f"  last bulk run {_ago(ctx, br['ts'])}: {d.get('companies', 0)} rows, {d.get('guessed', 0)} websites,"
                  f" {d.get('new', 0)} new firms, {d.get('rows_per_min', 0)} rows/min, skipped: name "
                  f"{d.get('skip_name', 0)}, CAPTCHA site {d.get('skip_captcha_site', 0)}, trades elsewhere "
-                 f"{d.get('skip_trades_elsewhere', 0)}")
+                 f"{d.get('skip_trades_elsewhere', 0)}"
+                 + (f"; found by a previous company name {d['guessed_prev_name']}" if d.get("guessed_prev_name") else ""))
 
     try:
         from .ch_bulk import hit_rates
@@ -127,6 +161,13 @@ def report(ctx) -> str:
         if groups:
             L.append("    best groups: " + "; ".join(f"{g} {c[1] / c[0]:.0%} of {c[0]}" for g, c in groups[:5]))
             L.append("    worst groups: " + "; ".join(f"{g} {c[1] / c[0]:.0%} of {c[0]}" for g, c in groups[-5:]))
+        try:
+            from .ch_bulk import DEAD_RATE, DEAD_ROWS
+            dead = sorted(g for g, c in hr["groups"].items() if c[0] >= DEAD_ROWS and c[1] / c[0] < DEAD_RATE)
+            if dead:
+                L.append(f"    skipped groups (under {DEAD_RATE:.0%} after {DEAD_ROWS} lookups): " + ", ".join(dead))
+        except Exception:
+            pass
     pc = db.one("SELECT data FROM events WHERE type='precheck_run' ORDER BY id DESC LIMIT 1")
     if pc:
         L.append(f"Contact-page pre-check (last run): {json.loads(pc['data'])}")

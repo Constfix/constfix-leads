@@ -1,0 +1,219 @@
+"""Tidy-ups for firms already checked (live audit 15 Dec). Runs hourly from job_recheck, or once by hand:
+
+    python -m leadbot.checker.recheck            # read-only: lists what would change
+    python -m leadbot.checker.recheck --apply    # makes the changes (never deletes; old values go in the event log)
+
+1. CAPTCHA form leads: a verified firm still queued for a form ('form' channel) whose form has a CAPTCHA noted moves
+   to email when it has a sendable published address, else to 'none'. form_notes are kept (they say why).
+2. Bad facts: facts picked before the boilerplate / person / address filter (rules.bad_fact) get fact selection run
+   again from the fetcher's 14-day cache (no browser, no Companies House, no MillionVerifier). Verified firm: a good
+   fact replaces it; none -> as the checker decides (Ray's past form firms keep no fact, others 'no verifiable
+   fact'). Contacted firm: a good fact replaces it, else it stays (the writer never uses a bad fact).
+3. Parked / for-sale websites that were verified before the checker rejected them.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timezone
+
+from ..db import norm_domain
+from . import rules
+from .check import PARKED, _fact, contact_sendable, home_text
+from .site import crawl
+
+CAPTCHA_MOVE = "form has a CAPTCHA (we only use forms without one)"
+
+
+def _notes(f) -> dict:
+    try:
+        return json.loads(f["form_notes"] or "{}") or {}
+    except (ValueError, TypeError):
+        return {}
+
+
+def channel_after_captcha(ctx, firm_id: int, apply: bool = True) -> str | None:
+    """A verified form lead whose form has a CAPTCHA: 'assist' (Ray's CAPTCHA queue) unless the form is unusable for other reasons, then email if sendable, else none.
+    Returns the new channel, or None when nothing changes (not verified / not 'form' / no CAPTCHA noted)."""
+    db = ctx.db
+    f = db.one("SELECT id, status, channel, form_notes FROM firms WHERE id=?", (firm_id,))
+    if not f or f["status"] != "verified" or f["channel"] != "form" or not _notes(f).get("captcha"):
+        return None
+    n = _notes(f)
+    if not (n.get("no_solicitation") or n.get("resident_repair_form") or n.get("careers")):
+        new = "assist"          # Ray, 15 Dec: CAPTCHA forms go to his CAPTCHA queue (he solves, the bot submits)
+    else:
+        contacts = db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0", (firm_id,))
+        new = "email" if any(contact_sendable(ctx, c) for c in contacts) else "none"
+    if not apply:
+        return new
+    cur = db.execute("UPDATE firms SET channel=?, updated_at=datetime('now') WHERE id=? AND status='verified' "
+                     "AND channel='form'", (new, firm_id))
+    if not cur.rowcount:
+        return None
+    db.log_event("channel_changed", firm_id, "checker", {"from": "form", "to": new, "reason": CAPTCHA_MOVE})
+    return new
+
+
+def requeue_captcha_forms(ctx, apply: bool = True) -> dict:
+    out = {"assist": 0, "email": 0, "none": 0, "firms": []}
+    for f in ctx.db.all("SELECT id, name FROM firms WHERE status='verified' AND channel='form' "
+                        "AND form_notes LIKE '%captcha%'"):
+        new = channel_after_captcha(ctx, f["id"], apply)
+        if new:
+            out[new] += 1
+            out["firms"].append((f["name"], new))
+    return out
+
+
+def _today() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def _places(ctx) -> list[str]:
+    return (ctx.tunables.get("areas", "boroughs", default=[]) or []) + \
+        (ctx.tunables.get("areas", "towns", default=[]) or [])
+
+
+def _reject(ctx, f, reason: str, data: dict) -> bool:
+    cur = ctx.db.execute("UPDATE firms SET status='rejected', reject_reason=?, checked_at=datetime('now'), "
+                         "updated_at=datetime('now') WHERE id=? AND status='verified'", (reason, f["id"]))
+    if cur.rowcount:
+        ctx.db.log_event("rejected", f["id"], "checker", {**data, "reason": reason, "recheck": True})
+    return bool(cur.rowcount)
+
+
+def refact_bad_facts(ctx, limit: int | None = 30, retry_days: int = 7, apply: bool = True) -> dict:
+    """See module doc (2). At most `limit` firms a run; a firm whose fact couldn't be fixed is left for `retry_days`
+    (kv refact:<id> = the day it was tried)."""
+    db = ctx.db
+    out = {"checked": 0, "new_fact": 0, "cleared": 0, "rejected": 0, "parked": 0, "kept": 0, "unreachable": 0,
+           "firms": []}
+    today = _today()
+    rows = db.all("SELECT * FROM firms WHERE status IN ('verified','contacted') AND "
+                  "(COALESCE(fact_text,'')!='' OR COALESCE(fact_quote,'')!='') "
+                  "ORDER BY status='verified' DESC, score DESC, id")
+    for f in rows:
+        if not (rules.bad_fact(f["fact_text"] or "") or rules.bad_fact(f["fact_quote"] or "")):
+            continue
+        tried = db.kv_get(f"refact:{f['id']}")
+        if tried:
+            try:
+                if (datetime.fromisoformat(today) - datetime.fromisoformat(tried)).days < retry_days:
+                    continue
+            except ValueError:
+                pass
+        if limit is not None and out["checked"] >= limit:
+            break
+        out["checked"] += 1
+        old = {"fact_text": f["fact_text"], "fact_quote": f["fact_quote"], "fact_url": f["fact_url"]}
+        domain = f["domain"] or norm_domain(f["website"])
+        site = crawl(ctx.fetcher, f["website"], domain) if domain else None
+        if not site or not site.pages:
+            out["unreachable"] += 1
+            out["firms"].append((f["name"], "site unreachable: fact left (the writer won't use it)"))
+            if apply:
+                db.kv_set(f"refact:{f['id']}", today)
+            continue
+        parked = rules.parked_reason(home_text(site), site.domains)
+        if parked and f["status"] == "verified":
+            out["parked"] += 1
+            out["firms"].append((f["name"], f"rejected: {PARKED} ({parked})"))
+            if apply:
+                _reject(ctx, f, PARKED, {"parked": parked, **old})
+            continue
+        fact = _fact(ctx, f["name"], site, _places(ctx))
+        if fact and (rules.bad_fact(fact[0]) or rules.bad_fact(fact[1])):
+            fact = None
+        if fact:
+            out["new_fact"] += 1
+            out["firms"].append((f["name"], f"new fact: {fact[0][:90]}"))
+            if apply:
+                cur = db.execute("UPDATE firms SET fact_text=?, fact_quote=?, fact_url=?, updated_at=datetime('now') "
+                                 "WHERE id=? AND status=? AND fact_text IS ?",
+                                 (*fact, f["id"], f["status"], f["fact_text"]))
+                if cur.rowcount:
+                    db.log_event("refact", f["id"], "checker", {"outcome": "new fact", "old": old,
+                                                                "new": fact[0], "url": fact[2]})
+            continue
+        if apply:
+            db.kv_set(f"refact:{f['id']}", today)
+        if f["status"] != "verified":
+            out["kept"] += 1
+            out["firms"].append((f["name"], "contacted: no better fact, kept (the writer won't use it)"))
+            continue
+        if (f["source"] or "") == "forms_used":     # Ray's past form firms: rotation wording needs no fact
+            out["cleared"] += 1
+            out["firms"].append((f["name"], "no good fact: cleared (Ray's past form firm)"))
+            if apply:
+                cur = db.execute("UPDATE firms SET fact_text=NULL, fact_quote=NULL, fact_url=NULL, "
+                                 "updated_at=datetime('now') WHERE id=? AND status='verified' AND fact_text IS ?",
+                                 (f["id"], f["fact_text"]))
+                if cur.rowcount:
+                    db.log_event("refact", f["id"], "checker", {"outcome": "cleared", "old": old})
+            continue
+        out["rejected"] += 1
+        out["firms"].append((f["name"], "rejected: no verifiable fact"))
+        if apply:
+            _reject(ctx, f, "no verifiable fact", {"refact": True, **old})
+    if apply and out["checked"]:
+        db.log_event("refact_run", source="checker", data={k: v for k, v in out.items() if k != "firms"})
+    return out
+
+
+def reject_parked_verified(ctx, limit: int | None = None, apply: bool = True) -> dict:
+    """See module doc (3): every verified firm's home page (the fetcher's cache first; one page, no crawl)."""
+    out = {"checked": 0, "parked": 0, "firms": []}
+    for f in ctx.db.all("SELECT * FROM firms WHERE status='verified' AND website IS NOT NULL ORDER BY id"):
+        if limit is not None and out["checked"] >= limit:
+            break
+        domain = f["domain"] or norm_domain(f["website"])
+        if not domain:
+            continue
+        out["checked"] += 1
+        site = crawl(ctx.fetcher, f["website"], domain, max_pages=1)
+        if not site.pages:
+            continue
+        parked = rules.parked_reason(home_text(site), site.domains)
+        if parked:
+            out["parked"] += 1
+            out["firms"].append((f["name"], parked))
+            if apply:
+                _reject(ctx, f, PARKED, {"parked": parked})
+    return out
+
+
+def hourly(ctx) -> dict:
+    """job_recheck: CAPTCHA form leads off the form queue, and up to 30 bad facts re-picked."""
+    return {"captcha": requeue_captcha_forms(ctx), "refact": refact_bad_facts(ctx, limit=30)}
+
+
+def main(argv: list[str] | None = None, ctx=None) -> int:
+    ap = argparse.ArgumentParser(description="Tidy firms already checked: CAPTCHA form leads, bad facts, parked sites")
+    ap.add_argument("--apply", action="store_true", help="make the changes (default: read-only list)")
+    ap.add_argument("--limit", type=int, default=None, help="at most this many firms per part")
+    a = ap.parse_args(argv)
+    if ctx is None:
+        from ..context import build_context
+        ctx = build_context()
+    cap = requeue_captcha_forms(ctx, apply=a.apply)
+    print(f"CAPTCHA form leads moved off the form queue: {cap['email']} to email, {cap['none']} to none")
+    for name, ch in cap["firms"]:
+        print(f"  {name}: -> {ch}")
+    rf = refact_bad_facts(ctx, limit=a.limit, retry_days=0 if not a.apply else 7, apply=a.apply)
+    print(f"bad facts: {rf['checked']} looked at: {rf['new_fact']} new fact, {rf['cleared']} cleared, "
+          f"{rf['rejected']} rejected, {rf['parked']} parked, {rf['kept']} kept, {rf['unreachable']} unreachable")
+    for name, what in rf["firms"]:
+        print(f"  {name}: {what}")
+    pk = reject_parked_verified(ctx, limit=a.limit, apply=a.apply)
+    print(f"parked / for-sale websites among {pk['checked']} verified firms: {pk['parked']}")
+    for name, why in pk["firms"]:
+        print(f"  {name}: {why}")
+    if not a.apply:
+        print("read-only run: add --apply to make these changes")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

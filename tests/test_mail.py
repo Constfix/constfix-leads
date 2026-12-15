@@ -520,7 +520,12 @@ def test_prospects_wait_for_ok_then_send_within_caps(m, monkeypatch):
     monkeypatch.setattr(chk, "check_firm", fake_check)
     assert send_prospect_batch(m) == 0
     m.db.kv_set("prospects_ok", "1")
-    assert send_prospect_batch(m) == 10                      # prospects_per_day
+    from datetime import timedelta
+    start, got = m.now(), []
+    for i in range(40):                                      # paced: at most one per run, a gap between sends
+        m.now = (lambda t: (lambda: t))(start + timedelta(minutes=10 * i))
+        got.append(send_prospect_batch(m))
+    assert max(got) == 1 and sum(got) == 10                  # prospects_per_day, never a burst
     assert not FakeSMTP.sent                                 # dry run
     rows = m.db.all("SELECT * FROM messages WHERE kind='prospect'")
     assert len(rows) == 10 and all(r["status"] == "dry_run" and r["mailbox"] == SALES for r in rows)

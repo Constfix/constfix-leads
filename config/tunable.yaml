@@ -106,6 +106,9 @@ finder:
   bulk_minutes_per_run: 5       # bulk source per discovery run, monthly load step included (find lane free again fast)
   bulk_load_seconds_per_run: 240  # monthly bulk-file load: at most this much per run, carries on next run
   directory_pages_per_day: 600  # all member directories together (TPO second pass ~5,500 profiles); per-host delay unchanged
+  topup_queue: 300             # under this many firms waiting for the checker (in topup_hours), discovery runs again at once
+  topup_hours: "06:30-19:00"   # top-up runs between regular 20-min runs use free sources only (no Brave / Places)
+  guess_workers_topup: 12      # bulk-file website lookups side by side while topping up (different sites)
 
 email:
   subject_variants:

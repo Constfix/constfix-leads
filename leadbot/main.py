@@ -30,8 +30,10 @@ def _in_window(ctx) -> bool:
 
 class Job:
     def __init__(self, name, fn, every: timedelta | None = None, at: str | None = None, weekday: int | None = None,
-                 when=None, pausable: bool = True, lane: str = "main"):
+                 when=None, pausable: bool = True, lane: str = "main", urgent=None, urgent_every: timedelta | None = None):
         self.name, self.fn, self.every, self.at, self.weekday = name, fn, every, at, weekday
+        self.urgent = urgent              # (ctx) -> bool: run again after only `urgent_every` (e.g. checker short)
+        self.urgent_every = urgent_every
         self.lane = lane            # main | work | forms: each lane runs in its own thread
         self.when = when            # extra condition (ctx) -> bool
         self.pausable = pausable
@@ -46,7 +48,17 @@ class Job:
         key = f"job_last:{self.name}"
         last = ctx.db.kv_get(key)
         if self.every:
-            return not last or now - datetime.fromisoformat(last) >= self.every
+            if not last:
+                return True
+            age = now - datetime.fromisoformat(last)
+            if age >= self.every:
+                return True
+            if self.urgent and self.urgent_every and age >= self.urgent_every:
+                try:
+                    return bool(self.urgent(ctx))
+                except Exception:
+                    return False
+            return False
         # daily/weekly at a time
         if self.weekday is not None and now.weekday() != self.weekday:
             return False
@@ -68,9 +80,34 @@ class Job:
 
 
 # ---------------- job functions ----------------
+DISCOVERY_EVERY = timedelta(minutes=20)
+TOPUP_EVERY = timedelta(minutes=2)       # checker running short: discovery again 2 min after the last one started
+
+
+def _checker_short(ctx) -> bool:
+    from .finder.pipeline import topup_need
+    return topup_need(ctx) > 0
+
+
+def _bulk_load_urgent(ctx) -> bool:
+    from .finder.ch_bulk import load_urgent
+    return _checker_short(ctx) and load_urgent(ctx)
+
+
 def job_discovery(ctx):
+    """Every 20 minutes a regular run (all sources). In between, while the checker queue is short in the day
+    (under finder.topup_queue, 300), a top-up run every couple of minutes: free sources only (bulk file, Companies
+    House, OpenStreetMap, directories; each keeps its own per-run and daily limits), so paid spend doesn't grow."""
     from .finder import run_discovery
-    run_discovery(ctx, max_new=150)        # the finder's pipeline controller decides how many (0 = rest)
+    from .finder.pipeline import topup_need
+    need = topup_need(ctx)
+    now = ctx.now()
+    full_at = ctx.db.kv_get("discovery_full_at")
+    regular = not full_at or now - datetime.fromisoformat(full_at) >= DISCOVERY_EVERY
+    if regular:
+        ctx.db.kv_set("discovery_full_at", now.isoformat())
+    # the finder's pipeline controller decides how many (0 = rest)
+    run_discovery(ctx, max_new=max(150, need), topup=need > 0, free_only=not regular)
 
 
 def job_bulk_load(ctx):
@@ -83,6 +120,8 @@ def job_recheck(ctx):
     requeue_retryable(ctx)
     from .finder.second_chance import second_chance
     second_chance(ctx)
+    from .checker.recheck import hourly     # CAPTCHA form leads off the form queue; bad facts re-picked
+    hourly(ctx)
 
 
 CHECK_WORKERS = 4          # firms checked side by side: different sites, so each stays polite (3 s per host)
@@ -254,8 +293,10 @@ def jobs() -> list[Job]:
         Job("health", job_health, at="07:30", pausable=False),
         Job("placement", job_placement, every=timedelta(minutes=10), when=_placement_hours, pausable=False),
         Job("tenders", job_tenders, at="07:00"),
-        Job("discovery", job_discovery, every=timedelta(minutes=20), lane="find"),
-        Job("bulk_load", job_bulk_load, every=timedelta(minutes=20), lane="find"),
+        Job("discovery", job_discovery, every=DISCOVERY_EVERY, lane="find", urgent=_checker_short,
+            urgent_every=TOPUP_EVERY),
+        Job("bulk_load", job_bulk_load, every=timedelta(minutes=20), lane="find", urgent=_bulk_load_urgent,
+            urgent_every=TOPUP_EVERY),
         Job("check", job_check, every=timedelta(minutes=1), lane="check"),
         Job("recheck", job_recheck, every=timedelta(hours=1), lane="check"),
         Job("send", job_send, every=timedelta(minutes=2), when=_in_window),

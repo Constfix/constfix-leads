@@ -692,6 +692,9 @@ def client_numbers(ctx, guard: ClientGuard, limit: int | None = None) -> dict[st
     return out
 
 
+MAX_SHARED_PHONE = 4     # same limit dedupe uses: more firms on one number = a switchboard
+
+
 def client_guard(ctx, pages: int | None = None, source: str | None = None) -> dict:
     """Mark every firm that is (or belongs to) a guarded client / partner / excluded name as 'excluded'.
     Name variants, known domains (+ redirect targets), homepage ownership lines, Companies House numbers, corporate
@@ -715,11 +718,25 @@ def client_guard(ctx, pages: int | None = None, source: str | None = None) -> di
         p = norm_phone(r["value"])
         if p:
             phones[p] = "a do-not-contact number"
-    for r in known:
+    # A guarded firm's phone only counts when few firms share it (a switchboard, virtual office or shared
+    # landing-page number would otherwise exclude dozens of unrelated firms), and never from a firm that was itself
+    # excluded through a phone match (no cascade). Do-not-contact numbers above always count.
+    share: dict[str, int] = defaultdict(int)
+    for r in db.all("SELECT phones FROM firms WHERE phones IS NOT NULL AND phones NOT IN ('', '[]')"):
+        try:
+            for p in {norm_phone(x) for x in json.loads(r["phones"] or "[]")}:
+                if p:
+                    share[p] += 1
+        except ValueError:
+            pass
+    seeds = db.all("SELECT phones FROM firms WHERE (status='excluded' AND COALESCE(reject_reason,'') NOT LIKE "
+                   "'%phone number is%') OR (status='rejected' AND reject_reason LIKE 'suppressed%')")
+    for r in seeds:
         try:
             for p in json.loads(r["phones"] or "[]"):
-                if norm_phone(p):
-                    phones.setdefault(norm_phone(p), "a guarded firm's number")
+                q = norm_phone(p)
+                if q and share.get(q, 0) <= MAX_SHARED_PHONE:
+                    phones.setdefault(q, "a guarded firm's number")
         except ValueError:
             pass
     owners = {}

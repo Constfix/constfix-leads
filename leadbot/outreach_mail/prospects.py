@@ -13,7 +13,7 @@ from leadbot.db import norm_domain
 from leadbot.facts import OPT_OUT_LINE, SIGN_OFF, SIGNATURE, check_text
 
 from .caps import daily_caps
-from .common import cold_sent_today, due_by_now, in_window, now_uk, utc_str
+from .common import cold_sent_today, due_by_now, email_gap_ok, in_window, now_uk, utc_str
 from .sender import deliver, gate, mark
 
 FILE = "prospects-2026-12-14.md"
@@ -93,6 +93,7 @@ def send_prospect_batch(ctx) -> int:
         room = min(due_by_now(ctx, cap) - cold_sent_today(ctx, sales.address),
                    per_day - cold_sent_today(ctx, sales.address, kind="prospect"),
                    int(ctx.limits.get("email", "total_daily_cap", default=250)) - cold_sent_today(ctx))
+        room = min(room, 1) if email_gap_ok(ctx, sales.address, cap) else 0      # paced like every cold email
         generic_max = int(cap * float(ctx.limits.get("email", "sales_mailbox", "max_generic_share", default=0.34)))
         never = set(ctx.limits.get("email", "verification", "never", default=()) or ())
         for p in items:

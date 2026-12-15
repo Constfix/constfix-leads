@@ -169,7 +169,8 @@ def test_any_captcha_is_skipped_never_passed(fctx, site, browser, page, where):
     ev = json.loads(fctx.db.one("SELECT data FROM events WHERE type='form_skipped' AND firm_id=?", (fid,))["data"])
     assert ev["captcha"] and ev["where"] == where, ev
     assert json.loads(fctx.db.scalar("SELECT form_notes FROM firms WHERE id=?", (fid,)))["captcha"] is True
-    assert fctx.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "form"
+    # coordinator (Ray 15 Dec): a CAPTCHA form lead leaves the bot's form queue for Ray's CAPTCHA queue ('assist')
+    assert fctx.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "assist"
     assert not fctx.db.scalar("SELECT COUNT(*) FROM ray_queue WHERE kind='captcha_form'")
     blocked = fctx.db.all("SELECT status FROM messages WHERE firm_id=?", (fid,))
     assert all(m["status"] == "blocked" for m in blocked)                     # a written message never goes out
@@ -179,6 +180,12 @@ def test_captcha_firm_is_rechecked_only_a_rotation_later(fctx, site, browser):
     fctx.settings.dry_run = False
     fid = add_firm(fctx, site, "recaptcha.html")
     assert submit_due_forms(fctx, 5, browser=browser)["skipped_captcha"] == 1
+    for days, expect in ((1, False), (13, False), (15, False)):
+        fctx.now = lambda d=days: TUESDAY_10AM + timedelta(days=d)
+        assert (fid in [r["id"] for r in S.pick_firms(fctx, 10)]) is expect, days
+    # coordinator (15 Dec live audit): it left the form queue for good (channel 'none' here: no address). A firm put
+    # back on 'form' by hand with the CAPTCHA still noted is looked at again only a rotation later.
+    fctx.db.execute("UPDATE firms SET channel='form' WHERE id=?", (fid,))
     for days, expect in ((1, False), (13, False), (15, True)):
         fctx.now = lambda d=days: TUESDAY_10AM + timedelta(days=d)
         assert (fid in [r["id"] for r in S.pick_firms(fctx, 10)]) is expect, days

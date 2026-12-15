@@ -33,10 +33,13 @@ def _available(ctx, source: str) -> bool:
     return True
 
 
-def run_discovery(ctx, max_new: int) -> list[int]:
+def run_discovery(ctx, max_new: int, topup: bool = False, free_only: bool = False) -> list[int]:
     """Find up to max_new new firms. The pipeline controller trims that to what is needed to keep ~1.5 days of
     no-CAPTCHA form-ready firms waiting (0 = rest this run); below target, sources with the best form yield get
-    a bigger share. Source health is reviewed once a day."""
+    a bigger share and go first. Source health is reviewed once a day.
+    topup: the checker queue is running short (pipeline.topup_need): the bulk finder uses more workers.
+    free_only: a top-up run between the regular 20-minute runs: no paid source (Brave, Places), so their spend
+    doesn't grow with the number of runs."""
     if ctx.paused or max_new <= 0:
         return []
     try:
@@ -56,11 +59,12 @@ def run_discovery(ctx, max_new: int) -> list[int]:
     keywords.retire(ctx)
     keywords.add_variants(ctx)
     store = Store(ctx)
+    store.topup = topup
     weights = dict(ctx.tunables.get("sources", default={}) or {})
     factors = pipeline.source_factors(ctx, list(weights))
     weights = {k: (float(v) * factors.get(k, 1.0) if isinstance(v, (int, float)) and v > 0 else v)
                for k, v in weights.items()}
-    order = [s for group in (FREE, PAID)
+    order = [s for group in ((FREE,) if free_only else (FREE, PAID))
              for s in sorted(group, key=lambda x: -float(weights.get(x, 0)))
              if float(weights.get(s, 0)) > 0 and _available(ctx, s)]
     ids: list[int] = []
@@ -87,5 +91,6 @@ def run_discovery(ctx, max_new: int) -> list[int]:
         by_source[source] = len(got)
     keywords.refresh_stats(ctx)
     ctx.db.log_event("discovery_run", data={"new": len(ids), "by_source": by_source, "used": store.used,
-                                            "plan": plan})
+                                            "plan": plan, "topup": topup, "free_only": free_only,
+                                            "factors": {k: v for k, v in factors.items() if v != 1.0}})
     return ids

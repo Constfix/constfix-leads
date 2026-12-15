@@ -9,7 +9,7 @@ from urllib.parse import unquote, urljoin, urlparse
 from bs4 import BeautifulSoup
 
 from ..db import norm_domain
-from . import rules
+from . import fixflags, rules
 
 MAX_PAGES = 7      # home + contact + about pages; the extra form pages only when no usable form yet
 HINTS = {
@@ -17,6 +17,11 @@ HINTS = {
     # pages that sometimes carry the general enquiry form (only used when no usable form was found yet)
     "contact2": re.compile(r"landlords?\b|request-?a-?call|call-?back|book-?a-?valuation|free-?valuation", re.I),
     "about": re.compile(r"about|who-?we-?are|our-?story|our-?company|history|team|people|meet-", re.I),
+    # what the firm does (read only when the home / about / contact pages don't show a target type)
+    "services": re.compile(r"services?|what[\s_-]?we[\s_-]?do|block[\s_-]?manag|property[\s_-]?manag|estate[\s_-]?manag|"
+                           r"leasehold|lettings?|letting[\s_-]?agen|managing[\s_-]?agen|residential[\s_-]?manag|"
+                           r"\brtm\b|\brmc\b|right[\s_-]?to[\s_-]?manage|housing|freehold|surveys?|surveying|"
+                           r"fire[\s_-]?(?:risk|safety)|eicr|loss[\s_-]?(?:adjust|assess)", re.I),
 }
 FALLBACK = {"contact": ["/contact-us", "/contact", "/get-in-touch"], "about": ["/about-us", "/about"]}
 SKIP_EXT = (".pdf", ".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp", ".zip", ".doc", ".docx", ".mp4", ".xml")
@@ -32,8 +37,20 @@ CO_NO_RE = re.compile(
     r"(?:company|registered|registration|reg\.?)\s*(?:in\s+(?:england(?:\s*(?:and|&)\s*wales)?|wales|scotland))?"
     r"\s*[,:]?\s*(?:company\s*)?(?:registration\s*)?(?:no\.?|number|num\.?|#)\s*[:.]?\s*"
     r"((?:SC|NI|OC|SO|NC|R0|CE|CS|FC)?\s?\d{6,8})\b", re.I)
+_NATION = r"(?:england(?:\s*(?:and|&)\s*wales)?|wales|scotland|northern\s+ireland|the\s+uk|the\s+united\s+kingdom)"
+_CO_NO_DIGITS = r"((?:SC|NI|OC|SO|NC|R0|CE|CS|FC)?\s?\d{6,8})\b"
+# wordings the old pattern missed (live footers): 'Registered in England and Wales: 08123456', 'Registered in
+# England & Wales 08123456', '... with company number 08123456', 'Co. No. 08123456', 'Company Number - 08123456',
+# 'CRN: 08123456'. Every number is still confirmed with Companies House before it counts.
+CO_NO_RE2 = re.compile(
+    r"\b(?:(?:company|registered|registration|reg\.?|co\.?)\s*(?:in\s+" + _NATION + r"\s*)?[,:.]?\s*"
+    r"(?:(?:with|under)\s+)?(?:company\s*)?(?:registration\s*|reg\.?\s*)?(?:no\.?|number|num\.?|#)\s*[:.#\-\u2013]*\s*"
+    r"|registered\s+in\s+" + _NATION + r"\s*[,:.\-\u2013]?\s*(?:(?:with|under)\s+)?(?:company\s+)?"
+    r"(?:registration\s+)?(?:(?:no\.?|number)\s*[:.#\-\u2013]*\s*)?"
+    r"|crn\s*[:.#\-\u2013]*\s*)" + _CO_NO_DIGITS, re.I)
 NOT_CO_NO = re.compile(r"charit|vat|society|fca|financial conduct|\bico\b|data protection|redress|ombudsman|"
                        r"propertymark|arla|naea|rics|membership|licen[cs]e", re.I)
+_CO_NO_CUT = re.compile(r"[.|\u2022\u00b7;]\s")
 SOCIETY_RE = re.compile(r"registered\s+society|co-?operative\s+and\s+community\s+benefit\s+societ|"
                         r"industrial\s+and\s+provident\s+societ", re.I)
 CIO_RE = re.compile(r"charitable\s+incorporated\s+organi[sz]ation", re.I)
@@ -105,6 +122,8 @@ class SitePage:
     kind: str            # home | contact | about
     text: str            # visible text, whitespace normalised (quotes are verified against this)
     blocks: list[str]    # block-level pieces of the same text
+    scan: str = ""       # the same text with a space between every element: for pattern searches only (agent 12)
+    body: str = ""       # text without menus / header / footer / cookie banners: what the AI reads for a fact
 
 
 @dataclass
@@ -131,6 +150,23 @@ class Site:
     @property
     def text(self) -> str:
         return "\n".join(p.text for p in self.pages)
+
+    @property
+    def scan(self) -> str:
+        """Pattern searches (segment words, place names, 'Name Ltd') on this: '<a>Lettings</a><a>RTM</a>' stays two
+        words instead of 'LettingsRTM'. Falls back to .text when the fix is off."""
+        if not fixflags.ON["sep_text"]:
+            return self.text
+        return "\n".join(p.scan or p.text for p in self.pages)
+
+
+def fact_pages(site: Site) -> list[SitePage]:
+    """Pages in the order the AI should read them for a fact: about, services, home, the rest (contact pages have
+    little to say). Before 15 Dec it read the first three crawled, usually home + two contact pages."""
+    if not fixflags.ON["fact_pages"]:
+        return list(site.pages)
+    order = {"about": 0, "services": 1, "home": 2}
+    return sorted(site.pages, key=lambda p: order.get(p.kind, 3))
 
 
 def cf_decode(hexstr: str) -> str:
@@ -229,30 +265,60 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
         site.js_forms.append({"url": url, "vendors": vendors, "page_kind": kind, "captcha_kinds": caps})
     text, blocks = _visible(soup)
     site.page_no_solicit[url] = bool(NO_SOLICIT_RE.search(text))
-    # emails in plain text: scan a copy joined WITH separators between elements, so '<span>020 8123 2300</span>
-    # <span>enquiries@x.co.uk</span>' can't become '2300enquiries@x.co.uk' (bounces seen live, 15 Dec)
+    # pattern searches run on a copy joined WITH a space between elements: '<span>020 8123 2300</span><span>
+    # enquiries@x.co.uk</span>' can't become '2300enquiries@x.co.uk' (bounces, 15 Dec), and 'No. 08123456</span>
+    # <span>VAT' / 'SE1 7PB</span><span>Tel' still end on a word boundary (missed company numbers / postcodes)
     scan = " ".join(soup.get_text(" ").split())
     deob = re.sub(r"\s*[\[(]\s*at\s*[\])]\s*", "@", scan, flags=re.I)
     deob = re.sub(r"\s*[\[(]\s*dot\s*[\])]\s*", ".", deob, flags=re.I)
     for e in text_emails(deob):
         _add_email(site, e, url, "text")
-    for m in PHONE_RE.finditer(text):
+    hay = scan if fixflags.ON["sep_text"] else text
+    for m in PHONE_RE.finditer(hay):
         p = norm_phone(m.group(0))
         if p:
             site.phones.setdefault(p, url)
-    for m in POSTCODE_RE.finditer(text):
+    for m in POSTCODE_RE.finditer(hay):
         site.postcodes.setdefault(f"{m.group(1)} {m.group(2)}", url)
-    for m in CO_NO_RE.finditer(text):
-        if NOT_CO_NO.search(text[max(0, m.start() - 40):m.end()]):
-            continue
-        no = norm_company_no(m.group(1))
+    for no, quote in company_numbers(hay):
         if no not in [c[0] for c in site.company_numbers]:
-            site.company_numbers.append((no, _sentence_around(text, m.start(), m.end()), url))
+            site.company_numbers.append((no, quote, url))
     for key, rx in (("society", SOCIETY_RE), ("cio", CIO_RE), ("charter", CHARTER_RE), ("charity", CHARITY_RE)):
-        m = rx.search(text)
+        m = rx.search(hay)
         if m and key not in site.statements:
-            site.statements[key] = (_sentence_around(text, m.start(), m.end()), url)
-    return SitePage(url=url, kind=kind, text=text, blocks=blocks)
+            site.statements[key] = (_sentence_around(hay, m.start(), m.end()), url)
+    # last (it changes the soup): the page without menus, header, footer and cookie banners, joined like .text
+    for t in soup.find_all(["nav", "header", "footer", "aside", "form"]):
+        t.decompose()
+    for t in soup.find_all(attrs={"class": re.compile(r"cookie|consent|gdpr|menu|navbar|breadcrumb", re.I)}):
+        t.decompose()
+    for t in soup.find_all(attrs={"id": re.compile(r"cookie|consent|gdpr|menu|navbar", re.I)}):
+        t.decompose()
+    body = " ".join(soup.get_text("").split())
+    return SitePage(url=url, kind=kind, text=text, blocks=blocks, scan=scan, body=body)
+
+
+def company_numbers(text: str) -> list[tuple[str, str]]:
+    """Company numbers written on a page -> [(normalised number, the sentence around it)]. A number right after
+    a VAT / charity / FCA / ICO / membership / licence label is not a company number."""
+    out: list[tuple[str, str]] = []
+    pats = (CO_NO_RE, CO_NO_RE2) if fixflags.ON["co_no"] else (CO_NO_RE,)
+    for rx in pats:
+        for m in rx.finditer(text):
+            if fixflags.ON["co_no"]:
+                # only what is written just before the number counts: 'Propertymark member. Registered in England
+                # No. 1234567' is a company number; 'VAT Registration No. 123456789' / 'Charity No ...' are not
+                before = text[max(0, m.start() - 30):m.start()]
+                cut = list(_CO_NO_CUT.finditer(before))
+                window = (before[cut[-1].end():] if cut else before) + m.group(0)
+            else:
+                window = text[max(0, m.start() - 40):m.end()]
+            if NOT_CO_NO.search(window):
+                continue
+            no = norm_company_no(m.group(1))
+            if no not in [o[0] for o in out]:
+                out.append((no, _sentence_around(text, m.start(), m.end())))
+    return out
 
 
 _TEXTY_ATTRS = {"href", "src", "action", "content", "alt", "title", "value", "placeholder", "aria-label", "srcset",
@@ -444,7 +510,7 @@ def _add_email(site: Site, email: str, url: str, kind: str = "text") -> None:
 
 
 def _links(html: str, base: str, domains: set[str]) -> dict[str, list[str]]:
-    out: dict[str, list[str]] = {"contact": [], "contact2": [], "about": []}
+    out: dict[str, list[str]] = {"contact": [], "contact2": [], "about": [], "services": []}
     soup = BeautifulSoup(html, "lxml")
     for a in soup.find_all("a", href=True):
         url = urljoin(base, a["href"].strip()).split("#")[0]
@@ -489,6 +555,19 @@ def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES)
             return True
         return False
 
+    extra = {"n": 0}
+
+    def visit_extra(kind: str, url: str) -> bool:
+        if extra["n"] >= 2 or url.rstrip("/") in seen:
+            return False
+        extra["n"] += 1
+        seen.add(url.rstrip("/"))
+        page = fetcher.get(url)
+        if page.ok and _same_site(page.final_url, site.domains):
+            site.pages.append(_parse(site, page.final_url, page.text, kind))
+            return True
+        return False
+
     # 1) contact pages (links from the home page, else the usual addresses until one exists); stop at a usable form
     for url in links["contact"][:2]:
         if has_usable_form(site):
@@ -516,5 +595,12 @@ def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES)
                     more.append(u)
         for url in more[:2]:
             visit("contact_link", url)
+    # 5) the pages read so far don't show a target type: one or two 'what we do' pages (block management, lettings,
+    #    services ...). Up to two pages over the usual limit, only for these firms.
+    if fixflags.ON["services_page"] and links["services"] and rules.classify(site.strong, site.scan)[0] is None:
+        ranked = sorted(links["services"], key=lambda u: (not rules.SERVICE_LINK_RE.search(u), len(u)))
+        for url in ranked[:3]:
+            if visit_extra("services", url) and rules.classify(site.strong, site.scan)[0] is not None:
+                break
     site.form_url, site.form_flags = choose_form(site)
     return site

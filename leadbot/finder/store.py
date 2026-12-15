@@ -122,6 +122,7 @@ class Store:
 
     def __init__(self, ctx):
         self.ctx, self.db = ctx, ctx.db
+        self.topup = False          # run_discovery sets this when the checker queue is running short
         caps = ctx.tunables.get("finder", default={}) or {}
         self.caps = {k: int(caps.get(k + "_per_run", v)) for k, v in self.DEFAULT_CAPS.items()}
         self.daily = {k: int(caps.get(k + "_per_day", v)) for k, v in self.DEFAULT_DAILY.items()}
@@ -221,7 +222,7 @@ class Store:
             "INSERT OR IGNORE INTO firms(name, domain, website, segment, firm_type, area, postcode, source, keyword,"
             " place_id, company_no, corporate_evidence, status, score) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'found',?)",
             ((name or domain).strip()[:200], domain, site, segment, firm_type, area, postcode, source, keyword,
-             place_id, company_no, evidence, found_priority(self.ctx, source, segment, hints)))
+             place_id, company_no, evidence, found_priority(self.ctx, source, segment, hints, keyword)))
         if not cur.rowcount:
             return None
         fid = cur.lastrowid
