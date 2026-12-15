@@ -199,3 +199,23 @@ def test_dashboard_never_counts_evidence_less_rows_as_confirmed(ctx, live):
     assert after["confirmed"] == 7 and after["unconfirmed"] == 2         # the evidence-less row no longer counts
     assert _row(ctx, blank)["proof_level"] == "unconfirmed"
     assert after["tracking"]["ack"]["received"] == 1 and after["tracking"]["accepted"] == 7
+
+
+def test_diagnostics_allow_the_dry_run_only():
+    from deploy.updater import core
+    cmds = core.parse_request("leadbot forms.tracking --since 2026-12-15\n")
+    assert cmds[0].args == ["forms.tracking", "--since", "2026-12-15"]
+    for bad in ("leadbot forms.tracking --apply", "leadbot forms.tracking --since 2026-13-01",
+                "leadbot forms.tracking --since yesterday"):
+        with pytest.raises(core.RequestRejected):
+            core.parse_request(bad)
+
+
+def test_main_dry_run_prints_counts_and_changes_nothing(ctx, live, capsys, monkeypatch):
+    import leadbot.context as C
+    monkeypatch.setattr(C, "build_context", lambda: ctx)
+    f, m = live
+    assert T.main(["--since", "2026-12-15"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("DRY RUN (nothing changed) since 2026-12-15 00:00:00") and "track_state:accepted: 7" in out
+    assert _row(ctx, m["legacy_page"])["track_state"] is None
