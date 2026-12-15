@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 import leadbot.forms.submit as S
-from leadbot.facts import OPT_OUT_LINE, check_form_message
+from leadbot.facts import OPT_OUT_LINE, SAFE_OPT_OUT, check_form_message
 from leadbot.forms import submit_due_forms
 from tests.test_forms import BODY, TUESDAY_10AM, Handler, add_firm, browser, fctx, site  # noqa: F401  fixtures
 
@@ -118,7 +118,7 @@ def test_short_box_gets_the_short_version(live, site, browser):
     assert _run(live, browser)["sent"] == 1
     posted = dict(Handler.posts)["/submit"]
     msg = posted["message"].replace("\r\n", "\n")
-    assert len(msg) <= 300 and OPT_OUT_LINE in msg and msg != BODY.strip()
+    assert len(msg) <= 300 and SAFE_OPT_OUT in msg and msg != BODY.strip()
     assert posted["subject"] == "Contractor enquiry"                                     # 34 chars won't fit 20
     assert _msg(live, fid)["body"] == msg                                                # the record matches
     assert live.db.scalar("SELECT COUNT(*) FROM events WHERE type='form_message_shortened' AND firm_id=?", (fid,)) == 1

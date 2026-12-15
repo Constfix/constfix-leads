@@ -13,6 +13,7 @@ import leadbot.checker
 import leadbot.outreach_mail
 from leadbot.context import UK
 from leadbot.facts import OPT_OUT_LINE, SIGN_OFF
+from leadbot.forms import wording as W
 from leadbot.forms import forms_cap_today, inspect_form, on_complaint, submit_due_forms
 from leadbot.forms import browser as B
 from leadbot.forms.inspect import classify, no_solicitation
@@ -311,7 +312,7 @@ def test_launch_g_fill_three_then_submit_controlled_form(fctx, site, browser):
     form = posted["/submit"]
     assert form["your-name"] == "Ray" and form["company"] == "ConstFix Ltd" and form["type"] == "general"
     assert form["your-email"] == "sales@constfix.co.uk" and form["phone"] == "020 3290 8568"
-    assert form["message"].replace("\r\n", "\n") == BODY and "news" not in form and not form.get("hp_website")
+    assert form["message"].replace("\r\n", "\n") == W.waf_safe(BODY) and "news" not in form and not form.get("hp_website")
     assert posted["/api/enquiry"]["subject"] == "Repairs and maintenance contractor"
     assert "info@" not in json.dumps(Handler.posts) and "8144" not in json.dumps(Handler.posts)
     st = {r["firm_id"]: r for r in fctx.db.all("SELECT * FROM messages WHERE status IN ('sent','failed')")}

@@ -14,7 +14,8 @@ from datetime import timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-from ..facts import OPT_OUT_LINE, SIGN_OFF, check_form_message
+from ..facts import OPT_OUT_LINE, SAFE_OPT_OUT, SIGN_OFF, check_form_message
+from . import wording as W
 from . import browser as B
 from . import captcha as CAP
 from . import answers as A
@@ -256,9 +257,10 @@ def fit_message(body: str, maxlen: int | None) -> str | None:
     if not maxlen or _box_len(body) <= maxlen:
         return body
     blocks = body.split("\n\n")
-    if OPT_OUT_LINE not in blocks:
+    opt = next((x for x in (OPT_OUT_LINE, SAFE_OPT_OUT) if x in blocks), None)
+    if opt is None:
         return None
-    k = blocks.index(OPT_OUT_LINE)
+    k = blocks.index(opt)
     greeting, middle, tail = blocks[0], blocks[1:k], blocks[k + 1:]
     sign = "\n\n".join(tail)
     short_sign = sign.replace(f"{SIGN_OFF}\n", "") if sign.startswith(SIGN_OFF) else sign
@@ -277,7 +279,7 @@ def fit_message(body: str, maxlen: int | None) -> str | None:
         for v in versions:
             mid = [" ".join(para) for para in v if para]
             for joiner in ("\n\n", "\n"):
-                text = joiner.join([greeting, *mid, OPT_OUT_LINE, sig])
+                text = joiner.join([greeting, *mid, opt, sig])
                 if _box_len(text) <= maxlen and check_form_message(text).ok:
                     return text
     return None
@@ -779,6 +781,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             never = [n.lower().replace(" ", "") for n in ident.get("never_use", ())]
             if any(n in v.lower().replace(" ", "") for v in values.values() for n in never):
                 return _skip(ctx, firm, "identity would use a forbidden address or number", channel=None)
+            if ctx.limits.get("forms", "waf_safe_wording", default=True):    # INV4: no injection look-alikes
+                values["message"] = W.waf_safe(values["message"])
             fitted, why = _fit_fields(values, plan)
             if fitted is None:
                 ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?", (why, mid))

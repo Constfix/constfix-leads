@@ -79,6 +79,8 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
   min_dwell_seconds: 0             # OFF on purpose (15 Dec): a timed, randomised wait "like a person" exists only to get
   dwell_jitter: 0                  # past sites' time-trap anti-bot checks - that's disguising the bot, which we don't do.
                                    # Waiting for the page's own scripts (below) is normal page loading and stays on.
+  waf_safe_wording: true          # INV4 15 Dec: contractions written out, no quote marks / "24/7" in form messages, so
+                                   # a genuine message does not look like SQL injection to site firewalls (CRS PL2+)
   hidden_token_wait_seconds: 8     # the site's own hidden check fields (nonce, Akismet ak_js, CleanTalk JS check):
   empty_token_action: retry        # wait for its own script to fill them; still empty -> retry another day once, then
                                    # send flagged. retry | send (log only) | off. We never fill them ourselves

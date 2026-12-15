@@ -17,6 +17,9 @@ ConstFix Ltd, registered in England and Wales, company no. 12550743.
 Registered office: 71-75 Shelton Street, London WC2H 9JQ."""
 
 OPT_OUT_LINE = "If you'd rather not hear from us, just reply 'no thanks' and we won't contact you again."
+# The same opt-out in plain wording for contact forms (leadbot.forms.wording, INV4 15 Dec): no apostrophes or quote
+# marks, which website firewalls at paranoia level 2+ read as SQL injection (OWASP CRS 942521 / 942511).
+SAFE_OPT_OUT = "If you would rather not hear from us, just reply no thanks and we will not contact you again."
 SIGN_OFF = "Kind regards,"
 AREA_WORDING = "London and the towns within about an hour of it"
 
@@ -122,7 +125,7 @@ def reading_grade(text: str) -> float:
 
 def _main_text(body: str) -> str:
     """The part a reader judges: before the sign-off, without the fixed opt-out line and greeting."""
-    main = (body or "").split(SIGN_OFF)[0].replace(OPT_OUT_LINE, " ")
+    main = (body or "").split(SIGN_OFF)[0].replace(OPT_OUT_LINE, " ").replace(SAFE_OPT_OUT, " ")
     return re.sub(r"^\s*(?:hello|hi|dear)\b[^\n]*\n", "", main, flags=re.I)
 
 
@@ -163,7 +166,7 @@ def check_text(body: str, subject: str = "", *, first_email: bool = True, requir
             problems.append(f"body: '{named}' is not on the may-name client list")
     if require_signature and not body.rstrip().endswith(SIGNATURE):
         problems.append("body: must end with the exact signature")
-    if require_opt_out and OPT_OUT_LINE not in body:
+    if require_opt_out and OPT_OUT_LINE not in body and SAFE_OPT_OUT not in body:
         problems.append("body: missing the opt-out line")
     if max_words is not None:
         main = body.split(SIGN_OFF)[0]

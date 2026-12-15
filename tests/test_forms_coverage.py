@@ -146,7 +146,7 @@ def test_multi_step_form_is_filled_step_by_step(live, site, browser):
     assert _run(live, browser)["sent"] == 1
     f = dict(Handler.posts)["/submit"]
     assert f["your-name"] == "Ray" and f["your-email"] == "sales@constfix.co.uk"
-    assert f["company"] == "ConstFix Ltd" and "If you'd rather not hear from us" in f["message"]
+    assert f["company"] == "ConstFix Ltd" and "If you would rather not hear from us" in f["message"]
     assert json.loads(live.db.scalar("SELECT form_notes FROM firms WHERE id=?", (fid,)))["multi_step"]
 
 
