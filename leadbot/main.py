@@ -306,6 +306,20 @@ def job_portal_users(ctx):
     run(ctx)
 
 
+def job_ctlog(ctx):
+    """Agent 10 (idea #3): new letting / block-management websites from Certificate Transparency (crt.sh), one
+    keyword per run, handed to the finder in batches (source 'ctlog')."""
+    from .finder.ctlog import run
+    run(ctx)
+
+
+def job_rewatch(ctx):
+    """Agent 10 (idea #7): firms set aside 60+ days ago for a CAPTCHA or no contact form get one cheap look; a plain
+    form now -> back to the checker (and out of Ray's CAPTCHA queue). At most 300 a day."""
+    from .finder.rewatch import run
+    run(ctx)
+
+
 def job_member_lists(ctx):
     """Agent 5: short trade-body member lists (ARCO) -> finder, once per member."""
     from .finder.member_lists import run
@@ -406,6 +420,8 @@ def jobs(ctx=None) -> list[Job]:
         Job("registrations_networks", job_registrations_networks, every=timedelta(hours=12), lane="find"),
         Job("member_lists", job_member_lists, every=timedelta(hours=24), lane="find"),
         Job("portal_users", job_portal_users, every=timedelta(hours=4), lane="find"),
+        Job("ctlog", job_ctlog, every=timedelta(hours=6), lane="find"),
+        Job("rewatch", job_rewatch, every=timedelta(hours=2), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
@@ -424,7 +440,7 @@ PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chanc
              "checker.recheck", "outreach_mail.sender",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
-             "portal_hosts", "finder.portal_users", "finder.portal_sources")
+             "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch")
 
 
 def _preimport() -> None:

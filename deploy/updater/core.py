@@ -216,6 +216,8 @@ MODULES: dict[str, dict] = {
     # ack_dns only does DNS lookups for the sites we sent forms to.
     "tools.ack_audit": {"pos": set(), "flags": {"--days": _int(1, 14), "--imap": None}},
     "tools.ack_dns": {"pos": set(), "flags": {"--days": _int(1, 14), "--limit": _int(1, 300)}},
+    "finder.ctlog": {"pos": set(), "flags": {"--report": None}},        # agent 10: CT new-website feed (read-only)
+    "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")

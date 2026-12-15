@@ -45,3 +45,12 @@ def _dwell_switch(request, monkeypatch):
         from leadbot.forms import submit as _s
         monkeypatch.setattr(_s, "_dwell_target", lambda ctx: 0.0)
     yield
+
+
+# Agent 10, 16 Dec: the Certificate Transparency feed (leadbot.finder.ctlog) reads crt.sh. Tests never touch the
+# network: by default crt.sh "can't be reached"; tests that need answers patch ctlog._http_get themselves.
+@_pytest_replies.fixture(autouse=True)
+def _no_crtsh(monkeypatch):
+    from leadbot.finder import ctlog as _ct
+    monkeypatch.setattr(_ct, "_http_get", lambda ctx, url: (0, "", "no network in tests"))
+    yield
