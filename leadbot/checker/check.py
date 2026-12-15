@@ -7,7 +7,7 @@ import re
 import threading
 
 from ..db import norm_domain
-from . import apis, corpname, fixflags, legal, rules
+from . import apis, corpname, fixflags, legal, names, rules
 from .site import crawl, fact_pages, fetch_legal
 
 NOT_CORPORATE = "not confirmed corporate (PECR)"
@@ -208,9 +208,12 @@ def _check(ctx, firm, ev: dict) -> dict:
     except Reject as r:                 # not shown on the usual pages: the firm's legal pages (agent 13)
         corp = _legal_corporate(ctx, firm, site, str(r), ev)
     ev["corporate_evidence"] = corp.pop("evidence")
-    hit = rules.suppressed_name(db, corp.pop("ch_name", None))
+    ch_name = corp.pop("ch_name", None)
+    hit = rules.suppressed_name(db, ch_name)
     if hit:
         raise Reject(f"registered name matches suppressed '{hit}'")
+    new_name = _better_name(db, firm, site, ch_name, places, ev)     # IMP6: page-title names ('London EC2M')
+    name = new_name or firm["name"]
 
     # ---- still alive? (Ray 16 Dec 02:18: no dead or forgotten companies; checker/activity.py)
     act = activity.verdict(ctx, firm, site, corp.get("company_no"))
@@ -226,7 +229,7 @@ def _check(ctx, firm, ev: dict) -> dict:
         use_llm = False
         db.kv_set(f"fact_nollm:{firm['id']}", "used")
     # Ray (16 Dec): quotes switched off -> no quote search at all (no AI spend); the no-quote wording is used
-    fact = _fact(ctx, firm["name"], site, places, use_llm=use_llm) if rules.quotes_on(ctx) else None
+    fact = _fact(ctx, name, site, places, use_llm=use_llm) if rules.quotes_on(ctx) else None
     fact_fb = False
     if fact is None:
         if (firm["source"] or "") == "forms_used":
@@ -287,7 +290,33 @@ def _check(ctx, firm, ev: dict) -> dict:
         "fact_fallback": 1 if fact_fb else 0,
         "form_url": form_url, "form_notes": json.dumps(notes) if form_url else None, "channel": channel,
         "phones": json.dumps(sorted(site.phones)) if site.phones else None,
+        **({"name": new_name} if new_name else {}),
     }
+
+
+NAME_RECHECK = "name looks like a page title, no registered or site name to use (needs re-check)"
+
+
+def _better_name(db, firm, site, ch_name, places, ev) -> str | None:
+    """IMP6 (16 Dec): web-search firms carry a placeholder name from the page title, and live ones read 'London EC2M',
+    'Brentwood Brentwood', 'HOME', 'Managing agent'. That name goes into the subject line and the message. A junk
+    placeholder name is replaced by the Companies House name the corporate check just confirmed, else by the site's
+    own og:site_name; with neither the firm is rejected for a re-check, so nothing is sent under a page title.
+    Returns the new name, or None to keep the current one."""
+    if not fixflags.ON.get("junk_names") or (firm["source"] or "") not in names.PLACEHOLDER_SOURCES:
+        return None
+    why = names.junk_name(firm["name"], places)
+    if not why:
+        return None
+    pick = names.better_name(ch_name, site.site_name, places)
+    if not pick:
+        ev["junk_name"] = {"name": firm["name"], "why": why}
+        raise Reject(NAME_RECHECK)
+    new, src = pick
+    if src == "og:site_name" and rules.suppressed_name(db, new):
+        raise Reject(f"site name matches suppressed '{rules.suppressed_name(db, new)}'")
+    ev["renamed_from"] = {"name": firm["name"], "why": why, "to": new, "source": src}
+    return new
 
 
 def _portal(ctx, firm) -> None:

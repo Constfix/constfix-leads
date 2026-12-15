@@ -197,8 +197,17 @@ def reject_parked_verified(ctx, limit: int | None = None, apply: bool = True) ->
 
 
 def hourly(ctx) -> dict:
-    """job_recheck: CAPTCHA form leads off the form queue, and up to 30 bad facts re-picked."""
-    return {"captcha": requeue_captcha_forms(ctx), "refact": refact_bad_facts(ctx, limit=30)}
+    """job_recheck: CAPTCHA form leads off the form queue, up to 30 bad facts re-picked, and junk placeholder names
+    ('London EC2M') renamed or sent back to the checker (IMP6, checker/names.py)."""
+    out = {"captcha": requeue_captcha_forms(ctx), "refact": refact_bad_facts(ctx, limit=30)}
+    from . import fixflags, names
+    if fixflags.ON.get("junk_names"):
+        try:
+            nm = names.sweep(ctx)
+            out["names"] = {k: v for k, v in nm.items() if k != "firms"}
+        except Exception as e:      # noqa: BLE001 - a tidy-up, never stops the job
+            out["names"] = {"error": type(e).__name__}
+    return out
 
 
 def _print_refact(rf: dict) -> None:
@@ -234,6 +243,12 @@ def main(argv: list[str] | None = None, ctx=None) -> int:
     print(f"parked / for-sale websites among {pk['checked']} verified firms: {pk['parked']}")
     for name, why in pk["firms"]:
         print(f"  {name}: {why}")
+    from . import names
+    nm = names.sweep(ctx, apply=a.apply, limit=a.limit or 500)
+    print(f"page-title names: {nm['looked']} found, {nm['renamed']} renamed from Companies House, "
+          f"{nm['recheck']} back to the checker, {nm['kept']} already contacted (kept)")
+    for name, what in nm["firms"]:
+        print(f"  {name}: {what}")
     if not a.apply:
         print("read-only run: add --apply to make these changes")
     return 0

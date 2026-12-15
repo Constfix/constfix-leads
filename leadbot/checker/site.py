@@ -163,6 +163,7 @@ class Site:
     portals: dict = field(default_factory=dict)            # repair portal it links to / embeds -> url (agent 5)
     error: str | None = None
     legal_links: list[str] = field(default_factory=list)  # the home page's privacy / terms / complaints / cookie links
+    site_name: str = ""                                    # home page og:site_name, as written (IMP6: junk names)
 
     @property
     def text(self) -> str:
@@ -245,6 +246,8 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
             bits.append(m.get("content") or "")
         bits += [h.get_text(" ") for h in soup.find_all("h1")[:2]]
         site.strong = " ".join(" ".join(bits).split()).lower()
+        og = soup.find("meta", property="og:site_name") or soup.find("meta", attrs={"name": "application-name"})
+        site.site_name = " ".join(str((og.get("content") if og else "") or "").split())[:120]
     # repair-reporting portals the firm links to or embeds (Fixflo, Dwellant: leadbot/portal_hosts.py): a strong-lead
     # signal (agent 5, Ray 16 Dec 00:15). Only recorded here; the portal itself is never used for our message.
     from leadbot.portal_hosts import portal_of                              # no dependencies: no import cycle
