@@ -1,0 +1,92 @@
+== diag 20261216-0400-imp1-blocks2 at 2026-12-15T23:01:26Z (server time UTC) ==
+
+$ sql: SELECT m.id, substr(m.created_at,1,16) AS at, substr(f.name,1,35) AS firm, f.domain, f.form_url, m.status, m.proof_level, substr(COALESCE(m.blocked_reason,''),1,100) AS why, substr(COALESCE(m.proof_text,''),1,70) AS proof, m.full_shot_path FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND (f.firm_type LIKE 'managing agent (%' OR f.firm_type LIKE '%block%' OR lower(f.name) LIKE '%block%' OR lower(f.name) LIKE '%estate management%') ORDER BY m.id DESC LIMIT 40
+id	at	firm	domain	form_url	status	proof_level	why	proof	full_shot_path
+295	2026-12-15 21:43	CRESTGROVE LENNOX ESTATE MANAGEMENT	crestgrovelennox.co.uk	https://crestgrovelennox.co.uk/contact.html	failed	failed	no confirmation and the form is unchanged		/data/screenshots/forms/2026-12-15/1595-crestgrovelennox.co.uk-after.png
+283	2026-12-15 21:38	LORNIK PROPERTY SERVICES LTD	lornik.co.uk	https://www.lornik.co.uk/contact	failed	failed	error or validation message: 'Verification Please confirm you're human.'		/data/screenshots/forms/2026-12-15/2610-lornik.co.uk-after.png
+270	2026-12-15 21:32	GORDON LINDSAY ASSOCIATES LTD	gordonlindsayassociates.com	https://gordonlindsayassociates.com/	sent	server		Thank you for your enquiry. We will be in touch soon.	/data/screenshots/forms/2026-12-15/1965-gordonlindsayassociates.com-after.png
+257	2026-12-15 21:27	NEWMART MANAGEMENT LTD	newmartmanagement.com	https://www.newmartmanagement.com/contact-us/	sent	page		Thank you for contacting us. We will get back to you as soon as we can	/data/screenshots/forms/2026-12-15/2791-newmartmanagement.com-after.png
+223	2026-12-15 21:11	Howard Block Management	howardblockmanagement.co.uk	https://www.howardblockmanagement.co.uk/contactus	sent	page		Your request has been sent and will be processed shortly.	/data/screenshots/forms/2026-12-15/1139-howardblockmanagement.co.uk-after.png
+205	2026-12-15 19:57	A G RICHARDS LTD	agrichards.co.uk	https://agrichards.co.uk/contact/	failed	failed	error or validation message: 'This field is required.'; left empty: Email		/data/screenshots/forms/2026-12-15/2681-agrichards.co.uk-after.png
+169	2026-12-15 18:53	ARYZE MANAGEMENT LTD	aryzemanagement.com	https://aryzemanagement.com/contact	blocked	None	multi-step form: never reached a message box		None
+159	2026-12-15 18:47	APMD LTD	apmdltd.co.uk	https://www.apmdltd.co.uk/contact-us/	failed	failed	the site's server refused it (Contact Form 7, HTTP 403)		/data/screenshots/forms/2026-12-15/2377-apmdltd.co.uk-after.png
+156	2026-12-15 18:45	SEEASA LIMITED	seeasa.uk	https://seeasa.uk/property-management	failed	failed	the site said no: 'Sorry, your request could not be sent. Please email hello@se'		/data/screenshots/forms/2026-12-15/2254-seeasa.uk-after.png
+138	2026-12-15 16:59	HES Estate Management	heseml.co.uk	https://www.heseml.co.uk/general-enquiry.html	blocked	None	assist: not sent (start error: AssistError)		None
+134	2026-12-15 16:57	HES Estate Management	heseml.co.uk	https://www.heseml.co.uk/general-enquiry.html	blocked	None	assist: not sent (start error: AssistError)		None
+109	2026-12-15 15:59	OPUS BLOCK MANAGEMENT LTD	opusblockmanagement.co.uk	https://opusblockmanagement.co.uk/contact	sent	page			None
+93	2026-12-15 15:18	AXIOM ESTATE MANAGEMENT LIMITED	axiomestatemanagement.co.uk	https://axiomestatemanagement.co.uk/	sent	page			None
+88	2026-12-15 15:13	Let Solutions Limited	letsolutions.co.uk	https://letsolutions.co.uk/contact	sent	page			None
+81	2026-12-15 15:03	JSG BLOCK MANAGEMENT LTD	jsgblockmanagement.co.uk	https://www.jsgblockmanagement.co.uk/contact/	failed	None	no confirmation and the form is unchanged		None
+31	2026-12-15 14:36	Westbridge Block Management	westbridgeblockmanagement.co.uk	https://westbridgeblockmanagement.co.uk/contact?type=resident	sent	page			None
+24	2026-12-15 14:33	JSG BLOCK MANAGEMENT LTD	jsgblockmanagement.co.uk	https://www.jsgblockmanagement.co.uk/contact/	dry_run	None			None
+19	2026-12-15 14:31	Westbridge Block Management	westbridgeblockmanagement.co.uk	https://westbridgeblockmanagement.co.uk/contact?type=resident	dry_run	None			None
+(18 row(s))
+
+$ sql: SELECT key, label, blocks FROM ch_agents WHERE state='done' AND firm_id IS NULL AND blocks >= 5 ORDER BY blocks DESC LIMIT 60
+key	label	blocks
+urang property management	URANG PROPERTY MANAGEMENT LIMITED	261
+chaneys room	CHANEYS LIMITED ROOM	143
+neil douglas block management portland house	NEIL DOUGLAS BLOCK MANAGEMENT LIMITED PORTLAND HOUSE	121
+common ground estate property management chiltern house	COMMON GROUND ESTATE & PROPERTY MANAGEMENT LTD CHILTERN HOUSE	110
+axe block management thomas house	AXE BLOCK MANAGEMENT LTD THOMAS HOUSE	78
+gateway property management gateway house	GATEWAY PROPERTY MANAGEMENT GATEWAY HOUSE	60
+sterling estates management	STERLING ESTATES MANAGEMENT	43
+aspire block estate management wenta business centre	ASPIRE BLOCK AND ESTATE MANAGEMENT LIMITED THE WENTA BUSINESS CENTRE	43
+michael laurie magar	MICHAEL LAURIE MAGAR LIMITED	42
+haus block management	HAUS BLOCK MANAGEMENT	40
+sears morgan property management suite a5 kebbell house	SEARS MORGAN PROPERTY MANAGEMENT LTD SUITE A5 KEBBELL HOUSE	40
+lornham	LORNHAM LTD	34
+jfm block estate management middlesex house	JFM BLOCK & ESTATE MANAGEMENT MIDDLESEX HOUSE	33
+safe property management office	SAFE PROPERTY MANAGEMENT OFFICE	32
+eastons rentals	EASTONS (RENTALS) LTD	29
+managed partnerships unit	MANAGED PARTNERSHIPS UNIT	28
+dexters block management	DEXTERS BLOCK MANAGEMENT	27
+jfm block estate management	JFM BLOCK AND ESTATE MANAGEMENT	25
+bishop sewell	BISHOP & SEWELL LLP	25
+westbury residential	WESTBURY RESIDENTIAL LIMITED	24
+browne	BROWNE & CO	22
+andrew purnell rear office	ANDREW PURNELL & CO REAR OFFICE	22
+flat	FLAT	21
+banner property services unit	BANNER PROPERTY SERVICES UNIT	21
+space lettings	SPACE LETTINGS	19
+parkfords management imperial house	PARKFORDS MANAGEMENT LTD IMPERIAL HOUSE	18
+streets	STREETS	18
+broughton	BROUGHTON AND CO LTD	18
+sem	SEM	18
+lfg property management	LFG PROPERTY MANAGEMENT	17
+bawtrys estate management suite	BAWTRYS ESTATE MANAGEMENT SUITE	17
+broadoak management	BROADOAK MANAGEMENT LTD	16
+dickinsons	DICKINSONS	15
+ekor block management	EKOR GROUP BLOCK MANAGEMENT	15
+fullers commerce	FULLERS COMMERCE	14
+stock page stock	STOCK PAGE STOCK	14
+common ground chiltern house	COMMON GROUND CHILTERN HOUSE	14
+bunn	BUNN & CO	14
+alfred property management	ALFRED PROPERTY MANAGEMENT	13
+alliance managing agents	ALLIANCE MANAGING AGENTS	13
+tant building management highstone house	TANT BUILDING MANAGEMENT LTD HIGHSTONE HOUSE	13
+c o baxter lambert	C/O BAXTER LAMBERT	13
+rendall rittner	RENDALL AND RITTNER LIMITED	13
+prior estates	PRIOR ESTATES LTD	12
+uniq block management harlow enterprise hub	UNIQ BLOCK MANAGEMENT LTD HARLOW ENTERPRISE HUB	12
+cs block management kings court	CS BLOCK MANAGEMENT LTD KINGS COURT	12
+c o udl estate management	C/O UDL ESTATE MANAGEMENT	12
+psp associates	PSP ASSOCIATES LIMITED	11
+white sons reeve house	WHITE & SONS REEVE HOUSE	11
+pod services first floor	POD GROUP SERVICES LIMITED FIRST FLOOR	11
+managed partnerships childerditch hall drive	MANAGED PARTNERSHIPS LTD CHILDERDITCH HALL DRIVE	10
+mandeville estates	MANDEVILLE ESTATES	10
+parker cavendish	PARKER CAVENDISH	10
+reed woods	REED AND WOODS	10
+pembroke property management foundation house	PEMBROKE PROPERTY MANAGEMENT FOUNDATION HOUSE	10
+c o	C/O	9
+stephen j woodward	STEPHEN J WOODWARD LTD	9
+c o marshalls property services	C/O MARSHALLS PROPERTY SERVICES	9
+boydell	BOYDELL & CO	9
+expertax	EXPERTAX LIMITED	9
+(60 row(s))
+
+$ sql: SELECT type, COUNT(*) AS n FROM events WHERE source='ch_agents' OR type LIKE 'agent%' GROUP BY type
+type	n
+agents_run	1
+(1 row(s))
