@@ -398,6 +398,7 @@ def sent(m):
     return fid, cid, FakeSMTP.sent[0]["Message-ID"], FakeSMTP.sent[0]["Subject"]
 
 
+@pytest.mark.replies_on
 def test_no_thanks_puts_domain_on_dnc_and_sends_exactly_one_apology(m, sent):   # launch test (i)
     from leadbot.outreach_mail import poll_replies
     fid, _, mid, subj = sent
@@ -431,6 +432,7 @@ def test_complaint_dnc_alert_and_mailbox_stopped(m, sent):
     assert m.db.scalar("SELECT COUNT(*) FROM ray_queue WHERE kind='complaint'") == 1
 
 
+@pytest.mark.replies_on
 def test_interested_reply_alerts_with_buttons_and_saves_gmail_draft(m, sent):
     from leadbot.outreach_mail import poll_replies, send_draft_reply
     fid, _, mid, subj = sent
@@ -452,6 +454,7 @@ def test_interested_reply_alerts_with_buttons_and_saves_gmail_draft(m, sent):
     assert send_draft_reply(m, rid) is False                 # only once
 
 
+@pytest.mark.replies_on
 def test_job_request_uses_template_d_without_promises(m, sent):
     from leadbot.outreach_mail import poll_replies
     fid, _, mid, subj = sent

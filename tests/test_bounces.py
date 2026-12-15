@@ -640,6 +640,7 @@ def test_scan_hook_for_ray_sync_is_idempotent_and_leaves_bot_notices(m):
     assert B.scan(m, parse(raw("From: a@b.co.uk\nSubject: hello\n\nhi"))) is None
 
 
+@pytest.mark.replies_on
 def test_subject_only_lookalike_is_handled_as_a_reply(m, sent):
     fid, cid, mid, subj = sent
     FakeIMAP.add(SALES, inbound("Sarah Jones <sarah@acmeblocks.co.uk>", "Undeliverable: we can't add you yet",

@@ -15,3 +15,21 @@ def ctx(tmp_path, monkeypatch):
     from leadbot.importer import import_seed
     import_seed(c.db, c.settings.seed_dir)
     return c
+
+
+# Ray, 15 Dec 17:28: the bot never replies to leads (leadbot.outreach_mail.replies.REPLIES_TO_LEADS = False).
+# Older tests that exercise the (now switched-off) reply/apology/follow-up code are marked replies_on, which turns
+# the switch back on for that test only, so that code stays covered.
+import pytest as _pytest_replies
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "replies_on: run with REPLIES_TO_LEADS=True (switched-off reply code)")
+
+
+@_pytest_replies.fixture(autouse=True)
+def _replies_switch(request, monkeypatch):
+    if request.node.get_closest_marker("replies_on"):
+        from leadbot.outreach_mail import replies as _r
+        monkeypatch.setattr(_r, "REPLIES_TO_LEADS", True)
+    yield

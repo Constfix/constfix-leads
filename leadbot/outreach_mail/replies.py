@@ -696,7 +696,8 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
     except Exception as e:          # never block reply handling
         ctx.db.log_event("warm_on_reply_error", firm_id, data={"error": type(e).__name__})
     tpl = pick_template(cat, clean)
-    draft = _make_draft(ctx, firm_id, from_addr, subject, rfc_id, refs, first, tpl) if firm_id else None
+    draft = _make_draft(ctx, firm_id, from_addr, subject, rfc_id, refs, first, tpl) \
+        if firm_id and REPLIES_TO_LEADS else None
     if draft:
         out["drafts"] += 1
     if firm_id:
@@ -778,8 +779,17 @@ def _last_touch_was_form(ctx, firm_id, firm) -> bool:
     return bool(h and h["channel"] == "form")
 
 
+# Ray, 15 Dec 17:28: "bot should never reply to our leads i have a ai for this soo remove from system".
+# The bot still READS replies (cross-offs, do-not-contact, stats, alerts) but never writes, drafts or sends anything
+# back to a lead: no apology emails, no reply drafts in sales@ Drafts, no 'Send draft' button, no warm follow-ups.
+REPLIES_TO_LEADS = False
+
+
 # ------------------------------------------------------------------ apology (template F), exactly one per firm
 def _send_pending_apologies(ctx) -> None:
+    if not REPLIES_TO_LEADS:              # never reply to leads; the stop is already applied (do-not-contact)
+        ctx.db.execute("UPDATE replies SET handled=1 WHERE category='stop' AND handled=0")
+        return
     for r in ctx.db.all("SELECT * FROM replies WHERE category='stop' AND handled=0 ORDER BY id"):
         mb = next((m for m in all_mailboxes(ctx) if m.address == r["mailbox"]), None)
         extra = json.loads(ctx.db.kv_get(f"apology_ctx:{r['id']}") or "{}")
@@ -858,7 +868,10 @@ def _already_replied(sales, their_id: str) -> bool:
 
 
 def send_draft_reply(ctx, reply_id: int) -> bool:
-    """Ray tapped 'Send draft': send the saved draft from sales@ in the same thread. Fails closed."""
+    """Ray tapped 'Send draft': send the saved draft from sales@ in the same thread. Fails closed.
+    Switched off (REPLIES_TO_LEADS): the bot never replies to leads."""
+    if not REPLIES_TO_LEADS:
+        return False
     r = ctx.db.one("SELECT * FROM replies WHERE id=?", (reply_id,))
     sales = ctx.settings.sales_mailbox
     if ctx.paused or not r or r["handled"] or not r["draft_ref"] or not sales:

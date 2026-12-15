@@ -448,7 +448,7 @@ def _next_action(i: dict) -> str:
         names = ", ".join(p["name"] for p in i["portals"]) or "their supplier form/PQQ"
         return f"complete {names}" + (" and answer them" if i["waiting_on"] == "us" else "")
     if i["waiting_on"] == "us":
-        return "answer them (draft in sales@ Drafts)" if i["last_category"] not in ("other", "question") else "answer them"
+        return "answer them"
     return "wait; a follow-up draft is offered after 5 working days"
 
 
@@ -585,7 +585,8 @@ def run(ctx) -> dict:
         elif lead["waiting_on"] == "them" and (lead.get("waiting_days") or 0) >= NUDGE_THEM_DAYS:
             key = f"warm_offer:{fid}"
             last = db.kv_get(key)
-            if (not last or (lead["last_out"] and last < lead["last_out"])) and \
+            from .outreach_mail.replies import REPLIES_TO_LEADS
+            if REPLIES_TO_LEADS and (not last or (lead["last_out"] and last < lead["last_out"])) and \
                     not db.kv_get(f"warm_skip:{fid}:{lead['last_out']}"):
                 db.kv_set(key, utc_str(now))
                 ctx.notifier.send(
@@ -653,6 +654,9 @@ def _first_name(ctx, email: str | None) -> str | None:
 def make_followup_draft(ctx, firm_id: int) -> tuple[int | None, str]:
     """Ray tapped 'Make follow-up draft': save a polite follow-up in sales@ Drafts (the existing draft mechanism),
     in the same thread. Never sends. Returns (message id or None, text for Ray)."""
+    from .outreach_mail.replies import REPLIES_TO_LEADS
+    if not REPLIES_TO_LEADS:
+        return None, "The bot doesn't write replies or follow-ups to leads any more (your own AI handles replies)."
     db = ctx.db
     if getattr(ctx, "paused", False):
         return None, "The bot is paused; no draft made."

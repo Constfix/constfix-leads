@@ -313,6 +313,7 @@ def test_prospects_wait_for_ok_and_go_once(live, monkeypatch):
 
 
 # ---------------------------------------------------------------- 7. one apology per 'stop', even across a restart
+@pytest.mark.replies_on
 def test_apology_goes_once(live, monkeypatch):
     ctx, _ = live
     import leadbot.outreach_mail.replies as R
@@ -584,6 +585,7 @@ def test_directory_firm_with_dissolved_company_is_never_verified(live, monkeypat
 
 
 # ---------------------------------------------------------------- warm leads: nothing is sent without Ray's tap
+@pytest.mark.replies_on
 def test_warm_leads_never_send_by_themselves(live):
     from leadbot import warm
     from leadbot.outreach_mail.common import utc_str

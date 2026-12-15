@@ -90,6 +90,7 @@ def test_bank_holidays_are_not_working_time():
 
 
 # ------------------------------------------------------------------ the main path
+@pytest.mark.replies_on
 def test_reply_to_followup_to_onboarding_to_approved(wctx):
     ctx = wctx
     fid = firm(ctx)
@@ -190,6 +191,7 @@ def test_automatic_mail_is_not_a_warm_lead(wctx):
     assert warm.run(ctx)["nudged_us"] == 0 and not texts(ctx)
 
 
+@pytest.mark.replies_on
 def test_lost_and_never_drafted_for_do_not_contact(wctx):
     ctx = wctx
     a = firm(ctx)
@@ -209,6 +211,7 @@ def test_lost_and_never_drafted_for_do_not_contact(wctx):
     assert warm.stage_of(ctx, c)["stage"] == "lost"
 
 
+@pytest.mark.replies_on
 def test_quiet_after_followup_becomes_lost(wctx):
     ctx = wctx
     fid = firm(ctx)
@@ -290,6 +293,7 @@ def test_followup_wordings_pass_checker():
     assert onb.startswith("Hello,") and "supplier set-up" in onb
 
 
+@pytest.mark.replies_on
 def test_run_never_emails_anyone(wctx, monkeypatch):
     import smtplib
     monkeypatch.setattr(smtplib, "SMTP", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no SMTP")))
@@ -304,6 +308,7 @@ def test_run_never_emails_anyone(wctx, monkeypatch):
     assert ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE kind='warm_followup'") == 0   # nothing until Ray taps
 
 
+@pytest.mark.replies_on
 def test_live_followup_goes_to_gmail_drafts_only(wctx, monkeypatch):
     from leadbot.config import Mailbox
     ctx = wctx
