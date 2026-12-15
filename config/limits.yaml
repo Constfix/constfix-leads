@@ -66,6 +66,8 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
   weekly_increase: 0
   hard_cap_per_day: 550
   min_seconds_between: 45          # +0-40% jitter and ~25 s per form; 500 a day is ~1 every 3 min round the clock
+  workers: 2                       # forms lanes side by side, one Chromium each; every worker keeps the 45 s gap
+                                   # itself, firms are claimed so none is done twice, one shared daily cap. 1 = off
   window:                          # forms only (email keeps send_window). Ray (15 Dec 17:40): "sending forms 24 7"
     days: [0, 1, 2, 3, 4, 5, 6]
     start: "00:00"

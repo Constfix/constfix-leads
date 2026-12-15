@@ -9,6 +9,7 @@ Per clock hour (UK time), for the forms lane:
   - time inside the send window spent pacing (the locked gap between forms), loading + filling forms, or idle
     (no forms run going: nothing to pick, cap reached, paused)
   - forms runs and how many ran out of firms before their batch was done
+  - per forms worker (forms.workers, one browser each): runs, forms, firms tried, pacing / filling / idle
   - a one-line verdict: the main thing holding the rate back
 and for the checker: firms checked per minute and what they became (form-ready / email / rejected, top reasons).
 Also the form candidates available right now (new firms, rotation due, already tried today).
@@ -33,7 +34,7 @@ FULL_RATE = 30                       # forms/hour the design allows (80 s gap + 
 
 # ------------------------------------------------------------------ reasons
 SKIP_ORDER = ("CAPTCHA", "gate refusal", "fields we can't fill", "no usable form", "transient", "gave up",
-              "stopped (pause / window closed)", "other")
+              "stopped (pause / window closed / cap)", "other")
 
 
 def norm_reason(r: str | None) -> str:
@@ -56,8 +57,8 @@ def skip_category(reason: str | None, data: dict | None = None) -> str:
         return "gate refusal"
     if r.startswith("gave up"):
         return "gave up"
-    if "stopped while pacing" in r or "window closed" in r or r.startswith("paused"):
-        return "stopped (pause / window closed)"
+    if "stopped while pacing" in r or "window closed" in r or r.startswith("paused") or "cap reached" in r:
+        return "stopped (pause / window closed / cap)"
     if re.search(r"retry another day|second time|site not loading|timeout|timed out|net::|connect|5\d\d|"
                  r"result unknown|browser", r):
         return "transient"
@@ -105,6 +106,21 @@ def window_seconds(start_uk: datetime, end_uk: datetime, days, w_start: int, w_e
 
 # ------------------------------------------------------------------ result shapes
 @dataclass
+class WorkerHour:
+    """One forms worker's share of an hour (from its forms_run events)."""
+    runs: int = 0
+    real: int = 0                        # sent + unconfirmed + failed after the click + dry-run fills
+    attempted: float = 0.0
+    busy_secs: float = 0.0
+    pacing_secs: float = 0.0
+    claimed_elsewhere: int = 0           # firms another worker had already taken
+
+    @property
+    def working_secs(self) -> float:
+        return max(0.0, self.busy_secs - self.pacing_secs)
+
+
+@dataclass
 class FormsHour:
     start: datetime                       # UK, on the hour
     end: datetime                         # UK, next hour or 'now' for the current one
@@ -125,6 +141,9 @@ class FormsHour:
     capped_secs: float = 0.0             # window time after today's forms cap was reached
     tried_new: int = 0                   # firms tried that had never had a form from us before that day
     tried_rotation: int = 0              # firms tried again on the 2-week rotation
+    n_workers: int = 1                   # forms workers (browsers) side by side in this hour
+    capacity_secs: float = 0.0           # window time x workers: what the lane could have used
+    workers: dict = field(default_factory=dict)    # worker index -> WorkerHour
 
     @property
     def real(self) -> int:
@@ -139,8 +158,12 @@ class FormsHour:
         return max(0.0, self.busy_secs - self.pacing_secs)
 
     @property
+    def cap_secs(self) -> float:
+        return self.capacity_secs or self.window_secs
+
+    @property
     def idle_secs(self) -> float:
-        return max(0.0, self.window_secs - self.busy_secs)
+        return max(0.0, self.cap_secs - self.busy_secs)
 
     @property
     def per_hour(self) -> float:
@@ -179,7 +202,7 @@ def forms_verdict(h) -> str:
         return "running at full speed"
     if h.capped_secs >= 0.5 * h.window_secs:
         return "daily forms cap reached (nothing more allowed today)"
-    idle = h.idle_secs / h.window_secs
+    idle = h.idle_secs / h.cap_secs
     if idle >= 0.4 or (h.runs and h.ran_out / h.runs >= 0.5 and idle >= 0.2):
         why = f"lane idle {idle:.0%} of the window"
         if h.ran_out:
@@ -278,11 +301,14 @@ def analyse(db, limits=None, now: datetime | None = None, hours: int = 3, settin
                 h.gate[norm_reason(reason)] += 1
 
     # ---- runs: time split across the hours they overlap
+    new_style = False                    # runs that say which worker ran them (forms.workers, 15 Dec)
     for r in db.all("SELECT ts, data FROM events WHERE type='forms_run' AND ts >= ? AND ts < ?", (lo, hi)):
         end = _parse(r["ts"])
         if end is None:
             continue
         d = _data(r)
+        new_style |= "worker" in d
+        w = int(d.get("worker") or 0)
         secs = float(d.get("secs") or 0.0)
         pacing = min(float(d.get("pacing_secs") or 0.0), secs)
         attempted = float(d.get("attempted") or 0)
@@ -294,6 +320,10 @@ def analyse(db, limits=None, now: datetime | None = None, hours: int = 3, settin
         if i_end is not None:
             fh[i_end].runs += 1
             fh[i_end].ran_out += int(out)
+            wh = fh[i_end].workers.setdefault(w, WorkerHour())
+            wh.runs += 1
+            wh.real += real
+            wh.claimed_elsewhere += int(d.get("claimed_elsewhere") or 0)
         for i, (bs, be) in enumerate(buckets):
             bend = bs + timedelta(hours=1)
             ov = (min(e_uk, bend) - max(s_uk, bs)).total_seconds()
@@ -303,6 +333,19 @@ def analyse(db, limits=None, now: datetime | None = None, hours: int = 3, settin
             fh[i].busy_secs += secs * f
             fh[i].pacing_secs += pacing * f
             fh[i].attempted += attempted * f
+            wh = fh[i].workers.setdefault(w, WorkerHour())
+            wh.busy_secs += secs * f
+            wh.pacing_secs += pacing * f
+            wh.attempted += attempted * f
+    cfg_workers = 1
+    if limits is not None:
+        try:
+            cfg_workers = max(1, min(4, int(limits.get("forms", "workers", default=1) or 1)))
+        except (TypeError, ValueError):
+            cfg_workers = 1
+    for h in fh:          # old events (one lane, no 'worker' field) count as one worker
+        h.n_workers = max(len(h.workers), cfg_workers if new_style else 1, 1)
+        h.capacity_secs = h.window_secs * h.n_workers
 
     # ---- checker
     for r in db.all("SELECT checked_at, status, channel, reject_reason FROM firms "
@@ -328,8 +371,14 @@ def analyse(db, limits=None, now: datetime | None = None, hours: int = 3, settin
     total = FormsHour(buckets[0][0], now)
     for h in fh:
         for k in ("window_secs", "sent", "unconfirmed", "failed", "dry_run", "errors", "runs", "ran_out",
-                  "attempted", "busy_secs", "pacing_secs", "capped_secs", "tried_new", "tried_rotation"):
+                  "attempted", "busy_secs", "pacing_secs", "capped_secs", "tried_new", "tried_rotation",
+                  "capacity_secs"):
             setattr(total, k, getattr(total, k) + getattr(h, k))
+        total.n_workers = max(total.n_workers, h.n_workers)
+        for w, wh in h.workers.items():
+            tw = total.workers.setdefault(w, WorkerHour())
+            for k in ("runs", "real", "attempted", "busy_secs", "pacing_secs", "claimed_elsewhere"):
+                setattr(tw, k, getattr(tw, k) + getattr(wh, k))
         total.skips.update(h.skips)
         total.gate.update(h.gate)
         total.reasons.update(h.reasons)
@@ -342,6 +391,7 @@ def analyse(db, limits=None, now: datetime | None = None, hours: int = 3, settin
             h.capped_secs = window_seconds(a, h.end, days, w_start, w_end) if a < h.end else 0.0
         total.capped_secs = sum(h.capped_secs for h in fh)
     state["cap_reached_at"] = capped
+    state["workers"] = cfg_workers
     return {"now": now, "hours": hours, "forms": fh, "checker": ch, "total": total, "lane": state}
 
 
@@ -456,6 +506,21 @@ def _skips_short(c: Counter) -> str:
                                                                                  if kv[0] in SKIP_ORDER else 99)))
 
 
+def _worker_lines(h, window: float, indent: str) -> list[str]:
+    """'worker 1: 3 runs, 12 forms (17/h), tried 20 · pacing 40%, loading+filling 35%, idle 25%' per worker."""
+    out = []
+    for w in range(max(h.n_workers, max(h.workers, default=-1) + 1)):
+        wh = h.workers.get(w, WorkerHour())
+        idle = max(0.0, window - wh.busy_secs)
+        out.append(f"{indent}worker {w + 1}: {wh.runs} runs, {wh.real} forms"
+                   + (f" ({wh.real * 3600 / window:.0f}/h)" if window >= 60 else "")
+                   + f", tried {wh.attempted:.0f}"
+                   + (f", {wh.claimed_elsewhere} already taken by the other worker" if wh.claimed_elsewhere else "")
+                   + f" · pacing {_pct(wh.pacing_secs, window)}, loading+filling {_pct(wh.working_secs, window)}, "
+                     f"idle {_pct(idle, window)}")
+    return out
+
+
 def render(res: dict) -> str:
     now, out = res["now"], []
     out.append(f"FORMS RATE · last {res['hours']} h to {now:%a %d %b %H:%M} UK · read-only")
@@ -473,12 +538,19 @@ def render(res: dict) -> str:
         out.append(line)
         if h.window_secs >= 60:
             out.append(f"               runs {h.runs}" + (f" ({h.ran_out} ran out of firms)" if h.ran_out else "")
-                       + f" · window time: pacing {_pct(h.pacing_secs, h.window_secs)}, loading+filling "
-                       f"{_pct(h.working_secs, h.window_secs)}, idle {_pct(h.idle_secs, h.window_secs)}"
+                       + (f" · {h.n_workers} workers" if h.n_workers > 1 else "")
+                       + f" · window time: pacing {_pct(h.pacing_secs, h.cap_secs)}, loading+filling "
+                       f"{_pct(h.working_secs, h.cap_secs)}, idle {_pct(h.idle_secs, h.cap_secs)}"
                        + (f" · {h.working_secs / attempted:.0f} s per form" if attempted else "")
                        + f" · {h.per_hour:.0f}/h")
+            if h.n_workers > 1 or any(w for w in h.workers):
+                out.extend(_worker_lines(h, h.window_secs, "               "))
         out.append(f"               -> {h.verdict()}")
     t = res["total"]
+    if t.n_workers > 1 or any(w for w in t.workers):
+        out.append("")
+        out.append(f"Per worker (whole period, {res['lane'].get('workers', 1)} configured):")
+        out.extend(_worker_lines(t, t.window_secs, "  "))
     out.append("")
     if t.skips:
         out.append("Skip reasons (whole period):")

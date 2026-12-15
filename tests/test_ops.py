@@ -175,7 +175,7 @@ class _R:
 def _fresh_lanes(ctx, minutes=2):
     from leadbot.main import jobs
     t = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
-    for j in jobs():
+    for j in jobs(ctx):                                  # incl. the extra forms workers' jobs (forms.workers)
         ctx.db.kv_set(f"job_last:{j.name}", t)
 
 

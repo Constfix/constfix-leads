@@ -108,11 +108,46 @@ def _jitter(ctx, gap: float) -> float:
     return 0.4
 
 
-def _pace(ctx, sleep) -> bool:
-    """Wait until min_seconds_between (+ jitter) has passed since the last real submission.
+def forms_workers(ctx) -> int:
+    """How many forms workers (browsers) run side by side: forms.workers in config/limits.yaml (1-4, default 1)."""
+    try:
+        return max(1, min(4, int(ctx.limits.get("forms", "workers", default=1) or 1)))
+    except (TypeError, ValueError):
+        return 1
+
+
+def pace_key(worker: int = 0) -> str:
+    """Each worker keeps its own min_seconds_between gap since ITS last submission (worker 0: the original key)."""
+    return "forms_last_submit_ts" if not worker else f"forms_last_submit_ts:w{int(worker)}"
+
+
+def claim_firm(ctx, fid: int) -> bool:
+    """Atomically mark 'this firm is tried today' (the per-day attempt key). True for exactly one worker per firm per
+    day: a second worker - or a second run - that reaches the same firm gets False and must leave it alone."""
+    cur = ctx.db.execute("INSERT INTO kv(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value "
+                         "WHERE kv.value IS NOT excluded.value",
+                         (f"{_attempt_key(ctx)}{fid}", ctx.now().date().isoformat()))
+    return cur.rowcount > 0
+
+
+def _reserve_send(ctx, mid: int) -> bool:
+    """Right before the click: 'sending' + sent_at in ONE statement that only succeeds while today's real forms
+    (sent / failed after a click / sending, the same count as done_today) are under today's cap. With several
+    workers this is what keeps the daily cap exact; SQLite runs writes one at a time."""
+    day = ctx.now().astimezone(timezone.utc).date()
+    lo, hi = f"{day.isoformat()} 00:00:00", f"{(day + timedelta(days=1)).isoformat()} 00:00:00"
+    cur = ctx.db.execute(
+        "UPDATE messages SET status='sending', sent_at=? WHERE id=? AND "
+        "(SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') "
+        " AND sent_at >= ? AND sent_at < ?) < ?", (_utc(ctx), mid, lo, hi, forms_cap_today(ctx)))
+    return cur.rowcount > 0
+
+
+def _pace(ctx, sleep, worker: int = 0) -> bool:
+    """Wait until min_seconds_between (+ jitter) has passed since this worker's last real submission.
     Sleeps in short steps so /pause takes effect within a minute. False if paused or the window closed."""
     gap = float(ctx.limits.get("forms", "min_seconds_between", default=150))
-    last = float(ctx.db.kv_get("forms_last_submit_ts") or 0)
+    last = float(ctx.db.kv_get(pace_key(worker)) or 0)
     wait = last + gap * (1 + random.uniform(0, _jitter(ctx, gap))) - time.time()
     while wait > 0:
         step = min(wait, 10.0)
@@ -615,7 +650,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
             return status, detail, True
 
 
-def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> str:
+def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, worker: int = 0) -> str:
     """One firm, start to finish. Hard time limits (watchdog) around everything except pacing. Never raises."""
     fid = firm["id"]
     t0 = time.monotonic()
@@ -752,7 +787,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
                 return "dry_run"
 
         t_filled = time.monotonic()
-        if not _pace(ctx, sleep):
+        if not _pace(ctx, sleep, worker):
             ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
                            ("stopped while pacing", mid))
             return _skip(ctx, firm, "stopped while pacing (paused or window closed)", channel=None)
@@ -763,8 +798,12 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
                 _note_blockers(ctx, fid, ["captcha"], stats)
                 return _skip_captcha(ctx, firm, notes, late, mid, "before submit")
             # written down BEFORE the click: if the bot dies between the click and the result, the next run
-            # finds this 'sending' row and counts it as contacted instead of sending the form again
-            ctx.db.execute("UPDATE messages SET status='sending', sent_at=? WHERE id=?", (_utc(ctx), mid))
+            # finds this 'sending' row and counts it as contacted instead of sending the form again. Only while
+            # today's cap has room (another worker may have filled it since this run started): else no click.
+            if not _reserve_send(ctx, mid):
+                ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
+                               ("daily forms cap reached", mid))
+                return _skip(ctx, firm, "daily forms cap reached (stopped before the click)", channel=None)
             fields = [st["i"] for st in plan if st["act"] == "fill" and st["frame"] == form["frame"]]
             state.update(phone=ident.get("form_phone", ""), allow_tick=allow,
                          nudge_fields=[st["i"] for st in plan if st["act"] in ("fill", "select")
@@ -774,7 +813,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
             main_s, extra_s = P.wait_s(SUBMIT_BUDGET_S)
             status, detail, submitted = _submit(page, form, wait_s=main_s, state=state, fields=fields, extra_s=extra_s)
             if submitted:
-                ctx.db.kv_set("forms_last_submit_ts", str(time.time()))
+                ctx.db.kv_set(pace_key(worker), str(time.time()))
             # record the outcome first: nothing after this point may cause a retry (no double sends)
             sent_like = status in ("sent", UNCONFIRMED)
             note = None if status == "sent" else f"{UNCONFIRMED}: {detail}" if status == UNCONFIRMED else detail
@@ -832,7 +871,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
                 ctx.db.execute("UPDATE messages SET status='sent', sent_at=COALESCE(sent_at, ?), blocked_reason=?, "
                                "proof_level='unconfirmed' WHERE id=? AND status IN ('drafted','sending')",
                                (_utc(ctx), f"{UNCONFIRMED}: result unknown ({reason})"[:300], mid))
-            ctx.db.kv_set("forms_last_submit_ts", str(time.time()))
+            ctx.db.kv_set(pace_key(worker), str(time.time()))
             ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=?", (fid,))
             ctx.db.log_event("form_sent_unconfirmed", fid, "forms", {"message_id": mid, "detail": f"result unknown: {reason}"})
             return UNCONFIRMED
@@ -935,10 +974,13 @@ def _alive(browser) -> bool:
         return False
 
 
-def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict:
-    """Weekdays inside the send window, within today's forms cap: new firms first, then the 2-week rotation.
+def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker: int = 0) -> dict:
+    """Inside the forms window, within today's forms cap: new firms first, then the 2-week rotation.
     Own Chromium (relaunched after a crash or watchdog kill, and every browser.RECYCLE_EVERY forms) unless
-    `browser` is given (tests). Logs a 'forms_run' event with timings so the report can show forms per hour."""
+    `browser` is given (tests). Logs a 'forms_run' event with timings so the report can show forms per hour.
+    Several workers (forms.workers, one lane thread each) may run this at once: each firm is claimed atomically
+    before it is touched (claim_firm), each worker paces itself (pace_key), and the cap is re-checked atomically
+    right before every click (_reserve_send) - so no firm is ever done twice and the daily cap is never passed."""
     counts: dict = dict.fromkeys(COUNT_KEYS, 0)
     recover_unfinished(ctx)
     why = _not_now(ctx)
@@ -974,9 +1016,12 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict
                 ctx.db.log_event("forms_browser_error", source="forms", data={"error": f"{type(e).__name__}: {str(e)[:200]}"})
                 counts["note"] = f"browser would not start ({type(e).__name__})"
                 break
+            if not claim_firm(ctx, firm["id"]):       # another worker (or run) has it today: leave it alone
+                stats["claimed_elsewhere"] = stats.get("claimed_elsewhere", 0) + 1
+                continue
             t, p0 = time.monotonic(), paced[0]
             stats["attempted"] += 1
-            out = _process(ctx, sess, br, firm, _sleep, stats)
+            out = _process(ctx, sess, br, firm, _sleep, stats, worker=worker)
             form_secs.append(time.monotonic() - t - (paced[0] - p0))
             counts[out] += 1
             done += out in ("sent", UNCONFIRMED, "failed", "dry_run")
@@ -992,6 +1037,7 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict
             "secs": round(wall, 1), "pacing_secs": round(paced[0], 1),
             "avg_form_secs": round(sum(form_secs) / len(form_secs), 1) if form_secs else 0.0,
             "max_form_secs": round(max(form_secs), 1) if form_secs else 0.0,
-            "per_hour": round(real * 3600 / wall, 1) if wall > 0 else 0.0, "browser_launches": launches}
+            "per_hour": round(real * 3600 / wall, 1) if wall > 0 else 0.0, "browser_launches": launches,
+            "worker": worker, "claimed_elsewhere": stats.get("claimed_elsewhere", 0)}
     ctx.db.log_event("forms_run", source="forms", data=data)
     return counts
