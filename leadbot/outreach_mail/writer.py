@@ -262,7 +262,7 @@ def _smooth(ctx, sentence: str) -> str:
     try:
         d = llm.json("You tidy one sentence for a short UK business email. Keep every fact, number and name exactly; "
                      "add nothing; plain UK English; no exclamation marks; at most 30 words. Return {\"sentence\": ...}.",
-                     sentence, max_tokens=120, purpose="smooth_fact")
+                     sentence, max_tokens=200, purpose="smooth_fact")
         new = str(d.get("sentence", "")).strip()
     except Exception:
         return sentence

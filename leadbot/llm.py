@@ -25,12 +25,18 @@ class LLM:
         self.db = db
         self.client = client or httpx.Client(timeout=60.0)
         self.last_stop = None
+        self.last_prefilled = False
+        self.prefill_ok = True        # Anthropic assistant prefill '{' (switched off by itself if the API refuses it)
 
     @property
     def available(self) -> bool:
         return bool(self.provider and self.key and self.model)
 
-    def complete(self, system: str, user: str, max_tokens: int = 600, purpose: str = "") -> str:
+    def complete(self, system: str, user: str, max_tokens: int = 600, purpose: str = "",
+                 prefill: str | None = None) -> str:
+        """The model's answer. prefill (Anthropic only): the assistant turn starts with this text (e.g. '{'), and the
+        returned text does NOT include it. If the API refuses a prefilled turn (HTTP 400), it's retried once without
+        and prefill is switched off for this client."""
         if not self.available:
             raise LLMError("LLM not configured (LLM_PROVIDER, LLM_KEY, LLM_MODEL)")
         if self.monthly_cap_usd is not None and self.db is not None:
@@ -39,15 +45,21 @@ class LLM:
             spent = self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE provider='llm' AND ts>=?", (month,), 0.0)
             if spent >= self.monthly_cap_usd:
                 raise LLMError("monthly AI cap reached")
+        self.last_prefilled = False
         if self.provider == "anthropic":
-            r = self.client.post(
-                "https://api.anthropic.com/v1/messages",
-                headers={"x-api-key": self.key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-                json={"model": self.model, "max_tokens": max_tokens, "system": system,
-                      "messages": [{"role": "user", "content": user}]},
-            )
+            use_prefill = bool(prefill) and self.prefill_ok
+            msgs = [{"role": "user", "content": user}] + (
+                [{"role": "assistant", "content": prefill}] if use_prefill else [])
+            body = {"model": self.model, "max_tokens": max_tokens, "system": system, "messages": msgs}
+            headers = {"x-api-key": self.key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+            r = self.client.post("https://api.anthropic.com/v1/messages", headers=headers, json=body)
+            if r.status_code == 400 and use_prefill:      # a model that doesn't take a prefilled turn: never again
+                self.prefill_ok, use_prefill = False, False
+                body["messages"] = msgs[:1]
+                r = self.client.post("https://api.anthropic.com/v1/messages", headers=headers, json=body)
             if r.status_code != 200:
                 raise LLMError(f"anthropic {r.status_code}")
+            self.last_prefilled = use_prefill
             d = r.json()
             text = "".join(b.get("text", "") for b in d.get("content", []))
             self.last_stop = d.get("stop_reason")          # 'max_tokens' = the answer was cut off (INV3)
@@ -77,9 +89,51 @@ class LLM:
         return text
 
     def json(self, system: str, user: str, max_tokens: int = 600, purpose: str = "") -> Any:
-        text = self.complete(system + "\nAnswer with one JSON object only, no other text.", user, max_tokens, purpose)
-        m = re.search(r"\{.*\}", text, flags=re.S)
-        if not m:                     # INV3 15 Dec: say why (cut off at max_tokens? prose instead of JSON?)
-            stop = getattr(self, "last_stop", None)
-            raise LLMError(f"no JSON in answer (stop={stop}, {len(text)} chars, max_tokens={max_tokens})")
-        return json.loads(m.group(0))
+        """One JSON object from the model. INV3 15 Dec (1,460 paid fact calls failed with 'no JSON in answer'):
+        Anthropic answers are prefilled with '{', ```json fences are stripped, the FIRST balanced {...} is taken
+        (braces inside strings ignored), and a failure says why: stop reason (max_tokens = cut off), length, and the
+        first 80 characters of the answer."""
+        text = self.complete(system + "\nAnswer with one JSON object only, no other text.", user, max_tokens, purpose,
+                             prefill="{")
+        if getattr(self, "last_prefilled", False):
+            text = "{" + text
+        obj = first_json_object(text)
+        if obj is None:
+            raise LLMError(f"no JSON in answer ({_why(self, text, max_tokens)})")
+        try:
+            return json.loads(obj)
+        except ValueError as e:
+            raise LLMError(f"bad JSON in answer ({type(e).__name__}; {_why(self, text, max_tokens)})") from None
+
+
+def _why(llm, text: str, max_tokens: int) -> str:
+    head = " ".join((text or "").split())[:80]
+    return f"stop={getattr(llm, 'last_stop', None)}, {len(text or '')} chars, max_tokens={max_tokens}, head={head!r}"
+
+
+def first_json_object(text: str) -> str | None:
+    """The first complete {...} in the text, after stripping ```json fences; braces inside JSON strings don't count.
+    None when there is no '{' or the object never closes (an answer cut off at max_tokens)."""
+    t = re.sub(r"```(?:json|JSON)?", "", text or "")
+    start = t.find("{")
+    while start != -1:
+        depth, in_str, esc = 0, False, False
+        for i in range(start, len(t)):
+            ch = t[i]
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+            elif ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return t[start:i + 1]
+        return None                   # the first object never closed: cut off (later '{' would be inside it)
+    return None
