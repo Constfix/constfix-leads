@@ -1,0 +1,204 @@
+== diag 20261215-2148-inv3-evidence at 2026-12-15T21:24:05Z (server time UTC) ==
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, e.type, substr(e.ts,12,5) t, substr(json_extract(e.data,'$.detail'),1,130) detail FROM events e WHERE e.type IN ('form_sent','form_sent_unconfirmed') AND e.ts >= '2026-12-15' AND e.ts < '2026-12-15 16:45' ORDER BY e.id
+mid	type	t	detail
+28	form_sent_unconfirmed	14:34	left the form page, no confirmation and no error
+30	form_sent	14:36	success message seen
+31	form_sent	14:37	success message seen
+38	form_sent	14:40	success message seen
+39	form_sent	14:41	success message seen
+41	form_sent	14:42	redirected to /thank-you.html
+48	form_sent	14:46	confirmation shown: cf7:sent
+49	form_sent	14:47	success message seen
+53	form_sent_unconfirmed	14:49	left the form page, no confirmation and no error
+62	form_sent	14:50	confirmation shown: cf7:mailsent
+63	form_sent	14:51	confirmation shown: elementor:Your submission was successful.
+68	form_sent_unconfirmed	14:53	form disappeared, no confirmation and no error
+72	form_sent	14:55	success message seen
+73	form_sent_unconfirmed	14:56	left the form page, no confirmation and no error
+76	form_sent	14:58	success message seen
+78	form_sent	14:59	success message seen
+82	form_sent	15:06	confirmation shown: elementor:The form was sent successfully.
+84	form_sent	15:07	success message seen
+87	form_sent	15:12	confirmation shown: cf7:mailsent
+88	form_sent	15:13	success message seen
+89	form_sent	15:15	confirmation shown: elementor:The form was sent successfully.
+91	form_sent	15:16	redirected to /thanks/
+92	form_sent	15:17	success message seen
+93	form_sent	15:19	success message seen
+94	form_sent	15:20	success message seen
+96	form_sent	15:23	redirected to /contact/?hills_sent=1
+98	form_sent_unconfirmed	15:31	form disappeared, no confirmation and no error
+99	form_sent	15:32	redirected to /thank-you
+101	form_sent	15:36	confirmation shown: elementor:Your submission was successful.
+103	form_sent_unconfirmed	15:50	form disappeared, no confirmation and no error
+104	form_sent	15:52	redirected to /thank-you.html
+108	form_sent	15:58	confirmation shown: elementor:Your submission was successful.
+109	form_sent	15:59	success message seen
+110	form_sent	16:01	success message seen
+111	form_sent	16:02	success message seen
+113	form_sent	16:11	success message seen
+117	form_sent	16:32	confirmation shown: gravity:Thanks for contacting us! We will get in touch with you shortly.
+118	form_sent_unconfirmed	16:34	form cleared, no confirmation and no error
+119	form_sent_unconfirmed	16:36	form disappeared, no confirmation and no error
+120	form_sent	16:37	confirmation shown: gravity:Thank you for contacting us! We will get in touch with you shortly.
+121	form_sent	16:40	success message seen
+(41 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, json_extract(e.data,'$.proof') p, substr(json_extract(e.data,'$.net'),1,90) net, substr(json_extract(e.data,'$.detail'),1,70) detail FROM events e WHERE e.type IN ('form_sent','form_sent_unconfirmed') AND e.ts >= '2026-12-15 16:44' ORDER BY e.id
+mid	p	net	detail
+123	page	the page took the form (HTTP 200)	success message seen
+125	server	Ninja Forms: accepted	confirmation shown: ninja:Form submitted successfully. A confirmation 
+126	server	WordPress form: success	server accepted (WordPress form: success)
+127	page	the site took the form (HTTP 200)	success message seen
+128	server	WPForms: success	confirmation shown: wpforms:Thanks for contacting us! We will be in to
+129	server	server said OK (HTTP 200)	server accepted (server said OK (HTTP 200))
+131	page	Fluent Forms: HTTP 200	redirected to /houseofhavre-com-thank-you/
+137	server	Formspree: accepted (HTTP 200)	server accepted (Formspree: accepted (HTTP 200))
+140	unconfirmed		form cleared, no confirmation and no error
+141	server	server said OK (HTTP 200)	server accepted (server said OK (HTTP 200))
+142	page		redirected to /thank-you
+144	server	Elementor: success	confirmation shown: elementor:Your submission was successful.
+146	page	the site took the form (HTTP 200)	success message seen
+150	page		success message seen
+151	page	the site took the form (HTTP 200)	success message seen
+153	page	WordPress form: HTTP 200	success message seen
+157	page	the page took the form (HTTP 200)	success message seen
+164	server	server said OK (HTTP 200)	server accepted (server said OK (HTTP 200))
+165	page	the page took the form (HTTP 200)	success message seen
+166	server	server said OK (HTTP 200)	server accepted (server said OK (HTTP 200))
+168	page	Jotform: HTTP 200	success message seen
+170	server	Contact Form 7: mail_sent	confirmation shown: cf7:sent
+171	server	Fluent Forms: success	server accepted (Fluent Forms: success)
+172	server	Fluent Forms: success	server accepted (Fluent Forms: success)
+175	server	Contact Form 7: mail_sent	confirmation shown: cf7:mailsent
+177	server	WordPress form: success	server accepted (WordPress form: success)
+179	page	the page took the form (HTTP 302 → /contact)	success message seen
+180	server	Elementor: success	confirmation shown: elementor:Your submission was successful.
+181	page	the page took the form (HTTP 302 → /thank-you/)	redirected to /thank-you/
+185	page	the site took the form (HTTP 200)	success message seen
+186	page	the page took the form (HTTP 303 → /contact-us)	redirected to /contact-us?form=sent
+188	page		success message seen
+189	server	Contact Form 7: mail_sent	confirmation shown: cf7:sent
+191	server	server said OK (HTTP 200)	server accepted (server said OK (HTTP 200))
+192	page	the page took the form (HTTP 200)	redirected to /thank-you/enquiry/
+193	server	Formspree: accepted (HTTP 200)	server accepted (Formspree: accepted (HTTP 200))
+194	unconfirmed		left the form page, no confirmation and no error
+195	unconfirmed	the page took the form (HTTP 200)	left the form page, no confirmation and no error; the site's server to
+197	server	server said OK (HTTP 200)	server accepted (server said OK (HTTP 200))
+198	page		success message seen
+199	page		success message seen
+200	server	Contact Form 7: mail_sent	confirmation shown: cf7:sent
+202	page	the site took the form (HTTP 201)	success message seen
+204	page	the page took the form (HTTP 200)	success message seen
+206	server	Elementor: success	confirmation shown: elementor:Your submission was successful.
+208	server	server said OK (HTTP 200)	server accepted (server said OK (HTTP 200))
+209	unconfirmed	the site took the form (HTTP 204)	the site's server took it (the site took the form (HTTP 204)) but show
+210	page	the page took the form (HTTP 200)	redirected to /contact-us/thank-you/
+212	page	the page took the form (HTTP 302 → /thank-you)	redirected to /thank-you
+213	server	Elementor: success	confirmation shown: elementor:Your submission was successful.
+214	server	the page took the form (HTTP 200)	confirmation shown: gravity:Thank you Your request has been submitted 
+216	page	WordPress form: HTTP 200	confirmation shown: generic:THANK YOU FOR YOUR MESSAGE. IT HAS BEEN SE
+215	server	Contact Form 7: mail_sent	confirmation shown: cf7:mailsent
+217	page	the site took the form (HTTP 200)	confirmation shown: generic:Thanks for getting in touch — we'll reply 
+219	page		success message seen
+221	server	Contact Form 7: mail_sent	confirmation shown: cf7:mailsent
+222	server	Contact Form 7: mail_sent	confirmation shown: cf7:sent
+223	page	the page took the form (HTTP 200)	success message seen
+224	server	Elementor: success	confirmation shown: elementor:Your submission was successful.
+225	server	the page took the form (HTTP 200)	confirmation shown: gravity:Thanks for contacting us! We will get in t
+226	server	Contact Form 7: mail_sent	confirmation shown: cf7:mailsent
+227	server	the page took the form (HTTP 200)	confirmation shown: wpforms:Thanks for contacting us! We will be in to
+229	server	the page took the form (HTTP 200)	confirmation shown: gravity:Thanks for contacting us! We will get in t
+228	unconfirmed	WordPress form: HTTP 200	form cleared, no confirmation and no error; the site's server took it 
+230	server	Contact Form 7: mail_sent	confirmation shown: cf7:mailsent
+231	server	the page took the form (HTTP 200)	confirmation shown: wpforms:Thanks for contacting us! We will be in to
+233	server	Contact Form 7: mail_sent	confirmation shown: cf7:sent
+235	server	Contact Form 7: mail_sent	confirmation shown: cf7:mailsent
+236	server	WPForms: success	confirmation shown: wpforms:Thanks for contacting us! We will be in to
+237	None	None	result unknown: time limit hit (site hung)
+238	server	Contact Form 7: mail_sent	confirmation shown: cf7:sent
+239	server	Contact Form 7: mail_sent	confirmation shown: cf7:sent
+240	server	Elementor: success	confirmation shown: elementor:Your submission was successful.
+241	page	the page took the form (HTTP 200)	redirected to /contact-us/thank-you/
+242	page	WPForms: HTTP 200	redirected to /thank-you/
+243	server	Elementor: success	confirmation shown: elementor:Your submission was successful.
+244	page		success message seen
+245	server	Contact Form 7: mail_sent	confirmation shown: cf7:sent
+246	unconfirmed	the site took the form (HTTP 200)	form disappeared, no confirmation and no error; the site's server took
+247	server	Contact Form 7: mail_sent	confirmation shown: cf7:sent
+(80 row(s))
+
+$ sql: SELECT substr(data,1,110) d, COUNT(*) n, MIN(substr(ts,12,5)) first, MAX(substr(ts,12,5)) last FROM events WHERE type='fact_llm_error' AND ts >= '2026-12-15' GROUP BY substr(data,1,110) ORDER BY n DESC LIMIT 15
+d	n	first	last
+{"error": "LLMError"}	1460	12:38	21:22
+(1 row(s))
+
+$ sql: SELECT substr(ts,6,11) t, firm_id, substr(data,1,220) d FROM events WHERE type IN ('form_error','source_error') AND ts >= '2026-12-15' ORDER BY id LIMIT 40
+t	firm_id	d
+12-15 13:03	None	{"status": 502}
+12-15 13:03	None	{"status": 502}
+12-15 13:16	None	{"status": 502}
+12-15 13:21	None	{"endpoint": "https://overpass-api.de/api/interpreter", "status": 502, "body": "# 502 Gateway Timeout\n\nThis Overpass API server is currently at capacity. All query workers are busy\nand the request queue is full.\n\n##
+12-15 13:21	None	{"endpoint": "https://overpass.kumi.systems/api/interpreter", "status": 200, "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\"\n    \"http://www.w3.org/TR/xht
+12-15 13:21	None	{"endpoint": "https://overpass.private.coffee/api/interpreter", "status": 200, "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\"\n    \"http://www.w3.org/TR/x
+12-15 13:53	None	{"endpoint": "https://overpass-api.de/api/interpreter", "status": 502, "error": "# 502 Gateway Timeout\n\nThis Overpass API server is currently at capacity. All query workers are busy\nand the request queue is full.\n\n#
+12-15 13:53	None	{"endpoint": "https://overpass.kumi.systems/api/interpreter", "status": 200, "error": "runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base Unix_Socket::7", "retry_after": null}
+12-15 13:53	None	{"endpoint": "https://overpass.private.coffee/api/interpreter", "status": 200, "error": "runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base Unix_Socket::7", "retry_after": null}
+12-15 15:01	1276	{"error": "time limit hit (site hung)", "after_click": false}
+12-15 15:13	1507	{"error": "time limit hit (site hung)", "after_click": false}
+12-15 15:35	1700	{"error": "time limit hit (site hung)", "after_click": false}
+12-15 19:08	7	{"error": "time limit hit (site hung)", "after_click": false}
+12-15 19:09	2515	{"error": "Error: Locator.check: Element is outside of the viewport\nCall log:\n  - waiting for locator(\"[data-lb=\\\"6\\\"]\")\n    - locator res", "after_click": false}
+12-15 19:54	2666	{"error": "TimeoutError: Locator.fill: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator(\"[data-lb=\\\"6\\\"]\")\n    - locator resolved to <", "after_click": false}
+12-15 20:21	2739	{"error": "TimeoutError: Locator.fill: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator(\"[data-lb=\\\"6\\\"]\")\n    - locator resolved to <", "after_click": false}
+12-15 20:23	2738	{"error": "time limit hit (site hung)", "after_click": false}
+12-15 20:57	None	{"error": "InvalidURL", "msg": "For absolute URLs, path must be empty or begin with '/'"}
+12-15 21:19	2297	{"error": "time limit hit (site hung)", "after_click": true}
+12-15 21:20	None	{"status": 500}
+12-15 21:23	2614	{"error": "TimeoutError: Locator.select_option: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator(\"[data-lb=\\\"12\\\"]\")\n    - locator res", "after_click": false}
+(21 row(s))
+
+$ sql: SELECT key, substr(value,1,80) v FROM kv WHERE key LIKE 'llm%' OR key LIKE 'budget%' OR key LIKE 'spend%' ORDER BY key LIMIT 40
+key	v
+(0 row(s))
+
+$ sql: SELECT substr(ts,1,13) h, type, COUNT(*) n FROM events WHERE type IN ('fact_llm_error','form_sent','form_failed','form_sent_unconfirmed') AND ts >= '2026-12-15 10:00' GROUP BY 1,2 ORDER BY 1,2
+h	type	n
+2026-12-15 12	fact_llm_error	34
+2026-12-15 13	fact_llm_error	231
+2026-12-15 14	fact_llm_error	293
+2026-12-15 14	form_failed	1
+2026-12-15 14	form_sent	12
+2026-12-15 14	form_sent_unconfirmed	4
+2026-12-15 15	fact_llm_error	120
+2026-12-15 15	form_failed	10
+2026-12-15 15	form_sent	15
+2026-12-15 15	form_sent_unconfirmed	2
+2026-12-15 16	fact_llm_error	185
+2026-12-15 16	form_failed	6
+2026-12-15 16	form_sent	13
+2026-12-15 16	form_sent_unconfirmed	2
+2026-12-15 17	fact_llm_error	123
+2026-12-15 17	form_failed	3
+2026-12-15 17	form_sent	7
+2026-12-15 17	form_sent_unconfirmed	1
+2026-12-15 18	fact_llm_error	176
+2026-12-15 18	form_failed	6
+2026-12-15 18	form_sent	12
+2026-12-15 19	fact_llm_error	102
+2026-12-15 19	form_failed	8
+2026-12-15 19	form_sent	16
+2026-12-15 19	form_sent_unconfirmed	2
+2026-12-15 20	fact_llm_error	111
+2026-12-15 20	form_failed	1
+2026-12-15 20	form_sent	11
+2026-12-15 20	form_sent_unconfirmed	1
+2026-12-15 21	fact_llm_error	85
+2026-12-15 21	form_failed	2
+2026-12-15 21	form_sent	20
+2026-12-15 21	form_sent_unconfirmed	3
+(33 row(s))
+
+$ logs leadbot --since 3h --tail 5000 --grep llm|LLM|anthropic|openai|429|quota|budget
+

@@ -1,0 +1,101 @@
+== diag 20261215-2135-inv2-replies at 2026-12-15T21:24:05Z (server time UTC) ==
+
+$ sql: SELECT id, firm_id, message_id, mailbox, from_addr, substr(subject,1,60) subj, category, handled, received_at FROM replies WHERE received_at >= '2026-12-15' OR id > (SELECT MAX(id)-40 FROM replies) ORDER BY id
+id	firm_id	message_id	mailbox	from_addr	subj	category	handled	received_at
+1	1281	50	sales@constfix.co.uk	shahida.mili@estama.co.uk	Automatic reply: [Newsletter] Repairs contractor for ESTAMA	ooo	1	2026-12-15 14:57:28
+2	1431	54	sales@constfix.co.uk	mailer-daemon@googlemail.com	Delivery Status Notification (Failure)	bounce	1	2026-12-15 14:57:29
+3	1356	59	sales@constfix.co.uk	mailer-daemon@googlemail.com	Delivery Status Notification (Failure)	bounce	1	2026-12-15 14:57:30
+4	1502	69	sales@constfix.co.uk	postmaster@newagelettings.co.uk	Undeliverable: NEW AGE LETTINGS - repairs and maintenance co	bounce	1	2026-12-15 14:57:30
+5	1392	42	sales@constfix.co.uk	bradley@courtneygreen.co.uk	FW: Repairs contractor for Courtney Green Block & Estate Man	stop	1	2026-12-15 15:37:37
+6	1641	94	sales@constfix.co.uk	info@stayzenpm.co.uk	Re: Contractor Services	interested	0	2026-12-15 16:07:42
+7	1756	125	sales@constfix.co.uk	newmessage@my-webform.com	Submission Confirmation 	certs	0	2026-12-15 16:57:57
+8	2034	131	sales@constfix.co.uk	hello@houseofhavre.com	We've received your message	autoack	1	2026-12-15 16:57:58
+9	2096	142	sales@constfix.co.uk	noreply@notify.oliverjamessurveyors.com	Acknowledgement of your survey enquiry	autoack	1	2026-12-15 17:07:59
+10	2092	141	sales@constfix.co.uk	enquire@eccord.com	Thank you for your contact request	autoack	1	2026-12-15 18:18:04
+11	2534	172	sales@constfix.co.uk	info@panekpuglesi.co.uk	Your Enquiry Has Been Received - Panek & Puglesi	autoack	1	2026-12-15 18:58:21
+12	2740	212	sales@constfix.co.uk	noreply+4f0349e146d3c68a@formstack.com	We Have Received Your Contact Us Submission	autoack	1	2026-12-15 20:28:42
+(12 row(s))
+
+$ sql: SELECT ts, type, firm_id, source, substr(data,1,200) d FROM events WHERE ts >= '2026-12-15 14:00' AND type IN ('reply_matched','reply_error','imap_error','form_confirmed_email','ray_inbox','ray_inbox_error','warm_on_reply_error') ORDER BY id
+ts	type	firm_id	source	d
+2026-12-15 16:19:18	ray_inbox	None	sales	{"messages": 872, "own": 22, "bot_thread": 6, "bounce": 14, "human": 408, "rows": 218, "stop": 5, "complaint": 7, "suppressed": 9, "last_uid": 12472, "newsletter": 56, "autoack": 334, "ooo": 31, "exam
+2026-12-15 16:57:56	reply_matched	1756	reply	{"how": "firm name in the text", "from": "newmessage@my-webform.com"}
+2026-12-15 16:57:56	form_confirmed_email	1756	reply	{"message_id": 125, "by": "reply", "from_domain": "my-webform.com"}
+2026-12-15 16:57:58	form_confirmed_email	2034	reply	{"message_id": 131, "by": "autoack", "from_domain": "houseofhavre.com"}
+2026-12-15 17:07:59	reply_matched	2096	reply	{"how": "domain oliverjamessurveyors.com", "from": "noreply@notify.oliverjamessurveyors.com"}
+2026-12-15 17:07:59	form_confirmed_email	2096	reply	{"message_id": 142, "by": "autoack", "from_domain": "notify.oliverjamessurveyors.com"}
+2026-12-15 18:18:04	form_confirmed_email	2092	reply	{"message_id": 141, "by": "autoack", "from_domain": "eccord.com"}
+2026-12-15 18:19:05	ray_inbox	None	sales	{"messages": 6, "own": 0, "bot_thread": 4, "bounce": 0, "human": 2, "rows": 0, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12480, "examples": []}
+2026-12-15 18:58:21	form_confirmed_email	2534	reply	{"message_id": 172, "by": "autoack", "from_domain": "panekpuglesi.co.uk"}
+2026-12-15 20:19:10	ray_inbox	None	sales	{"messages": 3, "own": 0, "bot_thread": 1, "bounce": 0, "human": 0, "rows": 0, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12483, "autoack": 2, "examples": []}
+2026-12-15 20:28:42	reply_matched	2740	reply	{"how": "domain royalparks.org.uk", "from": "noreply+4f0349e146d3c68a@formstack.com"}
+2026-12-15 20:28:42	form_confirmed_email	2740	reply	{"message_id": 212, "by": "autoack", "from_domain": "formstack.com"}
+(12 row(s))
+
+$ sql: SELECT m.id, m.firm_id, m.channel, m.kind, m.status, m.sent_at, m.proof_level, substr(COALESCE(m.proof_net,''),1,120) net, f.domain, f.status fstatus FROM messages m JOIN firms f ON f.id=m.firm_id WHERE f.domain IN ('stayzenpm.co.uk','mostynmanagement.co.uk','royalparks.org.uk','houseofhavre.com') ORDER BY m.id
+id	firm_id	channel	kind	status	sent_at	proof_level	net	domain	fstatus
+94	1641	form	first	sent	2026-12-15 15:20:45	None		stayzenpm.co.uk	replied
+112	1641	email	reply	drafted	None	None		stayzenpm.co.uk	replied
+125	1756	form	first	sent	2026-12-15 16:49:41	email	email: my-webform.com 'Submission Confirmation'; Ninja Forms: accepted	mostynmanagement.co.uk	replied
+131	2034	form	first	sent	2026-12-15 16:56:55	email	email: houseofhavre.com 'We ve received your message'; Fluent Forms: HTTP 200	houseofhavre.com	contacted
+135	1756	email	reply	drafted	None	None		mostynmanagement.co.uk	replied
+212	2740	form	first	sent	2026-12-15 20:22:39	email	email: formstack.com 'We Have Received Your Contact Us Submission'; the page took the form (HTTP 302 → /thank-you)	royalparks.org.uk	contacted
+(6 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'imap_uid:%' OR key LIKE 'ray_inbox:%' OR key LIKE 'imap_fail:%' OR key LIKE 'reply_skip%'
+key	value
+imap_uid:sales@constfix.co.uk	{"v": "1", "last": 1863}
+ray_inbox:last_uid	12483
+ray_inbox:folder	[Gmail]/All Mail
+ray_inbox:uidvalidity	12
+ray_inbox:ok_at	2026-12-15T20:19:10.839431+00:00
+(5 row(s))
+
+$ sql: SELECT proof_level, COUNT(*) n FROM messages WHERE channel='form' AND status='sent' AND sent_at >= '2026-12-15' GROUP BY proof_level
+proof_level	n
+None	41
+email	6
+page	27
+server	40
+unconfirmed	7
+(5 row(s))
+
+$ sql: SELECT substr(sent_at,1,10) day, COUNT(*) n FROM messages WHERE channel='form' AND status IN ('sent','dry_run') GROUP BY day ORDER BY day
+day	n
+None	12
+2026-12-15	121
+(2 row(s))
+
+$ sql: SELECT contacted_on, channel, source, COUNT(*) n FROM contact_history WHERE contacted_on >= '2026-12-08' GROUP BY contacted_on, channel, source ORDER BY contacted_on
+contacted_on	channel	source	n
+2026-12-08	email_ray	ray_inbox	22
+2026-12-08	email_ray	ray_sent	32
+2026-12-08	form	forms_used:probably_sent	40
+2026-12-08	form	forms_used:sent	169
+2026-12-08	form	forms_used:worked_not_sent	317
+2026-12-09	email_ray	ray_inbox	30
+2026-12-09	email_ray	ray_sent	13
+2026-12-09	form	forms_used:filled_for_ray	187
+2026-12-09	form	forms_used:probably_sent	183
+2026-12-09	form	forms_used:sent	107
+2026-12-09	form	forms_used:worked_not_sent	76
+2026-12-10	email_ray	ray_inbox	34
+2026-12-10	email_ray	ray_sent	10
+2026-12-10	form	forms_used:filled_for_ray	71
+2026-12-10	form	forms_used:probably_sent	1
+2026-12-10	form	forms_used:sent	67
+2026-12-10	form	forms_used:worked_not_sent	112
+2026-12-11	email_ray	ray_inbox	20
+2026-12-11	email_ray	ray_sent	129
+2026-12-12	email_ray	ray_inbox	3
+2026-12-12	email_ray	ray_sent	2
+2026-12-12	whatsapp	whatsapp_log:auto_reply	11
+2026-12-12	whatsapp	whatsapp_log:needs_ray	3
+2026-12-12	whatsapp	whatsapp_log:not_on_whatsapp	2
+2026-12-12	whatsapp	whatsapp_log:sent	48
+2026-12-12	whatsapp	whatsapp_log:skipped	1
+2026-12-14	email_ray	ray_inbox	16
+2026-12-14	email_ray	ray_sent	228
+2026-12-15	email_ray	ray_inbox	9
+2026-12-15	email_ray	ray_sent	25
+(30 row(s))
