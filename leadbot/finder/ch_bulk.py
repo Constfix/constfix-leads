@@ -39,6 +39,7 @@ INNER = {"E", "EC", "N", "NW", "SE", "SW", "W", "WC"}
 YOUNG_YEARS = 3          # newer firms are more open to a new contractor
 CHECK_EVERY = 500        # rows between time-budget checks while loading
 BATCH = 48               # bulk rows per lookup batch: 8 workers stay busy (6 lookups each, <= 8 s per lookup)
+BULK_WORKERS = 16        # at least this many lookups side by side for bulk rows (tunable finder.guess_workers if higher)
 OUTER = {"BR", "CR", "DA", "EN", "HA", "IG", "KT", "RM", "SM", "TW", "UB", "WD"}
 # Names that say exactly what we look for go first (Ray / coordinator, 15 Dec).
 STRONG_NAME = re.compile(r"(?i)\b(block management|managing agents?|lettings|estates|property management|"
@@ -69,7 +70,9 @@ CREATE TABLE IF NOT EXISTS ch_bulk (
   site TEXT,
   done_at TEXT,
   prev_names TEXT,                     -- json list, most recent first (bulk file PreviousName_n.CompanyName)
-  skipped TEXT                         -- done without a website lookup (agent already seen, name blocked, ...)
+  skipped TEXT,                        -- done without a website lookup (agent already seen, name blocked, ...)
+  prev_care_of TEXT,                   -- 98000: the agent before the last change (snapshot diff)
+  care_changed_on TEXT                 -- 98000: snapshot in which the block came to its current agent
 );
 CREATE INDEX IF NOT EXISTS ch_bulk_state ON ch_bulk(state, score);
 CREATE INDEX IF NOT EXISTS ch_bulk_pick ON ch_bulk(state, sic, area, score);
@@ -89,6 +92,9 @@ def ensure_table(ctx) -> None:
             "SELECT 1 FROM ch_bulk b WHERE b.sic=? AND b.state='done' AND b.care_of=ch_bulk.care_of "
             "AND (COALESCE(b.done_at,'') < COALESCE(ch_bulk.done_at,'') OR (COALESCE(b.done_at,'') = "
             "COALESCE(ch_bulk.done_at,'') AND b.company_no < ch_bulk.company_no)))", (chm.RMC, chm.RMC))
+    for col in ("prev_care_of", "care_changed_on"):
+        if col not in cols:
+            ctx.db.execute(f"ALTER TABLE ch_bulk ADD COLUMN {col} TEXT")
     if "prev_names" not in cols:
         ctx.db.execute("ALTER TABLE ch_bulk ADD COLUMN prev_names TEXT")
         # Rows already loaded have no previous names: read the current snapshot again (the load job does it in
@@ -130,6 +136,20 @@ def care_of_name(row: dict) -> str | None:
         return chm.care_of({"care_of": row["RegAddress.CareOf"].strip()})
     return chm.care_of({"address_line_1": row.get("RegAddress.AddressLine1") or "",
                         "address_line_2": row.get("RegAddress.AddressLine2") or ""})
+
+
+NEW_BLOCK_DAYS = 120     # a block company incorporated this recently is a new block, not a takeover
+
+
+def parse_day(s: str | None) -> date | None:
+    """'dd/mm/yyyy' (bulk file) or 'yyyy-mm-dd' (API) -> date."""
+    s = (s or "").strip()[:10]
+    for fmt in ("%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            continue
+    return None
 
 
 def young(incorporated: str | None, today: date) -> bool:
@@ -195,9 +215,13 @@ def keep(row: dict, codes: dict[str, str], today: date | None = None) -> dict | 
             "prev_names": json.dumps(prev) if prev else None}
 
 
-def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float | None = None) -> dict:
+def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float | None = None,
+              prev_snapshot: str | None = None) -> dict:
     """Stream the CSV(s) inside one ZIP part into ch_bulk, from data row `start_row` until the part ends or the
-    deadline (time.monotonic()) passes. Returns {'rows', 'kept', 'next_row', 'finished'}."""
+    deadline (time.monotonic()) passes. Returns {'rows', 'kept', 'next_row', 'finished'}.
+    prev_snapshot (an older snapshot is already in the table): a block company (98000) whose care-of agent changed
+    keeps the old agent in prev_care_of and this snapshot in care_changed_on (a management takeover); one that is
+    new to the table but older than NEW_BLOCK_DAYS came to a named agent since the last snapshot (same mark)."""
     codes = wanted_codes()
     try:
         snap_day = datetime.strptime(snapshot, "%Y-%m-%d").date()
@@ -205,16 +229,25 @@ def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float
         snap_day = date.today()
     n = {"rows": 0, "kept": 0, "next_row": start_row, "finished": False}
     batch: list[tuple] = []
+    diff = 1 if prev_snapshot and prev_snapshot < snapshot else 0
 
     def flush():
         if batch:
             db.conn.execute("BEGIN")
             db.conn.executemany(
                 "INSERT INTO ch_bulk(company_no, name, name_norm, sic, segment, postcode, area, post_town, care_of,"
-                " category, incorporated, score, snapshot, prev_names) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+                " category, incorporated, score, snapshot, prev_names, care_changed_on)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
                 " ON CONFLICT(company_no) DO UPDATE SET snapshot=excluded.snapshot, postcode=excluded.postcode,"
                 " area=excluded.area, care_of=excluded.care_of, name=excluded.name, name_norm=excluded.name_norm,"
-                " prev_names=excluded.prev_names",
+                " prev_names=excluded.prev_names,"
+                # SQLite evaluates every right-hand side against the old row, so these see the old care_of
+                " prev_care_of=CASE WHEN ? AND ch_bulk.care_of IS NOT NULL AND excluded.care_of IS NOT NULL AND"
+                "  lower(trim(ch_bulk.care_of)) != lower(trim(excluded.care_of)) THEN ch_bulk.care_of"
+                "  ELSE ch_bulk.prev_care_of END,"
+                " care_changed_on=CASE WHEN ? AND ch_bulk.care_of IS NOT NULL AND excluded.care_of IS NOT NULL AND"
+                "  lower(trim(ch_bulk.care_of)) != lower(trim(excluded.care_of)) THEN excluded.snapshot"
+                "  ELSE ch_bulk.care_changed_on END",
                 batch)
             db.conn.execute("COMMIT")
             batch.clear()
@@ -239,9 +272,15 @@ def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float
                     rec = keep(dict(zip(header, values)), codes, snap_day)
                     if rec and rec["company_no"]:
                         n["kept"] += 1
+                        gained = None
+                        if diff and rec["sic"] == chm.RMC and rec["care_of"]:
+                            inc = parse_day(rec["incorporated"])
+                            if inc is None or (snap_day - inc).days > NEW_BLOCK_DAYS:
+                                gained = snapshot          # only used when the row is new to the table
                         batch.append((rec["company_no"], rec["name"], rec["name_norm"], rec["sic"], rec["segment"],
                                       rec["postcode"], rec["area"], rec["post_town"], rec["care_of"], rec["category"],
-                                      rec["incorporated"], rec["score"], snapshot, rec["prev_names"]))
+                                      rec["incorporated"], rec["score"], snapshot, rec["prev_names"], gained,
+                                      diff, diff))
                         if len(batch) >= 2000:
                             flush()
     flush()
@@ -317,7 +356,10 @@ def load_step(ctx, budget_s: float | None = None) -> dict | None:
         snap, urls = found
         if ctx.db.kv_get("ch_bulk_snapshot") == snap:
             return None
-        st = {"snapshot": snap, "urls": urls, "part": 0, "row": 0, "rows": 0, "kept": 0, "seconds": 0.0}
+        prev = ctx.db.scalar("SELECT MAX(snapshot) FROM ch_bulk WHERE snapshot GLOB '[0-9][0-9][0-9][0-9]-*' "
+                             "AND snapshot < ?", (snap,), default=None)
+        st = {"snapshot": snap, "urls": urls, "part": 0, "row": 0, "rows": 0, "kept": 0, "seconds": 0.0,
+              "prev": prev}
         ctx.db.log_event("ch_bulk_load_started", source="ch_bulk", data={"snapshot": snap, "parts": len(urls)})
     work = Path(ctx.settings.data_dir) / "ch_bulk"
     work.mkdir(parents=True, exist_ok=True)
@@ -328,7 +370,8 @@ def load_step(ctx, budget_s: float | None = None) -> dict | None:
             if not _download(ctx, url, tmp):
                 break                            # try again next run
             ctx.db.kv_set("ch_bulk_file", url)
-        n = parse_zip(tmp, st["snapshot"], ctx.db, start_row=st["row"], deadline=t0 + budget)
+        n = parse_zip(tmp, st["snapshot"], ctx.db, start_row=st["row"], deadline=t0 + budget,
+                      prev_snapshot=st.get("prev"))
         st["rows"] += n["rows"]
         st["kept"] += n["kept"]
         st["row"] = n["next_row"]
@@ -562,13 +605,21 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
             ctx.db.log_event("source_error", source="ch_bulk", data={"error": type(e).__name__, "msg": str(e)[:200]})
     ids: list[int] = []
     stats: dict = {}
-    workers = int(ctx.tunables.get("finder", "guess_workers", default=8) or 8)
-    if getattr(store, "topup", False):        # checker running short: more lookups side by side (different hosts)
-        workers = max(workers, int(ctx.tunables.get("finder", "guess_workers_topup", default=12) or 12))
+    # Website finding is the bottleneck (live 15 Dec: 23,656 rows waiting): more lookups side by side. Each lookup is a
+    # different firm's site; LookupCache keeps any one host to a request per second and DNS to 64 in flight.
+    workers = max(int(ctx.tunables.get("finder", "guess_workers", default=8) or 8), BULK_WORKERS)
+    if getattr(store, "topup", False):        # checker running short: more again
+        workers = max(workers, int(ctx.tunables.get("finder", "guess_workers_topup", default=24) or 24))
     segs = ctx.tunables.get("segments", default={}) or {}
     off = [k for k, v in segs.items() if float((v or {}).get("weight", 0.5)) <= 0] or ["-"]
     rescore(ctx)
     factors = group_factors(ctx)
+    try:                                          # biggest / growing / taking-over agents first (agents.py)
+        from . import agents
+        ids += agents.discover(ctx, store, max_new, workers)
+    except Exception as e:
+        ctx.db.log_event("source_error", source="ch_bulk:agents", data={"error": type(e).__name__,
+                                                                         "msg": str(e)[:200]})
     budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
     while len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
         rows = next_batch(ctx.db, off, max(BATCH, workers * 6), factors)
@@ -616,6 +667,9 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
                 chm._bump(stats, "guessed_prev_name")
             if young(r["incorporated"], ctx.now().date()):
                 g.hints = {**(g.hints or {}), "young": True}
+            inc = parse_day(r["incorporated"])
+            if inc and (ctx.now().date() - inc).days <= 14:
+                g.hints = {**(g.hints or {}), "new_company": True}
             kw_id = _kw(ctx, r)
             fid = store.add(name=rec["name"], website=g.site, source="ch_bulk", keyword=f"bulk:{r['sic']} {r['area']}",
                             segment=seg, firm_type=ftype, area=rec["town"], postcode=rec["postcode"],

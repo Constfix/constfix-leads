@@ -13,7 +13,9 @@ Each company is time-boxed (DEADLINE_S); many companies run at once (guess_many)
 """
 from __future__ import annotations
 
+import json
 import re
+import threading
 import time
 import urllib.robotparser
 from concurrent.futures import ThreadPoolExecutor
@@ -325,6 +327,101 @@ def trades_elsewhere(hints: dict | None) -> bool:
     return bool(areas) and not (set(areas) & OUR_AREAS)
 
 
+# ---------------------------------------------------------------- cache shared by one batch of lookups
+CACHE_SCHEMA = """CREATE TABLE IF NOT EXISTS guess_cache (host TEXT PRIMARY KEY, dns INTEGER, dns_at REAL, dead_at REAL)"""
+DNS_YES_TTL_S = 2 * 86400       # a name that resolved: look it up again after 2 days
+DNS_NO_TTL_S = 14 * 86400       # a name that didn't: 14 days (new firms register domains, but rarely within days)
+DEAD_TTL_S = 3 * 86400          # resolved but no usable home page (timeout, 4xx/5xx): skipped for 3 days
+DNS_PARALLEL = 64               # DNS lookups in flight at once across all workers (be kind to the resolver)
+HOST_GAP_S = 1.0                # two workers never hit the same host within this (each site stays polite)
+
+
+class LookupCache:
+    """DNS answers and dead domains, shared by the workers of guess_many and kept in the guess_cache table between
+    runs, so a domain looked up for one company (or one run) is not looked up again for the next. Thread-safe."""
+
+    def __init__(self, rows: dict | None = None):
+        self.lock = threading.Lock()
+        self.dns: dict[str, tuple[int, float]] = {}
+        self.dead: dict[str, float] = {}
+        for h, (d, dat, dead) in (rows or {}).items():
+            if d is not None and dat:
+                self.dns[h] = (int(d), float(dat))
+            if dead:
+                self.dead[h] = float(dead)
+        self.dirty: set[str] = set()
+        self.sem = threading.BoundedSemaphore(DNS_PARALLEL)
+        self.host_last: dict[str, float] = {}
+        self.stats = {"dns_cached": 0, "dns_looked": 0, "dead_skipped": 0}
+
+    def resolves(self, host: str) -> bool:
+        now = time.time()
+        with self.lock:
+            hit = self.dns.get(host)
+        if hit and now - hit[1] < (DNS_YES_TTL_S if hit[0] else DNS_NO_TTL_S):
+            with self.lock:
+                self.stats["dns_cached"] += 1
+            return bool(hit[0])
+        with self.sem:
+            ok = resolves(host)
+        with self.lock:
+            self.dns[host] = (1 if ok else 0, now)
+            self.dirty.add(host)
+            self.stats["dns_looked"] += 1
+        return ok
+
+    def is_dead(self, host: str) -> bool:
+        with self.lock:
+            t = self.dead.get(host)
+            if t and time.time() - t < DEAD_TTL_S:
+                self.stats["dead_skipped"] += 1
+                return True
+        return False
+
+    def mark_dead(self, host: str) -> None:
+        with self.lock:
+            self.dead[host] = time.time()
+            self.dirty.add(host)
+
+    def wait_host(self, host: str) -> None:
+        with self.lock:
+            last = self.host_last.get(host, 0.0)
+            slot = max(time.monotonic(), last + HOST_GAP_S)
+            self.host_last[host] = slot
+        delay = slot - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+
+    @classmethod
+    def load(cls, db, hosts) -> "LookupCache":
+        db.execute(CACHE_SCHEMA)
+        hosts = list(dict.fromkeys(hosts))
+        rows: dict = {}
+        for i in range(0, len(hosts), 500):
+            part = hosts[i:i + 500]
+            for r in db.all(f"SELECT host, dns, dns_at, dead_at FROM guess_cache WHERE host IN ({','.join('?' * len(part))})",
+                            tuple(part)):
+                rows[r["host"]] = (r["dns"], r["dns_at"], r["dead_at"])
+        return cls(rows)
+
+    def save(self, db) -> None:
+        with self.lock:
+            out = [(h, *(self.dns.get(h) or (None, None)), self.dead.get(h)) for h in self.dirty]
+            self.dirty.clear()
+        if out:
+            db.conn.executemany("INSERT INTO guess_cache(host, dns, dns_at, dead_at) VALUES (?,?,?,?) ON CONFLICT(host) "
+                                "DO UPDATE SET dns=COALESCE(excluded.dns, dns), dns_at=COALESCE(excluded.dns_at, dns_at), "
+                                "dead_at=COALESCE(excluded.dead_at, dead_at)", out)
+
+
+def prune_cache(db, days: int = 30) -> int:
+    """Drop cache rows older than `days` (nightly hygiene can call this; the table stays small)."""
+    db.execute(CACHE_SCHEMA)
+    cut = time.time() - days * 86400
+    return db.execute("DELETE FROM guess_cache WHERE COALESCE(dns_at,0) < ? AND COALESCE(dead_at,0) < ?",
+                      (cut, cut)).rowcount
+
+
 @dataclass
 class Guess:
     site: str | None
@@ -350,7 +447,8 @@ def _mentions_name(html: str, name: str, domain: str = "") -> bool:
 
 
 def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = None, postcode: str | None = None,
-          deadline_s: float = DEADLINE_S, alt_names: tuple[str, ...] | list[str] = ()) -> Guess:
+          deadline_s: float = DEADLINE_S, alt_names: tuple[str, ...] | list[str] = (),
+          cache: LookupCache | None = None) -> Guess:
     """alt_names: previous company names. Their domains are tried after the current name's (a renamed firm often
     keeps its old domain). A page only counts for an old name with hard proof (company number, or registered
     postcode + a word of that name): someone else may use the old name now."""
@@ -366,8 +464,9 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
     if not cands and not alt_doms:
         return Guess(None, 0, 0.0, "no candidate domains")
     hosts = [h for d in cands + alt_doms for h in (d, "www." + d)]
+    look = cache.resolves if cache is not None else resolves
     with ThreadPoolExecutor(max_workers=min(10, len(hosts))) as pool:
-        ok = dict(zip(hosts, pool.map(resolves, hosts)))
+        ok = dict(zip(hosts, pool.map(look, hosts)))
     live = [d for d in cands if ok.get(d) or ok.get("www." + d)][:MAX_FETCHES]
     live += [d for d in alt_doms if ok.get(d) or ok.get("www." + d)][:MAX_ALT_FETCHES]
     tried = 0
@@ -375,6 +474,10 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
         if left() < 1.0:
             return Guess(None, tried, time.monotonic() - t0, "time box")
         host = d if ok.get(d) else "www." + d
+        if cache is not None:
+            if cache.is_dead(host):
+                continue
+            cache.wait_host(host)
         tried += 1
         page = None
         for scheme in ("https", "http"):
@@ -386,6 +489,8 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
             if page is not None or left() < 1.0:
                 break
         if page is None or page.status_code != 200:
+            if cache is not None and (page is None or page.status_code >= 400) and left() >= 1.0:
+                cache.mark_dead(host)          # a real failure, not our own time box running out
             continue
         final = homepage(page.final_url) or f"https://{host}/"
         final_dom = (urlparse(final).hostname or "").removeprefix("www.")
@@ -429,8 +534,26 @@ def guess_many(ctx, items: list[tuple], workers: int = 8) -> list[Guess]:
     if not items:
         return []
 
+    cache = None
+    try:
+        hosts = [h for it in items for n in (it[0], *((it[3] or [])[:2] if len(it) > 3 else []))
+                 for d in candidates(n) for h in (d, "www." + d)]
+        cache = LookupCache.load(ctx.db, hosts)
+    except Exception:
+        cache = None                                   # the cache only saves time; never let it stop lookups
+
     def one(it):
         return guess(ctx.fetcher.client, USER_AGENT, it[0], it[1], it[2],
-                     alt_names=tuple(it[3]) if len(it) > 3 and it[3] else ())
+                     alt_names=tuple(it[3]) if len(it) > 3 and it[3] else (), cache=cache)
     with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items)))) as pool:
-        return list(pool.map(one, items))
+        out = list(pool.map(one, items))
+    if cache is not None:
+        try:
+            cache.save(ctx.db)
+            c = json.loads(ctx.db.kv_get("guess_cache_stats", "{}") or "{}")
+            for k, v in cache.stats.items():
+                c[k] = c.get(k, 0) + v
+            ctx.db.kv_set("guess_cache_stats", json.dumps(c))
+        except Exception:
+            pass
+    return out

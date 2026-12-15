@@ -46,6 +46,11 @@ def run_discovery(ctx, max_new: int, topup: bool = False, free_only: bool = Fals
         health.daily(ctx)
     except Exception as e:
         ctx.db.log_event("source_error", source="health", data={"error": type(e).__name__, "msg": str(e)[:200]})
+    try:                                   # verified agent firms: size / new blocks / takeover multiply the score
+        from .agents import boost_verified
+        boost_verified(ctx)
+    except Exception as e:
+        ctx.db.log_event("source_error", source="ch_bulk:agents", data={"error": type(e).__name__, "msg": str(e)[:200]})
     max_new, plan = pipeline.plan(ctx, max_new)
     if max_new <= 0:
         last = ctx.db.kv_get("discovery_rest_logged")

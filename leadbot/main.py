@@ -120,6 +120,19 @@ def job_discovery(ctx):
     run_discovery(ctx, max_new=max(150, need), topup=need > 0, free_only=not regular)
 
 
+def job_new_companies(ctx):
+    """Companies House: our SIC codes incorporated in the last 3 days, our postcode areas -> the bulk queue (free)."""
+    from .finder.new_companies import run
+    run(ctx)
+
+
+def job_awards(ctx):
+    """Contract award notices (Contracts Finder / Find a Tender): repairs contract winners -> firms; daily."""
+    from .finder import awards, guess
+    awards.run(ctx)
+    guess.prune_cache(ctx.db)              # website-finder DNS cache: drop rows older than 30 days
+
+
 def job_bulk_load(ctx):
     from .finder.ch_bulk import load_job
     load_job(ctx)                          # monthly Companies House file, <= 240 s per run, carries on next run
@@ -319,6 +332,8 @@ def jobs() -> list[Job]:
             urgent_every=TOPUP_EVERY),
         Job("bulk_load", job_bulk_load, every=timedelta(minutes=20), lane="find", urgent=_bulk_load_urgent,
             urgent_every=TOPUP_EVERY),
+        Job("new_companies", job_new_companies, every=timedelta(hours=6), lane="find"),
+        Job("awards", job_awards, at="07:40", lane="find"),
         Job("check", job_check, every=timedelta(minutes=1), lane="check"),
         Job("recheck", job_recheck, every=timedelta(hours=1), lane="check"),
         Job("send", job_send, every=timedelta(minutes=2), when=_in_window),
