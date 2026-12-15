@@ -76,6 +76,11 @@ def job_discovery(ctx):
         run_discovery(ctx, max_new=min(150, target - ready))
 
 
+def job_recheck(ctx):
+    from .checker.check import requeue_retryable
+    requeue_retryable(ctx)
+
+
 def job_check(ctx):
     from .checker import check_firm
     rows = ctx.db.all("SELECT id FROM firms WHERE status='found' ORDER BY id LIMIT 30")
@@ -182,8 +187,9 @@ def jobs() -> list[Job]:
         Job("health", job_health, at="07:30", pausable=False),
         Job("placement", job_placement, every=timedelta(minutes=10), when=_placement_hours, pausable=False),
         Job("tenders", job_tenders, at="07:00"),
-        Job("discovery", job_discovery, every=timedelta(minutes=20), lane="work"),
-        Job("check", job_check, every=timedelta(minutes=1), lane="work"),
+        Job("discovery", job_discovery, every=timedelta(minutes=20), lane="find"),
+        Job("check", job_check, every=timedelta(minutes=1), lane="check"),
+        Job("recheck", job_recheck, every=timedelta(hours=1), lane="check"),
         Job("send", job_send, every=timedelta(minutes=2), when=_in_window),
         Job("prospects", job_prospects, every=timedelta(minutes=15), when=_in_window),
         Job("forms", job_forms, every=timedelta(minutes=1), when=_in_window, lane="forms"),
@@ -218,9 +224,8 @@ def run():
     if ctx.db.kv_get("telegram_owner_id"):
         ctx.notifier.send("🤖 ConstFix Leads started" + (" in DRY RUN (nothing is really sent)." if ctx.dry_run else "."))
     all_jobs = [j for j in jobs() if j.lane == "main"]
-    for lane in ("work", "forms"):          # slow jobs get their own threads so they don't hold up sending/replies
-        lane_jobs = [j for j in jobs() if j.lane == lane]
-        threading.Thread(target=_lane_loop, args=(ctx, lane_jobs), name=f"lane-{lane}", daemon=True).start()
+    stop = threading.Event()
+    lanes = start_lanes(ctx, stop)
     from .config import secrets_path
     sp = secrets_path(ctx.settings.data_dir)
     stamp = sp.stat().st_mtime if sp.exists() else None
@@ -231,17 +236,68 @@ def run():
         # Ray saved new settings (or /golive): exit; Docker restarts us with the new values.
         now_stamp = sp.stat().st_mtime if sp.exists() else None
         if now_stamp != stamp:
-            log.info("settings changed, restarting")
+            log.info("settings changed, restarting (letting the lanes finish their current step)")
+            stop_lanes(stop, lanes)
             raise SystemExit(0)
         time.sleep(TICK_SECONDS)
 
 
-def _lane_loop(ctx, lane_jobs) -> None:
-    while True:
-        for j in lane_jobs:
-            if j.due(ctx):
-                j.run(ctx)
-        time.sleep(TICK_SECONDS)
+LANES = ("find", "check", "forms")      # slow jobs, each in its own thread so they never hold up sending/replies
+LANE_STOP_SECONDS = 180
+
+
+class LaneCtx:
+    """The shared context as one lane sees it. 'paused' is also true once the bot is restarting, so a lane stops
+    at its next check (forms check between forms and while pacing; the checker before each firm) instead of
+    being killed in the middle of submitting a form. Everything else is the shared context."""
+
+    def __init__(self, ctx, stop: threading.Event):
+        object.__setattr__(self, "_ctx", ctx)
+        object.__setattr__(self, "_stop", stop)
+
+    def __getattr__(self, name):
+        return getattr(self._ctx, name)
+
+    def __setattr__(self, name, value):
+        setattr(self._ctx, name, value)
+
+    @property
+    def paused(self) -> bool:
+        return self._stop.is_set() or self._ctx.paused
+
+
+def _lane_loop(ctx, lane_jobs, stop: threading.Event) -> None:
+    """Never dies: a failure in due()/run() (e.g. 'database is locked') is logged and the lane carries on."""
+    while not stop.is_set():
+        try:
+            for j in lane_jobs:
+                if stop.is_set():
+                    break
+                if j.due(ctx):
+                    j.run(ctx)
+        except Exception as e:
+            log.error("lane error: %s\n%s", type(e).__name__, traceback.format_exc(limit=3))
+        stop.wait(TICK_SECONDS)
+
+
+def start_lanes(ctx, stop: threading.Event, lane_names=LANES) -> list[threading.Thread]:
+    threads = []
+    for lane in lane_names:
+        lane_jobs = [j for j in jobs() if j.lane == lane]
+        t = threading.Thread(target=_lane_loop, args=(LaneCtx(ctx, stop), lane_jobs, stop), name=f"lane-{lane}",
+                             daemon=True)
+        t.start()
+        threads.append(t)
+    return threads
+
+
+def stop_lanes(stop: threading.Event, threads: list[threading.Thread], timeout: float = LANE_STOP_SECONDS) -> bool:
+    """Ask every lane to stop and wait (up to timeout in total). True if they all finished."""
+    stop.set()
+    deadline = time.monotonic() + timeout
+    for t in threads:
+        t.join(max(0.0, deadline - time.monotonic()))
+    return not any(t.is_alive() for t in threads)
 
 
 def once(name: str):

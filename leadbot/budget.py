@@ -8,6 +8,7 @@ Free allowances are tracked so the bot uses them first:
 """
 from __future__ import annotations
 
+import calendar
 from datetime import datetime, timezone
 
 PRICES = {
@@ -24,8 +25,7 @@ class Budget:
         self.limits = limits
 
     def month_start(self) -> str:
-        now = datetime.now(timezone.utc)
-        return now.strftime("%Y-%m-01 00:00:00")
+        return self._now().strftime("%Y-%m-01 00:00:00")
 
     @property
     def cap_usd(self) -> float:
@@ -54,18 +54,25 @@ class Budget:
         return billable * p["usd_per_unit"]
 
     def units_today(self, provider: str) -> int:
-        day = datetime.now(timezone.utc).strftime("%Y-%m-%d 00:00:00")
+        day = self._now().strftime("%Y-%m-%d 00:00:00")
         return int(self.db.scalar("SELECT SUM(units) FROM spend WHERE ts>=? AND provider=?", (day, provider), 0))
+
+    @staticmethod
+    def _now() -> datetime:
+        return datetime.now(timezone.utc)
+
+    def free_share_today(self, provider: str) -> int:
+        """Free mode: the free allowance left at the start of today, spread over the days left this month
+        (today included), so it lasts the whole month and unused days roll on. UTC days, like the spend log."""
+        now = self._now()
+        days_left = calendar.monthrange(now.year, now.month)[1] - now.day + 1
+        left_at_start = max(0, PRICES[provider]["free_per_month"] - self.units_used(provider) + self.units_today(provider))
+        return max(1, left_at_start // days_left) if left_at_start else 0
 
     def can_spend(self, provider: str, units: int = 1) -> bool:
         cost = self.cost_of(provider, units)
         if cost == 0 and PRICES[provider]["free_per_month"] and self.cap_usd <= 0:
-            # Free mode: spread the free allowance over the month (about 1/30 a day, unused days roll on).
-            p = PRICES[provider]
-            now = datetime.now(timezone.utc)
-            days_left = max(1, 31 - now.day)
-            daily = max(1, (p["free_per_month"] - self.units_used(provider) + self.units_today(provider)) // days_left)
-            if self.units_today(provider) + units > daily:
+            if self.units_today(provider) + units > self.free_share_today(provider):
                 return False
         return self.spent_usd() + cost <= self.cap_usd
 

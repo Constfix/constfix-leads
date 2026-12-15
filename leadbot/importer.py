@@ -100,6 +100,7 @@ def import_forms_rotation(db: DB, seed_dir: Path) -> int:
     the checker verifies it (corporate, form, exclude lists) before any form goes out. Runs once."""
     if db.kv_get("forms_rotation_imported") == "1":
         return 0
+    from .checker import rules            # lazy: avoids an import cycle at start-up
     added = 0
     with open(seed_dir / "forms_used.csv", newline="") as f:
         for row in csv.DictReader(f):
@@ -107,6 +108,9 @@ def import_forms_rotation(db: DB, seed_dir: Path) -> int:
             if row["Status"].strip() not in ROTATION_STATUSES or not dom:
                 continue
             if db.one("SELECT 1 FROM firms WHERE domain=?", (dom,)):
+                continue
+            # exclude lists / do-not-contact / clients: never put them in the rotation at all
+            if rules.suppressed_domain(db, dom) or rules.suppressed_name(db, row["Firm"].strip()):
                 continue
             db.execute("INSERT INTO firms(name, domain, website, source, status) VALUES (?,?,?,?,?)",
                        (row["Firm"].strip(), dom, f"https://{dom}/", "forms_used", "found"))

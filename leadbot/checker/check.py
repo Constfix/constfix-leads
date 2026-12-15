@@ -43,6 +43,38 @@ def check_firm(ctx, firm_id: int) -> str:
     return "rejected"
 
 
+# Rejections that say nothing about the firm itself: our own error, Companies House down, a site that timed out.
+RETRYABLE = re.compile(r"retry later$|^site unreachable or blocks bots \((?:ConnectTimeout|ReadTimeout|PoolTimeout|"
+                       r"WriteTimeout|ConnectError|RemoteProtocolError)\)$")
+
+
+def requeue_retryable(ctx, after_hours: int = 6, max_tries: int = 3, stale_checking_hours: int = 1) -> dict:
+    """Put retryable rejects back to 'found' after `after_hours` (at most `max_tries` times per firm, counted in kv
+    check_retry:<id>), and free firms left in 'checking' by a restart. Returns counts."""
+    db = ctx.db
+    out = {"requeued": 0, "gave_up": 0, "unstuck": 0}
+    rows = db.all("SELECT id, reject_reason FROM firms WHERE status='rejected' AND reject_reason IS NOT NULL "
+                  "AND checked_at <= datetime('now', ?)", (f"-{int(after_hours)} hours",))
+    for r in rows:
+        if not RETRYABLE.search(r["reject_reason"]):
+            continue
+        key = f"check_retry:{r['id']}"
+        tries = int(db.kv_get(key) or 0)
+        if tries >= max_tries:
+            out["gave_up"] += 1
+            continue
+        db.kv_set(key, str(tries + 1))
+        db.execute("UPDATE firms SET status='found', updated_at=datetime('now') WHERE id=? AND status='rejected'",
+                   (r["id"],))
+        out["requeued"] += 1
+    cur = db.execute("UPDATE firms SET status='found', updated_at=datetime('now') WHERE status='checking' "
+                     "AND updated_at <= datetime('now', ?)", (f"-{int(stale_checking_hours)} hours",))
+    out["unstuck"] = cur.rowcount or 0
+    if out["requeued"] or out["unstuck"]:
+        db.log_event("check_requeued", source="checker", data=out)
+    return out
+
+
 def _check(ctx, firm, ev: dict) -> dict:
     db = ctx.db
     domain = firm["domain"] or norm_domain(firm["website"])
@@ -223,8 +255,17 @@ _PRONOUNS = re.compile(r"(?i)\b(we|we're|we've|our|ours|us|you|your|yours|i|my)\
 
 
 def short_firm(name: str) -> str:
-    s = re.sub(r"(?i)[\s,]+(ltd\.?|limited|llp|plc|cic)$", "", (name or "").strip()).strip()
-    return s.title() if s.isupper() else s
+    """The name a person would use: 'ACME BLOCK MANAGEMENT LTD' -> 'Acme Block Management';
+    'Lawson Rutter Estate Agents in Fulham, Hammersmith & West Kensington' -> 'Lawson Rutter Estate Agents'."""
+    s = re.split(r"\s+[|\u2013\u2014-]\s+|:\s|,\s|\s+\(", (name or "").strip())[0]
+    parts = re.split(r"\s+in\s+(?=[A-Z])", s)
+    if len(parts) > 1 and len(parts[0].split()) >= 2:
+        s = parts[0]
+    s = re.sub(r"(?i)[\s,]+(ltd\.?|limited|llp|plc|cic)\.?$", "", s.strip()).strip(" ,.-")
+    if s.isupper():
+        s = " ".join(w if len(w) <= 3 and w.isalpha() and w not in ("THE", "AND") else w.title()
+                     for w in s.split()).replace("&", "&")
+    return s
 
 
 def fact_ok(fact: str, firm_short: str) -> bool:
