@@ -18,8 +18,8 @@ from .common import now_uk, parse_utc, pick_contact, utc_str
 # Ray (16 Dec 02:01): forms carry the full contact details (website, phone, email); MEMORY section 3 outreach line
 # and email only. The website is plain text, not a link (links make some sites' anti-spam block the form).
 FORM_SIGN = ("Ray\nManager, ConstFix Ltd\n"
-             "Call or WhatsApp 020 3290 8568 | sales@constfix.co.uk | constfix.co.uk\n"
-             "SafeContractor and CHAS accredited | Fully insured | 24/7 emergency call-out")
+             "Call or WhatsApp 020 3290 8568 · sales@constfix.co.uk · constfix.co.uk\n"   # '·' not '|': pipes look like
+             "SafeContractor and CHAS accredited · Fully insured · 24/7 emergency call-out")  # shell injection to WAFs
 INTRO = "I'm Ray from ConstFix Ltd, a London repairs and maintenance contractor"
 # segment angle -> (what we do for this kind of firm, the one clear ask). Facts only (MEMORY section 2).
 ANGLES = {
