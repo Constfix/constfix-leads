@@ -133,7 +133,7 @@ def scan(ctx, limit: int = 500, fetch: int = 0) -> dict:
     rows = db.all(
         "SELECT * FROM firms WHERE form_url IS NOT NULL AND status != 'dnc' AND ("
         " (json_valid(form_notes) AND COALESCE(json_extract(form_notes,'$.captcha'),0)=1)"
-        " OR channel='ray' OR (status='rejected' AND reject_reason LIKE ?)) "
+        " OR channel IN ('ray','assist') OR (status='rejected' AND reject_reason LIKE ?)) "
         "ORDER BY score IS NULL, score DESC, id LIMIT ?", (REJECT_LIKE, int(limit)))
     out = {"looked": len(rows), "no_copy": 0, "fetched": 0, "items": []}
     for r in rows:
@@ -176,7 +176,7 @@ def apply(ctx, scan_out: dict) -> Counter:
             if n2.get("inspected") or "usable" in n2:
                 n2["usable"] = _usable_without_captcha(n2)
             db.execute("UPDATE firms SET form_notes=?, updated_at=datetime('now') WHERE id=?", (json.dumps(n2), fid))
-            if it["status"] in ("verified", "contacted") and (it["channel"] or "") in ("", "email", "ray", "none") \
+            if it["status"] in ("verified", "contacted") and (it["channel"] or "") in ("", "email", "ray", "none", "assist") \
                     and usable_form(n2):
                 db.execute("UPDATE firms SET channel='form', updated_at=datetime('now') WHERE id=?", (fid,))
                 c["to_form"] += 1
