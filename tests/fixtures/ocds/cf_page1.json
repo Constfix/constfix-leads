@@ -1,0 +1,198 @@
+{
+ "uri": "https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search?stages=tender&limit=100",
+ "version": "1.1",
+ "releases": [
+  {
+   "id": "7eeb3a8e-8f79-46c3-92bf-a032bedc89d7-918207",
+   "ocid": "ocds-b5fd17-e12d8fe4-99cd-4d62-a6e9-ee2b1870c8f5",
+   "buyer": {
+    "id": "GB-CFS-219079",
+    "name": "London Borough of Hackney"
+   },
+   "parties": [
+    {
+     "id": "GB-CFS-219079",
+     "name": "London Borough of Hackney",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "streetAddress": "Hackney Town Hall",
+      "locality": "London",
+      "postalCode": "E8 1EA",
+      "countryName": "England"
+     },
+     "details": {
+      "url": "https://procontract.due-north.com"
+     }
+    }
+   ],
+   "tender": {
+    "title": "Responsive repairs and void works to council homes (minor works)",
+    "description": "Responsive repairs, voids and minor works to tenanted homes in Hackney.",
+    "status": "active",
+    "tenderPeriod": {
+     "endDate": "2027-01-20T12:00:00Z"
+    },
+    "value": {
+     "amount": 250000,
+     "currency": "GBP"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    },
+    "additionalClassifications": [
+     {
+      "scheme": "CPV",
+      "id": "45453000"
+     }
+    ],
+    "items": [
+     {
+      "id": "1",
+      "deliveryAddresses": [
+       {
+        "postalCode": "E8 1EA"
+       },
+       {
+        "countryName": "United Kingdom"
+       }
+      ]
+     }
+    ],
+    "documents": [
+     {
+      "id": "1",
+      "documentType": "tenderNotice",
+      "url": "https://www.contractsfinder.service.gov.uk/Notice/7eeb3a8e-8f79-46c3-92bf-a032bedc89d7"
+     }
+    ],
+    "suitability": {
+     "sme": true,
+     "vcse": false
+    },
+    "procurementMethodDetails": "Open procedure"
+   }
+  },
+  {
+   "id": "11111111-2222-3333-4444-555555555555-100001",
+   "ocid": "ocds-b5fd17-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+   "buyer": {
+    "name": "New College Swindon"
+   },
+   "parties": [
+    {
+     "name": "New College Swindon",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "postalCode": "SN3 1AH"
+     }
+    }
+   ],
+   "tender": {
+    "title": "CA18576 - Electrical Maintenance. 4 Year Opportunity",
+    "status": "active",
+    "tenderPeriod": {
+     "endDate": "2027-01-19T10:00:00Z"
+    },
+    "value": {
+     "amount": 400000,
+     "currency": "GBP"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "45310000"
+    },
+    "items": [
+     {
+      "id": "1",
+      "deliveryAddresses": [
+       {
+        "postalCode": "SN3 1AH"
+       }
+      ]
+     }
+    ],
+    "suitability": {
+     "sme": true
+    }
+   }
+  },
+  {
+   "id": "22222222-3333-4444-5555-666666666666-100002",
+   "ocid": "ocds-b5fd17-ffffffff-1111-2222-3333-444444444444",
+   "buyer": {
+    "name": "St Mary's Catholic Academy Trust"
+   },
+   "parties": [
+    {
+     "name": "St Mary's Catholic Academy Trust",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "locality": "Croydon",
+      "postalCode": "CR0 1XX"
+     }
+    }
+   ],
+   "tender": {
+    "title": "Reactive maintenance and minor works across 6 schools",
+    "description": "Reactive repairs to school buildings.",
+    "status": "active",
+    "tenderPeriod": {
+     "endDate": "2026-12-18T12:00:00Z"
+    },
+    "value": {
+     "amount": 120000,
+     "currency": "GBP"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    },
+    "items": []
+   }
+  },
+  {
+   "id": "33333333-4444-5555-6666-777777777777-100003",
+   "ocid": "ocds-b5fd17-12121212-3434-5656-7878-909090909090",
+   "buyer": {
+    "name": "Enfield Council"
+   },
+   "parties": [
+    {
+     "name": "Enfield Council",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "postalCode": "EN1 3XA"
+     }
+    }
+   ],
+   "tender": {
+    "title": "Housing repairs and maintenance term contract",
+    "status": "active",
+    "tenderPeriod": {
+     "endDate": "2027-02-01T12:00:00Z"
+    },
+    "value": {
+     "amount": 42000000,
+     "currency": "GBP"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    },
+    "items": []
+   }
+  }
+ ],
+ "links": {
+  "next": "https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search?stages=tender&limit=100&cursor=QUJD"
+ }
+}
