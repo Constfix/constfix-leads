@@ -423,3 +423,34 @@ Crawler behaviour that matters for these registers (15 Dec):
 - **Resuming.** A listing cut short by the page cap (30 a run) or by max_new is resumed next run. The 14-day
   cooldown only starts once the listing has been read to the end. Before this, LCA's single alphabetical page
   would have given about 29 profiles every 14 days.
+
+## D. ICO register of data protection fee payers (agent 6, 16 Dec; idea #8 in docs/IDEAS_ROUND3.md)
+
+- **Where:** https://ico.org.uk/about-the-ico/what-we-do/register-of-fee-payers/download-the-register/ (the bot reads
+  this page and follows its dataset link; tunable `finder.ico_dataset_url` overrides the link).
+- **Terms (read 16 Dec):** the dataset is updated daily and "made available under the terms of the ICO's copyright
+  and re-use statement". It is re-usable under the Open Government Licence (v3.0 allows commercial re-use with
+  attribution), but "the licence does not apply to personal data in the dataset", and anyone processing personal
+  data in it must meet their UK GDPR / DPA duties. The download page states no ban on marketing use. The ICO's
+  separate copyright and re-use statement page was not read from here (the workspace can't reach it); worth a look
+  before relying on the source long term.
+- **What we keep:** companies only. A row is stored only when the organisation name ends in Ltd / Limited / LLP / PLC /
+  CIC, it isn't a public authority, its postcode area is ours (London + about an hour), a property word is in the name
+  or a trading name, and the name passes the bulk-file rules (guess.relevance). Sole traders and individuals are
+  dropped while reading and never written. Only these columns are read: registration reference, organisation name,
+  organisation postcode, payment tier, start date, trading names, public-authority flag; contact / DPO / person
+  columns are never mapped.
+- **Then:** our own Companies House bulk table (same name) or one exact-name Companies House search -> active company
+  -> the free website finder -> Store.add(source='ico') -> the normal checker (PECR, area, segment, do-not-contact,
+  CAPTCHA). ICO trading names are never used as corporate evidence (that would widen Ray's rule; not built).
+- **Attribution:** "Contains public sector information licensed under the Open Government Licence v3.0 (ICO register
+  of fee payers)."
+- **Live check:** `leadbot finder.ico --report` (diagnostics channel, read-only). Switch: tunables `finder.ico`.
+
+## E. Segment from official records (agent 6, 16 Dec; idea #5)
+
+A firm whose site shows no target type is still a target when an official record says so: block companies registered
+care of it (ch_agents), its company at SIC 68320 in our bulk table, TPI or FIA membership, or a TPO listing with a
+management name. Every other check still runs. Past "no target segment fit" rejects with such a record go back to the
+checker once per firm (nightly, at most 500 a night). Dry run: `leadbot checker.records` (diagnostics channel).
+Switch: `leadbot/checker/fixflags.py` "segment_record".

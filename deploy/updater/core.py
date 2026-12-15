@@ -218,6 +218,8 @@ MODULES: dict[str, dict] = {
     "tools.ack_dns": {"pos": set(), "flags": {"--days": _int(1, 14), "--limit": _int(1, 300)}},
     "finder.ctlog": {"pos": set(), "flags": {"--report": None}},        # agent 10: CT new-website feed (read-only)
     "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
+    "finder.ico": {"pos": set(), "flags": {"--report": None}},          # read-only report (agent 6)
+    "checker.records": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},   # dry run only: no --apply here
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")

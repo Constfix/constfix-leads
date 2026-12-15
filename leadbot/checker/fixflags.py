@@ -20,4 +20,7 @@ ON = {
     # 15 Dec (agent 13)
     "legal_pages": True,      # nothing corporate on the usual pages: up to 3 privacy / terms / complaints / cookie
                               # pages, same rule (own Ltd / number, active at Companies House) + a tie to the firm
+    # 16 Dec (agent 6)
+    "segment_record": True,   # site shows no target type: an official record can (block companies care of the firm,
+                              # SIC 68320 in the register, TPI / FIA member, TPO member with a management name)
 }
