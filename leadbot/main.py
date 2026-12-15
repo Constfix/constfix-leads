@@ -1,0 +1,222 @@
+"""Entry point: python -m leadbot.main [run|once <job>|import|selftest]
+
+One process: Telegram thread + a job loop that ticks every 30 seconds. Every job checks ctx.paused,
+so /pause stops everything within a minute.
+"""
+from __future__ import annotations
+
+import logging
+import sqlite3
+import sys
+import time
+import traceback
+from datetime import datetime, timedelta
+
+from .context import build_context
+from .importer import import_seed
+
+log = logging.getLogger("leadbot")
+TICK_SECONDS = 30
+
+
+def _in_window(ctx) -> bool:
+    now = ctx.now()
+    days = ctx.limits.get("send_window", "days")
+    start = ctx.limits.get("send_window", "start")
+    end = ctx.limits.get("send_window", "end")
+    return now.weekday() in days and start <= now.strftime("%H:%M") <= end
+
+
+class Job:
+    def __init__(self, name, fn, every: timedelta | None = None, at: str | None = None, weekday: int | None = None,
+                 when=None, pausable: bool = True):
+        self.name, self.fn, self.every, self.at, self.weekday = name, fn, every, at, weekday
+        self.when = when            # extra condition (ctx) -> bool
+        self.pausable = pausable
+        self.failures = 0
+
+    def due(self, ctx) -> bool:
+        if self.pausable and ctx.paused:
+            return False
+        if self.when and not self.when(ctx):
+            return False
+        now = ctx.now()
+        key = f"job_last:{self.name}"
+        last = ctx.db.kv_get(key)
+        if self.every:
+            return not last or now - datetime.fromisoformat(last) >= self.every
+        # daily/weekly at a time
+        if self.weekday is not None and now.weekday() != self.weekday:
+            return False
+        if now.strftime("%H:%M") < self.at:
+            return False
+        return not last or datetime.fromisoformat(last).date() < now.date()
+
+    def run(self, ctx) -> None:
+        ctx.db.kv_set(f"job_last:{self.name}", ctx.now().isoformat())
+        try:
+            self.fn(ctx)
+            self.failures = 0
+        except Exception as e:
+            self.failures += 1
+            log.error("job %s failed: %s\n%s", self.name, type(e).__name__, traceback.format_exc(limit=3))
+            ctx.db.log_event("job_failed", data={"job": self.name, "error": type(e).__name__})
+            if self.failures == 3:
+                ctx.notifier.alert(f"The '{self.name}' job has failed 3 times in a row ({type(e).__name__}). I'll keep retrying.")
+
+
+# ---------------- job functions ----------------
+def job_discovery(ctx):
+    from .finder import run_discovery
+    ready = ctx.db.scalar("SELECT COUNT(*) FROM firms WHERE status IN ('found','checking','verified')", (), 0)
+    target = 600          # keep about 2 days of sending in the pipeline
+    if ready < target:
+        run_discovery(ctx, max_new=min(60, target - ready))
+
+
+def job_check(ctx):
+    from .checker import check_firm
+    rows = ctx.db.all("SELECT id FROM firms WHERE status='found' ORDER BY id LIMIT 15")
+    for r in rows:
+        if ctx.paused:
+            return
+        check_firm(ctx, r["id"])
+
+
+def job_send(ctx):
+    from .outreach_mail import send_due
+    send_due(ctx)
+
+
+def job_prospects(ctx):
+    if ctx.db.kv_get("prospects_ok") == "1" and ctx.db.kv_get("prospects_done") != "1":
+        from .outreach_mail import send_prospect_batch
+        send_prospect_batch(ctx)
+
+
+def job_forms(ctx):
+    if ctx.forms_paused:
+        return
+    from .forms import submit_due_forms
+    submit_due_forms(ctx, max_n=3)          # small batches; pacing inside
+
+
+def job_replies(ctx):
+    from .outreach_mail import poll_replies
+    poll_replies(ctx)
+
+
+def job_tenders(ctx):
+    from .finder import run_tenders
+    run_tenders(ctx)
+
+
+def job_health(ctx):
+    from .outreach_mail import health_check
+    summary = health_check(ctx)
+    ctx.db.kv_set("last_health", __import__("json").dumps(summary, default=str))
+
+
+def job_report(ctx):
+    import json
+    from .report import daily_report
+    health = json.loads(ctx.db.kv_get("last_health") or "{}")
+    caps = None
+    try:
+        from .outreach_mail import daily_caps
+        caps = daily_caps(ctx)
+    except Exception:
+        pass
+    ctx.notifier.send(daily_report(ctx, health, caps))
+
+
+def job_brain(ctx):
+    from .brain import weekly
+    ctx.notifier.send(weekly(ctx))
+
+
+def job_trial(ctx):
+    from .brain import source_trial_report
+    first = ctx.db.kv_get("first_run_on")
+    if first and (ctx.now().date() - datetime.fromisoformat(first).date()).days >= 28:
+        last = ctx.db.kv_get("trial_report_on")
+        if not last or (ctx.now().date() - datetime.fromisoformat(last).date()).days >= 28:
+            ctx.notifier.send(source_trial_report(ctx))
+            ctx.db.kv_set("trial_report_on", ctx.now().date().isoformat())
+
+
+def job_backup(ctx):
+    dest = ctx.settings.data_dir / "backups"
+    dest.mkdir(exist_ok=True)
+    target = dest / f"leadbot-{ctx.now():%Y%m%d}.sqlite3"
+    src = sqlite3.connect(str(ctx.settings.db_path))
+    out = sqlite3.connect(str(target))
+    with out:
+        src.backup(out)
+    src.close()
+    out.close()
+
+
+def jobs() -> list[Job]:
+    return [
+        Job("replies", job_replies, every=timedelta(minutes=10), pausable=False),   # opt-outs must always be honoured
+        Job("health", job_health, at="07:30", pausable=False),
+        Job("tenders", job_tenders, at="07:00"),
+        Job("discovery", job_discovery, every=timedelta(minutes=30)),
+        Job("check", job_check, every=timedelta(minutes=5)),
+        Job("send", job_send, every=timedelta(minutes=2), when=_in_window),
+        Job("prospects", job_prospects, every=timedelta(minutes=15), when=_in_window),
+        Job("forms", job_forms, every=timedelta(minutes=3), when=_in_window),
+        Job("report", job_report, at="18:00", pausable=False),
+        Job("brain", job_brain, at="06:30", weekday=0),
+        Job("trial", job_trial, at="06:45", weekday=0),
+        Job("backup", job_backup, at="02:00", pausable=False),
+    ]
+
+
+def run():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    from .telegram_bot import TelegramBot, TelegramNotifier
+    ctx = build_context()
+    import_seed(ctx.db, ctx.settings.seed_dir)
+    if not ctx.db.kv_get("first_run_on"):
+        ctx.db.kv_set("first_run_on", ctx.now().date().isoformat())
+    if ctx.settings.telegram_token:
+        notifier = TelegramNotifier(ctx.settings.telegram_token, ctx.db)
+        ctx.notifier = notifier
+        TelegramBot(ctx, notifier).start_thread()
+    log.info("leadbot started (dry_run=%s, limits sha256=%s)", ctx.dry_run, ctx.limits.sha256[:12])
+    ctx.db.log_event("started", data={"dry_run": ctx.dry_run, "limits_sha256": ctx.limits.sha256})
+    if ctx.db.kv_get("telegram_owner_id"):
+        ctx.notifier.send("🤖 ConstFix Leads started" + (" in DRY RUN (nothing is really sent)." if ctx.dry_run else "."))
+    all_jobs = jobs()
+    while True:
+        for j in all_jobs:
+            if j.due(ctx):
+                j.run(ctx)
+        time.sleep(TICK_SECONDS)
+
+
+def once(name: str):
+    logging.basicConfig(level=logging.INFO)
+    ctx = build_context()
+    import_seed(ctx.db, ctx.settings.seed_dir)
+    for j in jobs():
+        if j.name == name:
+            j.run(ctx)
+            print(ctx.notifier.sent[-5:] if ctx.notifier.sent else "done")
+            return
+    raise SystemExit(f"unknown job {name}")
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "run"
+    if cmd == "run":
+        run()
+    elif cmd == "once":
+        once(sys.argv[2])
+    elif cmd == "import":
+        c = build_context()
+        print(import_seed(c.db, c.settings.seed_dir))
+    else:
+        raise SystemExit(__doc__)

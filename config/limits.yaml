@@ -19,9 +19,13 @@ email:
     warm_after_days: 21           # 3-4 weeks
     warm_min_per_day: 30
     warm_max_per_day: 50
-  sales_mailbox:                  # sales@constfix.co.uk, Ray's agreed caps (MEMORY 6.1), until outreach domain is warm
-    per_weekday: {0: 30, 1: 30, 2: 30, 3: 40, 4: 40, 5: 0, 6: 0}
-    max_per_day: 50
+  sales_mailbox:                  # sales@constfix.co.uk
+    # Ray already sends ~200 a day from sales@ himself (15 Dec), so the bot sends NO cold email from sales@.
+    # It only reads sales@ (dedupe, replies to the bot's own emails, Stotles alerts) and saves drafts there.
+    # Old agreed caps (MEMORY 6.1) were Mon-Wed 30, Thu-Fri 40, max 50: restore only if Ray stops his own sending.
+    per_weekday: {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
+    max_per_day: 0
+    prospects_per_day: 10          # the 30 Ray-approved prospect drafts, only after his Telegram OK
     max_generic_share: 0.34        # generic inboxes at most a third
     stop_when_outreach_warm: true
   health:
