@@ -57,6 +57,33 @@ class RODB:
         r = self.one("SELECT value FROM kv WHERE key=?", (key,))
         return r["value"] if r else default
 
+    def history_for(self, domains, name):
+        """Read-only twin of DB.history_for (the gate's touches() uses it): domain or shared name variant. Rows the
+        bot hasn't given a name key yet are matched in Python instead of being written."""
+        names = rules.name_variants(name or "")
+        doms = [d for d in dict.fromkeys(domains) if d]
+        cols = {r["name"] for r in self.all("PRAGMA table_info(contact_history)")}
+        parts, params = [], []
+        if doms:
+            parts.append(f"SELECT * FROM contact_history WHERE domain IN ({','.join('?' * len(doms))})")
+            params += doms
+        if names and "name_key" in cols:
+            q = ",".join("?" * len(names))
+            parts.append(f"SELECT * FROM contact_history WHERE name_key IN ({q})")
+            params += names
+            if "name_key2" in cols:
+                parts.append(f"SELECT * FROM contact_history WHERE name_key2 IN ({q})")
+                params += names
+        rows = {r["id"]: r for r in (self.all(" UNION ".join(parts), params) if parts else [])}
+        if names:
+            todo = ("SELECT * FROM contact_history WHERE firm_name IS NOT NULL AND name_key IS NULL"
+                    if "name_key" in cols else "SELECT * FROM contact_history WHERE firm_name IS NOT NULL")
+            want = set(names)
+            for r in self.all(todo):
+                if r["id"] not in rows and want & set(rules.name_variants(r["firm_name"] or "")):
+                    rows[r["id"]] = r
+        return [rows[k] for k in sorted(rows)]
+
     def is_suppressed(self, kind, value):
         if not value:
             return False
@@ -267,6 +294,70 @@ def check_parked(db, cache_dir: Path | None) -> Result:
     return r
 
 
+# ------------------------------------------------------------------ rotation readiness
+def rotation_report(db, limits, today: date | None = None, days: int = 14) -> str:
+    """Ray's 8-10 Dec form firms (source 'forms_used') before they come due: what will rotate, what won't and why,
+    what is still unchecked, and how many are due per send day (natural due date / planned after the spread)."""
+    from .checker.check import usable_form
+    from .hygiene import natural_due
+    today = today or datetime.now(timezone.utc).date()
+    ctx = SimpleNamespace(db=db, limits=limits)
+    rows = db.all("SELECT * FROM firms WHERE source='forms_used'")
+    status = defaultdict(int)
+    for f in rows:
+        status[f["status"]] += 1
+    will, unusable = [], defaultdict(int)
+    for f in rows:
+        if f["status"] not in ("verified", "contacted"):
+            continue
+        try:
+            notes = json.loads(f["form_notes"] or "{}")
+        except ValueError:
+            notes = {}
+        if not f["form_url"] or notes.get("captcha") or not usable_form(notes) or f["is_corporate"] != 1:
+            why = ("CAPTCHA" if notes.get("captcha") else "no form" if not f["form_url"]
+                   else "not corporate" if f["is_corporate"] != 1 else notes.get("form_kind") or "form not usable")
+            unusable[why] += 1
+            continue
+        due = natural_due(ctx, f)
+        if due is None:
+            unusable["no earlier form / replied"] += 1
+            continue
+        will.append((f, due))
+    reasons = db.all("SELECT COALESCE(reject_reason,'?') r, COUNT(*) n FROM firms WHERE source='forms_used' AND "
+                     "status='rejected' GROUP BY 1 ORDER BY 2 DESC LIMIT 6")
+    defer = {int(r["key"].split(":", 1)[1]): r["value"] for r in
+             db.all("SELECT key, value FROM kv WHERE key LIKE 'rot_defer:%' AND value IS NOT NULL")}
+    nat, plan = defaultdict(int), defaultdict(int)
+    for f, due in will:
+        d0 = max(due, today)
+        nat[d0.isoformat()] += 1
+        plan[max(d0.isoformat(), defer.get(f["id"], ""))] += 1
+    lines = [f"Rotation readiness · Ray's 8-10 Dec forms · {today:%a %d %b %Y}",
+             f"  Firms: {len(rows)} · will rotate (verified, usable form, no CAPTCHA): {len(will)} · "
+             f"not checked yet: {status['found'] + status['checking']} · rejected: {status['rejected']} · "
+             f"dup: {status['dup']} · excluded (client/group): {status['excluded']} · "
+             f"other: {sum(v for k, v in status.items() if k not in ('found', 'checking', 'rejected', 'dup', 'excluded', 'verified', 'contacted'))}"]
+    if unusable:
+        lines.append("  Verified but won't rotate: " + ", ".join(f"{k} {v}" for k, v in
+                                                              sorted(unusable.items(), key=lambda kv: -kv[1])))
+    if reasons:
+        lines.append("  Top rejection reasons: " + " · ".join(f"{r['n']}× {r['r'][:60]}" for r in reasons))
+    span = [today + timedelta(days=i) for i in range(days)]
+    lines.append("  Due per day (natural/planned): " + " ".join(
+        f"{d.strftime('%d/%m')}:{nat.get(d.isoformat(), 0)}/{plan.get(d.isoformat(), 0)}" for d in span
+        if d.weekday() < 5 or nat.get(d.isoformat()) or plan.get(d.isoformat())))
+    later = sum(v for k, v in nat.items() if k > span[-1].isoformat())
+    if later:
+        lines.append(f"  Due after {span[-1]:%d %b}: {later}")
+    lines.append(f"  Pushed back by the spread: {sum(1 for f, _ in will if f['id'] in defer)}")
+    unchecked = status["found"] + status["checking"]
+    lines.append(("[WARN] " if unchecked else "[PASS] ") +
+                 (f"{unchecked} firms still to check before they can rotate" if unchecked
+                  else "every 8-10 Dec firm has been checked"))
+    return "\n".join(lines)
+
+
 # ------------------------------------------------------------------ run
 def run(db, cache_dir: Path | None = None, today: date | None = None) -> list[Result]:
     today = today or datetime.now(timezone.utc).date()
@@ -287,20 +378,29 @@ def report(results: list[Result], db_path: str = "") -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m leadbot.audit", description="Read-only data-quality audit.")
+    ap.add_argument("section", nargs="?", default="checks", choices=("checks", "rotation", "all"),
+                    help="checks (default): the 8 PASS/WARN checks · rotation: 8-10 Dec rotation readiness · all")
     ap.add_argument("--db", help="database path (default: the bot's)")
     ap.add_argument("--cache", help="fetcher cache folder (default: the bot's)")
     ap.add_argument("--strict", action="store_true", help="exit 1 if any check is WARN")
     a = ap.parse_args(argv)
+    from .config import load_settings
+    from .limits import Limits
+    st = load_settings()
     if a.db:
         db_path, cache = Path(a.db), Path(a.cache) if a.cache else None
     else:
-        from .config import load_settings
-        s = load_settings()
-        db_path, cache = s.db_path, Path(a.cache) if a.cache else s.cache_dir
+        db_path, cache = st.db_path, Path(a.cache) if a.cache else st.cache_dir
     db = RODB(db_path)
-    results = run(db, cache if cache and cache.exists() else None)
-    print(report(results, str(db_path)))
-    bad = any(r.is_warn for r in results)
+    bad = False
+    if a.section in ("checks", "all"):
+        results = run(db, cache if cache and cache.exists() else None)
+        print(report(results, str(db_path)))
+        bad = any(r.is_warn for r in results)
+    if a.section in ("rotation", "all"):
+        text = rotation_report(db, Limits(st.limits_path))
+        print(text)
+        bad = bad or "[WARN]" in text
     return 1 if (a.strict and bad) else 0
 
 
