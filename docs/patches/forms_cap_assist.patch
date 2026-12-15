@@ -7,12 +7,12 @@
 +    # CAPTCHA forms Ray solves himself (variant 'assist') have their own daily cap (leadbot.assist), not this one
      real = ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') "
 -                         "AND sent_at >= ? AND sent_at < ?", (lo, hi), 0)
-+                         "AND sent_at >= ? AND sent_at < ? AND COALESCE(variant,'') != 'assist'", (lo, hi), 0)
++                         "AND sent_at >= ? AND sent_at < ? AND COALESCE(variant,'') NOT IN ('assist','by_hand')", (lo, hi), 0)
      if not ctx.dry_run:
          return real
      return real + ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status='dry_run' "
 -                                "AND created_at >= ? AND created_at < ?", (lo, hi), 0)
-+                                "AND created_at >= ? AND created_at < ? AND COALESCE(variant,'') != 'assist'",
++                                "AND created_at >= ? AND created_at < ? AND COALESCE(variant,'') NOT IN ('assist','by_hand')",
 +                                (lo, hi), 0)
  
  

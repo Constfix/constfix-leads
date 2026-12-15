@@ -1,0 +1,16 @@
+<!doctype html><html><head><title>Lettings - home</title>
+<style>.reveal{visibility:hidden}.reveal.seen{visibility:visible}</style></head>
+<body class="page-template-hp-home">
+<div id="page" class="site home-hp-wrap">
+<div style="height:2600px;background:#eee">Welcome</div>
+<section id="contact" class="section-hp-contact"><h2>Contact us</h2>
+<form action="/submit" method="post">
+  <div class="reveal"><p><label for="n">Full Name *</label><input id="n" name="full_name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="email" required></p></div>
+  <p><label for="m">Message</label><textarea id="m" name="message"></textarea></p>
+  <div class="hp-x" aria-hidden="true" style="position:absolute;left:-5000px"><input name="trap" tabindex="-1"></div>
+  <button type="submit">Send</button>
+</form></section>
+<div style="height:1600px">Footer</div></div>
+<script>new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) x.target.classList.add('seen'); }))
+  .observe(document.querySelector('.reveal'));</script></body></html>

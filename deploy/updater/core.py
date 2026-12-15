@@ -189,6 +189,7 @@ MODULES: dict[str, dict] = {
     "tools.forms_rate": {"pos": set(), "flags": {"--hours": _int(1, 72)}},
     "forms.proof_audit": {"pos": set(), "flags": {"--days": _int(1, 14)}},
     "forms.captcha_audit": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},
+    "forms.requeue_fixed": {"pos": set(), "flags": {"--days": _int(1, 7)}},      # dry run only (no --apply)
     "tools.reject_sample": {"pos": set(), "flags": {"--reason": WORD, "--n": _int(1, 2000), "--hours": _int(1, 336),
                                                     "--count": None, "--summary": None, "--ch": None,
                                                     "--ch-max": _int(1, 200)}},

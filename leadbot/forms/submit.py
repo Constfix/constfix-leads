@@ -21,7 +21,7 @@ from . import answers as A
 from . import proof as P
 from . import unblock as U
 from .caps import forms_cap_today
-from .inspect import classify, inspect_page, store_notes
+from .inspect import classify, consents_on, inspect_page, pick_form, store_notes, tick_allow
 
 log = logging.getLogger("leadbot.forms")
 SUBJECT = "Repairs and maintenance contractor"
@@ -31,8 +31,11 @@ CAPTCHA_REASON = "captcha form (we only use forms without a CAPTCHA)"
 # Hard time limits per form (pacing is not counted). Past them the watchdog kills this lane's Chromium, so a hanging
 # site can never stall the lane; the browser is relaunched for the next firm.
 FORM_BUDGET_S = 75          # load + find the form (up to 4 pages) + gate + write + cookie banner + fill + screenshot
-SUBMIT_BUDGET_S = 50        # click, wait for the result (<= 20 s, +10 s before 'unconfirmed'), screenshots
+SUBMIT_BUDGET_S = 70        # click, wait for the result (<= 20 s, +10 s before 'unconfirmed', + up to 20 s while
+                            # their server is still answering), screenshots
 GRACE_S = 15
+STALE_AFTER_S = 110         # fill-to-click stays under ~2 minutes (expired nonces): an older page is never sent
+PENDING_WAIT_S = 20.0       # extra wait while the Send button is greyed / a spinner shows / our POST has no answer yet
 SUCCESS = re.compile(r"thank\s*(?:you|s)\b|\breceived\b|has\s+been\s+sent|was\s+sent|message\s+sent|successfully|"
                      r"\bsuccess\b|be\s+in\s+touch|get\s+back\s+to\s+you|\bsubmitted\b", re.I)
 ERROR = re.compile(r"\berror\b|\binvalid\b|is\s+required|required\s+field|please\s+(?:fill|complete|enter|check|correct)|"
@@ -79,11 +82,11 @@ def done_today(ctx) -> int:
     lo, hi = f"{day.isoformat()} 00:00:00", f"{(day + timedelta(days=1)).isoformat()} 00:00:00"   # index-friendly
     # CAPTCHA forms Ray solves himself (variant 'assist') have their own daily cap (leadbot.assist), not this one
     real = ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') "
-                         "AND sent_at >= ? AND sent_at < ? AND COALESCE(variant,'') != 'assist'", (lo, hi), 0)
+                         "AND sent_at >= ? AND sent_at < ? AND COALESCE(variant,'') NOT IN ('assist','by_hand')", (lo, hi), 0)
     if not ctx.dry_run:
         return real
     return real + ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status='dry_run' "
-                                "AND created_at >= ? AND created_at < ? AND COALESCE(variant,'') != 'assist'",
+                                "AND created_at >= ? AND created_at < ? AND COALESCE(variant,'') NOT IN ('assist','by_hand')",
                                 (lo, hi), 0)
 
 
@@ -149,7 +152,7 @@ def _reserve_send(ctx, mid: int) -> bool:
     cur = ctx.db.execute(
         "UPDATE messages SET status='sending', sent_at=? WHERE id=? AND "
         "(SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') "
-        " AND sent_at >= ? AND sent_at < ? AND COALESCE(variant,'') != 'assist') < ?",   # same count as done_today
+        " AND sent_at >= ? AND sent_at < ? AND COALESCE(variant,'') NOT IN ('assist','by_hand')) < ?",   # same count as done_today
         (_utc(ctx), mid, lo, hi, forms_cap_today(ctx)))
     return cur.rowcount > 0
 
@@ -348,7 +351,8 @@ def _skip_captcha(ctx, firm, notes: dict, signals: list[str], mid: int | None, w
 def _auto_answered(plan: list[dict], state: dict | None = None) -> list[dict]:
     """Required questions answered from our own data (Ray 15 Dec): box label -> what kind of answer (short; never
     the long values). Includes boxes answered after the site asked for them (state['auto'], unblock.fill_empty)."""
-    out = [{"label": (st.get("label") or "")[:40], "as": A.describe(st["auto"])} for st in plan if st.get("auto")]
+    out = [{"label": (st.get("label") or "")[:60 if st.get("act") in ("tick", "consent", "choice_tick") else 40],
+            "as": A.describe(st["auto"])} for st in plan if st.get("auto")]
     return (out + list((state or {}).get("auto") or []))[:10]
 
 
@@ -448,27 +452,68 @@ def _skip_reason(notes: dict) -> str | None:
     return None
 
 
+# a tick box styled off-screen ('Element is outside of the viewport', live 15 Dec): its label, then the box's own
+# click() - the same thing a person's tap on the label does (the site's change handlers run)
+CLICK_BOX_JS = ("e => { if (!e.checked) { const l = (e.labels && e.labels[0]) || e.closest('label');"
+                " if (l) l.click(); if (!e.checked) e.click(); } return e.checked; }")
+# a box Playwright can't type into in time (covered, re-rendered: 'Locator.fill: Timeout', live 15 Dec): the value
+# set the way React / Vue read it (the native setter), then the input / change / blur events
+SET_JS = ("([e, v]) => { const p = e.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;"
+          " const d = Object.getOwnPropertyDescriptor(p, 'value'); if (d && d.set) d.set.call(e, v); else e.value = v;"
+          " for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true}));"
+          " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); return e.value === v; }")
+
+
 def _check(loc) -> None:
     try:
-        loc.check(timeout=5000)
+        loc.scroll_into_view_if_needed(timeout=2000)
     except Exception:
-        loc.check(force=True, timeout=5000)
+        pass
+    try:
+        loc.check(timeout=5000)
+        return
+    except Exception:
+        pass
+    try:
+        loc.check(force=True, timeout=3000)
+        return
+    except Exception:
+        pass
+    if not loc.evaluate(CLICK_BOX_JS):
+        raise RuntimeError("tick box could not be ticked")
+
+
+def _type(loc, value: str) -> None:
+    try:
+        loc.scroll_into_view_if_needed(timeout=2000)
+    except Exception:
+        pass
+    try:
+        loc.fill(value, timeout=8000)
+        return
+    except Exception:
+        pass
+    if not loc.evaluate(SET_JS, value):
+        raise RuntimeError("box could not be filled")
 
 
 LEAVE_JS = ("e => { e.dispatchEvent(new Event('change', {bubbles: true}));"
             " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); e.dispatchEvent(new FocusEvent('blur')); }")
+TICK_ACTS = ("radio", "consent", "choice_tick")      # 'tick' (privacy) only when Ray allows it
 
 
 def _fill(page, plan: list[dict], values: dict, tick: bool) -> None:
     """Type our answers. Each box also gets the change / blur events JS forms (React, Wix, Vue) check on; a required
-    <select> hidden behind a styled dropdown is set directly (its own change event updates the styled one)."""
+    <select> hidden behind a styled dropdown is set directly (its own change event updates the styled one).
+    Ticks: radio answers, required consent boxes (forms.tick_required_consents) and choice groups always; privacy
+    boxes only when Ray allows them (tick)."""
     for st in plan:
         loc = page.frames[st["frame"]].locator(f'[data-lb="{st["i"]}"]')
         if st["act"] == "fill":
-            loc.fill(st["value"] if st.get("value") is not None else values[st["role"]])
+            _type(loc, st["value"] if st.get("value") is not None else values[st["role"]])
         elif st["act"] == "select":
             loc.select_option(value=st["value"], force=bool(st.get("hidden")))
-        elif st["act"] == "radio" or (st["act"] == "tick" and tick):
+        elif st["act"] in TICK_ACTS or (st["act"] == "tick" and tick):
             _check(loc)
             continue
         else:
@@ -537,6 +582,9 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
     if P.new_error(before["texts"], after) or _invalid(page) > before["invalid"]:
         _proof(before, "failed", None, net)
         words = U.new_error_words(before["texts"], after, P.ERROR)
+        if not words:                          # no readable words: name the boxes their page flagged instead
+            bad = U.invalid_fields(page, {"frame": before["frame"], "index": before["index"]})
+            words = ("boxes flagged: " + U.describe(bad))[:120] if bad else ""
         before["error_words"] = words
         return "failed", "error or validation message" + (f": '{words}'" if words else "")
     if P.new_success(before["texts"], after):
@@ -564,6 +612,9 @@ def _grey_zone(page, before: dict) -> tuple[str, str]:
         return UNCONFIRMED, "form disappeared, no confirmation and no error" + took
     if net["posted"]:
         return UNCONFIRMED, f"the site's server took it ({net['posted'][0]['note']}) but showed no thank-you"
+    nl = before.get("net")
+    if nl is not None and hasattr(nl, "pending") and nl.pending():
+        return UNCONFIRMED, "we pressed Send and our message left for their server, which hadn't answered after 50 s"
     _proof(before, "failed", None, net)
     try:                                      # nothing happened: is a hidden CAPTCHA holding the form back?
         cap = CAP.live_signals(page, {"frame": before["frame"], "index": before["index"]})
@@ -571,8 +622,14 @@ def _grey_zone(page, before: dict) -> tuple[str, str]:
         cap = []
     if cap:
         return "failed", f"CAPTCHA refused: nothing happened and the form has a hidden CAPTCHA ({cap[0][:50]})"
+    sent_any = bool(nl is not None and hasattr(nl, "any_posts") and nl.any_posts())
     if U.send_disabled(page, {"frame": before["frame"], "index": before["index"]}):
+        if not sent_any:
+            return "failed", ("their page never sent it: the Send button went grey and stayed grey, and nothing was "
+                              "sent to their site (a check on their side held it back)")
         return "failed", "no confirmation and the form is unchanged (the Send button went grey and stayed grey)"
+    if not sent_any:
+        return "failed", "no confirmation and the form is unchanged (nothing was sent to their site)"
     return "failed", "no confirmation and the form is unchanged"
 
 
@@ -586,6 +643,10 @@ def _click(page, form: dict, floc, send: dict) -> None:
     No button found: the form's requestSubmit(), so its own submit event and validation still run."""
     if send.get("found"):
         btn = page.frames[form["frame"]].locator("[data-lbsend]").first
+        try:
+            btn.scroll_into_view_if_needed(timeout=3000)
+        except Exception:
+            pass
         try:
             btn.click(trial=True, timeout=3000)
             btn.click(timeout=10_000)
@@ -648,6 +709,32 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
             while time.monotonic() < deadline and not verdict:
                 page.wait_for_timeout(1000)
                 verdict = _judge(page, before)
+            # still sending (Send greyed out, a spinner, or our request has no answer yet): wait for their server -
+            # up to PENDING_WAIT_S while a request is out; 8 s at most while nothing has left the browser
+            t_wait = time.monotonic()
+            while not verdict and time.monotonic() < t_wait + PENDING_WAIT_S:
+                out = before["net"].pending()
+                if not (out or U.busy(page, form) or U.send_disabled(page, form)):
+                    break
+                if not out and not before["net"].any_posts() and time.monotonic() > t_wait + 8:
+                    break
+                page.wait_for_timeout(1000)
+                verdict = _judge(page, before)
+            if not verdict and not before["net"].any_posts() and page.url == before["url"] and not st.get("resubmitted") \
+                    and send.get("found") and not before["net"].pending() and not U.send_disabled(page, form) \
+                    and not U.busy(page, form):
+                # nothing at all left the browser: the click may have missed their real submit (a JS-only button):
+                # the form's own submit once (its checks still run). Nothing was sent, so nothing is sent twice.
+                st["resubmitted"] = True
+                try:
+                    floc.evaluate(REQUEST_SUBMIT_JS)
+                    st["fixes"].append("pressed Send again via the form's own submit (nothing had left the browser)")
+                    deadline = time.monotonic() + 8
+                    while not verdict and time.monotonic() < deadline:
+                        page.wait_for_timeout(1000)
+                        verdict = _judge(page, before)
+                except Exception:
+                    pass
             if not verdict:
                 verdict = _grey_zone(page, before)
         finally:
@@ -668,6 +755,187 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
             return status, detail, True
 
 
+# ---------------------------------------------------------------- multi-step forms
+def _next_step(page, form: dict, st: dict) -> tuple[bool, str]:
+    """Press the form's Next / Continue and wait for its next page (other boxes showing, or a new page loaded).
+    Stuck (the page's own check stopped it): answer the boxes still empty from our data, tick what is allowed, and
+    try once more. -> (moved?, why not in plain words)."""
+    before = B.step_signature(page, form["frame"], form["index"])
+    url0 = page.url
+    for attempt in range(2):
+        if not B.click_next(page, form["frame"], form["index"]):
+            return False, "its Next button couldn't be pressed"
+        for _ in range(10):
+            if B.step_signature(page, form["frame"], form["index"]) != before or page.url != url0:
+                return True, ""
+            page.wait_for_timeout(400)
+        if attempt:
+            break
+        fixed = U.fill_empty(page, form, st)
+        t = U.tick_privacy(page, form, st)
+        if t:
+            fixed.append(f"ticked '{t}'")
+        U.nudge(page, form, st.get("nudge_fields") or [])
+        if not fixed:
+            break
+        st.setdefault("fixes", []).append("next page: " + ", ".join(fixed[:3]))
+    bad = U.invalid_fields(page, form)
+    return False, (("their check stopped it: " + U.describe(bad)) if bad else
+                   U.with_empty("nothing changed after Next", page, form))[:160]
+
+
+# ---------------------------------------------------------------- when their side is the problem (live 15 Dec)
+def _utc_in(ctx, minutes: float) -> str:
+    return (ctx.now().astimezone(timezone.utc) + timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _retry_at(ctx, fid: int, minutes: float, why: str) -> None:
+    """One more try for this firm later (even later today): release_due_retries frees it once the time has come."""
+    ctx.db.kv_set(f"form_retry_at:{fid}", _utc_in(ctx, minutes))
+    ctx.db.log_event("form_retry_scheduled", fid, "forms", {"in_minutes": int(minutes), "why": why[:120]})
+
+
+def release_due_retries(ctx) -> int:
+    """Firms whose scheduled retry time has come lose today's 'tried' mark, so pick_firms takes them again."""
+    now = _utc(ctx)
+    rows = ctx.db.all("SELECT key, value FROM kv WHERE key LIKE 'form_retry_at:%' AND value <= ?", (now,))
+    for r in rows:
+        fid = r["key"].split(":", 1)[1]
+        for key in (f"form_try:{fid}", f"form_dry:{fid}", r["key"]):
+            ctx.db.execute("DELETE FROM kv WHERE key=?", (key,))
+    return len(rows)
+
+
+def _firm_base(firm) -> str:
+    host = firm["domain"] or urlparse(firm["website"] or "").hostname or ""
+    return P.base_domain(host)
+
+
+def own_emails(firm, text: str) -> list[str]:
+    """Addresses on the firm's own domain named in their error text / page (never anyone else's)."""
+    base = _firm_base(firm)
+    out = []
+    for e in re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", text or ""):
+        e = e.strip(".").lower()
+        if base and P.base_domain(e.split("@", 1)[1]) == base and e not in out:
+            out.append(e)
+    return out[:3]
+
+
+def _add_contacts(ctx, firm, emails: list[str], url: str) -> None:
+    from leadbot.checker.check import _store
+    for e in emails:
+        if ctx.db.is_suppressed("email", e):
+            continue
+        try:
+            _store(ctx.db, firm["id"], e, url, "form_error", True)
+            if ctx.db.scalar("SELECT mx_ok FROM contacts WHERE email=?", (e,)) is None:
+                mx = ctx.db.scalar("SELECT MAX(mx_ok) FROM contacts c WHERE c.firm_id=? AND c.email LIKE ?",
+                                   (firm["id"], "%@" + e.split("@", 1)[1]))
+                if mx is None:
+                    from leadbot.checker import apis
+                    r = apis.mx_lookup(e.split("@", 1)[1])
+                    mx = None if r is None else int(r)
+                ctx.db.execute("UPDATE contacts SET mx_ok=? WHERE email=?", (mx, e))
+        except Exception as ex:       # never stops the run
+            log.warning("could not store %s for firm %s: %s", e, firm["id"], ex)
+
+
+def _reroute(ctx, firm, notes: dict, rotation: bool, why: str, hand: bool, emails=(), url: str = "",
+             mid: int | None = None) -> str:
+    """The bot can't send this form (their firewall says no, their mail is broken, it keeps erroring): it is never
+    tried again by the bot, and nobody is moved to email automatically (Ray 16 Dec 00:13: no extra load on sales@).
+    hand=True: Ray's 'send by hand' list (by_hand.py: firm, link, the ready message, why) - channel 'ray'. Else the
+    form is marked broken (channel 'none'). A rotation firm just leaves the bot's form rotation.
+    Addresses on their own domain named in their error text are kept as contacts (for Ray; nothing is sent).
+    -> 'hand' | 'none' | 'rotation' | 'rotation_hand'."""
+    from . import by_hand
+    fid = firm["id"]
+    if emails:
+        _add_contacts(ctx, firm, list(emails), url or firm["form_url"] or "")
+    store_notes(ctx, fid, {**(notes or {}), "usable": False, "form_problem": why})
+    ctx.db.kv_set(f"form_retry:{fid}", "0")
+    if hand:
+        by_hand.add(ctx, firm, why, url or firm["form_url"], mid, emails)
+    if rotation:
+        ctx.db.execute("UPDATE firms SET form_url=NULL, updated_at=datetime('now') WHERE id=?", (fid,))
+        to = "rotation_hand" if hand else "rotation"
+    else:
+        to = "hand" if hand else "none"
+        ctx.db.execute("UPDATE firms SET channel=?, updated_at=datetime('now') WHERE id=?",
+                       ("ray" if hand else "none", fid))
+    ctx.db.log_event("form_rerouted", fid, "forms", {"why": why, "to": to, "emails": list(emails)[:3]})
+    return to
+
+
+LANE = {"hand": "put on your 'send by hand' list", "none": "their form is marked broken",
+        "rotation": "taken out of the bot's form rotation",
+        "rotation_hand": "taken out of the bot's rotation and put on your 'send by hand' list"}
+
+
+def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotation: bool,
+                   stats: dict | None, mid: int | None = None) -> str | None:
+    """A send that didn't go, where the cause is on THEIR side: never evaded, only routed. -> the plain reason
+    for Ray (and the message row), or None for an ordinary failure (one more try another day)."""
+    fid = firm["id"]
+    before = state.get("before") or {}
+    try:
+        net = before["net"].evaluate() if before.get("net") else P.empty_net()
+    except Exception:
+        net = P.empty_net()
+    try:
+        after = P.texts(page)
+    except Exception:
+        after = {"all": "", "near": "", "added": ""}
+    try:
+        title = page.title() or ""
+    except Exception:
+        title = ""
+    words = " ".join((detail or "", before.get("error_words") or "", net.get("summary") or ""))
+    new_text = after.get("added") or ""
+    url = (notes or {}).get("form_url") or firm["form_url"] or ""
+    near = after.get("near") or ""
+    if U.MAIL_BROKEN.search(words) or U.MAIL_BROKEN.search(near):
+        emails = own_emails(firm, words + " " + new_text + " " + (after.get("near") or ""))
+        to = _reroute(ctx, firm, notes, rotation, "their website's email is broken", True, emails, url, mid)
+        _note_blockers(ctx, fid, ["mail_broken"], stats)
+        return ("their website's email is broken, so the message never reached them – " + LANE[to]
+                + (f" (their address: {emails[0]})" if emails else ""))
+    case = P.http_case(net)
+    waf = bool(U.WAF.search(title) or U.WAF.search(after.get("all") or "")) and \
+        not U.WAF.search((before.get("texts") or {}).get("all") or "")
+    if (case and case[0] == "stale") or (not case and U.STALE.search(words + " " + new_text)):
+        what = f"HTTP {case[1]}" + (f": {case[2]}" if case and case[2] else "") if case else "'refresh the page'"
+        if ctx.db.kv_get(f"form_fresh:{fid}") in ("1", "used"):
+            ctx.db.kv_set(f"form_fresh:{fid}", "used")
+            to = _reroute(ctx, firm, notes, rotation, f"refused again on a fresh page ({what})", True, url=url, mid=mid)
+            _note_blockers(ctx, fid, ["stale_page"], stats)
+            return f"their form refused it again on a freshly loaded page ({what}) – {LANE[to]}"
+        ctx.db.kv_set(f"form_fresh:{fid}", "1")
+        _retry_at(ctx, fid, 15, f"stale page ({what})")
+        _note_blockers(ctx, fid, ["stale_page"], stats)
+        return f"their page had gone stale ({what}) – one more try on a freshly loaded page in 15 minutes"
+    if (case and case[0] == "firewall") or waf:
+        what = f"HTTP {case[1]}" if case else "a block page"
+        to = _reroute(ctx, firm, notes, rotation, f"their firewall turned the form away ({what})", True, url=url,
+                      mid=mid)
+        _note_blockers(ctx, fid, ["firewall"], stats)
+        return f"their site's firewall turned the form away ({what}) – we never try to get round it; {LANE[to]}"
+    if case and case[0] == "server_error":
+        if ctx.db.kv_get(f"form_5xx:{fid}") == "1":
+            ctx.db.kv_set(f"form_5xx:{fid}", "2")
+            to = _reroute(ctx, firm, notes, rotation, f"their site errored twice (HTTP {case[1]})", False, url=url)
+            _note_blockers(ctx, fid, ["server_error"], stats)
+            return f"their site had an error again (HTTP {case[1]}): their form looks broken – {LANE[to]}"
+        hours = float(ctx.limits.get("forms", "server_error_retry_hours", default=6) or 6)
+        ctx.db.kv_set(f"form_5xx:{fid}", "1")
+        _retry_at(ctx, fid, hours * 60, f"their site had an error (HTTP {case[1]})")
+        _note_blockers(ctx, fid, ["server_error"], stats)
+        return (f"their site had an error (HTTP {case[1]}), so we can't tell whether it arrived – one more try "
+                f"in {hours:g} hours")
+    return None
+
+
 def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, worker: int = 0) -> str:
     """One firm, start to finish. Hard time limits (watchdog) around everything except pacing. Never raises."""
     fid = firm["id"]
@@ -684,10 +952,17 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
         return _skip(ctx, firm, f"send_gate: {reason}", channel=None if rotation else "none")
     page, mid, state = None, None, {"clicked": False}
     wd = wd2 = None
+    # Pacing BEFORE the page loads (live 15 Dec: 'Please refresh the page and try again', expired WordPress nonces):
+    # the form is loaded fresh, filled and sent within seconds, never minutes later.
+    if not _pace(ctx, sleep, worker):
+        ctx.db.execute("DELETE FROM kv WHERE key=? AND value=?", (f"{_attempt_key(ctx)}{fid}", ctx.now().date().isoformat()))
+        return _skip(ctx, firm, "stopped while pacing (paused or window closed)", channel=None)
+    t0 = time.monotonic()
     try:
         with B.Watchdog(session, FORM_BUDGET_S + GRACE_S) as wd:
             page = B.new_page(browser)
             notes, form, plan = inspect_page(ctx, firm, page, t0 + FORM_BUDGET_S)
+            t_loaded = time.monotonic()
             if wd.fired:
                 raise TimeoutError("time limit hit while loading the site")
             if stats is not None:
@@ -703,7 +978,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             if skip:
                 _note_blockers(ctx, fid, _page_blockers(notes), stats)
                 return _permanent(ctx, firm, skip, rotation)
-            allow = ctx.settings.allow_privacy_tickbox
+            allow = tick_allow(ctx)
+            consents = consents_on(ctx)
             if notes["tickbox"] and allow is not True and not notes["captcha"]:
                 return _skip_tick(ctx, firm, notes, allow, stats)
             ray_kind = "captcha_form" if notes["captcha"] else None
@@ -749,25 +1025,49 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             if consent:
                 ctx.db.log_event("form_cookie_banner", fid, "forms", {"clicked": consent[:60]})
             _fill(page, plan, values, tick=allow is True)
-            plan_all, message_done, step_no = list(plan), any(st.get("role") == "message" for st in plan), 1
-            while step_no < 5 and B.click_next(page, form["frame"], form["index"]):   # multi-step: fill each step
-                step_no += 1
+            state.update(phone=ident.get("form_phone", ""), allow_tick=allow, consents=consents,
+                         signup=bool(notes.get("signup_form")),
+                         identity={"name": values["name"], "first_name": values["first_name"],
+                                   "last_name": values["last_name"], "email": values["email"], "phone": values["phone"],
+                                   "company": values["company"]},
+                         nudge_fields=[st["i"] for st in plan if st["act"] in ("fill", "select")],
+                         phone_fields=[st["i"] for st in plan if st["act"] == "fill" and st.get("role") == "phone"])
+            plan_all = list(plan)
+            message_done = any(st.get("role") == "message" for st in plan)
+            step_no = 1
+            while step_no < 6:                         # multi-step forms: fill each page, then Next / Continue
                 if time.monotonic() > t0 + FORM_BUDGET_S:
                     raise TimeoutError("time limit hit on a multi-step form")
+                nxt = B.find_next(page, form["frame"], form["index"])
+                if not nxt:
+                    break
+                if message_done and not re.match(r"next\b", nxt.get("text") or "", re.I) and not nxt.get("more"):
+                    break          # a 'Continue' after our message with nothing left to show is their Send button
+                moved, why = _next_step(page, form, state)
+                if not moved:
+                    reason = f"multi-step form: page {step_no} wouldn't move on ({why})"
+                    ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?", (reason[:300], mid))
+                    _note_blockers(ctx, fid, ["multi_step_stuck"], stats)
+                    return _transient(ctx, firm, reason, rotation)
+                step_no += 1
                 info2 = B.analyse(page)
-                form2 = next((x for x in info2["forms"] if x["frame"] == form["frame"] and x["index"] == form["index"]), None)
+                form2 = next((x for x in info2["forms"] if x["frame"] == form["frame"] and x["index"] == form["index"]
+                              and x["vis"]), None) or pick_form(info2["forms"])
                 if form2 is None:
+                    if message_done:            # the form went away after 'Next': it may have gone - never again
+                        state["clicked"] = True
+                        raise RuntimeError("the form went away after its 'Next' button")
                     break
                 try:                                   # per-form CAPTCHA verdict (agent 5)
                     info2["captcha_form"] = CAP.classify_live(page, form2)
                 except Exception:
                     info2.pop("captcha_form", None)
-                notes2, plan2 = classify(info2, form2, dict(ident))
+                notes2, plan2 = classify(info2, form2, dict(ident), consents=consents)
                 where = f"step {step_no}"
-                if notes2["captcha"]:
+                if notes2["captcha"]:                  # a later page has a CAPTCHA: Ray's CAPTCHA queue
                     _note_blockers(ctx, fid, ["captcha"], stats)
                     return _skip_captcha(ctx, firm, notes, notes2["captcha_signals"], mid, where)
-                skip2 = _skip_reason(notes2)
+                skip2 = _skip_reason(notes2)           # bank / tax / ID / password / sign-up on a later page: never
                 if skip2:
                     ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?", (skip2, mid))
                     _note_blockers(ctx, fid, _page_blockers(notes2), stats)
@@ -780,14 +1080,19 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                     _note_blockers(ctx, fid, ["message_box" if why2.startswith("message") else "field_length"], stats)
                     return _permanent(ctx, firm, f"{where}: {why2}", rotation)
                 values = fitted2
+                form = form2
                 _fill(page, plan2, values, tick=allow is True)
                 plan_all += plan2
+                state["signup"] = state["signup"] or bool(notes2.get("signup_form"))
+                state["nudge_fields"] = [st["i"] for st in plan2 if st["act"] in ("fill", "select")]
+                state["phone_fields"] = [st["i"] for st in plan2 if st["act"] == "fill" and st.get("role") == "phone"]
                 message_done |= any(st.get("role") == "message" for st in plan2)
             if not message_done:
-                ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?",
-                               ("multi-step form: never reached a message box", mid))
-                _note_blockers(ctx, fid, ["multi_step"], stats)
-                return _permanent(ctx, firm, "multi-step form: never reached a message box", rotation)
+                reason = ("multi-step form: the last page had no box for our message" if step_no > 1
+                          else "no box for our message on this form")
+                ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?", (reason, mid))
+                _note_blockers(ctx, fid, ["no_message_box"], stats)
+                return _permanent(ctx, firm, reason, rotation)
             plan = plan_all
             if values["message"] != body:              # record exactly what goes into the form
                 ctx.db.execute("UPDATE messages SET body=? WHERE id=?", (values["message"], mid))
@@ -816,6 +1121,11 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             if late:
                 _note_blockers(ctx, fid, ["captcha"], stats)
                 return _skip_captcha(ctx, firm, notes, late, mid, "before submit")
+            if time.monotonic() - t_loaded > STALE_AFTER_S:   # a page this old may carry an expired nonce: no click
+                ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
+                               ("not sent: the page had been open too long (would be stale); fresh try soon", mid))
+                _retry_at(ctx, fid, 10, "page open too long before the click")
+                return _skip(ctx, firm, "page open too long before the click (fresh try in 10 minutes)", channel=None)
             # written down BEFORE the click: if the bot dies between the click and the result, the next run
             # finds this 'sending' row and counts it as contacted instead of sending the form again. Only while
             # today's cap has room (another worker may have filled it since this run started): else no click.
@@ -824,8 +1134,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                                ("daily forms cap reached", mid))
                 return _skip(ctx, firm, "daily forms cap reached (stopped before the click)", channel=None)
             fields = [st["i"] for st in plan if st["act"] == "fill" and st["frame"] == form["frame"]]
-            state.update(phone=ident.get("form_phone", ""), allow_tick=allow,
-                         nudge_fields=[st["i"] for st in plan if st["act"] in ("fill", "select")
+            state.update(nudge_fields=[st["i"] for st in plan if st["act"] in ("fill", "select")
                                        and st["frame"] == form["frame"]],
                          phone_fields=[st["i"] for st in plan if st["act"] == "fill" and st.get("role") == "phone"
                                        and st["frame"] == form["frame"]])
@@ -872,7 +1181,14 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
         if refused:                                    # their CAPTCHA said no: Ray's CAPTCHA queue, not a retry
             _captcha_refused(ctx, firm, notes, detail)
         elif not sent_like:
-            _failed_submit(ctx, firm, detail, rotation)    # still a form lead: one more try another day
+            plain = _after_failure(ctx, firm, notes, page, state, detail, rotation, stats, mid)
+            if plain:                                  # their side is broken / blocks us / the page was stale
+                detail = plain
+                ctx.db.execute("UPDATE messages SET blocked_reason=? WHERE id=?", (plain[:300], mid))
+            else:
+                _failed_submit(ctx, firm, detail, rotation)    # still a form lead: one more try another day
+        elif ctx.db.kv_get(f"form_fresh:{fid}") == "1":
+            ctx.db.kv_set(f"form_fresh:{fid}", "done")    # the fresh reload worked
         ctx.db.log_event({"sent": "form_sent", UNCONFIRMED: "form_sent_unconfirmed"}.get(status, "form_failed"), fid,
                          "forms", {"message_id": mid, "url": url, "detail": detail, "submitted": submitted,
                                    "filled_shot": filled, "after_shot": after, "kind": kind,
@@ -921,7 +1237,7 @@ def recover_unfinished(ctx, older_than_min: int = 10) -> int:
 
 
 def _tick_ok(ctx) -> int:
-    return 1 if ctx.settings.allow_privacy_tickbox is True else 0
+    return 1 if tick_allow(ctx) is True else 0
 
 
 def rotation_due(ctx, limit: int) -> list:
@@ -1003,6 +1319,12 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
     right before every click (_reserve_send) - so no firm is ever done twice and the daily cap is never passed."""
     counts: dict = dict.fromkeys(COUNT_KEYS, 0)
     recover_unfinished(ctx)
+    release_due_retries(ctx)
+    try:                                        # once after the 16 Dec fixes: the fixed skips / failures try again
+        from .requeue_fixed import auto_once
+        auto_once(ctx)
+    except Exception:
+        log.exception("requeue_fixed (auto, once) failed")
     why = _not_now(ctx)
     room = 0 if why else min(max_n, forms_cap_today(ctx) - done_today(ctx))
     if why or room <= 0:

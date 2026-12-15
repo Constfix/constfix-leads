@@ -76,6 +76,9 @@ def is_captcha_box(key: str) -> bool:
 # Text boxes we answer (checked in order: postcode before address, line 2 before street...)
 TEXT_KINDS = [
     ("postcode", r"post\s*code|postal\s*code|\bzip\b|\bpost\s*town\b"),
+    # a reference / job / order number: we have none yet -> 'New enquiry' (Ray 15 Dec: answer, don't skip)
+    ("reference", r"\b(?:your\s+)?ref(?:erence)?\b\.?(?:\s*(?:no\.?|number|#|code))?|\b(?:job|order|enquiry|inquiry|quote|"
+                  r"booking|case|ticket|invoice|customer|client|account\s+ref)\s*(?:no\.?|number|ref(?:erence)?|id|#)\b"),
     ("flat_number", r"\b(?:flat|apartment|unit)\s*(?:no\.?|number|#)|^\s*(?:flat|apartment|unit)\s*\*?\s*$"),
     ("house_number", r"house\s+(?:no|number)|building\s+(?:no|number)|street\s+number|door\s+number|\bno\.\s*$"),
     ("house_name", r"house\s+name|building\s+name"),
@@ -177,8 +180,9 @@ def text_value(kind: str, f: dict, today: date | None = None) -> str | None:
         "count": ["1"],
         "date": [day.strftime("%d/%m/%Y"), day.strftime("%d/%m/%y")],
         "time": ["10:00"],
-        "other": [TAGLINE, TAGLINE_SHORT, "Contractor", "N/A"],
-    }.get(kind, [TAGLINE, TAGLINE_SHORT, "Contractor", "N/A"])
+        "reference": ["New enquiry", "New", "N/A", "-"],
+        "other": [TAGLINE, TAGLINE_SHORT, "Contractor", "N/A", "-"],
+    }.get(kind, [TAGLINE, TAGLINE_SHORT, "Contractor", "N/A", "-"])
     return _fit(vals, ml)
 
 
@@ -247,7 +251,8 @@ LABEL = {"postcode": "our postcode", "flat_number": "N/A", "house_number": "our 
          "any": "first neutral option", "client_side": "only option left", "location": "London",
          "title": "Mr", "job_title": "Manager", "company": "ConstFix Ltd", "website": "constfix.co.uk",
          "subject": "our subject", "contact_method": "email", "best_time": "any time", "country": "United Kingdom",
-         "city": "London"}
+         "city": "London", "reference": "'New enquiry'", "privacy": "ticked (privacy box)",
+         "consent": "ticked (required consent)", "choice_tick": "ticked (closest option)"}
 
 
 def describe(kind: str) -> str:

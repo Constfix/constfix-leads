@@ -58,12 +58,24 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, "", "text/html")
         if self.path.startswith("/wp-json/contact-form-7/v1/contact-forms/5/feedback"):   # proof.html: CF7 REST
             st = parse_qs(self.path.split("?", 1)[-1]).get("st", ["mail_sent"])[0]
+            if st == "nonce":                              # a cached page's expired WordPress nonce
+                return self._send(403, json.dumps({"code": "rest_cookie_invalid_nonce", "message": "Cookie check failed",
+                                                   "data": {"status": 403}}), "application/json")
             return self._send(200, json.dumps({"status": st, "message": "msg", "into": "#wpcf7-f5"}), "application/json")
         if self.path.startswith("/wp-admin/admin-ajax.php"):                              # proof.html: Elementor
             ok = parse_qs(self.path.split("?", 1)[-1]).get("ok", ["1"])[0] == "1"
             return self._send(200, json.dumps({"success": ok, "data": {"message": "Your submission failed because "
                                                                                    "of an error." if not ok else "ok"}}),
                               "application/json")
+        if self.path == "/api/forbidden":                  # a firewall's block page
+            return self._send(403, "<title>Access denied</title><h1>Sorry, you have been blocked</h1>")
+        if self.path == "/api/mailfail":                   # their mail plugin is broken
+            return self._send(200, json.dumps({"success": False, "message": "Sorry, your request could not be sent. "
+                                               "Please email hello@mailbroken.test"}), "application/json")
+        if self.path == "/api/slow":                       # their server takes its time, then says yes
+            import time as _t
+            _t.sleep(7)
+            return self._send(200, json.dumps({"success": True}), "application/json")
         if self.path == "/api/broken":                     # the site's server falls over
             return self._send(500, "Internal Server Error", "text/html")
         self._send(200, (FIX / "error.html").read_text().replace("<form", "<p class='error'>There was a problem sending "
@@ -215,6 +227,21 @@ def test_caps_ramp_and_complaints(fctx):
 
 
 # ---------------------------------------------------------------- submitting
+class Override:
+    """ctx.limits with some keys replaced: Override(ctx.limits, {("forms", "tick_required_consents"): False})."""
+
+    def __init__(self, base, values: dict):
+        self._base, self._values = base, values
+
+    def get(self, *keys, default=None):
+        if keys in self._values:
+            return self._values[keys]
+        return self._base.get(*keys, default=default)
+
+    def __getattr__(self, name):
+        return getattr(self._base, name)
+
+
 class _FormsWindow:
     """ctx.limits with another forms.window (the live config runs forms 24/7 since Ray's 15 Dec 17:40 message)."""
 
@@ -250,6 +277,8 @@ def test_submit_respects_window_pause_and_routing(fctx, site, browser, monkeypat
     assert submit_due_forms(fctx, 5, browser=browser)["note"] == "paused"
     fctx.db.kv_set("paused", "0")
 
+    # before Ray's 23:53 yes to consent boxes (forms.tick_required_consents off): an undecided privacy tick skips
+    fctx.limits = Override(live, {("forms", "tick_required_consents"): False})
     cap = add_firm(fctx, site, "recaptcha.html", score=9)
     tick = add_firm(fctx, site, "tickbox.html", score=8)
     nos = add_firm(fctx, site, "nosales.html", score=7)

@@ -48,7 +48,13 @@ def caption(level: str | None, text: str | None, net: str | None, reason: str | 
         why = re.sub(r",?\s*no confirmation and no error", "", why).strip(" ,;")
         return "warn", "No thank-you shown" + (f" – {why}" if why else "") + ", may not have arrived"
     if level == "failed":
-        return "bad", "Didn't go: " + (_short(reason, 120) or "the site showed an error")
+        r = reason or ""
+        if r.startswith("their site had an error (HTTP 5"):       # their server crashed: unknown, not a 'no'
+            return "warn", "Not sure it arrived: " + _short(r, 140)
+        if r.startswith(("their website's email is broken", "their site's firewall", "their page had gone stale",
+                         "their form refused it again", "their site had an error again", "their page never sent it")):
+            return "bad", "Didn't go: " + _short(r, 160)
+        return "bad", "Didn't go: " + (_short(r, 120) or "the site showed an error")
     return "none", ""
 
 

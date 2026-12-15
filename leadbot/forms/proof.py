@@ -149,9 +149,11 @@ def classify_response(url: str, method: str, status: int, ctype: str, body: str 
     full = p.path + "?" + p.query
     d = _json(body) if ("json" in (ctype or "") or (body or "").lstrip()[:1] in ("{", "[")) else None
     http_bad = status >= 400
+    code = _short(d.get("code"), 40) if isinstance(d, dict) and isinstance(d.get("code"), str) else ""
 
     def out(kind, verdict, note, strong=False):
-        return {"kind": kind, "verdict": verdict, "strong": strong, "status": status, "note": _short(note, 90)}
+        return {"kind": kind, "verdict": verdict, "strong": strong, "status": status, "note": _short(note, 90),
+                **({"code": code} if code else {})}
 
     def said(x) -> str:                       # the site's own words from a JSON answer, never an echo of ours
         return _no_echo(_short(_msg_of(x), 60), echo)
@@ -214,6 +216,8 @@ def classify_response(url: str, method: str, status: int, ctype: str, body: str 
             m = said(d)
             return out("json", "reject", "the site said no" + (f": '{m}'" if m else f" (HTTP {status})"), True)
     if http_bad:
+        if status >= 500:
+            return out("http", "reject", f"their site had an error (HTTP {status})")
         return out("http", "reject", f"the site's server refused it (HTTP {status})")
     where = f" → {urlparse(location).path or '/'}" if location else ""
     what = "the page" if rtype == "document" else "the site"
@@ -229,15 +233,47 @@ class NetLog:
         self.items: list[dict] = []
         self._reqs: set[int] = set()
         self._done: set[int] = set()
+        self._posts: dict[int, str] = {}         # POST / PUT / PATCH requests seen (url only, never the body)
+        self._answered: set[int] = set()
         self._handlers: list = []
+
+    def _relevant(self, url: str) -> bool:
+        u = urlparse(url)
+        host = (u.hostname or "").lower()
+        if NOT_FORM.search(host + u.path + "?" + u.query):
+            return False
+        return base_domain(host) == base_domain(self.page_host) or bool(FORM_HOSTS.search(host))
+
+    def posts(self) -> int:
+        """How many form-like requests (POST to their site or a form service) left the browser since the click."""
+        return sum(1 for u in self._posts.values() if self._relevant(u))
+
+    def any_posts(self) -> int:
+        """POSTs to ANY host since the click except analytics / consent / CAPTCHA noise (a CRM or webhook counts)."""
+        n = 0
+        for u in self._posts.values():
+            p = urlparse(u)
+            if not NOT_FORM.search((p.hostname or "") + p.path + "?" + p.query):
+                n += 1
+        return n
+
+    def pending(self) -> int:
+        """Form-like requests sent that have no answer yet (their server is still working on it)."""
+        return sum(1 for i, u in self._posts.items() if i not in self._answered and self._relevant(u))
 
     def arm(self) -> "NetLog":
         def on_request(req):
             self._reqs.add(id(req))
+            try:
+                if req.method.upper() in ("POST", "PUT", "PATCH"):
+                    self._posts[id(req)] = req.url
+            except Exception:
+                pass
 
         def on_response(resp):
             try:
                 req = resp.request
+                self._answered.add(id(req))
                 if id(req) in self._reqs:
                     self.items.append({"resp": resp, "req": req, "read": False, "res": None, "t": time.monotonic()})
             except Exception:
@@ -247,6 +283,7 @@ class NetLog:
             self._done.add(id(req))
 
         def on_failed(req):
+            self._answered.add(id(req))
             try:
                 if id(req) in self._reqs and req.method.upper() in ("POST", "PUT", "PATCH"):
                     self.items.append({"resp": None, "req": req, "read": True, "res": None,
@@ -352,6 +389,35 @@ def summary(res: list[dict]) -> str:
             seen.add(k)
             parts.append(r["note"])
     return "; ".join(parts)[:200]
+
+
+NONCE = re.compile(r"nonce|cookie_invalid|csrf|xsrf|token|expired|session", re.I)
+
+
+def http_case(net: dict) -> tuple[str, int, str] | None:
+    """What a refused send means, from the form's own HTTP answers (nothing the server accepted):
+    ('stale', status, code)  - an expired page: WordPress 'rest_cookie_invalid_nonce' / CSRF token (401 / 403 / 419),
+                               or 404 / 409 from the form's endpoint -> one more try on a freshly loaded page
+    ('firewall', status, '') - 403 / 406 / 429 / 401 otherwise: their firewall or anti-spam -> we stop (never evade)
+    ('server_error', status, '') - 5xx: their site crashed (often its mail plugin, after saving the message) ->
+                               we can't tell whether it arrived."""
+    if net.get("accepted"):
+        return None
+    items = list(net.get("rejected") or []) + list(net.get("weak_rejected") or [])
+    for r in items:
+        st, code = int(r.get("status") or 0), r.get("code") or ""
+        if st in (401, 403, 419) and NONCE.search(code) or st == 419:
+            return "stale", st, code
+    for r in items:
+        if int(r.get("status") or 0) in (404, 409):
+            return "stale", int(r["status"]), r.get("code") or ""
+    for r in items:
+        if int(r.get("status") or 0) in (401, 403, 406, 429):
+            return "firewall", int(r["status"]), r.get("code") or ""
+    for r in items:
+        if int(r.get("status") or 0) >= 500:
+            return "server_error", int(r["status"]), ""
+    return None
 
 
 def empty_net() -> dict:

@@ -127,7 +127,42 @@ CAPTCHA_ERR = re.compile(
     r"(?:\w+\W+){0,6}?(?:re-?captcha|h-?captcha|captcha|turnstile|spam\s+check|security\s+check|"
     r"you\s+are\s+(?:a\s+)?human|you(?:'re|\s+are)\s+not\s+a\s+robot)|"
     r"verification\s+(?:has\s+)?failed|are\s+you\s+(?:a\s+)?(?:robot|human)\??|suspected\s+spam|flagged\s+as\s+spam|"
-    r"spam\s+detected|detected\s+as\s+spam|looks?\s+like\s+spam", re.I)
+    r"spam\s+detected|detected\s+as\s+spam|looks?\s+like\s+spam|"
+    # 'Verification: Please confirm you're human.' (live 15 Dec): a hidden CAPTCHA -> Ray's CAPTCHA queue
+    r"(?:confirm|verify|prove|show)\s+(?:that\s+)?you(?:'|’)?re\s+(?:a\s+)?(?:human|real|not\s+a\s+(?:ro)?bot)|"
+    r"(?:confirm|verify|prove)\s+(?:that\s+)?you\s+are\s+(?:a\s+)?(?:human|real|not\s+a\s+(?:ro)?bot)|"
+    r"you(?:'|’)?re\s+not\s+a\s+(?:ro)?bot|human\s+verification", re.I)
+# their own mail is broken: the message never reaches them (live 15 Dec: 'SMTP Error: Could not authenticate',
+# CF7 mail_failed, 'Something went wrong. Please ... email us directly at x@...', 'could not be sent. Please email ...')
+MAIL_BROKEN = re.compile(
+    r"\bsmtp\b|mail_failed|own\s+email\s+is\s+broken|could\s*n[o']t\s+authenticate|phpmailer|"
+    r"mail(?:er)?\s+(?:server\s+|function\s+)?(?:error|failure|failed)|(?:failed|unable)\s+to\s+send\s+(?:the\s+)?(?:e-?mail|mail)|"
+    r"(?:e-?mail|contact)\s+us\s+(?:directly\s+)?(?:at|on|via)\s+\S*@|please\s+e-?mail\s+(?:us\s+)?(?:directly\s+)?(?:at\s+|on\s+)?\S*@",
+    re.I)
+# an expired page: 'Please refresh the page and try again' (live 15 Dec), expired nonce / session / token
+STALE = re.compile(r"refresh\s+(?:the|this)\s+page|reload\s+(?:the|this)\s+page|page\s+(?:has\s+)?expired|"
+                   r"session\s+(?:has\s+)?(?:expired|timed\s+out)|(?:invalid|expired)\s+(?:security\s+)?(?:token|nonce|key)|"
+                   r"\bnonce\b|\bcsrf\b|token\s+mismatch", re.I)
+# a firewall / anti-spam block page after the click: we stop there, never try to get round it
+WAF = re.compile(r"you\s+have\s+been\s+blocked|access\s+(?:to\s+this\s+(?:site|page|website)\s+)?(?:has\s+been\s+)?"
+                 r"(?:denied|limited|restricted|blocked)|request\s+(?:was\s+|has\s+been\s+)?(?:blocked|rejected|denied)|"
+                 r"\bnot\s+acceptable!?|mod_?security|\bwordfence\b|sucuri\s+website\s+firewall|cloudflare\s+ray\s+id|"
+                 r"\b403\s+forbidden\b|web\s+application\s+firewall|blocked\s+by\s+(?:the\s+)?(?:site'?s?\s+)?"
+                 r"(?:firewall|security)", re.I)
+BUSY_JS = r"""
+(formIndex) => {
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return false;
+  let w = f; for (let k = 0; k < 2 && w.parentElement && w.parentElement !== document.body; k++) w = w.parentElement;
+  if (f.getAttribute('aria-busy') === 'true' || w.querySelector('[aria-busy="true"]')) return true;
+  for (const e of w.querySelectorAll('[class*="spinner" i], [class*="loading" i], [class*="loader" i], [class*="sending" i], ' +
+                                     '[class*="submitting" i], .fa-spin, [class*="is-busy" i], [class*="processing" i]'))
+    if (vis(e)) return true;
+  const b = document.querySelector('[data-lbsend]');
+  return !!(b && /sending|please\s+wait|submitting|processing|loading/i.test((b.innerText || b.value || '') + ''));
+}
+"""
 PHONE_ERR = re.compile(r"phone|telephone|\btel\b|mobile|contact\s+number|valid\s+number|digits", re.I)
 PRIVACY_ERR = re.compile(r"privacy|consent|agree|accept|terms|gdpr|tick|check\s+(?:the\s+)?box|confirm\s+that", re.I)
 
@@ -176,6 +211,14 @@ def find_send(page, form: dict) -> dict:
 def send_disabled(page, form: dict) -> bool:
     try:
         return bool(page.frames[form["frame"]].evaluate(DISABLED_JS))
+    except Exception:
+        return False
+
+
+def busy(page, form: dict) -> bool:
+    """A spinner / 'Sending...' / aria-busy next to the form: their page is still sending it."""
+    try:
+        return bool(page.frames[form["frame"]].evaluate(BUSY_JS, form["index"]))
     except Exception:
         return False
 
@@ -239,8 +282,13 @@ def next_phone(page, form: dict, st: dict) -> str | None:
 
 
 def tick_privacy(page, form: dict, st: dict) -> str | None:
-    """Tick an unticked privacy / consent box (only when Ray allows privacy ticks; never a marketing box)."""
-    if st.get("allow_tick") is not True:
+    """Tick an unticked privacy box (when Ray allows privacy ticks) or another consent / terms box (when
+    forms.tick_required_consents is on - Ray 15 Dec 23:53). Never a marketing box, never a declaration, never on a
+    sign-up / account / payment form."""
+    if st.get("signup"):
+        return None
+    kinds = ({"privacy"} if st.get("allow_tick") is True else set()) | ({"consent"} if st.get("consents") else set())
+    if not kinds:
         return None
     from .inspect import tick_kind
     try:
@@ -248,7 +296,7 @@ def tick_privacy(page, form: dict, st: dict) -> str | None:
     except Exception:
         return None
     for b in boxes:
-        if tick_kind(b["label"]) == "privacy":
+        if tick_kind(b["label"]) in kinds:
             loc = page.frames[form["frame"]].locator(f'[data-lb="{b["i"]}"]')
             try:
                 loc.check(timeout=4000)
@@ -256,7 +304,12 @@ def tick_privacy(page, form: dict, st: dict) -> str | None:
                 try:
                     loc.check(force=True, timeout=4000)
                 except Exception:
-                    continue
+                    try:
+                        if not loc.evaluate("e => { if (!e.checked) e.click(); return e.checked; }"):
+                            continue
+                    except Exception:
+                        continue
+            st.setdefault("auto", []).append({"label": b["label"][:60], "as": "ticked (required consent)"})
             return b["label"][:60]
     return None
 
@@ -296,23 +349,32 @@ def with_empty(why: str, page, form: dict) -> str:
 def fill_empty(page, form: dict, st: dict) -> list[str]:
     """Ray (15 Dec): the site wants a box we left empty (an 'All fields are required' validator, a box that wasn't
     marked required) -> answer it from our data like a required one (office address, 1, next working day, a line
-    about us). Never bank / tax / ID / password boxes, never email / phone boxes (ours are already in), never
-    a box we already answered. -> the labels answered."""
+    about us). Our own details go in a name / email / phone / company box we missed (a box that only showed up
+    later: 'browser validation stopped the form: Full Name*, Email*', live 15 Dec). Never bank / tax / ID / password
+    boxes, never a box we already answered. -> the labels answered."""
     from . import answers as A
     from .inspect import _role
     done = st.setdefault("filled_empty", [])
+    ours = st.get("identity") or {}
     out = []
     for b in _empty(page, form):
         if b.get("i") is None or b["i"] in done:
             continue
         key = f"{b['label']} {b.get('name') or ''}".lower()
-        if A.forbidden(key) or A.is_captcha_box(key) or b.get("type") in ("email", "tel", "password", "url"):
+        if A.forbidden(key) or A.is_captcha_box(key) or b.get("type") == "password":
             continue
         role = _role({"type": b.get("type") or "text", "label": b["label"], "name": b.get("name") or "", "id": "",
                       "ph": "", "ac": ""})
-        if role in ("email", "phone", "website"):
-            continue
         loc = page.frames[form["frame"]].locator(f'[data-lb="{b["i"]}"]')
+        if role in ("email", "phone", "website", "name", "first_name", "last_name", "company") and b.get("tag") != "select":
+            v = {"website": "https://constfix.co.uk" if b.get("type") == "url" else "constfix.co.uk"}.get(role) or ours.get(role)
+            if role == "name" and re.search(r"full\s*name", key) and ours.get("last_name"):
+                v = f"{ours.get('first_name') or ours.get('name')} {ours['last_name']}"
+            if v and (not b.get("maxlen") or len(v) <= int(b["maxlen"])) and _set(page, form, b["i"], v):
+                done.append(b["i"])
+                out.append(b["label"])
+                st.setdefault("auto", []).append({"label": b["label"][:40], "as": f"our {role.replace('_', ' ')}"})
+            continue
         try:
             if b.get("tag") == "select":
                 v, how = A.choose(b.get("options") or [], key)

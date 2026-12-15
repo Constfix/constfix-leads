@@ -188,6 +188,11 @@ BLOCKER_WORDS = {
     "date_of_birth": "date of birth", "budget": "budget", "password": "password / account needed",
     "who_are_you": "'are you a landlord/tenant' choice", "heard_about": "'how did you hear' with no fit",
     "dropdown": "dropdown with no fitting option", "radio": "options with no fitting choice",
+    "no_message_box": "no box for our message", "multi_step_stuck": "a form page that wouldn't move on",
+    "declaration_tickbox": "a declaration tick box", "signup_tickbox": "a tick box on a sign-up page",
+    "firewall": "their firewall (send by hand)", "mail_broken": "their email is broken (send by hand)",
+    "server_error": "their site errored", "stale_page": "their page had gone stale",
+    "bank_details": "bank details", "tax_number": "tax number", "id_number": "personal ID",
 }
 
 

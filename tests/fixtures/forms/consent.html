@@ -1,0 +1,12 @@
+<!doctype html><html><head><title>Contact</title>
+<style>.box{position:absolute;left:-9999px}.fake{display:inline-block;width:14px;height:14px;border:1px solid #333}</style></head>
+<body><h2>Contact us</h2>
+<form action="/submit" method="post">
+  <p><label for="n">Name *</label><input id="n" name="name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <p><input class="box" type="checkbox" id="t" name="terms" value="yes" required><label for="t"><span class="fake"></span> I accept the terms and conditions *</label></p>
+  <p><label><input type="checkbox" name="confirm" value="yes" required> I confirm the information above is accurate *</label></p>
+  <p><label><input type="checkbox" name="mkt" value="yes"> Send me news and special offers</label></p>
+  <button type="submit">Send</button>
+</form></body></html>

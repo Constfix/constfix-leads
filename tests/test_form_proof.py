@@ -168,7 +168,7 @@ def test_server_rejection_beats_a_thank_you_on_the_page(live, site, browser):
     assert live.db.kv_get(f"form_retry:{fid}") == "1"                   # one more try another day, as before
 
 
-@pytest.mark.parametrize("p,words", [("cf7mailfailed", "they never got it"), ("elementor_no", "submission failed"),
+@pytest.mark.parametrize("p,words", [("cf7mailfailed", "email is broken"), ("elementor_no", "submission failed"),
                                      ("broken", "HTTP 500")])
 def test_the_site_saying_no_is_a_failure(live, site, browser, p, words):
     fid = add_firm(live, site, f"proof.html?p={p}", key=f"pr_{p}")
@@ -197,7 +197,7 @@ def test_server_took_it_but_said_nothing_is_unconfirmed(live, site, browser):
 def test_cookie_banners_far_words_and_wordpress_noise_never_count(live, site, browser, p):
     fid = add_firm(live, site, f"proof.html?p={p}", key=f"pr_{p}")
     assert _run(live, browser)["failed"] == 1
-    assert _msg(live, fid)["blocked_reason"] == "no confirmation and the form is unchanged"
+    assert _msg(live, fid)["blocked_reason"].startswith("no confirmation and the form is unchanged")
 
 
 def test_weak_word_next_to_the_form_counts(live, site, browser):

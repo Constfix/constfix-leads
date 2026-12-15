@@ -112,10 +112,15 @@ def test_whats_stopping_forms(ctx):
     ctx.db.execute("INSERT INTO events(type, data, ts) VALUES ('forms_run', 'not json', '2026-12-17 11:00:00')")
     b = cards.form_blockers(ro(ctx), {}, NOW, False)
     rows = {r["cat"]: r for r in b["rows"]}
-    assert [r["cat"] for r in b["rows"]][:3] == ["property_address", "captcha", "multi_step"]
-    assert rows["property_address"]["week"] == 11 and rows["property_address"]["day"] == 2
-    assert rows["property_address"]["label"] == "Asks for a property address"
-    assert "honestly" in rows["property_address"]["hint"]
+    fixed = {r["cat"]: r for r in b["fixed"]}
+    # what still blocks, apart from what is answered now (Ray 15 Dec: 'many of these shouldn't be blocking')
+    assert [r["cat"] for r in b["rows"]] == ["captcha", "weird_field"]
+    assert [r["cat"] for r in b["fixed"]] == ["property_address", "multi_step"]
+    assert fixed["property_address"]["week"] == 11 and fixed["property_address"]["day"] == 2
+    assert fixed["property_address"]["label"] == "Asks for a property address"
+    assert fixed["property_address"]["hint"] == "answered with our office address"
+    assert fixed["multi_step"]["hint"] == "filled page by page now"
+    assert rows["captcha"]["hint"].startswith("goes to your CAPTCHA queue")
     assert rows["weird_field"]["label"] == "Required 'weird field' field" and "password" not in rows   # 16 days ago
     assert b["attempted_day"] == 20 and b["attempted_week"] == 40
 
@@ -124,7 +129,8 @@ def test_cards_fail_alone_and_reach_the_api(ctx, tmp_path):
     empty = tmp_path / "e.sqlite3"
     sqlite3.connect(empty).execute("CREATE TABLE kv(key TEXT PRIMARY KEY, value TEXT)").connection.commit()
     out = cards.all_cards(data.connect_ro(empty), {}, NOW, True)
-    assert all("error" in out[k] for k in ("tenders", "blockers")) and set(out) == {"warm", "tenders", "blockers", "registrations"}
+    assert all("error" in out[k] for k in ("tenders", "blockers")) and set(out) == {"warm", "tenders", "blockers", "registrations",
+                                                                                     "byhand"}
 
 
 def test_api_includes_cards(live):
