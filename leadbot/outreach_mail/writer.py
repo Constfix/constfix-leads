@@ -251,6 +251,8 @@ VARIANT_NAMES = {
     "form-whitelabel-2": "Back-up · jobs you can't cover", "form-whitelabel-3": "Back-up · busy weeks",
     "rot-1": "Rotation · reached the right person?", "rot-2": "Rotation · their fact + apology",
     "rot-3": "Rotation · short note again",
+    "rot-pro-1": "Rotation (Ray's style) · reached the right person?",
+    "rot-pro-2": "Rotation (Ray's style) · Christmas cover", "rot-pro-3": "Rotation (Ray's style) · accredited backup",
     **EMAIL_VARIANT_NAMES,
 }
 # ---- fact fallback (agent 13, 15 Dec): firms the checker verified with no quotable fact from their own site get the
@@ -418,8 +420,57 @@ def email_first(ctx, firm, first: str | None, max_words: int = 120, nofact: bool
     return label, body
 
 
+# ---- 2-week rotation in Ray's professional style (IMP2, 16 Dec). Same rules as FORM_PRO_VARIANTS: opens with
+# "I'm Ray, Manager at ConstFix Ltd", honest that we wrote before, no price, no firm quote, no client names, MEMORY
+# facts only. OFF until Ray approves the wording: forms.rotation_set 'pro' switches it on ('old' = ROTATION_VARIANTS).
+ROTATION_PRO_VARIANTS: dict[str, tuple[str, str]] = {
+    "rot-pro-1": (
+        f"{PRO_INTRO}, a London repairs and maintenance contractor. I got in touch through your website {{when}} and "
+        "wanted to make sure it reached the right person.",
+        "We cover leaks, damp, drainage, doors and locks, electrics and fire doors, 24/7, with no extra charge for "
+        "evenings, weekends or bank holidays. Could we be added to your approved contractor list?"),
+    "rot-pro-2": (
+        f"{PRO_INTRO}. We wrote {{when}}, so apologies if this has already reached you.",
+        "Over Christmas and New Year, when many contractors close until January, we keep working, with no extra "
+        "charge for bank holidays. Could we be added to your approved contractor list, so you have cover over the "
+        "holidays?"),
+    "rot-pro-3": (
+        f"{PRO_INTRO}, a repairs and maintenance contractor covering London and the towns within about an hour of it. "
+        "A short note again, as we wrote {when}.",
+        "We're SafeContractor and CHAS accredited and fully insured, and every job comes with a 12-month warranty. "
+        "Would it be useful to have us as a backup contractor for the buildings you manage?"),
+}
+ROTATION_PRO_SEASONAL = {"rot-pro-2": ((12, 1), (1, 1))}
+
+
+def _rotation_set(ctx) -> str:
+    """forms.rotation_set: 'old' (ROTATION_VARIANTS, default until Ray approves) or 'pro' (ROTATION_PRO_VARIANTS)."""
+    try:
+        return str(ctx.limits.get("forms", "rotation_set", default="old") or "old")
+    except Exception:
+        return "old"
+
+
+def _in_season(d, window) -> bool:
+    (m1, d1), (m2, d2) = window
+    md = (d.month, d.day)
+    return (md >= (m1, d1) or md <= (m2, d2)) if (m1, d1) > (m2, d2) else ((m1, d1) <= md <= (m2, d2))
+
+
+def rotation_pro_labels(ctx) -> list[str]:
+    d = now_uk(ctx).date()
+    return [v for v in ROTATION_PRO_VARIANTS if v not in ROTATION_PRO_SEASONAL or _in_season(d, ROTATION_PRO_SEASONAL[v])]
+
+
 def rotation_pick(ctx, firm, first: str | None, when: str) -> tuple[str, str]:
     """(variant label, body) for the 2-week rotation: never the wording this firm got last time; else fewest sends."""
+    if _rotation_set(ctx) == "pro":
+        from leadbot.variant_review import active as _active_variants
+        last = ctx.db.scalar("SELECT variant FROM messages WHERE firm_id=? AND channel='form' AND kind='rotation' "
+                             "AND status!='blocked' ORDER BY id DESC LIMIT 1", (firm["id"],), None)
+        label = pick_variant(ctx, _active_variants(ctx, rotation_pro_labels(ctx)), exclude={last} if last else set())
+        p1, p2 = ROTATION_PRO_VARIANTS[label]
+        return label, _fit(None, p1.format(when=when), p2.format(when=when), "form")
     line, ask = ANGLES[angle_of(ctx, firm)]
     quote = firm["fact_quote"] if "fact_quote" in firm.keys() else ""
     fact = fact_sentence(firm["fact_text"]) if quotes_on(ctx) and (firm["fact_text"] or "").strip() \
