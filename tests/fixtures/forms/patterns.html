@@ -1,0 +1,51 @@
+<!doctype html><html><head><title>Contact - Patterns</title>
+<style>.w-form-done,.w-form-fail{display:none}</style></head><body><h2>Contact us</h2>
+<div class="wpcf7" id="wrap">
+<form id="f" action="/submit" method="post">
+  <p><label for="n">Your name *</label><input id="n" name="your-name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="your-email" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <div class="wpcf7-response-output" aria-hidden="true"></div>
+  <button type="submit">Send</button>
+</form>
+<div class="w-form-done"><div>Thank you! Your submission has been received!</div></div>
+<div class="w-form-fail"><div>Oops! Something went wrong while submitting the form.</div></div>
+</div>
+<script>
+// Each ?p= value acts out what a real form builder does after the click (see tests/test_forms_results.py)
+const p = new URLSearchParams(location.search).get('p') || '';
+const f = document.getElementById('f');
+const show = (cls, text, replace) => { const d = document.createElement('div');
+  cls.split(' ').forEach(c => c && d.classList.add(c)); d.textContent = text;
+  if (replace) f.replaceWith(d); else f.after(d); return d; };
+const A = {
+  cf7_event: () => document.getElementById('wrap').dispatchEvent(new CustomEvent('wpcf7mailsent', {bubbles: true})),
+  cf7_class: () => { f.classList.add('wpcf7-form', 'sent'); const o = f.querySelector('.wpcf7-response-output');
+                     o.textContent = 'Thank you for your message. It has been sent.'; f.reset(); },
+  cf7_invalid: () => { f.classList.add('wpcf7-form', 'invalid'); const o = f.querySelector('.wpcf7-response-output');
+                       o.textContent = 'One or more fields have an error. Please check and try again.';
+                       document.getElementById('wrap').dispatchEvent(new CustomEvent('wpcf7invalid', {bubbles: true})); },
+  wpforms: () => show('wpforms-confirmation-container-full', 'Thanks for contacting us! We will be in touch with you shortly.', true),
+  wpforms_error: () => show('wpforms-error-container', 'Form has not been submitted, please see the errors below.'),
+  gravity: () => show('gform_confirmation_message', 'Thanks for contacting us! We will get in touch with you shortly.', true),
+  gravity_error: () => show('gform_validation_errors', 'There was a problem with your submission. Please review the fields below.'),
+  elementor: () => show('elementor-message elementor-message-success', 'The form was sent successfully.'),
+  elementor_error: () => show('elementor-message elementor-message-danger', 'An error occurred.'),
+  ninja: () => show('nf-response-msg', 'Your form has been submitted.', true),
+  formidable: () => show('frm_message', 'Your responses were submitted successfully. Thank you!', true),
+  squarespace: () => show('form-submission-text', 'Thank you!', true),
+  wix: () => { const d = show('', 'Thanks for submitting!', true); d.setAttribute('data-testid', 'formSuccessMessage'); },
+  webflow: () => { f.style.display = 'none'; document.querySelector('.w-form-done').style.display = 'block'; },
+  webflow_fail: () => { document.querySelector('.w-form-fail').style.display = 'block'; },
+  hubspot: () => show('submitted-message', 'Thanks for submitting the form.', true),
+  hubspot_error: () => { const u = document.createElement('ul'); u.className = 'hs-error-msgs';
+                         u.innerHTML = '<li><label class="hs-error-msg">Please complete this required field.</label></li>'; f.append(u); },
+  redirect_thankyou: () => { location.href = '/thank-you/'; },
+  redirect_query: () => { location.href = '/patterns.html?p=landed&sent=1'; },
+  grey_cleared: () => { f.reset(); },
+  grey_nothing: () => {},
+};
+if (A[p]) f.addEventListener('submit', async e => { e.preventDefault();
+  await fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams(new FormData(f))});
+  setTimeout(A[p], 300); });
+</script></body></html>

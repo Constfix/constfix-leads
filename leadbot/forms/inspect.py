@@ -57,8 +57,23 @@ ROLES = [  # checked in order against label + name + id + placeholder + autocomp
     ("message", r"message|enquiry|inquiry|comment|details|how\s+can\s+we\s+help|question"),
 ]
 FILLABLE = {"name", "first_name", "last_name", "company", "email", "phone", "subject", "message", "website", "job_title"}
-SELECT_PREF = [r"^general(?:\s+(?:enquiry|inquiry|enquiries|question))?$", r"\bgeneral\b", r"^other\b", r"enquir|inquir", r"\bother\b"]
-RADIO_PREF = [r"\bgeneral\b", r"^other\b|\bother\b", r"enquir|inquir", r"e-?mail"]
+# Enquiry-type dropdowns / radio groups (Ray 15 Dec). Best first; never a client-side option unless nothing else fits.
+SELECT_PREF = [r"^general(?:\s+(?:enquiry|enquiries|inquiry|inquiries|question|query|questions))?$",
+               r"\bgeneral\s+(?:enquir|inquir|query|question)",
+               r"\bcontractors?\b|\bsuppliers?\b|\btrades?(?:people|person|man|men)?\b|\bpartnership|"
+               r"\bbusiness\s+(?:enquir|inquir|opportunit|development)|\bnew\s+business\b|\bb2b\b|work\s+with\s+us",
+               r"^other\b|\bother\b|something\s+else|not\s+listed", r"\bgeneral\b",
+               r"^(?:enquiry|inquiry|question|query|contact|information|info)$", r"enquir|inquir"]
+RADIO_PREF = [r"\bgeneral\b", r"\bcontractors?\b|\bsuppliers?\b", r"^other\b|\bother\b", r"enquir|inquir", r"e-?mail"]
+# client-side choices: only when a required field offers nothing better (we are not a landlord, tenant or vendor)
+LAST_RESORT = [r"\blandlords?\b", r"\b(?:property|home)\s*owners?\b|\bowners?\b", r"\bleaseholders?\b",
+               r"\btenants?\b", r"\bapplicants?\b", r"\blettings?\b|\brent(?:al|als|ing)?\b", r"\bsales?\b",
+               r"\bbuy(?:er|ers|ing)?\b|\bpurchas", r"\bsell(?:er|ers|ing)?\b|\bvendors?\b", r"valuation"]
+# never: these route us somewhere wrong (repair reports, complaints, jobs, bookings, payments...)
+UNFIT = re.compile(r"report\s+(?:a\s+)?(?:repair|fault|defect|issue|problem)|repair\s+request|maintenance\s+(?:request|issue)|"
+                   r"\bemergenc|\bcomplain|\bcareers?\b|\bjobs?\b|vacanc|recruit|\bpress\b|\bmedia\b|\bviewings?\b|"
+                   r"book(?:ing)?\s+(?:a\s+)?(?:viewing|appointment|valuation)|\bpay(?:ment|ing)?\b|\barrears\b|\brent\s+account|"
+                   r"unsubscribe|\bi\s+am\s+a\s+(?:resident|tenant|leaseholder)|\bresidents?\b", re.I)
 TEXT_TYPES = {"text", "email", "tel", "url", "search", "textarea", "", "input"}
 
 
@@ -74,13 +89,43 @@ def _role(f: dict) -> str:
     return "unknown"
 
 
+def _real_options(options: list[dict], key: str = "t") -> list[dict]:
+    return [o for o in options if o.get("v", "x") != "" and (o.get(key) or "").strip()
+            and not re.match(r"^\s*(?:-+|please|select|choose|pick|\(?none\)?$|n/?a$)", o[key], re.I)]
+
+
 def _pick_option(options: list[dict], prefs: list[str], key: str = "t") -> str | None:
-    real = [o for o in options if o.get("v", "x") != "" and not re.match(r"^(?:-+|please|select|choose)", o[key], re.I)]
+    real = _real_options(options, key)
     for pat in prefs:
         for o in real:
-            if re.search(pat, o[key], re.I):
+            if re.search(pat, o[key], re.I) and not UNFIT.search(o[key]):
                 return o["v"]
     return None
+
+
+def pick_choice(options: list[dict], prefs: list[str], required: bool, key: str = "t") -> tuple[str | None, str]:
+    """Enquiry-type choice. -> (value or None, how): 'preferred' | 'neutral' | 'last_resort' | 'none'.
+    Optional fields only ever get a preferred option (otherwise left as the site set it). Required fields fall back
+    to any neutral option, then a client-side one (landlord / tenant / valuation...), never an unfitting one."""
+    pick = _pick_option(options, prefs, key)
+    if pick is not None:
+        return pick, "preferred"
+    if not required:
+        return None, "none"
+    real = _real_options(options, key)
+    neutral = [o for o in real if not UNFIT.search(o[key]) and not any(re.search(p, o[key], re.I) for p in LAST_RESORT)]
+    if neutral:
+        return neutral[0]["v"], "neutral"
+    for pat in LAST_RESORT:
+        for o in real:
+            if re.search(pat, o[key], re.I) and not UNFIT.search(o[key]):
+                return o["v"], "last_resort"
+    return None, "none"
+
+
+def _no_fit(label: str, options: list[dict], key: str = "t") -> str:
+    shown = ", ".join(o[key].strip()[:25] for o in _real_options(options, key)[:4])
+    return f"{label[:50]} (no fitting option{': ' + shown if shown else ''})"
 
 
 def pick_form(forms: list[dict]) -> dict | None:
@@ -113,6 +158,7 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
     plan: list[dict] = []
     fields_out, unfillable, captcha = [], [], captcha_signals(info)
     tickbox_label, marketing, message_seen, resident_field = "", 0, False, False
+    last_resort: list[str] = []
     radios: dict[str, list[dict]] = {}
     for f in form["fields"]:
         t = f["type"]
@@ -144,11 +190,13 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
             if re.search(r"title|salutation", key) and any(o["t"].lower() == "mr" for o in f["options"]):
                 choice = next(o["v"] for o in f["options"] if o["t"].lower() == "mr")
             else:
-                choice = _pick_option(f["options"], SELECT_PREF)
+                choice, how = pick_choice(f["options"], SELECT_PREF, bool(f["req"]))
+                if how == "last_resort":
+                    last_resort.append(label[:60])
             if choice is not None:
                 plan.append({**step, "act": "select", "value": choice})
             elif f["req"]:
-                unfillable.append(label)
+                unfillable.append(_no_fit(label, f["options"]))
         elif t in TEXT_TYPES:
             role = _role(f)
             if f["tag"] == "textarea":
@@ -173,9 +221,11 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
     for name, group in radios.items():
         opts = [{"v": str(g["i"]), "t": g["label"]} for g in group]
         if any(g["req"] for g in group):
-            pick = _pick_option(opts, RADIO_PREF)
+            pick, how = pick_choice(opts, RADIO_PREF, True)
+            if how == "last_resort":
+                last_resort.append((group[0]["group"] or name)[:60])
             if pick is None:
-                unfillable.append(group[0]["group"][:80] or name)
+                unfillable.append(_no_fit(group[0]["group"][:80] or name, opts))
             else:
                 plan.append({"i": int(pick), "frame": form["frame"], "act": "radio", "label": group[0]["group"][:80]})
         fields_out.append({"label": (group[0]["group"] or name)[:80], "type": "radio", "role": "choice",
@@ -189,6 +239,7 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
         "resident_repair_form": bool(RESIDENT.search(meta) or RESIDENT.search(path) or resident_field),
         "careers": bool(CAREERS.search(form["heading"] + " " + form["text"][:500] + " " + path + " " + info["title"])),
         "unfillable_required": sorted(set(unfillable))[:10], "fields": fields_out,
+        "choice_last_resort": last_resort[:4],
     }
     notes["usable"] = not (notes["captcha"] or notes["no_solicitation"] or notes["resident_repair_form"]
                            or notes["careers"] or notes["unfillable_required"])

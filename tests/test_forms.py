@@ -160,7 +160,9 @@ def test_classifier_rules():
                         {"tag": "select", "type": "select-one", "label": "Branch", "req": True,
                          "options": [{"v": "", "t": "Choose"}, {"v": "n", "t": "North"}]}])
     notes, plan = classify(info, form, ident)
-    assert notes["unfillable_required"] == ["Branch", "Sign me up to marketing emails", "Surname"]
+    # a neutral required choice (which branch) is fine to pick; marketing tick boxes and surnames never
+    assert notes["unfillable_required"] == ["Sign me up to marketing emails", "Surname"]
+    assert [p["value"] for p in plan if p["act"] == "select"] == ["n"]
     assert not any(p["act"] == "tick" for p in plan)
     # select prefers General / Other / Enquiry
     info, form = _info([msg, {"tag": "select", "type": "select-one", "label": "Reason", "req": True,

@@ -389,3 +389,85 @@ def captcha_live(page) -> list[str]:
         except Exception:
             continue
     return found[:8]
+
+
+# ---------------------------------------------------------------- did it send? (after the click)
+# Known success / error markers of the common form builders. Only VISIBLE elements with text count.
+SUCCESS_SELECTORS = {
+    "wpforms": ".wpforms-confirmation-container, .wpforms-confirmation-container-full",
+    "gravity": ".gform_confirmation_message, [id^='gform_confirmation_message']",
+    "elementor": ".elementor-message-success",
+    "ninja": ".nf-response-msg",
+    "formidable": ".frm_message",
+    "squarespace": ".form-submission-text",
+    "webflow": ".w-form-done",
+    "hubspot": ".submitted-message, .hs-form__thankyou-message, .hbspt-form .submitted-message",
+    "wix": "[data-testid='formSuccessMessage'], [data-hook='form-success-message'], [data-hook='success-message']",
+    "generic": ".alert-success, .form-success, .success-message, .message-success, .contact-success",
+}
+ERROR_SELECTORS = {
+    "wpforms": ".wpforms-error-container, label.wpforms-error, em.wpforms-error",
+    "gravity": ".gform_validation_errors, .validation_error, .gfield_error .validation_message",
+    "elementor": ".elementor-message-danger, .elementor-message.elementor-help-inline",
+    "ninja": ".nf-error-msg",
+    "formidable": ".frm_error_style, .frm_error",
+    "webflow": ".w-form-fail",
+    "hubspot": ".hs-error-msgs .hs-error-msg, .hs_error_rollup .hs-error-msgs",
+    "squarespace": ".form-submission-error, .field-error",
+    "generic": ".alert-danger, .form-error, .error-message, .message-error, .contact-error",
+}
+JUDGE_JS = r"""
+([okSel, badSel, formIndex, fieldIdx]) => {
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const txt = el => ((el.innerText || el.textContent || '') + '').replace(/\s+/g, ' ').trim();
+  const hits = sels => { const out = [];
+    for (const [k, sel] of Object.entries(sels)) {
+      let els = []; try { els = Array.from(document.querySelectorAll(sel)); } catch (e) {}
+      for (const e of els) if (vis(e) && txt(e)) { out.push(k + ':' + txt(e).slice(0, 80)); break; } }
+    return out; };
+  const ok = hits(okSel), bad = hits(badSel);
+  // Contact Form 7: classes on the form, plus the DOM events it fires (hooked before the click)
+  for (const f of document.querySelectorAll('form.wpcf7-form')) {
+    if (f.classList.contains('sent')) ok.push('cf7:sent');
+    for (const c of ['invalid', 'failed', 'spam', 'aborted', 'unaccepted']) if (f.classList.contains(c)) bad.push('cf7:' + c);
+  }
+  if (window.__lbCf7 === 'sent') ok.push('cf7:mailsent');
+  else if (window.__lbCf7) bad.push('cf7:' + window.__lbCf7);
+  const f = formIndex === null ? null : document.querySelector('form[data-lbf="' + formIndex + '"]');
+  let cleared = null;
+  if (f) { const vals = (fieldIdx || []).map(i => f.querySelector('[data-lb="' + i + '"]'))
+                                         .filter(Boolean).map(e => (e.value || '').trim());
+           cleared = vals.length > 0 && vals.every(v => v === ''); }
+  return {ok, bad, form_present: !!(f && vis(f)), cleared};
+}
+"""
+CF7_HOOK_JS = r"""
+() => { if (window.__lbCf7Hooked) return; window.__lbCf7Hooked = true; window.__lbCf7 = null;
+  const on = (ev, v) => document.addEventListener(ev, () => { window.__lbCf7 = v; }, true);
+  on('wpcf7mailsent', 'sent'); on('wpcf7mailfailed', 'mailfailed'); on('wpcf7invalid', 'invalid'); on('wpcf7spam', 'spam'); }
+"""
+
+
+def judge_state(page, form_frame: int, form_index: int, field_idx: list[int]) -> dict:
+    """Success / error markers in every frame, and whether our form is still there and still filled in."""
+    out = {"ok": [], "bad": [], "form_present": False, "cleared": None}
+    for fi, fr in enumerate(page.frames):
+        try:
+            r = fr.evaluate(JUDGE_JS, [SUCCESS_SELECTORS, ERROR_SELECTORS,
+                                       form_index if fi == form_frame else None, field_idx])
+        except Exception:
+            continue
+        out["ok"] += r["ok"]
+        out["bad"] += r["bad"]
+        if fi == form_frame:
+            out["form_present"], out["cleared"] = r["form_present"], r["cleared"]
+    return out
+
+
+def hook_cf7(page) -> None:
+    for fr in page.frames:
+        try:
+            fr.evaluate(CF7_HOOK_JS)
+        except Exception:
+            continue

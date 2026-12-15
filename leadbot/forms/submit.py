@@ -14,15 +14,15 @@ from datetime import timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-from ..facts import check_form_message
+from ..facts import OPT_OUT_LINE, SIGN_OFF, check_form_message
 from . import browser as B
 from .caps import forms_cap_today
 from .inspect import inspect_page, store_notes
 
 log = logging.getLogger("leadbot.forms")
 SUBJECT = "Repairs and maintenance contractor"
-COUNT_KEYS = ("sent", "failed", "dry_run", "queued_captcha", "queued_tickbox", "skipped", "skipped_captcha",
-              "retry_later")
+COUNT_KEYS = ("sent", "sent_unconfirmed", "failed", "dry_run", "queued_captcha", "queued_tickbox", "skipped",
+              "skipped_captcha", "retry_later")
 CAPTCHA_REASON = "captcha form (we only use forms without a CAPTCHA)"
 # Hard time limits per form (pacing is not counted). Past them the watchdog kills this lane's Chromium, so a hanging
 # site can never stall the lane; the browser is relaunched for the next firm.
@@ -33,7 +33,11 @@ SUCCESS = re.compile(r"thank\s*(?:you|s)\b|\breceived\b|has\s+been\s+sent|was\s+
                      r"\bsuccess\b|be\s+in\s+touch|get\s+back\s+to\s+you|\bsubmitted\b", re.I)
 ERROR = re.compile(r"\berror\b|\binvalid\b|is\s+required|required\s+field|please\s+(?:fill|complete|enter|check|correct)|"
                    r"failed\s+to\s+send|could\s+not\s+be\s+sent|couldn't\s+be\s+sent|was\s+a\s+problem|try\s+again", re.I)
-THANKS_URL = re.compile(r"thank|success|sent|confirm|received", re.I)
+# a redirect to a thank-you page: /thank-you, /thanks, ?sent=1, ?success=true, /confirmation... (whole words only, so
+# '/consent' or '/representatives' never count)
+THANKS_URL = re.compile(r"(?:^|[/?&#._=-])(?:thank(?:s|[-_]?you)?|success(?:ful(?:ly)?)?|sent|submitted|"
+                        r"confirm(?:ation|ed)?|received|complete[d]?|done)(?:$|[/?&#._=-])", re.I)
+UNCONFIRMED = "sent_unconfirmed"     # messages.blocked_reason prefix on a 'sent' row: the grey zone (see _submit)
 INVALID_JS = ("() => document.querySelectorAll('[aria-invalid=\"true\"], .wpcf7-not-valid, .gfield_error, "
               ".wpforms-error, .has-error, .is-invalid').length")
 SUBMIT_SEL = "button[type=submit], input[type=submit], input[type=image], button:not([type])"
@@ -115,6 +119,85 @@ def _shot(ctx, page, firm, stage: str) -> str:
     return str(path)
 
 
+# ---------------------------------------------------------------- fitting our words into small boxes
+_SENT = re.compile(r"(?<=[.?!])\s+(?=[A-Z'\"(])")
+
+
+def _box_len(text: str) -> int:
+    return len(text) + text.count("\n")          # forms may count a line break as two characters (CRLF)
+
+
+def _rank(sentence: str) -> int:
+    """What to keep longest when a box is small: the ask, then who we are, then the personal line."""
+    if sentence.rstrip().endswith("?"):
+        return 3
+    if "ConstFix" in sentence:
+        return 2
+    if re.match(r"I (?:saw|noticed|got in touch|wrote)", sentence):
+        return 1
+    return 0
+
+
+def fit_message(body: str, maxlen: int | None) -> str | None:
+    """Our message, shortened to fit a box of `maxlen` characters: whole sentences only (never cut mid-sentence),
+    least important first; the greeting, the ask, the opt-out line and our name always stay. None if even the
+    shortest honest version doesn't fit."""
+    if not maxlen or _box_len(body) <= maxlen:
+        return body
+    blocks = body.split("\n\n")
+    if OPT_OUT_LINE not in blocks:
+        return None
+    k = blocks.index(OPT_OUT_LINE)
+    greeting, middle, tail = blocks[0], blocks[1:k], blocks[k + 1:]
+    sign = "\n\n".join(tail)
+    short_sign = sign.replace(f"{SIGN_OFF}\n", "") if sign.startswith(SIGN_OFF) else sign
+    paras = [[x.strip() for x in _SENT.split(p) if x.strip()] for p in middle]
+    order = sorted(((_rank(x), -i, -j) for i, para in enumerate(paras) for j, x in enumerate(para)))
+    versions, keep = [], {(i, j) for i, para in enumerate(paras) for j in range(len(para))}
+    versions.append([list(p) for p in paras])
+    for rank, mi, mj in order:
+        if rank >= 2:                                 # the ask and the 'who we are' sentence always stay
+            break
+        keep.discard((-mi, -mj))
+        versions.append([[x for j, x in enumerate(para) if (i, j) in keep] for i, para in enumerate(paras)])
+    shorter_intro = [[re.sub(r",?\s+already working for [^.?!]+([.?!])", r"\1", x) for x in para] for para in versions[-1]]
+    versions.append(shorter_intro)
+    for sig in (sign, short_sign):
+        for v in versions:
+            mid = [" ".join(para) for para in v if para]
+            for joiner in ("\n\n", "\n"):
+                text = joiner.join([greeting, *mid, OPT_OUT_LINE, sig])
+                if _box_len(text) <= maxlen and check_form_message(text).ok:
+                    return text
+    return None
+
+
+def _fit_fields(values: dict, plan: list[dict]) -> tuple[dict | None, str]:
+    """Make every value fit its box's maxlength (shorter honest alternatives), or say which box is too small."""
+    alts = {"subject": [SUBJECT, "Contractor enquiry", "Enquiry"],
+            "phone": [values["phone"], values["phone_digits"]],
+            "company": [values["company"], "ConstFix"],
+            "website": [values["website"], "constfix.co.uk"]}
+    limits: dict[str, int] = {}
+    for st in plan:
+        if st["act"] == "fill" and st.get("maxlen"):
+            limits[st["role"]] = min(limits.get(st["role"], 10**6), int(st["maxlen"]))
+    out = dict(values)
+    for role, limit in limits.items():
+        if role == "message":
+            fitted = fit_message(values["message"], limit)
+            if fitted is None:
+                return None, f"message box too small (max {limit} characters)"
+            out["message"] = fitted
+            continue
+        options = [v for v in alts.get(role, [values[role]]) if v]
+        fit = next((v for v in options if len(v) <= limit), None)
+        if fit is None:
+            return None, f"the {role.replace('_', ' ')} box is too small (max {limit} characters)"
+        out[role] = fit
+    return out, ""
+
+
 def _skip(ctx, firm, reason: str, channel: str | None = "none") -> str:
     if channel:
         ctx.db.execute("UPDATE firms SET channel=?, updated_at=datetime('now') WHERE id=?", (channel, firm["id"]))
@@ -129,6 +212,24 @@ def _permanent(ctx, firm, reason: str, rotation: bool) -> str:
         ctx.db.execute("UPDATE firms SET form_url=NULL, updated_at=datetime('now') WHERE id=?", (firm["id"],))
         return _skip(ctx, firm, reason, channel=None)
     return _skip(ctx, firm, reason)
+
+
+def _failed_submit(ctx, firm, detail: str, rotation: bool) -> None:
+    """The form didn't go (error shown, validation, nothing happened). The firm stays a form lead - same status,
+    same channel - and gets one more try another day. Only a second failure gives up, with a clear reason."""
+    fid = firm["id"]
+    if ctx.db.kv_get(f"form_retry:{fid}") == "1":
+        ctx.db.kv_set(f"form_retry:{fid}", "0")
+        reason = f"gave up: form failed twice ({detail})"
+        if rotation:      # out of the form rotation; its email channel is never touched
+            ctx.db.execute("UPDATE firms SET form_url=NULL, updated_at=datetime('now') WHERE id=?", (fid,))
+            _skip(ctx, firm, reason, channel=None)
+        else:
+            _skip(ctx, firm, reason, channel="none")
+        ctx.db.log_event("form_given_up", fid, "forms", {"reason": reason})
+        return
+    ctx.db.kv_set(f"form_retry:{fid}", "1")
+    ctx.db.log_event("form_retry_later", fid, "forms", {"reason": f"form failed: {detail}"})
 
 
 def _transient(ctx, firm, reason: str, rotation: bool) -> str:
@@ -213,22 +314,48 @@ def _invalid(page) -> int:
         return 0
 
 
-def _judge(page, before: str, before_url: str, before_invalid: int) -> str | None:
+def _judge(page, before: dict) -> tuple[str, str] | None:
+    """-> ('sent' | 'failed', detail) once the page shows a clear result, else None (keep waiting).
+    Order: a form builder's own error / success markers, then a thank-you redirect, then plain success / error
+    wording that wasn't on the page before the click."""
+    st = B.judge_state(page, before["frame"], before["index"], before["fields"])
+    new_bad = [b for b in st["bad"] if b not in before["state"]["bad"]]
+    new_ok = [o for o in st["ok"] if o not in before["state"]["ok"]]
+    if new_bad:
+        return "failed", "error shown: " + new_bad[0]
+    if new_ok:
+        return "sent", "confirmation shown: " + new_ok[0]
     url = urlparse(page.url)
-    if page.url != before_url and THANKS_URL.search(url.path + "?" + url.query):
-        return "sent"
+    if page.url != before["url"] and THANKS_URL.search(url.path + "?" + url.query):
+        return "sent", f"redirected to {url.path}{'?' + url.query if url.query else ''}"[:120]
     after = _all_text(page)
-    ok = len(SUCCESS.findall(after)) > len(SUCCESS.findall(before))
-    bad = len(ERROR.findall(after)) > len(ERROR.findall(before)) or _invalid(page) > before_invalid
-    return "failed" if bad else "sent" if ok else None
+    if len(ERROR.findall(after)) > len(ERROR.findall(before["text"])) or _invalid(page) > before["invalid"]:
+        return "failed", "error or validation message"
+    if len(SUCCESS.findall(after)) > len(SUCCESS.findall(before["text"])):
+        return "sent", "success message seen"
+    return None
+
+
+def _grey_zone(page, before: dict) -> tuple[str, str]:
+    """No clear message after waiting. Form emptied (or gone) and no error -> probably sent ('sent_unconfirmed':
+    counts toward the cap, rotates like a send, shown separately). Otherwise it didn't go."""
+    st = B.judge_state(page, before["frame"], before["index"], before["fields"])
+    if not st["form_present"] and page.url != before["url"]:
+        return UNCONFIRMED, "left the form page, no confirmation and no error"
+    if st["cleared"]:
+        return UNCONFIRMED, "form cleared, no confirmation and no error"
+    if not st["form_present"]:
+        return UNCONFIRMED, "form disappeared, no confirmation and no error"
+    return "failed", "no confirmation and the form is unchanged"
 
 
 REQUEST_SUBMIT_JS = ("f => { const b = f.querySelector('button[type=submit], input[type=submit], input[type=image], "
                      "button:not([type])'); f.requestSubmit(b || undefined); }")
 
 
-def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None) -> tuple[str, str, bool]:
-    """Click submit and confirm. -> (status 'sent'|'failed', detail, submitted?).
+def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
+            fields: list[int] | None = None) -> tuple[str, str, bool]:
+    """Click submit and read the result. -> (status 'sent' | 'sent_unconfirmed' | 'failed', detail, submitted?).
     state['clicked'] is set just before the submit, so a crash after it is never retried (no double sends).
     If something (e.g. a cookie banner that only offers 'accept') covers the button, the form is submitted with
     requestSubmit() - its own submit event and validation still run - instead of accepting cookies."""
@@ -236,7 +363,10 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None) -
     floc = fr.locator(f'form[data-lbf="{form["index"]}"]')
     if not floc.evaluate("f => f.checkValidity()"):
         return "failed", "browser validation stopped the form", False
-    before, before_url, before_invalid = _all_text(page), page.url, _invalid(page)
+    B.hook_cf7(page)
+    before = {"frame": form["frame"], "index": form["index"], "fields": fields or [], "url": page.url,
+              "text": _all_text(page), "invalid": _invalid(page)}
+    before["state"] = B.judge_state(page, before["frame"], before["index"], before["fields"])
     btn = floc.locator(SUBMIT_SEL).first
     clickable = False
     if btn.count():
@@ -255,10 +385,11 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None) -
     while time.monotonic() < deadline:
         page.wait_for_timeout(700)
         B.settle(page, 3000)
-        verdict = _judge(page, before, before_url, before_invalid)
+        verdict = _judge(page, before)
         if verdict:
-            return verdict, "success message seen" if verdict == "sent" else "error or validation message", True
-    return "failed", "no success message seen", True
+            return verdict[0], verdict[1], True
+    status, detail = _grey_zone(page, before)
+    return status, detail, True
 
 
 def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> str:
@@ -329,8 +460,15 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
             never = [n.lower().replace(" ", "") for n in ident.get("never_use", ())]
             if any(n in v.lower().replace(" ", "") for v in values.values() for n in never):
                 return _skip(ctx, firm, "identity would use a forbidden address or number", channel=None)
-            if any(st.get("maxlen") and len(values[st["role"]]) > st["maxlen"] for st in plan if st["act"] == "fill"):
-                return _permanent(ctx, firm, "message longer than the form allows", rotation)
+            fitted, why = _fit_fields(values, plan)
+            if fitted is None:
+                ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?", (why, mid))
+                return _permanent(ctx, firm, why, rotation)
+            if fitted["message"] != body:              # record exactly what goes into the form
+                ctx.db.execute("UPDATE messages SET body=? WHERE id=?", (fitted["message"], mid))
+                ctx.db.log_event("form_message_shortened", fid, "forms",
+                                 {"from_chars": len(body), "to_chars": len(fitted["message"])})
+            values = fitted
 
             consent = B.dismiss_consent(page)          # reject / necessary-only, never accept
             if consent:
@@ -356,41 +494,46 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
             late = B.captcha_live(page)                # last look, right before the click
             if late:
                 return _skip_captcha(ctx, firm, notes, late, mid, "before submit")
-            status, detail, submitted = _submit(page, form, wait_s=min(20.0, SUBMIT_BUDGET_S - 15), state=state)
+            fields = [st["i"] for st in plan if st["act"] == "fill" and st["frame"] == form["frame"]]
+            status, detail, submitted = _submit(page, form, wait_s=min(20.0, SUBMIT_BUDGET_S - 15), state=state,
+                                                fields=fields)
             if submitted:
                 ctx.db.kv_set("forms_last_submit_ts", str(time.time()))
             # record the outcome first: nothing after this point may cause a retry (no double sends)
+            sent_like = status in ("sent", UNCONFIRMED)
+            note = None if status == "sent" else f"{UNCONFIRMED}: {detail}" if status == UNCONFIRMED else detail
             ctx.db.execute("UPDATE messages SET status=?, sent_at=?, blocked_reason=? WHERE id=?",
-                           (status, _utc(ctx) if submitted else None, None if status == "sent" else detail, mid))
-            if submitted:
+                           ("sent" if sent_like else "failed", _utc(ctx) if submitted else None, note, mid))
+            if sent_like:
                 ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=?", (fid,))
                 ctx.db.kv_set(f"form_retry:{fid}", "0")
-            elif not rotation:
-                ctx.db.execute("UPDATE firms SET channel='none', updated_at=datetime('now') WHERE id=?", (fid,))
-            else:
-                ctx.db.execute("UPDATE firms SET form_url=NULL, updated_at=datetime('now') WHERE id=?", (fid,))
             after = None
-            try:
+            try:                                       # an after-screenshot for every send
                 after = _shot(ctx, page, firm, "after")
                 ctx.db.execute("UPDATE messages SET screenshot_path=? WHERE id=?", (after, mid))
             except Exception:
                 pass
-        ctx.db.log_event("form_sent" if status == "sent" else "form_failed", fid, "forms",
-                         {"message_id": mid, "url": url, "detail": detail, "submitted": submitted, "filled_shot": filled,
-                          "kind": kind, "secs": round((t_filled - t0) + (time.monotonic() - t1), 1)})   # pacing not counted
+        if not sent_like:
+            _failed_submit(ctx, firm, detail, rotation)    # still a form lead: one more try another day
+        ctx.db.log_event({"sent": "form_sent", UNCONFIRMED: "form_sent_unconfirmed"}.get(status, "form_failed"), fid,
+                         "forms", {"message_id": mid, "url": url, "detail": detail, "submitted": submitted,
+                                   "filled_shot": filled, "after_shot": after, "kind": kind,
+                                   "secs": round((t_filled - t0) + (time.monotonic() - t1), 1)})   # pacing not counted
         return status
     except Exception as e:  # one bad site never stops the run
         fired = bool((wd and wd.fired) or (wd2 and wd2.fired))
         reason = "time limit hit (site hung)" if fired else f"{type(e).__name__}: {str(e)[:120]}"
         log.warning("form for firm %s failed: %s", fid, reason)
         ctx.db.log_event("form_error", fid, "forms", {"error": reason, "after_click": state["clicked"]})
-        if state["clicked"]:          # it may have gone: count it, never retry (no double sends)
+        if state["clicked"]:          # it may have gone: count it as probably sent, never retry (no double sends)
             if mid:
-                ctx.db.execute("UPDATE messages SET status='failed', sent_at=COALESCE(sent_at, ?), blocked_reason=? "
-                               "WHERE id=? AND status NOT IN ('sent','failed')", (_utc(ctx), f"result unknown: {reason}", mid))
+                ctx.db.execute("UPDATE messages SET status='sent', sent_at=COALESCE(sent_at, ?), blocked_reason=? "
+                               "WHERE id=? AND status NOT IN ('sent','failed')",
+                               (_utc(ctx), f"{UNCONFIRMED}: result unknown ({reason})"[:300], mid))
             ctx.db.kv_set("forms_last_submit_ts", str(time.time()))
             ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=?", (fid,))
-            return "failed"
+            ctx.db.log_event("form_sent_unconfirmed", fid, "forms", {"message_id": mid, "detail": f"result unknown: {reason}"})
+            return UNCONFIRMED
         if mid:
             ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
                            (f"not sent: {reason}"[:300], mid))
@@ -503,10 +646,10 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict
             out = _process(ctx, sess, br, firm, _sleep, stats)
             form_secs.append(time.monotonic() - t - (paced[0] - p0))
             counts[out] += 1
-            done += out in ("sent", "failed", "dry_run")
+            done += out in ("sent", UNCONFIRMED, "failed", "dry_run")
         launches = sess.launches if sess is not None else 0
     wall = time.monotonic() - t_run
-    real = counts["sent"] + counts["failed"] + counts["dry_run"]
+    real = counts["sent"] + counts["sent_unconfirmed"] + counts["failed"] + counts["dry_run"]
     found = stats["forms_found"]
     data = {**counts, "attempted": stats["attempted"], "forms_found": found,
             "skipped_other": stats["attempted"] - real - counts["skipped_captcha"],
