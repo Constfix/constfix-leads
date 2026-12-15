@@ -228,6 +228,8 @@ MODULES: dict[str, dict] = {
     "checker.records": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},   # dry run only: no --apply here
     # IMP3: read-only - the last N hours' form failures grouped by what went wrong (no --db, nothing written)
     "tools.failure_report": {"pos": set(), "flags": {"--hours": _int(1, 168), "--top": _int(1, 30)}},
+    # IMP3: read-only - AI spend this month, pace, the date the monthly cap would run out, spend by purpose
+    "ai_guard": {"pos": set(), "flags": {"--report": None}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")

@@ -539,7 +539,13 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
     lines.append(f"   Pipeline: {p['forms']} ready for forms · {p['email']} for email · {p['to_check']} to check")
     left, free = free_brave_left(ctx)
     spent, ai_cap = ai_spend(ctx)
-    also.append(f"🔎 free Brave searches left {left} of {free} · 🤖 AI ${spent:.2f} of ${ai_cap:.0f} this month")
+    ai_line = f"🤖 AI ${spent:.2f} of ${ai_cap:.0f} this month"
+    try:                                         # IMP3: pace and the date the cap would run out
+        from .ai_guard import report_line, status as _ai_status
+        ai_line = report_line(_ai_status(ctx.db, ai_cap))
+    except Exception:
+        pass
+    also.append(f"🔎 free Brave searches left {left} of {free} · {ai_line}")
     paid = round(ctx.budget.spent_usd(), 2)
     if paid or ctx.budget.cap_usd:
         also.append(f"paid data ${paid} of ${ctx.budget.cap_usd:.0f}")
