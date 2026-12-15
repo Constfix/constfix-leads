@@ -23,8 +23,8 @@ def test_clean_hour_passes_and_lists_sends(live):
     ctx, _ = live
     for i in range(3):
         email_firm(ctx, f"Watch{i} Estates", f"watch{i}.co.uk")
-    send_due(ctx)
-    assert len(FakeSMTP.sent) == 3
+    from tests.test_golive_safety import send_paced
+    assert send_paced(ctx, 3, step_min=7) == 3                     # paced: one per run, a gap between sends
     r = livewatch.watch(ctx, 60)
     assert r["ok"] and len(r["sends"]) == 3 and r["rates"]["emails"] == 3
     assert {s["domain"] for s in r["sends"]} == {"watch0.co.uk", "watch1.co.uk", "watch2.co.uk"}
