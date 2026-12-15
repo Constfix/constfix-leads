@@ -290,8 +290,12 @@ def refresh(ctx, since: str | None = None, now: datetime | None = None, write: b
             counts[f"accept_by:{c['accept_by']}"] = counts.get(f"accept_by:{c['accept_by']}", 0) + 1
         if c["proof_level_backfill"]:
             counts["proof_level_backfilled"] = counts.get("proof_level_backfilled", 0) + 1
-        updates.append((c, m["id"]))
-    counts["messages"] = len(updates)
+        counts["messages"] = counts.get("messages", 0) + 1
+        same = all(m.get(k) == c[k] for k in COLUMNS if k != "tracked_at") and not c["proof_level_backfill"]
+        if not same:                                       # only rows whose tracking changed: short write transactions
+            updates.append((c, m["id"]))
+    counts.setdefault("messages", 0)
+    counts["changed"] = len(updates)
     if write and updates:
         stamp = _utc(now)
         with db.transaction():

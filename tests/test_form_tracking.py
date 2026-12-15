@@ -140,6 +140,9 @@ def test_refresh_is_repeatable_and_dry_run_changes_nothing(ctx, live):
     assert _row(ctx, m["legacy_page"])["track_state"] is None and _row(ctx, m["legacy_page"])["proof_level"] is None
     first = T.refresh(ctx, since="2026-12-15 00:00:00", now=NOW)
     second = T.refresh(ctx, since="2026-12-15 00:00:00", now=NOW)
+    assert first["changed"] == first["messages"] and second["changed"] == 0     # nothing rewritten the second time
+    first, second = ({k: v for k, v in x.items() if k != "changed"} for x in (first, second))
+    dry = {k: v for k, v in dry.items() if k != "changed"}
     assert {k: v for k, v in dry.items() if k != "proof_level_backfilled"} == \
         {k: v for k, v in first.items() if k != "proof_level_backfilled"}
     assert second == {k: v for k, v in first.items() if k != "proof_level_backfilled"}   # nothing left to backfill
