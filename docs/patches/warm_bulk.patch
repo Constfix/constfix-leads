@@ -1,0 +1,264 @@
+diff --git a/leadbot/warm.py b/leadbot/warm.py
+index 41c9842..d149e21 100644
+--- a/leadbot/warm.py
++++ b/leadbot/warm.py
+@@ -225,73 +225,191 @@ def checklist(text: str = "", firm_name: str = "", today_=None) -> str:
+ 
+ 
+ # ------------------------------------------------------------------ stage of one warm lead
+-def _real_replies(ctx, firm_id: int) -> list:
+-    return ctx.db.all(f"SELECT * FROM replies WHERE firm_id=? AND received_at IS NOT NULL "
+-                      f"AND COALESCE(category,'other') NOT IN ({','.join('?' * len(NOT_REAL))}) "
+-                      f"ORDER BY received_at, id", (firm_id, *NOT_REAL))
++# Everything stage_of() reads goes through one of two sources with the same methods:
++#   _Direct  - a few queries per firm (one firm: stage_of from the Telegram buttons, nudges, on_reply...)
++#   _Bulk    - every warm firm loaded in ~8 queries (leads()/summary(): the daily report and the dashboard).
++# Same rows, same order, so stage_of() gives the same answer either way (tests/test_scale.py checks it).
++_REAL_SQL = f"received_at IS NOT NULL AND COALESCE(category,'other') NOT IN ({','.join('?' * len(NOT_REAL))})"
++
++
++class _Direct:
++    def __init__(self, ctx):
++        self.db = ctx.db
++
++    def firm(self, firm_id):
++        return self.db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
++
++    def real_replies(self, firm_id):
++        return self.db.all(f"SELECT * FROM replies WHERE firm_id=? AND {_REAL_SQL} ORDER BY received_at, id",
++                           (firm_id, *NOT_REAL))
++
++    def our_sent(self, firm_id):
++        return [m["sent_at"] for m in self.db.all(
++            "SELECT sent_at FROM messages WHERE firm_id=? AND kind IN ('reply','warm_followup') "
++            f"AND status IN ({','.join('?' * len(OUR_REPLY_STATUSES))}) AND sent_at IS NOT NULL",
++            (firm_id, *OUR_REPLY_STATUSES))]
++
++    def ray_mail(self, domain):
++        return [h["contacted_on"] for h in self.db.all(
++            "SELECT contacted_on FROM contact_history WHERE domain=? AND channel='email_ray'", (domain,))]
++
++    def kv(self, key):
++        return self.db.kv_get(key)
++
++    def outcomes(self, firm_id):
++        return [r["outcome"] for r in self.db.all("SELECT outcome FROM outcomes WHERE firm_id=? ORDER BY ts, id",
++                                                  (firm_id,))]
++
++    def suppression(self, kind, value):
++        return self.db.all("SELECT source, reason FROM suppression WHERE kind=? AND value=?", (kind, value))
++
++
++class _Bulk(_Direct):
++    """The same reads for many firms at once (chunked IN lists)."""
++    CHUNK = 500
++
++    def __init__(self, ctx, firm_ids):
++        super().__init__(ctx)
++        ids = list(dict.fromkeys(firm_ids))
++        self._firms, self._replies, self._ours, self._outcomes = {}, {}, {}, {}
++        for part in self._chunks(ids):
++            q = ",".join("?" * len(part))
++            for r in self.db.all(f"SELECT * FROM firms WHERE id IN ({q})", part):
++                self._firms[r["id"]] = r
++            for r in self.db.all(f"SELECT * FROM replies WHERE firm_id IN ({q}) AND {_REAL_SQL} "
++                                 f"ORDER BY received_at, id", (*part, *NOT_REAL)):
++                self._replies.setdefault(r["firm_id"], []).append(r)
++            for r in self.db.all(f"SELECT firm_id, sent_at FROM messages WHERE firm_id IN ({q}) "
++                                 f"AND kind IN ('reply','warm_followup') "
++                                 f"AND status IN ({','.join('?' * len(OUR_REPLY_STATUSES))}) AND sent_at IS NOT NULL",
++                                 (*part, *OUR_REPLY_STATUSES)):
++                self._ours.setdefault(r["firm_id"], []).append(r["sent_at"])
++            for r in self.db.all(f"SELECT firm_id, outcome FROM outcomes WHERE firm_id IN ({q}) ORDER BY ts, id", part):
++                self._outcomes.setdefault(r["firm_id"], []).append(r["outcome"])
++        # kv keys, Ray's own mail by domain and suppression rows that stage_of() will ask about
++        keys, domains, supp = set(), set(), {"domain": set(), "name": set()}
++        for fid in ids:
++            keys |= {f"warm_set:{fid}", f"warm_onb:{fid}", f"warm_offer:{fid}"}
++            inbound = self._replies.get(fid, [])
++            keys |= {f"warm_answered:{r['id']}" for r in inbound}
++            f = self._firms.get(fid)
++            if f is not None:
++                domains |= _answer_domains(f, inbound)
++                if f["domain"]:
++                    supp["domain"].add(norm_domain(f["domain"]) or f["domain"])
++                if (f["name"] or "").strip().lower():
++                    supp["name"].add((f["name"] or "").strip().lower())
++        self._kv = {}
++        for part in self._chunks(sorted(keys)):
++            for r in self.db.all(f"SELECT key, value FROM kv WHERE key IN ({','.join('?' * len(part))})", part):
++                self._kv[r["key"]] = r["value"]
++        self._ray = {}
++        for part in self._chunks(sorted(domains)):
++            for r in self.db.all(f"SELECT domain, contacted_on FROM contact_history WHERE channel='email_ray' "
++                                 f"AND domain IN ({','.join('?' * len(part))})", part):
++                self._ray.setdefault(r["domain"], []).append(r["contacted_on"])
++        self._supp = {}
++        for kind, vals in supp.items():
++            for part in self._chunks(sorted(vals)):
++                for r in self.db.all(f"SELECT kind, value, source, reason FROM suppression WHERE kind=? "
++                                     f"AND value IN ({','.join('?' * len(part))})", (kind, *part)):
++                    self._supp.setdefault((r["kind"], r["value"]), []).append(r)
++        self._ids = set(ids)
++
++    @classmethod
++    def _chunks(cls, items):
++        items = list(items)
++        for i in range(0, len(items), cls.CHUNK):
++            yield items[i:i + cls.CHUNK]
++
++    def firm(self, firm_id):
++        return self._firms.get(firm_id) if firm_id in self._ids else super().firm(firm_id)
++
++    def real_replies(self, firm_id):
++        return self._replies.get(firm_id, []) if firm_id in self._ids else super().real_replies(firm_id)
++
++    def our_sent(self, firm_id):
++        return self._ours.get(firm_id, []) if firm_id in self._ids else super().our_sent(firm_id)
++
++    def ray_mail(self, domain):
++        return self._ray.get(domain, [])
++
++    def kv(self, key):
++        return self._kv.get(key)
++
++    def outcomes(self, firm_id):
++        return self._outcomes.get(firm_id, []) if firm_id in self._ids else super().outcomes(firm_id)
++
++    def suppression(self, kind, value):
++        return self._supp.get((kind, value), [])
++
++
++def _answer_domains(firm, inbound) -> set:
++    domains = {d for d in (firm["domain"], norm_domain(firm["website"] or "")) if d}
++    domains |= {r["from_addr"].split("@")[-1].lower() for r in inbound
++                if r["from_addr"] and "@" in r["from_addr"] and r["from_addr"].split("@")[-1].lower() not in FREEMAIL}
++    return domains
+ 
+ 
+-def _our_answers(ctx, firm, inbound) -> list[datetime]:
++def _real_replies(ctx, firm_id: int, src=None) -> list:
++    return (src or _Direct(ctx)).real_replies(firm_id)
++
++
++def _our_answers(ctx, firm, inbound, src=None) -> list[datetime]:
+     """Times we answered: replies sent from the bot, Ray's own sales@ mail (ray_sync), or 'answered' taps."""
+-    db, out = ctx.db, []
+-    for m in db.all("SELECT sent_at FROM messages WHERE firm_id=? AND kind IN ('reply','warm_followup') "
+-                    f"AND status IN ({','.join('?' * len(OUR_REPLY_STATUSES))}) AND sent_at IS NOT NULL",
+-                    (firm["id"], *OUR_REPLY_STATUSES)):
+-        t = _uk(m["sent_at"])
++    src, out = src or _Direct(ctx), []
++    for sent_at in src.our_sent(firm["id"]):
++        t = _uk(sent_at)
+         if t:
+             out.append(t)
+-    domains = {d for d in (firm["domain"], norm_domain(firm["website"] or "")) if d}
+-    domains |= {r["from_addr"].split("@")[-1].lower() for r in inbound
+-                if r["from_addr"] and "@" in r["from_addr"] and r["from_addr"].split("@")[-1].lower() not in FREEMAIL}
+-    for d in domains:
+-        for h in db.all("SELECT contacted_on FROM contact_history WHERE domain=? AND channel='email_ray'", (d,)):
+-            t = _uk(h["contacted_on"])
++    for d in _answer_domains(firm, inbound):
++        for contacted_on in src.ray_mail(d):
++            t = _uk(contacted_on)
+             if t:
+                 out.append(t)
+     for r in inbound:                                     # Ray tapped 'Answered' (or sent the bot's draft)
+-        v = db.kv_get(f"warm_answered:{r['id']}")
++        v = src.kv(f"warm_answered:{r['id']}")
+         t = _uk(v) if v else None
+         if t:
+             out.append(t)
+     return sorted(out)
+ 
+ 
+-def _manual(ctx, firm_id: int) -> dict | None:
+-    v = ctx.db.kv_get(f"warm_set:{firm_id}")
++def _manual(ctx, firm_id: int, src=None) -> dict | None:
++    v = (src or _Direct(ctx)).kv(f"warm_set:{firm_id}")
+     try:
+         return json.loads(v) if v else None
+     except ValueError:
+         return None
+ 
+ 
+-def _suppressed_not_approved(ctx, firm) -> bool:
++def _suppressed_not_approved(ctx, firm, src=None) -> bool:
++    src = src or _Direct(ctx)
+     for kind, val in (("domain", firm["domain"]), ("name", (firm["name"] or "").strip().lower())):
+         if not val:
+             continue
+-        for r in ctx.db.all("SELECT source, reason FROM suppression WHERE kind=? AND value=?",
+-                            (kind, norm_domain(val) or val if kind == "domain" else val)):
++        for r in src.suppression(kind, norm_domain(val) or val if kind == "domain" else val):
+             if r["source"] != "approved" and "approved" not in (r["reason"] or "").lower():
+                 return True
+     return False
+ 
+ 
+-def stage_of(ctx, firm_id: int) -> dict | None:
+-    """Where one warm lead stands. None if the firm never really replied."""
+-    db = ctx.db
+-    firm = db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
+-    inbound = _real_replies(ctx, firm_id) if firm else []
++def stage_of(ctx, firm_id: int, src=None) -> dict | None:
++    """Where one warm lead stands. None if the firm never really replied. `src`: a _Bulk preloaded by leads()."""
++    src = src or _Direct(ctx)
++    firm = src.firm(firm_id)
++    inbound = src.real_replies(firm_id) if firm else []
+     if not firm or not inbound:
+         return None
+     now = now_uk(ctx)
+     last_in_row = inbound[-1]
+     last_in = _uk(last_in_row["received_at"])
+-    answers = _our_answers(ctx, firm, inbound)
++    answers = _our_answers(ctx, firm, inbound, src)
+     last_out = answers[-1] if answers else None
+-    outcomes = [r["outcome"] for r in db.all("SELECT outcome FROM outcomes WHERE firm_id=? ORDER BY ts, id",
+-                                             (firm_id,))]
++    outcomes = src.outcomes(firm_id)
+     cats = [r["category"] or "other" for r in inbound]
+     text = "\n".join(f"{r['subject'] or ''}\n{r['snippet'] or ''}" for r in inbound)
+-    stored = db.kv_get(f"warm_onb:{firm_id}")
++    stored = src.kv(f"warm_onb:{firm_id}")
+     onb = json.loads(stored) if stored else {}
+     portals = onb.get("portals") or detect_portals(text)
+     signals = onb.get("signals") or onboarding_signals(text)
+@@ -300,14 +418,14 @@ def stage_of(ctx, firm_id: int) -> dict | None:
+             "last_category": cats[-1], "snippet": (last_in_row["snippet"] or "")[:160],
+             "last_out": utc_str(last_out) if last_out else None, "replies": len(inbound),
+             "portals": portals, "signals": signals, "reason": ""}
+-    manual = _manual(ctx, firm_id)
++    manual = _manual(ctx, firm_id, src)
+     stage = None
+     if firm["status"] == "approved" or "approved" in cats or any(o in APPROVED_OUTCOMES for o in outcomes) or \
+             (manual and manual.get("stage") == "approved"):
+         stage, info["reason"] = "approved", "they approved us"
+     elif any(c in LOST_CATS for c in cats) or firm["status"] in ("dnc", "excluded") or \
+             (outcomes and outcomes[-1] in LOST_OUTCOMES) or (manual and manual.get("stage") == "lost") or \
+-            _suppressed_not_approved(ctx, firm):
++            _suppressed_not_approved(ctx, firm, src):
+         stage, info["reason"] = "lost", ("asked us to stop" if any(c in LOST_CATS for c in cats) else
+                                          "marked lost" if manual else "not interested / do-not-contact")
+     waiting_us = last_out is None or (last_in is not None and last_in > last_out)
+@@ -324,7 +442,7 @@ def stage_of(ctx, firm_id: int) -> dict | None:
+             stage = "waiting_on_us"
+         else:
+             stage = "waiting_on_them"
+-            offered = db.kv_get(f"warm_offer:{firm_id}")
++            offered = src.kv(f"warm_offer:{firm_id}")
+             if offered and working_days_between(_uk(offered) or now, now) >= QUIET_LOST_DAYS:
+                 stage, info["reason"] = "lost", f"no answer for {QUIET_LOST_DAYS}+ working days after a follow-up"
+     info["stage"] = stage
+@@ -358,7 +476,9 @@ def _warm_firm_ids(ctx) -> list[int]:
+ 
+ def leads(ctx, stages: tuple[str, ...] | None = None) -> list[dict]:
+     """Every warm lead (for the dashboard), most urgent first."""
+-    rows = [s for fid in _warm_firm_ids(ctx) if (s := stage_of(ctx, fid))]
++    ids = _warm_firm_ids(ctx)
++    src = _Bulk(ctx, ids)                     # ~8 queries for all warm firms instead of ~8 per firm
++    rows = [s for fid in ids if (s := stage_of(ctx, fid, src))]
+     if stages:
+         rows = [r for r in rows if r["stage"] in stages]
+     order = {"new": 0, "waiting_on_us": 1, "onboarding": 2, "waiting_on_them": 3, "approved": 4, "lost": 5}

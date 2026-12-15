@@ -238,6 +238,26 @@ def _time(fn, reps: int = 3) -> float:
     return statistics.median(out)
 
 
+def _load_warm_patch() -> None:
+    """Point leadbot.warm.leads/summary at docs/patches/warm_bulk.patch applied to a temp copy (if not applied yet)."""
+    import importlib.util
+    import shutil
+    import subprocess
+    import leadbot.warm as warm
+    src = Path(warm.__file__)
+    if "class _Bulk" in src.read_text():
+        return
+    patch = Path(__file__).resolve().parents[2] / "docs" / "patches" / "warm_bulk.patch"
+    work = Path(tempfile.mkdtemp(prefix="warm-patch-"))
+    (work / "leadbot").mkdir()
+    shutil.copy(src, work / "leadbot" / "warm.py")
+    subprocess.run(["git", "apply", str(patch)], cwd=work, check=True, capture_output=True)
+    spec = importlib.util.spec_from_file_location("leadbot._warm_bulk_patched", work / "leadbot" / "warm.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    warm.leads, warm.summary = mod.leads, mod.summary
+
+
 def make_ctx(data_dir: Path):
     os.environ["LEADBOT_DATA_DIR"] = str(data_dir)
     os.environ["DRY_RUN"] = "1"
@@ -334,8 +354,10 @@ def run(scale: float = 1.0, keep: str | None = None, only: list[str] | None = No
            "_db_mb": round(os.path.getsize(ctx.db.path) / 1e6, 1)}
     if proposed:                       # simulate the owners applying the proposed fixes (see the report)
         from leadbot.checker import gate
-        gate.touches = touches_indexed
+        if "history_for" not in Path(gate.__file__).read_text():
+            gate.touches = touches_indexed
         ctx.db.backfill_name_keys()
+        _load_warm_patch()
     for name, fn in hot_paths(ctx).items():
         if only and not any(o in name for o in only):
             continue

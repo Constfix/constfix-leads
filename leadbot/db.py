@@ -1,9 +1,13 @@
 """SQLite database (WAL). One file, all state. Nothing is ever deleted: rows are marked instead."""
 from __future__ import annotations
 
+import itertools
 import json
+import re
 import sqlite3
+import sys
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -289,7 +293,7 @@ TELEMETRY_EVENTS = (
     "source_error", "forms_run", "message_blocked", "ch_bulk_progress", "ch_bulk_run", "job_failed",
     "placement_send_error", "imap_error", "fact_llm_skip", "fact_llm_error", "deliverability_check",
     "ops_sqlite_maintenance", "ops_analyze_weekly", "ops_backup_check", "ops_disk_check", "ops_screenshots_report",
-    "ops_cache_cap", "ops_process_check", "hygiene_run", "finder_stats", "forms_given_up_retry",
+    "ops_cache_cap", "ops_process_check", "hygiene_run", "finder_stats", "forms_given_up_retry", "slow_queries",
 )
 
 # SQLite settings for several threads + the read-only dashboard on one WAL file (agent 11).
@@ -323,6 +327,119 @@ def utcnow() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
+# ------------------------------------------------------------------ slow-query monitor (agent 11)
+SLOW_MS = 250.0              # a query at least this slow is counted
+SLOW_FLUSH_S = 600           # one 'slow_queries' event every 10 minutes (only if something was slow)
+SLOW_TOP = 10                # shapes per event (by total time)
+_perf = time.perf_counter
+_SLOW_PENDING = [False]      # any monitor in this process holds unflushed counts (cheap test on every query)
+_TICK = itertools.count()    # while counts are pending, only 1 query in 256 looks at the flush clock
+_SQL_STRING = re.compile(r"'(?:[^']|'')*'")
+_SQL_NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])")
+_SQL_LIST = re.compile(r"\((?:\s*\?\s*,)+\s*\?\s*\)")
+_SQL_SPACE = re.compile(r"\s+")
+
+
+def sql_shape(sql: str) -> str:
+    """'SELECT * FROM firms WHERE id IN (3,4,5) AND name='Acme'' -> 'SELECT * FROM firms WHERE id IN (?…) AND
+    name=?'. Strings and numbers are replaced, IN-lists collapsed: the shape never carries values."""
+    s = _SQL_STRING.sub("?", sql or "")
+    s = _SQL_NUMBER.sub("?", s)
+    s = _SQL_LIST.sub("(?…)", s)
+    return _SQL_SPACE.sub(" ", s).strip()[:300]
+
+
+def _caller() -> str:
+    """'module:function:line' of the first frame outside this file (only on slow queries, so the cost is fine)."""
+    f = sys._getframe(3)
+    while f is not None and f.f_globals.get("__name__") == __name__:
+        f = f.f_back
+    if f is None:
+        return "?"
+    return f"{f.f_globals.get('__name__', '?')}:{f.f_code.co_name}:{f.f_lineno}"
+
+
+class _SlowLog:
+    """Per-process counts of slow query shapes. Thread-safe; flushing never recurses into itself."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.stats: dict[str, dict] = {}
+        self.pending = False
+        self.next_flush = time.monotonic() + SLOW_FLUSH_S
+        self.local = threading.local()
+        self.off_until = 0.0          # kv 'slowlog_off' is re-read at most once a minute
+        self.off = False
+
+    def _disabled(self, db) -> bool:
+        now = time.monotonic()
+        if now >= self.off_until:
+            self.off_until = now + 60
+            try:
+                self.local.busy = True
+                r = db.conn.execute("SELECT value FROM kv WHERE key='slowlog_off'").fetchone()
+                self.off = bool(r and str(r[0]).strip().lower() in ("1", "true", "yes", "on"))
+            except sqlite3.Error:
+                self.off = False
+            finally:
+                self.local.busy = False
+        return self.off
+
+    def record(self, db, sql: str, ms: float) -> None:
+        if getattr(self.local, "busy", False) or self._disabled(db):
+            return
+        shape, caller = sql_shape(sql), _caller()
+        with self.lock:
+            st = self.stats.setdefault(shape, {"n": 0, "total": 0.0, "max": 0.0, "samples": [], "callers": {}})
+            st["n"] += 1
+            st["total"] += ms
+            st["max"] = max(st["max"], ms)
+            if len(st["samples"]) < 500:
+                st["samples"].append(ms)
+            st["callers"][caller] = st["callers"].get(caller, 0) + 1
+            self.pending = True
+            _SLOW_PENDING[0] = True
+
+    def flush(self, db, force: bool = False) -> dict | None:
+        if getattr(self.local, "busy", False):
+            return None
+        with self.lock:
+            if not force and time.monotonic() < self.next_flush:
+                return None
+            self.next_flush = time.monotonic() + SLOW_FLUSH_S
+            stats, self.stats, self.pending = self.stats, {}, False
+        with _SLOW_BY_FILE_LOCK:
+            _SLOW_PENDING[0] = any(m.pending for m in _SLOW_BY_FILE.values())
+        if not stats:
+            return None
+        top = sorted(stats.items(), key=lambda kv: -kv[1]["total"])[:SLOW_TOP]
+        out = {"threshold_ms": SLOW_MS, "window_s": SLOW_FLUSH_S, "shapes": len(stats),
+               "queries": [{"sql": shape, "n": st["n"], "total_ms": round(st["total"]),
+                            "p95_ms": round(sorted(st["samples"])[max(0, int(len(st["samples"]) * 0.95) - 1)]),
+                            "max_ms": round(st["max"]),
+                            "callers": dict(sorted(st["callers"].items(), key=lambda kv: -kv[1])[:3])}
+                           for shape, st in top]}
+        try:
+            self.local.busy = True
+            db.conn.execute("INSERT INTO events(type, source, data) VALUES ('slow_queries', 'db', ?)",
+                            (json.dumps(out),))
+        except sqlite3.Error:
+            pass
+        finally:
+            self.local.busy = False
+        return out
+
+
+_SLOW_BY_FILE: dict[str, _SlowLog] = {}
+_SLOW_BY_FILE_LOCK = threading.Lock()
+
+
+def _slowlog_for(path: str) -> _SlowLog:
+    """One monitor per database file in this process (the bot's lanes share one; tests don't mix databases)."""
+    with _SLOW_BY_FILE_LOCK:
+        return _SLOW_BY_FILE.setdefault(str(path), _SlowLog())
+
+
 # Names used to notice a change in checker.rules name normalisation (keys are rebuilt if their variants change).
 _NAME_PROBES = ("Neon Property Services Ltd (Neon Properties London)", "Mayfords (block management)",
                 "J & K Estates Limited", "O'Neill's Lettings LLP", "The Property Team plc")
@@ -332,6 +449,7 @@ class DB:
     def __init__(self, path: Path | str):
         self.path = str(path)
         self._local = threading.local()
+        self._slow = _slowlog_for(self.path)
         self.executescript(SCHEMA)
         self._migrate()
 
@@ -376,21 +494,58 @@ class DB:
     def executescript(self, sql: str) -> None:
         self.conn.executescript(sql)
 
+    # Every query goes through these five. Fast path per query: two perf_counter() calls, one multiplication, one
+    # comparison and a global flag test; while slow counts wait to be flushed, 1 query in 256 checks the clock.
     def execute(self, sql: str, params: Iterable[Any] = ()) -> sqlite3.Cursor:
-        return self.conn.execute(sql, tuple(params))
+        t = _perf()
+        cur = self.conn.execute(sql, tuple(params))
+        if (_perf() - t) * 1000.0 >= SLOW_MS or (_SLOW_PENDING[0] and not next(_TICK) & 255):
+            self._slow_after(sql, t)
+        return cur
 
     def insert(self, sql: str, params: Iterable[Any] = ()) -> int:
-        return self.conn.execute(sql, tuple(params)).lastrowid
+        t = _perf()
+        rid = self.conn.execute(sql, tuple(params)).lastrowid
+        if (_perf() - t) * 1000.0 >= SLOW_MS or (_SLOW_PENDING[0] and not next(_TICK) & 255):
+            self._slow_after(sql, t)
+        return rid
 
     def one(self, sql: str, params: Iterable[Any] = ()) -> sqlite3.Row | None:
-        return self.conn.execute(sql, tuple(params)).fetchone()
+        t = _perf()
+        r = self.conn.execute(sql, tuple(params)).fetchone()
+        if (_perf() - t) * 1000.0 >= SLOW_MS or (_SLOW_PENDING[0] and not next(_TICK) & 255):
+            self._slow_after(sql, t)
+        return r
 
     def all(self, sql: str, params: Iterable[Any] = ()) -> list[sqlite3.Row]:
-        return self.conn.execute(sql, tuple(params)).fetchall()
+        t = _perf()
+        rows = self.conn.execute(sql, tuple(params)).fetchall()
+        if (_perf() - t) * 1000.0 >= SLOW_MS or (_SLOW_PENDING[0] and not next(_TICK) & 255):
+            self._slow_after(sql, t)
+        return rows
 
     def scalar(self, sql: str, params: Iterable[Any] = (), default: Any = None) -> Any:
+        t = _perf()
         r = self.conn.execute(sql, tuple(params)).fetchone()
+        if (_perf() - t) * 1000.0 >= SLOW_MS or (_SLOW_PENDING[0] and not next(_TICK) & 255):
+            self._slow_after(sql, t)
         return default if r is None or r[0] is None else r[0]
+
+    # ---- slow-query monitor (agent 11) ----
+    def _slow_after(self, sql: str, t0: float) -> None:
+        """Queries over SLOW_MS are recorded by SQL *shape* only (literals stripped; parameter values are never
+        seen here: they can hold email addresses). Counts are flushed as one 'slow_queries' event every
+        SLOW_FLUSH_S seconds, on the next query after the time is up."""
+        ms = (_perf() - t0) * 1000.0
+        slow = self._slow
+        if ms >= SLOW_MS:
+            slow.record(self, sql, ms)
+        if slow.pending and time.monotonic() >= slow.next_flush:
+            slow.flush(self)
+
+    def flush_slow_queries(self) -> dict | None:
+        """Write the 'slow_queries' event now (if anything slow was seen). Returns the event data."""
+        return self._slow.flush(self, force=True)
 
     # ---- contact_history lookups (agent 11) ----
     def backfill_name_keys(self, limit: int = 20000) -> int:
