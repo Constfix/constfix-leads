@@ -300,6 +300,12 @@ def job_registrations_networks(ctx):
     run(ctx)
 
 
+def job_portal_users(ctx):
+    """Agent 5 (Ray, 16 Dec 00:15): agents that use the Fixflo repair portal -> finder, tagged (forms queue first)."""
+    from .finder.portal_users import run
+    run(ctx)
+
+
 def job_member_lists(ctx):
     """Agent 5: short trade-body member lists (ARCO) -> finder, once per member."""
     from .finder.member_lists import run
@@ -394,6 +400,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("registrations", job_registrations, every=timedelta(minutes=30), when=_in_window, lane="forms"),
         Job("registrations_networks", job_registrations_networks, every=timedelta(hours=12), lane="find"),
         Job("member_lists", job_member_lists, every=timedelta(hours=24), lane="find"),
+        Job("portal_users", job_portal_users, every=timedelta(hours=24), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
@@ -410,7 +417,8 @@ def _quiet_http_logs() -> None:
 PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chance", "finder.doctor", "forms.submit",
              "forms.inspect", "forms.captcha", "forms.proof", "checker.check", "checker.recheck", "outreach_mail.sender",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
-             "supply", "registrations.discover", "registrations.networks", "finder.member_lists")
+             "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
+             "portal_hosts", "finder.portal_users")
 
 
 def _preimport() -> None:

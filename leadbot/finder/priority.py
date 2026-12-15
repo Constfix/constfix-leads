@@ -19,7 +19,8 @@ import math
 from datetime import timedelta
 
 SOURCE_BASE = {"forms_used": 0.9, "osm": 0.45, "directory": 0.4, "ch_bulk": 0.35, "companies_house": 0.35, "brave": 0.3,
-               "places": 0.3, "tender": 0.2, "seed_prospects": 0.5}
+               "places": 0.3, "tender": 0.2, "seed_prospects": 0.5,
+               "portal": 0.85}     # agents found through their Fixflo portal (portal_users.py): checked first
 FORM_PLUGINS = ("cf7", "wpforms", "gravity", "elementor_form")
 
 # One-line ORDER BY for the checker queue (same order as next_to_check).
@@ -68,7 +69,7 @@ def measured_base(ctx, source: str | None, keyword: str | None = None) -> float 
 def found_priority(ctx, source: str | None, segment: str | None, hints: dict | None = None,
                    keyword: str | None = None) -> float:
     base = SOURCE_BASE.get((source or "").split(":")[0], 0.3)
-    if (source or "").split(":")[0] not in ("forms_used", "seed_prospects"):
+    if (source or "").split(":")[0] not in ("forms_used", "seed_prospects", "portal"):
         m = measured_base(ctx, source, keyword)
         if m is not None:
             base = m

@@ -147,6 +147,7 @@ class Site:
     page_captcha: dict = field(default_factory=dict)       # url -> CAPTCHA kinds found anywhere on that page
     page_no_solicit: dict = field(default_factory=dict)    # url -> page says no sales/marketing approaches
     platform: str | None = None                            # estate-agency website platform, if any
+    portals: dict = field(default_factory=dict)            # repair portal it links to / embeds -> url (agent 5)
     error: str | None = None
 
     @property
@@ -230,6 +231,15 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
             bits.append(m.get("content") or "")
         bits += [h.get_text(" ") for h in soup.find_all("h1")[:2]]
         site.strong = " ".join(" ".join(bits).split()).lower()
+    # repair-reporting portals the firm links to or embeds (Fixflo, Dwellant: leadbot/portal_hosts.py): a strong-lead
+    # signal (agent 5, Ray 16 Dec 00:15). Only recorded here; the portal itself is never used for our message.
+    from leadbot.portal_hosts import portal_of                              # no dependencies: no import cycle
+    for el, attr in ((e, a) for a, tags in (("href", ("a",)), ("src", ("iframe", "script")), ("action", ("form",)))
+                     for e in soup.find_all(list(tags), attrs={a: True})):
+        link = urljoin(url, str(el.get(attr) or "").strip())
+        name = portal_of(link) if link.startswith(("http://", "https://")) else None
+        if name and name not in site.portals:
+            site.portals[name] = link.split("#")[0][:300]
     # emails: mailto, Cloudflare, plain text
     for a in soup.find_all("a", href=True):
         href = a["href"].strip()
@@ -412,8 +422,11 @@ def analyse_form(form, url: str, title: str = "") -> dict:
     message = form.find("textarea") is not None or any(
         MESSAGE_FIELD_RE.search(" ".join(str(i.get(a) or "") for a in ("name", "id", "placeholder", "aria-label")))
         for i in inputs if (i.get("type") or "text").lower() in ("text", ""))
+    from leadbot.portal_hosts import portal_of
     if "password" in types:
         kind = "login"
+    elif portal_of(urljoin(url, str(form.get("action") or ""))):
+        kind = "repair"                 # posts into a tenants' repair portal (Fixflo / Dwellant): never ours to use
     elif CAREERS_RE.search(ctx_text) or any(t == "file" for t in types) and re.search(r"\bcv\b|resume|career", ctx_text, re.I):
         kind = "careers"
     elif REPAIR_FORM_RE.search(ctx_text):

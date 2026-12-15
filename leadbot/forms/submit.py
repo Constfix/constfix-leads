@@ -1037,7 +1037,9 @@ def pick_firms(ctx, limit: int) -> list:
                      "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain "
                      "                AND h.source!='forms_used:worked_not_sent' "
                      "                AND NOT (h.source='ray_sent' AND h.contacted_on < ?)) "
-                     "ORDER BY score IS NULL, score DESC, id LIMIT ?",
+                     # agents that use a repair portal (Fixflo / Dwellant: firm_portals) first (Ray, 16 Dec 00:15)
+                     "ORDER BY EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id) DESC, "
+                     "score IS NULL, score DESC, id LIMIT ?",
                      (_attempt_key(ctx), today, _tick_ok(ctx), _attempt_key(ctx), cutoff, gap_cutoff, limit))
     if len(new) >= limit:
         return list(new)
