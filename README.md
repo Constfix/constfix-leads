@@ -32,3 +32,21 @@ A bot that finds new firms in London and the towns within about an hour of it, c
   - `forms/`: contact forms
 
 Run the tests with `python -m pytest -q`.
+
+
+## Ray's dashboard in Telegram (Mini App)
+
+A read-only dashboard opens from the **Dashboard** button next to the message box in @ConstFixLeadsBot:
+forms today vs the 250 target (new vs 2-week rotation), emails vs cap, replies and approvals, spam-check results,
+success rates by channel / type of firm / email subject, the pipeline, what's waiting for Ray (CAPTCHA forms with
+links), the rotation, and free-search / AI spend. It shows a DRY RUN banner until /golive.
+
+- Code: `leadbot/webapp/` (service `webapp`, no published port). It opens the database read-only (`mode=ro`,
+  read-only mount) and reads only `TELEGRAM_TOKEN` and `DRY_RUN` from secrets.env. Every API call must carry
+  Telegram's signed initData for the bot's owner (checked with the bot token, max 24 h old); nobody else gets data.
+- HTTPS: `caddy` (automatic Let's Encrypt for `WEBAPP_HOST`, default srv2272028.hstgr.cloud) on ports 80/443.
+  Fallbacks: `Caddyfile.altport` (443 taken: serve on 8443, certificate via port 80) or the `tunnel` service
+  (Cloudflare quick tunnel, no account, when port 80 is taken; the dashboard re-points the menu button itself).
+- Setup (once, on the server): `cd /docker/constfix-leads && bash deploy/webapp-setup.sh` (or `--check` first).
+  It picks the mode from the free ports, writes `COMPOSE_PROFILES` + `WEBAPP_*` into `.env`, starts the services
+  and checks `https://<host>/healthz`. The menu button is set automatically for the owner's chat.

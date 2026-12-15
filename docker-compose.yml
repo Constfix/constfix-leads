@@ -33,3 +33,59 @@ services:
     logging:
       driver: json-file
       options: {max-size: "5m", max-file: "2"}
+
+  # ---- Ray's dashboard inside Telegram (read-only). Off until deploy/webapp-setup.sh writes COMPOSE_PROFILES to .env.
+  webapp:
+    image: constfix-leads:latest
+    profiles: ["webapp"]
+    depends_on: [leadbot]
+    restart: unless-stopped
+    command: ["python", "-m", "leadbot.webapp"]
+    environment:
+      LEADBOT_LIMITS: /app/config/limits.yaml
+      WEBAPP_URL: ${WEBAPP_URL:-}                       # https://<host>/ ; empty when the tunnel is used
+      WEBAPP_TUNNEL_METRICS: ${WEBAPP_TUNNEL_METRICS:-}  # tunnel:2000 when the Cloudflare quick tunnel is used
+    volumes:
+      - ./data-run:/data:ro                             # read-only: the dashboard can never change the bot's data
+      - ./config/limits.yaml:/app/config/limits.yaml:ro
+    expose: ["8080"]                                    # no published port: only caddy / tunnel reach it
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+
+  caddy:                                # HTTPS for the dashboard (automatic Let's Encrypt certificate)
+    image: caddy:2
+    profiles: ["webapp-caddy"]
+    depends_on: [webapp]
+    restart: unless-stopped
+    environment:
+      WEBAPP_HOST: ${WEBAPP_HOST:-srv2272028.hstgr.cloud}
+    ports:
+      - "${WEBAPP_HTTP_PORT:-80}:80"
+      - "${WEBAPP_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/${WEBAPP_CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+
+  tunnel:                               # fallback when ports 80/443 are taken: Cloudflare quick tunnel (no account)
+    image: cloudflare/cloudflared:latest
+    profiles: ["webapp-tunnel"]
+    depends_on: [webapp]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "--url", "http://webapp:8080"]
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+
+volumes:
+  caddy_data:
+  caddy_config:

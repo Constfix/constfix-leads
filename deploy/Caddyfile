@@ -1,0 +1,10 @@
+# Ray's dashboard: HTTPS on 443 with an automatic Let's Encrypt certificate for WEBAPP_HOST.
+# Only the dashboard is proxied; nothing else on this server is reachable through it.
+{$WEBAPP_HOST} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy webapp:8080
+}
