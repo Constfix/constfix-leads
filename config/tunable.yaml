@@ -109,6 +109,15 @@ finder:
   topup_queue: 300             # under this many firms waiting for the checker (in topup_hours), discovery runs again at once
   topup_hours: "00:00-24:00"   # all day (forms run 24/7); top-up runs between regular 20-min runs: free sources only
   guess_workers_topup: 24      # bulk-file website lookups side by side while topping up (16 otherwise; different sites)
+  ctlog:                       # agent 10 (#3): new letting / block-management websites from Certificate Transparency
+    on: true                   # crt.sh, one keyword per 6-hour run, >= 2 min between requests, backs off when busy
+    add_per_run: 60            # remembered domains handed to the finder per run (a backfill never floods the checker)
+    blocklist: []              # extra words to skip in domain names (on top of the built-in list)
+  rewatch:                     # agent 10 (#7): CAPTCHA / no-form firms looked at again after 60 days
+    on: true
+    per_day: 300               # at most this many firms a day, each once per 60 days
+    per_run: 50                # job 'rewatch' every 2 hours (the supply autopilot adds a small extra batch)
+    spacing_days: 60
 
 email:
   subject_variants:

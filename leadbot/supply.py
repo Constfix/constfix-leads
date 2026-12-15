@@ -20,7 +20,12 @@ Every 15 minutes (job 'supply', find lane):
      - firms rejected before a checker rule was loosened (LOOSENED) checked again, at most 40 a run and 400 a day,
        once per firm;
      - rotation firms the nightly spread had pushed to a later day (all already 14+ days since their last touch)
-       released now, at most 40 a run.
+       released now, at most 40 a run;
+     - firms set aside 60+ days ago for a CAPTCHA or no contact form looked at again now (finder/rewatch.py, a small
+       batch at most once an hour, inside its 300-a-day cap): a plain form now -> back to the checker;
+     - new websites from Certificate Transparency (finder/ctlog.py): an extra batch of remembered domains handed to
+       the finder (60 x the level), and when well behind the next keyword read early (still >= 2 min between
+       requests and inside any crt.sh back-off).
    When the checker is the bottleneck nothing is added to its queue (it would only wait longer); rotation releases
    still help at once.
 4. Telegram: one line in the hourly pulse (from the last run); an alert only when it can't fix itself (lane too
@@ -50,6 +55,11 @@ RETRY_AFTER_H = 2             # behind: retryable rejects back after 2 h (normal
 RECHECK_PER_RUN = 40
 RECHECK_PER_DAY = 400
 RELEASE_PER_RUN = 40
+REWATCH_PER_RUN = 20          # supply's extra re-watch batch (finder/rewatch.py keeps its own 300-a-day cap)
+REWATCH_EVERY = timedelta(hours=1)
+REWATCH_BUDGET_S = 60.0
+CTLOG_ADD_PER_LEVEL = 60      # extra CT domains handed to the finder per level (finder/ctlog.py)
+CTLOG_FETCH_EVERY = timedelta(hours=2)
 WIDEN_FLOOR = 0.1             # weight for bulk groups the finder had given up on (others are 0.2 .. 3)
 ALERT_EVERY = timedelta(hours=6)
 ALERT_HOURS = "06:00-20:00"   # UK; tunable supply.alert_hours
@@ -336,13 +346,70 @@ def fix(ctx, m: dict, f: dict) -> dict:
     rc = recheck_loosened(ctx, min(RECHECK_PER_RUN, math.ceil(need_firms / max(m["form_rate"], 0.05))))
     if rc:
         done["loosened_rechecked"] = rc
+    done.update(extra_sources(ctx, f["level"]))
+    return done
+
+
+def extra_sources_preview(ctx, level: int) -> list[str]:
+    """Read-only words for the report: what extra_sources would do now."""
+    out = []
+    try:
+        from .finder import ctlog, rewatch
+        if rewatch.on(ctx):
+            out.append(f"look again at up to {REWATCH_PER_RUN} of {rewatch.due_count(ctx.db)} set-aside CAPTCHA / "
+                       f"no-form firms (60+ days)")
+        if ctlog.on(ctx):
+            out.append(f"hand {min(ctlog.pending(ctx.db), CTLOG_ADD_PER_LEVEL * max(1, int(level)))} new websites "
+                       f"(certificate logs) to the finder" + ("; read the next keyword early" if level >= 2 else ""))
+    except Exception:                                            # noqa: BLE001 - read-only words only
+        pass
+    return out
+
+
+def _due(ctx, key: str, every: timedelta) -> bool:
+    last = ctx.db.kv_get(key)
+    if last and last > (ctx.now() - every).isoformat():
+        return False
+    ctx.db.kv_set(key, ctx.now().isoformat())
+    return True
+
+
+def extra_sources(ctx, level: int) -> dict:
+    """Agent 10's two sources, pulled early when short of firms (each keeps its own caps and politeness):
+    the 60-day re-watch of CAPTCHA / no-form firms, and new websites from Certificate Transparency."""
+    done: dict = {}
+    try:
+        from .finder import rewatch
+        if rewatch.on(ctx) and _due(ctx, "supply_rewatch_at", REWATCH_EVERY):
+            rw = rewatch.run(ctx, limit=REWATCH_PER_RUN, budget_s=REWATCH_BUDGET_S)
+            if rw.get("looked"):
+                done["rewatch_looked"] = rw["looked"]
+            if rw.get("requeued"):
+                done["rewatch_requeued"] = rw["requeued"]
+    except Exception as e:                                       # noqa: BLE001 - a source never stops the autopilot
+        done["rewatch_error"] = type(e).__name__
+    try:
+        from .finder import ctlog
+        if ctlog.on(ctx):
+            fetch_now = level >= 2 and ctlog.can_request(ctx)[0] and _due(ctx, "supply_ctlog_at", CTLOG_FETCH_EVERY)
+            ct = ctlog.run(ctx, fetch_now=fetch_now, add=CTLOG_ADD_PER_LEVEL * max(1, int(level)))
+            if ct.get("added"):
+                done["ctlog_added"] = ct["added"]
+            if ct.get("fetched"):
+                done["ctlog_read"] = ct.get("keyword")
+    except Exception as e:                                       # noqa: BLE001
+        done["ctlog_error"] = type(e).__name__
     return done
 
 
 # ------------------------------------------------------------------ text
 FIX_WORDS = {"discovery_boost": "finder sped up", "bulk_widened": "more bulk-file groups",
              "retryable_requeued": "{} timed-out firms re-checked", "loosened_rechecked": "{} old rejects re-checked",
-             "rotation_released": "{} rotation firms brought forward"}
+             "rotation_released": "{} rotation firms brought forward",
+             "rewatch_looked": "{} set-aside CAPTCHA / no-form firms looked at again",
+             "rewatch_requeued": "{} of them now have a plain form",
+             "ctlog_added": "{} new websites (certificate logs) to the finder",
+             "ctlog_read": "certificate logs read early ({})"}
 
 
 def fixes_text(done: dict) -> str:
@@ -482,6 +549,7 @@ def report(ctx) -> str:
             would += [f"discovery boost level {f['level']}"] + (["bulk groups widened"] if f["level"] >= 2 else [])
             cand = recheck_loosened(ctx, RECHECK_PER_RUN, apply=False)
             would += [f"re-check {cand} old rejects (loosened rules)", "retryable rejects back after 2 h"]
+            would += extra_sources_preview(ctx, f["level"])
         lines.append("Would do: " + "; ".join(would))
     b = active(ctx, BOOST_KEY)
     lines.append(f"In force: discovery boost {'level ' + str(b.get('level')) + ' until ' + b['until'][11:16] if b else 'off'}"
