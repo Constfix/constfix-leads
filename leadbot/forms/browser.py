@@ -342,10 +342,15 @@ __NEXT_HELPER__
                     '.ff-el-group, .nf-field-container, .frm_form_field, .form-field, .field-group, .wpcf7-form-control-wrap';
   const groupOf = el => { let g = el.closest(GROUP_SEL);
     if (g && g.classList && g.classList.contains('wpcf7-form-control-wrap') && g.parentElement) g = g.parentElement;
-    if (!g) { let a = el.parentElement;
-      for (let k = 0; a && a.tagName !== 'FORM' && k < 4; k++, a = a.parentElement) {
-        const n = a.querySelectorAll('input[type=' + el.type + ']').length;
-        if (n >= 2 && n <= 12) { g = a; break; } } }
+    if (!g) { let a = el.parentElement;            // only a block of short OPTIONS (Yes / No, services), never a run of
+      for (let k = 0; a && a.tagName !== 'FORM' && k < 4; k++, a = a.parentElement) {     // consent / marketing sentences
+        const bs = Array.from(a.querySelectorAll('input[type=' + el.type + ']'));
+        if (bs.length >= 2 && bs.length <= 12) {
+          const others = a.querySelectorAll('input:not([type=hidden]):not([type=' + el.type + ']), textarea, select').length;
+          const short = others <= 1 && bs.every(b => { const l = (b.labels && b.labels[0]) || b.closest('label');
+                                                       return txt(l || b.parentElement).length <= 30; });
+          if (short) g = a;
+          break; } } }
     const lg = g && g.querySelector('legend, .gfield_label, .wpforms-field-label, .elementor-field-label, ' +
                                     '.ff-el-input--label, .nf-field-label, label.frm_primary_label, .field-label');
     return (lg ? txt(lg) : (g ? txt(g) : '')).slice(0, 200); };

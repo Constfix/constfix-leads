@@ -42,7 +42,8 @@ const A = {
   tryagain: () => { const d = say('ERROR - TRY AGAIN'); d.className = 'error'; },
   cookie_thanks: () => { document.getElementById('cookie-notice').textContent = 'Thanks! Your cookie choice has been received.'; },
   far_weak: () => { document.getElementById('foot').textContent = 'Planning applications received and submitted successfully.'; },
-  near_weak: () => { say('Message received.'); },
+  near_weak: async () => { await fetch('/api/silent', {method: 'POST', body: new URLSearchParams(new FormData(f))});
+                         say('Message received.'); },   // INV1: a request leaves, then the weak word
 };
 f.addEventListener('submit', async e => { e.preventDefault(); if (A[p]) await A[p](); });
 </script></body></html>

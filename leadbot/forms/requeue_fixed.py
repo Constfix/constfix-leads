@@ -4,7 +4,8 @@
     python -m leadbot.forms.requeue_fixed --apply    # do it
     python -m leadbot.forms.requeue_fixed --days 3   # look back 3 days (default 2)
 
-Fixed reasons (Ray 15 Dec 23:50 'many of these shouldn't be blocking'; the coordinator's live failure list):
+Fixed reasons (INV1 16 Dec 01:28-01:44: phone / postcode formats, the site's words box by box, choices on a
+placeholder, tick-box questions, 'Web', app state; Ray 15 Dec 23:50 'many of these shouldn't be blocking'; the coordinator's live failure list):
 - skipped for a box we answer now: property address, address, street, postcode, 'who are you', an unknown required
   question, a date, a budget, a required consent / terms box (his 23:53 yes), a privacy tick
 - 'multi-step form: never reached a message box' (pages filled one by one now; one-page sites' boxes are no longer
@@ -29,7 +30,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 RUN_KEY = "requeue_fixed_ran"
-RUN_VERSION = "2026-12-16a"
+RUN_VERSION = "2026-12-16b"   # INV1: runs again once after the field-format / choice fixes
 FIXED_CATS = {"property_address", "address", "street", "postcode", "town", "county", "who_are_you", "who",
               "unknown_text", "date", "time", "budget", "count", "heard_about", "dropdown", "radio", "other_tickbox",
               "privacy_tick", "multi_step", "house_number", "address_line2", "house_name", "block_name"}
@@ -40,6 +41,12 @@ RETRY = [
     (re.compile(r"Locator\.(?:fill|check)|outside of the viewport|TimeoutError", re.I), "our typing / ticking bug"),
     (re.compile(r"stopped while pacing", re.I), "stopped while pacing"),
     (re.compile(r"browser validation stopped the form", re.I), "boxes we missed"),
+    # INV1 (Ray 01:28-01:44): boxes in the format the site wants, the site's own words read box by box, every choice
+    # off its placeholder, tick-box questions, 'Web', apps that need real typing, hidden 'confirm you're human' checks
+    # (they now go to Ray's CAPTCHA queue by themselves on the retry)
+    (re.compile(r"the site said: |please select|field is required|required fields|valid (?:phone )?number|"
+                r"user\.(?:email|mobile)|app didn't receive|could not submit your enquiry|confirm you(?:'|’)?re human",
+                re.I), "a box / question we answer properly now"),
     (re.compile(r"Send button went grey|form is unchanged|error or validation message|left empty", re.I),
      "no result / validation"),
 ]

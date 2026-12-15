@@ -56,7 +56,8 @@ def test_three_page_form_with_a_send_type_next_and_a_choice_group(live, site, br
     assert _run(live, browser)["sent"] == 1
     p = _posted()
     assert (p["first"], p["last"], p["email"]) == ("Ray", "Tsatiashvili", "sales@constfix.co.uk")
-    assert p["svc[]"] == "other" and p["message"].startswith("Hello")   # 'Something else', never Sales / Lettings
+    # Ray 16 Dec 01:42 ('select random'): an 'interested in' question takes Lettings first (his order), never Sales
+    assert p["svc[]"] == "lettings" and p["message"].startswith("Hello")
 
 
 def test_a_captcha_on_a_later_page_goes_to_rays_queue(live, site, browser):
@@ -318,9 +319,10 @@ def test_error_try_again_gets_one_fresh_try_then_rays_list(live, site, browser):
 def test_a_choice_their_script_insists_on_is_answered(live, site, browser):
     fid = add_firm(live, site, "gfgroup.html")                                     # berkleys.co.uk (Gravity)
     assert _run(live, browser)["sent"] == 1
-    assert _posted()["pref"] == "email"
-    assert {"label": "Preferred method of contact", "as": "closest option"} in \
-        _event(live, "form_sent", fid)["auto_answered"]
+    assert _posted()["pref"] == "email"            # answered before Send now (INV1: every choice off its placeholder),
+    ev = _event(live, "form_sent", fid)                # or after their error as before
+    assert {"label": "Preferred method of contact", "as": "closest option"} in ev["auto_answered"] or \
+        not any("Preferred method" in f for f in ev["fixes"])
 
 
 def test_an_email_box_that_shows_up_late_gets_our_email(live, site, browser):

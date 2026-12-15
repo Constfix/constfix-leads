@@ -119,7 +119,9 @@ GENERAL_PREF = [r"\blettings?\b|\bletting\b", r"property\s+manag|block\s+manag|e
                 r"landlord", r"maintenance|repairs?", r"^\s*other\b|\bother\b|something\s+else",
                 r"general(?:\s+(?:enquiry|enquiries|inquiry|question|query))?|\benquir|\binquir",
                 r"partner(?:ship)?", r"supplier|contractor|\btrades?\b|service\s+provider"]
-WHO_KEY = re.compile(r"\bi\s*am\b|i'?m\s+an?\b|who\s+are\s+you|you\s+are\s+an?\b|are\s+you\s+an?\b|describe\s+yourself|"
+WHO_KEY = re.compile(r"\bi\s*am\b|i'?m\s+an?\b|who\s+are\s+you|\byou\s+are\b|are\s+you\s+an?\b|describe\s+yourself|"
+                     # the reason / nature of OUR enquiry has a true answer (partnership, supplier, general, other)
+                     r"reason|nature\s+of|enquiry\s+(?:type|about)|type\s+of\s+enquiry|regarding|purpose|query\s+type|"
                      r"your\s+(?:role|status)|type\s+of\s+(?:customer|client|enquirer|enquiry)|enquirer|i'?m\s+(?:a|an)\s", re.I)
 UNSURE = re.compile(r"not\s+sure|unsure|don'?t\s+know|n/?a\b|tbc|to\s+be\s+confirmed|undecided|no\s+preference|"
                     r"\bflexible\b|\bany\b", re.I)
