@@ -162,3 +162,45 @@ def test_weekly_report(ctx):
     bot, posts = bot_with_posts(ctx)
     bot.handle_update(msg(111, "/week"))
     assert posts[-1]["text"].startswith("📅 Week to")
+
+
+def test_captcha_label_forms_run_figures_and_unconfirmed(ctx):
+    from leadbot.report import _friendly, forms_text
+    seed(ctx)
+    ctx.settings.dry_run = False
+    assert _friendly("captcha form (we only use forms without a CAPTCHA)") == "CAPTCHA form, skipped"
+    assert _friendly("site blocks the bot") == "site blocks bots"
+    for d in ({"skipped_captcha": 3, "queued_captcha": 0, "forms_found": 10, "per_hour": 28.0},
+              {"skipped_captcha": 2, "queued_captcha": 0, "forms_found": 10, "per_hour": 31.5}):
+        ctx.db.insert("INSERT INTO events(ts, type, source, data) VALUES (?,?,?,?)",
+                      ("2026-12-16 16:00:00", "forms_run", "forms", json.dumps(d)))
+    fid = firm(ctx, "Unconf Ltd", "unconf.co.uk")
+    msg_row(ctx, fid, "form", "first", "sent", "2026-12-16 16:30:00")
+    ctx.db.execute("UPDATE messages SET status='sent_unconfirmed' WHERE firm_id=?", (fid,))
+    r = daily_report(ctx)
+    assert "Forms sent (no CAPTCHA): 5 of 250 (2%) (1 unconfirmed) · 4 new, 1 rotation" in r
+    assert "skipped – CAPTCHA: 5 (75% of forms found had no CAPTCHA)" in r
+    f = forms_text(ctx)
+    assert "(1 unconfirmed)" in f and "about 31.5/hour" in f and "no-CAPTCHA rate 75%" in f
+    assert "Unconf Ltd (unconf.co.uk) · unconfirmed" in f
+    assert "Forms (no CAPTCHA): 6 ·" in weekly_report(ctx)
+
+
+def test_deliverability_line_and_mailcheck(ctx, monkeypatch):
+    import leadbot.deliverability as D
+    ctx.now = lambda: NOW
+    monkeypatch.setattr(D, "report_line", lambda c: "📬 Deliverability: SPF ✓ DKIM ✓ DMARC ✓ · test")
+    ran = []
+    monkeypatch.setattr(D, "run_daily", lambda c: ran.append(1) or {})
+    r = daily_report(ctx)
+    assert "📬 Deliverability: SPF ✓ DKIM ✓ DMARC ✓ · test" in r and len(r.splitlines()) <= 25
+    bot, posts = bot_with_posts(ctx)
+    bot.handle_update(msg(111, "/mailcheck"))
+    assert ran == [1] and posts[-1]["text"].startswith("📬 Deliverability:")
+    monkeypatch.setattr(D, "run_daily", lambda c: (_ for _ in ()).throw(OSError("no dns")))
+    bot.handle_update(msg(111, "/mailcheck"))
+    assert "couldn't run (OSError)" in posts[-1]["text"]
+    monkeypatch.setattr(D, "report_line", lambda c: 1 / 0)
+    assert "Deliverability: not available (ZeroDivisionError)" in daily_report(ctx)
+    bot.handle_update(msg(111, "/help"))
+    assert "/mailcheck" in posts[-1]["text"]

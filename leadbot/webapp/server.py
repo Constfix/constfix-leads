@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -23,7 +24,7 @@ from .page import HTML, JS
 log = logging.getLogger("webapp")
 DATA = Path(os.environ.get("LEADBOT_DATA_DIR", "/data"))
 LIMITS = Path(os.environ.get("LEADBOT_LIMITS", "/app/config/limits.yaml"))
-CSP = ("default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; img-src 'self' data:; "
+CSP = ("default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; img-src 'self' data: blob:; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'; "
        "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org")
 
@@ -89,20 +90,34 @@ class Config:
 
 
 class FailLimiter:
-    """At most `per_minute` failed sign-in checks a minute (stops anyone hammering the API)."""
+    """At most `per_minute` failed sign-in checks a minute per client (stops anyone hammering the API). Counted per
+    client address, so someone else's failures can never lock Ray out; Ray's own valid requests are never counted.
+    Memory is bounded (oldest clients dropped)."""
 
-    def __init__(self, per_minute: int = 30):
-        self.per_minute, self.hits, self.lock = per_minute, [], threading.Lock()
+    def __init__(self, per_minute: int = 30, max_clients: int = 2000):
+        self.per_minute, self.max_clients, self.lock = per_minute, max_clients, threading.Lock()
+        self.hits: dict[str, list[float]] = {}
 
-    def blocked(self) -> bool:
+    def _recent(self, key: str, now: float) -> list[float]:
+        h = [t for t in self.hits.get(key, []) if now - t < 60]
+        if h:
+            self.hits[key] = h
+        else:
+            self.hits.pop(key, None)
+        return h
+
+    def blocked(self, key: str = "*") -> bool:
+        with self.lock:
+            return len(self._recent(key, time.monotonic())) >= self.per_minute
+
+    def fail(self, key: str = "*") -> None:
         with self.lock:
             now = time.monotonic()
-            self.hits = [t for t in self.hits if now - t < 60]
-            return len(self.hits) >= self.per_minute
-
-    def fail(self) -> None:
-        with self.lock:
-            self.hits.append(time.monotonic())
+            if key not in self.hits and len(self.hits) >= self.max_clients:
+                for k in list(self.hits)[: len(self.hits) // 2]:      # drop the oldest half
+                    self.hits.pop(k, None)
+            self.hits.setdefault(key, []).append(now)
+            self._recent(key, now)
 
 
 def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLimiter | None = None):
@@ -111,6 +126,13 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
     class Handler(BaseHTTPRequestHandler):
         server_version = "ConstFixDashboard"
         sys_version = ""
+        timeout = 20                                # a slow or stalled client can't hold a thread open for ever
+
+        def _client(self) -> str:
+            """Caddy / cloudflared put the visitor's address last in X-Forwarded-For (this server is only reachable
+            through them); fall back to the socket address."""
+            xff = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
+            return xff[:64] or self.client_address[0]
 
         def log_message(self, fmt, *args):          # path only: never headers or initData
             log.info("%s %s", self.command, self.path.split("?")[0][:60])
@@ -144,6 +166,9 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
                 return self._send(200, b"ok", "text/plain")
             if path == "/api/dashboard":
                 return self._api()
+            m = re.fullmatch(r"/api/shot/(\d{1,12})", path)
+            if m:
+                return self._shot(int(m.group(1)))
             return self._send(404, b"not found", "text/plain")
 
         def do_POST(self):
@@ -151,15 +176,42 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
 
         do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_POST
 
-        def _api(self):
-            if limiter.blocked():
-                return self._json(429, {"error": "Too many tries. Wait a minute and reopen."})
+        def _authed(self) -> bool:
             init = self.headers.get("X-Telegram-Init-Data") or ""
+            who = self._client()
             try:
-                auth.validate(init, cfg.token, cfg.owner_id())
+                auth.validate(init, cfg.token, cfg.owner_id())      # cheap HMAC check: always done first
             except auth.AuthError as e:
-                limiter.fail()
-                return self._json(403, {"error": f"Not allowed: {e}."})
+                if limiter.blocked(who):
+                    self._json(429, {"error": "Too many tries. Wait a minute and reopen."})
+                    return False
+                limiter.fail(who)
+                self._json(403, {"error": f"Not allowed: {e}."})
+                return False
+            return True
+
+        def _shot(self, message_id: int):
+            """Proof screenshot of one form message: owner only, and only a picture inside <data>/screenshots."""
+            if not self._authed():
+                return None
+            try:
+                conn = data.connect_ro(cfg.db_path)
+            except sqlite3.Error:
+                return self._send(404, b"not found", "text/plain")
+            try:
+                r = conn.execute("SELECT screenshot_path FROM messages WHERE id=? AND channel='form'",
+                                 (message_id,)).fetchone()
+            finally:
+                conn.close()
+            f = data.safe_shot(r[0], cfg.data_dir) if r and r[0] else None
+            if f is None:
+                return self._send(404, b"not found", "text/plain")
+            ctype = "image/png" if f.suffix.lower() == ".png" else "image/jpeg"
+            return self._send(200, f.read_bytes(), ctype, "private, no-store")
+
+        def _api(self):
+            if not self._authed():
+                return None
             if not cfg.db_path.exists():
                 return self._json(503, {"error": "The bot is starting. Try again in a minute."})
             try:
@@ -167,7 +219,7 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
             except sqlite3.Error:
                 return self._json(503, {"error": "The bot's data isn't readable right now. Try again shortly."})
             try:
-                return self._json(200, data.dashboard(conn, cfg.limits, now(), cfg.dry_run))
+                return self._json(200, data.dashboard(conn, cfg.limits, now(), cfg.dry_run, cfg.data_dir))
             finally:
                 conn.close()
 

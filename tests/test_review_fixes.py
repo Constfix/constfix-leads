@@ -209,3 +209,59 @@ def test_retryable_rejects_are_requeued_three_times(gctx):
     out = requeue_retryable(gctx)
     assert db.scalar("SELECT status FROM firms WHERE id=?", (err,)) == "rejected" and out["gave_up"] >= 1   # 3 tries
     assert {j.name: j.lane for j in M.jobs()}["recheck"] == "check"
+
+
+# ---- review round 2 (forms / webapp): crash between click and result, unconfirmed forms, safe reaping
+def test_unconfirmed_or_unknown_form_counts_as_a_contact(gctx):
+    from leadbot.checker.gate import touches
+    db = gctx.db
+    fid = mk(gctx, "Unknown Result Ltd", "unknownresult.co.uk", channel="form", status="contacted",
+             form_url="https://unknownresult.co.uk/contact",
+             form_notes='{"has_form": true, "form_kind": "general", "captcha": false}')
+    db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES (?,?,?,?,?,?)",
+              (fid, "form", "first", "x", "failed", "2026-12-10 10:00:00"))           # clicked, no confirmation
+    db.insert("INSERT INTO messages(firm_id, channel, kind, body, status) VALUES (?,?,?,?,?)",
+              (fid, "form", "first", "x", "failed"))                                 # never clicked: not a touch
+    past, _ = touches(gctx, db.one("SELECT * FROM firms WHERE id=?", (fid,)))
+    assert [str(d) for d, _ in past] == ["2026-12-10"]
+    ok, why = send_gate(gctx, fid, "email", "first")                                 # no second cold touch yet
+    assert not ok
+
+
+def test_crash_after_click_is_never_sent_again(gctx):
+    from leadbot.forms.submit import done_today, pick_firms, recover_unfinished
+    db = gctx.db
+    gctx.settings.dry_run = False
+    fid = mk(gctx, "Crash Ltd", "crashltd.co.uk", channel="form", status="verified",
+             form_url="https://crashltd.co.uk/contact",
+             form_notes='{"has_form": true, "form_kind": "general", "captcha": false}')
+    now_utc = gctx.now().astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    mid = db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES (?,?,?,?,?,?)",
+                    (fid, "form", "first", "x", "sending", now_utc))                 # the bot died after the click
+    assert done_today(gctx) == 1                                                      # counts against the cap
+    assert fid not in [r["id"] for r in pick_firms(gctx, 50)]                         # never picked again
+    db.execute("UPDATE messages SET sent_at=datetime('now','-30 minutes') WHERE id=?", (mid,))
+    assert recover_unfinished(gctx) == 1
+    m = db.one("SELECT status, blocked_reason FROM messages WHERE id=?", (mid,))
+    # probably arrived: a contact that rotates like a send, shown as unconfirmed (agent 2, forms results)
+    assert m["status"] == "sent" and m["blocked_reason"].startswith("sent_unconfirmed: result unknown")
+    assert db.scalar("SELECT status FROM firms WHERE id=?", (fid,)) == "contacted"
+
+
+def test_reap_only_waits_on_its_own_zombies(monkeypatch):
+    import os
+    import subprocess
+    from leadbot.forms import browser as BR
+    s = BR.Session()
+    s._dead_pids = [1, 999999]                         # init (not ours) and a pid that doesn't exist
+    waited = []
+    monkeypatch.setattr(os, "waitpid", lambda pid, flags: waited.append(pid) or (0, 0))
+    s.reap()
+    assert waited == [] and s._dead_pids == []
+    p = subprocess.Popen(["sleep", "0"])               # our own child, exits -> zombie until reaped
+    import time as _t
+    _t.sleep(0.3)
+    monkeypatch.undo()
+    s._dead_pids = [p.pid]
+    s.reap()
+    assert s._dead_pids == [] and BR._stat(p.pid) is None

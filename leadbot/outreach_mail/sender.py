@@ -91,7 +91,7 @@ def candidates(ctx, limit: int) -> list[tuple[int, str]]:
         "AND EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.kind IN ('first','prospect') AND m.status='sent') "
         "AND (SELECT MAX(m.sent_at) FROM messages m WHERE m.firm_id=f.id AND m.status='sent') <= ? "
         f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.kind='followup' AND x.status IN ({ph})) "
-        "AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo')) "
+        "AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo','autoack','newsletter')) "
         "AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category='ooo' AND r.return_date>?) "
         f"AND {not_blocked_today} ORDER BY f.score DESC LIMIT ?",
         (cutoff, *st, today(ctx).isoformat(), day0, limit))

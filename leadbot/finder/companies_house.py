@@ -32,16 +32,19 @@ CHUNK = 16                  # companies looked up side by side
 PAGES_PER_SLICE_RUN = 5     # then give other slices a turn
 SEEN_DAYS = 120             # a company with no website found is not looked at again for this long
 
-# segment -> {SIC: firm_type}
+# segment -> {SIC: firm_type}. docs/LEAD_STRATEGY.md section 4 (agent 6). Codes with a name rule
+# (guess.REQUIRE_NAME) only pass when the company name says what we look for.
 SIC = {
-    "core": {"68320": "property management (SIC 68320)", "68310": "estate / letting agent (SIC 68310)",
+    "core": {"68320": "property / block management (SIC 68320)",
+             "68310": "letting agent with management (SIC 68310)",          # name must have a letting/management word
              "68201": "housing association (SIC 68201)"},
-    # finders: SIC 71200 / 74902 / 74909 gave electricians, digital agencies etc. in the 15 Dec live test, so finders
-    # come from Brave keyword searches (fire risk assessor, EICR testing ...) instead of Companies House.
-    "finders": {},
+    # finders: SIC 71200 / 74902 / 74909 gave electricians, digital agencies etc. in the 15 Dec live test without
+    # name rules; with guess.REQUIRE_NAME only fire / safety / survey / asbestos / damp / drainage names pass.
+    "finders": {"74909": "fire / H&S consultancy (SIC 74909)", "71200": "testing / inspection (SIC 71200)",
+                "71129": "building surveying (SIC 71129)"},
     # 81100 (facilities support) dropped 15 Dec: live sample was cleaners, plumbers, security = competitors.
-    "operators": {"68209": "lets / operates own property (SIC 68209)"},     # name must look like an operator
-    "event_driven": {"66210": "loss adjuster (SIC 66210)"},
+    "operators": {"55900": "accommodation operator (SIC 55900)", "68209": "letting operator (SIC 68209)"},
+    "event_driven": {"66210": "loss adjuster / assessor (SIC 66210)"},
 }
 COMPANY_TYPES = {"68201": None, RMC: None}          # default 'ltd,llp,plc'; housing / RMCs: any type
 SLICED_BY_YEAR = ("68320", "68310", RMC)           # London slices for the big codes

@@ -187,9 +187,9 @@ def get(url, headers=None, method="GET"):
     req = urllib.request.Request(url, headers=headers or {}, method=method)
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
-            return r.status, dict(r.headers), r.read().decode()
+            return r.status, dict(r.headers), r.read().decode(errors="replace")
     except urllib.error.HTTPError as e:
-        return e.code, dict(e.headers), e.read().decode()
+        return e.code, dict(e.headers), e.read().decode(errors="replace")
 
 
 def test_server_page_auth_and_no_secrets(live):
@@ -221,6 +221,24 @@ def test_failed_sign_ins_are_limited(live):
     for _ in range(3):
         lim.fail()
     assert lim.blocked()
+    lim = server.FailLimiter(per_minute=3, max_clients=10)
+    for _ in range(3):
+        lim.fail("1.2.3.4")
+    assert lim.blocked("1.2.3.4") and not lim.blocked("5.6.7.8")       # per client
+    for i in range(50):
+        lim.fail(f"10.0.0.{i}")
+    assert len(lim.hits) <= 10                                            # bounded memory
+
+
+def test_someone_elses_failures_never_lock_ray_out(live):
+    """Review fix: the limiter used to be global and checked before the signature, so 30 bad requests a minute
+    from anyone locked the owner out (429). Now valid owner requests always pass and failures count per client."""
+    base, _ = live
+    for _ in range(40):
+        code, _, _ = get(base + "/api/dashboard", {"X-Telegram-Init-Data": "hash=bad", "X-Forwarded-For": "6.6.6.6"})
+    assert code == 429                                                    # the attacker is slowed down
+    code, _, _ = get(base + "/api/dashboard", {"X-Telegram-Init-Data": init_data(), "X-Forwarded-For": "7.7.7.7"})
+    assert code == 200                                                    # Ray still gets in
 
 
 def test_menu_button(monkeypatch):
@@ -265,3 +283,108 @@ def test_compose_and_setup_files():
         txt = (root / "deploy" / f).read_text()
         assert "reverse_proxy webapp:8080" in txt and "8765" not in txt and "settings" not in txt
     assert "set -euo pipefail" in (root / "deploy" / "webapp-setup.sh").read_text()
+
+
+# ------------------------------------------------------------------ Forms tab, lead quality, health, proof screenshots
+def forms_setup(ctx):
+    ids = seed(ctx)
+    db, dd = ctx.db, ctx.settings.data_dir
+    shots = dd / "screenshots" / "forms" / "2026-12-15"
+    shots.mkdir(parents=True, exist_ok=True)
+    png = shots / "1-acme-after.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 2000)
+    (shots / "note.txt").write_text("not a picture")
+
+    def m(fid, status, reason, sent_at, shot=None, kind="first"):
+        return db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, blocked_reason, sent_at, created_at, "
+                         "screenshot_path) VALUES (?,?,?,?,?,?,?,?,?)",
+                         (fid, "form", kind, "x", status, reason, sent_at, sent_at, shot))
+    out = {
+        "proof": m(ids["a"], "sent", None, "2026-12-15 14:30:00", str(png)),
+        "unconf": m(ids["b"], "failed", "no success message seen", "2026-12-15 14:40:00", str(shots / "gone.png")),
+        "failed": m(ids["c"], "failed", "error or validation message", "2026-12-15 14:50:00", str(shots / "note.txt")),
+        "outside": m(ids["a"], "sent", None, "2026-12-15 13:00:00", str(dd / "secrets.env")),
+        "dotdot": m(ids["a"], "sent", None, "2026-12-15 12:00:00", str(shots / ".." / ".." / "secrets.env")),
+    }
+    for d in ({"sent": 3, "failed": 1, "dry_run": 0, "skipped_captcha": 2, "queued_captcha": 0, "forms_found": 6,
+               "secs": 900.0},
+              {"sent": 2, "failed": 0, "dry_run": 0, "skipped_captcha": 1, "queued_captcha": 0, "forms_found": 3,
+               "secs": 600.0}):
+        db.execute("INSERT INTO events(type, source, data, ts) VALUES ('forms_run','forms',?, '2026-12-15 14:00:00')",
+                   (json.dumps(d),))
+    db.execute("INSERT INTO events(type, data, ts) VALUES ('job_failed', ?, '2026-12-15 12:00:00')",
+               (json.dumps({"job": "check", "error": "TimeoutError"}),))
+    db.kv_set("job_last:forms", "2026-12-15T14:58:00+00:00")
+    db.kv_set("job_last:discovery", "2026-12-15T13:00:00+00:00")
+    for src, seg in (("companies_house", "core"), ("osm", "core"), ("forms_used", None), ("directory:arma", "core")):
+        db.insert("INSERT INTO firms(name, domain, source, segment, status, created_at) VALUES (?,?,?,?,?,?)",
+                  (f"{src} firm", f"{src.replace(':', '-')}.example.co.uk", src, seg, "found", "2026-12-15 08:00:00"))
+    return out
+
+
+def test_forms_tab_quality_and_health(ctx):
+    forms_setup(ctx)
+    d = data.dashboard(data.connect_ro(ctx.settings.db_path), limits(ctx), NOW, False, ctx.settings.data_dir)
+    F = d["forms"]
+    # today: seed() sent 2 (one new, one rotation) + proof + outside + dotdot sent; 1 unconfirmed; failed 1 (+ seed's)
+    assert (F["sent"], F["unconfirmed"]) == (5, 1) and F["failed"] >= 1 and F["target"] == 250
+    assert F["done"] == F["sent"] + F["unconfirmed"]
+    assert F["per_hour"] == round(6 * 3600 / 1500, 1) and F["captcha_skipped"] == 3
+    assert F["no_captcha_rate"] == round(100 * 6 / 9, 1) and F["window"] == "open" and F["projected"] >= F["done"]
+    assert F["last_hour"] >= 3
+    rec = {r["id"]: r for r in F["recent"]}
+    assert len(F["recent"]) <= 20 and F["recent"][0]["when"] == "15 Dec 14:50"
+    proofs = [r for r in F["recent"] if r["proof"]]
+    assert len(proofs) == 1 and proofs[0]["firm"] == "Acme Blocks Ltd" and proofs[0]["site"].startswith("https://")
+    assert {r["state"] for r in F["recent"]} >= {"sent", "unconfirmed", "failed"}
+    assert {r["kind"] for r in F["recent"]} == {"new", "rotation"}
+    Q = d["quality"]["7d"]
+    src = {r["name"]: r for r in Q["sources"]}
+    assert {"companies_house", "osm", "forms_used", "directories", "test"} <= set(src)
+    t = src["test"]
+    assert t["found"] >= 7 and t["sent"] >= 2 and t["approved"] == 1 and 0 < t["verified_pct"] <= 100
+    assert Q["reject_reasons"][0]["reason"] == "no target segment fit"
+    H = d["health"]
+    jobs = {j["job"]: j["mins_ago"] for j in H["jobs"]}
+    assert jobs["forms"] == 2 and jobs["discovery"] == 120
+    assert H["failed_24h"] == 1 and H["failures"][0]["job"] == "check"
+    assert 0 < H["disk_used_pct"] <= 100 and H["db_mb"] > 0
+
+
+def test_proof_screenshot_route(live):
+    base, cfg = live
+    ctxdir = cfg.data_dir
+    import sqlite3 as _s
+    rw = _s.connect(ctxdir / "leadbot.sqlite3")
+    rw.row_factory = _s.Row
+    shots = ctxdir / "screenshots" / "forms" / "2026-12-15"
+    shots.mkdir(parents=True, exist_ok=True)
+    png = shots / "9-acme-after.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\nPROOF")
+    (ctxdir / "screenshots" / "link.png").symlink_to(ctxdir / "secrets.env")
+    fid = rw.execute("SELECT id FROM firms LIMIT 1").fetchone()[0]
+
+    def msg(path, channel="form"):
+        cur = rw.execute("INSERT INTO messages(firm_id, channel, kind, body, status, screenshot_path, sent_at) "
+                         "VALUES (?,?,?,?,?,?,?)", (fid, channel, "first", "x", "sent", path, "2026-12-15 14:00:00"))
+        rw.commit()
+        return cur.lastrowid
+    good = msg(str(png))
+    bad = {"secrets": msg(str(ctxdir / "secrets.env")), "dotdot": msg(str(shots / ".." / ".." / ".." / "secrets.env")),
+           "symlink": msg(str(ctxdir / "screenshots" / "link.png")), "db": msg(str(ctxdir / "leadbot.sqlite3")),
+           "relative": msg("../secrets.env"), "email": msg(str(png), channel="email"), "none": msg(None)}
+    h = {"X-Telegram-Init-Data": init_data()}
+    assert get(f"{base}/api/shot/{good}")[0] == 403                                   # owner only
+    assert get(f"{base}/api/shot/{good}", {"X-Telegram-Init-Data": init_data(user_id=5)})[0] == 403
+    code, hdr, body = get(f"{base}/api/shot/{good}", h)
+    assert code == 200 and hdr["Content-Type"] == "image/png" and "PROOF" in body and "no-store" in hdr["Cache-Control"]
+    for name, mid in bad.items():
+        code, _, body = get(f"{base}/api/shot/{mid}", h)
+        assert code == 404 and TOKEN not in body, name
+    for path in ("/api/shot/abc", "/api/shot/../../secrets.env", "/api/shot/999999", f"/api/shot/{good}/x"):
+        assert get(base + path, h)[0] in (403, 404)
+    (ctxdir / "secrets.env").write_text(f"TELEGRAM_TOKEN={TOKEN}\nDRY_RUN=0\n")          # live: real sends listed
+    code, _, body = get(base + "/api/dashboard", h)
+    d = json.loads(body)
+    assert d["meta"]["dry_run"] is False
+    assert any(r["proof"] for r in d["forms"]["recent"]) and str(ctxdir) not in body   # no server paths sent

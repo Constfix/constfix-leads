@@ -159,3 +159,16 @@ def test_choice_tiers():
     assert pick_choice(opts("Valuation", "Tenant", "Landlord"), SELECT_PREF, True) == ("Landlord", "last_resort")
     assert pick_choice(opts("Landlord", "Tenant"), SELECT_PREF, False) == (None, "none")       # optional: leave it
     assert pick_choice(opts("Report a repair", "Complaint"), SELECT_PREF, True) == (None, "none")
+
+
+def test_failed_form_is_not_a_contact_but_probable_sends_are(live, site, browser):
+    from leadbot.checker.gate import touches
+    bad = add_firm(live, site, "patterns.html?p=wpforms_error", key="nf1")
+    grey = add_firm(live, site, "patterns.html?p=grey_cleared", key="nf2")
+    _run(live, browser)
+    assert _msg(live, bad)["sent_at"] is None and _msg(live, grey)["sent_at"]
+    firm = lambda i: live.db.one("SELECT * FROM firms WHERE id=?", (i,))
+    assert touches(live, firm(bad))[0] == [] and len(touches(live, firm(grey))[0]) == 1
+    live.now = lambda: TUESDAY_10AM + timedelta(days=1)
+    assert bad in [r["id"] for r in S.pick_firms(live, 10)]                              # retried as a new firm
+    assert grey not in [r["id"] for r in S.pick_firms(live, 10)]

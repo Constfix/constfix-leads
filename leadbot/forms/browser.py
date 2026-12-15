@@ -42,6 +42,16 @@ def _proc_tree(root: int) -> list[int]:
     return out
 
 
+def _stat(pid: int) -> tuple[str, int] | None:
+    """(state, ppid) from /proc/<pid>/stat, or None if the process is gone."""
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as f:
+            rest = f.read().rsplit(b")", 1)[1].split()
+        return rest[0].decode(), int(rest[1])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def _pids_with(marker: str) -> list[int]:
     found = []
     for d in os.listdir("/proc"):
@@ -114,7 +124,16 @@ class Session:
         """Collect killed Chromium helpers that were re-parented to us. In Docker the bot is PID 1, which would
         otherwise leave them as zombies for weeks. Only pids this session killed are touched."""
         left = []
+        me = os.getpid()
         for pid in self._dead_pids:
+            st = _stat(pid)
+            if st is None:
+                continue                      # gone (reaped by init / the driver)
+            state, ppid = st
+            if ppid != me or state != "Z":
+                if ppid == me:
+                    left.append(pid)          # our child, still exiting: try again next time
+                continue                      # not our child (or the pid was reused): never wait on it
             try:
                 done, _ = os.waitpid(pid, os.WNOHANG)
                 if done == 0:

@@ -301,7 +301,7 @@ def test_run_discovery_paused_and_no_keys(ctx):
     ctx.db.kv_set("paused", "0")
     assert run_discovery(ctx, 10) == []                          # only directories (all 404 here); no crash
     ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='discovery_run'"))
-    assert set(ev["by_source"]) == {"osm", "directories"}                 # the free sources without keys
+    assert set(ev["by_source"]) == {"ch_bulk", "osm", "directories"}      # the free sources without keys
 
 
 def test_run_discovery_mixes_paid_sources_within_max(ctx):
