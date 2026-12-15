@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS contacts (
   role TEXT,
   is_generic INTEGER NOT NULL DEFAULT 0,   -- info@, office@ ...
   source_url TEXT NOT NULL,                -- where we found it (required)
-  source_kind TEXT NOT NULL,               -- own_site | listing | hunter
+  source_kind TEXT NOT NULL,               -- own_site | listing | hunter | seed
   published_on_own_site INTEGER NOT NULL DEFAULT 0,
   mx_ok INTEGER,
   verify_status TEXT,                      -- good | catch_all | bad | invalid | disposable | unknown | error
@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS messages (
   firm_id INTEGER NOT NULL REFERENCES firms(id),
   contact_id INTEGER REFERENCES contacts(id),
   channel TEXT NOT NULL,          -- email | form
-  kind TEXT NOT NULL,             -- first | followup | apology | prospect
+  kind TEXT NOT NULL,             -- first | followup | apology | prospect | reply (draft Ray can send)
   mailbox TEXT,                   -- sending address (email) or form url (form)
   subject TEXT,
   body TEXT NOT NULL,
@@ -160,7 +160,7 @@ CREATE TABLE IF NOT EXISTS placement_tests (
   token TEXT NOT NULL UNIQUE,     -- unique code in the subject/body to find it
   sent_at TEXT NOT NULL,
   checked_at TEXT,
-  result TEXT                     -- inbox | spam | missing | error
+  result TEXT                     -- inbox | spam | missing | error | dry_run
 );
 
 CREATE TABLE IF NOT EXISTS keywords (

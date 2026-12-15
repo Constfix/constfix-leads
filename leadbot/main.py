@@ -108,10 +108,17 @@ def job_replies(ctx):
 
 def job_placement(ctx):
     from .outreach_mail import run_placement_tests
-    run_placement_tests(ctx)
+    res = run_placement_tests(ctx)
+    if res.get("checked") and ctx.db.kv_get("placement_report_pending") == "1":
+        ctx.db.kv_set("placement_report_pending", "0")
+        ctx.notifier.send(f"Spam check: {res.get('inbox', 0)} in inbox, {res.get('spam', 0)} in spam, "
+                          f"{res.get('missing', 0)} missing.")
 
 
 def _placement_hours(ctx) -> bool:
+    if ctx.db.kv_get("placement_force") == "1" or ctx.db.scalar(
+            "SELECT COUNT(*) FROM placement_tests WHERE checked_at IS NULL", (), 0):
+        return True
     now = ctx.now()
     return now.weekday() in ctx.limits.get("send_window", "days") and "07:30" <= now.strftime("%H:%M") <= "18:00"
 

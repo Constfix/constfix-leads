@@ -34,6 +34,13 @@ def daily_numbers(ctx) -> dict:
     }
 
 
+def placement_today(ctx) -> dict:
+    since = _day_bounds_utc(ctx)
+    rows = ctx.db.all("SELECT COALESCE(result,'waiting') r, COUNT(*) n FROM placement_tests WHERE sent_at>=? GROUP BY 1",
+                      (since,))
+    return {("in inbox" if r["r"] == "inbox" else r["r"]): r["n"] for r in rows}
+
+
 def interested_today(ctx) -> list[str]:
     since = _day_bounds_utc(ctx)
     rows = ctx.db.all(
@@ -64,9 +71,17 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None) -> s
     if health:
         lights = health.get("lights") or {}
         if lights:
-            lines.append("Health: " + ", ".join(f"{k.split('@')[0]} {v}" for k, v in lights.items()))
-    if caps:
-        lines.append(f"Tomorrow's email cap: {sum(caps.values())}")
+            lines.append(f"Health: {health.get('overall', '')} " +
+                         ", ".join(f"{k.split('@')[0]} {v}" for k, v in lights.items()))
+        if health.get("spam_check") and health["spam_check"] != "on":
+            lines.append("⚠️ " + health["spam_check"])
+        if health.get("caps_tomorrow_total") is not None:
+            lines.append(f"Next sending day's email cap: {health['caps_tomorrow_total']}")
+    elif caps:
+        lines.append(f"Email cap today: {sum(caps.values())}")
+    pl = placement_today(ctx)
+    if pl:
+        lines.append("Spam check today: " + ", ".join(f"{k} {v}" for k, v in pl.items()))
     lines.append(f"Paid data this month: ${n['spend_month']} of ${n['budget']:.0f}")
     if n["queue_open"]:
         lines.append(f"Your queue: {n['queue_open']} items (/queue)")

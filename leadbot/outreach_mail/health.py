@@ -98,7 +98,8 @@ def health_check(ctx) -> dict:
         nxt += timedelta(days=1)
     caps_next = preview_caps(ctx, nxt)
     overall = max([b["light"] for b in boxes.values()] + (["amber"] if not seeds else ["green"]), key=LIGHTS.index)
-    return {"day": day.isoformat(), "overall": overall, "domains": domains, "mailboxes": boxes,
+    return {"day": day.isoformat(), "overall": overall, "lights": {a: b["light"] for a, b in boxes.items()},
+            "domains": domains, "mailboxes": boxes,
             "spam_check": "on" if seeds else "spam check not set up",
             "sales_cold_stopped": ctx.db.kv_get("sales_cold_stopped") == "1",
             "caps_tomorrow_day": nxt.isoformat(), "caps_tomorrow": caps_next,

@@ -206,6 +206,7 @@ class TelegramBot:
                      if live else "Back to DRY RUN: restarting in about a minute. Nothing will really be sent.")
         elif cmd == "/spamcheck":
             db.kv_set("placement_force", "1")
+            db.kv_set("placement_report_pending", "1")
             reply = "Spam check queued: test emails go out within a few minutes; I'll report where they land."
         elif cmd == "/hunter_on":
             db.kv_set("hunter_trial", "1")

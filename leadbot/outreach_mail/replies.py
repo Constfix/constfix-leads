@@ -28,7 +28,7 @@ from leadbot.facts import SIGN_OFF, SIGNATURE, check_text
 
 from .caps import record_bounce, record_complaint
 from .common import (COLD_KINDS, FREEMAIL, STATUS_RE, all_mailboxes, alert_once, build_email, bump, find_folder,
-                     imap_close, imap_fetch, imap_open, imap_search, is_spam_block, now_uk, sentlike, smtp_send,
+                     imap_close, imap_fetch, imap_open, imap_search, is_spam_block, now_uk, smtp_send,
                      today, utc_str)
 from .writer import clean_first, greeting, write_message
 
@@ -212,14 +212,13 @@ def _match(ctx, hdr, from_addr: str) -> dict | None:
     m = _msg_by_ids(ctx, _ids(f"{hdr.get('In-Reply-To', '')} {hdr.get('References', '')}"))
     if m:
         return m
-    st = sentlike(ctx)
-    ph, kinds = ",".join("?" * len(st)), ",".join(f"'{k}'" for k in COLD_KINDS)
+    kinds = ",".join(f"'{k}'" for k in COLD_KINDS)   # really sent only: a dry run never acts on Ray's real mail
     r = ctx.db.one(f"SELECT m.* FROM messages m JOIN contacts c ON c.id=m.contact_id WHERE lower(c.email)=? "
-                   f"AND m.status IN ({ph}) AND m.kind IN ({kinds}) ORDER BY m.sent_at DESC LIMIT 1", (from_addr, *st))
+                   f"AND m.status='sent' AND m.kind IN ({kinds}) ORDER BY m.sent_at DESC LIMIT 1", (from_addr,))
     dom = norm_domain(from_addr)
     if r is None and dom and dom not in FREEMAIL:
         r = ctx.db.one(f"SELECT m.* FROM messages m JOIN firms f ON f.id=m.firm_id WHERE f.domain=? "
-                       f"AND m.status IN ({ph}) AND m.kind IN ({kinds}) ORDER BY m.sent_at DESC LIMIT 1", (dom, *st))
+                       f"AND m.status='sent' AND m.kind IN ({kinds}) ORDER BY m.sent_at DESC LIMIT 1", (dom,))
     return dict(r) if r else None
 
 

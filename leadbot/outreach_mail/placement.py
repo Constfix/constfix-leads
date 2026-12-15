@@ -96,6 +96,11 @@ def run_placement_tests(ctx) -> dict:
 
 def _send_due(ctx, out: dict) -> None:
     now = now_uk(ctx)
+    if ctx.db.kv_get("placement_force") == "1":          # Ray sent /spamcheck
+        ctx.db.kv_set("placement_force", "0")
+        for mb in all_mailboxes(ctx):
+            _send_round(ctx, mb, out)
+        return
     _, start, end = window(ctx)
     minute = now.hour * 60 + now.minute
     if not send_day(ctx, now.date()) or not (start - 30 <= minute < end):
@@ -117,8 +122,10 @@ def _send_round(ctx, mb, out: dict) -> None:
         subject, body = sample_message(firm, fact)
         body = body.replace(f"\n\n{SIGN_OFF}\n", f"\n\nRef {token}\n\n{SIGN_OFF}\n", 1)
         em = build_email(ctx, mb.address, seed.address, subject, body, msgid=f"<{token.lower()}@{mb.address.split('@')[-1]}>")
-        result = "dry_run" if ctx.dry_run else None
-        if not ctx.dry_run:
+        # Test emails only go to our own seed inboxes, so they are sent for real even in dry run:
+        # that way the spam check is proven before the bot goes live.
+        result = None
+        if True:
             try:
                 smtp_send(mb, em)
                 out["sent"] += 1
@@ -185,6 +192,8 @@ def _check_pending(ctx, out: dict) -> None:
             except Exception as e:
                 err = True
                 ctx.db.log_event("placement_check_error", source=seed_addr, data={"error": type(e).__name__})
+                alert_once(ctx, f"placement_read:{seed_addr}", f"Spam check: could not read the test inbox "
+                           f"{seed_addr} ({type(e).__name__}); cold email waits until a test lands in Inbox.")
         for r in items:
             res = found.get(r["token"])
             if not res and parse_utc(r["sent_at"]) <= now - give_up:
