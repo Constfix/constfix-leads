@@ -1,0 +1,70 @@
+# LOCKED LIMITS. Mounted read-only in the container. The brain can never write this file.
+# Only a human edits it (and redeploys). Ray's /budget override is the one exception, stored in the DB
+# by an owner-only Telegram command, and it can never exceed budget.hard_ceiling_usd.
+
+timezone: Europe/London
+
+send_window:            # UK time, weekdays only
+  days: [0, 1, 2, 3, 4] # Mon=0 .. Fri=4
+  start: "08:00"
+  end: "17:30"
+
+email:
+  total_daily_cap: 250            # all cold emails (new + follow-ups) across all mailboxes
+  max_body_words: 120
+  outreach_mailbox:
+    warmup_start_per_day: 15      # 10-20 at first
+    warmup_step_per_day: 3        # added after each streak of healthy days
+    healthy_days_before_raise: 3
+    warm_after_days: 21           # 3-4 weeks
+    warm_min_per_day: 30
+    warm_max_per_day: 50
+  sales_mailbox:                  # sales@constfix.co.uk, Ray's agreed caps (MEMORY 6.1), until outreach domain is warm
+    per_weekday: {0: 30, 1: 30, 2: 30, 3: 40, 4: 40, 5: 0, 6: 0}
+    max_per_day: 50
+    max_generic_share: 0.34        # generic inboxes at most a third
+    stop_when_outreach_warm: true
+  health:
+    bounces_per_day_halve: 2       # per mailbox: halve next day's volume
+    bounce_rate_stop: 0.03         # stop mailbox
+    complaint_stop: 1              # any complaint stops the mailbox
+    restart_after_days: 7          # restart at half volume if on no blocklist
+  verification:                    # MillionVerifier results
+    send: [good]
+    send_if_published_on_own_site: [catch_all]
+    never: [bad, invalid, disposable]
+    recheck_later: [unknown, error]
+
+contact_rules:
+  min_days_between_messages: 30
+  max_unanswered_messages: 3
+  max_cold_followups: 1
+  followup_min_days: 30
+  one_channel_per_touch: true
+  corporate_only: true             # no sole traders / ordinary partnerships (PECR)
+  require_fact_quote: true         # no quote, no send
+
+forms:
+  start_per_day: 40
+  weekly_increase: 20
+  hard_cap_per_day: 120
+  min_seconds_between: 150
+  complaint_halves_cap: true
+  complaints_to_stop: 2
+  complaints_window_days: 7
+  never_solve_captcha: true
+
+budget:
+  default_monthly_usd: 100
+  hard_ceiling_usd: 300            # /budget can't go above this without a human editing this file
+
+identity:
+  from_name: "Ray, ConstFix Ltd"
+  form_name: "Ray"
+  form_company: "ConstFix Ltd"
+  form_email: "sales@constfix.co.uk"
+  form_phone: "020 3290 8568"
+  reply_to: "sales@constfix.co.uk"
+  never_use: ["info@constfix.co.uk", "020 8144 8113", "02081448113"]
+
+daily_report_time: "18:00"

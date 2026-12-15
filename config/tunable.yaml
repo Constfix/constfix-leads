@@ -1,0 +1,53 @@
+# TUNABLE SETTINGS. The brain may change these (within config/limits.yaml).
+# The live copy is kept in the database (table `tunables`); this file is only the starting point.
+
+segments:
+  core:
+    weight: 1.0
+    angle: approved_contractor
+    types: [block managers, RMC/RTM managing agents, letting agents that manage property, property management firms, TMOs, housing co-ops, almshouses, community land trusts]
+  finders:
+    weight: 0.6
+    angle: two_way_referrals
+    types: [fire risk assessors, EICR testing firms, EPC assessors, damp and leak detection firms, drainage CCTV firms, asbestos surveyors, building surveyors, Section 20 project managers]
+  sellers:
+    weight: 0.3
+    angle: white_label_install_support
+    types: [kitchen suppliers and installers, bathroom suppliers and installers, flooring suppliers, door suppliers and installers]
+  operators:
+    weight: 0.5
+    angle: approved_contractor
+    types: [serviced accommodation operators, PBSA operators, HMO managers, care homes, independent schools]
+  event_driven:
+    weight: 0.5
+    angle: reinstatement
+    types: [loss adjusters, insurance repair networks, insurance brokers, restoration firms, probate solicitors, conveyancing firms, house clearance firms]
+
+areas:
+  towns: [Luton, Stevenage, St Albans, Watford, Hemel Hempstead, Chelmsford, Southend, Basildon, Brentwood, Maidstone, Tunbridge Wells, Sevenoaks, Dartford, Crawley, Guildford, Woking, Reading, Slough, High Wycombe, Bracknell, Harlow, Hertford]
+  boroughs: [Barking and Dagenham, Barnet, Bexley, Brent, Bromley, Camden, City of London, Croydon, Ealing, Enfield, Greenwich, Hackney, Hammersmith and Fulham, Haringey, Harrow, Havering, Hillingdon, Hounslow, Islington, Kensington and Chelsea, Kingston upon Thames, Lambeth, Lewisham, Merton, Newham, Redbridge, Richmond upon Thames, Southwark, Sutton, Tower Hamlets, Waltham Forest, Wandsworth, Westminster]
+
+seed_keywords:
+  core: ["block management company {area}", "managing agent {area}", "RTM managing agent {area}", "leasehold management {area}", "lettings and property management {area}", "residential property management {area}", "housing co-operative {area}", "almshouse charity {area}"]
+  finders: ["fire risk assessor {area}", "EICR testing company {area}", "EPC assessor {area}", "leak detection company {area}", "drainage CCTV survey {area}", "asbestos survey company {area}", "building surveyor {area}"]
+  sellers: ["kitchen installer {area}", "bathroom supplier {area}", "fire door supplier {area}"]
+  operators: ["serviced accommodation management {area}", "HMO management {area}", "student accommodation operator {area}"]
+  event_driven: ["loss adjuster {area}", "property restoration company {area}", "house clearance company {area}"]
+  portals: ["approved contractor application property management", "supplier registration housing association"]
+
+sources:      # relative effort per source; brain shifts these
+  companies_house: 1.0
+  places: 1.0
+  brave: 1.0
+  directories: 0.8
+  case_studies: 0.3
+  hunter: 0.5
+
+email:
+  subject_variants:
+    A: "Repairs contractor for {firm}"
+    B: "{firm} - repairs and maintenance cover"
+  send_hours_weights: {8: 1, 9: 2, 10: 2, 11: 2, 12: 1, 13: 1, 14: 2, 15: 2, 16: 1, 17: 0.5}
+
+forms:
+  per_day: 40

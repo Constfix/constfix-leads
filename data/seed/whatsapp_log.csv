@@ -1,0 +1,66 @@
+date,time_uk,number,firm,status,their_reply,next_step
+12/12/2026,09:27,447985459980,LetStay,skipped,,send?=NO - already messaged
+12/12/2026,09:27,447496577903,Hexagon Letting Co,sent,,
+12/12/2026,09:29,447555682444,R Residential,sent,,
+12/12/2026,09:31,447555682444,R Residential,auto_reply,Thank you for contacting R Residential! Please let us know how we can help you. I'll get back to you shortly.,none; NOTE AV Property intro was misdelivered into this chat at 09:30 - Ray to decide whether to delete for everyone
+12/12/2026,09:31,447457428261,AV Property,needs_ray,,NOT sent: intro misdelivered to R Residential (447555682444); retry next batch
+12/12/2026,09:32,447457428261,AV Property,sent,,resent correctly after misdelivery
+12/12/2026,09:33,447754867048,Legit Landlord Ltd,sent,,
+12/12/2026,09:35,447880283964,Housing Placements (Essex & London Property Management Group),sent,,
+12/12/2026,09:38,447880283964,Housing Placements (Essex & London Property Management Group),auto_reply,Thank you for contacting Lmv Property! Please let us know how we can help you. Direct bookings receive up to 10% discounts...,"none (auto-reply names 'Lmv Property', may be short-let business)"
+12/12/2026,09:39,447457427143,JF Property Partners,sent,,
+12/12/2026,09:41,447555682444,R Residential,auto_reply,,Misplaced AV Property msg deleted for everyone (Ray approved); shows 'You deleted this message'
+12/12/2026,09:41,447709765834,City Property Partners,not_on_whatsapp,,
+12/12/2026,09:42,447808268735,Angel N Estates,sent,,
+12/12/2026,09:43,447418608902,Basingstoke Lettings,sent,,
+12/12/2026,09:45,447900914712,Vision Lets,sent,,
+12/12/2026,09:46,447507220521,Stonebanks,not_on_whatsapp,,
+12/12/2026,09:46,447538140205,OPIA Property,sent,,
+12/12/2026,09:48,447457417844,Taj Cribs Management,sent,,WA business name shows as TJC
+12/12/2026,09:49,447440757366,Lindle & Banison,sent,,
+12/12/2026,09:50,447985458094,Kahrman Ltd,sent,,note: standard (non-Business) WA account
+12/12/2026,09:52,447474712595,HubSmart Properties,sent,,
+12/12/2026,09:53,447380884002,Hudson & Brown Residential,sent,,
+12/12/2026,09:54,447885499063,Sussex Letting Centre,sent,,
+12/12/2026,09:55,447735046589,My Estate Luton Limited,sent,,
+12/12/2026,09:57,447496437154,Custom Property Management Ltd,sent,,
+12/12/2026,09:58,447883387360,ALH Property Solutions Ltd,sent,,
+12/12/2026,09:58,447883387360,ALH Property Solutions Ltd,auto_reply,"Hi, thanks for messaging ALH Property Solutions! ... we'll get back to you shortly. Achlan / out of office, will reply next working day",none; signed 'Achlan'
+12/12/2026,09:59,447943881076,Elevate Estate Management,sent,,
+12/12/2026,10:01,447512126879,Pisoria,sent,,
+12/12/2026,10:02,447596347072,Newgen Estates Ltd,sent,,
+12/12/2026,10:03,447912884044,The Good Landlord Co,sent,,
+12/12/2026,10:04,447391581306,EZ Property Services Ltd,sent,,
+12/12/2026,10:06,447391581306,EZ Property Services Ltd,auto_reply,Thank you for your message. Our office is now closed for the day...,none
+12/12/2026,10:06,447377541781,Global Quality Estates Ltd,sent,,
+12/12/2026,10:07,447377541781,Global Quality Estates Ltd,auto_reply,"Thank you for your message. We're unavailable right now, but will respond...",none
+12/12/2026,10:07,447399396746,MoveZone Property,sent,,
+12/12/2026,10:09,447792338103,Bigmove Sales & Lettings Ltd,sent,,
+12/12/2026,10:10,447466516968,Seymont Ltd,sent,,
+12/12/2026,10:12,447822013640,Mi Homes,sent,,
+12/12/2026,10:19,447539431454,ASK Lettings Ltd,sent,,
+12/12/2026,10:20,447577567756,Saks London,sent,,
+12/12/2026,10:22,447956474746,DMN Property Solutions,sent,,
+12/12/2026,10:23,447309885999,Amarant,sent,,
+12/12/2026,10:24,447415082111,Riviera Residential,sent,,
+12/12/2026,10:26,447958045489,Find-Me Property Management,sent,,
+12/12/2026,10:27,447740015365,Legacy PSL,sent,,
+12/12/2026,10:29,447376727026,M&M Properties,sent,,WA name: M&M Estate & Letting Agents
+12/12/2026,10:29,447376727026,M&M Properties,auto_reply,Thank you for contacting M&M Estate & Letting Agents! We are looking forward to helping you however we can!,none
+12/12/2026,10:30,447771234111,MK Lettings,sent,,
+12/12/2026,10:31,447889455284,EmJen Estate Agents,sent,,
+12/12/2026,10:33,447828432361,PinDrop Property,sent,,
+12/12/2026,10:34,447879308117,Cator Street Property Services,sent,,
+12/12/2026,10:34,447879308117,Cator Street Property Services,auto_reply,Thank you for contacting Cator Street Property Services. Our team has received your message and will respond as soon as we're able.,none
+12/12/2026,10:36,447904544731,Newington Estates,sent,,
+12/12/2026,10:37,447366287440,LuAr Nest,sent,,
+12/12/2026,10:38,447366287440,LuAr Nest,auto_reply,"Thank you for your message. We're unavailable right now, but will respond...",none
+12/12/2026,10:38,447742466903,YRT Residential,sent,,
+12/12/2026,10:40,447725781053,Stadium Residential,sent,,
+12/12/2026,10:41,447725781053,Stadium Residential,auto_reply,Thank you for contacting Stadium Residential! Please let us know how...,none
+12/12/2026,10:41,447930181682,PropertyPoint UK,sent,,
+12/12/2026,10:42,447551453200,Roja’s Property Ltd,sent,,
+12/12/2026,10:42,447707112742,Lucia Turok Estate Agent (CENTURY 21 London Central),needs_ray,,"NOT sent: named individual agent/franchise, may be sole trader (PECR) - Ray to confirm it's a business number"
+12/12/2026,10:44,447723118303,David English Ltd,sent,,
+12/12/2026,10:45,447723118303,David English Ltd,auto_reply,Thank you for contacting David English Ltd. Please note that this chat ...,none (text cut off)
+12/12/2026,10:45,447975506321,The RTM Company,needs_ray,,"UNCONFIRMED: Enter pressed 10:45, then WhatsApp Web logged out (QR login page). Check on phone whether it was delivered before resending"

@@ -1,0 +1,124 @@
+"""Company facts (MEMORY section 2-3), the exact signature, and the phrase checker.
+
+Only facts listed here may appear in outbound messages. Never add anything that isn't in docs/MEMORY.md.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+SIGNATURE = """Ray
+Manager, ConstFix Ltd
+Call or WhatsApp 020 3290 8568
+Email sales@constfix.co.uk
+Web constfix.co.uk
+SafeContractor and CHAS accredited | Fully insured | 24/7 emergency call-out
+ConstFix Ltd, registered in England and Wales, company no. 12550743.
+Registered office: 71-75 Shelton Street, London WC2H 9JQ."""
+
+OPT_OUT_LINE = "If you'd rather not hear from us, just reply 'no thanks' and we won't contact you again."
+SIGN_OFF = "Kind regards,"
+AREA_WORDING = "London and the towns within about an hour of it"
+
+# Facts the writer may use (paraphrase allowed, meaning must not change).
+FACTS = {
+    "what_we_do": "London repairs and maintenance for managing agents, block managers, housing associations, "
+                  "landlords and letting agents, insurers and loss adjusters, and trade partners. Mainly blocks of flats.",
+    "area": AREA_WORDING,
+    "services": "plumbing, electrics, carpentry, drainage and gutters; leak detection, escape-of-water make-safe and "
+                "reinstatement; damp and mould; roofs; fire doors (FD30, FD30S, FD60, FD60S: closers, seals, strips, "
+                "fire stopping); doors, locks, glazing, access control; voids, refurbishment, kitchens, bathrooms, "
+                "decorating, flooring, tiling, plastering; masonry, brickwork, repointing, concrete, paving, cladding; "
+                "scaffolding and cherry picker access; waste removal",
+    "team": "a lead team backed by 30+ tradespeople",
+    "accreditations": "SafeContractor and CHAS accredited",
+    "insurance": "GBP5m public liability, GBP10m employers' liability",
+    "pricing": "call-out GBP120 + VAT to attend, investigate, find the problem and prepare a quote; same price every day "
+               "including evenings, weekends and bank holidays; every job quoted before work starts",
+    "warranty": "12 months on every job",
+    "emergencies": "24/7 emergency call-out (never promise an arrival or response time)",
+    "white_label": "we can attend under a partner's brand",
+    "reviews": "Trustpilot 'Excellent', 4.8 from 43 reviews",
+    "waste": "registered waste carrier",
+}
+
+MAY_NAME_CLIENTS = ["Urang", "Crabtree", "IPM", "Rendall & Rittner", "HML Group", "Fexco Property Services", "Encore"]
+
+# Things that must never appear in an outbound message. (pattern, reason)
+FORBIDDEN: list[tuple[str, str]] = [
+    (r"\bM25\b", "say 'London and the towns within about an hour of it', never M25"),
+    (r"home\s+counties", "never 'Home Counties'"),
+    (r"\bFD\s?90\b|\bFD\s?120\b", "fire doors only FD30/FD30S/FD60/FD60S"),
+    (r"\bFIRAS\b", "never claim FIRAS"),
+    (r"\bQ-?\s?Mark\b", "never claim Q-Mark"),
+    (r"\bBlue\s?Sky\b", "never claim BlueSky"),
+    (r"\bBM\s?TRADA\b", "never claim BM TRADA"),
+    (r"Awaab", "never claim Awaab's Law compliance"),
+    (r"certified\s+inspections?", "never claim 'certified inspections'"),
+    (r"\bcommission\b|\breferral fee\b|\bkick-?back\b", "commission is Ray-only"),
+    (r"\bdiscount\w*\b|\b\d+\s?%\s?off\b", "discounts are Ray-only"),
+    (r"\bhourly rate\b|\bday rate\b|\bper hour\b|\bprice list\b", "no rates or price lists"),
+    (r"\bwithin\s+\d+\s*(?:min(?:ute)?s?|hours?|hrs?)\b", "never promise arrival/response times"),
+    (r"\b\d+\s*(?:-|to)\s*\d+\s*(?:min(?:ute)?s?|hours?)\s+(?:response|arrival)", "never promise response times"),
+    (r"\b(?:on site|there|with you|arrive|attend)\s+(?:in|within)\s+(?:an?\s+)?(?:hour|\d+)", "never promise arrival times"),
+    (r"\bsame[- ]day\b|\bguaranteed?\s+(?:arrival|response|attendance)\b", "never promise timings"),
+    (r"\bresponse\s+time\b", "never mention response times"),
+    (r"info@constfix\.co\.uk", "never use info@ for outreach"),
+    (r"020\s?8144\s?8113|02081448113", "never use the website emergency number for outreach"),
+    (r"^\s*(re|fwd?)\s*:", "no fake Re:/Fwd: subjects"),
+    (r"!", "no exclamation marks"),
+    (r"<[a-z]+[^>]*>", "plain text only, no HTML"),
+    (r"https?://|www\.(?!constfix)", "no links in first emails"),
+    (r"\bFirstPort\b|\bFoxtons\b|\bSavills\b", "never name other firms as clients"),
+]
+
+# Any GBP amount other than the GBP120 call-out is Ray-only.
+_PRICE = re.compile(r"(?:£|GBP\s?)\s?(\d[\d,]*(?:\.\d\d)?)", re.I)
+
+
+@dataclass
+class CheckResult:
+    ok: bool
+    problems: list[str]
+
+
+def check_text(body: str, subject: str = "", *, first_email: bool = True, require_signature: bool = True,
+               require_opt_out: bool = True, max_words: int | None = 120) -> CheckResult:
+    """Phrase checker. Returns every problem found; ok only if there are none."""
+    problems: list[str] = []
+    for text, where in ((subject or "", "subject"), (body, "body")):
+        # the signature itself is fixed and allowed (it contains constfix.co.uk etc.)
+        scan = text.replace(SIGNATURE, "") if where == "body" else text
+        for pat, reason in FORBIDDEN:
+            if pat.startswith("https?") and not first_email:
+                continue
+            if pat == r"^\s*(re|fwd?)\s*:" and where != "subject":
+                continue
+            if re.search(pat, scan, flags=re.I | re.M):
+                problems.append(f"{where}: {reason}")
+        for m in _PRICE.finditer(scan):
+            amount = m.group(1).replace(",", "")
+            if amount not in ("120", "120.00"):
+                problems.append(f"{where}: price {m.group(0)} is Ray-only (only the GBP120 + VAT call-out is allowed)")
+        if re.search(r"(?:£|GBP\s?)\s?120(?!\s*\+\s*VAT)", scan, flags=re.I):
+            problems.append(f"{where}: always write the call-out as £120 + VAT")
+    # names of clients: only the may-name list may be claimed as clients
+    for m in re.finditer(r"(?:work(?:ed|ing)? (?:with|for)|clients? (?:include|such as))\s+([A-Z][\w&' ]{2,40})", body):
+        named = m.group(1).strip()
+        if not any(named.startswith(c) for c in MAY_NAME_CLIENTS):
+            problems.append(f"body: '{named}' is not on the may-name client list")
+    if require_signature and not body.rstrip().endswith(SIGNATURE):
+        problems.append("body: must end with the exact signature")
+    if require_opt_out and OPT_OUT_LINE not in body:
+        problems.append("body: missing the opt-out line")
+    if max_words is not None:
+        main = body.split(SIGN_OFF)[0]
+        words = len(main.split())
+        if words > max_words:
+            problems.append(f"body: {words} words before the sign-off (max {max_words})")
+    return CheckResult(ok=not problems, problems=problems)
+
+
+def check_form_message(body: str) -> CheckResult:
+    """Form messages: same rules, signature optional (forms have their own name/email/phone fields)."""
+    return check_text(body, require_signature=False, max_words=150)
