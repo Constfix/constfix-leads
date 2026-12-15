@@ -1,0 +1,17 @@
+diff --git a/leadbot/forms/submit.py b/leadbot/forms/submit.py
+index 4c46d36..fbfe2a0 100644
+--- a/leadbot/forms/submit.py
++++ b/leadbot/forms/submit.py
+@@ -665,10 +665,11 @@ def rotation_due(ctx, limit: int) -> list:
+         "           AND h.source!='forms_used:worked_not_sent'),'')) AS last_touch "
+         " FROM firms f WHERE f.status IN ('verified','contacted') AND f.form_url IS NOT NULL AND f.is_corporate=1 "
+         "   AND (? OR NOT COALESCE(json_extract(f.form_notes, '$.tickbox'), 0)) "
++        "   AND NOT EXISTS (SELECT 1 FROM kv d WHERE d.key='rot_defer:'||f.id AND d.value > ?) "   # spread (hygiene)
+         "   AND NOT EXISTS (SELECT 1 FROM kv t WHERE t.key=?||f.id AND t.value > ? AND NOT (t.value < ? AND "
+         "       EXISTS (SELECT 1 FROM kv r WHERE r.key='form_retry:'||f.id AND r.value='1')))) "
+         "WHERE last_touch != '' AND last_touch <= ? ORDER BY last_touch, id LIMIT ?",
+-        (_tick_ok(ctx), key, cutoff, today.isoformat(), cutoff, limit * 3))
++        (_tick_ok(ctx), today.isoformat(), key, cutoff, today.isoformat(), cutoff, limit * 3))
+     gap = int(ctx.limits.get("contact_rules", "min_days_between_messages", default=30))
+     out = []
+     for r in rows:
