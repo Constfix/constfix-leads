@@ -105,7 +105,7 @@ sample (a council page found by web search), used the same Gravity Forms note as
 |---|---|---|
 | Consent **checkbox** | 2 (+1 outside the 27: lmssheridans.com) | "I agree to Atlas using my details to respond to this enquiry" · "I consent to having this website store my submitted information so they can…" (Gravity Forms GDPR field, marked required) · "I consent to LMS Sheridan's Ltd contacting me via email or telephone…" |
 | **Notice only** (no checkbox) | 6 | "By submitting this form, you agree that we may contact you about…" · "By submitting this form, you agree to our Privacy Policy and Terms & Conditions." · "By submitting this form, you agree to be contacted regarding your enquiry" · "By submitting this form you agree to our privacy policy." · "Please read our privacy notice for information on how we use your details." (×2, same agency platform) |
-| reCAPTCHA notice ("This site is protected by reCAPTCHA and the Google Privacy Policy…") | 3 | Invisible reCAPTCHA badge text. These three forms were still **Sent** on 8–10 Dec, so the notice alone doesn't mean a blocking CAPTCHA, though the form may still refuse automated sends. Agent 2's CAPTCHA rule decides |
+| reCAPTCHA notice ("This site is protected by reCAPTCHA and the Google Privacy Policy…") | 3 | The text that goes with invisible reCAPTCHA (v3 / badge). Listed in §5: Sent on 8–10 Dec, but **skipped from now on** (Ray's no-CAPTCHA rule) |
 
 Consent checkboxes that only allow a **reply to this enquiry** (or storing the details for that) can be ticked
 honestly. **Marketing / newsletter opt-ins: leave unticked.**
@@ -148,3 +148,24 @@ honestly. **Marketing / newsletter opt-ins: leave unticked.**
 | propsis.com | as locusestates.com; plus a Gravity Forms form: Name* (First/Last), Email*, Phone / Mobile*, Comment or Message*, GDPR Agreement* |
 | blackhorseestates.co.uk | Type (property-type select), Personal Info (unlabelled), Your Message, contact-method checkboxes (telephone/email/SMS, ≥1) |
 | oakblock.uk | First Name, Last Name, Email, Message |
+
+## 5. Forms with the invisible-reCAPTCHA notice that were Sent on 8–10 Dec (skipped from now on: intended)
+
+**Ray's rule is no CAPTCHA forms.** The checker and the forms lane treat reCAPTCHA v3 / invisible reCAPTCHA as a
+CAPTCHA, so these firms are **skipped from now on**. That is intended, not a bug to fix. They show that some
+reCAPTCHA-v3 forms did go through by hand on 8–10 Dec. A wider CAPTCHA rule therefore loses a few real form leads,
+but it keeps Ray's rule.
+
+| Firm (forms_used.csv) | Site | Status, date | How the notice appears (page text, 15 Dec) | Form |
+|---|---|---|---|---|
+| Este Management (block) | estemanagement.co.uk | Sent, 9 Dec | One line under the form: "This site is protected by reCAPTCHA and the Google Privacy Policy and Terms of Service apply." No checkbox or challenge in the page text: the badge-only (v3 / invisible) style | Name*, Email*, Send |
+| Amanah Asset Management (block) | amanahassets.co.uk | Sent, 9 Dec | The same notice line under the form | Name, Email*, Attach Files ("Attachments (0)"), Send / Cancel |
+| VX Block Management | vxblockmanagement.co.uk | Sent, 8 Dec | The same notice line under the form (and a separate cookie banner, Decline / Accept) | Name, Email*, Site Address (if relevant), Attach Files ("Attachments (0)"), Send |
+
+- Amanah and VX share the same widget layout ("Attach Files", "Attachments (0)", "Send"). It looks like one hosted
+  website-builder form; that is an inference from the page text. Este has the same notice and "Send" button
+  without the attachment control.
+- **msestates.co.uk** (MS Estates, Sent 8 Dec) now shows a **visible CAPTCHA image** on its contact page. It is
+  skipped either way.
+- How to recognise them in HTML is agent 2's checker: `www.google.com/recaptcha/api.js?render=<sitekey>`,
+  `grecaptcha.execute`, the `.grecaptcha-badge` element, or this notice text.
