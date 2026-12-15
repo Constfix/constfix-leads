@@ -1,4 +1,4 @@
-"""Why didn't the form go, and what can we honestly fix? (agent 2, 16 Dec: live 'form unchanged' / 'validation')
+"""Why didn't the form go, and what can we honestly fix? (agent 2, 15 Dec: live 'form unchanged' / 'validation')
 
 - the right Send button: the one next to our message box (multi-button and ASP.NET forms hold a search box, a
   newsletter box...), a button outside the <form> (form="id"), or a type=button / link with a JS handler
@@ -294,7 +294,7 @@ def with_empty(why: str, page, form: dict) -> str:
 
 
 def fill_empty(page, form: dict, st: dict) -> list[str]:
-    """Ray (16 Dec): the site wants a box we left empty (an 'All fields are required' validator, a box that wasn't
+    """Ray (15 Dec): the site wants a box we left empty (an 'All fields are required' validator, a box that wasn't
     marked required) -> answer it from our data like a required one (office address, 1, next working day, a line
     about us). Never bank / tax / ID / password boxes, never email / phone boxes (ours are already in), never
     a box we already answered. -> the labels answered."""
@@ -306,7 +306,7 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
         if b.get("i") is None or b["i"] in done:
             continue
         key = f"{b['label']} {b.get('name') or ''}".lower()
-        if A.forbidden(key) or b.get("type") in ("email", "tel", "password", "url"):
+        if A.forbidden(key) or A.is_captcha_box(key) or b.get("type") in ("email", "tel", "password", "url"):
             continue
         role = _role({"type": b.get("type") or "text", "label": b["label"], "name": b.get("name") or "", "id": "",
                       "ph": "", "ac": ""})

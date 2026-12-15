@@ -140,7 +140,7 @@ def test_dropdown_picks_contractor_over_landlord_tenant_valuation(live, site, br
 
 
 def test_required_dropdown_with_only_odd_options_still_gets_an_answer(live, site, browser):
-    """'I am a: Report a repair / Make a complaint' (Ray 16 Dec: answer it, don't skip): the repairs one is the
+    """'I am a: Report a repair / Make a complaint' (Ray 15 Dec: answer it, don't skip): the repairs one is the
     closest to what we do."""
     add_firm(live, site, "dropdowns_unfit.html")
     assert _run(live, browser)["sent"] == 1

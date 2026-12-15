@@ -1,4 +1,4 @@
-"""Live 'form unchanged' / 'validation' failures (16 Dec): Wix-style greyed-out Send buttons, a JS 'Send' button
+"""Live 'form unchanged' / 'validation' failures (15 Dec): Wix-style greyed-out Send buttons, a JS 'Send' button
 outside the form, page-wide ASP.NET forms with a search button first, phone-format and privacy checks done by the
 site's script, required selects hidden behind styled dropdowns, a CAPTCHA that refuses the send, and honest reasons
 for what can't be fixed."""
@@ -81,7 +81,7 @@ def test_page_wide_aspnet_form_presses_send_not_the_search_button(live, site, br
 
 
 def test_validator_wanting_a_postal_address_gets_our_office_on_the_retry(live, site, browser):
-    """'All fields are required' (ASP.NET validators, the box isn't marked required): Ray 16 Dec - answer it."""
+    """'All fields are required' (ASP.NET validators, the box isn't marked required): Ray 15 Dec - answer it."""
     fid = add_firm(live, site, "fixes.html?p=aspnet_validators", key="fx_addr")
     Handler.posts.clear()
     assert _run(live, browser)["sent"] == 1

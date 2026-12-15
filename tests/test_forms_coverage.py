@@ -77,7 +77,7 @@ MSG = {"tag": "textarea", "type": "textarea", "label": "Message", "req": True}
     ("Number of properties", "1", "count"), ("Anything else we should know?", "Repairs and maintenance contractor - London",
                                              "other")])
 def test_required_questions_get_our_answers(label, value, auto):
-    """Ray (16 Dec 17:34): a required question is answered from our data, never a reason to skip the form."""
+    """Ray (15 Dec 17:34): a required question is answered from our data, never a reason to skip the form."""
     notes, plan = _cls([MSG, {"label": label, "req": True}])
     assert notes["usable"] and not notes["blockers"], notes
     st = next(st for st in plan if st.get("label") == label)
@@ -118,7 +118,7 @@ def test_full_name_box_gets_both_names_plain_name_stays_ray():
 
 
 def test_who_are_you_with_only_client_options_picks_the_property_side(live, site, browser):
-    """Landlord / Tenant / Buyer / Seller: Landlord is the closest to a property-maintenance business (Ray 16 Dec)."""
+    """Landlord / Tenant / Buyer / Seller: Landlord is the closest to a property-maintenance business (Ray 15 Dec)."""
     add_firm(live, site, "who_unfit.html")
     assert _run(live, browser)["sent"] == 1
     assert dict(Handler.posts)["/submit"]["who"] == "landlord"
@@ -202,6 +202,6 @@ def test_run_reports_blockers_by_field_type(fctx, site, browser):
         add_firm(fctx, site, p)
     submit_due_forms(fctx, 10, browser=browser)
     run = json.loads(fctx.db.one("SELECT data FROM events WHERE type='forms_run' ORDER BY id DESC")["data"])
-    # address / postcode / 'who are you' are answered now (Ray 16 Dec); a privacy tick still waits for Ray
+    # address / postcode / 'who are you' are answered now (Ray 15 Dec); a privacy tick still waits for Ray
     assert run["blocked_by"] == {"privacy_tick": 1}
     assert run["dry_run"] == 3

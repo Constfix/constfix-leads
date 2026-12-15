@@ -1,6 +1,6 @@
 # Contact form fields on block-manager and letting-agent sites (15 Dec 2026, agent 6)
 
-> **Current rule (Ray, 16 Dec 17:34), which replaces the "skip the form" advice further down.**
+> **Current rule (Ray, 15 Dec 17:34), which replaces the "skip the form" advice further down.**
 > *"asks for property address then put our office address; a required question we can't answer > answer what u
 > think using our data; who are you > doesn't mean u need to put contractor, put anything… we just want their
 > attention to see our message; all these type of questions… make it relatable to us and answer, don't ignore them"*
@@ -26,7 +26,9 @@
 > **Still never filled:** honeypots, marketing / newsletter boxes, CAPTCHAs, and bank, tax, ID or password boxes:
 > sort code, account number, IBAN, card, UTR, VAT number, NI number, passport, driving licence, date of birth,
 > password. A form that **requires** one of these is skipped with that reason. A required file upload, a privacy tick
-> Ray hasn't allowed, and a phone box whose pattern our number can't match are also still skipped.
+> Ray hasn't allowed, and a phone box whose pattern our number can't match are also still skipped. A CAPTCHA or
+> anti-spam *question* box ("What is 3 + 4?", "Type the characters shown", a CF7 quiz) is never answered by the bot,
+> not even with "a line about us": it stays empty for the CAPTCHA rules (`answers.is_captcha_box`).
 >
 > Every send logs what was answered for us in the `form_sent` event: `auto_answered: [{label, as}]`, where `as` is
 > the kind of answer (e.g. "our office address"), never the long value. `python -m leadbot.forms.proof_audit`

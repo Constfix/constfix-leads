@@ -301,7 +301,7 @@ def _skip_captcha(ctx, firm, notes: dict, signals: list[str], mid: int | None, w
 
 
 def _auto_answered(plan: list[dict], state: dict | None = None) -> list[dict]:
-    """Required questions answered from our own data (Ray 16 Dec): box label -> what kind of answer (short; never
+    """Required questions answered from our own data (Ray 15 Dec): box label -> what kind of answer (short; never
     the long values). Includes boxes answered after the site asked for them (state['auto'], unblock.fill_empty)."""
     out = [{"label": (st.get("label") or "")[:40], "as": A.describe(st["auto"])} for st in plan if st.get("auto")]
     return (out + list((state or {}).get("auto") or []))[:10]

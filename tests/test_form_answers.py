@@ -1,4 +1,4 @@
-"""Ray (16 Dec 17:34): 'asks for property address then put our office address; a required question we can't answer
+"""Ray (15 Dec 17:34): 'asks for property address then put our office address; a required question we can't answer
 > answer what u think using our data; who are you > put anything... make it relatable to us and answer, don't ignore'.
 Required questions are answered from ConstFix's data; bank / tax / ID / password boxes never are."""
 import json
@@ -89,3 +89,13 @@ def test_text_answers():
                         ("House number", "house_number"), ("County", "county"), ("Number of flats", "count"),
                         ("Move-in date", "date"), ("Your budget", "budget")):
         assert A.text_kind(label.lower()) == kind, label
+
+
+@pytest.mark.parametrize("label,captcha", [
+    ("What is 3 + 4? *", True), ("quiz", True), ("Are you human?", True), ("Please enter the characters shown", True),
+    ("Verification code", True), ("Security question: 2 plus 5", True), ("Anti-spam: what colour is grass?", True),
+    ("Type the letters above", True), ("Property address *", False), ("Your budget", False),
+    ("Number of units", False), ("How did you hear about us?", False), ("Message", False), ("Company", False)])
+def test_captcha_question_boxes_are_never_answered(label, captcha):
+    """A CAPTCHA / anti-spam question is never filled by the bot (not even with 'a line about us')."""
+    assert A.is_captcha_box(label.lower()) is captcha

@@ -1,4 +1,4 @@
-"""Answers for the questions contact forms ask, from ConstFix's own data (Ray, 16 Dec 17:34):
+"""Answers for the questions contact forms ask, from ConstFix's own data (Ray, 15 Dec 17:34):
 
     "asks for property address then put our office address; a required question we can't answer > answer what u
      think using our data; who are you > doesn't mean u need to put contractor, put anything... we just want their
@@ -57,6 +57,21 @@ FORBIDDEN = [
     ("id_number", r"national\s+insurance|\bni\s*(?:no|number)\b|passport|driving\s+licen[cs]e|licen[cs]e\s+number|"
                   r"date\s+of\s+birth|\bdob\b|birth\s*day|\bage\b|\bid\s*(?:no|number)\b|identity\s+(?:document|number)"),
 ]
+
+# A CAPTCHA / anti-spam question box (maths sum, 'type the characters', CF7 quiz...): never answered by the bot - it
+# stays empty for the CAPTCHA rules (the forms lane skips CAPTCHA forms; Ray answers them himself in the helper).
+CAPTCHA_BOX = re.compile(
+    r"captcha|security\s+(?:question|code|check)|anti[\s-]?spam|spam\s+(?:check|protection|question)|"
+    r"are\s+you\s+(?:a\s+)?human|not\s+a\s+robot|\brobot\b|\bverif(?:y|ication)\b|\bquiz\b|"
+    r"what\s+is\s+\d+\s*(?:[-+x×*/]|plus|minus|times)\s*\d+|\d+\s*(?:[-+x×*/]|plus|minus|times)\s*\d+\s*(?:=|\?)|"
+    r"\bsum\s+of\b|\bsolve\b|\bmaths?\b|arithmetic|enter\s+the\s+(?:code|characters|letters|text|word)|"
+    r"characters?\s+(?:shown|above|below|in\s+the\s+(?:image|picture))|type\s+the\s+(?:code|characters|letters|word)",
+    re.I)
+
+
+def is_captcha_box(key: str) -> bool:
+    return bool(CAPTCHA_BOX.search(key or ""))
+
 
 # Text boxes we answer (checked in order: postcode before address, line 2 before street...)
 TEXT_KINDS = [

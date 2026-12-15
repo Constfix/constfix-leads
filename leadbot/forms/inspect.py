@@ -61,7 +61,7 @@ def tick_kind(text: str) -> str:
     return "other"
 
 
-# Boxes we never fill are in answers.FORBIDDEN (bank / tax / ID / password). Since Ray's 16 Dec rule, addresses,
+# Boxes we never fill are in answers.FORBIDDEN (bank / tax / ID / password). Since Ray's 15 Dec rule, addresses,
 # budgets, dates and counts are answered from our own data (answers.py), not skipped.
 # Other questions we can answer honestly (kind -> what goes in a text box when it is required)
 KINDS = [  # (kind, pattern)
@@ -99,7 +99,7 @@ OWN_MAILINGS = re.compile(r"\bwe\s+(?:will\s+)?(?:never|not|won't|do\s+not|don't
 RESIDENT = re.compile(
     r"report\s+(?:a|an)\s+(?:repair|fault|problem|issue|defect|maintenance)|repairs?\s+request|maintenance\s+request|"
     r"request\s+a\s+repair|repairs?\s+reporting|tenant\s+(?:portal|login|repair)|resident\s+(?:portal|login|repair)|fixflo", re.I)
-# a REQUIRED box like these means a residents' repair form (a property address alone does not: Ray, 16 Dec - our office
+# a REQUIRED box like these means a residents' repair form (a property address alone does not: Ray, 15 Dec - our office
 # address goes there)
 RESIDENT_FIELD = re.compile(r"\b(?:flat|apartment)\s*(?:no\.?|number|#)|tenancy|your\s+landlord|tenant\s+(?:name|ref)",
                             re.I)
@@ -380,7 +380,7 @@ def phone_value(identity: dict, f: dict) -> str | None:
 def classify(info: dict, form: dict, identity: dict, today=None) -> tuple[dict, list[dict]]:
     """-> (notes, fill plan). The plan lists what to type/select/tick; executing it is submit.py's job.
     Only visible fields are planned (a multi-step form is classified again at each step).
-    Ray (16 Dec 17:34): a REQUIRED question is answered from our own data, never a reason to skip (answers.py):
+    Ray (15 Dec 17:34): a REQUIRED question is answered from our own data, never a reason to skip (answers.py):
     address -> our office, 'who are you' -> Other / Supplier / ... (else the closest property-side option), how did
     you hear -> online search, budget -> not sure / lowest, dates -> next working day, counts -> 1, anything else ->
     a short line about us. Plan steps answered that way carry 'auto' (logged in the form_sent event).
@@ -459,7 +459,7 @@ def classify(info: dict, form: dict, identity: dict, today=None) -> tuple[dict, 
                     if choice is None and kind == "best_time":
                         real = _real_options(f["options"])
                         choice = real[0]["v"] if real else None
-            elif A.text_kind(key) in CHOICE_KINDS:     # budget / how many / when / where: Ray's answers (16 Dec)
+            elif A.text_kind(key) in CHOICE_KINDS:     # budget / how many / when / where: Ray's answers (15 Dec)
                 role = A.text_kind(key)
                 if f["req"]:
                     choice, auto = required_choice(f["options"], key, None)
@@ -481,10 +481,11 @@ def classify(info: dict, form: dict, identity: dict, today=None) -> tuple[dict, 
             role = _role(f)
             ours = role in ("email", "phone", "website")
             forb = None if ours else A.forbidden(key)
-            tk = None if ours or forb else A.text_kind(key)
+            capq = not ours and not forb and A.is_captcha_box(key)      # a CAPTCHA question: never answered by us
+            tk = None if ours or forb or capq else A.text_kind(key)
             if tk and tk not in ADDRESS_KINDS and _kind(key):
                 tk = None                              # 'Best time to call', 'How did you hear': the KINDS answers
-            if f["tag"] == "textarea" and not forb:
+            if f["tag"] == "textarea" and not forb and not capq:
                 if tk and not MESSAGE_LABEL.search(key):
                     role = tk                          # e.g. a 'Property address' text area
                 else:
@@ -494,7 +495,11 @@ def classify(info: dict, form: dict, identity: dict, today=None) -> tuple[dict, 
             if f["req"] and RESIDENT_FIELD.search(key):
                 resident_field = True
             address_like = tk in ADDRESS_KINDS
-            if role == "email":
+            if capq:
+                role = "captcha_question"
+                if f["req"]:
+                    block(label, "unknown_text")       # left for the CAPTCHA rules (skip / Ray's helper), never made up
+            elif role == "email":
                 plan.append({**step, "act": "fill", "role": "email", "maxlen": f["maxlen"]})   # incl. 'confirm email'
             elif role == "phone":
                 v = phone_value(identity, f)
@@ -549,6 +554,10 @@ def classify(info: dict, form: dict, identity: dict, today=None) -> tuple[dict, 
             if forb:
                 if f["req"]:
                     block(label, forb)
+            elif A.is_captcha_box(key):                # e.g. <input type=number> 'What is 3 + 4?'
+                role = "captcha_question"
+                if f["req"]:
+                    block(label, "unknown_text")
             elif f["req"] and t in ("date", "datetime-local", "month", "week", "time", "number"):
                 tk = A.text_kind(key) or ("count" if t == "number" else "time" if t == "time" else "date")
                 v = A.text_value(tk, f, today)
