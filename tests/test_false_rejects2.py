@@ -87,7 +87,9 @@ def test_register_number_on_site_fresh_bulk_no_api(ctx, web):
     web["calls"].clear()
     st, f = run(ctx, web, fid, None)
     assert st == "verified" and f["company_no"] == "08123456" and f["company_type"] == "ltd"
-    assert ch_calls(web) == []                                       # bulk snapshot 10 days old: no API call
+    # bulk snapshot 10 days old: the corporate proof makes no API call; the still-alive check (agent 6, 16 Dec) reads
+    # the company profile once (overdue accounts / strike-off / dormant are not in the register snapshot)
+    assert ch_calls(web) == ["https://api.company-information.service.gov.uk/company/08123456"]
     ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='verified' AND firm_id=? ORDER BY id DESC", (fid,)))
     assert ev["corporate_evidence"]["proof"] == "company number on the site"
 

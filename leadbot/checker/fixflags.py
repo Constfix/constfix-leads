@@ -23,4 +23,6 @@ ON = {
     # 16 Dec (agent 6)
     "segment_record": True,   # site shows no target type: an official record can (block companies care of the firm,
                               # SIC 68320 in the register, TPI / FIA member, TPO member with a management name)
+    "activity": True,         # still alive (Ray 16 Dec 02:18): Companies House overdue / strike-off / dormant,
+                              # placeholder or stale sites with no other sign of life, non-English sites
 }

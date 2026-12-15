@@ -131,6 +131,11 @@ def _check(ctx, firm, ev: dict) -> dict:
         if rules.suppressed_phone(db, p):
             raise Reject("phone number on do-not-contact / already-messaged list")
     text = site.scan        # space between elements: 'LettingsRTM' / 'SE1 7PBTel' don't hide words (agent 12)
+    from . import activity
+    if activity.enabled():          # Ray 16 Dec: a site that isn't in English isn't a London lead for us (before any AI)
+        lang = activity.language(site)
+        if lang:
+            raise Reject(lang)
 
     # ---- fit: group-owned / chain, segment, competitor, area
     g = rules.group_or_chain(text)
@@ -181,6 +186,14 @@ def _check(ctx, firm, ev: dict) -> dict:
     if hit:
         raise Reject(f"registered name matches suppressed '{hit}'")
 
+    # ---- still alive? (Ray 16 Dec 02:18: no dead or forgotten companies; checker/activity.py)
+    act = activity.verdict(ctx, firm, site, corp.get("company_no"))
+    if act.drop:
+        ev["activity"] = act.as_ev()
+        raise Reject(act.reason)
+    if act.signs or act.reason or act.newest_year:
+        ev["activity"] = act.as_ev()
+
     # ---- the personal fact
     use_llm = True
     if db.kv_get(f"fact_nollm:{firm['id']}") == "1":     # re-run of a recent 'no fact' reject: the AI found none
@@ -228,7 +241,7 @@ def _check(ctx, firm, ev: dict) -> dict:
         "segment": segment, "firm_type": firm_type, "area": firm["area"] or place or (best_pc or "").split(" ")[0] or None,
         "postcode": firm["postcode"] or best_pc, "company_no": corp["company_no"], "company_type": corp["company_type"],
         "company_status": corp["company_status"], "is_corporate": 1,
-        "score": round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence * ftv.factor, 3),
+        "score": round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence * ftv.factor * act.factor, 3),
         "angle": seg_cfg.get("angle"), "fact_text": fact[0], "fact_quote": fact[1], "fact_url": fact[2],
         "fact_fallback": 1 if fact_fb else 0,
         "form_url": form_url, "form_notes": json.dumps(notes) if form_url else None, "channel": channel,
