@@ -21,9 +21,9 @@ RMC = "98000"
 SIC = {
     "core": {"68320": "property management (SIC 68320)", "68310": "estate / letting agent (SIC 68310)",
              "81100": "facilities management (SIC 81100)"},
-    "finders": {"71200": "testing / inspection (SIC 71200)",          # uncertain: EICR, asbestos, but also labs
-                "74902": "surveyor (SIC 74902)",                       # uncertain: quantity surveying
-                "74909": "professional services (SIC 74909)"},         # uncertain: catch-all (FRA, EPC assessors)
+    # finders: SIC 71200 / 74902 / 74909 gave electricians, digital agencies etc. in the 15 Dec live test, so finders
+    # now come from Brave keyword searches (fire risk assessor, EICR testing ...) instead of Companies House.
+    "finders": {},
     "event_driven": {"66210": "loss adjuster (SIC 66210)"},           # risk and damage evaluation
 }
 OUTER_LONDON = ["London", "Croydon", "Bromley", "Harrow", "Enfield", "Barnet", "Ilford", "Romford", "Sutton",

@@ -105,7 +105,8 @@ def find_website(ctx, store: Store, name: str, town: str | None) -> str | None:
         if site_blocked(domain):
             continue
         label = main_label(domain).replace("-", "")
-        title_toks = set(name_tokens(res.get("title") or ""))
-        if distinct[0] in label or all(t in title_toks for t in distinct):
+        # The firm's own site must carry its distinctive name in the domain itself. (A title match alone lets in
+        # company-data sites like tracxn/northdata/dnb that show the name in their page title.)
+        if distinct[0] in label or (len(distinct) > 1 and all(t[:5] in label for t in distinct[:2])):
             return homepage(url)
     return None

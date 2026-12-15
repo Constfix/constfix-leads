@@ -1,7 +1,7 @@
 # TUNABLE SETTINGS. The brain may change these (within config/limits.yaml).
 # The live copy is kept in the database (table `tunables`); this file is only the starting point.
 # Raise `version` to push a new starting point to the live bot (replaces the brain's copy).
-version: 2
+version: 3
 
 segments:
   core:
@@ -9,19 +9,19 @@ segments:
     angle: approved_contractor
     types: [block managers, RMC/RTM managing agents, letting agents that manage property, property management firms, TMOs, housing co-ops, almshouses, community land trusts]
   finders:
-    weight: 0.6
+    weight: 0.4
     angle: two_way_referrals
     types: [fire risk assessors, EICR testing firms, EPC assessors, damp and leak detection firms, drainage CCTV firms, asbestos surveyors, building surveyors, Section 20 project managers]
   sellers:
-    weight: 0.3
+    weight: 0.0      # off at start (live test found showrooms); the brain can't raise a zero weight on its own
     angle: white_label_install_support
     types: [kitchen suppliers and installers, bathroom suppliers and installers, flooring suppliers, door suppliers and installers]
   operators:
-    weight: 0.5
+    weight: 0.3
     angle: approved_contractor
     types: [serviced accommodation operators, PBSA operators, HMO managers, care homes, independent schools]
   event_driven:
-    weight: 0.5
+    weight: 0.3
     angle: reinstatement
     types: [loss adjusters, insurance repair networks, insurance brokers, restoration firms, probate solicitors, conveyancing firms, house clearance firms]
 

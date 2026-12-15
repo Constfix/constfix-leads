@@ -26,7 +26,7 @@ def test_keyword_bank_seed_pick_stats_variants_retire(ctx):
     for src in ("brave", "places"):
         assert db.one("SELECT 1 FROM keywords WHERE query='managing agent SE1' AND source=?", (src,))
     assert not db.one("SELECT 1 FROM keywords WHERE query='housing co-operative SE1'")
-    assert db.scalar("SELECT weight FROM keywords WHERE query='kitchen installer Croydon' AND source='brave'") == 0.3
+    assert db.scalar("SELECT weight FROM keywords WHERE query='kitchen installer Croydon' AND source='brave'") == 0.0   # sellers off at start
     assert db.scalar("SELECT COUNT(*) FROM keywords WHERE segment='portals' AND source='places'") == 0
 
     picked = keywords.pick(ctx, "places", 10)

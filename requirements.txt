@@ -3,3 +3,4 @@ pyyaml>=6.0
 beautifulsoup4>=4.12
 dnspython>=2.6
 playwright>=1.48
+lxml>=5.0

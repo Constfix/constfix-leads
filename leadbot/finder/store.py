@@ -24,6 +24,11 @@ BLOCKED_SITES = {
     "medium", "quora", "foursquare", "uk-companies", "companiesintheuk", "doorstepdirectory", "yably",
     "yelu", "brownbook", "misterwhat", "near-me", "nearme", "lettingagenttoday", "propertyindustryeye",
     "estateagenttoday", "rics", "stotles", "constfix",
+    # company-data / B2B lead sites (live test 15 Dec)
+    "tracxn", "northdata", "dnb", "crunchbase", "zoominfo", "rocketreach", "apollo", "lusha", "signalhire",
+    "kompass", "globaldatabase", "pomanda", "ukbizdb", "bizstats", "companiesofuk", "companieslondon",
+    "find-and-update", "checkcompany", "companysearchesmadesimple", "cybo", "infobel", "opengovuk", "ukcompanies",
+    "duedil", "creditsafe", "experian", "fame", "lead411", "zaubacorp", "cbinsights", "owler", "craft",
     # shared hosting: one registrable domain for many unrelated sites, so it can't be a dedupe key
     "wixsite", "business", "squarespace", "godaddysites", "weebly", "blogspot",
 }
