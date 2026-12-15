@@ -223,7 +223,8 @@ def _check(ctx, firm, ev: dict) -> dict:
         "segment": segment, "firm_type": firm_type, "area": firm["area"] or place or (best_pc or "").split(" ")[0] or None,
         "postcode": firm["postcode"] or best_pc, "company_no": corp["company_no"], "company_type": corp["company_type"],
         "company_status": corp["company_status"], "is_corporate": 1,
-        "score": round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence * ftv.factor, 3),
+        "score": round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence * ftv.factor
+                       * rules.block_manager_factor(ctx, segment, firm_type, firm["firm_type"], site.strong, ev), 3),
         "angle": seg_cfg.get("angle"), "fact_text": fact[0], "fact_quote": fact[1], "fact_url": fact[2],
         "fact_fallback": 1 if fact_fb else 0,
         "form_url": form_url, "form_notes": json.dumps(notes) if form_url else None, "channel": channel,

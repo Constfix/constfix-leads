@@ -13,6 +13,8 @@ version: 9
 segments:
   core:
     weight: 1.0
+    block_manager_boost: 1.4       # IMP1 16 Dec (Ray: "block managers give the most jobs"): verified block / estate
+                                   # managers score x1.4, so the forms lane reaches them first
     angle: approved_contractor
     types: [independent block and estate managers, RMC/RTM managing agents, letting agents with a management department, property management firms, small housing associations, almshouse charities, housing co-ops, TMOs, community land trusts]
   finders:

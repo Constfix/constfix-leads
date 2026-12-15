@@ -128,7 +128,7 @@ def test_verifies_block_manager(ctx, web):
                               "Islington and Haringey")
     # form first (Ray, 15 Dec): a usable contact form without a CAPTCHA wins over email
     assert f["fact_url"] == "https://acmeblocks.co.uk/" and f["channel"] == "form" and f["angle"] == "approved_contractor"
-    assert f["score"] == 1.0 and f["postcode"] == "E8 1AA"
+    assert f["score"] == 1.4 and f["postcode"] == "E8 1AA"      # IMP1: block managers x1.4 (Ray 16 Dec)
     assert f["form_url"] == "https://acmeblocks.co.uk/contact-us"
     notes = json.loads(f["form_notes"])
     assert notes["inspected"] is False and notes["form_kind"] == "general" and notes["captcha"] is False
