@@ -30,7 +30,7 @@ from .caps import record_bounce, record_complaint
 from .common import (COLD_KINDS, FREEMAIL, STATUS_RE, all_mailboxes, alert_once, build_email, bump, find_folder,
                      imap_close, imap_fetch, imap_open, imap_search, is_spam_block, now_uk, smtp_send,
                      today, utc_str)
-from .writer import clean_first, greeting, write_message
+from .writer import APOLOGY, clean_first, greeting, write_message
 
 LEAD_CATS = ("interested", "job", "price", "certs", "call", "keep_on_file", "question", "other")
 COMPLAINT_RE = re.compile(r"\bspam\b|\btout(?:ing)?\b|\breport(?:ed|ing)? (?:you|this|it)\b|data protection|"
@@ -94,32 +94,85 @@ BOUNCE_SUBJ = re.compile(r"undeliver|delivery status notification|delivery (?:ha
 GENERIC_WORDS = {"info", "admin", "office", "team", "the", "sales", "enquiries", "accounts", "reception", "property",
                  "estates", "management", "lettings", "housing", "customer", "support", "mail", "hello", "contact"}
 MON = "jan feb mar apr may jun jul aug sep oct nov dec".split()
-TEMPLATES = {   # MEMORY 6.4: A price, B certificates/contractor list, C keep on file, D job request, E call
+# Reply drafts (MEMORY 6.4, the lead-handling guide). Ray reads every draft and sends it with "Send draft" (text only:
+# no attachments), so documents go as the public contractor pack link and nothing says "attached". House style: same
+# thread, "Hi [first name]," or "Hello," (added by _make_draft), 3-6 short paragraphs, no fluff, no exclamation marks,
+# "Kind regards," + the exact signature. Facts only from MEMORY; the only price is the £120 + VAT call-out (A, D).
+# Every template nudges towards the approved contractor list.
+CONTRACTOR_PACK = "https://constfix.co.uk/wp-content/uploads/2026/12/ConstFix-contractor-pack.zip"   # MEMORY 6.1
+SUPPLIER_FORM = ("If you have a contractor application or supplier form, send it over and I'll complete it so we can "
+                 "be added to your approved contractor list.")
+TEMPLATES = {
+    # A: price / price list question
     "A": ["Thanks for getting back to me.",
-          "We don't work to set rates, as every job is different. Our call-out is £120 + VAT, which covers attending, "
-          "investigating, finding the problem and preparing a quote, and every job is quoted before work starts.",
+          "We don't work to set rates, as every job is different. Our call-out is £120 + VAT, which covers "
+          "attending, investigating, finding the problem and preparing a quote. It's the same price every day, "
+          "including evenings, weekends and bank holidays, and every job is quoted before work starts.",
           "If you have a job in mind, send me the address and a short description, with photos if you have them, and "
-          "I'll come back to you."],
+          "I'll come back to you.",
+          SUPPLIER_FORM],
+    # B: certificates / contractor list
     "B": ["Thanks for your reply.",
           "ConstFix Ltd is SafeContractor and CHAS accredited and fully insured. You can check our accreditations on "
           "the SSIP Portal by searching for Constfix.",
-          "I'll send over our capability statement, insurance certificate and accreditation certificates. If you have "
-          "a contractor application or supplier form, please send it across too."],
+          f"Our contractor pack is here: {CONTRACTOR_PACK}\nIf your system needs them as separate files, I can also "
+          "send our capability statement, insurance certificate and accreditation certificates.",
+          SUPPLIER_FORM],
+    # C: "we'll keep you on file" -> offer to be back-up, find the person who appoints contractors
     "C": ["Thanks for letting me know, and for keeping our details on file.",
-          "If your usual contractors are ever busy or can't attend, we'd be glad to be your back-up. We cover London "
-          "and the towns within about an hour of it, with a 24/7 emergency call-out, and every job is quoted before "
-          "work starts."],
+          "Could you add us as a back-up contractor for when your usual contractors are busy or can't attend? We cover "
+          "London and the towns within about an hour of it, with a 24/7 emergency call-out, and every job is quoted "
+          "before work starts.",
+          "Who is the best person to send our details to, and is there a supplier form we should fill in?",
+          f"Our contractor pack is here if it's useful: {CONTRACTOR_PACK}"],
+    # D: job request -> ask address, flat, problem, photos, access, PO (Ray is told straight away by the alert)
     "D": ["Thanks for sending this over.",
           "So we can look into it, could you send me:\n- the property address and flat number\n- a short description "
           "of the problem\n- photos or a short video, if you have them\n- access details (who to contact, keys or "
           "concierge)\n- your purchase order number, if you use one",
           "Once I have these I'll come back to you with next steps. Our call-out is £120 + VAT, which covers "
-          "attending, finding the problem and preparing a quote, and every job is quoted before work starts."],
+          "attending, finding the problem and preparing a quote, and every job is quoted before work starts.",
+          "If you'd like us set up as an approved contractor at the same time, send over your supplier form and I'll "
+          "complete it."],
+    # E: call / meeting -> ask for an invite
     "E": ["Thanks for your reply, I'd be glad to talk.",
-          "Could you send me a calendar invite for a time that suits you? My number is below if a call is easier."],
-    "G": ["Thanks for your reply.", "I'll come back to you on this shortly."],
+          "Could you send me a calendar invite for a time that suits you? My number is below if a call is easier.",
+          f"If it helps before we speak, our contractor pack is here: {CONTRACTOR_PACK}"],
+    # F: "don't contact us" -> one apology (sent by _send_pending_apologies via writer.APOLOGY; never a draft)
+    "F": [APOLOGY],
+    # G: anything else -> Ray answers; the draft holds the thread and keeps the approved-list ask
+    "G": ["Thanks for your reply.",
+          "I'll look into this and come back to you shortly.",
+          SUPPLIER_FORM],
+    # H: they approved us -> make the first job and invoice go smoothly
+    "H": ["Thank you for adding ConstFix Ltd to your approved contractor list.",
+          "So jobs and invoices go smoothly, could you let me know:\n- how you'll send jobs to us (email, phone or a "
+          "portal)\n- who we should send quotes and invoices to\n- whether you need a purchase order or job number "
+          "on every invoice",
+          "For anything urgent we have a 24/7 emergency call-out, and every job is quoted before work starts."],
+    # I: interested -> the next step to the approved list, and who appoints contractors
+    "I": ["Thanks for getting back to me.",
+          "What's the best way for us to be added to your approved contractor list? " + SUPPLIER_FORM.split(", ")[0] +
+          ", send it over and I'll complete it.",
+          f"ConstFix Ltd is SafeContractor and CHAS accredited and fully insured, and our contractor pack is here: "
+          f"{CONTRACTOR_PACK}",
+          "Could you also let me know who looks after contractor appointments, and how you usually send out jobs?"],
 }
-TEMPLATE_FOR = {"price": "A", "certs": "B", "interested": "B", "keep_on_file": "C", "job": "D", "call": "E"}
+TEMPLATE_FOR = {"price": "A", "certs": "B", "interested": "I", "keep_on_file": "C", "job": "D", "call": "E",
+                "approved": "H", "question": "G", "other": "G"}
+_ASKS_DOCS = re.compile(r"insurance|certificate|\bcerts?\b|accreditation|\bchas\b|safe\s?contractor|"
+                        r"capability|\bpqq\b|supplier form|contractor (?:form|application)|documents?|paperwork", re.I)
+
+
+def pick_template(cat: str, text: str = "") -> str:
+    """Draft template for a real reply. The category decides; an 'interested'/'question'/'other' reply that asks
+    for documents or a supplier form gets B (pack link + 'I'll complete your form')."""
+    tpl = TEMPLATE_FOR.get(cat, "G")
+    if tpl in ("I", "G") and _ASKS_DOCS.search(text or ""):
+        return "B"
+    return tpl
+
+
 LABEL = {"job": "JOB REQUEST", "interested": "Interested", "price": "Price question", "certs": "Certificates asked",
          "call": "Call/meeting asked", "keep_on_file": "Keep on file", "question": "Question", "other": "Reply",
          "approved": "✅ APPROVED US (crossed off cold outreach)"}
@@ -651,7 +704,7 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
         on_reply(ctx, rid, clean)
     except Exception as e:          # never block reply handling
         ctx.db.log_event("warm_on_reply_error", firm_id, data={"error": type(e).__name__})
-    tpl = TEMPLATE_FOR.get(cat, "G")
+    tpl = pick_template(cat, clean)
     draft = _make_draft(ctx, firm_id, from_addr, subject, rfc_id, refs, first, tpl) if firm_id else None
     if draft:
         out["drafts"] += 1

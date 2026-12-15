@@ -246,3 +246,15 @@ def test_stotles_emails_read_only(tctx):
     row = tctx.db.one("SELECT * FROM ray_queue WHERE kind='tender'")
     assert row["url"] == "https://app.stotles.com/records/1" and row["title"].startswith("Stotles: Responsive")
     assert tenders.read_stotles(tctx, imap_factory=FakeIMAP) == 0
+
+
+def test_voids_disrepair_damp_and_mould_are_watched():
+    for title in ("Void property works framework", "Housing disrepair works", "Damp and mould remediation",
+                  "Damp & mould surveys and works", "Condensation and mould treatment", "Empty property repairs"):
+        assert tenders.WORK.search(title) and tenders.STRONG.search(title), title
+    base = load("cf_page1.json")["releases"][0]
+    rel = {**base, "tender": {**base["tender"], "title": "Damp & mould surveys and works to council homes",
+                              "description": "Damp & mould works.", "classification": {"id": "45000000"},
+                              "additionalClassifications": [], "documents": []}}
+    info = tenders.judge(rel, "2026-12-15")
+    assert info and "Work: damp & mould" in info["detail"]

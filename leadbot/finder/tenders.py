@@ -33,12 +33,16 @@ MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 DAYS = "Mon Tue Wed Thu Fri Sat Sun".split()
 _sleep = time.sleep
 
-WORK = re.compile(r"(?i)\b(repairs?|maintenance|voids?( works| propert\w+)?|planned works|minor works|handyman|"
-                  r"property services|building works|refurbishment|reinstatement|disrepair|damp( and|/|&) ?mould|"
+# 'void property works', 'disrepair' and 'damp and mould' are core ConstFix work (agent 10, 15 Dec).
+VOIDS = r"voids?( property)?( works?| refurb\w*| repairs?| propert\w+| standard)?|empty (homes?|propert\w+)"
+DISREPAIR = r"(housing )?disrepair( works?| claims?| cases?)?"
+DAMP = r"damp\s*(and|/|&|,)?\s*mould|mould (remediation|treatment|works?)|condensation (and|&) mould|damp proofing"
+WORK = re.compile(r"(?i)\b(repairs?|maintenance|" + VOIDS + r"|planned works|minor works|handyman|"
+                  r"property services|building works|refurbishment|reinstatement|" + DISREPAIR + r"|" + DAMP + r"|"
                   r"decent homes|fire doors?|making good|redecorat\w+|joinery|plumbing|roof(ing)? repairs?|"
-                  r"empty homes?|term (service|contract)|multi[- ]trades?|general builders?)\b")
-STRONG = re.compile(r"(?i)\b(responsive|reactive) (repairs?|maintenance)|\bvoids?\b|empty homes?|disrepair|"
-                    r"damp( and|/|&) ?mould|minor works|handyman|multi[- ]trades?")
+                  r"term (service|contract)|multi[- ]trades?|general builders?)\b")
+STRONG = re.compile(r"(?i)\b((responsive|reactive) (repairs?|maintenance)|" + VOIDS + r"|" + DISREPAIR + r"|" + DAMP
+                    + r"|minor works|handyman|multi[- ]trades?)\b")
 BUILDING = re.compile(r"(?i)\b(hous\w*|homes?|dwellings?|propert\w*|buildings?|estates?|flats?|blocks?|premises|"
                       r"voids?|schools?|academ\w+|offices?|tenanted|leasehold\w*|council|depots?|libraries|"
                       r"community (centres?|buildings?)|surgery|surgeries|health ?cent\w+)\b")

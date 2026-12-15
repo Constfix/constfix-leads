@@ -59,6 +59,46 @@ def _guess(ctx, name: str, company_no: str | None, postcode: str | None) -> str 
 
 
 GUESS = _guess              # tests swap this for a fake
+
+
+def _proof_guess(ctx, name: str, proof: str) -> str | None:
+    """Fallback when guess.guess_website wants a company number / postcode the directory doesn't show (two-surname
+    names like 'Harris Balcombe LLP'). Tries guess.candidates() (harrisbalcombe.co.uk, .com, harris-balcombe.co.uk
+    ...); a homepage counts only if it names the firm in full, as words, with the domain text removed, AND matches
+    `proof` (the trade's own words, e.g. 'loss assessor'). Parked / for-sale pages never count. Fetched through
+    PoliteFetcher (robots.txt, honest user agent, per-host delay, cache); at most 3 domains that resolve."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from . import guess
+    from .store import homepage
+    clean = " ".join(re.sub(r"[^a-z0-9 ]", " ", guess.LEGAL.sub(" ", name).lower().replace("&", " and ")).split())
+    if len(clean.replace(" ", "")) < 6:
+        return None
+    cands = [d for d in guess.candidates(name) if not site_blocked(d)]
+    hosts = [h for d in cands for h in (d, "www." + d)]
+    if not hosts:
+        return None
+    with ThreadPoolExecutor(max_workers=min(10, len(hosts))) as pool:
+        ok = dict(zip(hosts, pool.map(guess.resolves, hosts)))
+    for d in [d for d in cands if ok.get(d) or ok.get("www." + d)][:3]:
+        host = d if ok.get(d) else "www." + d
+        page = ctx.fetcher.get(f"https://{host}/")
+        if not page.ok:
+            page = ctx.fetcher.get(f"http://{host}/")
+        if not page.ok or site_blocked(norm_domain(page.final_url) or ""):
+            continue
+        text = page_text(page.text).lower()
+        for dom in {d, host, norm_domain(page.final_url) or d}:
+            text = text.replace(dom, " ")
+        if guess.PARKED.search(text[:3000]):
+            continue
+        words = " " + " ".join(re.sub(r"[^a-z0-9 ]", " ", text.replace("&", " and ")).split()) + " "
+        if f" {clean} " in words and re.search(proof, text):
+            return homepage(page.final_url)
+    return None
+
+
+PROOF_GUESS = _proof_guess  # tests swap this for a fake
 SEEN_DAYS = 60              # a profile fetched in the last 60 days is not fetched again
 
 WEBSITE_TEXT = r"(?i)\bwebsite\b|visit (our |their )?site|\bwww\.|^https?://"
@@ -92,9 +132,10 @@ DIRECTORIES = [
     # ~39k profiles is far too many to fetch, so "slug_areas" keeps only slugs naming a London borough/district or
     # a town within ~1 hour (e.g. open-house-kingston-upon-thames, london-block-management-ltd), then the profile
     # must show lettings / leasehold (block) management and a postcode in our areas. Company number goes to
-    # store.add (dedupe + the checker's corporate check). LIVE CHECK: dircheck --profile tpo on one profile URL
-    # (h1 = name? website link found? "main" holds the details?), then enable.
-    {"name": "tpo", "enabled": False, "render": False, "segment": "core", "firm_type": "agent (TPO member)",
+    # store.add (dedupe + the checker's corporate check). LIVE CHECKED 15 Dec (step 23): dircheck --profile tpo on
+    # springbok-properties-ltd gave Springbok Properties Ltd / http://www.springbokproperties.co.uk / M32 0RS /
+    # 09045757 / dropped: profile_keep (sales only), exactly as expected -> enabled.
+    {"name": "tpo", "enabled": True, "render": False, "segment": "core", "firm_type": "agent (TPO member)",
      "areas": None, "sitemap": True,
      "start_urls": ["https://www.tpos.co.uk/businesses-sitemap.xml" if n == 1 else
                     f"https://www.tpos.co.uk/businesses-sitemap{n}.xml" for n in range(39, 0, -1)],
@@ -145,30 +186,41 @@ DIRECTORIES = [
      "profile_keep": r"(?i)\blondon\b|south east|eastern region", "profile_postcode": True},
     # Fire Industry Association: 1,428 members, mostly alarm/extinguisher firms; "Fire Risk Assessment" specialism
     # (88) and region "London & South East" (460). LIVE CHECKED 15 Dec (step 22): page 200, "Show more" ->
-    # /memberDirectory/loadMore/?q=&regions=&businessCategories=&servicesProvided=&page=N. The filter IDs are
-    # <select> option values that neither dircheck --links nor WebFetch can show (run dircheck --options on
-    # /membership/member-directory.html to read them). Until then: all ~145 loadMore pages unfiltered, and the card
-    # text does the filtering. A fragment (seen 15 Dec) is 10 cards, each a <h3> name then Regions, Services,
+    # /memberDirectory/loadMore/?q=&regions=&businessCategories=&servicesProvided=&page=N. The region / category
+    # IDs are not in the static HTML (step 23: dircheck --options printed no <select>; filled by JavaScript), and
+    # label values (regions=London+%26+South+East, businessCategories=Fire+Risk+Assessment) return an empty
+    # fragment. But the keyword q works (15 Dec): q=risk+assessment returns SP205 risk assessors (page 1: Fire
+    # Assessment Services UK, Fire Safety Assessments, ... Anstey Horne; page 6 still 10 SP205 cards; page 12
+    # empty; page 0 = page 1). So pages 1-15 replace the 145 unfiltered ones; the region stays a card-text filter.
+    # A fragment (seen 15 Dec) is 10 cards, each a <h3> name then Regions, Services,
     # Accreditations (e.g. "BAFE SP205-Life Safety Risk Assessment"), address with postcode, phone, "Email us"
     # (mailto) and sometimes "Visit Website". No stable class names were visible, so cards are found by heading.
     # Kept: region London & South East / South East / East of England / UK Wide, AND a risk-assessment sign
-    # (SP205, "risk assess", consultancy); postcode must be in our areas when shown.
+    # (SP205, "risk", consultancy); postcode must be in our areas when shown. In-house teams of universities,
+    # councils, NHS bodies etc. hold SP205 too (e.g. UCL): skipped by name.
     {"name": "fia", "enabled": True, "render": False, "segment": "finders",
      "firm_type": "fire risk assessment company (FIA member)", "areas": None,
-     "start_urls": [f"https://www.fia.uk.com/memberDirectory/loadMore/?q=&regions=&businessCategories="
-                    f"&servicesProvided=&page={n}" for n in range(1, 146)],
+     "start_urls": [f"https://www.fia.uk.com/memberDirectory/loadMore/?q=risk+assessment&regions="
+                    f"&businessCategories=&servicesProvided=&page={n}" for n in range(1, 16)],
      "card_heading": "h3", "profile": r"^$", "scope": None, "next": r"(?!)",
-     "card_keep": [r"(?i)london|south east|east of england|uk wide", r"(?i)SP205|risk assess|consultan"],
+     "card_keep": [r"(?i)london|south east|east of england|uk wide", r"(?i)SP205|\brisk\b|consultan"],
+     "name_skip": r"(?i)universit|college|council|\bnhs\b|hospital|police|fire (and|&) rescue|borough",
      "our_areas": True},
     # Institute of Public Loss Assessors (lossassessors.org). LIVE CHECKED 15 Dec (step 22): /member-directory/ 200,
     # profile links /members/<slug>/?utm_source=directory (the utm parameter is stripped). Profiles (seen 15 Dec:
     # Morgan Clark, Harris Balcombe LLP) show NO firm website, phone or address, only the IPLA helpline; the only
     # external links are Feefo reviews and the web designer's footer links (ignored: none is labelled as a website).
     # So the website comes from the free name -> domain guess (homepage must name the firm), else nothing is stored.
+    # Step 23: Harris Balcombe LLP -> "guess found none". guess.candidates() does try harrisbalcombe.co.uk / .com
+    # (LLP is stripped), but guess.needs_proof() treats a two-word name without agent words as too plain, so
+    # names_firm() wants the company number or postcode on the homepage, and IPLA profiles show neither. Fallback
+    # ("guess_proof"): the homepage must name the firm in full as words (domain text removed) AND use loss-assessor
+    # wording. Both together are specific enough for surname firms.
     {"name": "ipla", "enabled": True, "render": False, "segment": "event_driven",
      "firm_type": "public loss assessor (IPLA member)", "areas": None,
      "start_urls": ["https://lossassessors.org/member-directory/"],
-     "profile": r"^/members?/[\w-]+/?$", "scope": None, "guess_website": True},
+     "profile": r"^/members?/[\w-]+/?$", "scope": None, "guess_website": True,
+     "guess_proof": r"(?i)loss assess|public loss|claims? assess|policy ?holders?|\bIPLA\b|lossassessors\.org"},
     # ATaC (asbestos testing & consultancy, ~70 member firms): static county pages
     # /asbestos-industry-directory/asbestos-testing-consultancy-specialist-<county>; entries show name, address,
     # email; website only via some 'More about us' pages. Small; LIVE CHECK the London/Kent/Surrey pages.
@@ -526,10 +578,22 @@ def _discover(ctx, store: Store, max_new: int, pages: _Pages) -> list[int]:
     return ids
 
 
-def _cards_of(cfg: dict, page) -> list[dict]:
+def cards_of(cfg: dict, page) -> list[dict]:
     if cfg.get("card_heading"):
         return heading_cards(page.text, page.final_url, cfg["card_heading"])
     return card_details(page.text, page.final_url, cfg["cards"], cfg.get("card_name"), cfg.get("card_address"))
+
+
+def card_verdict(cfg: dict, c: dict, host: str) -> tuple[str | None, str | None]:
+    """(website, why not) for one card under this config's filters; why is None when the card is kept."""
+    if not name_ok(cfg, c["name"]):
+        return None, "name filter"
+    if not rx_ok(cfg.get("card_keep"), c.get("text")):
+        return None, "card_keep filter"
+    if cfg.get("our_areas") and in_our_areas(c["postcode"]) is False:
+        return None, "postcode outside our areas"
+    site = own_website(c["links"], host)
+    return (site, None) if site else (None, "no website link")
 
 
 def _seen_key(cfg: dict, url: str) -> str:
@@ -560,6 +624,8 @@ def profile_details(ctx, cfg: dict, html: str, final_url: str, host: str, listed
         out["why"] = "postcode outside our areas"
     elif not out["website"] and cfg.get("guess_website") and name:
         out["website"] = GUESS(ctx, name, out["company_no"], out["postcode"])
+        if not out["website"] and cfg.get("guess_proof"):
+            out["website"] = PROOF_GUESS(ctx, name, cfg["guess_proof"])
         if not out["website"]:
             out["why"] = "no website on profile; guess found none"
     elif not out["website"]:
@@ -608,15 +674,11 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
         links, _ = parse(page.text, page.final_url, cfg.get("scope"))
         host = urlparse(page.final_url).netloc
         if cfg.get("cards") or cfg.get("card_heading"):
-            for c in _cards_of(cfg, page):
+            for c in cards_of(cfg, page):
                 if len(ids) >= max_new:
                     return ids, False, False
-                if not name_ok(cfg, c["name"]) or not rx_ok(cfg.get("card_keep"), c.get("text")):
-                    continue
-                if cfg.get("our_areas") and in_our_areas(c["postcode"]) is False:
-                    continue
-                site = own_website(c["links"], host)
-                if not site:
+                site, why = card_verdict(cfg, c, host)
+                if why:
                     continue
                 fid = store.add(name=c["name"], website=site, source=src, keyword=url, segment=cfg.get("segment"),
                                 firm_type=cfg.get("firm_type"), area=area, postcode=c["postcode"])
