@@ -778,6 +778,13 @@ def weekly_report(ctx, days: int = 7) -> str:
         lines.append(win_report(ctx, compact=True))
     except Exception:                    # the weekly report always goes out
         pass
+    try:                                 # IMP2d: Ray's quotes -> win rate (only once he logs quotes)
+        from .quotes import summary_line as quotes_line
+        ql = quotes_line(db, days)
+        if ql:
+            lines.append(ql)
+    except Exception:
+        pass
     try:                                 # agent 10's tenders digest (top few; the report stays phone-sized)
         from .finder.tenders import weekly_digest
         lines += weekly_digest(ctx).splitlines()[:7]

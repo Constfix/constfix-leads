@@ -72,6 +72,8 @@ contact_rules:
 forms:                             # Ray (15 Dec 17:35): "our new form target… 500… needs to hit 500 within 24 hours"
   rotation_set: both                # IMP2 (16 Dec): 'pro' = 2-week repeats in Ray's professional style
                                    # (writer.ROTATION_PRO_VARIANTS) - OFF until Ray approves the wording
+  subject_set: single              # IMP2c (16 Dec): 'ab' = test the Subject box between writer.FORM_SUBJECTS (needs Ray's OK on
+                                   # the wording + forms.submit typing the message's subject: USES_MESSAGE_SUBJECT)
   message_set: pro                 # Ray (16 Dec 02:02): his chosen professional first messages (writer.FORM_PRO_VARIANTS);
                                    # 'angles' = the older per-angle versions
   start_per_day: 500

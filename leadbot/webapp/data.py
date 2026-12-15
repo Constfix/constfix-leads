@@ -562,7 +562,20 @@ def lead_quality(c, limits, now: datetime, dry_run: bool) -> dict:
         out["inactive_today"] = {"n": n, "top": [{"reason": k, "n": v} for k, v in why.most_common(4)]}
     except Exception:
         out["inactive_today"] = {"n": 0, "top": []}
+    out["best"] = best_leads(c)
     return out
+
+
+def best_leads(c, n: int = 15) -> list[dict]:
+    """IMP2d (Ray 16 Dec: 'it's about the lead, not the category'): verified leads not yet contacted, strongest job
+    potential first, each with its reasons (checker/potential.py)."""
+    if "potential" not in _cols(c, "firms"):
+        return []
+    rows = c.execute("SELECT name, domain, firm_type, segment, potential, potential_why FROM firms "
+                     "WHERE status='verified' AND potential IS NOT NULL ORDER BY potential DESC, id DESC LIMIT ?",
+                     (int(n),)).fetchall()
+    return [{"name": r["name"], "domain": r["domain"] or "", "type": r["firm_type"] or r["segment"] or "",
+             "potential": round(float(r["potential"]), 2), "why": r["potential_why"] or ""} for r in rows]
 
 
 # ------------------------------------------------------------------ health
@@ -635,7 +648,7 @@ def messages(c, limits, now: datetime, dry_run: bool) -> dict:
              "two_way_referrals": "Referrals (fire, surveyors, H&S)", "reinstatement": "Claims (loss adjusters)",
              "white_label_install_support": "Back-up (installers)"}
     form_live = str(_lim(limits, "forms", "message_set", default="pro") or "pro") == "pro"
-    rot_live = str(_lim(limits, "forms", "rotation_set", default="old") or "old") == "pro"
+    rot_live = str(_lim(limits, "forms", "rotation_set", default="old") or "old") in ("pro", "both")
 
     def row_of(ch: str, v: str) -> dict:
         x = st[ch].get(v, {"sent": 0, "replied": 0, "positive": 0, "stops": 0})
@@ -667,6 +680,23 @@ def messages(c, limits, now: datetime, dry_run: bool) -> dict:
         else:
             older += [r for r in (row_of("form", v) for v in labels) if r["sent"]]
     out = list(live)
+    try:                                        # IMP2c: the form Subject-box test, once it's on or has data
+        from ..outreach_mail.writer import FORM_SUBJECTS, subject_stats
+        sst = subject_stats(q, dry_run)
+        texts = list(FORM_SUBJECTS.values())
+        sub_on = str(_lim(limits, "forms", "subject_set", default="single") or "single") == "ab"
+        if sub_on or sum(1 for t in texts if sst.get(t, {}).get("sent")) > 1:
+            rows = []
+            for t in texts:
+                x = sst.get(t, {"sent": 0, "replied": 0, "positive": 0, "stops": 0, "acks": 0})
+                rows.append({"variant": t, "name": f"Subject: {t}", "sent": x["sent"], "acks": x.get("acks", 0),
+                             "ack_rate": _pct(x.get("acks", 0), x["sent"]), "replied": x["replied"],
+                             "positive": x["positive"], "stops": x["stops"], "reply_rate": _pct(x["replied"], x["sent"]),
+                             "positive_rate": _pct(x["positive"], x["sent"]),
+                             "too_early": x["sent"] < MIN_SENDS_PER_FORM_VARIANT, "favoured": False})
+            out.append({"group": "Forms · subject line test", "channel": "form", "live": sub_on, "variants": rows})
+    except (sqlite3.Error, ImportError):
+        pass
     if older:
         older.sort(key=lambda r: -r["sent"])
         out.append({"group": "Forms · older wording (before 16 Dec)", "channel": "form", "folded": True,
@@ -809,6 +839,8 @@ def find_firms(c, limits, now: datetime, dry_run: bool, q: str, data_dir: Path |
                     "source": _source(f["source"]), "reject_reason": f["reject_reason"] or "",
                     "form_url": f["form_url"] if (f["form_url"] or "").startswith(("https://", "http://")) else "",
                     "captcha": captcha, "form_flags": flags, "fact": f["fact_text"] or "",
+                    "potential": f["potential"] if "potential" in f.keys() else None,
+                    "potential_why": (f["potential_why"] or "") if "potential_why" in f.keys() else "",
                     "next_rotation": next_rot, "suppressed": sup, "messages": msgs, "history": hist,
                     "replies": reps, "queue": queue})
     return out
