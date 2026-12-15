@@ -6,7 +6,15 @@ for the "next page" link text, and how to spot the firm's own website on a profi
 PoliteFetcher.get (robots.txt, honest user agent, per-host delay, cache). A directory that blocks us is skipped
 for 30 days: no stealth, no proxies. Config can be overridden without code via tunables key 'directories'.
 
+Directories that only show results after JavaScript runs use "render": True: pages are opened in headless
+Chromium (render.Renderer: same robots.txt check and per-host delay, honest user agent, never solves a CAPTCHA).
+"cards": a CSS selector for result cards that already show each firm's name and website link (no profile pages);
+"card_name": selector for the name inside a card; "wait_for": selector to wait for after loading.
+
 ALL CONFIGS BELOW NEED A LIVE CHECK: URLs and link patterns are best guesses written without network access.
+Every built-in config is "enabled": False until it has been checked live; turn one on with enable(ctx, name)
+(copies the built-in list into tunables 'directories' with that one enabled), and give tunables
+sources.directories a weight above 0.
 """
 from __future__ import annotations
 
@@ -15,41 +23,55 @@ from datetime import timedelta
 from html.parser import HTMLParser
 from urllib.parse import quote_plus, urljoin, urlparse
 
+from bs4 import BeautifulSoup
+
 from ..db import norm_domain
 from . import keywords
 from .store import Store, site_blocked
+
+
+def _renderer(ctx):
+    from .render import Renderer
+    return Renderer(ctx)
+
+
+RENDERER = _renderer        # tests swap this for a fake
 
 WEBSITE_TEXT = r"(?i)\bwebsite\b|visit (our |their )?site|\bwww\.|^https?://"
 NEXT_TEXT = r"(?i)^\s*(next|next page|›|»|>)\s*$"
 
 DIRECTORIES = [
-    {   # The Property Ombudsman member search. needs live check
-        "name": "tpo", "segment": "core", "firm_type": "agent (TPO member)", "areas": "boroughs+towns",
-        "start_urls": ["https://www.tpos.co.uk/find-a-member?location={area}"],
-        "profile": r"/(find-a-)?member/[\w-]+/?\d*", "scope": None,
-    },
-    {   # Property Redress Scheme member search. needs live check
-        "name": "prs", "segment": "core", "firm_type": "agent (PRS member)", "areas": "boroughs+towns",
-        "start_urls": ["https://www.theprs.co.uk/members/search?location={area}"],
-        "profile": r"/members?/(details|view)?/?[\w-]+", "scope": None,
-    },
-    {   # The Property Institute (formerly ARMA) find a member: block managers. needs live check
-        "name": "tpi", "segment": "core", "firm_type": "block manager (TPI/ARMA member)", "areas": "boroughs",
-        "start_urls": ["https://www.tpi.org.uk/find-a-member/?location={area}"],
-        "profile": r"/find-a-member/[\w-]+/?$", "scope": None,
-    },
-    {   # Propertymark find an expert (ARLA/NAEA members). needs live check
-        "name": "propertymark", "segment": "core", "firm_type": "letting agent (Propertymark member)",
-        "areas": "boroughs+towns",
-        "start_urls": ["https://www.propertymark.co.uk/find-an-expert.html?location={area}&type=lettings"],
-        "profile": r"/find-an-expert/[\w-]+", "scope": None,
-    },
-    {   # 020.co.uk London business directory, property management category. needs live check
-        "name": "020", "segment": "core", "firm_type": "property management (020.co.uk)", "areas": None,
-        "start_urls": ["https://www.020.co.uk/property-management/", "https://www.020.co.uk/block-management/",
-                       "https://www.020.co.uk/managing-agents/"],
-        "profile": r"/(company|business|listing)/[\w-]+", "scope": None,
-    },
+    # Checked 15 Dec: TPO / PRS / 020.co.uk searches not reachable, so these stay off.
+    {"name": "tpo", "enabled": False, "segment": "core", "firm_type": "agent (TPO member)", "areas": "boroughs+towns",
+     "start_urls": ["https://www.tpos.co.uk/find-a-member?location={area}"],
+     "profile": r"/(find-a-)?member/[\w-]+/?\d*", "scope": None},
+    {"name": "prs", "enabled": False, "segment": "core", "firm_type": "agent (PRS member)", "areas": "boroughs+towns",
+     "start_urls": ["https://www.theprs.co.uk/members/search?location={area}"],
+     "profile": r"/members?/(details|view)?/?[\w-]+", "scope": None},
+    {"name": "020", "enabled": False, "segment": "core", "firm_type": "property management (020.co.uk)",
+     "areas": None, "start_urls": ["https://www.020.co.uk/property-management/", "https://www.020.co.uk/block-management/"],
+     "profile": r"/(company|business|listing)/[\w-]+", "scope": None},
+    # JavaScript directories (15 Dec: results load with JavaScript). NEEDS LIVE CHECK: URL, wait_for, profile.
+    {"name": "tpi", "enabled": False, "render": True, "segment": "core",
+     "firm_type": "block manager (TPI/ARMA member)", "areas": "boroughs",
+     "start_urls": ["https://www.tpi.org.uk/find-a-member/?location={area}"],
+     "profile": r"/find-a-member/[\w-]+/?$", "scope": None, "wait_for": "a[href*='/find-a-member/']"},
+    {"name": "propertymark", "enabled": False, "render": True, "segment": "core",
+     "firm_type": "letting agent (Propertymark member)", "areas": "boroughs+towns",
+     "start_urls": ["https://www.propertymark.co.uk/find-an-expert.html?location={area}&type=lettings"],
+     "profile": r"/find-an-expert/[\w-]+", "scope": None},
+    {"name": "nals", "enabled": False, "render": True, "segment": "core",
+     "firm_type": "letting agent (NALS member)", "areas": "boroughs+towns",
+     "start_urls": ["https://www.nalscheme.co.uk/find-an-agent/?location={area}"],
+     "profile": r"/(agent|member)s?/[\w-]+", "scope": None},
+    {"name": "safeagent", "enabled": False, "render": True, "segment": "core",
+     "firm_type": "letting agent (safeagent member)", "areas": "boroughs+towns",
+     "start_urls": ["https://safeagents.co.uk/find-an-agent/?location={area}"],
+     "profile": r"/(agent|member)s?/[\w-]+", "scope": None},
+    {"name": "rics", "enabled": False, "render": True, "segment": "core",
+     "firm_type": "RICS-regulated firm (property / block management)", "areas": "boroughs+towns",
+     "start_urls": ["https://www.ricsfirms.com/search-results/?location={area}&service=residential-block-management"],
+     "profile": r"/(firm|firms)/[\w-]+", "scope": None},
 ]
 
 
@@ -123,7 +145,34 @@ def own_website(links: list[tuple[str, str]], directory_host: str) -> str | None
 
 
 def configs(ctx) -> list[dict]:
-    return ctx.tunables.get("directories", default=None) or DIRECTORIES
+    """Directory configs in use: tunables 'directories' if set, else the built-ins; only enabled ones."""
+    return [c for c in (ctx.tunables.get("directories", default=None) or DIRECTORIES) if c.get("enabled", True)]
+
+
+def enable(ctx, name: str, on: bool = True) -> bool:
+    """Turn one directory on/off after a live check (keeps the others as they are)."""
+    cur = ctx.tunables.get("directories", default=None) or [dict(c) for c in DIRECTORIES]
+    hit = False
+    for c in cur:
+        if c["name"] == name:
+            c["enabled"], hit = on, True
+    if hit:
+        ctx.tunables.set(["directories"], cur, f"directory {name} {'on' if on else 'off'}")
+    return hit
+
+
+def cards(html: str, base: str, selector: str, name_sel: str | None = None) -> list[tuple[str, list[tuple[str, str]]]]:
+    """Result cards that show each firm's name and links: [(name, [(url, text)])]."""
+    soup = BeautifulSoup(html or "", "lxml")
+    out = []
+    for card in soup.select(selector):
+        el = card.select_one(name_sel) if name_sel else card.find(["h1", "h2", "h3", "h4", "strong"])
+        name = " ".join((el.get_text(" ") if el else "").split())
+        links = [(urljoin(base, a.get("href")), " ".join(a.get_text(" ").split())) for a in card.find_all("a")
+                 if a.get("href") and not a["href"].startswith(("#", "mailto:", "tel:", "javascript:"))]
+        if name:
+            out.append((name, links))
+    return out
 
 
 def _start_urls(ctx, cfg: dict) -> list[tuple[str, str | None]]:
@@ -135,7 +184,33 @@ def _start_urls(ctx, cfg: dict) -> list[tuple[str, str | None]]:
     return [(t.replace("{area}", quote_plus(a)) if a else t, a) for t in cfg["start_urls"] for a in areas]
 
 
+class _Pages:
+    """Plain fetch or headless render, per directory config; the browser is opened only if needed."""
+
+    def __init__(self, ctx):
+        self.ctx, self.r = ctx, None
+
+    def get(self, cfg: dict, url: str):
+        if not cfg.get("render"):
+            return self.ctx.fetcher.get(url)
+        if self.r is None:
+            self.r = RENDERER(self.ctx)
+        return self.r.get(url, wait_for=cfg.get("wait_for"))
+
+    def close(self):
+        if self.r is not None:
+            self.r.close()
+
+
 def discover(ctx, store: Store, max_new: int) -> list[int]:
+    pages = _Pages(ctx)
+    try:
+        return _discover(ctx, store, max_new, pages)
+    finally:
+        pages.close()
+
+
+def _discover(ctx, store: Store, max_new: int, pages: _Pages) -> list[int]:
     ids: list[int] = []
     for cfg in configs(ctx):
         name = cfg["name"]
@@ -152,7 +227,7 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
                           (kw_id, f"-{keywords.COOLDOWN_DAYS} days")):
                 cursor += 1         # retired, or crawled in the last 14 days (pages are cached that long anyway)
                 continue
-            got, blocked = _crawl_listing(ctx, store, cfg, url, area, max_new - len(ids))
+            got, blocked = _crawl_listing(ctx, store, cfg, url, area, max_new - len(ids), pages)
             ids += got
             keywords.mark_run(ctx, kw_id, len(got))
             if blocked:
@@ -169,8 +244,10 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     return ids
 
 
-def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max_new: int) -> tuple[list[int], bool]:
-    """Listing page (+ next pages) -> profile pages -> firm websites. Returns (new ids, blocked)."""
+def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max_new: int,
+                   pages: _Pages | None = None) -> tuple[list[int], bool]:
+    """Listing page (+ next pages) -> profile pages (or result cards) -> firm websites. Returns (new ids, blocked)."""
+    pages = pages or _Pages(ctx)
     ids: list[int] = []
     seen_pages: set[str] = set()
     next_url: str | None = url
@@ -178,19 +255,30 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
         seen_pages.add(next_url)
         if store.halt or not store.take("directory_pages"):
             break
-        page = ctx.fetcher.get(next_url)
+        page = pages.get(cfg, next_url)
         if page.blocked:
             return ids, True
         if not page.ok:
             break
         links, _ = parse(page.text, page.final_url, cfg.get("scope"))
         host = urlparse(page.final_url).netloc
+        if cfg.get("cards"):
+            for name, clinks in cards(page.text, page.final_url, cfg["cards"], cfg.get("card_name")):
+                if len(ids) >= max_new:
+                    break
+                site = own_website(clinks, host)
+                if not site:
+                    continue
+                fid = store.add(name=name, website=site, source=f"directory:{cfg['name']}", keyword=url,
+                                segment=cfg.get("segment"), firm_type=cfg.get("firm_type"), area=area)
+                if fid:
+                    ids.append(fid)
         profiles = list(dict.fromkeys(u for u, _ in links
                                       if urlparse(u).netloc == host and re.search(cfg["profile"], urlparse(u).path)))
-        for prof in profiles:
+        for prof in ([] if cfg.get("cards") else profiles):
             if len(ids) >= max_new or store.halt or not store.take("directory_pages"):
                 break
-            pp = ctx.fetcher.get(prof)
+            pp = pages.get(cfg, prof) if cfg.get("render_profiles", cfg.get("render")) else ctx.fetcher.get(prof)
             if pp.blocked:
                 return ids, True
             if not pp.ok:

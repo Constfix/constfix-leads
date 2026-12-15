@@ -35,12 +35,16 @@ def test_keyword_bank_seed_pick_stats_variants_retire(ctx):
     assert picked[0]["id"] not in {r["id"] for r in keywords.pick(ctx, "places", 5000)}   # cooldown
 
     q = "block management company Croydon"
-    for i, status in enumerate(["verified", "contacted", "found"]):
-        db.execute("INSERT INTO firms(name, domain, source, keyword, status) VALUES (?,?,?,?,?)",
-                   (f"F{i}", f"f{i}.co.uk", "brave", q, status))
+    for i, (status, channel, notes) in enumerate([("verified", "form", '{"captcha": false}'),
+                                                  ("contacted", "form", None), ("found", None, None),
+                                                  ("verified", "email", None),                   # email only
+                                                  ("verified", "form", '{"captcha": true}')]):   # CAPTCHA form
+        db.execute("INSERT INTO firms(name, domain, source, keyword, status, channel, form_notes) VALUES (?,?,?,?,?,?,?)",
+                   (f"F{i}", f"f{i}.co.uk", "brave", q, status, channel, notes))
     keywords.refresh_stats(ctx)
     row = db.one("SELECT * FROM keywords WHERE query=? AND source='brave'", (q,))
-    assert (row["found"], row["verified"]) == (3, 2)
+    assert (row["found"], row["verified"]) == (5, 2)            # only usable no-CAPTCHA form firms count (Ray)
+    assert keywords.form_yield(ctx) == {"brave": 2}
     assert keywords.add_variants(ctx) >= 2
     assert db.scalar("SELECT weight FROM keywords WHERE query='block managers Croydon' AND source='brave'") == 0.8
 
@@ -181,7 +185,9 @@ def test_care_of():
     assert companies_house.care_of({"address_line_1": "12 High Street"}) is None
 
 
-def test_companies_house_sic_and_rmc_care_of(ctx):
+def test_companies_house_sic_and_rmc_care_of(ctx, monkeypatch):
+    from leadbot.finder import guess
+    monkeypatch.setattr(guess, "resolves", lambda host: False)        # free finder misses: Brave fallback used
     ctx.settings.companies_house_key = "test-ch-key"
     ctx.settings.brave_key = "test-brave-key"
     brave_qs = []
@@ -222,7 +228,7 @@ def test_companies_house_sic_and_rmc_care_of(ctx):
     mock(ctx, handler)
     companies_house._seed(ctx)
     ctx.db.execute("UPDATE keywords SET weight=0 WHERE source='companies_house' "
-                   "AND query NOT IN ('sic:98000 London', 'sic:68320 London')")
+                   "AND query NOT IN ('sic:98000 London ~2015', 'sic:68320 London ~2015')")
     ids = companies_house.discover(ctx, Store(ctx), 10)
     acme, gamma = firm(ctx, "acmeblocks.co.uk"), firm(ctx, "gammapm.co.uk")
     assert len(ids) == 2 and acme and gamma
@@ -230,8 +236,9 @@ def test_companies_house_sic_and_rmc_care_of(ctx):
     assert gamma["company_no"] == "03" and gamma["postcode"] == "N1 1AA" and gamma["source"] == "companies_house"
     assert not ctx.db.one("SELECT 1 FROM firms WHERE company_no='02'")     # no website found: not inserted
     assert sorted(q.split()[0].lower() for q in brave_qs) == ["acme", "beta", "gamma"]   # one lookup per agent
-    kw = ctx.db.scalar("SELECT id FROM keywords WHERE query='sic:68320 London'")
+    kw = ctx.db.scalar("SELECT id FROM keywords WHERE query='sic:68320 London ~2015'")
     assert ctx.db.kv_get(f"ch_cursor:{kw}") == "0"                          # short page: wrapped round
+    assert ctx.db.scalar("SELECT last_run FROM keywords WHERE id=?", (kw,))  # finished slice: cooldown
 
 
 # ---------------- directories ----------------
@@ -292,7 +299,7 @@ def test_run_discovery_paused_and_no_keys(ctx):
     ctx.db.kv_set("paused", "0")
     assert run_discovery(ctx, 10) == []                          # only directories (all 404 here); no crash
     ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='discovery_run'"))
-    assert set(ev["by_source"]) == {"directories"}
+    assert set(ev["by_source"]) == {"osm", "directories"}                 # the free sources without keys
 
 
 def test_run_discovery_mixes_paid_sources_within_max(ctx):

@@ -1,5 +1,10 @@
 """Keyword bank (table `keywords`): seeded from tunables seed_keywords x areas, scored by results.
 
+What counts (Ray, 15 Dec: "we only care about form leads with no captcha"): the `verified` column holds FORM
+YIELD = firms from this keyword that passed the checker with a usable contact form and no CAPTCHA (channel
+'form', or a form actually sent), not just any verified firm. Picking, variants and retiring all use it, so
+keywords and slices that only produce email-only or CAPTCHA sites fade out and are retired.
+
 weight = segment weight x keyword weight (tunables keyword_weights, default 1). The brain adjusts `weight`
 directly in the table later. Selection is weighted random sampling without replacement (seeded by day), so
 low-weight segments still get some runs. Keywords with runs >= 4 and nothing verified are retired.
@@ -124,6 +129,20 @@ def mark_run(ctx, keyword_id: int, found: int) -> None:
                    (found, keyword_id))
 
 
+# A firm counts when it has a usable contact form without CAPTCHA: the checker chose the form channel, or a form
+# really went to it; and nothing recorded a CAPTCHA on its form.
+FORM_OK = ("(f.channel='form' OR EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' "
+           "AND m.status='sent')) AND COALESCE(f.form_notes,'') NOT LIKE '%\"captcha\": true%'")
+
+
+def form_yield(ctx, source: str | None = None) -> dict[str, int]:
+    """Usable no-CAPTCHA form firms per source (or for one source): what discovery is judged on."""
+    good = ",".join("?" * len(GOOD_STATUSES))
+    sql = (f"SELECT f.source, COUNT(*) n FROM firms f WHERE f.status IN ({good}) AND {FORM_OK}"
+           + (" AND f.source=?" if source else "") + " GROUP BY f.source")
+    return {r["source"]: r["n"] for r in ctx.db.all(sql, (*GOOD_STATUSES, *([source] if source else [])))}
+
+
 def refresh_stats(ctx) -> None:
     """Recompute found / verified / positive from the firms table (checker and replies move them on)."""
     ctx.db.execute("CREATE INDEX IF NOT EXISTS firms_keyword_source ON firms(keyword, source)")
@@ -133,7 +152,7 @@ def refresh_stats(ctx) -> None:
         UPDATE keywords SET
           found = (SELECT COUNT(*) FROM firms f WHERE f.keyword=keywords.query AND f.source=keywords.source),
           verified = (SELECT COUNT(*) FROM firms f WHERE f.keyword=keywords.query AND f.source=keywords.source
-                      AND f.status IN ({good})),
+                      AND f.status IN ({good}) AND {FORM_OK}),
           positive = (SELECT COUNT(*) FROM firms f WHERE f.keyword=keywords.query AND f.source=keywords.source
                       AND (EXISTS (SELECT 1 FROM outcomes o WHERE o.firm_id=f.id
                                    AND o.outcome IN ('interested','added_to_list','job'))
@@ -143,7 +162,7 @@ def refresh_stats(ctx) -> None:
 
 
 def retire(ctx) -> int:
-    """Retire keywords with runs >= 4 and zero verified (and nothing still waiting for the checker)."""
+    """Retire keywords with runs >= 4 and no usable form firm (and nothing still waiting for the checker)."""
     cur = ctx.db.execute("""
         UPDATE keywords SET retired=1 WHERE retired=0 AND runs>=4 AND verified=0
         AND NOT EXISTS (SELECT 1 FROM firms f WHERE f.keyword=keywords.query AND f.source=keywords.source
