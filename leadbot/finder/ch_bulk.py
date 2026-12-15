@@ -24,7 +24,7 @@ from pathlib import Path
 
 import httpx
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from . import companies_house as chm
 from . import guess, keywords
@@ -38,6 +38,7 @@ POSTCODE_AREAS = guess.OUR_AREAS
 INNER = {"E", "EC", "N", "NW", "SE", "SW", "W", "WC"}
 YOUNG_YEARS = 3          # newer firms are more open to a new contractor
 CHECK_EVERY = 500        # rows between time-budget checks while loading
+BATCH = 48               # bulk rows per lookup batch: 8 workers stay busy (6 lookups each, <= 8 s per lookup)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ch_bulk (
@@ -286,6 +287,17 @@ def load_step(ctx, budget_s: float | None = None) -> dict | None:
     return st
 
 
+def load_job(ctx) -> dict | None:
+    """Scheduler entry (find lane, every 20 min): move the monthly load on by <= 240 s, whatever the pipeline
+    target says (it only fills the ch_bulk table)."""
+    ctx.db.kv_set("ch_bulk_job_at", ctx.now().isoformat())
+    try:
+        return load_step(ctx)
+    except Exception as e:
+        ctx.db.log_event("source_error", source="ch_bulk", data={"error": type(e).__name__, "msg": str(e)[:200]})
+        return None
+
+
 def refresh(ctx, force: bool = False) -> dict | None:
     """Whole load in one go (manual / tests). force: load the latest snapshot even if it is already in."""
     if force:
@@ -327,10 +339,12 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     finder.bulk_minutes_per_run (default 5) minutes, so the find lane is free again quickly."""
     ensure_table(ctx)
     t0 = time.monotonic()
-    try:
-        load_step(ctx)
-    except Exception as e:                        # a failed monthly load must not stop today's discovery
-        ctx.db.log_event("source_error", source="ch_bulk", data={"error": type(e).__name__, "msg": str(e)[:200]})
+    job_at = ctx.db.kv_get("ch_bulk_job_at")
+    if not job_at or job_at < (ctx.now() - timedelta(hours=1)).isoformat():
+        try:                                      # no separate load job running: do a load step here
+            load_step(ctx)
+        except Exception as e:                    # a failed monthly load must not stop today's discovery
+            ctx.db.log_event("source_error", source="ch_bulk", data={"error": type(e).__name__, "msg": str(e)[:200]})
     ids: list[int] = []
     stats: dict = {}
     workers = int(ctx.tunables.get("finder", "guess_workers", default=8) or 8)
@@ -343,7 +357,7 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
             " AND k.query='bulk:'||b.sic||' '||b.area "
             f"WHERE b.state='new' AND COALESCE(k.retired,0)=0 AND COALESCE(k.weight,1)>0 "
             f"AND b.segment NOT IN ({','.join('?' * len(off))}) "
-            "ORDER BY b.score*COALESCE(k.weight,1) DESC, b.company_no LIMIT ?", (*off, chm.CHUNK))
+            "ORDER BY b.score*COALESCE(k.weight,1) DESC, b.company_no LIMIT ?", (*off, BATCH))
         if not rows:
             break
         todo = []
@@ -393,5 +407,7 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     stats["seconds"] = round(time.monotonic() - t0, 1)
     stats["new"] = len(ids)
     stats["left"] = ctx.db.scalar("SELECT COUNT(*) FROM ch_bulk WHERE state='new'", default=0)
+    stats["rows_per_min"] = round(stats.get("companies", 0) / max(stats["seconds"] / 60, 1e-6), 1)
+    chm._day_stats(ctx, {k: v for k, v in stats.items() if k not in ("left", "rows_per_min")}, prefix="finder_bulk_stats")
     ctx.db.log_event("ch_bulk_run", source="ch_bulk", data=stats)
     return ids

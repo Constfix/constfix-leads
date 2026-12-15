@@ -8,8 +8,9 @@ under-delivers leaves more for the next. A source with no key configured is skip
 from __future__ import annotations
 
 import math
+import time
 
-from . import brave, ch_bulk, companies_house, directories, keywords, osm, places
+from . import brave, ch_bulk, companies_house, directories, health, keywords, osm, pipeline, places
 from .store import Store
 from .tenders import run_tenders
 
@@ -33,14 +34,32 @@ def _available(ctx, source: str) -> bool:
 
 
 def run_discovery(ctx, max_new: int) -> list[int]:
+    """Find up to max_new new firms. The pipeline controller trims that to what is needed to keep ~1.5 days of
+    no-CAPTCHA form-ready firms waiting (0 = rest this run); below target, sources with the best form yield get
+    a bigger share. Source health is reviewed once a day."""
     if ctx.paused or max_new <= 0:
         return []
+    try:
+        health.daily(ctx)
+    except Exception as e:
+        ctx.db.log_event("source_error", source="health", data={"error": type(e).__name__, "msg": str(e)[:200]})
+    max_new, plan = pipeline.plan(ctx, max_new)
+    if max_new <= 0:
+        last = ctx.db.kv_get("discovery_rest_logged")
+        if last != plan.get("why"):
+            ctx.db.log_event("discovery_rest", data=plan)
+        ctx.db.kv_set("discovery_rest_logged", plan.get("why"))
+        return []
+    ctx.db.kv_set("discovery_rest_logged", "")
     keywords.seed(ctx)
     keywords.refresh_stats(ctx)
     keywords.retire(ctx)
     keywords.add_variants(ctx)
     store = Store(ctx)
-    weights = ctx.tunables.get("sources", default={}) or {}
+    weights = dict(ctx.tunables.get("sources", default={}) or {})
+    factors = pipeline.source_factors(ctx, list(weights))
+    weights = {k: (float(v) * factors.get(k, 1.0) if isinstance(v, (int, float)) and v > 0 else v)
+               for k, v in weights.items()}
     order = [s for group in (FREE, PAID)
              for s in sorted(group, key=lambda x: -float(weights.get(x, 0)))
              if float(weights.get(s, 0)) > 0 and _available(ctx, s)]
@@ -52,13 +71,21 @@ def run_discovery(ctx, max_new: int) -> list[int]:
             break
         rest_w = sum(float(weights[s]) for s in order[i:])
         quota = need if i == len(order) - 1 else max(1, math.ceil(need * float(weights[source]) / rest_w))
+        t0 = time.monotonic()
+        first_ev = ctx.db.scalar("SELECT MAX(id) FROM events", default=0)
+        failed = False
         try:
             got = RUNNERS[source](ctx, store, quota)
         except Exception as e:      # one broken source must not stop the others
             ctx.db.log_event("source_error", source=source, data={"error": type(e).__name__, "msg": str(e)[:200]})
-            got = []
+            got, failed = [], True
+        if not failed:
+            failed = bool(ctx.db.scalar("SELECT COUNT(*) FROM events WHERE id>? AND type='source_error' AND "
+                                        "(source=? OR source LIKE ?)", (first_ev, source, source + ":%"), default=0))
+        health.record_run(ctx, source, time.monotonic() - t0, failed, len(got))
         ids += got
         by_source[source] = len(got)
     keywords.refresh_stats(ctx)
-    ctx.db.log_event("discovery_run", data={"new": len(ids), "by_source": by_source, "used": store.used})
+    ctx.db.log_event("discovery_run", data={"new": len(ids), "by_source": by_source, "used": store.used,
+                                            "plan": plan})
     return ids
