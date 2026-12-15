@@ -13,13 +13,13 @@ from tests.test_forms import Handler, add_firm, browser, fctx, site  # noqa: F40
 
 # ---------------------------------------------------------------- dwell time
 @pytest.mark.dwell_on
-def test_dwell_target_from_config_with_jitter(ctx):
-    base = float(ctx.limits.get("forms", "min_dwell_seconds"))
-    jit = float(ctx.limits.get("forms", "dwell_jitter"))
-    assert base >= 15 and 0 < jit <= 1                       # Ray's brief: human-like, ~15-40 s
-    vals = [S._dwell_target(ctx) for _ in range(200)]
-    assert all(base <= v <= base * (1 + jit) for v in vals)
-    assert max(vals) - min(vals) > base * jit * 0.5           # really random, not one fixed number
+def test_dwell_is_off_in_config(ctx):
+    """15 Dec: the randomised 'like a person' wait only exists to get past sites' time-trap anti-bot checks - that's
+    disguising the bot, so it stays off. Waiting for the page's own scripts (hidden_token_wait_seconds) stays on."""
+    assert float(ctx.limits.get("forms", "min_dwell_seconds")) == 0
+    assert float(ctx.limits.get("forms", "dwell_jitter")) == 0
+    assert S._dwell_target(ctx) == 0.0
+    assert float(ctx.limits.get("forms", "hidden_token_wait_seconds")) > 0
 
 
 @pytest.mark.dwell_on
@@ -95,12 +95,12 @@ def _firm(c, site, page):
 
 
 @pytest.mark.dwell_on
-def test_send_waits_dwell_and_records_tokens(fctx, site, browser):
+def test_send_records_tokens_without_dwell(fctx, site, browser):
     fctx.settings.dry_run = False
     firm = _firm(fctx, site, "tokens.html")
     sleeps = []
     assert S._process(fctx, None, browser, firm, sleeps.append) == "sent"
-    assert 10 <= sum(sleeps) <= 36 and max(sleeps) <= 10    # first send: no pacing wait, so this is all dwell
+    assert sum(sleeps) <= 10                                  # no dwell wait (off), only page-script waits
     ev = json.loads(fctx.db.scalar("SELECT data FROM events WHERE type='form_sent' AND firm_id=?", (firm["id"],)))
     assert "ak_js" in ev["tokens"] and ev["tokens_empty"] == [] and "dwell" in ev
     posted = dict(Handler.posts)["/submit"]

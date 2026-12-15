@@ -73,9 +73,9 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
     start: "00:00"
     end: "24:00"
     skip_bank_holidays: false
-  min_dwell_seconds: 20            # agent 4 (15 Dec, why so few auto-replies): the form page stays open at least this
-  dwell_jitter: 0.75               # long (+0-75%, so ~20-35 s, like a person) before Send - time-trap anti-spam bins
-                                   # instant sends quietly. Overlaps the 45 s pacing, so it rarely slows the lane. 0 = off
+  min_dwell_seconds: 0             # OFF on purpose (15 Dec): a timed, randomised wait "like a person" exists only to get
+  dwell_jitter: 0                  # past sites' time-trap anti-bot checks - that's disguising the bot, which we don't do.
+                                   # Waiting for the page's own scripts (below) is normal page loading and stays on.
   hidden_token_wait_seconds: 8     # the site's own hidden check fields (nonce, Akismet ak_js, CleanTalk JS check):
   empty_token_action: retry        # wait for its own script to fill them; still empty -> retry another day once, then
                                    # send flagged. retry | send (log only) | off. We never fill them ourselves
