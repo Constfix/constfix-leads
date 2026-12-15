@@ -194,8 +194,15 @@ def jobs() -> list[Job]:
     ]
 
 
+def _quiet_http_logs() -> None:
+    """httpx logs every request URL at INFO, and Telegram puts the bot token in the URL: never log those."""
+    for name in ("httpx", "httpcore", "urllib3", "playwright"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
 def run():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    _quiet_http_logs()
     from .telegram_bot import TelegramBot, TelegramNotifier
     ctx = build_context()
     import_seed(ctx.db, ctx.settings.seed_dir)
@@ -239,6 +246,7 @@ def _lane_loop(ctx, lane_jobs) -> None:
 
 def once(name: str):
     logging.basicConfig(level=logging.INFO)
+    _quiet_http_logs()
     ctx = build_context()
     import_seed(ctx.db, ctx.settings.seed_dir)
     for j in jobs():
