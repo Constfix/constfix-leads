@@ -751,8 +751,9 @@ def test_captcha_form_leads_leave_the_form_queue(live):
     before = db.scalar("SELECT form_notes FROM firms WHERE id=?", (to_email,))
     out = recheck.requeue_captcha_forms(ctx)
     ch = {r["id"]: r["channel"] for r in db.all("SELECT id, channel FROM firms")}
-    assert (ch[to_email], ch[to_none], ch[contacted], ch[clean]) == ("email", "none", "form", "form")
-    assert out["email"] == 1 and out["none"] == 1
+    # coordinator (Ray 15 Dec 15:35): CAPTCHA forms go to Ray's CAPTCHA queue (channel 'assist'), not email/none
+    assert (ch[to_email], ch[to_none], ch[contacted], ch[clean]) == ("assist", "assist", "form", "form")
+    assert out["assist"] == 2 and out["email"] == 0 and out["none"] == 0
     assert db.scalar("SELECT form_notes FROM firms WHERE id=?", (to_email,)) == before
     assert audit.check_form_ready(db).count == 0
     assert recheck.requeue_captcha_forms(ctx)["firms"] == []                  # idempotent
@@ -761,7 +762,7 @@ def test_captcha_form_leads_leave_the_form_queue(live):
     assert submit._skip_captcha(ctx, firm, json.loads(firm["form_notes"]), ["recaptcha"], None, "before submit") \
         == "skipped_captcha"
     row = db.one("SELECT channel, form_notes FROM firms WHERE id=?", (clean,))
-    assert row["channel"] == "email" and json.loads(row["form_notes"])["captcha"] is True
+    assert row["channel"] == "assist" and json.loads(row["form_notes"])["captcha"] is True
     assert not send_gate(ctx, to_none, "form", "first")[0]
 
 

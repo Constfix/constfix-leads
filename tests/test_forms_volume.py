@@ -169,8 +169,8 @@ def test_any_captcha_is_skipped_never_passed(fctx, site, browser, page, where):
     ev = json.loads(fctx.db.one("SELECT data FROM events WHERE type='form_skipped' AND firm_id=?", (fid,))["data"])
     assert ev["captcha"] and ev["where"] == where, ev
     assert json.loads(fctx.db.scalar("SELECT form_notes FROM firms WHERE id=?", (fid,)))["captcha"] is True
-    # coordinator (15 Dec live audit): a CAPTCHA form lead leaves the form queue (email if sendable, else none)
-    assert fctx.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "none"
+    # coordinator (Ray 15 Dec): a CAPTCHA form lead leaves the bot's form queue for Ray's CAPTCHA queue ('assist')
+    assert fctx.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "assist"
     assert not fctx.db.scalar("SELECT COUNT(*) FROM ray_queue WHERE kind='captcha_form'")
     blocked = fctx.db.all("SELECT status FROM messages WHERE firm_id=?", (fid,))
     assert all(m["status"] == "blocked" for m in blocked)                     # a written message never goes out

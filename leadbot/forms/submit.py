@@ -275,7 +275,7 @@ def _skip_captcha(ctx, firm, notes: dict, signals: list[str], mid: int | None, w
              "captcha_signals": list(dict.fromkeys((notes.get("captcha_signals") or []) + signals))[:8]}
     store_notes(ctx, firm["id"], notes)
     from ..checker.recheck import channel_after_captcha
-    channel_after_captcha(ctx, firm["id"])      # a verified form lead leaves the form queue: email if sendable, else none
+    channel_after_captcha(ctx, firm["id"])      # a verified form lead moves to Ray's CAPTCHA queue (channel assist)
     if mid:
         ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
                        (CAPTCHA_REASON, mid))

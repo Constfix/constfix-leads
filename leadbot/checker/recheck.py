@@ -34,14 +34,18 @@ def _notes(f) -> dict:
 
 
 def channel_after_captcha(ctx, firm_id: int, apply: bool = True) -> str | None:
-    """A verified form lead whose form has a CAPTCHA: 'email' if it has a sendable published address, else 'none'.
+    """A verified form lead whose form has a CAPTCHA: 'assist' (Ray's CAPTCHA queue) unless the form is unusable for other reasons, then email if sendable, else none.
     Returns the new channel, or None when nothing changes (not verified / not 'form' / no CAPTCHA noted)."""
     db = ctx.db
     f = db.one("SELECT id, status, channel, form_notes FROM firms WHERE id=?", (firm_id,))
     if not f or f["status"] != "verified" or f["channel"] != "form" or not _notes(f).get("captcha"):
         return None
-    contacts = db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0", (firm_id,))
-    new = "email" if any(contact_sendable(ctx, c) for c in contacts) else "none"
+    n = _notes(f)
+    if not (n.get("no_solicitation") or n.get("resident_repair_form") or n.get("careers")):
+        new = "assist"          # Ray, 15 Dec: CAPTCHA forms go to his CAPTCHA queue (he solves, the bot submits)
+    else:
+        contacts = db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0", (firm_id,))
+        new = "email" if any(contact_sendable(ctx, c) for c in contacts) else "none"
     if not apply:
         return new
     cur = db.execute("UPDATE firms SET channel=?, updated_at=datetime('now') WHERE id=? AND status='verified' "
@@ -53,7 +57,7 @@ def channel_after_captcha(ctx, firm_id: int, apply: bool = True) -> str | None:
 
 
 def requeue_captcha_forms(ctx, apply: bool = True) -> dict:
-    out = {"email": 0, "none": 0, "firms": []}
+    out = {"assist": 0, "email": 0, "none": 0, "firms": []}
     for f in ctx.db.all("SELECT id, name FROM firms WHERE status='verified' AND channel='form' "
                         "AND form_notes LIKE '%captcha%'"):
         new = channel_after_captcha(ctx, f["id"], apply)

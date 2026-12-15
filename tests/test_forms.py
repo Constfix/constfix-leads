@@ -225,7 +225,7 @@ def test_submit_respects_window_pause_and_routing(fctx, site, browser, monkeypat
     assert json.loads(tick_ev["data"])["reason"].startswith("needs privacy tick (Ray to decide)")
     ch = {r["id"]: r["channel"] for r in fctx.db.all("SELECT id, channel FROM firms")}
     # coordinator (15 Dec live audit): a CAPTCHA form lead leaves the form queue (email if sendable, else none)
-    assert ch[cap] == "none" and ch[tick] == "form" and ch[nos] == "none" and ch[gated] == "none"
+    assert ch[cap] == "assist" and ch[tick] == "form" and ch[nos] == "none" and ch[gated] == "none"
     assert json.loads(fctx.db.scalar("SELECT form_notes FROM firms WHERE id=?", (cap,)))["captcha"] is True
     skip = fctx.db.one("SELECT data FROM events WHERE type='form_skipped' AND firm_id=?", (cap,))
     assert json.loads(skip["data"])["captcha"] is True and "captcha" in json.loads(skip["data"])["reason"]
