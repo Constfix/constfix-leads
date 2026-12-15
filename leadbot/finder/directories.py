@@ -140,6 +140,16 @@ DIRECTORIES = [
      "start_urls": ["https://www.tpos.co.uk/businesses-sitemap.xml" if n == 1 else
                     f"https://www.tpos.co.uk/businesses-sitemap{n}.xml" for n in range(39, 0, -1)],
      "profile": r"^/business-search/[\w-]+/?$", "slug_areas": "boroughs+towns", "scope": None,
+     # Second pass (15 Dec, agent 6): most London managing agents' slugs carry no place name (sample of sitemap39:
+     # only 2 of 290 slugs named a place; spot check of 8 'property-management' slugs found 4 in our areas -
+     # Newington W1H, Opus KT12, White Dome TW9, Averys SW3 - none with a place in the slug). So slugs with
+     # management / lettings / block / residential words are fetched too, AFTER the place-name ones, at most
+     # slug_extra_per_run per sitemap per run (shared daily directory page budget), and still kept only when the
+     # profile shows lettings / leasehold management and a postcode in our areas.
+     "slug_extra": r"(?:^|-)(block|management|managing|lettings?|lets|residential|pm)(?:-|$)",
+     "slug_extra_skip": r"(?:^|-)(auctions?|relocation|surveys?|surveying|surveyors|consultan(?:ts|cy)|powered-by-exp"
+                        r"|exp|yopa|ewemove|jackson-stops|commercial|new-homes|investment|international|student)(?:-|$)",
+     "slug_extra_per_run": 15,
      "text_scope": "main", "profile_keep": r"(?i)lettings|leasehold management|block management|estate management"
                                            r"|property management",
      "profile_postcode": True, "profile_company_no": True, "our_areas": True},
@@ -633,7 +643,7 @@ def profile_details(ctx, cfg: dict, html: str, final_url: str, host: str, listed
     return out
 
 
-def _profiles_of(ctx, cfg: dict, page, links: list[tuple[str, str]], host: str) -> list[tuple[str, str]]:
+def _profiles_of(ctx, cfg: dict, page, links: list[tuple[str, str]], host: str) -> list[tuple[str, str, bool]]:
     """[(profile url, name from the listing link text or '')], tracking parameters stripped, filtered by name/slug."""
     if cfg.get("sitemap"):
         found = [(u, "") for u in sitemap_urls(page.text)]
@@ -650,7 +660,25 @@ def _profiles_of(ctx, cfg: dict, page, links: list[tuple[str, str]], host: str) 
         else:
             best.setdefault(u, t)
     words = slug_words(ctx, cfg["slug_areas"]) if cfg.get("slug_areas") else None
-    return [(u, t) for u, t in best.items() if name_ok(cfg, t) and (words is None or slug_ok(u, words))]
+    first, extra = [], []
+    for u, t in best.items():
+        if not name_ok(cfg, t):
+            continue
+        if words is None or slug_ok(u, words):
+            first.append((u, t, False))
+        elif slug_extra_ok(cfg, u):
+            extra.append((u, t, True))
+    return first + extra
+
+
+def slug_extra_ok(cfg: dict, url: str) -> bool:
+    """Second pass: a slug with a management / lettings word (and none of the skip words), no place name needed."""
+    if not cfg.get("slug_extra"):
+        return False
+    parts = [p for p in urlparse(url).path.lower().split("/") if p]
+    slug = parts[-1] if parts else ""
+    return bool(re.search(cfg["slug_extra"], slug)) and not (
+        cfg.get("slug_extra_skip") and re.search(cfg["slug_extra_skip"], slug))
 
 
 def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max_new: int,
@@ -685,9 +713,14 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
                 if fid:
                     ids.append(fid)
         else:
-            for prof, listed in _profiles_of(ctx, cfg, page, links, host):
+            extra_cap, extra_n = int(cfg.get("slug_extra_per_run", 0) or 0), 0
+            for prof, listed, second in _profiles_of(ctx, cfg, page, links, host):
                 if _seen_recently(ctx, cfg, prof):
                     continue
+                if second:
+                    if extra_n >= extra_cap:
+                        return ids, False, False     # second-pass cap reached: carry on with this sitemap next run
+                    extra_n += 1
                 if len(ids) >= max_new or store.halt or not store.take("directory_pages"):
                     return ids, False, False
                 pp = pages.get(cfg, prof) if cfg.get("render_profiles", cfg.get("render")) else ctx.fetcher.get(prof)
