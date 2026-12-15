@@ -7,8 +7,9 @@ Higher first:
 - homepage hints of a plain enquiry form (WordPress + Contact Form 7 / WPForms / Gravity / Elementor form);
 - sources rich in small independent firms with their own websites (OpenStreetMap high-street agents,
   member directories, Companies House agents);
-- the segment's current weight (core first).
-A homepage that already loads a CAPTCHA goes to the back.
+- the segment's current weight (core first);
+- recently incorporated firms (small bonus).
+A homepage that already loads a CAPTCHA goes to the back; estate-agency platform sites lower down.
 """
 from __future__ import annotations
 
@@ -29,6 +30,10 @@ def found_priority(ctx, source: str | None, segment: str | None, hints: dict | N
         base += 0.1
     if h.get("captcha"):
         base -= 0.3
+    if h.get("agent_platform"):
+        base -= 0.15                  # estate-agency platform sites: forms often CAPTCHA'd or portal-only
+    if h.get("young"):
+        base += 0.05                  # incorporated in the last 3 years: more open to a new contractor
     seg_w = 0.5
     if segment:
         seg_w = float((ctx.tunables.get("segments", segment, default={}) or {}).get("weight", 0.5))
