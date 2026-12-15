@@ -148,7 +148,10 @@ def touches(ctx, firm) -> tuple[list[tuple[date, str]], bool]:
     db, fid = ctx.db, firm["id"]
     domains = {d for d in (firm["domain"], norm_domain(firm["website"])) if d}
     out: set[tuple[date, str]] = set()
-    for m in db.all("SELECT channel, sent_at, created_at FROM messages WHERE firm_id=? AND status='sent'", (fid,)):
+    # 'sent', plus forms that were submitted (sent_at is only set once the button was clicked) but showed no
+    # confirmation, or whose result is unknown: they may well have arrived, so they count as a contact.
+    for m in db.all("SELECT channel, sent_at, created_at FROM messages WHERE firm_id=? AND (status='sent' OR "
+                    "(channel='form' AND status IN ('failed','sending') AND sent_at IS NOT NULL))", (fid,)):
         out.add((_day(m["sent_at"] or m["created_at"]) or date.min, m["channel"]))
     replied = False
     for h in db.all("SELECT * FROM contact_history"):

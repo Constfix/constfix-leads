@@ -60,7 +60,7 @@ def done_today(ctx) -> int:
     """Today's forms against the cap: real submissions (sent, or failed after the click) - plus dry-run fills, but
     only while in dry run (so a morning of dry run doesn't eat the live cap after /golive)."""
     day = ctx.now().astimezone(timezone.utc).date().isoformat()
-    real = ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed') "
+    real = ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') "
                          "AND date(sent_at)=?", (day,), 0)
     if not ctx.dry_run:
         return real
@@ -356,6 +356,9 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
             late = B.captcha_live(page)                # last look, right before the click
             if late:
                 return _skip_captcha(ctx, firm, notes, late, mid, "before submit")
+            # written down BEFORE the click: if the bot dies between the click and the result, the next run
+            # finds this 'sending' row and counts it as contacted instead of sending the form again
+            ctx.db.execute("UPDATE messages SET status='sending', sent_at=? WHERE id=?", (_utc(ctx), mid))
             status, detail, submitted = _submit(page, form, wait_s=min(20.0, SUBMIT_BUDGET_S - 15), state=state)
             if submitted:
                 ctx.db.kv_set("forms_last_submit_ts", str(time.time()))
@@ -391,13 +394,27 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
             ctx.db.kv_set("forms_last_submit_ts", str(time.time()))
             ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=?", (fid,))
             return "failed"
-        if mid:
-            ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
-                           (f"not sent: {reason}"[:300], mid))
+        if mid:     # never clicked: whatever was written down before the click is undone
+            ctx.db.execute("UPDATE messages SET status='blocked', sent_at=NULL, blocked_reason=? WHERE id=? "
+                           "AND status IN ('drafted','sending')", (f"not sent: {reason}"[:300], mid))
         return _transient(ctx, firm, reason, rotation)
     finally:
         if page is not None:
             B.close_page(page)
+
+
+def recover_unfinished(ctx, older_than_min: int = 10) -> int:
+    """Forms left in 'sending' (the bot stopped between the click and the result): they may have arrived, so they
+    count as sent-with-unknown-result (status 'failed', sent_at kept) and the firm as contacted. Never re-sent."""
+    rows = ctx.db.all("SELECT id, firm_id FROM messages WHERE channel='form' AND status='sending' "
+                      "AND sent_at <= datetime('now', ?)", (f"-{int(older_than_min)} minutes",))
+    for r in rows:
+        ctx.db.execute("UPDATE messages SET status='failed', blocked_reason=? WHERE id=? AND status='sending'",
+                       ("result unknown: the bot stopped right after the click", r["id"]))
+        ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=? "
+                       "AND status IN ('verified','checking','found')", (r["firm_id"],))
+        ctx.db.log_event("form_result_unknown", r["firm_id"], "forms", {"message_id": r["id"]})
+    return len(rows)
 
 
 def rotation_due(ctx, limit: int) -> list:
@@ -442,7 +459,8 @@ def pick_firms(ctx, limit: int) -> list:
                      # a CAPTCHA form is looked at again only a rotation later (it may have been removed by then)
                      "AND NOT (COALESCE(json_extract(f.form_notes, '$.captcha'), 0) "
                      "         AND EXISTS (SELECT 1 FROM kv c WHERE c.key=?||f.id AND c.value > ?)) "
-                     "AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status='sent') "
+                     "AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND (m.status='sent' OR "
+                     "                (m.channel='form' AND m.status IN ('failed','sending') AND m.sent_at IS NOT NULL))) "
                      "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain "
                      "                AND h.source!='forms_used:worked_not_sent') "
                      "ORDER BY score IS NULL, score DESC, id LIMIT ?",
@@ -465,6 +483,7 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None) -> dict
     Own Chromium (relaunched after a crash or watchdog kill, and every browser.RECYCLE_EVERY forms) unless
     `browser` is given (tests). Logs a 'forms_run' event with timings so the report can show forms per hour."""
     counts: dict = dict.fromkeys(COUNT_KEYS, 0)
+    recover_unfinished(ctx)
     why = _not_now(ctx)
     room = 0 if why else min(max_n, forms_cap_today(ctx) - done_today(ctx))
     if why or room <= 0:
