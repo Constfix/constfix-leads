@@ -543,7 +543,22 @@ def _links(html: str, base: str, domains: set[str]) -> dict[str, list[str]]:
     return out
 
 
-def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES) -> Site:
+ABOUT_FIRST = re.compile(r"about|who-?we-?are|our-?story|our-?company|history", re.I)
+
+
+def has_usable_fact(site: Site, name: str | None) -> bool:
+    """Cheap, no AI: is there already a sentence the no-AI fact fallback could use?"""
+    from .check import fact_ok, short_firm          # lazy: check imports this module
+    short = short_firm(name) if name else "Firm"
+    for quote, _url in rules.pick_facts(site.pages, [])[:12]:
+        sent = rules.ws(quote).rstrip(" .")
+        clause = sent if name and fact_ok(sent, short) else rules.third_person(quote, short)
+        if clause and fact_ok(clause, short):
+            return True
+    return False
+
+
+def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES, name: str | None = None) -> Site:
     site = Site(domain=domain, domains={domain})
     start = website if website and website.startswith("http") else f"https://{domain}/"
     home = fetcher.get(start)
@@ -597,7 +612,9 @@ def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES)
     if not has_usable_form(site):
         for url in links["contact2"][:2]:
             visit("contact2", url)
-    # 3) about pages (facts, people, company number)
+    # 3) about pages (facts, people, company number); 'About us' before 'Meet the team' (facts, not people)
+    if fixflags.ON["fact_more"]:
+        links["about"].sort(key=lambda u: not ABOUT_FIRST.search(urlparse(u).path))
     for url in links["about"][:2]:
         visit("about", url)
     if not links["about"]:
@@ -617,6 +634,16 @@ def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES)
         ranked = sorted(links["services"], key=lambda u: (not rules.SERVICE_LINK_RE.search(u), len(u)))
         for url in ranked[:3]:
             if visit_extra("services", url) and rules.classify(site.strong, site.scan)[0] is not None:
+                break
+    # 6) nothing the fact picker can use on the pages read: another about page or a 'what we do' page (areas,
+    #    years, units, services are usually there). Same two-page allowance as step 5.
+    if fixflags.ON["fact_more"] and extra["n"] < 2 and not has_usable_fact(site, name):
+        more = [("about", u) for u in links["about"][2:]] + [
+            ("services", u) for u in sorted(links["services"], key=lambda u: (not rules.SERVICE_LINK_RE.search(u), len(u)))]
+        for kind, url in more:
+            if extra["n"] >= 2:
+                break
+            if visit_extra(kind, url) and has_usable_fact(site, name):
                 break
     site.form_url, site.form_flags = choose_form(site)
     return site

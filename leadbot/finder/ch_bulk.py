@@ -619,7 +619,8 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
             kw_id = _kw(ctx, r)
             fid = store.add(name=rec["name"], website=g.site, source="ch_bulk", keyword=f"bulk:{r['sic']} {r['area']}",
                             segment=seg, firm_type=ftype, area=rec["town"], postcode=rec["postcode"],
-                            company_no=rec["no"], hints=g.hints)
+                            company_no=rec["no"], hints=g.hints,
+                            evidence={"proof": g.proof, "how": g.reason, "snapshot": r["snapshot"]})
             ctx.db.execute("UPDATE ch_bulk SET site=? WHERE company_no=?", (g.site, r["company_no"]))
             if fid:
                 ids.append(fid)

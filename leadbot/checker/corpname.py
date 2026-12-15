@@ -9,8 +9,11 @@ its own site. What changed is which names are tried:
 Names are compared after rules.norm_name ('&' = 'and', Ltd = Limited, punctuation and 'The' ignored)."""
 from __future__ import annotations
 
+import json
 import re
+from datetime import date, datetime
 
+from ..virtual_offices import is_virtual_office
 from . import apis, fixflags, rules
 
 SUFFIX = r"(?:Ltd\.?|Limited|LIMITED|LTD\.?|LLP|L\.L\.P\.?|PLC|plc|Plc|CIC)"
@@ -87,10 +90,22 @@ def candidates(firm_name: str, site) -> list[tuple[str, str]]:
     return uniq
 
 
+def _extra_virtual(ctx) -> list:
+    try:
+        return (ctx.tunables.get("checker", "virtual_office_postcodes", default=[]) or []) if ctx.tunables else []
+    except Exception:
+        return []
+
+
 def match(ctx, firm_name: str, site, max_searches: int = 4) -> tuple[list[dict], str]:
     """Active corporate Companies House records tied to this firm -> (records, how). Raises apis.APIError."""
     texts = (site.text, site.scan if fixflags.ON["sep_text"] else "")
     flat = " ".join(texts).replace(" ", "").upper()
+    virtual = _extra_virtual(ctx)
+
+    def pc_on_site(r) -> bool:          # a registered postcode at a virtual office proves nothing on its own
+        return bool(r["postcode"]) and r["postcode"].replace(" ", "") in flat and not (
+            fixflags.ON["bulk_proof"] and is_virtual_office(r["postcode"], virtual))
     for q, kind in candidates(firm_name, site)[:max_searches]:
         good: dict[str, tuple[dict, str]] = {}
         tails = set(_tails(q)) if kind == "legal_tail" else {rules.norm_name(q)}
@@ -102,11 +117,10 @@ def match(ctx, firm_name: str, site, max_searches: int = 4) -> tuple[list[dict],
                 continue
             if kind == "name":
                 named = _named_on_site(q, *texts)
-                pc = bool(r["postcode"]) and r["postcode"].replace(" ", "") in flat
+                pc = pc_on_site(r)
                 if named or pc:
                     good[r["number"]] = (r, "name + suffix on site" if named else "name + postcode")
-            elif kind == "legal" or _distinct(rn, firm_name, site.domains) or (
-                    r["postcode"] and r["postcode"].replace(" ", "") in flat):
+            elif kind == "legal" or _distinct(rn, firm_name, site.domains) or pc_on_site(r):
                 good[r["number"]] = (r, "legal name on site" + (" (trading name / copyright line)"
                                                                  if kind == "legal" else ""))
         if good:
@@ -130,3 +144,107 @@ def by_name(ctx, firm, site, out: dict, fail_reason: str) -> dict:
     r = recs[0]
     return {**out, "company_no": r["number"], "company_type": r["type"], "company_status": "active", "strong": False,
             "evidence": {"companies_house": r["name"], "match": how}, "ch_name": r["name"]}
+
+
+# ---------------------------------------------------------------- Companies House register firms (16 Dec)
+REGISTER_SOURCES = ("ch_bulk", "companies_house")
+BULK_FRESH_DAYS = 35
+_CATEGORY_TYPES = [            # CompanyCategory in the free bulk file -> Companies House company_type
+    (r"limited liability partnership", "llp"),
+    (r"\blimited partnership\b|scottish partnership|other company type|overseas entity", None),
+    (r"community interest", "community-interest-company"),
+    (r"charitable incorporated", "charitable-incorporated-organisation"),
+    (r"royal charter", "royal-charter"),
+    (r"registered society|industrial and provident", "registered-society-non-jurisdictional"),
+    (r"public limited", "plc"),
+    (r"unlimited", "private-unlimited"),
+    (r"lbg/nsc.*exempt|limited by guarantee.*exempt", "private-limited-guarant-nsc-limited-exemption"),
+    (r"ltd by guar|limited by guarantee|lbg", "private-limited-guarant-nsc"),
+    (r"private limited", "ltd"),
+]
+
+
+def bulk_type(category: str | None) -> str | None:
+    """'Private Limited Company' -> 'ltd'; a partnership or an unknown category -> None (not shown corporate)."""
+    c = (category or "").lower()
+    for pat, typ in _CATEGORY_TYPES:
+        if re.search(pat, c):
+            return typ if typ in apis.CORPORATE_TYPES else None
+    return None
+
+
+def hard_proof(ctx, firm, site) -> str | None:
+    """The register's company number on the firm's own pages, or its registered postcode (not a virtual office)
+    with a distinctive word of its name; or the same proof recorded by the website lookup when the firm was found.
+    A name alone is not hard proof (corpname.match handles those)."""
+    no = (firm["company_no"] or "").strip().upper()
+    text = " ".join((site.text, site.scan)).lower()
+    if no:
+        digits = no.lstrip("0") if no.isdigit() else no
+        if len(re.sub(r"\D", "", digits)) >= 5 and re.search(r"(?i)\b0*" + re.escape(digits.lower()) + r"\b", text):
+            return "company number on the site"
+    pc = firm["postcode"]
+    virtual = _extra_virtual(ctx)
+    if pc and not is_virtual_office(pc, virtual) and pc.replace(" ", "").upper() in text.replace(" ", "").upper():
+        words = [w for w in rules.norm_name(firm["name"]).split() if w not in rules.GENERIC_WORDS and len(w) >= 3]
+        if words and any(re.search(r"\b" + re.escape(w) + r"\b", text) for w in words):
+            return "registered postcode + name on the site"
+    try:
+        ev = json.loads(firm["corporate_evidence"] or "{}") if "corporate_evidence" in firm.keys() else {}
+    except (TypeError, ValueError):
+        ev = {}
+    if ev.get("proof") == "company_no":
+        return "company number on the site (website lookup)"
+    if ev.get("proof") == "postcode" and pc and not is_virtual_office(pc, virtual):
+        return "registered postcode + name on the site (website lookup)"
+    return None
+
+
+def _bulk_row(db, no: str):
+    try:
+        return db.one("SELECT * FROM ch_bulk WHERE company_no=?", (no,))
+    except Exception:                    # no ch_bulk table (tests, a fresh install)
+        return None
+
+
+def from_register(ctx, firm, site) -> dict | None:
+    """check._corporate's shortcut for firms found in the Companies House register (bulk file or API search):
+    hard proof the site is this company + the register row if its snapshot is under 35 days old, else one
+    profile call. Anything less -> None, and the usual checks run (numbers on the site, then the name match)."""
+    if not fixflags.ON["bulk_proof"] or (firm["source"] or "") not in REGISTER_SOURCES or not firm["company_no"]:
+        return None
+    proof = hard_proof(ctx, firm, site)
+    if not proof:
+        return None
+    no = firm["company_no"].strip().upper()
+    row = _bulk_row(ctx.db, no)
+    fresh_days = BULK_FRESH_DAYS
+    try:
+        fresh_days = int((ctx.tunables.get("checker", "bulk_fresh_days", default=BULK_FRESH_DAYS)
+                          if ctx.tunables else BULK_FRESH_DAYS) or BULK_FRESH_DAYS)
+    except Exception:
+        pass
+    if row is not None:
+        typ = bulk_type(row["category"])
+        if typ is None:
+            return None                              # a partnership / unknown type: the usual checks decide
+        try:
+            age = (date.today() - datetime.strptime(row["snapshot"] or "", "%Y-%m-%d").date()).days
+        except ValueError:
+            age = 10 ** 6
+        if age < fresh_days:
+            return {"company_no": no, "company_type": typ, "company_status": "active", "strong": True,
+                    "evidence": {"register": f"Companies House bulk file {row['snapshot']}", "companies_house": row["name"],
+                                 "category": row["category"], "proof": proof}, "ch_name": row["name"]}
+    if not getattr(ctx.settings, "companies_house_key", None):
+        return None
+    try:
+        rec = apis.ch_profile(ctx, no)
+    except apis.APIError:
+        return None                                  # the usual path tries again (and says 'retry later')
+    if not apis.is_corporate_record(rec):
+        return None
+    return {"company_no": rec["number"] or no, "company_type": rec["type"], "company_status": "active", "strong": True,
+            "evidence": {"companies_house": rec["name"], "proof": proof,
+                         "register": "profile" + (f" (bulk {row['snapshot']} too old)" if row is not None else "")},
+            "ch_name": rec["name"]}

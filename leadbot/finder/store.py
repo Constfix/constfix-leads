@@ -198,7 +198,7 @@ class Store:
     def add(self, *, name: str, website: str, source: str, keyword: str | None = None, segment: str | None = None,
             firm_type: str | None = None, area: str | None = None, postcode: str | None = None,
             place_id: str | None = None, company_no: str | None = None, name_placeholder: bool = False,
-            hints: dict | None = None) -> int | None:
+            hints: dict | None = None, evidence: dict | None = None) -> int | None:
         site = homepage(website)
         domain = norm_domain(site)
         if not site or not self.domain_new(domain) or self.name_blocked(name):
@@ -212,12 +212,15 @@ class Store:
         if place_id and self.db.one("SELECT 1 FROM firms WHERE place_id=?", (place_id,)):
             return None
         from .priority import found_priority
-        evidence = None
+        given, evidence = evidence, None
         if company_no and (source or "").startswith("directory:"):
             # A member directory (e.g. TPO) lists the firm's company number next to its website: the same listing
             # ties the number to this site, so the checker can confirm it with one Companies House profile call.
             evidence = json.dumps({"from": source, "company_no": company_no, "listing": keyword,
                                    "note": "company number shown with this website in the member directory"})
+        elif given and company_no:
+            # a register row (ch_bulk / Companies House) and how the website lookup tied the site to it (agent 12)
+            evidence = json.dumps({"from": source, "company_no": company_no, **given})
         cur = self.db.execute(
             "INSERT OR IGNORE INTO firms(name, domain, website, segment, firm_type, area, postcode, source, keyword,"
             " place_id, company_no, corporate_evidence, status, score) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'found',?)",

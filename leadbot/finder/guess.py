@@ -24,6 +24,7 @@ import dns.exception
 import dns.resolver
 import httpx
 
+from ..virtual_offices import is_virtual_office
 from .store import homepage, name_tokens, site_blocked
 
 # London and the towns within about an hour, as postcode areas (Ray / agent 6).
@@ -256,6 +257,14 @@ def _text(html: str) -> str:
 def names_firm(html: str, name: str, company_no: str | None, postcode: str | None, domain: str = "",
                strict: bool | None = None) -> bool:
     """Does this page belong to this firm? strict (default: needs_proof(name)): only company number / postcode."""
+    return proof_of(html, name, company_no, postcode, domain, strict) is not None
+
+
+def proof_of(html: str, name: str, company_no: str | None, postcode: str | None, domain: str = "",
+             strict: bool | None = None) -> str | None:
+    """How this page shows it belongs to this firm: 'company_no' | 'postcode' (registered postcode + name words)
+    | 'name' (the full name as words; not for strict names) | None. A registered postcode at a virtual office /
+    formation agent's address (124 City Road ...) is shared by thousands of companies: never proof on its own."""
     if strict is None:
         strict = needs_proof(name)
     text = _text(html).lower()
@@ -263,21 +272,23 @@ def names_firm(html: str, name: str, company_no: str | None, postcode: str | Non
         for d in {domain, domain.removeprefix("www.")}:
             text = text.replace(d.lower(), " ")
     if PARKED.search(text[:3000]):
-        return False
+        return None
     if company_no:
         no = company_no.strip().upper()
         digits = no.lstrip("0") if no.isdigit() else no
         if digits and re.search(r"(?i)\b0*" + re.escape(digits) + r"\b", text):
-            return True
+            return "company_no"
     words = re.sub(r"[^a-z0-9 ]", " ", text.replace("&", " and "))
     words = " " + " ".join(words.split()) + " "
     clean = " ".join(re.sub(r"[^a-z0-9 ]", " ", LEGAL.sub(" ", name).lower().replace("&", " and ")).split())
     distinct = [t for t in name_tokens(clean) if t not in GENERIC]
-    if postcode and distinct and re.sub(r"\s", "", postcode.lower()) in re.sub(r"\s", "", text):
-        return any(f" {t} " in words for t in distinct) if strict else all(f" {t} " in words for t in distinct)
+    if postcode and distinct and not is_virtual_office(postcode) and \
+            re.sub(r"\s", "", postcode.lower()) in re.sub(r"\s", "", text):
+        ok = any(f" {t} " in words for t in distinct) if strict else all(f" {t} " in words for t in distinct)
+        return "postcode" if ok else None
     if strict:
-        return False
-    return len(clean) >= 6 and f" {clean} " in words
+        return None
+    return "name" if len(clean) >= 6 and f" {clean} " in words else None
 
 
 # ---------------------------------------------------------------- lookups
@@ -321,6 +332,7 @@ class Guess:
     seconds: float
     reason: str
     hints: dict | None = None
+    proof: str | None = None     # company_no | postcode | name: how the site showed it is this firm (agent 12)
 
 
 PROOF_PATHS = ("/contact-us", "/contact")
@@ -380,12 +392,13 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
         if site_blocked(final_dom):
             continue
         from_alt = d in alt_doms                       # this domain only came from a previous name
-        if (not from_alt and names_firm(page.text, name, company_no, postcode, domain=d)) or (
-                from_alt and names_firm(page.text, name, company_no, postcode, domain=d, strict=True)):
+        pf = proof_of(page.text, name, company_no, postcode, domain=d, strict=True if from_alt else None)
+        if pf:
             return Guess(final, tried, time.monotonic() - t0, "previous name, proved" if from_alt else "names the firm",
-                         site_hints(page.text))
-        if any(names_firm(page.text, a, company_no, postcode, domain=d, strict=True) for a in alts):
-            return Guess(final, tried, time.monotonic() - t0, "previous name, proved", site_hints(page.text))
+                         site_hints(page.text), pf)
+        pf = next((x for a in alts if (x := proof_of(page.text, a, company_no, postcode, domain=d, strict=True))), None)
+        if pf:
+            return Guess(final, tried, time.monotonic() - t0, "previous name, proved", site_hints(page.text), pf)
         # The homepage shows the name but not the proof (plain names need the company number or registered
         # postcode): small firms often print those only on the contact/about page or its footer. One or two
         # extra fetches, only for a homepage that already shows a distinctive word of the name.
@@ -395,9 +408,11 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
                 if left() < 1.5:
                     break
                 sub = _get(client, base + path, min(FETCH_TIMEOUT_S, max(0.5, left() - 0.5)))
-                if sub is not None and sub.status_code == 200 and any(
-                        names_firm(sub.text, n, company_no, postcode, domain=d, strict=True) for n in (name, *alts)):
-                    return Guess(final, tried, time.monotonic() - t0, f"proof on {path}", site_hints(page.text))
+                pf = next((x for n in (name, *alts) if (x := proof_of(sub.text, n, company_no, postcode, domain=d,
+                                                                       strict=True))), None) \
+                    if sub is not None and sub.status_code == 200 else None
+                if pf:
+                    return Guess(final, tried, time.monotonic() - t0, f"proof on {path}", site_hints(page.text), pf)
     return Guess(None, tried, time.monotonic() - t0, "no site names the firm" if live else "no domain resolves")
 
 

@@ -320,7 +320,8 @@ def _process(ctx, store: Store, chunk: list[dict], kw, code: str, stats: dict) -
             continue
         fid = store.add(name=t["name"], website=site, source="companies_house", keyword=kw["query"],
                         segment=t["segment"], firm_type=t["firm_type"], area=t["town"], postcode=t["postcode"],
-                        company_no=t["no"], hints=g.hints)
+                        company_no=t["no"], hints=g.hints,
+                        evidence={"proof": g.proof, "how": g.reason} if site == g.site and g.proof else None)
         if fid:
             ids.append(fid)
     return ids
