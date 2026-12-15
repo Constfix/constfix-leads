@@ -9,20 +9,29 @@ HTML = """<!DOCTYPE html>
 <title>ConstFix Leads</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{--bg:var(--tg-theme-bg-color,#fff);--fg:var(--tg-theme-text-color,#1b1b1b);--hint:var(--tg-theme-hint-color,#8a8a8a);
---card:var(--tg-theme-secondary-bg-color,#f2f2f4);--link:var(--tg-theme-link-color,#2481cc);--btn:var(--tg-theme-button-color,#2481cc);
+:root{--fb-bg:#fff;--fb-fg:#1b1b1b;--fb-hint:#7a7a7a;--fb-card:#f2f2f4;--fb-link:#2481cc;--fb-btn:#2481cc}
+@media (prefers-color-scheme: dark){:root{--fb-bg:#17212b;--fb-fg:#f5f5f5;--fb-hint:#8b9aab;--fb-card:#232e3c;
+--fb-link:#6ab3f3;--fb-btn:#5288c1}}
+:root{--bg:var(--tg-theme-bg-color,var(--fb-bg));--fg:var(--tg-theme-text-color,var(--fb-fg));--hint:var(--tg-theme-hint-color,var(--fb-hint));
+--card:var(--tg-theme-secondary-bg-color,var(--fb-card));--link:var(--tg-theme-link-color,var(--fb-link));--btn:var(--tg-theme-button-color,var(--fb-btn));
 --btnt:var(--tg-theme-button-text-color,#fff);--good:#2e9e5b;--bad:#d64545;--warn:#d68a1e;--rot:#8c6bd6}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.35 -apple-system,system-ui,Segoe UI,Roboto,Arial,sans-serif;
 padding:0 0 calc(24px + env(safe-area-inset-bottom))}
 header{position:sticky;top:0;background:var(--bg);z-index:2;padding:10px 12px 0}
 h1{font-size:17px;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center}
 h1 small{font-weight:400;color:var(--hint);font-size:12px}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
-.tabs button{border:0;border-radius:16px;padding:6px 12px;background:var(--card);color:var(--fg);font-size:13px;white-space:nowrap}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none;scroll-snap-type:x proximity;
+-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;
+-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);mask-image:linear-gradient(90deg,#000 92%,transparent)}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{border:0;border-radius:18px;padding:0 14px;min-height:38px;background:var(--card);color:var(--fg);font-size:14px;
+white-space:nowrap;scroll-snap-align:start;flex:0 0 auto}
 .tabs button.on{background:var(--btn);color:var(--btnt)}
 main{padding:0 12px}.card{background:var(--card);border-radius:12px;padding:12px;margin:10px 0}
 .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--hint);margin:0 0 8px;font-weight:600}
-.big{font-size:30px;font-weight:700}.sub{color:var(--hint);font-size:13px}
+.big{font-size:34px;font-weight:750;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.num{font-variant-numeric:tabular-nums}button,.pbtn,summary{min-height:40px;touch-action:manipulation}
+a{display:inline-block;padding:2px 0}.row span:last-child{font-variant-numeric:tabular-nums}.sub{color:var(--hint);font-size:13px}
 .row{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid rgba(127,127,127,.15)}
 .row:last-child{border-bottom:0}.row span:last-child{font-weight:600;text-align:right}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid .card{margin:0}
@@ -31,12 +40,16 @@ main{padding:0 12px}.card{background:var(--card);border-radius:12px;padding:12px
 .pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600;color:#fff}
 .inbox{background:var(--good)}.spam{background:var(--bad)}.missing,.error{background:var(--warn)}.pending{background:#999}
 .banner{border-radius:10px;padding:9px 12px;margin:8px 0;font-weight:600;font-size:14px}
-.dry{background:#fff3cd;color:#7a5600}.stopb{background:#fde2e2;color:#8a1f1f}
+.dry{background:rgba(255,193,7,.22);color:var(--fg);border:1px solid rgba(255,193,7,.6)}
+.stopb{background:rgba(214,69,69,.18);color:var(--fg);border:1px solid rgba(214,69,69,.55)}
+.stage{display:inline-flex;flex-direction:column;align-items:center;min-width:64px;padding:6px 4px;border-radius:10px;
+background:rgba(127,127,127,.12)}.stage b{font-size:22px;font-variant-numeric:tabular-nums}.stage span{font-size:11px;color:var(--hint)}
+.stages{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.urgent{color:var(--bad);font-weight:600}
 .lead{padding:8px 0;border-bottom:1px solid rgba(127,127,127,.15)}.lead:last-child{border:0}
 .lead b{display:block}.lead p{margin:3px 0 0;font-size:13px;color:var(--fg);opacity:.85}
 a{color:var(--link);text-decoration:none}.err{color:var(--bad)}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 4px;text-align:right}td:first-child,th:first-child{text-align:left}
-th{color:var(--hint);font-weight:600}tr+tr td{border-top:1px solid rgba(127,127,127,.15)}
+th{color:var(--hint);font-weight:600}td{vertical-align:top}tr+tr td{border-top:1px solid rgba(127,127,127,.15)}
 .seg{display:flex;gap:6px;margin:0 0 8px}.seg button{flex:1;border:0;border-radius:8px;padding:6px;background:rgba(127,127,127,.15);color:var(--fg)}
 .seg button.on{background:var(--btn);color:var(--btnt)}
 svg text{fill:var(--hint);font-size:9px}
@@ -46,7 +59,7 @@ svg text{fill:var(--hint);font-size:9px}
 .fl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(127,127,127,.15)}
 .fl:last-child{border:0}.fl .t{color:var(--hint);font-size:12px;min-width:74px}.fl .n{flex:1;min-width:0}
 .fl .n b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pbtn{border:0;border-radius:8px;padding:5px 9px;background:var(--btn);color:var(--btnt);font-size:12px}
+.pbtn{border:0;border-radius:10px;padding:8px 14px;font-weight:600;background:var(--btn);color:var(--btnt);font-size:12px}
 .sent{background:var(--good)}.unconfirmed{background:var(--warn)}.failed{background:var(--bad)}.dryp{background:#999}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{font-size:12px;min-width:340px}.tw td,.tw th{padding:4px 3px}
 .search{width:100%;padding:10px 12px;font-size:16px;border-radius:10px;border:1px solid rgba(127,127,127,.35);
@@ -87,7 +100,8 @@ document.addEventListener("click", e => {
 
 function tabsBar() {
   $("#tabs").innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
-  document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
+  document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); window.scrollTo(0, 0); });
+  const on = $("#tabs button.on"); if (on && on.scrollIntoView) on.scrollIntoView({block: "nearest", inline: "center"});
 }
 
 function banners() {
@@ -189,17 +203,55 @@ function vToday() {
   return h + card("Replies by type", r);
 }
 
+function warmCard() {
+  const W = D.warm; if (!W) return "";
+  if (W.error) return card("Warm leads", `<span class="err">${esc(W.error)}</span>`);
+  if (!W.total && !(W.actions || []).length) return card("Warm leads", `<div class="sub">No real replies yet. Firms that answer appear here until they approve us.</div>`);
+  const st = `<div class="stages">${(W.stages || []).filter(x => x.n || ["waiting_on_us", "onboarding", "approved"].includes(x.stage))
+    .map(x => `<div class="stage"><b>${+x.n}</b><span>${esc(x.label)}</span></div>`).join("")}</div>`;
+  const old = W.oldest_on_us ? `<div style="margin:8px 0" class="urgent">Oldest waiting on you: ${esc(W.oldest_on_us.firm)} (${esc(W.oldest_on_us.wait)})</div>` : "";
+  const acts = (W.actions || []).map(a => `<div class="lead"><b>${esc(a.firm)}</b>
+      <span class="sub">${esc(a.stage)}${a.wait ? " · " + esc(a.wait) : ""}</span><p>Next: ${esc(a.next)}</p></div>`).join("");
+  return card("Warm leads", st + old + acts);
+}
+
+function tendersCard() {
+  const T = D.tenders; if (!T) return "";
+  if (T.error) return card("Tenders & portals", `<span class="err">${esc(T.error)}</span>`);
+  let h = `<div class="grid">` + card("Open tenders", `<div class="big">${+T.tenders_open}</div><div class="sub">${(T.closing_this_week || []).length} close this week</div>`)
+        + card("Portals to join", `<div class="big">${+T.portals_open}</div><div class="sub">done in 30 days: ${+T.done_30d.portals}</div>`) + `</div>`;
+  const cl = (T.closing_this_week || []).map(t => `<div class="lead"><b>${link(t.url, t.title)}</b>
+      <span class="${t.days_left <= 3 ? "urgent" : "sub"}">closes ${esc(t.deadline)} (${t.days_left} day${t.days_left === 1 ? "" : "s"})</span></div>`).join("");
+  if (cl) h += card("Tender deadlines this week", cl);
+  const other = (T.tenders || []).filter(t => !(t.days_left != null && t.days_left <= 7)).slice(0, 5)
+      .map(t => `<div class="lead"><b>${link(t.url, t.title)}</b><span class="sub">${t.deadline ? "closes " + esc(t.deadline) : "deadline not stated"}</span></div>`).join("");
+  if (other) h += card("Other open tenders", other);
+  const po = (T.portals || []).map(x => `<div class="lead"><b>${link(x.url, x.title)}${x.paid ? " · PAID" : ""}</b><p>${esc(x.note)}</p></div>`).join("");
+  if (po) h += card("Supplier portals to register on", po);
+  return h;
+}
+
+function blockersCard() {
+  const B = D.blockers; if (!B) return "";
+  if (B.error) return card("What's stopping forms", `<span class="err">${esc(B.error)}</span>`);
+  if (!(B.rows || []).length) return card("What's stopping forms", `<div class="sub">Nothing blocked forms in the last 7 days.</div>`);
+  const r = `<table><tr><th>Blocker</th><th>Today</th><th>Week</th></tr>` + B.rows.map(x =>
+    `<tr><td><b>${esc(x.label)}</b><div class="sub">${esc(x.hint)}</div></td><td class="num">${+x.day}</td><td class="num">${+x.week}</td></tr>`).join("") + `</table>`;
+  return card("What's stopping forms", r + `<div class="sub" style="margin-top:6px">Forms tried: ${+B.attempted_day} today, ${+B.attempted_week} this week.</div>`);
+}
+
 function vLeads() {
-  const L = D.leads; if (!L || L.error) return card("Leads", `<span class="err">${esc(L && L.error)}</span>`);
+  const L = D.leads; if (!L || L.error) return warmCard() + tendersCard() + card("Leads", `<span class="err">${esc(L && L.error)}</span>`);
   const rep = (L.replies || []).map(x => `<div class="lead"><b>${esc(x.type)}: ${esc(x.firm)}</b>
       <span class="sub">${esc(x.when)}${x.handled ? " · handled" : ""}</span><p>${esc(x.text)}</p></div>`).join("")
       || `<div class="sub">No replies yet.</div>`;
   const kinds = {captcha_form: "CAPTCHA form (fill by hand)", tickbox_form: "Tick-box form", complaint: "Complaint",
+                 portal: "Supplier portal", idea: "Idea",
                  prospect: "Prospects to OK", tender: "Tender", draft: "Draft reply"};
   const q = (L.queue || []).map(x => `<div class="lead"><b>${esc(kinds[x.kind] || x.kind)}</b>
       <span class="sub">${esc(x.when)}</span><p>${link(x.url, x.title)}</p></div>`).join("") || `<div class="sub">Nothing waiting for you.</div>`;
   const cnt = Object.entries(L.queue_counts || {}).map(([k, v]) => `${esc(kinds[k] || k)}: ${v}`).join(" · ");
-  return card("Latest replies", rep) + card(`Waiting for you${cnt ? " (" + cnt + ")" : ""}`, q);
+  return warmCard() + tendersCard() + card("Latest replies", rep) + card(`Waiting for you${cnt ? " (" + cnt + ")" : ""}`, q);
 }
 
 function placementChart(days) {
@@ -332,6 +384,7 @@ function vForms() {
      + card("By 17:30", `<div class="big">${F.projected == null ? "–" : F.projected}</div><div class="sub">window ${esc(F.window)}</div>`) + `</div>`;
   h += card("CAPTCHA filter today", row("Forms found", F.forms_found) + row("Skipped (had a CAPTCHA)", F.captcha_skipped)
        + row("No-CAPTCHA share", F.no_captcha_rate == null ? "–" : F.no_captcha_rate + "%"));
+  h += blockersCard();
   const list = (F.recent || []).map(x => `<div class="fl"><span class="t">${esc(x.when)}</span>
       <span class="n"><b>${link(x.site, x.firm)}</b><span class="sub">${x.kind === "rotation" ? "2-week rotation" : "new firm"} · <span class="pill ${x.state === "dry run" ? "dryp" : esc(x.state)}">${esc(x.state)}</span></span></span>
       ${x.proof ? `<button class="pbtn" data-shot="${+x.id}">Proof</button>` : ""}</div>`).join("") || `<div class="sub">No forms yet today.</div>`;
@@ -414,7 +467,7 @@ async function load() {
   } catch (e) { if (!D) $("#main").innerHTML = `<div id="msg">Can't reach the bot right now. Pull down or reopen.</div>`; }
 }
 
-if (tg) { tg.ready(); tg.expand(); }
+if (tg) { tg.ready(); tg.expand(); try { document.documentElement.dataset.theme = tg.colorScheme || ""; } catch (e) {} }
 tabsBar(); load();
 setInterval(() => { if (!document.hidden && ($("#ov").style.display !== "block")) load(); }, 30000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
