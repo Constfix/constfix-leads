@@ -14,13 +14,14 @@ from typing import Any
 import httpx
 
 from .context import Notifier
-from .report import queue_text, status_text
+from .report import forms_text, queue_text, status_text
 
 log = logging.getLogger("leadbot.telegram")
 
 HELP = """Commands:
 /status - what the bot is doing
 /today - today's numbers so far
+/forms - today's forms, the last 5 sent, the next rotation batch
 /queue - things only you can do
 /caps - today's sending caps
 /pause - stop everything (within a minute)
@@ -28,6 +29,7 @@ HELP = """Commands:
 /resume_forms - restart forms after complaints
 /stop domain.co.uk - never contact this firm again
 /approved domain.co.uk - they approved us: cross them off cold emails and form rotation
+/unapproved domain.co.uk - undo a mistaken /approved
 /budget 100 - monthly cap for paid data in USD
 /hunter_on, /hunter_off - start/stop the Hunter trial
 /spamcheck - send spam-check test emails now
@@ -160,8 +162,21 @@ class TelegramBot:
         elif cmd == "/status":
             reply = status_text(ctx)
         elif cmd == "/today":
+            import json
             from .report import daily_report
-            reply = daily_report(ctx)
+            caps = None
+            try:
+                from .outreach_mail import daily_caps
+                caps = daily_caps(ctx)
+            except Exception:
+                pass
+            try:
+                health = json.loads(db.kv_get("last_health") or "{}") or None
+            except ValueError:
+                health = None
+            reply = daily_report(ctx, health, caps, so_far=True)
+        elif cmd == "/forms":
+            reply = forms_text(ctx)
         elif cmd == "/queue":
             text_, buttons = queue_text(ctx)
             self.n.send(text_, buttons=buttons)
@@ -201,6 +216,23 @@ class TelegramBot:
                 if not rows:
                     db.suppress("domain", dom, "approved ConstFix as contractor (Ray: /approved): no cold outreach", "approved")
                 reply = f"✅ {dom} marked as approved us. No more cold emails or rotation forms to them."
+        elif cmd == "/unapproved":
+            from .db import norm_domain
+            dom = norm_domain(arg)
+            if not dom:
+                reply = "Send it like: /unapproved example.co.uk"
+            else:
+                names = [r["name"].strip().lower() for r in db.all("SELECT name FROM firms WHERE domain=?", (dom,))]
+                n = db.execute("DELETE FROM suppression WHERE source='approved' AND kind='domain' AND value=?",
+                               (dom,)).rowcount
+                for nm in names:     # only the rows /approved or an approval reply added; stops/DNC are never touched
+                    n += db.execute("DELETE FROM suppression WHERE source='approved' AND kind='name' AND value=?",
+                                    (nm,)).rowcount
+                db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') "
+                           "WHERE domain=? AND status='approved'", (dom,))
+                db.log_event("unapproved", data={"domain": dom, "rows": n})
+                reply = (f"↩️ {dom} is no longer marked as approved. Normal contact rules apply again."
+                         if n else f"{dom} wasn't marked as approved.")
         elif cmd == "/budget":
             try:
                 usd = ctx.budget.set_cap(float(arg.replace("$", "")))
