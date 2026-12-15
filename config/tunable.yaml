@@ -1,11 +1,12 @@
 # TUNABLE SETTINGS. The brain may change these (within config/limits.yaml).
 # The live copy is kept in the database (table `tunables`); this file is only the starting point.
 # Raise `version` to push a new starting point to the live bot (replaces the brain's copy).
-# v6 (15 Dec): Companies House bulk file (ch_bulk) is the main free source; API paging kept as a small backup.
+# v7 (15 Dec): v6 from both agents combined: Companies House bulk file (ch_bulk) as the main free source (agent 3)
+# + sharper finder and insurance/loss keywords, the lowest-CAPTCHA segments (agent 6, docs/DIRECTORY_CONFIGS.md B).
 # v5 (15 Dec): agent 3's sources (OSM, finder) + agent 6's research. v4 (agent 6): tuned for Ray's goal "form leads with no CAPTCHA". Evidence: Ray's 8-10 Dec form run
 # (docs/LEAD_STRATEGY.md section 2). Estate-agent portal sites had the most CAPTCHAs (~30% of forms); fire/H&S
 # firms and surveyors almost none; block managers ~23%; insurance/loss ~18%.
-version: 6
+version: 7
 
 segments:
   core:
@@ -41,12 +42,14 @@ seed_keywords:
          "managing agents for flats {area}", "RTM company managing agent {area}", "estate management company {area}",
          "property management company {area}", "lettings and property management {area}", "fully managed lettings {area}",
          "housing co-operative {area}", "almshouse charity {area}", "tenant management organisation {area}"]
-  finders: ["fire risk assessment company {area}", "fire safety consultants {area}", "health and safety consultants {area}",
-            "EICR testing company {area}", "damp and mould survey {area}", "leak detection specialists {area}",
-            "drainage CCTV survey {area}", "asbestos survey company {area}", "chartered building surveyors {area}"]
+  finders: ["fire risk assessors {area}", "fire risk assessment company {area}", "fire safety consultants {area}",
+            "health and safety consultants {area}", "legionella risk assessment {area}", "asbestos surveyors {area}",
+            "chartered building surveyors {area}", "damp surveyors {area}", "leak detection specialists {area}",
+            "CCTV drain survey {area}", "EICR testing company {area}", "fire door inspection {area}"]
   sellers: ["kitchen installer {area}", "bathroom supplier {area}", "fire door supplier {area}"]
   operators: ["serviced apartments operator {area}", "HMO management company {area}", "co-living operator London"]
-  event_driven: ["loss assessors {area}", "independent loss adjusters {area}", "property insurance claims management {area}"]
+  event_driven: ["loss assessors {area}", "loss adjusters {area}", "insurance claims assessors {area}",
+                 "block of flats insurance broker {area}"]
   portals: ["approved contractor application property management", "supplier registration housing association",
             "contractor registration form block management", "become an approved contractor managing agent"]
 
@@ -65,10 +68,25 @@ keyword_weights:
   "housing co-operative {area}": 0.8
   "almshouse charity {area}": 0.8
   "tenant management organisation {area}": 0.8
+  # finders (v6): consultancies that find defects but don't fix them rank highest; testers/inspectors who often do
+  # the remedial work themselves (competitors) rank lower
+  "fire risk assessors {area}": 1.3
   "fire risk assessment company {area}": 1.2
   "fire safety consultants {area}": 1.1
   "health and safety consultants {area}": 1.0
   "chartered building surveyors {area}": 1.0
+  "leak detection specialists {area}": 1.0
+  "legionella risk assessment {area}": 0.9
+  "damp surveyors {area}": 0.9
+  "asbestos surveyors {area}": 0.8
+  "CCTV drain survey {area}": 0.6
+  "fire door inspection {area}": 0.6
+  "EICR testing company {area}": 0.5
+  # event-driven (v6)
+  "loss assessors {area}": 1.1
+  "loss adjusters {area}": 1.0
+  "insurance claims assessors {area}": 0.9
+  "block of flats insurance broker {area}": 0.6
 
 sources:      # relative effort per source; brain shifts these
   ch_bulk: 1.5        # Companies House monthly bulk file, filtered offline (SIC, postcode area, name rules), free
