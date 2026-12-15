@@ -1,0 +1,9 @@
+<!doctype html><html><head><title>Contact - newsletter has the CAPTCHA</title><script src="https://www.google.com/recaptcha/api.js" async defer></script></head><body><h2>Contact us</h2>
+<form id="contact-form" action="/submit" method="post">
+  <p><label for="n">Your name *</label><input id="n" name="your-name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="your-email" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button></form>
+<footer><form id="newsletter" class="mc4wp-form" action="/subscribe"><label>Sign up to our newsletter <input type="email" name="EMAIL"></label>
+<div class="g-recaptcha" data-sitekey="test-key"></div><button>Subscribe</button></form></footer>
+</body></html>
