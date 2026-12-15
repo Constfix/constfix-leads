@@ -68,6 +68,8 @@ contact_rules:
                                    # phrase checker, marked messages.fact_fallback=1 (agent 13, coordinator 15 Dec)
 
 forms:                             # Ray (15 Dec 17:35): "our new form target… 500… needs to hit 500 within 24 hours"
+  message_set: pro                 # Ray (16 Dec 02:02): his chosen professional first messages (writer.FORM_PRO_VARIANTS);
+                                   # 'angles' = the older per-angle versions
   start_per_day: 500
   weekly_increase: 0
   hard_cap_per_day: 550

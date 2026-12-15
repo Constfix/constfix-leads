@@ -25,6 +25,7 @@ import pytest as _pytest_replies
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "replies_on: run with REPLIES_TO_LEADS=True (switched-off reply code)")
+    config.addinivalue_line("markers", "pro_messages: run with Ray's live first-message set (forms.message_set pro)")
     config.addinivalue_line("markers", "quotes_off: run with the live setting contact_rules.firm_quotes false")
     config.addinivalue_line("markers", "dwell_on: keep the forms dwell time (forms.min_dwell_seconds) switched on")
 
@@ -52,6 +53,16 @@ def _quotes_switch(request, monkeypatch):
             monkeypatch.setattr(_w, "quotes_on", lambda ctx: True)
         except Exception:
             pass
+    yield
+
+
+# Ray (16 Dec 02:02): live first form messages are his "pro" set (forms.message_set: pro). Older tests check the
+# per-angle set, so they run with message_set 'angles' unless marked pro_messages (tests/test_form_pro_messages.py).
+@_pytest_replies.fixture(autouse=True)
+def _message_set_switch(request, monkeypatch):
+    if not request.node.get_closest_marker("pro_messages"):
+        from leadbot.outreach_mail import writer as _w
+        monkeypatch.setattr(_w, "_message_set", lambda ctx: "angles", raising=False)
     yield
 
 

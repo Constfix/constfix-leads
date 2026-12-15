@@ -9,7 +9,7 @@ from leadbot.facts import check_form_message
 from leadbot.outreach_mail import writer as w
 from tests.test_fact_fallback import CONTACT_FORM, DOM, HOME, add, row, web  # noqa: F401  fixtures
 
-pytestmark = pytest.mark.quotes_off
+pytestmark = [pytest.mark.quotes_off, pytest.mark.pro_messages]
 
 FACT_HOME = HOME.replace("<p>Welcome to our website.</p>",
                          "<p>Founded in 1998, we now manage 140 blocks across Hackney.</p>")
@@ -52,7 +52,7 @@ def test_writer_uses_no_quote_wording_even_for_an_old_stored_quote(ctx):
     f = _verified_with_old_fact(ctx)
     assert rules.is_fact_fallback(ctx, f) is True
     label, body = w.form_first(ctx, f, None, nofact=rules.is_fact_fallback(ctx, f))
-    assert label.endswith("-nf") and "140 blocks" not in body and "I saw that" not in body
+    assert label.startswith("form-pro-") and "140 blocks" not in body and "I saw that" not in body
     assert check_form_message(body).ok
 
 
