@@ -611,15 +611,19 @@ SECTIONS = {"today": today, "forms_by_day": forms_by_day, "spam": spam_check, "d
 
 
 def messages(c, limits, now: datetime, dry_run: bool) -> dict:
-    """Which wording gets replies: per variant, sent -> real replies -> interested/approved ('too early' < 30).
-    Contact forms and first emails are separate groups (forms use messages.variant, emails messages.body_variant)."""
-    from ..outreach_mail.writer import (MIN_SENDS_PER_FORM_VARIANT, VARIANT_NAMES, variant_groups, variant_stats)
+    """Which wording gets replies: per variant, sent -> auto-replies (proof it arrived, kept apart) -> person replies ->
+    interested/approved ('too early' < 30). IMP2b (16 Dec): Ray's live sets first (his 'pro' first messages, the 2-week
+    repeats in his style), every older per-angle wording folded into one 'older wording' group; emails after."""
+    from ..outreach_mail.writer import (MIN_SENDS_PER_FORM_VARIANT, VARIANT_NAMES, variant_acks, variant_groups,
+                                        variant_stats)
     q = lambda sql, p: c.execute(sql, p).fetchall()  # noqa: E731
     st = {"form": variant_stats(q, dry_run)}
+    acks = {"form": variant_acks(q, dry_run)}
     try:
         st["email"] = variant_stats(q, dry_run, channel="email")
+        acks["email"] = variant_acks(q, dry_run, channel="email")
     except sqlite3.OperationalError:            # database from before the body_variant column
-        st["email"] = {}
+        st["email"], acks["email"] = {}, {}
     try:
         row = c.execute("SELECT value FROM tunables WHERE key='all'").fetchone()
         tun = json.loads(row[0]) if row else {}
@@ -630,24 +634,44 @@ def messages(c, limits, now: datetime, dry_run: bool) -> dict:
     names = {"approved_contractor": "Approved contractor (block managers, agents)",
              "two_way_referrals": "Referrals (fire, surveyors, H&S)", "reinstatement": "Claims (loss adjusters)",
              "white_label_install_support": "Back-up (installers)"}
-    out = []
-    for g, labels in variant_groups().items():
-        ch = "email" if g.startswith("email:") else "form"
-        angle = g.split(":", 1)[1] if ":" in g else g
-        nf = angle.startswith("nf:")           # the fact fallback's wordings (agent 13): no firm-specific sentence
-        angle = angle[3:] if nf else angle
-        title = "Forms · 2-week rotation" if g == "rotation" else \
-            f"{'Emails' if ch == 'email' else 'Forms'} · {names.get(angle, angle)}" + (" · no site fact" if nf else "")
-        rows = []
-        for v in labels:
-            x = st[ch].get(v, {"sent": 0, "replied": 0, "positive": 0, "stops": 0})
-            rows.append({"variant": v, "name": VARIANT_NAMES.get(v, v), "sent": x["sent"], "replied": x["replied"],
-                         "positive": x["positive"], "stops": x["stops"], "reply_rate": _pct(x["replied"], x["sent"]),
-                         "positive_rate": _pct(x["positive"], x["sent"]),
-                         "too_early": x["sent"] < MIN_SENDS_PER_FORM_VARIANT,
-                         "favoured": float(weights[ch].get(v, 1.0)) > 1.0})
-        if any(r["sent"] for r in rows):
-            out.append({"group": title, "channel": ch, "variants": rows})
+    form_live = str(_lim(limits, "forms", "message_set", default="pro") or "pro") == "pro"
+    rot_live = str(_lim(limits, "forms", "rotation_set", default="old") or "old") == "pro"
+
+    def row_of(ch: str, v: str) -> dict:
+        x = st[ch].get(v, {"sent": 0, "replied": 0, "positive": 0, "stops": 0})
+        return {"variant": v, "name": VARIANT_NAMES.get(v, v), "sent": x["sent"], "acks": acks[ch].get(v, 0),
+                "ack_rate": _pct(acks[ch].get(v, 0), x["sent"]), "replied": x["replied"],
+                "positive": x["positive"], "stops": x["stops"], "reply_rate": _pct(x["replied"], x["sent"]),
+                "positive_rate": _pct(x["positive"], x["sent"]),
+                "too_early": x["sent"] < MIN_SENDS_PER_FORM_VARIANT,
+                "favoured": float(weights[ch].get(v, 1.0)) > 1.0}
+
+    groups = variant_groups()
+    live, older, emails = [], [], []
+    for g, title, on in (("form:pro", "Forms · your messages (live since 16 Dec)", form_live),
+                         ("rotation:pro", "Forms · 2-week repeats in your style", rot_live)):
+        rows = [row_of("form", v) for v in groups.get(g, [])]
+        if on or any(r["sent"] for r in rows):            # a live set is shown before its first send
+            live.append({"group": title, "channel": "form", "live": on, "variants": rows})
+    for g, labels in groups.items():
+        if g in ("form:pro", "rotation:pro"):
+            continue
+        if g.startswith("email:"):
+            angle = g.split(":", 1)[1]
+            nf = angle.startswith("nf:")
+            angle = angle[3:] if nf else angle
+            rows = [row_of("email", v) for v in labels]
+            if any(r["sent"] for r in rows):
+                emails.append({"group": f"Emails · {names.get(angle, angle)}" + (" · no site fact" if nf else ""),
+                               "channel": "email", "variants": rows})
+        else:
+            older += [r for r in (row_of("form", v) for v in labels) if r["sent"]]
+    out = list(live)
+    if older:
+        older.sort(key=lambda r: -r["sent"])
+        out.append({"group": "Forms · older wording (before 16 Dec)", "channel": "form", "folded": True,
+                    "variants": older})
+    out += emails
     return {"groups": out, "min_sends": MIN_SENDS_PER_FORM_VARIANT}
 
 

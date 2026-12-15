@@ -546,10 +546,46 @@ def variant_stats(query, dry_run: bool = False, channel: str = "form") -> dict[s
     return stats
 
 
+def variant_acks(query, dry_run: bool = False, channel: str = "form") -> dict[str, int]:
+    """{variant: auto-replies} (IMP2b, 16 Dec): automatic acknowledgements credited, like replies, to the latest
+    message of that channel the firm got before the ack. Kept apart from person replies: an auto-reply only proves the
+    form arrived, it says nothing about whether the wording works."""
+    if channel == "email":
+        col, ok = "m.body_variant", "m.status='sent'" + (" OR m.status='dry_run'" if dry_run else "")
+    else:
+        col = "m.variant"
+        ok = "m.status='sent' OR (m.status='failed' AND (m.blocked_reason LIKE 'no success message%' " \
+             "OR m.blocked_reason LIKE 'result unknown%'))" + (" OR m.status='dry_run'" if dry_run else "")
+    ch = "email" if channel == "email" else "form"
+    where = f"m.channel='{ch}' AND {col} IS NOT NULL AND {col}!='ray' AND ({ok})"
+    acks = query("SELECT firm_id, received_at FROM replies WHERE firm_id IS NOT NULL AND category='autoack'", ())
+    if not acks:
+        return {}
+    ids = ",".join(sorted({str(int(r["firm_id"])) for r in acks}))
+    per_firm: dict[int, list] = {}
+    for m in query(f"SELECT m.firm_id, {col} AS variant, COALESCE(m.sent_at, m.created_at) AS t FROM messages m "
+                   f"WHERE {where} AND m.firm_id IN ({ids}) ORDER BY m.firm_id, t", ()):
+        per_firm.setdefault(m["firm_id"], []).append((m["t"] or "", m["variant"]))
+    out: dict[str, int] = {}
+    seen: set = set()
+    for r in acks:
+        before = [x for x in per_firm.get(r["firm_id"], []) if x[0] <= (r["received_at"] or "9999")]
+        if not before:
+            continue
+        t, variant = before[-1]
+        if (r["firm_id"], t) in seen:                  # one ack per message, however many the site sent
+            continue
+        seen.add((r["firm_id"], t))
+        out[variant] = out.get(variant, 0) + 1
+    return out
+
+
 def variant_groups() -> dict[str, list[str]]:
-    """'form:<angle>', 'rotation' (forms) and 'email:<angle>' groups: forms and emails are judged separately.
-    The fact fallback's wordings are their own groups ('form:nf:<angle>', 'email:nf:<angle>')."""
-    return {**{f"form:{a}": list(g) for a, g in FORM_VARIANTS.items()}, "rotation": list(ROTATION_VARIANTS),
+    """'form:pro' (Ray's live set, 16 Dec), 'rotation:pro', 'form:<angle>', 'rotation' (forms) and 'email:<angle>'
+    groups: forms and emails are judged separately. The fact fallback's wordings are their own groups
+    ('form:nf:<angle>', 'email:nf:<angle>')."""
+    return {"form:pro": list(FORM_PRO_VARIANTS), "rotation:pro": list(ROTATION_PRO_VARIANTS),
+            **{f"form:{a}": list(g) for a, g in FORM_VARIANTS.items()}, "rotation": list(ROTATION_VARIANTS),
             **{f"email:{a}": list(g) for a, g in EMAIL_VARIANTS.items()},
             **{f"form:nf:{a}": [v + NOFACT for v in g] for a, g in FORM_VARIANTS.items()},
             **{f"email:nf:{a}": [v + NOFACT for v in g] for a, g in EMAIL_VARIANTS.items()}}
