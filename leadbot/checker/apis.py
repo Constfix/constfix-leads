@@ -54,8 +54,26 @@ def _record(d: dict) -> dict:
             "postcode": (addr.get("postal_code") or "").upper()}
 
 
-def ch_profile(ctx, number: str) -> dict | None:
+_PROFILES: dict[str, tuple[float, dict | None]] = {}      # number -> (time, raw profile): one call per firm check
+_PROFILE_TTL = 3600
+
+
+def ch_profile_raw(ctx, number: str) -> dict | None:
+    """The full Companies House company profile (accounts, confirmation statement, status detail, insolvency ...),
+    remembered for an hour so the corporate and still-alive checks share one call."""
+    import time
+    hit = _PROFILES.get(number)
+    if hit and time.time() - hit[0] < _PROFILE_TTL:
+        return hit[1]
     d = _ch_get(ctx, f"/company/{number}")
+    if len(_PROFILES) > 2000:
+        _PROFILES.clear()
+    _PROFILES[number] = (time.time(), d)
+    return d
+
+
+def ch_profile(ctx, number: str) -> dict | None:
+    d = ch_profile_raw(ctx, number)
     return _record(d) if d else None
 
 

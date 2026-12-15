@@ -320,6 +320,16 @@ def job_rewatch(ctx):
     run(ctx)
 
 
+def job_activity_sweep(ctx):
+    """Agent 6 (Ray 16 Dec 02:18): the still-alive check over verified firms nobody has contacted yet, one batch per
+    run, once per checker.activity.ACTIVITY_VERSION (dead / forgotten companies out, stale ones ranked lower)."""
+    from .checker.activity import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("looked"):
+        log.info("activity sweep: %s looked at, %s dropped, %s ranked lower", res["looked"], res["dropped"],
+                 res["ranked_low"])
+
+
 def job_ico(ctx):
     """Agent 6 (idea #8): ICO register of fee payers -> companies with a property name in our areas -> finder.
     The register is downloaded at most once a day (only when the ICO's file changed); lookups every run."""
@@ -467,6 +477,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("ico", job_ico, every=timedelta(hours=6), lane="find"),
         Job("form_predict", job_form_predict, at="02:40"),
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
+        Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
@@ -486,7 +497,7 @@ PREIMPORT = ("finder", "finder.pipeline", "finder.ch_bulk", "finder.second_chanc
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
-             "finder.ico", "checker.records", "forms.signals", "forms.prefilter")
+             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity")
 
 
 def _preimport() -> None:

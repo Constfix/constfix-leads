@@ -529,6 +529,13 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
     lines.append(f"🔁 Rotation due tomorrow: about {rotation_due_count(ctx, 1)} firms")
     p, n = pipeline_counts(ctx), daily_numbers(ctx)
     lines.append(f"🗂 Leads today: {n['found']} found, {n['verified']} checked OK, {n['rejected']} rejected")
+    try:                                   # agent 6 (Ray 16 Dec): dead / forgotten / non-English firms dropped today
+        from .checker.activity import report_line as act_line
+        al = act_line(ctx, _since_utc(ctx))
+        if al:
+            lines.append("   " + al)
+    except Exception:
+        pass
     lines.append(f"   Pipeline: {p['forms']} ready for forms · {p['email']} for email · {p['to_check']} to check")
     left, free = free_brave_left(ctx)
     spent, ai_cap = ai_spend(ctx)
