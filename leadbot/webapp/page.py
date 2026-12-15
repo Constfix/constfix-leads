@@ -41,20 +41,31 @@ th{color:var(--hint);font-weight:600}tr+tr td{border-top:1px solid rgba(127,127,
 .seg button.on{background:var(--btn);color:var(--btnt)}
 svg text{fill:var(--hint);font-size:9px}
 #msg{padding:30px 16px;text-align:center;color:var(--hint)}
+.strip{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--hint);margin:6px 0 2px}
+.strip b{color:var(--fg);font-weight:600}.dot{display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:4px}
+.fl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(127,127,127,.15)}
+.fl:last-child{border:0}.fl .t{color:var(--hint);font-size:12px;min-width:74px}.fl .n{flex:1;min-width:0}
+.fl .n b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pbtn{border:0;border-radius:8px;padding:5px 9px;background:var(--btn);color:var(--btnt);font-size:12px}
+.sent{background:var(--good)}.unconfirmed{background:var(--warn)}.failed{background:var(--bad)}.dryp{background:#999}
+.tw{overflow-x:auto;margin:0 -4px}.tw table{font-size:12px;min-width:340px}.tw td,.tw th{padding:4px 3px}
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9;display:none;overflow:auto;padding:12px}
+#ov img{width:100%;border-radius:8px;background:#fff}#ov button{position:sticky;top:0;float:right;margin-bottom:8px}
 </style></head>
 <body>
 <header><h1>ConstFix Leads <small id="upd"></small></h1>
 <nav class="tabs" id="tabs"></nav></header>
 <main id="main"><div id="msg">Loading…</div></main>
+<div id="ov"><button class="pbtn" id="ovx">Close</button><div id="ovb"></div></div>
 <script src="/app.js"></script>
 </body></html>
 """
 
 JS = r"""
 const tg = window.Telegram && window.Telegram.WebApp;
-const TABS = [["today","Today"],["leads","Leads"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
+const TABS = [["forms","Forms"],["today","Today"],["quality","Lead quality"],["leads","Leads"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
               ["rotation","Rotation"],["costs","Costs"]];
-let D = null, tab = "today", win = "7d";
+let D = null, tab = "forms", win = "7d";
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const row = (k, v) => `<div class="row"><span>${esc(k)}</span><span>${esc(v)}</span></div>`;
@@ -224,7 +235,79 @@ function vCosts() {
     + card("Paid data", row("Spent this month", "$" + (+C.paid_usd).toFixed(2)) + row("Budget", "$" + (+C.paid_cap_usd).toFixed(2) + (C.paid_cap_usd ? "" : " (free mode)")));
 }
 
-const VIEWS = {today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts};
+function ago(m) { return m == null ? "?" : m < 1 ? "now" : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`; }
+
+function healthStrip() {
+  const H = D.health; if (!H || H.error) return "";
+  const jobs = Object.fromEntries((H.jobs || []).map(j => [j.job, j.mins_ago]));
+  const lane = (label, names) => { const m = Math.min(...names.map(n => jobs[n] ?? 1e9)); const ok = m < 30;
+    return `<span><i class="dot" style="background:${ok ? "var(--good)" : "var(--warn)"}"></i>${label} <b>${m >= 1e9 ? "never" : ago(m)}</b></span>`; };
+  return `<div class="strip">${lane("Bot", ["send", "replies", "placement"])}${lane("Finding", ["discovery", "check"])}${lane("Forms", ["forms"])}
+    <span>Errors 24h <b style="color:${H.failed_24h ? "var(--bad)" : "inherit"}">${H.failed_24h}</b></span>
+    ${H.disk_used_pct != null ? `<span>Disk <b>${H.disk_used_pct}%</b></span>` : ""}${H.db_mb != null ? `<span>DB <b>${H.db_mb} MB</b></span>` : ""}</div>`;
+}
+
+function healthCard() {
+  const H = D.health; if (!H || H.error) return "";
+  const j = (H.jobs || []).map(x => row(x.job, ago(x.mins_ago) + " ago")).join("");
+  const f = (H.failures || []).map(x => row(`${x.when} ${x.job}`, x.error)).join("") || `<div class="sub">No job errors in 24 hours.</div>`;
+  return card("Health", j + (H.disk_free_gb != null ? row("Disk free", H.disk_free_gb + " GB") : "")) + card("Job errors (24 h)", f);
+}
+
+function vForms() {
+  const F = D.forms; if (!F || F.error) return card("Forms", `<span class="err">${esc(F && F.error)}</span>`);
+  const T = Math.max(1, F.target), dry = D.meta && D.meta.dry_run;
+  const w = v => Math.min(100, 100 * v / T);
+  let h = healthStrip();
+  h += card(dry ? "No-CAPTCHA forms today (dry run: filled, not sent)" : "No-CAPTCHA forms today",
+    `<div class="big">${F.done} <span class="sub">of ${F.target}</span></div>
+     <div class="bar" style="margin:8px 0;height:14px"><i class="sent" style="width:${w(dry ? F.dry_run : F.sent)}%"></i><i class="unconfirmed" style="width:${w(F.unconfirmed)}%"></i><i class="failed" style="width:${w(F.failed)}%"></i></div>
+     <div class="sub">${dry ? `■ ${F.dry_run} filled` : `<span style="color:var(--good)">■</span> ${F.sent} sent`} · <span style="color:var(--warn)">■</span> ${F.unconfirmed} unconfirmed · <span style="color:var(--bad)">■</span> ${F.failed} failed</div>`);
+  h += `<div class="grid">` + card("Per hour", `<div class="big">${F.per_hour}</div><div class="sub">${F.last_hour} in the last hour</div>`)
+     + card("By 17:30", `<div class="big">${F.projected == null ? "–" : F.projected}</div><div class="sub">window ${esc(F.window)}</div>`) + `</div>`;
+  h += card("CAPTCHA filter today", row("Forms found", F.forms_found) + row("Skipped (had a CAPTCHA)", F.captcha_skipped)
+       + row("No-CAPTCHA share", F.no_captcha_rate == null ? "–" : F.no_captcha_rate + "%"));
+  const list = (F.recent || []).map(x => `<div class="fl"><span class="t">${esc(x.when)}</span>
+      <span class="n"><b>${link(x.site, x.firm)}</b><span class="sub">${x.kind === "rotation" ? "2-week rotation" : "new firm"} · <span class="pill ${x.state === "dry run" ? "dryp" : esc(x.state)}">${esc(x.state)}</span></span></span>
+      ${x.proof ? `<button class="pbtn" data-shot="${+x.id}">Proof</button>` : ""}</div>`).join("") || `<div class="sub">No forms yet today.</div>`;
+  h += card("Last 20 forms", list);
+  return h + healthCard();
+}
+
+const SRC = {companies_house: "Companies House", osm: "OpenStreetMap", brave: "Web search", directories: "Directories",
+  forms_used: "Your Dec forms", seed_prospects: "Your prospects", tenders: "Tenders", places: "Google Places", unknown: "Other"};
+function qTable(rows) {
+  if (!rows || !rows.length) return `<div class="sub">No firms found in this period.</div>`;
+  return `<div class="tw"><table><tr><th></th><th>Found</th><th>OK</th><th>Form</th><th>Sent</th><th>Reply</th><th>Appr.</th></tr>` + rows.map(r =>
+    `<tr><td>${esc(SRC[r.name] || r.name)}</td><td>${r.found}</td><td>${r.verified}<br><span class="sub">${pct(r.verified_pct)}</span></td>
+     <td>${r.form}<br><span class="sub">${pct(r.form_pct)}</span></td><td>${r.sent}<br><span class="sub">${pct(r.sent_pct)}</span></td>
+     <td>${r.replied}<br><span class="sub">${pct(r.replied_pct)}</span></td><td>${r.approved}</td></tr>`).join("") + `</table></div>`;
+}
+
+function vQuality() {
+  const Q = D.quality; if (!Q || Q.error) return card("Lead quality", `<span class="err">${esc(Q && Q.error)}</span>`);
+  const w = Q[win] || {};
+  let h = `<div class="seg">${["7d", "30d"].map(k => `<button data-w="${k}" class="${k === win ? "on" : ""}">Last ${k === "7d" ? "7" : "30"} days</button>`).join("")}</div>`;
+  h += `<div class="sub" style="margin:0 2px 4px">Found → checked OK → has a no-CAPTCHA form → form sent → replied → approved us. % = share of the step before.</div>`;
+  h += card("By source", qTable(w.sources)) + card("By type of firm", qTable(w.segments));
+  const rr = (w.reject_reasons || []).map(x => row(x.reason, x.n)).join("");
+  if (rr) h += card("Top reasons firms were turned away", rr);
+  return h;
+}
+
+async function showShot(id) {
+  const ov = $("#ov"), b = $("#ovb"); b.innerHTML = `<div id="msg">Loading proof…</div>`; ov.style.display = "block";
+  try {
+    const r = await fetch(`/api/shot/${id}`, {headers: {"X-Telegram-Init-Data": tg.initData}, cache: "no-store"});
+    if (!r.ok) { b.innerHTML = `<div id="msg">No screenshot for this one.</div>`; return; }
+    const url = URL.createObjectURL(await r.blob());
+    b.innerHTML = `<img alt="Form after sending" src="${url}">`;
+  } catch (e) { b.innerHTML = `<div id="msg">Couldn't load it. Try again.</div>`; }
+}
+document.addEventListener("click", e => { const s = e.target.closest("[data-shot]"); if (s) showShot(s.getAttribute("data-shot")); });
+document.addEventListener("click", e => { if (e.target.id === "ovx") { $("#ov").style.display = "none"; $("#ovb").innerHTML = ""; } });
+
+const VIEWS = {forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts};
 
 function render() {
   tabsBar(); if (!D) return;
@@ -245,6 +328,6 @@ async function load() {
 
 if (tg) { tg.ready(); tg.expand(); }
 tabsBar(); load();
-setInterval(() => { if (!document.hidden) load(); }, 60000);
+setInterval(() => { if (!document.hidden && ($("#ov").style.display !== "block")) load(); }, 30000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 """
