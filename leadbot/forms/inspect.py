@@ -30,10 +30,72 @@ QUIZ = re.compile(r"captcha|anti[\s-]?spam|spam\s+(?:check|question|protection)|
                   rf"\b(?:{_W}|\d{{1,2}})\s+(?:plus|minus|times|multiplied\s+by|added\s+to)\s+(?:{_W}|\d{{1,2}})\b|"
                   rf"(?:what\s+is|how\s+much\s+is|solve|calculate)\s+(?:{_W}|\d{{1,2}})\s*(?:-|−|x)\s*(?:{_W}|\d{{1,2}})\b|"
                   rf"sum\s+of\s+(?:{_W}|\d{{1,2}})\s+and\s+(?:{_W}|\d{{1,2}})", re.I)
-MARKETING = re.compile(r"marketing|newsletter|mailing\s+list|subscribe|promotion|special\s+offers|offers\s+and|"
-                       r"keep\s+me\s+(?:informed|updated|posted)|latest\s+news|news\s+and\s+updates|hear\s+about|third[\s-]part", re.I)
-PRIVACY = re.compile(r"privacy|terms|consent|gdpr|data\s+protection|i\s+agree|i\s+accept|agree\s+to|policy|"
-                     r"store\s+my|process(?:ing)?\s+my|use\s+my\s+(?:data|details|information)", re.I)
+# Tick boxes (Ray decides on privacy ticks: settings.allow_privacy_tickbox). Strict: anything that smells of
+# marketing is marketing, even when it also mentions the privacy policy. We never tick marketing / newsletter /
+# third-party boxes, and only ever tick a box that is purely consent to handle this enquiry / accept the privacy terms.
+MARKETING = re.compile(
+    r"marketing|newsletter|mailing\s+list|e-?mail\s+list|subscri|promotion|promotional|special\s+offers?|\boffers?\b|"
+    r"discount|keep\s+me\s+(?:informed|updated|posted|in\s+the\s+loop)|latest\s+(?:news|offers|updates|properties|listings)|"
+    r"\bnews\b|hear\s+(?:about|more\s+about)|third[\s-]+part(?:y|ies)|\bpartners?\b|carefully\s+selected|"
+    r"selected\s+(?:companies|organisations|organizations)|\bevents\b|products?\s+(?:and|&)\s+services|"
+    r"(?:receive|send\s+me|get)\s+(?:occasional\s+|regular\s+|future\s+)?(?:e-?mails?|information|communications?|updates|"
+    r"news|messages|texts?|sms|offers)|\bsms\b|text\s+messages?|\bby\s+post\b|property\s+alerts?|\balerts?\b|"
+    r"opt[\s-]?in|similar\s+(?:products|services)|other\s+(?:products|services)", re.I)
+PRIVACY = re.compile(
+    r"privacy\s+(?:policy|notice|statement)|\bprivacy\b|terms(?:\s+(?:and|&)\s+conditions|\s+of\s+(?:use|service|business))?|"
+    r"data\s+protection|\bgdpr\b|"
+    r"(?:stor|process|us|hold|retain|record|collect|keep)\w*\s+(?:of\s+)?my\s+(?:personal\s+)?(?:data|details|information)|"
+    r"i\s+(?:have\s+read|accept|agree|consent)|"
+    r"(?:respond|reply|deal|handle|answer)\w*\s+(?:to\s+|with\s+)?(?:my|this|the)\s+(?:enquiry|inquiry|request|message|query)|"
+    r"contact(?:ed)?\s+(?:me\s+)?(?:about|regarding|in\s+relation\s+to|in\s+response\s+to)\s+(?:my|this)\s+"
+    r"(?:enquiry|inquiry|request|message|query)", re.I)
+
+
+def tick_kind(text: str) -> str:
+    """'marketing' | 'privacy' | 'other' for a check box's label. Marketing wins over privacy (never tick it)."""
+    if MARKETING.search(text or ""):
+        return "marketing"
+    if PRIVACY.search(text or ""):
+        return "privacy"
+    return "other"
+
+
+# What we must never make up (Ray 15 Dec): no business postal address to give, no property, no dates, no budgets.
+NEVER = [  # (category, pattern) checked against label + name + id + placeholder (+ group)
+    ("flat_number", r"\b(?:flat|apartment|unit)\s*(?:no\.?|number|#)?\b"),
+    ("property_address", r"property\s+(?:address|postcode|post\s+code|location|details|town|city|area)|"
+                         r"\byour\s+property\b|block\s+name|development\s+name"),
+    ("postcode", r"post\s*code|postal\s*code|\bzip\b"),
+    ("address", r"\baddress\b|\bstreet\b|\baddr\b|address\s*line|line\s*[12]\b|house\s+(?:no|number|name)|\bbuilding\b|\bcounty\b"),
+    ("date_of_birth", r"date\s+of\s+birth|\bdob\b|birth\s*day|\bage\b"),
+    ("budget", r"budget|price\s+range|how\s+much|\bspend\b|\bamount\b|£"),
+    ("password", r"password"),
+]
+# Other questions we can answer honestly (kind -> what goes in a text box when it is required)
+KINDS = [  # (kind, pattern)
+    ("heard", r"hear\s+(?:about|of)\s+us|how\s+did\s+you\s+(?:hear|find|come\s+across)|where\s+did\s+you\s+(?:hear|find)|"
+              r"find\s+out\s+about\s+us|\breferr(?:al|ed)\b|\blead\s+source\b|\bsource\b"),
+    ("contact_method", r"(?:preferred|best)\s+(?:method|way|means)|contact\s+(?:method|preference)|"
+                       r"how\s+(?:should|would|can|do)\s+(?:we|you\s+like\s+us\s+to)\s+(?:contact|reach|get\s+in\s+touch)|"
+                       r"(?:contact|reply|respond)\s+(?:me\s+)?(?:by|via)\b|preferred\s+contact"),
+    ("best_time", r"best\s+time|time\s+to\s+(?:call|contact|ring)|when\s+(?:should|can|is\s+best\s+to)\s+(?:we\s+)?call|"
+                  r"convenient\s+time|\bavailability\b|call\s*back\s+time"),
+    ("country", r"\bcountry\b"),
+    ("city", r"\btown\b|\bcity\b"),
+    ("who", r"are\s+you\s+an?\b|\bi\s+am\s+an?\b|\bi'?m\s+an?\b|who\s+are\s+you|your\s+role|you\s+are\s+an?\b|"
+            r"type\s+of\s+(?:customer|client|enquir\w*|contact)|\benquirer\b|customer\s+type|client\s+type|"
+            r"interested\s+in\s+(?:buying|selling|letting|renting)|\brelationship\b"),
+]
+KIND_TEXT = {"heard": "Online search", "contact_method": "Email", "best_time": "Any time", "country": "United Kingdom",
+             "city": "London", "who": "Contractor"}
+KIND_PREF = {
+    "heard": [r"search\s*engine|google|bing|internet|online|web\s*search|\bweb\b|website", r"^other\b|\bother\b"],
+    "contact_method": [r"e-?mail", r"phone|telephone|call"],
+    "best_time": [r"\bany\s*time|anytime|no\s+preference|flexib|whenever|all\s+day|either"],
+    "country": [r"united\s+kingdom|^\s*uk\s*$|great\s+britain|^\s*gb\s*$|^\s*england\s*$|^\s*britain\s*$"],
+    "who": [r"^other\b|\bother\b", r"business|company|commercial|corporate|organi[sz]ation",
+            r"supplier|contractor|trade|tradesperson|service\s+provider|partner|professional"],
+}
 NO_SOLICIT = re.compile(
     r"\bno\s+(?:sales|solicitations?|soliciting|marketing|cold[\s-]?call\w*)\b|\bunsolicited\b|\bsolicitations?\b|"
     r"\b(?:not|never)\s+(?:for|accept\w*|welcome|want|respond\s+to|reply\s+to)\s+(?:any\s+)?(?:sales|marketing|solicit\w*|cold)|"
@@ -50,10 +112,11 @@ CAREERS = re.compile(r"careers?\b|vacanc|job\s+application|apply\s+for\s+(?:this
                      r"\bcv\b|curriculum\s+vitae|r[ée]sum[ée]", re.I)
 ROLES = [  # checked in order against label + name + id + placeholder + autocomplete
     ("email", r"e-?mail"), ("phone", r"phone|\btel\b|mobile|contact\s*(?:no|number)"),
-    ("company", r"compan|organi[sz]ation|business|\bfirm\b|employer"),
+    ("website", r"website|web\s*site|\burl\b|web\s*address"),
+    ("company", r"compan|organi[sz]ation|business\s+name|\bbusiness\b|\bfirm\b|employer"),
     ("first_name", r"first[\s_-]?name|\bfname|given|forename"), ("last_name", r"last[\s_-]?name|\blname|surname|family[\s_-]?name"),
     ("name", r"\bname\b|full[\s_-]?name|your[\s_-]?name"), ("subject", r"subject|topic|regarding"),
-    ("job_title", r"job[\s_-]?title|\bposition\b"), ("website", r"website|\burl\b|web\s*address"),
+    ("job_title", r"job[\s_-]?title|\bposition\b"), ("website", r"website|\burl\b|web\s*address|web\s*site"),
     ("message", r"message|enquiry|inquiry|comment|details|how\s+can\s+we\s+help|question"),
 ]
 FILLABLE = {"name", "first_name", "last_name", "company", "email", "phone", "subject", "message", "website", "job_title"}
@@ -129,10 +192,12 @@ def _no_fit(label: str, options: list[dict], key: str = "t") -> str:
 
 
 def pick_form(forms: list[dict]) -> dict | None:
-    """The general enquiry form: a visible <form> with a visible textarea, not a blog comment form."""
+    """The general enquiry form: a visible <form> with a visible textarea (or, for a multi-step form, a textarea on a
+    later step and a visible 'Next' button), not a blog comment form."""
     best, best_score = None, -99
     for f in forms:
-        if not f["vis"] or not any(x["tag"] == "textarea" and x["vis"] for x in f["fields"]):
+        textarea_now = any(x["tag"] == "textarea" and x["vis"] for x in f["fields"])
+        if not f["vis"] or not (textarea_now or (f.get("has_textarea") and f.get("next_vis"))):
             continue
         if "wp-comments-post" in f["action"] or f["id"] == "commentform":
             continue
@@ -153,17 +218,70 @@ def captcha_signals(info: dict) -> list[str]:
     return sig + ["node:" + n for n in info["cap_nodes"]] + ["inline:" + m[:60] for m in info["inline_captcha"]]
 
 
+def _kind(key: str) -> str | None:
+    for k, pat in KINDS:
+        if re.search(pat, key, re.I):
+            return k
+    return None
+
+
+def _never(key: str) -> str | None:
+    for cat, pat in NEVER:
+        if re.search(pat, key, re.I):
+            return cat
+    return None
+
+
+def phone_value(identity: dict, f: dict) -> str | None:
+    """Our phone number in the format this box wants (placeholder, pattern, min/max length), or None."""
+    uk = identity.get("form_phone", "")
+    digits = re.sub(r"\D", "", uk)
+    if not digits:
+        return None
+    intl, intl_d = "+44 " + uk.lstrip("0"), "+44" + digits[1:]
+    ph = (f.get("ph") or "").strip()
+    if f.get("type") == "number":
+        order = [digits[1:] if digits.startswith("0") else digits, digits]   # number boxes drop a leading 0 anyway
+    elif ph.startswith("+") or "+44" in ph:
+        order = [intl, intl_d, uk, digits]
+    elif re.fullmatch(r"\d{9,}", ph):
+        order = [digits, intl_d, uk, intl]
+    else:
+        order = [uk, digits, intl, intl_d, "44" + digits[1:]]
+    pat = f.get("pattern") or ""
+    try:
+        rx = re.compile(f"(?:{pat})") if pat else None
+    except re.error:
+        rx = None                                    # a JS-only pattern: let the browser's own check decide
+    for v in order:
+        if f.get("maxlen") and len(v) > f["maxlen"]:
+            continue
+        if f.get("minlen") and len(v) < f["minlen"]:
+            continue
+        if rx and not rx.fullmatch(v):
+            continue
+        return v
+    return None
+
+
 def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
-    """-> (notes, fill plan). The plan lists what to type/select/tick; executing it is submit.py's job."""
+    """-> (notes, fill plan). The plan lists what to type/select/tick; executing it is submit.py's job.
+    Only visible fields are planned (a multi-step form is classified again at each step). Anything required that we
+    can't answer honestly goes to notes['unfillable_required'] (labels) and notes['blockers'] (field categories)."""
     plan: list[dict] = []
-    fields_out, unfillable, captcha = [], [], captcha_signals(info)
+    fields_out, unfillable, blockers, captcha = [], [], [], captcha_signals(info)
     tickbox_label, marketing, message_seen, resident_field = "", 0, False, False
     last_resort: list[str] = []
     radios: dict[str, list[dict]] = {}
+
+    def block(label: str, cat: str) -> None:
+        unfillable.append(label)
+        blockers.append(cat)
+
     for f in form["fields"]:
         t = f["type"]
         if t in ("hidden", "submit", "button", "image", "reset") or not f["vis"]:
-            continue                                   # honeypots and hidden fields stay untouched
+            continue                                   # honeypots, hidden fields and later steps stay untouched
         label = f["label"] or f["ph"] or f["name"]
         key = " ".join((f["label"], f["name"], f["id"], f["ph"], f["group"])).lower()
         step = {"i": f["i"], "frame": form["frame"], "label": label[:80]}
@@ -171,65 +289,116 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
             captcha.append("field:" + label[:60])
             continue
         if t == "checkbox":
-            role = "marketing" if MARKETING.search(key) else "privacy" if PRIVACY.search(key) else "checkbox"
+            role = tick_kind(key)
             marketing += role == "marketing"
             if f["req"] and role == "privacy":
                 tickbox_label = tickbox_label or label
                 plan.append({**step, "act": "tick"})
             elif f["req"]:
-                unfillable.append(label)               # never tick marketing or unknown boxes
+                block(label, "marketing_tickbox" if role == "marketing" else "other_tickbox")  # never ticked
         elif t == "radio":
             radios.setdefault(f["name"] or str(f["i"]), []).append(f)
             continue
         elif t == "file":
             role = "file"
             if f["req"]:
-                unfillable.append(label)
+                block(label, "file_upload")
         elif f["tag"] == "select":
-            role = _role(f)
+            role, kind, never = _role(f), _kind(key), _never(key)
+            choice = None
             if re.search(r"title|salutation", key) and any(o["t"].lower() == "mr" for o in f["options"]):
                 choice = next(o["v"] for o in f["options"] if o["t"].lower() == "mr")
+            elif never:
+                role = never
+                if f["req"]:
+                    block(label, never)
+            elif kind in KIND_PREF:
+                role = kind
+                if f["req"] or kind == "country":
+                    choice = _pick_option(f["options"], KIND_PREF[kind])
+                    if choice is None and kind == "best_time":
+                        real = _real_options(f["options"])
+                        choice = real[0]["v"] if real else None
+                if choice is None and f["req"]:
+                    block(_no_fit(label, f["options"]), {"who": "who_are_you", "heard": "heard_about"}.get(kind, kind))
             else:
                 choice, how = pick_choice(f["options"], SELECT_PREF, bool(f["req"]))
                 if how == "last_resort":
                     last_resort.append(label[:60])
+                if choice is None and f["req"]:
+                    block(_no_fit(label, f["options"]), "dropdown")
             if choice is not None:
                 plan.append({**step, "act": "select", "value": choice})
-            elif f["req"]:
-                unfillable.append(_no_fit(label, f["options"]))
-        elif t in TEXT_TYPES:
+        elif t in TEXT_TYPES or (t == "number" and _role(f) == "phone"):
             role = _role(f)
-            if f["tag"] == "textarea":
+            never = None if role in ("email", "phone", "website") else _never(key)
+            if f["tag"] == "textarea" and not never:
                 role = "message" if not message_seen else "unknown"
                 message_seen = True
-            if role == "last_name" and not identity.get("form_last_name"):
-                role = "unknown"
             if f["req"] and RESIDENT_FIELD.search(key):
                 resident_field = True
-            if role in FILLABLE and (f["req"] or role not in ("website", "job_title")):
-                plan.append({**step, "act": "fill", "role": role, "maxlen": f["maxlen"]})
-            elif f["req"]:
-                unfillable.append(label)
-        elif t == "number" and _role(f) == "phone":
-            role = "phone"
-            plan.append({**step, "act": "fill", "role": "phone_digits", "maxlen": f["maxlen"]})
+            if role == "email":
+                plan.append({**step, "act": "fill", "role": "email", "maxlen": f["maxlen"]})   # incl. 'confirm email'
+            elif role == "phone":
+                v = phone_value(identity, f)
+                if v is not None:
+                    plan.append({**step, "act": "fill", "role": "phone", "value": v, "maxlen": f["maxlen"]})
+                elif f["req"]:
+                    block(label, "phone_format")
+            elif role == "website":
+                plan.append({**step, "act": "fill", "role": "website",
+                             "value": "https://constfix.co.uk" if t == "url" else "constfix.co.uk", "maxlen": f["maxlen"]})
+            elif never:
+                role = never
+                if f["req"]:
+                    block(label, never)                # we have nothing honest to put (no postal address etc.)
+            elif role == "message" or role in ("name", "first_name", "last_name", "company", "subject", "job_title"):
+                if role == "last_name" and not identity.get("form_last_name"):
+                    if f["req"]:
+                        block(label, "last_name")
+                elif role == "job_title" and not f["req"]:
+                    pass
+                else:
+                    st = {**step, "act": "fill", "role": role, "maxlen": f["maxlen"]}
+                    if role == "name" and re.search(r"full\s*name", key) and identity.get("form_last_name"):
+                        st["value"] = f"{identity.get('form_name', '')} {identity['form_last_name']}".strip()
+                    plan.append(st)
+            else:
+                kind = _kind(key)
+                if kind and f["req"]:
+                    role = kind
+                    plan.append({**step, "act": "fill", "role": kind, "value": KIND_TEXT[kind], "maxlen": f["maxlen"]})
+                elif f["req"]:
+                    block(label, "unknown_text")
         else:                                          # date, number, password, ... : nothing honest to put
-            role = t
+            never = _never(key)
+            role = never or t
             if f["req"]:
-                unfillable.append(label)
+                block(label, never or ("date" if t in ("date", "datetime-local", "month", "week", "time") else t))
         fields_out.append({"label": label[:80], "type": t, "role": role, "required": bool(f["req"])})
     for name, group in radios.items():
         opts = [{"v": str(g["i"]), "t": g["label"]} for g in group]
-        if any(g["req"] for g in group):
-            pick, how = pick_choice(opts, RADIO_PREF, True)
-            if how == "last_resort":
-                last_resort.append((group[0]["group"] or name)[:60])
-            if pick is None:
-                unfillable.append(_no_fit(group[0]["group"][:80] or name, opts))
+        glabel = group[0]["group"][:80] or name
+        key = (group[0]["group"] + " " + name).lower()
+        req = any(g["req"] for g in group)
+        kind = _kind(key)
+        if req:
+            if kind in KIND_PREF:
+                pick = _pick_option(opts, KIND_PREF[kind])
+                if pick is None and kind == "best_time":
+                    real = _real_options(opts)
+                    pick = real[0]["v"] if real else None
+                if pick is None:
+                    block(_no_fit(glabel, opts), {"who": "who_are_you", "heard": "heard_about"}.get(kind, kind))
             else:
-                plan.append({"i": int(pick), "frame": form["frame"], "act": "radio", "label": group[0]["group"][:80]})
-        fields_out.append({"label": (group[0]["group"] or name)[:80], "type": "radio", "role": "choice",
-                           "required": any(g["req"] for g in group)})
+                pick, how = pick_choice(opts, RADIO_PREF, True)
+                if how == "last_resort":
+                    last_resort.append(glabel[:60])
+                if pick is None:
+                    block(_no_fit(glabel, opts), "radio")
+            if pick is not None:
+                plan.append({"i": int(pick), "frame": form["frame"], "act": "radio", "label": glabel})
+        fields_out.append({"label": glabel, "type": "radio", "role": kind or "choice", "required": req})
     meta = " ".join((form["text"], form["heading"], form["id"], form["cls"], form["action"]))
     path = re.sub(r"[-_/]+", " ", urlparse(info["url"]).path)
     notes = {
@@ -238,8 +407,8 @@ def classify(info: dict, form: dict, identity: dict) -> tuple[dict, list[dict]]:
         "no_solicitation": no_solicitation(info["text"]) or no_solicitation(form["text"]),
         "resident_repair_form": bool(RESIDENT.search(meta) or RESIDENT.search(path) or resident_field),
         "careers": bool(CAREERS.search(form["heading"] + " " + form["text"][:500] + " " + path + " " + info["title"])),
-        "unfillable_required": sorted(set(unfillable))[:10], "fields": fields_out,
-        "choice_last_resort": last_resort[:4],
+        "unfillable_required": sorted(set(unfillable))[:10], "blockers": sorted(set(blockers)), "fields": fields_out,
+        "choice_last_resort": last_resort[:4], "multi_step": bool(form.get("next_vis")),
     }
     notes["usable"] = not (notes["captcha"] or notes["no_solicitation"] or notes["resident_repair_form"]
                            or notes["careers"] or notes["unfillable_required"])
@@ -305,6 +474,14 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
             page.wait_for_timeout(3000)            # embedded form still rendering: decide in the browser
             info = B.analyse(page)
             form = pick_form(info["forms"])
+        if not form and (deadline is None or deadline - time.monotonic() > 8):
+            def _look():                           # a form behind a 'Contact us' / 'Enquire' button (modal, slide-in)
+                i2 = B.analyse(page)
+                f2 = pick_form(i2["forms"])
+                return (i2, f2) if f2 else None
+            opened = B.open_form_triggers(page, _look)
+            if opened:
+                info, form = opened
         if form:
             notes, plan = classify(info, form, dict(ctx.limits.get("identity", default={}) or {}))
             return notes, form, plan

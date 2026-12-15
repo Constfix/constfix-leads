@@ -216,12 +216,15 @@ def test_submit_respects_window_pause_and_routing(fctx, site, browser, monkeypat
     assert fctx.settings.allow_privacy_tickbox is None
     c = submit_due_forms(fctx, 5, browser=browser, sleep=lambda s: None)
     # Ray (15 Dec): CAPTCHA forms are skipped, not queued (no-CAPTCHA forms only)
+    # privacy tick box with no decision from Ray: skipped (not queued), the firm stays a form lead
     assert (c["skipped_captcha"], c["queued_captcha"], c["queued_tickbox"], c["skipped"], c["dry_run"]) == \
-        (1, 0, 1, 2, 0), c
+        (1, 0, 0, 3, 0), c
     q = {r["kind"]: r for r in fctx.db.all("SELECT * FROM ray_queue WHERE status='open'")}
-    assert "captcha_form" not in q and q["tickbox_form"]["firm_id"] == tick
+    assert "captcha_form" not in q and "tickbox_form" not in q
+    tick_ev = fctx.db.one("SELECT data FROM events WHERE type='form_skipped' AND firm_id=?", (tick,))
+    assert json.loads(tick_ev["data"])["reason"].startswith("needs privacy tick (Ray to decide)")
     ch = {r["id"]: r["channel"] for r in fctx.db.all("SELECT id, channel FROM firms")}
-    assert ch[cap] == "form" and ch[tick] == "ray" and ch[nos] == "none" and ch[gated] == "none"
+    assert ch[cap] == "form" and ch[tick] == "form" and ch[nos] == "none" and ch[gated] == "none"
     assert json.loads(fctx.db.scalar("SELECT form_notes FROM firms WHERE id=?", (cap,)))["captcha"] is True
     skip = fctx.db.one("SELECT data FROM events WHERE type='form_skipped' AND firm_id=?", (cap,))
     assert json.loads(skip["data"])["captcha"] is True and "captcha" in json.loads(skip["data"])["reason"]
@@ -238,7 +241,9 @@ def test_submit_respects_window_pause_and_routing(fctx, site, browser, monkeypat
     fctx.settings.allow_privacy_tickbox = False                     # Ray said no: skip, don't queue
     t2 = add_firm(fctx, site, "tickbox.html?b", score=5, key="tickbox2")
     assert submit_due_forms(fctx, 5, browser=browser)["skipped"] == 1
-    assert fctx.db.scalar("SELECT channel FROM firms WHERE id=?", (t2,)) == "none"
+    assert fctx.db.scalar("SELECT channel FROM firms WHERE id=?", (t2,)) == "form"           # kept for later
+    ev = fctx.db.one("SELECT data FROM events WHERE type='form_skipped' AND firm_id=?", (t2,))
+    assert json.loads(ev["data"])["reason"].startswith("required tick box (Ray said no)")
 
 
 def test_launch_g_fill_three_then_submit_controlled_form(fctx, site, browser):
