@@ -323,14 +323,18 @@ def _fact(ctx, name: str, site, places) -> tuple[str, str, str] | None:
                 "company number, VAT, 'all rights reserved', complaints procedure, fees or tenant fees, insurance or "
                 "professional indemnity, deposit schemes. Never a fact about a person (no names, directors, founders, "
                 "'who brings X years'), never an address or postcode, and no self-praise ('No.1', 'leading', 'best', "
-                "'award-winning', 'recognised as'): a concrete business fact. Use only the text given. Return {\"fact\": \"<a clause that completes 'I saw that "
+                "'award-winning', 'recognised as'): a concrete business fact. Never a property listing (bedrooms, "
+                "semi/detached/terraced, prices, pcm, 'for sale', 'to let', 'delighted to present', 'viewing', "
+                "'chain free', 'garden') and never marketing fluff ('built to provide', 'a more satisfying "
+                "experience', 'second to none', 'passionate', 'dedicated to', 'proud to'). Best of all: what the firm "
+                "manages or who it serves, and where (e.g. how many blocks, which boroughs). Use only the text given. Return {\"fact\": \"<a clause that completes 'I saw that "
                 "...', third person, starting with the firm's name exactly as given below, max 20 words, no we/our/you>\", "
                 "\"quote\": \"<one sentence copied character for character from the text that proves it>\", "
                 "\"url\": \"<the PAGE url of the quote>\"}. If there is no such fact, return {\"fact\": \"\"}.",
                 f"Firm name to start with: {short}\n\n{pages}", max_tokens=200, purpose="checker:fact")
             ft = rules.ws(d.get("fact", "")).rstrip(".")
             if ft and (rules.bad_fact(ft) or rules.bad_fact(d.get("quote", "")) or rules.self_praise(ft)):
-                ft = ""                       # boilerplate / a person / an address / self-praise: never the opener
+                ft = ""      # boilerplate / a person / an address / a listing / fluff / self-praise: never the opener
             url = _verify_quote(site, d.get("quote", ""), d.get("url")) if ft else None
             if url and fact_ok(ft, short):
                 return ft, rules.ws(d["quote"]), url

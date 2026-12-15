@@ -779,7 +779,7 @@ def test_bad_facts_are_never_sent(live):
         for channel in ("email", "form"):
             mid = write_message(ctx, fid, "first", channel)
             m = db.one("SELECT status, blocked_reason, body FROM messages WHERE id=?", (mid,))
-            assert m["status"] == "blocked" and "boilerplate, a person or an address" in m["blocked_reason"]
+            assert m["status"] == "blocked" and "needs re-check" in m["blocked_reason"]
     send_paced(ctx, 1, max_runs=6)
     assert FakeSMTP.sent == []
     firm = db.one("SELECT * FROM firms WHERE id=?", (fids[0],))
@@ -873,3 +873,90 @@ def test_real_small_sites_are_not_parked():
     assert r("Smith Lettings. New website coming soon. Call us on 020 7946 0000, E8 1AA") is None
     assert r("Smith Lettings Powered by GoDaddy") is None
     assert r("vxblockmanagement.co.uk GoDaddy") is not None
+
+
+# ---------------------------------------------------------------- re-fact round 2 (16 Dec): listings and fluff
+TODAY_POOR_FACTS = [
+    "MFS Estate Agents are delighted to present this beautifully maintained three bedroom semi",   # a listing
+    "Neil Douglas was built to provide a more satisfying experience for those needing help and advice",   # fluff
+]
+LISTINGS_AND_FLUFF = [
+    "Acme Lettings is pleased to offer this spacious two bed flat with a private garden",
+    "Acme Lettings has a 3 bedroom terraced house to let in Leyton for 1,950 pcm",
+    "Acme Estates is marketing this detached family home, offered chain free",
+    "Acme Estates has properties for sale and to let in Enfield",
+    "Acme Estates invites offers in excess of 450k for this semi-detached house",
+    "Acme Lettings is passionate about property",
+    "Acme Lettings is dedicated to providing a professional service",
+    "Acme Estates prides itself on a personal touch and a second to none service",
+    "Acme Estates is proud to be different",
+    "Acme Lettings strives to exceed expectations",
+]
+GOOD_FACTS = [
+    "Zuplex proudly serves landlords across Enfield, Barnet and Haringey",       # coordinator: borderline ok
+    "Acme Block Management now manages 140 blocks across Hackney, Islington and Haringey",
+    "Acme looks after cleaning, communal gardens and repairs for 60 blocks",
+    "Acme is a family-run lettings agency covering Walthamstow since 1998",
+    "Acme is dedicated to block management across North London",
+    "Acme manages over 2,000 homes for housing associations",
+    "Acme manages semi-commercial buildings in Croydon",
+    "Acme helps landlords to let their properties in Bath",
+    "Good manages 40 blocks in Hackney",
+]
+
+
+@pytest.mark.parametrize("fact", LIVE_BAD_FACTS + TODAY_POOR_FACTS + LISTINGS_AND_FLUFF)
+def test_listings_fluff_and_boilerplate_are_never_facts(fact):
+    assert check.rules.bad_fact(fact) and check.rules.why_bad_fact(fact)
+    assert not check.fact_ok(fact, fact.split()[0])
+
+
+@pytest.mark.parametrize("fact", GOOD_FACTS)
+def test_concrete_facts_still_pass(fact):
+    assert not check.rules.bad_fact(fact), check.rules.why_bad_fact(fact)
+
+
+def test_writer_blocks_a_listing_or_fluff_fact(live):
+    ctx, _ = live
+    for i, f in enumerate(TODAY_POOR_FACTS):
+        fid = email_firm(ctx, f"{f.split()[0]} Estates", f"poor{i}.co.uk", fact_text=f, fact_quote=f + ".")
+        m = ctx.db.one("SELECT status, blocked_reason FROM messages WHERE id=?", (write_message(ctx, fid, "first", "form"),))
+        assert m["status"] == "blocked" and ("listing" in m["blocked_reason"] or "fluff" in m["blocked_reason"]), m
+
+
+REFACT_SITE = {
+    "/": "<html><head><title>Riverside Estates | Lettings and block management</title></head><body>"
+         "<h1>Riverside Estates</h1>"
+         "<p>Riverside Estates are delighted to present this beautifully maintained three bedroom semi in Leyton.</p>"
+         "<p>We were built to provide a more satisfying experience for those needing help with property.</p>"
+         "<p>We are passionate about property and dedicated to great service for every landlord.</p>"
+         "<p>We manage 85 blocks and 1,200 homes across Waltham Forest, Redbridge and Newham.</p>"
+         "<p>Contact us on 020 8500 0000, E17 4AA.</p></body></html>"}
+
+
+def test_refact_all_repicks_a_concrete_fact_and_is_read_only_by_default(live, web, capsys):
+    from leadbot.checker import recheck
+    ctx, _ = live
+    db = ctx.db
+    web["sites"]["riversideestates.co.uk"] = REFACT_SITE
+    listing = TODAY_POOR_FACTS[0].replace("MFS Estate Agents are", "Riverside Estates is")
+    fid = email_firm(ctx, "Riverside Estates", "riversideestates.co.uk", fact_text=listing, fact_quote=listing)
+    db.kv_set(f"refact:{fid}", datetime.now(timezone.utc).date().isoformat())     # tried today by the hourly job
+    assert recheck.refact_bad_facts(ctx)["checked"] == 0                            # hourly: waits 7 days
+    assert recheck.main(["--refact-all"], ctx=ctx) == 0                             # read-only
+    out = capsys.readouterr().out
+    assert "Riverside Estates" in out and "[a property listing]" in out and "read-only run" in out
+    assert db.scalar("SELECT fact_text FROM firms WHERE id=?", (fid,)) == listing
+    assert recheck.main(["--refact-all", "--apply"], ctx=ctx) == 0
+    row = db.one("SELECT * FROM firms WHERE id=?", (fid,))
+    assert row["status"] == "verified" and not check.rules.bad_fact(row["fact_text"]), row["fact_text"]
+    assert "85 blocks" in row["fact_text"] and "Waltham Forest" in row["fact_text"], row["fact_text"]
+    assert "85 blocks" in row["fact_quote"]
+
+
+def test_fallback_prefers_what_they_manage_and_where():
+    from leadbot.checker.site import SitePage
+    blocks = ["Riverside Estates was founded in 1990 and has offices and branches throughout the region.",
+              "We manage 85 blocks and 1,200 homes across Waltham Forest, Redbridge and Newham."]
+    page = SitePage(url="https://r.co.uk/about", kind="about", text=" ".join(blocks), blocks=blocks)
+    assert "85 blocks" in check.rules.pick_facts([page], [])[0][0]
