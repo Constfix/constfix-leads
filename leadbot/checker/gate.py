@@ -252,6 +252,8 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
     db = ctx.db
     if ctx.paused:
         return False, "paused"
+    if kind == "registration":                # agent 7: a firm's own supplier / contractor registration form
+        return _registration_gate(ctx, firm_id)
     if kind not in COLD_KINDS:
         return False, f"send_gate clears cold messages only (kind={kind})"
     if channel not in ("email", "form"):
@@ -378,4 +380,48 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
             return False, f"sales@ already emailed {t} outside the bot (no second cold follow-up)"
         if kind != "followup" and h["total"]:
             return False, f"{t} found in sales@ Gmail ({h['sent']} sent, {h['received']} received)"
+    return True, "ok"
+
+
+def _registration_gate(ctx, firm_id: int) -> tuple[bool, str]:
+    """kind 'registration' (agent 7): sending a firm's own 'become a supplier' form. Not cold marketing, so no fact
+    quote / channel / corporate rule, but: once per firm, never a do-not-contact / excluded / suppressed firm, never
+    after they replied (Ray's conversation), never within 30 days of any touch (ours or Ray's), forms not paused,
+    and the live sales@ Gmail check (Ray emailed them recently, or they wrote to him)."""
+    db = ctx.db
+    if ctx.paused:
+        return False, "paused"
+    if ctx.forms_paused:
+        return False, "forms paused"
+    firm = db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
+    if firm is None:
+        return False, "unknown firm"
+    if firm["status"] == "dnc":
+        return False, "do not contact"
+    if db.one("SELECT 1 FROM messages WHERE firm_id=? AND kind='registration' AND status IN ('sent','sending')",
+              (firm_id,)):
+        return False, "already registered with this firm (once per firm)"
+    contacts = db.all("SELECT * FROM contacts WHERE firm_id=?", (firm_id,))
+    why = _suppression(ctx, firm, contacts)
+    if why:
+        return False, why
+    past, replied = touches(ctx, firm)
+    if replied:
+        return False, "they replied before: Ray's conversation"
+    gap = int((ctx.limits.get("contact_rules", default={}) or {}).get("min_days_between_messages", 30))
+    today = ctx.now().date()
+    if past and (today - past[-1][0]).days < gap:
+        return False, f"contacted on {past[-1][0]} by {past[-1][1]} ({gap}-day rule)"
+    if ctx.settings.sales_mailbox is None:
+        return (True, "ok; gmail not checked (dry run)") if ctx.dry_run else (False, "sales@ not configured: gmail check impossible")
+    terms = {firm["domain"] or norm_domain(firm["website"])}
+    for t in sorted(x for x in terms if x):
+        try:
+            h = gmail_rotation_hits(ctx, t, gap)
+        except GmailError as e:
+            return False, f"gmail check failed ({e})"
+        if h["recent_sent"]:
+            return False, f"sales@ emailed {t} in the last {gap} days"
+        if h["human_received"]:
+            return False, f"{t} wrote to sales@ ({h['human_received']} non-automatic emails): Ray's conversation"
     return True, "ok"

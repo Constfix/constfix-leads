@@ -37,7 +37,7 @@ Controls (I ask you to confirm the big ones)
 Lookups
 /firm site.co.uk · /warm · /top_keywords, /worst_keywords · /dups · /caps
 /portal_done key - you registered on a supplier portal
-/sheet key - copy-ready answers for a supplier portal (no key: general)
+/sheet key - portal answers · /profile · /registrations - supplier forms
 
 Crossing off
 /approved site.co.uk · /unapproved site.co.uk · /stop site.co.uk"""
@@ -392,6 +392,9 @@ class TelegramBot:
         from .assist.telegram import handle_text as assist_text
         if assist_text(self.ctx, self.n, text):
             return
+        from .registrations.telegram import handle_text as reg_text     # /profile questionnaire answers
+        if reg_text(self.ctx, self.n, text):
+            return
         self.handle_command(text)
 
     def handle_command(self, text: str) -> str:
@@ -601,6 +604,9 @@ class TelegramBot:
         elif cmd == "/hunter_off":
             db.kv_set("hunter_trial", "0")
             reply = "Hunter trial off."
+        elif cmd in ("/profile", "/registrations", "/regdoc", "/reg_done"):
+            from .registrations.telegram import command as reg_command
+            reply = reg_command(ctx, self.n, cmd, arg)
         elif cmd == "/assist":
             from .assist.telegram import command as assist_command
             reply = assist_command(ctx, arg)

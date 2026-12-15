@@ -1,0 +1,10 @@
+<html><head><title>Supplier onboarding</title></head><body><h1>Supplier onboarding</h1>
+<form action="/submit" method="post" enctype="multipart/form-data">
+ <label for="cn">Business name *</label><input id="cn" name="business_name" required>
+ <label for="em">Email *</label><input id="em" type="email" name="email" required>
+ <label for="ph">Mobile *</label><input id="ph" type="tel" name="mobile" required>
+ <label for="ins">Upload your public liability insurance certificate *</label><input id="ins" type="file" name="pli_doc" required>
+ <label for="chas">Upload your CHAS / SSIP certificate</label><input id="chas" type="file" name="ssip_doc">
+ <label for="hs">Upload your health and safety policy</label><input id="hs" type="file" name="hs_policy">
+ <label><input type="checkbox" name="privacy" required> I have read the privacy policy *</label>
+ <button type="submit">Send</button></form></body></html>

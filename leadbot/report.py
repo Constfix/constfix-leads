@@ -503,6 +503,13 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
         except Exception:
             pass
 
+    try:                                   # agent 7: contractor / supplier registration forms
+        from .registrations.run import report_line as reg_line
+        rl = reg_line(ctx)
+        if rl:
+            lines.append(rl)
+    except Exception:
+        pass
     lines.append(f"🔁 Rotation due tomorrow: about {rotation_due_count(ctx, 1)} firms")
     p, n = pipeline_counts(ctx), daily_numbers(ctx)
     lines.append(f"🗂 Leads today: {n['found']} found, {n['verified']} checked OK, {n['rejected']} rejected")

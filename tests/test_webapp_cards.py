@@ -124,7 +124,7 @@ def test_cards_fail_alone_and_reach_the_api(ctx, tmp_path):
     empty = tmp_path / "e.sqlite3"
     sqlite3.connect(empty).execute("CREATE TABLE kv(key TEXT PRIMARY KEY, value TEXT)").connection.commit()
     out = cards.all_cards(data.connect_ro(empty), {}, NOW, True)
-    assert all("error" in out[k] for k in ("tenders", "blockers")) and set(out) == {"warm", "tenders", "blockers"}
+    assert all("error" in out[k] for k in ("tenders", "blockers")) and set(out) == {"warm", "tenders", "blockers", "registrations"}
 
 
 def test_api_includes_cards(live):

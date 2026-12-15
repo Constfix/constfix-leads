@@ -1,0 +1,25 @@
+<html><head><title>Supplier registration</title></head><body>
+<h1>Become an approved contractor</h1>
+<form id="supplier-registration" action="/submit" method="post">
+ <label for="cn">Company name *</label><input id="cn" name="company_name" required>
+ <label for="crn">Company registration number *</label><input id="crn" name="company_reg_no" required>
+ <label for="vat">VAT number</label><input id="vat" name="vat_number">
+ <label for="a1">Address line 1 *</label><input id="a1" name="address1" required>
+ <label for="pc">Postcode *</label><input id="pc" name="postcode" required>
+ <label for="nm">Contact name *</label><input id="nm" name="contact_name" required>
+ <label for="em">Email *</label><input id="em" type="email" name="email" required>
+ <label for="ph">Telephone *</label><input id="ph" type="tel" name="phone" required>
+ <label for="pl">Public liability cover (£) *</label><input id="pl" name="public_liability" required>
+ <fieldset><legend>Trades you offer</legend>
+  <label><input type="checkbox" name="trade" value="plumbing"> Plumbing</label>
+  <label><input type="checkbox" name="trade" value="gas"> Gas engineering</label>
+  <label><input type="checkbox" name="trade" value="electrical"> Electrical</label>
+ </fieldset>
+ <label for="sc">Sort code (optional, for payments)</label><input id="sc" name="sort_code">
+ <label for="acc">Account number (optional)</label><input id="acc" name="account_number">
+ <label for="ins">Upload insurance certificate</label><input id="ins" type="file" name="insurance">
+ <label><input type="checkbox" name="news"> Send me news and offers</label>
+ <label for="msg">Anything else?</label><textarea id="msg" name="message"></textarea>
+ <input type="text" name="hp_website" style="position:absolute;left:-9999px" tabindex="-1" aria-hidden="true">
+ <button type="submit">Register</button>
+</form></body></html>
