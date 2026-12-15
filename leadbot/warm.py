@@ -22,7 +22,8 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timedelta
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
 
 from .db import norm_domain
 from .facts import SIGN_OFF, SIGNATURE, check_text
@@ -38,11 +39,14 @@ APPROVED_OUTCOMES = ("approved", "added_to_list")
 LOST_OUTCOMES = ("not_interested", "wrong_contact")
 OUR_REPLY_STATUSES = ("sent", "dry_run")                  # messages kind='reply' / 'warm_followup' that went out
 
-NUDGE_US_HOURS = 24          # working hours a reply may wait on us before Ray is reminded
+WORK_START, WORK_END = 8, 18  # UK working hours, Monday to Friday (nudges only inside them)
+WORK_DAY_HOURS = WORK_END - WORK_START
+NUDGE_US_HOURS = WORK_DAY_HOURS   # one working day waiting on us -> one reminder (e.g. Mon 10:00 -> Tue 10:00)
 NUDGE_THEM_DAYS = 5          # working days we wait on them before offering a follow-up draft
 QUIET_LOST_DAYS = 20         # working days of silence after a follow-up was offered -> 'lost' (label only)
 ONBOARDING_REMIND_DAYS = 3   # working days an open portal task may sit before one reminder
 LOOKBACK_DAYS = 180          # warm leads older than this are ignored
+DONE_HIDE_DAYS = 90          # approved/lost leads whose last real reply is older than this drop out of lists
 GMAIL_DRAFTS = "https://mail.google.com/mail/?authuser=sales@constfix.co.uk#drafts"
 
 # ------------------------------------------------------------------ supplier portals and onboarding signals
@@ -71,6 +75,10 @@ PORTALS: tuple[tuple[str, str, str], ...] = (
     ("Arthur Online", r"arthuronline\.co\.uk", ""),
 )
 _PORTAL_RX = [(n, re.compile(p, re.I), note) for n, p, note in PORTALS]
+# Portals named without a link ("please register on Fixflo"): our own accreditations don't count as an ask.
+_PORTAL_NAMES = [(n, re.compile(r"\b" + re.escape(n) + r"\b", re.I), note) for n, _p, note in PORTALS
+                 if n not in ("CHAS", "SafeContractor", "SSIP Portal")]
+_SIGNUP_WORDS = re.compile(r"regist|sign up|join|portal|account|onboard", re.I)
 _URL = re.compile(r"https?://[^\s<>\"')\]]+|\bwww\.[^\s<>\"')\]]+", re.I)
 _FORM_HOSTS = re.compile(r"forms\.office\.com|forms\.gle|docs\.google\.com/forms|jotform|typeform\.com|"
                          r"forms\.microsoft\.com|surveymonkey", re.I)
@@ -97,39 +105,78 @@ def _uk(ts: str | None) -> datetime | None:
         return None
     try:
         if len(ts) == 10:                                   # a plain date (contact_history.contacted_on)
-            d = datetime.strptime(ts, "%Y-%m-%d")
+            d = date.fromisoformat(ts)
             return datetime(d.year, d.month, d.day, 23, 59, tzinfo=UK)
+        if len(ts) == 19 and ts[4] == "-" and ts[10] in " T":   # fast path: our own UTC 'YYYY-MM-DD HH:MM:SS'
+            return datetime.fromisoformat(ts).replace(tzinfo=timezone.utc).astimezone(UK)
         return parse_utc(ts).astimezone(UK)
     except ValueError:
         return None
 
 
-def working_hours_between(a: datetime, b: datetime) -> float:
-    """Hours from a to b, counting Monday-Friday only (Friday 16:00 -> Monday 16:00 = 24 h)."""
+def _weekdays(d1, d2) -> int:
+    """Monday-Friday dates from d1 to d2 inclusive (0 if d2 < d1). Closed form, no day loop."""
+    days = (d2 - d1).days + 1
+    if days <= 0:
+        return 0
+    weeks, rem = divmod(days, 7)
+    return weeks * 5 + sum(1 for i in range(rem) if (d1.weekday() + i) % 7 < 5)
+
+
+def _day_overlap(day, a: datetime, b: datetime) -> float:
+    if day.weekday() >= 5:
+        return 0.0
+    lo = datetime(day.year, day.month, day.day, WORK_START, tzinfo=UK)
+    hi = datetime(day.year, day.month, day.day, WORK_END, tzinfo=UK)
+    start_, end_ = max(lo, a), min(hi, b)
+    return max(0.0, (end_ - start_).total_seconds() / 3600)
+
+
+def working_hours_between(a: datetime, b: datetime, holidays=frozenset()) -> float:
+    """Working hours from a to b: Monday-Friday 08:00-18:00 UK only, bank holidays (if given) skipped (a reply on
+    Saturday starts the clock at Monday 08:00; Friday 17:00 -> Monday 09:00 = 2 h)."""
     if b <= a:
         return 0.0
     a, b = a.astimezone(UK), b.astimezone(UK)
-    total, cur = 0.0, a
-    while cur < b:
-        nxt = min(b, (cur + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0))
-        if cur.weekday() < 5:
-            total += (nxt - cur).total_seconds() / 3600
-        cur = nxt
-    return total
+    if a.date() == b.date():
+        total = _day_overlap(a.date(), a, b)
+    else:
+        total = _day_overlap(a.date(), a, b) + _day_overlap(b.date(), a, b)
+        total += WORK_DAY_HOURS * _weekdays(a.date() + timedelta(days=1), b.date() - timedelta(days=1))
+    for h in holidays:                       # a bank holiday on a weekday is not a working day
+        if a.date() <= h <= b.date():
+            total -= _day_overlap(h, a, b)
+    return max(0.0, total)
 
 
-def working_days_between(a: datetime, b: datetime) -> int:
-    """Weekdays after a's date, up to and including b's date."""
-    da, db_ = a.astimezone(UK).date(), b.astimezone(UK).date()
-    n, d = 0, da + timedelta(days=1)
-    while d <= db_:
-        n += d.weekday() < 5
-        d += timedelta(days=1)
-    return n
+def in_working_hours(t: datetime, holidays=frozenset()) -> bool:
+    t = t.astimezone(UK)
+    return t.weekday() < 5 and WORK_START <= t.hour < WORK_END and t.date() not in holidays
+
+
+def working_days_between(a: datetime, b: datetime, holidays=frozenset()) -> int:
+    """Working days after a's date, up to and including b's date (weekdays; bank holidays skipped if given)."""
+    da, db_ = a.astimezone(UK).date() + timedelta(days=1), b.astimezone(UK).date()
+    n = _weekdays(da, db_)
+    return n - sum(1 for h in holidays if da <= h <= db_ and h.weekday() < 5)
+
+
+def _holidays(ctx) -> frozenset:
+    """England & Wales bank holidays from the tenders module's cache (never fetches); built-in list as fallback."""
+    try:
+        from .finder.tenders import bank_holidays
+        return bank_holidays(ctx, refresh=False)
+    except Exception:
+        try:
+            from .finder.tenders import FALLBACK_HOLIDAYS
+            return FALLBACK_HOLIDAYS
+        except Exception:
+            return frozenset()
 
 
 def _fmt_wait(hours: float) -> str:
-    return f"{int(hours)} working hours" if hours < 48 else f"{hours / 24:.0f} working days"
+    return f"{int(hours)} working hours" if hours < 2 * WORK_DAY_HOURS else \
+        f"{hours / WORK_DAY_HOURS:.0f} working days"
 
 
 # ------------------------------------------------------------------ text scanning
@@ -146,16 +193,20 @@ def detect_portals(text: str) -> list[dict]:
         if hit and hit[0] + u not in seen:
             seen.add(hit[0] + u)
             out.append({"name": hit[0], "url": u if u.lower().startswith("http") else "https://" + u, "note": hit[1]})
-    for n, rx, note in _PORTAL_RX:                   # portal named without a link ("please register on Fixflo")
-        if n not in {p["name"] for p in out} and re.search(r"\b" + re.escape(n) + r"\b", text, re.I) and \
-                re.search(r"regist|sign up|join|portal|account|onboard", text, re.I) and \
-                n not in ("CHAS", "SafeContractor", "SSIP Portal"):
-            out.append({"name": n, "url": None, "note": note})
+    if _SIGNUP_WORDS.search(text):                  # portal named without a link ("please register on Fixflo")
+        for n, name_rx, note in _PORTAL_NAMES:
+            if n not in {p["name"] for p in out} and name_rx.search(text):
+                out.append({"name": n, "url": None, "note": note})
     return out
 
 
+_ONB_HINT = re.compile(r"pqq|qualif|supplier|contractor|onboard|regist|form|questionnaire|application", re.I)
+
+
 def onboarding_signals(text: str) -> list[str]:
-    return sorted({m.group(0).strip().lower() for m in ONBOARDING_TEXT.finditer(text or "")})
+    if not text or not _ONB_HINT.search(text):        # cheap pre-check: every signal contains one of these words
+        return []
+    return sorted({m.group(0).strip().lower() for m in ONBOARDING_TEXT.finditer(text)})
 
 
 # Every fact below is copied word for word from docs/MEMORY.md (line numbers as of 15 Dec); a test checks each one
@@ -225,35 +276,87 @@ def checklist(text: str = "", firm_name: str = "", today_=None) -> str:
 
 
 # ------------------------------------------------------------------ stage of one warm lead
-def _real_replies(ctx, firm_id: int) -> list:
-    return ctx.db.all(f"SELECT * FROM replies WHERE firm_id=? AND received_at IS NOT NULL "
-                      f"AND COALESCE(category,'other') NOT IN ({','.join('?' * len(NOT_REAL))}) "
-                      f"ORDER BY received_at, id", (firm_id, *NOT_REAL))
+class _Bulk:
+    """Everything the stage logic reads, loaded in a handful of queries for one firm or for all warm firms
+    (was ~8 queries per firm). ids_sql selects the firm ids; it is used as a sub-query, never as a Python list."""
 
+    def __init__(self, ctx, ids_sql: str, ids_params: tuple = (), single: bool = False):
+        db, nr = ctx.db, ",".join("?" * len(NOT_REAL))
+        self.ctx, self.single = ctx, single
+        self.holidays = _holidays(ctx)
+        self.firms = {r["id"]: r for r in db.all(f"SELECT * FROM firms WHERE id IN ({ids_sql})", ids_params)}
+        self.inbound: dict[int, list] = defaultdict(list)
+        for r in db.all(f"SELECT * FROM replies WHERE firm_id IN ({ids_sql}) AND received_at IS NOT NULL "
+                        f"AND COALESCE(category,'other') NOT IN ({nr}) ORDER BY firm_id, received_at, id",
+                        (*ids_params, *NOT_REAL)):
+            self.inbound[r["firm_id"]].append(r)
+        self.sent: dict[int, list] = defaultdict(list)
+        for m in db.all(f"SELECT firm_id, sent_at FROM messages WHERE firm_id IN ({ids_sql}) "
+                        f"AND kind IN ('reply','warm_followup') AND status IN ({','.join('?' * len(OUR_REPLY_STATUSES))}) "
+                        f"AND sent_at IS NOT NULL", (*ids_params, *OUR_REPLY_STATUSES)):
+            self.sent[m["firm_id"]].append(m["sent_at"])
+        self.outcomes: dict[int, list] = defaultdict(list)
+        for o in db.all(f"SELECT firm_id, outcome FROM outcomes WHERE firm_id IN ({ids_sql}) ORDER BY firm_id, ts, id",
+                        ids_params):
+            self.outcomes[o["firm_id"]].append(o["outcome"])
+        # Ray's own sales@ mail (ray_sync) for every domain these firms could answer from
+        self.domains = {fid: self._domains(f) for fid, f in self.firms.items()}
+        wanted = sorted({d for ds in self.domains.values() for d in ds})
+        self.ray_mail: dict[str, list] = defaultdict(list)
+        if wanted:
+            for h in db.all("SELECT domain, contacted_on FROM contact_history WHERE channel='email_ray' "
+                            "AND domain IN (SELECT value FROM json_each(?))", (json.dumps(wanted),)):
+                self.ray_mail[h["domain"]].append(h["contacted_on"])
+        self.kv: dict[str, str] = {}
+        if not single:                    # warm_* keys by PK range scans (no LIKE, no per-firm lookups)
+            for pre in ("warm_answered:", "warm_set:", "warm_onb:", "warm_offer:"):
+                for r in db.all("SELECT key, value FROM kv WHERE key >= ? AND key < ?", (pre, pre[:-1] + ";")):
+                    self.kv[r["key"]] = r["value"]
+            self.blocked = {(r["kind"], r["value"]) for r in db.all(
+                "SELECT kind, value FROM suppression WHERE kind IN ('domain','name') AND source IS NOT 'approved' "
+                "AND instr(lower(COALESCE(reason,'')), 'approved') = 0")}
 
-def _our_answers(ctx, firm, inbound) -> list[datetime]:
-    """Times we answered: replies sent from the bot, Ray's own sales@ mail (ray_sync), or 'answered' taps."""
-    db, out = ctx.db, []
-    for m in db.all("SELECT sent_at FROM messages WHERE firm_id=? AND kind IN ('reply','warm_followup') "
-                    f"AND status IN ({','.join('?' * len(OUR_REPLY_STATUSES))}) AND sent_at IS NOT NULL",
-                    (firm["id"], *OUR_REPLY_STATUSES)):
-        t = _uk(m["sent_at"])
-        if t:
-            out.append(t)
-    domains = {d for d in (firm["domain"], norm_domain(firm["website"] or "")) if d}
-    domains |= {r["from_addr"].split("@")[-1].lower() for r in inbound
-                if r["from_addr"] and "@" in r["from_addr"] and r["from_addr"].split("@")[-1].lower() not in FREEMAIL}
-    for d in domains:
-        for h in db.all("SELECT contacted_on FROM contact_history WHERE domain=? AND channel='email_ray'", (d,)):
-            t = _uk(h["contacted_on"])
+    def _domains(self, firm) -> set[str]:
+        ds = {d for d in (firm["domain"], norm_domain(firm["website"] or "")) if d}
+        ds |= {r["from_addr"].split("@")[-1].lower() for r in self.inbound.get(firm["id"], ())
+               if r["from_addr"] and "@" in r["from_addr"] and r["from_addr"].split("@")[-1].lower() not in FREEMAIL}
+        return ds
+
+    def kv_get(self, key: str) -> str | None:
+        return self.ctx.db.kv_get(key) if self.single else self.kv.get(key)
+
+    def answers(self, firm, inbound) -> list[datetime]:
+        """Times we answered: replies sent from the bot, Ray's own sales@ mail (ray_sync), or 'answered' taps."""
+        out = [t for v in self.sent.get(firm["id"], ()) if (t := _uk(v))]
+        for d in self.domains[firm["id"]]:
+            out += [t for v in self.ray_mail.get(d, ()) if (t := _uk(v))]
+        for r in inbound:                                 # Ray tapped 'Answered' (or sent the bot's draft)
+            v = self.kv_get(f"warm_answered:{r['id']}")
+            t = _uk(v) if v else None
             if t:
                 out.append(t)
-    for r in inbound:                                     # Ray tapped 'Answered' (or sent the bot's draft)
-        v = db.kv_get(f"warm_answered:{r['id']}")
-        t = _uk(v) if v else None
-        if t:
-            out.append(t)
-    return sorted(out)
+        return sorted(out)
+
+    def manual(self, firm_id: int) -> dict | None:
+        v = self.kv_get(f"warm_set:{firm_id}")
+        try:
+            return json.loads(v) if v else None
+        except ValueError:
+            return None
+
+    def suppressed_not_approved(self, firm) -> bool:
+        keys = [("domain", norm_domain(firm["domain"]) or firm["domain"]) if firm["domain"] else None,
+                ("name", (firm["name"] or "").strip().lower()) if (firm["name"] or "").strip() else None]
+        if not self.single:
+            return any(k in self.blocked for k in keys if k)
+        for k in keys:
+            if k and self.ctx.db.one("SELECT 1 FROM suppression WHERE kind=? AND value=? AND source IS NOT 'approved' "
+                                     "AND instr(lower(COALESCE(reason,'')), 'approved') = 0", k):
+                return True
+        return False
+
+
+_Data = _Bulk          # older name
 
 
 def _manual(ctx, firm_id: int) -> dict | None:
@@ -264,57 +367,54 @@ def _manual(ctx, firm_id: int) -> dict | None:
         return None
 
 
-def _suppressed_not_approved(ctx, firm) -> bool:
-    for kind, val in (("domain", firm["domain"]), ("name", (firm["name"] or "").strip().lower())):
-        if not val:
-            continue
-        for r in ctx.db.all("SELECT source, reason FROM suppression WHERE kind=? AND value=?",
-                            (kind, norm_domain(val) or val if kind == "domain" else val)):
-            if r["source"] != "approved" and "approved" not in (r["reason"] or "").lower():
-                return True
-    return False
-
-
-def stage_of(ctx, firm_id: int) -> dict | None:
-    """Where one warm lead stands. None if the firm never really replied."""
-    db = ctx.db
-    firm = db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
-    inbound = _real_replies(ctx, firm_id) if firm else []
+def _stage(d: "_Bulk", firm_id: int, now: datetime, hide_done_before: str | None = None,
+           light: bool = False) -> dict | None:
+    """The stage logic (one place, used by stage_of and leads). hide_done_before: approved/lost leads whose last
+    real reply is older than this are not built at all (None)."""
+    firm = d.firms.get(firm_id)
+    inbound = d.inbound.get(firm_id, []) if firm else []
     if not firm or not inbound:
         return None
-    now = now_uk(ctx)
     last_in_row = inbound[-1]
     last_in = _uk(last_in_row["received_at"])
-    answers = _our_answers(ctx, firm, inbound)
+    answers = d.answers(firm, inbound)
     last_out = answers[-1] if answers else None
-    outcomes = [r["outcome"] for r in db.all("SELECT outcome FROM outcomes WHERE firm_id=? ORDER BY ts, id",
-                                             (firm_id,))]
+    outcomes = d.outcomes.get(firm_id, [])
     cats = [r["category"] or "other" for r in inbound]
-    text = "\n".join(f"{r['subject'] or ''}\n{r['snippet'] or ''}" for r in inbound)
-    stored = db.kv_get(f"warm_onb:{firm_id}")
-    onb = json.loads(stored) if stored else {}
-    portals = onb.get("portals") or detect_portals(text)
-    signals = onb.get("signals") or onboarding_signals(text)
+    manual = d.manual(firm_id)
+    done = firm["status"] == "approved" or "approved" in cats or any(o in APPROVED_OUTCOMES for o in outcomes) or \
+        (manual and manual.get("stage") == "approved") or any(c in LOST_CATS for c in cats) or \
+        firm["status"] in ("dnc", "excluded") or (outcomes and outcomes[-1] in LOST_OUTCOMES) or \
+        (manual and manual.get("stage") == "lost") or d.suppressed_not_approved(firm)
+    if done and hide_done_before and last_in_row["received_at"] < hide_done_before:
+        return None
+    if light and done:                       # counts only (summary): approved/lost never need the text scan
+        portals, signals = [], []
+    else:
+        text = "\n".join(f"{r['subject'] or ''}\n{r['snippet'] or ''}" for r in inbound)
+        stored = d.kv_get(f"warm_onb:{firm_id}")
+        onb = json.loads(stored) if stored else {}
+        portals = onb.get("portals") or detect_portals(text)
+        signals = onb.get("signals") or onboarding_signals(text)
     info = {"firm_id": firm_id, "name": firm["name"], "domain": firm["domain"], "first_reply": inbound[0]["received_at"],
             "last_in": last_in_row["received_at"], "last_in_reply_id": last_in_row["id"],
             "last_category": cats[-1], "snippet": (last_in_row["snippet"] or "")[:160],
             "last_out": utc_str(last_out) if last_out else None, "replies": len(inbound),
             "portals": portals, "signals": signals, "reason": ""}
-    manual = _manual(ctx, firm_id)
     stage = None
     if firm["status"] == "approved" or "approved" in cats or any(o in APPROVED_OUTCOMES for o in outcomes) or \
             (manual and manual.get("stage") == "approved"):
         stage, info["reason"] = "approved", "they approved us"
     elif any(c in LOST_CATS for c in cats) or firm["status"] in ("dnc", "excluded") or \
             (outcomes and outcomes[-1] in LOST_OUTCOMES) or (manual and manual.get("stage") == "lost") or \
-            _suppressed_not_approved(ctx, firm):
+            d.suppressed_not_approved(firm):
         stage, info["reason"] = "lost", ("asked us to stop" if any(c in LOST_CATS for c in cats) else
                                          "marked lost" if manual else "not interested / do-not-contact")
     waiting_us = last_out is None or (last_in is not None and last_in > last_out)
     if waiting_us:
-        info["waiting_hours"] = round(working_hours_between(last_in, now), 1) if last_in else 0.0
+        info["waiting_hours"] = round(working_hours_between(last_in, now, d.holidays), 1) if last_in else 0.0
     else:
-        info["waiting_days"] = working_days_between(last_out, now)
+        info["waiting_days"] = working_days_between(last_out, now, d.holidays)
     if stage is None:
         if portals or signals or (manual and manual.get("stage") == "onboarding"):
             stage = "onboarding"
@@ -324,13 +424,18 @@ def stage_of(ctx, firm_id: int) -> dict | None:
             stage = "waiting_on_us"
         else:
             stage = "waiting_on_them"
-            offered = db.kv_get(f"warm_offer:{firm_id}")
-            if offered and working_days_between(_uk(offered) or now, now) >= QUIET_LOST_DAYS:
+            offered = d.kv_get(f"warm_offer:{firm_id}")
+            if offered and working_days_between(_uk(offered) or now, now, d.holidays) >= QUIET_LOST_DAYS:
                 stage, info["reason"] = "lost", f"no answer for {QUIET_LOST_DAYS}+ working days after a follow-up"
     info["stage"] = stage
     info["waiting_on"] = None if stage in ("approved", "lost") else ("us" if waiting_us else "them")
     info["next_action"] = _next_action(info)
     return info
+
+
+def stage_of(ctx, firm_id: int) -> dict | None:
+    """Where one warm lead stands. None if the firm never really replied."""
+    return _stage(_Bulk(ctx, "?", (firm_id,), single=True), firm_id, now_uk(ctx))
 
 
 def _next_action(i: dict) -> str:
@@ -348,17 +453,34 @@ def _next_action(i: dict) -> str:
 
 
 # ------------------------------------------------------------------ all warm leads
-def _warm_firm_ids(ctx) -> list[int]:
+def _warm_ids_sql(ctx) -> tuple[str, tuple]:
     since = utc_str(now_uk(ctx) - timedelta(days=LOOKBACK_DAYS))
-    return [r["firm_id"] for r in ctx.db.all(
-        f"SELECT DISTINCT firm_id FROM replies WHERE firm_id IS NOT NULL AND received_at >= ? "
-        f"AND COALESCE(category,'other') NOT IN ({','.join('?' * len(NOT_REAL))}) ORDER BY firm_id",
-        (since, *NOT_REAL))]
+    return (f"SELECT DISTINCT firm_id FROM replies WHERE firm_id IS NOT NULL AND received_at >= ? "
+            f"AND COALESCE(category,'other') NOT IN ({','.join('?' * len(NOT_REAL))})", (since, *NOT_REAL))
 
 
-def leads(ctx, stages: tuple[str, ...] | None = None) -> list[dict]:
-    """Every warm lead (for the dashboard), most urgent first."""
-    rows = [s for fid in _warm_firm_ids(ctx) if (s := stage_of(ctx, fid))]
+def _warm_firm_ids(ctx) -> list[int]:
+    sql, params = _warm_ids_sql(ctx)
+    return [r["firm_id"] for r in ctx.db.all(sql + " ORDER BY firm_id", params)]
+
+
+def leads(ctx, stages: tuple[str, ...] | None = None, include_old_done: bool = False,
+          light: bool = False) -> list[dict]:
+    """Every warm lead (for the dashboard and nudges), most urgent first. Bulk: a fixed handful of queries
+    whatever the number of firms. Approved/lost leads whose last real reply is over DONE_HIDE_DAYS old are left
+    out unless include_old_done (nothing more can happen with them)."""
+    now = now_uk(ctx)
+    sql, params = _warm_ids_sql(ctx)
+    d = _Bulk(ctx, sql, params)
+    old = None if include_old_done else utc_str(now - timedelta(days=DONE_HIDE_DAYS))
+    rows = []
+    for fid in sorted(d.firms):
+        st = _stage(d, fid, now, old, light)
+        if not st:
+            continue
+        if old and st["stage"] in ("approved", "lost") and st["last_in"] < old:
+            continue                                   # e.g. lost through 20 quiet working days
+        rows.append(st)
     if stages:
         rows = [r for r in rows if r["stage"] in stages]
     order = {"new": 0, "waiting_on_us": 1, "onboarding": 2, "waiting_on_them": 3, "approved": 4, "lost": 5}
@@ -370,8 +492,8 @@ list_leads = leads
 
 
 def summary(ctx) -> str:
-    """One line for the daily report."""
-    rows = leads(ctx)
+    """One line for the daily report (light: approved/lost leads skip the portal/onboarding text scan)."""
+    rows = leads(ctx, light=True)
     if not rows:
         return "🤝 Warm leads: none yet"
     n = {s: sum(r["stage"] == s for r in rows) for s in STAGES}
@@ -417,7 +539,11 @@ def on_reply(ctx, reply_id: int, full_text: str = "") -> dict:
     if (r["category"] in ("certs", "interested") or signals) and DOC_ASK.search(text) and \
             not db.kv_get(f"warm_checklist:{reply_id}"):
         db.kv_set(f"warm_checklist:{reply_id}", utc_str(now_uk(ctx)))
-        ctx.notifier.send(checklist(text, firm["name"] if firm else "", now_uk(ctx).date()))
+        cl = checklist(text, firm["name"] if firm else "", now_uk(ctx).date())
+        if in_working_hours(now_uk(ctx), _holidays(ctx)):
+            ctx.notifier.send(cl)
+        else:                                              # sent by run() at the next working-hours run
+            db.kv_set(f"warm_checklist_due:{reply_id}", cl)
         out["checklist"] = True
     return out
 
@@ -430,12 +556,21 @@ def run(ctx) -> dict:
     if getattr(ctx, "paused", False):
         return {**out, "note": "paused"}
     db, now = ctx.db, now_uk(ctx)
-    for r in db.all(f"SELECT id FROM replies WHERE firm_id IS NOT NULL AND received_at >= ? "
-                    f"AND COALESCE(category,'other') NOT IN ({','.join('?' * len(NOT_REAL + LOST_CATS))})",
+    for r in db.all(f"SELECT r.id FROM replies r LEFT JOIN kv ON kv.key = 'warm_scanned:' || r.id "
+                    f"WHERE kv.key IS NULL AND r.firm_id IS NOT NULL AND r.received_at >= ? "
+                    f"AND COALESCE(r.category,'other') NOT IN ({','.join('?' * len(NOT_REAL + LOST_CATS))})",
                     (utc_str(now - timedelta(days=LOOKBACK_DAYS)), *NOT_REAL, *LOST_CATS)):
-        if not db.kv_get(f"warm_scanned:{r['id']}"):
-            on_reply(ctx, r["id"])
-            out["scanned"] += 1
+        on_reply(ctx, r["id"])
+        out["scanned"] += 1
+    hols = _holidays(ctx)
+    if not in_working_hours(now, hols):    # Ray hears from this module Mon-Fri 08:00-18:00, not on bank holidays
+        db.log_event("warm_run", source="warm", data={**out, "note": "outside working hours"})
+        return {**out, "note": "outside working hours"}
+    for r in db.all("SELECT key, value FROM kv WHERE key >= 'warm_checklist_due:' AND key < 'warm_checklist_due;'"):
+        if r["value"]:
+            ctx.notifier.send(r["value"])                  # checklists for replies that came in out of hours
+            out["checklists"] = out.get("checklists", 0) + 1
+        db.kv_set(r["key"], "")
     for lead in leads(ctx):
         out["leads"] += 1
         if lead["stage"] in ("approved", "lost"):
@@ -463,7 +598,7 @@ def run(ctx) -> dict:
             for t in db.all("SELECT id, title, url, created_at FROM ray_queue WHERE kind='portal' AND firm_id=? "
                             "AND status='open'", (fid,)):
                 created = _uk(t["created_at"])
-                if created and working_days_between(created, now) >= ONBOARDING_REMIND_DAYS and \
+                if created and working_days_between(created, now, hols) >= ONBOARDING_REMIND_DAYS and \
                         not db.kv_get(f"warm_onb_remind:{t['id']}"):
                     db.kv_set(f"warm_onb_remind:{t['id']}", utc_str(now))
                     ctx.notifier.send(f"📝 Still open: {t['title']}" + (f"\n{t['url']}" if t["url"] else "") +
@@ -627,20 +762,38 @@ def _source_label(src: str | None) -> str:
     return SOURCE_LABEL.get(s, s)
 
 
+def approved_at_many(ctx, firm_ids) -> dict[int, str]:
+    """When each firm approved us (UTC string), from the earliest sign: an approval reply, Ray's outcome button,
+    the 'approved' event (cross_off_approved / /approved) or Ray marking the warm lead approved. Bulk."""
+    db, ids, out = ctx.db, sorted({int(i) for i in firm_ids}), {}
+
+    def keep(fid, ts):
+        if ts and (fid not in out or ts[:19] < out[fid]):
+            out[fid] = ts[:19]
+
+    for i in range(0, len(ids), 500):
+        chunk = ids[i:i + 500]
+        q = ",".join("?" * len(chunk))
+        for sql in (f"SELECT firm_id, MIN(received_at) t FROM replies WHERE firm_id IN ({q}) AND category='approved' "
+                    f"GROUP BY firm_id",
+                    f"SELECT firm_id, MIN(ts) t FROM outcomes WHERE firm_id IN ({q}) "
+                    f"AND outcome IN ('approved','added_to_list') GROUP BY firm_id",
+                    f"SELECT firm_id, MIN(ts) t FROM events WHERE firm_id IN ({q}) AND type='approved' GROUP BY firm_id"):
+            for r in db.all(sql, chunk):
+                keep(r["firm_id"], r["t"])
+    wanted = set(ids)
+    for r in db.all("SELECT key, value FROM kv WHERE key >= 'warm_set:' AND key < 'warm_set;'"):
+        try:
+            fid, v = int(r["key"].split(":", 1)[1]), json.loads(r["value"] or "{}")
+        except ValueError:
+            continue
+        if fid in wanted and v.get("stage") == "approved":
+            keep(fid, v.get("ts"))
+    return out
+
+
 def approved_at(ctx, firm_id: int) -> str | None:
-    """When a firm approved us (UTC string), from the earliest sign: an approval reply, Ray's outcome button,
-    the 'approved' event (cross_off_approved / /approved) or Ray marking the warm lead approved."""
-    db, times = ctx.db, []
-    for sql in ("SELECT MIN(received_at) FROM replies WHERE firm_id=? AND category='approved'",
-                "SELECT MIN(ts) FROM outcomes WHERE firm_id=? AND outcome IN ('approved','added_to_list')",
-                "SELECT MIN(ts) FROM events WHERE firm_id=? AND type='approved'"):
-        v = db.scalar(sql, (firm_id,))
-        if v:
-            times.append(v[:19])
-    manual = _manual(ctx, firm_id)
-    if manual and manual.get("stage") == "approved" and manual.get("ts"):
-        times.append(manual["ts"][:19])
-    return min(times) if times else None
+    return approved_at_many(ctx, [firm_id]).get(firm_id)
 
 
 def _wording(ctx, firm_id: int, first_reply: str) -> str:
@@ -663,11 +816,12 @@ def win_stats(ctx, days: int = 7, lookback_days: int = 90) -> dict:
     rows = db.all(f"SELECT firm_id, MIN(received_at) first_reply FROM replies WHERE firm_id IS NOT NULL "
                   f"AND received_at >= ? AND COALESCE(category,'other') NOT IN ({','.join('?' * len(NOT_REAL))}) "
                   f"GROUP BY firm_id", (since_lb, *NOT_REAL))
+    when = approved_at_many(ctx, [r["firm_id"] for r in rows])
     for r in rows:
         f = db.one("SELECT id, name, source, status FROM firms WHERE id=?", (r["firm_id"],))
         if not f:
             continue
-        at = approved_at(ctx, f["id"])
+        at = when.get(f["id"])
         won = bool(at) or f["status"] == "approved"
         for bucket, key in ((by_source, _source_label(f["source"])), (by_wording, _wording(ctx, f["id"], r["first_reply"]))):
             b = bucket.setdefault(key, {"replied": 0, "approved": 0})

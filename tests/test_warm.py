@@ -64,11 +64,29 @@ def texts(ctx):
 
 
 # ------------------------------------------------------------------ time
-def test_working_time_skips_weekends():
-    assert warm.working_hours_between(at(4, 16), at(7, 16)) == pytest.approx(24)       # Fri 16:00 -> Mon 16:00
-    assert warm.working_hours_between(at(7, 10), at(8, 11)) == pytest.approx(25)
+def test_working_time_skips_weekends_and_nights():
+    # UK working hours: Mon-Fri 08:00-18:00 (10 a day)
+    assert warm.working_hours_between(at(4, 16), at(7, 16)) == pytest.approx(10)       # Fri 16-18 + Mon 08-16
+    assert warm.working_hours_between(at(7, 10), at(8, 11)) == pytest.approx(11)       # Mon 10-18 + Tue 08-11
+    assert warm.working_hours_between(at(7, 19), at(8, 7)) == 0                         # overnight
     assert warm.working_days_between(at(4, 12), at(11, 12)) == 5                      # Fri -> next Fri
     assert warm.working_days_between(at(7, 9), at(7, 18)) == 0
+    assert warm.in_working_hours(at(7, 8)) and warm.in_working_hours(at(7, 17))
+    assert not warm.in_working_hours(at(7, 18)) and not warm.in_working_hours(at(7, 7))
+    assert not warm.in_working_hours(at(5, 12))                                       # Saturday
+
+
+def test_bank_holidays_are_not_working_time():
+    from datetime import date
+    hols = frozenset({date(2026, 12, 25), date(2026, 12, 28)})       # Christmas, Boxing Day (substitute Monday)
+    t = lambda d, h: datetime(2026, 12, d, h, 0, tzinfo=UK)          # noqa: E731
+    assert not warm.in_working_hours(t(25, 10), hols) and not warm.in_working_hours(t(28, 10), hols)
+    assert warm.in_working_hours(t(29, 10), hols) and warm.in_working_hours(t(25, 10))   # no list -> weekday
+    # Thu 24 10:00 -> Tue 29 10:00: Thu 8 h + Tue 2 h (Fri 25 and Mon 28 are holidays)
+    assert warm.working_hours_between(t(24, 10), t(29, 10), hols) == pytest.approx(10)
+    assert warm.working_hours_between(t(24, 10), t(29, 10)) == pytest.approx(30)
+    assert warm.working_days_between(t(24, 12), t(29, 12), hols) == 1
+    assert warm.working_days_between(t(24, 12), t(29, 12)) == 3
 
 
 # ------------------------------------------------------------------ the main path
@@ -199,7 +217,7 @@ def test_quiet_after_followup_becomes_lost(wctx):
     set_now(ctx, at(14, 12))
     warm.run(ctx)
     assert ctx.db.kv_get(f"warm_offer:{fid}")
-    set_now(ctx, datetime(2027, 1, 12, 12, 0, tzinfo=UK))          # 20+ working days later
+    set_now(ctx, datetime(2027, 1, 15, 12, 0, tzinfo=UK))          # 20+ working days later (bank holidays skipped)
     s = warm.stage_of(ctx, fid)
     assert s["stage"] == "lost" and "20+" in s["reason"]
 
@@ -424,3 +442,16 @@ def test_win_report(wctx):
     assert full.splitlines()[0] == "🏆 Approved us this week: 1 (Acme Block Management Ltd)"
     assert "2 of 3 (67%)" in full and "By source:" in full and "By wording:" in full
     assert len(warm.win_report(ctx, compact=True).splitlines()) == 2
+
+
+def test_no_nudges_on_bank_holidays(wctx):
+    """Ray only hears from warm.py Mon-Fri 08:00-18:00 and never on a bank holiday (built-in list: 25 + 28 Dec)."""
+    ctx = wctx
+    fid = firm(ctx)
+    reply(ctx, fid, at(24, 10), "interested", "Thanks Ray, sounds good. Can you tell me more?", draft=True)
+    set_now(ctx, at(28, 11))                                       # Mon 28 Dec: substitute Boxing Day
+    out = warm.run(ctx)
+    assert out["nudged_us"] == 0 and out.get("note") == "outside working hours"
+    assert not [t for t in texts(ctx) if t.startswith("⏰")]
+    set_now(ctx, at(29, 11))                                       # Tue 29 Dec: Thu 8 h + Tue 3 h = 11 working h
+    assert warm.run(ctx)["nudged_us"] == 1
