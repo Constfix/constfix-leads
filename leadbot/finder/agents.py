@@ -9,7 +9,8 @@ managing agent>". The bulk file we already load keeps those rows (ch_bulk, sic 9
 The ch_agents table holds one row per agent. Discovery looks agents up in this order (takeovers, then new blocks,
 then size) before the ordinary bulk rows, and Store.add carries the numbers as hints (priority.found_priority).
 After the checker has verified an agent, boost_verified() multiplies its score (the forms lane picks by score):
-x1.15 (1 block) .. x2 (100 blocks), x1.3 with new blocks, x2 after a takeover (60 days); at most x3.
+x1.15 (1 block) .. x2 (100 blocks), x1.3 with new blocks (x1.5 with a block company set up care of it in the
+last 14 days: new_blocks.py, IMP6), x2 after a takeover (60 days); at most x3.
 Company names only; no personal data.
 """
 from __future__ import annotations
@@ -28,7 +29,7 @@ TAKEOVER_DAYS = 60
 MIN_BLOCKS = 2              # one-block agents come up through the ordinary bulk rows anyway
 PER_RUN = 60                # agents looked up per discovery run (best first)
 MAX_BOOST = 3.0
-NOT_AGENT = re.compile(r"(?i)\b(?:accountan\w*|solicitors?|secretar\w*|audit\w*|\w*tax\b|formations?|chartered|"
+NOT_AGENT = re.compile(r"(?i)\b(?:accountan\w*|accounting|bookkeep\w*|solicitors?|secretar\w*|audit\w*|\w*tax\b|formations?|chartered|"
                        r"registered office|virtual office|company services)\b")
 
 # IMP1 16 Dec (live: 1,133 agents looked up, only 101 found; the biggest - 121, 110, 78, 60, 43 blocks - were lost):
@@ -90,8 +91,23 @@ CREATE INDEX IF NOT EXISTS ch_agents_queue ON ch_agents(state, gained, new_block
 """
 
 
+FRESH_COLUMNS = (("fresh_blocks", "INTEGER NOT NULL DEFAULT 0"), ("fresh_names", "TEXT"))
+
+
 def ensure_table(ctx) -> None:
     ctx.db.executescript(SCHEMA)
+    # IMP6 16 Dec: block companies incorporated care of the agent in the last 14 days (new_blocks.py, weekly)
+    have = {r["name"] for r in ctx.db.all("PRAGMA table_info(ch_agents)")}
+    for col, decl in FRESH_COLUMNS:
+        if col not in have:
+            ctx.db.execute(f"ALTER TABLE ch_agents ADD COLUMN {col} {decl}")
+
+
+def _col(a, k: str, default=None):
+    try:
+        return a[k] if k in a.keys() else default
+    except (AttributeError, IndexError, KeyError):
+        return default
 
 
 def akey(name: str | None) -> str:
@@ -166,15 +182,27 @@ def refresh(ctx, force: bool = False) -> int:
     if upd:
         ctx.db.conn.executemany("UPDATE ch_agents SET state='done', firm_id=?, done_at=COALESCE(done_at, "
                                 "datetime('now')) WHERE key=?", upd)
+    _mark_fresh(ctx, today)
     ctx.db.kv_set("ch_agents_refreshed", stamp)
     return len(rows)
 
 
+def _mark_fresh(ctx, today) -> None:
+    """IMP6: fresh_blocks / fresh_names from the weekly new-block scan (blocks incorporated in the last 14 days)."""
+    from .new_blocks import fresh_of
+    fresh = fresh_of(ctx, today)
+    ctx.db.execute("UPDATE ch_agents SET fresh_blocks=0, fresh_names=NULL WHERE fresh_blocks > 0")
+    for k, blocks in fresh.items():
+        ctx.db.execute("UPDATE ch_agents SET fresh_blocks=?, fresh_names=? WHERE key=?",
+                       (len(blocks), json.dumps(blocks[:5]), k))
+
+
 def queue(ctx, n: int) -> list:
-    """Agents still to look up, best first: takeovers, new blocks, size."""
+    """Agents still to look up, best first: takeovers, a block in the last 14 days (IMP6), new blocks, size."""
     ensure_table(ctx)
-    return ctx.db.all("SELECT * FROM ch_agents WHERE state='new' AND (blocks >= ? OR new_blocks > 0 OR gained > 0) "
-                      "ORDER BY gained DESC, new_blocks DESC, blocks DESC, key LIMIT ?", (MIN_BLOCKS, int(n)))
+    return ctx.db.all("SELECT * FROM ch_agents WHERE state='new' AND (blocks >= ? OR new_blocks > 0 OR gained > 0 "
+                      "OR fresh_blocks > 0) ORDER BY gained DESC, fresh_blocks DESC, new_blocks DESC, blocks DESC, key "
+                      "LIMIT ?", (MIN_BLOCKS, int(n)))
 
 
 def hints_of(a) -> dict:
@@ -184,6 +212,8 @@ def hints_of(a) -> dict:
     if a["gained"]:
         h["takeover"] = True
         h["took_over"] = [x[0] for x in json.loads(a["gained_names"] or "[]")][:3]
+    if _col(a, "fresh_blocks", 0):
+        h["new_block"] = [x[0] for x in json.loads(_col(a, "fresh_names") or "[]")][:3] or True
     return h
 
 
@@ -256,7 +286,9 @@ def reopen_lost(ctx) -> int:
 def boost(a) -> float:
     """Score multiplier for an agent firm: size, new blocks, a takeover in the last TAKEOVER_DAYS."""
     f = 1.0 + min(1.0, math.log10(1 + int(a["blocks"] or 0)) / 2)
-    if a["new_blocks"]:
+    if _col(a, "fresh_blocks", 0):
+        f *= 1.5                    # IMP6: a block company set up care of it in the last 14 days
+    elif a["new_blocks"]:
         f *= 1.3
     if a["gained"]:
         f *= 2.0
@@ -269,7 +301,8 @@ def boost_verified(ctx) -> int:
     -> firms changed."""
     ensure_table(ctx)
     n = 0
-    for r in ctx.db.all("SELECT a.key, a.blocks, a.new_blocks, a.gained, a.gained_names, f.id, f.score, f.checked_at "
+    for r in ctx.db.all("SELECT a.key, a.blocks, a.new_blocks, a.gained, a.gained_names, a.fresh_blocks, "
+                        "a.fresh_names, f.id, f.score, f.checked_at "
                         "FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.status IN ('verified','contacted') "
                         "AND f.score IS NOT NULL"):
         want = boost(r)

@@ -132,6 +132,13 @@ def job_new_companies(ctx):
     run(ctx)
 
 
+def job_new_blocks(ctx):
+    """Weekly (IMP6): residents' block companies set up in the last 14 days -> their managing agent gets a 'new block'
+    boost and goes to the front of the agent queue (finder/new_blocks.py; Companies House, free)."""
+    from .finder.new_blocks import run
+    run(ctx)
+
+
 def job_awards(ctx):
     """Contract award notices (Contracts Finder / Find a Tender): repairs contract winners -> firms; daily."""
     from .finder import awards, guess
@@ -479,6 +486,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("bulk_load", job_bulk_load, every=timedelta(minutes=20), lane="find", urgent=_bulk_load_urgent,
             urgent_every=TOPUP_EVERY),
         Job("new_companies", job_new_companies, every=timedelta(hours=6), lane="find"),
+        Job("new_blocks", job_new_blocks, every=timedelta(days=7), lane="find"),   # IMP6: weekly, first run at start
         Job("awards", job_awards, at="07:40", lane="find"),
         Job("check", job_check, every=timedelta(minutes=1), lane="check"),
         Job("recheck", job_recheck, every=timedelta(hours=1), lane="check"),
