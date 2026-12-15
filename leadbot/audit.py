@@ -228,6 +228,22 @@ def check_ray_sync(db, today: date) -> Result:
     if weekdays and all(rows.get(d.isoformat(), 0) == 0 for d in weekdays):
         r.warn = True
         r.examples.append("no rows for the last two weekdays: is Ray's Sent mail being read?")
+    # the sales@ inbox scan (firms that asked Ray to stop; people who answered him)
+    stops = db.scalar("SELECT COUNT(*) FROM suppression WHERE source='ray_inbox' AND kind='domain'") or 0
+    replied = db.scalar("SELECT COUNT(DISTINCT domain) FROM contact_history WHERE source='ray_inbox'") or 0
+    r.note += f" · inbox: {stops} firms asked Ray to stop, {replied} domains answered him"
+    inbox_at = db.kv_get("ray_inbox:ok_at")
+    if ok_at and not inbox_at:
+        r.warn = True
+        r.examples.append("the sales@ inbox scan has never finished a run")
+    elif inbox_at:
+        try:
+            age = datetime.now(timezone.utc) - datetime.fromisoformat(inbox_at)
+            if age > timedelta(hours=6):
+                r.warn = True
+                r.examples.append(f"last inbox scan {inbox_at[:16]} ({int(age.total_seconds() // 3600)} h ago)")
+        except ValueError:
+            pass
     r.count = sum(rows.values())
     return r
 
