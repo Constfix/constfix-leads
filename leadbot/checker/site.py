@@ -9,6 +9,7 @@ from urllib.parse import unquote, urljoin, urlparse
 from bs4 import BeautifulSoup
 
 from ..db import norm_domain
+from . import rules
 
 MAX_PAGES = 7      # home + contact + about pages; the extra form pages only when no usable form yet
 HINTS = {
@@ -23,6 +24,8 @@ BLOCK_TAGS = ["p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", 
               "section", "article", "header", "footer", "nav", "aside", "main", "blockquote", "address",
               "dd", "dt", "figcaption", "form", "label", "option", "button"]
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+# plain-text addresses need a clean left edge (start, space or punctuation other than address characters)
+EMAIL_TEXT_RE = re.compile(r"(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
 PHONE_RE = re.compile(r"(?:\+44\s?(?:\(0\)\s?)?|\b0)\d(?:[\s-]?\d){8,9}\b")
 POSTCODE_RE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?)\s?(\d[A-Z]{2})\b")
 CO_NO_RE = re.compile(
@@ -111,6 +114,7 @@ class Site:
     domains: set[str] = field(default_factory=set)       # firm domain + where the home page landed
     strong: str = ""                                       # home title + meta description + h1 (lowercase)
     emails: dict[str, str] = field(default_factory=dict)  # email -> source url
+    email_kinds: dict[str, str] = field(default_factory=dict)  # email -> mailto | cloudflare | text (agent 12)
     phones: dict[str, str] = field(default_factory=dict)  # 44xxxxxxxxxx -> source url
     postcodes: dict[str, str] = field(default_factory=dict)
     company_numbers: list[tuple[str, str, str]] = field(default_factory=list)   # (number, quote, url)
@@ -192,9 +196,10 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
     for a in soup.find_all("a", href=True):
         href = a["href"].strip()
         if href.lower().startswith("mailto:"):
-            _add_email(site, unquote(href[7:].split("?")[0]), url)
+            for addr in unquote(href[7:].split("?")[0]).split(","):
+                _add_email(site, addr, url, "mailto")
         elif "email-protection#" in href:
-            _add_email(site, cf_decode(href.split("#", 1)[1]), url)
+            _add_email(site, cf_decode(href.split("#", 1)[1]), url, "cloudflare")
         elif href.lower().startswith("tel:"):
             p = norm_phone(unquote(href[4:]))
             if p:
@@ -202,7 +207,7 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
     for el in soup.select("[data-cfemail]"):
         dec = cf_decode(el["data-cfemail"])
         el.replace_with(dec)
-        _add_email(site, dec, url)
+        _add_email(site, dec, url, "cloudflare")
     # forms: every <form> on the page, plus JS-only form embeds; the best one is chosen after the crawl
     caps = page_captcha_kinds(soup, site.domains | {norm_domain(url) or ""})
     site.page_captcha[url] = caps
@@ -224,10 +229,13 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
         site.js_forms.append({"url": url, "vendors": vendors, "page_kind": kind, "captcha_kinds": caps})
     text, blocks = _visible(soup)
     site.page_no_solicit[url] = bool(NO_SOLICIT_RE.search(text))
-    deob = re.sub(r"\s*[\[(]\s*at\s*[\])]\s*", "@", text, flags=re.I)
+    # emails in plain text: scan a copy joined WITH separators between elements, so '<span>020 8123 2300</span>
+    # <span>enquiries@x.co.uk</span>' can't become '2300enquiries@x.co.uk' (bounces seen live, 15 Dec)
+    scan = " ".join(soup.get_text(" ").split())
+    deob = re.sub(r"\s*[\[(]\s*at\s*[\])]\s*", "@", scan, flags=re.I)
     deob = re.sub(r"\s*[\[(]\s*dot\s*[\])]\s*", ".", deob, flags=re.I)
-    for e in EMAIL_RE.findall(deob):
-        _add_email(site, e, url)
+    for e in text_emails(deob):
+        _add_email(site, e, url, "text")
     for m in PHONE_RE.finditer(text):
         p = norm_phone(m.group(0))
         if p:
@@ -386,10 +394,53 @@ def has_usable_form(site: Site) -> bool:
     return bool(url) and fl.get("form_kind") == "general" and not fl.get("captcha") and not fl.get("no_solicitation")
 
 
-def _add_email(site: Site, email: str, url: str) -> None:
-    e = email.strip().strip(".").lower()
-    if EMAIL_RE.fullmatch(e) and not e.endswith(SKIP_EXT) and len(e) <= 80:
-        site.emails.setdefault(e, url)
+_KNOWN_END = ("co.uk", "org.uk", "ltd.uk", "plc.uk", "me.uk", "com", "org", "net", "london", "uk", "info", "co")
+_GLUE_TAIL = re.compile(r"^(?P<keep>.*?\.(?:co\.uk|org\.uk|ltd\.uk|plc\.uk|me\.uk|com|org|net|london|uk|info))"
+                        r"(?P<glue>[A-Z][A-Za-z]*|tel|t|phone|fax|mob|mobile|call|web|www|office|address)$")
+
+
+def text_emails(text: str) -> list[str]:
+    """Addresses written in page text. Repairs the two ways page text glues words onto an address:
+    a phone number in front ('...2300enquiries@x.co.uk' -> 'enquiries@x.co.uk', only for common role addresses)
+    and a label behind ('info@x.co.ukTel' -> 'info@x.co.uk'). Anything still odd is left to rules.email_problem."""
+    out: list[str] = []
+    for m in EMAIL_TEXT_RE.finditer(text):
+        e = m.group(1).strip(".")
+        local, _, dom = e.partition("@")
+        g = _GLUE_TAIL.match(dom)
+        if g and dom.rsplit(".", 1)[-1].lower() not in rules.KNOWN_TLDS:
+            dom = g.group("keep")
+        lead = re.match(r"^(\d[\d\s().-]*?)(?=[A-Za-z])", local)
+        if lead:
+            before = text[max(0, m.start() - 16):m.start()]
+            rest = local[lead.end():]
+            # digits glued on the front: keep only when what's left is a common role address (info, enquiries ...)
+            if rest.lower() in rules.GENERIC_LOCAL and (len(re.sub(r"\D", "", lead.group(1))) >= 3
+                                                       or re.search(r"\d[\s-]*$", before)):
+                local = rest
+            elif len(re.sub(r"\D", "", lead.group(1))) >= 3:
+                continue                      # '0207123enquiries2@' or a name with a number glued on: drop it
+        out.append(f"{local}@{dom}")
+    return out
+
+
+def _add_email(site: Site, email: str, url: str, kind: str = "text") -> None:
+    e = email.strip().strip(".,;:!?()<>[]'\"").lower()
+    if not (EMAIL_RE.fullmatch(e) and not e.endswith(SKIP_EXT) and len(e) <= 80):
+        return
+    published = kind in ("mailto", "cloudflare")
+    if rules.email_problem(e, in_mailto=published):
+        return
+    if published:
+        # a deliberate address beats a text match that is the same address with something glued in front
+        for other in [x for x, k in site.email_kinds.items() if k == "text" and x != e and x.endswith(e)]:
+            site.emails.pop(other, None)
+            site.email_kinds.pop(other, None)
+    elif any(x != e and e.endswith(x) and k != "text" for x, k in site.email_kinds.items()):
+        return
+    site.emails.setdefault(e, url)
+    if site.email_kinds.get(e) != "mailto":
+        site.email_kinds[e] = kind if kind != "text" or e not in site.email_kinds else site.email_kinds[e]
 
 
 def _links(html: str, base: str, domains: set[str]) -> dict[str, list[str]]:
