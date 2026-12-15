@@ -1,0 +1,57 @@
+== diag 20261215-inv1-d at 2026-12-15T21:30:51Z (server time UTC) ==
+
+$ sql: SELECT m.id, m.status, m.created_at, f.domain, m.mailbox, m.blocked_reason, m.proof_level, m.proof_net, json_extract(e.data,'$.fixes') fixes, json_extract(e.data,'$.send_button') btn, json_extract(e.data,'$.auto_answered') auto FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN events e ON e.type IN ('form_sent','form_sent_unconfirmed','form_failed') AND json_extract(e.data,'$.message_id')=m.id WHERE f.domain LIKE '%crownlets%' OR f.name LIKE '%Crown Real%' OR f.website LIKE '%crownlets%'
+id	status	created_at	domain	mailbox	blocked_reason	proof_level	proof_net	fixes	btn	auto
+256	failed	2026-12-15 21:26:12	crownlets4u.co.uk	https://www.crownlets4u.co.uk/contact-us	no confirmation and the form is unchanged	failed	None	[]	{"found":true,"text":"submit","inside":true,"count":1,"aspnet":false}	[]
+(1 row(s))
+
+$ sql: SELECT json_extract(f.form_notes,'$.fields') fields FROM firms f WHERE f.domain LIKE '%crownlets%' OR f.website LIKE '%crownlets%'
+fields
+[{"label":"Name","type":"text","role":"name","required":false},{"label":"Email","type":"email","role":"email","required":false},{"label":"Phone Number","type":"text","role":"phone","required":false},{"label":"Message","type":"textarea","role":"message","required":false}]
+(1 row(s))
+
+$ sql: SELECT m.id, substr(m.created_at,6,11) t, f.domain, substr(COALESCE(m.blocked_reason,''),1,250) why, substr(COALESCE(json_extract(e.data,'$.fixes'),''),1,200) fixes FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN events e ON e.type='form_failed' AND json_extract(e.data,'$.message_id')=m.id WHERE m.channel='form' AND m.created_at >= '2026-12-14' AND m.status='failed' ORDER BY m.id
+id	t	domain	why	fixes
+45	12-15 14:43	blakeneyleigh.co.uk	no confirmation and the form is unchanged	
+79	12-15 15:01	raddaf.co.uk	error shown: generic:Message could not be sent. Error: SMTP Error: Could not authenticate.SMTP server	
+80	12-15 15:01	parkmeadestates.co.uk	no confirmation and the form is unchanged	
+81	12-15 15:03	jsgblockmanagement.co.uk	no confirmation and the form is unchanged	
+85	12-15 15:07	smartletestates.co.uk	error or validation message	
+86	12-15 15:09	clarewarnham.co.uk	no confirmation and the form is unchanged	
+95	12-15 15:20	verosafetysolutions.com	error shown: generic:Something went wrong. Please try again or email us directly at marielou@verosafe	
+97	12-15 15:23	deltadwellings.co.uk	error or validation message	
+105	12-15 15:52	primemoveltd.co.uk	error or validation message	
+106	12-15 15:54	trustedcommunityhousing.co.uk	error or validation message	
+107	12-15 15:55	giriklettings.com	error or validation message	
+114	12-15 16:12	rlpm.co.uk	no confirmation and the form is unchanged	
+115	12-15 16:15	ktresidential.co.uk	no confirmation and the form is unchanged	
+116	12-15 16:19	breckergrossmith.co.uk	no confirmation and the form is unchanged	
+122	12-15 16:45	wrenmoreestates.co.uk	form service refused it (HTTP 403)	
+124	12-15 16:47	asedapropertyservices.com	the site said no: 'Something went wrong.'	
+133	12-15 16:57	roselettingsproperty.com	no confirmation and the form is unchanged	
+143	12-15 17:06	lloydbolam.co.uk	the site's server refused it (Contact Form 7, HTTP 404)	
+145	12-15 17:09	amksafetyconsultancy.co.uk	the site's server refused it (Contact Form 7, HTTP 403)	
+149	12-15 17:19	mastershores.com	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	
+154	12-15 18:44	cheshamproperty.com	error or validation message: 'Verification Please confirm you're human.'	[]
+156	12-15 18:45	seeasa.uk	the site said no: 'Sorry, your request could not be sent. Please email hello@se'	[]
+159	12-15 18:47	apmdltd.co.uk	the site's server refused it (Contact Form 7, HTTP 403)	[]
+161	12-15 18:47	mayfairatrium.com	no confirmation and the form is unchanged	[]
+167	12-15 18:51	provantagepropertysolutions.com	the site's server refused it (Contact Form 7, HTTP 403)	[]
+174	12-15 18:55	ramsaysafetysolutions.co.uk	the site's server refused it (HTTP 409)	[]
+182	12-15 19:01	berkleys.co.uk	error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer	[]
+183	12-15 19:02	nestlet.co.uk	the site's server refused it (HTTP 403)	[]
+184	12-15 19:03	strongbridge.uk	error or validation message: 'Please refresh the page and try again. SUBMIT'	[]
+187	12-15 19:05	ajfire.co.uk	browser validation stopped the form: Full Name* ('Please fill out this field.'), Email* ('Please fill out this field.'); left empty: Full Name, Email, Your message (we don't make those up)	["events","phone as 020 3290 8568"]
+196	12-15 19:20	propertygiftag.co.uk	no confirmation and the form is unchanged (the Send button went grey and stayed grey)	[]
+203	12-15 19:55	dinglis.com	the site's server refused it (HTTP 500)	[]
+205	12-15 19:57	agrichards.co.uk	error or validation message: 'This field is required.'; left empty: Email	["after 'the site said no: 'Something went wrong.'': answered: Name, Subject, Message"]
+207	12-15 19:59	countyestatepubs.co.uk	error or validation message: 'Server Error 500 - Internal server error. There is a problem w'	[]
+218	12-15 20:46	apexairspace.co.uk	error or validation message: 'ERROR - TRY AGAIN'	[]
+232	12-15 21:15	propertyvisuals360.com	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	[]
+234	12-15 21:16	tuliprealestate.co.uk	the site said no (Elementor: 'Your submission failed because of a server error. Your submi	["after 'the site said no (Elementor: 'Your submission fail': answered: Number"]
+251	12-15 21:24	ecoprofessionals.co.uk	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	[]
+255	12-15 21:26	fasttolet.com	the site's server refused it (HTTP 403)	[]
+256	12-15 21:26	crownlets4u.co.uk	no confirmation and the form is unchanged	[]
+258	12-15 21:27	bartramlettings.co.uk	the site's server refused it (HTTP 403)	[]
+262	12-15 21:29	kndsurveys.com	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	[]
+(42 row(s))
