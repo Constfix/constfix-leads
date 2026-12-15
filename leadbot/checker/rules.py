@@ -370,7 +370,13 @@ def ws(s: str) -> str:
 # ---------------------------------------------------------------- emails
 FREEMAIL = {"gmail.com", "googlemail.com", "hotmail.com", "hotmail.co.uk", "outlook.com", "live.com", "live.co.uk",
             "yahoo.com", "yahoo.co.uk", "btinternet.com", "icloud.com", "me.com", "aol.com", "msn.com", "sky.com",
-            "virginmedia.com", "talktalk.net", "protonmail.com", "mail.com", "gmx.com", "ymail.com"}
+            "virginmedia.com", "talktalk.net", "protonmail.com", "mail.com", "gmx.com", "ymail.com",
+            # personal webmail never gets a cold email (live 15 Dec: nisaralvi347@gmail.com from reputex.co.uk)
+            "outlook.co.uk", "hotmail.fr", "live.fr", "yahoo.fr", "aol.co.uk", "mac.com", "proton.me", "pm.me",
+            "gmx.co.uk", "gmx.de", "rocketmail.com", "ntlworld.com", "blueyonder.co.uk", "tiscali.co.uk",
+            "btopenworld.com", "talk21.com", "virgin.net", "o2.co.uk", "orange.net", "zoho.com", "yandex.com",
+            "mail.ru", "inbox.com", "fastmail.com", "hushmail.com", "tutanota.com", "windowslive.com",
+            "hotmail.it", "libero.it", "web.de", "qq.com", "163.com"}
 NEVER_LOCAL = re.compile(r"^(?:no-?reply|do-?not-?reply|privacy|dpo|gdpr|data|dataprotection|complaints?|careers|"
                          r"jobs|recruitment|hr|accounts(?:payable)?|invoices?|billing|finance|webmaster|postmaster|"
                          r"abuse|unsubscribe|legal)$")
@@ -390,10 +396,87 @@ ROLE_WORDS = {"manager", "director", "team", "department", "officer", "administr
               "executive", "lead", "head", "partner", "surveyor", "agent", "consultant", "engineer", "supervisor"}
 
 
+# ---------------------------------------------------------------- email address quality (agent 12)
+# Bounces seen live (15 Dec): '2300enquiries@newagelettings.co.uk' = a phone number ending '...2300' glued to
+# 'enquiries@' when the page text was joined without spaces. These rules keep such addresses out of the database
+# and out of every send.
+EMAIL_SYNTAX = re.compile(r"^[a-z0-9](?:[a-z0-9._%+-]{0,62}[a-z0-9_])?@"
+                          r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$")
+KNOWN_TLDS = {"com", "org", "net", "uk", "london", "info", "biz", "co", "io", "eu", "email", "agency", "estate",
+              "estates", "properties", "property", "homes", "house", "management", "services", "solutions",
+              "group", "ltd", "online", "site", "website", "tech", "digital", "global", "scot", "wales", "cymru",
+              "ie", "de", "fr", "es", "it", "nl", "be", "ch", "us", "ca", "au", "nz", "in", "ae", "me", "tv", "cc",
+              "pro", "team", "partners", "realty", "rentals", "lettings", "build", "builders", "construction",
+              "repair", "plumbing", "solar", "energy", "space", "world", "live", "life", "uk.com", "london.co",
+              "law", "legal", "insurance", "consulting", "company", "studio", "design", "ac", "gov", "nhs", "gg",
+              "je", "im", "earth", "network", "systems", "app", "dev", "one", "plus", "care", "health", "today",
+              "coop", "community", "contact", "consulting", "contractors", "cooking", "codes", "cloud", "club",
+              "church", "charity", "center", "centre", "capital", "careers", "cab", "uno", "ukgroup", "org.uk",
+              "network", "ngo", "ong", "tel", "mobi", "name", "jobs", "post", "museum", "int", "aero", "asia",
+              "xyz", "top", "art", "eco", "green", "llc", "inc", "media", "news", "fund", "finance", "money",
+              "homes", "land", "place", "city", "town", "rent", "lease", "apartments", "condos", "villas"}
+GLUE_ROLE_LOCAL = {"info", "enquiries", "enquiry", "office", "hello", "admin", "contact", "contactus", "sales",
+                   "lettings", "mail", "reception", "management", "propertymanagement", "blockmanagement", "lets"}
+GLUE_WORDS = {"t", "tel", "tele", "telephone", "phone", "ph", "fax", "f", "m", "mob", "mobile", "call", "web",
+              "www", "w", "office", "address", "email", "e", "mail", "or", "and", "follow", "find"}
+IMAGE_TLDS = {"png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "ico", "tif", "tiff", "js", "css", "pdf", "php",
+              "html", "htm", "asp", "aspx", "json", "xml", "mp4", "zip"}
+TYPO_DOMAINS = {"gmial.com", "gamil.com", "gmai.com", "gmail.co", "gmail.co.uk", "gnail.com", "gmaill.com",
+                "hotmial.com", "hotmai.com", "hotmal.com", "hotmail.co", "hotmil.com", "outlok.com", "outlook.co",
+                "yahooo.com", "yaho.com", "yahoo.co", "btinternet.co.uk", "btinternt.com", "icloud.co"}
+TYPO_ENDINGS = (".couk", ".co.uki", ".co.ukk", ".co.u", ".c.uk", ".con", ".cmo", ".comm", ".coom", ".ocm",
+                ".om", ".cm", ".orguk", ".org.u", ".netuk", ".co.k")
+PLACEHOLDER = re.compile(r"^(?:you|your|yourname|name|firstname|first\.last|user|username|email|example|test|someone|"
+                         r"john\.?(?:doe|smith)|jane\.?doe|abc|xyz|me)@|@(?:example|domain|yourdomain|yourcompany|"
+                         r"company|email|test|website|yoursite|sentry|wixpress|sentry-next)\.", re.I)
+# a local part that starts with a label or a phone run glued onto the real address
+GLUED_LOCAL = re.compile(r"^(?:\d{3,}|tel(?=[a-z])|tele(?=[a-z])|telephone|phone(?=[a-z])|fax(?=[a-z])|"
+                         r"mob(?:ile)?(?=[a-z]{3})|www(?=[a-z.])|e-?mail(?=info|enquir|office|hello|admin|contact|"
+                         r"sales|lettings|mail|reception)|e(?=(?:info|enquiries|enquiry|office|hello|admin|contact)$)|"
+                         r"t(?=(?:info|enquiries|enquiry|office|hello|admin|contact)$))")
+
+
+def email_problem(email: str, own_domains: set[str] | None = None, in_mailto: bool = False) -> str | None:
+    """Why this address must not be stored or emailed (None = looks fine). in_mailto=True when the exact address
+    was published in a mailto: link (a deliberate address: a digit-led local part is then allowed). Personal webmail
+    (gmail, hotmail, outlook ...) is never allowed: cold email goes to firm-domain addresses only."""
+    e = (email or "").strip().lower()
+    if not e or len(e) > 80 or e.count("@") != 1:
+        return "bad syntax"
+    local, dom = e.split("@")
+    if ".." in e or local.startswith(".") or local.endswith(".") or dom.startswith(".") or "-." in dom or ".-" in dom:
+        return "bad syntax (dots)"
+    tld = dom.rsplit(".", 1)[-1]
+    if tld in IMAGE_TLDS or re.search(r"@\dx\.|\.(?:png|jpe?g|gif|svg|webp)$", e):
+        return "a file name, not an address"
+    if not EMAIL_SYNTAX.match(e) or len(local) > 64:
+        return "bad syntax"
+    if dom in TYPO_DOMAINS or dom.endswith(TYPO_ENDINGS):
+        return "typo in the domain"
+    if PLACEHOLDER.search(e):
+        return "placeholder or system address"
+    if tld not in KNOWN_TLDS and (len(tld) > 10 or any(tld.startswith(k) and tld[len(k):] in GLUE_WORDS
+                                                       for k in ("uk", "com", "org", "net", "london", "co", "info"))):
+        return "ending looks glued to other text"
+    if dom in FREEMAIL or dom.split(".")[0] in ("gmail", "hotmail", "yahoo", "outlook", "aol", "icloud"):
+        return "personal webmail (never cold-emailed; firm-domain addresses only)"
+    m2 = re.match(r"^\d{1,2}([a-z].*)$", local)
+    if m2 and m2.group(1) in GLUE_ROLE_LOCAL and not in_mailto:
+        return "starts with digits (a phone number glued on)"
+    m = GLUED_LOCAL.match(local)
+    if m and not (in_mailto and m.group(0).isdigit()):
+        if m.group(0).isdigit():
+            return "starts with digits (a phone number glued on)"
+        return "starts with a label glued on (tel/phone/fax/www/email)"
+    if own_domains is not None and not any(dom == d or dom.endswith("." + d) for d in own_domains):
+        return "not the firm's own domain"
+    return None
+
+
 def email_class(email: str, own_domains: set[str]) -> str | None:
-    """-> 'own' | 'freemail' | None (third party / never use)."""
+    """-> 'own' | 'freemail' | None (third party / never use / malformed)."""
     local, _, dom = email.partition("@")
-    if NEVER_LOCAL.match(local):
+    if NEVER_LOCAL.match(local) or email_problem(email):
         return None
     if any(dom == d or dom.endswith("." + d) for d in own_domains):
         return "own"

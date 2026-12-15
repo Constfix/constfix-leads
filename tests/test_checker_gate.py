@@ -121,8 +121,8 @@ def test_gmail_check_followup_and_freemail(gctx, monkeypatch):
     assert not ok and "answered.co.uk" in why
     ok, why = send_gate(gctx, d, "email", "followup")                # form + a sales@ email we never recorded
     assert not ok and "outside the bot" in why
-    ok, why = send_gate(gctx, c, "email")                           # free-mail contact searched by full address
-    assert not ok and "bob@gmail.com" in why
+    ok, why = send_gate(gctx, c, "email")                           # personal webmail is never cold-emailed (15 Dec)
+    assert not ok and ("no sendable" in why or "bob@gmail.com" in why)
 
 
 def test_gmail_unavailable_fails_closed(gctx, monkeypatch):

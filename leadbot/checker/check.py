@@ -354,6 +354,8 @@ def contact_sendable(ctx, c) -> bool:
     """Per limits email.verification: good; catch_all only if published on own site; unverified only in dry run."""
     if c["dead"] or c["mx_ok"] != 1 or not c["source_url"]:
         return False
+    if rules.email_problem(c["email"]):     # malformed / glued-on address (agent 12): never send, it would bounce
+        return False
     if ctx.db.is_suppressed("email", c["email"]) or rules.suppressed_domain(ctx.db, c["email"].split("@")[1]):
         return False
     v = c["verify_status"]

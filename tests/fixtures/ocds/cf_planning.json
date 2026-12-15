@@ -1,0 +1,203 @@
+{
+ "uri": "https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search?stages=planning&limit=100",
+ "version": "1.1",
+ "links": {},
+ "releases": [
+  {
+   "id": "3b1c9d2e-1111-4a2b-8c3d-4e5f6a7b8c9d-924001",
+   "ocid": "ocds-b5fd17-9a1b2c3d-0000-4000-8000-000000000001",
+   "tag": [
+    "planning"
+   ],
+   "initiationType": "tender",
+   "buyer": {
+    "id": "GB-CFS-1001",
+    "name": "London Borough of Lewisham"
+   },
+   "parties": [
+    {
+     "id": "GB-CFS-1001",
+     "name": "London Borough of Lewisham",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "locality": "London",
+      "postalCode": "SE6 4RU",
+      "countryName": "England"
+     }
+    }
+   ],
+   "planning": {
+    "budget": {
+     "budgetBreakdown": [
+      {
+       "id": "1",
+       "description": "2027/2028",
+       "amount": {
+        "amount": 400000,
+        "currency": "GBP"
+       },
+       "period": {
+        "startDate": "2027-04-01T00:00:00+01:00",
+        "endDate": "2028-03-31T23:59:59+01:00"
+       }
+      }
+     ]
+    },
+    "documents": [
+     {
+      "id": "1",
+      "documentType": "plannedProcurementNotice",
+      "description": "Future opportunity notice on Contracts Finder",
+      "url": "https://www.contractsfinder.service.gov.uk/Notice/3b1c9d2e-1111-4a2b-8c3d-4e5f6a7b8c9d"
+     },
+     {
+      "id": "2",
+      "documentType": "tenderNotice",
+      "url": "https://www.mytenders.co.uk/search/show/search_view.aspx?ID=DEC199001"
+     }
+    ]
+   },
+   "tender": {
+    "id": "1",
+    "title": "Responsive Repairs and Voids Dynamic Purchasing System (DPS)",
+    "description": "The council intends to set up a DPS for responsive repairs and void works to its housing stock. Suppliers can join at any time once it opens.",
+    "status": "planned",
+    "communication": {
+     "futureNoticeDate": "2027-02-15T23:59:59Z"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    },
+    "items": [
+     {
+      "id": "1",
+      "deliveryAddresses": [
+       {
+        "postalCode": "SE6 4RU"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "4c2d0e3f-2222-4b3c-9d4e-5f6a7b8c9d0e-924002",
+   "ocid": "ocds-b5fd17-9a1b2c3d-0000-4000-8000-000000000002",
+   "tag": [
+    "planning"
+   ],
+   "initiationType": "tender",
+   "buyer": {
+    "id": "GB-CFS-1002",
+    "name": "Peabody Trust"
+   },
+   "parties": [
+    {
+     "id": "GB-CFS-1002",
+     "name": "Peabody Trust",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "locality": "London",
+      "postalCode": "SE1 9JH",
+      "countryName": "England"
+     }
+    }
+   ],
+   "planning": {
+    "documents": [
+     {
+      "id": "1",
+      "documentType": "plannedProcurementNotice",
+      "description": "Future opportunity notice on Contracts Finder",
+      "url": "https://www.contractsfinder.service.gov.uk/Notice/4c2d0e3f-2222-4b3c-9d4e-5f6a7b8c9d0e"
+     }
+    ]
+   },
+   "tender": {
+    "id": "1",
+    "title": "Minor works and multi-trades framework",
+    "description": "This future opportunity notice is for Expressions of Interest, BY EMAIL ONLY. Minor works and repairs to homes across London.",
+    "status": "planned",
+    "communication": {
+     "futureNoticeDate": "2027-01-25T23:59:59Z"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "45453000"
+    },
+    "items": [
+     {
+      "id": "1",
+      "deliveryAddresses": [
+       {
+        "postalCode": "N1 9AG"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "0f7a1268-f357-40ec-9bf6-fdfa7764715c-921737",
+   "ocid": "ocds-b5fd17-10b00167-a79a-478a-af71-fda92169a5e9",
+   "tag": [
+    "planning"
+   ],
+   "buyer": {
+    "id": "GB-CFS-1003",
+    "name": "AMEY DEFENCE SERVICES LIMITED"
+   },
+   "parties": [
+    {
+     "id": "GB-CFS-1003",
+     "name": "AMEY DEFENCE SERVICES LIMITED",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "locality": "Chelmsford",
+      "postalCode": "CM1 1AA",
+      "countryName": "England"
+     }
+    }
+   ],
+   "tender": {
+    "id": "1",
+    "title": "Building repairs and maintenance term service - Region East",
+    "description": "Repairs and maintenance to buildings. This future opportunity notice is for Expressions of Interest, BY EMAIL ONLY.",
+    "status": "planned",
+    "communication": {
+     "futureNoticeDate": "2026-11-18T23:59:59Z"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    }
+   }
+  },
+  {
+   "id": "6fd3602b-bc92-4e89-b7c4-0fc1c427f7ed-923958",
+   "ocid": "ocds-b5fd17-697f7951-ef16-4e84-960f-bf331867944f",
+   "tag": [
+    "planning"
+   ],
+   "buyer": {
+    "id": "GB-CFS-1004",
+    "name": "The Borough Council of Newcastle-under-Lyme"
+   },
+   "tender": {
+    "id": "1",
+    "title": "Bereavement Services Memorial Options",
+    "status": "planned",
+    "communication": {
+     "futureNoticeDate": "2027-04-01T23:59:59+01:00"
+    }
+   }
+  }
+ ]
+}

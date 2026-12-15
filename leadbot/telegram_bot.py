@@ -13,7 +13,7 @@ import secrets
 import os
 import threading
 import time
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -25,6 +25,7 @@ log = logging.getLogger("leadbot.telegram")
 
 HELP = """Daily
 /today - today so far · /forms - today's forms · /week - last 7 days
+/live - last 10 actions · /pulse on|off - hourly update
 /queue - things only you can do · /status - mode, caps, supply
 
 Controls (I ask you to confirm the big ones)
@@ -36,6 +37,7 @@ Controls (I ask you to confirm the big ones)
 Lookups
 /firm site.co.uk · /warm · /top_keywords, /worst_keywords · /dups · /caps
 /portal_done key - you registered on a supplier portal
+/sheet key - copy-ready answers for a supplier portal (no key: general)
 
 Crossing off
 /approved site.co.uk · /unapproved site.co.uk · /stop site.co.uk"""
@@ -45,6 +47,7 @@ MAX_MSG = 4000            # under Telegram's 4096, with room to spare
 OUTCOMES = {"interested": "interested", "job": "job", "approved": "approved us (crossed off)",
             "not_interested": "not interested", "wrong_contact": "wrong contact"}
 CONFIRM_MINUTES = 10
+WATCH_MINUTES = 5              # how often the live 'must be zero' checks run
 BOOT = secrets.token_hex(4)    # this process; the go-live check runs in the process started by /golive's restart
 MAX_PUSH_PER_DAY = 20     # new CAPTCHA / tick-box forms pushed to Ray one by one; the rest wait in /queue
 FORM_KINDS = ("captcha_form", "tickbox_form")   # plus any other '<something>_form' kind: same three buttons
@@ -232,6 +235,10 @@ class TelegramBot:
         if not self.n.owner:
             return
         self._golive_check()
+        try:
+            self._pulse()
+        except Exception:
+            log.exception("pulse failed")
         db = self.ctx.db
         last = int(db.kv_get("queue_pushed_max_id") or 0)
         if not last:          # first run: don't flood Ray with the backlog; it's all in /queue
@@ -256,6 +263,39 @@ class TelegramBot:
             db.kv_set(key, str(pushed))
         release_skipped(self.ctx)
         self._midday()
+
+    def _pulse(self) -> None:
+        """Hourly line in the send window (Ray: live updates) and an immediate ⚠️ when a live check fails."""
+        from .report import livewatch_problems, pulse_line
+        ctx, db = self.ctx, self.ctx.db
+        now = ctx.now()
+        win = ctx.limits.get("send_window", default={}) or {}
+        days = tuple(win.get("days", (0, 1, 2, 3, 4)))
+        start_h = int(str(win.get("start", "08:00"))[:2])
+        end_h = int(str(win.get("end", "17:30"))[:2]) + 1            # the last pulse covers the closing hour
+        problems = None
+        last_watch = db.kv_get("pulse_watch_at")
+        if not last_watch or now - datetime.fromisoformat(last_watch) >= timedelta(minutes=WATCH_MINUTES):
+            db.kv_set("pulse_watch_at", now.isoformat())
+            problems = livewatch_problems(ctx)
+            if problems is not None:
+                sig = json.dumps(sorted(problems))
+                if problems and db.kv_get("pulse_watch_last") != sig:
+                    self.n.send("⚠️ Live check: " + "; ".join(problems)[:600])
+                db.kv_set("pulse_watch_last", sig if problems else "")
+        if not pulse_on(ctx) or now.weekday() not in days or not (start_h + 1 <= now.hour <= end_h):
+            return
+        key = now.strftime("%Y-%m-%dT%H")
+        if db.kv_get("pulse_last_hour") == key:
+            return
+        db.kv_set("pulse_last_hour", key)
+        b = now.replace(minute=0, second=0, microsecond=0)
+        if problems is None:
+            raw = db.kv_get("pulse_watch_last")
+            problems = json.loads(raw) if raw else []
+        line = pulse_line(ctx, b - timedelta(hours=1), b, problems)
+        if line:
+            self.n.send(line)
 
     def _golive_check(self) -> None:
         """Once, in the process started by /golive's restart: run leadbot.golive_check and send the results."""
@@ -390,6 +430,19 @@ class TelegramBot:
         elif cmd in ("/top_keywords", "/worst_keywords"):
             from .report import keywords_text
             reply = keywords_text(ctx, best=cmd == "/top_keywords")
+        elif cmd == "/sheet":
+            from .portals import registration_sheet
+            reply = registration_sheet(ctx, arg.strip() or None)
+        elif cmd == "/live":
+            from .report import live_text
+            reply = live_text(ctx)
+        elif cmd == "/pulse":
+            if arg.strip().lower() in ("on", "off"):
+                db.kv_set("pulse_on", "1" if arg.strip().lower() == "on" else "0")
+                reply = ("⏱ Hourly pulse on: one line an hour in the send window (silent if nothing happened)."
+                         if arg.strip().lower() == "on" else "Hourly pulse off. Problems still come straight away.")
+            else:
+                reply = f"Hourly pulse is {'on' if pulse_on(ctx) else 'off'}. Send /pulse on or /pulse off."
         elif cmd == "/warm":
             from .report import warm_text
             text_, cards = warm_text(ctx)
@@ -551,7 +604,6 @@ class TelegramBot:
         return question
 
     def _confirmed(self, kind: str, token: str) -> str:
-        from datetime import datetime
         db = self.ctx.db
         raw = db.kv_get(f"confirm:{token}")
         db.execute("DELETE FROM kv WHERE key=?", (f"confirm:{token}",))
@@ -728,3 +780,8 @@ def _file_weight(ctx, name: str) -> float:
         return float(((yaml.safe_load(ctx.tunables.path.read_text()) or {}).get("sources") or {}).get(name) or 0)
     except Exception:
         return 0.0
+
+
+def pulse_on(ctx) -> bool:
+    """Ray asked for live updates (15 Dec): on unless he sent /pulse off."""
+    return ctx.db.kv_get("pulse_on") != "0"

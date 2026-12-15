@@ -56,8 +56,10 @@ def _wait_text(row: dict) -> str:
     if row["stage"] in ("approved", "lost"):
         return ""
     if row.get("waiting_on") == "us":
+        from leadbot.warm import WORK_DAY_HOURS
         h = row.get("waiting_hours") or 0
-        return f"waiting on us {int(h)} h" if h < 48 else f"waiting on us {h / 24:.0f} days"
+        return (f"waiting on us {int(h)} working h" if h < 2 * WORK_DAY_HOURS
+                else f"waiting on us {h / WORK_DAY_HOURS:.0f} working days")
     d = row.get("waiting_days") or 0
     return f"waiting on them {d} working day{'s' if d != 1 else ''}"
 
@@ -72,7 +74,8 @@ def card_data(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     counts = {s: sum(r["stage"] == s for r in rows) for s in warm.STAGES}
     urgent = [r for r in rows if r.get("waiting_on") == "us" and (r.get("waiting_hours") or 0) > warm.NUDGE_US_HOURS]
     week = (now - timedelta(days=7)).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-    won = sum(1 for r in rows if r["stage"] == "approved" and (warm.approved_at(ctx, r["firm_id"]) or "") >= week)
+    when = warm.approved_at_many(ctx, [r["firm_id"] for r in rows if r["stage"] == "approved"])
+    won = sum(1 for r in rows if r["stage"] == "approved" and (when.get(r["firm_id"]) or "") >= week)
     out_rows = []
     for r in rows[:MAX_ROWS]:
         out_rows.append({

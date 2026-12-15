@@ -142,6 +142,14 @@ COMPANY = {
 }
 ACCREDITATIONS = [("CHAS (standard)", "CHAS-29025871", date(2027, 4, 1)),
                   ("SafeContractor", "UP0952", date(2027, 4, 1))]
+# ConstFix's own documents with an expiry date in docs/MEMORY.md (s.2). Renewed dates can be stored in kv
+# 'doc_expiry:<key>' (YYYY-MM-DD) with set_expiry(), e.g. from a Telegram command, without a code change.
+DOCS = [
+    ("chas", "CHAS accreditation (CHAS-29025871)", date(2027, 4, 1)),
+    ("safecontractor", "SafeContractor certificate (UP0952)", date(2027, 4, 1)),
+    ("public_liability", "Public liability insurance (£5m, Zurich)", date(2027, 7, 4)),
+]
+REMIND_DAYS = (60, 30, 7)
 INSURANCE_LINES = [("Public liability", "£5m", date(2027, 7, 4)), ("Employers' liability (Zurich)", "£10m", None),
                    ("Professional indemnity", "£100k", None)]
 # CPV codes to tick on portals that ask for categories (repairs/maintenance trades ConstFix does).
@@ -173,6 +181,57 @@ DESCRIPTION_150 = (
     "within about an hour of it, offer a 24/7 emergency call-out, quote every job before work starts and give a "
     "12-month warranty. We are CHAS and SafeContractor accredited, a registered waste carrier, and hold £5m public "
     "liability and £10m employers' liability insurance. Clients include Urang, Crabtree, IPM and Rendall & Rittner.")
+
+
+def expiry_of(ctx, key: str) -> date:
+    raw = ctx.db.kv_get(f"doc_expiry:{key}") if ctx is not None and hasattr(ctx, "db") else None
+    if raw:
+        try:
+            return date.fromisoformat(raw)
+        except ValueError:
+            pass
+    return next(d for k, _l, d in DOCS if k == key)
+
+
+def set_expiry(ctx, key: str, until: date) -> bool:
+    """Ray renewed a document: store the new expiry; reminders restart for the new date."""
+    if key not in {k for k, _l, _d in DOCS}:
+        return False
+    ctx.db.kv_set(f"doc_expiry:{key}", until.isoformat())
+    return True
+
+
+def expiry_watch(ctx) -> list[str]:
+    """Daily check (cheap): a Telegram reminder 60, 30 and 7 days before each ConstFix document expires, and once
+    when it has expired. Each reminder is sent once per expiry date; if the bot was off at a step, only the most
+    urgent due reminder is sent."""
+    today = ctx.now().date()
+    sent = []
+    for key, label, _default in DOCS:
+        until = expiry_of(ctx, key)
+        left = (until - today).days
+        if left < 0:
+            steps = ["expired"]
+        else:
+            steps = [str(n) for n in sorted(REMIND_DAYS) if left <= n]      # most urgent first
+        if not steps:
+            continue
+        flag = f"expiry_sent:{key}:{until.isoformat()}:{steps[0]}"
+        if ctx.db.kv_get(flag):
+            continue
+        for st in steps:
+            ctx.db.kv_set(f"expiry_sent:{key}:{until.isoformat()}:{st}", today.isoformat())   # no catch-up spam
+        when = f"{until:%a %d %b %Y}".replace(" 0", " ")
+        if steps[0] == "expired":
+            text = (f"📄❗ {label} EXPIRED on {when}. Tenders and supplier portals will refuse it: renew it, then "
+                    f"tell me the new expiry date.")
+        else:
+            text = (f"📄 {label} expires in {left} day{'s' if left != 1 else ''} ({when}). Renew it in time: "
+                    f"tenders and supplier portals refuse expired documents. Tell me the new date once renewed.")
+        ctx.notifier.send(text)
+        ctx.db.log_event("doc_expiry_reminder", source="portals", data={"doc": key, "days_left": left})
+        sent.append(text)
+    return sent
 
 
 def _accreditation_line(name: str, ref: str, until: date, today: date) -> str:
@@ -220,11 +279,13 @@ def registration_sheet(ctx, key: str | None = None) -> str:
         "• Clients you may name: " + ", ".join(MAY_NAME_CLIENTS[:4]),
         "",
         "ACCREDITATIONS",
-        *[_accreditation_line(n, r, u, today) for n, r, u in ACCREDITATIONS],
+        *[_accreditation_line(n, r, expiry_of(ctx, k), today)
+          for (n, r, _u), k in zip(ACCREDITATIONS, ("chas", "safecontractor"))],
         "• Public check: SSIP Portal, search 'Constfix'",
         "",
         "INSURANCE",
-        *[f"• {n}: {amt}" + (f" (to {u:%d/%m/%Y})" if u else "") for n, amt, u in INSURANCE_LINES],
+        *[f"• {n}: {amt}" + (f" (to {(expiry_of(ctx, 'public_liability') if n == 'Public liability' else u):%d/%m/%Y})"
+                             if u else "") for n, amt, u in INSURANCE_LINES],
         "",
         "CATEGORIES / CPV CODES TO TICK",
         *[f"• {code} {label}" for code, label in CPV_TO_TICK],

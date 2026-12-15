@@ -262,6 +262,23 @@ ANALYSE_JS = r"""
         t = txt(w); if (t) break; } }
     return t.slice(0, 200);
   };
+  // the wrapper that holds this one field only (its label, help text): for honeypot notes
+  const ownWrap = el => { let w = el.parentElement, best = null;
+    for (let k = 0; k < 4 && w && w.tagName !== 'FORM'; k++, w = w.parentElement) {
+      if (w.querySelectorAll('input:not([type=hidden]), select, textarea').length > 1) break;
+      best = w; }
+    return best; };
+  const HP_CLS = '.gform_validation_container, [class*="honeypot"], [id*="honeypot"], [class*="hp-field"], ' +
+                 '.ohnohoney, .akismet-fields-container, .wpforms-field-hp, .nf-field-hp, [class*="-hp-"]';
+  const hpOf = (el, box) => {
+    if (el.closest(HP_CLS) || el.closest('[aria-hidden="true"]')) return true;
+    if (box) return false;                       // styled tick boxes hide the real input on purpose
+    if (el.getAttribute('tabindex') === '-1') return true;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 && r.height < 2) return true;
+    if (r.right < 0 || r.bottom < -500 || r.left > (window.innerWidth || 1280) + 1000) return true;
+    return false;
+  };
   const groupOf = el => { const g = el.closest('fieldset, [role=radiogroup], .form-group, .gfield, .wpforms-field');
     const lg = g && g.querySelector('legend, .gfield_label, .wpforms-field-label');
     return (lg ? txt(lg) : (g ? txt(g) : '')).slice(0, 200); };
@@ -286,6 +303,7 @@ ANALYSE_JS = r"""
         req: !!(el.required || el.getAttribute('aria-required') === 'true' || /required/i.test(cls) ||
                 el.closest(REQ) || /\*/.test(label)),
         vis: vis(el) || (box && (Array.from(el.labels || []).some(vis) || vis(el.closest('label')))),
+        hp: hpOf(el, box), note: (() => { const w = ownWrap(el); return w ? txt(w).slice(0, 200) : ''; })(),
         maxlen: el.maxLength > 0 ? el.maxLength : null, minlen: el.minLength > 0 ? el.minLength : null,
         pattern: el.getAttribute('pattern') || '',
         options: el.tagName === 'SELECT' ? Array.from(el.options).map(o => ({ v: o.value, t: clean(o.text) })) : null };

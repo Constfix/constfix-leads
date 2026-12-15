@@ -11,6 +11,7 @@ the settings are there (names only, never values), and the dashboard answers /he
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import sqlite3
 import time
@@ -391,8 +392,76 @@ def _check_webapp(url: str, get=None) -> tuple[str, str]:
         ("FAIL", f"dashboard: {url} -> HTTP {r.status_code}")
 
 
-def smoke(ctx=None, *, healthz_url: str | None = None, http_get=None) -> tuple[list[str], bool]:
-    """Post-deploy checks. -> (lines 'PASS ...' / 'WARN ...' / 'FAIL ...' / 'INFO ...', ok = no FAIL)."""
+# go-live checks whose failure means something unsafe actually happened (the others are operational: mode, settings,
+# today's spam check, caps), and the audit check that must be 0 (a verified firm that is suppressed or a client)
+GOLIVE_SAFETY = {5, 6, 7, 8, 9, 10}
+AUDIT_MUST_BE_ZERO = {1}
+
+
+def _num(name: str) -> int | None:
+    m = re.match(r"\s*(\d+)", name or "")
+    return int(m.group(1)) if m else None
+
+
+def _check_deep(ctx, minutes: int = 60) -> list[tuple[str, str]]:
+    """leadbot.audit + leadbot.golive_check + leadbot.livewatch (if present), folded into smoke lines.
+    FAIL only for a real safety breach; operational gaps are WARN; a checker that can't run is WARN."""
+    out: list[tuple[str, str]] = []
+    # 1) data audit (read-only connection)
+    try:
+        from . import audit
+        db_path = getattr(ctx.db, "path", None) or ctx.settings.db_path
+        rodb = audit.RODB(db_path)
+        cache = getattr(ctx.settings, "cache_dir", None)
+        cache = cache if cache and Path(cache).exists() else None
+        res = audit.run(rodb, cache)
+        warn = [r for r in res if r.is_warn]
+        if not warn:
+            out.append(("PASS", f"audit: {len(res)} checks clean"))
+        for r in warn:
+            ex = f" (e.g. {r.examples[0][:80]})" if r.examples else ""
+            out.append(("FAIL" if r.n in AUDIT_MUST_BE_ZERO else "WARN", f"audit {r.n}. {r.title}: {r.count}{ex}"))
+    except Exception as e:
+        out.append(("WARN", f"audit couldn't run: {type(e).__name__}: {str(e)[:100]}"))
+    # 2) go-live checklist
+    try:
+        from . import golive_check
+        rows = golive_check.run(ctx)
+        bad = [(n, v, d) for n, v, d in rows if v != "PASS"]
+        if not bad:
+            out.append(("PASS", f"go-live checks: {len(rows)}/{len(rows)}"))
+        for name, verdict, detail in bad:
+            k = _num(name)
+            if k == 1 and ctx.dry_run:
+                out.append(("INFO", f"go-live {name}: dry run"))
+                continue
+            st = "FAIL" if (verdict == "FAIL" and k in GOLIVE_SAFETY) else "WARN"
+            out.append((st, f"go-live {name}: {str(detail)[:120]}"))
+    except Exception as e:
+        out.append(("WARN", f"go-live checks couldn't run: {type(e).__name__}: {str(e)[:100]}"))
+    # 3) live watch (agent 1), when it exists
+    try:
+        from . import livewatch
+    except ImportError:
+        livewatch = None
+    if livewatch is not None:
+        try:
+            r = livewatch.watch(ctx, minutes)
+            rates = r.get("rates", {})
+            if r.get("ok", True):
+                out.append(("PASS", f"live watch ({minutes} min): {len(r.get('sends', []))} sends, must-be-0 checks clean, "
+                                    f"{rates.get('forms_per_hour', 0)} forms/h"))
+            else:
+                out.append(("FAIL", f"live watch ({minutes} min): blocked firm sends {len(r.get('blocked_sends', []))}, "
+                                    f"same firm twice {len(r.get('duplicates', []))}, info@/8144 {len(r.get('identity', []))}"))
+        except Exception as e:
+            out.append(("WARN", f"live watch couldn't run: {type(e).__name__}: {str(e)[:100]}"))
+    return out
+
+
+def smoke(ctx=None, *, healthz_url: str | None = None, http_get=None, deep: bool = True) -> tuple[list[str], bool]:
+    """Post-deploy checks. -> (lines 'PASS ...' / 'WARN ...' / 'FAIL ...' / 'INFO ...', ok = no FAIL).
+    deep=True also folds in leadbot.audit, leadbot.golive_check and leadbot.livewatch (FAIL only on safety breaches)."""
     import importlib
     import pkgutil
 
@@ -415,9 +484,12 @@ def smoke(ctx=None, *, healthz_url: str | None = None, http_get=None) -> tuple[l
         except Exception as e:
             results.append(("FAIL", f"context: can't start ({type(e).__name__}: {str(e)[:120]})"))
             return [f"{a:4} {b}" for a, b in results], False
-    for step in (lambda: [_check_schema(ctx)], lambda: _check_lanes(ctx), lambda: _check_settings(ctx),
-                 lambda: [_check_webapp(healthz_url or os.environ.get("WEBAPP_HEALTHZ", "http://webapp:8080/healthz"),
-                                        http_get)]):
+    steps = [lambda: [_check_schema(ctx)], lambda: _check_lanes(ctx), lambda: _check_settings(ctx),
+             lambda: [_check_webapp(healthz_url or os.environ.get("WEBAPP_HEALTHZ", "http://webapp:8080/healthz"),
+                                    http_get)]]
+    if deep:
+        steps.append(lambda: _check_deep(ctx))
+    for step in steps:
         try:
             results += step()
         except Exception as e:
@@ -431,7 +503,7 @@ def smoke(ctx=None, *, healthz_url: str | None = None, http_get=None) -> tuple[l
 def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else "smoke"
     if cmd == "smoke":
-        lines, ok = smoke()
+        lines, ok = smoke(deep="--quick" not in argv)
         print("\n".join(lines))
         return 0 if ok else 1
     if cmd == "nightly":
@@ -439,7 +511,7 @@ def main(argv: list[str]) -> int:
         from .context import build_context
         print(json.dumps(run_nightly(build_context()), indent=1, default=str)[:8000])
         return 0
-    print("usage: python -m leadbot.ops [smoke|nightly]")
+    print("usage: python -m leadbot.ops [smoke [--quick]|nightly]")
     return 2
 
 

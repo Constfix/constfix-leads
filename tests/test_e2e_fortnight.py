@@ -5,8 +5,9 @@ against local fake websites, live mode) -> automatic acknowledgements and real r
 Gmail IMAP/SMTP) -> an approval crosses a firm off -> Ray's /stop -> day-14 rotation to the right firms only.
 
 The fake clock runs Mon 30 Nov -> Tue 15 Dec 2026 (before the real 'now', so SQLite datetime('now') windows behave
-as 'long ago'). Fake firm sites are served on 127.0.0.1:80 by Host header; Chromium maps *.test to 127.0.0.1 and
-the crawler's httpx client gets the same pages through a MockTransport (no network at all).
+as 'long ago'). The fake firm sites are answered inside Chromium (Playwright request routing, one shared browser)
+and the crawler's httpx client gets the same pages through a MockTransport: no network, no ports, so it also runs
+while another test run is going.
 
 Invariants checked: dry run never submits; no CAPTCHA form is ever submitted; no client/excluded firm is ever
 contacted; nobody gets two forms within 14 days; a crash right after the click never causes a second submit; the
@@ -21,7 +22,6 @@ import json
 import os
 import re
 import smtplib
-import socket
 import threading
 import uuid
 from collections import defaultdict
@@ -29,7 +29,6 @@ from datetime import datetime, timedelta
 from email import policy
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid, parseaddr
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -145,11 +144,16 @@ SITE_JS = """document.getElementById('n').addEventListener('focus', () => {
 SHORTBOX = 380
 
 
+def phone_of(num: str) -> str:
+    """Each company its own number (a shared number links firms into one group, e.g. a client's)."""
+    return f"020 7{num[-3:]} {num[-4:]}"
+
+
 def contact_html(kind: str, domain: str) -> str:
     office = "office" + "@" + domain
     mail = f'<p>Email <a href="mailto:{office}">{office}</a></p>'
     if kind == "email_only":
-        return f"<html><body><h2>Contact us</h2>{mail}<p>Call us on 020 7123 4567.</p></body></html>"
+        return f"<html><body><h2>Contact us</h2>{mail}<p>Call us on {phone_of(REG[domain][1])}.</p></body></html>"
     if kind == "captcha":
         return (f"<html><head>{RECAPTCHA}</head><body><h2>Contact us</h2>"
                 f"{FORM.replace('<button', RECAPTCHA + '<button')}</body></html>")
@@ -176,7 +180,7 @@ def pages(domain: str) -> dict[str, str]:
 <p>We look after residents' management companies across Hackney and Islington.</p>
 <p>Founded in 1998, we now manage <b>140 blocks</b> across Hackney, Islington and Haringey.</p>
 <footer><p>{name}. Registered in England and Wales No. {num}.
-Registered office: 10 Mare Street, London {pc}.</p><p>Tel: 020 7123 4567</p></footer></body></html>"""
+Registered office: 10 Mare Street, London {pc}.</p><p>Tel: {phone_of(num)}</p></footer></body></html>"""
     about = "<html><body><h2>About us</h2><p>Our team of 12 property managers handles service charges.</p></body></html>"
     return {"/": home, "/about-us": about, "/contact-us": contact_html(kind, domain),
             "/thanks.html": (FIX / "thanks.html").read_text(),
@@ -196,45 +200,35 @@ W = World()
 SIM = {"now": START}
 
 
-class Site(BaseHTTPRequestHandler):
-    def log_message(self, *a):
-        pass
-
-    def _host(self) -> str:
-        return (self.headers.get("Host") or "").split(":")[0].lower().removeprefix("www.")
-
-    def _send(self, code, body: str, ctype="text/html", headers=()):
-        b = body.encode()
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(b)))
-        for k, v in headers:
-            self.send_header(k, v)
-        self.end_headers()
-        self.wfile.write(b)
-
-    def do_GET(self):
-        host, path = self._host(), self.path.split("?")[0]
-        if host not in REG:
-            return self._send(404, "no such site")
-        if REG[host][3] == "flaky" and W.day in W.flaky_days:     # the site is down today
-            return self._send(503, "<h1>Service Unavailable</h1>")
-        if path == "/assets/site.js":         # the site adds a CAPTCHA after we checked it
-            return self._send(200, SITE_JS if W.captcha_live else "/* nothing yet */", "application/javascript")
-        if path.startswith("/recaptcha/api.js"):
-            return self._send(200, "window.grecaptcha = window.grecaptcha || {ready(){}};", "application/javascript")
-        p = pages(host).get(path)
-        return self._send(200, p) if p else self._send(404, "not found")
-
-    def do_POST(self):
-        host = self._host()
-        if host not in REG:                  # Chromium's own background calls (Google services): not a firm
-            return self._send(404, "")
-        data = parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
+def respond(method: str, host: str, path: str, body: str = "") -> tuple[int, str, str]:
+    """What a fake firm site answers: (status, content type, body). POSTs are recorded in W.posts."""
+    host = host.lower().removeprefix("www.")
+    if host not in REG:
+        return 404, "text/plain", "no such site"
+    if method == "POST":
+        data = parse_qs(body or "")
         W.posts.append((W.day, host, {k: v[0] for k, v in data.items()}))
-        if host in REG and REG[host][3] == "unconfirmed":       # a fresh empty form, no 'thank you', no error
-            return self._send(200, pages(host)["/contact-us"])
-        self._send(303, "", headers=[("Location", "/thanks.html")])
+        if REG[host][3] == "unconfirmed":           # a fresh empty form, no 'thank you', no error
+            return 200, "text/html", pages(host)["/contact-us"]
+        return 200, "text/html", pages(host)["/thanks.html"]
+    if REG[host][3] == "flaky" and W.day in W.flaky_days:       # the site is down today
+        return 503, "text/html", "<h1>Service Unavailable</h1>"
+    if path == "/assets/site.js":                   # the site adds a CAPTCHA after we checked it
+        return 200, "application/javascript", SITE_JS if W.captcha_live else "/* nothing yet */"
+    if path.startswith("/recaptcha/api.js"):
+        return 200, "application/javascript", "window.grecaptcha = window.grecaptcha || {ready(){}};"
+    p = pages(host).get(path)
+    return (200, "text/html", p) if p else (404, "text/plain", "not found")
+
+
+def _router(route, request):
+    """Playwright: every request from the page is answered here (no network, no ports, no certificates)."""
+    from urllib.parse import urlparse
+    u = urlparse(request.url)
+    if u.scheme not in ("http", "https") or (u.hostname or "").removeprefix("www.") not in REG:
+        return route.abort()
+    code, ctype, body = respond(request.method, u.hostname or "", u.path or "/", request.post_data or "")
+    route.fulfill(status=code, content_type=ctype, body=body)
 
 
 def fetch_handler(req: httpx.Request) -> httpx.Response:
@@ -297,7 +291,11 @@ class Mail:
         box = cls.accounts.setdefault(account, {}).setdefault(folder, [])
         msg = email.message_from_bytes(raw, policy=policy.default)
         meta = {k: str(msg.get(k, "")).lower() for k in ("from", "to", "cc", "subject")}
-        meta["date"] = SIM["now"]
+        try:                                        # Gmail dates a message by its Date header
+            from email.utils import parsedate_to_datetime
+            meta["date"] = parsedate_to_datetime(str(msg["Date"])) if msg["Date"] else SIM["now"]
+        except (TypeError, ValueError):
+            meta["date"] = SIM["now"]
         box.append((max([u for u, _r, _m in box] or [0]) + 1, raw, meta))
 
 
@@ -493,44 +491,22 @@ def ray_sent(to: str, when: datetime) -> None:
 
 
 # ------------------------------------------------------------------ fixtures
-def _port_free(port: int) -> bool:
-    s = socket.socket()
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)      # a recent run's TIME_WAIT is fine
-    try:
-        s.bind(("127.0.0.1", port))
-        return True
-    except OSError:
-        return False
-    finally:
-        s.close()
-
-
 @pytest.fixture(scope="module")
-def site_server(tmp_path_factory):
-    """The fake firm sites on http://127.0.0.1:80 and https://127.0.0.1:443 (throwaway self-signed certificate;
-    Chromium runs with --ignore-certificate-errors). Guessed websites are https, like real ones."""
-    if not (_port_free(80) and _port_free(443)):
-        pytest.skip("port 80 or 443 is busy (the fake firm sites need them)")
-    import ssl
-    import subprocess
-    d = tmp_path_factory.mktemp("tls")
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(d / "k.pem"),
-                    "-out", str(d / "c.pem"), "-days", "2", "-subj", "/CN=fake-firm-sites"],
-                   check=True, capture_output=True)
-    http = ThreadingHTTPServer(("127.0.0.1", 80), Site)
-    https = ThreadingHTTPServer(("127.0.0.1", 443), Site)
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    tls.load_cert_chain(d / "c.pem", d / "k.pem")
-    https.socket = tls.wrap_socket(https.socket, server_side=True)
-    for srv in (http, https):
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-    yield http
-    for srv in (http, https):
-        srv.shutdown()
+def shared_browser():
+    """One Chromium for the whole module (the checker's inspections and every forms run share it)."""
+    from playwright.sync_api import sync_playwright
+    kw = {"headless": True, "args": ["--no-proxy-server", "--disable-background-networking", "--disable-component-update",
+                                     "--disable-sync", "--disable-default-apps", "--no-first-run"]}
+    if os.environ.get("CHROME_PATH"):
+        kw["executable_path"] = os.environ["CHROME_PATH"]
+    with sync_playwright() as pw:
+        br = pw.chromium.launch(**kw)
+        yield br
+        br.close()
 
 
 @pytest.fixture
-def sim(ctx, site_server, monkeypatch, tmp_path):
+def sim(ctx, shared_browser, monkeypatch, tmp_path):
     W.__init__()
     REG.clear()
     REG.update(ALL)
@@ -555,22 +531,21 @@ def sim(ctx, site_server, monkeypatch, tmp_path):
     ctx.settings.sales_mailbox = Mailbox(s, "smtp.test", 587, "imap.test", 993, s, "pw", "sales")
     ctx.settings.outreach_mailboxes = []
     ctx.settings.seed_inboxes = [Mailbox(CFG["seed"], "smtp.test", 587, "imap.test", 993, CFG["seed"], "pw", "seed")]
+    import leadbot.forms
     from leadbot.forms import browser as B
+    from leadbot.forms import submit as S
+    real_new_page, real_inspect = B.new_page, leadbot.forms.inspect_form
 
-    def launch(self):                       # Chromium: every host -> 127.0.0.1 (our fake sites), never a proxy
-        from playwright.sync_api import sync_playwright
-        if self._pw is None:
-            self._pw = sync_playwright().start()
-        self.marker = f"--constfix-session={uuid.uuid4().hex}"
-        kw = {"headless": True, "args": [self.marker, "--host-resolver-rules=MAP * 127.0.0.1, EXCLUDE localhost",
-                                         "--no-proxy-server", "--ignore-certificate-errors"]}
-        if os.environ.get("CHROME_PATH"):
-            kw["executable_path"] = os.environ["CHROME_PATH"]
-        self.browser = self._pw.chromium.launch(**kw)
-        self.uses, self.killed = 0, False
-        self.launches += 1
+    def new_page(browser, timeout_ms: int = 15_000):
+        page = real_new_page(browser, timeout_ms)
+        page.context.route("**/*", _router)
+        return page
 
-    monkeypatch.setattr(B.Session, "_launch", launch)
+    monkeypatch.setattr(B, "new_page", new_page)
+    monkeypatch.setattr(leadbot.forms, "inspect_form",
+                        lambda c, fid, browser=None: real_inspect(c, fid, browser=browser or shared_browser))
+    monkeypatch.setattr(S, "SUBMIT_BUDGET_S", 20)        # wait 5 s (not 20) for a result that never comes
+    ctx.browser = shared_browser
     return ctx
 
 
@@ -604,7 +579,7 @@ def test_fortnight_end_to_end(sim, monkeypatch):
 
     def forms_run(day: int, h: int = 9) -> dict:
         SIM["now"] = at(day, h)
-        return submit_due_forms(ctx, 40, sleep=lambda s: None)
+        return submit_due_forms(ctx, 40, sleep=lambda s: None, browser=ctx.browser)
 
     def poll(day: int, h: int):
         SIM["now"] = at(day, h)
@@ -854,7 +829,7 @@ def test_one_bad_day_does_not_lose_a_form_lead(sim):
     for day in (2, 3):
         W.day = day
         SIM["now"] = at(day, 9)
-        submit_due_forms(ctx, 5, sleep=lambda s: None)
+        submit_due_forms(ctx, 5, sleep=lambda s: None, browser=ctx.browser)
     assert [d for d, h, _x in W.posts if h == "sierra-blocks.test"] == [3], \
         dict(db.one("SELECT channel, form_notes FROM firms WHERE id=?", (fid,)))
 
@@ -873,24 +848,42 @@ def test_small_box_rotation_keeps_its_admission():
     assert "wrote before" in out, out
 
 
-@pytest.mark.xfail(strict=False, reason="pending (agent 1): a firm Ray emailed himself should get a first form once "
-                   "30 days have passed; today finder Store.domain_new() refuses any domain in contact_history, "
-                   "next_form_kind() returns None for an email-only past touch, and send_gate's first-message Gmail "
-                   "check blocks any domain with mail in sales@")
 def test_ray_emailed_firm_gets_a_first_form_after_30_days(sim):
+    """Coordinator rule (15 Dec): Ray's own email blocks the bot for 30 days only; after that a first form is fine.
+    The firm was already a lead in the database when Ray emailed it."""
     ctx, db = sim, sim.db
     from leadbot import ray_sync
-    from leadbot.finder.store import Store
     from leadbot.forms.submit import submit_due_forms
     REG["uniform-blocks.test"] = ("Uniform Block Management Ltd", "07100024", "N9 1AA", "plain")
-    ray_sent("Jane Doe <jane" + "@uniform-blocks.test>", START - timedelta(days=31))
+    REG["yankee-blocks.test"] = ("Yankee Block Management Ltd", "07100025", "N10 1AA", "plain")
+    ids = {d: db.insert("INSERT INTO firms(name, domain, website, source, status) VALUES (?,?,?,?,?)",
+                        (REG[d][0], d, f"http://{d}/", "test", "found")) for d in ("uniform-blocks.test",
+                                                                                     "yankee-blocks.test")}
+    for d in ids:
+        assert check_firm(ctx, ids[d]) == "verified", d
+    ray_sent("Jane Doe <jane" + "@uniform-blocks.test>", at(2, 9) - timedelta(days=31))   # over 30 days ago
+    ray_sent("Jane Doe <jane" + "@yankee-blocks.test>", at(2, 9) - timedelta(days=20))    # inside the 30 days
     SIM["now"] = at(2, 7)
-    assert ray_sync.run(ctx)["rows"] == 1
-    fid = Store(ctx).add(name="Uniform Block Management Ltd", website="http://uniform-blocks.test", source="test",
-                         segment="core")
-    assert check_firm(ctx, fid) == "verified"
+    assert ray_sync.run(ctx)["rows"] == 2
     ctx.settings.dry_run = False
     W.day = 2
     SIM["now"] = at(2, 9)
-    submit_due_forms(ctx, 5, sleep=lambda s: None)
-    assert [h for _d, h, _x in W.posts] == ["uniform-blocks.test"]
+    c = submit_due_forms(ctx, 5, sleep=lambda s: None, browser=ctx.browser)
+    why = [dict(r) for r in db.all("SELECT firm_id, type, data FROM events WHERE type IN ('send_gate','form_skipped') "
+                                   "AND firm_id IN (?,?) ORDER BY id", tuple(ids.values()))]
+    assert sorted({h for _d, h, _x in W.posts}) == ["uniform-blocks.test"], (c, why)
+
+
+@pytest.mark.xfail(strict=False, reason="finding (agent 3): finder/store.py Store.domain_new() refuses any domain "
+                   "in contact_history, Ray's own 'ray_sent' rows included, so a firm Ray emailed over 30 days ago "
+                   "can never become a new lead")
+def test_finder_takes_a_firm_ray_emailed_over_30_days_ago(sim):
+    ctx, db = sim, sim.db
+    from leadbot import ray_sync
+    from leadbot.finder.store import Store
+    REG["uniform-blocks.test"] = ("Uniform Block Management Ltd", "07100024", "N9 1AA", "plain")
+    ray_sent("Jane Doe <jane" + "@uniform-blocks.test>", at(2, 9) - timedelta(days=31))
+    SIM["now"] = at(2, 7)
+    assert ray_sync.run(ctx)["rows"] == 1
+    assert Store(ctx).add(name="Uniform Block Management Ltd", website="http://uniform-blocks.test",
+                          source="test", segment="core")

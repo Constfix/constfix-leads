@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 
-from . import auth, cards, data
+from . import auth, cards, data, live
 from .page import HTML, JS
 
 log = logging.getLogger("webapp")
@@ -168,6 +168,8 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
                 return self._api()
             if path == "/api/firm":
                 return self._find()
+            if path == "/api/live":
+                return self._live()
             m = re.fullmatch(r"/api/shot/(\d{1,12})", path)
             if m:
                 return self._shot(int(m.group(1)))
@@ -230,6 +232,23 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
             finally:
                 conn.close()
             return self._json(200, {"q": q, "results": res})
+
+        def _live(self):
+            """Live feed + today's counters: light, never cached (Ray watches it while forms go out)."""
+            if not self._authed():
+                return None
+            if not cfg.db_path.exists():
+                return self._json(503, {"error": "The bot is starting. Try again in a minute."})
+            try:
+                conn = data.connect_ro(cfg.db_path)
+            except sqlite3.Error:
+                return self._json(503, {"error": "The bot's data isn't readable right now."})
+            try:
+                return self._json(200, live.live(conn, cfg.limits, now(), cfg.dry_run, cfg.data_dir))
+            except sqlite3.Error:
+                return self._json(503, {"error": "Live feed isn't available right now."})
+            finally:
+                conn.close()
 
         def _api(self):
             if not self._authed():

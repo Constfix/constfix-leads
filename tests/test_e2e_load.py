@@ -67,6 +67,50 @@ class _Session:
         return object()
 
 
+def stub_forms_lane(ctx, monkeypatch, captcha_ids: frozenset = frozenset()) -> list:
+    """The real forms lane with only the browser stubbed, on the fake clock. Each form 'takes' 20 s to load and fill
+    and 6 s to submit. Firms in captcha_ids show a CAPTCHA on the live page. Returns the list that collects
+    (time, firm id) of every real submit."""
+    from leadbot.forms import browser as B
+    from leadbot.forms import submit as S
+    roles = ["name", "company", "email", "phone", "message"]
+    submits: list[tuple[datetime, int]] = []
+    current = {"firm": None}
+
+    def inspect_page(c, firm, page, deadline=None):
+        advance(20)                                            # load the site, find the form, fill it
+        current["firm"] = firm["id"]
+        notes = {"has_form": True, "usable": True, "captcha": firm["id"] in captcha_ids, "tickbox": False,
+                 "form_url": firm["form_url"], "no_solicitation": False, "resident_repair_form": False,
+                 "careers": False}
+        plan = [{"act": "fill", "role": r, "frame": 0, "i": k, "maxlen": None} for k, r in enumerate(roles)]
+        return notes, {"frame": 0, "index": 0}, plan
+
+    def submit(page, form, wait_s=20.0, state=None, fields=None):
+        if state is not None:
+            state["clicked"] = True
+        submits.append((SIM["now"], current["firm"]))
+        advance(6)
+        return "sent", "confirmation shown", True
+
+    @contextmanager
+    def managed_session():
+        yield _Session()
+
+    monkeypatch.setattr(S, "time", FakeTime)
+    monkeypatch.setattr(S, "inspect_page", inspect_page)
+    monkeypatch.setattr(S, "_submit", submit)
+    monkeypatch.setattr(S, "_fill", lambda *a, **kw: None)
+    monkeypatch.setattr(S, "_shot", lambda c, page, firm, stage: f"/tmp/{firm['id']}-{stage}.png")
+    monkeypatch.setattr(B, "new_page", lambda browser, timeout_ms=15_000: object())
+    monkeypatch.setattr(B, "close_page", lambda page: None)
+    monkeypatch.setattr(B, "dismiss_consent", lambda page: None)
+    monkeypatch.setattr(B, "captcha_live", lambda page: [])
+    monkeypatch.setattr(B, "Watchdog", _Watchdog)
+    monkeypatch.setattr(B, "managed_session", managed_session)
+    return submits
+
+
 @pytest.fixture
 def load(ctx, monkeypatch, tmp_path):
     REG.clear()
@@ -89,42 +133,7 @@ def load(ctx, monkeypatch, tmp_path):
     monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
     monkeypatch.setattr(leadbot.forms, "inspect_form", lambda c, fid, **kw: None)   # checker: static crawl only
 
-    from leadbot.forms import browser as B
-    from leadbot.forms import submit as S
-    roles = ["name", "company", "email", "phone", "message"]
-
-    def inspect_page(c, firm, page, deadline=None):
-        advance(20)                                            # load the site, find the form, fill it
-        notes = {"has_form": True, "usable": True, "captcha": False, "tickbox": False, "form_url": firm["form_url"],
-                 "no_solicitation": False, "resident_repair_form": False, "careers": False}
-        plan = [{"act": "fill", "role": r, "frame": 0, "i": k, "maxlen": None} for k, r in enumerate(roles)]
-        return notes, {"frame": 0, "index": 0}, plan
-
-    submits: list[tuple[datetime, int]] = []
-
-    def submit(page, form, wait_s=20.0, state=None, fields=None):
-        if state is not None:
-            state["clicked"] = True
-        submits.append((SIM["now"], 0))
-        advance(6)
-        return "sent", "confirmation shown", True
-
-    @contextmanager
-    def managed_session():
-        yield _Session()
-
-    monkeypatch.setattr(S, "time", FakeTime)
-    monkeypatch.setattr(S, "inspect_page", inspect_page)
-    monkeypatch.setattr(S, "_submit", submit)
-    monkeypatch.setattr(S, "_fill", lambda *a, **kw: None)
-    monkeypatch.setattr(S, "_shot", lambda c, page, firm, stage: f"/tmp/{firm['id']}-{stage}.png")
-    monkeypatch.setattr(B, "new_page", lambda browser, timeout_ms=15_000: object())
-    monkeypatch.setattr(B, "close_page", lambda page: None)
-    monkeypatch.setattr(B, "dismiss_consent", lambda page: None)
-    monkeypatch.setattr(B, "captcha_live", lambda page: [])
-    monkeypatch.setattr(B, "Watchdog", _Watchdog)
-    monkeypatch.setattr(B, "managed_session", managed_session)
-    ctx.load_submits = submits
+    ctx.load_submits = stub_forms_lane(ctx, monkeypatch)
     return ctx
 
 

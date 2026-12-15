@@ -55,6 +55,9 @@ def _not_now(ctx) -> str | None:
     now, win = ctx.now(), ctx.limits.get("send_window", default={}) or {}
     if now.weekday() not in tuple(win.get("days", (0, 1, 2, 3, 4))):
         return "not a weekday"
+    from leadbot.finder.tenders import bank_holidays          # offices are shut: no forms on bank holidays
+    if now.date() in bank_holidays(ctx, refresh=False):
+        return "bank holiday"
     if not (win.get("start", "08:00") <= now.strftime("%H:%M") < win.get("end", "17:30")):
         return "outside send window"
     return None
@@ -293,18 +296,30 @@ def _note_blockers(ctx, fid: int, cats: list[str], stats: dict | None) -> None:
 
 
 def forms_blockers(ctx, days: int = 7, top: int = 8) -> list[tuple[str, int]]:
-    """What stopped us filling forms in the last `days` days, most common first: [(field type, forms), ...].
-    From the form_field_blockers events (one per skipped form, each field type counted once per form)."""
-    since = (ctx.now().astimezone(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+    """What stopped us filling forms, most common first: [(field type, forms), ...]. days=1 means today (since UK
+    midnight), days=7 today and the 6 days before. From the per-run 'blocked_by' totals the forms job logs; older
+    data without them falls back to the per-skip form_field_blockers events (never both, so nothing counts twice)."""
+    from ..context import UK
+    start = (ctx.now().astimezone(UK) - timedelta(days=max(1, days) - 1)).replace(hour=0, minute=0, second=0,
+                                                                                microsecond=0)
+    since = start.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     totals: dict[str, int] = {}
-    for r in ctx.db.all("SELECT data FROM events WHERE type='form_field_blockers' AND ts >= ?", (since,)):
+    runs = ctx.db.all("SELECT data FROM events WHERE type='forms_run' AND ts >= ?", (since,))
+    for r in runs:
         try:
-            cats = json.loads(r["data"] or "{}").get("fields") or []
-        except ValueError:
+            for k, v in (json.loads(r["data"] or "{}").get("blocked_by") or {}).items():
+                totals[str(k)] = totals.get(str(k), 0) + int(v or 0)
+        except (ValueError, AttributeError, TypeError):
             continue
-        for c in set(cats):
-            totals[c] = totals.get(c, 0) + 1
-    return sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))[:top]
+    if not totals:
+        for r in ctx.db.all("SELECT data FROM events WHERE type='form_field_blockers' AND ts >= ?", (since,)):
+            try:
+                cats = json.loads(r["data"] or "{}").get("fields") or []
+            except ValueError:
+                continue
+            for c in set(cats):
+                totals[c] = totals.get(c, 0) + 1
+    return sorted(((k, v) for k, v in totals.items() if v > 0), key=lambda kv: (-kv[1], kv[0]))[:top]
 
 
 def _page_blockers(notes: dict) -> list[str]:
@@ -687,10 +702,11 @@ def rotation_due(ctx, limit: int) -> list:
         "           AND h.source!='forms_used:worked_not_sent'),'')) AS last_touch "
         " FROM firms f WHERE f.status IN ('verified','contacted') AND f.form_url IS NOT NULL AND f.is_corporate=1 "
         "   AND (? OR NOT COALESCE(json_extract(f.form_notes, '$.tickbox'), 0)) "
+        "   AND NOT EXISTS (SELECT 1 FROM kv d WHERE d.key='rot_defer:'||f.id AND d.value > ?) "   # spread (hygiene)
         "   AND NOT EXISTS (SELECT 1 FROM kv t WHERE t.key=?||f.id AND t.value > ? AND NOT (t.value < ? AND "
         "       EXISTS (SELECT 1 FROM kv r WHERE r.key='form_retry:'||f.id AND r.value='1')))) "
         "WHERE last_touch != '' AND last_touch <= ? ORDER BY last_touch, id LIMIT ?",
-        (_tick_ok(ctx), key, cutoff, today.isoformat(), cutoff, limit * 3))
+        (_tick_ok(ctx), today.isoformat(), key, cutoff, today.isoformat(), cutoff, limit * 3))
     gap = int(ctx.limits.get("contact_rules", "min_days_between_messages", default=30))
     out = []
     for r in rows:

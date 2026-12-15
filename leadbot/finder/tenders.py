@@ -26,6 +26,9 @@ CF_URL = "https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Sear
 FTS_URL = "https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages"
 MAX_PAGES = 10                 # x 100 releases per source per run
 MAX_QUEUE_PER_RUN = 10         # Ray's queue: the best few, not everything
+MAX_PLANNED_PER_RUN = 4        # heads-ups (planned/pipeline/early engagement) never crowd out open tenders
+PLANNED_STALE_DAYS = 7         # 'opens on' date this far in the past: the real tender notice is out (or dropped)
+PLANNED_HORIZON_DAYS = 365     # further ahead than this is too early to act on
 MIN_WORKING_DAYS = 5           # time to read, register on the portal and respond
 BIG_VALUE = 1_000_000          # above this: only if open to new suppliers or split into SME lots
 HUGE_VALUE = 25_000_000        # above this: only DPS / open framework / approved list
@@ -52,6 +55,13 @@ NOT_OURS = re.compile(r"(?i)\b(vehicles?|fleet|software|ict|it support|it servic
                       r"insurance services|legal services|recruitment|agency staff|security guard\w*|waste collection|"
                       r"pest control|bridges?|marine|dredging|cctv systems?)\b")
 # Open-to-new-suppliers routes: the realistic way in for a small contractor.
+# Early-warning notices (Procurement Act 2023: UK1 pipeline, UK2 preliminary market engagement, UK3 planned
+# procurement; Contracts Finder 'future opportunity'). Both OCDS APIs publish them under stages=planning with
+# tag ['planning'], tender.status 'planned' (or 'planning') and tender.communication.futureNoticeDate = when the
+# tender notice is expected (checked live 15 Dec 2026).
+ENGAGEMENT = re.compile(r"(?i)\b(preliminary market engagement|market engagement|soft market (testing|test)|"
+                        r"market sounding|supplier (day|event|engagement)|meet the buyer|pipeline notice)\b")
+EOI = re.compile(r"(?i)\b(expressions? of interest|EOIs?)\b")
 ROUTE = re.compile(r"(?i)\b(dynamic purchasing system|DPS|dynamic market|open framework|approved (contractors?|"
                    r"suppliers?) list|supply chain partners?|qualification system|join (at )?any time)\b")
 # CPV: repair/maintenance of building installations, building completion trades, roofing, plumbing, electrical.
@@ -82,15 +92,23 @@ BUYER_TYPES = [
 ]
 
 
-def _ocds(ctx, url: str, params: dict | None, source: str) -> list[dict]:
+def _ocds(ctx, url: str, params: dict | None, source: str, max_pages: int = MAX_PAGES,
+          log: bool = True, failed: set | None = None) -> list[dict]:
+    """Release pages from an OCDS search API. A source that refuses or errors is added to `failed`, so the same run
+    doesn't call it again (CF answers 403 when rate limited, FTS 429/503)."""
+    if failed is not None and source in failed:
+        return []
     releases: list[dict] = []
     retried = False
     pages = 0
-    while pages < MAX_PAGES:
+    while pages < max_pages:
         try:
             r = ctx.fetcher.client.get(url, params=params)
         except httpx.HTTPError as e:
-            ctx.db.log_event("source_error", source=source, data={"error": type(e).__name__})
+            if log:
+                ctx.db.log_event("source_error", source=source, data={"error": type(e).__name__})
+            if failed is not None:
+                failed.add(source)
             break
         if r.status_code in (429, 503) and not retried:     # FTS: wait Retry-After once if it's short
             wait = r.headers.get("Retry-After", "")
@@ -99,7 +117,10 @@ def _ocds(ctx, url: str, params: dict | None, source: str) -> list[dict]:
                 _sleep(int(wait))
                 continue
         if r.status_code != 200:     # CF: 403 = rate limited (wait 5 min); FTS: 429/503 + Retry-After. Stop.
-            ctx.db.log_event("source_error", source=source, data={"status": r.status_code})
+            if log:
+                ctx.db.log_event("source_error", source=source, data={"status": r.status_code})
+            if failed is not None:
+                failed.add(source)
             break
         pages += 1
         data = r.json()
@@ -302,12 +323,34 @@ def buyer_type(rel: dict) -> tuple[str, int]:
     return "other buyer", 0
 
 
-def _value(t: dict) -> float | None:
+def _value(t: dict, planning: dict | None = None) -> float | None:
     for k in ("value", "minValue"):
         v = (t.get(k) or {}).get("amount")
         if isinstance(v, (int, float)) and v > 0:
             return float(v)
-    return None
+    budget = (planning or {}).get("budget") or {}
+    v = (budget.get("amount") or {}).get("amount")
+    if isinstance(v, (int, float)) and v > 0:
+        return float(v)
+    parts = [(b.get("amount") or {}).get("amount") for b in budget.get("budgetBreakdown") or []]
+    total = sum(x for x in parts if isinstance(x, (int, float)) and x > 0)
+    return float(total) if total else None
+
+
+def planned_notice(rel: dict) -> bool:
+    """A heads-up notice (pipeline / early engagement / planned procurement), not an open tender."""
+    t = rel.get("tender") or {}
+    return "planning" in (rel.get("tag") or []) or t.get("status") == "planning"
+
+
+def opens_on(t: dict) -> str:
+    """Expected tender date of a planned notice: tender.communication.futureNoticeDate, else tenderPeriod.startDate."""
+    raw = ((t.get("communication") or {}).get("futureNoticeDate") or (t.get("tenderPeriod") or {}).get("startDate")
+           or "")[:10]
+    try:
+        return date.fromisoformat(raw).isoformat() if raw else ""
+    except ValueError:
+        return ""
 
 
 def money(v: float | None) -> str:
@@ -345,14 +388,20 @@ def judge(rel: dict, today: str, holidays=FALLBACK_HOLIDAYS) -> dict | None:
     strong_cpv = any(c.startswith(CPV_GOOD) for c in cpvs)
     if not (strong_cpv or (WORK.search(text) and BUILDING.search(text))):
         return None
-    if t.get("status") not in (None, "active", "planned"):
+    planned = planned_notice(rel)
+    if t.get("status") not in (None, "active", "planned") and not (planned and t.get("status") == "planning"):
         return None
+    t0 = date.fromisoformat(today)
+    opens = opens_on(t) if planned else ""
+    if planned and opens:
+        days_off = (date.fromisoformat(opens) - t0).days
+        if days_off < -PLANNED_STALE_DAYS or days_off > PLANNED_HORIZON_DAYS:
+            return None                       # the real notice is out already / far too early to act
     route = ROUTE.search(text)
     lots = t.get("lots") or []
     sme = bool((t.get("suitability") or {}).get("sme")) or bool(re.search(r"(?i)\bSMEs?\b", text))
     # deadline
-    end = ((t.get("tenderPeriod") or {}).get("endDate") or "")[:10]
-    t0 = date.fromisoformat(today)
+    end = "" if planned else ((t.get("tenderPeriod") or {}).get("endDate") or "")[:10]
     left = None
     if end:
         try:
@@ -366,7 +415,7 @@ def judge(rel: dict, today: str, holidays=FALLBACK_HOLIDAYS) -> dict | None:
             if left < MIN_WORKING_DAYS:
                 return None
     # value band
-    value = _value(t)
+    value = _value(t, rel.get("planning"))
     if value and value > HUGE_VALUE and not route:
         return None
     if value and value > BIG_VALUE and not (route or (len(lots) >= 2 and sme)):
@@ -388,10 +437,19 @@ def judge(rel: dict, today: str, holidays=FALLBACK_HOLIDAYS) -> dict | None:
     score += 2 if STRONG.search(text) else 0
     score += 1 if value and value <= 500_000 else 0
     score += 1 if local else 0
+    if planned:
+        score -= 1                            # open tenders first; heads-ups still rank among themselves
     work = sorted({m.group(0).lower() for m in STRONG.finditer(text)})[:3]
     f = fit(t)
     bits = [fit_line(f), f"Buyer: {buyer} ({btype})" if buyer else f"Buyer type: {btype}"]
-    if end:
+    if planned:
+        kind = ("early market engagement" if t.get("status") == "planning" or ENGAGEMENT.search(text)
+                else "planned procurement")
+        when = f"opens on {nice_date(date.fromisoformat(opens))}" if opens else "opening date not given yet"
+        bits.insert(0, f"📅 Coming up ({kind}): {when}")
+        if EOI.search(text):
+            bits.append("They ask for expressions of interest now: reply as the notice says")
+    elif end:
         bits.append(f"Closes {nice_date(date.fromisoformat(end))} ({left} working days left)")
     else:
         bits.append("Deadline not stated")
@@ -407,13 +465,19 @@ def judge(rel: dict, today: str, holidays=FALLBACK_HOLIDAYS) -> dict | None:
     if not local:
         bits.append("Covers all of England (London included)")
     todo = "Open the link, register on the buyer's portal if asked (usually free) and decide"
-    if end and left is not None:
+    if planned:
+        todo = ("Heads-up only: register on the buyer's portal now (usually free) so you're ready, and look out for "
+                "the tender notice" + (f" from {nice_date(date.fromisoformat(opens))}" if opens else ""))
+    elif end and left is not None:
         decide = minus_working_days(date.fromisoformat(end), 3, holidays)     # 3 working days before it closes
         todo += f" by {nice_date(max(decide, t0))}"
     detail = " · ".join(bits) + ". " + todo + "."
     head = f"{title} ({buyer})" if buyer else title
+    if planned:
+        head = "Coming up: " + head
+    key = dedupe_key(title, buyer) + (":planned" if planned else "")   # the real tender later is queued too
     return {"title": head[:200], "detail": detail, "score": score, "buyer": buyer, "end": end,
-            "key": dedupe_key(title, buyer), "blockers": f["blockers"], "left": left}
+            "key": key, "blockers": f["blockers"], "left": left, "planned": planned, "opens": opens}
 
 
 def dedupe_key(title: str, buyer: str) -> str:
@@ -439,7 +503,7 @@ def _cf_link(rel: dict) -> str | None:
     """Contracts Finder notice page. The OCDS release carries it as tender.documents[documentType=tenderNotice];
     otherwise it is the release id without its numeric suffix (checked live 15 Dec: release id
     '7eeb3a8e-…-c89d7-918207' -> /Notice/7eeb3a8e-…-c89d7). The ocid's GUID is a different id."""
-    for d in (rel.get("tender") or {}).get("documents") or []:
+    for d in ((rel.get("tender") or {}).get("documents") or []) + ((rel.get("planning") or {}).get("documents") or []):
         u = d.get("url") or ""
         if re.match(r"https://www\.contractsfinder\.service\.gov\.uk/Notice/[0-9a-f-]{36}$", u):
             return u
@@ -506,6 +570,19 @@ def _stotles_items(ctx, msg) -> int:
     return n
 
 
+def _queries(since: str) -> list[tuple]:
+    """Open tenders, plus heads-ups (stages=planning: pipeline, early engagement, planned procurement)."""
+    return [(src, url, {key: since, "stages": stage, "limit": 100}, link)
+            for stage in ("tender", "planning")
+            for src, url, key, link in (("contracts_finder", CF_URL, "publishedFrom", _cf_link),
+                                        ("find_a_tender", FTS_URL, "updatedFrom", _fts_link))]
+
+
+def _rank_key(info: dict) -> tuple:
+    """No blockers first, open tenders before heads-ups, best score, soonest deadline / opening date."""
+    return (bool(info["blockers"]), bool(info.get("planned")), -info["score"], info["end"] or info.get("opens") or "9999")
+
+
 def run_tenders(ctx) -> int:
     if ctx.paused:
         return 0
@@ -515,11 +592,9 @@ def run_tenders(ctx) -> int:
     holidays = bank_holidays(ctx)
     found: dict[str, tuple[dict, str | None, str]] = {}
     seen = 0
-    for source, url, params, link in (
-        ("contracts_finder", CF_URL, {"publishedFrom": since, "stages": "tender", "limit": 100}, _cf_link),
-        ("find_a_tender", FTS_URL, {"updatedFrom": since, "stages": "tender", "limit": 100}, _fts_link),
-    ):
-        for rel in _ocds(ctx, url, params, source):
+    failed: set = set()
+    for source, url, params, link in _queries(since):
+        for rel in _ocds(ctx, url, params, source, failed=failed):
             seen += 1
             info = judge(rel, today, holidays)
             if not info:
@@ -528,15 +603,19 @@ def run_tenders(ctx) -> int:
             if prev is None or info["score"] > prev[0]["score"]:
                 found[info["key"]] = (info, link(rel), source)
     # no blockers first, then best score, then soonest deadline
-    ranked = sorted(found.values(), key=lambda x: (bool(x[0]["blockers"]), -x[0]["score"], x[0]["end"] or "9999"))
-    n = 0
+    ranked = sorted(found.values(), key=lambda x: _rank_key(x[0]))
+    n = planned_n = 0
     label = {"contracts_finder": "Contracts Finder", "find_a_tender": "Find a Tender"}
     for info, url, source in ranked:
         if n >= MAX_QUEUE_PER_RUN:
             break
-        meta = {"end": info["end"], "score": info["score"], "blockers": info["blockers"], "buyer": info["buyer"]}
+        if info.get("planned") and planned_n >= MAX_PLANNED_PER_RUN:
+            continue
+        meta = {"end": info["end"], "score": info["score"], "blockers": info["blockers"], "buyer": info["buyer"],
+                "opens": info.get("opens") or None, "planned": bool(info.get("planned"))}
         if _queue(ctx, info["title"], f"{info['detail']} [{label[source]}]", url, info["key"], meta):
             n += 1
+            planned_n += bool(info.get("planned"))
     n += read_stotles(ctx)
     ctx.db.kv_set("tenders_since", (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S"))
     ctx.db.log_event("tenders_run", data={"queued": n, "checked": seen, "matched": len(found)})
@@ -567,15 +646,101 @@ def weekly_digest(ctx, top: int = 5) -> str:
             end_d = None
         if end_d is not None and end_d < today:
             continue                                          # closed: drop from the digest
-        items.append((bool(meta.get("blockers")), -(meta.get("score") or 0), end or "9999", r, end_d, meta))
+        if meta.get("planned") and meta.get("opens"):
+            try:
+                if date.fromisoformat(meta["opens"]) < today - timedelta(days=PLANNED_STALE_DAYS):
+                    continue                                  # opened a while ago: the tender itself takes over
+            except ValueError:
+                pass
+        items.append((bool(meta.get("blockers")), -(meta.get("score") or 0), end or meta.get("opens") or "9999",
+                      r, end_d, meta))
     if not items:
         return "📑 Tenders: none open in your queue right now."
     items.sort(key=lambda x: (x[0], x[1], x[2]))
     this_week = [i for i in items if i[4] is not None and i[4] <= week_end]
-    lines = [f"📑 Tenders: {len(items)} open in your queue · {len(this_week)} close by {nice_date(week_end)[:-5]}"]
+    coming = sum(1 for i in items if i[5].get("planned"))
+    lines = [f"📑 Tenders: {len(items) - coming} open in your queue · {len(this_week)} close by "
+             f"{nice_date(week_end)[:-5]}" + (f" · {coming} coming up" if coming else "")]
     for blocked, _s, _e, r, end_d, meta in items[:top]:
-        when = (f"closes {nice_date(end_d)[:-5]} ({working_days(today, end_d, holidays)} working days)"
-                if end_d else "no deadline stated")
+        if meta.get("planned"):
+            try:
+                when = (f"opens {nice_date(date.fromisoformat(meta['opens']))[:-5]}" if meta.get("opens")
+                        else "opening date not given")
+            except ValueError:
+                when = "opening date not given"
+        else:
+            when = (f"closes {nice_date(end_d)[:-5]} ({working_days(today, end_d, holidays)} working days)"
+                    if end_d else "no deadline stated")
         flag = " ⚠️ " + meta["blockers"][0] if blocked else ""
-        lines.append(f"   • {r['title'][:70]} – {when}{flag}")
+        title = r["title"].removeprefix("Coming up: ")
+        lines.append(f"   • {'📅 ' if meta.get('planned') else ''}{title[:70]} – {when}{flag}")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- one-off sweep (Ray / coordinator, on the server)
+def sweep(ctx, days: int = 30, top: int = 15, queue: bool = False, max_pages: int = 40) -> list[dict]:
+    """Read-only look at the last `days` of Contracts Finder + Find a Tender with the same rules as the daily job.
+    Returns the top open opportunities (no blockers first). Writes nothing unless queue=True, which queues them for
+    Ray exactly like the daily job (never twice)."""
+    now = ctx.now()
+    since = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
+    today = now.date().isoformat()
+    holidays = bank_holidays(ctx, refresh=False)          # cached copy + built-in list: no writes
+    found: dict[str, dict] = {}
+    failed: set = set()
+    for source, url, params, link in _queries(since):
+        for rel in _ocds(ctx, url, params, source, max_pages=max_pages, log=queue, failed=failed):
+            info = judge(rel, today, holidays)
+            if not info:
+                continue
+            prev = found.get(info["key"])
+            if prev is None or info["score"] > prev["score"]:
+                found[info["key"]] = {**info, "url": link(rel), "source": source,
+                                      "value": _value(rel.get("tender") or {})}
+    ranked = sorted(found.values(), key=_rank_key)[:top]
+    if queue:
+        label = {"contracts_finder": "Contracts Finder", "find_a_tender": "Find a Tender"}
+        for x in ranked:
+            meta = {"end": x["end"], "score": x["score"], "blockers": x["blockers"], "buyer": x["buyer"],
+                    "opens": x.get("opens") or None, "planned": bool(x.get("planned"))}
+            x["queued"] = _queue(ctx, x["title"], f"{x['detail']} [{label[x['source']]}]", x["url"], x["key"], meta)
+    return ranked
+
+
+def format_sweep(rows: list[dict], today: date) -> str:
+    if not rows:
+        return "No open opportunities matched (London repairs/maintenance, 5+ working days left)."
+    out = [f"Top {len(rows)} open opportunities (no blockers first; heads-ups marked COMING UP):"]
+    for i, x in enumerate(rows, 1):
+        end = date.fromisoformat(x["end"]) if x["end"] else None
+        if x.get("planned"):
+            when = (f"COMING UP: opens on {nice_date(date.fromisoformat(x['opens']))}" if x.get("opens")
+                    else "COMING UP: opening date not given yet")
+        else:
+            when = f"closes {nice_date(end)} ({x['left']} working days)" if end else "no deadline stated"
+        flag = ("BLOCKED: " + "; ".join(x["blockers"])) if x["blockers"] else "no blockers"
+        out.append(f"{i:2}. [{x['score']:>2}] {x['title'][:90]}\n    {money(x.get('value'))} · {when} · {flag}"
+                   f"\n    {x['url'] or '(no link)'}" + ("  → queued" if x.get("queued") else ""))
+    return "\n".join(out)
+
+
+def main(argv=None) -> str:
+    """docker compose exec -T leadbot python -m leadbot.finder.tenders sweep [--days 30] [--top 15] [--queue]
+    Read-only unless --queue (then the results go to Ray's Telegram queue, never twice)."""
+    import argparse
+    from ..context import build_context
+    ap = argparse.ArgumentParser(prog="python -m leadbot.finder.tenders",
+                                 description="Tender sweep: Contracts Finder + Find a Tender with ConstFix's rules")
+    ap.add_argument("command", choices=["sweep"])
+    ap.add_argument("--days", type=int, default=30)
+    ap.add_argument("--top", type=int, default=15)
+    ap.add_argument("--queue", action="store_true", help="also queue them for Ray in Telegram (never twice)")
+    a = ap.parse_args(argv)
+    ctx = build_context()
+    text = format_sweep(sweep(ctx, a.days, a.top, a.queue), ctx.now().date())
+    print(text)
+    return text
+
+
+if __name__ == "__main__":
+    main()

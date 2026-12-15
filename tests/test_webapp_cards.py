@@ -40,6 +40,8 @@ def test_warm_leads_from_warm_module_read_only(ctx, monkeypatch):
     d = firm(ctx, "Robot Ltd", "robot.co.uk")
     reply(ctx, d, "autoack", "2026-12-16 11:00:00", "Thanks for your message")      # not a warm lead
     before = ctx.db.scalar("SELECT COUNT(*) FROM kv")
+    import leadbot.webapp as pkg
+    monkeypatch.delattr(pkg, "warm_card", raising=False)
     w = cards.warm_leads(ro(ctx), {}, NOW, False)
     assert w["source"] == "warm" and w["total"] == 3
     st = {x["stage"]: x["n"] for x in w["stages"]}
@@ -49,6 +51,21 @@ def test_warm_leads_from_warm_module_read_only(ctx, monkeypatch):
     assert "Approved Ltd" not in names and "Robot Ltd" not in names and {"Waiting Ltd", "Portal Ltd"} <= set(names)
     assert any("Fixflo" in x["next"] for x in w["actions"])
     assert ctx.db.scalar("SELECT COUNT(*) FROM kv") == before                       # nothing written
+
+
+def test_agent9_warm_card_is_used_and_normalised(ctx):
+    a = firm(ctx, "Waiting Ltd", "waiting.co.uk")
+    reply(ctx, a, "certs", "2026-12-14 09:00:00", "Please send your insurance certificate")
+    b = firm(ctx, "Approved Ltd", "approved.co.uk", status="approved")
+    reply(ctx, b, "approved", "2026-12-15 10:00:00", "We've added you to our approved contractor list")
+    before = ctx.db.scalar("SELECT COUNT(*) FROM kv")
+    w = cards.warm_leads(ro(ctx), {}, NOW, False)
+    assert w["source"] == "warm_card" and w["total"] == 2
+    st = {x["stage"]: x["n"] for x in w["stages"]}
+    assert st["approved"] == 1 and sum(st.values()) == 2
+    assert [x["firm"] for x in w["actions"]] == ["Waiting Ltd"] and w["actions"][0]["next"]
+    assert w["oldest_on_us"]["firm"] == "Waiting Ltd" and "won_this_week" in w
+    assert ctx.db.scalar("SELECT COUNT(*) FROM kv") == before
 
 
 def test_warm_card_module_wins_when_present(ctx, monkeypatch):
@@ -115,3 +132,20 @@ def test_api_includes_cards(live):
     assert get(base + "/api/dashboard")[0] == 403
     d = json.loads(get(base + "/api/dashboard", {"X-Telegram-Init-Data": init_data()})[2])
     assert {"warm", "tenders", "blockers"} <= set(d) and not any("error" in d[k] for k in ("tenders", "blockers"))
+
+
+def test_portal_sheet_tap_to_expand(ctx):
+    q = ctx.db.queue_for_ray
+    q("portal", "Register: London Tenders Portal", "Who buys through it: 23 boroughs. What you need: Free. Copy-ready "
+      "answers: send /sheet london_tenders. The bot never signs up for you; tap Done when registered.", "https://x.gov.uk")
+    q("portal", "Register: No sheet", "What you need: Free. nothing", "https://y.org.uk")
+    q("portal", "Register: Bad key", "Copy-ready answers: send /sheet ../../etc", "https://z.org.uk")
+    ctx.db.kv_set("portal_sheet:london_tenders", "ConstFix Ltd · company no. 12550743\n" + "x" * 5000)
+    t = cards.tenders_portals(ro(ctx), {}, NOW, False)
+    p = {x["title"]: x for x in t["portals"]}
+    lt = p["Register: London Tenders Portal"]
+    assert lt["key"] == "london_tenders" and lt["sheet"].startswith("ConstFix Ltd") and len(lt["sheet"]) == cards.SHEET_MAX
+    assert "/sheet" not in lt["note"] and "23 boroughs" in lt["note"]
+    assert p["Register: No sheet"]["sheet"] == "" and p["Register: No sheet"]["key"] == ""
+    assert p["Register: Bad key"]["sheet"] == ""                                   # no kv row for a junk key
+    assert cards.portal_sheet(ro(ctx), None) == ("", "")

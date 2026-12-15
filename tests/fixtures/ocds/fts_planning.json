@@ -1,0 +1,174 @@
+{
+ "uri": "https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?stages=planning",
+ "version": "1.1",
+ "links": {},
+ "releases": [
+  {
+   "id": "118500-2026",
+   "ocid": "ocds-h6vhtk-07d300",
+   "tag": [
+    "planning"
+   ],
+   "initiationType": "tender",
+   "buyer": {
+    "id": "GB-PPON-1",
+    "name": "Clarion Housing Association Limited"
+   },
+   "parties": [
+    {
+     "id": "GB-PPON-1",
+     "name": "Clarion Housing Association Limited",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "locality": "London",
+      "postalCode": "EC1A 4HD",
+      "region": "UKI"
+     }
+    }
+   ],
+   "tender": {
+    "id": "1",
+    "title": "Housing repairs and maintenance framework (London)",
+    "description": "Clarion intends to procure an open framework for responsive repairs, voids and damp and mould works across its London homes.",
+    "status": "planned",
+    "communication": {
+     "futureNoticeDate": "2027-03-01T00:00:00Z"
+    },
+    "value": {
+     "amount": 5000000,
+     "currency": "GBP"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    },
+    "items": [
+     {
+      "id": "1",
+      "deliveryAddresses": [
+       {
+        "region": "UKI"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "118501-2026",
+   "ocid": "ocds-h6vhtk-07d301",
+   "tag": [
+    "planning"
+   ],
+   "initiationType": "tender",
+   "buyer": {
+    "id": "GB-PPON-2",
+    "name": "London Borough of Hammersmith and Fulham"
+   },
+   "parties": [
+    {
+     "id": "GB-PPON-2",
+     "name": "London Borough of Hammersmith and Fulham",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "locality": "London",
+      "postalCode": "W6 9JU",
+      "region": "UKI"
+     }
+    }
+   ],
+   "tender": {
+    "id": "1",
+    "title": "Preliminary market engagement: voids and responsive repairs",
+    "description": "Preliminary market engagement for a future responsive repairs and voids contract for council homes. A supplier day is planned.",
+    "status": "planning",
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    }
+   }
+  },
+  {
+   "id": "118502-2026",
+   "ocid": "ocds-h6vhtk-07d302",
+   "tag": [
+    "planning"
+   ],
+   "initiationType": "tender",
+   "buyer": {
+    "id": "GB-PPON-3",
+    "name": "Southwark Council"
+   },
+   "parties": [
+    {
+     "id": "GB-PPON-3",
+     "name": "Southwark Council",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "locality": "London",
+      "postalCode": "SE1 2QH",
+      "region": "UKI"
+     }
+    }
+   ],
+   "tender": {
+    "id": "1",
+    "title": "Planned maintenance and repairs programme 2028-2032",
+    "description": "Repairs and maintenance to council homes.",
+    "status": "planned",
+    "communication": {
+     "futureNoticeDate": "2028-06-01T00:00:00+01:00"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    }
+   }
+  },
+  {
+   "id": "118475-2026",
+   "ocid": "ocds-h6vhtk-07d0ec",
+   "tag": [
+    "planning"
+   ],
+   "initiationType": "tender",
+   "buyer": {
+    "id": "GB-PPON-4",
+    "name": "City Building (Glasgow) LLP"
+   },
+   "parties": [
+    {
+     "id": "GB-PPON-4",
+     "name": "City Building (Glasgow) LLP",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "locality": "Glasgow",
+      "postalCode": "G21 1RT",
+      "region": "UKM82"
+     }
+    }
+   ],
+   "tender": {
+    "id": "1",
+    "title": "Housing repairs subcontractors framework",
+    "description": "Responsive repairs to homes in Glasgow.",
+    "status": "planned",
+    "communication": {
+     "futureNoticeDate": "2027-02-01T00:00:00Z"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    }
+   }
+  }
+ ]
+}
