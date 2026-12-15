@@ -123,7 +123,16 @@ def pace_key(worker: int = 0) -> str:
 
 def claim_firm(ctx, fid: int) -> bool:
     """Atomically mark 'this firm is tried today' (the per-day attempt key). True for exactly one worker per firm per
-    day: a second worker - or a second run - that reaches the same firm gets False and must leave it alone."""
+    day: a second worker - or a second run - that reaches the same firm gets False and must leave it alone.
+    Also False while a CAPTCHA helper (Edge extension / phone session) holds a live claim on the firm; the Edge API
+    takes this same key for every new job, so the two lanes never work the same firm on the same day."""
+    try:
+        from leadbot.assist import core as _assist
+        held = _assist.claim_of(ctx, fid)
+        if held and held[0] > time.time():
+            return False
+    except Exception:
+        pass
     cur = ctx.db.execute("INSERT INTO kv(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value "
                          "WHERE kv.value IS NOT excluded.value",
                          (f"{_attempt_key(ctx)}{fid}", ctx.now().date().isoformat()))
@@ -139,7 +148,8 @@ def _reserve_send(ctx, mid: int) -> bool:
     cur = ctx.db.execute(
         "UPDATE messages SET status='sending', sent_at=? WHERE id=? AND "
         "(SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') "
-        " AND sent_at >= ? AND sent_at < ?) < ?", (_utc(ctx), mid, lo, hi, forms_cap_today(ctx)))
+        " AND sent_at >= ? AND sent_at < ? AND COALESCE(variant,'') != 'assist') < ?",   # same count as done_today
+        (_utc(ctx), mid, lo, hi, forms_cap_today(ctx)))
     return cur.rowcount > 0
 
 

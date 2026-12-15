@@ -255,3 +255,38 @@ def test_workers_setting_adds_lanes(wctx):
 def test_live_config_runs_two_workers(ctx):
     assert S.forms_workers(ctx) == int(ctx.limits.get("forms", "workers")) == 2
     assert M.forms_worker_lanes(ctx) == ["forms2"]
+
+
+def test_live_captcha_claim_keeps_the_forms_lane_off(wctx):
+    """A firm Ray has open in the Edge helper / phone (live assist claim) is never claimed by a forms worker."""
+    from leadbot.assist import core as A
+    add_firms(wctx, 1)
+    fid = wctx.db.scalar("SELECT id FROM firms")
+    assert A.claim(wctx, fid, "ext:dev1", "xjob1")
+    assert S.claim_firm(wctx, fid) is False
+    assert wctx.db.kv_get(f"{S._attempt_key(wctx)}{fid}") is None          # the forms lane didn't even mark it
+    A.release(wctx, fid, "xjob1")
+    assert S.claim_firm(wctx, fid) is True
+
+
+def test_forms_claim_keeps_the_edge_helper_off_today(wctx):
+    """Once a forms worker has claimed a firm today, the Edge API's claim_firm check refuses it (same key)."""
+    add_firms(wctx, 1)
+    fid = wctx.db.scalar("SELECT id FROM firms")
+    assert S.claim_firm(wctx, fid) is True
+    assert S.claim_firm(wctx, fid) is False                                # what ext.next() now calls first
+
+
+def test_cap_reservation_ignores_captcha_helper_sends(wctx, monkeypatch):
+    """Ray's CAPTCHA forms (variant 'assist') have their own cap: they never use up the bot's forms cap."""
+    monkeypatch.setattr(S, "forms_cap_today", lambda c: 2)
+    add_firms(wctx, 3)
+    ids = [r["id"] for r in wctx.db.all("SELECT id FROM firms ORDER BY id")]
+    for _ in range(5):
+        wctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at, variant) "
+                       "VALUES (?,?,?,?,?,?,?)", (ids[0], "form", "first", "x", "sent", S._utc(wctx), "assist"))
+    mids = [wctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status) VALUES (?,?,?,?,?)",
+                           (f, "form", "first", "x", "drafted")) for f in ids]
+    got = [S._reserve_send(wctx, m) for m in mids]
+    assert got == [True, True, False]                                     # 2 = the bot's cap, assist rows ignored
+    assert S.done_today(wctx) == 2

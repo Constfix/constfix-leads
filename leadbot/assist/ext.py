@@ -133,6 +133,8 @@ def next_jobs(ctx, device: str, n) -> dict:
             continue
         jid = "x" + secrets.token_urlsafe(12)
         until = int(time.time()) + core.CLAIM_S
+        if not S.claim_firm(ctx, r["id"]):                        # the forms lane (any worker) has it today
+            continue
         if not core.claim(ctx, r["id"], who, jid):
             continue
         mid, body = core.draft(ctx, r, kind, r["form_url"])
