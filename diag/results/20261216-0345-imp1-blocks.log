@@ -1,0 +1,93 @@
+== diag 20261216-0345-imp1-blocks at 2026-12-15T22:56:56Z (server time UTC) ==
+
+$ sql: SELECT state, COUNT(*) AS agents, SUM(blocks) AS blocks, SUM(blocks>=2) AS ge2, SUM(blocks>=5) AS ge5, SUM(blocks>=20) AS ge20, SUM(firm_id IS NOT NULL) AS with_firm, SUM(site IS NOT NULL) AS with_site FROM ch_agents GROUP BY state
+state	agents	blocks	ge2	ge5	ge20	with_firm	with_site
+done	1133	3740	327	138	28	101	0
+new	44	44	0	0	0	0	0
+(2 row(s))
+
+$ sql: SELECT a.blocks, a.new_blocks, a.gained, a.state, substr(a.label,1,40) AS agent, a.site, f.status, f.channel, substr(COALESCE(f.reject_reason,''),1,60) AS reject FROM ch_agents a LEFT JOIN firms f ON f.id=a.firm_id ORDER BY a.blocks DESC LIMIT 40
+blocks	new_blocks	gained	state	agent	site	status	channel	reject
+261	6	0	done	URANG PROPERTY MANAGEMENT LIMITED	None	None	None	
+143	0	0	done	CHANEYS LIMITED ROOM	None	None	None	
+121	0	0	done	NEIL DOUGLAS BLOCK MANAGEMENT LIMITED PO	None	None	None	
+110	0	0	done	COMMON GROUND ESTATE & PROPERTY MANAGEME	None	None	None	
+78	3	0	done	AXE BLOCK MANAGEMENT LTD THOMAS HOUSE	None	None	None	
+60	0	0	done	GATEWAY PROPERTY MANAGEMENT GATEWAY HOUS	None	None	None	
+56	0	0	done	HAMILTON CHASE	None	rejected	None	not confirmed corporate (PECR)
+43	0	0	done	STERLING ESTATES MANAGEMENT	None	None	None	
+43	0	0	done	ASPIRE BLOCK AND ESTATE MANAGEMENT LIMIT	None	None	None	
+42	0	0	done	MICHAEL LAURIE MAGAR LIMITED	None	None	None	
+40	0	0	done	HAUS BLOCK MANAGEMENT	None	None	None	
+40	0	0	done	SEARS MORGAN PROPERTY MANAGEMENT LTD SUI	None	None	None	
+34	0	0	done	LORNHAM LTD	None	None	None	
+33	0	0	done	JFM BLOCK & ESTATE MANAGEMENT MIDDLESEX 	None	None	None	
+32	0	0	done	SAFE PROPERTY MANAGEMENT OFFICE	None	None	None	
+29	0	0	done	EASTONS (RENTALS) LTD	None	None	None	
+28	0	0	done	MANAGED PARTNERSHIPS UNIT	None	None	None	
+28	0	0	done	CRAIG SHEEHAN	None	verified	email	
+27	0	0	done	DEXTERS BLOCK MANAGEMENT	None	None	None	
+25	0	0	done	JFM BLOCK AND ESTATE MANAGEMENT	None	None	None	
+25	2	0	done	BISHOP & SEWELL LLP	None	None	None	
+24	0	0	done	WESTBURY RESIDENTIAL LIMITED	None	None	None	
+22	0	0	done	BROWNE & CO	None	None	None	
+22	0	0	done	ANDREW PURNELL & CO REAR OFFICE	None	None	None	
+21	0	0	done	FLAT	None	None	None	
+21	0	0	done	BANNER PROPERTY SERVICES UNIT	None	None	None	
+20	0	0	done	GATEWAY PROPERTY MANAGEMENT	None	rejected	None	group-owned ('part of the Gateway Group')
+20	0	0	done	ASPIRE BLOCK AND ESTATE MANAGEMENT LIMIT	None	verified	email	
+19	0	0	done	SPACE LETTINGS	None	None	None	
+18	0	0	done	PARKFORDS MANAGEMENT LTD IMPERIAL HOUSE	None	None	None	
+18	1	0	done	SEM	None	None	None	
+18	0	0	done	STREETS	None	None	None	
+18	0	0	done	BROUGHTON AND CO LTD	None	None	None	
+17	0	0	done	LFG PROPERTY MANAGEMENT	None	None	None	
+17	0	0	done	BAWTRYS ESTATE MANAGEMENT SUITE	None	None	None	
+17	0	0	done	MYLAKO LIMITED	None	verified	email	
+16	0	0	done	BROADOAK MANAGEMENT LTD	None	None	None	
+16	0	0	done	QBIT PROPERTY MANAGEMENT LTD	None	verified	form	
+16	0	0	done	AVERYS PROPERTY MANAGEMENT	None	rejected	None	site unreachable or blocks bots (ConnectTimeout)
+15	0	0	done	DICKINSONS	None	None	None	
+(40 row(s))
+
+$ sql: SELECT f.status, f.channel, substr(COALESCE(f.reject_reason,''),1,60) AS reason, COUNT(*) AS n FROM firms f WHERE f.firm_type LIKE 'managing agent (%' OR f.firm_type LIKE '%block%' GROUP BY f.status, f.channel, reason ORDER BY n DESC LIMIT 30
+status	channel	reason	n
+rejected	None	no target segment fit (site doesn't show a target type)	323
+rejected	None	not confirmed corporate (PECR)	117
+verified	email		33
+rejected	None	outside area (London and the towns within about an hour of i	31
+rejected	None	not a firm type that hires contractors (property sourcing / 	25
+rejected	None	no usable form without CAPTCHA, no email	24
+verified	form		19
+rejected	None	repair contractor that competes with us	16
+rejected	None	site unreachable or blocks bots (ConnectError)	8
+rejected	None	no usable form without CAPTCHA, no email (form has a CAPTCHA	7
+rejected	None	site unreachable or blocks bots (blocked)	7
+contacted	form		6
+rejected	None	sole trader / ordinary partnership (PECR)	6
+rejected	None	council / large housing association: supplier portal only, l	5
+rejected	None	not a firm type that hires contractors (inventory clerk / re	5
+rejected	None	parked or for-sale website	4
+rejected	None	phone number on do-not-contact / already-messaged list	4
+rejected	None	segment 'sellers' is switched off	4
+verified	assist		3
+verified	none		3
+rejected	None	no usable form without CAPTCHA, no email (only a repair form	2
+rejected	None	site unreachable or blocks bots (ConnectTimeout)	2
+rejected	None	big chain ('130 branches')	1
+rejected	None	big chain ('1400 Offices')	1
+rejected	None	big chain ('19 offices')	1
+rejected	None	big chain ('20 branches')	1
+rejected	None	big chain ('33 branches')	1
+rejected	None	big chain ('50 offices')	1
+rejected	None	group-owned ('member of the Credo Group')	1
+rejected	None	group-owned ('part of Paris-listed Air Liquide Group')	1
+(30 row(s))
+
+$ sql: SELECT m.id, substr(m.created_at,1,16) AS at, substr(f.name,1,35) AS firm, f.domain, m.status, m.proof_level, substr(COALESCE(m.blocked_reason,''),1,90) AS why, substr(COALESCE(m.proof_text,''),1,60) AS proof, m.full_shot_path FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND (f.firm_type LIKE 'managing agent (%' OR f.firm_type LIKE '%block%' OR f.segment_detail LIKE '%block%') ORDER BY m.id DESC LIMIT 40
+(error: OperationalError: no such column: f.segment_detail)
+
+$ sql: SELECT type, substr(data,1,160) AS data, ts FROM events WHERE type='agents_run' ORDER BY id DESC LIMIT 8
+type	data	ts
+agents_run	{"looked": 6, "new": 0, "queue_left": 0}	2026-12-15 19:52:12
+(1 row(s))
