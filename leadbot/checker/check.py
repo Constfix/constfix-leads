@@ -3,6 +3,7 @@ published contacts (MX + MillionVerifier), contact form, channel and score."""
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 import re
 import threading
 
@@ -158,21 +159,20 @@ def _check(ctx, firm, ev: dict) -> dict:
     if segment is None and on_fixflo:
         segment, firm_type = "core", "managing / letting agent (uses Fixflo)"
         ev["segment_from"] = "fixflo portal"
-    ev.setdefault("segment_by", "rules" if segment else "none")
-    if segment is None and getattr(ctx.llm, "available", False):
-        segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp, firm_id=firm["id"])
-        ev["segment_by"] = "ai" if segment else "ai: none"
     if segment is None:              # the site says nothing: an official record may (agent 6, idea #5: block
         from .records import enabled as _rec_on, record_segment     # companies care of it, SIC 68320, TPI ...)
-        rec = record_segment(ctx, firm) if _rec_on(ctx) else None
+        rec = record_segment(ctx, firm) if _rec_on(ctx) else None   # (free: before the paid AI - IMP3b, 16 Dec)
         if rec:
             segment, firm_type, ev["segment_record"] = rec
             ev["segment_from"] = "record"
-    # The firm's own website must show it is one of our target types (the finder's guess is not enough), unless an
-    # official record above does.
-    firm_type = firm_type or firm["firm_type"]
-    ev.update(segment=segment, finder_segment=firm["segment"], segment_score=seg_score, competitor_score=comp)
-    if segment is None:
+    # IMP3b (16 Dec, AI cost): when the free rules can't tell, the paid AI segment call waits until the free checks
+    # below (area, PECR, still alive) have passed - a firm those reject never costs an AI call.
+    ev["segment_by"] = "rules" if segment else "none"          # IMP1: where the segment came from
+    ai_segment = segment is None and getattr(ctx.llm, "available", False) and _ai_segment_deferred(ctx)
+    if segment is None and getattr(ctx.llm, "available", False) and not ai_segment:
+        segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp, domain, firm_id=firm["id"])
+        ev["segment_by"] = "ai" if segment else "ai: none"
+    if segment is None and not ai_segment:
         raise Reject("no target segment fit (site doesn't show a target type)")
     # agent 8: target-looking firms that never/rarely hire contractors (agent 13: + parks / museums / public bodies;
     # agent 5: a firm that runs a Fixflo repair portal manages property, so a firm-type drop doesn't apply)
@@ -181,20 +181,8 @@ def _check(ctx, firm, ev: dict) -> dict:
         raise Reject(ftv.reason)
     if ftv.reason:
         ev["firm_type_rank"] = ftv.reason
-    from . import oddities                    # agent 6 (Ray 16 Dec): what the firm IS by its own name / headline
-    odd, odd_why, segment, firm_type = oddities.judge(firm["name"], site.strong, segment, firm_type)
-    if odd == "reject":
-        raise Reject(odd_why)
-    if odd == "relabel":
-        ev["relabel"] = odd_why
-        ev["segment"] = segment
-    seg_weight = float((ctx.tunables.get("segments", segment, default={}) or {}).get("weight", 0.5))
-    if seg_weight <= 0:
-        raise Reject(f"segment '{segment}' is switched off")
-    if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER:
-        raise Reject("repair contractor that competes with us")
-    if rules.large_landlord(text) and segment == "core":
-        _portal(ctx, firm)
+    if not ai_segment:
+        segment, firm_type = _segment_rules_after(ctx, firm, site, text, ev, segment, firm_type, seg_score, comp)
     places = (ctx.tunables.get("areas", "boroughs", default=[]) or []) + (ctx.tunables.get("areas", "towns", default=[]) or [])
     postcodes = list(site.postcodes) + ([firm["postcode"]] if firm["postcode"] else [])
     closeness, best_pc, place = rules.best_area(postcodes, places, site.strong + " " + text)
@@ -219,6 +207,15 @@ def _check(ctx, firm, ev: dict) -> dict:
         raise Reject(act.reason)
     if act.signs or act.reason or act.newest_year:
         ev["activity"] = act.as_ev()
+
+    if ai_segment:                   # IMP3b: area, PECR and still-alive all passed - now the paid segment call
+        segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp, domain, firm_id=firm["id"])
+        ev["segment_from"] = ev.get("segment_from") or "ai"
+        ev["segment_by"] = "ai" if segment else "ai: none"
+        if segment is None:
+            ev.update(segment=None, finder_segment=firm["segment"], segment_score=seg_score, competitor_score=comp)
+            raise Reject("no target segment fit (site doesn't show a target type)")
+        segment, firm_type = _segment_rules_after(ctx, firm, site, text, ev, segment, firm_type, seg_score, comp)
 
     # ---- the personal fact
     use_llm = True
@@ -273,20 +270,52 @@ def _check(ctx, firm, ev: dict) -> dict:
         channel = "assist"
     else:
         raise Reject(no_channel_reason(notes))
+    big = {}
+    try:                # IMP4 (Ray 16 Dec 03:12 / 03:34): firms managing 20+ blocks and Fixflo / Dwellant users get a
+                        # professional email, not forms
+        from . import big_managers
+        channel, n_blocks, why_big = big_managers.route(ctx, firm, (site.text or "") + " " + (site.strong or ""),
+                                                        channel, sendable, domain)
+        if n_blocks:
+            big = {"big_blocks": n_blocks}
+            ev["blocks"] = {"n": n_blocks, "why": why_big}
+            if channel == "email" and n_blocks >= big_managers.min_blocks(ctx):
+                ev["big_manager"] = why_big
+        if channel == "email" and "repair portal" in why_big:       # Ray 03:34: Fixflo / Dwellant user
+            ev["portal_user"] = why_big
+    except Exception as e:      # noqa: BLE001 - routing is extra, never stops a check
+        ev["big_manager_error"] = type(e).__name__
     seg_cfg = ctx.tunables.get("segments", segment, default={}) or {}
     evidence = min(1.0, 0.6 + (0.2 if corp["strong"] else 0) + (0.1 if any(not c["is_generic"] for c in sendable) else 0)
                    + (0.1 if any(c["verify_status"] == "good" for c in sendable) else 0))
+    pot = _potential(ctx, firm, site, ev)          # IMP2d (Ray 16 Dec): per-lead job potential + its reasons
     return {
+        **pot,
+        **big,
         "segment": segment, "firm_type": firm_type, "area": firm["area"] or place or (best_pc or "").split(" ")[0] or None,
         "postcode": firm["postcode"] or best_pc, "company_no": corp["company_no"], "company_type": corp["company_type"],
         "company_status": corp["company_status"], "is_corporate": 1,
-        **_queue_score(ctx, round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence * ftv.factor * act.factor, 3),
-                       notes),
+        **_queue_score(ctx, round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence * ftv.factor * act.factor
+                                  * rules.block_manager_factor(ctx, segment, firm_type, firm["firm_type"], site.strong, ev),
+                                  3), notes),
         "angle": seg_cfg.get("angle"), "fact_text": fact[0], "fact_quote": fact[1], "fact_url": fact[2],
         "fact_fallback": 1 if fact_fb else 0,
         "form_url": form_url, "form_notes": json.dumps(notes) if form_url else None, "channel": channel,
         "phones": json.dumps(sorted(site.phones)) if site.phones else None,
     }
+
+
+def _potential(ctx, firm, site, ev: dict) -> dict:
+    """{'potential', 'potential_why'} for the firm being verified (checker/potential.py); {} if it can't be scored."""
+    try:
+        from . import potential
+        fid = firm["id"]
+        text = (site.text or "") + " " + (site.strong or "")
+        p, why = potential.score(ctx.db, fid, text, ev, getattr(site, "portals", None))
+        ev["potential"] = {"score": p, "why": why}
+        return {"potential": p, "potential_why": " · ".join(why)}
+    except Exception:              # noqa: BLE001 - a score never stops a check (and stub firms carry no id)
+        return {}
 
 
 def _portal(ctx, firm) -> None:
@@ -296,29 +325,168 @@ def _portal(ctx, firm) -> None:
     raise Reject("council / large housing association: supplier portal only, listed for Ray")
 
 
-SEGMENT_AI_FAILED = "segment check failed (AI error), retry later"
+SEGMENT_AI_FAILED = "segment check failed (AI error), retry later"     # IMP1: retried (RETRYABLE), not a 'no fit'
 
 
-def _llm_segment(ctx, name, site, comp, firm_id=None):
-    """The AI's segment for a site the keyword rules couldn't place. IMP1 16 Dec (live 15 Dec: 918 paid segment calls,
-    only ~20 firms verified by the AI, 862 'no target segment fit' rejects): an AI error used to be swallowed and
-    became a 'no target segment fit' reject. Now it's logged and the firm is retried later (RETRYABLE)."""
-    segs = ctx.tunables.get("segments", default={}) or {}
+def _segment_rules_after(ctx, firm, site, text, ev, segment, firm_type, seg_score, comp):
+    """The segment-dependent rules, run once the segment is known (straight away when the free rules decided it;
+    after area / PECR / still-alive when the paid AI had to - IMP3b). -> (segment, firm_type)."""
+    # The firm's own website must show it is one of our target types (the finder's guess is not enough), unless an
+    # official record does.
+    firm_type = firm_type or firm["firm_type"]
+    ev.update(segment=segment, finder_segment=firm["segment"], segment_score=seg_score, competitor_score=comp)
+    from . import oddities                    # agent 6 (Ray 16 Dec): what the firm IS by its own name / headline
+    odd, odd_why, segment, firm_type = oddities.judge(firm["name"], site.strong, segment, firm_type)
+    if odd == "reject":
+        raise Reject(odd_why)
+    if odd == "relabel":
+        ev["relabel"] = odd_why
+        ev["segment"] = segment
+    seg_weight = float((ctx.tunables.get("segments", segment, default={}) or {}).get("weight", 0.5))
+    if seg_weight <= 0:
+        raise Reject(f"segment '{segment}' is switched off")
+    if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER:
+        raise Reject("repair contractor that competes with us")
+    if rules.large_landlord(text) and segment == "core":
+        _portal(ctx, firm)
+    return segment, firm_type
+
+
+def _ai_segment_deferred(ctx) -> bool:
+    """fixflags 'segment_ai_last' (IMP3b, 16 Dec): the paid segment call runs after the free checks. On by default."""
+    return bool(fixflags.ON.get("segment_ai_last", True))
+
+
+# IMP3b (16 Dec): the AI says 'none' to ~87% of the sites the free rules can't place (live, fixed path). A site with
+# not one word from ANY of our segments' worlds (property, lettings, blocks, fire safety, kitchens, claims ...) is
+# almost never a target. 'Shadow' first: the AI is still asked and the bot records what it said for those sites; the
+# gate only starts skipping the call once >= GATE_MIN_SAMPLES shadow answers show <= GATE_MAX_YES of them were targets.
+PROPERTY_WORDS = re.compile(
+    r"\b(?:propert(?:y|ies)|lettings?|letting agents?|landlords?|tenants?|tenanc(?:y|ies)|leasehold\w*|freehold\w*|"
+    r"blocks? of flats|block manage\w*|managing agents?|estate agents?|estates?|residential|housing|homes?|flats?|"
+    r"apartments?|buildings?|maintenance|repairs?|refurbish\w*|surveys?|surveyors?|surveying|facilities|"
+    r"accommodation|rental|rent(?:ing|ed)?|leases?|portfolio|real estate|service charges?|hmos?|co-?living|"
+    r"students?|care homes?|almshouses?|fire (?:safety|risk|doors?)|eicr|electrical|damp|mould|leak\w*|"
+    r"kitchens?|bathrooms?|flooring|doors?|windows?|plumb\w*|insurance|claims?|loss (?:adjust|assess)\w*|"
+    r"restoration|health and safety|asbestos|epc|inventor(?:y|ies)|rtm|rmc|leaseholders?|housing association)\b", re.I)
+GATE_MIN_SAMPLES = 150
+GATE_MAX_YES = 0.02
+
+
+def _gate_state(ctx) -> str:
+    """'off' | 'shadow' | 'on'. fixflags 'segment_gate' (default 'auto': shadow until the evidence says on)."""
+    mode = fixflags.ON.get("segment_gate", "auto")
+    if mode in (False, "off"):
+        return "off"
+    if mode in (True, "on"):
+        return "on"
+    if ctx.db.kv_get("segment_gate_on") == "1":
+        return "on"
     try:
-        d = ctx.llm.json(
-            "Classify a UK firm for a London repairs contractor's outreach. Segments and their firm types: "
-            + json.dumps({k: v.get("types", []) for k, v in segs.items()})
-            + '. Return {"segment": "<segment key or none>", "firm_type": "<short>", "repair_contractor": true|false}.',
-            f"Firm: {name}\nHome page: {site.strong}\n\n{site.text[:4000]}", max_tokens=250, purpose="checker:segment")
-    except Exception as e:
+        rows = ctx.db.all("SELECT data FROM events WHERE type='segment_gate' AND ts >= datetime('now','-14 days')")
+        said = [json.loads(r["data"]).get("ai_segment") for r in rows]
+        if len(said) >= GATE_MIN_SAMPLES and sum(1 for x in said if x) / len(said) <= GATE_MAX_YES:
+            ctx.db.kv_set("segment_gate_on", "1")
+            ctx.db.log_event("segment_gate_switched_on", None, "checker",
+                             {"samples": len(said), "targets": sum(1 for x in said if x)})
+            return "on"
+    except Exception:                 # noqa: BLE001
+        pass
+    return "shadow"
+
+
+SEG_AI_TEXT = 2000          # IMP3b: half the old 4000 characters, the most telling text first
+SEG_AI_CACHE_DAYS = 90
+_SEG_PAGE_HINT = re.compile(r"about|who-we-are|what-we-do|services|our-services|management|lettings|landlords", re.I)
+
+
+def segment_text(site, limit: int = SEG_AI_TEXT) -> str:
+    """What the segment AI reads: the home page's own lines first, then about / services pages, then the rest -
+    at most `limit` characters (IMP3b: the classifier needs the headline and what the firm does, not every page)."""
+    pages = list(site.pages or [])
+    home = [p for p in pages if p.kind == "home"][:1]
+    hinted = [p for p in pages if p not in home and (p.kind == "about" or _SEG_PAGE_HINT.search(p.url or ""))]
+    rest = [p for p in pages if p not in home and p not in hinted and p.kind != "contact"]
+    out, left = [], limit
+    for p in home + hinted + rest:
+        if left <= 0:
+            break
+        chunk = (p.body or p.text or "")[:max(0, min(left, 900 if p in rest else left))]
+        if chunk.strip():
+            out.append(chunk)
+            left -= len(chunk) + 2
+    return "\n\n".join(out)[:limit]
+
+
+def _seg_cache_get(ctx, domain: str | None):
+    if not domain:
+        return None
+    try:
+        raw = ctx.db.kv_get(f"segai:{domain}")
+        if not raw:
+            return None
+        d = json.loads(raw)
+        if (datetime.now(timezone.utc).replace(tzinfo=None) - datetime.fromisoformat(d["at"])).days > SEG_AI_CACHE_DAYS:
+            return None
+        return d
+    except Exception:                 # noqa: BLE001 - a bad cache entry just means asking again
+        return None
+
+
+def _seg_cache_put(ctx, domain: str | None, d: dict) -> None:
+    if not domain:
+        return
+    try:
+        ctx.db.kv_set(f"segai:{domain}", json.dumps({**d, "at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds")}))
+    except Exception:                 # noqa: BLE001
+        pass
+
+
+def _llm_segment(ctx, name, site, comp, domain: str | None = None, firm_id=None):
+    """Paid AI segment verdict, used only when the free rules can't tell. IMP3b (16 Dec, AI cost): half the text
+    (headline + about/services first) and the verdict remembered per website for 90 days (a re-check, rotation or a
+    second firm on the same site doesn't pay again)."""
+    segs = ctx.tunables.get("segments", default={}) or {}
+    no_words = not PROPERTY_WORDS.search(f"{site.strong}\n{site.text}")
+    gate = _gate_state(ctx) if no_words else "off"
+    if gate == "on":                  # proven: sites with none of these words are never targets - no paid call
         try:
-            ctx.db.log_event("segment_llm_error", firm_id, "checker", {"error": str(e)[:200] or type(e).__name__})
-        except Exception:
+            ctx.db.execute("INSERT INTO events(type, source, data) VALUES ('segment_ai', 'checker', ?)",
+                           (json.dumps({"gated": True}),))
+        except Exception:             # noqa: BLE001
             pass
-        raise Reject(SEGMENT_AI_FAILED)
-    if not isinstance(d, dict):
-        raise Reject(SEGMENT_AI_FAILED)
+        return None, None, comp
+    d = _seg_cache_get(ctx, domain)
+    cached = d is not None
+    try:                              # a daily count for the AI spend guard / report: paid calls vs cache hits
+        ctx.db.execute("INSERT INTO events(type, source, data) VALUES ('segment_ai', 'checker', ?)",
+                       (json.dumps({"cached": d is not None}),))
+    except Exception:                 # noqa: BLE001
+        pass
+    if d is None:
+        try:
+            d = ctx.llm.json(
+                "Classify a UK firm for a London repairs contractor's outreach. Segments and their firm types: "
+                + json.dumps({k: v.get("types", []) for k, v in segs.items()})
+                + '. Return {"segment": "<segment key or none>", "firm_type": "<short>", "repair_contractor": true|false}.',
+                f"Firm: {name}\nHome page: {site.strong}\n\n{segment_text(site)}", max_tokens=250,
+                purpose="checker:segment")
+        except Exception as e:        # IMP1: an AI error is not a verdict - logged, and the firm is retried later
+            try:
+                ctx.db.log_event("segment_llm_error", firm_id, "checker", {"error": str(e)[:200] or type(e).__name__})
+            except Exception:
+                pass
+            raise Reject(SEGMENT_AI_FAILED)
+        if not isinstance(d, dict):
+            raise Reject(SEGMENT_AI_FAILED)
+        _seg_cache_put(ctx, domain, {"segment": d.get("segment"), "firm_type": d.get("firm_type"),
+                                     "repair_contractor": bool(d.get("repair_contractor"))})
     seg = d.get("segment") if d.get("segment") in segs else None
+    if gate == "shadow" and not cached:   # what the AI said for a no-property-words site (the gate's evidence)
+        try:
+            ctx.db.log_event("segment_gate", firm_id, "checker", {"ai_segment": seg, "domain": domain})
+        except Exception:             # noqa: BLE001
+            pass
     return seg, (d.get("firm_type") or None) if seg else None, comp + (10 if d.get("repair_contractor") else 0)
 
 

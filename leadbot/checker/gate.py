@@ -272,14 +272,20 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
             return False, why
     if firm["status"] not in ("verified", "contacted"):
         return False, f"firm status is {firm['status']}"
+    from . import big_managers           # IMP4 (Ray 16 Dec): big block managers and Fixflo / Dwellant users get
+    lane = big_managers.lane(ctx, firm) if firm["channel"] == "email" else None   # emails instead of forms
+    big, who = bool(lane), big_managers.lane_label(lane)
     rules_cfg = ctx.limits.get("contact_rules", default={}) or {}
     if rules_cfg.get("corporate_only", True) and firm["is_corporate"] != 1:
         return False, "not confirmed corporate (PECR)"
     if rules_cfg.get("require_fact_quote", True) and kind != "rotation" and \
-            not (firm["fact_quote"] and firm["fact_url"]) and not rules.is_fact_fallback(ctx, firm):
+            not (firm["fact_quote"] and firm["fact_url"]) and not rules.is_fact_fallback(ctx, firm) and \
+            not (big and channel == "email"):
         return False, "no fact quote (no quote, no send)"
     if kind == "rotation" and channel != "form":
         return False, "rotation is for contact forms only"
+    if big and kind == "rotation":
+        return False, f"{who}: moved to the email lane (no more forms)"
     if assist and channel != "form":
         return False, "CAPTCHA assist is for contact forms only"
     if kind not in ("followup", "rotation") and channel != firm["channel"] and \
@@ -316,9 +322,17 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
             return False, f"rotation limit reached ({len(bot)} sends)"
     elif len(bot) >= int(rules_cfg.get("max_unanswered_messages", 3)):
         return False, f"{len(bot)} unanswered messages already"
-    if kind != "rotation" and past and (today - past[-1][0]).days < gap:
+    # IMP4: a big block manager / Fixflo / Dwellant user we only reached by FORM so far (the bot's or Ray's own) gets its first email when the
+    # 14-day form rotation would have sent the next form - forms.rotation_days, not the 30-day rule. Never a second
+    # first email: once an email has gone, only the usual single follow-up applies.
+    switch = big and kind == "first" and channel == "email" and past and all(ch == "form" for _, ch in past)
+    if switch:
+        rot = int((ctx.limits.get("forms", default={}) or {}).get("rotation_days", 14))
+        if (today - past[-1][0]).days < rot:
+            return False, f"{who}: last form on {past[-1][0]}, email after the {rot}-day form gap"
+    elif kind != "rotation" and past and (today - past[-1][0]).days < gap:
         return False, f"contacted on {past[-1][0]} by {past[-1][1]} ({gap}-day rule)"
-    if kind not in ("followup", "rotation") and bot:
+    if kind not in ("followup", "rotation") and bot and not switch:
         return False, "contacted before: only a cold follow-up is possible"
     if kind == "followup":
         if not bot:

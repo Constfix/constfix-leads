@@ -10,8 +10,19 @@ send_window:            # UK time, weekdays only
   end: "17:30"
 
 email:
+  # Ray (16 Dec 03:14): "send emails to them from 8am till 12pm and wait for next day and keep going like this".
+  # Cold email (sender, prospects, placement tests, pacing) uses this window; send_window above stays for Ray's hourly
+  # pulse, warm-lead reminders and registrations. Whatever isn't sent by 12:00 waits for the next day.
+  cold_window:
+    days: [0, 1, 2, 3, 4]          # Mon-Fri (managing agents' offices are shut at weekends)
+    start: "08:00"
+    end: "12:00"
+  min_seconds_between: 60          # per mailbox; the day's quota is spread evenly over the window (+-30% jitter)
+  big_manager_min_blocks: 20       # IMP4 (Ray 16 Dec 03:12): firms managing 20+ blocks get emails instead of forms
+  portal_users_to_email: [fixflo, dwellant]   # Ray 16 Dec 03:34: Fixflo / Dwellant users get emails, not forms ([] = off)
   total_daily_cap: 250            # all cold emails (new + follow-ups) across all mailboxes
   max_body_words: 120
+  max_body_words_with_line: 135    # coordinator 16 Dec: room for the Companies House line (writer.BLOCK_LINE) only
   outreach_mailbox:
     warmup_start_per_day: 15      # 10-20 at first
     warmup_step_per_day: 3        # added after each streak of healthy days
@@ -20,12 +31,14 @@ email:
     warm_min_per_day: 30
     warm_max_per_day: 50
   sales_mailbox:                  # sales@constfix.co.uk
-    # Ray (15 Dec): the bot sends 50-70 a day from sales@ (Ray also sends his own emails from it).
-    # Starts at 50, +5 after each 3 healthy days (placement tests clean, no complaints), never above 70.
-    # Any placement test in spam stops the bot's sales@ sending at once (see placement below).
-    per_weekday: {0: 50, 1: 50, 2: 50, 3: 50, 4: 50, 5: 0, 6: 0}
-    ramp_step: 5
-    max_per_day: 70
+    # Ray (16 Dec 03:12): "every day we can send 100-200 emails, no problem" (was 50-70 on 15 Dec).
+    # Starts at 80 a weekday, +10 after each 2 healthy days (placement tests clean, no bounces/complaints), never
+    # above 200. Any placement test in spam stops the bot's sales@ sending at once (see placement below); bounces
+    # halve / stop it as before.
+    per_weekday: {0: 80, 1: 80, 2: 80, 3: 80, 4: 80, 5: 0, 6: 0}
+    ramp_step: 10
+    healthy_days_before_raise: 2
+    max_per_day: 200
     prospects_per_day: 10          # the 30 Ray-approved prospect drafts (count inside the sales@ cap)
     max_generic_share: 0.34        # generic inboxes at most a third
     stop_when_outreach_warm: true
@@ -68,6 +81,11 @@ contact_rules:
   fact_fallback: true              # ... except firms the checker verified with no quotable fact (fit, area and PECR
                                    # all passed): they get the no-fact wording, MEMORY facts about ConstFix only, same
                                    # phrase checker, marked messages.fact_fallback=1 (agent 13, coordinator 15 Dec)
+  block_count_line: true           # Ray (16 Dec 03:25) / coordinator: "Companies House lists {n} residents' block
+                                   # companies with you as managing agent." after the intro (3+ active block companies;
+                                   # "more than 50" over 50) in the email lane's first email and the 'pro' first forms;
+                                   # forms up to 105 words and emails up to email.max_body_words_with_line with it,
+                                   # else left out; messages.personal_line=1 (wording card: with vs without)
 
 forms:                             # Ray (15 Dec 17:35): "our new form target… 500… needs to hit 500 within 24 hours"
   rotation_set: both                # IMP2 (16 Dec): 'pro' = 2-week repeats in Ray's professional style
@@ -75,6 +93,8 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
   cap_counts: accepted              # Ray (16 Dec 02:41): the daily cap counts only forms the SITE ACCEPTED (server /
                                    # redirect / thank-you / email back); 'attempts' = every click counts (the old way)
   max_attempts_per_day: 900        # hard ceiling on clicks a day, so failures can never spin the lane
+  subject_set: single              # IMP2c (16 Dec): 'ab' = test the Subject box between writer.FORM_SUBJECTS (needs Ray's OK on
+                                   # the wording + forms.submit typing the message's subject: USES_MESSAGE_SUBJECT)
   message_set: pro                 # Ray (16 Dec 02:02): his chosen professional first messages (writer.FORM_PRO_VARIANTS);
                                    # 'angles' = the older per-angle versions
   start_per_day: 500

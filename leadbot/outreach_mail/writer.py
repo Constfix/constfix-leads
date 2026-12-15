@@ -68,6 +68,51 @@ FORM_PRO_VARIANTS: dict[str, tuple[str, str]] = {
 }
 PRO_SEASONAL = {"form-pro-1": ((12, 1), (1, 1))}      # label -> (first month/day on, last month/day on), wraps the year
 
+# ---- the Companies House block-count line (Ray, 16 Dec 03:25). A firm with BLOCK_LINE_MIN+ ACTIVE residents' / RTM
+# block companies registered care of it (ch_agents.blocks: counted from ch_bulk, which keeps only CompanyStatus
+# 'Active', one row per company number) gets this sentence straight after the "I'm Ray, Manager at ConstFix Ltd, ..."
+# intro in Ray's big-manager email and his 'pro' first forms. Over BLOCK_LINE_CAP: "more than 50". Only the firm id
+# link counts (finder/agents.py matched the agent to the firm), never a name guess. Never names a block or a person,
+# never "already working in ...". Coordinator 16 Dec: the shorter line (no repeated area clause) and a little more room
+# for messages that carry it - forms FORM_MAX_WORDS_WITH_LINE (105; Ray's base messages still checked at 90), emails
+# email.max_body_words_with_line (135; 120 without). Over that, the line is left out - never one of Ray's sentences.
+# messages.personal_line=1 when it's in. Switch: contact_rules.block_count_line.
+BLOCK_LINE = "Companies House lists {n} residents' block companies with you as managing agent."
+BLOCK_LINE_MIN, BLOCK_LINE_CAP = 3, 50
+FORM_MAX_WORDS_WITH_LINE = 105
+EMAIL_MAX_WORDS_WITH_LINE = 135
+
+
+def email_line_limit(ctx) -> int:
+    try:
+        return int(ctx.limits.get("email", "max_body_words_with_line", default=EMAIL_MAX_WORDS_WITH_LINE))
+    except Exception:          # noqa: BLE001
+        return EMAIL_MAX_WORDS_WITH_LINE
+
+
+def block_count_line(ctx, firm) -> str | None:
+    """The Companies House sentence for this firm, or None (switch off, fewer than 3 block companies, no link)."""
+    try:
+        if not ctx.limits.get("contact_rules", "block_count_line", default=False):
+            return None
+        from leadbot.checker.big_managers import ch_blocks
+        n = ch_blocks(ctx.db, firm, by_name=False)
+    except Exception:          # noqa: BLE001 - no ch_agents table / stub firm: no line
+        return None
+    if n < BLOCK_LINE_MIN:
+        return None
+    return BLOCK_LINE.format(n="more than 50" if n > BLOCK_LINE_CAP else str(n))
+
+
+def with_block_line(first, p1: str, p2: str, channel: str, line, limit: int) -> str:
+    """Ray's intro + the Companies House line + the rest, if it stays within `limit` words (the with-the-line limit);
+    else without the line."""
+    if line:
+        body = _fit(first, f"{p1} {line}", p2, channel)
+        if words_before_signoff(body) <= limit:
+            return body
+    return _fit(first, p1, p2, channel)
+
 
 def _message_set(ctx) -> str:
     """forms.message_set: 'pro' (Ray's set, default) or 'angles' (the older per-angle versions)."""
@@ -90,6 +135,46 @@ def pro_labels(ctx) -> list[str]:
                 continue
         out.append(v)
     return out
+
+
+# ---- form Subject boxes (IMP2c, 16 Dec). 'single' (default): every form's Subject box gets FORM_SUBJECT_DEFAULT
+# (= forms.submit.SUBJECT, what the box has always had) and messages.subject records exactly that (before this, form
+# rows stored an unused EMAIL subject). 'ab' (forms.subject_set, needs Ray's OK on the wording AND forms.submit typing
+# the message's own subject - submit.USES_MESSAGE_SUBJECT): balanced between FORM_SUBJECTS, fs-2 in December only.
+FORM_SUBJECT_DEFAULT = "Repairs and maintenance contractor"
+FORM_SUBJECTS = {"fs-1": FORM_SUBJECT_DEFAULT,
+                 "fs-2": "Repairs contractor available over Christmas and New Year",
+                 "fs-3": "24/7 repairs contractor, same price every day"}
+FS_SEASONAL = {"fs-2": ((12, 1), (1, 1))}
+
+
+def _subject_set(ctx) -> str:
+    try:
+        return str(ctx.limits.get("forms", "subject_set", default="single") or "single")
+    except Exception:
+        return "single"
+
+
+def form_subject_labels(ctx) -> list[str]:
+    d = now_uk(ctx).date()
+    return [k for k in FORM_SUBJECTS if k not in FS_SEASONAL or _in_season(d, FS_SEASONAL[k])]
+
+
+def form_subject(ctx) -> str:
+    """The text for a form's Subject box (and messages.subject). A/B only when switched on AND the forms lane types
+    the message's own subject (otherwise the record would say one thing and the box another)."""
+    if _subject_set(ctx) != "ab":
+        return FORM_SUBJECT_DEFAULT
+    try:
+        from leadbot.forms import submit as _submit
+        if not getattr(_submit, "USES_MESSAGE_SUBJECT", False):
+            return FORM_SUBJECT_DEFAULT
+    except Exception:
+        return FORM_SUBJECT_DEFAULT
+    labels = form_subject_labels(ctx)
+    counts = {k: ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND subject=? AND status!='blocked'",
+                               (FORM_SUBJECTS[k],), 0) for k in labels}
+    return FORM_SUBJECTS[min(labels, key=lambda k: (counts[k], labels.index(k)))]
 
 
 # ---- contact-form first messages: 3 honest variants per angle (MEMORY 2 facts only). '{fact}' is the firm's own
@@ -227,6 +312,8 @@ EMAIL_VARIANT_NAMES = {
     "Claims · 24/7 + your brand", "email-white_label_install_support-1": "Back-up · under your brand",
     "email-white_label_install_support-2": "Back-up · busy weeks", "email-white_label_install_support-3":
     "Back-up · jobs you can't fit in",
+    "email-big-1": "Big block managers · approved contractor (Ray's email)",
+    "email-big-1p": "Fixflo / Dwellant users · approved contractor (Ray's email, 'properties')",
 }
 # 2-week rotation (forms): honest second-and-later notes. '{when}' is the true time since our last form.
 ROTATION_VARIANTS: dict[str, tuple[str, str]] = {
@@ -377,7 +464,7 @@ def _fit(first: str | None, p1: str, p2: str, channel: str) -> str:
     return compose(first, [" ".join(p1.split()), " ".join(p2.split())], channel)
 
 
-def form_first(ctx, firm, first: str | None, nofact: bool = False) -> tuple[str, str]:
+def form_first(ctx, firm, first: str | None, nofact: bool = False, line: str | None = None) -> tuple[str, str]:
     """(variant label, body) of a first contact-form message for the firm's angle. nofact: the fact fallback's
     wording (no firm-specific sentence), labelled '<label>-nf'. forms.message_set 'pro' (default, Ray 16 Dec): Ray's
     chosen set for every angle, no firm quote."""
@@ -385,7 +472,7 @@ def form_first(ctx, firm, first: str | None, nofact: bool = False) -> tuple[str,
         from leadbot.variant_review import active as _active_variants
         label = pick_variant(ctx, _active_variants(ctx, pro_labels(ctx)))
         p1, p2 = FORM_PRO_VARIANTS[label]
-        return label, _fit(None, p1, p2, "form")
+        return label, with_block_line(None, p1, p2, "form", line, FORM_MAX_WORDS_WITH_LINE)   # CH line if it fits
     angle = angle_of(ctx, firm)
     group = FORM_VARIANTS.get(angle) or FORM_VARIANTS["approved_contractor"]
     from leadbot.variant_review import active as _active_variants     # weak versions retired after 150+ sends
@@ -494,7 +581,7 @@ POSITIVE_REPLY = ("interested", "job", "call", "price", "certs", "approved")
 MIN_SENDS_PER_FORM_VARIANT = 30
 
 
-def variant_stats(query, dry_run: bool = False, channel: str = "form") -> dict[str, dict]:
+def variant_stats(query, dry_run: bool = False, channel: str = "form", column: str | None = None) -> dict[str, dict]:
     """{variant: {sent, replied, positive, stops}} for contact-form messages (label in messages.variant) or first
     emails (label in messages.body_variant). `query(sql, params)` -> rows (works with ctx.db.all and a read-only
     sqlite3 connection). A reply counts for the latest message of that channel the firm got before it;
@@ -505,6 +592,7 @@ def variant_stats(query, dry_run: bool = False, channel: str = "form") -> dict[s
         col = "m.variant"
         ok = "m.status='sent' OR (m.status='failed' AND (m.blocked_reason LIKE 'no success message%' " \
              "OR m.blocked_reason LIKE 'result unknown%'))" + (" OR m.status='dry_run'" if dry_run else "")
+    col = column or col                          # IMP2c: e.g. 'm.subject' for the form subject A/B
     ch = "email" if channel == "email" else "form"
     where = f"m.channel='{ch}' AND {col} IS NOT NULL AND {col}!='ray' AND ({ok})"
     nr = ",".join("?" * len(NOT_A_REPLY))
@@ -546,7 +634,7 @@ def variant_stats(query, dry_run: bool = False, channel: str = "form") -> dict[s
     return stats
 
 
-def variant_acks(query, dry_run: bool = False, channel: str = "form") -> dict[str, int]:
+def variant_acks(query, dry_run: bool = False, channel: str = "form", column: str | None = None) -> dict[str, int]:
     """{variant: auto-replies} (IMP2b, 16 Dec): automatic acknowledgements credited, like replies, to the latest
     message of that channel the firm got before the ack. Kept apart from person replies: an auto-reply only proves the
     form arrived, it says nothing about whether the wording works."""
@@ -556,6 +644,7 @@ def variant_acks(query, dry_run: bool = False, channel: str = "form") -> dict[st
         col = "m.variant"
         ok = "m.status='sent' OR (m.status='failed' AND (m.blocked_reason LIKE 'no success message%' " \
              "OR m.blocked_reason LIKE 'result unknown%'))" + (" OR m.status='dry_run'" if dry_run else "")
+    col = column or col
     ch = "email" if channel == "email" else "form"
     where = f"m.channel='{ch}' AND {col} IS NOT NULL AND {col}!='ray' AND ({ok})"
     acks = query("SELECT firm_id, received_at FROM replies WHERE firm_id IS NOT NULL AND category='autoack'", ())
@@ -580,6 +669,33 @@ def variant_acks(query, dry_run: bool = False, channel: str = "form") -> dict[st
     return out
 
 
+def subject_stats(query, dry_run: bool = False) -> dict[str, dict]:
+    """{form Subject text: {sent, replied, positive, stops, acks}} (IMP2c, the form subject A/B): same crediting as the
+    wording card, keyed by the Subject box text recorded in messages.subject."""
+    st = variant_stats(query, dry_run, column="m.subject")
+    acks = variant_acks(query, dry_run, column="m.subject")
+    for k, v in st.items():
+        v["acks"] = acks.get(k, 0)
+    return st
+
+
+def personal_line_stats(query, dry_run: bool = False) -> dict[str, dict]:
+    """Ray 03:25: reply rates with vs without the Companies House line, over the messages that can carry it (Ray's
+    'pro' first forms; the email lane's first emails). {'form:with'|'form:without'|'email:with'|'email:without':
+    {sent, replied, positive, stops, acks}} - same crediting as the wording card."""
+    labels = {"form": ("m.variant", FORM_PRO_VARIANTS),
+              "email": ("m.body_variant", [*BIG_MANAGER_VARIANTS, *(v + PROPERTIES_SUFFIX for v in BIG_MANAGER_VARIANTS)])}
+    out: dict[str, dict] = {}
+    for ch, (col, vs) in labels.items():
+        expr = (f"(CASE WHEN {col} IN ({','.join(repr(v) for v in vs)}) THEN (CASE WHEN COALESCE(m.personal_line,0)=1 "
+                "THEN 'with' ELSE 'without' END) END)")
+        st = variant_stats(query, dry_run, channel=ch, column=expr)
+        acks = variant_acks(query, dry_run, channel=ch, column=expr)
+        for k, v in st.items():
+            out[f"{ch}:{k}"] = {**v, "acks": acks.get(k, 0)}
+    return out
+
+
 def variant_groups() -> dict[str, list[str]]:
     """'form:pro' (Ray's live set, 16 Dec), 'rotation:pro', 'form:<angle>', 'rotation' (forms) and 'email:<angle>'
     groups: forms and emails are judged separately. The fact fallback's wordings are their own groups
@@ -587,6 +703,8 @@ def variant_groups() -> dict[str, list[str]]:
     return {"form:pro": list(FORM_PRO_VARIANTS), "rotation:pro": list(ROTATION_PRO_VARIANTS),
             **{f"form:{a}": list(g) for a, g in FORM_VARIANTS.items()}, "rotation": list(ROTATION_VARIANTS),
             **{f"email:{a}": list(g) for a, g in EMAIL_VARIANTS.items()},
+            "email:big_managers": list(BIG_MANAGER_VARIANTS),                        # IMP4: the email lane, apart
+            "email:portal_users": [v + PROPERTIES_SUFFIX for v in BIG_MANAGER_VARIANTS],
             **{f"form:nf:{a}": [v + NOFACT for v in g] for a, g in FORM_VARIANTS.items()},
             **{f"email:nf:{a}": [v + NOFACT for v in g] for a, g in EMAIL_VARIANTS.items()}}
 
@@ -679,6 +797,71 @@ def rotation_body(ctx, firm, first: str | None, channel: str = "form") -> tuple[
     return rotation_pick(ctx, firm, first, when)
 
 
+# ---- big block managers by email (IMP4, Ray 16 Dec 03:12-03:14: "the ones controlling that many blocks ... a
+# professional email with a good signature"). Firms managing 20+ blocks (checker/big_managers.py) get this first email
+# from sales@ instead of forms. MEMORY facts only: managing agents across London + the hour around it, services list,
+# 24/7 emergency call-out, same price evenings / weekends / bank holidays, SafeContractor + CHAS, fully insured,
+# 12-month warranty. No price, no links, no attachments; the full email SIGNATURE (facts.SIGNATURE).
+BIG_MANAGER_VARIANTS: dict[str, tuple[str, str]] = {
+    "email-big-1": (
+        "I'm Ray, Manager at ConstFix Ltd, a London repairs and maintenance contractor working with managing agents "
+        "across London and the towns within about an hour of it.",
+        "We handle leaks and escape of water, damp and mould, drainage, doors and locks, electrics and fire doors, "
+        "with a 24/7 emergency call-out and no extra charge for evenings, weekends or bank holidays. We're "
+        "SafeContractor and CHAS accredited, fully insured, and every job comes with a 12-month warranty. Could we be "
+        "added to your approved contractor list for the blocks you manage? I'm happy to send our insurance and "
+        "accreditation documents."),
+}
+BIG_MANAGER_SUBJECTS = {"bm-A": "Repairs contractor for your blocks",
+                        "bm-B": "Approved contractor enquiry – ConstFix Ltd"}
+# Fixflo / Dwellant users that aren't block managers (Ray 16 Dec 03:34): the same email asking about "the properties
+# you manage"; subject A says "properties" too. Own labels (…p) so the wording card shows them apart.
+PROPERTIES_SUFFIX = "p"
+BLOCKS_ASK, PROPERTIES_ASK = "for the blocks you manage?", "for the properties you manage?"
+PROPERTIES_SUBJECT_A = "Repairs contractor for your properties"
+
+
+def _is_big_manager(ctx, firm) -> bool:
+    """In the email lane as a big block manager or a Fixflo / Dwellant user (checker/big_managers.lane)."""
+    try:
+        from leadbot.checker.big_managers import lane
+        return (firm["channel"] or "") == "email" and lane(ctx, firm) is not None
+    except Exception:          # noqa: BLE001 - no column yet: not a big manager
+        return False
+
+
+def _manages_blocks(ctx, firm) -> bool:
+    try:
+        from leadbot.checker.big_managers import manages_blocks
+        return manages_blocks(ctx, firm)
+    except Exception:          # noqa: BLE001 - unknown: "properties" is true of every managing / letting agent
+        return False
+
+
+def big_manager_first(ctx, first: str | None, blocks: bool = True, line: str | None = None,
+                      limit: int = 120) -> tuple[str, str]:
+    """(body variant label, body) of the email lane's first email (balanced on messages.body_variant). blocks=False:
+    the 'properties' wording for Fixflo / Dwellant users that aren't block managers (label + 'p')."""
+    label = pick_variant(ctx, list(BIG_MANAGER_VARIANTS), column="body_variant",
+                         weights_key=("email", "body_variant_weights"))
+    p1, p2 = BIG_MANAGER_VARIANTS[label]
+    if not blocks:
+        label, p2 = label + PROPERTIES_SUFFIX, p2.replace(BLOCKS_ASK, PROPERTIES_ASK)
+    return label, with_block_line(first, p1, p2, "email", line, limit)        # the CH line only if it fits
+
+
+def pick_big_subject(ctx, blocks: bool = True) -> tuple[str, str]:
+    """A/B between Ray's two big-manager subjects: the one with fewer messages so far (balanced, deterministic).
+    blocks=False: subject A asks about 'your properties' (label bm-Ap, counted with bm-A for the balance)."""
+    def n(*labels):
+        return sum(ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE variant=?", (k,), 0) for k in labels)
+    counts = {"bm-A": n("bm-A", "bm-A" + PROPERTIES_SUFFIX), "bm-B": n("bm-B")}
+    label = min(sorted(BIG_MANAGER_SUBJECTS), key=lambda k: counts[k])
+    if label == "bm-A" and not blocks:
+        return "bm-A" + PROPERTIES_SUFFIX, PROPERTIES_SUBJECT_A
+    return label, BIG_MANAGER_SUBJECTS[label]
+
+
 def pick_subject(ctx, firm) -> tuple[str, str]:
     """A/B subject: the variant with fewer messages so far (balanced, deterministic)."""
     variants = ctx.tunables.get("email", "subject_variants", default=None) or {"A": "Repairs contractor for {firm}"}
@@ -709,7 +892,11 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
     max_words = int(ctx.limits.get("email", "max_body_words", default=120))
     problems: list[str] = []
     variant = body_variant = None
-    nofact = kind == "first" and is_fact_fallback(ctx, firm)      # verified with no quotable fact (agent 13)
+    big = kind == "first" and channel == "email" and _is_big_manager(ctx, firm)   # IMP4: Ray's big-manager email
+    nofact = kind == "first" and (big or is_fact_fallback(ctx, firm))   # verified with no quotable fact (agent 13)
+    line = None                                     # Ray 03:25: the Companies House block-count line
+    if kind == "first" and ((channel == "email" and big) or (channel == "form" and _message_set(ctx) == "pro")):
+        line = block_count_line(ctx, firm)
     if kind == "apology":
         body = compose(first, [APOLOGY], channel, opt_out=False)
         subj = subject or "Sorry for the unwanted email"
@@ -717,7 +904,7 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
     else:
         if kind == "rotation":
             variant, body = rotation_body(ctx, firm, first, channel)
-            subj = subject or pick_subject(ctx, firm)[1]
+            subj = subject or (form_subject(ctx) if channel == "form" else pick_subject(ctx, firm)[1])
         elif kind == "followup":
             body = followup_body(ctx, firm, first, channel)
             prev_subject = prev_touch(ctx, firm)[2]
@@ -738,32 +925,40 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
                     and not (firm["fact_quote"] or "").strip():
                 problems.append("no exact quote backing the fact (no quote, no send)")
             if channel == "form":
-                variant, body = form_first(ctx, firm, first, nofact=nofact)
-                subj = subject or pick_subject(ctx, firm)[1]       # subject A/B is for emails only
+                variant, body = form_first(ctx, firm, first, nofact=nofact, line=line)
+                subj = subject or form_subject(ctx)       # IMP2c: the text the form's Subject box really gets
             else:
-                body_variant, body = email_first(ctx, firm, first, max_words, nofact=nofact)
+                blocks = big and _manages_blocks(ctx, firm)    # Ray 03:34: "properties" for non-block firms
+                if big:
+                    body_variant, body = big_manager_first(ctx, first, blocks, line, email_line_limit(ctx))
+                else:
+                    body_variant, body = email_first(ctx, firm, first, max_words, nofact=nofact)
                 if subject:
                     subj = subject
                 else:
-                    variant, subj = pick_subject(ctx, firm)
+                    variant, subj = pick_big_subject(ctx, blocks) if big else pick_subject(ctx, firm)
         if channel == "form":
             check = check_form_message(body)
             problems += [p for p in check_text("", subj, require_signature=False, require_opt_out=False,
                                                max_words=None).problems if p.startswith("subject")]
         else:
-            check = check_text(body, subj, first_email=(kind == "first"), max_words=max_words)
+            check = check_text(body, subj, first_email=(kind == "first"),
+                               max_words=email_line_limit(ctx) if line and line in body else max_words)
         limit = FORM_MAX_WORDS if channel == "form" and kind in ("first", "rotation") else max_words
+        if line and line in body:                       # the CH line's own room (coordinator, 16 Dec)
+            limit = FORM_MAX_WORDS_WITH_LINE if channel == "form" else email_line_limit(ctx)
         if words_before_signoff(body) > limit:
             problems.append(f"over {limit} words before the sign-off")
     problems += check.problems
     status = "blocked" if problems else "drafted"
     if channel == "form" and kind in ("first", "rotation"):
         body_variant = variant                          # forms: the wording label is the variant
+    personal = 1 if line and line in body else 0
     mid = ctx.db.insert(
         "INSERT INTO messages(firm_id, contact_id, channel, kind, subject, body, variant, body_variant, status, "
-        "blocked_reason, created_at, fact_fallback) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "blocked_reason, created_at, fact_fallback, personal_line) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (firm_id, contact["id"] if contact else None, channel, kind, subj, body, variant, body_variant, status,
-         "; ".join(dict.fromkeys(problems)) or None, utc_str(now_uk(ctx)), 1 if nofact else 0))
+         "; ".join(dict.fromkeys(problems)) or None, utc_str(now_uk(ctx)), 1 if nofact else 0, personal))
     if problems:
         ctx.db.log_event("message_blocked", firm_id, "outreach_mail", {"message_id": mid, "problems": problems})
     return mid
