@@ -1,0 +1,23 @@
+== diag 20261215-2155-inv3-llm at 2026-12-15T21:28:37Z (server time UTC) ==
+
+$ sql: SELECT substr(ts,1,10) d, provider, COUNT(*) n, ROUND(SUM(cost_usd),4) usd, MIN(substr(ts,12,5)) first, MAX(substr(ts,12,5)) last FROM spend WHERE ts >= '2026-12-01' GROUP BY 1,2 ORDER BY 1,2
+d	provider	n	usd	first	last
+2026-12-15	brave	60	0.0	11:33	12:03
+2026-12-15	llm	2442	6.2988	11:48	21:28
+(2 row(s))
+
+$ sql: SELECT substr(note,1,40) purpose, COUNT(*) n, ROUND(SUM(cost_usd),4) usd, MAX(substr(ts,1,16)) last FROM spend WHERE provider='llm' GROUP BY 1 ORDER BY last DESC LIMIT 20
+purpose	n	usd	last
+checker:segment	722	1.6277	2026-12-15 21:28
+checker:fact	1495	4.5629	2026-12-15 21:28
+smooth_fact	222	0.105	2026-12-15 21:21
+reply_classify	3	0.0033	2026-12-15 16:57
+(4 row(s))
+
+$ sql: SELECT substr(ts,1,16) t, type, substr(data,1,200) d FROM events WHERE type IN ('llm_error','health','health_check','llm_check','budget_alert','golive_check') ORDER BY id DESC LIMIT 15
+t	type	d
+2026-12-15 14:33	golive_check	{"fails": 1, "rows": [["1 live mode", "FAIL"], ["2 settings", "PASS"], ["3 spam check today", "PASS"], ["4 caps", "PASS"], ["5 send_gate before every send", "PASS"], ["6 no info@ / 020 8144 8113", "PA
+(1 row(s))
+
+$ logs leadbot --since 48h --tail 5000 --grep AI cap|not configured|anthropic 4|anthropic 5|openai 4|LLMError|llm
+
