@@ -574,7 +574,7 @@ def test_directory_firm_with_dissolved_company_is_never_verified(live, monkeypat
     monkeypatch.setattr(apis, "ch_search", lambda c, name: [])
     firm = {"name": "Old Blocks", "company_no": "07000001", "source": "directory:tpi",
             "corporate_evidence": "TPI member listing: Old Blocks Ltd (07000001)"}
-    site = SimpleNamespace(text="Old Blocks manages 40 blocks.", statements={}, company_numbers=[])
+    site = SimpleNamespace(text="Old Blocks manages 40 blocks.", scan="Old Blocks manages 40 blocks.", statements={}, company_numbers=[])
     with pytest.raises(check.Reject) as e:
         check._corporate(ctx, firm, site, "oldblocks.co.uk")
     assert "not confirmed corporate" in str(e.value)

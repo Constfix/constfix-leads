@@ -1,0 +1,41 @@
+diff --git a/leadbot/forms/submit.py b/leadbot/forms/submit.py
+index 68ae848..321277a 100644
+--- a/leadbot/forms/submit.py
++++ b/leadbot/forms/submit.py
+@@ -16,6 +16,7 @@ from urllib.parse import urlparse
+ 
+ from ..facts import OPT_OUT_LINE, SIGN_OFF, check_form_message
+ from . import browser as B
++from . import captcha as CAP
+ from .caps import forms_cap_today
+ from .inspect import classify, inspect_page, store_notes
+ 
+@@ -559,6 +560,10 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
+                 form2 = next((x for x in info2["forms"] if x["frame"] == form["frame"] and x["index"] == form["index"]), None)
+                 if form2 is None:
+                     break
++                try:                                   # per-form CAPTCHA verdict (agent 5)
++                    info2["captcha_form"] = CAP.classify_live(page, form2)
++                except Exception:
++                    info2.pop("captcha_form", None)
+                 notes2, plan2 = classify(info2, form2, dict(ident))
+                 where = f"step {step_no}"
+                 if notes2["captcha"]:
+@@ -590,7 +595,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
+                 ctx.db.execute("UPDATE messages SET body=? WHERE id=?", (values["message"], mid))
+                 ctx.db.log_event("form_message_shortened", fid, "forms",
+                                  {"from_chars": len(body), "to_chars": len(values["message"])})
+-            late = B.captcha_live(page)                # CAPTCHAs often load late (on focus / after typing)
++            late = CAP.live_signals(page, form)        # CAPTCHAs often load late (on focus / after typing); per form
+             if late:
+                 _note_blockers(ctx, fid, ["captcha"], stats)
+                 return _skip_captcha(ctx, firm, notes, late, mid, "after filling")
+@@ -608,7 +613,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None) -> s
+             return _skip(ctx, firm, "stopped while pacing (paused or window closed)", channel=None)
+         t1 = time.monotonic()
+         with B.Watchdog(session, SUBMIT_BUDGET_S + GRACE_S) as wd2:
+-            late = B.captcha_live(page)                # last look, right before the click
++            late = CAP.live_signals(page, form)        # last look, right before the click (only OUR form's CAPTCHA)
+             if late:
+                 _note_blockers(ctx, fid, ["captcha"], stats)
+                 return _skip_captcha(ctx, firm, notes, late, mid, "before submit")

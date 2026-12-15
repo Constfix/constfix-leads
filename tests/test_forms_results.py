@@ -156,7 +156,9 @@ def test_choice_tiers():
         ("General enquiry", "preferred")
     assert pick_choice(opts("Sales", "Lettings", "Other"), SELECT_PREF, True)[0] == "Other"
     assert pick_choice(opts("Block management", "Lettings"), SELECT_PREF, True) == ("Block management", "neutral")
-    assert pick_choice(opts("Valuation", "Tenant", "Landlord"), SELECT_PREF, True) == ("Landlord", "last_resort")
+    # never a client identity / request (15 Dec): no landlord / tenant / valuation, even as a last resort
+    assert pick_choice(opts("Valuation", "Tenant", "Landlord"), SELECT_PREF, True) == (None, "none")
+    assert pick_choice(opts("Buyer", "Seller", "Lettings"), SELECT_PREF, True) == ("Lettings", "last_resort")
     assert pick_choice(opts("Landlord", "Tenant"), SELECT_PREF, False) == (None, "none")       # optional: leave it
     assert pick_choice(opts("Report a repair", "Complaint"), SELECT_PREF, True) == (None, "none")
 

@@ -178,9 +178,9 @@ function findResults() {
     h += row("Next rotation", f.next_rotation);
     if (f.fact) h += `<div class="sub" style="margin:4px 0">Fact: ${esc(f.fact)}</div>`;
     h += (f.history || []).map(x => row(`Before the bot: ${x.when}`, `${x.channel} ${x.what}`)).join("");
-    h += (f.messages || []).map(m => `<details><summary>${esc(m.when)} · ${esc(m.channel)} ${esc(m.kind)} · <b>${esc(m.state)}</b>${m.wording ? " · " + esc(m.wording) : ""}</summary>
-        ${m.why ? `<div class="sub">${esc(m.why)}</div>` : ""}${m.subject && m.channel === "email" ? `<div class="sub">Subject: ${esc(m.subject)}</div>` : ""}
-        <pre>${esc(m.text)}</pre>${m.proof ? `<button class="pbtn" data-shot="${+m.id}">Proof</button>` : ""}</details>`).join("");
+    h += (f.messages || []).map(m => `<details><summary>${esc(m.when)} · ${esc(m.channel)} ${esc(m.kind)} · <b>${esc(m.channel === "form" ? (STATE_WORD[m.state] || m.state) : m.state)}</b>${m.wording ? " · " + esc(m.wording) : ""}</summary>
+        ${m.caption ? `<div class="sub">${esc(m.icon || "")} ${esc(m.caption)}</div>` : ""}${m.why && !m.caption ? `<div class="sub">${esc(m.why)}</div>` : ""}${m.subject && m.channel === "email" ? `<div class="sub">Subject: ${esc(m.subject)}</div>` : ""}
+        <pre>${esc(m.text)}</pre>${m.proof ? proofBtn(m.id, m.tone, m.caption, m.full) : ""}</details>`).join("");
     h += (f.replies || []).map(r => `<div class="lead ${r.auto ? "grey" : ""}"><b>${esc(r.type)}${r.auto ? " (automatic)" : ""}</b><span class="sub">${esc(r.when)}</span><p>${esc(r.text)}</p></div>`).join("");
     h += (f.queue || []).map(x => row("Waiting for you", x.title)).join("");
     return card(f.name, `<div style="margin:-4px 0 6px">${link(f.site, f.domain || f.site)}</div>` + h);
@@ -394,15 +394,16 @@ function vForms() {
   h += card(dry ? "No-CAPTCHA forms today (dry run: filled, not sent)" : "No-CAPTCHA forms today",
     `<div class="big">${F.done} <span class="sub">of ${F.target}</span></div>
      <div class="bar" style="margin:8px 0;height:14px"><i class="sent" style="width:${w(dry ? F.dry_run : F.sent)}%"></i><i class="unconfirmed" style="width:${w(F.unconfirmed)}%"></i><i class="failed" style="width:${w(F.failed)}%"></i></div>
-     <div class="sub">${dry ? `■ ${F.dry_run} filled` : `<span style="color:var(--good)">■</span> ${F.sent} sent`} · <span style="color:var(--warn)">■</span> ${F.unconfirmed} unconfirmed · <span style="color:var(--bad)">■</span> ${F.failed} failed</div>`);
+     <div class="sub">${dry ? `■ ${F.dry_run} filled` : `✅ ${F.sent} confirmed${F.by_email ? ` (✉️ ${F.by_email} by email)` : ""}`} · 🟡 ${F.unconfirmed} no thank-you · ❌ ${F.failed} failed</div>
+     ${dry ? "" : `<div class="sub">Confirmed = their site, its server or an email said it arrived. No thank-you = probably sent, not proven.</div>`}`);
   h += `<div class="grid">` + card("Per hour", `<div class="big">${F.per_hour}</div><div class="sub">${F.last_hour} in the last hour</div>`)
      + card("By 17:30", `<div class="big">${F.projected == null ? "–" : F.projected}</div><div class="sub">window ${esc(F.window)}</div>`) + `</div>`;
   h += card("CAPTCHA filter today", row("Forms found", F.forms_found) + row("Skipped (had a CAPTCHA)", F.captcha_skipped)
        + row("No-CAPTCHA share", F.no_captcha_rate == null ? "–" : F.no_captcha_rate + "%"));
   h += blockersCard();
   const list = (F.recent || []).map(x => `<div class="fl"><span class="t">${esc(x.when)}</span>
-      <span class="n"><b>${link(x.site, x.firm)}</b><span class="sub">${x.kind === "rotation" ? "2-week rotation" : "new firm"} · <span class="pill ${x.state === "dry run" ? "dryp" : esc(x.state)}">${esc(x.state)}</span></span></span>
-      ${x.proof ? `<button class="pbtn" data-shot="${+x.id}">Proof</button>` : ""}</div>`).join("") || `<div class="sub">No forms yet today.</div>`;
+      <span class="n"><b>${link(x.site, x.firm)}</b><span class="sub">${x.kind === "rotation" ? "2-week rotation" : "new firm"} · <span class="pill ${x.state === "dry run" ? "dryp" : esc(x.state)}">${esc(STATE_WORD[x.state] || x.state)}</span>${x.caption ? `<br>${esc(x.icon || "")} ${esc(x.caption)}` : ""}</span></span>
+      ${x.proof ? proofBtn(x.id, x.tone, x.caption, x.full) : ""}</div>`).join("") || `<div class="sub">No forms yet today.</div>`;
   h += card("Last 20 forms", list);
   return h + messagesCard() + healthCard();
 }
@@ -439,16 +440,24 @@ function vQuality() {
   return h;
 }
 
-async function showShot(id) {
-  const ov = $("#ov"), b = $("#ovb"); b.innerHTML = `<div id="msg">Loading proof…</div>`; ov.style.display = "block";
-  try {
-    const r = await fetch(`/api/shot/${id}`, {headers: {"X-Telegram-Init-Data": tg.initData}, cache: "no-store"});
-    if (!r.ok) { b.innerHTML = `<div id="msg">No screenshot for this one.</div>`; return; }
-    const url = URL.createObjectURL(await r.blob());
-    b.innerHTML = `<img alt="Form after sending" src="${url}">`;
-  } catch (e) { b.innerHTML = `<div id="msg">Couldn't load it. Try again.</div>`; }
+const STATE_WORD = {sent: "confirmed", unconfirmed: "no thank-you", failed: "failed"};
+const TONE = {good: "var(--good)", warn: "var(--warn)", bad: "var(--bad)"};
+function proofBtn(id, tone, cap, full) {
+  return `<button class="pbtn" data-shot="${+id}" data-tone="${esc(tone || "")}" data-cap="${esc(cap || "")}" data-full="${full ? 1 : 0}">Proof</button>`;
 }
-document.addEventListener("click", e => { const s = e.target.closest("[data-shot]"); if (s) showShot(s.getAttribute("data-shot")); });
+async function showShot(id, tone, cap, full, whole) {
+  const ov = $("#ov"), b = $("#ovb"); b.innerHTML = `<div id="msg">Loading proof…</div>`; ov.style.display = "block";
+  const head = cap ? `<div class="card" style="border-left:6px solid ${TONE[tone] || "#999"};margin:0 0 8px"><b>${esc(cap)}</b></div>` : "";
+  try {
+    const r = await fetch(`/api/shot/${id}${whole ? "?full=1" : ""}`, {headers: {"X-Telegram-Init-Data": tg.initData}, cache: "no-store"});
+    if (!r.ok) { b.innerHTML = head + `<div id="msg">No screenshot for this one.</div>`; return; }
+    const url = URL.createObjectURL(await r.blob());
+    const btn = full ? `<button class="pbtn" data-shot="${+id}" data-tone="${esc(tone || "")}" data-cap="${esc(cap || "")}" data-full="1" data-whole="${whole ? 0 : 1}" style="margin:0 0 8px">${whole ? "Back to the close-up" : "Full page"}</button>` : "";
+    b.innerHTML = head + btn + `<img alt="${whole ? "The whole page after sending" : "The form after sending, thank-you outlined in red"}" src="${url}">`;
+  } catch (e) { b.innerHTML = head + `<div id="msg">Couldn't load it. Try again.</div>`; }
+}
+document.addEventListener("click", e => { const s = e.target.closest("[data-shot]"); if (s) showShot(s.getAttribute("data-shot"),
+  s.getAttribute("data-tone"), s.getAttribute("data-cap"), s.getAttribute("data-full") === "1", s.getAttribute("data-whole") === "1"); });
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-copy]"); if (!b) return;
   const pre = b.parentElement && b.parentElement.querySelector("pre"); if (!pre) return;
@@ -476,12 +485,12 @@ function vLive() {
   if (LV.error) return card("Live", `<span class="err">${esc(LV.error)}</span>`);
   const c = LV.counters;
   let h = `<div class="grid">` +
-    card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${+c.forms}</span><span class="sub">/ ${+c.forms_target}</span></div>${bar(c.forms, c.forms_target, "sent")}`) +
+    card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${+c.forms}</span><span class="sub">/ ${+c.forms_target}</span></div>${bar(c.forms, c.forms_target, "sent")}${c.dry_run ? "" : `<div class="sub">✅ ${+c.forms_confirmed} · 🟡 ${+c.forms_unconfirmed} · ❌ ${+c.forms_failed}</div>`}`) +
     card("Emails today", `<div class="counter"><span class="big">${+c.emails}</span><span class="sub">/ ${+c.emails_cap}</span></div>${bar(c.emails, c.emails_cap, "new")}`) + `</div>`;
   h += `<div class="sub" style="margin:0 2px">${c.window_open ? `<span class="live-dot"></span>Sending now (${esc(c.window)})` : `Sending window ${esc(c.window)}: closed now`} · updated ${esc(LV.generated)} · refreshes every 15 s</div>`;
   const items = (LV.items || []).map(i => `<li class="${i.grey ? "grey" : ""}"><span class="tm">${esc(i.time)}</span><span class="ic">${esc(i.icon)}</span>
       <span class="tx">${i.site ? link(i.site, i.text) : `<b>${esc(i.text)}</b>`}${i.sub ? `<div class="sub">${esc(i.sub)}</div>` : ""}</span>
-      ${i.proof_id ? `<button class="pbtn" data-shot="${+i.proof_id}">Proof</button>` : ""}</li>`).join("");
+      ${i.proof_id ? proofBtn(i.proof_id, i.proof_tone, i.proof_caption, i.proof_full) : ""}</li>`).join("");
   h += card("What's happening (last 24 hours)", items ? `<ul class="feed">${items}</ul>` : `<div class="sub">Nothing yet in the last 24 hours.</div>`);
   return h;
 }

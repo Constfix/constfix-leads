@@ -16,6 +16,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from ..proof_words import OLD_UNCONF
+from ..report import UNCONF_SQL
+
+OLD_UNCONF_SQL = " OR ".join(f"COALESCE(blocked_reason,'') LIKE '{x}%'" for x in OLD_UNCONF)
+
 UK = ZoneInfo("Europe/London")
 MAX_ITEMS = 60
 WINDOW_HOURS = 24
@@ -29,7 +34,7 @@ REPLY_WORDS = {"approved": ("✅", "approved us"), "job": ("🔧", "job request"
 EVENT_TYPES = ("verified", "approved", "opt_out", "form_complaint", "paused", "resumed", "forms_paused",
                "forms_resumed", "golive", "dryrun", "placement_spam", "mailbox_stopped", "mailbox_restarted",
                "unapproved")
-UNCONFIRMED = ("no success message", "result unknown")
+UNCONFIRMED = ("sent_unconfirmed",)    # blocked_reason prefix on a 'sent' form row (report.py UNCONF_SQL)
 
 
 def _utc(dt: datetime) -> str:
@@ -69,6 +74,16 @@ def _lim(limits: dict, *keys, default=None):
     return v
 
 
+def proof_cols(conn) -> str:
+    from .data import proof_cols as pc
+    return pc(conn)
+
+
+def proof_info(r, data_dir: Path | None) -> dict:
+    from .data import proof_info as pi
+    return pi(r, data_dir)
+
+
 def _shot_ok(path: str | None, data_dir: Path | None) -> bool:
     if not path or data_dir is None:
         return False
@@ -89,11 +104,14 @@ def counters(conn, limits: dict, now: datetime, dry_run: bool) -> dict:
         emails = conn.execute("SELECT COUNT(*) FROM messages WHERE status='dry_run' AND created_at>=? "
                               "AND channel='email'", (a,)).fetchone()[0]
     else:
-        forms = conn.execute("SELECT COUNT(*) FROM messages WHERE status='sent' AND sent_at>=? AND channel='form'",
-                             (a,)).fetchone()[0]
-        forms += conn.execute("SELECT COUNT(*) FROM messages WHERE status='failed' AND sent_at>=? AND channel='form' "
-                              "AND (blocked_reason LIKE 'no success message%' OR blocked_reason LIKE "
-                              "'result unknown%')", (a,)).fetchone()[0]
+        r = conn.execute(f"SELECT COUNT(*), SUM(CASE WHEN {UNCONF_SQL} THEN 1 ELSE 0 END) FROM messages "
+                         "WHERE status='sent' AND sent_at>=? AND channel='form'", (a,)).fetchone()
+        forms, unconfirmed = int(r[0] or 0), int(r[1] or 0)
+        old = conn.execute(f"SELECT COUNT(*) FROM messages WHERE status='failed' AND sent_at>=? AND channel='form' "
+                           f"AND ({OLD_UNCONF_SQL})", (a,)).fetchone()[0]      # older builds' 'probably sent'
+        forms, unconfirmed = forms + old, unconfirmed + old
+        failed = conn.execute("SELECT COUNT(*) FROM messages WHERE status='failed' AND channel='form' AND "
+                              f"created_at>=? AND NOT ({OLD_UNCONF_SQL})", (a,)).fetchone()[0]
         emails = conn.execute("SELECT COUNT(*) FROM messages WHERE status='sent' AND sent_at>=? AND channel='email' "
                               "AND kind IN ('first','followup','rotation','prospect')", (a,)).fetchone()[0]
     per_wd = _lim(limits, "email", "sales_mailbox", "per_weekday", default={}) or {}
@@ -108,7 +126,10 @@ def counters(conn, limits: dict, now: datetime, dry_run: bool) -> dict:
     end = _lim(limits, "send_window", "end", default="17:30") or "17:30"
     hm = now.strftime("%H:%M")
     window_open = now.weekday() in days and start <= hm < end
-    return {"forms": int(forms), "forms_target": target, "emails": int(emails), "emails_cap": cap,
+    if dry_run:
+        unconfirmed = failed = 0
+    return {"forms": int(forms), "forms_target": target, "forms_confirmed": int(forms) - unconfirmed,
+            "forms_unconfirmed": unconfirmed, "forms_failed": int(failed), "emails": int(emails), "emails_cap": cap,
             "window_open": window_open, "window": f"{start}–{end}", "dry_run": dry_run}
 
 
@@ -123,11 +144,13 @@ def feed(conn, limits: dict, now: datetime, dry_run: bool, data_dir: Path | None
             "f.name, f.domain, f.website FROM messages m JOIN firms f ON f.id=m.firm_id "
             "WHERE m.status='dry_run' AND m.created_at>=? ORDER BY m.created_at DESC LIMIT ?", (since, limit)).fetchall()
     else:
+        pc = proof_cols(conn)
         msgs = conn.execute(
-            "SELECT m.id, m.channel, m.kind, m.status, m.blocked_reason, m.subject, m.screenshot_path, m.sent_at AS t, "
-            "f.name, f.domain, f.website FROM messages m JOIN firms f ON f.id=m.firm_id "
-            "WHERE m.status IN ('sent','failed') AND m.sent_at>=? ORDER BY m.sent_at DESC LIMIT ?",
-            (since, limit)).fetchall()
+            "SELECT m.id, m.channel, m.kind, m.status, m.blocked_reason, m.subject, m.screenshot_path, "
+            f"COALESCE(m.sent_at, m.created_at) AS t, {pc}, f.name, f.domain, f.website FROM messages m "
+            "JOIN firms f ON f.id=m.firm_id WHERE (m.status='sent' AND m.sent_at>=?) OR "
+            "(m.status='failed' AND m.channel='form' AND COALESCE(m.sent_at, m.created_at)>=?) ORDER BY t DESC LIMIT ?",
+            (since, since, limit)).fetchall()
     for m in msgs:
         site = _site(m["website"], m["domain"])
         if m["channel"] == "form":
@@ -135,14 +158,19 @@ def feed(conn, limits: dict, now: datetime, dry_run: bool, data_dir: Path | None
             if m["status"] == "dry_run":
                 items.append(_item(m["t"], "🧪", f"Form filled (dry run): {m['name']}", rot, kind="form",
                                    site=site, proof_id=m["id"] if _shot_ok(m["screenshot_path"], data_dir) else None))
-            elif m["status"] == "sent" or (m["blocked_reason"] or "").startswith(UNCONFIRMED):
-                unconf = m["status"] != "sent"
-                items.append(_item(m["t"], "📝", f"Form sent: {m['name']}",
-                                   rot + (" · not confirmed by their site" if unconf else ""), kind="form", site=site,
-                                   proof_id=m["id"] if _shot_ok(m["screenshot_path"], data_dir) else None))
             else:
-                items.append(_item(m["t"], "⚠️", f"Form failed: {m['name']}", (m["blocked_reason"] or "")[:90],
-                                   kind="form_failed", grey=True, site=site))
+                pi = proof_info(m, data_dir)
+                pid = m["id"] if _shot_ok(m["screenshot_path"], data_dir) else None
+                extra = {"proof_tone": pi["tone"], "proof_caption": pi["caption"], "proof_full": pi["full"]}
+                if pi["level"] != "failed":
+                    unconf = pi["level"] == "unconfirmed"
+                    sub = rot + (" · not confirmed by their site (no thank-you)" if unconf else
+                                 "" if pi["legacy"] else " · " + pi["caption"][:110])
+                    items.append(_item(m["t"], "🟡" if unconf else ("📝" if pi["legacy"] else pi["icon"] or "📝"),
+                                       f"Form sent: {m['name']}", sub, kind="form", site=site, proof_id=pid, **extra))
+                else:
+                    items.append(_item(m["t"], "❌", f"Form failed: {m['name']}", pi["caption"][:110],
+                                       kind="form_failed", grey=True, site=site, proof_id=pid, **extra))
         elif m["channel"] == "email" and m["status"] in ("sent", "dry_run") and m["kind"] != "apology":
             what = "Email (dry run)" if m["status"] == "dry_run" else "Email sent"
             items.append(_item(m["t"], "✉️", f"{what}: {m['name']}", (m["subject"] or "")[:90], kind="email", site=site))

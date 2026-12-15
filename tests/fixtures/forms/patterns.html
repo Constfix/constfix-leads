@@ -45,7 +45,9 @@ const A = {
   grey_cleared: () => { f.reset(); },
   grey_nothing: () => {},
 };
+// grey zone: the server answers with nothing that says yes or no
+const ep = p === 'grey_nothing' ? null : p.startsWith('grey') ? '/api/silent' : '/api/enquiry';
 if (A[p]) f.addEventListener('submit', async e => { e.preventDefault();
-  await fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams(new FormData(f))});
+  if (ep) await fetch(ep, {method: 'POST', body: new URLSearchParams(new FormData(f))});
   setTimeout(A[p], 300); });
 </script></body></html>

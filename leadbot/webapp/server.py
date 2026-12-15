@@ -172,7 +172,7 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
                 return self._live()
             m = re.fullmatch(r"/api/shot/(\d{1,12})", path)
             if m:
-                return self._shot(int(m.group(1)))
+                return self._shot(int(m.group(1)), full="full=1" in self.path.split("?", 1)[-1])
             return self._send(404, b"not found", "text/plain")
 
         def do_POST(self):
@@ -194,8 +194,9 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
                 return False
             return True
 
-        def _shot(self, message_id: int):
-            """Proof screenshot of one form message: owner only, and only a picture inside <data>/screenshots."""
+        def _shot(self, message_id: int, full: bool = False):
+            """Proof picture of one form message: owner only, and only a picture inside <data>/screenshots.
+            Default: the phone-sized crop on the thank-you; ?full=1: the whole page."""
             if not self._authed():
                 return None
             try:
@@ -203,11 +204,15 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
             except sqlite3.Error:
                 return self._send(404, b"not found", "text/plain")
             try:
-                r = conn.execute("SELECT screenshot_path FROM messages WHERE id=? AND channel='form'",
+                pc = data.proof_cols(conn, "messages")
+                r = conn.execute(f"SELECT screenshot_path, {pc} FROM messages WHERE id=? AND channel='form'",
                                  (message_id,)).fetchone()
+            except sqlite3.Error:
+                r = None
             finally:
                 conn.close()
-            f = data.safe_shot(r[0], cfg.data_dir) if r and r[0] else None
+            path = (r["full_shot_path"] or r["screenshot_path"]) if (r and full) else (r["screenshot_path"] if r else None)
+            f = data.safe_shot(path, cfg.data_dir) if path else None
             if f is None:
                 return self._send(404, b"not found", "text/plain")
             ctype = "image/png" if f.suffix.lower() == ".png" else "image/jpeg"
