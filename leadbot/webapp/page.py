@@ -177,6 +177,7 @@ function findResults() {
     h += row("CAPTCHA", f.captcha) + (f.form_flags.length ? row("Form notes", f.form_flags.join(", ")) : "");
     h += row("Next rotation", f.next_rotation);
     if (f.fact) h += `<div class="sub" style="margin:4px 0">Fact: ${esc(f.fact)}</div>`;
+    if (f.potential != null) h += `<div class="sub" style="margin:4px 0">Job potential: <b>${(+f.potential).toFixed(2)}</b>${f.potential_why ? " · " + esc(f.potential_why) : ""}</div>`;
     h += (f.history || []).map(x => row(`Before the bot: ${x.when}`, `${x.channel} ${x.what}`)).join("");
     h += (f.messages || []).map(m => `<details><summary>${esc(m.when)} · ${esc(m.channel)} ${esc(m.kind)} · <b>${esc(m.channel === "form" ? (STATE_WORD[m.state] || m.state) : m.state)}</b>${m.wording ? " · " + esc(m.wording) : ""}</summary>
         ${m.caption ? `<div class="sub">${esc(m.icon || "")} ${esc(m.caption)}</div>` : ""}${m.why && !m.caption ? `<div class="sub">${esc(m.why)}</div>` : ""}${m.subject && m.channel === "email" ? `<div class="sub">Subject: ${esc(m.subject)}</div>` : ""}
@@ -505,6 +506,9 @@ function vQuality() {
   h += card("By source", qTable(w.sources)) + card("By type of firm", qTable(w.segments));
   const rr = (w.reject_reasons || []).map(x => row(x.reason, x.n)).join("");
   if (rr) h += card("Top reasons firms were turned away", rr);
+  const best = Q.best || [];
+  if (best.length) h += card("Best leads waiting (job potential)", best.map(x => `<div class="row"><span><b>${esc(x.name)}</b> <span class="sub">${esc(x.type)}</span><br><span class="sub">${esc(x.why || "no strong signals yet")}</span></span><span>${(+x.potential).toFixed(2)}</span></div>`).join("")
+    + `<div class="sub">Judged on the lead itself: how much property it manages (its site, block companies registered care of it), whether it uses outside contractors (Fixflo, approved-contractor lists), activity, size and distance.</div>`);
   const ia = Q.inactive_today || {};
   if (ia.n) h += card(`Dropped as inactive or not a fit today: ${+ia.n}`, (ia.top || []).map(x => row(x.reason, x.n)).join("")
     + `<div class="sub">Dead or forgotten companies (Companies House overdue / strike-off / dormant, placeholder or old websites with no other sign of life), sites not in English, and firms that are really installers, trainers, home-care agencies or financial advisers.</div>`);

@@ -36,8 +36,8 @@ Controls (I ask you to confirm the big ones)
 /spamcheck · /mailcheck · /hunter_on|off · /assist on|off (CAPTCHAs)
 
 Lookups
-/firm site.co.uk · /warm · /top_keywords, /worst_keywords · /dups · /caps
-/portal_done key - you registered on a supplier portal
+/firm site.co.uk · /warm · /top_keywords, /worst_keywords · /dups · /caps · /quotes
+/portal_done key - you registered on a supplier portal · /quote /won /lost
 /sheet key - portal answers · /profile · /registrations - supplier forms
 
 Crossing off
@@ -519,6 +519,14 @@ class TelegramBot:
             reply = daily_report(ctx, health, caps, so_far=True)
         elif cmd == "/forms":
             reply = forms_text(ctx)
+        elif cmd in ("/quote", "/won", "/lost", "/quotes"):     # IMP2d: Ray's own quotes -> win rate (never sent)
+            from . import quotes as Q
+            if cmd == "/quote":
+                reply = Q.log_quote(db, arg)
+            elif cmd == "/quotes":
+                reply = Q.report(db)
+            else:
+                reply = Q.set_outcome(db, arg, cmd[1:])
         elif cmd == "/week":
             from .report import weekly_report
             reply = weekly_report(ctx)

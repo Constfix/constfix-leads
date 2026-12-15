@@ -320,6 +320,15 @@ def job_rewatch(ctx):
     run(ctx)
 
 
+def job_potential(ctx):
+    """IMP2d (Ray 16 Dec 02:58: 'it's about the lead'): score verified firms that have no job-potential score yet,
+    from their last check evidence and the page cache (no web requests)."""
+    from .checker.potential import backfill
+    res = backfill(ctx)
+    if res.get("scored"):
+        log.info("job potential: %s leads scored", res["scored"])
+
+
 def job_activity_sweep(ctx):
     """Agent 6 (Ray 16 Dec 02:18): the still-alive check over verified firms nobody has contacted yet, one batch per
     run, once per checker.activity.ACTIVITY_VERSION (dead / forgotten companies out, stale ones ranked lower)."""
@@ -510,6 +519,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("form_predict", job_form_predict, at="02:40"),
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
+        Job("potential", job_potential, every=timedelta(hours=1), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
@@ -530,7 +540,7 @@ PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
-             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "tools.failure_report",
+             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "tools.failure_report",
              "ai_guard")
 
 
