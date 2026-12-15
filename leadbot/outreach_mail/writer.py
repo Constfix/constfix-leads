@@ -355,13 +355,20 @@ def variant_stats(query, dry_run: bool = False, channel: str = "form") -> dict[s
         ok = "m.status='sent' OR (m.status='failed' AND (m.blocked_reason LIKE 'no success message%' " \
              "OR m.blocked_reason LIKE 'result unknown%'))" + (" OR m.status='dry_run'" if dry_run else "")
     ch = "email" if channel == "email" else "form"
+    where = f"m.channel='{ch}' AND {col} IS NOT NULL AND {col}!='ray' AND ({ok})"
+    nr = ",".join("?" * len(NOT_A_REPLY))
+    # sends per variant counted in SQL; per-firm message lists only for firms with a real reply (agent 11: the
+    # rest can't be credited, and loading every form message on each dashboard refresh was the slow part)
+    stats: dict[str, dict] = {r["variant"]: {"sent": r["n"], "replied": 0, "positive": 0, "stops": 0} for r in
+                              query(f"SELECT {col} AS variant, COUNT(*) AS n FROM messages m WHERE {where} "
+                                    f"GROUP BY {col}", ())}
+    if not stats:
+        return stats
     msgs = query(f"SELECT m.firm_id, {col} AS variant, COALESCE(m.sent_at, m.created_at) AS t FROM messages m "
-                 f"WHERE m.channel='{ch}' AND {col} IS NOT NULL AND {col}!='ray' AND ({ok}) "
-                 f"ORDER BY m.firm_id, t", ())
-    stats: dict[str, dict] = {}
+                 f"WHERE {where} AND m.firm_id IN (SELECT firm_id FROM replies WHERE firm_id IS NOT NULL "
+                 f"AND COALESCE(category,'other') NOT IN ({nr})) ORDER BY m.firm_id, t", NOT_A_REPLY)
     per_firm: dict[int, list] = {}
     for m in msgs:
-        stats.setdefault(m["variant"], {"sent": 0, "replied": 0, "positive": 0, "stops": 0})["sent"] += 1
         per_firm.setdefault(m["firm_id"], []).append((m["t"] or "", m["variant"]))
     if not per_firm:
         return stats

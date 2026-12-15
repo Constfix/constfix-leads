@@ -59,6 +59,41 @@
     },
     "items": []
    }
+  },
+  {
+   "id": "66666666-7777-8888-9999-aaaaaaaaaaaa-100006",
+   "ocid": "ocds-b5fd17-9a9a9a9a-8b8b-7c7c-6d6d-5e5e5e5e5e5e",
+   "buyer": {
+    "name": "Islington Council"
+   },
+   "parties": [
+    {
+     "name": "Islington Council",
+     "roles": [
+      "buyer"
+     ],
+     "address": {
+      "postalCode": "N1 1XR"
+     }
+    }
+   ],
+   "tender": {
+    "title": "Responsive repairs and voids to Islington homes",
+    "description": "Responsive repairs and void works to council homes. Professional indemnity insurance of \u00a32m is required. Public liability \u00a35m.",
+    "status": "active",
+    "tenderPeriod": {
+     "endDate": "2027-01-21T12:00:00Z"
+    },
+    "value": {
+     "amount": 300000,
+     "currency": "GBP"
+    },
+    "classification": {
+     "scheme": "CPV",
+     "id": "50700000"
+    },
+    "items": []
+   }
   }
  ]
 }

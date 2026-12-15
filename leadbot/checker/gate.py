@@ -19,6 +19,15 @@ TERM_RE = re.compile(r"(?:[a-z0-9._%+-]+@)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,
 COLD_KINDS = ("first", "followup", "prospect", "rotation")
 NOT_REAL_REPLY = ("bounce", "ooo", "autoack", "newsletter")   # automatic mail is never a reply
 WA_NOT_TOUCH = ("not_on_whatsapp", "auto_reply")
+# Ray's own emails from sales@ (ray_sync, source 'ray_sent'). Coordinator decision (15 Dec): they block bot contact
+# for the 30-day gap only, and never count as one of the bot's cold messages: after 30 days a FIRST form or email is
+# allowed, they don't use up the cold follow-up, and rotation still needs an earlier form from the bot.
+RAY_CHANNEL = "email_ray"
+
+
+def bot_touches(past: list[tuple[date, str]]) -> list[tuple[date, str]]:
+    """The touches that were cold messages from the bot / Ray's form runs (not Ray's own day-to-day emails)."""
+    return [p for p in past if p[1] != RAY_CHANNEL]
 
 
 class GmailError(RuntimeError):
@@ -154,17 +163,17 @@ def touches(ctx, firm) -> tuple[list[tuple[date, str]], bool]:
                     "OR (channel='form' AND status='failed' AND sent_at IS NOT NULL))", (fid,)):
         out.add((_day(m["sent_at"] or m["created_at"]) or date.min, m["channel"]))
     replied = False
-    for h in db.all("SELECT * FROM contact_history"):
-        if not ((h["domain"] and h["domain"] in domains) or rules.same_firm_name(h["firm_name"], firm["name"])):
-            continue
+    # by index (domain, or a shared name variant): same rows as scanning the table with same_firm_name
+    for h in db.history_for(domains, firm["name"]):
         replied |= bool(h["replied"])
         if h["source"] == "forms_used:worked_not_sent":     # skipped / CAPTCHA / failed: nothing reached them
             continue
         if h["source"].startswith("whatsapp_log:") and h["source"].split(":", 1)[1] in WA_NOT_TOUCH:
             continue
         out.add((_day(h["contacted_on"]) or date.min, h["channel"] or "?"))
-    like = [f"%@{d}" for d in domains]
-    cats = db.all("SELECT category FROM replies WHERE firm_id=?" + " OR from_addr LIKE ?" * len(like), (fid, *like))
+    doms = sorted(domains)
+    cats = db.all("SELECT category FROM replies WHERE firm_id=?"
+                  + (f" OR from_domain IN ({','.join('?' * len(doms))})" if doms else ""), (fid, *doms))
     replied |= any(r["category"] not in NOT_REAL_REPLY for r in cats)
     return sorted(out), replied
 
@@ -176,7 +185,8 @@ def next_touch(ctx, firm_id: int) -> str | None:
     if firm is None:
         return None
     past, replied = touches(ctx, firm)
-    return None if replied else "first" if not past else "followup" if len(past) == 1 else None
+    bot = bot_touches(past)
+    return None if replied else "first" if not bot else "followup" if len(bot) == 1 else None
 
 
 def next_form_kind(ctx, firm) -> str | None:
@@ -184,8 +194,8 @@ def next_form_kind(ctx, firm) -> str | None:
     past, replied = touches(ctx, firm)
     if replied:
         return None
-    if not past:
-        return "first"
+    if not bot_touches(past):
+        return "first"            # nothing from the bot yet (Ray's own emails only block the 30-day gap)
     return "rotation" if any(ch == "form" for _, ch in past) else None   # emailed only: email rules apply
 
 
@@ -214,11 +224,25 @@ def _suppression(ctx, firm, contacts) -> str | None:
     hit = rules.suppressed_name(db, firm["name"])
     if hit:
         return f"suppressed name '{hit}'"
-    ev = db.one("SELECT data FROM events WHERE firm_id=? AND type='verified' ORDER BY id DESC LIMIT 1", (firm["id"],))
-    for p in (json.loads(ev["data"] or "{}").get("phones", []) if ev else []):
+    for p in firm_phones(db, firm):
         if rules.suppressed_phone(db, p):
             return "suppressed phone number"
     return None
+
+
+def firm_phones(db, firm) -> list[str]:
+    """The firm's phone numbers: firms.phones (written by the checker), else the last 'verified' event (older firms),
+    """
+    try:
+        if "phones" in firm.keys() and firm["phones"]:
+            return list(json.loads(firm["phones"]) or [])
+    except (ValueError, TypeError):
+        pass
+    ev = db.one("SELECT data FROM events WHERE firm_id=? AND type='verified' ORDER BY id DESC LIMIT 1", (firm["id"],))
+    try:
+        return list(json.loads(ev["data"] or "{}").get("phones", [])) if ev else []
+    except (ValueError, TypeError):
+        return []
 
 
 def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
@@ -253,6 +277,7 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
     past, replied = touches(ctx, firm)
     if replied:
         return False, "they replied before: never cold-message"
+    bot = bot_touches(past)       # Ray's own emails count for the gaps below, not as the bot's cold messages
     today = ctx.now().date()
     gap = int(rules_cfg.get("min_days_between_messages", 30))
     if kind == "rotation":                    # Ray's 2-week form rotation (locked limits: forms.rotation_*)
@@ -266,20 +291,20 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
             return False, f"contacted on {past[-1][0]} by {past[-1][1]} ({rot}-day form rotation)"
         if past[-1][1] != "form" and (today - past[-1][0]).days < gap:
             return False, f"emailed/messaged on {past[-1][0]} by {past[-1][1]} ({gap}-day rule after a non-form touch)"
-        if most and len(past) >= most:
-            return False, f"rotation limit reached ({len(past)} sends)"
-    elif len(past) >= int(rules_cfg.get("max_unanswered_messages", 3)):
-        return False, f"{len(past)} unanswered messages already"
+        if most and len(bot) >= most:
+            return False, f"rotation limit reached ({len(bot)} sends)"
+    elif len(bot) >= int(rules_cfg.get("max_unanswered_messages", 3)):
+        return False, f"{len(bot)} unanswered messages already"
     if kind != "rotation" and past and (today - past[-1][0]).days < gap:
         return False, f"contacted on {past[-1][0]} by {past[-1][1]} ({gap}-day rule)"
-    if kind not in ("followup", "rotation") and past:
+    if kind not in ("followup", "rotation") and bot:
         return False, "contacted before: only a cold follow-up is possible"
     if kind == "followup":
-        if not past:
+        if not bot:
             return False, "nothing to follow up"
-        if len(past) - 1 >= int(rules_cfg.get("max_cold_followups", 1)):
+        if len(bot) - 1 >= int(rules_cfg.get("max_cold_followups", 1)):
             return False, "cold follow-up already used"
-        if (today - past[0][0]).days < int(rules_cfg.get("followup_min_days", 30)):
+        if (today - bot[0][0]).days < int(rules_cfg.get("followup_min_days", 30)):
             return False, "follow-up too soon after the first message"
     if db.one("SELECT 1 FROM messages WHERE firm_id=? AND status='queued' AND channel!=?", (firm_id, channel)):
         return False, "another channel is already queued (one channel per touch)"
@@ -316,6 +341,19 @@ def _gate(ctx, firm_id: int, channel: str, kind: str) -> tuple[bool, str]:
                 return False, f"gmail check failed ({e})"
             if h["recent_sent"]:
                 return False, f"sales@ emailed {t} in the last {rot} days"
+            if h["human_received"]:
+                return False, f"{t} wrote to sales@ ({h['human_received']} non-automatic emails): Ray's conversation"
+        return True, "ok"
+    if kind != "followup":
+        # First message: Ray's own sales@ emails block only for the 30-day gap; anything they wrote to sales@ (not
+        # automatic) is Ray's conversation and blocks for good.
+        for t in sorted(x for x in terms if x):
+            try:
+                h = gmail_rotation_hits(ctx, t, gap)
+            except GmailError as e:
+                return False, f"gmail check failed ({e})"
+            if h["recent_sent"]:
+                return False, f"sales@ emailed {t} in the last {gap} days"
             if h["human_received"]:
                 return False, f"{t} wrote to sales@ ({h['human_received']} non-automatic emails): Ray's conversation"
         return True, "ok"

@@ -75,8 +75,9 @@ def test_report_dry_run_and_live(ctx):
     assert "✅ Approved us: 1 · 🚫 Stops: 1 · ⚠️ Complaints: 0" in r
     assert "📬 Spam check (sales@): 2 in inbox ✅" in r
     assert "🔁 Rotation due tomorrow: about 2 firms" in r
-    assert "🔎 Free Brave searches left: 960 of 1000" in r and "AI: $1.25 of $5" in r
-    assert "Paid data" not in r                                                    # free mode: no paid line
+    assert "free Brave searches left 960 of 1000" in r and "AI $1.25 of $5" in r
+    assert "paid data" not in r                                                    # free mode: no paid bit
+    assert r.splitlines()[-1].startswith("➕ Also: ")
     assert "TESTTOKEN" not in r and "pw" not in r.split()
 
 

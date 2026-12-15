@@ -40,10 +40,10 @@ def test_given_up_and_blocking_fields(ctx):
     for detail in ("no success message seen", "no success message seen", "error message shown"):
         ev(ctx, "form_given_up", {"reason": f"gave up: form failed twice ({detail})"})
     r = daily_report(ctx)
-    assert "   Blocking fields: required property address 4, landlord/tenant-only dropdown 2, budget / price 1" in r
-    assert "   Gave up on: 3 (failed twice: no success message seen 2, failed twice: error message shown 1)" in r
+    assert "   Blocked by: required property address 4, landlord/tenant-only dropdown 2, budget / price 1" in r
+    assert "gave up on 3 forms (failed twice: no success message seen 2, failed twice: error message shown 1)" in r
     f = forms_text(ctx)
-    assert "Blocking fields: required property address 4" in f and "Gave up on: 3" in f
+    assert "Blocked by: required property address 4" in f and "Gave up on: 3" in f
     assert _blocking_fields({"reason": "no form"}) == []
 
 

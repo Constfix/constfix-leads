@@ -36,7 +36,6 @@ SOCIETY_RE = re.compile(r"registered\s+society|co-?operative\s+and\s+community\s
 CIO_RE = re.compile(r"charitable\s+incorporated\s+organi[sz]ation", re.I)
 CHARTER_RE = re.compile(r"incorporated\s+by\s+royal\s+charter", re.I)
 CHARITY_RE = re.compile(r"charity\s*(?:reg(?:istration|istered)?\.?\s*)?(?:no\.?|number)\s*[:.]?\s*\d{6,7}", re.I)
-CAPTCHA_RE = re.compile(r"g-recaptcha|recaptcha|h-captcha|hcaptcha|cf-turnstile|frc-captcha|captcha", re.I)
 # ---- CAPTCHA (conservative: any of these on the form's page = a CAPTCHA form; Ray only wants forms without one)
 CAPTCHA_KINDS = [
     ("recaptcha", re.compile(r"g-recaptcha|grecaptcha|recaptcha/(?:api|enterprise)\.js|google\.com/recaptcha|"
@@ -205,7 +204,7 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
         el.replace_with(dec)
         _add_email(site, dec, url)
     # forms: every <form> on the page, plus JS-only form embeds; the best one is chosen after the crawl
-    caps = page_captcha_kinds(html)
+    caps = page_captcha_kinds(soup, site.domains | {norm_domain(url) or ""})
     site.page_captcha[url] = caps
     plat = AGENT_PLATFORM_RE.search(html or "")
     if plat and not site.platform:
@@ -248,9 +247,54 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
     return SitePage(url=url, kind=kind, text=text, blocks=blocks)
 
 
-def page_captcha_kinds(html: str) -> list[str]:
-    """CAPTCHA kinds anywhere on the page (markup, scripts, iframes, inline config). Conservative on purpose."""
-    h = CAPTCHA_OFF_RE.sub(" ", html or "")
+_TEXTY_ATTRS = {"href", "src", "action", "content", "alt", "title", "value", "placeholder", "aria-label", "srcset",
+                "data-src", "data-href"}
+
+
+def captcha_signals(html_or_soup, own_domains: set[str] | None = None) -> str:
+    """Only what can load or draw a CAPTCHA: script / iframe / preload sources, inline scripts, noscript blocks and
+    element markup (classes, ids, names, data-* keys). Never visible text or links, and never the firm's own domain
+    (nocaptcha-lettings.co.uk is not a CAPTCHA)."""
+    soup = html_or_soup if isinstance(html_or_soup, BeautifulSoup) else BeautifulSoup(html_or_soup or "", "lxml")
+    own = {d.lower().removeprefix("www.") for d in (own_domains or set()) if d}
+    labels = {d.split(".")[0] for d in own if d}
+    bits: list[str] = []
+
+    def src_part(url: str) -> str:
+        p = urlparse(url if "//" in url else "https://x.invalid" + (url if url.startswith("/") else "/" + url))
+        host = (p.hostname or "").removeprefix("www.")
+        if host == "x.invalid" or host in own or any(host.endswith("." + d) for d in own):
+            return f"{p.path} {p.query}"          # our own site: the path only (e.g. CF7's /recaptcha/ module)
+        return f"{host}{p.path} {p.query}"
+    for tag in soup.find_all(["script", "iframe", "link", "img", "embed", "object"]):
+        if tag.name == "link" and not set(tag.get("rel") or []) & {"preload", "modulepreload", "prefetch", "dns-prefetch",
+                                                                   "preconnect"}:
+            continue
+        for attr in ("src", "data-src", "href", "data"):
+            if tag.get(attr):
+                bits.append(src_part(str(tag.get(attr))))
+        if tag.name == "script" and not tag.get("src") and tag.string:
+            bits.append(tag.string)
+    for ns in soup.find_all("noscript"):
+        bits.append(ns.decode_contents() if hasattr(ns, "decode_contents") else ns.get_text(" "))
+    for tag in soup.find_all(True):
+        if tag.name in ("a", "meta", "title"):
+            continue
+        for k, v in tag.attrs.items():
+            if k in _TEXTY_ATTRS:
+                continue
+            v = " ".join(v) if isinstance(v, list) else str(v)
+            bits.append(f"{k}={v}" if not k.startswith("data-") else f"{k} {v}")
+    text = "\n".join(bits)
+    for d in sorted(own | labels, key=len, reverse=True):
+        text = re.sub(re.escape(d), " ", text, flags=re.I)
+    return text
+
+
+def page_captcha_kinds(html, own_domains: set[str] | None = None) -> list[str]:
+    """CAPTCHA kinds the page loads or draws (scripts, iframes, widget markup, inline config). Conservative on
+    purpose, but only from those signals (see captcha_signals)."""
+    h = CAPTCHA_OFF_RE.sub(" ", captcha_signals(html, own_domains))
     found = []
     for name, rx in CAPTCHA_KINDS:
         if rx.search(h):

@@ -205,3 +205,41 @@ def test_rotation_needs_a_usable_no_captcha_form(ctx):
     ok, why = send_gate(ctx, cap, "form", "rotation")
     assert not ok and "CAPTCHA" in why
     assert send_gate(ctx, ok_, "form", "rotation")[0]
+
+
+# ---------------------------------------------------------------- the firm's own name / links never count
+def test_own_domain_or_link_text_with_captcha_is_not_a_captcha():
+    from leadbot.checker.site import page_captcha_kinds
+    own = {"nocaptcha-lettings.co.uk"}
+    html = ('<html><head><title>NoCaptcha Lettings</title>'
+            '<script src="https://nocaptcha-lettings.co.uk/wp-content/themes/nocaptcha-lettings/app.js"></script>'
+            '<link rel="preload" href="https://www.nocaptcha-lettings.co.uk/fonts/x.woff2">'
+            '<script>var site = "https://nocaptcha-lettings.co.uk/";</script></head><body>'
+            '<a href="https://nocaptcha-lettings.co.uk/contact">Captcha-free enquiries</a>'
+            '<p>Email hello@nocaptcha-lettings.co.uk. No captcha, no fuss.</p>'
+            '<form><input name="name"><textarea name="message"></textarea></form></body></html>')
+    assert page_captcha_kinds(html, own) == []
+    with_widget = html.replace("</head>", '<script src="https://www.google.com/recaptcha/api.js"></script></head>')
+    assert page_captcha_kinds(with_widget, own) == ["recaptcha"]          # a real widget still counts
+    own_module = html.replace("</head>", '<script src="/wp-content/plugins/contact-form-7/modules/recaptcha/index.js">'
+                                         '</script></head>')
+    assert page_captcha_kinds(own_module, own) == ["recaptcha"]           # CF7's reCAPTCHA module on their own site
+
+
+def test_crawl_of_a_captcha_named_firm_finds_a_usable_form():
+    log = []
+    home = ('<html><head><title>NoCaptcha Lettings</title></head><body><a href="/contact-us">Contact</a>'
+            '<p>NoCaptcha Lettings manages 200 homes.</p></body></html>')
+    contact = ('<html><body><h2>Contact us</h2><a href="https://nocaptcha-lettings.co.uk/captcha-free">Captcha-free'
+               '</a><form><input name="name"><textarea name="message"></textarea></form></body></html>')
+    import httpx as _h
+    from leadbot.http import PoliteFetcher as _PF
+
+    def handler(req):
+        log.append(str(req.url))
+        p = {"/": home, "/contact-us": contact}.get(req.url.path)
+        return _h.Response(200, html=p) if p else _h.Response(404, text="")
+    f = _PF(Path(f"/tmp/cf-nocap-{id(log)}"), per_host_delay=0, cache_days=0,
+            client=_h.Client(transport=_h.MockTransport(handler), follow_redirects=True))
+    site = crawl(f, "https://nocaptcha-lettings.co.uk/", "nocaptcha-lettings.co.uk")
+    assert site.form_url == "https://nocaptcha-lettings.co.uk/contact-us" and site.form_flags["captcha"] is False

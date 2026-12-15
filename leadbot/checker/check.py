@@ -180,6 +180,7 @@ def _check(ctx, firm, ev: dict) -> dict:
         "score": round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence, 3),
         "angle": seg_cfg.get("angle"), "fact_text": fact[0], "fact_quote": fact[1], "fact_url": fact[2],
         "form_url": form_url, "form_notes": json.dumps(notes) if form_url else None, "channel": channel,
+        "phones": json.dumps(sorted(site.phones)) if site.phones else None,
     }
 
 
