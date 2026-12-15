@@ -1,0 +1,580 @@
+#!/usr/bin/env python3
+"""ConstFix Leads server updater: run by a systemd timer every 2 minutes as root (stdlib only).
+
+Each tick:
+  1. git fetch the private repo with the READ-ONLY deploy key (bare mirror in UPDATER_SRC_DIR)
+  2. diagnostics: new diag/requests/<id>.sh on the request branch -> allowlisted read-only commands only ->
+     redacted output pushed to branch 'diag-results' with the SECOND deploy key (used for nothing else)
+  3. deploy: newest annotated tag release-YYYYMMDD-HHMM newer than the deployed one ->
+       build image constfix-leads:<tag>, pre-check it against a COPY of the database (imports, config, migrations)
+       -> wait for a quiet window (no form mid-send, no CAPTCHA/assist activity for 15 min)
+       -> snapshot code + DB copy -> copy the code in (never data-run/, .env, secrets) -> compose up -d
+       -> health check for 2 minutes -> ok: What's new entry | fail: automatic roll back + reason recorded
+Never touches data-run/ except the existing write-changelog.sh entry; never reads .env or secrets.env.
+
+  python3 updater.py tick        normal run (what the timer calls)
+  python3 updater.py status      print the state
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import core  # noqa: E402
+
+CONFIG = os.environ.get("UPDATER_CONFIG", "/etc/constfix-updater/config.env")
+DEFAULTS = {
+    "UPDATER_REPO": "Constfix/constfix-leads",
+    "UPDATER_REQUEST_BRANCH": "main",
+    "UPDATER_APP_DIR": "/docker/constfix-leads",
+    "UPDATER_STATE_DIR": "/var/lib/constfix-updater",
+    "UPDATER_SRC_DIR": "/opt/constfix-leads-src",
+    "UPDATER_DIAG_DIR": "/opt/constfix-leads-diag",
+    "UPDATER_KEY_DIR": "/etc/constfix-updater/keys",
+    "UPDATER_IMAGE": "constfix-leads",
+    "UPDATER_PROFILES": "webapp webapp-caddy",
+    "UPDATER_QUIET_MINUTES": "15",
+    "UPDATER_BUSY_EVENTS": "assist,regfinish,registration_session",
+    "UPDATER_REQUIRE_SIGNED": "0",
+    "UPDATER_BENIGN_TRACE": "AssistError",
+    "UPDATER_WAIT_ALERT_HOURS": "2",
+    "UPDATER_MAX_REQUESTS": "3",
+}
+EXCLUDES = ("data-run", ".env", "secrets.env", ".git", "docker-compose.override.yml")
+PRECHECK = r"""
+import os, sys
+bad = []
+for root, _, files in os.walk('/app/leadbot'):
+    for f in files:
+        if f.endswith('.py'):
+            p = os.path.join(root, f)
+            try:
+                compile(open(p, encoding='utf-8').read(), p, 'exec')
+            except SyntaxError as e:
+                bad.append(f'{p}:{e.lineno} {e.msg}')
+if bad:
+    print('SYNTAX', *bad[:5], sep='\n'); sys.exit(2)
+import leadbot.main as m
+m._preimport()
+from leadbot.context import build_context
+c = build_context()
+print('precheck ok: limits', c.limits.sha256[:12], '| firms', c.db.scalar('SELECT COUNT(*) FROM firms'))
+"""
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def stamp() -> str:
+    return now().strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def log(msg: str) -> None:
+    print(f"{stamp()} {core.redact(msg)}", flush=True)
+
+
+def load_config(path: str = CONFIG) -> dict:
+    cfg = dict(DEFAULTS)
+    try:
+        for ln in Path(path).read_text().splitlines():
+            ln = ln.strip()
+            if ln and not ln.startswith("#") and "=" in ln:
+                k, v = ln.split("=", 1)
+                cfg[k.strip()] = v.strip().strip('"').strip("'")
+    except FileNotFoundError:
+        pass
+    return cfg
+
+
+class Runner:
+    """Every external command goes through here (argv lists only, never a shell)."""
+
+    def run(self, argv: list[str], *, cwd: str | None = None, env: dict | None = None, timeout: int = 600,
+            input_bytes: bytes | None = None, check: bool = False) -> subprocess.CompletedProcess:
+        e = dict(os.environ)
+        e.update(env or {})
+        p = subprocess.run(argv, cwd=cwd, env=e, timeout=timeout, input=input_bytes,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if check and p.returncode != 0:
+            raise RuntimeError(f"{' '.join(argv[:4])}... exit {p.returncode}: "
+                               f"{p.stdout.decode(errors='replace')[-400:]}")
+        return p
+
+    def out(self, argv: list[str], **kw) -> str:
+        return self.run(argv, **kw).stdout.decode(errors="replace")
+
+
+class State:
+    def __init__(self, path: Path):
+        self.path = path
+        try:
+            self.d = json.loads(path.read_text())
+        except (FileNotFoundError, ValueError):
+            self.d = {}
+        self.d.setdefault("failed", [])
+        self.d.setdefault("history", [])
+
+    def __getitem__(self, k):
+        return self.d.get(k)
+
+    def __setitem__(self, k, v):
+        self.d[k] = v
+
+    def add_history(self, entry: dict) -> None:
+        self.d["history"] = (self.d["history"] + [{"at": stamp(), **entry}])[-50:]
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.d, indent=1))
+        os.replace(tmp, self.path)
+
+
+class Updater:
+    def __init__(self, cfg: dict, runner: Runner | None = None, sleep=time.sleep, clock=now):
+        self.cfg, self.r, self.sleep, self.clock = cfg, runner or Runner(), sleep, clock
+        self.app = Path(cfg["UPDATER_APP_DIR"])
+        self.state_dir = Path(cfg["UPDATER_STATE_DIR"])
+        self.src = cfg["UPDATER_SRC_DIR"]
+        self.diag = Path(cfg["UPDATER_DIAG_DIR"])
+        self.st = State(self.state_dir / "state.json")
+        self.url = f"git@github.com:{cfg['UPDATER_REPO']}.git"
+        self.image = cfg["UPDATER_IMAGE"]
+        self.db = str(self.app / "data-run" / "leadbot.sqlite3")
+        profiles = [p for p in cfg["UPDATER_PROFILES"].split() if p]
+        self.compose = ["docker", "compose", "--project-directory", str(self.app)] + \
+            [x for p in profiles for x in ("--profile", p)]
+
+    # ------------------------------------------------------------ git
+    def _ssh(self, which: str) -> dict:
+        key = Path(self.cfg["UPDATER_KEY_DIR"]) / which
+        kh = Path(self.cfg["UPDATER_KEY_DIR"]).parent / "known_hosts"
+        return {"GIT_SSH_COMMAND": f"ssh -i {key} -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 "
+                                   f"-o UserKnownHostsFile={kh} -o StrictHostKeyChecking=accept-new",
+                "GIT_TERMINAL_PROMPT": "0"}
+
+    def git(self, *args, cwd: str | None = None, key: str = "read", timeout: int = 180, check: bool = True) -> str:
+        return self.r.out(["git", *args], cwd=cwd, env=self._ssh(key), timeout=timeout, check=check)
+
+    def fetch(self) -> bool:
+        try:
+            if not Path(self.src, "HEAD").exists():
+                self.git("clone", "--mirror", self.url, self.src, timeout=300)
+            else:
+                self.git("remote", "update", "--prune", cwd=self.src)
+            return True
+        except Exception as e:
+            log(f"fetch failed: {e}")
+            self.st["last_fetch_error"] = str(e)[:300]
+            return False
+
+    # ------------------------------------------------------------ diag results branch
+    def _diag_repo(self) -> Path:
+        d = self.diag
+        if not (d / ".git").exists():
+            d.mkdir(parents=True, exist_ok=True)
+            self.git("init", "-q", cwd=str(d), key="diag")
+            self.git("remote", "add", "origin", self.url, cwd=str(d), key="diag", check=False)
+            self.git("config", "user.name", "constfix-updater", cwd=str(d), key="diag")
+            self.git("config", "user.email", "updater@localhost", cwd=str(d), key="diag")
+        has = self.git("ls-remote", "--heads", "origin", "diag-results", cwd=str(d), key="diag", check=False)
+        if "diag-results" in has:
+            self.git("fetch", "-q", "origin", "diag-results", cwd=str(d), key="diag")
+            self.git("checkout", "-q", "-B", "diag-results", "FETCH_HEAD", cwd=str(d), key="diag")
+        else:
+            self.git("checkout", "-q", "--orphan", "diag-results", cwd=str(d), key="diag", check=False)
+            (d / "README.md").write_text("Results of read-only diagnostics and deploy status, pushed by the "
+                                         "server updater. Never edit by hand.\n")
+        return d
+
+    def _push_diag(self, msg: str) -> None:
+        d = str(self.diag)
+        self.git("add", "-A", cwd=d, key="diag")
+        if self.git("status", "--porcelain", cwd=d, key="diag").strip():
+            self.git("commit", "-q", "-m", msg, cwd=d, key="diag")
+            self.git("push", "-q", "origin", "HEAD:refs/heads/diag-results", cwd=d, key="diag", timeout=120)
+
+    def publish_status(self, event: dict) -> None:
+        try:
+            d = self._diag_repo()
+            (d / "status").mkdir(exist_ok=True)
+            (d / "status" / "deploy.json").write_text(json.dumps({**self.st.d, "updated": stamp()}, indent=1))
+            with open(d / "status" / "history.log", "a") as f:
+                f.write(core.redact(f"{stamp()} {json.dumps(event)}") + "\n")
+            self._push_diag(f"status: {event.get('result', '')} {event.get('tag', '')}".strip())
+        except Exception as e:
+            log(f"status push failed: {e}")
+
+    # ------------------------------------------------------------ diagnostics
+    def process_requests(self) -> int:
+        branch = self.cfg["UPDATER_REQUEST_BRANCH"]
+        p = self.r.run(["git", "ls-tree", "--name-only", f"{branch}:diag/requests"], cwd=self.src, timeout=60)
+        if p.returncode != 0:
+            return 0                                   # no diag/requests folder on the branch yet
+        names = p.stdout.decode(errors="replace").split()
+        ids = [(n, core.request_id(n)) for n in names]
+        ids = [(n, i) for n, i in ids if i]
+        if not ids:
+            return 0
+        d = self._diag_repo()
+        res = d / "diag" / "results"
+        res.mkdir(parents=True, exist_ok=True)
+        todo = [(n, i) for n, i in sorted(ids, key=lambda x: x[1]) if not (res / f"{i}.log").exists()]
+        done = 0
+        for name, rid in todo[: int(self.cfg["UPDATER_MAX_REQUESTS"])]:
+            text = self.git("show", f"{branch}:diag/requests/{name}", cwd=self.src, check=False)
+            out = self.run_request(rid, text, res)
+            (res / f"{rid}.log").write_text(core.redact(out)[:2_000_000])
+            done += 1
+        if done:
+            self._push_diag(f"diag results: {done} request(s)")
+        return done
+
+    def run_request(self, rid: str, text: str, res: Path) -> str:
+        head = f"== diag {rid} at {stamp()} (server time UTC) ==\n"
+        try:
+            cmds = core.parse_request(text)
+        except core.RequestRejected as e:
+            return head + f"REJECTED (nothing ran): {e}\n"
+        parts = [head]
+        for c in cmds:
+            parts.append(f"\n$ {c.line}\n")
+            try:
+                parts.append(self.run_cmd(c, rid, res))
+            except subprocess.TimeoutExpired:
+                parts.append("(timed out)\n")
+            except Exception as e:
+                parts.append(f"(error: {type(e).__name__}: {str(e)[:200]})\n")
+        return "".join(parts)
+
+    def run_cmd(self, c: core.Cmd, rid: str, res: Path) -> str:
+        if c.kind == "sql":
+            con = core.open_ro(self.db)
+            try:
+                cur = con.execute(c.text)
+                cols = [x[0] for x in cur.description or []]
+                rows = cur.fetchmany(500)
+            finally:
+                con.close()
+            lines = ["\t".join(cols)] + ["\t".join(str(v)[:300] for v in r) for r in rows]
+            return "\n".join(lines) + f"\n({len(rows)} row(s){', capped at 500' if len(rows) == 500 else ''})\n"
+        if c.kind == "shot":
+            con = core.open_ro(self.db)
+            try:
+                row = con.execute("SELECT screenshot_path FROM messages WHERE id=?", (int(c.args[0]),)).fetchone()
+            finally:
+                con.close()
+            if not row or not row[0]:
+                return "no proof picture for that message\n"
+            p = Path(str(row[0]).replace("/data/", str(self.app / "data-run") + "/", 1))
+            real = p.resolve()
+            if not str(real).startswith(str((self.app / "data-run" / "screenshots").resolve())) or not real.is_file():
+                return "proof picture not found\n"
+            if real.stat().st_size > 3_000_000:
+                return "proof picture too big (> 3 MB)\n"
+            dest = res / f"{rid}-shot-{c.args[0]}{real.suffix.lower()}"
+            shutil.copyfile(real, dest)
+            return f"saved as diag/results/{dest.name}\n"
+        if c.kind == "builtin" and c.args[0] == "status":
+            return json.dumps(self.st.d, indent=1) + "\n"
+        if c.kind == "builtin" and c.args[0] == "version":
+            try:
+                return (self.app / "VERSION").read_text()
+            except FileNotFoundError:
+                return "no VERSION file\n"
+        argv = c.argv(self.compose)
+        if argv is None:
+            return "(nothing to run)\n"
+        out = self.r.out(argv, cwd=str(self.app), timeout=600)
+        if c.kind == "logs" and c.text:
+            import re
+            rx = re.compile(c.text, re.I)
+            out = "\n".join(ln for ln in out.splitlines() if rx.search(ln)) + "\n"
+        return out[-400_000:]
+
+    # ------------------------------------------------------------ deploy
+    def tags(self) -> list[str]:
+        return self.git("tag", "-l", "release-*", cwd=self.src, check=False).split()
+
+    def tag_ok(self, tag: str) -> tuple[bool, str]:
+        kind = self.git("cat-file", "-t", tag, cwd=self.src, check=False).strip()
+        if kind != "tag":
+            return False, "not an annotated tag (use git tag -a / -s with a message)"
+        if self.cfg["UPDATER_REQUIRE_SIGNED"] == "1":
+            signers = Path(self.cfg["UPDATER_KEY_DIR"]).parent / "allowed_signers"
+            p = self.r.run(["git", "-c", f"gpg.ssh.allowedSignersFile={signers}", "verify-tag", tag],
+                           cwd=self.src, timeout=60)
+            if p.returncode != 0:
+                return False, "signature not verified"
+        return True, "ok"
+
+    def tag_message(self, tag: str) -> dict:
+        return core.parse_tag_message(self.git("tag", "-l", "--format=%(contents)", tag, cwd=self.src, check=False))
+
+    def build(self, tag: str) -> Path:
+        stage = self.state_dir / "staging" / tag
+        if stage.exists():
+            shutil.rmtree(stage)
+        stage.mkdir(parents=True)
+        arch = self.r.run(["git", "archive", "--format=tar", tag], cwd=self.src, timeout=300, check=True).stdout
+        self.r.run(["tar", "-x", "-C", str(stage)], input_bytes=arch, timeout=300, check=True)
+        sha = self.git("rev-list", "-n", "1", tag, cwd=self.src).strip()[:12]
+        (stage / "VERSION").write_text(f"{tag} {sha}\n")
+        self.r.run(["docker", "build", "-q", "-t", f"{self.image}:{tag}", str(stage)], timeout=1800, check=True)
+        return stage
+
+    def precheck(self, tag: str) -> tuple[bool, str]:
+        """New image vs a COPY of the live database: syntax, imports, config, DB migrations. No network."""
+        tmp = Path(tempfile.mkdtemp(prefix="cfl-precheck-", dir=str(self.state_dir)))
+        try:
+            if Path(self.db).exists():
+                src = core.open_ro(self.db)
+                dst = sqlite3.connect(str(tmp / "leadbot.sqlite3"))
+                try:
+                    src.backup(dst)
+                finally:
+                    src.close()
+                    dst.close()
+            os.chmod(tmp, 0o777)
+            for f in tmp.iterdir():
+                os.chmod(f, 0o666)
+            p = self.r.run(["docker", "run", "--rm", "--network", "none", "-v", f"{tmp}:/data",
+                            "-e", "LEADBOT_DATA_DIR=/data", "-e", "DRY_RUN=1", f"{self.image}:{tag}",
+                            "python", "-c", PRECHECK], timeout=600)
+            out = p.stdout.decode(errors="replace")[-1500:]
+            return p.returncode == 0 and "precheck ok" in out, out.strip()
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def snapshot(self, label: str) -> Path:
+        snaps = self.state_dir / "snapshots"
+        snaps.mkdir(parents=True, exist_ok=True)
+        path = snaps / f"{label}.tgz"
+        with tarfile.open(path, "w:gz") as t:
+            for item in self.app.iterdir():
+                if item.name in EXCLUDES or item.name.endswith(".env"):
+                    continue
+                t.add(str(item), arcname=item.name)
+        for old in sorted(snaps.glob("*.tgz"), key=lambda p: p.stat().st_mtime)[:-5]:
+            old.unlink()
+        if Path(self.db).exists():                       # a DB copy outside data-run, in case a migration goes wrong
+            bdir = self.state_dir / "db-backups"
+            bdir.mkdir(exist_ok=True)
+            src = core.open_ro(self.db)
+            dst = sqlite3.connect(str(bdir / f"{label}.sqlite3"))
+            try:
+                src.backup(dst)
+            finally:
+                src.close()
+                dst.close()
+            for old in sorted(bdir.glob("*.sqlite3"), key=lambda p: p.stat().st_mtime)[:-3]:
+                old.unlink()
+        return path
+
+    def copy_in(self, stage: Path) -> None:
+        for item in stage.iterdir():
+            if item.name in EXCLUDES or item.name.endswith(".env") and item.name != ".env.example":
+                continue
+            dest = self.app / item.name
+            if item.is_dir():
+                shutil.copytree(item, dest, dirs_exist_ok=True)
+            else:
+                shutil.copy2(item, dest)
+
+    def restore(self, snap: Path) -> None:
+        with tarfile.open(snap) as t:
+            for m in t.getmembers():
+                top = m.name.split("/", 1)[0]
+                if top in EXCLUDES or top.endswith(".env") or m.name.startswith("/") or ".." in m.name.split("/"):
+                    continue
+                t.extract(m, str(self.app))
+
+    def observe(self, t0: datetime) -> core.Observation:
+        cid = self.r.out(self.compose + ["ps", "-q", "leadbot"], cwd=str(self.app), timeout=60).strip()
+        running, restarts = False, 0
+        if cid:
+            info = self.r.out(["docker", "inspect", "-f", "{{.State.Running}} {{.RestartCount}}", cid], timeout=30)
+            parts = info.split()
+            running = bool(parts) and parts[0] == "true"
+            restarts = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+        logs = self.r.out(self.compose + ["logs", "--no-color", "--since", t0.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                          "leadbot"], cwd=str(self.app), timeout=60)
+        healthz = None
+        if "webapp" in self.cfg["UPDATER_PROFILES"].split():
+            p = self.r.run(self.compose + ["exec", "-T", "webapp", "python", "-c",
+                                           "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen("
+                                           "'http://127.0.0.1:8080/healthz',timeout=5).status==200 else 1)"],
+                           cwd=str(self.app), timeout=60)
+            healthz = p.returncode == 0
+        return core.Observation(elapsed_s=(self.clock() - t0).total_seconds(), running=running, restarts=restarts,
+                                started_event=core.started_since(self.db, t0),
+                                tracebacks=core.traceback_errors(logs, self.cfg["UPDATER_BENIGN_TRACE"] or None),
+                                healthz=healthz)
+
+    def up(self) -> None:
+        self.r.run(self.compose + ["up", "-d", "--no-build"], cwd=str(self.app), timeout=600, check=True)
+
+    def health(self, t0: datetime) -> tuple[bool, str]:
+        while True:
+            self.sleep(10)
+            verdict, why = core.health_decision(self.observe(t0))
+            if verdict != "wait":
+                return verdict == "ok", why
+
+    def changelog(self, msg: dict) -> None:
+        script = self.app / "deploy" / "write-changelog.sh"
+        if script.exists():
+            self.r.run(["bash", str(script), msg["title"], msg["text"] or msg["title"], msg["area"]],
+                       env={"APP": str(self.app)}, timeout=60)
+
+    def self_update(self, stage: Path) -> None:
+        here = Path(__file__).resolve().parent
+        new = stage / "deploy" / "updater"
+        for f in ("core.py", "updater.py"):
+            if (new / f).exists() and (new / f).read_bytes() != (here / f).read_bytes():
+                shutil.copy2(new / f, here / f)
+                log(f"updater: installed new {f} (used from the next tick)")
+
+    def cleanup_images(self, keep: set[str]) -> None:
+        """Remove old release images (keeps the deployed, the previous, :latest and :rollback)."""
+        tags = self.r.out(["docker", "image", "ls", self.image, "--format", "{{.Tag}}"], timeout=60).split()
+        for t in tags:
+            if core.tag_key(t) and t not in keep:
+                self.r.run(["docker", "image", "rm", f"{self.image}:{t}"], timeout=120)
+
+    def maybe_deploy(self) -> str:
+        st = self.st
+        tag = core.select_release(self.tags(), st["deployed"], st["failed"])
+        if not tag:
+            return "nothing to deploy"
+        if st["pending"] != tag or not (self.state_dir / "staging" / tag).exists():
+            ok, why = self.tag_ok(tag)
+            if not ok:
+                st["failed"] = st["failed"] + [tag]
+                st.add_history({"tag": tag, "result": "refused", "why": why})
+                self.publish_status({"tag": tag, "result": "refused", "why": why})
+                return f"refused {tag}: {why}"
+            log(f"building {tag}")
+            try:
+                self.build(tag)
+            except Exception as e:
+                st["failed"] = st["failed"] + [tag]
+                st.add_history({"tag": tag, "result": "build failed", "why": str(e)[-300:]})
+                self.publish_status({"tag": tag, "result": "build failed", "why": str(e)[-300:]})
+                return f"build failed {tag}"
+            ok, out = self.precheck(tag)
+            if not ok:
+                st["failed"] = st["failed"] + [tag]
+                st.add_history({"tag": tag, "result": "precheck failed", "why": out[-600:]})
+                self.publish_status({"tag": tag, "result": "precheck failed", "why": out[-600:]})
+                return f"precheck failed {tag}"
+            st["pending"], st["waiting_since"] = tag, stamp()
+            st["alerted_wait"] = False
+        quiet, why = core.quiet_status(self.db, self.clock(), int(self.cfg["UPDATER_QUIET_MINUTES"]),
+                                       tuple(p for p in self.cfg["UPDATER_BUSY_EVENTS"].split(",") if p))
+        if not quiet:
+            st["waiting_for"] = why
+            waited_h = (self.clock() - datetime.strptime(st["waiting_since"], "%Y-%m-%dT%H:%M:%SZ")
+                        .replace(tzinfo=timezone.utc)).total_seconds() / 3600
+            if waited_h >= float(self.cfg["UPDATER_WAIT_ALERT_HOURS"]) and not st["alerted_wait"]:
+                st["alerted_wait"] = True
+                self.publish_status({"tag": tag, "result": "still waiting", "why": why})
+            return f"waiting: {why}"
+        return self.switch(tag)
+
+    def switch(self, tag: str) -> str:
+        st = self.st
+        stage = self.state_dir / "staging" / tag
+        prev = st["deployed"] or "base"
+        snap = self.snapshot(f"before-{tag}")
+        self.r.run(["docker", "image", "tag", f"{self.image}:latest", f"{self.image}:rollback"], timeout=60)
+        self.copy_in(stage)
+        self.r.run(["docker", "image", "tag", f"{self.image}:{tag}", f"{self.image}:latest"], timeout=60, check=True)
+        t0 = self.clock()
+        log(f"switching to {tag} (from {prev})")
+        try:
+            self.up()
+            ok, why = self.health(t0)
+        except Exception as e:
+            ok, why = False, f"compose up failed: {str(e)[-300:]}"
+        msg = self.tag_message(tag)
+        if ok:
+            st["previous"], st["deployed"], st["pending"], st["waiting_for"] = prev, tag, None, None
+            st.add_history({"tag": tag, "result": "deployed", "why": why})
+            self.changelog(msg)
+            self.self_update(stage)
+            shutil.rmtree(stage, ignore_errors=True)
+            self.cleanup_images(keep={tag, prev})
+            self.publish_status({"tag": tag, "result": "deployed", "title": msg["title"]})
+            return f"deployed {tag}"
+        log(f"rolling back {tag}: {why}")
+        self.restore(snap)
+        self.r.run(["docker", "image", "tag", f"{self.image}:rollback", f"{self.image}:latest"], timeout=60)
+        try:
+            self.up()
+            back_ok, back_why = self.health(self.clock())
+        except Exception as e:
+            back_ok, back_why = False, str(e)[-200:]
+        st["failed"] = st["failed"] + [tag]
+        st["pending"], st["waiting_for"] = None, None
+        st.add_history({"tag": tag, "result": "rolled back", "why": why,
+                        "rollback": "ok" if back_ok else f"PROBLEM: {back_why}"})
+        self.publish_status({"tag": tag, "result": "rolled back", "why": why,
+                             "rollback": "ok" if back_ok else f"PROBLEM: {back_why}"})
+        return f"rolled back {tag}: {why}"
+
+    # ------------------------------------------------------------ tick
+    def tick(self) -> str:
+        if not self.fetch():
+            self.st.save()
+            return "fetch failed"
+        try:
+            n = self.process_requests()
+            if n:
+                log(f"diagnostics: {n} request(s) answered")
+        except Exception as e:
+            log(f"diagnostics failed: {e}")
+        try:
+            result = self.maybe_deploy()
+        finally:
+            self.st["last_tick"] = stamp()
+            self.st.save()
+        log(result)
+        return result
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[1] if len(argv) > 1 else "tick"
+    u = Updater(load_config())
+    if cmd == "status":
+        print(json.dumps(u.st.d, indent=1))
+        return 0
+    if cmd == "tick":
+        lock = Path(u.state_dir, "tick.lock")
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        import fcntl
+        with open(lock, "w") as fh:
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                log("another tick is running")
+                return 0
+            u.tick()
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

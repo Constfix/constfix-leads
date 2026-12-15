@@ -644,10 +644,12 @@ SECTIONS["messages"] = messages
 def timeline(c, limits, now: datetime, dry_run: bool) -> dict:
     """Forms (and emails) per UK hour today vs the pace needed for the forms target by the end of the window."""
     target = int(_lim(limits, "forms", "start_per_day", default=250))
-    sh, sm = _hm(_lim(limits, "send_window", "start", default="08:00"), "08:00")
-    eh, em = _hm(_lim(limits, "send_window", "end", default="17:30"), "17:30")
-    start = now.replace(hour=sh, minute=sm, second=0, microsecond=0)
-    end = now.replace(hour=eh, minute=em, second=0, microsecond=0)
+    win = _lim(limits, "forms", "window", default=None) or _lim(limits, "send_window", default={}) or {}
+    sh, sm = _hm(win.get("start", "08:00"), "08:00")         # forms keep their own window (24/7 since 15 Dec)
+    eh, em = _hm(win.get("end", "17:30"), "17:30")
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    start = midnight + timedelta(hours=sh, minutes=sm)
+    end = midnight + timedelta(hours=eh, minutes=em)          # "24:00" = midnight tonight
     span_h = max(0.5, (end - start).total_seconds() / 3600)
     a, b = day_bounds(now.date())
     hours = {h: {"forms": 0, "emails": 0} for h in range(sh, eh + (1 if em else 0))}
@@ -666,10 +668,11 @@ def timeline(c, limits, now: datetime, dry_run: bool) -> dict:
         slot["forms" if r["channel"] == "form" else "emails"] += 1
     done = sum(v["forms"] for v in hours.values())
     frac = min(1.0, max(0.0, (now - start).total_seconds() / (end - start).total_seconds())) \
-        if end > start and now.weekday() in (_lim(limits, "send_window", "days", default=[0, 1, 2, 3, 4]) or []) else 0.0
+        if end > start and now.weekday() in (win.get("days", [0, 1, 2, 3, 4]) or []) else 0.0
     expected = int(round(target * frac))
     return {"hours": [{"h": f"{h:02d}", **v, "now": h == now.hour} for h, v in sorted(hours.items())],
             "need_per_hour": round(target / span_h, 1), "target": target, "done": done,
+            "end": "midnight" if (eh, em) == (24, 0) else f"{eh:02d}:{em:02d}",
             "expected_now": expected, "ahead": done - expected, "emails": sum(v["emails"] for v in hours.values())}
 
 

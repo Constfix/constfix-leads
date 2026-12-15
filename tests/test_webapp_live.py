@@ -61,7 +61,7 @@ def test_feed_and_counters(ctx):
     ids = seed(ctx)
     d = live.live(data.connect_ro(ctx.settings.db_path), limits(ctx), NOW, False, ctx.settings.data_dir)
     c = d["counters"]
-    assert (c["forms"], c["forms_target"], c["emails"], c["emails_cap"]) == (3, 250, 1, 50)   # sent + unconfirmed
+    assert (c["forms"], c["forms_target"], c["emails"], c["emails_cap"]) == (3, 500, 1, 50)   # sent + unconfirmed
     assert c["window_open"] is True and c["window"] == "08:00–17:30"
     items = d["items"]
     texts = [i["text"] for i in items]
@@ -151,7 +151,7 @@ def test_live_tab_renders_headless(live_server, ctx):
         assert first_tab == "Live"                                # 15:00 on a Tuesday: sending window open
         text = page.locator("#main").inner_text()
         low = text.lower()                                        # card titles are upper-cased by CSS
-        assert "forms today" in low and "/ 250" in text and "emails today" in low
+        assert "forms today" in low and "/ 500" in text and "emails today" in low
         assert "Crossed off: Gamma Homes Ltd approved us" in text and "refreshes every 15 s" in text
         assert page.locator(".feed li").count() >= 10
         page.locator("#tabs button", has_text="Leads").click()

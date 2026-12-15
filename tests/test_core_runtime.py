@@ -70,3 +70,19 @@ def test_send_window(ctx):
     assert not M._in_window(ctx)
     ctx.now = lambda: datetime(2026, 12, 16, 9, 0, tzinfo=UK)
     assert M._in_window(ctx)
+
+
+def test_forms_job_follows_the_forms_window_email_keeps_send_window(ctx):
+    """Ray 15 Dec 17:40: forms 24/7. The forms job is gated by forms.window; email/prospects/warm by send_window."""
+    from leadbot.forms.submit import forms_window
+    win = forms_window(ctx)
+    by_name = {j.name: j for j in M.jobs()}
+    assert by_name["forms"].when is M._in_forms_window
+    for name in ("send", "prospects", "warm"):
+        assert by_name[name].when is M._in_window, name
+    for when in (datetime(2026, 12, 19, 10, 0, tzinfo=UK), datetime(2026, 12, 16, 3, 0, tzinfo=UK),
+                 datetime(2026, 12, 16, 23, 59, tzinfo=UK), datetime(2026, 12, 16, 9, 0, tzinfo=UK)):
+        ctx.now = lambda when=when: when
+        inside = when.weekday() in win["days"] and win["start"] <= f"{when:%H:%M}" < win["end"]
+        assert M._in_forms_window(ctx) == inside, when
+        assert not M._in_window(ctx) or (when.weekday() < 5 and "08:00" <= f"{when:%H:%M}" <= "17:30")

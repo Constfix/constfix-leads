@@ -200,6 +200,7 @@ def test_smoke_fails_on_missing_column_stale_lane_settings_and_dashboard(octx, m
     octx.settings.telegram_token = None
     _fresh_lanes(octx, minutes=300)                                        # nothing ran for 5 hours
     monkeypatch.setattr(M, "_in_window", lambda c: True)                   # the forms lane could run now
+    monkeypatch.setattr(M, "_in_forms_window", lambda c: True)
     octx.db.execute("DROP INDEX IF EXISTS messages_firm")                  # a migration that didn't run
     lines, ok = ops.smoke(octx, http_get=lambda u: _R(502), deep=False)
     text = "\n".join(lines)
@@ -214,6 +215,7 @@ def test_smoke_quiet_lanes_outside_hours_are_only_a_warning(octx, monkeypatch):
     from leadbot import main as M
     _fresh_lanes(octx, minutes=600)
     monkeypatch.setattr(M, "_in_window", lambda c: False)
+    monkeypatch.setattr(M, "_in_forms_window", lambda c: False)
     lines, _ok = ops.smoke(octx, http_get=lambda u: _R(200), deep=False)
     assert any(x.startswith("WARN lane forms:") and "can run right now" in x for x in lines), lines
 

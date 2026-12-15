@@ -8,6 +8,9 @@ from leadbot.report import live_text, pulse_line, weekly_report
 from tests.test_controls import bot
 from tests.test_core_runtime import UK, msg
 from tests.test_report import firm, msg_row, seed
+from leadbot.config import ROOT as _ROOT
+from leadbot.limits import Limits as _Limits
+FORMS_CAP = int(_Limits(_ROOT / "config" / "limits.yaml").get("forms", "start_per_day"))  # Ray 15 Dec: 500 a day
 
 T15 = datetime(2026, 12, 16, 15, 0, 30, tzinfo=UK)
 
@@ -46,7 +49,7 @@ def test_pulse_line_counts_the_hour(ctx):
     hour_of_activity(ctx)
     a, b = datetime(2026, 12, 16, 14, 0, tzinfo=UK), datetime(2026, 12, 16, 15, 0, tzinfo=UK)
     assert pulse_line(ctx, a, b) == ("⏱ 14:00-15:00: 4 forms sent (✅ 3 confirmed · 🟡 1 no thank-you · ❌ 0 failed), "
-                                     "1 emails, 2 replies (1 interested), 0 problems · today 5/250 (✅ 4 confirmed)")
+                                     f"1 emails, 2 replies (1 interested), 0 problems · today 5/{FORMS_CAP} (✅ 4 confirmed)")
     p = pulse_line(ctx, a, b, ["forms sent outside the window = 2"])
     assert p.startswith("⚠️ ⏱ 14:00-15:00") and "1 problem ·" in p and "outside the window = 2" in p
     quiet = datetime(2026, 12, 16, 10, 0, tzinfo=UK), datetime(2026, 12, 16, 11, 0, tzinfo=UK)

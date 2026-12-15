@@ -98,8 +98,9 @@ def _jitter(ctx, gap: float) -> float:
     try:
         now = ctx.now()
         end = forms_window(ctx).get("end", "17:30")
-        h, m = (int(x) for x in end.split(":"))
-        secs_left = (now.replace(hour=h, minute=m, second=0, microsecond=0) - now).total_seconds()
+        h, m = (int(x) for x in end.split(":"))            # "24:00" (24/7 forms) = midnight tonight
+        day_end = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(hours=h, minutes=m)
+        secs_left = (day_end - now).total_seconds()
         left = forms_cap_today(ctx) - done_today(ctx)
         if left > 0 and secs_left / left < gap * 1.25:
             return 0.05

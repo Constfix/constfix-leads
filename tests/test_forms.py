@@ -189,18 +189,23 @@ def test_classifier_rules():
 # ---------------------------------------------------------------- caps and complaints
 def test_caps_ramp_and_complaints(fctx):
     db = fctx.db
-    assert forms_cap_today(fctx) == 250                      # Ray: at least 250 a day from the start
+    start = int(fctx.limits.get("forms", "start_per_day"))        # Ray 15 Dec: 500 a day (config/limits.yaml)
+    hard = int(fctx.limits.get("forms", "hard_cap_per_day"))
+    assert start <= hard
+    assert forms_cap_today(fctx) == start                    # the locked start from day one
     fid = add_firm(fctx, "http://x", "acme.html")
     db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES (?,?,?,?,?,?)",
               (fid, "form", "first", "x", "sent", "2026-11-30 10:00:00"))
-    assert forms_cap_today(fctx) == 250                      # no weekly ramp any more
-    fctx.tunables.set(["forms", "per_day"], 280, "test")
-    assert forms_cap_today(fctx) == 280                      # brain may raise it
-    fctx.tunables.set(["forms", "per_day"], 400, "test")
-    assert forms_cap_today(fctx) == 300                      # hard cap
-    fctx.tunables.set(["forms", "per_day"], 250, "test")
+    assert forms_cap_today(fctx) == start                    # no weekly ramp any more
+    fctx.tunables.set(["forms", "per_day"], min(hard, start + 30), "test")
+    assert forms_cap_today(fctx) == min(hard, start + 30)    # brain may raise it
+    fctx.tunables.set(["forms", "per_day"], hard + 100, "test")
+    assert forms_cap_today(fctx) == hard                     # hard cap
+    fctx.tunables.set(["forms", "per_day"], start - 50, "test")
+    assert forms_cap_today(fctx) == start                    # never below the locked start
+    fctx.tunables.set(["forms", "per_day"], start, "test")
     on_complaint(fctx, fid)
-    assert forms_cap_today(fctx) == 125                      # halved for the rest of the day after a complaint
+    assert forms_cap_today(fctx) == start // 2               # halved for the rest of the day after a complaint
     assert db.is_suppressed("domain", "acme.test") and db.is_suppressed("name", "Acme Ltd")
     assert db.scalar("SELECT status FROM firms WHERE id=?", (fid,)) == "dnc"
     assert "complaint" in fctx.notifier.sent[-1][0].lower() and not fctx.forms_paused
@@ -210,11 +215,36 @@ def test_caps_ramp_and_complaints(fctx):
 
 
 # ---------------------------------------------------------------- submitting
+class _FormsWindow:
+    """ctx.limits with another forms.window (the live config runs forms 24/7 since Ray's 15 Dec 17:40 message)."""
+
+    def __init__(self, base, window):
+        self._base, self._window = base, window
+
+    def get(self, *keys, default=None):
+        if keys == ("forms", "window"):
+            return self._window
+        return self._base.get(*keys, default=default)
+
+    def __getattr__(self, name):
+        return getattr(self._base, name)
+
+
 def test_submit_respects_window_pause_and_routing(fctx, site, browser, monkeypatch):
+    from leadbot.forms.submit import _not_now, forms_window
+    win = forms_window(fctx)
+    for when in (datetime(2026, 12, 19, 10, 0, tzinfo=UK), datetime(2026, 12, 15, 18, 0, tzinfo=UK),
+                 datetime(2026, 12, 20, 3, 0, tzinfo=UK)):                # Saturday, weekday evening, Sunday night
+        fctx.now = lambda when=when: when
+        inside = when.weekday() in win["days"] and win["start"] <= f"{when:%H:%M}" < win["end"]
+        assert (_not_now(fctx) is None) == inside
+    live = fctx.limits
+    fctx.limits = _FormsWindow(live, {"days": [0, 1, 2, 3, 4], "start": "08:00", "end": "17:30"})
     fctx.now = lambda: datetime(2026, 12, 19, 10, 0, tzinfo=UK)          # Saturday
-    assert submit_due_forms(fctx, 5, browser=browser)["note"] == "not a weekday"
+    assert submit_due_forms(fctx, 5, browser=browser)["note"] == "not a forms day"
     fctx.now = lambda: datetime(2026, 12, 15, 18, 0, tzinfo=UK)
     assert submit_due_forms(fctx, 5, browser=browser)["note"] == "outside send window"
+    fctx.limits = live
     fctx.now = lambda: TUESDAY_10AM
     fctx.db.kv_set("paused", "1")
     assert submit_due_forms(fctx, 5, browser=browser)["note"] == "paused"

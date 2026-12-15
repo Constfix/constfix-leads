@@ -63,6 +63,28 @@ class Site(BaseHTTPRequestHandler):
                         "Please check it and try again.</p></body></html>")
 
 
+class _FormsWindow:
+    """ctx.limits with a different forms.window (the live config runs forms - and so CAPTCHA help - 24/7)."""
+
+    def __init__(self, base, window):
+        self._base, self._window = base, window
+
+    def get(self, *keys, default=None):
+        if keys == ("forms", "window"):
+            return self._window
+        return self._base.get(*keys, default=default)
+
+    def __getattr__(self, name):
+        return getattr(self._base, name)
+
+
+WEEKDAY_DAYTIME = {"days": [0, 1, 2, 3, 4], "start": "08:00", "end": "17:30", "skip_bank_holidays": True}
+
+
+def narrow_forms_window(actx):
+    actx.limits = _FormsWindow(actx.limits, WEEKDAY_DAYTIME)
+
+
 @pytest.fixture(scope="module")
 def site():
     if not os.environ.get("CHROME_PATH") and Path("/usr/bin/google-chrome").exists():
@@ -318,8 +340,13 @@ def test_session_timeout_and_limits(actx, site):
 
 
 def test_outside_the_send_window_or_paused(actx, site):
+    from leadbot.forms.submit import _not_now
     fid = add_firm(actx, site, "sum.html")
     actx.now = lambda: datetime(2026, 12, 15, 19, 0, tzinfo=UK)
+    if actx.limits.get("forms", "window", default=None):            # forms (and CAPTCHA help) follow forms.window
+        win = actx.limits.get("forms", "window")
+        assert (_not_now(actx) is None) == (1 in win["days"] and win["start"] <= "19:00" < win["end"])
+    narrow_forms_window(actx)
     with pytest.raises(AssistError, match="outside send window"):
         Manager(actx).open(fid)
     actx.now = lambda: TUESDAY_10AM
@@ -405,7 +432,8 @@ def test_telegram_command_and_prompt(actx, monkeypatch):
     actx.now = lambda: datetime(2026, 12, 15, 15, 0, tzinfo=UK)
     assert atg.maybe_prompt(actx, n) and not atg.maybe_prompt(actx, n)      # at most twice a day
     actx.now = lambda: datetime(2026, 12, 16, 18, 0, tzinfo=UK)
-    assert not atg.maybe_prompt(actx, n)                                   # outside the send window
+    narrow_forms_window(actx)
+    assert not atg.maybe_prompt(actx, n)                                   # outside the forms window
     assert sum(1 for c in n.client.calls if c[0] == "sendMessage") == 2
 
 
@@ -929,7 +957,10 @@ def test_edge_extension_limits_window_and_dry_run(actx):
     assert ext.next_jobs(actx, core.check_device_key(actx, core.new_device_key(actx)), 3)["note"].startswith("Today")
     core.set_max(actx, 100)
     actx.now = lambda: datetime(2026, 12, 15, 19, 0, tzinfo=UK)
+    base = actx.limits
+    narrow_forms_window(actx)
     assert ext.next_jobs(actx, dev, 3) == {"jobs": [], "note": "Not now: outside send window."}
+    actx.limits = base
     actx.now = lambda: TUESDAY_10AM
     actx.settings.dry_run = True
     assert all(j["dry_run"] for j in ext.next_jobs(actx, dev, 3)["jobs"])
