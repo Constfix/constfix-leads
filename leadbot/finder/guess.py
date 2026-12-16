@@ -17,7 +17,6 @@ import json
 import re
 import threading
 import time
-import urllib.robotparser
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from urllib.parse import urlparse
@@ -243,7 +242,8 @@ def _robots_ok(client: httpx.Client, base: str, ua: str, timeout: float) -> bool
     r = _get(client, base + "/robots.txt", timeout)
     if r is None or r.status_code != 200 or "<html" in r.text[:500].lower():
         return True                 # no robots.txt (or an HTML error page) = allowed
-    rp = urllib.robotparser.RobotFileParser()
+    from ..robots import Robots                  # ENH2: '*' / '$' rules honoured (Python 3.12's parser ignores them)
+    rp = Robots()
     rp.parse(r.text.splitlines())
     return rp.can_fetch(ua, base + "/")
 
