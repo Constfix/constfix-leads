@@ -180,9 +180,47 @@ def property_name(legal: str | None) -> bool:
     return guess.relevance(legal)[0] >= 3
 
 
-def is_property(rec: dict) -> bool:
-    """A company ratepayer the finder looks up: its legal or trading name is a property business's."""
-    return property_name(rec.get("name")) or property_name(rec.get("trading"))
+# Lead 16 Dec (task 3): measured before shipping - names the rule above leaves out that may still be property firms.
+#   'property'          'X Property Ltd' / 'X Property Group Ltd' (singular 'property', a plain name otherwise)
+#   'properties_mgmt'   'X Properties' + a management word ('X Properties Management Ltd')
+# Never: holding / investment / development / finance vehicles, numbered SPVs, other trades. OFF unless listed in limits
+# finder.rates.loose_names (the probe's --names shows how many each adds and sample names first).
+LOOSE_PROPERTY = re.compile(r"(?i)\bproperty\b")
+LOOSE_PROPERTIES = re.compile(r"(?i)\bproperties\b")
+LOOSE_MGMT = re.compile(r"(?i)\b(?:management|managing|manage|managed|lettings?|block)\b")
+LOOSE_NOT = re.compile(r"(?i)\b(?:holdings?|investments?|investors?|nominees?|developments?|developers?|capital|"
+                       r"finance|financial|ventures?|trading|spv|assets?|portfolio|fund|trust|no\.? ?\d+|\d+)\b")
+LOOSE_KINDS = ("property", "properties_mgmt")
+
+
+def loose_kind(name: str | None) -> str | None:
+    """'property' / 'properties_mgmt' for a name the strict rule leaves out but a looser one would take, else None."""
+    n = " ".join(str(name or "").split())
+    if not n or property_name(n) or LOOSE_NOT.search(n) or guess.HARD_TRADE.search(guess.LEGAL.sub(" ", n)):
+        return None
+    if guess.SPV_ALWAYS.search(guess.LEGAL.sub(" ", n)) and not LOOSE_MGMT.search(n):
+        return None
+    if LOOSE_PROPERTIES.search(n):
+        return "properties_mgmt" if LOOSE_MGMT.search(n) else None
+    if LOOSE_PROPERTY.search(n) and guess.relevance(n)[0] > 0:
+        return "property"
+    return None
+
+
+def is_property(rec: dict, loose=()) -> bool:
+    """A company ratepayer the finder looks up: its legal or trading name is a property business's (plus the loose
+    kinds a person switched on in limits finder.rates.loose_names)."""
+    if property_name(rec.get("name")) or property_name(rec.get("trading")):
+        return True
+    return bool(loose) and any(loose_kind(n) in loose for n in (rec.get("name"), rec.get("trading")) if n)
+
+
+def loose_names(ctx) -> tuple:
+    try:
+        v = ctx.limits.get("finder", "rates", "loose_names", default=()) or ()
+    except Exception:                                    # noqa: BLE001
+        v = ()
+    return tuple(x for x in v if x in LOOSE_KINDS) if isinstance(v, (list, tuple)) else ()
 
 
 def sheets_of(rows) -> list[list]:
@@ -353,11 +391,12 @@ def load_rows(ctx, council: str, rows, today: date | None = None) -> dict:
     (is_property) and that pay rates on a property in our area (or the list gives no postcode). Counts back."""
     ensure_table(ctx)
     comps, st = ratepayers_in(rows)
+    loose = loose_names(ctx)
     stamp = (today or ctx.now().date()).isoformat()
     kept = new = 0
     with ctx.db.transaction():
         for c in comps:
-            if not is_property(c) or (c["postcodes"] and not c["in_area"]):
+            if not is_property(c, loose) or (c["postcodes"] and not c["in_area"]):
                 continue
             key = " ".join(name_tokens(c["name"]))
             if not key:
@@ -757,8 +796,9 @@ def _known_names(db) -> set[str] | None:
 
 
 class _Probe:
-    def __init__(self, out, fetcher, db, files: int, budget_s: float, clock):
+    def __init__(self, out, fetcher, db, files: int, budget_s: float, clock, names: bool = False):
         self.out, self.f, self.files_left = out, fetcher, max(0, files)
+        self.names = names
         self.clock = clock or time.monotonic
         self.t0, self.budget_s = self.clock(), budget_s
         self.known = _known_names(db)
@@ -841,6 +881,22 @@ class _Probe:
         for c in picks:
             label = c["name"] + (f" (t/a {c['trading']})" if c.get("trading") else "")
             self.out(f"        e.g. {label[:80]:80} {(c['postcodes'] or ['-'])[0]}")
+        if self.names:
+            self.name_rules(comps)
+
+    def name_rules(self, comps: list[dict]) -> None:
+        """--names: how many more company names each looser rule would take (in our area), with samples - company
+        names only - so a person can judge whether they are property firms before switching a rule on."""
+        inside = [c for c in comps if c["in_area"]]
+        now = sum(1 for c in inside if is_property(c))
+        self.out(f"      NAME RULES (in our area): now {now}")
+        for kind in LOOSE_KINDS:
+            extra = [c for c in inside if not is_property(c) and any(loose_kind(n) == kind for n in
+                                                                      (c["name"], c.get("trading")) if n)]
+            known = sum(1 for c in extra if self.known is not None and (Store.norm_name(c["name"]) or "") in self.known)
+            self.out(f"        + {kind}: {len(extra)} more (already known {known})")
+            for c in extra[:25]:
+                self.out(f"            {c['name'][:70]}" + (f" (t/a {c['trading'][:40]})" if c.get("trading") else ""))
 
     @staticmethod
     def _links_on(html: str, base: str) -> list[tuple[str, str]]:
@@ -967,14 +1023,14 @@ class _Probe:
 
 
 def probe(out=print, fetcher=None, db=None, files: int = 8, part: int | None = None, council: str | None = None,
-          budget_s: float = 540.0, clock=None, councils: dict | None = None) -> int:
+          budget_s: float = 540.0, clock=None, councils: dict | None = None, names: bool = False) -> int:
     if fetcher is None:
         from ..http import PoliteFetcher
         fetcher = PoliteFetcher(Path(tempfile.mkdtemp(prefix="rates_")))
     out("Council business-rates (NNDR) lists: read-only probe, nothing stored (company ratepayers only are counted; "
         "company names only are shown)")
     out("Never used: " + ", ".join(sorted(NEVER.values())) + " ('not for marketing' on their registers) - not read")
-    p = _Probe(out, fetcher, db, files, budget_s, clock)
+    p = _Probe(out, fetcher, db, files, budget_s, clock, names)
     try:
         if not council and part in (None, 1):
             p.catalogue(area_names(db))
@@ -1002,12 +1058,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--files", type=int, default=8, help="CSV / XLSX files to look inside (max 12)")
     ap.add_argument("--part", type=int, choices=(1, 2, 3), help="a third of the boroughs (each ~10 minutes)")
     ap.add_argument("--council", help="one borough by name, e.g. waltham_forest")
+    ap.add_argument("--names", action="store_true", help="also: what looser name rules would add (sample names)")
     a = ap.parse_args(argv)
     from ..audit import RODB
     from ..config import load_settings
     db = RODB(load_settings().db_path)
     if a.probe:
-        return probe(db=db, files=min(max(a.files, 0), 12), part=a.part, council=a.council)
+        return probe(db=db, files=min(max(a.files, 0), 12), part=a.part, council=a.council, names=a.names)
     print(report(db))
     return 0
 
