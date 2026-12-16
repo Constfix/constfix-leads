@@ -1,0 +1,100 @@
+== diag 20261216-bug2-q at 2026-12-16T04:27:05Z (server time UTC) ==
+
+$ sql: SELECT f.id, j.value FROM firms f, json_each(json_extract(f.form_notes,'$.fields')) j WHERE f.id IN (1915, 1723, 2003, 1223, 2688, 3386, 3515)
+id	value
+1223	{"label":"Your name *","type":"text","role":"name","required":true}
+1223	{"label":"Email address *","type":"email","role":"email","required":true}
+1223	{"label":"Phone number","type":"tel","role":"phone","required":false}
+1223	{"label":"Property postcode *","type":"text","role":"postcode","required":true}
+1223	{"label":"What do you need? *","type":"select-one","role":"subject","required":true}
+1223	{"label":"Property type","type":"select-one","role":"unknown","required":false}
+1223	{"label":"Message *","type":"textarea","role":"message","required":true}
+1223	{"label":"I agree to Dream Support Solutions Ltd using these details to respond to my enqu","type":"checkbox","role":"privacy","required":true}
+1723	{"label":"Full name *","type":"text","role":"name","required":true}
+1723	{"label":"Email address *","type":"email","role":"email","required":true}
+1723	{"label":"Phone number (optional)","type":"tel","role":"phone","required":false}
+1723	{"label":"Property location (optional) Select an area Manchester Liverpool Leeds Bath Else","type":"select-one","role":"address","required":false}
+1723	{"label":"How can we help? *","type":"textarea","role":"message","required":true}
+1723	{"label":"I agree to Avenor Stays contacting me about this enquiry and storing my details ","type":"checkbox","role":"privacy","required":true}
+1723	{"label":"I\u2019m getting in touch as a\u2026","type":"radio","role":"choice","required":true}
+1915	{"label":"Full name *","type":"text","role":"name","required":true}
+1915	{"label":"Email address *","type":"email","role":"email","required":true}
+1915	{"label":"Phone number","type":"tel","role":"phone","required":false}
+1915	{"label":"Subject *","type":"select-one","role":"subject","required":true}
+1915	{"label":"Message *","type":"textarea","role":"message","required":true}
+2003	{"label":"Full name *","type":"text","role":"name","required":true}
+2003	{"label":"Phone *","type":"tel","role":"phone","required":true}
+2003	{"label":"Email","type":"email","role":"email","required":false}
+2003	{"label":"Postcode *","type":"text","role":"postcode","required":true}
+2003	{"label":"Service needed *","type":"select-one","role":"unknown","required":true}
+2003	{"label":"Describe the problem *","type":"textarea","role":"message","required":true}
+2003	{"label":"Preferred contact","type":"select-one","role":"contact_method","required":false}
+2003	{"label":"I agree to be contacted about my enquiry *","type":"checkbox","role":"privacy","required":true}
+2003	{"label":"Is it urgent?","type":"radio","role":"choice","required":false}
+2688	{"label":"Your name:","type":"text","role":"name","required":true}
+2688	{"label":"Email:","type":"email","role":"email","required":true}
+2688	{"label":"Message:","type":"textarea","role":"message","required":true}
+3386	{"label":"Your name","type":"text","role":"name","required":true}
+3386	{"label":"Email","type":"email","role":"email","required":true}
+3386	{"label":"I am interested in Renting a property Letting my property Buying a home Selling ","type":"select-one","role":"who","required":false}
+3386	{"label":"Message","type":"textarea","role":"message","required":true}
+3515	{"label":"Name *","type":"text","role":"name","required":true}
+3515	{"label":"Email *","type":"email","role":"email","required":true}
+3515	{"label":"Phone","type":"tel","role":"phone","required":false}
+3515	{"label":"Message *","type":"textarea","role":"message","required":true}
+(40 row(s))
+
+$ sql: SELECT id, json_extract(form_notes,'$.auto_answers') AS auto, json_extract(form_notes,'$.captcha_signals') AS cap, json_extract(form_notes,'$.widget') AS widget FROM firms WHERE id IN (1915, 1723, 2003, 1223, 2688, 3386, 3515, 3383)
+id	auto	cap	widget
+1223	[{"label":"Property postcode *","as":"our postcode"},{"label":"Property type","as":"best 'who are you' option"},{"label":"I agree to Dream Support Solutions Ltd u","as":"ticked (privacy box)"}]	[]	None
+1723	[{"label":"Property location (optional) Select an a","as":"first neutral option"},{"label":"I agree to Avenor Stays contacting me ab","as":"ticked (privacy box)"}]	[]	None
+1915	[]	[]	None
+2003	[{"label":"Postcode *","as":"our postcode"},{"label":"I agree to be contacted about my enquiry","as":"ticked (privacy box)"}]	[]	None
+2688	[]	[]	None
+3383	[{"label":"Postcode *","as":"our postcode"},{"label":"First Time Buyer Cash Buyer Company Brid","as":"next working day"}]	[]	None
+3386	[]	[]	None
+3515	[]	[]	0
+(8 row(s))
+
+$ sql: SELECT id, firm_id, substr(ts,1,16) AS at, type, substr(data,1,380) AS d1 FROM events WHERE firm_id IN (2688, 3386, 3515) AND type LIKE 'form%' ORDER BY id DESC LIMIT 15
+id	firm_id	at	type	d1
+15090	3515	2026-12-16 04:06	form_failed	{"message_id": 695, "url": "https://www.yieldbase.co.uk/contact", "detail": "their site had an error (HTTP 500), so we can't tell whether it arrived \u2013 one more try in 6 hours", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/3515-yieldbase.co.uk-filled-proof.jpg", "after_s
+15089	3515	2026-12-16 04:06	form_field_blockers	{"fields": ["server_error"]}
+15088	3515	2026-12-16 04:06	form_retry_scheduled	{"in_minutes": 360, "why": "their site had an error (HTTP 500)"}
+15087	3515	2026-12-16 04:06	form_message_shortened	{"from_chars": 720, "to_chars": 738}
+13339	3386	2026-12-16 00:53	form_failed	{"message_id": 573, "url": "https://www.grandpropertiesuk.co.uk/", "detail": "their site had an error (HTTP 500), so we can't tell whether it arrived \u2013 one more try in 6 hours", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/3386-grandpropertiesuk.co.uk-filled-proof.jpg",
+13338	3386	2026-12-16 00:53	form_field_blockers	{"fields": ["server_error"]}
+13337	3386	2026-12-16 00:53	form_retry_scheduled	{"in_minutes": 360, "why": "their site had an error (HTTP 500)"}
+13336	3386	2026-12-16 00:53	form_message_shortened	{"from_chars": 645, "to_chars": 673}
+13330	2688	2026-12-16 00:52	form_failed	{"message_id": 572, "url": "https://countyestatepubs.co.uk/contact.html", "detail": "their site had an error (HTTP 500), so we can't tell whether it arrived \u2013 one more try in 6 hours", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/2688-countyestatepubs.co.uk-filled-proof
+13329	2688	2026-12-16 00:52	form_field_blockers	{"fields": ["server_error"]}
+13328	2688	2026-12-16 00:52	form_retry_scheduled	{"in_minutes": 360, "why": "their site had an error (HTTP 500)"}
+13327	2688	2026-12-16 00:52	form_message_shortened	{"from_chars": 720, "to_chars": 738}
+11990	2688	2026-12-15 23:58	form_requeued_fixed	{"action": "retry", "why": "no result / validation", "from_channel": "form"}
+7355	2688	2026-12-15 19:59	form_failed	{"message_id": 207, "url": "https://countyestatepubs.co.uk/contact.html", "detail": "error or validation message: 'Server Error 500 - Internal server error. There is a problem w'", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-15/2688-countyestatepubs.co.uk-filled-proof.jpg", "a
+7354	2688	2026-12-15 19:59	form_retry_later	{"reason": "form failed: error or validation message: 'Server Error 500 - Internal server error. There is a problem w'"}
+(15 row(s))
+
+$ sql: SELECT id, firm_id, type, substr(data,380,380) AS d2, substr(data,760,380) AS d3, substr(data,1140,380) AS d4 FROM events WHERE firm_id IN (1915, 2003, 1723, 1223) AND type='form_failed' AND ts >= '2026-12-16'
+id	firm_id	type	d2	d3	d4
+12467	1223	form_failed	 "kind": "first", "proof": "failed", "net": "", "fixes": ["pressed Send again via the form's own submit (nothing had left the browser)", "nothing had left the browser: typed our details key by key: name, email, phone, postcode, message"], "send_button": {"found": true, "text": "Send enquiry", "insid	stcode *", "as": "our postcode"}, {"label": "Property type", "as": "best 'who are you' option"}, {"label": "I agree to Dream Support Solutions Ltd using these details t", "as": "ticked (privacy box)"}], "dwell": 1.0, "tokens": [], "tokens_empty": [], "secs": 74.0}	
+13412	1723	form_failed	"failed", "net": "the page took the form (HTTP 303 \u2192 /contact)", "fixes": [], "send_button": {"found": true, "text": "Send enquiry \u2197", "inside": true, "count": 1, "aspnet": false}, "auto_answered": [{"label": "Property location (optional) Select an a", "as": "first neutral option"}, {"labe	d (privacy box)"}], "dwell": 0.9, "tokens": [], "tokens_empty": [], "secs": 5.9}	
+14151	1915	form_failed	"failed", "net": "the site said no: 'user.email is required'", "fixes": [], "send_button": {"found": true, "text": "Send message", "inside": true, "count": 1, "aspnet": false}, "auto_answered": [], "dwell": 2.1, "tokens": [], "tokens_empty": [], "secs": 12.9}		
+13832	2003	form_failed	26-12-16/2003-krisleakdetection.co.uk-after-proof.jpg", "kind": "first", "proof": "failed", "net": "", "fixes": [], "send_button": {"found": true, "text": "Send enquiry", "inside": true, "count": 1, "aspnet": false}, "auto_answered": [{"label": "Postcode *", "as": "our postcode"}, {"label": "I agree	.9, "tokens": [], "tokens_empty": [], "secs": 51.6}	
+(4 row(s))
+
+$ sql: SELECT id, firm_id, type, substr(data,1520,380) AS d5, substr(data,1900,380) AS d6, substr(data,2280,380) AS d7 FROM events WHERE firm_id IN (1915, 2003, 1723, 1223) AND type='form_failed' AND ts >= '2026-12-16'
+id	firm_id	type	d5	d6	d7
+12467	1223	form_failed			
+13412	1723	form_failed			
+14151	1915	form_failed			
+13832	2003	form_failed			
+(4 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE '%retry%' AND (value LIKE '%2688%' OR value LIKE '%3386%' OR value LIKE '%3515%' OR key LIKE '%2688%' OR key LIKE '%3386%' OR key LIKE '%3515%') LIMIT 10
+key	value
+form_retry:2688	1
+form_retry_at:2688	2026-12-16 06:52:57
+form_retry_at:3386	2026-12-16 06:53:35
+form_retry_at:3515	2026-12-16 10:06:22
+(4 row(s))

@@ -1,0 +1,442 @@
+== diag 20261216-enh2-j at 2026-12-16T04:27:05Z (server time UTC) ==
+
+$ version
+release-20261216-0815 d6b54a90a795
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('prospects_ok','prospects_done') OR key LIKE 'mailbox_cap%' OR key LIKE 'sales_cold%' LIMIT 10
+key	value
+sales_cold_stopped	0
+prospects_ok	1
+(2 row(s))
+
+$ sql: WITH big AS (SELECT f.id, 1 grp FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='email' AND (COALESCE(f.big_blocks,0) >= 20 OR EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id AND p.portal IN ('fixflo','dwellant'))) AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND NOT EXISTS (SELECT 1 FROM messages y WHERE y.firm_id=f.id AND y.status IN ('sent','sending') AND substr(y.sent_at,1,10) > date('now','-14 days')) AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR (h.contacted_on > date('now','-14 days') AND h.source!='forms_used:worked_not_sent'))) AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo','autoack','newsletter'))), nw AS (SELECT f.id, 2 grp FROM firms f WHERE f.status='verified' AND f.channel='email' AND COALESCE(f.source,'')!='seed_prospects' AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain) AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.status IN ('sent','sending')) AND f.id NOT IN (SELECT id FROM big)), q AS (SELECT * FROM big UNION ALL SELECT * FROM nw) SELECT q.grp, f.id, substr(f.name,1,32) name, f.domain, f.segment seg, substr(f.firm_type,1,28) ftype, ROUND(f.score,3) score, ROUND(f.potential,2) pot, COALESCE(f.big_blocks,0) bb, (SELECT group_concat(DISTINCT p.portal) FROM firm_portals p WHERE p.firm_id=f.id) portal, f.company_no cno, substr(f.postcode,1,4) pc, (SELECT c.email||'|'||c.is_generic||'|'||COALESCE(c.first_name,'')||'|'||substr(c.created_at,6,5) FROM contacts c WHERE c.firm_id=f.id AND c.dead=0 AND c.mx_ok=1 AND c.published_on_own_site=1 AND c.email NOT GLOB '[0-9]*' AND NOT EXISTS (SELECT 1 FROM suppression s WHERE s.kind='email' AND s.value=lower(c.email)) ORDER BY (c.first_name IS NULL), c.is_generic, c.id LIMIT 1) best, substr(f.phones,1,30) ph, substr(f.source,1,12) src, substr(f.potential_why,1,60) why FROM q JOIN firms f ON f.id=q.id ORDER BY q.grp, CASE WHEN q.grp=1 THEN -COALESCE(f.big_blocks,0) ELSE 0 END, f.score DESC, f.id LIMIT 560
+grp	id	name	domain	seg	ftype	score	pot	bb	portal	cno	pc	best	ph	src	why
+1	3397	ENGEL JACOBS LIMITED	engeljacobs.co.uk	core	RMC/RTM managing agent	1.793	0.92	6	dwellant	12539750	W1W 	richard@engeljacobs.co.uk|0|Richard|12-16	["442035977444"]	ch_bulk	uses Dwellant for repairs · 6 residents' block companies reg
+1	962	Castles Estate Agents	castles.london	core	letting agent that manages p	0.9	0.7	0	fixflo	02004578	N9 8	tottenham@castles.london|0|Tottenham|12-15	None	forms_used	uses Fixflo for repairs · 7 offices/branches
+1	990	Griffin Group (block management 	griffingroup.co.uk	core	block manager	0.9	0.65	0	fixflo	10660879	RM17	gft@griffingroup.co.uk|0||12-15	None	forms_used	uses Fixflo for repairs
+1	1163	PMMS Ltd	pmms.org.uk	core	block manager	0.9	0.9	0	fixflo	07430477	CR3 	newbusiness@pmms.org.uk|0||12-15	["442081524497", "442086560568	forms_used	uses Fixflo for repairs · manages ~3,000 homes/units
+1	1714	CHARM LIVING (OPCO) LIMITED	charmliving.co.uk	core	property management firm	0.818	0.9	0	fixflo	16740402	WC2H	hello@charmliving.co.uk|1||12-15	["442038787983"]	ch_bulk	uses Fixflo for repairs · manages ~3 blocks/developments
+1	1560	CROWN HOME BUYING AND LETTING LT	chbl.uk	core	letting agent that manages p	0.8	0.65	0	fixflo	13848710	E1W 	info@chbl.uk|1||12-15	["442039498888", "442039498889	ch_bulk	uses Fixflo for repairs
+1	1440	Glide Property Management	glidepm.co.uk	core	property management firm	0.776	0.9	0	fixflo	07551391	GU17	hello@glidepm.co.uk|1||12-15	["441202555560", "441613932891	directory:tp	uses Fixflo for repairs · manages ~200 blocks/developments
+1	998	Heritage Management	heritage-management.co.uk	core	property management firm	0.743	0.72	0	dwellant	05170020	KT20	info@heritage-management.co.uk|1||12-15	None	forms_used	uses Dwellant for repairs · 2 residents' block companies reg
+1	3109	KEATING ESTATES LIMITED	keatingestates.com	core	property management firm	0.7	0.74	0	fixflo	04304903	HA1 	clapham@keatingestates.com|0|Clapham|12-15	["442077202113", "442080793161	ico	uses Fixflo for repairs · active: filed at Companies House (
+1	1015	Knights Lettings	knights-lettings.co.uk	core	letting agent that manages p	0.64	0.62	0	fixflo	07390908	HP4 	info@knights-lettings.co.uk|1||12-15	["441442216216"]	forms_used	uses Fixflo for repairs
+1	1841	CARINGTON ESTATES LIMITED	carington.co.uk	core	letting agent that manages p	0.64	0.65	0	fixflo	05377568	HP27	enquiries@carington.co.uk|1||12-15	["441844273508"]	ch_bulk	uses Fixflo for repairs · 4 offices/branches
+1	1064	Regions Estates	regionsestates.com	core	letting agent that manages p	0.6	0.65	0	fixflo	09425127	UB10	info@regionsestates.com|1||12-15	None	forms_used	uses Fixflo for repairs
+1	1127	Gravity Estates	gravity-estates.com	core	letting agent that manages p	0.6	0.65	0	fixflo	09144404	NW11	email@gravity-estates.com|1||12-15	["442083570810"]	forms_used	uses Fixflo for repairs
+1	1191	Verita Property Group	veritapropertygroup.com	core	block manager	0.6	0.65	0	dwellant	12212262	WC2R	info@veritapropertygroup.com|1||12-15	["443330470085"]	forms_used	uses Dwellant for repairs
+1	1967	KINGS ACCOMMODATION LIMITED	kingsaccommodation.co.uk	core	letting agent that manages p	0.6	0.65	0	fixflo	06419529	SW2 	info@kingsaccommodation.co.uk|1||12-15	["442070959386"]	companies_ho	uses Fixflo for repairs
+1	1278	MAXWELLS ESTATES LIMITED	maxwellsestates.com	core	letting agent that manages p	0.48	0.65	0	fixflo	06619890	N1 4	info@maxwellsestates.com|1||12-15	["442072266888"]	companies_ho	uses Fixflo for repairs
+1	1363	Premier Block Management Ltd	pbm-property.com	core	property management firm	0.336	0.62	0	fixflo	04629805	WD6 	newbusiness@pbm-property.com|0||12-15	["442082361270"]	directory:tp	uses Fixflo for repairs
+1	3382	Nicholas Estate Agents And NEA L	nicholas1882.co.uk	core	letting agent that manages p	0.0	0.68	0	fixflo	08904434	RG4 	mp@nicholas1882.co.uk|0||12-16	["441189484040"]	directory:tp	uses Fixflo for repairs · active: filed at Companies House (
+2	2498	LANDMARK CONCEPTS LIMITED	landmark-concepts.co.uk	core	property / block management 	1.279	0.56	0	None	06695496	SW13	greg@landmark-concepts.co.uk|0|Greg|12-16	["442088762105", "447946355577	ch_bulk	active: filed at Companies House (Sep 2026)
+2	1304	PINEFLAT LTD	pineflat.co.uk	core	property management firm	1.258	0.74	0	None	03949557	EC1V	mail@pineflat.co.uk|1||12-15	None	ch_bulk	13 residents' block companies registered care of it · repair
+2	1316	BRITISH LAND PROPERTY MANAGEMENT	britishland.com	core	property / block management 	1.222	0.62	0	None	02893197	NW1 	investor.relations@britishland.com|0|Investor|12-16	["442037271000", "442074864466	ch_bulk	active: filed at Companies House (Jan 2026) · full accounts 
+2	2424	BRIAN PAUL LIMITED	brianpaul.co.uk	core	managing agent (block compan	1.217	0.72	0	None	03536450	EN2 	info@brianpaul.co.uk|1||12-15	["442083664200"]	ch_bulk	10 residents' block companies registered care of it · active
+2	2569	IDM Property Management LLP	idmpm.com	core	property management firm	1.2	0.66	0	None	OC314011	N1 5	mail@idmpm.com|1||12-15	["442077390731", "442077391650	directory:tp	9 residents' block companies registered care of it
+2	1716	ASHBOURNE PROJECTS LTD	ashbourneprojects.com	core	property / block management 	1.137	0.57	0	None	16810743	WC2H	info@ashbourneprojects.com|1||12-16	None	ch_bulk	active: new company (formed Oct 2025)
+2	1353	PPR ESTATES LIMITED	pprestates.com	core	property / block management 	1.12	0.58	0	None	06796760	W1G 	info@pprestates.com|1||12-16	["442071485252"]	ch_bulk	active: filed at Companies House (Apr 2026)
+2	1492	NISAN ESTATES LTD	nisanestates.co.uk	core	property / block management 	1.12	0.56	0	None	10259506	N16 	info@nisanestates.co.uk|1||12-16	["443302237916"]	ch_bulk	active: filed at Companies House (Apr 2026)
+2	2205	FRAME PROPERTY LIMITED	frameproperty.com	core	property / block management 	1.12	0.58	0	None	08335881	SE15	info@frameproperty.com|1||12-16	["442072322296"]	companies_ho	active: filed at Companies House (May 2026)
+2	2220	MATCHESPROPERTY LTD	matchesproperty.com	core	property / block management 	1.12	0.58	0	None	12852534	KT2 	info@matchesproperty.com|1||12-16	["442085089660", "447471111000	companies_ho	active: filed at Companies House (May 2026)
+2	2288	CORDROSE MANAGEMENT LIMITED	cordrose.co.uk	core	property / block management 	1.12	0.56	0	None	05314335	SW12	enquiries@cordrose.co.uk|1||12-16	["442036330105"]	companies_ho	active: filed at Companies House (Jan 2026)
+2	2517	WEST UNIVERSE LTD	westuniverse.co.uk	core	property / block management 	1.12	0.56	0	None	14888451	SW6 	info@westuniverse.co.uk|1||12-16	None	ch_bulk	active: filed at Companies House (May 2026)
+2	2463	ASHLEY KING LIMITED	ashleyking.co.uk	core	managing agent (block compan	1.115	0.63	0	None	04934997	HA8 	rpatel@ashleyking.co.uk|0||12-15	["442089669296", "442089669396	ch_bulk	2 residents' block companies registered care of it · active:
+2	1432	RBW ESTATES LIMITED	rbwestates.co.uk	core	property / block management 	1.087	0.58	0	None	09299334	SW1Y	info@rbwestates.co.uk|1||12-16	["442077887888"]	ch_bulk	active: filed at Companies House (Nov 2026)
+2	3491	Canonbury Management	canonburymanagement.co.uk	core	block manager	1.087	0.58	0	None	04885448	W1B 	mail@canonbury.management|1||12-16	["442071188400"]	directory:tp	active: filed at Companies House (Sep 2026)
+2	1342	JAMIESON STONE LLP	jamiesonstone.com	core	managing agent (block compan	1.036	0.61	0	None	OC374552	W1W 	michaelstone@jamiesonstone.com|0||12-15	["442075801810", "442075801966	ch_bulk	active: filed at Companies House (Apr 2026)
+2	1832	FRASER CRE LIMITED	fraserrealestate.co.uk	core	property management firm	1.036	0.56	0	None	02842090	EC1M	tim.malthouse@fraserrealestate.co.uk|0|Tim|12-15	["442074407500", "442074407509	companies_ho	
+2	2466	GROUND CONTROL LIMITED	ground-control.co.uk	core	managing agent (block compan	1.0	0.62	1	None	01795094	CM12	info@ground-control.co.uk|1||12-16	["441277650697"]	ch_bulk	active: filed at Companies House (May 2026) · full accounts 
+2	2470	Keeleys Lettings Ltd	keeleysessex.co.uk	core	letting agent that manages p	0.971	0.59	0	None	07520225	CM9 	robert@keeleysessex.co.uk|0|Robert|12-15	["441621842444"]	directory:tp	4 residents' block companies registered care of it
+2	1279	ASTBERRYS PROPERTY SERVICES LIMI	astberrys.co.uk	core	property management firm	0.921	0.56	0	None	06615689	SW5 	business@astberrys.co.uk|1||12-15	["442073700123"]	companies_ho	
+2	1429	BROMPTON BLOCK MANAGEMENT	bromptonblockmanagement.co.uk	core	block manager	0.921	0.62	0	None	09865269	N4 3	hello@bromptonblockmanagement.co.uk|1||12-15	["442045424439"]	ch_bulk	repair reporting / approved contractors on its site
+2	3140	The Personal Agent Lettings & Ma	thepersonalagent.co.uk	core	letting agent that manages p	0.913	0.62	0	None	08649038	KT19	epsom@thepersonalagent.co.uk|0|Epsom|12-16	["441372726666", "441372745850	directory:tp	active: filed at Companies House (Aug 2026) · 5 offices/bran
+2	1355	BRENTVIEW ESTATES LIMITED	brentviewestates.co.uk	core	letting agent that manages p	0.9	0.53	0	None	07009811	N17 	victoria@brentviewestates.co.uk|0||12-15	["442088827213"]	ch_bulk	
+2	1421	QUICK LETTINGS LTD	quick-lettings.co.uk	core	letting agent that manages p	0.9	0.53	0	None	08558645	N1 5	ozzy@quick-lettings.co.uk|0||12-15	["447789382099"]	ch_bulk	
+2	1615	HUDSON & BROWN RESIDENTIAL LTD	hudsonbrownresidential.com	core	letting agent that manages p	0.9	0.53	0	None	16045920	SW17	branch@hudsonbrownresidential.com|0||12-15	["442036337945"]	ch_bulk	
+2	1652	Fairview Lets Ltd	fairviewlets.com	core	letting agent with a managem	0.9	0.53	0	None	04259384	IG3 	cs@fairviewlets.com|0||12-15	["442084918989"]	directory:tp	
+2	1656	NESTCARER PROPERTY LIMITED	nestcarer.com	core	letting agent that manages p	0.9	0.53	0	None	13668389	IG6 	rajeev@nestcarer.com|0||12-15	["447574166572"]	companies_ho	
+2	1758	ST PAUL'S COURT LIMITED	stpaulscourt.co.uk	core	resident-owned estate manage	0.9	0.53	0	None	01513010	W14 	estateoffice@stpaulscourt.co.uk|0||12-15	["442036579840", "442087410125	companies_ho	
+2	1846	CARLEAN PROPERTY MANAGEMENT LIMI	carlean.co.uk	core	property management firm	0.9	0.53	0	None	06874681	BR7 	sue@carlean.co.uk|0|Sue|12-15	None	ch_bulk	
+2	1886	GASCOYNE ESTATES LIMITED	gascoynelondon.co.uk	core	property management firm	0.9	0.53	0	None	04513499	WC2H	a.wiles@gascoynelondon.co.uk|0||12-15	["442076322500", "442076322501	companies_ho	
+2	1925	LETTING GUYS LTD	lettingguys.co.uk	core	letting agent that manages p	0.9	0.53	0	None	08755641	HA2 	imfo@lettingguys.co.uk|0||12-15	["442036892496", "447877222679	ch_bulk	
+2	1966	NORTHAM CLOVER LIMITED	northamclover.com	core	letting agent that manages p	0.9	0.53	0	None	06303148	W1S 	pn@northamclover.com|0||12-15	["442076295000"]	companies_ho	
+2	1972	OREGA (MANAGEMENT) LIMITED	orega.com	core	property / block management 	0.9	0.62	0	None	04913409	EC3V	ben.hutchen@orega.com|0|Ben|12-15	["442036386660", "447795842497	companies_ho	active: filed at Companies House (Jan 2026) · full accounts 
+2	1974	RAG SUPPORT LTD.	ragsupport.co.uk	core	property management firm	0.9	0.53	0	None	04786462	N4 3	rag@ragsupport.co.uk|0||12-15	["442074854844"]	companies_ho	
+2	2061	Fortis Lettings	fortisblock.co.uk	core	block manager	0.9	0.53	0	None	14847606	W1W 	john@fortisblock.co.uk|0|John|12-15	["442070749797"]	directory:tp	
+2	2091	REAL ESTATE CONSULTANCY LIMITED	realestateconsultancy.co.uk	core	property management firm	0.9	0.53	0	None	05792870	NW3 	sfindlay@realestateconsultancy.co.uk|0||12-15	["447970131656"]	companies_ho	
+2	2147	OPENLETT LIMITED	openlett.com	core	property / block management 	0.9	0.57	0	None	17150054	SW11	security@openlett.com|0||12-15	None	ch_bulk	active: new company (formed Apr 2026)
+2	2165	EDEMORA LTD	edemora.co.uk	core	property / block management 	0.9	0.57	0	None	16917172	EC2M	dubai@edemora.co.uk|0|Dubai|12-15	None	ch_bulk	active: new company (formed Dec 2025)
+2	2207	TALBIE'S LTD	talbies.co.uk	core	property management firm	0.9	0.53	0	None	07925936	N20 	justask@talbies.co.uk|0||12-15	["442033972474"]	companies_ho	
+2	2217	FLETCHER KING SERVICES LIMITED	fletcherking.co.uk	core	property management firm	0.9	0.53	0	None	01140727	W1F 	pa@fletcherking.co.uk|0||12-15	["442045266858", "442074580613	companies_ho	
+2	2317	ROUSE PROPERTY SERVICES LIMITED	rousepropertyservices.co.uk	core	property management firm	0.9	0.53	0	None	06767019	HA1 	harry@rousepropertyservices.co.uk|0|Harry|12-15	["442032921848", "442079807806	ch_bulk	
+2	2322	JONAS PARTNERS LIMITED	jonaspartners.co.uk	core	property / block management 	0.9	0.56	0	None	08649183	KT19	atlas@jonaspartners.co.uk|0||12-15	None	ch_bulk	active: filed at Companies House (Jan 2026)
+2	2354	NEXUMREAL LTD	nexumreal.com	core	property / block management 	0.9	0.57	0	None	15423689	NW2 	jonathan.baines@nexumreal.com|0|Jonathan|12-15	["447768475967", "447808764747	ch_bulk	active: filed at Companies House (Jan 2026)
+2	2371	ARDENT RE LIMITED	ardentre.co.uk	core	property management firm	0.9	0.53	0	None	16160393	NW3 	josh@ardentre.co.uk|0|Josh|12-15	["442071234251", "447514469006	ch_bulk	
+2	2563	VELMONT LETTINGS LTD	velmontlettings.co.uk	core	letting agent that manages p	0.9	0.53	0	None	17339298	TW3 	ceo@velmontlettings.co.uk|0||12-15	["447732729430"]	ch_bulk	
+2	2595	CREATE REAL ESTATE SERVICES LIMI	createrealestate.co.uk	core	property management firm	0.9	0.53	0	None	11481176	W1T 	ricky@createrealestate.co.uk|0|Ricky|12-15	["447521516363", "447737487938	companies_ho	
+2	2631	Mrs Fix It Management Ltd	justusglobal.co.uk	core	letting agent that manages p	0.9	0.53	0	None	10650712	E1W 	ayse@justusglobal.co.uk|0|Ayse|12-15	["441442253193", "442077023666	directory:tp	
+2	2676	PROPVESTMENT LTD	propvestment.com	core	property / block management 	0.9	0.56	0	None	10067343	N14 	nirav@propvestment.com|0||12-15	None	ch_bulk	active: filed at Companies House (Nov 2026)
+2	2693	Winchester White Letting Agents 	winchester-white.co.uk	core	letting agent that manages p	0.9	0.53	0	None	07109394	W4 1	jakep@winchester-white.co.uk|0||12-15	["442030308410", "442030308720	directory:tp	
+2	2803	VAARON LIMITED	vaaron.com	core	property / block management 	0.9	0.56	0	None	12239074	BR1 	steph@vaaron.com|0||12-15	None	ch_bulk	active: filed at Companies House (Mar 2026)
+2	2887	MAYBURY ESTATES LTD	mayburyestates.co.uk	core	letting agent that manages p	0.9	0.53	0	None	14493884	IG11	waqas@mayburyestates.co.uk|0|Waqas|12-15	["442070180660"]	companies_ho	
+2	2961	REAL ESTATE ASSOCIATES LIMITED	realestateassociates.co.uk	core	letting agent that manages p	0.9	0.53	0	None	04550372	RG14	igd@realestateassociates.co.uk|0||12-15	["442079474160", "447802356656	ch_bulk	
+2	3039	DOMINION LIMITED	dominion.london	core	property management firm	0.9	0.53	0	None	04037970	EC2A	michael@dominion.london|0|Michael|12-15	["442077298228", "447798764076	companies_ho	
+2	3068	PINK HOUSE PROPERTY LTD	pinkhouseproperty.co.uk	core	letting agent that manages p	0.9	0.53	0	None	14737142	NW3 	ben.e@pinkhouseproperty.co.uk|0|Ben|12-15	["442035762559"]	companies_ho	
+2	3483	Robson Property Management	cbgarobson.com	core	property management firm	0.9	0.58	0	None	OC367330	W1G 	rturner@cbgapm.com|0||12-16	["441212363326", "441212626830	directory:tp	active: filed at Companies House (Aug 2026)
+2	1243	OCCUPLAY RENTALS LTD	occuplayrentals.co.uk	core	property / block management 	0.896	0.54	0	None	16439602	SL6 	info@occuplayrentals.co.uk|1||12-16	["447957228824"]	companies_ho	active: filed at Companies House (May 2026)
+2	1812	MAYES ESTATES LIMITED	mayes.co.uk	core	property / block management 	0.896	0.53	0	None	03312940	SL4 	sales@mayes.co.uk|1||12-16	["441753620237", "441753832430	ch_bulk	active: filed at Companies House (Jan 2026)
+2	3378	Mauger Residential Ltd	maugerresidential.co.uk	core	letting agent that manages p	0.873	0.57	0	None	16538165	TW20	lisa@maugerresidential.co.uk|0|Lisa|12-16	["441784697089", "447444736265	directory:tp	active: filed at Companies House (Jun 2026)
+2	3398	HJC Lettings Ltd	hjc.co.uk	core	letting agent that manages p	0.873	0.58	0	None	05272208	KT6 	surbiton@hjc.co.uk|0|Surbiton|12-16	["442083900404", "442083909290	directory:tp	active: filed at Companies House (Oct 2026)
+2	3451	Stones Residential	stonesresidential.co.uk	core	letting agent that manages p	0.873	0.6	0	None	08779895	NW3 	belsizepark@stonesresidential.co.uk|0||12-16	["442074830685", "442089540045	directory:tp	active: filed at Companies House (Aug 2026) · 2 offices/bran
+2	3498	Wood & Pilcher	woodandpilcher.co.uk	core	letting agent that manages p	0.873	0.58	0	None	07128427	W1K 	southborough@woodandpilcher.co.uk|0|Southborough|12-16	["441435862211", "441892511211	osm	active: filed at Companies House (Jan 2026)
+2	1302	CRAIG SHEEHAN LIMITED	craigsheehan.co.uk	core	property management firm	0.844	0.72	0	None	04589020	W4 5	info@craigsheehan.co.uk|1||12-15	["443452077400"]	ch_bulk	32 residents' block companies registered care of it
+2	2006	OVEN DISTRICT LTD	ovendistrict.co.uk	core	property / block management 	0.812	0.57	0	None	16387079	W4 1	hello@ovendistrict.co.uk|1||12-15	["44204204629", "442046297373"	ch_bulk	active: filed at Companies House (Mar 2026)
+2	2789	KARLIN ASSOCIATES LIMITED	karlinassociates.com	core	property / block management 	0.812	0.56	0	None	11038062	NW4 	info@karlinassociates.com|1||12-15	["447444143808"]	ch_bulk	active: filed at Companies House (May 2026)
+2	3100	DEX PROPERTY MANAGEMENT LIMITED	dexpropertymanagement.co.uk	core	property management firm	0.812	0.58	0	None	07050482	SW6 	info@dexpropertymanagement.co.uk|1||12-15	["448000855994"]	ico	active: filed at Companies House (Oct 2026)
+2	3305	Arcadia Law	arcadialaw.co.uk	core	managing agent	0.812	0.69	0	None	10043933	SW20	info@arcadialaw.co.uk|1||12-16	["442085466630"]	brave	manages ~9 blocks/developments · active: filed at Companies 
+2	3327	Best Rates and Service	meyerenvironmental.co.uk	core	letting agent that manages p	0.812	0.56	0	None	14834080	W1W 	admin@meyerenvironmental.co.uk|1||12-16	["442393072182", "447786668538	brave	active: filed at Companies House (Apr 2026)
+2	3468	KPS London Ltd	kpslondon.com	core	property management firm	0.812	0.56	0	None	05641595	SW10	info@kpslondon.com|1||12-16	["447768883802"]	directory:tp	active: filed at Companies House (Nov 2026)
+2	3474	Theori Housing Management Servic	theori.co.uk	core	letting agent that manages p	0.812	0.68	0	None	04048450	E4 9	info@theori.co.uk|1||12-16	["442089881091", "44800111999"	directory:tp	repair reporting / approved contractors on its site · active
+2	3493	Stack & Bonner (Lettings) Limite	stackandbonner.co.uk	core	letting agent that manages p	0.812	0.58	0	None	07946818	KT1 	sales@stackandbonner.com|1||12-16	["442085467583", "442089748844	directory:tp	active: filed at Companies House (Feb 2026)
+2	32	Ashdown Marks Ltd	ashdownmarks.co.uk	core	letting agent that manages p	0.8	0.59	0	None	02155033	SW3 	sales@ashdownmarks.co.uk|1||12-15	["442075893353"]	brave	repair reporting / approved contractors on its site
+2	1309	HARTSWOOD PROPERTY MANAGEMENT LI	hartswoodproperty.co.uk	core	property management firm	0.8	0.59	0	None	02019506	SW14	info@hartswoodproperty.co.uk|1||12-15	["442089948400", "447312000012	ch_bulk	repair reporting / approved contractors on its site
+2	1323	CITY LETTINGS LIMITED	city-lettings.co.uk	core	letting agent that manages p	0.8	0.53	0	None	11954952	W1W 	admin@city-lettings.co.uk|1||12-15	["442380232123"]	ch_bulk	
+2	1347	GREATGLEN ESTATES LTD	greatglenestates.co.uk	core	estate and property manageme	0.8	0.53	0	None	06443718	NW2 	office@greatglenestates.co.uk|1||12-15	["442082091777", "442082091999	ch_bulk	
+2	1436	ADDITION COMPLIANCE LIMITED	addcompliance.com	finders	landlord compliance / safety	0.8	0.53	0	None	09519285	W8 7	info@addcompliance.com|1||12-15	["442031415888"]	ch_bulk	
+2	1475	RHODES WATKINS LIMITED	rhodeswatkins.co.uk	core	letting agent that manages p	0.8	0.53	0	None	05600827	CR7 	info@rhodeswatkins.co.uk|1||12-15	["442087681881"]	companies_ho	
+2	1481	FML ESTATES LTD	fmlestates.co.uk	core	property management firm	0.8	0.53	0	None	10118218	IG1 	admin@fmlestates.co.uk|1||12-15	["442035003838", "442035004747	companies_ho	
+2	1500	BELPARK ESTATES LTD	belparkestates.co.uk	core	property management firm	0.8	0.53	0	None	10617801	NW11	info@belparkestates.co.uk|1||12-15	["442071234300"]	ch_bulk	
+2	1548	CHOICE DSS LETTINGS LTD	choicedss.com	core	letting agent that manages p	0.8	0.53	0	None	13143033	N16 	enquiries@choicedss.com|1||12-15	None	ch_bulk	
+2	1570	V&M LETTINGS LTD	vmlettings.uk	core	letting agent that manages p	0.8	0.53	0	None	14743787	N13 	info@vmlettings.uk|1||12-15	["447565011683"]	ch_bulk	
+2	1600	STERLING GUARDIANS PROPERTY MANA	sterlingguardians.com	core	property management firm	0.8	0.53	0	None	16137797	W1W 	info@sterlingguardians.com|1||12-15	None	ch_bulk	
+2	1613	ALBION 1707 PROPERTY PARTNERS LT	albion1707.co.uk	core	property / block management 	0.8	0.57	0	None	17546057	WC2H	property@albion1707.co.uk|1||12-15	["447765786602"]	ch_bulk	active: new company (formed Oct 2026)
+2	1618	FOUR KEY ASSET AND BLOCK MANAGEM	fourkey.co.uk	core	block manager	0.8	0.53	0	None	17150831	N1 2	info@fourkey.co.uk|1||12-15	["442080504444", "442080509854	ch_bulk	
+2	1628	BDR PARTNERS LIMITED	bdrpartners.co.uk	core	property / block management 	0.8	0.57	0	None	17130808	W1W 	enquiries@bdrpartners.co.uk|1||12-15	["442036217949"]	ch_bulk	active: new company (formed Apr 2026)
+2	1635	ALEXANDER GEORGE ESTATES LTD	alexandergeorgeestates.co.uk	core	property management firm	0.8	0.53	0	None	16174643	EC1V	info@alexandergeorgeestates.co.uk|1||12-15	["442039166010", "447784242768	ch_bulk	
+2	1653	Campbell Residential	campbellresidential.co.uk	core	property management firm	0.8	0.53	0	None	07607202	E14 	enquiries@campbellresidential.co.uk|1||12-15	["442075101004"]	directory:tp	
+2	1702	BOLEYN PROPERTY MANAGEMENT LIMIT	boleynpm.co.uk	core	property management firm	0.8	0.53	0	None	17498426	EN9 	info@boleynpm.co.uk|1||12-15	None	ch_bulk	
+2	1707	SANCTA LUX SOLUTIONS LTD	sanctaluxsolutions.co.uk	core	property / block management 	0.8	0.56	0	None	15464060	WC1X	info@sanctaluxsolutions.co.uk|1||12-15	None	ch_bulk	active: filed at Companies House (Jan 2026)
+2	1729	Seoul Residential	sr4u.co.uk	core	letting agent that manages p	0.8	0.53	0	None	07932408	KT3 	sales@sr4u.co.uk|1||12-15	["442089423579", "442089494989	directory:tp	
+2	1755	LEESDEL LIMITED	leesdel.co.uk	core	real estate agency with lett	0.8	0.58	0	None	01505671	W2 1	info@leesdel.co.uk|1||12-15	None	companies_ho	active: filed at Companies House (Dec 2025)
+2	1776	GRAYS PROPERTY MANAGEMENT LIMITE	graysproperty.co.uk	core	property management firm	0.8	0.59	0	None	08898099	RM17	hello@graysproperty.co.uk|1||12-15	["441375369200"]	ch_bulk	repair reporting / approved contractors on its site
+2	1792	SF HOUSING SOLUTIONS LTD	sfhousingsolutions.co.uk	core	letting agent that manages p	0.8	0.53	0	None	17348325	EC1V	info@sfhousingsolutions.co.uk|1||12-15	["447534679828", "447538679828	ch_bulk	
+2	1817	Streetwise Lettings	streetwiselettings.com	core	letting agent that manages p	0.8	0.53	0	None	07564263	N14 	info@streetwiselettings.com|1||12-15	["443337720258"]	directory:tp	
+2	1829	DRAKESFIELD MANAGEMENT LIMITED	drakesfield.co.uk	core	letting agent that manages p	0.8	0.53	0	None	03631397	SW19	enquiries@drakesfield.co.uk|1||12-15	["441722333306", "442087159444	companies_ho	
+2	1845	HILLVIEW PARK ESTATES LIMITED	hillview.co.uk	core	letting agent that manages p	0.8	0.59	0	None	06669825	BR1 	lettings@hillview.co.uk|1||12-15	["442081061185", "442082952346	ch_bulk	repair reporting / approved contractors on its site
+2	1848	ROBERT FELLS PROPERTY MANAGEMENT	robertfellspropertymanagement.co.uk	core	property management firm	0.8	0.53	0	None	07558318	BR5 	info@robertfellspropertymanagement.co.uk|1||12-15	["442088615781", "447960316254	ch_bulk	
+2	1932	STALWARTH LTD	stalwarth.com	core	property / block management 	0.8	0.57	0	None	16362685	E20 	info@stalwarth.com|1||12-15	None	ch_bulk	active: filed at Companies House (Mar 2026)
+2	1968	QUEENSBRAY LTD	queensbray.co.uk	core	letting agent that manages p	0.8	0.53	0	None	06296362	SE5 	info@queensbray.co.uk|1||12-15	["442072774000"]	companies_ho	
+2	1970	PENHAM LIMITED	penham.co.uk	core	letting agent that manages p	0.8	0.68	0	None	06439365	SW13	info@penham.co.uk|1||12-15	["442084871940", "442088769192	companies_ho	manages ~300 homes/units
+2	1973	LIFE'S 2 SHORT LIMITED	lifes2short.co.uk	core	property management firm	0.8	0.53	0	None	04990698	W1H 	info@lifes2short.co.uk|1||12-15	["442071003456"]	companies_ho	
+2	1983	ADN RESIDENTIAL LTD	adnresidential.co.uk	core	letting agent that manages p	0.8	0.53	0	None	15852798	NW3 	info@adnresidential.co.uk|1||12-15	["442074075155"]	ch_bulk	
+2	2010	SHAKER LONDON LTD	shakerlondon.co.uk	core	property management firm	0.8	0.53	0	None	17109088	W1W 	info@shakerlondon.co.uk|1||12-15	["442036270873"]	ch_bulk	
+2	2012	REAL CREDO LTD	realcredo.com	core	property / block management 	0.8	0.57	0	None	17165561	W1W 	info@realcredo.com|1||12-15	None	ch_bulk	active: new company (formed Apr 2026)
+2	2032	PRIME-M LTD	prime-m.co.uk	core	property management firm	0.8	0.53	0	None	16778047	SE16	info@prime-m.co.uk|1||12-15	None	ch_bulk	
+2	2049	WANDERLAND PROPERTY MANAGEMENT L	wanderlandpropertymanagement.co.uk	core	property management firm	0.8	0.53	0	None	14416761	HA3 	info@wanderlandpropertymanagement.co.uk|1||12-15	["447872347744"]	ch_bulk	
+2	2090	AVENMOR PROPERTY LIMITED	avenmorproperty.com	core	letting agent that manages p	0.8	0.53	0	None	02674494	W1H 	info@avenmorproperty.com|1||12-15	["442034323433"]	companies_ho	
+2	2146	HEART OF LONDON HOMES LTD	heartoflondon.homes	core	property management firm	0.8	0.53	0	None	16714489	SW5 	hello@heartoflondon.homes|1||12-15	["447587791363", "447792734117	ch_bulk	
+2	2156	PLUTO 2024 LIMITED	pluto2024.co.uk	core	property management firm	0.8	0.53	0	None	15594967	EC1A	office@pluto2024.co.uk|1||12-15	["447874681812"]	ch_bulk	
+2	2168	LETTINGOPS LTD	lettingops.co.uk	core	letting agent that manages p	0.8	0.59	0	None	17021264	EC1V	hello@lettingops.co.uk|1||12-15	None	ch_bulk	repair reporting / approved contractors on its site
+2	2175	BUILDCO-AI LTD	buildco-ai.co.uk	core	letting agent that manages p	0.8	0.53	0	None	17235740	EC1N	info@buildco-ai.co.uk|1||12-15	None	ch_bulk	
+2	2176	SIGMABRIDGE LTD	sigmabridge.co.uk	core	property / block management 	0.8	0.57	0	None	17281823	EC1V	info@sigmabridge.co.uk|1||12-15	["447442371837"]	ch_bulk	active: new company (formed Jun 2026)
+2	2178	BELWARK LIMITED	belwark.com	core	property management firm	0.8	0.59	0	None	17291636	EC1V	management@belwark.com|1||12-15	["442071234567", "442080506850	ch_bulk	repair reporting / approved contractors on its site
+2	2201	HUXLEY ESTATES LIMITED	huxleyestates.co.uk	core	letting agent that manages p	0.8	0.53	0	None	10388377	W1W 	info@huxleyestates.co.uk|1||12-15	["442075357992"]	companies_ho	
+2	2206	GALLEYWALL MANAGEMENT LTD	galleywall.cola.org.uk	core	property / block management 	0.8	0.56	0	None	07916250	SE16	enquiries@galleywall.cola.org.uk|1||12-15	["442072523494", "442073321432	companies_ho	active: filed at Companies House (May 2026)
+2	2222	CHURCHILL REAL ESTATE LIMITED	churchillrealestate.co.uk	core	letting agent that manages p	0.8	0.59	0	None	14500979	TW14	info@churchillrealestate.co.uk|1||12-15	["443304011000"]	companies_ho	repair reporting / approved contractors on its site
+2	2250	PRESTIGE VILLAS LIMITED	prestigevillas.co.uk	core	property / block management 	0.8	0.58	0	None	09867162	WC2H	enquiries@prestigevillas.co.uk|1||12-15	["447402112589", "447984751023	ch_bulk	active: filed at Companies House (Nov 2026)
+2	2284	LONDON GILD LIMITED	londongild.co.uk	core	letting agent that manages p	0.8	0.53	0	None	13607338	W1U 	lettings@londongild.co.uk|1||12-15	None	companies_ho	
+2	2300	LIGHT INTERVENTION LIMITED	lightintervention.com	core	letting agent that manages p	0.8	0.53	0	None	06819359	SW15	info@lightintervention.com|1||12-15	["442079717722"]	companies_ho	
+2	2302	RAINSTONE HAVEN LTD	rainstonehaven.co.uk	core	property management firm	0.8	0.53	0	None	14865945	TW7 	hello@rainstonehaven.co.uk|1||12-15	["447306701177"]	companies_ho	
+2	2319	BUILDING MANAGEMENT LONDON LTD	buildingmanagementlondon.com	core	block manager	0.8	0.53	0	None	11718322	HA7 	info@buildingmanagementlondon.com|1||12-15	["442086937461", "447958183364	ch_bulk	
+2	2393	Easy Properties London Limited	easypropertieslondon.co.uk	core	letting agent that manages p	0.8	0.53	0	None	05178784	N15 	info@easypropertieslondon.co.uk|1||12-15	["442088883556"]	directory:tp	
+2	2427	VESTA HOME SEARCH LTD	vestahomesearch.com	core	property / block management 	0.8	0.58	0	None	15412862	KT13	info@vestahomesearch.com|1||12-15	["442036375023", "447769264432	ch_bulk	active: filed at Companies House (Jan 2026)
+2	2432	LETWELL LIVING LTD	letwellliving.com	core	property management firm	0.8	0.59	0	None	17574660	EC1V	info@letwellliving.com|1||12-15	["447546331707"]	ch_bulk	repair reporting / approved contractors on its site
+2	2442	NEWFLEX LIMITED	newflex.com	core	property / block management 	0.8	0.62	0	None	05432553	EC1Y	enquiries@newflex.com|1||12-15	["448444993373", "448449864783	ch_bulk	active: filed at Companies House (Apr 2026) · full accounts 
+2	2443	BESMOVE LTD	thepropertyai.co.uk	core	letting agent that manages p	0.8	0.77	0	None	08361274	EC1V	hello@thepropertyai.co.uk|1||12-15	None	ch_bulk	manages ~200 blocks/developments
+2	2500	WARNERHEATH LIMITED	warnerheath.com	core	property / block management 	0.8	0.58	0	None	08722850	SW1Y	info@warnerheath.com|1||12-15	["442071189007"]	ch_bulk	active: filed at Companies House (Oct 2026)
+2	2504	CITY RELAY LIMITED	cityrelay.com	core	property management firm	0.8	0.48	0	None	09487093	SW7 	info@cityrelay.com|1||12-15	["442038650611"]	ch_bulk	manages ~4 homes/units
+2	2512	KATE MARKS PROPERTY LTD	katemarksproperty.co.uk	core	letting agent that manages p	0.8	0.53	0	None	13233818	SW2 	info@katemarksproperty.co.uk|1||12-15	["442033970070", "442039165659	ch_bulk	
+2	2527	Reliance Residential Limited	relianceresidential.co.uk	core	letting agent that manages p	0.8	0.53	0	None	09373412	EN8 	lettings@relianceresidential.co.uk|1||12-15	["441992633338"]	directory:tp	
+2	2535	NESTLORD ESTATES LTD	nestlordestates.com	core	property management firm	0.8	0.53	0	None	16151408	N18 	info@nestlordestates.com|1||12-15	["447777656777"]	companies_ho	
+2	2537	VAMOSI SERVICES LTD	vamosi-services.co.uk	core	property management firm	0.8	0.63	0	None	15543968	SE16	info@vamosi-services.co.uk|1||12-15	["447727203897"]	companies_ho	manages ~100 homes/units
+2	2542	SAVVY ANCHOR LTD	savvyanchor.co.uk	core	letting agent that manages p	0.8	0.59	0	None	15793860	E13 	sales@savvyanchor.co.uk|1||12-15	["442080874098", "442080874597	companies_ho	repair reporting / approved contractors on its site
+2	2564	SCENIC LETTINGS LTD	sceniclettings.co.uk	core	letting agent that manages p	0.8	0.53	0	None	17494095	HA7 	info@sceniclettings.co.uk|1||12-15	["442038592940"]	ch_bulk	
+2	2581	MX HOUSING LTD	mxestates.co.uk	core	property management firm	0.8	0.53	0	None	13267511	SW11	info@mxestates.co.uk|1||12-15	["442072052544"]	companies_ho	
+2	2582	AVENDICI LTD	avendici.com	core	property management firm	0.8	0.51	0	None	13328889	N11 	info@avendici.com|1||12-15	["442088012222"]	companies_ho	manages ~7 homes/units
+2	2585	GOVELN LTD	goveln.com	core	property / block management 	0.8	0.56	0	None	13744152	W1U 	contact@goveln.com|1||12-15	None	companies_ho	active: filed at Companies House (Nov 2026)
+2	2592	CLIVEDALE SERVICES LIMITED	clivedale.com	core	property / block management 	0.8	0.59	0	None	11543510	W1K 	enquiries@clivedale.com|1||12-15	["442076292344"]	companies_ho	active: filed at Companies House (Aug 2026)
+2	2596	OUTSOURCED ACC LIMITED	outsourcedacc.co.uk	core	property management firm	0.8	0.53	0	None	09208723	BR3 	hello@outsourcedacc.co.uk|1||12-15	["442082496007", "442082496008	companies_ho	
+2	2597	AGENT ONE51 LIMITED	agentone51.co.uk	core	letting agent that manages p	0.8	0.53	0	None	09077474	BR3 	info@agentone51.co.uk|1||12-15	["442081270080"]	companies_ho	
+2	2608	PELELLA LIVING LTD	pelella-living.co.uk	core	property management firm	0.8	0.59	0	None	17093608	WC2H	enquiries@pelella-living.co.uk|1||12-15	None	ch_bulk	repair reporting / approved contractors on its site
+2	2633	HEXEDES GROUP LTD	hexedes.com	core	property management firm	0.8	0.53	0	None	13571371	W1W 	info@hexedes.com|1||12-15	None	companies_ho	
+2	2637	MANZELL LIMITED	manzell.com	core	letting agent that manages p	0.8	0.53	0	None	15786190	W2 4	contact@manzell.com|1||12-15	["442033378554", "447476077077	companies_ho	
+2	2642	RICE RESI LTD	riceresi.com	core	property management firm	0.8	0.53	0	None	16057346	E14 	hello@riceresi.com|1||12-15	["442080642281"]	companies_ho	
+2	2648	IMPERIAL EDGE LTD	imperialedge.co.uk	core	letting agent that manages p	0.8	0.59	0	None	17063366	HA8 	info@imperialedge.co.uk|1||12-15	["442033555679"]	companies_ho	repair reporting / approved contractors on its site
+2	2649	JAKE CHARLES PROPERTY LTD	jakecharlesproperty.com	core	letting agent that manages p	0.8	0.53	0	None	13445938	HA8 	info@jakecharlesproperty.com|1||12-15	["442036424757"]	companies_ho	
+2	2689	XLB PROPERTY LIMITED	xlbproperty.com	core	property / block management 	0.8	0.58	0	None	06836946	W1F 	admin@xlbproperty.com|1||12-15	["442071234789"]	ch_bulk	active: filed at Companies House (Mar 2026)
+2	2699	TWENTY20 ESTATES LTD	twenty20estates.co.uk	core	letting agent that manages p	0.8	0.7	0	None	12445879	IG8 	hello@twenty20estates.co.uk|1||12-15	["442035004622"]	companies_ho	manages ~20 blocks/developments
+2	2707	EMLAK PROPERTY LTD	emlakproperty.co.uk	core	letting agent that manages p	0.8	0.53	0	None	08641018	N1 7	info@emlakproperty.co.uk|1||12-15	["447950531950"]	companies_ho	
+2	2712	FORDGATE MANAGEMENT LIMITED	fordgate.com	core	property management firm	0.8	0.58	0	None	08589915	NW1 	info@fordgate.com|1||12-15	None	companies_ho	active: filed at Companies House (Jun 2026)
+2	2733	GILMOORA HOUSE LIMITED	gilmoorahouse.com	core	letting agent that manages p	0.8	0.53	0	None	07012664	W1W 	enquiries@gilmoorahouse.com|1||12-15	["442030086650", "442079074992	ch_bulk	
+2	2754	SHARED BILLING LIMITED	sharedbilling.com	core	property management firm	0.8	0.53	0	None	14964211	W1W 	info@sharedbilling.com|1||12-15	None	ch_bulk	
+2	2761	UACT GUARDIANS CIC	uactguardians.org.uk	core	property management firm	0.8	0.53	0	None	17434102	IG5 	admin@uactguardians.org.uk|1||12-15	["442086292323"]	ch_bulk	
+2	2783	LANTERN ESTATES LTD	lanternestates.co.uk	core	letting agent that manages p	0.8	0.53	0	None	17252849	WC2H	info@lanternestates.co.uk|1||12-15	["447788819067"]	companies_ho	
+2	2785	A-STAR ESTATES & PROPERTIES LTD	astarestates.co.uk	core	letting agent that manages p	0.8	0.53	0	None	10290903	UB3 	info@astarestates.co.uk|1||12-15	["442037153615", "442079934373	companies_ho	
+2	2795	JYLIVING LIMITED	jyliving.co.uk	core	property management firm	0.8	0.53	0	None	15001385	NW1 	info@jyliving.co.uk|1||12-15	["442476633853", "447770081818	ch_bulk	
+2	2820	DRURY & COLE LTD	drury-cole.co.uk	core	letting agent that manages p	0.8	0.53	0	None	10577254	DA1 	property@drury-cole.co.uk|1||12-15	["442083372422"]	ch_bulk	
+2	2842	HANSPAL ESTATES LTD	hanspalestates.co.uk	core	letting agent that manages p	0.8	0.53	0	None	15276053	UB6 	info@hanspalestates.co.uk|1||12-15	["442033262700"]	companies_ho	
+2	2845	RIZELLE LTD	rizelle.co.uk	core	property management firm	0.8	0.53	0	None	16229492	UB6 	contact@rizelle.co.uk|1||12-15	["447412218887"]	companies_ho	
+2	2858	WM. NAGLE & COMPANY LIMITED	wmnagle.co.uk	core	property management firm	0.8	0.53	0	None	01411625	EN6 	info@wmnagle.co.uk|1||12-15	["442083681628", "442083686806	ch_bulk	
+2	2890	PRIME FINDERS LIMITED	primefinders.co.uk	core	letting agent that manages p	0.8	0.53	0	None	12248858	IG11	info@primefinders.co.uk|1||12-15	["442071014930"]	companies_ho	
+2	2894	SOLION ESTATES LTD	solionestates.co.uk	core	letting agent that manages p	0.8	0.59	0	None	16842652	SM4 	info@solionestates.co.uk|1||12-15	["442072057389"]	companies_ho	repair reporting / approved contractors on its site
+2	2923	DE SILVA EMPIRE LIMITED	desilvaempire.co.uk	core	letting agent that manages p	0.8	0.53	0	None	10224456	EC2M	info@desilvaempire.co.uk|1||12-15	["442082812099", "447741317603	ch_bulk	
+2	2929	AD INTERIM LIMITED	adinterim.co.uk	core	letting agent that manages p	0.8	0.53	0	None	03874150	CR0 	enquiries@adinterim.co.uk|1||12-15	["442084012995", "448006940398	ch_bulk	
+2	2930	SMART SPACE PROPERTY SOLUTIONS L	smartspaceproperty.co.uk	core	letting agent that manages p	0.8	0.53	0	None	08045880	CR2 	info@smartspaceproperty.co.uk|1||12-15	["442086863388"]	ch_bulk	
+2	2941	SOUTH DOWNS REAL ESTATE LIMITED	nyetimber.com	core	property / block management 	0.8	0.59	0	None	05360623	RH20	customerservice@nyetimber.com|1||12-15	["441798813989", "442072920841	ch_bulk	active: filed at Companies House (Feb 2026)
+2	2946	SALESIFY LTD	salesify.london	core	property management firm	0.8	0.53	0	None	15517488	CR0 	hello@salesify.london|1||12-15	None	ch_bulk	
+2	2968	JAPAN SERVICES RENT LTD	japanservices.co.uk	core	letting agent that manages p	0.8	0.53	0	None	05456158	W3 0	properties@japanservices.co.uk|1||12-15	["442087520445"]	ch_bulk	
+2	2974	SHELDON BISHOP LIMITED	sheldonbishop.com	core	letting agent that manages p	0.8	0.53	0	None	06865461	CM9 	letting@sheldonbishop.com|1||12-15	["442072266639", "442076259739	ch_bulk	
+2	2986	TURTLE SHELLS LIMITED	turtleshells.co.uk	core	property / block management 	0.8	0.56	0	None	08454896	WD3 	info@turtleshells.co.uk|1||12-15	["442088988498"]	ch_bulk	active: filed at Companies House (Mar 2026)
+2	2996	HOMES LR LTD	homeslr.co.uk	core	letting agent that manages p	0.8	0.53	0	None	08342574	IG3 	info@homeslr.co.uk|1||12-15	["447803087507"]	ch_bulk	
+2	3009	NEVI HOMES LTD	nevihomes.co.uk	core	property management firm	0.8	0.53	0	None	16287031	EC1V	hello@nevihomes.co.uk|1||12-15	None	companies_ho	
+2	3010	RENTWELL LIMITED	rentwell.uk	core	letting agent that manages p	0.8	0.53	0	None	16231147	W1H 	info@rentwell.uk|1||12-15	["447767566908"]	companies_ho	
+2	3014	THIRZIE HULL LTD	thirziehull.com	core	letting agent that manages p	0.8	0.53	0	None	09181770	E2 6	hello@thirziehull.com|1||12-15	["442034889683"]	companies_ho	
+2	3034	MASON & VALE PROPERTY LIMITED	masonandvale.co.uk	core	letting agent that manages p	0.8	0.59	0	None	16704577	KT18	hello@masonandvale.co.uk|1||12-15	["442078560313"]	companies_ho	repair reporting / approved contractors on its site
+2	3044	INFUSION HOMES LIMITED	infusionhomes.co.uk	core	letting agent that manages p	0.8	0.59	0	None	09817283	N13 	admin@infusionhomes.co.uk|1||12-15	["442033686744"]	companies_ho	repair reporting / approved contractors on its site
+2	3055	STONE HOUSING ESTATES LTD	stonehousing.co.uk	core	letting agent that manages p	0.8	0.53	0	None	12458411	N16 	info@stonehousing.co.uk|1||12-15	["442080665066"]	companies_ho	
+2	3062	ANISEED PROPERTY MANAGEMENT LTD	aniseedproperty.co.uk	core	property management firm	0.8	0.56	0	None	10922735	E14 	info@aniseedproperty.co.uk|1||12-15	None	companies_ho	manages ~20 homes/units
+2	3076	PARKERS RESIDENTIAL LIMITED	parkersresidential.co.uk	core	letting agent that manages p	0.8	0.53	0	None	07675150	HA7 	info@parkersresidential.co.uk|1||12-15	["442089548244"]	companies_ho	
+2	3082	AFFINITY PROPERTY MANAGEMENT SER	affinityproperty.co.uk	core	managing agent	0.8	0.59	0	None	12520760	NW11	info@affinityproperty.co.uk|1||12-15	["442030026344", "44777456786"	companies_ho	repair reporting / approved contractors on its site
+2	3310	Aston Pearl	astonpearl.co.uk	core	letting agent that manages p	0.8	0.82	0	None	10982629	CR0 	info@astonpearl.co.uk|1||12-16	["442034415733", "442071188787	brave	manages ~500 homes/units · repair reporting / approved contr
+2	3385	London Villa	londonvilla.co.uk	core	letting agent that manages p	0.8	0.58	0	None	07378688	W1U 	info@londonvilla.co.uk|1||12-16	["442079341142"]	directory:tp	active: filed at Companies House (Sep 2026)
+2	3485	Midos Management Co Ltd	midos.net	core	property management firm	0.8	0.64	0	None	07721993	E5 9	info@midos.net|1||12-16	["442088003366", "442088005588	directory:tp	repair reporting / approved contractors on its site · active
+2	3490	Harbour Residential	harbour-residential.com	core	letting agent that manages p	0.8	0.56	0	None	05222452	E16 	enquiries@harbour-residential.com|1||12-16	["443306331228"]	directory:tp	active: filed at Companies House (Sep 2026)
+2	3522	CUBE IN ESTATE LTD	cubeinestate.co.uk	core	property management firm	0.8	0.62	0	None	15989977	RM12	info@cubeinestate.co.uk|1||12-16	["447856190319"]	companies_ho	repair reporting / approved contractors on its site · active
+2	3525	BH TRUE STAY PROPERTY LTD	bhtruestay.co.uk	core	letting agent that manages p	0.8	0.57	0	None	17024829	E15 	hello@bhtruestay.co.uk|1||12-16	["447379444698"]	companies_ho	active: new company (formed Feb 2026)
+2	2215	APRIROSE LIMITED	aprirose.com	core	property / block management 	0.776	0.62	0	None	02135425	W1U 	info@aprirose.com|1||12-15	["442030960200"]	companies_ho	active: filed at Companies House (Dec 2025) · medium account
+2	2239	DIRECTDSS LTD	directdss.co.uk	core	property / block management 	0.776	0.57	0	None	17147341	N14 	info@directdss.co.uk|1||12-15	["442038613410"]	ch_bulk	active: new company (formed Apr 2026)
+2	3411	Corpium	corpium.co.uk	core	letting agent that manages p	0.776	0.57	0	None	16838496	N16 	hello@corpium.co.uk|1||12-16	["44762456741"]	brave	active: new company (formed Nov 2025)
+2	3424	Remanco	remanco.co.uk	core	property management firm	0.776	0.57	0	None	17112064	WC2H	info@remanco.co.uk|1||12-16	["447389066541"]	brave	active: new company (formed Mar 2026)
+2	3458	TRH Residential Ltd	trhresidential.com	core	letting agent that manages p	0.776	0.58	0	None	14259928	BR2 	enquiries@trhresidential.com|1||12-16	["442072052224"]	directory:tp	active: filed at Companies House (Jun 2026)
+2	3472	SRB Property Management	srbpropertymanagement.co.uk	core	property management firm	0.776	0.54	0	None	11109049	RM5 	enquiries@srbpropertymanagement.co.uk|1||12-16	["441708767799"]	directory:tp	active: filed at Companies House (Nov 2026) · mentions its o
+2	1859	FALCON ESTATES (AYLESBURY) LTD.	falcontaxis.co.uk	core	property / block management 	0.731	0.53	0	None	09638150	LU6 	dvr@falcontaxis.co.uk|0||12-15	["441296247247", "441296437649	ch_bulk	active: filed at Companies House (Jun 2026)
+2	3475	A H Lansley Residential Ltd	ahlansley.co.uk	core	letting agent that manages p	0.731	0.55	0	None	05210148	RG1 	paul.freeman@ahlansley.co.uk|0|Paul|12-16	["441189391234", "441189590271	directory:tp	active: filed at Companies House (Jun 2026)
+2	3481	Collins Residential	collins-residential.co.uk	core	letting agent that manages p	0.731	0.55	0	None	11399587	RG21	basingstoke@collins-residential.co.uk|0|Basingstoke|12-16	["441256224597"]	directory:tp	active: filed at Companies House (May 2026)
+2	1844	SIMON MILLER & COMPANY LETTINGS 	simonmiller.co.uk	core	letting agent that manages p	0.72	0.61	0	None	06654440	ME14	lettingsmanager@simonmiller.co.uk|0||12-15	["441622691255", "441622720000	ch_bulk	repair reporting / approved contractors on its site · 8 offi
+2	2725	THAMES WATER PROPERTY SERVICES L	thameswater.co.uk	core	property / block management 	0.72	0.56	0	None	02606112	RG1 	property.searches@thameswater.co.uk|0|Property|12-15	["448000093921", "448000094540	ch_bulk	active: filed at Companies House (Mar 2026)
+2	2776	ESTHERLETS LIMITED	estherlets.co.uk	core	letting agent that manages p	0.72	0.49	0	None	15327090	GU9 	enicholls@estherlets.co.uk|0||12-15	["447502020198"]	ch_bulk	
+2	2868	BEST RESIDENTIAL LIMITED	bestresidential.co.uk	core	letting agent that manages p	0.72	0.49	0	None	05465405	SG18	stuart.horwood@bestresidential.co.uk|0|Stuart|12-15	["441462713713", "447799713713	ch_bulk	
+2	2916	KIRKWOOD MCLEAN PROJECTS LIMITED	kirkwoodmcleanprojects.com	core	property / block management 	0.72	0.55	0	None	12941967	HP22	j.mclean@kirkwoodmcleanprojects.com|0||12-15	["447897994966"]	ch_bulk	active: filed at Companies House (Oct 2026)
+2	1556	ANCORA CAPITAL PARTNERS LIMITED	ancoracapitalpartners.com	core	property / block management 	0.7	0.57	0	None	13688949	EC2V	kvandendaelen@ancoracapitalpartners.com|0||12-15	None	ch_bulk	active: filed at Companies House (Jun 2026)
+2	1594	PRIME LONDON LETTINGS UK LTD	primelondonlettings.com	core	letting agent that manages p	0.7	0.53	0	None	15571741	SW3 	kericsson@primelondonlettings.com|0||12-15	["442045148325"]	ch_bulk	
+2	1772	OCTAGON LETTINGS LIMITED	octagonlettings.co.uk	core	letting agent that manages p	0.7	0.53	0	None	05296253	TW18	site@octagonlettings.co.uk|0||12-15	["441784451654", "441784462288	ch_bulk	
+2	1777	AADS PROPERTY MANAGEMENT LTD	aadspropertymanagement.com	core	property management firm	0.7	0.53	0	None	09641378	WD24	summ@aadspropertymanagement.com|0||12-15	["447341822081"]	ch_bulk	
+2	2084	HAVELOCK REAL ESTATE LTD.	havelockrealestate.co.uk	core	property / block management 	0.7	0.58	0	None	07878826	SE23	john.hull@havelockrealestate.co.uk|0||12-15	None	companies_ho	active: filed at Companies House (Dec 2026)
+2	2202	AVERY REAL ESTATE LTD	averyre.com	core	property management firm	0.7	0.53	0	None	10306882	W1S 	james@averyre.com|0|James|12-15	["442038939910", "442038939914	companies_ho	
+2	2406	BLACK STANNILAND LIMITED	blackstanniland.com	core	property management firm	0.7	0.53	0	None	07401740	W1W 	mblack@blackstanniland.com|0||12-15	["442070092043", "442070092046	companies_ho	
+2	3103	GMS ESTATES LIMITED	gms-estates.co.uk	core	letting agent that manages p	0.7	0.63	0	None	00210378	WC1N	laura.dodwell@gms-estates.co.uk|0|Laura|12-15	["442070629494", "442072677697	ico	active: filed at Companies House (Nov 2026) · group accounts
+2	3373	The Letting Agency	thelettingagency.co.uk	core	letting agent that manages p	0.698	0.55	0	None	06390338	SG8 	julie.hammond@thelettingagency.co.uk|0|Julie|12-16	["441480570111", "441763294448	directory:tp	active: filed at Companies House (Jun 2026)
+2	3381	MACHIN LANE LTD	machin-lane.co.uk	core	letting agent that manages p	0.698	0.53	0	None	14730091	ME1 	jay@machin-lane.co.uk|0|Jay|12-16	["441634829080"]	companies_ho	active: filed at Companies House (May 2026)
+2	3133	INFINITY ESTATES MANAGEMENT LTD	infinityestatesuk.com	core	letting agent that manages p	0.679	0.57	0	None	16312559	W12 	zayneb@infinityestatesuk.com|0|Zayneb|12-16	["447552611776", "447840037989	companies_ho	active: filed at Companies House (Mar 2026)
+2	1196	BTU (INSTALLATION & MAINTENANCE)	btu-group.com	core	supported / social housing p	0.65	0.59	0	None	01561231	GU1 	enquiries@btu-group.com|1||12-16	["441483590600", "441483590690	companies_ho	active: filed at Companies House (Sep 2026) · full accounts 
+2	3221	Kavu	kavu.biz	core	letting agent that manages p	0.65	0.56	0	None	03339975	GU5 	info@kavu.biz|1||12-16	["441483351770"]	brave	active: filed at Companies House (Mar 2026)
+2	3471	The Home Management Company Limi	homemanco.co.uk	core	letting agent that manages p	0.65	0.78	0	None	02416873	WD23	lettings@homemanco.co.uk|1||12-16	["442089507497"]	directory:tp	manages ~400 homes/units · repair reporting / approved contr
+2	1470	P&R Management Services (UK) Ltd	pandrmanagementservices.co.uk	core	property management firm	0.648	0.59	0	None	07685067	LU5 	info@pandrmanagementservices.co.uk|1||12-15	["443453730502"]	directory:tp	4 residents' block companies registered care of it
+2	1365	Rushbrook & Rathbone Ltd	rushbrookrathbone.co.uk	core	property management firm	0.645	0.71	0	None	02259486	SG5 	blockenquiries@rushbrook.co|0||12-15	["441462420201"]	directory:tp	manages ~1,000 homes/units
+2	1914	DANIEL JAMES SURVEYING LTD	danieljamessurveying.co.uk	finders	building surveyor	0.644	0.57	0	None	17446684	WC2H	daniel@danieljamessurveying.co.uk|0|Daniel|12-16	["441514403800"]	ch_bulk	active: new company (formed Sep 2026)
+2	20	GB-CHC-228514	findthatcharity.uk	core	supported / social housing p	0.64	0.53	0	None	14015213	None	info@findthatcharity.uk|1||12-15	None	brave	active: filed at Companies House (Mar 2026)
+2	1691	COUNTRYSIDE ESTATES (LETTINGS) L	countrysideestates.co.uk	core	letting agent that manages p	0.64	0.49	0	None	16019630	SS8 	sales@countrysideestates.co.uk|1||12-15	["441268755555"]	ch_bulk	
+2	1809	CROWSTONE ESTATES LIMITED	crowstoneestates.com	core	letting agent that manages p	0.64	0.49	0	None	02859602	SS0 	admin@crowstoneestates.com|1||12-15	["441702333555"]	ch_bulk	
+2	1866	S J SMITH LETTINGS LTD	sjsmithlettings.co.uk	core	letting agent that manages p	0.64	0.53	0	None	11002195	GU27	lettings@sjsmithlettings.co.uk|1||12-15	["441784257996"]	ch_bulk	3 offices/branches
+2	1869	MOVE LETTINGS LTD	movelettings.co.uk	core	letting agent that manages p	0.64	0.49	0	None	11749778	RH20	enquiries@movelettings.co.uk|1||12-15	["442080441129"]	ch_bulk	
+2	2138	GET INVENTORY LTD	getinventory.co.uk	core	letting agent that manages p	0.64	0.49	0	None	16937582	ME20	info@getinventory.co.uk|1||12-15	["448006122621"]	ch_bulk	
+2	2340	LOAF DUNSTABLE LTD	loafdunstable.co.uk	core	property / block management 	0.64	0.54	0	None	16215805	LU6 	manager@loafdunstable.co.uk|1||12-15	["441582292984"]	ch_bulk	active: filed at Companies House (Jan 2026)
+2	2389	Reading Estate Agent Ltd	readingestateagent.com	core	letting agent that manages p	0.64	0.49	0	None	08156695	RG30	admin@readingestateagent.com|1||12-15	["441189508899"]	directory:tp	
+2	2460	MADLEE LTD	madlee.co.uk	core	property management firm	0.64	0.49	0	None	15459055	SS3 	info@madlee.co.uk|1||12-15	["441702343255"]	ch_bulk	
+2	2662	TN LETTINGS LTD	tnlettings.co.uk	core	letting agent that manages p	0.64	0.56	0	None	12701139	TN4 	info@tnlettings.co.uk|1||12-15	["441892249070"]	ch_bulk	repair reporting / approved contractors on its site
+2	2692	Watsons Letting Agents	watsonsletting.co.uk	core	letting agent that manages p	0.64	0.49	0	None	07378979	LU7 	info@watsonslb.co.uk|1||12-15	["441525378309"]	directory:tp	
+2	2769	RUTLAND MANAGEMENT LIMITED	rutland.co.uk	core	property management firm	0.64	0.49	0	None	02387812	GU6 	enquiries@rutland.co.uk|1||12-15	["441483200900"]	ch_bulk	
+2	2770	STEDMAN BLOWER LIMITED	stedmanblower.uk	core	property / block management 	0.64	0.55	0	None	03722908	GU30	info@stedmanblower.uk|1||12-15	["441428581800"]	ch_bulk	active: filed at Companies House (Aug 2026)
+2	2773	HYBRENSYS LIMITED	hybrensys.com	core	property / block management 	0.64	0.55	0	None	08626651	GU8 	info@hybrensys.com|1||12-15	["441483904886"]	ch_bulk	active: filed at Companies House (Jul 2026)
+2	2869	EMMERSON PAGE LIMITED	emmersonpage.co.uk	core	letting agent that manages p	0.64	0.47	0	None	08732584	SG8 	info@emmersonpage.co.uk|1||12-15	["441223655180", "441763247089	ch_bulk	mentions its own maintenance team
+2	2873	MOUNTBATTEN HOUSE (SERVICED OFFI	mountbattenhouse.co.uk	core	property / block management 	0.64	0.55	0	None	03366235	SL4 	info@mountbattenhouse.co.uk|1||12-15	["441753620011", "441753620022	ch_bulk	active: filed at Companies House (Jan 2026)
+2	2906	ADDRESS ESTATE AGENTS LIMITED	addressestateagents.co.uk	core	letting agent that manages p	0.64	0.49	0	None	06244970	RH13	info@addressestateagents.co.uk|1||12-15	["441403734200"]	ch_bulk	
+2	2942	OXFORD ALPHA LIMITED	oxfordalpha.com	core	property / block management 	0.64	0.53	0	None	07018142	RH12	info@oxfordalpha.com|1||12-15	None	ch_bulk	active: filed at Companies House (Sep 2026)
+2	2963	VIEWBER LIMITED	viewber.co.uk	core	letting agent that manages p	0.64	0.49	0	None	10069752	RG20	hello@viewber.co.uk|1||12-15	None	ch_bulk	
+2	2973	DEMONEY MANAGEMENT LIMITED	demoney.co.uk	core	property management firm	0.64	0.49	0	None	06824282	CM13	info@demoney.co.uk|1||12-15	["441908560644", "447741475189	ch_bulk	
+2	3007	FACTORFLOW PROPERTY SERVICES LTD	factorflow.co.uk	core	Scottish property factoring 	0.64	0.54	0	None	17443105	ME5 	info@factorflow.co.uk|1||12-15	["447530999078"]	companies_ho	active: new company (formed Sep 2026)
+2	3019	FELAMENT LIMITED	felament.co.uk	core	property management firm	0.64	0.57	0	None	15169960	LU6 	info@felament.co.uk|1||12-15	["443301332847", "447585051254	ch_bulk	manages ~50 homes/units
+2	3300	Just Management	just-management.co.uk	core	property management firm	0.64	0.61	0	None	07353362	None	info@just-management.co.uk|1||12-16	["442030316237", "442072289944	brave	repair reporting / approved contractors on its site · active
+2	3389	Rochester Lettings	rochester-lettings.co.uk	core	letting agent that manages p	0.64	0.53	0	None	05847021	ME1 	info@rochester-lettings.co.uk|1||12-16	["441634880333"]	directory:tp	active: filed at Companies House (Jun 2026)
+2	3479	Abby Waters Management Ltd	abbywaters.co.uk	core	letting agent that manages p	0.64	0.53	0	None	07377458	TN25	info@abbywaters.co.uk|1||12-16	["441303812001"]	directory:tp	active: filed at Companies House (Aug 2026)
+2	3304	Blakes	blakessurveyors.com	finders	building surveyor	0.639	0.58	0	None	09184264	SW20	roshan@blakessurveyors.com|0|Roshan|12-16	["442073737373"]	brave	active: filed at Companies House (May 2026)
+2	1728	OM SURVEYING LTD	omsurveying.co.uk	finders	building surveyor	0.63	0.53	0	None	17465445	WC2H	oliver@omsurveying.co.uk|0||12-15	["447955239505"]	ch_bulk	
+2	1811	BRAY ESTATES (PROPERTY MANAGEMEN	brayestates.co.uk	finders	building surveyor	0.63	0.53	0	None	03294276	RH4 	marc@brayestates.co.uk|0|Marc|12-15	["441306740837"]	ch_bulk	
+2	2047	WESTBROOKE SURVEYORS LIMITED	westbrooke-surveyors.co.uk	finders	building surveyor	0.63	0.53	0	None	09296977	KT16	ben@westbrooke-surveyors.co.uk|0|Ben|12-15	["441344835063", "447730983297	ch_bulk	
+2	2479	GF Fire Solutions Ltd	gffiresolutions.co.uk	finders	fire risk assessor	0.63	0.53	0	None	08439376	SM5 	ary@gffiresolutions.co.uk|0|Ary|12-15	["442086190443"]	directory:fi	
+2	2687	PROMISSION LIMITED	promission.co.uk	finders	building surveyor	0.63	0.53	0	None	04129620	W1J 	andyh@promission.co.uk|0||12-15	["442075930480", "447510574986	ch_bulk	
+2	2862	WILNA LIMITED	wilna.co.uk	finders	building surveyor	0.63	0.53	0	None	12414158	KT18	peter@wilna.co.uk|0|Peter|12-15	["442036334624", "447931371429	ch_bulk	
+2	3480	1st Call Sales & Lettings	1stcallproperty.com	core	letting agent that manages p	0.621	0.55	0	None	06160445	SS1 	info@1stcallproperty.com|1||12-16	["441702616416"]	directory:tp	active: filed at Companies House (Feb 2026)
+2	3317	Austin Chambers And Co	austinchambers.co.uk	core	letting agent that manages p	0.62	0.64	0	None	01311639	N12 	office@austinchambers.co.uk|1||12-16	["442083686282"]	brave	repair reporting / approved contractors on its site · active
+2	3457	Groves Residential	grovesresidential.com	core	letting agent that manages p	0.62	0.62	0	None	08162455	KT3 	mail@grovesresidential.com|1||12-16	["442089490094"]	directory:tp	repair reporting / approved contractors on its site · active
+2	1321	ALL SEASONS LETTINGS LIMITED	allseasonslettings.co.uk	core	letting agent that manages p	0.6	0.59	0	None	07396879	E1 1	pm@allseasonslettings.co.uk|1||12-15	["442084789992", "44800111999"	ch_bulk	repair reporting / approved contractors on its site · manage
+2	1448	Horizon Management	horizonmanagement.co.uk	core	block manager	0.6	0.59	0	None	11006638	S3 8	hello@horizonmanagement.co.uk|1||12-15	["443000301035"]	directory:tp	repair reporting / approved contractors on its site
+2	1539	MUSA ESTATES LTD	musaestates.com	core	property management firm	0.6	0.53	0	None	12687255	E7 8	management@musaestates.com|1||12-15	None	ch_bulk	
+2	1586	PITT PROPERTY MANAGEMENT LTD	pittpropertymanagement.co.uk	core	property management firm	0.6	0.53	0	None	17260360	WC2H	hello@pittpropertymanagement.co.uk|1||12-15	["447732171683"]	ch_bulk	
+2	1602	GILBERT LETTINGS LTD	gilbertlettings.co.uk	core	letting agent that manages p	0.6	0.73	0	None	17153639	W1W 	hello@gilbertlettings.co.uk|1||12-15	None	ch_bulk	repair reporting / approved contractors on its site · manage
+2	1629	CHASTAIN PROPERTY SERVICES LTD	chastainproperty.com	core	property management firm	0.6	0.53	0	None	17204931	W12 	rent@chastainproperty.com|1||12-15	["447999492777"]	ch_bulk	
+2	1632	HOFFMAN PROPERTY MANAGEMENT LTD	hoffmanpropertymanagement.co.uk	core	property management firm	0.6	0.53	0	None	16936450	N16 	info@hoffmanpropertymanagement.co.uk|1||12-15	["442080582336"]	ch_bulk	
+2	1671	AITKEN & SPENCE LIMITED	aitkenspence.co.uk	core	letting agent that manages p	0.6	0.53	0	None	09013486	HA2 	info@aitkenspence.co.uk|1||12-15	["442084232750"]	companies_ho	
+2	1675	FIRE SAFE LINE LTD	firesafeline.com	core	property management firm	0.6	0.53	0	None	16706635	W12 	office@firesafeline.com|1||12-15	["447921573135"]	ch_bulk	
+2	1678	BOWDEN BRADLEY PROPERTY MANAGEME	bowdenbradley.co.uk	core	letting agent that manages p	0.6	0.53	0	None	15363505	IG6 	info@bowdenbradley.co.uk|1||12-15	["442080593593"]	ch_bulk	
+2	1694	PARAN ESTATES LIMITED	paranestates.co.uk	core	letting agent that manages p	0.6	0.63	0	None	16883258	SM1 	info@paranestates.co.uk|1||12-15	None	ch_bulk	manages ~100 homes/units
+2	1710	INVENTORY INSIGHT LIMITED	inventoryinsight.co.uk	core	letting agent that manages p	0.6	0.53	0	None	16404726	WC2H	info@inventoryinsight.co.uk|1||12-15	["44732756345"]	ch_bulk	
+2	1862	CHRISTINE'S PROPERTY MANAGEMENT 	christinespropertymanagement.co.uk	core	property management firm	0.6	0.53	0	None	10629385	KT14	info@christinespropertymanagement.co.uk|1||12-15	["442081506119", "443333219418	ch_bulk	
+2	2151	ANGELFIELD PROPERTY SERVICES LTD	angelfieldpropertyservices.co.uk	core	property management firm	0.6	0.53	0	None	08934624	UB6 	admin@angelfieldpropertyservices.co.uk|1||12-15	["442088130226"]	ch_bulk	
+2	2186	Legionella Control International	legionellacontrol.com	finders	water hygiene / Legionella a	0.6	0.53	0	None	05325807	M17 	info@legionellacontrol.com|1||12-15	["44033022336", "441618770586"	directory:lc	
+2	2235	ONE FOUR TEN PROPERTY SOLUTIONS 	onefourten.co.uk	core	letting agent that manages p	0.6	0.53	0	None	16486149	N1 7	info@onefourten.co.uk|1||12-15	["447497709642"]	ch_bulk	
+2	2267	ATLANTIS GLOBAL FM LTD	atlantisglobalfmltd.co.uk	core	property / block management 	0.6	0.56	0	None	15991665	BR4 	info@atlantisglobalfmltd.co.uk|1||12-15	None	ch_bulk	active: filed at Companies House (Sep 2026)
+2	2445	CLIPPER RESIDENTIAL LTD	clipperresidential.com	core	letting agent that manages p	0.6	0.59	0	None	11480987	EC2A	info@clipperresidential.com|1||12-15	["442039418600", "442080333445	ch_bulk	repair reporting / approved contractors on its site
+2	2557	SIVA ESTATES LTD	sivaestates.co.uk	core	letting agent that manages p	0.6	0.53	0	None	11206134	EN8 	contact@sivaestates.co.uk|1||12-15	["442039076863", "447494172903	companies_ho	
+2	3021	LBC ESTATES LTD	lbcestates.co.uk	core	letting agent that manages p	0.6	0.53	0	None	10435820	SM5 	info@lbcestates.co.uk|1||12-15	["442037708290"]	companies_ho	
+2	2172	SPHEDX GLOBAL LIMITED	sphedxglobal.co.uk	core	property / block management 	0.582	0.57	0	None	17108998	EC1V	support@sphedxglobal.co.uk|1||12-15	["447345808886"]	ch_bulk	active: new company (formed Mar 2026)
+2	3438	All Landlord Certificates Limite	alllandlordcertificates.co.uk	finders	fire risk assessor	0.568	0.62	0	None	11833566	RM19	info@alllandlordcertificates.co.uk|1||12-16	["442080049655", "447856377502	brave	repair reporting / approved contractors on its site · active
+2	1292	Fosters	fostersestateagents.com	core	letting agent that manages p	0.56	0.49	0	None	09790462	GU11	jamie@fostersestateagents.com|0|Jamie|12-15	["441252344333"]	osm	
+2	1427	H & C SURVEYORS LIMITED	hcsurveyors.co.uk	finders	building surveyor	0.56	0.53	0	None	08915471	SW19	info@hcsurveyors.co.uk|1||12-15	["447771658381"]	ch_bulk	
+2	1514	CAVENDISH SURVEYING LIMITED	cavendishsurveying.co.uk	finders	building surveyor	0.56	0.53	0	None	11428370	SW14	info@cavendishsurveying.co.uk|1||12-15	["442080509916"]	ch_bulk	
+2	1527	CREST SURVEYORS LTD	crestsurveyors.co.uk	finders	building surveyor	0.56	0.53	0	None	12166378	W1W 	info@crestsurveyors.co.uk|1||12-15	["442039401118"]	ch_bulk	
+2	1540	BLACKSTONE SURVEYORS LTD	blackstonesurveyors.co.uk	finders	building surveyor	0.56	0.53	0	None	12758953	W1J 	admin@blackstonesurveyors.co.uk|1||12-15	["442030918523", "447961715055	ch_bulk	
+2	1722	REMVIO LTD	remvio.co.uk	finders	building surveyor	0.56	0.53	0	None	17135629	WC2H	info@remvio.co.uk|1||12-15	["442038791767"]	ch_bulk	
+2	1780	MD LETTINGS LTD	mdlettings.com	core	letting agent that manages p	0.56	0.56	0	None	11133317	RG27	michael@mdlettings.com|0||12-15	["441252942884", "441252943884	ch_bulk	repair reporting / approved contractors on its site
+2	1783	KNIGHT EDMONDS LETTINGS LTD	knightedmonds.co.uk	core	letting agent that manages p	0.56	0.49	0	None	12891098	ME14	maidstone@knightedmonds.co.uk|0|Maidstone|12-15	["441622291400", "441622291433	ch_bulk	
+2	1803	TOWER COMPLIANCE SERVICES LTD	towercompliance.co.uk	finders	health and safety accreditat	0.56	0.57	0	None	16608219	E14 	info@towercompliance.co.uk|1||12-15	None	ch_bulk	active: new company (formed Jul 2025)
+2	1807	KENT RESIDENTIAL LETTINGS LIMITE	kentresidential.co.uk	core	letting agent that manages p	0.56	0.49	0	None	02533623	ME14	claire.harvey@kentresidential.co.uk|0|Claire|12-15	["441622671878", "441634817881	ch_bulk	
+2	1894	SELKENT SURVEYORS LIMITED	selkentsurveyors.co.uk	finders	building surveyor	0.56	0.53	0	None	11529226	DA1 	office@selkentsurveyors.co.uk|1||12-15	["441732752099", "442080579890	companies_ho	
+2	1918	CARACARA COMPLIANCE LTD	caracara-compliance.co.uk	finders	fire risk assessor	0.56	0.57	0	None	17618893	WC1N	info@caracara-compliance.co.uk|1||12-15	None	ch_bulk	active: new company (formed Dec 2026)
+2	1997	ASSURED SURVEYORS LTD	assuredsurveyors.com	finders	building surveyor	0.56	0.53	0	None	16581202	EC1V	enquiries@assuredsurveyors.com|1||12-15	["441689422313"]	ch_bulk	
+2	2030	SABI HOME IMPROVEMENTS LIMITED	sabihomeimprovements.co.uk	finders	asbestos surveyor	0.56	0.53	0	None	16192076	SE18	info@sabihomeimprovements.co.uk|1||12-15	["447598286236"]	ch_bulk	
+2	2045	APC SURVEYORS LIMITED	apcsurveyors.co.uk	finders	building surveyor	0.56	0.53	0	None	06918268	BR1 	info@apcsurveyors.co.uk|1||12-15	["442032803710"]	ch_bulk	
+2	2055	BAYFOLD FIRE AND CONSULTING LTD	bayfoldfire.co.uk	finders	fire risk assessor	0.56	0.53	0	None	04478969	EC2A	info@bayfoldfire.co.uk|1||12-15	["441234123456", "448007747782	ch_bulk	
+2	2102	LENIO PARTY WALL SURVEYORS LTD	leniopartywall.co.uk	finders	building surveyor	0.56	0.53	0	None	17099802	W1W 	info@leniopartywall.co.uk|1||12-15	["442045588272", "447831199962	ch_bulk	
+2	2458	GUESTWISE LTD	guestwise.co.uk	finders	EICR testing firm	0.56	0.53	0	None	15235445	EC1V	hello@guestwise.co.uk|1||12-15	["442045257273", "447553077656	ch_bulk	
+2	2588	GREEN PROPERTY HUB LIMITED	greenpropertyhub.com	finders	EPC assessor	0.56	0.53	0	None	13424711	N1 7	info@greenpropertyhub.com|1||12-15	["443302238224"]	companies_ho	
+2	2766	INTERSECT SURVEYS LTD	intersectsurveys.co.uk	finders	building surveyor	0.56	0.53	0	None	09671466	KT6 	info@intersectsurveys.co.uk|1||12-15	["442083993851"]	ch_bulk	
+2	2857	HDR SURVEYS LIMITED	hdrsurveys.co.uk	finders	EPC assessor	0.56	0.53	0	None	11785750	UB8 	hello@hdrsurveys.co.uk|1||12-15	["447525940888"]	ch_bulk	
+2	2952	PROCESS RISK CONSULTING LIMITED	processriskconsulting.com	finders	EPC assessor	0.56	0.53	0	None	12355865	RM5 	info@processriskconsulting.com|1||12-15	["443333392998"]	ch_bulk	
+2	2298	ALIGN PARTNERS LTD	alignpartners.co.uk	core	property management firm	0.54	0.53	0	None	11579689	TW10	chris.king@alignpartners.co.uk|0|Chris|12-15	["442036334556"]	companies_ho	
+2	2132	REDROBIN SURVEYORS LTD	redrobinsurveyors.co.uk	finders	building surveyor	0.504	0.49	0	None	16796739	WD24	jstaerck@redrobinsurveyors.co.uk|0||12-15	["447508807398"]	ch_bulk	
+2	3235	Cosey Homes	coseyhomes.co.uk	finders	building surveyor	0.497	0.57	0	None	09565753	EN6 	leeds@coseyhomes.co.uk|0|Leeds|12-16	["441133188300", "441613120100	brave	active: filed at Companies House (Dec 2026)
+2	3237	Sterling Surveyors Ltd	sterlingsurveyors.co.uk	finders	building surveyor	0.497	0.58	0	None	04219312	N12 	mm@sterlingsurveyors.co.uk|0||12-16	["447584133003"]	brave	active: filed at Companies House (May 2026)
+2	3303	Leasehold Management	effefftee.co.uk	finders	fire risk assessor	0.497	0.62	0	None	OC300053	EN6 	orpington@effefftee.co.uk|0|Orpington|12-16	["441273305027", "441689885080	brave	active: filed at Companies House (Jul 2026) · full accounts 
+2	2759	DAVID CROWN MANAGEMENT SERVICES 	davidcrown.co.uk	core	property management firm	0.497	0.5	0	None	04819296	SS9 	david@davidcrown.co.uk|0|David|12-15	["441702719226"]	ch_bulk	active: filed at Companies House (Jul 2026)
+2	2972	HAYES CLOSE PROPERTY LIMITED	hayescloseproperty.co.uk	core	residential property managem	0.496	0.59	0	None	12080535	CM2 	info@hayescloseproperty.co.uk|1||12-15	None	ch_bulk	repair reporting / approved contractors on its site · active
+2	3489	Hopson Property Management Ltd	hopsonproperty.co.uk	core	letting agent that manages p	0.496	0.61	0	None	02945154	SS1 	info@hopsonproperty.co.uk|1||12-16	["441702390990"]	directory:tp	repair reporting / approved contractors on its site · active
+2	1905	EVC PROPERTY MANAGEMENT LTD	evcpropertymanagement.co.uk	core	property management firm	0.496	0.62	0	None	12369614	ME2 	emma@evcpropertymanagement.co.uk|0|Emma|12-15	["447890693906"]	ch_bulk	8 residents' block companies registered care of it
+2	2726	BARNES COMMON LIMITED	barnescommon.org.uk	core	property / block management 	0.487	0.52	0	None	08348124	ME14	enquiries@barnescommon.org.uk|1||12-15	["442087442442", "442088911411	ch_bulk	active: filed at Companies House (Jan 2026)
+2	3153	Hi Residential	hi-residential.com	core	letting agent that manages p	0.487	0.58	0	None	10082765	SE2 	sales@hi-residential.com|1||12-16	["442083166616"]	brave	repair reporting / approved contractors on its site · active
+2	3390	AUSTIN BAKER LIMITED	austinbaker.co.uk	core	letting agent that manages p	0.487	0.52	0	None	10335993	KT22	info@austinbaker.co.uk|1||12-16	["442082265222"]	companies_ho	active: filed at Companies House (Aug 2026)
+2	1296	Surrey Abodes	surreyabodes.co.uk	core	letting agent that manages p	0.48	0.49	0	None	12784407	GU12	info@surreyabodes.co.uk|1||12-15	["441252313001"]	osm	
+2	1465	NRM Managing Agents Ltd	nrmltd.co.uk	core	property management firm	0.48	0.49	0	None	16404205	NR1 	enquiries@nrmltd.co.uk|1||12-15	["441473558400", "441603670050	directory:tp	
+2	1769	PLUM LETTINGS LIMITED	plumlettings.com	core	letting agent that manages p	0.48	0.59	0	None	02551660	KT7 	info@plumlettings.com|1||12-15	["442088750333"]	ch_bulk	repair reporting / approved contractors on its site
+2	1954	DeMachin Property Asset Manageme	demachin.co.uk	core	letting agent that manages p	0.48	0.69	0	None	06670440	E1W 	enquiries@demachin.co.uk|1||12-15	["442076071712"]	directory:tp	repair reporting / approved contractors on its site · manage
+2	2246	YOUR CITY PROPERTY LTD	yourcityproperty.com	core	letting agent that manages p	0.48	0.53	0	None	07219108	WC2A	info@yourcityproperty.com|1||12-15	["442070558365"]	ch_bulk	
+2	2447	ABSOLUTE MANAGEMENT LIMITED	absolutemanagement.co.uk	core	letting agent that manages p	0.48	0.53	0	None	12508205	EC1V	info@absolutemanagement.co.uk|1||12-15	None	ch_bulk	
+2	2560	R CHARLES PROPERTY LETTINGS LTD	rcharlesproperty.com	core	letting agent that manages p	0.48	0.49	0	None	15443780	SG2 	info@rcharlesproperty.com|1||12-15	["441438545553"]	ch_bulk	
+2	2859	STONECHESTER LIMITED	stonechester.co.uk	core	property / block management 	0.48	0.52	0	None	03234093	KT16	mail@stonechester.co.uk|1||12-15	["441344623080", "441737789329	ch_bulk	active: filed at Companies House (Aug 2026)
+2	2989	BOOBOO PLANT HIRE LIMITED	boobooplanthire.co.uk	core	property / block management 	0.466	0.55	0	None	10115978	WD17	sales@boobooplanthire.co.uk|1||12-15	["441923261663"]	ch_bulk	active: filed at Companies House (Apr 2026)
+2	3314	Property Partners North London L	propertypartnerslondon.com	core	letting agent that manages p	0.466	0.56	0	None	07664091	N22 	info@propertypartnerslondon.com|1||12-16	["442088882080"]	brave	repair reporting / approved contractors on its site · active
+2	1573	Wilfords London	wilfords.com	core	letting agent that manages p	0.45	0.56	0	None	07653131	SW11	kensington@wilfords.com|0|Kensington|12-15	["442070369330", "442070369990	directory:tp	4 offices/branches
+2	2164	VISTA HIVE LTD	vistahive.co.uk	core	letting agent that manages p	0.45	0.53	0	None	16860519	EC1V	hi@vistahive.co.uk|0||12-15	["442034112082"]	ch_bulk	
+2	107	PREVENTAFIRE LTD	preventafire.co.uk	finders	fire risk assessor	0.448	0.49	0	None	07055232	RH10	info@preventafire.co.uk|1||12-15	["448009545147"]	companies_ho	
+2	108	PVS ANALYTICAL LTD	pvs-analytical.co.uk	finders	damp and leak detection firm	0.448	0.49	0	None	16506000	RH10	info@pvs-analytical.co.uk|1||12-15	None	companies_ho	
+2	1669	LEGAL SURVEYORS UK LIMITED	legalsurveyors.co.uk	finders	damp and mould surveyor	0.448	0.49	0	None	11648863	CM14	info@legalsurveyors.co.uk|1||12-15	["442081290230"]	companies_ho	
+2	1742	Assurity Consulting Limited	assurityconsulting.co.uk	finders	fire risk assessor	0.448	0.49	0	None	02227268	RH13	info@assurityconsulting.co.uk|1||12-15	["441403269375"]	directory:lc	
+2	1955	Franks Portlock Consulting Limit	franksportlock.co.uk	finders	asbestos surveyor	0.448	0.49	0	None	06023534	SR5 	enquiry@franksportlock.co.uk|1||12-15	["441277285399", "441283241400	directory:lc	
+2	2305	BRIGHTER SURVEYORS LIMITED	brightersurveyors.co.uk	finders	building surveyor	0.448	0.49	0	None	13029212	TN11	info@brightersurveyors.co.uk|1||12-15	["441732832403", "447825006016	ch_bulk	
+2	2314	HBD SURVEYORS LTD	hbdsurveyors.co.uk	finders	building surveyors	0.448	0.55	0	None	08483341	AL9 	info@hbdsurveyors.co.uk|1||12-15	["442083442313"]	ch_bulk	active: filed at Companies House (Apr 2026)
+2	2883	R L SURVEYS LIMITED	rlsurveys.co.uk	finders	building surveyor	0.448	0.49	0	None	07706617	TN24	office@rlsurveys.co.uk|1||12-15	["441233800109"]	ch_bulk	
+2	2943	MARTIN LACEY BUCKLEY LTD	martinlaceybuckley.com	finders	building surveyor	0.448	0.49	0	None	08169876	RH19	info@martinlaceybuckley.com|1||12-15	["441444416792"]	ch_bulk	
+2	2958	GRYPHON SURVEYS LTD	gryphonsurveys.co.uk	finders	building surveyor	0.448	0.49	0	None	02279073	CM4 	admin@gryphonsurveys.co.uk|1||12-15	["441277212794", "441277356668	ch_bulk	
+2	3356	EICR Electrical Inspection & Tes	wycombe-electrical.com	finders	EICR testing firm	0.435	0.59	0	None	10163215	HP14	enquiries@wycombe-electrical.com|1||12-16	["441494623006", "447720565722	brave	repair reporting / approved contractors on its site · active
+2	1819	Swan Property Management	swanproperty.co.uk	core	letting agent that manages p	0.432	0.49	0	None	07668409	RH11	jonathon@swanproperty.co.uk|0|Jonathon|12-15	["441293535230"]	directory:tp	
+2	3241	Surveys & Valuations	hardingsurveyors.co.uk	finders	building surveyor	0.426	0.57	0	None	07590351	SW6 	enquiries@hardingsurveyors.co.uk|1||12-16	["442077362383"]	brave	active: filed at Companies House (Apr 2026)
+2	3324	All Asbestos Environmental Ltd	allasbestos.co.uk	finders	asbestos surveyor	0.426	0.57	0	None	16891405	SW7 	info@allasbestos.co.uk|1||12-16	["448009999994"]	brave	active: new company (formed Dec 2025)
+2	1901	ANDROMEDA SURVEYORS LIMITED	andromedasurveyors.co.uk	finders	building surveyor	0.42	0.53	0	None	15261986	NW2 	info@andromedasurveyors.co.uk|1||12-15	["447544445050"]	ch_bulk	
+2	1998	RISE SURVEYORS LTD	risesurveyors.co.uk	finders	building surveyor	0.42	0.53	0	None	16952443	EC1V	hello@risesurveyors.co.uk|1||12-15	["442033977006"]	ch_bulk	
+2	2048	BRENNAN SAFETY SOLUTIONS LIMITED	brennansafety.co.uk	finders	fire risk assessor	0.42	0.53	0	None	09953453	BR5 	info@brennansafety.co.uk|1||12-15	["447749881811"]	ch_bulk	
+2	2099	NEBULA SURVEYORS LTD	nebulasurveyors.co.uk	finders	building surveyor	0.42	0.53	0	None	16342390	NW1 	info@nebulasurveyors.co.uk|1||12-15	["447511110909"]	ch_bulk	
+2	2120	LAND COMMERCIAL SURVEYORS RESIDE	landcommercial.co.uk	finders	building surveyor	0.42	0.53	0	None	14268121	E18 	info@landcommercial.co.uk|1||12-15	["442084988080"]	ch_bulk	
+2	2355	Riverside Environmental Services	riverside-es.com	finders	damp and mould surveyor	0.42	0.53	0	None	04620034	BR8 	info@riverside-es.com|1||12-15	["441212705183", "441322875730	directory:lc	
+2	2428	KEMET ENGINEERING AND SURVEYING 	kemetengineering.co.uk	finders	building surveyor	0.42	0.53	0	None	15259696	EC1V	info@kemetengineering.co.uk|1||12-15	["447574889135"]	ch_bulk	
+2	2444	SQUAREBROOK LIMITED	squarebrook.com	finders	building surveyor	0.42	0.53	0	None	08815352	EC2V	hello@squarebrook.com|1||12-15	["442030963000", "447400990076	ch_bulk	
+2	2480	Risk Assessment LTD	firerisk.io	finders	fire risk assessor	0.42	0.53	0	None	11769959	E15 	enquiries@firerisk.io|1||12-15	["442030511294"]	directory:fi	
+2	2488	Risk Warden Ltd	riskwarden.com	finders	fire risk assessor	0.42	0.53	0	None	09590964	WC2H	sales@riskwarden.com|1||12-15	["442080506484"]	directory:fi	
+2	2208	HUWAYLAN (UK) LIMITED	huwaylan.com	core	property / block management 	0.403	0.5	0	None	08123740	W8 6	enquiries@huwaylan.com|1||12-16	["442073588118"]	companies_ho	active: filed at Companies House (Oct 2026)
+2	1469	Orchard PM Limited	orchard-pm.co.uk	core	property management firm	0.4	0.45	0	None	12446710	BN11	office@orchard-pm.co.uk|1||12-15	["441903357104", "447385781406	directory:tp	
+2	1512	AURIS LETTINGS LTD	aurislettings.com	core	letting agent that manages p	0.4	0.65	0	None	11356833	SW1W	info@aurislettings.com|1||12-15	["440016640769"]	ch_bulk	manages ~140 homes/units
+2	2899	CARTER & REEVES LIMITED	carterreeves.co.uk	core	letting agent that manages p	0.4	0.53	0	None	12730404	WC1X	enquiries@carterreeves.co.uk|1||12-15	["442072789444"]	companies_ho	
+2	3414	Inspectors	flair-environmental.co.uk	finders	fire risk assessor	0.398	0.55	0	None	14882712	TN12	tom@flair-environmental.co.uk|0|Tom|12-16	["441892577125"]	brave	active: filed at Companies House (Nov 2026)
+2	1734	Airborne Environmental Consultan	aec.uk	finders	asbestos surveyor	0.392	0.49	0	None	03442515	M17 	essex@aec.uk|0|Essex|12-15	["441618727111", "442033846175	directory:lc	
+2	2036	ACCOLAIDE SURVEYORS LIMITED	accolaidesurveyors.com	finders	building surveyor	0.392	0.49	0	None	07744971	ME5 	philip.beere@accolaidesurveyors.com|0|Philip|12-15	["441634685490", "447814762101	ch_bulk	
+2	2129	GREEN PLANS SURVEYORS LTD	greenplans.co.uk	finders	EPC assessor	0.392	0.49	0	None	16353358	CM2 	james@greenplans.co.uk|0||12-15	["447896654941"]	ch_bulk	
+2	1990	EVERGREEN RESIDENTIAL PROPERTY S	evergreenresidential.co.uk	core	letting agent that manages p	0.384	0.49	0	None	06055818	ME1 	info@evergreenresidential.co.uk|1||12-15	["441634815005", "441634815006	ch_bulk	
+2	2800	CSL SURVEYS LIMITED	cslsurveys.com	finders	measured building and topogr	0.367	0.55	0	None	02692476	SG1 	mail@cslsurveys.com|1||12-16	["441438728441", "44143874243"	ch_bulk	active: filed at Companies House (Mar 2026)
+2	26	The Standard	standard.co.uk	event_driven	insurance broker	0.36	0.62	0	None	06770098	EC2A	features@standard.co.uk|0|Features|12-15	None	brave	active: filed at Companies House (Nov 2026) · full accounts 
+2	1516	A1 HOUSING CIC	a1-housing.co.uk	core	supported / social housing p	0.36	0.53	0	None	11536174	E11 	info@a1-housing.co.uk|1||12-15	None	ch_bulk	
+2	1584	HAVENWAY LETTINGS LTD	havenwaylettings.co.uk	core	letting agent that manages p	0.36	0.59	0	None	16642577	W4 1	info@havenwaylettings.co.uk|1||12-15	["442046153300"]	ch_bulk	repair reporting / approved contractors on its site
+2	1668	ALEXANDER PROPERTY MANAGEMENT LI	alexanderproperty.co.uk	core	property management firm	0.36	0.53	0	None	02479043	E17 	info@alexanderproperty.co.uk|1||12-15	["442085011489"]	companies_ho	
+2	1814	FINCHLEA ESTATES LIMITED	finchleaestates.com	core	property management firm	0.36	0.59	0	None	03750422	KT13	info@finchleaestates.com|1||12-15	["441753591559", "442078231530	ch_bulk	repair reporting / approved contractors on its site
+2	2259	KWEENZ INVENTORY LTD	kweenz-inventory.co.uk	core	letting agent that manages p	0.36	0.53	0	None	14479419	WC2H	admin@kweenz-inventory.co.uk|1||12-15	["442035761943", "447474648451	ch_bulk	
+2	2412	GREEN PARTNERS ADJUSTING LIMITED	greenpartnersadjusting.com	event_driven	loss adjuster	0.36	0.53	0	None	16364002	EC3V	george.pooley@greenpartnersadjusting.com|0|George|12-15	["442039687855"]	ch_bulk	
+2	3110	LOROMAH ESTATES LIMITED	loromah.co.uk	core	letting agent that manages p	0.349	0.52	0	None	00581350	N1 0	info@loromah.co.uk|1||12-15	["442078330512", "442078376202	ico	active: filed at Companies House (Nov 2026)
+2	2035	GEP SAFETY CONSULTANTS LIMITED	gepsafety.co.uk	finders	fire risk assessor	0.336	0.49	0	None	06093935	ME8 	info@gepsafety.co.uk|1||12-15	["441634713450", "441634713641	ch_bulk	
+2	2304	A M R SURVEYORS LIMITED	amrsurveyors.co.uk	finders	building surveyor	0.336	0.53	0	None	08848363	WD6 	info@amrsurveyors.co.uk|1||12-15	["442085740535"]	ch_bulk	
+2	2350	TSG SAFETY SOLUTIONS LIMITED	tsgsafetysolutions.co.uk	finders	health and safety consultant	0.336	0.49	0	None	11811849	RH15	info@tsgsafetysolutions.co.uk|1||12-15	["441444215793"]	ch_bulk	
+2	2484	Facet Technical & Resource Solut	facettechnical.co.uk	finders	fire risk assessor	0.336	0.49	0	None	10006901	ME8 	enquiries@facettechnical.co.uk|1||12-15	None	directory:fi	
+2	3236	Stuart Henley & Partners	planningconsent.com	finders	building surveyor	0.336	0.55	0	None	06675441	AL3 	enquiries@planningconsent.com|1||12-16	["441727222050", "442082751080	brave	active: filed at Companies House (Apr 2026)
+2	3137	Priority Management Services Lim	priority.ms	core	letting agent that manages p	0.335	0.49	0	None	04151586	SS0 	homes@priority.ms|0||12-16	["441702715111"]	directory:tp	active: filed at Companies House (Feb 2026)
+2	2272	Optima Compliance Ltd	optima-compliance.com	finders	air, water and fire complian	0.326	0.53	0	None	13787420	RH13	contact@optima-compliance.com|1||12-15	["447754246912"]	directory:lc	active: filed at Companies House (Dec 2025)
+2	2085	ANGLE PROPERTY LIMITED	angleproperty.co.uk	core	property / block management 	0.324	0.52	0	None	07496872	W1S 	tony@angleproperty.co.uk|0|Tony|12-15	["442074095500", "447582222617	companies_ho	active: filed at Companies House (Jan 2026)
+2	1494	A.S.K. PARTNERS LIMITED	askpartners.co.uk	event_driven	insurance broker	0.32	0.53	0	None	10419810	W1W 	info@askpartners.co.uk|1||12-15	["442039766700"]	ch_bulk	
+2	2289	MORGAN REED LIMITED	morganreed.co.uk	event_driven	probate solicitor	0.32	0.53	0	None	05319745	W2 1	info@morganreed.co.uk|1||12-15	["442074027888", "442074029000	companies_ho	
+2	2005	ESION MANAGEMENT LIMITED	esion.com	core	property / block management 	0.314	0.52	0	None	16286882	W1B 	ataylor@esion.com|0||12-15	None	ch_bulk	active: filed at Companies House (Mar 2026)
+2	1207	PHILIP MARSH COLLINS DEUNG LIMIT	pmcd.co.uk	finders	building surveyor	0.302	0.49	0	None	04868927	HP9 	philip@pmcd.co.uk|0|Philip|12-15	["441494672957", "441494680000	companies_ho	
+2	3371	Right to Manage (RTM)/RTM Compan	jonathanlea.net	event_driven	probate solicitor	0.292	0.55	0	None	07663357	RH16	wewillhelp@jonathanlea.net|0||12-16	["441444708640"]	brave	active: filed at Companies House (Jun 2026)
+2	2328	JAKES PROPERTY SERVICES LIMITED	jakesproperty.co.uk	core	block manager	0.288	0.49	0	None	05979872	SS9 	info@jakesproperty.co.uk|1||12-15	["441277651432"]	ch_bulk	
+2	2960	BRIDGEFAST MANAGEMENT LIMITED	bridgefast.co.uk	event_driven	conveyancing firm	0.288	0.49	0	None	03049870	RG21	james.perrott@bridgefast.co.uk|0|James|12-15	["443334008121"]	ch_bulk	
+2	2016	BALDERTON PROPERTY GROUP LIMITED	baldertonproperty.co.uk	finders	EICR testing firm	0.28	0.53	0	None	17344616	W1U 	info@baldertonproperty.co.uk|1||12-15	["447708811392"]	ch_bulk	
+2	3249	L.D.S. Leak Detection Specialist	leakdetectionspecialists.co.uk	finders	damp and leak detection firm	0.273	0.49	0	None	07372436	TN31	info@leakdetectionspecialists.co.uk|1||12-16	["443448094968"]	brave	active: filed at Companies House (Jun 2026)
+2	3351	Easy EPC	easyepc.org	finders	EPC assessor	0.272	0.51	0	None	07827776	BN2 	customercare@easyepc.org|1||12-16	["448001701201"]	brave	active: filed at Companies House (Aug 2026)
+2	2310	CHANTRY & CO SURVEYORS LTD	chantryandco.co.uk	finders	building surveyor	0.269	0.49	0	None	12173577	CM23	info@chantryandco.co.uk|1||12-15	["447881915267"]	ch_bulk	
+2	2936	TAYLOR BERLIN LIMITED	taylorberlin.co.uk	event_driven	probate solicitor	0.256	0.49	0	None	16592135	WD6 	enquiries@taylorberlin.co.uk|1||12-15	None	companies_ho	
+2	3148	SAM Conveyancing	samconveyancing.co.uk	event_driven	conveyancing firm	0.248	0.53	0	None	08798475	SL5 	help@samconveyancing.co.uk|1||12-16	["441173258702", "441183240432	brave	active: filed at Companies House (Dec 2026)
+2	1633	ATLAS CAPITAL PARTNERS LTD	atlascapitalpartners.co.uk	event_driven	insurance broker	0.24	0.53	0	None	15060731	WC2H	info@atlascapitalpartners.co.uk|1||12-15	None	ch_bulk	
+2	2141	MB FIRE RISK LIMITED	mbfirerisk.co.uk	finders	fire risk assessor	0.235	0.49	0	None	11126297	SS6 	martin@mbfirerisk.co.uk|0|Martin|12-15	["441268773329", "447832935412	ch_bulk	
+2	3344	Simon	camfordsutton.com	event_driven	loss adjuster	0.224	0.55	0	None	08304531	CM6 	grahamk@camfordsutton.com|0||12-16	["447739754700", "447788318831	brave	active: filed at Companies House (Nov 2026)
+2	2112	ONYX INSURANCE BROKERS LIMITED	onyxinsurance.co.uk	event_driven	insurance broker	0.216	0.53	0	None	07839702	EC3M	dan.kelly@onyxinsurance.co.uk|0|Dan|12-15	["442038415570", "442038415571	ch_bulk	
+2	2339	SIRIUS SAFETY MANAGEMENT LIMITED	siriussafety.co.uk	finders	fire risk assessor	0.202	0.49	0	None	06368834	SL6 	mail@siriussafety.co.uk|1||12-15	["441252404554"]	ch_bulk	
+2	2418	LAUNCH INSURANCE BROKERS LIMITED	launchinsurance.co.uk	event_driven	insurance broker	0.192	0.49	0	None	09238542	SG5 	info@launchinsurance.co.uk|1||12-15	["442045116552", "447413033205	ch_bulk	
+2	2420	RUSSO INSURANCE BROKERS LTD	russoinsurance.co.uk	event_driven	insurance broker	0.192	0.53	0	None	10048048	SS13	enquiries@russoinsurance.co.uk|1||12-15	["441277280677"]	ch_bulk	
+2	2576	Fulmar Consulting Limited	fulmar.net	event_driven	loss adjuster	0.192	0.49	0	None	03157535	WD3 	info@fulmar.net|1||12-15	["447899908480"]	directory:ip	
+2	2590	GREENPLACE PARTNERS LTD	greenplacepartners.com	operators	PBSA operator	0.18	0.53	0	None	11602875	EC2M	esme.lowe@greenplacepartners.com|0|Esme|12-15	None	companies_ho	
+2	1944	LR PRIME STAYS LTD	lrprimestaysltd.co.uk	operators	serviced accommodation opera	0.16	0.53	0	None	17497121	E17 	info@lrprimestaysltd.co.uk|1||12-15	["447846721311"]	ch_bulk	
+2	2269	ENWAY PARTNERS LIMITED	enwaypartners.com	operators	PBSA operator	0.16	0.53	0	None	17580208	KT10	hello@enwaypartners.com|1||12-15	None	ch_bulk	
+2	2353	ELEVATE LIVING ESTATES LTD	elevatelivingestates.com	operators	serviced accommodation opera	0.16	0.59	0	None	15391939	N1 7	enquiries@elevatelivingestates.com|1||12-15	["443330507939"]	ch_bulk	repair reporting / approved contractors on its site
+2	2606	AURELIA LIVING LTD	aurelialiving.uk	operators	serviced accommodation opera	0.16	0.53	0	None	16699923	WC2H	contact@aurelialiving.uk|1||12-15	["442081543308"]	ch_bulk	
+2	2737	NOTTING HILL APARTMENTS LIMITED	nottinghillapartments.com	operators	serviced accommodation opera	0.16	0.53	0	None	09398698	W2 4	info@nottinghillapartments.com|1||12-15	["442072212288"]	ch_bulk	
+2	2744	AMAS HMOS LTD.	amashouseshares.com	operators	HMO manager	0.16	0.53	0	None	10992934	W1B 	enquiries@amashouseshares.com|1||12-15	["447450959501"]	ch_bulk	
+2	3061	PINE & SOTHERBY ESTATES LIMITED	pinesotherbyestates.co.uk	operators	HMO manager	0.16	0.53	0	None	11124459	W5 4	info@pinesotherbyestates.co.uk|1||12-15	None	companies_ho	
+2	3278	Complete Water Care	completewatercare.co.uk	operators	care home	0.155	0.56	0	None	13831535	EC1V	hello@completewatercare.co.uk|1||12-16	["442080503721", "447851127793	brave	active: filed at Companies House (Jan 2026)
+2	2903	QUADT SERVICED APARTMENTS LTD	quadtservicedapartments.co.uk	operators	serviced accommodation opera	0.128	0.49	0	None	08594085	CM20	info@quadtservicedapartments.co.uk|1||12-15	["447507573833"]	ch_bulk	
+2	2921	STAYS ACCOMMODATION LIMITED	staysaccommodation.co.uk	operators	serviced accommodation opera	0.128	0.49	0	None	16039258	CM4 	hello@staysaccommodation.co.uk|1||12-15	["447983338986"]	ch_bulk	
+2	2218	MOORFIELD GROUP LIMITED	moorfield.com	operators	PBSA operator	0.12	0.53	0	None	01766196	W1U 	enquiry@moorfield.com|1||12-15	["442034884875", "442073991900	companies_ho	
+2	2293	HAMPSTEAD APARTMENTS LTD	hampsteadapartments.co.uk	operators	serviced accommodation opera	0.12	0.53	0	None	10663000	W1H 	info@hampsteadapartments.co.uk|1||12-15	["442074868207"]	companies_ho	
+2	48	Comfy Workers	comfyworkers.com	operators	serviced accommodation opera	0.09	0.45	0	None	13044402	MK41	hello@comfyworkers.com|1||12-15	None	brave	
+2	1939	SOUTH EAST SLEEPERS LTD	southeastsleepers.co.uk	operators	serviced accommodation opera	0.09	0.53	0	None	17224437	E1 5	jake@southeastsleepers.co.uk|0|Jake|12-15	["447303150220"]	ch_bulk	
+2	2142	WILDLY NEW FOREST LTD	wildlynewforest.co.uk	operators	holiday cottage / serviced a	0.08	0.53	0	None	15819827	SW19	hello@wildlynewforest.co.uk|1||12-15	["441590439009"]	ch_bulk	
+2	2180	OCCUPAID LTD	occupaid.co.uk	operators	serviced accommodation opera	0.08	0.53	0	None	17344054	EC2M	admin@occupaid.co.uk|1||12-15	["447482712320"]	ch_bulk	
+2	50	AJ Premier Property	ajpremierproperty.co.uk	operators	serviced accommodation opera	0.06	0.69	0	None	17181618	W1W 	contact@ajpremierproperty.co.uk|1||12-15	["447464747594"]	brave	repair reporting / approved contractors on its site · manage
+2	2075	Legionella Consultancy Services 	lcsltduk.com	finders	water hygiene / Legionella a	0.06	0.45	0	None	06790902	B98 	info@lcsltduk.com|1||12-15	["441527362750", "441827259346	directory:lc	
+2	57	Rock One Group Holdings Ltd	nicheservicedapartments.co.uk	operators	serviced accommodation opera	0.054	0.6	0	None	16421427	SS0 	host@nicheservicedapartments.co.uk|0||12-15	["448003213051"]	brave	repair reporting / approved contractors on its site · active
+(428 row(s))
