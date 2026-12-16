@@ -1,0 +1,30 @@
+== diag 20261216-blk-b2 at 2026-12-16T00:57:16Z (server time UTC) ==
+
+$ sql: SELECT m.id, f.domain, m.mailbox, substr(m.blocked_reason,1,200) r, m.created_at FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= datetime('now','-2 days') AND (m.blocked_reason LIKE '%region%' OR m.blocked_reason LIKE '%select an interest%' OR m.blocked_reason LIKE '%select a topic%' OR m.blocked_reason LIKE '%Which sector%') ORDER BY m.id DESC LIMIT 20
+id	domain	mailbox	r	created_at
+555	londonrealestateoffice.co.uk	https://londonrealestateoffice.co.uk/contact/	error or validation message: 'Please select an interest'	2026-12-16 00:41:17
+552	breckergrossmith.co.uk	https://breckergrossmith.co.uk/contact	error or validation message: 'Please select a topic'	2026-12-16 00:39:17
+537	burstone.com	https://burstone.com/	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))	2026-12-16 00:31:39
+526	regalestate.co.uk	https://www.regalestate.co.uk/contact/	error or validation message: 'Please select an interest'	2026-12-16 00:22:54
+478	woodward.co.uk	https://www.woodward.co.uk/contact/	error or validation message: 'Please select an interest'	2026-12-16 00:00:15
+474	expertestateagents.co.uk	https://www.expertestateagents.co.uk/contact	error or validation message: 'Please select an interest'	2026-12-15 23:58:32
+450	burstone.com	https://burstone.com/	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))	2026-12-15 23:40:06
+430	wfs.uk.com	https://www.wfs.uk.com/contact/	browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.')	2026-12-15 23:29:16
+290	londonrealestateoffice.co.uk	https://londonrealestateoffice.co.uk/contact/	error or validation message: 'Please select an interest'	2026-12-15 21:40:44
+284	expertestateagents.co.uk	https://www.expertestateagents.co.uk/contact	error or validation message: 'Please select an interest'	2026-12-15 21:38:41
+268	woodward.co.uk	https://www.woodward.co.uk/contact/	error or validation message: 'Please select an interest'	2026-12-15 21:31:39
+(11 row(s))
+
+$ sql: SELECT f.domain, substr(f.form_notes,1,900) n FROM firms f WHERE f.id IN (SELECT firm_id FROM messages WHERE channel='form' AND created_at >= datetime('now','-2 days') AND blocked_reason LIKE '%region%') LIMIT 3
+domain	n
+burstone.com	{"has_form": true, "form_url": "https://burstone.com/", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "mailto_form": false, "tenant_form": false, "careers": false, "unfillable_required":
+(1 row(s))
+
+$ sql: SELECT e.firm_id, substr(e.data,1,400) d FROM events e WHERE e.type IN ('form_sent','form_failed','form_error') AND e.firm_id IN (SELECT firm_id FROM messages WHERE channel='form' AND created_at >= datetime('now','-2 days') AND blocked_reason LIKE '%region%') ORDER BY e.id DESC LIMIT 4
+firm_id	d
+2745	{"message_id": 537, "url": "https://burstone.com/", "detail": "the Send button stayed greyed out \u2013 their form didn't accept our entries (region ('Please fill out this field.'))", "submitted": false, "filled_shot": "/data/screenshots/forms/2026-12-16/2745-burstone.com-filled-proof.jpg", "after_s
+2745	{"message_id": 450, "url": "https://burstone.com/", "detail": "the Send button stayed greyed out \u2013 their form didn't accept our entries (region ('Please fill out this field.'))", "submitted": false, "filled_shot": "/data/screenshots/forms/2026-12-15/2745-burstone.com-filled-proof.jpg", "after_s
+(2 row(s))
+
+$ shot 526
+saved as diag/results/20261216-blk-b2-shot-526.jpg

@@ -1,0 +1,13 @@
+== diag 20261216-blk-c at 2026-12-16T00:57:16Z (server time UTC) ==
+
+$ sql: SELECT m.id, f.name, f.domain, m.mailbox, substr(m.blocked_reason,1,220) r, m.created_at FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= '2026-12-16 00:30:00' AND (m.blocked_reason LIKE '%Please check this box if you want to proceed%' OR f.name LIKE 'BRECKER GROSSMITH%') ORDER BY m.id DESC LIMIT 10
+id	name	domain	mailbox	r	created_at
+562	KEYSTAGE C.I.C.	keystagecic.co.uk	https://keystagecic.co.uk/contact-form/	browser validation stopped the form: General ('Please check this box if you want to proceed.'), Praise ('Please check this box if you want to proceed.'), Suggestion ('Please check this box if you want to proceed.'), Inte	2026-12-16 00:46:15
+552	BRECKER GROSSMITH LIMITED	breckergrossmith.co.uk	https://breckergrossmith.co.uk/contact	error or validation message: 'Please select a topic'	2026-12-16 00:39:17
+(2 row(s))
+
+$ sql: SELECT f.name, f.domain, substr(f.form_notes,1,1500) n FROM firms f WHERE f.name LIKE 'BRECKER GROSSMITH%' OR f.id IN (SELECT firm_id FROM messages WHERE channel='form' AND created_at >= '2026-12-16 00:30:00' AND blocked_reason LIKE '%Please check this box if you want to proceed%') LIMIT 3
+name	domain	n
+BRECKER GROSSMITH LIMITED	breckergrossmith.co.uk	{"has_form": true, "form_url": "https://breckergrossmith.co.uk/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "mailto_form": false, "tenant_form": false, "careers": false, "unfi
+KEYSTAGE C.I.C.	keystagecic.co.uk	{"has_form": true, "form_url": "https://keystagecic.co.uk/contact-form/", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "mailto_form": false, "tenant_form": false, "careers": false, "unf
+(2 row(s))
