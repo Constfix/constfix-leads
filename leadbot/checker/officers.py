@@ -230,6 +230,14 @@ def warm(ctx, limit: int = 300) -> dict:
                       "WHERE f.status IN ('verified','contacted') AND f.channel='email' AND c.dead=0 "
                       "AND COALESCE(c.verify_status,'') NOT IN ('bad','invalid') AND f.company_no IS NOT NULL "
                       "ORDER BY f.id")
+    # B6 (16 Dec): in SEND ORDER - the email lane's own queue (sender.candidates: today's first 20, then the next...)
+    # first, every other email firm after it by id - so the allowance is spent on the firms the 08:00 run reaches
+    try:
+        from ..outreach_mail.sender import candidates
+        pos = {fid: i for i, (fid, _kind) in enumerate(candidates(ctx, 3000))}
+    except Exception:                                    # noqa: BLE001 - the old order if the queue can't be read
+        pos = {}
+    rows = sorted(rows, key=lambda r: (pos.get(r["id"], len(pos)), r["id"]))
     seen: set[str] = set()
     out = {"looked_up": 0, "cached": 0, "unknown": 0}
     for r in rows:
