@@ -98,25 +98,46 @@ def _has(db, table: str, col: str | None = None) -> bool:
     return col is None or col in {r["name"] for r in db.all(f"PRAGMA table_info({table})")}
 
 
-def next_rows(db, today: date, n: int) -> list[tuple[str, str, str, object]]:
-    """Up to n untried rows, best tier first: (tier, kind, ref, row)."""
+REST_TIER = "T7 the rest (re-look-up only)"
+
+
+def rest_tier(today: date) -> tuple[str, str, str]:
+    """(tier, WHERE, ORDER BY) of every looked-up row in none of the tiers (the re-look-up pass's last tier)."""
+    others = " OR ".join(f"({w})" for _t, w, _o in bulk_tiers(today))
+    return REST_TIER, f"NOT ({others})", f"CASE WHEN {_young(today)} THEN 0 ELSE 1 END, b.score DESC"
+
+
+def next_rows(db, today: date, n: int, prefix: str = "", rest: bool = False) -> list[tuple[str, str, str, object]]:
+    """Up to n untried rows, best tier first: (tier, kind, ref, row). prefix: the pass's own tries ('' = F1,
+    'relook:' = the re-look-up pass), so each pass tries a row once. rest: after the tiers, every other looked-up
+    register row without a site (98000 never), young first, then score."""
     out: list = []
     if n <= 0:
         return out
+    have_tries = _has(db, "slug_tries")
+
+    def untried(kind: str, ref_sql: str) -> str:
+        return (f"NOT EXISTS (SELECT 1 FROM slug_tries t WHERE t.kind='{prefix}{kind}' AND t.ref={ref_sql})"
+                if have_tries else "1=1")
     if _has(db, "ch_agents", "relink") and _has(db, "ch_agents", "merged_into"):
-        for r in db.all("SELECT a.* " + _AGENTS + " AND NOT EXISTS (SELECT 1 FROM slug_tries t WHERE t.kind='agent' "
-                        "AND t.ref=a.key) ORDER BY a.blocks DESC, a.key LIMIT ?", (MIN_BLOCKS, n)):
+        for r in db.all("SELECT a.* " + _AGENTS + " AND " + untried("agent", "a.key") +
+                        " ORDER BY a.blocks DESC, a.key LIMIT ?", (MIN_BLOCKS, n)):
             out.append(("T1 agents 3+ blocks", "agent", r["key"], r))
     if len(out) < n and _has(db, "ico_orgs"):
-        for r in db.all("SELECT o.* " + _ICO + " AND NOT EXISTS (SELECT 1 FROM slug_tries t WHERE t.kind='ico' "
-                        "AND t.ref=o.ref) ORDER BY o.ref LIMIT ?", (*ICO_RESULTS, n - len(out))):
+        for r in db.all("SELECT o.* " + _ICO + " AND " + untried("ico", "o.ref") + " ORDER BY o.ref LIMIT ?",
+                        (*ICO_RESULTS, n - len(out))):
             out.append(("T2 ICO", "ico", r["ref"], r))
     if _has(db, "ch_bulk"):
-        for tier, where, order in bulk_tiers(today):
+        tiers = bulk_tiers(today) + ([rest_tier(today)] if rest else [])
+        seen: set = set()
+        for tier, where, order in tiers:
             if len(out) >= n:
                 break
-            for r in db.all("SELECT b.* " + _BULK_BASE + where + " AND " + _NOT_TRIED +
-                            f" ORDER BY {order}, b.company_no LIMIT ?", (n - len(out),)):
+            for r in db.all("SELECT b.* " + _BULK_BASE + where + " AND " + untried("bulk", "b.company_no") +
+                            f" ORDER BY {order}, b.company_no LIMIT ?", (n - len(out) + len(seen),)):
+                if r["company_no"] in seen or len(out) >= n:
+                    continue
+                seen.add(r["company_no"])
                 out.append((tier, "bulk", r["company_no"], r))
     return out
 
@@ -152,17 +173,25 @@ def item_of(db, kind: str, row, offices=None) -> tuple[str, str | None, str | No
 
 
 def run(ctx, store: Store, max_new: int, workers: int = 16) -> list[int]:
-    """One bounded pass (ROWS_PER_RUN rows / BUDGET_S seconds / max_new firms). Only while guess.slug_on(ctx)."""
-    from . import agent_relink, guess, ico
+    """One bounded F1 pass (ROWS_PER_RUN rows / BUDGET_S seconds / max_new firms). Only while guess.slug_on(ctx)."""
+    from . import guess
     if not guess.slug_on(ctx) or max_new <= 0:
         return []
+    return run_pass(ctx, store, max_new, workers, F1, ROWS_PER_RUN)
+
+
+def run_pass(ctx, store: Store, max_new: int, workers: int, mode: dict, n_rows: int) -> list[int]:
+    """The shared engine of the F1 re-run and the re-look-up pass (finder/relook.py): rows in tier order, each tried
+    once per pass, found sites through Store.add with the row's own source."""
+    from . import agent_relink, guess, ico
     ensure(ctx)
     t0 = time.monotonic()
-    rows = next_rows(ctx.db, ctx.now().date(), ROWS_PER_RUN)
+    rows = next_rows(ctx.db, ctx.now().date(), n_rows, mode["prefix"], mode["rest"])
     if not rows:
         return []
+    word, pre = mode["word"], mode["prefix"]
     ids: list[int] = []
-    stats: dict = {"rows": len(rows), "no_full_name_form": 0, "looked": 0, "found": 0, "added": 0, "linked": 0,
+    stats: dict = {"rows": len(rows), "skipped_no_request": 0, "looked": 0, "found": 0, "added": 0, "linked": 0,
                    "tiers": {}}
     firms = agent_relink._Firms(ctx.db)
     offices = agent_relink.office_postcodes(ctx.db) if any(k == "agent" for _t, k, _r, _x in rows) else {}
@@ -170,20 +199,20 @@ def run(ctx, store: Store, max_new: int, workers: int = 16) -> list[int]:
     def handle(meta, g) -> None:                     # one finished lookup (caller's thread)
         tier, kind, ref, row, name, no, pc, town = meta
         stats["looked"] += 1
-        if not g.site:                               # a full-name domain with any proof (slug, or a normal one
-            _mark(ctx.db, kind, ref, tier, f"no full-name domain proved ({g.reason})")   # the site shows now)
+        if not g.site:                               # any proof the finder has (F1: + the 'slug' one when on)
+            _mark(ctx.db, pre + kind, ref, tier, f"no site proved ({g.reason})")
             return
         if (g.hints or {}).get("captcha") or guess.trades_elsewhere(g.hints):
-            _mark(ctx.db, kind, ref, tier, "full-name domain, skipped (CAPTCHA everywhere / trades as other)")
+            _mark(ctx.db, pre + kind, ref, tier, "site skipped (CAPTCHA everywhere / trades as other)")
             return
         stats["found"] += 1
-        ev = {"proof": g.proof, "how": g.reason, "f1_tier": tier}
+        ev = {"proof": g.proof, "how": g.reason, mode["tier_key"]: tier}
         if kind == "agent":
             fid = store.add(name=name, website=g.site, source=agent_relink.SOURCE, keyword=agent_relink.SOURCE,
                             segment="core", firm_type=f"managing agent ({row['blocks']} block companies care of it)",
                             area=town, postcode=pc, company_no=no,
                             hints={**(g.hints or {}), **agent_relink.hints_of(row),
-                                   "found_by": "lost managing agent (full-name domain)"},
+                                   "found_by": f"lost managing agent ({word})"},
                             evidence={**ev, "agent": row["label"], "blocks": row["blocks"]})
         elif kind == "ico":
             kw = f"ico:{row['area']}"
@@ -200,46 +229,66 @@ def run(ctx, store: Store, max_new: int, workers: int = 16) -> list[int]:
             ids.append(fid)
             stats["added"] += 1
             stats["tiers"][tier] = stats["tiers"].get(tier, 0) + 1
-            _mark(ctx.db, kind, ref, tier, f"added (full-name domain, proof {g.proof})", fid)
+            _mark(ctx.db, pre + kind, ref, tier, f"added ({word}, proof {g.proof})", fid)
             if kind == "agent":
-                agent_relink._mark(ctx, row["key"], "found (full-name domain)", fid, g.site)
+                agent_relink._mark(ctx, row["key"], f"found ({word})", fid, g.site)
                 ctx.db.log_event("agent_relinked", fid, "ch_agents", {"key": row["key"], "blocks": row["blocks"],
-                                                                      "how": "full-name domain", "site": g.site})
+                                                                      "how": word, "site": g.site})
             elif kind == "ico":
-                ico._done(ctx, ref, "added as a firm (full-name domain; checker next)", no, fid)
+                ico._done(ctx, ref, f"added as a firm ({word}; checker next)", no, fid)
             return
         f = firms.domain(g.site) if kind == "agent" else None
         if f and not agent_relink._blocked(store, f["name"]):     # the agent's site is already a firm: link it
             stats["linked"] += 1
-            agent_relink._mark(ctx, row["key"], "linked: website (full-name domain)", f["id"], g.site)
+            agent_relink._mark(ctx, row["key"], f"linked: website ({word})", f["id"], g.site)
             ctx.db.log_event("agent_relinked", f["id"], "ch_agents", {"key": row["key"], "blocks": row["blocks"],
-                                                                      "how": "website (full-name domain)"})
-            _mark(ctx.db, kind, ref, tier, "linked to a firm we have", f["id"])
+                                                                      "how": f"website ({word})"})
+            _mark(ctx.db, pre + kind, ref, tier, "linked to a firm we have", f["id"])
         else:
-            _mark(ctx.db, kind, ref, tier, "full-name domain, not added (known / excluded / contacted before)")
+            _mark(ctx.db, pre + kind, ref, tier, "site found, not added (known / excluded / contacted before)")
 
-    pool = guess.LookupPool(ctx, workers, candidates_for=guess.slug_candidates)
+    pool = guess.LookupPool(ctx, workers, candidates_for=mode["candidates_for"](), fresh=mode["fresh"])
     try:
         for tier, kind, ref, row in rows:
             if store.halt or time.monotonic() - t0 > BUDGET_S:
                 break
             name, no, pc, town = item_of(ctx.db, kind, row, offices)
-            if not guess.slug_forms(name) or store.name_blocked(name) or \
+            if (mode["needs_slug_form"] and not guess.slug_forms(name)) or store.name_blocked(name) or \
                     (kind == "agent" and (agent_relink._blocked(store, name) or
                                           agent_relink._close_to_excluded(store, ctx.db, name))):
-                stats["no_full_name_form"] += 1
-                _mark(ctx.db, kind, ref, tier, "no full-name form / excluded name (no request)")
+                stats["skipped_no_request"] += 1
+                _mark(ctx.db, pre + kind, ref, tier, "no full-name form / excluded name (no request)")
                 continue
             if not pool.room(lambda: max_new - len(ids), handle):
                 break
-            _mark(ctx.db, kind, ref, tier, "looking")          # once: a crash part-way never looks it up again
-            pool.start((name, no, pc), (tier, kind, ref, row, name, no, pc, town))
+            _mark(ctx.db, pre + kind, ref, tier, "looking")    # once: a crash part-way never looks it up again
+            pool.start((name, no, pc, alts_of(kind, row)), (tier, kind, ref, row, name, no, pc, town))
         pool.drain(handle)
     finally:
         pool.close()
     stats["seconds"] = round(time.monotonic() - t0, 1)
-    ctx.db.log_event("slug_rerun", source="finder", data={**stats, "new": len(ids)})
+    ctx.db.log_event(mode["event"], source="finder", data={**stats, "new": len(ids)})
     return ids
+
+
+def alts_of(kind: str, row) -> list[str]:
+    """Previous company names of a register row (the finder tries them too)."""
+    import json
+    if kind != "bulk":
+        return []
+    try:
+        return list(json.loads(row["prev_names"] or "[]"))[:2]
+    except (TypeError, ValueError, KeyError, IndexError):
+        return []
+
+
+def _slug_cands():
+    from .guess import slug_candidates
+    return slug_candidates
+
+
+F1 = {"prefix": "", "rest": False, "word": "full-name domain", "tier_key": "f1_tier", "event": "slug_rerun",
+      "needs_slug_form": True, "fresh": False, "candidates_for": _slug_cands}
 
 
 # ---------------------------------------------------------------- read-only measure

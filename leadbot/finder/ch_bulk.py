@@ -746,6 +746,13 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     except Exception as e:                        # noqa: BLE001
         ctx.db.log_event("source_error", source="ch_bulk:slug", data={"error": type(e).__name__,
                                                                        "msg": str(e)[:200]})
+    try:                                          # LEAD3: re-look-up of rows that got no site (limits finder.relook,
+        from . import relook                      # OFF by default)
+        if len(ids) < max_new:
+            ids += relook.run(ctx, store, max_new - len(ids), workers)
+    except Exception as e:                        # noqa: BLE001
+        ctx.db.log_event("source_error", source="ch_bulk:relook", data={"error": type(e).__name__,
+                                                                         "msg": str(e)[:200]})
     budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
 
     def result(meta, g) -> None:        # one finished website lookup (caller's thread)
