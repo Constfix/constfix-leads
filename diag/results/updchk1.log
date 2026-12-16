@@ -1,0 +1,17 @@
+== diag updchk1 at 2026-12-16T22:01:54Z (server time UTC) ==
+
+$ uptime
+ 22:01:54 up 3 days,  2:12,  0 user,  load average: 0.12, 0.14, 0.25
+
+$ ps
+NAME                           IMAGE                      COMMAND                  SERVICE       CREATED          STATUS                          PORTS
+constfix-leads-asterisk-1      constfix-asterisk:latest   "/bin/sh /usr/local/…"   asterisk      29 minutes ago   Up 18 minutes (healthy)         
+constfix-leads-caddy-1         caddy:2                    "caddy run --config …"   caddy         33 hours ago     Up 33 hours                     0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+constfix-leads-leadbot-1       constfix-leads:latest      "python -m leadbot.m…"   leadbot       35 minutes ago   Up 18 minutes                   
+constfix-leads-settings-1      constfix-leads:latest      "python -m leadbot.s…"   settings      35 minutes ago   Up 34 minutes                   127.0.0.1:8765->8765/tcp
+constfix-leads-voice-agent-1   constfix-voice:latest      "python -m leadbot.v…"   voice-agent   29 minutes ago   Restarting (1) 55 seconds ago   
+constfix-leads-webapp-1        constfix-leads:latest      "python -m leadbot.w…"   webapp        35 minutes ago   Up 34 minutes                   8080/tcp
+
+$ df
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1       387G   29G  358G   8% /
