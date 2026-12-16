@@ -1,0 +1,94 @@
+== diag blockb-ch-1 at 2026-12-16T18:32:26Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'finder_used:%2026-12-16' ORDER BY key
+key	value
+finder_used:brave:2026-12-16	58
+finder_used:ch_requests:2026-12-16	6295
+finder_used:directory_pages:2026-12-16	1800
+finder_used:osm_queries:2026-12-16	9
+(4 row(s))
+
+$ sql: SELECT substr(ts,1,13) hr, source, COUNT(*) n FROM events WHERE type='found' AND ts >= '2026-12-16 10:00:00' GROUP BY hr, source ORDER BY hr, n DESC
+hr	source	n
+2026-12-16 10	companies_house	11
+2026-12-16 11	companies_house	34
+2026-12-16 11	ico	12
+2026-12-16 12	directory:tpo	24
+2026-12-16 12	companies_house	16
+2026-12-16 12	directory:safeagent	10
+2026-12-16 12	directory:rics	4
+2026-12-16 12	rsh	1
+2026-12-16 13	directory:safeagent	166
+2026-12-16 13	directory:tpo	45
+2026-12-16 13	ico	9
+2026-12-16 13	directory:rics	9
+2026-12-16 13	rmc_self	5
+2026-12-16 13	companies_house	2
+2026-12-16 14	directory:safeagent	157
+2026-12-16 14	directory:tpo	35
+2026-12-16 14	directory:rics	11
+2026-12-16 14	rmc_self	3
+2026-12-16 14	rsh	1
+2026-12-16 15	ico	12
+2026-12-16 15	rmc_self	2
+2026-12-16 16	rsh	3
+2026-12-16 16	rmc_self	2
+2026-12-16 17	ico	78
+2026-12-16 17	claude_ws	19
+2026-12-16 17	rmc_agent	1
+2026-12-16 18	claude_ws	22
+2026-12-16 18	rsh	5
+(28 row(s))
+
+$ sql: SELECT substr(ts,1,13) hr, source, json_extract(data,'$.status') st, COUNT(*) n FROM events WHERE type='source_error' AND ts >= '2026-12-16 12:00:00' GROUP BY hr, source, st ORDER BY hr
+hr	source	st	n
+2026-12-16 12	safeagent	None	1
+2026-12-16 13	companies_house	500	1
+2026-12-16 14	companies_house	500	1
+2026-12-16 15	companies_house	500	1
+2026-12-16 16	companies_house	500	1
+2026-12-16 17	companies_house	500	1
+(6 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'job_last:%' AND (key LIKE '%disc%' OR key LIKE '%find%' OR key LIKE '%rmc%' OR key LIKE '%ico%' OR key LIKE '%agent%' OR key LIKE '%bulk%' OR key LIKE '%safeagent%' OR key LIKE '%rsh%')
+key	value
+job_last:discovery	2026-12-16T18:30:38.207007+00:00
+job_last:bulk_load	2026-12-16T18:26:38.100736+00:00
+job_last:ico	2026-12-16T17:35:52.538657+00:00
+job_last:rsh	2026-12-16T18:21:16.693398+00:00
+job_last:registrations_find	2026-12-16T16:19:53.390842+00:00
+job_last:safeagent	2026-12-16T17:22:46.473441+00:00
+job_last:refind	2026-12-16T18:29:36.704836+00:00
+job_last:rmc_self	2026-12-16T17:53:49.619735+00:00
+(8 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,300) d FROM events WHERE type IN ('ch_run','ch_bulk_run','discovery_run','finder_run','find_run') ORDER BY id DESC LIMIT 8
+ts	type	d
+2026-12-16 18:30:38	discovery_run	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 0, "directory_pages": 0, "osm_queries": 0, "mojeek": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.147, "def
+2026-12-16 18:30:38	ch_run	{"lookups_peak": 0, "seconds": 0.0, "new": 0}
+2026-12-16 18:30:38	ch_bulk_run	{"lookups_peak": 0, "seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 18:28:38	discovery_run	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 0, "directory_pages": 0, "osm_queries": 0, "mojeek": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.147, "def
+2026-12-16 18:28:38	ch_run	{"lookups_peak": 0, "seconds": 0.0, "new": 0}
+2026-12-16 18:28:38	ch_bulk_run	{"lookups_peak": 0, "seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 18:26:38	discovery_run	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 0, "directory_pages": 0, "osm_queries": 0, "mojeek": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 7, "backlog_limit": 6480, "form_rate": 0.148, "def
+2026-12-16 18:26:38	ch_run	{"lookups_peak": 0, "seconds": 0.0, "new": 0}
+(8 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MAX(ts) FROM events WHERE ts >= '2026-12-16 13:00:00' AND (type LIKE 'job_fail%' OR type LIKE '%halt%' OR type LIKE '%quota%' OR type LIKE 'supply%') GROUP BY type
+type	n	MAX(ts)
+supply	20	2026-12-16 18:21:16
+(1 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) d FROM events WHERE type='job_failed' AND ts >= '2026-12-16 13:00:00' ORDER BY id DESC LIMIT 6
+ts	d
+(0 row(s))
+
+$ sql: SELECT key, substr(value,1,300) v FROM kv WHERE key IN ('finder_ch_stats:2026-12-16','finder_bulk_stats:2026-12-16','hygiene_ch_requests:2026-12-16') OR key LIKE 'officer_lookups:%'
+key	v
+finder_bulk_stats:2026-12-16	{"seconds": 487.3, "new": 46, "companies": 1717, "skip_rmc": 198, "skip_seen": 11, "looked_up": 1508, "lookup_seconds": 5709.5, "guessed": 46, "skip_captcha_site": 27, "guessed_prev_name": 1, "lookups_peak": 1}
+finder_ch_stats:2026-12-16	{"companies": 280399, "skip_name": 217488, "skip_seen": 5464, "looked_up": 16991, "lookup_seconds": 34645.6, "skip_blocked": 537, "seconds": 17852.1, "new": 209, "skip_rmc": 39917, "guessed": 236, "skip_captcha_site": 328, "skip_trades_elsewhere": 20, "capped": 3, "failed_queries": 12, "resting": 22
+hygiene_ch_requests:2026-12-16	300
+(3 row(s))
+
+$ logs leadbot --since 60m --tail 300 --grep companies|Companies|discover|429|finder|quota
+
