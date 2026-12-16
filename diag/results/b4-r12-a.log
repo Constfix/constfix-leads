@@ -1,0 +1,10 @@
+== diag b4-r12-a at 2026-12-16T20:10:46Z (server time UTC) ==
+
+$ sql: SELECT kind, substr(value,1,4) AS v, reason FROM suppression WHERE kind='phone' AND value LIKE '%2032908568%'
+kind	v	reason
+(0 row(s))
+
+$ sql: SELECT COUNT(*) FROM call_consent
+COUNT(*)
+0
+(1 row(s))
