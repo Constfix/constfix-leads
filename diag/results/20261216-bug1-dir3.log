@@ -1,0 +1,130 @@
+== diag 20261216-bug1-dir3 at 2026-12-16T03:33:26Z (server time UTC) ==
+
+$ leadbot tools.dircheck --source rics --pages 1 --profiles 12
+rics: ON (built-in); source tag directory:rics; segment core; sitemap
+  1 start URL(s); reading up to 1 listing page(s), 12 profile(s) each
+page 1: https://www.ricsfirms.com/sitemap/offices/
+  status 200 blocked=False error=None final=https://www.ricsfirms.com/sitemap/offices/ size=1206937
+  sitemap: 10164 URLs; 2676 pass the slug filters (79 name a place, 2597 second pass); 49 fetched in the last 60 days
+  Hackney and Leigh Ltd                    LA11 6DP  -        core         http://hackney-leigh.co.uk               services not ours
+      services: (no services heading on the page)
+  Hackney and Leigh Ltd                    LA5 9BT   -        core         http://hackney-leigh.co.uk               services not ours
+      services: (no services heading on the page)
+  Marc Newton Associates (London) Limited  TN23 5HB  -        finders      http://www.mnasurveyors.co.uk            kept
+      services: Party walls
+  J J Hatfield & Company Ltd               BN8 4PJ   -        finders      http://www.hatfieldsurveying.co.uk       postcode outside our areas
+  Shape London RE Limited                  IG8 8EY   -        finders      http://shapelondon.co.uk/                kept
+      services: Architecture Boundary issues Building maintenance Building surveying Building surveying (Commercial property)
+  Richmond Futures Limited                 TW9 2NA   -        core         https://richmondfutures.co.uk            services not ours
+      services: (no services heading on the page)
+  Rona Ilford                              IG1 4NZ   -        core         -                                        services not ours
+      services: (no services heading on the page)
+  Welcome to Tom Barnes Surveyors Limited  CV1 2NT   -        core         https://www.tombarnessurveyors.com       services not ours
+      services: (no services heading on the page)
+  Snellers - Twickenham                    TW1 4BX   -        core         -                                        services not ours
+      services: (no services heading on the page)
+  Snellers - Teddington                    TW11 8QX  -        core         -                                        services not ours
+      services: (no services heading on the page)
+  Fletchers - Chiswick                     W4 1QP    -        core         http://www.fletcherestates.com           kept
+      services: Estate agency Period property Property management Residential property Valuation
+  Fletchers - Chiswick Lettings            W4 1SY    -        core         http://www.fletcherestates.com           kept
+      services: Estate agency Period property Property management Residential property Valuation
+summary rics: 1 listing page(s), 12 firm(s) checked, 4 kept; 13 page fetch(es) -> 0.31 kept per fetched page
+  why: services not ours 7, kept 4, postcode outside our areas 1
+
+$ leadbot tools.dircheck --source arhm --pages 1 --profiles 8
+arhm: off (built-in); source tag directory:arhm; segment core; profiles
+  1 start URL(s); reading up to 1 listing page(s), 8 profile(s) each
+page 1: https://www.arhm.org/member-search/
+  status 200 blocked=False error=None final=https://www.arhm.org/member-search/ size=155685
+  39 profile links
+  Partner Organisations                    -         -        core         -                                        no website on profile
+  News                                     -         -        core         -                                        name filter
+  Publications                             -         -        core         -                                        no website on profile
+  Forming a Residents Association          -         -        core         http://www.tpas.org.uk/                  kept
+  Leasehold Information Sheets             -         -        core         -                                        no website on profile
+  Annual Conference                        -         -        core         -                                        no website on profile
+  How to Join                              -         -        core         -                                        no website on profile
+  Useful Contacts                          -         -        core         -                                        no website on profile
+summary arhm: 1 listing page(s), 8 firm(s) checked, 1 kept; 9 page fetch(es) -> 0.11 kept per fetched page
+  why: no website on profile 6, name filter 1, kept 1
+
+$ leadbot tools.dircheck --source atac --pages 1 --profiles 5
+atac: off (built-in); source tag directory:atac; segment finders; profiles
+  11 start URL(s); reading up to 1 listing page(s), 5 profile(s) each
+page 1: https://www.atac.org.uk/asbestos-industry-directory/asbestos-testing-consultancy-specialist-london
+  status 200 blocked=False error=None final=https://www.atac.org.uk/asbestos-industry-directory/asbestos-testing-consultancy-specialist-london size=33723
+  0 profile links
+summary atac: 1 listing page(s), 0 firm(s) checked, 0 kept; 1 page fetch(es) -> 0.00 kept per fetched page
+  why: -
+
+$ leadbot tools.dircheck --source ukala --calls
+ukala (built-in): https://www.ukala.org.uk/agent-search/ukala-agent-directory/
+status 200 blocked=False error=None final=https://www.ukala.org.uk/agent-search/ukala-agent-directory/
+  clicking 'Next>'
+  click failed: TimeoutError
+  no 'Next' link or button found
+  GET 200 application/json https://maps.googleapis.com/maps/api/mapsjs/gen_204?csp_test=true
+      json: {}
+
+  POST 200  https://www.google.com/ccm/collect?rcb=8&frm=0&apvc=1&ae=g&auid=1769748390.1797392073&dt=Search%20the%20Agents%20Directory%20List%20-%20UKALA&en=page_view&dl=https%3A%2F%2Fwww.ukala.org.uk%2Fagent-search%2Fukala-agent-directory%2F&scrsrc=www.googletagmanager.com&rnd=1152888414.1797392073&navt=n&npa=1&ep.ads_data_redaction=0&gtm=45He6ce1v890372879za200zd890372879xeaxf1&gcd=13l3l3l2l1l1&dma_cps=a&dma=1&tag_exp=115616985~115938465~115938469~120385422~123322203~124706729~124706737~124896445&tft=1797392073177&tfd=1035&gap.plf=5&fmt=8
+  POST 204  https://ad.doubleclick.net/ccm/s/collect?auid=1769748390.1797392073&gtm=45He6ce1v890372879za200zd890372879xeaxf1&fmt=8
+  POST 200  https://www.google.com/ccm/collect?rcb=1&frm=0&apvc=0&auid=1769748390.1797392073&dt=Search%20the%20Agents%20Directory%20List%20-%20UKALA&tid=AW-758955998&en=page_view&dl=https%3A%2F%2Fwww.ukala.org.uk%2Fagent-search%2Fukala-agent-directory%2F&scrsrc=www.googletagmanager.com&rnd=1152888414.1797392073&navt=n&npa=1&gtm=45be6ce1v871161115za20ozb890372879zd890372879xecxf1&gcs=G1--&gcd=13l3l3R2l5l1&dma_cps=a&dma=1&tag_exp=115938465~115938468~118012007~120213116~120385423~123322203~124411063~124706729~124706737~124896445&tft=1797392073346&tfd=1204&tids=AW-758955998&fmt=8
+  POST 204 text/plain https://region1.analytics.google.com/g/collect?v=2&tid=G-M3MBNL7KL1&gtm=45be6ce1v871161115za20ozb890372879zd890372879xf1&_p=1797392072983&_gaz=1&gcs=G1--&gcd=13l3l3R2l5l1&npa=1&dma_cps=a&dma=1&ecid=163931352&_eu=AAAAAGAC&cid=306105336.1797392073&ec_mode=a&frm=0&pscdl=noapi&rcb=1&sr=1280x900&uaa=x86&uab=64&uafvl=Chromium%3B160.0.8195.19%7CHeadlessChrome%3B160.0.8195.19%7CNot)A%253BBrand%3B99.0.0.0&uam=&uamb=0&uap=Windows&uapv=&uaw=0&ul=en-gb&gaf=2&_s=1&tag_exp=115938465~115938468~118012007~120213116~120385423~124411063~124706729~124706737~124896445&sid=1797392073&sct=1&seg=0&dl=https%3A%2F%2Fwww.ukala.org.uk%2Fagent-search%2Fukala-agent-directory%2F&dt=Search%20the%20Agents%20Directory%20List%20-%20UKALA&en=page_view&_fv=1&_nsi=1&_ss=1&tfd=1190
+  POST 200 application/json https://www.google.com/recaptcha/api2/reload?k=6LdKaVwpAAAAAMTo8wgKM0e0pkrNw87BOBfV76tV
+      post: 
+HzvUlBBhftrPtgXS-eyBM8Au�03AFcWeA7Q6-YMNW1IE7ctNFEHv-CHifw5vcVUu9frQqtoBlRBH4DjEs9yThH2LCv8RlfFiOM54KMDQjpv8P23-FIanXuM6IxGM_iCzpM4_WsFbRchqgOgWX1Ltozl81RBtvIAtqmyHSzlv_LkJug2duZQx7vX0OKp8vYaYizUM
+      json: )]}'
+["rresp","0cAIVhkDEKn6YMIaj2AZbvmpgCXNKtHSXIvCdvjy-bsp8nQxG5tlB1fNGAJlNAcDIdMCftKBW7dgzh18jYghRvWE19T7CRX3gY8g-HRTGdZE9CVzNZ-auGSuYbXuqL484cRJdK1VM2nekzdeT3anr6Z7xrmhT5oza7qEchGwrO8gdozQMzgDzswwbP3LgmR4XzWM5XkRrq7UhfxehM9TKbW8-TOa5xuhk7RkmqU9ZNrmryI71U8MzUlRN3syOeftLGzQTIpPjhPE-76Z-2WOYeUePukWl
+  POST 200 application/binary https://www.google.com/recaptcha/api2/clr?k=6LdKaVwpAAAAAMTo8wgKM0e0pkrNw87BOBfV76tV
+      post: 
+(6LdKaVwpAAAAAMTo8wgKM0e0pkrNw87BOBfV76tV�03AFcWeA7Q6-YMNW1IE7ctNFEHv-CHifw5vcVUu9frQqtoBlRBH4DjEs9yThH2LCv8RlfFiOM54KMDQjpv8P23-FIanXuM6IxGM_iCzpM4_WsFbRchqgOgWX1Ltozl81RBtvIAtqmyHSzlv_LkJug2duZQx
+
+$ leadbot tools.dircheck --source safeagent --calls
+safeagent (built-in): https://safeagents.co.uk/find-an-agent/?location=Barking+and+Dagenham&radius=10&results=100
+status 200 blocked=False error=None final=https://safeagents.co.uk/find-an-agent/?location=Barking+and+Dagenham&radius=10&results=100
+  no 'Next' link or button found
+  POST 200  https://www.google.com/ccm/collect?rcb=13&frm=0&apvc=1&ae=g&auid=339852112.1797392083&dt=Find%20an%20agent%20-%20Regulation%20of%20letting%20agents%20%7C%20safeagent&en=page_view&dl=https%3A%2F%2Fsafeagents.co.uk%2Ffind-an-agent%2F%3Flocation%3DBarking%2Band%2BDagenham%26radius%3D10%26results%3D100&scrsrc=www.googletagmanager.com&rnd=1689454431.1797392083&navt=n&npa=1&ep.ads_data_redaction=0&gtm=45He6ce1h1v9105580539za200zd9105580539xeaxf1&gcd=13l3l3l2l1l1&dma_cps=a&dma=1&tag_exp=115938466~115938469~120385423~123322203~124706729~124706737&tft=1797392082795&tfd=1070&fmt=8
+  POST 204  https://ad.doubleclick.net/ccm/s/collect?auid=339852112.1797392083&gtm=45He6ce1h1v9105580539za200zd9105580539xeaxf1&fmt=8
+  GET 200 application/json https://maps.googleapis.com/maps/api/mapsjs/gen_204?csp_test=true
+      json: {}
+
+  GET 200 application/json https://maps.googleapis.com/maps/api/mapsjs/gen_204?csp_test=true
+      json: {}
+
+  POST 200 text/plain https://safeagents.co.uk/cdn-cgi/challenge-platform/h/b/jsd/oneshot/9bc446e81c12/0.4572794957349233:<telegram-token>/a6aaa23ee8805847
+      post: -7yxVX2hk49E2qCfI8mZ++O$TOC99yuxAXRfiPxhjWRi1nzPy0i9ui2bKfsC3AlBJ4m4IgqoI2B5s37kXzYS6gnakOAgsSoOtX6RYPLl7-bhsC77ml4kA7SYjvfaQOClRss$B$PZopdYNMPvIw0H-ZPPchhubNEkhQ0+JiApSl6PTGm9LIZNVCLXCyDgQn-qIckTT5bP
+  POST 403 application/json+protobuf https://places.googleapis.com/$rpc/google.maps.places.v1.Places/GetPlace
+      post: ["places/ChIJqQESMqMbcUgRfmhwPHDBflU","en","GB"]
+      json: [7,"Permission denied on the service.",[["type.googleapis.com/google.rpc.ErrorInfo",["ACCESS_DENIED","googleapis.com",[["service","places.googleapis.com"]]]],["type.googleapis.com/google.rpc.LocalizedMessage",["en-US","Permission denied on the service."]]]]
+  POST 200 application/json+protobuf https://maps.googleapis.com/$rpc/google.internal.maps.mapsjs.v1.MapsJsInternalService/GetViewportInfo
+      post: [[[-72.57730537201692,-180],[90,180]],3,null,"en",0,"m@807000000",0,0,null,null,null,1,"https://safeagents.co.uk/find-an-agent/",1,null,null,"57E0D7EF-05F8-4BF0-A946-2F1E984972FE"]
+      json: ["Map data ©2026 Google, INEGI",[["obliques",[[66.513260443111861,0],[74.019543311502261,22.5]]],["obliques",[[55.77657301866769,-157.5],[66.513260443111861,-135]]],["obliques",[[55.77657301866769,-45],[66.513260443111861,45]]],["obliques",[[40.979898069620127,-135],[55.77657301866769,-45]]],["obliq
+  POST 204 text/plain https://region1.analytics.google.com/g/collect?v=2&tid=G-4GMK080DPP&gtm=45je6ce1h1v9105593464za20ozb9105580539zd9105580539xf1&_p=1797392082444&_gaz=1&gcd=13l3l3l2l1l1&npa=1&dma_cps=a&dma=1&_eu=AAAAACAC&cid=1116318803.1797392084&frm=0&ibt=1&ngs=1&pscdl=noapi&rcb=15&sr=1280x900&uaa=x86&uab=64&uafvl=Chromium%3B160.0.8195.19%7CHeadlessChrome%3B160.0.8195.19%7CNot)A%253BBrand%3B99.0.0.0&uam=&uamb=0&uap=Windows&uapv=&uaw=0&ul=en-gb&_s=1&tag_exp=115938466~115938469~120213116~120385423~124411062~124706729~124706737&sid=1797392083&sct=1&seg=0&dl=https%3A%2F%2Fsafeagents.co.uk%2Ffind-an-agent%2F%3Flocation%3DBarking%2Band%2BDagenham%26radius%3D10%26results%3D100&dt=Find%20an%20agent%20-%20Regulation%20of%20letting%20agents%20%7C%20safeagent&en=page_view&_fv=1&_nsi=1&_ss=1&tfd=1902
+  GET 200 application/json https://safeagents.co.uk/wp-json/contact-form-7/v1/contact-forms/42387/feedback/schema
+      json: {"version":"Contact Form 7 SWV Schema 2024-10","locale":"en_GB","rules":[{"rule":"required","field":"first-name","error":"Please fill out this field."},{"rule":"maxlength","field":"first-name","threshold":400,"error":"This field has a too long input."},{"rule":"required","field":"last-name","error":
+  POST 200 application/json https://www.google.com/recaptcha/api2/reload?k=6Led5_cZAAAAACCRzZ9Q0y3Ab2TZNcm2QuXUQybH
+      post: 
+iIMlVqyIGPIhVKfa-y7tyNNN�03AIVhkDEh8kbpdN1LAxX3WiasCZlywoe_3oc_74xOY7Ehx1_xyUsK9NpIMsKj2tiH0sDbGWTo1Hdw4wN4pBfKf6GGK8dWODJ1ncfxWCvma-M8C1kW9JX1rub-GIsk2HF8j8OLWjXIacnqbtDvlYSvsaUOf6EMqWwvDggIA_gLg
+      json: )]}'
+["rresp","0cAIVhkDEp7mMNqMBRYmiNI9khcA-DQ-pTjoGM-3IvAXX2VuGb0C0XHW8m0F_gGLevzrcjxLQ7L2qjOQvVwpF6n_5lt_vXfbIDesvTa56MYJqH4M8-yeU8TjC1NvyZokwJ-evi49eBmHUNRkYWAPGhv2Y_t31KLno0PkLzyzdpVDmwRVSnR6tH9drcmb64Dcjn_hYF0OGr4TJxD-WsKE8GF1n17Pbwra-fDLHu03ElF5mTzCF9viwBCQgPWNf-ffEMctnwzVkntRks-0_D0ccdJ3AOsjG
+  POST 200 application/binary https://www.google.com/recaptcha/api2/clr?k=6Led5_cZAAAAACCRzZ9Q0y3Ab2TZNcm2QuXUQybH
+      post: 
+(6Led5_cZAAAAACCRzZ9Q0y3Ab2TZNcm2QuXUQybH�03AIVhkDEh8kbpdN1LAxX3WiasCZlywoe_3oc_74xOY7Ehx1_xyUsK9NpIMsKj2tiH0sDbGWTo1Hdw4wN4pBfKf6GGK8dWODJ1ncfxWCvma-M8C1kW9JX1rub-GIsk2HF8j8OLWjXIacnqbtDvlYSvsaUOf
+  GET 200 application/json https://safeagents.co.uk/wp-admin/admin-ajax.php?action=store_search&lat=55.37805&lng=-3.43597&max_results=25&search_radius=50&search=&statistics=
+      json: [{"address":"13 Buccleuch Street","description":"","store":"James Agent","thumb":"","id":"42305","distance":31.9,"address2":"","city":"Melrose","state":"Roxburghshire","zip":"TD6 9LB","country":"United Kingdom","lat":"55.598428","lng":"-2.720349","phone":"01896 808777","fax":"James Agent Ltd","email
+  POST 200 application/json+protobuf https://maps.googleapis.com/$rpc/google.internal.maps.mapsjs.v1.MapsJsInternalService/GetViewportInfo
+      post: [[[53.99267111260015,-7.155655207693996],[57.35366067985036,0]],9,null,"en",0,"m@807000000",0,0,null,null,null,2]
+      json: ["Map data ©2026 Google",[["obliques",[[57.136239319177427,-2.4609375],[57.326521225217078,-1.7578125]]],["obliques",[[56.944974180851595,-2.4609375],[57.136239319177427,-1.7578125]]],["obliques",[[55.973798205076577,-4.5703125],[56.170022982932046,-3.8671874999999996]]],["obliques",[[55.97379820507
+
+$ sql: SELECT e.ts, substr(e.data,1,200) d FROM events e WHERE e.type='directory_structure' ORDER BY e.id DESC LIMIT 8
+ts	d
+2026-12-16 01:07:56	{"url": "https://www.ricsfirms.com/office/708766/Barnes-and-Barnes-Surveyors-Ltd", "why": "no services heading"}
+2026-12-16 01:05:39	{"url": "https://www.ricsfirms.com/office/708766/Barnes-and-Barnes-Surveyors-Ltd", "why": "no services heading"}
+2026-12-16 01:03:38	{"url": "https://www.ricsfirms.com/office/708766/Barnes-and-Barnes-Surveyors-Ltd", "why": "no services heading"}
+2026-12-16 01:01:28	{"url": "https://www.ricsfirms.com/office/708766/Barnes-and-Barnes-Surveyors-Ltd", "why": "no services heading"}
+2026-12-16 00:59:18	{"url": "https://www.ricsfirms.com/office/708766/Barnes-and-Barnes-Surveyors-Ltd", "why": "no services heading"}
+2026-12-16 00:57:14	{"url": "https://www.ricsfirms.com/office/708766/Barnes-and-Barnes-Surveyors-Ltd", "why": "no services heading"}
+2026-12-16 00:54:53	{"url": "https://www.ricsfirms.com/office/708766/Barnes-and-Barnes-Surveyors-Ltd", "why": "no services heading"}
+2026-12-16 00:52:50	{"url": "https://www.ricsfirms.com/office/708766/Barnes-and-Barnes-Surveyors-Ltd", "why": "no services heading"}
+(8 row(s))
