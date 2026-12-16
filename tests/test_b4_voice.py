@@ -9,7 +9,7 @@ import json
 import socket
 import sys
 import threading
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -119,8 +119,16 @@ def test_off_in_git_and_every_gate(ctx, monkeypatch):
     assert calls.run(ctx, transport=line) == {"placed": 0, "why": "voice calls are OFF (limits voice.enabled)"}
     ctx.limits = _Lim(ctx.limits, enabled=True, monthly_cap_gbp=20)
     ctx.now = lambda: WED
+    monkeypatch.setattr(script, "WORDING_APPROVED", False)
     assert "wording is not approved" in calls.gate(ctx, transport=line)
     monkeypatch.setattr(script, "WORDING_APPROVED", True)
+    monkeypatch.setattr(script, "OPENING_BODY", script.OPENING_BODY + " Lovely.")       # a changed text: not approved
+    monkeypatch.setattr(script, "APPROVED_TEXTS", (script.OPENING_BODY,) + script.APPROVED_TEXTS[3:])
+    assert "wording is not approved" in calls.gate(ctx, transport=line, now=WED)
+    monkeypatch.undo()
+    ctx.limits = _Lim(ctx.limits.base if isinstance(ctx.limits, _Lim) else ctx.limits, enabled=True,
+                      monthly_cap_gbp=20)
+    ctx.now = lambda: WED
     for when, why in ((datetime(2027, 1, 9, 10, 0, tzinfo=UK), "not a call day"),
                       (datetime(2027, 1, 6, 17, 5, tzinfo=UK), "outside 09:30-17:00"),
                       (datetime(2027, 1, 6, 9, 0, tzinfo=UK), "outside 09:30-17:00"),
@@ -384,7 +392,8 @@ def test_agent_dials_queued_calls_and_measures_the_turn_gap(ctx, monkeypatch):
     got = []
     assert agent.dial_queued(ctx, originate=lambda n, t: got.append((n, t)) or "chan-7") == 1
     assert got[0][0] == "+442079460000" and agent.dial_queued(ctx, originate=lambda n, t: "x") == 0
-    tick = iter([0.0, 0.5, 1.5, 1.9])          # caller stopped, model asked, reply ready, back to the speech
+    import itertools                           # answered, caller stopped, model asked, cap check, reply ready, speech
+    tick = itertools.chain([0.0, 0.0, 0.5, 0.6, 1.5, 1.9], itertools.repeat(1.9))
     b = agent.TurnBridge(ctx, got[0][1], amd="HUMAN", llm=lambda s, u: "Could you give me the postcode?",
                          clock=lambda: next(tick))
     assert b.first_words()[1] is False
@@ -437,7 +446,7 @@ def test_off_in_git_wired_and_allowlisted(ctx):
     from leadbot.settings_page import FIELDS
     lim = Limits(ROOT / "config" / "limits.yaml")
     assert lim.get("voice", "enabled") is False and lim.get("voice", "monthly_cap_gbp") == 0
-    assert script.WORDING_APPROVED is False and lim.get("voice", "record") is False
+    assert script.wording_approved() is True and lim.get("voice", "record") is False      # Ray approved 23:23
     names = {j.name for j in m.jobs()}
     assert {"voice_calls", "voice_handoff"} <= names
     comp = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
@@ -488,7 +497,7 @@ def test_a_reply_claiming_to_be_a_person_or_inventing_a_life_is_replaced_by_the_
         assert script.check_reply(ok)[1] is None, ok
     assert not script.asks_if_human("Is it a real problem?") and not script.asks_if_human("The leak is in flat 3")
     sp = script.system_prompt("Oak Ltd", "Jane")
-    assert "Sarah" in sp and "Never claim to be human" in sp and "Never invent personal details" in sp
+    assert "Sarah" in sp and "Never claim to be human" in sp and "Never invent a personal life" in sp
     assert script.VOICEMAIL.startswith("Hello, this is Sarah, ConstFix's virtual assistant") and "020 3290 8568" in \
         script.VOICEMAIL
-    assert "virtual assistant" in script.OPENING_UNBRIEFED and script.WORDING_APPROVED is False
+    assert "virtual assistant" in script.OPENING_UNBRIEFED and script.wording_approved() is True

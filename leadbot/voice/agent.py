@@ -59,6 +59,10 @@ class TurnBridge:
         """The voice-activity detector says the caller finished speaking (the gap is measured from here)."""
         self.heard_at = self.clock()
 
+    def tick(self) -> tuple[str, bool] | None:
+        """Once a second: the 5-minute cap and 'Goodbye.' after 15 s of silence following the close (session.tick)."""
+        return self.session.tick()
+
     def heard(self, text: str) -> tuple[str, bool]:
         reply, end = self.session.hear(text)
         if self.heard_at is not None:
@@ -164,9 +168,19 @@ def main() -> int:                                       # pragma: no cover - ne
         task = PipelineTask(build_pipeline(transport, bridge, c))
         first, end = bridge.first_words()
         await task.queue_frames([TTSSpeakFrame(first)] + ([EndFrame()] if end else []))
+
+        async def ticker():                              # 5-minute cap; 'Goodbye.' after 15 s of silence post-close
+            while not bridge.session.done:
+                await asyncio.sleep(1.0)
+                got = bridge.tick()
+                if got:
+                    text, stop = got
+                    await task.queue_frames(([TTSSpeakFrame(text)] if text else []) + ([EndFrame()] if stop else []))
+        tick_task = asyncio.create_task(ticker())
         try:
             await PipelineRunner().run(task)
         finally:
+            tick_task.cancel()
             bridge.closed()
 
     async def dialler():

@@ -133,7 +133,7 @@ def gate(ctx, test: bool = False, transport=None, now: datetime | None = None) -
     if not test:
         if not c.get("enabled"):
             return "voice calls are OFF (limits voice.enabled)"
-        if not script.WORDING_APPROVED:
+        if not script.wording_approved():
             return "the call wording is not approved by Ray yet (voice/script.py)"
         why = in_window(ctx, now)
         if why:

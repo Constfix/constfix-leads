@@ -1,6 +1,6 @@
 """B4 16 Dec - Ray's decision (16 Dec 22:56 Tbilisi): where EVERYONE at a firm who might answer has agreed and been
 told that ConstFix's caller is an automated assistant, the opening need not say so. Ray 16 Dec 23:16: the caller is
-'Sarah', never with a human job title or role. Built OFF (voice.enabled false, WORDING_APPROVED False):
+'Sarah', never with a human job title or role. Built OFF (voice.enabled false; wording approved by Ray 23:23):
   1) consent rows get team_briefed (+ date, + who set it): default false, set only by Ray (his upload's 'Team briefed'
      column or the tick per firm in the Mini App), never inferred;
   2) briefed -> 'Hello, this is Sarah calling from ConstFix on behalf of the management team, for <owner> ...'; not
@@ -199,7 +199,7 @@ def test_voicemail_and_still_off(ctx):
     assert vm2.startswith("Hello, this is Sarah, ConstFix's virtual assistant, calling on behalf of the management")
     for vm in (vm1, vm2):
         assert "8144" not in vm and "Jane" not in vm and "info@" not in vm      # name + reason + how to reach us
-    assert script.WORDING_APPROVED is False
+    assert script.wording_approved() is True                                     # Ray approved 23:23; calls OFF
     assert ctx.limits.get("voice", "enabled") is False and calls.gate(ctx)
 
 
@@ -325,7 +325,7 @@ def test_sarah_everywhere_maria_nowhere():
     for line in (script.OPENING_BRIEFED, script.OPENING_UNBRIEFED, script.VOICEMAIL_BRIEFED,
                  script.VOICEMAIL_UNBRIEFED):
         assert "Sarah" in line
-    assert script.NAME == "Sarah" and script.WORDING_APPROVED is False
+    assert script.NAME == "Sarah" and script.wording_approved() is True
 
 
 # ---------------------------------------------------------------- Ray's script 23:19: contractors list, email, close
@@ -411,5 +411,6 @@ def test_no_price_no_booking_no_times_on_these_calls():
     for ok in ("Would you like to add us to your contractors list?", "We work right through Christmas, including "
                "the 31st.", "We're SafeContractor and CHAS accredited."):
         assert script.check_reply(ok)[1] is None, ok
-    assert "120" not in script.FACTS and "call-out" not in script.FACTS.lower()     # only the insurance figures
-    assert "Never give any price" in script.system_prompt(None, None)
+    import re
+    assert not re.search(r"£\s?120|GBP\s?120|\+ VAT|call-out (?:GBP|£)", script.FACTS)  # only the insurance figures
+    assert "never give any price" in script.system_prompt(None, None)

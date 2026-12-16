@@ -1,6 +1,6 @@
-"""What the AI caller may say (B4, 16 Dec; Ray's script 16 Dec 23:19 Tbilisi). Lead-facing wording is RAY'S decision:
-every line here is a DRAFT and no call is placed until he approves it (WORDING_APPROVED; calls.py refuses while it is
-False - --test-calls to his own test numbers excepted, so he can hear it).
+"""What the AI caller may say (B4, 16 Dec; Ray's script 16 Dec 23:19 Tbilisi, APPROVED by Ray 23:23). Lead-facing
+wording is RAY'S decision: the fixed lines below are the approved texts (WORDING_APPROVED + APPROVED_SHA: a changed
+line is not approved and calls.py refuses until Ray approves it - test calls to his own numbers excepted).
 
 The call: Sarah (ConstFix's automated calling assistant) tells the firm about ConstFix's repairs and maintenance
 services and asks whether they'd like to add ConstFix to their contractors list. Interested -> she offers to email the
@@ -20,9 +20,13 @@ The model's every reply passes check_reply() before it is spoken; a reply that b
 """
 from __future__ import annotations
 
+import hashlib
 import re
 
-WORDING_APPROVED = False         # Ray approves the opening / voicemail / closing lines (lead 16 Dec: draft)
+# Ray approved 16 Dec 2026 23:23 Tbilisi: exactly the texts in research/voice-script-draft.md (APPROVED_TEXTS below).
+# Any later change to one of them changes APPROVED_SHA's input: wording_approved() is then False (no call is placed)
+# and tests/test_b4_voice_approved.py fails until Ray approves the new text. Voice itself stays OFF (limits).
+WORDING_APPROVED = True
 
 # Ray's outreach line (limits identity.form_phone); NEVER 020 8144 8113 or info@ (Ray's rule)
 CALLBACK = "020 3290 8568"
@@ -122,6 +126,22 @@ def unbriefed_line() -> str:
 VOICEMAIL = voicemail(False)                     # the default (team_briefed false), built-in office address
 
 
+# the texts Ray approved 16 Dec 2026 23:23 Tbilisi (templates: {email} / {address} come from config at call time)
+APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSURE, UNBRIEFED_LINE, CONTACT, CLOSE,
+                  GOODBYE, FALLBACK, OPT_OUT_CLOSE, ERROR_CLOSE, VOICEMAIL_BRIEFED, VOICEMAIL_UNBRIEFED, EMAIL_THANKS,
+                  EMAIL_ROLE_ASK, EMAIL_FREEMAIL, EMAIL_UNCLEAR)
+APPROVED_SHA = "f29916bb6b1359cf300f538cda94da0b5ad19a6210e0bae507799a3263fb00de"
+
+
+def texts_sha() -> str:
+    return hashlib.sha256("\n".join(APPROVED_TEXTS).encode()).hexdigest()
+
+
+def wording_approved() -> bool:
+    """Ray's approval holds only for the texts he approved: a changed line is not approved."""
+    return bool(WORDING_APPROVED) and texts_sha() == APPROVED_SHA
+
+
 # ---------------------------------------------------------------- the contractors' email address, heard on the call
 _SPOKEN = ((r"\s+(?:at|@)\s+", "@"), (r"\s+(?:dot|\.)\s+", "."), (r"\s+underscore\s+", "_"),
            (r"\s+(?:dash|hyphen)\s+", "-"))
@@ -156,16 +176,35 @@ def email_kind(email: str) -> str:
     return "person"
 
 
-FACTS = """ConstFix Ltd (company no. 12550743, registered in England and Wales) is a London repairs and maintenance
-contractor for managing agents, block managers, housing associations, landlords and letting agents. Mainly blocks of
-flats. Area: London and the towns within about an hour of it.
-Services: plumbing, electrics, carpentry, drainage and gutters; leak detection, escape-of-water make-safe and
-reinstatement; damp and mould; roofs; fire doors (closers, seals, strips, fire stopping); doors, locks, glazing, access
-control; voids, refurbishment, kitchens, bathrooms, decorating, flooring, tiling, plastering; masonry, brickwork,
-repointing; scaffolding / access; waste removal.
-Accreditations: SafeContractor and CHAS. Insurance: £5m public liability, £10m employers' liability.
-Every job is quoted before work starts. 12-month warranty on every job. Emergencies 24/7: we attend as fast as we can
-depending on where the team is. We work right through Christmas, including the 31st."""
+# Sarah's knowledge: ONLY approved bot copy already in the repo -
+#   leadbot/facts.py              FACTS (what we do, area wording, services, team, accreditations, insurance,
+#                                 warranty, 24/7 emergencies, partner brand, reviews, waste) - docs/MEMORY.md 2-3
+#   leadbot/outreach_mail/writer.py  BIG_MANAGER_VARIANTS (the approved 'add us to your approved contractor list'
+#                                 email: no extra charge evenings / weekends / bank holidays)
+#   config/company_profile.yaml   emergency ('24/7 ... including Christmas and bank holidays'), areas (the counties)
+#   Ray's 23:19 script            'We work right through Christmas, including the 31st.'
+# Never prices (facts.FACTS 'pricing' is left out), gas / boilers, fire-door certification, times, booking, clients.
+def _facts() -> str:
+    from .. import facts as F
+    keep = ("what_we_do", "area", "services", "team", "accreditations", "insurance", "warranty", "emergencies",
+            "white_label", "reviews", "waste")
+    lines = [f"- {k.replace('_', ' ')}: {F.FACTS[k]}" for k in keep if k in F.FACTS]
+    return "\n".join(lines + [
+        "- areas in full: all London boroughs plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, "
+        "Buckinghamshire and Bedfordshire",
+        "- no extra charge for evenings, weekends or bank holidays; every job is quoted before work starts",
+        "- we work right through Christmas, including the 31st",
+        "- company: ConstFix Ltd, registered in England and Wales, company no. 12550743; office 71-75 Shelton Street, "
+        "London WC2H 9JQ; email sales@constfix.co.uk"]).replace("GBP", "£")
+
+
+FACTS = _facts()
+PERSONA = ("You are warm, friendly and easy to talk to, with a light, gentle sense of humour. React naturally: pleased "
+           "when they're interested ('Oh, lovely!'), sympathetic when they're busy or something's gone wrong ('Ah, "
+           "I'm sorry to hear that'), and laugh along if they make a joke. Keep every turn short - one or two "
+           "sentences - and let them talk. Plain, natural British English; contractions are fine. Don't repeat "
+           "yourself and don't read out lists.")
+
 
 def system_prompt(company: str | None, who: str | None, briefed: bool = False) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record."""
@@ -180,8 +219,9 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         "ConstFix's automated calling assistant and that Ray can call them back himself. Never claim to be human and "
         "never imply it. Never give yourself a job title or a role: you are not a manager, staff, an employee or one "
         "of the team, you have no office and no colleagues, never say 'I work at'. You may say you are calling on "
-        "behalf of the management team. Never invent personal details about yourself (age, where you live, family, "
-        "feelings, an office or desk, a life outside this call).\n"
+        "behalf of the management team. Never invent a personal life: no home, family, age, weekend, holidays, "
+        "commute, lunch, an office or desk ('I'm at my desk'), or a life outside this call.\n"
+        + PERSONA + "\n"
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
         + " agreed to hear from ConstFix." + (f" The person to speak to is {who[:60]}." if who else "") + "\n"
@@ -189,8 +229,8 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         "address: a company or role address (such as contractors@ or maintenance@ their company), never a personal "
         "webmail address.\n"
         "Use ONLY these facts:\n" + FACTS + "\n"
-        "Rules: speak in one or two short sentences, plain British English. Never give any price, rate, fee or "
-        "discount. Never promise an arrival or response time, a date or a day. Never book, schedule or hold a visit, "
+        "Rules: never give any price, rate, fee or discount. Never name any client or customer of ConstFix. "
+        "Never promise an arrival or response time, a date or a day. Never book, schedule or hold a visit, "
         "appointment or time slot. Never discuss gas or boilers. Never claim fire-door certification. Never agree "
         "terms or contracts. For anything you are not sure of, say exactly: 'Ray will email you about that.'\n"
         "When the conversation is done (they gave the address, are not interested, or it is a bad time), thank them "
@@ -274,6 +314,10 @@ BANNED = (
     # 'contractors (list)' is what the call is about (Ray 23:19); contracts / contractual terms stay banned
     ("terms", re.compile(r"(?i)\b(?:discount\w*|contract(?!or)\w*|terms|agreement|free (?:visit|quote|call-?out)|"
                          r"guarantee[ds]?|commission)\b")),
+    # never naming clients on a call (Ray 23:23 persona rules) - the names we may write in emails included
+    ("client named", re.compile(r"(?i)\b(?:urang|crabtree|ipm|rendall|rittner|hml(?: group)?|fexco|encore|petty son|"
+                                r"prestwich|arrow leasehold)\b|\b(?:our |we have )?(?:clients?|customers?) "
+                                r"(?:include|such as|like|are)\b")),
     ("other number", re.compile(r"(?i)\b0\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}\b|\b(?:info|admin)@")),
 )
 
@@ -308,7 +352,11 @@ CLAIMS_HUMAN = re.compile(
     r"\bi (?:live|grew up|was born|work from home)\b|"
     r"\b(?:i'?m|i am) (?:based|from|living) (?:in|near)\b|\bmy (?:husband|wife|partner|kids?|children|son|daughter|"
     r"family|mum|mom|dad|mother|father|boyfriend|girlfriend|dog|cat|home|house|flat|weekend|holiday)\b|"
-    r"\b(?:i|we) went to\b|\bmy name is (?!sarah\b)")
+    r"\b(?:i|we) went to\b|\bmy name is (?!sarah\b)|"
+    r"\b(?:i'?ve been|i was) (?:busy|working|away|off|on holiday|out)\b|\b(?:i'?m|i am) (?:off home|heading home|"
+    r"knackered|tired|hungry|on my (?:way|break|lunch))\b|"
+    r"\bi had (?:a |my )?(?:\w+ )?(?:lunch|coffee|cuppa|tea|day off|"
+    r"holiday|weekend)\b|\bmy (?:plans|evening|morning|break|holidays?|christmas|car|train|bus)\b")
 
 
 def check_reply(text: str | None) -> tuple[str, str | None]:

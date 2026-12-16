@@ -20,7 +20,8 @@ ConversationRelay text -> HERE -> text). So the rules are the same whatever carr
     then hears 'don't call' (-> do-not-call) or anything else (-> goodbye);
   - the contractors' email: a company / role address only (free-mail refused; a named person's address -> one ask
     for a company address, then kept for the email lane's director check at hand-off);
-  - at most MAX_TURNS caller turns, then the close; a model error ends the call politely;
+  - at most MAX_TURNS caller turns and 5 minutes (the close by CLOSE_AT_S; tick() hangs up after 15 s of silence
+    following the close), then the close; a model error ends the call politely;
   - the transcript is saved after every turn (voice_calls.transcript); nothing is emailed from here - the leadbot
     process hands finished calls to sales@ / Telegram (handoff.py).
 The phone number is never put in a prompt, an event or a log line.
@@ -34,6 +35,11 @@ from datetime import datetime, timezone
 from . import consent, script
 
 MAX_TURNS = 14
+# lead 16 Dec: a call lasts at most 5 minutes (Twilio TimeLimit too); the close starts by CLOSE_AT_S so it and the wait
+# after it fit inside; after the close, CLOSE_SILENCE_S of silence -> 'Goodbye.' and hang up (tick(), every second)
+MAX_CALL_S = 300
+CLOSE_AT_S = 255
+CLOSE_SILENCE_S = 15
 
 
 def make_llm(ctx):
@@ -65,6 +71,8 @@ class CallSession:
         self.done = bool(self.call["outcome"])
         self.outcome = self.call["outcome"]
         self.gaps: list[float] = []
+        self.t_start = clock()                           # the line is answered when a session starts
+        self.closed_at: float | None = None
 
     # ---------------------------------------------------------------- transcript
     def _say(self, who: str, text: str, note: str | None = None) -> None:
@@ -121,7 +129,32 @@ class CallSession:
         then one more turn to hear 'don't call' (-> do-not-call) or anything else (-> goodbye)."""
         text = " ".join(x for x in (before, script.close(self.ctx.limits)) if x)
         self._say("ai", text, note="close: contact details + opt-out offer")
+        self.closed_at = self.clock()
         return text, False
+
+    def tick(self) -> tuple[str, bool] | None:
+        """Called about once a second by the transport while the line is open: the call-length cap (the close by
+        CLOSE_AT_S, hang up by MAX_CALL_S) and CLOSE_SILENCE_S of silence after the close -> 'Goodbye.' + hang up.
+        None = nothing to say now."""
+        if self.done:
+            return None
+        now = self.clock()
+        if self._closing():
+            if self.closed_at is None:
+                self.closed_at = now
+            if now - self.closed_at >= CLOSE_SILENCE_S or now - self.t_start >= MAX_CALL_S + CLOSE_SILENCE_S:
+                self._say("ai", script.GOODBYE, note="silence after the close: hung up")
+                self._end("talked" if self.turns else "no_conversation")
+                return script.GOODBYE, True
+            return None
+        if now - self.t_start >= MAX_CALL_S:             # never reached in practice (the close comes at CLOSE_AT_S)
+            text = f"{script.close(self.ctx.limits)} {script.GOODBYE}"
+            self._say("ai", text, note="call length cap: close + goodbye")
+            self._end("talked" if self.turns else "no_conversation")
+            return text, True
+        if now - self.t_start >= CLOSE_AT_S:
+            return self._close()
+        return None
 
     def _store_email(self, email: str, kind: str) -> None:
         """The contractors' address for the hand-off (live database only; never an event or a log line)."""
@@ -181,8 +214,8 @@ class CallSession:
         if got is not None:
             self.gaps.append(self.clock() - t0)
             return got
-        if self.turns > self.max_turns:
-            return self._close()
+        if self.turns > self.max_turns or self.clock() - self.t_start >= CLOSE_AT_S:
+            return self._close()                         # turns / call-length cap: the close now
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
