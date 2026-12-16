@@ -157,6 +157,12 @@ REGISTRY: dict[str, Setting] = {s.id: s for s in [
        help="\"Companies House lists N residents' block companies with you as managing agent\" where it fits."),
     _s("quotes_on", "Firm quotes", "Wording", "bool", paths=(("contact_rules", "firm_quotes"),),
        help="A line quoting the firm's own website in each message (costs AI). Off since 16 Dec."),
+    # ---- leads (BUG1 16 Dec: verified firms nobody has contacted, judged once with the current fit rules)
+    _s("rejudge_on", "Re-check waiting leads with the new rules", "Leads", "bool", paths=(("checker", "rejudge", "on"),),
+       help="Firms already checked but not contacted yet are judged once more with today's rules (no property "
+            "business, works abroad, finance-only). A clear reject is taken out, with its reason; it can be undone."),
+    _s("rejudge_per_hour", "Re-check pace", "Leads", "int", paths=(("checker", "rejudge", "per_hour"),),
+       lo=10, hi=500, unit="firms an hour", help="How many waiting leads are re-checked each hour."),
     # ---- AI
     _s("ai_cap", "AI monthly cap", "AI", "money", paths=(("llm", "monthly_cap_usd"),), lo=0, hi=300, unit="$ a month",
        help="All AI checks stop for the month when this is reached."),
@@ -742,7 +748,7 @@ def snapshot(ctx, log_n: int = 30) -> dict:
         log.append({"id": r["id"], "ts": r["ts"], "key": r["key"], "label": s.label if s else r["key"],
                     "old": text(s, old), "new": text(s, new), "by": r["by"] or "", "note": r["note"] or "",
                     "undone": bool(r["undone_by"]), "can_undo": can})
-    order = ["Sending", "Forms", "Email", "Wording", "AI", "Notifications"]
+    order = ["Sending", "Forms", "Email", "Wording", "Leads", "AI", "Notifications"]
     return {"groups": [{"name": g, "items": groups[g]} for g in order if g in groups],
             "locked": locked, "log": log,
             "secrets": "Passwords, API keys and mailbox logins stay on the separate settings page."}
