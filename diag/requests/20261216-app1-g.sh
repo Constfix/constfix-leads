@@ -1,0 +1,3 @@
+# APP1: requeue state of the board's our-side form failures (wfs 1326, fern 1798, burstone 2745, keystage 3018, perfectstay 3086, warren 3383)
+sql: SELECT key, value FROM kv WHERE key LIKE 'requeue%' OR key IN ('requeued_fixed:1326','requeued_fixed:1798','requeued_fixed:2745','requeued_fixed:3018','requeued_fixed:3086','requeued_fixed:3383','form_retry:1326','form_retry:1798','form_retry:2745','form_retry:3018','form_retry:3086','form_retry:3383')
+sql: SELECT ts, firm_id, type, substr(data,1,160) d FROM events WHERE type IN ('form_requeued_fixed','requeue_fixed_auto') AND ts >= datetime('now','-1 day') ORDER BY id DESC LIMIT 15
