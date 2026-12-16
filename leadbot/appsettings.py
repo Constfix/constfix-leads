@@ -166,6 +166,9 @@ REGISTRY: dict[str, Setting] = {s.id: s for s in [
             "business, works abroad, finance-only). A clear reject is taken out, with its reason; it can be undone."),
     _s("rejudge_per_hour", "Re-check pace", "Leads", "int", paths=(("checker", "rejudge", "per_hour"),),
        lo=10, hi=500, unit="firms an hour", help="How many waiting leads are re-checked each hour."),
+    _s("team_page_on", "Find named addresses on team pages", "Leads", "bool", paths=(("checker", "team_page", "on"),),
+       help="Email leads with only an info@-type address: one look at their own 'Meet the team' page for a named "
+            "person's address they publish there (managers / directors first). Never guessed, never from other sites."),
     # ---- AI
     _s("ai_cap", "AI monthly cap", "AI", "money", paths=(("llm", "monthly_cap_usd"),), lo=0, hi=300, unit="$ a month",
        help="All AI checks stop for the month when this is reached."),

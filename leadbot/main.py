@@ -463,6 +463,16 @@ def job_rejudge(ctx):
                  res["dropped"], res["rules"], res["no_site"])
 
 
+def job_team_page(ctx):
+    """ENH2 (16 Dec): email-lane firms with only general inboxes - a named person's address their own team page
+    publishes (checker/team_page.py). Switch: limits checker.team_page.on (off by default) / app Settings."""
+    from .checker.team_page import run
+    res = run(ctx)
+    if res and res.get("looked"):
+        log.info("team pages: %s firms looked at, %s with a named address, %s stored", res["looked"],
+                 res["firms_found"], res["stored"])
+
+
 def job_proof_rejudge(ctx):
     """BUG1 (coordinator 16 Dec): the daily cap counts ACCEPTED forms, so the last days' stored proof levels are judged
     again with today's rules on their stored evidence (refused-only thank-yous, FormSubmit with no thank-you):
@@ -705,6 +715,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm
         Job("umbrella_sweep", job_umbrella_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("rejudge", job_rejudge, every=timedelta(hours=1), lane="find"),     # BUG1: once per firm, off by default
+        Job("team_page", job_team_page, every=timedelta(hours=1), lane="find"),     # ENH2: off by default
         Job("proof_rejudge", job_proof_rejudge, every=timedelta(hours=1)),       # BUG1: idempotent, off by default
         Job("potential", job_potential, every=timedelta(hours=1), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
