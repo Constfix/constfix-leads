@@ -1,0 +1,243 @@
+== diag 20261216-bug1-w2 at 2026-12-16T02:45:56Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN COALESCE(m.sent_at,m.created_at) >= '2026-12-16 02:28:04' THEN 'after' ELSE 'before' END w, m.status, COALESCE(m.proof_level,'NULL') pl, COUNT(*) n FROM messages m WHERE m.channel='form' AND m.status IN ('sent','failed','sending','blocked') AND COALESCE(m.sent_at,m.created_at) >= '2026-12-16 00:58:00' GROUP BY w, m.status, pl ORDER BY w, m.status, pl
+w	status	pl	n
+after	failed	failed	1
+after	sent	page	2
+before	blocked	NULL	3
+before	failed	failed	55
+before	sent	email	6
+before	sent	page	19
+before	sent	server	16
+before	sent	unconfirmed	5
+(8 row(s))
+
+$ sql: SELECT m.id, f.domain, m.status, m.proof_level pl, COALESCE(m.sent_at,m.created_at) t, substr(m.proof_text,1,70) ptext, substr(m.proof_net,1,90) pnet, substr(m.blocked_reason,1,150) reason FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status IN ('sent','failed','sending','blocked') AND COALESCE(m.sent_at,m.created_at) >= '2026-12-16 02:28:04' ORDER BY m.id
+id	domain	status	pl	t	ptext	pnet	reason
+685	airmicasa.co.uk	sent	page	2026-12-16 02:30:47	Thank you. Your message has been sent and the Airmicasa team will repl	the site took the form (HTTP 200)	None
+686	urbanbrixproperty.co.uk	sent	page	2026-12-16 02:34:05	Thanks for your message. A member of our team will be in contact.	the site took the form (HTTP 200)	None
+687	goldlandsurveyors.co.uk	failed	failed	2026-12-16 02:37:08	None	None	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything
+(3 row(s))
+
+$ sql: SELECT substr(COALESCE(blocked_reason,''),1,42) r, COUNT(*) n, MIN(id) first_id FROM messages WHERE channel='form' AND status IN ('failed','blocked','sent') AND blocked_reason IS NOT NULL AND COALESCE(sent_at,created_at) < '2026-12-16 02:28:04' GROUP BY r ORDER BY n DESC LIMIT 120
+r	n	first_id
+no confirmation and the form is unchanged	39	45
+their site's firewall turned the form away	24	475
+sent_unconfirmed: left the form page, no c	13	28
+sent by hand by Ray	12	485
+multi-step form: never reached a message b	12	75
+error or validation message: 'Verification	12	154
+sent_unconfirmed: form disappeared, no con	10	68
+the site's server refused it (Contact Form	9	143
+sent_unconfirmed: result unknown (time lim	9	237
+error or validation message: 'Please selec	9	268
+no confirmation and the form is unchanged 	8	196
+their website's email is broken, so the me	6	480
+the site's server refused it (HTTP 403)	6	183
+the site's own email is broken – they neve	6	149
+the site's app didn't receive our details 	6	660
+error or validation message	6	85
+stopped while pacing	5	32
+sent_unconfirmed: form cleared, no confirm	5	118
+their form refused it again on a freshly l	4	614
+the site said a field was wrong (Contact F	4	423
+the Send button stayed greyed out – their 	4	370
+sent_unconfirmed: the site's server took i	4	209
+fact looks like marketing fluff (boilerpla	4	155
+error or validation message: 'This field i	4	205
+the site said no (Elementor: 'Your submiss	3	234
+not sent: TimeoutError: Locator.select_opt	3	248
+not sent: TimeoutError: Locator.fill: Time	3	201
+not sent: TimeoutError: Locator.evaluate: 	3	531
+not sent: Error: Locator.check: Element is	3	190
+their site had an error again (HTTP 500): 	2	570
+their site had an error (HTTP 500), so we 	2	572
+their page had gone stale (HTTP 404: rest_	2	576
+their form said 'An error occurred when su	2	575
+the site's server refused it (HTTP 500)	2	203
+the site said no: 'There was an error send	2	440
+the site said no: 'Something went wrong.'	2	124
+the site said no: 'Bir hata oluştu. Lütfen	2	439
+not sent: Error: Locator.evaluate: TypeErr	2	557
+no box for our message on this form	2	479
+form service refused it (HTTP 403)	2	122
+error shown: generic:Email configuration i	2	356
+error or validation message: 'be submitted	2	459
+error or validation message: 'We couldn’t 	2	389
+error or validation message: 'Server Error	2	207
+error or validation message: 'Network erro	2	391
+error or validation message: 'Internal Ser	2	444
+error or validation message: 'A PHP Error 	2	472
+captcha form (we only use forms without a 	2	17
+browser validation stopped the form: Which	2	430
+browser validation stopped the form: Surve	2	377
+assist: not sent (start error: AssistError	2	134
+their form sent us to an error page (/cont	1	583
+their form said 'Something went wrong. Ple	1	627
+the site's server refused it (HTTP 410)	1	429
+the site's server refused it (HTTP 409)	1	174
+the site's server refused it (HTTP 404)	1	329
+the site said: Please tick the box to conf	1	674
+the site said no: 'user.email or user.mobi	1	286
+the site said no: 'user.email is required'	1	664
+the site said no: 'reCAPTCHA verification 	1	567
+the site said no: 'Sorry, your request cou	1	156
+the site said no: 'Email sending is not co	1	337
+the site said no (Elementor: 'Server error	1	618
+superseded: re-checked after quality fixes	1	7
+sent_unconfirmed: we pressed Send and our 	1	501
+sent_unconfirmed: their form sent our mess	1	532
+sent_unconfirmed: success message seen, bu	1	600
+sent_unconfirmed: result unknown (TimeoutE	1	384
+sample for Ray (not sent)	1	11
+required fields we can't fill honestly: Po	1	147
+required fields we can't fill honestly: Ar	1	44
+nothing was sent: their page went to anoth	1	529
+nothing was sent: their page showed a than	1	624
+not sent: Error: Locator.check: Clicking t	1	398
+no confirmation and the form is unchanged;	1	363
+message box too small (max 200 characters)	1	636
+message box too small (max 180 characters)	1	260
+fact looks like a property listing (boiler	1	163
+error shown: gravity:There was a problem w	1	182
+error shown: generic:Something went wrong.	1	95
+error shown: generic:Message could not be 	1	79
+error shown: generic:Error! There was an e	1	348
+error or validation message: 'We could not	1	285
+error or validation message: 'Sorry, that 	1	515
+error or validation message: 'Sorry some n	1	513
+error or validation message: 'Rent Fees & 	1	278
+error or validation message: 'Please tick 	1	438
+error or validation message: 'Please refre	1	184
+error or validation message: 'Message coul	1	331
+error or validation message: 'ERROR - TRY 	1	218
+error or validation message: 'Contact Us S	1	399
+error or validation message: 'Contact NAME	1	454
+browser validation stopped the form: Your 	1	585
+browser validation stopped the form: Gener	1	562
+browser validation stopped the form: Full 	1	187
+body: never 'Home Counties'	1	220
+assist: not sent (timeout)	1	130
+assist: not sent (closed by Ray)	1	139
+(98 row(s))
+
+$ sql: SELECT e.id, e.ts, e.firm_id, f.domain, substr(json_extract(e.data,'$.reason'),1,170) reason FROM events e LEFT JOIN firms f ON f.id=e.firm_id WHERE e.type='form_skipped' AND e.ts >= '2026-12-16 02:28:04' ORDER BY e.id
+id	ts	firm_id	domain	reason
+14614	2026-12-16 02:30:47	3134	winsorreal.com	no general enquiry form found
+14648	2026-12-16 02:32:49	2492	orbro.uk	captcha form (we only use forms without a CAPTCHA)
+14652	2026-12-16 02:32:55	1754	lvassociates.co.uk	captcha form (we only use forms without a CAPTCHA)
+(3 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.reason'),1,80) r, COUNT(*) n FROM events WHERE type='rejected' AND ts >= '2026-12-16 02:28:04' GROUP BY r ORDER BY n DESC LIMIT 40
+r	n
+not confirmed corporate (PECR)	20
+site unreachable or blocks bots (ConnectError)	4
+segment check failed (AI error), retry later	3
+site isn't in English (mostly Asian script)	1
+repair contractor that competes with us	1
+outside area (London and the towns within about an hour of it)	1
+not a firm type that hires contractors (property sourcing / investment deals)	1
+not a firm type that hires contractors (company secretary / registered office se	1
+no target segment fit (site doesn't show a target type)	1
+looks inactive: files dormant accounts at Companies House (not trading)	1
+checker error (ValueError), retry later	1
+area unknown	1
+(12 row(s))
+
+$ sql: SELECT r.id, r.firm_id, f.domain, r.message_id, r.category, r.received_at, substr(r.subject,1,90) subj, substr(r.snippet,1,160) snip FROM replies r LEFT JOIN firms f ON f.id=r.firm_id WHERE r.received_at >= '2026-12-16 00:58:00' ORDER BY r.id
+id	firm_id	domain	message_id	category	received_at	subj	snip
+23	1486	matthewestates.co.uk	581	autoack	2026-12-16 01:01:12	Enquiry Received — Reference ME-MXPF98Y0-VJ59 | Matthew Estates	[no-reply sender] MATTHEW ESTATES
+
+Block Management Specialists
+
+✅ Enquiry Received
+
+Thank you for contacting Matthew Estates. We have received your enquiry and
+24	2173	robteeservices.co.uk	595	autoack	2026-12-16 01:11:13	We received your Robtee cleaning quote request	[acknowledgement (score 5)] Robtee Cleaning Services 
+     
+     
+         
+             
+                  
+                         
+                         
+25	3254	dampmouldsolutions.co.uk	605	autoack	2026-12-16 01:21:13	We've received your enquiry	[acknowledgement (score 4)] [image: Damp and Mould Solutions UK]
+
+Hi Ray,
+
+Thank you for getting in touch. We have received your enquiry and we will
+be in touch
+26	1425	noorfire.co.uk	608	autoack	2026-12-16 01:21:14	Your enquiry – Noor Fire Engineering	[acknowledgement (score 3)] Dear Ray,
+
+Thank you for your enquiry. We have received the following details:
+
+Service: Advice required
+Building type: Other or mix
+27	3254	dampmouldsolutions.co.uk	605	job	2026-12-16 01:31:16	Job request: bedroom mould, Greenford	Hi Ray,
+
+Thank you for getting in touch. We are a damp and mould company and we need
+subcontractors for our overflow work. You survey and price the job, we put
+
+28	1485	hikmahstays.co.uk	634	autoack	2026-12-16 01:31:16	Thank you for your enquiry - Hikmah Stays	[acknowledgement (score 6)] We have received your enquiry 
+     
+        @media only screen and (max-width: 620px) {
+            .email-card { width: 100% !impo
+29	2792	citycarers.com	662	autoack	2026-12-16 01:51:35	We've received your submission – City Carers	[no-reply sender] City Carers – Contact us
+
+
+
+
+
+
+
+Full nameRay TsatiashviliEmailsales@constfix.co.ukPhone020 3290
+8568SubjectRound-the-clock repairs and mainten
+(7 row(s))
+
+$ sql: SELECT m.firm_id, f.domain, COUNT(*) n, group_concat(m.id || ':' || m.status || '@' || substr(COALESCE(m.sent_at,m.created_at),12,8), ' ') msgs FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status IN ('sent','sending','failed') AND COALESCE(m.sent_at,m.created_at) >= '2026-12-15 14:00:00' GROUP BY m.firm_id HAVING SUM(m.status IN ('sent','sending')) > 1 OR (COUNT(*) > 1 AND MAX(COALESCE(m.sent_at,m.created_at)) >= '2026-12-16 02:28:04') ORDER BY n DESC LIMIT 40
+firm_id	domain	n	msgs
+(0 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, e.type, e.ts, substr(json_extract(e.data,'$.auto_answered'),1,240) aa, substr(json_extract(e.data,'$.fixes'),1,200) fx FROM events e WHERE e.type IN ('form_sent','form_sent_unconfirmed','form_failed') AND e.ts >= '2026-12-16 00:58:00' AND (lower(COALESCE(json_extract(e.data,'$.auto_answered'),'')||' '||COALESCE(json_extract(e.data,'$.fixes'),'')) GLOB '*leave this*' OR lower(COALESCE(json_extract(e.data,'$.auto_answered'),'')||' '||COALESCE(json_extract(e.data,'$.fixes'),'')) GLOB '*honeypot*' OR lower(COALESCE(json_extract(e.data,'$.auto_answered'),'')||' '||COALESCE(json_extract(e.data,'$.fixes'),'')) GLOB '*do not fill*' OR lower(COALESCE(json_extract(e.data,'$.auto_answered'),'')||' '||COALESCE(json_extract(e.data,'$.fixes'),'')) GLOB '*leave blank*' OR lower(COALESCE(json_extract(e.data,'$.auto_answered'),'')||' '||COALESCE(json_extract(e.data,'$.fixes'),'')) GLOB '*should be empty*') ORDER BY e.id
+mid	type	ts	aa	fx
+(0 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) FROM events WHERE type='forms_run' AND ts >= '2026-12-16 00:58:00' ORDER BY id
+ts	substr(data,1,300)
+2026-12-16 01:00:15	{"sent": 3, "sent_unconfirmed": 1, "failed": 6, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 2, "skipped_captcha": 0, "retry_later": 0, "attempted": 12, "forms_found": 11, "blocked_by": {"mail_broken": 1, "server_error": 1, "stale_page": 2, "firewall": 1}, "skipped_other": 2, "
+2026-12-16 01:02:07	{"sent": 6, "sent_unconfirmed": 1, "failed": 3, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 2, "skipped_captcha": 0, "retry_later": 0, "attempted": 12, "forms_found": 10, "blocked_by": {"server_error": 2}, "skipped_other": 2, "no_captcha_rate": 1.0, "secs": 896.5, "pacing_secs
+2026-12-16 01:06:54	{"sent": 2, "sent_unconfirmed": 0, "failed": 2, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 1, "skipped_captcha": 0, "retry_later": 0, "note": "paused", "attempted": 5, "forms_found": 4, "blocked_by": {"firewall": 2}, "skipped_other": 1, "no_captcha_rate": 1.0, "secs": 257.2, 
+2026-12-16 01:07:01	{"sent": 0, "sent_unconfirmed": 0, "failed": 5, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 1, "skipped_captcha": 0, "retry_later": 0, "note": "paused", "attempted": 6, "forms_found": 5, "blocked_by": {"firewall": 3}, "skipped_other": 1, "no_captcha_rate": 1.0, "secs": 375.2, 
+2026-12-16 01:16:53	{"sent": 4, "sent_unconfirmed": 1, "failed": 5, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 1, "skipped_captcha": 2, "retry_later": 0, "attempted": 13, "forms_found": 13, "blocked_by": {"server_error": 1, "captcha": 2, "firewall": 1}, "skipped_other": 1, "no_captcha_rate": 0.8
+2026-12-16 01:18:57	{"sent": 4, "sent_unconfirmed": 1, "failed": 5, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 2, "skipped_captcha": 0, "retry_later": 0, "attempted": 12, "forms_found": 11, "blocked_by": {"firewall": 2}, "skipped_other": 2, "no_captcha_rate": 1.0, "secs": 705.3, "pacing_secs": 4
+2026-12-16 01:29:30	{"sent": 4, "sent_unconfirmed": 0, "failed": 6, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 2, "retry_later": 0, "attempted": 12, "forms_found": 12, "blocked_by": {"stale_page": 2, "firewall": 2, "captcha": 2, "mail_broken": 1}, "skipped_other": 0, "no_ca
+2026-12-16 01:33:10	{"sent": 4, "sent_unconfirmed": 1, "failed": 5, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 2, "skipped_captcha": 0, "retry_later": 0, "attempted": 12, "forms_found": 11, "blocked_by": {"stale_page": 1, "message_box": 1}, "skipped_other": 2, "no_captcha_rate": 1.0, "secs": 822
+2026-12-16 01:40:33	{"sent": 8, "sent_unconfirmed": 0, "failed": 2, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 1, "skipped_captcha": 0, "retry_later": 0, "attempted": 11, "forms_found": 10, "blocked_by": {"firewall": 1}, "skipped_other": 1, "no_captcha_rate": 1.0, "secs": 632.7, "pacing_secs": 5
+2026-12-16 01:44:21	{"sent": 2, "sent_unconfirmed": 0, "failed": 1, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 2, "skipped_captcha": 0, "retry_later": 0, "note": "paused", "attempted": 5, "forms_found": 4, "blocked_by": {}, "skipped_other": 2, "no_captcha_rate": 1.0, "secs": 198.0, "pacing_secs"
+2026-12-16 01:44:22	{"sent": 4, "sent_unconfirmed": 0, "failed": 4, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 1, "skipped_captcha": 1, "retry_later": 1, "note": "paused", "attempted": 11, "forms_found": 9, "blocked_by": {"stale_page": 2, "captcha": 1, "firewall": 1}, "skipped_other": 2, "no_cap
+2026-12-16 01:56:56	{"sent": 1, "sent_unconfirmed": 1, "failed": 8, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 1, "skipped_captcha": 0, "retry_later": 1, "attempted": 12, "forms_found": 11, "blocked_by": {"stale_page": 1, "firewall": 1}, "skipped_other": 2, "no_captcha_rate": 1.0, "secs": 742.4,
+2026-12-16 01:57:03	{"sent": 2, "sent_unconfirmed": 0, "failed": 6, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 4, "skipped_captcha": 2, "retry_later": 0, "attempted": 14, "forms_found": 11, "blocked_by": {"captcha": 2, "no_form": 1}, "skipped_other": 4, "no_captcha_rate": 0.82, "secs": 748.9, "p
+2026-12-16 02:01:49	{"sent": 0, "sent_unconfirmed": 1, "failed": 3, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 4, "forms_found": 4, "blocked_by": {"stale_page": 1, "firewall": 1}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 256.3, "
+2026-12-16 02:01:53	{"sent": 2, "sent_unconfirmed": 0, "failed": 2, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 1, "skipped_captcha": 0, "retry_later": 0, "attempted": 5, "forms_found": 4, "blocked_by": {"no_form": 1}, "skipped_other": 1, "no_captcha_rate": 1.0, "secs": 266.5, "pacing_secs": 180.
+2026-12-16 02:30:47	{"sent": 0, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 1, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 0, "blocked_by": {"no_form": 1}, "skipped_by": {}, "skipped_other": 1, "no_captcha_rate": null, "secs": 5.9, "p
+2026-12-16 02:30:48	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 6.8, "pacing_secs": 
+2026-12-16 02:32:49	{"sent": 0, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 1, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {"captcha": 1}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 0.0, "secs": 1.7, "pa
+2026-12-16 02:32:55	{"sent": 0, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 1, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {"captcha": 1}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 0.0, "secs": 6.8, "pa
+2026-12-16 02:34:06	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 11.1, "pacing_secs":
+2026-12-16 02:38:19	{"sent": 0, "sent_unconfirmed": 0, "failed": 1, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 73.3, "pacing_secs":
+(21 row(s))
+
+$ sql: SELECT id, ts, type, substr(data,1,300) d FROM events WHERE ts >= '2026-12-16 02:28:04' AND (type LIKE 'job_%' OR type LIKE '%error%' OR type LIKE '%crash%') ORDER BY id
+id	ts	type	d
+14699	2026-12-16 02:39:32	source_error	{"status": 500}
+14710	2026-12-16 02:39:48	segment_llm_error	{"error": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')"}
+14712	2026-12-16 02:39:48	segment_llm_error	{"error": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')"}
+14715	2026-12-16 02:39:50	segment_llm_error	{"error": "no JSON in answer (stop=max_tokens, 58 chars, max_tokens=250, head='{\"segment\": \"none\", \"firm_type\": \"carers support charity\",')"}
+14720	2026-12-16 02:41:33	source_error	{"status": 500}
+14724	2026-12-16 02:43:33	source_error	{"status": 500}
+14729	2026-12-16 02:45:34	source_error	{"status": 500}
+(7 row(s))
+
+$ sql: SELECT m.id, f.domain, m.proof_level, substr(m.proof_text,1,120) FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND COALESCE(m.sent_at,m.created_at) >= '2026-12-16 02:28:04' AND (lower(COALESCE(m.proof_text,'')) GLOB '*valuation*' OR lower(COALESCE(m.proof_text,'')) GLOB '*viewing*' OR lower(COALESCE(m.proof_text,'')) GLOB '*appointment*' OR lower(COALESCE(m.proof_text,'')) GLOB '*book*' OR lower(COALESCE(m.proof_text,'')) GLOB '*claim*' OR lower(COALESCE(m.proof_text,'')) GLOB '*application*' OR lower(COALESCE(m.proof_text,'')) GLOB '*offer*')
+id	domain	proof_level	substr(m.proof_text,1,120)
+(0 row(s))
