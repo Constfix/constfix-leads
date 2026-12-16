@@ -17,7 +17,10 @@ from leadbot.outreach_mail.writer import write_message
     ("Lettings", "lettings@x.co.uk", None), ("Sales", None, None), ("Accounts", None, None), ("Office", None, None),
     ("Info", None, None), ("Team", None, None), ("Manager", None, None), ("Richard", "richard@engeljacobs.co.uk", "Richard"),
     ("george", "george@castles.london", "George"), ("Emma", "emma.forshaw@x.co.uk", "Emma"), ("Greg", None, "Greg"),
-    ("Stephen", "muswellhill@castles.london", None)])           # a person's name on a branch inbox: in doubt, no name
+    ("Stephen", "muswellhill@castles.london", None),            # a person's name on a branch inbox: in doubt, no name
+    ("Victoria", "victoria.whitlock@x.co.uk", "Victoria"), ("Victoria", "victoria@x.co.uk", None),   # live 16 Dec
+    ("Peter", "peter.wood@x.co.uk", "Peter"), ("Richmond", "richmond.sales@x.co.uk", None), ("Quality", "quality@x", None),
+    ("Leeds", "leeds@coseyhomes.co.uk", None), ("Epsom", "epsom@eastons.co.uk", None), ("Florence", None, "Florence")])
 def test_a_first_name_is_only_ever_a_real_persons(name, email, want):
     assert rules.person_first_name(name, email) == want
 

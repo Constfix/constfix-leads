@@ -893,7 +893,24 @@ PLACE_WORDS = {
     "braintree", "witham", "rayleigh", "wickford", "tilbury", "rochester", "chatham", "gillingham", "canterbury",
     "ashford", "folkestone", "dover", "margate", "ramsgate", "tonbridge", "grinstead", "haywards", "worthing",
     "eastbourne", "hastings", "lewes", "chichester", "bognor", "banstead", "caterham", "oxted", "sunbury",
-    "shepperton", "ashtead", "cranleigh", "godalming", "farnham", "haslemere", "walton", "hersham", "addlestone"}
+    "shepperton", "ashtead", "cranleigh", "godalming", "farnham", "haslemere", "walton", "hersham", "addlestone",
+    "gosport", "ham", "heathfield", "hoddesdon", "mottingham", "stoneleigh", "sudbury", "tadworth", "houston",
+    "broxbourne", "ware", "sawbridgeworth", "royston", "harpenden", "berkhamsted", "tring", "radlett", "potters",
+    "loughton", "chigwell", "buckhurst", "ongar", "theydon", "ingatestone", "rainham", "purfleet", "stanford",
+    "corringham", "benfleet", "hadleigh", "leigh", "westcliff", "shoeburyness", "maldon", "swanley", "westerham",
+    "edenbridge", "lingfield", "horley", "uckfield", "wadhurst", "tenterden", "cranbrook", "snodland", "sittingbourne",
+    "faversham", "whitstable", "deal", "sandwich", "hythe", "rye", "bexhill", "seaford", "newhaven", "shoreham",
+    "lancing", "steyning", "hassocks", "cuckfield", "billingshurst", "petersfield", "alton", "hindhead", "fleet",
+    "yateley", "sandhurst", "crowthorne", "wokingham", "twyford", "thatcham", "hungerford", "didcot", "abingdon",
+    "wantage", "wallingford", "thame", "bicester", "witney", "banbury", "chesham", "beaconsfield", "gerrards", "iver",
+    "datchet", "ascot", "sunningdale", "chertsey", "ottershaw", "byfleet", "oxshott", "claygate", "molesey",
+    "ditton", "hanworth", "bedfont", "stanwell", "laleham", "worcester", "malden", "belvedere", "swanscombe",
+    "greenhithe", "northfleet", "meopham", "longfield", "wilmington", "crayford", "farningham"}
+# place words that are also common first names: a first.last address with one of these is a person (victoria.whitlock@)
+_NAME_AND_PLACE = {"victoria", "chelsea", "abbey", "sydney", "florence", "austin", "jordan", "lincoln", "kingsley",
+                   "brent", "mason", "preston", "chester", "milton", "devon", "carlton", "clifton", "ashley", "stanley",
+                   "harley", "beverley", "shirley", "kingston", "hampton", "lewis", "grant", "wood", "green", "hale",
+                   "norbury", "sutton", "richmond", "barnes", "morden", "orpington", "houston", "leigh", "ham"}
 # a second word that makes 'Tottenham Hale' / 'Investor Relations' a place or a department, not 'First Surname'
 PLACE_TAIL = {"hale", "road", "street", "st", "lane", "green", "hill", "park", "town", "village", "court", "wick",
               "downs", "cross", "common", "heath", "square", "gardens", "garden", "station", "end", "rise", "way",
@@ -916,7 +933,9 @@ NOT_A_NAME = GENERIC_LOCAL | ROLE_WORDS | PLACE_WORDS | {
     "claims", "claim", "features", "feature", "auctions", "auction", "news", "events", "insurance", "insurances",
     "crowborough", "epping", "dubai", "spain", "france", "ireland", "scotland", "wales", "europe", "international",
     "sustainability", "compliance", "governance", "assurance", "security", "accessibility", "maintenance1",
-    "logistics", "analytics", "residence", "residences", "conveyancing", "lettingsagency"}
+    "logistics", "analytics", "residence", "residences", "conveyancing", "lettingsagency", "quality", "income",
+    "progression", "searches", "mortgage", "mortgages", "renewals", "arrears", "deposits", "inventory", "inventories",
+    "viewings", "valuer", "valuers", "lettingsmanager", "office1", "office2"}
 # department-style endings first names (almost) never have: fundraising, decoration, sustainability, management...
 _NOT_NAME_END = re.compile(r"(?:tions?|sions?|ments?|ships?|ness|ology)$")      # never -ence / -ity: Florence, Felicity
 
@@ -952,10 +971,13 @@ def person_first_name(name: str | None, email: str | None = None, places=()) -> 
     """The first name to greet, only when it is a real person's: never a place / borough / role / department word,
     never from a branch or department inbox; in doubt None ('Hello,')."""
     n = (name or "").strip()
-    if not re.fullmatch(r"[A-Za-z][A-Za-z'\-]{1,30}", n) or not_a_person(n, places):
+    if not re.fullmatch(r"[A-Za-z][A-Za-z'\-]{1,30}", n):
         return None
-    if email and branch_inbox(email, places):
-        return None
+    toks = [t for t in re.split(r"[._+-]", (email or "").split("@")[0].lower()) if t and not t.isdigit()]
+    first_last = len(toks) >= 2 and toks[0] == n.lower() and toks[1] not in NOT_A_NAME
+    if not (first_last and n.lower() in _NAME_AND_PLACE):          # victoria.whitlock@ is a person, victoria@ isn't
+        if not_a_person(n, places) or (email and branch_inbox(email, places)):
+            return None
     return n[:1].upper() + n[1:]
 
 
