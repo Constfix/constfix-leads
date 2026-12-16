@@ -152,3 +152,39 @@ def test_word_lists_read_their_failures():
     assert U.CAPTCHA_ERR.search("Sorry, but you have not yet filled in all of the required fields: It appears you are "
                                 "not Human, if you are please try again!")
     assert classify("error or validation message: 'Failed to fetch'")[:3:2] == ("their_endpoint", "their")
+
+
+# ---------------------------------------------------------------- 4. read-only outline of one failed form
+def test_outline_shows_the_real_controls_of_a_failed_form(fctx, site, browser):
+    """'Please select an interest' kept failing with both guessed fixes live: forms.outline prints what the page is
+    really made of (the hidden multiple <select>, the drawn toggle, the wrapper) and what the bot's finders see.
+    Nothing is typed or sent, nothing stored."""
+    import importlib.util
+    import sys
+    from pathlib import Path
+    from leadbot.forms import outline as O
+    fid = add_firm(fctx, site, "interest_multi.html", key="c1_outline")
+    mid = fctx.db.insert("INSERT INTO messages(firm_id, channel, kind, mailbox, body, status, blocked_reason) "
+                         "VALUES (?,?,?,?,?,?,?)", (fid, "form", "first", f"{site}/interest_multi.html", "x", "failed",
+                                                    "error or validation message: 'Please select an interest'"))
+    notes0 = fctx.db.one("SELECT form_notes FROM firms WHERE id=?", (fid,))["form_notes"]
+    Handler.posts.clear()
+    r = O.outline(fctx, browser, mid)
+    assert r["notes"]["has_form"], r
+    sel = [c for c in r["outline"]["controls"] if c["tag"] == "select"]
+    assert sel and sel[0]["multiple"] and sel[0]["options"][:2] == ["Buying", "Selling"], r["outline"]
+    assert any(c["tag"] == "button" and "dropdown-toggle" in c["cls"] for c in r["outline"]["controls"])
+    assert isinstance(r["placeholder_lists"], list) and isinstance(r["styled_lists"], list)
+    assert not Handler.posts                                            # nothing sent
+    assert fctx.db.one("SELECT form_notes FROM firms WHERE id=?", (fid,))["form_notes"] == notes0   # nothing stored
+    assert O.outline(fctx, browser, 999999)["error"]
+    p = Path(__file__).resolve().parent.parent / "deploy" / "updater" / "core.py"
+    spec = importlib.util.spec_from_file_location("upd_core_conv1", p)
+    core = importlib.util.module_from_spec(spec)
+    sys.modules["upd_core_conv1"] = core
+    spec.loader.exec_module(core)
+    assert [c.args for c in core.parse_request("leadbot forms.outline --message 808")] == [
+        ["forms.outline", "--message", "808"]]
+    for bad in ("leadbot forms.outline --message 0", "leadbot forms.outline --send", "leadbot forms.outline 808"):
+        with pytest.raises(core.RequestRejected):
+            core.parse_request(bad)
