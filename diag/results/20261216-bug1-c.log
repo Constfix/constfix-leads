@@ -1,0 +1,121 @@
+== diag 20261216-bug1-c at 2026-12-16T01:13:27Z (server time UTC) ==
+
+$ sql: SELECT r.id rid, r.firm_id, f.name, f.domain, r.message_id mid, r.category, r.received_at, substr(r.from_addr,1,60) frm, substr(r.subject,1,120) subj, substr(r.snippet,1,260) snip FROM replies r LEFT JOIN firms f ON f.id=r.firm_id WHERE lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*valuation*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*viewing*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*appointment*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*booking*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*booked*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*call back*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*callback*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*scheduled*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*calendar*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*confirmed*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*application*' ORDER BY r.id
+rid	firm_id	name	domain	mid	category	received_at	frm	subj	snip
+6	1641	STAYZEN PROPERTY MANAGEMENT LTD	stayzenpm.co.uk	94	interested	2026-12-15 16:07:42	info@stayzenpm.co.uk	Re: Contractor Services	Hi Ray,
+
+Thanks for reaching out.
+
+We're currently working on a website to handle direct bookings which should soon be operational.
+
+We'd be more than happy to include ConstFix in our contractor network.
+
+Please feel free to get in touch with me whenever you w
+11	2534	PANEK&PUGLESI LIMITED	panekpuglesi.co.uk	172	autoack	2026-12-15 18:58:21	info@panekpuglesi.co.uk	Your Enquiry Has Been Received - Panek & Puglesi	[acknowledgement (score 5)] Hello,
+
+ Thank you for contacting Panek  &  Puglesi.
+
+ We have received your enquiry and our team will review your message shortly.
+
+ We aim to respond as soon as possible regarding your property enquiry, lettings request, landlord 
+14	1709	H&T EXPERTS LIMITED	htexperts.uk	292	autoack	2026-12-15 21:49:43	services@htexperts.uk	Security Enquiry Confirmation - H&T Experts Operational Desk	[acknowledgement (score 6)] Dear Ray,
+
+Thank you for contacting H&T Experts. We have received your enquiry for ConstFix Ltd.
+
+Our duty operations management team is reviewing your requirements and will review your specification and get in touch promptly during
+16	2565	DEFOE LETTINGS LIMITED	defoelettings.com	327	other	2026-12-15 22:09:47	info@defoelettings.com	Valuation confirmed — Wednesday 16 December at 17:00	Your valuation is booked
+
+Hi Ray,
+
+Here are the details. We've attached a calendar invite so it's in your diary.
+
+When: Wednesday 16 December at 17:00
+Where: 71-75 Shelton Street, London WC2H 9JQ, WC2H 9JQ
+With: Jean Defoe
+
+Change or cancel: https://defoeletti
+19	3053	G PEERS PROPERTY LTD	gpeersproperty.com	413	autoack	2026-12-15 23:00:16	mail@info.gpeersproperty.com	We've got your details, Tsatiashvili	[list mail acknowledging the form] The quickest way to get your cash evaluation started is a short call.
+
+Hi Tsatiashvili,
+
+
+Thanks for getting in touch with GP Properties about 71-75 Shelton Street. We've got your details and someone from Garrett's team
+will 
+21	3111	KPG ESTATE AGENTS LTD	kpgestateagents.co.uk	460	autoack	2026-12-15 23:50:35	admin@kpgestateagents.co.uk	We’ve received your message	[acknowledgement (score 5)] Hi Ray Tsatiashvili,
+
+
+Thank you for getting in touch with us!
+
+We have received your enquiry and a member of our team will be in contact with
+you shortly to arrange a convenient date and time for your valuation
+appointment.
+
+In the
+(6 row(s))
+
+$ sql: SELECT r.id rid, f.domain, r.message_id mid, r.category, r.received_at, substr(r.from_addr,1,50) frm, substr(r.subject,1,100) subj FROM replies r LEFT JOIN firms f ON f.id=r.firm_id ORDER BY r.id
+rid	domain	mid	category	received_at	frm	subj
+1	estama.co.uk	50	ooo	2026-12-15 14:57:28	shahida.mili@estama.co.uk	Automatic reply: [Newsletter] Repairs contractor for ESTAMA
+2	hobartsproperty.co.uk	54	bounce	2026-12-15 14:57:29	mailer-daemon@googlemail.com	Delivery Status Notification (Failure)
+3	sajiproperty.com	59	bounce	2026-12-15 14:57:30	mailer-daemon@googlemail.com	Delivery Status Notification (Failure)
+4	newagelettings.co.uk	69	bounce	2026-12-15 14:57:30	postmaster@newagelettings.co.uk	Undeliverable: NEW AGE LETTINGS - repairs and maintenance cover
+5	courtneygreen.co.uk	42	stop	2026-12-15 15:37:37	bradley@courtneygreen.co.uk	FW: Repairs contractor for Courtney Green Block & Estate Management
+6	stayzenpm.co.uk	94	interested	2026-12-15 16:07:42	info@stayzenpm.co.uk	Re: Contractor Services
+7	mostynmanagement.co.uk	125	autoack	2026-12-15 16:57:57	newmessage@my-webform.com	Submission Confirmation 
+8	houseofhavre.com	131	autoack	2026-12-15 16:57:58	hello@houseofhavre.com	We've received your message
+9	oliverjamessurveyors.com	142	autoack	2026-12-15 17:07:59	noreply@notify.oliverjamessurveyors.com	Acknowledgement of your survey enquiry
+10	eccord.com	141	autoack	2026-12-15 18:18:04	enquire@eccord.com	Thank you for your contact request
+11	panekpuglesi.co.uk	172	autoack	2026-12-15 18:58:21	info@panekpuglesi.co.uk	Your Enquiry Has Been Received - Panek & Puglesi
+12	royalparks.org.uk	212	autoack	2026-12-15 20:28:42	noreply+4f0349e146d3c68a@formstack.com	We Have Received Your Contact Us Submission
+13	silwoods.co.uk	241	autoack	2026-12-15 21:29:39	no-reply@silwoods.co.uk	Thank you for your enquiry Ray
+14	htexperts.uk	292	autoack	2026-12-15 21:49:43	services@htexperts.uk	Security Enquiry Confirmation - H&T Experts Operational Desk
+15	vincentsyard.co.uk	315	autoack	2026-12-15 21:59:45	hello@plan9.co.uk	Thanks, we've got your message | Vincent's Yard
+16	defoelettings.com	327	other	2026-12-15 22:09:47	info@defoelettings.com	Valuation confirmed — Wednesday 16 December at 17:00
+17	marshalllaurencesurveyors.com	369	autoack	2026-12-15 22:30:10	info@marshalllaurencesurveyors.com	Thanks for your enquiry | Marshall & Laurence
+18	limasurveys.co.uk	380	autoack	2026-12-15 22:30:10	limasurveysltd@site.eastwaymedia.com	Lima Surveys Ltd - Your enquiry
+19	gpeersproperty.com	413	autoack	2026-12-15 23:00:16	mail@info.gpeersproperty.com	We've got your details, Tsatiashvili
+20	aroncorp.co.uk	453	autoack	2026-12-15 23:50:35	enquiries@aroncorp.co.uk	We've received your enquiry — AronCorp
+21	kpgestateagents.co.uk	460	autoack	2026-12-15 23:50:35	admin@kpgestateagents.co.uk	We’ve received your message
+22	vellumestates.co.uk	505	autoack	2026-12-16 00:10:59	noreply@notify.vellumestates.co.uk	We have received your enquiry | Vellum Estates
+23	matthewestates.co.uk	581	autoack	2026-12-16 01:01:12	noreply@matthewestates.co.uk	Enquiry Received — Reference ME-MXPF98Y0-VJ59 | Matthew Estates
+24	robteeservices.co.uk	595	autoack	2026-12-16 01:11:13	info@robteeservices.co.uk	We received your Robtee cleaning quote request
+(24 row(s))
+
+$ sql: SELECT e.id, e.ts, e.type, json_extract(e.data,'$.message_id') mid, f.domain, json_extract(e.data,'$.send_button') btn, substr(json_extract(e.data,'$.url'),1,120) url, substr(json_extract(e.data,'$.detail'),1,120) d FROM events e LEFT JOIN firms f ON f.id=e.firm_id WHERE e.type IN ('form_sent','form_sent_unconfirmed','form_failed') AND (json_extract(e.data,'$.send_button.text') GLOB '*[0-9]:[0-9][0-9]*' OR lower(json_extract(e.data,'$.send_button.text')) GLOB '*book*' OR lower(json_extract(e.data,'$.send_button.text')) GLOB '*valuation*' OR lower(json_extract(e.data,'$.send_button.text')) GLOB '*viewing*' OR lower(json_extract(e.data,'$.send_button.text')) GLOB '*appointment*' OR lower(json_extract(e.data,'$.send_button.text')) GLOB '*schedule*' OR lower(json_extract(e.data,'$.send_button.text')) GLOB '*call*back*' OR lower(json_extract(e.data,'$.send_button.text')) GLOB '*apply*' OR lower(json_extract(e.data,'$.send_button.text')) GLOB '*reserve*' OR lower(json_extract(e.data,'$.send_button.text')) GLOB '*day*' OR json_extract(e.data,'$.send_button.count') >= 8) ORDER BY e.id
+id	ts	type	mid	domain	btn	url	d
+9952	2026-12-15 22:02:44	form_sent_unconfirmed	327	defoelettings.com	{"found":true,"text":"17:00","inside":true,"count":27,"aspnet":false}	https://defoelettings.com/about	form disappeared, no confirmation and no error; the site's server took it (the site took the form (HTTP 200))
+10168	2026-12-15 22:12:52	form_failed	348	ensuresc.com	{"found":true,"text":"Submit","inside":true,"count":8,"aspnet":false}	https://www.ensuresc.com/contact.php	error shown: generic:Error! There was an error sending your message. Server Error 403 Forbidden You d
+11359	2026-12-15 23:37:34	form_failed	444	midihideaways.com	{"found":true,"text":"Submit Form","inside":true,"count":12,"aspnet":false}	https://midihideaways.com/enquiry_form.html	error or validation message: 'Internal Server Error The server encountered an internal error or misco'
+11774	2026-12-15 23:49:18	form_sent	469	nationwidevehicleclaims.co.uk	{"found":true,"text":"Request a callback","inside":true,"count":1,"aspnet":false}	https://nationwidevehicleclaims.co.uk/	server accepted (server said OK (HTTP 200))
+12589	2026-12-16 00:14:04	form_sent	509	hillsconsortium.com	{"found":true,"text":"Request a free viewing","inside":true,"count":1,"aspnet":false}	https://www.hillsconsortium.com/contact/	redirected to /contact/?sent=1
+(5 row(s))
+
+$ sql: SELECT m.id, f.name, f.domain, m.status, m.proof_level pl, COALESCE(m.sent_at,m.created_at) t, substr(m.mailbox,1,110) form_url, substr(m.proof_text,1,140) ptext FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status IN ('sent','failed','sending') AND (lower(COALESCE(m.proof_text,'')) GLOB '*valuation*' OR lower(COALESCE(m.proof_text,'')) GLOB '*viewing*' OR lower(COALESCE(m.proof_text,'')) GLOB '*appointment*' OR lower(COALESCE(m.proof_text,'')) GLOB '*book*' OR lower(COALESCE(m.proof_text,'')) GLOB '*call you*' OR lower(COALESCE(m.proof_text,'')) GLOB '*application*' OR lower(COALESCE(m.proof_text,'')) GLOB '*schedul*' OR lower(COALESCE(m.proof_text,'')) GLOB '*confirmed*' OR lower(COALESCE(m.proof_text,'')) GLOB '*reference*' OR lower(COALESCE(m.mailbox,'')) GLOB '*valuation*' OR lower(COALESCE(m.mailbox,'')) GLOB '*viewing*' OR lower(COALESCE(m.mailbox,'')) GLOB '*book*' OR lower(COALESCE(m.mailbox,'')) GLOB '*apprais*' OR lower(COALESCE(m.mailbox,'')) GLOB '*appointment*' OR lower(COALESCE(m.mailbox,'')) GLOB '*apply*' OR lower(COALESCE(m.mailbox,'')) GLOB '*application*' OR lower(COALESCE(m.mailbox,'')) GLOB '*landlord*' OR lower(COALESCE(m.mailbox,'')) GLOB '*tenant*' OR lower(COALESCE(m.mailbox,'')) GLOB '*callback*' OR lower(COALESCE(m.mailbox,'')) GLOB '*call-back*') ORDER BY m.id
+id	name	domain	status	pl	t	form_url	ptext
+171	ACM MERIDIAN PROPERTY LTD	acmmeridianproperty.co.uk	sent	server	2026-12-15 18:54:40	https://acmmeridianproperty.co.uk/landlord-enquiry/	Thank you for your message. We will get in touch with you shortly
+202	HAWA LETTINGS LTD	hawalettings.co.uk	sent	page	2026-12-15 19:54:11	https://hawalettings.co.uk/contact	Your enquiry has been received by HAWA Lettings. Reference: FE043896
+253	TABLE RENT LIMITED	tablerent.uk	sent	server	2026-12-15 21:26:04	https://tablerent.uk/	Enquiry received. Reference TR-2026-PAYY. We reply by email within two working days.
+277	PROPERTY ADMINISTRATORS LTD	propertyadministrators.co.uk	sent	page	2026-12-15 21:36:26	https://propertyadministrators.co.uk/	Thank you! We've got your details and will call you back soon.
+289	PULAT LTD	pulat.co.uk	failed	failed	2026-12-15 21:40:28	https://www.pulat.co.uk/landlords	None
+291	TOP LANDLORD LTD	toplandlord.co.uk	failed	failed	2026-12-15 21:41:29	https://toplandlord.co.uk/	None
+294	S2F PROPERTY SERVICES LTD	s2fpropertyservices.com	sent	server	2026-12-15 21:43:33	https://www.s2fpropertyservices.com/contact	Thank you — your booking request has been received.
+441	EDELWEISS LONDON LIMITED	edelweisslondon.com	sent	page	2026-12-15 23:35:59	https://edelweisslondon.com/	Thank you! We are processing you application
+473	SAPPHIRE CAY LIMITED	sapphirecay.co.uk	sent	page	2026-12-15 23:56:23	https://www.sapphirecay.co.uk/contact.html	Thank you. Sapphire Cay has received your enquiry. Your reference is A8B48FAD. The team will review your enquiry and contact you.
+528	TOP LANDLORD LTD	toplandlord.co.uk	sent	server	2026-12-16 00:24:08	https://toplandlord.co.uk/	Thanks, your enquiry has been sent. We’ll be in touch soon.
+(10 row(s))
+
+$ sql: SELECT e.id, e.ts, json_extract(e.data,'$.message_id') mid, f.domain, substr(json_extract(e.data,'$.auto_answered'),1,280) aa FROM events e LEFT JOIN firms f ON f.id=e.firm_id WHERE e.type IN ('form_sent','form_sent_unconfirmed') AND (lower(json_extract(e.data,'$.auto_answered')) GLOB '*date*' OR lower(json_extract(e.data,'$.auto_answered')) GLOB '*time*' OR lower(json_extract(e.data,'$.auto_answered')) GLOB '*slot*' OR lower(json_extract(e.data,'$.auto_answered')) GLOB '*valuation*' OR lower(json_extract(e.data,'$.auto_answered')) GLOB '*viewing*' OR lower(json_extract(e.data,'$.auto_answered')) GLOB '*appointment*' OR lower(json_extract(e.data,'$.auto_answered')) GLOB '*move*' OR lower(json_extract(e.data,'$.auto_answered')) GLOB '*bedroom*' OR lower(json_extract(e.data,'$.auto_answered')) GLOB '*guest*') ORDER BY e.id
+id	ts	mid	domain	aa
+7594	2026-12-15 20:21:46	210	eatonpremier.com	[{"label":"Property Address *","as":"our office address"},{"label":"Property Postcode *","as":"our postcode"},{"label":"VALUATION TYPE *","as":"closest property option"}]
+11718	2026-12-15 23:48:31	468	prestigesharedliving.co.uk	[{"label":"Arrive","as":"next working day"},{"label":"Leave","as":"next working day"},{"label":"Guests","as":"smallest / 1"}]
+13515	2026-12-16 01:07:38	595	robteeservices.co.uk	[{"label":"Postcode","as":"our postcode"},{"label":"Preferred Time","as":"next working day"},{"label":"One-off or recurring clean?","as":"closest option (Ray's order)"},{"label":"I consent to Robtee Cleaning Services storing this enquiry s","as":"ticked (privacy box)"},{"label":"
+(3 row(s))
+
+$ sql: SELECT m.channel, m.status, COUNT(*) n, MIN(COALESCE(m.sent_at,m.created_at)) first, MAX(COALESCE(m.sent_at,m.created_at)) last FROM messages m WHERE m.channel='form' GROUP BY m.channel, m.status
+channel	status	n	first	last
+form	blocked	49	2026-12-15 11:54:48	2026-12-16 00:47:18
+form	drafted	1	2026-12-16 01:13:25	2026-12-16 01:13:25
+form	dry_run	12	2026-12-15 14:24:42	2026-12-15 14:33:41
+form	failed	177	2026-12-15 14:43:07	2026-12-16 01:13:07
+form	sent	323	2026-12-15 14:34:39	2026-12-16 01:12:28
+(5 row(s))
