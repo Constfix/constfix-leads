@@ -17,7 +17,10 @@ from leadbot.outreach_mail.writer import write_message
     ("Lettings", "lettings@x.co.uk", None), ("Sales", None, None), ("Accounts", None, None), ("Office", None, None),
     ("Info", None, None), ("Team", None, None), ("Manager", None, None), ("Richard", "richard@engeljacobs.co.uk", "Richard"),
     ("george", "george@castles.london", "George"), ("Emma", "emma.forshaw@x.co.uk", "Emma"), ("Greg", None, "Greg"),
-    ("Stephen", "muswellhill@castles.london", None)])           # a person's name on a branch inbox: in doubt, no name
+    ("Stephen", "muswellhill@castles.london", None),            # a person's name on a branch inbox: in doubt, no name
+    ("Victoria", "victoria.whitlock@x.co.uk", "Victoria"), ("Victoria", "victoria@x.co.uk", None),   # live 16 Dec
+    ("Peter", "peter.wood@x.co.uk", "Peter"), ("Richmond", "richmond.sales@x.co.uk", None), ("Quality", "quality@x", None),
+    ("Leeds", "leeds@coseyhomes.co.uk", None), ("Epsom", "epsom@eastons.co.uk", None), ("Florence", None, "Florence")])
 def test_a_first_name_is_only_ever_a_real_persons(name, email, want):
     assert rules.person_first_name(name, email) == want
 
@@ -104,3 +107,16 @@ def test_hyphen_and_www_twins_of_an_excluded_domain_are_excluded(ctx):
     assert rules.suppressed_domain(ctx.db, "jarltd.co.uk") == "jar-ltd.co.uk"
     assert rules.suppressed_domain(ctx.db, "quick-lettings-london.co.uk") is None
     assert rules.suppressed_domain(ctx.db, "britishland.com") is None
+
+
+@pytest.mark.parametrize("name,want", [("LANDMARK CONCEPTS LIMITED", "Landmark Concepts"),
+                                       ("PPR ESTATES LIMITED", "PPR Estates"), ("FRASER CRE LIMITED", "Fraser CRE"),
+                                       ("BARKING AND DAGENHAM HOMES LTD", "Barking and Dagenham Homes"),
+                                       ("O'BRIEN PROPERTY LTD", "O'Brien Property"),
+                                       ("IDM Property Management LLP", "IDM Property Management"),
+                                       ("Castles Estate Agents", "Castles Estate Agents"), ("ABC LTD", "ABC")])
+def test_a_companies_house_name_in_capitals_is_not_shouted_in_the_subject(name, want):
+    """'Repairs contractor for LANDMARK CONCEPTS' (live 16 Dec, the 'new' email lane): normal case; short letter
+    groups (IDM, PPR) and names the firm writes in mixed case stay as they are."""
+    from leadbot.outreach_mail.writer import short_name
+    assert short_name(name) == want
