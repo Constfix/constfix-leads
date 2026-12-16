@@ -263,6 +263,9 @@ MODULES: dict[str, dict] = {
     "finder.new_blocks": {"pos": set(), "flags": {"--report": None}},   # IMP6: new block companies (read-only)
     "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
     "finder.ico": {"pos": set(), "flags": {"--report": None}},          # read-only report (agent 6)
+    # IMP6 16 Dec: registered providers of social housing - report, or fetch the gov.uk list to a temp file and count
+    # (nothing stored; --ch = up to N exact-name Companies House searches, 1 per second)
+    "finder.rsh": {"pos": set(), "flags": {"--report": None, "--measure": None, "--ch": _int(0, 250)}},
     "checker.records": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},   # dry run only: no --apply here
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
     "checker.oddities": {"pos": set(), "flags": {"--report": None, "--status": _choice("verified", "contacted"),

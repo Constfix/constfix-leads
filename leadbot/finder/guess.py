@@ -283,6 +283,9 @@ def proof_of(html: str, name: str, company_no: str | None, postcode: str | None,
         digits = no.lstrip("0") if no.isdigit() else no
         if digits and re.search(r"(?i)\b0*" + re.escape(digits) + r"\b", text):
             return "company_no"
+        soc = re.fullmatch(r"(IP|SP|NP)0*(\d{3,5})R", no)        # a registered society prints 'IP28120R' as '28120R'
+        if soc and re.search(r"(?i)(?<![a-z0-9])(?:" + soc.group(1) + r"\s?)?0*" + soc.group(2) + r"\s?r\b", text):
+            return "company_no"
     words = re.sub(r"[^a-z0-9 ]", " ", text.replace("&", " and "))
     words = " " + " ".join(words.split()) + " "
     clean = " ".join(re.sub(r"[^a-z0-9 ]", " ", LEGAL.sub(" ", name).lower().replace("&", " and ")).split())
@@ -451,13 +454,14 @@ def _mentions_name(html: str, name: str, domain: str = "") -> bool:
 
 def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = None, postcode: str | None = None,
           deadline_s: float = DEADLINE_S, alt_names: tuple[str, ...] | list[str] = (),
-          cache: LookupCache | None = None) -> Guess:
+          cache: LookupCache | None = None, candidates_for=None) -> Guess:
     """alt_names: previous company names. Their domains are tried after the current name's (a renamed firm often
     keeps its old domain). A page only counts for an old name with hard proof (company number, or registered
-    postcode + a word of that name): someone else may use the old name now."""
+    postcode + a word of that name): someone else may use the old name now.
+    candidates_for: another domain list for the current name (finder/rsh.py: .org.uk first); same proof rules."""
     t0 = time.monotonic()
     left = lambda: deadline_s - (time.monotonic() - t0)          # noqa: E731
-    cands = [d for d in candidates(name) if not site_blocked(d)]
+    cands = [d for d in (candidates_for or candidates)(name) if not site_blocked(d)]
     alts = [a for a in (alt_names or ())[:2] if a and a != name]
     alt_doms: list[str] = []
     if company_no or postcode:                                     # no proof possible without them
@@ -530,7 +534,7 @@ def guess_website(ctx, name: str, company_no: str | None = None, postcode: str |
     return guess(ctx.fetcher.client, USER_AGENT, name, company_no, postcode).site
 
 
-def guess_many(ctx, items: list[tuple], workers: int = 8) -> list[Guess]:
+def guess_many(ctx, items: list[tuple], workers: int = 8, candidates_for=None) -> list[Guess]:
     """Look up many (name, company_no, postcode[, previous names]) at once; results in the same order. Different
     firms are different hosts, so running them side by side stays polite to each site."""
     from ..http import USER_AGENT
@@ -540,7 +544,7 @@ def guess_many(ctx, items: list[tuple], workers: int = 8) -> list[Guess]:
     cache = None
     try:
         hosts = [h for it in items for n in (it[0], *((it[3] or [])[:2] if len(it) > 3 else []))
-                 for d in candidates(n) for h in (d, "www." + d)]
+                 for d in (candidates_for or candidates)(n) for h in (d, "www." + d)]
         cache = LookupCache.load(ctx.db, hosts)
     except Exception:
         cache = None                                   # the cache only saves time; never let it stop lookups
@@ -548,7 +552,8 @@ def guess_many(ctx, items: list[tuple], workers: int = 8) -> list[Guess]:
     def one(it):
         try:
             return guess(ctx.fetcher.client, USER_AGENT, it[0], it[1], it[2],
-                         alt_names=tuple(it[3]) if len(it) > 3 and it[3] else (), cache=cache)
+                         alt_names=tuple(it[3]) if len(it) > 3 and it[3] else (), cache=cache,
+                         **({"candidates_for": candidates_for} if candidates_for else {}))
         except Exception as e:          # noqa: BLE001 - one odd site never stops the other lookups (ENH1)
             return Guess(None, 0, 0.0, f"lookup error ({type(e).__name__})")
     with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items)))) as pool:

@@ -96,8 +96,12 @@ def name_tokens(name: str) -> tuple[str, ...]:
 
 
 def norm_company_no(no: str | None) -> str | None:
-    """'8123456' -> '08123456', 'SC 12345' -> 'SC012345', 'oc301234' -> 'OC301234'; junk -> None."""
+    """'8123456' -> '08123456', 'SC 12345' -> 'SC012345', 'oc301234' -> 'OC301234'; junk -> None.
+    Registered societies keep Companies House's own form: 'IP28120R' (IP / SP / NP + 5 digits + R)."""
     s = re.sub(r"[\s.\-]", "", (no or "")).upper()
+    soc = re.fullmatch(r"(IP|SP|NP)(\d{1,5})R", s)
+    if soc and soc.group(2).strip("0"):
+        return soc.group(1) + soc.group(2).zfill(5) + "R"
     m = re.fullmatch(r"([A-Z]{2})?(\d{1,8})", s)
     if not m or not m.group(2).strip("0"):
         return None
