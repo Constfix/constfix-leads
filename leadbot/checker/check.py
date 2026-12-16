@@ -641,6 +641,10 @@ def _legal_corporate(ctx, firm, site, reason: str, ev: dict) -> dict:
             ev["corporate_via"] = "legal_page"
             return res
     from . import namepostcode
+    res = namepostcode.prove_agent(ctx, firm, site, pages, ev)      # ENH1: a block-company agent's own number
+    if res is not None:
+        ev["corporate_via"] = namepostcode.AGENT_PROOF
+        return res
     res = namepostcode.prove(ctx, firm, site, pages, ev)
     if res is None:
         raise Reject(reason)

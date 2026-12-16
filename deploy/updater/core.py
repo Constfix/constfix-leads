@@ -270,6 +270,8 @@ MODULES: dict[str, dict] = {
     # BUG1: read-only dry run of the one-time re-judge of verified, never-contacted firms (crawl cache, no AI; no
     # --undo / --apply here)
     "checker.rejudge": {"pos": set(), "flags": {"--report": None, "--limit": _int(1, 5000), "--examples": _int(1, 50)}},
+    # BUG1: read-only dry run of the stored proof-level re-judge (no --undo / --apply here)
+    "forms.proof_rejudge": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30), "--examples": _int(1, 50)}},
     # IMP3: read-only - the last N hours' form failures grouped by what went wrong (no --db, nothing written)
     "tools.failure_report": {"pos": set(), "flags": {"--hours": _int(1, 168), "--top": _int(1, 30)}},
     # IMP3: read-only - AI spend this month, pace, the date the monthly cap would run out, spend by purpose
@@ -285,12 +287,14 @@ MODULES: dict[str, dict] = {
     # ENH1: read-only - past area rejects decided again (crawl cache; --fetch-extra: one polite page per firm into a
     # throw-away cache, max 200, nothing stored)
     "finder.quota": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30)}},   # ENH1: source yield (read-only)
+    "finder.agent_fold": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 50)}},  # ENH1: agent fold (read-only)
     "checker.area": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--examples": _int(1, 30),
                                              "--fetch-extra": None}},
     # --fetch-extra: at most one more page per firm (max 200), politely, into a throw-away cache (nothing stored)
     "checker.namepostcode": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--n": _int(1, 2000),
                                                      "--ch-max": _int(1, 3000), "--examples": _int(1, 30),
-                                                     "--no-postcode-only": None, "--fetch-extra": None}},
+                                                     "--no-postcode-only": None, "--fetch-extra": None,
+                                                     "--agents": None}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")

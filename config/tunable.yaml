@@ -122,6 +122,8 @@ finder:
     per_day: 300               # at most this many firms a day, each once per 60 days
     per_run: 50                # job 'rewatch' every 2 hours (the supply autopilot adds a small extra batch)
     spacing_days: 60
+  agent_fold:                  # ENH1 16 Dec: name variants of one managing agent add up; stale rows point to it
+    enabled: true              # (leadbot/finder/agent_fold.py; nothing is ever deleted)
   gap_fill:                    # ENH1 16 Dec: while the register file is used up (leadbot/finder/gap.py), free sources
     enabled: true
     gap_rows: 50               # 'used up' = fewer register rows than this waiting

@@ -850,7 +850,10 @@ def _invalid(page) -> int:
 
 
 def _proof(before: dict, level: str, text: str | None, net: dict) -> None:
-    before["proof"] = {"level": level, "text": text, "net": net.get("summary") or ""}
+    # BUG1: a thank-you proof names what took our message ('carrier: their site (HTTP 200)' / 'carrier: Formspree ...');
+    # a thank-you with no request carrying our details becomes 'unconfirmed' (P.with_carrier)
+    level, summ = P.with_carrier(level, net.get("summary") or "", before.get("net"))
+    before["proof"] = {"level": level, "text": text, "net": summ}
 
 
 # BUG2: a Send button that plainly only opens an app on the visitor's device - never pressed
@@ -1347,6 +1350,8 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         finally:
             before["net"].detach()
         status, detail = verdict
+        if status == "sent" and (before.get("proof") or {}).get("level") == "unconfirmed":     # BUG1 (P.with_carrier)
+            status, detail = UNCONFIRMED, f"{detail}, but no request carried our message - not sure it arrived"
         comp = before.get("composer") or getattr(before["net"], "composer", None)
         if comp and status != "sent" and not _left_browser(before):
             # BUG2: Send only opened an email program / WhatsApp and nothing went to any server: it can never reach

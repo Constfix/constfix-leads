@@ -37,15 +37,25 @@ def caption(level: str | None, text: str | None, net: str | None, reason: str | 
         m = re.match(r"email: ([^;']+?)(?: '([^']*)')?(?:;|$)", n)
         who = f" from {m.group(1).strip()}" if m else ""
         return "good", f"Confirmed by email{who}" + (f" · site said '{t}'" if t else "")
+    via = carrier_words(n)
     if level == "server":
-        srv = next((p.strip() for p in n.split(";") if re.search(r"mail_sent|success|accepted|said OK", p)), "")
+        srv = next((p.strip() for p in n.split(";") if re.search(r"mail_sent|success|accepted|said OK", p)
+                    and not p.strip().startswith("carrier:")), "")
+        extra = f" · {via}" if via and not (srv and via.split(" (")[0].split()[-1].lower() in srv.lower()) else ""
         if t:
-            return "good", f"Site confirmed: '{t}'" + (f" · server accepted ({srv})" if srv else "")
-        return "good", f"Server accepted ({srv or 'the form plugin said it was sent'})"
+            return "good", f"Site confirmed: '{t}'" + (f" · server accepted ({srv})" if srv else "") + extra
+        return "good", f"Server accepted ({srv or 'the form plugin said it was sent'})" + extra
     if level == "page":
-        return "good", f"Site confirmed: '{t}'" if t else "Site showed a thank-you"
+        return "good", (f"Site confirmed: '{t}'" if t else "Thank-you page" if via else "Site showed a thank-you") + \
+            (f" · {via}" if via else "")
     if level == "unconfirmed" and BY_RAY.search(reason or ""):      # BUG1: Ray's own sends have no bot proof at all
         return "none", "Sent by hand by Ray - the bot has no proof picture for it"
+    if level == "unconfirmed" and n.startswith("rejudged:"):        # BUG1: a stored proof re-judged with today's rules
+        why = re.match(r"rejudged: ([^;]*)", n).group(1).strip()
+        return "warn", (f"Site showed '{t}', but " if t else "Re-checked: ") + why
+    if level == "unconfirmed" and n.startswith("carrier: none"):    # BUG1: a thank-you, but nothing took our message
+        return "warn", (f"Site showed '{t}'" if t else "Site showed a thank-you") + \
+            ", but no request carried our message – not sure it arrived"
     if level == "unconfirmed":
         why = re.sub(r"^sent_unconfirmed:\s*", "", reason or "")
         why = re.sub(r",?\s*no confirmation and no error", "", why).strip(" ,;")
@@ -93,6 +103,15 @@ def dedupe_reason(text: str | None) -> str:
     if n % 2 == 1 and s[n // 2] == " " and s[: n // 2] == s[n // 2 + 1:]:
         return s[: n // 2]
     return s
+
+
+def carrier_words(net: str | None) -> str:
+    """BUG1: 'sent to their site (HTTP 200)' / 'via Formspree (HTTP 200)' from proof_net's 'carrier: ...' part."""
+    m = re.match(r"carrier: ([^;(]+?)\s*\(([^)]*)\)", (net or "").strip())
+    if not m or m.group(1).strip() in ("none", "unknown"):
+        return ""
+    who, how = m.group(1).strip(), m.group(2).strip()
+    return (f"sent to their site ({how})" if who == "their site" else f"via {who} ({how})")
 
 
 ICON = {"email": "✉️", "server": "✅", "page": "✅", "unconfirmed": "🟡", "failed": "❌"}

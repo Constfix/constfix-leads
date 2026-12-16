@@ -77,6 +77,38 @@ FORM_HOSTS = re.compile(r"hsforms\.(?:com|net)|hubspot\.com|hubapi\.com|formspre
                         r"squarespace\.com|netlify|typeform\.com|zoho(?:public)?\.|forms\.zoho|123formbuilder|"
                         r"cognitoforms|formstack|paperform|tally\.so|basin\.|getform\.io|formsubmit\.co|formcarry|"
                         r"web3forms|staticforms|kwesforms|formbold|(?:^|\.)webflow\.com", re.I)
+# BUG1 (16 Dec: 13 of 45 'thank-you on the page' proofs didn't say WHAT took the message): what our details look like
+# in a request body - our email (net.email) or 'constfix' (our name, company, website and signature all carry it)
+OUR_MARK = "constfix"
+# who answered the request that carried our message: a form service by its host (or path / server name), else the
+# firm's own site, else the other host itself
+CARRIERS = (
+    (r"formspree\.io", "Formspree"), (r"getform\.io", "Getform"), (r"hsforms\.|hubspot\.com|hubapi\.com", "HubSpot"),
+    (r"jotform", "Jotform"), (r"usebasin\.com|(?:^|\.)basin\.", "Basin"), (r"formsubmit\.co", "FormSubmit"),
+    (r"docs\.google\.com", "Google Forms"), (r"script\.google\.com", "Google Apps Script"),
+    (r"web3forms", "Web3Forms"), (r"emailjs", "EmailJS"), (r"formcarry", "Formcarry"), (r"staticforms", "Static Forms"),
+    (r"kwesforms", "KwesForms"), (r"formbold", "FormBold"), (r"cognitoforms", "Cognito Forms"),
+    (r"typeform", "Typeform"), (r"(?:^|\.)webflow\.com", "Webflow"), (r"squarespace", "Squarespace"),
+    (r"zoho", "Zoho Forms"), (r"123formbuilder", "123FormBuilder"), (r"formstack", "Formstack"),
+    (r"paperform", "Paperform"), (r"tally\.so", "Tally"), (r"submit-form\.com", "Formspark"),
+    (r"hooks\.zapier\.com", "Zapier"), (r"hook\.[\w.]*make\.com|integromat", "Make"), (r"supabase\.co", "Supabase"),
+    (r"airtable", "Airtable"), (r"forms\.office\.com|forms\.microsoft", "Microsoft Forms"),
+    (r"wix(?:apps|site)?\.|/_api/(?:wix-forms|form-submission-service|forms-submission)/", "Wix forms"),
+    (r"/api/form/formsubmission|/api/form-submission", "Squarespace"))
+
+
+def carrier_name(url: str, page_host: str, server: str = "") -> str:
+    """'Formspree' / 'Netlify Forms' / 'Wix forms' ... / 'their site' / the other host."""
+    p = urlparse(url or "")
+    host, path = (p.hostname or "").lower(), (p.path or "").lower()
+    for rx, name in CARRIERS:
+        if re.search(rx, host) or (name in ("Wix forms", "Squarespace") and re.search(rx, path)):
+            return name
+    if page_host and base_domain(host) == base_domain(page_host):
+        return "Netlify Forms" if "netlify" in (server or "").lower() else "their site"
+    return host.removeprefix("www.") or "another site"
+
+
 STATIC_PAGE = re.compile(r"\.(?:s?html?|txt)$", re.I)
 AJAX_FORM_ACTION = re.compile(r"form|submit|send|contact|enquir|inquir|entr(?:y|ies)|message|lead", re.I)
 KNOWN_AJAX = {"elementor_pro_forms_send_form": "Elementor", "wpforms_submit": "WPForms", "nf_ajax_submit": "Ninja Forms",
@@ -321,6 +353,8 @@ class NetLog:
         self._carry: dict[int, bool] = {}        # per POST: did it carry our email address? (INV1, samsonhousing)
         self._rtype: dict[int, str] = {}         # per POST: the browser's resource type (fetch, xhr, document, ping ...)
         self._status: dict[int, int] = {}        # per POST: the HTTP status it got (0 = failed in the browser)
+        self._ours: dict[int, bool] = {}         # per POST with a readable body: did it carry our details? (BUG1)
+        self._server: dict[int, str] = {}        # per POST: the answering server's own name header (Netlify ...)
         self.email = ""
         self._answered: set[int] = set()
         self._handlers: list = []
@@ -373,6 +407,27 @@ class NetLog:
                 out["ok"] += 1                    # a plain web page answering 200 proves nothing (static_posts)
         return out
 
+    def _real(self, i: int) -> bool:
+        p = urlparse(self._posts.get(i, ""))
+        return self._loud(i) and not NOT_FORM.search((p.hostname or "") + p.path + "?" + p.query)
+
+    def carried(self) -> bool | None:
+        """BUG1: did a request after the click carry our details? None when no request body could be read."""
+        seen = [ok for i, ok in self._ours.items() if self._real(i)]
+        return any(seen) if seen else None
+
+    def carrier(self) -> dict | None:
+        """The request that carried our message and who answered it: {'who', 'status'} (status None = no answer
+        yet, 0 = failed in the browser). Answered ones first. Never the request body."""
+        ids = [i for i, ok in self._ours.items() if ok and self._real(i)]
+        if not ids:
+            return None
+        rank = {True: 0, None: 1, False: 2}
+        ids.sort(key=lambda i: rank[(lambda s: None if s is None else 0 < s < 400)(self._status.get(i))])
+        i = ids[0]
+        return {"who": carrier_name(self._posts[i], self.page_host, self._server.get(i, "")),
+                "status": self._status.get(i)}
+
     def refusal(self) -> tuple[str, int] | None:
         """BUG1 (live 16 Dec #432 ecolionhousing: 'Success!' on the page, the only request refused with HTTP 405):
         when every request that left was turned away and none was taken, a thank-you drawn by their page is not
@@ -419,12 +474,14 @@ class NetLog:
                         self._rtype[id(req)] = req.resource_type or ""
                     except Exception:
                         pass
-                    if self.email:            # read-only, in memory: did OUR details go out in it? (never stored)
-                        body = req.post_data or ""
-                        if body:
-                            low = body.lower()
+                    body = req.post_data or ""    # read-only, in memory: did OUR details go out in it? (never stored)
+                    if body:
+                        low = body.lower()
+                        if self.email:
                             self._carry[id(req)] = self.email in low or self.email.replace("@", "%40") in low or \
                                 self.email.replace("@", "\\u0040") in low
+                        # BUG1: our message, name, company or address in it ('constfix' is in all of them)
+                        self._ours[id(req)] = bool(self._carry.get(id(req))) or OUR_MARK in low
             except Exception:
                 pass
 
@@ -434,6 +491,10 @@ class NetLog:
                 self._answered.add(id(req))
                 if id(req) in self._posts:
                     self._status[id(req)] = int(resp.status)
+                    try:
+                        self._server[id(req)] = str((resp.headers or {}).get("server") or "")[:40]
+                    except Exception:
+                        pass
                 if id(req) in self._reqs:
                     self.items.append({"resp": resp, "req": req, "read": False, "res": None, "t": time.monotonic()})
             except Exception:
@@ -574,6 +635,39 @@ class NetLog:
                "posted": [r for r in res if r["verdict"] == "posted"]}
         out["summary"] = summary(res)
         return out
+
+
+NO_CARRIER = "carrier: none (no request carried our message)"
+
+
+def carrier_note(c: dict | None) -> str:
+    """'carrier: their site (HTTP 200)' / 'carrier: Formspree (no answer yet)' - the first part of proof_net."""
+    if not c:
+        return NO_CARRIER
+    st = c.get("status")
+    how = "no answer yet" if st is None else "failed in the browser" if st == 0 else f"HTTP {st}"
+    return f"carrier: {c['who']} ({how})"
+
+
+def with_carrier(level: str, summary_text: str, nl) -> tuple[str, str]:
+    """BUG1: a thank-you proof names what took our message (proof_net starts 'carrier: ...'). A thank-you on the page
+    with requests whose bodies we could read but none carrying our details is no proof: 'unconfirmed' (not sure),
+    never accepted. -> (level, proof_net)."""
+    try:
+        if level not in ("page", "server") or nl is None or not hasattr(nl, "carrier"):
+            return level, summary_text
+        carried, c = nl.carried(), nl.carrier()
+        if c:
+            note = carrier_note(c)
+        elif carried is False:
+            note = NO_CARRIER
+            if level == "page":
+                level = "unconfirmed"
+        else:
+            note = "carrier: unknown (the requests' contents couldn't be read)"
+        return level, "; ".join(x for x in (note, summary_text) if x)[:200]
+    except Exception:                  # noqa: BLE001 - a proof note never stops a send being recorded
+        return level, summary_text
 
 
 def summary(res: list[dict]) -> str:

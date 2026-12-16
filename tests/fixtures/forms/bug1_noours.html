@@ -1,0 +1,20 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Send us a message</h2>
+<!-- BUG1: a thank-you after a request that never carried our message - their script only pings an 'event' to its own
+     server and draws the thank-you; whatever we typed goes nowhere. -->
+<div id="wrap"><form id="f" action="#" onsubmit="return false">
+  <p><label for="n">Name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message</label><textarea id="m" name="message" required></textarea></p>
+  <button id="b" type="submit">Send</button>
+</form><div id="out"></div></div>
+<script>
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  fetch('/api/status/200', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({event: 'form_submit', page: location.pathname})}).finally(() => {
+    document.getElementById('f').style.display = 'none';
+    document.getElementById('out').innerHTML = '<h3>Thank you!</h3><p>We will be in touch shortly.</p>';
+  });
+});
+</script>
+</body></html>

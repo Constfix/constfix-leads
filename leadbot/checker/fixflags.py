@@ -48,4 +48,6 @@ ON = {
                               # IS mortgages / conveyancing / law; surveyors and agents are judged as what they are
     "area_more": True,        # ENH1: area check also reads the wider postcodes, ONE more page when the site shows an
                               # in-area sign, and a London / nearby landline when the site shows no postcode at all
+    "ch_agent_number": True,  # ENH1: a block-company managing agent's Companies House number proves corporate when the
+                              # company is active, its number / exact name is on the site and no other entity is named
 }
