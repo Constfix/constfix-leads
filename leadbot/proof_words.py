@@ -50,6 +50,9 @@ def caption(level: str | None, text: str | None, net: str | None, reason: str | 
             (f" · {via}" if via else "")
     if level == "unconfirmed" and BY_RAY.search(reason or ""):      # BUG1: Ray's own sends have no bot proof at all
         return "none", "Sent by hand by Ray - the bot has no proof picture for it"
+    if level == "unconfirmed" and n.startswith("rejudged:"):        # BUG1: a stored proof re-judged with today's rules
+        why = re.match(r"rejudged: ([^;]*)", n).group(1).strip()
+        return "warn", (f"Site showed '{t}', but " if t else "Re-checked: ") + why
     if level == "unconfirmed" and n.startswith("carrier: none"):    # BUG1: a thank-you, but nothing took our message
         return "warn", (f"Site showed '{t}'" if t else "Site showed a thank-you") + \
             ", but no request carried our message – not sure it arrived"

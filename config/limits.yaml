@@ -93,6 +93,9 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
   cap_counts: accepted              # Ray (16 Dec 02:41): the daily cap counts only forms the SITE ACCEPTED (server /
                                    # redirect / thank-you / email back); 'attempts' = every click counts (the old way)
   max_attempts_per_day: 900        # hard ceiling on clicks a day, so failures can never spin the lane
+  proof_rejudge:                   # BUG1 (16 Dec): stored proof levels of the last `days` judged again with today's rules
+    on: false                      # (forms/proof_rejudge.py; accepted -> not sure, old level kept, undo there). OFF until
+    days: 7                        # the dry run is read: 'leadbot forms.proof_rejudge --report'.
   subject_set: ab                  # lead decision 03:08 (Ray delegated) - IMP2c (16 Dec): 'ab' = test the Subject box between writer.FORM_SUBJECTS (needs Ray's OK on
                                    # the wording + forms.submit typing the message's subject: USES_MESSAGE_SUBJECT)
   message_set: pro                 # Ray (16 Dec 02:02): his chosen professional first messages (writer.FORM_PRO_VARIANTS);
