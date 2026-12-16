@@ -36,3 +36,4 @@
 2026-12-16T19:42:41Z {"tag": "release-20261216-2339", "result": "deployed", "title": "Release 10: 'no sales approaches' read site-wide (home/contact/about) and remembered; only whole-site bot blocks stop email; initial+surname and\u2026"}
 2026-12-16T20:08:31Z {"tag": "release-20261217-0003", "result": "deployed", "title": "Merge remote-tracking branch 'github/main' into rel11tmp"}
 2026-12-16T20:44:28Z {"tag": "release-20261217-0040", "result": "deployed", "title": "Release 12: AI call service can switch on from settings (voice.enabled), TEST CALLS ONLY (only the Settings test number is ever dialled); updater builds voice\u2026"}
+2026-12-16T21:02:35Z {"result": "voice voice up", "tag": "release-20261217-0040"}
