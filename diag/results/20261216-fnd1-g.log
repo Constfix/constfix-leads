@@ -1,0 +1,38 @@
+== diag 20261216-fnd1-g at 2026-12-16T10:37:06Z (server time UTC) ==
+
+$ sql: SELECT n, COUNT(*) firms FROM (SELECT firm_id, COUNT(*) n FROM events WHERE type='segment_llm_error' AND firm_id IS NOT NULL GROUP BY firm_id) GROUP BY n ORDER BY n
+n	firms
+1	87
+2	10
+3	3
+4	32
+(4 row(s))
+
+$ sql: SELECT COUNT(DISTINCT e.firm_id) failed_firms, COUNT(DISTINCT v.firm_id) later_judged FROM events e LEFT JOIN events v ON v.firm_id=e.firm_id AND v.id > e.id AND v.source='checker' AND v.type IN ('verified','rejected') AND COALESCE(json_extract(v.data,'$.reason'),'') NOT LIKE 'segment check failed%' WHERE e.type='segment_llm_error'
+failed_firms	later_judged
+132	95
+(1 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.msg'),1,110) m, COUNT(*) n FROM events WHERE type='fact_llm_error' AND ts >= datetime('now','-24 hours') GROUP BY m ORDER BY n DESC LIMIT 6
+m	n
+None	1568
+(1 row(s))
+
+$ sql: SELECT json_extract(data,'$.cached') c, json_extract(data,'$.gated') g, COUNT(*) n FROM events WHERE type='segment_ai' AND ts >= datetime('now','-24 hours') GROUP BY c, g
+c	g	n
+0	None	157
+(1 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'check_retry:%' AND value >= '3' LIMIT 5
+key	value
+check_retry:46	3
+check_retry:51	3
+check_retry:53	3
+check_retry:83	3
+check_retry:87	3
+(5 row(s))
+
+$ sql: SELECT COUNT(*) n FROM kv WHERE key LIKE 'check_retry:%' AND value >= '3'
+n
+147
+(1 row(s))

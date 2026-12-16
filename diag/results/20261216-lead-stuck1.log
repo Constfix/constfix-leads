@@ -1,0 +1,68 @@
+== diag 20261216-lead-stuck1 at 2026-12-16T10:37:06Z (server time UTC) ==
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 10:37 (UK)
+Today: 110/1000 forms · firms tried 282 · real sends per firm tried 0.39
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 91.1/h (2 workers) · actual 1.7/h (last 3 h) · 13.38 h of window left
+Checker: 0 waiting (limit 6480) · 27.3 checked/h · +2.3 form-ready/h · form-ready rate 15.9%
+Finder last 3 h: companies_house 14, rsh 6, network 4, ch_bulk 3
+Accepted by the sites today: 110 of 110 real sends · accept rate 100% (today)
+Forecast: 122/1000 (capacity 1219, from supply 12), ~122 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days); hand 0 new websites (certificate logs) to the finder; read the next keyword early
+In force: discovery boost level 2 until 11:04 · bulk widened yes
+Last run 10:24: short of firms - did: finder sped up, more bulk-file groups
+
+$ sql: SELECT substr(ts,1,16) t, type, substr(data,1,180) d FROM events WHERE type IN ('forms_run','form_sent','form_failed','form_sent_unconfirmed','job_failed','started') AND ts >= datetime('now','-90 minutes') ORDER BY ts DESC LIMIT 20
+t	type	d
+2026-12-16 10:14	started	{"dry_run": false, "limits_sha256": "2dc173b9c5b093a20c32252c804eb3ece81a97ae55ac2b9b364405e8786cf466"}
+2026-12-16 10:07	forms_run	{"sent": 0, "sent_unconfirmed": 0, "failed": 1, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms
+2026-12-16 10:07	form_failed	{"message_id": 762, "url": "https://www.yieldbase.co.uk/contact", "detail": "their site had an error again (HTTP 500): their form looks broken \u2013 their form is marked broken", 
+2026-12-16 10:07	forms_run	{"sent": 0, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 0, "forms
+2026-12-16 09:36	started	{"dry_run": false, "limits_sha256": "2dc173b9c5b093a20c32252c804eb3ece81a97ae55ac2b9b364405e8786cf466"}
+(5 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MAX(ts) last FROM events WHERE ts >= datetime('now','-1 hour') GROUP BY type ORDER BY n DESC LIMIT 30
+type	n	last
+ch_run	17	2026-12-16 10:36:42
+discovery_run	17	2026-12-16 10:36:42
+ch_bulk_run	16	2026-12-16 10:36:18
+send_gate	14	2026-12-16 10:35:41
+email_sent	12	2026-12-16 10:35:41
+activity_rank	9	2026-12-16 09:42:25
+ctlog_run	3	2026-12-16 10:24:10
+rejected	3	2026-12-16 10:23:11
+supply	3	2026-12-16 10:24:10
+forms_run	2	2026-12-16 10:07:23
+registrations_run	2	2026-12-16 10:33:24
+segment_ai	2	2026-12-16 10:23:09
+segment_llm_error	2	2026-12-16 10:23:11
+warm_run	2	2026-12-16 10:33:39
+activity_sweep	1	2026-12-16 09:42:45
+bounce_hard	1	2026-12-16 10:36:12
+check_requeued	1	2026-12-16 10:09:02
+form_failed	1	2026-12-16 10:07:23
+form_field_blockers	1	2026-12-16 10:07:23
+form_message_shortened	1	2026-12-16 10:07:10
+form_rerouted	1	2026-12-16 10:07:23
+forms_tracking_refresh	1	2026-12-16 10:18:30
+found	1	2026-12-16 10:21:55
+mailbox_stopped	1	2026-12-16 10:36:12
+ndp_requeued	1	2026-12-16 10:03:53
+ndp_sweep	1	2026-12-16 10:08:32
+ray_inbox	1	2026-12-16 10:20:31
+ray_sync	1	2026-12-16 10:20:30
+rejudge	1	2026-12-16 09:55:54
+rsh_run	1	2026-12-16 10:09:03
+(30 row(s))
+
+$ sql: SELECT status, channel, COUNT(*) n FROM firms WHERE updated_at >= datetime('now','-2 hours') GROUP BY status, channel ORDER BY n DESC LIMIT 15
+status	channel	n
+contacted	email	20
+rejected	None	12
+rejected	none	5
+verified	none	4
+verified	email	3
+verified	form	3
+dnc	form	1
+(7 row(s))
