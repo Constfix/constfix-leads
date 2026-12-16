@@ -424,6 +424,23 @@ MESSAGE_INPUT = re.compile(r"\bmessage\b|\benquiry\b|\binquiry\b|how\s+can\s+we\
                            re.I)
 
 
+def _own_move(label: str, options: list[dict], key: str = "t") -> str:
+    """How a buying / selling position question shows in the skip reason (its label is often just its options)."""
+    shown = ", ".join(o[key].strip()[:20] for o in _real_options(options, key)[:3])
+    own = (label or "").strip()
+    head = own[:40] if own and not own.lower().startswith(shown.split(",")[0].lower()[:12]) else "a required question"
+    return f"{head} asks our own buying / selling position ({shown}...)"
+
+
+def _says_message(f: dict) -> bool:
+    """The box's OWN label (its placeholder when it has none) plainly asks for a message - 'Message *', 'How can we
+    help? *', 'Your enquiry' - and names no address part. Its placeholder's hints ('Property address and details of
+    the work', 'Property location') then don't make it an address box: our message goes in, never our office address
+    (BUG2 / ENH2 audit 16 Dec: Dogan Property Compliance 'Message *', Avenor Stays 'How can we help? *')."""
+    own = (f.get("label") or f.get("ph") or "").strip()
+    return bool(MESSAGE_INPUT.search(own)) and A.text_kind(own.lower()) not in ADDRESS_KINDS
+
+
 def _text_boxes(f: dict) -> list[dict]:
     return [x for x in f["fields"] if x["vis"] and x["tag"] == "input" and x["type"] in ("text", "email", "tel", "")
             and not x.get("hp")]
@@ -714,7 +731,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
             # it has an answer; never a reason to skip the form (it may belong to a hidden variant)
             key = " ".join((f["label"], f["name"], f["id"], f["ph"], f["group"])).lower()
             kind = _kind(key)
-            if not A.forbidden(key) and not re.search(r"title|salutation", key):
+            if not A.forbidden(key) and not re.search(r"title|salutation", key) and not A.own_move_question(f["options"]):
                 choice = (_pick_option(f["options"], KIND_PREF[kind]) if kind in KIND_PREF
                           else pick_choice(f["options"], SELECT_PREF, True)[0])
                 auto = None
@@ -785,6 +802,10 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                 role = forb
                 if f["req"]:
                     block(label, forb)
+            elif A.own_move_question(f["options"]):     # BUG2: our own buying / selling position - never answered
+                role = forb = "own_move"
+                if f["req"]:
+                    block(_own_move(label, f["options"]), "own_move")
             elif A.TOPIC_KEY.search(key) and (f["req"] or on_placeholder(f)) and not tenant and \
                     A.choose(f["options"], key, kind)[1] == "topic":
                 # Ray 16 Dec 04:50: a topic / reason / enquiry-type list -> general enquiry / other / call back...
@@ -826,6 +847,8 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
             tk = None if ours or forb or capq else A.text_kind(key)
             if tk and tk not in ADDRESS_KINDS and _kind(key):
                 tk = None                              # 'Best time to call', 'How did you hear': the KINDS answers
+            if tk in ADDRESS_KINDS and f["tag"] != "textarea" and role == "message" and _says_message(f):
+                tk = None                              # BUG2: a one-line 'Message *' box is our message box
             if f["tag"] == "textarea" and not forb and not capq:
                 if tk and not MESSAGE_LABEL.search(key):
                     role = tk                          # e.g. a 'Property address' text area
@@ -921,6 +944,11 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         kind = _kind(key)
         auto = None
         pick = None
+        if A.own_move_question(opts):              # BUG2: our own buying / selling position - never answered
+            if req:
+                block(_own_move(glabel, opts), "own_move")
+            fields_out.append({"label": glabel, "type": "radio", "role": "own_move", "required": req})
+            continue
         if req or (not tenant and not any(g.get("checked") for g in group)):   # Ray 01:42: never left unanswered
             tv, th = A.choose(opts, key, kind) if A.TOPIC_KEY.search(key) else (None, None)
             if th == "topic":                  # Ray 16 Dec 04:49/04:50: enquiry type -> General / Other ...
@@ -952,6 +980,11 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         name = group[0]["name"] or gkey
         glabel = (group[0].get("group") or "")[:80] or name
         req = any(g["req"] for g in group) or "*" in (group[0].get("group") or "")[:120]
+        if A.own_move_question([{"v": str(g["i"]), "t": g["label"]} for g in group]):     # BUG2: never answered
+            if req:
+                block(_own_move(glabel, [{"t": g["label"]} for g in group]), "own_move")
+            fields_out.append({"label": glabel, "type": "checkboxes", "role": "own_move", "required": req})
+            continue
         if req or (not tenant and group[0].get("group") and not any(g.get("checked") for g in group)):
             key = (glabel + " " + name).lower()
             opts = [{"v": str(g["i"]), "t": g["label"]} for g in group]
