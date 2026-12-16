@@ -22,7 +22,9 @@ CALLBACK = "020 3290 8568"
 CALLBACK_EMAIL = "sales@constfix.co.uk"
 
 OPENING = ("Hello, this is ConstFix's AI assistant, calling because your company agreed to hear from us about repairs "
-           "and maintenance cover.")
+           "and maintenance cover. If you'd rather we didn't call, just say so and we won't call again.")
+# lead 16 Dec: the opt-out offer is part of the opening (ICO: an automated call must offer opt-out); recording stays OFF
+# (limits voice.record false) - the opening says nothing about recording, so calls must not be recorded.
 OPENING_ASK = "Is now a good time for a quick word?"
 VOICEMAIL = ("Hello, this is ConstFix's AI assistant, calling about repairs and maintenance cover. "
              f"Please call Ray on {CALLBACK}. Thank you.")
@@ -72,7 +74,11 @@ OPT_OUT = re.compile(
     r"no consent|don'?t (?:ever )?(?:call|ring|phone|contact)|do not (?:call|ring|phone|contact)|"
     r"stop (?:calling|ringing|phoning|contacting)|remove (?:us|me|our|my)|take (?:us|me) off|"
     r"(?:delete|erase) (?:us|me|our|my)|unsubscribe|opt(?:ed)? ?out|leave us alone|not interested|"
-    r"no thank(?:s| you)|how did you get (?:this|my|our) number|this is (?:a )?(?:scam|spam)|reported? (?:you|this))")
+    r"no thank(?:s| you)|how did you get (?:this|my|our) number|this is (?:a )?(?:scam|spam)|reported? (?:you|this)|"
+    # the opening offers 'if you'd rather we didn't call, just say so': every way of saying so
+    r"rather (?:you|we) (?:didn'?t|did not|don'?t|do not)(?: call| ring| phone)?|rather not (?:be )?(?:called|contacted|"
+    r"rung)|(?:don'?t|do not) want (?:any )?(?:more |these |your )?(?:calls?|to be called)|no (?:more )?calls|"
+    r"(?:please )?don'?t (?:bother|call back))")
 
 
 def wants_out(text: str | None) -> bool:
