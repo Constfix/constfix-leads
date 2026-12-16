@@ -1,0 +1,4 @@
+# FIND1 d: which tunables the live bot actually runs with (DB copy vs file v9)
+sql: SELECT json_extract(value,'$.version') v, json_extract(value,'$.finder.ch_requests_per_day') ch_day, json_extract(value,'$.finder.ch_requests_per_run') ch_run, json_extract(value,'$.finder.guess_workers') gw, json_extract(value,'$.finder.guess_workers_topup') gwt, json_extract(value,'$.finder.topup_queue') tq, json_extract(value,'$.finder.bulk_minutes_per_run') bm, json_extract(value,'$.finder.directory_pages_per_day') dir_day, substr(json_extract(value,'$.finder.ctlog'),1,80) ct, updated_at, reason FROM tunables WHERE key='all'
+sql: SELECT ts, substr(data,1,300) d FROM events WHERE type='tunable_change' ORDER BY id DESC LIMIT 15
+sql: SELECT substr(json_extract(value,'$.finder'),1,1500) finder FROM tunables WHERE key='all'
