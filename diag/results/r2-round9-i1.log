@@ -1,0 +1,114 @@
+== diag r2-round9-i1 at 2026-12-16T19:09:46Z (server time UTC) ==
+
+$ sql: SELECT sic, COUNT(*) rows, SUM(site IS NOT NULL AND site<>'') site, SUM((site IS NULL OR site='') AND skipped IS NULL) nosite_looked, SUM(skipped IS NOT NULL) skipped FROM ch_bulk GROUP BY 1 ORDER BY 2 DESC
+sic	rows	site	nosite_looked	skipped
+68320	18564	692	17598	274
+68201	6335	106	6183	46
+98000	4045	61	1014	2970
+68209	2917	79	2829	9
+74909	949	104	838	7
+68310	875	80	790	5
+70229	216	20	196	0
+71129	208	17	191	0
+74902	177	23	148	6
+55900	159	8	151	0
+71200	148	15	132	1
+71122	111	12	99	0
+66220	92	8	83	1
+66210	51	5	45	1
+74901	28	4	23	1
+66290	14	3	11	0
+(16 row(s))
+
+$ sql: SELECT substr(COALESCE(skipped,'-'),1,40) sk, COUNT(*) FROM ch_bulk GROUP BY 1 ORDER BY 2 DESC LIMIT 12
+sk	COUNT(*)
+-	31568
+agent seen	2970
+seen	349
+agent looked up	2
+(4 row(s))
+
+$ sql: SELECT sic, COUNT(*) pool_broad, SUM((lower(name) LIKE '%block management%' OR lower(name) LIKE '%managing agent%' OR lower(name) LIKE '%letting%' OR lower(name) LIKE '%estate management%' OR lower(name) LIKE '%property management%' OR lower(name) LIKE '%leasehold%' OR lower(name) LIKE '%residential management%' OR lower(name) LIKE '%estate agent%')) pool_strong, SUM(CAST(substr(incorporated,7,4) AS INT) <= 2024) aged2y, SUM(CAST(substr(incorporated,7,4) AS INT) <= 2024 AND (lower(name) LIKE '%block management%' OR lower(name) LIKE '%managing agent%' OR lower(name) LIKE '%letting%' OR lower(name) LIKE '%estate management%' OR lower(name) LIKE '%property management%' OR lower(name) LIKE '%leasehold%' OR lower(name) LIKE '%residential management%' OR lower(name) LIKE '%estate agent%')) strong_aged FROM ch_bulk WHERE (site IS NULL OR site='') AND skipped IS NULL AND sic IN ('68320','68310','68209','68201') AND (lower(name) LIKE '%management%' OR lower(name) LIKE '%letting%' OR lower(name) LIKE '%lets %' OR lower(name) LIKE '%estates%' OR lower(name) LIKE '%estate %' OR lower(name) LIKE '%residential%' OR lower(name) LIKE '%block%' OR lower(name) LIKE '%leasehold%' OR lower(name) LIKE '%property services%' OR lower(name) LIKE '%property management%' OR lower(name) LIKE '%homes%' OR lower(name) LIKE '%surveyor%') AND NOT (lower(name) LIKE '%holding%' OR lower(name) LIKE '%investment%' OR lower(name) LIKE '%nominee%' OR lower(name) LIKE '%developments%' OR lower(name) LIKE '%capital%' OR lower(name) LIKE '%freehold%' OR lower(name) LIKE '%rtm%' OR lower(name) LIKE '%residents%' OR name GLOB '*[0-9]*') GROUP BY 1
+sic	pool_broad	pool_strong	aged2y	strong_aged
+68201	1371	202	1019	153
+68209	1340	1292	958	923
+68310	772	480	599	369
+68320	5614	1628	4459	1278
+(4 row(s))
+
+$ sql: SELECT name, sic, area, incorporated FROM ch_bulk WHERE (site IS NULL OR site='') AND skipped IS NULL AND sic IN ('68320','68310') AND (lower(name) LIKE '%block management%' OR lower(name) LIKE '%managing agent%' OR lower(name) LIKE '%letting%' OR lower(name) LIKE '%estate management%' OR lower(name) LIKE '%property management%' OR lower(name) LIKE '%leasehold%' OR lower(name) LIKE '%residential management%' OR lower(name) LIKE '%estate agent%') AND NOT (lower(name) LIKE '%holding%' OR lower(name) LIKE '%investment%' OR lower(name) LIKE '%nominee%' OR lower(name) LIKE '%developments%' OR lower(name) LIKE '%capital%' OR lower(name) LIKE '%freehold%' OR lower(name) LIKE '%rtm%' OR lower(name) LIKE '%residents%' OR name GLOB '*[0-9]*') AND CAST(substr(incorporated,7,4) AS INT) <= 2024 ORDER BY random() LIMIT 40
+name	sic	area	incorporated
+P & R LETTINGS MANAGEMENT LTD	68320	SS	17/03/2017
+BLOCKCHAIN PROPERTY MANAGEMENT LIMITED	68320	TN	10/08/1987
+WILHANN & CO PROPERTY MANAGEMENT LTD	68320	CR	25/05/2024
+RAINBOW LETTINGS LIMITED	68310	EC	11/12/1990
+MABANI PROPERTY MANAGEMENT LTD.	68320	HA	03/03/2000
+VIRTUE LETTINGS LIMITED	68320	HA	06/11/2024
+BLACKHORSE LETTINGS LIMITED	68320	E	09/04/2021
+BARNROAD PROPERTY MANAGEMENT LIMITED	68320	N	04/09/2009
+HJ PROPERTY MANAGEMENT LIMITED	68320	SW	12/07/2012
+CH ESTATE MANAGEMENT LIMITED	68320	HA	16/07/2007
+BELITHA PROPERTY MANAGEMENT LTD	68320	N	07/06/2007
+BROOKWOOD LETTINGS AND MANAGEMENT LTD	68310	KT	26/10/2011
+KENT GATEWAY LETTINGS LIMITED	68320	ME	14/06/2006
+LUTHRA PROPERTY MANAGEMENT LTD	68310	RG	10/04/2016
+BLOCKSTAKE PROPERTY MANAGEMENT LIMITED	68320	W	16/03/1987
+RJP PROPERTY MANAGEMENT LIMITED	68320	NW	01/09/2017
+SNEATH ESTATES PROPERTY MANAGEMENT LTD	68320	CM	22/01/2023
+L & K PROPERTY MANAGEMENT LTD	68320	HA	04/12/2018
+HILARY BREEZE PROPERTY MANAGEMENT LIMITED	68320	TN	16/02/2004
+WH WELCOME HOMES (SALES & LETTINGS) LIMITED	68310	SS	18/04/2007
+BIG BEAR PROPERTY MANAGEMENT LIMITED	68320	CM	15/02/2016
+NORTHERN LAND PROPERTY MANAGEMENT LTD	68310	E	07/10/2015
+GRANTS RESIDENTIAL LETTINGS LIMITED	68320	KT	24/09/1998
+LAWSONS RESIDENTIAL LETTINGS LTD	68310	SL	12/07/2021
+BLACKHOUSE PROPERTY MANAGEMENT LTD	68320	WC	08/07/2020
+LONDON'S LETTING AGENT LTD	68310	N	17/09/2019
+MAPP (PROPERTY MANAGEMENT) LIMITED	68320	W	23/07/1998
+ALPHABET PROPERTY MANAGEMENT LIMITED	68320	BR	13/09/2023
+CLEAR HORIZON LETTINGS LTD	68320	CM	05/06/2024
+EQUITY PROPERTY MANAGEMENT SERVICES LIMITED	68320	IG	10/04/2018
+XEN PROPERTY MANAGEMENT LTD	68310	W	24/01/2024
+PROPERTY MANAGEMENT NATIONAL UK LTD	68320	CM	10/06/2020
+HAMSHAW ESTATE MANAGEMENT LIMITED	68320	RH	05/08/2008
+PEARSON PROPERTY MANAGEMENT LIMITED	68320	DA	25/09/2019
+COUNTY LETTINGS (WARE) LIMITED	68310	W	14/04/1980
+LEWIS MEEHAN PROPERTY MANAGEMENT LIMITED	68320	WD	15/04/2004
+OATLANDS PROPERTY MANAGEMENT LIMITED	68320	KT	17/07/2002
+NEWTON PERKINS PROPERTY MANAGEMENT LIMITED	68320	EC	11/10/2011
+CCAMM PROPERTY MANAGEMENT LIMITED	68320	BR	26/02/2019
+STRAWBERRY STAR LETTINGS AND MANAGEMENT LIMITED	68310	SW	08/08/2013
+(40 row(s))
+
+$ sql: SELECT COUNT(*) events, SUM(json_extract(data,'$.looked_up')) looked, SUM(json_extract(data,'$.guessed')) guessed, SUM(json_extract(data,'$.new')) new, SUM(json_extract(data,'$.skip_captcha_site')) captcha_site FROM events WHERE type='ch_bulk_run'
+events	looked	guessed	new	captcha_site
+400	29585	1173	1080	740
+(1 row(s))
+
+$ sql: SELECT substr(data,1,250) FROM events WHERE type='ch_run' AND json_extract(data,'$.new')>0 ORDER BY id DESC LIMIT 3
+substr(data,1,250)
+{"companies": 2440, "skip_name": 2407, "skip_seen": 11, "looked_up": 19, "lookup_seconds": 27.5, "skip_blocked": 3, "resting": 3, "skip_captcha_site": 2, "guessed": 2, "seconds": 24.0, "new": 2}
+{"companies": 2089, "skip_name": 1588, "looked_up": 375, "lookup_seconds": 741.9000000000017, "skip_seen": 120, "guessed": 4, "skip_captcha_site": 8, "skip_blocked": 6, "resting": 1, "seconds": 338.0, "new": 3}
+{"companies": 2216, "skip_name": 1969, "skip_blocked": 7, "skip_seen": 47, "looked_up": 193, "lookup_seconds": 429.5000000000004, "skip_captcha_site": 8, "guessed": 2, "resting": 2, "seconds": 191.5, "new": 2}
+(3 row(s))
+
+$ sql: SELECT type, COUNT(*), substr(MAX(data),1,200) FROM events WHERE type IN ('gap_agents','agents_run','website_guessed','brave_run','ctlog_run','relook_run','form_refind','agent_relinked') GROUP BY 1
+type	COUNT(*)	substr(MAX(data),1,200)
+agent_relinked	12	{"key": "westways estate agents", "how": "name + office postcode (refresh)"}
+agents_run	8	{"looked": 8, "new": 0, "queue_left": 0}
+ctlog_run	40	{"keyword": null, "fetched": false, "why": null, "added": 0, "skipped": 0, "seconds": 0.0}
+form_refind	62	{"outcome": "unusable", "reason": "valuation / viewing / payment / newsletter form", "pages": [], "seen": []}
+relook_run	20	{"looked": 5, "moved": 0, "verdicts": {"wrong_form": 2, "none": 3}, "seconds": 20.8}
+website_guessed	24	{"name": "TONBRIDGE LTD", "site": "https://www.kentlive.news/"}
+(6 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'finder_used:brave:%' OR key LIKE 'gap_agent_brave:%' ORDER BY key DESC LIMIT 8
+key	value
+finder_used:brave:2026-12-16	58
+finder_used:brave:2026-12-15	60
+(2 row(s))
+
+$ sql: SELECT source, COUNT(*) found, SUM(status IN ('verified','contacted','replied')) good FROM firms WHERE source='brave' OR keyword LIKE 'gap%' OR keyword LIKE 'brave%' GROUP BY 1
+source	found	good
+brave	347	69
+(1 row(s))

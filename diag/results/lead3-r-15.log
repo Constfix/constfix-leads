@@ -1,0 +1,386 @@
+== diag lead3-r-15 at 2026-12-16T19:02:56Z (server time UTC) ==
+
+$ leadbot finder.guess_sample --sic 68310 --n 50 --seed 4
+Website lookups again for 50 SIC 68310 companies that got no site (read-only, nothing stored)
+before: 3 of 50 found a site (6%)
+     15  another firm's site
+     11  names the firm, no proof
+      9  no candidate domain resolves
+      6  no answer / HTTP error
+      5  time box
+      2  found (postcode)
+      1  found (company_no)
+      1  parked / for sale
+after: 5 of 50 found a site (10%)
+     14  another firm's site
+     13  names the firm, no proof
+      8  no candidate domain resolves
+      6  no answer / HTTP error
+      3  found (postcode)
+      3  time box
+      1  found (company_no)
+      1  parked / for sale
+      1  found (name)
+officers: 5 of 50 found a site (10%)
+     14  another firm's site
+     13  names the firm, no proof
+      8  no candidate domain resolves
+      6  no answer / HTTP error
+      3  found (postcode)
+      3  time box
+      1  found (company_no)
+      1  parked / for sale
+      1  found (name)
+slug: 6 of 50 found a site (12%)
+     14  another firm's site
+     12  names the firm, no proof
+      8  no candidate domain resolves
+      6  no answer / HTTP error
+      3  found (postcode)
+      3  time box
+      1  found (company_no)
+      1  parked / for sale
+      1  found (slug)
+      1  found (name)
+Per company (before -> after; resolving candidates):
+  VANTAGE RESIDENTIAL LIMITED                    found (postcode)             -> found (postcode)             https://www.vantageresidential.co.uk/ vantageresidential.co.uk vantageresidential.com vantage.co.uk vantage.com
+  LONDINIUM RESIDENTIAL LTD                      another firm's site          -> another firm's site           londinium.co.uk londinium.com londiniumlondon.co.uk
+  AWARD PROPERTY MANAGEMENT LIMITED              time box                     -> time box                      awardpropertymanagement.co.uk awardproperty.co.uk awardpropertymanagement.com award.co.uk
+  THE VIEW RESIDENTIAL LTD                       time box                     -> names the firm, no proof      viewresidential.co.uk viewresidential.com viewltd.co.uk viewlondon.co.uk
+  BRIAN COX & COMPANY (LETTINGS) LTD             time box                     -> names the firm, no proof      briancox.co.uk briancox.com brian-cox.co.uk brian-cox.com
+  JANSON RESIDENTIAL LIMITED                     names the firm, no proof     -> names the firm, no proof      janson.co.uk janson.com
+  FOWLERS LETTINGS LIMITED                       another firm's site          -> another firm's site           fowlers.co.uk fowlers.com
+  RYKA RESIDENTIAL LIMITED                       names the firm, no proof     -> names the firm, no proof      rykaresidential.co.uk rykauk.co.uk
+  CRIBS LETTINGS LTD                             another firm's site          -> another firm's site           cribslettings.co.uk cribs.co.uk cribs.com cribslondon.co.uk
+  RICKMANSWORTH HOMES AND LETTINGS LIMITED       another firm's site          -> another firm's site           rickmansworthlettings.co.uk rickmansworth.com
+  BERESFORDS RESIDENTIAL LIMITED                 found (postcode)             -> found (postcode)             https://www.beresfords.co.uk/ beresfords.co.uk beresfords.com beresfordsltd.co.uk
+  CENTRO RESIDENTIAL SALES AND LETTINGS LIMITED  names the firm, no proof     -> names the firm, no proof      centrosales.co.uk centrosales.com
+  HILLIER LETS LTD                               no candidate domain resolves -> no candidate domain resolves  
+  CHANCERY ESTATE MANAGEMENT LTD                 no answer / HTTP error       -> no answer / HTTP error        chancery.co.uk
+  ST GEORGE RESIDENTIAL LIMITED                  time box                     -> time box                      stgeorge.co.uk stgeorge.com st-george.co.uk st-george.com
+  M.BEAU.C PROPERTY MANAGEMENT LIMITED           no candidate domain resolves -> no candidate domain resolves  
+  OLD REGENCY PROPERTY MANAGEMENT LIMITED        another firm's site          -> another firm's site           oldregency.co.uk oldregency.com
+  CHURCHILLS PROPERTY MANAGEMENT LIMITED         another firm's site          -> another firm's site           churchillsproperty.co.uk churchillspropertymanagement.com churchills.co.uk churchills.com
+  ABSOLUTE HOMES RESIDENTIAL LIMITED             time box                     -> time box                      absolutehomes.co.uk absolute.com absolutehomes.com absoluteltd.co.uk
+  WATERFALLS RESIDENTIAL LETTINGS LIMITED        another firm's site          -> another firm's site           waterfalls.co.uk waterfalls.com
+  S.P G. RESIDENTIAL LTD                         another firm's site          -> another firm's site           spgresidential.com spgltd.co.uk spguk.co.uk
+  BROOKPASS RESIDENTIAL LIMITED                  no answer / HTTP error       -> no answer / HTTP error        brookpass.com
+  RUNO SALES AND LETTINGS LTD                    no candidate domain resolves -> no candidate domain resolves  
+  MASELLA COUPE LETTINGS LIMITED                 found (company_no)           -> found (company_no)           https://www.masellacoupe.co.uk/ masellacoupe.co.uk
+  CORE RESIDENTIAL AGENCY LIMITED                another firm's site          -> another firm's site           coreagency.co.uk coreagency.com core-agency.co.uk core-agency.com
+  GARDEN CITY PROPERTY MANAGEMENT LTD            parked / for sale            -> parked / for sale             gardencitypropertymanagement.com gardencity.co.uk gardencity.com gardencityproperty.com
+  CHURCH’S RESIDENTIAL SALES & PROPERTY CONSULTA no answer / HTTP error       -> no answer / HTTP error        churchs.co.uk
+  RIAZ RESIDENTIAL LTD                           no candidate domain resolves -> no candidate domain resolves  
+  YIJU PROPERTY MANAGEMENT LIMITED               no candidate domain resolves -> no candidate domain resolves  
+  BOND PROPERTY MANAGEMENT INTERNATIONAL LIMITED names the firm, no proof     -> names the firm, no proof      bondinternational.co.uk bondinternational.com
+  NEWINGTON PROPERTY MANAGEMENT LTD              names the firm, no proof     -> names the firm, no proof      newington.co.uk newington.com
+  ZT PROPERTY MANAGEMENT LTD                     another firm's site          -> another firm's site           ztpropertymanagement.co.uk ztproperty.com
+  P2M LETTINGS LTD                               no candidate domain resolves -> no candidate domain resolves  
+  LONDON WALL RESIDENTIAL LIMITED                names the firm, no proof     -> names the firm, no proof      londonwallresidential.com walluk.co.uk wall-london.co.uk wall-london.com
+  DANIEL ROSE RESIDENTIAL LIMITED                another firm's site          -> another firm's site           danielrose.com
+  BASSINI WEST END LETTINGS LIMITED              no candidate domain resolves -> no candidate domain resolves  
+  ECHO PROPERTIES LETTINGS AND SALES LIMITED     no answer / HTTP error       -> no answer / HTTP error        echosales.com
+  MYFLEXSTAYS PROPERTY MANAGEMENT LTD            no answer / HTTP error       -> no answer / HTTP error        myflexstays.com
+  WHITMAN & CO LETTINGS LIMITED                  names the firm, no proof     -> names the firm, no proof      whitman.co.uk whitman.com
+  SPHERE PROPERTY MANAGEMENT LTD                 names the firm, no proof     -> names the firm, no proof      sphereproperty.co.uk spherepropertymanagement.com sphere.co.uk sphere.com
+  WINCHESTER WHITE LETTINGS AGENT LTD            another firm's site          -> found (postcode)             https://winchester-white.co.uk/ winchesterwhite.co.uk winchesterwhite.com winchester-white.co.uk winchester-white.com
+  CYPLO PROPERTY MANAGEMENT LIMITED              another firm's site          -> another firm's site           cyplo.com
+  CORE RESIDENTIAL OWNERSHIP PLATFORM LTD        no candidate domain resolves -> no candidate domain resolves  
+  S.C.S. ESTATE MANAGEMENT LTD                   another firm's site          -> another firm's site           scsltd.co.uk
+  OPTIMISED RESIDENTIAL LTD                      names the firm, no proof     -> names the firm, no proof      optimisedresidential.com optimised.co.uk optimised.com optimiseduk.co.uk
+  HADLEY LETTINGS LIMITED                        names the firm, no proof     -> names the firm, no proof      hadleylettings.co.uk hadleylettings.com hadley.co.uk hadley.com
+  NEVIN & WELLS RESIDENTIAL LTD                  no candidate domain resolves -> found (name)                 https://nevinandwells.co.uk/ nevinandwells.co.uk
+  DS LETTING SERVICES LTD                        another firm's site          -> another firm's site           dsletting.co.uk dsltd.co.uk dslondon.co.uk
+  HMO PROPERTY MANAGEMENT AND LETTINGS LTD       names the firm, no proof     -> names the firm, no proof      hmoproperty.co.uk hmoproperty.com hmolondon.co.uk hmouk.co.uk
+  LI RESIDENTIAL LTD                             no answer / HTTP error       -> no answer / HTTP error        liltd.co.uk
+Wider shapes: +2 site(s) on 50 (+4% of lookups)
+Officer postcode proof on top: +0 site(s) on 50 (+0% of lookups)
+Sites found (proof):
+  VANTAGE RESIDENTIAL LIMITED                    https://www.vantageresidential.co.uk/ (postcode)
+  BERESFORDS RESIDENTIAL LIMITED                 https://www.beresfords.co.uk/ (postcode)
+  MASELLA COUPE LETTINGS LIMITED                 https://www.masellacoupe.co.uk/ (company_no)
+  WINCHESTER WHITE LETTINGS AGENT LTD            https://winchester-white.co.uk/ (postcode)
+  NEVIN & WELLS RESIDENTIAL LTD                  https://nevinandwells.co.uk/ (name)
+Full-name domain proof (slug, F1) on top: +1 site(s) on 50 (+2% of lookups). SPOT-CHECK each before switching guess.FIXFLAGS 'slug_proof' on:
+  LONDON WALL RESIDENTIAL LIMITED                16467423 https://londonwallresidential.com/
+Why the others stopped (slug pass, firms whose site names them):
+      3  no postcode of ours / London landline on the site
+
+$ leadbot finder.guess_sample --sic 74909 --n 50 --seed 2
+Website lookups again for 50 SIC 74909 companies that got no site (read-only, nothing stored)
+before: 1 of 50 found a site (2%)
+     17  no candidate domain resolves
+     12  another firm's site
+      9  names the firm, no proof
+      6  no answer / HTTP error
+      3  time box
+      1  robots.txt refuses
+      1  found (company_no)
+      1  parked / for sale
+after: 2 of 50 found a site (4%)
+     16  no candidate domain resolves
+     13  another firm's site
+     11  names the firm, no proof
+      5  no answer / HTTP error
+      2  found (company_no)
+      1  robots.txt refuses
+      1  time box
+      1  parked / for sale
+officers: 2 of 50 found a site (4%)
+     16  no candidate domain resolves
+     13  another firm's site
+     11  names the firm, no proof
+      5  no answer / HTTP error
+      2  found (company_no)
+      1  robots.txt refuses
+      1  time box
+      1  parked / for sale
+slug: 2 of 50 found a site (4%)
+     16  no candidate domain resolves
+     13  another firm's site
+     11  names the firm, no proof
+      5  no answer / HTTP error
+      2  found (company_no)
+      1  robots.txt refuses
+      1  time box
+      1  parked / for sale
+Per company (before -> after; resolving candidates):
+  GLOBAL SAFETY & ENVIRONMENTAL LIMITED          another firm's site          -> another firm's site           globalsafety.co.uk
+  PRS FIRE RISK CONSULTANTS LTD                  names the firm, no proof     -> names the firm, no proof      prsfireriskconsultants.co.uk
+  BOLASCO COMPANY COMPLIANCE LIMITED             no candidate domain resolves -> found (company_no)           https://bolasco-compliance.co.uk/ bolasco-compliance.co.uk
+  LONDON AND SOUTH EAST SURVEYS LIMITED          another firm's site          -> another firm's site           southeastsurveys.co.uk southeastsurveys.com southeast.co.uk
+  TSS HEALTH AND SAFETY LIMITED                  no candidate domain resolves -> no candidate domain resolves  
+  ENABLE BUILDING CONSULTANCY LIMITED            no candidate domain resolves -> no candidate domain resolves  
+  KENT ASBESTOS SURVEY SPECIALISTS LTD           robots.txt refuses           -> robots.txt refuses            kentasbestossurveyspecialists.co.uk kentasbestos.co.uk
+  ORSA FIRE LIMITED                              time box                     -> another firm's site           orsafire.co.uk orsafire.com orsafire.uk
+  XRAD SAFETY LIMITED                            no candidate domain resolves -> no candidate domain resolves  
+  ACIES RISK STRATEGY LTD                        found (company_no)           -> found (company_no)           https://aciesriskstrategy.com/ aciesriskstrategy.com
+  FIRE MATRIX LTD                                names the firm, no proof     -> names the firm, no proof      firematrix.co.uk firematrix.com fire-matrix.com
+  GLOBAL FIRE SAFETY LTD                         another firm's site          -> another firm's site           globalfiresafety.co.uk globalfiresafety.com globalfire.co.uk
+  C&E FIRE PROTECTION LIMITED                    names the firm, no proof     -> names the firm, no proof      cefireprotection.com
+  Z F L SURVEYORS LTD                            no candidate domain resolves -> no candidate domain resolves  
+  SAFETY DELIVERY LIMITED                        names the firm, no proof     -> names the firm, no proof      safetydelivery.co.uk safetydelivery.com safetydelivery.uk
+  EMPIRE FIRE SYSTEMS LTD                        names the firm, no proof     -> names the firm, no proof      empirefiresystems.com empirefire.co.uk
+  MICHAEL R LEE (SURVEYORS) LIMITED              no answer / HTTP error       -> no answer / HTTP error        michaelr.co.uk
+  LEA CARTER FIRE RISK CONSULTANT LTD            no candidate domain resolves -> no candidate domain resolves  
+  TRIDENT BUILDING CONSULTANCY LIMITED           no candidate domain resolves -> no candidate domain resolves  
+  WALKERPOWER&SAFETY LTD                         no candidate domain resolves -> no candidate domain resolves  
+  SAFETY ONLINE PROTECTION GLOBAL ALLIANCE LTD   another firm's site          -> another firm's site           safetyonline.co.uk
+  BRETWYN SAFETY LIMITED                         time box                     -> another firm's site           bretwynsafety.co.uk bretwynsafety.com
+  LIVIOSIV SAFETY LIMITED                        no candidate domain resolves -> no candidate domain resolves  
+  GT H&S  CONSULTANTS LIMITED                    no candidate domain resolves -> no candidate domain resolves  
+  F2F TRANSACTION & RISK ADVISORY LIMITED        no candidate domain resolves -> no candidate domain resolves  
+  ASSURED WATER HYGIENE LIMITED                  names the firm, no proof     -> names the firm, no proof      assuredwater.co.uk
+  WADE MED SAFETY SERVICES LTD                   no candidate domain resolves -> no candidate domain resolves  
+  SD SURVEYING SERVICES LIMITED                  another firm's site          -> another firm's site           sdsurveying.co.uk
+  DIXON WRIGHT BUILDING CONSULTANTS LTD          no answer / HTTP error       -> no answer / HTTP error        dixonwright.co.uk
+  SKY SAFETY SOLUTIONS LIMITED                   time box                     -> time box                      skysafetysolutions.com skysafety.com skysafety.net
+  TOLLINGTON SURVEYORS LTD                       another firm's site          -> another firm's site           tollingtonsurveyors.com
+  ZERO HARM COMPLIANCE (UK) LTD                  no answer / HTTP error       -> no answer / HTTP error        zeroharm.co.uk
+  RIGHT SURVEYORS SUSSEX AND WEALD LIMITED       names the firm, no proof     -> names the firm, no proof      rightsurveyors.co.uk
+  MM BUILDING SURVEYORS LTD                      another firm's site          -> another firm's site           mmbuildingsurveyors.co.uk mmbuilding.co.uk
+  INTERNATIONAL RISK CONSULTANCY LTD             another firm's site          -> another firm's site           internationalrisk.co.uk
+  GA COMPLIANCE LIMITED                          another firm's site          -> names the firm, no proof      gacompliance.co.uk gacompliance.com ga-compliance.com
+  BLOOMING SURVEYS LTD                           no answer / HTTP error       -> another firm's site           bloomingsurveys.com
+  MEP SURVEYORS LTD                              no answer / HTTP error       -> no answer / HTTP error        mepsurveyors.co.uk
+  VERA EONIA COMPLIANCE & AML SERVICES LTD.      no candidate domain resolves -> no candidate domain resolves  
+  SENTINEL FIRE GROUP LTD                        names the firm, no proof     -> names the firm, no proof      sentinelfire.co.uk sentinelfire.com sentinel-fire.co.uk sentinelfire.uk
+  SUBSEA SURVEY LTD                              another firm's site          -> another firm's site           subseasurvey.co.uk subseasurvey.com subsea-survey.co.uk
+  PRIORITY FIRE AND ELECTRICAL LIMITED           parked / for sale            -> parked / for sale             priorityfire.co.uk
+  THE SAFETY NET CONSULTANTS LTD                 another firm's site          -> another firm's site           safetynetconsultants.com safetynet.co.uk
+  ASH FIRE AND SAFETY CONSULTANTS LTD            no answer / HTTP error       -> no answer / HTTP error        ashfire.co.uk
+  ADARIC COMPLIANCE LIMITED                      no candidate domain resolves -> no candidate domain resolves  
+  PB-SAFETY LTD                                  names the firm, no proof     -> names the firm, no proof      pbsafety.co.uk pbsafety.com
+  ASBESTOS TESTING SERVICES LTD                  another firm's site          -> names the firm, no proof      asbestostestingservices.co.uk asbestostestingservices.com asbestostesting.co.uk asbestostesting.com
+  AUTOMATIC FIRE STOP SOLUTIONS LIMITED          no candidate domain resolves -> no candidate domain resolves  
+  SURV SPECTRUM SURVEYING AND CONSULTANCY LTD    no candidate domain resolves -> no candidate domain resolves  
+  H SURVEYING LIMITED                            no candidate domain resolves -> no candidate domain resolves  
+Wider shapes: +1 site(s) on 50 (+2% of lookups)
+Officer postcode proof on top: +0 site(s) on 50 (+0% of lookups)
+Sites found (proof):
+  BOLASCO COMPANY COMPLIANCE LIMITED             https://bolasco-compliance.co.uk/ (company_no)
+  ACIES RISK STRATEGY LTD                        https://aciesriskstrategy.com/ (company_no)
+Full-name domain proof (slug, F1) on top: +0 site(s) on 50 (+0% of lookups). SPOT-CHECK each before switching guess.FIXFLAGS 'slug_proof' on:
+Why the others stopped (slug pass, firms whose site names them):
+
+$ leadbot finder.guess_sample --sic 68320 --n 50 --seed 3
+Website lookups again for 50 SIC 68320 companies that got no site (read-only, nothing stored)
+before: 1 of 50 found a site (2%)
+     17  no candidate domain resolves
+     14  another firm's site
+      8  names the firm, no proof
+      5  time box
+      4  no answer / HTTP error
+      1  robots.txt refuses
+      1  found (name)
+after: 1 of 50 found a site (2%)
+     17  another firm's site
+     14  no candidate domain resolves
+      9  names the firm, no proof
+      4  time box
+      3  robots.txt refuses
+      2  no answer / HTTP error
+      1  found (name)
+officers: 1 of 50 found a site (2%)
+     17  another firm's site
+     14  no candidate domain resolves
+      9  names the firm, no proof
+      4  time box
+      3  robots.txt refuses
+      2  no answer / HTTP error
+      1  found (name)
+slug: 1 of 50 found a site (2%)
+     17  another firm's site
+     14  no candidate domain resolves
+      9  names the firm, no proof
+      4  time box
+      3  robots.txt refuses
+      2  no answer / HTTP error
+      1  found (name)
+Per company (before -> after; resolving candidates):
+  CASABASE LETTING LTD                           another firm's site          -> another firm's site           casabaseletting.co.uk casabase.co.uk casabase.com
+  COPROPERTY LIMITED                             names the firm, no proof     -> names the firm, no proof      coproperty.co.uk coproperty.com coproperty.uk
+  SRP REAL ESTATE UK LIMITED                     no answer / HTTP error       -> robots.txt refuses            srprealestate.com srprealestate.net
+  MAYWAY IMMOBILIEN MANAGEMENT LTD               no candidate domain resolves -> no candidate domain resolves  
+  FRESH LETTINGS UK LTD                          another firm's site          -> another firm's site           fresh.co.uk fresh.com freshlondon.co.uk freshuk.co.uk
+  WATERFALL PROPCO LIMITED                       no candidate domain resolves -> no candidate domain resolves  
+  LIMANI HOMES LTD                               time box                     -> names the firm, no proof      limanihomes.com limani.co.uk limani.com
+  A & E HYDE LIMITED                             no candidate domain resolves -> no candidate domain resolves  
+  SIGNATURE PROPERTY MANAGEMENT LTD              another firm's site          -> another firm's site           signatureproperty.co.uk signaturepropertymanagement.com signaturepm.co.uk signature.com
+  BLUE ROSE PROPERTY MANAGEMENT SERVICES LIMITED time box                     -> time box                      blueroseproperty.co.uk bluerose.com blueroseproperty.com blue-rose.com
+  CLARKE PROPERTY MANAGEMENT LTD                 time box                     -> time box                      clarkeproperty.co.uk clarkepropertymanagement.com clarke.co.uk clarke.com
+  MARTINA REAL ESTATE LTD                        no answer / HTTP error       -> no answer / HTTP error        martinarealestate.com
+  GLENMORE MANAGEMENT (BEDFORD) LTD              no candidate domain resolves -> no candidate domain resolves  
+  GGA PROPERTY SERVICES LTD                      no candidate domain resolves -> no candidate domain resolves  
+  RENTAHOST LTD                                  another firm's site          -> another firm's site           rentahost.com
+  INGLIS STUDIO LTD                              names the firm, no proof     -> names the firm, no proof      inglisstudio.com inglis-studio.co.uk
+  AYEBI PROPERTY AND MANAGEMENT LTD              another firm's site          -> another firm's site           ayebi.com
+  MCLEAN PROPERTY MANAGEMENT LIMITED             names the firm, no proof     -> names the firm, no proof      mcleanproperty.co.uk mcleanpropertymanagement.com mclean.co.uk mclean.com
+  FIVE STAR ESTATE AGENTS LIMITED                names the firm, no proof     -> names the firm, no proof      fivestar.co.uk fivestar.com fivestarestate.com fivestaragents.com
+  BEGUM & RAHMAN MANAGEMENT LTD                  no candidate domain resolves -> no candidate domain resolves  
+  PROPERTY SWITCH LTD.                           another firm's site          -> another firm's site           propertyswitch.co.uk propertyswitch.com switch.co.uk switch.com
+  BRIDGERENT PROPERTY MANAGEMENT LIMITED         another firm's site          -> another firm's site           bridgerent.co.uk bridgerent.com
+  LANDSTONES LETTINGS LTD                        names the firm, no proof     -> names the firm, no proof      landstones.co.uk landstones.com
+  EHS MANAGEMENT LTD                             names the firm, no proof     -> names the firm, no proof      ehsmanagement.co.uk ehsmanagement.com ehsltd.co.uk ehslondon.co.uk
+  LIGHT TOUCH ACCOMMODATION LTD                  no candidate domain resolves -> another firm's site           lighttouch.co.uk
+  CHILTERNS STEWARDSHIP LTD                      no answer / HTTP error       -> another firm's site           chilternsstewardship.co.uk
+  BRADBURYS ESTATE AGENTS LIMITED                another firm's site          -> another firm's site           bradburys.co.uk bradburys.com bradburysltd.co.uk
+  LIV GROUP LIMITED                              another firm's site          -> another firm's site           livlondon.co.uk
+  VS LANDPRO LTD                                 no candidate domain resolves -> robots.txt refuses            vs-landpro.com
+  PROPERTY JOINT CONSULTANCY LTD                 no candidate domain resolves -> no candidate domain resolves  
+  DIEM SPACES LTD                                no answer / HTTP error       -> no answer / HTTP error        diemspaces.co.uk
+  BREVWORTH LIMITED                              no candidate domain resolves -> no candidate domain resolves  
+  TPG MANAGEMENT LTD                             time box                     -> time box                      tpgmanagement.com tpgltd.co.uk
+  JENSCO ASSET MANAGEMENT LIMITED                no candidate domain resolves -> no candidate domain resolves  
+  ORANGE STONE MANAGEMENT LIMITED                another firm's site          -> another firm's site           orangestonemanagement.com orangestone.com orangestone.london orange-stone.com
+  DNE HERITAGE LTD                               robots.txt refuses           -> robots.txt refuses            dneheritage.com
+  ARCH HOTELS LIMITED                            names the firm, no proof     -> names the firm, no proof      archhotels.com
+  UNITED PROPERTIES SOLUTIONS LIMITED            no candidate domain resolves -> another firm's site           unitedproperties.co.uk unitedproperties.com unitedproperties.net united-properties.com
+  SB ST JAMES BOULEVARD OPCO LIMITED             no candidate domain resolves -> no candidate domain resolves  
+  SANDERSON COLEMAN YORKSHIRE LIMITED            no candidate domain resolves -> no candidate domain resolves  
+  WOODWARD PROPERTY MANAGEMENT LIMITED           found (name)                 -> found (name)                 https://www.woodward.co.uk/ woodwardpropertymanagement.com woodward.co.uk woodward.com woodwardltd.co.uk
+  KNP BS LTD                                     no candidate domain resolves -> no candidate domain resolves  
+  LEAPMOVE LTD                                   another firm's site          -> another firm's site           leapmove.co.uk leapmove.com
+  PNN MANAGEMENT LTD                             no candidate domain resolves -> no candidate domain resolves  
+  AMAADE LIMITED                                 another firm's site          -> another firm's site           amaade.co.uk amaade.com
+  CHACO LIMITED                                  time box                     -> time box                      chaco.co.uk chaco.com chaco.org.uk
+  HALKIN OFFICES LIMITED                         no candidate domain resolves -> no candidate domain resolves  
+  ZAYMAR LTD                                     another firm's site          -> another firm's site           zaymar.co.uk zaymar.com
+  WEST RUISLIP (BLOCK A) MANAGEMENT LIMITED      another firm's site          -> another firm's site           westruislip.co.uk
+  HEYHILL LIMITED                                names the firm, no proof     -> names the firm, no proof      heyhill.com
+Wider shapes: +0 site(s) on 50 (+0% of lookups)
+Officer postcode proof on top: +0 site(s) on 50 (+0% of lookups)
+Sites found (proof):
+  WOODWARD PROPERTY MANAGEMENT LIMITED           https://www.woodward.co.uk/ (name)
+Full-name domain proof (slug, F1) on top: +0 site(s) on 50 (+0% of lookups). SPOT-CHECK each before switching guess.FIXFLAGS 'slug_proof' on:
+Why the others stopped (slug pass, firms whose site names them):
+      1  no postcode of ours / London landline on the site
+
+$ leadbot finder.guess_sample --sic 68209 --n 50 --seed 3
+Website lookups again for 50 SIC 68209 companies that got no site (read-only, nothing stored)
+before: 0 of 50 found a site (0%)
+     14  another firm's site
+     13  names the firm, no proof
+     10  no candidate domain resolves
+      7  time box
+      5  no answer / HTTP error
+      1  robots.txt refuses
+after: 0 of 50 found a site (0%)
+     17  another firm's site
+     14  names the firm, no proof
+      8  no candidate domain resolves
+      5  no answer / HTTP error
+      4  time box
+      2  robots.txt refuses
+officers: 0 of 50 found a site (0%)
+     17  another firm's site
+     14  names the firm, no proof
+      8  no candidate domain resolves
+      5  no answer / HTTP error
+      4  time box
+      2  robots.txt refuses
+slug: 0 of 50 found a site (0%)
+     17  another firm's site
+     14  names the firm, no proof
+      8  no candidate domain resolves
+      5  no answer / HTTP error
+      4  time box
+      2  robots.txt refuses
+Per company (before -> after; resolving candidates):
+  NAVARRO LETTINGS LTD                           no answer / HTTP error       -> no answer / HTTP error        navarro.com
+  AE LIVING LTD                                  another firm's site          -> another firm's site           aeliving.com
+  H&M PROPERTY UK LETTINGS LTD                   another firm's site          -> another firm's site           hmproperty.co.uk hmproperty.com hmltd.co.uk hmlondon.co.uk
+  GKINS SERVICED ACCOMMODATION LIMITED           no candidate domain resolves -> no candidate domain resolves  
+  HM PROPERTY LETTINGS LIMITED                   another firm's site          -> another firm's site           hmproperty.co.uk hmproperty.com hmltd.co.uk hmlondon.co.uk
+  HP LIVING LTD                                  no answer / HTTP error       -> robots.txt refuses            hpliving.com hp-living.com
+  GOODE LIVING LIMITED                           time box                     -> time box                      goodeliving.co.uk goodeliving.com
+  HIGHBROOK LIVING LTD                           no candidate domain resolves -> no candidate domain resolves  
+  MANSELL MCTAGGART CRAWLEY LETTINGS LIMITED     no answer / HTTP error       -> no answer / HTTP error        mansellmctaggart.co.uk
+  SOLTERRA LIVING LTD                            another firm's site          -> another firm's site           solterraliving.co.uk solterraliving.com
+  BETTA LIVING LTD                               time box                     -> time box                      bettaliving.co.uk bettaliving.com
+  NK RESIDENTIAL LETTINGS LIMITED                another firm's site          -> another firm's site           nklondon.co.uk
+  HIGHSPEC LETTINGS LTD                          names the firm, no proof     -> names the firm, no proof      highspeclettings.co.uk highspec.co.uk highspec.com highspecltd.co.uk
+  PATRICK GARDNER & CO. RESIDENTIAL LETTINGS LIM another firm's site          -> another firm's site           patrickgardner.co.uk patrickgardner.com patrick-gardner.com
+  SURREY LETTINGS AND DEVELOPMENTS (SLD) LTD     another firm's site          -> another firm's site           surreydevelopments.co.uk
+  BAY & BRAMBLE LETTINGS LTD                     no candidate domain resolves -> another firm's site           bayandbramble.co.uk bayandbramble.com
+  VINEYARD HOMES AND LETTINGS LIMITED            names the firm, no proof     -> names the firm, no proof      vineyard.com vineyardhomes.com vineyardhomes.net vineyard-homes.com
+  BRIDGE LANE LETTINGS LTD                       names the firm, no proof     -> names the firm, no proof      bridgelane.co.uk bridgelane.com bridgelaneltd.co.uk bridge-lane.com
+  LIVING IN SAUDI LTD                            names the firm, no proof     -> names the firm, no proof      livinginsaudi.co.uk livinginsaudi.com livingin.co.uk
+  RTL LIVING LIMITED                             no answer / HTTP error       -> no answer / HTTP error        rtlliving.com rtl-living.com
+  TOLWORTH APARTMENTS LIMITED                    no candidate domain resolves -> no candidate domain resolves  
+  VKS LETTINGS LIMITED                           no candidate domain resolves -> no candidate domain resolves  
+  ZEN APARTMENT LIMITED                          another firm's site          -> another firm's site           zenapartment.co.uk zenapartment.com zen-apartment.com
+  APV3 COASTAL LIVING LTD                        no candidate domain resolves -> no candidate domain resolves  
+  LAPORA LETTINGS LIMITED                        another firm's site          -> another firm's site           lapora.co.uk
+  BIRDHOUSE LETTINGS LIMITED                     another firm's site          -> another firm's site           birdhouse.co.uk birdhouse.com birdhouselondon.co.uk
+  JTM HOMES & LETTINGS LIMITED                   names the firm, no proof     -> names the firm, no proof      jtmhomes.co.uk jtmhomes.com jtmlondon.co.uk jtm-homes.com
+  MANSELL LETTINGS LIMITED                       names the firm, no proof     -> names the firm, no proof      mansell.co.uk mansell.com
+  HALL PROPERTY LETTINGS LIMITED                 time box                     -> another firm's site           halllettings.co.uk hallproperty.com halluk.co.uk hall-property.com
+  SHERBROOKE LETTINGS LTD                        robots.txt refuses           -> robots.txt refuses            sherbrooke.co.uk sherbrooke.com
+  JB LETTINGS LTD                                another firm's site          -> another firm's site           jblettings.com jbltd.co.uk jblondon.co.uk jb-lettings.com
+  LONDON CAPITAL LETTINGS LIMITED                no candidate domain resolves -> another firm's site           capitallondon.co.uk capitallondon.com capitallettings.co.uk capitallettings.com
+  STONES PROPERTY LETTINGS LTD                   time box                     -> names the firm, no proof      stonesproperty.co.uk stones.co.uk stones.com stonesproperty.com
+  LANYON’S LETTINGS LTD                          time box                     -> no answer / HTTP error        lanyons.co.uk lanyons.com
+  NEWBROOK LETTINGS LIMITED                      names the firm, no proof     -> names the firm, no proof      newbrook.co.uk newbrook.com
+  LIVING EAST THREE LIMITED                      no candidate domain resolves -> no candidate domain resolves  
+  KEYTURN LETTINGS LTD                           names the firm, no proof     -> names the firm, no proof      keyturn.co.uk keyturn.com
+  FURNISHED LIVING ESTATES LTD                   names the firm, no proof     -> names the firm, no proof      furnishedlivingestates.com furnishedliving.com furnished-living.com
+  DB DEVELOPMENT AND LETTINGS LIMITED            names the firm, no proof     -> names the firm, no proof      dbdevelopment.co.uk dbdevelopment.com db-development.co.uk db-development.com
+  LOBZY COLIVING HOMES LTD                       no candidate domain resolves -> no candidate domain resolves  
+  BELIEVE & ACHIEVE LIVING LTD                   another firm's site          -> another firm's site           believeachieve.co.uk
+  THE STUDENT HOUSING COMPANY (LONDON) LIMITED   names the firm, no proof     -> names the firm, no proof      studenthousingcompany.co.uk studenthousing.co.uk studenthousing.com studenthousingcompany.com
+  DSBL HMO 10 LIMITED                            no candidate domain resolves -> no candidate domain resolves  
+  AVR LETTINGS LTD                               time box                     -> time box                      avrlettings.com avrltd.co.uk avrlondon.co.uk
+  WESTWAY LIVING LIMITED                         another firm's site          -> another firm's site           westwayliving.com
+  VERA LIVING LTD                                names the firm, no proof     -> names the firm, no proof      veraliving.co.uk veraliving.com vera-living.com
+  LIVING EDGE LIMITED                            another firm's site          -> another firm's site           living-edge.co.uk living-edge.com living-edge.net
+  HASTINGS LETTINGS LIMITED                      names the firm, no proof     -> names the firm, no proof      hastings.co.uk hastings.com
+  SG LETTINGS LIMITED                            time box                     -> time box                      sglettings.co.uk sgltd.co.uk sglondon.co.uk
+  HMO PORTFOLIO 5 LIMITED                        no answer / HTTP error       -> no answer / HTTP error        hmoportfolio.co.uk
+Wider shapes: +0 site(s) on 50 (+0% of lookups)
+Officer postcode proof on top: +0 site(s) on 50 (+0% of lookups)
+Sites found (proof):
+Full-name domain proof (slug, F1) on top: +0 site(s) on 50 (+0% of lookups). SPOT-CHECK each before switching guess.FIXFLAGS 'slug_proof' on:
+Why the others stopped (slug pass, firms whose site names them):
+      3  no postcode of ours / London landline on the site
+      1  no page names the firm in full

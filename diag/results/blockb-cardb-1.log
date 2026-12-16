@@ -1,0 +1,56 @@
+== diag blockb-cardb-1 at 2026-12-16T19:02:56Z (server time UTC) ==
+
+$ sql: SELECT area, COUNT(*) rows_kept, SUM(COALESCE(site,'') != '') sites FROM ch_bulk WHERE area IN ('CM','TN','ME','SS','LU','RH','SL','HP','SG','GU','AL','RG') GROUP BY area ORDER BY rows_kept DESC
+area	rows_kept	sites
+CM	1014	33
+RG	1012	21
+GU	840	39
+TN	813	31
+SS	754	27
+HP	666	24
+ME	638	34
+LU	622	23
+SL	611	20
+RH	551	33
+SG	478	16
+AL	343	5
+(12 row(s))
+
+$ sql: SELECT b.area, COUNT(DISTINCT f.id) firms, SUM(f.status IN ('verified','contacted','replied','approved')) verified, SUM(f.channel='form' OR EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND m.status='sent')) form_ok FROM firms f JOIN ch_bulk b ON b.company_no=f.company_no WHERE b.area IN ('CM','TN','ME','SS','LU','RH') GROUP BY b.area
+area	firms	verified	form_ok
+CM	36	18	4
+LU	32	21	9
+ME	37	22	5
+RH	35	18	10
+SS	34	20	9
+TN	38	18	7
+(6 row(s))
+
+$ sql: SELECT substr(upper(postcode),1,2) a, source, COUNT(*) n FROM firms WHERE (upper(postcode) GLOB 'MK[0-9]*' OR upper(postcode) GLOB 'BN[0-9]*' OR upper(postcode) GLOB 'CT[0-9]*' OR upper(postcode) GLOB 'CO[0-9]*') GROUP BY a, source ORDER BY n DESC LIMIT 20
+a	source	n
+BN	directory:tpi	10
+BN	forms_used	8
+CO	forms_used	5
+CT	forms_used	5
+MK	forms_used	5
+CO	directory:lca	3
+BN	companies_house	2
+CT	directory:tpi	2
+BN	brave	1
+BN	directory:lca	1
+CO	brave	1
+CO	directory:tpi	1
+CT	directory:lca	1
+MK	brave	1
+MK	claude_ws	1
+MK	companies_house	1
+MK	directory:tpi	1
+(17 row(s))
+
+$ sql: SELECT COUNT(*) n, substr(reject_reason,1,60) r FROM firms WHERE status='rejected' AND (reject_reason LIKE '%outside%' OR reject_reason LIKE '%area%') AND (reject_reason LIKE '%MK%' OR reject_reason LIKE '%BN%' OR reject_reason LIKE '%CT%' OR reject_reason LIKE '%CO%') GROUP BY r ORDER BY n DESC LIMIT 10
+n	r
+(0 row(s))
+
+$ sql: SELECT area, state, COUNT(*) n FROM ico_orgs WHERE area IN ('MK','BN','CT','CO') GROUP BY area, state
+area	state	n
+(0 row(s))
