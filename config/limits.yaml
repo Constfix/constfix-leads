@@ -55,6 +55,11 @@ email:
     # Ray (15 Dec): everything free, so no paid email checker. Without one, an address may be used only if it is
     # published on the firm's own website and its domain has working mail servers (MX). Bounce rules still apply.
     unverified_ok_if_published_and_mx: true
+  address_rules:                   # ENH2 16 Dec (3 bounces of 31 on 15 Dec): cold email only to addresses that will arrive
+    enabled: true                  # glued digits / malformed domain never; on the firm's own site and seen there in
+    seen_days: 90                  # seen_days; the firm's own domain (or twin); no mailbox that bounced at a twin
+    site_days: 60                  # domain; no domain that answered 5.4.1; MX now; site checked in site_days. No SMTP
+                                   # probing. Read-only: outreach_mail.address_rules --report
 
 placement:                         # "is our email going to spam?" checks, all day, every sending mailbox
   every_minutes: 120               # during the send window (plus one before the first send of the day)

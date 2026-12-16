@@ -402,6 +402,15 @@ def _soft_strikes(ctx, address: str) -> int:
     return len(days)
 
 
+def _no_retry(ctx, f) -> None:
+    """ENH2 16 Dec: 5.4.1 (recipient rejected / relay denied) -> the domain is not cold-emailed again."""
+    try:
+        from leadbot.outreach_mail.address_rules import mark_no_retry
+        mark_no_retry(ctx.db, f.address, f.status, f.diag or f.cause)
+    except Exception:                                            # noqa: BLE001 - never stops bounce handling
+        pass
+
+
 def _move_to_form(ctx, firm_id: int | None) -> bool:
     """After a hard bounce: the firm's form becomes its channel when it has a usable one and no other sendable
     address. Never touches crossed-off firms."""
@@ -463,6 +472,7 @@ def handle_bot_bounce(ctx, ndr: NDR, orig: dict, mailbox: str, count_health: boo
             ctx.db.execute("UPDATE contacts SET verify_status='bad', dead=1, verified_at=datetime('now') "
                            "WHERE id=?", (c["id"],))
         ctx.db.suppress("email", f.address, f"bounced: {f.status or f.code or 'hard'} ({f.cause})", "bounce")
+        _no_retry(ctx, f)
         if not counted:
             record_bounce(ctx, sender, c["id"] if c else None)   # health: halve after 2/day, stop above 3%
             counted = True
@@ -504,6 +514,7 @@ def handle_ray_bounce(ctx, ndr: NDR, when: str | None = None) -> dict:
             "times=times+1, status=excluded.status, cause=excluded.cause, diag=excluded.diag",
             (f.address, norm_domain(f.address.split("@")[1]), now, now, f.status or f.code, kind, f.cause, f.diag))
         ctx.db.suppress("email", f.address, f"Ray's email bounced: {f.cause}", "ray_bounce")
+        _no_retry(ctx, f)
         ctx.db.execute("UPDATE contacts SET verify_status='bad', dead=1 WHERE lower(email)=?", (f.address,))
     if out["dead"]:
         ctx.db.log_event("ray_bounce", data={"dead": out["dead"], "day": today(ctx).isoformat()})

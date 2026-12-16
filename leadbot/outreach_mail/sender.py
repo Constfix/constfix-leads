@@ -215,7 +215,9 @@ def send_due(ctx, max_n: int | None = None) -> dict:
     if left <= 0:
         return {**out, "reason": "daily total cap reached" if total_left <= 0 else "nothing due yet"}
     mbs = {mb.address: mb for mb in all_mailboxes(ctx)}
-    for firm_id, kind in candidates(ctx, left * 3 + 10):
+    # ENH2 16 Dec: firms whose addresses are held back (address_rules) are skipped, so look a little further down the
+    # same queue (same order) instead of stopping at the first few.
+    for firm_id, kind in candidates(ctx, max(left * 3 + 10, 60)):
         if left <= 0 or ctx.paused or getattr(ctx, "emails_paused", False):
             break
         contact = pick_contact(ctx, firm_id)
