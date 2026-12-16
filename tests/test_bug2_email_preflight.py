@@ -142,3 +142,11 @@ def test_a_big_block_manager_put_on_email_before_big_blocks_existed_still_gets_r
     assert m["body_variant"] == "email-big-1" and "Companies House lists 32 residents' block companies" in m["body"]
     ctx.db.execute("DELETE FROM messages WHERE id=?", (mid,))         # test DB only: the queue sees it again
     assert (fid, "first") in candidates(ctx, 10)
+
+
+def test_golive_caps_check_uses_rays_limits_not_the_old_ones(ctx):
+    """Live 16 Dec 02:39: 'FAIL 4 caps ... forms cap 500' -> 'send /pause in Telegram' - only because the check still
+    held the 15 Dec limits (sales@ <= 70, forms <= 300). Ray's limits now: forms 500 (hard cap 550), sales@ up to 200."""
+    from leadbot import golive_check
+    res = {name: (st, detail) for name, st, detail in golive_check.run(ctx)}
+    assert res["4 caps"][0] == "PASS", res["4 caps"]
