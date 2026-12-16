@@ -1,0 +1,77 @@
+== diag b6-watch-3 at 2026-12-16T17:13:00Z (server time UTC) ==
+
+$ sql: SELECT m.id, f.domain, f.source, (SELECT GROUP_CONCAT(h.contacted_on||'/'||h.source||'/'||COALESCE(h.channel,''), ' | ') FROM contact_history h WHERE h.domain IN (f.domain, 'www.'||f.domain)) AS hist FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.kind='rotation' AND COALESCE(m.clicked_at,m.sent_at) >= date('now') ORDER BY m.id DESC LIMIT 20
+id	domain	source	hist
+934	harpurtrust.org.uk	forms_used	2026-12-09/forms_used:filled_for_ray/form
+933	scopesurveyors.co.uk	forms_used	2026-12-09/forms_used:filled_for_ray/form
+932	nkpm.co.uk	forms_used	2026-12-09/forms_used:filled_for_ray/form
+931	london-move.com	forms_used	2026-12-09/forms_used:filled_for_ray/form
+930	msrsurveying.co.uk	forms_used	2026-12-09/forms_used:filled_for_ray/form
+929	mlalimited.com	forms_used	2026-12-09/forms_used:filled_for_ray/form
+928	martencarnaby.co.uk	forms_used	2026-12-09/forms_used:filled_for_ray/form
+927	lkpp.co.uk	forms_used	2026-12-09/forms_used:filled_for_ray/form
+926	justmoveproperty.com	forms_used	2026-12-09/forms_used:filled_for_ray/form
+924	iconbc.co.uk	forms_used	2026-12-09/forms_used:filled_for_ray/form
+923	hubbgroupltd.co.uk	forms_used	2026-12-09/forms_used:filled_for_ray/form
+922	hcblockandestateltd.co.uk	forms_used	2026-12-09/forms_used:filled_for_ray/form
+920	tuckermanresidential.co.uk	forms_used	2026-12-09/forms_used:probably_sent/form
+919	theclaimsdesk.co.uk	forms_used	2026-12-09/forms_used:probably_sent/form
+918	spectrumpservices.co.uk	forms_used	2026-12-09/forms_used:probably_sent/form
+917	propertyinitiatives.co.uk	forms_used	2026-12-09/forms_used:probably_sent/form
+916	propertydamage.co.uk	forms_used	2026-12-09/forms_used:probably_sent/form
+915	lintgroup.com	forms_used	2026-12-09/forms_used:probably_sent/form
+914	lion-insurance.com	forms_used	2026-12-09/forms_used:probably_sent/form
+913	homeclaimsassist.co.uk	forms_used	2026-12-09/forms_used:probably_sent/form
+(20 row(s))
+
+$ sql: SELECT COUNT(*) AS rot, SUM(CASE WHEN EXISTS (SELECT 1 FROM contact_history h WHERE h.domain IN (f.domain, 'www.'||f.domain) AND h.source != 'forms_used:worked_not_sent') THEN 1 ELSE 0 END) AS with_domain_hist FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.kind='rotation' AND COALESCE(m.clicked_at,m.sent_at) >= date('now')
+rot	with_domain_hist
+60	60
+(1 row(s))
+
+$ sql: SELECT r.id, substr(r.received_at,1,16) AS t, f.domain, (SELECT m.kind||' '||m.channel||' '||substr(COALESCE(m.sent_at,m.created_at),1,16) FROM messages m WHERE m.firm_id=r.firm_id AND m.status IN ('sent','sending','failed') ORDER BY COALESCE(m.sent_at,m.created_at) DESC LIMIT 1) AS last_msg, substr(r.snippet,1,60) AS said FROM replies r LEFT JOIN firms f ON f.id=r.firm_id WHERE r.category IN ('stop','complaint') AND r.received_at >= date('now','-1 days') ORDER BY r.id
+id	t	domain	last_msg	said
+5	2026-12-15 15:37	courtneygreen.co.uk	apology email 2026-12-15 15:37	No thanks.
+
+Kind regards
+Bradley Smith
+
+Senior Property Mana
+34	2026-12-16 07:55	lathamsmith.co.uk	first form 2026-12-15 21:46	No thanks
+
+Sent from Gmail Mobile
+35	2026-12-16 08:45	payinlesspm.co.uk	first form 2026-12-15 22:24	Hi Ray, 
+
+ 
+
+No Thanks
+
+All the best!
+
+ 
+
+
+
+This email and a
+47	2026-12-16 13:07	longbowproperty.london	first form 2026-12-15 18:46	No thanks. 
+
+Kind regards
+ 
+This transmission is confidentia
+49	2026-12-16 14:17	yasmeenresidential.com	first form 2026-12-16 14:11	WPForms 
+ @media(prefers-color-scheme: light){.header-wrappe
+50	2026-12-16 14:17	ajestateltd.com	first form 2026-12-16 14:11	The message was sent successfully. 
+                        
+52	2026-12-16 15:38	msrsurveying.co.uk	rotation form 2026-12-16 15:27	No thanks
+
+Siphe Bongco
+
+MSR Surveying
+P: 020 3318 9426
+E:in
+(7 row(s))
+
+$ sql: SELECT substr(COALESCE(clicked_at,sent_at),1,13) AS hour, kind, COUNT(*) FROM messages WHERE channel='form' AND COALESCE(clicked_at,sent_at) >= date('now') AND kind='rotation' GROUP BY hour, kind
+hour	kind	COUNT(*)
+2026-12-16 15	rotation	60
+(1 row(s))
