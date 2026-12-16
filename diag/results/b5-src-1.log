@@ -1,0 +1,83 @@
+== diag b5-src-1 at 2026-12-16T16:16:46Z (server time UTC) ==
+
+$ leadbot finder.charities --measure
+Charity Commission register extract (OGL v3) - housing charities, bodies corporate only. Switch: finder.charities.enabled = False
+classification: https://ccewuksprdoneregsadata1.blob.core.windows.net/data/txt/publicextract.charity_classification.zip -> 7,704,289 bytes (0 s)
+charity: https://ccewuksprdoneregsadata1.blob.core.windows.net/data/txt/publicextract.charity.zip -> 44,366,616 bytes (1 s)
+classification columns (7): date_of_extract, organisation_number, registered_charity_number, linked_charity_number, classification_code, classification_type, classification_description
+  not found: none
+charity columns (34): date_of_extract, organisation_number, registered_charity_number, linked_charity_number, charity_name, charity_type, charity_registration_status, date_of_registration, date_of_removal, charity_reporting_status, latest_acc_fin_period_start_date, latest_acc_fin_period_end_date, latest_income, latest_expenditure, charity_contact_address1, charity_contact_address2, charity_contact_address3, charity_contact_address4, charity_contact_address5, charity_contact_postcode, charity_contact_phone, charity_contact_email, charity_contact_web, charity_company_registration_number, charity_insolvent, charity_in_administration, charity_previously_excepted, charity_is_cdf_or_cif, charity_is_cio, cio_is_dissolved, date_cio_dissolution_notice, charity_activities, charity_gift_aid, charity_has_land
+  not found: none
+charities with classification 107: 12,583
+    397,730  rows read
+    184,467  registered, not removed
+    170,761  main charity (not a linked one)
+     71,905  body corporate (CIO / company)
+     71,304  not insolvent / in administration / dissolved
+      3,035  housing (classification 107)
+      1,048  in our area
+        855  website on the register
+        646  income at least the minimum
+Kept: 646 (86 CIOs, 560 charitable companies); by area: E 57, N 52, SW 51, SE 51, EC 43, NW 40, W 36, RG 26, GU 24, TN 22, KT 21, RH 20
+Already a firm we know (same website): 31
+  ACTION FOR CHILDREN | WD | actionforchildren.org.uk | income 163,445,000 | company 04764232
+  AGE UK | EC | ageuk.org.uk | income 131,786,000 | company 06825798
+  ST MUNGO COMMUNITY HOUSING ASSOCIATION | EC | mungos.org | income 124,000,694 | company 08225808
+  UNITED RESPONSE | TW | unitedresponse.org.uk | income 106,691,000 | company 01133776
+  THE NATIONAL AUTISTIC SOCIETY | EC | autism.org.uk | income 99,472,000 | company 01205298
+  THE ROYAL NATIONAL INSTITUTE OF BLIND PEOPLE | N | rnib.org.uk | income 95,878,000 | company RC000500
+  GREENSLEEVES HOMES TRUST | EC | greensleeves.org.uk | income 91,720,244 | company 03260168
+  NACRO | EC | nacro.org.uk | income 90,328,000 | company 00203583
+  JEWISH CARE | NW | jewishcare.org | income 81,837,000 | company 02447900
+  We Are With You | EC | wearewithyou.org.uk | income 81,028,000 | company 02580377
+  REUBEN FOUNDATION | SW | reubenfoundation.com | income 79,467,480 | company 04481304
+  DEPAUL INTERNATIONAL | SE | int.depaulcharity.org | income 78,519,000 | company 05245818
+  THE DISABILITIES TRUST | RH | brainkind.org | income 74,928,000 | company 02334589
+  AL-KHAIR FOUNDATION | CR | alkhair.org | income 74,790,071 | company 04819971
+  Migrant Help | EC | migranthelpuk.org | income 69,792,000 | company 04172880
+  CRISIS UK | E | crisis.org.uk | income 67,190,000 | company 04024938
+  THE ROYAL MASONIC BENEVOLENT INSTITUTION CARE COMPANY | WC | rmbi.org.uk | income 64,636,000 | company 01293566
+  CENTREPOINT SOHO | E | centrepoint.org.uk | income 63,162,000 | company 01929421
+  HESTIA HOUSING AND SUPPORT | E | hestia.org | income 56,783,162 | company 02020165
+  CATHOLIC AGENCY FOR OVERSEAS DEVELOPMENT | SE | cafod.org.uk | income 56,200,000 | company 09387398
+
+$ leadbot finder.coops --measure
+Co-operatives UK open data (ODC-by v1.0; 'Contains data from Co-operatives UK (open data, ODC-by v1.0)') - housing co-ops, bodies corporate only. Switch: finder.coops.enabled = False
+file: - (HTTP 403)
+
+$ leadbot finder.rmc_self --measure --pages 12 --sample 20
+Self-managed block companies - measure (read-only, nothing stored), 2026-12-16
+  sic:98000 London ~pre1990: 500 of 4293
+  sic:98000 London ~1998: 495 of 495
+  sic:98000 London ~2007: 500 of 624
+  sic:98000 London ~2016: 500 of 746
+  sic:98000 Croydon: 500 of 3177
+  sic:98000 Edgware: 287 of 287
+  sic:98000 Epping: 45 of 45
+  sic:98000 Billericay: 49 of 49
+  name:rtm London: 500 of 2895
+  name:rtm Epping: 1 of 1
+  sic:81100 London: 500 of 2425
+  sic:81100 Epping: 7 of 7
+3884 companies read (12 pages), 3111 block companies in our area
+   1005  registered at the block itself (a director's flat there)
+    901  at an office 3+ block companies use (an agent or accountant not named)
+    730  registered elsewhere (an accountant, a director's own address, an agent not named)
+    452  care of / at a managing agent's office -> the AGENT is the lead (agent path)
+     23  at a formation agent's / virtual office
+  kinds: rmc 2495, rtm 616
+  self-managed / unknown by name: house 1274, building 729, plain 656
+Whole area, scaled from the slices read (RTM names overlap SIC 98000):
+  SIC 98000, London by year: 38 slices, ~58,501 companies, ~54,777 block companies in our area, ~45,686 not care of / at a managing agent
+  SIC 98000, other towns: 114 slices, ~101,403 companies, ~88,167 block companies in our area, ~81,491 not care of / at a managing agent
+  RTM names: 115 slices, ~166,520 companies, ~165,190 block companies in our area, ~134,944 not care of / at a managing agent
+  SIC 81100 (block-company names only): 115 slices, ~139,840 companies, ~15,170 block companies in our area, ~14,894 not care of / at a managing agent
+  SIC 98000 total: ~142,943 block companies in our area, ~127,177 self-managed or not known to be agent-run
+  SIC 81100 total (new): ~15,170 block companies in our area, ~14,894 self-managed or not known to be agent-run (some may also be filed under 98000)
+Own website looked up for 20 self-managed block companies (best first, read-only): 0 proved (0%)
+     17  no candidate domain resolves
+      1  another firm's site
+      1  names the firm, no proof
+      1  no answer / HTTP error
+  by name: house 0/9, building 0/6, plain 0/5
+  -> at that rate: ~0 of the ~127,177 have a website of their own we can prove; the rest are reachable only by post
