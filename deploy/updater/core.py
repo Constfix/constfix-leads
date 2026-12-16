@@ -281,6 +281,7 @@ MODULES: dict[str, dict] = {
     # ENH1: read-only - past area rejects decided again (crawl cache; --fetch-extra: one polite page per firm into a
     # throw-away cache, max 200, nothing stored)
     "finder.quota": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30)}},   # ENH1: source yield (read-only)
+    "finder.agent_fold": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 50)}},  # ENH1: agent fold (read-only)
     "checker.area": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--examples": _int(1, 30),
                                              "--fetch-extra": None}},
     # --fetch-extra: at most one more page per firm (max 200), politely, into a throw-away cache (nothing stored)
