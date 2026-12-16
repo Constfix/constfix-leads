@@ -77,7 +77,7 @@ def team_link(html: str | None, base: str, domains: set[str]) -> str | None:
 def _ld_people(html: str) -> list[tuple[str, str, str]]:
     """schema.org Person entries with an email: [(email, name, job title)]."""
     out = []
-    for s in BeautifulSoup(html or "", "lxml").find_all("script", attrs={"type": re.compile(r"ld\+json", re.I)})[:10]:
+    for s in BeautifulSoup(html or "", "lxml").find_all("script", attrs={"type": re.compile(r"ld\+json", re.IGNORECASE)})[:10]:
         try:
             stack = [json.loads(s.string or s.get_text() or "")]
         except ValueError:
@@ -229,8 +229,8 @@ def report(ctx, limit: int = 50) -> str:
     from leadbot.http import PoliteFetcher
     fetcher = PoliteFetcher(Path(tempfile.mkdtemp(prefix="team_page_")))
     rows = candidates(ctx, limit, include_looked=True)
-    lines = [f"Named addresses on the firms' own team pages (read-only; {len(rows)} email-lane firms with only general "
-             "inboxes, best first)"]
+    lines = [(f"Named addresses on the firms' own team pages (read-only; {len(rows)} email-lane firms with only "
+              "general inboxes, best first)")]
     got = role = 0
     for f in rows:
         res = look(ctx, f, fetcher)

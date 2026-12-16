@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
 
 from leadbot.audit import RODB
 from leadbot.checker import team_page as T
