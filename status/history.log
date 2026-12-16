@@ -30,3 +30,4 @@
 2026-12-16T16:38:15Z {"tag": "release-20261216-2035", "result": "deployed", "title": "Safety before the 17 Dec emails, forms fixes, OSM off, outcome tracking"}
 2026-12-16T17:21:54Z {"tag": "release-20261216-2117", "result": "deployed", "title": "Release 5: review fixes, 14-day big-manager email gap, Claude-search pilot, interested-reply alert"}
 2026-12-16T18:24:20Z {"tag": "release-20261216-2220", "result": "deployed", "title": "Release 6: never directors' emails, block-agent leads, review fixes A3/A4, SQLite index fix, voice calls built OFF"}
+2026-12-16T18:54:52Z {"tag": "release-20261216-2250", "result": "deployed", "title": "Release 7: sites that say 'no sales approaches' or block bots are never contacted; honest list answers (never 'landlord looking for an agent'); title lists\u2026"}
