@@ -1,0 +1,28 @@
+== diag lead3-r-23 at 2026-12-16T21:31:16Z (server time UTC) ==
+
+$ leadbot finder.legal_relook --measure --n 50 --tier L2
+Legal-page re-look measure (read-only, nothing stored): 50 pool rows (L2 50).
+  proven sites (company number / registered name + postcode): 5 (10%); of which found on a legal / about page: 1
+  sites with only a name proof (NOT taken by this pass): 0
+  still 'names the firm, no proof': 10
+  legal-page step on sites that named the firm without proof: legal page missing / error 17, legal page read, no number / registered postcode 14, legal page read 12, N own legal / about links, 1 usual paths 5, N own legal / about links, 0 usual paths 5, N own legal / about links, 3 usual paths 4, N own legal / about links, 2 usual paths 1, time box before all legal pages 1
+  proven sites whose home page loads a CAPTCHA (card B): 2 - script 2 (kept only when finder.keep_captcha_sites is on and never a bot wall)
+Proven sites - the checker still checks each one before anything is sent:
+  L2 BARLEY CHAMBERS PROPERTY MANAGEMENT SERVICES L https://barleychambers.co.uk/ (company_no; names the firm)
+  L2 HOTBLACK DESIATO LETTINGS LIMITED              https://hotblackdesiato.co.uk/ (company_no; proof on /terms-conditions/ (legal page))
+  L2 BUTLER & STAG BLOCK AND ESTATE MANAGEMENT LTD  https://www.butlerandstag.uk/ (postcode; names the firm)
+  L2 MAYBROOK PROPERTY MANAGEMENT LIMITED           https://www.maybrook.co.uk/ (postcode; names the firm)
+  L2 NEIL DOUGLAS BLOCK MANAGEMENT LIMITED          https://neildouglas.co.uk/ (company_no; names the firm)
+
+$ leadbot finder.legal_relook --measure --n 50 --tier L1
+
+$ leadbot finder.legal_relook --measure --n 50 --tier L3
+Error response from daemon: Container 8ef4ae4caa9e81ffb15da0728344c43438cab43e40dbaccf6f9c301dd2696040 is restarting, wait until the container is running
+
+$ leadbot finder.legal_relook --report
+Legal-page re-look (LEAD3, R2 round 9 card A): enabled=True, 100 rows a run, 300 a day; tried today 0. Accepts only the company number or the registered name + registered postcode.
+  L1 68310 strong, 2+ years      pool    369  tried      0  added/linked    0
+  L2 68320 strong, 2+ years      pool  1,288  tried      0  added/linked    0
+  L3 68209 strong, 2+ years      pool    915  tried      0  added/linked    0
+  L4 68310 broad, 2+ years       pool    195  tried      0  added/linked    0
+  L5 68320 broad, 2+ years       pool  2,798  tried      0  added/linked    0
