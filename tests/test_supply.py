@@ -66,15 +66,14 @@ def test_hours_left_and_lane_pace(ctx, monkeypatch):
     assert S.hours_left(ctx) == 0.0
     gap = float(ctx.limits.get("forms", "min_seconds_between"))
     workers = int(ctx.limits.get("forms", "workers"))
-    assert S.lane_pace(ctx) == round(workers * 3600 / (gap * 1.2 + 25), 1)
+    assert S.lane_pace(ctx) == round(workers * 3600 / (gap * 1.2 + 25), 1)     # 25 s a form until measured
 
 
-def test_forms_per_hour_uses_forms_window_and_workers(ctx):
+def test_forms_per_hour_is_the_supply_lane_pace(ctx):
+    """SPEED1 (16 Dec): the finder's pace is the autopilot's (workers / seconds per form); the lane no longer
+    spreads the cap over the window, so the cap no longer cuts the pace."""
     pace, _ = pipeline.forms_per_hour(ctx)
-    gap = float(ctx.limits.get("forms", "min_seconds_between"))
-    workers = int(ctx.limits.get("forms", "workers"))
-    cap = pipeline.forms_cap(ctx)
-    assert pace == round(min(workers * 3600 / (gap * 1.2), cap / 24), 1)     # 24/7 window, not 08:00-17:30
+    assert pace == S.lane_pace(ctx) > pipeline.forms_cap(ctx) / 24
 
 
 # ---------------------------------------------------------------- fixes

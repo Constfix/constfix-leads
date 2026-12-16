@@ -49,3 +49,58 @@ def test_dry_run_event_has_load_and_fill(fctx, site, browser):
     submit_due_forms(fctx, 5, browser=browser, sleep=lambda s: None)
     ev = json.loads(fctx.db.one("SELECT data FROM events WHERE type='form_dry_run' AND firm_id=?", (fid,))["data"])
     assert set(ev["steps"]) == {"pace", "load", "fill", "total"} and ev["steps"]["load"] > 0
+
+
+# ---------------------------------------------------------------- 2. no wait of our own between one worker's forms
+from tests.test_forms_workers import _Limits, add_firms, wctx  # noqa: E402,F401  (stubbed browser, real threads)
+
+WIN = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "24:00", "skip_bank_holidays": False}
+
+
+def test_live_config_has_no_gap_between_one_workers_forms(wctx, monkeypatch):
+    """forms.min_seconds_between is 0 live: a worker goes straight to its next firm (always another website) -
+    15-16 Dec it waited 45 s + up to 40% between forms, 61% of the lane's time."""
+    wctx.limits = _Limits(wctx.limits._base, window=WIN)              # the real file's gap, not the test's 0.3 s
+    assert S.pace_gap(wctx) == 0
+    monkeypatch.setattr(S, "forms_cap_today", lambda c: 500)
+    add_firms(wctx, 4)
+    slept = []
+    out = S.submit_due_forms(wctx, 10, worker=0, sleep=slept.append)
+    assert out["sent"] == 4 and slept == []                            # four forms, not one second of waiting
+    run = json.loads(wctx.db.one("SELECT data FROM events WHERE type='forms_run'")["data"])
+    assert run["pacing_secs"] == 0
+
+
+def test_a_gap_is_still_kept_when_set_and_jitter_is_drawn_once_per_firm(wctx, monkeypatch):
+    """A gap > 0 (if ever set again) is kept from the last submission, and its jitter is drawn ONCE per firm: the
+    second look right before Send used to draw a fresh one and could wait again."""
+    wctx.limits = _Limits(wctx.limits, min_seconds_between=0.4)
+    monkeypatch.setattr(S, "forms_cap_today", lambda c: 500)
+    draws = []
+    real_uniform = S.random.uniform
+    monkeypatch.setattr(S.random, "uniform", lambda a, b: draws.append((a, b)) or real_uniform(a, b))
+    add_firms(wctx, 3)
+    S.submit_due_forms(wctx, 10, worker=0)
+    ts = [t for _w, _f, t in wctx.worker_submits]
+    assert len(ts) == 3 and all(b - a >= 0.4 * 0.98 for a, b in zip(ts, ts[1:]))      # the gap still holds
+    assert len(draws) == 3                                             # one draw per firm (was two)
+
+
+# ---------------------------------------------------------------- forecasts follow the workers and the real time
+def _run_event(ctx, secs, paced, clicks, held=0.0):
+    ctx.db.log_event("forms_run", source="forms", data={"secs": secs, "pacing_secs": paced, "held_secs": held,
+                                                        "sent": clicks, "sent_unconfirmed": 0, "failed": 0})
+
+
+def test_lane_pace_uses_measured_seconds_per_form_and_the_worker_count(ctx):
+    from leadbot import supply as SUP
+    from leadbot.finder import pipeline
+    workers = S.forms_workers(ctx)
+    assert S.pace_gap(ctx) == 0
+    assert SUP.form_secs(ctx) == SUP.FILL_S                            # no runs yet: 25 s a form
+    assert SUP.lane_pace(ctx) == round(workers * 3600 / 25, 1)         # was: a 150 s gap assumed for a 0 gap
+    for _ in range(4):                                                 # 40 clicks, 1,000 s run, 200 s of it pacing
+        _run_event(ctx, 250, 50, 10)
+    assert SUP.form_secs(ctx) == 20.0
+    assert SUP.lane_pace(ctx) == round(workers * 3600 / 20, 1)
+    assert pipeline.forms_per_hour(ctx)[0] == SUP.lane_pace(ctx)       # the finder's figure is the same one

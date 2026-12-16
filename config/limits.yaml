@@ -112,7 +112,10 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
   start_per_day: 500
   weekly_increase: 0
   hard_cap_per_day: 550
-  min_seconds_between: 45          # +0-40% jitter and ~25 s per form; 500 a day is ~1 every 3 min round the clock
+  min_seconds_between: 0           # SPEED1 (Ray 16 Dec 13:52 Tbilisi: 'every 5 second each form'): no wait of our own
+                                   # between one worker's forms - each worker goes straight to its next firm, always a
+                                   # different website, so no site is asked more often. Was 45 (+0-40% jitter): 61% of
+                                   # the lane's time on 15-16 Dec. A number > 0 = that many seconds per worker again.
   workers: 2                       # forms lanes side by side, one Chromium each; every worker keeps the 45 s gap
                                    # itself, firms are claimed so none is done twice, one shared daily cap. 1 = off
   window:                          # forms only (email keeps send_window). Ray (15 Dec 17:40): "sending forms 24 7"

@@ -3,9 +3,9 @@
 Every 15 minutes (job 'supply', find lane):
 
 1. Measure: form-ready firms the lane can use now (new + 2-week rotation due, the lane's own pickers), today's forms
-   against the cap, forms per hour over the last 3 h, the lane's top pace (workers x the locked gap + filling time),
-   new form-ready firms per hour coming out of the checker (last 3 h), firms waiting for the checker, how many firms
-   tried give a real send today, and finder throughput by source (last 3 h).
+   against the cap, forms per hour over the last 3 h, the lane's top pace (workers / measured seconds per form,
+   + any gap), new form-ready firms per hour coming out of the checker (last 3 h), firms waiting for the checker,
+   how many firms tried give a real send today, and finder throughput by source (last 3 h).
 2. Forecast today's forms by the end of today's forms window (midnight UK while forms run 24/7) and say what holds
    it back: 'on track', 'short of firms', 'lane too slow', 'checker behind'.
 3. When short of firms, fix it, inside Ray's rules (PECR corporate only, do-not-contact lists, no CAPTCHA forms,
@@ -44,7 +44,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 EVERY = timedelta(minutes=15)
-FILL_S = 25.0                 # loading + filling one form, on top of the locked gap between forms
+FILL_S = 25.0                 # seconds of work per form click before there is data (form_secs measures it)
+MIN_CLICKS_FOR_SECS = 30      # clicks in the last 24 h before the measured seconds per form are trusted
 JITTER = 0.2                  # average random extra wait (submit._jitter: up to 40%)
 DEFAULT_SEND_YIELD = 0.6      # real sends per firm tried, before there is data today
 DEFAULT_ACCEPT_RATE = 0.6     # share of real sends the site accepted, before there is data (agent 10, 16 Dec)
@@ -137,11 +138,37 @@ def _workers(ctx) -> int:
         return 1
 
 
+def form_secs(ctx, hours: int = 24) -> float:
+    """SPEED1: seconds of work per real click (Send pressed), measured from the forms runs of the last `hours`: run
+    time minus our own pacing, over clicks - firms tried without a click (no form, CAPTCHA...) included, as the lane
+    pays for them too. FILL_S until there are MIN_CLICKS_FOR_SECS clicks; kept within 8-120 s."""
+    try:
+        r = ctx.db.one(
+            "SELECT SUM(json_extract(data,'$.secs')) wall, SUM(COALESCE(json_extract(data,'$.pacing_secs'),0)) paced, "
+            "SUM(COALESCE(json_extract(data,'$.held_secs'),0)) held, "
+            "SUM(COALESCE(json_extract(data,'$.sent'),0) + COALESCE(json_extract(data,'$.sent_unconfirmed'),0) + "
+            "COALESCE(json_extract(data,'$.failed'),0)) clicks "
+            "FROM events WHERE type='forms_run' AND ts >= datetime('now', ?)", (f"-{int(hours)} hours",))
+        clicks = int((r["clicks"] if r else 0) or 0)
+        if clicks < MIN_CLICKS_FOR_SECS:
+            return FILL_S
+        work = float(r["wall"] or 0) - float(r["paced"] or 0) - float(r["held"] or 0)
+        return round(min(120.0, max(8.0, work / clicks)), 1)
+    except Exception:
+        return FILL_S
+
+
 def lane_pace(ctx) -> float:
-    """Forms per hour the lane can do with firms to hand: every worker keeps the locked gap (+ average jitter) and
-    needs ~25 s to load and fill a form."""
-    gap = float(ctx.limits.get("forms", "min_seconds_between", default=150) or 150)
-    return round(_workers(ctx) * 3600 / (gap * (1 + JITTER) + FILL_S), 1)
+    """Forms per hour the lane can do with firms to hand: every worker (forms workers side by side, each on its own
+    firm) needs form_secs() per form - measured, ~25 s before there is data - plus min_seconds_between (+ average
+    jitter) of its own; the gap is 0 since SPEED1 (16 Dec)."""
+    try:
+        from .forms.submit import pace_gap
+        gap = pace_gap(ctx)
+    except Exception:
+        gap = 0.0
+    per_form = gap * (1 + JITTER) + form_secs(ctx)
+    return round(_workers(ctx) * 3600 / per_form, 1) if per_form > 0 else 0.0
 
 
 def hours_left(ctx) -> float:

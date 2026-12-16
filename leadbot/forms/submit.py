@@ -211,12 +211,30 @@ def _reserve_send(ctx, mid: int) -> bool:
     return cur.rowcount > 0
 
 
-def _pace(ctx, sleep, worker: int = 0) -> bool:
-    """Wait until min_seconds_between (+ jitter) has passed since this worker's last real submission.
-    Sleeps in short steps so /pause takes effect within a minute. False if paused or the window closed."""
-    gap = float(ctx.limits.get("forms", "min_seconds_between", default=150))
+def pace_gap(ctx) -> float:
+    """forms.min_seconds_between: seconds one worker leaves between its own forms (0 = none, SPEED1 16 Dec: each
+    worker goes straight to its next firm, always a different website)."""
+    try:
+        return max(0.0, float(ctx.limits.get("forms", "min_seconds_between", default=150)))
+    except (TypeError, ValueError):
+        return 150.0
+
+
+def _pace_target(ctx, worker: int = 0) -> float:
+    """time.time() this worker may press Send again: its last submission + min_seconds_between (+ jitter), drawn
+    ONCE per firm (SPEED1: the second look after filling drew a fresh jitter and could wait again). 0 = no wait."""
+    gap = pace_gap(ctx)
+    if gap <= 0:
+        return 0.0
     last = float(ctx.db.kv_get(pace_key(worker)) or 0)
-    wait = last + gap * (1 + random.uniform(0, _jitter(ctx, gap))) - time.time()
+    return last + gap * (1 + random.uniform(0, _jitter(ctx, gap)))
+
+
+def _pace(ctx, sleep, worker: int = 0, until: float | None = None) -> bool:
+    """Wait until min_seconds_between (+ jitter) has passed since this worker's last real submission (or until
+    `until`, a _pace_target already drawn for this firm). Sleeps in short steps so /pause takes effect within a
+    minute. False if paused or the window closed."""
+    wait = (_pace_target(ctx, worker) if until is None else until) - time.time()
     while wait > 0:
         step = min(wait, 10.0)
         sleep(step)
@@ -1808,7 +1826,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
     wd = wd2 = wd3 = None
     # Pacing BEFORE the page loads (live 15 Dec: 'Please refresh the page and try again', expired WordPress nonces):
     # the form is loaded fresh, filled and sent within seconds, never minutes later.
-    if not _pace(ctx, sleep, worker):
+    until = _pace_target(ctx, worker)          # one draw per firm: the look after filling uses the same target
+    if not _pace(ctx, sleep, worker, until):
         ctx.db.execute("DELETE FROM kv WHERE key=? AND value=?", (f"{_attempt_key(ctx)}{fid}", ctx.now().date().isoformat()))
         return _skip(ctx, firm, "stopped while pacing (paused or window closed)", channel=None)
     t0 = time.monotonic()
@@ -2021,7 +2040,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
         t_filled = time.monotonic()
         # pacing (gap since this worker's last send), then the dwell (the page open ~20-35 s, like a person): the
         # two waits overlap, so the dwell only adds time when the pacing wait was shorter
-        if not _pace(ctx, sleep, worker) or not _dwell(ctx, sleep, t_open, _dwell_target(ctx)):
+        if not _pace(ctx, sleep, worker, until) or not _dwell(ctx, sleep, t_open, _dwell_target(ctx)):
             ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
                            ("stopped while pacing", mid))
             return _skip(ctx, firm, "stopped while pacing (paused or window closed)", channel=None)

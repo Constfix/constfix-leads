@@ -57,24 +57,12 @@ def rotation_ready(ctx) -> int:
 
 
 def forms_per_hour(ctx) -> tuple[float, float]:
-    """(lane pace, today's actual pace) in forms per hour. Lane pace: what the lane does when it has firms, the
-    lower of min_seconds_between (+20% average jitter) x forms workers and today's cap spread over the forms
-    window (forms.window, 24/7 since 15 Dec; else the send window). Actual: real forms in the last 3 hours."""
-    gap = float(ctx.limits.get("forms", "min_seconds_between", default=150) or 150)
-    try:
-        from ..forms.submit import forms_window, forms_workers
-        win, workers = forms_window(ctx), forms_workers(ctx)
-    except Exception:
-        win, workers = ctx.limits.get("send_window", default={}) or {}, 1
-    pace = workers * 3600 / (gap * 1.2)
-    try:
-        start = win.get("start") or "08:00"
-        end = win.get("end") or "17:30"
-        hours = (int(end[:2]) * 60 + int(end[3:5]) - int(start[:2]) * 60 - int(start[3:5])) / 60
-        if hours > 0:
-            pace = min(pace, forms_cap(ctx) / hours)
-    except Exception:
-        pass
+    """(lane pace, today's actual pace) in forms per hour. Lane pace: what the lane does when it has firms - the
+    supply autopilot's own figure (supply.lane_pace: forms workers side by side / measured seconds per form + any
+    min_seconds_between). SPEED1 (16 Dec): no longer cut to today's cap spread over the window - the lane no longer
+    spreads the cap, it sends as fast as it can until the cap. Actual: real forms in the last 3 hours."""
+    from ..supply import lane_pace
+    pace = lane_pace(ctx)
     actual = ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status IN ('sent','failed') "
                            "AND sent_at >= datetime('now','-3 hours')", default=0) / 3
     return round(pace, 1), round(actual, 1)
