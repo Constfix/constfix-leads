@@ -152,3 +152,12 @@ def test_rate_limit_or_key_refused_stops_the_run_and_does_not_rest_the_query(set
     assert not ctx.db.kv_get(f"ch_fail:{kw_id(ctx, 'sic:68320 Barnet')}")
     ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='source_error'"))
     assert ev["status"] == 429 and ev["params"]["location"] == "Barnet"
+
+
+def test_one_request_of_500_per_slice_per_run(setup):
+    ctx, calls, answers, order, processed = setup
+    order.append("sic:68320 Croydon")
+    answers["Croydon"] = items(500, "C")
+    ch.discover(ctx, Store(ctx), 10_000)
+    assert [(c["start_index"], c["size"]) for c in calls] == [("0", "500")]   # was 5 requests of 100
+    assert ctx.db.kv_get(f"ch_cursor:{kw_id(ctx, 'sic:68320 Croydon')}") == "500"

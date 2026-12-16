@@ -88,6 +88,7 @@ def test_ch_bulk_progress_line(ctx):
     db.kv_set("ch_bulk_load", "")
     db.kv_set("ch_bulk_snapshot", "2026-12-01")
     from leadbot.finder import ch_bulk
+    db.kv_set(ch_bulk.NAME_RULES_KEY, ch_bulk.NAME_RULES_VERSION)   # loaded under today's name rule (no re-read)
     ch_bulk.ensure_table(ctx)
     for i in range(4):
         db.execute("INSERT INTO ch_bulk(company_no, name, state) VALUES (?,?,?)",

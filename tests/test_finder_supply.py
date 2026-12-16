@@ -195,6 +195,7 @@ def test_companies_house_slices_filters_and_no_repeats(ctx, monkeypatch):
 
     mock(ctx, handler)
     monkeypatch.setattr(companies_house, "PAGE", 8)
+    monkeypatch.setattr(companies_house, "PAGES_PER_SLICE_RUN", 5)      # small pages: several a run (live: 1 x 500)
     monkeypatch.setattr(companies_house, "CHUNK", 4)
     companies_house._seed(ctx)
     db = ctx.db
