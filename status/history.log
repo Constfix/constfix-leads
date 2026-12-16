@@ -14,3 +14,4 @@
 2026-12-16T03:22:18Z {"tag": "release-20261216-0719", "result": "deployed", "title": "Emails greet real people only, two firms held for Ray, email-app forms to email, more form fixes"}
 2026-12-16T03:38:16Z {"tag": "release-20261216-0732", "result": "deployed", "title": "Companies House search back: new firms flow again"}
 2026-12-16T03:52:44Z {"tag": "release-20261216-0748", "result": "deployed", "title": "More Fixflo users, housing associations back, real names in emails, every on/off switch works"}
+2026-12-16T04:20:02Z {"tag": "release-20261216-0815", "result": "deployed", "title": "Robots.txt read properly, broken links don't stop a check, letting agents kept, waiting-lead re-check on"}
