@@ -1,0 +1,27 @@
+== diag conv1r-msgbox-1 at 2026-12-16T15:14:10Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.domain, substr(f.form_notes, instr(f.form_notes,'"fields"'), 1400) flds FROM firms f WHERE f.id IN (1915,1895,2555,2396)
+id	domain	flds
+1895	shivraksha.co.uk	"fields": [{"label": "Full name *", "type": "text", "role": "name", "required": true}, {"label": "Email address *", "type": "email", "role": "email", "required": true}, {"label": "Phone number", "type": "tel", "role": "phone", "required": false}, {"label": "Type of enquiry", "type": "select-one", "r
+1915	doganpropertycompliance.com	"fields": [{"label": "Full name *", "type": "text", "role": "name", "required": true}, {"label": "Email address *", "type": "email", "role": "email", "required": true}, {"label": "Phone number", "type": "tel", "role": "phone", "required": false}, {"label": "Subject *", "type": "select-one", "role": 
+2396	nettaquarters.co.uk	"fields": [{"label": "FIRST NAME", "type": "text", "role": "first_name", "required": true}, {"label": "LAST NAME", "type": "text", "role": "last_name", "required": true}, {"label": "EMAIL", "type": "email", "role": "email", "required": true}, {"label": "WHAT'S THIS ABOUT?", "type": "select-one", "ro
+2555	nemekrealestate.co.uk	"fields": [{"label": "Full Name *", "type": "text", "role": "name", "required": true}, {"label": "Email Address *", "type": "email", "role": "email", "required": true}, {"label": "Phone Number", "type": "tel", "role": "phone", "required": false}, {"label": "Area of Interest", "type": "select-one", "
+(4 row(s))
+
+$ sql: SELECT f.id, f.domain, substr(f.form_notes, instr(f.form_notes,'"fields"'), 1400) flds FROM firms f WHERE f.id IN (213,2168,2313,1715)
+id	domain	flds
+213	ehsl-uk.com	"fields": [{"label": "Which of these best describes you?", "type": "select-one", "role": "unknown", "required": true}, {"label": "Name *", "type": "text", "role": "name", "required": true}, {"label": "Telephone", "type": "text", "role": "phone", "required": false}, {"label": "Address", "type": "text
+1715	lockrent11.co.uk	"fields": [{"label": "NAME", "type": "text", "role": "name", "required": true}, {"label": "EMAIL", "type": "email", "role": "email", "required": true}, {"label": "PHONE (optional)", "type": "tel", "role": "phone", "required": false}, {"label": "I AM", "type": "select-one", "role": "unknown", "requir
+2168	lettingops.co.uk	"fields": [{"label": "First name *", "type": "text", "role": "first_name", "required": true}, {"label": "Last name *", "type": "text", "role": "last_name", "required": true}, {"label": "Email address *", "type": "email", "role": "email", "required": true}, {"label": "Number of properties", "type": "
+2313	nationalhomesurveyors.co.uk	"fields": [{"label": "Full Name *", "type": "text", "role": "name", "required": true}, {"label": "Email Address *", "type": "email", "role": "email", "required": true}, {"label": "Phone Number *", "type": "tel", "role": "phone", "required": true}, {"label": "Property Postcode", "type": "text", "role
+(4 row(s))
+
+$ sql: SELECT m.id, m.firm_id, m.status, substr(m.blocked_reason,1,120) r FROM messages m WHERE m.channel='form' AND m.firm_id IN (1915,1895,2555,2396,213,2168,2313,1715,2343,3069,2729,3601,4202,4040) ORDER BY m.id DESC LIMIT 30
+id	firm_id	status	r
+664	1915	failed	the site said no: 'user.email is required'
+657	2396	sent	None
+599	3069	sent	None
+587	1895	sent	None
+558	2343	sent	None
+521	2555	sent	None
+(6 row(s))
