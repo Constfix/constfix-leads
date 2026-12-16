@@ -873,6 +873,66 @@ def test_a_bare_role_is_never_our_answer_to_who_we_are_or_what_our_enquiry_is(la
     assert m is None or m["status"] != "sent"
 
 
+# ---------------------------------------------------------------- evidence for our-side failures (lead 16 Dec)
+def _failed_event(ctx, fid):
+    import json
+    return json.loads(ctx.db.scalar("SELECT data FROM events WHERE firm_id=? AND type='form_failed' ORDER BY id DESC",
+                                    (fid,)) or "{}")
+
+
+def test_a_gravity_failure_names_the_flagged_box_their_message_and_our_answer(lane, site, browser):
+    """Live #821 / #819 (Gravity Forms): 'error shown: gravity:There was a problem with your submission. Please review
+    the fields below.' and nothing more - which box? Their AJAX answer re-draws the form (our marks gone). Now the
+    attempt's failure record names it: label, type, our answer, their message for it."""
+    m = _send(lane, site, browser, "conv1_gravity.html")
+    assert m["status"] == "failed" and "gravity" in m["blocked_reason"], m["blocked_reason"]
+    ev = _failed_event(lane, m["firm_id"])
+    line = ev.get("evidence") or ""
+    assert "Your Contact Number (tel; ours: '" in line and "3290" in line, line
+    assert "they said: Phone format: (###) ###-####" in line and "their page drew the form again" in line, line
+    assert [f["label"] for f in ev["flagged"]] == ["Your Contact Number"], ev["flagged"]
+    assert ev["flagged"][0]["how"] == "aria-invalid/field marked" and ev["flagged"][0]["ours"].startswith("'")
+    assert m["blocked_reason"].split("\n")[0] == m["blocked_reason"]          # the reason itself is unchanged
+
+
+def test_how_did_you_find_us_gets_the_honest_search_engine_answer(lane, site, browser):
+    """Lead 16 Dec (#821 lease-extension 'How Did You Find Us?*'): 'Google/Other Search Engine' is how we found them -
+    not 'Website' (first in their list), never a named referrer."""
+    from leadbot.forms import answers as A
+    m = _send(lane, site, browser, "conv1_gravity.html?v=ok")
+    sent = [b for p, b in Handler.posts if p == "/api/enquiry"]
+    assert m["status"] == "sent" and sent and sent[-1].get("input_8") == "Google/Other Search Engine", (m["status"], sent)
+    o = lambda *xs: [{"v": x, "t": x} for x in xs]                              # noqa: E731
+    assert A.choose(o("Recommendation", "Word of mouth", "Other"), "how did you hear about us") == ("Other", "heard")
+    assert A.choose(o("Recommendation", "Rightmove", "Zoopla"), "how did you hear about us") == (None, "none")
+
+
+def test_send_that_leaves_nothing_records_where_the_requests_after_the_click_went(lane, site, browser):
+    """Live #891 abelsresidential / #864 vvproperties: 'no confirmation and the form is unchanged', nothing left the
+    browser, busy 30-50 s - was a third-party step (hCaptcha, a form service) involved? Now the attempt's failure
+    record lists the hosts the requests after the click went to and how each ended (hosts only, no paths or bodies)."""
+    m = _send(lane, site, browser, "conv1_busy_send.html")
+    assert m["status"] == "failed", (m["status"], m["blocked_reason"])
+    net = _failed_event(lane, m["firm_id"]).get("net_after_send") or ""
+    assert "localhost: " in net and "failed" in net and "/api/v1" not in net, net
+
+
+@pytest.mark.parametrize("page,want", [
+    ("conv1_aspnet_val.html", ["Membership number (text; ours: ", "they said: Membership number is required (6 digits); "
+                                                                   "asp.net validator)"]),
+    ("conv1_cf7_tip.html", ["Membership ID (text; ours: ", "they said: Please enter your 6-digit membership ID.; "
+                                                           "aria-invalid/error class)"]),
+    ("conv1_html5_pattern.html", ["Email (email; ours: 'sales@constfix.co.uk'; they said: ", "browser :invalid)"]),
+])
+def test_cf7_aspnet_and_browser_checks_name_the_flagged_box(lane, site, browser, page, want):
+    """Lead 16 Dec: Contact Form 7's marks, ASP.NET validators (data-val-controltovalidate) and the browser's own
+    :invalid also say which box stopped the form, with our answer and their words."""
+    m = _send(lane, site, browser, page)
+    assert m["status"] == "failed", (m["status"], m["blocked_reason"])
+    line = _failed_event(lane, m["firm_id"]).get("evidence") or ""
+    assert all(w in line for w in want), line
+
+
 # ---------------------------------------------------------------- 17. one rule for CAPTCHA forms, whenever it shows
 @pytest.mark.captcha_queue_off
 @pytest.mark.parametrize("addr", [True, False])

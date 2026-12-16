@@ -1,0 +1,52 @@
+<!doctype html><html><head><title>Contact - Leasehold</title></head><body>
+<!-- CONV1 (lead 16 Dec; live #821 lease-extension.co.uk / #819 berkleys.co.uk, read with forms.outline): a Gravity Forms
+     form sent by AJAX. Their answer re-draws the whole form (our marks on it are gone) with 'There was a problem with
+     your submission. Please review the fields below.' on top, the failing field's wrapper marked gfield_error with its
+     own message, its box aria-invalid. Their rule here: the phone in the US 'standard' format (###) ###-####.
+     'How Did You Find Us?*' offers Website / Google/Other Search Engine / Recommendation / ... / Other.
+     ?v=ok: no phone rule (the form takes the message). -->
+<h2>Contact us</h2>
+<div class="gform_wrapper gravity-theme" id="gform_wrapper_4"></div>
+<script>
+const ok = /[?&]v=ok\b/.test(location.search);
+const HEARD = ['Website', 'Google/Other Search Engine', 'Recommendation', 'Networking', 'LinkedIn', 'Twitter', 'YouTube', 'Other'];
+function render(vals, errs) {
+  const w = document.getElementById('gform_wrapper_4');
+  const e = k => errs[k] ? ' gfield_error' : '';
+  const msg = (k, n) => errs[k] ? '<div class="gfield_description validation_message gfield_validation_message" id="validation_message_4_' + n + '">' + errs[k] + '</div>' : '';
+  const inv = (k, n) => errs[k] ? ' aria-invalid="true" aria-describedby="validation_message_4_' + n + '"' : ' aria-invalid="false"';
+  w.innerHTML = (Object.keys(errs).length ? '<div class="gform_validation_errors" id="gform_4_validation_container" role="alert"><h2 class="gform_submission_error">There was a problem with your submission. Please review the fields below.</h2></div>' : '') +
+    '<form method="post" id="gform_4" action="/contact/#gf_4" novalidate><div class="gform-body gform_body"><div class="gform_fields">' +
+    '<fieldset class="gfield gfield--type-name gfield_contains_required' + e('name') + '"><legend class="gfield_label gform-field-label">Name<span class="gfield_required">*</span></legend>' +
+      '<span><input type="text" name="input_1.3" id="input_4_1_3" aria-required="true"' + inv('name', 1) + '><label for="input_4_1_3">First</label></span>' +
+      '<span><input type="text" name="input_1.6" id="input_4_1_6" aria-required="true"' + inv('name', 1) + '><label for="input_4_1_6">Last</label></span>' + msg('name', 1) + '</fieldset>' +
+    '<div class="gfield gfield--type-email gfield_contains_required' + e('email') + '"><label class="gfield_label" for="input_4_2">Your Email Address<span class="gfield_required">*</span></label>' +
+      '<div class="ginput_container"><input type="email" name="input_2" id="input_4_2" aria-required="true"' + inv('email', 2) + '></div>' + msg('email', 2) + '</div>' +
+    '<div class="gfield gfield--type-phone' + e('phone') + '"><label class="gfield_label" for="input_4_7">Your Contact Number</label>' +
+      '<div class="ginput_container ginput_container_phone"><input type="tel" name="input_7" id="input_4_7"' + inv('phone', 7) + '></div>' + msg('phone', 7) + '</div>' +
+    '<div class="gfield gfield--type-select gfield_contains_required' + e('heard') + '"><label class="gfield_label" for="input_4_8">How Did You Find Us?<span class="gfield_required">*</span></label>' +
+      '<div class="ginput_container ginput_container_select"><select name="input_8" id="input_4_8" class="large gfield_select" aria-required="true"' + inv('heard', 8) + '>' +
+      '<option value="" selected>Choose from the dropdown menu</option>' + HEARD.map(h => '<option value="' + h + '">' + h + '</option>').join('') + '</select></div>' + msg('heard', 8) + '</div>' +
+    '<div class="gfield gfield--type-textarea gfield_contains_required' + e('message') + '"><label class="gfield_label" for="input_4_6">Your Message<span class="gfield_required">*</span></label>' +
+      '<div class="ginput_container"><textarea name="input_6" id="input_4_6" aria-required="true"' + inv('message', 6) + '></textarea></div>' + msg('message', 6) + '</div>' +
+    '</div></div><div class="gform_footer"><button type="submit" id="gform_submit_button_4" class="gform_button button">Send your message</button></div></form>';
+  const f = document.getElementById('gform_4');
+  for (const [k, v] of Object.entries(vals)) { const el = f.elements[k]; if (el) el.value = v; }
+  f.addEventListener('submit', ev => {
+    ev.preventDefault();
+    const d = {}; for (const el of f.elements) if (el.name) d[el.name] = el.value;
+    const er = {};
+    if (!d['input_1.3'] || !d['input_1.6']) er.name = 'This field is required. Please complete the following fields: First, Last.';
+    if (!d['input_2']) er.email = 'This field is required.';
+    if (!d['input_8']) er.heard = 'This field is required.';
+    if (!d['input_6']) er.message = 'This field is required.';
+    if (!ok && d['input_7'] && !/^\(\d{3}\) \d{3}-\d{4}$/.test(d['input_7'])) er.phone = 'Phone format: (###) ###-####';
+    if (Object.keys(er).length) { render(d, er); fetch('/gf/validate', {method: 'POST', body: new URLSearchParams(d)}); return; }
+    fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams(d)}).then(() => {
+      document.getElementById('gform_wrapper_4').innerHTML = '<div class="gform_confirmation_message" id="gform_confirmation_message_4">Thanks for contacting us! We will get in touch with you shortly.</div>';
+    });
+  });
+}
+render({}, {});
+</script>
+</body></html>

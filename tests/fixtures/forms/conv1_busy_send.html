@@ -1,0 +1,22 @@
+<!doctype html><html><head><title>Contact us</title></head><body>
+<!-- CONV1 (lead 16 Dec; live #891 abelsresidential.com, #864 vvproperties.co.uk: 'no confirmation and the form is
+     unchanged', nothing left the browser, Send busy 30-50 s): boxes with no names and a hidden 'botcheck' box; on
+     Send their script shows 'Sending...' and calls a third-party service first (here: another host that never
+     answers), so nothing ever reaches their site. The evidence: which hosts the requests after the click went to. -->
+<h2>Get in touch</h2>
+<form id="f" class="space-y-4">
+  <p><label>First Name *<input type="text" required></label></p>
+  <p><label>Last Name *<input type="text" required></label></p>
+  <p><label>Email *<input type="email" required></label></p>
+  <p><label>Your Message *<textarea required></textarea></label></p>
+  <input type="text" name="botcheck" class="hidden" style="display:none">
+  <button type="submit" id="b">Submit Form</button>
+</form>
+<script>
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  const b = document.getElementById('b'); b.textContent = 'Sending...'; b.setAttribute('aria-busy', 'true');
+  fetch('http://localhost:9/api/v1/token').catch(() => {});      // their third-party step: never answers
+});
+</script>
+</body></html>
