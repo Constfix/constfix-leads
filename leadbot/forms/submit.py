@@ -1385,7 +1385,7 @@ def _grey_zone(page, before: dict) -> tuple[str, str]:
                 return UNCONFIRMED, (f"{before['page_ok']}, but their form only posts to a plain web page, which "
                                      "can't receive messages - result unknown")
             _proof(before, "failed", None, net)
-            return "failed", (f"nothing was sent: their page showed a thank-you ({before['page_ok']}) but no request "
+            return "failed", (f"{NOT_CONNECTED_PREFIX} ({before['page_ok']}) but no request "
                               "left the browser - their form isn't connected to anything")
         if not st["form_present"] or st["cleared"] or page.url != before["url"]:
             _proof(before, "failed", None, net)
@@ -1844,6 +1844,8 @@ def _mailto_route(ctx, firm, notes: dict, rotation: bool, why: str, emails=(), u
     return "email"
 
 
+# a thank-you on their page with no request leaving the browser (see _after_failure: never tried again)
+NOT_CONNECTED_PREFIX = "nothing was sent: their page showed a thank-you"
 LANE = {"hand": "put on your 'send by hand' list", "none": "their form is marked broken",
         "email": "moved to the email lane (their address passed the checks; normal email limits)",
         "rotation": "taken out of the bot's form rotation",
@@ -1870,6 +1872,16 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
         _note_blockers(ctx, fid, ["mailto_form"], stats)
         return (composer_detail(comp[0], state.get("composer_why") or "") + " – " + LANE[to]
                 + (f" (their address: {emails[0]})" if emails else ""))[:300]
+    if (detail or "").startswith(NOT_CONNECTED_PREFIX):
+        # CONV1 (live 15-16 Dec ejstewartproperties, snedition, ainsleywilmot, goldlandsurveyors, krisleakdetection: 5
+        # in 48 h, each pressed again via the form's own submit and retyped): their page shows a thank-you while no
+        # request leaves the browser. Another day gives the same page - and if their form does send in some way the
+        # browser can't show us, a second try would send them our message twice. Never tried again; their side.
+        url = (notes or {}).get("form_url") or firm["form_url"] or ""
+        to = _reroute(ctx, firm, notes, rotation, "their form shows a thank-you but sends nothing", False, url=url,
+                      mid=mid)                      # nothing for Ray to do by hand
+        _note_blockers(ctx, fid, ["not_connected"], stats)
+        return (f"{detail} – not tried again; {LANE[to]}")[:300]
     try:
         net = before["net"].evaluate() if before.get("net") else P.empty_net()
     except Exception:

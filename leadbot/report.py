@@ -200,6 +200,7 @@ BLOCKER_WORDS = {
     "declaration_tickbox": "a declaration tick box", "signup_tickbox": "a tick box on a sign-up page",
     "firewall": "their firewall (send by hand)", "mail_broken": "their email is broken (send by hand)",
     "server_error": "their site errored", "stale_page": "their page had gone stale",
+    "not_connected": "their form shows a thank-you but sends nothing",
     "bank_details": "bank details", "tax_number": "tax number", "id_number": "personal ID",
 }
 

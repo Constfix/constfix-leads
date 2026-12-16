@@ -188,3 +188,24 @@ def test_outline_shows_the_real_controls_of_a_failed_form(fctx, site, browser):
     for bad in ("leadbot forms.outline --message 0", "leadbot forms.outline --send", "leadbot forms.outline 808"):
         with pytest.raises(core.RequestRejected):
             core.parse_request(bad)
+
+
+# ---------------------------------------------------------------- 5. a thank-you with nothing sent is never tried again
+def test_thank_you_with_nothing_sent_is_their_side_and_never_retried(lane, site, browser):
+    """Live 15-16 Dec (ejstewartproperties, snedition, ainsleywilmot, goldlandsurveyors, krisleakdetection): their page
+    shows a thank-you, no request leaves the browser even pressed again / retyped. Was: 'one more try another day'
+    (the same page - or, if their form sends in a way the browser can't show, our message twice). Now: their side,
+    form marked broken, no retry; never counted as sent."""
+    m = _send(lane, site, browser, "fake_thanks.html?v=panel")
+    assert m["status"] == "failed" and m["proof_level"] == "failed", dict(m)
+    assert "isn't connected to anything" in m["blocked_reason"] and "not tried again" in m["blocked_reason"]
+    f = lane.db.one("SELECT channel FROM firms WHERE id=?", (m["firm_id"],))
+    assert f["channel"] == "none"
+    assert lane.db.kv_get(f"form_retry:{m['firm_id']}") != "1"
+    from leadbot.tools.failure_report import classify
+    assert classify(m["blocked_reason"])[0::2] == ("their_not_connected", "their")
+    assert not Handler.posts
+    # Ray's card / report name it in plain words (not "Required 'not connected' field")
+    from leadbot.report import BLOCKER_WORDS
+    from leadbot.webapp.cards import blocker_words
+    assert "sends nothing" in BLOCKER_WORDS["not_connected"] and "sends nothing" in blocker_words("not_connected")[0]

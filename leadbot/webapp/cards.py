@@ -213,6 +213,8 @@ BLOCKERS = {
     "field_length": ("A box too small for our details", "e.g. a 10-character email box"),
     "firewall": ("Their firewall turns the bot away", "never got round: it's on your 'send by hand' list"),
     "mail_broken": ("Their website's email is broken", "the message never reaches them: on your 'send by hand' list"),
+    "not_connected": ("Their form shows a thank-you but sends nothing", "nothing leaves the browser, even pressed "
+                      "again: not tried again, the form is marked broken"),
     "server_error": ("Their site had an error (HTTP 5xx)", "can't tell if it arrived: one more try in 6 hours, "
                      "then the form is marked broken"),
     "stale_page": ("Their page had gone stale (expired security code)", "one more try on a freshly loaded page"),
