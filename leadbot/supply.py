@@ -79,7 +79,18 @@ LOOSENED = (
      "since": None,                           # lets / manages property is no longer dropped by the page words of
      "reasons": ("not a firm type that hires contractors (property sourcing",      # these two rules (live: V&M
                  "not a firm type that hires contractors (inventory clerk")},      # LETTINGS); the checker decides
+    {"name": "housing_providers_16dec",       # IMP6 B11 (release-20261216-1010, live 06:13 UTC): housing associations,
+     "since": "2026-12-16 06:13:00",          # co-ops, almshouses rejected 'not confirmed corporate' - the checker now
+     "reasons": ("not confirmed corporate",),  # reads FCA society numbers / 'community benefit society', the
+     "where": "HOUSING"},                     # regulator number + the RSH list's corporate form, co-op spellings
 )
+# Extra conditions an entry can name ('where'): which firms of those reasons the loosened rule is about.
+WHERE = {
+    "HOUSING": ("(f.name LIKE '%housing%' OR f.name LIKE '%almshouse%' OR f.name LIKE '%co-op%' OR "
+                "f.name LIKE '%coop%' OR f.name LIKE '%cooperative%' OR f.name LIKE '%charit%' OR "
+                "f.firm_type LIKE '%housing%' OR f.firm_type LIKE '%almshouse%' OR f.firm_type LIKE '%co-op%' OR "
+                "f.source='rsh')"),
+}
 
 
 # ------------------------------------------------------------------ small helpers
@@ -329,12 +340,7 @@ def recheck_loosened(ctx, limit: int = RECHECK_PER_RUN, apply: bool = True) -> i
     for e in LOOSENED:
         if n >= room:
             break
-        like = " OR ".join("f.reject_reason LIKE ?" for _ in e["reasons"])
-        rows = ctx.db.all(
-            f"SELECT f.id FROM firms f WHERE f.status='rejected' AND ({like}) AND f.checked_at < ? "
-            "AND NOT EXISTS (SELECT 1 FROM kv k WHERE k.key='supply_recheck:'||f.id AND k.value=?) "
-            "ORDER BY COALESCE(f.score, 0) DESC, f.checked_at DESC LIMIT ?",
-            (*[r + "%" for r in e["reasons"]], loosened_since(ctx, e, apply), e["name"], room - n))
+        rows = loosened_candidates(ctx, e, room - n, apply)
         for r in rows:
             if not apply:
                 n += 1
@@ -342,10 +348,56 @@ def recheck_loosened(ctx, limit: int = RECHECK_PER_RUN, apply: bool = True) -> i
             ctx.db.kv_set(f"supply_recheck:{r['id']}", e["name"])
             cur = ctx.db.execute("UPDATE firms SET status='found', updated_at=datetime('now') "
                                  "WHERE id=? AND status='rejected'", (r["id"],))
+            if cur.rowcount:            # logged with what it was, so --undo-loosened can put it back
+                ctx.db.log_event("loosened_recheck", r["id"], "supply",
+                                 {"entry": e["name"], "was_status": "rejected", "was_reason": r["reject_reason"],
+                                  "was_checked_at": r["checked_at"]})
             n += cur.rowcount or 0
     if apply and n:
         _ran_today(ctx, "supply_rechecked", n)
     return n
+
+
+def loosened_candidates(ctx, e: dict, limit: int, apply: bool = False) -> list:
+    """The firms one LOOSENED entry would send back to the checker next, best score first (read-only)."""
+    like = " OR ".join("f.reject_reason LIKE ?" for _ in e["reasons"])
+    where = f" AND {WHERE[e['where']]}" if e.get("where") else ""
+    return ctx.db.all(
+        f"SELECT f.id, f.name, f.domain, f.source, f.score, f.reject_reason, f.checked_at FROM firms f "
+        f"WHERE f.status='rejected' AND ({like}) AND f.checked_at < ?{where} "
+        "AND NOT EXISTS (SELECT 1 FROM kv k WHERE k.key='supply_recheck:'||f.id AND k.value=?) "
+        "ORDER BY COALESCE(f.score, 0) DESC, f.checked_at DESC LIMIT ?",
+        (*[r + "%" for r in e["reasons"]], loosened_since(ctx, e, apply), e["name"], max(0, int(limit))))
+
+
+def undo_loosened(ctx, name: str, apply: bool = False) -> dict:
+    """Reverse one entry's re-checks: each firm it sent back (event 'loosened_recheck') that nobody has contacted
+    since goes back to 'rejected' with its old reason. Firms with a message sent / queued since, or a reply, stay."""
+    out = {"found": 0, "restored": 0, "kept_engaged": 0}
+    for ev in ctx.db.all("SELECT firm_id, ts, data FROM events WHERE type='loosened_recheck' ORDER BY id"):
+        try:
+            d = json.loads(ev["data"] or "{}")
+        except ValueError:
+            continue
+        if d.get("entry") != name:
+            continue
+        out["found"] += 1
+        engaged = ctx.db.one(
+            "SELECT 1 FROM messages m WHERE m.firm_id=? AND m.created_at >= ? AND m.status NOT IN "
+            "('blocked','failed','dry_run','skipped') UNION SELECT 1 FROM replies r WHERE r.firm_id=?",
+            (ev["firm_id"], ev["ts"], ev["firm_id"]))
+        if engaged:
+            out["kept_engaged"] += 1
+            continue
+        if not apply:
+            continue
+        cur = ctx.db.execute("UPDATE firms SET status='rejected', reject_reason=?, updated_at=datetime('now') "
+                             "WHERE id=? AND status != 'contacted'", (d.get("was_reason"), ev["firm_id"]))
+        if cur.rowcount:
+            out["restored"] += 1
+            ctx.db.log_event("loosened_recheck_undone", ev["firm_id"], "supply",
+                             {"entry": name, "reason": d.get("was_reason")})
+    return out
 
 
 def release_rotation(ctx, limit: int = RELEASE_PER_RUN) -> int:
@@ -621,8 +673,17 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m leadbot.supply",
                                  description="Read-only: form supply, today's forecast and what the autopilot would do.")
     ap.add_argument("--report", action="store_true", help="print the report (the default; nothing is changed)")
+    ap.add_argument("--loosened", action="store_true",
+                    help="read-only: the firms each loosened-rule entry would send back to the checker next")
+    ap.add_argument("--undo-loosened", metavar="ENTRY", help="put back the firms that entry re-checked (dry run "
+                                                             "unless --apply; never contacted ones only)")
+    ap.add_argument("--apply", action="store_true", help="with --undo-loosened: make the change")
     ap.add_argument("--db", help="database path (default: the bot's)")
     a = ap.parse_args(argv)
+    if a.undo_loosened:
+        from .context import build_context
+        print(json.dumps(undo_loosened(build_context(), a.undo_loosened, apply=a.apply)))
+        return 0
     from .audit import RODB
     from .config import load_settings
     from .limits import Limits
@@ -635,7 +696,16 @@ def main(argv: list[str] | None = None) -> int:
     except Exception:
         limits = None
     tun = getattr(st, "tunable_path", None) or (Path(st.limits_path).parent / "tunable.yaml")
-    print(report(RoCtx(db, limits, st, tunables_path=tun)))
+    rc = RoCtx(db, limits, st, tunables_path=tun)
+    if a.loosened:
+        for e in LOOSENED:
+            rows = loosened_candidates(rc, e, RECHECK_PER_DAY, apply=False)
+            print(f"{e['name']} (rejected before {loosened_since(rc, e, apply=False)}): {len(rows)} firm(s), best first")
+            for r in rows:
+                print(f"  #{r['id']} {r['name']} | {r['domain']} | {r['source']} | score {r['score']} | "
+                      f"{(r['reject_reason'] or '')[:60]}")
+        return 0
+    print(report(rc))
     return 0
 
 

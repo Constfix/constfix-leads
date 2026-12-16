@@ -390,3 +390,62 @@ def test_yield_report_measures_the_source(ctx):
     ctx.db.execute("INSERT INTO firms(name, domain, website, source, status, created_at) VALUES "
                    "('X HA', 'xha.org.uk', 'https://xha.org.uk/', 'rsh', 'rejected', datetime('now'))")
     assert "source:rsh" in quota.measure(ctx, 7)
+
+
+# ---------------------------------------------------------------- once-over for providers rejected before B11
+def test_housing_providers_rejected_before_b11_are_checked_once_more(ctx):
+    """Coordinator 16 Dec: housing associations / co-ops / almshouses rejected 'not confirmed corporate' before the
+    B11 checker fix (live 06:13 UTC) go back to the checker once - same LOOSENED mechanism (best first, caps),
+    logged with what they were, reversible for firms nobody has contacted since."""
+    from datetime import datetime
+    from leadbot import supply as S
+    from leadbot.context import UK
+    ctx.now = lambda: datetime(2026, 12, 16, 9, 0, tzinfo=UK)
+
+    def put(name, reason="not confirmed corporate (PECR)", checked="2026-12-15 21:06:43", score=1.0, ftype=None,
+            source="forms_used"):
+        ctx.db.execute("INSERT INTO firms(name, domain, website, source, status, reject_reason, checked_at, score, "
+                       "firm_type) VALUES (?,?,?,?,?,?,?,?,?)",
+                       (name, name.lower().replace(" ", "") + ".org.uk", "https://x.org.uk/", source, "rejected",
+                        reason, checked, score, ftype))
+        return ctx.db.scalar("SELECT MAX(id) FROM firms")
+    inn = put("Innisfree Housing Association", score=2.0)
+    coop = put("Everbrook Housing Co-operative")
+    alms = put("Dulwich Almshouse Charity", score=0.5)
+    later = put("Late Housing Association", checked="2026-12-16 07:00:00")          # judged by the new rules already
+    agent = put("Acme Lettings Ltd", checked="2026-12-15 21:00:00", source="ch_bulk")   # not a housing provider
+    other = put("Old Housing Trust", reason="no target segment fit (site doesn't show a target type)")
+    e = next(x for x in S.LOOSENED if x["name"] == "housing_providers_16dec")
+    assert [r["id"] for r in S.loosened_candidates(ctx, e, 50)] == [inn, coop, alms]       # best score first
+    assert S.recheck_loosened(ctx, limit=50) >= 3
+    st = {r["id"]: r["status"] for r in ctx.db.all("SELECT id, status FROM firms")}
+    assert (st[inn], st[coop], st[alms], st[later], st[agent], st[other]) == (
+        "found", "found", "found", "rejected", "rejected", "rejected")
+    ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='loosened_recheck' AND firm_id=?", (inn,)))
+    assert ev == {"entry": "housing_providers_16dec", "was_status": "rejected",
+                  "was_reason": "not confirmed corporate (PECR)", "was_checked_at": "2026-12-15 21:06:43"}
+    ctx.db.execute("UPDATE firms SET status='rejected' WHERE id IN (?,?,?)", (inn, coop, alms))   # checker: no again
+    assert S.loosened_candidates(ctx, e, 50) == [] and S.recheck_loosened(ctx, limit=50) == 0   # once per firm
+    # reversible: a firm contacted since stays, the others go back to their old reason
+    ctx.db.execute("UPDATE firms SET status='verified', reject_reason=NULL WHERE id IN (?,?)", (inn, coop))
+    ctx.db.execute("INSERT INTO messages(firm_id, channel, kind, body, status, created_at) VALUES "
+                   "(?, 'form', 'first', 'x', 'sent', datetime('now', '+1 minute'))", (inn,))
+    dry = S.undo_loosened(ctx, "housing_providers_16dec")
+    assert dry == {"found": 3, "restored": 0, "kept_engaged": 1}
+    assert S.undo_loosened(ctx, "housing_providers_16dec", apply=True)["restored"] == 2
+    f = {r["id"]: (r["status"], r["reject_reason"]) for r in ctx.db.all("SELECT * FROM firms")}
+    assert f[inn][0] == "verified" and f[coop] == ("rejected", "not confirmed corporate (PECR)")
+
+
+def test_supply_loosened_list_is_allowlisted_read_only():
+    import importlib.util
+    import sys
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("upd_core_rsh2", Path(__file__).parents[1] / "deploy/updater/core.py")
+    core = importlib.util.module_from_spec(spec)
+    sys.modules["upd_core_rsh2"] = core
+    spec.loader.exec_module(core)
+    assert core.parse_request("leadbot supply --loosened\n")
+    for bad in ("leadbot supply --undo-loosened housing_providers_16dec --apply", "leadbot supply --apply"):
+        with pytest.raises(core.RequestRejected):
+            core.parse_request(bad)
