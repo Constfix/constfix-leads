@@ -1,3 +1,9 @@
+# v18 (16 Dec, LEAD3; v17 is BLOCKB's): Brave templates by measured yield (research R1 round 6: 60 keyword runs, ~0.4
+# form-capable firms per query): dead templates to 0 (block management company, managing agents for flats, leasehold
+# management company, almshouse charity, legionella, sellers' bathroom / fire door supplier: 0 form-capable firms in
+# 3-4 runs each), measured winners up (leak detection 5.0 / query, EICR 3.0, fire door inspection, fire risk
+# assessment, asbestos, serviced accommodation 1.0), and exact-phrase templates for Ray's client profile ON TRIAL
+# (seed_keywords_trial: outer boroughs + towns, kept only at >= 0.5 form-capable per query after 3 runs).
 # v16 (16 Dec, BLOCK1): finder.rmc_self - self-managed residents' block companies (RMC / RTM) with their own website
 # (Ray 11:34 UK 'block directors are also good leads'): switch + daily lookup cap.
 # v15 (16 Dec, SOURCE1, optional - drop this commit to stay on v14): finder.directory_pages_per_day 600 -> 1800.
@@ -27,7 +33,7 @@
 # v5 (15 Dec): agent 3's sources (OSM, finder) + agent 6's research. v4 (agent 6): tuned for Ray's goal "form leads with no CAPTCHA". Evidence: Ray's 8-10 Dec form run
 # (docs/LEAD_STRATEGY.md section 2). Estate-agent portal sites had the most CAPTCHAs (~30% of forms); fire/H&S
 # firms and surveyors almost none; block managers ~23%; insurance/loss ~18%.
-version: 16
+version: 18
 
 segments:
   core:
@@ -68,43 +74,60 @@ seed_keywords:
   finders: ["fire risk assessors {area}", "fire risk assessment company {area}", "fire safety consultants {area}",
             "health and safety consultants {area}", "legionella risk assessment {area}", "asbestos surveyors {area}",
             "chartered building surveyors {area}", "damp surveyors {area}", "leak detection specialists {area}",
-            "CCTV drain survey {area}", "EICR testing company {area}", "fire door inspection {area}"]
+            "CCTV drain survey {area}", "EICR testing company {area}", "fire door inspection {area}",
+            "leak detection company {area}", "asbestos survey company {area}"]   # v18: the measured phrasings
   sellers: ["kitchen installer {area}", "bathroom supplier {area}", "fire door supplier {area}"]
-  operators: ["serviced apartments operator {area}", "HMO management company {area}", "co-living operator London"]
+  operators: ["serviced apartments operator {area}", "HMO management company {area}", "co-living operator London",
+              "serviced accommodation management {area}"]                       # v18: measured 1.0 form / query
   event_driven: ["loss assessors {area}", "loss adjusters {area}", "insurance claims assessors {area}",
                  "block of flats insurance broker {area}"]
   portals: ["approved contractor application property management", "supplier registration housing association",
             "contractor registration form block management", "become an approved contractor managing agent"]
 
+# v18 (LEAD3, research R1 round 6): exact phrases small independent block managers write on their OWN pages, so
+# directories and portals drop out; outer boroughs + commuter towns only (central London = big / known agents). ON
+# TRIAL: keywords.trial_review keeps a template only at >= 0.5 form-capable firms per query after 3 runs. A 'report
+# a repair' page only FINDS a firm: it is contacted through its general form, never the repair form / portal.
+seed_keywords_trial:
+  core: ['"block management" "service charge" {area}', '"managing agent" "residents management company" {area}',
+         '"section 20" "managing agent" {area}', '"leasehold management" "{area}" "contact us"',
+         '"report a repair" "block management" {area}', '"freehold management" "{area}"']
+
 # Multiplies segment weight per template (1.0 if not listed). v4: favour templates whose results are small
 # independent firms (plain forms); damp templates that pull estate-agent portal sites (~30% CAPTCHA).
 keyword_weights:
-  "block management company {area}": 1.3
+  "block management company {area}": 0.0      # v18: 0 form-capable in 4 runs (directories / known agents)
   "residential block management {area}": 1.3
-  "leasehold management company {area}": 1.2
-  "managing agents for flats {area}": 1.2
+  "leasehold management company {area}": 0.0  # v18: 0 in 4 runs
+  "managing agents for flats {area}": 0.0     # v18: 0 in 3 runs
   "RTM company managing agent {area}": 1.1
   "estate management company {area}": 1.0
   "property management company {area}": 0.9
   "lettings and property management {area}": 0.7
   "fully managed lettings {area}": 0.6
   "housing co-operative {area}": 0.8
-  "almshouse charity {area}": 0.8
+  "almshouse charity {area}": 0.0             # v18: 0 in 3 runs
   "tenant management organisation {area}": 0.8
   # finders (v6): consultancies that find defects but don't fix them rank highest; testers/inspectors who often do
   # the remedial work themselves (competitors) rank lower
   "fire risk assessors {area}": 1.3
-  "fire risk assessment company {area}": 1.2
+  "fire risk assessment company {area}": 1.4  # v18: 1.0 form-capable / query
   "fire safety consultants {area}": 1.1
   "health and safety consultants {area}": 1.0
   "chartered building surveyors {area}": 1.0
-  "leak detection specialists {area}": 1.0
-  "legionella risk assessment {area}": 0.9
+  "leak detection specialists {area}": 1.6    # v18: leak detection 5.0 / query
+  "leak detection company {area}": 1.6
+  "legionella risk assessment {area}": 0.0    # v18: 0 in 1 run (the LCA directory covers it)
   "damp surveyors {area}": 0.9
-  "asbestos surveyors {area}": 0.8
+  "asbestos surveyors {area}": 1.3            # v18: asbestos survey 1.0 / query
+  "asbestos survey company {area}": 1.3
   "CCTV drain survey {area}": 0.6
-  "fire door inspection {area}": 0.6
-  "EICR testing company {area}": 0.5
+  "fire door inspection {area}": 1.3          # v18: 1.0 / query
+  "EICR testing company {area}": 1.5          # v18: 3.0 / query
+  "serviced accommodation management {area}": 1.5   # v18: 1.0 / query
+  "serviced apartments operator {area}": 1.3
+  "bathroom supplier {area}": 0.0                    # v18: sellers are off; 3 queries wasted
+  "fire door supplier {area}": 0.0
   # event-driven (v6)
   "loss assessors {area}": 1.1
   "loss adjusters {area}": 1.0

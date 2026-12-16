@@ -99,6 +99,11 @@ contact_rules:
                                    # "more than 50" over 50) in the email lane's first email and the 'pro' first forms;
                                    # forms up to 105 words and emails up to email.max_body_words_with_line with it,
                                    # else left out; messages.personal_line=1 (wording card: with vs without)
+  subcontract_lane: false          # LEAD3 (16 Dec): contractors that SUBCONTRACT as leads (checker/subcontract.py). Ray
+                                   # approved the lead type; his wording is NOT approved: OFF. false = the checker drops
+                                   # them as competitors as before. true = they become segment 'subcontract_partner';
+                                   # sending also needs writer.SUBCONTRACT_WORDING_APPROVED. Dry run first:
+                                   # 'leadbot checker.subcontract --report'.
   hold_for_ray:                    # BUG2 email pre-flight (16 Dec, coordinator): firms no cold message goes to until Ray
                                    # decides (held, never deleted); send_gate says the reason. Remove a line to release.
     britishland.com: "held for Ray: FTSE-100 landlord"

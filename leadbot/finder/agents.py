@@ -172,9 +172,26 @@ def refresh(ctx, force: bool = False) -> int:
         k = akey(f["name"])
         if k and (k not in firms or f["status"] in ("verified", "contacted", "replied")):
             firms[k] = f["id"]
+    # LEAD3 (R2 round 2): also by company number - the agent's own register row (same name key, not a block
+    # company) whose number is a firm's (firms named from their website never match by name: 'Neil Douglas')
+    from .store import norm_company_no
+    by_no = {}
+    for f in ctx.db.all("SELECT id, company_no, status FROM firms WHERE company_no IS NOT NULL AND company_no != ''"):
+        n = norm_company_no(f["company_no"])
+        if n and (n not in by_no or f["status"] in ("verified", "contacted", "replied")):
+            by_no[n] = f["id"]
+    own: dict[str, set] = defaultdict(set)
+    for r in ctx.db.all("SELECT b.name_norm, b.company_no FROM ch_bulk b JOIN ch_agents a ON a.key=b.name_norm "
+                        "WHERE b.sic != ? AND a.firm_id IS NULL", (chm.RMC,)):
+        fid = by_no.get(norm_company_no(r["company_no"]) or "")
+        if fid:
+            own[r["name_norm"]].add(fid)
     upd = []
     for r in ctx.db.all("SELECT key, state, firm_id FROM ch_agents WHERE state NOT IN ('stale', 'merged')"):
         fid = r["firm_id"] or firms.get(r["key"])
+        if not fid and len(own.get(r["key"], ())) == 1:
+            fid = next(iter(own[r["key"]]))
+            ctx.db.log_event("agent_relinked", fid, "ch_agents", {"key": r["key"], "how": "company number (refresh)"})
         if not fid and ctx.db.kv_get(f"ch_agent_retry:{r['key']}") == "open":
             continue                     # reopened for one more lookup (reopen_lost): leave it queued
         looked = r["state"] == "done" or ctx.db.kv_get(f"ch_agent:{r['key']}") or fid
@@ -244,15 +261,27 @@ def discover(ctx, store: Store, max_new: int, workers: int = 8) -> list[int]:
         if rec and rec.get("no"):            # the agent's own bulk row (if any) needs no second lookup
             ctx.db.execute("UPDATE ch_bulk SET state='done', skipped='agent looked up', done_at=datetime('now') "
                            "WHERE company_no=? AND state='new'", (rec["no"],))
-        if not rec or (rec.get("no") and ctx.db.one("SELECT 1 FROM firms WHERE company_no=?", (rec["no"],))):
+        if not rec:
             continue
+        if rec.get("no"):                    # LEAD3 (R2 round 2): its company is already a firm -> link it, never
+            have = _firm_by_number(ctx.db, rec["no"])                    # just skip (Neil Douglas / Common Ground)
+            if have:
+                if not store.name_blocked(have["name"]):
+                    ctx.db.execute("UPDATE ch_agents SET firm_id=? WHERE key=?", (have["id"], a["key"]))
+                    ctx.db.log_event("agent_relinked", have["id"], "ch_agents",
+                                     {"key": a["key"], "blocks": a["blocks"], "how": "company number (lookup)"})
+                continue
         todo.append((a, rec))
     if not todo:
         return ids
     results = guess.guess_many(ctx, [(rec["name"], rec["no"], rec["postcode"]) for _, rec in todo], workers=workers)
     for (a, rec), g in zip(todo, results):
-        if not g.site or (g.hints or {}).get("captcha") or guess.trades_elsewhere(g.hints):
+        captcha = bool((g.hints or {}).get("captcha"))
+        if not g.site or guess.trades_elsewhere(g.hints) or (captcha and int(a["blocks"] or 0) < KEEP_CAPTCHA_BLOCKS):
             continue
+        if captcha:                          # LEAD3: a block manager with a CAPTCHA form is still an email lead
+            ctx.db.log_event("agent_site_kept_captcha", None, "ch_agents",      # (the checker picks email or none)
+                             {"key": a["key"], "blocks": a["blocks"], "site": g.site})
         area = (json.loads(a["areas"] or "[]") or ["-"])[0]
         fid = store.add(name=rec["name"], website=g.site, source="ch_bulk", keyword=f"bulk:{chm.RMC} {area}",
                         segment="core", firm_type=f"managing agent ({a['blocks']} block companies care of it)",
@@ -269,6 +298,17 @@ def discover(ctx, store: Store, max_new: int, workers: int = 8) -> list[int]:
 
 
 RETRY_MIN_BLOCKS = 5
+KEEP_CAPTCHA_BLOCKS = 3      # LEAD3: an agent's site with a CAPTCHA form is kept from this many blocks (email lead)
+
+
+def _firm_by_number(db, no: str | None):
+    """The firm with this company number (verified / contacted first), or None."""
+    from .store import norm_company_no
+    n = norm_company_no(no)
+    if not n:
+        return None
+    return db.one("SELECT id, name, status FROM firms WHERE company_no=? ORDER BY status NOT IN "
+                  "('verified','contacted','replied'), id LIMIT 1", (n,))
 
 
 def reopen_lost(ctx) -> int:

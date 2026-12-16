@@ -142,6 +142,19 @@ LOSS_WORDS = re.compile(
 LOSS_EXCLUDE = re.compile(
     r"(?i)\b(life|health insurance|pet|motor|cars?|van|taxi|fleet|travel|mortgages?|pensions?|"
     r"wealth|financial (?:advice|planning|services)|personal injury|accident|legal|solicitors?|ppi|medical|dental|marine)\b")
+# LEAD3 16 Dec (R1 card A2, lane OFF): contractors that subcontract, by name - facilities / FM / property or building
+# maintenance / services / reactive / M&E / multi-trade; never cleaning (unless FM too), security, recruitment,
+# catering, cars, IT, holdings, investments, developments, homes, scaffolding, demolition.
+SUB_CODES = {"81100", "43999", "43390", "43290"}
+SUB_WORDS = re.compile(
+    r"(?i)\b(facilit\w*|fm|property (?:services|maintenance|care|solutions)|building (?:services|maintenance)|"
+    r"maintenance(?: services| solutions| group)?|estates? services|planned maintenance|reactive|"
+    r"repairs?(?: group| services)?|contractors|construction services|m ?& ?e|technical services|asset services|"
+    r"multi-?trade)\b")
+SUB_EXCLUDE = re.compile(
+    r"(?i)\b(security|guarding|recruit\w*|staffing|catering|cars?|motors?|vehicles?|it|computers?|holdings?|"
+    r"investments?|developments?|homes|scaffold\w*|demolition|nominees?)\b")
+SUB_CLEANING = re.compile(r"(?i)\bclean(?:ing|ers?)?\b")
 OPERATOR_WORDS = re.compile(r"(?i)\b(" + REQUIRE_NAME["68209"] + r"|stays?|accommodation|rooms|rentals?)")
 PROPERTIES_NEEDS = re.compile(r"(?i)\b(letting|lettings|management|managing|estates?)\b")
 # BUG1 16 Dec (coordinator: is the name rule throwing real managers away?): under the property-management code 68320
@@ -166,6 +179,10 @@ def relevance(name: str, code: str | None = None) -> tuple[int, str]:
         return (2, "finder") if FINDER_WORDS.search(n) and not FINDER_EXCLUDE.search(n) else (0, "not a finder name")
     if code in LOSS_CODES:
         return (2, "loss/claims") if LOSS_WORDS.search(n) and not LOSS_EXCLUDE.search(n) else (0, "not a loss/claims name")
+    if code in SUB_CODES:                     # LEAD3: contractors that subcontract (lane OFF)
+        fm = bool(re.search(r"(?i)\b(facilit\w*|fm)\b", n))
+        ok = SUB_WORDS.search(n) and not SUB_EXCLUDE.search(n) and (fm or not SUB_CLEANING.search(n))
+        return (2, "maintenance / FM contractor") if ok else (0, "not a maintenance / FM contractor name")
     need = REQUIRE_NAME.get(code or "")
     named = bool(need and re.search(r"(?i)\b(?:" + need + ")", n))
     if need and not named:
@@ -186,6 +203,130 @@ def relevance(name: str, code: str | None = None) -> tuple[int, str]:
             return 1, "ok (plain agent name)"
         return 0, "only generic words"
     return (3 if agent else 1), "ok"
+
+
+# LEAD3 16 Dec (R2 round 3, rule R6): a site proved only by the registered postcode + name words can be ANOTHER business
+# at the same registered office (live #1859 FALCON ESTATES (AYLESBURY) LTD -> falcontaxis.co.uk, a taxi firm; #2941
+# SOUTH DOWNS REAL ESTATE LIMITED -> nyetimber.com, a wine estate). Such a proof is held when the domain carries a word
+# that is neither in the company's (or a previous) name nor a property / generic / place word; the company number
+# on the site still proves it.
+DOMAIN_OK_WORDS = {"uk", "ltd", "limited", "llp", "plc", "co", "group", "the", "and", "online", "web", "official",
+                   "hq", "team", "office", "offices", "london", "property", "properties", "propertymanagement",
+                   "lettings", "letting", "lets", "let", "sales", "estate", "estates", "agents", "agency", "agent",
+                   "homes", "home", "housing", "management", "manage", "managers", "managing", "block", "blocks",
+                   "residential", "rentals", "rental", "rent", "renting", "living", "realty", "surveyors",
+                   "surveying", "survey", "partners", "partnership", "associates", "services", "service",
+                   "solutions", "maintenance", "consultants", "consulting", "consultancy", "direct", "hub", "house",
+                   "lettingagents", "estateagents", "leasehold", "freehold", "flats", "apartments", "lifestyle",
+                   "investments", "invest", "capital", "global", "international", "company", "plus", "pm", "bm",
+                   "ps", "ea", "my", "go", "get", "your", "our", "we", "now", "info", "contact", "hello", "site",
+                   "shares", "share", "houseshares", "rooms", "room", "lets", "hmo", "hmos", "coliving", "stays", "stay",
+                   "holiday", "holidays", "serviced", "accommodation", "student", "students", "buildings", "building"}
+
+
+# Words of businesses that never are a property firm: a domain with one of these next to the firm's own name is that
+# other business (live: falcontaxis.co.uk for FALCON ESTATES, zedwellhotels.com for ZEDWELL GREENWICH).
+OTHER_BUSINESS = re.compile(
+    r"(?i)taxi|cabs?\b|cars?\b|motors?|auto|transport|travel|tours?\b|hotels?|wines?|vineyard|winery|brew|plant|hire|"
+    r"removal|storage|clean|cater|food|restaurant|cafe|kitchen|bakery|pub\b|dental|dentist|clinic|health|care\b|"
+    r"nursing|pharma|legal|law\b|solicitor|accountan|insur|financ|loans?|mortgage|recruit|staffing|fashion|beauty|"
+    r"salon|fitness|gym|golf|school|nursery|church|media|digital|software|print|logistic|courier|freight|shipping|"
+    r"farm|florist|pets?\b|vets?\b|events|wedding|music|film|photo|gallery|sport|security|scaffold|garage")
+
+
+def _cover(piece: str, words: list[str]) -> list[str]:
+    """Best cover of a domain piece by known words (fewest letters left over) -> the leftover chunks."""
+    return [t for t, word in _segments(piece, words) if not word]
+
+
+def _segments(piece: str, words: list[str]) -> list[tuple[str, bool]]:
+    """The piece split into known words and leftover chunks, in order: [(text, is_word)]."""
+    n = len(piece)
+    inf = n + 1
+    best, back = [inf] * (n + 1), [None] * (n + 1)
+    best[0] = 0
+    for i in range(n):
+        if best[i] == inf:
+            continue
+        if best[i] + 1 < best[i + 1]:
+            best[i + 1], back[i + 1] = best[i] + 1, (i, False)
+        for w in words:
+            if piece.startswith(w, i) and best[i] <= best[i + len(w)]:
+                best[i + len(w)], back[i + len(w)] = best[i], (i, True)
+    segs, cur, j = [], [], n
+    while j > 0:
+        i, word = back[j]
+        if word:
+            if cur:
+                segs.append(("".join(reversed(cur)), False))
+                cur = []
+            segs.append((piece[i:j], True))
+        else:
+            cur.append(piece[i])
+        j = i
+    if cur:
+        segs.append(("".join(reversed(cur)), False))
+    return list(reversed(segs))
+
+
+def _name_words(names) -> set[str]:
+    out: set[str] = set()
+    for n in names:
+        toks = [t for t in name_tokens(LEGAL.sub(" ", n or "")) if t]
+        out |= set(toks)
+        for t in toks:                    # 'RISE4' / 'M1LLION' / 'HOLIDAYS': the domain splits on digits, drops an 's'
+            out |= {p for p in re.split(r"\d+", t) if len(p) >= 2}
+            if len(t) > 3 and t.endswith("s"):
+                out.add(t[:-1])
+        for group in (toks, [t for t in toks if t not in GENERIC and t not in ("and", "the")]):
+            if len(group) >= 2:
+                out.add("".join(t[0] for t in group))         # initials: 'ndbm' for Neil Douglas Block Mgmt
+    return out
+
+
+def foreign_words(domain: str | None, names) -> list[str]:
+    """Words of the domain's main label that none of the names (nor their initials) nor a generic / property / place
+    word explains: 'falcontaxis.co.uk' for 'FALCON ESTATES (AYLESBURY) LTD' -> ['taxis']."""
+    from .store import main_label
+    if not domain:
+        return []
+    label = main_label(domain.lower().removeprefix("www."))
+    allowed = set(DOMAIN_OK_WORDS) | set(GENERIC) | PLACES | _name_words(names)
+    words = sorted((w for w in allowed if len(w) >= 2), key=len, reverse=True)
+    out: list[str] = []
+    for piece in re.split(r"[-_.0-9]+", label):
+        out += [c for c in _cover(piece, words) if len(c) >= 4]
+    return out
+
+
+def r6_words(domain: str | None, name: str) -> list[str]:
+    """R6 (current company name only, as the audit defined it): the domain words that make a postcode-only proof too
+    weak. With the firm's own distinctive name word in the domain only another business's word counts ('falcontaxis');
+    without it (the name's domain went to another brand: 'nyetimber.com' for SOUTH DOWNS REAL ESTATE) any word does."""
+    from .store import main_label
+    fw = foreign_words(domain, [name])
+    if not fw:
+        return []
+    label = main_label((domain or "").lower().removeprefix("www."))
+    plain = set(DOMAIN_OK_WORDS) | set(GENERIC) | PLACES
+    own = [w for w in _name_words([name]) if len(w) >= 3 and w not in plain]
+    if any(w in label for w in own):
+        return [w for w in fw if OTHER_BUSINESS.search(w)]
+    short = {t for t in name_tokens(LEGAL.sub(" ", name or "")) if 2 <= len(t) <= 5 and t not in plain}
+    if short:                             # 'SLE MANAGEMENT' -> smartlinkestates.com: the name is the domain's initials
+        words = sorted((w for w in set(DOMAIN_OK_WORDS) | set(GENERIC) | PLACES if len(w) >= 2), key=len,
+                       reverse=True)
+        for piece in re.split(r"[-_.0-9]+", label):
+            if "".join(t[0] for t, _ in _segments(piece, words)) in short:
+                return []
+    return fw
+
+
+def r6_hold(pf: str | None, domain: str | None, name: str) -> list[str]:
+    """R6: the words that make a postcode-only proof too weak (empty: the proof stands). Company number proofs pass."""
+    if pf not in ("postcode", "officer_postcode"):
+        return []
+    return r6_words(domain, name)
 
 
 def needs_proof(name: str) -> bool:
@@ -689,6 +830,10 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
             continue
         from_alt = d in alt_doms                       # this domain only came from a previous name
         pf = proof_of(page.text, name, company_no, postcode, domain=d, strict=True if from_alt else None)
+        held = r6_hold(pf, final_dom, name)  # LEAD3 R6: another business at the same registered office?
+        if held:                                       # (the company number on its contact page still proves it)
+            note({"step": "fetch", "dom": d, "result": f"postcode proof held: '{held[0]}' in {final_dom} (R6)"})
+            pf = None
         if trace is not None and not pf:
             txt = _text(page.text).lower()[:3000]
             note({"step": "fetch", "dom": d, "result": "parked / for sale" if PARKED.search(txt) else
@@ -698,13 +843,15 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
             return Guess(final, tried, time.monotonic() - t0, "previous name, proved" if from_alt else "names the firm",
                          site_hints(page.text), pf)
         pf = next((x for a in alts if (x := proof_of(page.text, a, company_no, postcode, domain=d, strict=True))), None)
-        if pf:
+        if pf and not r6_hold(pf, final_dom, name):
             return Guess(final, tried, time.monotonic() - t0, "previous name, proved", site_hints(page.text), pf)
         # The homepage shows the name but not the proof (plain names need the company number or registered
         # postcode): small firms often print those only on the contact/about page or its footer. One or two
         # extra fetches, only for a homepage that already shows a distinctive word of the name.
         if (company_no or postcode) and any(_mentions_name(page.text, n, d) for n in (name, *alts)):
             pf = officer_proof(page.text, name, ops(), d)
+            if pf and r6_hold(pf, final_dom, name):
+                pf = None
             if pf:
                 note({"step": "fetch", "dom": d, "result": "officer postcode on the home page"})
                 return Guess(final, tried, time.monotonic() - t0, "officer's postcode", site_hints(page.text), pf)
@@ -718,6 +865,9 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
                                                                        strict=True))), None) if sub_ok else None
                 if not pf and sub_ok:
                     pf = officer_proof(sub.text, name, ops(), d)
+                if pf and r6_hold(pf, final_dom, name):
+                    note({"step": "fetch", "dom": d, "result": f"postcode proof on {path} held (R6)"})
+                    break
                 if pf:
                     return Guess(final, tried, time.monotonic() - t0, f"proof on {path}", site_hints(page.text), pf)
     return Guess(None, tried, time.monotonic() - t0, "no site names the firm" if live else "no domain resolves")

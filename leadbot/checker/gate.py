@@ -303,6 +303,11 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
     firm = db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
     if firm is None:
         return False, "unknown firm"
+    from . import subcontract           # LEAD3: contractors that subcontract - OFF until Ray approves the wording
+    if (firm["segment"] or "") == subcontract.SEGMENT:
+        why = subcontract.gate_block(ctx, firm, channel, kind)
+        if why:
+            return False, why
     # agent 5 (16 Dec): a tenants' repair portal (Fixflo / Dwellant) is never a place for our message
     from leadbot.portal_hosts import portal_of
     if channel == "form" and portal_of(firm["form_url"]):
@@ -473,6 +478,9 @@ def _registration_gate(ctx, firm_id: int) -> tuple[bool, str]:
         return False, "unknown firm"
     if firm["status"] == "dnc":
         return False, "do not contact"
+    from . import subcontract           # LEAD3: never a subcontract firm's own application / supply-chain form
+    if (firm["segment"] or "") == subcontract.SEGMENT:
+        return False, "subcontract lane: never their subcontractor application / supply-chain registration"
     if db.one("SELECT 1 FROM messages WHERE firm_id=? AND kind='registration' AND status IN ('sent','sending')",
               (firm_id,)):
         return False, "already registered with this firm (once per firm)"

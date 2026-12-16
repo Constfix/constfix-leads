@@ -19,6 +19,26 @@ GENERIC = {"property", "properties", "management", "managing", "estates", "estat
 
 
 PORTAL_NOTE = "portal_users"
+AGENT_NOTE = "agent_lookup"     # gap.agent_websites: big block agents the free finder missed (LEAD3)
+
+
+def agent_reserve(ctx, note: str) -> int:
+    """LEAD3 16 Dec (R2 round 2): Brave units kept back today for the big block agents' website look-ups
+    (gap.agent_websites, finder.gap_fill.agent_brave_per_day). Live: the whole daily free share (~58) goes by
+    00:27 UTC (keyword search 50, Companies House fallback 8) and the gap step went live after that, so it never had
+    one (0 look-ups ever, ~73 agents with 5+ blocks waiting). Only while the gap is on, agents wait and today's
+    look-ups are not used up."""
+    if note in (AGENT_NOTE, PORTAL_NOTE):
+        return 0
+    try:
+        from . import gap
+        if not gap.active(ctx):
+            return 0
+        left = int(gap.settings(ctx)["agent_brave_per_day"]) - \
+            int(ctx.db.kv_get(f"gap_agent_brave:{ctx.now().date()}", "0") or 0)
+        return max(0, left) if left > 0 and gap.agent_candidates(ctx, 1) else 0
+    except Exception:                                            # noqa: BLE001 - never stops a search
+        return 0
 
 
 def held_back(ctx, note: str) -> int:
@@ -28,6 +48,10 @@ def held_back(ctx, note: str) -> int:
     it has run today, or when it is switched off (tunables finder.portal_search_first)."""
     if note == PORTAL_NOTE:
         return 0
+    return _portal_reserve(ctx) + agent_reserve(ctx, note)
+
+
+def _portal_reserve(ctx) -> int:
     try:
         if not ctx.tunables.get("finder", "portal_search_first", default=True):
             return 0
@@ -40,6 +64,13 @@ def held_back(ctx, note: str) -> int:
         return max(0, SEARCH_PER_DAY - done)
     except Exception:                                            # noqa: BLE001 - never stops a search
         return 0
+
+
+def ready(ctx, store: Store, note: str = "search") -> bool:
+    """Brave can be asked now for this kind of search (the same holds as search())."""
+    keep = held_back(ctx, note)
+    return bool(ctx.settings.brave_key) and not store.halt and ctx.budget.can_spend("brave", 1 + keep) \
+        and store.can("brave", keep=keep)
 
 
 def search(ctx, store: Store, q: str, note: str = "search") -> list[dict] | None:
@@ -116,14 +147,14 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     return ids
 
 
-def find_website(ctx, store: Store, name: str, town: str | None) -> str | None:
+def find_website(ctx, store: Store, name: str, town: str | None, note: str = "website_lookup") -> str | None:
     """Website of a named firm (e.g. from Companies House): search '<name> <town>' and accept a result only if
     its domain or title clearly carries the firm's distinctive name words."""
     clean = re.sub(r"(?i)\b(limited|ltd|llp|plc)\b\.?", "", name).strip(" ,.")
     distinct = [t for t in name_tokens(clean) if t not in GENERIC and len(t) >= 3]
     if not distinct:
         return None
-    results = search(ctx, store, f"{clean.title()} {town or ''}".strip(), note="website_lookup")
+    results = search(ctx, store, f"{clean.title()} {town or ''}".strip(), note=note)
     for res in results or []:
         url = res.get("url") or ""
         domain = norm_domain(url)

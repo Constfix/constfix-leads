@@ -21,11 +21,12 @@ def brave_ok(monkeypatch):
     found = {"CHANEYS LIMITED": "https://www.chaneys-example.co.uk/", "AXE BLOCK MANAGEMENT LTD": "https://axe-blocks-example.co.uk/"}
     calls = []
 
-    def find(ctx, store, name, town):
+    def find(ctx, store, name, town, note=None):
         calls.append(name)
         return found.get(name)
     monkeypatch.setattr(brave, "find_website", find)
     monkeypatch.setattr(chm, "_brave_ready", lambda ctx, store: True)
+    monkeypatch.setattr(brave, "ready", lambda ctx, store, note="search": True)     # LEAD3: gap uses brave.ready
     return calls
 
 
@@ -73,6 +74,7 @@ def test_daily_brave_allowance(day, brave_ok):
 def test_no_brave_now_means_try_again_later(day, brave_ok, monkeypatch):
     ctx = day
     monkeypatch.setattr(chm, "_brave_ready", lambda ctx, store: False)
+    monkeypatch.setattr(brave, "ready", lambda ctx, store, note="search": False)
     agent(ctx, "chaneys", "CHANEYS LIMITED", 143)
     assert gap.agent_websites(ctx, Store(ctx), 50) == [] and brave_ok == []
     assert not ctx.db.kv_get("gap_agent:chaneys")                                    # not marked: tried later
