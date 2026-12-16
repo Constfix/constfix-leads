@@ -117,9 +117,12 @@ def swept(ctx, tmp_path, monkeypatch):
         "rejected": _firm(ctx, "Another Result Title", "rej.co.uk", "rejected"),
         "verified": _firm(ctx, "Verified Result Title", "ver.co.uk", "verified"),
         "contacted": _firm(ctx, "Contacted Result Title", "con.co.uk", "contacted"),
+        "checked": _firm(ctx, "London EC2M", "fraserbond.com", "contacted"),     # live #43: CH name in its event
         "same": _firm(ctx, "same.co.uk", "same.co.uk", "found"),
         "places": _firm(ctx, "Places Title", "pl.co.uk", "found", source="places"),
     }
+    ctx.db.log_event("verified", ids["checked"], "checker",
+                     {"corporate_evidence": {"companies_house": "FRASER BOND LIMITED", "match": "name"}})
     return ids
 
 
@@ -128,7 +131,7 @@ def test_report_is_read_only_and_names_the_changes(ctx, swept):
     lines = brave.report_lines(ctx.db, ctx.settings.cache_dir)
     assert [dict(r) for r in ctx.db.all("SELECT * FROM firms ORDER BY id")] == before
     text = "\n".join(lines)
-    assert "Firms found by web search: 7" in text and "not run yet" in text
+    assert "Firms found by web search: 8" in text and "not run yet" in text
     assert "Greater London Properties Ltd" in text or "Greater London Properties Limited" in text
     assert "Some Result Title" not in text                     # only new names are listed
 
@@ -136,8 +139,8 @@ def test_report_is_read_only_and_names_the_changes(ctx, swept):
 def test_sweep_renames_once_and_keeps_no_result_title(ctx, swept):
     ids = swept
     res = brave.rename_sweep(ctx)
-    assert res["looked"] == 7
-    assert (res["rename"], res["placeholder"], res["recheck"], res["keep"]) == (2, 2, 1, 1)
+    assert res["looked"] == 8
+    assert (res["rename"], res["placeholder"], res["recheck"], res["keep"]) == (3, 2, 1, 1)
     name = {k: row(ctx, i)["name"] for k, i in ids.items()}
     assert name["ch"] == "Greater London Properties Limited"         # Companies House match (any status)
     assert name["own"] == "Own Name Lettings"                         # its own home page (crawl cache)
@@ -145,11 +148,12 @@ def test_sweep_renames_once_and_keeps_no_result_title(ctx, swept):
     assert name["verified"] == "ver.co.uk" and row(ctx, ids["verified"])["status"] == "found"   # back to the checker
     assert name["contacted"] == "Contacted Result Title"              # already messaged: kept, listed for the lead
     assert name["places"] == "Places Title"                           # other sources untouched
+    assert name["checked"] == "Fraser Bond Limited"                   # the name the checker confirmed
     ev = json.dumps([dict(r) for r in ctx.db.all("SELECT * FROM events")], default=str)
     for old in ("Property Agent in London", "Lettings in Fulham", "Some Result Title", "Another Result Title",
                 "Verified Result Title"):
         assert old not in ev
-    assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='renamed' AND source='brave'") == 5
+    assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='renamed' AND source='brave'") == 6
     assert brave.rename_sweep(ctx) is None                            # once only
     assert "ran " in "\n".join(brave.report_lines(ctx.db, ctx.settings.cache_dir))
 

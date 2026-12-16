@@ -203,10 +203,24 @@ def _cached_home(cache_dir, website: str | None) -> str | None:
     return None
 
 
+def _ch_name_checked(db, firm_id: int) -> str | None:
+    """The Companies House name the checker confirmed (its last 'verified' event; live, firms.corporate_evidence is
+    empty for web-search firms - the checker keeps its evidence in that event)."""
+    import json
+    raw = db.scalar("SELECT data FROM events WHERE type='verified' AND firm_id=? ORDER BY id DESC LIMIT 1",
+                    (firm_id,), default=None)
+    try:
+        ce = (json.loads(raw) or {}).get("corporate_evidence") if raw else None
+    except (TypeError, ValueError, AttributeError):
+        return None
+    n = ce.get("companies_house") if isinstance(ce, dict) else None
+    return n.strip() if isinstance(n, str) and n.strip() else None
+
+
 def name_now(db, firm, cache_dir) -> tuple[str, str]:
     """(name, where from) for a firm found by web search, from what Companies House and its own site show."""
     from ..checker.names import _ch_name_of, tidy_ch_name
-    ch = _ch_name_of(firm["corporate_evidence"])
+    ch = _ch_name_of(firm["corporate_evidence"]) or _ch_name_checked(db, firm["id"])
     if ch:
         return tidy_ch_name(ch)[:120], "companies_house"
     dom = firm["domain"] or norm_domain(firm["website"]) or ""
