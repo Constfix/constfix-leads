@@ -165,6 +165,14 @@ def _check(ctx, firm, ev: dict) -> dict:
         if rec:
             segment, firm_type, ev["segment_record"] = rec
             ev["segment_from"] = "record"
+    from . import landlords                 # ENH1 (Ray 16 Dec 03:00 'its about lead'): a company that owns homes and
+    sic = landlords.sic_of(db, firm) if landlords.enabled() else None      # lets / looks after them itself (free)
+    if segment is None and landlords.enabled():
+        j = landlords.judge(firm["name"], site.strong, text, sic)
+        if j.lead:
+            segment, firm_type, seg_score = "core", landlords.LABEL, max(seg_score, 2)
+            ev["segment_from"] = "landlord"
+            ev["landlord"] = {"why": j.why, "signals": j.signals[:6]}
     # IMP3b (16 Dec, AI cost): when the free rules can't tell, the paid AI segment call waits until the free checks
     # below (area, PECR, still alive) have passed - a firm those reject never costs an AI call.
     ev["segment_by"] = "rules" if segment else "none"          # IMP1: where the segment came from
@@ -177,8 +185,14 @@ def _check(ctx, firm, ev: dict) -> dict:
     # agent 8: target-looking firms that never/rarely hire contractors (agent 13: + parks / museums / public bodies;
     # agent 5: a firm that runs a Fixflo repair portal manages property, so a firm-type drop doesn't apply)
     ftv = firm_types.verdict(ctx, firm["name"], site.strong, text, site.domains | {domain})
+    if ftv.drop and ftv.key == landlords.SOURCING_KEY and landlords.enabled() and \
+            landlords.manages_homes(firm["name"], site.strong, text, sic, strict=True):   # ENH1: runs homes too
+        ev["firm_type_kept"] = "manages homes, not only sourcing deals"
+        ftv = firm_types.Verdict()
     if ftv.drop and not (on_fixflo and ftv.key not in ("public_body", "public_attraction")):
         raise Reject(ftv.reason)
+    if landlords.enabled() and not on_fixflo and landlords.finance_only(firm["name"], site.strong, text, sic):
+        raise Reject(landlords.FINANCE_REASON)          # ENH1: only funds / lends / advises / invests
     if ftv.reason:
         ev["firm_type_rank"] = ftv.reason
     if not ai_segment:
@@ -289,6 +303,11 @@ def _check(ctx, firm, ev: dict) -> dict:
     evidence = min(1.0, 0.6 + (0.2 if corp["strong"] else 0) + (0.1 if any(not c["is_generic"] for c in sendable) else 0)
                    + (0.1 if any(c["verify_status"] == "good" for c in sendable) else 0))
     pot = _potential(ctx, firm, site, ev)          # IMP2d (Ray 16 Dec): per-lead job potential + its reasons
+    landlord_factor = 1.0
+    if ev.get("segment_from") == "landlord":       # ENH1: landlord companies ranked by their own job potential
+        from .potential import queue_factor
+        landlord_factor = queue_factor(pot.get("potential")) if pot.get("potential") is not None else 0.85
+        ev["landlord_factor"] = round(landlord_factor, 3)
     return {
         **pot,
         **big,
@@ -296,6 +315,7 @@ def _check(ctx, firm, ev: dict) -> dict:
         "postcode": firm["postcode"] or best_pc, "company_no": corp["company_no"], "company_type": corp["company_type"],
         "company_status": corp["company_status"], "is_corporate": 1,
         **_queue_score(ctx, round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence * ftv.factor * act.factor
+                                  * landlord_factor
                                   * rules.block_manager_factor(ctx, segment, firm_type, firm["firm_type"], site.strong, ev),
                                   3), notes),
         "angle": seg_cfg.get("angle"), "fact_text": fact[0], "fact_quote": fact[1], "fact_url": fact[2],
@@ -397,6 +417,7 @@ def _gate_state(ctx) -> str:
 
 SEG_AI_TEXT = 2000          # IMP3b: half the old 4000 characters, the most telling text first
 SEG_AI_CACHE_DAYS = 90
+SEG_PROMPT_V = "2"          # ENH1 16 Dec: landlord companies are core; finance / investment-only firms are none
 _SEG_PAGE_HINT = re.compile(r"about|who-we-are|what-we-do|services|our-services|management|lettings|landlords", re.I)
 
 
@@ -427,6 +448,8 @@ def _seg_cache_get(ctx, domain: str | None):
             return None
         d = json.loads(raw)
         if (datetime.now(timezone.utc).replace(tzinfo=None) - datetime.fromisoformat(d["at"])).days > SEG_AI_CACHE_DAYS:
+            return None
+        if not d.get("segment") and d.get("v") != SEG_PROMPT_V:   # ENH1: a 'none' from the older prompt is asked again
             return None
         return d
     except Exception:                 # noqa: BLE001 - a bad cache entry just means asking again
@@ -468,7 +491,11 @@ def _llm_segment(ctx, name, site, comp, domain: str | None = None, firm_id=None)
             d = ctx.llm.json(
                 "Classify a UK firm for a London repairs contractor's outreach. Segments and their firm types: "
                 + json.dumps({k: v.get("types", []) for k, v in segs.items()})
-                + '. Return {"segment": "<segment key or none>", "firm_type": "<short>", "repair_contractor": true|false}.',
+                + ". Judge the firm by what it does itself: a company that owns residential homes AND lets or looks "
+                "after them itself (its own rental portfolio, tenants, maintenance) is 'core'; a firm that only funds, "
+                "lends, advises, raises capital or invests (finance, asset / wealth management, bridging or "
+                "development finance, insurance capital) and does not look after buildings itself is 'none'."
+                + ' Return {"segment": "<segment key or none>", "firm_type": "<short>", "repair_contractor": true|false}.',
                 f"Firm: {name}\nHome page: {site.strong}\n\n{segment_text(site)}", max_tokens=250,
                 purpose="checker:segment")
         except Exception as e:        # IMP1: an AI error is not a verdict - logged, and the firm is retried later
@@ -480,7 +507,7 @@ def _llm_segment(ctx, name, site, comp, domain: str | None = None, firm_id=None)
         if not isinstance(d, dict):
             raise Reject(SEGMENT_AI_FAILED)
         _seg_cache_put(ctx, domain, {"segment": d.get("segment"), "firm_type": d.get("firm_type"),
-                                     "repair_contractor": bool(d.get("repair_contractor"))})
+                                     "repair_contractor": bool(d.get("repair_contractor")), "v": SEG_PROMPT_V})
     seg = d.get("segment") if d.get("segment") in segs else None
     if gate == "shadow" and not cached:   # what the AI said for a no-property-words site (the gate's evidence)
         try:
