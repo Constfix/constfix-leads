@@ -200,3 +200,42 @@ def test_out_of_time_with_pages_left_is_transient_not_no_form(ctx, monkeypatch):
     clock["t"] = 1000.0                                           # enough time: every page looked at -> 'no form'
     notes, form, _ = I.inspect_page(ctx, row, object(), clock["t"] + 400)
     assert notes["reason"] == "no general enquiry form found" and not notes.get("transient")
+
+
+# ---------------------------------------------------------------- formfind (read-only re-look, diagnostics allowlist)
+def test_formfind_samples_checker_no_form_firms_and_passes_crawl_hints(ctx, monkeypatch):
+    from leadbot.forms import formfind as FF
+
+    def add(domain, status, channel, form_url=None):
+        return ctx.db.insert("INSERT INTO firms(name, domain, website, source, status, channel, form_url) VALUES "
+                             "(?,?,?,?,?,?,?)", (domain, domain, f"https://{domain}/", "test", status, channel, form_url))
+    lane = add("lane.test", "verified", "none", "https://lane.test/contact")
+    ctx.db.log_event("form_skipped", lane, "forms", {"reason": "no general enquiry form found"})
+    rej = add("rej.test", "rejected", None)
+    ctx.db.log_event("rejected", rej, "checker", {"reason": "no usable form without CAPTCHA, no email",
+                                                  "pages": ["https://rej.test/", "https://rej.test/contact-us"]})
+    mail = add("mail.test", "verified", "email")
+    ctx.db.log_event("verified", mail, "checker", {"channel": "email", "pages": ["https://mail.test/"],
+                                                   "form": {"how": "browser", "found": False}})
+    cap = add("cap.test", "verified", "email", "https://cap.test/contact")           # a CAPTCHA form: not 'no form'
+    ctx.db.log_event("verified", cap, "checker", {"channel": "email", "form": {"how": "browser", "found": False}})
+    ok = add("ok.test", "verified", "form", "https://ok.test/contact")
+    ctx.db.log_event("verified", ok, "checker", {"channel": "form"})
+    other = add("area.test", "rejected", None)
+    ctx.db.log_event("rejected", other, "checker", {"reason": "outside area"})
+    rows = FF.sample(ctx, 2, 10)
+    assert {r["domain"]: r["sample_why"] for r in rows} == {"lane.test": "forms lane", "rej.test": "checker",
+                                                            "mail.test": "checker"}
+    seen_hints = []
+
+    def inspect_page(c, firm, page, deadline=None, hints=None):
+        seen_hints.append((firm["domain"], hints))
+        return {"has_form": False, "reason": "no general enquiry form found", "pages": [firm["website"]]}, None, []
+    monkeypatch.setattr(I, "inspect_page", inspect_page)
+    import leadbot.forms.browser as B
+    monkeypatch.setattr(B, "new_page", lambda b: object())
+    monkeypatch.setattr(B, "close_page", lambda p: None)
+    out = FF.recheck(ctx, rows, browser=None)
+    assert [o["verdict"] for o in out] == ["none"] * 3 and {o["from"] for o in out} == {"forms lane", "checker"}
+    assert ("rej.test", ["https://rej.test/contact-us"]) in seen_hints
+    assert FF.recheck(ctx, rows, browser=None, budget_s=10) == []          # never past the diagnostics time limit
