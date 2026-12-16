@@ -86,7 +86,7 @@ def judge(row) -> tuple[str, str, str] | None:
     refused = [n for n in notes if REFUSED.search(n) and not TAKEN.search(n)]
     if refused and not taken:
         return "unconfirmed", "refused_thanks", \
-            f"the thank-you was shown but their server only refused it ({refused[0][:60]}) - not sure it arrived"
+            f"their server only refused it ({refused[0][:60]}) - not sure it arrived"
     if FORM_SERVICE.search(net) and not (row["proof_text"] or "").strip() and \
             "formsubmit" in (_action_host(row["form_notes"]) + " " + net).lower():
         return "unconfirmed", "formsubmit", \

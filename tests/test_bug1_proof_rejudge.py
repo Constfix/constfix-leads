@@ -74,14 +74,15 @@ def test_apply_keeps_the_old_level_lowers_todays_accepted_count_and_is_idempoten
     assert accepted_today(ctx) == before - 1
     r = _lvl(ctx, rows["refused"])
     assert (r["proof_level"], r["proof_level_before"]) == ("unconfirmed", "page")
-    assert r["proof_net"].startswith("rejudged: the thank-you was shown but their server only refused it") and \
+    assert r["proof_net"].startswith("rejudged: their server only refused it (the site's server refused it (HTTP 405))") and \
         r["proof_net"].endswith("the site's server refused it (HTTP 405)")                 # the old evidence kept
     assert _lvl(ctx, rows["service_ok"])["proof_level"] == "server" and _lvl(ctx, rows["cf7"])["proof_level"] == "server"
     ev = [json.loads(x["data"]) for x in ctx.db.all("SELECT data FROM events WHERE type='proof_rejudged'")]
     assert sorted(e["rule"] for e in ev) == ["formsubmit", "refused_thanks"] and all(e["from"] for e in ev)
     assert PR.apply(ctx, days=7)["changed"] == 0                            # idempotent
     tone, line = caption("unconfirmed", "Success!", r["proof_net"])
-    assert tone == "warn" and line.startswith("Site showed 'Success!', but the thank-you was shown but their server")
+    assert tone == "warn" and line == ("Site showed 'Success!', but their server only refused it (the site's server "
+                                       "refused it (HTTP 405)) - not sure it arrived")
 
 
 def test_undo_puts_every_level_back(ctx, rows):
