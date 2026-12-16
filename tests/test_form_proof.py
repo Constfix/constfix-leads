@@ -308,9 +308,9 @@ def _seed_levels(ctx):
     for st, why, lv, txt, net, hm in rows:
         t = f"2026-12-15 {hm}:00"
         ctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, blocked_reason, sent_at, created_at, "
-                      "proof_level, proof_text, proof_net, mailbox) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                      "proof_level, proof_text, proof_net, mailbox, clicked_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                       (fid, "form", "first", "x", st, why, t if st == "sent" else None, t, lv, txt, net,
-                       "https://acme.co.uk/contact"))
+                       "https://acme.co.uk/contact", t))      # LEAD3: every row here is a real Send click
     ctx.db.log_event("form_sent", fid, "forms", {"message_id": 5, "detail": "success message seen"})
     return fid
 
