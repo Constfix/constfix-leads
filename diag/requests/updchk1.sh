@@ -1,0 +1,3 @@
+uptime
+ps
+df
