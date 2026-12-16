@@ -1,0 +1,38 @@
+== diag 20261216-rsh-b at 2026-12-16T02:50:26Z (server time UTC) ==
+
+$ sql: SELECT type, COUNT(*) n FROM events WHERE firm_id IN (223,245,605,696,755,804,732,449,717,417,421,763,794,133,199,395) GROUP BY type ORDER BY n DESC
+type	n
+rejected	32
+(1 row(s))
+
+$ sql: SELECT firm_id, type, substr(ts,1,16) t, substr(data,1,900) d FROM events WHERE firm_id IN (223,245,605,696,755,804,732,449) AND type IN ('rejected','checked','check_rejected','reject') ORDER BY id DESC LIMIT 12
+firm_id	type	t	d
+804	rejected	2026-12-15 21:06	{"pages": ["https://www.innisfree.org.uk/", "https://www.innisfree.org.uk/contact-us/", "https://www.innisfree.org.uk/about-us/todays-communities/clochar-court/", "https://www.innisfree.org.uk/about-us/", "https://www.innisfree.org.uk/residents/useful-contacts/"], "phones": ["4420726251818", "442076
+755	rejected	2026-12-15 21:05	{"pages": ["https://englishrural.org.uk/", "https://englishrural.org.uk/contact-us/", "https://englishrural.org.uk/about-us/", "https://englishrural.org.uk/about-us/research/", "https://englishrural.org.uk/about-us/join-us/", "https://englishrural.org.uk/rural-housing-in-2026-a-year-of-hard-won-prog
+732	rejected	2026-12-15 21:05	{"pages": ["https://cyron.co.uk/", "https://cyron.co.uk/index.php/contact", "https://cyron.co.uk/index.php/about", "https://cyron.co.uk/index.php/history"], "phones": ["442089645700"], "segment": "core", "finder_segment": null, "segment_score": 9, "competitor_score": 0, "postcodes": ["NW10 3JJ"], "c
+696	rejected	2026-12-15 21:04	{"pages": ["https://www.ash-shahada.org/", "https://www.ash-shahada.org/contact-us", "https://www.ash-shahada.org/team"], "phones": ["442045817585"], "segment": "core", "finder_segment": null, "segment_score": 19, "competitor_score": 0, "postcodes": ["SE5 9NR"], "closeness": 1.0, "legal_pages": ["ht
+605	rejected	2026-12-15 21:02	{"pages": ["https://majorhousingassociation.uk/", "https://majorhousingassociation.uk/contact/", "https://majorhousingassociation.uk/about-us/", "https://majorhousingassociation.uk/company-news/do-you-have-concerns-about-the-covid-vaccination/"], "phones": ["442071007676", "442071007878", "448001119
+449	rejected	2026-12-15 20:59	{"pages": ["https://wilfrid-east.org/", "https://wilfrid-east.org/about/", "https://wilfrid-east.org/housing/"], "phones": ["44748530453", "44800111999"], "segment": "core", "finder_segment": null, "segment_score": 9, "competitor_score": 0, "postcodes": ["E3 3BQ"], "closeness": 1.0, "legal_pages": [
+245	rejected	2026-12-15 20:56	{"pages": ["https://www.gcha.org.uk/", "https://www.gcha.org.uk/about-us/contact-us/", "https://www.gcha.org.uk/about-us/our-properties/", "https://www.gcha.org.uk/about-us/"], "phones": ["441474369830"], "segment": "core", "finder_segment": null, "segment_score": 11, "competitor_score": 0, "postcod
+223	rejected	2026-12-15 20:56	{"pages": ["https://everbrook.org/", "https://everbrook.org/general-inquiry/", "https://everbrook.org/general-inquiry/general-Enquiry", "https://everbrook.org/general-inquiry/repair-request", "https://everbrook.org/general-inquiry/emergency-contact"], "phones": ["442089858023", "447960541106"], "seg
+245	rejected	2026-12-15 14:57	{"pages": ["https://www.gcha.org.uk/", "https://www.gcha.org.uk/about-us/contact-us/", "https://www.gcha.org.uk/about-us/our-properties/", "https://www.gcha.org.uk/about-us/"], "phones": ["441474369830"], "segment": "core", "finder_segment": null, "segment_score": 8, "competitor_score": 0, "postcode
+804	rejected	2026-12-15 14:02	{"pages": ["https://www.innisfree.org.uk/", "https://www.innisfree.org.uk/contact-us/", "https://www.innisfree.org.uk/about-us/todays-communities/clochar-court/", "https://www.innisfree.org.uk/about-us/", "https://www.innisfree.org.uk/residents/useful-contacts/"], "phones": ["4420726251818", "442076
+755	rejected	2026-12-15 13:58	{"pages": ["https://englishrural.org.uk/", "https://englishrural.org.uk/contact-us/", "https://englishrural.org.uk/about-us/", "https://englishrural.org.uk/about-us/research/"], "phones": ["442078207930", "448000469985"], "segment": "core", "finder_segment": null, "segment_score": 5, "competitor_sco
+732	rejected	2026-12-15 13:56	{"pages": ["https://cyron.co.uk/", "https://cyron.co.uk/index.php/contact", "https://cyron.co.uk/index.php/about", "https://cyron.co.uk/index.php/history"], "phones": ["442089645700"], "segment": "core", "finder_segment": null, "segment_score": 9, "competitor_score": 0, "postcodes": ["NW10 3JJ"], "c
+(12 row(s))
+
+$ sql: SELECT id, name, website, company_no, company_type, is_corporate, substr(corporate_evidence,1,300) ev, checked_at FROM firms WHERE id IN (223,245,605,696,755,804,732,449,717,417,421,763)
+id	name	website	company_no	company_type	is_corporate	ev	checked_at
+223	Everbrook Housing Co-operative	https://everbrook.org/	None	None	None	None	2026-12-15 20:56:31
+245	Gravesend Churches Housing Association (GCHA)	https://gcha.org.uk/	None	None	None	None	2026-12-15 20:56:40
+417	Stoll	https://stoll.org.uk/	None	None	None	None	2026-12-15 20:58:48
+421	Thames Reach	https://thamesreach.org.uk/	None	None	None	None	2026-12-16 00:21:08
+449	Wilfrid East London Housing Co-operative	https://wilfrid-east.org/	None	None	None	None	2026-12-15 20:59:55
+605	Major Housing Association	https://majorhousingassociation.uk/	None	None	None	None	2026-12-15 21:02:44
+696	Ash-Shahada Housing Association	https://ash-shahada.org/	None	None	None	None	2026-12-15 21:04:18
+717	Central & Cecil (C&C)	https://ccht.org.uk/	None	None	None	None	2026-12-15 21:04:32
+732	Cyron Housing Co-operative	https://cyron.co.uk/	None	None	None	None	2026-12-15 21:05:00
+755	English Rural Housing Association	https://englishrural.org.uk/	None	None	None	None	2026-12-15 21:05:32
+763	Fox Grove Homes	https://foxgrovehomes.com/	None	None	None	None	2026-12-15 21:05:35
+804	Innisfree Housing Association	https://innisfree.org.uk/	None	None	None	None	2026-12-15 21:06:43
+(12 row(s))
