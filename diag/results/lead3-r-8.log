@@ -1,0 +1,101 @@
+== diag lead3-r-8 at 2026-12-16T15:54:06Z (server time UTC) ==
+
+$ sql: SELECT status, COUNT(*), SUM(corporate_evidence LIKE '%companies_house%') FROM firms WHERE source='brave' GROUP BY status
+status	COUNT(*)	SUM(corporate_evidence LIKE '%companies_house%')
+contacted	20	None
+dup	2	None
+rejected	276	None
+replied	1	None
+verified	48	None
+(5 row(s))
+
+$ sql: SELECT kind, status, COUNT(*) FROM ray_queue WHERE kind='portal' AND detail LIKE 'Found by web search%' GROUP BY 1,2
+kind	status	COUNT(*)
+(0 row(s))
+
+$ sql: SELECT found_by, status, COUNT(*), SUM(title IS NOT NULL) FROM portal_subs GROUP BY 1,2
+found_by	status	COUNT(*)	SUM(title IS NOT NULL)
+client	client	3	0
+(1 row(s))
+
+$ sql: SELECT id, name, domain, status FROM firms WHERE source='brave' AND status IN ('verified','contacted') AND (corporate_evidence IS NULL OR corporate_evidence NOT LIKE '%companies_house%') ORDER BY id LIMIT 80
+id	name	domain	status
+20	GB-CHC-228514	findthatcharity.uk	verified
+30	Letting Agents and Property Management Chelsea SW3	manage-my-property.co.uk	contacted
+32	Ashdown Marks Ltd	ashdownmarks.co.uk	verified
+33	Property Agent in London · Greater London Properties	greaterlondonproperties.co.uk	contacted
+35	Grange London	grange.london	verified
+43	London EC2M	fraserbond.com	contacted
+45	EC Residential	ecresidential.co.uk	verified
+48	Comfy Workers	comfyworkers.com	verified
+49	Nezt Ltd	nezt.co.uk	verified
+50	AJ Premier Property	ajpremierproperty.co.uk	verified
+57	Rock One Group Holdings Ltd	nicheservicedapartments.co.uk	verified
+58	LMV Properties	lmvproperty.co.uk	contacted
+89	Rory MacDonald	rorymacproperty.com	contacted
+3148	SAM Conveyancing	samconveyancing.co.uk	verified
+3153	Hi Residential	hi-residential.com	verified
+3165	FDIS Inspector-Led	firedoorspro.co.uk	verified
+3168	DE Fire Compliance	defirecompliance.co.uk	verified
+3170	Fire Guard Services	fireguardservices.com	contacted
+3175	ZFA Group	zfagroup.com	contacted
+3184	Fire risk assessment and fire compliance services in Leatherhead	inspectasfiresafety.co.uk	contacted
+3194	Regal Estates	regalestate.co.uk	verified
+3198	Majestic Properties	majesticproperties.co.uk	contacted
+3202	Trusted Local Agent	mosslondonlettings.co.uk	contacted
+3207	Right to Manage	thertmcompany.co.uk	verified
+3218	Howard Morley & Sons	hmorley.co.uk	verified
+3221	Kavu	kavu.biz	verified
+3224	Erte Properties	erteproperties.co.uk	verified
+3228	AH&L	attewellhardwickeandleahy.co.uk	contacted
+3230	Druce & Partners Limited	druce-partners.co.uk	verified
+3233	Bradford Howley LLP	bradfordandhowley.com	verified
+3235	Cosey Homes	coseyhomes.co.uk	verified
+3236	Stuart Henley & Partners	planningconsent.com	verified
+3237	Sterling Surveyors Ltd	sterlingsurveyors.co.uk	verified
+3241	Surveys & Valuations	hardingsurveyors.co.uk	verified
+3247	Woking, Surrey	adileakdetection.co.uk	contacted
+3249	L.D.S. Leak Detection Specialists Ltd	leakdetectionspecialists.co.uk	verified
+3257	Water Leak Surrey	miracleleakdetection.co.uk	contacted
+3259	Local Leak Detection Specialists	pro-leakdetection.co.uk	contacted
+3260	The Leak Finder Ltd	leaksfinder.co.uk	verified
+3264	Rotherhithe Residential Management Ltd	romanco.co.uk	verified
+3278	Complete Water Care	completewatercare.co.uk	verified
+3300	Just Management	just-management.co.uk	verified
+3303	Leasehold Management	effefftee.co.uk	verified
+3304	Blakes	blakessurveyors.com	verified
+3305	Arcadia Law	arcadialaw.co.uk	verified
+3310	Aston Pearl	astonpearl.co.uk	verified
+3314	Property Partners North London Limited	propertypartnerslondon.com	verified
+3317	Austin Chambers And Co	austinchambers.co.uk	verified
+3324	All Asbestos Environmental Ltd	allasbestos.co.uk	verified
+3325	Goodbye Asbestos Ltd	goodbyeasbestos.co.uk	verified
+3327	Best Rates and Service	meyerenvironmental.co.uk	verified
+3331	Southern Asbestos	southernasbestos.co.uk	verified
+3344	Simon	camfordsutton.com	verified
+3350	BluNest Property	blunestproperty.co.uk	verified
+3351	Easy EPC	easyepc.org	verified
+3355	HHP Electrical	hhpelectrical.co.uk	contacted
+3356	EICR Electrical Inspection & Testing High Wycombe	wycombe-electrical.com	verified
+3357	NICEIC	eicrcompliant.co.uk	contacted
+3358	MD Bespoke Electricians	mdbespokesolutions.com	verified
+3370	2ManageProperty	2manageproperty.co.uk	contacted
+3371	Right to Manage (RTM)/RTM Companies	jonathanlea.net	verified
+3411	Corpium	corpium.co.uk	verified
+3414	Inspectors	flair-environmental.co.uk	verified
+3424	Remanco	remanco.co.uk	verified
+3425	Vesta Property Solutions	vestapropertysolutions.co.uk	contacted
+3436	Fire Risk Assessment Richmond upon Thames	frapro.co.uk	contacted
+3438	All Landlord Certificates Limited	alllandlordcertificates.co.uk	verified
+3444	Cityrez	cityrezltd.co.uk	contacted
+(68 row(s))
+
+$ sql: SELECT id, name, domain, status FROM firms WHERE source='brave' AND (name LIKE '% · %' OR name LIKE '% | %' OR name LIKE '% - %') ORDER BY id DESC LIMIT 40
+id	name	domain	status
+33	Property Agent in London · Greater London Properties	greaterlondonproperties.co.uk	contacted
+(1 row(s))
+
+$ sql: SELECT COUNT(*) FROM firms WHERE source='brave' AND status='checking'
+COUNT(*)
+0
+(1 row(s))
