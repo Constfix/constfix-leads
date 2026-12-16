@@ -1,0 +1,184 @@
+== diag 20261216-cnv1-c at 2026-12-16T12:02:18Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN EXISTS(SELECT 1 FROM messages p WHERE p.firm_id=m.firm_id AND p.channel='form' AND p.id<m.id AND p.status IN ('failed','sent','blocked')) THEN 'retry' ELSE 'first' END k, substr(m.created_at,1,10) d, m.status, COALESCE(m.proof_level,'-') lvl, COUNT(*) n FROM messages m WHERE m.channel='form' AND m.created_at>=datetime('now','-48 hours') AND m.status IN ('sent','failed') GROUP BY 1,2,3,4 ORDER BY 2,1,3,4
+k	d	status	lvl	n
+first	2026-12-15	failed	-	14
+first	2026-12-15	failed	failed	107
+first	2026-12-15	sent	email	18
+first	2026-12-15	sent	page	114
+first	2026-12-15	sent	server	94
+first	2026-12-15	sent	unconfirmed	29
+retry	2026-12-15	failed	failed	2
+retry	2026-12-15	sent	server	1
+first	2026-12-16	failed	failed	51
+first	2026-12-16	sent	email	8
+first	2026-12-16	sent	page	46
+first	2026-12-16	sent	server	37
+first	2026-12-16	sent	unconfirmed	8
+retry	2026-12-16	failed	failed	76
+retry	2026-12-16	sent	email	5
+retry	2026-12-16	sent	page	10
+retry	2026-12-16	sent	server	14
+retry	2026-12-16	sent	unconfirmed	22
+(18 row(s))
+
+$ sql: SELECT substr((SELECT COALESCE(p.blocked_reason,p.status) FROM messages p WHERE p.firm_id=m.firm_id AND p.channel='form' AND p.id<m.id AND p.status IN ('failed','blocked') ORDER BY p.id DESC LIMIT 1),1,60) prev, m.status, COALESCE(m.proof_level,'-') lvl, COUNT(*) n FROM messages m WHERE m.channel='form' AND m.created_at>=date('now') AND m.status IN ('sent','failed') AND EXISTS(SELECT 1 FROM messages p WHERE p.firm_id=m.firm_id AND p.channel='form' AND p.id<m.id AND p.status IN ('failed','blocked')) GROUP BY 1,2,3 ORDER BY n DESC LIMIT 60
+prev	status	lvl	n
+no confirmation and the form is unchanged	failed	failed	18
+their site's firewall turned the form away (HTTP 403) – we n	failed	failed	7
+the site's server refused it (Contact Form 7, HTTP 403)	failed	failed	6
+the site's server refused it (HTTP 403)	sent	unconfirmed	5
+their site's firewall turned the form away (HTTP 403) – we n	sent	unconfirmed	4
+multi-step form: never reached a message box	sent	page	3
+multi-step form: never reached a message box	sent	server	3
+the Send button stayed greyed out – their form didn't accept	failed	failed	3
+their site had an error (HTTP 500), so we can't tell whether	failed	failed	3
+browser validation stopped the form: Survey Type: ('Please s	failed	failed	2
+browser validation stopped the form: Which sector are you in	failed	failed	2
+error or validation message	sent	server	2
+error or validation message: 'Please select an interest'	failed	failed	2
+form service refused it (HTTP 403)	sent	unconfirmed	2
+multi-step form: never reached a message box	sent	unconfirmed	2
+no confirmation and the form is unchanged	sent	unconfirmed	2
+stopped while pacing	sent	server	2
+the site's server refused it (HTTP 500)	failed	failed	2
+their form said 'An error occurred when submitting the form,	failed	failed	2
+their site's firewall turned the form away (HTTP 403) – we n	sent	email	2
+their site's firewall turned the form away (HTTP 403) – we n	sent	server	2
+body: never 'Home Counties'	sent	server	1
+browser validation stopped the form: Full Name* ('Please fil	failed	failed	1
+browser validation stopped the form: Your Name ('Please fill	failed	failed	1
+error or validation message	sent	unconfirmed	1
+error or validation message: 'A PHP Error was encountered Se	failed	failed	1
+error or validation message: 'Contact NAME EMAIL ADDRESS MOB	sent	page	1
+error or validation message: 'Contact Us Sorry, but you have	sent	unconfirmed	1
+error or validation message: 'ERROR - TRY AGAIN'	failed	failed	1
+error or validation message: 'Internal Server Error The serv	failed	failed	1
+error or validation message: 'Network error. Please try agai	failed	failed	1
+error or validation message: 'Please refresh the page and tr	sent	page	1
+error or validation message: 'Please tick the box to confirm	failed	failed	1
+error or validation message: 'Rent Fees & Terms About Us Con	sent	unconfirmed	1
+error or validation message: 'Server Error 500 - Internal se	failed	failed	1
+error or validation message: 'This field is required.'	failed	failed	1
+error or validation message: 'This field is required.'; left	failed	failed	1
+error or validation message: 'We could not submit your enqui	failed	failed	1
+error or validation message: 'We couldn’t send your message.	failed	failed	1
+error or validation message: 'be submitted due to the proble	failed	failed	1
+error shown: generic:Email configuration is incomplete. Plea	failed	failed	1
+error shown: generic:Error! There was an error sending your 	failed	failed	1
+error shown: gravity:There was a problem with your submissio	failed	failed	1
+fact looks like marketing fluff (boilerplate, a person, an a	failed	failed	1
+fact looks like marketing fluff (boilerplate, a person, an a	sent	page	1
+fact looks like marketing fluff (boilerplate, a person, an a	sent	server	1
+fact looks like marketing fluff (boilerplate, a person, an a	sent	unconfirmed	1
+multi-step form: never reached a message box	failed	failed	1
+no confirmation and the form is unchanged	sent	page	1
+no confirmation and the form is unchanged	sent	server	1
+no confirmation and the form is unchanged (the Send button w	sent	server	1
+no confirmation and the form is unchanged (the Send button w	sent	unconfirmed	1
+no confirmation and the form is unchanged; left empty: Leave	sent	email	1
+not sent: Error: Locator.check: Clicking the checkbox did no	sent	email	1
+not sent: Error: Locator.check: Element is outside of the vi	failed	failed	1
+not sent: Error: Locator.check: Element is outside of the vi	sent	page	1
+required fields we can't fill honestly: Postcode	sent	email	1
+stopped while pacing	failed	failed	1
+stopped while pacing	sent	page	1
+stopped while pacing	sent	unconfirmed	1
+(60 row(s))
+
+$ leadbot tools.failure_report --hours 12 --top 30
+🧯 Form failures, last 12 h: 136 of 284 tries (48%) · our side 36 · their side 67 · unclear 33
+Our side (the bot got it wrong):
+ 16 × Send did nothing: no request, form unchanged (e.g. bekindliving.org.uk, alixproperty.co.uk, coverahousing.co.uk) · they said: "s app didn"
+ 7 × The bot couldn't reach a box (hidden, off-screen or slow) (e.g. mayfairlivingcollection.co.uk, aohomelettings.co.uk, platform.life)
+ 7 × A dropdown / choice / tick-box question was left unanswered (e.g. wixamsholidaylets.com, fernbuildingsurveyors.com, wfs.uk.com) · they said: "Please select an item in the list."
+ 4 × A required box was left empty (e.g. doganpropertycompliance.com, remlimited.com, vitolivingestates.co.uk) · they said: "user.email is required"
+ 🆕 1 × Their page kept emptying our answers before Send (never pressed) (e.g. remlimited.com)
+ 1 × Their message box is too small for our message (e.g. aapsurveyors.com)
+Their side (the site failed or refused):
+ 24 × Their firewall or form service refused it (403) (e.g. gemfproperty.co.uk, expandstays.com, hmorley.co.uk) · they said: "s firewall turned the form away (HTTP 403) – we never try to get round it; put on your"
+ 15 × Hidden 'confirm you're human' check after Send (goes to your CAPTCHA queue) (e.g. fealproperty.co.uk, hyperionproperty.co.uk, fernbuildingsurveyors.com) · they said: "Verification Please confirm you"
+ 14 × Their website crashed on Send (server error 5xx) (e.g. yieldbase.co.uk, grandpropertiesuk.co.uk, countyestatepubs.co.uk) · they said: "Internal Server Error The server encountered an internal error or misco"
+ 7 × Their own email is broken, so nobody's messages reach them (e.g. hcspropertymanagement.com, amksafetyconsultancy.co.uk, renovaltd.co.uk) · they said: "We couldn"
+ 5 × Their form sends to a broken address (404 / 409) (e.g. mdaproperty.co.uk, lettsgetsmart.com, parkmeadestates.co.uk)
+ 2 × Form only opens an email program or WhatsApp (nothing goes to their website) (e.g. gatetosolutions.co.uk, makgudltd.co.uk) · they said: "s computer (mailto) - nothing goes to their website; their Send button says"
+Unclear (the site gave no reason):
+ 12 × The site said 'something went wrong / try again' (e.g. dorchesterestates.co.uk, reworkslondon.com, defirecompliance.co.uk) · they said: "Sorry!Something Went Wrong."
+ 5 × Other: nothing was sent: their page showed a thank-you (success message seen) but no re (e.g. ejstewartproperties.co.uk, snedition.co.uk, ainsleywilmot.co.uk)
+ 3 × Other: the site said a field was wrong (Contact Form 7: validation_failed) (e.g. goodbyeasbestos.co.uk, mdbespokesolutions.com, nriglobalservices.com)
+ 2 × Other: nothing was sent: their page went to another page, but no request left the brows (e.g. step4property.co.uk, mcrosesolutions.co.uk)
+ 2 × Send button stayed greyed out (their form didn't accept our entries) (e.g. burstone.com, nationalbuildingconsultants.co.uk)
+ 1 × Other: A PHP Error was encountered Severity: Warning Message: mail() (e.g. allisonlodge.co.uk)
+ 1 × Other: Bir hata oluştu. Lütfen tekrar deneyin. (e.g. hrinternational.co.uk)
+ 🆕 1 × Other: browser validation stopped the form (e.g. wfs.uk.com)
+ 1 × Other: no box for our message on this form (e.g. mashki.co.uk)
+ 🆕 1 × Other: not sent: the site's own hidden check field stayed empty (csrf_token) (e.g. smsonsproperties.com)
+ 1 × Other: Please check this box if you want to proceed. (e.g. keystagecic.co.uk)
+ 🆕 1 × Other: Please match the requested format. (e.g. farrisknight.com)
+ 1 × Other: We couldn (e.g. airleakagetesting.co.uk)
+ 1 × The site showed an error without saying what (e.g. ajfire.co.uk)
+🆕 = not seen before (4 new kinds of failure)
+
+$ sql: SELECT m.id, f.domain, m.created_at, substr(m.blocked_reason,1,120) reason FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='failed' AND m.created_at>=datetime('now','-3 hours') ORDER BY m.id DESC
+id	domain	created_at	reason
+791	fealproperty.co.uk	2026-12-16 11:53:34	CAPTCHA refused: 'Verification Please confirm you're human.'
+788	step4property.co.uk	2026-12-16 11:44:22	nothing was sent: their page went to another page, but no request left the browser
+785	bekindliving.org.uk	2026-12-16 11:40:19	no confirmation and the form is unchanged (nothing was sent to their site)
+781	hyperionproperty.co.uk	2026-12-16 11:37:53	CAPTCHA refused: 'Verification Please confirm you're human.'
+780	alixproperty.co.uk	2026-12-16 11:37:36	no confirmation and the form is unchanged
+778	wfs.uk.com	2026-12-16 11:24:15	browser validation stopped the form
+777	fernbuildingsurveyors.com	2026-12-16 11:24:13	CAPTCHA refused: 'Verification Please confirm you're human.'
+776	burstone.com	2026-12-16 11:24:03	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+775	remlimited.com	2026-12-16 11:23:39	not sent: their page kept emptying our answers before Send (Your Name, Email Address) even when typed key by key - Send 
+773	brandedbricks.co.uk	2026-12-16 11:14:46	CAPTCHA refused: 'Verification Please confirm you're human.'
+770	farrisknight.com	2026-12-16 10:51:27	browser validation stopped the form: email ('Please match the requested format.')
+762	yieldbase.co.uk	2026-12-16 10:07:10	their site had an error again (HTTP 500): their form looks broken – their form is marked broken
+(12 row(s))
+
+$ shot 785
+saved as diag/results/20261216-cnv1-c-shot-785.jpg
+
+$ shot 780
+saved as diag/results/20261216-cnv1-c-shot-780.jpg
+
+$ shot 730
+saved as diag/results/20261216-cnv1-c-shot-730.jpg
+
+$ shot 715
+saved as diag/results/20261216-cnv1-c-shot-715.jpg
+
+$ shot 668
+saved as diag/results/20261216-cnv1-c-shot-668.jpg
+
+$ shot 637
+saved as diag/results/20261216-cnv1-c-shot-637.jpg
+
+$ shot 729
+saved as diag/results/20261216-cnv1-c-shot-729.jpg
+
+$ shot 677
+saved as diag/results/20261216-cnv1-c-shot-677.jpg
+
+$ shot 663
+saved as diag/results/20261216-cnv1-c-shot-663.jpg
+
+$ shot 615
+saved as diag/results/20261216-cnv1-c-shot-615.jpg
+
+$ shot 571
+saved as diag/results/20261216-cnv1-c-shot-571.jpg
+
+$ shot 542
+saved as diag/results/20261216-cnv1-c-shot-542.jpg
+
+$ shot 433
+saved as diag/results/20261216-cnv1-c-shot-433.jpg
+
+$ shot 396
+saved as diag/results/20261216-cnv1-c-shot-396.jpg
+
+$ shot 343
+saved as diag/results/20261216-cnv1-c-shot-343.jpg
+
+$ shot 293
+saved as diag/results/20261216-cnv1-c-shot-293.jpg

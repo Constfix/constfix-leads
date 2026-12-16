@@ -1,0 +1,153 @@
+== diag 20261216-blk1-f at 2026-12-16T12:01:07Z (server time UTC) ==
+
+$ leadbot finder.guess_sample --sic 98000 --n 50 --seed 2
+Website lookups again for 50 SIC 98000 companies that got no site (read-only, nothing stored)
+before: 0 of 50 found a site (0%)
+     38  no candidate domain resolves
+      4  another firm's site
+      3  names the firm, no proof
+      3  no answer / HTTP error
+      2  time box
+after: 0 of 50 found a site (0%)
+     38  no candidate domain resolves
+      5  another firm's site
+      4  names the firm, no proof
+      2  no answer / HTTP error
+      1  time box
+officers: 0 of 50 found a site (0%)
+     38  no candidate domain resolves
+      5  another firm's site
+      4  names the firm, no proof
+      2  no answer / HTTP error
+      1  time box
+Per company (before -> after; resolving candidates):
+  THE LANE RESIDENTS ASSOCIATION LTD             no candidate domain resolves -> no candidate domain resolves  
+  23 UNDERHILL ROAD RESIDENTS ASSOCIATION LIMITE no candidate domain resolves -> no candidate domain resolves  
+  BUCKHURST PLACE MANAGEMENT LIMITED             no candidate domain resolves -> no candidate domain resolves  
+  ELM GROVE MANAGEMENT COMPANY LIMITED           names the firm, no proof     -> names the firm, no proof      elmgrove.co.uk elmgrove.com elmgrove.uk elmgrove.net
+  "LYNWOOD HOUSE" MANAGEMENT LIMITED             no answer / HTTP error       -> names the firm, no proof      lynwoodhouse.com lynwoodhouse.net lynwood-house.co.uk lynwood-house.com
+  73 GRANGE ROAD EALING LIMITED                  no candidate domain resolves -> no candidate domain resolves  
+  GARRICK ESTATE LIMITED                         names the firm, no proof     -> names the firm, no proof      garrick.co.uk garrick.com
+  SOVEREIGN VIEWS MANAGEMENT COMPANY LIMITED     no candidate domain resolves -> no candidate domain resolves  
+  ABBEY WALK COGGESHALL MANAGEMENT CO LTD        another firm's site          -> another firm's site           abbeywalk.co.uk
+  11 ALEXANDRA VILLAS BRIGHTON LIMITED           no candidate domain resolves -> no candidate domain resolves  
+  FIVEWAYS MANAGEMENT CO. LIMITED                names the firm, no proof     -> names the firm, no proof      fiveways.co.uk fiveways.com fivewayslondon.co.uk fiveways.uk
+  1 BARLOW PLACE LIMITED                         no candidate domain resolves -> no candidate domain resolves  
+  18-21 DORSET COURT (FREEHOLD) COMPANY LIMITED  no candidate domain resolves -> no candidate domain resolves  
+  TAKEMAJOR LIMITED                              no answer / HTTP error       -> no answer / HTTP error        takemajor.com
+  HONEYJET LIMITED                               another firm's site          -> another firm's site           honeyjet.co.uk honeyjet.com
+  25KPR LTD                                      no candidate domain resolves -> no candidate domain resolves  
+  FOURTEEN LADBROKE SQUARE LIMITED               no candidate domain resolves -> no candidate domain resolves  
+  4 LEATHWAITE ROAD LIMITED                      no candidate domain resolves -> no candidate domain resolves  
+  38 NW2 5DS RTM COMPANY LTD                     no candidate domain resolves -> no candidate domain resolves  
+  SIXPENNY COURT (BARKING) MANAGEMENT COMPANY LI no candidate domain resolves -> no candidate domain resolves  
+  CHARTERHOUSE ROAD MANAGEMENT COMPANY LIMITED   no candidate domain resolves -> no candidate domain resolves  
+  44 ELM PARK GARDENS LIMITED                    no candidate domain resolves -> no candidate domain resolves  
+  42 WOODLAND TERRACE LTD                        no candidate domain resolves -> no candidate domain resolves  
+  113-120 BEAUFORT MANSIONS LIMITED              no candidate domain resolves -> no candidate domain resolves  
+  ESTERBROOKE MANAGEMENT LIMITED                 no candidate domain resolves -> no candidate domain resolves  
+  WILBRAHAM ROAD MANAGEMENT COMPANY LIMITED      no candidate domain resolves -> no candidate domain resolves  
+  ALLINGHAM COURT MANAGEMENT LIMITED             another firm's site          -> another firm's site           allinghamcourt.co.uk
+  39 WARWICK AVENUE LIMITED                      no candidate domain resolves -> no candidate domain resolves  
+  232 PORTNALL ROAD LIMITED                      no candidate domain resolves -> no candidate domain resolves  
+  CLIFTON HOUSE (FREEHOLD) LTD                   another firm's site          -> another firm's site           cliftonhouse.co.uk
+  CHOICEPURPOSE PROPERTY MANAGEMENT LIMITED      no candidate domain resolves -> no candidate domain resolves  
+  32 GROSVENOR STREET FREEHOLD LIMITED           no candidate domain resolves -> no candidate domain resolves  
+  POUND CLOSE MANAGEMENT LIMITED                 no candidate domain resolves -> no candidate domain resolves  
+  LETBOROUGH LIMITED                             no candidate domain resolves -> no candidate domain resolves  
+  DUKEMINSTER ROAD BLOCK 6 FREEHOLD LIMITED      no candidate domain resolves -> no candidate domain resolves  
+  ST. SAVIOURS HOUSE FREEHOLD LIMITED            no answer / HTTP error       -> no answer / HTTP error        stsaviours.co.uk
+  75/76 WARWICK SQUARE MANAGEMENT LIMITED        no candidate domain resolves -> no candidate domain resolves  
+  DENWELL ESTATES LTD                            time box                     -> time box                      denwell.co.uk denwell.com
+  STRATHMORE MANAGEMENT (RICHMOND) LIMITED       no candidate domain resolves -> no candidate domain resolves  
+  1-11 (ODDS) WARE POINT DRIVE RTM COMPANY LIMIT no candidate domain resolves -> no candidate domain resolves  
+  24 THAMESIDE LIMITED                           no candidate domain resolves -> no candidate domain resolves  
+  ALEXANDRA ROAD MANAGEMENT COMPANY LIMITED      time box                     -> another firm's site           alexandraroadmanagement.co.uk alexandraroad.co.uk
+  TREGENNA CLOSE LIMITED                         no candidate domain resolves -> no candidate domain resolves  
+  FETTER ACQUISITIONS LIMITED                    no candidate domain resolves -> no candidate domain resolves  
+  32 SHIRLOCK ROAD (MANAGEMENT) LIMITED          no candidate domain resolves -> no candidate domain resolves  
+  61 KENSINGTON COURT LIMITED                    no candidate domain resolves -> no candidate domain resolves  
+  119 KHR MANAGEMENT COMPANY LIMITED             no candidate domain resolves -> no candidate domain resolves  
+  ASTERA MEWS MANAGEMENT SERVICES LIMITED        no candidate domain resolves -> no candidate domain resolves  
+  CALDER COURT (FREEHOLD) LIMITED                no candidate domain resolves -> no candidate domain resolves  
+  ESTMANCO (MONTAGUE ROAD) LIMITED               no candidate domain resolves -> no candidate domain resolves  
+Wider shapes: +0 site(s) on 50 (+0% of lookups)
+Officer postcode proof on top: +0 site(s) on 50 (+0% of lookups)
+Sites found (proof):
+
+$ leadbot finder.guess_sample --sic 98000 --n 50 --seed 3
+Website lookups again for 50 SIC 98000 companies that got no site (read-only, nothing stored)
+before: 1 of 50 found a site (2%)
+     41  no candidate domain resolves
+      4  another firm's site
+      2  parked / for sale
+      1  no answer / HTTP error
+      1  names the firm, no proof
+      1  found (postcode)
+after: 1 of 50 found a site (2%)
+     41  no candidate domain resolves
+      5  another firm's site
+      2  parked / for sale
+      1  names the firm, no proof
+      1  found (postcode)
+officers: 1 of 50 found a site (2%)
+     41  no candidate domain resolves
+      4  another firm's site
+      3  parked / for sale
+      1  names the firm, no proof
+      1  found (postcode)
+Per company (before -> after; resolving candidates):
+  COURT LODGE FARM MANAGEMENT COMPANY LIMITED    no answer / HTTP error       -> another firm's site           courtlodge.co.uk courtlodgefarm.uk
+  20 CLONBROCK ROAD LIMITED                      no candidate domain resolves -> no candidate domain resolves  
+  MADELEINE TERRACE MANAGEMENT COMPANY LIMITED   no candidate domain resolves -> no candidate domain resolves  
+  98 AMHURST PARK LIMITED                        no candidate domain resolves -> no candidate domain resolves  
+  1-11 KIRKHAM ROAD RTM COMPANY LIMITED          no candidate domain resolves -> no candidate domain resolves  
+  TWENTY ONE THOROLD ROAD MANAGEMENT COMPANY LTD another firm's site          -> another firm's site           twentyone.co.uk
+  HHLA LIMITED                                   no candidate domain resolves -> no candidate domain resolves  
+  "THE LYNCH" MANAGEMENT LIMITED                 another firm's site          -> another firm's site           lynchmanagement.com lynch.co.uk lynch.com lynch.uk
+  24 NS LIMITED                                  no candidate domain resolves -> no candidate domain resolves  
+  BLYTHE HILL PLACE MANAGEMENT LIMITED           no candidate domain resolves -> no candidate domain resolves  
+  77 CANFIELD GARDENS MANAGEMENT COMPANY LIMITED no candidate domain resolves -> no candidate domain resolves  
+  143 SOUTHGATE ROAD LIMITED                     no candidate domain resolves -> no candidate domain resolves  
+  BRACONHYRST RTM COMPANY LIMITED                no candidate domain resolves -> no candidate domain resolves  
+  MUSEUM MEWS RTM COMPANY LTD                    no candidate domain resolves -> no candidate domain resolves  
+  18 ARUNDEL GARDENS MANAGEMENT LIMITED          no candidate domain resolves -> no candidate domain resolves  
+  7 DICKENSON ROAD RESIDENTS LIMITED             no candidate domain resolves -> no candidate domain resolves  
+  ASHBROOK (2017) MANAGEMENT COMPANY LIMITED     no candidate domain resolves -> no candidate domain resolves  
+  WOODLANDS PROPERTY SERVICES LTD                names the firm, no proof     -> names the firm, no proof      woodlandsproperty.co.uk woodlands.co.uk woodlands.com woodlandsproperty.com
+  SCHOLARS YARD MANAGEMENT COMPANY LIMITED       no candidate domain resolves -> no candidate domain resolves  
+  230 EVERING ROAD MANAGEMENT COMPANY LIMITED    no candidate domain resolves -> no candidate domain resolves  
+  SMITHFIELD RESIDENTS PROPERTY MANAGEMENT LIMIT no candidate domain resolves -> no candidate domain resolves  
+  MUTUALTAKE PROPERTY MANAGEMENT LIMITED         no candidate domain resolves -> no candidate domain resolves  
+  DRYBURGH MANSIONS LESSEES ASSOCIATION LIMITED  no candidate domain resolves -> no candidate domain resolves  
+  NINE ELMS PIER LIMITED                         parked / for sale            -> parked / for sale             nineelms.co.uk
+  THORPEHURST LIMITED                            no candidate domain resolves -> no candidate domain resolves  
+  PIPERS COURT RTM COMPANY LIMITED               no candidate domain resolves -> no candidate domain resolves  
+  18-21 DORSET COURT (FREEHOLD) COMPANY LIMITED  no candidate domain resolves -> no candidate domain resolves  
+  21 THE LITTLE BOLTONS LIMITED                  no candidate domain resolves -> no candidate domain resolves  
+  11 FREEGROVE ROAD INVESTMENTS LIMITED          no candidate domain resolves -> no candidate domain resolves  
+  23 UNDERHILL ROAD RESIDENTS ASSOCIATION LIMITE no candidate domain resolves -> no candidate domain resolves  
+  215 ASHMORE ROAD LIMITED                       no candidate domain resolves -> no candidate domain resolves  
+  BRUNSWICK PLACE (KINGS HILL) MANAGEMENT COMPAN no candidate domain resolves -> no candidate domain resolves  
+  100 HUDDLESTON ROAD MANAGEMENT COMPANY LIMITED no candidate domain resolves -> no candidate domain resolves  
+  SCMLLA (FREEHOLD) LIMITED                      no candidate domain resolves -> no candidate domain resolves  
+  114-122 PLAISTOW LANE MANAGEMENT LIMITED       no candidate domain resolves -> no candidate domain resolves  
+  LYTTON RTM COMPANY LIMITED                     no candidate domain resolves -> no candidate domain resolves  
+  BRADSTONE BROOK MANAGEMENT COMPANY LIMITED     another firm's site          -> another firm's site           bradstonebrook.com
+  SMART CAPITAL PROPERTIES LIMITED               another firm's site          -> parked / for sale             smartcapital.co.uk smartcapital.com smart-capital.com smart-capital.net
+  BATTERSEA REACH RTM COMPANY LIMITED            found (postcode)             -> found (postcode)             https://batterseareachrtm.com/ batterseareachrtm.com batterseareach.co.uk
+  23 WT LIMITED                                  no candidate domain resolves -> no candidate domain resolves  
+  AYDARTH COURT, 39-41 OAKHILL ROAD (PUTNEY) RES no candidate domain resolves -> no candidate domain resolves  
+  THE RESIDENCE (PHASE 2) MANAGEMENT COMPANY LIM no candidate domain resolves -> no candidate domain resolves  
+  GRAYS HARLINGTON MANAGEMENT LIMITED            no candidate domain resolves -> no candidate domain resolves  
+  SAVILL HOUSE MANAGEMENT COMPANY LIMITED        no candidate domain resolves -> no candidate domain resolves  
+  TURNER HOUSE RESIDENTS' ASSOCIATION LIMITED    parked / for sale            -> parked / for sale             turnerhouse.co.uk
+  WERNA HOUSE MANAGEMENT COMPANY LIMITED         no candidate domain resolves -> no candidate domain resolves  
+  65-69 WEST KENSINGTON MANSIONS LIMITED         no candidate domain resolves -> no candidate domain resolves  
+  BIDWELL FREEHOLD LIMITED                       no candidate domain resolves -> no candidate domain resolves  
+  18 ROSECROFT AVENUE MANAGEMENT COMPANY LIMITED no candidate domain resolves -> no candidate domain resolves  
+  158 POW RTM COMPANY LIMITED                    no candidate domain resolves -> no candidate domain resolves  
+Wider shapes: +0 site(s) on 50 (+0% of lookups)
+Officer postcode proof on top: +0 site(s) on 50 (+0% of lookups)
+Sites found (proof):
+  BATTERSEA REACH RTM COMPANY LIMITED            https://batterseareachrtm.com/ (postcode)

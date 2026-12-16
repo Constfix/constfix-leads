@@ -1,0 +1,45 @@
+== diag 20261216-src1-b at 2026-12-16T12:02:18Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('job_last:safeagent','job_last:rsh','job_last:ico','job_last:discovery','job_last:member_lists','job_last:portal_users','job_last:big_managers','job_last:supply','job_last:rewatch','job_last:new_companies','safeagent_sweep','safeagent_blocked_until')
+key	value
+job_last:big_managers	2026-12-16T11:48:18.527948+00:00
+job_last:discovery	2026-12-16T11:53:42.768390+00:00
+job_last:ico	2026-12-16T11:34:06.361094+00:00
+job_last:member_lists	2026-12-15T20:51:49.779695+00:00
+job_last:new_companies	2026-12-16T08:19:39.673304+00:00
+job_last:portal_users	2026-12-16T09:24:48.933247+00:00
+job_last:rewatch	2026-12-16T11:48:18.530289+00:00
+job_last:rsh	2026-12-16T10:09:02.711342+00:00
+job_last:safeagent	2026-12-16T09:39:25.872726+00:00
+job_last:supply	2026-12-16T11:39:07.421154+00:00
+(10 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,300) d FROM events WHERE type IN ('safeagent_run','safeagent_crawl') OR (type='source_error' AND source='safeagent') ORDER BY id DESC LIMIT 6
+ts	type	d
+(0 row(s))
+
+$ sql: SELECT ts, substr(data,1,200) d FROM events WHERE type='tunable_change' ORDER BY id DESC LIMIT 3
+ts	d
+2026-12-16 00:02:20	{"keys": ["sources", "osm"], "old": 0.6, "new": 0.3, "reason": "source health: osm backed off (0 no-CAPTCHA form firms from 19 found (19 checked) in 2 days)"}
+(1 row(s))
+
+$ sql: SELECT strftime('%H', ts) h, SUM(type='verified') ver, SUM(type='rejected') rej, SUM(type='verified' AND json_extract(data,'$.channel')='form') form FROM events WHERE type IN ('verified','rejected') AND source='checker' AND ts >= datetime('now','-6 hours') GROUP BY h ORDER BY h
+h	ver	rej	form
+06	15	101	10
+07	34	38	16
+08	10	50	6
+09	0	5	0
+10	7	6	3
+11	23	67	15
+12	1	0	1
+(7 row(s))
+
+$ sql: SELECT COUNT(*) waiting FROM firms WHERE status IN ('found','checking')
+waiting
+0
+(1 row(s))
+
+$ leadbot finder.safeagent --report
+SafeAgent member agents (London + ~1 h)
+Sweep: none yet; refused until: -
+Nothing yet
