@@ -1,0 +1,12 @@
+leadbot golive_check
+version
+sql: SELECT m.id, substr(m.sent_at,12,8) AS at, m.status, f.id AS fid, substr(f.name,1,32) AS firm, f.domain, c.email AS to_addr, c.is_generic AS gen, c.first_name AS stored_first, substr(m.body,1,instr(m.body,char(10))-1) AS greeting, m.subject, m.variant, m.body_variant AS bv, m.personal_line AS chl, substr(COALESCE(m.blocked_reason,''),1,120) AS why FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN contacts c ON c.id=m.contact_id WHERE m.channel='email' AND m.created_at >= date('now') ORDER BY m.id
+sql: SELECT m.status, COUNT(*) n FROM messages m WHERE m.channel='email' AND m.created_at >= date('now') GROUP BY m.status
+sql: SELECT m.id, f.domain, m.status, substr(m.blocked_reason,1,100) AS why FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='email' AND m.created_at >= date('now') AND (f.domain IN ('britishland.com','quick-lettings.co.uk','quicklettings.co.uk') OR m.status IN ('sent','sending') AND EXISTS (SELECT 1 FROM suppression s WHERE s.kind='domain' AND s.value=f.domain))
+sql: SELECT r.id, substr(r.received_at,12,5) AS at, r.category, r.from_domain, substr(r.subject,1,60) AS subject, substr(r.snippet,1,120) AS snippet, r.firm_id, r.message_id FROM replies r WHERE COALESCE(r.received_at,'') >= date('now') ORDER BY r.id DESC LIMIT 20
+sql: SELECT day, mailbox, sent, bounces, spam_blocks, complaints, optouts, replies FROM health_daily ORDER BY day DESC LIMIT 2
+sql: SELECT address, state, daily_cap, stopped_until, reason FROM mailboxes
+sql: SELECT type, substr(ts,12,5) AS at, source, substr(data,1,200) AS data FROM events WHERE ts >= date('now') AND type IN ('mailbox_stopped','job_failed','email_result_unknown','day_halve','send_gate') AND (type!='send_gate' OR json_extract(data,'$.channel')='email') ORDER BY id DESC LIMIT 25
+sql: SELECT mailbox, result, sent_at FROM placement_tests WHERE sent_at >= date('now') ORDER BY id DESC LIMIT 5
+sql: SELECT type, substr(ts,12,8) AS at, substr(data,1,220) AS data FROM events WHERE ts >= date('now') AND (type LIKE 'email%' OR type LIKE 'placement%' OR type LIKE 'mail%' OR type LIKE 'bounce%') ORDER BY id DESC LIMIT 25
+sql: SELECT m.id, f.domain, c.email, m.status, substr(m.blocked_reason,1,140) AS why FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN contacts c ON c.id=m.contact_id WHERE m.channel='email' AND m.created_at >= date('now') AND m.status='blocked' ORDER BY m.id DESC LIMIT 20
