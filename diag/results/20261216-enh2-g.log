@@ -1,0 +1,138 @@
+== diag 20261216-enh2-g at 2026-12-16T04:06:52Z (server time UTC) ==
+
+$ sql: WITH f AS (SELECT f.*, (SELECT value FROM kv WHERE key='form_try:'||f.id) tried, (SELECT value FROM kv WHERE key='form_retry_at:'||f.id) retry_at, (SELECT MAX(h.contacted_on)||' '||group_concat(DISTINCT h.source) FROM contact_history h WHERE h.domain=f.domain AND h.source!='forms_used:worked_not_sent') hist, (SELECT COUNT(*) FROM messages m WHERE m.firm_id=f.id AND (m.status='sent' OR (m.channel='form' AND m.status IN ('failed','sending') AND m.sent_at IS NOT NULL))) sentn FROM firms f WHERE f.status='verified' AND f.channel='form') SELECT CASE WHEN tried=date('now') THEN 'tried today ('||COALESCE('retry at '||retry_at,'no retry')||')' WHEN sentn>0 THEN 'has a sent message' WHEN hist IS NOT NULL THEN 'contact_history: '||substr(hist,12) WHEN COALESCE(json_extract(form_notes,'$.tickbox'),0) THEN 'tickbox flag' WHEN COALESCE(json_extract(form_notes,'$.captcha'),0) AND tried > date('now','-14 days') THEN 'captcha flag, tried '||tried ELSE 'PICKABLE' END why, COUNT(*) n, group_concat(id) ids FROM f GROUP BY 1 ORDER BY n DESC LIMIT 40
+why	n	ids
+contact_history: forms_used:sent	58	344,351,150,413,350,441,259,418,330,236,247,325,402,434,144,338,267,382,222,388,301,320,366,391,274,286,311,179,275,439,389,406,271,343,346,277,140,238,313,339,356,360,452,293,404,432,451,457,426,211,253,297,309,411,450,193,433,167
+contact_history: forms_used:filled_for_ray	44	782,876,685,919,938,703,831,801,729,796,836,722,891,910,847,800,824,795,695,853,783,825,834,939,748,846,822,735,918,837,880,871,785,730,775,784,826,925,764,797,851,812,931,858
+contact_history: forms_used:probably_sent	34	464,561,542,623,509,547,632,593,524,598,574,541,604,663,482,650,465,467,579,479,492,641,497,527,671,555,471,546,633,597,590,459,624,619
+tried today (no retry)	23	3260,1723,1915,1661,3094,3325,1552,1992,3488,3358,2003,2808,3492,3165,3194,2556,3018,1337,3466,3383,2227,1223,3469
+contact_history: forms_used:sent,ray_sent	11	378,342,354,347,337,383,329,285,206,116,256
+contact_history: forms_used:filled_for_ray,ray_sent	6	840,894,704,866,888,816
+contact_history: ray_sent	3	1364,1263,1434
+tried today (retry at 2026-12-16 10:06:22)	1	3515
+tried today (retry at 2026-12-16 06:53:35)	1	3386
+tried today (retry at 2026-12-16 06:52:57)	1	2688
+contact_history: forms_used:sent,ray_inbox	1	306
+contact_history: forms_used:probably_sent,ray_inbox	1	503
+contact_history: forms_used:filled_for_ray,ray_inbox	1	854
+(13 row(s))
+
+$ sql: SELECT f.id, substr(f.name,1,30) name, (SELECT value FROM kv WHERE key='form_try:'||f.id) tried, (SELECT substr(json_extract(e.data,'$.reason'),1,110) FROM events e WHERE e.firm_id=f.id AND e.type='form_skipped' ORDER BY e.id DESC LIMIT 1) last_skip, (SELECT substr(e.ts,6,11) FROM events e WHERE e.firm_id=f.id AND e.type='form_skipped' ORDER BY e.id DESC LIMIT 1) skip_ts FROM firms f WHERE f.status='verified' AND f.channel='form' ORDER BY skip_ts DESC LIMIT 60
+id	name	tried	last_skip	skip_ts
+3094	EVCLUX LTD	2026-12-16	site not loading (Error) (will retry another day)	12-16 01:48
+1661	SAFEX SERVICES LTD	2026-12-16	time limit hit (site hung) (will retry another day)	12-16 01:43
+3383	Warren (London) Ltd	2026-12-16	TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("form[data-lbf=\"0	12-16 00:39
+1337	STADIUM RESIDENTIAL LTD	2026-12-16	they replied before, or never had a form from us: no cold form	12-16 00:35
+2556	NRI GLOBAL SERVICES LTD	2026-12-16	stopped while pacing (paused or window closed)	12-16 00:20
+1992	FRAME BOUND SURVEYS LTD	2026-12-16	stopped while pacing (paused or window closed)	12-15 22:27
+3018	KEYSTAGE C.I.C.	2026-12-16	required fields we can't fill honestly: General, I am a Landlord with a property to let, Interested in Joining	12-15 22:06
+2227	CALMKEEP LTD	2026-12-16	required fields we can't fill honestly: Area or site location, Start date	12-15 17:29
+2003	KRIS LEAK DETECTION LTD	2026-12-16	required fields we can't fill honestly: Postcode *	12-15 16:48
+1915	DOGAN PROPERTY COMPLIANCE LTD	2026-12-16	required fields we can't fill honestly: Message *	12-15 16:33
+1723	AVENOR STAYS LTD	2026-12-16	required fields we can't fill honestly: How can we help? *	12-15 15:36
+1223	DREAM SUPPORT SOLUTIONS LTD	2026-12-16	required fields we can't fill honestly: Property postcode *	12-15 14:59
+378	Revive Property	None	None	None
+464	Advanced Protection	None	None	None
+3260	The Leak Finder Ltd	2026-12-16	None	None
+782	Hazlo360 (Hazlo Ltd)	None	None	None
+876	Property Shop (A Property Shop	None	None	None
+561	FuryFire Risk Management	None	None	None
+685	Acton & Co	None	None	None
+342	Nightingale Page Hickman & Bis	None	None	None
+542	Estate Management London	None	None	None
+919	Traynor & Co	None	None	None
+344	Oak Block Management	None	None	None
+351	Pensar Property Management	None	None	None
+938	YMCA Southend	None	None	None
+150	Ballymore Asset Management (ba	None	None	None
+413	ST Walsh LLP	None	None	None
+350	Penge Churches Housing Associa	None	None	None
+441	Victorianz Estates	None	None	None
+703	Bangla Housing Association	None	None	None
+831	Malcolm Properties	None	None	None
+840	Masterkey Estates	None	None	None
+259	Help Young People Thrive	None	None	None
+623	Property Damage (London) Ltd	None	None	None
+3325	Goodbye Asbestos Ltd	2026-12-16	None	None
+509	Cascade Insurance Services	None	None	None
+547	Fire & Electrical Safety	None	None	None
+632	Risk Safety Services	None	None	None
+418	Stuart Radley Associates	None	None	None
+330	Morgan Clark (loss assessors)	None	None	None
+801	Ideal Response	None	None	None
+593	Knights Insurance Claims Consu	None	None	None
+524	Cornerstone Management Service	None	None	None
+598	Lion Insurance Consultants	None	None	None
+1364	Red Rock Estate & Property Man	None	None	None
+236	Fynders	None	None	None
+574	Home Claims Assist	None	None	None
+729	Cornerstone Property Managemen	None	None	None
+247	Greenlands	None	None	None
+325	MFS Group	None	None	None
+503	C. S. Todd & Associates	None	None	None
+796	HUBB Group Property Care Ltd	None	None	None
+541	ESI Fire Safety	None	None	None
+836	Mark Lipman Associates (MLA)	None	None	None
+604	Macbeth Chartered Insurance Br	None	None	None
+663	The Claims Desk	None	None	None
+722	Claughtons	None	None	None
+894	Shores Properties	None	None	None
+402	SouthEast Block Management	None	None	None
+1552	GOLDLAND SURVEYORS LTD	2026-12-16	None	None
+(60 row(s))
+
+$ sql: SELECT substr(json_extract(e.data,'$.reason'),1,60) reason, COUNT(DISTINCT e.firm_id) firms, MAX(e.ts) last FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_skipped' AND f.status='verified' AND f.channel='form' AND e.ts >= datetime('now','-1 day') GROUP BY 1 ORDER BY firms DESC LIMIT 30
+reason	firms	last
+stopped while pacing (paused or window closed)	2	2026-12-16 00:20:06
+time limit hit (site hung) (will retry another day)	1	2026-12-16 01:43:38
+they replied before, or never had a form from us: no cold fo	1	2026-12-16 00:35:36
+site not loading (Error) (will retry another day)	1	2026-12-16 01:48:49
+required fields we can't fill honestly: checkbox-354[]	1	2026-12-15 21:13:56
+required fields we can't fill honestly: Property postcode *	1	2026-12-15 14:59:37
+required fields we can't fill honestly: Postcode *	1	2026-12-15 16:48:18
+required fields we can't fill honestly: Message *	1	2026-12-15 16:33:07
+required fields we can't fill honestly: I confirm this is a 	1	2026-12-15 23:33:56
+required fields we can't fill honestly: How can we help? *	1	2026-12-15 15:36:14
+required fields we can't fill honestly: General, I am a Land	1	2026-12-15 22:06:44
+required fields we can't fill honestly: Area or site locatio	1	2026-12-15 17:29:48
+captcha form (we only use forms without a CAPTCHA)	1	2026-12-15 15:25:03
+TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Ca	1	2026-12-16 00:39:14
+(14 row(s))
+
+$ sql: SELECT ts, substr(data,1,400) d FROM events WHERE type='forms_run' ORDER BY id DESC LIMIT 6
+ts	d
+2026-12-16 04:06:22	{"sent": 0, "sent_unconfirmed": 0, "failed": 1, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {"server_error": 1}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 14.
+2026-12-16 04:05:57	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 1, "skipped_captcha": 0, "retry_later": 0, "attempted": 2, "forms_found": 2, "blocked_by": {"no_solicitation": 1}, "skipped_by": {}, "skipped_other": 1, "no_captcha_rate": 1.0, "secs": 
+2026-12-16 04:01:56	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 5.1, "pacing_secs": 
+2026-12-16 03:59:37	{"sent": 2, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 2, "forms_found": 2, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 64.9, "pacing_secs":
+2026-12-16 03:58:51	{"sent": 0, "sent_unconfirmed": 0, "failed": 1, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 12.4, "pacing_secs":
+2026-12-16 03:57:39	{"sent": 0, "sent_unconfirmed": 0, "failed": 1, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 7.1, "pacing_secs": 
+(6 row(s))
+
+$ sql: SELECT f.id, substr(f.name,1,30) name, f.status, (SELECT value FROM kv WHERE key='form_try:'||f.id) tried, (SELECT q.status||' '||q.kind||' '||substr(json_extract(q.detail,'$.why'),1,60) FROM ray_queue q WHERE q.firm_id=f.id ORDER BY q.id DESC LIMIT 1) q, (SELECT substr(json_extract(e.data,'$.why'),1,60)||' -> '||json_extract(e.data,'$.to') FROM events e WHERE e.firm_id=f.id AND e.type='form_rerouted' ORDER BY e.id DESC LIMIT 1) rr, substr(json_extract(f.form_notes,'$.form_problem'),1,50) prob FROM firms f WHERE f.channel='ray' AND f.status='verified'
+id	name	status	tried	q	rr	prob
+2931	ECO PROFESSIONALS LIMITED	verified	2026-12-15	dismissed form_by_hand the site's own email is broken – they never got it (Contact 	None	None
+2912	NIMBUS (AEROPARK) MANAGEMENT L	verified	2026-12-15	dismissed form_by_hand the site's own email is broken – they never got it (Contact 	None	None
+2110	LLOYD BOLAM INSURANCE BROKERS 	verified	2026-12-15	dismissed form_by_hand the site's server refused it (Contact Form 7, HTTP 404)  the	None	None
+2954	K N D SURVEYS LIMITED	verified	2026-12-15	dismissed form_by_hand the site's own email is broken – they never got it (Contact 	None	None
+2548	STRATIS HOMES LIMITED	verified	2026-12-15	dismissed form_by_hand the site's own email is broken – they never got it (Contact 	None	None
+1625	VERO SAFETY SOLUTIONS LTD	verified	2026-12-15	dismissed form_by_hand error shown: generic:Something went wrong. Please try again 	None	None
+1937	PROPERTYVISUALS360 LTD	verified	2026-12-15	dismissed form_by_hand the site's own email is broken – they never got it (Contact 	None	None
+3116	AWG PROPERTY MANAGEMENT LTD	verified	None	dismissed form_by_hand the contact form only opens an email app (mailto)	None	None
+1277	RADDAF LTD	verified	2026-12-15	dismissed form_by_hand error shown: generic:Message could not be sent. Error: SMTP 	None	None
+1794	NC SAFETY SOLUTIONS LTD	verified	2026-12-15	dismissed form_by_hand the site said no: 'Email sending is not configured.'  the si	None	None
+2332	RAMSAY SAFETY SOLUTIONS LIMITE	verified	2026-12-15	dismissed form_by_hand the site's server refused it (HTTP 409)  the site's server r	None	None
+2830	LETTOLOGY LIMITED	verified	2026-12-15	dismissed form_by_hand the site's server refused it (HTTP 404)  the site's server r	None	None
+2177	EVERGREEN TRADE SOLUTION LTD	verified	2026-12-15	dismissed form_by_hand the site's server refused it (HTTP 410)  the site's server r	None	None
+2254	SEEASA LIMITED	verified	2026-12-15	dismissed form_by_hand the site said no: 'Sorry, your request could not be sent. Pl	None	None
+3004	WALLAKERS LIMITED	verified	2026-12-15	dismissed form_by_hand error or validation message: 'Server Error 404 Page Not Foun	None	None
+2741	EMBASSLAN LIMITED	verified	2026-12-15	dismissed form_by_hand the site's server refused it (Contact Form 7, HTTP 404)  the	None	None
+2226	M-L PROPERTY CONSULTING LTD	verified	2026-12-16	dismissed form_by_hand this form only opens an email program; nothing goes to their	this form only opens an email program; nothing goes to their -> hand	this form only opens an email program; nothing goe
+(17 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('forms_paused','paused') OR key LIKE 'forms_cap%' OR key LIKE 'cap_halved%' LIMIT 10
+key	value
+(0 row(s))
