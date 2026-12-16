@@ -222,3 +222,30 @@ def test_segment_ai_answers_on_the_first_paid_call(ctx):
     paid = ctx.db.all("SELECT units, cost_usd FROM spend WHERE note='checker:segment'")
     assert len(paid) == 1 and paid[0]["cost_usd"] < (1150 + 250 * 5) / 1_000_000
     assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type IN ('segment_llm_retry', 'segment_llm_error')") == 0
+
+
+def test_quote_ai_answers_on_the_first_paid_call(ctx):
+    """Live 15 Dec 12:00-22:25 UTC (until quotes were switched off): 1,568 checker:fact calls, every one billed at
+    the full output limit (avg 199-200 tokens) and failed 'LLMError' - the same thinking-eats-the-budget cause. With
+    no thinking the quote call answers at once (if quotes are switched back on)."""
+    page = SitePage(url="https://acmeblocks.co.uk/about", kind="about", text=LONG, blocks=[LONG], body=LONG)
+    site = Site(domain="acmeblocks.co.uk", pages=[page])
+    answer = json.dumps({"fact": "Acme Block Management looks after more than 140 residential blocks",
+                         "quote": LONG, "url": page.url})
+
+    def handler(request):
+        body = json.loads(request.content)
+        if body["messages"][-1]["role"] == "assistant":
+            return httpx.Response(400, json={"type": "error", "error": {"message": "prefill not supported"}})
+        if body.get("thinking") != {"type": "disabled"}:
+            return httpx.Response(200, json={"content": [{"type": "thinking", "thinking": "..." * 50, "signature": "s"}],
+                                             "stop_reason": "max_tokens",
+                                             "usage": {"input_tokens": 2000, "output_tokens": body["max_tokens"]}})
+        return httpx.Response(200, json={"content": [{"type": "text", "text": answer}], "stop_reason": "end_turn",
+                                         "usage": {"input_tokens": 2000, "output_tokens": 90}})
+    ctx.llm = LLM("anthropic", "k", "claude-haiku-5-5", db=ctx.db,
+                  client=httpx.Client(transport=httpx.MockTransport(handler)))
+    out = C._fact(ctx, "Acme Block Management Ltd", site, ["Hackney"])
+    assert out is not None and out[2] == page.url
+    assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='fact_llm_error'") == 0
+    assert ctx.db.scalar("SELECT COUNT(*) FROM spend WHERE note='checker:fact'") == 1
