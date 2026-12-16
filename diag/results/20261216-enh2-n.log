@@ -1,0 +1,22 @@
+== diag 20261216-enh2-n at 2026-12-16T06:19:36Z (server time UTC) ==
+
+$ sql: SELECT e.ts, e.firm_id, substr(f.name,1,36) name, f.domain, json_extract(e.data,'$.rule') rule, substr(json_extract(e.data,'$.reason'),1,70) reason, json_extract(e.data,'$.was.firm_type') ftype, json_extract(e.data,'$.was.channel') ch FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.source='rejudge' ORDER BY e.id
+ts	firm_id	name	domain	rule	reason	ftype	ch
+2026-12-16 04:40:53	1255	PORTUGAL HOLIDAY LETTINGS LTD	portugalholidaylettings.com	abroad	works abroad ('in portugal'): outside our area	letting agent that manages property	none
+2026-12-16 04:42:35	1494	A.S.K. PARTNERS LIMITED	askpartners.co.uk	finance_only	not a firm type that hires contractors (finance / investment / advisor	insurance broker	email
+2026-12-16 04:44:36	1661	SAFEX SERVICES LTD	safexservices.co.uk	not_property	removals firm: another trade, not a lead	PBSA operator	form
+2026-12-16 04:45:12	1710	INVENTORY INSIGHT LIMITED	inventoryinsight.co.uk	firm_type:inventory	not a firm type that hires contractors (inventory clerk / referencing 	letting agent that manages property	email
+2026-12-16 04:45:41	1722	REMVIO LTD	remvio.co.uk	not_property	removals firm: another trade, not a lead	building surveyor	email
+2026-12-16 04:47:59	2005	ESION MANAGEMENT LIMITED	esion.com	finance_only	not a firm type that hires contractors (finance / investment / advisor	property / block management (SIC 68320)	email
+2026-12-16 05:47:00	2235	ONE FOUR TEN PROPERTY SOLUTIONS LTD	onefourten.co.uk	firm_type:sourcing	not a firm type that hires contractors (property sourcing / investment	letting agent that manages property	email
+2026-12-16 05:47:05	2259	KWEENZ INVENTORY LTD	kweenz-inventory.co.uk	firm_type:inventory	not a firm type that hires contractors (inventory clerk / referencing 	letting agent that manages property	email
+2026-12-16 05:48:48	2381	JV PROPERTY SERVICES LIMITED	jvpropertyservices.co.uk	firm_type:inventory	not a firm type that hires contractors (inventory clerk / referencing 	letting agent that manages property	none
+2026-12-16 05:50:17	2501	OVAL REAL ESTATE LIMITED	ovalrealestate.com	finance_only	not a firm type that hires contractors (finance / investment / advisor	property / block management (SIC 68320)	none
+2026-12-16 05:50:30	2585	GOVELN LTD	goveln.com	finance_only	not a firm type that hires contractors (finance / investment / advisor	property / block management (SIC 68320)	email
+(11 row(s))
+
+$ sql: SELECT ts, substr(data,1,250) d FROM events WHERE type='rejudge' ORDER BY id
+ts	d
+2026-12-16 04:48:36	{"looked": 200, "dropped": 6, "kept": 194, "no_site": 0, "rules": {"abroad": 1, "finance_only": 2, "not_property": 2, "firm_type:inventory": 1}}
+2026-12-16 05:52:04	{"looked": 200, "dropped": 5, "kept": 195, "no_site": 0, "rules": {"firm_type:sourcing": 1, "firm_type:inventory": 2, "finance_only": 2}}
+(2 row(s))
