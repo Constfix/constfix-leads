@@ -1116,6 +1116,19 @@ def not_a_person(word: str | None, places=()) -> bool:
     return not t or _placey(t) or t in {re.sub(r"[^a-z]", "", p.lower()) for p in places}
 
 
+def cut_place(email: str | None) -> str | None:
+    """BLOCKB 16 Dec (R2 round 4: 'troudgreen@davidandrew.co.uk' for the Stroud Green branch): a one-word mailbox that
+    is a place / branch / department word minus its first letter - cut short when it was read from the page, so it
+    would bounce. -> the word it was cut from, or None. A mailbox that is itself such a word is fine."""
+    local = (email or "").split("@")[0].lower()
+    if not re.fullmatch(r"[a-z]{4,30}", local) or _placey(local):
+        return None
+    for c in "abcdefghijklmnopqrstuvwxyz":
+        if _placey(c + local):
+            return c + local
+    return None
+
+
 def branch_inbox(email: str | None, places=()) -> bool:
     """A branch / department inbox named after a place or a team (tottenham@, muswellhill@, investor.relations@).
     The first part decides: peter.wood@ / lisa.barnes@ are people (a surname may be a place)."""

@@ -751,6 +751,11 @@ def job_hygiene(ctx):
         quarantine_glued(ctx)
     except Exception as e:
         log.warning("quarantine_glued failed: %s", type(e).__name__)
+    try:            # BLOCKB 16 Dec: addresses read from a page without their first letter ('troudgreen@')
+        from .checker.email_cleanup import recheck_cut
+        recheck_cut(ctx)
+    except Exception as e:
+        log.warning("recheck_cut failed: %s", type(e).__name__)
     try:
         from .checker.rescue import startup as rescue_daily      # agent 13 re-run: next daily batch, if any left
         rescue_daily(ctx)
