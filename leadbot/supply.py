@@ -545,7 +545,7 @@ def _maybe_alert(ctx, m: dict, f: dict, done: dict) -> None:
         except ValueError:
             pass
     ctx.db.kv_set("supply_alert_at", ctx.now().isoformat())
-    ctx.notifier.alert(text)
+    ctx.notifier.alert(text, kind="supply")
 
 
 def pulse_line(ctx, max_age: timedelta = timedelta(minutes=40)) -> str | None:
@@ -622,7 +622,8 @@ def main(argv: list[str] | None = None) -> int:
     st = load_settings()
     db = RODB(Path(a.db) if a.db else st.db_path)
     try:
-        limits = Limits(st.limits_path)
+        from .appsettings import attach_ro
+        limits = attach_ro(Limits(st.limits_path), Path(a.db) if a.db else st.db_path)   # with Ray's app settings
     except Exception:
         limits = None
     tun = getattr(st, "tunable_path", None) or (Path(st.limits_path).parent / "tunable.yaml")

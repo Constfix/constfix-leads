@@ -367,7 +367,7 @@ def run_daily(ctx, lookup: Lookup = dns_lookup, ips: list[str] | None = None) ->
                      data={"overall": res["overall"], "problems": [p["key"] for p in res["problems"]],
                            "unknown": sum(1 for b in res["blocklists"] if b["result"] == "unknown")})
     if new:
-        ctx.notifier.alert(alert_text(new, res))
+        ctx.notifier.alert(alert_text(new, res), kind="spam_stop")
     return res
 
 

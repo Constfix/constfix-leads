@@ -19,6 +19,7 @@ from typing import Any
 import httpx
 from pathlib import Path
 
+from . import notify
 from .context import Notifier
 from .report import forms_text, queue_text, status_text
 
@@ -124,8 +125,20 @@ class TelegramNotifier(Notifier):
             return None
         return {"inline_keyboard": [[{"text": t, "callback_data": d[:64]} for t, d in row] for row in buttons]}
 
+    def alert(self, text: str, **kw) -> None:
+        kw.setdefault("kind", "alert")              # IMP5: alerts ping unless a kind says otherwise
+        super().alert(text, **kw)
+
     def send(self, text: str, **kw) -> None:
         super().send(text, **kw)
+        # IMP5: the chat is a launcher for the Mini App. Messages the bot sends on its own become one short line +
+        # an Open button (full text in the app's Messages); answers to Ray's own commands stay in full (direct).
+        if not kw.get("chat_id") and not notify.is_direct():
+            try:
+                if notify.route(self, text, kw):
+                    return
+            except Exception as e:
+                log.warning("app routing failed, sending in full: %s", type(e).__name__)
         chat = kw.get("chat_id") or self.owner
         if not chat:
             log.warning("no Telegram owner yet; message kept in log only")
@@ -277,10 +290,10 @@ class TelegramBot:
                 if db.kv_get(f"queue_push_capped:{day}") != "1":
                     db.kv_set(f"queue_push_capped:{day}", "1")
                     self.n.send(f"More forms need you today: they're waiting in /queue (I only send "
-                                f"{MAX_PUSH_PER_DAY} a day one by one).")
+                                f"{MAX_PUSH_PER_DAY} a day one by one).", kind="byhand")
                 continue
             text, buttons = form_item_html(self.ctx, r)
-            self.n.send(text, buttons=buttons, html=True)
+            self.n.send(text, buttons=buttons, html=True, kind="byhand")
             pushed += 1
             db.kv_set(key, str(pushed))
         release_skipped(self.ctx)
@@ -303,7 +316,7 @@ class TelegramBot:
             if problems is not None:
                 sig = json.dumps(sorted(problems))
                 if problems and db.kv_get("pulse_watch_last") != sig:
-                    self.n.send("⚠️ Live check: " + "; ".join(problems)[:600])
+                    self.n.send("⚠️ Live check: " + "; ".join(problems)[:600], kind="problem")
                 db.kv_set("pulse_watch_last", sig if problems else "")
         if not pulse_on(ctx) or now.weekday() not in days or not (start_h + 1 <= now.hour <= end_h):
             return
@@ -317,7 +330,7 @@ class TelegramBot:
             problems = json.loads(raw) if raw else []
         line = pulse_line(ctx, b - timedelta(hours=1), b, problems)
         if line:
-            self.n.send(line)
+            self.n.send(line, kind="pulse")
 
     def _golive_check(self) -> None:
         """Once, in the process started by /golive's restart: run leadbot.golive_check and send the results."""
@@ -336,14 +349,15 @@ class TelegramBot:
             from .golive_check import run as golive_run
             rows = golive_run(self.ctx)
         except Exception as e:
-            self.n.send(f"🚀 Go-live check couldn't run ({type(e).__name__}). Please look at the dashboard.")
+            self.n.send(f"🚀 Go-live check couldn't run ({type(e).__name__}). Please look at the dashboard.",
+                        kind="problem")
             return
         fails = sum(v == "FAIL" for _, v, _ in rows)
         icon = {"PASS": "✅", "WARN": "⚠️", "FAIL": "❌"}
         text = "🚀 Go-live check:\n" + "\n".join(f"{icon.get(v, v)} {v} {name}: {detail[:160]}" for name, v, detail in rows)
         text += "\n" + ("ALL GOOD" if not fails else f"{fails} FAIL(S): send /pause and look before going on")
         db.log_event("golive_check", data={"fails": fails, "rows": [[n, v] for n, v, _ in rows]})
-        self.n.send(text)
+        self.n.send(text, kind="alert" if fails else "info")
 
     def _midday(self) -> None:
         """13:00 on send days: one ping, only if forms are behind pace."""
@@ -356,7 +370,7 @@ class TelegramBot:
         from .report import midday_ping
         text = midday_ping(ctx)
         if text:
-            self.n.send(text)
+            self.n.send(text, kind="pulse")
 
     def loop(self):
         while not self._stop.is_set():
@@ -380,6 +394,10 @@ class TelegramBot:
 
     # ---------- handling ----------
     def handle_update(self, upd: dict) -> None:
+        with notify.direct():          # IMP5: answers to Ray's own messages and taps go out in full
+            self._handle_update(upd)
+
+    def _handle_update(self, upd: dict) -> None:
         if "callback_query" in upd:
             cq = upd["callback_query"]
             if cq["from"]["id"] != self.n.owner:
@@ -400,10 +418,13 @@ class TelegramBot:
             parts = text.split(maxsplit=1)
             if self.n.owner is None and self.claim_code and len(parts) == 2 and parts[1].strip() == self.claim_code:
                 self.ctx.db.kv_set("telegram_owner_id", str(user))
-                self.n.send("✅ You're now the owner of ConstFix Leads.\n\n" + HELP, chat_id=chat)
+                if not notify.launcher(self.n, "✅ You're now the owner of ConstFix Leads. " + notify.LAUNCH_TEXT,
+                                       chat_id=chat):
+                    self.n.send("✅ You're now the owner of ConstFix Leads.\n\n" + HELP, chat_id=chat)
                 self.ctx.db.log_event("telegram_owner_set")
             elif user == self.n.owner:
-                self.n.send(HELP)
+                if not notify.launcher(self.n):
+                    self.n.send(HELP)
             return
         if user != self.n.owner:
             return   # ignore everyone else, silently
@@ -412,6 +433,10 @@ class TelegramBot:
             return
         from .registrations.telegram import handle_text as reg_text     # /profile questionnaire answers
         if reg_text(self.ctx, self.n, text):
+            return
+        # IMP5: the chat is a launcher. Plain text gets one short reply with the app button; the old /commands
+        # still work (not advertised any more: the dashboard clears the command list).
+        if not text.startswith("/") and notify.launcher(self.n):
             return
         self.handle_command(text)
 

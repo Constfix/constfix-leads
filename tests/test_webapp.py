@@ -263,7 +263,7 @@ def test_menu_button(monkeypatch):
     assert server.set_menu_button(TOKEN, str(OWNER), "https://srv2272028.hstgr.cloud/", client=Client())
     url, body = calls[0]
     assert url.endswith("/setChatMenuButton") and body == {
-        "chat_id": OWNER, "menu_button": {"type": "web_app", "text": "Dashboard",
+        "chat_id": OWNER, "menu_button": {"type": "web_app", "text": "ConstFix Leads",          # IMP5
                                           "web_app": {"url": "https://srv2272028.hstgr.cloud/"}}}
     monkeypatch.setenv("WEBAPP_URL", "http://insecure.example/")
     assert server.dashboard_url() is None                                              # Telegram needs HTTPS

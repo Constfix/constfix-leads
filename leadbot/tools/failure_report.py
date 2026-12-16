@@ -228,7 +228,7 @@ def nightly(ctx, hours: int = 24, now: datetime | None = None) -> str:
                            "new": [g["key"] for g in rep["groups"] if g["new"]]})
     notifier = getattr(ctx, "notifier", None)
     if notifier and rep["tries"]:
-        notifier.send(text)
+        notifier.send(text, kind="failures")
     return text
 
 

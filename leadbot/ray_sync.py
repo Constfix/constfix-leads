@@ -443,7 +443,7 @@ def run_inbox(ctx, M=None, max_messages: int | None = None) -> dict:
             try:
                 eg = ", ".join(new[:5]) + (f" and {len(new) - 5} more" if len(new) > 5 else "")
                 ctx.notifier.alert(f"🚫 From your sales@ inbox: {len(new)} firm(s) asked you to stop or complained "
-                                   f"({eg}). The bot will never contact them.")
+                                   f"({eg}). The bot will never contact them.", kind="complaint")
             except Exception:
                 pass
         return out

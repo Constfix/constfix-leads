@@ -1,9 +1,12 @@
 """Dashboard server: serves the page, /app.js and /api/dashboard (owner-only, read-only). Runs in its own container,
 reached only through Caddy (HTTPS) or the Cloudflare quick tunnel; it publishes no port of its own.
 
-Also keeps @ConstFixLeadsBot's menu button pointing at the dashboard (setChatMenuButton for the owner's chat)."""
+Also keeps @ConstFixLeadsBot's menu button pointing at the dashboard (setChatMenuButton for the owner's chat), clears the
+bot's visible command list (IMP5: the chat is only a launcher now; the old commands still work, unadvertised) and tells
+the bot the dashboard's address, so its chat messages can carry an Open button."""
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import logging
@@ -18,7 +21,9 @@ from pathlib import Path
 
 import yaml
 
-from . import assist_view, auth, cards, data, live
+from leadbot import appsettings
+
+from . import app_view, assist_view, auth, cards, data, live
 from .page import HTML, JS
 
 log = logging.getLogger("webapp")
@@ -38,6 +43,9 @@ class Config:
         self._stamp: tuple | None = None
         self._vals: dict[str, str] = {}
         self._limits: dict | None = None
+        self._base_limits: dict | None = None
+        self._ov_at: float | None = None
+        self._ov_sig: str | None = None
 
     def _secrets(self) -> dict[str, str]:
         p = self.data_dir / "secrets.env"
@@ -71,11 +79,35 @@ class Config:
 
     @property
     def limits(self) -> dict:
-        if self._limits is None:
+        """config/limits.yaml plus Ray's Settings-page overrides (IMP5, whitelisted; re-read every 10 s)."""
+        if self._base_limits is None:
             try:
-                self._limits = yaml.safe_load(self.limits_path.read_text()) or {}
+                self._base_limits = yaml.safe_load(self.limits_path.read_text()) or {}
             except (OSError, yaml.YAMLError):
-                self._limits = {}
+                self._base_limits = {}
+            self._limits = self._base_limits
+        now = time.monotonic()
+        if self._ov_at is None or now - self._ov_at >= 10:
+            self._ov_at = now
+            rows: list = []
+            if self.db_path.exists():
+                try:
+                    c = data.connect_ro(self.db_path)
+                    try:
+                        rows = appsettings.rows_ro(c)
+                    finally:
+                        c.close()
+                except sqlite3.Error:
+                    rows = []
+            sig = json.dumps(rows, sort_keys=True, default=str)
+            if sig != self._ov_sig:
+                merged = copy.deepcopy(self._base_limits)
+                try:
+                    appsettings.apply(merged, rows)
+                    self._limits = merged
+                except Exception as e:
+                    log.warning("settings overlay: %s", type(e).__name__)
+                self._ov_sig = sig
         return self._limits
 
     def owner_id(self) -> str | None:
@@ -157,7 +189,7 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
             self.do_GET()
 
         def do_GET(self):
-            if assist_view.handle(self, cfg):
+            if assist_view.handle(self, cfg) or app_view.handle(self, cfg):
                 return None
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
@@ -178,7 +210,7 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
             return self._send(404, b"not found", "text/plain")
 
         def do_POST(self):
-            if assist_view.handle(self, cfg):
+            if assist_view.handle(self, cfg) or app_view.handle(self, cfg):
                 return None
             return self._send(405, b"not allowed", "text/plain")
 
@@ -299,9 +331,13 @@ def dashboard_url() -> str | None:
     return tunnel_url(metrics) if metrics else None
 
 
+MENU_TEXT = "ConstFix Leads"
+COMMAND_SCOPES = ({"type": "default"}, {"type": "all_private_chats"})
+
+
 def set_menu_button(token: str, chat_id: str, url: str, client=None) -> bool:
     import httpx
-    body = {"chat_id": int(chat_id), "menu_button": {"type": "web_app", "text": "Dashboard", "web_app": {"url": url}}}
+    body = {"chat_id": int(chat_id), "menu_button": {"type": "web_app", "text": MENU_TEXT, "web_app": {"url": url}}}
     try:
         c = client or httpx
         r = c.post(f"https://api.telegram.org/bot{token}/setChatMenuButton", json=body, timeout=15)
@@ -313,18 +349,42 @@ def set_menu_button(token: str, chat_id: str, url: str, client=None) -> bool:
     return ok
 
 
-def menu_button_loop(cfg: Config, every_s: int = 300) -> None:
+def clear_commands(token: str, chat_id: str, client=None) -> bool:
+    """IMP5: no command list in the chat any more (the app is the home). deleteMyCommands for every scope a list
+    could have been set in (BotFather's default, all private chats, Ray's chat); the commands themselves still work."""
+    import httpx
+    c = client or httpx
+    ok = True
+    for scope in COMMAND_SCOPES + ({"type": "chat", "chat_id": int(chat_id)},):
+        try:
+            r = c.post(f"https://api.telegram.org/bot{token}/deleteMyCommands", json={"scope": scope}, timeout=15)
+            ok = ok and r.status_code == 200 and bool((r.json() or {}).get("ok"))
+        except Exception as e:  # never log the URL (it holds the token)
+            log.warning("commands: %s", type(e).__name__)
+            ok = False
+    log.info("command list %s", "cleared" if ok else "not cleared")
+    return ok
+
+
+def menu_button_loop(cfg: Config, every_s: int = 300, rounds: int | None = None, client=None) -> None:
     done = None
-    while True:
+    told = None
+    n = 0
+    while rounds is None or n < rounds:
+        n += 1
         try:
             token, owner, url = cfg.token, cfg.owner_id(), dashboard_url()
             if token and owner and url:
                 key = (hashlib.sha256(token.encode()).hexdigest(), owner, url)
-                if key != done and set_menu_button(token, owner, url):
+                if key != done and set_menu_button(token, owner, url, client=client) and \
+                        clear_commands(token, owner, client=client):
                     done = key
+                if (key, int(time.time() // 3600)) != told and app_view.announce(cfg, url):
+                    told = (key, int(time.time() // 3600))      # again every hour (the bot may have restarted)
         except Exception as e:
             log.warning("menu button loop: %s", type(e).__name__)
-        time.sleep(every_s)
+        if rounds is None or n < rounds:
+            time.sleep(every_s)
 
 
 def main() -> None:

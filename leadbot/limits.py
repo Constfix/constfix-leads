@@ -4,11 +4,15 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import logging
+import time
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
 import yaml
+
+log = logging.getLogger("leadbot.limits")
 
 
 def _freeze(obj: Any) -> Any:
@@ -19,19 +23,75 @@ def _freeze(obj: Any) -> Any:
     return obj
 
 
+def thaw(obj: Any) -> Any:
+    """A plain, editable copy of a frozen view (dicts and lists)."""
+    if isinstance(obj, (dict, MappingProxyType)):
+        return {k: thaw(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [thaw(v) for v in obj]
+    return obj
+
+
 class Limits:
-    """Read-only view of config/limits.yaml. Any attempt to change it raises."""
+    """Read-only view of config/limits.yaml. Any attempt to change it raises.
+
+    IMP5 (16 Dec): Ray's Settings page in the Mini App can override a short WHITELIST of these values (forms target,
+    email volume and window, ...; leadbot/appsettings.py REGISTRY). attach_overlay() merges those overrides into the
+    view, re-read every few seconds, so a change applies to the running bot without a restart. Nothing else can be
+    overridden: the rules (no CAPTCHA solving, corporate only, ...) are not in the whitelist. sha256 stays the file's."""
 
     def __init__(self, path: Path):
         raw = path.read_bytes()
         self.sha256 = hashlib.sha256(raw).hexdigest()
-        self._data = _freeze(yaml.safe_load(raw))
+        self._base = _freeze(yaml.safe_load(raw) or {})
+        self._data = self._base
+        self._ov = None
+
+    def attach_overlay(self, rows_fn, apply_fn, every_s: float = 5.0) -> None:
+        """rows_fn() -> [(setting id, value)] (Ray's live overrides); apply_fn(plain dict, rows) edits a copy of the
+        file's values in place. Re-read at most every `every_s` seconds; a failed read keeps the last good view."""
+        object.__setattr__(self, "_ov", {"rows": rows_fn, "apply": apply_fn, "every": every_s, "at": -1e18,
+                                         "sig": None})
+        self.refresh()
+
+    def refresh(self) -> None:
+        ov = self._ov
+        if not ov:
+            return
+        ov["at"] = time.monotonic()
+        try:
+            rows = list(ov["rows"]() or [])
+            sig = json.dumps(rows, sort_keys=True, default=str)
+            if sig == ov["sig"]:
+                return
+            merged = thaw(self._base)
+            ov["apply"](merged, rows)
+            object.__setattr__(self, "_data", _freeze(merged))
+            ov["sig"] = sig
+        except Exception as e:                    # never let a bad override stop the bot: keep the last good view
+            log.warning("settings overlay not applied: %s", type(e).__name__)
+
+    def _view(self):
+        ov = self._ov
+        if ov is not None and time.monotonic() - ov["at"] >= ov["every"]:
+            self.refresh()
+        return self._data
 
     def __getitem__(self, key: str) -> Any:
-        return self._data[key]
+        return self._view()[key]
 
     def get(self, *keys: str, default: Any = None) -> Any:
-        cur: Any = self._data
+        cur: Any = self._view()
+        for k in keys:
+            try:
+                cur = cur[k]
+            except (KeyError, TypeError, IndexError):
+                return default
+        return cur
+
+    def base(self, *keys: str, default: Any = None) -> Any:
+        """The file's own value (before Ray's overrides)."""
+        cur: Any = self._base
         for k in keys:
             try:
                 cur = cur[k]
@@ -40,7 +100,7 @@ class Limits:
         return cur
 
     def __setattr__(self, key, value):
-        if key in ("sha256", "_data") and key not in self.__dict__:
+        if key in ("sha256", "_data", "_base", "_ov") and key not in self.__dict__:
             object.__setattr__(self, key, value)
             return
         raise AttributeError("limits are locked")

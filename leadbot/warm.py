@@ -554,7 +554,7 @@ def on_reply(ctx, reply_id: int, full_text: str = "") -> dict:
         db.kv_set(f"warm_checklist:{reply_id}", utc_str(now_uk(ctx)))
         cl = checklist(text, firm["name"] if firm else "", now_uk(ctx).date())
         if in_working_hours(now_uk(ctx), _holidays(ctx)):
-            ctx.notifier.send(cl)
+            ctx.notifier.send(cl, kind="warm")
         else:                                              # sent by run() at the next working-hours run
             db.kv_set(f"warm_checklist_due:{reply_id}", cl)
         out["checklist"] = True
@@ -581,7 +581,7 @@ def run(ctx) -> dict:
         return {**out, "note": "outside working hours"}
     for r in db.all("SELECT key, value FROM kv WHERE key >= 'warm_checklist_due:' AND key < 'warm_checklist_due;'"):
         if r["value"]:
-            ctx.notifier.send(r["value"])                  # checklists for replies that came in out of hours
+            ctx.notifier.send(r["value"], kind="warm")    # checklists for replies that came in out of hours
             out["checklists"] = out.get("checklists", 0) + 1
         db.kv_set(r["key"], "")
     for lead in leads(ctx):
@@ -606,7 +606,8 @@ def run(ctx) -> dict:
                     f"🤝 {lead['name']} hasn't answered for {lead['waiting_days']} working days "
                     f"(last from them: “{lead['snippet'][:100]}”). Want a short follow-up draft in sales@ Drafts? "
                     "You send it yourself from Gmail.",
-                    buttons=[[("📝 Make follow-up draft", f"warm_draft:{fid}"), ("✖ Leave it", f"warm_skip:{fid}")]])
+                    buttons=[[("📝 Make follow-up draft", f"warm_draft:{fid}"), ("✖ Leave it", f"warm_skip:{fid}")]],
+                    kind="warm")
                 out["offered_followup"] += 1
         if lead["stage"] == "onboarding":
             for t in db.all("SELECT id, title, url, created_at FROM ray_queue WHERE kind='portal' AND firm_id=? "
@@ -617,7 +618,7 @@ def run(ctx) -> dict:
                     db.kv_set(f"warm_onb_remind:{t['id']}", utc_str(now))
                     ctx.notifier.send(f"📝 Still open: {t['title']}" + (f"\n{t['url']}" if t["url"] else "") +
                                       "\nFirms that send a supplier form usually approve once it's back.",
-                                      buttons=[[("✅ Done", f"warm_onb_done:{t['id']}")]])
+                                      buttons=[[("✅ Done", f"warm_onb_done:{t['id']}")]], kind="warm")
                     out["onboarding_reminders"] += 1
     db.log_event("warm_run", source="warm", data=out)
     return out
@@ -634,7 +635,7 @@ def _nudge_us(ctx, lead: dict) -> None:
         text += f"\nA draft is ready in sales@ Drafts: {GMAIL_DRAFTS}"
         buttons.append(("Send draft", f"send_draft:{r['id']}"))
     buttons.append(("✅ Answered already", f"warm_done:{lead['last_in_reply_id']}"))
-    ctx.notifier.send(text, buttons=[buttons])
+    ctx.notifier.send(text, buttons=[buttons], kind="warm")
 
 
 # ------------------------------------------------------------------ follow-up draft (only on Ray's tap)

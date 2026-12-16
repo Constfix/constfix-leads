@@ -94,7 +94,8 @@ def make_handler(ctx, mgr=None, limiter=None):
                     raise auth.AuthError("bot not set up")
                 if not hmac.compare_digest(self.headers.get("X-Assist-Token") or "", internal_token(tok)):
                     raise auth.AuthError("not from the dashboard")
-                auth.validate(self.headers.get("X-Telegram-Init-Data") or "", tok, ctx.db.kv_get("telegram_owner_id"))
+                self._user = auth.validate(self.headers.get("X-Telegram-Init-Data") or "", tok,
+                                           ctx.db.kv_get("telegram_owner_id"))
             except auth.AuthError as e:
                 if limiter.blocked(who):
                     self._json(429, {"error": "Too many tries. Wait a minute."})
@@ -103,6 +104,18 @@ def make_handler(ctx, mgr=None, limiter=None):
                 self._json(403, {"error": f"Not allowed: {e}."})
                 return False
             return True
+
+        def _internal_only(self) -> bool:
+            """The dashboard container itself (internal token, no Telegram user): only /app/hello uses this."""
+            who, tok = self._who(), ctx.settings.telegram_token
+            if tok and hmac.compare_digest(self.headers.get("X-Assist-Token") or "", internal_token(tok)):
+                return True
+            if limiter.blocked(who):
+                self._json(429, {"error": "Too many tries. Wait a minute."})
+                return False
+            limiter.fail(who)
+            self._json(403, {"error": "Not allowed."})
+            return False
 
         def _device(self) -> str | None:
             """Ray's home worker: the dashboard's internal token AND a device key Ray created (only its hash is kept)."""
@@ -149,6 +162,9 @@ def make_handler(ctx, mgr=None, limiter=None):
             u = urlsplit(self.path)
             if u.path == "/healthz":
                 return self._send(200, b"ok", "text/plain")
+            if u.path.startswith("/app/"):                # IMP5: the Mini App's own pages (leadbot/app_api.py)
+                from leadbot import app_api
+                return app_api.handle(self, ctx, "GET", u.path, u.query)
             if not u.path.startswith("/assist/"):
                 return self._send(404, b"not found", "text/plain")
             if u.path == "/assist/ext/summary":           # the Edge extension: device key, not Telegram
@@ -230,6 +246,9 @@ def make_handler(ctx, mgr=None, limiter=None):
 
         def do_POST(self):
             path = urlsplit(self.path).path
+            if path.startswith("/app/"):                  # IMP5: the Mini App's own pages (leadbot/app_api.py)
+                from leadbot import app_api
+                return app_api.handle(self, ctx, "POST", path, "")
             if path in WORKER_OPS:
                 return self._worker(path)
             ops = {"/assist/open", "/assist/tap", "/assist/type", "/assist/key", "/assist/refresh", "/assist/submit",

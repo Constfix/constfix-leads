@@ -61,7 +61,7 @@ def _alert(ctx, key: str, text: str) -> None:
     if ctx.db.kv_get(k) == day:
         return
     ctx.db.kv_set(k, day)
-    ctx.notifier.alert(text)
+    ctx.notifier.alert(text, kind="problem")
 
 
 # ------------------------------------------------------------------ database
