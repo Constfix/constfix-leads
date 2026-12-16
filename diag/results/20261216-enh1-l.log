@@ -1,0 +1,1342 @@
+== diag 20261216-enh1-l at 2026-12-16T02:10:21Z (server time UTC) ==
+
+$ sql: SELECT key, label, blocks, new_blocks, gained, state, firm_id, site, refreshed_at FROM ch_agents WHERE state='stale' ORDER BY blocks DESC LIMIT 300
+key	label	blocks	new_blocks	gained	state	firm_id	site	refreshed_at
+chaneys room	CHANEYS LIMITED ROOM	143	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+neil douglas block management portland house	NEIL DOUGLAS BLOCK MANAGEMENT LIMITED PORTLAND HOUSE	121	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+common ground estate property management chiltern house	COMMON GROUND ESTATE & PROPERTY MANAGEMENT LTD CHILTERN HOUSE	110	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+axe block management thomas house	AXE BLOCK MANAGEMENT LTD THOMAS HOUSE	78	3	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+gateway property management gateway house	GATEWAY PROPERTY MANAGEMENT GATEWAY HOUSE	60	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+aspire block estate management wenta business centre	ASPIRE BLOCK AND ESTATE MANAGEMENT LIMITED THE WENTA BUSINESS CENTRE	43	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+sears morgan property management suite a5 kebbell house	SEARS MORGAN PROPERTY MANAGEMENT LTD SUITE A5 KEBBELL HOUSE	40	0	0	stale	None	https://searsmorganpm.co.uk/	2026-12-16T00:02:20.954914+00:00
+jfm block estate management middlesex house	JFM BLOCK & ESTATE MANAGEMENT MIDDLESEX HOUSE	33	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+safe property management office	SAFE PROPERTY MANAGEMENT OFFICE	32	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+managed partnerships unit	MANAGED PARTNERSHIPS UNIT	28	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+andrew purnell rear office	ANDREW PURNELL & CO REAR OFFICE	22	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+flat	FLAT	21	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+banner property services unit	BANNER PROPERTY SERVICES UNIT	21	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+parkfords management imperial house	PARKFORDS MANAGEMENT LTD IMPERIAL HOUSE	18	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+bawtrys estate management suite	BAWTRYS ESTATE MANAGEMENT SUITE	17	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+common ground chiltern house	COMMON GROUND CHILTERN HOUSE	14	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+tant building management highstone house	TANT BUILDING MANAGEMENT LTD HIGHSTONE HOUSE	13	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o baxter lambert	C/O BAXTER LAMBERT	13	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+uniq block management harlow enterprise hub	UNIQ BLOCK MANAGEMENT LTD HARLOW ENTERPRISE HUB	12	0	0	stale	None	https://uniqblockmanagement.co.uk/	2026-12-16T00:02:20.954914+00:00
+cs block management kings court	CS BLOCK MANAGEMENT LTD KINGS COURT	12	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o udl estate management	C/O UDL ESTATE MANAGEMENT	12	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+white sons reeve house	WHITE & SONS REEVE HOUSE	11	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+pod services first floor	POD GROUP SERVICES LIMITED FIRST FLOOR	11	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+managed partnerships childerditch hall drive	MANAGED PARTNERSHIPS LTD CHILDERDITCH HALL DRIVE	10	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+pembroke property management foundation house	PEMBROKE PROPERTY MANAGEMENT FOUNDATION HOUSE	10	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o	C/O	9	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o marshalls property services	C/O MARSHALLS PROPERTY SERVICES	9	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+expertax	EXPERTAX LIMITED	9	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+bolt burdon providence house	BOLT BURDON PROVIDENCE HOUSE	8	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+cleaver property management unit	CLEAVER PROPERTY MANAGEMENT LIMITED UNIT	8	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o pembroke property management	C/O PEMBROKE PROPERTY MANAGEMENT LTD	8	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+blueroc estates global house	BLUEROC ESTATES LTD GLOBAL HOUSE	7	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+elco accounting	ELCO ACCOUNTING	7	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+xeinadin south essex rivendell centre	XEINADIN SOUTH ESSEX LTD THE RIVENDELL CENTRE	6	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+mulberry eastgate house	MULBERRY & CO EASTGATE HOUSE	6	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+benjamin stevens block management georgian house	BENJAMIN STEVENS BLOCK MANAGEMENT GEORGIAN HOUSE	6	0	0	stale	None	https://benjaminstevens.co.uk/	2026-12-16T00:02:20.954914+00:00
+azets burnham yard	AZETS BURNHAM YARD	6	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+broadoak management unit	BROADOAK MANAGEMENT LTD UNIT	6	0	0	stale	None	https://broadoakmanagement.com/	2026-12-16T00:02:20.954914+00:00
+neil douglas block management westfield road	NEIL DOUGLAS BLOCK MANAGEMENT LIMITED WESTFIELD ROAD	6	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+archer associates churchill house	ARCHER ASSOCIATES CHURCHILL HOUSE	6	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+engel jacobs warwick house	ENGEL JACOBS WARWICK HOUSE	6	0	0	stale	3397	https://engeljacobs.co.uk/	2026-12-16T00:02:20.954914+00:00
+lint estate management gabrielle house	LINT ESTATE MANAGEMENT LTD GABRIELLE HOUSE	5	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o diamond managing agents	C/O DIAMOND MANAGING AGENTS	5	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+harrow management office	HARROW MANAGEMENT LIMITED OFFICE	5	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+southern counties mgnt suite f12 eden hse	SOUTHERN COUNTIES MGNT LTD SUITE F12 EDEN HSE	5	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o s w frankson	C/O S W FRANKSON & CO	5	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+keeleys lettings hillcrest house	KEELEYS LETTINGS HILLCREST HOUSE	4	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+rodliffe accounting	RODLIFFE ACCOUNTING LTD	4	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+fairoak estate management studio	FAIROAK ESTATE MANAGEMENT LIMITED STUDIO	4	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+p r management services mcabold house	P&R MANAGEMENT SERVICES (UK) LTD MCABOLD HOUSE	4	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o idm property management	C/O IDM PROPERTY MANAGEMENT LLP	4	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o alexandre boyes	C/O ALEXANDRE BOYES	4	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+asprey homes granary	ASPREY HOMES LTD THE GRANARY	4	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+craig sheehan unit	CRAIG SHEEHAN - UNIT	4	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+pod services floor	POD GROUP SERVICES LIMITED FLOOR	4	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+sears morgan property management suite a5	SEARS MORGAN PROPERTY MANAGEMENT LTD SUITE A5	4	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+managed partnership unit	MANAGED PARTNERSHIP UNIT	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+mandeville estates enterprise house	MANDEVILLE ESTATES ENTERPRISE HOUSE	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+unit	UNIT	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+michael filiou salisbury house	MICHAEL FILIOU LTD SALISBURY HOUSE	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+residential management rmg house	RESIDENTIAL MANAGEMENT GROUP LIMITED RMG HOUSE	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+mmti monument house	MMTI LTD MONUMENT HOUSE	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+site management consultants beacon house	SITE MANAGEMENT CONSULTANTS LTD BEACON HOUSE	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+dickinsons brandon house	DICKINSONS BRANDON HOUSE	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+trinity estates property management vantage point	TRINITY (ESTATES) PROPERTY MANAGEMENT LIMITED VANTAGE POINT	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+bridger bell commercial bank chambers	BRIDGER BELL COMMERCIAL BANK CHAMBERS	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+kent gateway block management fort pitt house	KENT GATEWAY BLOCK MANAGEMENT LIMITED FORT PITT HOUSE	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+venthams unit	VENTHAMS LIMITED UNIT	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+sjt accounting solutions abbey house	SJT ACCOUNTING SOLUTIONS LTD ABBEY HOUSE	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+bellway homes south london	BELLWAY HOMES LIMITED (SOUTH LONDON)	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+william sturges burwood house	WILLIAM STURGES & CO BURWOOD HOUSE	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+shepherd property consultants third floor	SHEPHERD PROPERTY CONSULTANTS THIRD FLOOR	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+harrison north adam house	HARRISON NORTH ADAM HOUSE	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+rayner essex tavistock house south	RAYNER ESSEX LLP TAVISTOCK HOUSE SOUTH	3	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o space lettings	C/O SPACE LETTINGS LTD	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+fullers commerce bourne house	FULLERS COMMERCE BOURNE HOUSE	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o fullers commerce	C/O FULLERS COMMERCE LLP	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+rmg rmg house	RMG RMG HOUSE	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o roberts	C/O ROBERTS & CO	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+jfm block management middlesex house	JFM BLOCK MANAGEMENT LTD MIDDLESEX HOUSE	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+diamond managing agents global house	DIAMOND MANAGING AGENTS GLOBAL HOUSE	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+schoolgate accounting services	SCHOOLGATE ACCOUNTING SERVICES LIMITED	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+s r wood son property mangement unit	S.R WOOD & SON PROPERTY MANGEMENT UNIT	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+pollock accounting	POLLOCK ACCOUNTING LTD	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+p a registrars wilberforce house	P.A. REGISTRARS LIMITED WILBERFORCE HOUSE	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+redwood estate management gunnery house	REDWOOD ESTATE MANAGEMENT LTD GUNNERY HOUSE	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+kirk rice courtyard	KIRK RICE LLP THE COURTYARD	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+ground floor flat	GROUND FLOOR FLAT	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+lanigan estates penhurst house	LANIGAN ESTATES PENHURST HOUSE	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+chesterfields property services richmond bridge house	CHESTERFIELDS PROPERTY SERVICES LIMITED RICHMOND BRIDGE HOUSE	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+acara management old deer park	ACARA MANAGEMENT OLD DEER PARK	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+fairoak estate management building3	FAIROAK ESTATE MANAGEMENT LTD BUILDING3	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+mercer hole trinity court	MERCER & HOLE TRINITY COURT	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+hillier hopkins first floor	HILLIER HOPKINS LLP FIRST FLOOR	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+atex business solutions premier business centre	ATEX BUSINESS SOLUTIONS LTD PREMIER BUSINESS CENTRE	2	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+mrs c hall	MRS C HALL	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o david james letting property management	C/O DAVID JAMES LETTING & PROPERTY MANAGEMENT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+progress property management tara court	PROGRESS PROPERTY MANAGEMENT LTD TARA COURT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o david james lettings	C/O DAVID JAMES LETTINGS	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+property centre	THE PROPERTY CENTRE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+carringtons rml lodge	CARRINGTONS RML THE LODGE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+uniq block management harlow enterprise buildings	UNIQ BLOCK MANAGEMENT LTD HARLOW ENTERPRISE BUILDINGS	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+carringtons residential management lodge	CARRINGTONS RESIDENTIAL MANAGEMENT LTD THE LODGE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o kamel layadi	C/O KAMEL LAYADI	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+simpson wreford partners suffolk house	SIMPSON WREFORD & PARTNERS SUFFOLK HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+pmms bourne house	PMMS BOURNE HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+able young airport house	ABLE & YOUNG AIRPORT HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+mccay partnership unit	THE MCCAY PARTNERSHIP UNIT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+react business services southbridge house southbridge place	REACT BUSINESS SERVICES SOUTHBRIDGE HOUSE SOUTHBRIDGE PLACE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+ssd associates airport house	SSD ASSOCIATES AIRPORT HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+azets river house	AZETS RIVER HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+pmuk dartford road business park	PMUK DARTFORD ROAD BUSINESS PARK	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+pmuk london base	PMUK (LONDON) LTD THE BASE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+martin ives unit	MARTIN IVES & CO LTD. UNIT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+martin ives basepoint business centre	MARTIN IVES AND CO LTD. BASEPOINT BUSINESS CENTRE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+lucia accounts partners concord house	LUCIA ACCOUNTS PARTNERS CONCORD HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+grit financials dartford business park	GRIT FINANCIALS LIMITED DARTFORD BUSINESS PARK	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+temphid ideas house	TEMPHID LTD IDEAS HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+accountax world	ACCOUNTAX WORLD LIMITED	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+pearlman rose jack dash house	PEARLMAN ROSE JACK DASH HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+vision pem suite	VISION PEM LTD; SUITE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o vision pem	C/O VISION PEM	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+lipton first floor	LIPTON FIRST FLOOR	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+temphis ideas house	TEMPHIS LIMITED IDEAS HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+browne jacobson cs	BROWNE JACOBSON LLP (CS)	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+prysm financial francis barber house	PRYSM FINANCIAL FRANCIS BARBER HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+mcfaddens city tower	MCFADDENS LLP CITY TOWER	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+stone king boundary house	STONE KING LLP BOUNDARY HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+birketts one london wall	BIRKETTS LLP ONE LONDON WALL	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+pr accounting services	PR ACCOUNTING SERVICES	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+grange homes estate agents office	GRANGE HOMES ESTATE AGENTS LTD. OFFICE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+weaver afs associates house	WEAVER-AFS LTD ASSOCIATES HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+connect accounting rear of raydean house	CONNECT ACCOUNTING LLP REAR OF RAYDEAN HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+mr j roberton flat	MR J ROBERTON FLAT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+a w associates london office	A W ASSOCIATES LONDON LLP OFFICE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+b20 charwell house	B20 LTD CHARWELL HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+moore south suite	MOORE (SOUTH) LLP SUITE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+lewis brownlee chichester grange house	LEWIS BROWNLEE (CHICHESTER) LIMITED GRANGE HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+hornbeam house wield road	HORNBEAM HOUSE WIELD ROAD	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+its your place	ITS YOUR PLACE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+asml college house	ASML COLLEGE HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+mmti suite	MMTI LTD SUITE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o woodward estate agents	C/O WOODWARD ESTATE AGENTS	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o mr s antwi boasiako	C/O MR S. ANTWI-BOASIAKO	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+stephen j woodward old fire station	STEPHEN J  WOODWARD LIMITED THE OLD FIRE STATION	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+parker cavendish suite	PARKER CAVENDISH SUITE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+rokeby johnson baars terrick house	ROKEBY JOHNSON BAARS TERRICK HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+cook partnership unit	THE COOK PARTNERSHIP LTD UNIT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+morris shah office	MORRIS AND SHAH LTD OFFICE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+wrights property management wrights house	WRIGHTS PROPERTY MANAGEMENT LTD WRIGHTS HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+butler stag unit	BUTLER & STAG UNIT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+montalt management unit	MONTALT MANAGEMENT LTD UNIT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+bda associates global house	BDA ASSOCIATES LIMITED GLOBAL HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+aanda accounting services	AANDA ACCOUNTING SERVICES	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o parry drewett	C/O PARRY & DREWETT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o bartholomews	C/O BARTHOLOMEWS	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+atek accounting solutions locke king house	ATEK ACCOUNTING SOLUTIONS LTD LOCKE KING HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+neil douglas block managament portland house	NEIL DOUGLAS BLOCK MANAGAMENT LIMITED PORTLAND HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+neil douglas block magament portland house	NEIL DOUGLAS BLOCK MAGAMENT LIMITED PORTLAND HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+neil douglas block management portland house westfield road	NEIL DOUGLAS BLOCK MANAGEMENT LIMITED PORTLAND HOUSE WESTFIELD ROAD	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+neil douglas block management porland house	NEIL DOUGLAS BLOCK MANAGEMENT LIMITED PORLAND HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+neil douglas block management limtied portland house	NEIL DOUGLAS BLOCK MANAGEMENT LIMTIED PORTLAND HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+smithfield partners hart house business centre	SMITHFIELD PARTNERS HART HOUSE BUSINESS CENTRE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+kavanaghs accounting services	KAVANAGHS ACCOUNTING SERVICES LIMITED	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+honeydell block management knightrider house	HONEYDELL BLOCK MANAGEMENT LTD KNIGHTRIDER HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o sarah turner	C/O SARAH TURNER	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+sterlings lawford house	STERLINGS LTD LAWFORD HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o debbie warrener	C/O DEBBIE WARRENER	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o trisha jaffe	C/O TRISHA JAFFE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+g liudaviciute flat	G LIUDAVICIUTE FLAT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+proact accounting imagestor house	PROACT ACCOUNTING LIMITED IMAGESTOR HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+sterling partners unit	STERLING PARTNERS UNIT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+ballards newman apex house	BALLARDS NEWMAN APEX HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+kahleen crawford casting oxford house	KAHLEEN CRAWFORD CASTING OXFORD HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o toby mcdonald	C/O TOBY MCDONALD	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+ms m hall	MS M HALL	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o dennis gray	C/O DENNIS GRAY	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+katy fellerman flat	KATY FELLERMAN FLAT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+pa registrars wilberforce house	PA REGISTRARS LTD WILBERFORCE HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+parkgate aspen wilberforce house	PARKGATE ASPEN WILBERFORCE HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o rp	C/O RP	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+tpm unit	TPM LTD UNIT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+first floor office	FIRST FLOOR OFFICE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+j khan flat a garden flat	J KHAN FLAT A (GARDEN FLAT)	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o pedersen company	C/O PEDERSEN AND COMPANY	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+brook house estate office	BROOK HOUSE ESTATE OFFICE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+rayners old parish hall	RAYNERS THE OLD PARISH HALL	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o martin	C/O MARTIN & CO	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+morris palmer barttelot court	MORRIS PALMER LIMITED BARTTELOT COURT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+bury hill estate management bell house	BURY HILL ESTATE MANAGEMENT LTD THE BELL HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o paul ramsey	C/O PAUL RAMSEY	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+m h associates old bakery	M H ASSOCIATES LTD THE OLD BAKERY	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+rotherhithe residential management accounts office	ROTHERHITHE RESIDENTIAL MANAGEMENT ACCOUNTS OFFICE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+annington hays lane house	ANNINGTON HAYS LANE HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+ashcroft cameron unit	ASHCROFT CAMERON UK LIMITED UNIT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+warmans tey house	WARMANS TEY HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+pink accounting resources	PINK ACCOUNTING RESOURCES LIMITED	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+tall house	THE TALL HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+rapid accounting services	RAPID ACCOUNTING SERVICES LTD	1	0	0	stale	2425	None	2026-12-16T00:02:20.954914+00:00
+c o alba management services	C/O ALBA MANAGEMENT SERVICES	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+centro midday court	CENTRO PLC MIDDAY COURT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+centro mid day court	CENTRO PLC MID-DAY COURT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+turpin barker armstrong allen house	TURPIN BARKER & ARMSTRONG ALLEN HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+applaud property management unit	APPLAUD PROPERTY MANAGEMENT LIMITED UNIT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o p gin	C/O P GIN	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+alfred a malnick accountax house	ALFRED A MALNICK & CO. ACCOUNTAX HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o ruth cooke	C/O RUTH COOKE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o simon morgan	C/O SIMON MORGAN	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o tc london	C/O TC GROUP LONDON LTD	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+stella bright old church	STELLA BRIGHT LTD THE OLD CHURCH	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o zaine karim	C/O ZAINE KARIM	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+d bishop london property hub	D BISHOP THE LONDON PROPERTY HUB	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+axe block management c o axe block management	AXE BLOCK MANAGEMENT LTD C/O AXE BLOCK MANAGEMENT LTD	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+broa box concierge office	BROA BOX THE CONCIERGE OFFICE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+schoolgate accounting services old town hall	SCHOOLGATE ACCOUNTING SERVICES LTD THE OLD TOWN HALL	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+kelvin davis basement flat	KELVIN DAVIS (BASEMENT FLAT)	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+reception atlas business park	RECEPTION ATLAS BUSINESS PARK	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+southern counties management eden house	SOUTHERN COUNTIES MANAGEMENT LIMITED EDEN HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o burkinshaw block management	C/O BURKINSHAW BLOCK MANAGEMENT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+dmg property management suite	DMG PROPERTY MANAGEMENT LIMITED SUITE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+pembrok property management foundation house	PEMBROK PROPERTY MANAGEMENT LTD FOUNDATION HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+sneller property consultants bridge house	SNELLER PROPERTY CONSULTANTS LIMITED BRIDGE HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+gwas ferry point	GWAS LIMITED THE FERRY POINT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+snellers bridge house	SNELLERS BRIDGE HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+dexters block management central house	DEXTERS BLOCK MANAGEMENT CENTRAL HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+kempton lettings ritzbury house	KEMPTON LETTINGS RITZBURY HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+jsg block management spaces	JSG BLOCK MANAGEMENT LTD SPACES	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o t r stacey	C/O T.R.STACEY	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+leaman mattei suite	LEAMAN MATTEI SUITE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o willmotts	C/O WILLMOTTS	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+cadmus property great western studios	CADMUS PROPERTY GREAT WESTERN STUDIOS	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o houghton estates	C/O HOUGHTON ESTATES	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o elizabeth virgo	C/O ELIZABETH VIRGO	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o dat	C/O DAT GROUP	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+wem savoy house	WEM & CO SAVOY HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o paul gregory hunt	C/O PAUL GREGORY-HUNT	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+johnson burke fifth floor	JOHNSON BURKE AND CO LTD FIFTH FLOOR	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o julia haythorn	C/O JULIA HAYTHORN	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o david adams surveyors	C/O DAVID ADAMS SURVEYORS LIMITED	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+fishman brand stone west end house	FISHMAN BRAND STONE WEST END HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+quastels second floor south	QUASTELS LLP SECOND FLOOR SOUTH	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+eddison property services suite	EDDISON PROPERTY SERVICES LIMITED SUITE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o london residential management	C/O LONDON RESIDENTIAL MANAGEMENT LTD	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+pinnacle housing as agent for residence phase	PINNACLE HOUSING LTD AS AGENT FOR THE RESIDENCE (PHASE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+lps livingstone wenzel house	LPS LIVINGSTONE WENZEL HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o nagler simmons	C/O NAGLER SIMMONS	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+c o hillier hopkins	C/O HILLIER HOPKINS	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+hillier hopkins radius house	HILLIER HOPKINS LLP RADIUS HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+rumball sedgwick abbotts house	RUMBALL SEDGWICK ABBOTTS HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+goodmen iveco house	GOODMEN LTD IVECO HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+aspire block estate management colne way	ASPIRE BLOCK AND ESTATE MANAGEMENT LIMITED COLNE WAY	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+k m property management kinetic business centre	K&M PROPERTY MANAGEMENT THE KINETIC BUSINESS CENTRE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+rumball sedgwick block management abbotts house	RUMBALL SEDGWICK BLOCK MANAGEMENT ABBOTTS HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+fowler spencley property mgmt suite	FOWLER & SPENCLEY PROPERTY MGMT SUITE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+david crown management thames house	DAVID CROWN MANAGEMENT THAMES HOUSE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+kfh accounting	KFH ACCOUNTING	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+coe accounting	COE ACCOUNTING	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+fowler spenceley prop management suite	FOWLER & SPENCELEY PROP MANAGEMENT SUITE	1	0	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+barratt london third floor	BARRATT LONDON THIRD FLOOR	1	1	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+sebright property management suite	SEBRIGHT PROPERTY MANAGEMENT SUITE	1	1	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+foster kemp regent house business centre	FOSTER KEMP REGENT HOUSE BUSINESS CENTRE	1	1	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+adler shine aston house	ADLER SHINE LLP ASTON HOUSE	1	1	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+reml gunnery house	REML GUNNERY HOUSE	1	1	0	stale	None	None	2026-12-16T00:02:20.954914+00:00
+(263 row(s))
+
+$ sql: SELECT key, blocks, state, firm_id, COALESCE(site,'') site FROM ch_agents WHERE state!='stale' ORDER BY key LIMIT 500
+key	blocks	state	firm_id	site
+a dandy wren	1	done	None	
+a fettis	1	done	None	
+a w associates london	1	new	None	
+a w associates regus	1	done	None	
+a williamson	1	done	None	
+aag	1	done	None	
+abbot fasteners	1	done	None	
+able young	1	new	None	
+acaerus	1	done	None	
+acara management	5	done	None	
+acara property management	1	new	None	
+accordant estates company	1	done	1368	
+accountell	1	done	1525	
+acorn estate management	2	done	None	
+acquis	7	done	None	
+acquis atrium	3	done	None	
+adam boome	1	done	None	
+adam lewczynski company	1	done	None	
+adebisi oyeyemi	1	done	None	
+adelaide jones	3	done	None	
+adler shine	1	done	None	
+ah partnership	1	done	2465	
+akers property consultancy	1	done	None	
+alan mclean	1	done	None	
+alba management services	7	done	None	
+alexander hare	1	done	None	
+alexanders estate agents	1	done	688	
+alexandra morgan	1	done	None	
+alexandre boyes	7	done	127	
+alfred a malnick	1	new	None	
+alfred property management	13	done	None	
+alistair hume	1	done	None	
+allan g hill partners	3	done	None	
+alliance managing agents	13	done	None	
+alter domus	2	done	None	
+amax estates property services	1	done	None	
+anatomy london plexal shoreditch	5	done	None	
+andreas kounnis	2	done	None	
+andrew	1	done	None	
+andrew adelekun	1	done	None	
+andrew haire	1	done	None	
+andrew purnell	24	done	None	
+andrew weller	1	done	None	
+angus duncan	1	done	None	
+anita sandhu	1	done	None	
+annette corr	1	done	None	
+annie singh	1	done	None	
+annington hays	1	new	None	
+anthony gallard	1	done	None	
+anthony meehan	1	done	None	
+anthony mellor	1	done	None	
+anthony yazitis	1	done	None	
+antonio rosario	1	done	None	
+anumerate office	2	done	None	
+apartment	2	done	None	
+applaud property management	1	done	1536	
+archer associates	6	done	None	
+arthur g mead	1	done	None	
+ascot drummond	2	done	None	
+ascot sinclair associates	1	done	1402	
+ash ponsonby	5	done	477	
+ash ponsonby estate agents	1	done	None	
+ash ponsonby management	7	done	None	
+ashcroft cameron	1	new	None	
+ashfords partnership	1	done	None	
+ashley king	2	done	2463	
+asmita associates	1	done	None	
+asml college	1	new	None	
+aspect property management	2	done	949	
+aspire block estate management	64	done	143	
+asprey homes	4	done	None	
+astberrys property services	1	done	1279	
+atex business solutions	2	done	None	
+attwood property services	3	done	None	
+auckland estates	4	done	None	
+austin freeman	1	done	None	
+austin howard	1	done	None	
+averys property management	16	done	698	
+axe block management	83	done	None	
+ayres cruiks	2	done	None	
+azets	1	done	None	
+azets burnham	6	done	None	
+azets river	1	new	None	
+b king martin	1	done	None	
+b20	2	done	2423	
+b2bpm	4	done	None	
+ballards newman	1	new	None	
+band	1	done	None	
+banner property services	22	done	None	
+barnard cook	1	done	None	
+barosa property	1	done	None	
+barratt london	1	done	None	
+bartholomews	9	done	None	
+bartholomews property managers	1	new	None	
+base	1	done	None	
+basement	1	done	None	
+bawtrys estate management	18	done	None	
+baxter lambert	27	done	490	
+bbm	5	done	None	
+bda associates	1	new	None	
+beak kemmenoe	1	done	None	
+begbies	1	done	None	
+bells commercial	1	done	1549	
+bellway homes	3	done	3494	https://www.bellway.co.uk/
+belmont lowe	2	done	None	
+ben phillips	1	done	None	
+benison solvers	1	done	None	
+benjamin stevens block management	7	done	None	https://benjaminstevens.co.uk/
+bernard hunter	1	done	None	
+best gapp cassells	3	done	None	
+beth williams amandine poncin stig anderson	1	done	None	
+beverly crook	1	done	None	
+bgm	1	done	None	
+bgm lewis hickie	6	done	None	
+bgm lewis hickie emperor s gate	4	done	None	
+bimbola fawehinmi	1	done	None	
+birketts	1	new	None	
+bishop sewell	25	done	None	
+bishops stortford town council	1	done	None	
+blair thorpe	1	done	None	
+blandy blandy	1	done	None	
+blinky property solutions	1	done	None	
+blocnet	5	done	None	
+blue crystal residential	5	done	None	
+bluebird	1	done	None	
+blueroc estates	7	done	None	
+bohd management	6	done	None	
+bolt burdon	8	done	None	
+bower cotton hamilton	1	done	None	
+boydell	9	done	None	
+brackenbury property management	1	done	None	
+branston adams	1	done	None	
+brian daly	1	done	None	
+brian paul	10	done	2424	
+bridger bell commercial	3	done	None	
+brindley jacob	2	done	None	
+brindley jacob cuba cottage	1	done	None	
+brindley millen	1	done	None	
+broa box	1	new	None	
+broadoak	5	done	None	
+broadoak management	22	done	None	https://broadoakmanagement.com/
+brompton block management	1	done	1429	
+brook green estate agents lt	1	done	None	
+brook house estate	1	new	None	
+brooks green	1	done	None	
+broughton	18	done	None	
+browne	22	done	None	
+browne c o browne	1	done	None	
+browne jacobson	1	new	None	
+brunsfield	1	new	None	
+bsg valentine	1	done	None	
+bunn	14	done	None	
+bunn london	1	new	None	
+burkinshaw block management	2	done	1383	
+burkinshaw block management bbm	1	done	None	
+bury hill estate management	2	done	None	
+butler	1	new	None	
+butler stag	8	done	167	
+buzzacott	1	done	None	
+byrnes soler	1	done	None	
+c a daw son	1	done	None	
+c eeles	1	done	None	
+c o mark hirst	1	done	None	
+c o n k ting	1	done	None	
+c pace o shea	1	done	None	
+cadmus property	16	done	168	
+canny associates	1	done	None	
+cantelowes	1	done	None	
+carole mcewan	1	done	None	
+caroline webster	1	done	None	
+carringtons residential management	1	done	172	
+carringtons rml	1	new	None	
+catharine sowerby	1	done	None	
+caxtons	1	done	510	
+cbhc	1	done	None	
+cbhc suite	1	done	None	
+cc young	2	done	None	
+centro	5	done	None	
+ch estate management	2	done	None	
+chamberlains	4	done	None	
+chandler georges	2	done	None	
+chaneys	143	done	None	
+chapplins	1	done	None	
+charterwells	1	done	None	
+chesterfields property services	3	done	None	
+chf	1	done	None	
+chicksand gordon avis	1	done	None	
+chloe natali	1	done	None	
+chris brinklow	1	done	None	
+chris pieri kallis	1	done	None	
+christian reid	1	done	None	
+christian reid block management	1	done	1111	
+christian vialard	1	done	None	
+christopher battiscombe	1	done	None	
+christopher gribben	1	done	None	
+christopher morgan	1	done	None	
+chs management	2	done	None	
+churchill estates	1	done	None	
+city	1	done	None	
+citycas room	1	done	None	
+civvals	1	done	None	
+claire cosgun	1	done	None	
+claire sampson	1	done	None	
+claire simmons	1	done	None	
+clare lowe	1	done	None	
+clarke gammon estates	1	done	None	
+clarke hillyer	1	done	None	
+cleaver property management	8	done	966	
+clintons	1	done	None	
+clive wilkinson	1	done	None	
+clyde	2	done	None	
+cmb partnership	1	done	None	
+colin bibra estate agents	2	done	967	
+colin ells	1	done	None	
+colin whitbread	1	done	None	
+colinson hall	1	done	None	
+collins benson goldhill	2	done	None	
+collinson hall	6	done	968	
+collison hall	1	done	None	
+common ground	15	done	None	
+common ground estate property management	110	done	None	
+concept cpm	1	done	None	
+concierge	1	done	None	
+congreve horner	1	done	1308	
+contas	1	done	None	
+cook partnership	1	new	None	
+cooper hathaway	1	done	None	
+cooper hirst	7	done	728	
+cooper parry	2	done	None	
+cotleigh property	4	done	969	
+couch bright king	1	done	None	
+courtney green	1	done	None	
+cox costello horne	1	done	None	
+cpp	1	done	None	
+craig sheehan	32	done	1302	
+craig sheehan lightbox	2	done	None	
+crane partners	1	done	None	
+cranleys partnership	1	done	None	
+craughwell	1	done	None	
+cripps dransfield	8	done	None	
+crowley young	1	done	None	
+cs block management	12	done	None	
+curzon	1	done	None	
+cwa lockkeepers cottage	2	done	None	
+cwm	2	done	None	
+d bishop london property	1	new	None	
+d cresswell	1	done	None	
+d g block management	2	done	None	
+d rogers	1	done	None	
+d saitowitz	1	done	None	
+d willison	1	done	None	
+daly hoggett	1	done	None	
+dan nathan	1	done	None	
+dario donati	1	done	None	
+dat	1	new	None	
+dauman	1	done	1555	
+dave alesbury	1	done	None	
+david adams surveyors	2	done	None	
+david crown management	1	new	None	
+david crown management services	1	done	2759	
+david gourgey	1	done	None	
+david howard	1	done	2311	
+david james letting property management	3	done	None	
+david james lettings	1	new	None	
+david mills	1	done	None	
+david morgan	1	done	None	
+david whyte	1	done	None	
+debbie warrener	1	new	None	
+deborah russell	1	done	None	
+defries associates	1	done	None	
+delta house	3	done	None	
+denise moreau	1	done	None	
+dennis gray	1	new	None	
+dennis john	1	done	None	
+derek field	1	done	None	
+devesh patel	1	done	None	
+dexters block management	28	done	None	
+diamond managing agents	10	done	973	
+dickens hopgood chidley	1	done	None	
+dickinsons	15	done	None	
+dickinsons brandon	3	done	None	
+digitus	3	done	None	
+dillons	4	done	None	
+director	1	done	None	
+directors	8	done	None	
+directors gothville mgt	1	done	None	
+dk suite t2	2	done	None	
+dmg property management	2	done	1395	
+dr anne naysmith	1	done	None	
+dr robert newell	1	done	None	
+dr xenofon kavvadias	1	done	None	
+dragon argent	1	done	None	
+duboff	1	done	None	
+dwell property management services	1	done	None	
+e mccann	1	done	None	
+eastons	1	done	749	
+eastons rentals	29	done	None	
+eddison property services	1	new	None	
+edgefield estate management	1	done	210	
+edmund carr	1	done	None	
+ekor	10	done	753	
+ekor block management	15	done	None	
+eldridge white	1	done	None	
+elena rosa brunet	1	done	None	
+elizabeth turpin	1	done	None	
+elizabeth virgo	1	new	None	
+elizabeth watts	1	done	None	
+elliot woolfe rose	4	done	None	
+emma leonard	1	done	None	
+emmanuel potetsianakis	1	done	None	
+engel jacobs	6	done	3397	
+era property services	2	done	1307	
+evc property management	8	done	1905	
+evergreen	2	done	None	
+fairoak estate management	6	done	None	
+faraday property management	1	new	None	
+farrah sefid	1	done	None	
+farrar property management	3	done	None	
+farringdon	1	done	None	
+fenleys	1	done	1228	
+fifthstreet management	1	done	None	
+fifthstreet mcl	1	done	None	
+findley s of cooden	1	done	2464	
+fiona millar	1	done	None	
+first floor	2	done	None	
+fishman brand stone	2	done	1985	
+fishman brand stone west	1	new	None	
+fladgate	1	done	2522	
+flat a	2	done	None	
+flat b	1	done	None	
+flat c	1	done	None	
+fleur straughn	1	done	None	
+focus block management	1	done	None	
+foster kemp regent house	1	done	None	
+fowler spenceley prop management	1	new	None	
+fowler spenceley property management	3	done	None	
+fowler spenceley property management suites	1	done	None	
+fowler spencley property	1	new	None	
+fox smith	1	done	None	
+fpe management	4	done	None	
+francis white	1	done	None	
+fraser cre	1	done	1832	
+frederick george	1	done	None	
+frederique souillat	1	done	None	
+freeholder	1	done	None	
+frixou	1	done	None	
+fullers commerce	18	done	None	
+furness partnership	1	done	None	
+g liudaviciute	1	new	None	
+g varadharajan	1	done	None	
+gabriele arend	1	done	None	
+garo	1	done	None	
+gascoignes commercial	1	done	None	
+gateway house	1	done	None	
+gateway property management	80	done	986	
+gcams	3	done	None	
+genevieve swallow	1	done	None	
+getground	5	done	None	
+gino masoero	1	done	None	
+glenn reynolds	1	done	None	
+glenstone reit	1	done	None	
+gmak	2	done	None	
+go view london	1	done	None	
+godfrey john partners	1	done	None	
+gold insurance services	1	done	None	
+goldwins	2	done	None	
+goldwyns	1	done	None	
+goldwyns london	1	done	None	
+goodmen	3	done	None	
+gordons partnership	1	done	None	
+goview	1	done	None	
+goview london	1	done	None	
+grace miller	1	done	None	
+graeme hawkins	1	done	None	
+graham bartholomew	1	done	None	
+graham bartholowmews	1	done	None	
+graham garden	1	done	None	
+grange homes estate agents	1	new	None	
+grant harrod lerman davis	1	done	None	
+grit financials	1	new	None	
+ground control	1	done	2466	
+ground floor	2	done	None	
+gsv partners	1	done	2426	
+guy hylton	1	done	None	
+gwas	1	new	None	
+h lawrence	1	done	None	
+halletts	2	done	None	
+hallmark property management	8	done	1129	
+hamilton chase	56	done	994	
+hamilton chase estate agents	1	done	None	
+handley associates	1	done	None	
+handsome property	1	done	None	
+hardcastle burton	2	done	None	
+harold benjamin	1	done	None	
+harris property management	1	done	None	
+harrison north	3	done	None	
+harrow management	7	done	None	
+harvey smith	1	done	None	
+haus block management	41	done	None	
+hbacs	1	done	None	
+heathgate block management	5	done	None	
+helen hawker	1	done	None	
+helen thompson	1	done	None	
+helen williams	1	done	None	
+heminstone estates block management	2	done	786	
+heminstone estates block mgt	3	done	None	
+henderson rees	1	done	None	
+henry bevan	1	done	None	
+heritage management	2	done	998	
+herminstone estate block management	1	done	None	
+heyford avenue	1	done	None	
+hill wooldridge	3	done	None	
+hillgate management	8	done	None	
+hillier hopkins	10	done	None	
+hindwoods	1	done	None	
+hml	1	new	None	
+hml pm	1	new	None	
+hml shaw	1	new	None	
+hoffman cohen	2	done	None	
+holmes company	1	done	None	
+honey barrett	1	done	None	
+honeydell block management	6	done	1137	
+honeydell estate agents business terrace	1	done	None	
+hornbeam house	1	new	None	
+houghton estates	3	done	268	
+howard may	1	done	None	
+hps	1	done	1442	
+hunters estate agents	1	done	None	
+hurricane	1	done	None	
+ian emerson	1	done	None	
+ian gibbs estate management	1	done	None	
+ian hamilton	1	done	None	
+ian laming	1	done	None	
+idm property management	9	done	2569	
+idm property managment office b	1	done	None	
+ip global	1	done	None	
+its your	1	new	None	
+itsyourplace	2	done	None	
+j khan flat a	1	new	None	
+j m w barnard management	1	done	None	
+j r accounts	1	done	None	
+j w property management	1	done	None	
+j weston	1	done	None	
+ja management	1	done	3407	
+jacinta doocey	1	done	None	
+jacquards spaces	1	done	None	
+jacqueline corbett	1	done	None	
+jaffa	1	done	None	
+james aandrew residential	1	done	None	
+james andrew residential	6	done	None	
+james cowper kreston	1	done	None	
+james wright	1	done	None	
+jamie mckenzie	1	done	None	
+jamieson alexander	1	done	2024	
+jamieson stone	1	done	1342	
+jamil hashim	1	done	None	
+janaka ariyasena	1	done	None	
+jane masters	1	done	None	
+jane o brien	2	done	None	
+jason mccallion	1	done	None	
+jcf property management	3	done	None	
+jcr property management	1	done	None	
+jean franczak	1	done	None	
+jeanette larkinson	1	done	None	
+jeffrey anderson	1	done	None	
+jennings barrett	1	new	None	
+jenton international	1	done	None	
+jeremy berman	1	done	None	
+jfm block estate management	58	done	None	
+jfm block management	2	done	None	
+jh pm oast	1	done	None	
+jh property management	3	done	282	
+jmw barnard management	4	done	None	
+john beddoe	1	done	None	
+john crook partners	1	done	None	
+john d wood	1	new	None	
+john gough	1	done	None	
+john lyon	1	done	None	
+john rogers	1	done	None	
+john simmons property management	1	done	None	
+johnson burke	3	done	None	
+jomaro	1	done	None	
+jon medcalf	1	done	None	
+jonathan phelps	1	done	None	
+joscelyne chase	1	done	None	
+jpw property management	1	done	None	
+jrs financial	1	done	1674	
+jsg block management	10	done	1401	
+judith schulman	1	done	None	
+julia haythorn	1	new	None	
+julie king	1	done	None	
+junior hagen	1	done	None	
+jw property management	2	done	None	
+k burman	1	done	None	
+k jenkins	1	done	None	
+k k	1	done	None	
+k m property management	1	new	None	
+kahleen crawford casting	1	new	None	
+kamel layadi	1	new	None	
+katarina burnet	1	done	None	
+(500 row(s), capped at 500)
+
+$ sql: SELECT key, blocks, state, firm_id, COALESCE(site,'') site FROM ch_agents WHERE state!='stale' ORDER BY key LIMIT 500 OFFSET 500
+key	blocks	state	firm_id	site
+katherine barnes	1	done	None	
+katherine wade	1	done	None	
+katy fellerman	1	new	None	
+keeleys lettings	4	done	2470	
+keelings	1	done	None	
+keith hide	1	done	None	
+kelvin davis	1	new	None	
+kempton emsden	1	done	None	
+kempton lettings	3	done	None	
+kennedy mulcare	3	done	293	
+kent gateway block management	5	done	None	
+kevin adams	1	done	None	
+kevin bartlett	1	done	None	
+kidd rapinet	3	done	None	
+kiran gupta	1	done	None	
+kiranjit sahota	1	done	None	
+kirk rice	2	done	None	
+kirpal kaur dale	1	done	None	
+kites property services	3	done	1457	
+kkp	1	done	None	
+kkvms	1	done	None	
+kt accounts	3	done	None	
+kuldip kaur rattan	1	done	None	
+l chung	1	done	None	
+l p r m c accounts	1	done	None	
+l v associates	1	done	1754	
+l yambao	1	done	None	
+lachlan gowrie smith	1	done	None	
+lady stirrup	1	done	None	
+lancasters	1	done	None	
+lanigan estates	2	done	None	
+lauren pecorino	1	done	None	
+laurence k billett	1	done	None	
+lawrence young	1	done	None	
+leaman mattei	1	new	None	
+leathbond	1	done	None	
+lees buckley	12	done	1306	
+leete estate management	6	done	1151	
+leon barnes	1	done	None	
+leskin gallar	1	done	None	
+leskin galler	1	done	None	
+lesley roberts	1	done	None	
+lewis brownlee chichester	1	new	None	
+lewis tucker	1	done	None	
+lfg property management	20	done	None	
+lindeyer francis ferguson	2	done	None	
+lint estate management	5	done	None	
+lion property	1	done	None	
+lipton	2	done	None	
+lipton first	1	new	None	
+litchfields	1	done	1021	
+livingwell realties	2	done	None	
+london beach hotel golf club	1	done	None	
+london residential management	1	new	None	
+lornham	34	done	None	https://lornham.com/
+lorraine brand	1	done	None	
+lotuswise	1	done	None	
+lps livingstone	7	done	None	
+lrpm london	6	done	None	
+lucia accounts partners	1	new	None	
+lucy brady	1	done	None	
+luxudor	1	done	None	
+lyall youngman	1	done	None	
+m a t ashby	1	done	None	
+m h associates	1	new	None	
+m j greer	1	done	None	
+m s rosemary white	1	done	None	
+m2 property	8	done	314	
+mahne mahne	3	done	None	
+major s accounts	1	done	None	
+malcolm	1	done	None	
+managed partnership	3	done	None	
+managed partnerships	38	done	319	
+mandeville estates	13	done	None	
+mandeville estates enterprise hosue	1	done	None	
+marcin dan	1	done	None	
+marco de innocentis	1	done	None	
+maria patrick	1	done	None	
+mark hamway	1	done	None	
+mark panzavecchia	1	done	None	
+mark van der spiegel	1	done	None	
+marshalls property services	12	done	None	
+marson property	1	done	1986	
+martin	6	done	1463	
+martin booth	1	done	None	
+martin dean	1	done	None	
+martin dobson	1	done	None	
+martin estate agents	1	done	None	
+martin ives	2	done	None	
+martinmckay	1	done	None	
+martyn gerrard	2	done	839	
+mary o sullivan	1	done	1410	
+mas property services	1	done	1314	
+matt creely	1	done	None	
+matthew norman	1	done	None	
+max fraser	1	done	None	
+max peile	1	done	None	
+may philpot	1	done	None	
+mayfield asset property management	1	done	None	
+mayfords	5	done	None	
+mayfords estate agent	1	new	None	
+mccarthy denning	1	done	None	
+mccay	1	new	None	
+mcdowalls	1	done	608	
+mcdowalls surveyors	2	done	None	
+mcfaddens	1	new	None	
+mclarens	1	done	None	
+megan franzidis	1	done	None	
+melissa dillon	1	done	None	
+mentor services	1	done	None	
+mercer hole	2	done	None	
+meredith brooks	1	done	None	
+merlin estates	1	done	1158	
+messrs alwyns	1	done	None	
+metta property management	3	done	1464	
+michael carrington property management	6	done	None	
+michael filiou	3	done	None	
+michael laurie magar	42	done	None	
+michele rance	1	done	None	
+mih pm	1	done	None	
+mih property management	1	new	None	
+miss charlotte martin	1	done	None	
+miss clair whitefield	1	done	None	
+mj support	1	done	None	
+mj support c o mj support	1	done	None	
+mlm property	1	done	None	
+mmti	5	done	None	
+mohamed ali hussein fezzani	1	done	None	
+montalt management	1	done	1033	
+moore south	1	new	None	
+moorfields	1	done	None	
+moreland estate management	1	new	None	
+moreland estate property management	1	done	None	
+morris palmer	1	new	None	
+morris shah	2	done	None	
+mortemore mackay	2	done	331	
+mortemore mackay grangeway	1	done	None	
+mostons	1	done	None	
+mr a daskalov	1	done	None	
+mr a m balikhin	1	done	None	
+mr alan wells	1	done	None	
+mr c a fletcher	1	done	None	
+mr d england	1	done	None	
+mr d m wright	1	done	None	
+mr d spray	1	done	None	
+mr duncan mack	1	done	None	
+mr dunstan holder	1	done	None	
+mr faris al ramadhi	1	done	None	
+mr g m partington	1	done	None	
+mr gavin wilson	1	done	None	
+mr j	1	new	None	
+mr j deane	1	done	None	
+mr j norledge director	1	done	None	
+mr j s rai	1	done	None	
+mr j wheeler	1	done	None	
+mr k budd	1	done	None	
+mr keith hicks	1	done	None	
+mr m a burgess	1	done	None	
+mr m brock	1	done	None	
+mr m kendall	1	done	None	
+mr m t ottoy	1	done	None	
+mr macallan	1	done	None	
+mr majid elias	1	done	None	
+mr mark matheson	1	done	None	
+mr martin wikner	1	done	None	
+mr michael sewry	1	done	None	
+mr p patel	1	done	None	
+mr p rutherford	1	done	None	
+mr peter j hazzard	1	done	None	
+mr r maciag	1	done	None	
+mr richard grey	1	done	None	
+mr s antwi boasiako	1	new	None	
+mr s richley	1	done	None	
+mr shaun wilton	1	done	None	
+mr stephen pitman	1	done	None	
+mr t d symington	1	done	None	
+mr t edwards	1	done	None	
+mrs awatef taylor	1	done	None	
+mrs b k dite	1	done	None	
+mrs c	1	new	None	
+mrs c v sylvester	1	done	None	
+mrs j m perry	1	done	None	
+mrs k stephens	1	done	None	
+mrs m j kirkby	1	done	None	
+mrs marilyn e new	1	done	None	
+mrs p mcdermott	1	done	None	
+mrs s combe	1	done	None	
+mrs s lawrence	1	done	None	
+mrs s padda	1	done	None	
+mrs victoria finnegan	1	done	None	
+ms a evans	1	done	None	
+ms a j evans	1	done	None	
+ms a karpinski	1	done	None	
+ms ann zwemmer	1	done	None	
+ms barbora plevova	1	done	None	
+ms claudia danser	1	done	None	
+ms emma simpson	1	done	None	
+ms g m manvell	1	done	None	
+ms k gannon	1	done	None	
+ms m	1	new	None	
+ms m f paine	1	done	None	
+ms m greger	1	done	None	
+ms m shaw	1	done	None	
+ms marie murray	1	done	None	
+ms s brenner	1	done	None	
+ms s steen	1	done	None	
+mulberry	7	done	None	
+munir meghjee	1	done	None	
+murrays	1	done	None	
+mylako	17	done	335	
+n r betts	3	done	None	
+nagler simmons	5	done	None	
+neil douglas block magament	1	new	None	
+neil douglas block managament	1	new	None	
+neil douglas block management	131	done	None	
+neil toft	1	done	None	
+neil wibberley	1	done	None	
+neils	1	done	None	
+neville mcarthy associates	1	done	None	
+nicholas perkins	1	done	None	
+nick ember	1	done	None	
+nick grantley	1	done	None	
+nick yates	1	done	None	
+nicola spawls	1	done	None	
+nicola valentine	1	done	None	
+nicolette payne	1	done	None	
+nicos lemonaris	1	done	None	
+nigel ferguson	1	done	None	
+nigel palmer	1	done	None	
+nigel woods	1	done	None	
+nightingale chancellors	1	done	None	
+noble one accounts	1	done	None	
+nolan newman	1	done	None	
+northleach property man	1	done	None	
+northleach property management	2	done	None	
+northwood	2	done	None	
+nynke brett	1	done	None	
+oak estates essex	1	done	None	
+oakfield pm	1	done	None	
+oakhill management	2	done	None	
+oakhill residential	3	done	None	
+officers	1	done	None	
+old workshop longfrey cottage	1	done	None	
+oliver moss	1	done	None	
+olu oyemade	1	done	None	
+one	1	done	None	
+owen ferry	1	done	None	
+p a registrars	2	done	None	
+p gin	1	new	None	
+p i raven hill	1	done	None	
+p j tunstall	1	done	None	
+p mckelvey	1	done	None	
+p passmore	1	done	None	
+p r management services	4	done	1470	
+pa registrars	4	done	None	
+parker cavendish	11	done	None	
+parkfords management	21	done	None	
+parkgate aspen	3	done	None	
+parkgate aspen property management	1	done	None	
+parry drewett	6	done	None	
+parry property management	3	done	None	
+patricia caffrey	1	done	None	
+patricia m davies portcullies property lawyers	1	done	None	
+patrick hickey	1	done	None	
+paul archbold	1	done	None	
+paul cattermole director	1	done	None	
+paul godfrey	1	done	None	
+paul gregory hunt	1	new	None	
+paul lawrence	1	done	None	
+paul ramsey	1	new	None	
+paul savuto	1	done	None	
+paul spencer	1	done	None	
+paul wallace professional	1	done	None	
+paula dyche	1	done	None	
+payne	2	done	619	
+pb associates	1	done	None	
+pearlman rose jack	1	new	None	
+pedersen	1	done	None	
+pedersen company	1	new	None	
+pembrok property management	1	new	None	
+pembroke property management	19	done	866	
+pembury clarke associates	2	done	None	
+penningtons	1	done	None	
+peter costello	2	done	None	
+peter poulster	1	done	None	
+phillips southern	1	done	None	
+pierre barroso	1	done	None	
+pineflat	13	done	1304	
+pini franco	1	done	None	
+pinnacle	1	done	None	
+pinnacle housing	2	done	1310	
+piotr malek	1	done	None	
+pithman s	1	done	None	
+pkw associates	1	done	None	
+platinum associates	1	done	354	
+pmms bourne	1	new	None	
+pmuk	7	done	None	
+pmuk dartford road	1	new	None	
+pmuk london	2	done	None	
+pod services	15	done	None	
+polly napper	1	done	None	
+porter garland	1	done	None	
+portland house	2	done	None	
+praxis	1	done	None	
+price bailey	4	done	None	
+prime property management	1	new	None	
+principia estate management	1	done	None	
+prior estates	12	done	None	https://priorestates.co.uk/
+pro leagle	1	done	2044	
+progress property management	3	done	None	
+project h	1	done	None	
+property	1	new	None	
+property accounts	2	done	None	
+property resource	2	done	None	
+property shop	1	done	None	
+proprium	2	done	None	
+prysm financial francis	1	new	None	
+psp associates	11	done	None	
+qbit property management	16	done	367	
+quastels	1	new	None	
+quay croft estates	1	done	1313	
+r brett	1	done	None	
+r dennis	1	done	None	
+r dunckley re dex	1	done	None	
+raffingers	1	done	None	
+raworth house	1	done	None	
+rayner essex	6	done	None	
+rayners	1	done	None	
+rayners old	1	new	None	
+react business services	1	new	None	
+rebecca wilson	1	done	None	
+rebekah billingsley	1	done	None	
+reception atlas	1	new	None	
+red carpet	1	done	None	
+red white	1	done	None	
+redmayne smith	1	done	None	
+redwood estate man	1	done	None	
+redwood estate management	3	done	1063	
+reed woods	10	done	None	
+regal management	1	new	None	
+regency house	1	done	None	
+regency real estate	1	done	1319	
+relans	1	done	None	
+reml gunnery	1	done	None	
+rendall rittner	13	done	None	
+rennie partners	1	done	None	
+rent hertford	1	done	None	
+residential management	3	done	None	
+revantage level	4	done	None	
+richard blyth	1	done	None	
+richard tribe	1	done	None	
+richmond gatehouse	1	done	None	
+riddingtons	2	done	None	
+rise4	4	done	1312	
+rmg	2	done	None	
+rmg house	6	done	None	
+rmg rmg	2	done	None	
+roar voldberg or alan pierson	1	done	None	
+robbie garrad	1	done	None	
+robert clow	1	done	None	
+robert payman	1	done	None	
+roberta rossi	1	done	None	
+roberts	7	done	None	
+rokeby johnson baars	1	new	None	
+rose benton	1	done	None	
+rosetree estates	2	done	None	
+ross sloan	1	done	None	
+rotherhithe residential management	2	done	None	
+rowney priory rowney lane	1	done	None	
+rp	1	new	None	
+rpgcc	4	done	None	
+rumball sedgwick	3	done	None	
+rumball sedgwick block management	1	new	None	
+rundell associates	1	done	None	
+rushbrook rathbone	1	done	1365	
+russell cooke	2	done	None	
+russell fordham	1	done	None	
+ruth cooke	1	new	None	
+ruth hart	1	done	None	
+ryeview homes	1	done	None	
+s c estate management services	1	done	None	
+s c tavares	1	done	None	
+s l scrase	1	done	None	
+s property management	1	done	None	
+s r wood son property	2	done	None	
+s reid	1	done	None	
+s smith	1	done	None	
+s w frankson	7	done	None	
+safe property management	32	done	None	
+sally steel	1	done	None	
+salter rex	1	done	888	
+sarah blayney	1	done	None	
+sarah bretz	1	done	None	
+sarah latham	1	done	None	
+sarah turner	1	new	None	
+satchells	1	done	None	
+saunders	1	done	None	
+scott stapleton	2	done	None	
+sean porter porters estate agents	1	done	None	
+sears morgan property management	44	done	None	https://searsmorganpm.co.uk/
+sebright property management	1	done	None	
+self managing	1	done	None	
+sem	18	done	None	
+sethi	1	done	None	
+shelagh fogarty	1	done	None	
+shenkers	2	done	None	
+shepherd property	3	done	None	
+sibylle mittnacht	1	done	None	
+silver homes	1	done	None	
+simmons gainsford	2	done	None	
+simon charles barron	1	done	None	
+simon morgan	1	new	None	
+simone timcke	1	done	None	
+simons muirhead burton	1	done	None	
+simply small block management	3	done	None	
+simpson wreford	1	done	None	
+simpson wreford partners	3	done	None	
+sina darvish	1	done	None	
+site management consultants	3	done	None	
+skpm stanley chelsea	1	done	None	
+sloane	1	done	None	
+smith waters	1	new	None	
+smithfield partners	1	new	None	
+sneller property consultants	2	done	None	
+snellers	1	done	1180	
+snellers bridge	1	new	None	
+sobell rhodes	1	done	2338	
+solomon taylor shaw	1	done	None	
+solum estates	1	done	2347	
+somerton	1	done	None	
+sooz belnavis abbott	1	done	None	
+sorrell	9	done	None	
+sothertons	1	done	None	
+soulutionists	3	done	426	
+south kensington property management	1	done	None	
+south london estate	1	done	None	
+southern counties management	5	done	403	
+southern counties mgnt	5	done	None	
+southside property	1	done	None	
+southside property management	1	done	None	
+southside property management services	3	done	None	
+space lettings	21	done	None	
+space4	2	done	None	
+spurling cannon	1	done	None	
+ssd associates	1	new	None	
+stace	1	done	652	
+stanley chelsea	1	done	None	
+stefan clayton	1	done	None	
+stella bright	1	new	None	
+stephen abram	1	done	None	
+stephen j woodward	10	done	None	
+sterling associates	1	done	None	
+sterling estates management	43	done	None	
+sterling management	1	done	None	
+sterling partners	1	new	None	
+sterlings	1	new	None	
+steve webster	1	done	None	
+steven baruch	1	done	None	
+stock page stock	14	done	None	
+stone king	1	new	None	
+stonelink international london	1	done	None	
+strangford management	6	done	None	
+streets	18	done	None	
+streets suite b1	1	done	None	
+strettons	1	done	None	
+stuart mackie	1	done	None	
+stuart shaw	1	done	None	
+sunfell	1	done	None	
+susan metcalfe residential management	1	new	None	
+susan metcalfe residential property management	2	done	None	
+susan millar	1	done	None	
+suzanne rayner	1	done	None	
+swa	1	done	None	
+sylvia wilson	1	done	None	
+t r stacey	1	new	None	
+tall	1	new	None	
+tant building management	15	done	None	
+tarn tarn	1	done	None	
+tc	6	done	None	
+tc granary	1	done	None	
+tc london	2	done	None	
+temphid	1	new	None	
+temphis	1	new	None	
+temple bright	1	done	None	
+temple fortune estates	1	done	None	
+thirsk winton	2	done	None	
+tim des forges	1	done	None	
+tim hogan	1	done	None	
+tim reading	1	done	None	
+tim sworn esq	1	done	None	
+tobin associates	1	done	None	
+toby mcdonald	1	new	None	
+tony r pomfret associates	3	done	None	
+touch property management	1	done	None	
+towers hamlins	1	done	None	
+tpm	1	new	None	
+transparent property management	1	done	None	
+trinity	1	done	None	
+trinity estates	2	done	None	
+trinity estates property management	5	done	None	
+(500 row(s), capped at 500)
+
+$ sql: SELECT key, blocks, state, firm_id, COALESCE(site,'') site FROM ch_agents WHERE state!='stale' ORDER BY key LIMIT 500 OFFSET 1000
+key	blocks	state	firm_id	site
+trinity property vantage point	1	done	None	
+trisha jaffe	1	new	None	
+trust property management	3	done	None	
+turpin barker armstrong	1	new	None	
+udl estate management	12	done	None	
+uniq block management	18	done	None	https://uniqblockmanagement.co.uk/
+urang property management	261	done	None	
+v charlton	1	done	None	
+venthams	3	done	None	
+victor	1	done	None	
+victoria boardman	1	done	None	
+victoria property services	1	done	None	
+vision pem	3	done	None	
+vision property estate management	5	done	1090	
+visions property management	1	done	1856	
+wapping property management	4	done	None	
+warmans tey	1	new	None	
+waylands automotive	1	done	None	
+weaver afs	2	done	None	
+websters	1	done	None	
+weightmans	3	done	None	
+wellers	1	done	None	
+wem	2	done	None	
+westbourne management	1	done	None	
+westbury residential	24	done	None	
+westhill communications	1	done	None	
+white sons	16	done	1816	
+whitemews property managers	1	done	None	
+whitestone estates	8	done	None	
+whitestone estates london	1	done	None	
+whpm	6	done	None	
+wickham villa	1	done	None	
+wideview property management	1	done	None	
+wilkin property management	1	done	None	
+william sturges	7	done	None	
+willmotts	4	done	None	
+willmotts property services	1	new	None	
+wilson barca	1	done	1351	
+wilson devenish	1	done	None	
+wilson hawkins	1	new	None	
+wilson hawkins property management	1	new	None	
+wilson partners tor	1	done	None	
+wim de greef	1	done	None	
+womble bond dickinson	4	done	None	
+wong lange	1	done	None	
+woodward estate agents	2	done	None	
+woodward estate agents old fire station	2	done	None	
+woodward property management	4	done	1303	
+wright property management	5	done	937	
+wrights property management	2	done	None	
+xeinadin	1	done	None	
+xeinadin south essex	6	done	None	
+xerxes associates	2	done	None	
+xplus london	1	done	None	
+yhpm	1	done	None	
+yvette pole	1	done	None	
+zaine karim	1	new	None	
+(57 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(sic='98000') rmc FROM ch_bulk
+n	rmc
+33119	3791
+(1 row(s))
