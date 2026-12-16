@@ -1,3 +1,7 @@
+# v15 (16 Dec, SOURCE1, optional - drop this commit to stay on v14): finder.directory_pages_per_day 600 -> 1800.
+# The 600 member-directory pages a day are used up by ~01:00 UTC (SUPPLY1, diag 20261216-sup1-i/j); live 16 Dec the
+# TPO second pass gave 69 new firms (5 form-ready, 34 verified) from them, with ~5,500 profiles still to read: the
+# same firms in ~3 days instead of ~9. Per-host delay (3 s), robots.txt and the 14-day cooldowns are unchanged.
 # v14 (16 Dec, SOURCE1; v13 is BLOCK1's): finder.guess_workers 8 -> 16 - Companies House / SafeAgent / RSH / ICO website
 # lookups run in batches of guess_workers and each batch waits for its slowest lookup (live ch_run 11:44: 351 lookups,
 # 717 s of lookup time in a 328 s run = ~2 side by side). Bulk-file lookups already run 16 (24 while topping up) live;
@@ -21,7 +25,7 @@
 # v5 (15 Dec): agent 3's sources (OSM, finder) + agent 6's research. v4 (agent 6): tuned for Ray's goal "form leads with no CAPTCHA". Evidence: Ray's 8-10 Dec form run
 # (docs/LEAD_STRATEGY.md section 2). Estate-agent portal sites had the most CAPTCHAs (~30% of forms); fire/H&S
 # firms and surveyors almost none; block managers ~23%; insurance/loss ~18%.
-version: 14
+version: 15
 
 segments:
   core:
@@ -125,7 +129,7 @@ finder:
   ch_requests_per_run: 300      # per discovery run (default 120)
   bulk_minutes_per_run: 5       # bulk source per discovery run, monthly load step included (find lane free again fast)
   bulk_load_seconds_per_run: 240  # monthly bulk-file load: at most this much per run, carries on next run
-  directory_pages_per_day: 600  # all member directories together (TPO second pass ~5,500 profiles); per-host delay unchanged
+  directory_pages_per_day: 1800 # all member directories together (TPO second pass ~5,500 profiles); v15: was 600
   topup_queue: 300             # under this many firms waiting for the checker (in topup_hours), discovery runs again at once
   topup_hours: "00:00-24:00"   # all day (forms run 24/7); top-up runs between regular 20-min runs: free sources only
   guess_workers_topup: 24      # bulk-file website lookups side by side while topping up (16 otherwise; different sites)

@@ -53,3 +53,16 @@ def test_ico_runs_every_2_hours_while_rows_wait(ctx):
     assert ico.pending(ctx) is True and j.due(ctx) is True
     _ran(ctx, "ico", timedelta(minutes=50))
     assert j.due(ctx) is False
+
+
+def test_member_directories_get_1800_pages_a_day_tunables_v15(ctx):
+    """600 pages a day were used up by ~01:00 UTC; the TPO second pass (~5,500 profiles left) gave 69 firms from them
+    on 16 Dec. Per run (30 pages) and per host (3 s) nothing changes."""
+    from leadbot.finder.store import Store
+    st = Store(ctx)
+    assert st.daily["directory_pages"] == 1800 and st.caps["directory_pages"] == 30
+    day = ctx.now().date()
+    ctx.db.kv_set(f"finder_used:directory_pages:{day}", "600")
+    assert st.can("directory_pages") is True                        # old: the day's allowance was over at 600
+    ctx.db.kv_set(f"finder_used:directory_pages:{day}", "1800")
+    assert st.can("directory_pages") is False

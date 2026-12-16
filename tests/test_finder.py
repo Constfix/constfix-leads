@@ -363,7 +363,8 @@ def test_domain_new_and_rays_own_emails(ctx):
 
 def test_directory_page_budget_is_600_a_day(ctx):
     st = Store(ctx)
-    assert st.daily["directory_pages"] == 600
+    assert Store.DEFAULT_DAILY["directory_pages"] == 600         # the code default
+    assert st.daily["directory_pages"] == 1800                   # tunables v15 (SOURCE1: 600 was used up by ~01:00 UTC)
     ctx.tunables.set(["finder", "directory_pages_per_day"], 450, "test")
     assert Store(ctx).daily["directory_pages"] == 450
 
