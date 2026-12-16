@@ -1,0 +1,122 @@
+== diag r2-round3-d2 at 2026-12-16T14:49:22Z (server time UTC) ==
+
+$ sql: SELECT e.firm_id, substr(json_extract(e.data,'$.corporate_evidence'),1,200) ce, json_extract(e.data,'$.corporate_via') via, substr(json_extract(e.data,'$.name_from'),1,40) nf, e.ts FROM events e WHERE e.type='verified' AND e.firm_id IN (1859,2941,2955,1374,315,3975) AND e.firm_id IS NOT NULL ORDER BY e.firm_id, e.id DESC
+firm_id	ce	via	nf	ts
+315	{"legal_page":"https://madisonbrook.com/privacy-policy/","quote":"Madison Brook (Agency) Limited which is registered in England under registered company number: 07135514, registered office address: Fi	legal_page	None	2026-12-15 20:57:27
+1374	{"quote":"Registered in England and Wales No. 03109319. Registered Office 135/137 Dyke Road, Hove, East Sussex BN3 1TJ Austin Rees Ltd is an appointed representative of Brown & Brown Insurance Brokers	None	None	2026-12-15 14:38:29
+1859	{"register":"Companies House bulk file 2026-12-15","companies_house":"FALCON ESTATES (AYLESBURY) LTD.","category":"Private Limited Company","proof":"registered postcode + name on the site"}	None	None	2026-12-15 23:27:09
+2941	{"register":"Companies House bulk file 2026-12-15","companies_house":"SOUTH DOWNS REAL ESTATE LIMITED","category":"Private Limited Company","proof":"registered postcode + name on the site"}	None	None	2026-12-15 23:28:58
+2955	{"register":"Companies House bulk file 2026-12-15","companies_house":"R S FIRE PROTECTION UK LTD","category":"Private Limited Company","proof":"company number on the site"}	None	None	2026-12-15 21:24:41
+3975	{"companies_house":"PETER MICHAEL ESTATES LTD","match":"name + postcode"}	None	None	2026-12-16 13:51:49
+(6 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.postcode, f.area, f.source, f.status, f.channel, (SELECT c.name||' | '||c.postcode FROM ch_bulk c WHERE c.company_no=f.company_no) ch, substr((SELECT json_extract(e.data,'$.corporate_evidence') FROM events e WHERE e.firm_id=f.id AND e.firm_id IS NOT NULL AND e.type='verified' ORDER BY e.id DESC LIMIT 1),1,160) ce, substr(f.fact_quote,1,90) fq FROM firms f WHERE f.status='verified' AND f.channel IN ('email','form') AND f.source IN ('ch_bulk','companies_house') AND COALESCE(f.corporate_evidence,'')='' ORDER BY random() LIMIT 30
+id	name	domain	postcode	area	source	status	channel	ch	ce	fq
+1844	SIMON MILLER & COMPANY LETTINGS LIMITED	simonmiller.co.uk	ME14 1DJ	MAIDSTONE	ch_bulk	verified	email	SIMON MILLER & COMPANY LETTINGS LIMITED | ME14 1DJ	{"register":"Companies House bulk file 2026-12-15","companies_house":"SIMON MILLER & COMPANY LETTINGS LIMITED","category":"Private Limited Company","proof":"reg	None
+1279	ASTBERRYS PROPERTY SERVICES LIMITED	astberrys.co.uk	SW5 0RA	London	companies_house	verified	email	None	{"companies_house":"ASTBERRYS PROPERTY SERVICES LIMITED","proof":"registered postcode + name on the site","register":"profile"}	None
+1432	RBW ESTATES LIMITED	rbwestates.co.uk	SW1Y 5ES	LONDON	ch_bulk	verified	email	RBW ESTATES LIMITED | SW1Y 5ES	{"register":"Companies House bulk file 2026-12-15","companies_house":"RBW ESTATES LIMITED","category":"Private Limited Company","proof":"registered postcode + n	None
+1514	CAVENDISH SURVEYING LIMITED	cavendishsurveying.co.uk	SW14 7EZ	LONDON	ch_bulk	verified	email	CAVENDISH SURVEYING LIMITED | SW14 7EZ	{"register":"Companies House bulk file 2026-12-15","companies_house":"CAVENDISH SURVEYING LIMITED","category":"Private Limited Company","proof":"company number 	None
+3133	INFINITY ESTATES MANAGEMENT LTD	infinityestatesuk.com	W12 0QG	London	companies_house	verified	email	None	{"companies_house":"INFINITY MANAGEMENT AND ESTATES LTD","match":"legal name on site (trading name / copyright line)"}	None
+2035	GEP SAFETY CONSULTANTS LIMITED	gepsafety.co.uk	ME8 0AQ	RAINHAM	ch_bulk	verified	email	GEP SAFETY CONSULTANTS LIMITED | ME8 0AQ	{"companies_house":"GEP SAFETY CONSULTANTS LIMITED","match":"name + suffix on site"}	None
+1973	LIFE'S 2 SHORT LIMITED	lifes2short.co.uk	W1H 1DP	London	companies_house	verified	email	LIFE'S 2 SHORT LIMITED | W1H 1DP	{"register":"Companies House bulk file 2026-12-15","companies_house":"LIFE'S 2 SHORT LIMITED","category":"Private Limited Company","proof":"company number on th	None
+2442	NEWFLEX LIMITED	newflex.com	EC1Y 1HQ	LONDON	ch_bulk	verified	email	NEWFLEX LIMITED | EC1Y 1HQ	{"register":"Companies House bulk file 2026-12-15","companies_house":"NEWFLEX LIMITED","category":"Private Limited Company","proof":"registered postcode + name 	None
+1968	QUEENSBRAY LTD	queensbray.co.uk	SE5 0EE	Camberwell	companies_house	verified	email	QUEENSBRAY LTD | SE5 0EE	{"register":"Companies House bulk file 2026-12-15","companies_house":"QUEENSBRAY LTD","category":"Private Limited Company","proof":"registered postcode + name o	None
+2045	APC SURVEYORS LIMITED	apcsurveyors.co.uk	BR1 4BY	BROMLEY	ch_bulk	verified	email	APC SURVEYORS LIMITED | BR1 4BY	{"quote":"Company Number : 06918268. Website by Vivid Glow Media Regulated by the Royal Institution of Chartered Surveyors Privacy Policy | APC Surveyors Limite	We provide a range of residential and commercial building and construction related consult
+1421	QUICK LETTINGS LTD	quick-lettings.co.uk	N1 5SB	LONDON	ch_bulk	verified	email	QUICK LETTINGS LTD | N1 5SB	{"register":"Companies House bulk file 2026-12-15","companies_house":"QUICK LETTINGS LTD","category":"Private Limited Company","proof":"company number on the si	None
+2304	A M R SURVEYORS LIMITED	amrsurveyors.co.uk	WD6 4RN	ELSTREE	ch_bulk	verified	email	A M R SURVEYORS LIMITED | WD6 4RN	{"quote":"ddress Head Office 58 The Broadway Southall UB1 1QB Office: Ayam Manor Hammersley Lane Penn HP10 8HF Email info@amrsurveyors.co.uk Telephone +44 (0)20	We have Chartered Surveyors with experience of acting for landlords and tenants of office,
+2500	WARNERHEATH LIMITED	warnerheath.com	SW1Y 4PE	LONDON	ch_bulk	verified	email	WARNERHEATH LIMITED | SW1Y 4PE	{"register":"Companies House bulk file 2026-12-15","companies_house":"WARNERHEATH LIMITED","category":"Private Limited Company","proof":"company number on the s	None
+2289	MORGAN REED LIMITED	morganreed.co.uk	W2 1JA	London	companies_house	verified	email	MORGAN REED LIMITED | W2 1JA	{"register":"Companies House bulk file 2026-12-15","companies_house":"MORGAN REED LIMITED","category":"Private Limited Company","proof":"registered postcode + n	None
+2298	ALIGN PARTNERS LTD	alignpartners.co.uk	TW10 6EG	Richmond	companies_house	verified	email	ALIGN PARTNERS LTD | TW10 6EG	{"legal_page":"https://alignpartners.co.uk/privacy.html","quote":"Align Partners be the \u2018Controller\u2019 of the personal data you provide to us. Align Par	None
+1263	HOUSINGBRITAIN LIMITED	housingbritain.com	RM10 9UR	Dagenham	companies_house	verified	form	None	{"companies_house":"HOUSINGBRITAIN LIMITED","proof":"company number on the site","register":"profile"}	None
+1812	MAYES ESTATES LIMITED	mayes.co.uk	SL4 1SE	WINDSOR	ch_bulk	verified	email	MAYES ESTATES LIMITED | SL4 1SE	{"register":"Companies House bulk file 2026-12-15","companies_house":"MAYES ESTATES LIMITED","category":"Private Limited Company","proof":"registered postcode +	None
+1304	PINEFLAT LTD	pineflat.co.uk	EC1V 2NX	London	ch_bulk	verified	email	None	{"companies_house":"PINEFLAT LTD","proof":"company number on the site","register":"profile"}	None
+1769	PLUM LETTINGS LIMITED	plumlettings.com	KT7 0JP	THAMES DITTON	ch_bulk	verified	email	PLUM LETTINGS LIMITED | KT7 0JP	{"quote":"About Us Landlords Property to Rent Testimonials Tenants Register Plum Lettings Limited (Company No 02551660), trading as plum lettings, is a member o	plum lettings is a small boutique agency, letting and managing property in the Wandsworth 
+1500	BELPARK ESTATES LTD	belparkestates.co.uk	NW11 8SR	LONDON	ch_bulk	verified	email	BELPARK ESTATES LTD | NW11 8SR	{"register":"Companies House bulk file 2026-12-15","companies_house":"BELPARK ESTATES LTD","category":"Private Limited Company","proof":"company number on the s	None
+1337	STADIUM RESIDENTIAL LTD	stadiumresidential.com	W1U 3DY	LONDON	ch_bulk	verified	form	STADIUM RESIDENTIAL LTD | W1U 3DY	{"quote":"Stadium Residential Limited is registered in England and Wales under company number 5655847. Registered Office: 10 Jacobs Well Mews, London, W1U 3DY."	Stadium Residential has been a prominent residential sales and lettings agent in the Londo
+1342	JAMIESON STONE LLP	jamiesonstone.com	W1W 8LU	London	ch_bulk	verified	email	None	{"companies_house":"JAMIESON STONE LLP","proof":"company number on the site","register":"profile"}	None
+1792	SF HOUSING SOLUTIONS LTD	sfhousingsolutions.co.uk	EC1V 2NX	LONDON	ch_bulk	verified	email	SF HOUSING SOLUTIONS LTD | EC1V 2NX	{"register":"Companies House bulk file 2026-12-15","companies_house":"SF HOUSING SOLUTIONS LTD","category":"Private Limited Company","proof":"company number on 	We work with landlords to reduce the day-to-day pressures of renting and managing property
+2269	ENWAY PARTNERS LIMITED	enwaypartners.com	KT10 9FQ	ESHER	ch_bulk	verified	email	ENWAY PARTNERS LIMITED | KT10 9FQ	{"register":"Companies House bulk file 2026-12-15","companies_house":"ENWAY PARTNERS LIMITED","category":"Private Limited Company","proof":"company number on th	None
+1492	NISAN ESTATES LTD	nisanestates.co.uk	N16 6TL	LONDON	ch_bulk	verified	email	NISAN ESTATES LTD | N16 6TL	{"register":"Companies House bulk file 2026-12-15","companies_house":"NISAN ESTATES LTD","category":"Private Limited Company","proof":"company number on the sit	None
+1862	CHRISTINE'S PROPERTY MANAGEMENT LIMITED	christinespropertymanagement.co.uk	KT14 6PP	WEST BYFLEET	ch_bulk	verified	email	CHRISTINE'S PROPERTY MANAGEMENT LIMITED | KT14 6PP	{"companies_house":"CHRISTINE'S PROPERTY MANAGEMENT LIMITED","match":"name + postcode"}	Christine isn’t just looking out for the landlords, but the tenants too which is a rarity.
+1783	KNIGHT EDMONDS LETTINGS LTD	knightedmonds.co.uk	ME14 1DE	MAIDSTONE	ch_bulk	verified	email	KNIGHT EDMONDS LETTINGS LTD | ME14 1DE	{"companies_house":"KNIGHT EDMONDS LETTINGS LTD","match":"name + suffix on site"}	We want to change people's perceptions of estate agents;
+2201	HUXLEY ESTATES LIMITED	huxleyestates.co.uk	W1W 7GB	London	companies_house	verified	email	None	{"companies_house":"HUXLEY ESTATES LIMITED","proof":"registered postcode + name on the site","register":"profile"}	None
+1207	PHILIP MARSH COLLINS DEUNG LIMITED	pmcd.co.uk	HP9 2JN	Beaconsfield	companies_house	verified	email	None	{"companies_house":"PHILIP MARSH COLLINS DEUNG LIMITED","proof":"registered postcode + name on the site","register":"profile"}	None
+2112	ONYX INSURANCE BROKERS LIMITED	onyxinsurance.co.uk	EC3M 4BE	LONDON	ch_bulk	verified	email	ONYX INSURANCE BROKERS LIMITED | EC3M 4BE	{"register":"Companies House bulk file 2026-12-15","companies_house":"ONYX INSURANCE BROKERS LIMITED","category":"Private Limited Company","proof":"company numb	None
+(30 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.postcode, f.source, f.status, f.channel, (SELECT c.name||' | '||c.postcode FROM ch_bulk c WHERE c.company_no=f.company_no) ch, substr(f.corporate_evidence,1,120) ce, substr(f.fact_quote,1,90) fq FROM firms f WHERE f.status='verified' AND f.channel IN ('email','form') AND f.source IN ('ch_bulk','companies_house') AND f.corporate_evidence LIKE '%"proof": "name"%' ORDER BY random() LIMIT 20
+id	name	domain	postcode	source	status	channel	ch	ce	fq
+2560	R CHARLES PROPERTY LETTINGS LTD	rcharlesproperty.com	SG2 8LB	ch_bulk	verified	email	R CHARLES PROPERTY LETTINGS LTD | SG2 8LB	{"from": "ch_bulk", "company_no": "15443780", "proof": "name", "how": "names the firm", "snapshot": "2026-12-15"}	None
+3709	QUINN PREMIER PROPERTIES LTD	quinnpremierproperties.com	BR1 1AH	companies_house	verified	email	None	{"from": "companies_house", "company_no": "15931003", "proof": "name", "how": "names the firm"}	None
+2588	GREEN PROPERTY HUB LIMITED	greenpropertyhub.com	N1 7SR	companies_house	verified	email	GREEN PROPERTY HUB LIMITED | N1 7SR	{"from": "companies_house", "company_no": "13424711", "proof": "name", "how": "names the firm"}	We prepare project-specific assessments for new homes, conversions and refurbishments acro
+2512	KATE MARKS PROPERTY LTD	katemarksproperty.co.uk	SW2 1JH	ch_bulk	verified	email	KATE MARKS PROPERTY LTD | SW2 1JH	{"from": "ch_bulk", "company_no": "13233818", "proof": "name", "how": "names the firm", "snapshot": "2026-12-15"}	None
+2842	HANSPAL ESTATES LTD	hanspalestates.co.uk	UB6 9AT	companies_house	verified	email	None	{"from": "companies_house", "company_no": "15276053", "proof": "name", "how": "names the firm"}	None
+3116	AWG PROPERTY MANAGEMENT LTD	awgproperty.com	EC1V 2NX	companies_house	verified	email	None	{"from": "companies_house", "company_no": "17310385", "proof": "name", "how": "names the firm"}	None
+2557	SIVA ESTATES LTD	sivaestates.co.uk	EN8 9BH	companies_house	verified	email	None	{"from": "companies_house", "company_no": "11206134", "proof": "name", "how": "names the firm"}	We are experienced in managing individual units or blocks and are able to provide in-house
+3068	PINK HOUSE PROPERTY LTD	pinkhouseproperty.co.uk	NW3 4QG	companies_house	verified	email	None	{"from": "companies_house", "company_no": "14739464", "proof": "name", "how": "names the firm"}	None
+3710	TOWN STAY MANAGEMENT LTD	townstaymanagement.co.uk	BR2 8NE	companies_house	verified	email	None	{"from": "companies_house", "company_no": "17179370", "proof": "name", "how": "names the firm"}	None
+3595	YOUR OTHER PLACE LTD	yourotherplace.com	EC1V 2NX	companies_house	verified	email	None	{"from": "companies_house", "company_no": "16720021", "proof": "name", "how": "names the firm"}	None
+2808	AIR LEAKAGE TESTING LIMITED	airleakagetesting.co.uk	HP18 0UW	ch_bulk	verified	form	AIR LEAKAGE TESTING LIMITED | HP18 0UW	{"from": "ch_bulk", "company_no": "04368485", "proof": "name", "how": "names the firm", "snapshot": "2026-12-15"}	None
+2961	REAL ESTATE ASSOCIATES LIMITED	realestateassociates.co.uk	RG14 1QL	ch_bulk	verified	email	REAL ESTATE ASSOCIATES LIMITED | RG14 1QL	{"from": "ch_bulk", "company_no": "04550372", "proof": "name", "how": "names the firm", "snapshot": "2026-12-15"}	None
+2916	KIRKWOOD MCLEAN PROJECTS LIMITED	kirkwoodmcleanprojects.com	HP22 6NJ	ch_bulk	verified	email	KIRKWOOD MCLEAN PROJECTS LIMITED | HP22 6NJ	{"from": "ch_bulk", "company_no": "12941967", "proof": "name", "how": "names the firm", "snapshot": "2026-12-15"}	None
+2783	LANTERN ESTATES LTD	lanternestates.co.uk	WC2H 9JQ	companies_house	verified	email	None	{"from": "companies_house", "company_no": "17252849", "proof": "name", "how": "names the firm"}	Lantern Estates is an independent agency for Central London’s prime residential market.
+3702	FENIX PROPERTY SERVICES LIMITED	fenixps.co.uk	HA2 9HG	companies_house	verified	email	None	{"from": "companies_house", "company_no": "10813831", "proof": "name", "how": "names the firm"}	None
+3530	GLENHAVEN HOUSING SOLUTIONS LTD	glenhavenhousing.com	WC1N 3AX	companies_house	verified	email	None	{"from": "companies_house", "company_no": "17290459", "proof": "name", "how": "names the firm"}	None
+2535	NESTLORD ESTATES LTD	nestlordestates.com	N18 2QY	companies_house	verified	email	None	{"from": "companies_house", "company_no": "16151408", "proof": "name", "how": "names the firm"}	NestLord Estates | Letting & Property Management Agency London
+2906	ADDRESS ESTATE AGENTS LIMITED	addressestateagents.co.uk	RH13 9BH	ch_bulk	verified	email	ADDRESS ESTATE AGENTS LIMITED | RH13 9BH	{"from": "ch_bulk", "company_no": "06244970", "proof": "name", "how": "names the firm", "snapshot": "2026-12-15"}	None
+3658	ONYX KEY PROPERTIES LTD	onyxkeyproperties.co.uk	SS7 4QP	ch_bulk	verified	email	ONYX KEY PROPERTIES LTD | SS7 4QP	{"from": "ch_bulk", "company_no": "17349517", "proof": "name", "how": "names the firm", "snapshot": "2026-12-16"}	None
+2989	BOOBOO PLANT HIRE LIMITED	boobooplanthire.co.uk	WD17 1HP	ch_bulk	verified	email	BOOBOO PLANT HIRE LIMITED | WD17 1HP	{"from": "ch_bulk", "company_no": "10115978", "proof": "name", "how": "names the firm", "snapshot": "2026-12-15"}	None
+(20 row(s))
+
+$ sql: SELECT e.firm_id, substr(e.data,1,140) d, e.ts FROM events e WHERE e.type='send_gate' AND e.firm_id IN (58,315,1374,3975,1449,1130,35,3813,3194,235,306,350,665,992,1337,1615,2353,2409,2658,1859,2941,2955,771,715,1421) AND e.firm_id IS NOT NULL ORDER BY e.firm_id, e.id DESC
+firm_id	d	ts
+58	{"ok": true, "reason": "ok", "channel": "form", "kind": "first"}	2026-12-16 01:54:55
+58	{"ok": true, "reason": "ok", "channel": "form", "kind": "first"}	2026-12-15 22:36:51
+1449	{"ok": true, "reason": "ok", "channel": "form", "kind": "first"}	2026-12-15 21:47:27
+2409	{"ok": true, "reason": "ok", "channel": "form", "kind": "first"}	2026-12-15 21:22:21
+2658	{"ok": true, "reason": "ok", "channel": "form", "kind": "first"}	2026-12-15 23:43:06
+2955	{"ok": true, "reason": "ok", "channel": "form", "kind": "first"}	2026-12-15 21:29:35
+3194	{"ok": true, "reason": "ok", "channel": "form", "kind": "first"}	2026-12-16 00:21:55
+(7 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.status, f.channel, f.company_no, (SELECT group_concat(m.channel||':'||m.status||':'||COALESCE(m.sent_at,''),' , ') FROM messages m WHERE m.firm_id=f.id) msgs, (SELECT group_concat(h.source||':'||h.contacted_on||':'||h.replied,' , ') FROM contact_history h WHERE h.domain=f.domain) hist FROM firms f WHERE f.id IN (58,315,1374,3975,1449,1130,35,3813,3194,235,306,350,665,992,1337,1615,2353,2409,2658,1859,2941,2955,771,715,1421)
+id	name	domain	status	channel	company_no	msgs	hist
+35	Grange London	grange.london	verified	email	13096297	None	ray_sent:2026-10-16:0
+58	LMV Properties	lmvproperty.co.uk	contacted	form	15911160	form:blocked: , form:sent:2026-12-16 01:55:58	None
+235	Fuller Gilbert	fullergilbert.co.uk	verified	email	04158966	None	forms_used:sent:2026-12-08:0 , ray_sent:2026-12-09:0 , ray_inbox:2026-12-09:1
+306	Livin Estate Agents	livinestateagents.co.uk	verified	form	13963836	None	forms_used:sent:2026-12-10:0 , ray_inbox:2026-12-10:1
+315	Madison Brook (block management)	madisonbrook.com	verified	email	10346158	None	forms_used:sent:2026-12-08:0
+350	Penge Churches Housing Association (PCHA)	pengechurchesha.org.uk	verified	form	None	None	forms_used:sent:2026-12-09:0
+665	The Property Manager	thepropertymanageruk.co.uk	verified	email	13225225	None	forms_used:probably_sent:2026-12-10:0
+715	BSN (Beecroft Sons & Nicholson)	bsnlondon.com	verified	email	05050419	None	forms_used:filled_for_ray:2026-12-09:0
+771	Great Portland Property Group	gppmgroup.co.uk	verified	email	13592932	None	forms_used:filled_for_ray:2026-12-09:0 , ray_sent:2026-12-09:0 , ray_sent:2026-12-10:0 , ray_sent:2026-12-11:0 , ray_sent:2026-12-14:0 , ray_sent:2026-12-15:0 , ray_inbox:2026-12-09:1 , ray_inbox:2026-12-10:1 , ray_inbox:2026-12-11:1 , ray_inbox:2026-12-14:1 , ray_inbox:2026-12-15:1 , ray_sent:2026-
+992	Halliwell Marks	halliwellmarks.co.uk	verified	email	07731257	None	forms_used:worked_not_sent:2026-12-10:0
+1130	Heaven Estate Agent	heavenestateagents.co.uk	verified	email	09173178	None	forms_used:worked_not_sent:2026-12-08:0
+1337	STADIUM RESIDENTIAL LTD	stadiumresidential.com	verified	form	05655847	None	None
+1374	Austin Rees Limited	austinrees.com	verified	email	03109319	None	ray_sent:2026-12-14:0
+1421	QUICK LETTINGS LTD	quick-lettings.co.uk	verified	email	08558645	None	None
+1449	Hunters Estate & Property Management Ltd	hunters-group.co.uk	contacted	form	08436356	form:sent:2026-12-15 21:48:12	None
+1615	HUDSON & BROWN RESIDENTIAL LTD	hudsonbrownresidential.com	verified	email	16045920	None	None
+1859	FALCON ESTATES (AYLESBURY) LTD.	falcontaxis.co.uk	verified	email	09638150	None	None
+2353	ELEVATE LIVING ESTATES LTD	elevatelivingestates.com	verified	email	15391939	None	None
+2409	STADIUM SUPPORT SERVICES LIMITED	stadiumsupportservices.co.uk	contacted	form	05272405	form:sent:2026-12-15 21:23:34	None
+2658	BRINPAT MANAGEMENT LTD	brinpat.com	contacted	form	09193708	form:sent:2026-12-15 23:43:51	None
+2941	SOUTH DOWNS REAL ESTATE LIMITED	nyetimber.com	verified	email	05360623	None	None
+2955	R S FIRE PROTECTION UK LTD	rsfireprotectioncouk.kinsta.cloud	contacted	form	04028649	form:sent:2026-12-15 21:30:32	None
+3194	Regal Estates	regalestate.co.uk	verified	form	03451269	form:failed:	dup:879:ch:765:2026-12-09:0
+3813	Lawsons Residential	lawsonsresidential.co.uk	verified	email	13505730	None	None
+3975	Peter Michael Estates Ltd	pmestates.com	verified	email	05867464	None	None
+(25 row(s))
+
+$ sql: SELECT domain, firm_name, source, contacted_on, replied, name_key FROM contact_history WHERE source LIKE 'whatsapp%' AND (name_key LIKE 'stadium%' OR name_key LIKE 'hudson%' OR name_key LIKE 'elevate%' OR name_key LIKE 'lmv%' OR firm_name LIKE '%Stadium%' OR firm_name LIKE '%Hudson%' OR firm_name LIKE '%Elevate%' OR firm_name LIKE '%Lmv%')
+domain	firm_name	source	contacted_on	replied	name_key
+None	Hudson & Brown Residential	whatsapp_log:sent	2026-12-12	0	hudson and brown residential
+None	Elevate Estate Management	whatsapp_log:sent	2026-12-12	0	elevate estate management
+None	Stadium Residential	whatsapp_log:sent	2026-12-12	0	stadium residential
+None	Stadium Residential	whatsapp_log:auto_reply	2026-12-12	0	stadium residential
+(4 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(COALESCE(corporate_evidence,'')='') empty_ce FROM firms WHERE status IN ('verified','contacted') AND channel IN ('form','email')
+n	empty_ce
+1546	1126
+(1 row(s))

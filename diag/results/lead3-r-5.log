@@ -1,0 +1,59 @@
+== diag lead3-r-5 at 2026-12-16T14:49:22Z (server time UTC) ==
+
+$ sql: SELECT COALESCE(note,'-') note, substr(ts,1,13) h, COUNT(*) n FROM spend WHERE provider='brave' AND ts >= '2026-12-15' GROUP BY 1,2 ORDER BY 2,1
+note	h	n
+search	2026-12-15 11	10
+website_lookup	2026-12-15 11	28
+website_lookup	2026-12-15 12	22
+search	2026-12-16 00	50
+website_lookup	2026-12-16 00	8
+(5 row(s))
+
+$ sql: SELECT ts, substr(data,1,700) FROM events WHERE type='discovery_run' AND ts >= '2026-12-16 00:00' AND ts < '2026-12-16 00:45' ORDER BY id LIMIT 12
+ts	substr(data,1,700)
+2026-12-16 00:01:50	{"new": 0, "by_source": {"ch_bulk": 0, "osm": 0, "directories": 0, "companies_house": 0}, "used": {"brave": 8, "places": 0, "ch_requests": 10, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.171, "deficit": 750, "
+2026-12-16 00:05:03	{"new": 236, "by_source": {"ch_bulk": 0, "directories": 7, "osm": 0, "companies_house": 0, "brave": 229}, "used": {"brave": 40, "places": 0, "ch_requests": 9, "directory_pages": 30, "osm_queries": 1}, "plan": {"target": 750, "form_ready": 158, "in_check": 2, "backlog_limit": 6480, "form_rate": 0.185
+2026-12-16 00:10:12	{"new": 5, "by_source": {"ch_bulk": 0, "directories": 4, "osm": 0, "companies_house": 1}, "used": {"brave": 0, "places": 0, "ch_requests": 23, "directory_pages": 30, "osm_queries": 1}, "plan": {"target": 750, "form_ready": 155, "in_check": 217, "backlog_limit": 6480, "form_rate": 0.184, "deficit": 5
+2026-12-16 00:14:46	{"new": 4, "by_source": {"ch_bulk": 0, "directories": 1, "osm": 0, "companies_house": 3}, "used": {"brave": 0, "places": 0, "ch_requests": 21, "directory_pages": 23, "osm_queries": 1}, "plan": {"target": 750, "form_ready": 158, "in_check": 151, "backlog_limit": 6480, "form_rate": 0.185, "deficit": 5
+2026-12-16 00:17:14	{"new": 9, "by_source": {"ch_bulk": 0, "directories": 8, "osm": 0, "companies_house": 1}, "used": {"brave": 0, "places": 0, "ch_requests": 22, "directory_pages": 30, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 153, "in_check": 105, "backlog_limit": 6480, "form_rate": 0.183, "deficit": 5
+2026-12-16 00:20:09	{"new": 3, "by_source": {"ch_bulk": 0, "directories": 3, "osm": 0, "companies_house": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 19, "directory_pages": 22, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 154, "in_check": 83, "backlog_limit": 6480, "form_rate": 0.182, "deficit": 59
+2026-12-16 00:23:23	{"new": 3, "by_source": {"ch_bulk": 0, "directories": 1, "companies_house": 2, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 51, "directory_pages": 22, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 153, "in_check": 86, "backlog_limit": 6480, "form_rate": 0.183, "deficit": 59
+2026-12-16 00:27:38	{"new": 49, "by_source": {"ch_bulk": 1, "directories": 3, "companies_house": 2, "osm": 0, "brave": 43}, "used": {"brave": 10, "places": 0, "ch_requests": 55, "directory_pages": 22, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 147, "in_check": 29, "backlog_limit": 6480, "form_rate": 0.181
+2026-12-16 00:30:34	{"new": 3, "by_source": {"ch_bulk": 0, "directories": 2, "companies_house": 1, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 22, "directory_pages": 22, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 142, "in_check": 43, "backlog_limit": 6480, "form_rate": 0.178, "deficit": 60
+2026-12-16 00:31:57	{"new": 2, "by_source": {"ch_bulk": 0, "directories": 2, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 20, "directory_pages": 22, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 140, "in_check": 16, "backlog_limit": 6480, "form_rate": 0.177, "deficit": 61
+2026-12-16 00:34:25	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 20, "directory_pages": 22, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 134, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.174, "deficit": 616
+2026-12-16 00:37:05	{"new": 2, "by_source": {"ch_bulk": 0, "directories": 2, "osm": 0, "companies_house": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 21, "directory_pages": 22, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 128, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.173, "deficit": 622
+(12 row(s))
+
+$ sql: SELECT ts, source, substr(data,1,200) FROM events WHERE ts >= '2026-12-16 00:00' AND ts < '2026-12-16 00:40' AND type IN ('ch_bulk_run','agents_run','gap_agents','source_error','discovery_rest') ORDER BY id LIMIT 30
+ts	source	substr(data,1,200)
+2026-12-16 00:01:50	companies_house	{"error": "InvalidURL", "msg": "For absolute URLs, path must be empty or begin with '/'"}
+2026-12-16 00:02:20	ch_bulk	{"seconds": 0.1, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 00:04:31	companies_house	{"status": 500}
+2026-12-16 00:05:34	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 00:10:42	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 00:12:40	osm	{"endpoint": "https://overpass-api.de/api/interpreter", "status": 504, "error": "runtime error: open64: 0 Success /osm3s_osm_base Dispatcher_Client::request_read_and_idx::timeout. The server is probab
+2026-12-16 00:12:46	osm	{"endpoint": "https://overpass.kumi.systems/api/interpreter", "status": 200, "error": "runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base Unix_Socket::7", "retry_after": nu
+2026-12-16 00:15:16	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 00:17:45	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 00:21:02	ch_agents	{"looked": 34, "new": 0, "queue_left": 50}
+2026-12-16 00:21:02	ch_bulk	{"seconds": 29.4, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 00:24:29	ch_agents	{"looked": 39, "new": 1, "queue_left": 0}
+2026-12-16 00:24:29	ch_bulk	{"seconds": 10.6, "new": 1, "left": 0, "rows_per_min": 0.0}
+2026-12-16 00:28:09	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 00:31:04	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 00:33:27	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 00:35:55	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 00:38:05	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+(18 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'budget%' OR key LIKE '%cap_usd%' OR key LIKE 'portal_search_day%' LIMIT 20
+key	value
+portal_search_day	2026-12-16
+(1 row(s))
+
+$ sql: SELECT substr(ts,1,7) m, provider, SUM(units) u, ROUND(SUM(cost_usd),2) usd FROM spend WHERE ts >= '2026-12-01' GROUP BY 1,2
+m	provider	u	usd
+2026-12	brave	118	0.0
+2026-12	llm	6534590	8.95
+(2 row(s))

@@ -1,0 +1,40 @@
+== diag blockb-fit-1 at 2026-12-16T14:49:22Z (server time UTC) ==
+
+$ sql: SELECT id, name, domain, status, channel, company_no, substr(reject_reason,1,80) r FROM firms WHERE lower(name) LIKE '%premier block%' OR company_no IN ('04629805','4629805') OR domain LIKE '%premierblock%' OR domain LIKE 'pbm-%'
+id	name	domain	status	channel	company_no	r
+1363	Premier Block Management Ltd	pbm-property.com	verified	email	04629805	None
+(1 row(s))
+
+$ sql: SELECT kind, value, source FROM suppression WHERE value LIKE '%premier%block%' OR value LIKE '%pbm%'
+kind	value	source
+domain	premierblockmanagement.co.uk	seed
+(1 row(s))
+
+$ sql: WITH p AS (SELECT f.id, f.name, f.domain, f.source, COALESCE(f.check_score, f.score, 0) cs, COALESCE(f.potential,0.5) pot, ((COALESCE(f.firm_type,'') NOT LIKE '%(SIC %' AND (lower(f.firm_type) LIKE '%block%' OR lower(f.firm_type) LIKE '%rmc%' OR lower(f.firm_type) LIKE '%rtm%' OR lower(f.firm_type) LIKE '%leasehold%' OR lower(f.firm_type) LIKE '%estate manag%' OR lower(f.firm_type) LIKE 'managing agent%')) OR COALESCE((SELECT MAX(a.blocks) FROM ch_agents a WHERE a.firm_id=f.id),0)>=3 OR COALESCE(f.big_blocks,0)>=3 OR COALESCE(f.potential_why,'') LIKE '%blocks/developments%' OR COALESCE(f.potential_why,'') LIKE '%block companies%') blk, (COALESCE(f.potential_why,'') LIKE '%repair reporting%' OR EXISTS (SELECT 1 FROM firm_portals q WHERE q.firm_id=f.id AND q.portal IN ('fixflo','dwellant'))) rep, EXISTS (SELECT 1 FROM firm_portals q WHERE q.firm_id=f.id AND q.portal IN ('fixflo','dwellant')) portal, CAST(COALESCE(substr((SELECT json_extract(e.data,'$.activity.ch.created') FROM events e WHERE e.type='verified' AND e.firm_id=f.id ORDER BY e.id DESC LIMIT 1),1,4), substr((SELECT b.incorporated FROM ch_bulk b WHERE b.company_no=f.company_no),-4)) AS INTEGER) yr, (COALESCE(f.keyword,'') LIKE 'sic:68320%' OR COALESCE(f.keyword,'') LIKE 'bulk:68320%' OR EXISTS (SELECT 1 FROM ch_bulk b WHERE b.company_no=f.company_no AND b.sic='68320')) sic, f.source IN ('directory:tpo','directory:tpi','directory:prs','member_search:prs') red, COALESCE(f.big_blocks,0) bb, (COALESCE(f.firm_type,'')!='' AND NOT (lower(f.firm_type) LIKE '%letting%' OR lower(f.firm_type) LIKE '%propert%' OR lower(f.firm_type) LIKE '%block%' OR lower(f.firm_type) LIKE '%estate%' OR lower(f.firm_type) LIKE '%managing%' OR lower(f.firm_type) LIKE '%housing%' OR lower(f.firm_type) LIKE '%rmc%' OR lower(f.firm_type) LIKE '%leasehold%' OR lower(f.firm_type) LIKE '%hmo%' OR lower(f.firm_type) LIKE '%tmo%' OR lower(f.firm_type) LIKE '%residents%' OR lower(f.firm_type) LIKE '%almshouse%' OR lower(f.firm_type) LIKE '%co-op%' OR lower(f.firm_type) LIKE '%coop%')) wrong, NOT EXISTS (SELECT 1 FROM contacts c WHERE c.firm_id=f.id AND c.dead=0 AND c.is_generic=0 AND c.mx_ok=1) gen FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='email' AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND h.replied=1) AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo','autoack','newsletter'))), s AS (SELECT *, 2*blk + rep + CASE WHEN yr BETWEEN 2015 AND 2022 THEN 1 WHEN yr>=2023 THEN 0.5 ELSE 0 END + 0.5*sic + 0.5*red + CASE WHEN bb>=20 OR portal THEN 1 ELSE 0 END - CASE WHEN wrong THEN 2 ELSE 0 END - CASE WHEN cs<0.3 THEN 1 ELSE 0 END fit FROM p) SELECT id, substr(name,1,34) name, domain, fit, blk, rep, yr, sic, red, round(pot*MIN(cs,1.0),3) rank, gen generic_only FROM s ORDER BY fit DESC, rank DESC, id LIMIT 25
+id	name	domain	fit	blk	rep	yr	sic	red	rank	generic_only
+4030	UDL Estate Management	udl-estatemanagement.co.uk	5.0	1	1	2016	1	1	0.837	1
+371	RDSE Property Management	rdsepropertymanagement.co.uk	5.0	1	1	2025	1	0	0.52	1
+4165	Michael Anthony Lettings	michaelanthony.co.uk	4.5	1	1	2022	0	1	0.593	0
+875	Property Partners Management	propertypartners.co.uk	4.5	1	1	2004	1	0	0.537	1
+3934	Hillgate Management Ltd	hillgatemanagement.com	4.0	1	0	2016	1	1	0.689	0
+3979	PS Management London Ltd	psm-estates.co.uk	4.0	1	1	2020	0	0	0.522	1
+387	Rose & Co Estates	roseandcoestates.co.uk	4.0	1	1	None	0	0	0.52	1
+1368	Accordant Estates Company Limited	accordantestates.com	4.0	1	0	2018	1	1	0.291	1
+710	Boydens	boydens.co.uk	4.0	1	1	None	0	0	0.287	0
+4148	Defries PM Limited	defriesltd.com	3.5	1	0	2024	1	1	0.56	1
+170	Capstone Management	capstonemanagement.co.uk	3.5	1	0	2019	1	0	0.493	1
+2061	Fortis Lettings	fortisblock.co.uk	3.5	1	0	2023	1	1	0.473	0
+296	KMP Solutions	kmpsolutions.co.uk	3.5	1	1	2010	1	0	0.47	1
+333	MW Blockman	mwblockman.com	3.5	1	0	2018	1	0	0.42	1
+2319	BUILDING MANAGEMENT LONDON LTD	buildingmanagementlondon.com	3.5	1	0	2018	1	0	0.42	1
+363	Property Hub Ltd	propertyhubltd.com	3.5	1	1	2008	1	0	0.412	0
+1448	Horizon Management	horizonmanagement.co.uk	3.5	1	1	None	0	1	0.353	1
+807	IV Property Management	ivpm.co.uk	3.5	1	0	2016	1	0	0.315	1
+1905	EVC PROPERTY MANAGEMENT LTD	evcpropertymanagement.co.uk	3.5	1	0	2019	1	0	0.31	0
+359	Proactive Block Management (PBM Li	pbmlimited.co.uk	3.5	1	0	2015	1	0	0.238	1
+419	Sussex Block Management	sussexblockmanagement.com	3.5	1	0	2020	1	0	0.135	1
+1304	PINEFLAT LTD	pineflat.co.uk	3.0	1	1	None	0	0	0.739	1
+127	Alexandre Boyes	alexandre-boyes.co.uk	3.0	1	1	None	0	0	0.653	0
+4146	Gilbert and Rose Lettings Limited	gilbertandrose.co.uk	3.0	0	1	2023	0	1	0.614	0
+284	jLiving	jliving.org.uk	3.0	1	1	None	0	0	0.601	1
+(25 row(s))
