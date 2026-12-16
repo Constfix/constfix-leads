@@ -1,0 +1,124 @@
+== diag 20261216-rel-a2 at 2026-12-16T01:48:39Z (server time UTC) ==
+
+$ sql: SELECT id, ts, substr(data,1,200) d FROM events WHERE type='job_failed' AND ts >= '2026-12-15 00:00:00' ORDER BY id
+id	ts	d
+3	2026-12-15 10:33:29	{"job": "replies", "error": "ImportError"}
+4	2026-12-15 10:33:29	{"job": "health", "error": "ImportError"}
+5	2026-12-15 10:33:29	{"job": "placement", "error": "ImportError"}
+9	2026-12-15 10:34:58	{"job": "send", "error": "ImportError"}
+10	2026-12-15 10:36:59	{"job": "send", "error": "ImportError"}
+11	2026-12-15 10:38:59	{"job": "send", "error": "ImportError"}
+12	2026-12-15 10:40:59	{"job": "send", "error": "ImportError"}
+13	2026-12-15 10:42:59	{"job": "send", "error": "ImportError"}
+14	2026-12-15 10:43:59	{"job": "replies", "error": "ImportError"}
+15	2026-12-15 10:43:59	{"job": "placement", "error": "ImportError"}
+16	2026-12-15 10:44:59	{"job": "send", "error": "ImportError"}
+17	2026-12-15 10:46:59	{"job": "send", "error": "ImportError"}
+534	2026-12-15 13:07:01	{"job": "check", "error": "ImportError"}
+535	2026-12-15 13:07:01	{"job": "forms", "error": "KeyError"}
+2456	2026-12-15 14:38:57	{"job": "forms", "error": "KeyError"}
+2457	2026-12-15 14:38:57	{"job": "check", "error": "ImportError"}
+4215	2026-12-15 16:44:22	{"job": "forms", "error": "KeyError"}
+(17 row(s))
+
+$ sql: SELECT type, ts, substr(data,1,160) d FROM events WHERE ts >= '2026-12-15 12:50:00' AND ts <= '2026-12-15 17:00:00' AND (type LIKE '%releas%' OR type LIKE '%pdat%' OR type LIKE '%deplo%' OR type LIKE '%start%' OR type LIKE '%version%' OR type LIKE '%restar%' OR type='job_failed') ORDER BY id LIMIT 60
+type	ts	d
+started	2026-12-15 12:53:09	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+started	2026-12-15 12:59:17	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+started	2026-12-15 12:59:28	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+started	2026-12-15 13:07:01	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+job_failed	2026-12-15 13:07:01	{"job": "check", "error": "ImportError"}
+job_failed	2026-12-15 13:07:01	{"job": "forms", "error": "KeyError"}
+started	2026-12-15 13:20:28	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+started	2026-12-15 13:36:52	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+started	2026-12-15 14:18:19	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+started	2026-12-15 14:23:08	{"dry_run": true, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+started	2026-12-15 14:33:45	{"dry_run": false, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+started	2026-12-15 14:38:57	{"dry_run": false, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+job_failed	2026-12-15 14:38:57	{"job": "forms", "error": "KeyError"}
+job_failed	2026-12-15 14:38:57	{"job": "check", "error": "ImportError"}
+started	2026-12-15 14:59:35	{"dry_run": false, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+started	2026-12-15 15:06:59	{"dry_run": false, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+started	2026-12-15 15:29:05	{"dry_run": false, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+started	2026-12-15 16:44:21	{"dry_run": false, "limits_sha256": "20ec78cb042c387ebfbe99617013b98d7d083ac5c5c878d38d0e5f4f6430ae28"}
+job_failed	2026-12-15 16:44:22	{"job": "forms", "error": "KeyError"}
+(19 row(s))
+
+$ sql: SELECT type, ts, substr(data,1,160) d FROM events WHERE (ts BETWEEN '2026-12-15 13:05:00' AND '2026-12-15 13:09:00' OR ts BETWEEN '2026-12-15 14:36:00' AND '2026-12-15 14:40:00' OR ts BETWEEN '2026-12-15 16:42:00' AND '2026-12-15 16:46:00') AND source='forms' ORDER BY id LIMIT 60
+type	ts	d
+form_sent	2026-12-15 14:36:06	{"message_id": 30, "url": "https://www.londonestates.net/contactus", "detail": "success message seen", "submitted": true, "filled_shot": "/data/screenshots/form
+form_sent	2026-12-15 14:37:32	{"message_id": 31, "url": "https://westbridgeblockmanagement.co.uk/contact?type=resident", "detail": "success message seen", "submitted": true, "filled_shot": "
+form_skipped	2026-12-15 14:38:46	{"reason": "stopped while pacing (paused or window closed)"}
+forms_run	2026-12-15 14:38:46	{"sent": 2, "sent_unconfirmed": 1, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 1, "skipped_captcha": 0, "retry_later": 0, "n
+form_skipped	2026-12-15 14:39:58	{"reason": "they replied before, or never had a form from us: no cold form"}
+form_retry_later	2026-12-15 16:45:30	{"reason": "form failed: form service refused it (HTTP 403)"}
+form_failed	2026-12-15 16:45:30	{"message_id": 122, "url": "https://wrenmoreestates.co.uk/contact", "detail": "form service refused it (HTTP 403)", "submitted": true, "filled_shot": "/data/scr
+forms_run	2026-12-15 16:45:30	{"sent": 0, "sent_unconfirmed": 0, "failed": 1, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "a
+(8 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MIN(ts) first, MAX(ts) last FROM events WHERE ts >= '2026-12-15 12:00:00' AND ts <= '2026-12-15 17:30:00' AND type NOT IN ('found','checked','form_sent','verified','rejected') GROUP BY type ORDER BY n DESC LIMIT 60
+type	n	first	last
+fact_llm_error	929	2026-12-15 12:38:22	2026-12-15 17:29:13
+captcha_recheck	579	2026-12-15 16:49:13	2026-12-15 16:57:58
+send_gate	221	2026-12-15 12:00:40	2026-12-15 17:29:57
+form_skipped	63	2026-12-15 14:12:56	2026-12-15 17:29:48
+forms_run	50	2026-12-15 14:12:56	2026-12-15 17:22:47
+form_field_blockers	49	2026-12-15 14:24:39	2026-12-15 17:29:48
+email_sent	31	2026-12-15 14:34:17	2026-12-15 14:55:13
+website_guessed	24	2026-12-15 12:28:20	2026-12-15 12:39:58
+form_cookie_banner	23	2026-12-15 14:24:43	2026-12-15 17:08:08
+form_failed	20	2026-12-15 14:44:37	2026-12-15 17:19:39
+form_retry_later	20	2026-12-15 14:44:37	2026-12-15 17:19:39
+started	16	2026-12-15 12:24:56	2026-12-15 16:44:21
+refact	13	2026-12-15 16:47:12	2026-12-15 16:47:40
+discovery_run	12	2026-12-15 12:03:56	2026-12-15 17:27:15
+form_dry_run	12	2026-12-15 14:24:43	2026-12-15 14:33:42
+ray_bounce	12	2026-12-15 16:18:49	2026-12-15 16:19:18
+ray_inbox_stop	12	2026-12-15 16:18:48	2026-12-15 16:19:18
+ch_bulk_run	11	2026-12-15 13:52:53	2026-12-15 17:09:23
+ch_run	11	2026-12-15 13:03:45	2026-12-15 17:27:14
+channel_changed	9	2026-12-15 16:47:10	2026-12-15 17:12:26
+fact_llm_skip	9	2026-12-15 12:55:38	2026-12-15 16:57:15
+form_sent_unconfirmed	9	2026-12-15 14:34:39	2026-12-15 17:02:07
+source_error	9	2026-12-15 13:03:45	2026-12-15 13:53:37
+assist_input	7	2026-12-15 16:55:06	2026-12-15 17:00:43
+warm_run	7	2026-12-15 14:18:21	2026-12-15 17:19:29
+assist_setting	5	2026-12-15 16:54:44	2026-12-15 17:03:58
+job_failed	5	2026-12-15 13:07:01	2026-12-15 16:44:22
+assist_closed	4	2026-12-15 16:57:44	2026-12-15 17:03:58
+bounce_hard	3	2026-12-15 16:45:09	2026-12-15 16:45:09
+form_confirmed_email	3	2026-12-15 16:57:56	2026-12-15 17:07:59
+form_error	3	2026-12-15 15:01:24	2026-12-15 15:35:28
+slow_queries	3	2026-12-15 15:42:06	2026-12-15 17:04:50
+assist_open	2	2026-12-15 16:54:58	2026-12-15 17:00:13
+bounces_rescan	2	2026-12-15 16:45:10	2026-12-15 16:54:46
+captcha_audit_apply	2	2026-12-15 16:49:13	2026-12-15 16:57:58
+ch_bulk_loaded	2	2026-12-15 13:28:23	2026-12-15 17:03:38
+check_requeued	2	2026-12-15 14:57:24	2026-12-15 15:58:00
+email_dry_run	2	2026-12-15 12:00:40	2026-12-15 12:39:38
+keywords_seeded	2	2026-12-15 13:07:01	2026-12-15 13:27:29
+portal_down	2	2026-12-15 14:18:23	2026-12-15 14:18:27
+ray_sync	2	2026-12-15 14:18:21	2026-12-15 16:18:47
+reply_matched	2	2026-12-15 16:57:56	2026-12-15 17:07:59
+sales_cold_resumed	2	2026-12-15 16:49:13	2026-12-15 16:57:58
+assist_prompt	1	2026-12-15 16:54:45	2026-12-15 16:54:45
+assist_requeued	1	2026-12-15 16:54:44	2026-12-15 16:54:44
+ch_bulk_load_started	1	2026-12-15 17:02:47	2026-12-15 17:02:47
+ch_bulk_reload	1	2026-12-15 16:44:53	2026-12-15 16:44:53
+deliverability_check	1	2026-12-15 13:20:32	2026-12-15 13:20:32
+duplicate_skipped	1	2026-12-15 17:15:03	2026-12-15 17:15:03
+email_cleanup	1	2026-12-15 15:29:37	2026-12-15 15:29:37
+forms_rotation_imported	1	2026-12-15 12:38:07	2026-12-15 12:38:07
+golive	1	2026-12-15 14:33:13	2026-12-15 14:33:13
+golive_check	1	2026-12-15 14:33:39	2026-12-15 14:33:39
+hygiene_run	1	2026-12-15 13:41:18	2026-12-15 13:41:18
+ops_analyze	1	2026-12-15 14:18:19	2026-12-15 14:18:19
+ops_backup	1	2026-12-15 14:18:19	2026-12-15 14:18:19
+ops_cache	1	2026-12-15 14:18:20	2026-12-15 14:18:20
+ops_disk	1	2026-12-15 14:18:20	2026-12-15 14:18:20
+ops_procs	1	2026-12-15 14:18:20	2026-12-15 14:18:20
+ops_screenshots	1	2026-12-15 14:18:20	2026-12-15 14:18:20
+(60 row(s))
+
+$ logs leadbot --since 14h --tail 300 --grep job forms failed|KeyError|ImportError|Traceback
+

@@ -1,0 +1,83 @@
+== diag 20261216-bug1-f at 2026-12-16T01:48:39Z (server time UTC) ==
+
+$ sql: SELECT id, name, domain, segment, firm_type, area, postcode, source FROM firms WHERE status='verified' AND (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*CLEAN*' OR (status='verified' AND ((upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*REMOVAL*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*RECRUIT*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*CLAIM*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*VEHICLE*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*MOTOR*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*GARAGE*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '* CARS*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*DUBLIN*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*IRELAND*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*MARBELLA*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*SPAIN*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*DUBAI*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*INSURANCE*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*STAFFING*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*MOVERS*' OR (upper(name)||' '||upper(COALESCE(domain,''))) GLOB '*JANITOR*' OR domain GLOB '*.ie' OR domain GLOB '*.es' OR domain GLOB '*.fr')) ORDER BY id
+id	name	domain	segment	firm_type	area	postcode	source
+175	CB Buildings and Claims Ltd	cbbacl.co.uk	event_driven	restoration firm	IG10	IG10 4BN	forms_used
+275	Innovus (incl. Knight Square Insurance)	innovus.co.uk	core	RMC/RTM managing agent	Luton	NW1 2PL	forms_used
+436	UK Property Claims Ltd	ukpropertyclaims.co.uk	event_driven	loss adjuster	IG1	IG1 2QY	forms_used
+487	Bakers of Danbury (insurance division)	bakersofdanbury.co.uk	event_driven	restoration firm	City of London	CM3 4QB	forms_used
+488	Barker Associates (insurance team)	barker-associates.co.uk	finders	building surveyor	Sutton	EC2M 1JH	forms_used
+509	Cascade Insurance Services	cascadeins.co.uk	event_driven	insurance broker	Maidstone	TN23 6LN	forms_used
+574	Home Claims Assist	homeclaimsassist.co.uk	event_driven	loss adjuster	E14	E14 5AA	forms_used
+593	Knights Insurance Claims Consultants	knightsclaims.co.uk	event_driven	insurance claims management firm	Enfield	EC1V 2NX	forms_used
+598	Lion Insurance Consultants	lion-insurance.com	event_driven	insurance broker	Maidstone	TN11 0LT	forms_used
+604	Macbeth Chartered Insurance Brokers	macbeths.co.uk	event_driven	insurance broker	Reading	TW9 2JA	forms_used
+663	The Claims Desk	theclaimsdesk.co.uk	event_driven	loss adjuster	Hemel Hempstead	E14 9SR	forms_used
+799	ICE Cleaning	icecleaning.co.uk	core	property management firm	Dartford	DA2 6QD	forms_used
+805	Ins Property Claims Ltd	ins-property-claims.co.uk	finders	damp and leak detection firm	CM11	CM11 2UD	forms_used
+1118	Davies (claims - supply chain)	davies-group.com	event_driven	insurance broker	EC3V	EC3V 0BG	forms_used
+2110	LLOYD BOLAM INSURANCE BROKERS LTD	lloydbolam.co.uk	event_driven	insurance broker	LONDON	EC3A 8AF	ch_bulk
+2112	ONYX INSURANCE BROKERS LIMITED	onyxinsurance.co.uk	event_driven	insurance broker	LONDON	EC3M 4BE	ch_bulk
+2268	ARROW CLAIMS MANAGEMENT LTD	arrowclaims.co.uk	event_driven	insurance claims management firm	LONDON	SE16 6QW	ch_bulk
+2417	INSURANCE CLAIMS PROFESSIONALS LTD	insuranceclaimsprofessionals.com	event_driven	insurance claims management firm	LEIGHTON BUZZARD	LU7 1SD	ch_bulk
+2418	LAUNCH INSURANCE BROKERS LIMITED	launchinsurance.co.uk	event_driven	insurance broker	HITCHIN	SG5 1DJ	ch_bulk
+2420	RUSSO INSURANCE BROKERS LTD	russoinsurance.co.uk	event_driven	insurance broker	BASILDON	SS13 1SS	ch_bulk
+2916	KIRKWOOD MCLEAN PROJECTS LIMITED	kirkwoodmcleanprojects.com	core	property / block management (SIC 68320)	AYLESBURY	HP22 6NJ	ch_bulk
+3324	Asbestos Removal & Surveys in Reigate & Redhill, Surrey RH2	allasbestos.co.uk	finders	asbestos surveyor	Reigate	SW7 4EF	brave
+(22 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.segment, f.firm_type, json_extract(v.data,'$.segment_by') sb FROM firms f LEFT JOIN events v ON v.id=(SELECT MAX(id) FROM events WHERE type='verified' AND firm_id=f.id) WHERE f.status='verified' AND f.segment='event_driven' ORDER BY f.id
+id	name	domain	segment	firm_type	sb
+26	The Standard	standard.co.uk	event_driven	insurance broker	rules
+37	Leaders	leaders.co.uk	event_driven	conveyancing firm	None
+158	Bio Response	bioresponse.co.uk	event_driven	restoration firm	None
+175	CB Buildings and Claims Ltd	cbbacl.co.uk	event_driven	restoration firm	None
+325	MFS Group	mfs-group.com	event_driven	insurance broker	None
+330	Morgan Clark (loss assessors)	morganclark.co.uk	event_driven	loss assessor	None
+436	UK Property Claims Ltd	ukpropertyclaims.co.uk	event_driven	loss adjuster	None
+476	Ascend Broking Group	ascendbroking.co.uk	event_driven	insurance broker	None
+487	Bakers of Danbury (insurance division)	bakersofdanbury.co.uk	event_driven	restoration firm	None
+509	Cascade Insurance Services	cascadeins.co.uk	event_driven	insurance broker	None
+524	Cornerstone Management Services Ltd	cornerstone-ltd.co.uk	event_driven	restoration firm	None
+574	Home Claims Assist	homeclaimsassist.co.uk	event_driven	loss adjuster	None
+577	Howe Maxted	howemaxted.co.uk	event_driven	insurance broker	None
+593	Knights Insurance Claims Consultants	knightsclaims.co.uk	event_driven	insurance claims management firm	None
+598	Lion Insurance Consultants	lion-insurance.com	event_driven	insurance broker	None
+604	Macbeth Chartered Insurance Brokers	macbeths.co.uk	event_driven	insurance broker	None
+622	Prime Disaster Response	primedr.co.uk	event_driven	loss adjuster	None
+623	Property Damage (London) Ltd	propertydamage.co.uk	event_driven	restoration firm	None
+663	The Claims Desk	theclaimsdesk.co.uk	event_driven	loss adjuster	None
+674	W B Baxter	wbbaxter.co.uk	event_driven	insurance broker	None
+676	Water Damage London	waterdamagelondon.co.uk	event_driven	restoration firm	None
+715	BSN (Beecroft Sons & Nicholson)	bsnlondon.com	event_driven	loss adjuster	None
+782	Hazlo360 (Hazlo Ltd)	hazlo360.co.uk	event_driven	loss assessor	rules
+793	HomeGround Management	homegroundonline.com	event_driven	insurance broker	None
+798	Humidity Response Ltd	humidityresponse.uk	event_driven	restoration firm	None
+801	Ideal Response	idealresponse.co.uk	event_driven	restoration firm	None
+963	Charles Taylor (General Adjusting Services UK)	charlestaylor.com	event_driven	loss adjuster	None
+1118	Davies (claims - supply chain)	davies-group.com	event_driven	insurance broker	rules
+1168	Restorations UK	restorations-uk.com	event_driven	restoration firm	None
+1494	A.S.K. PARTNERS LIMITED	askpartners.co.uk	event_driven	insurance broker	None
+1633	ATLAS CAPITAL PARTNERS LTD	atlascapitalpartners.co.uk	event_driven	insurance broker	None
+2110	LLOYD BOLAM INSURANCE BROKERS LTD	lloydbolam.co.uk	event_driven	insurance broker	None
+2112	ONYX INSURANCE BROKERS LIMITED	onyxinsurance.co.uk	event_driven	insurance broker	None
+2244	MR LEAK LTD	mrleak.co.uk	event_driven	restoration firm	None
+2268	ARROW CLAIMS MANAGEMENT LTD	arrowclaims.co.uk	event_driven	insurance claims management firm	None
+2289	MORGAN REED LIMITED	morganreed.co.uk	event_driven	probate solicitor	None
+2412	GREEN PARTNERS ADJUSTING LIMITED	greenpartnersadjusting.com	event_driven	loss adjuster	None
+2417	INSURANCE CLAIMS PROFESSIONALS LTD	insuranceclaimsprofessionals.com	event_driven	insurance claims management firm	None
+2418	LAUNCH INSURANCE BROKERS LIMITED	launchinsurance.co.uk	event_driven	insurance broker	None
+2420	RUSSO INSURANCE BROKERS LTD	russoinsurance.co.uk	event_driven	insurance broker	None
+2515	REWORKS LONDON LTD	reworkslondon.com	event_driven	restoration firm	None
+2576	Fulmar Consulting Limited	fulmar.net	event_driven	loss adjuster	None
+2936	TAYLOR BERLIN LIMITED	taylorberlin.co.uk	event_driven	probate solicitor	None
+2960	BRIDGEFAST MANAGEMENT LIMITED	bridgefast.co.uk	event_driven	conveyancing firm	None
+3148	SAM Conveyancing	samconveyancing.co.uk	event_driven	conveyancing firm	rules
+3344	Simon	camfordsutton.com	event_driven	loss adjuster	rules
+3371	Right to Manage (RTM)/RTM Companies	jonathanlea.net	event_driven	probate solicitor	rules
+(47 row(s))
+
+$ sql: SELECT COUNT(*) n FROM firms WHERE status='verified'
+n
+1131
+(1 row(s))
