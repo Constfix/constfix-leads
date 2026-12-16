@@ -1,0 +1,31 @@
+== diag 20261216-b9-reports at 2026-12-16T03:54:56Z (server time UTC) ==
+
+$ leadbot finder.portal_ct --report
+Certificate Transparency: do the logs name each agent's repair portal? (read-only)
+Fixflo (fixflo.com) - CT read from Cert Spotter (crt.sh: robots.txt disallows): 69 certificates, 17 distinct names
+  wildcards: *.branch.fixflo.com, *.dev.fixflo.com, *.fixflo.com, *.test.fixflo.com (current: *.branch.fixflo.com, *.dev.fixflo.com, *.fixflo.com, *.test.fixflo.com)
+  service / own names: 12 (api-docs.fixflo.com, arthur-staging.fixflo.com, blog.fixflo.com, contractor-help.fixflo.com, help.fixflo.com, info.fixflo.com, landlord-help.fixflo.com, letflo.fixflo.com, sales.fixflo.com, status.fixflo.com, www.fixflo.com, wwwtest.fixflo.com)
+  agent-like names: 0
+  known agents' portals (from their own sites): 60; named in CT: 0
+Dwellant (dwellant.com) - CT read from Cert Spotter (crt.sh: robots.txt disallows): 17 certificates, 5 distinct names
+  wildcards: *.dwellant.com (current: *.dwellant.com)
+  service / own names: 1 (www.dwellant.com)
+  agent-like names: 2 (care.dwellant.com, quotes.dwellant.com)
+  known agents' portals (from their own sites): 8; named in CT: 0
+Verdict
+  Fixflo: WILDCARD ONLY - agents' portals sit under *.branch.fixflo.com, *.dev.fixflo.com, *.fixflo.com; CT names none of the 60 agents' portals we know are real (0 of 60). CT cannot find Fixflo users.
+  Dwellant: WILDCARD ONLY - agents' portals sit under *.dwellant.com; CT names none of the 8 agents' portals we know are real (0 of 8). CT cannot find Dwellant users.
+Outside sources' robots.txt (our user agent)
+  crt.sh: DISALLOWED for https://crt.sh/?q=%25.fixflo.com&output=json  [User-agent: * | Disallow: /]
+  Cert Spotter: no robots.txt (HTTP 404) -> allowed
+  Common Crawl index: DISALLOWED for https://index.commoncrawl.org/collinfo.json  [User-agent: * | Disallow: / | Allow: /$ | Allow: /index.html$ | Allow: /web-graphs-index.html$ | Allow: /collinfo.json$]
+  Common Crawl data: DISALLOWED for https://data.commoncrawl.org/cc-index/collections/  [User-Agent: * | Disallow: /]
+
+$ leadbot finder.cc_files --report --sample 20
+Common Crawl published index files: agents' Fixflo / Dwellant portals (read-only, nothing stored)
+Common Crawl terms of use (https://commoncrawl.org/terms-of-use): NOT READ (ConnectError)
+robots.txt (our user agent)
+  https://data.commoncrawl.org: DISALLOWED cc-index/collections/CC-MAIN-2026-01/indexes/cluster.idx, DISALLOWED cc-index/collections/CC-MAIN-2026-01/indexes/cdx-00000.gz  [User-Agent: * | Disallow: /]
+  https://commoncrawl.org: robots.txt not readable (ConnectError) -> treated as allowed
+  https://index.commoncrawl.org: DISALLOWED collinfo.json  [User-agent: * | Disallow: / | Allow: /$ | Allow: /index.html$ | Allow: /web-graphs-index.html$ | Allow: /collinfo.json$]
+STOP: data.commoncrawl.org's robots.txt refuses our user agent - the index files are not read.
