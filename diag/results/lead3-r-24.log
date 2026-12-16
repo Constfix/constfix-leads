@@ -1,0 +1,44 @@
+== diag lead3-r-24 at 2026-12-16T21:39:21Z (server time UTC) ==
+
+$ leadbot finder.legal_relook --measure --n 50 --tier L1
+Legal-page re-look measure (read-only, nothing stored): 50 pool rows (L1 50).
+  proven sites (company number / registered name + postcode): 3 (6%); of which found on a legal / about page: 0
+  sites with only a name proof (NOT taken by this pass): 0
+  still 'names the firm, no proof': 17
+  legal-page step on sites that named the firm without proof: legal page read, no number / registered postcode 26, legal page missing / error 23, legal page read 17, N own legal / about links, 2 usual paths 12, N own legal / about links, 0 usual paths 5, N own legal / about links, 3 usual paths 4, N own legal / about links, 1 usual paths 2, no time left for the legal pages 1
+  proven sites whose home page loads a CAPTCHA (card B): 3 - script 2, form_widget 1 (kept only when finder.keep_captcha_sites is on and never a bot wall)
+Proven sites - the checker still checks each one before anything is sent:
+  L1 CRANBROOK LETTINGS LTD                         https://cranbrooklettings.com/ (postcode; names the firm)
+  L1 WILSONS RESIDENTIAL LETTINGS LIMITED           https://www.wilsonheal.co.uk/ (company_no; previous name, proved)
+  L1 DANA LETTINGS & SERVICES LTD                   https://www.dana-lettings.co.uk/ (postcode; names the firm)
+
+$ leadbot finder.legal_relook --measure --n 50 --tier L3
+Legal-page re-look measure (read-only, nothing stored): 50 pool rows (L3 50).
+  proven sites (company number / registered name + postcode): 0 (0%); of which found on a legal / about page: 0
+  sites with only a name proof (NOT taken by this pass): 0
+  still 'names the firm, no proof': 15
+  legal-page step on sites that named the firm without proof: legal page read, no number / registered postcode 26, legal page missing / error 17, N own legal / about links, 3 usual paths 7, legal page read 7, N own legal / about links, 0 usual paths 5, N own legal / about links, 1 usual paths 3, N own legal / about links, 2 usual paths 2, time box before all legal pages 1
+  proven sites whose home page loads a CAPTCHA (card B): 0 - none (kept only when finder.keep_captcha_sites is on and never a bot wall)
+Proven sites - the checker still checks each one before anything is sent:
+
+$ leadbot finder.legal_relook --measure --n 50 --tier L5
+Legal-page re-look measure (read-only, nothing stored): 50 pool rows (L5 50).
+  proven sites (company number / registered name + postcode): 1 (2%); of which found on a legal / about page: 1
+  sites with only a name proof (NOT taken by this pass): 0
+  still 'names the firm, no proof': 16
+  legal-page step on sites that named the firm without proof: legal page missing / error 42, legal page read, no number / registered postcode 21, N own legal / about links, 3 usual paths 12, N own legal / about links, 2 usual paths 5, N own legal / about links, 1 usual paths 4, legal page read 3, N own legal / about links, 0 usual paths 2, time box before all legal pages 1
+  proven sites whose home page loads a CAPTCHA (card B): 1 - script 1 (kept only when finder.keep_captcha_sites is on and never a bot wall)
+Proven sites - the checker still checks each one before anything is sent:
+  L5 VESTA LETTINGS LIMITED                         https://vestalettings.com/ (company_no; proof on /privacy-policy/ (legal page))
+
+$ sql: SELECT ts, substr(data,1,250) FROM events WHERE type='ch_relook_run' ORDER BY id DESC LIMIT 6
+ts	substr(data,1,250)
+2026-12-16 20:23:31	{"rows": 150, "skipped_no_request": 0, "looked": 150, "found": 5, "added": 2, "linked": 0, "tiers": {"T2 ICO": 2}, "captcha_script": 1, "captcha_form_widget": 1, "seconds": 56.1, "new": 2}
+(1 row(s))
+
+$ sql: SELECT f.status, COUNT(*) FROM slug_tries t JOIN firms f ON f.id=t.firm_id WHERE t.kind LIKE 'relook:%' GROUP BY 1
+status	COUNT(*)
+contacted	1
+rejected	2
+verified	2
+(3 row(s))
