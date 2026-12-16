@@ -129,12 +129,33 @@ def counters(conn, limits: dict, now: datetime, dry_run: bool) -> dict:
     end = _lim(limits, "send_window", "end", default="17:30") or "17:30"
     hm = now.strftime("%H:%M")
     window_open = now.weekday() in days and start <= hm < end
+    ew = _lim(limits, "email", "cold_window") or {}          # IMP4: Ray's cold-email window (08:00-12:00 weekdays)
+    e_start, e_end = ew.get("start") or start, ew.get("end") or end
+    email_open = now.weekday() in (ew.get("days") or days) and e_start <= hm < e_end
+    try:            # IMP4: big block managers waiting in the email lane (firms.big_blocks >= the limit)
+        need = int(_lim(limits, "email", "big_manager_min_blocks", default=20) or 20)
+        big_lane = int(conn.execute("SELECT COUNT(*) FROM firms WHERE channel='email' AND status IN "
+                                    "('verified','contacted') AND COALESCE(big_blocks,0) >= ?", (need,)).fetchone()[0])
+    except sqlite3.Error:
+        big_lane = 0
+    try:            # Ray 03:34: Fixflo / Dwellant users in the email lane (not counted again if also big managers)
+        pv = _lim(limits, "email", "portal_users_to_email", default=None)
+        portals = ["fixflo", "dwellant"] if pv is None else list(pv)
+        ph = ",".join("?" * len(portals))
+        portal_lane = 0 if not portals else int(conn.execute(
+            "SELECT COUNT(DISTINCT f.id) FROM firms f JOIN firm_portals p ON p.firm_id=f.id "
+            f"WHERE p.portal IN ({ph}) AND f.channel='email' AND f.status IN ('verified','contacted') "
+            "AND COALESCE(f.big_blocks,0) < ?", (*portals, need)).fetchone()[0])
+    except (sqlite3.Error, UnboundLocalError):
+        portal_lane = 0
     if dry_run:
         unconfirmed = failed = failed_all = 0
     return {"forms": int(forms), "forms_target": target, "forms_confirmed": int(forms) - unconfirmed,
             "forms_tried": int(forms) + int(failed_all),         # Ray 02:41: '500 accepted / N tried'
             "forms_unconfirmed": unconfirmed, "forms_failed": int(failed), "emails": int(emails), "emails_cap": cap,
-            "window_open": window_open, "window": f"{start}–{end}", "dry_run": dry_run}
+            "window_open": window_open, "window": f"{start}–{end}", "dry_run": dry_run, "big_managers_email": big_lane,
+            "portal_users_email": portal_lane,
+            "email_window": f"{e_start}–{e_end}", "email_window_open": email_open}
 
 
 def feed(conn, limits: dict, now: datetime, dry_run: bool, data_dir: Path | None = None,

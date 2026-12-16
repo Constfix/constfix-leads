@@ -119,7 +119,8 @@ def test_dashboard_numbers(ctx):
     assert not any("error" in v for v in d.values() if isinstance(v, dict)), d
     t = d["today"]
     assert (t["forms"]["new"], t["forms"]["rotation"], t["forms"]["total"], t["forms"]["failed"]) == (1, 1, 2, 1)
-    assert t["forms"]["target"] == FORMS_CAP and t["emails"] == {"sent": 1, "cap": 50}
+    cap = limits(ctx)["email"]["sales_mailbox"]["per_weekday"][NOW.weekday()]     # Ray 16 Dec: 80 a weekday
+    assert t["forms"]["target"] == FORMS_CAP and t["emails"] == {"sent": 1, "cap": cap}
     assert t["replies"]["total"] == 2 and t["approvals"] == 1 and t["stops"] == 1        # the bounce isn't a reply
     assert {"type": "Approved us", "n": 1} in t["replies"]["by_type"]
     assert d["forms_by_day"][-1] == {"day": "15 Dec", "dow": "Tu", "new": 1, "rotation": 1}

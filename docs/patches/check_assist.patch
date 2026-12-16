@@ -1,3 +1,4 @@
+SUPERSEDED (16 Dec): built into leadbot/checker/check.py (_assist_wanted / channel 'assist'); kept for the record only.
 --- a/leadbot/checker/check.py
 +++ b/leadbot/checker/check.py
 @@ -168,6 +168,8 @@

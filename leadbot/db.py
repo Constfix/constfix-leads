@@ -479,11 +479,17 @@ class DB:
         # email body wording label (email-<angle>-N); messages.variant keeps the email subject A/B label
         if "body_variant" not in {r["name"] for r in self.all("PRAGMA table_info(messages)")}:
             self.execute("ALTER TABLE messages ADD COLUMN body_variant TEXT")
+        if "personal_line" not in {r["name"] for r in self.all("PRAGMA table_info(messages)")}:   # Ray 03:25: 1 = the
+            self.execute("ALTER TABLE messages ADD COLUMN personal_line INTEGER NOT NULL DEFAULT 0")  # CH line was in
         self._migrate_form_proof()
         from .forms.tracking import ensure_columns as _tracking_columns   # INV3: honest form tracking (additive)
         _tracking_columns(self)
         from .forms.prefilter import ensure_columns as _prefilter_columns  # agent 10: form success predictor
         _prefilter_columns(self)
+        from .checker.potential import ensure_columns as _potential_columns  # IMP2d: per-lead job potential
+        _potential_columns(self)
+        from .checker.big_managers import ensure_columns as _big_columns  # IMP4: big block managers -> email lane
+        _big_columns(self)
         # contact_history name keys (agent 11): touches() looks rows up by index instead of scanning the whole table
         # with a regex per row. Filled in Python by backfill_name_keys(), never by a trigger (no custom SQL function
         # needed, so the sqlite3 CLI or a restore can still insert rows).
