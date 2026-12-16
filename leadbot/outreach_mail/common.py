@@ -187,6 +187,8 @@ def alert_once(ctx, key: str, text: str, **kw) -> None:
     k, d = f"alerted:{key}", today(ctx).isoformat()
     if ctx.db.kv_get(k) != d:
         ctx.db.kv_set(k, d)
+        # IMP5: email health stops / holds ping (spam_stop); a sales@ read failure is a bot problem
+        kw.setdefault("kind", "problem" if key.startswith("ray_") else "spam_stop")
         ctx.notifier.alert(text, **kw)
 
 

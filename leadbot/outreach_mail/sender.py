@@ -165,6 +165,8 @@ def send_due(ctx, max_n: int | None = None) -> dict:
     recover_unfinished(ctx)
     if ctx.paused:
         return {**out, "reason": "paused"}
+    if getattr(ctx, "emails_paused", False):           # IMP5: Ray's 'Pause cold emails' in the app's Settings
+        return {**out, "reason": "cold emails paused"}
     if not in_window(ctx):
         return {**out, "reason": "outside the send window"}
     caps = daily_caps(ctx)
@@ -177,7 +179,7 @@ def send_due(ctx, max_n: int | None = None) -> dict:
         return {**out, "reason": "daily total cap reached" if total_left <= 0 else "nothing due yet"}
     mbs = {mb.address: mb for mb in all_mailboxes(ctx)}
     for firm_id, kind in candidates(ctx, left * 3 + 10):
-        if left <= 0 or ctx.paused:
+        if left <= 0 or ctx.paused or getattr(ctx, "emails_paused", False):
             break
         contact = pick_contact(ctx, firm_id)
         mb = choose_mailbox(ctx, mbs, caps, room, firm_id, contact) if contact else None

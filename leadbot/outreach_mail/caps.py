@@ -77,7 +77,7 @@ def stop(ctx, address: str, reason: str, timed: bool = True) -> None:
     ctx.db.log_event("mailbox_stopped", source=address, data={"reason": reason, "until": r["stopped_until"]})
     when = f"after {until:%a %d %b}" if until else "after 2 clean spam checks in a row"
     ctx.notifier.alert(f"Email health: stopped cold email from {address} ({reason}). "
-                       f"It restarts at half volume {when}, if on no blocklist.")
+                       f"It restarts at half volume {when}, if on no blocklist.", kind="spam_stop")
 
 
 def check_stop(ctx, address: str, day: date | None = None) -> None:

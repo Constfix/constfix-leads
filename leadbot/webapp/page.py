@@ -87,8 +87,8 @@ animation:pulse 1.6s infinite}@keyframes pulse{50%{opacity:.25}}
 
 JS = r"""
 const tg = window.Telegram && window.Telegram.WebApp;
-const TABS_REST = [["forms","Forms"],["today","Today"],["quality","Lead quality"],["leads","Leads"],["find","Find a firm"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
-              ["rotation","Rotation"],["costs","Costs"],["changes","What's new"]];
+const TABS_REST = [["forms","Forms"],["inbox","Messages"],["reports","Reports"],["today","Today"],["quality","Lead quality"],["leads","Leads"],["find","Find a firm"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
+              ["rotation","Rotation"],["quotes","Quotes"],["kit","Reply kit"],["costs","Costs"],["settings","Settings"],["changes","What's new"]];
 let LV = null, liveBusy = false, picked = false;
 function tabsList() {
   const live = ["live", "Live"], open = LV && LV.counters && LV.counters.window_open;
@@ -113,15 +113,16 @@ document.addEventListener("click", e => {
 function tabsBar() {
   $("#tabs").innerHTML = tabsList().map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
   document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { picked = true; tab = b.dataset.t; render(); window.scrollTo(0, 0);
-    if (tab === "live") loadLive(); });
+    if (tab === "live") loadLive(); else if (APP_TABS.has(tab)) loadTab(tab); });
   const on = $("#tabs button.on"); if (on && on.scrollIntoView) on.scrollIntoView({block: "nearest", inline: "center"});
 }
 
 function banners() {
   const m = D.meta || {}; let h = "";
   if (m.dry_run) h += `<div class="banner dry">DRY RUN: nothing is really sent yet. Numbers show what would have gone out.</div>`;
-  if (m.paused) h += `<div class="banner stopb">Bot is PAUSED (send /resume in the chat).</div>`;
-  if (m.forms_paused) h += `<div class="banner stopb">Forms are paused after complaints (send /resume_forms).</div>`;
+  if (m.paused) h += `<div class="banner stopb">Bot is PAUSED (Settings → Sending).</div>`;
+  if (m.forms_paused) h += `<div class="banner stopb">Contact forms are paused (Settings → Sending).</div>`;
+  if (m.emails_paused) h += `<div class="banner stopb">Cold emails are paused (Settings → Sending).</div>`;
   return h;
 }
 
@@ -584,11 +585,18 @@ async function loadLive() {
   else tabsBar();
 }
 
-const VIEWS = {live: vLive, changes: vChanges, find: vFind, forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts};
+const VIEWS = {live: vLive, changes: vChanges, find: vFind, forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts,
+               inbox: vInbox, reports: vReports, quotes: vQuotes, kit: vKit, settings: vSettings};
 
 function render() {
   tabsBar();
   if (tab === "live") { $("#main").innerHTML = (D ? banners() : "") + vLive(); $("#upd").textContent = D && D.meta ? "updated " + (D.meta.generated || "") : ""; return; }
+  if (APP_TABS.has(tab)) {            // IMP5 pages: their own data (/api/app/*), no need to wait for the dashboard's
+    const keep = document.activeElement && document.activeElement.id ? document.activeElement.id : "";
+    $("#main").innerHTML = (D ? banners() : "") + VIEWS[tab]();
+    if (keep && document.getElementById(keep) && document.getElementById(keep).tagName === "INPUT") document.getElementById(keep).focus();
+    afterRender(); return;
+  }
   if (!D) return;
   $("#main").innerHTML = banners() + VIEWS[tab]();
   document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { win = b.dataset.w; render(); });
@@ -596,18 +604,27 @@ function render() {
 }
 
 async function load() {
-  if (!tg || !tg.initData) { $("#main").innerHTML = `<div id="msg">Open this from the ConstFix Leads bot in Telegram (menu button “Dashboard”).</div>`; return; }
+  if (!tg || !tg.initData) { $("#main").innerHTML = `<div id="msg">Open this from the ConstFix Leads bot in Telegram (menu button “ConstFix Leads”).</div>`; return; }
   try {
     const r = await fetch("/api/dashboard", {headers: {"X-Telegram-Init-Data": tg.initData}, cache: "no-store"});
     const j = await r.json();
     if (!r.ok) { $("#main").innerHTML = `<div id="msg">${esc(j.error || "Not allowed")}</div>`; return; }
-    D = j; if (tab !== "find" || !$("#fq")) render();
+    D = j; if (!APP_TABS.has(tab) && (tab !== "find" || !$("#fq"))) render();
   } catch (e) { if (!D) $("#main").innerHTML = `<div id="msg">Can't reach the bot right now. Pull down or reopen.</div>`; }
 }
 
+"""
+
+JS_INIT = r"""
 if (tg) { tg.ready(); tg.expand(); try { document.documentElement.dataset.theme = tg.colorScheme || ""; } catch (e) {} }
-tabsBar(); loadLive(); load();
+deepLink(); tabsBar(); loadLive(); load();
 setInterval(() => { if (!document.hidden && ($("#ov").style.display !== "block")) load(); }, 30000);
 setInterval(() => { if (!document.hidden && tab === "live") loadLive(); }, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { load(); if (tab === "live") loadLive(); } });
 """
+
+
+from .app_page import CSS as _APP_CSS, JS as _APP_JS    # noqa: E402  IMP5: Messages, Reports, Quotes, Reply kit, Settings
+
+HTML = HTML.replace("</style>", _APP_CSS + "</style>", 1)
+JS = JS + _APP_JS + JS_INIT

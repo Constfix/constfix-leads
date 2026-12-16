@@ -147,7 +147,7 @@ def check(ctx, now: datetime | None = None) -> list[str]:
     if texts:                        # one Telegram message per check, however many warnings are due
         notifier = getattr(ctx, "notifier", None)
         if notifier:
-            notifier.send("\n".join(texts))
+            notifier.send("\n".join(texts), kind="ai")
     return texts
 
 
@@ -163,7 +163,9 @@ def main(argv: list[str] | None = None) -> int:
     st_ = load_settings()
     db = RODB(Path(a.db) if a.db else st_.db_path)
     try:
-        cap = float(Limits(st_.limits_path).get("llm", "monthly_cap_usd", default=5) or 0)
+        from .appsettings import attach_ro                 # the cap Ray set in the app, if he changed it
+        lim = attach_ro(Limits(st_.limits_path), Path(a.db) if a.db else st_.db_path)
+        cap = float(lim.get("llm", "monthly_cap_usd", default=5) or 0)
     except Exception:
         cap = 0.0
     print(render(status(db, cap)))
