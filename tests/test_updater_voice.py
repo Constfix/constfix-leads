@@ -91,13 +91,18 @@ class Runner:
         self.calls, self.running, self.fail_build, self.fail_up = [], set(), False, False
         self.on_build = None                             # a hook: raise (a timeout) or change the world mid-build
         self.timeouts = {}
+        self.states = {}                                 # svc -> docker inspect line; default healthy (running)
 
     def run(self, argv, **kw):
         self.calls.append(argv)
         out, rc = b"", 0
-        if "ps" in argv and "-q" in argv:
+        if argv[:2] == ["docker", "inspect"]:
+            cid = argv[-1]
+            svc = cid[:-4] if cid.endswith("-cid") else cid
+            out = (self.states.get(svc, "running|false|0|0")).encode()
+        elif "ps" in argv and "-q" in argv:
             svcs = argv[argv.index("-q") + 1:]
-            out = b"cid1\n" if any(s in self.running for s in svcs) else b""
+            out = "".join(f"{s}-cid\n" for s in svcs if s in self.running).encode()
         elif "build" in argv:
             self.timeouts["build"] = kw.get("timeout")
             if self.on_build:
@@ -174,6 +179,47 @@ def test_on_builds_once_per_release_then_starts_without_touching_the_bot(env):
     u.st["deployed"] = "release-20261217-0900"                                              # a new release
     assert u.reconcile_voice().startswith("voice: voice up (release-20261217-0900)")
     assert "build" in _verbs(r)                                                              # its code rebuilt
+
+
+def test_a_crash_looping_voice_agent_is_reported_unhealthy_not_up(env):
+    # LIVE 17 Dec: voice-agent was "Restarting (1)" but deploy.json said 'up' because the check only saw the
+    # container existed. Now the restart count / status is inspected: deploy.json shows the crash, not 'up'.
+    u, app, r, published = env
+    _switch(app)
+    r.states["voice-agent"] = "restarting|true|7|1"                   # exit 1, 7 restarts: crash-looping
+    out = u.reconcile_voice()
+    assert out.startswith("voice: voice started but unhealthy -") and "voice-agent crash-looping" in out
+    assert "exit 1" in out and "7 restarts" in out
+    assert any(ev["result"] == "voice unhealthy" for ev in published)   # surfaced in deploy.json
+    assert not any(ev["result"] == "voice voice up" for ev in published)
+    assert u.st["voice"]["error"] and "crash-looping" in u.st["voice"]["error"]
+    # it recovers on a later tick once the container stays up (no restarts)
+    r.states["voice-agent"] = "running|false|0|0"
+    assert u.reconcile_voice() in ("voice: voice up", "voice: voice up (release-20261216-2200)")
+    assert u.st["voice"]["error"] is None
+
+
+def test_a_voice_agent_that_starts_crash_looping_later_flips_deploy_json_off_up(env):
+    u, app, r, published = env
+    _switch(app)
+    assert u.reconcile_voice().startswith("voice: voice up")           # healthy first
+    published.clear()
+    r.states["asterisk"] = "exited|false|0|1"                          # now asterisk died
+    out = u.reconcile_voice()
+    assert out.startswith("voice: voice unhealthy -") and "asterisk" in out
+    assert published and published[-1]["result"] == "voice unhealthy"
+
+
+def test_voice_health_pure():
+    ok, why = core.voice_health([core.parse_container_state("asterisk", "running|false|0|0"),
+                                 core.parse_container_state("voice-agent", "running|false|0|0")])
+    assert ok and why == ""
+    ok, why = core.voice_health([core.parse_container_state("voice-agent", "restarting|true|3|1")])
+    assert not ok and "voice-agent crash-looping" in why and "3 restarts" in why
+    ok, why = core.voice_health([core.parse_container_state("voice-agent", "")])     # no container
+    assert not ok and "not created" in why
+    ok, why = core.voice_health([core.parse_container_state("voice-agent", "running|false|2|0")])  # restarted before
+    assert not ok and "crash-looping" in why
 
 
 def test_off_again_stops_them_but_never_mid_call(env):

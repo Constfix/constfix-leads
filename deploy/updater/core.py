@@ -88,6 +88,40 @@ VOICE_SERVICES = {"voice": ("asterisk", "voice-agent"), "voice-twilio": ("voice-
 VOICE_IMAGES = {"voice": ("constfix-asterisk:latest", "constfix-voice:latest"), "voice-twilio": ()}
 
 
+def parse_container_state(svc: str, inspect_line: str) -> dict:
+    """One voice container's state from `docker inspect -f '{{.State.Status}}|{{.State.Restarting}}|{{.RestartCount}}
+    |{{.State.ExitCode}}'`. An empty line (no such container) -> 'absent'."""
+    parts = (inspect_line or "").strip().split("|")
+    if not inspect_line or not inspect_line.strip():
+        return {"svc": svc, "status": "absent", "restarting": False, "restarts": 0, "exit": None}
+    status = (parts[0] or "").strip() or "unknown"
+    restarting = len(parts) > 1 and parts[1].strip().lower() == "true"
+    try:
+        restarts = int(parts[2]) if len(parts) > 2 and parts[2].strip() else 0
+    except ValueError:
+        restarts = 0
+    try:
+        code = int(parts[3]) if len(parts) > 3 and parts[3].strip() else None
+    except ValueError:
+        code = None
+    return {"svc": svc, "status": status, "restarting": restarting, "restarts": restarts, "exit": code}
+
+
+def voice_health(states: list[dict]) -> tuple[bool, str]:
+    """(all voice containers running and not crash-looping, else why not). A container that is restarting, has
+    restarted at least once, or is not 'running' is unhealthy - so deploy.json never reports 'up' for a voice-agent
+    that is crash-looping on startup."""
+    bad = []
+    for s in states:
+        if s["status"] == "absent":
+            bad.append(f"{s['svc']} not created")
+        elif s["restarting"] or s["status"] == "restarting" or (s["restarts"] or 0) >= 1:
+            bad.append(f"{s['svc']} crash-looping (status {s['status']}, exit {s['exit']}, {s['restarts']} restarts)")
+        elif s["status"] != "running":
+            bad.append(f"{s['svc']} {s['status']} (exit {s['exit']})")
+    return (not bad, "; ".join(bad))
+
+
 def voice_profile(limits_text: str | None) -> str | None:
     """The compose profile the deployed limits.yaml asks for: 'voice' | 'voice-twilio' | None. Reads only the direct
     children of the top-level 'voice:' block (stdlib: the host has no PyYAML). Anything unclear -> None (off)."""

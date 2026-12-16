@@ -257,21 +257,139 @@ def vad_analyzer(cfg: dict):
     return SileroVADAnalyzer(params=VADParams(start_secs=ps["vad_start_s"], stop_secs=ps["vad_stop_s"]))
 
 
+# The Asterisk WebSocket media transport: the community package's module / class name is not known until the package
+# is installed (Dockerfile.agent floats the version), so the configured limits.voice.agent_transport is tried first,
+# then these candidates. selftest (below) logs what is actually installed so the right one can be pinned.
+TRANSPORT_CANDIDATES = (
+    "pipecat_asterisk:AsteriskWebSocketServerTransport",
+    "pipecat_asterisk:AsteriskWebsocketServerTransport",
+    "pipecat_asterisk:AsteriskTransport",
+    "pipecat_asterisk.transport:AsteriskWebSocketServerTransport",
+    "pipecat_asterisk.transport:AsteriskTransport",
+    "pipecat_asterisk.transport:AsteriskWebsocketServerTransport",
+    "pipecat.transports.network.asterisk:AsteriskTransport",
+)
+
+
 def _transport_class(path: str):
     mod, _, cls = path.partition(":")
     return getattr(importlib.import_module(mod), cls)
 
 
-def main() -> int:                                       # pragma: no cover - needs Pipecat + Asterisk
+def resolve_transport(configured: str | None):
+    """The transport class, trying the configured 'module:Class' first, then TRANSPORT_CANDIDATES. Returns
+    (path, class). Raises ImportError with a short report (never a secret) if none import."""
+    tried, errors = [], []
+    for path in [p for p in (configured, *TRANSPORT_CANDIDATES) if p]:
+        if path in tried:
+            continue
+        tried.append(path)
+        try:
+            cls = _transport_class(path)
+            log.info("voice transport: using %s", path)
+            return path, cls
+        except (ImportError, AttributeError, ValueError) as e:
+            errors.append(f"{path}: {type(e).__name__}: {str(e)[:100]}")
+    raise ImportError("no Asterisk transport class found. Tried - " + " | ".join(errors) +
+                      ". Run `python -m leadbot.voice.agent --selftest` for the installed names.")
+
+
+def _pkg_versions() -> list[str]:
+    from importlib.metadata import PackageNotFoundError, version
+    out = []
+    for pkg in ("pipecat-ai", "pipecat-asterisk", "faster-whisper", "piper-tts", "silero-vad", "onnxruntime"):
+        try:
+            out.append(f"{pkg}=={version(pkg)}")
+        except PackageNotFoundError:
+            out.append(f"{pkg}=MISSING")
+        except Exception as e:                           # noqa: BLE001
+            out.append(f"{pkg}=?({type(e).__name__})")
+    return out
+
+
+def _transport_report() -> list[str]:
+    """What Asterisk-transport module / classes are importable (names only, no secrets): for the startup log and
+    --selftest, so the right limits.voice.agent_transport can be pinned."""
+    import pkgutil
+    out = []
+    for mod in ("pipecat_asterisk", "pipecat.transports.network"):
+        try:
+            m = importlib.import_module(mod)
+        except Exception as e:                           # noqa: BLE001
+            out.append(f"{mod}: import-error {type(e).__name__}: {str(e)[:80]}")
+            continue
+        classes = [n for n in dir(m) if ("Transport" in n or "Asterisk" in n) and not n.startswith("_")]
+        subs = [mi.name for mi in pkgutil.iter_modules(m.__path__)] if hasattr(m, "__path__") else []
+        out.append(f"{mod}: classes={classes or '-'} submodules={subs or '-'}")
+    return out
+
+
+def _import_checks() -> list[str]:
+    out = []
+    for path in ("pipecat.services.whisper.stt:WhisperSTTService", "pipecat.services.piper.tts:PiperTTSService",
+                 "pipecat.services.cartesia.tts:CartesiaTTSService",
+                 "pipecat.services.elevenlabs.tts:ElevenLabsTTSService",
+                 "pipecat.services.deepgram.tts:DeepgramTTSService", "pipecat.pipeline.pipeline:Pipeline",
+                 "pipecat.audio.vad.silero:SileroVADAnalyzer"):
+        try:
+            _transport_class(path)
+            out.append(f"{path}: ok")
+        except Exception as e:                           # noqa: BLE001
+            out.append(f"{path}: {type(e).__name__}: {str(e)[:80]}")
+    return out
+
+
+def selftest() -> list[str]:
+    """Read-only: no network, no call, no secrets - the installed voice package versions and the importable transport
+    / service class names. Logged on every startup (so a crash loop shows it via the diag logs) and printed by
+    `python -m leadbot.voice.agent --selftest`."""
+    lines = ["versions: " + ", ".join(_pkg_versions())] + _transport_report() + _import_checks()
+    for ln in lines:
+        log.info("selftest | %s", ln)
+    return lines
+
+
+def _configure_logging() -> None:
+    """Our own logs at INFO (type names only, never a transcript or key). Pipecat uses loguru and faster-whisper /
+    http clients are chatty: pin them to WARNING so caller transcripts, audio and API keys never reach the container
+    log (which the read-only diag channel can show)."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    for noisy in ("httpx", "httpcore", "urllib3", "websockets", "faster_whisper", "pipecat", "asyncio", "numba"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+    try:                                                 # Pipecat logs frames (incl. transcripts) through loguru
+        import sys
+
+        from loguru import logger as _loguru
+        _loguru.remove()
+        _loguru.add(sys.stderr, level="WARNING")
+    except Exception:                                    # noqa: BLE001 - loguru absent / already configured
+        pass
+
+
+def main(argv: list[str] | None = None) -> int:          # pragma: no cover - needs Pipecat + Asterisk
+    import sys
+    args = sys.argv[1:] if argv is None else argv
+    _configure_logging()
+    if "--selftest" in args:
+        selftest()
+        return 0
+    try:
+        return _run()
+    except Exception:                                    # noqa: BLE001 - a startup crash: log it so the diag logs show
+        log.exception("voice-agent failed to start")     # the real cause (import / class name), then exit 1 to restart
+        return 1
+
+
+def _run() -> int:
     import asyncio
 
-    logging.basicConfig(level=logging.INFO)
     from ..context import build_context
     from .calls import cfg as voice_cfg, ensure
+    selftest()                                           # every startup: the installed names go to the log
     ctx = build_context()
     ensure(ctx.db)
     c = voice_cfg(ctx)
-    Transport = _transport_class(str(c.get("agent_transport") or "pipecat_asterisk:AsteriskWebSocketServerTransport"))
+    _tpath, Transport = resolve_transport(str(c.get("agent_transport") or "").strip() or None)
 
     async def on_call(transport, params: dict):
         from pipecat.frames.frames import EndFrame, TTSSpeakFrame
