@@ -1,0 +1,79 @@
+== diag blockb-ch-3 at 2026-12-16T18:41:26Z (server time UTC) ==
+
+$ sql: SELECT id, query, segment, weight, runs, last_run FROM keywords WHERE source='companies_house' AND retired=0 AND weight>0 AND last_run IS NULL LIMIT 40
+id	query	segment	weight	runs	last_run
+4201	sic:81100 London	core	1.0	0	None
+4202	sic:81100 Croydon	core	1.0	0	None
+4203	sic:81100 Bromley	core	1.0	0	None
+4204	sic:81100 Harrow	core	1.0	0	None
+4205	sic:81100 Enfield	core	1.0	0	None
+4206	sic:81100 Barnet	core	1.0	0	None
+4207	sic:81100 Ilford	core	1.0	0	None
+4208	sic:81100 Romford	core	1.0	0	None
+4209	sic:81100 Sutton	core	1.0	0	None
+4210	sic:81100 Kingston upon Thames	core	1.0	0	None
+4211	sic:81100 Richmond	core	1.0	0	None
+4212	sic:81100 Twickenham	core	1.0	0	None
+4213	sic:81100 Hounslow	core	1.0	0	None
+4214	sic:81100 Uxbridge	core	1.0	0	None
+4215	sic:81100 Wembley	core	1.0	0	None
+4216	sic:81100 Bexleyheath	core	1.0	0	None
+4217	sic:81100 Luton	core	1.0	0	None
+4218	sic:81100 Stevenage	core	1.0	0	None
+4219	sic:81100 St Albans	core	1.0	0	None
+4220	sic:81100 Watford	core	1.0	0	None
+4221	sic:81100 Hemel Hempstead	core	1.0	0	None
+4222	sic:81100 Chelmsford	core	1.0	0	None
+4223	sic:81100 Southend	core	1.0	0	None
+4224	sic:81100 Basildon	core	1.0	0	None
+4225	sic:81100 Brentwood	core	1.0	0	None
+4226	sic:81100 Maidstone	core	1.0	0	None
+4227	sic:81100 Tunbridge Wells	core	1.0	0	None
+4232	sic:81100 Woking	core	1.0	0	None
+4233	sic:81100 Reading	core	1.0	0	None
+4234	sic:81100 Slough	core	1.0	0	None
+4235	sic:81100 High Wycombe	core	1.0	0	None
+4236	sic:81100 Bracknell	core	1.0	0	None
+4237	sic:81100 Harlow	core	1.0	0	None
+4238	sic:81100 Hertford	core	1.0	0	None
+(34 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'job_last:new_%' OR key LIKE 'job_last:%director%' OR key LIKE 'job_last:discovery%'
+key	value
+job_last:discovery	2026-12-16T18:40:38.904956+00:00
+job_last:new_companies	2026-12-16T14:20:46.997705+00:00
+job_last:new_blocks	2026-12-16T01:08:21.377259+00:00
+(3 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MAX(ts) FROM events WHERE ts >= '2026-12-16 12:00:00' AND (type LIKE 'new_compan%' OR type LIKE 'directory%' OR type LIKE 'dir_%') GROUP BY type
+type	n	MAX(ts)
+new_companies	1	2026-12-16 14:20:47
+(1 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) d FROM events WHERE type IN ('directories_run','directory_run','dir_run') ORDER BY id DESC LIMIT 3
+ts	d
+(0 row(s))
+
+$ sql: SELECT keyword, COUNT(*) n FROM firms WHERE source LIKE 'directory:%' AND created_at >= '2026-12-16 00:00:00' GROUP BY keyword ORDER BY n DESC LIMIT 10
+keyword	n
+safeagent:N	45
+https://www.tpos.co.uk/businesses-sitemap5.xml	40
+safeagent:E	38
+https://www.tpos.co.uk/businesses-sitemap4.xml	37
+https://www.ricsfirms.com/sitemap/offices/	29
+safeagent:W	29
+https://www.tpos.co.uk/businesses-sitemap6.xml	28
+safeagent:NW	26
+https://www.tpos.co.uk/businesses-sitemap3.xml	22
+https://www.tpos.co.uk/businesses-sitemap2.xml	20
+(10 row(s))
+
+$ sql: SELECT substr(key,1,60) k, substr(value,1,80) v FROM kv WHERE key LIKE 'dir_cursor%' OR key LIKE 'directory_cursor%' OR key LIKE 'dir:%cursor%' LIMIT 20
+k	v
+dir_cursor:tpo	38
+dir_cursor:tpi	0
+dir_cursor:lca	0
+dir_cursor:fia	0
+dir_cursor:ipla	0
+dir_cursor:rics	0
+(6 row(s))
