@@ -38,6 +38,8 @@ class Config:
     """Reads only what the dashboard needs: the bot token (to check Telegram's signature and set the menu button)
     and DRY_RUN. Never passes anything else on; never sends either value to the page."""
 
+    OVERLAY_EVERY_S = 0.0                 # Ray's Settings overrides: read fresh for every request
+
     def __init__(self, data_dir: Path = DATA, limits_path: Path = LIMITS):
         self.data_dir, self.limits_path = data_dir, limits_path
         self._stamp: tuple | None = None
@@ -79,7 +81,9 @@ class Config:
 
     @property
     def limits(self) -> dict:
-        """config/limits.yaml plus Ray's Settings-page overrides (IMP5, whitelisted; re-read every 10 s)."""
+        """config/limits.yaml plus Ray's Settings-page overrides (IMP5, whitelisted). APP1: re-read on every request
+        (one tiny table), so a page loaded right after a change shows it - before, the Forms tab kept 'of 500' for
+        up to ~40 s after Ray saved a new target."""
         if self._base_limits is None:
             try:
                 self._base_limits = yaml.safe_load(self.limits_path.read_text()) or {}
@@ -87,7 +91,7 @@ class Config:
                 self._base_limits = {}
             self._limits = self._base_limits
         now = time.monotonic()
-        if self._ov_at is None or now - self._ov_at >= 10:
+        if self._ov_at is None or now - self._ov_at >= self.OVERLAY_EVERY_S:
             self._ov_at = now
             rows: list = []
             if self.db_path.exists():

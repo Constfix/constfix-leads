@@ -123,13 +123,13 @@ def post(ctx, op: str, body: dict, user: dict | None) -> tuple[int, dict]:
     by = who(user)
     try:
         if op == "settings/set":
-            return 200, appsettings.set_value(ctx, body.get("id"), body.get("value"), by)
+            return 200, appsettings.set_value(ctx, body.get("id"), body.get("value"), by, fix=body.get("fix"))
         if op == "settings/undo":
             return 200, appsettings.undo(ctx, body.get("log_id"), by)
         if op == "settings/reset":
             return 200, appsettings.reset(ctx, body.get("id"), by)
-    except appsettings.SettingError as e:
-        return 400, {"error": str(e)}
+    except appsettings.SettingError as e:            # APP1: the page offers e.fix as one tap
+        return 400, {"error": str(e), **({"fix": e.fix} if getattr(e, "fix", None) else {})}
     if op == "quotes/add":
         return quote_add(ctx, body)
     if op == "quotes/close":

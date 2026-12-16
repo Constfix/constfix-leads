@@ -10,6 +10,9 @@ min-height:36px;background:rgba(127,127,127,.15);color:var(--fg);font-size:13px}
 .set .val{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .set input{min-height:38px;border-radius:10px;border:1px solid rgba(127,127,127,.35);background:var(--bg);color:var(--fg);
 font-size:16px;padding:0 10px;width:110px}.set .edit{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.set .bad{color:var(--bad);font-weight:600;font-size:14px;margin-top:6px;border-left:4px solid var(--bad);padding:4px 8px;
+background:rgba(214,69,69,.10);border-radius:6px}.set .ok{color:var(--good);font-weight:600;font-size:13px;margin-top:6px}
+.set .draft{color:var(--warn);font-weight:600;font-size:13px}.set input.err{border:2px solid var(--bad)}
 .lock{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid rgba(127,127,127,.15)}.lock:last-child{border:0}
 .qf input{width:100%;min-height:40px;margin:4px 0;border-radius:10px;border:1px solid rgba(127,127,127,.35);
 background:var(--bg);color:var(--fg);font-size:16px;padding:0 10px}
@@ -26,6 +29,7 @@ const APP_TABS = new Set(["inbox", "reports", "quotes", "kit", "settings"]);
 const A = {};                                  // last answer per API op
 let rsub = "failures", openMsg = 0, scrollMsg = false, toastT = null;
 const DAYSEL = {};                              // days being edited, per setting id
+const DRAFT = {}, SERR = {}, SAVED = {}, SFIX = {};         // APP1: typed-but-unsaved values, refusals, last save, per setting id
 const KIND_ICON = {reply: "💬", complaint: "🚫", spam_stop: "🛑", captcha: "🧩", alert: "⚠️", byhand: "📮", problem: "🛠",
   kit: "📎", warm: "🤝", pulse: "⏱", report: "📊", failures: "🧯", ai: "🤖", supply: "📦", info: "•"};
 const DAYN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -43,7 +47,7 @@ async function appCall(method, op, body) {
   const r = await fetch("/api/app/" + op, {method, cache: "no-store", headers: h, body: body ? JSON.stringify(body) : undefined});
   let j = {};
   try { j = await r.json(); } catch (e) { j = {}; }
-  if (!r.ok) throw new Error(j.error || "Didn't work. Try again.");
+  if (!r.ok) { const e = new Error(j.error || "Didn't work. Try again."); e.fix = j.fix || null; throw e; }
   return j;
 }
 
@@ -159,13 +163,18 @@ function setRow(it) {
   } else {
     const typ = it.kind === "time" ? "time" : "number";
     const lim = it.kind === "time" ? "" : ` min="${+it.lo}" max="${+it.hi}" step="${it.kind === "money" ? "0.5" : "1"}" inputmode="decimal"`;
-    ctl = `<div class="edit"><input type="${typ}" id="in-${esc(id)}" value="${esc(v)}"${lim}><span class="sub">${esc(it.unit || "")}</span>
+    const shown = id in DRAFT ? DRAFT[id] : v, unsaved = id in DRAFT && String(DRAFT[id]) !== String(v);
+    ctl = `<div class="edit"><input type="${typ}" id="in-${esc(id)}" data-set="${esc(id)}" value="${esc(shown)}"${lim}${SERR[id] ? ' class="err"' : ""} enterkeyhint="done"><span class="sub">${esc(it.unit || "")}</span>
       <button class="pbtn" data-app="save" data-id="${esc(id)}">Save</button></div>
-      <div class="sub">${it.kind === "time" ? `${esc(it.lo)} to ${esc(it.hi)}` : `${esc(it.lo)} to ${esc(it.hi)}`}</div>`;
+      ${unsaved && !SERR[id] ? `<div class="draft">Not saved yet: tap Save (now ${esc(it.text)}).</div>` : ""}
+      <div class="sub">${esc(it.lo)} to ${esc(it.hi)}${it.pair ? ` · ${esc(it.pair)}` : ""}</div>`;
   }
   const flagOnly = it.kind === "flag" || it.kind === "choice" || it.kind === "days";
-  return `<div class="set"><div class="top"><b>${esc(it.label)}</b>${flagOnly && it.kind !== "flag" ? "" : `<span class="val">${esc(it.text)}</span>`}</div>
-    ${it.help ? `<div class="sub">${esc(it.help)}</div>` : ""}${ctl}
+  const fx = SFIX[id];
+  const msg = SERR[id] ? `<div class="bad" role="alert">⚠️ Not saved. ${esc(SERR[id])}${fx ? `<div style="margin-top:6px"><button class="pbtn" data-app="fix" data-id="${esc(id)}">Set ${esc(fx.label)} to ${esc(fx.text)} and save ${esc(fx.want)}</button></div>` : ""}</div>`
+    : SAVED[id] ? `<div class="ok">✓ ${esc(SAVED[id])}</div>` : "";
+  return `<div class="set" id="set-${esc(id)}"><div class="top"><b>${esc(it.label)}</b>${flagOnly && it.kind !== "flag" ? "" : `<span class="val">${esc(it.text)}</span>`}</div>
+    ${it.help ? `<div class="sub">${esc(it.help)}</div>` : ""}${ctl}${msg}
     ${it.overridden ? `<div class="sub">Changed from ${esc(it.default_text)} · <a href="#" data-app="reset" data-id="${esc(id)}">back to ${esc(it.default_text)}</a></div>` : ""}</div>`;
 }
 
@@ -174,6 +183,9 @@ function vSettings() {
   if (!S) return card("Settings", `<div class="sub">Loading…</div>`);
   if (S.error) return card("Settings", `<span class="err">${esc(S.error)}</span>`);
   let h = "";
+  const pend = unsaved();
+  if (pend.length) h += `<div class="banner stopb" role="alert">⚠️ Not saved yet: ${pend.map(([it, v]) => `${esc(it.label)} ${esc(v)}`).join(", ")}.
+    <div style="margin-top:6px"><button class="pbtn" data-app="saveall">Save ${pend.length > 1 ? "them" : "it"} now</button></div></div>`;
   for (const g of S.groups || []) {
     if (g.name === "Notifications") {
       h += card("Notifications", `<div class="sub" style="margin-bottom:4px">How each kind of message reaches your chat. Ping = with sound; Silent = no sound; App only = no chat message (it's in Messages).</div>` +
@@ -192,19 +204,85 @@ function vSettings() {
   return h;
 }
 
+function unsaved(except) {      // APP1: boxes typed in but not saved (Ray 16 Dec: his 1000 never reached the bot)
+  const out = [];
+  for (const [id, v] of Object.entries(DRAFT)) {
+    const it = itemOf(id);
+    if (id !== except && it && String(v).trim() !== "" && String(v) !== String(it.value) && !SERR[id]) out.push([it, v]);
+  }
+  return out;
+}
+
+async function saveDrafts(list) {      // one at a time, so a refusal shows on its own row; a pair saved together
+  let left = list;                     // (target + ceiling) goes in whichever order the rule allows
+  for (let round = 0; round < 2 && left.length; round++) {
+    const failed = [];
+    for (const [it, v] of left) if (!(await setValue(it.id, String(v).trim(), null, round === 0 && left.length > 1))) failed.push([it, v]);
+    if (failed.length === left.length && round === 0 && left.length > 1) { for (const [it] of failed) delete SERR[it.id]; }
+    left = failed;
+  }
+}
+
 function itemOf(id) {
   for (const g of (A.settings && A.settings.groups) || []) for (const it of g.items) if (it.id === id) return it;
   return null;
 }
 
-async function setValue(id, value) {
-  try {
-    const r = await appCall("POST", "settings/set", {id, value});
-    if (r.changed) toast(`${r.label || id}: ${r.old_text} → ${r.text}`, r.log_id); else toast("No change.");
-    delete DAYSEL[id];
-  } catch (e) { bhSay(e.message); }
-  await load(); await appLoad("settings");          // banners (paused...) first, then the page
+function askYes(text) {           // Telegram's own Yes/No popup (falls back to the browser's)
+  return new Promise(res => {
+    try { if (tg && tg.showConfirm) return tg.showConfirm(text, ok => res(!!ok)); } catch (e) {}
+    try { res(window.confirm(text)); } catch (e) { res(false); }
+  });
 }
+
+function savedLine(r) {
+  const also = r.also && r.also.changed ? ` ${r.also.label} is now ${r.also.text} too.` : "";
+  return `Saved: ${r.text}.${also} ${r.where || ""}`.trim();
+}
+
+async function setValue(id, value, fix, quiet) {   // APP1: a refusal is shown next to the box, red, with what to change
+  delete SAVED[id]; delete SFIX[id];
+  let ok = false;
+  try {
+    let r;
+    try { r = await appCall("POST", "settings/set", fix ? {id, value, fix} : {id, value}); }
+    catch (e) {
+      if (!e.fix || fix || quiet) { if (e.fix && !fix) SFIX[id] = {id: e.fix.id, value: e.fix.value, label: e.fix.label, text: e.fix.text, want: value}; if (quiet) e.asked = true; throw e; }
+      const it = itemOf(id), lbl = it ? it.label : id;
+      const yes = await askYes(`${e.message}\n\nChange ${e.fix.label} ${e.fix.from_text} → ${e.fix.text} and ${lbl} → ${value}?`);
+      if (!yes) { e.asked = true; SFIX[id] = {id: e.fix.id, value: e.fix.value, label: e.fix.label, text: e.fix.text, want: value}; throw e; }
+      r = await appCall("POST", "settings/set", {id, value, fix: {id: e.fix.id, value: e.fix.value}});
+    }
+    ok = true; delete SERR[id]; delete DRAFT[id]; delete DAYSEL[id];
+    if (r.also) { delete SERR[r.also.key]; delete DRAFT[r.also.key]; if (r.also.changed) SAVED[r.also.key] = savedLine(r.also); }
+    if (r.changed) {
+      SAVED[id] = savedLine(r);
+      toast(`${r.label || id}: ${r.old_text} → ${r.text}` + (r.also && r.also.changed ? ` · ${r.also.label}: ${r.also.old_text} → ${r.also.text}` : ""), r.log_id);
+    } else if (r.also && r.also.changed) {
+      toast(`${r.also.label}: ${r.also.old_text} → ${r.also.text}`, r.also.log_id);
+    } else toast(`No change: ${r.label || id} is already ${r.text}.`);
+  } catch (e) {
+    SERR[id] = e.message;
+    if (value !== undefined && typeof value !== "object" && typeof value !== "boolean") DRAFT[id] = value;
+    if (!e.asked) bhSay(`Not saved. ${e.message}`);
+  }
+  await load(); await appLoad("settings");          // banners (paused...) first, then the page
+  const el = document.getElementById("set-" + id);
+  if (el && SERR[id] && !quiet && el.scrollIntoView) el.scrollIntoView({block: "center"});
+  return ok;
+}
+
+document.addEventListener("input", e => {        // remember typing, so another row's Save doesn't wipe it
+  const id = e.target && e.target.getAttribute && e.target.getAttribute("data-set");
+  if (id) { DRAFT[id] = e.target.value; delete SAVED[id]; }
+});
+document.addEventListener("keydown", e => {      // the phone keyboard's Done / Enter saves the box
+  const id = e.key === "Enter" && e.target && e.target.getAttribute && e.target.getAttribute("data-set");
+  if (!id) return;
+  e.preventDefault();
+  const b = document.querySelector(`[data-app="save"][data-id="${CSS.escape(id)}"]`);
+  if (b) b.click();
+});
 
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-app]"); if (!b) return;
@@ -217,6 +295,10 @@ document.addEventListener("click", async e => {
       const v = it && ["flag", "bool", "member"].includes(it.kind) ? raw === "1" : raw;
       return setValue(id, v);
     }
+    if (what === "fix") {                 // APP1: the one-tap 'raise the ceiling too' under a refusal
+      const f = SFIX[id]; if (!f) return;
+      return setValue(id, f.want, {id: f.id, value: f.value});
+    }
     if (what === "day") {
       const it = itemOf(id); const s = DAYSEL[id] || new Set((it && it.value) || []); const d = +b.getAttribute("data-d");
       if (s.has(d)) s.delete(d); else s.add(d); DAYSEL[id] = s; return render();
@@ -225,8 +307,15 @@ document.addEventListener("click", async e => {
       const it = itemOf(id); if (!it) return;
       if (it.kind === "days") return setValue(id, [...(DAYSEL[id] || new Set(it.value || []))].sort());
       const inp = document.getElementById("in-" + id); if (!inp) return;
-      return setValue(id, it.kind === "time" ? inp.value : Number(inp.value));
+      const raw = String(inp.value || "").trim();      // APP1: an empty box used to save as 0 (Number(""))
+      if (!raw) { SERR[id] = it.kind === "time" ? "Enter a time like 08:00." : "Enter a number."; DRAFT[id] = "";
+        bhSay("Not saved. " + SERR[id]); return render(); }
+      const more = unsaved(id);             // other boxes typed in: one Save tap is expected to keep them too
+      const also = more.length && await askYes(`You also changed ${more.map(([i, v]) => `${i.label} to ${v}`).join(", ")}. Save ${more.length > 1 ? "those" : "that"} too?`);
+      if (also) return saveDrafts([[it, raw], ...more]);
+      return setValue(id, raw);
     }
+    if (what === "saveall") return saveDrafts(unsaved());
     if (what === "reset") {
       const r = await appCall("POST", "settings/reset", {id});
       toast(r.changed ? `${r.label || id}: back to ${r.text}` : "No change.", r.changed ? r.log_id : 0);
