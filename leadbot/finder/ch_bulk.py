@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS ch_bulk (
 CREATE INDEX IF NOT EXISTS ch_bulk_state ON ch_bulk(state, score);
 CREATE INDEX IF NOT EXISTS ch_bulk_pick ON ch_bulk(state, sic, area, score);
 CREATE INDEX IF NOT EXISTS ch_bulk_name ON ch_bulk(name_norm);
+CREATE INDEX IF NOT EXISTS ch_bulk_postcode ON ch_bulk(postcode);   -- BLOCKLINE: agent office look-ups
 """
 
 

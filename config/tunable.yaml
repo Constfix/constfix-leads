@@ -1,3 +1,8 @@
+# v21 (16 Dec, BLOCKLINE; v20 is another agent's): finder.rmc_self.lookups_per_day 3000 -> 200 (a small trial).
+# Live since release 1750 (diag b5-rmc-1, 13:52-16:56 UTC): 2,153 own-website lookups in 3 hourly runs (~250 s each
+# of find-lane lookup time) -> 19 sites proved (0.9%), 11 firms added, 4 verified, 1 form sent: ~1 form-capable
+# firm per 2,000 lookups (the --measure sample: 0 of 20). The scan and the agent path stay as they are (5,339
+# agent-run blocks: their care-of agents are the real leads).
 # v19 (16 Dec, LEAD3): finder.ico_minutes_backlog 20 + ico_ch_requests_backlog 900 - while ICO register rows wait
 # (R1 F3, 4,581) a run lasts up to 20 minutes and may make 900 Companies House searches (live the 300 per run ended
 # each run at ~4 min). (v18 went out in release 4.)
@@ -36,7 +41,7 @@
 # v5 (15 Dec): agent 3's sources (OSM, finder) + agent 6's research. v4 (agent 6): tuned for Ray's goal "form leads with no CAPTCHA". Evidence: Ray's 8-10 Dec form run
 # (docs/LEAD_STRATEGY.md section 2). Estate-agent portal sites had the most CAPTCHAs (~30% of forms); fire/H&S
 # firms and surveyors almost none; block managers ~23%; insurance/loss ~18%.
-version: 19
+version: 21
 
 segments:
   core:
@@ -214,7 +219,8 @@ finder:
     enabled: true              # block companies (RMC / RTM, Companies House, our area) -> their OWN website (proved) ->
                                # the checker; contact only via the block's own site form / own-domain address. Blocks
                                # run by a managing agent go to the agent path. Read-only: finder.rmc_self --report
-    lookups_per_day: 3000      # own-website lookups a day (the free finder; each block once)
+    lookups_per_day: 200       # own-website lookups a day (the free finder; each block once). v21: 3000 -> 200
+                               # (live 16 Dec: 2,153 lookups -> 1 form-capable firm; agent path unchanged)
     minutes_per_run: 4         # lookups per run (job every hour, find lane)
     scan_requests_per_run: 40  # Companies House advanced-search pages per run (500 companies each; shared allowance)
     rescan_days: 30            # a new scan round this long after the last one finished

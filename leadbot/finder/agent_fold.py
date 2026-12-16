@@ -109,6 +109,14 @@ def plan(ctx) -> dict:
     return {"current": cur, "all": allc, "base": base, "variants": vm, "stale": stale, "stale_map": sm, "gains": gains}
 
 
+def _how(r):
+    """The moved link's ch_agents.link_how (BLOCKLINE: the Companies House line reads it), None if unknown."""
+    try:
+        return r["link_how"] if r is not None else None
+    except (IndexError, KeyError):
+        return None
+
+
 def apply(ctx) -> dict | None:
     """Fold now (called by agents.refresh right after it recounted). Idempotent. None when switched off."""
     if not enabled(ctx):
@@ -125,21 +133,24 @@ def apply(ctx) -> dict | None:
             for a in json.loads(r["areas"] or "[]"):
                 areas[a] = areas.get(a, 0) + 1
         main = p["all"][m]
-        firm = main["firm_id"] or next((r["firm_id"] for r in rows if r["firm_id"]), None)
+        src = main if main["firm_id"] else next((r for r in rows if r["firm_id"]), None)
+        firm = src["firm_id"] if src is not None else None
         site = main["site"] or next((r["site"] for r in rows if r["site"]), None)
-        db.execute("UPDATE ch_agents SET blocks=?, new_blocks=?, gained=?, areas=?, firm_id=?, site=?, state=? "
-                   "WHERE key=?", (sum(p["base"][x] for x in [m, *vs]),
-                                   sum(int(r["new_blocks"] or 0) for r in rows), sum(int(r["gained"] or 0) for r in rows),
-                                   json.dumps(sorted(areas, key=lambda a: -areas[a])[:3]), firm, site,
-                                   "done" if firm else main["state"], m))
+        db.execute("UPDATE ch_agents SET blocks=?, new_blocks=?, gained=?, areas=?, firm_id=?, site=?, state=?, "
+                   "link_how=? WHERE key=?", (sum(p["base"][x] for x in [m, *vs]),
+                                              sum(int(r["new_blocks"] or 0) for r in rows),
+                                              sum(int(r["gained"] or 0) for r in rows),
+                                              json.dumps(sorted(areas, key=lambda a: -areas[a])[:3]), firm, site,
+                                              "done" if firm else main["state"], _how(src), m))
         for v in vs:
             db.execute("UPDATE ch_agents SET state='merged', merged_into=? WHERE key=?", (m, v))
     for s, k in p["stale_map"].items():
         db.execute("UPDATE ch_agents SET merged_into=? WHERE key=? AND state='stale'", (k, s))
         old = next(r for r in p["stale"] if r["key"] == s)
         if old["firm_id"] or old["site"]:
-            db.execute("UPDATE ch_agents SET firm_id=COALESCE(firm_id, ?), site=COALESCE(NULLIF(site,''), ?) "
-                       "WHERE key=?", (old["firm_id"], old["site"], k))
+            db.execute("UPDATE ch_agents SET link_how=CASE WHEN firm_id IS NULL THEN ? ELSE link_how END, "
+                       "firm_id=COALESCE(firm_id, ?), site=COALESCE(NULLIF(site,''), ?) WHERE key=?",
+                       (_how(old) if old["firm_id"] else None, old["firm_id"], old["site"], k))
     out = {"variants": len(p["variants"]), "agents_up": len(p["gains"]), "stale_linked": len(p["stale_map"])}
     if ctx.db.kv_get("agent_fold_last") != json.dumps(out):
         ctx.db.kv_set("agent_fold_last", json.dumps(out))

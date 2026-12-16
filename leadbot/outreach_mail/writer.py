@@ -86,10 +86,9 @@ SUBCONTRACT_MAX_WORDS = 110                   # Ray's draft is never trimmed (84
 # ---- the Companies House block-count line (Ray, 16 Dec 03:25). A firm with BLOCK_LINE_MIN+ ACTIVE residents' / RTM
 # block companies registered care of it (ch_agents.blocks: counted from ch_bulk, which keeps only CompanyStatus
 # 'Active', one row per company number) gets this sentence straight after the "I'm Ray, Manager at ConstFix Ltd, ..."
-# intro in Ray's big-manager email and his 'pro' first forms. Over BLOCK_LINE_CAP: "more than 50". Only the firm id
-# link counts (the checker / agents job matched the agent to the firm), or - before that link exists - the same strict
-# match (finder/agent_relink.strict_agents: company number, or exact name + the agent's office postcode), never a name
-# guess. Rotation forms only with contact_rules.block_count_line_rotation (OFF). Never names a block or a person,
+# intro in Ray's big-manager email and his 'pro' first forms. Over BLOCK_LINE_CAP: "more than 50". Only STRICT proof
+# counts (finder/agent_relink.line_blocks: a link the strict matcher made, or the matcher proving it when the message
+# is written - company number, or exact name + the agent's office / registered postcode); a name-only link never. Rotation forms only with contact_rules.block_count_line_rotation (OFF). Never names a block or a person,
 # never "already working in ...". Coordinator 16 Dec: the shorter line (no repeated area clause) and a little more room
 # for messages that carry it - forms FORM_MAX_WORDS_WITH_LINE (105; Ray's base messages still checked at 90), emails
 # email.max_body_words_with_line (135; 120 without). Over that, the line is left out - never one of Ray's sentences.
@@ -109,18 +108,15 @@ def email_line_limit(ctx) -> int:
 
 def block_count_line(ctx, firm) -> str | None:
     """The Companies House sentence for this firm, or None (switch off, fewer than 3 block companies, no proof).
-    BLOCKLINE (16 Dec): the firm id link first; with no link yet (a new firm is checked and sent within ~1 minute,
-    the agents job links it later), agent_relink's strict matcher - company number, or exact name + the agent's
-    office postcode; a name alone never states a number."""
+    BLOCKLINE (16 Dec): it states a number to a lead, so only STRICT proof counts (agent_relink.line_blocks): a link
+    the strict matcher made (checker / agents job, ch_agents.link_how), or the matcher proving it now - company
+    number, or exact name + the agent's office / registered postcode. A name-only or unproved link never does."""
     try:
         if not ctx.limits.get("contact_rules", "block_count_line", default=False):
             return None
-        from leadbot.checker.big_managers import ch_blocks
-        n = ch_blocks(ctx.db, firm, by_name=False)
-        if n < BLOCK_LINE_MIN:
-            from leadbot.finder.agent_relink import strict_blocks
-            n = max(n, strict_blocks(ctx.db, firm))
-    except Exception:          # noqa: BLE001 - no ch_agents table / stub firm: no line
+        from leadbot.finder.agent_relink import line_blocks      # lead 16 Dec: STRICT proof only - a link made by
+        n = line_blocks(ctx.db, firm)                            # the strict matcher, or the matcher proving it now;
+    except Exception:          # noqa: BLE001 - no ch_agents table / stub firm: no line   (a name-only link never)
         return None
     if n < BLOCK_LINE_MIN:
         return None
