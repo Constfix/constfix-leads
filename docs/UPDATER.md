@@ -124,7 +124,7 @@ leadbot tools.dircheck --source ukala --calls         # XHR/fetch calls behind a
 logs leadbot --since 2h --tail 800 --grep assist|captcha     # services: leadbot webapp settings caddy; max 48h
 sql: SELECT status, COUNT(*) FROM messages WHERE channel='form' GROUP BY status
 shot 143                                              # that form message's proof picture
-ps | status | df | uptime | free | version
+ps | status | df | uptime | free | version | nproc | stats
 ```
 
 The full form `docker compose exec -T leadbot python -m leadbot.<module> …` is also accepted.

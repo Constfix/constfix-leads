@@ -201,3 +201,103 @@ def test_a_run_does_25_forms_not_10(monkeypatch, ctx):
     monkeypatch.setattr("leadbot.forms.submit_due_forms", lambda c, max_n, worker=0: seen.append(max_n) or {})
     M.job_forms(ctx, worker=0)
     assert seen == [M.FORMS_PER_RUN] == [25]
+
+
+# ---------------------------------------------------------------- 4. 6 workers, safely: the server's own room
+from pathlib import Path  # noqa: E402
+
+import yaml  # noqa: E402
+
+from leadbot.forms import load_guard as LG  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture
+def cg(tmp_path, monkeypatch):
+    """A container's cgroup v2 files: 2 CPUs allowed, 6 GB memory limit."""
+    monkeypatch.setattr(LG, "_samples", LG.deque(maxlen=64))
+    (tmp_path / "cpu.max").write_text("200000 100000\n")
+    (tmp_path / "memory.max").write_text(str(6 << 30) + "\n")
+    (tmp_path / "memory.current").write_text(str(2 << 30) + "\n")
+    (tmp_path / "memory.stat").write_text("anon 1000\ninactive_file 0\n")
+    (tmp_path / "cpu.stat").write_text("usage_usec 0\nuser_usec 0\n")
+    return tmp_path
+
+
+def test_cpu_use_is_judged_against_the_containers_allowance(cg):
+    assert LG.cpu_allowance(cg) == 2.0
+    assert LG.cpu_pct(cg, now=100.0) is None                          # one look: nothing to compare yet
+    (cg / "cpu.stat").write_text("usage_usec 9500000\n")               # 9.5 CPU-seconds in 5 s on 2 CPUs
+    assert LG.cpu_pct(cg, now=105.0) == 95.0
+    (cg / "cpu.stat").write_text("usage_usec 10500000\n")              # then 1 CPU-second in the next 5 s
+    assert LG.cpu_pct(cg, now=110.0) == 10.0
+    (cg / "cpu.stat").write_text("usage_usec 99999999\n")
+    assert LG.cpu_pct(cg, now=500.0) is None                           # the last look is too old to say anything
+
+
+def test_memory_counts_what_is_in_use_not_the_file_cache(cg):
+    (cg / "memory.current").write_text(str(int(5.7 * (1 << 30))))
+    assert LG.memory_pct(cg) == 95.0
+    (cg / "memory.stat").write_text("anon 1\ninactive_file " + str(2 << 30) + "\n")
+    assert LG.memory_pct(cg) == 61.7                                   # 2 GB of it is cache the kernel gives back
+    (cg / "memory.max").write_text("max\n")
+    assert LG.memory_pct(cg) is None                                   # no limit: never 'short'
+
+
+def test_workers_3_and_up_wait_while_the_server_is_short_workers_1_2_never(cg, ctx):
+    t = __import__("time").monotonic()
+    LG.cpu_pct(cg, now=t - 10)
+    (cg / "cpu.stat").write_text("usage_usec 19000000\n")              # 19 CPU-s in 10 s of 2 CPUs: 95%
+    assert LG.hold_reason(ctx, 2, cg).startswith("server CPU 9")
+    assert LG.hold_reason(ctx, 0, cg) is None and LG.hold_reason(ctx, 1, cg) is None
+    (cg / "memory.current").write_text(str(int(5.5 * (1 << 30))))
+    assert LG.hold_reason(ctx, 5, cg) == "server memory 92% used"
+    assert LG.hold_reason(ctx, 2, Path("/nonexistent")) is None       # no cgroup files (tests, other hosts): go
+
+
+def test_wait_for_room_waits_in_steps_then_gives_up_or_goes(monkeypatch, ctx):
+    answers = iter(["server CPU 95% busy", "server CPU 93% busy", None])
+    monkeypatch.setattr(LG, "hold_reason", lambda c, w, root=LG.CG: next(answers))
+    slept = []
+    assert LG.wait_for_room(ctx, 3, slept.append) == (True, 10.0, None) and slept == [5.0, 5.0]
+    monkeypatch.setattr(LG, "hold_reason", lambda c, w, root=LG.CG: "server memory 90% used")
+    slept.clear()
+    go, waited, why = LG.wait_for_room(ctx, 3, slept.append)
+    assert (go, waited, why) == (False, LG.MAX_HOLD_S, "server memory 90% used") and len(slept) == 24
+    assert LG.wait_for_room(ctx, 3, slept.append, stop=lambda: True)[0] is False      # /pause: stop at once
+
+
+def test_a_held_worker_takes_no_firm_and_says_why(wctx, monkeypatch):
+    monkeypatch.setattr(S, "forms_cap_today", lambda c: 500)
+    wctx.limits = _Limits(wctx.limits, workers=6)
+    monkeypatch.setattr(LG, "hold_reason", lambda c, w, root=LG.CG: "server CPU 97% busy" if w >= 2 else None)
+    add_firms(wctx, 3)
+    out = S.submit_due_forms(wctx, 10, worker=4, sleep=lambda s: None)
+    assert out["sent"] == 0 and out["note"] == "holding back: server CPU 97% busy" and wctx.worker_submits == []
+    run = json.loads(wctx.db.one("SELECT data FROM events WHERE type='forms_run'")["data"])
+    assert run["held_secs"] == LG.MAX_HOLD_S and run["pacing_secs"] == 0
+    assert S.submit_due_forms(wctx, 10, worker=1, sleep=lambda s: None)["sent"] == 3        # worker 2 goes on
+
+
+def test_live_config_six_workers_with_room_for_them():
+    lim = yaml.safe_load((ROOT / "config" / "limits.yaml").read_text())
+    assert lim["forms"]["workers"] == 6 and lim["forms"]["min_seconds_between"] == 0
+    assert lim["forms"]["load_guard"] == {"enabled": True, "cpu_pct": 90, "memory_pct": 85}
+    bot = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["leadbot"]
+    assert bot["mem_limit"] == "6g" and float(bot["cpus"]) == 4.0           # ~0.5 GB a browser, 6 + the checker's
+    from leadbot import ops
+    assert ops.CHROME_ALERT >= 9 * (S.MAX_WORKERS + 2)                       # busy browsers at 03:15 are no 'leak'
+
+
+def test_diag_can_show_cpus_and_container_load():
+    import sys
+    sys.path.insert(0, str(ROOT / "deploy" / "updater"))
+    import core
+    cmds = core.parse_request("nproc\nstats\nfree")
+    compose = ["docker", "compose"]
+    assert [c.argv(compose) for c in cmds][:2] == [
+        ["nproc"], ["docker", "stats", "--no-stream", "--format",
+                    "{{.Name}} cpu {{.CPUPerc}} mem {{.MemUsage}} ({{.MemPerc}}) pids {{.PIDs}}"]]
+    with pytest.raises(core.RequestRejected):
+        core.parse_request("stats --all")

@@ -116,9 +116,14 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
                                    # between one worker's forms - each worker goes straight to its next firm, always a
                                    # different website, so no site is asked more often. Was 45 (+0-40% jitter): 61% of
                                    # the lane's time on 15-16 Dec. A number > 0 = that many seconds per worker again.
-  workers: 2                       # forms lanes side by side, one Chromium each (Ray's Settings 'Forms side by side'
+  workers: 6                       # forms lanes side by side, one Chromium each (Ray's Settings 'Forms side by side'
                                    # 1-8 overrides, within a minute). Firms are claimed so none is done twice, never
-                                   # two workers on one website at once, one shared daily cap. 1 = off
+                                   # two workers on one website at once, one shared daily cap. 1 = off. SPEED1 16 Dec:
+                                   # 2 -> 6 (~0.3-0.5 GB each; container 6 GB / 4 CPUs in docker-compose.yml)
+  load_guard:                      # SPEED1: workers 3+ wait before a new firm while the bot's container is short of
+    enabled: true                  # CPU (used >= cpu_pct of its allowance over the last 5-60 s) or memory (in use,
+    cpu_pct: 90                    # without file cache, >= memory_pct of its limit) - so more browsers never slow
+    memory_pct: 85                 # pages down or run out of memory (forms/load_guard.py). Workers 1-2 never wait.
   window:                          # forms only (email keeps send_window). Ray (15 Dec 17:40): "sending forms 24 7"
     days: [0, 1, 2, 3, 4, 5, 6]
     start: "00:00"

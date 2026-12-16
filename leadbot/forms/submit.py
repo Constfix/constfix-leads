@@ -23,6 +23,7 @@ from . import fieldfmt as F
 from . import answers as A
 from . import proof as P
 from . import unblock as U
+from . import load_guard as LG
 from .caps import forms_cap_today
 from .inspect import classify, consents_on, inspect_page, marketing_required_on, pick_form, store_notes, tick_allow
 
@@ -2371,6 +2372,11 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
             if sess is None and not _alive(browser):
                 counts["note"] = "browser is gone"
                 break
+            go, held, hold_why = LG.wait_for_room(ctx, worker, sleep, stop=lambda: bool(_not_now(ctx)))
+            stats["held_secs"] = stats.get("held_secs", 0.0) + held       # workers 3+: server short of CPU/memory
+            if not go:
+                counts["note"] = _not_now(ctx) or f"holding back: {hold_why}"
+                break
             if not take_site(firm, worker):           # another worker is on this website right now: later
                 stats["site_busy"] = stats.get("site_busy", 0) + 1
                 continue
@@ -2410,6 +2416,6 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
             "max_form_secs": round(max(form_secs), 1) if form_secs else 0.0,
             "per_hour": round(real * 3600 / wall, 1) if wall > 0 else 0.0, "browser_launches": launches,
             "worker": worker, "claimed_elsewhere": stats.get("claimed_elsewhere", 0),
-            "site_busy": stats.get("site_busy", 0)}
+            "site_busy": stats.get("site_busy", 0), "held_secs": round(stats.get("held_secs", 0.0), 1)}
     ctx.db.log_event("forms_run", source="forms", data=data)
     return counts

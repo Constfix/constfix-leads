@@ -13,8 +13,10 @@ services:
     volumes:
       - ./data-run:/data                # database, cache, screenshots, backups, secrets.env
       - ./config/limits.yaml:/app/config/limits.yaml:ro   # locked limits: read-only for the bot
-    mem_limit: 3g
-    cpus: 2.0
+    mem_limit: 6g                       # SPEED1 16 Dec: 6 forms browsers side by side (+ the checker's), ~0.3-0.5 GB
+    cpus: 4.0                           # each. Server: 32 GB, 29 GB free, load 0.5 (diag 20261216-spd1-a); 32 GB is
+                                        # Hostinger's 8-vCPU plan ('nproc' diag line shows it). Workers 3+ wait by
+                                        # themselves while this is used up (forms.load_guard in limits.yaml).
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "5"}
