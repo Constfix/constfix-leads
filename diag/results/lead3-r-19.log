@@ -1,0 +1,22 @@
+== diag lead3-r-19 at 2026-12-16T20:15:22Z (server time UTC) ==
+
+$ leadbot finder.legal_relook --measure --n 50
+Legal-page re-look measure (read-only, nothing stored): 50 pool rows (L1 50).
+  proven sites (company number / registered name + postcode): 5 (10%); of which found on a legal / about page: 0
+  sites with only a name proof (NOT taken by this pass): 0
+  still 'names the firm, no proof': 14
+  proven sites whose home page loads a CAPTCHA (card B): 4 - form_widget 2, script 2 (kept only when finder.keep_captcha_sites is on and never a bot wall)
+Proven sites - the checker still checks each one before anything is sent:
+  L1 SRB PROPERTY MANAGEMENT LTD                    https://www.srbpropertymanagement.co.uk/ (company_no; proof on /contact-us)
+  L1 BERESFORDS LETTINGS LIMITED                    https://www.beresfords.co.uk/ (postcode; proof on /contact-us)
+  L1 BARGETS (RESIDENTIAL LETTINGS) LIMITED         https://bargets.co.uk/ (postcode; names the firm)
+  L1 LAWSONS RESIDENTIAL LETTINGS LTD               https://www.lawsonsresidential.co.uk/ (postcode; proof on /contact-us)
+  L1 NEST AND HOPE PROPERTY MANAGEMENT LTD          https://nestandhope.co.uk/ (company_no; names the firm)
+
+$ leadbot finder.legal_relook --report
+Legal-page re-look (LEAD3, R2 round 9 card A): enabled=False, 100 rows a run, 300 a day; tried today 0. Accepts only the company number or the registered name + registered postcode.
+  L1 68310 strong, 2+ years      pool    369  tried      0  added/linked    0
+  L2 68320 strong, 2+ years      pool  1,288  tried      0  added/linked    0
+  L3 68209 strong, 2+ years      pool    915  tried      0  added/linked    0
+  L4 68310 broad, 2+ years       pool    195  tried      0  added/linked    0
+  L5 68320 broad, 2+ years       pool  2,798  tried      0  added/linked    0
