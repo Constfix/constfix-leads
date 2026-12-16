@@ -1,0 +1,39 @@
+== diag 20261216-tpi-b at 2026-12-16T02:37:16Z (server time UTC) ==
+
+$ sql: SELECT status, COUNT(*) n FROM firms WHERE source='directory:tpi' GROUP BY status ORDER BY n DESC
+status	n
+rejected	53
+verified	13
+contacted	5
+dnc	1
+(4 row(s))
+
+$ sql: SELECT substr(query,40,60) q, found, last_run FROM keywords WHERE source='directory:tpi'
+q	found	last_run
+mber-directory/?region=London&q=&services=&page=1	3	2026-12-15 13:53:15
+mber-directory/?region=South+East&q=&services=&page=1	34	2026-12-15 13:53:27
+mber-directory/?region=East+of+England&q=&services=&page=1	35	2026-12-15 14:13:42
+(3 row(s))
+
+$ sql: SELECT COUNT(DISTINCT m.firm_id) n FROM messages m JOIN firms f ON f.id=m.firm_id WHERE f.source='directory:tpi' AND m.status='sent'
+n
+6
+(1 row(s))
+
+$ sql: SELECT f.name, a.blocks, f.status FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.source='directory:tpi' ORDER BY a.blocks DESC LIMIT 10
+name	blocks	status
+Martin & Co	6	rejected
+P&R Management Services (UK) Ltd	4	verified
+Kites Property Services Limited	3	rejected
+Metta Property Management	3	rejected
+DMG Property Management Limited	2	rejected
+Burkinshaw Block Management	2	rejected
+HPS	1	rejected
+Rushbrook & Rathbone Ltd	1	verified
+Accordant Estates Company Limited	1	verified
+(9 row(s))
+
+$ sql: SELECT COUNT(*) n FROM firms WHERE source='forms_used' AND (firm_type LIKE '%block%' OR name LIKE '%block%' OR name LIKE '%estate management%')
+n
+82
+(1 row(s))
