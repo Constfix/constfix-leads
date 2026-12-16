@@ -1,0 +1,3 @@
+sql: SELECT id, domain, status, channel, form_url, json_extract(form_notes,'$.unfillable_required') AS unfill, json_extract(form_notes,'$.blockers') AS blockers, json_extract(form_notes,'$.usable') AS usable, json_extract(form_notes,'$.inspected_at') AS insp FROM firms WHERE id IN (1915, 1723, 2003, 1223, 3383)
+sql: SELECT id, substr(json_extract(form_notes,'$.fields'),1,1400) AS fields FROM firms WHERE id IN (1915, 1723, 2003, 1223)
+sql: SELECT firm_id, substr(ts,1,16) AS at, type, substr(data,1,400) AS data FROM events WHERE firm_id IN (1915, 1723, 2003, 1223, 3383) AND type IN ('form_skipped','form_field_blockers','form_error','form_failed','form_rerouted') AND ts >= '2026-12-15 20:00' ORDER BY id DESC LIMIT 30

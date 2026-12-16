@@ -1,0 +1,4 @@
+# BUG1: website-finding baseline before the wide domain shapes go live (read-only)
+sql: SELECT substr(ts,1,13) hr, COUNT(*) runs, SUM(json_extract(data,'$.companies')) companies, SUM(json_extract(data,'$.looked_up')) looked_up, SUM(json_extract(data,'$.guessed')) guessed, SUM(json_extract(data,'$.brave_fallback')) brave, SUM(json_extract(data,'$.new')) new FROM events WHERE type='ch_run' AND ts >= '2026-12-16 03:38:00' GROUP BY hr ORDER BY hr
+sql: SELECT substr(ts,1,13) hr, COUNT(*) runs, SUM(json_extract(data,'$.looked_up')) looked_up, SUM(json_extract(data,'$.guessed')) guessed, SUM(json_extract(data,'$.new')) new FROM events WHERE type='ch_bulk_run' AND ts >= '2026-12-15 12:00:00' GROUP BY hr ORDER BY hr
+sql: SELECT key, value FROM kv WHERE key IN ('guess_cache_stats','ch_bulk_name_rules','ch_bulk_snapshot','ch_bulk_load') OR key LIKE 'finder_bulk_stats:2026-12-16'
