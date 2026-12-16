@@ -359,6 +359,11 @@ def _check(ctx, firm, ev: dict) -> dict:
     t = _lap(ev, "contacts", t)
     form_url, notes = _form(ctx, firm["id"], site, ev)
     t = _lap(ev, "form", t)
+    from .site import site_no_solicit     # REVIEW1 S1: a notice on the home / contact / about page stops every channel
+    nos = site_no_solicit(site) or db.kv_get(f"{NO_SALES_KV}{firm['id']}")     # N4: sticky once seen
+    if nos:
+        notes = {**({"has_form": False} if not notes else notes), "no_solicitation_site": nos}
+        db.kv_set(f"{NO_SALES_KV}{firm['id']}", nos)
     if is_block and form_url and not blocks.own_host(form_url, site.domains | {domain}):
         ev["form_offsite"] = form_url            # BLOCK1: only the block's own website form, never someone else's
         form_url, notes = None, {**(notes or {}), "has_form": False, "offsite": True}
@@ -437,7 +442,8 @@ def _check(ctx, firm, ev: dict) -> dict:
                                   3), notes),
         "angle": seg_cfg.get("angle"), "fact_text": fact[0], "fact_quote": fact[1], "fact_url": fact[2],
         "fact_fallback": 1 if fact_fb else 0,
-        "form_url": form_url, "form_notes": json.dumps(notes) if form_url else None, "channel": channel,
+        "form_url": form_url, "form_notes": json.dumps(notes) if form_url or notes.get("no_solicitation_site") else None,
+        "channel": channel,
         "phones": json.dumps(sorted(site.phones)) if site.phones else None,
         **({"name": new_name} if new_name else {}),
     }
@@ -1167,8 +1173,8 @@ def usable_form(notes: dict) -> bool:
     couldn't fill. A JS-only embed nobody could inspect yet counts (the forms lane's browser decides at send time)."""
     if not notes or not notes.get("has_form", True):
         return False
-    if notes.get("captcha") or notes.get("no_solicitation") or notes.get("resident_repair_form") or notes.get("careers") \
-            or notes.get("mailto"):
+    if notes.get("captcha") or notes.get("no_solicitation") or notes.get("no_solicitation_site") \
+            or notes.get("resident_repair_form") or notes.get("careers") or notes.get("mailto"):
         return False
     if notes.get("inspected"):
         return bool(notes.get("usable", True))
@@ -1177,15 +1183,48 @@ def usable_form(notes: dict) -> bool:
     return notes.get("form_kind", "general") == "general"
 
 
+NO_SALES_KV = "no_sales:"            # no_sales:<firm id> = the page that said it (sticky: later looks never drop it)
+
+
+def _whole_site_block(n: dict) -> bool:
+    """REVIEW1 N2: a bot block that stands for the whole site (HTTP 403, a bot challenge, a block we can't read) -
+    not robots.txt or a login (401) covering only the contact page: then there is just no form, email is fine."""
+    if not (n.get("browser_blocked") or n.get("blocked")) or n.get("transient"):
+        return False
+    why = f"{n.get('inspect_reason') or ''} {n.get('reason') or ''}".lower()
+    if "robots" in why or re.search(r"\b401\b|login|sign in|password", why):
+        return False
+    return True
+
+
 def stop_note(notes: dict | None) -> str | None:
     """R3 round 4 (16 Dec): what the firm's own site says or does that means it is never contacted, by email or form:
-    a 'no sales approaches' notice, or a site that blocks bots (Ray: 403 / challenge = stop; a busy 429 / 503 that
-    will pass is not this). -> the reason, or None."""
+    a 'no sales approaches' notice - on the form's page or, REVIEW1 S1, anywhere on its home / contact / about pages
+    (no_solicitation_site) - or a site that blocks bots as a whole (Ray: 403 / challenge = stop; a busy 429 / 503
+    that will pass is not this; REVIEW1 N2: robots.txt or a login on the contact page alone is not either).
+    -> the reason, or None."""
     n = notes or {}
-    if n.get("no_solicitation"):
+    if n.get("no_solicitation") or n.get("no_solicitation_site"):
         return "their website says no sales approaches: never contacted"
-    if n.get("browser_blocked") or (n.get("blocked") and not n.get("transient")):
+    if _whole_site_block(n):
         return "their website blocks bots: never contacted"
+    return None
+
+
+def firm_stop(db, firm) -> str | None:
+    """stop_note of the firm's stored notes, or the sticky record of a notice seen at an earlier look (REVIEW1 N4)."""
+    try:
+        notes = json.loads(firm["form_notes"] or "{}")
+    except (ValueError, TypeError):
+        notes = {}
+    why = stop_note(notes)
+    if why:
+        return why
+    try:
+        if db.kv_get(f"{NO_SALES_KV}{firm['id']}"):
+            return "their website says no sales approaches: never contacted"
+    except Exception:                                  # noqa: BLE001
+        pass
     return None
 
 

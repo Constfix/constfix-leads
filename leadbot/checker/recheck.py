@@ -300,12 +300,13 @@ def sweep_no_contact(ctx, apply: bool = True) -> list[dict]:
     approaches' or blocks bots (check.stop_note; live: #687, #870, #2164, #2168, #3424, #3551, #4159 no sales, #694
     blocks bots) -> channel 'none'. Reversible: kv no_contact_swept:<id> keeps the channel it had, event
     channel_changed; undo_no_contact() puts it back. Nothing deleted. Hourly in job recheck (idempotent)."""
-    from .check import stop_note
+    from .check import NO_SALES_KV, firm_stop
     out = []
-    for f in ctx.db.all("SELECT id, name, channel, form_notes FROM firms WHERE status IN ('verified','contacted') "
-                        "AND channel IN ('email','form','assist','ray') AND form_notes IS NOT NULL AND "
-                        "(form_notes LIKE '%no_solicitation%' OR form_notes LIKE '%blocked%')"):
-        why = stop_note(_notes(f))
+    for f in ctx.db.all("SELECT id, name, channel, form_notes FROM firms f WHERE status IN ('verified','contacted') "
+                        "AND channel IN ('email','form','assist','ray') AND ((form_notes IS NOT NULL AND "
+                        "(form_notes LIKE '%no_solicitation%' OR form_notes LIKE '%blocked%')) OR EXISTS (SELECT 1 "
+                        "FROM kv WHERE kv.key=?||f.id))", (NO_SALES_KV,)):
+        why = firm_stop(ctx.db, f)
         if not why:
             continue
         out.append({"id": f["id"], "name": f["name"], "was": f["channel"], "why": why})
