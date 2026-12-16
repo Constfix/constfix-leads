@@ -21,6 +21,8 @@ def cctx(ctx, monkeypatch):
     clock = {"t": 1_000_000.0}
     monkeypatch.setattr(C, "_now_s", lambda: clock["t"])
     ctx.clock = clock
+    live = C._cfg(ctx)                       # FIND1 16 Dec: the feed is OFF live; these tests exercise it switched on
+    monkeypatch.setattr(C, "_cfg", lambda c: {**live, "enabled": True})
     return ctx
 
 
@@ -178,3 +180,43 @@ def test_diagnostics_allowlist():
     for bad in ("leadbot finder.ctlog --apply", "leadbot finder.ctlog run", "leadbot finder.rewatch --db /x"):
         with pytest.raises(core.RequestRejected):
             core.parse_request(bad)
+
+
+# ---------------------------------------------------------------- FIND1 16 Dec: switched off cleanly
+def test_live_config_switches_the_feed_off(ctx, monkeypatch):
+    """crt.sh's robots.txt refuses our user agent, so the feed never read anything: OFF live ('enabled: false'), and
+    neither the 6-hour job nor the supply autopilot makes a request, logs a run or hands anything to the finder."""
+    calls = serve(monkeypatch, (200, "[]", None))
+    assert C.on(ctx) is False
+    assert C.run(ctx) == {"keyword": None, "fetched": False, "why": None} and calls == []
+    assert not ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='ctlog_run'", default=0)
+    from leadbot import supply as S
+    monkeypatch.setattr(C, "run", lambda *a, **k: calls.append("run") or {"added": 5})
+    assert "ctlog_added" not in S.extra_sources(ctx, 2) and "run" not in calls
+    assert not any("certificate logs" in line for line in S.extra_sources_preview(ctx, 2))
+
+
+@pytest.mark.parametrize("cfg, want", [
+    ({"enabled": False}, False), ({"enabled": True}, True),
+    ({"enabled": False, "on": True}, False),          # 'enabled' wins over the older key
+    ({"on": False}, False), ({"on": True}, True),     # the older quoted "on" key still works
+    ({True: False}, False), ({True: True}, True),     # a bare YAML on: key (read as the boolean True) works too
+    ({}, False),                                      # nothing set: off (crt.sh refuses us)
+])
+def test_switch_keys(ctx, monkeypatch, cfg, want):
+    monkeypatch.setattr(C, "_cfg", lambda c: cfg)
+    assert C.on(ctx) is want
+
+
+def test_a_live_v10_copy_is_switched_off_by_the_file(tmp_path):
+    """Live (diag 20261216-fnd1-d, 10:18 UTC): the bot's own tunables copy is v10 with ctlog {"on": true}; the file's
+    higher version replaces it, so the feed really stops."""
+    from types import SimpleNamespace
+    from leadbot.db import DB
+    from leadbot.limits import Tunables
+    db = DB(tmp_path / "t.sqlite3")
+    db.execute("INSERT INTO tunables(key, value, updated_at, reason) VALUES('all', ?, datetime('now'), 'v10')",
+               (json.dumps({"version": 10, "finder": {"ctlog": {"on": True, "add_per_run": 60}}}),))
+    tun = Tunables(db, Path(__file__).resolve().parents[1] / "config" / "tunable.yaml")
+    assert int(tun.get("version")) >= 11
+    assert C.on(SimpleNamespace(tunables=tun)) is False

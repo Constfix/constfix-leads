@@ -82,7 +82,15 @@ def _cfg(ctx) -> dict:
 
 
 def on(ctx) -> bool:
-    return bool(_cfg(ctx).get("on", True))
+    """finder.ctlog.enabled. FIND1 16 Dec: OFF - crt.sh's robots.txt refuses our user agent, so the feed has never
+    read anything (source_error 'robots.txt disallows'); every 6-hour run and supply pull was wasted. 'enabled' wins;
+    the older "on" key is still read, and so is a bare YAML on: key (YAML 1.1 reads it as the boolean True), so
+    'on: false' written either way switches it off. Nothing set -> off."""
+    cfg = _cfg(ctx)
+    for key in ("enabled", "on", True):
+        if key in cfg:
+            return bool(cfg[key])
+    return False
 
 
 def keywords(ctx) -> list[str]:

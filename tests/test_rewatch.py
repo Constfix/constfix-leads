@@ -184,6 +184,7 @@ def test_read_only_report(rctx, monkeypatch):
 # ---------------------------------------------------------------- supply autopilot
 def test_supply_pulls_both_sources_when_short(rctx, monkeypatch):
     calls = []
+    monkeypatch.setattr(C, "on", lambda c: True)            # FIND1 16 Dec: the CT feed is OFF live; here switched on
     monkeypatch.setattr(R, "run", lambda c, limit=None, budget_s=0: calls.append(("rewatch", limit)) or
                         {"looked": 4, "requeued": 1})
     monkeypatch.setattr(C, "run", lambda c, fetch_now=True, add=None: calls.append(("ctlog", fetch_now, add)) or
@@ -206,6 +207,7 @@ def test_supply_errors_never_stop_the_autopilot(rctx, monkeypatch):
         raise RuntimeError("x")
     monkeypatch.setattr(R, "run", boom)
     monkeypatch.setattr(C, "run", boom)
+    monkeypatch.setattr(C, "on", lambda c: True)            # FIND1 16 Dec: the CT feed is OFF live; here switched on
     assert S.extra_sources(rctx, 2) == {"rewatch_error": "RuntimeError", "ctlog_error": "RuntimeError"}
 
 
@@ -220,7 +222,8 @@ def test_supply_fix_calls_extra_sources_only_when_short_of_firms(rctx, monkeypat
     assert seen == [2]                                      # checker behind / on track: nothing added to its queue
 
 
-def test_supply_report_names_both_sources(rctx):
+def test_supply_report_names_both_sources(rctx, monkeypatch):
+    monkeypatch.setattr(C, "on", lambda c: True)            # FIND1 16 Dec: the CT feed is OFF live; here switched on
     lines = S.extra_sources_preview(rctx, 2)
     assert any("set-aside CAPTCHA / no-form firms" in x for x in lines)
     assert any("certificate logs" in x and "read the next keyword early" in x for x in lines)

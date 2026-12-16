@@ -1,3 +1,5 @@
+# v11 (16 Dec, FIND1): finder.ctlog 'enabled: false' - crt.sh's robots.txt refuses our user agent, so the CT feed
+# never fetched anything (every 6-hour run and supply pull wasted).
 # v10 (16 Dec, SUPPLY1): everything added since v9 reaches the live bot. It had kept its v9 copy all day, so the
 # Companies House allowance stayed 2,500 (used up by ~08:00 UTC; 485 search slices never run) instead of 8,000.
 # Carries the brain's one live change (sources.osm 0.6 -> 0.3, 16 Dec 00:02). Every later edit needs a bump too
@@ -12,7 +14,7 @@
 # v5 (15 Dec): agent 3's sources (OSM, finder) + agent 6's research. v4 (agent 6): tuned for Ray's goal "form leads with no CAPTCHA". Evidence: Ray's 8-10 Dec form run
 # (docs/LEAD_STRATEGY.md section 2). Estate-agent portal sites had the most CAPTCHAs (~30% of forms); fire/H&S
 # firms and surveyors almost none; block managers ~23%; insurance/loss ~18%.
-version: 10
+version: 11
 
 segments:
   core:
@@ -121,7 +123,8 @@ finder:
   topup_hours: "00:00-24:00"   # all day (forms run 24/7); top-up runs between regular 20-min runs: free sources only
   guess_workers_topup: 24      # bulk-file website lookups side by side while topping up (16 otherwise; different sites)
   ctlog:                       # agent 10 (#3): new letting / block-management websites from Certificate Transparency
-    "on": true                   # crt.sh, one keyword per 6-hour run, >= 2 min between requests, backs off when busy
+    enabled: false             # FIND1 16 Dec: OFF - crt.sh's robots.txt refuses our user agent (never fetched anything);
+                               # crt.sh, one keyword per 6-hour run, >= 2 min between requests, backs off when busy
     add_per_run: 60            # remembered domains handed to the finder per run (a backfill never floods the checker)
     blocklist: []              # extra words to skip in domain names (on top of the built-in list)
   portal_repair_pages:         # ENH2 16 Dec: verified / contacted leads' own 'Report a repair' / 'Maintenance' page,

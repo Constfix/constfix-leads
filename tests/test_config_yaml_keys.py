@@ -32,4 +32,4 @@ def test_switches_keep_their_values():
     tun = yaml.safe_load((ROOT / "config" / "tunable.yaml").read_text())
     assert isinstance(lim["checker"]["rejudge"]["on"], bool)          # ON since 16 Dec ~03:45 UTC (lead, dry run read)
     assert lim["forms"]["proof_rejudge"]["on"] is False
-    assert tun["finder"]["ctlog"]["on"] is True if "finder" in tun else True
+    assert tun["finder"]["ctlog"]["enabled"] is False     # FIND1 16 Dec: crt.sh refuses us (robots.txt) - OFF

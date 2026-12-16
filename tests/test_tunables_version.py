@@ -18,6 +18,7 @@ TUN = ROOT / "config" / "tunable.yaml"
 # `version` and add the new line here (the failure message prints it) - otherwise the live bot never sees the change.
 FINGERPRINTS = {
     10: "9b65f882c631caa8",
+    11: "6923f41b40275bdf",       # FIND1: finder.ctlog enabled false
 }
 
 
