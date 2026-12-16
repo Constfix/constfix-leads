@@ -1,0 +1,40 @@
+== diag 20261216-live-b at 2026-12-16T08:46:46Z (server time UTC) ==
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 08:46 (UK)
+Today: 110/1000 forms · firms tried 282 · real sends per firm tried 0.39
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 91.1/h (2 workers) · actual 4.7/h (last 3 h) · 15.22 h of window left
+Checker: 0 waiting (limit 6480) · 84 checked/h · +10.7 form-ready/h · form-ready rate 16.0%
+Finder last 3 h: companies_house 58, ch_bulk 44, rsh 6
+Accepted by the sites today: 110 of 110 real sends · accept rate 100% (today)
+Forecast: 173/1000 (capacity 1387, from supply 64), ~173 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days); hand 0 new websites (certificate logs) to the finder; read the next keyword early
+In force: discovery boost level 2 until 09:15 · bulk widened yes
+Last run 08:35: short of firms - did: finder sped up, more bulk-file groups
+
+$ sql: SELECT channel, status, COUNT(*) n FROM firms WHERE status IN ('verified','ready','queued') GROUP BY channel, status ORDER BY n DESC
+channel	status	n
+email	verified	753
+none	verified	215
+form	verified	200
+(3 row(s))
+
+$ sql: SELECT substr(ts,1,16) t, substr(data,1,220) d FROM events WHERE type IN ('forms_run','supply') ORDER BY ts DESC LIMIT 8
+t	d
+2026-12-16 08:35	{"verdict": "short of firms", "level": 2, "expected": 176, "cap": 1000, "new": 0, "rotation": 0, "inflow": 11.0, "in_check": 0, "done": {"discovery_boost": 2, "bulk_widened": true}}
+2026-12-16 08:32	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_b
+2026-12-16 08:32	{"sent": 0, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 0, "forms_found": 0, "blocked_by": {}, "skipped_b
+2026-12-16 08:31	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_b
+2026-12-16 08:31	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_b
+2026-12-16 08:21	{"sent": 0, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 1, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_b
+2026-12-16 08:20	{"verdict": "short of firms", "level": 2, "expected": 180, "cap": 500, "new": 0, "rotation": 0, "inflow": 12.3, "in_check": 0, "done": {"discovery_boost": 2, "bulk_widened": true, "retryable_requeued": 1, "loosened_reche
+2026-12-16 08:02	{"verdict": "short of firms", "level": 2, "expected": 196, "cap": 500, "new": 0, "rotation": 0, "inflow": 14.7, "in_check": 0, "done": {"discovery_boost": 2, "bulk_widened": true, "retryable_requeued": 2, "loosened_reche
+(8 row(s))
+
+$ sql: SELECT key, value FROM overrides
+(error: OperationalError: no such table: overrides)
+
+$ sql: SELECT key, substr(value,1,200) FROM kv WHERE key LIKE 'ch_budget%' OR key LIKE 'ch:%day%' OR key LIKE 'budget:%' ORDER BY key DESC LIMIT 10
+key	substr(value,1,200)
+(0 row(s))
