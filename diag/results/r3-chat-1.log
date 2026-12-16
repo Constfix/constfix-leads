@@ -1,0 +1,144 @@
+== diag r3-chat-1 at 2026-12-16T16:12:12Z (server time UTC) ==
+
+$ sql: SELECT status, channel, COUNT(*) AS n, SUM(form_url IS NOT NULL) AS with_form_url FROM firms WHERE status IN ('verified','contacted','replied') GROUP BY status, channel ORDER BY status, channel
+status	channel	n	with_form_url
+contacted	email	61	46
+contacted	form	478	478
+contacted	none	11	11
+replied	email	1	1
+replied	form	4	4
+verified	email	915	667
+verified	form	133	114
+verified	none	231	228
+(8 row(s))
+
+$ sql: SELECT channel, COUNT(*) AS n, SUM(json_valid(form_notes) AND json_type(form_notes,'$.signals') IS NOT NULL) AS with_signals, SUM(json_valid(form_notes) AND json_array_length(form_notes,'$.signals.plugins') > 0) AS with_plugins FROM firms WHERE status IN ('verified','contacted','replied') GROUP BY channel
+channel	n	with_signals	with_plugins
+email	977	645	222
+form	615	365	131
+none	242	144	42
+(3 row(s))
+
+$ sql: SELECT channel, SUM(form_notes LIKE '%tawk%') AS tawk, SUM(form_notes LIKE '%tidio%') AS tidio, SUM(form_notes LIKE '%livechat%' OR form_notes LIKE '%live-chat%') AS livechat, SUM(form_notes LIKE '%intercom%') AS intercom, SUM(form_notes LIKE '%drift%') AS drift, SUM(form_notes LIKE '%zendesk%' OR form_notes LIKE '%zopim%') AS zendesk, SUM(form_notes LIKE '%crisp%') AS crisp, SUM(form_notes LIKE '%leadin%') AS hubspot_wp, SUM(form_notes LIKE '%jivo%') AS jivo, SUM(form_notes LIKE '%olark%') AS olark, SUM(form_notes LIKE '%freshchat%') AS freshchat, SUM(form_notes LIKE '%smartsupp%') AS smartsupp, SUM(form_notes LIKE '%whatsapp%' OR form_notes LIKE '%joinchat%') AS whatsapp, SUM(form_notes LIKE '%messenger%') AS messenger, SUM(form_notes LIKE '%chat%') AS any_chat FROM firms WHERE status IN ('verified','contacted','replied') GROUP BY channel
+channel	tawk	tidio	livechat	intercom	drift	zendesk	crisp	hubspot_wp	jivo	olark	freshchat	smartsupp	whatsapp	messenger	any_chat
+email	0	0	2	0	0	0	0	0	0	0	0	0	9	0	15
+form	0	0	0	0	0	0	0	1	0	0	0	0	14	0	8
+none	0	0	0	0	0	0	0	0	0	0	0	0	1	0	2
+(3 row(s))
+
+$ sql: SELECT j.value AS slug, COUNT(*) AS firms FROM firms f, json_each(f.form_notes, '$.signals.plugins') j WHERE json_valid(f.form_notes) AND f.status IN ('verified','contacted','replied','rejected') AND (j.value LIKE '%chat%' OR j.value LIKE '%tawk%' OR j.value LIKE '%tidio%' OR j.value LIKE '%intercom%' OR j.value LIKE '%drift%' OR j.value LIKE '%zendesk%' OR j.value LIKE '%crisp%' OR j.value LIKE '%leadin%' OR j.value LIKE '%jivo%' OR j.value LIKE '%olark%' OR j.value LIKE '%smartsupp%' OR j.value LIKE '%whatsapp%' OR j.value LIKE '%messenger%' OR j.value LIKE '%hubspot%' OR j.value LIKE '%freshchat%' OR j.value LIKE '%salesiq%' OR j.value LIKE '%chaty%') GROUP BY slug ORDER BY firms DESC LIMIT 60
+slug	firms
+wp-whatsapp-chat	6
+click-to-chat-for-whatsapp	5
+chaty	4
+wp-whatsapp	3
+creame-whatsapp-me	2
+chaty-pro	2
+wp-whatsapp-chat-pro	1
+wp-live-chat-software-for-wordpress	1
+whatsapp-for-wordpress	1
+leadin	1
+chatway-live-chat	1
+(11 row(s))
+
+$ sql: SELECT COUNT(*) AS firms_with_plugins, SUM(1) FROM firms f WHERE json_valid(f.form_notes) AND json_array_length(f.form_notes,'$.signals.plugins') > 0 AND f.status IN ('verified','contacted','replied','rejected')
+firms_with_plugins	SUM(1)
+412	412
+(1 row(s))
+
+$ sql: SELECT j.value AS slug, COUNT(*) AS firms FROM firms f, json_each(f.form_notes, '$.signals.plugins') j WHERE json_valid(f.form_notes) AND f.status IN ('verified','contacted','replied') GROUP BY slug ORDER BY firms DESC LIMIT 45
+slug	firms
+contact-form-7	121
+elementor	118
+elementor-pro	76
+gravityforms	67
+propertyhive	58
+revslider	51
+cookie-law-info	37
+google-site-kit	32
+js_composer	27
+fluentform	24
+wp-rocket	23
+complianz-gdpr	22
+header-footer-elementor	21
+essential-addons-for-elementor-lite	17
+wpforms-lite	16
+go-x-post-editor	15
+go-x-blocks	15
+elementskit-lite	14
+cf7-conditional-fields	13
+salient-core	12
+js_composer_salient	12
+google-analytics-for-wordpress	12
+forminator	12
+formidable	12
+woocommerce	11
+qt-core	11
+gravityformsrecaptcha	11
+cookie-notice	11
+breeze	11
+akismet	11
+oxygen	10
+gdpr-cookie-compliance	10
+cleantalk-spam-protect	10
+art-division-cookie-consent	9
+ninja-forms	8
+gravity-forms-zero-spam	8
+fusion-builder	8
+jeg-elementor-kit	7
+instagram-feed	7
+formidable-pro	7
+wp-pagenavi	6
+ultimate-elementor	6
+sticky-header-effects-for-elementor	6
+salient-portfolio	6
+pro-elements	6
+(45 row(s))
+
+$ sql: SELECT reject_reason, COUNT(*) AS n FROM firms WHERE status = 'rejected' AND reject_reason LIKE 'no usable form without CAPTCHA, no email%' GROUP BY reject_reason ORDER BY n DESC LIMIT 20
+reject_reason	n
+no usable form without CAPTCHA, no email	86
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)	26
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, recaptcha)	10
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha)	9
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser)	6
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, turnstile)	5
+no usable form without CAPTCHA, no email (site says no sales approaches)	2
+no usable form without CAPTCHA, no email (only a valuation form)	2
+no usable form without CAPTCHA, no email (only a repair form)	2
+no usable form without CAPTCHA, no email (form has a CAPTCHA: recaptcha)	2
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, question)	2
+no usable form without CAPTCHA, no email (only a booking form)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: human check)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: captcha, recaptcha)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, question)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, human check, turnstile)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, human check, recaptcha)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, turnstile)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, human check)	1
+(19 row(s))
+
+$ sql: SELECT segment, COUNT(*) AS n FROM firms WHERE status = 'rejected' AND reject_reason LIKE 'no usable form without CAPTCHA, no email%' GROUP BY segment ORDER BY n DESC
+segment	n
+core	110
+None	24
+finders	16
+operators	6
+event_driven	3
+sellers	1
+(6 row(s))
+
+$ sql: SELECT type, COUNT(*) AS n FROM events WHERE data LIKE '%tawk%' OR data LIKE '%tidio%' OR data LIKE '%livechat%' OR data LIKE '%zopim%' OR data LIKE '%intercom%' OR data LIKE '%crisp.chat%' OR data LIKE '%jivo%' GROUP BY type ORDER BY n DESC LIMIT 20
+type	n
+(0 row(s))
+
+$ sql: SELECT COUNT(*) AS forms_sent_7d, SUM(strftime('%H', sent_at) BETWEEN '08' AND '17' AND strftime('%w', sent_at) BETWEEN '1' AND '5') AS weekday_8_18_utc FROM messages WHERE channel = 'form' AND status = 'sent' AND sent_at > datetime('now','-7 days')
+forms_sent_7d	weekday_8_18_utc
+510	175
+(1 row(s))
+
+$ sql: SELECT channel, status, COUNT(*) AS n FROM firms WHERE status IN ('verified','contacted','replied') AND channel IN ('email','none') AND id NOT IN (SELECT firm_id FROM messages WHERE status = 'sent' AND sent_at > datetime('now','-14 days')) GROUP BY channel, status
+channel	status	n
+email	verified	915
+none	verified	231
+(2 row(s))
