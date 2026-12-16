@@ -894,11 +894,15 @@ def _store(db, firm_id, email, url, kind, own, first_name=None, role=None) -> No
 
 
 def _contacts(ctx, firm_id: int, site, domain: str, own_only: bool = False) -> list:
-    """own_only (BLOCK1, self-managed block companies): addresses on its own website domain only - a free-mail address
-    there is a director's personal mailbox (an individual, PECR) and is not even stored."""
+    """own_only (BLOCK1, self-managed block companies): generic company addresses on its own website domain only - a
+    free-mail address or a named person's address there is a director's / resident's personal mailbox (an individual,
+    PECR) and is not even stored."""
     db = ctx.db
     found = {e: u for e, u in site.emails.items() if rules.email_class(e, site.domains)}
     own = {e: u for e, u in found.items() if rules.email_class(e, site.domains) == "own"}
+    if own_only:
+        from . import blocks
+        own = {e: u for e, u in own.items() if blocks.role_address(e, site.domains | {domain})}
     for e, u in (own if own_only else (own or found)).items():   # firm-domain addresses preferred; free-mail only if none
         if not db.is_suppressed("email", e) and not rules.suppressed_domain(db, e.split("@")[1]):
             _store(db, firm_id, e, u, "own_site", True, rules.first_name_for(e, site.text))

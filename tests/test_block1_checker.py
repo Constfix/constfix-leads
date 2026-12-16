@@ -168,3 +168,30 @@ def test_agent_name_reading():
     assert j("Flats", portals={"fixflo": "https://x.fixflo.com"}).agent_run
     assert blocks.own_host("https://www.archercourt.co.uk/contact", {"archercourt.co.uk"})
     assert not blocks.own_host("https://archercourt.co.uk.evil.com/x", {"archercourt.co.uk"})
+
+
+NAMED = "john.smith@archercourt.co.uk"
+
+
+def test_a_named_persons_address_on_the_blocks_own_domain_is_never_stored_or_sent(block):
+    """Ray's rule (PECR): block directors are residents - never their personal contact details, not even on the
+    block's own domain. Only generic company addresses (directors@, info@, secretary@, <its name>@)."""
+    ctx, web = block
+    web["sites"]["archercourt.co.uk"] = block_site(
+        "<p>Archer Court is a block of 40 flats in Hampstead.</p>",
+        f"<p>Chair: John Smith {NAMED}, flat 12: flat12@archercourt.co.uk, secretary@archercourt.co.uk</p>")
+    fid = add_block(ctx)
+    assert check_firm(ctx, fid) == "verified"
+    stored = {c["email"] for c in ctx.db.all("SELECT email FROM contacts WHERE firm_id=?", (fid,))}
+    assert stored == {OWN, "secretary@archercourt.co.uk"}                  # old code stored john.smith@ and flat12@
+    ctx.db.execute("INSERT INTO contacts(firm_id, email, is_generic, source_url, source_kind, published_on_own_site, "
+                   "mx_ok, verify_status) VALUES (?,?,0,'https://archercourt.co.uk/contact-us','own_site',1,1,'good')",
+                   (fid, NAMED))
+    c = ctx.db.one("SELECT * FROM contacts WHERE email=?", (NAMED,))
+    assert not base_sendable(ctx, c) and not blocks.contact_ok(ctx, c)     # old code: sendable (own domain)
+    for ok in ("info@archercourt.co.uk", "company.secretary@archercourt.co.uk", "archercourt@archercourt.co.uk",
+               "the-directors@archercourt.co.uk", "rtm@archercourt.co.uk"):
+        assert blocks.contact_ok(ctx, {"firm_id": fid, "email": ok}), ok
+    for bad in ("john@archercourt.co.uk", "jsmith@archercourt.co.uk", "flat12@archercourt.co.uk",
+                "mary.jones.chair@archercourt.co.uk"):
+        assert not blocks.contact_ok(ctx, {"firm_id": fid, "email": bad}), bad

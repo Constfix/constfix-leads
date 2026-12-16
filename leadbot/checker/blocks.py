@@ -15,8 +15,10 @@ itself; its directors then order the repairs. Judged on the block's own site, af
   secretary) and the 'repair contractor that competes with us' drop don't apply; public bodies / attractions,
   umbrella bodies, area, PECR, still-alive, do-not-contact and the form rules all still do.
 - contact only through the block's own website: a form on its own domain (never a residents' / repair portal - the
-  form rules already refuse those), an address on its own website domain (never a free-mail address: directors'
-  personal mailboxes are individuals, PECR). Free-mail addresses are not even stored for these firms.
+  form rules already refuse those), a generic company address on its own website domain (info@, enquiries@,
+  directors@, secretary@, board@, <its name>@ ...). Never a free-mail address and never a named person's address on
+  its domain (john.smith@, jsmith@, flat12@): a block company's directors are residents, and their personal mailboxes
+  are individuals' (PECR). Those addresses are not even stored for these firms.
 """
 from __future__ import annotations
 
@@ -123,8 +125,33 @@ def own_host(url: str | None, domains) -> bool:
                               for d in {(x or "").lower().removeprefix("www.") for x in domains} if d)
 
 
+# words a block company's shared / office-holder mailboxes are made of (plus the checker's generic words and digits)
+ROLE_LOCAL = {"secretary", "companysecretary", "cosec", "chair", "chairman", "chairperson", "chairwoman", "board",
+              "theboard", "directors", "thedirectors", "director", "residents", "resident", "committee", "rtm", "rmc",
+              "freeholder", "freeholders", "freehold", "leaseholders", "leaseholder", "owners", "members", "company",
+              "association", "ra", "residentsassociation", "management", "managementcompany", "estate", "building",
+              "block", "the", "and", "of", "ltd", "limited", "court", "house", "mansions", "lodge", "tower", "towers"}
+
+
+def role_address(email: str | None, domains=()) -> bool:
+    """A generic company address (no person in it): every part of the name before @ is a generic / office-holder
+    word or a number (info@, directors@, company.secretary@, rtm@), or the block's own name as its domain spells it
+    (archercourt@archercourt.co.uk). A first name, a surname or a flat number is a person: False."""
+    import re as _re
+    from .rules import GENERIC_LOCAL
+    local, _, dom = str(email or "").lower().partition("@")
+    if not local or not dom:
+        return False
+    stems = {d.lower().removeprefix("www.").split(".")[0] for d in (set(domains or ()) | {dom}) if d}
+    if local in stems or local.replace("-", "").replace(".", "").replace("_", "") in stems:
+        return True
+    toks = [t for t in _re.split(r"[._+-]", local) if t]
+    return bool(toks) and all(t in GENERIC_LOCAL or t in ROLE_LOCAL or t.isdigit() or t in stems for t in toks)
+
+
 def contact_ok(ctx, c) -> bool:
-    """For a block firm: an address on the firm's own website domain only, never a free-mail one. Other firms: True."""
+    """For a block firm: a generic company address on the firm's own website domain only - never a free-mail one,
+    never a named person's (role_address). Other firms: True."""
     try:
         fid = c["firm_id"]
     except (KeyError, IndexError, TypeError):
@@ -141,4 +168,4 @@ def contact_ok(ctx, c) -> bool:
     fdom = (f["domain"] or "").lower().removeprefix("www.")
     if not dom or dom in FREEMAIL or not fdom:
         return False
-    return dom == fdom or dom.endswith("." + fdom)
+    return (dom == fdom or dom.endswith("." + fdom)) and role_address(email, {fdom})
