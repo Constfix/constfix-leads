@@ -259,6 +259,8 @@ class Store:
         if key and self._names is not None:
             self._names.add(key)
         data = {"keyword": keyword, "name_placeholder": name_placeholder}
+        if isinstance(given, dict) and given.get("proof"):
+            data["proof"] = given["proof"]      # LEAD3: how the site was tied to the firm (F1 spot-check selects 'slug')
         if hints:
             data["site_hints"] = hints          # e.g. {"wordpress": true, "cf7": true}: likely a plain enquiry form
         self.db.log_event("found", fid, source, data)

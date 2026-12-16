@@ -573,7 +573,17 @@ FIXFLAGS = {
 }
 
 
-def slug_on() -> bool:
+def slug_on(ctx=None) -> bool:
+    """F1's switch. Default guess.FIXFLAGS 'slug_proof' (OFF: R1 round 8's gate - 20 live matches spot-checked, <= 1
+    wrong - has not run yet). Once the gate passes, tunables finder.slug_proof: true turns it on without a code change
+    (and false turns it off again); absent = the default."""
+    if ctx is not None:
+        try:
+            v = (ctx.tunables.get("finder", default={}) or {}).get("slug_proof")
+        except Exception:              # noqa: BLE001
+            v = None
+        if v is not None:
+            return bool(v)
     return bool(FIXFLAGS.get("slug_proof", False))
 
 
@@ -1040,7 +1050,7 @@ class _Lookups:
             self.extra = {"max_fetches": WIDE_FETCHES, "deadline_s": WIDE_DEADLINE_S}
         self.candidates_for = candidates_for
         self.officers = OfficerBudget(ctx)
-        self.slug = SlugCheck(ctx) if slug_on() else None          # LEAD3 F1 (fixflags 'slug_proof')
+        self.slug = SlugCheck(ctx) if slug_on(ctx) else None       # LEAD3 F1 (fixflags 'slug_proof')
         try:
             self.cache = LookupCache.load(ctx.db, [])
         except Exception:                                # noqa: BLE001 - the cache only saves time

@@ -126,7 +126,7 @@ def test_reguess_of_looked_up_rows_runs_only_with_the_switch(ctx, monkeypatch):
     ctx.db.kv_set("ch_bulk_job_at", "9999-12-31")
     ctx.db.kv_set("agent_relink_at", "9999")
     ch_bulk.discover(ctx, Store(ctx), 10)
-    assert web.dns == [] and not ctx.db.kv_get(ch_bulk.SLUG_CURSOR)                  # switch off: nothing
+    assert web.dns == [] and not ctx.db.one("SELECT 1 FROM sqlite_master WHERE name='slug_tries'")   # switch off
     G.FIXFLAGS["slug_proof"] = True
     try:
         ctx.settings.companies_house_key = "k"
@@ -136,5 +136,5 @@ def test_reguess_of_looked_up_rows_runs_only_with_the_switch(ctx, monkeypatch):
     f = ctx.db.one("SELECT * FROM firms WHERE domain='bubbleproperties.com'")
     assert f and f["id"] in ids and f["company_no"] == "07777777"
     assert "vineltd.co.uk" not in web.dns and not any(h.startswith("jsmith") for h in web.dns)   # no full-name form
-    assert ctx.db.kv_get(ch_bulk.SLUG_CURSOR) == "09999999"
+    assert [r["ref"] for r in ctx.db.all("SELECT ref FROM slug_tries")] == ["07777777"]   # no sector word: never picked
     assert ctx.db.scalar("SELECT site FROM ch_bulk WHERE company_no='07777777'") == "https://bubbleproperties.com/"
