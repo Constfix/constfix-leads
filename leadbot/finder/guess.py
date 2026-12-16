@@ -329,6 +329,92 @@ def r6_hold(pf: str | None, domain: str | None, name: str) -> list[str]:
     return r6_words(domain, name)
 
 
+# LEAD3 16 Dec (research R1 round 3, card F1): the biggest loss of the website finder is at the PROOF step - 'names
+# the firm, no proof' was 26% of a 70-company live sample (LINDSAY LETTINGS LTD -> lindsaylettings.co.uk, PURITY
+# PROPERTY MANAGEMENT LTD -> puritypropertymanagement.com, EP LIVING LTD -> ep-living.co.uk ...). A strict second
+# proof, 'full-name domain' (proof 'slug'), when ALL hold: (a) the domain's main label IS the firm's full name (Ltd
+# dropped, '&' / 'and' and hyphens folded; or its part before ' - ' / brackets) and that name has a sector word -
+# never a bare surname, initials or 'ltd' / 'uk' padding (goodall.co.uk, kksltd.co.uk, vineltd.co.uk stay out);
+# (b) the home or contact page names the firm in full; (c) a postcode in our areas or a London 020 landline on them;
+# (d) Companies House shows exactly one active company of that name (the caller's check, one search); (e) no other
+# company number and no other legal name in the site's legal lines. Switch: guess.FIXFLAGS 'slug_proof' (OFF until
+# the read-only measure - finder.guess_sample's 'slug' pass - and a 20-site spot-check show no wrong match).
+SECTOR_WORDS = {"lettings", "letting", "lets", "properties", "property", "estates", "estate", "management",
+                "living", "homes", "residential", "block", "blocks", "realty", "rentals", "housing", "apartments"}
+_PC = re.compile(r"\b([A-Z]{1,2})\d[A-Z\d]?\s*\d[A-Z]{2}\b")
+_LANDLINE = re.compile(r"(?:\+44\s?\(?0?\)?\s?|\b0)20[\s-]?\d{4}[\s-]?\d{4}\b")
+_CO_NO = re.compile(r"(?i)(?:company|registration|registered|reg\.?)\s*(?:no\.?|number|num\.?)?\s*[:.]?\s*"
+                    r"((?:SC|OC|NI)?\d{6,8})\b")
+_LEGAL_LINE = re.compile(r"(?i)(?:©|&copy;|copyright|registered in (?:england|the uk)|registered office|"
+                         r"trading (?:name|as) of)")
+_LEGAL_NAME = re.compile(r"([A-Z][A-Za-z0-9&'.\-]*(?:\s+[A-Z&][A-Za-z0-9&'.\-]*){0,6})\s+(?:Ltd|LTD|Limited|LIMITED|LLP)\b")
+NOT_A_RIVAL = re.compile(r"(?i)wix|wordpress|squarespace|godaddy|rightmove|zoopla|onthemarket|propertymark|"
+                         r"ombudsman|redress|deposit|mydeposits|safeagent|nrla|arla|naea|google|facebook|design|"
+                         r"digital|media|web|studio|agency|marketing|seo|hosting")
+
+
+def slug_forms(name: str) -> list[tuple[str, list[str]]]:
+    """(folded label, its words) the firm's own domain could be: the full name, and its part before ' - ' / '('."""
+    out = []
+    raw = LEGAL.sub(" ", name or "")
+    for part in dict.fromkeys([raw, re.split(r"\s[-\u2013]\s|\(", raw)[0]]):
+        toks = [t for t in name_tokens(part) if t]
+        if len(toks) >= 2 and SECTOR_WORDS & set(toks):
+            for words in (toks, [t for t in toks if t != "and"]):
+                out.append(("".join(words), words))
+    return out
+
+
+def slug_match(domain: str | None, name: str) -> list[str] | None:
+    """(a): the words of the firm's name the domain spells, or None."""
+    from .store import main_label
+    if not domain:
+        return None
+    label = main_label(domain.lower().removeprefix("www.")).replace("-", "")
+    return next((words for folded, words in slug_forms(name) if label == folded), None)
+
+
+def slug_candidates(name: str) -> list[str]:
+    """Only the firm's full-name domains (the re-guess of rows the finder already looked up)."""
+    out: list[str] = []
+    for folded, words in slug_forms(name):
+        for d in (folded + ".co.uk", folded + ".com", "-".join(words) + ".co.uk", folded + ".london",
+                  folded + ".uk", "-".join(words) + ".com"):
+            if d not in out:
+                out.append(d)
+    return out
+
+
+def slug_proof(texts, name: str, company_no: str | None, domain: str | None) -> str | None:
+    """(a), (b), (c) and (e) on the pages read (home + contact); None when they all hold, else why not."""
+    words = slug_match(domain, name)
+    if not words:
+        return "the domain is not the firm's full name with a sector word"
+    flat = [" " + " ".join(re.sub(r"[^a-z0-9 ]", " ", (_text(t) or "").lower().replace("&", " and ")).split()) + " "
+            for t in texts if t]
+    want = " " + " ".join(w for w in words) + " "
+    want2 = " " + " ".join(w for w in words if w != "and") + " "
+    if not any(want in f or want2 in f for f in flat):
+        return "no page names the firm in full"
+    plain = [_text(t) or "" for t in texts if t]
+    if not any(m.group(1) in OUR_AREAS for t in plain for m in _PC.finditer(t.upper())) and \
+            not any(_LANDLINE.search(t) for t in plain):
+        return "no postcode of ours / London landline on the site"
+    mine = (company_no or "").strip().upper().lstrip("0")
+    for t in plain:
+        for m in _CO_NO.finditer(t):
+            if m.group(1).upper().lstrip("0") != mine:
+                return f"another company number on the site ({m.group(1)})"
+        for lm in _LEGAL_LINE.finditer(t):
+            window = t[lm.start(): lm.start() + 180]
+            for nm in _LEGAL_NAME.finditer(window):
+                other = [x for x in name_tokens(nm.group(1)) if x not in ("and", "the")]
+                if other and other != [w for w in words if w != "and"] and not NOT_A_RIVAL.search(nm.group(1)) \
+                        and not set(other) <= set(words) | GENERIC:
+                    return f"another legal name on the site ({nm.group(0)[:60]})"
+    return None
+
+
 def needs_proof(name: str) -> bool:
     """A short or plain name (MILLIGAN LIMITED, MANRIN LIMITED, J SMITH LTD) is shared by many firms, so a site
     showing it proves nothing: then only the company number or the registered postcode on the site counts."""
@@ -437,6 +523,58 @@ class OfficerBudget:
                 self.ctx.db.kv_set(k, str(int(self.ctx.db.kv_get(k, "0") or 0) + self.used))
             except Exception:              # noqa: BLE001
                 pass
+
+
+SLUG_CH_PER_RUN = 60
+
+
+def norm_co_name(name: str | None) -> str:
+    return " ".join(t for t in name_tokens(LEGAL.sub(" ", name or "")) if t not in ("the",))
+
+
+class SlugCheck:
+    """F1 (d): Companies House shows exactly ONE active company with the firm's normalised name, and (when known) it
+    is the firm's own number. One name search per full-name-domain candidate, at most SLUG_CH_PER_RUN a run
+    (thread-safe; the workers never touch the database)."""
+
+    def __init__(self, ctx, search=None):
+        self.ctx, self.lock = ctx, threading.Lock()
+        self.search = search
+        try:
+            ok = bool(ctx.settings.companies_house_key) or search is not None
+        except Exception:                  # noqa: BLE001
+            ok = search is not None
+        self.room = SLUG_CH_PER_RUN if ok else 0
+
+    def __call__(self, name: str, company_no: str | None) -> bool:
+        with self.lock:
+            if self.room <= 0:
+                return False
+            self.room -= 1
+        try:
+            if self.search is not None:
+                recs = self.search(name)
+            else:
+                from ..checker import apis
+                recs = apis.ch_search(self.ctx, name)
+        except Exception:                  # noqa: BLE001 - no answer = no proof
+            return False
+        want = norm_co_name(name)
+        same = [r for r in recs or [] if norm_co_name(r.get("name")) == want and r.get("status") == "active"]
+        if len(same) != 1:
+            return False
+        return not company_no or (same[0].get("number") or "").lstrip("0") == company_no.strip().lstrip("0")
+
+
+# The website finder's own fixflags (checker.fixflags are the checker's all-on false-reject fixes).
+FIXFLAGS = {
+    "slug_proof": False,    # LEAD3 16 Dec (R1 round 3 F1): the strict 'full-name domain' proof. OFF until
+                            # 'leadbot finder.guess_sample' (its 'slug' pass) + a 20-site spot-check show no wrong site
+}
+
+
+def slug_on() -> bool:
+    return bool(FIXFLAGS.get("slug_proof", False))
 
 
 def wide_on(ctx) -> bool:
@@ -758,7 +896,7 @@ def _mentions_name(html: str, name: str, domain: str = "") -> bool:
 def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = None, postcode: str | None = None,
           deadline_s: float = DEADLINE_S, alt_names: tuple[str, ...] | list[str] = (),
           cache: LookupCache | None = None, candidates_for=None, trace: list | None = None,
-          max_fetches: int = MAX_FETCHES, officer_postcodes=None) -> Guess:
+          max_fetches: int = MAX_FETCHES, officer_postcodes=None, slug=None) -> Guess:
     """alt_names: previous company names. Their domains are tried after the current name's (a renamed firm often
     keeps its old domain). A page only counts for an old name with hard proof (company number, or registered
     postcode + a word of that name): someone else may use the old name now.
@@ -856,11 +994,14 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
                 note({"step": "fetch", "dom": d, "result": "officer postcode on the home page"})
                 return Guess(final, tried, time.monotonic() - t0, "officer's postcode", site_hints(page.text), pf)
             base = final.rstrip("/")
+            subs: list[str] = []
             for path in PROOF_PATHS:
                 if left() < 1.5:
                     break
                 sub = _get(client, base + path, min(FETCH_TIMEOUT_S, max(0.5, left() - 0.5)))
                 sub_ok = sub is not None and sub.status_code == 200
+                if sub_ok:
+                    subs.append(sub.text)
                 pf = next((x for n in (name, *alts) if (x := proof_of(sub.text, n, company_no, postcode, domain=d,
                                                                        strict=True))), None) if sub_ok else None
                 if not pf and sub_ok:
@@ -870,6 +1011,14 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
                     break
                 if pf:
                     return Guess(final, tried, time.monotonic() - t0, f"proof on {path}", site_hints(page.text), pf)
+            # LEAD3 F1: the strict 'full-name domain' proof (slug: Companies House 'exactly one company' check)
+            if slug is not None and not from_alt and slug_match(final_dom, name):
+                why = slug_proof([page.text, *subs], name, company_no, final_dom)
+                if why is None and slug(name, company_no):
+                    note({"step": "fetch", "dom": d, "result": "full-name domain (slug)"})
+                    return Guess(final, tried, time.monotonic() - t0, "full-name domain", site_hints(page.text),
+                                 "slug")
+                note({"step": "fetch", "dom": d, "result": f"slug: {why or 'Companies House: not exactly one'}"})
     return Guess(None, tried, time.monotonic() - t0, "no site names the firm" if live else "no domain resolves")
 
 
@@ -891,6 +1040,7 @@ class _Lookups:
             self.extra = {"max_fetches": WIDE_FETCHES, "deadline_s": WIDE_DEADLINE_S}
         self.candidates_for = candidates_for
         self.officers = OfficerBudget(ctx)
+        self.slug = SlugCheck(ctx) if slug_on() else None          # LEAD3 F1 (fixflags 'slug_proof')
         try:
             self.cache = LookupCache.load(ctx.db, [])
         except Exception:                                # noqa: BLE001 - the cache only saves time
@@ -921,7 +1071,8 @@ class _Lookups:
                          alt_names=tuple(it[3]) if len(it) > 3 and it[3] else (), cache=self.cache,
                          **({"candidates_for": self.candidates_for} if self.candidates_for else {}), **self.extra,
                          **({"officer_postcodes": (lambda no=it[1]: self.officers.postcodes(no))}
-                            if self.officers.room and it[1] else {}))
+                            if self.officers.room and it[1] else {}),
+                         **({"slug": self.slug} if self.slug is not None and self.slug.room else {}))
         except Exception as e:          # noqa: BLE001 - one odd site never stops the other lookups (ENH1)
             return Guess(None, 0, 0.0, f"lookup error ({type(e).__name__})")
 

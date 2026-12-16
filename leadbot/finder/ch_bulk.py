@@ -640,6 +640,53 @@ def _agent_record(ctx, store: Store, row, force: bool = False) -> dict | None:
     return {"name": agent, "no": None, "postcode": None, "town": row["post_town"]}
 
 
+SLUG_ROWS_PER_RUN = 300
+SLUG_CURSOR = "slug_reguess_cursor"
+
+
+def slug_reguess(ctx, store: Store, max_new: int, workers: int = 16) -> list[int]:
+    """LEAD3 F1 (guess.FIXFLAGS 'slug_proof'): register rows looked up before that got no website are tried once
+    more on their full-name domains only (lindsaylettings.co.uk for LINDSAY LETTINGS LTD), with the strict
+    'full-name domain' proof. In company-number order from a cursor, at most SLUG_ROWS_PER_RUN rows a run; rows whose
+    name has no full-name form (no sector word) are passed over without a request. -> new firm ids."""
+    cursor = ctx.db.kv_get(SLUG_CURSOR) or ""
+    rows = ctx.db.all("SELECT * FROM ch_bulk WHERE state='done' AND site IS NULL AND skipped IS NULL AND sic != ? "
+                      "AND company_no > ? ORDER BY company_no LIMIT ?", (chm.RMC, cursor, SLUG_ROWS_PER_RUN))
+    if not rows:
+        return []
+    ids: list[int] = []
+    stats = {"rows": len(rows), "looked": 0, "found": 0}
+
+    def handle(r, g) -> None:
+        stats["looked"] += 1
+        if not g.site or g.proof != "slug" or (g.hints or {}).get("captcha") or guess.trades_elsewhere(g.hints):
+            return
+        stats["found"] += 1
+        fid = store.add(name=r["name"], website=g.site, source="ch_bulk", keyword=f"bulk:{r['sic']} {r['area']}",
+                        segment=r["segment"], firm_type=chm.SIC.get(r["segment"], {}).get(r["sic"]),
+                        area=r["post_town"], postcode=r["postcode"], company_no=r["company_no"], hints=g.hints,
+                        evidence={"proof": g.proof, "how": g.reason, "snapshot": r["snapshot"]})
+        ctx.db.execute("UPDATE ch_bulk SET site=? WHERE company_no=?", (g.site, r["company_no"]))
+        if fid:
+            ids.append(fid)
+
+    pool = guess.LookupPool(ctx, workers, candidates_for=guess.slug_candidates)
+    last = cursor
+    try:
+        for r in rows:
+            if store.halt or not pool.room(lambda: max_new - len(ids), handle):
+                break
+            last = r["company_no"]
+            if guess.slug_forms(r["name"]):
+                pool.start((r["name"], r["company_no"], r["postcode"]), r)
+        pool.drain(handle)
+    finally:
+        pool.close()
+    ctx.db.kv_set(SLUG_CURSOR, last)
+    ctx.db.log_event("slug_reguess", source="ch_bulk", data={**stats, "new": len(ids), "cursor": last})
+    return ids
+
+
 def discover(ctx, store: Store, max_new: int) -> list[int]:
     """Bounded: the monthly load step (<= bulk_load_seconds_per_run) plus lookups, together at most
     finder.bulk_minutes_per_run (default 5) minutes, so the find lane is free again quickly."""
@@ -689,6 +736,13 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     except Exception as e:                        # noqa: BLE001
         ctx.db.log_event("source_error", source="ch_bulk:agent_relink",
                          data={"error": type(e).__name__, "msg": str(e)[:200]})
+    try:                                          # LEAD3 F1: full-name domains of rows looked up before (switch off)
+        from . import gap
+        if guess.slug_on() and gap.active(ctx) and len(ids) < max_new:
+            ids += slug_reguess(ctx, store, max_new - len(ids), workers)
+    except Exception as e:                        # noqa: BLE001
+        ctx.db.log_event("source_error", source="ch_bulk:slug", data={"error": type(e).__name__,
+                                                                       "msg": str(e)[:200]})
     budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
 
     def result(meta, g) -> None:        # one finished website lookup (caller's thread)
