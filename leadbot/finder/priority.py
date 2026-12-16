@@ -25,6 +25,7 @@ SOURCE_BASE = {"forms_used": 0.9, "osm": 0.45, "directory": 0.4, "ch_bulk": 0.35
                "ctlog": 0.45,      # new letting / block-management websites from Certificate Transparency (ctlog.py)
                "ico": 0.35,        # ICO register of fee payers (finder/ico.py): companies with a property name
                "rsh": 0.4,         # registered providers of social housing (finder/rsh.py): landlords that order repairs
+               "rmc_self": 0.35,   # self-managed residents' block companies with their own website (finder/rmc_self.py)
                "agent_relink": 0.45}   # LEAD3: lost managing agents of 3+ residents' block companies (agent_relink.py)
 FORM_PLUGINS = ("cf7", "wpforms", "gravity", "elementor_form")
 

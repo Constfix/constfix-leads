@@ -279,6 +279,10 @@ MODULES: dict[str, dict] = {
     # READ-ONLY: loads their pages like the checker does (robots.txt, honest user agent), types / ticks / presses nothing,
     # stores nothing. At most 30 sites.
     "forms.formfind": {"pos": set(), "flags": {"--days": _int(1, 7), "--limit": _int(1, 30)}},
+    # CONV1 16 Dec: what ONE failed form is made of (its controls, and what the bot's own list / choice finders see),
+    # to fix our-side failures from the real page, not a guessed one. READ-ONLY like formfind: loads the form page the
+    # way the forms lane does (robots.txt, honest user agent), types / ticks / sends nothing, stores nothing.
+    "forms.outline": {"pos": set(), "flags": {"--message": _int(1, 99_999_999)}},
     # SUPPLY1 16 Dec: email-lane firms looked at again with today's form finder. --report reads counts only; --sample
     # loads up to 30 waiting firms' pages like the checker does (robots.txt, honest user agent), stores nothing.
     # (No --undo / --apply here.)
@@ -298,6 +302,10 @@ MODULES: dict[str, dict] = {
     "tools.ack_dns": {"pos": set(), "flags": {"--days": _int(1, 14), "--limit": _int(1, 300)}},
     "finder.ctlog": {"pos": set(), "flags": {"--report": None}},        # agent 10: CT new-website feed (read-only)
     "finder.new_blocks": {"pos": set(), "flags": {"--report": None}},   # IMP6: new block companies (read-only)
+    # BLOCK1 16 Dec: self-managed residents' block companies - report, or --measure: up to --pages Companies House
+    # advanced-search pages counted in memory + up to --sample own-website lookups (polite, nothing stored)
+    "finder.rmc_self": {"pos": set(), "flags": {"--report": None, "--measure": None, "--pages": _int(1, 40),
+                                                "--sample": _int(0, 60)}},
     "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
     "forms.refind": {"pos": set(), "flags": {"--report": None}},        # FIND1: one more look at 'no form' firms (read-only)
     "finder.ico": {"pos": set(), "flags": {"--report": None}},          # read-only report (agent 6)

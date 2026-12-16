@@ -22,6 +22,7 @@ FINGERPRINTS = {
     12: "fa7c1dc8d43c6237",       # lead: finder.safeagent on (probe clean, no terms of use published)
     14: "98df19a7275a8540",       # SOURCE1: finder.guess_workers 8 -> 16 (v13 is BLOCK1's)
     15: "6f8a6240d300ddd7",       # SOURCE1 (optional): finder.directory_pages_per_day 600 -> 1800
+    16: "60d02e3c8cfdc3e6",       # BLOCK1: finder.rmc_self (self-managed residents' block companies, own website)
 }
 
 

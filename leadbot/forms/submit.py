@@ -93,9 +93,12 @@ def _not_now(ctx) -> str | None:
 # ceiling used to miss every failed click.
 _OWN = _CLICKS.OWN
 _ATTEMPT = _CLICKS.CLICK
+# CONV1 16 Dec: a proven level (email / server / page) counts whatever the old reason says - a 'not sure' form their
+# system later answered by email (replies.confirm_form_by_email -> 'email') keeps its 'sent_unconfirmed: ...' reason
 _ACCEPTED = (f"channel='form' AND {_OWN} AND (status='sending' OR (status='sent' AND "
-             f"COALESCE(blocked_reason,'') NOT LIKE '{UNCONFIRMED}%' AND "
-             f"COALESCE(proof_level,'') NOT IN ('unconfirmed','failed')))")      # 'sending' counts: it may be accepted
+             f"(COALESCE(proof_level,'') IN ('email','server','page') OR (COALESCE(proof_level,'') NOT IN "
+             f"('unconfirmed','failed') AND COALESCE(blocked_reason,'') NOT LIKE '{UNCONFIRMED}%'))))")
+# 'sending' counts: it may be accepted
 
 
 def cap_counts(ctx) -> str:
@@ -1211,6 +1214,10 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
             return refused
         _proof(before, "page", None, net)
         return "sent", "success message seen"
+    words = _send_says_thanks(page, before)     # CONV1: their Send button itself now says thank you (Framer-style)
+    if words and _carried_and_taken(before):
+        _proof(before, "page", words, net)
+        return "sent", f"success message seen on their Send button ('{words}') after their server took our message"
     return None
 
 
@@ -1236,6 +1243,62 @@ def _thanks_refused(before: dict, net: dict, what: str | None) -> tuple[str, str
     _proof(before, "unconfirmed", _short_words(what) or None, net)
     why = f"their server had an error (HTTP {st})" if kind == "error" else "their server never answered"
     return UNCONFIRMED, f"their page showed a thank-you{shown} but {why} - it may not have arrived"[:300]
+
+
+SEND_LABEL_JS = ("e => ((e.innerText || e.textContent || '') + ' ' + (e.tagName === 'INPUT' ? (e.value || '') : ''))"
+                 ".replace(/\\s+/g, ' ').trim()")
+
+
+def _send_says_thanks(page, before: dict) -> str:
+    """CONV1 (live 16 Dec #637 frameboundsurveys.co.uk, a Framer-style form): after Send, their button itself read
+    'Thank you. We will be in contact.' - the bot said 'no confirmation and the form is unchanged' (button text is
+    never read as their answer: featfactory's button said 'Thank you' with nothing sent). -> the new thank-you words on
+    the Send button we pressed (its label before the click had none), or ''. Proof only together with
+    _carried_and_taken: our message left in a request their side answered."""
+    try:
+        fr = page.frames[before["frame"]]
+        loc = fr.locator("[data-lbsend]")
+        if not loc.count():                    # their script drew the button again: the form's own submit button(s)
+            loc = fr.locator(f'[data-lbf="{before["index"]}"]').locator(SUBMIT_SEL + ", [role=button]")
+        for i in range(min(loc.count(), 3)):
+            el = loc.nth(i)
+            if not el.is_visible():
+                continue
+            words = " ".join(str(el.evaluate(SEND_LABEL_JS) or "").split())
+            if 2 < len(words) <= 160 and P._hits(P.STRONG, words) and not P._hits(P.STRONG, before.get("send_text") or ""):
+                return words[:80]
+    except Exception:
+        return ""
+    return ""
+
+
+def _still_showing(page, words: str) -> bool:
+    """CONV1: are these words of theirs still on the page (any frame)?"""
+    key = " ".join(P.plain_quotes(words).split())[:40].lower()
+    if len(key) < 6:
+        return False
+    try:
+        return key in " ".join((P.texts(page).get("all") or "").split()).lower()
+    except Exception:
+        return False
+
+
+def _carried_and_taken(before: dict) -> dict | None:
+    """CONV1: the request that carried OUR details (our email / 'constfix' seen in its body) was answered 2xx/3xx, and
+    nothing that left was refused or still out. -> the carrier {'who', 'status'}, or None."""
+    nl = before.get("net")
+    try:
+        if nl is None or not hasattr(nl, "carrier"):
+            return None
+        c = nl.carrier()
+        if not c or not c.get("status") or not 0 < int(c["status"]) < 400:
+            return None
+        a = nl.answers()
+        if a["refused"] or a["error"] or a["pending"]:
+            return None
+        return c
+    except Exception:
+        return None
 
 
 def _short_words(s: str | None) -> str:
@@ -1578,6 +1641,17 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         finally:
             before["net"].detach()
         status, detail = verdict
+        if st.get("their_words") and (status == UNCONFIRMED or (
+                status == "failed" and detail.startswith("no confirmation and the form is unchanged"))) \
+                and _still_showing(page, st["their_words"]):
+            # CONV1 (live 16 Dec #730 coverahousing: 'Sorry, that didn't send. Please try again, or call ...'; we
+            # answered a box and pressed again; nothing new appeared - reported as 'Send did nothing', OUR side, and
+            # retried as an ordinary failure): their own words that the send failed are still showing and nothing says
+            # otherwise (their server's 200 meant nothing the first time either), so the reason - and the route for
+            # their side - is theirs, and it is no 'probably sent'
+            before["error_words"] = st["their_words"]
+            _proof(before, "failed", None, before["net"].evaluate() if hasattr(before["net"], "evaluate") else P.empty_net())
+            status, detail = "failed", f"error or validation message: '{st['their_words']}' (still showing after we sent it again)"
         if status == "sent" and (before.get("proof") or {}).get("level") == "unconfirmed":     # BUG1 (P.with_carrier)
             status, detail = UNCONFIRMED, f"{detail}, but no request carried our message - not sure it arrived"
         comp = before.get("composer") or getattr(before["net"], "composer", None)
@@ -1621,6 +1695,9 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
             # emptied the form, then flagged the empty boxes ('This field is required') - and the bot refilled them and
             # pressed Send again. A form their page emptied after our request went out is never refilled or resent.
             return emptied
+        words = before.get("error_words") or ""
+        if words and not before.get("field_errs") and (U.TRY_AGAIN.search(words) or U.MAIL_BROKEN.search(words)):
+            st.setdefault("their_words", words[:100])        # CONV1: their page said the send itself failed
         fix = U.fix_after_error(page, form, st, before.get("error_words") or detail)
         if not fix:
             if detail.startswith(("error or validation message", "error shown", "no confirmation and the form")):
@@ -1792,7 +1869,8 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
         # the click (above in _process) - never pressed again, the same route; the address it opens, when it is on
         # their own domain, is kept as a contact (nothing is sent to it from here)
         url = (notes or {}).get("form_url") or firm["form_url"] or ""
-        emails = own_emails(firm, comp[1]) if comp[1] else []
+        emails = own_emails(firm, comp[1] or (notes or {}).get("mailto_to") or "")   # the link it opened, else the
+                                                                                     # form's own mailto: address
         why = ("their form only opens WhatsApp on the visitor's phone; nothing goes to their website"
                if comp[0] == "whatsapp" else "this form only opens an email program; nothing goes to their server")
         to = _mailto_route(ctx, firm, {**(notes or {}), "mailto_form": True, "mailto": True, "composer": comp[0]},
@@ -1914,6 +1992,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 # their server. Never pressed; the normal no-form route (Ray 04:04: email when the address passes)
                 why = "this form only opens an email program; nothing goes to their server"
                 to = _mailto_route(ctx, firm, {**notes, "mailto": True}, rotation, why,
+                                   own_emails(firm, notes.get("mailto_to") or ""),   # the address the form opens
                                    url=notes.get("form_url") or firm["form_url"] or "")
                 ctx.db.log_event("form_skipped", fid, "forms", {"reason": why, "to": to})
                 return "skipped"
