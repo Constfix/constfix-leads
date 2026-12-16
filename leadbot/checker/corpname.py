@@ -68,7 +68,8 @@ def _distinct(norm: str, firm_name: str, domains: set[str]) -> bool:
 
 def _named_on_site(name: str, *texts: str) -> bool:
     core = r"\W+".join(re.escape(w) for w in rules.norm_name(name).split())
-    return bool(core) and any(re.search(r"\b" + core + r"\W*(?:ltd|limited|llp|plc)\b", t.lower()) for t in texts if t)
+    return bool(core) and any(re.search(r"\b" + core + r"\W*(?:ltd|limited|llp|plc)\b",
+                                        rules.COOP_RE.sub("cooperative", t.lower())) for t in texts if t)
 
 
 def candidates(firm_name: str, site) -> list[tuple[str, str]]:

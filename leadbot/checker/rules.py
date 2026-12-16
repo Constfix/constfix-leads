@@ -13,8 +13,14 @@ GENERIC_WORDS = {"block", "blocks", "management", "managing", "property", "prope
                  "lettings", "letting", "and", "of", "homes", "home", "partners", "op", "brand"}
 
 
+COOP_RE = re.compile(r"\bco[\s\-]?op(?:erative)?s?\b")
+
+
 def norm_name(name: str | None) -> str:
     n = (name or "").lower().replace("&", " and ").replace("'", "").replace("’", "")
+    # IMP6: 'Co-operative' / 'Cooperative' / 'Co-op' are one word (Companies House writes CO-OPERATIVE, sites often
+    # 'Cooperative': with 'co' a legal word the two never matched, so no housing co-op passed the name check)
+    n = COOP_RE.sub("cooperative", n)
     n = re.sub(r"[^a-z0-9]+", " ", n)
     return " ".join(t for t in n.split() if t not in LEGAL_WORDS)
 

@@ -215,6 +215,18 @@ def test_discover_skips_known_names_and_waits_without_ch_key(ctx, tmp_path, monk
     assert st["L4567"]["state"] == "new"                                           # tried again when CH is back
 
 
+def test_society_without_an_address_goes_to_the_checker(ctx, tmp_path, monkeypatch):
+    _load(ctx, tmp_path, ROWS[:1])
+    ctx.settings.companies_house_key = "k"
+    rec = {**CH["Everbrook Housing Co-operative Limited"], "address": {}}
+    mock(ctx, lambda req: httpx.Response(200, json={"items": [rec]}))
+    monkeypatch.setattr(guess, "guess_many", lambda c, items, workers=8, candidates_for=None: [
+        Guess("https://everbrook.org.uk/", 1, 0.1, "names the firm", {}, "company_no") for _ in items])
+    ids, stats = rsh.discover(ctx, Store(ctx), 5, budget_s=60)
+    f = ctx.db.one("SELECT * FROM firms WHERE source='rsh'")
+    assert stats["no_address"] == 1 and f["keyword"] == "rsh:unknown" and f["postcode"] is None
+
+
 def test_org_uk_candidates_first():
     c = rsh._org_first("Peabody Trust")
     assert c[0] == "peabody.org.uk" and "peabodytrust.co.uk" in c
@@ -240,10 +252,24 @@ def test_society_statements():
     assert all(SOCIETY_RE.search(t) for t in yes) and not any(SOCIETY_RE.search(t) for t in no)
 
 
+def test_coop_spellings_match():
+    from leadbot.checker import rules
+    assert rules.norm_name("EVERBROOK HOUSING CO-OPERATIVE LIMITED") == rules.norm_name("Everbrook Housing Cooperative Ltd")
+    assert rules.norm_name("Copper Co Ltd") == "copper"
+    assert corpname._named_on_site("Everbrook Housing Cooperative", "(c) 2026 everbrook housing co-operative ltd")
+    assert rsh.pick_record([{"title": "EVERBROOK HOUSING CO-OPERATIVE LIMITED", "company_status": "active"}],
+                           "Everbrook Housing Cooperative")
+
+
 def test_regulator_numbers_on_a_page():
     assert rsh.numbers_on("Registered with the Regulator of Social Housing number L4567. Founded 2014.")[0][0] == "L4567"
     assert [n for n, _ in rsh.numbers_on("Registered Provider No. 4811 and since 2014")] == ["4811"]
     assert rsh.numbers_on("Homes England (registered no. LH 0123)")[0][0] == "LH0123"
+    # live footers (diag 20261216-rsh-f): GCHA and CDS Co-operatives
+    assert rsh.numbers_on("Registered with The Homes and Community Agency No. LH 0870. Copyright 2021")[0][0] == "LH0870"
+    cds = ("A Charitable Community Benefit Society with Reg No. 17107R Registered Provider of Social Housing Reg No "
+           "LH0170 VAT No: 372 5329 48")
+    assert rsh.numbers_on(cds)[0][0] == "LH0170" and SOCIETY_RE.search(cds)
     assert rsh.numbers_on("Since 2014 we have been a registered provider of social housing") == []
 
 
@@ -332,6 +358,10 @@ def test_measure_counts_without_network(ctx, tmp_path):
     assert out["already_in_firms"].get("exact", 0) == before["already_in_firms"].get("exact", 0) + 1
     assert out["in_contact_history"] == before["in_contact_history"] + 1
     assert out["new_to_us"] == before["new_to_us"] - 2
+    ctx.db.execute("UPDATE firms SET reject_reason='not confirmed corporate (PECR)' WHERE domain='nht.org.uk'")
+    again = rsh.measure(ctx, ctx.db, recs, stats, ch=0)
+    assert again["rejected_not_confirmed_corporate"] == before["rejected_not_confirmed_corporate"] + 1
+    assert any("Northgate Housing Trust [LH0123, Charitable company]" == e for e in again["examples_pecr_rejected"])
 
 
 def test_source_wiring():

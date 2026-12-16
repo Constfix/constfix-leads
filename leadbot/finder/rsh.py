@@ -128,6 +128,12 @@ def enabled(ctx) -> bool:
     return v is True or str(v).lower() in ("true", "on", "1", "yes")
 
 
+def norm(name: str | None) -> str:
+    """name_tokens with 'Co-operative' / 'Cooperative' / 'Co-op' as one word (the list and Companies House differ)."""
+    from ..checker.rules import COOP_RE
+    return " ".join(name_tokens(COOP_RE.sub("cooperative", (name or "").lower())))
+
+
 def corporate_type(form: str | None) -> str | None:
     """'Registered society' -> 'registered-society'; 'Charity' -> None (not a body corporate by its form alone)."""
     f = (form or "").lower()
@@ -140,7 +146,7 @@ def corporate_type(form: str | None) -> str | None:
 def soft_key(name: str | None) -> str:
     """'Kingston Churches Housing Association (KCHA)' -> 'kingston churches'. Brackets dropped, generic words out."""
     n = re.sub(r"\([^)]*\)", " ", name or "")
-    toks = [t for t in name_tokens(n) if t not in SOFT]
+    toks = [t for t in norm(n).split() if t not in SOFT]
     return " ".join(toks)
 
 
@@ -252,7 +258,7 @@ def keep(row: list[str], cols: dict[str, int]) -> dict | None:
     desig, form = _cell(row, cols, "designation"), _cell(row, cols, "form")
     if re.search(r"(?i)local\s+authority", desig) or LA_NO.match(reg) or (LA_RE.search(name) and not form):
         return None
-    return {"reg_no": reg[:20], "name": name, "name_norm": " ".join(name_tokens(name)),
+    return {"reg_no": reg[:20], "name": name, "name_norm": norm(name),
             "reg_date": _day(_cell(row, cols, "reg_date")), "designation": desig[:40] or None,
             "corporate_form": form[:80] or None}
 
@@ -422,8 +428,8 @@ def _done(ctx, reg: str, result: str, state: str = "done", company_no: str | Non
 
 def pick_record(items: list[dict], name: str) -> dict:
     """The Companies House search item with exactly this name (legal suffix aside), active ones first. {} = none."""
-    want = name_tokens(name)
-    hits = [it for it in items or [] if want and name_tokens(it.get("title") or it.get("company_name") or "") == want]
+    want = norm(name)
+    hits = [it for it in items or [] if want and norm(it.get("title") or it.get("company_name") or "") == want]
     hits.sort(key=lambda it: 0 if (it.get("company_status") or "") == "active" else 1)
     return hits[0] if hits else {}
 
@@ -516,7 +522,7 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
             if store.known_name(r["name"]):
                 _done(ctx, r["reg_no"], "already a firm we know (same name)")
                 continue
-            hit = _bulk(ctx, r["name_norm"])
+            hit = _bulk(ctx, " ".join(name_tokens(r["name"])))            # the bulk table's own name key
             if hit is not None:
                 rec = {"name": hit["name"], "no": hit["company_no"], "postcode": hit["postcode"],
                        "town": hit["post_town"], "type": "bulk"}
@@ -541,11 +547,15 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
                           company_no=no)
                     continue
                 addr = co.get("address") or {}
-                rec = {"name": co.get("title") or r["name"], "no": no, "postcode": (addr.get("postal_code") or "").upper(),
+                rec = {"name": co.get("title") or r["name"], "no": no,
+                       "postcode": (addr.get("postal_code") or "").upper() or None,
                        "town": addr.get("locality"), "type": co.get("company_type")}
                 stats["ch_matched"] += 1
             area = area_of(rec["postcode"])
-            if area not in guess.OUR_AREAS:
+            if not rec["postcode"]:
+                area = None                               # Companies House shows no address (some societies): the
+                stats["no_address"] = stats.get("no_address", 0) + 1    # checker's area rule decides from the site
+            elif area not in guess.OUR_AREAS:
                 _done(ctx, r["reg_no"], f"registered office outside our area ({area or 'no postcode'})", "out",
                       rec["no"], rec["postcode"] or None, area)
                 stats["outside_area"] += 1
@@ -568,7 +578,7 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
                       postcode=rec["postcode"], area=area)
                 continue
             stats["guessed"] += 1
-            kw = f"rsh:{area}"
+            kw = f"rsh:{area or 'unknown'}"
             kw_id = keywords.ensure(ctx, kw, "rsh", "core", area)
             fid = store.add(name=r["name"], website=g.site, source="rsh", keyword=kw, segment="core",
                             firm_type=firm_type_of(r["name"], r["corporate_form"]), area=rec.get("town"),
@@ -611,7 +621,7 @@ def run(ctx, max_new: int = 120) -> dict:
 
 # ---------------------------------------------------------------- the checker's side
 RSH_CONTEXT = re.compile(r"(?i)regulator\s+of\s+social\s+housing|social\s+housing\s+regulator|homes\s+england|"
-                         r"housing\s+corporation|homes\s+and\s+communities\s+agency|registered\s+(?:social\s+)?"
+                         r"housing\s+corporation|homes\s+and\s+communit(?:y|ies)\s+agency|registered\s+(?:social\s+)?"
                          r"(?:housing\s+)?provider|registered\s+social\s+landlord|\brsh\b|\brsl\b|\bhca\b")
 BARE_GAP = re.compile(r"(?i)[\s,:;.()#\-]*(?:(?:registration|registered|reg)\.?\s*)?(?:(?:no|number|num)\.?)?"
                       r"[\s:;.#\-]*")
@@ -642,7 +652,7 @@ def numbers_on(text: str) -> list[tuple[str, str]]:
 
 def _named(row, firm, text_words: str) -> bool:
     """The provider is this firm: same name, or every distinctive word of the provider's name on the site."""
-    if firm["name"] and (" ".join(name_tokens(re.sub(r"\([^)]*\)", " ", firm["name"]))) == row["name_norm"]
+    if firm["name"] and (norm(re.sub(r"\([^)]*\)", " ", firm["name"])) == row["name_norm"]
                          or (soft_key(firm["name"]) and soft_key(firm["name"]) == soft_key(row["name"]))):
         return True
     words = [w for w in soft_key(row["name"]).split() if len(w) >= 3]
@@ -712,19 +722,19 @@ def report(db) -> str:
 def ours(db) -> dict:
     """Names we already hold: {'firms': {key: (status, source)}, 'history': set(keys), 'suppressed': set(keys)} for
     the exact normalised name and the looser key (generic words / brackets dropped)."""
-    firms: dict[str, tuple[str, str]] = {}
-    for r in db.all("SELECT name, status, source FROM firms"):
-        for k in {" ".join(name_tokens(re.sub(r"\([^)]*\)", " ", r["name"] or ""))), soft_key(r["name"])}:
+    firms: dict[str, tuple[str, str, str]] = {}
+    for r in db.all("SELECT name, status, source, reject_reason FROM firms"):
+        for k in {norm(re.sub(r"\([^)]*\)", " ", r["name"] or "")), soft_key(r["name"])}:
             if k and k not in firms:
-                firms[k] = (r["status"] or "", r["source"] or "")
+                firms[k] = (r["status"] or "", r["source"] or "", (r["reject_reason"] or "")[:40])
     hist: set[str] = set()
     for r in db.all("SELECT firm_name FROM contact_history WHERE firm_name IS NOT NULL"):
-        hist |= {k for k in (" ".join(name_tokens(re.sub(r"\([^)]*\)", " ", r["firm_name"]))), soft_key(r["firm_name"]))
+        hist |= {k for k in (norm(re.sub(r"\([^)]*\)", " ", r["firm_name"])), soft_key(r["firm_name"]))
                  if k}
     sup: set[str] = set()
     try:
         for r in db.all("SELECT value FROM suppression WHERE kind='name'"):
-            sup |= {k for k in (" ".join(name_tokens(r["value"] or "")), soft_key(r["value"])) if k}
+            sup |= {k for k in (norm(r["value"]), soft_key(r["value"])) if k}
     except Exception:                                    # noqa: BLE001
         pass
     return {"firms": firms, "history": hist, "suppressed": sup}
@@ -750,6 +760,7 @@ def measure(ctx, db, recs: list[dict], stats: dict, ch: int = 0, pause_s: float 
     res["form"] = dict(Counter(r["corporate_form"] or "-" for r in recs).most_common())
     res["corporate_by_form"] = sum(1 for r in recs if corporate_type(r["corporate_form"]))
     in_firms = Counter()
+    pecr: list[str] = []
     statuses = Counter()
     hist = sup = 0
     fresh = []
@@ -759,6 +770,8 @@ def measure(ctx, db, recs: list[dict], stats: dict, ch: int = 0, pause_s: float 
         if how:
             in_firms[how] += 1
             statuses[f"{st[1] or '-'}:{st[0] or '-'}"] += 1
+            if st[2].startswith("not confirmed corporate"):
+                pecr.append(f"{r['name']} [{r['reg_no']}, {r['corporate_form'] or '-'}]")
         if keys & held["history"]:
             hist += 1
         if keys & held["suppressed"]:
@@ -767,6 +780,8 @@ def measure(ctx, db, recs: list[dict], stats: dict, ch: int = 0, pause_s: float 
             fresh.append(r)
     res["already_in_firms"] = dict(in_firms)
     res["their_status"] = dict(statuses.most_common(12))
+    res["rejected_not_confirmed_corporate"] = len(pecr)
+    res["examples_pecr_rejected"] = pecr[:40]
     res["in_contact_history"] = hist
     res["do_not_contact_names"] = sup
     res["new_to_us"] = len(fresh)
@@ -776,7 +791,7 @@ def measure(ctx, db, recs: list[dict], stats: dict, ch: int = 0, pause_s: float 
     for r in fresh:
         hit = None
         try:
-            hit = db.one("SELECT postcode FROM ch_bulk WHERE name_norm=? LIMIT 1", (r["name_norm"],))
+            hit = db.one("SELECT postcode FROM ch_bulk WHERE name_norm=? LIMIT 1", (" ".join(name_tokens(r["name"])),))
         except Exception:                                # noqa: BLE001
             pass
         if hit is not None:
@@ -788,6 +803,7 @@ def measure(ctx, db, recs: list[dict], stats: dict, ch: int = 0, pause_s: float 
         step = max(1, len(rest) // ch)
         sample = rest[::step][:ch]
     names_in: list[str] = []
+    kinds = Counter()
     asked = 0
     for r in sample:
         try:
@@ -802,10 +818,15 @@ def measure(ctx, db, recs: list[dict], stats: dict, ch: int = 0, pause_s: float 
             area[f"search HTTP {resp.status_code}"] += 1
             break
         co = pick_record(resp.json().get("items") or [], r["name"])
+        if co:
+            kinds[f"{co.get('company_type')}/{co.get('company_status')}/"
+                  f"{'address' if (co.get('address') or {}).get('postal_code') else 'NO address'}"] += 1
         if not co:
             area["no exact CH match" + (" (charity form)" if corporate_type(r["corporate_form"]) is None else "")] += 1
         elif co.get("company_status") != "active":
             area["CH record not active"] += 1
+        elif not (co.get("address") or {}).get("postal_code"):
+            area["CH record without an address (checker's area rule decides)"] += 1
         else:
             a = area_of((co.get("address") or {}).get("postal_code"))
             if a in guess.OUR_AREAS:
@@ -816,6 +837,7 @@ def measure(ctx, db, recs: list[dict], stats: dict, ch: int = 0, pause_s: float 
                 area["outside (CH search)"] += 1
         time.sleep(pause_s)
     res["area"] = dict(area)
+    res["ch_record_kinds"] = dict(kinds.most_common(12))
     res["ch_searched"] = asked
     res["not_searched"] = len(rest) - asked
     if asked:
@@ -844,8 +866,9 @@ def _measure_main(ch: int) -> int:
         recs, stats = read_list(dest)
     out = measure(ctx, RODB(ctx.settings.db_path), recs, stats, ch=ch)
     for k, v in out.items():
-        if k == "examples_in_area":
-            print("examples in our area (new to us):")
+        if k in ("examples_in_area", "examples_pecr_rejected"):
+            print("examples in our area (new to us):" if k == "examples_in_area" else
+                  "providers we rejected 'not confirmed corporate' (corporate form from the list):")
             for line in v:
                 print("  " + line)
         else:
