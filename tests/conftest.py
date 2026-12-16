@@ -229,6 +229,9 @@ def _captcha_queue_switch(request, monkeypatch):
 # Lead, 16 Dec 15:14 UK: Ray set forms.rotation_days 7 (was 14) in config/limits.yaml. The existing rotation /
 # gate / report tests were written for 14 days and still check the rotation LOGIC, so they keep 14 unless a test is
 # marked @pytest.mark.live_rotation (which sees the live file value; see test_rotation_live_value).
+_ROT14: dict = {}
+
+
 @_pytest_replies.fixture(autouse=True)
 def _rotation_14(request, monkeypatch):
     if request.node.get_closest_marker("live_rotation"):
@@ -240,10 +243,22 @@ def _rotation_14(request, monkeypatch):
     def _init(self, path, *a, **k):
         _orig(self, path, *a, **k)
         if str(self.base("forms", "rotation_days", default="")) == "7":
-            d = _lm.thaw(self._base)
-            d["forms"]["rotation_days"] = 14
-            fz = _lm._freeze(d)
+            fz = _ROT14.get(self.sha256)                 # one shared read-only copy per file (APP1 shared parse)
+            if fz is None:
+                d = _lm.thaw(self._base)
+                d["forms"]["rotation_days"] = 14
+                fz = _ROT14[self.sha256] = _lm._freeze(d)
             object.__setattr__(self, "_base", fz)
             object.__setattr__(self, "_data", fz)
     monkeypatch.setattr(_lm.Limits, "__init__", _init)
+    yield
+
+
+# Lead, 16 Dec: OpenStreetMap is switched OFF in production (overpass robots.txt disallows /api/). The older OSM tests
+# still exercise its logic, so it counts as on in tests unless a test is marked @pytest.mark.live_osm.
+@_pytest_replies.fixture(autouse=True)
+def _osm_on_in_tests(request, monkeypatch):
+    if not request.node.get_closest_marker("live_osm"):
+        from leadbot.finder import osm as _osm
+        monkeypatch.setattr(_osm, "_enabled", lambda ctx: True)
     yield

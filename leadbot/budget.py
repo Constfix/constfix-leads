@@ -20,6 +20,7 @@ PRICES = {
 
 
 OWN_LINES = ("anthropic_ws_sites",)   # spend lines with their own monthly cap (finder/claude_sites.py)
+PACE_BLOCKS = {"brave": 6}         # LEAD3: free share spread over the day (see Budget.paced_share)
 
 
 class Budget:
@@ -73,10 +74,25 @@ class Budget:
         left_at_start = max(0, PRICES[provider]["free_per_month"] - self.units_used(provider) + self.units_today(provider))
         return max(1, left_at_start // days_left) if left_at_start else 0
 
+    def paced_share(self, provider: str) -> int:
+        """LEAD3 16 Dec (research R1 round 6): the free share is spread over the UTC day in PACE_BLOCKS blocks (6 =
+        a sixth more every 4 hours). Live, all ~58 Brave units went between 00:00 and 01:00 UTC, before the day's new
+        Companies House / ICO firms existed to look up. limits budget.<provider>_pace_blocks (0 = no pacing)."""
+        share = self.free_share_today(provider)
+        try:
+            blocks = int(self.limits.get("budget", f"{provider}_pace_blocks", default=PACE_BLOCKS.get(provider, 0)))
+        except (TypeError, ValueError):
+            blocks = PACE_BLOCKS.get(provider, 0)
+        if blocks <= 1 or share <= 0:
+            return share
+        now = self._now()
+        block = min(blocks - 1, (now.hour * 60 + now.minute) * blocks // (24 * 60))
+        return min(share, -(-share * (block + 1) // blocks))
+
     def can_spend(self, provider: str, units: int = 1) -> bool:
         cost = self.cost_of(provider, units)
         if cost == 0 and PRICES[provider]["free_per_month"] and self.cap_usd <= 0:
-            if self.units_today(provider) + units > self.free_share_today(provider):
+            if self.units_today(provider) + units > self.paced_share(provider):
                 return False
         return self.spent_usd() + cost <= self.cap_usd
 

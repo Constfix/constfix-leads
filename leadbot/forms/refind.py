@@ -96,10 +96,26 @@ def _notes(row) -> dict:
         return {}
 
 
+# CONV1 (R1 round 5 R3): the ONLY CAPTCHA evidence was Google's reCAPTCHA script loaded on the page, used by no form
+# there ('page:reCAPTCHA script, no other form on the page uses it', '... loaded in the browser ...'). The browser
+# look now tells a script nothing uses (no reCAPTCHA client) from a CAPTCHA (forms/captcha.py), so these get the one
+# look too; a CAPTCHA in or bound to the form, a widget, a badge, a token, another vendor never does.
+SCRIPT_ONLY = re.compile(r"^page:reCAPTCHA (?:script|loaded in the browser)\b[^,]*(?:, no other form on the page uses it)?$")
+
+
+def captcha_script_only(notes: dict) -> bool:
+    sig = [str(x) for x in notes.get("captcha_signals") or []]
+    return bool(sig) and all(SCRIPT_ONLY.match(x) for x in sig) and not notes.get("human_check") and \
+        not notes.get("captcha_refused") and not any(notes.get(k) for k in NEVER_NOTES if k not in ("captcha",))
+
+
 def group(row) -> str:
-    """Why a channel-'none' firm is there, in the report's words: no_form | captcha | refused | broken | wrong_form |
-    mailto | other. Only 'no_form' is ever looked at again."""
+    """Why a channel-'none' firm is there, in the report's words: no_form | captcha_unused | captcha | refused | broken |
+    wrong_form | mailto | other. Only 'no_form' and 'captcha_unused' are ever looked at again."""
     notes, why = _notes(row), str(row["last_skip"] or "")
+    if notes.get("captcha") and captcha_script_only(notes) and (
+            not why.strip() or re.fullmatch(r"captcha form \(we only use forms without a CAPTCHA\)", why.strip(), re.I)):
+        return "captcha_unused"                  # skipped only for that script (never refused by their site)
     if notes.get("captcha") or re.search(r"captcha", why, re.I):
         return "captcha"
     if notes.get("browser_blocked") or notes.get("blocked") or NEVER_REASON.search(why):
@@ -127,7 +143,7 @@ def candidates(ctx, limit: int) -> list:
     for r in ctx.db.all(CANDIDATES, (KV,)):
         if len(out) >= limit:
             break
-        if group(r) != "no_form" or rules.suppressed_domain(ctx.db, r["domain"], r["website"]):
+        if group(r) not in ("no_form", "captcha_unused") or rules.suppressed_domain(ctx.db, r["domain"], r["website"]):
             continue
         out.append(r)
     return out
@@ -242,7 +258,7 @@ def report(db, per_day: int = PER_DAY) -> str:
         for r in rows:
             g = group(r)
             by[g] = by.get(g, 0) + 1
-        order = ("no_form", "captcha", "refused", "broken", "wrong_form", "mailto", "other")
+        order = ("no_form", "captcha_unused", "captcha", "refused", "broken", "wrong_form", "mailto", "other")
         lines.append(f"Verified on 'none' now: {len(rows)} - " + " · ".join(f"{g} {by[g]}" for g in order if by.get(g)))
         lines.append("Only 'no_form' (no form seen / site too slow) is looked at again; CAPTCHA, refused (firewall / "
                      "bot check), broken, wrong-purpose and email-program forms stay skipped.")

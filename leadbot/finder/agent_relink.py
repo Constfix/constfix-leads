@@ -148,8 +148,13 @@ def candidates(db) -> list:
                   + ("AND relink IS NULL " if has_relink else "") + "ORDER BY blocks DESC, key", (MIN_BLOCKS,))
 
 
+def _key_of(name: str | None) -> str:
+    """Name key without bracketed parts: 'Sorrell (HVG Sorrell)' -> 'sorrell', 'PMUK (Property Manager UK)' -> 'pmuk'."""
+    return akey(re.sub(r"\([^)]*\)", " ", name or "")) or akey(name)
+
+
 class _Firms:
-    """The firms table, read once: by company number, by domain, and by the first word of the name."""
+    """The firms table, read once: by company number, by domain, and by the first word of the name key."""
 
     def __init__(self, db):
         self.by_no: dict[str, list] = defaultdict(list)
@@ -161,16 +166,29 @@ class _Firms:
                 self.by_no[no].append(f)
             if f["domain"]:
                 self.by_dom[f["domain"]].append(f)
-            k = akey(f["name"])
-            if k:
-                self.by_word[k.split()[0]].append(f)
+            for k in {_key_of(f["name"]), akey(f["name"])}:
+                if k:
+                    self.by_word[k.split()[0]].append(f)
+
+    @staticmethod
+    def _uniq(rows: list) -> list:
+        seen, out = set(), []
+        for f in sorted(rows, key=lambda f: (f["status"] not in GOOD, f["id"])):
+            if f["id"] not in seen:
+                seen.add(f["id"])
+                out.append(f)
+        return out
 
     @staticmethod
     def _best(rows: list):
-        return sorted(rows, key=lambda f: (f["status"] not in GOOD, f["id"]))[0] if rows else None
+        return _Firms._uniq(rows)[0] if rows else None
+
+    def companies(self, nos) -> list:
+        return self._uniq([f for no in {norm_company_no(n) for n in nos} if no for f in self.by_no.get(no, [])])
 
     def company(self, nos) -> object | None:
-        return self._best([f for no in {norm_company_no(n) for n in nos} if no for f in self.by_no.get(no, [])])
+        hits = self.companies(nos)
+        return hits[0] if hits else None
 
     def domain(self, site: str | None):
         d = norm_domain(homepage(site or "") or "")
@@ -178,10 +196,44 @@ class _Firms:
             return None
         return self._best(self.by_dom.get(d, []) + (self.by_dom.get(registrable(d), []) if registrable(d) != d else []))
 
+    def _named(self, key: str) -> list:
+        return self.by_word.get(key.split()[0], []) if key else []
+
+    def exact(self, key: str) -> list:
+        """Firms whose name key (brackets left out) is exactly the agent's."""
+        return self._uniq([f for f in self._named(key) if key in (_key_of(f["name"]), akey(f["name"]))])
+
     def prefix_postcode(self, key: str, pcs: set[str]):
-        hits = [f for f in self.by_word.get(key.split()[0], [])
-                if (akey(f["name"]) == key or akey(f["name"]).startswith(key + " ")) and _pc(f["postcode"]) in pcs]
-        return self._best(hits)
+        hits = [f for f in self._named(key)
+                if (_key_of(f["name"]) == key or _key_of(f["name"]).startswith(key + " ")
+                    or akey(f["name"]).startswith(key + " ")) and _pc(f["postcode"]) in pcs]
+        return self._uniq(hits)
+
+    def prefix_tail(self, key: str) -> list:
+        """'sem' -> 'SEM PROPERTY MANAGEMENT LIMITED' (the rest only business words), or the agent's label carrying
+        an address tail after the firm's name; never 'STREETS' -> 'Streets Ahead' ('ahead' is no business word)."""
+        from .agent_fold import TAIL_OK
+        out = []
+        for f in self._named(key):
+            fk = _key_of(f["name"])
+            if not fk or fk == key:
+                continue
+            if fk.startswith(key + " ") and set(fk[len(key) + 1:].split()) <= TAIL_OK:
+                out.append(f)
+            elif key.startswith(fk + " ") and (len(fk.split()) >= 2 or _distinct_word(fk)):
+                out.append(f)
+        return self._uniq(out)
+
+
+def _distinct_word(key: str) -> bool:
+    """A one-word name that tells a firm apart: 4+ letters, not a common word ('trinity', 'premier', 'city' ...)."""
+    from .agent_fold import COMMON
+    return len(key.split()) == 1 and len(key) >= 4 and key not in COMMON
+
+
+def _area(pc: str | None) -> str | None:
+    m = re.match(r"^\s*([A-Z]{1,2})\d", (pc or "").upper())
+    return m.group(1) if m else None
 
 
 def company_rows(db, key: str) -> list:
@@ -190,24 +242,44 @@ def company_rows(db, key: str) -> list:
 
 
 def decide(a, store: Store, firms: _Firms, offices: dict, db) -> dict:
-    """What to do with one lost agent (no network). -> {'do': 'link'|'skip'|'look', ...}"""
+    """What to do with one lost agent (no network). -> {'do': 'link'|'skip'|'look', ...}
+    Link ladder (R2 round 2, Q4), the first step that finds exactly ONE firm wins, two or more = ambiguous (skip):
+    company number (its own register rows) -> website -> exact name -> name + office postcode -> name + business
+    words only, with an area guard (the firm's postcode area is one of the agent's, or its company number is one of
+    the agent's rows; a one-word name of under 4 letters or a common word needs that guard and nothing less)."""
     label = a["label"] or ""
     if _blocked(store, label):
         return {"do": "skip", "why": "excluded name"}
-    rows = company_rows(db, a["key"])
-    office = offices.get(a["key"]) or Counter()
+    why = not_agent(label)
+    if why:
+        return {"do": "skip", "why": why}
+    key = a["key"]
+    rows = company_rows(db, key)
+    office = offices.get(key) or Counter()
     pcs = set(office) | {_pc(r["postcode"]) for r in rows if r["postcode"]}
-    f = firms.company([r["company_no"] for r in rows])
-    how = "company number" if f else None
-    if not f and a["site"]:
-        f, how = firms.domain(a["site"]), "website"
-    if not f and pcs:
-        f, how = firms.prefix_postcode(a["key"], pcs), "name + postcode"
-    if f:
-        if _blocked(store, f["name"]):
-            return {"do": "skip", "why": "the matching firm is an excluded name"}
-        return {"do": "link", "firm": f, "how": how}
-    why = not_agent(label) or _close_to_excluded(store, db, label)
+    try:
+        areas = set(json.loads(a["areas"] or "[]"))
+    except (ValueError, TypeError):
+        areas = set()
+    areas |= {x for x in (_area(p) for p in pcs) if x}
+    nos = {norm_company_no(r["company_no"]) for r in rows} - {None}
+    steps = [("company number", lambda: firms.companies(nos)),
+             ("website", lambda: [f for f in [firms.domain(a["site"])] if f] if a["site"] else []),
+             ("exact name", lambda: firms.exact(key)),
+             ("name + postcode", lambda: firms.prefix_postcode(key, pcs) if pcs else []),
+             ("name + area", lambda: [f for f in firms.prefix_tail(key)
+                                      if _area(f["postcode"]) in areas or norm_company_no(f["company_no"]) in nos])]
+    for how, find in steps:
+        hits = find()
+        if len(hits) > 1:
+            return {"do": "skip", "why": f"ambiguous: {len(hits)} firms by {how}",
+                    "firms": [f["id"] for f in hits[:5]]}
+        if hits:
+            f = hits[0]
+            if _blocked(store, f["name"]):
+                return {"do": "skip", "why": "the matching firm is an excluded name"}
+            return {"do": "link", "firm": f, "how": how}
+    why = _close_to_excluded(store, db, label)
     if why:
         return {"do": "skip", "why": why}
     if a["site"] and not store.domain_new(norm_domain(homepage(a["site"]) or "")):
@@ -263,9 +335,13 @@ def run(ctx, store: Store, max_new: int, workers: int = 8) -> list[int]:
         if not g.site:
             _mark(ctx, a["key"], f"looked: no site ({g.reason})"[:120])
             return
-        if (g.hints or {}).get("captcha") or guess.trades_elsewhere(g.hints):
-            _mark(ctx, a["key"], "looked: site skipped (CAPTCHA / works elsewhere)")
+        if guess.trades_elsewhere(g.hints):
+            _mark(ctx, a["key"], "looked: site skipped (works elsewhere)", site=g.site)
             return
+        if (g.hints or {}).get("captcha"):           # still an email lead (R2 round 2): the checker picks email or none
+            stats["kept_captcha"] += 1
+            ctx.db.log_event("agent_site_kept_captcha", None, "ch_agents",
+                             {"key": a["key"], "blocks": a["blocks"], "site": g.site})
         stats["found"] += 1
         fid = store.add(name=name, website=g.site, source=SOURCE, keyword=SOURCE, segment="core",
                         firm_type=f"managing agent ({a['blocks']} block companies care of it)", area=town,
@@ -395,6 +471,15 @@ def report_lines(db, top: int = 30, cap: int | None = None) -> list[str]:
            f"  website look-up: {by['look']} ({with_row} with their own register row: number + postcode; "
            f"{by['look'] - with_row} need one Companies House name search), at most "
            f"{PER_DAY if cap is None else cap} a day"]
+    try:                                 # gap.agent_websites: Brave look-ups for 5+ block agents still without a site
+        waiting = db.scalar("SELECT COUNT(*) FROM ch_agents WHERE state='done' AND firm_id IS NULL AND "
+                            "COALESCE(site,'')='' AND blocks >= 5 AND NOT EXISTS (SELECT 1 FROM kv WHERE "
+                            "kv.key = 'gap_agent:' || ch_agents.key)", default=0)
+        g = db.one("SELECT COUNT(*) n, SUM(value NOT IN ('none', 'skipped')) found FROM kv WHERE key LIKE 'gap_agent:%'")
+        out.append(f"Brave look-up for 5+ block agents (gap step, 10 a day, its units kept back daily): {waiting} "
+                   f"waiting; done so far {g['n'] or 0}, a site for {g['found'] or 0}.")
+    except Exception:                    # noqa: BLE001
+        pass
     try:
         done = db.all("SELECT relink, COUNT(*) n, SUM(blocks) b FROM ch_agents WHERE relink IS NOT NULL "
                       "GROUP BY 1 ORDER BY 2 DESC")

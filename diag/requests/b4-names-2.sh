@@ -1,0 +1,2 @@
+sql: SELECT lower(first_name) fn, COUNT(*) n FROM contacts WHERE first_name IS NOT NULL AND first_name<>'' GROUP BY fn HAVING n<=2 ORDER BY fn LIMIT 500
+sql: SELECT m.id, m.firm_id, c.email, m.status, m.created_at FROM messages m JOIN contacts c ON c.id=m.contact_id WHERE m.channel='email' AND lower(substr(c.email,1,instr(c.email,'@')-1)) IN ('sales','valuations','valuation','newhomes','careers','jobs','recruitment','marketing','mortgages','accounts','auctions','hr','finance','vacancies') ORDER BY m.id DESC LIMIT 30

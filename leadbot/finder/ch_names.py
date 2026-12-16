@@ -31,6 +31,8 @@ def _slices(db, code: str | None, kw: int | None, n: int) -> list[dict]:
         if len(rows) > n:                                  # spread over the code's places / years
             step = len(rows) / n
             rows = [rows[int(i * step)] for i in range(n)]
+        if not rows and code in chm.SUBCONTRACT_SIC:       # LEAD3: contractor codes have no slices (lane OFF): one
+            rows = [{"id": 0, "query": f"sic:{code} London"}]   # London page to measure the name + size filter
     return [dict(r) for r in rows][:n]
 
 

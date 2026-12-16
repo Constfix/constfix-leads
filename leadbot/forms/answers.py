@@ -162,6 +162,17 @@ OWN_MOVE = re.compile(
     r"\bpart[\s-]*exchange\b|\bneed\s+to\s+sell\b|\bproceedable\b|\bexchanged\b|\bcompleted\s+sale\b", re.I)
 
 
+# CONV1 (16 Dec, live 'Please select an interest' x9 on one estate-agent theme: 'I'm interested in...' Buying a property /
+# Selling my property / Renting a property / Letting my property / Something else): an 'I'm interested in' answer is a
+# statement about us. Never one that says we buy, sell, rent or let a property of our own - the honest one ('Something
+# else', 'Other', 'General', a service like 'Lettings' or 'Property management') or none at all.
+INTEREST_KEY = re.compile(r"\binterest(?:ed)?\b", re.I)
+OWN_CLAIM = re.compile(r"\bmy\s+(?:own\s+)?(?:property|properties|home|house|flat|portfolio)\b|"
+                       r"\b(?:buy|sell|rent|let)(?:t?ing)?\s+(?:a|an|my|our|your)\s+(?:property|home|house|flat|room)\b|"
+                       r"\bi\s*(?:am|'m)\s+(?:a|an)\s+(?:landlord|tenant|buyer|seller|vendor|owner|investor|leaseholder)\b",
+                       re.I)
+
+
 def own_move_question(options: list[dict], k: str = "t") -> bool:
     """A list whose options are mostly the sender's own buying / selling position (OWN_MOVE): at least two of them
     and at least half of the real options."""
@@ -426,6 +437,11 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
     v, how = yes_no(real, key, k)
     if v is not None:
         return v, how
+    if INTEREST_KEY.search(key or "") and any(OWN_CLAIM.search(x[k]) or CLIENT_SEEKER.search(x[k]) for x in real):
+        # CONV1: a list of what the SENDER wants to do with a property: only an option that isn't a claim about us
+        honest = [x for x in real if not (OWN_CLAIM.search(x[k]) or CLIENT_SEEKER.search(x[k]) or OWN_MOVE.search(x[k]))]
+        o = _first_match(honest, GENERAL_PREF, k)
+        return (o["v"], "general") if o else (None, "none")
     if age and AGE_KEY.search(key or ""):
         o = age_option(real, int(age), k)
         if o:

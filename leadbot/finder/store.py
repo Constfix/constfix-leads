@@ -72,10 +72,31 @@ def main_label(domain: str) -> str:
     return registrable(domain).split(".")[0]
 
 
+# LEAD3 16 Dec (R2 round 3, rule R7): a hosting platform's staging / preview address is never a firm's website (live
+# #2955 R S Fire Protection -> rsfireprotectioncouk.kinsta.cloud: a staging copy, its form was not the real one).
+# *.wixsite.com / *.wordpress.com stay allowed: for a small firm with no domain of its own that IS its real site.
+PLATFORM_HOSTS = (".kinsta.cloud", ".wpengine.com", ".wpenginepowered.com", ".pages.dev", ".netlify.app",
+                  ".herokuapp.com", ".vercel.app", ".azurewebsites.net", ".cloudwaysapps.com", ".flywheelsites.com",
+                  ".pantheonsite.io", ".onrender.com", ".fly.dev", ".web.app", ".firebaseapp.com", ".github.io",
+                  ".webflow.io", ".myftpupload.com", ".temp.domains")
+STAGING_LABEL = re.compile(r"^(?:staging|stage|stg|dev|develop|test|testing|uat|preview|demo|beta|sandbox)\d*$|"
+                           r"^(?:staging|dev|test|uat|preview)[-.]|[-.](?:staging|dev|uat|preview)$")
+
+
+def staging_host(domain: str | None) -> bool:
+    """R7: a platform / staging / development address, not a firm's own website."""
+    d = (domain or "").lower().removeprefix("www.")
+    if d.endswith(PLATFORM_HOSTS):
+        return True
+    if d == registrable(d):                   # 'test.co.uk' is a name, not a staging prefix
+        return False
+    return bool(STAGING_LABEL.search(d.split(".")[0]))
+
+
 def site_blocked(domain: str | None) -> bool:
     if not domain or "." not in domain:
         return True
-    if domain.endswith(BLOCKED_SUFFIXES):
+    if domain.endswith(BLOCKED_SUFFIXES) or staging_host(domain):
         return True
     if domain.split(".")[0] in ("blog", "blogs", "news", "forum", "community", "jobs", "careers", "shop"):
         return True                 # blog/news/forum sub-sites are not a firm's own site

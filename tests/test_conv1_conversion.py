@@ -359,3 +359,249 @@ def test_cf7_anti_spam_refusal_is_a_bot_check_not_a_wrong_box(lane, spamsite, br
     assert classify(m["blocked_reason"])[0::2] == ("human_check", "their")
     from leadbot.forms.prefilter import HUMAN_FAIL
     assert HUMAN_FAIL.search(m["blocked_reason"])                                 # the nightly learner sees it too
+
+
+# ---------------------------------------------------------------- 9. Contact Form 7: the REAL consent box, not its stand-in
+class ConsentCF7(SpamCF7):
+    """CF7's server: 'Please fill out this field.' for the required consent group when no box came with the form."""
+    def do_POST(self):
+        if "w=tickgroup" not in self.path:      # (a URL with 'consent' in it reads as cookie-banner noise)
+            return super().do_POST()
+        from urllib.parse import parse_qs
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        data = {k: v[0] for k, v in parse_qs(raw).items()}
+        Handler.posts.append(("/cf7", data))
+        if not data.get("checkbox-354[]"):
+            body = {"status": "validation_failed", "message": "One or more fields have an error. Please check and try "
+                    "again.", "invalid_fields": [{"field": "checkbox-354", "message": "Please fill out this field.",
+                                                  "idref": None}], "into": "#wpcf7-f9-o1"}
+        else:
+            body = {"status": "mail_sent", "message": "Thank you for your message. It has been sent.",
+                    "into": "#wpcf7-f9-o1"}
+        return self._send(200, json_dumps(body), "application/json")
+
+
+@pytest.fixture(scope="module")
+def consentsite():
+    import threading
+    from http.server import ThreadingHTTPServer
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), ConsentCF7)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+
+
+def test_the_real_required_consent_box_is_ticked_before_send(lane, consentsite, browser):
+    """#523 nriglobalservices: the consent box looked ticked, the real required input stayed unticked, CF7 said
+    'Please fill out this field.' and the next try had nothing to fix (its words sit in a sibling span). Now the
+    real box is ticked before Send and CF7 takes the message."""
+    Handler.posts.clear()
+    fid = add_firm(lane, consentsite, "conv1_cf7_consent.html?v=consent", key="cf7consent")
+    submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    m = lane.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    posts = [d for p, d in Handler.posts if p == "/cf7"]
+    ev = lane.db.one("SELECT data FROM events WHERE firm_id=? AND type LIKE 'form_%' ORDER BY id DESC LIMIT 1", (fid,))
+    assert m["status"] == "sent" and m["proof_level"] == "server", (m["blocked_reason"], ev["data"][:300])
+    assert posts and posts[0].get("checkbox-354[]") == "Yes", posts                 # right the first time
+
+
+def test_a_required_declaration_box_is_never_ticked(lane, consentsite, browser):
+    """The same place holding a legal declaration: never ticked, whatever their form says (Ray's rule)."""
+    Handler.posts.clear()
+    fid = add_firm(lane, consentsite, "conv1_cf7_consent.html?v=declare", key="cf7declare")
+    submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    m = lane.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    assert m["status"] != "sent", dict(m)
+    assert not any(d.get("checkbox-354[]") for p, d in Handler.posts if p == "/cf7")
+
+
+# ---------------------------------------------------------------- 8. retries only where our side changed
+def _next_day(ctx, fid):
+    """Today's 'tried' mark gone, as on the next day (pick_firms then sees the firm again unless held back)."""
+    ctx.db.execute("DELETE FROM kv WHERE key IN (?,?)", (f"form_try:{fid}", f"form_dry:{fid}"))
+
+
+def _picked(ctx, fid):
+    return fid in {r["id"] for r in SUB.pick_firms(ctx, 50)}
+
+
+def test_a_failure_that_repeats_is_not_retried_until_a_release_fixes_its_class(lane, site, browser, monkeypatch):
+    """Live 7 days: 'no confirmation and the form is unchanged' retries were accepted 2 of 23 (18 failed again).
+    Was: one more try another day, always. Now: parked (never picked, nothing sent or deleted, channel kept) until a
+    release bumps that class's fix mark; then one retry on the fixed code."""
+    from leadbot.forms import retry_gate as RG
+    from leadbot.finder.pipeline import form_ready
+    m = _send(lane, site, browser, "patterns.html?p=grey_nothing")
+    fid = m["firm_id"]
+    assert m["status"] == "failed" and m["blocked_reason"].startswith("no confirmation and the form is unchanged")
+    assert lane.db.kv_get(f"form_retry:{fid}") == "1"                       # still its one retry, held back
+    assert RG.parked(lane, fid)["cls"] == "send_did_nothing"
+    assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "form"
+    _next_day(lane, fid)
+    assert not _picked(lane, fid) and form_ready(lane) == 0                # not offered to the lane, not 'ready'
+    assert RG.unpark(lane) == 0                                             # nothing changed on our side
+    monkeypatch.setitem(RG.FIX_MARK, "send_did_nothing", "2026-12-17-fix")  # a release fixes the class
+    assert RG.unpark(lane) == 1 and _picked(lane, fid)
+    assert lane.db.kv_get(f"{RG.PARK}{fid}").startswith("released ")        # kept as history, not deleted
+    assert "Freed for their retry after a fix: 1" in RG.report(lane.db)
+
+
+def test_a_failure_that_comes_back_keeps_its_retry(lane, site, browser):
+    """'error shown' with no words (2 of 3 retries accepted live), a form over several pages (7 of 12) ...: retried."""
+    from leadbot.forms import retry_gate as RG
+    m = _send(lane, site, browser, "patterns.html?p=cf7_invalid")
+    fid = m["firm_id"]
+    assert m["status"] == "failed" and lane.db.kv_get(f"form_retry:{fid}") == "1"
+    assert RG.parked(lane, fid) is None and json_loads(lane.db.kv_get(f"{RG.FAIL}{fid}"))["cls"]
+    _next_day(lane, fid)
+    assert _picked(lane, fid)
+
+
+def test_retry_gate_rules_and_switch(fctx, monkeypatch):
+    import json
+    from leadbot.forms import retry_gate as RG
+    fctx.settings.dry_run = False
+    for detail, held in (("no confirmation and the form is unchanged", True),
+                         ("error or validation message: 'Please select an interest'", True),
+                         ("the Send button stayed greyed out – their form didn't accept our entries", True),
+                         ("browser validation stopped the form: Which sector are you in? * ('Please select an item in "
+                          "the list.')", True),
+                         ("multi-step form: never reached a message box", False),
+                         ("not sent: TimeoutError: Locator.fill: Timeout 15000ms exceeded", False),
+                         ("error or validation message", False)):
+        fid = fctx.db.insert("INSERT INTO firms(name, domain, source, status, channel) VALUES (?,?,?,?,?)",
+                             (detail[:20], f"{abs(hash(detail))}.test", "test", "verified", "form"))
+        assert bool(RG.on_failure(fctx, fid, detail)) is held, detail
+    # an old failure (before this rule: no record) keeps its retry; the switch off frees everything held
+    assert fctx.db.scalar(f"SELECT COUNT(*) FROM kv WHERE key LIKE '{RG.PARK}%'") == 4
+    monkeypatch.setattr(RG, "on", lambda ctx: False)
+    assert RG.on_failure(fctx, 999, "no confirmation and the form is unchanged") is None
+    assert RG.unpark(fctx) == 4
+    assert "none parked now" in RG.report(fctx.db)
+    assert json.loads(fctx.db.kv_get(f"{RG.FAIL}999"))["cls"] == "send_did_nothing"     # still written down
+
+
+def test_legacy_waiting_retry_is_kept(lane, site):
+    """A firm that failed before this rule existed (form_retry 1, no record) is retried as before."""
+    fid = add_firm(lane, site, "patterns.html?p=grey_nothing", key="gate_legacy")
+    lane.db.kv_set(f"form_retry:{fid}", "1")
+    assert _picked(lane, fid)
+
+
+def test_retry_gate_report_is_on_the_diagnostics_allowlist():
+    import importlib.util
+    import sys
+    from pathlib import Path
+    p = Path(__file__).resolve().parent.parent / "deploy" / "updater" / "core.py"
+    spec = importlib.util.spec_from_file_location("upd_core_conv1b", p)
+    core = importlib.util.module_from_spec(spec)
+    sys.modules["upd_core_conv1b"] = core
+    spec.loader.exec_module(core)
+    assert [c.args for c in core.parse_request("leadbot forms.retry_gate --report")] == [["forms.retry_gate", "--report"]]
+    with pytest.raises(core.RequestRejected):
+        core.parse_request("leadbot forms.retry_gate --apply")
+
+
+def json_loads(s):
+    import json
+    return json.loads(s)
+
+
+# ---------------------------------------------------------------- 10. 'Please select an interest' (task 2, read live)
+def test_interest_list_drawn_as_plain_buttons_gets_the_honest_option(lane, site, browser):
+    """Live mu-property / khp.me (forms.outline #808 / #812): the list is a plain button that draws plain buttons; a
+    1px native select beside it already shows 'Buying a property'. Was: never answered ('Please select an interest'
+    9x in 48 h). Now: opened like a person would, and the honest option chosen - 'Something else', never 'Letting my
+    property' (Ray's 'lettings first' order meant a lettings SERVICE, not a claim that we let a property)."""
+    m = _send(lane, site, browser, "conv1_interest.html?v=else")
+    assert m["status"] == "sent", (m["blocked_reason"],)
+    posted = [b for p, b in Handler.posts if p == "/api/enquiry"]
+    assert posted and posted[-1].get("interest") == "Something else", posted
+
+
+def test_interest_list_with_only_claims_about_us_is_never_answered(lane, site, browser):
+    m = _send(lane, site, browser, "conv1_interest.html?v=noelse")
+    assert m["status"] != "sent"
+    assert not [b for p, b in Handler.posts if p == "/api/enquiry"]
+
+
+def test_interest_answers_are_never_claims_about_our_own_property():
+    from leadbot.forms import answers as A
+    opts = [{"v": str(i), "t": t} for i, t in enumerate(["Buying a property", "Selling my property", "Renting a property",
+                                                         "Letting my property", "Something else"])]
+    assert A.choose(opts, "i'm interested in...")[0] == "4"
+    assert A.choose(opts[:4], "i'm interested in...") == (None, "none")
+    svc = [{"v": t, "t": t} for t in ("Sales", "Lettings", "Property Management", "Other")]
+    assert A.choose(svc, "i'm interested in")[0] == "Lettings"             # a service list keeps Ray's order
+
+
+# ---------------------------------------------------------------- 11. consents skipped by older code get one look now
+AGREE = ("I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware "
+         "that I can revoke my consent at any time.*")
+
+
+@pytest.mark.parametrize("v,label", [("agree", AGREE), ("okay", "YES, I AM OKAY WITH THIS")])
+def test_consent_boxes_skipped_by_older_code_get_one_look_and_go(lane, site, browser, v, label):
+    """R1 round 5 R11 (live 15-16 Dec, x10 + x2): data-processing consents skipped as 'required fields we can't fill
+    honestly' - the label's odd '<app-password?>' is just text. Today's code ticks them (Ray: required consents are
+    ticked), but those firms sat on 'none' for good. Now: one look with today's code (once), and the form goes."""
+    from leadbot.forms import requeue_fixed as RQ
+    fid = add_firm(lane, site, f"conv1_hereby_agree.html?v={v}", key=f"agree_{v}")
+    lane.db.execute("UPDATE firms SET channel='none', form_notes=? WHERE id=?",
+                    (json_dumps({"has_form": True, "unfillable_required": [label]}), fid))
+    lane.db.log_event("form_skipped", fid, "forms", {"reason": f"required fields we can't fill honestly: {label}"})
+    stay = []
+    for k, why, notes in (("verif", "I confirm this is a genuine enquiry., Verification word", {}),
+                          ("decl", "I hereby declare that the information above is true", {}),
+                          ("pc", "Postcode", {}),
+                          ("capt", "Message *", {"captcha": True})):
+        f2 = add_firm(lane, site, "contact.html", key=f"stay_{v}_{k}")
+        lane.db.execute("UPDATE firms SET channel='none', form_notes=? WHERE id=?",
+                        (json_dumps({**notes, "unfillable_required": why.split(", ")}), f2))
+        lane.db.log_event("form_skipped", f2, "forms", {"reason": f"required fields we can't fill honestly: {why}"})
+        stay.append(f2)
+    assert [r["firm_id"] for r in RQ.plan_third(lane)] == [fid]
+    Handler.posts.clear()
+    submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)          # applies it once, then sends
+    m = lane.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    assert m and m["status"] == "sent", dict(m) if m else None
+    assert any(p == "/api/enquiry" and b.get("consent") == "1" for p, b in Handler.posts), Handler.posts
+    assert all(lane.db.scalar("SELECT channel FROM firms WHERE id=?", (x,)) == "none" for x in stay)
+    assert RQ.auto_third_once(lane) is None and RQ.plan_third(lane) == []      # once
+
+
+# ---------------------------------------------------------------- 12. a reCAPTCHA script nothing on the page uses
+def test_recaptcha_script_used_by_nothing_is_not_our_forms_captcha(lane, site, browser):
+    """R1 round 5 R3 (~68 firms parked as 'reCAPTCHA script, no other form on the page uses it'): in the live page
+    the script made no reCAPTCHA client - no widget, badge, token or call anywhere: our form has no CAPTCHA and goes.
+    Nothing is solved or got round."""
+    m = _send(lane, site, browser, "conv1_rc_unused.html")
+    assert m and m["status"] == "sent", dict(m) if m else None
+
+
+def test_recaptcha_v3_that_made_its_client_is_still_a_captcha(lane, site, browser):
+    """The same page with reCAPTCHA v3 switched on (render=<site key>: a client and its badge): skipped as before."""
+    Handler.posts.clear()
+    fid = add_firm(lane, site, "conv1_rc_v3.html", key="rc_v3")
+    c = submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    assert c["skipped_captcha"] == 1 and not c["sent"], c
+    assert not Handler.posts
+
+
+def test_refind_gives_script_only_captcha_firms_one_look(lane, site, browser):
+    """Firms parked on 'none' ONLY for that script get FIND1's one more look; a CAPTCHA in the form never does."""
+    import json
+    from leadbot.forms import refind as RF
+    from leadbot.forms.inspect import inspect_form
+    good = add_firm(lane, site, "conv1_rc_unused.html", key="rc_park")
+    bad = add_firm(lane, site, "conv1_rc_v3.html", key="rc_park_v3")
+    for fid, sig in ((good, ["page:reCAPTCHA script, no other form on the page uses it"]),
+                     (bad, ["form:reCAPTCHA tick box in the form", "form:reCAPTCHA frame in the form"])):
+        lane.db.execute("UPDATE firms SET channel='none', form_notes=? WHERE id=?",
+                        (json.dumps({"has_form": True, "captcha": True, "captcha_signals": sig}), fid))
+        lane.db.log_event("form_skipped", fid, "forms", {"reason": "captcha form (we only use forms without a CAPTCHA)"})
+    assert [r["id"] for r in RF.candidates(lane, 10)] == [good]
+    out = RF.run(lane, inspect=lambda ctx, fid: inspect_form(ctx, fid, browser=browser))
+    assert out["found"] == 1, out
+    assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (good,)) == "form"
+    assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (bad,)) == "none"

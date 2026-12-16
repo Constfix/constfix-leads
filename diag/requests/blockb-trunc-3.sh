@@ -1,0 +1,1 @@
+sql: SELECT c.id, c.firm_id, lower(c.email) e FROM contacts c JOIN firms f ON f.id=c.firm_id WHERE c.id > 666 AND c.dead=0 AND COALESCE(c.verify_status,'') NOT IN ('bad','invalid') AND f.status IN ('verified','contacted') AND f.channel='email' AND c.email NOT LIKE '%.%@%' ORDER BY c.id

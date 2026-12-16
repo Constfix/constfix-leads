@@ -207,7 +207,8 @@ def _choice(*names: str):
 # leadbot/finder/directories.py DIRECTORIES names (a test keeps the two lists equal). The updater runs on the host
 # without the bot's code, so the names are listed here.
 CH_CODES = ("68320", "68310", "68201", "68209", "55900", "98000", "74909", "70229", "71122", "71129", "71200",
-            "74901", "74902", "66210", "66220", "66290")   # finder/companies_house.SIC (+ 98000)
+            "74901", "74902", "66210", "66220", "66290",   # finder/companies_house.SIC (+ 98000)
+            "81100", "43999", "43390", "43290")            # LEAD3: SUBCONTRACT_SIC (lane OFF), read-only measuring
 DIRECTORY_NAMES = ("tpi", "tpo", "prs", "020", "propertymark", "safeagent", "lca", "fia", "ipla", "atac", "rics", "arhm",
                    "ukala")
 
@@ -284,6 +285,7 @@ MODULES: dict[str, dict] = {
     # to fix our-side failures from the real page, not a guessed one. READ-ONLY like formfind: loads the form page the
     # way the forms lane does (robots.txt, honest user agent), types / ticks / sends nothing, stores nothing.
     "forms.outline": {"pos": set(), "flags": {"--message": _int(1, 99_999_999)}},
+    "forms.retry_gate": {"pos": set(), "flags": {"--report": None}},    # CONV1: retries held back (read-only)
     # SUPPLY1 16 Dec: email-lane firms looked at again with today's form finder. --report reads counts only; --sample
     # loads up to 30 waiting firms' pages like the checker does (robots.txt, honest user agent), stores nothing.
     # (No --undo / --apply here.)
@@ -368,6 +370,10 @@ MODULES: dict[str, dict] = {
     "finder.quota": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30)}},   # ENH1: source yield (read-only)
     "finder.agent_fold": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 50)}},  # ENH1: agent fold (read-only)
     "finder.agent_relink": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 80)}},  # LEAD3: lost agents (read-only)
+    "finder.wrong_site": {"pos": set(), "flags": {"--report": None}},   # LEAD3: R6 / R7 wrong-site sweep (read-only)
+    # LEAD3: subcontract judge dry run on the last days' competitor rejects (crawl cache, no AI; <= 60 CH profiles)
+    "checker.subcontract": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30), "--top": _int(1, 100),
+                                                    "--ch-max": _int(0, 60)}},
     "checker.area": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--examples": _int(1, 30),
                                              "--fetch-extra": None, "--misses": None}},
     # --fetch-extra: at most one more page per firm (max 200), politely, into a throw-away cache (nothing stored)

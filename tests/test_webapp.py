@@ -109,7 +109,9 @@ def seed(ctx):
 
 
 def limits(ctx):
-    return yaml.safe_load(ctx.settings.limits_path.read_text())
+    d = yaml.safe_load(ctx.settings.limits_path.read_text())
+    d.setdefault("forms", {})["rotation_days"] = 14      # lead 16 Dec: live is 7 (Ray); these numbers were built for 14
+    return d
 
 
 def test_dashboard_numbers(ctx):
