@@ -288,6 +288,9 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
             return False, why
     if firm["status"] not in ("verified", "contacted"):
         return False, f"firm status is {firm['status']}"
+    from .records import verified_on_sic_only        # BLOCKB R8: never contacted on the SIC 68320 label alone
+    if (firm["source"] or "") != "forms_used" and verified_on_sic_only(db, firm_id):
+        return False, "verified only on its SIC code (its own site shows no target type): checked again first"
     held = held_for_ray(ctx, firm)                 # BUG2 (16 Dec pre-flight): Ray decides first; held, never deleted
     if held:
         return False, held

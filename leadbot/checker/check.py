@@ -215,7 +215,10 @@ def _check(ctx, firm, ev: dict) -> dict:
     if segment is None:              # the site says nothing: an official record may (agent 6, idea #5: block
         from .records import enabled as _rec_on, record_segment     # companies care of it, SIC 68320, TPI ...)
         rec = record_segment(ctx, firm) if _rec_on(ctx) else None   # (free: before the paid AI - IMP3b, 16 Dec)
-        if rec:
+        from .records import sic_only
+        if rec and sic_only(rec):            # BLOCKB R8: the SIC code alone is no target type - the AI decides
+            ev["sic_record"] = rec[2]
+        elif rec:
             segment, firm_type, ev["segment_record"] = rec
             ev["segment_from"] = "record"
     from . import landlords                 # ENH1 (Ray 16 Dec 03:00 'its about lead'): a company that owns homes and
