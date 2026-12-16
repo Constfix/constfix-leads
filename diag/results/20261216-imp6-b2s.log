@@ -1,0 +1,17 @@
+== diag 20261216-imp6-b2s at 2026-12-16T04:59:47Z (server time UTC) ==
+
+$ shot 703
+saved as diag/results/20261216-imp6-b2s-shot-703.jpg
+
+$ shot 687
+saved as diag/results/20261216-imp6-b2s-shot-687.jpg
+
+$ sql: SELECT m.id, substr(e.ts,12,8) t, e.type, substr(e.data,1,700) d FROM messages m JOIN events e ON e.firm_id=m.firm_id AND e.ts >= datetime(m.created_at, '-10 minutes') AND e.type LIKE 'form%' WHERE m.id IN (703,687) ORDER BY e.id LIMIT 12
+id	t	type	d
+687	02:37:08	form_message_shortened	{"from_chars": 645, "to_chars": 673}
+687	02:38:19	form_retry_later	{"reason": "form failed: nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything"}
+687	02:38:19	form_failed	{"message_id": 687, "url": "https://goldlandsurveyors.co.uk/contact", "detail": "nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/155
+703	04:38:09	form_message_shortened	{"from_chars": 653, "to_chars": 682}
+703	04:39:23	form_retry_later	{"reason": "form failed: nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything"}
+703	04:39:23	form_failed	{"message_id": 703, "url": "https://www.ainsleywilmot.co.uk/", "detail": "nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/2493-ainsl
+(6 row(s))
