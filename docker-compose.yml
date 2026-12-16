@@ -90,8 +90,10 @@ services:
       driver: json-file
       options: {max-size: "5m", max-file: "2"}
 
-  # ---- B4 16 Dec: AI phone calls (leadbot/voice/). OFF: these start ONLY with `--profile voice` (or 'voice-twilio')
-  # added by a person once Ray has approved the wording and set limits voice.enabled; the updater never starts them.
+  # ---- B4 16 Dec: AI phone calls (leadbot/voice/). OFF unless the DEPLOYED config/limits.yaml has voice.enabled true:
+  # then the server updater (deploy/updater reconcile_voice) builds them once per release at low priority in a quiet
+  # window and starts them with --no-deps (profile 'voice', or 'voice-twilio' for transport twilio); when it is false it
+  # stops them. Never part of the deploy's health check or roll back; never stopped mid-call.
   # SIP / Twilio keys come from data-run/secrets.env (Ray's Settings page), never from git. CPU cap: 3 CPUs together.
   asterisk:                             # registers with Ray's switchboard provider like a desk phone (one line)
     build: {context: ., dockerfile: deploy/voice/Dockerfile.asterisk}
@@ -118,6 +120,8 @@ services:
     environment:
       LEADBOT_LIMITS: /app/config/limits.yaml
       LEADBOT_DATA_DIR: /data
+      HF_HOME: /data/voice-cache/hf     # speech-to-text model, downloaded once and kept across rebuilds (~0.2 GB)
+      XDG_CACHE_HOME: /data/voice-cache # Piper voice / other model caches
     volumes:
       - ./data-run:/data                # the consent list, calls and transcripts (same database as the bot)
       - ./config/limits.yaml:/app/config/limits.yaml:ro

@@ -1,8 +1,9 @@
-# B4 16 Dec: the AI-call speech agent (leadbot/voice/agent.py). Built and started ONLY with
-# `docker compose --profile voice up -d --build` by a person, after Ray approved the wording and set limits
-# voice.enabled. CPU only: faster-whisper (small.en, int8) + Piper (en_GB) + Silero VAD; Claude through leadbot's code.
+# B4 16 Dec: the AI-call speech agent (leadbot/voice/agent.py). Built (once per release, low priority, in a quiet window)
+# and started by the server updater ONLY while the deployed config/limits.yaml has voice.enabled true (reconcile_voice);
+# stopped when it is false. CPU only: faster-whisper (small.en, int8) + Piper (en_GB) + Silero VAD; Claude through leadbot's code.
 # NOT built in the sandbox: check the package versions on the first test call (calls.py --test-calls 1).
 FROM python:3.12-slim
+LABEL com.constfix.voice=1
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TZ=Europe/London LEADBOT_DATA_DIR=/data
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*

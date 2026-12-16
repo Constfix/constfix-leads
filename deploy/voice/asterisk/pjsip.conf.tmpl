@@ -45,3 +45,6 @@ direct_media=no
 rtp_symmetric=yes
 force_rport=yes
 rewrite_contact=yes
+; send RTP from the start of the call (keep-alive every second while silent): with only outbound SIP and a stateful
+; firewall, our first packet opens the way for the provider's audio (symmetric RTP); no inbound port needs opening
+rtp_keepalive=1

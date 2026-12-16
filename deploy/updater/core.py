@@ -80,6 +80,56 @@ def _cut(s: str, n: int) -> str:
     return (head[:sp] if sp > n // 2 else head).rstrip(" ,;:-") + "…"
 
 
+# ---------------------------------------------------------------- AI calls (voice profiles), git-controlled
+# B4 16 Dec (lead): the voice services start / stop from git, not from the server's config.env: the DEPLOYED
+# config/limits.yaml decides (voice.enabled true -> 'voice' for transport sip, 'voice-twilio' for twilio; false or
+# missing -> none). The main deploy, its health check and roll back never include them.
+VOICE_SERVICES = {"voice": ("asterisk", "voice-agent"), "voice-twilio": ("voice-relay",)}
+VOICE_IMAGES = {"voice": ("constfix-asterisk:latest", "constfix-voice:latest"), "voice-twilio": ()}
+
+
+def voice_profile(limits_text: str | None) -> str | None:
+    """The compose profile the deployed limits.yaml asks for: 'voice' | 'voice-twilio' | None. Reads only the direct
+    children of the top-level 'voice:' block (stdlib: the host has no PyYAML). Anything unclear -> None (off)."""
+    inside, child, vals = False, None, {}
+    for ln in (limits_text or "").splitlines():
+        if not ln.strip() or ln.lstrip().startswith("#"):
+            continue
+        indent = len(ln) - len(ln.lstrip(" "))
+        if indent == 0:
+            inside, child = bool(re.match(r"^voice\s*:\s*(?:#.*)?$", ln)), None
+            continue
+        if not inside:
+            continue
+        child = indent if child is None else child
+        if indent != child:
+            continue
+        m = re.match(r"^\s*([A-Za-z_]+)\s*:\s*([^#]*?)\s*(?:#.*)?$", ln)
+        if m:
+            vals[m.group(1)] = m.group(2).strip().strip('"').strip("'").lower()
+    if vals.get("enabled") not in ("true", "yes"):
+        return None
+    return "voice-twilio" if vals.get("transport") == "twilio" else "voice"
+
+
+def call_in_progress(db_path: str, now: datetime, minutes: int = 15) -> bool:
+    """An AI call being dialled or talking (started in the last `minutes`): never stop / rebuild under it. A database
+    that can't be read counts as busy."""
+    try:
+        con = open_ro(db_path)
+    except sqlite3.Error:
+        return True
+    try:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='voice_calls'").fetchone():
+            return False
+        return bool(con.execute("SELECT COUNT(*) FROM voice_calls WHERE state IN ('dialing','in_call') AND "
+                                "started_at >= ?", (_utc(now - timedelta(minutes=minutes)),)).fetchone()[0])
+    except sqlite3.Error:
+        return True
+    finally:
+        con.close()
+
+
 # ---------------------------------------------------------------- quiet window
 def _utc(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
@@ -420,7 +470,7 @@ MODULES: dict[str, dict] = {
                                                      "--agents": None}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
-BUILTINS = ("ps", "status", "df", "uptime", "free", "version", "nproc", "stats")   # nproc / stats: SPEED1 16 Dec,
+BUILTINS = ("ps", "status", "df", "uptime", "free", "version", "nproc", "stats", "firewall", "listening")   # nproc / stats: SPEED1 16 Dec,
 # CPUs of the server and each container's CPU / memory right now (read-only, no arguments)
 SAFE_TOKEN = re.compile(r"^[A-Za-z0-9_.,:=/@%+-]{1,120}$")
 BAD_CHARS = re.compile(r"[;|&$`<>\\(){}\[\]!*?~\"']")
@@ -450,6 +500,8 @@ class Cmd:
                     "nproc": ["nproc"],
                     "stats": ["docker", "stats", "--no-stream", "--format",
                               "{{.Name}} cpu {{.CPUPerc}} mem {{.MemUsage}} ({{.MemPerc}}) pids {{.PIDs}}"],
+                    # B4 16 Dec (AI calls): is a host firewall active, and what listens (SIP 5062, RTP 10000-10100)
+                    "firewall": ["ufw", "status", "verbose"], "listening": ["ss", "-lnup"],
                     }.get(self.args[0])
         return None
 
@@ -530,7 +582,7 @@ def parse_request(text: str) -> list[Cmd]:
          logs <service> [--since 30m] [--tail 400] [--grep words|more]
          sql: SELECT ...                    (one read-only statement; the database is opened read-only)
          shot <message id>                  (that form's proof picture, as a file next to the result)
-         ps | status | df | uptime | free | version | nproc | stats
+         ps | status | df | uptime | free | version | nproc | stats | firewall | listening
        Anything else -> RequestRejected (the whole request is refused; nothing runs)."""
     cmds: list[Cmd] = []
     for raw in (text or "").splitlines():
