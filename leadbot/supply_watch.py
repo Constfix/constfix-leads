@@ -11,8 +11,8 @@ and the new sources do:
   that reached them + Ray's contact history): 7-13 days = due ONLY because of the 7-day rotation (the wave),
   14 days or more = due under the old 14-day rule as well;
 - opt-outs ('stop' replies) and complaints per 100 touches: reply categories stop / complaint, Ray's inbox stops
-  (ray_inbox_stop) and form complaints (form_complaint), one per firm domain a day; touches = the bot's form clicks +
-  cold emails sent that day. How many came after a 7-13 day rotation form is shown separately.
+  (ray_inbox_stop, always a stop) and the do-not-contact rows the bot's own complaint handlers wrote (reason
+  'complained...'), one per firm domain a day; touches = the bot's form clicks + cold emails sent that day. How many came after a 7-13 day rotation form is shown separately.
 
 Days are UTC days (= UK days in winter); today is counted so far. Nothing is written: it works on a read-only
 database (supply.main opens one). Allowlisted for the diag channel: `leadbot supply --watch`."""
@@ -193,20 +193,33 @@ def stops(ctx, lo: str, hi: str) -> list[dict]:
                         "('stop','complaint') AND r.received_at >= ? AND r.received_at < ?", (lo, hi)):
         key = _domain_key(r["domain"]) or _domain_key(r["from_domain"]) or _domain_key(r["from_addr"])
         add(_day_of(r["received_at"]), key, r["category"], r["firm_id"], r["received_at"])
-    for r in ctx.db.all("SELECT e.ts, e.type, e.firm_id, e.data, f.domain FROM events e LEFT JOIN firms f ON "
-                        "f.id = e.firm_id WHERE e.type IN ('ray_inbox_stop','form_complaint') AND e.ts >= ? "
-                        "AND e.ts < ?", (lo, hi)):
+    # Ray's own inbox (ray_sync): keyword-sorted 'please stop' mails - always STOPS here. Its 'complaint' verdict is a
+    # keyword guess and wrote no complaint anywhere (B6 16 Dec: 15 Dec showed 'complaint 5' while the replies table
+    # held 0 complaints that day: 1 stop reply + 12 stops from Ray's inbox).
+    for r in ctx.db.all("SELECT e.ts, e.firm_id, e.data, f.domain FROM events e LEFT JOIN firms f ON f.id = e.firm_id "
+                        "WHERE e.type='ray_inbox_stop' AND e.ts >= ? AND e.ts < ?", (lo, hi)):
         try:
             d = json.loads(r["data"] or "{}") or {}
         except ValueError:
             d = {}
-        kind = "complaint" if r["type"] == "form_complaint" or d.get("kind") == "complaint" else "stop"
         key = _domain_key(r["domain"]) or _domain_key(d.get("domain")) or _domain_key(d.get("address"))
         firm_id = r["firm_id"]
         if firm_id is None and key:
             f = ctx.db.one("SELECT id FROM firms WHERE domain IN (?, ?) ORDER BY id LIMIT 1", (key, f"www.{key}"))
             firm_id = f["id"] if f else None
-        add(_day_of(r["ts"]), key, kind, firm_id, r["ts"])
+        add(_day_of(r["ts"]), key, "stop", firm_id, r["ts"])
+    # real complaints only: a reply classified 'complaint' (above), or a do-not-contact row the bot's own complaint
+    # handlers wrote (replies._dnc 'complained', forms.on_complaint 'complained about form'; sources reply / forms) -
+    # never Ray's exclusion lists, never a cleared row
+    scols = _cols(ctx.db, "suppression")
+    cleared = "AND COALESCE(s.cleared, '') = ''" if "cleared" in scols else ""
+    for r in ctx.db.all(f"SELECT s.kind, s.value, s.created_at FROM suppression s WHERE s.kind IN ('domain','email') "
+                        f"AND s.source IN ('reply','forms') AND lower(s.reason) LIKE '%complain%' {cleared} "
+                        "AND s.created_at >= ? AND s.created_at < ?", (lo, hi)):
+        key = _domain_key(r["value"])
+        f = ctx.db.one("SELECT id FROM firms WHERE domain IN (?, ?) ORDER BY id LIMIT 1", (key, f"www.{key}")) \
+            if key else None
+        add(_day_of(r["created_at"]), key, "complaint", f["id"] if f else None, r["created_at"])
     return sorted(seen.values(), key=lambda x: (x["day"], x["key"]))
 
 

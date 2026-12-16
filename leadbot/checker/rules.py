@@ -1118,6 +1118,66 @@ GOOD_DOOR = {"info", "enquiries", "enquiry", "office", "hello", "contact", "gene
              "letting", "admin", "reception", "help", "mail"}
 NOT_A_NAME |= WRONG_DEPT | {"newhomes", "vacancy", "info", "enquiries", "office", "admin", "reception", "lettings"}
 
+# B6 (16 Dec, research R3 round 5 ALERT): the director rule (checker/officers.py) skipped every place word, so
+# victoria@brentviewestates.co.uk (#1355, #28 in the 17 Dec order), victoria@montaguesproperty.com (#4031) and
+# victoria@dovesmanagement.co.uk (#4255) were never checked against Companies House officers - but Victoria is a
+# common first name. FORENAMES: common UK first names; a mailbox word that is one of them is checked like a name by
+# the director rule (held when the officers can't be checked: fail closed), whatever the place lists say. Greetings
+# and branch picking still read such a word as a place (in doubt 'Hello,').
+FORENAMES = frozenset("""
+aaron abbie abigail adam adrian aidan alan albert alex alexander alexandra alfie alice alison amanda amber amelia amy
+andrea andrew angela anna anne annie anthony april archie arthur ashley austin barbara barry ben benjamin beth bethany
+beverley bill billy bradley brandon brenda brian bridget brooke bruce caitlin callum cameron carl carly carol caroline
+carter catherine charles charlie charlotte chelsea chester chloe chris christine christopher clare claire clayton
+clifford clifton colin connor craig daisy dale daniel danielle darren david dawn dean debbie deborah denise dennis
+derek diana diane dominic donna dorothy douglas dudley dylan edward eleanor elizabeth ella ellie emily emma eric erin
+ethan eve evelyn faith finley florence frances francesca frank freddie freya gareth gary gavin gemma george georgia
+gerald gillian glenn gloria gordon grace graham grant hannah harley harriet harry harvey hayley hazel heather helen
+henry holly hope howard hugh ian imogen india isaac isabel isabella isla ivy jack jackie jacob jake james jamie jane
+janet jasmine jason jay jean jeff jennifer jenny jeremy jessica jill joan joanne joe john jonathan jordan joseph joshua
+joy joyce judith julia julie june karen kate katherine kathleen katie kay keith kelly kenneth kent kerry kevin kim
+kingsley kingston kirsty laura lauren lee leo leon lesley leslie lewis lily lincoln linda lindsay lisa logan louis
+louise lucas lucy luke lydia lynn madison maisie malcolm marcus margaret maria marie marion mark martin mary matthew
+maureen max megan melissa melvin michael michelle milton miranda molly morgan nancy natalie nathan neil nicholas nicola
+nigel noah norman oliver olivia oscar owen paige pamela patricia patrick paul pauline penny peter philip phoebe
+poppy preston rachel ralph rebecca richard rita robert robin rose rosie ross roy ruby russell ruth ryan sally samantha
+samuel sandra sarah scarlett scott sean shane sharon shaun sheila shelley shirley simon sophie stacey stanley stella
+stephanie stephen steven stewart stuart summer susan sydney tara terry theo thomas tina toby tom tony tracey trevor
+tyler valerie vanessa victoria vincent violet wayne wendy wesley william winston yvonne zoe
+""".split())
+
+# Our area's districts and towns (Ray's 'London and about an hour around it') read as branch / place mailboxes, so a
+# branch inbox never needs a Companies House call (R3 round 5: wendover@, gideapark@, blackstock@, eastcote@,
+# marshalswick@, abbots@ were held or switched for 'officers can't be checked'). Never a first name: FORENAMES win.
+AREA_DISTRICTS = {
+    "wendover", "gidea", "gideapark", "blackstock", "eastcote", "marshalswick", "abbots", "abbotslangley",
+    "amersham", "chesham", "missenden", "beaconsfield", "gerrards", "gerrardscross", "marlow", "princesrisborough",
+    "tring", "berkhamsted", "harpenden", "redbourn", "wheathampstead", "hatfield", "welwyn", "hertford", "ware",
+    "bishopsstortford", "sawbridgeworth", "hoddesdon", "cheshunt", "broxbourne", "potters", "pottersbar", "radlett",
+    "bushey", "borehamwood", "elstree", "rickmansworth", "chorleywood", "croxley", "kingslangley", "hemel",
+    "hemelhempstead", "ruislip", "northwood", "pinner", "ickenham", "hillingdon", "uxbridge", "hayes", "northolt",
+    "greenford", "perivale", "hanwell", "southall", "hounslow", "isleworth", "feltham", "ashford", "staines",
+    "sunbury", "shepperton", "egham", "virginiawater", "weybridge", "walton", "hersham", "esher", "cobham", "molesey",
+    "surbiton", "tolworth", "worcesterpark", "cheam", "sutton", "carshalton", "wallington", "purley", "coulsdon",
+    "caterham", "warlingham", "oxted", "redhill", "reigate", "banstead", "epsom", "ewell", "leatherhead", "dorking",
+    "orpington", "petts", "pettswood", "chislehurst", "sidcup", "bexleyheath", "welling", "erith", "dartford",
+    "swanley", "sevenoaks", "westerham", "tonbridge", "gravesend", "upminster", "hornchurch", "romford", "rainham",
+    "dagenham", "barkingside", "chigwell", "loughton", "buckhurst", "buckhursthill", "woodford", "wanstead", "leyton",
+    "walthamstow", "chingford", "enfield", "southgate", "palmersgreen", "edmonton", "tottenham", "muswell",
+    "crouchend", "hornsey", "highgate", "archway", "holloway", "stroudgreen", "finsbury", "finchley", "whetstone",
+    "totteridge", "mill", "millhill", "edgware", "stanmore", "kenton", "wembley", "harrow", "kingsbury", "neasden",
+    "willesden", "kilburn", "cricklewood", "hendon", "colindale", "brentwood", "billericay", "wickford", "basildon",
+    "rayleigh", "hockley", "benfleet", "grays", "tilbury", "ongar", "epping", "harlow", "ingatestone", "chelmsford",
+    "maidstone", "crawley", "horsham", "guildford", "woking", "camberley", "bracknell", "ascot", "windsor", "maidenhead",
+    "slough", "langley", "iver", "aylesbury", "highwycombe", "wycombe", "luton", "dunstable", "stevenage", "hitchin",
+    "letchworth", "baldock", "stalbans", "watford", "basingstoke", "reading", "wokingham", "cranleigh", "godalming",
+    "farnham", "haslemere", "northampton", "bedford", "southend", "leighonsea", "shoeburyness", "canvey"}
+PLACE_WORDS |= AREA_DISTRICTS - FORENAMES
+# role words that are never a person: no Companies House call needed for them (R3 round 5)
+NEVER_A_NAME = {"greetings", "justask", "ask", "wewillhelp", "hey", "hi", "cs", "csinfo", "connect", "help",
+                "helpdesk", "askus", "talk", "chat"}
+NOT_A_NAME |= (AREA_DISTRICTS - FORENAMES) | NEVER_A_NAME
+
 
 def wrong_department(email: str | None) -> bool:
     """valuations@ / sales@ / sales1@ / new.homes@ / careers@ / accounts@ ...: a department inbox that is never the
