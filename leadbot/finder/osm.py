@@ -182,6 +182,8 @@ def _fetch(ctx, store: Store, tile: str, bbox) -> list[dict] | None:
 def prefetch_job(ctx) -> dict | None:
     """Scheduler entry (find lane, every 15 min): in the night window, fetch the next tile that has no fresh copy
     on disk (one per call), whatever the pipeline target says. Discovery then works from the saved tiles."""
+    if not _enabled(ctx):
+        return None                             # OFF: see OFF_REASON (robots.txt disallows /api/)
     if not night(ctx) or resting(ctx):
         return None
     store = Store(ctx)
@@ -212,7 +214,22 @@ def firm_type(tags: dict) -> str:
     return "estate / letting agent (OpenStreetMap)"
 
 
+# Lead 16 Dec (research R1 round 9): overpass-api.de/robots.txt has 'User-agent: *' / 'Disallow: /api/', and this
+# source posted to /api/interpreter without a robots check. Ray's rule: obey robots.txt. Live it gave 22 firms, 0
+# form-capable. OFF unless limits finder.osm_enabled is true (it is not, and must not be while robots disallows).
+OFF_REASON = "OpenStreetMap Overpass robots.txt disallows /api/ (Ray's robots rule) - source off"
+
+
+def _enabled(ctx) -> bool:
+    try:
+        return bool(ctx.limits.get("finder", "osm_enabled", default=False))
+    except Exception:                          # noqa: BLE001 - no limits: off
+        return False
+
+
 def discover(ctx, store: Store, max_new: int) -> list[int]:
+    if not _enabled(ctx):
+        return []                               # OFF: see OFF_REASON
     ids: list[int] = []
     for tile, bbox in tiles():
         if len(ids) >= max_new or store.halt:
