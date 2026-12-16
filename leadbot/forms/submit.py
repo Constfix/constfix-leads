@@ -811,24 +811,33 @@ COMPOSER_BUTTON = re.compile(r"whatsapp|\b(?:compose|prepare|draft)\b.{0,25}\b(?
 COMPOSER_PREFIX = "not sent: their form only opens"
 
 
-def composer_detail(kind: str) -> str:
-    """Ray's words for a 'form' that only opens an app on the visitor's device (failure_report groups it 'their side')."""
+def composer_detail(kind: str, why: str = "") -> str:
+    """Ray's words for a 'form' that only opens an app on the visitor's device (failure_report groups it 'their side'),
+    with what showed it (their own words, their Send button's label, or the link their page opened)."""
     if kind == "whatsapp":
-        return f"{COMPOSER_PREFIX} WhatsApp on the visitor's phone - nothing goes to their website"
-    return f"{COMPOSER_PREFIX} an email program on the visitor's computer (mailto) - nothing goes to their website"
+        out = f"{COMPOSER_PREFIX} WhatsApp on the visitor's phone - nothing goes to their website"
+    else:
+        out = f"{COMPOSER_PREFIX} an email program on the visitor's computer (mailto) - nothing goes to their website"
+    return out + (f"; {why}" if why else "")
 
 
 def _composer(page, before: dict) -> tuple[str, str] | None:
     """After the click: did Send only open an email program / WhatsApp? The browser's own navigation to mailto: or
-    wa.me (any tab), or their page newly saying 'your email app should open...'."""
+    wa.me (any tab), or their page newly saying 'your email app should open...'. Sets before['composer_why']."""
     nl = before.get("net")
     c = getattr(nl, "composer", None) if nl is not None else None
     if c:
+        before["composer_why"] = "their page opened " + ("WhatsApp (wa.me)" if c[0] == "whatsapp" else "a mailto: link")
         return c
     try:
         from .inspect import MAILTO_NOTE
         added = P.texts(page).get("added") or ""
-        if MAILTO_NOTE.search(added) and not MAILTO_NOTE.search((before.get("texts") or {}).get("all") or ""):
+        m = MAILTO_NOTE.search(added)
+        if m and not MAILTO_NOTE.search((before.get("texts") or {}).get("all") or ""):
+            seg = next((x for x in re.split(r"\s*\|\s*|\n+", added) if MAILTO_NOTE.search(x)), m.group(0))
+            parts = re.split(r"(?<=[.!?])\s", " ".join(seg.split()))
+            seg = next((x for x in parts if MAILTO_NOTE.search(x)), parts[0] if parts else seg)
+            before["composer_why"] = f"their words: '{seg[:100]}'"
             return "email", ""
     except Exception:
         pass
@@ -844,8 +853,8 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
     comp = _composer(page, before)
     if comp and not _left_browser(before):      # a site that ALSO posts to its server is judged as usual
         before["composer"] = comp
-        _proof(before, "failed", None, P.empty_net())
-        return "failed", composer_detail(comp[0])
+        _proof(before, "failed", before.get("composer_why"), P.empty_net())
+        return "failed", composer_detail(comp[0], before.get("composer_why") or "")
     st = B.judge_state(page, before["frame"], before["index"], before["fields"])
     new_bad = [b for b in st["bad"] if b not in before["state"]["bad"]]
     new_ok = [o for o in st["ok"] if o not in before["state"]["ok"]]
@@ -1135,7 +1144,8 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         # Send opens an app on the visitor's device - pressing it can't reach them (and would hand our text to WhatsApp)
         kind = "whatsapp" if re.search(r"whatsapp", send.get("text") or "", re.I) else "email"
         st["composer"] = (kind, "")
-        return "failed", composer_detail(kind), False
+        st["composer_why"] = f"their Send button says '{(send.get('text') or '')[:40]}'"
+        return "failed", composer_detail(kind, st["composer_why"]), False
     held = _hold_values(page, form, st, "before Send")
     if held:
         return "failed", held, False
@@ -1214,7 +1224,8 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
             # BUG2: Send only opened an email program / WhatsApp and nothing went to any server: it can never reach
             # their site this way - no retype, no second press, no 'form unchanged' (our side) report
             st["composer"] = comp
-            return "failed", composer_detail(comp[0]), True
+            st["composer_why"] = before.get("composer_why") or ""
+            return "failed", composer_detail(comp[0], st["composer_why"]), True
         nl = before["net"]
         if status == "failed" and hasattr(nl, "missing_ours") and nl.missing_ours() and not nl.evaluate()["accepted"]:
             if not st.get("retyped"):
@@ -1399,7 +1410,8 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
         to = _reroute(ctx, firm, {**(notes or {}), "mailto_form": True, "mailto": True, "composer": comp[0]},
                       rotation, why, True, emails, url, mid)
         _note_blockers(ctx, fid, ["mailto_form"], stats)
-        return (composer_detail(comp[0]) + " – " + LANE[to] + (f" (their address: {emails[0]})" if emails else ""))[:300]
+        return (composer_detail(comp[0], state.get("composer_why") or "") + " – " + LANE[to]
+                + (f" (their address: {emails[0]})" if emails else ""))[:300]
     try:
         net = before["net"].evaluate() if before.get("net") else P.empty_net()
     except Exception:

@@ -52,8 +52,11 @@ def test_composer_of_reads_only_app_links():
 
 # ---------------------------------------------------------------- Send only opens an email program / WhatsApp
 @pytest.mark.by_hand_off
-@pytest.mark.parametrize("w,kind", [("", "an email program"), ("open", "an email program"), ("whatsapp", "WhatsApp")])
-def test_a_send_that_only_opens_an_app_is_stopped_at_once_and_said_plainly(live, site, browser, w, kind):
+@pytest.mark.parametrize("w,kind,shown", [("", "an email program", "their page opened a mailto: link"),
+                                          ("open", "an email program", "their page opened a mailto: link"),
+                                          ("say", "an email program", "their words: 'Your email app should open"),
+                                          ("whatsapp", "WhatsApp", "their page opened WhatsApp")])
+def test_a_send_that_only_opens_an_app_is_stopped_at_once_and_said_plainly(live, site, browser, w, kind, shown):
     """dreamsupportsolutions / crestgrovelennox (mailto via the page's script), window.open('mailto:'), a WhatsApp tab:
     before, 35-75 s of waiting, our details retyped, Send pressed again, then 'no confirmation and the form is
     unchanged' (our side) and the same again the next day."""
@@ -63,7 +66,7 @@ def test_a_send_that_only_opens_an_app_is_stopped_at_once_and_said_plainly(live,
     m = _msg(live, fid)
     assert m["status"] == "failed" and m["sent_at"] is None                      # not a contact: nothing reached them
     assert m["blocked_reason"].startswith(f"not sent: their form only opens {kind}")
-    assert "unchanged" not in m["blocked_reason"]
+    assert "unchanged" not in m["blocked_reason"] and shown in m["blocked_reason"]     # what showed it, for Ray
     ev = _event(live, "form_failed", fid)
     assert not ev["fixes"] and ev["secs"] < 30                                  # no retype, no second press, no long wait
     firm = live.db.one("SELECT channel, form_notes FROM firms WHERE id=?", (fid,))
@@ -84,6 +87,7 @@ def test_a_send_button_that_says_whatsapp_is_never_pressed(live, site, browser):
     assert _run(live, browser)["failed"] == 1
     m = _msg(live, fid)
     assert m["blocked_reason"].startswith("not sent: their form only opens WhatsApp")
+    assert "their Send button says 'Send via WhatsApp'" in m["blocked_reason"]
     assert _event(live, "form_failed", fid)["submitted"] is False
 
 
