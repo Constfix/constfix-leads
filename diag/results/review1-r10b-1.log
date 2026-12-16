@@ -1,0 +1,10 @@
+== diag review1-r10b-1 at 2026-12-16T19:49:26Z (server time UTC) ==
+
+$ sql: SELECT id, name, source, status, channel, website, form_url, updated_at FROM firms WHERE website LIKE '%tpos.co.uk%' OR website LIKE '%ricsfirms.com%' OR form_url LIKE '%tpos.co.uk%' OR form_url LIKE '%ricsfirms.com%'
+id	name	source	status	channel	website	form_url	updated_at
+3404	RICS Find a Surveyor	brave	rejected	None	https://www.ricsfirms.com/	None	2026-12-16 17:20:02
+(1 row(s))
+
+$ sql: SELECT m.id, m.channel, m.kind, m.status, m.sent_at, substr(m.mailbox,1,90) target FROM messages m JOIN firms f ON f.id=m.firm_id WHERE f.website LIKE '%tpos.co.uk%' OR f.website LIKE '%ricsfirms.com%' OR f.form_url LIKE '%tpos.co.uk%' OR f.form_url LIKE '%ricsfirms.com%'
+id	channel	kind	status	sent_at	target
+(0 row(s))
