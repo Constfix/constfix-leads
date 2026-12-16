@@ -1,0 +1,2 @@
+== diag b6-sqlv-1 at 2026-12-16T17:45:36Z (server time UTC) ==
+REJECTED (nothing ran): sql: only SELECT / WITH statements

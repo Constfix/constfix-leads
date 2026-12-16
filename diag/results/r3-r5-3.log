@@ -1,0 +1,90 @@
+== diag r3-r5-3 at 2026-12-16T17:45:36Z (server time UTC) ==
+
+$ leadbot finder.claude_search --report
+Claude web-search finder (LEAD3): enabled=True, cap $17.00/month, pilot 150 runs, gate 0.3 form-capable/run, 60 runs/day.
+Spent this month (provider anthropic_ws): $0.44
+Runs 8 (ok 8), searches 20, $0.44; firms returned 75, website in the results 74, dropped (not in results) 1, new firms added 19.
+Pilot so far: 8 runs, 19 firms, verified 8, form-capable 2 (0.25 per run), waiting for the checker 0.
+Gate: not decided yet
+  2026-12-16 17:40:15 estate managers        Luton                  returned 12 in-results 12 added 4 $0.047
+  2026-12-16 17:40:12 lettings & PM          Luton                  returned 11 in-results 11 added 7 $0.044
+  2026-12-16 17:40:09 RMC/RTM agents         Luton                  returned 6 in-results 6 added 0 $0.067
+  2026-12-16 17:40:06 block managers         Luton                  returned 10 in-results 9 added 4 $0.046
+  2026-12-16 17:20:12 estate managers        Barking and Dagenham   returned 15 in-results 15 added 2 $0.066
+  2026-12-16 17:20:08 lettings & PM          Barking and Dagenham   returned 12 in-results 12 added 2 $0.065
+  2026-12-16 17:20:06 RMC/RTM agents         Barking and Dagenham   returned 3 in-results 3 added 0 $0.060
+  2026-12-16 17:20:02 block managers         Barking and Dagenham   returned 6 in-results 6 added 0 $0.046
+
+$ sql: SELECT type, COUNT(*) AS n, MAX(ts) AS last, substr(MAX(data),1,250) AS sample FROM events WHERE type LIKE 'claude_search%' GROUP BY type
+type	n	last	sample
+(0 row(s))
+
+$ sql: SELECT provider, COUNT(*) AS rows, ROUND(SUM(cost_usd),4) AS usd, SUM(units) AS units, MIN(ts) AS first, MAX(ts) AS last FROM spend WHERE ts >= '2026-12-01' AND provider IN ('anthropic_ws','anthropic','anthropic_lines') GROUP BY provider
+provider	rows	usd	units	first	last
+anthropic_ws	8	0.4419	20	2026-12-16 17:20:06	2026-12-16 17:40:18
+(1 row(s))
+
+$ sql: SELECT status, channel, COUNT(*) AS n FROM firms WHERE source = 'claude_ws' GROUP BY status, channel
+status	channel	n
+contacted	form	2
+rejected	None	11
+verified	email	4
+verified	none	2
+(4 row(s))
+
+$ sql: SELECT kind, channel, status, COALESCE(personal_line,0) AS pl, COUNT(*) AS n, MAX(substr(created_at,12,5)) AS last FROM messages WHERE created_at >= '2026-12-16 17:21' GROUP BY kind, channel, status, pl
+kind	channel	status	pl	n	last
+first	form	failed	0	3	17:40
+first	form	sent	0	10	17:43
+(2 row(s))
+
+$ sql: SELECT type, COUNT(*) AS n, MAX(ts) AS last FROM events WHERE ts >= '2026-12-16 17:21' AND (type LIKE 'form%' OR type LIKE 'job_%' OR type LIKE '%error%' OR type LIKE '%pause%' OR type LIKE 'reply%' OR type LIKE 'interested%' OR type LIKE 'rotation%') GROUP BY type ORDER BY n DESC LIMIT 25
+type	n	last
+forms_run	17	2026-12-16 17:43:58
+form_message_shortened	13	2026-12-16 17:43:50
+form_sent	9	2026-12-16 17:43:58
+form_refind	6	2026-12-16 17:29:38
+form_field_blockers	4	2026-12-16 17:41:02
+form_failed	3	2026-12-16 17:40:35
+form_skipped	3	2026-12-16 17:43:57
+form_rerouted	2	2026-12-16 17:40:35
+forms_tracking_refresh	2	2026-12-16 17:36:59
+form_confirmed_email	1	2026-12-16 17:39:29
+form_cookie_banner	1	2026-12-16 17:38:45
+form_retry_later	1	2026-12-16 17:38:47
+form_sent_unconfirmed	1	2026-12-16 17:43:10
+(13 row(s))
+
+$ sql: SELECT COUNT(*) AS n FROM firms WHERE status IN ('verified','contacted') AND channel = 'email' AND updated_at >= '2026-12-16 17:21' AND json_valid(form_notes) AND (COALESCE(json_extract(form_notes,'$.no_solicitation'),0) != 0 OR COALESCE(json_extract(form_notes,'$.browser_blocked'),0) != 0 OR COALESCE(json_extract(form_notes,'$.blocked'),0) != 0)
+n
+0
+(1 row(s))
+
+$ sql: SELECT json_extract(data,'$.to') AS to_channel, json_extract(data,'$.kind') AS kind, COUNT(*) AS n FROM events WHERE type = 'form_filtered' AND ts >= '2026-12-16 17:21' GROUP BY 1, 2
+to_channel	kind	n
+(0 row(s))
+
+$ sql: SELECT id, kind, substr(title,1,80) AS title, mode, substr(ts,1,16) AS at FROM app_inbox WHERE ts >= '2026-12-16 17:21' ORDER BY id DESC LIMIT 15
+id	kind	title	mode	at
+(0 row(s))
+
+$ sql: SELECT category, COUNT(*) AS n FROM replies WHERE received_at >= '2026-12-16 17:21' GROUP BY category
+category	n
+autoack	1
+(1 row(s))
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 17:45 (UK)
+Today: 225/1000 forms · firms tried 704 · real sends per firm tried 0.32
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 968.6/h (6 workers) · actual 24.7/h (last 3 h) · 6.24 h of window left
+Checker: 0 waiting (limit 6480) · 149 checked/h · +12.3 form-ready/h · form-ready rate 14.7%
+Finder last 3 h: ico 90, directories 78, claude_ws 19, rmc_self 7, rsh 3
+Accepted by the sites today: 224 of 225 real sends · accept rate 100% (today)
+Forecast: 249/1000 (capacity 6044, from supply 25), ~247 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 40 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days)
+In force: discovery boost level 2 until 18:11 · bulk widened yes
+Last run 17:31: short of firms - did: finder sped up, more bulk-file groups, 5 timed-out firms re-checked, 40 old rejects re-checked
+
+$ logs leadbot --since 15m --tail 400 --grep claude|Claude|web_search|web search|Traceback|ERROR
+leadbot-1  | 2026-12-16 17:40:18,504 INFO leadbot: claude search (pilot): 4 runs, 15 new firms, $0.205
