@@ -1,0 +1,3 @@
+# BUG1: the 8 doubtful re-judge drops - what the checker stored about them (read-only)
+sql: SELECT id, name, domain, segment, firm_type, substr(fact_quote,1,300) fq, substr(fact_text,1,200) ft, score FROM firms WHERE domain IN ('vmlettings.uk','maintainsafety.co.uk','askpartners.co.uk','jvpropertyservices.co.uk','yorkstreethomes.com','safexservices.co.uk','esion.com','goveln.com')
+sql: SELECT e.firm_id, f.domain, substr(e.data,1,700) d FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='verified' AND f.domain IN ('vmlettings.uk','maintainsafety.co.uk','askpartners.co.uk','jvpropertyservices.co.uk','yorkstreethomes.com','safexservices.co.uk','esion.com','goveln.com') ORDER BY e.id
