@@ -1,3 +1,4 @@
+SUPERSEDED (16 Dec): built into leadbot/checker/gate.py (send_gate assist=); kept for the record only.
 --- a/leadbot/checker/gate.py
 +++ b/leadbot/checker/gate.py
 @@ -200,13 +200,16 @@
