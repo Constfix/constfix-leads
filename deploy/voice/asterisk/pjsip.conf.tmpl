@@ -17,6 +17,7 @@ auth_type=userpass
 username=@SIP_USER@
 password=@SIP_PASSWORD@
 
+;REG-BEGIN (left out when Settings 'AI calls: register the line' = no: outbound calls only, nothing rings here)
 [switchboard]
 type=registration
 transport=transport-@SIP_TRANSPORT@
@@ -24,6 +25,7 @@ outbound_auth=switchboard-auth
 server_uri=sip:@SIP_SERVER@@SIP_URI_SUFFIX@
 client_uri=sip:@SIP_USER@@@SIP_SERVER@@SIP_URI_SUFFIX@
 retry_interval=60
+;REG-END
 
 [switchboard]
 type=aor

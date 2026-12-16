@@ -42,6 +42,7 @@ FIELDS = [
     ("SIP_PASSWORD", "AI calls: SIP password", "The desk-phone / softphone password. Telnyx: the credential connection's password.", "secret"),
     ("SIP_CALLER_ID", "AI calls: number to show", "One of YOUR numbers, with country code (+44..., or the Telnyx trial number +1...). Never 020 8144 8113.", "text"),
     ("SIP_TRANSPORT", "AI calls: SIP transport", "udp unless your provider says tcp (Telnyx takes either).", "choice:|udp|tcp"),
+    ("SIP_REGISTER", "AI calls: register the line?", "yes = the bot's phone box signs in like a desk phone (incoming calls to it are refused as busy, never answered). no = outbound calls only (works with a Telnyx credential connection; best on a line other phones share).", "choice:|yes|no"),
     ("VOICE_TEST_NUMBER", "AI calls: your own phone for test calls", "With country code, e.g. +995 5xx xxx xxx or +44 7xxx xxxxxx. Only this number is called while calls are in test mode (Mini App: 'Call my test number'). On a Telnyx trial it must be the number you verified there.", "text"),
     ("CARTESIA_API_KEY", "AI calls voice: Cartesia API key (optional)", "A natural British voice instead of the built-in one. play.cartesia.ai > API keys. Empty = the built-in voice.", "secret"),
     ("ELEVENLABS_API_KEY", "AI calls voice: ElevenLabs API key (optional)", "elevenlabs.io > Profile > API keys. Used if no Cartesia key.", "secret"),

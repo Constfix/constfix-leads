@@ -182,7 +182,8 @@ def test_test_mode_calls_only_the_rows_ray_marked(ctx):
     line = FakeLine()
     assert calls.test_calls(ctx, 1, transport=line, wait_s=0) == [
         {"placed": 0, "why": "voice calls are OFF (limits voice.enabled)"}]       # lead 16 Dec 23:31
-    ctx.limits = _Lim(ctx.limits.base, monthly_cap_gbp=5, enabled=True, per_day=0)    # per_day 0: tests still go
+    ctx.limits = _Lim(ctx.limits.base, monthly_cap_gbp=5, enabled=True, per_day=0,     # per_day 0: tests still go
+                      test_only=False)                                    # (test_only: only the Settings phone)
     ctx.now = lambda: datetime(2027, 1, 9, 21, 0, tzinfo=UK)            # Saturday night: tests may still run
     assert calls.test_calls(ctx, 10, transport=line, wait_s=0) == [
         {"placed": 0, "why": "nobody to call now (no row marked 'test')"}]
@@ -223,7 +224,8 @@ def test_script_filter_and_opt_out(ctx):
     assert "record" not in first.lower()                                    # recording is OFF and never mentioned
     for _ in range(5):
         assert s.hear("When can you come?") == (script.FALLBACK, False)
-    assert s.hear("What do you charge?") == (script.FALLBACK, False)        # Ray 23:19: no prices on these calls
+    assert s.hear("What do you charge?") == ("Our call-out is £120 + VAT to attend, investigate and quote.", False)
+    # Ray 17 Dec 00:32: the approved call-out may be said; any other amount is still replaced (the £90 above)
     close = s.hear("Maybe, let me think about it.")
     assert close == ("Thank you, that's all from me. Thanks for your time. You can reach us at sales@constfix.co.uk or "
                      "71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather we didn't call again, just say and "
@@ -233,7 +235,7 @@ def test_script_filter_and_opt_out(ctx):
     assert not any("7946" in a + b for a, b in asked)                    # never a number in a prompt
     t = json.loads(ctx.db.scalar("SELECT transcript FROM voice_calls WHERE id=?", (s.call_id,)))
     assert t[2]["note"] == "replaced (time or date)" and sum(1 for x in t if x["who"] == "them") == 8
-    assert t[12]["note"] == "replaced (price)"
+    assert t[4]["note"] == "replaced (price)"
 
     s2 = CallSession(ctx, _call(ctx, "Elm Estates Ltd"), llm=lambda *a: pytest.fail("no model after an opt-out"))
     s2.opening()
@@ -499,8 +501,8 @@ def test_a_reply_claiming_to_be_a_person_or_inventing_a_life_is_replaced_by_the_
     for bad in ("Yes, I'm a real person.", "I'm not a robot, don't worry.", "I'm 28 and live in Croydon.",
                 "My kids love that area.", "My name is Emma.", "I'm based in Kent, near the office."):
         assert script.check_reply(bad) == (script.AI_DISCLOSURE, "claimed to be a person / personal details"), bad
-    assert script.check_reply("Our call-out is £120 + VAT to attend, investigate and quote.") == \
-        (script.FALLBACK, "price")                                         # Ray 23:19: no prices on these calls
+    assert script.check_reply("Our call-out is £120 + VAT to attend, investigate and quote.")[1] is None   # 17 Dec
+    assert script.check_reply("Our call-out is £150 + VAT.") == (script.FALLBACK, "price")
     for ok in ("I'm Sarah, ConstFix's automated calling assistant.",
                "I'm 100% sure Ray will email you about that.", "Could you give me the postcode?"):
         assert script.check_reply(ok)[1] is None, ok

@@ -8,8 +8,9 @@ details to whoever looks after contractors and asks for that address (a company 
 named person's address only after the email lane's director check - officers.director_hold, at hand-off).
 Limits (enforced in code, not only asked of the model):
   - facts: only the approved ConstFix facts below (docs/MEMORY.md section 2);
-  - NO prices at all on these calls (not even the call-out); never an arrival or response time, a date or day, a
-    booking / appointment / time slot;
+  - one price only, the call-out word for word (CALL_OUT, Ray approved 17 Dec 2026 00:32 Tbilisi) - any other
+    amount, rate, day rate or discount is replaced; clients: only facts.MAY_NAME_CLIENTS, never what we do for them;
+    never an arrival or response time, a date or day, a booking / appointment / time slot;
   - no gas / boilers; no fire-door certification claims; no discounts, terms or contracts;
   - never a person, never a human job title or role; asked -> the truth (AI_DISCLOSURE), in code;
   - anything else -> "Ray will email you about that." (FALLBACK);
@@ -183,7 +184,13 @@ def email_kind(email: str) -> str:
 #                                 email: no extra charge evenings / weekends / bank holidays)
 #   config/company_profile.yaml   emergency ('24/7 ... including Christmas and bank holidays'), areas (the counties)
 #   Ray's 23:19 script            'We work right through Christmas, including the 31st.'
-# Never prices (facts.FACTS 'pricing' is left out), gas / boilers, fire-door certification, times, booking, clients.
+# No other price (facts.FACTS 'pricing' is left out: only CALL_OUT), gas / boilers, fire-door certification, times,
+# booking, or any client beyond facts.MAY_NAME_CLIENTS.
+# Ray approved 17 Dec 2026 00:32 Tbilisi (leadbot/facts.py FACTS 'pricing', config/company_profile.yaml call_out)
+CALL_OUT = ("£120 + VAT call-out to attend, investigate, find the problem and quote; every job quoted before work "
+            "starts")
+
+
 def _facts() -> str:
     from .. import facts as F
     keep = ("what_we_do", "area", "services", "team", "accreditations", "insurance", "warranty", "emergencies",
@@ -195,7 +202,12 @@ def _facts() -> str:
         "- no extra charge for evenings, weekends or bank holidays; every job is quoted before work starts",
         "- we work right through Christmas, including the 31st",
         "- company: ConstFix Ltd, registered in England and Wales, company no. 12550743; office 71-75 Shelton Street, "
-        "London WC2H 9JQ; email sales@constfix.co.uk"]).replace("GBP", "£")
+        "London WC2H 9JQ; email sales@constfix.co.uk",
+        # Ray approved 17 Dec 2026 00:32 Tbilisi: the call-out price (exactly this; no other price ever) and the
+        # clients Sarah may name (facts.MAY_NAME_CLIENTS only, never what we do for them)
+        f"- the call-out price, word for word: {CALL_OUT}",
+        "- managing agents we already work with (you may name ONLY these, nothing about the work for them): "
+        + ", ".join(F.MAY_NAME_CLIENTS)]).replace("GBP", "£")
 
 
 FACTS = _facts()
@@ -229,7 +241,10 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         "address: a company or role address (such as contractors@ or maintenance@ their company), never a personal "
         "webmail address.\n"
         "Use ONLY these facts:\n" + FACTS + "\n"
-        "Rules: never give any price, rate, fee or discount. Never name any client or customer of ConstFix. "
+        "Rules: the ONLY price you may give is the call-out, word for word: '" + CALL_OUT + "'. Never any other "
+        "price, rate, day rate, hourly rate, fee or discount. The only firms you may name are the managing agents in "
+        "the facts ('we already work with managing agents like ...') - never any other firm, never anything about "
+        "the work we do for them. "
         "Never promise an arrival or response time, a date or a day. Never book, schedule or hold a visit, "
         "appointment or time slot. Never discuss gas or boilers. Never claim fire-door certification. Never agree "
         "terms or contracts. For anything you are not sure of, say exactly: 'Ray will email you about that.'\n"
@@ -314,15 +329,65 @@ BANNED = (
     # 'contractors (list)' is what the call is about (Ray 23:19); contracts / contractual terms stay banned
     ("terms", re.compile(r"(?i)\b(?:discount\w*|contract(?!or)\w*|terms|agreement|free (?:visit|quote|call-?out)|"
                          r"guarantee[ds]?|commission)\b")),
-    # never naming clients on a call (Ray 23:23 persona rules) - the names we may write in emails included
-    ("client named", re.compile(r"(?i)\b(?:urang|crabtree|ipm|rendall|rittner|hml(?: group)?|fexco|encore|petty son|"
-                                r"prestwich|arrow leasehold)\b|\b(?:our |we have )?(?:clients?|customers?) "
-                                r"(?:include|such as|like|are)\b")),
+    ("price", re.compile(r"(?i)\b(?:day|daily|hourly|weekly|labour|standard|fixed|flat|trade) rates?\b|"
+                         r"\brate card\b|\bper (?:hour|day|visit|job|man)\b|\bfixed (?:price|fee)\b|"
+                         r"\b(?:is|are|it's|it is) free\b(?! to)|\bfree of charge\b|\bno charge\b|\bat no cost\b|"
+                         r"\bcosts? nothing\b")),
     ("other number", re.compile(r"(?i)\b0\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}\b|\b(?:info|admin)@")),
 )
 
 
-PRICES_ON_CALLS = False          # Ray 23:19: no prices on these calls (not even the approved call-out)
+# Ray 23:19: no prices; Ray approved 17 Dec 2026 00:32 Tbilisi: the call-out (£120 + VAT) only - any other amount,
+# rate, day rate or discount is still replaced
+PRICES_ON_CALLS = True
+
+
+# Clients (Ray approved 17 Dec 2026 00:32 Tbilisi): only facts.MAY_NAME_CLIENTS, only as 'we already work with
+# managing agents like ...' - never another firm, never anything about the work for them. Firms we must never name.
+NEVER_NAME = re.compile(r"(?i)\b(?:petty son|prestwich|arrow leasehold)\b")
+_CLIENT_CUE = re.compile(r"(?i)\b(?:work(?:s|ed|ing)? (?:with|for)|clients?|customers?|agents? like|firms? like|"
+                         r"companies like|such as|including|the likes of|people like)\b")
+_PROPER = re.compile(r"\b[A-Z][A-Za-z'.-]*(?:\s+(?:&|and|of)\s+[A-Z][A-Za-z'.-]*|\s+[A-Z][A-Za-z'.-]*)*")
+_NOT_A_FIRM = {"i", "we", "they", "you", "london", "constfix", "ray", "sarah", "uk", "christmas", "safecontractor",
+               "chas", "trustpilot", "vat", "and", "the", "our", "your", "their", "yes", "no", "oh", "ah", "so",
+               "great", "lovely", "well", "right", "sure", "absolutely", "actually", "of", "course", "thanks", "thank",
+               "that", "it", "this", "there", "do", "does", "is", "are", "who", "what", "which", "how", "many", "most",
+               "some", "lots", "a", "an", "at", "as", "like", "mostly", "mainly", "also", "just", "not", "ok", "okay",
+               "fine", "good", "perfect", "certainly", "honestly", "if", "when", "for", "with", "all", "any", "both"}
+_WORK_DETAIL = re.compile(r"(?i)\b(?:do (?:a lot|lots|loads|plenty|most|all|the)|fix\w*|repair\w*|maintain\w*|"
+                          r"look(?:ing|s|ed)? after|handl\w*|refurb\w*|"
+                          r"jobs?|projects?|contracts?|blocks?|buildings?|sites?|propert\w*|tenants?|since|years?|"
+                          r"every|all (?:of )?their|their)\b")
+
+
+def _clients() -> list[str]:
+    from .. import facts as F
+    return list(F.MAY_NAME_CLIENTS)
+
+
+def clients_ok(text: str, called: str | None = None) -> bool:
+    """A reply may name only the approved clients, only in a sentence that says nothing about the work for them."""
+    if NEVER_NAME.search(text or ""):
+        return False
+    allowed = [c.lower() for c in _clients()]
+    for sent in re.split(r"(?<=[.!?])\s+", text or ""):
+        low = sent.lower()
+        named = [c for c in allowed if re.search(r"\b" + re.escape(c) + r"\b", low)]
+        rest = sent
+        for c in named:                                  # ('Fexco Property Services' is a name, not a detail)
+            rest = re.sub(r"(?i)\b" + re.escape(c) + r"\b", " ", rest)
+        if named and (_WORK_DETAIL.search(rest) or any(re.search(re.escape(c) + r"'s\b", low) for c in named)):
+            return False                                 # what we do for a client: never
+        if not _CLIENT_CUE.search(sent):
+            continue
+        if called:                                       # the firm on the line may be named ('does Oak Ltd work with')
+            rest = re.sub(r"(?i)\b" + re.escape(called.strip()) + r"\b", " ", rest)
+        for m in _PROPER.finditer(rest):                 # anything still capitalised, before or after the cue
+            words = [w for w in re.split(r"\s+", m.group(0))
+                     if re.split(r"['\u2019]", w.lower().strip("'.,"))[0] not in _NOT_A_FIRM]
+            if words and not all(w in ("&", "and", "of") for w in words):
+                return False                             # a firm that is not on the approved list
+    return True
 
 
 def _money_ok(text: str) -> bool:
@@ -359,7 +424,7 @@ CLAIMS_HUMAN = re.compile(
     r"holiday|weekend)\b|\bmy (?:plans|evening|morning|break|holidays?|christmas|car|train|bus)\b")
 
 
-def check_reply(text: str | None) -> tuple[str, str | None]:
+def check_reply(text: str | None, called: str | None = None) -> tuple[str, str | None]:
     """(what may be spoken, why it was replaced or None). A reply that breaks a limit becomes FALLBACK; one that claims
     to be a person or invents personal details becomes AI_DISCLOSURE."""
     t = " ".join((text or "").replace("[END]", " ").split())
@@ -369,6 +434,8 @@ def check_reply(text: str | None) -> tuple[str, str | None]:
         return AI_DISCLOSURE, "claimed to be a person / personal details"
     if not _money_ok(t):
         return FALLBACK, "price"
+    if not clients_ok(t, called):
+        return FALLBACK, "client named"
     for why, rx in BANNED:
         if why == "other number":
             if any(n for n in rx.findall(t) if re.sub(r"\D", "", n) != re.sub(r"\D", "", CALLBACK)):

@@ -406,12 +406,13 @@ def test_every_ending_says_who_we_are_and_the_address_comes_from_config(ctx):
 
 
 def test_no_price_no_booking_no_times_on_these_calls():
-    for bad in ("Our call-out is £120 + VAT.", "It's £95 a visit.", "I'll book you in for Monday.",
+    for bad in ("Our call-out is £100 + VAT.", "It's £95 a visit.", "I'll book you in for Monday.",
                 "We can be there within 2 hours.", "We'll sign a maintenance contract."):
         assert script.check_reply(bad)[0] == script.FALLBACK, bad
     for ok in ("Would you like to add us to your contractors list?", "We work right through Christmas, including "
                "the 31st.", "We're SafeContractor and CHAS accredited."):
         assert script.check_reply(ok)[1] is None, ok
-    import re
-    assert not re.search(r"£\s?120|GBP\s?120|\+ VAT|call-out (?:GBP|£)", script.FACTS)  # only the insurance figures
-    assert "never give any price" in script.system_prompt(None, None)
+    assert script.CALL_OUT in script.FACTS and "pricing" not in script.FACTS     # Ray 17 Dec: the call-out only
+    assert script.check_reply("Our call-out is £120 + VAT to attend, investigate, find the problem and quote.")[1] \
+        is None
+    assert "Never any other price, rate, day rate" in script.system_prompt(None, None)

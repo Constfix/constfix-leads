@@ -330,11 +330,11 @@ def test_v1_no_build_starts_while_a_release_waits_to_deploy(env):
     u, app, r, published = env
     _switch(app)
     u.tags = lambda: ["release-20261216-2200", "release-20261216-2300"]               # a newer one waits
-    assert u.reconcile_voice() == "voice: a release is waiting to deploy - build after it"
+    assert u.reconcile_voice() == "voice: release release-20261216-2300 is waiting to deploy - build after it"
     assert "build" not in _verbs(r)
     u.tags = lambda: ["release-20261216-2200"]
     u.st["pending"] = "release-20261216-2300"                                         # or is already pending
-    assert u.reconcile_voice() == "voice: a release is waiting to deploy - build after it"
+    assert u.reconcile_voice() == "voice: release release-20261216-2300 is waiting to deploy - build after it"
 
 
 def test_v2_uncached_builds_only_at_night_cached_ones_in_the_day(env):
@@ -452,3 +452,34 @@ def test_n4_the_real_pair_passes_the_import_check():
                         "assert hasattr(updater, 'Updater') and hasattr(updater, 'main') and "
                         "hasattr(core, 'select_release')", str(UPD)], capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, p.stderr
+
+
+def test_r3_a_pending_release_that_failed_never_holds_voice(env):
+    u, app, r, published = env
+    _switch(app)
+    u.tags = lambda: ["release-20261216-2200", "release-20261216-2300"]
+    u.st["pending"], u.st["failed"] = "release-20261216-2300", ["release-20261216-2300"]   # it failed re-staging
+    assert u.reconcile_voice().startswith("voice: voice up (release-20261216-2200)")     # not 'waiting'
+
+
+def test_r3_failed_staging_clears_pending(env):
+    u, app, r, published = env
+    u.st["pending"] = "release-20261216-2300"
+    u.tags = lambda: ["release-20261216-2200", "release-20261216-2300"]
+    u.tag_ok = lambda tag: (True, "ok")
+
+    def broken(tag):
+        raise RuntimeError("docker build exit 1")
+    u.build = broken
+    assert u.maybe_deploy() == "build failed release-20261216-2300"                     # staging dir was gone
+    assert u.st["pending"] is None and "release-20261216-2300" in u.st["failed"]
+
+
+def test_r3_an_unreadable_release_list_still_holds_voice_and_says_so(env):
+    u, app, r, published = env
+    _switch(app)
+
+    def gone():
+        raise OSError("git ls-remote failed")
+    u.tags = gone
+    assert u.reconcile_voice() == "voice: the release list could not be read - build later"
