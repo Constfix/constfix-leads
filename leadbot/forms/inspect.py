@@ -232,8 +232,11 @@ BOOKING_FORM = re.compile(
 BOOKING_FIELD = re.compile(
     r"viewing|valuation|apprais|appointment|\bvisit\b|\barriv|\bdepart|check[\s-]?in|check[\s-]?out|move[\s-]?in|"
     r"\bguests?\b|\bnights?\b|length\s+of\s+stay|time\s*slot|\bslot\b|\bstart\s+date\b|\bhome\s+type\b|\broom\s+type\b|"
-    r"(?:preferred|desired|requested|proposed|choose|select|pick)\s+(?:an?\s+)?(?:[a-z]+\s+)?(?:date|time|day)\b|"
     r"date\s+of\s+(?:visit|viewing|valuation|survey|inspection|appointment|clean)|would\s+you\s+like\s+to\s+live", re.I)
+# a generic 'preferred / desired / requested date or time' box makes it a booking form only when it is REQUIRED: an
+# optional one is simply left empty (optional unknowns are never filled), so sending the form books nothing
+BOOKING_WHEN = re.compile(r"(?:preferred|desired|requested|proposed|choose|select|pick)\s+(?:an?\s+)?(?:[a-z]+\s+)?"
+                          r"(?:date|time|day)\b", re.I)
 NOT_BOOKING_FIELD = re.compile(r"\b(?:call|calling|contact|ring|reach|speak|respond|reply)\b|date\s+of\s+birth", re.I)
 # a clock time; slot buttons often run together in the form's text ('09:0010:0011:00'), so no word boundaries
 TIME_TOKEN = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*(?:am|pm))?", re.I)
@@ -278,7 +281,8 @@ def booking_form(form: dict) -> str | None:
                         f.get("name") or "", f.get("id") or ""))
         if NOT_BOOKING_FIELD.search(key):
             continue
-        if BOOKING_FIELD.search(key) or (f.get("type") in ("date", "time", "datetime-local") and f.get("req")):
+        if BOOKING_FIELD.search(key) or (f.get("req") and (BOOKING_WHEN.search(key) or
+                                                         f.get("type") in ("date", "time", "datetime-local"))):
             return f"a booking form (it asks '{' '.join((f.get('label') or f.get('name') or f['type']).split())[:40]}')"
     return None
 

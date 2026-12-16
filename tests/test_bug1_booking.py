@@ -102,7 +102,7 @@ def _fld(label, typ="text", req=False, group=""):
     _f("Landlord Enquiry", "Name Email Message SUBMIT FORM"),                                                 # 171
     _f("Contact", "Name Email", [_fld("VALUATION TYPE *", "select", True)]),                                 # 210
     _f("Send an enquiry", "Arrive Leave Guests", [_fld("Arrive", "date"), _fld("Leave", "date"), _fld("Guests", "number")]),
-    _f("Request a Free Quote", "Postcode Preferred Time", [_fld("Preferred Time")]),                          # 595
+    _f("Request a Free Quote", "Postcode Preferred Time", [_fld("Preferred Time", req=True)]),                # 595
     _f("Contact", "Which area would you like to live in?", [_fld("Which area would you like to live in?")]),  # 517
     _f("About us", "Name Email Wednesday 16 December 09:00 10:00 11:00 14:00 17:00"),                         # 327
     _f("Book a viewing", "Name Email Message Send"),
@@ -154,3 +154,14 @@ def test_pick_form_prefers_the_general_form():
 def test_the_checker_never_counts_a_booking_form_as_usable():
     assert not C.usable_form({"has_form": True, "inspected": True, "usable": False, "booking_form": "x",
                               "form_kind": "booking"})
+
+
+
+def test_an_optional_preferred_date_or_time_is_left_empty_not_a_booking():
+    """Lead (16 Dec, overnight): an OPTIONAL generic 'Preferred date / time' box is never filled (optional unknowns stay
+    empty), so sending the general form books nothing - not a booking form. A REQUIRED one still is (#595)."""
+    from leadbot.forms.inspect import booking_form
+    opt = _f("Contact us", "Name Email Message Preferred date", [_fld("Preferred date", "date"), _fld("Preferred Time")])
+    assert booking_form(opt) is None
+    req = _f("Contact us", "Name Email Message Preferred date", [_fld("Preferred date", "date", True)])
+    assert booking_form(req)
