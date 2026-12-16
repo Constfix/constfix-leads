@@ -193,6 +193,12 @@ def _check(ctx, firm, ev: dict) -> dict:
     if landlords.enabled() and not on_fixflo and finance_legal.KEY not in skip and \
             landlords.finance_only(firm["name"], site.strong, text, sic):
         raise Reject(landlords.FINANCE_REASON)          # ENH1: only funds / lends / advises / invests
+    from . import umbrella as _umb           # ENH1: membership / umbrella bodies, directories, redress schemes
+    if _umb.enabled() and not on_fixflo:
+        umb, umb_why = _umb.judge(firm["name"], site.strong, text, site.domains | {domain})
+        if umb:
+            ev["umbrella"] = umb_why
+            raise Reject(_umb.UMBRELLA)
     if ftv.reason:
         ev["firm_type_rank"] = ftv.reason
     if not ai_segment:

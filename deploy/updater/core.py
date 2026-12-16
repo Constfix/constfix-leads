@@ -280,6 +280,9 @@ MODULES: dict[str, dict] = {
     "checker.finance_legal": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14)}},
     # ENH1: read-only - past area rejects decided again (crawl cache; --fetch-extra: one polite page per firm into a
     # throw-away cache, max 200, nothing stored)
+    # ENH1: read-only - umbrella / membership bodies among verified-not-contacted firms and recent rejects (cache)
+    "checker.umbrella": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--n": _int(1, 3000),
+                                                 "--examples": _int(1, 30)}},
     "finder.quota": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30)}},   # ENH1: source yield (read-only)
     "finder.agent_fold": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 50)}},  # ENH1: agent fold (read-only)
     "checker.area": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--examples": _int(1, 30),
