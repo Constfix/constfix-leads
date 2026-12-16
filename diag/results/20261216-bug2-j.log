@@ -1,0 +1,318 @@
+== diag 20261216-bug2-j at 2026-12-16T02:43:41Z (server time UTC) ==
+
+$ sql: SELECT substr(value,1,350) AS a, substr(value,351,350) AS b, substr(value,701,350) AS c, substr(value,1051,350) AS d FROM kv WHERE key='deliverability_last'
+a	b	c	d
+{"domain": "constfix.co.uk", "checked_at": "2026-12-15 13:20:31", "spf": {"record": "v=spf1 include:_spf.google.com include:_spf.mail.hostinger.com -all", "lookups": 4, "google": true, "all": "-all", "status": "ok", "note": "OK, 4/10 lookups, ends -all", "fix": ""}, "dkim": {"status": "ok", "selecto	mainkey", "fix": ""}, "dmarc": {"record": "v=DMARC1; p=none; rua=mailto:sulkhan@constfix.co.uk; fo=1", "policy": "none", "reports": true, "status": "ok", "note": "policy none (monitoring only)", "fix": ""}, "mx": {"status": "ok", "hosts": ["alt3.aspmx.l.google.com", "alt1.aspmx.l.google.com", "alt4.	spmx.l.google.com"], "google": true, "note": "Google", "fix": ""}, "ips": ["209.85.220.41"], "blocklists": [{"zone": "dbl.spamhaus.org", "name": "Spamhaus DBL", "target": "constfix.co.uk", "result": "clean", "answer": "nx"}, {"zone": "multi.surbl.org", "name": "SURBL", "target": "constfix.co.uk", "r	uribl.com", "name": "URIBL", "target": "constfix.co.uk", "result": "clean", "answer": "nx"}, {"zone": "zen.spamhaus.org", "name": "Spamhaus ZEN", "target": "209.85.220.41", "result": "clean", "answer": "nx"}, {"zone": "bl.spamcop.net", "name": "SpamCop", "target": "209.85.220.41", "result": "clean",
+(1 row(s))
+
+$ sql: SELECT f.status, f.channel, COUNT(*) n, SUM(f.big_blocks>=15) bb15 FROM firms f JOIN (SELECT firm_id, MAX(blocks) b FROM ch_agents WHERE firm_id IS NOT NULL GROUP BY firm_id) a ON a.firm_id=f.id WHERE a.b >= 15 GROUP BY f.status, f.channel
+status	channel	n	bb15
+excluded	none	1	1
+rejected	None	6	None
+verified	email	4	1
+verified	form	1	1
+(4 row(s))
+
+$ sql: SELECT f.id, substr(f.name,1,34) AS name, f.domain, f.status, f.channel, f.big_blocks AS bb, a.b AS ch, (SELECT COUNT(*) FROM contacts c WHERE c.firm_id=f.id AND c.dead=0 AND c.mx_ok=1) AS mxc, (SELECT MAX(substr(m.sent_at,1,10)) FROM messages m WHERE m.firm_id=f.id AND m.status IN ('sent','sending')) AS last_msg FROM firms f JOIN (SELECT firm_id, MAX(blocks) b FROM ch_agents WHERE firm_id IS NOT NULL GROUP BY firm_id) a ON a.firm_id=f.id WHERE a.b >= 15 ORDER BY a.b DESC LIMIT 25
+id	name	domain	status	channel	bb	ch	mxc	last_msg
+986	Gateway Property Management	gatewayplc.co.uk	rejected	None	None	80	0	None
+143	Aspire Block and Estate Management	aspire-management.co.uk	verified	email	None	64	1	None
+994	Hamilton Chase	hamiltonchase.co.uk	rejected	None	None	56	0	None
+319	Managed Partnerships	managedpartnerships.co.uk	rejected	None	None	38	0	None
+1302	CRAIG SHEEHAN LIMITED	craigsheehan.co.uk	verified	email	None	32	1	None
+490	Baxter Lambert	baxterlambert.co.uk	excluded	none	27	27	0	None
+866	Pembroke Property Management	pembrokepm.co.uk	verified	form	19	19	0	None
+335	Mylako	mylako.com	verified	email	None	17	1	None
+168	Cadmus Property	cadmusproperty.co.uk	rejected	None	None	16	0	None
+367	Qbit Property Management	qbitpm.com	verified	email	16	16	1	None
+698	Averys Property Management	averysmanagement.co.uk	rejected	None	None	16	0	None
+1816	White & Sons	whiteandsons.co.uk	rejected	None	None	16	0	None
+(12 row(s))
+
+$ sql: SELECT id, name, domain, website, segment, firm_type, area, postcode, source, company_no, company_type, company_status, is_corporate, status, score, channel, fact_text, fact_quote, fact_url, angle, big_blocks, fact_fallback FROM firms WHERE id IN (3397, 962, 990, 2498, 2569, 1421, 1316)
+id	name	domain	website	segment	firm_type	area	postcode	source	company_no	company_type	company_status	is_corporate	status	score	channel	fact_text	fact_quote	fact_url	angle	big_blocks	fact_fallback
+962	Castles Estate Agents	castles.london	https://castles.london/	core	letting agent that manages property	Enfield	N9 8AB	forms_used	02004578	ltd	active	1	verified	0.9	email	None	None	None	approved_contractor	None	None
+990	Griffin Group (block management arm)	griffingroup.co.uk	https://griffingroup.co.uk/	core	block manager	Basildon	RM17 5DF	forms_used	10660879	ltd	active	1	verified	0.9	email	Griffin was established in June 2006 on Orsett Road, Grays, Essex	Griffin was established in June 2006 on Orsett Road, Grays, Essex.	https://www.griffingroup.co.uk/about/	approved_contractor	None	None
+1316	BRITISH LAND PROPERTY MANAGEMENT LIMITED	britishland.com	https://www.britishland.com/	core	property / block management (SIC 68320)	LONDON	NW1 3BF	ch_bulk	02893197	ltd	active	1	verified	1.2223	email	None	None	None	approved_contractor	None	1
+1421	QUICK LETTINGS LTD	quick-lettings.co.uk	http://quick-lettings.co.uk/	core	letting agent that manages property	LONDON	N1 5SB	ch_bulk	08558645	ltd	active	1	verified	0.9	email	None	None	None	approved_contractor	None	1
+2498	LANDMARK CONCEPTS LIMITED	landmark-concepts.co.uk	https://landmark-concepts.co.uk/	core	property / block management (SIC 68320)	BARNES	SW13 9LW	ch_bulk	06695496	ltd	active	1	verified	1.2789	email	None	None	None	approved_contractor	None	1
+2569	IDM Property Management LLP	idmpm.com	http://www.idmpm.com/	core	property management firm	Islington	N1 5EA	directory:tpo	OC314011	llp	active	1	verified	1.2	email	IDM today is a result of two families working together for over 35 years	IDM today is a result of two families working together for over 35 years.	https://www.idmproperties.com/about-us/	approved_contractor	None	None
+3397	ENGEL JACOBS LIMITED	engeljacobs.co.uk	https://engeljacobs.co.uk/	core	RMC/RTM managing agent	London	W1W 8BD	ch_bulk	12539750	ltd	active	1	verified	1.793	email	None	None	None	approved_contractor	6	1
+(7 row(s))
+
+$ sql: SELECT id, firm_id, email, first_name, role, is_generic, source_url, source_kind, published_on_own_site, mx_ok, verify_status, dead FROM contacts WHERE firm_id IN (3397, 962, 990, 2498, 2569, 1421, 1316) ORDER BY firm_id, is_generic, id
+id	firm_id	email	first_name	role	is_generic	source_url	source_kind	published_on_own_site	mx_ok	verify_status	dead
+905	962	tottenham@castles.london	Tottenham	None	0	https://www.castles.london/	own_site	1	1	None	0
+906	962	palmersgreen@castles.london	None	None	0	https://www.castles.london/	own_site	1	1	None	0
+907	962	hackney@castles.london	Hackney	None	0	https://www.castles.london/	own_site	1	1	None	0
+908	962	enfield@castles.london	Enfield	None	0	https://www.castles.london/	own_site	1	1	None	0
+911	962	edmonton@castles.london	Edmonton	None	0	https://www.castles.london/	own_site	1	1	None	0
+912	962	crouchend@castles.london	None	None	0	https://www.castles.london/	own_site	1	1	None	0
+913	962	boundsgreen@castles.london	None	None	0	https://www.castles.london/	own_site	1	1	None	0
+914	962	harringay@castles.london	Harringay	None	0	https://www.castles.london/	own_site	1	1	None	0
+915	962	hornsey@castles.london	Hornsey	None	0	https://www.castles.london/	own_site	1	1	None	0
+916	962	highgate@castles.london	Highgate	None	0	https://www.castles.london/	own_site	1	1	None	0
+917	962	muswellhill@castles.london	None	None	0	https://www.castles.london/	own_site	1	1	None	0
+918	962	stokenewington@castles.london	None	None	0	https://www.castles.london/	own_site	1	1	None	0
+919	962	stroudgreen@castles.london	None	None	0	https://www.castles.london/	own_site	1	1	None	0
+920	962	walthamcross@castles.london	None	None	0	https://www.castles.london/	own_site	1	1	None	0
+921	962	winchmorehill@castles.london	None	None	0	https://www.castles.london/	own_site	1	1	None	0
+922	962	woodgreen@castles.london	None	None	0	https://www.castles.london/	own_site	1	1	None	0
+923	962	headoffice@castles.london	None	None	0	https://www.castles.london/	own_site	1	1	None	0
+925	962	nof@castles.london	Nof	None	0	https://www.castles.london/meet-the-team	own_site	1	1	None	0
+926	962	abraham@castles.london	Abraham	None	0	https://www.castles.london/meet-the-team	own_site	1	1	None	0
+927	962	sandro@castles.london	Sandro	None	0	https://www.castles.london/meet-the-team	own_site	1	1	None	0
+928	962	spencer@castles.london	None	None	0	https://www.castles.london/meet-the-team	own_site	1	1	None	0
+929	962	stephen@castles.london	Stephen	None	0	https://www.castles.london/meet-the-team	own_site	1	1	None	0
+930	962	stuart@castles.london	Stuart	None	0	https://www.castles.london/meet-the-team	own_site	1	1	None	0
+931	962	davidm@castles.london	None	None	0	https://www.castles.london/meet-the-team	own_site	1	1	None	0
+932	962	gary@castles.london	Gary	None	0	https://www.castles.london/meet-the-team	own_site	1	1	None	0
+933	962	george@castles.london	George	None	0	https://www.castles.london/meet-the-team	own_site	1	1	None	0
+904	962	hello@castles.london	None	None	1	https://www.castles.london/	own_site	1	1	None	0
+924	962	lettings@castles.london	None	None	1	https://www.castles.london/	own_site	1	1	None	0
+949	990	gft@griffingroup.co.uk	None	None	0	https://www.griffingroup.co.uk/about/griffin-foundation/	own_site	1	1	None	0
+948	990	info@griffingroup.co.uk	None	None	1	https://www.griffingroup.co.uk/	own_site	1	1	None	0
+3104	1316	investor.relations@britishland.com	Investor	None	0	https://www.britishland.com/investors/investor-relations-contacts/	own_site	1	1	None	0
+3105	1316	max.nimmo@britishland.com	Max	None	0	https://www.britishland.com/investors/investor-relations-contacts/	own_site	1	1	None	0
+3106	1316	emma.forshaw@britishland.com	Emma	None	0	https://www.britishland.com/investors/investor-relations-contacts/	own_site	1	1	None	0
+3107	1316	secretariat@britishland.com	None	None	0	https://www.britishland.com/investors/investor-relations-contacts/	own_site	1	1	None	0
+3108	1316	charlotte.whitley@britishland.com	Charlotte	None	0	https://www.britishland.com/media-contacts/	own_site	1	1	None	0
+3109	1316	corporatecomms@britishland.com	None	None	0	https://www.britishland.com/media-contacts/	own_site	1	1	None	0
+3110	1316	info@britishland.com	None	None	1	https://www.britishland.com/contact/	own_site	1	1	None	0
+2368	1421	ozzy@quick-lettings.co.uk	None	None	0	http://quick-lettings.co.uk/	own_site	1	1	None	0
+3084	2498	greg@landmark-concepts.co.uk	Greg	None	0	https://landmark-concepts.co.uk/	own_site	1	1	None	0
+1602	2569	mail@idmpm.com	None	None	1	https://www.idmproperties.com/contact/	own_site	1	1	None	0
+2971	3397	richard@engeljacobs.co.uk	Richard	None	0	https://engeljacobs.co.uk/meet-the-team	own_site	1	1	None	0
+2972	3397	samantha@engeljacobs.co.uk	None	None	0	https://engeljacobs.co.uk/meet-the-team	own_site	1	1	None	0
+2970	3397	info@engeljacobs.co.uk	None	None	1	https://engeljacobs.co.uk/	own_site	1	1	None	0
+(43 row(s))
+
+$ sql: SELECT firm_id, key, label, blocks FROM ch_agents WHERE firm_id IN (3397, 962, 990, 2498, 2569, 1421, 1316)
+firm_id	key	label	blocks
+2569	idm property management	IDM PROPERTY MANAGEMENT LLP	9
+3397	engel jacobs warwick house	ENGEL JACOBS WARWICK HOUSE	6
+3397	engel jacobs	ENGEL JACOBS	6
+(3 row(s))
+
+$ sql: SELECT firm_id, portal, how FROM firm_portals WHERE firm_id IN (3397, 962, 990, 2498, 2569, 1421, 1316)
+firm_id	portal	how
+962	fixflo	cache
+990	fixflo	cache
+3397	dwellant	site+cache
+(3 row(s))
+
+$ sql: SELECT variant, body_variant, COUNT(*) n FROM messages WHERE channel='email' GROUP BY variant, body_variant
+variant	body_variant	n
+None	None	1
+A	None	4
+A	email-approved_contractor-1	6
+A	email-approved_contractor-2	4
+A	email-approved_contractor-3	3
+A	email-reinstatement-3	1
+A	email-two_way_referrals-1	1
+A	email-two_way_referrals-2	1
+A	email-two_way_referrals-3	1
+B	None	6
+B	email-approved_contractor-1	4
+B	email-approved_contractor-2	4
+B	email-approved_contractor-3	4
+B	email-reinstatement-1	1
+B	email-reinstatement-2	1
+B	email-two_way_referrals-1	1
+B	email-two_way_referrals-2	1
+I	None	1
+(18 row(s))
+
+$ sql: SELECT value FROM suppression WHERE kind='name' ORDER BY value
+value
+abc estates (aldermartin baines & cuthbert)
+acara property group (acara management ltd)
+acorn estate management (the acorn group)
+adelaide jones
+alba management
+alliance managing agents ltd
+altus pm
+am surveying & block management (am surveying property services ltd)
+arrow leasehold
+awj construction
+b3living
+bakers fire safety
+bamptons management
+bartholomews
+bawtrys estate management
+bespoke property management (bpm)
+block genie (my facilities management)
+blocnet
+blue crystal property management
+braithwait
+brown & merry
+brunsfield ltd
+bunn & co (london) ltd
+butlers management & consultancy
+c&n estate agents
+castlereagh management ltd
+charters
+cluttons llp
+co-op homes (housing association)
+colin bibra
+countrywide
+courtney green block & estate management
+crabtree
+crawford
+cribs estates ltd
+darcy residential
+dauntons soar management
+day and bell
+denar property management (denar property services ltd)
+douglas lyons & lyons
+eastend sparerooms
+ekin property management ltd
+elm group
+elm ltd
+encore
+encore estates
+essex block management limited
+esskay management services llp
+fairoak estate management
+faraday property management
+fennell estates limited
+fexco
+fifield glyn
+finefair ltd
+fisco
+foxtons
+gascoigne-pees
+gateway property hub
+gena property management ltd
+gppm
+greenwoods residential (greenwood residential properties ltd)
+habitare group ltd
+halletts (w. hallett & co)
+haslams
+haus block management
+hazard free safety
+helen breeze property management (hbpm)
+hermens property
+hml group
+hnf property
+homes of heaven
+homes property management ltd
+houghton estates
+housemanage
+hwm property management ltd
+intercounty
+ipm
+j j homes (properties)
+jaffe properties
+james andrew residential
+jcf property management ltd
+jennings & barrett ltd
+jf property partners
+jfm block & estate management
+jmw barnard management ltd
+jnp
+jw property management
+kdg property ltd
+kent gateway block management limited (kgbm)
+kinleigh folkard & hayward (kfh) block management
+lambert smith hampton residential
+landswood de coy llp
+lane residential
+lawsons & daughters
+lfg property management
+lmv property
+lomond
+london block management
+london fire door consultants
+london fire risk and doors
+lsl
+lyss homes
+m j foreman & co
+managed partnerships
+maunder taylor
+mayfords
+mayfords (block management)
+melvin jacobs
+mih property management
+moreland estate management
+mortar property group ltd
+mvn block management ltd
+neon property services ltd (neon properties london)
+nicholls
+nicolas van patrick
+northwood
+oakhill residential management
+oaktree (west london) ltd
+paladin property management
+parkfords management ltd
+perry hill chartered surveyors (perry hill property management ltd)
+petty son & prestwich
+plaza estates
+pm estates
+preferred management solutions
+prime portfolio ltd
+prime property management
+principia estate & asset management (lrg)
+principle estate management (london office)
+prospect
+purley block management ltd
+qed property management
+quadris
+raglan ltd
+reactik services
+red brick management limited
+regal & co management
+remus management (fexco group - sister of crabtree)
+rendall & rittner
+rent my block
+rhw
+rightio
+ringley group
+rmd properties (london) llp
+robert irving burns (rib)
+roca wimbledon ltd
+s.h. properties
+safe property management
+sandrove brahams & associates (sba)
+sebright property management
+sequence
+serviceteam
+sloan block management
+smith waters llp
+snow white property management
+somerset estates property management
+southside property management services ltd
+space management llp
+st pancras almshouses
+stock page stock
+surbiton block management
+susan metcalfe residential property management
+synergy
+temphis
+the safety effect
+tideway property managers
+tlc estate agents (tlc real estate services)
+tn sales
+urang
+vestra
+vfm property management
+victor michael ltd
+wayne & silver
+westbury residential
+willmotts
+wilson hawkins
+wilson peacock
+ws real estates
+xl property
+your home property management
+(180 row(s))
+
+$ sql: SELECT value FROM suppression WHERE kind='domain' AND (value LIKE '%quick%' OR value LIKE '%britishland%' OR value LIKE '%castles%' OR value LIKE '%griffin%' OR value LIKE '%engel%' OR value LIKE '%landmark%' OR value LIKE '%idm%')
+value
+quicklettings.co.uk
+(1 row(s))
+
+$ sql: SELECT COUNT(*) n FROM suppression s JOIN firms f ON (s.kind='domain' AND s.value=f.domain) WHERE f.channel='email' AND f.status='verified'
+n
+0
+(1 row(s))
