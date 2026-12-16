@@ -1,0 +1,25 @@
+== diag conv1r-cf7-1 at 2026-12-16T14:29:26Z (server time UTC) ==
+
+$ sql: SELECT m.id, f.domain, substr(m.blocked_reason,1,300) r, substr(json_extract(e.data,'$.fixes'),1,400) fixes, substr(json_extract(e.data,'$.auto_answered'),1,300) auto FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN events e ON e.type='form_failed' AND json_extract(e.data,'$.message_id')=m.id WHERE m.id IN (607,523,423,682)
+id	domain	r	fixes	auto
+423	avanton.co.uk	the site said a field was wrong (Contact Form 7: validation_failed)	[]	[]
+523	nriglobalservices.com	the site said a field was wrong (Contact Form 7: validation_failed)	[]	[{"label":"checkbox-354[]","as":"ticked (privacy box)"}]
+607	mdbespokesolutions.com	the site said a field was wrong (Contact Form 7: validation_failed)	["after 'the site's app didn't receive our details (the sit': phone as 020 3290 8568","after 'the site's app didn't receive our details (the sit': answered: Your Name  The field is requir, Email Address  The field is re, Address, Address Where work is to be ca"]	[{"label":"Address Where work is to be carried out","as":"our office address"},{"label":"Property Size 1 bedroom 2 bedrooms 3 bed","as":"smallest / 1"},{"label":"Your Name  The field is requir","as":"our name"},{"label":"Email Address  The field is re","as":"our email"},{"label":"Address","as":"our 
+682	goodbyeasbestos.co.uk	the site said a field was wrong (Contact Form 7: validation_failed)	["after 'the site said a field was wrong (Contact Form 7: v': phone as 020 3290 8568","after 'the site said a field was wrong (Contact Form 7: v': answered: Your Name The field is require, Secondary Website Url:"]	[{"label":"Postcode","as":"our postcode"},{"label":"Your Name The field is require","as":"our name"},{"label":"Secondary Website Url:","as":"our website"}]
+(4 row(s))
+
+$ sql: SELECT f.domain, substr(f.form_notes, instr(f.form_notes,'"fields"'), 1500) flds FROM firms f WHERE f.domain IN ('mdbespokesolutions.com','nriglobalservices.com','avanton.co.uk')
+domain	flds
+avanton.co.uk	"fields": [{"label": "Name *", "type": "text", "role": "name", "required": true}, {"label": "Email address *", "type": "email", "role": "email", "required": true}, {"label": "Phone number", "type": "tel", "role": "phone", "required": false}, {"label": "Message *", "type": "textarea", "role": "messag
+mdbespokesolutions.com	"fields": [{"label": "Your Name *", "type": "text", "role": "name", "required": true}, {"label": "Contact Number *", "type": "tel", "role": "phone", "required": true}, {"label": "Email Address *", "type": "email", "role": "email", "required": true}, {"label": "Address", "type": "textarea", "role": "
+nriglobalservices.com	"fields": [{"label": "Name", "type": "text", "role": "name", "required": true}, {"label": "Email Address", "type": "email", "role": "email", "required": true}, {"label": "Phone Number", "type": "tel", "role": "phone", "required": true}, {"label": "Message", "type": "textarea", "role": "message", "re
+(3 row(s))
+
+$ shot 607
+saved as diag/results/conv1r-cf7-1-shot-607.jpg
+
+$ shot 523
+saved as diag/results/conv1r-cf7-1-shot-523.jpg
+
+$ shot 423
+saved as diag/results/conv1r-cf7-1-shot-423.jpg
