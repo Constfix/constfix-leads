@@ -1,0 +1,34 @@
+== diag 20261216-rsh-m at 2026-12-16T03:58:33Z (server time UTC) ==
+
+$ leadbot finder.rsh --measure --ch 200
+Publication page: https://www.gov.uk/government/publications/registered-providers-of-social-housing
+Licence: Open Government Licence line found on the page. File: https://assets.publishing.service.gov.uk/media/6b0029fee43662b58d1075f6/List_of_registered_providers_18_November_2026.xlsx
+list: {"rows": 1578, "local_authorities": 233, "kept": 1345}
+designation: {"Non-profit": 1253, "Profit": 92}
+form: {"Registered society": 718, "Charity": 265, "Charitable company": 193, "Company": 136, "Charitable incorporated organisation": 30, "Limited liability partnership": 3}
+corporate_by_form: 1080
+already_in_firms: {"exact": 59, "loose": 13}
+their_status: {"forms_used:rejected": 39, "forms_used:verified": 21, "ch_bulk:rejected": 4, "ch_bulk:contacted": 2, "directory:tpi:verified": 1, "companies_house:verified": 1, "brave:rejected": 1, "ch_bulk:verified": 1, "forms_used:dup": 1, "member_list:arco:rejected": 1}
+in_contact_history: 97
+do_not_contact_names: 2
+new_to_us: 1236
+area: {"in_area (bulk table)": 44, "outside (CH search)": 112, "CH record not active": 36, "no exact CH match (charity form)": 40, "no exact CH match": 5, "in_area (CH search)": 7}
+ch_searched: 200
+not_searched: 992
+estimate_in_area_new: 86
+examples in our area (new to us):
+  Legal & General Affordable Homes (Investment 2) Limited [5209, Company, EC, ltd]
+  Passage Housing Services [4842, Charitable company, SW, private-limited-guarant-nsc-limited-exemption]
+  Reading YMCA [L4551, Charitable company, RG, private-limited-guarant-nsc-limited-exemption]
+  Rosewood Housing Limited [5055, Company, WC, ltd]
+  Seymour Street Homes Limited [4848, Company, NW, ltd]
+  T3 Residential Limited [5161, Company, E, ltd]
+  The Abbeyfield West Herts Society Limited [H0213, Charitable company, WD, private-limited-guarant-nsc]
+
+$ leadbot finder.rsh --report
+Regulator of Social Housing - registered providers (not local authorities; registered in our area)
+Last load: none yet (job 'rsh' fetches it)
+File: not fetched yet
+Providers: none yet
+Firms added from the list: none
+  forms sent to them: 0
