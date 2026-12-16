@@ -92,6 +92,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(302, "", headers=[("Location", loc)])
         if self.path == "/static-thanks.html":             # a static host serving a plain page to a POST (INV1)
             return self._send(200, "<html><body><h1>Thank you for your message</h1></body></html>")
+        if self.path.startswith("/api/status/"):           # BUG1: answers with the status named in the address
+            code = int(self.path.rsplit("/", 1)[-1] or 200)
+            return self._send(code, f"<html><body><h1>{code}</h1></body></html>")
         if self.path == "/api/broken":                     # the site's server falls over
             return self._send(500, "Internal Server Error", "text/html")
         self._send(200, (FIX / "error.html").read_text().replace("<form", "<p class='error'>There was a problem sending "

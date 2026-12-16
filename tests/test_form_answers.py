@@ -30,7 +30,7 @@ def test_every_required_question_gets_a_relatable_answer(live, site, browser):
     assert p["who"] == "landlord"                                   # no Other / Supplier: the property-side option
     assert p["heard"] == "Online search"
     assert p["budget"] == "b1"                                      # the lowest range
-    assert p["viewing"] == A.next_working_day().isoformat()
+    assert "viewing" not in p                    # BUG1: a viewing date makes it a booking form (test_bug1_booking)
     assert p["beds"] == "1" and p["ptype"] == "commercial"
     assert p["property_address"] == "71-75 Shelton Street, London WC2H 9JQ"
     assert (p["town"], p["postcode"]) == ("London", "WC2H 9JQ")
@@ -40,7 +40,7 @@ def test_every_required_question_gets_a_relatable_answer(live, site, browser):
     ev = json.loads(live.db.one("SELECT data FROM events WHERE type='form_sent' AND firm_id=?", (fid,))["data"])
     got = {a["label"]: a["as"] for a in ev["auto_answered"]}
     assert got["I am a *"] == "closest property option" and got["Your property address *"] == "our office address"
-    assert got["Budget *"] == "not sure / lowest" and got["Preferred viewing date *"] == "next working day"
+    assert got["Budget *"] == "not sure / lowest"
     assert got["How did you hear about us? *"] == "online search" and got["Postcode *"] == "our postcode"
     assert all(len(a["as"]) < 40 for a in ev["auto_answered"])     # kinds, never long values
 

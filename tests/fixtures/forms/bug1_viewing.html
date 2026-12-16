@@ -1,0 +1,11 @@
+<!doctype html><html><head><title>Landlords</title></head><body><h1>Request a free viewing</h1>
+<!-- BUG1, live 16 Dec #509 hillsconsortium.com/contact: 'Tell us about your property and we'll call to arrange a free
+     viewing' - the only form on the site. Never sent. -->
+<p>Tell us a little about your property and we'll call to arrange a free viewing.</p>
+<form id="f" action="/submit" method="post">
+  <p><label for="n">Your name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="p">Property postcode</label><input id="p" name="postcode" required></p>
+  <p><label for="m">Anything else (optional)</label><textarea id="m" name="message"></textarea></p>
+  <button type="submit">Request a free viewing</button>
+</form></body></html>

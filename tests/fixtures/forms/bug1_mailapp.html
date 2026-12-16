@@ -1,0 +1,20 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Send an enquiry</h2>
+<!-- BUG1, live 16 Dec #502 checkssorted / #451 lysara / #394 tuxestates: the form only composes an email in the
+     visitor's own mail program; nothing is sent to the website.
+     ?v=text: the site says so after Send; ?v=button: only the button's label says so ('Prepare email enquiry'). -->
+<div id="wrap"><form id="f" action="#">
+  <p><label for="n">Your name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email address</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message</label><textarea id="m" name="message" required></textarea></p>
+  <button id="b" type="submit">Send enquiry</button>
+  <p id="note"></p>
+</form></div>
+<script>
+const v = new URLSearchParams(location.search).get('v') || 'text';
+if (v === 'button') document.getElementById('b').textContent = 'Prepare email enquiry';
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  if (v === 'text') document.getElementById('note').textContent = 'Your email app should open with the enquiry ready to send.';
+});
+</script>
+</body></html>

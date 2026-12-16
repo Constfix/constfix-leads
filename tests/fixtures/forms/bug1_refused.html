@@ -1,0 +1,25 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Send us a message</h2>
+<!-- BUG1, live 16 Dec #432 ecolionhousing.co.uk: the page says 'Success!' whatever the server answers.
+     ?st= the status their server gives (405 refused, 500 crashed, 200 took it);
+     ?v=link: the Send is a link (not a <button>) whose own label turns 'Success!' (the live case);
+     ?v=panel: a thank-you panel replaces the form. -->
+<div id="wrap"><form id="f" action="#" onsubmit="return false">
+  <p><label for="n">Name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message</label><textarea id="m" name="message" required></textarea></p>
+  <a class="btn" id="b" href="#">Send message</a>
+</form><div id="out"></div></div>
+<script>
+const q = new URLSearchParams(location.search), st = q.get('st') || '405', v = q.get('v') || 'panel';
+document.getElementById('b').addEventListener('click', e => {
+  e.preventDefault();
+  const f = document.getElementById('f');
+  if (!f.reportValidity()) return;
+  fetch('/api/status/' + st, {method: 'POST', body: new URLSearchParams(new FormData(f))}).catch(() => {}).finally(() => {
+    if (v === 'link') document.getElementById('b').textContent = 'Success!';
+    else { f.style.display = 'none';
+      document.getElementById('out').innerHTML = '<h3>Thank you!</h3><p>We will be in touch shortly.</p>'; }
+  });
+});
+</script>
+</body></html>

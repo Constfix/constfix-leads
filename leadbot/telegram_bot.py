@@ -798,14 +798,15 @@ def form_item_action(ctx, action: str, qid: int) -> str:
         m = db.one("SELECT id FROM messages WHERE firm_id=? AND channel='form' AND status IN ('drafted','dry_run') "
                    "ORDER BY id DESC LIMIT 1", (firm["id"],))
         if m:
-            db.execute("UPDATE messages SET status='sent', kind=?, sent_at=?, blocked_reason=NULL, variant='ray', "
-                       "mailbox=COALESCE(mailbox, ?) WHERE id=?", (kind, now, row["url"], m["id"]))
+            db.execute("UPDATE messages SET status='sent', kind=?, sent_at=?, blocked_reason='submitted by Ray', "
+                       "variant='ray', proof_level='unconfirmed', mailbox=COALESCE(mailbox, ?) WHERE id=?",
+                       (kind, now, row["url"], m["id"]))          # BUG1: Ray's own send - no bot proof, never 'confirmed'
             mid = m["id"]
         else:
             mid = db.insert("INSERT INTO messages(firm_id, channel, kind, mailbox, body, variant, status, sent_at, "
-                            "created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                            "created_at, blocked_reason, proof_level) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                             (firm["id"], "form", kind, row["url"], _form_message_text(ctx, row) or "(sent by Ray)",
-                             "ray", "sent", now, now))
+                             "ray", "sent", now, now, "submitted by Ray", "unconfirmed"))
         db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=? "
                    "AND status NOT IN ('dnc','approved','replied')", (firm["id"],))
         db.execute("UPDATE ray_queue SET status='done' WHERE id=?", (qid,))

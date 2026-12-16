@@ -682,9 +682,12 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
     if new_ok:
         words = new_ok[0].split(":", 1)[1] if ":" in new_ok[0] and not new_ok[0].startswith("cf7:") else None
         generic = all(o.startswith("generic:") for o in new_ok)
-        if generic and not _left_browser(before):      # a theme's own 'success' box with nothing sent: not proof
+        if not _left_browser(before):      # a 'success' box with nothing sent is not proof - a form builder's too (BUG1)
             before["page_ok"] = "confirmation shown: " + new_ok[0]
         else:
+            refused = _thanks_refused(before, net, words or new_ok[0])
+            if refused:
+                return refused
             _proof(before, "page" if generic else "server", words, net)
             return "sent", "confirmation shown: " + new_ok[0]
     if net["accepted"]:
@@ -704,6 +707,9 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
     if page.url != before["url"] and THANKS_URL.search(url.path + "?" + url.query + "#" + url.fragment):
         where = f"redirected to {url.path}{'?' + url.query if url.query else ''}"[:120]
         if _left_browser(before):
+            refused = _thanks_refused(before, net, where)
+            if refused:
+                return refused
             _proof(before, "page", None, net)
             return "sent", where
         before["page_ok"] = where                     # a thank-you page reached with nothing sent to any server
@@ -739,9 +745,42 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
         if not _left_browser(before):          # INV1: a thank-you with nothing sent (live: featfactory's Send button
             before["page_ok"] = "success message seen"     # relabelled itself 'Thank you') - keep waiting, then judge
             return None
+        refused = _thanks_refused(before, net, P.thanks_words(before["texts"], after, before.get("ours") or ""))
+        if refused:
+            return refused
         _proof(before, "page", None, net)
         return "sent", "success message seen"
     return None
+
+
+def _thanks_refused(before: dict, net: dict, what: str | None) -> tuple[str, str] | None:
+    """BUG1 (live 16 Dec #432 ecolionhousing: 'Success!' shown, the only request answered HTTP 405): a thank-you their
+    page draws is no proof when every request that left the browser was turned away and none was taken.
+    4xx only -> 'failed' (it never reached them); 5xx / no answer at all -> 'sent_unconfirmed' (their server may have
+    kept it before falling over). None -> the thank-you stands."""
+    nl = before.get("net")
+    try:
+        ref = nl.refusal() if nl is not None and hasattr(nl, "refusal") else None
+    except Exception:
+        ref = None
+    if not ref:
+        return None
+    kind, st = ref
+    shown = f" ('{_short_words(what)}')" if what and _short_words(what) else ""
+    if kind == "refused":
+        _proof(before, "failed", _short_words(what) or None, net)
+        before["error_words"] = f"their server refused it (HTTP {st})"
+        return "failed", (f"their page showed a thank-you{shown} but their server refused the message (HTTP {st}) - "
+                          "it never reached them")[:300]
+    _proof(before, "unconfirmed", _short_words(what) or None, net)
+    why = f"their server had an error (HTTP {st})" if kind == "error" else "their server never answered"
+    return UNCONFIRMED, f"their page showed a thank-you{shown} but {why} - it may not have arrived"[:300]
+
+
+def _short_words(s: str | None) -> str:
+    s = re.sub(r"^(?:confirmation shown: )?(?:generic|wpforms|gravity|elementor|ninja|formidable|squarespace|webflow|"
+               r"hubspot|wix|cf7):", "", " ".join(str(s or "").split()))
+    return s[:80]
 
 
 def _retype(page, form: dict, st: dict) -> list[str]:
@@ -848,13 +887,18 @@ def _grey_zone(page, before: dict) -> tuple[str, str]:
     if nl is not None and hasattr(nl, "pending") and nl.pending():
         return UNCONFIRMED, "we pressed Send and our message left for their server, which hadn't answered after 50 s"
     _proof(before, "failed", None, net)
+    sent_any = bool(nl is not None and hasattr(nl, "any_posts") and nl.any_posts())
+    if not sent_any:                          # BUG1 (live 16 Dec #502 / #451 / #394): the site says its form only
+        mail_app = P.mail_app_words(P.texts(page), before.get("send_text") or "")    # opens a draft in a mail app
+        if mail_app:
+            return "failed", (f"their form only opens an email program with a draft ({mail_app}) - nothing goes "
+                              "to their website")[:300]
     try:                                      # nothing happened: is a hidden CAPTCHA holding the form back?
         cap = CAP.live_signals(page, {"frame": before["frame"], "index": before["index"]})
     except Exception:
         cap = []
     if cap:
         return "failed", f"CAPTCHA refused: nothing happened and the form has a hidden CAPTCHA ({cap[0][:50]})"
-    sent_any = bool(nl is not None and hasattr(nl, "any_posts") and nl.any_posts())
     if U.send_disabled(page, {"frame": before["frame"], "index": before["index"]}):
         if not sent_any:
             return "failed", ("their page never sent it: the Send button went grey and stayed grey, and nothing was "
@@ -877,6 +921,24 @@ def _get_submitted(page, before: dict) -> bool:
 
 REQUEST_SUBMIT_JS = ("f => { const b = f.querySelector('button[type=submit], input[type=submit], input[type=image], "
                      "button:not([type])'); f.requestSubmit(b || undefined); }")
+
+
+def _booking_press(floc, send: dict) -> str | None:
+    """BUG1 (live 15 Dec #327 defoelettings: the '17:00' slot was pressed as Send and a valuation got booked at our
+    address): what would be pressed - the marked Send, else the form's own first submit button - must not be a time
+    slot, a date, or a 'Book / Reserve / Schedule / Request a viewing' control. -> why not, or None."""
+    label = send.get("text") if send.get("found") else None
+    if not send.get("found"):
+        try:
+            b = floc.locator(SUBMIT_SEL).first
+            if b.count():
+                label = (b.inner_text(timeout=2000) or b.get_attribute("value", timeout=2000) or "").strip()
+        except Exception:
+            label = None
+    label = " ".join(str(label or "").split())
+    if label and U.BOOK_LABEL.search(label):
+        return f"not pressed: its button says '{label[:40]}' - that books something, and the bot never books anything"
+    return None
 
 
 def _click(page, form: dict, floc, send: dict) -> None:
@@ -924,6 +986,9 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     send = U.find_send(page, form)
     st["send"] = {k: send.get(k) for k in ("found", "text", "inside", "count", "aspnet")}
     st.setdefault("fixes", [])
+    booking = _booking_press(floc, send)
+    if booking:                                # BUG1: never pressed (a time slot / 'Book ...' is no Send button)
+        return "failed", booking, False
     if not floc.evaluate("f => f.checkValidity()") or send.get("disabled"):
         ok, why, fixes = U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])
         st["fixes"] += fixes
@@ -940,12 +1005,14 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         P.prepare(page, form)                  # note what appears next to the form after the click
         before = {"frame": form["frame"], "index": form["index"], "fields": fields or [], "url": page.url,
                   "texts": P.texts(page), "invalid": _invalid(page), "ours": st.get("ours") or "",
-                  "targets": P.success_targets(page, form)}
+                  "targets": P.success_targets(page, form), "send_text": send.get("text") or ""}
         before["state"] = B.judge_state(page, before["frame"], before["index"], before["fields"])
         st["before"] = before
         before["net"] = P.NetLog(page)          # what the site's server answers (summaries only, never bodies)
         before["net"].email = ((st.get("identity") or {}).get("email") or "").lower()
         before["net"].arm()
+        if attempts and _booking_press(floc, send):       # a later try never presses a booking control either
+            return "failed", _booking_press(floc, send), True
         st["clicked"] = True
         _click(page, form, floc, send)
         before["t_click"] = time.monotonic()
@@ -1256,6 +1323,11 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             if notes.get("transient"):     # a bad day: keep the checker's good notes (and the form lead) as they are
                 return _transient(ctx, firm, notes.get("reason", "site not loading"), rotation)
             store_notes(ctx, fid, notes)
+            if notes.get("booking_form"):
+                # BUG1 (live 15 Dec #327: a valuation booked at our address): a form that books or requests something
+                # real is never filled, never pressed, never sent to Ray's CAPTCHA queue - the site's general form or none
+                return _permanent(ctx, firm, f"{notes['booking_form']} - the bot never books or requests anything",
+                                  rotation)
             to_ray = captcha_to_ray(ctx)
             if notes.get("captcha") and not to_ray:
                 _note_blockers(ctx, fid, ["captcha"], stats)
@@ -1487,6 +1559,14 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             proof = (state.get("before") or {}).get("proof") or {
                 "level": "unconfirmed" if status == UNCONFIRMED else "failed" if not sent_like else "page",
                 "text": None, "net": ""}
+
+            # BUG1: the proof is written with the outcome as well (and again after the pictures), so a browser killed
+            # by the time limit while taking the pictures never leaves a 'sent' row without its proof level
+            def _store_proof():
+                ctx.db.execute("UPDATE messages SET proof_level=?, proof_text=?, proof_net=? WHERE id=?",
+                               (proof["level"], (proof.get("text") or None) and str(proof["text"])[:140],
+                                (proof.get("net") or None) and str(proof["net"])[:200], mid))
+            _store_proof()
             found = None
             if proof["level"] in ("server", "page"):   # find the site's own words and outline them for the picture
                 try:
@@ -1496,7 +1576,12 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                         found = P.mark_confirmation(page, B.SUCCESS_SELECTORS, (state.get("before") or {}).get("texts"))
                 except Exception:
                     found = None
-            if found and not proof.get("text"):
+            elif proof["level"] == "failed" and (state.get("before") or {}).get("error_words"):
+                try:                                   # BUG1: a 'didn't go' picture shows the site's own error words
+                    found = P.mark_words(page, state["before"]["error_words"])
+                except Exception:
+                    found = None
+            if found and not proof.get("text") and proof["level"] in ("server", "page"):
                 proof["text"] = found[1]
             try:                                       # proof pictures for every send: crop on the thank-you + full page
                 after = _shot(ctx, page, firm, "after", form=form, confirm_frame=found[0] if found else None)
@@ -1504,9 +1589,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                                (after, P.full_path_of(after), mid))
             except Exception:
                 pass
-            ctx.db.execute("UPDATE messages SET proof_level=?, proof_text=?, proof_net=? WHERE id=?",
-                           (proof["level"], (proof.get("text") or None) and str(proof["text"])[:140],
-                            (proof.get("net") or None) and str(proof["net"])[:200], mid))
+            _store_proof()
         refused = not sent_like and (detail.startswith("CAPTCHA refused") or (
             "spam" in detail and _captcha_on(page, form)))
         if refused:                                    # their CAPTCHA said no: Ray's CAPTCHA queue, not a retry

@@ -1,0 +1,11 @@
+<!doctype html><html><head><title>Stay with us</title></head><body><h2>Send an enquiry</h2>
+<!-- BUG1, live 15 Dec #468 prestigesharedliving.co.uk: Arrive / Leave / Guests - a stay booking request. Never sent. -->
+<form id="f" action="/submit" method="post">
+  <p><label for="n">Name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="a">Arrive</label><input id="a" type="date" name="arrive"></p>
+  <p><label for="l">Leave</label><input id="l" type="date" name="leave"></p>
+  <p><label for="g">Guests</label><input id="g" type="number" name="guests"></p>
+  <p><label for="m">Message</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send enquiry</button>
+</form></body></html>

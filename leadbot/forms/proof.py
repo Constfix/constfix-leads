@@ -35,7 +35,9 @@ ERROR = re.compile(r"\berror\b|\binvalid\b|is\s+required|required\s+field|please
                    # INV1 (live 15 Dec, aeonproperty): 'Online enquiries are not available yet. No message has been sent.'
                    r"(?:enquiries|submissions|messages|forms?|this\s+form)\s+(?:are|is)\s+(?:currently\s+)?(?:not|no\s+longer)\s+"
                    r"(?:yet\s+)?(?:available|accepted|active|enabled|working)|no\s+message\s+(?:has\s+been|was)\s+sent|"
-                   r"(?:has|have|was|were)\s+not\s+been\s+sent|wasn't\s+sent|not\s+(?:been\s+)?(?:sent|submitted|delivered)\b",
+                   r"(?:has|have|was|were)\s+not\s+been\s+sent|wasn't\s+sent|not\s+(?:been\s+)?(?:sent|submitted|delivered)\b|"
+                   # BUG1 (live 16 Dec #403): FormSubmit's 'This form needs Activation' page - nothing was delivered
+                   r"form\s+needs\s+activation|activate\s+form",
                    re.I)
 
 # cookie / consent banners: their text never counts, and they are hidden for the proof picture
@@ -55,13 +57,19 @@ NOT_FORM = re.compile(
     r"linkedin\.com/(?:px|li)|snap\.licdn|matomo|piwik|plausible|fullstory|heapanalytics|intercom|tawk\.to|livechat|"
     r"zendesk|zopim|crisp\.chat|drift\.com|tiktok|pinterest|twitter\.com/i|analytics|cookie|consent|onetrust|cookiebot|"
     r"usercentrics|recaptcha|hcaptcha|turnstile|gstatic|/collect\b|/track(?:ing)?\b|/beacon\b|/log(?:s|ging)?\b|"
-    r"/events?\b|/metrics\b|/rum\b|heartbeat|wc-ajax=get_refreshed_fragments|wp-json/wp/v2|/wp-cron\.php", re.I)
+    r"/events?\b|/metrics\b|/rum\b|heartbeat|wc-ajax=get_refreshed_fragments|wp-json/wp/v2|/wp-cron\.php|"
+    # BUG1: click/page-view trackers that POST on every click - never our message leaving for their form
+    r"posthog|amplitude|umami|vercel-insights|/_vercel/(?:insights|speed-insights)|statsig|featuregates|"
+    r"logrocket|smartlook|mouseflow|luckyorange|crazyegg|browser-intake|bugsnag|datadoghq|m\.stripe\.com|"
+    r"r\.stripe\.com|firestore\.googleapis\.com/.*/listen/channel|/web-vitals|/vitals\b", re.I)
+# resource types that are never a form's own request (sendBeacon pings, images, scripts ...): BUG1
+QUIET_TYPES = ("ping", "image", "stylesheet", "font", "script", "media", "manifest", "texttrack")
 # third-party form services (other hosts are ignored unless they are one of these)
 FORM_HOSTS = re.compile(r"hsforms\.(?:com|net)|hubspot\.com|hubapi\.com|formspree\.io|jotform\.com|wix(?:apps|site)?\.|"
                         r"docs\.google\.com|forms\.office\.com|forms\.microsoft\.com|"
                         r"squarespace\.com|netlify|typeform\.com|zoho(?:public)?\.|forms\.zoho|123formbuilder|"
                         r"cognitoforms|formstack|paperform|tally\.so|basin\.|getform\.io|formsubmit\.co|formcarry|"
-                        r"web3forms|staticforms|kwesforms|formbold", re.I)
+                        r"web3forms|staticforms|kwesforms|formbold|(?:^|\.)webflow\.com", re.I)
 STATIC_PAGE = re.compile(r"\.(?:s?html?|txt)$", re.I)
 AJAX_FORM_ACTION = re.compile(r"form|submit|send|contact|enquir|inquir|entr(?:y|ies)|message|lead", re.I)
 KNOWN_AJAX = {"elementor_pro_forms_send_form": "Elementor", "wpforms_submit": "WPForms", "nf_ajax_submit": "Ninja Forms",
@@ -106,6 +114,31 @@ def _msg_of(d) -> str:
             if m:
                 return m
     return ""
+
+
+def _yes(v) -> bool:
+    """A JSON 'true' - some services answer the string "true" (FormSubmit's AJAX endpoint does)."""
+    return v is True or (isinstance(v, str) and v.strip().lower() == "true")
+
+
+def _no(v) -> bool:
+    return v is False or (isinstance(v, str) and v.strip().lower() == "false")
+
+
+# BUG1 (live 16 Dec #403 leawayservices, FormSubmit 'Check Your Email - This form needs Activation'): a form service
+# that holds the message until the site owner activates the form, or asks a human check first, has NOT delivered it
+SVC_HOLD = re.compile(r"needs?\s+activation|activate\s+(?:this\s+|your\s+|the\s+)?form|not\s+(?:yet\s+)?(?:been\s+)?"
+                      r"activated|form\s+(?:is\s+)?(?:not\s+active|inactive|disabled|suspended)|"
+                      r"confirm\s+(?:this|your)\s+form\b", re.I)
+SVC_CAPTCHA = re.compile(r"captcha|verify\s+(?:that\s+)?you(?:'re|\s+are)\s+(?:a\s+)?human|not\s+a\s+robot", re.I)
+SVC_THANKS = re.compile(r"thank|success|submitted|received|has\s+been\s+sent", re.I)
+
+
+def _plain(body: str | None) -> str:
+    """Visible words of an HTML answer (scripts / styles / tags dropped), short."""
+    s = re.sub(r"(?is)<(script|style|noscript)\b.*?</\1>", " ", body or "")
+    s = re.sub(r"(?s)<[^>]+>", " ", s)
+    return " ".join(s.split())[:3000]
 
 
 def _json(body: str | None):
@@ -200,12 +233,26 @@ def classify_response(url: str, method: str, status: int, ctype: str, body: str 
             return out("gravity", "reject", "the site said a field was wrong (Gravity Forms)", True)
         return out("gravity", "reject" if http_bad else "posted", f"Gravity Forms: HTTP {status}", http_bad)
     for rx, name in ((r"hsforms\.|hubspot\.com|hubapi\.com", "HubSpot"), (r"formspree\.io", "Formspree"),
-                     (r"getform\.io|formsubmit\.co|formcarry|web3forms|staticforms|basin\.|kwesforms|formbold", "form service")):
+                     (r"formsubmit\.co", "FormSubmit"),
+                     (r"getform\.io|formcarry|web3forms|staticforms|basin\.|kwesforms|formbold", "form service")):
         if re.search(rx, host):
-            if http_bad or (isinstance(d, dict) and (d.get("ok") is False or d.get("success") is False or d.get("errors"))):
+            words = (_msg_of(d) if d is not None else _plain(body)) or ""
+            if SVC_HOLD.search(words):        # BUG1: held until the owner activates it - never reached them
+                return out("formsvc", "reject", f"their form service ({name}) isn't switched on yet: it holds messages "
+                                                "until the site owner activates it, so it never reached them", True)
+            if d is None and body and SVC_CAPTCHA.search(words) and not SVC_THANKS.search(words):
+                return out("formsvc", "reject", f"CAPTCHA refused: their form service ({name}) asks a human check "
+                                                "before it passes the message on", True)
+            if http_bad or (isinstance(d, dict) and (_no(d.get("ok")) or _no(d.get("success")) or d.get("errors"))):
                 m = said(d) if d else ""
                 return out(name.lower(), "reject", f"{name} refused it (HTTP {status}" + (f": '{m}')" if m else ")"), True)
             return out(name.lower(), "accept", f"{name}: accepted (HTTP {status})")
+    if host.endswith("webflow.com") and "/form" in p.path:      # BUG1: Webflow's own form endpoint (its sites post here)
+        if isinstance(d, dict) and not http_bad and d.get("code") in (200, "200"):    # what webflow.js itself checks
+            return out("webflow", "accept", "Webflow forms: accepted")
+        if http_bad or isinstance(d, dict):
+            return out("webflow", "reject", f"Webflow forms refused it (HTTP {status})", True)
+        return out("webflow", "posted", f"Webflow forms: HTTP {status}")
     if "/_api/wix-forms/" in p.path or "/_api/form-submission-service/" in p.path or "/_api/forms-submission" in p.path:
         return out("wix", "reject" if http_bad else "accept", f"Wix forms: HTTP {status}", http_bad)
     if re.search(r"/api/form/FormSubmission|/api/form-submission", p.path, re.I) or "squarespace.com" in host:
@@ -214,10 +261,12 @@ def classify_response(url: str, method: str, status: int, ctype: str, body: str 
         return out("jotform", "reject" if http_bad else "posted", f"Jotform: HTTP {status}")
     if isinstance(d, dict):                                 # any JSON answer that says yes or no
         st = str(d.get("status") or d.get("result") or "").lower()
-        if d.get("success") is True or d.get("ok") is True or d.get("sent") is True or \
-                st in ("success", "ok", "sent", "mail_sent", "submitted", "received"):
+        if SVC_HOLD.search(said(d) or ""):
+            return out("json", "reject", f"the site said no: '{said(d)}'", True)
+        if (_yes(d.get("success")) or _yes(d.get("ok")) or _yes(d.get("sent")) or
+                st in ("success", "ok", "sent", "mail_sent", "submitted", "received")) and not http_bad:
             return out("json", "accept", f"server said OK (HTTP {status})")
-        if d.get("success") is False or d.get("ok") is False or st in ("error", "fail", "failed", "spam", "invalid") \
+        if _no(d.get("success")) or _no(d.get("ok")) or st in ("error", "fail", "failed", "spam", "invalid") \
                 or d.get("errors") or (d.get("error") not in (None, False, "", 0)):
             m = said(d)
             return out("json", "reject", "the site said no" + (f": '{m}'" if m else f" (HTTP {status})"), True)
@@ -241,6 +290,8 @@ class NetLog:
         self._done: set[int] = set()
         self._posts: dict[int, str] = {}         # POST / PUT / PATCH requests seen (url only, never the body)
         self._carry: dict[int, bool] = {}        # per POST: did it carry our email address? (INV1, samsonhousing)
+        self._rtype: dict[int, str] = {}         # per POST: the browser's resource type (fetch, xhr, document, ping ...)
+        self._status: dict[int, int] = {}        # per POST: the HTTP status it got (0 = failed in the browser)
         self.email = ""
         self._answered: set[int] = set()
         self._handlers: list = []
@@ -252,39 +303,80 @@ class NetLog:
             return False
         return base_domain(host) == base_domain(self.page_host) or bool(FORM_HOSTS.search(host))
 
+    def _loud(self, i: int) -> bool:
+        """Not a sendBeacon ping / image / script request (BUG1: a tracker's ping is never our message)."""
+        return self._rtype.get(i) not in QUIET_TYPES
+
     def posts(self) -> int:
         """How many form-like requests (POST to their site or a form service) left the browser since the click."""
-        return sum(1 for u in self._posts.values() if self._relevant(u))
+        return sum(1 for i, u in self._posts.items() if self._loud(i) and self._relevant(u))
 
     def any_posts(self) -> int:
         """POSTs to ANY host since the click except analytics / consent / CAPTCHA noise (a CRM or webhook counts)."""
         n = 0
-        for u in self._posts.values():
+        for i, u in self._posts.items():
             p = urlparse(u)
-            if not NOT_FORM.search((p.hostname or "") + p.path + "?" + p.query):
+            if self._loud(i) and not NOT_FORM.search((p.hostname or "") + p.path + "?" + p.query):
                 n += 1
         return n
+
+    def answers(self) -> dict:
+        """BUG1: how the requests that left after the click were answered, any host, noise and plain web pages left
+        out: {'ok': 2xx/3xx count, 'refused': [4xx], 'error': [5xx], 'failed': n (no answer: blocked / CORS),
+        'pending': n}."""
+        out = {"ok": 0, "refused": [], "error": [], "failed": 0, "pending": 0}
+        for i, u in self._posts.items():
+            p = urlparse(u)
+            if not self._loud(i) or NOT_FORM.search((p.hostname or "") + p.path + "?" + p.query):
+                continue
+            st = self._status.get(i)
+            if st is None:
+                out["pending"] += 1
+            elif st == 0:
+                out["failed"] += 1
+            elif st >= 500:
+                out["error"].append(st)
+            elif st >= 400:
+                out["refused"].append(st)
+            elif not (STATIC_PAGE.search(p.path) and not FORM_HOSTS.search(p.hostname or "")):
+                out["ok"] += 1                    # a plain web page answering 200 proves nothing (static_posts)
+        return out
+
+    def refusal(self) -> tuple[str, int] | None:
+        """BUG1 (live 16 Dec #432 ecolionhousing: 'Success!' on the page, the only request refused with HTTP 405):
+        when every request that left was turned away and none was taken, a thank-you drawn by their page is not
+        proof. -> ('refused', 4xx) | ('error', 5xx) | ('failed', 0), or None when something was taken / still out."""
+        a = self.answers()
+        if a["ok"] or a["pending"]:
+            return None
+        if a["refused"] and not a["error"] and not a["failed"]:
+            return "refused", a["refused"][0]
+        if a["error"]:
+            return "error", a["error"][0]
+        if a["failed"]:
+            return "failed", 0
+        return None
 
     def missing_ours(self) -> int:
         """Form requests to their site that went out WITHOUT our email in them (an app that never took our typing into
         its own state - live 15 Dec samsonhousing: 'user.email or user.mobile is required')."""
         if not self.email:
             return 0
-        return sum(1 for i, ok in self._carry.items() if not ok and self._relevant(self._posts.get(i, "")))
+        return sum(1 for i, ok in self._carry.items() if not ok and self._loud(i) and self._relevant(self._posts.get(i, "")))
 
     def static_posts(self) -> int:
         """POSTs that went only to a plain web page on their site (thank-you.html): a static page can't read a
         message, so on its own that is no proof anything arrived (INV1, 15 Dec)."""
         n = 0
-        for u in self._posts.values():
+        for i, u in self._posts.items():
             p = urlparse(u)
-            if self._relevant(u) and STATIC_PAGE.search(p.path) and not FORM_HOSTS.search(p.hostname or ""):
+            if self._loud(i) and self._relevant(u) and STATIC_PAGE.search(p.path) and not FORM_HOSTS.search(p.hostname or ""):
                 n += 1
         return n
 
     def pending(self) -> int:
         """Form-like requests sent that have no answer yet (their server is still working on it)."""
-        return sum(1 for i, u in self._posts.items() if i not in self._answered and self._relevant(u))
+        return sum(1 for i, u in self._posts.items() if i not in self._answered and self._loud(i) and self._relevant(u))
 
     def arm(self) -> "NetLog":
         def on_request(req):
@@ -292,6 +384,10 @@ class NetLog:
             try:
                 if req.method.upper() in ("POST", "PUT", "PATCH"):
                     self._posts[id(req)] = req.url
+                    try:
+                        self._rtype[id(req)] = req.resource_type or ""
+                    except Exception:
+                        pass
                     if self.email:            # read-only, in memory: did OUR details go out in it? (never stored)
                         body = req.post_data or ""
                         if body:
@@ -305,6 +401,8 @@ class NetLog:
             try:
                 req = resp.request
                 self._answered.add(id(req))
+                if id(req) in self._posts:
+                    self._status[id(req)] = int(resp.status)
                 if id(req) in self._reqs:
                     self.items.append({"resp": resp, "req": req, "read": False, "res": None, "t": time.monotonic()})
             except Exception:
@@ -315,6 +413,8 @@ class NetLog:
 
         def on_failed(req):
             self._answered.add(id(req))
+            if id(req) in self._posts:
+                self._status.setdefault(id(req), 0)
             try:
                 if id(req) in self._reqs and req.method.upper() in ("POST", "PUT", "PATCH"):
                     self.items.append({"resp": None, "req": req, "read": True, "res": None,
@@ -374,7 +474,8 @@ class NetLog:
             if not action:                       # action in the URL (?action=...)
                 action = (parse_qs(u.query).get("action") or [""])[0][:80]
         refused = method.upper() in ("POST", "PUT", "PATCH") and status >= 400    # INV4: read who refused it, any type
-        if method.upper() in ("POST", "PUT", "PATCH") and not (300 <= status < 400) and (refused or (
+        svc = bool(FORM_HOSTS.search(u.hostname or ""))     # BUG1: a form service's own page is read too (FormSubmit)
+        if method.upper() in ("POST", "PUT", "PATCH") and not (300 <= status < 400) and (refused or svc or (
                 ("json" in ctype or "javascript" in ctype or "text/plain" in ctype or ctype == "" or
                  "contact-form-7" in url or "admin-ajax" in url) and "html" not in ctype)):
             try:
@@ -505,7 +606,10 @@ TEXT_JS = r"""
   // INV1 (15 Dec): buttons are hidden while we read, so a Send button relabelled 'Thank you' (live: featfactory) is
   // never read as their thank-you; form boxes never count either (a redrawn textarea holds OUR 'no thanks')
   const hideBtn = document.createElement('style'); hideBtn.setAttribute('data-lbtmp', '1');
-  hideBtn.textContent = 'button, [role=button], input[type=submit], input[type=button] {visibility: hidden !important}';
+  // BUG1 (live 16 Dec #432 ecolionhousing): the Send element we pressed may be a <div>/<a> ([data-lbsend]) whose own
+  // label turned 'Success!' - its text (and anything inside a button) is never their answer either
+  hideBtn.textContent = 'button, button *, [role=button], [role=button] *, input[type=submit], input[type=button], ' +
+                        '[data-lbsend], [data-lbsend] * {visibility: hidden !important}';
   (document.head || document.documentElement).appendChild(hideBtn);
   try {
   const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
@@ -542,6 +646,7 @@ MARK_JS = r"""
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
   const CTL = /^(TEXTAREA|INPUT|SELECT|OPTION|BUTTON|SCRIPT|STYLE|NOSCRIPT)$/;   // INV1: never a box's own text
   const txt = el => { if (!el || CTL.test(el.tagName) || (el.getAttribute && /^(button|submit)$/i.test(el.getAttribute('role') || el.type || ''))) return '';
+    if (el.closest && el.closest('button, [role=button], [data-lbsend]')) return '';     // BUG1: the Send button's own label
     let t = el.innerText || '';
     if (!t && !(el.querySelector && el.querySelector('textarea, input, select, button'))) t = el.textContent || '';
     return (t + '').replace(/\s+/g, ' ').trim(); };
@@ -680,6 +785,44 @@ def new_success(before: dict, after: dict, ours: str = "") -> bool:
     return _hits(WEAK, t(after, "near")) > _hits(WEAK, t(before, "near"))
 
 
+# BUG1 (live 16 Dec #502 'Your email app should open with the enquiry ready to send', #451 'Sending opens your email
+# app with your enquiry ready', #394 'This opens a draft in your email app'; buttons 'Prepare email enquiry'): forms
+# that only compose an email in the visitor's own mail program - nothing ever reaches their website
+MAIL_APP = re.compile(
+    r"(?:opens?|launch(?:es)?|starts?)\s+(?:up\s+)?(?:a\s+(?:new\s+)?(?:draft|message|e-?mail)\s+in\s+)?your\s+(?:own\s+)?"
+    r"(?:e-?mail|mail)\s*(?:app|application|client|program(?:me)?|software)|"
+    r"your\s+(?:e-?mail|mail)\s*(?:app|application|client|program(?:me)?)\s+(?:should|will|may)\s+open|"
+    r"(?:draft|e-?mail)\s+(?:is\s+)?ready\s+(?:to\s+send\s+)?in\s+your\s+(?:e-?mail|mail)|"
+    r"opens?\s+(?:a|an|the)\s+(?:e-?mail\s+)?draft\b", re.I)
+MAIL_BTN = re.compile(r"^\W*(?:prepare|compose|draft)\b.{0,25}\b(?:e-?mail|enquiry|inquiry|message|note)\b|"
+                      r"\b(?:open|compose)\s+(?:an?\s+|my\s+)?e-?mail\b|\bvia\s+(?:your\s+)?e-?mail\s+app\b", re.I)
+
+
+def mail_app_words(texts: dict, send_text: str = "") -> str:
+    """The site's own words (or its Send button's label) saying the form only opens a draft in a mail program."""
+    for k in ("near", "added"):              # next to the form or shown after the click - not a far 'email us' link
+        m = MAIL_APP.search(texts.get(k) or "")
+        if m:
+            s = texts[k]
+            a = max(s.rfind(".", 0, m.start()), s.rfind("|", 0, m.start()), s.rfind("\n", 0, m.start())) + 1
+            e = min([x for x in (s.find(".", m.end()), s.find("|", m.end()), s.find("\n", m.end())) if x >= 0] or [len(s)])
+            return "their words: '" + " ".join(s[a:e].split())[:90] + "'"
+    if send_text and MAIL_BTN.search(send_text.strip()):
+        return f"its button says '{' '.join(send_text.split())[:40]}'"
+    return ""
+
+
+def thanks_words(before: dict, after: dict, ours: str = "") -> str:
+    """The new thank-you words themselves (short), for a reason line - '' when none can be singled out."""
+    old = " ".join(strip_ours(before.get(k) or "", ours) for k in ("near", "all"))
+    for k in ("near", "added", "all"):
+        for part in re.split(r"[.!?\n|]+", strip_ours(after.get(k) or "", ours)):
+            p = " ".join(part.split())
+            if 2 < len(p) <= 160 and p not in old and (_hits(STRONG, p) or (k == "near" and _hits(WEAK, p))):
+                return p[:80]
+    return ""
+
+
 def new_error(before: dict, after: dict) -> bool:
     return _count(ERROR, after.get("all")) > _count(ERROR, before.get("all"))
 
@@ -746,9 +889,11 @@ def proof_shots(page, shots_dir: Path, firm, stage: str, form: dict | None = Non
     if target is not None and target in order:       # scroll the frame with the target last, so it wins
         order.remove(target)
         order.append(target)
+    hidden = 0
     for fi in order:
         try:
-            page.frames[fi].evaluate(SHOT_JS, [CONSENT_SEL, f_index if fi == f_frame else None])
+            r = page.frames[fi].evaluate(SHOT_JS, [CONSENT_SEL, f_index if fi == f_frame else None])
+            hidden += int((r or {}).get("hidden") or 0)
         except Exception:
             continue
     if target:                                       # inside an iframe: bring the iframe itself to the middle too
@@ -761,6 +906,7 @@ def proof_shots(page, shots_dir: Path, firm, stage: str, form: dict | None = Non
             pass
     try:
         page.wait_for_timeout(250)
+        settle_view(page, target, hidden)
     except Exception:
         pass
     crop = full = None
@@ -779,6 +925,107 @@ def proof_shots(page, shots_dir: Path, firm, stage: str, form: dict | None = Non
         except Exception:
             full = None
     return crop or full, full
+
+
+# BUG1 (live 16 Dec #441 / #445: pure white proof pictures; #463 / #410: the thank-you caught half-way through its
+# fade-in): before the picture, wait for the thank-you to be fully drawn, and never leave the view empty
+OPACITY_JS = r"""
+() => { const t = document.querySelector('[data-lbconfirm]') || document.querySelector('[data-lbwrap]');
+  if (!t || !t.isConnected) return 1;
+  let op = getComputedStyle(t).visibility === 'hidden' ? 0 : 1;
+  for (let e = t; e && e.nodeType === 1; e = e.parentElement) op *= parseFloat(getComputedStyle(e).opacity || '1');
+  return op; }
+"""
+VIEW_JS = r"""
+() => { let seen = 0;
+  for (let i = 1; i <= 6; i++) for (let j = 1; j <= 4; j++) {
+    const e = document.elementFromPoint(innerWidth * i / 7, innerHeight * j / 5);
+    if (!e || e === document.body || e === document.documentElement) continue;
+    let o = 1; for (let a = e; a && a.nodeType === 1; a = a.parentElement) o *= parseFloat(getComputedStyle(a).opacity || '1');
+    if (o > 0.2) seen++; }
+  return seen; }
+"""
+RESCROLL_JS = ("() => { const t = document.querySelector('[data-lbconfirm]') || document.querySelector('[data-lbwrap]');"
+               " if (t) t.scrollIntoView({block: 'center', inline: 'nearest'}); }")
+
+
+def settle_view(page, target: int | None, hidden: int = 0, max_ms: int = 2500) -> dict:
+    """Wait (up to max_ms) until the outlined thank-you - with everything around it - is fully opaque, then make sure
+    the view isn't empty: if hiding cookie banners / fixed layers left nothing to see (a site whose whole page sits in
+    a fixed layer), show the page as the site drew it. -> {'opacity', 'seen', 'unhid'} for tests."""
+    fr = page.frames[target] if target is not None and 0 <= target < len(page.frames) else page.main_frame
+    op, waited = 1.0, 0
+    while waited < max_ms:
+        try:
+            op = float(fr.evaluate(OPACITY_JS))
+        except Exception:
+            break
+        if op >= 0.95:
+            break
+        page.wait_for_timeout(250)
+        waited += 250
+    out = {"opacity": op, "seen": None, "unhid": False}
+    try:
+        out["seen"] = int(page.main_frame.evaluate(VIEW_JS))
+    except Exception:
+        return out
+    if out["seen"] < 2 and hidden:
+        unhide(page)                          # rather the site's own overlays than a blank picture
+        for f in page.frames:
+            try:
+                f.evaluate(RESCROLL_JS)
+            except Exception:
+                continue
+        page.wait_for_timeout(600)
+        out["unhid"] = True
+        try:
+            out["seen"] = int(page.main_frame.evaluate(VIEW_JS))
+        except Exception:
+            pass
+    return out
+
+
+MARK_WORDS_JS = r"""
+([words]) => {
+  const norm = s => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const w = norm(words).replace(/^['"]|['"]$/g, '').slice(0, 60);
+  if (w.length < 4 || !document.body) return null;
+  if (!norm(document.body.innerText).includes(w)) return null;
+  let best = null, bl = 1e9, n = 0;
+  for (const e of document.body.querySelectorAll('*')) {
+    if (++n > 6000) break;
+    if (/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|svg)$/i.test(e.tagName)) continue;
+    if (!norm(e.textContent).includes(w) || !e.getClientRects().length) continue;
+    const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none') continue;
+    const t = norm(e.innerText); if (t.length > 600 || !t.includes(w)) continue;
+    if (t.length <= bl) { best = e; bl = t.length; }          // the innermost one when a wrapper says the same
+  }
+  if (!best) return null;
+  document.querySelectorAll('[data-lbconfirm]').forEach(e => e.removeAttribute('data-lbconfirm'));
+  best.setAttribute('data-lbconfirm', '1');
+  return (best.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+}
+"""
+
+
+def mark_words(page, words: str | None) -> tuple[int, str] | None:
+    """BUG1 (live 16 Dec #515 / #513 / #459: the 'didn't go' picture showed the filled form, not the site's error):
+    outline the site's own error words so the picture of a failed send shows why. -> (frame index, its words)."""
+    w = re.sub(r"^(?:error shown: )?(?:generic|wpforms|gravity|elementor|ninja|formidable|webflow|hubspot|squarespace|"
+               r"wix|cf7):", "", " ".join(str(words or "").split()))
+    w = re.sub(r"^boxes flagged:.*", "", w).strip(" '\"")
+    if len(w) < 4:
+        return None
+    for fi, fr in enumerate(page.frames):
+        if VENDOR_FRAME.search(getattr(fr, "url", "") or ""):
+            continue
+        try:
+            t = fr.evaluate(MARK_WORDS_JS, [w[:60]])
+        except Exception:
+            continue
+        if t:
+            return fi, t
+    return None
 
 
 def wait_s(budget_s: float) -> tuple[float, float]:
