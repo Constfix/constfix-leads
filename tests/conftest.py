@@ -96,6 +96,7 @@ import pytest as _pytest_replies
 def pytest_configure(config):
     config.addinivalue_line("markers", "replies_on: run with REPLIES_TO_LEADS=True (switched-off reply code)")
     config.addinivalue_line("markers", "email_live: run with Ray's 16 Dec email settings (08:00-12:00, 80-200/day)")
+    config.addinivalue_line("markers", "live_rotation: see the live forms.rotation_days (7), not the 14 kept for older tests")
     config.addinivalue_line("markers", "pro_messages: run with Ray's live first-message set (forms.message_set pro)")
     config.addinivalue_line("markers", "quotes_off: run with the live setting contact_rules.firm_quotes false")
     config.addinivalue_line("markers", "dwell_on: keep the forms dwell time (forms.min_dwell_seconds) switched on")
