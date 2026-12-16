@@ -53,13 +53,15 @@ def test_text_rule_never_starts_inside_a_word_or_after_an_escape():
 
 
 @pytest.mark.parametrize("local,word", [("troudgreen", "stroudgreen"), ("ighbury", "highbury"),
-                                        ("nquiries", "enquiries"), ("ettings", "lettings")])
+                                        ("nquiries", "enquiries"), ("ettings", "lettings")])   # live: #4128 ettings@
 def test_place_or_role_word_minus_its_first_letter_is_cut(local, word):
     assert rules.cut_place(f"{local}@{D}") == word
 
 
 @pytest.mark.parametrize("local", ["stroudgreen", "archway", "highbury", "blackstock", "info", "james", "sarah",
-                                   "peter.wood", "david", "rachel", "emma", "oliver", "holly", "jo"])
+                                   "peter.wood", "david", "rachel", "emma", "oliver", "holly", "jo",
+                                   # live 16 Dec: housing@karibu.org.uk was read as 'ahousing' cut short (the -ing rule)
+                                   "housing", "funding", "billing", "booking", "parking", "accounting"])
 def test_whole_mailboxes_and_peoples_names_are_not_cut(local):
     assert rules.cut_place(f"{local}@{D}") is None
 

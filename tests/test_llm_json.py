@@ -249,3 +249,16 @@ def test_quote_ai_answers_on_the_first_paid_call(ctx):
     assert out is not None and out[2] == page.url
     assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='fact_llm_error'") == 0
     assert ctx.db.scalar("SELECT COUNT(*) FROM spend WHERE note='checker:fact'") == 1
+
+
+def test_another_400_never_switches_the_no_thinking_setting_off():
+    """Review A6: a 400 that is not about thinking (one oversized prompt) fails that call only; the next call still
+    asks for no thinking."""
+    seen = []
+    big = (400, {"type": "error", "error": {"type": "invalid_request_error", "message": "prompt is too long"}})
+    llm = LLM("anthropic", "k", "claude-haiku-5-5", client=_raw_client(
+        [big, big, _ok([{"type": "text", "text": '{"a": 1}'}])], seen))
+    with pytest.raises(LLMError):
+        llm.json("sys", "user")
+    assert llm.thinking_off_ok is True and len(seen) == 2          # old code: a third try without it, off for good
+    assert llm.json("sys", "user") == {"a": 1} and seen[-1]["thinking"] == {"type": "disabled"}

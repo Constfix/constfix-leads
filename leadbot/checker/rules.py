@@ -1164,9 +1164,23 @@ def cut_place(email: str | None) -> str | None:
     if not re.fullmatch(r"[a-z]{4,30}", local) or _placey(local):
         return None
     for c in "abcdefghijklmnopqrstuvwxyz":
-        if _placey(c + local):
+        if _known_word(c + local):
             return c + local
     return None
+
+
+def _known_word(t: str) -> bool:
+    """A word on our lists - a place / branch / role / department word, or a place compound ('stroudgreen') - not
+    merely word-shaped: _placey's '-ing' / '-tion' endings would make 'a' + 'housing' a 'word' (live 16 Dec:
+    housing@karibu.org.uk was flagged as 'ahousing' cut short)."""
+    if t in NOT_A_NAME:
+        return True
+    for p in PLACE_WORDS | {"head", "main", "city", "town"}:
+        if len(p) >= 3 and t.startswith(p) and len(t) > len(p):
+            rest = t[len(p):]
+            if rest in PLACE_TAIL or rest in PLACE_WORDS or rest in NOT_A_NAME:
+                return True
+    return False
 
 
 def branch_inbox(email: str | None, places=()) -> bool:
