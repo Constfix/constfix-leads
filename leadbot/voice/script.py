@@ -21,13 +21,18 @@ WORDING_APPROVED = False         # Ray approves the opening / voicemail / closin
 CALLBACK = "020 3290 8568"
 CALLBACK_EMAIL = "sales@constfix.co.uk"
 
-OPENING = ("Hello, this is ConstFix's AI assistant, calling because your company agreed to hear from us about repairs "
-           "and maintenance cover. If you'd rather we didn't call, just say so and we won't call again.")
+# Ray 16 Dec: the assistant is 'Maria' from 'the ConstFix management team'. Lead decision: the name is fine, but every
+# call says it is an AI assistant (consent covers AI calls; never impersonating a person).
+OPENING = ("Hello, this is Maria, the AI assistant from the ConstFix management team. I'm calling because your company "
+           "agreed to hear from us about repairs and maintenance cover. If you'd rather we didn't call, just say so and "
+           "we won't call again.")
 # lead 16 Dec: the opt-out offer is part of the opening (ICO: an automated call must offer opt-out); recording stays OFF
 # (limits voice.record false) - the opening says nothing about recording, so calls must not be recorded.
 OPENING_ASK = "Is now a good time for a quick word?"
-VOICEMAIL = ("Hello, this is ConstFix's AI assistant, calling about repairs and maintenance cover. "
+VOICEMAIL = ("Hello, this is Maria, ConstFix's AI assistant, calling about repairs and maintenance cover. "
              f"Please call Ray on {CALLBACK}. Thank you.")
+# Asked 'is this a real person / a robot?': always the truth, never the model's own words (hard rule)
+AI_DISCLOSURE = "I'm Maria, an AI assistant for ConstFix, not a person. If you'd prefer, Ray can call you back himself."
 FALLBACK = "Ray will email you about that."
 OPT_OUT_CLOSE = "Of course. I'm sorry to have troubled you. We won't call again. Goodbye."
 CLOSE = f"Thank you. Ray will email you shortly. If you need us, call {CALLBACK}. Goodbye."
@@ -52,8 +57,10 @@ FIELDS = ("site address or postcode", "the problem", "how urgent it is", "access
 def system_prompt(company: str | None, who: str | None) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record."""
     return (
-        "You are ConstFix's AI assistant on a phone call. You said you are an AI at the start; if asked again, say so "
-        "plainly. The firm you called"
+        "You are Maria, ConstFix's AI assistant, on a phone call. You said you are an AI assistant at the start. If "
+        "asked whether you are a real person, a human, a robot or an AI, say truthfully that you are an AI assistant "
+        "for ConstFix and that Ray can call them back himself. Never claim to be human. Never invent personal details "
+        "about yourself (age, where you live, family, feelings, a life outside this call). The firm you called"
         + (f", {company[:80]}," if company else "") + " agreed to hear from ConstFix about repairs and maintenance."
         + (f" You may ask for {who[:60]}." if who else "") + "\n"
         "Use ONLY these facts:\n" + FACTS + "\n"
@@ -85,6 +92,22 @@ def wants_out(text: str | None) -> bool:
     return bool(OPT_OUT.search(text or ""))
 
 
+# ---------------------------------------------------------------- 'am I talking to a person?' (answered in code)
+ASKS_HUMAN = re.compile(
+    r"(?i)\b(?:are|r) (?:you|u) (?:a |an )?(?:real|actual|live|human|person|robot|bot|machine|computer|ai|a\.i\.|"
+    r"artificial|automated|recording|recorded|chat ?bot|for real)\b|"
+    r"\b(?:is|was) (?:this|that|it) (?:a |an )?(?:real |actual |live )?(?:person|human|robot|bot|machine|computer|"
+    r"ai|a\.i\.|recording|recorded|automated|computer generated)\b|"
+    r"\b(?:am i|i'?m|are we) (?:talking|speaking|chatting) (?:to|with) (?:a |an )?(?:real |actual |live )?"
+    r"(?:person|human|robot|bot|machine|computer|ai|a\.i\.|someone real)\b|"
+    r"\b(?:you'?re|you are|you sound like) (?:a |an )?(?:robot|bot|machine|ai|computer|recording)\b|"
+    r"\breal person\b|\bhuman being\b|\bwho am i (?:talking|speaking) to\b")
+
+
+def asks_if_human(text: str | None) -> bool:
+    return bool(ASKS_HUMAN.search(text or ""))
+
+
 # ---------------------------------------------------------------- the output filter (every reply, before speech)
 _MONEY = re.compile(r"(?i)(?:£|\bgbp\b|\bpounds?\b|\bquid\b)\s*\d|\d[\d,.]*\s*(?:pounds?|quid|gbp|p\b)")
 _OK_MONEY = re.compile(r"(?i)£\s?120(?:\.00)?\s*(?:\+|plus)\s*vat")
@@ -113,11 +136,24 @@ def _money_ok(text: str) -> bool:
     return not _MONEY.search(rest)
 
 
+# a reply that claims to be a person or invents a private life is replaced by the truth (AI_DISCLOSURE)
+CLAIMS_HUMAN = re.compile(
+    r"(?i)\b(?:i'?m|i am) (?:a |an )?(?:real |actual |live )?(?:person|human|woman|man|lady|girl)\b|"
+    r"\b(?:i'?m|i am) not (?:a |an )?(?:robot|bot|ai|a\.i\.|machine|computer|recording|automated)\b|"
+    r"\b(?:i'?m|i am) \d{1,3}\b(?!%| ?per ?cent)|\b\d{1,3} years? old\b|\bmy age\b|\bi (?:live|grew up|was born|work from home)\b|"
+    r"\b(?:i'?m|i am) (?:based|from|living) (?:in|near)\b|\bmy (?:husband|wife|partner|kids?|children|son|daughter|"
+    r"family|mum|mom|dad|mother|father|boyfriend|girlfriend|dog|cat|home|house|flat|weekend|holiday)\b|"
+    r"\b(?:i|we) went to\b|\bmy name is (?!maria\b)")
+
+
 def check_reply(text: str | None) -> tuple[str, str | None]:
-    """(what may be spoken, why it was replaced or None). A reply that breaks a limit becomes FALLBACK."""
+    """(what may be spoken, why it was replaced or None). A reply that breaks a limit becomes FALLBACK; one that claims
+    to be a person or invents personal details becomes AI_DISCLOSURE."""
     t = " ".join((text or "").replace("[END]", " ").split())
     if not t:
         return FALLBACK, "empty"
+    if CLAIMS_HUMAN.search(t):
+        return AI_DISCLOSURE, "claimed to be a person / personal details"
     if not _money_ok(t):
         return FALLBACK, "price"
     for why, rx in BANNED:
