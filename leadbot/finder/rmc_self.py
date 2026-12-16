@@ -205,6 +205,10 @@ def block_candidates(name: str) -> list[str]:
                 out.append(d)
     if base and not (len(toks) == 1 and toks[0] in guess.PLACES):
         add(base, (".co.uk", ".org.uk", ".com"))
+        if RTM.search(name or ""):                 # live: BATTERSEA REACH RTM COMPANY LIMITED -> batterseareachrtm.com
+            add(base + "rtm", (".co.uk", ".com", ".org.uk"))
+        if re.match(r"(?i)\s*the\b", name or ""):     # 'THE CONIFERS ...' -> theconifers.co.uk
+            add("the" + base, (".co.uk", ".org.uk"))
         add(base + "residents", (".co.uk", ".org.uk"))
         if len(toks) >= 2:
             add("-".join(toks), (".co.uk",))

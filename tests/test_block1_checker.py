@@ -55,6 +55,7 @@ def test_block_with_flats_for_sale_is_not_dropped_as_a_sales_agent(block):
     assert f["form_url"] == "https://archercourt.co.uk/contact-us"
     ev = _ev(ctx, fid, "verified")
     assert blocks.KEEP_WHY in ev["firm_type_kept"] and ev["segment_from"].startswith("residents' block company")
+    assert ev["corporate_evidence"]["register"] == "profile" and f["company_type"] == "private-limited-guarant-nsc"
 
 
 def test_free_mail_address_is_never_stored_or_sent(block):

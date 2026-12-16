@@ -53,6 +53,9 @@ def test_name_class_and_block_domains():
         assert want in d
     assert len(d) <= 22 and len(set(d)) == len(d)
     assert "london.co.uk" not in rmc_self.block_candidates("LONDON RTM COMPANY LTD")   # a place alone is no block
+    rtm = rmc_self.block_candidates("BATTERSEA REACH RTM COMPANY LIMITED")           # live 16 Dec: its own site
+    assert rtm.index("batterseareachrtm.com") < 6
+    assert rmc_self.block_candidates("THE CONIFERS (TEDDINGTON) RESIDENTS ASSOCIATION LIMITED")[3] == "theconifers.co.uk"
 
 
 def test_registered_at_the_block():
