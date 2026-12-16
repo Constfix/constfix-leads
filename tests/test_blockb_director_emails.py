@@ -171,3 +171,21 @@ def test_no_lookup_when_the_day_count_cannot_be_kept(ctx, monkeypatch):
         return real(key, value)
     monkeypatch.setattr(ctx.db, "kv_set", ro)
     assert OF.officers(ctx, "11223344") is None and calls == []
+
+
+def test_officer_lookups_live_inside_the_finders_allowance(ctx, monkeypatch):
+    """Lead 16 Dec: officer look-ups never starve discovery - counted in finder_used:ch_requests (consumer 'officers'),
+    at most 5% of finder.ch_requests_per_day, none once the day's allowance is used (fail closed)."""
+    monkeypatch.setattr(ctx.settings, "companies_house_key", "k", raising=False)
+    monkeypatch.setattr(apis, "_ch_get", lambda c, path, params=None: {"items": []})
+    OF._FAILED.clear()
+    day = ctx.now().date()
+    daily = int(ctx.tunables.get("finder", "ch_requests_per_day", default=2500))
+    assert OF.officers(ctx, "11223344") == []
+    assert ctx.db.kv_get(f"finder_used:ch_requests:{day}") == "1"
+    assert ctx.db.kv_get(f"finder_used:ch_requests:officers:{day}") == "1"
+    ctx.db.kv_set(f"finder_used:ch_requests:{day}", str(daily))                  # discovery used the day
+    assert OF.officers(ctx, "22334455") is None                                   # no call: fail closed
+    ctx.db.kv_set(f"finder_used:ch_requests:{day}", "10")
+    ctx.db.kv_set(f"finder_used:ch_requests:officers:{day}", str(int(daily * OF.OFFICER_SHARE)))
+    assert OF.officers(ctx, "33445566") is None                                   # its own share used

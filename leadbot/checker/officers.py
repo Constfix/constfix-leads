@@ -8,7 +8,8 @@ cold email when the name is one of the company's Companies House OFFICERS (direc
     firm's name / domain contains it ('Michael Anthony Lettings', michaelanthony.co.uk);
   - a surname alone (smith@): an officer with that surname.
 Officer names come from kv 'officers:<company number>' (kept OFFICER_DAYS), else ONE Companies House officers call
-within OFFICER_LOOKUPS_PER_DAY. Fail closed: no company number, no Companies House key, a failed or refused lookup,
+inside the finder's day allowance (take_ch_unit: 5% of finder.ch_requests_per_day, at most OFFICER_LOOKUPS_PER_DAY,
+counted with discovery's own calls). Fail closed: no company number, no Companies House key, a failed or refused lookup,
 or a day's allowance used up -> the named address is treated as a director's. The email lane then takes the firm's
 general address (info@ / office@ / enquiries@ ...) if one passes the address rules, else the firm is held.
 Role / department / branch / place addresses (info@, lettings@, islington@) are never names and are not checked.
@@ -91,6 +92,38 @@ def matches_officer(toks: list[str], officers: list[dict]) -> dict | None:
     return None
 
 
+OFFICER_SHARE = 0.05                    # of the day's Companies House allowance (finder.ch_requests_per_day, 8,000)
+
+
+def take_ch_unit(ctx) -> bool:
+    """One Companies House call for an officer look-up, inside the finder's day allowance (lead 16 Dec: officer
+    look-ups must never starve discovery): at most OFFICER_SHARE of finder.ch_requests_per_day (and never more than
+    OFFICER_LOOKUPS_PER_DAY), and only while the day's total allowance has room. The call is counted where the finder
+    counts (finder_used:ch_requests:<day>, consumer 'officers'), so discovery sees it. False = no call (fail closed);
+    also when the count can't be written (a read-only diag report never calls)."""
+    db = ctx.db
+    day = ctx.now().date()
+    try:
+        daily = int((ctx.tunables.get("finder", default={}) or {}).get("ch_requests_per_day", 2500) or 2500)
+    except (TypeError, ValueError, AttributeError):
+        daily = 2500
+    share = max(0, min(OFFICER_LOOKUPS_PER_DAY, int(daily * OFFICER_SHARE)))
+    total_key, mine_key = f"finder_used:ch_requests:{day}", f"finder_used:ch_requests:officers:{day}"
+    try:
+        total, mine = int(db.kv_get(total_key, "0") or 0), int(db.kv_get(mine_key, "0") or 0)
+    except (TypeError, ValueError):
+        return False
+    if mine >= share or total >= daily:
+        return False
+    try:
+        db.kv_set(mine_key, str(mine + 1))
+        db.kv_set(total_key, str(total + 1))
+        db.kv_set(f"officer_lookups:{day.isoformat()}", str(mine + 1))
+    except Exception:                                    # noqa: BLE001 - a read-only database: no count, no call
+        return False
+    return True
+
+
 def _cached(db, no: str) -> list[dict] | None:
     raw = db.kv_get(f"officers:{no}")
     if not raw:
@@ -119,17 +152,8 @@ def officers(ctx, company_no: str | None, lookup: bool = True) -> list[dict] | N
         return None
     if time.time() - _FAILED.get(no, 0) < _FAIL_GAP_S:
         return None
-    day_key = f"officer_lookups:{ctx.now().date().isoformat()}"
-    try:
-        used = int(db.kv_get(day_key, "0") or 0)
-    except (TypeError, ValueError):
-        used = 0
-    if used >= OFFICER_LOOKUPS_PER_DAY:
+    if not take_ch_unit(ctx):
         return None
-    try:
-        db.kv_set(day_key, str(used + 1))
-    except Exception:                                    # noqa: BLE001 - a read-only database (a diag report): no
-        return None                                      # count kept -> no call at all (never past the allowance)
     from .apis import _ch_get
     try:
         d = _ch_get(ctx, f"/company/{no}/officers", {"items_per_page": 100})
