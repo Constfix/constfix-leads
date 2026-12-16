@@ -1,0 +1,59 @@
+== diag lead3-r-4 at 2026-12-16T14:47:15Z (server time UTC) ==
+
+$ sql: SELECT substr(ts,1,10) d, SUM(units) u, COUNT(*) n FROM spend WHERE provider='brave' GROUP BY 1 ORDER BY 1 DESC LIMIT 12
+d	u	n
+2026-12-16	58	58
+2026-12-15	60	60
+(2 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'gap_%' OR key LIKE 'finder_used:brave%' OR key LIKE 'ch_brave_fallback%' ORDER BY key DESC LIMIT 40
+key	value
+gap_backfill:2026-12-16	{"at": "2026-12-16T08:19:42.101243+00:00", "codes": 16, "seen": 8865, "queued": 0, "blocks": 0, "pages": 28}
+finder_used:brave:2026-12-16	58
+finder_used:brave:2026-12-15	60
+ch_brave_fallback:2026-12-16	8
+(4 row(s))
+
+$ sql: SELECT type, source, COUNT(*) n, MAX(ts) last FROM events WHERE ts >= datetime('now','-3 days') AND (type IN ('gap_agents','agents_run','gap_backfill','agents_reopened') OR (type='source_error' AND (source LIKE 'ch_bulk%' OR source LIKE 'brave%'))) GROUP BY 1,2
+type	source	n	last
+agents_reopened	ch_agents	5	2026-12-16 07:31:21
+agents_run	ch_agents	6	2026-12-16 07:31:39
+gap_backfill	new_companies	1	2026-12-16 08:19:42
+source_error	ch_bulk	1	2026-12-15 20:57:22
+(4 row(s))
+
+$ sql: SELECT ts, source, substr(data,1,300) FROM events WHERE type='source_error' AND (source LIKE 'ch_bulk%' OR source LIKE 'brave%') ORDER BY id DESC LIMIT 8
+ts	source	substr(data,1,300)
+2026-12-15 20:57:22	ch_bulk	{"error": "InvalidURL", "msg": "For absolute URLs, path must be empty or begin with '/'"}
+(1 row(s))
+
+$ sql: SELECT ts, substr(data,1,400) FROM events WHERE type='discovery_run' AND data LIKE '%brave%' ORDER BY id DESC LIMIT 3
+ts	substr(data,1,400)
+2026-12-16 14:46:58	{"new": 2, "by_source": {"ch_bulk": 0, "directories": 2, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 0, "directory_pages": 29, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.157, "deficit": 1500,
+2026-12-16 14:44:42	{"new": 4, "by_source": {"ch_bulk": 0, "directories": 4, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 0, "directory_pages": 29, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.157, "deficit": 1500,
+2026-12-16 14:42:26	{"new": 3, "by_source": {"ch_bulk": 0, "directories": 3, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 0, "directory_pages": 29, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 2, "backlog_limit": 6480, "form_rate": 0.157, "deficit": 1500,
+(3 row(s))
+
+$ sql: SELECT source, COUNT(*) n, MAX(created_at) last FROM firms WHERE source LIKE 'brave%' GROUP BY 1
+source	n	last
+brave	347	2026-12-16 00:27:38
+(1 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) FROM events WHERE type='agents_run' ORDER BY id DESC LIMIT 5
+ts	substr(data,1,300)
+2026-12-16 07:31:39	{"looked": 8, "new": 0, "queue_left": 0}
+2026-12-16 01:12:41	{"looked": 6, "new": 0, "queue_left": 0}
+2026-12-16 01:10:42	{"looked": 43, "new": 1, "queue_left": 7}
+2026-12-16 00:24:29	{"looked": 39, "new": 1, "queue_left": 0}
+2026-12-16 00:21:02	{"looked": 34, "new": 0, "queue_left": 50}
+(5 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(blocks>=5) b5, SUM(blocks>=10) b10 FROM ch_agents WHERE state='done' AND firm_id IS NULL AND COALESCE(site,'')='' AND blocks>=3
+n	b5	b10
+150	92	43
+(1 row(s))
+
+$ sql: SELECT key, value FROM tunables WHERE key='all'
+key	value
+all	{"version": 16, "segments": {"core": {"weight": 1.0, "block_manager_boost": 1.4, "angle": "approved_contractor", "types": ["independent block and estate managers", "RMC/RTM managing agents", "letting agents with a management department", "property management firms", "small housing associations", "al
+(1 row(s))
