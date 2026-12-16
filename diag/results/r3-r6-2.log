@@ -1,0 +1,160 @@
+== diag r3-r6-2 at 2026-12-16T18:34:46Z (server time UTC) ==
+
+$ leadbot outreach_mail.address_rules --report --examples 50 --no-mx
+Cold email: addresses that will arrive (read-only; DNS MX lookups only, no SMTP probing)
+Queue in send order: 573 firms; sendable under the old rule 566; under the new rule 521; held back 45; another address picked 59
+  held: a named address - the company's officers can't be checked now 35
+  held: a valuations / sales / new-homes / viewings / bookings / tenants / careers / accounts inbox: not the door for a repairs pitch 5
+  held: a named address whose name is in the firm's own name / domain 4
+  held: address at another domain than the firm's 1
+  HELD EVC PROPERTY MANAGEMENT LTD (evcpropertymanagement.co.uk, first): emma@evcpropertymanagement.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD PINNACLE HOUSING LIMITED (pinnaclehousing.com, first): andrew@pinnaclehousing.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Londinium Residential (ldn-r.com, first): sales@ldn-r.com - a valuations / sales / new-homes / viewings / bookings / tenants / careers / accounts inbox: not the door for a repairs pitch (held until a general or management address is found)
+  HELD Circle Residential (circleresidential.com, first): viewings@circleresidential.com - a valuations / sales / new-homes / viewings / bookings / tenants / careers / accounts inbox: not the door for a repairs pitch (held until a general or management address is found)
+  HELD HI - Residential Limited (hi-residential.com, first): sales@hi-residential.com - a valuations / sales / new-homes / viewings / bookings / tenants / careers / accounts inbox: not the door for a repairs pitch (held until a general or management address is found)
+  HELD LC PRIME LONDON LTD (lcprimelondon.co.uk, first): levent.cakir@lcprimelondon.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD NESTCARER PROPERTY LIMITED (nestcarer.com, first): rajeev@nestcarer.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Christopher Pallet Lettings (christopherpallet.com, first): wendover@christopherpallet.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD ALIGN PARTNERS LTD (alignpartners.co.uk, first): chris.king@alignpartners.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used); david.webster@alignpartners.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used); lisa.king@alignpartners.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD LETNEX LTD (letnex.co.uk, first): connect@letnex.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD MORE HOMES NEEDED LTD (morehomesneeded.co.uk, first): lawrence@morehomesneeded.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD M-L PROPERTY CONSULTING LTD (mlpropertyconsulting.co.uk, first): alexandershevlyakov@mlpropertyconsulting.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD SOLA PROPERTY MANAGEMENT LIMITED (solaproperty.co.uk, first): theo@solaproperty.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Cosmopolitan Properties Ltd (cosmoprop.co.uk, first): peter@cosmoprop.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD AADS PROPERTY MANAGEMENT LTD (aadspropertymanagement.com, first): summ@aadspropertymanagement.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD ESTHERLETS LIMITED (estherlets.co.uk, first): enicholls@estherlets.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Paradisus Ltd (eden-estates.co.uk, first): hey@eden-estates.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Abbey Property Agents Ltd (abbeyproperty.com, first): naeem@abbeyproperty.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used); sarmad@abbeyproperty.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Robson Property Management (cbgarobson.com, first): info@cbgapm.com - address at another domain than the firm's (cbgapm.com, firm cbgarobson.com: site moved / redirects); rturner@cbgapm.com - address at another domain than the firm's (cbgapm.com, firm cbgarobson.com: site moved / redirects); rgoodall@cbgapm.com - address at another domain than the firm's (cbgapm.com, firm cbgarobson.com: site moved / redirects)
+  HELD Sacha Scott Estate & Letting Agent (sachascott.com, first): greetings@sachascott.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Westwood MD Ltd (westwoodpropertyservices.co.uk, first): matt@westwoodpropertyservices.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used); mark@westwoodpropertyservices.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used); ella@westwoodpropertyservices.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Fairview Lets Ltd (fairviewlets.com, first): cs@fairviewlets.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD CARLEAN PROPERTY MANAGEMENT LIMITE (carlean.co.uk, first): sue@carlean.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD NORTHAM CLOVER LIMITED (northamclover.com, first): pn@northamclover.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD RAG SUPPORT LTD. (ragsupport.co.uk, first): rag@ragsupport.co.uk - a named address whose name is in the firm's own name / domain (treated as a director's)
+  HELD TALBIE'S LTD (talbies.co.uk, first): justask@talbies.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD ROUSE PROPERTY SERVICES LIMITED (rousepropertyservices.co.uk, first): harry@rousepropertyservices.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD VELMONT LETTINGS LTD (velmontlettings.co.uk, first): ceo@velmontlettings.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD PINK HOUSE PROPERTY LTD (pinkhouseproperty.co.uk, first): ben.e@pinkhouseproperty.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD BLACK STANNILAND LIMITED (blackstanniland.com, first): mblack@blackstanniland.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used); astanniland@blackstanniland.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used); jstirlingaird@blackstanniland.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Winchester White Letting Agents Lt (winchester-white.co.uk, first): jakep@winchester-white.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used); ievas@winchester-white.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used); axelc@winchester-white.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Chislehurst and Sidcup Housing Ass (csha.org.uk, first): csinfo@csha.org.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD CWL Housing (cwlhousing.co.uk, first): pam.potter@cwlhousing.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used); claire.baker@cwlhousing.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD The Property Specialists Ltd (thepropertyspecialists.co.uk, first): sales@thepropertyspecialists.co.uk - a valuations / sales / new-homes / viewings / bookings / tenants / careers / accounts inbox: not the door for a repairs pitch (held until a general or management address is found)
+  HELD DAVID CROWN MANAGEMENT SERVICES LI (davidcrown.co.uk, first): david@davidcrown.co.uk - a named address whose name is in the firm's own name / domain (treated as a director's)
+  HELD OM SURVEYING LTD (omsurveying.co.uk, first): oliver@omsurveying.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD DANIEL JAMES SURVEYING LTD (danieljamessurveying.co.uk, first): daniel@danieljamessurveying.co.uk - a named address whose name is in the firm's own name / domain (treated as a director's)
+  HELD REDROBIN SURVEYORS LTD (redrobinsurveyors.co.uk, first): jstaerck@redrobinsurveyors.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD PHILIP MARSH COLLINS DEUNG LIMITED (pmcd.co.uk, first): philip@pmcd.co.uk - a named address whose name is in the firm's own name / domain (treated as a director's); dan@pmcd.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used); nick@pmcd.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD GREENPLACE PARTNERS LTD (greenplacepartners.com, first): esme.lowe@greenplacepartners.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used); tim.mockett@greenplacepartners.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Sterling Surveyors Limited (sterlingsurveyors.co.uk, first): mm@sterlingsurveyors.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Risk Warden Ltd (riskwarden.com, first): sales@riskwarden.com - a valuations / sales / new-homes / viewings / bookings / tenants / careers / accounts inbox: not the door for a repairs pitch (held until a general or management address is found)
+  HELD MB FIRE RISK LIMITED (mbfirerisk.co.uk, first): martin@mbfirerisk.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD SOUTH EAST SLEEPERS LTD (southeastsleepers.co.uk, first): jake@southeastsleepers.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Jonathan Lea Limited (jonathanlea.net, first): wewillhelp@jonathanlea.net - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  OTHER ADDRESS Michael Anthony Lettings (michaelanthony.co.uk, first): michael@michaelanthony.co.uk -> aylesbury@michaelanthony.co.uk (a named address whose name is in the firm's own name / domain (treated as a director's))
+  OTHER ADDRESS Fortis Lettings (fortisblock.co.uk, first): john@fortisblock.co.uk -> enquiries@fortisblock.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Venture Residential Ltd (venture-residential.co.uk, first): lets@venture-residential.co.uk -> hello@venture-residential.co.uk (a branch / department mailbox while the firm's main address exists (hello@venture-residential.co.uk))
+  OTHER ADDRESS Yadav Properties Limited (finchleys.com, first): raj@finchleys.com -> info@finchleys.com (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Portland Estate & Letting Agents (portlandestateagents.co.uk, first): darren@portlandestateagents.co.uk -> info@portlandestateagents.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Collins Residential (collins-residential.co.uk, first): christi@collins-residential.co.uk -> basingstoke@collins-residential.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS SMITH & ERICSSON LIMITED (smithericsson.com, first): kris@smithericsson.com -> hello@smithericsson.com (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Lux Homes Brentwood (luxhomesgroup.co.uk, first): gideapark@luxhomesgroup.co.uk -> brentwood@luxhomesgroup.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS CREATE REAL ESTATE SERVICES LIMITE (createrealestate.co.uk, first): ricky@createrealestate.co.uk -> info@createrealestate.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS MARTYN RUSSELL PROPERTY SERVICES L (martynrussell.co.uk, first): alex@martynrussell.co.uk -> info@martynrussell.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS PERREN PROPERTY LIMITED (perrenproperty.co.uk, first): charlotte@perrenproperty.co.uk -> office@perrenproperty.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Hestia Lettings and Management (hestiapropertylettings.co.uk, first): michelle@hestiapropertylettings.co.uk -> cranleigh@hestiapropertylettings.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS AVERY REAL ESTATE LTD (averyre.com, first): james@averyre.com -> admin@averyre.com (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Fosters (fostersestateagents.com, first): jamie@fostersestateagents.com -> info@fostersestateagents.com (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Bellman London Ltd (bellmanlondon.com, first): francesco@bellmanlondon.com -> info@bellmanlondon.com (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS UK ORIENT ESTATES LTD (orientestates.co.uk, first): ryann@orientestates.co.uk -> hello@orientestates.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS MILE ESTATES LTD (mileestates.co.uk, first): louise@mileestates.co.uk -> nw10@mileestates.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS David Andrew Estates Ltd (davidandrew.co.uk, first): troudgreen@davidandrew.co.uk -> archway@davidandrew.co.uk (looks cut short when read from the page (troudgreen@ - 'stroudgreen' without its first letter))
+  OTHER ADDRESS Newlon Housing Trust (newlon.org.uk, first): joe.molloson@newlon.org.uk -> repairs@newlon.org.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS London Victoria Groups Ltd (londoncapitalhomes.co.uk, first): wesley@londonvictoriagroups.co.uk -> enquiries@londonvictoriagroups.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Mauger Residential Ltd (maugerresidential.co.uk, first): lisa@maugerresidential.co.uk -> enquiries@maugerresidential.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS ARDENT RE LIMITED (ardentre.co.uk, first): josh@ardentre.co.uk -> info@ardentre.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Beaumont Gibbs Ltd (beaumontgibbs.com, first): tony@beaumontgibbs.com -> info@beaumontgibbs.com (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Hawksman Real Estate Limited (hawksman.com, first): james@hawksman.com -> lettings@hawksman.com (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS INFINITY ESTATES MANAGEMENT LTD (infinityestatesuk.com, first): zayneb@infinityestatesuk.com -> info@infinityestatesuk.com (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS MACHIN LANE LTD (machin-lane.co.uk, first): jay@machin-lane.co.uk -> admin@machin-lane.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Barrett Estate and Letting Agents  (barrettestates.com, first): dan@barrettestates.com -> rayleigh@barrettestates.com (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS KNIGHT EDMONDS LETTINGS LTD (knightedmonds.co.uk, first): alex.knight@knightedmonds.co.uk -> maidstone@knightedmonds.co.uk (a named address whose name is in the firm's own name / domain (treated as a director's))
+  OTHER ADDRESS Agent Hybrid Limited (agenthybrid.co.uk, first): james@agenthybrid.co.uk -> enquiries@agenthybrid.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Key Property Consultants Ltd (keypropertyconsultants.co.uk, first): ayrton@keypropertyconsultants.co.uk -> info@keypropertyconsultants.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Stone Butters Residential (stonebutters.co.uk, first): tony@stonebutters.co.uk -> info@stonebutters.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS MAYBURY ESTATES LTD (mayburyestates.co.uk, first): waqas@mayburyestates.co.uk -> info@mayburyestates.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS DOMINION LIMITED (dominion.london, first): michael@dominion.london -> mail@dominion.london (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS The Letting Agency (thelettingagency.co.uk, first): julie.hammond@thelettingagency.co.uk -> hello@thelettingagency.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS A H Lansley Residential Ltd (ahlansley.co.uk, first): paul.freeman@ahlansley.co.uk -> lettings@ahlansley.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Greenaway Residential Ltd (greenawayresidential.com, first): darren@greenawayresidential.com -> info@greenawayresidential.com (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS BEST RESIDENTIAL LIMITED (bestresidential.co.uk, first): stuart.horwood@bestresidential.co.uk -> info@bestresidential.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS KENT RESIDENTIAL LETTINGS LIMITED (kentresidential.co.uk, first): claire.harvey@kentresidential.co.uk -> hello@kentresidential.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Swan Property Management (swanproperty.co.uk, first): jonathon@swanproperty.co.uk -> info@swanproperty.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Hobbs Parker Estate Agents (hobbsparker.co.uk, first): vicky.phillips@hobbsparker.co.uk -> info@hobbsparker.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Bennett Holmes LLP (bennettholmes.com, first): eastcote@bennettholmes.com -> northolt@bennettholmes.com (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS GMS ESTATES LIMITED (gms-estates.co.uk, first): laura.dodwell@gms-estates.co.uk -> info@gms-estates.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS POONAM ESTATES LIMITED (poonamestates.co.uk, first): mitter@poonamestates.co.uk -> info@poonamestates.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS SD Management Ltd (sdiam.co.uk, first): sony@sdiam.co.uk -> info@sdiam.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Bradford Howley LLP (bradfordandhowley.com, first): marshalswick@bradfordandhowley.com -> harpenden@bradfordandhowley.com (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Martin Allsuch & Co Rentals Ltd (martinallsuch.co.uk, first): hope@martinallsuch.co.uk -> lettings@martinallsuch.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Spicerhaart Residential Letting Lt (spicerhaart.co.uk, first): media.enquiries@spicerhaart.co.uk -> lettings@spicerhaart.co.uk (a branch / department mailbox while the firm's main address exists (lettings@spicerhaart.co.uk))
+  OTHER ADDRESS Legacy Property Consultants Ltd (legacypcl.co.uk, first): dennis@legacypcl.co.uk -> info@legacypcl.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS THE SIGNATURE ORGANISATION LTD (signatureestates.co.uk, first): abbots@signatureestates.co.uk -> info@signatureestates.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS WILNA LIMITED (wilna.co.uk, first): peter@wilna.co.uk -> contact@wilna.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+Past bounces, judged as if they were new (suppression and the bounce's own 5.4.1 ignored):
+  2300enquiries@newagelettings.co.uk (5.1.10): HELD - phone digits glued to the address
+  info@sajiproperty.com (5.1.1): would still pass (no honest signal before sending)
+  stroudgreen@hobartsproperty.co.uk (5.4.1): HELD - a branch / department mailbox while the firm's main address exists (management@hobartsproperty.co.uk)
+Catch-all hints: none can be read honestly without asking their mail server (never done).
+
+$ sql: SELECT COUNT(*) AS officers_cached FROM kv WHERE key LIKE 'officers:%'
+officers_cached
+0
+(1 row(s))
+
+$ sql: SELECT c.email, f.id, f.name, f.company_no, (SELECT COUNT(*) FROM kv WHERE kv.key = 'officers:' || f.company_no) AS cached FROM contacts c JOIN firms f ON f.id = c.firm_id WHERE c.email LIKE 'gideapark@%' OR c.email LIKE 'wendover@%' OR c.email LIKE 'blackstock@%' OR c.email LIKE 'connect@%' OR c.email LIKE 'victoria@%'
+email	id	name	company_no	cached
+victoria@brentviewestates.co.uk	1355	BRENTVIEW ESTATES LIMITED	07009811	0
+connect@letnex.co.uk	3539	LETNEX LTD	17609034	0
+gideapark@luxhomesgroup.co.uk	3793	Lux Homes Brentwood	13822082	0
+blackstock@davidandrew.co.uk	3959	David Andrew Estates Ltd	02904575	0
+victoria@montaguesproperty.com	4031	Montagues Property Management	04859282	0
+wendover@christopherpallet.com	4047	Christopher Pallet Lettings	13603371	0
+victoria@dovesmanagement.co.uk	4255	DOVE'S PROPERTY MANAGEMENT LTD	14115037	0
+(7 row(s))
+
+$ sql: SELECT reason, source, COUNT(*) AS n FROM suppression WHERE created_at >= '2026-12-15' AND created_at < '2026-12-16' GROUP BY reason, source ORDER BY n DESC
+reason	source	n
+exclude list (clients, groups, competitors, complaints)	seed	295
+exclude list	seed	117
+client / partner / warm lead / group-owned (memory 5-7)	memory-5-7	56
+already messaged on WhatsApp (bot never uses WhatsApp)	whatsapp_log	51
+asked Ray to stop (sales@ inbox)	ray_inbox	13
+Ray's email bounced: mailbox doesn't exist	ray_bounce	8
+asked us to stop	memory-5	7
+asked us to stop	reply	3
+Ray's email bounced: domain has no mail server	ray_bounce	2
+asked us to stop / complained	memory-5	2
+said no on WhatsApp	memory-5	2
+Ray's email bounced: their server only accepts mail from approved senders	ray_bounce	1
+bounced: 5.1.1 (mailbox doesn't exist)	bounce	1
+bounced: 5.1.10 (phone number glued to the address (copied wrongly from a website))	bounce	1
+bounced: 5.4.1 (mailbox doesn't exist)	bounce	1
+(15 row(s))
+
+$ sql: SELECT type, COUNT(*) AS n FROM events WHERE ts >= '2026-12-15' AND ts < '2026-12-16' AND (type LIKE '%complain%' OR type LIKE '%opt_out%' OR type LIKE '%stop%') GROUP BY type
+type	n
+opt_out	1
+ray_inbox_stop	12
+(2 row(s))
+
+$ sql: SELECT category, COUNT(*) AS n FROM replies WHERE received_at >= '2026-12-15' AND received_at < '2026-12-16' GROUP BY category
+category	n
+autoack	14
+bounce	3
+interested	1
+ooo	1
+other	1
+stop	1
+(6 row(s))
