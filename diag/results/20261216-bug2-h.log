@@ -1,0 +1,137 @@
+== diag 20261216-bug2-h at 2026-12-16T02:39:26Z (server time UTC) ==
+
+$ version
+release-20261216-0625 5d5ecc00c373
+
+$ leadbot golive_check
+PASS  1 live mode: dry_run=False, paused=False, forms_paused=False
+PASS  2 settings: sales@=yes, telegram=yes, companies house=yes, spam-check inbox=yes
+WARN  3 spam check today: sales@ results today: none yet
+FAIL  4 caps: email caps {'sales@constfix.co.uk': 0}, forms cap 500
+PASS  5 send_gate before every send: 103 cold sends today; without a gate OK: []
+PASS  6 no info@ / 020 8144 8113: 210 messages today; bad: []
+PASS  7 signature and opt-out: missing on: []
+PASS  8 no double sends: firms twice today: []; stuck 'sending': 0
+PASS  9 inside the send window: outside: []
+PASS  10 prospects: Ray's OK=True, prospect emails sent=0
+
+1 FAIL(S): send /pause in Telegram and look before going on
+
+$ sql: SELECT key, value, updated_at, by FROM app_settings ORDER BY key
+key	value	updated_at	by
+ai_cap	300.0	2026-12-16 01:09:26	Richard Milly (6908597865)
+big_manager_blocks	15	2026-12-16 01:09:10	Richard Milly (6908597865)
+forms_attempts	2000	2026-12-16 01:16:09	Richard Milly (6908597865)
+(3 row(s))
+
+$ sql: SELECT key, substr(value,1,300) AS value FROM kv WHERE key IN ('paused','emails_paused','forms_paused','prospects_ok','deliverability_last') OR key LIKE 'email%' OR key LIKE 'sales%' OR key LIKE 'mailbox%' ORDER BY key LIMIT 40
+key	value
+deliverability_last	{"domain": "constfix.co.uk", "checked_at": "2026-12-15 13:20:31", "spf": {"record": "v=spf1 include:_spf.google.com include:_spf.mail.hostinger.com -all", "lookups": 4, "google": true, "all": "-all", "status": "ok", "note": "OK, 4/10 lookups, ends -all", "fix": ""}, "dkim": {"status": "ok", "selecto
+prospects_ok	1
+sales_cold_stopped	0
+(3 row(s))
+
+$ sql: SELECT address, kind, state, first_send_on, daily_cap, healthy_streak, stopped_until, reason FROM mailboxes
+address	kind	state	first_send_on	daily_cap	healthy_streak	stopped_until	reason
+sales@constfix.co.uk	sales	halved	2026-12-15	0	0	None	3 bounces on 2026-12-15
+(1 row(s))
+
+$ sql: SELECT mailbox, result, sent_at, checked_at FROM placement_tests ORDER BY id DESC LIMIT 12
+mailbox	result	sent_at	checked_at
+sales@constfix.co.uk	inbox	2026-12-15 16:03:40	2026-12-15 16:13:43
+sales@constfix.co.uk	inbox	2026-12-15 14:01:49	2026-12-15 14:11:56
+sales@constfix.co.uk	inbox	2026-12-15 11:58:03	2026-12-15 12:09:04
+sales@constfix.co.uk	inbox	2026-12-15 11:54:49	2026-12-15 12:04:56
+(4 row(s))
+
+$ sql: SELECT channel, kind, status, COUNT(*) n, MIN(created_at) first, MAX(created_at) last FROM messages WHERE channel='email' GROUP BY channel, kind, status
+channel	kind	status	n	first	last
+email	apology	sent	1	2026-12-15 15:37:38	2026-12-15 15:37:38
+email	first	blocked	8	2026-12-15 11:48:45	2026-12-15 14:38:24
+email	first	drafted	1	2026-12-15 12:00:03	2026-12-15 12:00:03
+email	first	dry_run	2	2026-12-15 12:00:36	2026-12-15 12:39:37
+email	first	sent	31	2026-12-15 14:34:16	2026-12-15 14:55:12
+email	reply	drafted	2	2026-12-15 16:07:42	2026-12-15 16:57:57
+(6 row(s))
+
+$ sql: SELECT key, substr(value,1,300) AS value, updated_at FROM tunables WHERE key LIKE 'email%' OR key LIKE 'contact_rules%' ORDER BY key
+key	value	updated_at
+(0 row(s))
+
+$ sql: WITH c AS (SELECT f.id, COALESCE(f.big_blocks,0) bb, EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id AND p.portal IN ('fixflo','dwellant')) por FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='email' AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND NOT EXISTS (SELECT 1 FROM messages y WHERE y.firm_id=f.id AND y.status IN ('sent','sending') AND substr(y.sent_at,1,10) > date('now','-14 days')) AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR (h.contacted_on > date('now','-14 days') AND h.source!='forms_used:worked_not_sent'))) AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo','autoack','newsletter'))) SELECT SUM(bb>=15) big15, SUM(bb>=20) big20, SUM(por AND bb<15) portal_only, SUM(bb>=15 OR por) due15, COUNT(*) all_email_lane FROM c
+big15	big20	portal_only	due15	all_email_lane
+0	0	18	18	488
+(1 row(s))
+
+$ sql: SELECT f.id, substr(f.name,1,38) AS name, f.domain, f.segment, substr(f.firm_type,1,34) AS ftype, f.big_blocks AS bb, (SELECT MAX(blocks) FROM ch_agents a WHERE a.firm_id=f.id) AS ch, (SELECT GROUP_CONCAT(portal) FROM firm_portals p WHERE p.firm_id=f.id) AS portals, f.is_corporate AS corp, f.company_type AS ctype, f.company_status AS cstat, f.status, round(f.score,3) AS score, (SELECT COUNT(*) FROM contacts c WHERE c.firm_id=f.id AND c.dead=0) AS ncont, (SELECT MAX(substr(m.sent_at,1,10)) FROM messages m WHERE m.firm_id=f.id AND m.status IN ('sent','sending')) AS last_msg, (SELECT MAX(h.contacted_on) FROM contact_history h WHERE h.domain=f.domain) AS last_hist FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='email' AND (COALESCE(f.big_blocks,0) >= 15 OR EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id AND p.portal IN ('fixflo','dwellant'))) AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND NOT EXISTS (SELECT 1 FROM messages y WHERE y.firm_id=f.id AND y.status IN ('sent','sending') AND substr(y.sent_at,1,10) > date('now','-14 days')) AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR (h.contacted_on > date('now','-14 days') AND h.source!='forms_used:worked_not_sent'))) AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo','autoack','newsletter')) ORDER BY COALESCE(f.big_blocks,0) DESC, f.score DESC, f.id LIMIT 60
+id	name	domain	segment	ftype	bb	ch	portals	corp	ctype	cstat	status	score	ncont	last_msg	last_hist
+3397	ENGEL JACOBS LIMITED	engeljacobs.co.uk	core	RMC/RTM managing agent	6	6	dwellant	1	ltd	active	verified	1.793	3	None	None
+962	Castles Estate Agents	castles.london	core	letting agent that manages propert	None	None	fixflo	1	ltd	active	verified	0.9	28	None	2026-12-08
+990	Griffin Group (block management arm)	griffingroup.co.uk	core	block manager	None	None	fixflo	1	ltd	active	verified	0.9	2	None	2026-12-08
+1163	PMMS Ltd	pmms.org.uk	core	block manager	None	None	fixflo	1	ltd	active	verified	0.9	1	None	2026-12-08
+1714	CHARM LIVING (OPCO) LIMITED	charmliving.co.uk	core	property management firm	None	None	fixflo	1	ltd	active	verified	0.818	1	None	None
+1560	CROWN HOME BUYING AND LETTING LTD	chbl.uk	core	letting agent that manages propert	None	None	fixflo	1	ltd	active	verified	0.8	1	None	None
+1440	Glide Property Management	glidepm.co.uk	core	property management firm	None	None	fixflo	1	ltd	active	verified	0.776	1	None	None
+998	Heritage Management	heritage-management.co.uk	core	property management firm	None	2	dwellant	1	ltd	active	verified	0.743	1	None	2026-12-08
+3109	KEATING ESTATES LIMITED	keatingestates.com	core	property management firm	None	None	fixflo	1	ltd	active	verified	0.7	5	None	None
+1015	Knights Lettings	knights-lettings.co.uk	core	letting agent that manages propert	None	None	fixflo	1	ltd	active	verified	0.64	1	None	2026-12-10
+1841	CARINGTON ESTATES LIMITED	carington.co.uk	core	letting agent that manages propert	None	None	fixflo	1	ltd	active	verified	0.64	1	None	None
+1064	Regions Estates	regionsestates.com	core	letting agent that manages propert	None	None	fixflo	1	ltd	active	verified	0.6	1	None	2026-12-08
+1127	Gravity Estates	gravity-estates.com	core	letting agent that manages propert	None	None	fixflo	1	ltd	active	verified	0.6	1	None	2026-12-08
+1191	Verita Property Group	veritapropertygroup.com	core	block manager	None	None	dwellant	1	ltd	active	verified	0.6	1	None	2026-12-09
+1967	KINGS ACCOMMODATION LIMITED	kingsaccommodation.co.uk	core	letting agent that manages propert	None	None	fixflo	1	ltd	active	verified	0.6	1	None	None
+1278	MAXWELLS ESTATES LIMITED	maxwellsestates.com	core	letting agent that manages propert	None	None	fixflo	1	ltd	active	verified	0.48	1	None	None
+1363	Premier Block Management Ltd	pbm-property.com	core	property management firm	None	None	fixflo	1	ltd	active	verified	0.336	2	None	None
+3382	Nicholas Estate Agents And NEA Letting	nicholas1882.co.uk	core	letting agent that manages propert	None	None	fixflo	1	ltd	active	verified	0.0	4	None	None
+(18 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(COALESCE(fact_quote,'')!='' AND COALESCE(fact_url,'')!='') with_quote, SUM(is_corporate=1) corp FROM firms f WHERE f.status='verified' AND f.channel='email' AND COALESCE(f.big_blocks,0) < 15 AND NOT EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id AND p.portal IN ('fixflo','dwellant')) AND COALESCE(f.source,'')!='seed_prospects' AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain) AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.status IN ('sent','sending'))
+n	with_quote	corp
+416	131	416
+(1 row(s))
+
+$ sql: SELECT f.id, substr(f.name,1,38) AS name, f.domain, f.segment, substr(f.firm_type,1,30) AS ftype, f.is_corporate AS corp, round(f.score,3) AS score, substr(f.fact_text,1,90) AS fact, CASE WHEN COALESCE(f.fact_quote,'')!='' AND COALESCE(f.fact_url,'')!='' THEN 1 ELSE 0 END AS quote, f.fact_fallback AS ffb FROM firms f WHERE f.status='verified' AND f.channel='email' AND COALESCE(f.big_blocks,0) < 15 AND NOT EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id AND p.portal IN ('fixflo','dwellant')) AND COALESCE(f.source,'')!='seed_prospects' AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain) AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.status IN ('sent','sending')) ORDER BY f.score DESC, f.id LIMIT 25
+id	name	domain	segment	ftype	corp	score	fact	quote	ffb
+2498	LANDMARK CONCEPTS LIMITED	landmark-concepts.co.uk	core	property / block management (S	1	1.279	None	0	1
+1304	PINEFLAT LTD	pineflat.co.uk	core	property management firm	1	1.258	None	0	1
+1316	BRITISH LAND PROPERTY MANAGEMENT LIMIT	britishland.com	core	property / block management (S	1	1.222	None	0	1
+2424	BRIAN PAUL LIMITED	brianpaul.co.uk	core	managing agent (block companie	1	1.217	None	0	1
+2569	IDM Property Management LLP	idmpm.com	core	property management firm	1	1.2	IDM today is a result of two families working together for over 35 years	1	None
+1716	ASHBOURNE PROJECTS LTD	ashbourneprojects.com	core	property / block management (S	1	1.137	None	0	1
+1353	PPR ESTATES LIMITED	pprestates.com	core	property / block management (S	1	1.12	None	0	1
+1492	NISAN ESTATES LTD	nisanestates.co.uk	core	property / block management (S	1	1.12	None	0	1
+2205	FRAME PROPERTY LIMITED	frameproperty.com	core	property / block management (S	1	1.12	None	0	1
+2220	MATCHESPROPERTY LTD	matchesproperty.com	core	property / block management (S	1	1.12	None	0	1
+2288	CORDROSE MANAGEMENT LIMITED	cordrose.co.uk	core	property / block management (S	1	1.12	None	0	1
+2517	WEST UNIVERSE LTD	westuniverse.co.uk	core	property / block management (S	1	1.12	None	0	1
+2463	ASHLEY KING LIMITED	ashleyking.co.uk	core	managing agent (block companie	1	1.115	None	0	1
+1432	RBW ESTATES LIMITED	rbwestates.co.uk	core	property / block management (S	1	1.087	None	0	1
+3491	Canonbury Management	canonburymanagement.co.uk	core	block manager	1	1.087	None	0	1
+1342	JAMIESON STONE LLP	jamiesonstone.com	core	managing agent (block companie	1	1.036	None	0	1
+1832	FRASER CRE LIMITED	fraserrealestate.co.uk	core	property management firm	1	1.036	Fraser Real Estate are an experienced and focused team of	1	0
+2466	GROUND CONTROL LIMITED	ground-control.co.uk	core	managing agent (block companie	1	1.0	None	0	1
+2470	Keeleys Lettings Ltd	keeleysessex.co.uk	core	letting agent that manages pro	1	0.971	None	0	1
+1279	ASTBERRYS PROPERTY SERVICES LIMITED	astberrys.co.uk	core	property management firm	1	0.921	None	0	1
+1429	BROMPTON BLOCK MANAGEMENT	bromptonblockmanagement.co.uk	core	block manager	1	0.921	None	0	1
+3140	The Personal Agent Lettings & Manageme	thepersonalagent.co.uk	core	letting agent that manages pro	1	0.913	None	0	1
+1355	BRENTVIEW ESTATES LIMITED	brentviewestates.co.uk	core	letting agent that manages pro	1	0.9	None	0	1
+1421	QUICK LETTINGS LTD	quick-lettings.co.uk	core	letting agent that manages pro	1	0.9	None	0	1
+1615	HUDSON & BROWN RESIDENTIAL LTD	hudsonbrownresidential.com	core	letting agent that manages pro	1	0.9	None	0	1
+(25 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MAX(ts) last FROM events WHERE type IN ('big_manager_to_email','portal_user_to_email','form_mailto_to_email','email_sent','email_dry_run','send_gate','deliverability','placement_test') AND ts >= date('now','-3 days') GROUP BY type
+type	n	last
+big_manager_to_email	1	2026-12-16 01:24:03
+email_dry_run	6	2026-12-15 12:39:38
+email_sent	31	2026-12-15 14:55:13
+portal_user_to_email	8	2026-12-16 01:24:03
+send_gate	871	2026-12-16 02:37:06
+(5 row(s))
+
+$ sql: SELECT kind, COUNT(*) n FROM suppression GROUP BY kind
+kind	n
+domain	306
+email	24
+name	180
+phone	53
+(4 row(s))
