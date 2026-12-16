@@ -66,12 +66,26 @@ def _alert(ctx, key: str, text: str) -> None:
 
 
 # ------------------------------------------------------------------ database
+def _fill_name_keys(ctx) -> None:
+    """B6 (16 Dec): fill contact_history's pending name keys BEFORE the planner statistics are taken (PRAGMA optimize /
+    ANALYZE). Statistics taken while the keys are empty say 'every row has the same name_key', and SQLite 3.45 (the
+    production image's) then scans the whole table for the send gate's name lookup (DB.history_for) until the next
+    statistics; SQLite 3.53 searched the index anyway. Same rows either way."""
+    try:
+        fill = getattr(ctx.db, "backfill_name_keys", None)
+        if fill:
+            fill()
+    except Exception:                      # noqa: BLE001 - maintenance never fails on this
+        pass
+
+
 def sqlite_maintenance(ctx) -> dict:
     """PRAGMA optimize + WAL checkpoint (TRUNCATE): keeps the -wal file small without blocking writers for long."""
     db_path = Path(ctx.settings.db_path)
     wal = Path(str(db_path) + "-wal")
     before = wal.stat().st_size if wal.exists() else 0
     out: dict = {"db_mb": _mb(db_path.stat().st_size) if db_path.exists() else 0, "wal_mb_before": _mb(before)}
+    _fill_name_keys(ctx)                   # B6: statistics are never taken with contact_history's keys still empty
     try:
         ctx.db.execute("PRAGMA optimize")
         busy, log_frames, done = ctx.db.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
@@ -90,6 +104,7 @@ def analyze_weekly(ctx, force: bool = False) -> dict:
         return {"skipped": True, "last": last}
     t = time.monotonic()
     out: dict = {"skipped": False}
+    _fill_name_keys(ctx)                   # B6: see _fill_name_keys
     try:
         ctx.db.execute("ANALYZE")
         ctx.db.kv_set("ops_analyze_on", today.isoformat())

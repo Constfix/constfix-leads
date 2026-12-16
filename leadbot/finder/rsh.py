@@ -687,7 +687,9 @@ def run(ctx, max_new: int = 120) -> dict:
         out["load"] = refresh(ctx)
     except Exception as e:                               # a failed download never stops the lookups
         ctx.db.log_event("source_error", source="rsh", data={"error": type(e).__name__, "msg": str(e)[:200]})
-    _, out["lookups"] = discover(ctx, Store(ctx), max_new)
+    store = Store(ctx)
+    store.consumer = "source:rsh"                        # B6: its Companies House units (finder/value.py)
+    _, out["lookups"] = discover(ctx, store, max_new)
     return out
 
 

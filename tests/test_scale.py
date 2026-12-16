@@ -292,6 +292,11 @@ def test_bulk_next_batch_equals_the_sorted_query(big):
 
 
 def test_hot_paths_use_indexes(big):
+    # B6: as live, the send gate's own lookup runs first - it fills the name keys the synthetic rows were made without
+    # (the fixture's ANALYZE saw them all empty) and, having filled many, refreshes contact_history's statistics; a
+    # new connection plans with them. On SQLite 3.45 (production image / CI) stale 'all keys equal' statistics made
+    # the name branch below a full SCAN; 3.53 searched the index either way.
+    big.db.history_for(["x.co.uk"], "Acme Estates Ltd")
     db = DB(big.db.path)
     plans = {
         "touches messages": ("SELECT channel FROM messages WHERE firm_id=? AND (status='sent' OR (channel='form' AND "

@@ -991,7 +991,7 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
     src = f"directory:{cfg['name']}"
     next_url: str | None = url
     while next_url and next_url not in seen_pages:
-        if len(ids) >= max_new or store.halt or not store.take("directory_pages"):
+        if len(ids) >= max_new or store.halt or not store.take("directory_pages", consumer=f"dir:{cfg['name']}"):
             return ids, False, False
         seen_pages.add(next_url)
         page = pages.get(cfg, next_url)
@@ -1028,7 +1028,7 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
                     if extra_n >= extra_cap:
                         return ids, False, False     # second-pass cap reached: carry on with this sitemap next run
                     extra_n += 1
-                if len(ids) >= max_new or store.halt or not store.take("directory_pages"):
+                if len(ids) >= max_new or store.halt or not store.take("directory_pages", consumer=f"dir:{cfg['name']}"):
                     return ids, False, False
                 pp = pages.get(cfg, prof) if cfg.get("render_profiles", cfg.get("render")) else ctx.fetcher.get(prof)
                 if pp.blocked:

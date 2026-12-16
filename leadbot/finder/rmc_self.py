@@ -901,6 +901,7 @@ def run(ctx, max_new: int = 200) -> dict:
         return out
     ensure_table(ctx)
     store = Store(ctx)
+    store.consumer = "source:rmc_self"                 # B6: its Companies House units (finder/value.py)
     if ctx.settings.companies_house_key:
         try:
             out["scan"] = scan(ctx, store)

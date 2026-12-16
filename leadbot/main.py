@@ -1167,7 +1167,14 @@ def _lane_loop(ctx, lane_jobs, stop: threading.Event) -> None:
     """Never dies: a failure in due()/run() (e.g. 'database is locked') is logged and the lane carries on."""
     while not stop.is_set():
         try:
-            for j in lane_jobs:
+            jobs_now = lane_jobs
+            if lane_jobs and getattr(lane_jobs[0], "lane", "") == "find":
+                try:                                     # B6 (R3 card A): highest source value first, when on
+                    from .finder.value import order_jobs
+                    jobs_now = order_jobs(ctx, lane_jobs)
+                except Exception:                        # noqa: BLE001
+                    jobs_now = lane_jobs
+            for j in jobs_now:
                 if stop.is_set():
                     break
                 if j.due(ctx):
