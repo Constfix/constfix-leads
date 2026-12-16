@@ -385,6 +385,17 @@ def slug_candidates(name: str) -> list[str]:
     return out
 
 
+def slug_evidence(texts) -> dict:
+    """What the pages show that a person judging an F1 match needs (R1 round 8 spot-check): postcodes, a London
+    landline, company numbers and legal lines. Trace only (read-only measuring); nothing is stored."""
+    plain = [_text(t) or "" for t in texts if t]
+    pcs = sorted({m.group(0).upper() for t in plain for m in _PC.finditer(t.upper())})
+    return {"postcodes": pcs[:6], "landline": any(_LANDLINE.search(t) for t in plain),
+            "company_numbers": sorted({m.group(1) for t in plain for m in _CO_NO.finditer(t)})[:4],
+            "legal_lines": [" ".join(t[lm.start(): lm.start() + 120].split())
+                            for t in plain for lm in _LEGAL_LINE.finditer(t)][:2]}
+
+
 def slug_proof(texts, name: str, company_no: str | None, domain: str | None) -> str | None:
     """(a), (b), (c) and (e) on the pages read (home + contact); None when they all hold, else why not."""
     words = slug_match(domain, name)
@@ -1025,7 +1036,8 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
             if slug is not None and not from_alt and slug_match(final_dom, name):
                 why = slug_proof([page.text, *subs], name, company_no, final_dom)
                 if why is None and slug(name, company_no):
-                    note({"step": "fetch", "dom": d, "result": "full-name domain (slug)"})
+                    note({"step": "fetch", "dom": d, "result": "full-name domain (slug)",
+                          "evidence": slug_evidence([page.text, *subs])})
                     return Guess(final, tried, time.monotonic() - t0, "full-name domain", site_hints(page.text),
                                  "slug")
                 note({"step": "fetch", "dom": d, "result": f"slug: {why or 'Companies House: not exactly one'}"})
