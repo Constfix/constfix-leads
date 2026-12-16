@@ -157,8 +157,12 @@ def at_check(ctx, firm_id: int, notes: dict) -> dict:
     return notes
 
 
-def channel_for(notes: dict) -> str | None:
-    """'ray' for a mailto form (Ray's by-hand list); None otherwise (the checker decides as usual)."""
+def channel_for(notes: dict, ctx=None) -> str | None:
+    """'ray' for a mailto form (Ray's by-hand list, when it is on); None otherwise (the checker decides as usual)."""
+    if ctx is not None:
+        from . import by_hand
+        if not by_hand.enabled(ctx.limits):
+            return None
     return "ray" if (notes or {}).get("mailto") else None
 
 
@@ -212,10 +216,12 @@ def gate_block(ctx, firm_id: int, assist: bool = False) -> str | None:
         return None
     if assist and d.get("kind") == "human_check":
         return None
+    from . import by_hand
+    tail = " (Ray's send-by-hand list)" if by_hand.enabled(ctx.limits) else ""
     return {"human_check": "needs a human check (Ray's CAPTCHA queue, not the bot)",
-            "mailto": "the form only opens an email app (Ray's send-by-hand list)",
-            "broken": "their own form mail is broken (Ray's send-by-hand list)",
-            "notfound": "their form posts to a page that doesn't exist (Ray's send-by-hand list)",
+            "mailto": "the form only opens an email app" + tail,
+            "broken": "their own form mail is broken" + tail,
+            "notfound": "their form posts to a page that doesn't exist" + tail,
             }.get(d.get("kind"), "filtered before sending") + f" - {d.get('why', '')}"[:120]
 
 
@@ -254,8 +260,10 @@ def mark(ctx, firm, kind: str, why: str) -> bool:
         db.execute("UPDATE firms SET form_notes=?, channel=CASE WHEN channel='form' THEN 'assist' ELSE channel END, "
                    "updated_at=datetime('now') WHERE id=?", (json.dumps(notes), firm["id"]))
     else:
-        db.execute("UPDATE firms SET channel=CASE WHEN channel IN ('form','assist') THEN 'ray' ELSE channel END, "
-                   "updated_at=datetime('now') WHERE id=?", (firm["id"],))
+        from . import by_hand
+        to = "ray" if by_hand.enabled(ctx.limits) else "none"      # list off (Ray 16 Dec): form marked broken
+        db.execute("UPDATE firms SET channel=CASE WHEN channel IN ('form','assist') THEN ? ELSE channel END, "
+                   "updated_at=datetime('now') WHERE id=?", (to, firm["id"]))
         _by_hand(ctx, firm, why)
     db.log_event("form_filtered", firm["id"], "prefilter", {"kind": kind, "why": why[:160]})
     return True
@@ -430,13 +438,13 @@ def filtered_today(db, since_utc: str) -> dict:
     return c
 
 
-def filtered_line(db, since_utc: str) -> str | None:
+def filtered_line(db, since_utc: str, hand_on: bool = True) -> str | None:
     c = filtered_today(db, since_utc)
     hand = c["mailto"] + c["broken"] + c["notfound"]
     if not (c["human_check"] or hand):
         return None
     return (f"Filtered before sending today: {c['human_check']} human-check → your CAPTCHA queue · "
-            f"{hand} mailto/broken → send by hand")
+            f"{hand} mailto/broken → " + ("send by hand" if hand_on else "skipped (their form doesn't work)"))
 
 
 def report(db) -> str:

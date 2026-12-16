@@ -375,6 +375,16 @@ def job_form_filter(ctx):
     their mail broken / 404 -> Ray's send-by-hand list (never retried by the lane)."""
     from .forms.prefilter import sweep_failures
     sweep_failures(ctx, hours=6)
+    try:                                   # Ray 16 Dec 04:12 Tbilisi: firewall refusals -> one plain resend
+        from .forms import reword
+        reword.run(ctx)
+    except Exception as e:                 # noqa: BLE001 - never stops the job
+        log.warning("plain resend: %s", e)
+    try:                                   # Ray 16 Dec 04:04 Tbilisi: no send-by-hand list - close what is open
+        from .forms import by_hand
+        by_hand.close_open(ctx)
+    except Exception as e:                 # noqa: BLE001 - never stops the job
+        log.warning("by-hand close: %s", e)
 
 
 def job_member_lists(ctx):

@@ -41,7 +41,9 @@ def plain(s, n):
 
 
 day, tm = os.environ["CL_DAY"], os.environ["CL_TIME"]
-ver = plain(os.environ["CL_VER"], 40)
+ver = plain(os.environ["CL_VER"], 80)
+m = re.search(r"([0-9a-fA-F]{6,40})\s*$", ver)   # the updater's VERSION file is "<release tag> <sha>"
+ver = m.group(1) if m else ver
 ver = ver if re.fullmatch(r"[0-9a-fA-F]{6,40}", ver) else "unknown"
 write("version.json", {"version": ver[:12].lower() if ver != "unknown" else ver, "deployed_at": f"{day} {tm}"})
 if os.environ["CL_ONLY"] != "1":

@@ -134,9 +134,10 @@ def apply(ctx, rows: list[dict]) -> dict:
         if r["action"] == "hand":
             mid = ctx.db.scalar("SELECT id FROM messages WHERE firm_id=? AND channel='form' ORDER BY id DESC LIMIT 1",
                                 (fid,))
-            by_hand.add(ctx, f, r["why"], r["form_url"], mid)
+            by_hand.add(ctx, f, r["why"], r["form_url"], mid)            # a no-op when the list is off
             if f["status"] == "verified":
-                ctx.db.execute("UPDATE firms SET channel='ray', updated_at=datetime('now') WHERE id=?", (fid,))
+                ctx.db.execute("UPDATE firms SET channel=?, updated_at=datetime('now') WHERE id=?",
+                               ("ray" if by_hand.enabled(ctx.limits) else "none", fid))
             else:
                 ctx.db.execute("UPDATE firms SET form_url=NULL, updated_at=datetime('now') WHERE id=?", (fid,))
         else:

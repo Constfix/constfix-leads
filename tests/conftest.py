@@ -29,6 +29,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "pro_messages: run with Ray's live first-message set (forms.message_set pro)")
     config.addinivalue_line("markers", "quotes_off: run with the live setting contact_rules.firm_quotes false")
     config.addinivalue_line("markers", "dwell_on: keep the forms dwell time (forms.min_dwell_seconds) switched on")
+    config.addinivalue_line("markers", "by_hand_off: run with the live setting forms.by_hand_list false (no list)")
 
 
 @_pytest_replies.fixture(autouse=True)
@@ -121,4 +122,14 @@ def _email_settings_switch(request, monkeypatch):
                 return default
             return real(self, *keys, default=default)
         monkeypatch.setattr(Limits, "get", get)
+    yield
+
+
+# Ray (16 Dec 04:04 Tbilisi, "i never asked for this"): no send-by-hand list live (forms.by_hand_list: false). Older
+# tests check the list itself, so it stays on in tests unless marked by_hand_off (tests/test_by_hand_off.py).
+@_pytest_replies.fixture(autouse=True)
+def _by_hand_switch(request, monkeypatch):
+    if not request.node.get_closest_marker("by_hand_off"):
+        from leadbot.forms import by_hand as _bh
+        monkeypatch.setattr(_bh, "enabled", lambda limits: True)
     yield

@@ -1127,6 +1127,8 @@ def _reroute(ctx, firm, notes: dict, rotation: bool, why: str, hand: bool, email
     -> 'hand' | 'none' | 'rotation' | 'rotation_hand'."""
     from . import by_hand
     fid = firm["id"]
+    if hand and not by_hand.enabled(ctx.limits):     # Ray 16 Dec 04:04 Tbilisi: no send-by-hand list
+        hand = False
     if emails:
         _add_contacts(ctx, firm, list(emails), url or firm["form_url"] or "")
     store_notes(ctx, fid, {**(notes or {}), "usable": False, "form_problem": why})
@@ -1314,6 +1316,9 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 return _skip(ctx, firm, "identity would use a forbidden address or number", channel=None)
             if ctx.limits.get("forms", "waf_safe_wording", default=True):    # INV4: no injection look-alikes
                 values["message"] = W.waf_safe(values["message"])
+            from . import reword as _rw                     # Ray 16 Dec 04:12: their firewall refused our wording once
+            if _rw.uses_plain(ctx, fid):
+                values["message"] = W.plain(values["message"])
             fitted, why = _fit_fields(values, plan)
             if fitted is None:
                 ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?", (why, mid))
