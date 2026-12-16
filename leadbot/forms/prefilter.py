@@ -147,21 +147,13 @@ def route_wix(ctx, firm, notes: dict | None, why: str = WIX_WHY) -> str:
         db.execute("UPDATE firms SET form_url=NULL, updated_at=datetime('now') WHERE id=?", (fid,))
         to = "rotation"
     else:
-        try:
-            from leadbot.assist.core import is_on
-            assist = bool(is_on(ctx))
-        except Exception:                                        # noqa: BLE001
-            assist = False
-        to = "assist" if assist else "none"
-        if not assist:
-            try:
-                from leadbot.checker.check import contact_sendable
-                if any(contact_sendable(ctx, c) for c in db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0 "
-                                                                "ORDER BY is_generic, id", (fid,))):
-                    to = "email"
-            except Exception as e:                               # noqa: BLE001 - no address -> no channel
-                import logging
-                logging.getLogger(__name__).warning("wix route for firm %s: %s", fid, e)
+        try:                                                     # the one CAPTCHA-form rule (checker.recheck)
+            from leadbot.checker.recheck import captcha_route
+            to = captcha_route(ctx, fid)
+        except Exception as e:                                   # noqa: BLE001 - can't tell -> no channel
+            import logging
+            logging.getLogger(__name__).warning("wix route for firm %s: %s", fid, e)
+            to = "none"
         db.execute("UPDATE firms SET channel=?, updated_at=datetime('now') WHERE id=?", (to, fid))
     db.log_event("form_filtered", fid, "prefilter", {"kind": "human_check", "why": why[:160], "wix": True, "to": to})
     return to
@@ -394,13 +386,16 @@ def mark(ctx, firm, kind: str, why: str) -> bool:
             notes = {}
         kinds = sorted(set(notes.get("captcha_kind") or []) | {"human check"})
         notes = {**notes, "captcha": True, "captcha_kind": kinds, "human_check": notes.get("human_check") or ["after Send"]}
-        try:                                     # Ray 16 Dec 04:57: no CAPTCHA queue - skip the form instead
-            from leadbot.assist.core import queue_allowed
-            to = "assist" if queue_allowed(ctx) else "none"
+        db.execute("UPDATE firms SET form_notes=? WHERE id=?", (json.dumps(notes), firm["id"]))
+        try:                                     # CONV1: the one CAPTCHA-form rule (checker.recheck.captcha_route):
+            from leadbot.checker.recheck import captcha_route    # Ray's queue while allowed, else email if the
+            to = captcha_route(ctx, firm["id"])                  # address passes every email rule, else none
         except Exception:                        # noqa: BLE001
-            to = "assist"
-        db.execute("UPDATE firms SET form_notes=?, channel=CASE WHEN channel='form' THEN ? ELSE channel END, "
-                   "updated_at=datetime('now') WHERE id=?", (json.dumps(notes), to, firm["id"]))
+            to = "none"
+        if to == "email" and firm["status"] != "verified":
+            to = "none"                          # a contacted firm's email lane keeps its own rules (channel kept)
+        db.execute("UPDATE firms SET channel=CASE WHEN channel='form' THEN ? ELSE channel END, "
+                   "updated_at=datetime('now') WHERE id=?", (to, firm["id"]))
     else:
         from . import by_hand
         to = "ray" if by_hand.enabled(ctx.limits) else "none"      # list off (Ray 16 Dec): form marked broken

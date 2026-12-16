@@ -687,3 +687,48 @@ def test_chat_frames_and_containers_are_recognised():
     for u in ("https://www.firm.co.uk/contact", "https://js.hsforms.net/forms/embed/v2.js", "about:blank",
               "https://forms.office.com/r/x", "https://www.google.com/recaptcha/api2/anchor"):
         assert not CH.is_chat_frame(u), u
+
+
+# ---------------------------------------------------------------- 16. Material UI: drawn Region list + privacy switch
+def test_mui_region_list_and_privacy_switch_unlock_send(lane, site, browser):
+    """Live #776 burstone.com: MUI 'Region *' (drawn list over a see-through required input, options in a pop-over at
+    the end of the page) and an 'I accept the privacy policy' switch keep Send greyed out until both are set. The
+    region gets the true answer (London), the privacy switch is ticked (Ray: privacy acceptances are ticked)."""
+    m = _send(lane, site, browser, "conv1_mui.html")
+    assert m["status"] == "sent", (m["blocked_reason"],)
+    b = [x for p, x in Handler.posts if p == "/api/enquiry"][-1]
+    assert b.get("region") == "London" and b.get("policy") == "on", b
+
+
+# ---------------------------------------------------------------- 17. one rule for CAPTCHA forms, whenever it shows
+@pytest.mark.captcha_queue_off
+@pytest.mark.parametrize("addr", [True, False])
+def test_confirm_human_after_send_takes_the_same_route_as_a_captcha_form_at_check_time(lane, site, browser, addr):
+    """Lead 16 Dec: at check time a CAPTCHA form goes to the email lane when an address passes the email rules; a
+    'confirm you're human' refusal after Send sent the firm to Ray's CAPTCHA queue and from there to 'none'. Now one
+    rule: email when the address passes every email rule, else none (queue off, as live)."""
+    fid = add_firm(lane, site, "proof.html?p=human", key=f"human{int(addr)}")
+    if addr:
+        _good_contact(lane, fid, f"info@human{int(addr)}.test")
+    submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    m = lane.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    assert m["blocked_reason"].startswith("CAPTCHA refused"), m["blocked_reason"]
+    assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == ("email" if addr else "none")
+
+
+@pytest.mark.captcha_queue_off
+def test_captcha_route_never_emails_a_broken_firewalled_or_no_sales_firm(fctx):
+    import json
+    from leadbot.checker.recheck import captcha_route
+    from leadbot.forms import prefilter as PF
+    ids = {}
+    for k, notes in (("ok", {}), ("fw", {"form_problem": "their firewall turned the form away (HTTP 403)"}),
+                     ("nosales", {"no_solicitation": True}), ("broken", {})):
+        fid = fctx.db.insert("INSERT INTO firms(name, domain, source, status, channel, form_notes) VALUES (?,?,?,?,?,?)",
+                             (k, f"{k}.test", "test", "verified", "form", json.dumps(notes)))
+        _good_contact(fctx, fid, f"info@{k}.test")
+        ids[k] = fid
+    fctx.db.kv_set(f"{PF.FILTER}{ids['broken']}", json.dumps({"kind": "broken", "why": "x", "at": "2026-12-15",
+                                                              "until": "2027-02-13"}))
+    assert {k: captcha_route(fctx, v) for k, v in ids.items()} == {"ok": "email", "fw": "none", "nosales": "none",
+                                                                   "broken": "none"}
