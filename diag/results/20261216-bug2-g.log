@@ -1,0 +1,22 @@
+== diag 20261216-bug2-g at 2026-12-16T02:35:01Z (server time UTC) ==
+
+$ version
+release-20261216-0625 5d5ecc00c373
+
+$ sql: SELECT m.id, substr(m.created_at,6,11) AS at, f.domain, substr(m.blocked_reason,1,160) AS why, substr(json_extract(e.data,'$.fixes'),1,200) AS fixes, json_extract(e.data,'$.send_button') AS send FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN events e ON e.type='form_failed' AND json_extract(e.data,'$.message_id')=m.id WHERE m.channel='form' AND m.created_at >= '2026-12-16 01:30' AND m.status='failed' AND (m.blocked_reason LIKE '%unchanged%' OR m.blocked_reason LIKE 'nothing was sent%' OR m.blocked_reason LIKE '%only opens%' OR m.blocked_reason LIKE '%kept emptying%') ORDER BY m.id DESC LIMIT 30
+id	at	domain	why	fixes	send
+683	12-16 02:01	leaksfinder.co.uk	the site's app didn't receive our details (no confirmation and the form is unchanged)	["their app hadn't received our details: typed them key by key: first_name, email, phone, address, postcode"]	{"found":true,"text":"Request a Callback Now","inside":true,"count":2,"aspnet":false}
+668	12-16 01:51	perfectstaymanagement.com	no confirmation and the form is unchanged	[]	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+665	12-16 01:49	nomalivingconcierge.co.uk	no confirmation and the form is unchanged (nothing was sent to their site)	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, email, phone, message"]	{"found":true,"text":"SEND REQUEST","inside":true,"count":1,"aspnet":false}
+637	12-16 01:31	frameboundsurveys.co.uk	no confirmation and the form is unchanged	[]	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}
+(4 row(s))
+
+$ sql: SELECT substr(created_at,1,13) AS hr, status, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= '2026-12-16 00:00' AND status IN ('sent','failed') GROUP BY hr, status ORDER BY hr
+hr	status	n
+2026-12-16 00	failed	40
+2026-12-16 00	sent	57
+2026-12-16 01	failed	52
+2026-12-16 01	sent	44
+2026-12-16 02	failed	3
+2026-12-16 02	sent	2
+(6 row(s))

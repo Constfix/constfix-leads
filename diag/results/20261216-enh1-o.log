@@ -1,0 +1,60 @@
+== diag 20261216-enh1-o at 2026-12-16T02:35:01Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.source, substr(f.name,1,50) name, f.domain, f.firm_type FROM firms f WHERE f.status='verified' AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status NOT IN ('blocked','failed','dry_run','skipped')) AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id) AND NOT EXISTS (SELECT 1 FROM ray_queue q WHERE q.firm_id=f.id) AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain) AND COALESCE(f.source,'') != 'forms_used' AND (f.domain IN ('almshouses.org','arla.co.uk','arma.org.uk','asfp.org.uk','bafe.org.uk','charitycommission.gov.uk','chas.co.uk','checkatrade.com','cih.org','constructionline.co.uk','fia.uk.com','fmb.org.uk','fpra.org.uk','goodhub.com','housing-ombudsman.org.uk','housing.org.uk','lawsociety.org.uk','lease-advice.org','leaseholdadvice.org','leaseholdknowledge.com','legionellacontrol.org.uk','londoncouncils.gov.uk','mutualhomeexchange.co.uk','mybuilder.com','naea.co.uk','nationalhousing.org.uk','nla.org.uk','nrla.org.uk','ombudsman-services.org','propertymark.co.uk','propertyombudsman.co.uk','ratedpeople.com','rics.org','rla.org.uk','safeagent.co.uk','safecontractor.com','thefpa.co.uk','thepropertyinstitute.org.uk','theprs.co.uk','tpi.org.uk','tpos.co.uk','trustatrader.com','ukala.org.uk','wmsoc.org.uk','yell.com') OR ((' '||lower(f.name)||' ') LIKE '% association %' OR (' '||lower(f.name)||' ') LIKE '% federation %' OR (' '||lower(f.name)||' ') LIKE '% institute %' OR (' '||lower(f.name)||' ') LIKE '% institution %' OR (' '||lower(f.name)||' ') LIKE '% society %' OR (' '||lower(f.name)||' ') LIKE '% chamber %' OR (' '||lower(f.name)||' ') LIKE '% guild %' OR (' '||lower(f.name)||' ') LIKE '% alliance %' OR (' '||lower(f.name)||' ') LIKE '% confederation %' OR (' '||lower(f.name)||' ') LIKE '% ombudsman %' OR (' '||lower(f.name)||' ') LIKE '% redress %' OR (' '||lower(f.name)||' ') LIKE '% council %' OR (' '||lower(f.name)||' ') LIKE '% forum %' OR (' '||lower(f.name)||' ') LIKE '% network %' OR (' '||lower(f.name)||' ') LIKE '% directory %' OR (' '||lower(f.name)||' ') LIKE '% trade body %')) ORDER BY f.id LIMIT 100
+id	source	name	domain	firm_type
+21	brave	The Almshouse Association	almshouses.org	almshouse
+(1 row(s))
+
+$ sql: SELECT COUNT(*) n FROM firms f WHERE f.status='verified' AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status NOT IN ('blocked','failed','dry_run','skipped')) AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id) AND NOT EXISTS (SELECT 1 FROM ray_queue q WHERE q.firm_id=f.id) AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain) AND COALESCE(f.source,'') != 'forms_used'
+n
+599
+(1 row(s))
+
+$ sql: SELECT f.id, f.status, f.source, substr(f.name,1,45) name, f.domain, substr(f.reject_reason,1,45) rr FROM firms f WHERE f.status='rejected' AND f.checked_at >= datetime('now','-9 days') AND (f.domain IN ('almshouses.org','arla.co.uk','arma.org.uk','asfp.org.uk','bafe.org.uk','charitycommission.gov.uk','chas.co.uk','checkatrade.com','cih.org','constructionline.co.uk','fia.uk.com','fmb.org.uk','fpra.org.uk','goodhub.com','housing-ombudsman.org.uk','housing.org.uk','lawsociety.org.uk','lease-advice.org','leaseholdadvice.org','leaseholdknowledge.com','legionellacontrol.org.uk','londoncouncils.gov.uk','mutualhomeexchange.co.uk','mybuilder.com','naea.co.uk','nationalhousing.org.uk','nla.org.uk','nrla.org.uk','ombudsman-services.org','propertymark.co.uk','propertyombudsman.co.uk','ratedpeople.com','rics.org','rla.org.uk','safeagent.co.uk','safecontractor.com','thefpa.co.uk','thepropertyinstitute.org.uk','theprs.co.uk','tpi.org.uk','tpos.co.uk','trustatrader.com','ukala.org.uk','wmsoc.org.uk','yell.com') OR ((' '||lower(f.name)||' ') LIKE '% association %' OR (' '||lower(f.name)||' ') LIKE '% federation %' OR (' '||lower(f.name)||' ') LIKE '% institute %' OR (' '||lower(f.name)||' ') LIKE '% institution %' OR (' '||lower(f.name)||' ') LIKE '% society %' OR (' '||lower(f.name)||' ') LIKE '% chamber %' OR (' '||lower(f.name)||' ') LIKE '% guild %' OR (' '||lower(f.name)||' ') LIKE '% alliance %' OR (' '||lower(f.name)||' ') LIKE '% confederation %' OR (' '||lower(f.name)||' ') LIKE '% ombudsman %' OR (' '||lower(f.name)||' ') LIKE '% redress %' OR (' '||lower(f.name)||' ') LIKE '% council %' OR (' '||lower(f.name)||' ') LIKE '% forum %' OR (' '||lower(f.name)||' ') LIKE '% network %' OR (' '||lower(f.name)||' ') LIKE '% directory %' OR (' '||lower(f.name)||' ') LIKE '% trade body %')) ORDER BY f.checked_at DESC LIMIT 80
+id	status	source	name	domain	rr
+1135	rejected	forms_used	Hightown Housing Association	hightownha.org.uk	site unreachable or blocks bots (ConnectTimeo
+893	rejected	forms_used	Shian Housing Association	shian.org.uk	site unreachable or blocks bots (ConnectError
+3434	rejected	brave	Construction London Directory	constructionlondon.co.uk	segment 'sellers' is switched off
+3211	rejected	brave	Westminster Almshouses Foundation Profile: Go	goodhub.com	outside area (London and the towns within abo
+3177	rejected	brave	All our staff are National Federation of Prop	samanthajaneltd.co.uk	not confirmed corporate (PECR)
+3151	rejected	brave	MoneySavingExpert Forum	forums.moneysavingexpert.com	site unreachable or blocks bots (blocked)
+2475	rejected	directory:lca	Water Management Society Limited	wmsoc.org.uk	no target segment fit (site doesn't show a ta
+1506	rejected	ch_bulk	ALLIANCE PROPERTY SERVICES LTD	alliancepropertyservices.co.uk	repair contractor that competes with us
+2854	rejected	member_list:arco	Tonic Housing Association Limited	tonichousing.org.uk	not confirmed corporate (PECR)
+1134	rejected	forms_used	Hexagon Housing Association	hexagon.org.uk	not confirmed corporate (PECR)
+929	rejected	forms_used	West Kent Housing Association	westkent.org	not confirmed corporate (PECR)
+804	rejected	forms_used	Innisfree Housing Association	innisfree.org.uk	not confirmed corporate (PECR)
+755	rejected	forms_used	English Rural Housing Association	englishrural.org.uk	not confirmed corporate (PECR)
+696	rejected	forms_used	Ash-Shahada Housing Association	ash-shahada.org	not confirmed corporate (PECR)
+605	rejected	forms_used	Major Housing Association	majorhousingassociation.uk	not confirmed corporate (PECR)
+552	rejected	forms_used	Fire Risk Assessment Network	fire-risk-assessment-network.com	not confirmed corporate (PECR)
+245	rejected	forms_used	Gravesend Churches Housing Association (GCHA)	gcha.org.uk	not confirmed corporate (PECR)
+2487	rejected	directory:fia	The Fire Protection Association	thefpa.co.uk	outside area (London and the towns within abo
+25	rejected	brave	J49: Almshouse Charity, 33 Homes in Lewisham	mutualhomeexchange.co.uk	council / large housing association: supplier
+1014	rejected	forms_used	Kingston Churches Housing Association (KCHA)	kcha.org.uk	no usable form without CAPTCHA, no email (for
+1796	rejected	ch_bulk	CAMDEN LIVING HOUSING ASSOCIATION LTD	camdenliving.co.uk	no usable form without CAPTCHA, no email
+1083	rejected	forms_used	The Callout Network	calloutnetwork.co.uk	outside area (London and the towns within abo
+902	rejected	forms_used	St Martin of Tours Housing Association	stmartinoftours.org.uk	site unreachable or blocks bots (blocked)
+901	rejected	forms_used	Spitalfields Housing Association	spitalfieldsha.co.uk	site unreachable or blocks bots (blocked)
+781	rejected	forms_used	Hastoe Housing Association	hastoe.com	site unreachable or blocks bots (blocked)
+750	rejected	forms_used	Easy Housing Association (EasyHA)	easyha.org	outside area (London and the towns within abo
+398	rejected	forms_used	Simba Housing Association	simbaha.org.uk	site unreachable or blocks bots (blocked)
+263	rejected	forms_used	Home Repair Network (HRNL)	hrnl.co.uk	outside area (London and the towns within abo
+123	rejected	forms_used	Agudas Israel Housing Association (AIHA)	aiha.org.uk	site unreachable or blocks bots (blocked)
+40	rejected	brave	Leasehold Advisory Service	lease-advice.org	site unreachable or blocks bots (blocked)
+(30 row(s))
+
+$ sql: SELECT COUNT(*) n FROM firms f WHERE f.status='rejected' AND f.checked_at >= datetime('now','-9 days')
+n
+1962
+(1 row(s))
+
+$ sql: SELECT f.status, COUNT(*) n FROM firms f WHERE f.domain IN ('almshouses.org','arla.co.uk','arma.org.uk','asfp.org.uk','bafe.org.uk','charitycommission.gov.uk','chas.co.uk','checkatrade.com','cih.org','constructionline.co.uk','fia.uk.com','fmb.org.uk','fpra.org.uk','goodhub.com','housing-ombudsman.org.uk','housing.org.uk','lawsociety.org.uk','lease-advice.org','leaseholdadvice.org','leaseholdknowledge.com','legionellacontrol.org.uk','londoncouncils.gov.uk','mutualhomeexchange.co.uk','mybuilder.com','naea.co.uk','nationalhousing.org.uk','nla.org.uk','nrla.org.uk','ombudsman-services.org','propertymark.co.uk','propertyombudsman.co.uk','ratedpeople.com','rics.org','rla.org.uk','safeagent.co.uk','safecontractor.com','thefpa.co.uk','thepropertyinstitute.org.uk','theprs.co.uk','tpi.org.uk','tpos.co.uk','trustatrader.com','ukala.org.uk','wmsoc.org.uk','yell.com') OR ((' '||lower(f.name)||' ') LIKE '% association %' OR (' '||lower(f.name)||' ') LIKE '% federation %' OR (' '||lower(f.name)||' ') LIKE '% institute %' OR (' '||lower(f.name)||' ') LIKE '% institution %' OR (' '||lower(f.name)||' ') LIKE '% society %' OR (' '||lower(f.name)||' ') LIKE '% chamber %' OR (' '||lower(f.name)||' ') LIKE '% guild %' OR (' '||lower(f.name)||' ') LIKE '% alliance %' OR (' '||lower(f.name)||' ') LIKE '% confederation %' OR (' '||lower(f.name)||' ') LIKE '% ombudsman %' OR (' '||lower(f.name)||' ') LIKE '% redress %' OR (' '||lower(f.name)||' ') LIKE '% council %' OR (' '||lower(f.name)||' ') LIKE '% forum %' OR (' '||lower(f.name)||' ') LIKE '% network %' OR (' '||lower(f.name)||' ') LIKE '% directory %' OR (' '||lower(f.name)||' ') LIKE '% trade body %') GROUP BY f.status
+status	n
+rejected	30
+verified	14
+(2 row(s))
+
+$ sql: SELECT f.id, f.status, f.source, substr(f.name,1,45) name, f.domain FROM firms f WHERE f.status IN ('contacted','found','checking','new') AND (f.domain IN ('almshouses.org','arla.co.uk','arma.org.uk','asfp.org.uk','bafe.org.uk','charitycommission.gov.uk','chas.co.uk','checkatrade.com','cih.org','constructionline.co.uk','fia.uk.com','fmb.org.uk','fpra.org.uk','goodhub.com','housing-ombudsman.org.uk','housing.org.uk','lawsociety.org.uk','lease-advice.org','leaseholdadvice.org','leaseholdknowledge.com','legionellacontrol.org.uk','londoncouncils.gov.uk','mutualhomeexchange.co.uk','mybuilder.com','naea.co.uk','nationalhousing.org.uk','nla.org.uk','nrla.org.uk','ombudsman-services.org','propertymark.co.uk','propertyombudsman.co.uk','ratedpeople.com','rics.org','rla.org.uk','safeagent.co.uk','safecontractor.com','thefpa.co.uk','thepropertyinstitute.org.uk','theprs.co.uk','tpi.org.uk','tpos.co.uk','trustatrader.com','ukala.org.uk','wmsoc.org.uk','yell.com') OR ((' '||lower(f.name)||' ') LIKE '% association %' OR (' '||lower(f.name)||' ') LIKE '% federation %' OR (' '||lower(f.name)||' ') LIKE '% institute %' OR (' '||lower(f.name)||' ') LIKE '% institution %' OR (' '||lower(f.name)||' ') LIKE '% society %' OR (' '||lower(f.name)||' ') LIKE '% chamber %' OR (' '||lower(f.name)||' ') LIKE '% guild %' OR (' '||lower(f.name)||' ') LIKE '% alliance %' OR (' '||lower(f.name)||' ') LIKE '% confederation %' OR (' '||lower(f.name)||' ') LIKE '% ombudsman %' OR (' '||lower(f.name)||' ') LIKE '% redress %' OR (' '||lower(f.name)||' ') LIKE '% council %' OR (' '||lower(f.name)||' ') LIKE '% forum %' OR (' '||lower(f.name)||' ') LIKE '% network %' OR (' '||lower(f.name)||' ') LIKE '% directory %' OR (' '||lower(f.name)||' ') LIKE '% trade body %')) ORDER BY f.id LIMIT 60
+id	status	source	name	domain
+(0 row(s))

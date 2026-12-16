@@ -1,0 +1,58 @@
+== diag 20261216-bug1-w1 at 2026-12-16T02:30:26Z (server time UTC) ==
+
+$ version
+release-20261216-0625 5d5ecc00c373
+
+$ sql: SELECT id, ts, type, substr(data,1,280) d FROM events WHERE ts >= '2026-12-16 02:20:00' AND (type LIKE '%fail%' OR type LIKE '%error%' OR type LIKE '%crash%') AND type NOT IN ('form_failed') ORDER BY id
+id	ts	type	d
+14529	2026-12-16 02:21:31	source_error	{"status": 500}
+14533	2026-12-16 02:21:55	segment_llm_error	{"error": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')"}
+14541	2026-12-16 02:23:31	source_error	{"status": 500}
+14549	2026-12-16 02:25:42	source_error	{"status": 500}
+(4 row(s))
+
+$ sql: SELECT type, COUNT(*) n FROM events WHERE ts >= '2026-12-16 02:28:00' GROUP BY type ORDER BY n DESC LIMIT 60
+type	n
+landlord_requeued	4
+verified	3
+rejected	1
+(3 row(s))
+
+$ leadbot checker.rejudge --report --limit 5000 --examples 20
+Re-judge dry run (version 1): 604 verified firms nobody has contacted; 0 have no pages in the crawl cache (the job fetches those politely); the current rules would drop 21.
+
+By rule: finance_only 7, firm_type 5, not_property 5, abroad 4
+By reason:
+     7  not a firm type that hires contractors (finance / investment / advisory only)
+     3  not a firm type that hires contractors (inventory clerk / referencing / relocation)
+     2  not a firm type that hires contractors (property sourcing / investment deals)
+     2  removals firm: another trade, not a lead
+     1  works abroad ('in portugal'): outside our area
+     1  works abroad ('in greece'): outside our area
+     1  first-aid / safety training provider (doesn't hire repair contractors)
+     1  based abroad ('Ireland Limited 15 Flemings Place Dublin'): its only UK address is a registered office
+     1  fire-protection installer: does the same work as us (competitor)
+     1  works abroad ('in dubai'): outside our area
+     1  cleaning company: another trade, not a firm that hires repair contractors
+
+Examples (20):
+  abroad                 PORTUGAL HOLIDAY LETTINGS LTD  portugalholidaylettings.com  [letting agent that manages property]: works abroad ('in portugal'): outside our area
+  finance_only           A.S.K. PARTNERS LIMITED  askpartners.co.uk  [insurance broker]: not a firm type that hires contractors (finance / investment / advisory only)
+  finance_only           ANCORA CAPITAL PARTNERS LIMITED  ancoracapitalpartners.com  [property / block management (SIC 68320)]: not a firm type that hires contractors (finance / investment / advisory only)
+  firm_type:sourcing     V&M LETTINGS LTD  vmlettings.uk  [letting agent that manages property]: not a firm type that hires contractors (property sourcing / investment deals)
+  finance_only           ATLAS CAPITAL PARTNERS LTD  atlascapitalpartners.co.uk  [insurance broker]: not a firm type that hires contractors (finance / investment / advisory only)
+  not_property           SAFEX SERVICES LTD  safexservices.co.uk  [PBSA operator]: removals firm: another trade, not a lead
+  firm_type:inventory    INVENTORY INSIGHT LIMITED  inventoryinsight.co.uk  [letting agent that manages property]: not a firm type that hires contractors (inventory clerk / referencing / relocation)
+  not_property           REMVIO LTD  remvio.co.uk  [building surveyor]: removals firm: another trade, not a lead
+  finance_only           ESION MANAGEMENT LIMITED  esion.com  [property / block management (SIC 68320)]: not a firm type that hires contractors (finance / investment / advisory only)
+  firm_type:sourcing     ONE FOUR TEN PROPERTY SOLUTIONS LTD  onefourten.co.uk  [letting agent that manages property]: not a firm type that hires contractors (property sourcing / investment deals)
+  firm_type:inventory    KWEENZ INVENTORY LTD  kweenz-inventory.co.uk  [letting agent that manages property]: not a firm type that hires contractors (inventory clerk / referencing / relocation)
+  abroad                 MYKONIAN VILLAS LTD  mykonianvillas.com  [property / block management (SIC 68320)]: works abroad ('in greece'): outside our area
+  firm_type:inventory    JV PROPERTY SERVICES LIMITED  jvpropertyservices.co.uk  [letting agent that manages property]: not a firm type that hires contractors (inventory clerk / referencing / relocation)
+  not_property           MAINTAIN SAFETY CONSULTING LTD  maintainsafety.co.uk  [health and safety consultant]: first-aid / safety training provider (doesn't hire repair contractors)
+  abroad                 YONDR GROUP LIMITED  yondrgroup.com  [EPC assessor]: based abroad ('Ireland Limited 15 Flemings Place Dublin'): its only UK address is a registered office
+  not_property           AJ Fire & Security Ltd  ajfire.co.uk  [fire risk assessor]: fire-protection installer: does the same work as us (competitor)
+  finance_only           OVAL REAL ESTATE LIMITED  ovalrealestate.com  [property / block management (SIC 68320)]: not a firm type that hires contractors (finance / investment / advisory only)
+  finance_only           GOVELN LTD  goveln.com  [property / block management (SIC 68320)]: not a firm type that hires contractors (finance / investment / advisory only)
+  abroad                 TIME HOMES REAL ESTATE LIMITED  timehomesrealestate.com  [property management firm]: works abroad ('in dubai'): outside our area
+  not_property           YORK STREET HOMES LTD  yorkstreethomes.com  [property management firm]: cleaning company: another trade, not a firm that hires repair contractors
