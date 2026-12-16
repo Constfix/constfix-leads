@@ -92,6 +92,7 @@ WEB_KEY = re.compile(r"(?i)web|^url$|site|homepage|domain")
 ID_KEY = re.compile(r"(?i)^(?:id|_id|member_?id|membership_?(?:no|number|id)|member_?no|ref(?:erence)?|uid|"
                     r"registration_?(?:no|number))$")
 JSON_MAX = 400_000
+TOKEN_FIELD = re.compile(r"(?i)captcha|turnstile|g-recaptcha|h-captcha|cf-chl")
 DEFAULTS = {"enabled": False, "search": None, "post": None, "calls_per_run": 30, "max_pages": 1, "sweep_days": 28}
 BLOCK_DAYS = 30
 BATCH = 24
@@ -263,6 +264,19 @@ def records_of(text: str, base: str, own_hosts: tuple[str, ...] = ()) -> tuple[s
         except ValueError:
             pass
     return "html", records_from_html(text, base, own_hosts)
+
+
+def shape(text: str) -> str:
+    """The field names of a JSON answer (top level, and of the first item of its first list) - never the values."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return "-"
+    top = sorted(data)[:12] if isinstance(data, dict) else []
+    items = data if isinstance(data, list) else next((v for v in (data.values() if isinstance(data, dict) else [])
+                                                      if isinstance(v, list) and v), [])
+    first = sorted(items[0])[:25] if items and isinstance(items[0], dict) else []
+    return f"top {top or '-'}, item {first or '-'}"
 
 
 # ---------------------------------------------------------------- page analysis (pure)
@@ -757,9 +771,11 @@ PICK_JS = """() => {
         'textarea, input[type=email], input[type=password], input[type=tel], input[type=file]')); };
   const ins = [...document.querySelectorAll('input[type=search], input[type=text], input:not([type])')]
       .filter(e => vis(e) && !contact(e) && !e.disabled && !e.readOnly);
-  const words = /postcode|post code|location|town|city|area|search|member|agent|business|company|name|find/i;
+  const strong = /postcode|post code|location|town|city|area|member|agent|business|company|firm/i;
+  const weak = /search|name|find|query/i;
   const label = e => [e.name, e.id, e.placeholder, e.getAttribute('aria-label')].join(' ');
-  ins.sort((a, b) => (words.test(label(b)) ? 1 : 0) - (words.test(label(a)) ? 1 : 0));
+  const score = e => (strong.test(label(e)) ? 2 : 0) + (weak.test(label(e)) ? 1 : 0);
+  ins.sort((a, b) => score(b) - score(a));
   if (!ins.length) return null;
   ins[0].setAttribute('data-cf-probe', '1');
   return label(ins[0]).trim().slice(0, 80) || 'the only text box';
@@ -851,6 +867,12 @@ def probe(name: str, term: str | None = None, browser: bool = True, out=print, f
         kind, recs = records_of(pg.text, pg.final_url, own)
         out(f"  page {pg.final_url}: {len(fs)} form(s), {len(recs)} member cards as served, iframes "
             f"{assets['iframes'] or '-'}, other script hosts {assets['script_hosts'] or '-'}")
+        heads = [" ".join(h.get_text(" ").split())[:80] for h in BeautifulSoup(pg.text, "lxml").find_all(
+            ["h1", "h2", "h3", "label"])][:8]
+        if heads:
+            out(f"    headings / labels: {' | '.join(h for h in heads if h)}")
+        if TOKEN_FIELD.search(pg.text):
+            out("    note: the page loads a CAPTCHA / challenge script (the search may need a token: then NOT usable)")
         for f in fs[:4]:
             out(f"    form {f['method'].upper()} {f['action'][:120]} fields "
                 + ", ".join(f"{x['name'] or '?'}:{x['type']}{('(' + x['hint'] + ')') if x['hint'] else ''}"
@@ -896,13 +918,15 @@ def probe(name: str, term: str | None = None, browser: bool = True, out=print, f
                 f"{'ALLOWED' if ok else 'DISALLOWED'}")
             if c["post"]:
                 out(f"      post: {c['post'][:200]}")
+            if TOKEN_FIELD.search(c["url"] + " " + (c["post"] or "")):
+                out("      !! this call carries a CAPTCHA / challenge token: NOT usable (no CAPTCHA solving)")
             utpl, btpl = template_of(c["url"], c["post"], t)
             if utpl:
                 out(f"      search template: {utpl[:200]}" + (f"  body: {btpl[:200]}" if btpl else ""))
             if c["body"]:
                 kind, recs = records_of(c["body"], c["url"], own)
                 if recs:
-                    out(f"      answer: {kind}")
+                    out(f"      answer: {kind}" + (f"; fields {shape(c['body'])}" if kind == "json" else ""))
                     summarise(recs, known, out)
                 elif kind == "json":
                     out(f"      json (no member records found): {c['body'][:240]}")

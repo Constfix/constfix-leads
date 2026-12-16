@@ -82,7 +82,8 @@ HOME = """<html><body><a href="/agent-finder">Agent finder</a> <a href="/terms-a
 TERMS = """<html><body><main><h1>Website terms</h1><p>You may view and print pages for your own use.</p>
   <p>You must not use any automated system, robot or scraper to extract data from this website without our prior
   written permission.</p></main></body></html>"""
-FINDER = """<html><body><div id="app"><input type="text" name="location" placeholder="Enter a postcode or town"></div>
+FINDER = """<html><body><h1>Find an agent</h1>
+  <div id="app"><input type="text" name="location" placeholder="Enter a postcode or town"></div>
   <form method="post" action="/contact"><input name="n"><input type="email" name="e"><textarea name="m"></textarea>
   </form><script src="https://widgets.example-app.com/finder.js"></script></body></html>"""
 ANSWER = {"members": [{"id": "A1", "name": "Acme Lettings", "postcode": "CR0 1AA", "website": "acme-lettings.co.uk",
@@ -177,12 +178,26 @@ def test_prs_probe_shows_robots_terms_forms_and_the_search_call(prs_web, ctx):
     assert "https://www.propertyredress.co.uk/terms-and-conditions" in text and "privacy-policy" in text
     assert "!! You must not use any automated system" in text                 # a ban is flagged for the person
     assert "CONTACT FORM: never used" in text and "widgets.example-app.com" in text
-    assert "typing 'Croydon' into location" in text
+    assert "typing 'Croydon' into location" in text and "headings / labels: Find an agent" in text
     assert "search template: https://api.example-app.com/v1/members?q={q}&radius=10" in text
     assert "members: 2; in London + ~1 h 1; with a website 1; in area and new to us 1" in text
+    assert "fields top ['members'], item ['email', 'id', 'name', 'postcode', 'website']" in text   # names, no values
     assert "Acme Lettings" in text and "Northern Lets" not in text and "a@acme" not in text
     assert not [c for c in calls if c.startswith("POST")]                     # nothing posted anywhere
     assert ctx.db.scalar("SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'member_search%'") == 0
+
+
+def test_a_search_call_that_needs_a_captcha_token_is_flagged(prs_web, ctx, monkeypatch):
+    f, _ = prs_web
+    orig = FakeBrowserPage._press
+
+    def press(self, key):
+        self.typed = self.typed + "&g-recaptcha-response=abc"
+        orig(self, key)
+    monkeypatch.setattr(FakeBrowserPage, "_press", press)
+    lines = []
+    MS.probe("prs", term="Croydon", out=lines.append, fetcher=f, db=ctx.db, renderer_factory=FakeRenderer)
+    assert "!! this call carries a CAPTCHA / challenge token: NOT usable" in "\n".join(lines)
 
 
 def test_probe_without_a_browser_and_no_search_page(tmp_path, ctx):
