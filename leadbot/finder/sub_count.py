@@ -8,6 +8,8 @@ kept rows and the counts are kept in one file under the data folder (ch_bulk/sub
 
     python -m leadbot.finder.sub_count --part N       one part of the latest snapshot (0..), resumable, <= ~8 min
     python -m leadbot.finder.sub_count --summary      totals per SIC / area / accounts + what we already know
+                                                      (+ card B: companies in MK / BN / CT / CO that would pass our
+                                                      CURRENT codes if those areas were ours - counted only)
     python -m leadbot.finder.sub_count --sample 30    the free website finder on a random 30 kept rows (robots,
                                                       time box; nothing stored) -> hit rate, form signs -> estimate
 """
@@ -32,6 +34,10 @@ from . import companies_house as chm
 
 BUDGET_S = 480
 SUB_ONLY = {code: ch_bulk.SUB_SEGMENT for code in chm.SUBCONTRACT_SIC}
+# R2 round 7 card B (Ray decides; NOT added): postcode areas in Ray's own counties the finder leaves out. Counted in
+# the same pass: companies there that would pass our CURRENT codes and rules if the area were ours.
+EXTRA_AREAS = ("MK", "BN", "CT", "CO")
+_IN_AREA_PC = "E1 1AA"          # stands in for the postcode so keep() judges everything but the area
 
 
 def _work(ctx) -> Path:
@@ -74,7 +80,7 @@ def count_zip(path: Path, snap_day: date, start_row: int = 0, deadline: float | 
     """Stream one part with the contractor lane's rules. -> {'rows', 'next_row', 'finished', 'kept': [records]}.
     A kept record says whether the company also passes our CURRENT codes (it would be found anyway)."""
     ours = ch_bulk.wanted_codes()
-    out = {"rows": 0, "next_row": start_row, "finished": False, "kept": []}
+    out = {"rows": 0, "next_row": start_row, "finished": False, "kept": [], "extra": []}
     idx = 0
     with zipfile.ZipFile(path) as zf:
         for member in sorted(m for m in zf.namelist() if m.lower().endswith(".csv")):
@@ -91,6 +97,14 @@ def count_zip(path: Path, snap_day: date, start_row: int = 0, deadline: float | 
                     idx += 1
                     out["rows"] += 1
                     row = dict(zip(header, values))
+                    area = ch_bulk.area_of(row.get("RegAddress.PostCode"))
+                    if area in EXTRA_AREAS:                  # card B: would it pass if the area were ours?
+                        b = ch_bulk.keep({**row, "RegAddress.PostCode": _IN_AREA_PC}, ours, snap_day)
+                        if b and b["company_no"]:
+                            out.setdefault("extra", []).append({"company_no": b["company_no"], "name": b["name"],
+                                                                "sic": b["sic"], "area": area,
+                                                                "postcode": row.get("RegAddress.PostCode") or "",
+                                                                "incorporated": b["incorporated"]})
                     rec = ch_bulk.keep(row, SUB_ONLY, snap_day)
                     if rec and rec["company_no"]:
                         also = ch_bulk.keep(row, ours, snap_day) is not None
@@ -130,11 +144,12 @@ def run_part(ctx, part: int, budget_s: float = BUDGET_S, parts=None) -> dict:
     ps = {"rows": ps["rows"] + n["rows"], "next_row": n["next_row"], "finished": n["finished"]}
     st["parts"][str(part)] = ps
     st["kept"][str(part)] = st["kept"].get(str(part), []) + n["kept"]
+    st.setdefault("extra", {})[str(part)] = st.get("extra", {}).get(str(part), []) + n.get("extra", [])
     if n["finished"]:
         tmp.write_bytes(b"")
         st["file"] = ""
     _save(ctx, st)
-    return {"part": part, **ps, "kept": len(st["kept"][str(part)])}
+    return {"part": part, **ps, "kept": len(st["kept"][str(part)]), "card_b": len(st["extra"][str(part)])}
 
 
 def summary(ctx) -> list[str]:
@@ -166,6 +181,12 @@ def summary(ctx) -> list[str]:
         if has_bulk:
             in_bulk += int(db.scalar(f"SELECT COUNT(*) FROM ch_bulk WHERE company_no IN ({ph})", chunk, 0) or 0)
     lines.append(f"Already known (stored data): {known} as firms ({with_site} with a website), {in_bulk} in our bulk table")
+    extra = [r for rows in st.get("extra", {}).values() for r in rows]
+    if extra:
+        lines.append(f"Card B (areas {', '.join(EXTRA_AREAS)} - NOT added; Ray decides): {len(extra):,} companies would "
+                     f"pass our current codes and rules - by area " +
+                     ", ".join(f"{k} {v}" for k, v in Counter(r["area"] for r in extra).most_common()) +
+                     "; by SIC " + ", ".join(f"{k} {v}" for k, v in Counter(r["sic"] for r in extra).most_common(6)))
     smp = st.get("sample")
     if smp:
         n, hits, forms = smp["n"], smp["sites"], smp["form_signs"]

@@ -27,6 +27,11 @@ ROWS = [
      "SMALL", "68320 - Management of real estate on a fee or contract basis", "", "", ""],          # not the lane
     ["ACME FACILITIES SERVICES LTD", "10000007", "LONDON", "E8 5AA", "Private Limited Company", "Dissolved",
      "01/02/2015", "SMALL", "81100 - Combined facilities support activities", "", "", ""],          # not active
+    # card B: a block manager in Brighton (BN) would pass our current rules if BN were ours; one in Leeds never
+    ["HOVE BLOCK MANAGEMENT LTD", "10000008", "HOVE", "BN3 1AA", "Private Limited Company", "Active", "01/02/2015",
+     "SMALL", "68320 - Management of real estate on a fee or contract basis", "", "", ""],
+    ["LEEDS BLOCK MANAGEMENT LTD", "10000009", "LEEDS", "LS2 1AA", "Private Limited Company", "Active", "01/02/2015",
+     "SMALL", "68320 - Management of real estate on a fee or contract basis", "", "", ""],
 ]
 
 
@@ -50,7 +55,7 @@ def test_counts_with_the_lanes_rules_and_stores_nothing(snap):
     before = (ctx.db.scalar("SELECT COUNT(*) FROM firms"), ctx.db.scalar("SELECT COUNT(*) FROM sqlite_master WHERE "
                                                                           "name='ch_bulk'"))
     res = sub_count.run_part(ctx, 0)
-    assert res["finished"] and res["rows"] == 7 and res["kept"] == 2
+    assert res["finished"] and res["rows"] == 9 and res["kept"] == 2 and res["card_b"] == 1
     st = sub_count._state(ctx)
     assert sorted(r["company_no"] for r in st["kept"]["0"]) == ["10000001", "10000002"]
     assert (ctx.db.scalar("SELECT COUNT(*) FROM firms"),
@@ -61,6 +66,7 @@ def test_counts_with_the_lanes_rules_and_stores_nothing(snap):
     text = "\n".join(sub_count.summary(ctx))
     assert "Kept with the lane's rules" in text and "2 companies" in text and "81100" in text and "43999" in text
     assert "parts counted 1/1" in text
+    assert "Card B (areas MK, BN, CT, CO - NOT added; Ray decides): 1 companies" in text and "BN 1" in text
 
 
 def test_small_website_sample_gives_the_estimate(snap, monkeypatch):
