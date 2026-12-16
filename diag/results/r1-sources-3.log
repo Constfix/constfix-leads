@@ -1,0 +1,137 @@
+== diag r1-sources-3 at 2026-12-16T13:41:36Z (server time UTC) ==
+
+$ leadbot finder.rsh --report
+Regulator of Social Housing - registered providers (not local authorities; registered in our area)
+Last load: 2026-12-16: 1,578 rows, 233 local authorities left out, 1,345 kept, 1,345 new
+File: https://assets.publishing.service.gov.uk/media/6b0029fee43662b58d1075f6/List_of_registered_providers_18_November_2026.xlsx
+Providers: done 328 · new 894 · out 123
+  no website found (no site names the firm): 174
+  no website found (time box): 50
+  no website found (no domain resolves): 35
+  charity with no Companies House record: not shown to be a corporate body (PECR): 25
+  already a firm we know (same name): 16
+  registered office outside our area (B): 13
+  website loads a CAPTCHA everywhere: 12
+  registered office unknown (society / CIO) and its website shows no postcode of ours: 8
+  added as a firm (checker next): 7
+  registered office outside our area (NE): 5
+Firms added from the list: rejected 6 · verified 1
+  rejected: outside area (London and the towns within about an hour of it) (3)
+  rejected: area unknown (2)
+  rejected: not confirmed corporate (PECR) (1)
+  forms sent to them: 0
+
+$ leadbot finder.ico --report
+ICO register of fee payers (companies only, our areas, property names)
+Last load: 2026-12-15: 1,477,774 rows read, 6,399 kept, 6,399 new
+Dataset: https://ico.org.uk/media2/cfnc5zdf/register-of-data-controllers-2026-12-15.zip
+Rows: done 1818 · new 4581
+  register row looked up before, no website: 591
+  no website found (no site names the firm): 573
+  already a firm we know: 162
+  no website found (time box): 135
+  no website found (no domain resolves): 130
+  website loads a CAPTCHA everywhere: 57
+  name on the do-not-contact / client / chain list: 56
+  added as a firm (checker next): 46
+Firms added from the register: rejected 26 · verified 16 · contacted 4
+  rejected: not confirmed corporate (PECR) (14)
+  rejected: no target segment fit (site doesn't show a target type) (4)
+  rejected: outside area (London and the towns within about an hour of it) (2)
+  rejected: no usable form without CAPTCHA, no email (form has a CAPTCHA: human check) (1)
+  rejected: no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha) (1)
+  forms sent to them: 3
+
+$ leadbot finder.safeagent --report
+SafeAgent member agents (London + ~1 h)
+Sweep: 2026-12-16; refused until: -
+Points: 36/96 searched, 652 answers, 651 in area
+Members: done 260
+  name on the do-not-contact / client / chain list: 108
+  added as a firm (checker next): 88
+  website already known / in contact history / duplicate name: 34
+  already a firm we know (same name): 27
+  no website found (no site names the firm): 2
+  website loads a CAPTCHA everywhere: 1
+Firms added: rejected 58 · verified 26 · contacted 4
+
+$ leadbot finder.new_blocks --report
+last run: 2026-12-16T01:09:51.943898+00:00  seen 142, new 142, attributed 8 to 6 agents, profiles 139, skipped {'no agent named': 133, 'looks like a person': 1}
+all time: 142 block companies, 8 with a managing agent
+   3 new, latest 2026-12-14  LFG PROPERTY MANAGEMENT  -> agent done
+   1 new, latest 2026-12-11  Adler Shine Llp  -> agent done
+   1 new, latest 2026-12-11  Axe Block Management Ltd  -> agent done
+   1 new, latest 2026-12-11  HAUS BLOCK MANAGEMENT  -> agent done
+   1 new, latest 2026-12-09  Silver Homes  -> agent done
+   1 new, latest 2026-12-03  MAYFORDS  -> agent done
+
+$ leadbot tools.dircheck --source ukala --calls
+ukala (built-in): https://www.ukala.org.uk/agent-search/ukala-agent-directory/
+status 200 blocked=False error=None final=https://www.ukala.org.uk/agent-search/ukala-agent-directory/
+  clicking 'Next>'
+  click failed: TimeoutError
+  no 'Next' link or button found
+  GET 200 application/json https://maps.googleapis.com/maps/api/mapsjs/gen_204?csp_test=true
+      json: {}
+
+  POST 200  https://www.google.com/ccm/collect?rcb=18&frm=0&apvc=1&ae=g&auid=9112696.1797428501&dt=Search%20the%20Agents%20Directory%20List%20-%20UKALA&en=page_view&dl=https%3A%2F%2Fwww.ukala.org.uk%2Fagent-search%2Fukala-agent-directory%2F&scrsrc=www.googletagmanager.com&rnd=1179655703.1797428501&navt=n&npa=1&ep.ads_data_redaction=0&gtm=45He6ce1v890372879za200zd890372879xeaxf1&gcd=13l3l3l2l1l1&dma_cps=a&dma=1&tag_exp=115938465~115938469~120385422~123322201~124706729~124706737&tft=1797428500608&tfd=1095&fmt=8
+  POST 204  https://ad.doubleclick.net/ccm/s/collect?auid=9112696.1797428501&gtm=45He6ce1v890372879za200zd890372879xeaxf1&fmt=8
+  POST 200  https://www.google.com/ccm/collect?rcb=12&frm=0&apvc=0&auid=9112696.1797428501&dt=Search%20the%20Agents%20Directory%20List%20-%20UKALA&tid=AW-758955998&en=page_view&dl=https%3A%2F%2Fwww.ukala.org.uk%2Fagent-search%2Fukala-agent-directory%2F&scrsrc=www.googletagmanager.com&rnd=1179655703.1797428501&navt=n&npa=1&gtm=45be6ce1v871161115za20ozb890372879zd890372879xecxf1&gcs=G1--&gcd=13l3l3R2l5l1&dma_cps=a&dma=1&tag_exp=115938465~115938469~120213116~120385422~123322201~124706729~124706737&tft=1797428500746&tfd=1233&tids=AW-758955998&fmt=8
+  POST 204 text/plain https://region1.analytics.google.com/g/collect?v=2&tid=G-M3MBNL7KL1&gtm=45be6ce1v871161115za20ozb890372879zd890372879xf1&_p=1797428500435&_gaz=1&gcs=G1--&gcd=13l3l3R2l5l1&npa=1&dma_cps=a&dma=1&ecid=14204073&_eu=AAAAAGAC&cid=1102932961.1797428501&ec_mode=a&frm=0&pscdl=noapi&rcb=12&sr=1280x900&uaa=x86&uab=64&uafvl=Chromium%3B160.0.8195.19%7CHeadlessChrome%3B160.0.8195.19%7CNot)A%253BBrand%3B99.0.0.0&uam=&uamb=0&uap=Windows&uapv=&uaw=0&ul=en-gb&gaf=2&_s=1&tag_exp=115938465~115938469~120213116~120385422~124706729~124706737&sid=1797428500&sct=1&seg=0&dl=https%3A%2F%2Fwww.ukala.org.uk%2Fagent-search%2Fukala-agent-directory%2F&dt=Search%20the%20Agents%20Directory%20List%20-%20UKALA&en=page_view&_fv=1&_nsi=1&_ss=1&tfd=1220
+  POST 200 application/json https://www.google.com/recaptcha/api2/reload?k=6LdKaVwpAAAAAMTo8wgKM0e0pkrNw87BOBfV76tV
+      post: 
+iIMlVqyIGPIhVKfa-y7tyNNN�03AIVhkDG4mzek1IwzTqUd5o1NfI8uaXPI5fKjpz6D1CbqcvfAJdvg1Za1KT8hjvTgXaK6sNcoJwdkuM0Lh86blw2TjAFgWWFY92HOTd4aEcu6CdcY8avQ36iMF01gvJpB-EluV0Y5XatGsTt4eoYjmVIF73GsN2cNSWb5hZoET
+      json: )]}'
+["rresp","0cAIVhkDFDPr5jWSehW-DuUDFwWxYxNVCxRB_6WCyKdA4dF1qWPBMmq5aZSR59n72yzJVt9NOIV3h0-fFlX2Trr4wsTzeysFQIKgYVoLEzNAM34p0fnn8N4yY-NuQHTGrZL1sS9maD3LiF8oBSsxQ4WlefgiktoHWxqPK7bgVUgTWoGgfJyyyHfDqYOQlSrQpEWZjemR_29mxFF_xXRIGnQ8Q6-9n6v9_Ju-Eeodmb-Ee3nCOG7wJ_LIUirBohb2Vec-O8rJ472hcruvqfN6NtVeoEcuj
+  POST 200 application/binary https://www.google.com/recaptcha/api2/clr?k=6LdKaVwpAAAAAMTo8wgKM0e0pkrNw87BOBfV76tV
+      post: 
+(6LdKaVwpAAAAAMTo8wgKM0e0pkrNw87BOBfV76tV�03AIVhkDG4mzek1IwzTqUd5o1NfI8uaXPI5fKjpz6D1CbqcvfAJdvg1Za1KT8hjvTgXaK6sNcoJwdkuM0Lh86blw2TjAFgWWFY92HOTd4aEcu6CdcY8avQ36iMF01gvJpB-EluV0Y5XatGsTt4eoYjmVIF7
+
+$ leadbot tools.sitepolicy --source 020 --sitemaps 3
+020: may the bot read its public listing? (read-only, nothing stored)
+  start URL: https://www.020.co.uk/property-management/
+robots.txt (https://www.020.co.uk/robots.txt): read
+    User-Agent: *
+    Disallow: /mobile/
+    Disallow: /mail/
+    Disallow: /cgi-bin/
+    Disallow: /cgi-local/
+    Disallow: /stg/
+    Disallow: /old-site/
+    Sitemap: https://www.020.co.uk/sitemap.xml
+  start URL: ALLOWED
+  listing page not readable: 404
+Terms: 0 terms / legal page(s) linked
+Listing as served (no JavaScript): results stated ?, 0 profile links, 0 with a postcode
+  page 2 check: no allowed pagination URL
+Sitemaps in robots.txt: 1
+  https://www.020.co.uk/sitemap.xml: 3219 URLs, 0 child sitemaps, 3 profile pages
+Verdict
+  location search (the listing's own area filter): none allowed
+  pagination of the full list: none allowed
+  profile pages: not allowed / none seen; in sitemaps: 3
+  terms: not found / not read - a person must read them before anything is built
+  => STOP: no allowed way to list members past the first page (0 profiles as served); nothing to build.
+
+$ leadbot tools.dircheck --source 020 --pages 1 --profiles 0 --anchors
+020 (built-in): https://www.020.co.uk/property-management/
+status 404 blocked=False error=None final=https://www.020.co.uk/property-management/
+
+$ sql: SELECT source, count(*) n, sum(status IN ('verified','contacted','replied')) ok, sum(channel='form') form FROM firms WHERE source LIKE 'directory:tpo%' AND created_at >= datetime('now','-1 days') GROUP BY source
+source	n	ok	form
+directory:tpo	169	76	14
+(1 row(s))
+
+$ sql: SELECT name, count(*) FROM sqlite_master WHERE type='table' AND (name LIKE '%dir%' OR name LIKE '%seen%' OR name LIKE 'kv%') GROUP BY name
+name	count(*)
+kv	1
+ndr_seen	1
+(2 row(s))
+
+$ sql: SELECT k, substr(v,1,200) FROM kv WHERE k LIKE 'directory_pages%' OR k LIKE 'dirpages%' OR k LIKE 'dir_budget%' LIMIT 10
+(error: OperationalError: no such column: k)
+
+$ sql: SELECT keyword, count(*) n, sum(channel='form') form FROM firms WHERE source='directory:rics' GROUP BY substr(keyword,1,20) LIMIT 10
+keyword	n	form
+https://www.ricsfirms.com/sitemap/offices/	20	2
+(1 row(s))

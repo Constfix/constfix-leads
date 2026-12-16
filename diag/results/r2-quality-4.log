@@ -1,0 +1,372 @@
+== diag r2-quality-4 at 2026-12-16T13:41:54Z (server time UTC) ==
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed') THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed') AND sent_at IS NOT NULL AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category NOT IN ('bounce','ooo','autoack','newsletter')) hum FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT CASE WHEN f.potential_why LIKE '%new company (formed 2026%' THEN 'new2026' WHEN f.potential_why LIKE '%new company%' THEN 'new2025' ELSE 'older/unknown' END age, COUNT(*) clicked, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) rate, SUM(COALESCE(ack,0)) acks, ROUND(1.0*SUM(COALESCE(ack,0))/MAX(SUM(acc),1),3) ack_per_acc, SUM(COALESCE(hum,0)) human FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1
+age	clicked	acc	rate	acks	ack_per_acc	human
+new2025	38	36	0.95	8	0.222	1
+older/unknown	371	322	0.87	21	0.065	6
+(2 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed') THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed') AND sent_at IS NOT NULL AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category NOT IN ('bounce','ooo','autoack','newsletter')) hum FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT f.source, substr(COALESCE(f.keyword,''),1,14) kw, COUNT(*) clicked, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) rate, SUM(COALESCE(ack,0)) acks, ROUND(1.0*SUM(COALESCE(ack,0))/MAX(SUM(acc),1),3) ack_per_acc, SUM(COALESCE(hum,0)) human FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1,2 HAVING COUNT(*)>=5 ORDER BY 3 DESC LIMIT 40
+source	kw	clicked	acc	rate	acks	ack_per_acc	human
+companies_house	sic:68320 Lond	74	66	0.89	10	0.152	1
+ch_bulk	bulk:68320 E	17	12	0.71	1	0.083	0
+ch_bulk	bulk:68320 W	17	14	0.82	1	0.071	1
+ch_bulk	bulk:68320 WC	17	16	0.94	2	0.125	0
+ch_bulk	bulk:68320 EC	12	10	0.83	1	0.1	1
+ch_bulk	bulk:68320 N	12	10	0.83	0	0.0	0
+ch_bulk	bulk:68320 SW	12	12	1.0	1	0.083	0
+companies_house	sic:68320 Ilfo	8	8	1.0	1	0.125	0
+forms_used		7	6	0.86	0	0.0	0
+ch_bulk	bulk:68320 GU	6	6	1.0	1	0.167	0
+directory:tpo	https://www.tp	6	6	1.0	0	0.0	0
+ch_bulk	bulk:68320 NW	5	5	1.0	1	0.2	0
+ch_bulk	bulk:68320 RH	5	4	0.8	0	0.0	0
+directory:lca	https://www.le	5	4	0.8	0	0.0	0
+(14 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed') THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed') AND sent_at IS NOT NULL AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category NOT IN ('bounce','ooo','autoack','newsletter')) hum FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT f.segment, COUNT(*) clicked, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) rate, SUM(COALESCE(ack,0)) acks, ROUND(1.0*SUM(COALESCE(ack,0))/MAX(SUM(acc),1),3) ack_per_acc, SUM(COALESCE(hum,0)) human FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1
+segment	clicked	acc	rate	acks	ack_per_acc	human
+core	306	265	0.87	20	0.075	5
+event_driven	6	5	0.83	2	0.4	1
+finders	61	55	0.9	5	0.091	1
+operators	36	33	0.92	2	0.061	0
+(4 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed') THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed') AND sent_at IS NOT NULL AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category NOT IN ('bounce','ooo','autoack','newsletter')) hum FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT LOWER(f.firm_type), COUNT(*) clicked, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) rate, SUM(COALESCE(ack,0)) acks, ROUND(1.0*SUM(COALESCE(ack,0))/MAX(SUM(acc),1),3) ack_per_acc, SUM(COALESCE(hum,0)) human FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1 HAVING COUNT(*)>=5 ORDER BY 2 DESC
+LOWER(f.firm_type)	clicked	acc	rate	acks	ack_per_acc	human
+letting agent that manages property	135	116	0.86	9	0.078	3
+property management firm	109	92	0.84	6	0.065	2
+property / block management (sic 68320)	26	23	0.88	1	0.043	0
+building surveyor	25	23	0.92	3	0.13	0
+serviced accommodation operator	22	21	0.95	0	0.0	0
+housing association	15	14	0.93	1	0.071	0
+fire risk assessor	14	11	0.79	1	0.091	0
+block manager	11	11	1.0	2	0.182	0
+eicr testing firm	5	5	1.0	0	0.0	0
+damp and leak detection firm	5	5	1.0	0	0.0	0
+care home	5	4	0.8	1	0.25	0
+(11 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed') THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed') AND sent_at IS NOT NULL AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category NOT IN ('bounce','ooo','autoack','newsletter')) hum FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT f.source, COUNT(*) clicked, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) rate, SUM(COALESCE(ack,0)) acks, ROUND(1.0*SUM(COALESCE(ack,0))/MAX(SUM(acc),1),3) ack_per_acc, SUM(COALESCE(hum,0)) human FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1 HAVING COUNT(*)>=3 ORDER BY 2 DESC
+source	clicked	acc	rate	acks	ack_per_acc	human
+ch_bulk	239	207	0.87	14	0.068	5
+companies_house	120	109	0.91	14	0.128	1
+brave	19	16	0.84	1	0.063	1
+forms_used	7	6	0.86	0	0.0	0
+directory:tpo	6	6	1.0	0	0.0	0
+directory:lca	5	4	0.8	0	0.0	0
+directory:safeagent	4	4	1.0	0	0.0	0
+directory:tpi	3	3	1.0	0	0.0	0
+ico	3	2	0.67	0	0.0	0
+(9 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed') THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed') AND sent_at IS NOT NULL AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category NOT IN ('bounce','ooo','autoack','newsletter')) hum FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT CASE WHEN f.potential IS NULL THEN 'none' WHEN f.potential<0.5 THEN 'weak' WHEN f.potential<0.7 THEN 'good' ELSE 'strong' END pb, COUNT(*) clicked, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) rate, SUM(COALESCE(ack,0)) acks, ROUND(1.0*SUM(COALESCE(ack,0))/MAX(SUM(acc),1),3) ack_per_acc, SUM(COALESCE(hum,0)) human FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1
+pb	clicked	acc	rate	acks	ack_per_acc	human
+good	347	303	0.87	27	0.089	3
+none	3	2	0.67	0	0.0	2
+strong	13	13	1.0	2	0.154	0
+weak	46	40	0.87	0	0.0	2
+(4 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed') THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed') AND sent_at IS NOT NULL AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category NOT IN ('bounce','ooo','autoack','newsletter')) hum FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT CASE WHEN f.phones LIKE '%07%' THEN 'mobile-listed' ELSE 'landline/none' END ph, COUNT(*) clicked, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) rate, SUM(COALESCE(ack,0)) acks, ROUND(1.0*SUM(COALESCE(ack,0))/MAX(SUM(acc),1),3) ack_per_acc, SUM(COALESCE(hum,0)) human FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1
+ph	clicked	acc	rate	acks	ack_per_acc	human
+landline/none	352	304	0.86	26	0.086	6
+mobile-listed	57	54	0.95	3	0.056	1
+(2 row(s))
+
+$ sql: SELECT source, channel, COUNT(*), SUM(json_extract(form_notes,'$.captcha') IN (1,'yes','true')) cap, SUM(form_url IS NOT NULL AND form_url<>'') has_form_url FROM firms WHERE status='verified' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 30
+source	channel	COUNT(*)	cap	has_form_url
+forms_used	email	303	251	288
+ch_bulk	email	219	75	98
+forms_used	form	160	0	160
+companies_house	email	119	45	57
+ch_bulk	none	101	33	101
+companies_house	none	56	19	56
+directory:tpo	email	51	38	40
+forms_used	none	37	23	34
+brave	email	35	27	31
+directory:safeagent	email	20	16	16
+ch_bulk	form	19	0	19
+companies_house	form	13	0	13
+directory:tpi	email	9	3	4
+directory:tpo	none	9	5	9
+ico	email	8	4	4
+brave	none	7	4	7
+directory:lca	email	7	6	7
+brave	form	6	0	6
+directory:tpo	form	6	0	6
+directory:fia	email	4	4	4
+ico	none	4	2	4
+directory:safeagent	form	3	0	3
+directory:safeagent	none	3	2	3
+ico	form	3	0	3
+osm	email	3	3	3
+directory:lca	none	2	2	2
+directory:rics	none	2	1	2
+directory:tpi	none	2	2	2
+directory:ipla	email	1	1	1
+directory:rics	email	1	0	1
+(30 row(s))
+
+$ sql: SELECT f.name, f.domain, f.channel, f.potential, substr(f.potential_why,1,80), substr(COALESCE(json_extract(f.form_notes,'$.captcha'),''),1,20) cap, substr(f.form_url,1,60) FROM firms f WHERE f.status='verified' AND f.potential>=0.7 ORDER BY f.potential DESC LIMIT 40
+name	domain	channel	potential	substr(f.potential_why,1,80)	cap	substr(f.form_url,1,60)
+Property Partners Management	propertypartners.co.uk	email	0.895	uses Dwellant for repairs · manages ~5,850 homes/units	0	https://propertypartners.co.uk/contact/
+Inspire Estates Ltd	inspireestates.co.uk	email	0.865	uses Fixflo for repairs · manages ~350 homes/units · active: filed at Companies 	1	http://www.inspireestates.co.uk/contact/
+Regal Estates	regalestate.co.uk	form	0.839	manages ~700 homes/units · repair reporting / approved contractors on its site ·	0	https://www.regalestate.co.uk/contact/
+BLR Property Management	blrproperty.co.uk	none	0.833	manages ~3,000 homes/units · repair reporting / approved contractors on its site	1	https://www.blrproperty.co.uk/contact-us/
+Aston Pearl	astonpearl.co.uk	email	0.824	manages ~500 homes/units · repair reporting / approved contractors on its site ·	0	https://www.astonpearl.co.uk/landlords
+Boydens	boydens.co.uk	email	0.82	uses Dwellant for repairs · manages ~2,800 blocks/developments	1	https://www.boydens.co.uk/contact-us
+Alexandre Boyes	alexandre-boyes.co.uk	email	0.802	7 residents' block companies registered care of it · manages ~522 blocks/develop	1	https://www.alexandre-boyes.co.uk/
+Harsun & Co	harsun.co.uk	email	0.799	uses Fixflo for repairs · manages ~250 homes/units	1	https://harsun.co.uk/contact-us.html
+Pollard Machin	pollardmachin.co.uk	email	0.799	uses Fixflo for repairs · manages ~250 homes/units	0	https://www.pollardmachin.co.uk/contactus
+FML London Estates Ltd	fmlestates.com	email	0.798	manages ~1,722 homes/units · active: filed at Companies House (Jun 2026)	1	https://www.fmlestates.com/contact-us
+LPandM	lpandm.co.uk	email	0.789	manages ~1,500 homes/units · repair reporting / approved contractors on its site		None
+EHSL Supported Housing	ehsl-uk.com	email	0.784	manages ~700 homes/units · repair reporting / approved contractors on its site	1	https://ehsl-uk.com/contact/
+The Home Management Company Limited	homemanco.co.uk	email	0.783	manages ~400 homes/units · repair reporting / approved contractors on its site ·	1	https://www.homemanco.co.uk/contact/
+Empire Chase	empirechase.co.uk	email	0.77	manages ~2,160 homes/units		None
+HomeGround Management	homegroundonline.com	email	0.77	manages ~200,000 homes/units	1	https://homegroundonline.com/contact/
+PMUK (Property Manager UK)	pm-uk.com	email	0.77	manages ~100 blocks/developments	1	https://pm-uk.com/contact-us/
+Common Ground Estates	commongroundestates.co.uk	form	0.77	manages ~135 blocks/developments	0	https://www.commongroundestates.co.uk/contact/
+Trust Premier	trustpremier.co.uk	form	0.77	manages ~250 blocks/developments	0	https://trustpremier.co.uk/contact-us/
+BESMOVE LTD	thepropertyai.co.uk	email	0.77	manages ~200 blocks/developments		None
+Angell Town RMO	angelltownrmo.org.uk	email	0.763	manages ~444 homes/units · repair reporting / approved contractors on its site	0	https://angelltownrmo.org.uk/contact-us/
+Equity London Limited	equityldn.co.uk	email	0.756	manages ~500 homes/units · active: filed at Companies House (Nov 2026)	0	https://www.equityldn.co.uk/contact-us
+Callaways Estate Agents (Block & Estate Management)	callawaysestateagents.co.uk	none	0.755	manages ~95 blocks/developments · repair reporting / approved contractors on its	1	https://www.callawaysestateagents.co.uk/contact/
+Hobbs Parker Estate Agents	hobbsparker.co.uk	email	0.753	manages ~650 homes/units · active: filed at Companies House (Jul 2026)	0	https://www.hobbsparker.co.uk/contact-us/ashford-office-auct
+jLiving	jliving.org.uk	email	0.751	manages ~17 blocks/developments · repair reporting / approved contractors on its	1	https://jliving.org.uk/contact-us
+Penge Churches Housing Association (PCHA)	pengechurchesha.org.uk	form	0.74	manages ~270 homes/units · repair reporting / approved contractors on its site	0	https://www.pengechurchesha.org.uk/contact-us
+PINEFLAT LTD	pineflat.co.uk	email	0.739	13 residents' block companies registered care of it · repair reporting / approve		None
+Ewart Road Housing Co-operative	ewartroadhousing.org.uk	none	0.737	manages ~253 homes/units · repair reporting / approved contractors on its site		None
+GILBERT LETTINGS LTD	gilbertlettings.co.uk	email	0.727	repair reporting / approved contractors on its site · manages ~200 homes/units		None
+FINDLEY'S OF COODEN LIMITED	findleysofcooden.com	none	0.724	manages ~70 blocks/developments	1	https://findleysofcooden.com/contact-us
+Aspire Block and Estate Management	aspire-management.co.uk	email	0.72	64 residents' block companies registered care of it	0	https://www.aspire-management.co.uk/
+BRIAN PAUL LIMITED	brianpaul.co.uk	email	0.719	10 residents' block companies registered care of it · active: filed at Companies		None
+Odu-Dua Housing Association	odu-dua.org	email	0.718	repair reporting / approved contractors on its site · manages ~166 homes/units	1	https://odu-dua.org/contact/
+Devenports	devenports.co.uk	email	0.715	manages ~600 homes/units	0	https://devenports.co.uk/contact-us/
+Rushbrook & Rathbone Ltd	rushbrookrathbone.co.uk	email	0.708	manages ~1,000 homes/units	1	https://rushbrook.co/contact
+Marlborough Homes	mbhomes.co.uk	form	0.706	manages ~500 homes/units	0	https://www.mbhomes.co.uk/landlords
+Alternative Property Services	alternativepropertyservices.co.uk	email	0.706	manages ~500 homes/units	1	https://alternativepropertyservices.co.uk/contact/
+Portico	portico.com	form	0.7	uses Fixflo for repairs · 19 offices/branches	0	https://www.portico.com/our-offices/letting-agents-in-batter
+Goodfellows	goodfellows.co.uk	email	0.7	uses Fixflo for repairs · 8 offices/branches	0	https://www.goodfellows.co.uk/landlords
+(38 row(s))
+
+$ sql: SELECT substr(keyword,1,25) kw, COUNT(*) found, SUM(status IN ('verified','contacted','replied')) good, SUM(channel='form' AND status IN ('verified','contacted','replied')) form FROM firms WHERE source='companies_house' GROUP BY 1 ORDER BY 2 DESC LIMIT 25
+kw	found	good	form
+sic:68320 London ~2026	64	34	17
+sic:68320 London ~2024	51	22	9
+sic:68320 London ~2025	39	15	6
+sic:68320 Ilford	33	12	7
+sic:68320 London ~2021	23	13	5
+sic:68320 London ~2020	23	8	5
+sic:68320 Enfield	17	2	1
+sic:68320 London ~2023	16	6	4
+sic:68320 London ~2019	16	8	5
+sic:68320 Dagenham	16	6	3
+sic:81100 Dartford	15	0	0
+sic:68320 London ~2022	15	6	2
+sic:68320 London ~2018	13	8	4
+sic:68320 Harrow	13	6	1
+sic:68320 Reading	11	4	2
+sic:68320 Edgware	11	6	2
+sic:68320 Romford	10	3	3
+sic:68320 Maidenhead	10	2	1
+sic:68320 London ~pre1990	10	7	1
+sic:68320 London ~2017	10	5	2
+sic:68320 London ~2016	10	3	0
+sic:68320 London ~2012	10	6	2
+sic:68320 London ~2011	10	4	2
+sic:68320 London ~2013	8	5	3
+sic:68320 Hatfield	8	0	0
+(25 row(s))
+
+$ sql: SELECT substr(f.domain, -7) tld, COUNT(*) FROM firms f WHERE EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category='autoack') GROUP BY 1
+tld	COUNT(*)
+.org.uk	1
+ces.com	1
+d.co.uk	1
+e.co.uk	1
+ers.com	1
+erts.uk	1
+g.co.uk	1
+i.co.uk	1
+m.co.uk	1
+ord.com	1
+ors.com	2
+p.co.uk	2
+rty.com	2
+s.co.uk	13
+t.co.uk	1
+vre.com	1
+y.co.uk	2
+(17 row(s))
+
+$ sql: SELECT substr(r.snippet,1,140), f.firm_type FROM replies r JOIN firms f ON f.id=r.firm_id WHERE r.category='autoack' LIMIT 33
+substr(r.snippet,1,140)	firm_type
+[re-classified: acknowledgement (score 5)] Name: 
+ Ray 
+ 
+ 
+ Phone: 
+ 020 3290 8568 
+ 
+ 
+ Email: 
+ sales@constfix.co.uk 
+ 
+ 
+ Message: 
+ Hel	property management firm
+[acknowledgement (score 6)] Hello Ray,
+
+ Thank you for getting in touch with House of Havre. We'll reply within two working days.
+
+ If it's 	property management firm
+[auto-submitted] Dear Ray,
+
+Thank you for your enquiry. We will respond within the working day with a
+fixed-fee quote and the earliest avail	building surveyor
+[acknowledgement (score 4)] Thank you for your contact request                                                        Â                     	letting agent that manages property
+[acknowledgement (score 5)] Hello,
+
+ Thank you for contacting Panek  &  Puglesi.
+
+ We have received your enquiry and our team will review yo	letting agent that manages property
+[no-reply sender] Dear Ray Tsatiashvili
+
+Thank you for contacting The Royal Parks.
+
+This email is to confirm that our Visitor Support team h	restoration firm
+[no-reply sender] Thank you for your enquiry Ray 
+	 
+	 
+		Hello Ray,
+
+
+
+Thank you for your enquiry; it has been received. Someone from our t	letting agent that manages property
+[acknowledgement (score 6)] Dear Ray,
+
+Thank you for contacting H&T Experts. We have received your enquiry for ConstFix Ltd.
+
+Our duty opera	housing association
+[acknowledgement (score 5)] Thanks, Ray
+
+We've got your message and we'll reply by email soon, usually within one working day.
+
+What you sen	letting agent that manages property
+[acknowledgement (score 7)] Hi Ray,
+
+Thanks for getting in touch about a survey. We've received your details and one of our RICS surveyors w	building surveyor
+[acknowledgement (score 5)] <!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xml	building surveyor
+[list mail acknowledging the form] The quickest way to get your cash evaluation started is a short call.
+
+Hi Tsatiashvili,
+
+
+Thanks for gett	probate solicitor
+[acknowledgement (score 5)] Dear Ray,
+
+Thank you for your enquiry about our houses at Chapel Gardens and
+Providence Place, Alton. We read ev	property / block management (SIC 68320)
+[acknowledgement (score 5)] Hi Ray Tsatiashvili,
+
+
+Thank you for getting in touch with us!
+
+We have received your enquiry and a member of ou	letting agent that manages property
+[auto-submitted] VELLUM ESTATES
+
+
+THANK YOU FOR YOUR ENQUIRY
+
+Dear Ray Tsatiashvili,
+
+We have received your enquiry. One of our founders wil	property management firm
+[no-reply sender] MATTHEW ESTATES
+
+Block Management Specialists
+
+✅ Enquiry Received
+
+Thank you for contacting Matthew Estates. We have recei	block manager
+[acknowledgement (score 5)] Robtee Cleaning Services 
+     
+     
+         
+             
+                  
+                         
+     	letting agent that manages property
+[acknowledgement (score 4)] [image: Damp and Mould Solutions UK]
+
+Hi Ray,
+
+Thank you for getting in touch. We have received your enquiry and	damp and mould surveyor
+[acknowledgement (score 3)] Dear Ray,
+
+Thank you for your enquiry. We have received the following details:
+
+Service: Advice required
+Buildin	fire risk assessor
+[acknowledgement (score 6)] We have received your enquiry 
+     
+        @media only screen and (max-width: 620px) {
+            .email-card	property management firm
+[no-reply sender] City Carers – Contact us
+
+
+
+
+
+
+
+Full nameRay TsatiashviliEmailsales@constfix.co.ukPhone020 3290
+8568SubjectRound-the-clock	care home
+[acknowledgement (score 5)] Thank you for getting in touch.
+
+We have received your enquiry. Sofien will be in touch personally to discuss yo	letting agent that manages property
+[acknowledgement (score 4)] Your message has been successfully sent. We appreciate you contacting us and we’ll be in touch soon.	managing agent
+[no-reply sender] Hi Ray Tsatiashvili,
+
+Thank you for getting in touch. We've received your message and will be back to you within 24 hours.	letting agent that manages property
+[acknowledgement (score 6)] Thank you for getting in touch with Glorianna Estates UK.
+
+
+THANK YOU, RAY!
+
+Thank you for getting in touch with	property management firm
+[auto-submitted] Thank you for contacting Glide Property Management, your message is important to us and will be forwarded to the appropriat	property management firm
+[auto-submitted] Thank you for contacting Charm Living.
+
+Your request has been received and is being reviewed by our support team.
+
+For repa	property management firm
+[auto-submitted] Thank you for your email.
+We acknowledge receipt of your email & aim to respond to your inquiry within 24 working hours.
+If	block manager
+[auto-submitted] Thank you for your email, we will respond as soon as possible.
+Tenant reporting a maintenance request? Use the following li	letting agent that manages property
+[acknowledgement (score 5)] Hello Ray Tsatiashvili,
+
+Thank you for your enquiry. We’ll get back to you by email.
+
+Reference: a3ff4d8c-1e49-4	letting agent that manages property
+[acknowledgement (score 6)] We have received your enquiry 
+     
+        @media only screen and (max-width: 620px) {
+            .email-card	property management firm
+[acknowledgement (score 3)] Thank you, Ray. We have your message.
+
+Our team will read it and reply to this email address. There is nothing m	short-stay serviced accommodation operator
+[acknowledgement (score 4)] Four Key
+
+Where Strategy Unlocks Value
+
+
+ENQUIRY RECEIVED
+
+Dear Ray,
+
+Thank you for your contact enquiry. We hav	block manager
+(33 row(s))
