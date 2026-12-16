@@ -28,7 +28,7 @@ from .store import Store, name_tokens
 API = "https://api.company-information.service.gov.uk"
 RMC = "98000"
 PAGE = 500                  # BUG1 16 Dec: was 100 x 5 pages - the same 500 companies per slice per run in ONE request
-CHUNK = 16                  # companies looked up side by side   (new_companies / new_blocks read 500 a page live)
+CHUNK = 16                  # (FIND1: discover batches by lookups now, _process_from; new_companies / new_blocks read 500 a page live)
 PAGES_PER_SLICE_RUN = 1     # then give other slices a turn
 SEEN_DAYS = 120             # a company with no website found is not looked at again for this long
 # BUG1 16 Dec (live: no Companies House firms all day): the advanced search pages through at most 10,000 results
@@ -310,11 +310,9 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
             items = data.get("items") or []
             pos = 0
             while pos < len(items) and len(ids) < max_new and not store.halt:
-                chunk = items[pos:pos + CHUNK]
-                got = _process(ctx, store, chunk, kw, code, stats)
+                got, pos = _process_from(ctx, store, items, pos, max_new - len(ids), kw, code, stats)
                 ids += got
                 new += len(got)
-                pos += len(chunk)
             start += pos
             if pos >= len(items) and len(items) < PAGE:
                 done = True
@@ -355,17 +353,43 @@ def _day_stats(ctx, stats: dict, prefix: str = "finder_ch_stats") -> None:
     ctx.db.kv_set(key, json.dumps(day))
 
 
-def _process(ctx, store: Store, chunk: list[dict], kw, code: str, stats: dict) -> list[int]:
-    """Cheap filters first, then the website lookups side by side, then (rarely) Brave; insert serially."""
+def _prepare(ctx, store: Store, it: dict, kw, code: str, stats: dict) -> dict | None:
+    _bump(stats, "companies")
+    return _prepare_rmc(ctx, store, it, kw, stats) if code == RMC else _prepare_company(ctx, store, it, kw, code, stats)
+
+
+def _workers(ctx) -> int:
+    return max(1, int(ctx.tunables.get("finder", "guess_workers", default=8) or 8))
+
+
+def _process_from(ctx, store: Store, items: list[dict], pos: int, room: int, kw, code: str,
+                  stats: dict) -> tuple[list[int], int]:
+    """FIND1 16 Dec: companies from items[pos:] until the batch holds as many website lookups as run side by side
+    (finder.guess_workers) - never more than `room`, the firms still wanted. Live, ~92% of a page is filtered out
+    before any lookup (name rules, seen, residents' companies), so the old 16-company chunks held ~1 lookup each:
+    159 lookups took 307 s with 8 workers mostly idle (ch_run 16 Dec 09:22). The filters are free (no network);
+    every site is still its own host, looked up the same polite way. -> (new firm ids, the next position)."""
+    batch = max(1, min(_workers(ctx), int(room)))
     todo: list[dict] = []
-    for it in chunk:
-        _bump(stats, "companies")
-        prep = _prepare_rmc(ctx, store, it, kw, stats) if code == RMC else _prepare_company(ctx, store, it, kw,
-                                                                                            code, stats)
+    end = pos
+    while end < len(items) and len(todo) < batch and not store.halt:
+        prep = _prepare(ctx, store, items[end], kw, code, stats)
+        end += 1
         if prep:
             todo.append(prep)
-    workers = int(ctx.tunables.get("finder", "guess_workers", default=8) or 8)
-    results = guess.guess_many(ctx, [(t["name"], t["no"], t["postcode"]) for t in todo], workers=workers)
+    return _lookup_add(ctx, store, todo, kw, stats), end
+
+
+def _process(ctx, store: Store, chunk: list[dict], kw, code: str, stats: dict) -> list[int]:
+    """Cheap filters first, then the website lookups side by side, then (rarely) Brave; insert serially."""
+    todo = [p for p in (_prepare(ctx, store, it, kw, code, stats) for it in chunk) if p]
+    return _lookup_add(ctx, store, todo, kw, stats)
+
+
+def _lookup_add(ctx, store: Store, todo: list[dict], kw, stats: dict) -> list[int]:
+    if not todo:
+        return []
+    results = guess.guess_many(ctx, [(t["name"], t["no"], t["postcode"]) for t in todo], workers=_workers(ctx))
     ids: list[int] = []
     for t, g in zip(todo, results):
         _bump(stats, "looked_up")

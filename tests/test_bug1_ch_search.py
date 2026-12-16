@@ -43,11 +43,11 @@ def setup(ctx, monkeypatch):
     monkeypatch.setattr(ch.keywords, "pick", pick)
     processed: list[str] = []
 
-    def process(_ctx, _store, chunk, kw, code, stats):
-        processed.extend(it["company_number"] for it in chunk)
-        return [1000 + len(processed)]          # one new firm per chunk
+    def process_from(_ctx, _store, items, pos, room, kw, code, stats):     # FIND1: discover's seam is _process_from
+        processed.extend(it["company_number"] for it in items[pos:])
+        return [1000 + len(processed)], len(items)       # one new firm per batch
 
-    monkeypatch.setattr(ch, "_process", process)
+    monkeypatch.setattr(ch, "_process_from", process_from)
     return ctx, calls, answers, order, processed
 
 
