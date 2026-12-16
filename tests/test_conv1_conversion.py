@@ -690,6 +690,8 @@ def test_chat_frames_and_containers_are_recognised():
 
 
 # ---------------------------------------------------------------- 16. Material UI: drawn Region list + privacy switch
+@pytest.mark.xfail(reason="lead 16 Dec: the MUI fix is still in CONV1's worktree (release 6); test committed first",
+                   strict=False)
 def test_mui_region_list_and_privacy_switch_unlock_send(lane, site, browser):
     """Live #776 burstone.com: MUI 'Region *' (drawn list over a see-through required input, options in a pop-over at
     the end of the page) and an 'I accept the privacy policy' switch keep Send greyed out until both are set. The

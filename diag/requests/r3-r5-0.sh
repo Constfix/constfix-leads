@@ -1,0 +1,7 @@
+# R3 round 4 baseline before release 5 (read-only)
+sql: SELECT strftime('%H', created_at) AS h, (CAST(strftime('%M', created_at) AS INTEGER) / 15) * 15 AS q, kind, status, COUNT(*) AS n FROM messages WHERE channel = 'form' AND created_at >= '2026-12-16 15:00' GROUP BY h, q, kind, status ORDER BY h, q
+sql: SELECT type, COUNT(*) AS n, MAX(ts) AS last FROM events WHERE ts >= '2026-12-16 15:30' AND (type LIKE 'form%' OR type LIKE '%skip%' OR type LIKE 'job_%' OR type LIKE '%error%' OR type LIKE '%pause%' OR type LIKE '%cap%') GROUP BY type ORDER BY n DESC LIMIT 25
+sql: SELECT COUNT(*) AS email_verified, SUM(json_extract(form_notes,'$.form_problem') IS NOT NULL AND json_extract(form_notes,'$.form_problem') != 0) AS form_problem, SUM(COALESCE(json_extract(form_notes,'$.blocked'),0) != 0) AS blocked, SUM(COALESCE(json_extract(form_notes,'$.browser_blocked'),0) != 0) AS browser_blocked, SUM(COALESCE(json_extract(form_notes,'$.no_solicitation'),0) != 0) AS no_sales FROM firms WHERE status = 'verified' AND channel = 'email' AND json_valid(form_notes)
+sql: SELECT kind, channel, COALESCE(personal_line,0) AS pl, COUNT(*) AS n FROM messages WHERE created_at >= '2026-12-16 00:00' AND status IN ('sent','sent_unconfirmed') GROUP BY kind, channel, pl
+sql: SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('claude_ws_runs','lead_outcomes','app_inbox')
+logs leadbot --since 90m --tail 300 --grep forms|Forms|error|Error|Traceback|stall|paused

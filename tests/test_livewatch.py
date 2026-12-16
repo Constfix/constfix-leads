@@ -37,6 +37,7 @@ def test_send_to_an_already_blocked_firm_fails(live):
     db = ctx.db
     a = email_firm(ctx, "Blocked Domain Estates", "blockeddomain.co.uk")
     db.suppress("domain", "blockeddomain.co.uk", "client", "test")               # before the send
+    db.execute("UPDATE suppression SET created_at=? WHERE value='blockeddomain.co.uk'", (ts(20),))  # fixed clock
     put(ctx, a, ts(10))
     b = email_firm(ctx, "Stopped Later Estates", "stoppedlater.co.uk")
     put(ctx, b, ts(30))
