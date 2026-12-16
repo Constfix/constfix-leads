@@ -1,0 +1,141 @@
+== diag 20261216-enh1-e at 2026-12-16T01:18:25Z (server time UTC) ==
+
+$ sql: SELECT COALESCE(json_extract(e.data,'$.segment_by'),'-') sb, f.source, COUNT(*) n FROM firms f JOIN events e ON e.id=(SELECT MAX(id) FROM events WHERE firm_id=f.id AND type='rejected') WHERE f.status='rejected' AND f.reject_reason LIKE 'no target segment fit%' AND f.checked_at >= datetime('now','-7 days') GROUP BY sb, f.source ORDER BY n DESC LIMIT 30
+sb	source	n
+ai: none	companies_house	93
+-	companies_house	50
+ai: none	ch_bulk	45
+-	ch_bulk	20
+ai: none	brave	18
+ai: none	award	7
+ai: none	directory:lca	7
+ai: none	forms_used	7
+ai: none	ico	2
+ai: none	osm	2
+-	directory:lca	1
+ai: none	directory:rics	1
+ai: none	member_list:arco	1
+(13 row(s))
+
+$ sql: SELECT lower(json_extract(k.value,'$.firm_type')) ft, COUNT(*) n FROM firms f JOIN kv k ON k.key='segai:'||f.domain WHERE f.status='rejected' AND f.reject_reason LIKE 'no target segment fit%' AND f.checked_at >= datetime('now','-7 days') GROUP BY ft ORDER BY n DESC LIMIT 120
+ft	n
+window cleaning and hard surface treatment business	1
+web design and meta ads agency	1
+handyman services for domestic customers	1
+farm with storage, sports coaching, holiday clubs and outdoor nursery	1
+domiciliary care and home support provider	1
+corporatewear and workwear supplier	1
+commercial cleaning contractor	1
+children's residential and supported accommodation provider	1
+building and refurbishment contractor (healthcare, heritage, education)	1
+(9 row(s))
+
+$ sql: SELECT b.sic, COUNT(*) n FROM firms f JOIN ch_bulk b ON b.company_no=f.company_no WHERE f.status='rejected' AND f.reject_reason LIKE 'no target segment fit%' AND f.checked_at >= datetime('now','-7 days') GROUP BY b.sic ORDER BY n DESC
+sic	n
+68201	47
+68320	22
+74909	14
+74902	2
+71200	2
+70229	2
+68310	2
+55900	2
+68209	1
+(9 row(s))
+
+$ sql: SELECT f.id, f.source, substr(f.name,1,40) name, f.domain, b.sic, lower(json_extract(k.value,'$.firm_type')) ai_ft FROM firms f LEFT JOIN kv k ON k.key='segai:'||f.domain LEFT JOIN ch_bulk b ON b.company_no=f.company_no WHERE f.status='rejected' AND f.reject_reason LIKE 'no target segment fit%' AND f.checked_at >= datetime('now','-7 days') AND (lower(json_extract(k.value,'$.firm_type')) LIKE '%landlord%' OR lower(json_extract(k.value,'$.firm_type')) LIKE '%portfolio%' OR lower(json_extract(k.value,'$.firm_type')) LIKE '%property invest%' OR lower(json_extract(k.value,'$.firm_type')) LIKE '%property hold%' OR lower(json_extract(k.value,'$.firm_type')) LIKE '%property owner%' OR lower(json_extract(k.value,'$.firm_type')) LIKE '%residential prop%' OR lower(json_extract(k.value,'$.firm_type')) LIKE '%rental%' OR lower(json_extract(k.value,'$.firm_type')) LIKE '%property company%' OR b.sic IN ('68209','68100')) ORDER BY f.id DESC LIMIT 150
+id	source	name	domain	sic	ai_ft
+2613	ch_bulk	RESOLUTION LETTINGS LIMITED	resolutionltd.co.uk	68209	None
+(1 row(s))
+
+$ sql: SELECT f.id, f.source, substr(f.name,1,40) name, f.domain, substr(f.reject_reason,1,60) why, lower(json_extract(k.value,'$.firm_type')) ai_ft FROM firms f LEFT JOIN kv k ON k.key='segai:'||f.domain WHERE f.status='rejected' AND f.reject_reason LIKE 'not a firm type%' AND f.checked_at >= datetime('now','-7 days') AND (f.reject_reason LIKE '%sourcing%' OR f.reject_reason LIKE '%mortgage%') ORDER BY f.id DESC LIMIT 60
+id	source	name	domain	why	ai_ft
+3289	brave	Woodstead	woodstead.uk	not a firm type that hires contractors (property sourcing / 	None
+3242	brave	Fast Home Survey Quotes	reallymoving.com	not a firm type that hires contractors (mortgage broker / co	None
+3221	brave	Kavu	kavu.biz	not a firm type that hires contractors (property sourcing / 	None
+3150	brave	AWB Charlesworth Solicitors	awbclaw.co.uk	not a firm type that hires contractors (mortgage broker / co	None
+3134	companies_house	WINSOR REAL ESTATE LTD	winsorreal.com	not a firm type that hires contractors (property sourcing / 	None
+3130	companies_house	AIRMICASA LTD	airmicasa.co.uk	not a firm type that hires contractors (property sourcing / 	None
+3127	companies_house	DEEP SOURCING LETTINGS LTD	deepsourcing.ai	not a firm type that hires contractors (property sourcing / 	None
+3114	companies_house	ROUTESTONE HOUSING LTD	routestonehousing.co.uk	not a firm type that hires contractors (property sourcing / 	None
+3112	companies_house	URBAN BRIX PROPERTY LTD	urbanbrixproperty.co.uk	not a firm type that hires contractors (property sourcing / 	None
+3083	companies_house	RECEIVER PROPERTY STOCK LTD	rps-bmv.com	not a firm type that hires contractors (property sourcing / 	None
+3080	companies_house	BUCKLEHOLE LTD	bucklehole.com	not a firm type that hires contractors (property sourcing / 	None
+3070	companies_house	GIGI ESTATES LTD	gigiestates.co.uk	not a firm type that hires contractors (property sourcing / 	None
+3036	companies_house	FIELD PROPERTY PARTNERS LTD	fieldpropertypartners.co.uk	not a firm type that hires contractors (property sourcing / 	None
+3031	companies_house	EMCORN MANAGEMENT LTD	emcornmanagement.com	not a firm type that hires contractors (property sourcing / 	None
+2959	ch_bulk	MDA PROPERTY SOLUTIONS LTD	mdaproperty.co.uk	not a firm type that hires contractors (property sourcing / 	None
+2871	ch_bulk	WE RENT PROPERTY NOW LTD	werentpropertynow.co.uk	not a firm type that hires contractors (property sourcing / 	None
+2838	companies_house	LIVING MY BEST LIFE LTD	livingmybestlifeltd.co.uk	not a firm type that hires contractors (property sourcing / 	None
+2802	ch_bulk	ASHFORD PROPERTY CONSULTANTS LTD	ashfordconsultants.com	not a firm type that hires contractors (property sourcing / 	None
+2782	companies_house	REXTONS PROPERTY LTD	rextons.co.uk	not a firm type that hires contractors (property sourcing / 	None
+2703	companies_house	PROSPER HOUSING LIMITED	prosperhousing.co.uk	not a firm type that hires contractors (property sourcing / 	None
+2657	companies_house	OLIVE BRICKS LTD	olivebricks.co.uk	not a firm type that hires contractors (property sourcing / 	None
+2618	ch_bulk	LUNAR COMPASS PROPERTY LTD	lunarcompassproperty.com	not a firm type that hires contractors (property sourcing / 	None
+2617	ch_bulk	STAYWISE SOLUTIONS LTD	staywisesolutions.co.uk	not a firm type that hires contractors (property sourcing / 	None
+2547	companies_house	AWC PROPERTY PARTNERS LIMITED	awcpropertypartners.co.uk	not a firm type that hires contractors (property sourcing / 	None
+2506	ch_bulk	LEUFROY LIMITED	leufroy.com	not a firm type that hires contractors (property sourcing / 	None
+2493	companies_house	AINSLEY WILMOT LTD	ainsleywilmot.co.uk	not a firm type that hires contractors (property sourcing / 	None
+2398	companies_house	PHOENIX PROPERTY SOURCING LTD	phoenixpropertysourcing.co.uk	not a firm type that hires contractors (property sourcing / 	None
+2220	companies_house	MATCHESPROPERTY LTD	matchesproperty.com	not a firm type that hires contractors (mortgage broker / co	None
+2203	companies_house	HRS PROPERTY SOLUTIONS LTD	hrspropertysolutions.com	not a firm type that hires contractors (property sourcing / 	None
+2200	companies_house	WHITE LABEL PROPERTY LIMITED	whitelabelproperty.com	not a firm type that hires contractors (property sourcing / 	None
+2079	companies_house	LILLYWHITE HOMES LIMITED	lillywhite.co.uk	not a firm type that hires contractors (property sourcing / 	None
+2051	ch_bulk	SDAV ESTATES LIMITED	sdavestates.co.uk	not a firm type that hires contractors (property sourcing / 	None
+2024	ch_bulk	JAMIESON ALEXANDER LIMITED	jamiesonalexander.co.uk	not a firm type that hires contractors (mortgage broker / co	None
+1945	ch_bulk	VELOSTAYS LTD	velostays.co.uk	not a firm type that hires contractors (property sourcing / 	None
+1914	ch_bulk	DANIEL JAMES SURVEYING LTD	danieljamessurveying.co.uk	not a firm type that hires contractors (mortgage broker / co	None
+1863	ch_bulk	HASSLE FREE LETTINGS LIMITED	hasslefreelettings.co.uk	not a firm type that hires contractors (property sourcing / 	None
+1790	ch_bulk	TRUSTED COMMUNITY HOUSING LTD	trustedcommunityhousing.co.uk	not a firm type that hires contractors (property sourcing / 	None
+1708	ch_bulk	NTERSPACE LIMITED	nterspace.co.uk	not a firm type that hires contractors (property sourcing / 	None
+1692	ch_bulk	MTD ESTATES LTD	mtdestates.com	not a firm type that hires contractors (property sourcing / 	None
+1658	companies_house	ESTRELLA DEL NORTE PROPERTY LTD	estrelladelnorte.co.uk	not a firm type that hires contractors (property sourcing / 	None
+1603	ch_bulk	LETOPTION PROPERTY MANAGEMENT LTD	letoption.co.uk	not a firm type that hires contractors (property sourcing / 	None
+1572	ch_bulk	ST LUCE ESTATES LTD	stluceestates.com	not a firm type that hires contractors (property sourcing / 	None
+1552	ch_bulk	GOLDLAND SURVEYORS LTD	goldlandsurveyors.co.uk	not a firm type that hires contractors (mortgage broker / co	None
+1526	ch_bulk	OWO LETTINGS LIMITED	owolettings.com	not a firm type that hires contractors (property sourcing / 	None
+1437	ch_bulk	CANDOUR PROPERTY SERVICES LTD	candourpropertyservices.co.uk	not a firm type that hires contractors (property sourcing / 	None
+1402	companies_house	ASCOT SINCLAIR ASSOCIATES LTD	ascotsinclair.co.uk	not a firm type that hires contractors (mortgage broker / co	None
+1358	ch_bulk	VIRTUE ESTATES LTD	virtueestates.co.uk	not a firm type that hires contractors (property sourcing / 	None
+1322	ch_bulk	BEVERLEY CUMMIN LETTINGS LIMITED	beverleycummin.co.uk	not a firm type that hires contractors (property sourcing / 	None
+1097	forms_used	Anthony Pepe	anthonypepe.com	not a firm type that hires contractors (property sourcing / 	None
+231	forms_used	First Choice Lets	firstchoicelets.co.uk	not a firm type that hires contractors (property sourcing / 	None
+(50 row(s))
+
+$ sql: SELECT id, name, domain, status, segment, firm_type, source, company_no, potential, substr(potential_why,1,120) pw, substr(fact_quote,1,220) fq, substr(reject_reason,1,80) rr, checked_at FROM firms WHERE name LIKE '%ATLAS CAPITAL%' OR name LIKE '%PHOENIX PROPERTY INTERNATIONAL%' OR name LIKE 'MAYES%' OR name LIKE 'DORCHESTER%' OR name LIKE 'LEON ESTATES%' OR name LIKE 'DUNE ESTATES%'
+id	name	domain	status	segment	firm_type	source	company_no	potential	pw	fq	rr	checked_at
+1543	LEON ESTATES LTD	leonestates.com	rejected	core	housing association (SIC 68201)	ch_bulk	12870330	None	None	None	no target segment fit (site doesn't show a target type)	2026-12-15 22:50:25
+1544	DUNE ESTATES LTD	duneestates.com	rejected	core	housing association (SIC 68201)	ch_bulk	12998692	None	None	None	no target segment fit (site doesn't show a target type)	2026-12-15 22:50:32
+1633	ATLAS CAPITAL PARTNERS LTD	atlascapitalpartners.co.uk	verified	event_driven	insurance broker	ch_bulk	15060731	None	None	None	None	2026-12-15 22:50:48
+1760	DORCHESTER ESTATES LIMITED	dorchesterestates.co.uk	rejected	core	property / block management (SIC 68320)	companies_house	02260743	None	None	None	no target segment fit (site doesn't show a target type)	2026-12-15 22:51:44
+1812	MAYES ESTATES LIMITED	mayes.co.uk	rejected	core	property / block management (SIC 68320)	ch_bulk	03312940	None	None	None	no target segment fit (site doesn't show a target type)	2026-12-15 22:51:55
+3050	PHOENIX PROPERTY INTERNATIONAL LTD	phoenixpropertyinternational.co.uk	contacted	core	letting agent that manages property	companies_house	11834038	0.525		None	None	2026-12-15 22:50:18
+(6 row(s))
+
+$ sql: SELECT f.name, k.value FROM firms f JOIN kv k ON k.key='segai:'||f.domain WHERE f.name LIKE '%ATLAS CAPITAL%' OR f.name LIKE '%PHOENIX PROPERTY INTERNATIONAL%' OR f.name LIKE 'MAYES%' OR f.name LIKE 'DORCHESTER%' OR f.name LIKE 'LEON ESTATES%' OR f.name LIKE 'DUNE ESTATES%'
+name	value
+(0 row(s))
+
+$ sql: SELECT e.firm_id, e.type, e.ts, substr(e.data,1,900) d FROM events e WHERE e.firm_id IN (SELECT id FROM firms WHERE name LIKE '%ATLAS CAPITAL%' OR name LIKE '%PHOENIX PROPERTY INTERNATIONAL%') AND e.type IN ('verified','rejected') ORDER BY e.id DESC LIMIT 6
+firm_id	type	ts	d
+1633	verified	2026-12-15 22:50:48	{"pages": ["https://atlascapitalpartners.co.uk/", "https://atlascapitalpartners.co.uk/team"], "phones": [], "segment": "event_driven", "finder_segment": "core", "segment_score": 2, "competitor_score": 0, "postcodes": ["EC3V 0EH", "WC2H 9JQ"], "closeness": 1.0, "corporate_evidence": {"companies_house
+3050	verified	2026-12-15 22:50:18	{"pages": ["https://www.phoenixpropertyinternational.co.uk/", "https://www.phoenixpropertyinternational.co.uk/contact", "https://www.phoenixpropertyinternational.co.uk/team", "https://www.phoenixpropertyinternational.co.uk/lettings", "https://www.phoenixpropertyinternational.co.uk/inventory-services
+1633	rejected	2026-12-15 15:14:22	{"pages": ["https://atlascapitalpartners.co.uk/", "https://atlascapitalpartners.co.uk/team"], "phones": [], "segment": null, "finder_segment": "core", "segment_score": 0, "competitor_score": 0, "reason": "no target segment fit (site doesn't show a target type)"}
+(3 row(s))
+
+$ sql: SELECT m.firm_id, m.channel, m.kind, m.status, m.created_at FROM messages m WHERE m.firm_id IN (SELECT id FROM firms WHERE name LIKE '%ATLAS CAPITAL%' OR name LIKE '%PHOENIX PROPERTY INTERNATIONAL%') ORDER BY m.id
+firm_id	channel	kind	status	created_at
+3050	form	first	sent	2026-12-15 22:50:29
+(1 row(s))
+
+$ sql: SELECT b.company_no, b.name, b.sic, b.postcode, b.category FROM ch_bulk b WHERE b.name LIKE 'ATLAS CAPITAL%' OR b.name LIKE 'PHOENIX PROPERTY INTERNATIONAL%' OR b.name LIKE 'MAYES %' OR b.name LIKE 'DORCHESTER %' OR b.name LIKE 'LEON ESTATES%' OR b.name LIKE 'DUNE ESTATES%'
+company_no	name	sic	postcode	category
+15060731	ATLAS CAPITAL PARTNERS LTD	68320	WC2H 9JQ	Private Limited Company
+17200785	DORCHESTER & WESTBURY MANSIONS (FREEHOLD) LTD	98000	W1W 8QT	Private Limited Company
+06868504	DORCHESTER COURT LIMITED	68320	TN39 4DD	Private Limited Company
+01588776	DORCHESTER MEWS (NEW MALDEN) LIMITED	68320	KT9 1NU	Private Limited Company
+12998692	DUNE ESTATES LTD	68201	N21 3NA	Private Limited Company
+12870330	LEON ESTATES LTD	68201	NW9 9HN	Private Limited Company
+03312940	MAYES ESTATES LIMITED	68320	SL4 1SE	Private Limited Company
+17410105	MAYES LETTINGS LTD	68209	SG1 6EA	Private Limited Company
+(8 row(s))
