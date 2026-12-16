@@ -296,7 +296,8 @@ def discover(ctx, store: Store, max_new: int, workers: int = 8) -> list[int]:
     results = guess.guess_many(ctx, [(rec["name"], rec["no"], rec["postcode"]) for _, rec in todo], workers=workers)
     for (a, rec), g in zip(todo, results):
         captcha = bool((g.hints or {}).get("captcha"))
-        if not g.site or guess.trades_elsewhere(g.hints) or (captcha and int(a["blocks"] or 0) < KEEP_CAPTCHA_BLOCKS):
+        if not g.site or guess.trades_elsewhere(g.hints) or (captcha and int(a["blocks"] or 0) < KEEP_CAPTCHA_BLOCKS) \
+                or (captcha and not guess.captcha_site_ok(g.hints)):     # a bot wall / challenge page: never kept
             continue
         if captcha:                          # LEAD3: a block manager with a CAPTCHA form is still an email lead
             ctx.db.log_event("agent_site_kept_captcha", None, "ch_agents",      # (the checker picks email or none)

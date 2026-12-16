@@ -341,6 +341,9 @@ def run(ctx, store: Store, max_new: int, workers: int = 8) -> list[int]:
         if guess.trades_elsewhere(g.hints):
             _mark(ctx, a["key"], "looked: site skipped (works elsewhere)", site=g.site)
             return
+        if (g.hints or {}).get("captcha") and not guess.captcha_site_ok(g.hints):
+            _mark(ctx, a["key"], "looked: site behind a bot wall / challenge page (never kept)")
+            return
         if (g.hints or {}).get("captcha"):           # still an email lead (R2 round 2): the checker picks email or none
             stats["kept_captcha"] += 1
             ctx.db.log_event("agent_site_kept_captcha", None, "ch_agents",

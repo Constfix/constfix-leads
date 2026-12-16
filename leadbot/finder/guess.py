@@ -776,11 +776,48 @@ FORM_HINTS = {"wordpress": re.compile(r"(?i)/wp-content/|/wp-includes/"),
               "elementor_form": re.compile(r"(?i)elementor-form")}
 
 
+# LEAD3 16 Dec (R2 round 9 card B, lead): a bot block is never a site we keep - a challenge / interstitial page
+# ('checking your browser', 'just a moment', Cloudflare / DataDome / PerimeterX / Incapsula walls). A CAPTCHA widget
+# inside a form on an ordinary home page is not a block: the checker decides form / email / none.
+BOT_WALL = re.compile(r"(?i)checking your browser|just a moment\.\.\.|cf-chl-|/cdn-cgi/challenge-platform|"
+                      r"attention required! \| cloudflare|verify(?:ing)? (?:that )?you are (?:a )?human|"
+                      r"are you a robot|captcha-delivery\.com|px-captcha|_incapsula_resource|ddos protection by|"
+                      r"enable javascript and cookies to continue|access denied|request unsuccessful")
+_CAPTCHA_WIDGET = re.compile(r"(?i)class=[\"'][^\"']*(?:g-recaptcha|h-captcha|cf-turnstile|frc-captcha|mtcaptcha)|"
+                             r"data-sitekey=")
+_FORM_BLOCK = re.compile(r"(?is)<form\b.*?</form>")
+
+
+def captcha_kind(html: str | None) -> str | None:
+    """None (no CAPTCHA) | 'challenge' (a bot wall / interstitial: never kept) | 'form_widget' (a CAPTCHA widget in a
+    form on a normal page) | 'script' (a CAPTCHA script with no widget in any form)."""
+    h = html or ""
+    if BOT_WALL.search(h[:20000]) and len(_text(h)) < 1500:
+        return "challenge"
+    if not CAPTCHA_HINT.search(h):
+        return None
+    if any(_CAPTCHA_WIDGET.search(f) for f in _FORM_BLOCK.findall(h)):
+        return "form_widget"
+    return "script"
+
+
+def captcha_site_ok(hints: dict | None) -> bool:
+    """Card B: a site whose home page loads a CAPTCHA may be kept (the checker still decides form / email / none)
+    only when it loaded as a real page - never a challenge / bot wall."""
+    h = hints or {}
+    return bool(h.get("captcha")) and h.get("captcha_kind") != "challenge" and not h.get("bot_wall")
+
+
 def site_hints(html: str) -> dict:
     """What the homepage says about the contact form we'd get: CAPTCHA loaded site-wide (e.g. Contact Form 7 +
     reCAPTCHA) means the form has one too; WordPress / form plugins usually mean a plain enquiry form."""
     h = {k: True for k, rx in FORM_HINTS.items() if rx.search(html or "")}
-    if CAPTCHA_HINT.search(html or ""):
+    kind = captcha_kind(html)
+    if kind == "challenge":
+        h["bot_wall"] = True
+    if kind:
+        h["captcha_kind"] = kind
+    if CAPTCHA_HINT.search(html or "") or kind == "challenge":
         h["captcha"] = True
     if AGENT_PLATFORM.search(html or ""):
         h["agent_platform"] = True
@@ -903,6 +940,54 @@ class Guess:
 
 
 PROOF_PATHS = ("/contact-us", "/contact")
+# LEAD3 16 Dec (R2 round 9 card A): UK companies must show their registered name, number and office on their website;
+# small agents print them on the privacy / terms / about pages. With legal_pages=True, a home page that names the
+# firm without proof gets up to LEGAL_FETCHES more fetches of its OWN footer links (same registrable domain, robots
+# honoured), and only the company number or the registered name + registered postcode counts there.
+LEGAL_LINK = re.compile(r"(?i)privacy|terms|legal|about|contact|company[-_ ]?info|disclaimer|imprint")
+LEGAL_FALLBACK = ("/privacy-policy", "/terms-and-conditions", "/about-us")
+LEGAL_FETCHES = 3
+LEGAL_DEADLINE_S = 15.0
+_HREF = re.compile(r"(?is)<a\b[^>]*href=[\"']([^\"'#]+)[\"'][^>]*>(.*?)</a>")
+
+
+def legal_links(html: str, base: str, done: tuple = ()) -> list[str]:
+    """The page's own legal / about / contact links on the same registrable domain, footer first, then the usual
+    paths; at most LEGAL_FETCHES, none already fetched."""
+    from urllib.parse import urljoin
+    home = urlparse(base)
+    reg = registrable((home.hostname or "").removeprefix("www."))
+    foot = re.findall(r"(?is)<footer\b.*?</footer>", html or "")
+    out: list[str] = []
+    for block in foot + [html or ""]:
+        for href, label in _HREF.findall(block):
+            if not (LEGAL_LINK.search(href) or LEGAL_LINK.search(_text(label))):
+                continue
+            url = urljoin(base, href.strip())
+            u = urlparse(url)
+            if u.scheme not in ("http", "https") or registrable((u.hostname or "").removeprefix("www.")) != reg:
+                continue
+            path = u.path or "/"
+            if path in ("/", "") or path.rstrip("/") in done or url in out or \
+                    re.search(r"(?i)\.(?:pdf|jpe?g|png|docx?)$", path):
+                continue
+            out.append(url.split("#")[0])
+    for p in LEGAL_FALLBACK:
+        url = base.rstrip("/") + p
+        if not any(urlparse(x).path.rstrip("/") == p for x in out):
+            out.append(url)
+    return out[:LEGAL_FETCHES]
+
+
+def _robots_rules(client: httpx.Client, base: str, timeout: float):
+    """The site's robots.txt rules (None = no robots.txt: everything allowed)."""
+    r = _get(client, base + "/robots.txt", timeout)
+    if r is None or r.status_code != 200 or "<html" in r.text[:500].lower():
+        return None
+    from ..robots import Robots
+    rp = Robots()
+    rp.parse(r.text.splitlines())
+    return rp
 
 
 def officer_proof(html: str, name: str, postcodes, domain: str = "") -> str | None:
@@ -978,7 +1063,7 @@ def non_uk_page(html: str | None) -> bool:
 def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = None, postcode: str | None = None,
           deadline_s: float = DEADLINE_S, alt_names: tuple[str, ...] | list[str] = (),
           cache: LookupCache | None = None, candidates_for=None, trace: list | None = None,
-          max_fetches: int = MAX_FETCHES, officer_postcodes=None, slug=None) -> Guess:
+          max_fetches: int = MAX_FETCHES, officer_postcodes=None, slug=None, legal_pages: bool = False) -> Guess:
     """alt_names: previous company names. Their domains are tried after the current name's (a renamed firm often
     keeps its old domain). A page only counts for an old name with hard proof (company number, or registered
     postcode + a word of that name): someone else may use the old name now.
@@ -1055,6 +1140,8 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
         nonuk = non_uk_page(page.text)
 
         def allowed(pf, where="the home page"):     # LEAD3: redirects / non-UK pages need a hard proof
+            if pf and legal_pages and pf not in HARD_PROOFS:   # card A's pass: company number / registered postcode
+                return None                                    # only - so its legal pages are read
             if pf and nonuk and pf != "company_no":
                 note({"step": "fetch", "dom": d, "result": f"non-UK contact details only, '{pf}' not enough "
                                                            f"({where})"})
@@ -1110,8 +1197,33 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
                     break
                 if pf:
                     return Guess(final, tried, time.monotonic() - t0, f"proof on {path}", site_hints(page.text), pf)
+            # LEAD3 card A: the firm's own legal / about pages - company number or registered name + postcode only
+            if legal_pages and left() >= 1.5:
+                rules = _robots_rules(client, base, min(3.0, max(0.5, left() - 1.0)))
+                for url in legal_links(page.text, final, PROOF_PATHS):
+                    if left() < 1.5:
+                        break
+                    path = urlparse(url).path
+                    if rules is not None and not rules.can_fetch(ua, url):
+                        note({"step": "fetch", "dom": d, "result": f"robots.txt refuses {path}"})
+                        continue
+                    sub = _get(client, url, min(FETCH_TIMEOUT_S, max(0.5, left() - 0.5)))
+                    if sub is None or sub.status_code != 200:
+                        continue
+                    subs.append(sub.text)
+                    pf = next((x for n in (name, *alts) if (x := proof_of(sub.text, n, company_no, postcode, domain=d,
+                                                                           strict=False)) in HARD_PROOFS), None)
+                    if pf and r6_hold(pf, final_dom, name):
+                        note({"step": "fetch", "dom": d, "result": f"postcode proof on {path} held (R6)"})
+                        break
+                    pf = allowed(pf, path)
+                    if pf:
+                        note({"step": "fetch", "dom": d, "result": f"proof on {path} (legal page)"})
+                        return Guess(final, tried, time.monotonic() - t0, f"proof on {path} (legal page)",
+                                     site_hints(page.text), pf)
             # LEAD3 F1: the strict 'full-name domain' proof (slug: Companies House 'exactly one company' check)
-            if slug is not None and not from_alt and not redirected and not nonuk and slug_match(final_dom, name):
+            if slug is not None and not legal_pages and not from_alt and not redirected and not nonuk and \
+                    slug_match(final_dom, name):
                 why = slug_proof([page.text, *subs], name, company_no, final_dom)
                 if why is None and slug(name, company_no):
                     note({"step": "fetch", "dom": d, "result": "full-name domain (slug)",
@@ -1133,12 +1245,13 @@ class _Lookups:
     per-host rule), the officer budget, the wide-candidates switch. Cache rows are read from the database in the
     caller's thread only (add); the workers never touch the database."""
 
-    def __init__(self, ctx, candidates_for=None, fresh: bool = False):
+    def __init__(self, ctx, candidates_for=None, fresh: bool = False, extra: dict | None = None):
         self.ctx, self.extra = ctx, {}
         if candidates_for is None and wide_on(ctx):      # BUG1 16 Dec: wider domain shapes (same proof rules)
             candidates_for = candidates_wide
         if candidates_for is candidates_wide:
             self.extra = {"max_fetches": WIDE_FETCHES, "deadline_s": WIDE_DEADLINE_S}
+        self.extra.update(extra or {})                   # LEAD3 card A: legal_pages / a longer time box
         self.candidates_for = candidates_for
         self.officers = OfficerBudget(ctx)
         self.slug = SlugCheck(ctx) if slug_on(ctx) else None       # LEAD3 F1 (fixflags 'slug_proof')
@@ -1227,9 +1340,9 @@ class LookupPool:
 
     handle(meta, Guess) runs in the caller's thread (database writes stay there), inside room() / drain()."""
 
-    def __init__(self, ctx, workers: int = 8, candidates_for=None, fresh: bool = False):
+    def __init__(self, ctx, workers: int = 8, candidates_for=None, fresh: bool = False, extra: dict | None = None):
         self.workers = max(1, int(workers))
-        self.lk = _Lookups(ctx, candidates_for, fresh)
+        self.lk = _Lookups(ctx, candidates_for, fresh, extra)
         self.exe = ThreadPoolExecutor(max_workers=self.workers)
         self.running: dict = {}             # future -> meta
         self.started = self.done = self.peak = 0
