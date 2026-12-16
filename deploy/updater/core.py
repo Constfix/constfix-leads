@@ -193,6 +193,7 @@ class RequestRejected(ValueError):
 INT = ("int",)
 WORD = ("word",)
 DATE = ("date",)          # YYYY-MM-DD
+CRAWL = ("crawl",)        # Common Crawl crawl id CC-MAIN-YYYY-WW
 
 
 def _int(lo: int, hi: int):
@@ -237,6 +238,11 @@ MODULES: dict[str, dict] = {
     # ENH2: read-only - does Certificate Transparency name each agent's Fixflo / Dwellant portal, or only a wildcard?
     # (crt.sh / Cert Spotter, a few polite requests, throw-away cache, nothing stored) + the portal sources' robots.txt
     "finder.portal_ct": {"pos": set(), "flags": {"--report": None, "--portal": _choice("fixflo", "dwellant", "all")}},
+    # ENH2: read-only - agents' portals in Common Crawl's PUBLISHED index files (data.commoncrawl.org byte ranges of
+    # cluster.idx + the few index blocks for *.fixflo.com / *.dwellant.com; terms passages + robots.txt printed; a
+    # small sample of portal landing pages + agents' home pages for the area estimate; throw-away cache, no writes)
+    "finder.cc_files": {"pos": set(), "flags": {"--report": None, "--portal": _choice("fixflo", "dwellant", "all"),
+                                                "--sample": _int(0, 40), "--crawl": CRAWL}},
     "forms.prefilter": {"pos": set(), "flags": {"--report": None}},     # agent 10: learned form success rates
     # Ray 16 Dec 04:30 ('firewall turns the bot around, check why'): refusals by class + plain-words resend results.
     # Read-only (messages / kv only, no network).
@@ -336,6 +342,8 @@ class Cmd:
 def _validate_value(v: str, rule) -> bool:
     if rule == WORD:
         return bool(re.fullmatch(r"[a-z_]{1,30}", v))
+    if rule == CRAWL:
+        return bool(re.fullmatch(r"CC-MAIN-20\d\d-\d\d", v))
     if rule == DATE:
         return bool(re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])", v))
     if isinstance(rule, tuple) and rule and rule[0] == "choice":
