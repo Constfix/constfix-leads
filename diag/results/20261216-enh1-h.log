@@ -1,0 +1,733 @@
+== diag 20261216-enh1-h at 2026-12-16T01:43:23Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN reject_reason LIKE 'outside area%' THEN 'outside' ELSE 'unknown' END k, COALESCE(source,'-') src, COUNT(*) n FROM firms WHERE status='rejected' AND (reject_reason LIKE 'outside area%' OR reject_reason='area unknown') AND checked_at >= datetime('now','-9 days') GROUP BY k, src ORDER BY k, n DESC
+k	src	n
+outside	directory:tpi	28
+outside	directory:lca	19
+outside	brave	19
+outside	forms_used	17
+outside	companies_house	10
+outside	directory:fia	1
+outside	ch_bulk	1
+unknown	forms_used	38
+unknown	brave	32
+unknown	member_list:arco	1
+(10 row(s))
+
+$ sql: SELECT f.id, f.source, substr(f.name,1,34) name, f.domain, f.postcode fpc, substr(json_extract(e.data,'$.postcodes'),1,90) pcs, json_array_length(json_extract(e.data,'$.pages')) np, substr(json_extract(e.data,'$.phones'),1,40) ph FROM firms f JOIN events e ON e.id=(SELECT MAX(id) FROM events WHERE firm_id=f.id AND type='rejected') WHERE f.status='rejected' AND f.reject_reason LIKE 'outside area%' AND f.checked_at >= datetime('now','-9 days') ORDER BY f.id DESC LIMIT 150
+id	source	name	domain	fpc	pcs	np	ph
+3494	ch_bulk	BELLWAY HOMES LIMITED	bellway.co.uk	NE13 8BF	["NE13 8BF","NE13 8BF"]	6	[]
+3401	companies_house	UPWAY HOUSING LTD	upwayhousing.co.uk	B73 5DA	["B73 5DA"]	5	["441213680800","441213681155","44121368
+3369	brave	Rent My Home	rentmyhome.co.uk	None	["LE1 3TE"]	6	["441162291021","442038756999","44330124
+3365	brave	UK Electrical Safety Testing	24nationwide.co.uk	None	["LS10 2DB","WN2 3BU","DN31 2AW"]	3	["441472362119","441942615090","44800026
+3363	brave	Beaconsfield, Buckinghamshire UK	winstanley-electrical.com	None	["WN2 3BU"]	5	["448000389786"]
+3359	brave	JB Electrical	justinbucknellelectrical.co.uk	None	["OX26 5EG","OX17 3SN","OX26 6QP"]	5	["441869713007"]
+3345	brave	Home	williamspitt.co.uk	None	["LS28 6BN"]	5	["441132220046","441132360091","44113322
+3343	brave	Insurance Repair & Restore	dryfixsolutions.co.uk	None	["WS7 3JQ"]	3	["441543477128","441543753979"]
+3338	brave	Property Management Wales	propertymanagementwales.co.uk	None	["SY1 1JZ"]	4	["448001950884"]
+3298	brave	Home	bloc-pm.co.uk	None	["B3 1QG"]	4	["441217981459"]
+3229	brave	Frost's Estate Agents	frosts.co.uk	None	["NE2 1QP"]	5	[]
+3223	brave	Commercial & Residential Property 	casasales.co.uk	None	["WN2 3BU"]	4	["441942732208","447392911584","44749897
+3211	brave	Westminster Almshouses Foundation 	goodhub.com	None	["BA1 2PH"]	5	["441225312388"]
+3208	brave	Right to Manage Companies	rtmestates.co.uk	None	["NG13 8FB"]	4	["441949838656"]
+3204	brave	RightToManage.ai	righttomanage.ai	None	["BH24 1DW"]	1	["441425524082"]
+3190	brave	Surrey EPCs	surrey-epc.co.uk	None	["TQ6 9PY"]	5	["447855799768"]
+3185	brave	HawkSwift	hawkswift.co.uk	None	["DN9 1GR"]	3	["447718611667"]
+2835	companies_house	ALPHA BUILDING CONSULTANTS LIMITED	alphabuildingconsultants.com	DL10 5HG	["DL10 5HG"]	3	[]
+2494	companies_house	NICK HYNES REAL ESTATE LIMITED	nickhynesrealestate.uk	SK11 7RL	["SK11 7RL"]	4	["447720543941"]
+2487	directory:fia	The Fire Protection Association	thefpa.co.uk	None	["OX17 3NS","GL56 9LH"]	4	["441608812500","4416088125001","4416088
+2477	directory:lca	Zeta Compliance Services Limited	zetaservices.co.uk	OX26 2UB	["OX26 2UA","OX26 2UB"]	7	["441869326000","443300434344"]
+2474	directory:lca	Water Hygiene Services Ltd	waterhygieneservices.co.uk	LS7 2JF	["LS7 2JF","LS7 2JF"]	4	["441132679785"]
+2472	directory:lca	Water Hygiene Centre Limited	waterhygienecentre.com	OX7 3EW	["OX7 3EW","OX7 3EW"]	6	["441993840400"]
+2438	directory:lca	Vector-Compliance Ltd	vector-compliance.co.uk	CF33 6AL	["CF33 6AL","CF33 6AL"]	4	["441656746860"]
+2361	directory:lca	System Management Consultants Ltd	smcltd.org	PE27 3NP	["PE27 3NP"]	2	["441480447422"]
+2299	companies_house	GREENLEAF COMMERCIAL LIMITED	greenleafcommercial.co.uk	DL10 6RP	["DL10 6RP","DL10 6RP"]	3	["441325377035","447947733303"]
+2280	directory:lca	Ravenscroft Environmental Services	ravenscroft-enviro.co.uk	B60 4JZ	["B60 4JZ","B60 4JZ"]	6	["441527306247"]
+2279	directory:lca	Qube Environmental Limited	qube-uk.co.uk	ST15 0RZ	["ST15 0RZ","B37 7ES","ST15 0RZ"]	4	["441212705653","441782791483","44808108
+2278	directory:lca	Pure Air & Water Compliance Servic	pureaw.co.uk	L34 5RR	["L34 1BD","L34 5RR"]	3	["441514306191","441518372020"]
+2277	directory:lca	PTSG Water Treatment Ltd (formerly	ptsg.co.uk	WA8 0SL	["WF10 5HW","WA8 0SL"]	4	["441977668771"]
+2270	directory:lca	MW Legionella Compliance Ltd	mwlcompliance.co.uk	NE33 2AN	["NE33 2AN"]	1	["441914862373"]
+2194	directory:lca	Maxigiene Environmental Services L	maxigiene.co.uk	FY5 1HL	["FY5 2DB","FY5 1HL"]	5	["441253825987"]
+2190	directory:lca	Ligtas Consultancy and Training Li	ligtas.co.uk	CF15 7QX	["CF15 7TW","CF15 7QX"]	4	["442922800000"]
+2093	companies_house	GRAY PROPERTY MANAGEMENT LIMITED	gray-property-management.co.uk	PO8 0BZ	["PO8 0BZ"]	3	["442392597567"]
+2086	companies_house	WYNWOOD ESTATES LTD	wynwoodestates.com	B74 3UD	["B74 3UD"]	3	[]
+1976	companies_house	MAGENTA INVENTORY AND PROPERTY SER	magentainventory.com	B75 5BY	["B75 5BY"]	2	["447504694778"]
+1975	companies_house	F1RST MOVE LIMITED	f1rstmove.co.uk	SN15 4RE	["SN15 1ES","SN12 6LS","L5 0FT","SN15 4RE"]	5	["44000000000","44000000016","4400000097
+1959	directory:lca	Guardian Hygiene Services Limited	guardian-group.co.uk	LN5 9FP	["LN5 9FP","LN5 9FP"]	4	["441522688180"]
+1879	directory:lca	Environmental Essentials Limited	environmentalessentials.co.uk	ST5 6SS	["ST5 6SS","ST5 6SS"]	5	["443454569953"]
+1877	directory:lca	Empathy Environmental Consultants 	empathyec.co.uk	OX13 5BX	["OX13 5BX"]	3	["447917729391"]
+1874	directory:lca	Diamond H2O Compliance Ltd	diamondh2o.co.uk	OX4 1GQ	["OX4 1GQ"]	1	[]
+1824	directory:lca	BrodexTrident Compliance Services 	brodextrident.com	L37 8EG	["L37 8EG","B77 4GR","B79 7RB","L37 8EG"]	3	["441392241331","441704834477","44844335
+1823	directory:lca	Brighter Compliance Limited	brightercompliance.co.uk	NE32 3HH	["NE32 3HH","EH2 3JP","NE32 3HH"]	3	[]
+1820	directory:lca	Bespoke Compliance Solutions Ltd	bespokecompliancesolutions.co.uk	OX26 4LD	["OX26 4LD","OX26 4LD"]	4	["441296914916","443330902090"]
+1473	directory:tpi	Potts Gray Management Company Ltd	pottsgray.co.uk	NE33 1RF	["NE33 1RF","NE33 1RF"]	2	["443300104188"]
+1472	directory:tpi	Park Lane Block Management Ltd	plbm.co.uk	SO15 1HN	["G2 7AT","SO15 1HN","SO15 1HN"]	3	["442380330706"]
+1471	directory:tpi	PMD Block Management Ltd	pmdblock.co.uk	NN16 8JS	["NN16 8JS","NN16 8JS"]	3	["441536513978","447957267482"]
+1468	directory:tpi	Orchard Block Management Services 	obmsltd.com	NN1 4LQ	["NN1 4LQ","NN1 4LQ"]	2	["441604620422"]
+1467	directory:tpi	Niam Property Ltd	niamproperty.com	DH1 4LT	["DH1 4LT"]	3	["443307890962"]
+1466	directory:tpi	Napier Management Services Limited	napiermanagement.co.uk	SP6 1BZ	["BH1 2EF","SP6 1BD","SO14 3JZ","SP6 1BZ"]	4	["441202314511","441425650656","44238033
+1461	directory:tpi	Longlease Property Management Ltd	loveittslonglease.co.uk	WR11 4SQ	["WR11 1GP","CV1 4JL","WR11 4SQ"]	3	["441386365191","441789330846","44178933
+1459	directory:tpi	Letters Block Management	lettersblockmanagement.co.uk	PE2 6FT	["PE2 6FT","PE2 6FT"]	3	["441733567001","441733898589"]
+1453	directory:tpi	KT Management Co (UK) Ltd	kt-management.co.uk	DY5 1TA	["DY5 1TA","DY5 1TA"]	5	["441384573637"]
+1447	directory:tpi	Home From Home Property Management	hfhblockmanagement.co.uk	IP3 0DN	["IP3 0DN","IP3 0DN"]	3	["441473858690"]
+1444	directory:tpi	Hegarty Property Management Limite	hegartypm.co.uk	NN3 6BJ	["NN3 6LG","NN3 6BJ"]	3	["441604210684","441604953890"]
+1441	directory:tpi	Ground Solutions UK Ltd	groundsolutionsuk.com	DE11 0WT	["DE11 0WT","DE11 0WT"]	4	["441283226293"]
+1399	directory:tpi	Fairways Sheffield Management Limi	fairways.uk.com	S4 7UQ	["S4 7UQ","S8 7UJ","S4 7UQ"]	3	["441142749999"]
+1397	directory:tpi	Denfords Property Management	dpmhampshire.co.uk	SO14 5QL	["SO14 5QL","G2 7AT","SO14 5QL"]	3	["442380386970"]
+1396	directory:tpi	DNA Property Management Services	dnaproperties.co.uk	BS1 5QT	["BS1 5QT","BS1 5QT"]	4	["441179200141"]
+1393	directory:tpi	Covenant Management Limited	covman.co.uk	OX28 6ER	["OX28 6ER","OX28 6ER"]	3	["441993899840","447425175591"]
+1391	directory:tpi	Cosgroves Block Management	cosgroves.co.uk	PO5 3LS	["PO5 3LS","PO5 3LS"]	4	["442392827827","442392827828"]
+1385	directory:tpi	Butlin Property Services	butlinps.co.uk	LE2 1XG	["LE2 1XG","LE2 1XG"]	6	["441162703705"]
+1384	directory:tpi	Burns Hamilton	burnshamilton.co.uk	BH8 8NF	["BH8 8NF","G2 7AT","BH8 8NF"]	3	["441202391663","441202553335"]
+1382	directory:tpi	Brooks Estates Ltd	brooksestates.co.uk	TR1 2SF	["TR1 2SF","TR1 2SF"]	3	["441872309369"]
+1381	directory:tpi	Blue Property Management UK Limite	bluepropertymanagementuk.com	NG1 5AF	["NG1 5AF","NG1 5AF"]	2	["443300538769","443300538770"]
+1379	directory:tpi	Belgarum Property Management Ltd	belgarum-property.co.uk	SO22 5QD	["SO22 5QD","SO22 5QD"]	4	["448002980069"]
+1377	directory:tpi	Bartley Management Limited	bartleymanagement.co.uk	SO23 7DR	["G2 7AT","SO23 7DR","SO23 7DR"]	3	["443450179969"]
+1376	directory:tpi	BNS Limited	bns.co.uk	BS16 6BQ	["BS16 6BQ"]	1	[]
+1375	directory:tpi	BLM Estate Management	bathleaseholdmanagement.co.uk	BA1 2LP	["BA1 2LP","SN13 9RS","BA1 2LP"]	4	["441225632222"]
+1370	directory:tpi	Alpha Housing Services Limited	alphahousingservices.co.uk	TA1 4AS	["TA1 4AS","TA1 4AS"]	7	["441823270661","447003913579"]
+1367	directory:tpi	APT Property Management Limited	aptpropertymanagement.co.uk	PE28 9JJ	["PE28 9JQ","PE28 9JJ"]	3	[]
+1366	directory:tpi	ACL Block Management	aclblockmanagement.co.uk	CB23 3UY	["CB23 3UY"]	4	["441223953355"]
+1230	companies_house	SNM PREMIER STAYS LTD	snmpremierstays.com	S5 6HZ	["S5 6HZ","S5 6HZ"]	1	["447592122369"]
+1229	companies_house	MACURI LTD	macuri.co.uk	DN7 6RS	["DN1 2HD","DN7 6RS"]	4	["441302350054","447702798198","44782170
+1195	forms_used	YourRepair (home plans - engineer 	yourrepair.co.uk	None	["ST7 1NE"]	5	["443302234422","44800111999"]
+1095	forms_used	Advance Block Management	advancebm.co.uk	None	["LS1 2ND","B1 2LP","M1 1FN","SK9 5AF"]	6	["443031231113","443300103751"]
+1083	forms_used	The Callout Network	calloutnetwork.co.uk	None	["WS7 3JQ"]	3	["448000025178"]
+1082	forms_used	TBRN (The Building Repair Network)	thebuildingrepairnetwork.com	None	["CH46 7TP"]	4	["441519092788"]
+1059	forms_used	Qi Claims Group	qiclaims.co.uk	None	["DY5 1XN"]	4	["443301239160"]
+750	forms_used	Easy Housing Association (EasyHA)	easyha.org	None	["B19 3JG"]	4	["441213288436","442082002441"]
+627	forms_used	Pyro Fire	pyrofire.co.uk	None	["DN4 5JP","SO50 4ET"]	4	["443301332150"]
+548	forms_used	Fire Engineering Consultancy	fireengineeringconsultancy.com	None	["M4 6WX","BT42 4QJ"]	3	["441613273047"]
+544	forms_used	FD Fire Door	fdfiredoor.co.uk	None	["CA2 5AH"]	3	["441228470470"]
+532	forms_used	Deacon (now Gallagher block-of-fla	deacon.co.uk	None	["BH8 8EJ","G2 7AT"]	5	["441202449611","443456076243","44800062
+511	forms_used	Centra Corp	centracorp.co.uk	None	["PO3 6FH","NG22 0PQ"]	4	["443335772996"]
+456	forms_used	Zenith Property Management	zenithmanagement.co.uk	None	["M4 6BB"]	4	["441612451166"]
+376	forms_used	Rental Asset Management	rentalassetmanagement.co.uk	None	["PO6 3TH"]	5	["447983472157"]
+341	forms_used	Nexus Property & Block Management	nexusppm.co.uk	None	["SO15 2EP","BH15 9EL"]	3	["441268975436","441722333306"]
+263	forms_used	Home Repair Network (HRNL)	hrnl.co.uk	None	["NG21 0HJ"]	4	["441623354207"]
+174	forms_used	Catalyst Services UK Ltd	catalystservicesuk.com	None	["OL3 5DE"]	6	["441612505115","443330048008"]
+124	forms_used	Alan Boswell Group (block of flats	alanboswell.com	None	["NR1 1RE"]	6	["441603216350","441603218000","44160321
+56	brave	Situ	staysitu.com	None	["EX2 7PH"]	5	["441392690079"]
+52	brave	Amber Stays	amberstays.com	None	["CW5 8BP"]	5	["442033270904"]
+39	brave	Choose My Agent	choosemyagent.co.uk	None	["SK13 6JN"]	2	["442036086556"]
+38	brave	Homemove	homemove.com	None	["NR3 1DD","DE24 8JZ"]	2	["443330502000","448001116768"]
+(95 row(s))
+
+$ sql: SELECT upper(j.value) pc, COUNT(*) n FROM firms f JOIN events e ON e.id=(SELECT MAX(id) FROM events WHERE firm_id=f.id AND type='rejected'), json_each(e.data,'$.postcodes') j WHERE f.status='rejected' AND f.reject_reason LIKE 'outside area%' AND f.checked_at >= datetime('now','-9 days') GROUP BY pc HAVING n >= 2 ORDER BY n DESC LIMIT 40
+pc	n
+G2 7AT	5
+WN2 3BU	3
+WS7 3JQ	2
+TR1 2SF	2
+TA1 4AS	2
+ST5 6SS	2
+ST15 0RZ	2
+SO23 7DR	2
+SO22 5QD	2
+SO15 1HN	2
+SO14 5QL	2
+S5 6HZ	2
+S4 7UQ	2
+PO5 3LS	2
+PE2 6FT	2
+OX7 3EW	2
+OX28 6ER	2
+OX26 4LD	2
+NN16 8JS	2
+NN1 4LQ	2
+NG1 5AF	2
+NE33 1RF	2
+NE32 3HH	2
+NE13 8BF	2
+LS7 2JF	2
+LN5 9FP	2
+LE2 1XG	2
+L37 8EG	2
+IP3 0DN	2
+DY5 1TA	2
+DL10 6RP	2
+DE11 0WT	2
+CF33 6AL	2
+BS1 5QT	2
+BH8 8NF	2
+BA1 2LP	2
+B60 4JZ	2
+(37 row(s))
+
+$ sql: SELECT f.id, f.source, substr(f.name,1,34) name, f.domain, json_array_length(json_extract(e.data,'$.pages')) np, substr(json_extract(e.data,'$.phones'),1,60) ph, substr(json_extract(e.data,'$.pages'),1,160) pages FROM firms f JOIN events e ON e.id=(SELECT MAX(id) FROM events WHERE firm_id=f.id AND type='rejected') WHERE f.status='rejected' AND f.reject_reason='area unknown' AND f.checked_at >= datetime('now','-9 days') ORDER BY f.id DESC LIMIT 100
+id	source	name	domain	np	ph	pages
+3443	brave	Wizard Fix	wizardfix.co.uk	5	["442082127795"]	["https://wizardfix.co.uk/","https://wizardfix.co.uk/contact","https://wizardfix.co.uk/about","https://wizardfix.co.uk/handyman-london","https://wizardfix.co.uk
+3435	brave	Fire Strategy Reports & Planning T	firestrategy.uk	3	[]	["https://firestrategy.uk/","https://firestrategy.uk/contact-us/","https://firestrategy.uk/about-us/"]
+3413	brave	Lursoft IT	ukcompanies.lursoft.lv	1	[]	["https://ukcompanies.lursoft.lv/"]
+3364	brave	AC1 Electrical	ac1electricalservices.com	3	["443334330356"]	["https://www.ac1electricalservices.com/","https://www.ac1electricalservices.com/contact","https://www.ac1electricalservices.com/sectors/residential-domestic"]
+3362	brave	Next Day Testing Appointments	eicrcertificatebeaconsfield.co.uk	1	[]	["http://eicrcertificatebeaconsfield.co.uk/"]
+3361	brave	SwiftEICRs	swifteicrs.co.uk	3	["441184693429","441184693502"]	["https://www.swifteicrs.co.uk/","https://www.swifteicrs.co.uk/contact-us","https://www.swifteicrs.co.uk/book-eicr"]
+3353	brave	EICR Certificate Beaconsfield	mplelectricalandson.co.uk	3	[]	["https://mplelectricalandson.co.uk/","https://mplelectricalandson.co.uk/contact-us","https://mplelectricalandson.co.uk/about-us"]
+3333	brave	Surveys, Removal & Compliance RH2 	asbestos-specialists.org.uk	2	[]	["https://asbestos-specialists.org.uk/","https://asbestos-specialists.org.uk/contact-us/"]
+3320	brave	Loss Adjuster Jobs in Southwark (N	breakroom.cc	1	[]	["https://www.ziprecruiter.com/"]
+3319	brave	INDEPENDENT LOSS ADJUSTERS LIMITED	register.fca.org.uk	1	[]	["https://register.fca.org.uk/s/"]
+3313	brave	Inter-Property Estate Agency in No	inter-property.co.uk	1	[]	["https://www.inter-property.co.uk/"]
+3285	brave	Legionella Risk Assessment in Slou	lraregister.co.uk	8	["441253318463","44509202423","447813035717"]	["https://www.lraregister.co.uk/","https://www.lraregister.co.uk/more-information/contact-us","https://www.lraregister.co.uk/more-information/landlord-informati
+3284	brave	Legionella Risk Assessments	legionella-risk-assessments.uk	3	[]	["https://legionella-risk-assessments.uk/","https://legionella-risk-assessments.uk/contact","https://legionella-risk-assessments.uk/about"]
+3281	brave	Reliable Legionella Risk Testing S	legionellariskassessmentpro.co.uk	3	[]	["https://legionellariskassessmentpro.co.uk/","https://legionellariskassessmentpro.co.uk/contact-us/","https://legionellariskassessmentpro.co.uk/about-us/"]
+3280	brave	Legionella Risk Assessors and Risk	legionellariskassessors.co.uk	2	[]	["https://legionellariskassessors.co.uk/","https://legionellariskassessors.co.uk/contact-us/"]
+3279	brave	Legionella Water Testing Services 	legionellawatertesting.uk	2	[]	["https://legionellawatertesting.uk/","https://legionellawatertesting.uk/contact-us/"]
+3276	brave	Legionella Risk Assessments in Slo	legionella-risk-assessments.org.uk	2	[]	["https://legionella-risk-assessments.org.uk/","https://legionella-risk-assessments.org.uk/contact-us/"]
+3273	brave	Property Compliance SL1 1	legionellariskassessmentsservices.co.uk	3	[]	["https://legionellariskassessmentsservices.co.uk/","https://legionellariskassessmentsservices.co.uk/contact-us/","https://legionellariskassessmentsservices.co.
+3272	brave	Expert Risk Assessment Services SL	legionellariskassessmentsuk.co.uk	3	[]	["https://legionellariskassessmentsuk.co.uk/","https://legionellariskassessmentsuk.co.uk/contact-us/","https://legionellariskassessmentsuk.co.uk/about-us/"]
+3271	brave	LegionellaCheck	legionellacheck.org.uk	6	[]	["https://legionellacheck.org.uk/","https://legionellacheck.org.uk/contact","https://legionellacheck.org.uk/legionella-risk-assessment-for-landlords","https://l
+3270	brave	Legionella Risk Assessments in Slo	legionellariskassessments.org.uk	2	[]	["https://legionellariskassessments.org.uk/","https://legionellariskassessments.org.uk/contact-us/"]
+3219	brave	Brookwood Lettings	brookwoodlettings.co.uk	4	["441932355660"]	["https://brookwoodlettings.co.uk/","https://brookwoodlettings.co.uk/contact-us/","https://brookwoodlettings.co.uk/book-a-valuation/","https://brookwoodlettings
+3201	brave	Reliable Block Management Insuranc	blockmanagementinsurance.uk	2	[]	["https://blockmanagementinsurance.uk/","https://blockmanagementinsurance.uk/contact-us/"]
+3183	brave	Fire Risk Assessment in Leatherhea	uk-fire-risk-assessment.co.uk	1	[]	["https://uk-fire-risk-assessment.co.uk/"]
+3182	brave	Leatherhead Businesses: Elevate Fi	masterfiresafety.co.uk	7	["443332301305"]	["https://masterfiresafety.co.uk/","https://masterfiresafety.co.uk/contact/","https://masterfiresafety.co.uk/landlords-and-hmo/","https://masterfiresafety.co.uk
+3166	brave	Fire Door Inspection Regulations &	oltecgroup.co.uk	2	[]	["https://www.oltecgroup.co.uk/","https://www.oltecgroup.co.uk/contact-us"]
+3164	brave	Fire Door Inspections	fire-door-inspections.org.uk	2	[]	["https://fire-door-inspections.org.uk/","https://fire-door-inspections.org.uk/contact-us/"]
+3163	brave	Certified Door Inspection Services	firedoorinspections.org.uk	2	[]	["https://firedoorinspections.org.uk/","https://firedoorinspections.org.uk/contact-us/"]
+3160	brave	Inspection and Safety Checks WD17 	fire-door-inspection.org.uk	2	[]	["https://fire-door-inspection.org.uk/","https://fire-door-inspection.org.uk/contact-us/"]
+3144	brave	isurv	isurv.com	4	[]	["https://www.isurv.com/","https://www.isurv.com/contact","https://www.isurv.com/about","https://www.isurv.com/info/2/building_surveying"]
+2851	member_list:arco	Riverstone Living	riverstoneliving.com	4	["442080176159"]	["https://www.riverstoneliving.com/","https://www.riverstoneliving.com/enquire-online","https://www.riverstoneliving.com/about-us","https://www.riverstoneliving
+1175	forms_used	Shepherds Bush Housing Group	sbhg.co.uk	3	[]	["https://sbhg.co.uk/","https://sbhg.co.uk/contact-us","https://sbhg.co.uk/about-us"]
+1171	forms_used	Riverside Property Services	riversidepropertyservices.com	1	[]	["https://riversidepropertyservices.com/"]
+1167	forms_used	Radiant Properties Management	radiantpropertiesmanagement.co.uk	1	["442036202464","442039748977"]	["https://radiantpropertiesmanagement.co.uk/"]
+1154	forms_used	LJF Lettings	ljflettings.uk	5	["442082917735"]	["https://www.ljflettings.uk/","https://www.ljflettings.uk/contact","https://www.ljflettings.uk/about-us","https://www.ljflettings.uk/contact","https://www.ljfl
+1143	forms_used	Insurance Claim Solutions (ICS)	insuranceclaimsolutions.co.uk	4	["441273573888"]	["https://www.insuranceclaimsolutions.co.uk/","https://www.insuranceclaimsolutions.co.uk/about/","https://www.insuranceclaimsolutions.co.uk/loss-assessor-servic
+1101	forms_used	Blackheath Properties Management	bpmltd.org.uk	2	["442088598900"]	["https://www.bpmltd.org.uk/","https://www.bpmltd.org.uk/contact-us/"]
+1048	forms_used	Pinnocks Charity (St Thomas's Alms	pinnocks.org	3	[]	["https://pinnocks.org/","https://pinnocks.org/contact-us","https://pinnocks.org/about-us"]
+1023	forms_used	London Fire & Flood Restoration	firefloodlondon.co.uk	3	["442083408338","4420883408338","447976435777"]	["https://firefloodlondon.co.uk/","https://firefloodlondon.co.uk/contact/","https://firefloodlondon.co.uk/about-us/"]
+949	forms_used	Aspect Property Management	aspectpropertymanagement.co.uk	3	["442078281664"]	["https://www.aspectpropertymanagement.co.uk/","https://www.aspectpropertymanagement.co.uk/contact/","https://www.aspectpropertymanagement.co.uk/about/"]
+917	forms_used	TomkinsDavis	tomkinsdavis.co.uk	2	[]	["https://www.tomkinsdavis.co.uk/","https://www.tomkinsdavis.co.uk/about/"]
+915	forms_used	Thrale Almshouses and Relief in Ne	thralealmshouses.org.uk	3	[]	["https://www.thralealmshouses.org.uk/","https://www.thralealmshouses.org.uk/contact-8","https://www.thralealmshouses.org.uk/about-1"]
+892	forms_used	Seventy7 Block Management	seventy7blockmanagement.co.uk	3	["441273007657"]	["https://www.seventy7blockmanagement.co.uk/","https://www.seventy7blockmanagement.co.uk/contact","https://www.seventy7blockmanagement.co.uk/about"]
+881	forms_used	Reids Property	reidsproperty.co.uk	3	["441689778899"]	["https://www.reidsproperty.co.uk/","https://www.reidsproperty.co.uk/contact-estate-agent/","https://www.reidsproperty.co.uk/contact-estate-agent/"]
+848	forms_used	MX Lettings	mxlettings.com	2	["442072055995"]	["https://mxlettings.com/","https://mxlettings.com/about-us/"]
+771	forms_used	Great Portland Property Group	gppmgroup.co.uk	5	["442033767500"]	["https://gppmgroup.co.uk/","https://gppmgroup.co.uk/contact-us/","https://gppmgroup.co.uk/about-us/","https://gppmgroup.co.uk/leaseholder-hub/","https://gppmgr
+767	forms_used	Goodwood Fire Safety	goodwoodfiresafety.co.uk	5	["447738075531"]	["https://www.goodwoodfiresafety.co.uk/","https://www.goodwoodfiresafety.co.uk/contact/","https://www.goodwoodfiresafety.co.uk/about/","https://www.goodwoodfire
+738	forms_used	Deacon Asset Management	deaconassetmanagement.co.uk	4	["441273421286","441403218975"]	["https://deaconassetmanagement.co.uk/","https://deaconassetmanagement.co.uk/contact/","https://deaconassetmanagement.co.uk/about-us/","https://deaconassetmanag
+716	forms_used	Capital Fire and Flood Restoration	capitalfireandflood.co.uk	1	[]	["https://www.capitalfireandflood.co.uk/"]
+660	forms_used	Templar Brooks	templarbrooks.co.uk	1	[]	["https://www.templarbrooks.co.uk/"]
+645	forms_used	Scott Chartered Surveyors	scottcharteredsurveyors.co.uk	5	["442071755991","447745523529"]	["https://scottcharteredsurveyors.co.uk/","https://scottcharteredsurveyors.co.uk/contact","https://scottcharteredsurveyors.co.uk/party-wall-services","https://s
+599	forms_used	Lion Risk Management Solutions	lionrms.uk	4	["447766317818"]	["https://www.lionrms.uk/","https://www.lionrms.uk/contact","https://www.lionrms.uk/services/fire-safety-consultancy","https://www.lionrms.uk/about"]
+594	forms_used	Kullans International	kullans.co.uk	2	[]	["https://kullans.co.uk/","https://kullans.co.uk/contact.php"]
+587	forms_used	John Samuel Estates (JTST Property	johnsamuelestates.co.uk	3	[]	["https://www.johnsamuelestates.co.uk/","https://www.johnsamuelestates.co.uk/contact","https://www.johnsamuelestates.co.uk/about-us"]
+562	forms_used	G.E.J. O'Leary Fire Safety	fireriskassessor.co.uk	3	["441424736345"]	["https://www.fireriskassessor.co.uk/","https://www.fireriskassessor.co.uk/services/","https://www.fireriskassessor.co.uk/service/risk-assessments/"]
+539	forms_used	Elite Landlords Insurance	elitelandlords.co.uk	1	["443450400273"]	["https://www.elitelandlords.co.uk/"]
+535	forms_used	DWF (Claims Management & Adjusting	dwfgroup.com	4	["443333202220","443333204440","447736121046","447971783533"	["https://dwfgroup.com/","https://dwfgroup.com/en/contact-us","https://dwfgroup.com/en/about-us","https://dwfgroup.com/en/about-us/diversity-and-inclusion"]
+517	forms_used	Circle Property Assessments	circlepropertyassessments.co.uk	3	["441344985266","447719117476"]	["https://circlepropertyassessments.co.uk/","https://circlepropertyassessments.co.uk/contact-us/","http://circlepropertyassessments.co.uk/about-us/"]
+495	forms_used	Block Management 24	blockmanagement24.co.uk	2	["441992661320"]	["https://blockmanagement24.co.uk/","https://blockmanagement24.co.uk/about-us"]
+483	forms_used	AYAssessments	ayassessments.co.uk	3	["447506797111"]	["https://ayassessments.co.uk/","https://ayassessments.co.uk/contact/","https://ayassessments.co.uk/about/"]
+461	forms_used	Action Dry Emergency Services	actiondry.co.uk	3	["443300500330"]	["https://www.actiondry.co.uk/","https://www.actiondry.co.uk/action-dry-contact/","https://www.actiondry.co.uk/about-us/"]
+386	forms_used	Rolstons	rolstons.co.uk	2	[]	["https://www.rolstons.co.uk/","https://www.rolstons.co.uk/contact-us/"]
+377	forms_used	Residential Services	residential-services.co.uk	1	["442089774932"]	["https://residential-services.co.uk/"]
+345	forms_used	Oakmont Property Consultants	oakmontpropertyconsultants.co.uk	3	["441268201107","441708223344"]	["https://www.oakmontpropertyconsultants.co.uk/","https://www.oakmontpropertyconsultants.co.uk/contact","https://www.oakmontpropertyconsultants.co.uk/landlords"
+318	forms_used	Manage My Block	managemyblock.co.uk	4	["442031953250"]	["https://www.managemyblock.co.uk/","https://www.managemyblock.co.uk/blank-3","https://www.managemyblock.co.uk/blank-1","https://www.managemyblock.co.uk/service
+237	forms_used	Gallagher Bassett UK (managed repa	gallagherbassett.com	3	[]	["https://www.gallagherbassett.com/","https://www.gallagherbassett.com/contact-us","https://www.gallagherbassett.com/about-us"]
+236	forms_used	Fynders	fynders.co.uk	1	["442036371380"]	["https://fynders.co.uk/"]
+181	forms_used	Cherry Orchard Properties	cherryorchard.properties	3	["442089420035"]	["https://cherryorchard.properties/","https://cherryorchard.properties/contact","https://cherryorchard.properties/about"]
+142	forms_used	Aspirational Support	aspirationalsupport.co.uk	1	["441322837660","442071838275"]	["https://www.aspirationalsupport.co.uk/"]
+45	brave	EC Residential	ecresidential.co.uk	3	["442039411911"]	["https://ecresidential.co.uk/","https://ecresidential.co.uk/about-us/","https://ecresidential.co.uk/landlord/"]
+5	brave	SR Plumbing	sr-plumbing.co.uk	2	["441615241845"]	["https://sr-plumbing.co.uk/","https://sr-plumbing.co.uk/about"]
+(71 row(s))
+
+$ leadbot tools.reject_sample --reason area --n 80 --hours 216
+71 firms rejected 'area' in the last 216 h; showing the latest 71. Companies House: off (--ch to look up)
+     71  area unknown
+
+#1 Riverside Property Services  riversidepropertyservices.com  source=forms_used  checked 2026-12-16 01:33:17
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#2 Shepherds Bush Housing Group  sbhg.co.uk  source=forms_used  checked 2026-12-16 01:33:11
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#3 John Samuel Estates (JTST Property Consultants)  johnsamuelestates.co.uk  source=forms_used  checked 2026-12-16 01:33:08
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#4 Circle Property Assessments  circlepropertyassessments.co.uk  source=forms_used  checked 2026-12-16 01:19:15
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#5 Block Management 24  blockmanagement24.co.uk  source=forms_used  checked 2026-12-16 01:19:14
+   reason: area unknown
+   pages read: home, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#6 AYAssessments  ayassessments.co.uk  source=forms_used  checked 2026-12-16 01:18:54
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#7 Action Dry Emergency Services  actiondry.co.uk  source=forms_used  checked 2026-12-16 01:18:47
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#8 Residential Services  residential-services.co.uk  source=forms_used  checked 2026-12-16 01:18:47
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#9 Oakmont Property Consultants  oakmontpropertyconsultants.co.uk  source=forms_used  checked 2026-12-16 01:18:37
+   reason: area unknown
+   pages read: home, contact, contact2
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#10 Manage My Block  managemyblock.co.uk  source=forms_used  checked 2026-12-16 01:18:35
+   reason: area unknown
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#11 Fynders  fynders.co.uk  source=forms_used  checked 2026-12-16 01:18:02
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#12 Cherry Orchard Properties  cherryorchard.properties  source=forms_used  checked 2026-12-16 01:17:53
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#13 Fire Strategy Reports & Planning TW9 1  firestrategy.uk  source=brave  checked 2026-12-16 00:31:37
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#14 Wizard Fix  wizardfix.co.uk  source=brave  checked 2026-12-16 00:30:03
+   reason: area unknown
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#15 Lursoft IT  ukcompanies.lursoft.lv  source=brave  checked 2026-12-16 00:29:28
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#16 INDEPENDENT LOSS ADJUSTERS LIMITED  register.fca.org.uk  source=brave  checked 2026-12-16 00:23:58
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#17 AC1 Electrical  ac1electricalservices.com  source=brave  checked 2026-12-16 00:23:56
+   reason: area unknown
+   pages read: home, contact  | with the fixes: home, contact, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#18 Loss Adjuster Jobs in Southwark (Now Hiring) May 2026  breakroom.cc  source=brave  checked 2026-12-16 00:23:51
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#19 Next Day Testing Appointments  eicrcertificatebeaconsfield.co.uk  source=brave  checked 2026-12-16 00:23:36
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#20 SwiftEICRs  swifteicrs.co.uk  source=brave  checked 2026-12-16 00:23:32
+   reason: area unknown
+   pages read: home, contact  | with the fixes: home, contact, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#21 EICR Certificate Beaconsfield  mplelectricalandson.co.uk  source=brave  checked 2026-12-16 00:22:49
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#22 Surveys, Removal & Compliance RH2 9  asbestos-specialists.org.uk  source=brave  checked 2026-12-16 00:22:34
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#23 Legionella Risk Assessment in Slough, £12.95 DIY Legionella Risk Asse…  lraregister.co.uk  source=brave  checked 2026-12-16 00:21:40
+   reason: area unknown
+   pages read: home, contact, contact2, contact2, contact_link, contact_link  | with the fixes: home, contact, contact2, contact2, contact_link, contact_link, services, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#24 Legionella Risk Assessments  legionella-risk-assessments.uk  source=brave  checked 2026-12-16 00:21:15
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#25 Reliable Legionella Risk Testing SL1 1  legionellariskassessmentpro.co.uk  source=brave  checked 2026-12-16 00:21:09
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#26 Legionella Risk Assessors and Risk Assessment Services in Slough SL1 1  legionellariskassessors.co.uk  source=brave  checked 2026-12-16 00:21:07
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#27 Legionella Water Testing Services in Slough SL1 1 for Accurate Results  legionellawatertesting.uk  source=brave  checked 2026-12-16 00:21:03
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#28 DWF (Claims Management & Adjusting UK)  dwfgroup.com  source=forms_used  checked 2026-12-16 00:20:59
+   reason: area unknown
+   pages read: home, contact, about, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#29 Rolstons  rolstons.co.uk  source=forms_used  checked 2026-12-16 00:20:51
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#30 Gallagher Bassett UK (managed repair)  gallagherbassett.com  source=forms_used  checked 2026-12-16 00:20:43
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#31 Aspirational Support  aspirationalsupport.co.uk  source=forms_used  checked 2026-12-16 00:20:42
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#32 Legionella Risk Assessments in Slough SL1 1 for Safety and Risk Compl…  legionella-risk-assessments.org.uk  source=brave  checked 2026-12-16 00:20:10
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#33 LegionellaCheck  legionellacheck.org.uk  source=brave  checked 2026-12-16 00:20:10
+   reason: area unknown
+   pages read: home, contact, contact2, about, about  | with the fixes: home, contact, contact2, about, about, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#34 Property Compliance SL1 1  legionellariskassessmentsservices.co.uk  source=brave  checked 2026-12-16 00:20:04
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#35 Expert Risk Assessment Services SL1 1  legionellariskassessmentsuk.co.uk  source=brave  checked 2026-12-16 00:20:04
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#36 Legionella Risk Assessments in Slough SL1 1 for Water Safety Complian…  legionellariskassessments.org.uk  source=brave  checked 2026-12-16 00:19:57
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#37 Leatherhead Businesses: Elevate Fire Safety with Master Fire Safety  masterfiresafety.co.uk  source=brave  checked 2026-12-16 00:15:47
+   reason: area unknown
+   pages read: home, contact, contact2, contact2, about  | with the fixes: home, contact, contact2, contact2, about, services, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#38 Fire Risk Assessment in Leatherhead  uk-fire-risk-assessment.co.uk  source=brave  checked 2026-12-16 00:15:42
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#39 Fire Door Inspection Regulations & Surveys  oltecgroup.co.uk  source=brave  checked 2026-12-16 00:15:11
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#40 Fire Door Inspections  fire-door-inspections.org.uk  source=brave  checked 2026-12-16 00:14:52
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#41 Certified Door Inspection Services WD17 2  firedoorinspections.org.uk  source=brave  checked 2026-12-16 00:14:49
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#42 Inspection and Safety Checks WD17 2  fire-door-inspection.org.uk  source=brave  checked 2026-12-16 00:14:41
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#43 Inter-Property Estate Agency in North London Wood Green  inter-property.co.uk  source=brave  checked 2026-12-16 00:12:42
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#44 Brookwood Lettings  brookwoodlettings.co.uk  source=brave  checked 2026-12-16 00:08:01
+   reason: area unknown
+   pages read: home, contact, contact2, contact2
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#45 Reliable Block Management Insurance in South Wimbledon for Residentia…  blockmanagementinsurance.uk  source=brave  checked 2026-12-16 00:06:28
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#46 isurv  isurv.com  source=brave  checked 2026-12-16 00:05:03
+   reason: area unknown
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#47 EC Residential  ecresidential.co.uk  source=brave  checked 2026-12-15 23:49:55
+   reason: area unknown
+   pages read: home, about  | with the fixes: home, about, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#48 SR Plumbing  sr-plumbing.co.uk  source=brave  checked 2026-12-15 23:49:44
+   reason: area unknown
+   pages read: home, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#49 Radiant Properties Management  radiantpropertiesmanagement.co.uk  source=forms_used  checked 2026-12-15 23:24:31
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#50 Insurance Claim Solutions (ICS)  insuranceclaimsolutions.co.uk  source=forms_used  checked 2026-12-15 23:24:27
+   reason: area unknown
+   pages read: home, about  | with the fixes: home, about, services, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#51 LJF Lettings  ljflettings.uk  source=forms_used  checked 2026-12-15 23:24:22
+   reason: area unknown
+   pages read: home, contact, about, contact_link  | with the fixes: home, contact, about, contact_link, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#52 Blackheath Properties Management  bpmltd.org.uk  source=forms_used  checked 2026-12-15 23:24:10
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#53 Pinnocks Charity (St Thomas's Almshouses)  pinnocks.org  source=forms_used  checked 2026-12-15 23:24:05
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#54 London Fire & Flood Restoration  firefloodlondon.co.uk  source=forms_used  checked 2026-12-15 23:24:05
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#55 Aspect Property Management  aspectpropertymanagement.co.uk  source=forms_used  checked 2026-12-15 23:24:03
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#56 TomkinsDavis  tomkinsdavis.co.uk  source=forms_used  checked 2026-12-15 23:24:01
+   reason: area unknown
+   pages read: home, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#57 Thrale Almshouses and Relief in Need Charity  thralealmshouses.org.uk  source=forms_used  checked 2026-12-15 23:23:24
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#58 Seventy7 Block Management  seventy7blockmanagement.co.uk  source=forms_used  checked 2026-12-15 23:23:20
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#59 Reids Property  reidsproperty.co.uk  source=forms_used  checked 2026-12-15 23:23:20
+   reason: area unknown
+   pages read: home, contact, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#60 MX Lettings  mxlettings.com  source=forms_used  checked 2026-12-15 23:23:12
+   reason: area unknown
+   pages read: home, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#61 Great Portland Property Group  gppmgroup.co.uk  source=forms_used  checked 2026-12-15 23:23:05
+   reason: area unknown
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#62 Capital Fire and Flood Restoration Ltd  capitalfireandflood.co.uk  source=forms_used  checked 2026-12-15 23:23:00
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#63 Goodwood Fire Safety  goodwoodfiresafety.co.uk  source=forms_used  checked 2026-12-15 23:22:59
+   reason: area unknown
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#64 Templar Brooks  templarbrooks.co.uk  source=forms_used  checked 2026-12-15 23:22:59
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#65 Deacon Asset Management  deaconassetmanagement.co.uk  source=forms_used  checked 2026-12-15 23:22:55
+   reason: area unknown
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#66 Scott Chartered Surveyors  scottcharteredsurveyors.co.uk  source=forms_used  checked 2026-12-15 23:22:49
+   reason: area unknown
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#67 G.E.J. O'Leary Fire Safety  fireriskassessor.co.uk  source=forms_used  checked 2026-12-15 23:22:41
+   reason: area unknown
+   pages read: home  | with the fixes: home, services, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#68 Elite Landlords Insurance  elitelandlords.co.uk  source=forms_used  checked 2026-12-15 23:22:36
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#69 Lion Risk Management Solutions  lionrms.uk  source=forms_used  checked 2026-12-15 23:22:34
+   reason: area unknown
+   pages read: home, contact, contact2, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#70 Kullans International  kullans.co.uk  source=forms_used  checked 2026-12-15 23:22:34
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#71 Riverstone Living  riverstoneliving.com  source=member_list:arco  checked 2026-12-15 20:52:02
+   reason: area unknown
+   pages read: home, contact, about, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+With the fixes, these firms would stop at: area 53, segment 18
