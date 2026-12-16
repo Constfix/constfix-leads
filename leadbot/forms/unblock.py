@@ -512,10 +512,8 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
         try:
             if b.get("tag") == "select":
                 v, how = A.choose(b.get("options") or [], key, age=st.get("form_age"))
-                if v is None:
+                if v is None or not set_select(loc, v):    # BUG2: a choice their page snaps back
                     continue
-                loc.select_option(value=v, force=True)
-                loc.evaluate("e => e.dispatchEvent(new Event('change', {bubbles: true}))")
             else:
                 tk = A.text_kind(key) or "other"
                 v = A.text_value(tk, {"type": b.get("type") or "text", "maxlen": b.get("maxlen"), "label": b["label"]},
@@ -692,6 +690,36 @@ PLACEHOLDER_SELECTS_JS = r"""
 """
 
 
+def set_select(loc, value: str, hidden: bool = False) -> bool:
+    """Choose an option in a <select>: the normal way first; when their page snaps it back (a script that only takes a
+    real key or mouse choice - live 15 Dec fernbuildingsurveyors, Wix 'Survey Type': 'Please select an item in the
+    list.' with our choice made twice) the same option with the arrow keys, as a person does. -> chosen?"""
+    loc.select_option(value=value, force=hidden, timeout=8000)
+    try:
+        loc.evaluate("e => { for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true})); }")
+    except Exception:
+        pass
+    if hidden:
+        return True
+    try:
+        loc.page.wait_for_timeout(150)
+        if loc.input_value() == value:
+            return True
+        target = loc.evaluate("(e, v) => Array.from(e.options).findIndex(o => o.value === v)", value)
+        if target is None or target < 0:
+            return False
+        loc.focus()
+        for _ in range(40):
+            cur = loc.evaluate("e => e.selectedIndex")
+            if cur == target:
+                break
+            loc.press("ArrowDown" if cur < target else "ArrowUp")
+        loc.page.wait_for_timeout(150)
+        return loc.input_value() == value
+    except Exception:
+        return False
+
+
 def answer_placeholders(page, form: dict, st: dict) -> list[str]:
     """Ray (15 Dec 01:42, 'select random'): before Send, no select is left on its placeholder ('I'm interested in…',
     'Please select', '-- Select --', empty value) and no choice question unanswered - required or not. The true answer
@@ -717,10 +745,8 @@ def answer_placeholders(page, form: dict, st: dict) -> list[str]:
         if pick is None:
             continue
         try:
-            page.frames[form["frame"]].locator(f'[data-lb="{sel["i"]}"]').select_option(
-                value=pick, force=bool(sel.get("hidden")), timeout=5000)
-            page.frames[form["frame"]].locator(f'[data-lb="{sel["i"]}"]').evaluate(
-                "e => { for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true})); }")
+            if not set_select(page.frames[form["frame"]].locator(f'[data-lb="{sel["i"]}"]'), pick, bool(sel.get("hidden"))):
+                continue
             out.append((sel["label"] or sel["name"])[:40])
             st.setdefault("auto", []).append({"label": (sel["label"] or sel["name"])[:40], "as": "closest option"})
         except Exception:
@@ -797,6 +823,9 @@ def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple
         if ready():
             return True, "", fixes
     filled = fill_empty(page, form, st) + answer_groups(page, form, st)
+    # BUG2 (live 15 Dec wfs.uk.com): a required list that showed up only after an earlier answer, its real <select>
+    # hidden behind a styled one - answered like any choice left on its placeholder
+    filled += [x for x in answer_placeholders(page, form, st) if x not in filled]
     if filled:
         fixes.append("answered: " + ", ".join(filled[:4]))
         page.wait_for_timeout(300)

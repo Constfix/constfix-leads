@@ -318,3 +318,18 @@ def test_cf7_refusal_names_the_box_and_their_words(live, cf7site, browser):
     assert _run(live, browser)["failed"] == 1
     why = _msg(live, fid)["blocked_reason"]
     assert "Contact Form 7" in why and "Please enter a postcode in our area." in why and "Postcode" in why
+
+
+# ---------------------------------------------------------------- required questions still unanswered (task 4)
+@pytest.mark.parametrize("w,field,want", [("sector", "sector", None), ("wix", "survey", None), ("tiles", None, None)])
+def test_a_required_question_that_shows_late_snaps_back_or_is_tiles_gets_answered(live, site, browser, w, field, want):
+    """wfs.uk.com 'Which sector are you in?' (shown after the first answer, behind a styled list), fernbuildingsurveyors
+    (Wix 'Survey Type' snapping back), noorfire (tiles + "Choose what you need, or 'Advice required'.")."""
+    fid = add_firm(live, site, f"late_choices.html?w={w}", key=f"late{w}")
+    c = _run(live, browser)
+    assert c["sent"] == 1, (c, _msg(live, fid)["blocked_reason"])
+    p = _posts("/submit")[-1]
+    if field:
+        assert p.get(field), p
+    else:
+        assert any(k.startswith("svc") for k in p), p

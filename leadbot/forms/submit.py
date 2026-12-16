@@ -705,7 +705,7 @@ def _fill(page, plan: list[dict], values: dict, tick: bool) -> None:
         elif st["act"] == "select":
             if loc.count() == 0:
                 continue
-            loc.select_option(value=st["value"], force=bool(st.get("hidden")), timeout=8000)
+            U.set_select(loc, st["value"], bool(st.get("hidden")))     # BUG2: a choice their page snaps back
         elif st["act"] in TICK_ACTS or (st["act"] == "tick" and tick):
             _check(loc)
             continue

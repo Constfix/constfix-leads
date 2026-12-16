@@ -52,7 +52,9 @@ CONSENT_SEL = ", ".join((
 # failure words, missed before -> reported as 'Send did nothing / form unchanged' (kept apart from the list above)
 ERROR = re.compile(ERROR.pattern + r"|something\s+went\s+wrong|please\s+fix\s+the\s+following|"
                    r"(?:did\s*n[o']t|did\s+not)\s+(?:send|go\s+through)|"
-                   r"(?:could\s*n[o']t|could\s+not|unable\s+to)\s+send\s+(?:your|the|this)\s+(?:message|enquiry|form|request)",
+                   r"(?:could\s*n[o']t|could\s+not|unable\s+to)\s+send\s+(?:your|the|this)\s+(?:message|enquiry|form|request)|"
+                   # noorfire tiles: "Choose what you need, or 'Advice required'."
+                   r"choose\s+(?:at\s+least\s+one|one\s+or\s+more|what\s+you\s+need)|select\s+at\s+least\s+one",
                    re.I)
 
 # ---------------------------------------------------------------- the network side
