@@ -1,0 +1,24 @@
+== diag 20261216-enh1-g at 2026-12-16T01:34:56Z (server time UTC) ==
+
+$ sql: SELECT COUNT(*) all_time, SUM(checked_at >= datetime('now','-9 days')) d9, SUM(checked_at >= datetime('now','-7 days')) d7 FROM firms WHERE status='rejected' AND reject_reason='not a firm type that hires contractors (mortgage broker / conveyancer)'
+all_time	d9	d7
+7	7	7
+(1 row(s))
+
+$ sql: SELECT f.id, f.source, substr(f.name,1,40) name, f.domain, json_extract(e.data,'$.segment_by') sb, f.checked_at, substr(json_extract(e.data,'$.pages'),1,280) pages FROM firms f JOIN events e ON e.id=(SELECT MAX(id) FROM events WHERE firm_id=f.id AND type='rejected') WHERE f.status='rejected' AND f.reject_reason='not a firm type that hires contractors (mortgage broker / conveyancer)' ORDER BY f.id DESC LIMIT 120
+id	source	name	domain	sb	checked_at	pages
+3242	brave	Fast Home Survey Quotes	reallymoving.com	rules	2026-12-16 00:18:07	["https://www.reallymoving.com/","https://www.reallymoving.com/contact-us","https://www.reallymoving.com/about-us","https://www.reallymoving.com/about-us/how-we-check-our-partners","https://www.reallymoving.com/press-releases","https://www.reallymoving.com/property-market-insight
+3150	brave	AWB Charlesworth Solicitors	awbclaw.co.uk	rules	2026-12-16 00:05:13	["https://www.awbclaw.co.uk/","https://www.awbclaw.co.uk/contact/","https://www.awbclaw.co.uk/our-people/","https://www.awbclaw.co.uk/personal/"]
+2220	companies_house	MATCHESPROPERTY LTD	matchesproperty.com	ai: none	2026-12-15 23:46:23	["https://matchesproperty.com/"]
+2024	ch_bulk	JAMIESON ALEXANDER LIMITED	jamiesonalexander.co.uk	None	2026-12-15 21:29:52	["https://www.jamiesonalexander.co.uk/","https://www.jamiesonalexander.co.uk/contact-us/","https://www.jamiesonalexander.co.uk/about-us_1/","https://www.jamiesonalexander.co.uk/our-services/"]
+1914	ch_bulk	DANIEL JAMES SURVEYING LTD	danieljamessurveying.co.uk	rules	2026-12-15 23:45:06	["https://danieljamessurveying.co.uk/","https://danieljamessurveying.co.uk/wirral-surveyor/","https://danieljamessurveying.co.uk/cheshire-surveyor/"]
+1552	ch_bulk	GOLDLAND SURVEYORS LTD	goldlandsurveyors.co.uk	None	2026-12-15 21:59:17	["https://goldlandsurveyors.co.uk/","https://goldlandsurveyors.co.uk/contact","https://goldlandsurveyors.co.uk/about","https://goldlandsurveyors.co.uk/services","https://goldlandsurveyors.co.uk/services?open=level2"]
+1402	companies_house	ASCOT SINCLAIR ASSOCIATES LTD	ascotsinclair.co.uk	None	2026-12-15 23:05:52	["https://www.ascotsinclair.co.uk/","https://www.ascotsinclair.co.uk/contact/","https://www.ascotsinclair.co.uk/contact/callback.php","https://www.ascotsinclair.co.uk/why_us/about_us.php","https://www.ascotsinclair.co.uk/contact/report_bad_link.php","https://www.ascotsinclair.co.
+(7 row(s))
+
+$ sql: SELECT f.id, substr(f.name,1,40) name, b.sic, b.category FROM firms f JOIN ch_bulk b ON b.company_no=f.company_no WHERE f.status='rejected' AND f.reject_reason='not a firm type that hires contractors (mortgage broker / conveyancer)' ORDER BY f.id DESC LIMIT 60
+id	name	sic	category
+2220	MATCHESPROPERTY LTD	68320	Private Limited Company
+1914	DANIEL JAMES SURVEYING LTD	74909	Private Limited Company
+1552	GOLDLAND SURVEYORS LTD	74909	Private Limited Company
+(3 row(s))
