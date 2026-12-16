@@ -114,7 +114,16 @@ MAILTO_NOTE = re.compile(r"mailto:|(?:opens?|launch(?:es)?|starts?)\s+(?:up\s+)?
                          r"app)\s+will\s+open|data\s+(?:is|are)\s+not\s+sent\s+to\s+(?:the|our)\s+(?:site|website|server)|"
                          r"почтов\w*\s+(?:программ|клиент)|не\s+(?:отправля|передаю)\w*\s+на\s+сервер|"
                          r"e-?mail-?programm|programme\s+de\s+messagerie|client\s+de\s+messagerie|programa\s+de\s+correo|"
-                         r"cliente\s+de\s+correo|programma\s+di\s+posta|programa\s+de\s+e-?mail", re.I)
+                         r"cliente\s+de\s+correo|programma\s+di\s+posta|programa\s+de\s+e-?mail|"
+                         # BUG2 (live 15-16 Dec): 'This opens a draft in your email app', 'open a prepared email in
+                         # your mail app', 'Your email app should open with the enquiry ready to send', 'Nothing entered
+                         # here is sent to or stored by this website', 'your details arrive as a WhatsApp message'
+                         r"(?:opens?|launch(?:es)?|starts?|creates?)\s+(?:up\s+)?(?:a|an|the)\s+(?:draft|prepared|pre-?filled|"
+                         r"ready(?:-made)?|new)(?:\s+(?:e-?mail|mail|message|enquiry))?\b[^.]{0,40}?\b(?:e-?mail|mail)\s+(?:program|"
+                         r"programme|client|app|application)|(?:e-?mail|mail)\s+(?:app|program|programme|client|application)\s+"
+                         r"(?:should|will)\s+(?:now\s+)?(?:have\s+)?(?:open|launch)|nothing\s+(?:entered|you\s+enter|typed)\s+"
+                         r"(?:here\s+)?is\s+sent\s+to|(?:as|via|by|through|in)\s+(?:a\s+)?(?:\w+\s+)?whatsapp\s+message|"
+                         r"opens?\s+(?:in\s+)?whatsapp\s+(?:with|on)", re.I)
 # a tenant's room / viewing / tenancy application form (INV1, live 15 Dec brenroseproperty 'Enquire about a room':
 # we gave a move-in date and 'Under 3 months') - used only when the site has no general form, and then its optional
 # tenancy questions stay EMPTY (we never invent a tenancy)
@@ -320,7 +329,10 @@ _LAST_WORDS, _LAST_NEED = {"last", "surname", "family", "name", "names"}, {"last
 # Spam traps: never filled, never counted as a required field we couldn't answer.
 HONEYPOT = re.compile(r"validation\s+purposes|leave\s+(?:this|it)\s+(?:field\s+)?(?:blank|empty)|"
                       r"\b(?:do\s+not|don'?t)\s+fill\b|if\s+you\s+are\s+(?:a\s+)?human|humans?\s+(?:should|must)\s+leave|"
-                      r"\bhoneypot\b|\bhp[_-]?field\b", re.I)
+                      r"\bhoneypot\b|\bhp[_-]?field\b|"
+                      # BUG2: form services' own trap names - FormSubmit '_honey', Formspree '_gotcha', Web3Forms
+                      # 'botcheck' (live 15 Dec seekerestates: '_honey' got 'a line about us' after an error)
+                      r"(?:^|[^a-z0-9])_(?:honey|gotcha)\b|\bbotcheck\b", re.I)
 
 
 def _name_part(f: dict) -> str | None:

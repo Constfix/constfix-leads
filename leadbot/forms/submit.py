@@ -583,6 +583,24 @@ SET_JS = ("(e, v) => { const p = e.tagName === 'TEXTAREA' ? HTMLTextAreaElement.
           " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); return e.value === v; }")
 
 
+def _one(loc):
+    """The box behind our marker - the one that is SHOWING when a copy of the form (a hidden mobile / desktop twin, a
+    modal copy their script made) carries the same marker (BUG2, Ray 16 Dec 05:02)."""
+    try:
+        n = loc.count()
+    except Exception:
+        return loc
+    if n <= 1:
+        return loc
+    for k in range(min(n, 6)):
+        try:
+            if loc.nth(k).is_visible():
+                return loc.nth(k)
+        except Exception:
+            continue
+    return loc.first
+
+
 def _gone(loc) -> bool:
     """The box we planned for isn't there or isn't showing any more (a script replaced it, a section closed): it is
     skipped, never typed into blind (live 15 Dec: 'Locator.fill: Timeout' on platform.life, aohomelettings). A
@@ -661,13 +679,24 @@ LEAVE_JS = ("e => { e.dispatchEvent(new Event('change', {bubbles: true}));"
 TICK_ACTS = ("radio", "consent", "choice_tick", "copy_tick")   # copy_tick: 'send me a copy' (INV1)      # 'tick' (privacy) only when Ray allows it
 
 
+def _typed(plan: list[dict], values: dict, form: dict) -> dict:
+    """{marker: the answer we typed} for the boxes of the form Send belongs to (BUG2: read again before Send)."""
+    out = {}
+    for st in plan:
+        if st["act"] == "fill" and st["frame"] == form["frame"]:
+            v = st["value"] if st.get("value") is not None else values.get(st.get("role"))
+            if v:
+                out[str(st["i"])] = str(v)
+    return out
+
+
 def _fill(page, plan: list[dict], values: dict, tick: bool) -> None:
     """Type our answers. Each box also gets the change / blur events JS forms (React, Wix, Vue) check on; a required
     <select> hidden behind a styled dropdown is set directly (its own change event updates the styled one).
     Ticks: radio answers, required consent boxes (forms.tick_required_consents) and choice groups always; privacy
     boxes only when Ray allows them (tick)."""
     for st in plan:
-        loc = page.frames[st["frame"]].locator(f'[data-lb="{st["i"]}"]')
+        loc = _one(page.frames[st["frame"]].locator(f'[data-lb="{st["i"]}"]'))
         if st["act"] == "fill":
             v = st["value"] if st.get("value") is not None else values[st["role"]]
             _type(loc, v)
@@ -686,6 +715,121 @@ def _fill(page, plan: list[dict], values: dict, tick: bool) -> None:
             loc.evaluate(LEAVE_JS)
         except Exception:
             pass
+
+
+# ---------------------------------------------------------------- our answers still there right before Send (BUG2)
+# Ray 16 Dec 05:02 (live remlimited.com, 01:01 UTC): 'browser validation stopped the form: Your Name ('Please fill out
+# this field.'), Email Address ...' with the WHOLE form empty - our answers were typed (and typed again by fill_empty)
+# but their page emptied them each time: its script keeps its own copy of the answers from real key presses and redraws
+# the boxes from it. So: right before Send, read every box we answered again; an emptied one is typed once more key by
+# key (the events such a script reads); still empty -> stop with a clear reason, Send never pressed.
+HOLD_JS = r"""
+([formIndex, ids]) => {
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const fs = Array.from(document.querySelectorAll('form[data-lbf="' + formIndex + '"]'));
+  const f = fs.find(vis) || fs[0]; if (!f) return null;
+  const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').replace(/\*/g, '').trim();
+  const out = [];
+  for (const i of ids) {
+    const el = Array.from(f.querySelectorAll('[data-lb="' + i + '"]')).find(vis);
+    if (!el) { out.push({i, state: 'gone'}); continue; }
+    if (el.disabled || el.readOnly) continue;
+    const lab = (txt(el.labels && el.labels[0]) || el.getAttribute('aria-label') || el.placeholder || el.name || '').slice(0, 40);
+    const req = !!(el.required || el.getAttribute('aria-required') === 'true' ||
+                   /\*/.test((el.labels && el.labels[0] && el.labels[0].textContent) || ''));
+    out.push({i, state: (el.value || '').trim() ? 'ok' : 'empty', label: lab, req, area: el.tagName === 'TEXTAREA'});
+  }
+  return out;
+}
+"""
+DEDUPE_JS = r"""
+(formIndex) => {
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none'; };
+  const fs = Array.from(document.querySelectorAll('form[data-lbf="' + formIndex + '"]'));
+  if (fs.length < 2) return 0;
+  const keep = fs.find(vis) || fs[0];
+  for (const f of fs) if (f !== keep) {
+    f.removeAttribute('data-lbf');
+    f.querySelectorAll('[data-lb], [data-lbsend]').forEach(e => { e.removeAttribute('data-lb'); e.removeAttribute('data-lbsend'); });
+  }
+  return fs.length - 1;
+}
+"""
+
+
+def _dedupe(page, form: dict) -> int:
+    """A copy of our form their script made after we read the page (a modal / mobile twin cloned with our markers):
+    the markers stay only on the copy that is SHOWING, so the boxes we check, the Send we press and the result we
+    read all belong to that one form (BUG2, Ray 16 Dec 05:02)."""
+    try:
+        return int(page.frames[form["frame"]].evaluate(DEDUPE_JS, form["index"]) or 0)
+    except Exception:
+        return 0
+
+
+HOLD_ROLES = ("email", "message")             # a box of these left empty always stops the Send (required or not)
+
+
+def _key_type(loc, value: str, area: bool) -> None:
+    """Our answer typed with real key presses (no delays) and the box left - what a person's typing gives their
+    script. Never an Enter in a one-line box (that would press Send)."""
+    v = value if area else " ".join((value or "").split())
+    loc.click(timeout=3000)
+    loc.press("Control+A")
+    loc.press("Delete")
+    loc.press_sequentially(v, delay=0)
+    try:
+        loc.evaluate(LEAVE_JS)
+    except Exception:
+        pass
+
+
+def _read_ours(page, form: dict, st: dict) -> list[dict]:
+    typed = st.get("typed") or {}
+    if not typed:
+        return []
+    try:
+        return page.frames[form["frame"]].evaluate(HOLD_JS, [form["index"], list(typed)]) or []
+    except Exception:
+        return []
+
+
+def _hold_values(page, form: dict, st: dict, when: str) -> str | None:
+    """-> None when every box we answered (that is showing) still holds an answer - an emptied one typed once more key
+    by key, a re-drawn one answered again (unblock.fill_empty) - else the plain reason to stop before Send."""
+    rows = _read_ours(page, form, st)
+    lost = [r for r in rows if r["state"] != "ok"]
+    if not lost:
+        return None
+    roles = st.get("roles") or {}
+    if not st.get("held"):
+        st["held"] = True
+        fr = page.frames[form["frame"]]
+        again = []
+        for r in lost:
+            if r["state"] != "empty":
+                continue
+            try:
+                _key_type(_one(fr.locator(f'[data-lb="{r["i"]}"]')), (st.get("typed") or {})[str(r["i"])], r.get("area"))
+                again.append(r.get("label") or roles.get(str(r["i"])) or "a box")
+            except Exception:
+                continue
+        if any(r["state"] == "gone" and roles.get(str(r["i"])) in ("name", "email", "message") for r in lost):
+            # their page drew the boxes again (our markers went with the old ones): answer the new ones
+            again += U.fill_empty(page, form, st)
+        page.wait_for_timeout(500)
+        if again:
+            st.setdefault("fixes", []).append(f"{when}: their page had emptied our answers - typed again key by key: "
+                                              + ", ".join(again[:5]))
+        rows = _read_ours(page, form, st)
+    still = [r for r in rows if r["state"] == "empty" and (r.get("req") or roles.get(str(r["i"])) in HOLD_ROLES)]
+    if not still:
+        return None
+    names = ", ".join((r.get("label") or roles.get(str(r["i"])) or "a box") for r in still[:4])
+    return (f"not sent: their page kept emptying our answers before Send ({names}) even when typed key by key - "
+            "Send was never pressed")
 
 
 def _all_text(page) -> str:
@@ -709,11 +853,56 @@ def _proof(before: dict, level: str, text: str | None, net: dict) -> None:
     before["proof"] = {"level": level, "text": text, "net": net.get("summary") or ""}
 
 
+# BUG2: a Send button that plainly only opens an app on the visitor's device - never pressed
+COMPOSER_BUTTON = re.compile(r"whatsapp|\b(?:compose|prepare|draft)\b.{0,25}\b(?:e-?mail|mail)\b|\b(?:open|opens)\s+(?:in\s+)?"
+                             r"(?:your\s+|my\s+)?(?:e-?mail|mail)\s+(?:app|program|client)\b|по\s+e-?mail|по\s+почте", re.I)
+COMPOSER_PREFIX = "not sent: their form only opens"
+
+
+def composer_detail(kind: str, why: str = "") -> str:
+    """Ray's words for a 'form' that only opens an app on the visitor's device (failure_report groups it 'their side'),
+    with what showed it (their own words, their Send button's label, or the link their page opened)."""
+    if kind == "whatsapp":
+        out = f"{COMPOSER_PREFIX} WhatsApp on the visitor's phone - nothing goes to their website"
+    else:
+        out = f"{COMPOSER_PREFIX} an email program on the visitor's computer (mailto) - nothing goes to their website"
+    return out + (f"; {why}" if why else "")
+
+
+def _composer(page, before: dict) -> tuple[str, str] | None:
+    """After the click: did Send only open an email program / WhatsApp? The browser's own navigation to mailto: or
+    wa.me (any tab), or their page newly saying 'your email app should open...'. Sets before['composer_why']."""
+    nl = before.get("net")
+    c = getattr(nl, "composer", None) if nl is not None else None
+    if c:
+        before["composer_why"] = "their page opened " + ("WhatsApp (wa.me)" if c[0] == "whatsapp" else "a mailto: link")
+        return c
+    try:
+        from .inspect import MAILTO_NOTE
+        added = P.texts(page).get("added") or ""
+        m = MAILTO_NOTE.search(added)
+        if m and not MAILTO_NOTE.search((before.get("texts") or {}).get("all") or ""):
+            seg = next((x for x in re.split(r"\s*\|\s*|\n+", added) if MAILTO_NOTE.search(x)), m.group(0))
+            parts = re.split(r"(?<=[.!?])\s", " ".join(seg.split()))
+            seg = next((x for x in parts if MAILTO_NOTE.search(x)), parts[0] if parts else seg)
+            before["composer_why"] = f"their words: '{seg[:100]}'"
+            return "email", ""
+    except Exception:
+        pass
+    return None
+
+
 def _judge(page, before: dict) -> tuple[str, str] | None:
     """-> ('sent' | 'failed', detail) once there is clear evidence, else None (keep waiting). Sets before['proof'].
-    Order: a recognised form endpoint saying no (overrides anything on the page), a form builder's own error /
-    confirmation, the server saying yes, a thank-you redirect, then new error / thank-you wording - next to the form
-    or newly shown (cookie banners never count)."""
+    Order: Send only opened an email program / WhatsApp (nothing can reach their site), a recognised form endpoint
+    saying no (overrides anything on the page), a form builder's own error / confirmation, the server saying yes, a
+    thank-you redirect, then new error / thank-you wording - next to the form or newly shown (cookie banners never
+    count)."""
+    comp = _composer(page, before)
+    if comp and not _left_browser(before):      # a site that ALSO posts to its server is judged as usual
+        before["composer"] = comp
+        _proof(before, "failed", before.get("composer_why"), P.empty_net())
+        return "failed", composer_detail(comp[0], before.get("composer_why") or "")
     st = B.judge_state(page, before["frame"], before["index"], before["fields"])
     new_bad = [b for b in st["bad"] if b not in before["state"]["bad"]]
     new_ok = [o for o in st["ok"] if o not in before["state"]["ok"]]
@@ -957,6 +1146,30 @@ def _grey_zone(page, before: dict) -> tuple[str, str]:
     return "failed", "no confirmation and the form is unchanged"
 
 
+def _emptied_after_send(page, before: dict) -> tuple[str, str, bool] | None:
+    """After a 'failed' verdict: did their page EMPTY our boxes after our request left the browser, with no server
+    saying no? That is how most sites finish a send (a 'required' flag on the emptied boxes is their reset, not a
+    refusal). -> ('sent', ...) when a thank-you is also newly shown, else ('sent_unconfirmed', ...); None otherwise."""
+    try:
+        if not _left_browser(before) or not before.get("net") or not hasattr(before["net"], "any_posts"):
+            return None
+        net = before["net"].evaluate()
+        if net["rejected"] or net["weak_rejected"]:
+            return None
+        st = B.judge_state(page, before["frame"], before["index"], before["fields"])
+        if not st["form_present"] or not st["cleared"]:
+            return None
+        if P.new_success(before["texts"], P.texts(page), before.get("ours") or ""):
+            _proof(before, "page", None, net)
+            return "sent", "success message seen (their page then emptied the form)", True
+        _proof(before, "unconfirmed", None, net)
+        took = f" ({net['posted'][0]['note']})" if net["posted"] else ""
+        return (UNCONFIRMED, "their page emptied the form after our request went out" + took
+                + ", then flagged the empty boxes - probably sent, never sent twice", True)
+    except Exception:
+        return None
+
+
 def _get_submitted(page, before: dict) -> bool:
     """A GET form puts the boxes in the address: our email address in the new URL means the message did go out."""
     try:
@@ -1019,6 +1232,25 @@ def _click(page, form: dict, floc, send: dict) -> None:
         floc.evaluate(REQUEST_SUBMIT_JS)
 
 
+def _before_send(page, form: dict, st: dict) -> tuple[str, str, bool] | None:
+    """BUG2, before anything else in _submit -> a 'failed' result (Send never pressed), or None to go on:
+    - their Send button plainly only opens an app on the visitor's device ('Send via WhatsApp', 'WhatsApp quote',
+      'Compose the email', 'Prepare email enquiry'): pressing it can't reach them (and would hand our text to WhatsApp)
+    - every box we answered still holds our answer (Ray 05:02, remlimited): else typed once more key by key, or stop."""
+    send = U.find_send(page, form)
+    if send.get("found") and COMPOSER_BUTTON.search(send.get("text") or ""):
+        st["send"] = {k: send.get(k) for k in ("found", "text", "inside", "count", "aspnet")}
+        kind = "whatsapp" if re.search(r"whatsapp", send.get("text") or "", re.I) else "email"
+        st["composer"] = (kind, "")
+        st["composer_why"] = f"their Send button says '{(send.get('text') or '')[:40]}'"
+        return "failed", composer_detail(kind, st["composer_why"]), False
+    held = _hold_values(page, form, st, "before Send")
+    if held:
+        st["send"] = {k: send.get(k) for k in ("found", "text", "inside", "count", "aspnet")}
+        return "failed", held, False
+    return None
+
+
 def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
             fields: list[int] | None = None, extra_s: float = 0.0) -> tuple[str, str, bool]:
     """Click submit and read the result. -> (status 'sent' | 'sent_unconfirmed' | 'failed', detail, submitted?).
@@ -1030,7 +1262,12 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     fixes (what was tried), before (the last snapshot)."""
     st = state if state is not None else {}
     fr = page.frames[form["frame"]]
+    if _dedupe(page, form):
+        st.setdefault("fixes", []).append("their page had copied our form: used the copy that is showing")
     floc = fr.locator(f'form[data-lbf="{form["index"]}"]')
+    early = _before_send(page, form, st)       # BUG2: an app-only Send, or answers their page emptied
+    if early:
+        return early
     send = U.find_send(page, form)
     st["send"] = {k: send.get(k) for k in ("found", "text", "inside", "count", "aspnet")}
     st.setdefault("fixes", [])
@@ -1047,6 +1284,9 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         st["fixes"].append("before Send, answered: " + ", ".join(done[:4]))
         page.wait_for_timeout(300)
     _fix_flagged(page, form, st, "before Send")
+    held = _hold_values(page, form, st, "right before Send")    # Ray 05:02: read our answers once more
+    if held:
+        return "failed", held, False
     attempts = 0
     while True:
         B.hook_cf7(page)
@@ -1106,6 +1346,13 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         finally:
             before["net"].detach()
         status, detail = verdict
+        comp = before.get("composer") or getattr(before["net"], "composer", None)
+        if comp and status != "sent" and not _left_browser(before):
+            # BUG2: Send only opened an email program / WhatsApp and nothing went to any server: it can never reach
+            # their site this way - no retype, no second press, no 'form unchanged' (our side) report
+            st["composer"] = comp
+            st["composer_why"] = before.get("composer_why") or ""
+            return "failed", composer_detail(comp[0], st["composer_why"]), True
         nl = before["net"]
         if status == "failed" and hasattr(nl, "missing_ours") and nl.missing_ours() and not nl.evaluate()["accepted"]:
             if not st.get("retyped"):
@@ -1134,6 +1381,12 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         if status != "failed" or attempts >= 2 or detail.startswith("CAPTCHA refused") or page.url != before["url"] \
                 or before["net"].evaluate()["accepted"]:
             return status, detail, True
+        emptied = _emptied_after_send(page, before)
+        if emptied:
+            # BUG2 (live 15 Dec, A G Richards, block manager): 'Thank you! Form submitted successfully.', their page
+            # emptied the form, then flagged the empty boxes ('This field is required') - and the bot refilled them and
+            # pressed Send again. A form their page emptied after our request went out is never refilled or resent.
+            return emptied
         fix = U.fix_after_error(page, form, st, before.get("error_words") or detail)
         if not fix:
             if detail.startswith(("error or validation message", "error shown", "no confirmation and the form")):
@@ -1272,6 +1525,20 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
     for Ray (and the message row), or None for an ordinary failure (one more try another day)."""
     fid = firm["id"]
     before = state.get("before") or {}
+    comp = state.get("composer")
+    if comp:
+        # BUG2: Send only opens an email program / WhatsApp on the visitor's device: like a mailto form found before
+        # the click (above in _process) - never pressed again, the same route; the address it opens, when it is on
+        # their own domain, is kept as a contact (nothing is sent to it from here)
+        url = (notes or {}).get("form_url") or firm["form_url"] or ""
+        emails = own_emails(firm, comp[1]) if comp[1] else []
+        why = ("their form only opens WhatsApp on the visitor's phone; nothing goes to their website"
+               if comp[0] == "whatsapp" else "this form only opens an email program; nothing goes to their server")
+        to = _reroute(ctx, firm, {**(notes or {}), "mailto_form": True, "mailto": True, "composer": comp[0]},
+                      rotation, why, True, emails, url, mid)
+        _note_blockers(ctx, fid, ["mailto_form"], stats)
+        return (composer_detail(comp[0], state.get("composer_why") or "") + " – " + LANE[to]
+                + (f" (their address: {emails[0]})" if emails else ""))[:300]
     try:
         net = before["net"].evaluate() if before.get("net") else P.empty_net()
     except Exception:
@@ -1468,6 +1735,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                          # so a box the site flags can go in its next allowed format (fieldfmt.refit)
                          field_info={str(f["i"]): f for f in form.get("fields") or [] if "i" in f},
                          roles={str(st["i"]): st.get("role") for st in plan if st["act"] == "fill" and st.get("role")},
+                         typed=_typed(plan, values, form),        # BUG2: what each box should still hold at Send
                          ours=values["message"], tenant_form=bool(notes.get("tenant_form")),
                          choice_ticks=[st["i"] for st in plan if st["act"] == "choice_tick"])
             _widgets(page, form, state, plan)          # Ray 04:33: styled lists ('Region') on their placeholder
@@ -1527,6 +1795,9 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 state["signup"] = state["signup"] or bool(notes2.get("signup_form"))
                 state["nudge_fields"] = [st["i"] for st in plan2 if st["act"] in ("fill", "select")]
                 state["phone_fields"] = [st["i"] for st in plan2 if st["act"] == "fill" and st.get("role") == "phone"]
+                state["typed"] = _typed(plan2, values, form2)    # the boxes of the page Send is on
+                state["roles"] = {**(state.get("roles") or {}),
+                                  **{str(st["i"]): st.get("role") for st in plan2 if st["act"] == "fill" and st.get("role")}}
                 message_done |= any(st.get("role") == "message" for st in plan2)
             if not message_done:
                 # Ray 16 Dec 04:30 ('no box for our message if not ignore'): skipped quietly - nothing pressed, not a

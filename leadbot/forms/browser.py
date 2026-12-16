@@ -361,6 +361,9 @@ __NEXT_HELPER__
       if (e.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) h = txt(e);
     return h.slice(0, 200); };
   let n = 0;
+  // BUG2: markers left by an earlier read (a form their script copied or re-drew since) never point at two boxes
+  document.querySelectorAll('[data-lb]').forEach(e => e.removeAttribute('data-lb'));
+  document.querySelectorAll('[data-lbf]').forEach(e => e.removeAttribute('data-lbf'));
   const forms = Array.from(document.forms).map((f, k) => {
     f.setAttribute('data-lbf', String(k));
     const c = f.cloneNode(true); c.querySelectorAll('select, script, style, noscript').forEach(x => x.remove());

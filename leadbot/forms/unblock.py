@@ -56,8 +56,10 @@ FIND_SEND_JS = r"""
     /(?:^|\s)(?:is-)?disabled(?:\s|$)/i.test(typeof b.className === 'string' ? b.className : '') ||
     getComputedStyle(b).pointerEvents === 'none');
   const after = b => !!(msg.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const APP = /whatsapp|\b(?:compose|prepare|draft)\b.{0,25}\b(?:e-?mail|mail)\b|\b(?:e-?mail|mail)\s+app\b/i;
   const score = b => { const t = txt(b); let s = 0;
     if (NOT.test(t)) s -= 10;
+    if (APP.test(t)) s -= 3;              // BUG2: a 'Send via WhatsApp' / 'Compose the email' next to a real Send loses
     if (SEND.test(t)) s += 4;
     if (isSubmit(b)) s += 3;
     if (f.contains(b)) s += 2; else if (outside.includes(b)) s += 2;
@@ -126,8 +128,19 @@ EMPTY_JS = r"""
     if (!el.getAttribute('data-lb')) el.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
     const lab = ((el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute('aria-label') ||
                  el.placeholder || el.name || '').replace(/\s+/g, ' ').replace(/\*/g, '').trim().slice(0, 30);
+    // BUG2: a spam trap (honeypot) the site hides from people - never answered (live 15 Dec: 'Leave this field
+    // empty', '_honey' got 'a line about us' after an error, so their anti-spam binned the resend)
+    const inF = (sel) => { const a = el.closest(sel); return !!a && a !== f && f.contains(a); };
+    const pe = el.parentElement;               // the box's own wrapper only (never the whole form's text)
+    const own = pe && pe !== f && pe.querySelectorAll('input:not([type=hidden]), select, textarea').length <= 1
+      ? (pe.innerText || '') : '';
+    const hp = inF('.gform_validation_container, [class*="honeypot" i], [id*="honeypot" i], [class*="hp-field"], ' +
+                   '.ohnohoney, .akismet-fields-container, .wpforms-field-hp, .nf-field-hp, [class*="-hp-"]') ||
+               inF('[aria-hidden="true"]') || el.getAttribute('tabindex') === '-1' ||
+               r.right + (window.scrollX || 0) < 0 || r.bottom + (window.scrollY || 0) < -100 ||
+               /leave\s+(?:this|it)\s+(?:field\s+|box\s+)?(?:blank|empty)|if\s+you\s+are\s+(?:a\s+)?human/i.test(own);
     if (lab && !/search/i.test(lab))
-      out.push({label: lab, i: el.getAttribute('data-lb'), tag: el.tagName.toLowerCase(), type: (el.type || '').toLowerCase(),
+      out.push({label: lab, hp, i: el.getAttribute('data-lb'), tag: el.tagName.toLowerCase(), type: (el.type || '').toLowerCase(),
                 name: el.name || '', maxlen: el.maxLength > 0 ? el.maxLength : null,
                 options: el.tagName === 'SELECT' ? Array.from(el.options).map(o => ({v: o.value, t: (o.text || '').trim()})) : null});
   }
@@ -453,8 +466,8 @@ def left_empty(page, form: dict) -> list[str]:
     """Visible boxes still empty (labels). A site's trap box ('Leave this field empty', honeypot) is never listed:
     it's meant to stay empty and listing it confused Ray (16 Dec, fire-engineering form)."""
     from .inspect import HONEYPOT
-    return [b["label"] for b in _empty(page, form)
-            if not HONEYPOT.search(" ".join(str(b.get(k) or "") for k in ("label", "name", "type")))]
+    return [b["label"] for b in _empty(page, form) if not b.get("hp")
+            and not HONEYPOT.search(" ".join(str(b.get(k) or "") for k in ("label", "name", "type")))]
 
 
 def with_empty(why: str, page, form: dict) -> str:
@@ -470,13 +483,15 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
     later: 'browser validation stopped the form: Full Name*, Email*', live 15 Dec). Never bank / tax / ID / password
     boxes, never a box we already answered. -> the labels answered."""
     from . import answers as A
-    from .inspect import _role
+    from .inspect import HONEYPOT, _role
     done = st.setdefault("filled_empty", [])
     ours = st.get("identity") or {}
     out = []
     for b in _empty(page, form):
         if b.get("i") is None or b["i"] in done:
             continue
+        if b.get("hp") or HONEYPOT.search(f"{b['label']} {b.get('name') or ''}"):
+            continue                           # BUG2: a spam trap stays empty, always
         key = f"{b['label']} {b.get('name') or ''}".lower()
         if A.forbidden(key) or A.is_captcha_box(key) or b.get("type") == "password":
             continue
@@ -489,6 +504,7 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
             if role == "name" and re.search(r"full\s*name", key) and ours.get("last_name"):
                 v = f"{ours.get('first_name') or ours.get('name')} {ours['last_name']}"
             if v and (not b.get("maxlen") or len(v) <= int(b["maxlen"])) and _set(page, form, b["i"], v):
+                st.setdefault("typed", {})[str(b["i"])] = v          # BUG2: read again right before Send
                 done.append(b["i"])
                 out.append(b["label"])
                 st.setdefault("auto", []).append({"label": b["label"][:40], "as": f"our {role.replace('_', ' ')}"})
@@ -506,6 +522,7 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
                                  ident=st.get("identity_cfg"))
                 if v is None or not _set(page, form, b["i"], v):
                     continue
+                st.setdefault("typed", {})[str(b["i"])] = v
         except Exception:
             continue
         done.append(b["i"])
@@ -647,11 +664,23 @@ PLACEHOLDER_SELECTS_JS = r"""
   const PH = new RegExp(phSrc, 'i');
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
   const out = [];
-  for (const el of f.querySelectorAll('select')) {
-    if (el.disabled || el.multiple) continue;
+  // BUG2 (live 16 Dec: regalestate, woodward, expertestateagents 'Please select an interest' x6 with INV1's fix live):
+  // also a MULTIPLE select with nothing picked (a styled 'I'm interested in…' list), and a select their markup left
+  // just outside the <form> tag (same wrapper, in no other form) that their script still checks
+  const sels = Array.from(f.querySelectorAll('select'));
+  let w = f.parentElement;
+  for (let k = 0; k < 2 && w && w !== document.body; k++, w = w.parentElement) {
+    if (w.querySelectorAll('form').length > 1) break;
+    for (const s of w.querySelectorAll('select')) if (!s.closest('form') && !sels.includes(s)) sels.push(s);
+  }
+  for (const el of sels) {
+    if (el.disabled) continue;
+    if (el.multiple && el.selectedOptions.length) continue;
     const o = el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
-    const on = !o || (el.value || '') === '' || PH.test(txt(o));
+    const on = el.multiple || !o || (el.value || '') === '' || PH.test(txt(o));
     if (!on) continue;
+    const lab0 = ((el.labels && el.labels[0] && txt(el.labels[0])) || el.getAttribute('aria-label') || el.name || '');
+    if (!f.contains(el) && /price|bed|bath|sort|radius|min|max|currency|language/i.test(lab0 + ' ' + (el.id || ''))) continue;
     if (!el.getAttribute('data-lb')) el.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
     const lab = ((el.labels && el.labels[0] && txt(el.labels[0])) || el.getAttribute('aria-label') || el.name || '').slice(0, 80);
     const hidden = !el.getClientRects().length || getComputedStyle(el).display === 'none';
