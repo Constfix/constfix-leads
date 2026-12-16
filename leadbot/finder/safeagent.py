@@ -309,6 +309,27 @@ def discover(ctx, store: Store, max_new: int, budget_s: float = 300.0) -> tuple[
     return ids, stats
 
 
+def pending(ctx) -> bool:
+    """SOURCE1 16 Dec: switched on and never swept, or the running sweep still has points (not refused), or members
+    wait for a website lookup -> the job runs every 30 min instead of 6 h (main._safeagent_urgent). Live: switched on
+    with release-1521 at 11:29 UTC, but its last (switched-off) run was 09:39, so nothing would have run before 15:39,
+    and the 88-point sweep at 30 searches a run would take ~1 day."""
+    if not enabled(ctx):
+        return False
+    if _blocked_until(ctx):
+        return bool(ctx.db.scalar("SELECT COUNT(*) FROM safeagent_members WHERE state='new'", default=0)) \
+            if ctx.db.one("SELECT 1 FROM sqlite_master WHERE name='safeagent_members'") else False
+    sweep = ctx.db.kv_get("safeagent_sweep")
+    if not sweep:
+        return True
+    try:
+        return bool(ctx.db.scalar("SELECT COUNT(*) FROM safeagent_points WHERE sweep=? AND done=0", (sweep,),
+                                  default=0)
+                    or ctx.db.scalar("SELECT COUNT(*) FROM safeagent_members WHERE state='new'", default=0))
+    except Exception:                                    # noqa: BLE001 - tables not created yet
+        return True
+
+
 def run(ctx, max_new: int = 80) -> dict:
     out: dict = {"enabled": enabled(ctx)}
     if ctx.paused or not out["enabled"]:
