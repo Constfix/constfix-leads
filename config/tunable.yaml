@@ -13,6 +13,8 @@ version: 9
 segments:
   core:
     weight: 1.0
+    block_manager_boost: 1.4       # IMP1 16 Dec (Ray: "block managers give the most jobs"): verified block / estate
+                                   # managers score x1.4, so the forms lane reaches them first
     angle: approved_contractor
     types: [independent block and estate managers, RMC/RTM managing agents, letting agents with a management department, property management firms, small housing associations, almshouse charities, housing co-ops, TMOs, community land trusts]
   finders:
@@ -125,7 +127,8 @@ email:
   subject_variants:
     A: "Repairs contractor for {firm}"
     B: "{firm} - repairs and maintenance cover"
-  send_hours_weights: {8: 1, 9: 2, 10: 2, 11: 2, 12: 1, 13: 1, 14: 2, 15: 2, 16: 1, 17: 0.5}
+  # IMP4 (Ray 16 Dec 03:14): cold email only 08:00-12:00, spread evenly over those 4 hours
+  send_hours_weights: {8: 1, 9: 1, 10: 1, 11: 1, 12: 1, 13: 1, 14: 1, 15: 1, 16: 1, 17: 0.5}
 
 forms:
   per_day: 250        # Ray 15 Dec; limits.yaml forms.start_per_day/hard_cap still rule

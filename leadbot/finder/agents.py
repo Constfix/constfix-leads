@@ -28,8 +28,46 @@ TAKEOVER_DAYS = 60
 MIN_BLOCKS = 2              # one-block agents come up through the ordinary bulk rows anyway
 PER_RUN = 60                # agents looked up per discovery run (best first)
 MAX_BOOST = 3.0
-NOT_AGENT = re.compile(r"(?i)\b(?:accountan\w*|solicitors?|secretar\w*|audit\w*|\btax\b|formations?|chartered|"
+NOT_AGENT = re.compile(r"(?i)\b(?:accountan\w*|solicitors?|secretar\w*|audit\w*|\w*tax\b|formations?|chartered|"
                        r"registered office|virtual office|company services)\b")
+
+# IMP1 16 Dec (live: 1,133 agents looked up, only 101 found; the biggest - 121, 110, 78, 60, 43 blocks - were lost):
+# Companies House 'care of' fields carry the address after the agent's name ("NEIL DOUGLAS BLOCK MANAGEMENT LIMITED
+# PORTLAND HOUSE", "SEARS MORGAN PROPERTY MANAGEMENT LTD SUITE A5 KEBBELL HOUSE", "SAFE PROPERTY MANAGEMENT OFFICE",
+# "C/O BAXTER LAMBERT"), so the name search and the website guess both failed. clean_label() keeps the firm's name.
+_SUFFIX = re.compile(r"(?i)^(.*?\b(?:limited|ltd|llp|plc|cic|l\.?l\.?p))\b\.?(?:\s|$)")
+_BUSINESS = {"management", "managements", "estates", "estate", "property", "properties", "lettings", "letting",
+             "residential", "services", "associates", "partners", "partnerships", "agents", "agent", "co", "sons",
+             "group", "surveyors", "homes", "housing", "managers", "block", "blocks", "realty"}
+_ADDRESS = {"house", "hous", "court", "centre", "center", "hub", "park", "drive", "road", "street", "chambers",
+            "building", "buildings", "floor", "office", "offices", "room", "suite", "sui", "unit", "flat", "po", "box",
+            "hall", "lodge", "yard", "mews", "works", "studio", "studios", "place", "square", "parade", "arcade"}
+_JUNK = {"", "flat", "c/o", "c o", "co", "the", "office", "unit", "suite", "room"}
+
+
+def clean_label(label: str | None) -> str:
+    """'AXE BLOCK MANAGEMENT LTD THOMAS HOUSE' -> 'AXE BLOCK MANAGEMENT LTD'; 'JFM BLOCK & ESTATE MANAGEMENT MIDDLESEX
+    HOUSE' -> 'JFM BLOCK & ESTATE MANAGEMENT'; 'C/O BAXTER LAMBERT' -> 'BAXTER LAMBERT'; 'FLAT' -> ''."""
+    s = re.sub(r"\s+", " ", (label or "").strip())
+    s = re.sub(r"(?i)^(?:c\s*/\s*o|c\.o\.|care of)\s+", "", s).strip(" ,.-")
+    m = _SUFFIX.match(s + " ")
+    if m:
+        s = m.group(1).strip()
+    else:
+        toks = s.split(" ")
+        low = [re.sub(r"[^a-z&]", "", t.lower()) for t in toks]
+        if low and low[-1] in _ADDRESS:
+            last_biz = max((i for i, t in enumerate(low[:-1]) if t in _BUSINESS or t == "&"), default=-1)
+            if last_biz >= 1 and low[last_biz] != "&":
+                toks = toks[:last_biz + 1]          # the name ends at its last business word; the rest is address
+            elif len(toks) >= 3:
+                cut = len(toks) - 1
+                while cut > 1 and low[cut - 1] not in _BUSINESS and low[cut] in _ADDRESS | {"the"}:
+                    cut -= 1
+                toks = toks[:max(cut - 1, 2)] if low[-1] in _ADDRESS and cut == len(toks) - 1 else toks[:max(cut, 2)]
+        s = " ".join(toks).strip(" ,.-")
+    return "" if s.lower() in _JUNK else s
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ch_agents (
@@ -76,7 +114,7 @@ def refresh(ctx, force: bool = False) -> int:
                                                 "latest": "", "areas": defaultdict(int)})
     for r in ctx.db.all("SELECT name, care_of, area, incorporated, prev_care_of, care_changed_on FROM ch_bulk "
                         "WHERE sic=? AND care_of IS NOT NULL AND care_of != ''", (chm.RMC,)):
-        label = (r["care_of"] or "").strip()
+        label = clean_label(r["care_of"])                 # IMP1: the firm's name without the address after it
         k = akey(label)
         if not k or NOT_AGENT.search(label):
             continue
@@ -109,6 +147,8 @@ def refresh(ctx, force: bool = False) -> int:
         "gained_names=excluded.gained_names, gained_on=excluded.gained_on, latest=excluded.latest, "
         "areas=excluded.areas, refreshed_at=excluded.refreshed_at", rows)
     ctx.db.conn.execute("COMMIT")
+    # IMP1: rows keyed by an old uncleaned label ('... LTD THOMAS HOUSE') are no longer counted: stale, never queued
+    ctx.db.execute("UPDATE ch_agents SET state='stale' WHERE refreshed_at IS NOT ? AND state != 'stale'", (now,))
     # Agents already looked up (bulk rows / Companies House API) or already in firms: done, linked to the firm.
     firms = {}
     for f in ctx.db.all("SELECT id, name, status FROM firms"):
@@ -116,8 +156,10 @@ def refresh(ctx, force: bool = False) -> int:
         if k and (k not in firms or f["status"] in ("verified", "contacted", "replied")):
             firms[k] = f["id"]
     upd = []
-    for r in ctx.db.all("SELECT key, state, firm_id FROM ch_agents"):
+    for r in ctx.db.all("SELECT key, state, firm_id FROM ch_agents WHERE state != 'stale'"):
         fid = r["firm_id"] or firms.get(r["key"])
+        if not fid and ctx.db.kv_get(f"ch_agent_retry:{r['key']}") == "open":
+            continue                     # reopened for one more lookup (reopen_lost): leave it queued
         looked = r["state"] == "done" or ctx.db.kv_get(f"ch_agent:{r['key']}") or fid
         if looked and (r["state"] != "done" or fid != r["firm_id"]):
             upd.append((fid, r["key"]))
@@ -150,6 +192,7 @@ def discover(ctx, store: Store, max_new: int, workers: int = 8) -> list[int]:
     from . import guess
     from .ch_bulk import _agent_record
     refresh(ctx)
+    reopen_lost(ctx)
     ids: list[int] = []
     rows = queue(ctx, min(max_new, PER_RUN))
     todo = []
@@ -157,7 +200,10 @@ def discover(ctx, store: Store, max_new: int, workers: int = 8) -> list[int]:
         ctx.db.execute("UPDATE ch_agents SET state='done', done_at=datetime('now') WHERE key=?", (a["key"],))
         if store.halt or store.name_blocked(a["label"]):
             continue
-        rec = _agent_record(ctx, store, {"care_of": a["label"], "post_town": None})
+        retry = ctx.db.kv_get(f"ch_agent_retry:{a['key']}") == "open"
+        if retry:
+            ctx.db.kv_set(f"ch_agent_retry:{a['key']}", "done")
+        rec = _agent_record(ctx, store, {"care_of": a["label"], "post_town": None}, force=retry)
         if rec and rec.get("no"):            # the agent's own bulk row (if any) needs no second lookup
             ctx.db.execute("UPDATE ch_bulk SET state='done', skipped='agent looked up', done_at=datetime('now') "
                            "WHERE company_no=? AND state='new'", (rec["no"],))
@@ -183,6 +229,28 @@ def discover(ctx, store: Store, max_new: int, workers: int = 8) -> list[int]:
     ctx.db.log_event("agents_run", source="ch_agents", data={"looked": len(todo), "new": len(ids),
                                                               "queue_left": len(queue(ctx, 10_000))})
     return ids
+
+
+RETRY_MIN_BLOCKS = 5
+
+
+def reopen_lost(ctx) -> int:
+    """IMP1 16 Dec: agents with RETRY_MIN_BLOCKS+ blocks that were looked up before but never became a firm (the
+    old lookups used the address-laden label, and the website guesser has improved since) get ONE more lookup.
+    -> agents reopened."""
+    rows = ctx.db.all("SELECT key FROM ch_agents WHERE state='done' AND firm_id IS NULL AND blocks >= ?",
+                      (RETRY_MIN_BLOCKS,))
+    n = 0
+    for r in rows:
+        k = f"ch_agent_retry:{r['key']}"
+        if ctx.db.kv_get(k):
+            continue
+        ctx.db.kv_set(k, "open")
+        ctx.db.execute("UPDATE ch_agents SET state='new' WHERE key=? AND state='done'", (r["key"],))
+        n += 1
+    if n:
+        ctx.db.log_event("agents_reopened", source="ch_agents", data={"agents": n})
+    return n
 
 
 def boost(a) -> float:
@@ -228,4 +296,5 @@ def boost_verified(ctx) -> int:
 
 def top(ctx, n: int = 5) -> list:
     ensure_table(ctx)
-    return ctx.db.all("SELECT * FROM ch_agents ORDER BY gained DESC, new_blocks DESC, blocks DESC LIMIT ?", (n,))
+    return ctx.db.all("SELECT * FROM ch_agents WHERE state != 'stale' ORDER BY gained DESC, new_blocks DESC, "
+                      "blocks DESC LIMIT ?", (n,))

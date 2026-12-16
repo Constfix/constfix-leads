@@ -29,6 +29,13 @@ def _in_window(ctx) -> bool:
     return now.weekday() in days and start <= now.strftime("%H:%M") <= end
 
 
+def _in_email_window(ctx) -> bool:
+    """Cold email (job 'send', 'prospects'): email.cold_window, Mon-Fri 08:00-12:00 since Ray's 16 Dec 03:14 message;
+    else send_window. The sender checks it again before every email."""
+    from .outreach_mail.common import in_window
+    return in_window(ctx)
+
+
 def _in_forms_window(ctx) -> bool:
     """The forms lane's own window (forms.window: 24/7 since Ray's 15 Dec 17:40 message; else send_window).
     submit_due_forms checks it again (plus bank holidays, pause) before every form."""
@@ -185,6 +192,16 @@ def job_send(ctx):
     send_due(ctx)
 
 
+def job_big_managers(ctx):
+    """IMP4 (Ray 16 Dec 03:12 / 03:34): verified form-lane firms managing 20+ blocks, and Fixflo / Dwellant users,
+    move to the email lane."""
+    from .checker.big_managers import sweep
+    res = sweep(ctx)
+    if res.get("moved"):
+        log.info("email lane: %s moved (%s Fixflo / Dwellant users; %s without an address)", res["moved"],
+                 res.get("portal_moved", 0), res["no_address"])
+
+
 def job_prospects(ctx):
     if ctx.db.kv_get("prospects_ok") == "1" and ctx.db.kv_get("prospects_done") != "1":
         from .outreach_mail import send_prospect_batch
@@ -318,6 +335,15 @@ def job_rewatch(ctx):
     form now -> back to the checker (and out of Ray's CAPTCHA queue). At most 300 a day."""
     from .finder.rewatch import run
     run(ctx)
+
+
+def job_potential(ctx):
+    """IMP2d (Ray 16 Dec 02:58: 'it's about the lead'): score verified firms that have no job-potential score yet,
+    from their last check evidence and the page cache (no web requests)."""
+    from .checker.potential import backfill
+    res = backfill(ctx)
+    if res.get("scored"):
+        log.info("job potential: %s leads scored", res["scored"])
 
 
 def job_activity_sweep(ctx):
@@ -482,8 +508,9 @@ def jobs(ctx=None) -> list[Job]:
         Job("awards", job_awards, at="07:40", lane="find"),
         Job("check", job_check, every=timedelta(minutes=1), lane="check"),
         Job("recheck", job_recheck, every=timedelta(hours=1), lane="check"),
-        Job("send", job_send, every=timedelta(minutes=2), when=_in_window),
-        Job("prospects", job_prospects, every=timedelta(minutes=15), when=_in_window),
+        Job("send", job_send, every=timedelta(minutes=1), when=_in_email_window),
+        Job("prospects", job_prospects, every=timedelta(minutes=15), when=_in_email_window),
+        Job("big_managers", job_big_managers, every=timedelta(minutes=30), lane="find"),
         Job("forms", job_forms, every=timedelta(minutes=1), when=_in_forms_window, lane="forms"),
         Job("tracking", job_tracking, every=timedelta(minutes=15), pausable=False),
         Job("ack_rates", job_ack_rates, at="06:50", pausable=False),
@@ -510,6 +537,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("form_predict", job_form_predict, at="02:40"),
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
+        Job("potential", job_potential, every=timedelta(hours=1), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
         Job("trial", job_trial, at="06:45", weekday=0),
@@ -530,8 +558,8 @@ PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
-             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "tools.failure_report",
-             "ai_guard")
+             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "tools.failure_report",
+             "ai_guard", "checker.big_managers")
 
 
 def _preimport() -> None:

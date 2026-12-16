@@ -53,6 +53,32 @@ def same_firm_name(a: str | None, b: str | None) -> bool:
     return bool(va & vb)
 
 
+# ---------------------------------------------------------------- block managers first (IMP1, 16 Dec)
+# Ray (02:54): "block managers give the most jobs". A verified block / estate manager (or a managing agent found
+# behind RMC/RTM block companies) gets its checker score multiplied, so the forms lane reaches it first.
+BLOCK_MANAGER = re.compile(r"(?i)\bblock (?:and estate |& estate )?manag|\bestate manag|\bmanaging agents?\b|"
+                           r"\bleasehold manag|\bresidential (?:block |property )?management\b|\bservice charges?\b|"
+                           r"\b(?:rtm|rmc)\b|right[- ]to[- ]manage|residents'? management compan")
+
+
+def block_manager_factor(ctx, segment, firm_type, finder_type, strong, ev=None) -> float:
+    """tunables segments.<segment>.block_manager_boost (default 1.4 for 'core', 1.0 otherwise) when the firm is a
+    block / estate manager by its own site's headline or its type, or was found behind block companies."""
+    if not segment:
+        return 1.0
+    try:
+        boost = float((ctx.tunables.get("segments", segment, default={}) or {}).get(
+            "block_manager_boost", 1.4 if segment == "core" else 1.0))
+    except (TypeError, ValueError):
+        boost = 1.0
+    behind_blocks = (finder_type or "").startswith("managing agent (")
+    if boost != 1.0 and (behind_blocks or BLOCK_MANAGER.search(f"{firm_type or ''} {strong or ''}")):
+        if ev is not None:
+            ev["block_manager"] = True
+        return boost
+    return 1.0
+
+
 # ---------------------------------------------------------------- fact fallback (agent 13, 15 Dec)
 def fact_fallback_on(ctx) -> bool:
     """config/limits.yaml contact_rules.fact_fallback: a verified firm with no quotable fact from its own site still

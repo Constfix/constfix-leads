@@ -572,11 +572,13 @@ def _kw(ctx, row) -> int:
     return keywords.ensure(ctx, f"bulk:{row['sic']} {row['area']}", "ch_bulk", row["segment"], row["area"])
 
 
-def _agent_record(ctx, store: Store, row) -> dict | None:
-    """98000 row: the 'c/o' managing agent, from our own table if it's there (free), else the API."""
-    agent = row["care_of"]
+def _agent_record(ctx, store: Store, row, force: bool = False) -> dict | None:
+    """98000 row: the 'c/o' managing agent, from our own table if it's there (free), else the API. IMP1: the name is
+    cleaned of the address Companies House keeps after it (agents.clean_label); force=True: a one-off retry."""
+    from .agents import clean_label
+    agent = clean_label(row["care_of"])
     norm = " ".join(name_tokens(agent or ""))
-    if not norm or ctx.db.kv_get(f"ch_agent:{norm}") or store.name_blocked(agent):
+    if not norm or (ctx.db.kv_get(f"ch_agent:{norm}") and not force) or store.name_blocked(agent):
         return None
     ctx.db.kv_set(f"ch_agent:{norm}", "1")
     hit = ctx.db.one("SELECT * FROM ch_bulk WHERE name_norm=? AND sic!=?", (norm, chm.RMC))

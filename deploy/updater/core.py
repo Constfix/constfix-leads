@@ -225,6 +225,7 @@ MODULES: dict[str, dict] = {
     # INV4: the ONE entry that can submit a form - only to ConstFix's own website (hard-coded in the module), a fixed
     # TEST text, at most once per 20 h, nothing recorded as a contact. Without --send it is a dry run (no click).
     "forms.selftest": {"pos": set(), "flags": {"--send": None, "--confirm": _choice("OWN-SITE-TEST")}},
+    "checker.potential": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 100)}},  # IMP2d job potential (read-only)
     # INV2 (15 Dec, why so few auto-replies): read-only. ack_audit reads sales@ with BODY.PEEK on read-only folders;
     # ack_dns only does DNS lookups for the sites we sent forms to.
     "tools.ack_audit": {"pos": set(), "flags": {"--days": _int(1, 14), "--imap": None}},
@@ -239,6 +240,7 @@ MODULES: dict[str, dict] = {
     "tools.failure_report": {"pos": set(), "flags": {"--hours": _int(1, 168), "--top": _int(1, 30)}},
     # IMP3: read-only - AI spend this month, pace, the date the monthly cap would run out, spend by purpose
     "ai_guard": {"pos": set(), "flags": {"--report": None}},
+    "checker.big_managers": {"pos": set(), "flags": {"--report": None}},   # IMP4: big block managers (read-only)
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")

@@ -73,13 +73,15 @@ def test_send_window(ctx):
 
 
 def test_forms_job_follows_the_forms_window_email_keeps_send_window(ctx):
-    """Ray 15 Dec 17:40: forms 24/7. The forms job is gated by forms.window; email/prospects/warm by send_window."""
+    """Ray 15 Dec 17:40: forms 24/7. The forms job is gated by forms.window; warm by send_window; cold email
+    (send/prospects) by email.cold_window, which falls back to send_window when unset."""
     from leadbot.forms.submit import forms_window
     win = forms_window(ctx)
     by_name = {j.name: j for j in M.jobs()}
     assert by_name["forms"].when is M._in_forms_window
-    for name in ("send", "prospects", "warm"):
-        assert by_name[name].when is M._in_window, name
+    for name in ("send", "prospects"):                    # IMP4 (Ray 16 Dec): cold email 08:00-12:00 (email.cold_window)
+        assert by_name[name].when is M._in_email_window, name
+    assert by_name["warm"].when is M._in_window
     for when in (datetime(2026, 12, 19, 10, 0, tzinfo=UK), datetime(2026, 12, 16, 3, 0, tzinfo=UK),
                  datetime(2026, 12, 16, 23, 59, tzinfo=UK), datetime(2026, 12, 16, 9, 0, tzinfo=UK)):
         ctx.now = lambda when=when: when
