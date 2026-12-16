@@ -1,0 +1,13 @@
+== diag pr2 at 2026-12-16T22:27:05Z (server time UTC) ==
+
+$ uptime
+ 22:27:05 up 12 min,  0 user,  load average: 0.17, 0.13, 0.08
+
+$ ps
+NAME                           IMAGE                      COMMAND                  SERVICE       CREATED          STATUS                          PORTS
+constfix-leads-asterisk-1      constfix-asterisk:latest   "/bin/sh /usr/local/…"   asterisk      54 minutes ago   Up 12 minutes (healthy)         
+constfix-leads-caddy-1         caddy:2                    "caddy run --config …"   caddy         33 hours ago     Up 12 minutes                   0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+constfix-leads-leadbot-1       constfix-leads:latest      "python -m leadbot.m…"   leadbot       14 minutes ago   Up 12 minutes                   
+constfix-leads-settings-1      constfix-leads:latest      "python -m leadbot.s…"   settings      14 minutes ago   Up 12 minutes                   127.0.0.1:8765->8765/tcp
+constfix-leads-voice-agent-1   constfix-voice:latest      "python -m leadbot.v…"   voice-agent   54 minutes ago   Restarting (1) 10 seconds ago   
+constfix-leads-webapp-1        constfix-leads:latest      "python -m leadbot.w…"   webapp        14 minutes ago   Up 12 minutes                   8080/tcp
