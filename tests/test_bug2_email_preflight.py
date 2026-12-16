@@ -120,3 +120,25 @@ def test_a_companies_house_name_in_capitals_is_not_shouted_in_the_subject(name, 
     groups (IDM, PPR) and names the firm writes in mixed case stay as they are."""
     from leadbot.outreach_mail.writer import short_name
     assert short_name(name) == want
+
+
+@pytest.mark.email_live
+def test_a_big_block_manager_put_on_email_before_big_blocks_existed_still_gets_rays_big_manager_email(ctx):
+    """CRAIG SHEEHAN LIMITED (live 16 Dec): 32 block companies care of it at Companies House, channel email, big_blocks
+    never recorded -> it would have had the ordinary email today instead of Ray's big-manager email."""
+    from leadbot.checker.big_managers import ensure_columns, lane
+    from leadbot.finder.agents import ensure_table
+    from leadbot.outreach_mail.sender import candidates
+    ensure_columns(ctx.db)
+    ensure_table(ctx)
+    fid = _firm(ctx, domain="craigsheehan.co.uk", name="CRAIG SHEEHAN LIMITED", firm_type="property management firm")
+    _contact(ctx, fid, "info@craigsheehan.co.uk", generic=1, url="https://craigsheehan.co.uk/")
+    ctx.db.execute("INSERT INTO ch_agents(key, label, blocks, firm_id, state) VALUES ('craig sheehan','CRAIG SHEEHAN',32,?,'done')",
+                   (fid,))
+    firm = ctx.db.one("SELECT * FROM firms WHERE id=?", (fid,))
+    assert firm["big_blocks"] is None and lane(ctx, firm) == "big"
+    mid = write_message(ctx, fid, "first", "email")
+    m = ctx.db.one("SELECT * FROM messages WHERE id=?", (mid,))
+    assert m["body_variant"] == "email-big-1" and "Companies House lists 32 residents' block companies" in m["body"]
+    ctx.db.execute("DELETE FROM messages WHERE id=?", (mid,))         # test DB only: the queue sees it again
+    assert (fid, "first") in candidates(ctx, 10)
