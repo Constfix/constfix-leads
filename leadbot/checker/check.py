@@ -501,6 +501,29 @@ def _gate_state(ctx) -> str:
 SEG_AI_TEXT = 2000          # IMP3b: half the old 4000 characters, the most telling text first
 SEG_AI_CACHE_DAYS = 90
 SEG_PROMPT_V = "2"          # ENH1 16 Dec: landlord companies are core; finance / investment-only firms are none
+SEG_MAX_TOKENS = 250
+# FIND1 16 Dec (live 24 h: 205 of ~1,700 segment answers came back EMPTY at the 250-token limit - 'stop=max_tokens,
+# 0 chars' - and 32 firms failed on all 4 tries, so they were dropped for good after passing area, PECR and
+# still-alive): an answer cut off at the limit gets ONE immediate retry with more room, instead of a 'retry later'
+# that re-reads the whole site 6 hours on and fails the same way.
+SEG_RETRY_TOKENS = 1024
+
+
+def _seg_ask(ctx, system: str, user: str, firm_id=None):
+    """The segment AI's JSON answer; cut off at the token limit -> asked once more with SEG_RETRY_TOKENS (an error
+    from that second answer goes to the caller, which logs it and retries the firm later, as before)."""
+    try:
+        return ctx.llm.json(system, user, max_tokens=SEG_MAX_TOKENS, purpose="checker:segment")
+    except Exception as e:            # noqa: BLE001
+        if "stop=max_tokens" not in str(e):
+            raise
+        first = str(e)[:160]
+    d = ctx.llm.json(system, user, max_tokens=SEG_RETRY_TOKENS, purpose="checker:segment")
+    try:
+        ctx.db.log_event("segment_llm_retry", firm_id, "checker", {"first": first, "ok": isinstance(d, dict)})
+    except Exception:                 # noqa: BLE001
+        pass
+    return d
 _SEG_PAGE_HINT = re.compile(r"about|who-we-are|what-we-do|services|our-services|management|lettings|landlords", re.I)
 
 
@@ -571,7 +594,8 @@ def _llm_segment(ctx, name, site, comp, domain: str | None = None, firm_id=None)
         pass
     if d is None:
         try:
-            d = ctx.llm.json(
+            d = _seg_ask(
+                ctx,
                 "Classify a UK firm for a London repairs contractor's outreach. Segments and their firm types: "
                 + json.dumps({k: v.get("types", []) for k, v in segs.items()})
                 + ". Judge the firm by what it does itself: a company that owns residential homes AND lets or looks "
@@ -579,8 +603,7 @@ def _llm_segment(ctx, name, site, comp, domain: str | None = None, firm_id=None)
                 "lends, advises, raises capital or invests (finance, asset / wealth management, bridging or "
                 "development finance, insurance capital) and does not look after buildings itself is 'none'."
                 + ' Return {"segment": "<segment key or none>", "firm_type": "<short>", "repair_contractor": true|false}.',
-                f"Firm: {name}\nHome page: {site.strong}\n\n{segment_text(site)}", max_tokens=250,
-                purpose="checker:segment")
+                f"Firm: {name}\nHome page: {site.strong}\n\n{segment_text(site)}", firm_id)
         except Exception as e:        # IMP1: an AI error is not a verdict - logged, and the firm is retried later
             try:
                 ctx.db.log_event("segment_llm_error", firm_id, "checker", {"error": str(e)[:200] or type(e).__name__})

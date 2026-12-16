@@ -239,3 +239,38 @@ def test_formfind_samples_checker_no_form_firms_and_passes_crawl_hints(ctx, monk
     assert [o["verdict"] for o in out] == ["none"] * 3 and {o["from"] for o in out} == {"forms lane", "checker"}
     assert ("rej.test", ["https://rej.test/contact-us"]) in seen_hints
     assert FF.recheck(ctx, rows, browser=None, budget_s=10) == []          # never past the diagnostics time limit
+
+
+# ---------------------------------------------------------------- the segment AI's cut-off answer
+def test_segment_answer_cut_off_at_the_limit_is_asked_once_more_with_room(ctx, monkeypatch):
+    """Live 24 h: 205 segment answers came back empty at 250 tokens ('stop=max_tokens, 0 chars'); 32 firms failed on
+    all 4 tries and were dropped after passing area, PECR and still-alive. One immediate retry with more room."""
+    from leadbot.checker import check
+    from leadbot.llm import LLMError
+    calls = []
+
+    class CutOnce:
+        available = True
+
+        def json(self, system, user, max_tokens=600, purpose=""):
+            calls.append(max_tokens)
+            if len(calls) == 1:
+                raise LLMError("no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')")
+            return {"segment": "core", "firm_type": "block manager", "repair_contractor": False}
+    ctx.llm = CutOnce()
+    site = SITE.Site(domain="acme.test", domains={"acme.test"}, strong="acme")
+    seg, ftype, comp = check._llm_segment(ctx, "Acme Ltd", site, 0, "acme.test", firm_id=7)
+    assert (seg, ftype) == ("core", "block manager") and calls == [250, check.SEG_RETRY_TOKENS]
+    ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='segment_llm_retry' AND firm_id=7"))
+    assert ev["ok"] is True and "0 chars" in ev["first"]
+
+    class Down:                                         # any other AI error: no second paid call, retried later
+        available = True
+
+        def json(self, system, user, max_tokens=600, purpose=""):
+            calls.append(max_tokens)
+            raise LLMError("anthropic 529")
+    ctx.llm, calls[:] = Down(), []
+    with __import__("pytest").raises(check.Reject):
+        check._llm_segment(ctx, "Beta Ltd", site, 0, "beta.test", firm_id=8)
+    assert calls == [250]
