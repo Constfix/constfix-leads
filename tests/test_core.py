@@ -20,7 +20,8 @@ def test_seed_import(ctx):
     db = ctx.db
     assert db.is_suppressed("domain", "https://www.savills.co.uk/x")
     assert db.is_suppressed("domain", "thesafetyeffect.co.uk")
-    assert db.scalar("SELECT COUNT(*) FROM contact_history WHERE channel='form'") == 1330
+    assert db.scalar("SELECT COUNT(*) FROM contact_history WHERE channel='form' AND source!='forms_used:replied'") == 1330
+    assert db.scalar("SELECT COUNT(*) FROM contact_history WHERE source='forms_used:replied'") == 19   # BLOCKB P2
     assert db.scalar("SELECT COUNT(*) FROM suppression WHERE kind='name'") > 100
 
 def test_limits_locked(ctx):
