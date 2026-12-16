@@ -68,6 +68,21 @@ FORM_PRO_VARIANTS: dict[str, tuple[str, str]] = {
 }
 PRO_SEASONAL = {"form-pro-1": ((12, 1), (1, 1))}      # label -> (first month/day on, last month/day on), wraps the year
 
+# ---- SUBCONTRACT LANE (segment 'subcontract_partner': repairs / FM contractors that subcontract; checker/subcontract.py).
+# Ray approved the lead type on 16 Dec. THIS IS RAY'S DRAFT - NOT APPROVED - lane off. Nothing in this lane is sent
+# while SUBCONTRACT_WORDING_APPROVED is False or limits contact_rules.subcontract_lane is false (send gate + writer).
+# First messages only; the normal opt-out line follows; subject: the approved neutral FORM_SUBJECT_DEFAULT.
+SUBCONTRACT_WORDING_APPROVED = False          # NOT APPROVED - lane off (only Ray's approval changes this)
+SUBCONTRACT_VARIANT = "sub-draft"
+SUBCONTRACT_DRAFT = (                         # NOT APPROVED - lane off
+    f"{PRO_INTRO}, a London repairs and maintenance contractor.",
+    "We take on subcontract work for maintenance and facilities companies across London and the towns within about "
+    "an hour of it: leaks, damp and mould, drainage, doors and locks, electrics, brickwork and general repairs. We're "
+    "SafeContractor and CHAS accredited and fully insured, there's no extra charge for evenings, weekends or bank "
+    "holidays, and every job comes with a 12-month warranty. Could we be added to your subcontractor list for "
+    "overflow or London jobs?")
+SUBCONTRACT_MAX_WORDS = 110                   # Ray's draft is never trimmed (84 words + the opt-out line)
+
 # ---- the Companies House block-count line (Ray, 16 Dec 03:25). A firm with BLOCK_LINE_MIN+ ACTIVE residents' / RTM
 # block companies registered care of it (ch_agents.blocks: counted from ch_bulk, which keeps only CompanyStatus
 # 'Active', one row per company number) gets this sentence straight after the "I'm Ray, Manager at ConstFix Ltd, ..."
@@ -925,12 +940,23 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
     line = None                                     # Ray 03:25: the Companies House block-count line
     if kind == "first" and ((channel == "email" and big) or (channel == "form" and _message_set(ctx) == "pro")):
         line = block_count_line(ctx, firm)
+    sub = kind != "apology" and (firm["segment"] or "") == "subcontract_partner"
     if kind == "apology":
         body = compose(first, [APOLOGY], channel, opt_out=False)
         subj = subject or "Sorry for the unwanted email"
         check = check_text(body, "", first_email=False, require_opt_out=False, max_words=None)
     else:
-        if kind == "rotation":
+        if sub:         # LEAD3: Ray's subcontract draft only, never the property wording; blocked until approved
+            from leadbot.checker.subcontract import sending_allowed
+            body = compose(first if channel == "email" else None, list(SUBCONTRACT_DRAFT), channel)
+            variant = body_variant = SUBCONTRACT_VARIANT
+            subj = subject or FORM_SUBJECT_DEFAULT
+            line = None
+            if not sending_allowed(ctx):
+                problems.append("subcontract lane is off: Ray's wording is NOT APPROVED")
+            if kind != "first":
+                problems.append("subcontract lane: first message only")
+        elif kind == "rotation":
             variant, body = rotation_body(ctx, firm, first, channel)
             subj = subject or (form_subject(ctx) if channel == "form" else pick_subject(ctx, firm)[1])
         elif kind == "followup":
@@ -971,8 +997,11 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
                                                max_words=None).problems if p.startswith("subject")]
         else:
             check = check_text(body, subj, first_email=(kind == "first"),
-                               max_words=email_line_limit(ctx) if line and line in body else max_words)
+                               max_words=SUBCONTRACT_MAX_WORDS if sub else
+                               email_line_limit(ctx) if line and line in body else max_words)
         limit = FORM_MAX_WORDS if channel == "form" and kind in ("first", "rotation") else max_words
+        if sub:
+            limit = SUBCONTRACT_MAX_WORDS
         if line and line in body:                       # the CH line's own room (coordinator, 16 Dec)
             limit = FORM_MAX_WORDS_WITH_LINE if channel == "form" else email_line_limit(ctx)
         if words_before_signoff(body) > limit:

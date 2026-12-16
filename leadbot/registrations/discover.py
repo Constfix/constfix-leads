@@ -138,6 +138,8 @@ def candidates(ctx, limit: int = 40) -> list:
     return ctx.db.all(
         "SELECT f.* FROM firms f WHERE f.website IS NOT NULL AND f.domain IS NOT NULL "
         "AND (f.status IN ('verified','contacted') OR (f.status='rejected' AND f.reject_reason LIKE '%supplier portal%')) "
+        "AND COALESCE(f.segment, '') != 'subcontract_partner' "     # LEAD3: never a subcontract firm's own application
+
         "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key = 'reg_looked:' || f.id AND kv.value >= date('now','-60 days')) "
         "ORDER BY (f.reject_reason LIKE '%supplier portal%') DESC, f.score DESC, f.id LIMIT ?", (int(limit),))
 

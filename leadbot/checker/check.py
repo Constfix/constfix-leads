@@ -310,6 +310,10 @@ def _check(ctx, firm, ev: dict) -> dict:
     t = _lap(ev, "contacts", t)
     form_url, notes = _form(ctx, firm["id"], site, ev)
     t = _lap(ev, "form", t)
+    from . import subcontract              # LEAD3: a subcontractor application / supply-chain form is never ours
+    if segment == subcontract.SEGMENT and subcontract.application_form(form_url):
+        ev["subcontract_form_skipped"] = form_url
+        form_url, notes = None, {}
     if form_url and notes:          # agent 10: learned human checks, mailto (leadbot/forms/prefilter.py)
         sig = (site.form_flags or {}).get("signals")
         if sig and not notes.get("signals") and form_url == site.form_url:
@@ -449,7 +453,14 @@ def _segment_rules_after(ctx, firm, site, text, ev, segment, firm_type, seg_scor
     if seg_weight <= 0:
         raise Reject(f"segment '{segment}' is switched off")
     if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER:
-        raise Reject("repair contractor that competes with us")
+        from . import subcontract           # LEAD3 (Ray 16 Dec: contractors that subcontract are a lead type) -
+        sub = subcontract.at_check(ctx, firm, site, text)     # None while contact_rules.subcontract_lane is off
+        if sub is not None:
+            ev["subcontract"] = sub.as_ev()
+            if sub.lead:
+                ev["segment"] = subcontract.SEGMENT
+                return subcontract.SEGMENT, subcontract.FIRM_TYPE
+        raise Reject(subcontract.COMPETITOR_REASON)
     if rules.large_landlord(text) and segment == "core":
         _portal(ctx, firm)
     return segment, firm_type
