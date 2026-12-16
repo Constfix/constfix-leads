@@ -1,0 +1,43 @@
+== diag blockb-rot-1 at 2026-12-16T17:06:12Z (server time UTC) ==
+
+$ sql: SELECT COUNT(*) msgs, COUNT(DISTINCT firm_id) firms, SUM(COALESCE(proof_level,'') IN ('page','server','email')) accepted, SUM(COALESCE(proof_level,'')='unconfirmed') unsure FROM messages WHERE channel='form' AND kind='rotation' AND status='sent' AND sent_at >= '2026-12-16 15:20:00'
+msgs	firms	accepted	unsure
+56	56	52	4
+(1 row(s))
+
+$ sql: SELECT r.id, r.firm_id, r.category, substr(r.subject,1,50) subj, r.received_at FROM replies r WHERE r.firm_id IN (SELECT firm_id FROM messages WHERE channel='form' AND kind='rotation' AND status='sent' AND sent_at >= '2026-12-16 15:20:00') AND r.received_at >= '2026-12-16 15:20:00' ORDER BY r.id
+id	firm_id	category	subj	received_at
+51	465	autoack	Aedifice Partnership | Thanks for getting in touch	2026-12-16 15:28:40
+52	847	stop	Re: MSR Surveying Inquiry Form Submission	2026-12-16 15:38:44
+(2 row(s))
+
+$ sql: SELECT COUNT(*) msgs, COUNT(DISTINCT firm_id) firms, SUM(COALESCE(proof_level,'') IN ('page','server','email')) accepted FROM messages WHERE channel='form' AND kind='first' AND status='sent' AND sent_at >= '2026-12-15 00:00:00'
+msgs	firms	accepted
+454	454	391
+(1 row(s))
+
+$ sql: SELECT r.category, COUNT(*) n, COUNT(DISTINCT r.firm_id) firms FROM replies r WHERE r.received_at >= '2026-12-15 00:00:00' AND r.firm_id IN (SELECT firm_id FROM messages WHERE channel='form' AND kind='first' AND status='sent' AND sent_at >= '2026-12-15 00:00:00') GROUP BY r.category ORDER BY n DESC
+category	n	firms
+autoack	29	29
+stop	5	5
+other	2	2
+price	1	1
+job	1	1
+interested	1	1
+(6 row(s))
+
+$ sql: SELECT r.id, r.firm_id, r.category, substr(r.from_addr,1,40) frm, substr(r.subject,1,50) subj, r.received_at FROM replies r WHERE r.category IN ('stop','complaint') AND r.received_at >= '2026-12-15 00:00:00' ORDER BY r.id
+id	firm_id	category	frm	subj	received_at
+5	1392	stop	bradley@courtneygreen.co.uk	FW: Repairs contractor for Courtney Green Block & 	2026-12-15 15:37:37
+34	2987	stop	rochelle@lathamsmith.co.uk	Re: New Message (sent by contact form at Latham Sm	2026-12-16 07:55:39
+35	1789	stop	info@payinless.co.uk	RE: You have a new message on your website	2026-12-16 08:45:15
+47	2290	stop	accounts@longbowproperty.london	RE: Website Message	2026-12-16 13:07:09
+49	4046	stop	website@yasmeenresidential.com	Yasmeen Residential: Get In Touch	2026-12-16 14:17:50
+50	4019	stop	joe@ajestateltd.com	The message was sent successfully.	2026-12-16 14:17:53
+52	847	stop	info@msrsurveying.co.uk	Re: MSR Surveying Inquiry Form Submission	2026-12-16 15:38:44
+(7 row(s))
+
+$ sql: SELECT type, COUNT(*) n FROM events WHERE ts >= '2026-12-16 15:20:00' AND type IN ('opt_out','form_complaint','forms_paused','complaint') GROUP BY type
+type	n
+opt_out	1
+(1 row(s))

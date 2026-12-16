@@ -1,0 +1,40 @@
+== diag b5-agt-2 at 2026-12-16T17:06:12Z (server time UTC) ==
+
+$ sql: SELECT COUNT(*) AS groups_waiting, SUM(n) AS blocks, SUM(n >= 5) AS five_plus FROM (SELECT upper(agent) AS a, COUNT(*) AS n, SUM(state = 'agent' AND COALESCE(via, '') NOT IN ('care_of', 'care_of (register file)')) AS w FROM rmc_self WHERE office = 'agent' AND agent IS NOT NULL AND agent != '' GROUP BY 1 HAVING COUNT(*) >= 2 AND w > 0) g
+groups_waiting	blocks	five_plus
+208	4170	137
+(1 row(s))
+
+$ sql: SELECT COUNT(*) AS no_ch_agent_no_firm, SUM(n) AS blocks FROM (SELECT upper(agent) AS a, COUNT(*) AS n, SUM(state = 'agent' AND COALESCE(via, '') NOT IN ('care_of', 'care_of (register file)')) AS w FROM rmc_self WHERE office = 'agent' AND agent IS NOT NULL AND agent != '' GROUP BY 1 HAVING COUNT(*) >= 2 AND w > 0) g WHERE NOT EXISTS (SELECT 1 FROM ch_agents c WHERE upper(c.label) = g.a OR upper(c.label) || ' LTD' = g.a OR upper(c.label) || ' LIMITED' = g.a) AND NOT EXISTS (SELECT 1 FROM firms f WHERE upper(f.name) = g.a OR upper(f.name) || ' LTD' = g.a OR upper(f.name) || ' LIMITED' = g.a)
+no_ch_agent_no_firm	blocks
+58	501
+(1 row(s))
+
+$ sql: SELECT a, n FROM (SELECT upper(agent) AS a, COUNT(*) AS n, SUM(state = 'agent' AND COALESCE(via, '') NOT IN ('care_of', 'care_of (register file)')) AS w FROM rmc_self WHERE office = 'agent' AND agent IS NOT NULL AND agent != '' GROUP BY 1 HAVING COUNT(*) >= 2 AND w > 0) g WHERE NOT EXISTS (SELECT 1 FROM ch_agents c WHERE upper(c.label) = g.a OR upper(c.label) || ' LTD' = g.a OR upper(c.label) || ' LIMITED' = g.a) AND NOT EXISTS (SELECT 1 FROM firms f WHERE upper(f.name) = g.a OR upper(f.name) || ' LTD' = g.a OR upper(f.name) || ' LIMITED' = g.a) ORDER BY n DESC LIMIT 25
+a	n
+URANG PROPERTY MANAGEMENT LTD	105
+SOUTHSIDE PROPERTY MANAGEMENT SERVICES LIMITED	39
+HARROW MANAGEMENT LTD	38
+BROUGHTON & CO LTD	29
+PAGE REGISTRARS LTD	27
+AXE BLOCK MANAGEMENT	20
+MEDWAY CITY ESTATE	16
+JFM BLOCK MANAGEMENT LIMITED	15
+CALDER & CO	13
+TRENT PARK PROPERTIES LLP	13
+EASTONS ( RENTALS) LIMITED	11
+SUSAN METCALFE RESIDENTIAL	9
+EASTONS ( RENTALS) LTD	8
+LONDON BLOCK MANAGEMENT LTD	8
+PRINCIPIA ESTATE & ASSET MANAGEMENT	8
+GRIFFIN RESIDENTIAL	7
+PARKFORDS MANAGEMENT LIMITED	7
+EASTONS RENTALS LTD	6
+ESTATE OFFICE	6
+A DANDY WREN LTD	5
+MOSS AND CO	5
+PARKFORDS MANAGEMENT	5
+SLOAN BLOCK MANAGEMENT	5
+STRANGFORD MANAGEMENT	5
+D S BURGE AND CO LTD	4
+(25 row(s))
