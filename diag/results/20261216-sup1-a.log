@@ -1,0 +1,131 @@
+== diag 20261216-sup1-a at 2026-12-16T09:58:06Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN checked_at < '2026-12-16 02:25' THEN 'a_before_0625' WHEN checked_at < '2026-12-16 02:55' THEN 'b_0625_0654' ELSE 'c_after_0654' END bucket, COUNT(*) n, SUM(form_url IS NOT NULL) with_form_url, SUM(form_notes IS NOT NULL) with_notes, SUM(COALESCE(big_blocks,0)>0) big FROM firms WHERE status='verified' AND channel='email' GROUP BY bucket
+bucket	n	with_form_url	with_notes	big
+a_before_0625	688	492	492	2
+b_0625_0654	9	5	5	0
+c_after_0654	45	25	25	1
+(3 row(s))
+
+$ sql: SELECT COALESCE(substr(source,1,instr(source||':',':')-1),'-') src, COUNT(*) n, SUM(form_url IS NOT NULL) fu, MIN(substr(checked_at,1,13)) first_chk, MAX(substr(checked_at,1,13)) last_chk FROM firms WHERE status='verified' AND channel='email' GROUP BY src ORDER BY n DESC
+src	n	fu	first_chk	last_chk
+forms_used	303	288	2026-12-15 12	2026-12-16 04
+ch_bulk	226	100	2026-12-15 14	2026-12-16 07
+companies_house	109	50	2026-12-15 15	2026-12-16 08
+directory	61	48	2026-12-15 14	2026-12-16 01
+brave	35	31	2026-12-15 11	2026-12-16 07
+ico	4	2	2026-12-15 23	2026-12-16 05
+osm	3	3	2026-12-15 21	2026-12-16 02
+member_list	1	0	2026-12-16 08	2026-12-16 08
+(8 row(s))
+
+$ sql: SELECT json_extract(form_notes,'$.captcha') cap, json_extract(form_notes,'$.usable') usable, json_extract(form_notes,'$.has_form') has_form, json_extract(form_notes,'$.inspected') insp, json_extract(form_notes,'$.platform_widget') pw, json_extract(form_notes,'$.form_kind') kind, json_extract(form_notes,'$.mailto') mailto, COUNT(*) n FROM firms WHERE status='verified' AND channel='email' AND form_notes IS NOT NULL GROUP BY 1,2,3,4,5,6,7 ORDER BY n DESC LIMIT 30
+cap	usable	has_form	insp	pw	kind	mailto	n
+1	0	1	1	None	general	None	379
+1	0	1	1	None	None	None	23
+0	0	0	1	None	unknown	None	15
+1	0	0	1	0	general	None	14
+0	0	1	1	None	general	None	10
+1	None	1	0	0	general	None	10
+0	1	1	1	None	None	None	9
+0	0	1	1	None	careers	None	6
+0	0	1	1	None	valuation	None	6
+0	0	0	1	0	valuation	None	5
+0	0	1	None	None	None	1	5
+1	0	1	1	None	careers	None	4
+1	0	1	1	None	repair	None	4
+None	None	0	1	None	None	None	3
+0	0	0	1	0	careers	None	3
+1	0	0	1	0	careers	None	3
+0	None	1	0	0	general	None	2
+0	0	1	1	None	None	None	2
+0	1	0	1	0	general	None	2
+0	1	1	1	None	general	None	2
+1	0	1	1	None	booking	None	2
+0	None	1	0	0	general	1	1
+0	None	1	0	1	general	None	1
+0	0	0	1	None	general	None	1
+0	0	0	1	0	general	None	1
+0	0	0	1	1	valuation	None	1
+0	0	1	0	0	general	1	1
+0	0	1	1	None	booking	None	1
+0	0	1	1	None	repair	None	1
+0	0	1	1	1	valuation	None	1
+(30 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND h.source!='forms_used:worked_not_sent')) in_history, SUM(EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id)) any_msg, SUM(EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id)) portal, SUM(f.is_corporate=1) corp, SUM(f.domain IS NULL) nodomain FROM firms f WHERE f.status='verified' AND f.channel='email'
+n	in_history	any_msg	portal	corp	nodomain
+742	252	10	18	742	0
+(1 row(s))
+
+$ sql: SELECT substr(h.source,1,30) src, COUNT(DISTINCT f.id) n FROM firms f JOIN contact_history h ON h.domain=f.domain WHERE f.status='verified' AND f.channel='email' GROUP BY src ORDER BY n DESC LIMIT 15
+src	n
+forms_used:sent	94
+forms_used:filled_for_ray	78
+forms_used:probably_sent	66
+forms_used:worked_not_sent	65
+ray_sent	44
+ray_inbox	5
+(6 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.inspect_reason') r, COUNT(*) n FROM events e WHERE e.type='verified' AND json_extract(e.data,'$.channel')='email' AND e.firm_id IN (SELECT id FROM firms WHERE status='verified' AND channel='email') GROUP BY r ORDER BY n DESC LIMIT 15
+r	n
+None	746
+(1 row(s))
+
+$ sql: SELECT substr(e.data,1,400) d FROM events e WHERE e.type='verified' AND json_extract(e.data,'$.channel')='email' ORDER BY e.id DESC LIMIT 3
+d
+{"pages": ["http://www.kjoalliance.com/"], "phones": ["447931327171"], "segment_by": "rules", "segment": "core", "finder_segment": "core", "segment_score": 4, "competitor_score": 0, "postcodes": ["NW7 2AS", "NW7 2AS"], "closeness": 1.0, "corporate_evidence": {"companies_house": "KJO ALLIANCE LTD", "
+{"pages": ["https://millhouseltd.co.uk/", "https://millhouseltd.co.uk/contact", "https://millhouseltd.co.uk/about"], "phones": ["447774234895"], "segment_by": "rules", "segment": "core", "finder_segment": "core", "segment_score": 30, "competitor_score": 0, "postcodes": ["NW7 4QL", "NW7 4QL"], "close
+{"pages": ["https://www.robinsons-surveyors.com/"], "phones": ["442071937800"], "segment_by": "ai", "postcodes": ["EC2A 4NE", "EC2A 4NE"], "closeness": 1.0, "corporate_evidence": {"register": "Companies House bulk file 2026-12-16", "companies_house": "ROBINSONS SURVEYORS LIMITED", "category": "Priva
+(3 row(s))
+
+$ sql: SELECT type, COUNT(*) n FROM events WHERE firm_id IN (SELECT id FROM firms WHERE status='verified' AND channel='email') AND type LIKE '%form%' GROUP BY type ORDER BY n DESC LIMIT 20
+type	n
+form_skipped	6
+form_mailto_to_email	6
+form_rerouted	5
+form_failed	5
+form_retry_later	4
+form_requeued_fixed	4
+form_cookie_banner	3
+form_by_hand_added	3
+form_field_blockers	2
+form_by_hand_skipped	2
+form_message_shortened	1
+form_filtered	1
+(12 row(s))
+
+$ sql: SELECT f.id, f.domain, substr(f.checked_at,1,16) chk, f.form_url, substr(f.form_notes,1,160) notes FROM firms f WHERE f.status='verified' AND f.channel='email' AND f.form_url IS NOT NULL ORDER BY f.id DESC LIMIT 25
+id	domain	chk	form_url	notes
+3689	kjoalliance.com	2026-12-16 08:31	http://www.kjoalliance.com/	{"has_form": true, "form_url": "http://www.kjoalliance.com/", "captcha": true, "captcha_signals": ["form:CAPTCHA field in the form", "form:maths question: '10 +
+3686	millhouseltd.co.uk	2026-12-16 08:30	https://millhouseltd.co.uk/contact	{"has_form": true, "form_url": "https://millhouseltd.co.uk/contact", "captcha": true, "captcha_signals": ["form:Cloudflare Turnstile box in the form"], "tickbox
+3680	robinsons-surveyors.com	2026-12-16 08:14	https://www.robinsons-surveyors.com/	{"has_form": false, "form_kind": "unknown", "captcha": false, "captcha_kind": [], "unknown_js": true, "js_vendors": ["wix"], "resident_repair_form": false, "car
+3668	wembleyproperties.net	2026-12-16 07:37	https://www.wembleyproperties.net/	{"has_form": true, "form_kind": "general", "captcha": true, "captcha_kind": ["human check"], "signals": {"tool": "Fluent Forms", "builder": "wordpress", "action
+3667	woodsproperties.co.uk	2026-12-16 07:37	https://woodsproperties.co.uk/contact	{"has_form": true, "form_url": "https://woodsproperties.co.uk/contact", "captcha": true, "captcha_signals": ["form:CAPTCHA field in the form", "form:picture cod
+3664	channelassetmanagement.co.uk	2026-12-16 07:36	http://channelassetmanagement.co.uk/	{"has_form": true, "form_kind": "general", "captcha": false, "captcha_kind": [], "signals": {"tool": "custom", "builder": "static", "action_host": "mailto", "hu
+3658	onyxkeyproperties.co.uk	2026-12-16 07:35	https://www.onyxkeyproperties.co.uk/list-your-property/	{"has_form": true, "form_kind": "general", "captcha": true, "captcha_kind": ["human check"], "signals": {"tool": "Fluent Forms", "builder": "wordpress", "action
+3657	gatoffproperties.co.uk	2026-12-16 07:35	https://www.gatoffproperties.co.uk/contact/	{"has_form": true, "form_kind": "general", "captcha": true, "captcha_kind": ["human check"], "signals": {"tool": "Elementor", "builder": "wordpress", "action_ho
+3656	strivingproperties.com	2026-12-16 07:36	https://www.strivingproperties.com/contact	{"has_form": true, "form_url": "https://www.strivingproperties.com/contact", "captcha": true, "captcha_signals": ["form:Cloudflare Turnstile box in the form"], 
+3629	perrenproperty.co.uk	2026-12-16 07:30	https://perrenproperty.co.uk/contact-us	{"has_form": true, "form_url": "https://perrenproperty.co.uk/contact-us", "captcha": true, "captcha_signals": ["form:reCAPTCHA box in the form", "form:reCAPTCHA
+3621	parking-partners.co.uk	2026-12-16 07:17	https://www.parking-partners.co.uk/contact	{"has_form": true, "form_url": "https://www.parking-partners.co.uk/contact", "captcha": true, "captcha_signals": ["form:CAPTCHA field in the form", "form:reCAPT
+3595	yourotherplace.com	2026-12-16 06:36	https://www.yourotherplace.com/contact	{"has_form": false, "form_kind": "unknown", "captcha": false, "captcha_kind": [], "unknown_js": true, "js_vendors": ["wix"], "resident_repair_form": false, "car
+3567	tcubeproperty.co.uk	2026-12-16 05:29	https://tcubeproperty.co.uk/contact/	{"has_form": true, "form_kind": "general", "captcha": true, "captcha_kind": ["human check"], "signals": {"tool": "Fluent Forms", "builder": "wordpress", "action
+3551	joyhomeslondon.co.uk	2026-12-16 05:16	https://joyhomeslondon.co.uk/contact	{"has_form": true, "form_url": "https://joyhomeslondon.co.uk/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketin
+3549	makgudltd.co.uk	2026-12-16 05:16	https://makgudltd.co.uk/#/contact	{"has_form": true, "form_url": "https://makgudltd.co.uk/#/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_o
+3498	woodandpilcher.co.uk	2026-12-16 02:16	https://www.woodandpilcher.co.uk/contact	{"has_form": true, "form_url": "https://www.woodandpilcher.co.uk/contact", "captcha": true, "captcha_signals": ["form:reCAPTCHA tick box in the form", "form:reC
+3493	stackandbonner.co.uk	2026-12-16 01:08	https://stackandbonner.com/contact-us/	{"has_form": true, "form_url": "https://stackandbonner.com/contact-us/", "captcha": true, "captcha_signals": ["form:Cloudflare Turnstile box in the form", "form
+3491	canonburymanagement.co.uk	2026-12-16 01:08	https://canonbury.management/block-management	{"has_form": true, "form_url": "https://canonbury.management/block-management", "captcha": true, "captcha_signals": ["form:CAPTCHA field in the form", "form:reC
+3489	hopsonproperty.co.uk	2026-12-16 01:05	https://www.hopsonproperty.co.uk/contact.aspx	{"has_form": true, "form_url": "https://www.hopsonproperty.co.uk/contact.aspx", "captcha": true, "captcha_signals": ["form:reCAPTCHA script in the form", "form:
+3481	collins-residential.co.uk	2026-12-16 01:02	https://www.collins-residential.co.uk/contact-us/	{"has_form": true, "form_url": "https://www.collins-residential.co.uk/contact-us/", "captcha": true, "captcha_signals": ["form:reCAPTCHA token field in the form
+3480	1stcallproperty.com	2026-12-16 01:02	https://www.1stcallproperty.com/contact-us/	{"has_form": true, "form_url": "https://www.1stcallproperty.com/contact-us/", "captcha": true, "captcha_signals": ["form:script runs reCAPTCHA for this form"], 
+3475	ahlansley.co.uk	2026-12-16 00:55	https://ahlansley.co.uk/contact/	{"has_form": true, "form_url": "https://ahlansley.co.uk/contact/", "captcha": true, "captcha_signals": ["form:reCAPTCHA v3 in the form", "form:invisible reCAPTC
+3474	theori.co.uk	2026-12-16 00:53	https://theori.co.uk/contact/	{"has_form": false, "form_kind": "careers", "captcha": false, "captcha_kind": [], "signals": {"tool": "Formidable", "builder": "wordpress", "action_host": "own"
+3472	srbpropertymanagement.co.uk	2026-12-16 00:52	https://www.srbpropertymanagement.co.uk/contact-us	{"has_form": true, "form_url": "https://www.srbpropertymanagement.co.uk/contact-us", "captcha": true, "captcha_signals": ["form:reCAPTCHA tick box in the form",
+3471	homemanco.co.uk	2026-12-16 00:51	https://www.homemanco.co.uk/contact/	{"has_form": true, "form_url": "https://www.homemanco.co.uk/contact/", "captcha": true, "captcha_signals": ["form:CAPTCHA field in the form", "form:invisible re
+(25 row(s))
+
+$ sql: SELECT COUNT(*) msgs_email_sent_today FROM messages WHERE channel='email' AND status='sent' AND sent_at >= date('now')
+msgs_email_sent_today
+16
+(1 row(s))

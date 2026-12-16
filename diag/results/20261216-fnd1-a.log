@@ -1,0 +1,194 @@
+== diag 20261216-fnd1-a at 2026-12-16T09:58:06Z (server time UTC) ==
+
+$ sql: SELECT type, COALESCE(json_extract(data,'$.channel'),'-') ch, COUNT(*) n, COUNT(DISTINCT firm_id) firms FROM events WHERE type IN ('verified','rejected') AND source='checker' AND ts >= datetime('now','-3 days') GROUP BY 1,2 ORDER BY n DESC
+type	ch	n	firms
+rejected	-	4649	2685
+verified	email	879	865
+verified	form	808	799
+verified	assist	26	26
+verified	none	3	3
+verified	ray	1	1
+(6 row(s))
+
+$ sql: SELECT CASE WHEN r LIKE 'suppressed%' OR r LIKE 'registered name matches%' THEN 'suppressed / dnc / client' WHEN r LIKE 'big chain%' THEN 'big chain' WHEN r LIKE 'group-owned%' THEN 'group-owned' WHEN r LIKE 'checker error%' THEN 'checker error' ELSE substr(r,1,95) END k, COUNT(*) n FROM (SELECT json_extract(data,'$.reason') r FROM events WHERE type='rejected' AND source='checker' AND ts >= datetime('now','-3 days')) GROUP BY k ORDER BY n DESC LIMIT 45
+k	n
+not confirmed corporate (PECR)	1213
+no target segment fit (site doesn't show a target type)	1131
+no verifiable fact	391
+site unreachable or blocks bots (ConnectError)	273
+segment check failed (AI error), retry later	242
+site unreachable or blocks bots (blocked)	237
+site unreachable or blocks bots (ConnectTimeout)	181
+outside area (London and the towns within about an hour of it)	115
+area unknown	112
+not a firm type that hires contractors (property sourcing / investment deals)	80
+no usable form without CAPTCHA, no email	72
+group-owned	56
+checker error	51
+repair contractor that competes with us	46
+not a firm type that hires contractors (inventory clerk / referencing / relocation)	41
+suppressed / dnc / client	40
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)	38
+segment 'sellers' is switched off	35
+big chain	27
+council / large housing association: supplier portal only, listed for Ray	23
+sole trader / ordinary partnership (PECR)	20
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, recaptcha)	20
+looks inactive: files dormant accounts at Companies House (not trading)	18
+fire-protection installer: does the same work as us (competitor)	12
+not a firm type that hires contractors (finance / investment / advisory only)	11
+parked or for-sale website	10
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha)	10
+looks inactive: confirmation statement overdue at Companies House	10
+site isn't in English (its pages are in another language)	9
+not a firm type that hires contractors (sales-only estate agent)	9
+not a firm type that hires contractors (mortgage broker / conveyancer)	7
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, turnstile)	7
+looks inactive: the website is an unfinished template ('lorem ipsum' placeholder text)	7
+site unreachable or blocks bots (robots.txt disallows)	6
+phone number on do-not-contact / already-messaged list	6
+site unreachable or blocks bots (RemoteProtocolError)	5
+not confirmed corporate (PECR): company number on site is not an active Companies House record	5
+no usable form without CAPTCHA, no email (form has a CAPTCHA: captcha, recaptcha)	5
+site unreachable or blocks bots (HTTP 500)	4
+site unreachable or blocks bots (HTTP 404)	4
+not a firm type that hires contractors (company secretary / registered office service)	4
+no usable form without CAPTCHA, no email (form has a CAPTCHA: captcha)	4
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser)	4
+looks inactive: Companies House shows a proposal to strike the company off	4
+first-aid / safety training provider (doesn't hire repair contractors)	4
+(45 row(s))
+
+$ sql: SELECT substr(COALESCE(json_extract(f.form_notes,'$.reason'), json_extract(f.form_notes,'$.wrong_form'), CASE WHEN f.form_notes IS NULL THEN 'notes NULL' ELSE 'no reason' END),1,70) why, CASE WHEN f.form_url IS NULL THEN 0 ELSE 1 END has_url, COUNT(*) n FROM firms f WHERE f.id IN (SELECT firm_id FROM events WHERE type='rejected' AND source='checker' AND ts >= datetime('now','-3 days') AND json_extract(data,'$.reason') LIKE 'no usable form%') GROUP BY why, has_url ORDER BY n DESC LIMIT 30
+why	has_url	n
+no reason	1	91
+no general enquiry form found	0	65
+no general enquiry form found	1	8
+notes NULL	1	2
+a booking / request form ('Book a free rent valuation')	1	1
+robots.txt disallows	0	1
+valuation / viewing / payment / newsletter form	1	1
+(7 row(s))
+
+$ sql: SELECT CASE WHEN f.form_url IS NULL THEN 'no form_url' ELSE 'form_url' END fu, substr(COALESCE(json_extract(f.form_notes,'$.wrong_form'), json_extract(f.form_notes,'$.reason'), CASE WHEN json_extract(f.form_notes,'$.captcha') THEN 'captcha' END, CASE WHEN json_extract(f.form_notes,'$.platform_widget') THEN 'platform widget' END, json_extract(f.form_notes,'$.form_kind'), '-'),1,60) why, COUNT(*) n FROM firms f WHERE f.id IN (SELECT firm_id FROM events WHERE type='verified' AND source='checker' AND json_extract(data,'$.channel')='email' AND ts >= datetime('now','-3 days')) GROUP BY fu, why ORDER BY n DESC LIMIT 30
+fu	why	n
+form_url	captcha	465
+no form_url	-	261
+form_url	no general enquiry form found	55
+form_url	general	45
+form_url	-	16
+form_url	valuation / viewing / payment / newsletter form	6
+form_url	valuation	4
+form_url	careers	3
+form_url	careers form	3
+form_url	repair	2
+form_url	a booking / request form ('Request Valuation')	1
+form_url	a booking form (it asks 'Message')	1
+form_url	a booking form (it asks 'Subject * Please select... Sales En	1
+form_url	platform widget	1
+form_url	residents' repair form	1
+(15 row(s))
+
+$ sql: SELECT substr(COALESCE(x.r,'-'),1,80) last_skip, COUNT(*) n FROM firms f LEFT JOIN (SELECT firm_id, json_extract(data,'$.reason') r, MAX(id) mid FROM events WHERE type='form_skipped' GROUP BY firm_id) x ON x.firm_id=f.id WHERE f.status='verified' AND f.channel='none' GROUP BY last_skip ORDER BY n DESC LIMIT 40
+last_skip	n
+-	73
+captcha form (we only use forms without a CAPTCHA)	41
+no general enquiry form found	23
+time limit hit (site hung) (second time)	7
+gave up: form failed twice (no confirmation and the form is unchanged (nothing w	4
+this form only opens an email program; nothing goes to their server	3
+send_gate: no fact quote (no quote, no send)	3
+resident_repair_form	3
+gave up: form failed twice (no confirmation and the form is unchanged)	3
+gave up: form failed twice (error or validation message: 'Please select an inter	3
+gave up: form failed twice (the Send button stayed greyed out – their form didn'	2
+TimeoutError: Locator.select_option: Timeout 8000ms exceeded.
+Call log:
+  - wait	2
+TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting 	2
+Error: Locator.evaluate: TypeError: object is not iterable (cannot read property	2
+site not loading (TimeoutError) (second time)	1
+send_gate: gsp.uk.com found in sales@ Gmail (1 sent, 0 received)	1
+send_gate: form has a CAPTCHA (yes)	1
+send_gate: collinsonhall.co.uk found in sales@ Gmail (1 sent, 0 received)	1
+send_gate: channel form but the checker chose none	1
+send_gate: barrain.co.uk found in sales@ Gmail (0 sent, 1 received)	1
+required fields we can't fill honestly: YES, I AM OKAY WITH THIS	1
+required fields we can't fill honestly: I am happy for Mr Leak to contact me abo	1
+required fields we can't fill honestly: I agree to receive other communications 	1
+required fields we can't fill honestly: Contact Number *	1
+required fields we can't fill honestly: Bedrooms *, Expected rent (pcm) *, Prope	1
+required fields we can't fill honestly: Age of property *	1
+no_solicitation	1
+no box for our message on this form	1
+message box too small (max 200 characters)	1
+message box too small (max 180 characters)	1
+gave up: form failed twice (the site's app didn't receive our details (CAPTCHA r	1
+gave up: form failed twice (the site said: Please tick the box to confirm you wi	1
+gave up: form failed twice (the site said no: 'reCAPTCHA verification failed')	1
+gave up: form failed twice (the site said no: 'There was an error sending your m	1
+gave up: form failed twice (the site said no: 'Something went wrong.')	1
+gave up: form failed twice (the site said no (Elementor: 'Your submission failed	1
+gave up: form failed twice (nothing was sent: their page went to another page, b	1
+gave up: form failed twice (error shown: generic:Email configuration is incomple	1
+gave up: form failed twice (error or validation message: 'be submitted due to th	1
+gave up: form failed twice (error or validation message: 'We couldn’t send your 	1
+(40 row(s))
+
+$ sql: SELECT strftime('%m-%d %H', ts) h, SUM(type='verified') ver, SUM(type='rejected') rej, SUM(type='verified' AND json_extract(data,'$.channel')='form') form FROM events WHERE type IN ('verified','rejected') AND source='checker' AND ts >= datetime('now','-30 hours') GROUP BY h ORDER BY h
+h	ver	rej	form
+12-15 11	6	87	1
+12-15 12	34	92	0
+12-15 13	213	357	60
+12-15 14	216	573	78
+12-15 15	65	193	33
+12-15 16	85	220	43
+12-15 17	51	252	29
+12-15 18	55	160	40
+12-15 19	38	123	20
+12-15 20	54	352	36
+12-15 21	411	563	217
+12-15 22	84	266	50
+12-15 23	148	508	73
+12-16 00	89	309	37
+12-16 01	27	219	11
+12-16 02	23	48	7
+12-16 03	6	38	5
+12-16 04	28	58	16
+12-16 05	25	36	20
+12-16 06	15	102	10
+12-16 07	34	38	16
+12-16 08	10	50	6
+12-16 09	0	5	0
+(23 row(s))
+
+$ sql: SELECT source, COUNT(*) n FROM events WHERE type='found' AND ts >= datetime('now','-24 hours') GROUP BY source ORDER BY n DESC LIMIT 20
+source	n
+ch_bulk	1137
+companies_house	737
+brave	347
+directory:tpo	116
+directory:lca	100
+directory:tpi	72
+ico	25
+osm	22
+directory:fia	19
+directory:rics	9
+award	8
+member_list:arco	7
+rsh	6
+directory:ipla	4
+(14 row(s))
+
+$ sql: SELECT status, COUNT(*) n FROM firms GROUP BY status ORDER BY n DESC
+status	n
+rejected	2081
+verified	1156
+contacted	432
+dup	18
+dnc	4
+replied	3
+excluded	2
+(7 row(s))
