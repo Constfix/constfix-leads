@@ -1,0 +1,29 @@
+== diag 20261216-fnd1-h at 2026-12-16T10:39:16Z (server time UTC) ==
+
+$ sql: SELECT substr(data,1,160) d, COUNT(*) n FROM events WHERE type='fact_llm_error' AND ts >= datetime('now','-24 hours') GROUP BY substr(data,1,60) ORDER BY n DESC LIMIT 6
+d	n
+{"error": "LLMError"}	1568
+(1 row(s))
+
+$ sql: SELECT strftime('%m-%d %H', ts) h, COUNT(*) n FROM events WHERE type='fact_llm_error' AND ts >= datetime('now','-24 hours') GROUP BY h ORDER BY h
+h	n
+12-15 12	34
+12-15 13	231
+12-15 14	293
+12-15 15	120
+12-15 16	185
+12-15 17	123
+12-15 18	176
+12-15 19	102
+12-15 20	111
+12-15 21	164
+12-15 22	29
+(11 row(s))
+
+$ sql: SELECT note, COUNT(*) n, ROUND(SUM(cost_usd),2) usd, MAX(ts) last FROM spend WHERE provider='llm' AND ts >= datetime('now','-24 hours') GROUP BY note ORDER BY n DESC
+note	n	usd	last
+checker:segment	1673	3.86	2026-12-16 10:23:11
+checker:fact	1591	4.84	2026-12-15 22:25:35
+smooth_fact	241	0.12	2026-12-15 22:26:47
+reply_classify	7	0.01	2026-12-16 08:45:15
+(4 row(s))

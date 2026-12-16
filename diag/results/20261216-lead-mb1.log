@@ -1,0 +1,17 @@
+== diag 20261216-lead-mb1 at 2026-12-16T10:39:16Z (server time UTC) ==
+
+$ sql: SELECT ts, type, substr(data,1,400) d FROM events WHERE type IN ('mailbox_stopped','bounce_hard','bounce_soft','mailbox_resumed') AND ts >= date('now','-1 day') ORDER BY ts DESC LIMIT 8
+ts	type	d
+2026-12-16 10:36:12	mailbox_stopped	{"reason": "bounce rate 4/55 over 7 days", "until": "2026-12-23"}
+2026-12-16 10:36:12	bounce_hard	{"to": "stonesresidential@jetportalreg.co.uk", "status": "5.7.367", "cause": "mailbox doesn't exist", "mailbox": "sales@constfix.co.uk"}
+2026-12-15 16:45:09	bounce_hard	{"to": "2300enquiries@newagelettings.co.uk", "status": "5.1.10", "cause": "phone number glued to the address (copied wrongly from a website)", "mailbox": "sales@constfix.co.uk"}
+2026-12-15 16:45:09	bounce_hard	{"to": "info@sajiproperty.com", "status": "5.1.1", "cause": "mailbox doesn't exist", "mailbox": "sales@constfix.co.uk"}
+2026-12-15 16:45:09	bounce_hard	{"to": "stroudgreen@hobartsproperty.co.uk", "status": "5.4.1", "cause": "mailbox doesn't exist", "mailbox": "sales@constfix.co.uk"}
+(5 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) d FROM events WHERE type='ch_run' ORDER BY ts DESC LIMIT 3
+ts	d
+2026-12-16 10:36:42	{"companies": 2192, "skip_name": 2025, "looked_up": 30, "lookup_seconds": 26.700000000000003, "skip_seen": 8, "skip_blocked": 4, "resting": 1, "skip_rmc": 125, "seconds": 24.8, "new": 0}
+2026-12-16 10:34:47	{"companies": 2250, "skip_name": 1722, "looked_up": 17, "lookup_seconds": 45.2, "skip_seen": 6, "skip_blocked": 5, "skip_rmc": 500, "seconds": 39.1, "new": 0}
+2026-12-16 10:32:38	{"companies": 1212, "skip_name": 1173, "skip_blocked": 4, "looked_up": 24, "lookup_seconds": 39.60000000000001, "skip_seen": 11, "seconds": 39.3, "new": 0}
+(3 row(s))
