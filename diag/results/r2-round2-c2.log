@@ -1,0 +1,326 @@
+== diag r2-round2-c2 at 2026-12-16T14:16:26Z (server time UTC) ==
+
+$ sql: WITH s AS (SELECT domain, MIN(contacted_on) d FROM contact_history WHERE source='ray_sent' GROUP BY domain), r AS (SELECT domain, MIN(contacted_on) d FROM contact_history WHERE source='ray_inbox' AND replied=1 GROUP BY domain), j AS (SELECT s.domain, s.d, (r.domain IS NOT NULL AND r.d>=s.d) rep, EXISTS(SELECT 1 FROM suppression z WHERE z.kind='domain' AND z.value=s.domain AND z.source='ray_inbox') stop, f.id fid, f.firm_type, f.source, f.potential, f.potential_why, f.big_blocks, f.company_no, f.keyword FROM s LEFT JOIN r ON r.domain=s.domain LEFT JOIN firms f ON f.domain=s.domain) SELECT COUNT(*) sent_domains, SUM(rep) replied, SUM(rep AND stop) stops, SUM(fid IS NOT NULL) in_firms, SUM(rep AND fid IS NOT NULL) rep_in_firms FROM j
+sent_domains	replied	stops	in_firms	rep_in_firms
+762	47	3	157	25
+(1 row(s))
+
+$ sql: WITH s AS (SELECT domain, MIN(contacted_on) d FROM contact_history WHERE source='ray_sent' GROUP BY domain), r AS (SELECT domain, MIN(contacted_on) d FROM contact_history WHERE source='ray_inbox' AND replied=1 GROUP BY domain), j AS (SELECT s.domain, s.d, (r.domain IS NOT NULL AND r.d>=s.d) rep, EXISTS(SELECT 1 FROM suppression z WHERE z.kind='domain' AND z.value=s.domain AND z.source='ray_inbox') stop, f.id fid, f.firm_type, f.source, f.potential, f.potential_why, f.big_blocks, f.company_no, f.keyword FROM s LEFT JOIN r ON r.domain=s.domain LEFT JOIN firms f ON f.domain=s.domain) SELECT COALESCE(lower(firm_type),'(not in firms)') ft, COUNT(*) n, SUM(rep) rep, SUM(rep AND stop) stop FROM j GROUP BY 1 HAVING COUNT(*)>=8 ORDER BY 2 DESC
+ft	n	rep	stop
+(not in firms)	670	45	3
+letting agent that manages property	36	1	0
+property management firm	26	1	0
+block manager	9	0	0
+(4 row(s))
+
+$ sql: WITH s AS (SELECT domain, MIN(contacted_on) d FROM contact_history WHERE source='ray_sent' GROUP BY domain), r AS (SELECT domain, MIN(contacted_on) d FROM contact_history WHERE source='ray_inbox' AND replied=1 GROUP BY domain), j AS (SELECT s.domain, s.d, (r.domain IS NOT NULL AND r.d>=s.d) rep, EXISTS(SELECT 1 FROM suppression z WHERE z.kind='domain' AND z.value=s.domain AND z.source='ray_inbox') stop, f.id fid, f.firm_type, f.source, f.potential, f.potential_why, f.big_blocks, f.company_no, f.keyword FROM s LEFT JOIN r ON r.domain=s.domain LEFT JOIN firms f ON f.domain=s.domain) SELECT CASE WHEN fid IS NULL THEN 'z-none' WHEN lower(firm_type) LIKE '%block%' OR lower(firm_type) LIKE '%estate manag%' OR lower(firm_type) LIKE '%rmc%' OR COALESCE(big_blocks,0)>=3 OR potential_why LIKE '%blocks/developments%' OR potential_why LIKE '%block companies%' THEN 'a-block' ELSE 'b-other' END blk, CASE WHEN COALESCE(potential_why,'') LIKE '%repair reporting%' THEN 'rep' ELSE '-' END rp, COUNT(*), SUM(rep), SUM(rep AND stop) FROM j GROUP BY 1,2
+blk	rp	COUNT(*)	SUM(rep)	SUM(rep AND stop)
+a-block	-	20	0	0
+a-block	rep	3	0	0
+b-other	-	119	24	3
+b-other	rep	15	1	0
+z-none	-	605	22	0
+(5 row(s))
+
+$ sql: WITH s AS (SELECT domain, MIN(contacted_on) d FROM contact_history WHERE source='ray_sent' GROUP BY domain), r AS (SELECT domain, MIN(contacted_on) d FROM contact_history WHERE source='ray_inbox' AND replied=1 GROUP BY domain), j AS (SELECT s.domain, s.d, (r.domain IS NOT NULL AND r.d>=s.d) rep, EXISTS(SELECT 1 FROM suppression z WHERE z.kind='domain' AND z.value=s.domain AND z.source='ray_inbox') stop, f.id fid, f.firm_type, f.source, f.potential, f.potential_why, f.big_blocks, f.company_no, f.keyword FROM s LEFT JOIN r ON r.domain=s.domain LEFT JOIN firms f ON f.domain=s.domain) SELECT j.domain, j.d, j.firm_type, j.source, j.potential, substr(j.potential_why,1,60), j.stop FROM j WHERE j.rep ORDER BY j.d
+domain	d	firm_type	source	potential	substr(j.potential_why,1,60)	stop
+advancebm.co.uk	2026-10-16	None	forms_used	None	None	0
+barosa.co.uk	2026-10-16	None	None	None	None	0
+cadmusproperty.co.uk	2026-10-16	None	forms_used	None	None	0
+chestertons.co.uk	2026-10-16	None	None	None	None	0
+hammondproperties.co.uk	2026-10-16	None	None	None	None	0
+primanage.co.uk	2026-10-23	None	None	None	None	0
+arrowlm.co.uk	2026-12-07	None	None	None	None	0
+genapm.com	2026-12-07	None	None	None	None	0
+mayfords.com	2026-12-07	None	None	None	None	0
+urang.co.uk	2026-12-07	None	None	None	None	0
+crawco.co.uk	2026-12-08	None	None	None	None	0
+elmgroup.org.uk	2026-12-08	None	forms_used	None	None	0
+homesofheaven.co.uk	2026-12-08	None	forms_used	None	None	0
+managedpartnerships.co.uk	2026-12-08	None	forms_used	None	None	1
+pettyson.co.uk	2026-12-08	None	forms_used	None	None	0
+shproperties.net	2026-12-08	None	forms_used	None	None	0
+vestrapm.com	2026-12-08	None	forms_used	None	None	0
+xl-property.co.uk	2026-12-08	None	forms_used	None	None	0
+b3living.org.uk	2026-12-09	None	forms_used	None	None	0
+dayandbell.co.uk	2026-12-09	None	forms_used	None	None	1
+fullergilbert.co.uk	2026-12-09	letting agent that manages property	forms_used	0.525		0
+gppmgroup.co.uk	2026-12-09	property management firm	forms_used	0.593	repair reporting / approved contractors on its site · active	0
+houghtonestates.com	2026-12-09	None	forms_used	None	None	0
+londonfiredoorconsultants.co.uk	2026-12-09	None	forms_used	None	None	0
+mwfinman.com	2026-12-09	None	None	None	None	0
+quadrisinsurance.co.uk	2026-12-09	None	forms_used	None	None	0
+nichollsresidential.co.uk	2026-12-10	None	forms_used	None	None	0
+rentmyblock.co.uk	2026-12-10	None	forms_used	None	None	0
+rhwestates.co.uk	2026-12-10	None	forms_used	None	None	0
+tnsales.co.uk	2026-12-10	None	None	None	None	0
+wearepreferred.co.uk	2026-12-10	None	forms_used	None	None	0
+awjconstruction.co.uk	2026-12-11	None	None	None	None	0
+calconprojectslimited.com	2026-12-11	None	None	None	None	0
+fiscouk.com	2026-12-11	None	None	None	None	0
+pm-estates.co.uk	2026-12-11	None	forms_used	None	None	1
+reactikservicesltd.com	2026-12-11	None	None	None	None	0
+rightio.co.uk	2026-12-11	None	None	None	None	0
+serviceteam.co.uk	2026-12-11	None	None	None	None	0
+hazardfreesafety.co.uk	2026-12-12	None	forms_used	None	None	0
+londonfireriskanddoors.co.uk	2026-12-12	None	None	None	None	0
+eastendsparerooms.com	2026-12-14	None	None	None	None	0
+harveywheeler.com	2026-12-14	None	forms_used	None	None	0
+omnicroft.co.uk	2026-12-14	None	None	None	None	0
+stpancrasalmshouses.org	2026-12-14	None	forms_used	None	None	0
+wsrealestates.co.uk	2026-12-14	None	None	None	None	0
+allpropertyclaims.co.uk	2026-12-15	None	forms_used	None	None	0
+s2fmail.com	2026-12-16	None	None	None	None	0
+(47 row(s))
+
+$ sql: WITH p AS (SELECT f.id, f.name, f.domain, f.firm_type, f.source, f.potential, f.check_score, f.score, f.big_blocks, f.area, (lower(f.firm_type) LIKE '%block%' OR lower(f.firm_type) LIKE '%estate manag%' OR lower(f.firm_type) LIKE '%rmc%' OR lower(f.firm_type) LIKE '%leasehold%' OR lower(f.firm_type) LIKE 'managing agent%' OR COALESCE(f.big_blocks,0)>=3 OR EXISTS(SELECT 1 FROM ch_agents a WHERE a.firm_id=f.id AND a.blocks>=3) OR f.potential_why LIKE '%blocks/developments%' OR f.potential_why LIKE '%block companies%') blk, (COALESCE(f.keyword,'') LIKE '%68320%' OR lower(COALESCE(f.firm_type,'')) LIKE '%68320%' OR EXISTS(SELECT 1 FROM ch_bulk c WHERE c.company_no=f.company_no AND c.sic LIKE '68320%')) sic, CAST(COALESCE(substr(json_extract((SELECT e.data FROM events e WHERE e.firm_id=f.id AND e.firm_id IS NOT NULL AND e.type='verified' ORDER BY e.id DESC LIMIT 1),'$.activity.ch.created'),1,4),(SELECT substr(c.incorporated,7,4) FROM ch_bulk c WHERE c.company_no=f.company_no)) AS INT) yr, (COALESCE(f.potential_why,'') LIKE '%repair reporting%' OR EXISTS(SELECT 1 FROM firm_portals q WHERE q.firm_id=f.id)) rep, (f.source IN ('directory:tpo','directory:tpi') OR f.source LIKE 'member_search%') red, EXISTS(SELECT 1 FROM contacts c WHERE c.firm_id=f.id AND c.dead=0 AND c.first_name IS NOT NULL AND c.first_name<>'') named FROM firms f WHERE f.status='verified' AND f.channel='email' AND COALESCE(f.source,'')<>'seed_prospects' AND NOT EXISTS(SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND NOT EXISTS(SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR h.contacted_on>date('now','-30 days')))) SELECT COUNT(*) pool, SUM(blk) blk, SUM(sic) sic, SUM(yr BETWEEN 2015 AND 2022) yr1522, SUM(yr>=2023) yr23, SUM(yr IS NULL OR yr=0) yr_unknown, SUM(rep) rep, SUM(red) red, SUM(named) named, SUM(blk AND sic) blk_sic, SUM(blk AND rep) blk_rep, SUM(blk AND sic AND yr BETWEEN 2015 AND 2022) blk_sic_yr, SUM(blk AND sic AND yr BETWEEN 2015 AND 2022 AND rep) all4 FROM p
+pool	blk	sic	yr1522	yr23	yr_unknown	rep	red	named	blk_sic	blk_rep	blk_sic_yr	all4
+518	80	268	122	122	67	74	68	67	68	5	16	1
+(1 row(s))
+
+$ sql: WITH p AS (SELECT f.id, f.name, f.domain, f.firm_type, f.source, f.potential, f.check_score, f.score, f.big_blocks, f.area, (lower(f.firm_type) LIKE '%block%' OR lower(f.firm_type) LIKE '%estate manag%' OR lower(f.firm_type) LIKE '%rmc%' OR lower(f.firm_type) LIKE '%leasehold%' OR lower(f.firm_type) LIKE 'managing agent%' OR COALESCE(f.big_blocks,0)>=3 OR EXISTS(SELECT 1 FROM ch_agents a WHERE a.firm_id=f.id AND a.blocks>=3) OR f.potential_why LIKE '%blocks/developments%' OR f.potential_why LIKE '%block companies%') blk, (COALESCE(f.keyword,'') LIKE '%68320%' OR lower(COALESCE(f.firm_type,'')) LIKE '%68320%' OR EXISTS(SELECT 1 FROM ch_bulk c WHERE c.company_no=f.company_no AND c.sic LIKE '68320%')) sic, CAST(COALESCE(substr(json_extract((SELECT e.data FROM events e WHERE e.firm_id=f.id AND e.firm_id IS NOT NULL AND e.type='verified' ORDER BY e.id DESC LIMIT 1),'$.activity.ch.created'),1,4),(SELECT substr(c.incorporated,7,4) FROM ch_bulk c WHERE c.company_no=f.company_no)) AS INT) yr, (COALESCE(f.potential_why,'') LIKE '%repair reporting%' OR EXISTS(SELECT 1 FROM firm_portals q WHERE q.firm_id=f.id)) rep, (f.source IN ('directory:tpo','directory:tpi') OR f.source LIKE 'member_search%') red, EXISTS(SELECT 1 FROM contacts c WHERE c.firm_id=f.id AND c.dead=0 AND c.first_name IS NOT NULL AND c.first_name<>'') named FROM firms f WHERE f.status='verified' AND f.channel='email' AND COALESCE(f.source,'')<>'seed_prospects' AND NOT EXISTS(SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND NOT EXISTS(SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR h.contacted_on>date('now','-30 days')))) SELECT (2*blk + sic + CASE WHEN yr BETWEEN 2015 AND 2022 THEN 1 WHEN yr>=2023 THEN 0.5 ELSE 0 END + rep + 0.5*red) sc, COUNT(*) n, SUM(COALESCE(big_blocks,0)>=20) big, ROUND(AVG(potential),3) avgp FROM p GROUP BY 1 ORDER BY 1 DESC
+sc	n	big	avgp
+5.5	1	0	0.837
+4.5	1	0	0.689
+4.0	16	0	0.567
+3.5	20	0	0.568
+3.0	39	0	0.579
+2.5	17	0	0.627
+2.0	65	0	0.572
+1.5	79	0	0.554
+1.0	136	0	0.55
+0.5	62	0	0.543
+0.0	82	0	0.538
+(11 row(s))
+
+$ sql: WITH p AS (SELECT f.id, f.name, f.domain, f.firm_type, f.source, f.potential, f.check_score, f.score, f.big_blocks, f.area, (lower(f.firm_type) LIKE '%block%' OR lower(f.firm_type) LIKE '%estate manag%' OR lower(f.firm_type) LIKE '%rmc%' OR lower(f.firm_type) LIKE '%leasehold%' OR lower(f.firm_type) LIKE 'managing agent%' OR COALESCE(f.big_blocks,0)>=3 OR EXISTS(SELECT 1 FROM ch_agents a WHERE a.firm_id=f.id AND a.blocks>=3) OR f.potential_why LIKE '%blocks/developments%' OR f.potential_why LIKE '%block companies%') blk, (COALESCE(f.keyword,'') LIKE '%68320%' OR lower(COALESCE(f.firm_type,'')) LIKE '%68320%' OR EXISTS(SELECT 1 FROM ch_bulk c WHERE c.company_no=f.company_no AND c.sic LIKE '68320%')) sic, CAST(COALESCE(substr(json_extract((SELECT e.data FROM events e WHERE e.firm_id=f.id AND e.firm_id IS NOT NULL AND e.type='verified' ORDER BY e.id DESC LIMIT 1),'$.activity.ch.created'),1,4),(SELECT substr(c.incorporated,7,4) FROM ch_bulk c WHERE c.company_no=f.company_no)) AS INT) yr, (COALESCE(f.potential_why,'') LIKE '%repair reporting%' OR EXISTS(SELECT 1 FROM firm_portals q WHERE q.firm_id=f.id)) rep, (f.source IN ('directory:tpo','directory:tpi') OR f.source LIKE 'member_search%') red, EXISTS(SELECT 1 FROM contacts c WHERE c.firm_id=f.id AND c.dead=0 AND c.first_name IS NOT NULL AND c.first_name<>'') named FROM firms f WHERE f.status='verified' AND f.channel='email' AND COALESCE(f.source,'')<>'seed_prospects' AND NOT EXISTS(SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND NOT EXISTS(SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR h.contacted_on>date('now','-30 days')))) SELECT (2*blk + sic + CASE WHEN yr BETWEEN 2015 AND 2022 THEN 1 WHEN yr>=2023 THEN 0.5 ELSE 0 END + rep + 0.5*red) sc, id, name, domain, firm_type, source, yr, blk, sic, rep, red, named, potential, big_blocks, area FROM p ORDER BY sc DESC, COALESCE(potential,0.5)*MIN(COALESCE(check_score,score,0),1.0) DESC LIMIT 45
+sc	id	name	domain	firm_type	source	yr	blk	sic	rep	red	named	potential	big_blocks	area
+5.5	4030	UDL Estate Management	udl-estatemanagement.co.uk	block manager	directory:tpo	2016	1	1	1	1	0	0.837	12	Staines
+4.5	3934	Hillgate Management Ltd	hillgatemanagement.com	block manager	directory:tpo	2016	1	1	0	1	0	0.689	8	Notting Hill
+4.0	2220	MATCHESPROPERTY LTD	matchesproperty.com	property / block management (SIC 68320)	companies_house	2020	1	1	0	0	0	0.58	None	Kingston Upon Thames
+4.0	1492	NISAN ESTATES LTD	nisanestates.co.uk	property / block management (SIC 68320)	ch_bulk	2016	1	1	0	0	0	0.56	None	LONDON
+4.0	3979	PS Management London Ltd	psm-estates.co.uk	block manager	directory:safeagent	2020	1	0	1	0	0	0.622	None	Ilford
+4.0	2676	PROPVESTMENT LTD	propvestment.com	property / block management (SIC 68320)	ch_bulk	2016	1	1	0	0	0	0.56	None	LONDON
+4.0	2803	VAARON LIMITED	vaaron.com	property / block management (SIC 68320)	ch_bulk	2019	1	1	0	0	0	0.56	None	BROMLEY
+4.0	2748	LYSARA LIMITED	lysara.com	property / block management (SIC 68320)	ch_bulk	2019	1	1	0	0	0	0.63	None	LONDON
+4.0	2061	Fortis Lettings	fortisblock.co.uk	block manager	directory:tpo	2023	1	1	0	1	1	0.525	None	W1W
+4.0	2592	CLIVEDALE SERVICES LIMITED	clivedale.com	property / block management (SIC 68320)	companies_house	2018	1	1	0	0	0	0.59	None	London
+4.0	2250	PRESTIGE VILLAS LIMITED	prestigevillas.co.uk	property / block management (SIC 68320)	ch_bulk	2015	1	1	0	0	0	0.58	None	LONDON
+4.0	2789	KARLIN ASSOCIATES LIMITED	karlinassociates.com	property / block management (SIC 68320)	ch_bulk	2017	1	1	0	0	0	0.56	None	LONDON
+4.0	2319	BUILDING MANAGEMENT LONDON LTD	buildingmanagementlondon.com	block manager	ch_bulk	2018	1	1	0	0	0	0.525	None	STANMORE
+4.0	2916	KIRKWOOD MCLEAN PROJECTS LIMITED	kirkwoodmcleanprojects.com	property / block management (SIC 68320)	ch_bulk	2020	1	1	0	0	0	0.55	None	AYLESBURY
+4.0	1859	FALCON ESTATES (AYLESBURY) LTD.	falcontaxis.co.uk	property / block management (SIC 68320)	ch_bulk	2015	1	1	0	0	0	0.53	None	DUNSTABLE
+4.0	3664	CHANNEL ASSET MANAGEMENT LTD	channelassetmanagement.co.uk	property / block management (SIC 68320)	ch_bulk	2015	1	1	0	0	0	0.52	None	ILFORD
+4.0	1905	EVC PROPERTY MANAGEMENT LTD	evcpropertymanagement.co.uk	property management firm	ch_bulk	2019	1	1	0	0	1	0.624	None	ROCHESTER
+4.0	2989	BOOBOO PLANT HIRE LIMITED	boobooplanthire.co.uk	property / block management (SIC 68320)	ch_bulk	2016	1	1	0	0	0	0.55	None	WATFORD
+3.5	1716	ASHBOURNE PROJECTS LTD	ashbourneprojects.com	property / block management (SIC 68320)	ch_bulk	2025	1	1	0	0	0	0.57	None	LONDON
+3.5	2517	WEST UNIVERSE LTD	westuniverse.co.uk	property / block management (SIC 68320)	ch_bulk	2023	1	1	0	0	0	0.56	None	LONDON
+3.5	2354	NEXUMREAL LTD	nexumreal.com	property / block management (SIC 68320)	ch_bulk	2024	1	1	0	0	1	0.575	None	LONDON
+3.5	2147	OPENLETT LIMITED	openlett.com	property / block management (SIC 68320)	ch_bulk	2026	1	1	0	0	0	0.57	None	LONDON
+3.5	2165	EDEMORA LTD	edemora.co.uk	property / block management (SIC 68320)	ch_bulk	2025	1	1	0	0	1	0.57	None	LONDON
+3.5	1243	OCCUPLAY RENTALS LTD	occuplayrentals.co.uk	property / block management (SIC 68320)	companies_house	2025	1	1	0	0	0	0.54	None	Maidenhead
+3.5	2427	VESTA HOME SEARCH LTD	vestahomesearch.com	property / block management (SIC 68320)	ch_bulk	2024	1	1	0	0	0	0.58	None	WEYBRIDGE
+3.5	2239	DIRECTDSS LTD	directdss.co.uk	property / block management (SIC 68320)	ch_bulk	2026	1	1	0	0	0	0.57	None	LONDON
+3.5	1613	ALBION 1707 PROPERTY PARTNERS LTD	albion1707.co.uk	property / block management (SIC 68320)	ch_bulk	2026	1	1	0	0	0	0.57	None	LONDON
+3.5	1628	BDR PARTNERS LIMITED	bdrpartners.co.uk	property / block management (SIC 68320)	ch_bulk	2026	1	1	0	0	0	0.57	None	LONDON
+3.5	1932	STALWARTH LTD	stalwarth.com	property / block management (SIC 68320)	ch_bulk	2025	1	1	0	0	0	0.57	None	LONDON
+3.5	2012	REAL CREDO LTD	realcredo.com	property / block management (SIC 68320)	ch_bulk	2026	1	1	0	0	0	0.57	None	LONDON
+3.5	2176	SIGMABRIDGE LTD	sigmabridge.co.uk	property / block management (SIC 68320)	ch_bulk	2026	1	1	0	0	0	0.57	None	LONDON
+3.5	2006	OVEN DISTRICT LTD	ovendistrict.co.uk	property / block management (SIC 68320)	ch_bulk	2025	1	1	0	0	0	0.57	None	LONDON
+3.5	1707	SANCTA LUX SOLUTIONS LTD	sanctaluxsolutions.co.uk	property / block management (SIC 68320)	ch_bulk	2024	1	1	0	0	0	0.56	None	LONDON
+3.5	1470	P&R Management Services (UK) Ltd	pandrmanagementservices.co.uk	property management firm	directory:tpi	2011	1	1	0	1	0	0.592	None	LU5
+3.5	1448	Horizon Management	horizonmanagement.co.uk	block manager	directory:tpi	None	1	0	1	1	0	0.588	None	Reading
+3.5	2340	LOAF DUNSTABLE LTD	loafdunstable.co.uk	property / block management (SIC 68320)	ch_bulk	2025	1	1	0	0	0	0.54	None	DUNSTABLE
+3.5	2172	SPHEDX GLOBAL LIMITED	sphedxglobal.co.uk	property / block management (SIC 68320)	ch_bulk	2026	1	1	0	0	0	0.57	None	LONDON
+3.5	2267	ATLANTIS GLOBAL FM LTD	atlantisglobalfmltd.co.uk	property / block management (SIC 68320)	ch_bulk	2024	1	1	0	0	0	0.56	None	WEST WICKHAM
+3.0	1304	PINEFLAT LTD	pineflat.co.uk	property management firm	ch_bulk	None	1	0	1	0	0	0.739	None	London
+3.0	1316	BRITISH LAND PROPERTY MANAGEMENT LIMITED	britishland.com	property / block management (SIC 68320)	ch_bulk	1994	1	1	0	0	1	0.62	None	LONDON
+3.0	2443	BESMOVE LTD	thepropertyai.co.uk	letting agent that manages property	ch_bulk	2013	1	1	0	0	0	0.77	None	LONDON
+3.0	1353	PPR ESTATES LIMITED	pprestates.com	property / block management (SIC 68320)	ch_bulk	2009	1	1	0	0	0	0.58	None	LONDON
+3.0	1432	RBW ESTATES LIMITED	rbwestates.co.uk	property / block management (SIC 68320)	ch_bulk	2014	1	1	0	0	0	0.58	None	LONDON
+3.0	2205	FRAME PROPERTY LIMITED	frameproperty.com	property / block management (SIC 68320)	companies_house	2012	1	1	0	0	0	0.58	None	Peckham
+3.0	3621	PARKING PARTNERS ( MANAGEMENT SERVICES) LTD	parking-partners.co.uk	property / block management (SIC 68320)	companies_house	2003	1	1	0	0	0	0.58	None	Hitchin
+(45 row(s))
+
+$ leadbot outreach_mail.send_order --report --n 20 --left 10
+Today's cold emails in send order (first 20; generic-inbox share 6; read-only)
+   1. #3778 Inspire Estates Ltd (inspireestates.co.uk) - big manager / Fixflo-Dwellant; rank 0.692 (potential 0.865, checker 0.8); fixflo; to info@inspireestates.co.uk (general inbox) | uses Fixflo for repairs · manages ~350 homes/units · active: filed at 
+   2. #3963 Jen Homes Ltd (squireestates.co.uk) - big manager / Fixflo-Dwellant; rank 0.629 (potential 0.874, checker 0.72); fixflo; to homes@squireestates.co.uk | uses Fixflo for repairs · manages ~730 homes/units · active: filed at 
+   3. #1278 MAXWELLS ESTATES LIMITED (maxwellsestates.com) - big manager / Fixflo-Dwellant; rank 0.312 (potential 0.65, checker 0.48); fixflo; to info@maxwellsestates.com (general inbox) | uses Fixflo for repairs
+   4. #1363 Premier Block Management Ltd (pbm-property.com) - big manager / Fixflo-Dwellant; rank 0.208 (potential 0.62, checker 0.34); fixflo; to hello@pbm-property.com (general inbox) | uses Fixflo for repairs
+   5. #3382 Nicholas Estate Agents And NEA Let (nicholas1882.co.uk) - big manager / Fixflo-Dwellant; rank 0.0 (potential 0.675, checker 0.0); fixflo; to sales@nicholas1882.co.uk (general inbox) | uses Fixflo for repairs · active: filed at Companies House (Feb 2026)
+   6. #4030 UDL Estate Management (udl-estatemanagement.co.uk) - new; rank 0.837 (potential 0.837, checker 1.12); 12 blocks; to info@udl-estatemanagement.co.uk (general inbox) | manages ~750 homes/units · repair reporting / approved contractors on 
+   7. #3918 Equity London Limited (equityldn.co.uk) - new; rank 0.756 (potential 0.756, checker 1.12); to info@equityldn.co.uk (general inbox) | manages ~500 homes/units · active: filed at Companies House (Nov 2026)
+   8. #3959 David Andrew Estates Ltd (davidandrew.co.uk) - new; rank 0.578 (potential 0.642, checker 0.9); to troudgreen@davidandrew.co.uk | repair reporting / approved contractors on its site · active: filed at
+   9. #3829 Hobbs Parker Estate Agents (hobbsparker.co.uk) - new; rank 0.542 (potential 0.753, checker 0.72); to vicky.phillips@hobbsparker.co.uk | manages ~650 homes/units · active: filed at Companies House (Jul 2026)
+  10. #3498 Wood & Pilcher (woodandpilcher.co.uk) - new; rank 0.522 (potential 0.58, checker 0.9); to tunbridgewells@woodandpilcher.co.uk | active: filed at Companies House (Jan 2026)
+  11. #3588 SMITH & ERICSSON LIMITED (smithericsson.com) - new; rank 0.522 (potential 0.58, checker 0.9); to kris@smithericsson.com | active: filed at Companies House (Nov 2026)
+  12. #3830 Sacha Scott Estate & Letting Agent (sachascott.com) - new; rank 0.522 (potential 0.58, checker 0.9); to greetings@sachascott.com | active: filed at Companies House (May 2026)
+  13. #3845 Key Property Consultants Ltd (keypropertyconsultants.co.uk) - new; rank 0.522 (potential 0.58, checker 0.9); to ayrton@keypropertyconsultants.co.uk | active: filed at Companies House (Aug 2026)
+  14. #3896 Westwood MD Ltd (westwoodpropertyservices.co.uk) - new; rank 0.522 (potential 0.58, checker 0.9); to matt@westwoodpropertyservices.co.uk | active: filed at Companies House (Sep 2026)
+  15. #2354 NEXUMREAL LTD (nexumreal.com) - new; rank 0.517 (potential 0.575, checker 0.9); to jonathan.baines@nexumreal.com | active: filed at Companies House (Jan 2026)
+  16. #3610 LC PRIME LONDON LTD (lcprimelondon.co.uk) - new; rank 0.517 (potential 0.575, checker 0.9); to levent.cakir@lcprimelondon.co.uk | active: filed at Companies House (Jul 2026)
+  17. #4034 Stone Butters Residential (stonebutters.co.uk) - new; rank 0.517 (potential 0.575, checker 0.9); to tony@stonebutters.co.uk | active: filed at Companies House (Dec 2026)
+  18. #3378 Mauger Residential Ltd (maugerresidential.co.uk) - new; rank 0.513 (potential 0.57, checker 0.9); to lisa@maugerresidential.co.uk | active: filed at Companies House (Jun 2026)
+  19. #3539 LETNEX LTD (letnex.co.uk) - new; rank 0.513 (potential 0.57, checker 0.9); to connect@letnex.co.uk | active: new company (formed Nov 2026)
+  20. #3600 MORE HOMES NEEDED LTD (morehomesneeded.co.uk) - new; rank 0.513 (potential 0.57, checker 0.9); to lawrence@morehomesneeded.co.uk | active: new company (formed Aug 2025)
+Skipped on the way:
+    46  generic inbox share used up today (tries again tomorrow): #1304 PINEFLAT LTD, #3934 Hillgate Management Ltd, #3310 Aston Pearl, #2569 IDM Property Management , #2347 SOLUM ESTATES LTD, #3800 FML London Estates Ltd
+     2  no address passes (none sendable): #1127 Gravity Estates, #1421 QUICK LETTINGS LTD
+     1  no address passes (address at another domain than the firm's): #3483 Robson Property Manageme
+Best 10 NOT reached today (same rank):
+   1. #1304 PINEFLAT LTD (pineflat.co.uk) - new; rank 0.739 (potential 0.739, checker 1.26); to mail@pineflat.co.uk (general inbox) | 13 residents' block companies registered care of it · repair reporting
+   2. #3934 Hillgate Management Ltd (hillgatemanagement.com) - new; rank 0.689 (potential 0.689, checker 1.26); 8 blocks; to info@hillgatemanagement.com (general inbox) | manages ~104 homes/units · active: filed at Companies House (May 2026)
+   3. #3310 Aston Pearl (astonpearl.co.uk) - new; rank 0.659 (potential 0.824, checker 0.8); to info@astonpearl.co.uk (general inbox) | manages ~500 homes/units · repair reporting / approved contractors on 
+   4. #2569 IDM Property Management LLP (idmpm.com) - new; rank 0.659 (potential 0.659, checker 1.2); to mail@idmpm.com (general inbox) | 9 residents' block companies registered care of it
+   5. #2347 SOLUM ESTATES LTD (solumestates.com) - new; rank 0.655 (potential 0.655, checker 1.12); 1 blocks; to mail@solumestates.com (general inbox) | repair reporting / approved contractors on its site · active: filed at
+   6. #3800 FML London Estates Ltd (fmlestates.com) - new; rank 0.638 (potential 0.798, checker 0.8); to info@fmlestates.com (general inbox) | manages ~1,722 homes/units · active: filed at Companies House (Jun 202
+   7. #2443 BESMOVE LTD (thepropertyai.co.uk) - new; rank 0.616 (potential 0.77, checker 0.8); to hello@thepropertyai.co.uk (general inbox) | manages ~200 blocks/developments
+   8. #1353 PPR ESTATES LIMITED (pprestates.com) - new; rank 0.58 (potential 0.58, checker 1.12); to info@pprestates.com (general inbox) | active: filed at Companies House (Apr 2026)
+   9. #1432 RBW ESTATES LIMITED (rbwestates.co.uk) - new; rank 0.58 (potential 0.58, checker 1.12); to info@rbwestates.co.uk (general inbox) | active: filed at Companies House (Nov 2026)
+  10. #2205 FRAME PROPERTY LIMITED (frameproperty.com) - new; rank 0.58 (potential 0.58, checker 1.12); to info@frameproperty.com (general inbox) | active: filed at Companies House (May 2026)
+Near-duplicates among them: none
+
+$ shot 832
+saved as diag/results/r2-round2-c2-shot-832.jpg
+
+$ shot 676
+saved as diag/results/r2-round2-c2-shot-676.jpg
+
+$ shot 423
+saved as diag/results/r2-round2-c2-shot-423.jpg
+
+$ shot 607
+saved as diag/results/r2-round2-c2-shot-607.jpg
+
+$ shot 682
+saved as diag/results/r2-round2-c2-shot-682.jpg
+
+$ shot 523
+saved as diag/results/r2-round2-c2-shot-523.jpg
+
+$ leadbot forms.firewall_report --days 2
+Firewall refusals: 25 plain 403 from their server, 2 they block automated visitors, 16 no detail recorded · plain-words resends: 16 of 16 done, 5 accepted, 8 refused again
+{
+ "since": "2026-12-14 14:16:51",
+ "total": 43,
+ "by_class": {
+  "waf_rule": 0,
+  "server_rule": 25,
+  "bot_block": 2,
+  "site_config": 0,
+  "unclear": 16
+ },
+ "top_sites": {
+  "server_rule": [
+   [
+    "ensuresc.com",
+    2
+   ],
+   [
+    "berkleys.co.uk",
+    2
+   ],
+   [
+    "eavespropertymanagement.co.uk",
+    2
+   ],
+   [
+    "provantagepropertysolutions.com",
+    2
+   ],
+   [
+    "ashburybloom.com",
+    2
+   ]
+  ],
+  "bot_block": [
+   [
+    "rightbridge.co.uk",
+    1
+   ],
+   [
+    "ktresidential.co.uk",
+    1
+   ]
+  ],
+  "unclear": [
+   [
+    "wrenmoreestates.co.uk",
+    1
+   ],
+   [
+    "amksafetyconsultancy.co.uk",
+    1
+   ],
+   [
+    "apmdltd.co.uk",
+    1
+   ],
+   [
+    "provantagepropertysolutions.com",
+    1
+   ],
+   [
+    "nestlet.co.uk",
+    1
+   ]
+  ]
+ },
+ "examples": {
+  "server_rule": [
+   {
+    "message": 348,
+    "site": "ensuresc.com",
+    "note": "the site's server refused it (HTTP 403)"
+   },
+   {
+    "message": 475,
+    "site": "manage-my-property.co.uk",
+    "note": "apache 403: plain 403 \"403 Access Forbidden\""
+   },
+   {
+    "message": 498,
+    "site": "apmdltd.co.uk",
+    "note": "apache 403: plain 403"
+   }
+  ],
+  "bot_block": [
+   {
+    "message": 487,
+    "site": "rightbridge.co.uk",
+    "note": "Cloudflare 403: blocked"
+   },
+   {
+    "message": 488,
+    "site": "ktresidential.co.uk",
+    "note": "Cloudflare 403: blocked"
+   }
+  ],
+  "unclear": [
+   {
+    "message": 122,
+    "site": "wrenmoreestates.co.uk",
+    "note": "form service refused it (HTTP 403)"
+   },
+   {
+    "message": 145,
+    "site": "amksafetyconsultancy.co.uk",
+    "note": "the site's server refused it (Contact Form 7, HTTP 403)"
+   },
+   {
+    "message": 159,
+    "site": "apmdltd.co.uk",
+    "note": "the site's server refused it (Contact Form 7, HTTP 403)"
+   }
+  ]
+ },
+ "plain_resend": {
+  "queued": 16,
+  "resent": 16,
+  "accepted": 5,
+  "refused_again": 8,
+  "other_failure": 3,
+  "waiting": 0
+ }
+}

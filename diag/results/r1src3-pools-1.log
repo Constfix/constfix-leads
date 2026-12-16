@@ -1,0 +1,171 @@
+== diag r1src3-pools-1 at 2026-12-16T14:08:47Z (server time UTC) ==
+
+$ leadbot ai_guard --report
+🤖 AI $8.94 of $300 this month · $7.72/day, lasts the month
+Last 24 h: $7.72 — deciding what kind of firm $3.83 (1653 calls), finding a quote on their site $3.77 (1258 calls), tidying quotes $0.11 (231 calls), sorting replies $0.01 (11 calls)
+
+$ leadbot tools.reject_sample --reason pecr --summary --n 400 --hours 72 --ch --ch-max 150
+400 most recent 'pecr' rejects in the last 72 h, by what the site looks like (crawl cache, no AI; Companies House on).
+     n  past it now  form-ready  kind
+    94           14           0  companies_house: name only
+    82           23           0  ch_bulk: name only
+    60           12           0  brave: name only
+    50            0           0  directory:safeagent: name only
+    40            0           0  forms_used: name only
+    24            3           0  ch_bulk: registered at a virtual office, no number on the site
+    15            7           0  companies_house: registered at a virtual office, no number on the site
+    13            2           0  ico: name only
+     4            1           0  directory:tpo: name only
+     3            1           0  directory:rics: name only
+     3            3           0  directory:ipla: name only
+     2            1           0  companies_house: a legal name on the site, no number
+     2            0           0  brave: a legal name on the site, no number
+     1            0           0  directory:safeagent: a legal name on the site, no number
+     1            0           0  ico: registered at a virtual office, no number on the site
+     1            0           0  rsh: name only
+     1            0           0  member_list:arco: name only
+     1            0           0  forms_used: a company number on the site
+     1            0           0  directory:lca: name only
+     1            0           0  directory:fia: registered at a virtual office, no number on the site
+     1            1           0  directory:fia: name only
+   400           68           0  total
+
+$ leadbot tools.reject_sample --reason segment --summary --n 300 --hours 72
+256 most recent 'segment' rejects in the last 72 h, by what the site looks like (crawl cache, no AI; Companies House off).
+     n  past it now  form-ready  kind
+    69            0           0  developer / investor
+    59            0           0  other business
+    26            0           0  thin page (under 300 characters: JS site or placeholder)
+    19            0           0  housing / care / accommodation
+    17            0           0  letting / property management
+    15            0           0  surveyor / fire / safety / damp
+    14            0           0  estate agent, sales
+    12            0           0  block / residential management
+     7            0           0  builder / trade (competitor words)
+     6            0           0  developer / investor (also trade words)
+     4            0           0  block / residential management (also trade words)
+     2            0           0  insurance / claims / restoration
+     2            0           0  insurance / claims / restoration (also trade words)
+     2            0           0  surveyor / fire / safety / damp (also trade words)
+     1            0           0  housing / care / accommodation (also trade words)
+     1            0           0  letting / property management (also trade words)
+   256            0           0  total
+
+$ leadbot checker.area --report --days 3
+Area rejects in the last 3 days decided again (crawl cache; one more page only if cached - add --fetch-extra). Back in area still have to pass PECR, still-alive and the form checks.
+
+     2  area unknown: NOW IN AREA (place named)
+    45  area unknown: looked at
+   117  outside area: looked at
+
+Back in area (up to 10):
+   1. Inter-Property Estate Agency in North London Wood…  inter-property.co.uk  (area unknown, source brave, firm 3313): place named on the site, closeness 0.8
+   2. Thrale Almshouses and Relief in Need Charity  thralealmshouses.org.uk  (area unknown, source forms_used, firm 915): place named on the site, closeness 0.8
+
+$ sql: SELECT substr(data, 1, 220) FROM events WHERE type = 'segment_llm_error' ORDER BY id DESC LIMIT 3
+substr(data, 1, 220)
+{"error": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')"}
+{"error": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')"}
+{"error": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')"}
+(3 row(s))
+
+$ sql: SELECT substr(data, 1, 220) FROM events WHERE type = 'fact_llm_error' ORDER BY id DESC LIMIT 3
+substr(data, 1, 220)
+{"error": "LLMError"}
+{"error": "LLMError"}
+{"error": "LLMError"}
+(3 row(s))
+
+$ sql: SELECT substr(ts, 1, 13) AS h, count(*) FROM events WHERE type = 'segment_llm_error' AND ts >= datetime('now', '-30 hours') GROUP BY 1 ORDER BY 1 DESC LIMIT 30
+h	count(*)
+2026-12-16 11	2
+2026-12-16 10	2
+2026-12-16 09	3
+2026-12-16 08	4
+2026-12-16 07	3
+2026-12-16 06	28
+2026-12-16 05	8
+2026-12-16 04	3
+2026-12-16 03	30
+2026-12-16 02	4
+2026-12-16 01	35
+2026-12-16 00	3
+2026-12-15 23	121
+(13 row(s))
+
+$ sql: SELECT (form_notes LIKE '%captcha%') AS cap, (form_notes LIKE '%no_solicit%') AS nosol, count(*) FROM firms WHERE status = 'verified' AND channel = 'email' AND form_url IS NOT NULL GROUP BY 1, 2
+cap	nosol	count(*)
+0	0	3
+1	1	584
+(2 row(s))
+
+$ sql: SELECT substr(form_notes, 1, 260) FROM firms WHERE status = 'verified' AND channel = 'email' AND form_url IS NOT NULL AND form_notes NOT LIKE '%captcha%' ORDER BY updated_at DESC LIMIT 5
+substr(form_notes, 1, 260)
+{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://avrasons.co.uk/", "https://avrasons.co.uk/contact-us/"], "inspected": true, "signals": {"tool": "Gravity Forms", "builder": "wordpress", "action_host": "own", "human_check": [], 
+{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://foxley-and-harris.co.uk/contact/"], "inspected": true, "signals": {"tool": "Fluent Forms", "builder": "wordpress", "action_host": "own", "human_check": ["cleantalk"], "plugins": 
+{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://acquireliving.co/contact.aspx"], "inspected": true, "signals": {"tool": "custom", "builder": "static_php", "action_host": "own", "human_check": [], "plugins": [], "mailto": false
+(3 row(s))
+
+$ sql: SELECT substr(incorporated, 7, 4) AS yr, count(*) AS n, sum(site IS NOT NULL) AS sites FROM ch_bulk WHERE incorporated LIKE '__/__/____' GROUP BY 1 ORDER BY 1 DESC LIMIT 12
+yr	n	sites
+2026	4311	224
+2025	3504	138
+2024	2749	84
+2023	2218	85
+2022	1894	60
+2021	1842	42
+2020	1617	55
+2019	1371	46
+2018	1204	37
+2017	1156	38
+2016	1071	42
+2015	897	35
+(12 row(s))
+
+$ sql: SELECT substr(incorporated, 4, 2) AS mon, count(*) AS n, sum(site IS NOT NULL) AS sites FROM ch_bulk WHERE incorporated LIKE '__/__/2026' GROUP BY 1 ORDER BY 1
+mon	n	sites
+01	407	15
+02	336	17
+03	447	24
+04	363	17
+05	379	21
+06	361	28
+07	382	17
+08	306	11
+09	415	23
+10	421	29
+11	344	15
+12	150	7
+(12 row(s))
+
+$ sql: SELECT substr(ts, 1, 10) AS d, count(*), sum(data LIKE '%"queued": 0%') FROM events WHERE type = 'new_companies' GROUP BY 1 ORDER BY 1 DESC LIMIT 5
+d	count(*)	sum(data LIKE '%"queued": 0%')
+2026-12-16	2	1
+2026-12-15	1	0
+(2 row(s))
+
+$ sql: SELECT substr(data, 1, 200) FROM events WHERE type = 'new_companies' ORDER BY id DESC LIMIT 6
+substr(data, 1, 200)
+{"seen": 1155, "queued": 1, "blocks": 0, "pages": 3}
+{"seen": 1095, "queued": 0, "blocks": 0, "pages": 3}
+{"seen": 1123, "queued": 20, "blocks": 0, "pages": 3}
+(3 row(s))
+
+$ sql: SELECT reject_reason, count(*) FROM firms WHERE status = 'rejected' AND updated_at >= datetime('now', '-24 hours') GROUP BY 1 ORDER BY 2 DESC LIMIT 15
+reject_reason	count(*)
+not confirmed corporate (PECR)	721
+no target segment fit (site doesn't show a target type)	256
+site unreachable or blocks bots (blocked)	122
+outside area (London and the towns within about an hour of it)	103
+no usable form without CAPTCHA, no email	80
+site unreachable or blocks bots (ConnectError)	79
+site unreachable or blocks bots (ConnectTimeout)	49
+repair contractor that competes with us	45
+area unknown	45
+segment 'sellers' is switched off	35
+looks inactive: files dormant accounts at Companies House (not trading)	34
+segment check failed (AI error), retry later	32
+not a firm type that hires contractors (property sourcing / investment deals)	31
+site unreachable or blocks bots (blocked HTTP 403)	29
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)	24
+(15 row(s))
