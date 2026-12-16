@@ -47,7 +47,8 @@ def test_html_answer_cards_with_postcode_name_and_external_site():
     html = """<html><body><nav>Head office SW1A 1AA</nav><div class=results>
       <div class=card><h3>Birch Block Management</h3><p>2 Road, Kingston KT1 1AA</p>
         <a href="https://birchblock.co.uk/">Website</a> <a href="mailto:a@birch.co.uk">Email</a></div>
-      <div class=card><h3>Cedar Homes</h3><p>3 Road, Croydon CR0 2AB</p><a href="/member/3">View</a></div>
+      <div class=card><span>Member since 2019</span><h3>Cedar Homes</h3><p>3 Road, Croydon CR0 2AB</p>
+        <a href="/member/3">View</a></div>
     </div><footer>Scheme office, Watford WD17 1AA</footer></body></html>"""
     recs = MS.records_from_html(html, "https://www.propertyredress.co.uk/agent-finder")
     assert [(r["name"], r["postcode"], r["url"]) for r in recs] == [

@@ -92,6 +92,8 @@ WEB_KEY = re.compile(r"(?i)web|^url$|site|homepage|domain")
 ID_KEY = re.compile(r"(?i)^(?:id|_id|member_?id|membership_?(?:no|number|id)|member_?no|ref(?:erence)?|uid|"
                     r"registration_?(?:no|number))$")
 JSON_MAX = 400_000
+NOT_NAME = re.compile(r"(?i)^(?:view|more|details|website|visit|email|call|tel|phone|show on map|member since|"
+                      r"membership|address|distance|\d+(?:\.\d+)? ?(?:miles?|km))\b")
 TOKEN_FIELD = re.compile(r"(?i)captcha|turnstile|g-recaptcha|h-captcha|cf-chl")
 DEFAULTS = {"enabled": False, "search": None, "post": None, "calls_per_run": 30, "max_pages": 1, "sweep_days": 28}
 BLOCK_DAYS = 30
@@ -236,12 +238,13 @@ def records_from_html(html: str, base: str, own_hosts: tuple[str, ...] = ()) -> 
     for card in cards:
         pc = norm_pc(card.get_text(" "))
         name = None
-        for el in card.find_all(["h1", "h2", "h3", "h4", "h5", "strong", "b", "a", "span", "div", "p"]):
-            t = " ".join(el.get_text(" ").split())
-            if 3 <= len(t) <= 120 and not UK_PC.search(t.upper()) and not re.search(r"(?i)^(?:view|more|details|"
-                                                                                     r"website|visit|email|call|tel|"
-                                                                                     r"phone|show on map)\b", t):
-                name = t
+        for tags in (["h1", "h2", "h3", "h4", "h5", "h6"], ["strong", "b"], ["a"], ["span", "div", "p"]):
+            for el in card.find_all(tags):
+                t = " ".join(el.get_text(" ").split())
+                if 3 <= len(t) <= 120 and not UK_PC.search(t.upper()) and not NOT_NAME.search(t):
+                    name = t
+                    break
+            if name:
                 break
         if not name:
             continue
