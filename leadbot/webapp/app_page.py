@@ -74,7 +74,8 @@ function toast(text, undoId) {
 // ---------------- Messages
 function msgRow(x) {
   const btns = (x.buttons || []).map(b => `<button class="pbtn" data-app="act" data-id="${+x.id}" data-d="${esc(b[1])}">${esc(b[0])}</button>`).join(" ");
-  return `<details class="msg" id="msg${+x.id}"${x.id === openMsg ? " open" : ""}><summary><b>${KIND_ICON[x.kind] || "•"} ${esc(x.title)}</b>
+  const ic = /^[\p{L}\p{N}]/u.test(String(x.title || "")) ? (KIND_ICON[x.kind] || "•") + " " : "";   // APP1: no '📊 📊'
+  return `<details class="msg" id="msg${+x.id}"${x.id === openMsg ? " open" : ""}><summary><b>${ic}${esc(x.title)}</b>
     <span class="sub">${esc(when(x.ts))}${x.done ? " · ✓ " + esc(x.done_note) : ""}</span></summary>
     <pre>${esc(x.body)}</pre>${btns ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${btns}</div>` : ""}</details>`;
 }

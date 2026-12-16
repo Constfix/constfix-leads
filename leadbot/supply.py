@@ -573,7 +573,11 @@ def report(ctx) -> str:
     except Exception:
         pass
     f = forecast(m)
-    lines = [f"Supply report {m['at']} (UK)",
+    try:                                   # APP1: 'Wed 16 Dec 01:29 (UK)', not the raw '2026-12-16T01:29:00+00:00'
+        at_txt = datetime.fromisoformat(m["at"]).strftime("%a %d %b %H:%M")
+    except (TypeError, ValueError):
+        at_txt = str(m["at"])
+    lines = [f"Supply report {at_txt} (UK)",
              f"Today: {m['done']}/{m['cap']} forms · firms tried {m['tried']} · real sends per firm tried "
              f"{m['send_yield']:g}",
              f"Ready now: {m['new']} new + {m['rotation']} rotation due · {m['deferred']} rotation pushed to later days",

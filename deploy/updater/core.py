@@ -56,12 +56,28 @@ def parse_tag_message(msg: str) -> dict:
     area, body = "other", []
     for ln in lines[1:]:
         m = re.match(r"^\s*area\s*:\s*([a-z]+)\s*$", ln, re.I)
-        if m and m.group(1).lower() in AREAS:
-            area = m.group(1).lower()
+        if m and AREA_ALIASES.get(m.group(1).lower(), m.group(1).lower()) in AREAS:
+            area = AREA_ALIASES.get(m.group(1).lower(), m.group(1).lower())
             continue
         body.append(ln)
     text = " ".join(" ".join(body).split())
-    return {"title": title[:100], "text": text[:600], "area": area}
+    # APP1: titles were cut at 100 characters and texts at 600 mid-word (5 of 11 notes on 15-16 Dec)
+    return {"title": _cut(title, 160), "text": _cut(text, 1500), "area": area}
+
+
+# release notes use these words too (APP1: 'checker', 'finder', 'app' all showed as 'other')
+AREA_ALIASES = {"checker": "leads", "finder": "leads", "supply": "leads", "quality": "leads", "app": "dashboard",
+                "webapp": "dashboard", "mail": "email", "emails": "email", "reply": "replies", "report": "reports",
+                "ops": "server", "deploy": "server"}
+
+
+def _cut(s: str, n: int) -> str:
+    s = " ".join((s or "").split())
+    if len(s) <= n:
+        return s
+    head = s[: n - 1]
+    sp = head.rfind(" ")
+    return (head[:sp] if sp > n // 2 else head).rstrip(" ,;:-") + "…"
 
 
 # ---------------------------------------------------------------- quiet window

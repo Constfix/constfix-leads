@@ -98,6 +98,12 @@ def _item(t: str, icon: str, text: str, sub: str = "", *, kind: str, grey: bool 
 def counters(conn, limits: dict, now: datetime, dry_run: bool) -> dict:
     a = _day_start(now)
     target = int(_lim(limits, "forms", "start_per_day", default=250))
+    try:                                   # APP1: a complaint halves today's cap (forms/caps.py), as Today shows
+        r = conn.execute("SELECT value FROM kv WHERE key='forms_cap_halved_on'").fetchone()
+        halved = bool(r) and r[0] == now.date().isoformat()
+    except sqlite3.Error:
+        halved = False
+    target = target // 2 if halved else target
     if dry_run:
         forms = conn.execute("SELECT COUNT(*) FROM messages WHERE status='dry_run' AND created_at>=? "
                              "AND channel='form'", (a,)).fetchone()[0]
@@ -159,7 +165,7 @@ def counters(conn, limits: dict, now: datetime, dry_run: bool) -> dict:
         portal_lane = 0
     if dry_run:
         unconfirmed = failed = failed_all = 0
-    return {"forms": int(forms), "forms_target": target, "forms_confirmed": int(forms) - unconfirmed,
+    return {"forms": int(forms), "forms_target": target, "forms_halved": halved, "forms_confirmed": int(forms) - unconfirmed,
             "forms_tried": int(forms) + int(failed_all),         # Ray 02:41: '500 accepted / N tried'
             "forms_unconfirmed": unconfirmed, "forms_failed": int(failed), "emails": int(emails), "emails_cap": cap,
             "window_open": window_open, "window": f"{start}–{end}", "dry_run": dry_run, "big_managers_email": big_lane,

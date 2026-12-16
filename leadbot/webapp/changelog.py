@@ -1,8 +1,11 @@
 """What changed in Ray's bot, for the dashboard. Two small files written by each deploy
 (deploy/write-changelog.sh), read here read-only:
 
-- <data>/changelog.json  list of {date: "YYYY-MM-DD", time: "HH:MM", title, text, area}, any order
-- <data>/version.json    {version: "<git short hash>", deployed_at: "YYYY-MM-DD HH:MM"}
+- <data>/changelog.json  list of {date: "YYYY-MM-DD", time: "HH:MM" (UK), title, text, area, release?}, any order
+- <data>/version.json    {version: "<git short hash>", deployed_at: "YYYY-MM-DD HH:MM" (UK), release?}
+
+APP1 (16 Dec): whole release notes (title 160, text 1500 characters, cut only at a word), the areas release notes
+really use ('checker', 'finder', 'app') mapped instead of shown as 'other', times labelled UK.
 
 Everything is validated and cleaned (plain text only: control characters removed, lengths capped, odd fields
 dropped). The page escapes it again when it draws it, so a stray '<script>' in a title can never run.
@@ -18,6 +21,11 @@ from pathlib import Path
 MAX_FILE_BYTES = 1_000_000
 MAX_ENTRIES = 50
 AREAS = {"forms", "leads", "email", "dashboard", "safety", "spam", "replies", "reports", "server", "other"}
+ALIASES = {"checker": "leads", "finder": "leads", "supply": "leads", "quality": "leads", "app": "dashboard",
+           "webapp": "dashboard", "mail": "email", "emails": "email", "reply": "replies", "report": "reports",
+           "ops": "server", "deploy": "server"}
+TITLE_MAX, TEXT_MAX = 160, 1500
+RELEASE = re.compile(r"release-\d{8}-\d{4}(?:-\d+)?")
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f​-‏‪-‮⁦-⁩]")
 
 
@@ -28,7 +36,11 @@ def clean(value, limit: int) -> str:
     s = _CTRL.sub("", str(value)).replace("\r", "")
     s = re.sub(r"[ \t]+", " ", s).strip()
     s = re.sub(r"\n{3,}", "\n\n", s)
-    return s if len(s) <= limit else s[: limit - 1].rstrip() + "…"
+    if len(s) <= limit:
+        return s
+    head = s[: limit - 1]                      # cut at a word, never mid-word
+    sp = head.rfind(" ")
+    return (head[:sp] if sp > limit // 2 else head).rstrip(" ,;:-") + "…"
 
 
 def escape(value: str) -> str:
@@ -66,29 +78,34 @@ def read_changelog(data_dir: Path | str, limit: int = MAX_ENTRIES) -> list[dict]
             continue
         d = clean(e.get("date"), 10)
         t = clean(e.get("time"), 5)
-        title = clean(e.get("title"), 120)
+        title = clean(e.get("title"), TITLE_MAX)
         if not _valid_date(d) or not title:
             continue
         if not re.fullmatch(r"\d{2}:\d{2}", t):
             t = ""
         area = clean(e.get("area"), 20).lower()
-        out.append({"date": d, "time": t, "title": title, "text": clean(e.get("text"), 600),
-                    "area": area if area in AREAS else "other"})
+        area = ALIASES.get(area, area)
+        rel = clean(e.get("release"), 30)
+        out.append({"date": d, "time": t, "title": title, "text": clean(e.get("text"), TEXT_MAX),
+                    "area": area if area in AREAS else "other",
+                    "release": rel if RELEASE.fullmatch(rel) else ""})
     out.sort(key=lambda x: (x["date"], x["time"]), reverse=True)
     for e in out:
-        e["when"] = datetime.strptime(e["date"], "%Y-%m-%d").strftime("%a %d %b") + (f" {e['time']}" if e["time"] else "")
+        e["when"] = datetime.strptime(e["date"], "%Y-%m-%d").strftime("%a %d %b") + (f" {e['time']} UK" if e["time"] else "")
     return out[: max(0, min(int(limit), MAX_ENTRIES))]
 
 
 def read_version(data_dir: Path | str) -> dict:
-    """{'version': short git hash or 'unknown', 'deployed': '15 Dec 14:05' or ''}."""
+    """{'version': short git hash or 'unknown', 'deployed': 'Tue 15 Dec 14:05 UK' or '', 'release': tag or ''}."""
     raw = _load(Path(data_dir) / "version.json")
     raw = raw if isinstance(raw, dict) else {}
     v = clean(raw.get("version"), 40)
     v = v[:12] if re.fullmatch(r"[0-9a-fA-F]{6,40}", v) else "unknown"
     dep = clean(raw.get("deployed_at"), 16)
     try:
-        deployed = datetime.strptime(dep, "%Y-%m-%d %H:%M").strftime("%d %b %H:%M")
+        deployed = datetime.strptime(dep, "%Y-%m-%d %H:%M").strftime("%a %d %b %H:%M") + " UK"
     except ValueError:
         deployed = ""
-    return {"version": v.lower() if v != "unknown" else v, "deployed": deployed}
+    rel = clean(raw.get("release"), 30)
+    return {"version": v.lower() if v != "unknown" else v, "deployed": deployed,
+            "release": rel if RELEASE.fullmatch(rel) else ""}
