@@ -760,6 +760,13 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     except Exception as e:                        # noqa: BLE001
         ctx.db.log_event("source_error", source="ch_bulk:legal_relook", data={"error": type(e).__name__,
                                                                                "msg": str(e)[:200]})
+    try:                                          # R2 round 9 card D: Brave name look-ups for the 'worth finding' pool
+        from . import brave_pool                  # (limits finder.brave_pool_share, 0 = OFF)
+        if len(ids) < max_new:
+            ids += brave_pool.run(ctx, store, max_new - len(ids))
+    except Exception as e:                        # noqa: BLE001
+        ctx.db.log_event("source_error", source="ch_bulk:brave_pool", data={"error": type(e).__name__,
+                                                                             "msg": str(e)[:200]})
     budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
 
     def result(meta, g) -> None:        # one finished website lookup (caller's thread)

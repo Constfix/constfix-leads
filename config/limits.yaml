@@ -239,6 +239,11 @@ identity:
   never_use: ["info@constfix.co.uk", "020 8144 8113", "02081448113"]
 
 finder:
+  brave_pool_share: 0              # R2 round 9 card D: Brave searches a day for '"<registered name>" <town>' look-ups of the
+                                   # best Companies House rows with no website (68310 / 68320, strong agent name, 2+
+                                   # years); results are pointers only, a site needs its company number or registered
+                                   # name + postcode on its own site. 0 = OFF; a number (e.g. 30) is held back from
+                                   # keyword discovery while rows wait. Measure: 'leadbot finder.brave_pool --measure'
   claude_sites:                    # BLOCKB 16 Dec (lead): Claude web-search website finder for register rows with no
     monthly_cap_usd: 0             # site (finder/claude_sites.py). 0 = OFF. Its own spend line (anthropic_ws_sites),
     per_hour: 30                   # never the AI cap / paid-data budget. Read 'leadbot finder.claude_sites --measure'.
