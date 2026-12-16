@@ -1,0 +1,133 @@
+== diag b4-rates-p3 at 2026-12-16T17:35:02Z (server time UTC) ==
+
+$ leadbot finder.rates --probe --part 3 --files 6
+Council business-rates (NNDR) lists: read-only probe, nothing stored (company ratepayers only are counted; company names only are shown)
+Never used: Barnet, Camden ('not for marketing' on their registers) - not read
+London boroughs' own sites this run: 9 (part 3 of 3)
+Newham (www.newham.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.newham.gov.uk/business-rates
+    https://www.newham.gov.uk/business-rates: not readable (404)
+Redbridge (www.redbridge.gov.uk): sitemaps read 1; business-rates data pages 2
+    https://www.redbridge.gov.uk/business/business-rates/how-to-register-for-an-online-account/
+    https://www.redbridge.gov.uk/about-the-council/privacy-and-data/privacy-notices/business-rates-privacy-notice/
+    page https://www.redbridge.gov.uk/business/business-rates/how-to-register-for-an-online-account/: files linked 0
+    page https://www.redbridge.gov.uk/about-the-council/privacy-and-data/privacy-notices/business-rates-privacy-notice/: files linked 0
+    note: Marketing and E-Newsletters
+    Redbridge: no ban sentence found on 2 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Richmond upon Thames (www.richmond.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.richmond.gov.uk/business-rates
+    https://www.richmond.gov.uk/business-rates: not readable (404)
+Southwark (www.southwark.gov.uk): sitemaps read 4; business-rates data pages 2
+    https://www.southwark.gov.uk/business-and-licences/business-rates/view-your-business-rates-account
+    https://www.southwark.gov.uk/business-and-licences/business-rates/apply-business-rates-reduction-and-relief/empty-property-rate
+    page https://www.southwark.gov.uk/business-and-licences/business-rates/view-your-business-rates-account: files linked 0
+    page https://www.southwark.gov.uk/business-and-licences/business-rates/apply-business-rates-reduction-and-relief/empty-proper: files linked 0
+    note: the owner is entitled to possession only in his capacity as the personal representative of a deceased person
+    Southwark: no ban sentence found on 2 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Sutton (www.sutton.gov.uk): sitemaps read 3; business-rates data pages 4
+    https://www.sutton.gov.uk/businesses-and-licensing/business-rates/additional-foi-information-business-rates-nndr
+    https://www.sutton.gov.uk/businesses-and-licensing/business-rates/exemptions-and-reliefs-business-rates/unoccupied-or-partly-occupied-property
+    https://www.sutton.gov.uk/council/data-and-privacy/privacy-notice-and-data-protection/council-tax-business-rates-and-benefits-privacy-notice
+    https://www.sutton.gov.uk/businesses-and-licensing/business-rates/exemptions-and-reliefs-business-rates/properties-are-exempt
+    page https://www.sutton.gov.uk/businesses-and-licensing/business-rates/additional-foi-information-business-rates-nndr: files linked 1
+      View a snapshot of all business properties as of 3 https://www.sutton.gov.uk/sites/default/files/2026-06/Full%20list%20of%20business%20rates%20accounts%20as%20at%20310526.csv
+    note: We receive a number of Freedom of Information (FOI) requests for information relating to business rate accounts.
+    note: Details of empty commercial properties not occupied by individuals can be found in the download of the full list of NNDR accounts.
+    note: the name (non-individuals only)
+    note: If you need more information, contact the freedom of information team .
+    FILE Sutton | www.sutton.gov.ukst%20of%20business%20rates%20accounts%20as%20at%20310526.csv
+      columns (20): Account Name | Account Start Date | Billig Authority Referece | Current Rateable Value | Previous List Rateable Value | Current Charge | Description | Relief Type 1 | Date Applied 1 | Value 1 | Relief Type 2 | Date Applied 2 | Value 2 | Relief Type 3 | Date Applied 3 | Value 3 | Property Address | Billing Address | Occupied / Empty Status | UPRN
+      read as: {'ratepayer': 'Account Name', 'description': 'Description', 'address': ['Property Address']}
+      rows 3964; ratepayers named 3310; companies (Ltd/LLP/PLC/CIC) 2611 = 1827 distinct; not companies (people / sole traders / others, never used) 699; company rows rated in our area 2611 (no postcode 0)
+      distinct company names: property / estate / management words 89 (in our area 89); repair / maintenance words 71 (in our area 71); the finder would look up 30 (in our area 30); already known to us 7
+        e.g. A S A Estates Limited                                                            CR0 4NP
+        e.g. Adrenalin Estates Ltd                                                            CR0 4TG
+        e.g. Andrews Estate Agents Ltd                                                        SM3 8HW
+        e.g. Argentun Bespoke Estates Ltd                                                     SM6 9AY
+        e.g. Arlesville Estates Ltd                                                           SM5 3AX
+        e.g. Breland Housing Limited                                                          SM6 0QS
+    page https://www.sutton.gov.uk/businesses-and-licensing/business-rates/exemptions-and-reliefs-business-rates/unoccupied-or-pa: files linked 0
+    page https://www.sutton.gov.uk/council/data-and-privacy/privacy-notice-and-data-protection/council-tax-business-rates-and-ben: files linked 0
+    note: Learn how we protect your personal information and your rights under data protection law.
+    note: lifestyle, social and personal circumstances
+    note: visual images, personal appearance and behaviour
+    note: We may also collect sensitive personal data that may include:
+    note: We have statutory authority to collect and process your personal information for the provision of our service, your consent therefore is not required to process your information.
+    Sutton: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Tower Hamlets (www.towerhamlets.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.towerhamlets.gov.uk/business-rates
+    https://www.towerhamlets.gov.uk/business-rates: not readable (404)
+Waltham Forest (www.walthamforest.gov.uk): sitemaps read 1; business-rates data pages 3
+    https://www.walthamforest.gov.uk/businesses/business-rates/freedom-information-data
+    https://www.walthamforest.gov.uk/rubbish-and-recycling/trade-rubbish-and-recycling/waste-and-recycling-businesses-and-non-domestic-properties
+    https://www.walthamforest.gov.uk/council-and-elections/your-data-and-privacy/our-privacy-notices/business-rates-and-business-improvement-districts-privacy-notic
+    page https://www.walthamforest.gov.uk/businesses/business-rates/freedom-information-data: files linked 29
+      Business Rates LTD and PLC September 2026 (Excel)  https://www.walthamforest.gov.uk/sites/default/files/2026-09/Sept%202026.xlsx
+      Business Rates LTD and PLC June 2026 (Excel)       https://www.walthamforest.gov.uk/sites/default/files/2026-06/June%202026.xlsx
+      Business Rates LTD and PLC March 2026 (Excel)      https://www.walthamforest.gov.uk/sites/default/files/2026-03/Business%20Rates%20LTD_March%202026.xlsx
+      Business Rates LTD and PLC December 2025 (Excel)   https://www.walthamforest.gov.uk/sites/default/files/2025-12/Dec%202025.xlsx
+      Business Rates LTD and PLC September 2025 (Excel)  https://www.walthamforest.gov.uk/sites/default/files/2025-09/Sept%202025.xlsx
+      Business Rates LTD and PLC June 2025 (Excel)       https://www.walthamforest.gov.uk/sites/default/files/2025-06/June%202025.xlsx
+      Business Rates LTD and PLC March 2025 (Excel)      https://www.walthamforest.gov.uk/sites/default/files/2025-03/Business%20Rates%20LTD%20and%20PLC%20March%202025.xls
+      Business Rates LTD and PLC December 2024 (Excel)   https://www.walthamforest.gov.uk/sites/default/files/2025-01/Dec%202024.xlsx
+    note: Freedom of Information data for Business Rates
+    note: We publish information, where possible, to answer the most commonly asked Freedom of Information Act questions on Business Rates.
+    note: The names of private individuals and sole traders are not included.
+    note: This information is personal data and is exempt under Section 40(2) of the Freedom of Information Act 2000.
+    note: The list is updated quarterly.
+    FILE Waltham Forest | www.walthamforest.gov.uk/sites/default/files/2026-09/Sept%202026.xlsx
+      columns (20): Property Ref | Account Holder 1 | Account Holder 2 | Address 1 | Address 2  | Address 3  | Postcode | Liable From  | Charged Amount | RV | Low Multiplier | VO Prop Desc Code | VO Prop Description | Scat Code | Charitable Relief | Discretionary Charitable  | Mandatory Charitable | Charitable From  | SBRR | SBRR Amount
+      read as: {'ratepayer': 'Account Holder 1', 'postcode': 'Postcode', 'description': 'VO Prop Description', 'address': ['Address 1', 'Address 2 ', 'Address 3 ']}
+      rows 4171; ratepayers named 4171; companies (Ltd/LLP/PLC/CIC) 4123 = 3160 distinct; not companies (people / sole traders / others, never used) 48; company rows rated in our area 4122 (no postcode 1)
+      distinct company names: property / estate / management words 158 (in our area 158); repair / maintenance words 93 (in our area 93); the finder would look up 48 (in our area 48); already known to us 12
+        e.g. ACRESTONES PROPERTY MANAGEMENT LTD                                               E10 6AE
+        e.g. AKR PROPERTY MANAGEMENT LIMITED                                                  E4 6QU
+        e.g. ALEXANDER AND CO ESTATES LTD                                                     E10 5EL
+        e.g. ALUX HOUSING LTD                                                                 E10 7JQ
+        e.g. APRIL REAL ESTATES LIMITED                                                       E11 3AA
+        e.g. AYTAC PROPERTY MANAGEMENT LTD                                                    E10 7FB
+    FILE Waltham Forest | www.walthamforest.gov.uk/sites/default/files/2026-06/June%202026.xlsx
+      columns (20): Property Ref | Account Holder 1 | Account Holder 2 | Address 1 | Address 2  | Address 3  | Postcode | Liable From  | Charged Amount | RV | Low Multiplier | VO Prop Desc Code | VO Prop Description | Scat Code | Charitable Relief | Discretionary Charitable  | Mandatory Charitable | Charitable From  | SBRR | SBRR Amount
+      read as: {'ratepayer': 'Account Holder 1', 'postcode': 'Postcode', 'description': 'VO Prop Description', 'address': ['Address 1', 'Address 2 ', 'Address 3 ']}
+      rows 4163; ratepayers named 4163; companies (Ltd/LLP/PLC/CIC) 4116 = 3151 distinct; not companies (people / sole traders / others, never used) 47; company rows rated in our area 4115 (no postcode 1)
+      distinct company names: property / estate / management words 156 (in our area 156); repair / maintenance words 90 (in our area 90); the finder would look up 50 (in our area 50); already known to us 10
+        e.g. ACRESTONES PROPERTY MANAGEMENT LTD                                               E10 6AE
+        e.g. AITCH ESTATES LIMITED                                                            E11 1HP
+        e.g. AKR PROPERTY MANAGEMENT LIMITED                                                  E4 6QU
+        e.g. ALEXANDER AND CO ESTATES LTD                                                     E10 5EL
+        e.g. ALUX HOUSING LTD                                                                 E10 7JQ
+        e.g. APRIL REAL ESTATES LIMITED                                                       E11 3AA
+    page https://www.walthamforest.gov.uk/rubbish-and-recycling/trade-rubbish-and-recycling/waste-and-recycling-businesses-and-no: files linked 0
+    note: Last updated:
+    page https://www.walthamforest.gov.uk/council-and-elections/your-data-and-privacy/our-privacy-notices/business-rates-and-busi: files linked 0
+    note: Last updated:
+    note: Purpose of collecting personal data
+    note: Lawful basis for processing personal data
+    note: Read the how we use and protect your personal data section of the Corporate Privacy Notice.
+    note: Read the your rights to your personal data section of the Corporate Privacy Notice.
+    Waltham Forest: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Wandsworth (www.wandsworth.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.wandsworth.gov.uk/business-rates
+    page https://www.wandsworth.gov.uk/business-rates: files linked 0
+    note: Freedom of Information requests
+    note: We cannot respond to individual feedback, but we will use your comments to improve the page.
+    Wandsworth: no ban sentence found on 1 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Westminster (www.westminster.gov.uk): sitemaps read 3; business-rates data pages 4
+    https://www.westminster.gov.uk/businesses/business-rates/further-information-business-rates
+    https://www.westminster.gov.uk/businesses/business-rates/businesses/business-rates/questions-about-business-rates/can-council-charge-me-providing-information
+    https://www.westminster.gov.uk/businesses/business-rates/apply-discounts-exemptions-and-relief/unoccupied-property-rating
+    https://www.westminster.gov.uk/businesses/business-rates/apply-discounts-exemptions-and-relief/partly-occupied-property-relief
+    page https://www.westminster.gov.uk/businesses/business-rates/further-information-business-rates: files linked 5
+                                                         https://www.westminster.gov.uk/sites/default/files/media/documents/business-and-financial-planning-2026-27-to-2028-29.pdf
+                                                         https://www.westminster.gov.uk/sites/default/files/media/documents/business-rates-nndr-explanatory-notes-2026-27.pdf
+                                                         https://www.westminster.gov.uk/sites/default/files/media/documents/crossrail-business-rate-supplement-for-2026-27-and-ratepayer-communication.pdf
+                                                         https://www.westminster.gov.uk/sites/default/files/media/documents/Business%20and%20Financial%20Planning%20202526%20to%20202728.pdf
+                                                         https://www.westminster.gov.uk/sites/default/files/media/documents/Business%20and%20Budget%20Report%202024-25%20-%20FINAL.pdf
+    note: Last updated:
+    page https://www.westminster.gov.uk/businesses/business-rates/businesses/business-rates/questions-about-business-rates/can-co: files linked 0
+    note: A full statement will provide all of the above, plus details of all individual payments per year and details of any transitional or other reliefs that have been claimed.
+    note: Last updated:
+    page https://www.westminster.gov.uk/businesses/business-rates/apply-discounts-exemptions-and-relief/unoccupied-property-ratin: files linked 0
+    note: Last updated:
+    Westminster: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Verdict: a council's file is used only after a person has read its page and re-use terms and listed it in limits finder.rates.files; '!!' (not for marketing) = never; Barnet and Camden = never.

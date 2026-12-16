@@ -1,0 +1,11 @@
+== diag blockb-rmc-1 at 2026-12-16T17:36:20Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, f.source, substr(f.firm_type,1,60) ft, f.channel, c.email FROM firms f JOIN contacts c ON c.firm_id=f.id WHERE f.status='verified' AND f.channel='email' AND c.dead=0 AND COALESCE(c.verify_status,'') NOT IN ('bad','invalid') AND COALESCE(f.source,'') != 'rmc_self' AND (lower(f.firm_type) LIKE '%resident%' OR lower(f.firm_type) LIKE '%rmc%' OR lower(f.firm_type) LIKE '%rtm%' OR lower(f.firm_type) LIKE '%self-managed%') ORDER BY f.id LIMIT 60
+id	name	source	ft	channel	email
+809	Jeremy Clive	forms_used	independent residential estate agent with lettings and manag	email	info@jeremyclive.co.uk
+1243	OCCUPLAY RENTALS LTD	companies_house	residential letting and management company (flexible residen	email	info@occuplayrentals.co.uk
+1652	Fairview Lets Ltd	directory:tpo	letting agent with a management department	email	cs@fairviewlets.com
+1758	ST PAUL'S COURT LIMITED	companies_house	resident-owned estate management company (RMC-style, freehol	email	estateoffice@stpaulscourt.co.uk
+1758	ST PAUL'S COURT LIMITED	companies_house	resident-owned estate management company (RMC-style, freehol	email	opsmanager@stpaulscourt.co.uk
+2972	HAYES CLOSE PROPERTY LIMITED	ch_bulk	residential property management company	email	info@hayescloseproperty.co.uk
+(6 row(s))
