@@ -1101,12 +1101,56 @@ EMBED = re.compile(r"hsforms|hubspot|typeform|jotform|wix(?:static|forms)?|forms
                    r"fillout|formcrafts|forms\.monday|getform|form\.123|elfsight|weforms|fluentform|forminator|"
                    r"squarespace|webflow", re.I)
 TRANSIENT_STATUS = (429, 500, 502, 503, 504, 520, 521, 522, 523, 524)
+MAX_HINTS = 2
 
 
-def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, dict | None, list[dict]]:
+def hint_urls(start: str, hints) -> list[str]:
+    """FIND1 16 Dec: the checker's crawl already loaded the firm's contact page(s) politely (its link words, or the
+    usual /contact-us, /contact, /get-in-touch addresses, or the sitemap). The browser only followed links it could
+    see on the page it started from, so a contact page reached any other way was never looked at with JavaScript
+    (live: properblocks.co.uk, varosilettings.com, masellacoupe.co.uk - crawl read /contact(-us), browser home only).
+    -> up to MAX_HINTS of those addresses on the start page's own site (www. or not), the start page left out."""
+    host = _host(start)
+    out: list[str] = []
+    for u in hints or []:
+        u = str(u or "").split("#")[0]
+        p = urlparse(u)
+        if p.scheme in ("http", "https") and host and _host(u) == host and u != start.split("#")[0] and u not in out:
+            out.append(u)
+    return out[:MAX_HINTS]
+
+
+def crawl_hints(ctx, firm_id: int) -> list[str]:
+    """The contact-type pages the checker's last crawl of this firm read (its 'verified' / 'rejected' event): for
+    re-looks outside the checker (formfind, the no-form re-look sweep). [] when unknown."""
+    try:
+        r = ctx.db.one("SELECT data FROM events WHERE firm_id=? AND source='checker' AND type IN ('verified','rejected') "
+                       "ORDER BY id DESC LIMIT 1", (firm_id,))
+        pages = (json.loads(r["data"] or "{}") if r else {}).get("pages") or []
+    except Exception:                          # noqa: BLE001 - hints are extra
+        return []
+    contact = [u for u in pages if isinstance(u, str) and urlparse(u).path not in ("", "/")
+               and (CONTACT_LINK.search(urlparse(u).path) or CONTACT_MORE.search(urlparse(u).path))
+               and not WRONG_LINK.search(urlparse(u).path + " " + urlparse(u).query)]
+    return list(dict.fromkeys(contact))[:MAX_HINTS]
+
+
+def _seen(info: dict, url: str, form: dict | None) -> dict:
+    """What one page showed the finder, small enough to keep in the notes (FIND1: why 'no form found' is said)."""
+    fields = [x for f in info.get("forms") or [] for x in f.get("fields") or []]
+    emb = EMBED.search(" ".join((info.get("scripts") or []) + (info.get("iframes") or [])))
+    return {"u": (urlparse(url).path or "/")[:60], "forms": len(info.get("forms") or []),
+            "ta": sum(1 for x in fields if x.get("tag") == "textarea" and x.get("vis")),
+            "ifr": len(info.get("iframes") or []), "emb": emb.group(0).lower()[:20] if emb else "",
+            "links": len(_contact_links(info, info.get("url") or url)), "form": bool(form)}
+
+
+def inspect_page(ctx, firm, page, deadline: float | None = None, hints=None) -> tuple[dict, dict | None, list[dict]]:
     """Leaves `page` on the chosen form. -> (notes, form, plan).
     deadline (time.monotonic()) stops trying further pages once passed. notes['transient'] = True when nothing
-    loaded because of timeouts / network / 5xx / 429 (worth one more try another day), never for 'no form'."""
+    loaded because of timeouts / network / 5xx / 429 (worth one more try another day), never for 'no form' -
+    FIND1 16 Dec: also when the time ran out with pages still to look at (a slow site, not 'no form').
+    hints: contact pages the checker's crawl read (hint_urls): looked at first when no form page is known yet."""
     start = firm["form_url"] or firm["website"] or (f"https://{firm['domain']}" if firm["domain"] else None)
     if not start:
         return {"has_form": False, "reason": "no website"}, None, []
@@ -1117,7 +1161,11 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
         pass
     consents = consents_on(ctx)
     req_mkt = marketing_required_on(ctx)
-    queue, tried, errors, loaded = [start], [], [], 0
+    hinted = hint_urls(start, hints)
+    # FIND1: no form page known yet -> the crawl's contact pages first (a JavaScript form is most likely there), then
+    # the start page; a known form page stays first
+    queue = (hinted + [start]) if hinted and not firm["form_url"] else ([start] + hinted)
+    tried, errors, loaded, seen, out_of_time = [], [], 0, [], False
     fallback: str | None = None          # a wrong-purpose form (residents' repairs...) used only if nothing better
     booking: dict | None = None          # BUG1: a booking / request form seen (never used; reported if nothing else)
     # Ray 16 Dec 04:30 ('no contact form found'): a stored contact page that has moved or lost its form -> the site's
@@ -1127,13 +1175,14 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
     homes = [u for u in dict.fromkeys([firm["website"] if "website" in firm.keys() else None, root])
              if u and u.split("#")[0] != start.split("#")[0]][:1]
     root = homes[0] if homes else None              # the firm's own home page first, else the site root
-    follow = {start.split("#")[0], root}
+    follow = {start.split("#")[0], root, *hinted}
     details_only = False
     ident = dict(ctx.limits.get("identity", default={}) or {})
     while queue and len(tried) < 5:      # start, its contact links, the home page
         left = (deadline - time.monotonic()) if deadline else None
         if left is not None and left < 3:
             errors.append("time budget used up")
+            out_of_time = any(u not in tried for u in queue)
             break
         url = queue.pop(0)
         if url in tried:
@@ -1173,6 +1222,10 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
             opened = B.open_form_triggers(page, _look)
             if opened:
                 info, form = opened
+        try:                                       # FIND1: what this page showed (kept with a 'no form' answer)
+            seen.append(_seen(info, url, form))
+        except Exception:                          # noqa: BLE001 - diagnostics only
+            pass
         if form:
             info, form, toggled = _supplier_toggle(page, info, form)
         if form:
@@ -1200,6 +1253,8 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
                     fallback = info["url"]          # look for the general form first; come back here if none
                     queue = alts + queue
                     continue
+            if url in hinted:                       # FIND1: found on a contact page only the crawl knew about
+                notes["via_hint"] = True
             return notes, form, plan
         details_only = details_only or details_only_form(info["forms"])
         if url.split("#")[0] in follow:
@@ -1226,12 +1281,19 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
                 return notes, form, plan
     if booking:                                   # only a booking / request form: it is never filled (submit skips it)
         return booking, None, []
+    extra = {"seen": seen[:5]} if seen else {}
+    if hinted:
+        extra["hints"] = len(hinted)
     if errors and not loaded:
-        return {"has_form": False, "transient": True, "reason": f"site not loading ({errors[0]})", "pages": tried}, None, []
+        return {"has_form": False, "transient": True, "reason": f"site not loading ({errors[0]})", "pages": tried,
+                **extra}, None, []
     if details_only:                     # Ray 16 Dec 04:30: no box for our message -> ignored, not 'no form'
         return {"has_form": False, "no_message_form": True, "pages": tried,
-                "reason": "skipped: their form has no box for a message (call-back / details only)"}, None, []
-    return {"has_form": False, "reason": "no general enquiry form found", "pages": tried}, None, []
+                "reason": "skipped: their form has no box for a message (call-back / details only)", **extra}, None, []
+    if out_of_time:                      # FIND1: the time ran out with pages still to look at - a slow site, not 'no
+        return {"has_form": False, "transient": True, "pages": tried, "unfinished": True,     # form': another day
+                "reason": f"site too slow to look through in time ({len(tried)} page(s) read)", **extra}, None, []
+    return {"has_form": False, "reason": "no general enquiry form found", "pages": tried, **extra}, None, []
 
 
 def _supplier_toggle(page, info: dict, form: dict) -> tuple[dict, dict | None, str | None]:
@@ -1250,23 +1312,26 @@ def store_notes(ctx, firm_id: int, notes: dict) -> None:
                    (json.dumps(notes), notes.get("form_url") if notes.get("has_form") else None, firm_id))
 
 
-def inspect_form(ctx, firm_id: int, *, browser=None) -> dict:
-    """Load the firm's contact page, find the general enquiry form, store firms.form_notes/form_url, return notes."""
+def inspect_form(ctx, firm_id: int, *, browser=None, hints=None) -> dict:
+    """Load the firm's contact page, find the general enquiry form, store firms.form_notes/form_url, return notes.
+    hints: contact pages the checker's crawl just read (FIND1); None -> those of the firm's last check (crawl_hints)."""
     firm = ctx.db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
     if firm is None:
         return {"has_form": False, "reason": "unknown firm"}
+    if hints is None:
+        hints = crawl_hints(ctx, firm_id)
     if browser is None:              # the checker's lane: own browser, hard time limit so a hanging site can't stall it
         with B.managed_session() as sess:
             with B.Watchdog(sess, INSPECT_BUDGET_S + 15) as wd:
                 try:
-                    return inspect_form(ctx, firm_id, browser=sess.get())
+                    return inspect_form(ctx, firm_id, browser=sess.get(), hints=hints)
                 except Exception as e:
                     if not wd.fired:
                         raise
                     return {"has_form": False, "transient": True, "reason": f"site hung ({type(e).__name__})"}
     page = B.new_page(browser)
     try:
-        notes, _, _ = inspect_page(ctx, firm, page, time.monotonic() + INSPECT_BUDGET_S)
+        notes, _, _ = inspect_page(ctx, firm, page, time.monotonic() + INSPECT_BUDGET_S, hints=hints)
     finally:
         B.close_page(page)
     store_notes(ctx, firm_id, notes)

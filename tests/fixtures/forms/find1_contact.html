@@ -1,0 +1,16 @@
+<!doctype html><html><head><title>Contact Northgate Lettings</title></head><body>
+<h1>Contact us</h1><p>Call 020 7123 4567 or send us a message.</p>
+<div id="app"></div>
+<script>
+// the enquiry form only exists once the page's script has run (a static read sees no form)
+document.addEventListener('DOMContentLoaded', () => {
+  const f = document.createElement('form');
+  f.action = '/api/enquiry'; f.method = 'post';
+  f.innerHTML = '<label>Name <input name="name" required></label>' +
+    '<label>Email <input type="email" name="email" required></label>' +
+    '<label>Message <textarea name="message" required></textarea></label>' +
+    '<button type="submit">Send</button>';
+  document.getElementById('app').appendChild(f);
+});
+</script>
+</body></html>
