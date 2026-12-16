@@ -67,8 +67,9 @@ def check_firm(ctx, firm_id: int) -> str:
 
 
 # Rejections that say nothing about the firm itself: our own error, Companies House down, a site that timed out.
+# 16 Dec: 'blocked HTTP 429' too - 'too many requests' means try later (same identity, 6 h on, at most 3 times)
 RETRYABLE = re.compile(r"retry later$|^site unreachable or blocks bots \((?:ConnectTimeout|ReadTimeout|PoolTimeout|"
-                       r"WriteTimeout|ConnectError|RemoteProtocolError)\)$")
+                       r"WriteTimeout|ConnectError|RemoteProtocolError|blocked HTTP 429)\)$")
 
 
 def requeue_retryable(ctx, after_hours: int = 6, max_tries: int = 3, stale_checking_hours: int = 1) -> dict:

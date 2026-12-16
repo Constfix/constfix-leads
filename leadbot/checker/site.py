@@ -817,7 +817,9 @@ def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES,
     start = website if website and website.startswith("http") else f"https://{domain}/"
     home = fetcher.get(start)
     if not home.ok:
-        site.error = home.error or ("blocked" if home.blocked else f"HTTP {home.status}")
+        # 16 Dec: which refusal it was ('blocked HTTP 403' / 'blocked HTTP 429' / 'blocked challenge page')
+        why = getattr(home, "block_why", None)
+        site.error = home.error or ((f"blocked {why}" if why else "blocked") if home.blocked else f"HTTP {home.status}")
         return site
     final = norm_domain(home.final_url)
     if final:
