@@ -1,0 +1,24 @@
+== diag 20261216-enh2-o at 2026-12-16T07:07:07Z (server time UTC) ==
+
+$ version
+release-20261216-1010 1a2390cd60c9
+
+$ sql: SELECT ts, substr(data,1,250) d FROM events WHERE type='rejudge' ORDER BY id DESC LIMIT 4
+ts	d
+2026-12-16 06:53:32	{"looked": 200, "dropped": 2, "kept": 198, "no_site": 0, "rules": {"not_property": 1, "finance_only": 1}}
+2026-12-16 05:52:04	{"looked": 200, "dropped": 5, "kept": 195, "no_site": 0, "rules": {"firm_type:sourcing": 1, "firm_type:inventory": 2, "finance_only": 2}}
+2026-12-16 04:48:36	{"looked": 200, "dropped": 6, "kept": 194, "no_site": 0, "rules": {"abroad": 1, "finance_only": 2, "not_property": 2, "firm_type:inventory": 1}}
+(3 row(s))
+
+$ sql: SELECT COUNT(*) n, substr(key,1,10) k FROM kv WHERE key LIKE 'rejudge:%' GROUP BY 2
+n	k
+600	rejudge:1:
+(1 row(s))
+
+$ leadbot checker.rejudge --report --limit 3000 --examples 50
+Re-judge dry run (version 1): 612 verified firms nobody has contacted; 0 have no pages in the crawl cache (the job fetches those politely); the current rules would drop 0.
+
+By rule: none
+By reason:
+
+Examples (0):
