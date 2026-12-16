@@ -455,3 +455,22 @@ def test_supply_loosened_list_is_allowlisted_read_only():
     for bad in ("leadbot supply --undo-loosened housing_providers_16dec --apply", "leadbot supply --apply"):
         with pytest.raises(core.RequestRejected):
             core.parse_request(bad)
+
+
+def test_job_runs_every_2h_until_the_list_is_loaded_and_drained(ctx, tmp_path):
+    """Live 16 Dec: the job's 03:54 run happened while it was still switched off, so the first real run would have
+    waited 12 h. While the list was never loaded or rows wait for a lookup it is due again after 2 h."""
+    from datetime import datetime, timedelta, timezone
+    import leadbot.main as m
+    job = next(j for j in m.jobs() if j.name == "rsh")
+    now = datetime(2026, 12, 16, 7, 30, tzinfo=timezone.utc)
+    ctx.now = lambda: now
+    ctx.db.kv_set("job_last:rsh", (now - timedelta(hours=3, minutes=36)).isoformat())
+    assert rsh.pending(ctx) and job.due(ctx)                                      # never loaded: due
+    _load(ctx, tmp_path)
+    assert rsh.pending(ctx) and job.due(ctx)                                      # rows waiting: due
+    ctx.db.execute("UPDATE rsh_providers SET state='done'")
+    assert not rsh.pending(ctx) and not job.due(ctx)                              # drained: back to every 12 h
+    ctx.db.kv_set("job_last:rsh", (now - timedelta(hours=1)).isoformat())
+    ctx.db.execute("UPDATE rsh_providers SET state='new'")
+    assert not job.due(ctx)                                                       # never more often than 2 h
