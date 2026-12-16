@@ -162,7 +162,9 @@ CAPTCHA_ERR = re.compile(
     # 'Verification: Please confirm you're human.' (live 15 Dec): a hidden CAPTCHA -> Ray's CAPTCHA queue
     r"(?:confirm|verify|prove|show)\s+(?:that\s+)?you(?:'|’)?re\s+(?:a\s+)?(?:human|real|not\s+a\s+(?:ro)?bot)|"
     r"(?:confirm|verify|prove)\s+(?:that\s+)?you\s+are\s+(?:a\s+)?(?:human|real|not\s+a\s+(?:ro)?bot)|"
-    r"you(?:'|’)?re\s+not\s+a\s+(?:ro)?bot|human\s+verification", re.I)
+    r"you(?:'|’)?re\s+not\s+a\s+(?:ro)?bot|human\s+verification|"
+    # CONV1 (live 16 Dec #663 stgeorgespark: 'It appears you are not Human, if you are please try again!' after Send)
+    r"(?:appears|seems)\s+(?:that\s+)?you\s+are\s+not\s+(?:a\s+)?human|you\s+are\s+not\s+(?:a\s+)?human\b", re.I)
 # their own mail is broken: the message never reaches them (live 15 Dec: 'SMTP Error: Could not authenticate',
 # CF7 mail_failed, 'Something went wrong. Please ... email us directly at x@...', 'could not be sent. Please email ...')
 MAIL_BROKEN = re.compile(
@@ -177,7 +179,11 @@ MAIL_BROKEN = re.compile(
 # a fresh page and one more try; the same answer again -> Ray's 'send by hand' list
 TRY_AGAIN = re.compile(r"^\W*(?:error\W*)?(?:-\W*)?(?:please\s+)?try\s+again\W*$|something\s+went\s+wrong|"
                        r"an?\s+(?:unexpected\s+)?error\s+(?:has\s+)?occurred|(?:could\s*n[o']t|unable\s+to)\s+(?:submit|send)"
-                       r"\s+(?:the\s+|your\s+)?(?:form|message|enquiry)\W*(?:please\s+)?try\s+again", re.I)
+                       r"\s+(?:the\s+|your\s+)?(?:form|message|enquiry)\W*(?:please\s+)?try\s+again|"
+                       # CONV1 (live 16 Dec #730 coverahousing 'Sorry, that didn't send. Please try again, or call ...',
+                       # #780 alixproperty 'Failed to fetch', #571 'Sorry we are unable to complete your request')
+                       r"\b(?:did\s*n[o']t|did\s+not)\s+send\b|\b(?:was\s*n[o']t|was\s+not)\s+sent\b|failed\s+to\s+fetch|"
+                       r"networkerror\s+when\s+attempting|unable\s+to\s+complete\s+(?:your|the|this)\s+request", re.I)
 # an expired page: 'Please refresh the page and try again' (live 15 Dec), expired nonce / session / token
 STALE = re.compile(r"refresh\s+(?:the|this)\s+page|reload\s+(?:the|this)\s+page|page\s+(?:has\s+)?expired|"
                    r"session\s+(?:has\s+)?(?:expired|timed\s+out)|(?:invalid|expired)\s+(?:security\s+)?(?:token|nonce|key)|"

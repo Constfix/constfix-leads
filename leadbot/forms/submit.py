@@ -1265,6 +1265,17 @@ def _send_says_thanks(page, before: dict) -> str:
     return ""
 
 
+def _still_showing(page, words: str) -> bool:
+    """CONV1: are these words of theirs still on the page (any frame)?"""
+    key = " ".join(P.plain_quotes(words).split())[:40].lower()
+    if len(key) < 6:
+        return False
+    try:
+        return key in " ".join((P.texts(page).get("all") or "").split()).lower()
+    except Exception:
+        return False
+
+
 def _carried_and_taken(before: dict) -> dict | None:
     """CONV1: the request that carried OUR details (our email / 'constfix' seen in its body) was answered 2xx/3xx, and
     nothing that left was refused or still out. -> the carrier {'who', 'status'}, or None."""
@@ -1623,6 +1634,17 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         finally:
             before["net"].detach()
         status, detail = verdict
+        if st.get("their_words") and (status == UNCONFIRMED or (
+                status == "failed" and detail.startswith("no confirmation and the form is unchanged"))) \
+                and _still_showing(page, st["their_words"]):
+            # CONV1 (live 16 Dec #730 coverahousing: 'Sorry, that didn't send. Please try again, or call ...'; we
+            # answered a box and pressed again; nothing new appeared - reported as 'Send did nothing', OUR side, and
+            # retried as an ordinary failure): their own words that the send failed are still showing and nothing says
+            # otherwise (their server's 200 meant nothing the first time either), so the reason - and the route for
+            # their side - is theirs, and it is no 'probably sent'
+            before["error_words"] = st["their_words"]
+            _proof(before, "failed", None, before["net"].evaluate() if hasattr(before["net"], "evaluate") else P.empty_net())
+            status, detail = "failed", f"error or validation message: '{st['their_words']}' (still showing after we sent it again)"
         if status == "sent" and (before.get("proof") or {}).get("level") == "unconfirmed":     # BUG1 (P.with_carrier)
             status, detail = UNCONFIRMED, f"{detail}, but no request carried our message - not sure it arrived"
         comp = before.get("composer") or getattr(before["net"], "composer", None)
@@ -1666,6 +1688,9 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
             # emptied the form, then flagged the empty boxes ('This field is required') - and the bot refilled them and
             # pressed Send again. A form their page emptied after our request went out is never refilled or resent.
             return emptied
+        words = before.get("error_words") or ""
+        if words and not before.get("field_errs") and (U.TRY_AGAIN.search(words) or U.MAIL_BROKEN.search(words)):
+            st.setdefault("their_words", words[:100])        # CONV1: their page said the send itself failed
         fix = U.fix_after_error(page, form, st, before.get("error_words") or detail)
         if not fix:
             if detail.startswith(("error or validation message", "error shown", "no confirmation and the form")):

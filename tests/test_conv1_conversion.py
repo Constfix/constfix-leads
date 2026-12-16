@@ -121,3 +121,34 @@ def test_send_button_thank_you_alone_is_no_proof(lane, site, browser, v):
 def json_dumps(x):
     import json
     return json.dumps(x)
+
+
+# ---------------------------------------------------------------- 3. their own words, with typographic apostrophes
+def test_typographic_didnt_send_is_their_words_not_send_did_nothing(lane, site, browser):
+    """#730 coverahousing: 'Sorry, that didn’t send. Please try again, or call ...' (curly apostrophe). Their words
+    decide the reason (their form, one fresh try, then marked broken) - not 'no confirmation and the form is unchanged'
+    (our side, 'Send did nothing')."""
+    m = _send(lane, site, browser, "conv1_their_words.html?v=didnt")
+    assert m["status"] == "failed" and m["proof_level"] == "failed", dict(m)
+    assert "unchanged" not in m["blocked_reason"], m["blocked_reason"]
+    assert "didn't send" in m["blocked_reason"], m["blocked_reason"]
+    from leadbot.tools.failure_report import classify
+    assert classify(m["blocked_reason"])[2] != "our"
+
+
+def test_typographic_wasnt_sent_is_never_a_success(lane, site, browser):
+    """'Your message wasn’t sent.' next to the form: the denial is read (curly apostrophe) - never accepted."""
+    m = _send(lane, site, browser, "conv1_their_words.html?v=wasnt")
+    assert m["proof_level"] not in ("page", "server", "email"), dict(m)
+    assert SUB.accepted_today(lane) == 0
+
+
+def test_word_lists_read_their_failures():
+    from leadbot.forms import proof as P, unblock as U
+    from leadbot.tools.failure_report import classify
+    assert P.plain_quotes("didn’t “ok”") == "didn't \"ok\""
+    assert P.ERROR.search("Failed to fetch") and P.ERROR.search("Sorry we are unable to complete your request")
+    assert U.TRY_AGAIN.search("Sorry, that didn't send. Please try again, or call 020 4524 0788")
+    assert U.CAPTCHA_ERR.search("Sorry, but you have not yet filled in all of the required fields: It appears you are "
+                                "not Human, if you are please try again!")
+    assert classify("error or validation message: 'Failed to fetch'")[:3:2] == ("their_endpoint", "their")
