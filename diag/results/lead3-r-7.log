@@ -1,0 +1,17 @@
+== diag lead3-r-7 at 2026-12-16T15:34:46Z (server time UTC) ==
+
+$ sql: SELECT ts, substr(data,1,400) FROM events WHERE type='ico_run' ORDER BY id DESC LIMIT 8
+ts	substr(data,1,400)
+2026-12-16 13:38:44	{"looked_at": 569, "moved_up_in_register_queue": 0, "ch_matched": 276, "no_ch_match": 11, "guessed": 10, "added": 9, "seconds": 210.9, "left": 4581}
+2026-12-16 11:38:37	{"looked_at": 741, "moved_up_in_register_queue": 0, "ch_matched": 279, "no_ch_match": 8, "guessed": 14, "added": 12, "seconds": 271.1, "left": 5149}
+2026-12-16 05:32:54	{"looked_at": 288, "moved_up_in_register_queue": 0, "ch_matched": 102, "no_ch_match": 7, "guessed": 11, "added": 9, "seconds": 131.6, "left": 5889}
+2026-12-15 23:32:29	{"looked_at": 224, "moved_up_in_register_queue": 0, "ch_matched": 111, "no_ch_match": 5, "guessed": 19, "added": 16, "seconds": 101.7, "left": 6176}
+(4 row(s))
+
+$ sql: SELECT state, COUNT(*) FROM ico_register GROUP BY 1
+(error: OperationalError: no such table: ico_register)
+
+$ sql: SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'ico%'
+name
+ico_orgs
+(1 row(s))
