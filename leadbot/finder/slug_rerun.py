@@ -186,9 +186,11 @@ def run_pass(ctx, store: Store, max_new: int, workers: int, mode: dict, n_rows: 
     from . import agent_relink, guess, ico
     ensure(ctx)
     t0 = time.monotonic()
-    rows = next_rows(ctx.db, ctx.now().date(), n_rows, mode["prefix"], mode["rest"])
+    rows = (mode["rows_fn"](ctx.db, ctx.now().date(), n_rows) if mode.get("rows_fn") else
+            next_rows(ctx.db, ctx.now().date(), n_rows, mode["prefix"], mode["rest"]))
     if not rows:
         return []
+    keep_captcha = keep_captcha_sites(ctx)
     word, pre = mode["word"], mode["prefix"]
     ids: list[int] = []
     stats: dict = {"rows": len(rows), "skipped_no_request": 0, "looked": 0, "found": 0, "added": 0, "linked": 0,
@@ -202,8 +204,18 @@ def run_pass(ctx, store: Store, max_new: int, workers: int, mode: dict, n_rows: 
         if not g.site:                               # any proof the finder has (F1: + the 'slug' one when on)
             _mark(ctx.db, pre + kind, ref, tier, f"no site proved ({g.reason})")
             return
-        if (g.hints or {}).get("captcha") or guess.trades_elsewhere(g.hints):
-            _mark(ctx.db, pre + kind, ref, tier, "site skipped (CAPTCHA everywhere / trades as other)")
+        if mode.get("hard_only") and g.proof not in guess.HARD_PROOFS:
+            _mark(ctx.db, pre + kind, ref, tier, f"site named the firm, proof '{g.proof}' not taken in this pass")
+            return
+        if (g.hints or {}).get("captcha"):           # card B: kept only when switched on and never a bot wall
+            stats[f"captcha_{(g.hints or {}).get('captcha_kind') or 'other'}"] = \
+                stats.get(f"captcha_{(g.hints or {}).get('captcha_kind') or 'other'}", 0) + 1
+            if not (keep_captcha and guess.captcha_site_ok(g.hints)):
+                _mark(ctx.db, pre + kind, ref, tier, "site skipped (CAPTCHA on its home page"
+                      + (", a bot wall)" if (g.hints or {}).get("bot_wall") else ")"))
+                return
+        if guess.trades_elsewhere(g.hints):
+            _mark(ctx.db, pre + kind, ref, tier, "site skipped (trades as something else)")
             return
         stats["found"] += 1
         ev = {"proof": g.proof, "how": g.reason, mode["tier_key"]: tier}
@@ -247,7 +259,8 @@ def run_pass(ctx, store: Store, max_new: int, workers: int, mode: dict, n_rows: 
         else:
             _mark(ctx.db, pre + kind, ref, tier, "site found, not added (known / excluded / contacted before)")
 
-    pool = guess.LookupPool(ctx, workers, candidates_for=mode["candidates_for"](), fresh=mode["fresh"])
+    pool = guess.LookupPool(ctx, workers, candidates_for=mode["candidates_for"](), fresh=mode["fresh"],
+                            extra=mode.get("extra"))
     try:
         for tier, kind, ref, row in rows:
             if store.halt or time.monotonic() - t0 > BUDGET_S:
@@ -269,6 +282,14 @@ def run_pass(ctx, store: Store, max_new: int, workers: int, mode: dict, n_rows: 
     stats["seconds"] = round(time.monotonic() - t0, 1)
     ctx.db.log_event(mode["event"], source="finder", data={**stats, "new": len(ids)})
     return ids
+
+
+def keep_captcha_sites(ctx) -> bool:
+    """R2 round 9 card B switch: limits finder.keep_captcha_sites (default false)."""
+    try:
+        return bool(ctx.limits.get("finder", "keep_captcha_sites", default=False))
+    except Exception:                                            # noqa: BLE001
+        return False
 
 
 def alts_of(kind: str, row) -> list[str]:

@@ -753,6 +753,13 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     except Exception as e:                        # noqa: BLE001
         ctx.db.log_event("source_error", source="ch_bulk:relook", data={"error": type(e).__name__,
                                                                          "msg": str(e)[:200]})
+    try:                                          # LEAD3 R2 round 9 card A: legal-page re-look (limits
+        from . import legal_relook                # finder.legal_relook, OFF by default)
+        if len(ids) < max_new:
+            ids += legal_relook.run(ctx, store, max_new - len(ids), workers)
+    except Exception as e:                        # noqa: BLE001
+        ctx.db.log_event("source_error", source="ch_bulk:legal_relook", data={"error": type(e).__name__,
+                                                                               "msg": str(e)[:200]})
     budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
 
     def result(meta, g) -> None:        # one finished website lookup (caller's thread)
@@ -762,8 +769,13 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
         if not g.site:
             return
         if (g.hints or {}).get("captcha"):
-            chm._bump(stats, "skip_captcha_site")
-            return
+            kind = (g.hints or {}).get("captcha_kind") or "other"
+            chm._bump(stats, f"captcha_{kind}")          # LEAD3 card B measure: widget in a form / script / bot wall
+            from .slug_rerun import keep_captcha_sites
+            if not (keep_captcha_sites(ctx) and guess.captcha_site_ok(g.hints)):
+                chm._bump(stats, "skip_captcha_site")
+                return
+            chm._bump(stats, "kept_captcha_site")       # the checker decides form / email / none (never solved)
         if guess.trades_elsewhere(g.hints):
             chm._bump(stats, "skip_trades_elsewhere")
             return
