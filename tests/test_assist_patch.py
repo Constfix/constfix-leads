@@ -108,6 +108,8 @@ def test_patched_gate_allows_only_the_captcha(tmp_path):
     tree = tmp_path / "tree"
     shutil.copytree(ROOT / "leadbot", tree / "leadbot", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(ROOT / "config", tree / "config")
+    lim = tree / "config" / "limits.yaml"        # this test is about the queue switched ON (Ray: off live, 16 Dec 04:57)
+    lim.write_text(lim.read_text().replace("  captcha_queue: false", "  captcha_queue: true", 1))
     shutil.copytree(ROOT / "data" / "seed", tree / "data" / "seed")
     for p in PATCHES:
         rev = subprocess.run(["git", "apply", "--check", "--reverse", str(p)], cwd=tree, capture_output=True)

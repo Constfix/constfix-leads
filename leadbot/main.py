@@ -380,6 +380,11 @@ def job_form_filter(ctx):
         reword.run(ctx)
     except Exception as e:                 # noqa: BLE001 - never stops the job
         log.warning("plain resend: %s", e)
+    try:                                   # Ray 16 Dec 04:57 Tbilisi: no CAPTCHA queue - skip those forms
+        from .assist.core import close_queue
+        close_queue(ctx)
+    except Exception as e:                 # noqa: BLE001 - never stops the job
+        log.warning("captcha queue close: %s", e)
     try:                                   # Ray 16 Dec 04:04 Tbilisi: no send-by-hand list - close what is open
         from .forms import by_hand
         by_hand.close_open(ctx)

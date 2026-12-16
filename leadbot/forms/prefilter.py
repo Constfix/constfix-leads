@@ -257,8 +257,13 @@ def mark(ctx, firm, kind: str, why: str) -> bool:
             notes = {}
         kinds = sorted(set(notes.get("captcha_kind") or []) | {"human check"})
         notes = {**notes, "captcha": True, "captcha_kind": kinds, "human_check": notes.get("human_check") or ["after Send"]}
-        db.execute("UPDATE firms SET form_notes=?, channel=CASE WHEN channel='form' THEN 'assist' ELSE channel END, "
-                   "updated_at=datetime('now') WHERE id=?", (json.dumps(notes), firm["id"]))
+        try:                                     # Ray 16 Dec 04:57: no CAPTCHA queue - skip the form instead
+            from leadbot.assist.core import queue_allowed
+            to = "assist" if queue_allowed(ctx) else "none"
+        except Exception:                        # noqa: BLE001
+            to = "assist"
+        db.execute("UPDATE firms SET form_notes=?, channel=CASE WHEN channel='form' THEN ? ELSE channel END, "
+                   "updated_at=datetime('now') WHERE id=?", (json.dumps(notes), to, firm["id"]))
     else:
         from . import by_hand
         to = "ray" if by_hand.enabled(ctx.limits) else "none"      # list off (Ray 16 Dec): form marked broken
