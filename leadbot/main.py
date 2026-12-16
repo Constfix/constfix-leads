@@ -434,6 +434,18 @@ def job_finance_legal_sweep(ctx):
                  res["requeued"])
 
 
+def job_rejudge(ctx):
+    """BUG1 (coordinator 16 Dec): verified firms nobody has contacted, judged once with the CURRENT fit rules (not a
+    property business, works abroad, finance-only, the second look at the mortgage / sourcing drops) - a clear reject
+    is taken out (rejected + reason, reversible: checker/rejudge.py --undo). Switch + pace: limits checker.rejudge
+    {on, per_hour} (off by default: read the dry-run report first)."""
+    from .checker.rejudge import run
+    res = run(ctx)
+    if res and res.get("looked"):
+        log.info("re-judge: %s verified firms looked at, %s dropped %s, %s without pages", res["looked"],
+                 res["dropped"], res["rules"], res["no_site"])
+
+
 def job_area_sweep(ctx):
     """ENH1: the 9 days of 'area unknown' / 'outside area' rejects before this release that the area check now places
     in London + about an hour go back to the checker, once per firm (checker/area.py)."""
@@ -645,6 +657,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("landlord_sweep", job_landlord_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("finance_legal_sweep", job_finance_legal_sweep, every=timedelta(hours=2), lane="find"),  # ENH1: once
         Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm
+        Job("rejudge", job_rejudge, every=timedelta(hours=1), lane="find"),     # BUG1: once per firm, off by default
         Job("potential", job_potential, every=timedelta(hours=1), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),

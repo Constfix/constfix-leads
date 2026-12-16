@@ -176,4 +176,8 @@ identity:
 llm:
   monthly_cap_usd: 50              # Ray (15 Dec 17:36): "ai this month cost increase it its okey" - was 5
 
+checker:
+  rejudge:                         # BUG1 (16 Dec): verified firms nobody has contacted, judged once with the CURRENT fit
+    on: false                      # rules (checker/rejudge.py). OFF until the dry-run report is read: 'leadbot
+    per_hour: 200                  # checker.rejudge --report'. Then on: up to per_hour firms an hour, clear rejects only.
 daily_report_time: "18:00"

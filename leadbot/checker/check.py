@@ -184,23 +184,8 @@ def _check(ctx, firm, ev: dict) -> dict:
         raise Reject("no target segment fit (site doesn't show a target type)")
     # agent 8: target-looking firms that never/rarely hire contractors (agent 13: + parks / museums / public bodies;
     # agent 5: a firm that runs a Fixflo repair portal manages property, so a firm-type drop doesn't apply)
-    ftv = firm_types.verdict(ctx, firm["name"], site.strong, text, site.domains | {domain})
     from . import finance_legal              # ENH1: two drop rules judged again on the firm's own signals
-    skip: set = set()
-    kept: list[str] = []
-    while ftv.drop and ftv.key not in skip:
-        why = None
-        if ftv.key == landlords.SOURCING_KEY and landlords.enabled() and \
-                landlords.manages_homes(firm["name"], site.strong, text, sic, strict=True):    # runs homes too
-            why = "manages homes, not only sourcing deals"
-        elif ftv.key == finance_legal.KEY and finance_legal.enabled():     # surveyors / agents, not mortgage firms
-            ok, how = finance_legal.judge(firm["name"], site.strong, text)
-            why = f"a property firm, not a mortgage / conveyancing firm: {how}" if ok else None
-        if not why:
-            break
-        kept.append(why)
-        skip.add(ftv.key)
-        ftv = firm_types.verdict(ctx, firm["name"], site.strong, text, site.domains | {domain}, skip=skip)
+    ftv, skip, kept = firm_types.judged(ctx, firm["name"], site.strong, text, site.domains | {domain}, sic)   # BUG1: shared
     if kept:
         ev["firm_type_kept"] = "; ".join(kept)
     if ftv.drop and not (on_fixflo and ftv.key not in ("public_body", "public_attraction")):
