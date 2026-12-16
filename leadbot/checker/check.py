@@ -412,6 +412,10 @@ def _check(ctx, firm, ev: dict) -> dict:
             ev["portal_user"] = why_big
     except Exception as e:      # noqa: BLE001 - routing is extra, never stops a check
         ev["big_manager_error"] = type(e).__name__
+    stop = stop_note(notes)
+    if stop and channel != "none":   # R3 round 4: 'no sales approaches' / blocks bots - no email, no form, no queue
+        ev["no_contact"] = {"was": channel, "why": stop}
+        channel = "none"
     seg_cfg = ctx.tunables.get("segments", segment, default={}) or {}
     evidence = min(1.0, 0.6 + (0.2 if corp["strong"] else 0) + (0.1 if any(not c["is_generic"] for c in sendable) else 0)
                    + (0.1 if any(c["verify_status"] == "good" for c in sendable) else 0))
@@ -1171,6 +1175,18 @@ def usable_form(notes: dict) -> bool:
     if notes.get("unknown_js"):
         return True
     return notes.get("form_kind", "general") == "general"
+
+
+def stop_note(notes: dict | None) -> str | None:
+    """R3 round 4 (16 Dec): what the firm's own site says or does that means it is never contacted, by email or form:
+    a 'no sales approaches' notice, or a site that blocks bots (Ray: 403 / challenge = stop; a busy 429 / 503 that
+    will pass is not this). -> the reason, or None."""
+    n = notes or {}
+    if n.get("no_solicitation"):
+        return "their website says no sales approaches: never contacted"
+    if n.get("browser_blocked") or (n.get("blocked") and not n.get("transient")):
+        return "their website blocks bots: never contacted"
+    return None
 
 
 def no_channel_reason(notes: dict) -> str:
