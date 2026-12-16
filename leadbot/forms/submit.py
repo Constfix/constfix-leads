@@ -1902,6 +1902,14 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             status, detail, submitted = _submit(page, form, wait_s=main_s, state=state, fields=fields, extra_s=extra_s)
             if submitted:
                 ctx.db.kv_set(pace_key(worker), str(time.time()))
+            if state.get("message_refit"):             # BUG2: their limit made us send a shorter version: record it
+                ctx.db.execute("UPDATE messages SET body=? WHERE id=?", (state["message_refit"], mid))
+                ctx.db.log_event("form_message_shortened", fid, "forms",
+                                 {"to_chars": len(state["message_refit"]), "limit": state.get("message_refit_limit"),
+                                  "after_their_error": True})
+            if status == "failed" and state.get("message_too_long") and not state.get("message_refit"):
+                detail = (f"message box too small (max {state['message_too_long']} characters, said by their form after "
+                          "Send): even our shortest whole-sentence version is longer")
             # record the outcome first: nothing after this point may cause a retry (no double sends)
             sent_like = status in ("sent", UNCONFIRMED)
             note = None if status == "sent" else f"{UNCONFIRMED}: {detail}" if status == UNCONFIRMED else detail
@@ -1951,6 +1959,10 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             "spam" in detail and _captcha_on(page, form)))
         if refused:                                    # their CAPTCHA said no: Ray's CAPTCHA queue, not a retry
             _captcha_refused(ctx, firm, notes, detail)
+        elif not sent_like and state.get("message_too_long") and not state.get("message_refit"):
+            ctx.db.execute("UPDATE messages SET blocked_reason=? WHERE id=?", (detail[:300], mid))
+            _note_blockers(ctx, fid, ["message_box"], stats)
+            _permanent(ctx, firm, detail, rotation)    # the same answer on any day: never tried again
         elif not sent_like:
             plain = _after_failure(ctx, firm, notes, page, state, detail, rotation, stats, mid)
             if plain:                                  # their side is broken / blocks us / the page was stale

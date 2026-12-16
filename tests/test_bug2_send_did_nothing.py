@@ -223,3 +223,30 @@ def test_an_email_app_form_with_no_usable_address_gets_no_channel(live, site, br
     _run(live, browser)
     assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "none"
     assert _event(live, "form_mailto_to_email", fid) is None
+
+
+# ---------------------------------------------------------------- a length limit written in words (task 2)
+@pytest.mark.parametrize("w", ["label", "after"])
+def test_a_length_limit_in_words_gets_our_whole_sentence_shorter_message(live, site, browser, w):
+    """perfectstaymanagement 'Message | Max 120 characters': our full message went in and their script refused it.
+    A limit in the label, or named by their error after Send, now counts like maxlength: the shorter version
+    (whole sentences, the ask / who we are / opt-out / name kept) goes, and the record says exactly what went."""
+    fid = add_firm(live, site, f"length_limit.html?w={w}", key=f"len{w}")
+    assert _run(live, browser)["sent"] == 1
+    p = _posts("/submit")[-1]
+    assert len(p["message"].replace("\r\n", "\n")) <= 300
+    assert "Could we be added to your approved contractor list?" in p["message"]
+    assert "rather not hear from us" in p["message"] and "I saw on your website" not in p["message"]
+    m = _msg(live, fid)
+    assert m["body"].replace("\r\n", "\n") == p["message"].replace("\r\n", "\n")      # the record = what went
+    if w == "after":
+        ev = _event(live, "form_message_shortened", fid)
+        assert ev["after_their_error"] and ev["limit"] == 300
+        assert any("300-character limit" in f for f in _event(live, "form_sent", fid)["fixes"])
+
+
+def test_a_box_too_small_for_any_honest_message_is_never_pressed(live, site, browser):
+    fid = add_firm(live, site, "length_limit.html?w=small", key="lensmall")
+    _run(live, browser)
+    assert not _posts("/submit")
+    assert "message box too small (max 120 characters)" in (_event(live, "form_skipped", fid) or {}).get("reason", "")
