@@ -441,6 +441,15 @@ def job_activity_sweep(ctx):
                  res["ranked_low"])
 
 
+def job_wrong_site_sweep(ctx):
+    """LEAD3 (R2 round 3, R6 / R7): firms whose guessed website is another business at the same registered office or
+    a hosting staging copy are rejected, once per rules version, no web request (finder/wrong_site.py)."""
+    from .finder.wrong_site import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("rejected"):
+        log.info("wrong-site sweep: %s rejected (R6 %s, R7 %s)", res["rejected"], res["R6"], res["R7"])
+
+
 def job_pecr_name_sweep(ctx):
     """ENH1 (16 Dec): the 7 days of 'not confirmed corporate (PECR)' rejects before this release, once per firm, in
     batches: the 'name+domain+postcode' proof runs first (dry run) and only the firms it passes go back to the
@@ -820,6 +829,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
         Job("pecr_name_sweep", job_pecr_name_sweep, every=timedelta(hours=2), lane="find"),   # ENH1: once per firm
+        Job("wrong_site_sweep", job_wrong_site_sweep, every=timedelta(hours=2), lane="find"),  # LEAD3: once (R6/R7)
         Job("landlord_sweep", job_landlord_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("finance_legal_sweep", job_finance_legal_sweep, every=timedelta(hours=2), lane="find"),  # ENH1: once
         Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm
