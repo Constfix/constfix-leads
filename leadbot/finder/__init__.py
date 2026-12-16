@@ -69,6 +69,9 @@ def run_discovery(ctx, max_new: int, topup: bool = False, free_only: bool = Fals
     factors = pipeline.source_factors(ctx, list(weights))
     weights = {k: (float(v) * factors.get(k, 1.0) if isinstance(v, (int, float)) and v > 0 else v)
                for k, v in weights.items()}
+    from . import quota                     # ENH1: a proven poor source (<5% form leads over 50+ checked) runs less
+    weights = {k: (float(v) * quota.factor(ctx, "source:" + k) if isinstance(v, (int, float)) and v > 0 else v)
+               for k, v in weights.items()}
     order = [s for group in ((FREE,) if free_only else (FREE, PAID))
              for s in sorted(group, key=lambda x: -float(weights.get(x, 0)))
              if float(weights.get(s, 0)) > 0 and _available(ctx, s)]
