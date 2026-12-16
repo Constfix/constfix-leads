@@ -563,6 +563,14 @@ def job_safeagent(ctx):
     run(ctx)
 
 
+def job_rmc_self(ctx):
+    """BLOCK1 (Ray 16 Dec 11:34 'block directors are also good leads'): self-managed residents' block companies (RMC /
+    RTM, Companies House, our area) -> their OWN website (proved) -> the checker. One bounded scan step and bounded
+    lookups a run (tunables finder.rmc_self: switch + daily cap); blocks run by an agent go to the agent path."""
+    from .finder.rmc_self import run
+    run(ctx)
+
+
 def _rsh_urgent(ctx) -> bool:
     """Every 2 h instead of 12 while the list was never loaded or providers are still waiting for a lookup (the
     first month's ~1,345 rows drain in about a day; each run keeps its own 6-minute and Companies House budgets)."""
@@ -807,6 +815,7 @@ def jobs(ctx=None) -> list[Job]:
             urgent_every=timedelta(hours=2)),
         Job("safeagent", job_safeagent, every=timedelta(hours=6), lane="find", urgent=_safeagent_urgent,
             urgent_every=timedelta(minutes=30)),                                 # SOURCE1: while work is left
+        Job("rmc_self", job_rmc_self, every=timedelta(hours=1), lane="find"),     # BLOCK1: switch + daily cap
         Job("form_predict", job_form_predict, at="02:40"),
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
@@ -842,7 +851,7 @@ PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
              "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "checker.namepostcode", "checker.landlords", "checker.finance_legal", "checker.area", "checker.umbrella", "tools.failure_report",
-             "ai_guard", "checker.big_managers", "checker.blocks")
+             "ai_guard", "checker.big_managers", "finder.rmc_self", "checker.blocks")
 PREIMPORT_SKIP = ("webapp.__main__",)       # entry points run code when imported
 
 

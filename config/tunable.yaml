@@ -1,3 +1,5 @@
+# v16 (16 Dec, BLOCK1): finder.rmc_self - self-managed residents' block companies (RMC / RTM) with their own website
+# (Ray 11:34 UK 'block directors are also good leads'): switch + daily lookup cap.
 # v15 (16 Dec, SOURCE1, optional - drop this commit to stay on v14): finder.directory_pages_per_day 600 -> 1800.
 # The 600 member-directory pages a day are used up by ~01:00 UTC (SUPPLY1, diag 20261216-sup1-i/j); live 16 Dec the
 # TPO second pass gave 69 new firms (5 form-ready, 34 verified) from them, with ~5,500 profiles still to read: the
@@ -25,7 +27,7 @@
 # v5 (15 Dec): agent 3's sources (OSM, finder) + agent 6's research. v4 (agent 6): tuned for Ray's goal "form leads with no CAPTCHA". Evidence: Ray's 8-10 Dec form run
 # (docs/LEAD_STRATEGY.md section 2). Estate-agent portal sites had the most CAPTCHAs (~30% of forms); fire/H&S
 # firms and surveyors almost none; block managers ~23%; insurance/loss ~18%.
-version: 15
+version: 16
 
 segments:
   core:
@@ -179,6 +181,14 @@ finder:
   safeagent: true              # SafeAgent member agents (IMP6): on after the read-only probe (robots + terms):
                                # python -m leadbot.finder.safeagent --probe
   safeagent_calls_per_run: 30  # store-locator searches per run (job every 6 h; polite fetcher pacing per request)
+  rmc_self:                    # BLOCK1 16 Dec (Ray: 'block directors are also good leads'): self-managed residents'
+    enabled: true              # block companies (RMC / RTM, Companies House, our area) -> their OWN website (proved) ->
+                               # the checker; contact only via the block's own site form / own-domain address. Blocks
+                               # run by a managing agent go to the agent path. Read-only: finder.rmc_self --report
+    lookups_per_day: 3000      # own-website lookups a day (the free finder; each block once)
+    minutes_per_run: 4         # lookups per run (job every hour, find lane)
+    scan_requests_per_run: 40  # Companies House advanced-search pages per run (500 companies each; shared allowance)
+    rescan_days: 30            # a new scan round this long after the last one finished
 
 email:
   subject_variants:
