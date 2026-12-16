@@ -107,7 +107,7 @@ def test_malformed_redirect_no_longer_kills_a_run(tmp_path):
 def test_one_bad_lookup_doesnt_stop_the_others(ctx, monkeypatch):
     from leadbot.finder import guess
 
-    def fake(client, ua, name, no, pc, alt_names=(), cache=None):
+    def fake(client, ua, name, no, pc, alt_names=(), cache=None, **kw):     # (BUG1: wide-shape options)
         if name == "Bad":
             raise httpx.InvalidURL("For absolute URLs, path must be empty or begin with '/'")
         return guess.Guess(f"https://{name.lower()}.co.uk/", 1, 0.1, "names the firm")

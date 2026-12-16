@@ -258,6 +258,10 @@ MODULES: dict[str, dict] = {
     # BUG1 16 Dec: which Companies House names the name rule skips, and why (read-only; <= 3 CH requests, nothing stored)
     "finder.ch_names": {"pos": set(), "flags": {"--code": _choice(*CH_CODES), "--kw": _int(1, 999999),
                                                 "--start": _int(0, 9900), "--pages": _int(1, 3)}},
+    # BUG1 16 Dec: why looked-up register companies got no website; before / after wider domain shapes (read-only,
+    # <= 50 companies, the finder's own polite lookups; nothing stored)
+    "finder.guess_sample": {"pos": set(), "flags": {"--sic": _choice(*CH_CODES), "--n": _int(1, 50),
+                                                    "--seed": _int(1, 1000)}},
     "finder.cc_files": {"pos": set(), "flags": {"--report": None, "--portal": _choice("fixflo", "dwellant", "all"),
                                                 "--sample": _int(0, 40), "--crawl": CRAWL}},
     "forms.prefilter": {"pos": set(), "flags": {"--report": None}},     # agent 10: learned form success rates
