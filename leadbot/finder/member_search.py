@@ -707,18 +707,25 @@ def _browser_search(fetcher, url: str, term: str, out, renderer_factory=None, fr
     calls: list[dict] = []
 
     def on_response(resp):
-        req = resp.request
-        if req.resource_type not in ("xhr", "fetch"):
-            return
-        ctype = (resp.headers.get("content-type") or "").split(";")[0]
-        body = ""
-        if "json" in ctype or "html" in ctype or "text" in ctype:
+        try:
+            req = resp.request
+            if req.resource_type not in ("xhr", "fetch"):
+                return
+            ctype = (resp.headers.get("content-type") or "").split(";")[0]
+            body = ""
+            if "json" in ctype or "html" in ctype or "text" in ctype:
+                try:
+                    body = resp.text()[:JSON_MAX]
+                except Exception:                        # noqa: BLE001
+                    body = ""
             try:
-                body = resp.text()[:JSON_MAX]
-            except Exception:                            # noqa: BLE001
-                body = ""
-        calls.append({"method": req.method, "status": resp.status, "ctype": ctype, "url": req.url,
-                      "post": (req.post_data or "")[:400], "body": body})
+                post = (req.post_data or "")[:400]
+            except Exception:                            # noqa: BLE001 - a binary body
+                post = "(binary)"
+            calls.append({"method": req.method, "status": resp.status, "ctype": ctype, "url": req.url, "post": post,
+                          "body": body})
+        except Exception:                                # noqa: BLE001 - one odd response never stops the probe
+            pass
     try:
         r._start()
         r._page.on("response", on_response)
