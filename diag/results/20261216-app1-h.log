@@ -1,0 +1,23 @@
+== diag 20261216-app1-h at 2026-12-16T08:31:16Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN created_at >= '2026-12-16 03:22:00' THEN 'after fixes' ELSE 'before' END period, COUNT(*) n, SUM(CASE WHEN blocked_reason LIKE '%Please select an item in the list%' THEN 1 ELSE 0 END) list_left, SUM(CASE WHEN blocked_reason LIKE '%Please check this box%' THEN 1 ELSE 0 END) tick_left, SUM(CASE WHEN blocked_reason LIKE '%Please fill out this field%' THEN 1 ELSE 0 END) box_left, SUM(CASE WHEN blocked_reason LIKE '%Please select one of these options%' THEN 1 ELSE 0 END) radio_left FROM messages WHERE channel='form' AND status='failed' AND created_at >= '2026-12-15 12:00:00' GROUP BY period
+period	n	list_left	tick_left	box_left	radio_left
+after fixes	19	0	0	0	0
+before	219	4	1	4	0
+(2 row(s))
+
+$ sql: SELECT m.firm_id, f.domain, f.channel, substr(m.created_at,1,16) t, substr(m.blocked_reason,1,150) reason FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='failed' AND m.created_at >= '2026-12-16 03:22:00' AND (m.blocked_reason LIKE '%Please select an item%' OR m.blocked_reason LIKE '%Please check this box%' OR m.blocked_reason LIKE '%Please select one of these%' OR m.blocked_reason LIKE '%Please fill out this field%') ORDER BY m.id DESC LIMIT 20
+firm_id	domain	channel	t	reason
+(0 row(s))
+
+$ sql: SELECT COUNT(DISTINCT e.firm_id) n FROM events e WHERE e.type='form_given_up' AND e.ts < '2026-12-16 03:22:00' AND (e.data LIKE '%Please select an item%' OR e.data LIKE '%Please check this box%' OR e.data LIKE '%Please select one of these%' OR e.data LIKE '%Please fill out this field%')
+n
+3
+(1 row(s))
+
+$ sql: SELECT e.firm_id, f.domain, f.channel, substr(e.data,1,140) d FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_given_up' AND e.ts < '2026-12-16 03:22:00' AND (e.data LIKE '%Please select an item%' OR e.data LIKE '%Please check this box%' OR e.data LIKE '%Please select one of these%' OR e.data LIKE '%Please fill out this field%') ORDER BY e.id DESC LIMIT 30
+firm_id	domain	channel	d
+1798	fernbuildingsurveyors.com	none	{"reason": "gave up: form failed twice (browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty
+1326	wfs.uk.com	none	{"reason": "gave up: form failed twice (browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.
+2745	burstone.com	none	{"reason": "gave up: form failed twice (the Send button stayed greyed out \u2013 their form didn't accept our entries (region ('Please fill 
+(3 row(s))

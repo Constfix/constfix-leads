@@ -1,0 +1,58 @@
+== diag 20261216-enh2-t2 at 2026-12-16T08:31:16Z (server time UTC) ==
+
+$ version
+release-20261216-1225 03c81add5778
+
+$ leadbot checker.team_page --report --limit 50
+Named addresses on the firms' own team pages (read-only; 50 email-lane firms with only general inboxes, best first)
+  -> 1 of 50 get a named address (0 with a role: manager / director / new business ...)
+  #1163 PMMS Ltd (pmms.org.uk): no named address on it
+  #1304 PINEFLAT LTD (pineflat.co.uk): no team / people page linked from the home page
+  #143 Aspire Block and Estate Management (aspire-management.co.uk): no team / people page linked from the home page
+  #1440 Glide Property Management (glidepm.co.uk): no named address on it
+  #1714 CHARM LIVING (OPCO) LIMITED (charmliving.co.uk): no team / people page linked from the home page
+  #335 Mylako (mylako.com): no named address on it
+  #134 Angell Town RMO (angelltownrmo.org.uk): no named address on it
+  #367 Qbit Property Management (qbitpm.com): no named address on it
+  #3310 Aston Pearl (astonpearl.co.uk): no named address on it
+  #2569 IDM Property Management LLP (idmpm.com): land@idmproperties.com (Land) - https://www.idmproperties.com/contact/
+  #571 Harsun & Co (harsun.co.uk): no team / people page linked from the home page
+  #243 Goodfellows (goodfellows.co.uk): no named address on it
+  #213 EHSL Supported Housing (ehsl-uk.com): no named address on it
+  #1050 PMUK (Property Manager UK) (pm-uk.com): no named address on it
+  #2443 BESMOVE LTD (thepropertyai.co.uk): no named address on it
+  #284 jLiving (jliving.org.uk): no named address on it
+  #973 Diamond Managing Agents (diamondmanaging.co.uk): no team / people page linked from the home page
+  #118 Accommodate Management (accommodateuk.com): no named address on it
+  #500 Brookings (brookings.co.uk): no named address on it
+  #682 1st Avenue (1stavenue.co.uk): no named address on it
+  #990 Griffin Group (block management ar (griffingroup.co.uk): no named address on it
+  #1353 PPR ESTATES LIMITED (pprestates.com): no named address on it
+  #1432 RBW ESTATES LIMITED (rbwestates.co.uk): no team / people page linked from the home page
+  #2205 FRAME PROPERTY LIMITED (frameproperty.com): no team / people page linked from the home page
+  #2220 MATCHESPROPERTY LTD (matchesproperty.com): no team / people page linked from the home page
+  #3491 Canonbury Management (canonburymanagement.co.uk): no named address on it
+  #3621 PARKING PARTNERS ( MANAGEMENT SERV (parking-partners.co.uk): no named address on it
+  #3671 ISLANDBRIDGE PROPERTIES LIMITED (islandbridgeproperties.com): no named address on it
+  #2424 BRIAN PAUL LIMITED (brianpaul.co.uk): no named address on it
+  #856 Odu-Dua Housing Association (odu-dua.org): no named address on it
+  #1429 BROMPTON BLOCK MANAGEMENT (bromptonblockmanagement.co.uk): no named address on it
+  #1716 ASHBOURNE PROJECTS LTD (ashbourneprojects.com): no team / people page linked from the home page
+  #966 Cleaver Property Management (cleaverproperty.co.uk): no named address on it
+  #941 Alternative Property Services (alternativepropertyservices.co.uk): no team / people page linked from the home page
+  #2463 ASHLEY KING LIMITED (ashleyking.co.uk): no named address on it
+  #3264 Rotherhithe Residential Management (romanco.co.uk): no named address on it
+  #1492 NISAN ESTATES LTD (nisanestates.co.uk): no team / people page linked from the home page
+  #2288 CORDROSE MANAGEMENT LIMITED (cordrose.co.uk): no team / people page linked from the home page
+  #2517 WEST UNIVERSE LTD (westuniverse.co.uk): no named address on it
+  #3662 FIDES PROPERTIES LIMITED (fidesproperties.com): no named address on it
+  #2466 GROUND CONTROL LIMITED (ground-control.co.uk): no named address on it
+  #3140 The Personal Agent Lettings & Mana (thepersonalagent.co.uk): no named address on it
+  #431 Trent Park Properties (trentparkproperties.co.uk): no named address on it
+  #2699 TWENTY20 ESTATES LTD (twenty20estates.co.uk): no named address on it
+  #3305 Arcadia Law (arcadialaw.co.uk): no named address on it
+  #1342 JAMIESON STONE LLP (jamiesonstone.com): no named address on it
+  #3656 STRIVING PROPERTIES LTD. (strivingproperties.com): no named address on it
+  #1970 PENHAM LIMITED (penham.co.uk): no named address on it
+  #3474 Theori Housing Management Services (theori.co.uk): no named address on it
+  #3451 Stones Residential (stonesresidential.co.uk): no team / people page linked from the home page
