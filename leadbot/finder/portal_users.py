@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS portal_subs (
   portal TEXT NOT NULL,
   sub TEXT NOT NULL,
   found_by TEXT NOT NULL,            -- ct | search
-  title TEXT,                        -- search result title (the agent's name is usually in it)
+  title TEXT,                        -- (LEAD3: no longer filled from search results - Brave's terms)
   first_seen TEXT NOT NULL DEFAULT (datetime('now')),
   looked_at TEXT,
   tries INTEGER NOT NULL DEFAULT 0,
@@ -129,7 +129,9 @@ def fetch_ct(ctx) -> tuple[list[str], str]:
 
 # ---------------------------------------------------------------- 2. search
 def search_portals(ctx, store) -> list[tuple[str, str]]:
-    """[(sub, result title)] from up to SEARCH_PER_DAY site:fixflo.com queries (rotating), Brave's free share."""
+    """[(sub, None)] from up to SEARCH_PER_DAY site:fixflo.com queries (rotating), Brave's free share. LEAD3 (Brave's
+    terms: results are transient pointers): only the portal address to visit is kept, never the result's title - the
+    agent's name comes from the portal page itself (landing) and its own website."""
     from . import brave
     day = ctx.now().date().isoformat()
     if ctx.db.kv_get("portal_search_day") == day:
@@ -146,7 +148,7 @@ def search_portals(ctx, store) -> list[tuple[str, str]]:
         for r in results:
             sub = agent_sub(str(r.get("url") or ""), PORTAL)
             if sub:
-                out.append((sub, str(r.get("title") or "")[:200]))
+                out.append((sub, None))
     # ENH2 16 Dec: the day counts only once a query really ran. Live: the day was marked before asking, Brave's daily
     # share was already used by the other finders at 21:20 / 01:21, so no portal search ever ran (spend: 0 rows).
     # The job runs every 4 h, so a later run gets its turn.
@@ -233,7 +235,8 @@ def resolve(ctx, store, row) -> dict:
     if not page.ok:
         return {"status": "retry", "why": f"portal page not loading ({page.error or page.status})"}
     info = landing(page.text, page.final_url or portal_url)
-    name = info["name"] or clean_name(row["title"])
+    # LEAD3: a title stored from a search result (found_by 'search', before Brave's terms were applied) is never used
+    name = info["name"] or (clean_name(row["title"]) if row["found_by"] != "search" else None)
     if not name:
         return {"status": "skipped", "why": "no agent name on the portal page"}
     return resolve_agent(ctx, store, name, info["website"], source=f"portal:{portal}", keyword=portal_url,

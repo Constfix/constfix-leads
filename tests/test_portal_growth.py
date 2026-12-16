@@ -127,7 +127,7 @@ def test_portal_search_day_counts_only_when_a_query_ran(ctx, monkeypatch):
     assert ctx.db.kv_get("portal_search_day") is None                         # the next 4-hourly run tries again
     monkeypatch.setattr(brave, "search", lambda c, s, q, note="": [{"url": "https://kingsway.fixflo.com/",
                                                                      "title": "Kingsway - Fixflo"}])
-    assert P.search_portals(ctx, None) == [("kingsway", "Kingsway - Fixflo")] * P.SEARCH_PER_DAY
+    assert P.search_portals(ctx, None) == [("kingsway", None)] * P.SEARCH_PER_DAY      # LEAD3: no result title kept
     assert ctx.db.kv_get("portal_search_day") and P.search_portals(ctx, None) == []
 
 

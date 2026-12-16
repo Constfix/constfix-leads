@@ -446,6 +446,25 @@ def job_activity_sweep(ctx):
                  res["ranked_low"])
 
 
+def job_claude_search(ctx):
+    """LEAD3: the Claude web-search finder (finder/claude_search.py): a few paced runs; limits finder.claude_search
+    (switch, monthly cap, pilot gate)."""
+    from .finder import claude_search
+    res = claude_search.tick(ctx)
+    if res and res.get("runs"):
+        log.info("claude search (%s): %s runs, %s new firms, $%.3f", res["stage"], res["runs"], res["added"],
+                 res["cost"])
+
+
+def job_brave_names(ctx):
+    """LEAD3 (Brave's terms: results are transient pointers): firms found by web search get their names from
+    Companies House or their own site once, never a result's title (finder/brave.py rename_sweep; no web request)."""
+    from .finder.brave import rename_sweep
+    res = rename_sweep(ctx, apply=True)
+    if res and res.get("renamed"):
+        log.info("brave names: %s renamed (%s)", res["renamed"], res["by"])
+
+
 def job_wrong_site_sweep(ctx):
     """LEAD3 (R2 round 3, R6 / R7): firms whose guessed website is another business at the same registered office or
     a hosting staging copy are rejected, once per rules version, no web request (finder/wrong_site.py)."""
@@ -632,6 +651,19 @@ def _licensing_urgent(ctx) -> bool:
     return pending(ctx)
 
 
+def job_rates(ctx):
+    """B4 (16 Dec): council business-rates lists -> company ratepayers with property names, rated in our area ->
+    Companies House (active corporate) -> finder with the rated office postcode as proof -> checker. OFF until a person
+    lists a council's file after reading its terms: limits finder.rates.files."""
+    from .finder.rates import run
+    run(ctx)
+
+
+def _rates_urgent(ctx) -> bool:
+    from .finder.rates import pending
+    return pending(ctx)
+
+
 def job_charities(ctx):
     """BLOCKB (16 Dec): Charity Commission register extract -> housing charities that are bodies corporate (CIOs,
     charitable companies) in our area with a website -> the checker. OFF until the lead has read the read-only
@@ -655,6 +687,34 @@ def job_coops(ctx):
 
 def _coops_urgent(ctx) -> bool:
     from .finder.coops import pending
+    return pending(ctx)
+
+
+def job_cqc(ctx):
+    """BLOCKB task 14: CQC care directory (OGL, 'uses CQC information') -> independent care-home operators (companies,
+    1-9 homes, our area, own website) -> the checker. OFF until the lead has read the read-only measure and Ray has
+    decided: tunables finder.cqc.enabled."""
+    from .finder.cqc import run
+    run(ctx)
+
+
+def job_claude_sites(ctx):
+    """BLOCKB (lead 16 Dec): Claude web-search website finder for register rows with no site. OFF until Ray's cap
+    (limits finder.claude_sites.monthly_cap_usd, 0 = off) is set; paced per hour; its own spend line."""
+    from .finder.claude_sites import run
+    run(ctx)
+
+
+def _claude_sites_on(ctx) -> bool:
+    try:
+        from .finder.claude_sites import enabled
+        return enabled(ctx)
+    except Exception:          # noqa: BLE001
+        return False
+
+
+def _cqc_urgent(ctx) -> bool:
+    from .finder.cqc import pending
     return pending(ctx)
 
 
@@ -739,6 +799,13 @@ def job_reclassify(ctx):
                  res["firms_restored"])
 
 
+def job_contact_names(ctx):
+    """B4 (16 Dec, R2 round 5 #335 Mylako 'Valuations'): stored first names that are role / department / place words
+    are moved to contacts.first_name_was (never deleted; checker/contact_names.py)."""
+    from .checker.contact_names import recheck
+    recheck(ctx)
+
+
 def job_hygiene(ctx):
     from .hygiene import run_nightly
     run_nightly(ctx)
@@ -747,6 +814,16 @@ def job_hygiene(ctx):
         quarantine_glued(ctx)
     except Exception as e:
         log.warning("quarantine_glued failed: %s", type(e).__name__)
+    try:            # BLOCKB review A1: residents' block office-holders' addresses (directors@ ...) marked 'bad'
+        from .checker.blocks import recheck_contacts
+        recheck_contacts(ctx)
+    except Exception as e:
+        log.warning("block recheck_contacts failed: %s", type(e).__name__)
+    try:            # BLOCKB 16 Dec: addresses read from a page without their first letter ('troudgreen@')
+        from .checker.email_cleanup import recheck_cut
+        recheck_cut(ctx)
+    except Exception as e:
+        log.warning("recheck_cut failed: %s", type(e).__name__)
     try:
         from .checker.rescue import startup as rescue_daily      # agent 13 re-run: next daily batch, if any left
         rescue_daily(ctx)
@@ -832,6 +909,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
         Job("deliverability", job_deliverability, at="07:15", pausable=False),
         Job("hygiene", job_hygiene, at="02:30"),
+        Job("contact_names", job_contact_names, at="02:50"),                # B4: role words never a first name
         Job("reclassify", job_reclassify, every=timedelta(hours=6)),
         Job("ops", job_ops, at="03:15", pausable=False),
         Job("ray_sync", job_ray_sync, every=timedelta(hours=2), pausable=False),
@@ -851,12 +929,18 @@ def jobs(ctx=None) -> list[Job]:
             urgent_every=timedelta(minutes=30)),                                 # SOURCE1: off until switched on
         Job("licensing", job_licensing, every=timedelta(hours=12), lane="find", urgent=_licensing_urgent,
             urgent_every=timedelta(hours=2)),                                    # SOURCE1: off until switched on
+        Job("rates", job_rates, every=timedelta(hours=12), lane="find", urgent=_rates_urgent,
+            urgent_every=timedelta(hours=2)),                                    # B4: off until a file is listed
         Job("rsh", job_rsh, every=timedelta(hours=12), lane="find", urgent=_rsh_urgent,
             urgent_every=timedelta(hours=2)),
         Job("charities", job_charities, every=timedelta(hours=12), lane="find", urgent=_charities_urgent,
             urgent_every=timedelta(hours=2)),                                    # BLOCKB: off until switched on
         Job("coops", job_coops, every=timedelta(hours=12), lane="find", urgent=_coops_urgent,
             urgent_every=timedelta(hours=2)),                                    # BLOCKB: off until switched on
+        Job("cqc", job_cqc, every=timedelta(hours=12), lane="find", urgent=_cqc_urgent,
+            urgent_every=timedelta(hours=2)),                                    # BLOCKB: off until switched on
+        Job("claude_sites", job_claude_sites, every=timedelta(minutes=10), lane="find",
+            when=_claude_sites_on),                                              # BLOCKB: off (cap 0) until Ray's budget
         Job("safeagent", job_safeagent, every=timedelta(hours=6), lane="find", urgent=_safeagent_urgent,
             urgent_every=timedelta(minutes=30)),                                 # SOURCE1: while work is left
         Job("rmc_self", job_rmc_self, every=timedelta(hours=1), lane="find"),     # BLOCK1: switch + daily cap
@@ -865,6 +949,8 @@ def jobs(ctx=None) -> list[Job]:
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
         Job("pecr_name_sweep", job_pecr_name_sweep, every=timedelta(hours=2), lane="find"),   # ENH1: once per firm
         Job("wrong_site_sweep", job_wrong_site_sweep, every=timedelta(hours=2), lane="find"),  # LEAD3: once (R6/R7)
+        Job("brave_names", job_brave_names, every=timedelta(hours=2), lane="find"),            # LEAD3: once
+        Job("claude_search", job_claude_search, every=timedelta(minutes=20), lane="find"),     # LEAD3: paced
         Job("landlord_sweep", job_landlord_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("finance_legal_sweep", job_finance_legal_sweep, every=timedelta(hours=2), lane="find"),  # ENH1: once
         Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm

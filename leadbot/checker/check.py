@@ -310,6 +310,8 @@ def _check(ctx, firm, ev: dict) -> dict:
         raise Reject(f"registered name matches suppressed '{hit}'")
     new_name = _better_name(db, firm, site, ch_name, places, ev)     # IMP6: page-title names ('London EC2M')
     name = new_name or firm["name"]
+    if not is_block:                    # BLOCKLINE: its Companies House managing-agent row, linked now (not ~1 h later)
+        _link_agent(ctx, firm, corp.get("company_no"), [ch_name, new_name], postcodes + list(ar.postcodes), ev)
 
     # ---- still alive? (Ray 16 Dec 02:18: no dead or forgotten companies; checker/activity.py)
     act = activity.verdict(ctx, firm, site, corp.get("company_no"))
@@ -437,6 +439,23 @@ def _check(ctx, firm, ev: dict) -> dict:
     }
 
 
+def _link_agent(ctx, firm, company_no, names, postcodes, ev: dict) -> None:
+    """BLOCKLINE (research R1 round 8, Fowler & Spenceley): a new firm was found, checked and sent its first form
+    within ~1 minute, but its agent -> firm link waited for the next agents run (~70 min), so no first message ever
+    carried the Companies House line (0 of 431). Link here, right after the corporate step proved the company, with
+    agent_relink's strict matcher: company number, or exact name + the agent's office postcode - never a name alone.
+    Never stops a check."""
+    try:
+        from leadbot.finder.agent_relink import link_at_check
+        rec = apis.cached_profile(company_no) if company_no else None      # no Companies House call
+        pcs = list(postcodes) + ([rec["postcode"]] if rec and rec.get("postcode") else [])
+        linked = link_at_check(ctx, firm, company_no, [n for n in names if n], pcs)
+        if linked:
+            ev["ch_agent_link"] = linked[:3]
+    except Exception as e:              # noqa: BLE001 - the link is extra
+        ev["ch_agent_link_error"] = type(e).__name__
+
+
 NAME_RECHECK = "name looks like a page title, no registered or site name to use (needs re-check)"
 
 
@@ -449,6 +468,8 @@ def _better_name(db, firm, site, ch_name, places, ev) -> str | None:
     if not fixflags.ON.get("junk_names") or (firm["source"] or "") not in names.PLACEHOLDER_SOURCES:
         return None
     why = names.junk_name(firm["name"], places)
+    if not why and (firm["name"] or "").strip().lower() in {firm["domain"] or "", norm_domain(firm["website"]) or ""}:
+        why = "the firm's domain (a web-search placeholder)"      # LEAD3: Brave names never come from a result
     if not why:
         return None
     pick = names.better_name(ch_name, site.site_name, places)
@@ -921,6 +942,9 @@ def base_sendable(ctx, c) -> bool:
 
 
 def _store(db, firm_id, email, url, kind, own, first_name=None, role=None) -> None:
+    # B4 (R2 round 5, #335 Mylako): a first name is stored only when it is a real person's - never a role / department
+    # / place word (Hunter or a page may give 'Valuations' / 'Sales' for valuations@ / sales@)
+    first_name = rules.person_first_name(first_name, email) if first_name else None
     row = db.one("SELECT firm_id, published_on_own_site FROM contacts WHERE email=?", (email,))
     if row is None:
         db.insert("INSERT INTO contacts(firm_id, email, first_name, role, is_generic, source_url, source_kind, "

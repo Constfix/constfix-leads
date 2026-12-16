@@ -37,6 +37,12 @@ COMPLAINT_RE = re.compile(r"\bspam\b|\btout(?:ing)?\b|\breport(?:ed|ing)? (?:you
                           r"information commissioner|\bhow did you get\b|\bwhere did you get\b|\bunsolicited\b|\bharass",
                           re.I)
 COMPLAINT_CS = re.compile(r"\bGDPR\b|\bICO\b")
+# BLOCKB 16 Dec: our own opt-out sentence (facts.OPT_OUT_LINE / SAFE_OPT_OUT), echoed back in a site's copy of our form
+# (live: AJ Estate Agent, Yasmeen Residential -> 'stop', DNC). Only this exact sentence of ours is taken out (also
+# cut short by a box limit); their own 'no thanks' anywhere else still stops at once.
+OUR_OPT_OUT = re.compile(r"(?i)if\s+you(?:['\u2019]d|\s+would)\s+rather\s+not\s+hear\s+from\s+us,?\s+just\s+reply\s+"
+                         r"['\u2018\u2019\"]?no\s+thanks\b['\u2018\u2019\"]?(?:\s+and\s+we\s+(?:won['\u2019]t|will\s+not)\s+"
+                         r"contact\s+you\s+again\.?)?")
 STOP_RE = re.compile(r"\bno,? thanks?\b|\bno thank you\b|\bunsubscribe\b|\bremove (?:me|us|our|my)\b|"
                      r"\btake (?:me|us) off\b|\bnot interested\b|\bdo not (?:contact|e-?mail)\b|"
                      r"\bdon'?t (?:contact|e-?mail)\b|\bstop (?:e-?mailing|contacting|sending|messaging)\b|"
@@ -257,7 +263,7 @@ def classify(ctx, subject: str, clean: str) -> tuple[str, str, str | None]:
             pass
     if COMPLAINT_RE.search(clean) or COMPLAINT_CS.search(clean):
         return "complaint", summary, first
-    if STOP_RE.search(text):
+    if STOP_RE.search(OUR_OPT_OUT.sub(" ", text)):    # our own 'reply no thanks' line echoed back is not theirs
         return "stop", summary, first
     if approved_us(clean):
         return "approved", summary, first
@@ -382,6 +388,38 @@ def _before_our_echo(text: str) -> str:
     return (text or "")[:m.start()] if m else (text or "")
 
 
+REPLY_PREFIX = re.compile(r"(?i)^\s*(?:re|aw|sv|antw|fw|fwd)\s*:")
+# BLOCKB 16 Dec (live 14:17 UTC: Yasmeen Residential's 'WPForms' notification and AJ Estate Agent's 'The message was
+# sent successfully.' - copies of the form WE filled in - were read as 'stop', the firms marked DNC and suppressed):
+# a site's copy of our form submission, never a person's reply.
+FORM_COPY = re.compile(r"(?i)\bwpforms\b|\b(?:message|enquiry|inquiry|form|submission|request)\s+(?:was|has been)\s+"
+                       r"(?:sent|submitted)\b|\bsent successfully\b|\bnew (?:form )?(?:entry|submission)\b")
+
+
+def form_marker(subject: str, full: str) -> bool:
+    """Form-system wording in the subject or the first lines ('The message was sent successfully.', a WPForms
+    notification, 'New form entry') of a mail that is not a 'Re:' / 'Fw:'. A SIGN only - never enough on its own to
+    overrule a stop (form_copy); source_score uses it to count automatic mail."""
+    return not REPLY_PREFIX.match(subject or "") and bool(FORM_COPY.search(f"{subject or ''}\n{(full or '')[:600]}"))
+
+
+def their_stop_words(subject: str, full: str) -> bool:
+    """Stop / remove / unsubscribe / complaint words anywhere OUTSIDE our own opt-out sentence: their words."""
+    rest = OUR_OPT_OUT.sub(" ", f"{subject or ''}\n{full or ''}")
+    return bool(STOP_RE.search(rest) or COMPLAINT_RE.search(rest) or COMPLAINT_CS.search(rest))
+
+
+def form_copy(subject: str, full: str) -> bool:
+    """A site's copy of the form we filled in - ONLY when all hold (review B1, 16 Dec: a real opt-out written as a
+    fresh email must never be read as one): not a 'Re:' / 'Fw:'; form-system wording (form_marker); our own message
+    quoted in it ('ConstFix' with our opt-out sentence or our 'repairs and maintenance contractor' line); and no
+    stop / remove / unsubscribe / complaint word anywhere outside our own opt-out sentence - such a word is a real
+    stop and always wins."""
+    low = (full or "").lower()
+    ours = "constfix" in low and (bool(OUR_OPT_OUT.search(full or "")) or "repairs and maintenance contractor" in low)
+    return form_marker(subject, full) and ours and not their_stop_words(subject, full)
+
+
 def automated_kind(msg, from_addr: str, subject: str, full: str, clean: str) -> tuple[str | None, str]:
     """('autoack' | 'newsletter' | 'ooo' | None, why). None = a person wrote it (classify as a real reply)."""
     h = lambda k: str(msg.get(k, "") or "")  # noqa: E731
@@ -412,6 +450,8 @@ def automated_kind(msg, from_addr: str, subject: str, full: str, clean: str) -> 
     human = bool(HUMAN_ASK.search(ask_text)) and not auto_body
     if approved_us(clean):
         return None, "approval statement"                      # even from a portal: Ray must know
+    if form_copy(subject, full):
+        return "autoack", "a copy of the form we filled in"     # never their stop / question (BLOCKB 16 Dec)
     if re.match(r"(?i)\s*(?:out of (?:the )?office|ooo\b)", subject or "") or (
             (auto_hdr or OOO_SUBJ.match(subject or "")) and OOO_RE.search(text)):
         return "ooo", "out of office"                   # 'Automatic reply:' alone is not enough: check the words
@@ -429,7 +469,9 @@ def automated_kind(msg, from_addr: str, subject: str, full: str, clean: str) -> 
         if score >= 2 or ack_like:
             return "autoack", "list mail acknowledging the form"
         return (None, "person on a list server") if human else ("newsletter", "mailing list")
-    if score >= 3 and not human:
+    if score >= 3 and not human and not their_stop_words(subject, ask_text):
+        # review B1 (16 Dec): stop / remove / complaint words in THEIR part (outside our echoed message and our own
+        # opt-out sentence) make it a person's answer, however much it looks like an acknowledgement
         return "autoack", f"acknowledgement (score {score})"
     if mkt >= 3 and not human and not re.match(r"(?i)\s*re\s*:", subject or "") and not STOP_RE.search(clean[:300]):
         return "newsletter", "marketing"
@@ -564,6 +606,10 @@ def poll_replies(ctx) -> dict:
         out["relinked"] = relink_form_replies(ctx)
     except Exception as e:
         ctx.db.log_event("relink_error", source="replies", data={"error": type(e).__name__})
+    try:                    # BLOCKB 16 Dec: stops that were a site's copy of our form (once per reply; marks only)
+        clear_misclassified_form_copies(ctx)
+    except Exception as e:
+        ctx.db.log_event("stop_clear_error", source="replies", data={"error": type(e).__name__})
     if not ctx.paused:
         _send_pending_apologies(ctx)
     return out
@@ -859,8 +905,13 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
     buttons = ([[("Send draft", f"send_draft:{rid}"), ("Interested", f"outcome:{firm_id}:interested"),
                  ("Job", f"outcome:{firm_id}:job")]] if draft else
                [[("Interested", f"outcome:{firm_id}:interested"), ("Job", f"outcome:{firm_id}:job")]] if firm_id else None)
-    ctx.notifier.alert(f"{LABEL.get(cat, 'Reply')} from {who}: {person}<{from_addr}>\n{summary}\n{note}",
-                       kind="reply", **({"buttons": buttons} if buttons else {}))
+    if cat in POSITIVE and interested_alert_on(ctx):    # BOARD BACKLOG: the interested-reply alert
+        text, buttons, quick = interested_alert(ctx, rid, cat, firm, from_addr, person, mb.address, orig, clean,
+                                                summary, note if draft else "", buttons)
+        ctx.notifier.alert(text, kind="reply", buttons=buttons, quick=quick)
+    else:
+        ctx.notifier.alert(f"{LABEL.get(cat, 'Reply')} from {who}: {person}<{from_addr}>\n{summary}\n{note}",
+                           kind="reply", **({"buttons": buttons} if buttons else {}))
     ctx.db.execute("UPDATE replies SET alerted_at=?, draft_ref=? WHERE id=?",
                    (utc_str(now_uk(ctx)), str(draft) if draft else None, rid))
     try:            # IMP2c: documents + a suggested answer for Ray to forward himself (never sent to the lead)
@@ -868,6 +919,78 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
         _reply_kit(ctx, firm_id, cat, clean, who)
     except Exception as e:
         ctx.db.log_event("reply_kit_error", firm_id, data={"error": type(e).__name__})
+
+
+# ---- the interested-reply alert (BOARD BACKLOG, 16 Dec): a person's interested / positive reply -> one Telegram alert
+# to Ray at once with the firm, how we reached them (which form or which mailbox, when), a short snippet of their
+# words and a one-tap "I've answered" (warm_done: the same record as the warm reminders' 'Answered already', so the
+# 2-hour hot reminder stops). It replaces the plain reply alert for these categories (never a second message). The bot
+# still never replies. Switch: limits contact_rules.interested_alert (false = the plain alert as before).
+POSITIVE = ("interested", "job", "call", "price", "certs", "approved")     # = writer.POSITIVE_REPLY
+SNIPPET_MAX = 280
+ANSWERED_LABEL = "✅ I've answered"
+
+
+def interested_alert_on(ctx) -> bool:
+    try:
+        return bool(ctx.limits.get("contact_rules", "interested_alert", default=True))
+    except Exception:                      # noqa: BLE001
+        return True
+
+
+def snippet_of(text: str, limit: int = SNIPPET_MAX) -> str:
+    """Their own words, one line, at most `limit` characters (cut at a word)."""
+    s = re.sub(r"\s+", " ", text or "").strip()
+    if len(s) <= limit:
+        return s
+    cut = s[: limit - 1]
+    return (cut.rsplit(" ", 1)[0] if " " in cut[limit // 2:] else cut).rstrip(" ,.;:") + "…"
+
+
+def _day(ts: str | None) -> str:
+    t = (ts or "")[:10]
+    try:
+        d = date.fromisoformat(t)
+    except ValueError:
+        return ""
+    return f"{d.day} {d.strftime('%b')}"
+
+
+def how_we_reached(ctx, firm, orig) -> str:
+    """'our contact form (https://…/contact), 16 Dec' / 'our email from sales@…, 16 Dec' - the message the reply
+    answers, else the last one we sent the firm."""
+    m = dict(orig) if orig and orig.get("channel") else None
+    if m is None and firm is not None:
+        m = _last_sent(ctx, firm["id"])
+    if not m:
+        return "nothing of ours on record (they wrote in)"
+    when = _day(m.get("sent_at") or m.get("created_at"))
+    when = f", {when}" if when else ""
+    if m.get("channel") == "form":
+        url = m.get("mailbox") or (firm["form_url"] if firm is not None and "form_url" in firm.keys() else None)
+        return f"our contact form{f' ({url})' if url else ''}{when}"
+    if m.get("channel") == "email":
+        return f"our email from {m.get('mailbox') or 'sales@'}{when}"
+    return f"our {m.get('channel') or 'message'}{when}"
+
+
+def interested_alert(ctx, rid: int, cat: str, firm, from_addr: str, person: str, mailbox: str, orig, clean: str,
+                     summary: str, note: str, buttons) -> tuple[str, list, list]:
+    """(text, buttons, quick buttons for the chat line) of the interested-reply alert."""
+    name = firm["name"] if firm is not None else from_addr
+    dom = firm["domain"] if firm is not None else None
+    snip = snippet_of(clean)
+    lines = [f"🔥 {LABEL.get(cat, 'Reply')} from {name}" + (f" ({dom})" if dom else ""),
+             f"From: {person}<{from_addr}> · to {mailbox}",
+             f"We reached them by {how_we_reached(ctx, firm, orig)}",
+             f"“{snip}”" if snip else "(no text)"]
+    if summary and summary.strip() and summary.strip()[:60] not in snip:
+        lines.append(summary.strip())
+    lines.append("The bot never replies: answer from sales@, then tap “I've answered”.")
+    if note:
+        lines.append(note)
+    answered = (ANSWERED_LABEL, f"warm_done:{rid}")
+    return "\n".join(lines), [*(buttons or []), [answered]], [answered]
 
 
 def confirm_form_by_email(ctx, firm, orig, from_addr: str, subject: str, kind: str) -> int | None:
@@ -921,6 +1044,94 @@ def _dnc(ctx, firm_id, emails: list[str], reason: str) -> None:
         ctx.db.suppress("email", e, reason, "reply")
         if not firm_id and norm_domain(e) not in FREEMAIL:
             ctx.db.suppress("domain", e, reason, "reply")
+
+
+CLEAR_REASON = "cleared: misclassified form copy"
+CLEARED_KEY = "stop_cleared:"                     # stop_cleared:<reply id> = what was changed (json; for the undo)
+# Review B1 (16 Dec): the clean-up never re-reads stored stops by rule - only the replies the lead checked by hand:
+# reply id -> its firm id (live: #50 AJ Estate Agent 'The message was sent successfully.', #49 Yasmeen Residential
+# WPForms notification). A row whose firm differs (another database) is never touched.
+CLEAR_ALLOWLIST = {49: 4046, 50: 4019}
+
+
+def clear_misclassified_form_copies(ctx, apply: bool = True) -> list[dict]:
+    """BLOCKB 16 Dec: undo the stop recorded for a site's copy of OUR form - only for the replies in CLEAR_ALLOWLIST
+    (checked by hand by the lead; review B1: never a general re-read of stored stops). Each must still be a stop /
+    complaint of that firm with form-system wording, and its firm / sender must have no other stop or complaint.
+    Nothing is deleted: the reply's category becomes 'autoack' (kept as a record), the suppression rows that stop
+    wrote (source 'reply': the firm's domain / name and the sender address) get the mark cleared = CLEAR_REASON
+    (db.is_suppressed and the gate skip marked rows; a later real suppression of the value is in force again), and
+    the firm goes back from 'dnc' to 'contacted' / 'verified' - never while any other suppression (Telegram /stop,
+    Ray's inbox, a forms complaint, the lists) names it. Once per reply (kv stop_cleared:<id>); event stop_cleared;
+    undo_cleared() puts it all back. -> what was (or, with apply=False, would be) cleared."""
+    db = ctx.db
+    out: list[dict] = []
+    if not CLEAR_ALLOWLIST:
+        return out
+    ids = ",".join(str(int(i)) for i in CLEAR_ALLOWLIST)
+    stops = db.all(f"SELECT * FROM replies WHERE category IN ('stop','complaint') AND id IN ({ids}) ORDER BY id")
+    for r in stops:
+        if r["firm_id"] != CLEAR_ALLOWLIST.get(r["id"]) or db.kv_get(f"{CLEARED_KEY}{r['id']}"):
+            continue
+        if not form_marker(r["subject"] or "", r["snippet"] or ""):
+            continue
+        sender = (parseaddr(r["from_addr"] or "")[1] or r["from_addr"] or "").strip().lower()
+        others = db.all("SELECT id, from_addr FROM replies WHERE category IN ('stop','complaint') AND id != ? AND "
+                        "(firm_id = ? OR lower(from_addr) LIKE ?)", (r["id"], r["firm_id"], f"%{sender}%"))
+        if others:
+            continue                                   # they did ask us to stop as well: leave everything
+        f = db.one("SELECT id, name, domain, status FROM firms WHERE id=?", (r["firm_id"],)) if r["firm_id"] else None
+        values = [("email", sender)]
+        if f:
+            values += [("domain", norm_domain(f["domain"] or "") or (f["domain"] or "").lower()),
+                       ("name", (f["name"] or "").strip().lower())]
+        rows = [x for k, v in values if v for x in db.all(
+            "SELECT id, kind, value FROM suppression WHERE kind=? AND value=? AND source='reply' AND cleared IS NULL",
+            (k, v))]
+        other_sup = [x for k, v in values if v for x in db.all(
+            "SELECT id FROM suppression WHERE kind=? AND value=? AND COALESCE(source,'') != 'reply' AND cleared IS NULL",
+            (k, v))]
+        new_status = None
+        if f and f["status"] == "dnc" and not other_sup:
+            sent = db.one("SELECT 1 FROM messages WHERE firm_id=? AND status IN ('sent','sent_unconfirmed') LIMIT 1",
+                          (f["id"],))
+            new_status = "contacted" if sent else "verified"
+        item = {"reply_id": r["id"], "firm_id": r["firm_id"], "firm": f["name"] if f else None,
+                "category_was": r["category"], "from": r["from_addr"], "subject": (r["subject"] or "")[:80],
+                "suppression": [f"{x['kind']}:{x['value']}" for x in rows], "suppression_ids": [x["id"] for x in rows],
+                "status_was": f["status"] if f else None, "status_now": new_status or (f["status"] if f else None),
+                "other_suppression": len(other_sup)}
+        out.append(item)
+        if not apply:
+            continue
+        mark = f"{CLEAR_REASON} (reply #{r['id']})"
+        for x in rows:
+            db.execute("UPDATE suppression SET cleared=? WHERE id=? AND cleared IS NULL", (mark, x["id"]))
+        db.execute("UPDATE replies SET category='autoack', handled=1 WHERE id=?", (r["id"],))
+        if new_status:
+            db.execute("UPDATE firms SET status=?, updated_at=datetime('now') WHERE id=? AND status='dnc'",
+                       (new_status, f["id"]))
+        db.kv_set(f"{CLEARED_KEY}{r['id']}", json.dumps(item))
+        db.log_event("stop_cleared", r["firm_id"], "reply", item)
+    return out
+
+
+def undo_cleared(ctx, reply_id: int) -> bool:
+    """Put one clearing back exactly as it was (category, suppression in force, firm status)."""
+    db = ctx.db
+    raw = db.kv_get(f"{CLEARED_KEY}{reply_id}")
+    if not raw or raw == "undone":
+        return False
+    item = json.loads(raw)
+    for sid in item.get("suppression_ids") or []:
+        db.execute("UPDATE suppression SET cleared=NULL WHERE id=?", (sid,))
+    db.execute("UPDATE replies SET category=? WHERE id=?", (item["category_was"], reply_id))
+    if item.get("firm_id") and item.get("status_was"):
+        db.execute("UPDATE firms SET status=?, updated_at=datetime('now') WHERE id=?", (item["status_was"],
+                                                                                         item["firm_id"]))
+    db.kv_set(f"{CLEARED_KEY}{reply_id}", "undone")
+    db.log_event("stop_clear_undone", item.get("firm_id"), "reply", {"reply_id": reply_id})
+    return True
 
 
 def _last_touch_was_form(ctx, firm_id, firm) -> bool:

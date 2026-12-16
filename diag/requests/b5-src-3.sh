@@ -1,0 +1,2 @@
+sql: SELECT key, value FROM kv WHERE key IN ('job_last:ray_sync', 'ray_inbox:ok_at', 'ray_inbox:last_uid', 'lead_outcomes:inbox_backfill') OR key LIKE 'job_last:ray%'
+sql: SELECT ts, type, substr(data, 1, 200) FROM events WHERE type IN ('ray_inbox', 'lead_outcomes_backfill_error', 'job_failed') AND ts >= '2026-12-16 12:00:00' AND (type != 'job_failed' OR data LIKE '%ray_sync%') ORDER BY id DESC LIMIT 6

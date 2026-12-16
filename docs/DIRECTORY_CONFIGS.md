@@ -457,7 +457,11 @@ Crawler behaviour that matters for these registers (15 Dec):
 - **Co-operatives UK open data** (`leadbot/finder/coops.py`, tunables `finder.coops`): housing co-ops that are bodies
   corporate (registered societies, companies), in our area, with a website. Licence: Open Data Commons Attribution
   License (ODC-by v1.0). **Attribution:** "Contains data from Co-operatives UK (open data, ODC-by v1.0)."
-- Column names are config in both (the data guides could not be read from the build workspace):
+- **CQC care directory** (`leadbot/finder/cqc.py`, tunables `finder.cqc`): independent care-home operators (care home,
+  not NHS / council, ownership Organisation, a Companies House number, 1-9 homes, our area, own website). Never the
+  registered manager / nominated individual or any person column. **Acknowledgement (CQC asks for it):** "This service
+  uses CQC information (Care Quality Commission, Open Government Licence v3.0)."
+- Column names are config in all three (the data guides could not be read from the build workspace):
   `leadbot finder.charities --measure` / `leadbot finder.coops --measure` print the real header first.
 
 ## E. Segment from official records (agent 6, 16 Dec; idea #5)

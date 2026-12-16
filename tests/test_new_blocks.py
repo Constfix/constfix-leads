@@ -124,10 +124,13 @@ def test_weekly_scan_attributes_new_blocks_to_their_agents(ch):
 
 def test_fresh_block_boosts_a_verified_agent_and_signals_it(ch):
     ctx, _ = ch
-    fid = ctx.db.insert("INSERT INTO firms(name, domain, website, source, status, score, checked_at) VALUES "
-                        "('Acme Block Management Ltd', 'acmeblocks.co.uk', 'https://acmeblocks.co.uk/', 'ch_bulk', "
-                        "'verified', 1.0, '2026-12-15 10:00:00')")
+    fid = ctx.db.insert("INSERT INTO firms(name, domain, website, source, status, score, checked_at, company_no) "
+                        "VALUES ('Acme Block Management Ltd', 'acmeblocks.co.uk', 'https://acmeblocks.co.uk/', 'ch_bulk', "
+                        "'verified', 1.0, '2026-12-15 10:00:00', '08123456')")
     rmc(ctx, "OLD1", "1 OLD COURT LTD", "ACME BLOCK MANAGEMENT LTD")
+    ctx.db.execute("INSERT INTO ch_bulk(company_no, name, name_norm, sic, segment, state) VALUES ('08123456', "
+                   "'ACME BLOCK MANAGEMENT LTD', 'acme block management', '68320', 'core', 'done')")   # its own row:
+    # BLOCKLINE (lead 16 Dec): the agents job links an agent to a firm only by strict proof (here its company number)
     agents.refresh(ctx, force=True)
     assert ctx.db.scalar("SELECT firm_id FROM ch_agents WHERE key='acme block management'") == fid
     agents.boost_verified(ctx)

@@ -8,6 +8,56 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # In tests the servers check for shutdown every 50 ms instead. Nothing else about them changes.
 import socketserver as _socketserver
 
+# B6 (16 Dec, suite speed): `--shards N` runs the suite in N pytest processes side by side (tests/shards.py); without
+# it pytest runs exactly as before.
+from tests import shards as _shards
+
+
+def pytest_addoption(parser):
+    _shards.addoption(parser)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_cmdline_main(config):
+    n = _shards.wanted(config)
+    return _shards.run_parent(config, n) if n else None
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtestloop(session):
+    return _shards.run_shard(session)
+
+
+# B6 (16 Dec, suite speed): every context builds 2 httpx clients (LLM, polite fetcher) and each client builds 2 TLS
+# contexts (direct + proxy), each loading the whole CA bundle again: ~13 ms of the ~19 ms a build_context takes, on
+# ~1,000 tests. Tests reach no real https site, so in tests the TLS context for the DEFAULT settings (verify on, no
+# client certificate, same SSL_CERT_* environment) is built once and shared - same CA bundle, same checks. Any other
+# setting builds its own as before. Production code is unchanged.
+def _share_default_tls_context():
+    try:
+        from httpx._transports import default as _hd
+    except Exception:
+        return
+    if getattr(_hd.create_ssl_context, "_b6_shared", False):
+        return
+    real = _hd.create_ssl_context
+    memo: dict = {}
+
+    def create_ssl_context(verify=True, cert=None, trust_env=True):
+        if verify is not True or cert is not None:
+            return real(verify=verify, cert=cert, trust_env=trust_env)
+        key = (trust_env, os.environ.get("SSL_CERT_FILE"), os.environ.get("SSL_CERT_DIR"))
+        if key not in memo:
+            memo[key] = real(verify=verify, cert=cert, trust_env=trust_env)
+        return memo[key]
+    create_ssl_context._b6_shared = True
+    create_ssl_context._b6_real = real
+    _hd.create_ssl_context = create_ssl_context
+
+
+_share_default_tls_context()
+
+
 _serve_forever = _socketserver.BaseServer.serve_forever
 
 
@@ -96,11 +146,17 @@ import pytest as _pytest_replies
 def pytest_configure(config):
     config.addinivalue_line("markers", "replies_on: run with REPLIES_TO_LEADS=True (switched-off reply code)")
     config.addinivalue_line("markers", "email_live: run with Ray's 16 Dec email settings (08:00-12:00, 80-200/day)")
+    config.addinivalue_line("markers", "live_rotation: see the live forms.rotation_days (7), not the 14 kept for older tests")
     config.addinivalue_line("markers", "pro_messages: run with Ray's live first-message set (forms.message_set pro)")
     config.addinivalue_line("markers", "quotes_off: run with the live setting contact_rules.firm_quotes false")
     config.addinivalue_line("markers", "dwell_on: keep the forms dwell time (forms.min_dwell_seconds) switched on")
     config.addinivalue_line("markers", "by_hand_off: run with the live setting forms.by_hand_list false (no list)")
     config.addinivalue_line("markers", "captcha_queue_off: run with the live setting forms.captcha_queue false")
+    config.addinivalue_line("markers", "live_rotation: see the live forms.rotation_days value (not the tests' 14)")
+    config.addinivalue_line("markers", "live_osm: see the live OpenStreetMap switch (off), not the tests' on")
+    # B6: a test that takes 15 s or more of real time (a whole run of the forms lane in a real browser). It still runs
+    # in every normal and full run; `-m "not slow"` leaves these out of a quick local run only.
+    config.addinivalue_line("markers", "slow: 15 s+ end-to-end test (still in the full suite; -m 'not slow' skips)")
 
 
 @_pytest_replies.fixture(autouse=True)
@@ -228,6 +284,9 @@ def _captcha_queue_switch(request, monkeypatch):
 # Lead, 16 Dec 15:14 UK: Ray set forms.rotation_days 7 (was 14) in config/limits.yaml. The existing rotation /
 # gate / report tests were written for 14 days and still check the rotation LOGIC, so they keep 14 unless a test is
 # marked @pytest.mark.live_rotation (which sees the live file value; see test_rotation_live_value).
+_ROT14: dict = {}
+
+
 @_pytest_replies.fixture(autouse=True)
 def _rotation_14(request, monkeypatch):
     if request.node.get_closest_marker("live_rotation"):
@@ -239,10 +298,22 @@ def _rotation_14(request, monkeypatch):
     def _init(self, path, *a, **k):
         _orig(self, path, *a, **k)
         if str(self.base("forms", "rotation_days", default="")) == "7":
-            d = _lm.thaw(self._base)
-            d["forms"]["rotation_days"] = 14
-            fz = _lm._freeze(d)
+            fz = _ROT14.get(self.sha256)                 # one shared read-only copy per file (APP1 shared parse)
+            if fz is None:
+                d = _lm.thaw(self._base)
+                d["forms"]["rotation_days"] = 14
+                fz = _ROT14[self.sha256] = _lm._freeze(d)
             object.__setattr__(self, "_base", fz)
             object.__setattr__(self, "_data", fz)
     monkeypatch.setattr(_lm.Limits, "__init__", _init)
+    yield
+
+
+# Lead, 16 Dec: OpenStreetMap is switched OFF in production (overpass robots.txt disallows /api/). The older OSM tests
+# still exercise its logic, so it counts as on in tests unless a test is marked @pytest.mark.live_osm.
+@_pytest_replies.fixture(autouse=True)
+def _osm_on_in_tests(request, monkeypatch):
+    if not request.node.get_closest_marker("live_osm"):
+        from leadbot.finder import osm as _osm
+        monkeypatch.setattr(_osm, "_enabled", lambda ctx: True)
     yield

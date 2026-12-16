@@ -71,7 +71,7 @@ def matches_name(firm_name: str, listed: str) -> bool:
 
 
 def suppressed_name(db, *names: str | None) -> str | None:
-    rows = db.all("SELECT value FROM suppression WHERE kind='name'")
+    rows = db.all("SELECT value FROM suppression WHERE kind='name' AND cleared IS NULL")
     for n in names:
         if not n:
             continue
@@ -93,8 +93,8 @@ def name_spells_excluded_domain(db, name: str | None) -> str | None:
     label = re.sub(r"[^a-z0-9]", "", norm_name(name))
     if len(label) < 5:
         return None
-    for r in db.all("SELECT value FROM suppression WHERE kind='domain' AND replace(value, '-', '') LIKE ?",
-                    (label + ".%",)):
+    for r in db.all("SELECT value FROM suppression WHERE kind='domain' AND cleared IS NULL AND "
+                    "replace(value, '-', '') LIKE ?", (label + ".%",)):
         if r["value"].split(".", 1)[0].replace("-", "") == label:
             return r["value"]
     return None
@@ -188,8 +188,8 @@ def excluded_label_elsewhere(db, domain: str | None) -> str | None:
     lab = _label(domain)
     if len(lab) < 5:
         return None
-    for r in db.all("SELECT value FROM suppression WHERE kind='domain' AND replace(value, '-', '') LIKE ?",
-                    (lab + ".%",)):
+    for r in db.all("SELECT value FROM suppression WHERE kind='domain' AND cleared IS NULL AND "
+                    "replace(value, '-', '') LIKE ?", (lab + ".%",)):
         if _label(r["value"]) == lab:
             return r["value"]
     return None
@@ -202,7 +202,7 @@ def domain_spells_excluded_name(db, domain: str | None) -> str | None:
     lab = _label(domain)
     if len(lab) < 5:
         return None
-    for r in db.all("SELECT value FROM suppression WHERE kind='name'"):
+    for r in db.all("SELECT value FROM suppression WHERE kind='name' AND cleared IS NULL"):
         for v in name_variants(r["value"]):
             words = v.split()
             plain = "".join(words)
@@ -239,7 +239,8 @@ def suppressed_domain(db, *domains: str | None) -> str | None:
     # (quick-lettings.co.uk / quicklettings.co.uk); 'www.' is already stripped by norm_domain
     for d in domains:
         for x in [y for y in domain_chain(d) if y not in _PUBLIC_SUFFIX2]:      # never a bare 'co.uk' 
-            r = db.one("SELECT value FROM suppression WHERE kind='domain' AND replace(value, '-', '') = ? LIMIT 1",
+            r = db.one("SELECT value FROM suppression WHERE kind='domain' AND cleared IS NULL AND "
+                       "replace(value, '-', '') = ? LIMIT 1",
                        (x.replace("-", ""),))
             if r:
                 return r["value"]
@@ -247,7 +248,7 @@ def suppressed_domain(db, *domains: str | None) -> str | None:
 
 
 def suppressed_phone(db, phone44: str) -> bool:
-    return any(db.one("SELECT 1 FROM suppression WHERE kind='phone' AND value=?", (v,))
+    return any(db.one("SELECT 1 FROM suppression WHERE kind='phone' AND value=? AND cleared IS NULL", (v,))
                for v in (phone44, "0" + phone44[2:], "+" + phone44))
 
 
@@ -1092,6 +1093,46 @@ NOT_A_NAME = GENERIC_LOCAL | ROLE_WORDS | PLACE_WORDS | {
     "logistics", "analytics", "residence", "residences", "conveyancing", "lettingsagency", "quality", "income",
     "progression", "searches", "mortgage", "mortgages", "renewals", "arrears", "deposits", "inventory", "inventories",
     "viewings", "valuer", "valuers", "lettingsmanager", "office1", "office2"}
+# B4 16 Dec (R2 round 5, #335 Mylako: its only address valuations@ was stored with first name 'Valuations' and ranked as
+# a named person -> a repairs pitch into a valuations inbox). Departments that are never the door for a repairs /
+# maintenance pitch: valuations, sales, new homes, viewings / bookings / appointments, tenants / applicants /
+# applications, careers / jobs / HR, marketing, mortgages, auctions, accounts / invoices / billing / finance. Their inboxes rank below every other address and are held from cold email (outreach_mail/address_rules);
+# none of these words is ever a first name.
+WRONG_DEPT = {"valuations", "valuation", "valuer", "valuers", "valuationsteam", "lettingsvaluations", "salesvaluations",
+              "sales", "salesteam", "salesdept", "newhomes", "newhome", "newbuild", "newbuilds", "careers", "career",
+              "jobs", "recruitment", "recruiting", "vacancies", "hr", "marketing", "mortgages", "mortgage",
+              "financialservices", "auctions", "auction", "accounts", "accountsdept", "finance", "invoices", "payments",
+              "payroll", "billing",
+              # lead 16 Dec (R2: #4032 Circle Residential picked with viewings@ for 17 Dec's first 20 emails)
+              "viewings", "viewing", "bookings", "booking", "appointments", "appointment", "tenants", "tenant",
+              "applicants", "applicant", "applications", "application", "lettingsapplications", "lettingsapplicants",
+              "tenantapplications", "invoice", "accountspayable", "purchaseledger"}
+# a department word that marks the inbox whatever else it says (lettings.viewings@, info.bookings@, tenants.help@)
+STRONG_DEPT = {"viewings", "viewing", "bookings", "booking", "appointments", "appointment", "tenants", "tenant",
+               "applicants", "applicant", "applications", "application", "careers", "career", "jobs", "recruitment",
+               "recruiting", "vacancies", "valuations", "valuation", "invoices", "invoice", "billing", "payroll",
+               "newhomes"}
+# a word that makes a shared inbox a fair door even next to a department word (sales.lettings@, accounts.info@)
+GOOD_DOOR = {"info", "enquiries", "enquiry", "office", "hello", "contact", "general", "maintenance", "repairs",
+             "management", "pm", "block", "blockmanagement", "propertymanagement", "property", "properties", "lettings",
+             "letting", "admin", "reception", "help", "mail"}
+NOT_A_NAME |= WRONG_DEPT | {"newhomes", "vacancy", "info", "enquiries", "office", "admin", "reception", "lettings"}
+
+
+def wrong_department(email: str | None) -> bool:
+    """valuations@ / sales@ / sales1@ / new.homes@ / careers@ / accounts@ ...: a department inbox that is never the
+    door for a repairs pitch. A person's address is not one (john.sales@: the first part is a name); an inbox that also
+    names a fair door is not one (sales.lettings@, accounts.info@)."""
+    local = (email or "").split("@")[0].lower()
+    toks = [re.sub(r"\d+$", "", t) for t in re.split(r"[._+-]", local) if t and not t.isdigit()]
+    toks = [t for t in toks if t]
+    if not toks:
+        return False
+    if "".join(toks) in WRONG_DEPT or any(t in STRONG_DEPT for t in toks):
+        return True
+    return toks[0] in WRONG_DEPT and not any(t in GOOD_DOOR for t in toks)
+
+
 # department-style endings first names (almost) never have: fundraising, decoration, sustainability, management...
 _NOT_NAME_END = re.compile(r"(?:tions?|sions?|ments?|ships?|ness|ology)$")      # never -ence / -ity: Florence, Felicity
 
@@ -1113,6 +1154,19 @@ def not_a_person(word: str | None, places=()) -> bool:
     """A place, borough, town, role or department word (or one of `places`, the tunables' boroughs and towns)."""
     t = re.sub(r"[^a-z]", "", (word or "").lower())
     return not t or _placey(t) or t in {re.sub(r"[^a-z]", "", p.lower()) for p in places}
+
+
+def cut_place(email: str | None) -> str | None:
+    """BLOCKB 16 Dec (R2 round 4: 'troudgreen@davidandrew.co.uk' for the Stroud Green branch): a one-word mailbox that
+    is a place / branch / department word minus its first letter - cut short when it was read from the page, so it
+    would bounce. -> the word it was cut from, or None. A mailbox that is itself such a word is fine."""
+    local = (email or "").split("@")[0].lower()
+    if not re.fullmatch(r"[a-z]{4,30}", local) or _placey(local):
+        return None
+    for c in "abcdefghijklmnopqrstuvwxyz":
+        if _placey(c + local):
+            return c + local
+    return None
 
 
 def branch_inbox(email: str | None, places=()) -> bool:

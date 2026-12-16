@@ -85,7 +85,7 @@ def test_v18_file_switches_off_dead_templates_and_raises_winners():
                    ("fire door inspection {area}", 0.6), ("fire risk assessment company {area}", 1.2),
                    ("asbestos surveyors {area}", 0.8)):
         assert w[t] > was, t
-    assert len(TUN["seed_keywords_trial"]["core"]) == 6 and TUN["version"] == 18
+    assert len(TUN["seed_keywords_trial"]["core"]) == 6 and TUN["version"] >= 18
 
 
 def test_daily_free_share_is_paced_over_the_day(ctx, monkeypatch):

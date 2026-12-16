@@ -1,0 +1,6 @@
+# R3 live-chat round 1: daily flow of non-form firms (read-only SQL)
+sql: SELECT date(ts) AS day, json_extract(data,'$.channel') AS channel, COUNT(DISTINCT firm_id) AS firms FROM events WHERE source = 'checker' AND type = 'verified' AND ts > datetime('now','-6 days') GROUP BY day, channel ORDER BY day, channel
+sql: SELECT date(ts) AS day, COUNT(DISTINCT firm_id) AS firms FROM events WHERE source = 'checker' AND type = 'rejected' AND json_extract(data,'$.reason') LIKE 'no usable form without CAPTCHA, no email%' AND ts > datetime('now','-6 days') GROUP BY day ORDER BY day
+sql: SELECT COUNT(*) AS email_lane_verified, SUM(form_url IS NOT NULL AND form_notes LIKE '%captcha%') AS with_captcha_form, SUM(form_url IS NULL) AS no_form_url FROM firms WHERE status = 'verified' AND channel = 'email'
+sql: SELECT date(sent_at) AS day, COUNT(*) AS emails_sent FROM messages WHERE channel = 'email' AND status = 'sent' AND sent_at > datetime('now','-6 days') GROUP BY day ORDER BY day
+sql: SELECT AVG(json_array_length(json_extract(data,'$.pages'))) AS avg_pages_read, COUNT(*) AS events_with_pages FROM events WHERE source = 'checker' AND type IN ('verified','rejected') AND json_type(data,'$.pages') = 'array' AND ts > datetime('now','-14 days')

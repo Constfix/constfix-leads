@@ -148,6 +148,51 @@ class LLM:
             raise LLMError(f"bad JSON in answer ({type(e).__name__}; {_why(self, text, max_tokens)})") from None
 
 
+WEB_SEARCH_USD = 10 / 1000          # Anthropic web search: $10 per 1,000 searches, plus the tokens
+
+
+def web_search(llm: "LLM", system: str, user: str, *, spend_provider: str, max_uses: int = 1,
+               max_tokens: int = 400, purpose: str = "") -> dict:
+    """BLOCKB 16 Dec: one Anthropic Messages call with the server web search tool (at most max_uses searches).
+    -> {"text": the model's answer, "results": [{"url", "title"}] in the order the search returned them,
+        "searches": searches run, "cost_usd": cost}. The result URLs come from the search tool's own result blocks,
+    never from the model's text. Cost goes to `spend` under spend_provider (its own budget line: not 'llm', so the
+    AI cap and the paid-data budget are not touched). Anthropic only; raises LLMError on any failure."""
+    if not llm.available or llm.provider != "anthropic":
+        raise LLMError("web search needs the Anthropic provider (LLM_PROVIDER=anthropic, LLM_KEY, LLM_MODEL)")
+    body = {"model": llm.model, "max_tokens": max_tokens, "system": system,
+            "messages": [{"role": "user", "content": user}],
+            "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": int(max_uses)}]}
+    if llm.thinking_off_ok:
+        body["thinking"] = {"type": "disabled"}
+    headers = {"x-api-key": llm.key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    url = "https://api.anthropic.com/v1/messages"
+    r = llm.client.post(url, headers=headers, json=body)
+    if r.status_code == 400 and "thinking" in body:
+        body.pop("thinking")
+        r = llm.client.post(url, headers=headers, json=body)
+    if r.status_code != 200:
+        raise LLMError(f"anthropic web search {r.status_code}")
+    d = r.json()
+    results, text = [], []
+    for b in d.get("content", []) or []:
+        t = b.get("type")
+        if t == "web_search_tool_result" and isinstance(b.get("content"), list):
+            results += [{"url": str(x.get("url") or ""), "title": str(x.get("title") or "")}
+                        for x in b["content"] if isinstance(x, dict) and x.get("type") == "web_search_result"]
+        elif t == "text":
+            text.append(b.get("text", ""))
+    usage = d.get("usage", {}) or {}
+    tin, tout = usage.get("input_tokens", 0) or 0, usage.get("output_tokens", 0) or 0
+    searches = int(((usage.get("server_tool_use") or {}).get("web_search_requests")) or 0)
+    pin, pout = DEFAULT_PRICES.get("anthropic", (1.0, 5.0))
+    cost = (tin * pin + tout * pout) / 1_000_000 + searches * WEB_SEARCH_USD
+    if llm.db is not None:
+        llm.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?, ?, ?, ?)",
+                       (spend_provider, max(1, searches), cost, purpose))
+    return {"text": "".join(text), "results": results, "searches": searches, "cost_usd": cost}
+
+
 def _why(llm, text: str, max_tokens: int) -> str:
     head = " ".join((text or "").split())[:80]
     blocks = [b for b in (getattr(llm, "last_blocks", None) or []) if b != "text"]

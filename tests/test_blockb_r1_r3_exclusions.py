@@ -29,21 +29,25 @@ def test_r1_still_whole_words(name, listed):
 
 
 def test_r1_the_live_case_is_caught_by_the_checker_gate_and_the_nightly_guard(gctx):
+    # the lead also listed 'Lmv Properties' and lmvproperty.co.uk by hand (16 Dec): taken out to prove the folding
+    gctx.db.execute("DELETE FROM suppression WHERE value IN ('lmv properties', 'lmvproperty.co.uk')")
     assert rules.suppressed_name(gctx.db, "LMV Properties") == "lmv property"      # old code: None
     assert ClientGuard(guard_names(gctx)).match("LMV Properties")
     ok, why = send_gate(gctx, mk(gctx, "LMV Properties", "lmv-lettings-example.co.uk"), "email")
-    assert not ok and "suppressed name 'lmv property'" in why
+    assert not ok and ("suppressed name 'lmv property'" in why or "suppressed name 'lmv properties'" in why)
 
 
 @pytest.mark.parametrize("domain", ["lmvproperty.co.uk", "www.lmvproperty.co.uk", "lmv-property.com",
                                     "lmvproperties.co.uk", "rentmyblock.co.uk", "homesofheaven.com"])
 def test_r2_a_domain_that_spells_an_excluded_name(gctx, domain):
+    gctx.db.execute("DELETE FROM suppression WHERE value IN ('lmv properties', 'lmvproperty.co.uk')")   # by-hand rows
     assert rules.suppressed_domain(gctx.db, domain), domain                    # old code: None
 
 
 @pytest.mark.parametrize("domain", ["austinrees.com", "madisonbrook.com", "austin-rees.london", "www.madisonbrook.uk",
                                     "quicklettings.com"])
 def test_r3_an_excluded_domain_on_any_ending(gctx, domain):
+    gctx.db.execute("DELETE FROM suppression WHERE value IN ('austinrees.com', 'madisonbrook.com')")   # by-hand rows
     assert rules.suppressed_domain(gctx.db, domain), domain                    # old code: None
 
 

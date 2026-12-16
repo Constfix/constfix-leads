@@ -104,14 +104,14 @@ def test_certspotter_fallback_when_crt_sh_refuses(ctx, monkeypatch):
     assert (subs, src) == (["acmeestates"], "certspotter")
 
 
-def test_search_results_feed_portals_with_their_titles(pctx, monkeypatch):
+def test_search_results_feed_portals_but_never_keep_their_titles(pctx, monkeypatch):
     from leadbot.finder import brave
     monkeypatch.setattr(brave, "search", lambda c, s, q, note="": [
         {"url": "https://kingsway.fixflo.com/", "title": "Kingsway Residential tenant repair reporting – Fixflo"},
         {"url": "https://www.fixflo.com/how-to-report-a-repair", "title": "How to report a repair"},
         {"url": "https://help.fixflo.com/x", "title": "Help"}])
     found = P.search_portals(pctx, None)
-    assert found == [("kingsway", "Kingsway Residential tenant repair reporting – Fixflo")] * P.SEARCH_PER_DAY
+    assert found == [("kingsway", None)] * P.SEARCH_PER_DAY      # LEAD3 (Brave's terms): the pointer only, no title
     assert P.search_portals(pctx, None) == []                           # at most once a day
 
 

@@ -77,6 +77,16 @@ def ch_profile(ctx, number: str) -> dict | None:
     return _record(d) if d else None
 
 
+def cached_profile(number: str | None) -> dict | None:
+    """The profile record this process already fetched in the last hour, else None - never a Companies House call
+    (BLOCKLINE: the registered postcode for the agent link, after the corporate step)."""
+    import time
+    hit = _PROFILES.get(number or "")
+    if hit and hit[1] and time.time() - hit[0] < _PROFILE_TTL:
+        return _record(hit[1])
+    return None
+
+
 def ch_search(ctx, name: str) -> list[dict]:
     d = _ch_get(ctx, "/search/companies", {"q": name, "items_per_page": 20}) or {}
     return [_record(i) for i in d.get("items", [])]

@@ -150,7 +150,7 @@ def by_name(ctx, firm, site, out: dict, fail_reason: str) -> dict:
 # ---------------------------------------------------------------- Companies House register firms (16 Dec)
 REGISTER_SOURCES = ("ch_bulk", "companies_house", "rsh",     # rsh: registered providers of social housing (IMP6)
                     "rmc_self", "rmc_agent",                  # BLOCK1: self-managed blocks / agents running blocks
-                    "charities", "coops")                     # BLOCKB: register numbers (charitable company / society)
+                    "charities", "coops", "cqc")              # BLOCKB: register numbers (charity / society / CQC provider)
 BULK_FRESH_DAYS = 35
 _CATEGORY_TYPES = [            # CompanyCategory in the free bulk file -> Companies House company_type
     (r"limited liability partnership", "llp"),

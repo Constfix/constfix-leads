@@ -17,6 +17,10 @@ Rules (switch: limits email.address_rules.enabled; all pre-send, nothing sent to
    1. a role address with phone digits glued on (2300enquiries@, 1462420201enquiries@) - never, mailto or not;
    2. a malformed mail domain ('info@www.example.co.uk'); a mailbox that is never the right door for a repairs
       enquiry (investor.relations@, press@ / features@, security@, an office abroad like dubai@, the 'imfo@' typo);
+      a branch / department word cut short when read from the page ('troudgreen@' for stroudgreen@, 16 Dec);
+      B4: a valuations / sales / new-homes / viewings / bookings / tenants / applicants / careers / accounts inbox
+      (rules.wrong_department; R2 round 5 #335 Mylako valuations@, #4032 Circle Residential viewings@) - a firm with
+      only such an inbox waits for a general / management address (hold_wrong_department);
    3. published on the firm's OWN website (source own_site) - Ray's lists / imports only when the crawl found the
       address on the site too; a paid checker's 'good' still counts when one is set up;
    4. seen on that site within seen_days (90; contacts.seen_at, refreshed by every crawl that finds it again);
@@ -203,6 +207,12 @@ def static_hold(ctx, c, firm=None, now: datetime | None = None, no_retry: set[st
         return "malformed mail domain"
     if WRONG_DOOR.match(local):
         return "not a mailbox for a property enquiry (investors / press / IT security / an office abroad / typo)"
+    cut = _cut(email)
+    if cut:                                                      # BLOCKB 16 Dec: troudgreen@ for stroudgreen@
+        return f"looks cut short when read from the page ({local}@ - '{cut}' without its first letter)"
+    if conf.get("hold_wrong_department", True) and _wrong_department(email):
+        return ("a valuations / sales / new-homes / viewings / bookings / tenants / careers / accounts inbox: not the "
+                "door for a repairs pitch (held until a general or management address is found)")
     if dom in FREE_MAIL:
         return "a free personal mailbox (gmail / hotmail ...): an individual, not the firm (PECR)"
     if _get(c, "verify_status") != "good":                       # a paid checker's 'good' still counts
@@ -218,8 +228,7 @@ def static_hold(ctx, c, firm=None, now: datetime | None = None, no_retry: set[st
     if fdom and dom != fdom and not dom.endswith("." + fdom) and twin_key(dom) != twin_key(fdom) \
             and not same_name(_get(f, "name", "") if f is not None else "", dom, _get(c, "source_url", "")):
         return f"address at another domain than the firm's ({dom}, firm {fdom}: site moved / redirects)"
-    if conf.get("prefer_main_address", True) and not ROLE.match(local) and not (_get(c, "first_name") or "").strip() \
-            and _branch(email):
+    if conf.get("prefer_main_address", True) and not ROLE.match(local) and not _person(c, email) and _branch(email):
         main = _main_address(ctx, _get(c, "firm_id"), _get(c, "id"), fdom or dom)
         if main:
             return f"a branch / department mailbox while the firm's main address exists ({main})"
@@ -230,6 +239,35 @@ def static_hold(ctx, c, firm=None, now: datetime | None = None, no_retry: set[st
     if dom in nr or (fdom and fdom in nr):
         return "their mail server rejected us before (5.4.1): the domain is not retried"
     return None
+
+
+def _cut(email: str) -> str | None:
+    try:
+        from leadbot.checker.rules import cut_place
+        return cut_place(email)
+    except Exception:                                            # noqa: BLE001
+        return None
+
+
+def _wrong_department(email: str) -> bool:
+    try:
+        from leadbot.checker.rules import wrong_department
+        return bool(wrong_department(email))
+    except Exception:                                            # noqa: BLE001
+        return False
+
+
+def _person(c, email: str) -> bool:
+    """B4: a stored first name counts only when it is a real person's (rules.person_first_name) - 'Valuations' /
+    'Sales' / a place stored as a first name is not one."""
+    first = str(_get(c, "first_name", "") or "").strip()
+    if not first:
+        return False
+    try:
+        from leadbot.checker.rules import person_first_name
+        return bool(person_first_name(first, email))
+    except Exception:                                            # noqa: BLE001
+        return True
 
 
 def _branch(email: str) -> bool:
@@ -255,7 +293,7 @@ def _main_address(ctx, firm_id, contact_id, dom: str) -> str | None:
         e = str(r["email"] or "").lower()
         lp, _, d = e.partition("@")
         if r["id"] != contact_id and ROLE.match(lp) and (d == dom or d.endswith("." + dom) or twin_key(d) == twin_key(dom)) \
-                and not ctx.db.is_suppressed("email", e):
+                and not ctx.db.is_suppressed("email", e) and not _wrong_department(e):   # B4: bookings@ is no main door
             return e
     return None
 

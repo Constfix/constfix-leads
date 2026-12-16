@@ -5,6 +5,8 @@ Free allowances are tracked so the bot uses them first:
 - brave:   $5 monthly credit (~1,000 queries), then $5 / 1,000
 - millionverifier: prepaid packs (~$39 / 10,000); we log $0.0039 per check
 - hunter:  subscription ($49/month) logged once per month when active
+- mojeek:  Business plan £3 / 1,000 queries (~$3.80; no monthly free allowance) - OFF unless Ray signs up and the
+           monthly budget allows it (finder/mojeek.py)
 """
 from __future__ import annotations
 
@@ -14,12 +16,14 @@ from datetime import datetime, timezone
 PRICES = {
     "places": {"free_per_month": 1000, "usd_per_unit": 35 / 1000},
     "brave": {"free_per_month": 1000, "usd_per_unit": 5 / 1000},
+    "mojeek": {"free_per_month": 0, "usd_per_unit": 3.8 / 1000},   # B4: Business plan £3 / 1,000 (storage rights)
     "millionverifier": {"free_per_month": 0, "usd_per_unit": 39 / 10000},
     "hunter": {"free_per_month": 0, "usd_per_unit": 0.0},   # subscription, logged separately
 }
 
 
 PACE_BLOCKS = {"brave": 6}         # LEAD3: free share spread over the day (see Budget.paced_share)
+OWN_LINES = ("anthropic_ws_sites",)   # spend lines with their own monthly cap (finder/claude_sites.py)
 
 
 class Budget:
@@ -42,9 +46,11 @@ class Budget:
         if provider:
             return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider=?",
                                         (self.month_start(), provider), 0.0))
-        # AI spend has its own caps: 'llm' (llm.monthly_cap_usd) and 'anthropic_lines' (the AI opening line, CONV1)
-        return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider NOT IN "
-                                    "('llm','anthropic_lines')", (self.month_start(),), 0.0))
+        # the checker AI ('llm'), the Claude web-search finder ('anthropic_ws', LEAD3), the AI opening line
+        # ('anthropic_lines', CONV1) and the Claude website finder (OWN_LINES) have their own caps: not paid-data spend
+        return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider NOT IN ('llm', "
+                                    "'anthropic_ws', 'anthropic_lines', " + ",".join(f"'{p}'" for p in OWN_LINES)
+                                    + ")", (self.month_start(),), 0.0))
 
     def units_used(self, provider: str) -> int:
         return int(self.db.scalar("SELECT SUM(units) FROM spend WHERE ts>=? AND provider=?",
