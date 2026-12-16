@@ -1,0 +1,21 @@
+== diag lead3-r-21 at 2026-12-16T21:01:16Z (server time UTC) ==
+
+$ leadbot finder.legal_relook --report
+Legal-page re-look (LEAD3, R2 round 9 card A): enabled=True, 100 rows a run, 300 a day; tried today 0. Accepts only the company number or the registered name + registered postcode.
+  L1 68310 strong, 2+ years      pool    369  tried      0  added/linked    0
+  L2 68320 strong, 2+ years      pool  1,288  tried      0  added/linked    0
+  L3 68209 strong, 2+ years      pool    915  tried      0  added/linked    0
+  L4 68310 broad, 2+ years       pool    195  tried      0  added/linked    0
+  L5 68320 broad, 2+ years       pool  2,798  tried      0  added/linked    0
+
+$ sql: SELECT ts, substr(data,1,400) FROM events WHERE type='legal_relook_run' ORDER BY id DESC LIMIT 3
+ts	substr(data,1,400)
+(0 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.status, f.reject_reason, f.channel FROM slug_tries t JOIN firms f ON f.id = t.firm_id WHERE t.kind LIKE 'legal:%' ORDER BY f.id LIMIT 30
+id	name	domain	status	reject_reason	channel
+(0 row(s))
+
+$ sql: SELECT result, COUNT(*) FROM slug_tries WHERE kind LIKE 'legal:%' GROUP BY 1 ORDER BY 2 DESC LIMIT 10
+result	COUNT(*)
+(0 row(s))
