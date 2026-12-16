@@ -90,19 +90,38 @@ RETRYABLE = re.compile(r"retry later$|^site unreachable or blocks bots \((?:Conn
                        r"WriteTimeout|ConnectError|RemoteProtocolError|blocked HTTP 429)\)$")
 
 
+# BLOCKB F5 (live 16 Dec 14:38 UTC): 113 firms rejected 'ConnectError' / 'ConnectTimeout' used all 3 quick retries
+# within ~10 h of a burst from 15 Dec 23:06 (a site, or the network, down for a night), and the 7-day second chance
+# was still days away. A network error only (never a refusal: 403 / 401 / challenge / robots / 429 stay as they
+# are) gets ONE more try at least LATE_RETRY_H after its last check (kv check_retry_late:<id>).
+LATE_RETRY = re.compile(r"^site unreachable or blocks bots \((?:ConnectTimeout|ReadTimeout|PoolTimeout|WriteTimeout|"
+                        r"ConnectError|RemoteProtocolError)\)$")
+LATE_RETRY_H = 24
+
+
 def requeue_retryable(ctx, after_hours: int = 6, max_tries: int = 3, stale_checking_hours: int = 1) -> dict:
     """Put retryable rejects back to 'found' after `after_hours` (at most `max_tries` times per firm, counted in kv
-    check_retry:<id>), and free firms left in 'checking' by a restart. Returns counts."""
+    check_retry:<id>), and free firms left in 'checking' by a restart. A network error that used its tries gets one
+    late try LATE_RETRY_H after its last check. Returns counts."""
     db = ctx.db
     out = {"requeued": 0, "gave_up": 0, "unstuck": 0}
-    rows = db.all("SELECT id, reject_reason FROM firms WHERE status='rejected' AND reject_reason IS NOT NULL "
-                  "AND checked_at <= datetime('now', ?)", (f"-{int(after_hours)} hours",))
+    rows = db.all("SELECT id, reject_reason, checked_at FROM firms WHERE status='rejected' AND reject_reason IS NOT "
+                  "NULL AND checked_at <= datetime('now', ?)", (f"-{int(after_hours)} hours",))
+    late_cut = db.scalar("SELECT datetime('now', ?)", (f"-{LATE_RETRY_H} hours",))
     for r in rows:
         if not RETRYABLE.search(r["reject_reason"]):
             continue
         key = f"check_retry:{r['id']}"
         tries = int(db.kv_get(key) or 0)
         if tries >= max_tries:
+            if (LATE_RETRY.search(r["reject_reason"]) and (r["checked_at"] or "") <= late_cut
+                    and not db.kv_get(f"check_retry_late:{r['id']}")):
+                db.kv_set(f"check_retry_late:{r['id']}", late_cut)
+                db.execute("UPDATE firms SET status='found', updated_at=datetime('now') WHERE id=? AND "
+                           "status='rejected'", (r["id"],))
+                out["late"] = out.get("late", 0) + 1          # also counted in 'requeued'
+                out["requeued"] += 1
+                continue
             out["gave_up"] += 1
             continue
         db.kv_set(key, str(tries + 1))
@@ -196,7 +215,10 @@ def _check(ctx, firm, ev: dict) -> dict:
     if segment is None:              # the site says nothing: an official record may (agent 6, idea #5: block
         from .records import enabled as _rec_on, record_segment     # companies care of it, SIC 68320, TPI ...)
         rec = record_segment(ctx, firm) if _rec_on(ctx) else None   # (free: before the paid AI - IMP3b, 16 Dec)
-        if rec:
+        from .records import sic_only
+        if rec and sic_only(rec):            # BLOCKB R8: the SIC code alone is no target type - the AI decides
+            ev["sic_record"] = rec[2]
+        elif rec:
             segment, firm_type, ev["segment_record"] = rec
             ev["segment_from"] = "record"
     from . import landlords                 # ENH1 (Ray 16 Dec 03:00 'its about lead'): a company that owns homes and

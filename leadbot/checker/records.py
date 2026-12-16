@@ -20,6 +20,8 @@ or by hand:  python -m leadbot.checker.records [--apply] [--limit N]   (no --app
 """
 from __future__ import annotations
 
+import json
+
 import argparse
 import re
 import sys
@@ -81,9 +83,63 @@ def record_segment(ctx, firm) -> tuple[str, str, str] | None:
             q = "SELECT sic, name FROM ch_bulk WHERE name_norm=?" + (" AND area=?" if area else "")
             row = db.one(q + " LIMIT 1", (" ".join(name_tokens(name)), *( [area.group(1)] if area else [])))
         if row is not None and row["sic"] in MGMT_SIC:
-            return ("core", "property / block management (SIC 68320)",
+            return ("core", SIC_LABEL,
                     f"Companies House: {row['name']} is registered as SIC {row['sic']} (property management)")
     return None
+
+
+# BLOCKB R8 (research R2 round 3, live 16 Dec): ~90 firms were verified ONLY on this label - their own site showed no
+# target type - among them Thames Water Property Services, BooBoo Plant Hire, serviced-office and parking firms,
+# ~55 of them in the next week's email lane. The SIC code alone no longer makes a firm a target: the checker goes on
+# to the landlord rule and the AI segment instead; the send gate refuses a firm verified that way; and those firms are
+# checked once more (requeue_sic_only). The other records (TPI / FIA / TPO membership, block companies care of it)
+# still decide.
+SIC_LABEL = "property / block management (SIC 68320)"
+SIC_ONLY_KV = "sic_only:"
+
+
+def sic_only(rec) -> bool:
+    """A record_segment() answer that is only the SIC code."""
+    return bool(rec) and rec[1] == SIC_LABEL
+
+
+def verified_on_sic_only(db, firm_id: int) -> str | None:
+    """The firm's latest 'verified' event says its segment came from the SIC record alone -> that record, else None."""
+    r = db.one("SELECT data FROM events WHERE type='verified' AND firm_id=? ORDER BY id DESC LIMIT 1", (firm_id,))
+    try:
+        d = json.loads(r["data"] or "{}") if r else {}
+    except ValueError:
+        return None
+    rec = str(d.get("segment_record") or "")
+    if d.get("segment_from") == "record" and rec.startswith("Companies House:") and "SIC" in rec:
+        return rec
+    return None
+
+
+def requeue_sic_only(ctx, limit: int = 100) -> int:
+    """Verified firms nobody has engaged with, verified on the SIC record alone: back to the checker once ('found',
+    kv sic_only:<id>, event sic_only_recheck with what it was). The checker judges them by their own site and the AI
+    segment; nothing is deleted."""
+    from .activity import _NOT_ENGAGED
+    db = ctx.db
+    n = 0
+    for f in db.all(f"SELECT f.id, f.segment, f.firm_type, f.channel, f.score FROM firms f WHERE f.status='verified' "
+                    f"AND f.firm_type=? AND {_NOT_ENGAGED} AND NOT EXISTS (SELECT 1 FROM kv k WHERE "
+                    f"k.key='{SIC_ONLY_KV}'||f.id) ORDER BY f.id", (SIC_LABEL,)):
+        if n >= limit:
+            break
+        rec = verified_on_sic_only(db, f["id"])
+        db.kv_set(f"{SIC_ONLY_KV}{f['id']}", "checked" if rec else "not sic-only")
+        if not rec:
+            continue
+        cur = db.execute("UPDATE firms SET status='found', updated_at=datetime('now') WHERE id=? AND status='verified'",
+                         (f["id"],))
+        if cur.rowcount:
+            db.log_event("sic_only_recheck", f["id"], "checker",
+                         {"was": {"segment": f["segment"], "firm_type": f["firm_type"], "channel": f["channel"],
+                                  "score": f["score"]}, "record": rec[:160]})
+            n += 1
+    return n
 
 
 def candidates(ctx, limit: int | None = None) -> list[dict]:
@@ -96,7 +152,7 @@ def candidates(ctx, limit: int | None = None) -> list[dict]:
         if f"segrec:{r['id']}" in done:
             continue
         rec = record_segment(ctx, r)
-        if rec:
+        if rec and not sic_only(rec):                    # BLOCKB R8: the SIC code alone is not a target
             out.append({"id": r["id"], "name": r["name"], "domain": r["domain"], "segment": rec[0],
                         "firm_type": rec[1], "why": rec[2]})
             if limit is not None and len(out) >= limit:

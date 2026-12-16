@@ -186,6 +186,8 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
     enabled: true                  # NO form (or the site was too slow) get ONE more look with the improved finder
     per_day: 40                    # (leadbot/forms/refind.py; robots.txt, honest user agent). CAPTCHA, refused
     per_run: 8                     # (firewall / bot check), broken and wrong-purpose forms never. Job every 30 min.
+    email_per_day: 80              # BLOCKB task 12: + email-lane firms whose check found no form (never Ray's big
+    email_per_run: 6               # managers / Fixflo users); the same one look each, a usable form -> 'form'.
 
 budget:
   default_monthly_usd: 0           # Ray (15 Dec): free only. Free allowances (Brave's $5 credit) still work.

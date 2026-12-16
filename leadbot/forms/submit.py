@@ -2428,7 +2428,8 @@ def _tick_ok(ctx) -> int:
 
 def rotation_due(ctx, limit: int) -> list:
     """Firms we've sent a form to before whose last touch is forms.rotation_days ago or more (Ray's 2-week rotation).
-    Crossed off = status approved / dnc / replied / rejected, or any suppression (checked again by send_gate).
+    Crossed off = status approved / dnc / replied / rejected, any reply on record (contact_history replied, a real
+    reply row), or any suppression (checked again by send_gate).
     A firm tried in this rotation window is not picked again, except once on a later day after a transient failure."""
     from leadbot.checker.gate import touches
     rot = int(ctx.limits.get("forms", "rotation_days", default=14))
@@ -2444,6 +2445,11 @@ def rotation_due(ctx, limit: int) -> list:
         " FROM firms f WHERE f.status IN ('verified','contacted') AND f.form_url IS NOT NULL AND f.is_corporate=1 "
         "   AND (? OR NOT COALESCE(json_extract(f.form_notes, '$.tickbox'), 0)) "
         "   AND NOT EXISTS (SELECT 1 FROM kv d WHERE d.key='rot_defer:'||f.id AND d.value > ?) "   # spread (hygiene)
+        # BLOCKB P2: a firm with any reply on record (Ray's conversations included) never gets a rotation form - left
+        # out here, so the limit*3 window is never spent on firms touches() would skip anyway
+        "   AND NOT EXISTS (SELECT 1 FROM contact_history hr WHERE hr.domain=f.domain AND hr.replied=1) "
+        "   AND NOT EXISTS (SELECT 1 FROM replies rr WHERE (rr.firm_id=f.id OR rr.from_domain=f.domain) "
+        "       AND rr.category NOT IN ('bounce','ooo','autoack','newsletter')) "
         "   AND NOT EXISTS (SELECT 1 FROM kv t WHERE t.key=?||f.id AND t.value > ? AND NOT (t.value < ? AND "
         "       EXISTS (SELECT 1 FROM kv r WHERE r.key='form_retry:'||f.id AND r.value='1')))) "
         "WHERE last_touch != '' AND last_touch <= ? ORDER BY last_touch, id LIMIT ?",

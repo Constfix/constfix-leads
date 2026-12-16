@@ -37,10 +37,37 @@ def name_variants(name: str) -> list[str]:
     return out
 
 
+# BLOCKB R1 (live 16 Dec: 'LMV Properties' slipped past the never-cold name 'Lmv Property'): the common business words
+# in one form, singular. Proper names are never folded ('Crabtrees Garden Centre' is not the client 'Crabtree').
+FOLD = {"properties": "property", "estates": "estate", "lettings": "letting", "lets": "let", "homes": "home",
+        "managements": "management", "agents": "agent", "blocks": "block", "services": "service",
+        "partners": "partner", "associates": "associate", "investments": "investment", "holdings": "holding",
+        "developments": "development", "solutions": "solution", "rentals": "rental", "apartments": "apartment",
+        "residences": "residence", "surveyors": "surveyor", "consultants": "consultant", "groups": "group",
+        "sales": "sale", "assets": "asset", "houses": "house", "flats": "flat", "landlords": "landlord",
+        "residentials": "residential", "maintenances": "maintenance", "repairs": "repair"}
+
+
+def fold_word(w: str) -> str:
+    return FOLD.get(w, w)
+
+
+def fold_name(n: str) -> str:
+    """A normalised name (norm_name: lower case, '&' -> 'and', legal words such as Ltd / Limited / LLP gone) with its
+    business words folded (FOLD); 'and' is dropped so 'Smith & Sons' and 'Smith Sons' are one name."""
+    return " ".join(fold_word(t) for t in (n or "").split() if t != "and")
+
+
 def matches_name(firm_name: str, listed: str) -> bool:
-    """Whole-word, normalised: 'Foxtons Lettings Ltd' matches 'Foxtons'; 'Mayfordsville' does not."""
-    hay = f" {norm_name(firm_name)} "
-    return any(f" {v} " in hay for v in name_variants(listed))
+    """Whole-word, normalised: 'Foxtons Lettings Ltd' matches 'Foxtons'; 'Mayfordsville' does not. BLOCKB R1: also
+    with singular / plural folded and '&' / 'and' optional ('LMV Properties' matches 'Lmv Property')."""
+    n = norm_name(firm_name)
+    hay = f" {n} "
+    vs = name_variants(listed)
+    if any(f" {v} " in hay for v in vs):
+        return True
+    fhay = f" {fold_name(n)} "
+    return any(fv and f" {fv} " in fhay for fv in (fold_name(v) for v in vs))
 
 
 def suppressed_name(db, *names: str | None) -> str | None:
@@ -51,6 +78,25 @@ def suppressed_name(db, *names: str | None) -> str | None:
         for r in rows:
             if matches_name(n, r["value"]):
                 return r["value"]
+    for n in names:
+        hit = name_spells_excluded_domain(db, n)
+        if hit:
+            return hit
+    return None
+
+
+def name_spells_excluded_domain(db, name: str | None) -> str | None:
+    """BLOCKB 16 Dec (research R2 round 2, safety flag): 'Premier Block Management Ltd' at pbm-property.com was 4th in
+    the 17 Dec email order - the exclude list holds its old domain premierblockmanagement.co.uk, not its name. A firm
+    whose name, run together without its legal words, IS an excluded domain's name (with or without hyphens) is that
+    excluded firm under another domain. -> the excluded domain, or None. Names under 5 letters never match."""
+    label = re.sub(r"[^a-z0-9]", "", norm_name(name))
+    if len(label) < 5:
+        return None
+    for r in db.all("SELECT value FROM suppression WHERE kind='domain' AND replace(value, '-', '') LIKE ?",
+                    (label + ".%",)):
+        if r["value"].split(".", 1)[0].replace("-", "") == label:
+            return r["value"]
     return None
 
 
@@ -128,11 +174,67 @@ _PUBLIC_SUFFIX2 = {"co.uk", "org.uk", "ac.uk", "gov.uk", "ltd.uk", "plc.uk", "ne
                    "police.uk", "com.au", "co.nz", "co.za", "com.cy", "co.il", "com.tr"}
 
 
+def _label(domain: str | None) -> str:
+    """The registrable name's own label, hyphens removed: 'www.austin-rees.co.uk' -> 'austinrees'."""
+    from ..finder.store import main_label
+    d = norm_domain(domain) or ""
+    return main_label(d).replace("-", "") if "." in d else ""
+
+
+def excluded_label_elsewhere(db, domain: str | None) -> str | None:
+    """BLOCKB R3 (live 16 Dec: #1374 austinrees.com and #315 madisonbrook.com, the excluded austinrees.co.uk /
+    madisonbrook.co.uk now dead): an excluded domain's name on ANY ending (.com, .co.uk, .london, .uk ...), hyphen /
+    www twins included. Labels under 5 letters only match exactly (lsh, kfh, fry, g2 ...). -> the excluded domain."""
+    lab = _label(domain)
+    if len(lab) < 5:
+        return None
+    for r in db.all("SELECT value FROM suppression WHERE kind='domain' AND replace(value, '-', '') LIKE ?",
+                    (lab + ".%",)):
+        if _label(r["value"]) == lab:
+            return r["value"]
+    return None
+
+
+def domain_spells_excluded_name(db, domain: str | None) -> str | None:
+    """BLOCKB R2 (live 16 Dec: #58 lmvproperty.co.uk, never-cold name 'Lmv Property'): a website whose name, hyphens
+    removed, IS an excluded / client name run together (singular or plural). Labels under 5 letters never match.
+    -> the excluded name."""
+    lab = _label(domain)
+    if len(lab) < 5:
+        return None
+    for r in db.all("SELECT value FROM suppression WHERE kind='name'"):
+        for v in name_variants(r["value"]):
+            words = v.split()
+            plain = "".join(words)
+            no_and = "".join(w for w in words if w != "and")
+            folded = fold_name(v).replace(" ", "")
+            if lab in (plain, no_and, folded) or lab in _plural_spellings(words):
+                return r["value"]
+    return None
+
+
+def _plural_spellings(words: list[str]) -> set[str]:
+    """'lmv property' -> {'lmvproperties'}: the name run together with its last business word in the plural."""
+    plural = {v: k for k, v in FOLD.items()}
+    ws = [w for w in words if w != "and"]
+    if ws and fold_word(ws[-1]) in plural:
+        return {"".join(ws[:-1]) + plural[fold_word(ws[-1])]}
+    return set()
+
+
 def suppressed_domain(db, *domains: str | None) -> str | None:
     for d in domains:
         for x in domain_chain(d):
             if db.is_suppressed("domain", x):
                 return x
+    for d in domains:
+        hit = excluded_label_elsewhere(db, d) if d else None
+        if hit:
+            return hit
+    for d in domains:
+        hit = domain_spells_excluded_name(db, d) if d else None
+        if hit:
+            return f"{_label(d)} = excluded name '{hit}'"
     # BUG2 (16 Dec pre-flight, coordinator): a twin of an excluded domain is excluded too - with or without hyphens
     # (quick-lettings.co.uk / quicklettings.co.uk); 'www.' is already stripped by norm_domain
     for d in domains:

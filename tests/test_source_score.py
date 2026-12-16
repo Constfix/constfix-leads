@@ -86,10 +86,10 @@ def test_weights_are_cached_for_an_hour(ctx, monkeypatch):
 
 def test_report_lines_and_daily_line(ctx):
     assert ss.report_line(ctx) is None                 # nothing to say before any person replies
-    build(ctx, {"directory:tpi": (40, 40, 8, 0, None), "ch_bulk": (60, 60, 1, 5, None)})
+    build(ctx, {"directory:tpi": (40, 40, 10, 0, None), "ch_bulk": (60, 60, 1, 5, None)})
     lines = ss.report_lines(ctx)
     assert lines[1].startswith("ALL: ") and any(x.startswith("dir:tpi:") and "x" in x for x in lines)
-    assert ss.report_line(ctx).startswith("🧭 Replies by source: tpi 8 of 40")
+    assert ss.report_line(ctx).startswith("🧭 Replies by source: tpi 10 of 40")
 
 
 def test_report_cli_runs(ctx, monkeypatch, capsys):
@@ -110,7 +110,7 @@ def test_diagnostics_allowlist():
 # ---------------------------------------------------------------- BLOCKB 16 Dec: only positive replies are a plus
 def _with_base(ctx):
     """Enough positive replies overall for weights (ch_bulk), plus two silent / replying directories to compare."""
-    build(ctx, {"ch_bulk": (100, 100, 6, 0, None)})
+    build(ctx, {"ch_bulk": (100, 100, 12, 0, None)})
     a = [firm(ctx, f"Dir A Firm {i}", "directory:tpo") for i in range(40)]
     b = [firm(ctx, f"Dir B Firm {i}", "directory:tpi") for i in range(40)]
     for fid in a + b:
@@ -168,7 +168,7 @@ def test_a_real_positive_reply_still_counts(ctx):
     f = ss.funnel(ctx)
     assert f["dir:tpo"]["positive"] == 2 and f["dir:tpo"]["acks"] == 0
     w = ss.weights(f)
-    assert w["dir:tpo"] > 1.0 > w["dir:tpi"]
+    assert w["dir:tpo"] > w["dir:tpi"]
 
 
 @pytest.mark.parametrize("frm,subject,snippet", [

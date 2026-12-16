@@ -574,6 +574,7 @@ class ClientGuard:
                     continue
                 phrases.add(v)
                 phrases.add(" ".join(t for t in v.split() if t != "and"))           # '&'/'and' optional
+                phrases.add(rules.fold_name(v))                                     # BLOCKB R1: plural / singular
                 dist = [t for t in v.split() if t not in rules.GENERIC_WORDS and t != "and"]
                 words = tuple(dict.fromkeys(t for t in dist if len(t) >= 3))    # 'J J Homes' has no such words
                 if len(words) >= 2:
@@ -594,8 +595,8 @@ class ClientGuard:
         n = rules.norm_name(name)
         if not n:
             return None
-        hay = f" {n} "
-        toks = set(n.split())
+        hay = f" {n} | {rules.fold_name(n)} "               # BLOCKB R1: the folded name too ('LMV Properties')
+        toks = set(n.split()) | set(rules.fold_name(n).split())
         cands = set().union(*(self.index.get(t, set()) for t in toks)) if toks else set()
         for i in sorted(cands):
             e = self.entries[i]
@@ -606,7 +607,7 @@ class ClientGuard:
             for ini in e["initials"]:
                 # initials alone are weak evidence: they count only with a property word in the name
                 # ('R&R Block Management' yes; 'R&R Ltd', 'ABC Gone' no). Known domains are on the exclude list.
-                if f" {ini} " in hay and toks & PROPERTY_WORDS:
+                if f" {ini} " in f" {n} " and toks & PROPERTY_WORDS:   # the name as written (not the folded one)
                     return e["label"], f"initials '{ini.upper()}'"
         return None
 

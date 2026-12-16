@@ -98,10 +98,48 @@ def sync_exclusions(db: DB, seed_dir: Path | None) -> list[str]:
     return added
 
 
+RESPONDERS_FILE = "edge_batch_responders.json"
+
+
+def edge_human_responders(seed_dir: Path | None) -> list[str]:
+    """Ray's 8-10 Dec Edge form batch: domains whose mail came back (any_response) and was NOT an automatic
+    acknowledgement (ack_subject) - a person wrote back (research R2 round 2: Penge Churches HA and others)."""
+    try:
+        d = json.loads((Path(seed_dir) / RESPONDERS_FILE).read_text())
+    except (OSError, ValueError, TypeError):
+        return []
+    acks = {str(x).strip().lower() for x in d.get("ack_subject") or []}
+    return sorted({str(x).strip().lower() for x in d.get("any_response") or []} - acks - {""})
+
+
+def sync_replied(db: DB, seed_dir: Path | None) -> list[str]:
+    """BLOCKB P2 16 Dec: those firms are Ray's conversations, but contact_history held them as 'forms_used:sent,
+    replied=0', so the 2-week form rotation would send them a cold form on 22-24 Dec. Every start: one contact_history
+    row 'forms_used:replied' (replied=1, the same form date: no new touch) per such domain that has no replied row
+    yet - insert only - and its firm, if verified / contacted, is marked 'replied'. -> the domains marked now."""
+    added: list[str] = []
+    for dom in edge_human_responders(seed_dir):
+        d = norm_domain(dom) or dom
+        if db.one("SELECT 1 FROM contact_history WHERE domain=? AND replied=1", (d,)):
+            continue
+        first = db.scalar("SELECT MIN(contacted_on) FROM contact_history WHERE domain=? AND source LIKE 'forms_used:%'",
+                          (d,)) or "2026-12-09"
+        db.execute("INSERT INTO contact_history(domain, firm_name, channel, contacted_on, source, replied) "
+                   "VALUES (?,?,?,?,?,1)", (d, None, "form", first, "forms_used:replied"))
+        db.execute("UPDATE firms SET status='replied', updated_at=datetime('now') WHERE domain=? "
+                   "AND status IN ('verified','contacted')", (d,))
+        added.append(d)
+    if added:
+        db.log_event("replied_synced", data={"added": len(added), "domains": added[:40],
+                                             "why": "a person answered Ray's 8-10 Dec form (edge batch)"})
+    return added
+
+
 def import_seed(db: DB, seed_dir: Path) -> dict:
     n = {"domains": 0, "names": 0, "forms_history": 0, "whatsapp_history": 0, "dnc": 0}
     if db.kv_get("seed_imported") == "1":
         sync_exclusions(db, seed_dir)
+        sync_replied(db, seed_dir)
         return n
     for d in json.loads((seed_dir / "exclude_domains.json").read_text()):
         db.suppress("domain", d, "exclude list (clients, groups, competitors, complaints)", "seed")
@@ -145,6 +183,7 @@ def import_seed(db: DB, seed_dir: Path) -> dict:
                            ("".join(ch for ch in row["number"] if ch.isdigit()),))
             n["whatsapp_history"] += 1
     sync_exclusions(db, seed_dir)            # the never-cold domains and competitors (not in the lists above)
+    sync_replied(db, seed_dir)               # people who answered Ray's 8-10 Dec forms
     db.queue_for_ray("prospect", "30 drafted prospects (14 Dec) waiting for your OK",
                      "Tap 'Send prospects' in Telegram to send them, one per firm, after a final dedupe check.")
     db.kv_set("seed_imported", "1")

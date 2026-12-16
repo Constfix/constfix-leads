@@ -212,6 +212,11 @@ def job_bulk_load(ctx):
 def job_recheck(ctx):
     from .checker.check import requeue_retryable
     requeue_retryable(ctx)
+    try:                                    # BLOCKB R8: firms verified on the SIC code alone, checked once more
+        from .checker.records import requeue_sic_only
+        requeue_sic_only(ctx)
+    except Exception as e:                  # noqa: BLE001 - never stops the other re-checks
+        log.warning("sic-only re-check: %s", e)
     from .finder.second_chance import second_chance
     second_chance(ctx)
     from .checker.recheck import hourly     # CAPTCHA form leads off the form queue; bad facts re-picked
