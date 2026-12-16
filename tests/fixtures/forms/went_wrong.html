@@ -1,0 +1,19 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<!-- BUG2, live 15 Dec (boxfreshliving, nesteggrentals, brenroseproperty, seekerestates): their own sending fails and
+     says 'Sorry, something went wrong...' - missed before, reported as 'Send did nothing / form unchanged' -->
+<form id="f" novalidate>
+  <p><label for="n">Your name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">How can we help?</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send enquiry</button>
+  <p id="st" role="status"></p>
+</form>
+<script>
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  fetch('/api/silent', {method: 'POST', body: new URLSearchParams(new FormData(e.target))}).then(() => {
+    document.getElementById('st').textContent = 'Sorry, something went wrong sending your enquiry. Please email us at hello@wrong.test';
+  });
+});
+</script>
+</body></html>

@@ -1,0 +1,27 @@
+<!doctype html><html><head><title>Contact</title>
+<style>.hp{position:absolute;left:-9999px;top:auto;width:200px;height:30px}</style></head><body><h2>Contact us</h2>
+<!-- BUG2, live 15 Dec (norvexproperty, noorfire, toplandlord 'Leave this field empty'; seekerestates FormSubmit
+     '_honey'): after their first error the bot answered every empty box - the spam traps too. Their check says
+     'All fields are required' until Postcode is filled; a filled trap is binned (no thank-you). -->
+<form id="f" novalidate>
+  <p><label for="n">Name</label><input id="n" name="name"></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email"></p>
+  <p><label for="c">Postcode</label><input id="c" name="postcode"></p>
+  <p><label for="t">Leave this field empty</label><input id="t" name="trap_field"></p>
+  <input class="hp" type="text" name="_honey" autocomplete="off">
+  <p><label for="m">Message</label><textarea id="m" name="message"></textarea></p>
+  <button type="submit">Send</button>
+  <p id="st"></p>
+</form>
+<script>
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  const f = e.target, st = document.getElementById('st');
+  if (!f.postcode.value) { st.className = 'error'; st.textContent = 'All fields are required, please complete the form.'; return; }
+  fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams(new FormData(f))}).then(() => {
+    if (f.trap_field.value || f._honey.value) return;          // a bot: binned without a word
+    st.className = ''; st.textContent = 'Thank you, your message has been sent.';
+  });
+});
+</script>
+</body></html>

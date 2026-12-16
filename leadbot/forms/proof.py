@@ -35,7 +35,11 @@ ERROR = re.compile(r"\berror\b|\binvalid\b|is\s+required|required\s+field|please
                    # INV1 (live 15 Dec, aeonproperty): 'Online enquiries are not available yet. No message has been sent.'
                    r"(?:enquiries|submissions|messages|forms?|this\s+form)\s+(?:are|is)\s+(?:currently\s+)?(?:not|no\s+longer)\s+"
                    r"(?:yet\s+)?(?:available|accepted|active|enabled|working)|no\s+message\s+(?:has\s+been|was)\s+sent|"
-                   r"(?:has|have|was|were)\s+not\s+been\s+sent|wasn't\s+sent|not\s+(?:been\s+)?(?:sent|submitted|delivered)\b",
+                   r"(?:has|have|was|were)\s+not\s+been\s+sent|wasn't\s+sent|not\s+(?:been\s+)?(?:sent|submitted|delivered)\b|"
+                   # BUG2 (live 15-16 Dec: boxfreshliving, nesteggrentals, brenroseproperty, seekerestates, norvex):
+                   # their form's own failure words, missed before -> reported as 'Send did nothing / form unchanged'
+                   r"something\s+went\s+wrong|please\s+fix\s+the\s+following|(?:did\s*n[o']t|did\s+not)\s+(?:send|go\s+through)|"
+                   r"(?:could\s*n[o']t|could\s+not|unable\s+to)\s+send\s+(?:your|the|this)\s+(?:message|enquiry|form|request)",
                    re.I)
 
 # cookie / consent banners: their text never counts, and they are hidden for the proof picture
@@ -230,6 +234,28 @@ def classify_response(url: str, method: str, status: int, ctype: str, body: str 
     return out("http", "posted", f"{what} took the form (HTTP {status}{where})")
 
 
+# BUG2 (live 15-16 Dec, 13 of ~45 'Send did nothing' failures: dreamsupportsolutions, crestgrovelennox, lysara,
+# pulat, tuxestates, anpfire, safetyvaultsolutions, nationalbuildingconsultants, mcrosesolutions...): a 'form' whose
+# Send only opens the visitor's own email program (mailto:) or WhatsApp. Nothing goes to their website, so it can
+# never be sent by a browser - it was pressed, waited on for 35-75 s, retyped and reported as 'form unchanged'.
+WHATSAPP_HOST = re.compile(r"(?:^|\.)(?:wa\.me|whatsapp\.com|whatsapp\.net)$", re.I)
+
+
+def composer_of(url: str) -> tuple[str, str] | None:
+    """A navigation that only opens an app on the visitor's device -> ('email', their address) | ('whatsapp', '')."""
+    try:
+        u = urlparse(url or "")
+    except Exception:
+        return None
+    scheme = (u.scheme or "").lower()
+    if scheme == "mailto":
+        addr = unquote_plus(u.path or "").split(",")[0].strip().lower()
+        return "email", addr if re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", addr) else ""
+    if scheme == "whatsapp" or (scheme in ("http", "https") and WHATSAPP_HOST.search(u.hostname or "")):
+        return "whatsapp", ""
+    return None
+
+
 class NetLog:
     """Responses the browser saw after the click, in every frame. Armed just before the click."""
 
@@ -244,6 +270,8 @@ class NetLog:
         self.email = ""
         self._answered: set[int] = set()
         self._handlers: list = []
+        self._ctx_handlers: list = []
+        self.composer: tuple[str, str] | None = None    # BUG2: Send only opened an email app / WhatsApp (composer_of)
 
     def _relevant(self, url: str) -> bool:
         u = urlparse(url)
@@ -313,6 +341,21 @@ class NetLog:
         def on_finished(req):
             self._done.add(id(req))
 
+        def on_nav(req):                  # every page of the context: window.open('mailto:' / wa.me) is a new tab
+            if self.composer is None:
+                try:
+                    c = composer_of(req.url)
+                    if c and req.is_navigation_request():
+                        self.composer = c
+                except Exception:
+                    pass
+
+        try:
+            self.page.context.on("request", on_nav)
+            self._ctx_handlers.append(("request", on_nav))
+        except Exception:
+            pass
+
         def on_failed(req):
             self._answered.add(id(req))
             try:
@@ -337,6 +380,12 @@ class NetLog:
             except Exception:
                 pass
         self._handlers = []
+        for ev, fn in self._ctx_handlers:
+            try:
+                self.page.context.remove_listener(ev, fn)
+            except Exception:
+                pass
+        self._ctx_handlers = []
 
     def _read(self, it: dict) -> None:
         resp, req = it["resp"], it["req"]
