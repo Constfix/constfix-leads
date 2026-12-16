@@ -1,0 +1,23 @@
+== diag 20261216-spd1-c at 2026-12-16T10:20:46Z (server time UTC) ==
+
+$ sql: SELECT date(sent_at) d, SUM(status IN ('sent','failed','sending')) attempts, SUM(status='sending' OR (status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed'))) accepted FROM messages WHERE channel='form' AND COALESCE(variant,'') NOT IN ('assist','by_hand') AND sent_at >= date('now','-4 days') GROUP BY d ORDER BY d
+d	attempts	accepted
+2026-12-15	256	225
+2026-12-16	126	110
+(2 row(s))
+
+$ sql: SELECT json_extract(data,'$.note') note, COUNT(*) n FROM events WHERE type='forms_run' AND ts > datetime('now','-3 days') GROUP BY note ORDER BY n DESC LIMIT 10
+note	n
+None	232
+paused	12
+(2 row(s))
+
+$ sql: SELECT COUNT(*) failed_forms, SUM(sent_at IS NULL) no_sent_at FROM messages WHERE channel='form' AND status='failed' AND created_at >= date('now','-2 days')
+failed_forms	no_sent_at
+239	239
+(1 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('supply_last','forms_cap_halved_on','forms_paused','paused')
+key	value
+supply_last	{"m": {"at": "2026-12-16T10:09:02+00:00", "cap": 1000, "done": 110, "tried": 282, "new": 0, "rotation": 0, "pace": 91.1, "actual": 3.3, "inflow": 7.0, "checked_per_h": 44.3, "in_check": 0, "backlog_limit": 6480, "finder_3h": {"ch_bulk": 44, "companies_house": 26, "rsh": 6, "network": 4}, "hours_left
+(1 row(s))
