@@ -1,0 +1,117 @@
+== diag 20261216-bl-a at 2026-12-16T02:23:46Z (server time UTC) ==
+
+$ sql: SELECT substr(reject_reason,1,70) r, COUNT(*) n FROM firms WHERE reject_reason LIKE 'site unreachable or blocks bots%' AND updated_at >= datetime('now','-2 days') GROUP BY r ORDER BY n DESC LIMIT 25
+r	n
+site unreachable or blocks bots (blocked)	237
+site unreachable or blocks bots (ConnectError)	68
+site unreachable or blocks bots (ConnectTimeout)	45
+site unreachable or blocks bots (robots.txt disallows)	6
+site unreachable or blocks bots (HTTP 500)	4
+site unreachable or blocks bots (HTTP 404)	4
+site unreachable or blocks bots (HTTP 503)	2
+site unreachable or blocks bots (RemoteProtocolError)	1
+site unreachable or blocks bots (HTTP 522)	1
+site unreachable or blocks bots (HTTP 502)	1
+(10 row(s))
+
+$ sql: SELECT source, COUNT(*) n FROM firms WHERE reject_reason = 'site unreachable or blocks bots (blocked)' AND updated_at >= datetime('now','-2 days') GROUP BY source ORDER BY n DESC
+source	n
+forms_used	125
+brave	50
+directory:tpo	21
+directory:lca	14
+osm	8
+companies_house	6
+directory:tpi	6
+directory:rics	4
+directory:fia	2
+member_list:arco	1
+(10 row(s))
+
+$ sql: SELECT COUNT(*) n FROM firms WHERE reject_reason = 'site unreachable or blocks bots (blocked)'
+n
+237
+(1 row(s))
+
+$ sql: SELECT id, name, domain, website, source, updated_at FROM firms WHERE reject_reason LIKE 'site unreachable or blocks bots%' AND (name LIKE 'GATEWAY%' OR name LIKE 'WHITE & SONS%' OR name LIKE 'WHITE AND SONS%' OR name LIKE 'AVERYS%' OR name LIKE 'CADMUS%' OR name LIKE 'EKOR%' OR name LIKE 'ASH PONSONBY%' OR name LIKE 'LEETE%') LIMIT 20
+id	name	domain	website	source	updated_at
+168	Cadmus Property	cadmusproperty.co.uk	https://cadmusproperty.co.uk/	forms_used	2026-12-15 12:53:29
+477	Ash Ponsonby	ashponsonby.com	https://ashponsonby.com/	forms_used	2026-12-15 13:41:43
+698	Averys Property Management	averysmanagement.co.uk	https://averysmanagement.co.uk/	forms_used	2026-12-16 01:21:13
+753	EKOR Group	ekorgroup.co.uk	https://ekorgroup.co.uk/	forms_used	2026-12-15 13:58:01
+1151	Leete Estate Management	leeteestatemanagement.co.uk	https://leeteestatemanagement.co.uk/	forms_used	2026-12-15 14:28:11
+1816	White & Sons	whiteandsons.co.uk	https://www.whiteandsons.co.uk/	osm	2026-12-15 15:56:00
+(6 row(s))
+
+$ sql: SELECT id, domain, website, source FROM firms WHERE reject_reason = 'site unreachable or blocks bots (blocked)' AND updated_at >= datetime('now','-2 days') ORDER BY id DESC LIMIT 60
+id	domain	website	source
+3496	moundsmere.co.uk	http://www.moundsmere.co.uk/	directory:tpo
+3495	knights-group.net	http://www.knights-group.net/	directory:tpo
+3487	thameslettings.co.uk	http://www.thameslettings.co.uk/	directory:tpo
+3484	tateresidential.co.uk	http://www.tateresidential.co.uk/	directory:tpo
+3478	indigo-res.co.uk	http://www.indigo-res.co.uk/	directory:tpo
+3470	sansomeandgeorge.co.uk	http://www.sansomeandgeorge.co.uk/	directory:tpo
+3463	williamsharlow.co.uk	http://www.williamsharlow.co.uk/	directory:tpo
+3450	x1salesandlettings.com	http://www.x1salesandlettings.com/	directory:tpo
+3446	i-homes.net	http://www.i-homes.net/	directory:tpo
+3445	simplyhired.co.uk	https://simplyhired.co.uk/	brave
+3437	morganfire.co.uk	https://www.morganfire.co.uk/	brave
+3421	safelincs.co.uk	https://www.safelincs.co.uk/	brave
+3410	astonchase.com	https://astonchase.com/	brave
+3394	mckinleyresidential.co.uk	http://www.mckinleyresidential.co.uk/	directory:tpo
+3392	pilgrimslettings.co.uk	http://www.pilgrimslettings.co.uk/	directory:tpo
+3388	propertymatters.co.uk	http://www.propertymatters.co.uk/	directory:tpo
+3376	anatomylondon.co.uk	https://anatomylondon.co.uk/	directory:rics
+3374	saunderslettings.co.uk	http://www.saunderslettings.co.uk/	directory:tpo
+3367	rentround.com	https://rentround.com/	brave
+3349	jeremyleaf.co.uk	https://www.jeremyleaf.co.uk/	brave
+3347	your-claim.com	https://your-claim.com/	brave
+3346	henryseymour.co.uk	https://www.henryseymour.co.uk/	brave
+3340	growthdevlabs.com	https://www.growthdevlabs.com/	brave
+3337	duttongregory.co.uk	https://www.duttongregory.co.uk/	brave
+3335	andrewspropertygroup.co.uk	https://www.andrewspropertygroup.co.uk/	brave
+3328	tsasbestos.com	https://tsasbestos.com/	brave
+3326	asbestosgone.co.uk	https://asbestosgone.co.uk/	brave
+3321	claimrite.co.uk	https://claimrite.co.uk/	brave
+3316	propertyinc.co.uk	https://www.propertyinc.co.uk/	brave
+3312	elementproperties.co.uk	https://elementproperties.co.uk/	brave
+3308	lloydslettings.uk	https://lloydslettings.uk/	brave
+3302	theleaseextensioncompany.com	https://theleaseextensioncompany.com/	brave
+3287	lewiswhite.net	https://www.lewiswhite.net/	brave
+3286	maxwellvalentine.com	https://www.maxwellvalentine.com/	brave
+3275	hsqeconsultancy.co.uk	https://hsqeconsultancy.co.uk/	brave
+3269	legionellarisks.co.uk	https://legionellarisks.co.uk/	brave
+3268	easyrtm.substack.com	https://easyrtm.substack.com/	brave
+3267	metro-village.com	https://www.metro-village.com/	brave
+3265	fiskslondon.co.uk	https://fiskslondon.co.uk/	brave
+3256	pcpsdampsurveys.co.uk	https://pcpsdampsurveys.co.uk/	brave
+3253	theleakhunter.com	https://www.theleakhunter.com/	brave
+3252	theleakdetectioncompany.co.uk	https://www.theleakdetectioncompany.co.uk/	brave
+3244	websterssurveyors.co.uk	https://websterssurveyors.co.uk/	brave
+3226	aubreyandfinn.co.uk	https://www.aubreyandfinn.co.uk/	brave
+3222	belvoir.co.uk	https://www.belvoir.co.uk/	brave
+3220	guildfordestateagents.com	https://www.guildfordestateagents.com/	brave
+3217	cavenders.co.uk	https://www.cavenders.co.uk/	brave
+3212	parkgate.co.uk	https://www.parkgate.co.uk/	brave
+3206	watsonpm.co.uk	https://watsonpm.co.uk/	brave
+3205	bishopandsewell.co.uk	https://www.bishopandsewell.co.uk/	brave
+3197	hoopersestateagents.co.uk	https://www.hoopersestateagents.co.uk/	brave
+3195	aspect-property.com	https://www.aspect-property.com/	brave
+3180	shapsfiresafety.co.uk	https://shapsfiresafety.co.uk/	brave
+3171	bkpropertymanagementservices.com	https://www.bkpropertymanagementservices.com/	brave
+3151	forums.moneysavingexpert.com	https://forums.moneysavingexpert.com/	brave
+3146	bellharbour.co.uk	https://www.bellharbour.co.uk/	brave
+3145	regent-property.com	https://regent-property.com/	brave
+3139	sheenlane.co.uk	http://www.sheenlane.co.uk/	directory:tpo
+3138	whitemews.com	http://www.whitemews.com/	directory:tpo
+3136	crosscountrytrains.co.uk	https://www.crosscountrytrains.co.uk/	companies_house
+(60 row(s))
+
+$ sql: SELECT f.domain, m.status, substr(m.blocked_reason,1,80) r, m.created_at FROM messages m JOIN firms f ON f.id=m.firm_id WHERE f.reject_reason = 'site unreachable or blocks bots (blocked)' AND m.channel='form' ORDER BY m.id DESC LIMIT 20
+domain	status	r	created_at
+(0 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.reason'),1,60) r, COUNT(*) n FROM events WHERE type='form_skipped' AND json_extract(data,'$.reason') LIKE 'blocked (HTTP%' AND ts >= datetime('now','-3 days') GROUP BY r ORDER BY n DESC
+r	n
+blocked (HTTP 403)	1
+(1 row(s))
