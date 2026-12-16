@@ -116,6 +116,11 @@ def _held_back(ctx, f) -> str | None:
             return "suppressed"
     except Exception:                       # noqa: BLE001
         pass
+    try:                                    # the checker chose email over an estate-agency platform's widget
+        if json.loads(f["form_notes"] or "{}").get("platform_widget"):
+            return "estate-agency platform form (checker: email is better)"
+    except (ValueError, TypeError, AttributeError):
+        pass
     try:
         from ..checker import big_managers as BM
         if BM.is_big(ctx, f):

@@ -132,10 +132,12 @@ def test_who_is_looked_at(rctx):
     db.execute("UPDATE firms SET big_blocks=40 WHERE id=?", (big,))
     supp = _email_firm(rctx, "supp", "https://supp.test/")
     db.suppress("domain", "supp.test", "test", "test")
+    plat = _email_firm(rctx, "plat", "https://plat.test/", form_url="https://plat.test/valuation",
+                       notes={"has_form": True, "platform_widget": True, "form_kind": "valuation"})
     got = [f["id"] for f in R.candidates(rctx)]
     # no form found first (best score first), then the wrong-purpose form; CAPTCHA forms never
     assert got == [noform2, worked, noform, careers]
-    for out in (captcha, after, formlane, contacted, msg, hist, big, supp):
+    for out in (captcha, after, formlane, contacted, msg, hist, big, supp, plat):
         assert out not in got
     db.kv_set(R.KEY + str(noform2), "none 2026-12-16")
     assert [f["id"] for f in R.candidates(rctx, 2)] == [worked, noform]
