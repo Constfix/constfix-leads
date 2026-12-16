@@ -1,0 +1,45 @@
+== diag r2-round6-g2 at 2026-12-16T16:45:36Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, substr(f.firm_type,1,45) ft, (SELECT group_concat(h.source||':'||h.contacted_on||':'||h.replied,' , ') FROM contact_history h WHERE h.domain=f.domain) hist, (SELECT group_concat(m.channel||':'||m.kind||':'||m.status||':'||substr(m.created_at,1,10),' , ') FROM messages m WHERE m.firm_id=f.id) msgs FROM firms f WHERE f.id IN (4030,371,4165,875,3934,3979,710,193,2061,1905,335,4182,1758,3963,500,4032,3481,3588,3610,2676,4157,2319,1164,1448,1304,367,4146,1429,3305,4134) ORDER BY f.id
+id	name	ft	hist	msgs
+193	Common Ground Estates	block manager	forms_used:sent:2026-12-08:0	None
+335	Mylako	block manager	forms_used:sent:2026-12-08:0	None
+367	Qbit Property Management	property management firm	forms_used:sent:2026-12-09:0	None
+371	RDSE Property Management	block manager	forms_used:sent:2026-12-08:0	None
+500	Brookings	letting agent that manages property	forms_used:probably_sent:2026-12-09:0	None
+710	Boydens	block manager	forms_used:filled_for_ray:2026-12-09:0	None
+875	Property Partners Management	block manager	forms_used:filled_for_ray:2026-12-09:0	None
+1164	POD Management	property management firm	forms_used:worked_not_sent:2026-12-08:0	None
+1304	PINEFLAT LTD	property management firm	None	None
+1429	BROMPTON BLOCK MANAGEMENT	block manager	None	None
+1448	Horizon Management	block manager	None	None
+1758	ST PAUL'S COURT LIMITED	resident-owned estate management company (RMC	None	None
+1905	EVC PROPERTY MANAGEMENT LTD	property management firm	None	None
+2061	Fortis Lettings	block manager	None	None
+2319	BUILDING MANAGEMENT LONDON LTD	block manager	None	None
+2676	PROPVESTMENT LTD	property / block management (SIC 68320)	None	None
+3305	Arcadia Law	managing agent	None	None
+3481	Collins Residential	letting agent that manages property	None	None
+3588	SMITH & ERICSSON LIMITED	property management firm	None	None
+3610	LC PRIME LONDON LTD	property sales agent with property management	None	None
+3934	Hillgate Management Ltd	block manager	None	None
+3963	Jen Homes Ltd	letting agent that manages property	None	None
+3979	PS Management London Ltd	block manager	None	None
+4030	UDL Estate Management	block manager	None	None
+4032	Circle Residential	letting agent that manages property	None	form:first:failed:2026-12-16
+4134	Filey Properties GR Ltd	letting agent that manages property	None	None
+4146	Gilbert and Rose Lettings Limited	letting agent that manages property	None	None
+4157	Sloane Asset Management	property management firm	None	None
+4165	Michael Anthony Lettings	block manager	None	None
+4182	Myspace Properties Ltd	letting agent that manages property	None	None
+(30 row(s))
+
+$ sql: SELECT c.firm_id, c.email, c.first_name, c.is_generic FROM contacts c WHERE c.firm_id IN (4032,1758,335,4182,2676) AND c.dead=0 ORDER BY c.firm_id
+firm_id	email	first_name	is_generic
+335	valuations@mylako.com	Valuations	0
+1758	estateoffice@stpaulscourt.co.uk	None	0
+1758	opsmanager@stpaulscourt.co.uk	None	0
+2676	nirav@propvestment.com	None	0
+4032	viewings@circleresidential.com	None	0
+4182	islington@myspaceuk.com	None	0
+(6 row(s))

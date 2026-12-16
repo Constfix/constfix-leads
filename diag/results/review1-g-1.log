@@ -1,0 +1,13 @@
+== diag review1-g-1 at 2026-12-16T16:45:40Z (server time UTC) ==
+
+$ sql: SELECT id, firm_id, category, substr(subject,1,70) subj, substr(snippet,1,170) snip FROM replies WHERE category IN ('stop','complaint') AND lower(trim(COALESCE(subject,''))) NOT LIKE 're:%' AND lower(trim(COALESCE(subject,''))) NOT LIKE 're :%' AND lower(trim(COALESCE(subject,''))) NOT LIKE 'fw%:%' AND lower(trim(COALESCE(subject,''))) NOT LIKE 'aw:%' AND (lower(COALESCE(subject,'') || ' ' || COALESCE(snippet,'')) LIKE '%wpforms%' OR lower(COALESCE(subject,'') || ' ' || COALESCE(snippet,'')) LIKE '%was sent%' OR lower(COALESCE(subject,'') || ' ' || COALESCE(snippet,'')) LIKE '%has been sent%' OR lower(COALESCE(subject,'') || ' ' || COALESCE(snippet,'')) LIKE '%was submitted%' OR lower(COALESCE(subject,'') || ' ' || COALESCE(snippet,'')) LIKE '%has been submitted%' OR lower(COALESCE(subject,'') || ' ' || COALESCE(snippet,'')) LIKE '%sent successfully%' OR lower(COALESCE(subject,'') || ' ' || COALESCE(snippet,'')) LIKE '%new entry%' OR lower(COALESCE(subject,'') || ' ' || COALESCE(snippet,'')) LIKE '%new submission%' OR lower(COALESCE(subject,'') || ' ' || COALESCE(snippet,'')) LIKE '%new form entry%' OR lower(COALESCE(subject,'') || ' ' || COALESCE(snippet,'')) LIKE '%new form submission%') ORDER BY id
+id	firm_id	category	subj	snip
+49	4046	stop	Yasmeen Residential: Get In Touch	WPForms 
+ @media(prefers-color-scheme: light){.header-wrapper.dark-mode{display:none !important}}@media(prefers-color-scheme: dark){.header-wrapper.dark-mode{display:tabl
+50	4019	stop	The message was sent successfully.	The message was sent successfully. 
+                             
+                         
+                         
+                             
+                      
+(2 row(s))
