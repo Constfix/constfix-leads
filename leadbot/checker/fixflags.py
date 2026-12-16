@@ -27,6 +27,8 @@ ON = {
                               # placeholder or stale sites with no other sign of life, non-English sites
     "oddities": True,         # weird-lead rules (agent 6 audit 16 Dec): installers / trainers / home-care / finance
                               # dropped by their own name or headline; water hygiene / compliance / H&S -> finders
+    "junk_names": True,       # IMP6 16 Dec: web-search names that are page titles ('London EC2M', 'Brentwood
+                              # Brentwood') -> the Companies House name or og:site_name; neither -> re-check, no send
     # 16 Dec (IMP3b, AI cost)
     "segment_ai_last": True,  # the paid AI segment call (free rules undecided) runs after area / PECR / still-alive,
                               # on half the text, cached per website for 90 days
