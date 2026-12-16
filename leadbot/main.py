@@ -264,6 +264,11 @@ def job_big_managers(ctx):
         auto_once(ctx)
     except Exception as e:   # noqa: BLE001 - never stops the sweep
         log.warning("park_recover failed: %s", type(e).__name__)
+    try:                     # lead 16 Dec (one-off): name-only links of 3+ block agents get one strict re-check
+        from .finder.agent_relink import recheck_name_links
+        recheck_name_links(ctx)
+    except Exception as e:   # noqa: BLE001 - never stops the sweep
+        log.warning("link re-check failed: %s", type(e).__name__)
     res = sweep(ctx)
     if res.get("moved"):
         log.info("email lane: %s moved (%s Fixflo / Dwellant users; %s without an address)", res["moved"],

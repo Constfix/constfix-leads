@@ -632,6 +632,86 @@ def line_blocks(db, firm) -> int:
     return max(strict_link_blocks(db, _col(firm, "id")), strict_blocks(db, firm))
 
 
+RECHECK_KEY = "link_recheck:v1:"
+
+
+def _stored_postcodes(db, fid) -> list[str]:
+    """The postcodes the checker read on the firm's own site (its latest 'verified' event), no fetch."""
+    r = db.one("SELECT data FROM events WHERE firm_id=? AND type='verified' ORDER BY id DESC LIMIT 1", (fid,))
+    try:
+        d = json.loads(r["data"]) if r and r["data"] else {}
+    except (ValueError, TypeError):
+        d = {}
+    return [p for p in list(d.get("postcodes") or []) + list(d.get("postcodes_more") or []) if isinstance(p, str)]
+
+
+def _site_proof(db, firm, key: str, postcodes, numbers) -> str | None:
+    """The strict rule proving firm = agent `key` with these site postcodes / company numbers, else None. A number on
+    the site counts only when the firm has no proved number of its own or it is that number."""
+    main = _main_row(db, key)
+    want = main["key"] if main is not None else key
+    for a, how in strict_agents(db, firm, None, (), postcodes):
+        if a["key"] == want:
+            return how
+    own = norm_company_no(_col(firm, "company_no"))
+    for n in numbers:
+        no = norm_company_no(n)
+        if not no or (own and no != own):
+            continue
+        for a, how in strict_agents(db, firm, no):
+            if a["key"] == want and how == STRICT_NUMBER:
+                return how
+    return None
+
+
+def recheck_name_links(ctx, limit: int = 10, budget_s: float = 120.0) -> dict:
+    """Lead 16 Dec (one-off): each 'name_only' link of a MIN_BLOCKS+ agent gets ONE strict re-check - first the
+    postcodes the checker already read on the firm's own site (stored, free), then, if they don't prove it, the
+    firm's own site read once with the polite crawler (robots, honest user agent): the agent's office / registered
+    postcode on it, or the agent's own company number. Proved -> link_how '<rule> (site re-check)' (the line, the
+    email lane and the score boost may use it); not proved -> nothing changes. kv link_recheck:v1:<key> = result."""
+    import time
+    db = ctx.db
+    ensure_link_col(db)
+    t0 = time.monotonic()
+    out = {"looked": 0, "proved": 0, "not_proved": 0, "fetched": 0}
+    rows = db.all("SELECT key, blocks, firm_id FROM ch_agents WHERE link_how=? AND blocks >= ? AND firm_id IS NOT NULL "
+                  "AND state NOT IN ('stale', 'merged') ORDER BY blocks DESC, key", (NAME_ONLY, MIN_BLOCKS))
+    for r in [r for r in rows if not db.kv_get(RECHECK_KEY + r["key"])][:int(limit)]:
+        if time.monotonic() - t0 > budget_s:
+            break
+        out["looked"] += 1
+        firm = db.one("SELECT * FROM firms WHERE id=?", (r["firm_id"],))
+        how, src = None, ""
+        if firm is not None:
+            how, src = _site_proof(db, firm, r["key"], _stored_postcodes(db, firm["id"]), ()), "the checker's site read"
+            if not how and firm["domain"]:
+                from ..checker.site import crawl
+                out["fetched"] += 1
+                try:
+                    site = crawl(ctx.fetcher, firm["website"], firm["domain"], name=firm["name"])
+                except Exception:       # noqa: BLE001 - a site that can't be read proves nothing
+                    site = None
+                if site is not None and site.pages:
+                    how = _site_proof(db, firm, r["key"], list(site.postcodes),
+                                      [n for n, _q, _u in site.company_numbers])
+                    src = "its own site"
+        if how:
+            value = f"{how} (site re-check)"
+            db.execute("UPDATE ch_agents SET link_how=? WHERE key=? AND firm_id=? AND link_how=?",
+                       (value, r["key"], r["firm_id"], NAME_ONLY))
+            db.log_event("agent_link_rechecked", r["firm_id"], "ch_agents",
+                         {"key": r["key"], "blocks": int(r["blocks"] or 0), "how": how, "from": src})
+            db.kv_set(RECHECK_KEY + r["key"], f"proved: {how}")
+            out["proved"] += 1
+        else:
+            db.kv_set(RECHECK_KEY + r["key"], "not proved (link stays a name hint)")
+            out["not_proved"] += 1
+    if out["looked"]:
+        db.log_event("agent_link_recheck_run", source="ch_agents", data=out)
+    return out
+
+
 def flag_links(ctx, force: bool = False) -> dict | None:
     """Once (kv FLAG_KEY): every existing link with no link_how is judged - proved by the strict matcher now ->
     '<rule> (re-proved)'; the firm's name is exactly the agent's -> 'name_only'; else 'unproved'. Links are kept
@@ -753,6 +833,9 @@ def report_lines(db, top: int = 30, cap: int | None = None) -> list[str]:
         rest = ", ".join(f"{r['link_how'] or 'not judged yet'} {r['n']}" for r in hw if not is_strict_how(r["link_how"]))
         out.append(f"Links of {MIN_BLOCKS}+ block agents: strict proof {strict} (the line may state them)"
                    + (f"; no line: {rest}" if rest else ""))
+        rc = db.all("SELECT value, COUNT(*) n FROM kv WHERE key LIKE ? GROUP BY 1 ORDER BY 2 DESC", (RECHECK_KEY + "%",))
+        if rc:
+            out.append("  name-only links re-checked once: " + ", ".join(f"{r['value']} {r['n']}" for r in rc))
     except Exception:                    # noqa: BLE001 - the column comes with the first agents run
         pass
     out += ["", f"Top {top} lost agents (blocks, name -> what relink does):"]
