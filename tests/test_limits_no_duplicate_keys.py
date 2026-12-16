@@ -33,4 +33,6 @@ def test_claude_search_settings_survive():
     d = yaml.safe_load((ROOT / "config" / "limits.yaml").read_text())
     assert d["finder"]["claude_search"]["monthly_cap_usd"] == 17
     assert d["finder"]["claude_sites"]["monthly_cap_usd"] == 0
-    assert d["finder"]["rates"]["files"] == [] and d["finder"]["mojeek"]["plan"] == ""
+    assert d["finder"]["mojeek"]["plan"] == ""
+    # B4 16 Dec: the business-rates lists R3 cleared (OGL v3.0) - those three councils only
+    assert [f["council"] for f in d["finder"]["rates"]["files"]] == ["Brent", "Sutton", "Hounslow"]

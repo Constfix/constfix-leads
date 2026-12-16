@@ -663,8 +663,9 @@ def _licensing_urgent(ctx) -> bool:
 
 def job_rates(ctx):
     """B4 (16 Dec): council business-rates lists -> company ratepayers with property names, rated in our area ->
-    Companies House (active corporate) -> finder with the rated office postcode as proof -> checker. OFF until a person
-    lists a council's file after reading its terms: limits finder.rates.files."""
+    Companies House (active corporate) -> finder with the rated office postcode as proof -> checker. Reads only the
+    files listed in limits finder.rates.files of the councils cleared for re-use (rates.CLEARED: Brent, Sutton,
+    Hounslow - Open Government Licence v3.0, attribution stored with each firm)."""
     from .finder.rates import run
     run(ctx)
 

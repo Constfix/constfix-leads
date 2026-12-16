@@ -549,6 +549,22 @@ def _source(s: str | None) -> str:
     return "directories" if s.startswith("director") else s
 
 
+# B4 16 Dec: a source whose data is re-used under a licence names it wherever its firms are shown (council business-
+# rates lists: Open Government Licence v3.0, attribution required)
+SOURCE_NOTES = {"rates": "Council business-rates lists: Contains public sector information licensed under the Open "
+                         "Government Licence v3.0 (London Boroughs of Brent, Sutton and Hounslow)."}
+
+
+def _licence(f) -> str:
+    """The attribution line a firm's source stored with it (corporate_evidence 'licence'), else ''."""
+    try:
+        ev = json.loads(f["corporate_evidence"] or "{}") if "corporate_evidence" in f.keys() else {}
+    except (ValueError, TypeError):
+        return ""
+    v = ev.get("licence") if isinstance(ev, dict) else None
+    return str(v)[:300] if v else ""
+
+
 def lead_quality(c, limits, now: datetime, dry_run: bool) -> dict:
     """Funnel per source and segment for firms found in the last 7 / 30 days. One query for 30 days; the 7-day
     figures are filtered from the same rows (agent 11). Auto-acknowledgements and newsletters are not replies."""
@@ -606,6 +622,7 @@ def lead_quality(c, limits, now: datetime, dry_run: bool) -> dict:
         out["inactive_today"] = {"n": n, "top": [{"reason": k, "n": v} for k, v in why.most_common(4)]}
     except Exception:
         out["inactive_today"] = {"n": 0, "top": []}
+    out["source_notes"] = SOURCE_NOTES
     out["best"] = best_leads(c)
     return out
 
@@ -909,7 +926,8 @@ def find_firms(c, limits, now: datetime, dry_run: bool, q: str, data_dir: Path |
             f"https://{f['domain']}/" if f["domain"] else "")
         out.append({"id": f["id"], "name": f["name"], "domain": f["domain"] or "", "site": site,
                     "status": f["status"], "channel": f["channel"] or "", "segment": f["segment"] or "",
-                    "source": _source(f["source"]), "reject_reason": f["reject_reason"] or "",
+                    "source": _source(f["source"]), "licence": _licence(f),
+                    "reject_reason": f["reject_reason"] or "",
                     "form_url": f["form_url"] if (f["form_url"] or "").startswith(("https://", "http://")) else "",
                     "captcha": captcha, "form_flags": flags, "fact": f["fact_text"] or "",
                     "potential": f["potential"] if "potential" in f.keys() else None,
