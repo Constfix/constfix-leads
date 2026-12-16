@@ -735,7 +735,7 @@ PREP_JS = r"""
       if (zone && zone.contains(m.target)) add(m.target); } } });   // shown by a class/style change: near the form only
   window.__lbObs.observe(document.documentElement, {childList: true, subtree: true, characterData: true,
     attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-hidden']});
-  if (formIndex !== null) { const f = document.querySelector('form[data-lbf="' + formIndex + '"]');
+  if (formIndex !== null) { const f = document.querySelector('[data-lbf="' + formIndex + '"]');
     if (f) { let w = f;
       for (let k = 0; k < 4; k++) { const p = w.parentElement;
         if (!p || p === document.body || ((p.innerText || '').length > 4000)) break; w = p; }
@@ -830,7 +830,7 @@ MARK_JS = r"""
 SHOT_JS = r"""
 ([consentSel, formIndex]) => {
   const keepers = Array.from(document.querySelectorAll('[data-lbconfirm], [data-lbwrap], [data-lbframe]'));
-  if (formIndex !== null) { const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (f) keepers.push(f); }
+  if (formIndex !== null) { const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (f) keepers.push(f); }
   const keeps = e => keepers.some(k => e.contains(k) || k.contains(e)) || !!e.closest('form');   // never our form
   let n = 0;
   const hide = e => { if (keeps(e)) return; e.setAttribute('data-lbhide', '1'); n++; };
@@ -845,7 +845,7 @@ SHOT_JS = r"""
       'html,body{overflow:auto!important}';
     (document.head || document.documentElement).appendChild(s); }
   let t = document.querySelector('[data-lbconfirm]');
-  if (!t && formIndex !== null) t = document.querySelector('form[data-lbf="' + formIndex + '"]');
+  if (!t && formIndex !== null) t = document.querySelector('[data-lbf="' + formIndex + '"]');
   if (!t) t = document.querySelector('[data-lbwrap]');
   if (t) t.scrollIntoView({block: 'center', inline: 'nearest'});
   return {hidden: n, target: !!t};
@@ -1188,7 +1188,7 @@ def now_mono() -> float:
 # ---------------------------------------------------------------- old PHP / FormMail / static scripts (INV1, Quillo)
 SUCCESS_TARGETS_JS = r"""
 (formIndex) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const NAME = /^(?:_?redirect(?:_?(?:to|url|page))?|_?next|success(?:_?(?:url|page|redirect))?|thank(?:s|you|_you)(?:_?(?:url|page))?|return(?:_?url)?|goto|redirect_on_success|_success|ok_?url|_after)$/i;
   const out = [];
   for (const el of f.querySelectorAll('input[type=hidden]')) if (NAME.test(el.name || '') && (el.value || '').trim()) out.push(el.value.trim());

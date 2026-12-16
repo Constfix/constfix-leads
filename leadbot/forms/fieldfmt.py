@@ -122,7 +122,7 @@ ERR_CLS = (r"(?:^|\s)(?:error|errors|invalid|is-invalid|not-valid|wpcf7-not-vali
            r"user-invalid|validation-error|text-danger)(?:\s|$)")
 FIELD_ERRORS_JS = r"""
 ([formIndex, errCls]) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const ERR = new RegExp(errCls, 'i');
   const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };

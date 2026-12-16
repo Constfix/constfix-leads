@@ -727,7 +727,7 @@ HOLD_JS = r"""
 ([formIndex, ids]) => {
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
-  const fs = Array.from(document.querySelectorAll('form[data-lbf="' + formIndex + '"]'));
+  const fs = Array.from(document.querySelectorAll('[data-lbf="' + formIndex + '"]'));
   const f = fs.find(vis) || fs[0]; if (!f) return null;
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').replace(/\*/g, '').trim();
   const out = [];
@@ -747,7 +747,7 @@ DEDUPE_JS = r"""
 (formIndex) => {
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none'; };
-  const fs = Array.from(document.querySelectorAll('form[data-lbf="' + formIndex + '"]'));
+  const fs = Array.from(document.querySelectorAll('[data-lbf="' + formIndex + '"]'));
   if (fs.length < 2) return 0;
   const keep = fs.find(vis) || fs[0];
   for (const f of fs) if (f !== keep) {
@@ -1183,8 +1183,9 @@ def _get_submitted(page, before: dict) -> bool:
         return False
 
 
-REQUEST_SUBMIT_JS = ("f => { const b = f.querySelector('button[type=submit], input[type=submit], input[type=image], "
-                     "button:not([type])'); f.requestSubmit(b || undefined); }")
+REQUEST_SUBMIT_JS = ("f => { if (!f.requestSubmit) return false;   /* a contact widget has no form submit (IMP6) */"
+                     " const b = f.querySelector('button[type=submit], input[type=submit], input[type=image], "
+                     "button:not([type])'); f.requestSubmit(b || undefined); return true; }")
 
 
 def _booking_press(floc, send: dict) -> str | None:
@@ -1267,7 +1268,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     fr = page.frames[form["frame"]]
     if _dedupe(page, form):
         st.setdefault("fixes", []).append("their page had copied our form: used the copy that is showing")
-    floc = fr.locator(f'form[data-lbf="{form["index"]}"]')
+    floc = fr.locator(f'[data-lbf="{form["index"]}"]')          # a <form> or a contact widget (IMP6)
     early = _before_send(page, form, st)       # BUG2: an app-only Send, or answers their page emptied
     if early:
         return early
@@ -1277,7 +1278,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     booking = _booking_press(floc, send)
     if booking:                                # BUG1: never pressed (a time slot / 'Book ...' is no Send button)
         return "failed", booking, False
-    if not floc.evaluate("f => f.checkValidity()") or send.get("disabled"):
+    if not floc.evaluate(U.VALID_JS) or send.get("disabled"):
         ok, why, fixes = U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])
         st["fixes"] += fixes
         if not ok:

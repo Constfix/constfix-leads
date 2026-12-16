@@ -3,7 +3,8 @@
 Takes the firms the forms lane recently skipped with 'no general enquiry form found' and looks at their sites again
 with the current finder (inspect.inspect_page: robots.txt, honest user agent, the normal page time limit, one site
 at a time). Nothing is typed, ticked, pressed or stored - it only says what the finder sees now:
-  found      a form (and where: page address, how: link words / pop-up / embedded / one-line message box)
+  found      a form (and where: page address, how: link words / pop-up / embedded / one-line message box;
+             'widget': a contact box with no <form> around it, posting by JavaScript)
   details    a form with no box for a message (call-back / details only): skipped quietly from now on
   none       still no form
   down       the site didn't load this time
@@ -45,6 +46,7 @@ def recheck(ctx, firms: list, browser) -> list[dict]:
             verdict = "none"
         out.append({"firm": firm["id"], "site": firm["domain"], "verdict": verdict,
                     "form_url": notes.get("form_url") if verdict == "found" else None,
+                    "widget": bool(notes.get("widget")) if verdict == "found" else None,   # no <form>: a JS widget
                     "usable": notes.get("usable") if verdict == "found" else None,
                     "why_not_usable": (notes.get("unfillable_required") or [])[:2] + (
                         ["captcha"] if notes.get("captcha") else []) if verdict == "found" else None,
@@ -68,7 +70,8 @@ def main(argv=None) -> int:
         rows = recheck(ctx, firms, sess.get())
     c = Counter(r["verdict"] for r in rows)
     print(f"'no general enquiry form found' in the last {a.days} day(s): {len(firms)} sites re-checked -> "
-          f"found {c['found']} (usable {sum(1 for r in rows if r['usable'])}), details-only {c['details']}, "
+          f"found {c['found']} (usable {sum(1 for r in rows if r['usable'])}, contact widgets without a <form> "
+          f"{sum(1 for r in rows if r['widget'])}), details-only {c['details']}, "
           f"still none {c['none']}, didn't load {c['down']}")
     for r in rows:
         print(json.dumps(r, default=str))
