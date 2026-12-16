@@ -17,8 +17,10 @@ def _put(ctx, name, reason=BARE, checked="2026-12-16 01:00:00", score=1.0):
     return ctx.db.scalar("SELECT MAX(id) FROM firms")
 
 
-def test_no_form_rejects_before_the_finder_fixes_are_checked_once_more(ctx):
+def test_no_form_rejects_before_the_finder_fixes_are_checked_once_more(ctx, monkeypatch):
     ctx.now = lambda: datetime(2026, 12, 16, 12, 0, tzinfo=UK)
+    # this entry's own scope; BLOCKB's 'pecr_all_16dec' (every PECR reject once) has its own tests
+    monkeypatch.setattr(S, "LOOSENED", tuple(x for x in S.LOOSENED if x["name"] != "pecr_all_16dec"))
     bare = _put(ctx, "bare", score=2.0)
     found = _put(ctx, "nocontact", reason=BARE + " (no contact form found)")
     careers = _put(ctx, "careers", reason=BARE + " (only a careers form)", score=0.5)
