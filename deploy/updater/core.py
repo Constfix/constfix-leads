@@ -287,6 +287,8 @@ MODULES: dict[str, dict] = {
     "forms.retry_gate": {"pos": set(), "flags": {"--report": None}},    # CONV1: retries held back (read-only)
     # CONV1: the AI opening line for Ray to approve - 10 real examples, nothing stored or sent (its own $0.05 allowance)
     "outreach_mail.ai_line": {"pos": set(), "flags": {"--preview": None, "--n": _int(1, 10)}},
+    # CONV1 (R3 live-chat card 1): chat widgets on firms without a usable form - page cache only, no network, no writes
+    "tools.chatprobe": {"pos": set(), "flags": {"--report": None, "--examples": _int(1, 50)}},
     # SUPPLY1 16 Dec: email-lane firms looked at again with today's form finder. --report reads counts only; --sample
     # loads up to 30 waiting firms' pages like the checker does (robots.txt, honest user agent), stores nothing.
     # (No --undo / --apply here.)
