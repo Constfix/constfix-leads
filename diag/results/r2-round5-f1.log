@@ -1,0 +1,132 @@
+== diag r2-round5-f1 at 2026-12-16T16:05:16Z (server time UTC) ==
+
+$ leadbot outreach_mail.send_order --report --n 20 --left 10
+Today's cold emails in send order (first 20; generic-inbox share 6; read-only)
+   1. #193 Common Ground Estates (commongroundestates.co.uk) - big manager / Fixflo-Dwellant; rank 0.693 (potential 0.77, checker 0.9); 125 blocks; to alan.draper@commongroundestates.co.uk | manages ~135 blocks/developments
+   2. #143 Aspire Block and Estate Management (aspire-management.co.uk) - big manager / Fixflo-Dwellant; rank 0.72 (potential 0.72, checker 1.22); to pm@aspire-management.co.uk (general inbox) | 64 residents' block companies registered care of it
+   3. #335 Mylako (mylako.com) - big manager / Fixflo-Dwellant; rank 0.688 (potential 0.688, checker 2.1); to valuations@mylako.com | 17 residents' block companies registered care of it
+   4. #367 Qbit Property Management (qbitpm.com) - big manager / Fixflo-Dwellant; rank 0.665 (potential 0.686, checker 0.97); 16 blocks; to info@qbitpm.com (general inbox) | 16 residents' block companies registered care of it
+   5. #1164 POD Management (podmanagement.co.uk) - big manager / Fixflo-Dwellant; rank 0.381 (potential 0.495, checker 0.77); to support@podmanagement.co.uk (general inbox)
+   6. #3778 Inspire Estates Ltd (inspireestates.co.uk) - big manager / Fixflo-Dwellant; rank 0.692 (potential 0.865, checker 0.8); fixflo; to info@inspireestates.co.uk (general inbox) | uses Fixflo for repairs · manages ~350 homes/units · active: filed at 
+   7. #4182 Myspace Properties Ltd (myspaceuk.com) - big manager / Fixflo-Dwellant; rank 0.634 (potential 0.705, checker 0.9); fixflo; to islington@myspaceuk.com | uses Fixflo for repairs · active: filed at Companies House (Jan 2026)
+   8. #243 Goodfellows (goodfellows.co.uk) - big manager / Fixflo-Dwellant; rank 0.63 (potential 0.7, checker 0.9); fixflo; to management@goodfellows.co.uk (general inbox) | uses Fixflo for repairs · 8 offices/branches
+   9. #3963 Jen Homes Ltd (squireestates.co.uk) - big manager / Fixflo-Dwellant; rank 0.629 (potential 0.874, checker 0.72); fixflo; to homes@squireestates.co.uk | uses Fixflo for repairs · manages ~730 homes/units · active: filed at 
+  10. #4146 Gilbert and Rose Lettings Limited (gilbertandrose.co.uk) - big manager / Fixflo-Dwellant; rank 0.614 (potential 0.853, checker 0.72); fixflo; to sales@gilbertandrose.co.uk (general inbox) | uses Fixflo for repairs · manages ~713 homes/units · active: filed at 
+  11. #500 Brookings (brookings.co.uk) - big manager / Fixflo-Dwellant; rank 0.585 (potential 0.65, checker 0.9); fixflo; to askus@brookings.co.uk | uses Fixflo for repairs
+  12. #4165 Michael Anthony Lettings (michaelanthony.co.uk) - new; rank 0.593 (potential 0.593, checker 1.01); to michael@michaelanthony.co.uk | repair reporting / approved contractors on its site · active: filed at
+  13. #3959 David Andrew Estates Ltd (davidandrew.co.uk) - new; rank 0.578 (potential 0.642, checker 0.9); to troudgreen@davidandrew.co.uk | repair reporting / approved contractors on its site · active: filed at
+  14. #3829 Hobbs Parker Estate Agents (hobbsparker.co.uk) - new; rank 0.542 (potential 0.753, checker 0.72); to vicky.phillips@hobbsparker.co.uk | manages ~650 homes/units · active: filed at Companies House (Jul 2026)
+  15. #3498 Wood & Pilcher (woodandpilcher.co.uk) - new; rank 0.522 (potential 0.58, checker 0.9); to tunbridgewells@woodandpilcher.co.uk | active: filed at Companies House (Jan 2026)
+  16. #3588 SMITH & ERICSSON LIMITED (smithericsson.com) - new; rank 0.522 (potential 0.58, checker 0.9); to kris@smithericsson.com | active: filed at Companies House (Nov 2026)
+  17. #3830 Sacha Scott Estate & Letting Agent (sachascott.com) - new; rank 0.522 (potential 0.58, checker 0.9); to greetings@sachascott.com | active: filed at Companies House (May 2026)
+  18. #3845 Key Property Consultants Ltd (keypropertyconsultants.co.uk) - new; rank 0.522 (potential 0.58, checker 0.9); to ayrton@keypropertyconsultants.co.uk | active: filed at Companies House (Aug 2026)
+  19. #3896 Westwood MD Ltd (westwoodpropertyservices.co.uk) - new; rank 0.522 (potential 0.58, checker 0.9); to matt@westwoodpropertyservices.co.uk | active: filed at Companies House (Sep 2026)
+  20. #4129 London Victoria Groups Ltd (londoncapitalhomes.co.uk) - new; rank 0.522 (potential 0.58, checker 0.9); to wesley@londonvictoriagroups.co.uk | active: filed at Companies House (Apr 2026)
+Skipped on the way:
+    53  generic inbox share used up today (tries again tomorrow): #4252 RIVERS CASTLES PROPERTY , #4090 Simple Residential Ltd, #875 Property Partners Manage, #323 MB Housing Management, #371 RDSE Property Management, #670 Trading Places
+     3  no address passes (none sendable): #1127 Gravity Estates, #1363 Premier Block Management, #1421 QUICK LETTINGS LTD
+     1  no address passes (address at another domain than the firm's): #3483 Robson Property Manageme
+Best 10 NOT reached today (same rank):
+   1. #4030 UDL Estate Management (udl-estatemanagement.co.uk) - new; rank 0.837 (potential 0.837, checker 1.12); 12 blocks; to info@udl-estatemanagement.co.uk (general inbox) | manages ~750 homes/units · repair reporting / approved contractors on 
+   2. #3918 Equity London Limited (equityldn.co.uk) - new; rank 0.756 (potential 0.756, checker 1.12); to info@equityldn.co.uk (general inbox) | manages ~500 homes/units · active: filed at Companies House (Nov 2026)
+   3. #1304 PINEFLAT LTD (pineflat.co.uk) - new; rank 0.739 (potential 0.739, checker 1.26); to mail@pineflat.co.uk (general inbox) | 13 residents' block companies registered care of it · repair reporting
+   4. #3934 Hillgate Management Ltd (hillgatemanagement.com) - new; rank 0.689 (potential 0.689, checker 1.26); 8 blocks; to info@hillgatemanagement.com (general inbox) | manages ~104 homes/units · active: filed at Companies House (May 2026)
+   5. #3310 Aston Pearl (astonpearl.co.uk) - new; rank 0.659 (potential 0.824, checker 0.8); to info@astonpearl.co.uk (general inbox) | manages ~500 homes/units · repair reporting / approved contractors on 
+   6. #2569 IDM Property Management LLP (idmpm.com) - new; rank 0.659 (potential 0.659, checker 1.2); to mail@idmpm.com (general inbox) | 9 residents' block companies registered care of it
+   7. #2347 SOLUM ESTATES LTD (solumestates.com) - new; rank 0.655 (potential 0.655, checker 1.12); 1 blocks; to mail@solumestates.com (general inbox) | repair reporting / approved contractors on its site · active: filed at
+   8. #4092 EL (UK) Limited (elliotlee.co.uk) - new; rank 0.639 (potential 0.799, checker 0.8); to admin@elliotlee.co.uk (general inbox) | manages ~450 homes/units · repair reporting / approved contractors on 
+   9. #3800 FML London Estates Ltd (fmlestates.com) - new; rank 0.638 (potential 0.798, checker 0.8); to info@fmlestates.com (general inbox) | manages ~1,722 homes/units · active: filed at Companies House (Jun 202
+  10. #2443 BESMOVE LTD (thepropertyai.co.uk) - new; rank 0.616 (potential 0.77, checker 0.8); to hello@thepropertyai.co.uk (general inbox) | manages ~200 blocks/developments
+Near-duplicates among them: none
+
+$ sql: SELECT m.kind, m.status, COUNT(*) n, COUNT(DISTINCT m.firm_id) firms, SUM(m.status='sent' AND COALESCE(m.blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(m.proof_level,'') NOT IN ('unconfirmed','failed')) accepted, MIN(m.created_at), MAX(m.created_at) FROM messages m WHERE m.channel='form' AND m.created_at >= '2026-12-16 15:20' AND COALESCE(m.variant,'') NOT IN ('assist','by_hand') GROUP BY 1,2 ORDER BY 3 DESC
+kind	status	n	firms	accepted	MIN(m.created_at)	MAX(m.created_at)
+rotation	sent	56	56	52	2026-12-16 15:22:18	2026-12-16 15:27:12
+rotation	failed	4	4	0	2026-12-16 15:23:09	2026-12-16 15:27:11
+first	sent	3	3	3	2026-12-16 15:37:00	2026-12-16 15:37:27
+rotation	blocked	3	3	0	2026-12-16 15:23:01	2026-12-16 15:26:53
+(4 row(s))
+
+$ sql: SELECT COUNT(DISTINCT m.firm_id) rot_firms_tried, COUNT(DISTINCT CASE WHEN m.status='sent' AND COALESCE(m.blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(m.proof_level,'') NOT IN ('unconfirmed','failed') THEN m.firm_id END) rot_firms_accepted FROM messages m WHERE m.channel='form' AND m.kind='rotation' AND m.created_at >= '2026-12-16 15:20'
+rot_firms_tried	rot_firms_accepted
+63	52
+(1 row(s))
+
+$ sql: SELECT r.category, COUNT(*), COUNT(DISTINCT r.firm_id), SUM(EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=r.firm_id AND m.kind='rotation' AND m.created_at >= '2026-12-16 15:20')) to_rotation FROM replies r WHERE r.received_at >= '2026-12-16 15:20' GROUP BY 1
+category	COUNT(*)	COUNT(DISTINCT r.firm_id)	to_rotation
+autoack	1	1	1
+stop	1	1	1
+(2 row(s))
+
+$ sql: SELECT r.id, r.category, r.received_at, f.id, f.name, f.domain, substr(r.snippet,1,120) FROM replies r LEFT JOIN firms f ON f.id=r.firm_id WHERE r.received_at >= '2026-12-16 15:20' AND r.category NOT IN ('autoack','bounce','ooo','newsletter') ORDER BY r.id
+id	category	received_at	id	name	domain	substr(r.snippet,1,120)
+52	stop	2026-12-16 15:38:44	847	MSR Surveying	msrsurveying.co.uk	No thanks
+
+Siphe Bongco
+
+MSR Surveying
+P: 020 3318 9426
+E:info@msrsurveying.co.uk<mailto:info@msrsurveying.co.uk>
+[Pictu
+(1 row(s))
+
+$ sql: SELECT kind, value, reason, source, created_at FROM suppression WHERE created_at >= '2026-12-16 15:20' AND source IN ('ray_inbox','reply','replies','complaint','stop') ORDER BY created_at
+kind	value	reason	source	created_at
+domain	msrsurveying.co.uk	asked us to stop	reply	2026-12-16 15:38:44
+name	msr surveying	asked us to stop	reply	2026-12-16 15:38:44
+email	info@msrsurveying.co.uk	asked us to stop	reply	2026-12-16 15:38:44
+(3 row(s))
+
+$ sql: SELECT type, COUNT(*) FROM events WHERE ts >= '2026-12-16 15:20' AND (type LIKE '%stop%' OR type LIKE '%complain%' OR type LIKE 'ray_inbox%' OR type LIKE 'reply%') GROUP BY 1
+type	COUNT(*)
+reply_in_spam	1
+(1 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.status, f.channel, substr(COALESCE(f.reject_reason,''),1,50) rr, (SELECT group_concat(z.kind||':'||z.value,' , ') FROM suppression z WHERE (z.kind='domain' AND z.value=f.domain)) sup, (SELECT group_concat(m.channel||':'||m.kind||':'||m.status||':'||m.created_at,' , ') FROM messages m WHERE m.firm_id=f.id AND m.created_at >= '2026-12-16 15:20') new_msgs, (SELECT group_concat(h.source||':'||h.replied,' , ') FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR h.source LIKE 'forms_used:replied%')) rep FROM firms f WHERE f.id IN (3959,2354,1337,1344,2955,3358,1859,2941,2725,2989,2873,2442,3621,2726,335,665,992,2658)
+id	name	domain	status	channel	rr	sup	new_msgs	rep
+335	Mylako	mylako.com	verified	email		None	None	None
+665	The Property Manager	thepropertymanageruk.co.uk	verified	email		None	None	None
+992	Halliwell Marks	halliwellmarks.co.uk	verified	email		None	None	None
+1337	STADIUM RESIDENTIAL LTD	stadiumresidential.com	verified	form		None	None	None
+1344	FAST PROPERTY MANAGEMENT LIMITED	fastpm.co.uk	contacted	form		None	None	None
+1859	FALCON ESTATES (AYLESBURY) LTD.	falcontaxis.co.uk	verified	email		None	None	None
+2354	NEXUMREAL LTD	nexumreal.com	verified	email		None	None	None
+2442	NEWFLEX LIMITED	newflex.com	verified	email		None	None	None
+2658	BRINPAT MANAGEMENT LTD	brinpat.com	contacted	form		None	None	None
+2725	THAMES WATER PROPERTY SERVICES LIMITED	thameswater.co.uk	verified	email		None	None	None
+2726	BARNES COMMON LIMITED	barnescommon.org.uk	verified	email		None	None	None
+2873	MOUNTBATTEN HOUSE (SERVICED OFFICES) LIMITED	mountbattenhouse.co.uk	verified	email		None	None	None
+2941	SOUTH DOWNS REAL ESTATE LIMITED	nyetimber.com	verified	email		None	None	None
+2955	R S FIRE PROTECTION UK LTD	rsfireprotectioncouk.kinsta.cloud	contacted	form		None	None	None
+2989	BOOBOO PLANT HIRE LIMITED	boobooplanthire.co.uk	verified	email		None	None	None
+3358	MD Bespoke Electricians	mdbespokesolutions.com	verified	form		None	None	None
+3621	PARKING PARTNERS ( MANAGEMENT SERVICES) LTD	parking-partners.co.uk	verified	email		None	None	None
+3959	David Andrew Estates Ltd	davidandrew.co.uk	verified	email		None	None	None
+(18 row(s))
+
+$ sql: SELECT c.firm_id, c.email, c.is_generic, c.first_name, c.dead, substr(c.source_url,1,60) FROM contacts c WHERE c.firm_id IN (335,3959) ORDER BY c.firm_id, c.id
+firm_id	email	is_generic	first_name	dead	substr(c.source_url,1,60)
+335	valuations@mylako.com	0	Valuations	0	https://www.mylako.com/
+3959	archway@davidandrew.co.uk	0	None	0	https://www.davidandrew.co.uk/
+3959	highbury@davidandrew.co.uk	0	None	0	https://www.davidandrew.co.uk/
+3959	troudgreen@davidandrew.co.uk	0	None	0	https://www.davidandrew.co.uk/
+3959	blackstock@davidandrew.co.uk	0	None	0	https://www.davidandrew.co.uk/
+(5 row(s))
+
+$ sql: SELECT COUNT(*) due_not_sent FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='form' AND EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND h.source LIKE 'forms_used:%' AND h.contacted_on <= '2026-12-10') AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND m.created_at >= '2026-12-16 15:20')
+due_not_sent
+75
+(1 row(s))
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 16:05 (UK)
+Today: 216/1000 forms · firms tried 686 · real sends per firm tried 0.31
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 977.4/h (6 workers) · actual 31/h (last 3 h) · 7.91 h of window left
+Checker: 0 waiting (limit 6480) · 153.7 checked/h · +24.7 form-ready/h · form-ready rate 14.9%
+Finder last 3 h: directories 416, ico 21, rmc_self 10, rsh 1
+Accepted by the sites today: 216 of 216 real sends · accept rate 100% (today)
+Forecast: 276/1000 (capacity 7731, from supply 61), ~276 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days)
+In force: discovery boost level 2 until 16:38 · bulk widened yes
+Last run 15:58: short of firms - did: finder sped up, more bulk-file groups, 3 timed-out firms re-checked
