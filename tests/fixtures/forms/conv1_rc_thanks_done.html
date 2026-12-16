@@ -1,0 +1,10 @@
+<!doctype html><html><head><title>Thank you</title></head><body>
+<!-- CONV1 (review A3): the thank-you page after conv1_rc_thanks.html - its newsletter box has its own reCAPTCHA. -->
+<h2>Thank you for your message</h2><p>We will be in touch shortly.</p>
+<div id="news"><p>Join our newsletter</p><input type="email" placeholder="Your email"><div id="nl-rc"></div></div>
+<script src="/recaptcha/api.js"></script>
+<script>
+window.grecaptcha.render(document.getElementById('nl-rc'), {sitekey: 'standin'});
+fetch('/recaptcha/api2/anchor?k=standin').catch(() => 0);
+</script>
+</body></html>

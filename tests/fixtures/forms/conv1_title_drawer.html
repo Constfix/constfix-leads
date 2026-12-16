@@ -1,0 +1,42 @@
+<!doctype html><html><head><title>Contact us</title>
+<style>
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+.select-drawer { border: 1px solid #333; background: #fff; }
+.select-drawer label { display: block; padding: 2px 6px; cursor: pointer; }
+</style></head><body>
+<!-- CONV1 (live #811 wayoflife.com, forms.outline: 'Title is required'): the title question has no label - a 'Select'
+     button (aria-label 'Toggle Select filter') opens a drawer of see-through radios with no name, each in a <label>:
+     Dr / Lady / Miss / Mrs / Ms / Mr / Mx / Other. Nothing marks it required; only their script says 'Title is
+     required' after Send. Ray's title is Mr (true); 'Other' or the first one ('Dr') would not be. -->
+<h2>Contact us</h2>
+<form id="f" class="flex flex-col">
+  <div class="relative"><button type="button" id="tb" class="select--linen select w-full" aria-label="Toggle Select filter">Select</button>
+    <div id="td" class="select-drawer--white select-drawer" role="radioGroup" style="display:none"></div></div>
+  <p><label for="fn">FIRST NAME *</label><input id="fn" name="contact-first-name" placeholder="Enter your first name"></p>
+  <p><label for="sn">SURNAME *</label><input id="sn" name="contact-surname" placeholder="Enter your last / family name"></p>
+  <p><label for="em">EMAIL ADDRESS *</label><input id="em" type="email" name="contact-email" placeholder="Enter your preferred email"></p>
+  <p><label for="ms">MESSAGE *</label><textarea id="ms" name="message"></textarea></p>
+  <p id="err" role="alert" style="color:#c00"></p>
+  <button type="submit">Send enquiry</button>
+</form>
+<p id="ok" style="display:none">Thank you, we will be in touch.</p>
+<script>
+let title = '';
+const tb = document.getElementById('tb'), td = document.getElementById('td');
+for (const t of ['Dr', 'Lady', 'Miss', 'Mrs', 'Ms', 'Mr', 'Mx', 'Other']) {
+  const l = document.createElement('label'); l.className = 'cursor-pointer items-center';
+  const r = document.createElement('input'); r.type = 'radio'; r.className = 'peer sr-only';
+  r.addEventListener('change', () => { title = t; tb.textContent = t; td.style.display = 'none'; });
+  l.append(r, document.createTextNode(t)); td.appendChild(l);
+}
+tb.addEventListener('click', () => { td.style.display = td.style.display === 'none' ? '' : 'none'; });
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, err = document.getElementById('err');
+  if (!title) { err.textContent = 'Title is required'; return; }
+  const body = new URLSearchParams(new FormData(f)); body.set('title', title);
+  await fetch('/api/enquiry', {method: 'POST', body});
+  f.style.display = 'none'; document.getElementById('ok').style.display = '';
+});
+</script>
+</body></html>

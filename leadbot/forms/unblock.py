@@ -52,7 +52,12 @@ FIND_SEND_JS = r"""
   let w = f.parentElement;
   for (let k = 0; k < 2 && w && w !== document.body; k++, w = w.parentElement)
     near = near.concat(Array.from(w.querySelectorAll(sel)).filter(b => !f.contains(b) && !b.closest('form')));
-  const all = [...new Set([...inside, ...outside, ...near])].filter(vis);
+  // CONV1 (live #869 bearestateagents): a map's own controls are never Send - Google Maps' 'can't load Google Maps
+  // correctly' notice has an 'OK' button (class dismissButton) and 'OK' is a Send word
+  const MAP = '.gm-style, .gm-err-container, .leaflet-container, .mapboxgl-map, .maplibregl-map, .ol-viewport, ' +
+              '[aria-roledescription="map"]';
+  const onMap = b => !!b.closest(MAP) || /(?:^|\s)dismissButton(?:\s|$)/.test(typeof b.className === 'string' ? b.className : '');
+  const all = [...new Set([...inside, ...outside, ...near])].filter(b => vis(b) && !onMap(b));
   const disabled = b => !!(b.disabled || b.getAttribute('aria-disabled') === 'true' || b.closest('fieldset[disabled]') ||
     /(?:^|\s)(?:is-)?disabled(?:\s|$)/i.test(typeof b.className === 'string' ? b.className : '') ||
     getComputedStyle(b).pointerEvents === 'none');

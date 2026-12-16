@@ -653,6 +653,15 @@ def test_a_recaptcha_their_script_starts_on_send_makes_it_a_captcha_form(lane, s
     assert not again.get("captcha") and SUB._captcha_before(lane, fid, again)            # ... and still skips it
 
 
+def test_a_recaptcha_on_the_thank_you_page_is_not_our_forms(lane, site, browser):
+    """Review A3, the other way round: our form has no CAPTCHA; their page then moves on to a thank-you page whose
+    newsletter box draws its own reCAPTCHA. Only the page we pressed Send on counts: accepted, nothing marked."""
+    m = _send(lane, site, browser, "conv1_rc_thanks.html")
+    assert m["status"] == "sent" and m["proof_level"] in ("server", "page"), (m["blocked_reason"], m["proof_level"])
+    assert not (m["blocked_reason"] or "").startswith("sent_unconfirmed"), m["blocked_reason"]
+    assert not lane.db.kv_get(f"captcha_on_send:{m['firm_id']}")
+
+
 def test_a_recaptcha_that_runs_on_send_and_lets_nothing_through_is_never_pressed_again(lane, site, browser):
     """Review A3, the quiet refusal: their CAPTCHA ran on Send and nothing went. Was: pressed again through the form's
     own submit and retyped (getting round their check), then retried another day. Now: one press, 'CAPTCHA refused',
@@ -784,6 +793,48 @@ def test_mui_region_list_and_privacy_switch_unlock_send(lane, site, browser):
     assert m["status"] == "sent", (m["blocked_reason"],)
     b = [x for p, x in Handler.posts if p == "/api/enquiry"][-1]
     assert b.get("region") == "London" and b.get("policy") == "on", b
+
+
+@pytest.mark.parametrize("variant", ["", "?v=near"])
+def test_a_popup_with_booking_buttons_is_never_taken_for_a_styled_list(lane, site, browser, variant):
+    """Review A5: the styled-list fallback took whatever appeared after the click for the options - a promotion pop-up's
+    'Book a call' / 'Schedule a meeting' (a link) - and answers.choose's 'any' picked 'Book a call'. Now only a group
+    the control owns or one drawn next to it, never a link away or a submit button, and nothing that books."""
+    m = _send(lane, site, browser, "conv1_promo_list.html" + variant)
+    assert not [p for p, _ in Handler.posts if p == "/api/book"], Handler.posts      # nothing booked
+    assert m is None or m["status"] != "sent"
+
+
+def test_a_maps_notice_ok_button_is_never_taken_for_send(lane, site, browser):
+    """Live #869 bearestateagents.co.uk (forms.outline): Send was a word-less picture button, and the Google map in the
+    same contact box showed its 'can't load Google Maps' notice with an 'OK' button - taken for Send ('OK' is a Send
+    word): nothing went, 'no confirmation and the form is unchanged'. A map's own controls are never Send."""
+    m = _send(lane, site, browser, "conv1_map_send.html")
+    assert m["status"] == "sent" and m["proof_level"] in ("server", "page"), (m["status"], m["blocked_reason"])
+    assert [b for p, b in Handler.posts if p == "/api/enquiry"], Handler.posts
+
+
+def test_a_title_list_gets_rays_own_title(lane, site, browser):
+    """Live #811 wayoflife.com: 'Title is required' - a label-less drawn list of titles (Dr / Lady / Miss / Mrs / Ms / Mr
+    / Mx / Other) nothing marked required. Ray's title is Mr (as for a plain <select> of titles): never 'Other' or
+    the first one."""
+    m = _send(lane, site, browser, "conv1_title_drawer.html")
+    posts = [b for p, b in Handler.posts if p == "/api/enquiry"]
+    assert posts and posts[-1].get("title") == "Mr", (m["status"], m["blocked_reason"], posts)
+
+
+@pytest.mark.parametrize("variant", ["", "?v=req"])
+def test_an_enquiry_type_that_says_who_the_sender_is_is_never_picked(lane, site, browser, variant):
+    """Live #780 alixproperty.co.uk: 'Enquiry type' = 'Tenant looking to rent' / 'Landlord looking for a managing
+    agent' - the topic rule picked the landlord one (a false statement about us). Never: left on its placeholder when
+    optional; a required one has no honest answer (skipped, never pressed)."""
+    m = _send(lane, site, browser, "conv1_role_topic.html" + variant)
+    sent = [b for p, b in Handler.posts if p == "/submit"]
+    assert not any(b.get("subject") in ("tenant", "landlord") for b in sent), sent
+    if variant:
+        assert not sent and (m is None or m["status"] != "sent"), dict(m) if m else None
+    else:
+        assert sent and m["status"] == "sent", (m["status"], m["blocked_reason"])
 
 
 # ---------------------------------------------------------------- 17. one rule for CAPTCHA forms, whenever it shows

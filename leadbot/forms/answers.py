@@ -173,6 +173,14 @@ OWN_CLAIM = re.compile(r"\bmy\s+(?:own\s+)?(?:property|properties|home|house|fla
                        re.I)
 
 
+# 'Landlord looking for a managing agent', 'Tenants wanting to rent', 'Buyer seeking a home': a role plus what that
+# person seeks - a statement about the sender, not a topic ('Landlords' / 'Landlord services' are topics)
+ROLE_SEEKING = re.compile(r"\b(?:landlord|tenant|buyer|seller|vendor|(?:home|property\s+)?owner|investor|leaseholder|"
+                          r"resident|freeholder|occupier|applicant|student)s?\s+(?:(?:who\s+(?:is|are)\s+)?(?:looking|"
+                          r"seeking|wanting|wishing|needing|hoping|searching|interested)|who\s+(?:wants?|wish(?:es)?|"
+                          r"needs?|would\s+like))\b", re.I)
+
+
 def own_move_question(options: list[dict], k: str = "t") -> bool:
     """A list whose options are mostly the sender's own buying / selling position (OWN_MOVE): at least two of them
     and at least half of the real options."""
@@ -426,6 +434,10 @@ LOCATION_KEY = re.compile(r"\bregion\b|\blocation\b|\barea\b|\bcountry\b|\bcount
                           r"\btown\b|\bcity\b|where\s+are\s+you|nearest", re.I)
 
 
+# a person's title as a list option ('Mr', 'Mrs.', 'Dr', 'Mx' ...)
+TITLE_OPT = re.compile(r"\s*(?:mr|mrs|ms|miss|mx|dr|prof(?:essor)?|sir|lady|lord|dame|rev(?:erend)?)\.?\s*", re.I)
+
+
 def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "t",
            age: int | None = None) -> tuple[str | None, str]:
     """A required select / radio choice by Ray's rule. -> (value, how): how is 'yes_no' / 'who' / 'heard' / 'budget' /
@@ -434,9 +446,20 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
     real = [o for o in _real(options, k) if not NEVER_PICK.search(o[k])]
     if not real or own_move_question(options, k):    # BUG2: our own buying / selling position - never answered
         return None, "none"
+    # CONV1 (live #780 alixproperty.co.uk: 'Enquiry type' = 'Tenant looking to rent' / 'Landlord looking for a managing
+    # agent' - the topic rule picked the landlord one): an option that says who the SENDER is or what they seek for a
+    # property of their own is a claim about us - never picked, whatever the question
+    real = [o for o in real if not (OWN_CLAIM.search(o[k]) or ROLE_SEEKING.search(o[k]))]
+    if not real:
+        return None, "none"
     v, how = yes_no(real, key, k)
     if v is not None:
         return v, how
+    if sum(bool(TITLE_OPT.fullmatch(x[k] or "")) for x in real) >= 3:
+        # CONV1 (live #811 wayoflife.com 'Title is required': Dr / Lady / Miss / Mrs / Ms / Mr / Mx / Other drawn as a
+        # list with no label - 'Other' was picked): a list of titles gets Ray's own, Mr, as a <select> of titles does
+        o = next((x for x in real if re.fullmatch(r"\s*mr\.?\s*", x[k] or "", re.I)), None)
+        return (o["v"], "title") if o else (None, "none")
     new_o = next((x for x in real if re.search(r"^\s*new\b|\bnew\s+(?:customer|client|enquiry|business)", x[k], re.I)), None)
     if new_o and any(re.search(r"\b(?:existing|current|returning)\b", x[k], re.I) for x in real):
         return new_o["v"], "new_not_existing"          # CONV1 (wfs.uk.com): we are not their customer yet - true
