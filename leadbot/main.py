@@ -518,6 +518,13 @@ def job_rsh(ctx):
     run(ctx)
 
 
+def job_safeagent(ctx):
+    """IMP6 (16 Dec): SafeAgent member agents (store-locator JSON, polite fetcher; a refusal stops it 30 days) ->
+    finder. Off until the probe (robots + terms) has been read: tunables finder.safeagent."""
+    from .finder.safeagent import run
+    run(ctx)
+
+
 def _rsh_urgent(ctx) -> bool:
     """Every 2 h instead of 12 while the list was never loaded or providers are still waiting for a lookup (the
     first month's ~1,345 rows drain in about a day; each run keeps its own 6-minute and Companies House budgets)."""
@@ -714,6 +721,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("ico", job_ico, every=timedelta(hours=6), lane="find"),
         Job("rsh", job_rsh, every=timedelta(hours=12), lane="find", urgent=_rsh_urgent,
             urgent_every=timedelta(hours=2)),
+        Job("safeagent", job_safeagent, every=timedelta(hours=6), lane="find"),
         Job("form_predict", job_form_predict, at="02:40"),
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),

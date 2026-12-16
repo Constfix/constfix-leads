@@ -155,6 +155,9 @@ finder:
                                # the read-only measure: python -m leadbot.finder.rsh --measure --ch 200)
   rsh_every_days: 28           # the list is published monthly: fetched at most this often, loaded only when changed
   rsh_minutes_per_run: 6       # lookups per run (job every 12 h)
+  safeagent: false             # SafeAgent member agents (IMP6): on only after the read-only probe (robots + terms):
+                               # python -m leadbot.finder.safeagent --probe
+  safeagent_calls_per_run: 30  # store-locator searches per run (job every 6 h; polite fetcher pacing per request)
 
 email:
   subject_variants:
