@@ -1,0 +1,161 @@
+== diag 20261216-bug1-ar3 at 2026-12-16T08:22:12Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, f.domain, f.source, f.postcode reg_pc, substr(f.reject_reason,1,7) r, (SELECT json_extract(e.data,'$.postcodes') FROM events e WHERE e.firm_id=f.id AND e.type='rejected' ORDER BY e.id DESC LIMIT 1) pcs, (SELECT json_extract(e.data,'$.postcodes_more') FROM events e WHERE e.firm_id=f.id AND e.type='rejected' ORDER BY e.id DESC LIMIT 1) more, (SELECT json_extract(e.data,'$.phones') FROM events e WHERE e.firm_id=f.id AND e.type='rejected' ORDER BY e.id DESC LIMIT 1) phones, (SELECT json_extract(e.data,'$.segment') FROM events e WHERE e.firm_id=f.id AND e.type='rejected' ORDER BY e.id DESC LIMIT 1) seg, (SELECT value FROM kv WHERE key='area1:'||f.id) swept FROM firms f WHERE f.status='rejected' AND (f.reject_reason LIKE 'area unknown%' OR f.reject_reason LIKE 'outside area%') AND f.checked_at >= datetime('now','-3 days') ORDER BY f.reject_reason, f.id LIMIT 200
+id	name	domain	source	reg_pc	r	pcs	more	phones	seg	swept
+5	SR Plumbing	sr-plumbing.co.uk	brave	None	area un	[]	None	["441615241845"]	finders	no
+237	Gallagher Bassett UK (managed repair)	gallagherbassett.com	forms_used	None	area un	[]	None	[]	None	no
+386	Rolstons	rolstons.co.uk	forms_used	None	area un	[]	None	[]	None	no
+461	Action Dry Emergency Services	actiondry.co.uk	forms_used	None	area un	[]	None	["443300500330"]	core	no
+483	AYAssessments	ayassessments.co.uk	forms_used	None	area un	[]	None	["447506797111"]	finders	no
+535	DWF (Claims Management & Adjusting UK)	dwfgroup.com	forms_used	None	area un	[]	None	["443333202220","443333204440","447736121046","447971783533"]	event_driven	no
+539	Elite Landlords Insurance	elitelandlords.co.uk	forms_used	None	area un	[]	None	["443450400273"]	event_driven	no
+587	John Samuel Estates (JTST Property Consultants)	johnsamuelestates.co.uk	forms_used	None	area un	[]	None	[]	None	no
+594	Kullans International	kullans.co.uk	forms_used	None	area un	[]	None	[]	core	no
+599	Lion Risk Management Solutions	lionrms.uk	forms_used	None	area un	[]	None	["447766317818"]	finders	no
+660	Templar Brooks	templarbrooks.co.uk	forms_used	None	area un	[]	None	[]	core	no
+767	Goodwood Fire Safety	goodwoodfiresafety.co.uk	forms_used	None	area un	[]	None	["447738075531"]	finders	no
+915	Thrale Almshouses and Relief in Need Charity	thralealmshouses.org.uk	forms_used	None	area un	[]	None	[]	core	no
+917	TomkinsDavis	tomkinsdavis.co.uk	forms_used	None	area un	[]	None	[]	core	no
+1171	Riverside Property Services	riversidepropertyservices.com	forms_used	None	area un	[]	None	[]	None	no
+1175	Shepherds Bush Housing Group	sbhg.co.uk	forms_used	None	area un	[]	None	[]	None	no
+1410	MARY O'SULLIVAN	maryosullivan.com	ch_bulk	None	area un	[]	None	[]	core	no
+3144	isurv	isurv.com	brave	None	area un	[]	None	[]	finders	no
+3160	Inspection and Safety Checks WD17 2	fire-door-inspection.org.uk	brave	None	area un	[]	None	[]	finders	no
+3163	Certified Door Inspection Services WD17 2	firedoorinspections.org.uk	brave	None	area un	[]	None	[]	finders	no
+3164	Fire Door Inspections	fire-door-inspections.org.uk	brave	None	area un	[]	None	[]	finders	no
+3166	Fire Door Inspection Regulations & Surveys	oltecgroup.co.uk	brave	None	area un	[]	None	[]	finders	no
+3182	Leatherhead Businesses: Elevate Fire Safety with Master Fire Safety	masterfiresafety.co.uk	brave	None	area un	[]	None	["443332301305"]	finders	no
+3183	Fire Risk Assessment in Leatherhead	uk-fire-risk-assessment.co.uk	brave	None	area un	[]	None	[]	finders	no
+3201	Reliable Block Management Insurance in South Wimbledon for Residential Flats SW19 1	blockmanagementinsurance.uk	brave	None	area un	[]	None	[]	core	no
+3270	Legionella Risk Assessments in Slough SL1 1 for Water Safety Compliance	legionellariskassessments.org.uk	brave	None	area un	[]	None	[]	finders	no
+3271	LegionellaCheck	legionellacheck.org.uk	brave	None	area un	[]	None	[]	finders	no
+3272	Expert Risk Assessment Services SL1 1	legionellariskassessmentsuk.co.uk	brave	None	area un	[]	None	[]	finders	no
+3273	Property Compliance SL1 1	legionellariskassessmentsservices.co.uk	brave	None	area un	[]	None	[]	finders	no
+3276	Legionella Risk Assessments in Slough SL1 1 for Safety and Risk Compliance	legionella-risk-assessments.org.uk	brave	None	area un	[]	None	[]	finders	no
+3279	Legionella Water Testing Services in Slough SL1 1 for Accurate Results	legionellawatertesting.uk	brave	None	area un	[]	None	[]	None	no
+3280	Legionella Risk Assessors and Risk Assessment Services in Slough SL1 1	legionellariskassessors.co.uk	brave	None	area un	[]	None	[]	None	no
+3281	Reliable Legionella Risk Testing SL1 1	legionellariskassessmentpro.co.uk	brave	None	area un	[]	None	[]	finders	no
+3284	Legionella Risk Assessments	legionella-risk-assessments.uk	brave	None	area un	[]	None	[]	None	no
+3285	Legionella Risk Assessment in Slough, £12.95 DIY Legionella Risk Assessment, Legionella Risk Assessment Template for Slo	lraregister.co.uk	brave	None	area un	[]	None	["441253318463","44509202423","447813035717"]	finders	no
+3313	Inter-Property Estate Agency in North London Wood Green	inter-property.co.uk	brave	None	area un	[]	None	[]	core	no
+3319	INDEPENDENT LOSS ADJUSTERS LIMITED	register.fca.org.uk	brave	None	area un	[]	None	[]	None	no
+3320	Loss Adjuster Jobs in Southwark (Now Hiring) May 2026	breakroom.cc	brave	None	area un	[]	None	[]	None	no
+3333	Surveys, Removal & Compliance RH2 9	asbestos-specialists.org.uk	brave	None	area un	[]	None	[]	finders	no
+3353	EICR Certificate Beaconsfield	mplelectricalandson.co.uk	brave	None	area un	[]	None	[]	finders	no
+3364	AC1 Electrical	ac1electricalservices.com	brave	None	area un	[]	None	["443334330356"]	core	no
+3413	Lursoft IT	ukcompanies.lursoft.lv	brave	None	area un	[]	None	[]	None	no
+3435	Fire Strategy Reports & Planning TW9 1	firestrategy.uk	brave	None	area un	[]	None	[]	None	no
+3675	Colonel Slater Homes	colonelslaterhomes.co.uk	rsh	None	area un	[]	None	[]	None	None
+3676	Shepton Mallet United Charities	smuc.org.uk	rsh	None	area un	[]	None	[]	core	None
+38	Homemove	homemove.com	brave	None	outside	["NR3 1DD","DE24 8JZ"]	None	["443330502000","448001116768"]	finders	no
+39	Choose My Agent	choosemyagent.co.uk	brave	None	outside	["SK13 6JN"]	None	["442036086556"]	event_driven	no
+52	Amber Stays	amberstays.com	brave	None	outside	["CW5 8BP"]	None	["442033270904"]	operators	no
+56	Situ	staysitu.com	brave	None	outside	["EX2 7PH"]	None	["441392690079"]	operators	no
+124	Alan Boswell Group (block of flats insurance)	alanboswell.com	forms_used	None	outside	["NR1 1RE"]	None	["441603216350","441603218000","441603218389","441603915095"]	operators	no
+174	Catalyst Services UK Ltd	catalystservicesuk.com	forms_used	None	outside	["OL3 5DE"]	None	["441612505115","443330048008"]	finders	no
+263	Home Repair Network (HRNL)	hrnl.co.uk	forms_used	None	outside	["NG21 0HJ"]	None	["441623354207"]	event_driven	no
+341	Nexus Property & Block Management	nexusppm.co.uk	forms_used	None	outside	["SO15 2EP","BH15 9EL"]	None	["441268975436","441722333306"]	core	no
+376	Rental Asset Management	rentalassetmanagement.co.uk	forms_used	None	outside	["PO6 3TH"]	None	["447983472157"]	core	no
+456	Zenith Property Management	zenithmanagement.co.uk	forms_used	None	outside	["M4 6BB"]	None	["441612451166"]	core	no
+511	Centra Corp	centracorp.co.uk	forms_used	None	outside	["PO3 6FH","NG22 0PQ"]	None	["443335772996"]	event_driven	no
+532	Deacon (now Gallagher block-of-flats insurance)	deacon.co.uk	forms_used	None	outside	["BH8 8EJ","G2 7AT"]	None	["441202449611","443456076243","448000622343","448000929394"]	core	no
+544	FD Fire Door	fdfiredoor.co.uk	forms_used	None	outside	["CA2 5AH"]	None	["441228470470"]	operators	no
+548	Fire Engineering Consultancy	fireengineeringconsultancy.com	forms_used	None	outside	["M4 6WX","BT42 4QJ"]	None	["441613273047"]	finders	no
+627	Pyro Fire	pyrofire.co.uk	forms_used	None	outside	["DN4 5JP","SO50 4ET"]	None	["443301332150"]	finders	no
+750	Easy Housing Association (EasyHA)	easyha.org	forms_used	None	outside	["B19 3JG"]	None	["441213288436","442082002441"]	core	no
+1059	Qi Claims Group	qiclaims.co.uk	forms_used	None	outside	["DY5 1XN"]	None	["443301239160"]	event_driven	no
+1082	TBRN (The Building Repair Network)	thebuildingrepairnetwork.com	forms_used	None	outside	["CH46 7TP"]	None	["441519092788"]	event_driven	no
+1083	The Callout Network	calloutnetwork.co.uk	forms_used	None	outside	["WS7 3JQ"]	None	["448000025178"]	event_driven	no
+1095	Advance Block Management	advancebm.co.uk	forms_used	None	outside	["LS1 2ND","B1 2LP","M1 1FN","SK9 5AF"]	None	["443031231113","443300103751"]	core	no
+1195	YourRepair (home plans - engineer network)	yourrepair.co.uk	forms_used	None	outside	["ST7 1NE"]	None	["443302234422","44800111999"]	None	no
+1229	MACURI LTD	macuri.co.uk	companies_house	DN7 6RS	outside	["DN1 2HD","DN7 6RS"]	None	["441302350054","447702798198","447821703536"]	None	no
+1230	SNM PREMIER STAYS LTD	snmpremierstays.com	companies_house	S5 6HZ	outside	["S5 6HZ","S5 6HZ"]	None	["447592122369"]	operators	no
+1366	ACL Block Management	aclblockmanagement.co.uk	directory:tpi	CB23 3UY	outside	["CB23 3UY"]	None	["441223953355"]	core	no
+1367	APT Property Management Limited	aptpropertymanagement.co.uk	directory:tpi	PE28 9JJ	outside	["PE28 9JQ","PE28 9JJ"]	None	[]	core	no
+1370	Alpha Housing Services Limited	alphahousingservices.co.uk	directory:tpi	TA1 4AS	outside	["TA1 4AS","TA1 4AS"]	None	["441823270661","447003913579"]	core	no
+1375	BLM Estate Management	bathleaseholdmanagement.co.uk	directory:tpi	BA1 2LP	outside	["BA1 2LP","SN13 9RS","BA1 2LP"]	None	["441225632222"]	core	no
+1376	BNS Limited	bns.co.uk	directory:tpi	BS16 6BQ	outside	["BS16 6BQ"]	None	[]	core	no
+1377	Bartley Management Limited	bartleymanagement.co.uk	directory:tpi	SO23 7DR	outside	["G2 7AT","SO23 7DR","SO23 7DR"]	None	["443450179969"]	core	no
+1379	Belgarum Property Management Ltd	belgarum-property.co.uk	directory:tpi	SO22 5QD	outside	["SO22 5QD","SO22 5QD"]	None	["448002980069"]	core	no
+1381	Blue Property Management UK Limited	bluepropertymanagementuk.com	directory:tpi	NG1 5AF	outside	["NG1 5AF","NG1 5AF"]	None	["443300538769","443300538770"]	core	no
+1382	Brooks Estates Ltd	brooksestates.co.uk	directory:tpi	TR1 2SF	outside	["TR1 2SF","TR1 2SF"]	None	["441872309369"]	core	no
+1384	Burns Hamilton	burnshamilton.co.uk	directory:tpi	BH8 8NF	outside	["BH8 8NF","G2 7AT","BH8 8NF"]	None	["441202391663","441202553335"]	core	no
+1385	Butlin Property Services	butlinps.co.uk	directory:tpi	LE2 1XG	outside	["LE2 1XG","LE2 1XG"]	None	["441162703705"]	core	no
+1391	Cosgroves Block Management	cosgroves.co.uk	directory:tpi	PO5 3LS	outside	["PO5 3LS","PO5 3LS"]	None	["442392827827","442392827828"]	core	no
+1393	Covenant Management Limited	covman.co.uk	directory:tpi	OX28 6ER	outside	["OX28 6ER","OX28 6ER"]	None	["441993899840","447425175591"]	core	no
+1396	DNA Property Management Services	dnaproperties.co.uk	directory:tpi	BS1 5QT	outside	["BS1 5QT","BS1 5QT"]	None	["441179200141"]	core	no
+1397	Denfords Property Management	dpmhampshire.co.uk	directory:tpi	SO14 5QL	outside	["SO14 5QL","G2 7AT","SO14 5QL"]	None	["442380386970"]	core	no
+1399	Fairways Sheffield Management Limited	fairways.uk.com	directory:tpi	S4 7UQ	outside	["S4 7UQ","S8 7UJ","S4 7UQ"]	None	["441142749999"]	core	no
+1441	Ground Solutions UK Ltd	groundsolutionsuk.com	directory:tpi	DE11 0WT	outside	["DE11 0WT","DE11 0WT"]	None	["441283226293"]	core	no
+1444	Hegarty Property Management Limited	hegartypm.co.uk	directory:tpi	NN3 6BJ	outside	["NN3 6LG","NN3 6BJ"]	None	["441604210684","441604953890"]	core	no
+1447	Home From Home Property Management Limited t/a Home From Home	hfhblockmanagement.co.uk	directory:tpi	IP3 0DN	outside	["IP3 0DN","IP3 0DN"]	None	["441473858690"]	core	no
+1453	KT Management Co (UK) Ltd	kt-management.co.uk	directory:tpi	DY5 1TA	outside	["DY5 1TA","DY5 1TA"]	None	["441384573637"]	core	no
+1459	Letters Block Management	lettersblockmanagement.co.uk	directory:tpi	PE2 6FT	outside	["PE2 6FT","PE2 6FT"]	None	["441733567001","441733898589"]	core	no
+1461	Longlease Property Management Ltd	loveittslonglease.co.uk	directory:tpi	WR11 4SQ	outside	["WR11 1GP","CV1 4JL","WR11 4SQ"]	None	["441386365191","441789330846","441789333464","442475901801","442476228111"]	core	no
+1466	Napier Management Services Limited	napiermanagement.co.uk	directory:tpi	SP6 1BZ	outside	["BH1 2EF","SP6 1BD","SO14 3JZ","SP6 1BZ"]	None	["441202314511","441425650656","442380337883","447775161714"]	core	no
+1467	Niam Property Ltd	niamproperty.com	directory:tpi	DH1 4LT	outside	["DH1 4LT"]	None	["443307890962"]	core	no
+1468	Orchard Block Management Services Ltd	obmsltd.com	directory:tpi	NN1 4LQ	outside	["NN1 4LQ","NN1 4LQ"]	None	["441604620422"]	core	no
+1471	PMD Block Management Ltd	pmdblock.co.uk	directory:tpi	NN16 8JS	outside	["NN16 8JS","NN16 8JS"]	None	["441536513978","447957267482"]	core	no
+1472	Park Lane Block Management Ltd	plbm.co.uk	directory:tpi	SO15 1HN	outside	["G2 7AT","SO15 1HN","SO15 1HN"]	None	["442380330706"]	core	no
+1473	Potts Gray Management Company Ltd	pottsgray.co.uk	directory:tpi	NE33 1RF	outside	["NE33 1RF","NE33 1RF"]	None	["443300104188"]	core	no
+1733	ADI Environmental Limited	adiltd.co.uk	directory:lca	B30 3HX	outside	["B30 3HX","NN10 6FD","B24 9QG","BS40 5DJ","CH41 9HT","B24 9PR","OL6 7FW","S44 5JX","B30 3HX"]	None	["441214512255","441513880024","441934317420","448712180288"]	None	no
+1738	Aquatech Environmental Services Ltd	aquatech.uk.net	directory:lca	WV1 1LD	outside	["WV1 1LD","WV3 0BN","WV1 1LD"]	None	["441902425713"]	None	no
+1821	Blue Fish Water Management Limited	bluefishwater.co.uk	directory:lca	DY6 7NA	outside	["DY6 7FT","DY6 7NA"]	None	["443458778911","443458878911"]	None	no
+1823	Brighter Compliance Limited	brightercompliance.co.uk	directory:lca	NE32 3HH	outside	["NE32 3HH","EH2 3JP","NE32 3HH"]	None	[]	finders	no
+1824	BrodexTrident Compliance Services Ltd	brodextrident.com	directory:lca	L37 8EG	outside	["L37 8EG","B77 4GR","B79 7RB","L37 8EG"]	None	["441392241331","441704834477","448443356607"]	core	no
+1874	Diamond H2O Compliance Ltd	diamondh2o.co.uk	directory:lca	OX4 1GQ	outside	["OX4 1GQ"]	None	[]	finders	no
+1875	ECH Compliance	echcompliance.com	directory:lca	WA3 6DS	outside	["WA3 6DS","WA3 6DS"]	None	["443333356469"]	None	no
+1877	Empathy Environmental Consultants Limited	empathyec.co.uk	directory:lca	OX13 5BX	outside	["OX13 5BX"]	None	["447917729391"]	core	no
+1879	Environmental Essentials Limited	environmentalessentials.co.uk	directory:lca	ST5 6SS	outside	["ST5 6SS","ST5 6SS"]	None	["443454569953"]	core	no
+1881	Environmental Solutions (UK) Limited	environmentalsolutionsuk.com	directory:lca	SN3 1PD	outside	["SN3 1PD","SN3 1PD"]	None	["441793520968"]	None	no
+1882	Environmental Technical Services (UK) Limited	ets-h2o.co.uk	directory:lca	G33 4ER	outside	["G33 4ER","IV12 4PH","G33 4ER"]	None	["441417714600","441667459594"]	None	no
+1957	Glacier Environmental Limited	glaciergroup.co.uk	directory:lca	BS30 5LW	outside	["BS30 5LW","BS30 5LW"]	None	["441179674558"]	None	no
+1959	Guardian Hygiene Services Limited	guardian-group.co.uk	directory:lca	LN5 9FP	outside	["LN5 9FP","LN5 9FP"]	None	["441522688180"]	operators	no
+1976	MAGENTA INVENTORY AND PROPERTY SERVICES LIMITED	magentainventory.com	companies_house	B75 5BY	outside	["B75 5BY"]	None	["447504694778"]	core	no
+2068	HYDROP Environmental Consultancy Services Limited	hydrop.com	directory:lca	B72 1RT	outside	["B72 1RT","B72 1RT"]	None	["441213143494","441213542030"]	None	no
+2073	L8 Risk Management Limited	l8risk.co.uk	directory:lca	B98 0EA	outside	["B98 0EA","B98 0EA"]	None	["441527529312"]	None	no
+2086	WYNWOOD ESTATES LTD	wynwoodestates.com	companies_house	B74 3UD	outside	["B74 3UD"]	None	[]	None	no
+2093	GRAY PROPERTY MANAGEMENT LIMITED	gray-property-management.co.uk	companies_house	PO8 0BZ	outside	["PO8 0BZ"]	None	["442392597567"]	core	no
+2190	Ligtas Consultancy and Training Limited	ligtas.co.uk	directory:lca	CF15 7QX	outside	["CF15 7TW","CF15 7QX"]	None	["442922800000"]	finders	no
+2194	Maxigiene Environmental Services Ltd	maxigiene.co.uk	directory:lca	FY5 1HL	outside	["FY5 2DB","FY5 1HL"]	None	["441253825987"]	core	no
+2270	MW Legionella Compliance Ltd	mwlcompliance.co.uk	directory:lca	NE33 2AN	outside	["NE33 2AN"]	None	["441914862373"]	operators	no
+2277	PTSG Water Treatment Ltd (formerly trading as HCS Water Treatment Ltd and Total Environmental Compliance Limited)	ptsg.co.uk	directory:lca	WA8 0SL	outside	["WF10 5HW","WA8 0SL"]	None	["441977668771"]	finders	no
+2278	Pure Air & Water Compliance Services Ltd	pureaw.co.uk	directory:lca	L34 5RR	outside	["L34 1BD","L34 5RR"]	None	["441514306191","441518372020"]	core	no
+2279	Qube Environmental Limited	qube-uk.co.uk	directory:lca	ST15 0RZ	outside	["ST15 0RZ","B37 7ES","ST15 0RZ"]	None	["441212705653","441782791483","448081080766"]	finders	no
+2280	Ravenscroft Environmental Services	ravenscroft-enviro.co.uk	directory:lca	B60 4JZ	outside	["B60 4JZ","B60 4JZ"]	None	["441527306247"]	operators	no
+2299	GREENLEAF COMMERCIAL LIMITED	greenleafcommercial.co.uk	companies_house	DL10 6RP	outside	["DL10 6RP","DL10 6RP"]	None	["441325377035","447947733303"]	finders	no
+2359	SMS Environmental Limited	sms-environmental.co.uk	directory:lca	OX11 0RA	outside	["OX11 0RA","DE6 3FA","CF3 0EY","ML4 3NJ","OX11 0RA"]	None	["441235835835","441332588114","441698907770","442921051110","448001382121"]	None	no
+2361	System Management Consultants Ltd	smcltd.org	directory:lca	PE27 3NP	outside	["PE27 3NP"]	None	["441480447422"]	operators	no
+2438	Vector-Compliance Ltd	vector-compliance.co.uk	directory:lca	CF33 6AL	outside	["CF33 6AL","CF33 6AL"]	None	["441656746860"]	finders	no
+2440	Water Compliance Services Ltd	watercompliance.co.uk	directory:lca	HD1 1RL	outside	["HD1 1RL","HD1 1RL"]	None	["441924723725","448001303221"]	None	no
+2472	Water Hygiene Centre Limited	waterhygienecentre.com	directory:lca	OX7 3EW	outside	["OX7 3EW","OX7 3EW"]	None	["441993840400"]	finders	no
+2474	Water Hygiene Services Ltd	waterhygieneservices.co.uk	directory:lca	LS7 2JF	outside	["LS7 2JF","LS7 2JF"]	None	["441132679785"]	operators	no
+2477	Zeta Compliance Services Limited	zetaservices.co.uk	directory:lca	OX26 2UB	outside	["OX26 2UA","OX26 2UB"]	None	["441869326000","443300434344"]	finders	no
+2487	The Fire Protection Association	thefpa.co.uk	directory:fia	None	outside	["OX17 3NS","GL56 9LH"]	None	["441608812500","4416088125001","4416088125002","4416088125003","4416088125004","4416088125005","4416088125006","4416088125007","4416088125008","4416088125009","441608812518"]	finders	no
+2494	NICK HYNES REAL ESTATE LIMITED	nickhynesrealestate.uk	companies_house	SK11 7RL	outside	["SK11 7RL"]	None	["447720543941"]	core	no
+2835	ALPHA BUILDING CONSULTANTS LIMITED	alphabuildingconsultants.com	companies_house	DL10 5HG	outside	["DL10 5HG"]	None	[]	event_driven	no
+3185	HawkSwift	hawkswift.co.uk	brave	None	outside	["DN9 1GR"]	None	["447718611667"]	finders	no
+3190	Surrey EPCs	surrey-epc.co.uk	brave	None	outside	["TQ6 9PY"]	None	["447855799768"]	finders	no
+3204	RightToManage.ai	righttomanage.ai	brave	None	outside	["BH24 1DW"]	None	["441425524082"]	core	no
+3208	Right to Manage Companies	rtmestates.co.uk	brave	None	outside	["NG13 8FB"]	None	["441949838656"]	core	no
+3211	Westminster Almshouses Foundation Profile: GoodHub	goodhub.com	brave	None	outside	["BA1 2PH"]	None	["441225312388"]	core	no
+3223	Commercial & Residential Property Management	casasales.co.uk	brave	None	outside	["WN2 3BU"]	None	["441942732208","447392911584","447498970885","447597603400","447729451691","447749941755","447866199117"]	core	no
+3229	Frost's Estate Agents	frosts.co.uk	brave	None	outside	["NE2 1QP"]	None	[]	core	no
+3289	Woodstead	woodstead.uk	brave	None	outside	[]	["NG1 1HS"]	["441157954564","441159455447"]	core	no
+3298	Home	bloc-pm.co.uk	brave	None	outside	["B3 1QG"]	None	["441217981459"]	core	no
+3338	Property Management Wales	propertymanagementwales.co.uk	brave	None	outside	["SY1 1JZ"]	None	["448001950884"]	core	no
+3343	Insurance Repair & Restore	dryfixsolutions.co.uk	brave	None	outside	["WS7 3JQ"]	None	["441543477128","441543753979"]	event_driven	no
+3345	Home	williamspitt.co.uk	brave	None	outside	["LS28 6BN"]	None	["441132220046","441132360091","441133220046"]	event_driven	no
+3359	JB Electrical	justinbucknellelectrical.co.uk	brave	None	outside	["OX26 5EG","OX17 3SN","OX26 6QP"]	None	["441869713007"]	core	no
+3363	Beaconsfield, Buckinghamshire UK	winstanley-electrical.com	brave	None	outside	["WN2 3BU"]	None	["448000389786"]	finders	no
+3365	UK Electrical Safety Testing	24nationwide.co.uk	brave	None	outside	["LS10 2DB","WN2 3BU","DN31 2AW"]	None	["441472362119","441942615090","448000266675"]	finders	no
+3369	Rent My Home	rentmyhome.co.uk	brave	None	outside	["LE1 3TE"]	None	["441162291021","442038756999","443301242919"]	core	no
+3401	UPWAY HOUSING LTD	upwayhousing.co.uk	companies_house	B73 5DA	outside	["B73 5DA"]	None	["441213680800","441213681155","441213681177","441217048000","441217048100","441217048200","441922650000","443002003100","443005552852","443005552855","443453003900","443456000723","443456088545","443457500500","448003891011"]	core	no
+3494	BELLWAY HOMES LIMITED	bellway.co.uk	ch_bulk	NE13 8BF	outside	["NE13 8BF","NE13 8BF"]	None	[]	core	no
+3612	GREYHOLD LIMITED	greyhold.co.uk	companies_house	SK10 4DU	outside	["SK10 4DU"]	None	["447503279762","44800111999"]	core	None
+3674	Granville Community Homes Limited	granvillecommunityhomes.co.uk	rsh	None	outside	["L1 5JW"]	None	[]	core	None
+3678	Magna Housing Limited	magna.org.uk	rsh	None	outside	["DT1 2PJ"]	None	["441218276625","448000121700","448003586025"]	core	None
+3679	Westward Housing Group Limited	westwardhousing.org.uk	rsh	None	outside	["TQ12 4PH","EX39 3HN"]	None	["441237428094","441626355137","443001001010","447515197006","447990536536"]	core	None
+3681	VETERANS HOUSING C.I.C.	veteranshousing.co.uk	companies_house	PE2 9BT	outside	["PE2 9BT","PE2 9BT"]	None	["441159196609","447561698715","447561698716"]	None	None
+3683	LAV ENERGY SURVEYOR SERVICES LTD	lavenergy.co.uk	companies_house	CV23 9LJ	outside	["CV23 9LJ"]	None	["441788486040","447552157035"]	finders	None
+(156 row(s))

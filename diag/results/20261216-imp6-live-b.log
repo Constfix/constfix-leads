@@ -1,0 +1,66 @@
+== diag 20261216-imp6-live-b at 2026-12-16T08:22:12Z (server time UTC) ==
+
+$ sql: SELECT substr(company_no,1,2) pfx, (postcode IS NULL) no_pc, state, COUNT(*) n FROM rsh_providers WHERE state!='new' GROUP BY 1,2,3 ORDER BY n DESC LIMIT 20
+pfx	no_pc	state	n
+RS	1	done	39
+CE	1	done	30
+None	1	done	9
+IP	1	done	8
+09	0	out	4
+11	0	done	4
+01	0	out	3
+03	0	out	3
+04	0	out	3
+08	0	done	3
+08	0	out	3
+12	0	out	3
+02	0	out	2
+03	0	done	2
+04	0	done	2
+10	0	out	2
+05	0	done	1
+06	0	done	1
+06	0	out	1
+07	0	out	1
+(20 row(s))
+
+$ sql: SELECT reg_no, name, corporate_form, company_no, postcode, area, state, substr(result,1,60) r FROM rsh_providers WHERE state!='new' AND (area IN ('E','EC','N','NW','SE','SW','W','WC','BR','CR','DA','EN','HA','IG','KT','RM','SM','TW','UB','WD','AL','CM','SS','ME','TN','GU','RH','SL','HP','LU','SG','RG') OR result LIKE 'added%') LIMIT 30
+reg_no	name	corporate_form	company_no	postcode	area	state	r
+5105	Broadway Living RP Limited	Company	11940146	W5 2HL	W	done	no website found (no site names the firm)
+5139	Bromley and Croydon Women's Aid Limited	Charitable company	03320296	EC2V 8EG	EC	done	no website found (no domain resolves)
+5075	Citizen Housing Group Limited	Registered society	OC425143	WC2A 1LS	WC	done	added as a firm (checker next)
+5168	Colonel Slater Homes	Charitable incorporated organisation	CE022163	None	None	done	added as a firm (checker next)
+4792	Depaul Housing Services	Charitable company	08561164	SE1 4QQ	SE	done	no website found (no site names the firm)
+4787	District Homes C.I.C	Company	08580060	WC1H 9JG	WC	done	no website found (no domain resolves)
+5170	Granville Community Homes Limited	Registered society	RS009203	None	None	done	added as a firm (checker next)
+4847	Henley YMCA	Charitable company	04299623	RG9 1NZ	RG	done	no website found (no site names the firm)
+5064	HFL Homes Limited	Company	10847988	SW2 1RW	SW	done	no website found (time box)
+5152	J49 Ltd	Charitable company	11688135	SE8 3HS	SE	done	no website found (no domain resolves)
+4844	Magna Housing Limited	Registered society	RS007520	None	None	done	added as a firm (checker next)
+5095	Outreach Housing Limited	Company	11164788	N16 6DW	N	done	no website found (no site names the firm)
+4842	Passage Housing Services	Charitable company	09337431	SW1P 1NL	SW	done	no website found (no site names the firm)
+5142	Shepton Mallet United Charities	Charitable incorporated organisation	CE011676	None	None	done	added as a firm (checker next)
+4853	Southend-on-Sea Young Men's Christian Association	Charitable company	05051166	SS1 2FY	SS	done	already a firm we know (same company number)
+5173	Thames Reach Housing	Charitable company	11462686	SE5 8UA	SE	done	no website found (no site names the firm)
+5242	The Sheppard Trust	Charitable company	06621820	KT8 9FJ	KT	done	no website found (no site names the firm)
+5198	The Whiteley Homes Trust	Charitable company	04957706	KT12 4BF	KT	done	no website found (time box)
+4826	Westward Housing Group Limited	Registered society	RS007350	None	None	done	added as a firm (checker next)
+4854	YMCA East Surrey	Charitable company	03716594	RH1 6JJ	RH	done	no website found (no site names the firm)
+4841	Your Place (London) Limited	Charitable company	08075329	E16 4HB	E	done	no website found (no site names the firm)
+(21 row(s))
+
+$ sql: SELECT f.id, f.name, f.website, f.status, substr(f.reject_reason,1,60) r, f.keyword FROM firms f WHERE f.source='rsh'
+id	name	website	status	r	keyword
+3674	Granville Community Homes Limited	https://granvillecommunityhomes.co.uk/	rejected	outside area (London and the towns within about an hour of i	rsh:unknown
+3675	Colonel Slater Homes	https://colonelslaterhomes.co.uk/	rejected	area unknown	rsh:unknown
+3676	Shepton Mallet United Charities	https://www.smuc.org.uk/	rejected	area unknown	rsh:unknown
+3677	Citizen Housing Group Limited	https://citizenhousing.org.uk/	rejected	not confirmed corporate (PECR)	rsh:WC
+3678	Magna Housing Limited	https://www.magna.org.uk/	rejected	outside area (London and the towns within about an hour of i	rsh:unknown
+3679	Westward Housing Group Limited	https://www.westwardhousing.org.uk/	rejected	outside area (London and the towns within about an hour of i	rsh:unknown
+(6 row(s))
+
+$ sql: SELECT corporate_form, COUNT(*) n FROM rsh_providers WHERE state!='new' AND postcode IS NULL AND company_no IS NOT NULL GROUP BY 1
+corporate_form	n
+Charitable incorporated organisation	30
+Registered society	47
+(2 row(s))
