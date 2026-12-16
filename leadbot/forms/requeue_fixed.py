@@ -57,6 +57,18 @@ HAND = [(re.compile(r"SMTP|own email is broken|mail_failed|could not authenticat
                     r"please e-?mail", re.I), "their website's email is broken"),
         (re.compile(r"form service refused it \(HTTP 403\)|server refused it \(HTTP 40[36]\)|HTTP 429", re.I),
          "their firewall / form service turned the bot away")]
+# APP1 (16 Dec): a SECOND chance, once, for forms that failed only because a required choice was left unanswered
+# BEFORE the fixes for those choices went live (release-20261216-0719, 03:22 UTC: late / styled / snapped-back lists,
+# tile groups, a hidden Region list - bug2@87424b1, blockers@babcb08). Their one normal requeue (23:58) still ran on
+# the old code, so the once-per-firm rule left them given up without ever meeting the fixed code (live: wfs.uk.com
+# 'Which sector', fernbuildingsurveyors Wix 'Survey Type', burstone 'region'). Only firms never tried since the fix;
+# one try each (kv requeued_fixed2:<id>), then the normal rules. Run once by auto_once (RUN2_VERSION).
+RUN2_KEY = "requeue_fixed2_ran"
+RUN2_VERSION = "2026-12-16c"
+CHOICES_FIXED_AT = "2026-12-16 03:22:00"          # UTC, release-20261216-0719 deployed
+CHOICE_LEFT = re.compile(r"(?:browser validation stopped the form|Send button stayed greyed out)[\s\S]*"
+                         r"(?:Please select an item in the list|Please select one of these options|Please check this box|"
+                         r"Please fill out this field)", re.I)
 NOT_AGAIN = re.compile(r"captcha|resident|careers|no sales|no_solicitation|bank|tax|password|fact looks|sample for Ray|"
                        r"superseded|assist:|phrase checker|check_form_message|forbidden address|own buying / selling position", re.I)
 
@@ -121,16 +133,51 @@ def plan(ctx, days: int = 2) -> list[dict]:
     return sorted(rows, key=lambda r: (r["action"], r["firm_id"]))
 
 
+def plan_second(ctx, days: int = 2) -> list[dict]:
+    """APP1: firms whose form failed on a required choice left unanswered before CHOICES_FIXED_AT and that the fixed
+    code never tried (see CHOICE_LEFT). Read-only. -> rows like plan(), action 'retry', key requeued_fixed2:<id>."""
+    since = _since(ctx, days)
+    last: dict[int, str] = {}
+    for m in ctx.db.all("SELECT firm_id, blocked_reason FROM messages WHERE channel='form' AND status='failed' AND "
+                        "created_at >= ? AND created_at < ? AND COALESCE(variant,'') NOT IN ('assist','by_hand') "
+                        "ORDER BY id", (since, CHOICES_FIXED_AT)):
+        if m["firm_id"]:
+            last[m["firm_id"]] = m["blocked_reason"] or ""
+    rows = []
+    for fid, reason in last.items():
+        if not CHOICE_LEFT.search(reason) or NOT_AGAIN.search(reason) or ctx.db.kv_get(f"requeued_fixed2:{fid}"):
+            continue
+        f = ctx.db.one("SELECT * FROM firms WHERE id=?", (fid,))
+        if f is None or f["status"] not in ("verified", "contacted"):
+            continue
+        if f["status"] == "verified" and f["channel"] not in ("form", "none"):
+            continue                                   # moved elsewhere since (email lane, Ray)
+        if ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE firm_id=? AND channel='form' AND created_at >= ?",
+                         (fid, CHOICES_FIXED_AT), 0):
+            continue                                   # the fixed code has had its go already
+        if ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE firm_id=? AND status='sent' AND sent_at >= ?",
+                         (fid, since), 0):
+            continue                                   # contacted since: nothing to redo
+        url = f["form_url"] or _notes(f).get("form_url")
+        if not url:
+            continue
+        rows.append({"firm_id": fid, "name": f["name"], "status": f["status"], "channel": f["channel"],
+                     "form_url": url, "action": "retry", "key": f"requeued_fixed2:{fid}",
+                     "why": "a required choice we left unanswered before the fix went live"})
+    return sorted(rows, key=lambda r: r["firm_id"])
+
+
 def apply(ctx, rows: list[dict]) -> dict:
     from leadbot.forms import by_hand
     today = ctx.now().date().isoformat()
     done = {"retry": 0, "fresh": 0, "server": 0, "hand": 0}
     for r in rows:
         fid = r["firm_id"]
+        key = r.get("key") or f"requeued_fixed:{fid}"    # APP1: the second chance has its own once-only key
         f = ctx.db.one("SELECT * FROM firms WHERE id=?", (fid,))
-        if f is None or ctx.db.kv_get(f"requeued_fixed:{fid}"):
+        if f is None or ctx.db.kv_get(key):
             continue
-        ctx.db.kv_set(f"requeued_fixed:{fid}", today)
+        ctx.db.kv_set(key, today)
         if r["action"] == "hand":
             mid = ctx.db.scalar("SELECT id FROM messages WHERE firm_id=? AND channel='form' ORDER BY id DESC LIMIT 1",
                                 (fid,))
@@ -169,6 +216,16 @@ def auto_once(ctx) -> dict | None:
     return done
 
 
+def auto_second_once(ctx) -> dict | None:
+    """APP1: the second chance (plan_second), applied once by the forms lane after this release. Never twice."""
+    if ctx.dry_run or ctx.db.kv_get(RUN2_KEY) == RUN2_VERSION:
+        return None
+    ctx.db.kv_set(RUN2_KEY, RUN2_VERSION)
+    done = apply(ctx, plan_second(ctx))
+    ctx.db.log_event("requeue_fixed_auto", None, "forms", {**done, "second_chance": True})
+    return done
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m leadbot.forms.requeue_fixed")
     ap.add_argument("--apply", action="store_true", help="make the changes (default: dry run, read-only)")
@@ -176,7 +233,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     from leadbot.context import build_context
     ctx = build_context()
-    rows = plan(ctx, max(1, min(7, a.days)))
+    rows = plan(ctx, max(1, min(7, a.days))) + plan_second(ctx, max(1, min(7, a.days)))   # APP1: + second chance
     words = {"retry": "one more normal try", "fresh": "one try on a freshly loaded page",
              "server": "one more try (their server erred)", "hand": "to Ray's 'send by hand' list"}
     by = {}

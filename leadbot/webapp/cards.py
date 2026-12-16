@@ -252,6 +252,8 @@ FIXED = {
 # Ray 16 Dec 04:30 ('no box for our message if not ignore'): left alone on purpose - not tried, not a failure, not red
 SKIPPED = {
     "no_message_box": ("No box for our message", "skipped: the form only takes contact details (call-back forms)"),
+    "no_honest_answer": ("Insists on a tick that isn't true for us", "skipped: e.g. every box of 'Praise / Complaint / "
+                         "I am a Landlord' required - never ticked"),
 }
 
 

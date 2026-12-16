@@ -8,6 +8,7 @@ import json
 import logging
 import random
 import re
+import threading
 import time
 from contextlib import nullcontext
 from datetime import timedelta, timezone
@@ -22,6 +23,7 @@ from . import fieldfmt as F
 from . import answers as A
 from . import proof as P
 from . import unblock as U
+from . import load_guard as LG
 from .caps import forms_cap_today
 from .inspect import classify, consents_on, inspect_page, marketing_required_on, pick_form, store_notes, tick_allow
 
@@ -166,12 +168,53 @@ def _jitter(ctx, gap: float) -> float:
     return 0.4
 
 
+MAX_WORKERS = 8            # SPEED1 (16 Dec): forms browsers side by side at most (was 4); Ray's Settings 1-8
+
+
 def forms_workers(ctx) -> int:
-    """How many forms workers (browsers) run side by side: forms.workers in config/limits.yaml (1-4, default 1)."""
+    """How many forms workers (browsers) run side by side: forms.workers in config/limits.yaml, or Ray's Settings
+    'Forms side by side' (1-MAX_WORKERS, default 1). Read on every run, so a change applies within a minute."""
     try:
-        return max(1, min(4, int(ctx.limits.get("forms", "workers", default=1) or 1)))
+        return max(1, min(MAX_WORKERS, int(ctx.limits.get("forms", "workers", default=1) or 1)))
     except (TypeError, ValueError):
         return 1
+
+
+# SPEED1: the websites the forms workers are on right now (host -> worker), so no two workers are ever on the same
+# website at the same time - more workers never means a site is asked more often. In-process (all workers are
+# threads of the one bot process).
+_ON_SITE: dict[str, int] = {}
+_ON_SITE_LOCK = threading.Lock()
+
+
+def site_of(firm) -> str:
+    """The firm's website host (no 'www.'): its domain, else the host of its form / website address."""
+    keys = firm.keys() if hasattr(firm, "keys") else ()
+    for k in ("domain", "form_url", "website"):
+        v = (firm[k] if k in keys else None) or ""
+        host = (urlparse(v).netloc if "//" in v else v).lower().split("@")[-1].split(":")[0].strip()
+        if host:
+            return host[4:] if host.startswith("www.") else host
+    return ""
+
+
+def take_site(firm, worker: int) -> bool:
+    """True (and the site is this worker's until free_site) unless another worker is on the same website now."""
+    host = site_of(firm)
+    if not host:
+        return True
+    with _ON_SITE_LOCK:
+        if _ON_SITE.get(host, worker) != worker:
+            return False
+        _ON_SITE[host] = worker
+        return True
+
+
+def free_site(firm, worker: int) -> None:
+    host = site_of(firm)
+    with _ON_SITE_LOCK:
+        if host and _ON_SITE.get(host) == worker:
+            del _ON_SITE[host]
 
 
 def pace_key(worker: int = 0) -> str:
@@ -211,12 +254,30 @@ def _reserve_send(ctx, mid: int) -> bool:
     return cur.rowcount > 0
 
 
-def _pace(ctx, sleep, worker: int = 0) -> bool:
-    """Wait until min_seconds_between (+ jitter) has passed since this worker's last real submission.
-    Sleeps in short steps so /pause takes effect within a minute. False if paused or the window closed."""
-    gap = float(ctx.limits.get("forms", "min_seconds_between", default=150))
+def pace_gap(ctx) -> float:
+    """forms.min_seconds_between: seconds one worker leaves between its own forms (0 = none, SPEED1 16 Dec: each
+    worker goes straight to its next firm, always a different website)."""
+    try:
+        return max(0.0, float(ctx.limits.get("forms", "min_seconds_between", default=150)))
+    except (TypeError, ValueError):
+        return 150.0
+
+
+def _pace_target(ctx, worker: int = 0) -> float:
+    """time.time() this worker may press Send again: its last submission + min_seconds_between (+ jitter), drawn
+    ONCE per firm (SPEED1: the second look after filling drew a fresh jitter and could wait again). 0 = no wait."""
+    gap = pace_gap(ctx)
+    if gap <= 0:
+        return 0.0
     last = float(ctx.db.kv_get(pace_key(worker)) or 0)
-    wait = last + gap * (1 + random.uniform(0, _jitter(ctx, gap))) - time.time()
+    return last + gap * (1 + random.uniform(0, _jitter(ctx, gap)))
+
+
+def _pace(ctx, sleep, worker: int = 0, until: float | None = None) -> bool:
+    """Wait until min_seconds_between (+ jitter) has passed since this worker's last real submission (or until
+    `until`, a _pace_target already drawn for this firm). Sleeps in short steps so /pause takes effect within a
+    minute. False if paused or the window closed."""
+    wait = (_pace_target(ctx, worker) if until is None else until) - time.time()
     while wait > 0:
         step = min(wait, 10.0)
         sleep(step)
@@ -224,6 +285,25 @@ def _pace(ctx, sleep, worker: int = 0) -> bool:
         if _not_now(ctx):
             return False
     return _not_now(ctx) is None
+
+
+def _steps(t_claim: float, t0: float, t_loaded: float, t_filled: float, t1: float | None = None,
+           t_click: float | None = None, t_result: float | None = None, t_end: float | None = None) -> dict:
+    """SPEED1 (16 Dec): where one firm's time went, in seconds (time.monotonic() marks from _process), for the form
+    events: pace = waiting before the page (min_seconds_between), load = opening the site and finding the form,
+    fill = writing + filling (+ the filled picture), wait = pacing again + the site's own hidden check fields,
+    prep = Send checks before the first press, confirm = first press -> verdict (retries included), after = proof
+    outline + pictures; total = claim -> outcome. A dry run has pace/load/fill only."""
+    def r(a, b):
+        return round(max(0.0, b - a), 1)
+    out = {"pace": r(t_claim, t0), "load": r(t0, t_loaded), "fill": r(t_loaded, t_filled)}
+    if t1 is None or t_result is None or t_end is None:
+        out["total"] = r(t_claim, t_filled)
+        return out
+    click = t_click if t_click is not None else t_result
+    out.update(wait=r(t_filled, t1), prep=r(t1, click), confirm=r(click, t_result), after=r(t_result, t_end),
+               total=r(t_claim, t_end))
+    return out
 
 
 def _dwell_target(ctx) -> float:
@@ -490,7 +570,8 @@ def _note_blockers(ctx, fid: int, cats: list[str], stats: dict | None) -> None:
             stats["blocked_by"][c] = stats["blocked_by"].get(c, 0) + 1
 
 
-QUIET_SKIPS = ("no_message_box",)        # Ray 16 Dec 04:30: ignored, not a failure, not red on the card
+QUIET_SKIPS = ("no_message_box", "no_honest_answer")   # Ray 16 Dec 04:30: ignored, not a failure, not red on the card
+# APP1: no_honest_answer = their form insists on ticks no honest sender would make (unblock.no_honest_ticks)
 
 
 def _note_skipped(ctx, fid: int, cat: str, stats: dict | None) -> None:
@@ -1402,6 +1483,12 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     if _dedupe(page, form):
         st.setdefault("fixes", []).append("their page had copied our form: used the copy that is showing")
     floc = fr.locator(f'[data-lbf="{form["index"]}"]')          # a <form> or a contact widget (IMP6)
+    if not _box_there(floc):
+        # APP1 (live 16 Dec, warrenputney 3383: 'Locator.evaluate: Timeout 15000ms ... form[data-lbf="0"]' crashed the
+        # attempt): their page drew the whole form again while we filled it, so none of our answers are in it. Never
+        # pressed; one more try another day (the normal failed-form rule), without waiting 15 s for the old form.
+        return "failed", ("their page re-drew the whole form while we filled it, so our answers were lost - "
+                          "nothing was sent"), False
     early = _before_send(page, form, st)       # BUG2: an app-only Send, or answers their page emptied
     if early:
         return early
@@ -1415,7 +1502,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         ok, why, fixes = U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])
         st["fixes"] += fixes
         if not ok:
-            return "failed", why, False
+            return ("skipped" if st.get("no_honest_answer") else "failed"), why, False      # APP1: quiet skip
     done = U.answer_placeholders(page, form, st)       # Ray 01:42: no choice left on its placeholder before Send
     if done:
         st["fixes"].append("before Send, answered: " + ", ".join(done[:4]))
@@ -1439,6 +1526,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         if attempts and _booking_press(floc, send):       # a later try never presses a booking control either
             return "failed", _booking_press(floc, send), True
         st["clicked"] = True
+        st.setdefault("t_click0", time.monotonic())      # SPEED1: the first press, for the per-step times
         _click(page, form, floc, send)
         before["t_click"] = time.monotonic()
         try:
@@ -1773,7 +1861,7 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
 def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, worker: int = 0) -> str:
     """One firm, start to finish. Hard time limits (watchdog) around everything except pacing. Never raises."""
     fid = firm["id"]
-    t0 = time.monotonic()
+    t0 = t_claim = time.monotonic()
     ctx.db.kv_set(f"{_attempt_key(ctx)}{fid}", ctx.now().date().isoformat())     # one attempt per firm per day
     from leadbot.checker.gate import next_form_kind
     kind = next_form_kind(ctx, firm)
@@ -1788,7 +1876,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
     wd = wd2 = wd3 = None
     # Pacing BEFORE the page loads (live 15 Dec: 'Please refresh the page and try again', expired WordPress nonces):
     # the form is loaded fresh, filled and sent within seconds, never minutes later.
-    if not _pace(ctx, sleep, worker):
+    until = _pace_target(ctx, worker)          # one draw per firm: the look after filling uses the same target
+    if not _pace(ctx, sleep, worker, until):
         ctx.db.execute("DELETE FROM kv WHERE key=? AND value=?", (f"{_attempt_key(ctx)}{fid}", ctx.now().date().isoformat()))
         return _skip(ctx, firm, "stopped while pacing (paused or window closed)", channel=None)
     t0 = time.monotonic()
@@ -1994,13 +2083,14 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 ctx.db.execute("UPDATE messages SET status='dry_run', screenshot_path=? WHERE id=?", (filled, mid))
                 ctx.db.log_event("form_dry_run", fid, "forms",
                                  {"message_id": mid, "url": url, "kind": kind, "secs": round(time.monotonic() - t0, 1),
-                                  "auto_answered": _auto_answered(plan)})
+                                  "auto_answered": _auto_answered(plan),
+                                  "steps": _steps(t_claim, t0, t_loaded, time.monotonic())})
                 return "dry_run"
 
         t_filled = time.monotonic()
         # pacing (gap since this worker's last send), then the dwell (the page open ~20-35 s, like a person): the
         # two waits overlap, so the dwell only adds time when the pacing wait was shorter
-        if not _pace(ctx, sleep, worker) or not _dwell(ctx, sleep, t_open, _dwell_target(ctx)):
+        if not _pace(ctx, sleep, worker, until) or not _dwell(ctx, sleep, t_open, _dwell_target(ctx)):
             ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=? AND status='drafted'",
                            ("stopped while pacing", mid))
             return _skip(ctx, firm, "stopped while pacing (paused or window closed)", channel=None)
@@ -2043,6 +2133,17 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                                        and st["frame"] == form["frame"]])
             main_s, extra_s = P.wait_s(SUBMIT_BUDGET_S)
             status, detail, submitted = _submit(page, form, wait_s=main_s, state=state, fields=fields, extra_s=extra_s)
+            t_result = time.monotonic()
+            if status == "skipped" and not submitted:
+                # APP1: a required question with no honest answer (their form insists): left alone quietly, never
+                # pressed, not a failure and not retried (it won't change); what we tried is kept with the event
+                ctx.db.execute("UPDATE messages SET status='blocked', sent_at=NULL, blocked_reason=? WHERE id=?",
+                               (detail[:300], mid))                # never pressed: not a contact, not an attempt
+                ctx.db.log_event("form_no_honest_answer", fid, "forms",
+                                 {"message_id": mid, "boxes": (state.get("no_honest_answer") or [])[:6],
+                                  "fixes": (state.get("fixes") or [])[:6]})
+                _note_skipped(ctx, fid, "no_honest_answer", stats)
+                return _permanent(ctx, firm, detail, rotation)
             if submitted:
                 ctx.db.kv_set(pace_key(worker), str(time.time()))
             if state.get("message_refit"):             # BUG2: their limit made us send a shorter version: record it
@@ -2122,7 +2223,9 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                                    "fixes": (state.get("fixes") or [])[:6], "send_button": state.get("send"),
                                    "auto_answered": _auto_answered(plan, state),
                                    "dwell": dwell_s, "tokens": tok_seen[:6], "tokens_empty": tok_empty[:6],
-                                   "secs": round((t_filled - t0) + (time.monotonic() - t1), 1)})   # pacing not counted
+                                   "secs": round((t_filled - t0) + (time.monotonic() - t1), 1),   # pacing not counted
+                                   "steps": _steps(t_claim, t0, t_loaded, t_filled, t1, state.get("t_click0"),
+                                                   t_result, time.monotonic())})
         return status
     except Exception as e:  # one bad site never stops the run
         fired = bool((wd and wd.fired) or (wd2 and wd2.fired) or (wd3 and wd3.fired))
@@ -2250,8 +2353,9 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
     recover_unfinished(ctx)
     release_due_retries(ctx)
     try:                                        # once after the 16 Dec fixes: the fixed skips / failures try again
-        from .requeue_fixed import auto_once
+        from .requeue_fixed import auto_once, auto_second_once
         auto_once(ctx)
+        auto_second_once(ctx)                  # APP1: choices left unanswered before the 16 Dec fixes, once
     except Exception:
         log.exception("requeue_fixed (auto, once) failed")
     why = _not_now(ctx)
@@ -2280,21 +2384,38 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
             if why:
                 counts["note"] = why
                 break
+            if worker >= forms_workers(ctx):            # Ray lowered 'Forms side by side': this one stops here
+                counts["note"] = f"worker {worker + 1} is off now ({forms_workers(ctx)} side by side)"
+                break
             if sess is None and not _alive(browser):
                 counts["note"] = "browser is gone"
                 break
-            try:
-                br = sess.get() if sess is not None else browser
-            except Exception as e:      # can't start Chromium at all: stop this run, try again next minute
-                ctx.db.log_event("forms_browser_error", source="forms", data={"error": f"{type(e).__name__}: {str(e)[:200]}"})
-                counts["note"] = f"browser would not start ({type(e).__name__})"
+            go, held, hold_why = LG.wait_for_room(ctx, worker, sleep, stop=lambda: bool(_not_now(ctx)))
+            stats["held_secs"] = stats.get("held_secs", 0.0) + held       # workers 3+: server short of CPU/memory
+            if not go:
+                counts["note"] = _not_now(ctx) or f"holding back: {hold_why}"
                 break
-            if not claim_firm(ctx, firm["id"]):       # another worker (or run) has it today: leave it alone
-                stats["claimed_elsewhere"] = stats.get("claimed_elsewhere", 0) + 1
+            if not take_site(firm, worker):           # another worker is on this website right now: later
+                stats["site_busy"] = stats.get("site_busy", 0) + 1
                 continue
-            t, p0 = time.monotonic(), paced[0]
-            stats["attempted"] += 1
-            out = _process(ctx, sess, br, firm, _sleep, stats, worker=worker)
+            try:
+                if not claim_firm(ctx, firm["id"]):   # another worker (or run) has it today: leave it alone
+                    stats["claimed_elsewhere"] = stats.get("claimed_elsewhere", 0) + 1
+                    continue
+                try:                                  # SPEED1: the browser only once a firm is ours (with several
+                    br = sess.get() if sess is not None else browser   # workers most picks are taken elsewhere)
+                except Exception as e:  # can't start Chromium at all: stop this run, try again next minute
+                    ctx.db.execute("DELETE FROM kv WHERE key=? AND value=?",      # the firm is free again
+                                   (f"{_attempt_key(ctx)}{firm['id']}", ctx.now().date().isoformat()))
+                    ctx.db.log_event("forms_browser_error", source="forms",
+                                     data={"error": f"{type(e).__name__}: {str(e)[:200]}"})
+                    counts["note"] = f"browser would not start ({type(e).__name__})"
+                    break
+                t, p0 = time.monotonic(), paced[0]
+                stats["attempted"] += 1
+                out = _process(ctx, sess, br, firm, _sleep, stats, worker=worker)
+            finally:
+                free_site(firm, worker)
             form_secs.append(time.monotonic() - t - (paced[0] - p0))
             counts[out] += 1
             done += out in ("sent", UNCONFIRMED, "failed", "dry_run")
@@ -2312,6 +2433,7 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
             "avg_form_secs": round(sum(form_secs) / len(form_secs), 1) if form_secs else 0.0,
             "max_form_secs": round(max(form_secs), 1) if form_secs else 0.0,
             "per_hour": round(real * 3600 / wall, 1) if wall > 0 else 0.0, "browser_launches": launches,
-            "worker": worker, "claimed_elsewhere": stats.get("claimed_elsewhere", 0)}
+            "worker": worker, "claimed_elsewhere": stats.get("claimed_elsewhere", 0),
+            "site_busy": stats.get("site_busy", 0), "held_secs": round(stats.get("held_secs", 0.0), 1)}
     ctx.db.log_event("forms_run", source="forms", data=data)
     return counts

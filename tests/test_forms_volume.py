@@ -137,6 +137,7 @@ def test_pacing_fits_the_daily_target_in_the_forms_window(fctx, monkeypatch):
     monkeypatch.setattr(S, "done_today", lambda c: 0)
     start = datetime(2026, 12, 15, 0, 0, tzinfo=UK) + timedelta(minutes=hm(win["start"]) + 30)
     fctx.now = lambda: start
+    gap = gap or 45.0                                     # SPEED1: no gap live (0); the jitter rule for a gap > 0
     assert S._jitter(fctx, gap) == 0.4                    # early, all to go: plenty of time each
     late = datetime(2026, 12, 15, 0, 0, tzinfo=UK) + timedelta(minutes=hm(win["end"]) - 120)
     fctx.now = lambda: late

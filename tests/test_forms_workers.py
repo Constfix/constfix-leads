@@ -240,21 +240,27 @@ def test_cap_filled_by_another_worker_means_no_click(wctx, monkeypatch):
 
 
 def test_workers_setting_adds_lanes(wctx):
+    """SPEED1 (16 Dec): a lane for every possible worker (2..8) exists from the start; one above forms.workers (Ray's
+    Settings 'Forms side by side') is idle - its job is not due - so a change applies within a minute."""
     assert S.forms_workers(wctx) == 2
-    assert M.forms_worker_lanes(wctx) == ["forms2"]
+    assert M.forms_worker_lanes(wctx) == [f"forms{i}" for i in range(2, S.MAX_WORKERS + 1)]
     js = {j.name: j for j in M.jobs(wctx)}
-    assert js["forms"].lane == "forms" and js["forms_2"].lane == "forms2"
-    assert js["forms_2"].when is M._in_forms_window and js["forms_2"].every == js["forms"].every
+    assert js["forms"].lane == "forms" and js["forms_2"].lane == "forms2" and js["forms_8"].lane == "forms8"
+    assert js["forms_2"].every == js["forms"].every
+    assert js["forms_2"].when(wctx) and not js["forms_3"].when(wctx)          # 2 side by side: worker 3 idle
     assert "forms_2" not in {j.name for j in M.jobs()}                         # no ctx: the plain list
     wctx.limits = _Limits(wctx.limits, workers=1)
-    assert M.forms_worker_lanes(wctx) == [] and "forms_2" not in {j.name for j in M.jobs(wctx)}
+    assert not js["forms_2"].when(wctx)
+    wctx.limits = _Limits(wctx.limits, workers=5)
+    assert js["forms_5"].when(wctx) and not js["forms_6"].when(wctx)
     wctx.limits = _Limits(wctx.limits, workers=99)
-    assert S.forms_workers(wctx) == 4                                          # never more than 4 browsers
+    assert S.forms_workers(wctx) == S.MAX_WORKERS == 8                         # never more than 8 browsers
+    assert js["forms_8"].when(wctx)
 
 
-def test_live_config_runs_two_workers(ctx):
-    assert S.forms_workers(ctx) == int(ctx.limits.get("forms", "workers")) == 2
-    assert M.forms_worker_lanes(ctx) == ["forms2"]
+def test_live_config_workers(ctx):
+    assert S.forms_workers(ctx) == int(ctx.limits.get("forms", "workers")) >= 2
+    assert len(M.forms_worker_lanes(ctx)) == S.MAX_WORKERS - 1
 
 
 def test_live_captcha_claim_keeps_the_forms_lane_off(wctx):

@@ -1,0 +1,12 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<div id="app"><form action="/submit" method="post" id="rf">
+  <p><label for="n">Name *</label><input id="n" name="name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+</form></div>
+<script>let done = false;   // APP1: their app draws the WHOLE form again once typing starts (warrenputney 3383, 16 Dec)
+document.getElementById('app').addEventListener('input', () => { if (done) return; done = true;
+  setTimeout(() => { const app = document.getElementById('app');
+    app.innerHTML = app.innerHTML.replace(/ data-lbf="[^"]*"/g, '').replace(/ data-lb="[^"]*"/g, ''); }, 50); });</script>
+</body></html>

@@ -346,7 +346,8 @@ MODULES: dict[str, dict] = {
                                                      "--agents": None}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
-BUILTINS = ("ps", "status", "df", "uptime", "free", "version")
+BUILTINS = ("ps", "status", "df", "uptime", "free", "version", "nproc", "stats")   # nproc / stats: SPEED1 16 Dec,
+# CPUs of the server and each container's CPU / memory right now (read-only, no arguments)
 SAFE_TOKEN = re.compile(r"^[A-Za-z0-9_.,:=/@%+-]{1,120}$")
 BAD_CHARS = re.compile(r"[;|&$`<>\\(){}\[\]!*?~\"']")
 SQL_FORBIDDEN = re.compile(r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|ATTACH|DETACH|PRAGMA|VACUUM|REINDEX|"
@@ -371,7 +372,10 @@ class Cmd:
         if self.kind == "logs":
             return compose + ["logs", "--no-color", *self.args]
         if self.kind == "builtin":
-            return {"ps": compose + ["ps"], "df": ["df", "-h", "/"], "uptime": ["uptime"], "free": ["free", "-m"]
+            return {"ps": compose + ["ps"], "df": ["df", "-h", "/"], "uptime": ["uptime"], "free": ["free", "-m"],
+                    "nproc": ["nproc"],
+                    "stats": ["docker", "stats", "--no-stream", "--format",
+                              "{{.Name}} cpu {{.CPUPerc}} mem {{.MemUsage}} ({{.MemPerc}}) pids {{.PIDs}}"],
                     }.get(self.args[0])
         return None
 
@@ -452,7 +456,7 @@ def parse_request(text: str) -> list[Cmd]:
          logs <service> [--since 30m] [--tail 400] [--grep words|more]
          sql: SELECT ...                    (one read-only statement; the database is opened read-only)
          shot <message id>                  (that form's proof picture, as a file next to the result)
-         ps | status | df | uptime | free | version
+         ps | status | df | uptime | free | version | nproc | stats
        Anything else -> RequestRejected (the whole request is refused; nothing runs)."""
     cmds: list[Cmd] = []
     for raw in (text or "").splitlines():

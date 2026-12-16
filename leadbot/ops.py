@@ -24,7 +24,8 @@ BACKUP_MAX_AGE_H = 36
 CACHE_CAP_MB = 1024
 SHOT_COMPRESS_DAYS = 30
 ZOMBIE_ALERT = 10
-CHROME_ALERT = 60                 # Chromium processes at night (forms lane closed): a leak if this many are left
+CHROME_ALERT = 120                # Chromium processes at 03:15: a leak if this many are left (SPEED1: up to 8 forms
+                                  # browsers + the checker's may be working then, ~9 processes each)
 
 
 def _mb(n: int | float) -> float:

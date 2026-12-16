@@ -28,6 +28,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+MAX_WORKERS = 8          # = leadbot.forms.submit.MAX_WORKERS (a test keeps them equal)
+
 UK = ZoneInfo("Europe/London")
 RUN_BATCH = 10                       # main.job_forms: submit_due_forms(ctx, max_n=10)
 FULL_RATE = 30                       # forms/hour the design allows (80 s gap + jitter + ~25 s per form ≈ 34-36)
@@ -340,7 +342,7 @@ def analyse(db, limits=None, now: datetime | None = None, hours: int = 3, settin
     cfg_workers = 1
     if limits is not None:
         try:
-            cfg_workers = max(1, min(4, int(limits.get("forms", "workers", default=1) or 1)))
+            cfg_workers = max(1, min(MAX_WORKERS, int(limits.get("forms", "workers", default=1) or 1)))
         except (TypeError, ValueError):
             cfg_workers = 1
     for h in fh:          # old events (one lane, no 'worker' field) count as one worker

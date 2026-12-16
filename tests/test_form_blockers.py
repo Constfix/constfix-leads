@@ -199,9 +199,12 @@ def test_group_that_insists_on_every_box_gets_the_honest_ones_only(live, site, b
     fid = add_firm(live, site, "blockers.html?p=group_insist", key="bl_insist")
     Handler.posts.clear()
     c = _run(live, browser)
-    assert c["failed"] == 1 and not _posted()
-    why = _msg(live, fid)["blocked_reason"]
-    assert "Praise" in why and "Complaint" in why, why     # what still stopped it, in the browser's words
+    # APP1 (coordinator 16 Dec, keystagecic): no honest answer left -> skipped quietly, never pressed, not a failure
+    assert c["failed"] == 0 and not _posted()
+    m = _msg(live, fid)
+    why = m["blocked_reason"]
+    assert m["status"] == "blocked" and why.startswith("required fields we can't fill honestly"), why
+    assert "Praise" in why and "Complaint" in why, why     # what still stopped it, named
     ev = json.dumps([json.loads(r["data"]) for r in live.db.all("SELECT data FROM events WHERE firm_id=?", (fid,))])
     assert "their form insisted on more ticks: Other" in ev and "Praise" not in ev.split("insisted on more ticks")[1][:40]
 
