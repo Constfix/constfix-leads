@@ -6,6 +6,7 @@ so /pause stops everything within a minute.
 from __future__ import annotations
 
 import logging
+import re
 import sqlite3
 import sys
 import threading
@@ -90,10 +91,43 @@ class Job:
             self.failures = 0
         except Exception as e:
             self.failures += 1
-            log.error("job %s failed: %s\n%s", self.name, type(e).__name__, traceback.format_exc(limit=3))
-            ctx.db.log_event("job_failed", data={"job": self.name, "error": type(e).__name__})
+            # the frames nearest the error (limit=3 used to log the OUTERMOST three: the job runner, not the cause)
+            log.error("job %s failed: %s\n%s", self.name, type(e).__name__, traceback.format_exc(limit=-8))
+            info = failure_info(e)
+            ctx.db.log_event("job_failed", data={"job": self.name, **info})
             if self.failures == 3:
-                ctx.notifier.alert(f"The '{self.name}' job has failed 3 times in a row ({type(e).__name__}). I'll keep retrying.")
+                at = f" at {info['where']}" if info.get("where") else ""
+                ctx.notifier.alert(f"The '{self.name}' job has failed 3 times in a row ({type(e).__name__}{at}). "
+                                   f"I'll keep retrying.")
+
+
+_SECRET = re.compile(r"(?i)\b(api[_-]?key|access[_-]?token|token|secret|password|passwd|pwd|authorization|bearer|"
+                     r"cookie|session)\b(\s*[=:]\s*|\s+)['\"]?[^\s'\",;)]+")
+_LONG = re.compile(r"\b\d{6,12}:[A-Za-z0-9_-]{20,}\b|[A-Za-z0-9+/_=-]{32,}")      # bot tokens, keys, long blobs
+
+
+def redact(text: str) -> str:
+    """No secrets in events: key=value style secrets and long token-like strings become '…'."""
+    t = _SECRET.sub(lambda m: f"{m.group(1)}=…", str(text or ""))
+    return _LONG.sub("…", t)
+
+
+def failure_info(e: BaseException) -> dict:
+    """What a job_failed event records (BUG 16 Dec: 'KeyError' alone was undiagnosable): the exception type, its
+    message (redacted, <=200), where it happened in OUR code (file:line function + that code line) and, when the
+    innermost frame is in a library, that frame too. Never variable values, request bodies or settings."""
+    tb = traceback.extract_tb(e.__traceback__) if e.__traceback__ else []
+    ours = [f for f in tb if "/leadbot/" in f.filename.replace("\\", "/")]
+
+    def at(f) -> str:
+        return f"{f.filename.replace(chr(92), '/').split('/leadbot/')[-1]}:{f.lineno} {f.name}"
+    out = {"error": type(e).__name__, "message": redact(str(e))[:200]}
+    if ours:
+        out["where"] = at(ours[-1])
+        out["line"] = redact((ours[-1].line or "").strip())[:160]
+    if tb and (not ours or tb[-1] is not ours[-1]):
+        out["innermost"] = f"{tb[-1].filename.replace(chr(92), '/').split('/')[-1]}:{tb[-1].lineno} {tb[-1].name}"
+    return out
 
 
 # ---------------- job functions ----------------
@@ -570,11 +604,35 @@ PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
              "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "tools.failure_report",
              "ai_guard", "checker.big_managers")
+PREIMPORT_SKIP = ("webapp.__main__",)       # entry points run code when imported
+
+
+def _every_module() -> tuple[str, ...]:
+    """Every module of the leadbot package (relative names), found on disk - nothing to keep up to date by hand."""
+    import pkgutil
+    pkg = sys.modules[__package__]
+    out = []
+    for m in pkgutil.walk_packages(pkg.__path__, f"{__package__}."):
+        rel = m.name.split(".", 1)[1]
+        if not rel.endswith("__main__") and rel not in PREIMPORT_SKIP:
+            out.append(rel)
+    return tuple(sorted(out))
+
+
+# BUG 16 Dec (job_failed KeyError x3 / ImportError x2 on 15 Dec at 13:07, 14:38, 16:44 UTC - each right after a
+# restart): two lane threads importing the same module for the first time at once. The hand list above missed every
+# module added since (forms.widgets, forms.reword, forms.unblock, checker.gate ...), so now EVERY module of the package
+# is imported in the main thread before any lane starts (154 modules, ~0.5 s). Known ones first, in their old order.
+try:
+    PREIMPORT = PREIMPORT + tuple(m for m in _every_module() if m not in PREIMPORT)
+except Exception:                                # walking the package must never stop the bot
+    pass
 
 
 def _preimport() -> None:
     """15 Dec live: 'job forms failed: KeyError: leadbot.finder' right after start - two threads importing the same
-    package at once. Import them all here, in the main thread, before any thread starts."""
+    package at once. Import them all here (every module of the package), in the main thread, before any thread
+    starts."""
     import importlib
     for ext in ("lxml.etree", "bs4", "bs4.builder"):   # 15 Dec live: 'checker error (FeatureNotFound)' after restarts -
         try:                                            # lxml half-imported by two threads, so bs4 had no lxml builder
