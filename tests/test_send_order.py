@@ -72,7 +72,7 @@ def test_send_order_report(live):
     ro = SimpleNamespace(db=RODB(live.db.path), limits=live.limits, settings=live.settings, now=live.now,
                          dry_run=False, paused=False)
     text = S.report(ro, n=3, left=5, mx=False)
-    assert f"1. #{a} Aston Pearl (astonpearl.co.uk) - new; rank 0.656" in text
+    assert f"1. #{a} Aston Pearl (astonpearl.co.uk) - new; fit 0; rank 0.656" in text      # BLOCKB: fit shown
     assert f"2. #{b} Generic One" in text and f"3. #{e} Aston Pearl Lettings" in text   # share: int(3*0.34)=1 generic
     assert "generic inbox share used up today" in text and f"#{c} Generic Two" in text
     assert "no address passes (not a mailbox for a property enquiry" in text and f"#{d} British Land" in text

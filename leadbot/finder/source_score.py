@@ -18,17 +18,28 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from datetime import timedelta
 
 from .keywords import GOOD_STATUSES, POSITIVE_REPLIES
 
-HUMAN = ("interested", "job", "price", "certs", "call", "keep_on_file", "question", "other", "stop")
-POSITIVE = tuple(POSITIVE_REPLIES)
+HUMAN = ("interested", "job", "price", "certs", "call", "keep_on_file", "question", "other", "stop", "complaint",
+         "approved")
+# BLOCKB 16 Dec: only a POSITIVE person reply raises a source (live: directories x1.379 from Courtney Green's 'No
+# thanks', SIC 68310 x1.356 from Payinless's, and an automated 'valuation booked' mail counted as a person). An
+# opt-out counts against the source (OPTOUT_WEIGHT of a positive), a question / 'other' reply is neutral, and an
+# automated mail stored under a person's category (no-reply sender, CRM / booking system, acknowledgement wording)
+# is an auto-reply, never a person.
+POSITIVE = tuple(POSITIVE_REPLIES) + ("approved",)
+OPTOUT = ("stop", "complaint")
+OPTOUT_WEIGHT = 0.5
 PRIOR_SENDS = 40          # shrink each source's reply rate towards the overall rate, as if it had 40 more sends
-MIN_HUMAN = 5             # person replies overall before any source weight is used
+MIN_HUMAN = 10            # POSITIVE replies overall before any source weight is used (P3 spec: MIN_POSITIVE 10)
+MIN_POSITIVE = MIN_HUMAN
 MIN_ACCEPTED = 15         # accepted sends in a group before it gets its own weight
 MAX_TILT = 0.12           # most a weight can move a found firm's check priority
 REFRESH_MIN = 60
+WEIGHTS_V = 2             # BLOCKB: weights cached by the old rule (opt-outs as a plus) are not used
 
 
 def group_keys(source: str | None, keyword: str | None = None) -> list[str]:
@@ -45,7 +56,38 @@ def group_keys(source: str | None, keyword: str | None = None) -> list[str]:
 
 
 def _blank() -> dict:
-    return {k: 0 for k in ("found", "checked", "leads", "sent", "accepted", "acks", "human", "positive")}
+    return {k: 0 for k in ("found", "checked", "leads", "sent", "accepted", "acks", "human", "positive", "optout",
+                           "won")}
+
+
+_BOOKED = re.compile(r"(?i)\b(?:valuation|viewing|appointment|booking|meeting|visit|call ?back)\b.{0,40}?\b(?:booked|"
+                     r"confirmed|confirmation|scheduled|reserved|arranged)\b|\b(?:booking|appointment) (?:reference|"
+                     r"ref|number)\b|\byour (?:valuation|viewing|appointment|booking) (?:is|has been|on)\b")
+
+
+_REPLY_PREFIX = re.compile(r"(?i)^\s*(?:re|aw|sv|antw|fw|fwd)\s*:")
+# A site's copy of the form we filled in (live 16 Dec 14:17: Yasmeen Residential's 'WPForms' notification and AJ
+# Estate Agent's 'The message was sent successfully.' were stored as 'stop'), not a reply typed by a person.
+_FORM_COPY = re.compile(r"(?i)\bwpforms\b|\b(?:message|enquiry|inquiry|form|submission|request)\s+(?:was|has been)\s+"
+                        r"(?:sent|submitted)\b|\bsent successfully\b|\bnew (?:form )?(?:entry|submission)\b")
+
+
+def automated(r) -> bool:
+    """A stored reply that a system sent, whatever category it got: a no-reply / notification sender, a property CRM
+    or helpdesk domain, acknowledgement or booking-confirmation wording ('Valuation confirmed - Wednesday 16 December
+    at 17:00'), 'this is an automated message', or a site's copy of our form (not a 'Re:' / 'Fw:' mail)."""
+    from ..outreach_mail import replies as R
+    keys = r.keys() if hasattr(r, "keys") else r
+    get = (lambda k: (r[k] or "") if k in keys else "")
+    frm, subj, snip = get("from_addr"), get("subject"), get("snippet")
+    addr = R.parseaddr(frm)[1] or frm
+    if R.NOREPLY_RE.match(addr or "") or R._dom_in(R._addr_dom(frm), R.CRM_DOMAINS):
+        return True
+    if R.approved_us(snip):                    # 'you have been added to our approved contractor list': a person's act
+        return False
+    if not _REPLY_PREFIX.match(subj) and _FORM_COPY.search(f"{subj}\n{snip}"):
+        return True
+    return bool(R.ACK_SUBJ.search(subj) or R.AUTO_BODY.search(snip) or _BOOKED.search(f"{subj}\n{snip}"))
 
 
 def funnel(ctx, days: int = 30) -> dict[str, dict]:
@@ -80,32 +122,56 @@ def funnel(ctx, days: int = 30) -> dict[str, dict]:
         if r["accepted"]:
             bump(r["source"], r["keyword"], "accepted")
     if firms:
-        q = ",".join("?" * len(HUMAN))
-        replies = db.all(f"SELECT firm_id, MAX(category='autoack') AS ack, MAX(category IN ({q})) AS human, "
-                         f"MAX(category IN ({','.join('?' * len(POSITIVE))})) AS pos FROM replies "
-                         "WHERE firm_id IS NOT NULL GROUP BY firm_id", (*HUMAN, *POSITIVE))
-        for r in replies:
-            f = firms.get(r["firm_id"])
-            if not f:
+        flags: dict[int, set] = {}
+        for r in db.all("SELECT * FROM replies WHERE firm_id IS NOT NULL"):
+            if r["firm_id"] not in firms:
                 continue
-            for field, flag in (("acks", r["ack"]), ("human", r["human"]), ("positive", r["pos"])):
-                if flag:
-                    bump(f["source"], f["keyword"], field)
+            cat = r["category"]
+            if cat == "autoack" or (cat in HUMAN and automated(r)):
+                kinds = {"acks"}
+            elif cat in HUMAN:
+                kinds = {"human"} | ({"positive"} if cat in POSITIVE else set()) | ({"optout"} if cat in OPTOUT else set())
+            else:
+                continue                       # bounce / out of office / newsletter: no reply at all
+            flags.setdefault(r["firm_id"], set()).update(kinds)
+        # BLOCKB P3: the outcomes table (lead_outcomes: Ray's inbox answers, Fixflo jobs, the bot's replies) for the
+        # same firms - positive = job / approved / positive, 'won' = job / approved; stops count as opt-outs
+        try:
+            ids = list(firms)
+            for i in range(0, len(ids), 500):
+                part = ids[i:i + 500]
+                for o in db.all(f"SELECT f.id fid, o.kind FROM lead_outcomes o JOIN firms f ON f.domain=o.domain "
+                                f"WHERE f.id IN ({','.join('?' * len(part))})", part):
+                    k = flags.setdefault(o["fid"], set())
+                    if o["kind"] in ("job", "approved", "positive"):
+                        k |= {"human", "positive"} | ({"won"} if o["kind"] in ("job", "approved") else set())
+                    elif o["kind"] in ("stop", "complaint"):
+                        k |= {"human", "optout"}
+                    elif o["kind"] == "neutral":
+                        k.add("human")
+        except Exception:                      # noqa: BLE001 - no lead_outcomes table yet
+            pass
+        for fid, kinds in flags.items():
+            f = firms[fid]
+            for field in kinds:
+                bump(f["source"], f["keyword"], field)
     return out
 
 
 def weights(f: dict[str, dict]) -> dict[str, float]:
-    """{group: multiplier around 1.0}. Person replies per accepted send, shrunk to the overall rate."""
+    """{group: multiplier around 1.0}. POSITIVE person replies per accepted send, less OPTOUT_WEIGHT per opt-out,
+    shrunk to the overall positive rate. Questions / 'other' replies and auto-replies move nothing."""
     tot = f.get("all") or _blank()
     den = "accepted" if tot["accepted"] else "sent"      # before proof levels existed only 'sent' is known
-    if tot["human"] < MIN_HUMAN or tot[den] <= 0:
+    if tot["positive"] < MIN_HUMAN or tot[den] <= 0:
         return {}
-    rate = tot["human"] / tot[den]
+    rate = tot["positive"] / tot[den]
     out = {}
     for k, c in f.items():
         if k == "all" or c[den] < MIN_ACCEPTED:
             continue
-        shrunk = (c["human"] + PRIOR_SENDS * rate) / (c[den] + PRIOR_SENDS)
+        net = c["positive"] - OPTOUT_WEIGHT * c.get("optout", 0)
+        shrunk = (net + PRIOR_SENDS * rate) / (c[den] + PRIOR_SENDS)
         out[k] = round(min(1.6, max(0.6, shrunk / rate)), 3)
     return out
 
@@ -114,13 +180,13 @@ def cached_weights(ctx) -> dict[str, float]:
     raw = ctx.db.kv_get("source_reply_weights")
     if raw:
         d = json.loads(raw)
-        if d.get("at", "") > (ctx.now() - timedelta(minutes=REFRESH_MIN)).isoformat():
+        if d.get("v") == WEIGHTS_V and d.get("at", "") > (ctx.now() - timedelta(minutes=REFRESH_MIN)).isoformat():
             return d["w"]
     try:
         w = weights(funnel(ctx))
     except Exception:
         w = {}
-    ctx.db.kv_set("source_reply_weights", json.dumps({"at": ctx.now().isoformat(), "w": w}))
+    ctx.db.kv_set("source_reply_weights", json.dumps({"at": ctx.now().isoformat(), "w": w, "v": WEIGHTS_V}))
     return w
 
 
@@ -142,16 +208,16 @@ def report_lines(ctx, days: int = 30, top: int = 25) -> list[str]:
     w = weights(f)
     tot = f.get("all") or _blank()
     lines = [f"Sources, last {days} days (firms): found -> checked -> leads -> sent -> accepted -> auto-reply -> "
-             f"person replied -> positive | weight",
+             f"person replied -> positive (opted out) | weight",
              f"ALL: {tot['found']} -> {tot['checked']} -> {tot['leads']} -> {tot['sent']} -> {tot['accepted']} -> "
-             f"{tot['acks']} -> {tot['human']} -> {tot['positive']}"
-             + ("" if tot["human"] >= MIN_HUMAN else f"  (weights start at {MIN_HUMAN} person replies)")]
+             f"{tot['acks']} -> {tot['human']} -> {tot['positive']} ({tot['optout']})"
+             + ("" if tot["positive"] >= MIN_HUMAN else f"  (weights start at {MIN_HUMAN} positive replies)")]
     keys = sorted((k for k in f if k != "all"), key=lambda k: (-f[k]["sent"], -f[k]["found"], k))[:top]
     for k in keys:
         c = f[k]
         lines.append(f"{k}: {c['found']} -> {c['checked']} -> {c['leads']} -> {c['sent']} -> {c['accepted']} "
                      f"({_pct(c['accepted'], c['sent'])}) -> {c['acks']} -> {c['human']} "
-                     f"({_pct(c['human'], c['accepted'])}) -> {c['positive']} | "
+                     f"({_pct(c['human'], c['accepted'])}) -> {c['positive']} ({c['optout']}) | "
                      + (f"x{w[k]}" if k in w else "-"))
     return lines
 

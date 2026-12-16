@@ -99,6 +99,11 @@ contact_rules:
                                    # "more than 50" over 50) in the email lane's first email and the 'pro' first forms;
                                    # forms up to 105 words and emails up to email.max_body_words_with_line with it,
                                    # else left out; messages.personal_line=1 (wording card: with vs without)
+  subcontract_lane: false          # LEAD3 (16 Dec): contractors that SUBCONTRACT as leads (checker/subcontract.py). Ray
+                                   # approved the lead type; his wording is NOT approved: OFF. false = the checker drops
+                                   # them as competitors as before. true = they become segment 'subcontract_partner';
+                                   # sending also needs writer.SUBCONTRACT_WORDING_APPROVED. Dry run first:
+                                   # 'leadbot checker.subcontract --report'.
   hold_for_ray:                    # BUG2 email pre-flight (16 Dec, coordinator): firms no cold message goes to until Ray
                                    # decides (held, never deleted); send_gate says the reason. Remove a line to release.
     britishland.com: "held for Ray: FTSE-100 landlord"
@@ -145,7 +150,7 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
   hidden_token_wait_seconds: 8     # the site's own hidden check fields (nonce, Akismet ak_js, CleanTalk JS check):
   empty_token_action: retry        # wait for its own script to fill them; still empty -> retry another day once, then
                                    # send flagged. retry | send (log only) | off. We never fill them ourselves
-  rotation_days: 14                # Ray (15 Dec): forms rotate - firms we used before get the form again every 2 weeks
+  rotation_days: 7                 # Ray (16 Dec 15:14 UK, "lets do 7 day rotation"; was 14 from 15 Dec): firms we used before get the form again every week
   rotation_max: 0                  # 0 = keep rotating until crossed off: they approve us, ask us to stop, complain,
                                    # or reply (a reply is Ray's conversation, so cold forms stop)
   complaint_halves_cap: true
@@ -190,6 +195,8 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
     enabled: true                  # NO form (or the site was too slow) get ONE more look with the improved finder
     per_day: 40                    # (leadbot/forms/refind.py; robots.txt, honest user agent). CAPTCHA, refused
     per_run: 8                     # (firewall / bot check), broken and wrong-purpose forms never. Job every 30 min.
+    email_per_day: 80              # BLOCKB task 12: + email-lane firms whose check found no form (never Ray's big
+    email_per_run: 6               # managers / Fixflo users); the same one look each, a usable form -> 'form'.
 
 budget:
   default_monthly_usd: 0           # Ray (15 Dec): free only. Free allowances (Brave's $5 credit) still work.

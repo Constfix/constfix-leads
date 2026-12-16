@@ -117,7 +117,8 @@ def test_daily_cap_and_switch(ctx, monkeypatch):
 def test_live_config_and_job():
     import yaml
     lim = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "limits.yaml").read_text())
-    assert lim["forms"]["refind"] == {"enabled": True, "per_day": 40, "per_run": 8}
+    assert lim["forms"]["refind"] == {"enabled": True, "per_day": 40, "per_run": 8, "email_per_day": 80,
+                                      "email_per_run": 6}             # BLOCKB task 12: + the email-lane look
     src = (Path(__file__).resolve().parents[1] / "leadbot" / "main.py").read_text()
     assert 'Job("refind", job_refind, every=timedelta(minutes=30), lane="check")' in src
 

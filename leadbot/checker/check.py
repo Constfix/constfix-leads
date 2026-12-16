@@ -90,19 +90,38 @@ RETRYABLE = re.compile(r"retry later$|^site unreachable or blocks bots \((?:Conn
                        r"WriteTimeout|ConnectError|RemoteProtocolError|blocked HTTP 429)\)$")
 
 
+# BLOCKB F5 (live 16 Dec 14:38 UTC): 113 firms rejected 'ConnectError' / 'ConnectTimeout' used all 3 quick retries
+# within ~10 h of a burst from 15 Dec 23:06 (a site, or the network, down for a night), and the 7-day second chance
+# was still days away. A network error only (never a refusal: 403 / 401 / challenge / robots / 429 stay as they
+# are) gets ONE more try at least LATE_RETRY_H after its last check (kv check_retry_late:<id>).
+LATE_RETRY = re.compile(r"^site unreachable or blocks bots \((?:ConnectTimeout|ReadTimeout|PoolTimeout|WriteTimeout|"
+                        r"ConnectError|RemoteProtocolError)\)$")
+LATE_RETRY_H = 24
+
+
 def requeue_retryable(ctx, after_hours: int = 6, max_tries: int = 3, stale_checking_hours: int = 1) -> dict:
     """Put retryable rejects back to 'found' after `after_hours` (at most `max_tries` times per firm, counted in kv
-    check_retry:<id>), and free firms left in 'checking' by a restart. Returns counts."""
+    check_retry:<id>), and free firms left in 'checking' by a restart. A network error that used its tries gets one
+    late try LATE_RETRY_H after its last check. Returns counts."""
     db = ctx.db
     out = {"requeued": 0, "gave_up": 0, "unstuck": 0}
-    rows = db.all("SELECT id, reject_reason FROM firms WHERE status='rejected' AND reject_reason IS NOT NULL "
-                  "AND checked_at <= datetime('now', ?)", (f"-{int(after_hours)} hours",))
+    rows = db.all("SELECT id, reject_reason, checked_at FROM firms WHERE status='rejected' AND reject_reason IS NOT "
+                  "NULL AND checked_at <= datetime('now', ?)", (f"-{int(after_hours)} hours",))
+    late_cut = db.scalar("SELECT datetime('now', ?)", (f"-{LATE_RETRY_H} hours",))
     for r in rows:
         if not RETRYABLE.search(r["reject_reason"]):
             continue
         key = f"check_retry:{r['id']}"
         tries = int(db.kv_get(key) or 0)
         if tries >= max_tries:
+            if (LATE_RETRY.search(r["reject_reason"]) and (r["checked_at"] or "") <= late_cut
+                    and not db.kv_get(f"check_retry_late:{r['id']}")):
+                db.kv_set(f"check_retry_late:{r['id']}", late_cut)
+                db.execute("UPDATE firms SET status='found', updated_at=datetime('now') WHERE id=? AND "
+                           "status='rejected'", (r["id"],))
+                out["late"] = out.get("late", 0) + 1          # also counted in 'requeued'
+                out["requeued"] += 1
+                continue
             out["gave_up"] += 1
             continue
         db.kv_set(key, str(tries + 1))
@@ -196,7 +215,10 @@ def _check(ctx, firm, ev: dict) -> dict:
     if segment is None:              # the site says nothing: an official record may (agent 6, idea #5: block
         from .records import enabled as _rec_on, record_segment     # companies care of it, SIC 68320, TPI ...)
         rec = record_segment(ctx, firm) if _rec_on(ctx) else None   # (free: before the paid AI - IMP3b, 16 Dec)
-        if rec:
+        from .records import sic_only
+        if rec and sic_only(rec):            # BLOCKB R8: the SIC code alone is no target type - the AI decides
+            ev["sic_record"] = rec[2]
+        elif rec:
             segment, firm_type, ev["segment_record"] = rec
             ev["segment_from"] = "record"
     from . import landlords                 # ENH1 (Ray 16 Dec 03:00 'its about lead'): a company that owns homes and
@@ -207,6 +229,14 @@ def _check(ctx, firm, ev: dict) -> dict:
             segment, firm_type, seg_score = "core", landlords.LABEL, max(seg_score, 2)
             ev["segment_from"] = "landlord"
             ev["landlord"] = {"why": j.why, "signals": j.signals[:6]}
+    if segment is None and (firm["segment"] or "") == "subcontract_partner":    # LEAD3 (R1 A2): a contractor the
+        from . import subcontract                     # register finder found (lane OFF: at_check is None, as before)
+        sub = subcontract.at_check(ctx, firm, site, text)
+        if sub is not None:
+            ev["subcontract"] = sub.as_ev()
+            if sub.lead:
+                segment, firm_type, seg_score = subcontract.SEGMENT, subcontract.FIRM_TYPE, max(seg_score, 2)
+                ev["segment_from"] = "subcontract judge"
     # IMP3b (16 Dec, AI cost): when the free rules can't tell, the paid AI segment call waits until the free checks
     # below (area, PECR, still alive) have passed - a firm those reject never costs an AI call.
     ev["segment_by"] = "rules" if segment else "none"          # IMP1: where the segment came from
@@ -330,6 +360,10 @@ def _check(ctx, firm, ev: dict) -> dict:
     if is_block and form_url and not blocks.own_host(form_url, site.domains | {domain}):
         ev["form_offsite"] = form_url            # BLOCK1: only the block's own website form, never someone else's
         form_url, notes = None, {**(notes or {}), "has_form": False, "offsite": True}
+    from . import subcontract              # LEAD3: a subcontractor application / supply-chain form is never ours
+    if segment == subcontract.SEGMENT and subcontract.application_form(form_url):
+        ev["subcontract_form_skipped"] = form_url
+        form_url, notes = None, {}
     if form_url and notes:          # agent 10: learned human checks, mailto (leadbot/forms/prefilter.py)
         sig = (site.form_flags or {}).get("signals")
         if sig and not notes.get("signals") and form_url == site.form_url:
@@ -469,8 +503,17 @@ def _segment_rules_after(ctx, firm, site, text, ev, segment, firm_type, seg_scor
     if seg_weight <= 0:
         raise Reject(f"segment '{segment}' is switched off")
     from . import blocks                      # BLOCK1: a residents' block company at Companies House is no contractor
-    if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER and not blocks.is_block_firm(firm):
-        raise Reject("repair contractor that competes with us")
+    block_spared = blocks.is_block_firm(firm) and not _finder_hint(ctx, firm["id"], "fm_sic")   # BLOCKB: not a
+    if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER and not block_spared \
+            and segment != "subcontract_partner":          # LEAD3: already judged a firm that gives work out
+        from . import subcontract           # LEAD3 (Ray 16 Dec: contractors that subcontract are a lead type) -
+        sub = subcontract.at_check(ctx, firm, site, text)     # None while contact_rules.subcontract_lane is off
+        if sub is not None:
+            ev["subcontract"] = sub.as_ev()
+            if sub.lead:
+                ev["segment"] = subcontract.SEGMENT
+                return subcontract.SEGMENT, subcontract.FIRM_TYPE
+        raise Reject(subcontract.COMPETITOR_REASON)
     if rules.large_landlord(text) and segment == "core":
         _portal(ctx, firm)
     return segment, firm_type

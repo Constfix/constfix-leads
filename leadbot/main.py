@@ -212,6 +212,11 @@ def job_bulk_load(ctx):
 def job_recheck(ctx):
     from .checker.check import requeue_retryable
     requeue_retryable(ctx)
+    try:                                    # BLOCKB R8: firms verified on the SIC code alone, checked once more
+        from .checker.records import requeue_sic_only
+        requeue_sic_only(ctx)
+    except Exception as e:                  # noqa: BLE001 - never stops the other re-checks
+        log.warning("sic-only re-check: %s", e)
     from .finder.second_chance import second_chance
     second_chance(ctx)
     from .checker.recheck import hourly     # CAPTCHA form leads off the form queue; bad facts re-picked
@@ -441,6 +446,15 @@ def job_activity_sweep(ctx):
                  res["ranked_low"])
 
 
+def job_wrong_site_sweep(ctx):
+    """LEAD3 (R2 round 3, R6 / R7): firms whose guessed website is another business at the same registered office or
+    a hosting staging copy are rejected, once per rules version, no web request (finder/wrong_site.py)."""
+    from .finder.wrong_site import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("rejected"):
+        log.info("wrong-site sweep: %s rejected (R6 %s, R7 %s)", res["rejected"], res["R6"], res["R7"])
+
+
 def job_pecr_name_sweep(ctx):
     """ENH1 (16 Dec): the 7 days of 'not confirmed corporate (PECR)' rejects before this release, once per firm, in
     batches: the 'name+domain+postcode' proof runs first (dry run) and only the firms it passes go back to the
@@ -615,6 +629,32 @@ def job_licensing(ctx):
 
 def _licensing_urgent(ctx) -> bool:
     from .finder.licensing import pending
+    return pending(ctx)
+
+
+def job_charities(ctx):
+    """BLOCKB (16 Dec): Charity Commission register extract -> housing charities that are bodies corporate (CIOs,
+    charitable companies) in our area with a website -> the checker. OFF until the lead has read the read-only
+    measure: tunables finder.charities.enabled."""
+    from .finder.charities import run
+    run(ctx)
+
+
+def _charities_urgent(ctx) -> bool:
+    from .finder.charities import pending
+    return pending(ctx)
+
+
+def job_coops(ctx):
+    """BLOCKB (16 Dec): Co-operatives UK open data (ODC-by) -> housing co-ops that are bodies corporate (registered
+    societies, companies) in our area with a website -> the checker. OFF until the lead has read the read-only
+    measure: tunables finder.coops.enabled."""
+    from .finder.coops import run
+    run(ctx)
+
+
+def _coops_urgent(ctx) -> bool:
+    from .finder.coops import pending
     return pending(ctx)
 
 
@@ -813,6 +853,10 @@ def jobs(ctx=None) -> list[Job]:
             urgent_every=timedelta(hours=2)),                                    # SOURCE1: off until switched on
         Job("rsh", job_rsh, every=timedelta(hours=12), lane="find", urgent=_rsh_urgent,
             urgent_every=timedelta(hours=2)),
+        Job("charities", job_charities, every=timedelta(hours=12), lane="find", urgent=_charities_urgent,
+            urgent_every=timedelta(hours=2)),                                    # BLOCKB: off until switched on
+        Job("coops", job_coops, every=timedelta(hours=12), lane="find", urgent=_coops_urgent,
+            urgent_every=timedelta(hours=2)),                                    # BLOCKB: off until switched on
         Job("safeagent", job_safeagent, every=timedelta(hours=6), lane="find", urgent=_safeagent_urgent,
             urgent_every=timedelta(minutes=30)),                                 # SOURCE1: while work is left
         Job("rmc_self", job_rmc_self, every=timedelta(hours=1), lane="find"),     # BLOCK1: switch + daily cap
@@ -820,6 +864,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
         Job("pecr_name_sweep", job_pecr_name_sweep, every=timedelta(hours=2), lane="find"),   # ENH1: once per firm
+        Job("wrong_site_sweep", job_wrong_site_sweep, every=timedelta(hours=2), lane="find"),  # LEAD3: once (R6/R7)
         Job("landlord_sweep", job_landlord_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("finance_legal_sweep", job_finance_legal_sweep, every=timedelta(hours=2), lane="find"),  # ENH1: once
         Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm

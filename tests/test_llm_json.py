@@ -126,3 +126,126 @@ def test_fact_error_event_says_why(ctx):
     C._fact(ctx, "Acme Block Management Ltd", site, [])
     d = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='fact_llm_error' ORDER BY id DESC LIMIT 1"))
     assert d["error"] == "LLMError" and d["msg"].startswith("no JSON in answer (stop=max_tokens")
+
+
+# ---------------------------------------------------------------- BLOCKB 16 Dec: empty answers at the token limit
+def _raw_client(replies, seen):
+    """replies: list of (status, json body) returned in order."""
+    def handler(request):
+        seen.append(json.loads(request.content))
+        status, body = replies.pop(0)
+        return httpx.Response(status, json=body)
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def _ok(content, stop="end_turn", out=30):
+    return 200, {"content": content, "stop_reason": stop, "usage": {"input_tokens": 1200, "output_tokens": out}}
+
+
+def test_short_json_calls_ask_for_no_thinking():
+    """Live 16 Dec: 246 segment answers in 24 h came back 'stop=max_tokens, 0 chars, max_tokens=250' - all 250 output
+    tokens went on thinking, no text (paid, then asked again with 1,024). The request now asks for no thinking."""
+    seen = []
+    llm = LLM("anthropic", "k", "claude-haiku-5-5",
+              client=_raw_client([_ok([{"type": "text", "text": '"segment": "core"}'}])], seen))
+    assert llm.json("sys", "user", max_tokens=250) == {"segment": "core"}
+    assert seen[0]["thinking"] == {"type": "disabled"}                    # old code: no such setting sent
+
+
+def test_thinking_blocks_never_count_as_the_answer_and_are_named_in_the_error():
+    seen = []
+    llm = LLM("anthropic", "k", "claude-haiku-5-5", client=_raw_client(
+        [_ok([{"type": "thinking", "thinking": 'maybe {"segment": "core"}', "signature": "x"}], "max_tokens", 250)],
+        seen))
+    llm.prefill_ok = False
+    with pytest.raises(LLMError) as e:
+        llm.json("sys", "user", max_tokens=250)
+    assert "0 chars" in str(e.value) and "blocks=thinking" in str(e.value)
+
+
+def test_a_refused_thinking_setting_is_dropped_for_good(ctx):
+    """An API that refuses the setting: the prefill goes first (newer models refuse a prefilled turn), then the
+    setting; from then on neither is sent, and the refusal is noted once (event llm_thinking_refused)."""
+    seen = []
+    refused = (400, {"type": "error", "error": {"type": "invalid_request_error",
+                                                "message": "thinking.type: 'disabled' is not supported"}})
+    llm = LLM("anthropic", "k", "claude-haiku-5-5", db=ctx.db, client=_raw_client(
+        [refused, refused, _ok([{"type": "text", "text": '{"a": 1}'}]), _ok([{"type": "text", "text": '{"b": 2}'}])],
+        seen))
+    assert llm.json("sys", "user") == {"a": 1}
+    assert "thinking" in seen[0] and seen[0]["messages"][-1]["role"] == "assistant"
+    assert "thinking" in seen[1] and seen[1]["messages"][-1]["role"] == "user"
+    assert "thinking" not in seen[2] and llm.thinking_off_ok is False and llm.prefill_ok is False
+    assert llm.json("sys", "user") == {"b": 2} and "thinking" not in seen[3] and len(seen) == 4
+    ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='llm_thinking_refused'"))
+    assert ev["then"] == 200 and "not supported" in ev["api"]
+
+
+def test_a_refused_prefill_keeps_the_no_thinking_setting():
+    seen = []
+    no_prefill = (400, {"type": "error", "error": {"type": "invalid_request_error",
+                                                   "message": "This model does not support assistant message prefill"}})
+    llm = LLM("anthropic", "k", "claude-haiku-5-5", client=_raw_client(
+        [no_prefill, _ok([{"type": "text", "text": '{"a": 1}'}])], seen))
+    assert llm.json("sys", "user") == {"a": 1}
+    assert seen[1]["thinking"] == {"type": "disabled"} and llm.thinking_off_ok is True and llm.prefill_ok is False
+
+
+def _thinker(seen):
+    """Like the live model on 16 Dec: refuses a prefilled turn and, unless asked not to, thinks until max_tokens
+    runs out with no text block (billed); asked for no thinking, it answers the JSON in ~30 tokens."""
+    def handler(request):
+        body = json.loads(request.content)
+        seen.append(body)
+        if body["messages"][-1]["role"] == "assistant":
+            return httpx.Response(400, json={"type": "error", "error": {"type": "invalid_request_error",
+                                                                        "message": "prefill not supported"}})
+        if body.get("thinking") != {"type": "disabled"}:
+            return httpx.Response(200, json={
+                "content": [{"type": "thinking", "thinking": "The firm looks after blocks... " * 40, "signature": "s"}],
+                "stop_reason": "max_tokens", "usage": {"input_tokens": 1150, "output_tokens": body["max_tokens"]}})
+        return httpx.Response(200, json={
+            "content": [{"type": "text", "text": '{"segment": "core", "firm_type": "block manager", '
+                                                 '"repair_contractor": false}'}],
+            "stop_reason": "end_turn", "usage": {"input_tokens": 1150, "output_tokens": 28}})
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_segment_ai_answers_on_the_first_paid_call(ctx):
+    """Old code: 250 paid tokens of thinking, no text -> a 1,024-token retry that thinks again -> segment_llm_error
+    and the firm retried later. Now one paid call answers, at well under the old cost."""
+    seen = []
+    ctx.llm = LLM("anthropic", "k", "claude-haiku-5-5", db=ctx.db, client=_thinker(seen))
+    site = Site(domain="acme.test", domains={"acme.test"}, strong="acme block management")
+    seg, ftype, _ = C._llm_segment(ctx, "Acme Ltd", site, 0, "acme.test", firm_id=7)
+    assert (seg, ftype) == ("core", "block manager")
+    paid = ctx.db.all("SELECT units, cost_usd FROM spend WHERE note='checker:segment'")
+    assert len(paid) == 1 and paid[0]["cost_usd"] < (1150 + 250 * 5) / 1_000_000
+    assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type IN ('segment_llm_retry', 'segment_llm_error')") == 0
+
+
+def test_quote_ai_answers_on_the_first_paid_call(ctx):
+    """Live 15 Dec 12:00-22:25 UTC (until quotes were switched off): 1,568 checker:fact calls, every one billed at
+    the full output limit (avg 199-200 tokens) and failed 'LLMError' - the same thinking-eats-the-budget cause. With
+    no thinking the quote call answers at once (if quotes are switched back on)."""
+    page = SitePage(url="https://acmeblocks.co.uk/about", kind="about", text=LONG, blocks=[LONG], body=LONG)
+    site = Site(domain="acmeblocks.co.uk", pages=[page])
+    answer = json.dumps({"fact": "Acme Block Management looks after more than 140 residential blocks",
+                         "quote": LONG, "url": page.url})
+
+    def handler(request):
+        body = json.loads(request.content)
+        if body["messages"][-1]["role"] == "assistant":
+            return httpx.Response(400, json={"type": "error", "error": {"message": "prefill not supported"}})
+        if body.get("thinking") != {"type": "disabled"}:
+            return httpx.Response(200, json={"content": [{"type": "thinking", "thinking": "..." * 50, "signature": "s"}],
+                                             "stop_reason": "max_tokens",
+                                             "usage": {"input_tokens": 2000, "output_tokens": body["max_tokens"]}})
+        return httpx.Response(200, json={"content": [{"type": "text", "text": answer}], "stop_reason": "end_turn",
+                                         "usage": {"input_tokens": 2000, "output_tokens": 90}})
+    ctx.llm = LLM("anthropic", "k", "claude-haiku-5-5", db=ctx.db,
+                  client=httpx.Client(transport=httpx.MockTransport(handler)))
+    out = C._fact(ctx, "Acme Block Management Ltd", site, ["Hackney"])
+    assert out is not None and out[2] == page.url
+    assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='fact_llm_error'") == 0
+    assert ctx.db.scalar("SELECT COUNT(*) FROM spend WHERE note='checker:fact'") == 1

@@ -207,7 +207,8 @@ def _choice(*names: str):
 # leadbot/finder/directories.py DIRECTORIES names (a test keeps the two lists equal). The updater runs on the host
 # without the bot's code, so the names are listed here.
 CH_CODES = ("68320", "68310", "68201", "68209", "55900", "98000", "74909", "70229", "71122", "71129", "71200",
-            "74901", "74902", "66210", "66220", "66290")   # finder/companies_house.SIC (+ 98000)
+            "74901", "74902", "66210", "66220", "66290",   # finder/companies_house.SIC (+ 98000)
+            "81100", "43999", "43390", "43290")            # LEAD3: SUBCONTRACT_SIC (lane OFF), read-only measuring
 DIRECTORY_NAMES = ("tpi", "tpo", "prs", "020", "propertymark", "safeagent", "lca", "fia", "ipla", "atac", "rics", "arhm",
                    "ukala")
 
@@ -313,6 +314,13 @@ MODULES: dict[str, dict] = {
     # IMP6 16 Dec: registered providers of social housing - report, or fetch the gov.uk list to a temp file and count
     # (nothing stored; --ch = up to N exact-name Companies House searches, 1 per second)
     "finder.rsh": {"pos": set(), "flags": {"--report": None, "--measure": None, "--ch": _int(0, 250)}},
+    # BLOCKB 16 Dec: Charity Commission housing charities - report, or the read-only measure (two register files to a
+    # temp folder, counts per filter step, 20 example names; nothing stored)
+    "finder.charities": {"pos": set(), "flags": {"--report": None, "--measure": None}},
+    # BLOCKB 16 Dec: Co-operatives UK housing co-ops - report, or the read-only measure (the CSV to a temp folder)
+    "finder.coops": {"pos": set(), "flags": {"--report": None, "--measure": None}},
+    # BLOCKB P3 16 Dec: automatic outcomes (lead_outcomes) - read-only report
+    "lead_outcomes": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 365)}},
     # IMP6 16 Dec: SafeAgent - report, or the read-only probe (robots, the terms' lines on automated use, one search)
     "finder.safeagent": {"pos": set(), "flags": {"--report": None, "--probe": None}},
     # SOURCE1 16 Dec: member-search registers (Property Redress Scheme, client money protection schemes) - report, or
@@ -358,6 +366,11 @@ MODULES: dict[str, dict] = {
                                                  "--examples": _int(1, 30)}},
     "finder.quota": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30)}},   # ENH1: source yield (read-only)
     "finder.agent_fold": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 50)}},  # ENH1: agent fold (read-only)
+    "finder.agent_relink": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 80)}},  # LEAD3: lost agents (read-only)
+    "finder.wrong_site": {"pos": set(), "flags": {"--report": None}},   # LEAD3: R6 / R7 wrong-site sweep (read-only)
+    # LEAD3: subcontract judge dry run on the last days' competitor rejects (crawl cache, no AI; <= 60 CH profiles)
+    "checker.subcontract": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30), "--top": _int(1, 100),
+                                                    "--ch-max": _int(0, 60)}},
     "checker.area": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--examples": _int(1, 30),
                                              "--fetch-extra": None, "--misses": None}},
     # --fetch-extra: at most one more page per firm (max 200), politely, into a throw-away cache (nothing stored)

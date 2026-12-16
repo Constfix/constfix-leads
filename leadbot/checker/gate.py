@@ -152,6 +152,26 @@ def _day(s: str | None) -> date | None:
         return None
 
 
+def twin_domains(db, domains) -> set[str]:
+    """BLOCKB R10 (live 16 Dec: #2658 BRINPAT MANAGEMENT LTD is brinpat.com; a person wrote to sales@ from brinpat.co.uk
+    - contact_history ray_inbox replied=1 on the twin - and the gate never saw it): other domains in Ray's history or
+    the replies with the same name on another ending, or a hyphen twin (labels of 5+ letters, as for exclusions)."""
+    out: set[str] = set()
+    for d in domains:
+        lab = rules._label(d)
+        if len(lab) < 5:
+            continue
+        for sql in ("SELECT DISTINCT domain AS d FROM contact_history WHERE replace(COALESCE(domain, ''), '-', '') LIKE ?",
+                    "SELECT DISTINCT from_domain AS d FROM replies WHERE replace(COALESCE(from_domain, ''), '-', '') "
+                    "LIKE ?"):
+            try:
+                rows = db.all(sql, (lab + ".%",))
+            except Exception:                       # noqa: BLE001 - an old table without from_domain
+                rows = []
+            out |= {r["d"] for r in rows if r["d"] and rules._label(r["d"]) == lab}
+    return out - set(domains)
+
+
 def touches(ctx, firm) -> tuple[list[tuple[date, str]], bool]:
     """All earlier outbound touches (our messages + forms-used + WhatsApp log) and whether they ever replied."""
     db, fid = ctx.db, firm["id"]
@@ -163,15 +183,21 @@ def touches(ctx, firm) -> tuple[list[tuple[date, str]], bool]:
                     "OR (channel='form' AND status='failed' AND sent_at IS NOT NULL))", (fid,)):
         out.add((_day(m["sent_at"] or m["created_at"]) or date.min, m["channel"]))
     replied = False
+    twins = twin_domains(db, domains)             # BLOCKB R10: the same firm on another ending / hyphen spelling
+    hist = list(db.history_for(domains, firm["name"]))
+    if twins:
+        seen_ids = {h["id"] for h in hist}
+        hist += [h for h in db.all(f"SELECT * FROM contact_history WHERE domain IN ({','.join('?' * len(twins))})",
+                                   tuple(twins)) if h["id"] not in seen_ids]
     # by index (domain, or a shared name variant): same rows as scanning the table with same_firm_name
-    for h in db.history_for(domains, firm["name"]):
+    for h in hist:
         replied |= bool(h["replied"])
         if h["source"] == "forms_used:worked_not_sent":     # skipped / CAPTCHA / failed: nothing reached them
             continue
         if h["source"].startswith("whatsapp_log:") and h["source"].split(":", 1)[1] in WA_NOT_TOUCH:
             continue
         out.add((_day(h["contacted_on"]) or date.min, h["channel"] or "?"))
-    doms = sorted(domains)
+    doms = sorted(domains | twins)
     cats = db.all("SELECT category FROM replies WHERE firm_id=?"
                   + (f" OR from_domain IN ({','.join('?' * len(doms))})" if doms else ""), (fid, *doms))
     replied |= any(r["category"] not in NOT_REAL_REPLY for r in cats)
@@ -277,6 +303,11 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
     firm = db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
     if firm is None:
         return False, "unknown firm"
+    from . import subcontract           # LEAD3: contractors that subcontract - OFF until Ray approves the wording
+    if (firm["segment"] or "") == subcontract.SEGMENT:
+        why = subcontract.gate_block(ctx, firm, channel, kind)
+        if why:
+            return False, why
     # agent 5 (16 Dec): a tenants' repair portal (Fixflo / Dwellant) is never a place for our message
     from leadbot.portal_hosts import portal_of
     if channel == "form" and portal_of(firm["form_url"]):
@@ -288,6 +319,9 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
             return False, why
     if firm["status"] not in ("verified", "contacted"):
         return False, f"firm status is {firm['status']}"
+    from .records import verified_on_sic_only        # BLOCKB R8: never contacted on the SIC 68320 label alone
+    if (firm["source"] or "") != "forms_used" and verified_on_sic_only(db, firm_id):
+        return False, "verified only on its SIC code (its own site shows no target type): checked again first"
     held = held_for_ray(ctx, firm)                 # BUG2 (16 Dec pre-flight): Ray decides first; held, never deleted
     if held:
         return False, held
@@ -444,6 +478,9 @@ def _registration_gate(ctx, firm_id: int) -> tuple[bool, str]:
         return False, "unknown firm"
     if firm["status"] == "dnc":
         return False, "do not contact"
+    from . import subcontract           # LEAD3: never a subcontract firm's own application / supply-chain form
+    if (firm["segment"] or "") == subcontract.SEGMENT:
+        return False, "subcontract lane: never their subcontractor application / supply-chain registration"
     if db.one("SELECT 1 FROM messages WHERE firm_id=? AND kind='registration' AND status IN ('sent','sending')",
               (firm_id,)):
         return False, "already registered with this firm (once per firm)"

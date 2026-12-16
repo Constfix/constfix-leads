@@ -768,11 +768,17 @@ JUNK_MAX = 300           # Spam messages looked at per poll (headers only, unles
 
 def _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, subject, snippet, category, return_date_=None,
                   handled=0, firm_id=None) -> int:
-    return ctx.db.insert(
+    rid = ctx.db.insert(
         "INSERT INTO replies(firm_id, message_id, mailbox, imap_uid, rfc_message_id, from_addr, subject, snippet, "
         "category, return_date, handled, received_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         (firm_id or (orig or {}).get("firm_id"), (orig or {}).get("id"), mb.address, str(uid), rfc_id, from_addr,
          subject[:300], (snippet or "")[:500], category, return_date_, handled, utc_str(now_uk(ctx))))
+    try:                                   # BLOCKB P3: the classified answer as an outcome (lead_outcomes, never text)
+        from leadbot.lead_outcomes import from_reply
+        from_reply(ctx.db, rid)
+    except Exception:                      # noqa: BLE001 - an outcome row never stops reply handling
+        pass
+    return rid
 
 
 def _on_bounce(ctx, mb, uid, rfc_id, msg, from_addr, out) -> str:

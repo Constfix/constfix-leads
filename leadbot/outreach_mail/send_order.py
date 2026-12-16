@@ -2,8 +2,9 @@
 
     python -m leadbot.outreach_mail.send_order --report [--n 40] [--left 20] [--no-mx]
 
-Walks the email queue exactly as send_due does (sender.candidates: follow-ups, big block managers + Fixflo / Dwellant
-users, Ray's form firms after 30 days, new firms - each group by job potential x the checker's score), picks each
+Walks the email queue exactly as send_due does (sender.candidates: follow-ups, Ray's form firms after 30 days, then
+big block managers + Fixflo / Dwellant users and new firms as ONE list by client_fit - closeness to Ray's paying
+clients, outreach_mail/client_fit.py - then job potential x the checker's score), picks each
 firm's address the way the lane does (contact rank + contact_sendable + the address rules' send-time checks, DNS MX
 only), applies sales@'s generic-inbox share (email.sales_mailbox.max_generic_share of today's cap), and prints:
   - the first N that would be emailed, with the group, rank, job potential (and its reasons), blocks, portal, address;
@@ -47,6 +48,16 @@ def report(ctx, n: int = 40, left: int = 20, mx: bool = True) -> str:
         places = place_names(ctx)
     except Exception:                                            # noqa: BLE001
         places = ()
+    from leadbot.outreach_mail import client_fit as cf
+    try:
+        from leadbot.checker.big_managers import min_blocks
+        big_min = min_blocks(ctx)
+    except Exception:                                            # noqa: BLE001
+        big_min = 20
+    fit_facts = cf.facts(ctx, [fid for fid, _ in queue])
+
+    def fit_of(fid):
+        return cf.score(fit_facts[fid], big_min) if fid in fit_facts else (0.0, [])
     share = float(ctx.limits.get("email", "sales_mailbox", "max_generic_share", default=0.34) or 0.34)
     generic_room = int(n * share)
     nr = no_retry_domains(db)
@@ -76,7 +87,8 @@ def report(ctx, n: int = 40, left: int = 20, mx: bool = True) -> str:
             if why is None:
                 c = x
                 break
-        row = {"f": f, "kind": kind, "c": c, "rank": _rank(f), "group": _group(ctx, big_ids, fid, kind)}
+        row = {"f": f, "kind": kind, "c": c, "rank": _rank(f), "group": _group(ctx, big_ids, fid, kind),
+               "fit": fit_of(fid)}
         if c is None:
             skipped["no address passes (" + re.sub(r"\(.*", "", why or "none sendable").strip() + ")"].append(row)
             continue
@@ -95,7 +107,9 @@ def report(ctx, n: int = 40, left: int = 20, mx: bool = True) -> str:
         portal = db.scalar("SELECT group_concat(portal) FROM firm_portals WHERE firm_id=?", (f["id"],)) \
             if db.one("SELECT 1 FROM sqlite_master WHERE name='firm_portals'") else None
         why = (f["potential_why"] or "")[:70] if "potential_why" in f.keys() else ""
-        return (f"  {i:2}. #{f['id']} {(f['name'] or '')[:34]} ({f['domain']}) - {r['group']}; rank {r['rank']} "
+        fit, parts = r["fit"]
+        return (f"  {i:2}. #{f['id']} {(f['name'] or '')[:34]} ({f['domain']}) - {r['group']}; fit {fit:g}"
+                f"{' (' + ', '.join(parts) + ')' if parts else ''}; rank {r['rank']} "
                 f"(potential {f['potential'] if f['potential'] is not None else '?'}, checker "
                 f"{round(f['check_score'] if f['check_score'] is not None else (f['score'] or 0), 2)})"
                 + (f"; {f['big_blocks']} blocks" if f["big_blocks"] else "") + (f"; {portal}" if portal else "")
@@ -103,11 +117,15 @@ def report(ctx, n: int = 40, left: int = 20, mx: bool = True) -> str:
 
     out = [f"Today's cold emails in send order (first {n}; generic-inbox share {generic_room}; read-only)"]
     out += [line(i + 1, r) for i, r in enumerate(picked)]
+    firsts = [r["fit"][0] for r in picked if r["kind"] == "first"]
+    if firsts:
+        out.append(f"  client_fit of these first emails: average {sum(firsts) / len(firsts):.2f}, "
+                   f"block / estate managers {sum(1 for r in picked if 'block / estate manager' in r['fit'][1])}")
     out.append("Skipped on the way:")
     for k, rs in sorted(skipped.items(), key=lambda kv: -len(kv[1])):
         out.append(f"  {len(rs):4}  {k}: " + ", ".join(f"#{r['f']['id']} {(r['f']['name'] or '')[:24]}" for r in rs[:6]))
-    best_left = sorted(rest, key=lambda r: -r["rank"])[:left]
-    out.append(f"Best {left} NOT reached today (same rank):")
+    best_left = sorted(rest, key=lambda r: (-r["fit"][0], -r["rank"]))[:left]
+    out.append(f"Best {left} NOT reached today (same order):")
     out += [line(i + 1, r) for i, r in enumerate(best_left)]
     dup = defaultdict(list)
     for r in picked:

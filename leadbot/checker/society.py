@@ -12,6 +12,9 @@ association or co-op is accepted when ITS OWN SITE shows the number that ties it
      (or written on the site); the list's corporate form must be a body corporate;
   3. a CIO: its Charity Commission number on the site, ONLY when the regulator's list holds the exact name as a
      charitable incorporated organisation (a registered provider). Plain almshouse / charity trusts stay out.
+  4. (BLOCKB 16 Dec) a CIO on the Charity Commission register (finder/charities.py, loaded only while that source is
+     on): the register lists THIS website for a charitable incorporated organisation whose name is the firm's name
+     (or is written on its site). Trusts and unincorporated charities are never in that table.
 Plus the exact name (above), and the area by the normal area check (unchanged, later in the checker). No number
 shown = still 'not confirmed corporate', as before.
 Read-only check on the crawl cache (diagnostics allowlist):
@@ -130,8 +133,18 @@ def rsh_number_proof(ctx, firm, site) -> dict | None:
     return None
 
 
+def charity_register_proof(ctx, firm, site) -> dict | None:
+    """Rule 4 (no network: the register table the charities source loaded)."""
+    from ..finder import charities
+    try:
+        domain = firm["domain"]
+    except (KeyError, IndexError, TypeError):
+        domain = None
+    return charities.cio_proof(ctx, firm, site, domain)
+
+
 def prove(ctx, firm, site) -> dict | None:
-    return rsh_number_proof(ctx, firm, site) or number_proof(ctx, firm, site)
+    return rsh_number_proof(ctx, firm, site) or charity_register_proof(ctx, firm, site) or number_proof(ctx, firm, site)
 
 
 # ---------------------------------------------------------------- read-only check on the crawl cache

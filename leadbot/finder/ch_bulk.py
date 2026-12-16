@@ -47,6 +47,14 @@ STRONG_NAME = re.compile(r"(?i)\b(block management|managing agents?|lettings|est
 SCORE_VERSION = 2
 NAME_RULES_KEY = "ch_bulk_name_rules"
 NAME_RULES_VERSION = "2"    # BUG1 16 Dec: guess.MGMT_CODES names kept -> the snapshot is read once more
+SUB_SEGMENT = "subcontract_partner"     # LEAD3 (R1 card A2): contractors that subcontract - lane OFF
+SUB_RULES_KEY = "ch_bulk_sub_rules"
+SUB_RULES_VERSION = "1"     # the snapshot is read once more when contact_rules.subcontract_lane is first switched on
+# Size filter for those codes (bulk 'Accounts.AccountCategory'): a supply chain needs more than a micro company.
+SUB_ACCOUNTS_KEPT = {"FULL", "SMALL", "MEDIUM", "GROUP", "AUDIT EXEMPTION SUBSIDIARY", "FILING EXEMPTION SUBSIDIARY",
+                     "AUDITED ABRIDGED", "TOTAL EXEMPTION FULL", "UNAUDITED ABRIDGED"}
+SUB_ACCOUNTS_BIG = {"FULL", "MEDIUM", "GROUP", "AUDIT EXEMPTION SUBSIDIARY"}
+SUB_MIN_YEARS = 2
 PRIOR_ROWS = 20          # smoothing: a group's hit rate counts as the overall rate until it has some rows
 PRIOR_CHECKED = 30       # smoothing for form yield: a SIC's form-ready rate counts as the bulk rate until checked
 DEAD_ROWS = 300          # a group looked up this often ...
@@ -94,7 +102,7 @@ def ensure_table(ctx) -> None:
             "SELECT 1 FROM ch_bulk b WHERE b.sic=? AND b.state='done' AND b.care_of=ch_bulk.care_of "
             "AND (COALESCE(b.done_at,'') < COALESCE(ch_bulk.done_at,'') OR (COALESCE(b.done_at,'') = "
             "COALESCE(ch_bulk.done_at,'') AND b.company_no < ch_bulk.company_no)))", (chm.RMC, chm.RMC))
-    for col in ("prev_care_of", "care_changed_on"):
+    for col in ("prev_care_of", "care_changed_on", "accounts"):    # accounts: LEAD3 (bulk AccountCategory)
         if col not in cols:
             ctx.db.execute(f"ALTER TABLE ch_bulk ADD COLUMN {col} TEXT")
     if "prev_names" not in cols:
@@ -116,12 +124,31 @@ def ensure_table(ctx) -> None:
             ctx.db.kv_set("ch_bulk_snapshot", "")
             ctx.db.kv_set("ch_bulk_checked", "")
         ctx.db.kv_set(NAME_RULES_KEY, NAME_RULES_VERSION)
+    # LEAD3: the contractor codes are loaded only while the subcontract lane is on: the first time it is on, the
+    # current snapshot is read once more (rows already here keep their state). While off: nothing happens.
+    if _sub_lane(ctx) and ctx.db.kv_get(SUB_RULES_KEY) != SUB_RULES_VERSION and not ctx.db.kv_get(LOAD_KEY):
+        if ctx.db.kv_get("ch_bulk_snapshot"):
+            ctx.db.log_event("ch_bulk_reload", source="ch_bulk",
+                             data={"snapshot": ctx.db.kv_get("ch_bulk_snapshot"), "why": "subcontract codes"})
+            ctx.db.kv_set("ch_bulk_snapshot", "")
+            ctx.db.kv_set("ch_bulk_checked", "")
+        ctx.db.kv_set(SUB_RULES_KEY, SUB_RULES_VERSION)
 
 
-def wanted_codes() -> dict[str, str]:
-    """SIC code -> segment."""
+def _sub_lane(ctx) -> bool:
+    try:
+        from ..checker.subcontract import lane_on
+        return lane_on(ctx)
+    except Exception:                    # noqa: BLE001 - no limits (tools): off
+        return False
+
+
+def wanted_codes(subcontract: bool = False) -> dict[str, str]:
+    """SIC code -> segment. subcontract: + the contractor codes (only while contact_rules.subcontract_lane is on)."""
     out = {code: seg for seg, codes in chm.SIC.items() for code in codes}
     out[chm.RMC] = "core"
+    if subcontract:
+        out.update({code: SUB_SEGMENT for code in chm.SUBCONTRACT_SIC})
     return out
 
 
@@ -176,6 +203,42 @@ def young(incorporated: str | None, today: date) -> bool:
     return False
 
 
+# BLOCKB 16 Dec (research): form-ready per checked firm 27% for companies incorporated 2025+, 22% 2017-24, 17%
+# before 2017. A pure ORDER factor for the website lookups (bulk queue + Companies House year slices): younger
+# incorporations are looked up first; nothing is kept or dropped by it. Bands by age, so they move with the date:
+# incorporated this year or last (2025+ in 2026) / up to 9 years back (2017-24) / older.
+AGE_FACTORS = (1.2, 1.0, 0.85)
+AGE_YOUNG_YEARS, AGE_MID_YEARS = 1, 9
+
+
+def inc_year(incorporated: str | None) -> int | None:
+    """'dd/mm/yyyy' (bulk file) or 'yyyy-mm-dd' (API) -> the year, else None."""
+    s = (incorporated or "").strip()
+    m = re.fullmatch(r"\d{1,2}/\d{1,2}/(\d{4})", s) or re.match(r"(\d{4})-\d{2}-\d{2}", s)
+    return int(m.group(1)) if m else None
+
+
+def age_factor_year(year: int | None, today: date) -> float:
+    if year is None:
+        return 1.0
+    if year >= today.year - AGE_YOUNG_YEARS:
+        return AGE_FACTORS[0]
+    return AGE_FACTORS[1] if year >= today.year - AGE_MID_YEARS else AGE_FACTORS[2]
+
+
+def age_factor(incorporated: str | None, today: date) -> float:
+    """Lookup-order multiplier for a company incorporated then (1.0 when unknown)."""
+    return age_factor_year(inc_year(incorporated), today)
+
+
+def _age_sql(today: date) -> str:
+    """age_factor() in SQL over ch_bulk.incorporated (same bands, same unknown -> 1.0)."""
+    y = ("(CASE WHEN incorporated LIKE '%/%/____' THEN CAST(substr(incorporated, -4) AS INTEGER) "
+         "WHEN incorporated LIKE '____-__-__%' THEN CAST(substr(incorporated, 1, 4) AS INTEGER) END)")
+    return (f"(CASE WHEN {y} IS NULL THEN 1.0 WHEN {y} >= {today.year - AGE_YOUNG_YEARS} THEN {AGE_FACTORS[0]} "
+            f"WHEN {y} >= {today.year - AGE_MID_YEARS} THEN {AGE_FACTORS[1]} ELSE {AGE_FACTORS[2]} END)")
+
+
 def area_class(area: str | None) -> str:
     return "inner London" if area in INNER else "outer London" if area in OUTER else "commuter belt"
 
@@ -216,6 +279,13 @@ def keep(row: dict, codes: dict[str, str], today: date | None = None) -> dict | 
             return None
         scored_name = name
     inc = (row.get("IncorporationDate") or "").strip()
+    accounts = " ".join((row.get("Accounts.AccountCategory") or "").upper().split()) or None
+    if codes.get(hit) == SUB_SEGMENT:     # LEAD3: contractors that subcontract - larger than micro, 2+ years old
+        born = parse_day(inc)
+        if accounts not in SUB_ACCOUNTS_KEPT or born is None or \
+                ((today or date.today()) - born).days < 365 * SUB_MIN_YEARS:
+            return None
+        base += 1 if accounts in SUB_ACCOUNTS_BIG else 0
     score = score_of(base, scored_name, area, inc, today or date.today())
     prev = prev_names_of(row, name) if hit != chm.RMC else []
     return {"company_no": (row.get("CompanyNumber") or "").strip(), "name": name,
@@ -224,17 +294,17 @@ def keep(row: dict, codes: dict[str, str], today: date | None = None) -> dict | 
             "post_town": (row.get("RegAddress.PostTown") or "").strip(), "care_of": care,
             "category": (row.get("CompanyCategory") or "").strip(),
             "incorporated": (row.get("IncorporationDate") or "").strip(), "score": score,
-            "prev_names": json.dumps(prev) if prev else None}
+            "prev_names": json.dumps(prev) if prev else None, "accounts": accounts}
 
 
 def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float | None = None,
-              prev_snapshot: str | None = None) -> dict:
+              prev_snapshot: str | None = None, codes: dict[str, str] | None = None) -> dict:
     """Stream the CSV(s) inside one ZIP part into ch_bulk, from data row `start_row` until the part ends or the
     deadline (time.monotonic()) passes. Returns {'rows', 'kept', 'next_row', 'finished'}.
     prev_snapshot (an older snapshot is already in the table): a block company (98000) whose care-of agent changed
     keeps the old agent in prev_care_of and this snapshot in care_changed_on (a management takeover); one that is
     new to the table but older than NEW_BLOCK_DAYS came to a named agent since the last snapshot (same mark)."""
-    codes = wanted_codes()
+    codes = codes or wanted_codes()
     try:
         snap_day = datetime.strptime(snapshot, "%Y-%m-%d").date()
     except ValueError:
@@ -248,11 +318,11 @@ def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float
             db.conn.execute("BEGIN")
             db.conn.executemany(
                 "INSERT INTO ch_bulk(company_no, name, name_norm, sic, segment, postcode, area, post_town, care_of,"
-                " category, incorporated, score, snapshot, prev_names, care_changed_on)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+                " category, incorporated, score, snapshot, prev_names, care_changed_on, accounts)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
                 " ON CONFLICT(company_no) DO UPDATE SET snapshot=excluded.snapshot, postcode=excluded.postcode,"
                 " area=excluded.area, care_of=excluded.care_of, name=excluded.name, name_norm=excluded.name_norm,"
-                " prev_names=excluded.prev_names,"
+                " prev_names=excluded.prev_names, accounts=excluded.accounts,"
                 # SQLite evaluates every right-hand side against the old row, so these see the old care_of
                 " prev_care_of=CASE WHEN ? AND ch_bulk.care_of IS NOT NULL AND excluded.care_of IS NOT NULL AND"
                 "  lower(trim(ch_bulk.care_of)) != lower(trim(excluded.care_of)) THEN ch_bulk.care_of"
@@ -292,7 +362,7 @@ def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float
                         batch.append((rec["company_no"], rec["name"], rec["name_norm"], rec["sic"], rec["segment"],
                                       rec["postcode"], rec["area"], rec["post_town"], rec["care_of"], rec["category"],
                                       rec["incorporated"], rec["score"], snapshot, rec["prev_names"], gained,
-                                      diff, diff))
+                                      rec.get("accounts"), diff, diff))
                         if len(batch) >= 2000:
                             flush()
     flush()
@@ -383,7 +453,7 @@ def load_step(ctx, budget_s: float | None = None) -> dict | None:
                 break                            # try again next run
             ctx.db.kv_set("ch_bulk_file", url)
         n = parse_zip(tmp, st["snapshot"], ctx.db, start_row=st["row"], deadline=t0 + budget,
-                      prev_snapshot=st.get("prev"))
+                      prev_snapshot=st.get("prev"), codes=wanted_codes(subcontract=_sub_lane(ctx)))
         st["rows"] += n["rows"]
         st["kept"] += n["kept"]
         st["row"] = n["next_row"]
@@ -440,15 +510,18 @@ def refresh(ctx, force: bool = False) -> dict | None:
 
 
 # ---------------------------------------------------------------- discovery
-def next_batch(db, off_segments: list[str], limit: int, factors: dict[str, float] | None = None) -> list:
+def next_batch(db, off_segments: list[str], limit: int, factors: dict[str, float] | None = None,
+               today: date | None = None) -> list:
     """The next `limit` waiting rows, best first: same rows, same order as
         SELECT b.* FROM ch_bulk b LEFT JOIN keywords k ON k.source='ch_bulk' AND k.query='bulk:'||b.sic||' '||b.area
         WHERE b.state='new' AND COALESCE(k.retired,0)=0 AND COALESCE(k.weight,1)>0 AND b.segment NOT IN (...)
-        ORDER BY b.score*COALESCE(k.weight,1) DESC, b.company_no LIMIT ?
+        ORDER BY b.score*<age factor>*COALESCE(k.weight,1) DESC, b.company_no LIMIT ?
     but without sorting every waiting row (tens of thousands): the best `limit` rows of each (sic, area) group
-    come off the ch_bulk_pick index (state, sic, area, score), then the groups are merged by score x weight.
-    (Agent 11's speed fix, moved here from leadbot/tools/scale.py.) `factors` ({'sic area': x}, from
-    group_factors) multiply each group's weight: groups with a better website hit rate go first."""
+    come off the ch_bulk_pick index (state, sic, area, score) and are ranked inside their group, then the groups are
+    merged by score x age factor x weight. (Agent 11's speed fix, moved here from leadbot/tools/scale.py.) `factors`
+    ({'sic area': x}, from group_factors) multiply each group's weight: groups with a better website hit rate go
+    first. BLOCKB: the age factor (age_factor: 1.2 / 1.0 / 0.85) puts younger incorporations first - order only."""
+    today = today or date.today()
     off = [o for o in off_segments if o and o != "-"] or ["-"]
     weights = {r["query"]: (r["weight"], r["retired"]) for r in
                db.all("SELECT query, weight, retired FROM keywords WHERE source='ch_bulk'")}
@@ -456,7 +529,9 @@ def next_batch(db, off_segments: list[str], limit: int, factors: dict[str, float
     cand: list = []
     q = ",".join("?" * len(off))
     fx = factors or {}
-    best = sorted((((g["top"] or 0) * w, g["sic"], g["area"], w) for g in groups
+    top_age = max(AGE_FACTORS)
+    age = _age_sql(today)
+    best = sorted((((g["top"] or 0) * top_age * w, g["sic"], g["area"], w) for g in groups
                    for w0, ret in [weights.get(f"bulk:{g['sic']} {g['area']}", (1, 0))] if not ret and (w0 or 0) > 0
                    for w in [w0 * fx.get(f"{g['sic']} {g['area']}", fx.get(f"sic:{g['sic']}", 1.0))] if w > 0),
                   key=lambda t: (t[0], t[1] or "", t[2] or ""))          # NULL sic/area safe
@@ -464,8 +539,8 @@ def next_batch(db, off_segments: list[str], limit: int, factors: dict[str, float
         if len(cand) >= limit and bound < cand[limit - 1][0]:
             break                          # no row of this or any later group can make the top `limit`
         rows = db.all(f"SELECT * FROM ch_bulk WHERE state='new' AND sic IS ? AND area IS ? AND segment NOT IN ({q}) "
-                      "ORDER BY score DESC, company_no LIMIT ?", (sic, area, *off, limit))
-        cand += [((r["score"] or 0) * w, r) for r in rows]
+                      f"ORDER BY COALESCE(score, 0) * {age} DESC, company_no LIMIT ?", (sic, area, *off, limit))
+        cand += [((r["score"] or 0) * age_factor(r["incorporated"], today) * w, r) for r in rows]
         cand.sort(key=lambda x: (-x[0], x[1]["company_no"]))
         del cand[limit:]
     return [r for _, r in cand]
@@ -626,6 +701,8 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
         workers = max(workers, int(ctx.tunables.get("finder", "guess_workers_topup", default=24) or 24))
     segs = ctx.tunables.get("segments", default={}) or {}
     off = [k for k, v in segs.items() if float((v or {}).get("weight", 0.5)) <= 0] or ["-"]
+    if not _sub_lane(ctx):                        # LEAD3: contractors that subcontract - only while the lane is on
+        off.append(SUB_SEGMENT)
     rescore(ctx)
     factors = group_factors(ctx)
     try:                                          # supply autopilot well behind: given-up groups back, last in line
@@ -646,65 +723,87 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
             ids += gap.agent_websites(ctx, store, max_new - len(ids))
     except Exception as e:                        # noqa: BLE001
         ctx.db.log_event("source_error", source="ch_bulk:gap", data={"error": type(e).__name__, "msg": str(e)[:200]})
+    try:                                          # LEAD3: lost managing agents (3+ blocks, no firm) - link / look up
+        from . import agent_relink
+        if len(ids) < max_new:
+            ids += agent_relink.run(ctx, store, max_new - len(ids), workers)
+    except Exception as e:                        # noqa: BLE001
+        ctx.db.log_event("source_error", source="ch_bulk:agent_relink",
+                         data={"error": type(e).__name__, "msg": str(e)[:200]})
     budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
-    while len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
-        rows = next_batch(ctx.db, off, max(BATCH, workers * 6), factors)
-        if not rows:
-            break
-        todo = []
-        for r in rows:
-            ctx.db.execute("UPDATE ch_bulk SET state='done', done_at=datetime('now') WHERE company_no=?",
-                           (r["company_no"],))
-            chm._bump(stats, "companies")
-            if r["sic"] == chm.RMC:
-                rec = _agent_record(ctx, store, r)
-                if not rec:
-                    chm._bump(stats, "skip_rmc")
-                    ctx.db.execute("UPDATE ch_bulk SET skipped='agent seen' WHERE company_no=?", (r["company_no"],))
-                    continue
-                seg, ftype = "core", "managing agent (c/o on an RMC's registered office)"
-            else:
-                if store.name_blocked(r["name"]) or ctx.db.one("SELECT 1 FROM firms WHERE company_no=?",
-                                                               (r["company_no"],)):
-                    chm._bump(stats, "skip_seen")
-                    ctx.db.execute("UPDATE ch_bulk SET skipped='seen' WHERE company_no=?", (r["company_no"],))
-                    continue
-                prev = json.loads(r["prev_names"]) if "prev_names" in r.keys() and r["prev_names"] else []
-                rec = {"name": r["name"], "no": r["company_no"], "postcode": r["postcode"], "town": r["post_town"],
-                       "prev": prev}
-                seg = r["segment"]
-                ftype = chm.SIC.get(seg, {}).get(r["sic"])
-            todo.append((r, rec, seg, ftype))
-        results = guess.guess_many(ctx, [(t[1]["name"], t[1]["no"], t[1]["postcode"], t[1].get("prev") or [])
-                                         for t in todo], workers=workers)
-        for (r, rec, seg, ftype), g in zip(todo, results):
-            chm._bump(stats, "looked_up")
-            chm._bump(stats, "lookup_seconds", round(g.seconds, 1))
-            if not g.site:
-                continue
-            if (g.hints or {}).get("captcha"):
-                chm._bump(stats, "skip_captcha_site")
-                continue
-            if guess.trades_elsewhere(g.hints):
-                chm._bump(stats, "skip_trades_elsewhere")
-                continue
-            chm._bump(stats, "guessed")
-            if g.reason.startswith("previous name"):
-                chm._bump(stats, "guessed_prev_name")
-            if young(r["incorporated"], ctx.now().date()):
-                g.hints = {**(g.hints or {}), "young": True}
-            inc = parse_day(r["incorporated"])
-            if inc and (ctx.now().date() - inc).days <= 14:
-                g.hints = {**(g.hints or {}), "new_company": True}
-            kw_id = _kw(ctx, r)
-            fid = store.add(name=rec["name"], website=g.site, source="ch_bulk", keyword=f"bulk:{r['sic']} {r['area']}",
-                            segment=seg, firm_type=ftype, area=rec["town"], postcode=rec["postcode"],
-                            company_no=rec["no"], hints=g.hints,
-                            evidence={"proof": g.proof, "how": g.reason, "snapshot": r["snapshot"]})
-            ctx.db.execute("UPDATE ch_bulk SET site=? WHERE company_no=?", (g.site, r["company_no"]))
-            if fid:
-                ids.append(fid)
-                ctx.db.execute("UPDATE keywords SET found=found+1 WHERE id=?", (kw_id,))
+
+    def result(meta, g) -> None:        # one finished website lookup (caller's thread)
+        r, rec, seg, ftype = meta
+        chm._bump(stats, "looked_up")
+        chm._bump(stats, "lookup_seconds", round(g.seconds, 1))
+        if not g.site:
+            return
+        if (g.hints or {}).get("captcha"):
+            chm._bump(stats, "skip_captcha_site")
+            return
+        if guess.trades_elsewhere(g.hints):
+            chm._bump(stats, "skip_trades_elsewhere")
+            return
+        chm._bump(stats, "guessed")
+        if g.reason.startswith("previous name"):
+            chm._bump(stats, "guessed_prev_name")
+        if young(r["incorporated"], ctx.now().date()):
+            g.hints = {**(g.hints or {}), "young": True}
+        inc = parse_day(r["incorporated"])
+        if inc and (ctx.now().date() - inc).days <= 14:
+            g.hints = {**(g.hints or {}), "new_company": True}
+        kw_id = _kw(ctx, r)
+        fid = store.add(name=rec["name"], website=g.site, source="ch_bulk", keyword=f"bulk:{r['sic']} {r['area']}",
+                        segment=seg, firm_type=ftype, area=rec["town"], postcode=rec["postcode"],
+                        company_no=rec["no"], hints=g.hints,
+                        evidence={"proof": g.proof, "how": g.reason, "snapshot": r["snapshot"]})
+        ctx.db.execute("UPDATE ch_bulk SET site=? WHERE company_no=?", (g.site, r["company_no"]))
+        if fid:
+            ids.append(fid)
+            ctx.db.execute("UPDATE keywords SET found=found+1 WHERE id=?", (kw_id,))
+
+    # LEAD3 16 Dec: a rolling pool (guess.LookupPool) instead of batches that wait for their slowest site: up to
+    # `workers` lookups in flight, never more than firms still wanted, each result stored as it arrives. A row is
+    # marked done only when its lookup starts (or it is skipped), so a row never started stays 'new'.
+    pool = guess.LookupPool(ctx, workers)
+    try:
+        stop = False
+        while not stop and len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
+            rows = next_batch(ctx.db, off, max(BATCH, workers * 6), factors)
+            if not rows:
+                break
+            for r in rows:
+                if store.halt or time.monotonic() - t0 >= budget_s or \
+                        not pool.room(lambda: max_new - len(ids), result):
+                    stop = True
+                    break
+                ctx.db.execute("UPDATE ch_bulk SET state='done', done_at=datetime('now') WHERE company_no=?",
+                               (r["company_no"],))
+                chm._bump(stats, "companies")
+                if r["sic"] == chm.RMC:
+                    rec = _agent_record(ctx, store, r)
+                    if not rec:
+                        chm._bump(stats, "skip_rmc")
+                        ctx.db.execute("UPDATE ch_bulk SET skipped='agent seen' WHERE company_no=?",
+                                       (r["company_no"],))
+                        continue
+                    seg, ftype = "core", "managing agent (c/o on an RMC's registered office)"
+                else:
+                    if store.name_blocked(r["name"]) or ctx.db.one("SELECT 1 FROM firms WHERE company_no=?",
+                                                                   (r["company_no"],)):
+                        chm._bump(stats, "skip_seen")
+                        ctx.db.execute("UPDATE ch_bulk SET skipped='seen' WHERE company_no=?", (r["company_no"],))
+                        continue
+                    prev = json.loads(r["prev_names"]) if "prev_names" in r.keys() and r["prev_names"] else []
+                    rec = {"name": r["name"], "no": r["company_no"], "postcode": r["postcode"],
+                           "town": r["post_town"], "prev": prev}
+                    seg = r["segment"]
+                    ftype = chm.SIC.get(seg, {}).get(r["sic"]) or chm.SUBCONTRACT_SIC.get(r["sic"])
+                pool.start((rec["name"], rec["no"], rec["postcode"], rec.get("prev") or []), (r, rec, seg, ftype))
+        pool.drain(result)
+    finally:
+        pool.close()
+    stats["lookups_peak"] = pool.peak
     stats["seconds"] = round(time.monotonic() - t0, 1)
     stats["new"] = len(ids)
     stats["left"] = ctx.db.scalar("SELECT COUNT(*) FROM ch_bulk WHERE state='new'", default=0)

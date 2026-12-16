@@ -1850,6 +1850,7 @@ def _mailto_route(ctx, firm, notes: dict, rotation: bool, why: str, emails=(), u
     if rotation or by_hand.enabled(ctx.limits):
         return _reroute(ctx, firm, notes, rotation, why, True, emails, url, mid)
     to = _reroute(ctx, firm, notes, rotation, why, False, emails, url, mid)      # form marked unusable, channel none
+    _refresh_stale_mx(ctx, firm["id"])
     try:
         from leadbot.checker.check import contact_sendable
         ok = [c for c in ctx.db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0 ORDER BY is_generic, id",
@@ -1863,6 +1864,43 @@ def _mailto_route(ctx, firm, notes: dict, rotation: bool, why: str, emails=(), u
     ctx.db.log_event("form_mailto_to_email", firm["id"], "forms",
                      {"why": why[:80], "address": ok[0]["email"].split("@")[0] + "@…"})
     return "email"
+
+
+MX_STALE_DAYS = 1
+
+
+def _refresh_stale_mx(ctx, fid: int) -> None:
+    """Live 16 Dec (crestgrovelennox): an address stored with 'no mail server' (mx_ok=0) stops the mailto route for
+    good, though a DNS answer can be a one-off. When that answer is more than a day old: ONE fresh MX lookup per
+    domain (DNS only, nothing sent; at most once a day per domain, kv mx_refresh:<domain>) before the normal address
+    checks decide. A domain that now takes mail -> mx_ok=1; no answer / DNS trouble -> the stored 0 stands."""
+    try:
+        rows = ctx.db.all("SELECT id, email FROM contacts WHERE firm_id=? AND dead=0 AND mx_ok=0 AND "
+                          "COALESCE(verified_at, created_at) <= datetime('now', ?)", (fid, f"-{MX_STALE_DAYS} days"))
+        if not rows:
+            return
+        from leadbot.checker import apis
+        now = ctx.now().astimezone(timezone.utc).replace(tzinfo=None)
+        since = (now - timedelta(days=MX_STALE_DAYS)).isoformat(" ", "seconds")
+        seen: dict[str, bool | None] = {}
+        for r in rows:
+            dom = (r["email"] or "").rsplit("@", 1)[-1].lower()
+            if not dom:
+                continue
+            if dom not in seen:
+                key = f"mx_refresh:{dom}"
+                last = ctx.db.kv_get(key) or ""
+                if last > since:
+                    seen[dom] = None               # looked at within the day: the stored answer stands
+                else:
+                    apis._MX.pop(dom, None)        # the process cache would hand back the old answer
+                    seen[dom] = apis.mx_lookup(dom)
+                    ctx.db.kv_set(key, now.isoformat(" ", "seconds"))
+                    ctx.db.log_event("mx_refreshed", fid, "forms", {"domain": dom, "mx": seen[dom]})
+            if seen[dom] is True:
+                ctx.db.execute("UPDATE contacts SET mx_ok=1 WHERE id=?", (r["id"],))
+    except Exception as e:                         # noqa: BLE001 - extra, never stops the route
+        log.warning("stale MX for firm %s: %s", fid, e)
 
 
 # a thank-you on their page with no request leaving the browser (see _after_failure: never tried again)
@@ -2401,7 +2439,8 @@ def _tick_ok(ctx) -> int:
 
 def rotation_due(ctx, limit: int) -> list:
     """Firms we've sent a form to before whose last touch is forms.rotation_days ago or more (Ray's 2-week rotation).
-    Crossed off = status approved / dnc / replied / rejected, or any suppression (checked again by send_gate).
+    Crossed off = status approved / dnc / replied / rejected, any reply on record (contact_history replied, a real
+    reply row), or any suppression (checked again by send_gate).
     A firm tried in this rotation window is not picked again, except once on a later day after a transient failure."""
     from leadbot.checker.gate import touches
     rot = int(ctx.limits.get("forms", "rotation_days", default=14))
@@ -2418,6 +2457,11 @@ def rotation_due(ctx, limit: int) -> list:
         "   AND (? OR NOT COALESCE(json_extract(f.form_notes, '$.tickbox'), 0)) "
         f"   AND {_NOT_PARKED} "                                                # CONV1: retry held back (retry_gate)
         "   AND NOT EXISTS (SELECT 1 FROM kv d WHERE d.key='rot_defer:'||f.id AND d.value > ?) "   # spread (hygiene)
+        # BLOCKB P2: a firm with any reply on record (Ray's conversations included) never gets a rotation form - left
+        # out here, so the limit*3 window is never spent on firms touches() would skip anyway
+        "   AND NOT EXISTS (SELECT 1 FROM contact_history hr WHERE hr.domain=f.domain AND hr.replied=1) "
+        "   AND NOT EXISTS (SELECT 1 FROM replies rr WHERE (rr.firm_id=f.id OR rr.from_domain=f.domain) "
+        "       AND rr.category NOT IN ('bounce','ooo','autoack','newsletter')) "
         "   AND NOT EXISTS (SELECT 1 FROM kv t WHERE t.key=?||f.id AND t.value > ? AND NOT (t.value < ? AND "
         "       EXISTS (SELECT 1 FROM kv r WHERE r.key='form_retry:'||f.id AND r.value='1')))) "
         "WHERE last_touch != '' AND last_touch <= ? ORDER BY last_touch, id LIMIT ?",

@@ -367,3 +367,40 @@ def test_mailto_address_reading():
     assert _mailto_address("mailto:Info@Firm.co.uk?subject=Hi") == "info@firm.co.uk"
     assert _mailto_address("MAILTO:a%40b.co.uk") == "a@b.co.uk"
     assert _mailto_address("/send.php") == "" and _mailto_address(None) == "" and _mailto_address("mailto:") == ""
+
+
+@pytest.mark.by_hand_off
+@pytest.mark.parametrize("mx,age,channel", [(True, "-2 days", "email"), (False, "-2 days", "none"),
+                                            (True, "-1 hours", "none")])
+def test_a_stale_no_mail_server_answer_is_looked_up_once_more(live, site, browser, monkeypatch, mx, age, channel):
+    """crestgrovelennox (live 16 Dec): info@ stored with mx_ok=0 stopped the mailto route for good. Older than a day:
+    one fresh MX lookup (DNS only) before the address checks decide; a fresh answer stands."""
+    from leadbot.checker import apis
+    calls = []
+    monkeypatch.setattr(apis, "mx_lookup", lambda d: calls.append(d) or mx)
+    key = f"stalemx{int(mx)}{age[1]}"
+    fid = add_firm(live, site, "composer.html?w=note", key=key)
+    live.db.insert("INSERT INTO contacts(firm_id, email, is_generic, source_url, source_kind, published_on_own_site, "
+                   "mx_ok, verify_status, created_at, seen_at) VALUES (?,?,1,'http://x.test/c','own_site',1,0,'good',"
+                   "datetime('now', ?), datetime('now'))", (fid, f"info@{key}.test", age))
+    _run(live, browser)
+    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == channel
+    assert calls == ([f"{key}.test"] if age == "-2 days" else [])
+
+
+@pytest.mark.parametrize("mx,after", [(True, 1), (None, 0), (False, 0)])
+def test_the_stale_mx_lookup_runs_once_a_day_per_domain(fctx, monkeypatch, mx, after):
+    from leadbot.checker import apis
+    calls = []
+    monkeypatch.setattr(apis, "mx_lookup", lambda d: calls.append(d) or mx)
+    fid = fctx.db.insert("INSERT INTO firms(name, domain, website, source, status, channel) VALUES "
+                         "('Once Ltd', 'once.test', 'http://once.test', 'test', 'verified', 'none')")
+    for box in ("info", "office"):                                     # two addresses, one domain: one lookup
+        fctx.db.insert("INSERT INTO contacts(firm_id, email, is_generic, source_url, source_kind, mx_ok, created_at) "
+                       "VALUES (?,?,1,'http://once.test/c','own_site',0,datetime('now','-3 days'))",
+                       (fid, f"{box}@once.test"))
+    S._refresh_stale_mx(fctx, fid)
+    S._refresh_stale_mx(fctx, fid)                                      # same day again: the stored answer stands
+    assert calls == ["once.test"]
+    assert fctx.db.scalar("SELECT MIN(mx_ok) FROM contacts WHERE firm_id=?", (fid,)) == after
+    assert fctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='mx_refreshed' AND firm_id=?", (fid,)) == 1

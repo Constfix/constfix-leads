@@ -20,7 +20,8 @@ def test_seed_import(ctx):
     db = ctx.db
     assert db.is_suppressed("domain", "https://www.savills.co.uk/x")
     assert db.is_suppressed("domain", "thesafetyeffect.co.uk")
-    assert db.scalar("SELECT COUNT(*) FROM contact_history WHERE channel='form'") == 1330
+    assert db.scalar("SELECT COUNT(*) FROM contact_history WHERE channel='form' AND source!='forms_used:replied'") == 1330
+    assert db.scalar("SELECT COUNT(*) FROM contact_history WHERE source='forms_used:replied'") == 19   # BLOCKB P2
     assert db.scalar("SELECT COUNT(*) FROM suppression WHERE kind='name'") > 100
 
 def test_limits_locked(ctx):
@@ -31,7 +32,10 @@ def test_limits_locked(ctx):
         ctx.limits.sha256 = "x"
     assert ctx.limits.get("email", "total_daily_cap") == 250
 
-def test_budget(ctx):
+def test_budget(ctx, monkeypatch):
+    from datetime import datetime, timezone
+    from leadbot.budget import Budget
+    monkeypatch.setattr(Budget, "_now", staticmethod(lambda: datetime.now(timezone.utc).replace(hour=13, minute=0)))
     b = ctx.budget
     assert b.cap_usd == 0                         # free mode
     assert b.can_spend("brave", 10)               # free allowance still usable
