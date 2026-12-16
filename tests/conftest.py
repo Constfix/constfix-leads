@@ -3,13 +3,83 @@ from pathlib import Path
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+# APP1 (16 Dec, suite speed): every local test server (fixture sites, the bot's API, the dashboard) is stopped with
+# shutdown(), which waits for serve_forever's poll interval - 0.5 s by default, so ~0.5-1 s per test that starts one.
+# In tests the servers check for shutdown every 50 ms instead. Nothing else about them changes.
+import socketserver as _socketserver
+
+_serve_forever = _socketserver.BaseServer.serve_forever
+
+
+def _serve_forever_fast(self, poll_interval=0.05):
+    return _serve_forever(self, poll_interval)
+
+
+_socketserver.BaseServer.serve_forever = _serve_forever_fast
+
+# APP1 (16 Dec, suite speed): ~1,000 tests build a fresh context; creating the schema and importing the seed was a
+# good part of each. The database the ctx fixture starts from is now built ONCE (same code, same env, same seed) into
+# a template file and copied for every test - the same rows, tables and indexes as before. It is rebuilt when it is
+# 5 minutes old or the UK date changed (the seed rows carry created_at timestamps), and never used when a test points
+# LEADBOT_LIMITS / LEADBOT_TUNABLE / LEADBOT_SEED_DIR somewhere else. import_seed still runs (it finds the seed done).
+_CTX_TEMPLATE: dict = {}
+_CTX_TEMPLATE_MAX_AGE_S = 300
+
+
+def _ctx_template(base_dir):
+    import shutil
+    import time as _t
+    from datetime import datetime as _dt
+    from zoneinfo import ZoneInfo as _Z
+    if any(os.environ.get(k) for k in ("LEADBOT_LIMITS", "LEADBOT_TUNABLE", "LEADBOT_SEED_DIR")):
+        return None
+    day = _dt.now(_Z("Europe/London")).date()
+    t = _CTX_TEMPLATE.get("db")
+    if t and _t.monotonic() - t[1] < _CTX_TEMPLATE_MAX_AGE_S and t[2] == day and t[0].exists():
+        return t[0]
+    from leadbot.context import build_context
+    from leadbot.importer import import_seed
+    run = base_dir / f"t{int(_t.monotonic() * 1000)}" / "run"
+    old = os.environ.get("LEADBOT_DATA_DIR")
+    os.environ["LEADBOT_DATA_DIR"] = str(run)
+    try:
+        c = build_context()
+        import_seed(c.db, c.settings.seed_dir)
+        c.db.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        c.db.conn.close()
+        c.db._local.conn = None
+    finally:
+        if old is None:
+            os.environ.pop("LEADBOT_DATA_DIR", None)
+        else:
+            os.environ["LEADBOT_DATA_DIR"] = old
+    for extra in ("-wal", "-shm"):
+        p = run / f"leadbot.sqlite3{extra}"
+        if p.exists() and p.stat().st_size:
+            return None                     # not a single clean file: build per test as before
+    tpl = run.parent / "template.sqlite3"
+    shutil.copyfile(run / "leadbot.sqlite3", tpl)
+    _CTX_TEMPLATE["db"] = (tpl, _t.monotonic(), day)
+    return tpl
+
+
+@pytest.fixture(scope="session")
+def _ctx_template_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("ctx_template")
+
+
 @pytest.fixture
-def ctx(tmp_path, monkeypatch):
+def ctx(tmp_path, monkeypatch, _ctx_template_dir):
     monkeypatch.setenv("LEADBOT_DATA_DIR", str(tmp_path / "run"))
     monkeypatch.setenv("DRY_RUN", "1")
     for k in list(os.environ):
         if k.startswith(("OUTREACH_", "SALES_", "TELEGRAM_", "LLM_")):
             monkeypatch.delenv(k, raising=False)
+    tpl = _ctx_template(_ctx_template_dir)
+    if tpl is not None:
+        import shutil
+        (tmp_path / "run").mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(tpl, tmp_path / "run" / "leadbot.sqlite3")
     from leadbot.context import build_context
     c = build_context()
     from leadbot.importer import import_seed

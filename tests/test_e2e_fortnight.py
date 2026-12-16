@@ -545,6 +545,8 @@ def sim(ctx, shared_browser, monkeypatch, tmp_path):
     monkeypatch.setattr(leadbot.forms, "inspect_form",
                         lambda c, fid, browser=None: real_inspect(c, fid, browser=browser or shared_browser))
     monkeypatch.setattr(S, "SUBMIT_BUDGET_S", 20)        # wait 5 s (not 20) for a result that never comes
+    monkeypatch.setattr(S, "QUIET_GIVE_UP_S", 3.0)       # local fake sites answer within 1 s (live: 8 s each)
+    monkeypatch.setattr(S, "RESUBMIT_WAIT_S", 3.0)
     ctx.browser = shared_browser
     return ctx
 

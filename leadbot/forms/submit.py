@@ -41,6 +41,8 @@ SUBMIT_BUDGET_S = 70        # click, wait for the result (<= 20 s, +10 s before 
 GRACE_S = 15
 STALE_AFTER_S = 110         # fill-to-click stays under ~2 minutes (expired nonces): an older page is never sent
 PENDING_WAIT_S = 20.0       # extra wait while the Send button is greyed / a spinner shows / our POST has no answer yet
+QUIET_GIVE_UP_S = 8.0       # ... but at most this long while nothing at all has left the browser
+RESUBMIT_WAIT_S = 8.0       # after pressing the form's own submit once more (nothing had left the browser)
 SUCCESS = re.compile(r"thank\s*(?:you|s)\b|\breceived\b|has\s+been\s+sent|was\s+sent|message\s+sent|successfully|"
                      r"\bsuccess\b|be\s+in\s+touch|get\s+back\s+to\s+you|\bsubmitted\b", re.I)
 ERROR = re.compile(r"\berror\b|\binvalid\b|is\s+required|required\s+field|please\s+(?:fill|complete|enter|check|correct)|"
@@ -1322,7 +1324,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
                 out = before["net"].pending()
                 if not (out or U.busy(page, form) or U.send_disabled(page, form)):
                     break
-                if not out and not before["net"].any_posts() and time.monotonic() > t_wait + 8:
+                if not out and not before["net"].any_posts() and time.monotonic() > t_wait + QUIET_GIVE_UP_S:
                     break
                 page.wait_for_timeout(1000)
                 verdict = _judge(page, before)
@@ -1335,7 +1337,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
                 try:
                     floc.evaluate(REQUEST_SUBMIT_JS)
                     st["fixes"].append("pressed Send again via the form's own submit (nothing had left the browser)")
-                    deadline = time.monotonic() + 8
+                    deadline = time.monotonic() + RESUBMIT_WAIT_S
                     while not verdict and time.monotonic() < deadline:
                         page.wait_for_timeout(1000)
                         verdict = _judge(page, before)

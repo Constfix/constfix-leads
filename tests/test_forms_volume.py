@@ -39,7 +39,7 @@ def test_hanging_site_is_killed_and_the_lane_carries_on(fctx, site, browser, mon
     th = threading.Thread(target=lambda: out.update(c=submit_due_forms(fctx, 5)), daemon=True)   # own lane, own Chromium
     th.start()
     while "c" not in out and time.monotonic() - t0 < 240:                     # poll, don't guess a sleep
-        time.sleep(0.5)
+        time.sleep(0.05)
     assert "c" in out, "the lane never came back from a hanging site"
     c = out["c"]
     assert c["retry_later"] == 1 and c["dry_run"] == 1, c
@@ -56,7 +56,7 @@ def test_hanging_site_is_killed_and_the_lane_carries_on(fctx, site, browser, mon
     assert sessions and all(s.launches >= 1 for s in sessions)
     deadline = time.monotonic() + 60                                          # this lane's Chromium is gone (killed
     while time.monotonic() < deadline and any(Bm._pids_with(s.marker) for s in sessions if s.marker):  # or closed)
-        time.sleep(0.5)
+        time.sleep(0.1)
     assert not any(Bm._pids_with(s.marker) for s in sessions if s.marker)
     assert browser.is_connected()                                             # another session's Chromium untouched
 

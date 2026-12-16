@@ -108,8 +108,11 @@ def test_send_records_tokens_without_dwell(fctx, site, browser):
     assert posted.get("ak_hp_textarea", "") == ""
 
 
-def test_empty_site_token_retries_once_then_sends_flagged(fctx, site, browser):
+def test_empty_site_token_retries_once_then_sends_flagged(fctx, site, browser, monkeypatch):
     fctx.settings.dry_run = False
+    real_get = type(fctx.limits).get                         # APP1 suite speed: this token never fills, so the wait
+    monkeypatch.setattr(type(fctx.limits), "get", lambda self, *k, default=None:  # always runs out: 2 s, not 8 s, twice
+                        2 if k == ("forms", "hidden_token_wait_seconds") else real_get(self, *k, default=default))
     firm = _firm(fctx, site, "tokens_dead.html")
     out = S._process(fctx, None, browser, firm, lambda s: None)
     assert out == "retry_later" and not Handler.posts                    # not clicked
