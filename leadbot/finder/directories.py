@@ -263,6 +263,9 @@ DIRECTORIES = [
     # ATaC (asbestos testing & consultancy, ~70 member firms): static county pages
     # /asbestos-industry-directory/asbestos-testing-consultancy-specialist-<county>; entries show name, address,
     # email; website only via some 'More about us' pages. Small; LIVE CHECK the London/Kent/Surrey pages.
+    # BUG1 16 Dec (sitepolicy, diag 20261216-bug1-dir4): robots.txt allows the county pages, but ATaC's terms (3.5) say
+    # no part of the site's materials may be used for commercial purposes without a licence from ATaC: OFF for good
+    # unless Ray gets that licence. (The London page also shows no profile links as served.)
     {"name": "atac", "enabled": False, "render": False, "segment": "finders",
      "firm_type": "asbestos surveying consultancy (ATaC member)", "areas": None,
      "start_urls": [f"https://www.atac.org.uk/asbestos-industry-directory/asbestos-testing-consultancy-specialist-{c}"
@@ -285,7 +288,15 @@ DIRECTORIES = [
      "profile": r"^/(?!(?:tag|category|member-search|members?|news|events?|about|contact|privacy|cookies?|terms|"
                 r"wp-[\w-]*|login|log-in|join|membership|resources|code-of-practice|search|page|feed|author|"
                 r"training|careers|jobs|sitemap)(?:[/-]|$))[A-Za-z0-9][A-Za-z0-9-]{2,}/?$",
-     "name_skip": r"(?i)^\s*(home|about|contact|news|events?|members?|join|login|search|read more|more)\s*$",
+     "name_skip": r"(?i)^\s*(home|about|contact|news|events?|members?|join|login|search|read more|more|"
+                  r"partner organisations|sector news|publications|forming a residents association|"
+                  r"leasehold information sheets|annual conference|how to join|useful contacts|complaints)\s*$",
+     # BUG1 16 Dec (live dircheck + sitepolicy, diag 20261216-bug1-dir4): the member list shares the page with ~10 site
+     # menu links (Publications, How to Join ...); a member's page has the h1 'Member Details' and a website link, so
+     # the name comes from the listing link and only pages with that heading count (9 of the first 11 member links kept).
+     # STAYS OFF: ARHM's terms of use allow downloading / printing for personal, non-commercial use only and prohibit
+     # any other use without ARHM's prior written permission - lead generation needs that permission (NEEDS RAY).
+     "name_from_listing": True, "profile_keep": r"(?i)\bmember details\b",
      "scope": None, "next": r"(?!)"},
     # RICS Find a Surveyor (ricsfirms.com; agent 6, 15 Dec evening, WebFetch). The search pages
     # (/search/London_25837/, /commercial/property-management/estate-block-management/?search=true) fill their
@@ -827,7 +838,9 @@ def profile_details(ctx, cfg: dict, html: str, final_url: str, host: str, listed
     filters keep it ('why' says why not; 'structure_ok' False = the page shape wasn't recognised). Used by the
     crawler and by dircheck --profile / --source (guess=False there: no name -> domain lookups)."""
     plinks, h1 = parse(html, final_url, cfg.get("profile_scope"))
-    name = " ".join((h1 or listed_name or "").split())
+    # "name_from_listing" (ARHM): every profile's h1 is the same label ('Member Details'); the listing link names it
+    first = (listed_name or h1) if cfg.get("name_from_listing") else (h1 or listed_name)
+    name = " ".join((first or "").split())
     text = page_text(html, cfg.get("text_scope"))
     out = {"name": name, "website": own_website(plinks, host), "postcode": None, "company_no": None, "why": None,
            "segment": cfg.get("segment"), "firm_type": cfg.get("firm_type"), "structure_ok": True, "services": None}
