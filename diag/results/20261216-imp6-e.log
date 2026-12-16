@@ -1,0 +1,27 @@
+== diag 20261216-imp6-e at 2026-12-16T00:09:20Z (server time UTC) ==
+
+$ sql: SELECT substr(data,1,160) d, ts FROM events WHERE type='duplicate_skipped' AND source='directory:tpi' ORDER BY id DESC LIMIT 30
+d	ts
+(0 row(s))
+
+$ sql: SELECT COUNT(*) n FROM events WHERE type='duplicate_skipped' AND source='directory:tpi'
+n
+0
+(1 row(s))
+
+$ sql: SELECT value FROM suppression WHERE kind='domain' AND value IN ('adandywren.com','art-mbm.com','alliancema.co.uk','altus-pm.com','andrewpurnell.co.uk','bpm.london','bluecrystallondon.co.uk','bowood.com','brackenbury-management.co.uk','bunnandco.com','castlereagh.co.uk','dngbm.co.uk','esskay.management','fry.co.uk','genapm.com','hpmllondon.co.uk','fairoakestatemanagement.co.uk','2mangeproperty.co.uk','adelaidejones.co.uk')
+value
+adelaidejones.co.uk
+alliancema.co.uk
+altus-pm.com
+bluecrystallondon.co.uk
+bpm.london
+brackenbury-management.co.uk
+bunnandco.com
+castlereagh.co.uk
+esskay.management
+fairoakestatemanagement.co.uk
+fry.co.uk
+genapm.com
+hpmllondon.co.uk
+(13 row(s))
