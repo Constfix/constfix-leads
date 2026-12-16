@@ -128,8 +128,8 @@ def officers(ctx, company_no: str | None, lookup: bool = True) -> list[dict] | N
         return None
     try:
         db.kv_set(day_key, str(used + 1))
-    except Exception:                                    # noqa: BLE001 - a read-only database (the diag report)
-        pass
+    except Exception:                                    # noqa: BLE001 - a read-only database (a diag report): no
+        return None                                      # count kept -> no call at all (never past the allowance)
     from .apis import _ch_get
     try:
         d = _ch_get(ctx, f"/company/{no}/officers", {"items_per_page": 100})

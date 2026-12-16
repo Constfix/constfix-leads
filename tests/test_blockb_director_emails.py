@@ -155,3 +155,19 @@ def test_officers_are_looked_up_before_the_window(ctx, monkeypatch):
     out = OF.warm(ctx)
     assert out["looked_up"] == 1 and calls == ["/company/11223344/officers"]
     assert OF.warm(ctx)["cached"] == 1 and len(calls) == 1
+
+
+def test_no_lookup_when_the_day_count_cannot_be_kept(ctx, monkeypatch):
+    """A read-only database (a diagnostics report over 500+ firms): no count can be kept, so no call is made."""
+    monkeypatch.setattr(ctx.settings, "companies_house_key", "k", raising=False)
+    calls = []
+    monkeypatch.setattr(apis, "_ch_get", lambda c, path, params=None: calls.append(path) or {"items": []})
+    OF._FAILED.clear()
+    real = ctx.db.kv_set
+
+    def ro(key, value):
+        if key.startswith("officer_lookups:"):
+            raise RuntimeError("attempt to write a readonly database")
+        return real(key, value)
+    monkeypatch.setattr(ctx.db, "kv_set", ro)
+    assert OF.officers(ctx, "11223344") is None and calls == []
