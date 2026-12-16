@@ -266,6 +266,8 @@ MODULES: dict[str, dict] = {
     # BUG1: read-only dry run of the one-time re-judge of verified, never-contacted firms (crawl cache, no AI; no
     # --undo / --apply here)
     "checker.rejudge": {"pos": set(), "flags": {"--report": None, "--limit": _int(1, 5000), "--examples": _int(1, 50)}},
+    # BUG1: read-only dry run of the stored proof-level re-judge (no --undo / --apply here)
+    "forms.proof_rejudge": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30), "--examples": _int(1, 50)}},
     # IMP3: read-only - the last N hours' form failures grouped by what went wrong (no --db, nothing written)
     "tools.failure_report": {"pos": set(), "flags": {"--hours": _int(1, 168), "--top": _int(1, 30)}},
     # IMP3: read-only - AI spend this month, pace, the date the monthly cap would run out, spend by purpose
