@@ -38,3 +38,4 @@
 2026-12-16T20:44:28Z {"tag": "release-20261217-0040", "result": "deployed", "title": "Release 12: AI call service can switch on from settings (voice.enabled), TEST CALLS ONLY (only the Settings test number is ever dialled); updater builds voice\u2026"}
 2026-12-16T21:02:35Z {"result": "voice voice up", "tag": "release-20261217-0040"}
 2026-12-16T21:29:01Z {"tag": "release-20261217-0124", "result": "deployed", "title": "Release 13: AI-calls phone-line and voice keys can be entered from the phone app (write-only, owner-locked, never shown back); Sarah may give the approved\u2026"}
+2026-12-16T21:32:26Z {"result": "voice voice up", "tag": "release-20261217-0124"}
