@@ -282,6 +282,8 @@ def nudge(page, form: dict, fields: list[int]) -> None:
     fr = page.frames[form["frame"]]
     for i in fields:
         try:
+            if not fr.locator(f'[data-lb="{i}"]').count():
+                continue                       # APP1: re-drawn / gone - waiting 15 s for it changes nothing
             fr.locator(f'[data-lb="{i}"]').evaluate(
                 "e => { for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true}));"
                 " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); e.dispatchEvent(new FocusEvent('blur')); }")
@@ -302,6 +304,8 @@ def _set(page, form: dict, i, value: str) -> bool:
     try:
         loc = page.frames[form["frame"]].locator(f'[data-lb="{i}"]')
         loc.fill(value)
+        if not loc.count():                    # APP1: re-drawn as we typed: not set (as before, without a 15 s wait)
+            return False
         loc.evaluate("e => { e.dispatchEvent(new Event('change', {bubbles: true}));"
                      " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); e.dispatchEvent(new FocusEvent('blur')); }")
         return True

@@ -1,0 +1,14 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<form action="/submit" method="post" id="rf">
+  <p><label for="n">Name *</label><input id="n" name="name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="email" required></p>
+  <p id="mrow"><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+</form>
+<script>let done = false;           // APP1: their validator re-draws the message box (keeping its text) once it is checked
+const redraw = old => { if (done) return; done = true;
+  const neu = document.createElement('textarea'); neu.id = 'm'; neu.name = 'message'; neu.required = true;
+  neu.className = old.value.trim() ? 'valid' : 'invalid'; neu.value = old.value; old.replaceWith(neu); };
+document.getElementById('rf').addEventListener('change', ev => { if (ev.target.id === 'm') redraw(ev.target); });
+document.getElementById('rf').addEventListener('focusout', ev => { if (ev.target.id === 'm') redraw(ev.target); });</script>
+</body></html>
