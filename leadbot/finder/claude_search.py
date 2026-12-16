@@ -4,9 +4,13 @@ leads" and approved the spend 16 Dec 15:52-15:58 UK: "go ahead", "use it all up"
 One run = one (area x firm type) pair: the Messages API with the web_search server tool (max_uses 3, user_location =
 the area, blocked_domains = directories / portals / data sites + our excluded domains), a cheap model, and a prompt
 that asks ONLY for firm names and the firm's own homepage seen in the results - never people, emails or phones.
+REVIEW1 B2: only the public directory / portal list goes as blocked_domains - never Ray's exclusion / client list
+(Store.add and the checker apply every exclusion afterwards anyway).
 
 Code guard (never trust): a firm is kept only when its website's domain is among the web_search_tool_result URLs of
-the same response; nothing else from the answer is stored (name + homepage only). Then the normal path: Store.add
+the same response (the full host on shared platforms such as wixsite.com - REVIEW1 B7); only the homepage is
+stored. REVIEW1 B3: the firm's name is its domain (a placeholder) - never the model's text - so the checker names it
+from Companies House / its own site (or rejects it for a re-check) before anything can reach an email subject. Then the normal path: Store.add
 (dedupe by domain / name / company number, suppression, exclusions, contact history) -> the checker (polite fetcher
 with robots, Companies House, area, segment, still-alive, form finder). Source 'claude_ws' (source_score, keywords).
 
@@ -20,8 +24,10 @@ pilot run. At >= pilot_min_form_capable_per_run it goes on to the monthly cap, e
 claude_search_gate). Runs are paced across the UK day (runs_per_day), outer boroughs + commuter towns first, core
 firm types first.
 
-Read-only (diag): `leadbot finder.claude_search --report`; `--probe --n 3` makes n paid runs (~$0.05 each), prints
-what came back and stores nothing - it refuses unless the switch is on and the cap leaves room."""
+Diag: `leadbot finder.claude_search --report` (read-only); `--probe --n 3` makes n paid runs (~$0.05 each), prints
+what came back and stores no firm - but (REVIEW1 B4) it records each run's cost in the spend table, so probes count
+toward the monthly cap, and it refuses unless the switch is on and the cap leaves room. A run that may have been
+billed but gave no readable answer (timeout after sending, unreadable body) is recorded at RUN_COST_EST."""
 from __future__ import annotations
 
 import json
@@ -84,7 +90,8 @@ BLOCKED = ["rightmove.co.uk", "zoopla.co.uk", "onthemarket.com", "primelocation.
            "linkedin.com", "instagram.com", "x.com", "twitter.com", "youtube.com", "tpos.co.uk", "theprs.co.uk",
            "propertymark.co.uk", "allagents.co.uk", "getagent.co.uk", "indeed.com", "glassdoor.co.uk",
            "wikipedia.org", "reddit.com", "gov.uk"]
-EXCLUDED_MAX = 30
+SHARED_HOSTS = ("wixsite.com", "wordpress.com", "squarespace.com", "blogspot.com", "blogspot.co.uk",
+                "business.site", "weebly.com", "godaddysites.com", "webnode.page", "jimdosite.com", "site123.me")
 _DOMAIN = re.compile(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+$")
 _PERSONAL = re.compile(r"@|(?:\+44|\b0)(?:[\s()-]{0,2}\d){9,10}\b")
 
@@ -107,6 +114,11 @@ CREATE TABLE IF NOT EXISTS claude_ws_runs (
 
 class WebSearchOff(RuntimeError):
     """The API refused web search for the organisation, or the credit / key can't be used: stop for today."""
+
+
+class BilledUnknown(RuntimeError):
+    """The request went out but no readable answer came back (timeout after sending, unreadable body): it may have
+    been billed, so RUN_COST_EST is recorded (REVIEW1 B4)."""
 
 
 # ---------------------------------------------------------------- settings / money / pacing
@@ -200,18 +212,9 @@ def next_pairs(ctx, n: int) -> list[tuple[str, tuple, int]]:
 
 
 # ---------------------------------------------------------------- one run
-def blocked_domains(db) -> list[str]:
-    out = list(BLOCKED)
-    try:
-        for r in db.all("SELECT value FROM suppression WHERE kind='domain' ORDER BY rowid LIMIT 200"):
-            d = (r["value"] or "").strip().lower().removeprefix("www.")
-            if _DOMAIN.match(d) and d not in out:
-                out.append(d)
-            if len(out) >= len(BLOCKED) + EXCLUDED_MAX:
-                break
-    except Exception:                                            # noqa: BLE001
-        pass
-    return out
+def blocked_domains(db=None) -> list[str]:
+    """Public directories / portals / data sites only (REVIEW1 B2: never our exclusion or client list)."""
+    return list(BLOCKED)
 
 
 def prompt(type_text: str, area: str) -> tuple[str, str]:
@@ -240,12 +243,26 @@ def request_body(type_text: str, area: str, blocked: list[str], model: str = MOD
 def call(client: httpx.Client, key: str, body: dict) -> dict:
     """One Messages API call. Raises WebSearchOff (stop for today) or RuntimeError (this run failed)."""
     headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
-    r = client.post(API, headers=headers, json=body)
+
+    def post(b):
+        try:
+            return client.post(API, headers=headers, json=b)
+        except (httpx.ConnectError, httpx.ConnectTimeout) as e:          # never reached Anthropic: not billed
+            raise RuntimeError(f"no connection ({type(e).__name__})") from None
+        except httpx.HTTPError as e:                                     # sent, no answer: may be billed
+            raise BilledUnknown(f"no answer after sending ({type(e).__name__})") from None
+    r = post(body)
     if r.status_code == 400 and "thinking" in body and "thinking" in (r.text or "").lower():
         body = {k: v for k, v in body.items() if k != "thinking"}
-        r = client.post(API, headers=headers, json=body)
+        r = post(body)
     if r.status_code == 200:
-        return r.json()
+        try:
+            d = r.json()
+        except ValueError:
+            raise BilledUnknown("unreadable answer (HTTP 200)") from None
+        if not isinstance(d, dict):
+            raise BilledUnknown("unreadable answer (HTTP 200)")
+        return d
     why = " ".join((r.text or "").split())[:240]
     low = why.lower()
     if r.status_code == 400 and "web search" in low and ("not enabled" in low or "disabled" in low):
@@ -291,27 +308,26 @@ def cost_of(p: dict) -> float:
     return round(p["searches"] * USD_PER_SEARCH + (p["tokens_in"] * PRICE_IN + p["tokens_out"] * PRICE_OUT) / 1e6, 5)
 
 
+def _match_key(domain: str) -> str:
+    """The registrable domain; the full host on shared platforms (acme.wixsite.com is not proved by any wixsite.com
+    result - REVIEW1 B7)."""
+    from .store import PLATFORM_HOSTS
+    reg = registrable(domain)
+    return domain if reg in SHARED_HOSTS or domain.endswith(PLATFORM_HOSTS) else reg
+
+
 def guard(p: dict) -> tuple[list[tuple[str, str]], int]:
     """(firms whose website's domain is in this response's search-result URLs, count dropped)."""
-    seen = {registrable(d) for u in p["urls"] if (d := norm_domain(u))}
+    seen = {_match_key(d) for u in p["urls"] if (d := norm_domain(u))}
     kept, dropped = [], 0
     for name, web in p["firms"]:
         site = homepage(web if "://" in web else "https://" + web.strip("/"))
         dom = norm_domain(site or "")
-        if not dom or registrable(dom) not in seen:
+        if not dom or _match_key(dom) not in seen:
             dropped += 1
             continue
         kept.append((name, site))
     return kept, dropped
-
-
-def clean_name(name: str, domain: str) -> tuple[str, bool]:
-    """(name to store, is a placeholder). Never anything personal: a name with an email / phone in it -> the domain."""
-    from ..checker.names import junk_name
-    n = " ".join((name or "").split())[:120]
-    if not n or _PERSONAL.search(n) or junk_name(n):
-        return domain, True
-    return n, False
 
 
 # ---------------------------------------------------------------- stage gate
@@ -417,6 +433,16 @@ def run_pair(ctx, store: Store, client, key: str, area: str, t: tuple, kid: int,
         s = s or DEFAULTS
         resp = call(client, key, request_body(type_text, area, blocked, model=str(s.get("model") or MODEL),
                                               tool_type=str(s.get("tool_type") or TOOL_TYPE)))
+    except BilledUnknown as e:
+        ctx.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?,?,?,?)",
+                       (PROVIDER, 0, RUN_COST_EST, f"estimated ({e}): {query_of(type_key, area)}"[:200]))
+        ctx.db.log_event("claude_search_error", source=SOURCE, data={"why": str(e)[:300], "billed": "estimated",
+                                                                     "usd": RUN_COST_EST,
+                                                                     "pair": query_of(type_key, area)})
+        rec.update({"error": str(e)[:200], "cost_usd": RUN_COST_EST})
+        cols = ",".join(rec)
+        ctx.db.execute(f"INSERT INTO claude_ws_runs({cols}) VALUES ({','.join('?' * len(rec))})", list(rec.values()))
+        return {"stop": True, "cost": RUN_COST_EST}
     except WebSearchOff as e:
         ctx.db.kv_set("claude_search_paused", ctx.now().date().isoformat())
         ctx.db.log_event("claude_search_error", source=SOURCE, data={"why": str(e)[:300], "paused": "today"})
@@ -437,13 +463,12 @@ def run_pair(ctx, store: Store, client, key: str, area: str, t: tuple, kid: int,
                    (PROVIDER, p["searches"], cost, query_of(type_key, area)))
     kept, dropped = guard(p)
     ids = []
-    for name, site in kept:
-        dom = norm_domain(site)
+    for _model_name, site in kept:                   # REVIEW1 B3: never the model's name - the domain, a placeholder
+        dom = norm_domain(site)                      # the checker replaces from Companies House / its own site
         if site_blocked(dom):
             continue
-        nm, placeholder = clean_name(name, dom)
-        fid = store.add(name=nm, website=site, source=SOURCE, keyword=query_of(type_key, area), segment=segment,
-                        firm_type=firm_type, area=area, name_placeholder=placeholder)
+        fid = store.add(name=dom, website=site, source=SOURCE, keyword=query_of(type_key, area), segment=segment,
+                        firm_type=firm_type, area=area, name_placeholder=True)
         if fid:
             ids.append(fid)
     keywords.mark_run(ctx, kid, len(ids))
@@ -488,65 +513,96 @@ def report_lines(db, limits, now: datetime) -> list[str]:
     return out
 
 
-def probe(db, limits, tunables, key: str | None, n: int, client=None, now: datetime | None = None) -> list[str]:
-    """n paid runs of the next pairs; prints the firms, which were in the results and which are new to us.
-    Stores nothing. Refuses unless enabled with room under the cap."""
+def probe(db, limits, tunables, key: str | None, n: int, client=None, now: datetime | None = None,
+          record=None) -> list[str]:
+    """n paid runs of the next pairs; prints the firms, which were in the results and which are new to us. Stores no
+    firm, but records every run's cost through record(units, usd, note) - REVIEW1 B4: probes count toward the monthly
+    cap - and refuses without a way to record, when the switch is off, or when the cap leaves no room (checked again
+    before every run)."""
     s = settings(limits)
     now = now or datetime.now(timezone.utc)
-    spent = spent_month(db, now)
     if not s["enabled"] or s["monthly_cap_usd"] <= 0:
         return ["refused: finder.claude_search is off or its monthly cap is 0 (limits.yaml)"]
+    if record is None:
+        return ["refused: the probe's cost could not be recorded in the spend table"]
+    spent = spent_month(db, now)
     if spent + n * RUN_COST_EST > s["monthly_cap_usd"]:
         return [f"refused: ${spent:.2f} spent of ${s['monthly_cap_usd']:.2f} this month - no room for {n} runs"]
     if not key:
         return ["refused: no Anthropic key (LLM_KEY)"]
     known = {r["domain"] for r in db.all("SELECT domain FROM firms WHERE domain IS NOT NULL")}
-    blocked = blocked_domains(db)
+    blocked = blocked_domains()
     own = client is None
     client = client or httpx.Client(timeout=120.0)
-    out = [f"Probe: {n} run(s); nothing is stored (the cost is not in the spend table - about ${RUN_COST_EST:.2f} "
-           "a run at most)."]
+    out = [f"Probe: {n} run(s); no firm is stored; each run's cost goes in the spend table ({PROVIDER}, note "
+           "'probe') and counts toward the cap."]
     try:
         done = {r["query"] for r in db.all("SELECT query FROM keywords WHERE source=? AND runs>0", (SOURCE,))} \
             if db.one("SELECT 1 FROM sqlite_master WHERE name='keywords'") else set()
         todo = [(a, t) for a, t in pairs(tunables) if query_of(t[0], a) not in done][:n]
         for area, t in todo:
+            q = query_of(t[0], area)
+            if spent_month(db, now) + RUN_COST_EST > s["monthly_cap_usd"]:
+                out.append(f"{q}: stopped - the monthly cap is reached")
+                break
             try:
                 p = parse(call(client, key, request_body(t[1], area, blocked, model=str(s.get("model") or MODEL),
                                                          tool_type=str(s.get("tool_type") or TOOL_TYPE))))
-            except (WebSearchOff, RuntimeError, httpx.HTTPError, ValueError) as e:
-                out.append(f"{query_of(t[0], area)}: ERROR {e}")
+            except BilledUnknown as e:
+                record(0, RUN_COST_EST, f"probe, estimated ({e}): {q}"[:200])
+                out.append(f"{q}: ERROR {e} (recorded ${RUN_COST_EST:.2f}, estimated)")
                 break
+            except (WebSearchOff, RuntimeError, httpx.HTTPError, ValueError) as e:
+                out.append(f"{q}: ERROR {e}")
+                break
+            record(p["searches"], cost_of(p), f"probe: {q}"[:200])
             kept, dropped = guard(p)
             keep_doms = {norm_domain(s_) for _n, s_ in kept}
-            out.append(f"{query_of(t[0], area)}: {p['searches']} searches, ${cost_of(p):.3f}, {len(p['urls'])} result "
-                       f"URLs, firms returned {len(p['firms'])}, website in results {len(kept)}, dropped {dropped}"
+            out.append(f"{q}: {p['searches']} searches, ${cost_of(p):.3f} (recorded), {len(p['urls'])} result URLs, "
+                       f"firms returned {len(p['firms'])}, website in results {len(kept)}, dropped {dropped}"
                        + (f", search errors {p['errors']}" if p["errors"] else ""))
             for name, web in p["firms"]:
                 site = homepage(web if "://" in web else "https://" + web.strip("/")) or web
                 d = norm_domain(site) or ""
                 flags = ("in results" if d in keep_doms else "NOT in results") + \
-                    ("" if d not in known else ", already known") + (", blocked site" if site_blocked(d) else "")
-                nm, ph = clean_name(name, d)
-                out.append(f"  - {nm[:60]:60} {site[:60]:60} {flags}{' (name: domain placeholder)' if ph else ''}")
+                    ("" if d not in known else ", already known") + (", blocked site" if site_blocked(d) else "") + \
+                    (", EMAIL/PHONE IN THE MODEL'S NAME" if _PERSONAL.search(name or "") else "")
+                out.append(f"  - {site[:60]:60} {flags}  (model's name, never stored: {' '.join(name.split())[:50]})")
     finally:
         if own:
             client.close()
     return out
 
 
+def _spend_writer(db_path):
+    """A write connection for the probe's spend rows only (REVIEW1 B4); None when the database can't be written."""
+    import sqlite3
+    try:
+        con = sqlite3.connect(str(db_path), timeout=30)
+        con.execute("BEGIN IMMEDIATE")
+        con.execute("ROLLBACK")
+    except sqlite3.Error:
+        return None
+
+    def record(units: int, usd: float, note: str) -> None:
+        with con:
+            con.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?,?,?,?)",
+                        (PROVIDER, int(units), float(usd), note))
+    return record
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
     import sys as _sys
     ap = argparse.ArgumentParser(prog="python -m leadbot.finder.claude_search",
-                                 description="Read-only: the Claude web-search finder's runs, spend and gate; "
-                                             "--probe makes n paid runs and stores nothing.")
+                                 description="The Claude web-search finder's runs, spend and gate (read-only); "
+                                             "--probe makes n paid runs, stores no firm, records their cost.")
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--probe", action="store_true")
     ap.add_argument("--n", type=int, default=3)
     a = ap.parse_args(argv)
     if not (a.report or a.probe):
-        ap.error("give --report or --probe (this command never changes the database)")
+        ap.error("give --report or --probe (no firm is ever stored; --probe records its cost in spend)")
     from ..audit import RODB
     from ..config import load_settings
     from ..limits import Limits
@@ -556,7 +612,8 @@ def main(argv: list[str] | None = None) -> int:
     now = datetime.now(timezone.utc)
     lines = report_lines(db, limits, now) if a.report else []
     if a.probe:
-        lines += probe(db, limits, _FileTunables(st), st.llm_key, max(1, min(a.n, 5)))
+        lines += probe(db, limits, _FileTunables(st), st.llm_key, max(1, min(a.n, 5)),
+                       record=_spend_writer(st.db_path))
     for line in lines:
         print(line)
     _sys.stdout.flush()
