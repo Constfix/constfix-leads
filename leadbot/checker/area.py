@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import sys
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 from . import fixflags, rules
 
@@ -96,6 +97,21 @@ def phone_closeness(phones) -> tuple[float, str | None]:
     return best
 
 
+def script_area(site, places) -> tuple[float, str] | None:
+    """LEAD3 16 Dec: a postcode of ours that the site keeps only in its own inline scripts (Wix / Squarespace footers
+    are drawn from them) places a site that shows no postcode of its own - at most PHONE_MAX, like a place name.
+    Only ever towards 'in our area': a far postcode in a script (a widget maker's address) says nothing."""
+    if not script_on():
+        return None
+    pcs = [p for p in (getattr(site, "pc_script", None) or {}) if p.upper() not in rules.IGNORE_POSTCODES]
+    best = max(((rules.postcode_closeness(p), p) for p in pcs), default=(0.0, None))
+    return (min(PHONE_MAX, best[0]), best[1]) if best[0] > 0 else None
+
+
+def script_on() -> bool:
+    return bool(fixflags.ON.get("area_script_pc", True))
+
+
 @dataclass
 class Area:
     closeness: float
@@ -141,6 +157,9 @@ def decide(ctx, firm, site, places, fetcher=None) -> Area:
                 if c2 > 0:
                     return Area(c2, pc2, place, f"postcode on {url}", own + ro + pcs, more)
     if not own_real:                         # the site itself shows no postcode: its own signs decide
+        sc = script_area(site, places) if not (more or {}).get("postcodes") else None
+        if sc:
+            return Area(sc[0], sc[1], place, f"postcode {sc[1]} in the page source", own + ro, more)
         if place:
             return Area(0.8, None, place, f"'{place}' named on the site" + (" (registered office elsewhere)" if ro
                                                                               else ""), own + ro, more)
@@ -150,7 +169,7 @@ def decide(ctx, firm, site, places, fetcher=None) -> Area:
 
 
 # ---------------------------------------------------------------- one-off re-run (9 days before the release)
-SWEEP_VERSION = "2"         # BUG1 16 Dec: London districts + one more page for sites with no postcode (v1: ENH1)
+SWEEP_VERSION = "4"         # LEAD3 16 Dec: place names however written (v3) + script-only postcodes (v4)
 SWEEP_DAYS = 14
 SWEEP_PER_RUN = 60
 
@@ -252,6 +271,66 @@ def report(a) -> str:
     return "\n".join(out)
 
 
+def misses(a) -> str:
+    """Read-only (LEAD3 16 Dec): for each area reject still not placed, the signs a person would use - so the next
+    honest extraction miss can be sized from live data before anything changes: a postcode of ours only inside the
+    page's scripts (a site built in Wix / Squarespace and the like draws its footer from them), a London postcode
+    district written alone ('London W12'), a London / nearby landline. Nothing here places a firm; crawl cache only,
+    no web requests, database read-only. Names masked, no phone numbers or emails printed."""
+    import re
+    from collections import Counter
+    from ..tools.reject_sample import _setup, build_site, mask
+    from .site import LOOSE_PC_RE
+    a.ch, a.ch_max = False, 0
+    db, fetcher, ctx, places, _segs = _setup(a)
+    places = list(places) + [d for d in LONDON_DISTRICTS if d not in places]
+    outward = re.compile(r"\bLondon,?[\s\u00a0]+((?:EC|WC|NW|SE|SW|E|N|W)[0-9]{1,2}[A-Z]?)(?![A-Za-z0-9])")
+    c, lines = Counter(), []
+    for f in candidates(ctx, None, days=a.days, skip_done=False):
+        kind = "outside area" if f["reject_reason"] == OUTSIDE else "area unknown"
+        site = build_site(fetcher, f)
+        if site is None or not site.pages:
+            c[f"{kind}: no pages in the crawl cache"] += 1
+            continue
+        c[f"{kind}: looked at"] += 1
+        ar = decide(SimpleNamespace(fetcher=fetcher), f, site, places, fetcher=fetcher)
+        if ar.closeness > 0:
+            c[f"{kind}: in area now ({ar.how.split(' ')[0]})"] += 1
+            continue
+        own = {p.upper() for p in list(site.postcodes) + list(getattr(site, "pc_more", {}) or {})}
+        script_pcs = []
+        for pg in site.pages:
+            r = fetcher.get(pg.url)
+            for m in LOOSE_PC_RE.finditer(getattr(r, "text", "") or ""):
+                pc = f"{m.group(1).upper()} {m.group(2).upper()}"
+                if pc not in own and pc not in script_pcs:
+                    script_pcs.append(pc)
+        ours = [p for p in script_pcs if rules.postcode_closeness(p) > 0]
+        text = (site.strong or "") + " " + (site.scan or "")
+        outs = sorted({m.group(1) for m in outward.finditer(text)})
+        ph_c, _ph = phone_closeness(getattr(site, "phones", None))
+        signs = []
+        if ours:
+            signs.append("postcode of ours only in the page source: " + ", ".join(p.split()[0] for p in ours[:3]))
+        if outs:
+            signs.append("London postcode district written alone: " + ", ".join(outs[:3]))
+        if ph_c:
+            signs.append("London / nearby landline")
+        own_areas = sorted({p.split()[0] for p in own})[:4]
+        for sgn in signs:
+            c[f"{kind}: {sgn.split(':')[0]}"] += 1
+        if not signs:
+            c[f"{kind}: no sign of ours found"] += 1
+        elif len(lines) < a.examples:
+            lines.append(f"  {mask(f['name'], 50)}  {f['domain']}  ({kind}, source {f['source'] or '-'}, firm {f['id']};"
+                         f" own postcode districts {', '.join(own_areas) or 'none'}): " + "; ".join(signs))
+    out = [f"Area rejects in the last {a.days} days still not placed: signs of ours the area check does not use "
+           "(crawl cache only, read-only; nothing here places a firm).", ""]
+    out += [f"  {n:4}  {k}" for k, n in sorted(c.items())]
+    out += ["", f"Examples (up to {a.examples}):"] + (lines or ["  none"])
+    return "\n".join(out)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m leadbot.checker.area",
                                  description="Read-only: past area rejects decided again (crawl cache, no AI).")
@@ -259,12 +338,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--days", type=int, default=SWEEP_DAYS)
     ap.add_argument("--examples", type=int, default=10)
     ap.add_argument("--fetch-extra", action="store_true", help="read the one more page politely when not cached")
+    ap.add_argument("--misses", action="store_true", help="with --report: signs of ours the area check doesn't use")
     ap.add_argument("--db")
     ap.add_argument("--cache")
     a = ap.parse_args(argv)
     if not a.report:
         ap.error("give --report (this command never changes anything)")
-    print(report(a))
+    print(misses(a) if a.misses else report(a))
     return 0
 
 

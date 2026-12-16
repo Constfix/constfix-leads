@@ -260,6 +260,19 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     ids: list[int] = []
     stats: dict = {}
     t0 = time.monotonic()
+    run = _Rolling(ctx, store, stats, ids, max_new)
+    try:
+        _discover_slices(ctx, store, max_new, ids, stats, run)
+    finally:
+        run.finish()
+    stats["seconds"] = round(time.monotonic() - t0, 1)
+    stats["new"] = len(ids)
+    _day_stats(ctx, stats)
+    ctx.db.log_event("ch_run", source="companies_house", data=stats)
+    return ids
+
+
+def _discover_slices(ctx, store: Store, max_new: int, ids: list, stats: dict, run: _Rolling) -> None:
     tried = fails = 0
     for kw in keywords.pick(ctx, "companies_house", PICK * 2):
         if len(ids) >= max_new or store.halt or tried >= PICK:
@@ -310,7 +323,7 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
             items = data.get("items") or []
             pos = 0
             while pos < len(items) and len(ids) < max_new and not store.halt:
-                got, pos = _process_from(ctx, store, items, pos, max_new - len(ids), kw, code, stats)
+                got, pos = _process_from(ctx, store, items, pos, max_new - len(ids), kw, code, stats, run=run)
                 ids += got
                 new += len(got)
             start += pos
@@ -330,17 +343,16 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
         elif answered and ctx.db.kv_get(f"ch_fail:{kw['id']}"):
             ctx.db.kv_set(f"ch_fail:{kw['id']}", "")      # answered again: its failures are forgotten
         ctx.db.kv_set(cursor_key, "0" if done else str(start))
-        if done:
-            keywords.mark_run(ctx, kw["id"], new)       # finished: 14-day cooldown
-        elif new:
-            ctx.db.execute("UPDATE keywords SET found=found+? WHERE id=?", (new, kw["id"]))
+
+        def finish(more: int, kw_id=kw["id"], new=new, done=done) -> None:
+            n = new + more                              # + the slice's firms from lookups still in flight above
+            if done:
+                keywords.mark_run(ctx, kw_id, n)        # finished: 14-day cooldown
+            elif n:
+                ctx.db.execute("UPDATE keywords SET found=found+? WHERE id=?", (n, kw_id))
+        run.close_slice(kw["id"], finish)
         if stop:
             break
-    stats["seconds"] = round(time.monotonic() - t0, 1)
-    stats["new"] = len(ids)
-    _day_stats(ctx, stats)
-    ctx.db.log_event("ch_run", source="companies_house", data=stats)
-    return ids
 
 
 def _day_stats(ctx, stats: dict, prefix: str = "finder_ch_stats") -> None:
@@ -363,12 +375,20 @@ def _workers(ctx) -> int:
 
 
 def _process_from(ctx, store: Store, items: list[dict], pos: int, room: int, kw, code: str,
-                  stats: dict) -> tuple[list[int], int]:
+                  stats: dict, run: "_Rolling | None" = None) -> tuple[list[int], int]:
     """FIND1 16 Dec: companies from items[pos:] until the batch holds as many website lookups as run side by side
     (finder.guess_workers) - never more than `room`, the firms still wanted. Live, ~92% of a page is filtered out
     before any lookup (name rules, seen, residents' companies), so the old 16-company chunks held ~1 lookup each:
     159 lookups took 307 s with 8 workers mostly idle (ch_run 16 Dec 09:22). The filters are free (no network);
     every site is still its own host, looked up the same polite way. -> (new firm ids, the next position)."""
+    if run is not None:                 # LEAD3: rolling pool - a lookup starts as soon as a worker is free
+        end = pos
+        while end < len(items) and not store.halt and run.room():
+            prep = _prepare(ctx, store, items[end], kw, code, stats)
+            end += 1
+            if prep:
+                run.start(prep, kw)
+        return [], end                  # the new firms arrive through run.handle
     batch = max(1, min(_workers(ctx), int(room)))
     todo: list[dict] = []
     end = pos
@@ -392,34 +412,85 @@ def _lookup_add(ctx, store: Store, todo: list[dict], kw, stats: dict) -> list[in
     results = guess.guess_many(ctx, [(t["name"], t["no"], t["postcode"]) for t in todo], workers=_workers(ctx))
     ids: list[int] = []
     for t, g in zip(todo, results):
-        _bump(stats, "looked_up")
-        _bump(stats, "lookup_seconds", round(g.seconds, 1))
-        site = g.site
-        if site and (g.hints or {}).get("captcha"):
-            _bump(stats, "skip_captcha_site")      # Ray: only no-CAPTCHA form leads count
-            _mark_seen(ctx, t["no"])
-            continue
-        if site and guess.trades_elsewhere(g.hints):
-            _bump(stats, "skip_trades_elsewhere")  # registered office here, the firm works elsewhere
-            _mark_seen(ctx, t["no"])
-            continue
-        if site and t.get("young"):
-            g.hints = {**(g.hints or {}), "young": True}
-        if site:
-            _bump(stats, "guessed")
-        elif _brave_fallback_ok(ctx, store, t["score"]):
-            site = brave.find_website(ctx, store, t["name"], t["town"])
-            _bump(stats, "brave_fallback")
-        _mark_seen(ctx, t["no"])
-        if not site:
-            continue
-        fid = store.add(name=t["name"], website=site, source="companies_house", keyword=kw["query"],
-                        segment=t["segment"], firm_type=t["firm_type"], area=t["town"], postcode=t["postcode"],
-                        company_no=t["no"], hints=g.hints,
-                        evidence={"proof": g.proof, "how": g.reason} if site == g.site and g.proof else None)
+        fid = _add_one(ctx, store, t, kw, g, stats)
         if fid:
             ids.append(fid)
     return ids
+
+
+def _add_one(ctx, store: Store, t: dict, kw, g, stats: dict) -> int | None:
+    """One finished website lookup -> the new firm id (or None). Runs in the caller's thread."""
+    _bump(stats, "looked_up")
+    _bump(stats, "lookup_seconds", round(g.seconds, 1))
+    site = g.site
+    if site and (g.hints or {}).get("captcha"):
+        _bump(stats, "skip_captcha_site")      # Ray: only no-CAPTCHA form leads count
+        _mark_seen(ctx, t["no"])
+        return None
+    if site and guess.trades_elsewhere(g.hints):
+        _bump(stats, "skip_trades_elsewhere")  # registered office here, the firm works elsewhere
+        _mark_seen(ctx, t["no"])
+        return None
+    if site and t.get("young"):
+        g.hints = {**(g.hints or {}), "young": True}
+    if site:
+        _bump(stats, "guessed")
+    elif _brave_fallback_ok(ctx, store, t["score"]):
+        site = brave.find_website(ctx, store, t["name"], t["town"])
+        _bump(stats, "brave_fallback")
+    _mark_seen(ctx, t["no"])
+    if not site:
+        return None
+    return store.add(name=t["name"], website=site, source="companies_house", keyword=kw["query"],
+                     segment=t["segment"], firm_type=t["firm_type"], area=t["town"], postcode=t["postcode"],
+                     company_no=t["no"], hints=g.hints,
+                     evidence={"proof": g.proof, "how": g.reason} if site == g.site and g.proof else None) or None
+
+
+class _Rolling:
+    """LEAD3 16 Dec: discover's website lookups in one rolling pool (guess.LookupPool) across pages and slices: up
+    to finder.guess_workers in flight, never more than the firms still wanted (max_new), each result added as it
+    arrives. A slice's bookkeeping (found / 14-day cooldown) waits until its own lookups are back."""
+
+    def __init__(self, ctx, store: Store, stats: dict, ids: list, max_new: int):
+        self.ctx, self.store, self.stats, self.ids, self.max_new = ctx, store, stats, ids, max_new
+        self.pool = guess.LookupPool(ctx, _workers(ctx))
+        self.pending: dict = {}             # slice id -> lookups in flight
+        self.found: dict = {}               # slice id -> new firms from them
+        self.closing: dict = {}             # slice id -> its bookkeeping, run once its lookups are back
+
+    def handle(self, meta, g) -> None:
+        t, kw = meta
+        fid = _add_one(self.ctx, self.store, t, kw, g, self.stats)
+        k = kw["id"]
+        self.pending[k] -= 1
+        if fid:
+            self.ids.append(fid)
+            self.found[k] = self.found.get(k, 0) + 1
+        if not self.pending[k] and k in self.closing:
+            self.closing.pop(k)(self.found.pop(k, 0))
+
+    def room(self) -> bool:
+        return self.pool.room(lambda: self.max_new - len(self.ids), self.handle)
+
+    def start(self, prep: dict, kw) -> None:
+        self.pending[kw["id"]] = self.pending.get(kw["id"], 0) + 1
+        self.pool.start((prep["name"], prep["no"], prep["postcode"]), (prep, kw))
+
+    def close_slice(self, kw_id, finish) -> None:
+        if self.pending.get(kw_id):
+            self.closing[kw_id] = finish
+        else:
+            finish(self.found.pop(kw_id, 0))
+
+    def finish(self) -> None:
+        try:
+            self.pool.drain(self.handle)
+        finally:
+            self.pool.close()
+            for k, fn in list(self.closing.items()):   # only if a lookup raised past the pool: never lose the slice
+                self.closing.pop(k)(self.found.pop(k, 0))
+        self.stats["lookups_peak"] = self.pool.peak
 
 
 def _prepare_company(ctx, store: Store, it: dict, kw, code: str, stats: dict) -> dict | None:
@@ -430,10 +501,12 @@ def _prepare_company(ctx, store: Store, it: dict, kw, code: str, stats: dict) ->
     score, why = guess.relevance(name, code)
     if not score:
         _bump(stats, "skip_name")
+        _bump(stats, f"skip_name_{code}")          # LEAD3: per SIC code, to size name-rule changes from live data
         return None
     if _seen(ctx, no) or (no and ctx.db.one("SELECT 1 FROM firms WHERE company_no=?", (no,))):
         _bump(stats, "skip_seen")
         return None
+    _bump(stats, f"name_ok_{code}")
     addr = it.get("registered_office_address") or {}
     from .ch_bulk import young
     is_young = young(it.get("date_of_creation"), ctx.now().date())

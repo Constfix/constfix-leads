@@ -354,7 +354,7 @@ MODULES: dict[str, dict] = {
     "finder.quota": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30)}},   # ENH1: source yield (read-only)
     "finder.agent_fold": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 50)}},  # ENH1: agent fold (read-only)
     "checker.area": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--examples": _int(1, 30),
-                                             "--fetch-extra": None}},
+                                             "--fetch-extra": None, "--misses": None}},
     # --fetch-extra: at most one more page per firm (max 200), politely, into a throw-away cache (nothing stored)
     "checker.namepostcode": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--n": _int(1, 2000),
                                                      "--ch-max": _int(1, 3000), "--examples": _int(1, 30),

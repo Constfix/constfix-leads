@@ -165,8 +165,15 @@ def counters(conn, limits: dict, now: datetime, dry_run: bool) -> dict:
         portal_lane = 0
     if dry_run:
         unconfirmed = failed = failed_all = 0
+        tried = int(forms)
+    else:                          # LEAD3: the same count as the attempts ceiling (forms/clicks.py)
+        from leadbot.forms.clicks import clicks_between
+        try:
+            tried = clicks_between(conn, a, _day_start(now + timedelta(days=1)))
+        except sqlite3.Error:
+            tried = int(forms) + int(failed_all)
     return {"forms": int(forms), "forms_target": target, "forms_halved": halved, "forms_confirmed": int(forms) - unconfirmed,
-            "forms_tried": int(forms) + int(failed_all),         # Ray 02:41: '500 accepted / N tried'
+            "forms_tried": tried,          # Ray 02:41: '500 accepted / N tried' - every real Send click (LEAD3)
             "forms_unconfirmed": unconfirmed, "forms_failed": int(failed), "emails": int(emails), "emails_cap": cap,
             "window_open": window_open, "window": f"{start}–{end}", "dry_run": dry_run, "big_managers_email": big_lane,
             "portal_users_email": portal_lane,

@@ -526,7 +526,6 @@ def _org_first(name: str) -> list[str]:
 
 def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> tuple[list[int], dict]:
     """Bounded by max_new firms added and budget_s seconds. Rows stay 'new' when Companies House can't be asked."""
-    from ..checker import apis
     ensure_table(ctx)
     t0 = time.monotonic()
     if budget_s is None:
@@ -534,12 +533,77 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
     workers = int(_tun(ctx, "guess_workers", 8) or 8)
     ids: list[int] = []
     stats = {"looked_at": 0, "ch_matched": 0, "no_ch_match": 0, "outside_area": 0, "guessed": 0, "added": 0}
+
+    def result(meta, g) -> None:        # one finished website lookup (caller's thread)
+        r, rec, area = meta
+        flying.discard(r["reg_no"])
+        if not g.site:
+            _done(ctx, r["reg_no"], f"no website found ({g.reason})", company_no=rec["no"],
+                  postcode=rec["postcode"], area=area)
+            return
+        if (g.hints or {}).get("captcha"):
+            _done(ctx, r["reg_no"], "website loads a CAPTCHA everywhere", company_no=rec["no"],
+                  postcode=rec["postcode"], area=area)
+            return
+        if area is None:
+            # Companies House shows no address for societies / CIOs (live 16 Dec: all 77): their own home page
+            # must show a postcode of ours, else most are national / out-of-area (first run: 5 of 5 rejected)
+            ours = [a for a in (g.hints or {}).get("areas") or [] if a in guess.OUR_AREAS]
+            if not ours:
+                _done(ctx, r["reg_no"], "registered office unknown (society / CIO) and its website shows no "
+                                        "postcode of ours", "out", company_no=rec["no"])
+                stats["no_address_out"] = stats.get("no_address_out", 0) + 1
+                return
+            area = ours[0]
+        stats["guessed"] += 1
+        kw = f"rsh:{area or 'unknown'}"
+        kw_id = keywords.ensure(ctx, kw, "rsh", "core", area)
+        fid = store.add(name=r["name"], website=g.site, source="rsh", keyword=kw, segment="core",
+                        firm_type=firm_type_of(r["name"], r["corporate_form"]), area=rec.get("town"),
+                        postcode=rec["postcode"], company_no=rec["no"], hints=dict(g.hints or {}),
+                        evidence={"proof": g.proof, "how": g.reason, "rsh_no": r["reg_no"],
+                                  "rsh_form": r["corporate_form"], "rsh_designation": r["designation"]})
+        if fid:
+            ids.append(fid)
+            stats["added"] += 1
+            ctx.db.execute("UPDATE keywords SET found=found+1 WHERE id=?", (kw_id,))
+            _done(ctx, r["reg_no"], "added as a firm (checker next)", company_no=rec["no"],
+                  postcode=rec["postcode"], area=area, firm_id=fid)
+        else:
+            _done(ctx, r["reg_no"], "website already known / in contact history / duplicate name",
+                  company_no=rec["no"], postcode=rec["postcode"], area=area)
+
+    # LEAD3 16 Dec: a rolling pool - each lookup starts as soon as its row is ready (while the next rows' Companies
+    # House checks go on) and a worker is free; never more in flight than firms still wanted (max_new)
+    pool = guess.LookupPool(ctx, workers, candidates_for=_org_first)
+    flying: set = set()                 # providers being looked up (still 'new' in the table until their result)
+
+    def go(r, rec, area) -> bool:
+        if not pool.room(lambda: max_new - len(ids), result):
+            return False
+        flying.add(r["reg_no"])
+        pool.start((rec["name"], rec["no"], rec["postcode"]), (r, rec, area))
+        return True
+    try:
+        _discover_rows(ctx, store, max_new, budget_s, t0, ids, stats, flying, go)
+        pool.drain(result)
+    finally:
+        pool.close()
+    stats["lookups_peak"] = pool.peak
+    stats["seconds"] = round(time.monotonic() - t0, 1)
+    stats["left"] = ctx.db.scalar("SELECT COUNT(*) FROM rsh_providers WHERE state='new'", default=0)
+    ctx.db.log_event("rsh_run", source="rsh", data=stats)
+    return ids, stats
+
+
+def _discover_rows(ctx, store: Store, max_new: int, budget_s: float, t0: float, ids: list, stats: dict,
+                   flying: set, go) -> None:
+    from ..checker import apis
     stop = False
     while not stop and len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
-        rows = queue(ctx, BATCH)
+        rows = [r for r in queue(ctx, BATCH + len(flying)) if r["reg_no"] not in flying][:BATCH]
         if not rows:
             break
-        todo = []
         for r in rows:
             stats["looked_at"] += 1
             if store.name_blocked(r["name"]):
@@ -597,55 +661,7 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
                 _done(ctx, r["reg_no"], "already a firm we know (same company number)", company_no=rec["no"],
                       postcode=rec["postcode"], area=area)
                 continue
-            todo.append((r, rec, area))
-        if not todo:
-            continue
-        results = _guess(ctx, [(rec["name"], rec["no"], rec["postcode"]) for _, rec, _ in todo], workers)
-        for (r, rec, area), g in zip(todo, results):
-            if not g.site:
-                _done(ctx, r["reg_no"], f"no website found ({g.reason})", company_no=rec["no"],
-                      postcode=rec["postcode"], area=area)
-                continue
-            if (g.hints or {}).get("captcha"):
-                _done(ctx, r["reg_no"], "website loads a CAPTCHA everywhere", company_no=rec["no"],
-                      postcode=rec["postcode"], area=area)
-                continue
-            if area is None:
-                # Companies House shows no address for societies / CIOs (live 16 Dec: all 77): their own home page
-                # must show a postcode of ours, else most are national / out-of-area (first run: 5 of 5 rejected)
-                ours = [a for a in (g.hints or {}).get("areas") or [] if a in guess.OUR_AREAS]
-                if not ours:
-                    _done(ctx, r["reg_no"], "registered office unknown (society / CIO) and its website shows no "
-                                            "postcode of ours", "out", company_no=rec["no"])
-                    stats["no_address_out"] = stats.get("no_address_out", 0) + 1
-                    continue
-                area = ours[0]
-            stats["guessed"] += 1
-            kw = f"rsh:{area or 'unknown'}"
-            kw_id = keywords.ensure(ctx, kw, "rsh", "core", area)
-            fid = store.add(name=r["name"], website=g.site, source="rsh", keyword=kw, segment="core",
-                            firm_type=firm_type_of(r["name"], r["corporate_form"]), area=rec.get("town"),
-                            postcode=rec["postcode"], company_no=rec["no"], hints=dict(g.hints or {}),
-                            evidence={"proof": g.proof, "how": g.reason, "rsh_no": r["reg_no"],
-                                      "rsh_form": r["corporate_form"], "rsh_designation": r["designation"]})
-            if fid:
-                ids.append(fid)
-                stats["added"] += 1
-                ctx.db.execute("UPDATE keywords SET found=found+1 WHERE id=?", (kw_id,))
-                _done(ctx, r["reg_no"], "added as a firm (checker next)", company_no=rec["no"],
-                      postcode=rec["postcode"], area=area, firm_id=fid)
-            else:
-                _done(ctx, r["reg_no"], "website already known / in contact history / duplicate name",
-                      company_no=rec["no"], postcode=rec["postcode"], area=area)
-    stats["seconds"] = round(time.monotonic() - t0, 1)
-    stats["left"] = ctx.db.scalar("SELECT COUNT(*) FROM rsh_providers WHERE state='new'", default=0)
-    ctx.db.log_event("rsh_run", source="rsh", data=stats)
-    return ids, stats
-
-
-def _guess(ctx, items: list[tuple], workers: int):
-    """guess.guess_many with .org.uk domains tried first (same proof rules)."""
-    return guess.guess_many(ctx, items, workers=workers, candidates_for=_org_first)
+            stop = not go(r, rec, area)
 
 
 def pending(ctx) -> bool:

@@ -320,6 +320,7 @@ def forms_today(ctx) -> dict:
         "new": sum(v for k, v in by_kind.items() if k != "rotation"),
         "failed": db.scalar("SELECT COUNT(*) FROM messages WHERE channel='form' AND status='failed' AND "
                             "COALESCE(sent_at, created_at)>=?", (since,), 0),
+        "tried": _clicks_today(ctx, since),
         "skipped": sum(reasons.values()),
         "top_reasons": sorted(reasons.items(), key=lambda kv: -kv[1])[:3],
         "captcha_skipped": int(captcha),
@@ -1071,6 +1072,17 @@ def window_counts(ctx, a, b) -> dict:
             "complaints": sum(r["category"] == "complaint" for r in reps)}
 
 
+def _clicks_today(ctx, since: str) -> int:
+    """LEAD3: every real Send click since `since` - the same count as the attempts ceiling (forms/clicks.py)."""
+    if ctx.dry_run:
+        return 0
+    from .forms.clicks import clicks_between
+    try:
+        return clicks_between(ctx.db.conn, since, "9999-12-31 23:59:59")
+    except Exception:                    # noqa: BLE001 - a report line never fails on this
+        return 0
+
+
 def _cap_by_attempts(ctx) -> bool:
     """forms.cap_counts: 'accepted' (default, Ray 16 Dec 02:41) or 'attempts' (the old count)."""
     try:
@@ -1095,7 +1107,7 @@ def pulse_line(ctx, a, b, problems: list[str] | None = None) -> str | None:
             + (f" ({c['positive']} interested)" if c["positive"] else "")
             + f", {n_prob} problem{'s' if n_prob != 1 else ''} · today "
             + (f"{f['done']}/{f['target']}" if ctx.dry_run or _cap_by_attempts(ctx) else
-               f"{f['confirmed']}/{f['target']} accepted · {f['done'] + (f.get('failed') or 0)} tried"))
+               f"{f['confirmed']}/{f['target']} accepted · {f.get('tried', f['done'] + (f.get('failed') or 0))} tried"))
     if n_prob:
         line = "⚠️ " + line + "\n   " + "; ".join((problems or []) + (
             [f"{c['complaints']} complaint(s)"] if c["complaints"] else []))[:300]

@@ -58,6 +58,7 @@ def test_past_rejects_swept_once_and_report(ctx, web, monkeypatch):
     res = area.sweep(ctx, apply=True)
     assert (res["looked"], res["in_area"], res["requeued"]) == (2, 1, 1)
     assert (row(ctx, a)["status"], row(ctx, b)["status"]) == ("found", "rejected")
-    assert ctx.db.kv_get(f"area2:{a}") and ctx.db.kv_get(f"area2:{b}") == "no"
+    v = area.SWEEP_VERSION                                    # LEAD3: v3 (place names however written)
+    assert ctx.db.kv_get(f"area{v}:{a}") and ctx.db.kv_get(f"area{v}:{b}") == "no"
     assert check_firm(ctx, a) == "verified"
     assert area.sweep(ctx, apply=True) is None                                # each firm once
