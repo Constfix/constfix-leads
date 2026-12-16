@@ -1,0 +1,60 @@
+== diag b5-out-1 at 2026-12-16T18:21:43Z (server time UTC) ==
+
+$ leadbot lead_outcomes --report
+Outcomes, last 30 days: jobs 9 · approved 0 · positive 24 · neutral 10 · stops 5 · complaints 1; good ones by first touch: ray_form_dec 18, ray_email 12, bot_form 3
+  bot_reply: stop 5
+  bot_reply: positive 2
+  bot_reply: neutral 2
+  bot_reply: job 1
+  ray_inbox: positive 24
+  ray_inbox: neutral 15
+  ray_inbox: job 10
+  ray_inbox: stop 1
+  ray_inbox: complaint 1
+  inbox backfill: not finished
+
+$ leadbot lead_outcomes --report --days 7
+Outcomes, last 7 days: jobs 6 · approved 0 · positive 11 · neutral 8 · stops 5; good ones by first touch: ray_form_dec 13, bot_form 3, ray_email 1
+  bot_reply: stop 5
+  bot_reply: positive 2
+  bot_reply: neutral 2
+  bot_reply: job 1
+  ray_inbox: positive 24
+  ray_inbox: neutral 15
+  ray_inbox: job 10
+  ray_inbox: stop 1
+  ray_inbox: complaint 1
+  inbox backfill: not finished
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('job_last:ray_sync', 'ray_inbox:ok_at', 'lead_outcomes:inbox_backfill', 'lead_outcomes:inbox_backfill_uid')
+key	value
+job_last:ray_sync	2026-12-16T18:21:12.429656+00:00
+lead_outcomes:inbox_backfill_uid	11545
+ray_inbox:ok_at	2026-12-16T18:21:13.219607+00:00
+(3 row(s))
+
+$ sql: SELECT kind, source, first_touch, COUNT(*) FROM lead_outcomes GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 30
+kind	source	first_touch	COUNT(*)
+positive	ray_inbox	ray_form_dec	14
+positive	ray_inbox	ray_email	10
+neutral	ray_inbox	ray_email	9
+job	ray_inbox	ray_email	6
+neutral	ray_inbox	ray_form_dec	6
+job	ray_inbox	ray_form_dec	4
+stop	bot_reply	bot_form	3
+positive	bot_reply	bot_form	2
+complaint	ray_inbox	ray_form_dec	1
+job	bot_reply	bot_form	1
+neutral	bot_reply	bot_email	1
+neutral	bot_reply	bot_form	1
+stop	bot_reply	bot_email	1
+stop	bot_reply	ray_form_dec	1
+stop	ray_inbox	ray_email	1
+(15 row(s))
+
+$ sql: SELECT ts, type, substr(data, 1, 250) FROM events WHERE type IN ('ray_inbox', 'lead_outcomes_backfill_error') ORDER BY id DESC LIMIT 3
+ts	type	substr(data, 1, 250)
+2026-12-16 16:20:59	ray_inbox	{"messages": 16, "own": 1, "bot_thread": 1, "bounce": 0, "human": 13, "rows": 1, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12640, "autoack": 1, "examples": []}
+2026-12-16 14:20:55	ray_inbox	{"messages": 12, "own": 0, "bot_thread": 5, "bounce": 0, "human": 7, "rows": 4, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12606, "examples": []}
+2026-12-16 12:20:43	ray_inbox	{"messages": 10, "own": 0, "bot_thread": 6, "bounce": 0, "human": 3, "rows": 2, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12575, "fixflo_client": 1, "examples": []}
+(3 row(s))

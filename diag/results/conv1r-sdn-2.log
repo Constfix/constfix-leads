@@ -1,0 +1,1905 @@
+== diag conv1r-sdn-2 at 2026-12-16T18:21:43Z (server time UTC) ==
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, substr(e.data,1,1400) d FROM events e WHERE e.type='form_failed' AND json_extract(e.data,'$.message_id') IN (821,819,811,886,891,864,785,780)
+mid	d
+780	{"message_id": 780, "url": "https://www.alixproperty.co.uk/contact", "detail": "no confirmation and the form is unchanged", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/3729-alixproperty.co.uk-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2026-12-16/3729-alixprop
+785	{"message_id": 785, "url": "https://bekindliving.org.uk/", "detail": "no confirmation and the form is unchanged (nothing was sent to their site)", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/2029-bekindliving.org.uk-filled-proof.jpg", "after_shot": "/data/screenshots/forms/
+811	{"message_id": 811, "url": "https://www.wayoflife.com/contact-us", "detail": "error or validation message: 'Title is required'", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/3847-wayoflife.com-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2026-12-16/3847-wayoflif
+819	{"message_id": 819, "url": "https://berkleys.co.uk/contact/", "detail": "error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/2540-berkleys.co.uk-filled-proof.jpg", "after_shot": 
+821	{"message_id": 821, "url": "https://tbs-demo-02.co.uk/contact/", "detail": "error shown: gravity:There was a problem with your submission. Please review the fields below.", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/3922-lease-extension.co.uk-filled-proof.jpg", "after_shot
+864	{"message_id": 864, "url": "https://vvproperties.co.uk/", "detail": "no confirmation and the form is unchanged", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/4222-vvproperties.co.uk-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2026-12-16/4222-vvproperties.co.uk-
+886	{"message_id": 886, "url": "https://www.southeastbml.co.uk/contact_us.asp", "detail": "error or validation message: 'Kent TN1 2HN Office Location: Terms Report a map error Contact form Required fields are marked with '", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/402-south
+891	{"message_id": 891, "url": "https://abelsresidential.com/contact-us", "detail": "no confirmation and the form is unchanged", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/459-abelsresidential.com-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2026-12-16/459-abelsre
+(8 row(s))
+
+$ leadbot forms.outline --message 819
+{
+ "message": 819,
+ "site": "berkleys.co.uk",
+ "reason": "error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer",
+ "page": "https://berkleys.co.uk/contact/",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": false,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "Preferred contact method",
+   "type": "select-one",
+   "tag": "select",
+   "name": "input_12",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Title",
+   "type": "text",
+   "tag": "input",
+   "name": "input_14",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "First",
+   "type": "text",
+   "tag": "input",
+   "name": "input_1.3",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Last",
+   "type": "text",
+   "tag": "input",
+   "name": "input_1.6",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Phone(Required)",
+   "type": "tel",
+   "tag": "input",
+   "name": "input_10",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Email(Required)",
+   "type": "email",
+   "tag": "input",
+   "name": "input_9",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Message(Required)",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "input_3",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Submit",
+   "type": "hidden",
+   "tag": "input",
+   "name": "gform_submission_method",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Submit",
+   "type": "hidden",
+   "tag": "input",
+   "name": "gform_theme",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Submit",
+   "type": "hidden",
+   "tag": "input",
+   "name": "gform_style_settings",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Submit",
+   "type": "hidden",
+   "tag": "input",
+   "name": "is_submit_2",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Submit",
+   "type": "hidden",
+   "tag": "input",
+   "name": "gform_submit",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Submit",
+   "type": "hidden",
+   "tag": "input",
+   "name": "gform_currency",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Submit",
+   "type": "hidden",
+   "tag": "input",
+   "name": "gform_unique_id",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Submit",
+   "type": "hidden",
+   "tag": "input",
+   "name": "state_2",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Submit",
+   "type": "hidden",
+   "tag": "input",
+   "name": "gform_target_page_number_2",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Submit",
+   "type": "hidden",
+   "tag": "input",
+   "name": "gform_source_page_number_2",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Submit",
+   "type": "hidden",
+   "tag": "input",
+   "name": "gform_field_values",
+   "required": null,
+   "vis": false
+  }
+ ],
+ "outline": {
+  "form_tag": "form",
+  "form_cls": "contact-form",
+  "action": "/contact/",
+  "novalidate": true,
+  "wrapper_levels": 2,
+  "forms_on_page": 2,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "div",
+    "type": "",
+    "name": "",
+    "id": "field_2_12",
+    "cls": "gfield gfield--type-select gfield--input-type-select gfield--width-half field_sublabel_abo",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Preferred contact method Call me Email me"
+   },
+   {
+    "in_form": true,
+    "tag": "div",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "ginput_container ginput_container_select",
+    "label": "Preferred contact method",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Call me Email me"
+   },
+   {
+    "in_form": true,
+    "tag": "span",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "uael-gf-select-custom",
+    "label": "Preferred contact method",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Call me Email me"
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "input_12",
+    "id": "input_2_12",
+    "cls": "large gfield_select",
+    "label": "Preferred contact method",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "Call me",
+    "options": [
+     "Call me",
+     "Email me"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "input_14",
+    "id": "input_2_14",
+    "cls": "large",
+    "label": "Title",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "input_1.3",
+    "id": "input_2_1_3",
+    "cls": "",
+    "label": "First",
+    "vis": true,
+    "req": true,
+    "ph": "First name"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "input_1.6",
+    "id": "input_2_1_6",
+    "cls": "",
+    "label": "Last",
+    "vis": true,
+    "req": true,
+    "ph": "Last name"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "tel",
+    "name": "input_10",
+    "id": "input_2_10",
+    "cls": "large",
+    "label": "Phone(Required)",
+    "vis": true,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "email",
+    "name": "input_9",
+    "id": "input_2_9",
+    "cls": "large",
+    "label": "Email(Required)",
+    "vis": true,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "input_3",
+    "id": "input_2_3",
+    "cls": "textarea medium",
+    "label": "Message(Required)",
+    "vis": true,
+    "req": true,
+    "ph": "Write your message here."
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "submit",
+    "name": "",
+    "id": "gform_submit_button_2",
+    "cls": "gform_button button",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Submit"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "gform_submission_method",
+    "id": "",
+    "cls": "gform_hidden",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "gform_theme",
+    "id": "gform_theme_2",
+    "cls": "gform_hidden",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "gform_style_settings",
+    "id": "gform_style_settings_2",
+    "cls": "gform_hidden",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "is_submit_2",
+    "id": "",
+    "cls": "gform_hidden",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "gform_submit",
+    "id": "",
+    "cls": "gform_hidden",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "gform_currency",
+    "id": "",
+    "cls": "gform_hidden",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "gform_unique_id",
+    "id": "",
+    "cls": "gform_hidden",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": false
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "state_2",
+    "id": "",
+    "cls": "gform_hidden",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "gform_target_page_number_2",
+    "id": "gform_target_page_number_2",
+    "cls": "gform_hidden",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "gform_source_page_number_2",
+    "id": "gform_source_page_number_2",
+    "cls": "gform_hidden",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "gform_field_values",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": false
+   }
+  ]
+ },
+ "placeholder_lists": [],
+ "styled_lists": [],
+ "choice_groups": []
+}
+
+$ leadbot forms.outline --message 811
+{
+ "message": 811,
+ "site": "wayoflife.com",
+ "reason": "error or validation message: 'Title is required'",
+ "page": "https://www.wayoflife.com/contact-us",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": false,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "Dr",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Lady",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Miss",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Mrs",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Ms",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Mr",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Mx",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Other",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "FIRST NAME *",
+   "type": "text",
+   "tag": "input",
+   "name": "contact-first-name",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "SURNAME *",
+   "type": "text",
+   "tag": "input",
+   "name": "contact-surname",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "EMAIL ADDRESS *",
+   "type": "email",
+   "tag": "input",
+   "name": "contact-email",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "TELEPHONE NUMBER * +44",
+   "type": "tel",
+   "tag": "input",
+   "name": "telephoneNumber",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Balfron Tower, London",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Riverstone Heights, London",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "The Draper, London",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "The Eades, London",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "The Gessner, London",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "The Kell, Kent",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "The Lansdowne, Birmingham",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "The Sessile, London",
+   "type": "radio",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  }
+ ],
+ "outline": {
+  "form_tag": "form",
+  "form_cls": "lg:col-span-7 xl:col-span-8 col-span-full flex flex-col gap-y-4",
+  "action": "",
+  "novalidate": false,
+  "wrapper_levels": 0,
+  "forms_on_page": 3,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "button",
+    "name": "",
+    "id": "",
+    "cls": "select--linen select w-full",
+    "label": "Toggle Select filter",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Select"
+   },
+   {
+    "in_form": true,
+    "tag": "div",
+    "type": "radioGroup",
+    "name": "",
+    "id": "",
+    "cls": "select-drawer--white select-drawer",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Dr Lady Miss Mrs Ms Mr Mx Other"
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Dr"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Dr",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Lady"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Lady",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Miss"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Miss",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Mrs"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Mrs",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Ms"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Ms",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Mr"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Mr",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Mx"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Mx",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Other"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Other",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "contact-first-name",
+    "id": "",
+    "cls": "input input--linen",
+    "label": "FIRST NAME *",
+    "vis": true,
+    "req": false,
+    "ph": "Enter your first name"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "contact-surname",
+    "id": "",
+    "cls": "input input--linen",
+    "label": "SURNAME *",
+    "vis": true,
+    "req": false,
+    "ph": "Enter your last / family name"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "email",
+    "name": "contact-email",
+    "id": "",
+    "cls": "input input--linen",
+    "label": "EMAIL ADDRESS *",
+    "vis": true,
+    "req": false,
+    "ph": "Enter your preferred email address"
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "submit",
+    "name": "",
+    "id": "",
+    "cls": "grow border-r border-dashed border-linen-800 bg-white text-left",
+    "label": "TELEPHONE NUMBER * +44",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "tel",
+    "name": "telephoneNumber",
+    "id": "",
+    "cls": "input flex-1 overflow-hidden input--linen border-l-0! border-none! text-ellipsis whitespac",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "Enter your contact number"
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "button",
+    "name": "",
+    "id": "",
+    "cls": "select--linen h-full select w-full",
+    "label": "Toggle Select filter",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Select"
+   },
+   {
+    "in_form": true,
+    "tag": "div",
+    "type": "radioGroup",
+    "name": "",
+    "id": "",
+    "cls": "select-drawer--white select-drawer",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Balfron Tower, London Riverstone Heights, London The Draper, London The Eades, L"
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Balfron Tower, London"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Balfron Tower, London",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Riverstone Heights, London"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Riverstone Heights, London",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "The Draper, London"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "The Draper, London",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "The Eades, London"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "The Eades, London",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "The Gessner, London"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "The Gessner, London",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "The Kell, Kent"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "The Kell, Kent",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "The Lansdowne, Birmingham"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "The Lansdowne, Birmingham",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "The Sessile, London"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "The Sessile, London",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "The Wullcomb, Leicester"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "The Wullcomb, Leicester",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "button",
+    "name": "",
+    "id": "",
+    "cls": "select--linen select w-full",
+    "label": "Toggle Click to Select filter",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Click to Select"
+   },
+   {
+    "in_form": true,
+    "tag": "div",
+    "type": "radioGroup",
+    "name": "",
+    "id": "",
+    "cls": "select-drawer--white select-drawer",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Social Media Google Word Of Mouth / Recommendation Rightmove Zoopla Local Lettin"
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Social Media"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Social Media",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Google"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Google",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Word Of Mouth / Recommendation"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Word Of Mouth / Recommendation",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Rightmove"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Rightmove",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Zoopla"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Zoopla",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Local Letting Agent"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Local Letting Agent",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Flyer"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "",
+    "id": "",
+    "cls": "peer sr-only",
+    "label": "Flyer",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "label",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "cursor-pointer items-center",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Site Signage / Hoarding"
+   }
+  ]
+ },
+ "placeholder_lists": [],
+ "styled_lists": [
+  {
+   "k": 0,
+   "label": "Toggle Select filter",
+   "shown": "Select",
+   "cls": "select--linen select w-full ",
+   "required": false,
+   "backing": "",
+   "back_tag": "",
+   "back_value": "",
+   "skip": false
+  },
+  {
+   "k": 1,
+   "label": "Toggle Select filter",
+   "shown": "Select",
+   "cls": "select--linen h-full select w-full ",
+   "required": false,
+   "backing": "",
+   "back_tag": "",
+   "back_value": "",
+   "skip": false
+  },
+  {
+   "k": 2,
+   "label": "Toggle Click to Select filter",
+   "shown": "Click to Select",
+   "cls": "select--linen select w-full ",
+   "required": false,
+   "backing": "",
+   "back_tag": "",
+   "back_value": "",
+   "skip": false
+  }
+ ],
+ "choice_groups": [
+  {
+   "name": "box:Dr/Lady/Miss/Mrs/Ms/Mr/Mx/Other",
+   "label": "",
+   "type": "radio",
+   "flagged": false,
+   "words": "",
+   "custom": false,
+   "options": [
+    {
+     "v": "0",
+     "t": "Dr"
+    },
+    {
+     "v": "1",
+     "t": "Lady"
+    },
+    {
+     "v": "2",
+     "t": "Miss"
+    },
+    {
+     "v": "3",
+     "t": "Mrs"
+    },
+    {
+     "v": "4",
+     "t": "Ms"
+    },
+    {
+     "v": "5",
+     "t": "Mr"
+    },
+    {
+     "v": "6",
+     "t": "Mx"
+    },
+    {
+     "v": "7",
+     "t": "Other"
+    }
+   ]
+  },
+  {
+   "name": "box:Balfron Tower, London/Riverstone Heights, London/The Draper, London/The Eades, London/The Gessner, London/The Kell, Kent/The Lansdowne, Birmingham/The Sessile, London/The Wullcomb, Leicester",
+   "label": "",
+   "type": "radio",
+   "flagged": false,
+   "words": "",
+   "custom": false,
+   "options": [
+    {
+     "v": "12",
+     "t": "Balfron Tower, London"
+    },
+    {
+     "v": "13",
+     "t": "Riverstone Heights, London"
+    },
+    {
+     "v": "14",
+     "t": "The Draper, London"
+    },
+    {
+     "v": "15",
+     "t": "The Eades, London"
+    },
+    {
+     "v": "16",
+     "t": "The Gessner, London"
+    },
+    {
+     "v": "17",
+     "t": "The Kell, Kent"
+    },
+    {
+     "v": "18",
+     "t": "The Lansdowne, Birmingham"
+    },
+    {
+     "v": "19",
+     "t": "The Sessile, London"
+    },
+    {
+     "v": "20",
+     "t": "The Wullcomb, Leicester"
+    }
+   ]
+  },
+  {
+   "name": "box:Social Media/Google/Word Of Mouth / Recommendation/Rightmove/Zoopla/Local Letting Agent/Flyer/Site Signage / Hoarding/Newspaper / Magazine Article/Tv / Radio/Other",
+   "label": "",
+   "type": "radio",
+   "flagged": false,
+   "words": "",
+   "custom": false,
+   "options": [
+    {
+     "v": "21",
+     "t": "Social Media"
+    },
+    {
+     "v": "22",
+     "t": "Google"
+    },
+    {
+     "v": "23",
+     "t": "Word Of Mouth / Recommendation"
+    },
+    {
+     "v": "24",
+     "t": "Rightmove"
+    },
+    {
+     "v": "25",
+     "t": "Zoopla"
+    },
+    {
+     "v": "26",
+     "t": "Local Letting Agent"
+    },
+    {
+     "v": "27",
+     "t": "Flyer"
+    },
+    {
+     "v": "28",
+     "t": "Site Signage / Hoarding"
+    },
+    {
+     "v": "29",
+     "t": "Newspaper / Magazine Article"
+    },
+    {
+     "v": "30",
+     "t": "Tv / Radio"
+    },
+    {
+     "v": "31",
+     "t": "Other"
+    }
+   ]
+  }
+ ]
+}
+
+$ leadbot forms.outline --message 864
+{
+ "message": 864,
+ "site": "vvproperties.co.uk",
+ "reason": "no confirmation and the form is unchanged",
+ "page": "https://vvproperties.co.uk/",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": false,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "First Name",
+   "type": "text",
+   "tag": "input",
+   "name": "fname",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Last Name",
+   "type": "text",
+   "tag": "input",
+   "name": "lname",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Email",
+   "type": "text",
+   "tag": "input",
+   "name": "email",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Phone",
+   "type": "tel",
+   "tag": "input",
+   "name": "phone",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Message",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "message",
+   "required": null,
+   "vis": true
+  }
+ ],
+ "outline": {
+  "form_tag": "form",
+  "form_cls": "sc-ff024ee-2 btfACQ",
+  "action": "",
+  "novalidate": false,
+  "wrapper_levels": 2,
+  "forms_on_page": 1,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "fname",
+    "id": "fname",
+    "cls": "",
+    "label": "First Name",
+    "vis": true,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "lname",
+    "id": "lname",
+    "cls": "",
+    "label": "Last Name",
+    "vis": true,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "email",
+    "id": "email",
+    "cls": "",
+    "label": "Email",
+    "vis": true,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "tel",
+    "name": "phone",
+    "id": "phone",
+    "cls": "",
+    "label": "Phone",
+    "vis": true,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "message",
+    "id": "message",
+    "cls": "",
+    "label": "Message",
+    "vis": true,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "submit",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Submit"
+   }
+  ]
+ },
+ "placeholder_lists": [],
+ "styled_lists": [],
+ "choice_groups": []
+}
+
+$ leadbot forms.outline --message 780
+{
+ "message": 780,
+ "site": "alixproperty.co.uk",
+ "reason": "no confirmation and the form is unchanged",
+ "page": "https://www.alixproperty.co.uk/contact",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": false,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "Full name",
+   "type": "text",
+   "tag": "input",
+   "name": "name",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Email address",
+   "type": "email",
+   "tag": "input",
+   "name": "email",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Phone number",
+   "type": "tel",
+   "tag": "input",
+   "name": "number",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Enquiry type",
+   "type": "select-one",
+   "tag": "select",
+   "name": "subject",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Message",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "message",
+   "required": null,
+   "vis": true
+  }
+ ],
+ "outline": {
+  "form_tag": "form",
+  "form_cls": "",
+  "action": "",
+  "novalidate": false,
+  "wrapper_levels": 2,
+  "forms_on_page": 1,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "name",
+    "id": "contact-name",
+    "cls": "",
+    "label": "Full name",
+    "vis": true,
+    "req": false,
+    "ph": "Full name"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "email",
+    "name": "email",
+    "id": "contact-email",
+    "cls": "",
+    "label": "Email address",
+    "vis": true,
+    "req": false,
+    "ph": "Email address"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "tel",
+    "name": "number",
+    "id": "contact-number",
+    "cls": "",
+    "label": "Phone number",
+    "vis": true,
+    "req": false,
+    "ph": "Phone number"
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "subject",
+    "id": "contact-subject",
+    "cls": "",
+    "label": "Enquiry type",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "",
+    "options": [
+     "Select an option [empty]",
+     "Tenant looking to rent",
+     "Landlord looking for a managin"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "message",
+    "id": "contact-message",
+    "cls": "",
+    "label": "Message",
+    "vis": true,
+    "req": false,
+    "ph": "Write your message"
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "submit",
+    "name": "",
+    "id": "",
+    "cls": "tp-btn",
+    "label": "Full name",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Send message"
+   }
+  ]
+ },
+ "placeholder_lists": [
+  {
+   "i": "3",
+   "label": "Enquiry type",
+   "name": "subject",
+   "hidden": false,
+   "options": [
+    {
+     "v": "",
+     "t": "Select an option"
+    },
+    {
+     "v": "tenant",
+     "t": "Tenant looking to rent"
+    },
+    {
+     "v": "landlord",
+     "t": "Landlord looking for a managing agent"
+    }
+   ]
+  }
+ ],
+ "styled_lists": [],
+ "choice_groups": []
+}
