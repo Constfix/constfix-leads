@@ -1,0 +1,1386 @@
+== diag 20261216-blk1-a at 2026-12-16T11:37:51Z (server time UTC) ==
+
+$ sql: SELECT state, COALESCE(skipped,'-') skipped, COUNT(*) n, SUM(site IS NOT NULL) sites FROM ch_bulk WHERE sic='98000' GROUP BY state, skipped
+state	skipped	n	sites
+done	-	1069	61
+done	agent seen	2858	0
+(2 row(s))
+
+$ sql: SELECT COUNT(*) n, COUNT(DISTINCT care_of) agents, MIN(snapshot) s0, MAX(snapshot) s1 FROM ch_bulk WHERE sic='98000'
+n	agents	s0	s1
+3927	1319	2026-12-15	2026-12-16
+(1 row(s))
+
+$ sql: SELECT via, COUNT(*) n, MIN(incorporated) first_inc, MAX(incorporated) last_inc FROM new_blocks GROUP BY via ORDER BY n DESC
+via	n	first_inc	last_inc
+no agent named	133	2026-12-02	2026-12-15
+care_of	2	2026-12-11	2026-12-11
+postcode (40 block companies care of it)	1	2026-12-11	2026-12-11
+postcode (4 block companies care of it)	1	2026-12-03	2026-12-03
+postcode (19 block companies care of it)	1	2026-12-14	2026-12-14
+postcode (18 block companies care of it)	1	2026-12-02	2026-12-02
+postcode (17 block companies care of it)	1	2026-12-14	2026-12-14
+looks like a person	1	2026-12-11	2026-12-11
+address_line	1	2026-12-09	2026-12-09
+(9 row(s))
+
+$ sql: SELECT name, postcode, via, incorporated FROM new_blocks WHERE agent_key IS NULL ORDER BY incorporated DESC LIMIT 60
+name	postcode	via	incorporated
+10 CHALCOT GARDENS FREEHOLD LIMITED	NW3 4YB	no agent named	2026-12-15
+CAPSTONE FREEHOLD LTD	SW18 4GQ	no agent named	2026-12-15
+34 WESTON ROAD SERVICES LIMITED	W4 5NH	no agent named	2026-12-15
+34 TO 38 WESTBOURNE GROVE RTM COMPANY LIMITED	TN5 7DL	no agent named	2026-12-15
+LANDAU HOUSE LIMITED	BR2 6EH	no agent named	2026-12-15
+VELLMONT DEVELOPMENTS LIMITED	RG41 2RX	no agent named	2026-12-15
+BROOKLANDS MANSION MANAGEMENT LIMITED	GU1 4UX	no agent named	2026-12-15
+MAINTENANCE ESTATES LTD	N15 6UN	no agent named	2026-12-15
+ABBOTS LANGLEY 2 RESIDENTS MANAGEMENT COMPANY LIMITED	WD4 8LZ	no agent named	2026-12-15
+WATERLOO CT RTM COMPANY LIMITED	TN5 7DL	no agent named	2026-12-15
+5 WOBURN ROAD RTM COMPANY LIMITED	TN5 7DL	no agent named	2026-12-15
+ASHMERE@TRENT VALE RESIDENTS MANAGEMENT COMPANY LIMITED	EN11 0DR	no agent named	2026-12-15
+RS BUILDING MAINTENANCE SERVICES LTD	SW2 5HH	no agent named	2026-12-15
+CDG 26 LIMITED	GU22 7XH	no agent named	2026-12-15
+AK INTEGRATED SERVICES LTD	CM19 5SN	no agent named	2026-12-15
+CORINTHIAN COURT FREEHOLD LTD	HA4 8FA	no agent named	2026-12-14
+24 GORDON ROAD FREEHOLD LIMITED	E11 1PX	no agent named	2026-12-14
+GATTON PARK COURT RTM COMPANY LIMITED	RH1 2EB	no agent named	2026-12-14
+BAMBURGH MEWS MANAGEMENT COMPANY LIMITED	GU25 4BU	no agent named	2026-12-14
+CHESTER GARDEN RESIDENCES LTD	RH15 9LR	no agent named	2026-12-14
+LEAVE IT TO T SERVICES LIMITED	BR6 7UL	no agent named	2026-12-14
+SELS PROPERTY MANAGEMENT LTD	RH1 2AL	no agent named	2026-12-14
+7 ST. PAULS, FREEHOLD LIMITED	N17 0NB	no agent named	2026-12-14
+KNARESBOROUGH HOUSE RTM COMPANY LTD	SW5 0TN	no agent named	2026-12-14
+MISTLETOE CT RTM COMPANY LIMITED	TN5 7DL	no agent named	2026-12-14
+AFA PROPERTY GROUP LTD	BR6 0BZ	no agent named	2026-12-14
+GLAN Y MOR (LL55) RTM COMPANY LIMITED	TN5 7DL	no agent named	2026-12-14
+RTR MANAGEMENT LTD	W1U 6JR	no agent named	2026-12-14
+SWINGATE PHASE 1A MANAGEMENT COMPANY LIMITED	EC2M 6XB	no agent named	2026-12-14
+20 STRATHVILLE ROAD FREEHOLD LIMITED	SW18 4QZ	no agent named	2026-12-14
+QUEENS GARDENS EASTBOURNE MANAGEMENT LTD	ME4 6AE	no agent named	2026-12-14
+TERRA DORRATA LIMITED	SE27 0NG	no agent named	2026-12-14
+LKKK PROPERTY HOLDINGS LTD	E16 4DW	no agent named	2026-12-14
+103B ASHLEY ROAD LIMITED	BR1 2PE	no agent named	2026-12-14
+BRICKHAVEN CAPITAL GROUP LTD	E14 7SH	no agent named	2026-12-14
+MYTEES HOMES LTD	DA8 1TA	no agent named	2026-12-13
+DMA64HOLDINGS LTD	RG25 2FQ	no agent named	2026-12-12
+31 HARPENDEN FREEHOLD LTD	E11 1HE	no agent named	2026-12-11
+ETON PLACE MANAGEMENT COMPANY LIMITED	SL7 1DW	no agent named	2026-12-11
+CAMDEN ASH FREEHOLD LTD	HP20 2HU	looks like a person	2026-12-11
+ELI ZACK MANAGEMENT LTD	E1 4QW	no agent named	2026-12-11
+142 GREEN LANE PROPERTY MANAGEMENT LIMITED	HA6 1AN	no agent named	2026-12-11
+SATIN HEIGHTS FREEHOLD LIMITED	CR8 4AG	no agent named	2026-12-11
+PARK VIEW (DEPTFORD) FREEHOLD COMPANY LIMITED	SE8 5JL	no agent named	2026-12-11
+VCR PROPERTIES LTD	HA0 1HD	no agent named	2026-12-11
+WILSTEAD GROVE MANAGEMENT COMPANY LIMITED	HP2 7DN	no agent named	2026-12-11
+RAY & CO PROPERTIES LIMITED	CM8 3NF	no agent named	2026-12-11
+TAMOOJ PROPERTY MANAGEMENT LTD	N2 0ED	no agent named	2026-12-11
+CROSSWAYS MANAGEMENT GROUP LIMITED	RM15 4YA	no agent named	2026-12-11
+10 VR LIMITED	GU22 7XH	no agent named	2026-12-11
+M&N SUSSEX PROPERTIES LTD	RH11 9HD	no agent named	2026-12-11
+RENHOLT LIMITED	W1T 2EW	no agent named	2026-12-11
+THE COMPTONS MANAGEMENT COMPANY LIMITED	DA2 6QH	no agent named	2026-12-11
+74 BELMONT RD LIMITED	KT16 0EQ	no agent named	2026-12-11
+LGM CAPITAL LTD	CR3 5TE	no agent named	2026-12-10
+CLARENDON PLACE FREEHOLD LTD	ME14 1BQ	no agent named	2026-12-10
+80-90 HH MANAGEMENT LIMITED	N1 3QP	no agent named	2026-12-10
+OLNEY PARK MANAGEMENT COMPANY LTD	IG7 5PS	no agent named	2026-12-10
+UINSPECT LIMITED	DA13 0UF	no agent named	2026-12-10
+PYRAMID HOUSE MANAGEMENT LIMITED	W1W 6XH	no agent named	2026-12-10
+(60 row(s))
+
+$ sql: SELECT date(ts) d, COUNT(*) runs, SUM(json_extract(data,'$.companies')) companies, SUM(json_extract(data,'$.skip_rmc')) skip_rmc, SUM(json_extract(data,'$.skip_name')) skip_name, SUM(json_extract(data,'$.looked_up')) looked_up, SUM(json_extract(data,'$.new')) new FROM events WHERE type='ch_run' GROUP BY d ORDER BY d DESC LIMIT 6
+d	runs	companies	skip_rmc	skip_name	looked_up	new
+2026-12-16	178	183728	39917	125192	13701	175
+2026-12-15	30	46672	9759	16815	18647	448
+(2 row(s))
+
+$ sql: SELECT date(ts) d, COUNT(*) runs, SUM(json_extract(data,'$.companies')) companies, SUM(json_extract(data,'$.skip_rmc')) skip_rmc, SUM(json_extract(data,'$.looked_up')) looked_up, SUM(json_extract(data,'$.new')) new FROM events WHERE type='ch_bulk_run' GROUP BY d ORDER BY d DESC LIMIT 6
+d	runs	companies	skip_rmc	looked_up	new
+2026-12-16	193	1646	142	1493	46
+2026-12-15	49	30872	2358	28075	1034
+(2 row(s))
+
+$ sql: SELECT COUNT(*) slices, SUM(last_run IS NOT NULL) ran, SUM(runs) runs, SUM(found) found, SUM(retired) retired FROM keywords WHERE source='companies_house' AND query LIKE 'sic:98000 %'
+slices	ran	runs	found	retired
+153	150	150	10	0
+(1 row(s))
+
+$ sql: SELECT k.id, k.query, k.runs, k.found, k.last_run, (SELECT value FROM kv WHERE key='ch_cursor:'||k.id) cur FROM keywords k WHERE k.source='companies_house' AND k.query LIKE 'sic:98000 %' ORDER BY k.runs DESC, k.id LIMIT 60
+id	query	runs	found	last_run	cur
+4392	sic:98000 Croydon	1	0	2026-12-16 11:09:32	0
+4393	sic:98000 Bromley	1	0	2026-12-16 06:22:41	0
+4394	sic:98000 Harrow	1	0	2026-12-16 06:14:00	0
+4395	sic:98000 Enfield	1	0	2026-12-16 08:13:01	0
+4396	sic:98000 Barnet	1	0	2026-12-16 06:16:26	0
+4397	sic:98000 Ilford	1	0	2026-12-16 06:24:44	0
+4398	sic:98000 Romford	1	0	2026-12-15 21:51:27	0
+4399	sic:98000 Sutton	1	1	2026-12-16 08:28:17	0
+4400	sic:98000 Kingston upon Thames	1	0	2026-12-15 21:58:28	0
+4401	sic:98000 Richmond	1	0	2026-12-16 06:26:45	0
+4402	sic:98000 Twickenham	1	0	2026-12-16 06:22:40	0
+4403	sic:98000 Hounslow	1	0	2026-12-15 22:08:32	0
+4404	sic:98000 Uxbridge	1	2	2026-12-15 13:54:07	0
+4405	sic:98000 Wembley	1	0	2026-12-16 08:13:47	0
+4406	sic:98000 Bexleyheath	1	0	2026-12-15 22:16:36	0
+4407	sic:98000 Luton	1	0	2026-12-15 14:14:33	0
+4408	sic:98000 Stevenage	1	0	2026-12-16 06:30:58	0
+4409	sic:98000 St Albans	1	0	2026-12-15 14:57:22	0
+4410	sic:98000 Watford	1	1	2026-12-15 13:07:02	0
+4411	sic:98000 Hemel Hempstead	1	0	2026-12-16 06:24:43	0
+4412	sic:98000 Chelmsford	1	1	2026-12-15 15:21:56	0
+4413	sic:98000 Southend	1	0	2026-12-16 08:19:39	0
+4414	sic:98000 Basildon	1	0	2026-12-15 13:54:13	0
+4415	sic:98000 Brentwood	1	1	2026-12-15 15:40:56	0
+4416	sic:98000 Maidstone	1	1	2026-12-15 22:23:10	0
+4417	sic:98000 Tunbridge Wells	1	0	2026-12-16 09:06:41	0
+4418	sic:98000 Sevenoaks	1	0	2026-12-15 13:53:37	0
+4419	sic:98000 Dartford	1	0	2026-12-15 14:14:35	0
+4420	sic:98000 Crawley	1	0	2026-12-15 15:58:32	0
+4421	sic:98000 Guildford	1	0	2026-12-15 22:25:50	0
+4422	sic:98000 Woking	1	0	2026-12-15 14:57:22	0
+4423	sic:98000 Reading	1	1	2026-12-15 16:21:27	0
+4424	sic:98000 Slough	1	0	2026-12-16 06:26:44	0
+4425	sic:98000 High Wycombe	1	0	2026-12-15 15:22:02	0
+4426	sic:98000 Bracknell	1	0	2026-12-15 14:56:45	0
+4427	sic:98000 Harlow	1	0	2026-12-16 08:21:15	0
+4428	sic:98000 Hertford	1	0	2026-12-15 16:38:52	0
+4966	sic:98000 London ~pre1990	1	0	2026-12-16 11:24:00	0
+4967	sic:98000 London ~1990	1	0	2026-12-16 06:11:52	0
+4968	sic:98000 London ~1991	1	0	2026-12-15 20:07:19	0
+4970	sic:98000 London ~1993	1	0	2026-12-16 06:14:01	0
+4971	sic:98000 London ~1994	1	0	2026-12-16 03:55:48	0
+4972	sic:98000 London ~1995	1	0	2026-12-16 00:07:50	0
+4973	sic:98000 London ~1996	1	0	2026-12-16 07:16:32	0
+4974	sic:98000 London ~1997	1	0	2026-12-16 04:52:34	0
+4975	sic:98000 London ~1998	1	0	2026-12-16 08:02:39	0
+4976	sic:98000 London ~1999	1	0	2026-12-16 06:16:26	0
+4977	sic:98000 London ~2000	1	0	2026-12-16 09:06:41	0
+4978	sic:98000 London ~2001	1	0	2026-12-16 04:54:07	0
+4979	sic:98000 London ~2002	1	0	2026-12-16 08:40:57	0
+4980	sic:98000 London ~2003	1	0	2026-12-16 06:18:30	0
+4981	sic:98000 London ~2004	1	0	2026-12-15 21:58:28	0
+4982	sic:98000 London ~2005	1	0	2026-12-16 10:36:28	0
+4983	sic:98000 London ~2006	1	0	2026-12-16 06:20:31	0
+4984	sic:98000 London ~2007	1	0	2026-12-16 07:18:27	0
+4985	sic:98000 London ~2008	1	0	2026-12-16 04:03:24	0
+4986	sic:98000 London ~2009	1	0	2026-12-16 06:22:41	0
+4987	sic:98000 London ~2010	1	0	2026-12-16 00:20:01	0
+4988	sic:98000 London ~2011	1	0	2026-12-16 09:43:20	0
+4989	sic:98000 London ~2012	1	0	2026-12-16 09:30:59	0
+(60 row(s))
+
+$ sql: SELECT status, COALESCE(substr(reject_reason,1,70),'-') r, COUNT(*) n FROM firms WHERE name LIKE '%RTM%' OR name LIKE '%RIGHT TO MANAGE%' OR name LIKE '%RESIDENTS%' OR name LIKE '%FREEHOLD%' OR firm_type LIKE '%RMC%' OR firm_type LIKE '%residents%' GROUP BY status, r ORDER BY n DESC LIMIT 40
+status	r	n
+verified	-	10
+rejected	not confirmed corporate (PECR)	9
+rejected	sole trader / ordinary partnership (PECR)	5
+contacted	-	4
+rejected	no target segment fit (site doesn't show a target type)	4
+rejected	site unreachable or blocks bots (blocked)	4
+rejected	not a firm type that hires contractors (company secretary / registered	3
+rejected	no usable form without CAPTCHA, no email	2
+rejected	not a firm type that hires contractors (mortgage broker / conveyancer)	2
+dup	duplicate of firm 2043 (same phone number)	1
+rejected	group-owned ('part of the J. Dauman Group')	1
+rejected	looks inactive: the website is an unfinished template ('lorem ipsum' p	1
+rejected	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser,	1
+rejected	not a firm type that hires contractors (sales-only estate agent)	1
+rejected	outside area (London and the towns within about an hour of it)	1
+rejected	repair contractor that competes with us	1
+rejected	segment check failed (AI error), retry later	1
+rejected	site unreachable or blocks bots (HTTP 404)	1
+(18 row(s))
+
+$ sql: SELECT id, name, domain, source, segment, firm_type, status, substr(reject_reason,1,80) r FROM firms WHERE name LIKE '%RTM%' OR name LIKE '%RIGHT TO MANAGE%' OR name LIKE '%RESIDENTS%' OR name LIKE '%FREEHOLD%' ORDER BY id DESC LIMIT 40
+id	name	domain	source	segment	firm_type	status	r
+3371	Right to Manage (RTM)/RTM Companies	jonathanlea.net	brave	event_driven	probate solicitor	verified	None
+3268	Right To Manage Director vs Member vs Managing Agent: Who is Responsible for What?	easyrtm.substack.com	brave	core	RTM company managing agent	rejected	site unreachable or blocks bots (blocked)
+3208	Right to Manage Companies	rtmestates.co.uk	brave	core	RTM managing agent	rejected	outside area (London and the towns within about an hour of it)
+3207	Right to Manage	thertmcompany.co.uk	brave	core	RMC/RTM managing agent	verified	None
+3206	Right to Manage	watsonpm.co.uk	brave	core	RTM managing agent	rejected	site unreachable or blocks bots (blocked)
+2903	QUADT SERVICED APARTMENTS LTD	quadtservicedapartments.co.uk	ch_bulk	operators	serviced accommodation operator	verified	None
+2818	SACKVILLE APARTMENTS LIMITED	thesackvilleapartments.co.uk	ch_bulk	operators	letting operator (SIC 68209)	rejected	segment check failed (AI error), retry later
+2737	NOTTING HILL APARTMENTS LIMITED	nottinghillapartments.com	ch_bulk	operators	serviced accommodation operator	verified	None
+2723	LIME TREE APARTMENTS LTD	limetreeapartments.co.uk	ch_bulk	operators	letting operator (SIC 68209)	rejected	not confirmed corporate (PECR)
+2669	APPLE TREE APARTMENTS LTD	appletreeapartments.com	ch_bulk	operators	letting operator (SIC 68209)	rejected	not confirmed corporate (PECR)
+2611	NOBLE PRESTIGE APARTMENTS LTD	nobleprestigeapartments.co.uk	ch_bulk	operators	serviced accommodation operator	contacted	None
+2293	HAMPSTEAD APARTMENTS LTD	hampsteadapartments.co.uk	companies_house	operators	serviced accommodation operator	verified	None
+2247	MCQUEEN APARTMENTS LTD	mcqueenapartments.com	ch_bulk	core	property management firm	verified	None
+1524	TA APARTMENTS LIMITED	taapartments.co.uk	ch_bulk	core	letting agent that manages property	rejected	looks inactive: the website is an unfinished template ('lorem ipsum' placeholder
+1515	YOUR APARTMENT NORTH LONDON LTD	yourapartment.co.uk	ch_bulk	operators	serviced accommodation operator	contacted	None
+1508	DOVER STREET APARTMENTS LIMITED	rpmpropmgt.com	ch_bulk	operators	letting operator (SIC 68209)	rejected	not confirmed corporate (PECR)
+1505	PREMIUM SERVICED APARTMENTS LTD	premiumservicedapartments.com	ch_bulk	operators	accommodation operator (SIC 55900)	rejected	not confirmed corporate (PECR)
+1350	GREAT APARTMENTS AND HOMES LIMITED	greatapartments.co.uk	ch_bulk	operators	letting operator (SIC 68209)	rejected	not confirmed corporate (PECR)
+1345	APARTMENTS4ALL LIMITED	apartments4all.co.uk	ch_bulk	core	letting agent that manages property	dup	duplicate of firm 2043 (same phone number)
+1166	Portman PM	portmanpmlimited.com	forms_used	None	None	rejected	site unreachable or blocks bots (HTTP 404)
+765	Freehold Estate Management	freeholdestatemanagement.co.uk	forms_used	core	property management firm	verified	None
+603	London Flats Insurance (Residentsline Ltd)	londonflatsinsurance.co.uk	forms_used	None	None	rejected	site unreachable or blocks bots (blocked)
+373	Reed Freehold Services (Reed Residential)	reedfs.co.uk	forms_used	None	None	rejected	site unreachable or blocks bots (blocked)
+60	RK Serviced Apartments	rkservicedapartmentsltd.co.uk	brave	operators	serviced accommodation management	rejected	not confirmed corporate (PECR)
+54	Space Apartments	brentwoodconnected.co.uk	brave	operators	serviced accommodation management	rejected	not confirmed corporate (PECR)
+(25 row(s))
+
+$ sql: SELECT status, channel, COUNT(*) n FROM firms WHERE firm_type LIKE 'managing agent (c/o%' OR firm_type LIKE 'managing agent (%block companies%' GROUP BY status, channel ORDER BY n DESC
+status	channel	n
+rejected	None	26
+verified	email	4
+contacted	form	1
+verified	none	1
+(4 row(s))
+
+$ sql: SELECT COUNT(*) agents, SUM(blocks) blocks, SUM(firm_id IS NOT NULL) with_firm, SUM(state='done') done FROM ch_agents WHERE state NOT IN ('stale','merged')
+agents	blocks	with_firm	done
+1055	3855	118	953
+(1 row(s))
+
+$ sql: SELECT COUNT(*) FROM kv WHERE key LIKE 'ch_agent:%'
+COUNT(*)
+1279
+(1 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'finder_used:%:2026-12-16' OR key LIKE 'guess_officers:2026-12-1%'
+key	value
+finder_used:brave:2026-12-16	58
+finder_used:ch_requests:2026-12-16	2986
+finder_used:directory_pages:2026-12-16	600
+finder_used:osm_queries:2026-12-16	9
+guess_officers:2026-12-16	695
+(5 row(s))
+
+$ leadbot finder.ch_names --code 98000 --pages 3
+Companies House names: 3 slice(s), one page each (read-only, nothing stored)
+  sic:98000 London (start 0): 500 companies of 30567
+  sic:98000 London ~2002 (start 0): 500 companies of 581
+  sic:98000 New Malden (start 0): 171 companies of 171
+1171 companies: kept 60, skipped 1111 (95%)
+  1102  no care-of agent
+     8  other trade / competitor
+     1  landlord vehicle or residents' company
+Skipped names (reason | name):
+  landlord vehicle or residents' company       | 52 MUNSTER ROAD FREEHOLD LIMITED (c/o 132 Kensington Park Road)
+  no care-of agent                             | 1 - 4 GRESHAM MEWS (CHISWICK) LIMITED
+  no care-of agent                             | 1 BOVINGDON ROAD FREEHOLD LIMITED
+  no care-of agent                             | 1 CINTRA PARK RESIDENTS COMPANY LIMITED
+  no care-of agent                             | 1 CRANLEY GARDENS (FREEHOLD) LIMITED
+  no care-of agent                             | 1 GLEDHOW GARDENS LIMITED
+  no care-of agent                             | 1 ST GEORGES AVENUE (FREEHOLD) LTD
+  no care-of agent                             | 1 STREATLEY ROAD LIMITED
+  no care-of agent                             | 1 THE PARK (HIGHGATE) LIMITED
+  no care-of agent                             | 10 ALFRED ROAD LIMITED
+  no care-of agent                             | 10 BRECHIN PLACE LIMITED
+  no care-of agent                             | 10 DERBY ROAD MANAGEMENT LTD
+  no care-of agent                             | 10 DEVONSHIRE PLACE W1 LIMITED
+  no care-of agent                             | 10 ELVASTON PLACE LIMITED
+  no care-of agent                             | 10 FARNAN ROAD STREATHAM LIMITED
+  no care-of agent                             | 10 HEATHFIELD PARK (MANAGEMENT) LIMITED
+  no care-of agent                             | 10 LANCELOT PLACE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 10 MILDMAY GROVE SOUTH LIMITED
+  no care-of agent                             | 10 RED LION  SQUARE MANAGEMENT LIMITED
+  no care-of agent                             | 10 REDCLIFFE SQUARE LIMITED
+  no care-of agent                             | 10 SLOANE GARDENS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 10 WELLINGTON GARDENS RTM COMPANY LIMITED
+  no care-of agent                             | 10-16 ESSEX ROAD LONDON N1 LIMITED
+  no care-of agent                             | 10/10A BLACKETT STREET (FREEHOLD) LIMITED
+  no care-of agent                             | 100 FELLOWS ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 100 QUEENS DRIVE MANAGEMENT LIMITED
+  no care-of agent                             | 100/102 PORTSMOUTH ROAD (CAMBERLEY) MANAGEMENT LIMITED
+  no care-of agent                             | 101 FROBISHER ROAD LIMITED
+  no care-of agent                             | 102 AGAR GROVE FREEHOLD LIMITED
+  no care-of agent                             | 102/104 BATH ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 103 LEXHAM GARDENS LIMITED
+  no care-of agent                             | 103 TUFNELL PARK ROAD FREEHOLD LIMITED
+  no care-of agent                             | 106 GROUP LTD
+  no care-of agent                             | 106 LANSDOWNE ROAD LIMITED
+  no care-of agent                             | 107 RAMSDEN ROAD RTM COMPANY LIMITED
+  no care-of agent                             | 108 OAKLEY STREET MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 108 SUTHERLAND AVENUE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 109 CHURCHILL ROAD LIMITED
+  no care-of agent                             | 109 LONGHURST ROAD FREEHOLD LIMITED
+  no care-of agent                             | 109 WESTBOURNE GROVE LIMITED
+  no care-of agent                             | 11 EAST DULWICH ROAD LIMITED
+  no care-of agent                             | 11 GRAYHAM ROAD RA LTD
+  no care-of agent                             | 11 LINDEN GARDENS LONDON LIMITED
+  no care-of agent                             | 11 STANLAKE ROAD LIMITED
+  no care-of agent                             | 11 TALBOT SQUARE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 111 WEST END LANE LIMITED
+  no care-of agent                             | 113 ALDERNEY STREET LIMITED
+  no care-of agent                             | 114 HIGHGATE ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 115 LEWISHAM WAY LIMITED
+  no care-of agent                             | 116 CONINGHAM ROAD RESIDENTS LIMITED
+  no care-of agent                             | 117 BROOKE ROAD FREEHOLDERS LTD
+  no care-of agent                             | 117 GLOUCESTER TERRACE LIMITED
+  no care-of agent                             | 118 JAMES LANE LTD
+  no care-of agent                             | 119 AMHURST ROAD LIMITED
+  no care-of agent                             | 12 BRAMHAM GARDENS LIMITED
+  no care-of agent                             | 12 DIGBY CRESCENT LIMITED
+  no care-of agent                             | 12 GEOFFREY ROAD RESIDENTS COMPANY LIMITED
+  no care-of agent                             | 12 LICHFIELD ROAD LIMITED
+  no care-of agent                             | 12 PEPYS ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 12 TOURNAY ROAD FREEHOLD LIMITED
+  no care-of agent                             | 12 TREDEGAR SQUARE RESIDENTS COMPANY LIMITED
+  no care-of agent                             | 12 TREDEGAR SQUARE RESIDENTS COMPANY LIMITED
+  no care-of agent                             | 12/20 ST MARY'S GROVE LIMITED
+  no care-of agent                             | 123 CAMDEN STREET LIMITED
+  no care-of agent                             | 124 CROYDON ROAD PENGE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 125 ENGLEFIELD ROAD LIMITED
+  no care-of agent                             | 126 CROXTED ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 128 MIDDLETON ROAD LIMITED
+  no care-of agent                             | 128 ROSENDALE ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 129 HUDDLESTON ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 13 BLOEMFONTEIN ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 13 BP LIMITED
+  no care-of agent                             | 13 CHURCH TERRACE MANAGEMENT LIMITED
+  no care-of agent                             | 13 HUMBOLT ROAD LIMITED
+  no care-of agent                             | 13 LISGAR TERRACE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 13 LYMINGTON ROAD LIMITED
+  no care-of agent                             | 13 PENN ROAD RESIDENTS LIMITED
+  no care-of agent                             | 13 STAVERTON ROAD NW2 5EY LIMITED
+  no care-of agent                             | 13 UPPER PARK ROAD (FREEHOLD) LIMITED
+  no care-of agent                             | 13 VERSAILLES ROAD LIMITED
+  no care-of agent                             | 13 WETHERBY GARDENS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 13-15 FORTIS GREEN RTM COMPANY LIMITED
+  no care-of agent                             | 131 KILBURN PARK ROAD LIMITED
+  no care-of agent                             | 131/133 CAMBRIDGE STREET LIMITED
+  no care-of agent                             | 132 CAMDEN STREET LIMITED
+  no care-of agent                             | 135 AND 137 CAMBRIDGE STREET LIMITED
+  no care-of agent                             | 135 BLYTHE ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 135 HEMINGFORD ROAD LIMITED
+  no care-of agent                             | 137 LANDOR ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 138 GRAND DRIVE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 14 BOLTON GARDENS LIMITED
+  no care-of agent                             | 14 LAWN ROAD LIMITED
+  no care-of agent                             | 14 PRIDEAUX ROAD LIMITED
+  no care-of agent                             | 14 ST DONATTS ROAD LIMITED
+  no care-of agent                             | 14 ST GEORGE'S SQUARE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 140 BURNT ASH HILL (MANAGEMENTS) LIMITED
+  no care-of agent                             | 143 & 145 DISRAELI ROAD FREEHOLD LTD
+  no care-of agent                             | 144 HORNSEY LANE LIMITED
+  no care-of agent                             | 145 PETHERTON ROAD LTD
+  no care-of agent                             | 14A HIGHBURY PLACE LIMITED
+  no care-of agent                             | 15 ARUNDEL GARDENS LIMITED
+  no care-of agent                             | 15 BIRCH GROVE LIMITED
+  no care-of agent                             | 15 BLANDFORD ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 15 CHENISTON GARDENS LIMITED
+  no care-of agent                             | 15 DALBERG ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 15 FAIRHAZEL GARDENS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 15 MARMION ROAD (FREEHOLD) LIMITED
+  no care-of agent                             | 15 MOUNT PLEASANT VILLAS LIMITED
+  no care-of agent                             | 15 ST. JULIAN'S FARM ROAD LIMITED
+  no care-of agent                             | 15 THEOBALDS ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 151 SUTHERLAND AVENUE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 155 EGLINTON HILL MANAGEMENT LIMITED
+  no care-of agent                             | 155 EGLINTON HILL MANAGEMENT LIMITED
+  no care-of agent                             | 155 WESTBURY AVENUE FREEHOLD COMPANY LIMITED
+  no care-of agent                             | 156 SOUTHWARK BRIDGE ROAD LIMITED
+  no care-of agent                             | 159 SOUTHGATE ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 16 BLOEMFONTEIN ROAD FREEHOLD COMPANY LIMITED
+  no care-of agent                             | 16 BREAKSPEARS ROAD MANAGEMENT COMPANY LTD.
+  no care-of agent                             | 16 FROGNAL LANE LIMITED
+  no care-of agent                             | 16 GLENMORE ROAD LIMITED
+  no care-of agent                             | 16 PGT RESIDENTS LIMITED
+  no care-of agent                             | 16-18 BELSIZE LANE LIMITED
+  no care-of agent                             | 16/21 SQUIRES COURT (MANAGEMENT) LIMITED
+  no care-of agent                             | 163 FINBOROUGH ROAD LIMITED
+  no care-of agent                             | 163 ST ALBANS AVENUE (MANAGEMENT) LIMITED
+  no care-of agent                             | 164 LIVERPOOL ROAD FREEHOLD LIMITED
+  no care-of agent                             | 167 TUFNELL PARK ROAD LIMITED
+  no care-of agent                             | 16T LIMITED
+  no care-of agent                             | 17 ABBEVILLE ROAD LIMITED
+  no care-of agent                             | 17 BRITANNIA ROAD RTM COMPANY LIMITED
+  no care-of agent                             | 17 BRONDESBURY PARK MANAGEMENT LIMITED
+  no care-of agent                             | 17 BRONDESBURY VILLAS LIMITED
+  no care-of agent                             | 17 ENMORE ROAD LIMITED
+  no care-of agent                             | 17 HOLMBROOK DRIVE MANAGEMENT LIMITED
+  no care-of agent                             | 17 LEIGH STREET FLAT OWNERS LIMITED
+  no care-of agent                             | 17 PARKHILL ROAD LIMITED
+  no care-of agent                             | 17 PEPYS ROAD (MANAGEMENT COMPANY) LIMITED
+  no care-of agent                             | 17 ST. GEORGE'S SQUARE LIMITED
+  no care-of agent                             | 171-173 UNDERHILL ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 176 KNOLLYS ROAD LIMITED
+  no care-of agent                             | 177 MOUNT VIEW ROAD LIMITED
+  no care-of agent                             | 179 STANSTEAD ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 18 MACROOM ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 18 ROSECROFT AVENUE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 18 ST JOHNS ROAD LTD
+  no care-of agent                             | 180 GROVE ROAD LIMITED
+  no care-of agent                             | 181 WORPLE ROAD (RAYNES PARK) MANAGEMENT LTD
+  no care-of agent                             | 182 NORTHWOOD ROAD RTM COMPANY LIMITED
+  no care-of agent                             | 188 EVERING ROAD LIMITED
+  no care-of agent                             | 189 PORTNALL ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 18A-D NORTH COMMON ROAD FREEHOLD LIMITED
+  no care-of agent                             | 19 CLEVELAND ROAD LIMITED
+  no care-of agent                             | 19 GASCONY AVENUE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 19 GLENEAGLE ROAD LTD
+  no care-of agent                             | 19 HASLEMERE ROAD LIMITED
+  no care-of agent                             | 19 MOLYNEUX STREET MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 19 MOUNT EPHRAIM ROAD LIMITED
+  no care-of agent                             | 19 QUEENS GATE RTM COMPANY LIMITED
+  no care-of agent                             | 19/20 BOLTON GARDENS LIMITED
+  no care-of agent                             | 190 LANCASTER ROAD LIMITED
+  no care-of agent                             | 190 WEST LIMITED
+  no care-of agent                             | 192 FERNHEAD ROAD LONDON W9 LIMITED
+  no care-of agent                             | 192 LADBROKE GROVE LIMITED
+  no care-of agent                             | 192 RANDOLPH AVENUE LIMITED
+  no care-of agent                             | 196 WOOLWICH ROAD LIMITED
+  no care-of agent                             | 1A CANONBURY LANE LTD
+  no care-of agent                             | 1A DORSET ROAD N15 MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 2 CARLINGFORD ROAD (FREEHOLD) LIMITED
+  no care-of agent                             | 2 DARWIN STREET RTM COMPANY LIMITED
+  no care-of agent                             | 2 EFFIE PLACE LIMITED
+  no care-of agent                             | 2 GREENCROFT GARDENS LIMITED
+  no care-of agent                             | 2 PARK PLACE VILLAS LIMITED
+  no care-of agent                             | 2 ST PAULS AVENUE LIMITED
+  no care-of agent                             | 2 STAFFORD TERRACE LIMITED
+  no care-of agent                             | 2 TASKER ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 20 CLAREMONT AVENUE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 20 COURT ROAD LIMITED
+  no care-of agent                             | 20 GLENROSA STREET (FREEHOLD) LIMITED
+  no care-of agent                             | 20 REDCLIFFE GARDENS MANAGEMENT LIMITED
+  no care-of agent                             | 20 RIBBLESDALE ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 20 ST LUKE'S ROAD RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | 20 TETHERDOWN MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 20 VERONICA ROAD (FREEHOLD) LIMITED
+  no care-of agent                             | 21 BOLTON GARDENS LIMITED
+  no care-of agent                             | 21 ELMCOURT ROAD LIMITED
+  no care-of agent                             | 21 UNION ROAD LIMITED
+  no care-of agent                             | 21/25 DE VERE GARDENS LIMITED
+  no care-of agent                             | 216-218 WEIR ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 218 LADBROKE GROVE [MANAGEMENT] COMPANY LIMITED
+  no care-of agent                             | 22 CASTELLAIN ROAD LIMITED
+  no care-of agent                             | 22 GORDON PLACE LIMITED
+  no care-of agent                             | 22 HAZLITT ROAD RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | 22 MATTOCK LANE LIMITED
+  no care-of agent                             | 22 SINCLAIR GARDENS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 22 SISTERS AVENUE LIMITED
+  no care-of agent                             | 22 THORNTON HILL MANAGEMENT LIMITED
+  no care-of agent                             | 22 WESTBOURNE TERRACE FREEHOLD LIMITED
+  no care-of agent                             | 22/24 PRINCE OF WALES DRIVE LIMITED
+  no care-of agent                             | 226 EARLSFIELD ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 23 ALDRIDGE ROAD VILLAS LIMITED
+  no care-of agent                             | 23 ARVON ROAD LIMITED
+  no care-of agent                             | 23 BOLTON GARDENS SW5 (MANAGEMENT) LIMITED
+  no care-of agent                             | 23 CROUCH HALL ROAD LIMITED
+  no care-of agent                             | 23 HANDFORTH ROAD LONDON LIMITED
+  no care-of agent                             | 23 ROYAL CRESCENT RESIDENTS COMPANY LIMITED
+  no care-of agent                             | 24 BELSIZE PARK RESIDENTS LIMITED
+  no care-of agent                             | 24 BRACKENBURY ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 24 ELSINORE ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 24 LYNN ROAD RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | 24 PRIDEAUX ROAD RTM COMPANY LTD
+  no care-of agent                             | 24 TRITTON ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 25 ELSENHAM STREET MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 25 FALKLAND ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 25 MARESFIELD GARDENS LTD
+  no care-of agent                             | 25 NORTHWOOD ROAD (FREEHOLD) COMPANY LIMITED
+  no care-of agent                             | 25 STEELES ROAD RESIDENTS LIMITED
+  no care-of agent                             | 255 SQUIRES LANE (FREEHOLD) LTD
+  no care-of agent                             | 258 ELGIN AVENUE LIMITED
+  no care-of agent                             | 26 DRAYCOTT PLACE LIMITED
+  no care-of agent                             | 26 GRANVILLE PARK MANAGEMENT LIMITED
+  no care-of agent                             | 26 MAPESBURY ROAD LIMITED
+  no care-of agent                             | 26 REDCLIFFE GARDENS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 26 RODWELL ROAD LIMITED
+  no care-of agent                             | 26 SINCLAIR ROAD LIMITED
+  no care-of agent                             | 26 WOODLAND ROAD RTM COMPANY LIMITED
+  no care-of agent                             | 26/28 INVERNESS TERRACE LIMITED
+  no care-of agent                             | 2628 HEADLEY CLOSE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 27 ESMOND ROAD LIMITED
+  no care-of agent                             | 27 KENT GARDENS LIMITED
+  no care-of agent                             | 27 LANCASTER AVENUE LIMITED
+  no care-of agent                             | 27 LOFTUS ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 27 LONDON ROAD REIGATE LIMITED
+  no care-of agent                             | 27 THE SQUARE MANAGEMENT LIMITED
+  no care-of agent                             | 270 CRICKLEWOOD LANE (MANAGEMENT COMPANY) LIMITED
+  no care-of agent                             | 28 EAGLE WHARF ROAD FREEHOLD COMPANY LIMITED
+  no care-of agent                             | 28 INGLETHORPE STREET LIMITED
+  no care-of agent                             | 28 INGLETHORPE STREET LIMITED
+  no care-of agent                             | 280 ELGIN AVENUE LIMITED
+  no care-of agent                             | 287-298 THE MALTINGS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 29 BURGOYNE ROAD FREEHOLDERS LIMITED
+  no care-of agent                             | 29 SINCLAIR GARDENS MANAGEMENT LIMITED
+  no care-of agent                             | 3 EATON PLACE FREEHOLD LIMITED
+  no care-of agent                             | 3 HETLEY ROAD MANAGEMENT LTD
+  no care-of agent                             | 3 KILLYON ROAD LIMITED
+  no care-of agent                             | 3 RADFORD ROAD (FREEHOLD) LIMITED
+  no care-of agent                             | 30 & 30A COLLINGBOURNE ROAD FREEHOLD COMPANY LIMITED
+  no care-of agent                             | 30 HOLLY GROVE LIMITED
+  no care-of agent                             | 305 AMHURST ROAD LIMITED
+  no care-of agent                             | 31 BOUVERIE ROAD LTD
+  no care-of agent                             | 31 CORSICA STREET LIMITED
+  no care-of agent                             | 31 GLEDHOW GARDENS (LEASEHOLDERS) LIMITED
+  no care-of agent                             | 31 MOWBRAY ROAD LTD
+  no care-of agent                             | 31 REIGHTON RD LTD
+  no care-of agent                             | 32 FERMOY ROAD LIMITED
+  no care-of agent                             | 32 MORNINGTON CRESCENT LIMITED
+  no care-of agent                             | 32 OAKHILL ROAD RTM COMPANY LIMITED
+  no care-of agent                             | 32 PARLIAMENT HILL MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 32-38 STANMER STREET LIMITED
+  no care-of agent                             | 32/34 CONNAUGHT SQUARE FREEHOLD LIMITED
+  no care-of agent                             | 321 UPPER STREET LIMITED
+  no care-of agent                             | 33 ALBERT SQUARE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 33 BRAMLEY ROAD RESIDENTS COMPANY LIMITED
+  no care-of agent                             | 33 BREAKSPEARS ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 33 CORNWALL ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 33 LOUISVILLE ROAD FREEHOLD LIMITED
+  no care-of agent                             | 33-35 NETHERWOOD ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 34 EARLS AVENUE FREEHOLD LIMITED
+  no care-of agent                             | 34 KYVERDALE ROAD LIMITED
+  no care-of agent                             | 34 LANHILL ROAD LIMITED
+  no care-of agent                             | 34 REDCLIFFE SQUARE LIMITED
+  no care-of agent                             | 34 WATERLOW ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 34/36 DULWICH ROAD COMPANY LIMITED
+  no care-of agent                             | 35 CANADIAN AVENUE MANAGEMENT LIMITED
+  no care-of agent                             | 35 HARTINGTON ROAD LIMITED
+  no care-of agent                             | 35 MUSWELL HILL ROAD RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | 35 OMMANEY ROAD LIMITED
+  no care-of agent                             | 35 WHITTINGSTALL ROAD MANAGEMENT LTD.
+  no care-of agent                             | 35/37 HAMILTON ROAD (2002) LIMITED
+  no care-of agent                             | 355 UXBRIDGE ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 36 CANTELOWES ROAD LIMITED
+  no care-of agent                             | 36 CANTELOWES ROAD LIMITED
+  no care-of agent                             | 36 PERHAM ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 360 ST JOHN STREET LIMITED
+  no care-of agent                             | 37 BRISTOL GARDENS W9 LIMITED
+  no care-of agent                             | 37 CREIGHTON AVENUE (MANAGEMENT) LIMITED
+  no care-of agent                             | 37 INGLIS ROAD FREEHOLD LIMITED
+  no care-of agent                             | 37 LANCASTER GROVE LIMITED
+  no care-of agent                             | 37 ROSENDALE ROAD (MANAGEMENT) LIMITED
+  no care-of agent                             | 37 WICKHAM ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 376 CALEDONIAN ROAD LIMITED
+  no care-of agent                             | 38 ANERLEY PARK MANAGEMENT LIMITED
+  no care-of agent                             | 38 FENWICK ROAD LIMITED
+  no care-of agent                             | 38 FERME PARK ROAD LONDON LIMITED
+  no care-of agent                             | 38 REDCLIFFE SQUARE (SW10) LIMITED
+  no care-of agent                             | 38 RIVERDALE ROAD FREEHOLD LIMITED
+  no care-of agent                             | 39 BARTON ROAD LIMITED
+  no care-of agent                             | 39 GUNTERSTONE ROAD RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | 39 PRIMROSE GARDENS LIMITED
+  no care-of agent                             | 395 ACTON LANE (LONDON) LIMITED
+  no care-of agent                             | 3H FREEHOLD LIMITED
+  no care-of agent                             | 4 BARONS COURT ROAD LIMITED
+  no care-of agent                             | 4 CLARENDON ROAD LIMITED
+  no care-of agent                             | 4 CLARENDON STREET (MANAGEMENT) LIMITED
+  no care-of agent                             | 4 COLEBROOKE ROW PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | 4 SOUTHWOOD LAWN ROAD RTM COMPANY LIMITED
+  no care-of agent                             | 4 WOODGRANGE AVENUE LIMITED
+  no care-of agent                             | 40 CROCKERTON ROAD LIMITED
+  no care-of agent                             | 40 ST JOHN'S LANE PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | 41 NORTHOLME ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 41 ROLAND GARDENS LIMITED
+  no care-of agent                             | 416 WIMBLEDON PARK ROAD LIMITED
+  no care-of agent                             | 42 & 42A FERNDALE ROAD RTM COMPANY LIMITED
+  no care-of agent                             | 42 ENNISMORE GARDENS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 42 UMFREVILLE ROAD LTD
+  no care-of agent                             | 43 KEMPSHOTT ROAD RTM COMPANY LIMITED
+  no care-of agent                             | 43 LOWNDES SQUARE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 43 SANDMERE ROAD LIMITED
+  no care-of agent                             | 43 TRINITY RISE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 43 WADESON STREET MANAGEMENT LIMITED
+  no care-of agent                             | 43 WALDEGRAVE ROAD FREEHOLD COMPANY LTD
+  no care-of agent                             | 44 FALKLAND ROAD LIMITED
+  no care-of agent                             | 44 GRANGE ROAD LIMITED
+  no care-of agent                             | 45 ADOLPHUS ROAD FREEHOLD COMPANY LIMITED
+  no care-of agent                             | 45 ELLESMERE ROAD LIMITED
+  no care-of agent                             | 45 LAMMAS PARK ROAD LIMITED
+  no care-of agent                             | 45 MACLISE ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 45 QUEEN'S GATE GARDENS LIMITED
+  no care-of agent                             | 45 SCHUBERT ROAD LIMITED
+  no care-of agent                             | 454/456 UPPER RICHMOND ROAD FREEHOLD LIMITED
+  no care-of agent                             | 46 - SW17 8RW LIMITED
+  no care-of agent                             | 46 GRAFTON SQUARE LIMITED
+  no care-of agent                             | 46 HARCOURT TERRACE LIMITED
+  no care-of agent                             | 46 PH FREEHOLD LIMITED
+  no care-of agent                             | 46 ROSSITER ROAD LIMITED
+  no care-of agent                             | 46 STAMFORD BROOK ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 46-60 ARUNDEL TERRACE LIMITED
+  no care-of agent                             | 46/48 Q.G.M. (FREEHOLD) LIMITED
+  no care-of agent                             | 47 NORTHSIDE LTD
+  no care-of agent                             | 48 BLYTHWOOD ROAD LTD
+  no care-of agent                             | 48 BRONDESBURY ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 48 EATON PLACE LIMITED
+  no care-of agent                             | 48 ST LUKES ROAD LIMITED
+  no care-of agent                             | 48 TETHERDOWN MANAGEMENT COMPANY LTD
+  no care-of agent                             | 49 DRAKEFIELD ROAD LIMITED
+  no care-of agent                             | 49 ST GEORGES ROAD (BRIGHTON) LIMITED
+  no care-of agent                             | 5 ATHERFOLD ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 5 GRANVILLE PARK LIMITED
+  no care-of agent                             | 5 NORTH COMMON ROAD LIMITED
+  no care-of agent                             | 5 REDCLIFFE GARDENS LTD.
+  no care-of agent                             | 5 SHAMROCK FREEHOLD LIMITED
+  no care-of agent                             | 5 STANSFIELD ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 5 SULGRAVE ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 5 WORLINGHAM ROAD  LIMITED
+  no care-of agent                             | 50 CONYERS ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 50 ST GABRIELS ROAD (NW2) LTD
+  no care-of agent                             | 51 BURNTWOOD LANE MANAGEMENT LIMITED
+  no care-of agent                             | 51 DULWICH ROAD LIMITED
+  no care-of agent                             | 51 MONTAGU SQUARE LIMITED
+  no care-of agent                             | 51 SHERRIFF ROAD FREEHOLD MANAGEMENT LIMITED
+  no care-of agent                             | 51 TRENT ROAD LONDON LIMITED
+  no care-of agent                             | 51 WADESON STREET MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 51 WINDMILL ROAD RTM COMPANY LIMITED
+  no care-of agent                             | 51-53 ST PAUL'S MANAGEMENT LIMITED
+  no care-of agent                             | 51/53 OSSINGTON STREET FREEHOLD LIMITED
+  no care-of agent                             | 52 CATHERINE STREET MANAGEMENT (FROME) LIMITED
+  no care-of agent                             | 52 MABERLEY ROAD RESIDENTS COMPANY LIMITED
+  no care-of agent                             | 53 ALL SAINTS ROAD & 1 HANOVER ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 53 HILLDROP ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 53 REDCLIFFE GARDENS LIMITED
+  no care-of agent                             | 53 ST MARY'S ROAD MANAGEMENT COMPANY LTD
+  no care-of agent                             | 54 BATEMAN STREET RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | 54 BRAILSFORD ROAD LTD
+  no care-of agent                             | 54 WELTJE ROAD LIMITED
+  no care-of agent                             | 55 IDMISTON ROAD LIMITED
+  no care-of agent                             | 55 MOSSBURY ROAD FREEHOLD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 55 RYE HILL PARK RESIDENTS LIMITED
+  no care-of agent                             | 55-57 GLOUCESTER ROAD SW7 LIMITED
+  no care-of agent                             | 55-59 BEAUCHAMP ROAD RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | 55/57 CADOGAN SQUARE FREEHOLD LIMITED
+  no care-of agent                             | 56 PENYWERN MANAGEMENT LIMITED
+  no care-of agent                             | 58 ACACIA GROVE RESIDENTS COMPANY LIMITED
+  no care-of agent                             | 59 HARCOURT TERRACE LIMITED
+  no care-of agent                             | 59 INGELOW ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 59 SOUTHSIDE LIMITED
+  no care-of agent                             | 6 & 6A BARNARD GARDENS FREEHOLD LIMITED
+  no care-of agent                             | 6 CLOUDESLEY SQUARE FREEHOLD (2) LIMITED
+  no care-of agent                             | 6 FREEHOLDERS LIMITED
+  no care-of agent                             | 6 KIDDERPORE GARDENS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 6 TRESSILLIAN CRESCENT FREEHOLD COMPANY LIMITED
+  no care-of agent                             | 6 WARWICK ROAD LIMITED
+  no care-of agent                             | 6 WILMINGTON SQUARE LIMITED
+  no care-of agent                             | 6-10 LOWNDES SQUARE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 60 OXFORD GARDENS MANAGEMENT LIMITED
+  no care-of agent                             | 60 WESTBOURNE ROAD LIMITED
+  no care-of agent                             | 61 HARCOURT TERRACE LIMITED
+  no care-of agent                             | 61-62 ECCLESTON SQUARE FREEHOLD LIMITED
+  no care-of agent                             | 61/63 HARBOROUGH ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 62 HOLLY PARK ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 63 EGERTON GARDENS LTD
+  no care-of agent                             | 63 NIGHTINGALE ROAD LIMITED
+  no care-of agent                             | 63 REDCLIFFE GARDENS LIMITED
+  no care-of agent                             | 64 ALDERNEY STREET MANAGEMENT LIMITED
+  no care-of agent                             | 64 FERNLEA ROAD (FREEHOLD) LIMITED
+  no care-of agent                             | 64 REDCLIFFE SQUARE MANAGEMENT LIMITED
+  no care-of agent                             | 65 ALBERT BRIDGE ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 65 CHEPSTOW ROAD LIMITED
+  no care-of agent                             | 65 CHEPSTOW ROAD LIMITED
+  no care-of agent                             | 65 QUARRENDON STREET LIMITED
+  no care-of agent                             | 65 REDCLIFFE GARDENS LIMITED
+  no care-of agent                             | 65 THORNTON AVENUE MANAGEMENT LIMITED
+  no care-of agent                             | 66 SILVER CRESCENT LIMITED
+  no care-of agent                             | 66-68 TURNEY ROAD LIMITED
+  no care-of agent                             | 67 CHRISTCHURCH LIMITED
+  no care-of agent                             | 68 AND 70 STANDEN ROAD LIMITED
+  no care-of agent                             | 68 KELLETT ROAD RTM COMPANY LIMITED
+  no care-of agent                             | 68/70 COURTFIELD GARDENS (MANAGEMENT) LIMITED
+  no care-of agent                             | 69 HOLLAND ROAD LIMITED
+  no care-of agent                             | 69/71 AVARN ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 7 CARLINGFORD ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 7 CREALOCK STREET PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | 7 GLEDHOW GARDENS LIMITED
+  no care-of agent                             | 7 STOKE NEWINGTON COMMON 2002 LIMITED
+  no care-of agent                             | 70 & 70A SOUTH LANE (FREEHOLD) LIMITED
+  no care-of agent                             | 70 HAVERSTOCK HILL MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 70 TREMADOC ROAD DEVELOPMENT MANAGEMENT LIMITED
+  no care-of agent                             | 71 BALLATER ROAD LTD
+  no care-of agent                             | 71 HAREHILLS AVENUE LEEDS LIMITED
+  no care-of agent                             | 71 MIDDLE LANE LIMITED
+  no care-of agent                             | 72 LEOPOLD ROAD FREEHOLD LIMITED
+  no care-of agent                             | 72 MASBRO ROAD LIMITED
+  no care-of agent                             | 73 GRAFTON ROAD LIMITED
+  no care-of agent                             | 73 GUNTERSTONE ROAD (MANAGEMENT COMPANY) LIMITED
+  no care-of agent                             | 73 HARRINGTON GARDENS LIMITED
+  no care-of agent                             | 73 WARWICK AVENUE LIMITED
+  no care-of agent                             | 73A BATTERSEA RISE LIMITED
+  no care-of agent                             | 74-77 CHALK FARM ROAD (FLATS) LIMITED
+  no care-of agent                             | 75 SUNNYSIDE ROAD LIMITED
+  no care-of agent                             | 75-77 WARWICK AVENUE FREEHOLD COMPANY LIMITED
+  no care-of agent                             | 76 HONOR OAK ROAD RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | 76 RAILTON ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 77 ST MARKS ROAD LIMITED
+  no care-of agent                             | 78 TRINITY ROAD LIMITED
+  no care-of agent                             | 786 DIMENSION LIMITED
+  no care-of agent                             | 79 BARTHOLOMEW ROAD LIMITED
+  no care-of agent                             | 79 HUDDLESTON ROAD LIMITED
+  no care-of agent                             | 8 AVENUE ROAD HIGHGATE LIMITED
+  no care-of agent                             | 8 BELSIZE PARK GARDENS LIMITED
+  no care-of agent                             | 8 DALYELL ROAD FREEHOLD LIMITED
+  no care-of agent                             | 8 MORGAN STREET MANAGEMENT LTD
+  no care-of agent                             | 8 SHIRLEY GARDENS FREEHOLD LIMITED
+  no care-of agent                             | 8 WEST GROVE RESIDENTS CO. LIMITED
+  no care-of agent                             | 8/8A BARNARD GARDENS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 80 COLNEY HATCH LANE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 80 FINSBURY PARK ROAD LIMITED
+  no care-of agent                             | 81 HIGHBURY NEW PARK LIMITED
+  no care-of agent                             | 82 HENDON LANE MANAGEMENT LIMITED
+  no care-of agent                             | 82 MALDEN ROAD MANAGEMENT LTD
+  no care-of agent                             | 83 FITZJOHNS RTM COMPANY LIMITED
+  no care-of agent                             | 84 PARKHILL ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 85 ADELA AVENUE LTD
+  no care-of agent                             | 85 CALEDONIAN ROAD MANAGEMENT LTD
+  no care-of agent                             | 85 LANSDOWNE LANE LIMITED
+  no care-of agent                             | 86 CLARENCE AVENUE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 86 ELMS ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 86-88 BANNER STREET FREEHOLD CO. LTD
+  no care-of agent                             | 87 BALFOUR STREET LIMITED
+  no care-of agent                             | 87 HOLMDENE AVENUE COMPANY LIMITED
+  no care-of agent                             | 88 NORTHCHURCH ROAD LIMITED
+  no care-of agent                             | 89 HARCOURT TERRACE LIMITED
+  no care-of agent                             | 9 ALMA SQUARE LIMITED
+  no care-of agent                             | 9 BRAMHAM GARDENS LIMITED
+  no care-of agent                             | 9 CHESSON ROAD LIMITED
+  no care-of agent                             | 9 GRESSENHALL ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 9 PELHAM ROAD LIMITED
+  no care-of agent                             | 9/10 BATHWICK STREET (BATH) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 90 KENSINGTON PARK ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 91 TO 105 COLLEGE GARDENS FREEHOLD LIMITED
+  no care-of agent                             | 91-100 PRINCE OF WALES MANSIONS LIMITED
+  no care-of agent                             | 92 PHILBEACH GARDENS FREEHOLD LIMITED
+  no care-of agent                             | 93 BELGRAVE ROAD FREEHOLD LIMITED
+  no care-of agent                             | 93 BRONDESBURY ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 93 DOWNTON AVENUE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 94 MELROSE AVENUE LIMITED
+  no care-of agent                             | 95 DEVONPORT ROAD LIMITED
+  no care-of agent                             | 95 ECCLES ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | 95 FINBOROUGH ROAD FREEHOLD LIMITED
+  no care-of agent                             | 95 JERNINGHAM ROAD LTD
+  no care-of agent                             | 95 LEWIN ROAD LIMITED
+  no care-of agent                             | 96/98 MAYES ROAD FREEHOLD LIMITED
+  no care-of agent                             | 97 ADDISON ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 97 CENTRAL HILL LIMITED
+  no care-of agent                             | 97/99 HARRINGTON ROAD MANAGEMENT LIMITED
+  no care-of agent                             | 98 HOLLAND ROAD (W14) COMPANY LIMITED
+  no care-of agent                             | A BOOTH PLUMBING LTD
+  no care-of agent                             | ABNEY PLACE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | ACACIA APARTMENTS LTD
+  no care-of agent                             | ACOL 9 LIMITED
+  no care-of agent                             | ADESTE PROPERTIES LIMITED
+  no care-of agent                             | ADMIRAL COURT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | AL HAMRA PALACES PROPERTIES LTD
+  no care-of agent                             | AL WAFFA PROPERTY SERVICES LTD
+  no care-of agent                             | ALBERT RESIDENCE LTD
+  no care-of agent                             | ALBION HOUSE (ST PETER'S SQUARE) MANAGEMENT LIMITED
+  no care-of agent                             | ALEXANDRA MANAGEMENT LIMITED
+  no care-of agent                             | ALGERNON PROPERTIES LIMITED
+  no care-of agent                             | ALPHA & OMEGA PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | ALVERSTONE ROAD MANAGEMENT LIMITED
+  no care-of agent                             | AMBERLEY HALL MANAGEMENT COMPANY (N13) LIMITED
+  no care-of agent                             | ANLEY ROAD LIMITED
+  no care-of agent                             | APEX YARD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | APL PROPERTIES UK LTD
+  no care-of agent                             | ARCADIAN PLACE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | ARCHER COURT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | ARISTOTLE ROAD LIMITED
+  no care-of agent                             | ARLINGTON HOUSE RESIDENTS MANAGEMENT LIMITED
+  no care-of agent                             | ARUN PLACE RESIDENTS MANAGEMENT LIMITED
+  no care-of agent                             | ASCLEPIEION MANAGEMENT LIMITED
+  no care-of agent                             | ASHBURTON PLACE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | ASHCOURT (WIMBLEDON) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | ASHDALE SERVICES LIMITED
+  no care-of agent                             | ASHFIELD HOUSE MANAGEMENT LIMITED
+  no care-of agent                             | ASHFORD HILL PROPERTY MANAGEMENT LTD
+  no care-of agent                             | ASPREY MEWS MANAGEMENT CO. LTD.
+  no care-of agent                             | ASTENMOOR LIMITED
+  no care-of agent                             | ASTON SQUARE BLOCK MANAGEMENT LTD
+  no care-of agent                             | ASTOR MANAGEMENT LIMITED
+  no care-of agent                             | ATM PROPERTY MANAGEMENT LTD
+  no care-of agent                             | AUBI PROPERTIES LTD
+  no care-of agent                             | AURAGRAND PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | AVANTE MANAGEMENT COMPANY (KINGSTON) LIMITED
+  no care-of agent                             | AVEBURY HOUSE RESIDENTS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | AVECOMBE LIMITED
+  no care-of agent                             | BAKERY CLOSE FREEHOLD LIMITED
+  no care-of agent                             | BAKERY PLACE MANAGEMENT LIMITED
+  no care-of agent                             | BALVERNIE GROVE RESIDENTS LIMITED
+  no care-of agent                             | BAMBU FREEHOLD LIMITED
+  no care-of agent                             | BARC HOMES LIMITED
+  no care-of agent                             | BARNES AMENITY AREA NO 2 MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | BASEDRIVE RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | BATTLEHOME LIMITED
+  no care-of agent                             | BEAUFORT HOUSE RTM COMPANY LIMITED
+  no care-of agent                             | BEAULIEU CLOSE RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | BEECHDALE MANAGEMENT LIMITED
+  no care-of agent                             | BELGRAVIA COURT 2017 LIMITED
+  no care-of agent                             | BELMONT RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | BEMA HOUSE MANAGEMENT LIMITED
+  no care-of agent                             | BENHURST (RESIDENTS) LIMITED
+  no care-of agent                             | BENTLEY HOANG HOMES LIMITED
+  no care-of agent                             | BERESFORD COURT (NEW MALDEN) RTM COMPANY LIMITED
+  no care-of agent                             | BEZH MANAGEMENT LTD
+  no care-of agent                             | BIRNAM64 LIMITED
+  no care-of agent                             | BISHOPS PARK (NUMBER 1) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | BISHOPS PARK (NUMBER 2) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | BISHOPS PARK (NUMBER 4) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | BK CONSTRUCTION & PLUMBING LTD
+  no care-of agent                             | BLACKHEATH72 LTD
+  no care-of agent                             | BLENHEIM WAY MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | BLOCK E GILBERT HOUSE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | BLUE POINT (HARROW) RESIDENTS ASSOCIATION LTD
+  no care-of agent                             | BLUEBIRD RESIDENTIAL LIMITED
+  no care-of agent                             | BMH INVESTMENT LONDON LTD
+  no care-of agent                             | BOHD MANAGEMENT LTD
+  no care-of agent                             | BRABHAM COURT WORCESTER PARK LIMITED
+  no care-of agent                             | BRAUNWALD FREEHOLD COMPANY LIMITED
+  no care-of agent                             | BRENT REMAX LIMITED
+  no care-of agent                             | BREW HOUSE YARD INVESTMENT LIMITED
+  no care-of agent                             | BRIDGE LANE (BATTERSEA) MANAGEMENT LIMITED
+  no care-of agent                             | BRIGHTWOOD HOUSE LIMITED
+  no care-of agent                             | BRINDWOOD MANAGEMENT LIMITED
+  no care-of agent                             | BROADCENTER LIMITED
+  no care-of agent                             | BROADWATER FARMHOUSE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | BROCKHAM PARK HOUSE MANAGEMENT LIMITED
+  no care-of agent                             | BROMOLIN LIMITED
+  no care-of agent                             | BROOMFIELD COURT (STRATFORD) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | BUCKBY MEADOWS MANAGEMENT LIMITED
+  no care-of agent                             | BUCKFAST STREET RESIDENTS LIMITED
+  no care-of agent                             | BUCKINGHAM COURT (SUFFOLK CLOSE) RESIDENTS COMPANY LIMITED
+  no care-of agent                             | BURLINGTON COURT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | BURNHAM COURT LIMITED
+  no care-of agent                             | BURTON LODGE (FREEHOLD) LIMITED
+  no care-of agent                             | BUTTERFIELD HOUSE FREEHOLD LIMITED
+  no care-of agent                             | C.L.R.A. LIMITED
+  no care-of agent                             | CAENSHILL HOUSE LIMITED
+  no care-of agent                             | CAENSHILL MANAGEMENT LIMITED
+  no care-of agent                             | CAMELOT MEWS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | CANADIAN AVENUE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | CANAL WHARF MANAGEMENT CO LIMITED
+  no care-of agent                             | CAPEHURST LIMITED
+  no care-of agent                             | CAREDEAL HOLDINGS LIMITED
+  no care-of agent                             | CAREYS 1 HAND AXE YARD LTD
+  no care-of agent                             | CARLTON HILL (ELMFIELD HOUSE) RESIDENTS LIMITED
+  no care-of agent                             | CARLTON HILL (GARLANDS HOUSE) RESIDENTS LIMITED
+  no care-of agent                             | CARLTONS (PUTNEY) TENANTS ASSOCIATION LIMITED(THE)
+  no care-of agent                             | CARROMINSTER LIMITED
+  no care-of agent                             | CASCADES COURT LIMITED
+  no care-of agent                             | CASTELLAIN MANSIONS (EAST) LIMITED
+  no care-of agent                             | CASTLE & PAVILLION COURT (DAGENHAM) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | CASTLE MEWS (SHREWSBURY) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | CATHERINE COURT LIMITED
+  no care-of agent                             | CATRAN FLAT MANAGEMENT LIMITED
+  no care-of agent                             | CAVENDISH PLACE RESIDENTS' COMPANY LIMITED
+  no care-of agent                             | CECIL MANSIONS (MANAGEMENT) LIMITED
+  no care-of agent                             | CEDAR PARK MANAGEMENT COMPANY (WIMBLEDON) LIMITED
+  no care-of agent                             | CENTENARY PLACE RTM COMPANY LIMITED
+  no care-of agent                             | CHALFORD COURT (PUTNEY HILL) RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | CHAMBERS WALK RESIDENTS COMPANY LIMITED
+  no care-of agent                             | CHANDOS COURT RTM COMPANY LTD
+  no care-of agent                             | CHARTWELL POINT DEVELOPMENT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | CHCHCHCHALSEY LTD
+  no care-of agent                             | CHERTSEY ROAD (CHOBHAM) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | CHERYL COURT MAINTENANCE COMPANY LIMITED
+  no care-of agent                             | CHESILTON PROPERTIES LIMITED
+  no care-of agent                             | CHEVAL COURT MANAGEMENT LIMITED
+  no care-of agent                             | CHEVENING PROPERTY MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | CHEVENING PROPERTY MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | CHICHCHESTER HOUSE MANAGEMENT LIMITED
+  no care-of agent                             | CHICHESTER HOUSE (KINGSTON) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | CHIPPING LODGE (ROMFORD) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | CHURCH MEWS (EASTNEY) MANAGEMENT LIMITED
+  no care-of agent                             | CHURCH ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | CITY LIGHTS COURT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | CITYHOLD LTD
+  no care-of agent                             | CLADD LIMITED
+  no care-of agent                             | CLAREMONT LODGE (WIMBLEDON) LIMITED
+  no care-of agent                             | CLARENS 17 LIMITED
+  no care-of agent                             | CLAYWOODS PROPERTY LTD
+  no care-of agent                             | CLEARVIEW COURT MANAGEMENT SERVICES LTD
+  no care-of agent                             | CLIVEDON COURT RESIDENTS COMPANY LIMITED
+  no care-of agent                             | CLOCKHOUSE MANAGEMENT GROUP LIMITED
+  no care-of agent                             | COLLEGE GATE MANAGEMENT LIMITED
+  no care-of agent                             | COLORADA FREEHOLD LIMITED
+  no care-of agent                             | COMPTON HOUSE MANAGEMENT (BECKENHAM) LIMITED
+  no care-of agent                             | CONIFERS (TEDDINGTON) RESIDENTS ASSOCIATION LIMITED(THE)
+  no care-of agent                             | CONVENT MEWS RESIDENTS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | COOLGREEN PROPERTY MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | COOLHURST LIMITED
+  no care-of agent                             | COOMBE HOUSE GARDENS LIMITED
+  no care-of agent                             | COOMBE PARK LIMITED
+  no care-of agent                             | COOMBE RIDINGS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | COOMBE ROAD (KINGSTON) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | COOMBE ROADS ASSOCIATION LIMITED
+  no care-of agent                             | COOPERS LODGE MANAGEMENT LIMITED
+  no care-of agent                             | COPSE HILL ESTATE LIMITED
+  no care-of agent                             | CORDANT CONSULTING LTD
+  no care-of agent                             | COTMAN CLOSE FREEHOLD LIMITED
+  no care-of agent                             | COURTNEY TOWERS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | COURTWISE LIMITED
+  no care-of agent                             | CRAIGSIDE GALSWORTHY ROAD (KINGSTON) LIMITED
+  no care-of agent                             | CRANBROOK HOUSE RESIDENTS LIMITED
+  no care-of agent                             | CRANE HOUSE LIMITED
+  no care-of agent                             | CRANLEIGH HOUSE SW20 LIMITED
+  no care-of agent                             | CRANMER FREEHOLDERS ASSOCIATION LIMITED
+  no care-of agent                             | CROFTON COURT LIMITED
+  no care-of agent                             | CROSBY COURT CARLISLE PLACE LIMITED
+  no care-of agent                             | CRUIKSHANK RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | DACRES ROAD GARAGES LIMITED
+  no care-of agent                             | DALEHAM GARDENS MANAGEMENT LIMITED
+  no care-of agent                             | DEAN K INVESTMENTS LTD
+  no care-of agent                             | DEAN WACE LTD
+  no care-of agent                             | DEER PARK FREEHOLD LIMITED
+  no care-of agent                             | DEKADLE LIMITED
+  no care-of agent                             | DELAHAY HOUSE FREEHOLD LIMITED
+  no care-of agent                             | DENMAN MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | DENMARK AVENUE RTM COMPANY LIMITED
+  no care-of agent                             | DEP ACT 2 LIMITED
+  no care-of agent                             | DIGBYELEVEN LIMITED
+  no care-of agent                             | DOVER AND CHATHAM HOUSE SYDENHAM LIMITED
+  no care-of agent                             | DOVES PROPERTY LIMITED
+  no care-of agent                             | DUNTSHILL MILL MANAGEMENT LIMITED
+  no care-of agent                             | EALING COURT MANSIONS LTD
+  no care-of agent                             | EARLSFIELD HOUSE FREEHOLD LTD
+  no care-of agent                             | EASTERN QUAY MANAGEMENT LIMITED
+  no care-of agent                             | EBURY BRIDGE MANAGEMENT LIMITED
+  no care-of agent                             | EDGE HILL COURT LIMITED
+  no care-of agent                             | EDITH GROVE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | EIGHT SHIPKA ROAD LIMITED
+  no care-of agent                             | EIGHTY FIVE ENGLEFIELD ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | ELDERING LIMITED
+  no care-of agent                             | ELDON COURT (HAMPSTEAD) LIMITED
+  no care-of agent                             | ELGAR HOUSE RESIDENTS LIMITED
+  no care-of agent                             | ELLUM HOUSE FREEHOLD LTD
+  no care-of agent                             | ELMLEY HOUSE RTM COMPANY LIMITED
+  no care-of agent                             | ELTON CLOSE (HAMPTON WICK) RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | EMERSON COURT LIMITED
+  no care-of agent                             | ENGLISHCOMBE COURT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | EPC ESTATES LTD
+  no care-of agent                             | ESTMANCO (DEAN COURT) LIMITED
+  no care-of agent                             | F&F HOMES LONDON LTD
+  no care-of agent                             | FABULOUS PROPERTY MANAGEMENT LTD
+  no care-of agent                             | FAIRACRE MANAGEMENT LIMITED
+  no care-of agent                             | FAIRHOLME ROAD LIMITED
+  no care-of agent                             | FAIRHOME PROPERTIES LIMITED
+  no care-of agent                             | FAIRLOP COURT RTM CO LTD
+  no care-of agent                             | FALCON BROMPTON MANAGEMENT LIMITED
+  no care-of agent                             | FALLFLAT LIMITED
+  no care-of agent                             | FALMOUTH HOUSE FREEHOLD COMPANY LIMITED
+  no care-of agent                             | FARTHING COURT (GREENFORD) MIDDLESEX LIMITED
+  no care-of agent                             | FERABORO LIMITED
+  no care-of agent                             | FERNLOCAL PROPERTY MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | FERRY QUAYS BLOCK 2 FLAT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | FIELD MAPLE HOLDINGS LTD
+  no care-of agent                             | FIFTEEN CREALOCK STREET MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | FIROOZEH PROPERTIES LTD
+  no care-of agent                             | FIRST ANCHOR MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | FIRST HARROW MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | FIRST PALADIN MANAGEMENT COMPANY (SOUTHFIELDS) LIMITED
+  no care-of agent                             | FIRST WYCHERLEY MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | FISH STREET MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | FLATS COPENHAGEN GARDENS BLOCK A (NO. 1) LIMITED
+  no care-of agent                             | FLY - BAR LIMITED
+  no care-of agent                             | FONTAINE COURT MANAGEMENT SERVICES LIMITED
+  no care-of agent                             | FOREST HOUSE RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | FORTY THETFORD ROAD RESIDENTS ASSOCIATION LIMITED(THE)
+  no care-of agent                             | FORTY W93HR LIMITED
+  no care-of agent                             | FORWARDSLOT PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | FOUNTAIN COURT PROPERTY MANAGEMENT LTD
+  no care-of agent                             | FOUR SOUTHSIDE MANAGEMENT LTD
+  no care-of agent                             | FREEHOLD 9 BUXTON ROAD LIMITED
+  no care-of agent                             | G.R.D. MANAGEMENT LIMITED
+  no care-of agent                             | GALLIONS POINT (LOW RISE) FLAT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | GARMAN MACRAE LIMITED
+  no care-of agent                             | GEMLORD PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | GLENDENE PROPERTY MAINTENANCE LIMITED
+  no care-of agent                             | GLENTAMER RESIDENTS (NEW MALDEN) LIMITED
+  no care-of agent                             | GLITZ PROPERTY MANAGEMENT LTD
+  no care-of agent                             | GLOWLIFE LIMITED
+  no care-of agent                             | GOLDEN ASH GARDENS MANAGEMENT LIMITED
+  no care-of agent                             | GOLDSITE FLAT MANAGEMENT LIMITED
+  no care-of agent                             | GORDON COURT (REDHILL) MANAGEMENT LIMITED
+  no care-of agent                             | GORDON HOUSE MANAGEMENT (BECKENHAM) LIMITED
+  no care-of agent                             | GRAFTON ROAD RESIDENTS COMPANY LIMITED
+  no care-of agent                             | GREENCROFT GARDENS MANAGEMENT LIMITED
+  no care-of agent                             | GRESTED COURT MANAGEMENT LIMITED
+  no care-of agent                             | GREYHOUND COURT WINSLOW MANAGEMENT LIMITED
+  no care-of agent                             | GUILDCLASS LIMITED
+  no care-of agent                             | GYNOUR LTD
+  no care-of agent                             | H D PROPERTY ASSOCIATES LTD
+  no care-of agent                             | HADLEIGH HEIGHTS RESIDENTS COMPANY LIMITED
+  no care-of agent                             | HAMILTON GRANGE (WESTCLIFF) MANAGEMENT LIMITED
+  no care-of agent                             | HAMPTON HOUSE LIMITED
+  no care-of agent                             | HANSOM HOME IMPROVEMENTS LTD
+  no care-of agent                             | HARLEY HOUSE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | HARROWBY STREET MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | HARWOOD CORNWALL MANAGEMENT LIMITED
+  no care-of agent                             | HAYS COURT RESIDENTS LIMITED
+  no care-of agent                             | HEATH DRIVE RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | HEATHFIELD HOUSE LIMITED
+  no care-of agent                             | HEATHLEE (SECTION 2) MANAGEMENT COMPANY LIMITED(THE)
+  no care-of agent                             | HEBER ROAD FREEHOLD COMPANY LIMITED
+  no care-of agent                             | HEDLEY COURT RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | HELMBOUND II LIMITED
+  no care-of agent                             | HEMBERTON ROAD, 32 LIMITED
+  no care-of agent                             | HEMINGWAY PROPERTY MANAGEMENT CO LTD
+  no care-of agent                             | HENLEY PARK MANAGEMENT LIMITED
+  no care-of agent                             | HENRY MEWS RESIDENTS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | HERIOT COURT (CAMBERLEY) M. C. LIMITED
+  no care-of agent                             | HERTFORD LODGE LIMITED
+  no care-of agent                             | HHLA LIMITED
+  no care-of agent                             | HILLBASE HOMES LIMITED
+  no care-of agent                             | HILLINGDRIVE LIMITED
+  no care-of agent                             | HILLSIDE COURT MANAGEMENT (HENDON) LIMITED
+  no care-of agent                             | HILLYMEAD LIMITED
+  no care-of agent                             | HIND HOUSE MANAGEMENT LIMITED
+  no care-of agent                             | HITCHIN ROAD, BOVIS (SHEFFORD) MANAGEMENT COMPANY LTD
+  no care-of agent                             | HOLLAND ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | HOLLYTAILOR PROPERTY MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | HOLMBURY MANOR MANAGEMENT LIMITED
+  no care-of agent                             | HOME FRIENDLY MAINTENANCE LTD
+  no care-of agent                             | HOMEFIELD MANAGEMENT LIMITED
+  no care-of agent                             | HOMELAND PROPERTY GROUP LTD
+  no care-of agent                             | HOPE HOUSE (BATH) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | HRULF LTD
+  no care-of agent                             | HURLEY LODGE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | I-VIII CARLTON MANSIONS LIMITED
+  no care-of agent                             | IDYLLCHARM PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | IMPERIAL TOWERS (FREEHOLDERS) LIMITED
+  no care-of agent                             | INDIGO RENOVATIONS LIMITED
+  no care-of agent                             | INGLEWOOD PROPERTY MANAGEMENT (DIDSBURY) LIMITED
+  no care-of agent                             | IRETON CLOSE MANAGEMENT COMPANY LTD
+  no care-of agent                             | ISIS HOUSE MANAGEMENT LIMITED
+  no care-of agent                             | IVY PROJECT MANAGEMENT LTD
+  no care-of agent                             | JAMES CLOSE (RESIDENTS) LIMITED
+  no care-of agent                             | JAMES CLOSE MANAGEMENT LIMITED
+  no care-of agent                             | JOSEPH HOUSE RTM COMPANY LIMITED
+  no care-of agent                             | JOYDAWN PROPERTY MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | JP LOTUS LTD
+  no care-of agent                             | JUBILEE COURT (GOLBORNE) LIMITED
+  no care-of agent                             | JUBILEE COURT (LOUGHBOROUGH) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | JWW PROPERTY LIMITED
+  no care-of agent                             | K & T MEDICAL LTD
+  no care-of agent                             | K&B PROPERTY MANAGEMENT LTD
+  no care-of agent                             | KARAMO UK LTD
+  no care-of agent                             | KEELING HOUSE RTM COMPANY LIMITED
+  no care-of agent                             | KENSINGTON RESIDENTIAL LTD
+  no care-of agent                             | KINGS COURT (HUDDERSFIELD) PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | KINGS GARDENS FREEHOLD LIMITED
+  no care-of agent                             | KINGSLEY HOUSE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | KINGSTON CENTRAL ONE (KINGSTON) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | KINGSTON CENTRAL TWO (KINGSTON) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | KINGSWAY MANSIONS LIMITED
+  no care-of agent                             | KNIGHTON COURT MANAGEMENT CO. LTD.
+  no care-of agent                             | KNIGHTSBRIDGE COURT RESIDENTS LIMITED
+  no care-of agent                             | LANCASTER CLOSE RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | LANGBOURNE PLACE BLOCK IV FREEHOLD LIMITED
+  no care-of agent                             | LANGBOURNE PLACE BLOCK VII FREEHOLD LIMITED
+  no care-of agent                             | LANGHAM GARDENS (EAST) RESIDENTS COMPANY LIMITED
+  no care-of agent                             | LANTERN COURT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | LATYMER HOUSE LIMITED
+  no care-of agent                             | LAUNDRY MEWS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | LAUNDRY MEWS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | LAVINGTON COURT LIMITED
+  no care-of agent                             | LEFTBANK MANAGEMENT LIMITED
+  no care-of agent                             | LEYLANDS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | LIME COURT (CAMBRIDGE ROAD) FREEHOLDERS LIMITED
+  no care-of agent                             | LIME COURT (CAMBRIDGE ROAD) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | LIMEGLADE DEVELOPMENTS LTD
+  no care-of agent                             | LINEPARK LIMITED
+  no care-of agent                             | LIQUID MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | LITTLEMERE COURT RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | LND PROPERTIES LIMITED
+  no care-of agent                             | LODORE LODGE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | LONDON BUSINESS CORPORATION LTD
+  no care-of agent                             | LONGSTONE FREEHOLD LIMITED
+  no care-of agent                             | LONSDALE SQUARE RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | LOUGHFIELD LIMITED
+  no care-of agent                             | LUMIERE RTM COMPANY LIMITED
+  no care-of agent                             | MA & SONS LTD
+  no care-of agent                             | MAINTENANCE 1ST LIMITED
+  no care-of agent                             | MALDEN COURT LIMITED
+  no care-of agent                             | MALLOW COURT (BURPHAM) LIMITED
+  no care-of agent                             | MALTHALL PROPERTY MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | MANAGEMENT COMPANY 146 SINCLAIR ROAD LIMITED
+  no care-of agent                             | MANOR HOUSE GARDEN RESIDENTS (2002) COMPANY LIMITED
+  no care-of agent                             | MANSFIELD MEWS (FLATS) MANAGEMENT LIMITED
+  no care-of agent                             | MAPESHILL PLACE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | MAPLE (182) LIMITED
+  no care-of agent                             | MAPLE GARDENS (MILTON) LIMITED
+  no care-of agent                             | MARCHIEMANAGEMENT LTD
+  no care-of agent                             | MARIAN LODGE FREEHOLD COMPANY LIMITED
+  no care-of agent                             | MARIAN LODGE MANAGEMENT COMPANY (WIMBLEDON) LIMITED
+  no care-of agent                             | MARIGOLD AVENUE (GATESHEAD) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | MARINA FREEHOLD LIMITED
+  no care-of agent                             | MARINE COURT (SHOREHAM BEACH) LIMITED
+  no care-of agent                             | MARLBOROUGH CT CHISWICK MANAGEMENT COMPANY LTD
+  no care-of agent                             | MARLBOROUGH ESTATES (LONDON) LIMITED
+  no care-of agent                             | MARLBOROUGH HOUSE (317  KENNINGTON ROAD) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | MATRIX RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | MAYFIELD COURT (BROMLEY) LIMITED
+  no care-of agent                             | MEADOW LODGE RESIDENTS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | MELBURN LTD.
+  no care-of agent                             | MELROSE ROAD RESIDENTS LIMITED
+  no care-of agent                             | MELTON HOUSE AND WOODBURY HOUSE (WIMBLEDON) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | MERGEHOLD PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | MGM RESIDENTIALS LIMITED
+  no care-of agent                             | MIDDLE MANAGEMENT & MAINTENANCE LTD
+  no care-of agent                             | MILL PARC (NO.1) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | MILLHARBOUR MANAGEMENT LIMITED
+  no care-of agent                             | MILLPOND (CARSHALTON) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | MILOCCA LIMITED
+  no care-of agent                             | MILTON LODGE FREEHOLD LIMITED
+  no care-of agent                             | MIRIAM LODGE (MANAGEMENT) LIMITED
+  no care-of agent                             | MONKTON FLATS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | MONTAGUE ROAD (WIMBLEDON) MANAGEMENTS LIMITED
+  no care-of agent                             | MONTEM PROPERTY MANAGEMENT LTD
+  no care-of agent                             | MOORE PARK INVESTMENT CO LIMITED
+  no care-of agent                             | MOORLAND COURT MANAGEMENT LIMITED
+  no care-of agent                             | MORAVIAN POINT (BRISTOL) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | MOTCOMBE (EAST MOLESEY) RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | MOUNTSFIELD COURT LIMITED
+  no care-of agent                             | MYATTS FIELD COURT MANAGEMENT LIMITED
+  no care-of agent                             | MYN PROPERTY CONSTRUCTION LTD
+  no care-of agent                             | N A M PROPERTIES LIMITED
+  no care-of agent                             | NAPIER COURT RESIDENTS LIMITED
+  no care-of agent                             | NB COOPERATION LTD
+  no care-of agent                             | NCE CORPORATION LTD
+  no care-of agent                             | NDB MANAGEMENT LIMITED
+  no care-of agent                             | NEDAHALL COURT (MANAGEMENT) LIMITED
+  no care-of agent                             | NEO FREEHOLD LIMITED
+  no care-of agent                             | NEW OSCOTT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | NEW TOP BOND LIMITED
+  no care-of agent                             | NEWBOROUGH GREEN RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | NEWMAN PROPERTY MANAGEMENT LTD
+  no care-of agent                             | NICHOLAS COURT (LEE-ON-SOLENT) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | NINETY CAMBRIDGE STREET COMPANY LIMITED
+  no care-of agent                             | NO. 7 CORNWALL GARDENS LIMITED
+  no care-of agent                             | NOBLE UPKEEP LIMITED
+  no care-of agent                             | NORMANHURST LIMITED
+  no care-of agent                             | NORTH END AVENUE COMPANY LIMITED
+  no care-of agent                             | NORTHCROFT RESIDENTS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | O AND M MAINTENANCE LTD
+  no care-of agent                             | OAK PLACE MANAGEMENT LIMITED
+  no care-of agent                             | OAKLEY FREEHOLD LIMITED
+  no care-of agent                             | OLD BELMONT LIMITED
+  no care-of agent                             | OLD PATCHAM MEWS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | ONYX PROJECTS LIMITED
+  no care-of agent                             | OPUS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | ORMONDE COURT (HAMPSTEAD) LIMITED
+  no care-of agent                             | PADDOCK WAY RESIDENTS LIMITED
+  no care-of agent                             | PALACE SQUARE LIMITED
+  no care-of agent                             | PALATINE ROAD MANAGEMENT LIMITED
+  no care-of agent                             | PARK EARLS MANAGEMENT LIMITED
+  no care-of agent                             | PARK LODGE WANDSWORTH (MANAGEMENTS) LIMITED
+  no care-of agent                             | PARKDALE FREEHOLD LIMITED
+  no care-of agent                             | PARKSPRING LTD
+  no care-of agent                             | PARKWOOD (EALING) RESIDENTS MANAGEMENT LIMITED
+  no care-of agent                             | PASTOR COURT MANAGEMENT LIMITED
+  no care-of agent                             | PEACEHAVEN MANAGEMENT LIMITED
+  no care-of agent                             | PEKER DOLLIS LIMITED
+  no care-of agent                             | PENCHRISE ESTATE LTD
+  no care-of agent                             | PETERS COURT RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | PINFOLD ROAD MANAGEMENT LIMITED
+  no care-of agent                             | PINK PIGEON CONSULTANCY LIMITED
+  no care-of agent                             | POETS ROAD LIMITED
+  no care-of agent                             | POLTAVA YARD CONDOMINIUM LIMITED
+  no care-of agent                             | PORZIUNCOLA LTD
+  no care-of agent                             | POVEY CROSS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | PRAEVALIDUSJ LTD
+  no care-of agent                             | PRIME MANAGEMENT (SW) LTD
+  no care-of agent                             | PRIMELAND AR LIMITED
+  no care-of agent                             | PRINCE OF WALES ROAD PROPERTY MANAGEMENT CO. LIMITED
+  no care-of agent                             | PRINCESS ALICE WAY MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | PRINCESS COURT (WIMBLEDON) LIMITED
+  no care-of agent                             | PRIORY GATES MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | PROPERTY EXCHANGE HUB LTD
+  no care-of agent                             | PROPORT LTD
+  no care-of agent                             | PURVES ROAD FREEHOLD LIMITED
+  no care-of agent                             | QUADRANGLE RESIDENTS LIMITED
+  no care-of agent                             | QUALITY STREETS LONDON LTD
+  no care-of agent                             | QUANT HOUSE LIMITED
+  no care-of agent                             | QUEENSBOROUGH HOUSE (WEYBRIDGE) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | RANDOLPH AVENUE ESTATE MANAGEMENT LIMITED
+  no care-of agent                             | RECTORY GROVE (CLAPHAM) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | RED SQUARE FREEHOLDERS LIMITED
+  no care-of agent                             | REDMAYES HOLDINGS LTD
+  no care-of agent                             | REGATTA POINT (FREEHOLD) LIMITED
+  no care-of agent                             | REGENCY COURT (BEDFORD) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | REGENCY MEWS MANAGEMENT LIMITED
+  no care-of agent                             | RIGHT HAND PROPERTY LIMITED
+  no care-of agent                             | RINGLEY SHADOW DIRECTORS LIMITED
+  no care-of agent                             | RIVER GARDENS RTM COMPANY LIMITED
+  no care-of agent                             | RIVERSIDE MILL ESTATE MANAGEMENT LIMITED
+  no care-of agent                             | RIVERSLEA COURT FREEHOLD LIMITED
+  no care-of agent                             | RKB & CO LONDON LTD
+  no care-of agent                             | ROBINBRIDGE PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | RODNEY RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | RODWAY ROAD FREEHOLD LIMITED
+  no care-of agent                             | ROOKWOOD AVENUE MANAGEMENT LIMITED
+  no care-of agent                             | ROSEMONT COURT (MANAGEMENT) LIMITED
+  no care-of agent                             | RUIZ ASSET MANAGEMENT LTD
+  no care-of agent                             | RYDON MEWS RESIDENTS LIMITED
+  no care-of agent                             | S2I MANAGEMENT LTD
+  no care-of agent                             | SABLE COURT RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | SALHINE PROPERTY SERVICES LTD
+  no care-of agent                             | SALTER COURT MANAGEMENT LIMITED
+  no care-of agent                             | SALWAY LODGE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | SANDAL COURT RESIDENT'S ASSOCIATION LIMITED(THE)
+  no care-of agent                             | SANDPITTS RESIDENTS LIMITED
+  no care-of agent                             | SAVE STAY MANAGEMENT LTD
+  no care-of agent                             | SCARLET MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | SEBASTIAN HOUSE LIMITED
+  no care-of agent                             | SECUREBLOCK RESIDENTS MANAGEMENT LIMITED
+  no care-of agent                             | SEI PROPERTIES LIMITED
+  no care-of agent                             | SEVENOAKS HOUSE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | SEVERUS ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | SHARP LAND LIMITED
+  no care-of agent                             | SHERIDAN COURT RESIDENTS (NEWBURY) LIMITED
+  no care-of agent                             | SHUZAN ASSOCIATES LIMITED
+  no care-of agent                             | SILVERSTONE LEYS MANAGEMENT LIMITED
+  no care-of agent                             | SIXTY NINE THRALE ROAD LIMITED
+  no care-of agent                             | SMITHFIELD RESIDENTS PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | SMYLE MANAGEMENT LIMITED
+  no care-of agent                             | SO SOON HOLDINGS LIMITED
+  no care-of agent                             | SOFIA HOUSE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | SOUTH COURT RESIDENTS LIMITED
+  no care-of agent                             | SOUTHBOURNE 43 MANAGEMENT LIMITED
+  no care-of agent                             | SOUTHLODGE KNIGHTSBRIDGE MANAGEMENT LIMITED
+  no care-of agent                             | SOUTHMERE VILLAGE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | SOVEREIGN HOUSE (CHISLEHURST) MANAGEMENT LIMITED
+  no care-of agent                             | SPRING GREEN ESTATE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | SPRINGFIELD SQUARE (ACTON) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | SQ DEVELOPMENT LIMITED
+  no care-of agent                             | ST GEORGE'S LODGE LIMITED
+  no care-of agent                             | ST GEORGES COTTAGES MANAGEMENT COMPANY LTD
+  no care-of agent                             | ST THOMAS COURT (PAGHAM) M.C. LIMITED
+  no care-of agent                             | ST. ANDREWS ROAD (WEST KENSINGTON) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | ST. JOHN'S RISE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | ST. MARK'S ROAD PROPERTY MANAGEMENT COMPANY LTD
+  no care-of agent                             | STANLEY MANSIONS MANAGEMENT CO. LIMITED
+  no care-of agent                             | STANMORE PARK MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | STARLINK INVESTMENTS LIMITED
+  no care-of agent                             | STATION APPROACH LIMITED
+  no care-of agent                             | STEEPLE COURT (WIMBLEDON) RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | STEVLIN PROPERTY LIMITED
+  no care-of agent                             | STONEHILLS COURT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | STREAMSOON PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | SUNBRIGHT FLATS LTD.
+  no care-of agent                             | SUNSET HEIGHTS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | SUSSEX CLOSE RESIDENTS MANAGEMENT LIMITED
+  no care-of agent                             | SUSSEX LODGE (FREEHOLD) LIMITED
+  no care-of agent                             | SWALE HOUSE LIMITED
+  no care-of agent                             | SWAN HOUSE (BUXTON) LIMITED
+  no care-of agent                             | SWANFIELD COURT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | SYON MANAGEMENT LIMITED
+  no care-of agent                             | SYSTEMPLACE LIMITED
+  no care-of agent                             | T36 MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | TAGMORE PARK MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | TARRANBRAE FREEHOLD LIMITED
+  no care-of agent                             | TEDDINGTON GRANGE MANAGEMENT LIMITED
+  no care-of agent                             | TENUREOPEN PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | TERMHOUSE (2/24 WETHERBY MANSIONS) MANAGEMENT LIMITED
+  no care-of agent                             | TERMHOUSE (NOTTINGHAM MANSIONS) MANAGEMENT LIMITED
+  no care-of agent                             | THE 49 RUSSELL STREET MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE 68 COMPAYNE GARDENS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE CASCADES (HARTFIELD CRESCENT) MANAGEMENT LIMITED
+  no care-of agent                             | THE CHESTERS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE COURTYARD (MEANWOOD) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE DENES (HAM) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE GALLERY MANAGEMENT LIMITED
+  no care-of agent                             | THE GROVE TWICKENHAM LTD
+  no care-of agent                             | THE HANWELL FIELDS NUMBER ONE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE JUBILEE PLACE (FALLOWFIELD) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE LAKESIDE RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | THE LINDRIDGE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE LOFTS MANAGEMENT CO LTD
+  no care-of agent                             | THE MALTINGS 1 MANAGEMENT COMPANY (ISLEWORTH) LIMITED
+  no care-of agent                             | THE MALTINGS 2 MANAGEMENT COMPANY (ISLEWORTH) LIMITED
+  no care-of agent                             | THE MEWS MELROSE GARDENS LIMITED
+  no care-of agent                             | THE MULBERRIES (NEWDIGATE) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE NOOK MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE OLD DAIRY (STREATHAM) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE OLD KNIGHT NUMBER ONE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE RESIDENCES, PRESTWICH (MANAGEMENT) LIMITED
+  no care-of agent                             | THE SPINNEY (REDDITCH) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE SQUARE (PARSONS GREEN) MANAGEMENT LIMITED
+  no care-of agent                             | THE STEWARTRY MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THE THAMES ACADEMY LTD
+  no care-of agent                             | THE THAMES HOME COLLECTIVE LTD
+  no care-of agent                             | THE VALE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | THIRD AVENUE PLUS LTD
+  no care-of agent                             | THIRTEEN GLEDHOW GARDENS LIMITED
+  no care-of agent                             | THREE DUNOLLIE PLACE LIMITED
+  no care-of agent                             | TILNEY COURT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | TIMELLE PROPERTIES LTD
+  no care-of agent                             | TIMES COURT LIMITED
+  no care-of agent                             | TOPCREST ESTATES LTD
+  no care-of agent                             | TORPARK PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | TORQUEST PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | TOWER HOUSE (MANCHESTER) LIMITED
+  no care-of agent                             | TOWERS MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | TRAGAIL RESIDENTS MANAGEMENT CO.LIMITED
+  no care-of agent                             | TREASURYINVEST LTD
+  no care-of agent                             | TRESCRESCO LIMITED
+  no care-of agent                             | TRS APARTMENTS LTD
+  no care-of agent                             | TWENTY OLD DEVONSHIRE ROAD LIMITED
+  no care-of agent                             | TWH MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | TYRA LIMITED
+  no care-of agent                             | UKC PROPERTY INVESTMENT LTD
+  no care-of agent                             | UNITED MAINTENANCE SERVICES LIMITED
+  no care-of agent                             | UNLMTD ELECTRIC & FIRE LTD
+  no care-of agent                             | UPPER PARK ROAD BELVEDERE (EAST) LIMITED
+  no care-of agent                             | UPPER TOOTING PARK MANSIONS MANAGEMENT LIMITED
+  no care-of agent                             | URBAN 23 LTD
+  no care-of agent                             | VALENTINA MEWS MANAGEMENT CO LIMITED
+  no care-of agent                             | VERANO LODGE MANAGEMENT LIMITED
+  no care-of agent                             | VIA ULMI LIMITED
+  no care-of agent                             | VICTORIA LODGE MANAGEMENT LIMITED
+  no care-of agent                             | VICTORY PLACE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | VIEW GARAGES (MANAGEMENT) LIMITED
+  no care-of agent                             | VIRTUE LAVISH MANAGEMENT LTD
+  no care-of agent                             | VISCOUNT POINT MANAGEMENT LIMITED
+  no care-of agent                             | WALKS RESIDENTS ASSOCIATION LIMITED(THE)
+  no care-of agent                             | WARNER COURT MANAGEMENT LIMITED
+  no care-of agent                             | WARWICK COURT (WIMBLEDON) MANAGEMENT LIMITED
+  no care-of agent                             | WARWICK HOUSE (LITTLE VENICE) LIMITED
+  no care-of agent                             | WARWICK HOUSE (WORPLE ROAD) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | WATERFRONT MEWS RESIDENTS LIMITED
+  no care-of agent                             | WELL-OFF LTD
+  no care-of agent                             | WELLINGTON BUILDING AND MAINTENANCE LIMITED
+  no care-of agent                             | WELLSTON CRESCENT MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | WENTWORTH LODGE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | WEST STREET DUNSTABLE MANAGEMENT LIMITED
+  no care-of agent                             | WESTRIDGE COURT RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | WETHERLEY COURT (HIGHGATE) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | WEYMOUTH COURT LIMITED
+  no care-of agent                             | WHITEPOST MANAGEMENT LIMITED
+  no care-of agent                             | WILBURY WAY EDMONTON (PHASE 2) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | WILMER PLACE MANAGEMENT LIMITED
+  no care-of agent                             | WIMBLEDON CENTRAL RESIDENTS ASSOCIATION LIMITED
+  no care-of agent                             | WINDLEBROOK PROPERTY MANAGEMENT LIMITED
+  no care-of agent                             | WINDSOR COURT (WANDSWORTH) MANAGEMENT LIMITED
+  no care-of agent                             | WINSTON AMENITY LIMITED
+  no care-of agent                             | WITHAM ROAD RESIDENTS (ISLEWORTH) LIMITED
+  no care-of agent                             | WOODVALE (CEDAR & WILLOW LODGE) LIMITED
+  no care-of agent                             | WOODVALE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | WOOLWICH (GUNNER LANE) RESIDENTS COMPANY LIMITED
+  no care-of agent                             | WOOLWICH ROAD MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | WORSLEY GRANGE MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | WTA LIMITED
+  no care-of agent                             | XGROUND UK LIMITED
+  no care-of agent                             | XIANGXUAN LIMITED
+  no care-of agent                             | YANFEXTO LIMITED
+  no care-of agent                             | YUKON ROAD (26) MANAGEMENT COMPANY LIMITED
+  no care-of agent                             | ZEPHYR HOUSE LIMITED
+  other trade / competitor                     | 25 HAMILTON ROAD MANAGEMENT COMPANY LIMITED (c/o Fairoak Estate Management Ltd Building)
+  other trade / competitor                     | CRESCENT MANAGEMENT COMPANY (SURBITON) LIMITED(THE) (c/o Fairoak Estate Management Limited
+  other trade / competitor                     | ENTON HALL ESTATE MANAGEMENT COMPANY LIMITED (c/o Fairoak Estate Management Limited Buildi
+  other trade / competitor                     | HANGER HILL MANAGEMENT COMPANY LIMITED (c/o Fairoak Estate Management Limited Building)
+  other trade / competitor                     | LYTHE HILL PARK LIMITED (c/o Fairoak Estate Management Limited Building)
+  other trade / competitor                     | LYTHE HILL PARK PROPERTIES LIMITED (c/o Fairoak Estate Management Limited Building)
+  other trade / competitor                     | PEPER HAROW HOUSE LIMITED (c/o Fairoak Estate Management Limited Building)
+  other trade / competitor                     | VAUXHALL BRIDGE ROAD MANAGEMENT COMPANY LIMITED (c/o Fairoak Estate Management Limited Bui
+Kept names (first 15):
+  SJB (FREEHOLD) COMPANY LIMITED (c/o Qbit Property Management Ltd)
+  FAINCHOICE LIMITED (c/o Urang Property Management Limited)
+  11, 13 AND 15, GAUDEN ROAD RESIDENTS ASSOCIATION LIMITED (c/o London Block Management Limi
+  KINGSLAND CRESCENT LEASEHOLDERS LIMITED (c/o Haus Block Management)
+  OXNEY PLACE MANAGEMENT COMPANY LIMITED (c/o Stock Page Stock)
+  8 WOODCOTE DRIVE (MANAGEMENT) LTD (c/o Axe Block Management Ltd Thomas House)
+  83-85 ONSLOW GARDENS FREEHOLD LIMITED (c/o Principia Estate Management)
+  STADE MALL MANAGEMENT LIMITED (c/o Westbury Residential Limited)
+  PLANTAIN PARTNERS LIMITED (c/o Westbury Residential Limited)
+  226-231 ELMHURST MANSIONS LIMITED (c/o Westbury Residential Limited)
+  33 TREGUNTER ROAD LIMITED (c/o Westbury Residential Limited)
+  38-48 ESSENDINE MANSIONS RTM COMPANY LIMITED (c/o Westbury Residential Limited)
+  75 CUMBERLAND STREET RESIDENTS LIMITED (c/o Westbury Residential Limited)
+  PDR PROPERTY MANAGEMENT SERVICES LTD. (c/o J Khan Flat A (Garden Flat))
+  36 HASLEMERE ROAD LIMITED (c/o Flat)
