@@ -293,6 +293,7 @@ INDEXES = (
     "CREATE INDEX IF NOT EXISTS ray_queue_status ON ray_queue(status, kind)",
     "CREATE INDEX IF NOT EXISTS keywords_source ON keywords(source, retired)",
 )
+NAME_KEYS_REANALYZE = 200     # keys filled in one backfill after which contact_history's statistics are refreshed
 CH_BULK_INDEXES = (     # ch_bulk is created by finder/ch_bulk.py; these are only added when the table exists
     "CREATE INDEX IF NOT EXISTS ch_bulk_pick ON ch_bulk(state, sic, area, score)",
 )
@@ -515,6 +516,27 @@ class DB:
         if self.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ch_bulk'"):
             for sql in CH_BULK_INDEXES:
                 self.execute(sql)
+        self._fix_stale_history_stats()
+
+    def _fix_stale_history_stats(self) -> None:
+        """B6 (16 Dec, live diag b6-sqlv-2: SQLite 3.45.1, sqlite_stat1 ch_name_key '1395 1395' = taken while every
+        key was empty; now 2,488 rows, 1,383 distinct keys): at start-up - before the lanes open their connections,
+        which on 3.45 keep the statistics they were opened with - statistics that say 'every row has the same
+        name_key' while the keys are filled are taken again (ANALYZE contact_history, milliseconds). Same rows; the
+        send gate's name lookup searches its index instead of scanning the table."""
+        try:
+            r = self.one("SELECT stat FROM sqlite_stat1 WHERE tbl='contact_history' AND idx='ch_name_key'")
+        except sqlite3.Error:
+            return                                         # no statistics at all: nothing stale
+        try:
+            n, per = (int(x) for x in str(r["stat"] if r else "").split()[:2])
+        except ValueError:
+            return
+        if per < max(50, n // 2):
+            return
+        if (self.scalar("SELECT COUNT(DISTINCT name_key) FROM contact_history", default=0) or 0) < 10:
+            return                                         # the keys really are (nearly) all the same / empty
+        self._refresh_history_stats()
 
     def _migrate_form_proof(self) -> None:
         """Form delivery evidence (agent 2, 15 Dec): proof_level email|server|page|unconfirmed|failed, proof_text (the
@@ -617,7 +639,22 @@ class DB:
             with self.transaction():
                 self.conn.executemany("UPDATE contact_history SET name_key=?, name_key2=? WHERE id=?",
                                       upd[i:i + 2000])
+        if len(upd) >= NAME_KEYS_REANALYZE:
+            self._refresh_history_stats()
         return len(upd)
+
+    def _refresh_history_stats(self) -> None:
+        """B6 (16 Dec): after many keys were filled at once (a new database, or the name rules changed and every key
+        was rebuilt), contact_history's planner statistics are read again - only when the database has statistics
+        at all (ANALYZE ran before). Statistics taken while the keys were still empty say 'every row has the same
+        name_key', and SQLite 3.45 (the production image's and CI's) then SCANS the table for history_for's name
+        lookup until the next weekly ANALYZE; SQLite 3.53 searched the index anyway. Same rows either way; one
+        ANALYZE of a few thousand rows takes milliseconds."""
+        try:
+            if self.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sqlite_stat1'"):
+                self.execute("ANALYZE contact_history")
+        except sqlite3.Error:
+            pass
 
     def transaction(self):
         """`with db.transaction():` one IMMEDIATE write transaction on this thread's connection (commit or roll back)."""

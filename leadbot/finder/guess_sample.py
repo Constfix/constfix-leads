@@ -32,6 +32,61 @@ def sample(db, sic: str, n: int, seed: int) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def sample_slug(db, sic: str, n: int) -> list[dict]:
+    """LEAD3 F1 measuring: rows the F1 re-run would try - looked up, no site, a sector word in the name and a
+    full-name form (finder/slug_rerun.py's pool for this code)."""
+    from .slug_rerun import _sector
+    rows = db.all("SELECT b.company_no, b.name, b.postcode, b.prev_names FROM ch_bulk b WHERE b.sic=? AND "
+                  "b.state='done' AND b.site IS NULL AND b.skipped IS NULL AND " + _sector() +
+                  " ORDER BY random() LIMIT ?", (sic, max(1, min(int(n), 50)) * 4))
+    return [dict(r) for r in rows if G.slug_forms(r["name"])][:max(1, min(int(n), 50))]
+
+
+def run_slug_only(db, client, ua: str, sic: str, n: int, ch_search, workers: int = 8, look=None,
+                  rows: list[dict] | None = None) -> str:
+    """F1 spot-check material: only the F1 re-run's lookup (full-name domains, every proof + the strict 'slug' one)
+    on rows of its pool, and each 'slug' match with what its pages show, for a person to judge RIGHT / WRONG /
+    UNSURE (R1 round 8). Read-only, nothing stored."""
+    import json
+    rows = rows if rows is not None else sample_slug(db, sic, n)
+    if not rows:
+        return f"no {sic} rows in the F1 pool"
+
+    def one(r):
+        tr: list = []
+        alts = tuple(json.loads(r["prev_names"]) if r.get("prev_names") else ())
+        try:
+            g = (look or G.guess)(client, ua, r["name"], r["company_no"], r["postcode"], alt_names=alts, trace=tr,
+                                  candidates_for=G.slug_candidates, slug=G.SlugCheck(None, search=ch_search))
+        except Exception as e:                       # noqa: BLE001
+            g = G.Guess(None, 0, 0.0, f"error ({type(e).__name__})")
+        return r, g, tr
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        res = list(pool.map(one, rows))
+    slug = [(r, g, tr) for r, g, tr in res if g.site and g.proof == "slug"]
+    other = [(r, g) for r, g, _tr in res if g.site and g.proof != "slug"]
+    lines = [f"F1 spot-check sample: {len(rows)} SIC {sic} rows of the F1 pool (looked up before, no site, sector word "
+             "in the name); full-name domains only. Read-only, nothing stored.",
+             f"  'slug' (F1) matches: {len(slug)} ({len(slug) / len(rows):.0%}); found by an existing proof: "
+             f"{len(other)}"]
+    for r, g, tr in slug:
+        ev = next((t.get("evidence") for t in tr if t.get("result") == "full-name domain (slug)"), {}) or {}
+        lines.append(f"  MATCH {r['name'][:50]} ({r['company_no']}, registered {r.get('postcode') or '?'}) -> "
+                     f"{g.site}")
+        lines.append(f"        site postcodes {ev.get('postcodes') or '-'}; London landline "
+                     f"{'yes' if ev.get('landline') else 'no'}; company numbers {ev.get('company_numbers') or '-'}; "
+                     f"legal lines {ev.get('legal_lines') or '-'}")
+    for r, g in other:
+        lines.append(f"  existing proof ({g.proof}): {r['name'][:50]} -> {g.site}")
+    c = Counter(str(t.get("result"))[6:] for _r, _g, tr in res for t in tr
+                if str(t.get("result", "")).startswith("slug: "))
+    if c:
+        lines.append("  why other named sites failed the F1 proof:")
+        lines += [f"    {v:3}  {k}" for k, v in c.most_common()]
+    return "\n".join(lines)
+
+
 def why(trace: list[dict], g) -> str:
     """One plain reason for a lookup that found nothing."""
     if g.site:
@@ -132,6 +187,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--n", type=int, default=50)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--db", help="database path (default: the bot's)")
+    ap.add_argument("--slug-only", action="store_true",
+                    help="LEAD3 F1 spot-check: only the F1 re-run's lookup on its pool, each match with its evidence")
     a = ap.parse_args(argv)
     import httpx
 
@@ -158,6 +215,12 @@ def main(argv: list[str] | None = None) -> int:
         return [{"name": i.get("title"), "number": i.get("company_number"), "status": i.get("company_status")}
                 for i in r.json().get("items", []) or []]
 
+    if a.slug_only:
+        if not st.companies_house_key:
+            print("F1 needs the Companies House key (its 'exactly one company' check)")
+            return 0
+        print(run_slug_only(db, client, USER_AGENT, a.sic, a.n, search))
+        return 0
     print(run(db, client, USER_AGENT, a.sic, a.n, a.seed,
               officers=officers if st.companies_house_key else None,
               ch_search=search if st.companies_house_key else None))

@@ -145,14 +145,19 @@ def role_address(email: str | None, domains=()) -> bool:
 
 
 def recheck_contacts(ctx, apply: bool = True) -> list[dict]:
-    """Stored contacts of self-managed block firms (source rmc_self) that the rule above refuses (live: #4039
+    """Stored contacts of residents' / RTM block firms (is_block_company) that the rule above refuses (live: #4039
     Plymouth Wharf, directors@) -> verify_status 'bad' (kept, never deleted; contact_sendable refuses them anyway),
     event block_contacts_marked. Nightly in job hygiene; read-only with apply=False."""
-    rows = ctx.db.all("SELECT c.id, c.firm_id, c.email, f.domain FROM contacts c JOIN firms f ON f.id=c.firm_id "
-                      "WHERE f.source=? AND c.dead=0 AND COALESCE(c.verify_status,'') NOT IN ('bad','invalid')",
-                      (SOURCE,))
-    out = [{"id": r["id"], "firm_id": r["firm_id"], "email": r["email"]} for r in rows
-           if not role_address(r["email"], {(r["domain"] or "").lower().removeprefix("www.")})]
+    rows = ctx.db.all("SELECT c.id, c.firm_id, c.email, f.domain, f.source, f.firm_type, f.company_no FROM contacts c "
+                      "JOIN firms f ON f.id=c.firm_id WHERE c.dead=0 AND COALESCE(c.verify_status,'') NOT IN "
+                      "('bad','invalid')")
+    blocks_seen: dict[int, bool] = {}
+    out = []
+    for r in rows:
+        if r["firm_id"] not in blocks_seen:
+            blocks_seen[r["firm_id"]] = is_block_company(ctx.db, r)
+        if blocks_seen[r["firm_id"]] and not role_address(r["email"], {(r["domain"] or "").lower().removeprefix("www.")}):
+            out.append({"id": r["id"], "firm_id": r["firm_id"], "email": r["email"]})
     if apply and out:
         for x in out:
             ctx.db.execute("UPDATE contacts SET verify_status='bad', verified_at=datetime('now') WHERE id=?", (x["id"],))
@@ -160,6 +165,33 @@ def recheck_contacts(ctx, apply: bool = True) -> list[dict]:
                          data={"n": len(out), "why": "a residents' block's office-holder / person address",
                                "items": out[:40]})
     return out
+
+
+# Lead 16 Dec (live #1758 ST PAUL'S COURT LIMITED, a resident-owned estate company found through Companies House): the
+# block-address rule is for every residents' / RTM block company, whatever source found it - its own type words, or
+# its company's register row under SIC 98000 (residents' property management).
+BLOCK_FIRM_TYPE = re.compile(r"(?i)resident-owned|residents?'? (?:management|association|company|owned)|"
+                             r"\brtm\b|right to manage|self-managed block|rmc-style|\brmc\b")
+
+
+def is_block_company(db, f) -> bool:
+    """A residents' / RTM block company (its directors are residents): source rmc_self, a firm type that says so, or
+    its own company registered under SIC 98000."""
+    keys = f.keys() if hasattr(f, "keys") else ()
+    if (f["source"] if "source" in keys else "") == SOURCE:
+        return True
+    if BLOCK_FIRM_TYPE.search(str(f["firm_type"] if "firm_type" in keys else "") or ""):
+        return True
+    no = f["company_no"] if "company_no" in keys else None
+    if no:
+        try:
+            from ..finder.store import norm_company_no
+            n = norm_company_no(no)
+            if n and db.one("SELECT 1 FROM ch_bulk WHERE company_no=? AND sic='98000'", (n,)):
+                return True
+        except Exception:                              # noqa: BLE001 - no register table: the other signs decide
+            pass
+    return False
 
 
 def contact_ok(ctx, c) -> bool:
@@ -170,10 +202,12 @@ def contact_ok(ctx, c) -> bool:
     except (KeyError, IndexError, TypeError):
         return True
     try:
-        f = ctx.db.one("SELECT source, domain FROM firms WHERE id=?", (fid,))
-    except Exception:                                  # noqa: BLE001 - a stub database: not a block firm
-        return True
-    if f is None or (f["source"] or "") != SOURCE:
+        f = ctx.db.one("SELECT source, domain, firm_type, company_no FROM firms WHERE id=?", (fid,))
+    except Exception as e:                             # noqa: BLE001
+        # review A8: only a stub database (no firms table) counts as 'not a block firm'; any other error ('database
+        # is locked' with six forms workers) fails closed - the address is not used this time
+        return "no such table" in str(e).lower()
+    if f is None or not is_block_company(ctx.db, f):
         return True
     from .rules import FREEMAIL
     email = str(c["email"] or "").lower()

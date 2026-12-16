@@ -14,11 +14,13 @@ pytestmark = pytest.mark.email_live
 UK = common.UK
 
 
-def _agents(ctx, firm_id, blocks, name="Quillbrook Block Management Ltd"):
+def _agents(ctx, firm_id, blocks, name="Quillbrook Block Management Ltd", how="company number (check)"):
+    """The agent row, linked as the checker's strict matcher links it (lead 16 Dec: only a STRICT link routes a firm
+    or raises its priority; how='name_only' is a hint only - tests/test_strict_routing.py)."""
     from leadbot.finder.agents import ensure_table, akey
     ensure_table(ctx)
-    ctx.db.execute("INSERT OR REPLACE INTO ch_agents(key, label, blocks, state, firm_id) VALUES (?,?,?,?,?)",
-                   (akey(name.upper()), name.upper(), blocks, "done", firm_id))
+    ctx.db.execute("INSERT OR REPLACE INTO ch_agents(key, label, blocks, state, firm_id, link_how) VALUES (?,?,?,?,?,?)",
+                   (akey(name.upper()), name.upper(), blocks, "done", firm_id, how if firm_id else None))
 
 
 def _firm(ctx, name="Quillbrook Block Management Ltd", domain="quillbrookblocks.test", channel="form",

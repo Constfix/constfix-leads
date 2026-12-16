@@ -23,7 +23,10 @@ PRICES = {
 
 
 PACE_BLOCKS = {"brave": 6}         # LEAD3: free share spread over the day (see Budget.paced_share)
-OWN_LINES = ("anthropic_ws_sites",)   # spend lines with their own monthly cap (finder/claude_sites.py)
+# spend lines with their own monthly cap, never paid-data spend (review B6: ONE list - LEAD3's claude_search
+# 'anthropic_ws', CONV1's AI opening line 'anthropic_lines', BLOCKB's claude_sites 'anthropic_ws_sites'; a cent there
+# must never stop Brave's free share while budget.default_monthly_usd is 0). Used by spent_usd and the dashboard.
+OWN_LINES = ("anthropic_ws", "anthropic_lines", "anthropic_ws_sites")
 
 
 class Budget:
@@ -46,11 +49,10 @@ class Budget:
         if provider:
             return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider=?",
                                         (self.month_start(), provider), 0.0))
-        # the checker AI ('llm'), the Claude web-search finder ('anthropic_ws', LEAD3), the AI opening line
-        # ('anthropic_lines', CONV1) and the Claude website finder (OWN_LINES) have their own caps: not paid-data spend
+        # the checker AI ('llm') and OWN_LINES (claude_search, the AI opening line, the Claude website finder) have
+        # their own caps: not paid-data spend
         return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider NOT IN ('llm', "
-                                    "'anthropic_ws', 'anthropic_lines', " + ",".join(f"'{p}'" for p in OWN_LINES)
-                                    + ")", (self.month_start(),), 0.0))
+                                    + ",".join(f"'{p}'" for p in OWN_LINES) + ")", (self.month_start(),), 0.0))
 
     def units_used(self, provider: str) -> int:
         return int(self.db.scalar("SELECT SUM(units) FROM spend WHERE ts>=? AND provider=?",

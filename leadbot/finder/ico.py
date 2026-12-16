@@ -540,6 +540,7 @@ def run(ctx, max_new: int = 200) -> dict:
     except Exception as e:                           # a failed download must never stop the lookups
         ctx.db.log_event("source_error", source="ico", data={"error": type(e).__name__, "msg": str(e)[:200]})
     store = Store(ctx)
+    store.consumer = "source:ico"                  # B6: its Companies House units (finder/value.py)
     if pending(ctx):                                 # LEAD3 F3: a backlog run may ask Companies House more often
         store.caps["ch_requests"] = max(store.caps.get("ch_requests", 0), backlog_ch_requests(ctx))
     _, out["lookups"] = discover(ctx, store, max_new)

@@ -1,0 +1,3 @@
+# CONV1: what we answered / fixed on the gravity and 'Send did nothing' forms (read-only)
+sql: SELECT json_extract(e.data,'$.message_id') mid, substr(json_extract(e.data,'$.fixes'),1,500) fixes, substr(json_extract(e.data,'$.auto_answered'),1,500) auto, substr(json_extract(e.data,'$.net'),1,200) net, json_extract(e.data,'$.proof') proof, substr(json_extract(e.data,'$.steps'),1,200) steps FROM events e WHERE e.type='form_failed' AND json_extract(e.data,'$.message_id') IN (821,819,891,864,785,886)
+sql: SELECT m.id, substr(m.body,1,80) b, m.proof_level, substr(m.proof_net,1,200) pn, substr(m.proof_text,1,140) pt FROM messages m WHERE m.id IN (821,819,891,864,785,886)

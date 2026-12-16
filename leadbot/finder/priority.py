@@ -25,8 +25,11 @@ SOURCE_BASE = {"forms_used": 0.9, "osm": 0.45, "directory": 0.4, "ch_bulk": 0.35
                "ctlog": 0.45,      # new letting / block-management websites from Certificate Transparency (ctlog.py)
                "ico": 0.35,        # ICO register of fee payers (finder/ico.py): companies with a property name
                "rsh": 0.4,         # registered providers of social housing (finder/rsh.py): landlords that order repairs
-               "rmc_self": 0.35,   # self-managed residents' block companies with their own website (finder/rmc_self.py)
-               "agent_relink": 0.45,   # LEAD3: lost managing agents of 3+ residents' block companies (agent_relink.py)
+               "rmc_self": 0.45,   # self-managed residents' block companies with their own website (finder/rmc_self.py)
+                                   # (B6 / R3 card C: 0.35 -> 0.45, block kind ~2.5 positives per 100)
+               "agent_relink": 0.55,   # LEAD3: lost managing agents of 3+ residents' block companies (agent_relink.py)
+                                       # (B6 / R3 card C: 0.45 -> 0.55)
+               "rmc_agent": 0.6,   # R3 round 3 card B (above agent_relink 0.55): agents of 2+ agent-run block companies (rmc_self.agent_firms)
                "claude_ws": 0.35}      # LEAD3: Claude web search (claude_search.py): pre-filtered independents
 FORM_PLUGINS = ("cf7", "wpforms", "gravity", "elementor_form")
 
@@ -93,6 +96,8 @@ def found_priority(ctx, source: str | None, segment: str | None, hints: dict | N
         base += 0.05                  # incorporated in the last 3 years: more open to a new contractor
     if h.get("blocks"):               # managing agent: block companies registered care of it (agents.py)
         base += min(0.15, 0.05 * math.log2(1 + int(h["blocks"])))
+    if int(h.get("blocks") or 0) >= 2 or h.get("takeover"):
+        base += 0.1                   # B6 / R3 card C: the block-manager kind (2+ block companies, or one taken over)
     if h.get("new_blocks"):
         base += 0.05                  # taking on new blocks now
     if h.get("new_block"):
@@ -112,6 +117,8 @@ def found_priority(ctx, source: str | None, segment: str | None, hints: dict | N
         base += tilt(ctx, source, keyword)
     except Exception:
         pass
+    if segment == "finders":
+        base += 0.05                  # B6 / R3 card C: finders (FRA / H&S / surveyors) answer as partners (~1.2/100)
     seg_w = 0.5
     if segment:
         seg_w = float((ctx.tunables.get("segments", segment, default={}) or {}).get("weight", 0.5))

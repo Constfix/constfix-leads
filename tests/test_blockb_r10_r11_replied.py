@@ -52,3 +52,28 @@ def test_r11_whatsapp_rows_without_a_domain_match_by_name(gctx):
         ok, why = send_gate(gctx, fid, "email")
         assert not ok, (name, why)
     assert send_gate(gctx, mk(gctx, "Stadium Lettings Ltd", "stadiumlettings.co.uk"), "email")[0]    # control
+
+
+def test_a7_twin_index_is_built_once_and_sees_new_rows(gctx):
+    """Review A7: the twin lookup reads one cached label index (rebuilt only when a row is added), not two full-table
+    LIKE scans per touches() call - and a row added later is still seen."""
+    from leadbot.checker import gate
+    db = gctx.db
+    queries = []
+    real_all = db.all
+
+    def counting(sql, *a, **k):
+        queries.append(sql)
+        return real_all(sql, *a, **k)
+    db.all = counting
+    try:
+        assert gate.twin_domains(db, {"quillbrook.co.uk"}) == set()
+        n = sum("DISTINCT" in q for q in queries)
+        assert gate.twin_domains(db, {"quillbrook.co.uk"}) == set()
+        assert sum("DISTINCT" in q for q in queries) == n                     # cached: no new scan
+        assert not any("LIKE" in q for q in queries)
+        db.execute("INSERT INTO contact_history(domain, channel, contacted_on, source, replied) VALUES "
+                   "('quillbrook.com', 'email', '2026-12-16', 'ray_inbox', 1)")
+        assert gate.twin_domains(db, {"quillbrook.co.uk"}) == {"quillbrook.com"}
+    finally:
+        db.all = real_all

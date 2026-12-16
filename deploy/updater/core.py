@@ -231,8 +231,11 @@ MODULES: dict[str, dict] = {
     "golive_check": {"pos": set(), "flags": {}},
     "checker.recheck": {"pos": set(), "flags": {"--limit": _int(1, 5000), "--refact-all": None}},
     "checker.email_cleanup": {"pos": set(), "flags": {}},
-    "supply": {"pos": set(), "flags": {"--report": None, "--loosened": None}},   # --loosened: read-only list
+    # --loosened: read-only list; --watch (B6): read-only per-day supply / rotation-wave / opt-out watch, last 7 days
+    "supply": {"pos": set(), "flags": {"--report": None, "--loosened": None, "--watch": None}},
     "finder.source_score": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 120)}},  # IMP1 (read-only)
+    # B6 (R3 card A): what each source is worth per shared budget unit; weights / shares it would set (read-only)
+    "finder.value": {"pos": set(), "flags": {"--report": None}},
     "finder.claude_sites": {"pos": set(), "flags": {"--measure": None, "--days": _int(1, 120)}},  # BLOCKB (read-only)
     "checker.segment_rescue": {"pos": set(), "flags": {"--limit": _int(1, 2000)}},   # IMP1: dry run only (no --apply)
     # read-only live parse of one directory config (no URL argument: the config's own start URLs; nothing stored)
@@ -266,7 +269,8 @@ MODULES: dict[str, dict] = {
     # BUG1 16 Dec: why looked-up register companies got no website; before / after wider domain shapes (read-only,
     # <= 50 companies, the finder's own polite lookups; nothing stored)
     "finder.guess_sample": {"pos": set(), "flags": {"--sic": _choice(*CH_CODES), "--n": _int(1, 50),
-                                                    "--seed": _int(1, 1000)}},
+                                                    "--seed": _int(1, 1000),
+                                                    "--slug-only": None}},   # LEAD3: F1 spot-check material
     "finder.cc_files": {"pos": set(), "flags": {"--report": None, "--portal": _choice("fixflo", "dwellant", "all"),
                                                 "--sample": _int(0, 40), "--crawl": CRAWL}},
     "forms.prefilter": {"pos": set(), "flags": {"--report": None}},     # agent 10: learned form success rates
@@ -348,7 +352,7 @@ MODULES: dict[str, dict] = {
     # --part 1..3 = a third of the boroughs per run (each under the 10-minute limit); --council = one borough.
     # Barnet and Camden are never read. --report: what the (OFF) source loaded and why rows were left (read-only).
     "finder.rates": {"pos": set(), "flags": {"--probe": None, "--report": None, "--files": _int(0, 12),
-                                             "--part": _int(1, 3), "--council": WORD}},
+                                             "--part": _int(1, 3), "--council": WORD, "--names": None}},
     # IMP6 16 Dec: would the society / regulator registration-number proof confirm the housing providers still 'not
     # confirmed corporate'? Crawl cache only, read-only Companies House look-ups (at most --ch-max)
     "checker.society": {"pos": set(), "flags": {"--housing": None, "--limit": _int(1, 200), "--ch-max": _int(0, 100)}},
@@ -356,6 +360,9 @@ MODULES: dict[str, dict] = {
     # B4 16 Dec: role words stored as first names (cleared nightly, kept in first_name_was) and firms whose only
     # addresses are valuations / sales / new-homes / careers / accounts inboxes (held) - read-only report
     "checker.contact_names": {"pos": set(), "flags": {"--report": None, "--examples": _int(1, 60)}},
+    # B4 16 Dec: AI calls (OFF) - counts only (consent rows by state, calls by outcome, the reply gap); never a number.
+    # No --test-calls here: calls are never placed from the diag channel.
+    "voice.calls": {"pos": set(), "flags": {"--report": None}},
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
     "checker.oddities": {"pos": set(), "flags": {"--report": None, "--status": _choice("verified", "contacted"),
                                                  "--limit": _int(1, 5000)}},

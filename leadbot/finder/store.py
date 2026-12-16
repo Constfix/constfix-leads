@@ -135,6 +135,9 @@ def _contains(hay: tuple, needle: tuple) -> bool:
     return n > 0 and any(hay[i:i + n] == needle for i in range(len(hay) - n + 1))
 
 
+SHARED_BUDGETS = ("ch_requests", "directory_pages")      # B6: split between sources by finder/value.py when on
+
+
 class Store:
     """One per discovery run: holds the suppressed-name index, per-run caps and counters."""
 
@@ -155,6 +158,10 @@ class Store:
         self.daily = {k: int(caps.get(k + "_per_day", v)) for k, v in self.DEFAULT_DAILY.items()}
         self.used = {k: 0 for k in self.caps}
         self.dead: set[str] = set()      # sources that failed/blocked/ran out this run
+        # B6 (R3 card A): who is spending a shared budget right now ('source:ico', 'dir:tpo' ...). Its units are
+        # counted per consumer (finder_used:<kind>:<consumer>:<date>, what finder/value.py measures per unit), and with
+        # finder.value switched on it gets at most its share of the day's allowance (value.share_cap; off = None).
+        self.consumer: str | None = None
         self.bad_names: list[tuple] = []
         for r in self.db.all("SELECT value FROM suppression WHERE kind='name' AND cleared IS NULL"):
             for part in re.split(r"[()/]", r["value"]):
@@ -168,19 +175,31 @@ class Store:
     def halt(self) -> bool:
         return self.ctx.paused
 
-    def take(self, kind: str, keep: int = 0) -> bool:
+    def take(self, kind: str, keep: int = 0, consumer: str | None = None) -> bool:
         """Use one unit of this run's allowance for `kind` (brave, places, ch_requests, directory_pages); `keep`
         units of today's allowance stay for another caller (brave.held_back: the Fixflo portal search)."""
-        if not self.can(kind, keep):
+        if not self.can(kind, keep, consumer):
             return False
         key = f"finder_used:{kind}:{self.ctx.now().date()}"
         self.db.kv_set(key, str(int(self.db.kv_get(key, "0") or 0) + 1))
+        who = consumer or self.consumer
+        if who and kind in SHARED_BUDGETS:
+            ckey = f"finder_used:{kind}:{who}:{self.ctx.now().date()}"
+            self.db.kv_set(ckey, str(int(self.db.kv_get(ckey, "0") or 0) + 1))
         self.used[kind] += 1
         return True
 
-    def can(self, kind: str, keep: int = 0) -> bool:
+    def can(self, kind: str, keep: int = 0, consumer: str | None = None) -> bool:
         day = int(self.db.kv_get(f"finder_used:{kind}:{self.ctx.now().date()}", "0") or 0)
-        return kind not in self.dead and self.used[kind] < self.caps[kind] and day + int(keep or 0) < self.daily[kind]
+        ok = kind not in self.dead and self.used[kind] < self.caps[kind] and day + int(keep or 0) < self.daily[kind]
+        who = consumer or self.consumer
+        if ok and who and kind in SHARED_BUDGETS:
+            from .value import share_cap                 # None while finder.value is off: no extra limit
+            cap = share_cap(self.ctx, kind, who, self.daily[kind])
+            if cap is not None:
+                mine = int(self.db.kv_get(f"finder_used:{kind}:{who}:{self.ctx.now().date()}", "0") or 0)
+                ok = mine < cap
+        return ok
 
     @staticmethod
     def norm_name(name: str | None) -> str | None:

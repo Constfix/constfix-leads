@@ -822,10 +822,31 @@ def _agent_hints(agent) -> dict | None:
     return hints_of(agent) if agent is not None else None
 
 
-def _link_agent(ctx, agent, fid: int) -> None:
-    """The agent's firm is now known: link it (boost_verified, block counts) and don't look it up again."""
-    ctx.db.execute("UPDATE ch_agents SET firm_id=?, state='done', done_at=COALESCE(done_at, datetime('now')) "
-                   "WHERE key=? AND firm_id IS NULL", (fid, agent["key"]))
+def agent_strict(ctx, agent, name: str | None, postcode: str | None) -> str | None:
+    """BLOCKLINE (lead 16 Dec): the strict rule that proves this member IS the agent (exact name + the agent's office /
+    registered postcode), else None. A name match alone stays a hint: the link is kept, but its block count never
+    raises the firm's priority or routes it (agent_relink.STRICT_HOWS)."""
+    if agent is None:
+        return None
+    try:
+        from .agent_relink import strict_how_for
+        for part in [name, *TRADING_AS.split(name or "")]:      # its name, legal name or trading name, exactly
+            how = strict_how_for(ctx.db, {"name": part, "postcode": postcode, "company_no": None}, agent["key"])
+            if how:
+                return how
+    except Exception:          # noqa: BLE001 - unprovable: a hint only
+        pass
+    return None
+
+
+def _link_agent(ctx, agent, fid: int, strict: str | None = None) -> None:
+    """The agent's firm is now known: link it (don't look it up again); link_how says whether the link is proved
+    (block counts, boosts, email lane) or a name hint only."""
+    from .agent_relink import ensure_link_col
+    ensure_link_col(ctx.db)
+    ctx.db.execute("UPDATE ch_agents SET firm_id=?, link_how=?, state='done', done_at=COALESCE(done_at, "
+                   "datetime('now')) WHERE key=? AND firm_id IS NULL",
+                   (fid, f"{strict} (directory)" if strict else "directory: name", agent["key"]))
 
 
 def _seen_key(cfg: dict, url: str) -> str:
@@ -970,7 +991,7 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
     src = f"directory:{cfg['name']}"
     next_url: str | None = url
     while next_url and next_url not in seen_pages:
-        if len(ids) >= max_new or store.halt or not store.take("directory_pages"):
+        if len(ids) >= max_new or store.halt or not store.take("directory_pages", consumer=f"dir:{cfg['name']}"):
             return ids, False, False
         seen_pages.add(next_url)
         page = pages.get(cfg, next_url)
@@ -988,13 +1009,14 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
                 if why:
                     continue
                 agent = agent_match(ctx, c["name"]) if cfg.get("agent_hints") else None
+                strict = agent_strict(ctx, agent, c["name"], c["postcode"])    # only a proved agent's blocks
                 fid = store.add(name=c["name"], website=site, source=src, keyword=url, segment=cfg.get("segment"),
                                 firm_type=cfg.get("firm_type"), area=area, postcode=c["postcode"],
-                                hints=_agent_hints(agent))
+                                hints=_agent_hints(agent) if strict else None)   # raise its priority
                 if fid:
                     ids.append(fid)
                     if agent is not None:
-                        _link_agent(ctx, agent, fid)
+                        _link_agent(ctx, agent, fid, strict)
         else:
             extra_cap, extra_n, odd, parsed = int(cfg.get("slug_extra_per_run", 0) or 0), 0, 0, 0
             nosec: list[str] = []
@@ -1006,7 +1028,7 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
                     if extra_n >= extra_cap:
                         return ids, False, False     # second-pass cap reached: carry on with this sitemap next run
                     extra_n += 1
-                if len(ids) >= max_new or store.halt or not store.take("directory_pages"):
+                if len(ids) >= max_new or store.halt or not store.take("directory_pages", consumer=f"dir:{cfg['name']}"):
                     return ids, False, False
                 pp = pages.get(cfg, prof) if cfg.get("render_profiles", cfg.get("render")) else ctx.fetcher.get(prof)
                 if pp.blocked:

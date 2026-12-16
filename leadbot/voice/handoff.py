@@ -1,0 +1,116 @@
+"""After an AI call (B4, 16 Dec): the summary + transcript go to sales@ (never info@) and a short Telegram alert to
+Ray. Runs in the leadbot process (job voice_handoff), whichever process carried the call, so mail and Telegram are
+sent from one place. A call that was a real conversation (not an opt-out) makes the matching firm 'replied': it is
+Ray's conversation now and the bot sends that firm nothing more. Dry run: nothing is emailed (stored only).
+"""
+from __future__ import annotations
+
+import json
+
+from . import script
+
+FIELDS = ("site_address", "problem", "urgency", "access", "po_reference", "email")
+SUMMARY_SYSTEM = ("From this phone call transcript, take ONLY what the caller said (never guess). Keys: "
+                  + ", ".join(FIELDS) + ", wants_cover (yes/no/unclear). Empty string when not said.")
+OUTCOME_WORDS = {"talked": "talked", "opted_out": "asked not to be called (do-not-call set)", "voicemail":
+                 "voicemail left", "no_answer": "no answer", "no_conversation": "hung up before talking",
+                 "error": "ended on a line / AI problem", "failed": "call not placed"}
+
+
+def summarise(ctx, transcript: list[dict], llm=None) -> dict:
+    if not any(t["who"] == "them" for t in transcript):
+        return {}
+    text = "\n".join(f"{'Assistant' if t['who'] == 'ai' else 'Caller'}: {t['text']}" for t in transcript)
+    try:
+        if llm is not None:
+            obj = llm(SUMMARY_SYSTEM, text)
+        else:
+            from ..llm import LLM
+            m = str(ctx.limits.get("voice", "model", default="claude-haiku-5-5") or "claude-haiku-5-5")
+            obj = LLM(ctx.settings.llm_provider, ctx.settings.llm_key, m, db=ctx.db).json(
+                SUMMARY_SYSTEM, text, 300, purpose="voice_summary")
+        return {k: str(obj.get(k) or "")[:200] for k in (*FIELDS, "wants_cover")} if isinstance(obj, dict) else {}
+    except Exception as e:                               # noqa: BLE001 - the transcript is sent anyway
+        ctx.db.log_event("voice_error", None, "voice", {"summary": type(e).__name__})
+        return {}
+
+
+def email_text(call, row, summary: dict) -> tuple[str, str]:
+    company = (row["company"] if row else None) or "a consented firm"
+    outcome = OUTCOME_WORDS.get(call["outcome"] or "", call["outcome"] or "?")
+    subject = f"AI call{' (TEST)' if call['test'] else ''}: {company} - {outcome}"
+    lines = [f"Company: {company}", f"Who to ask for: {(row['who'] if row else '') or '-'}",
+             f"Number called: {(row['number'] if row else '') or '-'}",
+             f"When (UTC): {call['started_at']} - {call['ended_at'] or '?'}", f"Outcome: {outcome}",
+             f"Consent: {(row['consent_source'] if row else '') or '-'}", ""]
+    if summary:
+        lines += ["What they told us:"] + [f"  {k.replace('_', ' ')}: {v}" for k, v in summary.items() if v] + [""]
+    lines += ["Transcript:"] + [f"  {'AI' if t['who'] == 'ai' else 'Them'}: {t['text']}"
+                                + (f"  [{t['note']}]" if t.get("note") else "")
+                                for t in json.loads(call["transcript"] or "[]")]
+    lines += ["", "The AI quoted no price but the £120 + VAT call-out and booked nothing. Ray replies from sales@."]
+    return subject, "\n".join(lines)
+
+
+def _send_mail(ctx, subject: str, body: str) -> bool:
+    from email.message import EmailMessage
+
+    from ..outreach_mail.common import smtp_send
+    mb = getattr(ctx.settings, "sales_mailbox", None)
+    if ctx.dry_run or mb is None:
+        return False
+    m = EmailMessage()
+    m["From"] = mb.address
+    m["To"] = mb.address                                  # sales@ itself (never info@)
+    m["Subject"] = subject
+    m.set_content(body)
+    smtp_send(mb, m)
+    return True
+
+
+def _link_firm(ctx, row) -> int | None:
+    from ..finder.store import Store
+    key = Store.norm_name(row["company"]) if row and row["company"] else None
+    if not key:
+        return None
+    ids = [f["id"] for f in ctx.db.all("SELECT id, name FROM firms") if Store.norm_name(f["name"]) == key]
+    return ids[0] if len(ids) == 1 else None
+
+
+def hand_off(ctx, call_id: int, llm=None, send=None) -> dict:
+    call = ctx.db.one("SELECT * FROM voice_calls WHERE id=?", (call_id,))
+    if call is None or call["handed_off"] or call["state"] not in ("done", "failed"):
+        return {"sent": False}
+    row = ctx.db.one("SELECT * FROM call_consent WHERE id=?", (call["consent_id"],))
+    summary = summarise(ctx, json.loads(call["transcript"] or "[]"), llm)
+    subject, body = email_text(call, row, summary)
+    sent = False
+    if call["outcome"] not in ("no_answer", "failed"):
+        try:
+            sent = (send or _send_mail)(ctx, subject, body)
+        except Exception as e:                           # noqa: BLE001 - tried again on the next run
+            ctx.db.log_event("voice_error", None, "voice", {"call": call_id, "mail": type(e).__name__})
+            return {"sent": False, "error": type(e).__name__}
+        company = (row["company"] if row else None) or "a consented firm"
+        ctx.notifier.alert(f"📞 AI call{' (test)' if call['test'] else ''}: {company} - "
+                           f"{OUTCOME_WORDS.get(call['outcome'], call['outcome'])}. Summary and transcript in sales@.")
+    firm = _link_firm(ctx, row)
+    if firm and call["outcome"] == "talked" and not call["test"]:
+        ctx.db.execute("UPDATE firms SET status='replied', updated_at=datetime('now') WHERE id=? AND status IN "
+                       "('found','checking','verified','contacted')", (firm,))
+    ctx.db.execute("UPDATE voice_calls SET handed_off=1, summary=? WHERE id=?", (json.dumps(summary), call_id))
+    ctx.db.log_event("voice_call_done", firm, "voice", {"call": call_id, "outcome": call["outcome"], "mailed": sent})
+    return {"sent": sent, "summary": summary}
+
+
+def pending(ctx, llm=None, send=None) -> int:
+    """Job voice_handoff: every finished call not handed over yet."""
+    try:
+        ids = [r["id"] for r in ctx.db.all("SELECT id FROM voice_calls WHERE handed_off=0 AND state IN "
+                                           "('done','failed') ORDER BY id LIMIT 20")]
+    except Exception:                                    # noqa: BLE001 - no table yet: nothing to do
+        return 0
+    return sum(1 for i in ids if hand_off(ctx, i, llm, send).get("sent"))
+
+
+assert "8144" not in script.VOICEMAIL and "info@" not in script.CLOSE         # Ray's rule, checked at import

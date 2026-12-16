@@ -253,7 +253,10 @@ finder:
     files: []                      # rates.py). OFF while empty. A person lists a council's file here ONLY after reading
                                    # the council's page and re-use terms ('leadbot finder.rates --probe' prints them):
                                    # - {council: "Waltham Forest", url: "https://.../business-rates.csv"}  (https CSV /
-                                   # XLSX). 'Not for marketing' = never; Barnet and Camden are ignored even if listed.
+                                   # XLSX), or for a council with a new file each quarter the PAGE + a pattern:
+                                   # - {council: "Croydon", page: "https://.../business-rates-freedom-information-
+                                   #   requests", match: "all-accounts"}. 'Not for marketing' = never; Barnet and
+                                   # Camden are ignored even if listed.
   mojeek:                          # B4 16 Dec: Mojeek Search API (finder/mojeek.py), OFF. PAID - Ray's decision; he has
     plan: ""                       # NOT signed up and the bot never signs up. Only 'business' (the plan whose terms
     results: 40                    # allow keeping results) lets it run, with MOJEEK_KEY, budget and tunables
@@ -271,3 +274,18 @@ checker:
     per_run: 30                    # checker.team_page --report' has been read; then up to per_run firms an hour.
 
 daily_report_time: "18:00"
+voice:                             # B4 16 Dec: AI phone calls to firms that agreed to hear from ConstFix (leadbot/voice/).
+  enabled: false                   # OFF. Ray (16 Dec 20:46 Tbilisi): 159 block-management firms consented to AI calls
+  monthly_cap_gbp: 0               # from ConstFix; he keeps the agreements. Calls need ALL of: enabled, a cap > 0,
+  est_gbp_per_call: 0.05           # the line set up (SIP_* or TWILIO_* keys on the Settings page), Ray's approval of
+  transport: sip                   # the wording (voice/script.py) and the consent list uploaded in the app. sip =
+  window:                          # Ray's switchboard number via Asterisk + Pipecat (compose profile 'voice');
+    days: [0, 1, 2, 3, 4]          # twilio = fallback (profile 'voice-twilio' + public_url). Mon-Fri 09:30-17:00 UK,
+    start: "09:30"                 # never 24 Dec - 1 Jan or bank holidays; 2 attempts max, never twice a day; one
+    end: "17:00"                   # call at a time; voicemail = name + reason + callback number only.
+  max_attempts: 2
+  per_day: 30
+  consent_max_days: 183            # house rule (research round 11): older consent needs refreshing
+  model: claude-haiku-5-5          # the cheap model for the conversation
+  record: false                    # Twilio recordings: only once the opening line tells callers they are recorded
+  public_url: ""                   # https address of the Twilio relay (fallback only)

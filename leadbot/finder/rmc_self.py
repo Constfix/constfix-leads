@@ -642,6 +642,221 @@ def mark_agent_from_site(ctx, company_no: str | None, name: str, postcode: str |
                                (label, SITE_VIA, company_no)).rowcount)
 
 
+# ---- R3 round 3 card B (lead 16 Dec): the agents of agent-run blocks as firms, ONE pass per agent. Live: 4,748+
+# our-area block companies care of / at an agent, 317 agents with 2+ of them, "agents added as firms: none" (agent_leads
+# below goes row by row, 40 an hour, and stops at any agent name looked up before). Each agent with AGENT_MIN_BLOCKS+
+# blocks here, biggest first:
+#   skip   - an excluded / never-cold name (or close to one), or not a managing agent (accountant, solicitor, an LLP
+#            with no property word): agent_relink's own rules;
+#   known  - already a firm by STRICT proof only: its own company's number (the one register row with exactly its
+#            name), or a firm with exactly its name at one of its offices' postcodes - never a name alone;
+#   agent path - Companies House lists blocks care of it (a ch_agents row): the existing agent path looks it up;
+#   looked - looked up before (kv ch_agent:<key>);
+#   look   - its company (our register row, else one Companies House name search inside the shared allowance), then the
+#            free website finder (robots, per-host gap, time box) with the usual proof (company number / the office
+#            postcode its blocks are registered at) -> Store.add(source 'rmc_agent'), the normal checker decides.
+# At most finder.rmc_agents_per_day lookups a day (code default below). Never counted in ch_bulk / ch_agents: the
+# 'Companies House lists N ...' line stays Companies House's own count.
+AGENT_MIN_BLOCKS = 2
+AGENT_LOOKUPS_PER_DAY = 100
+
+
+def _agent_cap(ctx) -> int:
+    try:
+        return max(0, int(ctx.tunables.get("finder", "rmc_agents_per_day", default=AGENT_LOOKUPS_PER_DAY)))
+    except (TypeError, ValueError, AttributeError):
+        return AGENT_LOOKUPS_PER_DAY
+
+
+def agent_groups(db, min_blocks: int = AGENT_MIN_BLOCKS) -> list[dict]:
+    """Agents of our-area agent-run blocks (rmc_self office 'agent'), one per agent key, biggest first:
+    {key, label, blocks, offices (postcodes, most used first), waiting (rows still 'agent', not a CH care-of)}."""
+    from collections import Counter
+    groups: dict[str, dict] = {}
+    for r in db.all("SELECT company_no, agent, via, postcode, state FROM rmc_self WHERE office='agent' "
+                    "AND agent IS NOT NULL AND agent != ''"):
+        label = agents.clean_label(r["agent"])
+        k = agents.akey(label)
+        if not k:
+            continue
+        g = groups.setdefault(k, {"key": k, "labels": Counter(), "blocks": 0, "pcs": Counter(), "waiting": 0})
+        g["labels"][label] += 1
+        g["blocks"] += 1
+        if r["postcode"] and (r["via"] or "") != SITE_VIA:     # registered at the agent's address: its office
+            g["pcs"][re.sub(r"\s+", "", r["postcode"].upper())] += 1
+        if r["state"] == "agent" and (r["via"] or "") not in COUNTED_VIA:
+            g["waiting"] += 1
+    out = []
+    for g in groups.values():
+        if g["blocks"] < min_blocks:
+            continue
+        g["label"] = max(g["labels"].items(), key=lambda kv: (kv[1], kv[0]))[0]
+        g["offices"] = [p for p, _ in g["pcs"].most_common(5)]
+        out.append(g)
+    return sorted(out, key=lambda g: (-g["blocks"], g["key"]))
+
+
+def agent_plan(db, store: Store, firms, g: dict) -> dict:
+    """What the pass does with one agent group (no network): {'do': skip|known|agent_path|looked|look, ...}."""
+    from . import agent_relink as R
+    label, key = g["label"], g["key"]
+    if R._blocked(store, label):
+        return {"do": "skip", "why": "excluded name"}
+    why = R.not_agent(label)
+    if why:
+        return {"do": "skip", "why": why}
+    try:
+        rows = R.company_rows(db, key)
+    except Exception:                  # noqa: BLE001 - no register table yet: no own row
+        rows = []
+    nos = {R.norm_company_no(r["company_no"]) for r in rows} - {None}
+    if len(nos) == 1:
+        hit = firms.companies(nos)
+        if hit:
+            return {"do": "known", "why": "a firm by its company number", "firm": hit[0]["id"]}
+    pcs = set(g["offices"])
+    named = [f for f in firms.exact(key) if R._pc(f["postcode"]) in pcs]
+    if len(named) == 1:
+        return {"do": "known", "why": "a firm with exactly its name at its office postcode", "firm": named[0]["id"]}
+    try:
+        if db.one("SELECT 1 FROM ch_agents WHERE key=?", (key,)):
+            return {"do": "agent_path", "why": "Companies House lists blocks care of it: the agent path looks it up"}
+    except Exception:                  # noqa: BLE001 - no ch_agents table yet
+        pass
+    if db.kv_get(f"ch_agent:{key}"):
+        return {"do": "looked", "why": "looked up before (agent path)"}
+    why = R._close_to_excluded(store, db, label)
+    if why:
+        return {"do": "skip", "why": why}
+    row = next((r for r in rows if R._pc(r["postcode"]) in pcs), rows[0] if len(nos) == 1 else None)
+    return {"do": "look", "row": row}
+
+
+def _agent_rows_done(ctx, key: str, result: str, firm_id: int | None = None) -> None:
+    """Every waiting row of this agent (not the Companies House care-of ones: the agent path has those) -> agent_done."""
+    ph = ",".join("?" * len(COUNTED_VIA))
+    for r in ctx.db.all(f"SELECT company_no, agent FROM rmc_self WHERE office='agent' AND state='agent' AND "
+                        f"COALESCE(via, '') NOT IN ({ph}) AND agent IS NOT NULL", COUNTED_VIA):
+        if agents.akey(agents.clean_label(r["agent"])) == key:
+            _done(ctx, r["company_no"], result, state="agent_done", firm_id=firm_id)
+
+
+def agent_firms(ctx, store: Store, max_new: int = 50, budget_s: float = 240.0) -> dict:
+    """Card B pass (see above): agents with AGENT_MIN_BLOCKS+ agent-run blocks, once each. -> stats."""
+    from . import agent_relink as R
+    from .gap import agent_company
+    t0 = time.monotonic()
+    ch_bulk.ensure_table(ctx)
+    stats = {"agents": 0, "skip": 0, "known": 0, "agent_path": 0, "looked": 0, "looked_up": 0, "added": 0}
+    day_key = f"rmc_agents_lookups:{ctx.now().date()}"
+    used, cap = int(ctx.db.kv_get(day_key, "0") or 0), _agent_cap(ctx)
+    todo = [g for g in agent_groups(ctx.db) if g["waiting"] and not ctx.db.kv_get(f"rmc_agent:{g['key']}")]
+    if not todo:
+        return stats
+    firms = R._Firms(ctx.db)
+    ids: list[int] = []
+
+    def handle(meta, g) -> None:
+        grp, name, no, rec_pc, town, proof_pc = meta
+        stats["looked_up"] += 1
+        fid = None
+        if g.site and not (g.hints or {}).get("captcha") and not guess.trades_elsewhere(g.hints):
+            kw = f"{AGENT_SOURCE}:{ch_bulk.area_of(rec_pc) or '-'}"
+            keywords.ensure(ctx, kw, AGENT_SOURCE, "core", ch_bulk.area_of(rec_pc))
+            fid = store.add(name=name, website=g.site, source=AGENT_SOURCE, keyword=kw, segment="core",
+                            firm_type=f"managing agent (runs {grp['blocks']} residents' block companies)",
+                            area=town, postcode=rec_pc, company_no=no,
+                            hints={**(g.hints or {}), "blocks": grp["blocks"],
+                                   "found_by": "agent of agent-run block companies (rmc_self)"},
+                            evidence={"proof": g.proof, "how": g.reason, "agent": grp["label"],
+                                      "blocks": grp["blocks"], "proof_postcode": proof_pc})
+        if fid:
+            ids.append(fid)
+            stats["added"] += 1
+            ctx.db.log_event("rmc_agent_added", fid, SOURCE, {"agent": grp["label"], "blocks": grp["blocks"]})
+        result = ("its managing agent added as a firm (checker next)" if fid else
+                  "its managing agent: no website found / already known" if not g.site else
+                  "its managing agent's site not added (CAPTCHA / elsewhere / known)")
+        ctx.db.kv_set(f"rmc_agent:{grp['key']}", result[:80])
+        _agent_rows_done(ctx, grp["key"], result, fid)
+
+    pool = guess.LookupPool(ctx, max(1, int((ctx.tunables.get("finder", "guess_workers", default=8)
+                                             if ctx.tunables else 8) or 8)))
+    try:
+        for grp in todo:
+            if store.halt or time.monotonic() - t0 > budget_s:
+                break
+            stats["agents"] += 1
+            d = agent_plan(ctx.db, store, firms, grp)
+            if d["do"] != "look":
+                stats[d["do"]] += 1
+                ctx.db.kv_set(f"rmc_agent:{grp['key']}", f"{d['do']}: {d['why']}"[:80])
+                _agent_rows_done(ctx, grp["key"], f"its managing agent: {d['why']}", d.get("firm"))
+                continue
+            if used >= cap or not pool.room(lambda: max_new - len(ids), handle):
+                stats["waiting"] = stats.get("waiting", 0) + 1
+                continue
+            r = d["row"]
+            co = ({"name": r["name"], "no": r["company_no"], "postcode": r["postcode"], "town": r["post_town"]}
+                  if r is not None else agent_company(ctx, store, grp["label"]))
+            name = co.get("name") or grp["label"]
+            why = "excluded name" if R._blocked(store, name) else R._close_to_excluded(store, ctx.db, name)
+            no = R.norm_company_no(co.get("no"))
+            if not why and no and firms.company([no]):
+                why = "a firm by its company number (Companies House search)"
+            if why:
+                stats["skip" if "excluded" in why else "known"] += 1
+                ctx.db.kv_set(f"rmc_agent:{grp['key']}", why[:80])
+                _agent_rows_done(ctx, grp["key"], f"its managing agent: {why}")
+                continue
+            proof_pc = R._proof_postcode(co.get("postcode"), grp["offices"])
+            used += 1
+            ctx.db.kv_set(day_key, str(used))
+            ctx.db.kv_set(f"ch_agent:{grp['key']}", "1")         # the agent path never repeats this lookup
+            ctx.db.kv_set(f"rmc_agent:{grp['key']}", "looking")   # once: a crash part-way never repeats it
+            alts = [grp["label"]] if agents.akey(grp["label"]) != agents.akey(name) else []
+            pool.start((name, no, proof_pc, alts), (grp, name, no, co.get("postcode"), co.get("town"), proof_pc))
+        pool.drain(handle)
+    finally:
+        pool.close()
+    return stats
+
+
+def agent_firms_report(db) -> list[str]:
+    """Read-only: what the card B pass does with each agent group (how many are new to us)."""
+    from collections import Counter
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from . import agent_relink as R
+    if not hasattr(db, "is_suppressed"):
+        db = R._RO(db)
+    store = Store(SimpleNamespace(db=db, tunables=R._NoTunables(), limits=R._NoTunables(),
+                                  now=lambda: datetime.now(timezone.utc)))
+    firms = R._Firms(db)
+    groups = agent_groups(db)
+    plan, done = Counter(), Counter()
+    for g in groups:
+        v = db.kv_get(f"rmc_agent:{g['key']}")
+        if v:
+            done[v.split(":")[0].split(" (")[0][:60]] += 1
+            continue
+        if not g["waiting"]:                       # only Companies House care-of rows: the agent path has them
+            plan["agent_path"] += 1
+            continue
+        d = agent_plan(db, store, firms, g)
+        plan[d["do"] if d["do"] != "skip" else "skip: " + d["why"].split(" (")[0]] += 1
+    added = db.scalar("SELECT COUNT(*) FROM firms WHERE source=? AND firm_type LIKE 'managing agent (runs %'",
+                      (AGENT_SOURCE,), default=0)
+    lines = [f"Agents of agent-run blocks, {AGENT_MIN_BLOCKS}+ in our area: {len(groups)} "
+             f"({sum(g['blocks'] for g in groups):,} blocks); new to us (a website lookup next): {plan['look']}"]
+    if plan:
+        lines.append("  not handled yet: " + ", ".join(f"{k} {v}" for k, v in plan.most_common()))
+    if done:
+        lines.append("  handled: " + ", ".join(f"{k} {v}" for k, v in done.most_common(8)))
+    lines.append(f"  added as firms (source {AGENT_SOURCE}, card B): {added}")
+    return lines
+
+
 def agent_leads(ctx, store: Store, n: int = 40) -> dict:
     """Agents of agent-run blocks that Companies House does NOT list care of the agent (its office's postcode, an
     agent firm's name in the registered address, or named on the block's own website): each agent looked up once,
@@ -686,12 +901,17 @@ def run(ctx, max_new: int = 200) -> dict:
         return out
     ensure_table(ctx)
     store = Store(ctx)
+    store.consumer = "source:rmc_self"                 # B6: its Companies House units (finder/value.py)
     if ctx.settings.companies_house_key:
         try:
             out["scan"] = scan(ctx, store)
         except Exception as e:                         # a scan error never stops the lookups
             ctx.db.log_event("source_error", source=SOURCE, data={"error": type(e).__name__, "msg": str(e)[:200]})
     _, out["lookups"] = discover(ctx, store, max_new)
+    try:                                               # card B: agents with 2+ agent-run blocks, once each
+        out["agent_firms"] = agent_firms(ctx, store, max_new=50, budget_s=180.0)
+    except Exception as e:                             # noqa: BLE001 - never stops the run
+        ctx.db.log_event("source_error", source=SOURCE, data={"error": type(e).__name__, "msg": str(e)[:200]})
     try:
         out["agents"] = agent_leads(ctx, store)
     except Exception as e:                             # noqa: BLE001 - never stops the run
@@ -768,6 +988,10 @@ def report(db) -> str:
     ag = db.all("SELECT status, COUNT(*) n FROM firms WHERE source=? GROUP BY status ORDER BY n DESC", (AGENT_SOURCE,))
     lines.append("Their agents added as firms (not listed care of them at Companies House): "
                  + (" · ".join(f"{r['status']} {r['n']}" for r in ag) or "none"))
+    try:                                               # card B: the agents with 2+ agent-run blocks, once each
+        lines += agent_firms_report(db)
+    except Exception as e:                             # noqa: BLE001 - the report never fails on this part
+        lines.append(f"Agents of agent-run blocks: report part failed ({type(e).__name__})")
     return "\n".join(lines)
 
 

@@ -170,3 +170,54 @@ def test_job_wired_and_report_allowlisted(ctx):
     spec.loader.exec_module(core)
     assert core.parse_request("leadbot finder.rates --report\n")
     assert "nothing yet" in R.report(ctx.db)
+
+
+def test_a_council_listed_by_its_page_reads_the_current_quarter_file(ctx, tmp_path):
+    """Croydon publishes a new file each quarter (.../2026-06/all-accounts-...-q1.xlsx): listed by its page + a
+    pattern, each refresh takes the page's current file; a web page instead of a file is an error, not data."""
+    state = {"calls": [], "file": "/2026-06/all-accounts-q1.csv"}
+    page = """<html><body><a href="/2026-06/empty-properties-q1.csv">Empty (CSV)</a>
+      <a href="{f}">Download the report of all accounts (CSV)</a></body></html>"""
+
+    def handler(req):
+        state["calls"].append(req.url.path)
+        if req.url.path == "/robots.txt":
+            return httpx.Response(404)
+        if req.url.path == "/business-rates-foi":
+            return httpx.Response(200, html=page.replace("{f}", state["file"]))
+        if req.url.path.endswith("all-accounts-q1.csv"):
+            return httpx.Response(200, text=rates_csv())
+        if req.url.path.endswith("all-accounts-q2.csv"):
+            return httpx.Response(200, html="<html><body>moved</body></html>")
+        return httpx.Response(404)
+    ctx.fetcher = PoliteFetcher(tmp_path / "c2", per_host_delay=0,
+                                client=httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True))
+    switch_on(ctx, ({"council": "Croydon", "page": "https://www.croydon.test/business-rates-foi",
+                     "match": "all-accounts"},))
+    assert R.files(ctx)[0]["page"] and R.refresh(ctx)[0]["kept"] == 3
+    assert "/2026-06/all-accounts-q1.csv" in state["calls"] and "/2026-06/empty-properties-q1.csv" not in \
+        state["calls"]
+    state["file"] = "/2026-09/all-accounts-q2.csv"
+    assert R.refresh(ctx, force=True) == []
+    ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='source_error' AND source='rates' "
+                                  "ORDER BY id DESC LIMIT 1"))
+    assert ev["error"] == "not a CSV / XLSX file (html)"
+    switch_on(ctx, ({"council": "Camden", "page": "https://www.camden.gov.uk/rates"},))
+    assert R.files(ctx) == []
+
+
+def test_loose_name_rules_only_when_listed_in_limits(ctx, web):
+    web["body"] = rates_csv().replace("Pizza Express (Restaurants) Ltd", "Smith Property Ltd")
+    switch_on(ctx)
+    assert R.refresh(ctx)
+    assert "Smith Property Ltd" not in {r["name"] for r in ctx.db.all("SELECT name FROM rates_companies")}
+
+    class _Loose(_Lim):
+        def get(self, *keys, default=None):
+            if keys[:3] == ("finder", "rates", "loose_names"):
+                return ("property", "nonsense")
+            return super().get(*keys, default=default)
+    ctx.limits = _Loose(ctx.limits.base, ({"council": "Alpha", "url": URL},))
+    assert R.loose_names(ctx) == ("property",)
+    R.refresh(ctx, force=True)
+    assert "Smith Property Ltd" in {r["name"] for r in ctx.db.all("SELECT name FROM rates_companies")}

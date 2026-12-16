@@ -32,6 +32,10 @@ def pytest_cmdline_main(config):
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtestloop(session):
     return _s.run_shard(session)
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config, items):
+    _s.keep_group(config, items)
 """
 
 MODULE = """
@@ -149,3 +153,64 @@ def test_slow_marker_is_registered_and_used_by_the_long_end_to_end_tests():
     assert "pytestmark = pytest.mark.slow" in golden and "SHARD_CHUNK = 10" in golden
     fort = (REPO / "tests" / "test_e2e_fortnight.py").read_text()
     assert "@pytest.mark.slow" in fort.split("def test_fortnight_end_to_end", 1)[0][-200:]
+
+
+# ---------------------------------------------------------------- CI (B6): fixed groups for 4 machines
+def test_shard_groups_split_the_files_once_each_and_combine_with_shards(tmp_path):
+    p = _project(tmp_path, chunked=True)
+    seen = []
+    for g in ("1/2", "2/2"):
+        r, log = _run(p, "--shard-group", g, n_log=f"log{g[0]}.txt")
+        assert r.returncode in (0, 1), r.stdout
+        seen.append(sorted(x for x in log if x.startswith("run ")))
+    assert not set(seen[0]) & set(seen[1])                                       # no test in both groups
+    assert sorted(seen[0] + seen[1]) == sorted([f"run a {i}" for i in range(4)] + [f"run b {i}" for i in range(3)] +
+                                               [f"run c {i}" for i in range(5)] + [f"run d {i}" for i in range(2)])
+    _r2, again = _run(p, "--shard-group", "1/2", n_log="again.txt")
+    assert sorted(x for x in again if x.startswith("run ")) == seen[0]          # the same group every time
+    r3, log3 = _run(p, "--shard-group", "1/2", "--shards", "2", "--junitxml=junit.xml", n_log="log3.txt")
+    assert sorted(x for x in log3 if x.startswith("run ")) == seen[0]          # same group, now in 2 processes
+    assert (p / "junit.shard1.xml").exists() and (p / "junit.shard2.xml").exists() and not (p / "junit.xml").exists()
+    with pytest.raises(ValueError):
+        shards.parse_group("5/4")
+
+
+def test_the_split_is_fixed_and_balanced_by_expected_time():
+    def item(name, browser):
+        return SimpleNamespace(nodeid=f"tests/{name}.py::t", fixturenames=("browser",) if browser else (),
+                               module=None)
+    groups = {f"tests/b{i}.py": [item(f"b{i}", True)] * (10 - i) for i in range(6)}
+    groups.update({f"tests/n{i}.py": [item(f"n{i}", False)] * 30 for i in range(20)})
+    a, b = shards.split(groups, 4), shards.split(dict(reversed(list(groups.items()))), 4)
+    assert a == b                                                                 # same tests in, same split out
+    assert sorted(k for g in a for k in g) == sorted(groups)
+    loads = [sum(shards._cost(groups[k]) for k in g) for g in a]
+    assert max(loads) - min(loads) <= 3 * shards.BROWSER_WEIGHT + 1
+
+
+def test_per_shard_junit_paths():
+    assert shards.per_shard(["-q", "--junitxml=out/j.xml"], 0) == ["-q", "--junitxml=out/j.shard1.xml"]
+    assert shards.per_shard(["--junit-xml", "j"], 2) == ["--junit-xml", "j.shard3"]
+
+
+def test_dns_is_offline_in_tests_like_the_workspace_stub():
+    import dns.resolver
+    with pytest.raises(Exception) as e:
+        dns.resolver.resolve("constfix.co.uk", "MX")
+    assert type(e.value).__name__ == "NoNameservers"
+    with pytest.raises(Exception):
+        dns.resolver.Resolver().resolve("constfix.co.uk", "A")
+
+
+def test_ci_workflow_runs_only_on_ci_branches_reads_only_and_has_no_secrets():
+    import yaml
+    text = (REPO / ".github" / "workflows" / "tests.yml").read_text()
+    wf = yaml.safe_load(text)
+    assert wf["on"] == {"push": {"branches": ["ci/**"]}, "workflow_dispatch": None}      # never release/* or main
+    assert wf["permissions"] == {"contents": "read"} and "secrets." not in text
+    job = wf["jobs"]["suite"]
+    assert job["timeout-minutes"] <= 40 and job["strategy"]["matrix"]["group"] == [1, 2, 3, 4]
+    run = "\n".join(s.get("run", "") for s in job["steps"])
+    assert "--shard-group ${{ matrix.group }}/4 --shards 3" in run and "git push" not in run
+    sh = (REPO / "docs" / "handover" / "ci.sh").read_text()
+    assert 'br="ci/' in sh and "refs/heads/$br" in sh and "release/" not in sh.split("set -uo pipefail", 1)[1]

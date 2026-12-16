@@ -806,6 +806,19 @@ def job_contact_names(ctx):
     recheck(ctx)
 
 
+def job_voice_calls(ctx):
+    """B4 (16 Dec): AI calls to firms that agreed to hear from ConstFix - OFF (limits voice.enabled, wording approval,
+    line, budget, window; leadbot/voice/calls.py). One call per run, one at a time."""
+    from .voice.calls import run
+    run(ctx)
+
+
+def job_voice_handoff(ctx):
+    """B4: finished AI calls -> summary + transcript to sales@ and a Telegram alert (leadbot/voice/handoff.py)."""
+    from .voice.handoff import pending
+    pending(ctx)
+
+
 def job_hygiene(ctx):
     from .hygiene import run_nightly
     run_nightly(ctx)
@@ -819,6 +832,11 @@ def job_hygiene(ctx):
         recheck_contacts(ctx)
     except Exception as e:
         log.warning("block recheck_contacts failed: %s", type(e).__name__)
+    try:            # BLOCKB (Ray: never directors' emails): officers of email-lane firms with named addresses, before 08:00
+        from .checker.officers import warm as warm_officers
+        warm_officers(ctx)
+    except Exception as e:
+        log.warning("officers warm failed: %s", type(e).__name__)
     try:            # BLOCKB 16 Dec: addresses read from a page without their first letter ('troudgreen@')
         from .checker.email_cleanup import recheck_cut
         recheck_cut(ctx)
@@ -910,6 +928,8 @@ def jobs(ctx=None) -> list[Job]:
         Job("deliverability", job_deliverability, at="07:15", pausable=False),
         Job("hygiene", job_hygiene, at="02:30"),
         Job("contact_names", job_contact_names, at="02:50"),                # B4: role words never a first name
+        Job("voice_calls", job_voice_calls, every=timedelta(minutes=10)),    # B4: AI calls, OFF (voice.enabled)
+        Job("voice_handoff", job_voice_handoff, every=timedelta(minutes=5)),  # B4: finished calls -> sales@
         Job("reclassify", job_reclassify, every=timedelta(hours=6)),
         Job("ops", job_ops, at="03:15", pausable=False),
         Job("ray_sync", job_ray_sync, every=timedelta(hours=2), pausable=False),
@@ -1147,7 +1167,14 @@ def _lane_loop(ctx, lane_jobs, stop: threading.Event) -> None:
     """Never dies: a failure in due()/run() (e.g. 'database is locked') is logged and the lane carries on."""
     while not stop.is_set():
         try:
-            for j in lane_jobs:
+            jobs_now = lane_jobs
+            if lane_jobs and getattr(lane_jobs[0], "lane", "") == "find":
+                try:                                     # B6 (R3 card A): highest source value first, when on
+                    from .finder.value import order_jobs
+                    jobs_now = order_jobs(ctx, lane_jobs)
+                except Exception:                        # noqa: BLE001
+                    jobs_now = lane_jobs
+            for j in jobs_now:
                 if stop.is_set():
                     break
                 if j.due(ctx):
