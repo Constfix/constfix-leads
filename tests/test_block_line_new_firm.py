@@ -262,3 +262,77 @@ def test_rotation_carries_the_line_only_when_switched_on(ctx, dec16, monkeypatch
     m = ctx.db.one("SELECT * FROM messages WHERE id=?", (w.write_message(ctx, small, "rotation", "form"),))
     assert m["personal_line"] == 0 and "Companies House" not in m["body"]          # no blocks: as before
     assert w.words_before_signoff(m["body"]) <= w.FORM_MAX_WORDS
+
+
+# ---------------------------------------------------------------- lead 16 Dec: the line needs STRICT proof
+def test_agents_job_links_only_by_strict_proof(ctx, dec16):
+    blocks(ctx, AGENT, 5, PC)
+    named = firm(ctx, company_no=None, postcode="E1 1AA")           # the agent's exact name, nothing else
+    agents.refresh(ctx, force=True)
+    a = ctx.db.one("SELECT firm_id, state, link_how FROM ch_agents WHERE key=?", (KEY,))
+    assert a["firm_id"] is None and a["state"] == "done"            # old: linked by name; now no link, no lookup
+    assert w.block_count_line(ctx, f(ctx, named)) is None
+    ctx.db.execute("UPDATE firms SET postcode=? WHERE id=?", (PC, named))     # the agent's office postcode: proof
+    ctx.db.kv_set("ch_agents_refreshed", "")
+    agents.refresh(ctx, force=True)
+    a = ctx.db.one("SELECT firm_id, link_how FROM ch_agents WHERE key=?", (KEY,))
+    assert (a["firm_id"], a["link_how"]) == (named, "name + office postcode (refresh)")
+    assert w.block_count_line(ctx, f(ctx, named)) == LINE.format(n=5)
+
+
+def test_existing_links_are_kept_and_flagged_once(ctx, dec16):
+    blocks(ctx, AGENT, 5, PC)
+    register(ctx, NO, AGENT, PC)
+    proved = firm(ctx, postcode=None)                                # its company number proves it
+    agent(ctx, AGENT, 5, firm_id=proved)
+    blocks(ctx, "RISE4", 4, "W12 7AA", prefix="R")
+    rise = firm(ctx, name="RISE4 LTD", domain="rise4.test", company_no="15540914", postcode="OX29 4SX")
+    agent(ctx, "RISE4", 4, firm_id=rise)                             # live 16 Dec: linked by name only
+    blocks(ctx, "OAKWOOD ESTATES", 3, "SE1 1AA", prefix="O")
+    other = firm(ctx, name="Some Lettings Ltd", domain="some.test", company_no=None, postcode="E9 9ZZ")
+    agent(ctx, "OAKWOOD ESTATES", 3, firm_id=other)                  # linked by some other path, unprovable
+    from leadbot.finder.agent_relink import flag_links
+    assert flag_links(ctx, force=True) == {"strict": 1, "name_only": 1, "unproved": 1}
+    hows = {r["key"]: (r["firm_id"], r["link_how"]) for r in ctx.db.all("SELECT key, firm_id, link_how FROM ch_agents")}
+    assert hows[KEY] == (proved, "company number (re-proved)")
+    assert hows["rise4"] == (rise, "name_only") and hows["oakwood estates"] == (other, "unproved")   # links kept
+    assert w.block_count_line(ctx, f(ctx, proved)) == LINE.format(n=5)
+    assert w.block_count_line(ctx, f(ctx, rise)) is None and w.block_count_line(ctx, f(ctx, other)) is None
+    assert flag_links(ctx) is None                                   # once (kv flag)
+
+
+def test_checker_proof_upgrades_a_name_only_link(ctx, dec16):
+    blocks(ctx, AGENT, 6, PC)
+    fid = firm(ctx, company_no=None)
+    agent(ctx, AGENT, 6, firm_id=fid)
+    ctx.db.execute("UPDATE ch_agents SET link_how='name_only'")
+    assert R.line_blocks(ctx.db, f(ctx, fid)) == 6                   # the matcher proves it when writing anyway
+    ctx.db.execute("UPDATE firms SET postcode='E1 1AA' WHERE id=?", (fid,))
+    assert w.block_count_line(ctx, f(ctx, fid)) is None              # name-only link, no proof now: no line
+    out = R.link_at_check(ctx, f(ctx, fid), None, [], [PC])          # the site shows the office postcode
+    assert out[0]["already"] and ctx.db.scalar("SELECT link_how FROM ch_agents") == "name + office postcode (check)"
+    assert w.block_count_line(ctx, f(ctx, fid)) == LINE.format(n=6)
+
+
+def test_relink_name_steps_never_give_the_line(ctx, dec16):
+    blocks(ctx, AGENT, 8, "N1 9ZZ")
+    fid = firm(ctx, company_no=None, postcode="E1 1AA")
+    agent(ctx, AGENT, 8)
+    R.ensure(ctx)
+    R._mark(ctx, KEY, "linked: exact name", fid)                     # LEAD3's ladder, 'exact name' step
+    assert ctx.db.scalar("SELECT link_how FROM ch_agents WHERE key=?", (KEY,)) == "relink: exact name"
+    assert linked(ctx) == fid and w.block_count_line(ctx, f(ctx, fid)) is None
+
+
+def test_fold_carries_the_links_flag(ctx, dec16):
+    from leadbot.finder import agent_fold
+    blocks(ctx, "COMMON GROUND", 3, PC, prefix="C")
+    blocks(ctx, "COMMON GROUND ESTATE & PROPERTY MANAGEMENT", 9, "SE1 1AA", prefix="D")
+    main = agent(ctx, "COMMON GROUND ESTATE & PROPERTY MANAGEMENT", 9)
+    var = agent(ctx, "COMMON GROUND", 3)
+    fid = firm(ctx, name="Common Ground", domain="cg.test", company_no=None, postcode="E1 1AA")
+    ctx.db.execute("UPDATE ch_agents SET firm_id=?, link_how='name + office postcode (check)' WHERE key=?", (fid, var))
+    agent_fold.apply(ctx)
+    r = ctx.db.one("SELECT firm_id, link_how, blocks FROM ch_agents WHERE key=?", (main,))
+    assert (r["firm_id"], r["link_how"], r["blocks"]) == (fid, "name + office postcode (check)", 12)
+    assert w.block_count_line(ctx, f(ctx, fid)) == LINE.format(n=12)

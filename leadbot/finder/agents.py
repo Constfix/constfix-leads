@@ -92,7 +92,8 @@ CREATE INDEX IF NOT EXISTS ch_agents_queue ON ch_agents(state, gained, new_block
 
 
 FRESH_COLUMNS = (("fresh_blocks", "INTEGER NOT NULL DEFAULT 0"), ("fresh_names", "TEXT"),
-                 ("merged_into", "TEXT"))      # ENH1: a stale old label / a name variant -> the agent's key
+                 ("merged_into", "TEXT"),      # ENH1: a stale old label / a name variant -> the agent's key
+                 ("link_how", "TEXT"))         # BLOCKLINE: how firm_id was proved (agent_relink.is_strict_how)
 
 
 def ensure_table(ctx) -> None:
@@ -186,20 +187,38 @@ def refresh(ctx, force: bool = False) -> int:
         fid = by_no.get(norm_company_no(r["company_no"]) or "")
         if fid:
             own[r["name_norm"]].add(fid)
-    upd = []
+    # Lead 16 Dec (release 5): NEW links only by agent_relink's strict matcher (company number, exact name + office /
+    # registered postcode). A firm with the agent's name alone is no longer linked: the agent counts as looked up
+    # (no website lookup wasted on a firm we have), but nothing states its blocks to that firm.
+    from .agent_relink import ensure_link_col, flag_links, strict_how_for
+    ensure_link_col(ctx.db)
+    upd, hows = [], []
     for r in ctx.db.all("SELECT key, state, firm_id FROM ch_agents WHERE state NOT IN ('stale', 'merged')"):
-        fid = r["firm_id"] or firms.get(r["key"])
-        if not fid and len(own.get(r["key"], ())) == 1:
-            fid = next(iter(own[r["key"]]))
-            ctx.db.log_event("agent_relinked", fid, "ch_agents", {"key": r["key"], "how": "company number (refresh)"})
+        fid = r["firm_id"]
+        named = not fid and r["key"] in firms
+        if not fid:
+            for cand in dict.fromkeys([*([firms[r["key"]]] if named else []), *sorted(own.get(r["key"], ()))]):
+                f = ctx.db.one("SELECT * FROM firms WHERE id=?", (cand,))
+                how = strict_how_for(ctx.db, f, r["key"]) if f is not None else None
+                if how:
+                    fid = cand
+                    hows.append((f"{how} (refresh)", r["key"]))
+                    ctx.db.log_event("agent_relinked", fid, "ch_agents", {"key": r["key"], "how": f"{how} (refresh)"})
+                    break
         if not fid and ctx.db.kv_get(f"ch_agent_retry:{r['key']}") == "open":
             continue                     # reopened for one more lookup (reopen_lost): leave it queued
-        looked = r["state"] == "done" or ctx.db.kv_get(f"ch_agent:{r['key']}") or fid
+        looked = r["state"] == "done" or ctx.db.kv_get(f"ch_agent:{r['key']}") or fid or named
         if looked and (r["state"] != "done" or fid != r["firm_id"]):
             upd.append((fid, r["key"]))
     if upd:
         ctx.db.conn.executemany("UPDATE ch_agents SET state='done', firm_id=?, done_at=COALESCE(done_at, "
                                 "datetime('now')) WHERE key=?", upd)
+    if hows:
+        ctx.db.conn.executemany("UPDATE ch_agents SET link_how=? WHERE key=?", hows)
+    try:                                 # once: existing links judged (kept; name-only ones never give the line)
+        flag_links(ctx)
+    except Exception as e:               # noqa: BLE001 - a flag pass never stops the recount
+        ctx.db.log_event("source_error", source="ch_agents:flags", data={"error": type(e).__name__})
     _mark_fresh(ctx, today)
     try:                                 # ENH1: name variants of one agent add up; stale rows point to their agent
         from .agent_fold import apply as fold
