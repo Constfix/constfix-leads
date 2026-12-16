@@ -657,6 +657,21 @@ def job_cqc(ctx):
     run(ctx)
 
 
+def job_claude_sites(ctx):
+    """BLOCKB (lead 16 Dec): Claude web-search website finder for register rows with no site. OFF until Ray's cap
+    (limits finder.claude_sites.monthly_cap_usd, 0 = off) is set; paced per hour; its own spend line."""
+    from .finder.claude_sites import run
+    run(ctx)
+
+
+def _claude_sites_on(ctx) -> bool:
+    try:
+        from .finder.claude_sites import enabled
+        return enabled(ctx)
+    except Exception:          # noqa: BLE001
+        return False
+
+
 def _cqc_urgent(ctx) -> bool:
     from .finder.cqc import pending
     return pending(ctx)
@@ -868,6 +883,8 @@ def jobs(ctx=None) -> list[Job]:
             urgent_every=timedelta(hours=2)),                                    # BLOCKB: off until switched on
         Job("cqc", job_cqc, every=timedelta(hours=12), lane="find", urgent=_cqc_urgent,
             urgent_every=timedelta(hours=2)),                                    # BLOCKB: off until switched on
+        Job("claude_sites", job_claude_sites, every=timedelta(minutes=10), lane="find",
+            when=_claude_sites_on),                                              # BLOCKB: off (cap 0) until Ray's budget
         Job("safeagent", job_safeagent, every=timedelta(hours=6), lane="find", urgent=_safeagent_urgent,
             urgent_every=timedelta(minutes=30)),                                 # SOURCE1: while work is left
         Job("rmc_self", job_rmc_self, every=timedelta(hours=1), lane="find"),     # BLOCK1: switch + daily cap

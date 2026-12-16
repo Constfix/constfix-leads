@@ -327,7 +327,8 @@ def costs(c, limits, now: datetime, dry_run: bool) -> dict:
     brave_today = int(_scalar(c, "SELECT SUM(units) FROM spend WHERE provider='brave' AND ts>=?",
                               (day_bounds(now.date())[0],)))
     llm = float(_scalar(c, "SELECT SUM(cost_usd) FROM spend WHERE provider='llm' AND ts>=?", (month,), 0.0))
-    paid = float(_scalar(c, "SELECT SUM(cost_usd) FROM spend WHERE provider!='llm' AND ts>=?", (month,), 0.0))
+    paid = float(_scalar(c, "SELECT SUM(cost_usd) FROM spend WHERE provider NOT IN ('llm','anthropic_ws_sites') "
+                            "AND ts>=?", (month,), 0.0))
     return {"brave_used": brave, "brave_free": BRAVE_FREE_PER_MONTH,
             "brave_left": max(0, BRAVE_FREE_PER_MONTH - brave), "brave_today": brave_today,
             "ai_usd": round(llm, 2), "ai_cap_usd": float(_lim(limits, "llm", "monthly_cap_usd", default=5)),

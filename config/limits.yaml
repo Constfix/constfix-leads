@@ -216,6 +216,11 @@ identity:
   reply_to: "sales@constfix.co.uk"
   never_use: ["info@constfix.co.uk", "020 8144 8113", "02081448113"]
 
+finder:
+  claude_sites:                    # BLOCKB 16 Dec (lead): Claude web-search website finder for register rows with no
+    monthly_cap_usd: 0             # site (finder/claude_sites.py). 0 = OFF. Its own spend line (anthropic_ws_sites),
+    per_hour: 30                   # never the AI cap / paid-data budget. Read 'leadbot finder.claude_sites --measure'.
+
 llm:
   monthly_cap_usd: 50              # Ray (15 Dec 17:36): "ai this month cost increase it its okey" - was 5
 

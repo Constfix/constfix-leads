@@ -19,6 +19,9 @@ PRICES = {
 }
 
 
+OWN_LINES = ("anthropic_ws_sites",)   # spend lines with their own monthly cap (finder/claude_sites.py)
+
+
 class Budget:
     def __init__(self, db, limits):
         self.db = db
@@ -39,8 +42,9 @@ class Budget:
         if provider:
             return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider=?",
                                         (self.month_start(), provider), 0.0))
-        return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider!='llm'",
-                                    (self.month_start(),), 0.0))
+        # the AI ('llm') and the Claude website finder (OWN_LINES: its own cap) are not paid-data spend
+        return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider NOT IN ('llm', "
+                                    + ",".join(f"'{p}'" for p in OWN_LINES) + ")", (self.month_start(),), 0.0))
 
     def units_used(self, provider: str) -> int:
         return int(self.db.scalar("SELECT SUM(units) FROM spend WHERE ts>=? AND provider=?",
