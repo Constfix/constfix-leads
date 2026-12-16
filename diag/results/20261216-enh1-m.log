@@ -1,0 +1,72 @@
+== diag 20261216-enh1-m at 2026-12-16T02:16:56Z (server time UTC) ==
+
+$ sql: SELECT f.status, CASE WHEN f.reject_reason LIKE 'not confirmed corporate%' THEN 'pecr' ELSE substr(COALESCE(f.reject_reason,'-'),1,40) END r, COUNT(*) n, SUM(f.company_no IS NOT NULL) with_no FROM firms f WHERE f.firm_type LIKE 'managing agent%' GROUP BY f.status, r ORDER BY n DESC LIMIT 30
+status	r	n	with_no
+verified	-	17	17
+rejected	not a firm type that hires contractors (	8	4
+rejected	no target segment fit (site doesn't show	7	6
+rejected	pecr	7	1
+rejected	sole trader / ordinary partnership (PECR	6	4
+rejected	site unreachable or blocks bots (blocked	5	0
+rejected	no usable form without CAPTCHA, no email	4	3
+rejected	outside area (London and the towns withi	4	1
+contacted	-	1	1
+rejected	group-owned ('part of the J. Dauman Grou	1	1
+rejected	repair contractor that competes with us	1	1
+rejected	segment 'sellers' is switched off	1	0
+(12 row(s))
+
+$ sql: SELECT f.id, substr(f.name,1,45) name, f.domain, f.company_no, f.source, b.name bname, b.sic, b.postcode bpc, substr(json_extract(e.data,'$.postcodes'),1,60) pcs, f.checked_at FROM firms f JOIN events e ON e.id=(SELECT MAX(id) FROM events WHERE firm_id=f.id AND type='rejected') LEFT JOIN ch_bulk b ON b.company_no=f.company_no WHERE f.firm_type LIKE 'managing agent%' AND f.status='rejected' AND f.reject_reason LIKE 'not confirmed corporate%' ORDER BY f.id DESC LIMIT 100
+id	name	domain	company_no	source	bname	sic	bpc	pcs	checked_at
+3368	J J Properties	jjpropertieslondon.co.uk	None	brave	None	None	None	[]	2026-12-16 00:13:49
+3213	Chartwell Residential	chartwelluk.com	None	brave	None	None	None	["SW15 2JX"]	2026-12-16 00:07:47
+3177	All our staff are National Federation of Prop	samanthajaneltd.co.uk	None	brave	None	None	None	["SE7 8UG"]	2026-12-16 00:06:09
+3176	One Stop Estates	onestopestates.com	None	brave	None	None	None	["SE7 7QU"]	2026-12-16 00:06:03
+2347	SOLUM ESTATES LTD	solumestates.com	10617533	ch_bulk	None	None	None	["HA3 5DQ","HA8 5AW"]	2026-12-15 21:42:42
+1314	MAS PROPERTY SERVICES LIMITED	maspropertyservices.co.uk	None	ch_bulk	None	None	None	["W14 0HA"]	2026-12-15 21:48:36
+41	Managing agent	lloyds.com	None	brave	None	None	None	["EC3M 7HA","ME4 4RN"]	2026-12-15 22:05:05
+(7 row(s))
+
+$ sql: SELECT a.blocks, a.label, f.id, f.status, f.company_no, substr(f.reject_reason,1,50) rr FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE a.state != 'stale' AND f.status='rejected' ORDER BY a.blocks DESC LIMIT 40
+blocks	label	id	status	company_no	rr
+80	GATEWAY PROPERTY MANAGEMENT	986	rejected	None	group-owned ('part of the Gateway Group')
+56	HAMILTON CHASE	994	rejected	None	not confirmed corporate (PECR)
+38	MANAGED PARTNERSHIPS	319	rejected	None	suppressed name 'managed partnerships' (exclude/DN
+16	WHITE & SONS	1816	rejected	None	site unreachable or blocks bots (blocked)
+16	AVERYS PROPERTY MANAGEMENT	698	rejected	None	site unreachable or blocks bots (ConnectTimeout)
+16	CADMUS PROPERTY	168	rejected	None	site unreachable or blocks bots (blocked)
+12	LEES-BUCKLEY & CO	1306	rejected	08972058	looks inactive: files dormant accounts at Companie
+10	JSG BLOCK MANAGEMENT LTD	1401	rejected	13132529	looks inactive: accounts overdue at Companies Hous
+10	EKOR GROUP	753	rejected	None	site unreachable or blocks bots (blocked)
+6	HONEYDELL BLOCK MANAGEMENT LTD	1137	rejected	None	site unreachable or blocks bots (ConnectError)
+6	MARTIN & CO	1463	rejected	None	site unreachable or blocks bots (blocked)
+6	LEETE ESTATE MANAGEMENT	1151	rejected	None	site unreachable or blocks bots (blocked)
+5	VISION PROPERTY AND ESTATE MANAGEMENT UK LTD	1090	rejected	None	not confirmed corporate (PECR)
+5	WRIGHT PROPERTY MANAGEMENT LIMITED	937	rejected	None	site unreachable or blocks bots (ConnectTimeout)
+5	ASH PONSONBY	477	rejected	None	site unreachable or blocks bots (blocked)
+4	COTLEIGH PROPERTY	969	rejected	None	not confirmed corporate (PECR)
+3	KITES PROPERTY SERVICES LTD	1457	rejected	None	parked or for-sale website
+3	METTA PROPERTY MANAGEMENT	1464	rejected	None	site unreachable or blocks bots (blocked)
+3	HOUGHTON ESTATES	268	rejected	None	suppressed name 'houghton estates' (exclude/DNC/cl
+3	BELLWAY HOMES LIMITED	3494	rejected	00670176	outside area (London and the towns within about an
+2	HEMINSTONE ESTATES & BLOCK MANAGEMENT LTD	786	rejected	None	not confirmed corporate (PECR)
+2	B20 LTD	2423	rejected	04657557	sole trader / ordinary partnership (PECR)
+2	MARTYN GERRARD	839	rejected	None	no usable form without CAPTCHA, no email (form has
+2	MORTEMORE MACKAY	331	rejected	None	site unreachable or blocks bots (blocked)
+2	ASPECT PROPERTY MANAGEMENT LIMITED	949	rejected	None	area unknown
+2	DMG PROPERTY MANAGEMENT LIMITED	1395	rejected	None	site unreachable or blocks bots (ConnectTimeout)
+2	BURKINSHAW BLOCK MANAGEMENT	1383	rejected	None	site unreachable or blocks bots (HTTP 404)
+2	COLIN BIBRA ESTATE AGENTS LTD	967	rejected	None	suppressed name 'colin bibra' (exclude/DNC/client 
+2	FISHMAN BRAND STONE	1985	rejected	OC459923	no usable form without CAPTCHA, no email
+2	PINNACLE HOUSING LTD	1310	rejected	02246643	not confirmed corporate (PECR)
+1	JRS FINANCIAL	1674	rejected	16577497	no target segment fit (site doesn't show a target 
+1	L&V ASSOCIATES LIMITED	1754	rejected	12557522	no target segment fit (site doesn't show a target 
+1	CAXTONS	510	rejected	None	site unreachable or blocks bots (blocked)
+1	JA MANAGEMENT	3407	rejected	None	no usable form without CAPTCHA, no email (form has
+1	ACCOUNTELL LTD	1525	rejected	08890952	not a firm type that hires contractors (company se
+1	LITCHFIELDS	1021	rejected	None	site unreachable or blocks bots (blocked)
+1	JAMIESON ALEXANDER	2024	rejected	08105735	not a firm type that hires contractors (mortgage b
+1	EDGEFIELD ESTATE MANAGEMENT	210	rejected	None	not confirmed corporate (PECR)
+1	CHRISTIAN REID BLOCK MANAGEMENT LIMITED	1111	rejected	None	not confirmed corporate (PECR)
+1	ASCOT SINCLAIR ASSOCIATES	1402	rejected	04250465	not a firm type that hires contractors (mortgage b
+(40 row(s))
