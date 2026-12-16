@@ -93,6 +93,19 @@ def test_site_naming_its_managing_agent_hands_the_agent_on(block):
     assert ctx.db.scalar("SELECT blocks FROM ch_agents WHERE key='pinewood block management'") == 1
 
 
+def test_hand_off_to_an_agent_already_looked_up_is_counted_not_left_waiting(ctx):
+    from leadbot.finder import agents, new_blocks
+    ctx.db.kv_set("ch_agent:oak block management", "1")                           # looked up before
+    assert new_blocks.hand_to_agent(ctx, "B1", "1 ASH COURT LTD", "N1 1AA", "London", "OAK BLOCK MANAGEMENT LTD")
+    assert new_blocks.hand_to_agent(ctx, "B2", "2 ASH COURT LTD", "N1 1AA", "London", "NEW AGENT ESTATES LTD")
+    rows = {r["company_no"]: r for r in ctx.db.all("SELECT * FROM ch_bulk")}
+    assert (rows["B1"]["state"], rows["B1"]["skipped"]) == ("done", "agent seen") and rows["B1"]["done_at"]
+    assert (rows["B2"]["state"], rows["B2"]["skipped"]) == ("new", None)        # a new agent: the existing look-up
+    assert not new_blocks.hand_to_agent(ctx, "B1", "1 ASH COURT LTD", "N1 1AA", "London", "OTHER LTD")   # kept as is
+    agents.refresh(ctx, force=True)
+    assert ctx.db.scalar("SELECT blocks FROM ch_agents WHERE key='oak block management'") == 1
+
+
 def test_unnamed_agent_or_repair_portal_rejects_without_hand_off_and_self_managed_wins(block):
     ctx, web = block
     from leadbot.finder import ch_bulk

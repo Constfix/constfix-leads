@@ -307,11 +307,16 @@ def hand_to_agent(ctx, no: str, name: str, postcode: str | None, town: str | Non
     try:
         ch_bulk.ensure_table(ctx)
         pc = " ".join((postcode or "").upper().split()) or None
+        # an agent already looked up needs no second look: the row is counted (agents.refresh reads every state) but
+        # not left waiting - thousands of waiting rows would read as 'register file not used up' (gap.py, load_urgent)
+        seen = bool(ctx.db.kv_get(f"ch_agent:{agents.akey(agents.clean_label(label))}"))
         cur = ctx.db.execute(
             "INSERT OR IGNORE INTO ch_bulk(company_no, name, name_norm, sic, segment, postcode, area, post_town, "
-            "care_of, category, incorporated, score, snapshot) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NULL)",
+            "care_of, category, incorporated, score, snapshot, state, skipped, done_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NULL,?,?,CASE WHEN ?='done' THEN datetime('now') END)",
             (no, name or "", agents.akey(name), chm.RMC, "core", pc, ch_bulk.area_of(pc), town or "", label,
-             ctype or "", incorporated or "", 3))
+             ctype or "", incorporated or "", 3, "done" if seen else "new", "agent seen" if seen else None,
+             "done" if seen else "new"))
         if cur.rowcount:
             return True
         return bool(ctx.db.execute("UPDATE ch_bulk SET care_of=? WHERE company_no=? AND (care_of IS NULL OR care_of='')",
