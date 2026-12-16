@@ -1,0 +1,24 @@
+== diag review1-e-1 at 2026-12-16T16:29:17Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.domain, f.big_blocks, (SELECT MAX(a.blocks) FROM ch_agents a WHERE a.firm_id=f.id) ch_blocks, (SELECT group_concat(p.portal) FROM firm_portals p WHERE p.firm_id=f.id) portals, f.status, f.channel FROM firms f WHERE f.id IN (665, 992, 235, 306)
+id	domain	big_blocks	ch_blocks	portals	status	channel
+235	fullergilbert.co.uk	None	None	None	verified	email
+306	livinestateagents.co.uk	None	None	None	verified	form
+665	thepropertymanageruk.co.uk	None	None	None	verified	email
+992	halliwellmarks.co.uk	None	None	None	verified	email
+(4 row(s))
+
+$ sql: SELECT f.id, f.domain, f.big_blocks, (SELECT group_concat(p.portal) FROM firm_portals p WHERE p.firm_id=f.id) portals, (SELECT MAX(h.contacted_on) FROM contact_history h WHERE h.domain=f.domain AND h.source IN ('forms_used:sent','forms_used:probably_sent')) ray_form FROM firms f WHERE f.channel='email' AND f.status IN ('verified','contacted') AND (COALESCE(f.big_blocks,0) >= 20 OR EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id AND p.portal IN ('fixflo','dwellant'))) AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND h.source IN ('forms_used:sent','forms_used:probably_sent') AND h.contacted_on BETWEEN '2026-12-04' AND '2026-12-10') AND NOT EXISTS (SELECT 1 FROM contact_history h2 WHERE h2.domain=f.domain AND (h2.replied=1 OR (h2.contacted_on > '2026-12-10' AND h2.source != 'forms_used:worked_not_sent')))
+id	domain	big_blocks	portals	ray_form
+406	spaceestates.com	21	None	2026-12-09
+337	neildouglas.co.uk	131	None	2026-12-08
+371	rdsepropertymanagement.co.uk	None	dwellant	2026-12-08
+576	hortonandgarton.co.uk	None	fixflo	2026-12-08
+323	mbhousing.uk	None	fixflo	2026-12-09
+387	roseandcoestates.co.uk	None	fixflo	2026-12-10
+670	tradingplacesproperty.com	None	fixflo	2026-12-09
+118	accommodateuk.com	None	fixflo	2026-12-10
+243	goodfellows.co.uk	None	fixflo	2026-12-08
+500	brookings.co.uk	None	fixflo	2026-12-09
+193	commongroundestates.co.uk	125	None	2026-12-08
+(11 row(s))

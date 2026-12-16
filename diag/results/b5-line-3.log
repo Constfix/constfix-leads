@@ -1,0 +1,17 @@
+== diag b5-line-3 at 2026-12-16T16:29:17Z (server time UTC) ==
+
+$ sql: SELECT COUNT(*) AS linked_3plus, SUM(num_ok) AS by_number, SUM(pc_ok) AS by_office_pc, SUM(num_ok = 0 AND pc_ok = 0) AS neither FROM (SELECT f.id, EXISTS (SELECT 1 FROM ch_bulk b WHERE b.company_no = f.company_no AND b.sic != '98000' AND b.name_norm = a.key) AS num_ok, EXISTS (SELECT 1 FROM ch_bulk b2 WHERE b2.sic = '98000' AND (b2.postcode = f.postcode OR b2.postcode = (SELECT b3.postcode FROM ch_bulk b3 WHERE b3.company_no = f.company_no)) AND b2.care_of LIKE a.label || '%') AS pc_ok FROM ch_agents a JOIN firms f ON f.id = a.firm_id WHERE a.blocks >= 3 AND f.status IN ('verified', 'contacted'))
+linked_3plus	by_number	by_office_pc	neither
+43	18	36	7
+(1 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.postcode, f.company_no, a.label, a.blocks, a.areas FROM ch_agents a JOIN firms f ON f.id = a.firm_id WHERE a.blocks >= 3 AND f.status IN ('verified', 'contacted') AND NOT EXISTS (SELECT 1 FROM ch_bulk b WHERE b.company_no = f.company_no AND b.sic != '98000' AND b.name_norm = a.key) AND NOT EXISTS (SELECT 1 FROM ch_bulk b2 WHERE b2.sic = '98000' AND (b2.postcode = f.postcode OR b2.postcode = (SELECT b3.postcode FROM ch_bulk b3 WHERE b3.company_no = f.company_no)) AND b2.care_of LIKE a.label || '%') ORDER BY a.blocks DESC LIMIT 25
+id	name	domain	postcode	company_no	label	blocks	areas
+4030	UDL Estate Management	udl-estatemanagement.co.uk	TW18 4EN	10115150	UDL ESTATE MANAGEMENT	12	["TW"]
+167	Butler & Stag	butlerandstag.uk	IG9 5BD	09550372	BUTLER & STAG	8	["IG"]
+728	Cooper Hirst	cooper-hirst.com	CM2 9FA	02389492	COOPER HIRST LTD	7	["CM"]
+278	Islington Properties	islingtonproperties.com	N7 8RH	05850031	ISLINGTON PROPERTIES LIMITED	7	["N"]
+3397	ENGEL JACOBS LIMITED	engeljacobs.co.uk	W1W 8BD	12539750	ENGEL JACOBS WARWICK HOUSE	6	["WD"]
+3397	ENGEL JACOBS LIMITED	engeljacobs.co.uk	W1W 8BD	12539750	ENGEL JACOBS	6	["WD"]
+1312	RISE4 LTD	rise4.co.uk	OX29 4SX	15540914	RISE4	4	["W"]
+(7 row(s))
