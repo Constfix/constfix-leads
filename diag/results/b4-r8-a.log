@@ -1,0 +1,244 @@
+== diag b4-r8-a at 2026-12-16T18:59:26Z (server time UTC) ==
+
+$ leadbot finder.rates --probe --part 1 --files 12
+Council business-rates (NNDR) lists: read-only probe, nothing stored (company ratepayers only are counted; company names only are shown)
+Never used: Barnet, Camden ('not for marketing' on their registers) - not read
+London Datastore 'business rates': not a catalogue answer
+OUR AREA | Business Rates | London Borough of Hounslow | licence UK Open Government Licence (OGL) | modified 2026-06-29 | data.gov.uk
+    file CSV      https://data.hounslow.gov.uk/@london-borough-of-hounslow/business-rates/r/e801376b-c05f-4a98-85fe-37ba8dd2aad3
+    file CSV      https://data.hounslow.gov.uk/@london-borough-of-hounslow/business-rates/r/75b34950-aa81-497b-b44e-932d3a06a900
+    file CSV      https://data.hounslow.gov.uk/@london-borough-of-hounslow/business-rates/r/49d3e457-6dba-40f8-92f3-b379ebf0aebb
+    file CSV      https://data.hounslow.gov.uk/@london-borough-of-hounslow/business-rates/r/416a1892-3aec-4019-b69f-f8fd1dbf35c5
+    file CSV      https://data.hounslow.gov.uk/@london-borough-of-hounslow/business-rates/r/30de3852-e327-46ee-9b5b-0bb37c2f78c3
+    file CSV      https://data.hounslow.gov.uk/@london-borough-of-hounslow/business-rates/r/b0595f75-fc0b-424f-ab9b-01e2788ab708
+OUR AREA | Business Rates Retention Update | Royal Borough of Windsor and Maidenhead | licence UK Open Government Licence (OGL) | modified 2026-07-08 | data.gov.uk
+OUR AREA | Chelmsford Business Rates No Relief | Chelmsford City Council | licence UK Open Government Licence (OGL) | modified 2026-07-08 | data.gov.uk
+    file XLS      http://fs-filestore-eu.s3.amazonaws.com/chelmsford/files/Transparency/NDR/no_relief.xls
+OUR AREA | Chelmsford Business Rates Empty Properties | Chelmsford City Council | licence UK Open Government Licence (OGL) | modified 2026-07-08 | data.gov.uk
+    file XLS      http://fs-filestore-eu.s3.amazonaws.com/chelmsford/files/Transparency/NDR/empties.xls
+OUR AREA | Chelmsford Business Rates Write Backs | Chelmsford City Council | licence UK Open Government Licence (OGL) | modified 2026-07-08 | data.gov.uk
+    file XLS      http://fs-filestore-eu.s3.amazonaws.com/chelmsford/files/Transparency/NDR/write_backs.xls
+OUR AREA | Chelmsford Business Rates Credit Accounts | Chelmsford City Council | licence UK Open Government Licence (OGL) | modified 2026-07-08 | data.gov.uk
+    file XLS      http://fs-filestore-eu.s3.amazonaws.com/chelmsford/files/Transparency/NDR/credits.xls
+OUR AREA | Basildon Council Business Rates Published National Non Domestic Rates | Basildon Borough Council | licence UK Open Government Licence (OGL) | modified 2015-02-02 | data.gov.uk
+    file HTML     http://www.basildon.gov.uk/article/5193/Business-Rates-Published-Data
+    file ASHX     http://www.basildon.gov.uk/CHttpHandler.ashx?id=5644&p=0
+    file ASHX     http://www.basildon.gov.uk/CHttpHandler.ashx?id=5647&p=0
+    file ASHX     http://www.basildon.gov.uk/CHttpHandler.ashx?id=5645&p=0
+    file ASHX     http://www.basildon.gov.uk/CHttpHandler.ashx?id=5646&p=0
+    file ASHX     http://www.basildon.gov.uk/CHttpHandler.ashx?id=5643&p=0
+OUR AREA | Business rates (NNDR) - accounts in credit | London Borough of Barnet | licence ? | modified 2026-09-25 | data.gov.uk | Barnet: NEVER (not for marketing)
+    note: A list of addresses in Barnet that have a credit on the business rates account (not including accounts where the account holder is an individual).
+    file CSV      https://open.barnet.gov.uk/download/e18p2/zsk/NNDR%20Credit%20Data%20-%20July%202026.csv
+OUR AREA | Camden Non-Domestic Rates - Rateable Values | London Borough of Camden | licence ? | modified 2026-12-14 | data.gov.uk | Camden: NEVER (not for marketing)
+    file ?        https://opendata.camden.gov.uk/api/v3/views/jumr-tymj/export.csv?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/jumr-tymj/query.json?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/jumr-tymj/query.xml?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/jumr-tymj/query.geojson?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/jumr-tymj/export.kml?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/jumr-tymj/export.kmz?accessType=DOWNLOAD
+OUR AREA | Camden Non-Domestic Rates - Charges and Reliefs | London Borough of Camden | licence ? | modified 2026-12-14 | data.gov.uk | Camden: NEVER (not for marketing)
+    note: Please note that personal data is excluded.
+    file ?        https://opendata.camden.gov.uk/api/v3/views/xcqw-xady/export.csv?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/xcqw-xady/query.json?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/xcqw-xady/query.xml?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/xcqw-xady/query.geojson?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/xcqw-xady/export.kml?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/xcqw-xady/export.kmz?accessType=DOWNLOAD
+OUR AREA | Chelmsford Business Rates Accounts in Arrears | Chelmsford City Council | licence UK Open Government Licence (OGL) | modified 2026-07-08 | data.gov.uk
+    file XLS      http://fs-filestore-eu.s3.amazonaws.com/chelmsford/files/Transparency/NDR/arrears.xls
+(catalogues: 119 business-rates datasets of councils outside our area not shown)
+    London Borough of Hounslow https://data.hounslow.gov.uk/@london-borough-of-hounslow/business-rates/r/e801376b-c05f-4a98-85fe-37ba8dd2aad3: a web page, not the file (a data-portal page: its download link is on it); its file links: https://blob.datopian.com/resources/50c8c3e70ba48a5b58abbd378b3a36d902cec1b6de862e27880314e4b1e4830f/NNDRQuart
+    FILE London Borough of Hounslow | blob.datopian.com4e4b1e4830f/NNDRQuarterly%20report%20%20%40%2030.09.2024.csv
+      columns (20): voa ref no. | ratepayer  | prop_addr1  | prop_addr2  | prop_addr3  | prop_addr4  | prop_pcode | liable_from  | gross_charge | brs_charge  | man_disc_from  | mand_relief | disc_relief | brs_mand_relief | brs_disc_relief | local_disc1 | ssb_amt  | local_disc2 | rhl75_amt  | local_disc3
+      read as: {'ratepayer': 'ratepayer ', 'postcode': 'prop_pcode', 'address': ['prop_addr1 ', 'prop_addr2 ', 'prop_addr3 ', 'prop_addr4 ']}
+      rows 7764; ratepayers named 6845; companies (Ltd/LLP/PLC/CIC) 5666 = 3675 distinct; not companies (people / sole traders / others, never used) 1179; company rows rated in our area 5665 (no postcode 1)
+      distinct company names: property / estate / management words 222 (in our area 222); repair / maintenance words 107 (in our area 107); the finder would look up 72 (in our area 72); already known to us 13
+        e.g. Roberts Hunt Estate Agents Ltd                                                   TW14 9SD
+        e.g. Eatfresh Food Ltd (t/a Subway Realty Limited)                                    TW13 6AP
+        e.g. Forest Estate Agents Ltd                                                         TW13 4HE
+        e.g. Jmg Property Services Ltd                                                        TW13 4HG
+        e.g. Scope Property Services Ltd                                                      TW13 7AJ
+        e.g. Sherwoods Independent Estate Agents Ltd                                          TW14 8BS
+    London Borough of Hounslow https://data.hounslow.gov.uk/@london-borough-of-hounslow/business-rates/r/75b34950-aa81-497b-b44e-932d3a06a900: a web page, not the file (a data-portal page: its download link is on it); its file links: https://blob.datopian.com/resources/72f33c3c-4d95-48ae-a599-d4b88cfaa9b1/NNDR%20Quarterly%20report%20%40%2014-
+    FILE London Borough of Hounslow | blob.datopian.comd4b88cfaa9b1/NNDR%20Quarterly%20report%20%40%2014-BfBZEu.csv
+      columns (20): propref  | ratepayer  | prop_addr1  | prop_addr2  | prop_addr3  | prop_addr4  | prop_pcode | contact_addr1  | contact_addr2  | contact_addr3  | contact_addr4  | contact_pcode | liable_from  | gross_charge | brs_charge  | man_disc_from  | mand_relief | disc_relief | brs_mand_relief | brs_disc_relief
+      read as: {'ratepayer': 'ratepayer ', 'postcode': 'prop_pcode', 'address': ['prop_addr1 ', 'prop_addr2 ', 'prop_addr3 ', 'prop_addr4 ']}
+      rows 7745; ratepayers named 6822; companies (Ltd/LLP/PLC/CIC) 5633 = 3656 distinct; not companies (people / sole traders / others, never used) 1189; company rows rated in our area 5632 (no postcode 1)
+      distinct company names: property / estate / management words 228 (in our area 228); repair / maintenance words 104 (in our area 104); the finder would look up 74 (in our area 74); already known to us 14
+        e.g. Roberts Hunt Estate Agents Ltd                                                   TW14 9SD
+        e.g. Eatfresh Food Ltd (t/a Subway Realty Limited)                                    TW13 6AP
+        e.g. Forest Estate Agents Ltd                                                         TW13 4HE
+        e.g. Jmg Property Services Ltd                                                        TW13 4HG
+        e.g. Scope Property Services Ltd                                                      TW13 7AJ
+        e.g. Richmond Housing Partnership Limited                                             TW13 5LZ
+    London Borough of Hounslow https://data.hounslow.gov.uk/@london-borough-of-hounslow/business-rates/r/49d3e457-6dba-40f8-92f3-b379ebf0aebb: a web page, not the file (a data-portal page: its download link is on it); its file links: https://blob.datopian.com/resources/c8596af0-d3df-4e98-bd8a-36070f9e3053/lbh%20nndr%20quarterly%20report%20%40
+    FILE London Borough of Hounslow | blob.datopian.com9e3053/lbh%20nndr%20quarterly%20report%20%40%2001-qu95WF.csv
+      columns (20): propref  | rp_type | ratepayer  | prop_addr1  | prop_addr2  | prop_addr3  | prop_addr4  | prop_pcode | contact_addr1  | contact_addr2  | contact_addr3  | contact_addr4  | contact_pcode | liable_from  | gross_charge | brs_charge  | man_disc_from  | mand_relief | disc_relief | brs_mand_relief
+      read as: {'ratepayer': 'ratepayer ', 'postcode': 'prop_pcode', 'address': ['prop_addr1 ', 'prop_addr2 ', 'prop_addr3 ', 'prop_addr4 ']}
+      rows 7753; ratepayers named 6811; companies (Ltd/LLP/PLC/CIC) 5650 = 3649 distinct; not companies (people / sole traders / others, never used) 1161; company rows rated in our area 5650 (no postcode 0)
+      distinct company names: property / estate / management words 225 (in our area 225); repair / maintenance words 101 (in our area 101); the finder would look up 73 (in our area 73); already known to us 15
+        e.g. Roberts Hunt Estate Agents Ltd                                                   TW14 9SD
+        e.g. Eatfresh Food Ltd (t/a Subway Realty Limited)                                    TW13 6AP
+        e.g. Forest Estate Agents Ltd                                                         TW13 4HE
+        e.g. Jmg Property Services Ltd                                                        TW13 4HG
+        e.g. Scope Property Services Ltd                                                      TW13 7AJ
+        e.g. Richmond Housing Partnership Limited                                             TW13 5LZ
+    London Borough of Hounslow https://data.hounslow.gov.uk/@london-borough-of-hounslow/business-rates/r/416a1892-3aec-4019-b69f-f8fd1dbf35c5: a web page, not the file (a data-portal page: its download link is on it); its file links: https://blob.datopian.com/resources/ab2a58da-6863-4661-aba5-85571af41f78/lbh%20nndrQuartely%20Report%20%40%200
+    FILE London Borough of Hounslow | blob.datopian.com571af41f78/lbh%20nndrQuartely%20Report%20%40%2001-O3uXQR.csv
+      columns (20): propref  | ratepayer  | prop_addr1  | prop_addr2  | prop_addr3  | prop_addr4  | prop_pcode | contact_addr2  | contact_addr3  | contact_addr4  | contact_pcode | liable_from  | gross_charge | brs_charge  | man_disc_from  | mand_relief | disc_relief | brs_mand_relief | brs_disc_relief | local_disc1
+      read as: {'ratepayer': 'ratepayer ', 'postcode': 'prop_pcode', 'address': ['prop_addr1 ', 'prop_addr2 ', 'prop_addr3 ', 'prop_addr4 ']}
+      rows 7782; ratepayers named 6847; companies (Ltd/LLP/PLC/CIC) 5468 = 3447 distinct; not companies (people / sole traders / others, never used) 1379; company rows rated in our area 5467 (no postcode 1)
+      distinct company names: property / estate / management words 206 (in our area 206); repair / maintenance words 99 (in our area 99); the finder would look up 65 (in our area 65); already known to us 11
+        e.g. Roberts Hunt Estate Agents Ltd                                                   TW14 9SD
+        e.g. Subway Realty Limited                                                            TW13 6AP
+        e.g. Forest Estate Agents Ltd                                                         TW13 4HE
+        e.g. Jmg Property Services Ltd                                                        TW13 4HG
+        e.g. Scope Property Services Ltd                                                      TW13 7AJ
+        e.g. Richmond Housing Partnership Limited                                             TW13 5LZ
+    London Borough of Hounslow https://data.hounslow.gov.uk/@london-borough-of-hounslow/business-rates/r/30de3852-e327-46ee-9b5b-0bb37c2f78c3: a web page, not the file (a data-portal page: its download link is on it); its file links: https://blob.datopian.com/resources/cf253124-4a17-4970-a66d-850aebf50173/Copy%20of%20LBH%20NNDR%20Quarterly%20
+    FILE London Borough of Hounslow | blob.datopian.com173/Copy%20of%20LBH%20NNDR%20Quarterly%20OCT%2025-iiJmnI.csv
+      columns (20): propref  | ratepayer  | prop_addr1  | prop_addr2  | prop_addr3  | prop_addr4  | prop_pcode | contact_addr1  | contact addr2 | contact_addr3  | contact_addr4  | contact_pcode | liable_from  | gross_charge | brs_charge  | man_disc_from  | mand_relief | disc_relief | brs_mand_relief | brs_disc_relief
+      read as: {'ratepayer': 'ratepayer ', 'postcode': 'prop_pcode', 'address': ['prop_addr1 ', 'prop_addr2 ', 'prop_addr3 ', 'prop_addr4 ']}
+      rows 7781; ratepayers named 6841; companies (Ltd/LLP/PLC/CIC) 5409 = 3427 distinct; not companies (people / sole traders / others, never used) 1432; company rows rated in our area 5409 (no postcode 0)
+      distinct company names: property / estate / management words 203 (in our area 203); repair / maintenance words 99 (in our area 99); the finder would look up 65 (in our area 65); already known to us 11
+        e.g. Roberts Hunt Estate Agents Ltd                                                   TW14 9SD
+        e.g. Forest Estate Agents Ltd                                                         TW13 4HE
+        e.g. Jmg Property Services Ltd                                                        TW13 4HG
+        e.g. Scope Property Services Ltd                                                      TW13 7AJ
+        e.g. Richmond Housing Partnership Limited                                             TW13 5LZ
+        e.g. Sherwoods Independent Estate Agents Ltd                                          TW14 8BS
+    London Borough of Hounslow https://data.hounslow.gov.uk/@london-borough-of-hounslow/business-rates/r/b0595f75-fc0b-424f-ab9b-01e2788ab708: a web page, not the file (a data-portal page: its download link is on it); its file links: https://blob.datopian.com/resources/3a38c5c4-6604-402f-a61c-7d0f751f5892/NNDR%20QUARTERLY%20REPORT%20%40JAN%20
+    FILE London Borough of Hounslow | blob.datopian.comf751f5892/NNDR%20QUARTERLY%20REPORT%20%40JAN%2026-iwF3JX.csv
+      columns (20): propref  | ratepayer  | prop_addr1  | prop_addr2  | prop_addr3  | prop_addr4  | prop_pcode | contact_addr3  | contact_addr4  | contact_pcode | liable_from  | gross_charge | brs_charge  | man_disc_from  | mand_relief | disc_relief | brs_mand_relief | brs_disc_relief | local_disc1 | ssb_amt 
+      read as: {'ratepayer': 'ratepayer ', 'postcode': 'prop_pcode', 'address': ['prop_addr1 ', 'prop_addr2 ', 'prop_addr3 ', 'prop_addr4 ']}
+      rows 7744; ratepayers named 6814; companies (Ltd/LLP/PLC/CIC) 5388 = 3435 distinct; not companies (people / sole traders / others, never used) 1426; company rows rated in our area 5388 (no postcode 0)
+      distinct company names: property / estate / management words 194 (in our area 194); repair / maintenance words 101 (in our area 101); the finder would look up 64 (in our area 64); already known to us 11
+        e.g. Roberts Hunt Estate Agents Ltd                                                   TW14 9SD
+        e.g. Forest Estate Agents Ltd                                                         TW13 4HE
+        e.g. Jmg Property Services Ltd                                                        TW13 4HG
+        e.g. Scope Property Services Ltd                                                      TW13 7AJ
+        e.g. Richmond Housing Partnership Limited                                             TW13 5LZ
+        e.g. Sherwoods Independent Estate Agents Ltd                                          TW14 8BS
+London boroughs' own sites this run: 11 (part 1 of 3)
+Barking and Dagenham (www.lbbd.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.lbbd.gov.uk/business-rates
+    https://www.lbbd.gov.uk/business-rates: not readable (HTTP 403)
+Bexley (www.bexley.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.bexley.gov.uk/business-rates
+    page https://www.bexley.gov.uk/bexley-business-employment/business-services/business-rates/how-pay-business-rates: files linked 0
+    note: Business Services Business Rates Licensing and permits Health and safety at work Food safety and hygiene Contracts, tenders and procurement Business Improvement Districts Commercial property Trading Standards
+    note: Commercial property
+      (no file link; a link that may lead to the reports: Bexley Data Hub https://www.bexley.gov.uk/discover-bexley/bexley-data-hub/what-data-hub)
+      (no file link; a link that may lead to the reports: Transparency and open data https://www.bexley.gov.uk/about-council/transparency-and-open-data)
+    Bexley: no ban sentence found on 1 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Brent (www.brent.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.brent.gov.uk/business/business-rates/business-rates-freedom-of-information-requests
+    page https://www.brent.gov.uk/business/business-rates/business-rates-freedom-of-information-requests: files linked 0
+    note: Business Rates Freedom of Information Requests
+    note: We will publish this information on a quarterly basis, therefore, we will not provide individual responses to requests during the year for similar information but will redirect requests to our published list of reports held on this web page
+    note: Ratepayers' names and correspondence addresses are only provided for limited companies and government bodies and not for individuals (sole traders, partnerships, etc).
+    note: Data protection prevents the publication of individual names.
+    note: Account reference numbers are not included as these are personal to the individual account.
+      (no file link; a link that may lead to the reports: Listen or translate | https://www.brent.gov.uk/translation-and-text-to-speech-support)
+    Brent: no ban sentence found on 1 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Bromley (www.bromley.gov.uk): sitemaps read 2; business-rates data pages 1
+    https://www.bromley.gov.uk/business-rates
+    page https://www.bromley.gov.uk/business-rates: files linked 0
+    Bromley: no ban sentence found on 1 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+City of London (www.cityoflondon.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.cityoflondon.gov.uk/business-rates
+    https://www.cityoflondon.gov.uk/business-rates: not readable (challenge page)
+Croydon (www.croydon.gov.uk): sitemaps read 1; business-rates data pages 3
+    https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/manage-business-rates-my-account
+    https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/business-rates-freedom-information-requests
+    https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/business-rate-reductions/unoccupied-properties-business-rates-relief
+    page https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/manage-business-rates-my-account: files linked 1
+      My account business rates user guide (PDF, 445KB)  https://www.croydon.gov.uk/sites/default/files/2025-10/my-account-citizens-access-business-rates-guide-october-2025.pdf
+    note: We’ve updated the look and feel of My Account to make it easier to use and find what you’re looking for.
+    page https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/business-rates-freedom-information-requests: files linked 3
+      Download the report of empty properties: Quarter 1 https://www.croydon.gov.uk/sites/default/files/2026-06/empty-properties-q1.xlsx
+      Download the report of new accounts: Quarter 1 (XL https://www.croydon.gov.uk/sites/default/files/2026-06/new-accounts-q1.xlsx
+      Download the report of all accounts: Quarter 1 (XL https://www.croydon.gov.uk/sites/default/files/2026-06/all-accounts-including-those-with-relief-q1.xlsx
+    note: Business rates freedom of information requests
+    file not read (--files used up): https://www.croydon.gov.uk/sites/default/files/2026-06/all-accounts-including-those-with-relief-q1.xlsx
+    file not read (--files used up): https://www.croydon.gov.uk/sites/default/files/2026-06/new-accounts-q1.xlsx
+    page https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/business-rate-reductions/unoccupied-properties-b: files linked 0
+    Croydon: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Ealing (www.ealing.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.ealing.gov.uk/business-rates
+    https://www.ealing.gov.uk/business-rates: not readable (404)
+Enfield (www.enfield.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.enfield.gov.uk/business-rates
+    https://www.enfield.gov.uk/business-rates: not readable (HTTP 403)
+Greenwich (www.royalgreenwich.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.royalgreenwich.gov.uk/business-rates
+    https://www.royalgreenwich.gov.uk/business-rates: not readable (HTTP 403)
+Hackney (www.hackney.gov.uk): sitemaps read 1; business-rates data pages 2
+    https://hackney.gov.uk/business-and-licensing/business-rates/report-change-your-business-rates-account
+    https://hackney.gov.uk/council-and-elections/data-protection-and-freedom-information/privacy-statements/business-rates-privacy-notice
+    page https://www.hackney.gov.uk/business-and-licensing/business-rates/report-change-your-business-rates-account: files linked 0
+    page https://www.hackney.gov.uk/council-and-elections/data-protection-and-freedom-information/privacy-statements/business-rat: files linked 0
+    note: This privacy notices sits beneath the Council’s top level privacy notice and provides information about how personal data is used by Hackney’s business rates (non-domestic rates) services:
+    note: Please see the main privacy notice for details on your rights and who to contact about use of personal data.
+    note: Your personal or company contact details will be required to process your business rates account and payments.
+    note: to access your personal data
+    note: to rectify your personal data if it is incorrect
+    note: to restrict our processing of your personal data
+      (no file link; a link that may lead to the reports: Data protection and freedom of information https://www.hackney.gov.uk/council-and-elections/data-protection-and-freedom-information)
+    Hackney: no ban sentence found on 2 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Hammersmith and Fulham (www.lbhf.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.lbhf.gov.uk/business-rates
+    https://www.lbhf.gov.uk/business-rates: not readable (202)
+Verdict: a council's file is used only after a person has read its page and re-use terms and listed it in limits finder.rates.files; '!!' (not for marketing) = never; Barnet and Camden = never.
+
+$ leadbot finder.rates --probe --council sutton --files 2 --names
+Council business-rates (NNDR) lists: read-only probe, nothing stored (company ratepayers only are counted; company names only are shown)
+Never used: Barnet, Camden ('not for marketing' on their registers) - not read
+London boroughs' own sites this run: 1
+Sutton (www.sutton.gov.uk): sitemaps read 3; business-rates data pages 4
+    https://www.sutton.gov.uk/businesses-and-licensing/business-rates/additional-foi-information-business-rates-nndr
+    https://www.sutton.gov.uk/businesses-and-licensing/business-rates/exemptions-and-reliefs-business-rates/unoccupied-or-partly-occupied-property
+    https://www.sutton.gov.uk/council/data-and-privacy/privacy-notice-and-data-protection/council-tax-business-rates-and-benefits-privacy-notice
+    https://www.sutton.gov.uk/businesses-and-licensing/business-rates/exemptions-and-reliefs-business-rates/properties-are-exempt
+    page https://www.sutton.gov.uk/businesses-and-licensing/business-rates/additional-foi-information-business-rates-nndr: files linked 1
+      View a snapshot of all business properties as of 3 https://www.sutton.gov.uk/sites/default/files/2026-06/Full%20list%20of%20business%20rates%20accounts%20as%20at%20310526.csv
+    note: We receive a number of Freedom of Information (FOI) requests for information relating to business rate accounts.
+    note: Details of empty commercial properties not occupied by individuals can be found in the download of the full list of NNDR accounts.
+    note: the name (non-individuals only)
+    note: If you need more information, contact the freedom of information team .
+    FILE Sutton | www.sutton.gov.ukst%20of%20business%20rates%20accounts%20as%20at%20310526.csv
+      columns (20): Account Name | Account Start Date | Billig Authority Referece | Current Rateable Value | Previous List Rateable Value | Current Charge | Description | Relief Type 1 | Date Applied 1 | Value 1 | Relief Type 2 | Date Applied 2 | Value 2 | Relief Type 3 | Date Applied 3 | Value 3 | Property Address | Billing Address | Occupied / Empty Status | UPRN
+      read as: {'ratepayer': 'Account Name', 'description': 'Description', 'address': ['Property Address']}
+      rows 3964; ratepayers named 3310; companies (Ltd/LLP/PLC/CIC) 2611 = 1827 distinct; not companies (people / sole traders / others, never used) 699; company rows rated in our area 2611 (no postcode 0)
+      distinct company names: property / estate / management words 89 (in our area 89); repair / maintenance words 71 (in our area 71); the finder would look up 30 (in our area 30); already known to us 8
+        e.g. A S A Estates Limited                                                            CR0 4NP
+        e.g. Adrenalin Estates Ltd                                                            CR0 4TG
+        e.g. Andrews Estate Agents Ltd                                                        SM3 8HW
+        e.g. Argentun Bespoke Estates Ltd                                                     SM6 9AY
+        e.g. Arlesville Estates Ltd                                                           SM5 3AX
+        e.g. Breland Housing Limited                                                          SM6 0QS
+      NAME RULES (in our area): now 30
+        + property_agency: 0 more (already known 0)
+        + property: 5 more (already known 1)
+            Anglo Global Property Limited
+            Firtrees Property Company Limited
+            Kdg Property Ltd
+            Kingston Burrowes Property Ltd
+            Worcester Park Property Ltd
+        + properties_mgmt: 0 more (already known 0)
+    page https://www.sutton.gov.uk/businesses-and-licensing/business-rates/exemptions-and-reliefs-business-rates/unoccupied-or-pa: files linked 0
+      (no file link; a link that may lead to the reports: Data and privacy https://www.sutton.gov.uk/council/data-and-privacy)
+    page https://www.sutton.gov.uk/council/data-and-privacy/privacy-notice-and-data-protection/council-tax-business-rates-and-ben: files linked 0
+    note: Learn how we protect your personal information and your rights under data protection law.
+    note: lifestyle, social and personal circumstances
+    note: visual images, personal appearance and behaviour
+    note: We may also collect sensitive personal data that may include:
+    note: We have statutory authority to collect and process your personal information for the provision of our service, your consent therefore is not required to process your information.
+      (no file link; a link that may lead to the reports: Data and privacy https://www.sutton.gov.uk/council/data-and-privacy)
+      (no file link; a link that may lead to the reports: Privacy Notice and Data Protection https://www.sutton.gov.uk/council/data-and-privacy/privacy-notice-and-data-protection)
+      (no file link; a link that may lead to the reports: Data Protection and Your Rights https://www.sutton.gov.uk/council/data-and-privacy/privacy-notice-and-data-protection/data-protection-and-your-rights)
+      (no file link; a link that may lead to the reports: Data Protection Complaints process https://www.sutton.gov.uk/council/data-and-privacy/privacy-notice-and-data-protection/data-protection-complaints-process)
+      (no file link; a link that may lead to the reports: Appropriate Policy Document Processing Special Cat https://www.sutton.gov.uk/council/data-and-privacy/privacy-notice-and-data-protection/appropriate-policy-document-proces)
+    Sutton: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Verdict: a council's file is used only after a person has read its page and re-use terms and listed it in limits finder.rates.files; '!!' (not for marketing) = never; Barnet and Camden = never.
