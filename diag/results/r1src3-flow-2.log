@@ -1,0 +1,514 @@
+== diag r1src3-flow-2 at 2026-12-16T14:06:26Z (server time UTC) ==
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 14:06 (UK)
+Today: 150/1000 forms · firms tried 358 · real sends per firm tried 0.42
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 995.4/h (6 workers) · actual 14.3/h (last 3 h) · 9.89 h of window left
+Checker: 0 waiting (limit 6480) · 138.7 checked/h · +21.7 form-ready/h · form-ready rate 16.0%
+Finder last 3 h: directories 258, companies_house 49, ico 21, rmc_self 5, rsh 1
+Accepted by the sites today: 150 of 150 real sends · accept rate 100% (today)
+Forecast: 240/1000 (capacity 9845, from supply 90), ~240 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days)
+In force: discovery boost level 2 until 14:28 · bulk widened yes
+Last run 13:48: short of firms - did: finder sped up, more bulk-file groups
+
+$ leadbot finder.new_blocks --report
+last run: 2026-12-16T01:09:51.943898+00:00  seen 142, new 142, attributed 8 to 6 agents, profiles 139, skipped {'no agent named': 133, 'looks like a person': 1}
+all time: 142 block companies, 8 with a managing agent
+   3 new, latest 2026-12-14  LFG PROPERTY MANAGEMENT  -> agent done
+   1 new, latest 2026-12-11  Adler Shine Llp  -> agent done
+   1 new, latest 2026-12-11  Axe Block Management Ltd  -> agent done
+   1 new, latest 2026-12-11  HAUS BLOCK MANAGEMENT  -> agent done
+   1 new, latest 2026-12-09  Silver Homes  -> agent done
+   1 new, latest 2026-12-03  MAYFORDS  -> agent done
+
+$ leadbot finder.rewatch --report
+Re-watch: firms set aside for a CAPTCHA or no form, looked at again after 60 days
+Last 7 days: no runs yet (job 'rewatch' every 2 hours)
+Due to be looked at now: 0 (at most 300 a day)
+
+$ leadbot checker.recover --report
+Parked firms that get the route today's rules give them (read-only plan): 0
+  (Ray 00:13 / 04:57: firms whose form doesn't work, firewall refusals, bot walls and CAPTCHA forms are never moved to email; only mailto / email-app-only forms take the no-form route)
+Waiting pool (verified + contacted firms; send-gate rules; dates = first day they can be contacted)
+    567  email: new, ready (08:00-12:00 weekdays, daily caps): now 567
+    245  form rotation: last touch bot form 15 Dec -> +14 days: week of 28 Dec 245
+    239  no route (none)
+    170  form rotation: last touch bot form 16 Dec -> +14 days: week of 28 Dec 170
+    117  email (ordinary firm): last touch Ray's Dec form run 09 Dec -> +30 days: week of 04 Jan 117
+     81  form rotation: last touch Ray's Dec form run 09 Dec -> +14 days: week of 21 Dec 81
+     52  email: follow-up after the first email -> +30 days: week of 11 Jan 52
+     49  form: new, tried today -> again tomorrow: tomorrow 49
+     48  email (ordinary firm): last touch Ray's Dec form run 08 Dec -> +30 days: week of 04 Jan 48
+     35  form rotation: last touch Ray's Dec form run 10 Dec -> +14 days: week of 21 Dec 35
+     34  email (ordinary firm): last touch Ray's Dec form run 10 Dec -> +30 days: week of 04 Jan 34
+     29  form rotation: last touch Ray's Dec form run 08 Dec -> +14 days: week of 21 Dec 29
+     14  email: Ray emailed them -> +30 days: now 2, week of 04 Jan 1, week of 11 Jan 11
+     13  email (ordinary firm): last touch Ray's email 14 Dec -> +30 days: week of 11 Jan 13
+     12  form rotation: last touch Ray's email 14 Dec -> +30 days: week of 11 Jan 12
+      8  they replied: never cold again (Ray's conversation)
+      6  email (big manager / Fixflo-Dwellant user): last touch Ray's Dec form run 09 Dec -> +14 days: week of 21 Dec 6
+      5  email (big manager / Fixflo-Dwellant user): last touch Ray's Dec form run 08 Dec -> +14 days: week of 21 Dec 5
+      5  form: only emailed before (email rules apply, not the rotation)
+      4  email (big manager / Fixflo-Dwellant user): last touch Ray's Dec form run 10 Dec -> +14 days: week of 21 Dec 4
+      3  email (ordinary firm): last touch Ray's email 15 Dec -> +30 days: week of 11 Jan 3
+      3  email (big manager / Fixflo-Dwellant user): last touch Ray's email 14 Dec -> +14 days: week of 28 Dec 3
+      2  email (big manager / Fixflo-Dwellant user): last touch bot form 15 Dec -> +14 days: week of 28 Dec 2
+      1  email (ordinary firm): last touch bot form 10 Dec -> +30 days: week of 04 Jan 1
+      1  email (ordinary firm): last touch bot whatsapp 12 Dec -> +30 days: week of 11 Jan 1
+      1  email (big manager / Fixflo-Dwellant user): last touch bot form 16 Dec -> +14 days: week of 28 Dec 1
+      1  form rotation: last touch bot form 09 Dec -> +14 days: week of 21 Dec 1
+
+$ leadbot forms.refind --report
+One more look at firms parked for 'no contact form found' (verified, channel 'none')
+Verified on 'none' now: 228 - no_form 27 · captcha 98 · broken 71 · wrong_form 17 · mailto 4 · other 11
+Only 'no_form' (no form seen / site too slow) is looked at again; CAPTCHA, refused (firewall / bot check), broken, wrong-purpose and email-program forms stay skipped.
+Looked at so far: 36 · usable form found 8 · still to look at 0 (at most 40 a day)
+Not found: none 26 · unusable 1 · down 1
+Found ones now: verified/form 6 · contacted/form 2
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'finder_used:%' AND key >= 'finder_used:' ORDER BY substr(key, -10) DESC, key LIMIT 30
+key	value
+finder_used:brave:2026-12-16	58
+finder_used:ch_requests:2026-12-16	4063
+finder_used:directory_pages:2026-12-16	1273
+finder_used:osm_queries:2026-12-16	9
+finder_used:brave:2026-12-15	60
+finder_used:ch_requests:2026-12-15	1909
+finder_used:directory_pages:2026-12-15	600
+finder_used:osm_queries:2026-12-15	11
+(8 row(s))
+
+$ sql: SELECT substr(key, 10, instr(substr(key, 10), ':') - 1) AS dir, value AS day, count(*) FROM kv WHERE key LIKE 'dir_seen:%' AND value >= '2026-12-14' GROUP BY 1, 2 ORDER BY 2 DESC, 3 DESC LIMIT 30
+dir	day	count(*)
+tpo	2026-12-16	800
+rics	2026-12-16	270
+tpo	2026-12-15	347
+lca	2026-12-15	116
+rics	2026-12-15	22
+ipla	2026-12-15	14
+(6 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'dir_cursor:%' OR key LIKE 'dir_blocked:%' OR key = 'new_companies_last' OR key LIKE 'ctlog%' LIMIT 30
+key	value
+dir_cursor:tpo	37
+dir_cursor:tpi	0
+dir_cursor:lca	0
+dir_cursor:fia	0
+dir_cursor:ipla	0
+new_companies_last	{"at": "2026-12-16T08:19:39.959147+00:00", "seen": 1155, "queued": 1, "blocks": 0, "pages": 3}
+dir_cursor:rics	0
+ctlog_last_req	1797407106
+ctlog_backoff	{"until": 1797421507, "seconds": 14400, "why": "lettings: HTTP 502"}
+(9 row(s))
+
+$ sql: SELECT substr(created_at, 1, 13) AS hour_utc, count(*) AS found, sum(channel = 'form') AS form, sum(status IN ('verified', 'contacted', 'replied')) AS ok FROM firms WHERE created_at >= datetime('now', '-30 hours') GROUP BY 1 ORDER BY 1 DESC LIMIT 30
+hour_utc	found	form	ok
+2026-12-16 13	236	30	103
+2026-12-16 12	55	6	21
+2026-12-16 11	46	8	20
+2026-12-16 10	11	3	7
+2026-12-16 09	2	None	0
+2026-12-16 08	21	3	6
+2026-12-16 07	63	13	32
+2026-12-16 06	24	4	12
+2026-12-16 05	51	13	25
+2026-12-16 04	29	5	12
+2026-12-16 03	7	1	1
+2026-12-16 02	3	0	1
+2026-12-16 01	17	2	11
+2026-12-16 00	358	27	89
+2026-12-15 23	58	9	20
+2026-12-15 22	42	10	19
+2026-12-15 21	133	17	63
+2026-12-15 20	194	39	88
+2026-12-15 19	145	32	75
+2026-12-15 18	182	40	91
+2026-12-15 17	277	55	138
+2026-12-15 16	255	53	124
+2026-12-15 15	258	59	121
+2026-12-15 14	173	27	72
+2026-12-15 13	202	27	67
+2026-12-15 12	1112	168	519
+2026-12-15 11	90	4	13
+(27 row(s))
+
+$ sql: SELECT status, channel, count(*) FROM firms GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 20
+status	channel	count(*)
+rejected	None	2185
+verified	email	821
+contacted	form	416
+verified	none	228
+verified	form	214
+contacted	email	55
+rejected	email	45
+rejected	none	25
+rejected	form	13
+contacted	none	11
+dup	email	9
+dnc	form	4
+dup	form	4
+dup	none	4
+replied	form	4
+dnc	email	1
+dup	ray	1
+excluded	email	1
+excluded	none	1
+rejected	ray	1
+(20 row(s))
+
+$ sql: SELECT reject_reason, count(*) FROM firms WHERE status = 'rejected' GROUP BY 1 ORDER BY 2 DESC LIMIT 30
+reject_reason	count(*)
+not confirmed corporate (PECR)	720
+no target segment fit (site doesn't show a target type)	256
+site unreachable or blocks bots (blocked)	237
+outside area (London and the towns within about an hour of it)	117
+no usable form without CAPTCHA, no email	79
+site unreachable or blocks bots (ConnectError)	77
+site unreachable or blocks bots (ConnectTimeout)	48
+repair contractor that competes with us	47
+area unknown	45
+segment 'sellers' is switched off	35
+looks inactive: files dormant accounts at Companies House (not trading)	34
+segment check failed (AI error), retry later	32
+not a firm type that hires contractors (property sourcing / investment deals)	31
+site unreachable or blocks bots (blocked HTTP 403)	29
+council / large housing association: supplier portal only, listed for Ray	25
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)	24
+not a firm type that hires contractors (inventory clerk / referencing / relocation)	23
+not a firm type that hires contractors (finance / investment / advisory only)	21
+sole trader / ordinary partnership (PECR)	20
+looks inactive: confirmation statement overdue at Companies House	19
+looks inactive: the website is an unfinished template ('lorem ipsum' placeholder text)	16
+fire-protection installer: does the same work as us (competitor)	14
+parked or for-sale website	11
+looks inactive: accounts overdue at Companies House	11
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, recaptcha)	10
+site isn't in English (its pages are in another language)	9
+not a firm type that hires contractors (sales-only estate agent)	9
+looks inactive: Companies House shows a proposal to strike the company off	9
+site unreachable or blocks bots (robots.txt disallows)	7
+site unreachable or blocks bots (HTTP 404)	7
+(30 row(s))
+
+$ sql: SELECT sic, state, count(*), sum(site IS NOT NULL), sum(skipped IS NOT NULL), max(incorporated) FROM ch_bulk GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 30
+sic	state	count(*)	sum(site IS NOT NULL)	sum(skipped IS NOT NULL)	max(incorporated)
+68320	done	18557	692	274	31/12/2025
+68201	done	6334	106	46	31/12/2025
+98000	done	3985	61	2915	31/12/1991
+68209	done	2916	79	9	31/12/2024
+74909	done	949	104	7	31/10/2026
+68310	done	874	80	5	31/10/2013
+70229	done	216	20	0	31/07/2025
+71129	done	208	17	0	31/10/2017
+74902	done	177	23	6	31/05/2013
+55900	done	158	8	0	31/08/2004
+71200	done	148	15	1	31/10/2026
+71122	done	111	12	0	31/05/2019
+66220	done	92	8	1	31/07/2003
+66210	done	51	5	1	29/10/2026
+74901	done	28	4	1	31/05/2011
+66290	done	14	3	0	29/10/2018
+(16 row(s))
+
+$ sql: SELECT substr(incorporated, 1, 7) AS mon, count(*), sum(site IS NOT NULL) FROM ch_bulk WHERE incorporated >= '2026-06-01' GROUP BY 1 ORDER BY 1 DESC
+mon	count(*)	sum(site IS NOT NULL)
+31/12/2	37	2
+31/12/1	4	0
+31/10/2	86	4
+31/10/1	5	0
+31/08/2	51	2
+31/08/1	6	0
+31/07/2	95	0
+31/07/1	9	0
+31/05/2	63	3
+31/05/1	7	0
+31/03/2	106	5
+31/03/1	13	1
+31/01/2	77	4
+31/01/1	11	1
+30/12/2	41	1
+30/12/1	6	0
+30/11/2	91	3
+30/11/1	14	0
+30/10/2	90	2
+30/10/1	17	0
+30/09/2	118	1
+30/09/1	17	1
+30/08/2	85	2
+30/08/1	5	0
+30/07/2	78	1
+30/07/1	12	0
+30/06/2	89	5
+30/06/1	12	0
+30/05/2	70	1
+30/05/1	10	1
+30/04/2	110	3
+30/04/1	16	1
+30/03/2	99	1
+30/03/1	18	0
+30/01/2	115	7
+30/01/1	7	0
+29/12/2	45	1
+29/12/1	15	0
+29/11/2	82	4
+29/11/1	10	0
+29/10/2	106	1
+29/10/1	14	0
+29/09/2	80	3
+29/09/1	9	0
+29/08/2	56	2
+29/08/1	10	0
+29/07/2	96	3
+29/07/1	15	2
+29/06/2	85	7
+29/06/1	4	0
+29/05/2	55	1
+29/05/1	16	0
+29/04/2	101	1
+29/04/1	8	0
+29/03/2	66	3
+29/03/1	7	0
+29/02/2	12	0
+29/02/1	2	0
+29/01/2	84	5
+29/01/1	5	0
+28/12/2	33	2
+28/12/1	4	0
+28/11/2	78	2
+28/11/1	9	0
+28/10/2	97	5
+28/10/1	13	0
+28/09/2	74	3
+28/09/1	12	0
+28/08/2	76	4
+28/08/1	8	0
+28/07/2	86	0
+28/07/1	9	0
+28/06/2	72	2
+28/06/1	6	0
+28/05/2	75	6
+28/05/1	11	0
+28/04/2	89	3
+28/04/1	15	0
+28/03/2	65	2
+28/03/1	8	1
+28/02/2	102	1
+28/02/1	9	0
+28/01/2	94	4
+28/01/1	7	0
+27/12/2	29	0
+27/12/1	7	1
+27/11/2	97	3
+27/11/1	11	0
+27/10/2	105	5
+27/10/1	12	0
+27/09/2	87	4
+27/09/1	8	0
+27/08/2	62	2
+27/08/1	8	0
+27/07/2	85	1
+27/07/1	12	0
+27/06/2	81	1
+27/06/1	5	0
+27/05/2	73	6
+27/05/1	13	0
+27/04/2	80	3
+27/04/1	11	1
+27/03/2	79	1
+27/03/1	15	0
+27/02/2	103	6
+27/02/1	12	0
+27/01/2	101	5
+27/01/1	12	0
+26/12/2	2	0
+26/11/2	86	2
+26/11/1	10	1
+26/10/2	74	2
+26/10/1	6	0
+26/09/2	99	4
+26/09/1	3	0
+26/08/2	79	4
+26/08/1	7	0
+26/07/2	63	2
+26/07/1	8	0
+26/06/2	88	2
+26/06/1	10	0
+26/05/2	95	2
+26/05/1	9	1
+26/04/2	92	2
+26/04/1	11	1
+26/03/2	87	4
+26/03/1	17	0
+26/02/2	107	3
+26/02/1	5	0
+26/01/2	115	3
+26/01/1	10	0
+25/12/2	2	0
+25/11/2	81	4
+25/11/1	12	0
+25/10/2	101	4
+25/10/1	10	1
+25/09/2	83	0
+25/09/1	9	0
+25/08/2	52	1
+25/08/1	9	0
+25/07/2	76	4
+25/07/1	6	0
+25/06/2	73	4
+25/06/1	17	1
+25/05/2	72	2
+25/05/1	5	0
+25/04/2	77	4
+25/04/1	2	0
+25/03/2	94	4
+25/03/1	10	0
+25/02/2	85	3
+25/02/1	19	1
+25/01/2	79	3
+25/01/1	10	1
+24/12/2	39	3
+24/12/1	7	0
+24/11/2	114	7
+24/11/1	9	0
+24/10/2	89	5
+24/10/1	8	1
+24/09/2	80	2
+24/09/1	11	0
+24/08/2	72	2
+24/08/1	7	0
+24/07/2	104	5
+24/07/1	12	1
+24/06/2	86	2
+24/06/1	18	0
+24/05/2	76	2
+24/05/1	7	0
+24/04/2	89	4
+24/04/1	9	0
+24/03/2	106	3
+24/03/1	11	0
+24/02/2	97	3
+24/02/1	4	0
+24/01/2	85	3
+24/01/1	12	0
+23/12/2	74	2
+23/12/1	12	0
+23/11/2	53	0
+23/11/1	9	0
+23/10/2	86	4
+23/10/1	12	1
+23/09/2	113	2
+23/09/1	12	0
+23/08/2	61	2
+23/08/1	7	0
+23/07/2	91	4
+23/07/1	14	0
+23/06/2	84	2
+23/06/1	6	1
+23/05/2	97	2
+23/05/1	17	1
+23/04/2	84	2
+23/04/1	9	0
+23/03/2	69	2
+23/03/1	13	1
+23/02/2	88	2
+23/02/1	8	1
+23/01/2	69	4
+23/01/1	8	0
+22/12/2	61	3
+22/12/1	14	0
+22/11/2	80	3
+22/11/1	19	0
+22/10/2	92	2
+22/10/1	9	0
+22/09/2	96	7
+22/09/1	12	1
+22/08/2	96	6
+22/08/1	11	1
+22/07/2	72	5
+22/07/1	9	1
+22/06/2	94	3
+22/06/1	12	0
+22/05/2	105	5
+22/05/1	9	1
+22/04/2	90	1
+22/04/1	14	0
+22/03/2	75	3
+22/03/1	6	0
+22/02/2	68	2
+22/02/1	12	2
+22/01/2	81	3
+22/01/1	13	0
+21/12/2	57	4
+21/12/1	10	0
+21/11/2	78	2
+21/11/1	14	0
+21/10/2	97	4
+21/10/1	19	1
+21/09/2	91	3
+21/09/1	10	0
+21/08/2	97	2
+21/08/1	5	0
+21/07/2	87	8
+21/07/1	9	0
+21/06/2	79	3
+21/06/1	11	0
+21/05/2	106	5
+21/05/1	10	0
+21/04/2	52	3
+21/04/1	12	1
+21/03/2	91	5
+21/03/1	11	0
+21/02/2	75	1
+21/02/1	6	0
+21/01/2	76	4
+21/01/1	10	1
+2026-12	28	0
+(251 row(s))
+
+$ sql: SELECT substr(found_at, 1, 10) AS d, count(*), sum(agent_key IS NOT NULL) FROM new_blocks GROUP BY 1 ORDER BY 1 DESC LIMIT 10
+d	count(*)	sum(agent_key IS NOT NULL)
+2026-12-16	142	8
+(1 row(s))
+
+$ sql: SELECT type, count(*) FROM events WHERE ts >= datetime('now', '-1 day') GROUP BY 1 ORDER BY 2 DESC LIMIT 30
+type	count(*)
+rejected	4410
+found	2634
+verified	1583
+fact_llm_error	1256
+send_gate	1056
+captcha_recheck	579
+form_sent	375
+forms_run	333
+form_message_shortened	324
+form_skipped	287
+ch_bulk_run	276
+discovery_run	276
+form_failed	269
+segment_llm_error	246
+ch_run	240
+form_field_blockers	225
+segment_ai	185
+form_retry_later	165
+form_cookie_banner	153
+form_requeued_fixed	153
+source_error	119
+loosened_recheck	108
+activity_rank	92
+channel_changed	64
+form_rerouted	56
+email_sent	55
+supply	55
+form_sent_unconfirmed	52
+form_filtered	51
+forms_tracking_refresh	50
+(30 row(s))
+
+$ sql: SELECT channel, count(*), sum(form_url IS NOT NULL), sum(company_no IS NOT NULL) FROM firms WHERE status = 'verified' GROUP BY 1
+channel	count(*)	sum(form_url IS NOT NULL)	sum(company_no IS NOT NULL)
+email	821	585	813
+form	214	214	205
+none	228	225	225
+(3 row(s))

@@ -1,0 +1,208 @@
+== diag r2-round2-c1 at 2026-12-16T14:06:29Z (server time UTC) ==
+
+$ sql: SELECT m.id, f.domain, m.status, m.form_tool, m.provider, substr(m.blocked_reason,1,90), m.proof_level, substr(m.proof_text,1,60), substr(m.proof_net,1,110), m.track_state, m.screenshot_path IS NOT NULL shot, m.sent_at FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND (m.form_tool='Wix' OR m.provider='Wix') ORDER BY m.id
+id	domain	status	form_tool	provider	substr(m.blocked_reason,1,90)	proof_level	substr(m.proof_text,1,60)	substr(m.proof_net,1,110)	track_state	shot	sent_at
+583	avenorstays.com	failed	Wix	Wix	their form sent us to an error page (/contact?error=turnstile-unavailable)	failed	/contact?error=turnstile-unavailable	the page took the form (HTTP 303 → /contact)	rejected	1	None
+660	roselettingsproperty.com	failed	Wix	Wix	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please confirm y	failed	Verification Please confirm you're human.	None	rejected	1	None
+661	jvpropertyservices.co.uk	failed	Wix	Wix	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please confirm y	failed	Verification Please confirm you're human.	None	rejected	1	None
+670	fernbuildingsurveyors.com	failed	Wix	Wix	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); 	failed	None	None	populated	1	None
+671	ajfire.co.uk	failed	Wix	Wix	error or validation message	failed	None	None	rejected	1	None
+672	thirteenpm.com	failed	Wix	Wix	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please confirm y	failed	Verification Please confirm you're human.	None	rejected	1	None
+676	blunestproperty.co.uk	failed	Wix	Wix	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please confirm y	failed	Verification Please confirm you're human.	None	rejected	1	None
+681	cwbases.com	failed	Wix	Wix	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please confirm y	failed	Verification Please confirm you're human.	None	rejected	1	None
+683	leaksfinder.co.uk	failed	Wix	Wix	the site's app didn't receive our details (no confirmation and the form is unchanged)	failed	None	None	rejected	1	None
+691	legionellacomplianceservices.com	failed	Wix	Wix	CAPTCHA refused: 'Verification Please confirm you're human.'	failed	Verification Please confirm you're human.	None	rejected	1	None
+697	gigiestates.co.uk	failed	Wix	Wix	CAPTCHA refused: 'Verification Please confirm you're human.'	failed	Verification Please confirm you're human.	None	rejected	1	None
+703	ainsleywilmot.co.uk	failed	Wix	Wix	nothing was sent: their page showed a thank-you (success message seen) but no request left	failed	None	None	rejected	1	None
+724	bespokecompliancesolutions.co.uk	failed	Wix	Wix	CAPTCHA refused: 'Verification Please confirm you're human.'	failed	Verification Please confirm you're human.	None	rejected	1	None
+773	brandedbricks.co.uk	failed	Wix	Wix	CAPTCHA refused: 'Verification Please confirm you're human.'	failed	Verification Please confirm you're human.	None	rejected	1	None
+777	fernbuildingsurveyors.com	failed	Wix	Wix	CAPTCHA refused: 'Verification Please confirm you're human.'	failed	Verification Please confirm you're human.	None	rejected	1	None
+781	hyperionproperty.co.uk	failed	Wix	Wix	CAPTCHA refused: 'Verification Please confirm you're human.'	failed	Verification Please confirm you're human.	None	rejected	1	None
+791	fealproperty.co.uk	failed	Wix	Wix	CAPTCHA refused: 'Verification Please confirm you're human.'	failed	Verification Please confirm you're human.	None	rejected	1	None
+807	hostair.co.uk	sent	Wix	Wix	None	page	Thank you. We’ll be in touch soon with the next steps for yo	carrier: edge.wixapis.com (HTTP 200)	accepted	1	2026-12-16 12:59:16
+810	mbrpropertymanagement.co.uk	failed	Wix	Wix	CAPTCHA refused: 'Verification Please confirm you're human.'	failed	Verification Please confirm you're human.	None	rejected	1	None
+816	churchilllet.com	failed	Wix	Wix	CAPTCHA refused: 'Verification Please confirm you're human.'	failed	Verification Please confirm you're human.	None	rejected	1	None
+825	samas.uk	failed	Wix	Wix	CAPTCHA refused: 'Verification Please confirm you're human.'	failed	Verification Please confirm you're human.	None	rejected	1	None
+832	circleresidential.com	failed	Wix	Wix	CAPTCHA refused: 'Verification Please confirm you're human.'	failed	Verification Please confirm you're human.	None	rejected	1	None
+(22 row(s))
+
+$ sql: SELECT m.id, f.domain, m.status, m.form_tool, m.provider, substr(m.blocked_reason,1,90), m.proof_level, substr(m.proof_text,1,60), substr(m.proof_net,1,110), m.screenshot_path IS NOT NULL shot FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND (m.form_tool='Contact Form 7' OR m.provider='Contact Form 7') AND NOT (m.status='sent' AND COALESCE(m.blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(m.proof_level,'') NOT IN ('unconfirmed','failed')) ORDER BY m.id
+id	domain	status	form_tool	provider	substr(m.blocked_reason,1,90)	proof_level	substr(m.proof_text,1,60)	substr(m.proof_net,1,110)	shot
+143	lloydbolam.co.uk	failed	None	Contact Form 7	the site's server refused it (Contact Form 7, HTTP 404)	failed	None	the site's server refused it (Contact Form 7, HTTP 404)	1
+145	amksafetyconsultancy.co.uk	failed	None	Contact Form 7	the site's server refused it (Contact Form 7, HTTP 403)	failed	None	the site's server refused it (Contact Form 7, HTTP 403)	1
+149	mastershores.com	failed	None	Contact Form 7	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	failed	None	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	1
+159	apmdltd.co.uk	failed	None	Contact Form 7	the site's server refused it (Contact Form 7, HTTP 403)	failed	None	the site's server refused it (Contact Form 7, HTTP 403)	1
+167	provantagepropertysolutions.com	failed	None	Contact Form 7	the site's server refused it (Contact Form 7, HTTP 403)	failed	None	the site's server refused it (Contact Form 7, HTTP 403)	1
+232	propertyvisuals360.com	failed	None	Contact Form 7	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	failed	None	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	1
+251	ecoprofessionals.co.uk	failed	None	Contact Form 7	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	failed	None	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	1
+262	kndsurveys.com	failed	None	Contact Form 7	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	failed	None	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	1
+269	metrocapitallettings.co.uk	failed	None	Contact Form 7	the site's server refused it (Contact Form 7, HTTP 403)	failed	None	the site's server refused it (Contact Form 7, HTTP 403)	1
+344	manage-my-property.co.uk	failed	None	Contact Form 7	the site's server refused it (Contact Form 7, HTTP 403)	failed	None	the site's server refused it (Contact Form 7, HTTP 403)	1
+420	ashburybloom.com	failed	Contact Form 7	Contact Form 7	the site's server refused it (Contact Form 7, HTTP 403)	failed	None	the site's server refused it (Contact Form 7, HTTP 403)	1
+421	nimbusaeropark.co.uk	failed	Contact Form 7	Contact Form 7	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	failed	None	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	1
+422	yesouisi.co.uk	failed	Contact Form 7	Contact Form 7	the site's server refused it (HTTP 403)	failed	None	the site's server refused it (HTTP 403)	1
+423	avanton.co.uk	failed	Contact Form 7	Contact Form 7	the site said a field was wrong (Contact Form 7: validation_failed)	failed	None	the site said a field was wrong (Contact Form 7: validation_failed)	1
+424	rightbridge.co.uk	failed	Contact Form 7	Contact Form 7	the site's server refused it (Contact Form 7, HTTP 403)	failed	None	the site's server refused it (Contact Form 7, HTTP 403)	1
+426	embasslan.com	failed	Contact Form 7	Contact Form 7	the site's server refused it (Contact Form 7, HTTP 404)	failed	None	the site's server refused it (Contact Form 7, HTTP 404)	1
+427	stratishomes.co.uk	failed	Contact Form 7	Contact Form 7	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	failed	None	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	1
+475	manage-my-property.co.uk	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put 	failed	None	apache 403: plain 403 "403 Access Forbidden"	1
+487	rightbridge.co.uk	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put 	failed	None	Cloudflare 403: blocked	0
+488	ktresidential.co.uk	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put 	failed	None	Cloudflare 403: blocked	0
+498	apmdltd.co.uk	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put 	failed	None	apache 403: plain 403	1
+523	nriglobalservices.com	failed	Contact Form 7	Contact Form 7	the site said a field was wrong (Contact Form 7: validation_failed)	failed	None	the site said a field was wrong (Contact Form 7: validation_failed)	1
+548	eavespropertymanagement.co.uk	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put 	failed	None	nginx 403: plain 403 "403 Forbidden"	1
+549	provantagepropertysolutions.com	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put 	failed	None	apache 403: plain 403	1
+560	ashburybloom.com	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put 	failed	None	LiteSpeed 403: server rule (ModSecurity / .htaccess / bot rule)	0
+564	slandpm.co.uk	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put 	failed	None	apache 403: plain 403	1
+576	parkmeadestates.co.uk	failed	Contact Form 7	Contact Form 7	their page had gone stale (HTTP 404: rest_no_route) – one more try on a freshly loaded pag	failed	None	WordPress REST 404: form route missing (rest_no_route)	1
+590	eavespropertymanagement.co.uk	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; thei	failed	None	nginx 403: plain 403 "403 Forbidden"	1
+591	provantagepropertysolutions.com	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; thei	failed	None	apache 403: plain 403	1
+592	ashburybloom.com	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; thei	failed	None	LiteSpeed 403: server rule (ModSecurity / .htaccess / bot rule)	0
+593	slandpm.co.uk	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; thei	failed	None	apache 403: plain 403	1
+606	clarewarnham.co.uk	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; thei	failed	None	apache 403: plain 403	1
+607	mdbespokesolutions.com	failed	Contact Form 7	Contact Form 7	the site said a field was wrong (Contact Form 7: validation_failed)	failed	None	the site said a field was wrong (Contact Form 7: validation_failed)	1
+616	parkmeadestates.co.uk	failed	Contact Form 7	Contact Form 7	their form refused it again on a freshly loaded page (HTTP 404: rest_no_route) – their for	failed	None	WordPress REST 404: form route missing (rest_no_route)	1
+619	metrocapitallettings.co.uk	failed	Contact Form 7	Contact Form 7	their site's firewall turned the form away (HTTP 403) – we never try to get round it; thei	failed	None	apache 403: plain 403	1
+632	amksafetyconsultancy.co.uk	failed	Contact Form 7	Contact Form 7	their website's email is broken, so the message never reached them – their form is marked 	failed	None	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	1
+653	lettsgetsmart.com	failed	Contact Form 7	Contact Form 7	their page had gone stale (HTTP 404: rest_no_route) – one more try on a freshly loaded pag	failed	None	WordPress REST 404: form route missing (rest_no_route)	1
+682	goodbyeasbestos.co.uk	failed	Contact Form 7	Contact Form 7	the site said a field was wrong (Contact Form 7: validation_failed)	failed	None	the site said a field was wrong (Contact Form 7: validation_failed)	1
+820	ashburybloom.com	failed	Contact Form 7	Contact Form 7	their website's email is broken, so the message never reached them – their form is marked 	failed	None	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	1
+(39 row(s))
+
+$ sql: SELECT m.status, COALESCE(m.proof_level,'-') pl, substr(COALESCE(m.blocked_reason,''),1,50) br, COUNT(*) FROM messages m WHERE m.channel='form' AND (m.form_tool='Contact Form 7' OR m.provider='Contact Form 7') GROUP BY 1,2,3 ORDER BY 4 DESC
+status	pl	br	COUNT(*)
+sent	server		31
+failed	failed	their site's firewall turned the form away (HTTP 4	14
+failed	failed	the site's server refused it (Contact Form 7, HTTP	9
+failed	failed	the site's own email is broken – they never got it	6
+failed	failed	the site said a field was wrong (Contact Form 7: v	4
+failed	failed	their page had gone stale (HTTP 404: rest_no_route	2
+failed	failed	their website's email is broken, so the message ne	2
+failed	failed	the site's server refused it (HTTP 403)	1
+failed	failed	their form refused it again on a freshly loaded pa	1
+sent	email		1
+sent	page		1
+(11 row(s))
+
+$ sql: SELECT f.id, f.domain, f.status, f.channel, substr(f.form_notes,1,200) FROM firms f WHERE f.form_notes LIKE '%wix%' OR f.form_notes LIKE '%Wix%' LIMIT 40
+id	domain	status	channel	substr(f.form_notes,1,200)
+50	ajpremierproperty.co.uk	verified	email	{"has_form": false, "form_kind": "unknown", "captcha": false, "captcha_kind": [], "unknown_js": true, "js_vendors": ["wix"], "resident_repair_form": false, "careers": false, "no_solicitation": false, 
+107	preventafire.co.uk	verified	email	{"has_form": false, "form_kind": "unknown", "captcha": false, "captcha_kind": [], "unknown_js": true, "js_vendors": ["wix"], "resident_repair_form": false, "careers": false, "no_solicitation": false, 
+150	ballymoream.com	verified	form	{"has_form": true, "form_kind": "general", "captcha": false, "captcha_kind": [], "captcha_elsewhere": ["plugin settings mention reCAPTCHA, nothing loads it"], "unknown_js": false, "resident_repair_for
+162	bluehorizonpm.co.uk	verified	email	{"has_form": true, "form_url": "https://www.bluehorizonpm.co.uk/contact-us", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": f
+265	homelinkestates.com	verified	email	{"has_form": true, "form_url": "https://www.homelinkestates.com/contact-us", "captcha": true, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": fa
+342	nphb.co.uk	verified	form	{"has_form": true, "form_kind": "general", "captcha": false, "captcha_kind": [], "captcha_elsewhere": ["plugin settings mention reCAPTCHA, nothing loads it"], "unknown_js": false, "resident_repair_for
+344	oakblock.uk	verified	form	{"has_form": true, "form_url": "https://www.oakblock.uk/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resi
+350	pengechurchesha.org.uk	verified	form	{"has_form": true, "form_kind": "general", "captcha": false, "captcha_kind": [], "captcha_elsewhere": ["plugin settings mention reCAPTCHA, nothing loads it"], "unknown_js": false, "resident_repair_for
+351	pensarpm.co.uk	verified	form	{"has_form": true, "form_url": "https://www.pensarpm.co.uk/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "r
+367	qbitpm.com	verified	email	{"has_form": true, "form_url": "https://www.qbitpm.com/contact-us", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "re
+371	rdsepropertymanagement.co.uk	verified	email	{"has_form": true, "form_url": "https://www.rdsepropertymanagement.co.uk/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitati
+378	revivepropertyuk.com	verified	form	{"has_form": true, "form_url": "https://www.revivepropertyuk.com/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": fal
+413	stwalsh.com	verified	form	{"has_form": true, "form_url": "https://www.stwalsh.com/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resi
+441	victorianz.co.uk	verified	form	{"has_form": true, "form_url": "https://www.victorianz.co.uk/contact-us-1", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": fa
+464	advancedprotection.co.uk	verified	form	{"has_form": true, "form_url": "https://www.advancedprotection.co.uk/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation":
+542	emluk.com	verified	form	{"has_form": true, "form_url": "https://www.emluk.com/contact-us", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "res
+561	fury-fire.co.uk	verified	form	{"has_form": true, "form_url": "https://www.fury-fire.co.uk/furyfire-risk-management-ltd-contact-us", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins"
+685	actonandco.com	verified	form	{"has_form": true, "form_url": "https://www.actonandco.com/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "r
+703	banglaha.org.uk	verified	form	{"has_form": true, "form_url": "https://www.banglaha.org.uk/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "
+782	hazlo360.co.uk	verified	form	{"has_form": true, "form_kind": "general", "captcha": false, "captcha_kind": [], "captcha_elsewhere": ["plugin settings mention reCAPTCHA, nothing loads it"], "signals": {"tool": "Wix", "builder": "wi
+828	lovepropertymanagement.co.uk	verified	none	{"has_form": true, "form_url": "https://www.lovepropertymanagement.co.uk/contact", "captcha": true, "captcha_signals": ["form:CAPTCHA field in the form", "form:reCAPTCHA frame in the form", "form:reCA
+831	malcolmproperties.co.uk	verified	form	{"has_form": true, "form_url": "https://www.malcolmproperties.co.uk/contact-us", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation
+852	nchc.org.uk	verified	form	{"has_form": true, "form_kind": "general", "captcha": false, "captcha_kind": [], "captcha_elsewhere": ["plugin settings mention reCAPTCHA, nothing loads it"], "signals": {"tool": "Wix", "builder": "wi
+876	propertyshop.uk.com	verified	form	{"has_form": true, "form_kind": "general", "captcha": false, "captcha_kind": [], "captcha_elsewhere": ["plugin settings mention reCAPTCHA, nothing loads it"], "signals": {"tool": "Wix", "builder": "wi
+919	traynor.co.uk	verified	form	{"has_form": true, "form_url": "https://www.traynor.co.uk/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "re
+938	southendymca.org.uk	verified	form	{"has_form": true, "form_kind": "general", "captcha": false, "captcha_kind": [], "captcha_elsewhere": ["plugin settings mention reCAPTCHA, nothing loads it"], "signals": {"tool": "Wix", "builder": "wi
+1205	propertydynamicsconsultancy.co.uk	verified	none	{"has_form": true, "form_url": "https://www.propertydynamicsconsultancy.co.uk/contact", "captcha": true, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solici
+1417	ledralettings.co.uk	verified	none	{"has_form": true, "form_url": "https://www.ledralettings.co.uk/contact-us", "captcha": true, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": fa
+1488	th3surveyors.com	contacted	email	{"has_form": true, "form_url": "https://www.th3surveyors.com/contact", "captcha": true, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "
+1522	elondonlets.co.uk	rejected	None	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://www.elondonlets.co.uk/landlord", "https://www.elondonlets.co.uk/"], "seen": [{"u": "/landlord", "forms": 0, "ta": 0, "
+1645	acboutiquelettings.com	rejected	email	{"has_form": false, "form_kind": "unknown", "captcha": true, "captcha_kind": ["captcha"], "unknown_js": true, "js_vendors": ["wix"], "resident_repair_form": false, "careers": false, "no_solicitation":
+1696	skylinenexus.co.uk	verified	none	{"has_form": true, "form_url": "https://www.skylinenexus.co.uk/", "captcha": true, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resid
+1698	goforwardpm.co.uk	contacted	form	{"has_form": true, "form_url": "https://www.goforwardpm.co.uk/", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resid
+1702	boleynpm.co.uk	verified	email	{"has_form": false, "form_kind": "unknown", "captcha": false, "captcha_kind": [], "unknown_js": true, "js_vendors": ["wix"], "resident_repair_form": false, "careers": false, "no_solicitation": false, 
+1723	avenorstays.com	verified	form	{"has_form": true, "form_url": "https://www.avenorstays.com/contact", "captcha": false, "captcha_signals": [], "tickbox": true, "tickbox_label": "I agree to Avenor Stays contacting me about this enqui
+1770	angellettings.co.uk	verified	none	{"has_form": true, "form_url": "https://www.angellettings.co.uk/", "captcha": true, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resi
+2036	accolaidesurveyors.com	verified	email	{"has_form": true, "form_url": "https://www.accolaidesurveyors.com/contact-us", "captcha": true, "captcha_signals": ["form:CAPTCHA field in the form"], "tickbox": false, "tickbox_label": "", "marketin
+2042	andersonsurveying.co.uk	verified	none	{"has_form": true, "form_url": "https://www.andersonsurveying.co.uk/", "captcha": true, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "
+2048	brennansafety.co.uk	verified	email	{"has_form": false, "form_kind": "unknown", "captcha": false, "captcha_kind": [], "unknown_js": true, "js_vendors": ["wix"], "resident_repair_form": false, "careers": false, "no_solicitation": false, 
+2063	roselettingsproperty.com	verified	none	{"has_form": true, "form_url": "https://www.roselettingsproperty.com/contact", "captcha": true, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": 
+(40 row(s))
+
+$ sql: SELECT source, channel, replied, COUNT(*), COUNT(DISTINCT domain), MIN(contacted_on), MAX(contacted_on) FROM contact_history GROUP BY 1,2,3 ORDER BY 4 DESC LIMIT 30
+source	channel	replied	COUNT(*)	COUNT(DISTINCT domain)	MIN(contacted_on)	MAX(contacted_on)
+ray_sent	email_ray	0	854	762	2026-10-16	2026-12-16
+forms_used:worked_not_sent	form	0	505	505	2026-12-08	2026-12-10
+forms_used:sent	form	0	343	343	2026-12-08	2026-12-10
+forms_used:filled_for_ray	form	0	258	258	2026-12-09	2026-12-10
+forms_used:probably_sent	form	0	224	224	2026-12-08	2026-12-10
+ray_inbox	email_ray	1	222	132	2026-07-21	2026-12-16
+whatsapp_log:sent	whatsapp	0	48	0	2026-12-12	2026-12-12
+whatsapp_log:auto_reply	whatsapp	0	11	0	2026-12-12	2026-12-12
+whatsapp_log:needs_ray	whatsapp	0	3	0	2026-12-12	2026-12-12
+whatsapp_log:not_on_whatsapp	whatsapp	0	2	0	2026-12-12	2026-12-12
+dup:1273:msg:62	form	0	1	1	2026-12-15	2026-12-15
+dup:1655:msg:96	form	0	1	1	2026-12-15	2026-12-15
+dup:2017:msg:129	form	0	1	1	2026-12-15	2026-12-15
+dup:879:ch:765	form	0	1	1	2026-12-09	2026-12-09
+whatsapp_log:skipped	whatsapp	0	1	0	2026-12-12	2026-12-12
+(15 row(s))
+
+$ sql: SELECT m.id, f.name, f.domain, f.firm_type, f.source, f.potential, f.big_blocks, m.kind, m.sent_at, c.is_generic, (SELECT group_concat(r.category) FROM replies r WHERE r.firm_id=f.id) rep FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN contacts c ON c.id=m.contact_id WHERE m.channel='email' AND m.status='sent' ORDER BY m.id
+id	name	domain	firm_type	source	potential	big_blocks	kind	sent_at	is_generic	rep
+26	Rory MacDonald	rorymacproperty.com	property management firm	brave	0.678	None	first	2026-12-15 14:34:16	1	None
+27	FAST PROPERTY MANAGEMENT LIMITED	fastpm.co.uk	property management firm	ch_bulk	0.525	None	first	2026-12-15 14:34:18	1	None
+29	COSYHOME CONSULTING LTD	cosyhomeconsulting.com	restoration firm	companies_house	0.525	None	first	2026-12-15 14:34:19	1	None
+33	ARC PARTNERS (UK) LIMITED	arcpartners.co.uk	property management firm	ch_bulk	0.525	None	first	2026-12-15 14:38:21	0	None
+34	OAK HOUSING LIMITED	oakhousing.org	EPC assessor	ch_bulk	0.588	None	first	2026-12-15 14:38:22	0	None
+36	WILSON BARCA LLP	wilsonbarca.com	probate solicitor	ch_bulk	0.558	None	first	2026-12-15 14:38:25	0	None
+37	LESTER DOMINIC ESTATE MANAGEMENT LTD	lesterdominic.com	probate solicitor	ch_bulk	0.525	None	first	2026-12-15 14:38:26	1	None
+40	Beard and Ayers Limited	beardandayers.com	property management firm	directory:tpi	0.45	None	first	2026-12-15 14:40:28	0	None
+42	Courtney Green Block & Estate Management	courtneygreen.co.uk	letting agent that manages property	directory:tpi	None	None	first	2026-12-15 14:42:29	1	stop
+43	Eastbourne Lettings Limited	eastbournelettings.com	letting agent that manages property	directory:tpi	0.45	None	first	2026-12-15 14:42:30	0	None
+46	REPUTEX PROPERTY SOLUTIONS LTD	reputex.co.uk	property management firm	companies_house	0.525	None	first	2026-12-15 14:44:32	0	None
+47	SET SQUARE SURVEYORS LIMITED	setsquaresurveyors.co.uk	building surveyor	ch_bulk	0.525	None	first	2026-12-15 14:44:33	1	None
+50	ESTAMA LTD	estama.co.uk	property management firm	companies_house	0.525	None	first	2026-12-15 14:46:35	0	ooo
+51	RISE4 LTD	rise4.co.uk	property management firm	ch_bulk	0.738	None	first	2026-12-15 14:46:37	0	None
+52	ATCO ESTATES LIMITED	atcoestates.co.uk	letting agent that manages property	companies_house	0.525	None	first	2026-12-15 14:46:38	1	None
+54	HOBARTS PROPERTY MANAGEMENT LIMITED	hobartsproperty.co.uk	letting agent that manages property	ch_bulk	0.555	None	first	2026-12-15 14:48:46	0	bounce
+55	LIGHTHOUSE LETTINGS LIMITED	lighthouselettings.com	letting agent that manages property	ch_bulk	0.525	None	first	2026-12-15 14:48:47	1	None
+56	SEAL HOUSING LIMITED	sealhousing.com	property management firm	ch_bulk	0.588	None	first	2026-12-15 14:48:49	1	None
+57	HOMELINK RESIDENTIAL LIMITED	homelink.co.uk	letting agent that manages property	ch_bulk	0.588	None	first	2026-12-15 14:48:50	1	None
+58	PRIVACON PROPERTY MANAGEMENT LIMITED	privaconproperty.co.uk	property management firm	ch_bulk	0.525	None	first	2026-12-15 14:48:51	1	None
+59	SAJI PROPERTY SERVICES LIMITED	sajiproperty.com	letting agent that manages property	ch_bulk	0.769	None	first	2026-12-15 14:48:53	1	bounce
+60	PARKWOOD ESTATES LTD	parkwoodestates.co.uk	property management firm	ch_bulk	0.525	None	first	2026-12-15 14:48:54	1	None
+61	PDF ESTATES LTD	pdfestates.com	letting agent that manages property	ch_bulk	0.525	None	first	2026-12-15 14:48:56	1	None
+64	VIEW LETTINGS LTD	viewlettings.com	letting agent that manages property	ch_bulk	0.525	None	first	2026-12-15 14:50:58	0	None
+65	TH3 SURVEYORS LIMITED	th3surveyors.com	building surveyor	ch_bulk	0.525	None	first	2026-12-15 14:51:00	0	None
+66	KAZ RESIDENTIALS LTD	kazresidentials.com	letting agent that manages property	companies_house	0.696	None	first	2026-12-15 14:51:02	1	None
+67	THOMAS MICHAEL (RESIDENTIAL) LIMITED	thomasmichael.co.uk	EICR testing firm	ch_bulk	0.525	None	first	2026-12-15 14:51:04	1	None
+69	NEW AGE LETTINGS LIMITED	newagelettings.co.uk	letting agent that manages property	ch_bulk	0.525	None	first	2026-12-15 14:53:06	0	bounce
+70	FLINT HOUSING LIMITED	flint-housing.co.uk	housing association	ch_bulk	0.588	None	first	2026-12-15 14:53:08	1	None
+71	BELLS COMMERCIAL LIMITED	bellssurveyors.co.uk	letting agent that manages property	ch_bulk	0.558	None	first	2026-12-15 14:53:11	0	None
+74	LEASEHOLD SERVICES LTD	zerodown.lease	building surveyor	ch_bulk	0.525	None	first	2026-12-15 14:55:12	0	None
+102	Courtney Green Block & Estate Management	courtneygreen.co.uk	letting agent that manages property	directory:tpi	None	None	apology	2026-12-15 15:37:38	1	stop
+740	CRAIG SHEEHAN LIMITED	craigsheehan.co.uk	property management firm	ch_bulk	0.718	None	first	2026-12-16 08:02:24	1	None
+741	ENGEL JACOBS LIMITED	engeljacobs.co.uk	RMC/RTM managing agent	ch_bulk	0.918	6	first	2026-12-16 08:11:26	0	None
+742	Heritage Management	heritage-management.co.uk	property management firm	forms_used	0.722	None	first	2026-12-16 08:21:35	1	None
+745	Aspect Property Management	aspectpropertymanagement.co.uk	property management firm	forms_used	0.75	2	first	2026-12-16 08:32:09	1	None
+747	PMMS Ltd	pmms.org.uk	block manager	forms_used	0.895	None	first	2026-12-16 08:42:11	0	None
+748	Glide Property Management	glidepm.co.uk	property management firm	directory:tpi	0.895	None	first	2026-12-16 08:53:15	1	autoack
+749	CHARM LIVING (OPCO) LIMITED	charmliving.co.uk	property management firm	ch_bulk	0.895	None	first	2026-12-16 09:01:48	1	autoack
+750	Castles Estate Agents	castles.london	letting agent that manages property	forms_used	0.7	None	first	2026-12-16 09:07:50	0	None
+751	Griffin Group (block management arm)	griffingroup.co.uk	block manager	forms_used	0.65	None	first	2026-12-16 09:12:51	1	autoack
+752	KEATING ESTATES LIMITED	keatingestates.com	property management firm	ico	0.745	None	first	2026-12-16 09:18:54	1	None
+753	CROWN HOME BUYING AND LETTING LTD	chbl.uk	letting agent that manages property	ch_bulk	0.65	None	first	2026-12-16 09:23:56	1	None
+754	CARINGTON ESTATES LIMITED	carington.co.uk	letting agent that manages property	ch_bulk	0.65	None	first	2026-12-16 09:30:57	1	None
+755	Knights Lettings	knights-lettings.co.uk	letting agent that manages property	forms_used	0.62	None	first	2026-12-16 09:38:06	1	autoack
+756	Regions Estates	regionsestates.com	letting agent that manages property	forms_used	0.65	None	first	2026-12-16 09:44:09	1	None
+757	Verita Property Group	veritapropertygroup.com	block manager	forms_used	0.65	None	first	2026-12-16 09:48:11	1	None
+758	KINGS ACCOMMODATION LIMITED	kingsaccommodation.co.uk	letting agent that manages property	companies_house	0.65	None	first	2026-12-16 09:53:14	1	None
+760	ALCHEMY ASSET MANAGEMENT LIMITED	alchemyam.co.uk	property / block management (SIC 68320)	ch_bulk	0.575	None	first	2026-12-16 09:58:16	0	None
+761	Keeleys Lettings Ltd	keeleysessex.co.uk	letting agent that manages property	directory:tpo	0.592	None	first	2026-12-16 10:05:17	0	None
+763	MAK GUD LIMITED	makgudltd.co.uk	property management firm	companies_house	0.632	None	first	2026-12-16 10:11:22	0	other
+764	LANDMARK CONCEPTS LIMITED	landmark-concepts.co.uk	property / block management (SIC 68320)	ch_bulk	0.56	None	first	2026-12-16 10:18:29	0	None
+765	FRASER CRE LIMITED	fraserrealestate.co.uk	property management firm	companies_house	0.558	None	first	2026-12-16 10:23:32	0	None
+766	OREGA (MANAGEMENT) LIMITED	orega.com	property / block management (SIC 68320)	companies_house	0.62	None	first	2026-12-16 10:27:37	0	None
+767	Stones Residential	stonesresidential.co.uk	letting agent that manages property	directory:tpo	0.6	None	first	2026-12-16 10:31:38	0	bounce
+768	HJC Lettings Ltd	hjc.co.uk	letting agent that manages property	directory:tpo	0.58	None	first	2026-12-16 10:35:41	0	None
+(56 row(s))
