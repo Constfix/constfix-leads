@@ -60,7 +60,7 @@ def test_static_rules(live):
     cases = {
         "info@www.acme.co.uk": (dict(), "malformed mail domain"),
         "list@acme.co.uk": (dict(pub=0, kind="seed"), "not published on the firm's own website"),
-        "stale@acme.co.uk": (dict(created=old), "not seen on their website in the last 90 days"),
+        "stale@acme.co.uk": (dict(created=old), "not seen on their website in the last 30 days"),
         "office@acmegroup.com": (dict(), "address at another domain than the firm's (acmegroup.com"),
         "lettings@acme.com": (dict(), None),                                       # twin domain: fine
         "jane@acme.co.uk": (dict(created=old, seen=NOW.strftime("%Y-%m-%d %H:%M:%S")), None),   # seen again lately

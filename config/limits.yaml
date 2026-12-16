@@ -47,6 +47,11 @@ email:
     bounce_rate_stop: 0.03         # stop mailbox
     complaint_stop: 1              # any complaint stops the mailbox
     restart_after_days: 7          # restart at half volume if on no blocklist
+    manual_restart:                # Ray 16 Dec 14:40 Tbilisi: 'resume tomorrow, stricter' after the 4/55 bounce stop
+      date: "2026-12-17"           # a bounce-rate stop restarts on this day (placement checks still apply) ...
+      per_day: 20                  # ... at most this many cold emails a day per mailbox ...
+      until: "2026-12-23"          # ... until this day (then the normal half-volume restart ramp)
+                                   # the 7-day bounce-rate window counts only from this date (old bounces don't re-trip)
   verification:                    # MillionVerifier results
     send: [good]
     send_if_published_on_own_site: [catch_all]
@@ -56,8 +61,11 @@ email:
     # published on the firm's own website and its domain has working mail servers (MX). Bounce rules still apply.
     unverified_ok_if_published_and_mx: true
   address_rules:                   # ENH2 16 Dec (3 bounces of 31 on 15 Dec): cold email only to addresses that will arrive
+    prefer_main_address: true      # Ray 16 Dec 'stricter': a branch / department mailbox with no person's name is held
+                                   # while the firm publishes a main role address (info@, enquiries@ ...); free personal
+                                   # mailboxes (gmail, hotmail ...) never (individual subscribers, PECR)
     enabled: true                  # glued digits / malformed domain never; on the firm's own site and seen there in
-    seen_days: 90                  # seen_days; the firm's own domain (or twin); no mailbox that bounced at a twin
+    seen_days: 30                  # Ray 16 Dec 14:40 Tbilisi 'stricter' (was 90). seen_days; the firm's own domain (or twin); no mailbox that bounced at a twin
     site_days: 60                  # domain; no domain that answered 5.4.1; MX now; site checked in site_days. No SMTP
                                    # probing. Read-only: outreach_mail.address_rules --report
 
