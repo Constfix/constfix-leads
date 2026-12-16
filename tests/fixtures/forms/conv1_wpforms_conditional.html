@@ -1,0 +1,44 @@
+<!doctype html><html><head><title>Contact</title><style>.wpforms-conditional-hide { display: none; }</style></head><body>
+<!-- CONV1 (live #778 wfs.uk.com, WPForms, read with forms.outline): 'Are you a new or existing customer? *' radios;
+     'Organisation Name *', 'Postcode *' and 'Which sector are you in? *' are REQUIRED but hidden by their conditional
+     logic until 'New Customer' is picked, and 'Your account reference *' (existing customers only) stays hidden for
+     a new one; the form has novalidate and their own script checks only fields that show. -->
+<h2>Contact</h2>
+<form id="f" class="wpforms-form" novalidate>
+  <div class="wpforms-field"><label for="nm">Name *</label><input id="nm" name="wpforms[fields][2]" required></div>
+  <div class="wpforms-field"><label for="em">Email *</label><input id="em" type="email" name="wpforms[fields][5]" required></div>
+  <div class="wpforms-field"><label for="ms">Message *</label><textarea id="ms" name="wpforms[fields][3]" required></textarea></div>
+  <fieldset class="wpforms-field"><legend>Are you a new or existing customer? *</legend>
+    <label><input type="radio" name="wpforms[fields][8]" value="New Customer" required> New Customer</label>
+    <label><input type="radio" name="wpforms[fields][8]" value="Existing Customer" required> Existing Customer</label></fieldset>
+  <div class="wpforms-field wpforms-conditional-hide" id="c1"><label for="org">Organisation Name *</label>
+    <input id="org" name="wpforms[fields][9]" required></div>
+  <div class="wpforms-field wpforms-conditional-hide" id="c2"><label for="pc">Postcode *</label>
+    <input id="pc" name="wpforms[fields][10]" required></div>
+  <div class="wpforms-field wpforms-conditional-hide" id="c3"><label for="sec">Which sector are you in? *</label>
+    <select id="sec" name="wpforms[fields][7]" required><option value="">- Which sector are you in? -</option>
+      <option value="Education">Education</option><option value="Other">Other</option></select></div>
+  <div class="wpforms-field wpforms-conditional-hide" id="x1"><label for="acc">Your account reference *</label>
+    <input id="acc" name="wpforms[fields][11]" required></div>
+  <p class="err" id="err" style="display:none"></p>
+  <button type="submit">Send Message</button>
+</form>
+<p id="ok" style="display:none">Thanks for contacting us! We will be in touch with you shortly.</p>
+<script>
+const f = document.getElementById('f');
+f.addEventListener('change', () => {
+  const v = (f.querySelector('input[name="wpforms[fields][8]"]:checked') || {}).value;
+  for (const id of ['c1', 'c2', 'c3']) document.getElementById(id).classList.toggle('wpforms-conditional-hide', v !== 'New Customer');
+  document.getElementById('x1').classList.toggle('wpforms-conditional-hide', v !== 'Existing Customer');
+});
+f.addEventListener('submit', async e => {
+  e.preventDefault();
+  const shown = Array.from(f.querySelectorAll('input, select, textarea')).filter(x => x.getClientRects().length);
+  const bad = shown.filter(x => x.required && !(x.type === 'radio' ? f.querySelector('input[name="' + x.name + '"]:checked') : x.value));
+  const err = document.getElementById('err');
+  if (bad.length) { err.textContent = 'This field is required.'; err.style.display = ''; return; }
+  await fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams(new FormData(f))});
+  f.style.display = 'none'; document.getElementById('ok').style.display = '';
+});
+</script>
+</body></html>

@@ -213,7 +213,18 @@ BUSY_JS = r"""
 }
 """
 # a <form>'s own check, or for a contact widget (no <form>, IMP6 16 Dec) the browser check of each of its boxes
-VALID_JS = ("f => f.checkValidity ? f.checkValidity() : Array.from(f.querySelectorAll('input, select, textarea')).every(e => !e.willValidate || e.checkValidity())")
+# CONV1 (live #778 wfs.uk.com, WPForms, novalidate): required boxes their conditional logic keeps HIDDEN (whole field
+# wrapper not shown: 'Organisation Name', 'Postcode', 'Which sector' until 'New Customer' is picked) made the browser's
+# own check fail for ever, so Send was never pressed ('browser validation stopped the form', no box named). A form that
+# switches the browser's check off (novalidate) is checked by its own script, which skips hidden fields - so a box whose
+# whole field is hidden doesn't count there. A box hidden behind a drawn list still counts (its field shows); a form
+# that keeps the browser's check is judged by it exactly as before.
+VALID_JS = ("f => { if (f.checkValidity && !f.noValidate) return f.checkValidity();"
+            " const shown = e => { if (e.getClientRects().length) return true;"
+            " const w = e.closest('.wpforms-field, .gfield, .elementor-field-group, .form-group, .frm_form_field, "
+            ".nf-field-container, .ff-el-group, .field, label, p, li'); return !!(w && w !== f && w.getClientRects().length); };"
+            " return Array.from(f.querySelectorAll('input, select, textarea'))"
+            ".every(e => !e.willValidate || e.checkValidity() || !shown(e)); }")
 
 
 PHONE_ERR = re.compile(r"phone|telephone|\btel\b|mobile|contact\s+number|valid\s+number|digits", re.I)
@@ -455,6 +466,69 @@ def tick_real_required(page, form: dict, st: dict) -> list[str]:
         st.setdefault("auto", []).append({"label": b["label"][:60], "as": "ticked (required "
                                           + ("marketing" if kind == "marketing" else "consent") + ")"})
     return out
+
+
+# CONV1 (lead 16 Dec, live #778 wfs.uk.com: their phone box's country picker (intl-tel-input) showed 'Germany
+# (Deutschland): +49' - picked from where the visitor seems to be - so our UK number read as a German one): before our
+# number goes in, a country picker in our form that isn't on the United Kingdom is set to it, the way a person does it
+# (open the picker, choose 'United Kingdom') - true for us. Nothing else on the page is touched.
+ITI_JS = r"""
+(formIndex) => {
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const out = [];
+  f.querySelectorAll('.iti').forEach((w, k) => {
+    const sel = w.querySelector('.iti__selected-country, .iti__selected-flag, .iti__flag-container [role=combobox]');
+    const flag = w.querySelector('.iti__selected-country .iti__flag, .iti__selected-flag .iti__flag, .iti__flag');
+    if (!sel || !flag) return;
+    const cls = typeof flag.className === 'string' ? flag.className : '';
+    const m = cls.match(/\biti__([a-z]{2})\b/);
+    const cc = m ? m[1] : '';
+    if (cc === 'gb') return;
+    w.setAttribute('data-lbiti', String(k));
+    out.push({k: String(k), country: cc, title: (sel.getAttribute('title') || sel.getAttribute('aria-label') || '').slice(0, 60)});
+  });
+  return out;
+}
+"""
+ITI_GB_JS = r"""
+(k) => {
+  const w = document.querySelector('[data-lbiti="' + k + '"]'); if (!w) return null;
+  const vis = e => !!(e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none');
+  const lists = [w, ...document.querySelectorAll('.iti--container, .iti__dropdown-content')];
+  for (const l of lists) for (const li of l.querySelectorAll('li[data-country-code="gb"]')) if (vis(li)) {
+    li.setAttribute('data-lbgb', k); return true; }
+  return false;
+}
+"""
+
+
+def uk_phone_country(page, form: dict, st: dict | None = None) -> list[str]:
+    """Country pickers of phone boxes in our form set to the United Kingdom. -> what was changed ('de -> gb')."""
+    fr = page.frames[form["frame"]]
+    try:
+        boxes = fr.evaluate(ITI_JS, form["index"]) or []
+    except Exception:
+        return []
+    done = []
+    for b in boxes:
+        w = fr.locator(f'[data-lbiti="{b["k"]}"]').first
+        try:
+            w.locator(".iti__selected-country, .iti__selected-flag, .iti__flag-container [role=combobox]").first \
+                .click(timeout=3000)
+            page.wait_for_timeout(200)
+            if not fr.evaluate(ITI_GB_JS, b["k"]):
+                page.keyboard.press("Escape")
+                continue
+            fr.locator(f'[data-lbgb="{b["k"]}"]').first.click(timeout=3000)
+            page.wait_for_timeout(150)
+            left = [x for x in (fr.evaluate(ITI_JS, form["index"]) or []) if x["k"] == b["k"]]
+            if not left:
+                done.append(f"{b['country'] or '?'} -> gb")
+        except Exception:
+            continue
+    if done and st is not None:
+        st.setdefault("auto", []).append({"label": "phone country", "as": "United Kingdom (+44)"})
+    return done
 
 
 # unticked boxes a person can see (the box or its label): a hidden box is never ticked for the marketing rule

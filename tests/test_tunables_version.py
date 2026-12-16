@@ -24,6 +24,8 @@ FINGERPRINTS = {
     15: "6f8a6240d300ddd7",       # SOURCE1 (optional): finder.directory_pages_per_day 600 -> 1800
     16: "60d02e3c8cfdc3e6",       # BLOCK1: finder.rmc_self (self-managed residents' block companies, own website)
     18: "2ea363699ff1f073",       # LEAD3: Brave templates by measured yield + trial client-profile phrases (v17 BLOCKB)
+    19: "7f0b5bb13b5236db",       # LEAD3: ICO backlog runs 20 min / 900 Companies House searches
+    21: "18cda837d49dc88b",       # BLOCKLINE: finder.rmc_self.lookups_per_day 3000 -> 200 (1 form-capable / 2,153)
 }
 
 

@@ -1,0 +1,46 @@
+<!doctype html><html><head><title>Contact</title>
+<style>.iti__hide { display: none; } .iti__country-list { list-style: none; border: 1px solid #ccc; }
+.iti__selected-flag { display: inline-block; cursor: pointer; padding: 2px 6px; border: 1px solid #999; }</style></head><body>
+<!-- CONV1 (live #778 wfs.uk.com, forms.outline): the phone box's country picker (intl-tel-input markup) chose
+     'Germany (Deutschland): +49' by itself, and their check reads our number against the picked country - so it
+     never passes while the picker says Germany, whatever format the number is typed in. -->
+<h2>Contact us</h2>
+<form id="f">
+  <p><label for="n">Name *</label><input id="n" name="name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="email" required></p>
+  <div><label for="p">Phone *</label>
+    <div class="iti iti--allow-dropdown"><div class="iti__flag-container">
+      <div class="iti__selected-flag" role="combobox" tabindex="0" title="Germany (Deutschland): +49" id="sel">
+        <div class="iti__flag iti__de" id="flag"></div><div class="iti__selected-dial-code" id="dial">+49</div></div>
+      <ul class="iti__country-list iti__hide" role="listbox" id="list">
+        <li class="iti__country" data-country-code="us" data-dial-code="1">United States +1</li>
+        <li class="iti__country" data-country-code="gb" data-dial-code="44">United Kingdom +44</li>
+        <li class="iti__country" data-country-code="de" data-dial-code="49">Germany (Deutschland) +49</li>
+      </ul></div>
+    <input id="p" type="tel" name="phone" class="iti__tel-input" required></div>
+    <span id="perr" class="error" style="display:none"></span></div>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+</form>
+<p id="ok" style="display:none">Thank you for your message.</p>
+<script>
+let country = 'de';
+const sel = document.getElementById('sel'), list = document.getElementById('list');
+sel.addEventListener('click', () => list.classList.toggle('iti__hide'));
+list.querySelectorAll('li').forEach(li => li.addEventListener('click', () => {
+  country = li.dataset.countryCode;
+  document.getElementById('flag').className = 'iti__flag iti__' + country;
+  document.getElementById('dial').textContent = '+' + li.dataset.dialCode;
+  sel.title = li.textContent; list.classList.add('iti__hide');
+}));
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const digits = document.getElementById('p').value.replace(/\D/g, '');
+  const ok = country === 'gb' && /^(?:44|0)?20\d{8}$/.test(digits);
+  const err = document.getElementById('perr');
+  if (!ok) { err.textContent = 'Please enter a valid phone number'; err.style.display = ''; return; }
+  await fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams({...Object.fromEntries(new FormData(e.target)), country})});
+  document.getElementById('f').style.display = 'none'; document.getElementById('ok').style.display = '';
+});
+</script>
+</body></html>

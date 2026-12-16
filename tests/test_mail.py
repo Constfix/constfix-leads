@@ -444,7 +444,8 @@ def test_interested_reply_alerts_with_buttons_and_saves_gmail_draft(m, sent):
     rid = m.db.scalar("SELECT id FROM replies WHERE category='certs'")
     text, kw = [(t, k) for t, k in m.notifier.sent if "Certificates asked from" in t][-1]   # the reply kit follows it
     assert "Certificates asked from Acme Blocks Ltd" in text and kw["buttons"] == [[
-        ("Send draft", f"send_draft:{rid}"), ("Interested", f"outcome:{fid}:interested"), ("Job", f"outcome:{fid}:job")]]
+        ("Send draft", f"send_draft:{rid}"), ("Interested", f"outcome:{fid}:interested"), ("Job", f"outcome:{fid}:job")],
+        [("✅ I've answered", f"warm_done:{rid}")]]                   # interested-reply alert (16 Dec): one-tap answered
     (_, raw), = FakeIMAP.store[SALES]["[Gmail]/Drafts"]
     assert FakeIMAP.store[SALES]["_flags"] == ["(\\Draft)"]
     d = email.message_from_bytes(raw, policy=policy.default)

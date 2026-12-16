@@ -11,8 +11,9 @@ going like this; such leads need emails."
   (finder/agents.py keeps them in ch_agents) and the blocks it says it manages on its own site (checker/potential.py).
   Homes / units alone don't count.
 - Firms already in the queue are moved by sweep() (job 'big_managers', every 30 min, at most SWEEP_PER_RUN a run).
-- A firm that already had a form from us (or one of Ray's own December forms) gets the email only when the 14-day
-  form rotation would have given it the next form (forms.rotation_days); rotation forms stop for it (send_gate).
+- A firm that already had a form from us (or one of Ray's own December forms) gets the email only
+  forms.big_manager_email_gap_days (14) after the last form - not forms.rotation_days (7 since 16 Dec); rotation forms
+  stop for it (send_gate).
 - firms.big_blocks holds the count; the dashboard shows how many big managers are in the email lane.
 
 Repair-portal users (Ray, 16 Dec 03:34: "Fixflo leads also take over to emails; don't spam them with forms, send
@@ -25,6 +26,7 @@ you manage" instead of "the blocks you manage" (manages_blocks()).
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 
 from .potential import site_signals
 
@@ -34,6 +36,21 @@ BLOCK_FIRM_MIN = 3                  # block companies care of a firm that make i
 BLOCK_TYPE = re.compile(r"block|\brmc\b|\brtm\b|estate manag|leasehold|freehold|service charge", re.I)
 GENERIC_LOCAL = re.compile(r"^(info|enquir|hello|office|admin|contact|mail|lettings?|property|management|reception|"
                            r"accounts?|team|help|support|sales)", re.I)
+
+
+EMAIL_GAP_DEFAULT = 14
+
+
+def email_gap_days(ctx) -> int:
+    """Days after the last form before a big manager / portal user we reached only by forms gets its first email
+    (forms.big_manager_email_gap_days; lead 16 Dec: 14). Not forms.rotation_days: Ray set that to 7 on 16 Dec, which
+    would have cold-emailed the firms he formed on 8-9 Dec the next morning."""
+    try:
+        fl = ctx.limits.get("forms", default={}) or {}
+        v = fl.get("big_manager_email_gap_days") if isinstance(fl, Mapping) else None
+        return int(v) if v is not None and int(v) > 0 else EMAIL_GAP_DEFAULT
+    except (TypeError, ValueError):
+        return EMAIL_GAP_DEFAULT
 
 
 def min_blocks(ctx) -> int:

@@ -156,7 +156,7 @@ class Store:
         self.used = {k: 0 for k in self.caps}
         self.dead: set[str] = set()      # sources that failed/blocked/ran out this run
         self.bad_names: list[tuple] = []
-        for r in self.db.all("SELECT value FROM suppression WHERE kind='name'"):
+        for r in self.db.all("SELECT value FROM suppression WHERE kind='name' AND cleared IS NULL"):
             for part in re.split(r"[()/]", r["value"]):
                 toks = name_tokens(part)
                 if set(toks) - _GENERIC:
@@ -261,6 +261,8 @@ class Store:
         if key and self._names is not None:
             self._names.add(key)
         data = {"keyword": keyword, "name_placeholder": name_placeholder}
+        if isinstance(given, dict) and given.get("proof"):
+            data["proof"] = given["proof"]      # LEAD3: how the site was tied to the firm (F1 spot-check selects 'slug')
         if hints:
             data["site_hints"] = hints          # e.g. {"wordpress": true, "cf7": true}: likely a plain enquiry form
         self.db.log_event("found", fid, source, data)

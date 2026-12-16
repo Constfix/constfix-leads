@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS ch_bulk (
 CREATE INDEX IF NOT EXISTS ch_bulk_state ON ch_bulk(state, score);
 CREATE INDEX IF NOT EXISTS ch_bulk_pick ON ch_bulk(state, sic, area, score);
 CREATE INDEX IF NOT EXISTS ch_bulk_name ON ch_bulk(name_norm);
+CREATE INDEX IF NOT EXISTS ch_bulk_postcode ON ch_bulk(postcode);   -- BLOCKLINE: agent office look-ups
 """
 
 
@@ -681,6 +682,14 @@ def _agent_record(ctx, store: Store, row, force: bool = False) -> dict | None:
     return {"name": agent, "no": None, "postcode": None, "town": row["post_town"]}
 
 
+def slug_reguess(ctx, store: Store, max_new: int, workers: int = 16) -> list[int]:
+    """LEAD3 F1 (guess.slug_on): rows looked up before without a website, tried once more on their full-name domains
+    only, in R1 round 8's tier order (finder/slug_rerun.py: big agents, ICO, 68310, young 68209, 68320 with a sector
+    word ... never 98000). -> new firm ids."""
+    from . import slug_rerun
+    return slug_rerun.run(ctx, store, max_new, workers)
+
+
 def discover(ctx, store: Store, max_new: int) -> list[int]:
     """Bounded: the monthly load step (<= bulk_load_seconds_per_run) plus lookups, together at most
     finder.bulk_minutes_per_run (default 5) minutes, so the find lane is free again quickly."""
@@ -730,6 +739,13 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     except Exception as e:                        # noqa: BLE001
         ctx.db.log_event("source_error", source="ch_bulk:agent_relink",
                          data={"error": type(e).__name__, "msg": str(e)[:200]})
+    try:                                          # LEAD3 F1: full-name domains of rows looked up before (switch off)
+        from . import gap
+        if guess.slug_on(ctx) and gap.active(ctx) and len(ids) < max_new:
+            ids += slug_reguess(ctx, store, max_new - len(ids), workers)
+    except Exception as e:                        # noqa: BLE001
+        ctx.db.log_event("source_error", source="ch_bulk:slug", data={"error": type(e).__name__,
+                                                                       "msg": str(e)[:200]})
     budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
 
     def result(meta, g) -> None:        # one finished website lookup (caller's thread)

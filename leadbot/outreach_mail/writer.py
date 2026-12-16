@@ -86,8 +86,9 @@ SUBCONTRACT_MAX_WORDS = 110                   # Ray's draft is never trimmed (84
 # ---- the Companies House block-count line (Ray, 16 Dec 03:25). A firm with BLOCK_LINE_MIN+ ACTIVE residents' / RTM
 # block companies registered care of it (ch_agents.blocks: counted from ch_bulk, which keeps only CompanyStatus
 # 'Active', one row per company number) gets this sentence straight after the "I'm Ray, Manager at ConstFix Ltd, ..."
-# intro in Ray's big-manager email and his 'pro' first forms. Over BLOCK_LINE_CAP: "more than 50". Only the firm id
-# link counts (finder/agents.py matched the agent to the firm), never a name guess. Never names a block or a person,
+# intro in Ray's big-manager email and his 'pro' first forms. Over BLOCK_LINE_CAP: "more than 50". Only STRICT proof
+# counts (finder/agent_relink.line_blocks: a link the strict matcher made, or the matcher proving it when the message
+# is written - company number, or exact name + the agent's office / registered postcode); a name-only link never. Rotation forms only with contact_rules.block_count_line_rotation (OFF). Never names a block or a person,
 # never "already working in ...". Coordinator 16 Dec: the shorter line (no repeated area clause) and a little more room
 # for messages that carry it - forms FORM_MAX_WORDS_WITH_LINE (105; Ray's base messages still checked at 90), emails
 # email.max_body_words_with_line (135; 120 without). Over that, the line is left out - never one of Ray's sentences.
@@ -106,17 +107,30 @@ def email_line_limit(ctx) -> int:
 
 
 def block_count_line(ctx, firm) -> str | None:
-    """The Companies House sentence for this firm, or None (switch off, fewer than 3 block companies, no link)."""
+    """The Companies House sentence for this firm, or None (switch off, fewer than 3 block companies, no proof).
+    BLOCKLINE (16 Dec): it states a number to a lead, so only STRICT proof counts (agent_relink.line_blocks): a link
+    the strict matcher made (checker / agents job, ch_agents.link_how), or the matcher proving it now - company
+    number, or exact name + the agent's office / registered postcode. A name-only or unproved link never does."""
     try:
         if not ctx.limits.get("contact_rules", "block_count_line", default=False):
             return None
-        from leadbot.checker.big_managers import ch_blocks
-        n = ch_blocks(ctx.db, firm, by_name=False)
-    except Exception:          # noqa: BLE001 - no ch_agents table / stub firm: no line
+        from leadbot.finder.agent_relink import line_blocks      # lead 16 Dec: STRICT proof only - a link made by
+        n = line_blocks(ctx.db, firm)                            # the strict matcher, or the matcher proving it now;
+    except Exception:          # noqa: BLE001 - no ch_agents table / stub firm: no line   (a name-only link never)
         return None
     if n < BLOCK_LINE_MIN:
         return None
     return BLOCK_LINE.format(n="more than 50" if n > BLOCK_LINE_CAP else str(n))
+
+
+def rotation_line_on(ctx) -> bool:
+    """contact_rules.block_count_line_rotation (BLOCKLINE, OFF by default - Ray's call, research R1 round 8 (3)): the
+    2-week rotation forms may carry the Companies House line under the same rules as first forms (switch
+    contact_rules.block_count_line too, 3+ block companies, firm link or strict match, within 105 words)."""
+    try:
+        return bool(ctx.limits.get("contact_rules", "block_count_line_rotation", default=False))
+    except Exception:          # noqa: BLE001
+        return False
 
 
 def with_block_line(first, p1: str, p2: str, channel: str, line, limit: int) -> str:
@@ -589,12 +603,13 @@ def rotation_pro_labels(ctx) -> list[str]:
     return [v for v in ROTATION_PRO_VARIANTS if v not in ROTATION_PRO_SEASONAL or _in_season(d, ROTATION_PRO_SEASONAL[v])]
 
 
-def rotation_pick(ctx, firm, first: str | None, when: str) -> tuple[str, str]:
-    """(variant label, body) for the 2-week rotation: never the wording this firm got last time; else fewest sends."""
+def rotation_pick(ctx, firm, first: str | None, when: str, line: str | None = None) -> tuple[str, str]:
+    """(variant label, body) for the 2-week rotation: never the wording this firm got last time; else fewest sends.
+    line: the Companies House line (rotation_line_on), after the opening paragraph when it fits in 105 words."""
     rset = _rotation_set(ctx)
     last = ctx.db.scalar("SELECT variant FROM messages WHERE firm_id=? AND channel='form' AND kind='rotation' "
                          "AND status!='blocked' ORDER BY id DESC LIMIT 1", (firm["id"],), None)
-    line, ask = ANGLES[angle_of(ctx, firm)]
+    angle_line, ask = ANGLES[angle_of(ctx, firm)]
     quote = firm["fact_quote"] if "fact_quote" in firm.keys() else ""
     fact = fact_sentence(firm["fact_text"]) if quotes_on(ctx) and (firm["fact_text"] or "").strip() \
         and not bad_fact(firm["fact_text"]) and not bad_fact(quote or "") else ""   # quotes off / bad 'fact': none
@@ -607,12 +622,13 @@ def rotation_pick(ctx, firm, first: str | None, when: str) -> tuple[str, str]:
         label = pick_variant(ctx, _active_variants(ctx, pool), exclude={last} if last else set())
         if label in ROTATION_PRO_VARIANTS:
             p1, p2 = ROTATION_PRO_VARIANTS[label]
-            return label, _fit(None, p1.format(when=when), p2.format(when=when), "form")
+            return label, with_block_line(None, p1.format(when=when), p2.format(when=when), "form", line,
+                                          FORM_MAX_WORDS_WITH_LINE)
     else:
         label = pick_variant(ctx, old_labels, exclude={last} if last else set())
     p1, p2 = ROTATION_VARIANTS[label]
-    vals = {"fact": fact, "intro": INTRO, "clients": CLIENTS, "when": when, "line": line, "ask": ask}
-    return label, _fit(first, p1.format(**vals), p2.format(**vals), "form")
+    vals = {"fact": fact, "intro": INTRO, "clients": CLIENTS, "when": when, "line": angle_line, "ask": ask}
+    return label, with_block_line(first, p1.format(**vals), p2.format(**vals), "form", line, FORM_MAX_WORDS_WITH_LINE)
 
 
 # ---- which wording gets replies (dashboard 'Messages' card + the weekly brain)
@@ -814,7 +830,7 @@ def followup_body(ctx, firm, first: str | None, channel: str = "email") -> str:
     return compose(first, [p1, ANGLES[angle_of(ctx, firm)][1]], channel)
 
 
-def rotation_body(ctx, firm, first: str | None, channel: str = "form") -> tuple[str, str]:
+def rotation_body(ctx, firm, first: str | None, channel: str = "form", line: str | None = None) -> tuple[str, str]:
     """Ray's 2-week form rotation: the same firms again, so the wording changes each round. Honest: it says we got
     in touch before. Round 1 opens with the firm's own fact (fresh eyes may not have seen the first one)."""
     past = ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE firm_id=? AND channel='form' AND status='sent'",
@@ -834,7 +850,7 @@ def rotation_body(ctx, firm, first: str | None, channel: str = "form") -> tuple[
     when = ("a couple of weeks ago" if days is not None and days <= 21 else "a few weeks ago"
             if days is not None and days <= 45 else f"in {MONTHS[date.fromisoformat(last[:10]).month - 1]}"
             if days is not None and days <= 300 else "a while ago")
-    return rotation_pick(ctx, firm, first, when)
+    return rotation_pick(ctx, firm, first, when, line)
 
 
 # ---- big block managers by email (IMP4, Ray 16 Dec 03:12-03:14: "the ones controlling that many blocks ... a
@@ -940,6 +956,8 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
     line = None                                     # Ray 03:25: the Companies House block-count line
     if kind == "first" and ((channel == "email" and big) or (channel == "form" and _message_set(ctx) == "pro")):
         line = block_count_line(ctx, firm)
+    elif kind == "rotation" and channel == "form" and rotation_line_on(ctx):      # BLOCKLINE: OFF by default
+        line = block_count_line(ctx, firm)
     sub = kind != "apology" and (firm["segment"] or "") == "subcontract_partner"
     if kind == "apology":
         body = compose(first, [APOLOGY], channel, opt_out=False)
@@ -957,7 +975,7 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
             if kind != "first":
                 problems.append("subcontract lane: first message only")
         elif kind == "rotation":
-            variant, body = rotation_body(ctx, firm, first, channel)
+            variant, body = rotation_body(ctx, firm, first, channel, line)
             subj = subject or (form_subject(ctx) if channel == "form" else pick_subject(ctx, firm)[1])
         elif kind == "followup":
             body = followup_body(ctx, firm, first, channel)
@@ -991,6 +1009,28 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
                     subj = subject
                 else:
                     variant, subj = pick_big_subject(ctx, blocks) if big else pick_subject(ctx, firm)
+        ai_used = False
+        if kind == "first" and not sub and not (line and line in body) and (
+                (channel == "form" and variant in FORM_PRO_VARIANTS) or (channel == "email" and big)):
+            # CONV1 (Ray 16 Dec 16:00, BUILT OFF): Claude's one true sentence about the firm from its own cached site,
+            # right after Ray's intro; any guard failure -> Ray's message exactly as before (ai_line.py)
+            from . import ai_line
+            if ai_line.enabled(ctx):
+                if channel == "form":
+                    p1, p2 = FORM_PRO_VARIANTS[variant]
+                    lim, who = FORM_MAX_WORDS_WITH_LINE, None
+                else:
+                    base = (body_variant or "").removesuffix(PROPERTIES_SUFFIX)
+                    p1, p2 = BIG_MANAGER_VARIANTS.get(base, (None, None))
+                    if p2 and (body_variant or "").endswith(PROPERTIES_SUFFIX):
+                        p2 = p2.replace(BLOCKS_ASK, PROPERTIES_ASK)
+                    lim, who = email_line_limit(ctx), first
+                if p1 and p2:
+                    ai_body, ai_why = ai_line.apply(ctx, firm, p1, p2, channel, lim, first=who)
+                    if ai_body:
+                        body, ai_used = ai_body, True
+                    else:
+                        ctx.db.log_event("ai_line_skipped", firm_id, "outreach_mail", {"why": ai_why[:120]})
         if channel == "form":
             check = check_form_message(body)
             problems += [p for p in check_text("", subj, require_signature=False, require_opt_out=False,
@@ -1002,7 +1042,7 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
         limit = FORM_MAX_WORDS if channel == "form" and kind in ("first", "rotation") else max_words
         if sub:
             limit = SUBCONTRACT_MAX_WORDS
-        if line and line in body:                       # the CH line's own room (coordinator, 16 Dec)
+        if (line and line in body) or ai_used:          # the CH line's (or the AI line's) own room (16 Dec)
             limit = FORM_MAX_WORDS_WITH_LINE if channel == "form" else email_line_limit(ctx)
         if words_before_signoff(body) > limit:
             problems.append(f"over {limit} words before the sign-off")
@@ -1011,6 +1051,8 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
     if channel == "form" and kind in ("first", "rotation"):
         body_variant = variant                          # forms: the wording label is the variant
     personal = 1 if line and line in body else 0
+    if kind != "apology" and ai_used:                   # CONV1: compared with Ray's pro set in the variant reports
+        body_variant, personal = "ai-line", 2
     mid = ctx.db.insert(
         "INSERT INTO messages(firm_id, contact_id, channel, kind, subject, body, variant, body_variant, status, "
         "blocked_reason, created_at, fact_fallback, personal_line) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",

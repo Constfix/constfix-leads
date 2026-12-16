@@ -17,6 +17,7 @@ Rules (switch: limits email.address_rules.enabled; all pre-send, nothing sent to
    1. a role address with phone digits glued on (2300enquiries@, 1462420201enquiries@) - never, mailto or not;
    2. a malformed mail domain ('info@www.example.co.uk'); a mailbox that is never the right door for a repairs
       enquiry (investor.relations@, press@ / features@, security@, an office abroad like dubai@, the 'imfo@' typo);
+      a branch / department word cut short when read from the page ('troudgreen@' for stroudgreen@, 16 Dec);
       B4: a valuations / sales / new-homes / viewings / bookings / tenants / applicants / careers / accounts inbox
       (rules.wrong_department; R2 round 5 #335 Mylako valuations@, #4032 Circle Residential viewings@) - a firm with
       only such an inbox waits for a general / management address (hold_wrong_department);
@@ -206,6 +207,9 @@ def static_hold(ctx, c, firm=None, now: datetime | None = None, no_retry: set[st
         return "malformed mail domain"
     if WRONG_DOOR.match(local):
         return "not a mailbox for a property enquiry (investors / press / IT security / an office abroad / typo)"
+    cut = _cut(email)
+    if cut:                                                      # BLOCKB 16 Dec: troudgreen@ for stroudgreen@
+        return f"looks cut short when read from the page ({local}@ - '{cut}' without its first letter)"
     if conf.get("hold_wrong_department", True) and _wrong_department(email):
         return ("a valuations / sales / new-homes / viewings / bookings / tenants / careers / accounts inbox: not the "
                 "door for a repairs pitch (held until a general or management address is found)")
@@ -235,6 +239,14 @@ def static_hold(ctx, c, firm=None, now: datetime | None = None, no_retry: set[st
     if dom in nr or (fdom and fdom in nr):
         return "their mail server rejected us before (5.4.1): the domain is not retried"
     return None
+
+
+def _cut(email: str) -> str | None:
+    try:
+        from leadbot.checker.rules import cut_place
+        return cut_place(email)
+    except Exception:                                            # noqa: BLE001
+        return None
 
 
 def _wrong_department(email: str) -> bool:

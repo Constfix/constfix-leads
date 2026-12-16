@@ -375,14 +375,16 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
             return False, f"rotation limit reached ({len(bot)} sends)"
     elif len(bot) >= int(rules_cfg.get("max_unanswered_messages", 3)):
         return False, f"{len(bot)} unanswered messages already"
-    # IMP4: a big block manager / Fixflo / Dwellant user we only reached by FORM so far (the bot's or Ray's own) gets its first email when the
-    # 14-day form rotation would have sent the next form - forms.rotation_days, not the 30-day rule. Never a second
-    # first email: once an email has gone, only the usual single follow-up applies.
+    # IMP4: a big block manager / Fixflo / Dwellant user we only reached by FORM so far (the bot's or Ray's own) gets its
+    # first email forms.big_manager_email_gap_days (14) after the last form - not the 30-day rule, and not
+    # forms.rotation_days (7 since 16 Dec; lead: decoupled). Never a second first email: once an email has gone, only
+    # the usual single follow-up applies.
     switch = big and kind == "first" and channel == "email" and past and all(ch == "form" for _, ch in past)
     if switch:
-        rot = int((ctx.limits.get("forms", default={}) or {}).get("rotation_days", 14))
-        if (today - past[-1][0]).days < rot:
-            return False, f"{who}: last form on {past[-1][0]}, email after the {rot}-day form gap"
+        from .big_managers import email_gap_days
+        egap = email_gap_days(ctx)
+        if (today - past[-1][0]).days < egap:
+            return False, f"{who}: last form on {past[-1][0]}, email after the {egap}-day form gap"
     elif kind != "rotation" and past and (today - past[-1][0]).days < gap:
         return False, f"contacted on {past[-1][0]} by {past[-1][1]} ({gap}-day rule)"
     if kind not in ("followup", "rotation") and bot and not switch:

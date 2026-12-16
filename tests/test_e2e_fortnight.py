@@ -556,6 +556,7 @@ def at(day: int, h: int, mi: int = 0) -> datetime:
     return (START + timedelta(days=day - 1)).replace(hour=h, minute=mi)
 
 
+@pytest.mark.slow                        # B6: 15 s+ of real time; still in every full run
 def test_fortnight_end_to_end(sim, monkeypatch):
     ctx, db = sim, sim.db
     from leadbot import hygiene, portals, ray_sync, warm

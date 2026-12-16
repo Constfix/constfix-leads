@@ -33,6 +33,38 @@ def _notes(f) -> dict:
         return {}
 
 
+# a firm whose form is broken, dead or behind a firewall, or whose site blocks the bot, is never emailed (Ray 00:13)
+NO_EMAIL_NOTES = ("form_problem", "blocked", "browser_blocked", "no_solicitation")
+
+
+def captcha_route(ctx, firm_id: int) -> str:
+    """CONV1 (lead 16 Dec): ONE rule for a verified firm whose only form has a CAPTCHA / human check - found at check
+    time, seen on the page, or shown after Send ('confirm you're human'): Ray's CAPTCHA queue while he has it allowed
+    (forms.captcha_queue; off live since 16 Dec 04:57); otherwise the email lane when the firm has an address that
+    passes every email rule (contact_sendable: address rules, own domain, MX, never free-mail ...) and nothing marks its
+    site as broken, firewalled or 'no sales approaches'; else no channel. -> 'assist' | 'email' | 'none'."""
+    try:
+        from leadbot.assist.core import queue_allowed
+        if queue_allowed(ctx):
+            return "assist"
+    except Exception:                                            # noqa: BLE001 - can't tell: no queue
+        pass
+    db = ctx.db
+    f = db.one("SELECT id, form_notes FROM firms WHERE id=?", (firm_id,))
+    n = _notes(f) if f else {}
+    if any(n.get(k) for k in NO_EMAIL_NOTES):
+        return "none"
+    try:
+        from leadbot.forms.prefilter import filtered
+        d = filtered(db, firm_id) or {}
+        if d.get("kind") in ("broken", "notfound", "mailto"):
+            return "none"                                        # their form / mail is broken: never emailed
+    except Exception:                                            # noqa: BLE001
+        pass
+    contacts = db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0", (firm_id,))
+    return "email" if any(contact_sendable(ctx, c) for c in contacts) else "none"
+
+
 def channel_after_captcha(ctx, firm_id: int, apply: bool = True) -> str | None:
     """A verified form lead whose form has a CAPTCHA: 'assist' (Ray's CAPTCHA queue) unless the form is unusable for other reasons, then email if sendable, else none.
     Returns the new channel, or None when nothing changes (not verified / not 'form' / no CAPTCHA noted)."""
@@ -41,8 +73,10 @@ def channel_after_captcha(ctx, firm_id: int, apply: bool = True) -> str | None:
     if not f or f["status"] != "verified" or f["channel"] != "form" or not _notes(f).get("captcha"):
         return None
     n = _notes(f)
-    if not (n.get("no_solicitation") or n.get("resident_repair_form") or n.get("careers")):
-        new = "assist"          # Ray, 15 Dec: CAPTCHA forms go to his CAPTCHA queue (he solves, the bot submits)
+    if n.get("no_solicitation"):
+        new = "none"            # CONV1: 'no sales approaches' - never contacted, by form or by email
+    elif not (n.get("resident_repair_form") or n.get("careers")):
+        new = captcha_route(ctx, firm_id)   # CONV1: Ray's queue while allowed, else email if it passes, else none
     else:
         contacts = db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0", (firm_id,))
         new = "email" if any(contact_sendable(ctx, c) for c in contacts) else "none"

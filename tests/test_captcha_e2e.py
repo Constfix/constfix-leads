@@ -315,6 +315,7 @@ def test_fixture_slow_form_is_slow(fake_site, tmp_path):
 
 
 # ---------------------------------------------------------------- best case: the reference helper
+@pytest.mark.slow                        # B6: 15 s+ of real time; still in every full run
 def test_reference_helper_runs_ten_forms_fast_and_safe(fake_site, tmp_path):
     from playwright.sync_api import sync_playwright
     fake, base = fake_site
@@ -337,6 +338,7 @@ def test_reference_helper_runs_ten_forms_fast_and_safe(fake_site, tmp_path):
 
 
 # ---------------------------------------------------------------- the real thing: agent 15's extension
+@pytest.mark.slow                        # B6: 15 s+ of real time; still in every full run
 def test_extension_runs_ten_forms_fast_and_safe(fake_site, tmp_path):
     ext = _ext_dir()
     if not ext:

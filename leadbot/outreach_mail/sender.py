@@ -151,16 +151,15 @@ def candidates(ctx, limit: int) -> list[tuple[int, str]]:
 def _big_managers_due(ctx, st: tuple, day0: str, limit: int) -> list:
     """IMP4 (Ray 16 Dec): big block managers (firms.big_blocks >= email.big_manager_min_blocks) and Fixflo / Dwellant
     users (firm_portals; Ray 03:34) in the email lane that have had no email from us yet, biggest first. A firm we (or Ray, Dec forms) reached by form gets its first email
-    once the 14-day form rotation gap has passed (send_gate checks it again)."""
+    forms.big_manager_email_gap_days (14) after the last form (send_gate checks it again)."""
     try:
-        from leadbot.checker.big_managers import lane_portals, min_blocks
+        from leadbot.checker.big_managers import email_gap_days, lane_portals, min_blocks
         have = {r["name"] for r in ctx.db.all("PRAGMA table_info(firms)")}
         if "big_blocks" not in have:
             return []
         portals = lane_portals(ctx) or ("-",)      # Ray 03:34: Fixflo / Dwellant users too (after the big managers)
         pp = ",".join("?" * len(portals))
-        rot = int((ctx.limits.get("forms", default={}) or {}).get("rotation_days", 14))
-        cutoff_day = (today(ctx) - timedelta(days=rot)).isoformat()
+        cutoff_day = (today(ctx) - timedelta(days=email_gap_days(ctx))).isoformat()   # not rotation_days (lead 16 Dec)
         ph = ",".join("?" * len(st))
         # big_blocks NULL (in the email lane before it was recorded): the firm's own Companies House count (BUG2 16 Dec)
         has_ch = bool(ctx.db.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ch_agents'"))

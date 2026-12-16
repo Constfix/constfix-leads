@@ -2137,6 +2137,12 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             consent = B.dismiss_consent(page)          # reject / necessary-only, never accept
             if consent:
                 ctx.db.log_event("form_cookie_banner", fid, "forms", {"clicked": consent[:60]})
+            try:                                       # CONV1: a phone country picker not on the UK (wfs +49)
+                uk = U.uk_phone_country(page, form, state)
+                if uk:
+                    state.setdefault("fixes", []).append("phone country set to United Kingdom (" + ", ".join(uk) + ")")
+            except Exception:
+                log.exception("phone country picker")
             redrawn = _fill(page, plan, values, tick=allow is True)
             if redrawn:                                # APP1: noted with the send (fixes), decides nothing
                 state.setdefault("fixes", []).extend(redrawn[:3])
