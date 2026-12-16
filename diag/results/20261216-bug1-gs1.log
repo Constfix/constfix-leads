@@ -1,0 +1,76 @@
+== diag 20261216-bug1-gs1 at 2026-12-16T07:18:00Z (server time UTC) ==
+
+$ version
+release-20261216-1107 9e1e93c97048
+
+$ leadbot finder.guess_sample --sic 68320 --n 50
+Website lookups again for 50 SIC 68320 companies that got no site (read-only, nothing stored)
+before: 1 of 50 found a site (2%)
+     17  no candidate domain resolves
+     12  names the firm, no proof
+     11  another firm's site
+      7  no answer / HTTP error
+      1  robots.txt refuses
+      1  time box
+      1  found (name)
+after: 2 of 50 found a site (4%)
+     15  no candidate domain resolves
+     15  names the firm, no proof
+     13  another firm's site
+      3  no answer / HTTP error
+      1  robots.txt refuses
+      1  found (company_no)
+      1  parked / for sale
+      1  found (name)
+Per company (before -> after; resolving candidates):
+  ASHDOWN PHILLIPS & PARTNERS RESOURCES LIMITED  another firm's site          -> another firm's site           ashdownphillips.co.uk
+  LUEMI LIMITED                                  no answer / HTTP error       -> another firm's site           luemi.com
+  CIRCLE ADULT CARE LTD                          robots.txt refuses           -> robots.txt refuses            circleadultcare.co.uk
+  LARGE HOSPITALITY MAIN LTD                     no candidate domain resolves -> no candidate domain resolves  
+  FAB CORPORATION LTD                            no candidate domain resolves -> no candidate domain resolves  
+  VANGUARD LIGHT LTD                             no answer / HTTP error       -> no answer / HTTP error        vanguardlight.com
+  IMPERIAL (N22) MANAGEMENT LTD                  no candidate domain resolves -> no candidate domain resolves  
+  CONNOLLYS LETTINGS LIMITED                     another firm's site          -> another firm's site           connollys.co.uk connollys.com
+  FOX PROPERTY STAYS LTD                         names the firm, no proof     -> names the firm, no proof      foxpropertystays.com foxstays.com
+  VALUE RETAIL (INTERNATIONAL) LIMITED           no answer / HTTP error       -> names the firm, no proof      valueretail.co.uk
+  PHOENIX & PARTNERS LIMITED                     another firm's site          -> found (company_no)           https://phoenixandpartners.co.uk/ phoenixpartners.co.uk phoenixpartners.com phoenix-partners.co.uk phoenixandpartners.co.uk
+  AUBURN MANAGEMENT LIMITED                      no answer / HTTP error       -> another firm's site           auburnmanagement.com auburn.co.uk auburn.com auburn.uk
+  A&E PRIVATE LIMITED                            another firm's site          -> another firm's site           aeprivate.com
+  RUNNYMEDE RESIDENTIAL LETTING SERVICES LIMITED time box                     -> names the firm, no proof      runnymede.co.uk runnymede.com
+  PRIVADO SERVICES LTD                           another firm's site          -> parked / for sale             privado.co.uk privado.com privado.uk privado.net
+  FOR WALLS INVENTORY LTD                        no candidate domain resolves -> another firm's site           forwalls.co.uk
+  FRO PROPERTY LTD                               no answer / HTTP error       -> another firm's site           froltd.co.uk
+  STACK & BONNER (LETTINGS) LIMITED              no candidate domain resolves -> another firm's site           stackandbonner.co.uk stackandbonner.com
+  PS19 LTD                                       no candidate domain resolves -> no candidate domain resolves  
+  CJMLPS LTD                                     no candidate domain resolves -> no candidate domain resolves  
+  LISMORE COURT (BEXHILL) LIMITED                no candidate domain resolves -> no candidate domain resolves  
+  MASTER PROPERTY CARE UK LIMITED                names the firm, no proof     -> names the firm, no proof      masterpropertycare.com mastercare.co.uk mastercare.com master-care.com
+  RELAXEDRENTAL LTD                              no answer / HTTP error       -> no answer / HTTP error        relaxedrental.com
+  HARBUT PROPERTY LIMITED                        another firm's site          -> another firm's site           harbut.com
+  MEDWAY FUNDCO LIMITED                          no candidate domain resolves -> no candidate domain resolves  
+  EAGLE MANAGEMENT SERVICES LTD                  names the firm, no proof     -> names the firm, no proof      eaglemanagement.co.uk eagle.co.uk eagle.com eaglemanagement.com
+  APC TRADE LTD                                  names the firm, no proof     -> names the firm, no proof      apctrade.co.uk apctrade.com apctrade.uk
+  ROSEWILL ESTATES LTD                           names the firm, no proof     -> names the firm, no proof      rosewillestates.co.uk rosewill.co.uk rosewill.com
+  RUTLAND (DAL) LIMITED                          no candidate domain resolves -> no candidate domain resolves  
+  VIRIDIAN PROPERTY LIMITED                      names the firm, no proof     -> names the firm, no proof      viridianproperty.com viridian.co.uk viridian.com viridianltd.co.uk
+  STAGG RIDGE MANAGEMENT LIMITED                 no candidate domain resolves -> no candidate domain resolves  
+  THE BLUEBELL LETTING SHOP LTD                  names the firm, no proof     -> names the firm, no proof      bluebellshop.co.uk bluebell-shop.co.uk bluebell-shop.com bluebell-shop.uk
+  OSPM LTD                                       no candidate domain resolves -> no candidate domain resolves  
+  TEMPLE  BELLS SOLUTIONS LIMITED                found (name)                 -> found (name)                 https://templebells.co.uk/ templebells.co.uk templebells.com
+  TARGET YESTERDAY LIMITED                       no candidate domain resolves -> no candidate domain resolves  
+  OVR PROPERTY MANAGEMENT LTD                    names the firm, no proof     -> names the firm, no proof      ovrproperty.com
+  MCNAMARA COMMERCIAL LTD                        no candidate domain resolves -> no candidate domain resolves  
+  NORTHOLME SERVICES LIMITED                     names the firm, no proof     -> names the firm, no proof      northolme.co.uk northolme.com northolme.uk
+  AMY JOHNSON COURT LTD                          names the firm, no proof     -> names the firm, no proof      amyjohnson.co.uk
+  STAKEFREE LIMITED                              no answer / HTTP error       -> no answer / HTTP error        stakefree.com
+  CITYWIDE OPERATIONS LTD                        names the firm, no proof     -> names the firm, no proof      citywideoperations.co.uk
+  AS & BAKSHI LTD                                no candidate domain resolves -> no candidate domain resolves  
+  CASTLE ESTATES LIMITED                         names the firm, no proof     -> names the firm, no proof      castleestates.co.uk castleestates.com castle.co.uk castle-estates.co.uk
+  ANGLE PROPERTY (BRACKNELL 2) LIMITED           no candidate domain resolves -> no candidate domain resolves  
+  MOUNTHILL ESTATES LTD                          another firm's site          -> another firm's site           mounthillestates.co.uk mounthill.co.uk mounthill.com
+  KENNEDY-SVENSSON LTD                           another firm's site          -> another firm's site           kennedysvensson.com kennedy-svensson.co.uk kennedy-svensson.com
+  PREMIER PROPERTY RELOCATION LTD                another firm's site          -> names the firm, no proof      premierpropertyrelocation.co.uk premierrelocation.co.uk premierrelocation.com premier-relocation.co.uk
+  HMO KINGDOM LIMITED                            another firm's site          -> another firm's site           hmokingdom.co.uk hmokingdom.com
+  THE SAORSA COLLECTIVE LTD                      no candidate domain resolves -> no candidate domain resolves  
+  RED STAR PROPERTY MANAGEMENT LTD               another firm's site          -> another firm's site           redstarpropertymanagement.com redstar.co.uk redstar.com redstarlondon.co.uk
+Wider shapes: +1 site(s) on 50 (+2% of lookups)

@@ -1,0 +1,30 @@
+== diag 20261216-enh2-o2 at 2026-12-16T07:18:43Z (server time UTC) ==
+
+$ version
+release-20261216-1107 9e1e93c97048
+
+$ sql: SELECT ts, substr(data,1,250) d FROM events WHERE type='rejudge' ORDER BY id DESC LIMIT 4
+ts	d
+2026-12-16 06:53:32	{"looked": 200, "dropped": 2, "kept": 198, "no_site": 0, "rules": {"not_property": 1, "finance_only": 1}}
+2026-12-16 05:52:04	{"looked": 200, "dropped": 5, "kept": 195, "no_site": 0, "rules": {"firm_type:sourcing": 1, "firm_type:inventory": 2, "finance_only": 2}}
+2026-12-16 04:48:36	{"looked": 200, "dropped": 6, "kept": 194, "no_site": 0, "rules": {"abroad": 1, "finance_only": 2, "not_property": 2, "firm_type:inventory": 1}}
+(3 row(s))
+
+$ sql: SELECT COUNT(*) n, substr(key,1,10) k FROM kv WHERE key LIKE 'rejudge:%' GROUP BY 2
+n	k
+600	rejudge:1:
+(1 row(s))
+
+$ leadbot checker.rejudge --report --limit 3000 --examples 50
+Re-judge dry run (version 2): 616 verified firms nobody has contacted; 0 have no pages in the crawl cache (the job fetches those politely); the current rules would drop 4.
+
+By rule: not_property 4
+By reason:
+     2  newspaper / publisher / broadcaster: not a property business
+     2  software / web / marketing company: not a firm that hires repair contractors
+
+Examples (4):
+  not_property           The Standard  standard.co.uk  [insurance broker]: newspaper / publisher / broadcaster: not a property business
+  not_property           BESMOVE LTD  thepropertyai.co.uk  [letting agent that manages property]: software / web / marketing company: not a firm that hires repair contractors
+  not_property           H&R INTERNATIONAL LTD  hrinternational.co.uk  [property / block management (SIC 68320)]: software / web / marketing company: not a firm that hires repair contractors
+  not_property           KINGS HILL MANAGEMENT LTD  kingshillmanagement.com  [property management firm]: newspaper / publisher / broadcaster: not a property business

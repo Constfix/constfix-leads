@@ -1,0 +1,70 @@
+== diag 20261216-enh2-p at 2026-12-16T07:22:56Z (server time UTC) ==
+
+$ leadbot outreach_mail.send_order --report --n 40 --left 20
+Today's cold emails in send order (first 40; generic-inbox share 13; read-only)
+   1. #1302 CRAIG SHEEHAN LIMITED (craigsheehan.co.uk) - big manager / Fixflo-Dwellant; rank 0.606 (potential 0.718, checker 0.84); to info@craigsheehan.co.uk (general inbox) | 32 residents' block companies registered care of it
+   2. #3397 ENGEL JACOBS LIMITED (engeljacobs.co.uk) - big manager / Fixflo-Dwellant; rank 0.918 (potential 0.918, checker 1.26); 6 blocks; dwellant; to richard@engeljacobs.co.uk | uses Dwellant for repairs · 6 residents' block companies registered ca
+   3. #998 Heritage Management (heritage-management.co.uk) - big manager / Fixflo-Dwellant; rank 0.536 (potential 0.722, checker 0.74); dwellant; to info@heritage-management.co.uk (general inbox) | uses Dwellant for repairs · 2 residents' block companies registered ca
+   4. #949 Aspect Property Management (aspectpropertymanagement.co.uk) - big manager / Fixflo-Dwellant; rank 0.36 (potential 0.75, checker 0.48); 2 blocks; dwellant; to info@aspectpropertymanagement.co.uk (general inbox) | uses Dwellant for repairs · 2 residents' block companies registered ca
+   5. #1163 PMMS Ltd (pmms.org.uk) - big manager / Fixflo-Dwellant; rank 0.805 (potential 0.895, checker 0.9); fixflo; to newbusiness@pmms.org.uk | uses Fixflo for repairs · manages ~3,000 homes/units
+   6. #1440 Glide Property Management (glidepm.co.uk) - big manager / Fixflo-Dwellant; rank 0.716 (potential 0.895, checker 0.8); fixflo; to hello@glidepm.co.uk (general inbox) | uses Fixflo for repairs · manages ~200 blocks/developments
+   7. #1714 CHARM LIVING (OPCO) LIMITED (charmliving.co.uk) - big manager / Fixflo-Dwellant; rank 0.716 (potential 0.895, checker 0.8); fixflo; to hello@charmliving.co.uk (general inbox) | uses Fixflo for repairs · manages ~3 blocks/developments
+   8. #962 Castles Estate Agents (castles.london) - big manager / Fixflo-Dwellant; rank 0.63 (potential 0.7, checker 0.9); fixflo; to nof@castles.london | uses Fixflo for repairs · 7 offices/branches
+   9. #990 Griffin Group (block management ar (griffingroup.co.uk) - big manager / Fixflo-Dwellant; rank 0.585 (potential 0.65, checker 0.9); fixflo; to info@griffingroup.co.uk (general inbox) | uses Fixflo for repairs
+  10. #3109 KEATING ESTATES LIMITED (keatingestates.com) - big manager / Fixflo-Dwellant; rank 0.521 (potential 0.745, checker 0.7); fixflo; to info@keatingestates.com (general inbox) | uses Fixflo for repairs · active: filed at Companies House (May 2026) 
+  11. #1560 CROWN HOME BUYING AND LETTING LTD (chbl.uk) - big manager / Fixflo-Dwellant; rank 0.52 (potential 0.65, checker 0.8); fixflo; to info@chbl.uk (general inbox) | uses Fixflo for repairs
+  12. #1841 CARINGTON ESTATES LIMITED (carington.co.uk) - big manager / Fixflo-Dwellant; rank 0.416 (potential 0.65, checker 0.64); fixflo; to enquiries@carington.co.uk (general inbox) | uses Fixflo for repairs · 4 offices/branches
+  13. #1015 Knights Lettings (knights-lettings.co.uk) - big manager / Fixflo-Dwellant; rank 0.397 (potential 0.62, checker 0.64); fixflo; to info@knights-lettings.co.uk (general inbox) | uses Fixflo for repairs
+  14. #1064 Regions Estates (regionsestates.com) - big manager / Fixflo-Dwellant; rank 0.39 (potential 0.65, checker 0.6); fixflo; to info@regionsestates.com (general inbox) | uses Fixflo for repairs
+  15. #1191 Verita Property Group (veritapropertygroup.com) - big manager / Fixflo-Dwellant; rank 0.39 (potential 0.65, checker 0.6); dwellant; to info@veritapropertygroup.com (general inbox) | uses Dwellant for repairs
+  16. #1967 KINGS ACCOMMODATION LIMITED (kingsaccommodation.co.uk) - big manager / Fixflo-Dwellant; rank 0.39 (potential 0.65, checker 0.6); fixflo; to info@kingsaccommodation.co.uk (general inbox) | uses Fixflo for repairs
+  17. #1316 BRITISH LAND PROPERTY MANAGEMENT L (britishland.com) - new; rank 0.62 (potential 0.62, checker 1.26); to max.nimmo@britishland.com | active: filed at Companies House (Jan 2026) · full accounts at Compani
+  18. #2470 Keeleys Lettings Ltd (keeleysessex.co.uk) - new; rank 0.575 (potential 0.592, checker 0.97); to robert@keeleysessex.co.uk | 4 residents' block companies registered care of it
+  19. #3549 MAK GUD LIMITED (makgudltd.co.uk) - new; rank 0.569 (potential 0.632, checker 0.9); to atif@makgudltd.co.uk | repair reporting / approved contractors on its site · active: new comp
+  20. #2498 LANDMARK CONCEPTS LIMITED (landmark-concepts.co.uk) - new; rank 0.56 (potential 0.56, checker 1.26); to greg@landmark-concepts.co.uk | active: filed at Companies House (Sep 2026)
+  21. #1832 FRASER CRE LIMITED (fraserrealestate.co.uk) - new; rank 0.558 (potential 0.558, checker 1.04); to tim.malthouse@fraserrealestate.co.uk
+  22. #1972 OREGA (MANAGEMENT) LIMITED (orega.com) - new; rank 0.558 (potential 0.62, checker 0.9); to ben.hutchen@orega.com | active: filed at Companies House (Jan 2026) · full accounts at Compani
+  23. #3451 Stones Residential (stonesresidential.co.uk) - new; rank 0.54 (potential 0.6, checker 0.9); to belsizepark@stonesresidential.co.uk | active: filed at Companies House (Aug 2026) · 2 offices/branches
+  24. #3398 HJC Lettings Ltd (hjc.co.uk) - new; rank 0.522 (potential 0.58, checker 0.9); to thamesditton@hjc.co.uk | active: filed at Companies House (Oct 2026)
+  25. #3498 Wood & Pilcher (woodandpilcher.co.uk) - new; rank 0.522 (potential 0.58, checker 0.9); to tunbridgewells@woodandpilcher.co.uk | active: filed at Companies House (Jan 2026)
+  26. #3588 SMITH & ERICSSON LIMITED (smithericsson.com) - new; rank 0.522 (potential 0.58, checker 0.9); to kris@smithericsson.com | active: filed at Companies House (Nov 2026)
+  27. #2354 NEXUMREAL LTD (nexumreal.com) - new; rank 0.517 (potential 0.575, checker 0.9); to jonathan.baines@nexumreal.com | active: filed at Companies House (Jan 2026)
+  28. #3378 Mauger Residential Ltd (maugerresidential.co.uk) - new; rank 0.513 (potential 0.57, checker 0.9); to lisa@maugerresidential.co.uk | active: filed at Companies House (Jun 2026)
+  29. #3539 LETNEX LTD (letnex.co.uk) - new; rank 0.513 (potential 0.57, checker 0.9); to connect@letnex.co.uk | active: new company (formed Nov 2026)
+  30. #3600 MORE HOMES NEEDED LTD (morehomesneeded.co.uk) - new; rank 0.513 (potential 0.57, checker 0.9); to lawrence@morehomesneeded.co.uk | active: new company (formed Aug 2025)
+  31. #2322 JONAS PARTNERS LIMITED (jonaspartners.co.uk) - new; rank 0.504 (potential 0.56, checker 0.9); to atlas@jonaspartners.co.uk | active: filed at Companies House (Jan 2026)
+  32. #2676 PROPVESTMENT LTD (propvestment.com) - new; rank 0.504 (potential 0.56, checker 0.9); to nirav@propvestment.com | active: filed at Companies House (Nov 2026)
+  33. #2803 VAARON LIMITED (vaaron.com) - new; rank 0.504 (potential 0.56, checker 0.9); to steph@vaaron.com | active: filed at Companies House (Mar 2026)
+  34. #1355 BRENTVIEW ESTATES LIMITED (brentviewestates.co.uk) - new; rank 0.473 (potential 0.525, checker 0.9); to victoria@brentviewestates.co.uk
+  35. #1615 HUDSON & BROWN RESIDENTIAL LTD (hudsonbrownresidential.com) - new; rank 0.473 (potential 0.525, checker 0.9); to branch@hudsonbrownresidential.com
+  36. #1652 Fairview Lets Ltd (fairviewlets.com) - new; rank 0.473 (potential 0.525, checker 0.9); to cs@fairviewlets.com
+  37. #1656 NESTCARER PROPERTY LIMITED (nestcarer.com) - new; rank 0.473 (potential 0.525, checker 0.9); to rajeev@nestcarer.com
+  38. #1758 ST PAUL'S COURT LIMITED (stpaulscourt.co.uk) - new; rank 0.473 (potential 0.525, checker 0.9); to estateoffice@stpaulscourt.co.uk
+  39. #1846 CARLEAN PROPERTY MANAGEMENT LIMITE (carlean.co.uk) - new; rank 0.473 (potential 0.525, checker 0.9); to sue@carlean.co.uk
+  40. #1966 NORTHAM CLOVER LIMITED (northamclover.com) - new; rank 0.473 (potential 0.525, checker 0.9); to pn@northamclover.com
+Skipped on the way:
+    44  generic inbox share used up today (tries again tomorrow): #1278 MAXWELLS ESTATES LIMITED, #1363 Premier Block Management, #3382 Nicholas Estate Agents A, #1304 PINEFLAT LTD, #3310 Aston Pearl, #2569 IDM Property Management 
+     4  no address passes (address at another domain than the firm's): #3491 Canonbury Management, #3483 Robson Property Manageme, #1365 Rushbrook & Rathbone Ltd, #2692 Watsons Letting Agents
+     2  no address passes (none sendable): #1127 Gravity Estates, #1421 QUICK LETTINGS LTD
+Best 20 NOT reached today (same rank):
+   1. #1304 PINEFLAT LTD (pineflat.co.uk) - new; rank 0.739 (potential 0.739, checker 1.26); to mail@pineflat.co.uk (general inbox) | 13 residents' block companies registered care of it · repair reporting
+   2. #3310 Aston Pearl (astonpearl.co.uk) - new; rank 0.659 (potential 0.824, checker 0.8); to info@astonpearl.co.uk (general inbox) | manages ~500 homes/units · repair reporting / approved contractors on 
+   3. #2569 IDM Property Management LLP (idmpm.com) - new; rank 0.659 (potential 0.659, checker 1.2); to mail@idmpm.com (general inbox) | 9 residents' block companies registered care of it
+   4. #2443 BESMOVE LTD (thepropertyai.co.uk) - new; rank 0.616 (potential 0.77, checker 0.8); to hello@thepropertyai.co.uk (general inbox) | manages ~200 blocks/developments
+   5. #1353 PPR ESTATES LIMITED (pprestates.com) - new; rank 0.58 (potential 0.58, checker 1.12); to info@pprestates.com (general inbox) | active: filed at Companies House (Apr 2026)
+   6. #1432 RBW ESTATES LIMITED (rbwestates.co.uk) - new; rank 0.58 (potential 0.58, checker 1.12); to info@rbwestates.co.uk (general inbox) | active: filed at Companies House (Nov 2026)
+   7. #2205 FRAME PROPERTY LIMITED (frameproperty.com) - new; rank 0.58 (potential 0.58, checker 1.12); to info@frameproperty.com (general inbox) | active: filed at Companies House (May 2026)
+   8. #2220 MATCHESPROPERTY LTD (matchesproperty.com) - new; rank 0.58 (potential 0.58, checker 1.12); to info@matchesproperty.com (general inbox) | active: filed at Companies House (May 2026)
+   9. #3621 PARKING PARTNERS ( MANAGEMENT SERV (parking-partners.co.uk) - new; rank 0.58 (potential 0.58, checker 1.12); to enquiry@parking-partners.co.uk (general inbox) | active: filed at Companies House (Mar 2026)
+  10. #2424 BRIAN PAUL LIMITED (brianpaul.co.uk) - new; rank 0.575 (potential 0.719, checker 0.8); to info@brianpaul.co.uk (general inbox) | 10 residents' block companies registered care of it · active: filed at
+  11. #1429 BROMPTON BLOCK MANAGEMENT (bromptonblockmanagement.co.uk) - new; rank 0.571 (potential 0.62, checker 0.92); to hello@bromptonblockmanagement.co.uk (general inbox) | repair reporting / approved contractors on its site
+  12. #1716 ASHBOURNE PROJECTS LTD (ashbourneprojects.com) - new; rank 0.57 (potential 0.57, checker 1.12); to info@ashbourneprojects.com (general inbox) | active: new company (formed Oct 2025)
+  13. #2463 ASHLEY KING LIMITED (ashleyking.co.uk) - new; rank 0.562 (potential 0.625, checker 0.9); to info@ashleyking.co.uk (general inbox) | 2 residents' block companies registered care of it · active: filed at 
+  14. #1492 NISAN ESTATES LTD (nisanestates.co.uk) - new; rank 0.56 (potential 0.56, checker 1.12); to info@nisanestates.co.uk (general inbox) | active: filed at Companies House (Apr 2026)
+  15. #2288 CORDROSE MANAGEMENT LIMITED (cordrose.co.uk) - new; rank 0.56 (potential 0.56, checker 1.12); to enquiries@cordrose.co.uk (general inbox) | active: filed at Companies House (Jan 2026)
+  16. #2517 WEST UNIVERSE LTD (westuniverse.co.uk) - new; rank 0.56 (potential 0.56, checker 1.12); to info@westuniverse.co.uk (general inbox) | active: filed at Companies House (May 2026)
+  17. #2466 GROUND CONTROL LIMITED (ground-control.co.uk) - new; rank 0.558 (potential 0.623, checker 0.9); 1 blocks; to info@ground-control.co.uk (general inbox) | active: filed at Companies House (May 2026) · full accounts at Compani
+  18. #3140 The Personal Agent Lettings & Mana (thepersonalagent.co.uk) - new; rank 0.558 (potential 0.62, checker 0.9); to sales@thepersonalagent.co.uk (general inbox) | active: filed at Companies House (Aug 2026) · 5 offices/branches
+  19. #2699 TWENTY20 ESTATES LTD (twenty20estates.co.uk) - new; rank 0.557 (potential 0.696, checker 0.8); to hello@twenty20estates.co.uk (general inbox) | manages ~20 blocks/developments
+  20. #3305 Arcadia Law (arcadialaw.co.uk) - new; rank 0.555 (potential 0.694, checker 0.8); to info@arcadialaw.co.uk (general inbox) | manages ~9 blocks/developments · active: filed at Companies House (May
+Near-duplicates among them: none
