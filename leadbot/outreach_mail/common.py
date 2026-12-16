@@ -230,8 +230,13 @@ def _sendable(ctx, c) -> bool:
 def contact_rank(c, places=()) -> int:
     """BUG2 (16 Dec email pre-flight, coordinator): 0 a real named person, 1 the firm's general inbox (info@ /
     enquiries@ / hello@ of THEIR domain), 2 another address, 3 a branch / department inbox named after a place or a team
-    (castles.london tottenham@ was picked 'as a person' -> 'Hi Tottenham,'): never chosen while a better one exists."""
-    from leadbot.checker.rules import branch_inbox, person_first_name
+    (castles.london tottenham@ was picked 'as a person' -> 'Hi Tottenham,'): never chosen while a better one exists.
+    B4 (R2 round 5, #335 Mylako valuations@ stored as 'Valuations'): 4 a valuations / sales / new-homes / careers /
+    accounts inbox (rules.wrong_department) - below every other address whatever name was stored with it (and held
+    from cold email by address_rules, so a firm with only such an inbox waits)."""
+    from leadbot.checker.rules import branch_inbox, person_first_name, wrong_department
+    if wrong_department(c["email"]):
+        return 4
     if person_first_name(c["first_name"], c["email"], places):
         return 0
     if c["is_generic"]:

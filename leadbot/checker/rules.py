@@ -1092,6 +1092,37 @@ NOT_A_NAME = GENERIC_LOCAL | ROLE_WORDS | PLACE_WORDS | {
     "logistics", "analytics", "residence", "residences", "conveyancing", "lettingsagency", "quality", "income",
     "progression", "searches", "mortgage", "mortgages", "renewals", "arrears", "deposits", "inventory", "inventories",
     "viewings", "valuer", "valuers", "lettingsmanager", "office1", "office2"}
+# B4 16 Dec (R2 round 5, #335 Mylako: its only address valuations@ was stored with first name 'Valuations' and ranked as
+# a named person -> a repairs pitch into a valuations inbox). Departments that are never the door for a repairs /
+# maintenance pitch: valuations, sales, new homes, careers / jobs / HR, marketing, mortgages, auctions, accounts /
+# finance. Their inboxes rank below every other address and are held from cold email (outreach_mail/address_rules);
+# none of these words is ever a first name.
+WRONG_DEPT = {"valuations", "valuation", "valuer", "valuers", "valuationsteam", "lettingsvaluations", "salesvaluations",
+              "sales", "salesteam", "salesdept", "newhomes", "newhome", "newbuild", "newbuilds", "careers", "career",
+              "jobs", "recruitment", "recruiting", "vacancies", "hr", "marketing", "mortgages", "mortgage",
+              "financialservices", "auctions", "auction", "accounts", "accountsdept", "finance", "invoices", "payments",
+              "payroll", "billing"}
+# a word that makes a shared inbox a fair door even next to a department word (sales.lettings@, accounts.info@)
+GOOD_DOOR = {"info", "enquiries", "enquiry", "office", "hello", "contact", "general", "maintenance", "repairs",
+             "management", "pm", "block", "blockmanagement", "propertymanagement", "property", "properties", "lettings",
+             "letting", "admin", "reception", "help", "mail"}
+NOT_A_NAME |= WRONG_DEPT | {"newhomes", "vacancy", "info", "enquiries", "office", "admin", "reception", "lettings"}
+
+
+def wrong_department(email: str | None) -> bool:
+    """valuations@ / sales@ / sales1@ / new.homes@ / careers@ / accounts@ ...: a department inbox that is never the
+    door for a repairs pitch. A person's address is not one (john.sales@: the first part is a name); an inbox that also
+    names a fair door is not one (sales.lettings@, accounts.info@)."""
+    local = (email or "").split("@")[0].lower()
+    toks = [re.sub(r"\d+$", "", t) for t in re.split(r"[._+-]", local) if t and not t.isdigit()]
+    toks = [t for t in toks if t]
+    if not toks:
+        return False
+    if "".join(toks) in WRONG_DEPT:
+        return True
+    return toks[0] in WRONG_DEPT and not any(t in GOOD_DOOR for t in toks)
+
+
 # department-style endings first names (almost) never have: fundraising, decoration, sustainability, management...
 _NOT_NAME_END = re.compile(r"(?:tions?|sions?|ments?|ships?|ness|ology)$")      # never -ence / -ity: Florence, Felicity
 

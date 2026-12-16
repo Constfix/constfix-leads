@@ -346,6 +346,9 @@ MODULES: dict[str, dict] = {
     # confirmed corporate'? Crawl cache only, read-only Companies House look-ups (at most --ch-max)
     "checker.society": {"pos": set(), "flags": {"--housing": None, "--limit": _int(1, 200), "--ch-max": _int(0, 100)}},
     "checker.records": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},   # dry run only: no --apply here
+    # B4 16 Dec: role words stored as first names (cleared nightly, kept in first_name_was) and firms whose only
+    # addresses are valuations / sales / new-homes / careers / accounts inboxes (held) - read-only report
+    "checker.contact_names": {"pos": set(), "flags": {"--report": None, "--examples": _int(1, 60)}},
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
     "checker.oddities": {"pos": set(), "flags": {"--report": None, "--status": _choice("verified", "contacted"),
                                                  "--limit": _int(1, 5000)}},
