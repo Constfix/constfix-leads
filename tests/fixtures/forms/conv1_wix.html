@@ -1,0 +1,22 @@
+<!doctype html><html><head><title>Contact - Wix site</title>
+<!-- CONV1, live 7 days (16 Dec): a Wix site's own form was accepted 1 time in ~40 tries; 29 ended in Wix's own
+     'Verification - Please confirm you're human' challenge after Send. The page loads Wix's scripts (served here from
+     the test server's own address, so nothing leaves the machine); the form itself would take the request. -->
+<script src="/static.parastorage.com/services/wix-thunderbolt/dist/main.js"></script>
+</head><body>
+<h2>Contact us</h2>
+<form id="f" action="#">
+  <p><label for="n">Name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Submit</button>
+</form>
+<p id="ok" style="display:none">Thanks for submitting!</p>
+<script>
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  await fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams(new FormData(e.target))});
+  document.getElementById('ok').style.display = '';
+});
+</script>
+</body></html>

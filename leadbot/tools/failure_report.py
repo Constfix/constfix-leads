@@ -39,7 +39,7 @@ NOT_AN_ATTEMPT = re.compile(
 GROUPS: list[tuple[str, str, str, re.Pattern]] = [(k, label, side, re.compile(rx, re.I)) for k, label, side, rx in [
     ("human_check", "Hidden 'confirm you're human' check after Send (goes to your CAPTCHA queue)", "their",
      r"confirm (?:that )?you'?re (?:a )?human|verify (?:that )?you are (?:a )?human|are you (?:a )?human|"
-     r"captcha|recaptcha|turnstile|hcaptcha|human verification|spam check failed"),
+     r"captcha|recaptcha|turnstile|hcaptcha|human verification|spam check failed|spamming\W+(?:\w+\W+){0,3}?javascript"),
     ("their_mail", "Their own email is broken, so nobody's messages reach them", "their",
      r"mail_failed|own email is broken|website'?s email is broken|smtp|phpmailer|email sending is not configured|email configuration is "
      r"incomplete|could not authenticate|mail server|message could not be sent|please email us|email us directly|"

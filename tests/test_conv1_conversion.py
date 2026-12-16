@@ -209,3 +209,153 @@ def test_thank_you_with_nothing_sent_is_their_side_and_never_retried(lane, site,
     from leadbot.report import BLOCKER_WORDS
     from leadbot.webapp.cards import blocker_words
     assert "sends nothing" in BLOCKER_WORDS["not_connected"] and "sends nothing" in blocker_words("not_connected")[0]
+
+
+# ---------------------------------------------------------------- 6. Wix forms: their human check, the CAPTCHA-form route
+def _good_contact(ctx, fid, email):
+    ctx.db.insert("INSERT INTO contacts(firm_id, email, is_generic, source_url, source_kind, published_on_own_site, "
+                  "mx_ok, verify_status) VALUES (?,?,?,?,?,?,?,?)",
+                  (fid, email, 1, "http://x.test/contact", "own_site", 1, 1, "good"))
+
+
+def _ev(ctx, kind, fid):
+    import json
+    r = ctx.db.one("SELECT data FROM events WHERE type=? AND firm_id=? ORDER BY id DESC LIMIT 1", (kind, fid))
+    return json.loads(r["data"] or "{}") if r else None
+
+
+@pytest.mark.captcha_queue_off
+@pytest.mark.parametrize("addr", [True, False])
+def test_a_wix_form_is_never_pressed_and_takes_the_captcha_form_route(lane, site, browser, addr):
+    """Live 7 days: Wix forms accepted 1 of ~40 tries, 29 ended in Wix's 'Verification - Please confirm you're human'
+    after Send. Was: filled and pressed (an attempt used, failed). Now: never filled or pressed, no attempt; email when
+    an address passes the checks, else no channel; the send gate refuses a lane form send to it."""
+    from leadbot.forms import prefilter as PF
+    Handler.posts.clear()
+    fid = add_firm(lane, site, "conv1_wix.html", key=f"wix{int(addr)}")
+    if addr:
+        _good_contact(lane, fid, f"info@wix{int(addr)}.test")
+    counts = submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    assert counts["skipped_captcha"] == 1 and not counts["failed"] and not counts["sent"], counts
+    assert not Handler.posts
+    assert SUB.attempts_today(lane) == 0
+    f = lane.db.one("SELECT status, channel, form_notes FROM firms WHERE id=?", (fid,))
+    assert f["status"] == "verified" and f["channel"] == ("email" if addr else "none")
+    import json
+    notes = json.loads(f["form_notes"])
+    assert notes["captcha"] and PF.WIX_CHECK in notes["human_check"]
+    assert PF.filtered(lane.db, fid)["kind"] == "human_check"
+    assert _ev(lane, "form_skipped", fid)["where"] == "wix"
+    assert _ev(lane, "form_filtered", fid)["to"] == ("email" if addr else "none")
+
+
+def test_with_the_switch_off_a_wix_form_is_sent_as_before(lane, site, browser, monkeypatch):
+    from leadbot.forms import prefilter as PF
+    monkeypatch.setattr(PF, "wix_on", lambda ctx: False)
+    m = _send(lane, site, browser, "conv1_wix.html")
+    assert m["status"] == "sent", dict(m)
+    assert any(p == "/api/enquiry" for p, _ in Handler.posts)
+
+
+def test_check_time_a_wix_form_counts_as_a_human_check(fctx, monkeypatch):
+    """The checker's prefilter step: a Wix site's own form -> captcha + human check (the checker then routes it like
+    any CAPTCHA form: email when an address passes, else none). A HubSpot / Jotform form on a Wix site is not."""
+    from leadbot.forms import prefilter as PF
+    base = {"has_form": True, "form_kind": "general"}
+    for sig in ({"tool": "custom", "builder": "wix"}, {"tool": "Wix", "builder": "wix"}, {"tool": "Wix"},
+                {"tool": None, "builder": "wix"}):
+        n = PF.at_check(fctx, 1, {**base, "signals": sig})
+        assert n["captcha"] and PF.WIX_CHECK in n["human_check"], sig
+    for sig in ({"tool": "HubSpot", "builder": "wix"}, {"tool": "Jotform", "builder": "wix"},
+                {"tool": "custom", "builder": "wordpress"}):
+        n = PF.at_check(fctx, 1, {**base, "signals": sig})
+        assert not n.get("captcha"), sig
+    from leadbot.checker.check import usable_form
+    assert not usable_form(PF.at_check(fctx, 1, {**base, "signals": {"tool": "Wix"}}))
+    monkeypatch.setattr(PF, "wix_on", lambda ctx: False)
+    assert not PF.at_check(fctx, 1, {**base, "signals": {"tool": "Wix"}}).get("captcha")
+
+
+@pytest.mark.captcha_queue_off
+def test_sweep_moves_waiting_wix_firms_once_and_leaves_broken_ones(fctx):
+    """Firms already waiting in the forms lane with a Wix form, and Wix firms parked on 'none' ONLY because Wix's
+    human check showed after Send, take the CAPTCHA-form route once; a 'none' firm with a broken form stays."""
+    import json
+    from leadbot.forms import prefilter as PF
+    fctx.settings.dry_run = False
+
+    def firm(key, channel, notes, tool=None, filt=None):
+        fid = fctx.db.insert("INSERT INTO firms(name, domain, website, source, status, channel, form_url, form_notes, "
+                             "is_corporate) VALUES (?,?,?,?,?,?,?,?,1)",
+                             (key, f"{key}.test", f"https://{key}.test", "test", "verified", channel,
+                              f"https://{key}.test/contact", json.dumps(notes)))
+        _good_contact(fctx, fid, f"info@{key}.test")
+        if tool:
+            fctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, form_tool, blocked_reason) "
+                           "VALUES (?,?,?,?,?,?,?)", (fid, "form", "first", "x", "failed", tool,
+                                                      "CAPTCHA refused: 'Verification Please confirm you're human.'"))
+        if filt:
+            fctx.db.kv_set(f"{PF.FILTER}{fid}", json.dumps({"kind": filt, "why": "x", "at": "2026-12-15",
+                                                            "until": "2027-02-13"}))
+        return fid
+
+    waiting = firm("wixwait", "form", {"has_form": True, "signals": {"tool": "custom", "builder": "wix"}})
+    tried = firm("wixtried", "none", {"has_form": True, "captcha": True,
+                                      "captcha_refused": "CAPTCHA refused: 'Verification Please confirm you're human.'"},
+                 tool="Wix", filt="human_check")
+    broken = firm("wixbroken", "none", {"has_form": True, "form_problem": "their website's email is broken"},
+                  tool="Wix", filt="broken")
+    other = firm("wpform", "form", {"has_form": True, "signals": {"tool": "Contact Form 7", "builder": "wordpress"}})
+    assert PF.sweep_wix_once(fctx) == {"assist": 0, "email": 2, "none": 0, "rotation": 0}
+    ch = {fid: fctx.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) for fid in (waiting, tried, broken, other)}
+    assert ch == {waiting: "email", tried: "email", broken: "none", other: "form"}
+    assert PF.sweep_wix_once(fctx) is None                       # once per release
+    assert PF.sweep_wix(fctx) == {"assist": 0, "email": 0, "none": 0, "rotation": 0}   # nothing moved twice
+
+
+# ---------------------------------------------------------------- 7. Contact Form 7: their anti-spam plugin said no
+from tests.test_bug2_send_did_nothing import CF7Handler  # noqa: E402
+
+
+class SpamCF7(CF7Handler):
+    """#682 goodbyeasbestos: CF7 'validation_failed', the tip under Your Name 'Spamming or your Javascript is
+    disabled !!' (an anti-spam plugin's bot check)."""
+    def do_POST(self):
+        if "w=spam" not in self.path:
+            return super().do_POST()
+        from urllib.parse import parse_qs
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        Handler.posts.append(("/cf7", {k: v[0] for k, v in parse_qs(raw).items()}))
+        body = {"status": "validation_failed", "message": "One or more fields have an error. Please check and try again.",
+                "invalid_fields": [{"field": "your-name", "message": "Spamming or your Javascript is disabled !!",
+                                    "idref": None}], "into": "#wpcf7-f9-o1"}
+        return self._send(200, json_dumps(body), "application/json")
+
+
+@pytest.fixture(scope="module")
+def spamsite():
+    import threading
+    from http.server import ThreadingHTTPServer
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), SpamCF7)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+
+
+@pytest.mark.captcha_queue_off
+def test_cf7_anti_spam_refusal_is_a_bot_check_not_a_wrong_box(lane, spamsite, browser):
+    """Was: 'the site said a field was wrong (Contact Form 7: validation_failed)' - our side, retyped and tried again
+    another day. Now: their bot check (the CAPTCHA-form route): pressed once, never retyped or retried."""
+    import json
+    Handler.posts.clear()
+    fid = add_firm(lane, spamsite, "cf7_fields.html?w=spam", key="cf7spam")
+    submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    m = lane.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    assert m["status"] == "failed" and m["blocked_reason"].startswith("CAPTCHA refused: 'Spamming"), dict(m)
+    assert len([p for p, _ in Handler.posts if p == "/cf7"]) == 1                # never pressed twice
+    assert lane.db.kv_get(f"form_retry:{fid}") != "1"                             # no 'one more try another day'
+    assert json.loads(lane.db.scalar("SELECT form_notes FROM firms WHERE id=?", (fid,)))["captcha"]
+    from leadbot.tools.failure_report import classify
+    assert classify(m["blocked_reason"])[0::2] == ("human_check", "their")
+    from leadbot.forms.prefilter import HUMAN_FAIL
+    assert HUMAN_FAIL.search(m["blocked_reason"])                                 # the nightly learner sees it too
