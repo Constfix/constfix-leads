@@ -316,7 +316,8 @@ MODULES: dict[str, dict] = {
     # SOURCE1 16 Dec: council licence registers - read-only probe: catalogue searches (data.gov.uk, London Datastore)
     # with each dataset's publisher / licence / notes, and inside up to --files our-area CSV / XLSX files: columns,
     # rows, company holders / managers (company names only); throw-away files, nothing stored
-    "finder.licensing": {"pos": set(), "flags": {"--probe": None, "--report": None, "--files": _int(0, 12)}},
+    "finder.licensing": {"pos": set(), "flags": {"--probe": None, "--report": None, "--files": _int(0, 12),
+                                                 "--councils": None}},
     # IMP6 16 Dec: would the society / regulator registration-number proof confirm the housing providers still 'not
     # confirmed corporate'? Crawl cache only, read-only Companies House look-ups (at most --ch-max)
     "checker.society": {"pos": set(), "flags": {"--housing": None, "--limit": _int(1, 200), "--ch-max": _int(0, 100)}},

@@ -277,8 +277,47 @@ def test_probes_are_allowlisted_read_only():
     core = _core()
     assert core.parse_request("leadbot finder.member_search --probe --register prs\n"
                               "leadbot finder.member_search --probe --register cmp --term croydon --no-browser\n"
-                              "leadbot finder.member_search --report\nleadbot finder.licensing --probe --files 8\n")
+                              "leadbot finder.member_search --report\nleadbot finder.licensing --probe --files 8\n"
+                              "leadbot finder.licensing --probe --councils\n")
     for bad in ("leadbot finder.member_search --probe --register tpo", "leadbot finder.licensing --apply",
                 "leadbot finder.member_search --term https://x.com"):
         with pytest.raises(core.RequestRejected):
             core.parse_request(bad + "\n")
+
+
+def test_council_sites_sitemaps_lead_to_register_pages_and_their_files(tmp_path):
+    index = """<?xml version="1.0"?><sitemapindex><sitemap><loc>https://www.alpha.gov.uk/sitemap.xml?page=1</loc>
+      </sitemap></sitemapindex>"""
+    pages = """<?xml version="1.0"?><urlset><url><loc>https://www.alpha.gov.uk/housing/private-renting</loc></url>
+      <url><loc>https://www.alpha.gov.uk/housing/property-licensing/public-register-of-licences</loc></url>
+      <url><loc>https://www.alpha.gov.uk/business/licences/alcohol</loc></url></urlset>"""
+    register = """<html><body><main><h1>Public register of licences</h1>
+      <p>The register is published for information and is not intended for marketing purposes.</p>
+      <a href="/media/1234/hmo-register.xlsx">HMO register (XLSX)</a> <a href="/media/99/selective.pdf">Selective</a>
+      </main></body></html>"""
+
+    def handler(req):
+        h, path = req.url.host, req.url.path
+        if h == "www.beta.gov.uk":
+            return httpx.Response(404)
+        if path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /search\n"
+                                            "Sitemap: https://www.alpha.gov.uk/sitemap.xml\n")
+        if path == "/sitemap.xml":
+            return httpx.Response(200, text=pages if req.url.params.get("page") else index)
+        if path.endswith("public-register-of-licences"):
+            return httpx.Response(200, html=register)
+        return httpx.Response(404)
+    f = PoliteFetcher(tmp_path / "c", per_host_delay=0,
+                      client=httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True))
+    lines = []
+    got = L.council_pages(f, lines.append, councils={"Alpha": "www.alpha.gov.uk", "Beta": "www.beta.gov.uk"})
+    text = "\n".join(lines)
+    assert "Alpha (www.alpha.gov.uk): sitemaps read 2; licence-register pages 1" in text
+    assert "/housing/property-licensing/public-register-of-licences" in text and "alcohol" not in text
+    assert "HMO register (XLSX)" in text and "hmo-register.xlsx" in text and "selective.pdf" in text
+    assert "note: The register is published for information and is not intended for marketing purposes." in text
+    assert "Beta (www.beta.gov.uk): sitemaps read 1; licence-register pages 0" in text     # /sitemap.xml: 404
+    assert got == [{"council": "Alpha", "page": "https://www.alpha.gov.uk/housing/property-licensing/"
+                    "public-register-of-licences", "files": ["https://www.alpha.gov.uk/media/1234/hmo-register.xlsx",
+                                                             "https://www.alpha.gov.uk/media/99/selective.pdf"]}]

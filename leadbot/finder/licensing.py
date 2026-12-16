@@ -22,6 +22,10 @@ Read-only probe (nothing stored, throw-away cache, database opened read-only):
      files;
   2. for the files of councils in London + ~1 h (CSV / XLSX, <= 25 MB, at most --files of them): the column names,
      rows, how many holder / manager names are companies, how many rows are in our area, a few company names.
+    python -m leadbot.finder.licensing --probe --councils
+  3. each London borough's own site: robots.txt, its sitemaps (at most 4 files each) -> pages about a licence register,
+     and on the best one: the files it links (CSV / XLSX / PDF ...) and its lines about marketing / re-use / personal
+     data (a time box keeps the whole probe under ~7 minutes).
 
 SOURCE (switched OFF: a council's file is read only when a person lists it after reading its terms / licence):
   finder:
@@ -443,6 +447,95 @@ def report(db) -> str:
 
 
 # ---------------------------------------------------------------- read-only probe
+COUNCILS = {
+    "Barking and Dagenham": "www.lbbd.gov.uk", "Barnet": "www.barnet.gov.uk", "Bexley": "www.bexley.gov.uk",
+    "Brent": "www.brent.gov.uk", "Bromley": "www.bromley.gov.uk", "Camden": "www.camden.gov.uk",
+    "City of London": "www.cityoflondon.gov.uk", "Croydon": "www.croydon.gov.uk", "Ealing": "www.ealing.gov.uk",
+    "Enfield": "www.enfield.gov.uk", "Greenwich": "www.royalgreenwich.gov.uk", "Hackney": "www.hackney.gov.uk",
+    "Hammersmith and Fulham": "www.lbhf.gov.uk", "Haringey": "www.haringey.gov.uk", "Harrow": "www.harrow.gov.uk",
+    "Havering": "www.havering.gov.uk", "Hillingdon": "www.hillingdon.gov.uk", "Hounslow": "www.hounslow.gov.uk",
+    "Islington": "www.islington.gov.uk", "Kensington and Chelsea": "www.rbkc.gov.uk",
+    "Kingston upon Thames": "www.kingston.gov.uk", "Lambeth": "www.lambeth.gov.uk", "Lewisham": "www.lewisham.gov.uk",
+    "Merton": "www.merton.gov.uk", "Newham": "www.newham.gov.uk", "Redbridge": "www.redbridge.gov.uk",
+    "Richmond upon Thames": "www.richmond.gov.uk", "Southwark": "www.southwark.gov.uk", "Sutton": "www.sutton.gov.uk",
+    "Tower Hamlets": "www.towerhamlets.gov.uk", "Waltham Forest": "www.walthamforest.gov.uk",
+    "Wandsworth": "www.wandsworth.gov.uk", "Westminster": "www.westminster.gov.uk"}
+REG_PAGE = re.compile(r"(?i)licen[cs]")
+REG_PAGE2 = re.compile(r"(?i)regist|public|hmo|selective|additional|multiple-occupation")
+FILE_LINK = re.compile(r"(?i)\.(csv|xlsx|xls|ods|pdf|json)(?:$|\?)")
+
+
+USE_LINE = re.compile(r"(?i)marketing|commercial|re-?use|personal (?:data|information)|licen[cs]ed under|"
+                      r"open government|copyright|must not|not (?:be )?used|not intended")
+
+
+def use_lines(html: str) -> list[str]:
+    """The page's sentences about marketing / commercial use / re-use / personal data (for a person to read)."""
+    from bs4 import BeautifulSoup
+    soup = BeautifulSoup(html or "", "lxml")
+    for t in soup(["script", "style", "noscript", "nav", "header", "footer"]):
+        t.decompose()
+    sents = []
+    for block in soup.get_text("\n").split("\n"):
+        block = " ".join(block.split())
+        sents += [x.strip() for x in re.split(r"(?<=[.;:!?])\s+(?=[A-Z(0-9])", block) if x.strip()]
+    return list(dict.fromkeys(x for x in sents if USE_LINE.search(x) and len(x) <= 600))
+
+
+def council_pages(fetcher, out, budget_s: float = 420.0, clock=None, councils: dict | None = None) -> list[dict]:
+    """Each borough's licence-register page(s) from its own sitemaps, and the files the best page links."""
+    from .directories import sitemap_urls
+    clock = clock or time.monotonic
+    t0 = clock()
+    found_all = []
+    for council, host in (councils or COUNCILS).items():
+        if clock() - t0 > budget_s:
+            out(f"time box reached ({int(budget_s)} s): the rest not read")
+            break
+        base = f"https://{host}"
+        try:
+            r = fetcher.client.get(base + "/robots.txt", timeout=20)
+            sms = re.findall(r"(?im)^\s*sitemap\s*:\s*(\S+)", r.text) if r.status_code == 200 else []
+        except Exception as e:                           # noqa: BLE001
+            out(f"{council} ({host}): robots.txt not readable ({type(e).__name__})")
+            continue
+        todo, read, cands = (sms or [base + "/sitemap.xml"])[:4], 0, []
+        while todo and read < 4 and clock() - t0 <= budget_s:
+            u = todo.pop(0)
+            if not fetcher.allowed(u) or u.endswith(".gz"):
+                continue
+            pg = fetcher.get(u)
+            read += 1
+            locs = sitemap_urls(pg.text) if pg.ok else []
+            todo += [x for x in locs if re.search(r"(?i)sitemap|\.xml(?:$|\?)", x) and x != u][:6]
+            cands += [x for x in locs if REG_PAGE.search(urlparse(x).path) and REG_PAGE2.search(urlparse(x).path)]
+        cands = list(dict.fromkeys(cands))
+        cands.sort(key=lambda x: (0 if re.search(r"(?i)regist", x) else 1, len(x)))
+        out(f"{council} ({host}): sitemaps read {read}; licence-register pages {len(cands)}")
+        for c in cands[:5]:
+            out(f"    {c[:160]}")
+        if not cands or clock() - t0 > budget_s:
+            continue
+        page = fetcher.get(cands[0]) if fetcher.allowed(cands[0]) else None
+        if page is None or not page.ok:
+            out(f"    {cands[0][:120]}: not readable" if page is not None else "    DISALLOWED by robots.txt")
+            continue
+        from bs4 import BeautifulSoup
+        from urllib.parse import urljoin
+        files_here = []
+        for a in BeautifulSoup(page.text, "lxml").find_all("a", href=True):
+            fu = urljoin(page.final_url, a["href"])
+            if FILE_LINK.search(fu) and fu not in [x for x, _ in files_here]:
+                files_here.append((fu, " ".join(a.get_text(" ").split())[:60]))
+        out(f"    files linked on {page.final_url[:100]}: {len(files_here)}")
+        for fu, t in files_here[:8]:
+            out(f"      {t[:50]:50} {fu[:150]}")
+        for line in use_lines(page.text)[:5]:
+            out(f"    note: {line[:240]}")
+        found_all.append({"council": council, "page": page.final_url, "files": [x for x, _ in files_here]})
+    return found_all
+
+
 def _download(fetcher, url: str, dest: Path) -> str:
     from .rsh import fetch_file
     if not fetcher.allowed(url):
@@ -451,7 +544,7 @@ def _download(fetcher, url: str, dest: Path) -> str:
     return res
 
 
-def probe(out=print, fetcher=None, db=None, files: int = 6) -> int:
+def probe(out=print, fetcher=None, db=None, files: int = 6, councils: bool = False) -> int:
     from .rsh import rows_of
     if fetcher is None:
         from ..http import PoliteFetcher
@@ -518,6 +611,9 @@ def probe(out=print, fetcher=None, db=None, files: int = 6) -> int:
                 f"holders / managers {len(comps)}")
             for c in comps[:6]:
                 out(f"      {c['role']:7} {c['name'][:60]:60} {c['postcode'] or '-'}")
+    if councils:
+        out("London boroughs' own sites (sitemaps -> licence-register pages -> files linked):")
+        council_pages(fetcher, out)
     out("Verdict: a council's file goes on only after a person has read its licence / terms (a page or note saying "
         "'not intended for marketing' = never).")
     return 0
@@ -529,12 +625,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--probe", action="store_true")
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--files", type=int, default=6, help="files of our-area councils to look inside (max 12)")
+    ap.add_argument("--councils", action="store_true", help="also each London borough's own site (sitemaps)")
     a = ap.parse_args(argv)
     from ..audit import RODB
     from ..config import load_settings
     db = RODB(load_settings().db_path)
     if a.probe:
-        return probe(db=db, files=min(max(a.files, 0), 12))
+        return probe(db=db, files=min(max(a.files, 0), 12), councils=a.councils)
     print(report(db))
     return 0
 
