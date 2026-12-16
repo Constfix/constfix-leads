@@ -1,0 +1,49 @@
+== diag r3-r5-2 at 2026-12-16T17:19:36Z (server time UTC) ==
+
+$ sql: SELECT strftime('%H', created_at) AS h, kind, status, COUNT(*) AS n, MAX(substr(created_at,12,5)) AS last FROM messages WHERE channel = 'form' AND created_at >= '2026-12-16 15:00' GROUP BY h, kind, status ORDER BY h
+h	kind	status	n	last
+15	first	sent	3	15:37
+15	rotation	blocked	3	15:26
+15	rotation	failed	4	15:27
+15	rotation	sent	56	15:27
+(4 row(s))
+
+$ sql: SELECT json_extract(data,'$.reason') AS reason, COUNT(*) AS n, MAX(ts) AS last FROM events WHERE type = 'form_skipped' AND ts >= '2026-12-16 15:30' GROUP BY reason ORDER BY n DESC LIMIT 10
+reason	n	last
+send_gate: verified only on its SIC code (its own site shows no target type): checked again first	1	2026-12-16 16:36:48
+no general enquiry form found	1	2026-12-16 16:36:51
+a booking / request form ('arrange a viewing') - the bot never books or requests anything	1	2026-12-16 15:37:36
+a booking / request form ('Book a survey') - the bot never books or requests anything	1	2026-12-16 16:36:58
+(4 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) AS data FROM events WHERE type = 'forms_run' AND ts >= '2026-12-16 15:30' ORDER BY id DESC LIMIT 6
+ts	data
+2026-12-16 16:36:58	{"sent": 0, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 3, "skipped_captcha": 0, "retry_later": 0, "attempted": 3, "forms_found": 1, "blocked_by": {"no_form": 1}, "skipped_by": {}, "skipped_other": 3, "no_captcha_rate": 1.0, "secs": 9.7, "pa
+2026-12-16 15:37:36	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 1, "skipped_captcha": 0, "retry_later": 0, "attempted": 2, "forms_found": 2, "blocked_by": {}, "skipped_by": {}, "skipped_other": 1, "no_captcha_rate": 1.0, "secs": 20.9, "pacing_secs":
+2026-12-16 15:37:32	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 16.7, "pacing_secs":
+2026-12-16 15:37:03	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 6.9, "pacing_secs": 
+(4 row(s))
+
+$ sql: SELECT status, channel, COUNT(*) AS n FROM firms WHERE checked_at >= '2026-12-16 15:30' GROUP BY status, channel ORDER BY n DESC
+status	channel	n
+rejected	None	160
+rejected	email	52
+verified	email	9
+rejected	none	8
+contacted	form	3
+rejected	form	2
+verified	none	1
+(7 row(s))
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 17:19 (UK)
+Today: 216/1000 forms · firms tried 688 · real sends per firm tried 0.31
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 968.6/h (6 workers) · actual 22.7/h (last 3 h) · 6.67 h of window left
+Checker: 0 waiting (limit 6480) · 134.3 checked/h · +10 form-ready/h · form-ready rate 14.8%
+Finder last 3 h: directories 106, ico 12, rmc_self 7, rsh 4
+Accepted by the sites today: 216 of 216 real sends · accept rate 100% (today)
+Forecast: 236/1000 (capacity 6461, from supply 21), ~236 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 40 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days)
+In force: discovery boost level 2 until 17:54 · bulk widened yes
+Last run 17:14: short of firms - did: finder sped up, more bulk-file groups, 1 timed-out firms re-checked, 40 old rejects re-checked
