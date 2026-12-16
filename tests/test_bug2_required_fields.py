@@ -115,7 +115,7 @@ def test_a_required_buying_position_radio_group_is_never_answered():
 @pytest.mark.parametrize("opts,expect", [
     (["First Time Buyer", "Cash Buyer", "Nothing to Sell"], None),
     (["Property on market", "Under offer", "Sold STC"], None),
-    (["Landlord", "Tenant", "Buyer", "Seller"], "Landlord"),          # Ray 15 Dec: 'who are you' -> property side
+    (["Landlord", "Tenant", "Buyer", "Seller"], None),        # CONV1 (review S3): a bare role is never who we are
     (["Buying", "Selling", "Lettings", "Other"], "Other")])
 def test_choose_never_answers_our_own_move(opts, expect):
     assert A.choose([{"v": t, "t": t} for t in opts], "i am a")[0] == expect

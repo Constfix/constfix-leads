@@ -117,11 +117,15 @@ def test_full_name_box_gets_both_names_plain_name_stays_ray():
     assert names == {"Full name *": "Ray Tsatiashvili", "Your name": None}       # None -> 'Ray' at fill time
 
 
-def test_who_are_you_with_only_client_options_picks_the_property_side(live, site, browser):
-    """Landlord / Tenant / Buyer / Seller: Landlord is the closest to a property-maintenance business (Ray 15 Dec)."""
-    add_firm(live, site, "who_unfit.html")
-    assert _run(live, browser)["sent"] == 1
-    assert dict(Handler.posts)["/submit"]["who"] == "landlord"
+def test_who_are_you_with_only_client_options_has_no_honest_answer(live, site, browser):
+    """Landlord / Tenant / Buyer / Seller: none is true of ConstFix. Was (Ray 15 Dec): Landlord, the closest to a
+    property-maintenance business. CONV1 (review S3; Ray 16 Dec 04:49, never a statement about us that isn't true):
+    no answer - the required question can't be filled honestly, so the form is skipped and never pressed."""
+    fid = add_firm(live, site, "who_unfit.html")
+    Handler.posts.clear()
+    assert _run(live, browser)["sent"] == 0 and not Handler.posts
+    why = json.loads(live.db.scalar("SELECT data FROM events WHERE type='form_skipped' AND firm_id=?", (fid,)))["reason"]
+    assert why.startswith("required fields we can't fill honestly: I am a"), why
 
 
 def test_required_address_and_postcode_get_our_office(live, site, browser):
@@ -205,7 +209,8 @@ def test_run_reports_blockers_by_field_type(fctx, site, browser):
         add_firm(fctx, site, p)
     submit_due_forms(fctx, 10, browser=browser)
     run = json.loads(fctx.db.one("SELECT data FROM events WHERE type='forms_run' ORDER BY id DESC")["data"])
-    # address / postcode / 'who are you' are answered now (Ray 15 Dec); privacy and other required consent boxes
-    # are ticked since his 23:53 yes (forms.tick_required_consents): nothing blocks these four
-    assert run["blocked_by"] == {}
-    assert run["dry_run"] == 4
+    # address / postcode are answered (Ray 15 Dec); privacy and other required consent boxes are ticked since his
+    # 23:53 yes (forms.tick_required_consents). A 'who are you' offering only roles that aren't ours (Landlord /
+    # Tenant / Buyer / Seller) has no honest answer (CONV1, review S3): that one is blocked by its radio question
+    assert run["blocked_by"] == {"radio": 1}
+    assert run["dry_run"] == 3

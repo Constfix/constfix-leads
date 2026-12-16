@@ -653,6 +653,17 @@ def test_a_recaptcha_their_script_starts_on_send_makes_it_a_captcha_form(lane, s
     assert not again.get("captcha") and SUB._captcha_before(lane, fid, again)            # ... and still skips it
 
 
+@pytest.mark.parametrize("variant", ["hash", "push"])
+def test_a_same_document_navigation_before_the_recaptcha_does_not_hide_it(lane, site, browser, variant):
+    """Review S4 (94e0465): Playwright reports a #hash change and history.pushState as framenavigated too, and the
+    watch took either for 'their page moved on' - so a submit handler doing one before grecaptcha.execute() got its
+    CAPTCHA ignored and the send counted as clean (A3's own case). Only a new document counts as moving on."""
+    m = _send(lane, site, browser, f"conv1_rc_onsend.html?v={variant}")
+    assert m["status"] == "sent" and (m["blocked_reason"] or "").startswith("sent_unconfirmed: CAPTCHA ran on Send"), \
+        (m["status"], m["blocked_reason"])
+    assert m["proof_level"] == "unconfirmed"
+
+
 def test_a_recaptcha_on_the_thank_you_page_is_not_our_forms(lane, site, browser):
     """Review A3, the other way round: our form has no CAPTCHA; their page then moves on to a thank-you page whose
     newsletter box draws its own reCAPTCHA. Only the page we pressed Send on counts: accepted, nothing marked."""
@@ -835,6 +846,31 @@ def test_an_enquiry_type_that_says_who_the_sender_is_is_never_picked(lane, site,
         assert not sent and (m is None or m["status"] != "sent"), dict(m) if m else None
     else:
         assert sent and m["status"] == "sent", (m["status"], m["blocked_reason"])
+
+
+def test_a_bare_role_is_never_our_answer_to_who_we_are_or_what_our_enquiry_is(lane, site, browser):
+    """Review S3 (5c06df6 blocked only 'role + seeking'): 'Are you a' [Landlord / Tenant / Buyer] -> Landlord, 'I am a'
+    [Landlord / Tenant / Vendor] -> Landlord, 'Who are you?' [Property owner / Leaseholder / Managing agent] ->
+    Managing agent, 'Enquiry type' [Landlord / Tenant] -> Landlord. Each says something untrue about ConstFix. Only a
+    true answer (Contractor, Supplier, Business, Other...) is picked; with none, no answer (a required one: skipped)."""
+    from leadbot.forms import answers as A
+    from leadbot.forms.inspect import KIND_PREF, SELECT_PREF, _pick_option, pick_choice
+    o = lambda *xs: [{"v": x, "t": x} for x in xs]                              # noqa: E731
+    for opts, key in ((o("Landlord", "Tenant", "Buyer"), "are you a"), (o("Landlord", "Tenant", "Vendor"), "i am a"),
+                      (o("Property owner", "Leaseholder", "Managing agent"), "who are you?"),
+                      (o("Landlord", "Tenant"), "enquiry type"), (o("Landlords looking for management", "Tenants"),
+                                                                       "enquiry type"),
+                      (o("Property management company", "Landlord"), "your role")):
+        assert A.choose(opts, key) == (None, "none"), (key, opts)
+    assert A.choose(o("Landlord", "Tenant", "Contractor"), "who are you?") == ("Contractor", "who")
+    assert A.choose(o("Property management company", "Business"), "who are you?") == ("Business", "who")
+    assert A.choose(o("Lettings", "Sales", "Landlord services"), "enquiry type") == ("Lettings", "topic")   # topics stay
+    assert A.choose(o("Yes", "No"), "are you a landlord?") == ("No", "yes_no")
+    assert pick_choice(o("Managing agent", "Landlord"), SELECT_PREF, True) == (None, "none")
+    assert _pick_option(o("Property management company"), KIND_PREF["who"]) is None
+    m = _send(lane, site, browser, "conv1_role_topic.html?v=iam")
+    assert not [b for p, b in Handler.posts if p == "/submit"], Handler.posts                 # never pressed
+    assert m is None or m["status"] != "sent"
 
 
 # ---------------------------------------------------------------- 17. one rule for CAPTCHA forms, whenever it shows
