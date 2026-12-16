@@ -8,6 +8,9 @@ Daily, find lane (job 'portal_users'):
     staging names are dropped (portal_hosts.agent_sub).
     NOTE (checked 15 Dec through Cert Spotter): Fixflo serves agents' portals under a WILDCARD certificate
     (*.fixflo.com), so CT mostly lists Fixflo's own hosts (help, status, blog...) and few or no agents. Hence 2.
+    16 Dec live (ENH2): crt.sh's robots.txt refuses our user agent (the ctlog feed too), so the daily read is Cert
+    Spotter's first page; it found 0 agents on both runs. Full cross-check against the portals we know are real
+    (read-only): python -m leadbot.finder.portal_ct --report
  2. Search (the finder's Brave key, free monthly share, at most SEARCH_PER_DAY queries a day): Fixflo tells tenants to
     find their agent's portal by searching "<agent> Fixflo", and portal pages are titled "<Agency> tenant repair
     reporting - Fixflo". `site:fixflo.com` queries list those portals with the agent's name in the title.
@@ -130,19 +133,27 @@ def search_portals(ctx, store) -> list[tuple[str, str]]:
     day = ctx.now().date().isoformat()
     if ctx.db.kv_get("portal_search_day") == day:
         return []
-    ctx.db.kv_set("portal_search_day", day)
     cur = int(ctx.db.kv_get("portal_search_cursor", "0") or 0)
     out: list[tuple[str, str]] = []
+    ran = 0
     for i in range(SEARCH_PER_DAY):
         q = QUERIES[(cur + i) % len(QUERIES)]
         results = brave.search(ctx, store, q, note="portal_users")
         if results is None:
             break
+        ran += 1
         for r in results:
             sub = agent_sub(str(r.get("url") or ""), PORTAL)
             if sub:
                 out.append((sub, str(r.get("title") or "")[:200]))
-    ctx.db.kv_set("portal_search_cursor", str((cur + SEARCH_PER_DAY) % len(QUERIES)))
+    # ENH2 16 Dec: the day counts only once a query really ran. Live: the day was marked before asking, Brave's daily
+    # share was already used by the other finders at 21:20 / 01:21, so no portal search ever ran (spend: 0 rows).
+    # The job runs every 4 h, so a later run gets its turn.
+    if ran:
+        ctx.db.kv_set("portal_search_day", day)
+        ctx.db.kv_set("portal_search_cursor", str((cur + ran) % len(QUERIES)))
+    else:
+        ctx.db.kv_set("portal_search_waiting", day)
     return out
 
 
@@ -274,7 +285,8 @@ def run(ctx, max_n: int = PER_RUN) -> dict:
     out["new"] += sum(remember(db, s, "search", t) for s, t in found)
     from . import portal_sources as PS                         # Ray 16 Dec 01:11: many more Fixflo users
     for key, step in (("commoncrawl", PS.cc_subdomains_step), ("cache", PS.cache_backscan),
-                      ("warc", PS.cc_confirm_sites), ("jobs", PS.jobs_step), ("requeue", PS.requeue_tagged)):
+                      ("warc", PS.cc_confirm_sites), ("repairpage", PS.repair_pages_step), ("jobs", PS.jobs_step),
+                      ("requeue", PS.requeue_tagged)):
         try:
             out[key] = step(ctx, store) if key == "jobs" else step(ctx)
         except Exception as e:                                   # noqa: BLE001 - one source never stops the rest

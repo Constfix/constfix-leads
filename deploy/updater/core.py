@@ -234,6 +234,9 @@ MODULES: dict[str, dict] = {
     "tools.dircheck": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--pages": _int(1, 3),
                                                "--profiles": _int(0, 20), "--calls": None}},
     "finder.portal_users": {"pos": set(), "flags": {"--report": None, "--sources": None}},
+    # ENH2: read-only - does Certificate Transparency name each agent's Fixflo / Dwellant portal, or only a wildcard?
+    # (crt.sh / Cert Spotter, a few polite requests, throw-away cache, nothing stored) + the portal sources' robots.txt
+    "finder.portal_ct": {"pos": set(), "flags": {"--report": None, "--portal": _choice("fixflo", "dwellant", "all")}},
     "forms.prefilter": {"pos": set(), "flags": {"--report": None}},     # agent 10: learned form success rates
     # Ray 16 Dec 04:30 ('firewall turns the bot around, check why'): refusals by class + plain-words resend results.
     # Read-only (messages / kv only, no network).
