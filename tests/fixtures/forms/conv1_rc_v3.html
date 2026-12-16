@@ -1,0 +1,19 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<!-- CONV1 (R1 round 5 R3, ~68 firms parked as 'reCAPTCHA script, no other form on the page uses it'): the page loads
+     Google's reCAPTCHA script but no form, widget, token field or call uses it. This page: reCAPTCHA v3 (render=site key): a client and its badge - a CAPTCHA, skipped as before. -->
+<form id="f">
+  <p><label for="n">Name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+</form>
+<p id="ok" style="display:none">Thank you for your message.</p>
+<script src="/recaptcha/api.js?render=6LcTESTSITEKEYabcdefghij" defer></script>
+<script>
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  await fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams(new FormData(e.target))});
+  document.getElementById('f').style.display = 'none'; document.getElementById('ok').style.display = '';
+});
+</script>
+</body></html>

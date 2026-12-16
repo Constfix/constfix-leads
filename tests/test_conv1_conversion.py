@@ -568,3 +568,40 @@ def test_consent_boxes_skipped_by_older_code_get_one_look_and_go(lane, site, bro
     assert any(p == "/api/enquiry" and b.get("consent") == "1" for p, b in Handler.posts), Handler.posts
     assert all(lane.db.scalar("SELECT channel FROM firms WHERE id=?", (x,)) == "none" for x in stay)
     assert RQ.auto_third_once(lane) is None and RQ.plan_third(lane) == []      # once
+
+
+# ---------------------------------------------------------------- 12. a reCAPTCHA script nothing on the page uses
+def test_recaptcha_script_used_by_nothing_is_not_our_forms_captcha(lane, site, browser):
+    """R1 round 5 R3 (~68 firms parked as 'reCAPTCHA script, no other form on the page uses it'): in the live page
+    the script made no reCAPTCHA client - no widget, badge, token or call anywhere: our form has no CAPTCHA and goes.
+    Nothing is solved or got round."""
+    m = _send(lane, site, browser, "conv1_rc_unused.html")
+    assert m and m["status"] == "sent", dict(m) if m else None
+
+
+def test_recaptcha_v3_that_made_its_client_is_still_a_captcha(lane, site, browser):
+    """The same page with reCAPTCHA v3 switched on (render=<site key>: a client and its badge): skipped as before."""
+    Handler.posts.clear()
+    fid = add_firm(lane, site, "conv1_rc_v3.html", key="rc_v3")
+    c = submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    assert c["skipped_captcha"] == 1 and not c["sent"], c
+    assert not Handler.posts
+
+
+def test_refind_gives_script_only_captcha_firms_one_look(lane, site, browser):
+    """Firms parked on 'none' ONLY for that script get FIND1's one more look; a CAPTCHA in the form never does."""
+    import json
+    from leadbot.forms import refind as RF
+    from leadbot.forms.inspect import inspect_form
+    good = add_firm(lane, site, "conv1_rc_unused.html", key="rc_park")
+    bad = add_firm(lane, site, "conv1_rc_v3.html", key="rc_park_v3")
+    for fid, sig in ((good, ["page:reCAPTCHA script, no other form on the page uses it"]),
+                     (bad, ["form:reCAPTCHA tick box in the form", "form:reCAPTCHA frame in the form"])):
+        lane.db.execute("UPDATE firms SET channel='none', form_notes=? WHERE id=?",
+                        (json.dumps({"has_form": True, "captcha": True, "captcha_signals": sig}), fid))
+        lane.db.log_event("form_skipped", fid, "forms", {"reason": "captcha form (we only use forms without a CAPTCHA)"})
+    assert [r["id"] for r in RF.candidates(lane, 10)] == [good]
+    out = RF.run(lane, inspect=lambda ctx, fid: inspect_form(ctx, fid, browser=browser))
+    assert out["found"] == 1, out
+    assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (good,)) == "form"
+    assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (bad,)) == "none"
