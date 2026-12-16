@@ -1,0 +1,2 @@
+== diag vlog1 at 2026-12-16T21:43:32Z (server time UTC) ==
+REJECTED (nothing ran): logs: service must be one of leadbot, webapp, settings, caddy
