@@ -1,0 +1,33 @@
+== diag conv1r-sdn-3 at 2026-12-16T18:39:16Z (server time UTC) ==
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, substr(json_extract(e.data,'$.fixes'),1,500) fixes, substr(json_extract(e.data,'$.auto_answered'),1,500) auto, substr(json_extract(e.data,'$.net'),1,200) net, json_extract(e.data,'$.proof') proof, substr(json_extract(e.data,'$.steps'),1,200) steps FROM events e WHERE e.type='form_failed' AND json_extract(e.data,'$.message_id') IN (821,819,891,864,785,886)
+mid	fixes	auto	net	proof	steps
+785	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: first_name, last_name, email, phone, message"]	[{"label":"I AM A... Please select Local Council / ","as":"best 'who are you' option"}]		failed	{"pace":3.8,"load":6.2,"fill":1.7,"wait":0.0,"prep":0.1,"confirm":75.0,"after":0.7,"total":87.4}
+819	[]	[]	the page took the form (HTTP 200)	failed	{"pace":0.1,"load":3.7,"fill":1.5,"wait":0.0,"prep":0.1,"confirm":8.5,"after":0.6,"total":14.6}
+821	[]	[{"label":"Subject*","as":"closest topic (general / other / call back...)"},{"label":"I give permission for ...","as":"ticked (required consent)"}]	the page took the form (HTTP 200)	failed	{"pace":0.4,"load":3.7,"fill":1.4,"wait":0.0,"prep":0.1,"confirm":1.2,"after":0.6,"total":7.4}
+864	[]	[]		failed	{"pace":0.1,"load":2.5,"fill":1.2,"wait":0.0,"prep":0.0,"confirm":51.9,"after":0.7,"total":56.4}
+886	[]	[]	the page took the form (HTTP 200)	failed	{"pace":0.1,"load":2.0,"fill":0.9,"wait":0.0,"prep":0.1,"confirm":1.4,"after":0.4,"total":4.9}
+891	[]	[]		failed	{"pace":2.7,"load":2.9,"fill":1.0,"wait":0.0,"prep":0.1,"confirm":30.9,"after":0.5,"total":38.1}
+(6 row(s))
+
+$ sql: SELECT m.id, substr(m.body,1,80) b, m.proof_level, substr(m.proof_net,1,200) pn, substr(m.proof_text,1,140) pt FROM messages m WHERE m.id IN (821,819,891,864,785,886)
+id	b	proof_level	pn	pt
+785	Hello,
+
+I am Ray, Manager at ConstFix Ltd, a London repairs and maintenance cont	failed	None	None
+819	Hello,
+
+I am Ray, Manager at ConstFix Ltd, a London repairs and maintenance cont	failed	the page took the form (HTTP 200)	None
+821	Hello,
+
+I am Ray, Manager at ConstFix Ltd, a London repairs and maintenance cont	failed	the page took the form (HTTP 200)	None
+864	Hello,
+
+I am Ray, Manager at ConstFix Ltd, a repairs and maintenance contractor 	failed	None	None
+886	Hello,
+
+A short note again from ConstFix Ltd, a London repairs and maintenance c	failed	the page took the form (HTTP 200)	None
+891	Hello,
+
+I got in touch through your website a couple of weeks ago and wanted to 	failed	None	None
+(6 row(s))

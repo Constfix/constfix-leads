@@ -1,0 +1,20 @@
+== diag fv1637 at 2026-12-16T18:39:16Z (server time UTC) ==
+
+$ leadbot finder.value --report
+Source value (R3 card A) - OFF (finder.value.enabled: false); value = form-ready per unit x sum(kind mix x positives per 100 accepted)
+Positives per 100 accepted, by kind (prior -> with the bot's own 60 days): block 2.5 -> 1.587 (0+/0- of 23), finder 1.2 -> 0.875 (1+/1- of 72), prop_mgmt 0.8 -> 0.577 (1+/1- of 102), housing 0.8 -> 0.516 (0+/0- of 22), letting 0.3 -> 0 (0+/2- of 165), other 0.2 -> 0.072 (0+/0- of 71)
+Budget ch_requests: weight 0.5-2.0 vs the median, 1.0 below 30 form-ready in 30 days; shares with a 10% floor
+  source:rsh: form-ready 7d 3 / 30d 3 | 0.1875 per firm found | mix housing 1, prop_mgmt 1, letting 1 | E 0.369/100 | value 0.06919 | weight x1 | share 19%
+  source:companies_house: form-ready 7d 129 / 30d 129 | 0.1613 per firm found | mix letting 52, prop_mgmt 45, other 21, finder 5 | E 0.296/100 | value 0.04773 | weight x1.216 | share 23%
+  source:rmc_self: form-ready 7d 1 / 30d 1 | 0.0833 per firm found | mix block 1 | E 0.369/100 | value 0.03075 | weight x1 | share 19%
+  source:ico: form-ready 7d 18 / 30d 18 | 0.1324 per firm found | mix letting 11, prop_mgmt 4, finder 2, other 1 | E 0.229/100 | value 0.03031 | weight x1 | share 19%
+  source:agent_relink: form-ready 7d 0 / 30d 0 | 0 per firm found | mix - | E 0.369/100 | value 0 | weight x1 | share 19%
+Budget directory_pages: weight 0.5-2.0 vs the median, 1.0 below 30 form-ready in 30 days; shares with a 10% floor
+  dir:rics: form-ready 7d 4 / 30d 4 | 0.1212 per firm found | mix finder 3, block 1 | E 0.243/100 | value 0.02945 | weight x1 | share 15%
+  dir:tpi: form-ready 7d 4 / 30d 4 | 0.0556 per firm found | mix prop_mgmt 2, block 1, letting 1 | E 0.243/100 | value 0.0135 | weight x1 | share 15%
+  dir:fia: form-ready 7d 1 / 30d 1 | 0.0526 per firm found | mix housing 1 | E 0.243/100 | value 0.01279 | weight x1 | share 15%
+  dir:tpo: form-ready 7d 18 / 30d 18 | 0.0818 per firm found | mix letting 15, prop_mgmt 2, block 1 | E 0.152/100 | value 0.01244 | weight x1 | share 15%
+  dir:lca: form-ready 7d 5 / 30d 5 | 0.05 per firm found | mix finder 2, housing 2, other 1 | E 0.243/100 | value 0.01215 | weight x1 | share 15%
+  dir:safeagent: form-ready 7d 36 / 30d 36 | 0.1081 per firm found | mix letting 30, prop_mgmt 6 | E 0.096/100 | value 0.01038 | weight x0.823 | share 12%
+  dir:ipla: form-ready 7d 0 / 30d 0 | 0 per firm found | mix - | E 0.243/100 | value 0 | weight x1 | share 15%
+Never split: CH bulk (x1.0, every run), robots, per-host delays, cooldowns, quota.py's low rule, gates. Brave's template weights are LEAD3's (not split here yet).
