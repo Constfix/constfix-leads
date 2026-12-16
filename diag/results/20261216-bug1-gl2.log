@@ -1,0 +1,59 @@
+== diag 20261216-bug1-gl2 at 2026-12-16T08:07:04Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN ts >= '2026-12-16 07:15:44' THEN 'B12' ELSE 'before (05:00-07:15)' END w, COUNT(*) runs, SUM(json_extract(data,'$.companies')) companies, SUM(json_extract(data,'$.looked_up')) looked_up, SUM(json_extract(data,'$.guessed')) guessed, SUM(json_extract(data,'$.new')) new FROM events WHERE type='ch_run' AND ts >= '2026-12-16 05:00:00' GROUP BY w
+w	runs	companies	looked_up	guessed	new
+B12	8	9584	793	11	10
+before (05:00-07:15)	28	41329	4690	82	79
+(2 row(s))
+
+$ sql: SELECT COUNT(*) runs, SUM(json_extract(data,'$.looked_up')) looked_up, SUM(json_extract(data,'$.guessed')) guessed, SUM(json_extract(data,'$.new')) new, MAX(json_extract(data,'$.left')) left_max, MIN(json_extract(data,'$.left')) left_min FROM events WHERE type='ch_bulk_run' AND ts >= '2026-12-16 07:15:44'
+runs	looked_up	guessed	new	left_max	left_min
+7	1492	46	44	198	0
+(1 row(s))
+
+$ sql: SELECT f.source, f.status, COALESCE(f.channel,'-') ch, COUNT(*) n FROM firms f WHERE f.created_at >= '2026-12-16 07:15:44' GROUP BY f.source, f.status, ch ORDER BY f.source, n DESC
+source	status	ch	n
+ch_bulk	rejected	-	21
+ch_bulk	verified	email	12
+ch_bulk	contacted	form	7
+ch_bulk	verified	form	3
+ch_bulk	verified	none	1
+companies_house	rejected	-	5
+companies_house	verified	email	3
+companies_house	verified	form	1
+companies_house	verified	none	1
+rsh	rejected	-	6
+(10 row(s))
+
+$ sql: SELECT json_extract(f.corporate_evidence,'$.proof') proof, f.status, COUNT(*) n FROM firms f WHERE f.created_at >= '2026-12-16 07:15:44' AND f.source IN ('companies_house','ch_bulk') GROUP BY proof, f.status
+proof	status	n
+company_no	contacted	4
+company_no	rejected	5
+company_no	verified	9
+name	contacted	1
+name	rejected	17
+name	verified	1
+postcode	contacted	2
+postcode	rejected	4
+postcode	verified	11
+(9 row(s))
+
+$ sql: SELECT substr(f.reject_reason,1,60) r, COUNT(*) n FROM firms f WHERE f.created_at >= '2026-12-16 07:15:44' AND f.status='rejected' GROUP BY r ORDER BY n DESC LIMIT 12
+r	n
+not confirmed corporate (PECR)	8
+not a firm type that hires contractors (finance / investment	8
+outside area (London and the towns within about an hour of i	3
+looks inactive: files dormant accounts at Companies House (n	3
+not a firm type that hires contractors (property sourcing / 	2
+no target segment fit (site doesn't show a target type)	2
+area unknown	2
+segment check failed (AI error), retry later	1
+no usable form without CAPTCHA, no email (only a booking for	1
+looks inactive: confirmation statement overdue at Companies 	1
+group-owned ('part of the Pearl Lemon Group')	1
+(11 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('finder_used:ch_requests:2026-12-16')
+key	value
+finder_used:ch_requests:2026-12-16	2170
+(1 row(s))
