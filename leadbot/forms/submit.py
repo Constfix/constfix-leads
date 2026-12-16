@@ -1317,7 +1317,9 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             if ctx.limits.get("forms", "waf_safe_wording", default=True):    # INV4: no injection look-alikes
                 values["message"] = W.waf_safe(values["message"])
             from . import reword as _rw                     # Ray 16 Dec 04:12: their firewall refused our wording once
-            if _rw.uses_plain(ctx, fid):
+            if _rw.uses_minimal(ctx, fid):                 # Ray 04:51: the plain version was refused too
+                values["message"] = W.minimal(values["message"])
+            elif _rw.uses_plain(ctx, fid):
                 values["message"] = W.plain(values["message"])
             fitted, why = _fit_fields(values, plan)
             if fitted is None:
