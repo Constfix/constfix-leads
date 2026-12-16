@@ -1,0 +1,63 @@
+== diag 20261216-enh2-r at 2026-12-16T07:32:16Z (server time UTC) ==
+
+$ version
+release-20261216-1126 749366916eec
+
+$ sql: SELECT ts, json_extract(data,'$.repairpage') rp, json_extract(data,'$.cache') cache FROM events WHERE type='portal_users' ORDER BY id DESC LIMIT 8
+ts	rp	cache
+2026-12-16 05:25:02	{"firms":40,"pages":29,"tagged":0}	{"files":414,"links":2,"tagged":0}
+2026-12-16 01:21:19	None	{"files":13109,"links":293,"tagged":46}
+2026-12-15 21:20:36	None	None
+(3 row(s))
+
+$ sql: SELECT COUNT(*) n FROM kv WHERE key LIKE 'portal_rp:%'
+n
+40
+(1 row(s))
+
+$ sql: SELECT e.ts, e.firm_id, substr(f.name,1,34) name, f.domain, json_extract(e.data,'$.portal') portal, substr(json_extract(e.data,'$.url'),1,60) url, f.status, f.channel FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='portal_tagged' ORDER BY e.id
+ts	firm_id	name	domain	portal	url	status	channel
+(0 row(s))
+
+$ sql: SELECT p.portal, p.how, COUNT(*) n FROM firm_portals p GROUP BY 1,2 ORDER BY n DESC
+portal	how	n
+fixflo	cache	39
+fixflo	site+cache	18
+dwellant	cache	7
+dwellant	site+cache	2
+(4 row(s))
+
+$ sql: SELECT ts, firm_id, substr(data,1,150) d FROM events WHERE type IN ('portal_user_to_email','portal_user_no_address') AND ts >= '2026-12-16 03:52' ORDER BY id
+ts	firm_id	d
+(0 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.why'),1,60) why, COUNT(*) n, COUNT(DISTINCT firm_id) firms FROM events WHERE type='email_held' GROUP BY 1 ORDER BY n DESC
+why	n	firms
+(0 row(s))
+
+$ sql: SELECT e.firm_id, substr(f.name,1,30) name, f.domain, ROUND(COALESCE(f.potential,0.5),2) pot, json_extract(e.data,'$.to') addr, substr(json_extract(e.data,'$.why'),1,60) why FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='email_held' ORDER BY f.potential DESC LIMIT 40
+firm_id	name	domain	pot	addr	why
+(0 row(s))
+
+$ sql: SELECT substr(created_at,12,5) t, status, COUNT(*) n FROM messages WHERE channel='email' AND created_at >= date('now') GROUP BY 1,2 ORDER BY 1 LIMIT 60
+t	status	n
+(0 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) d FROM events WHERE type='rejudge' ORDER BY id DESC LIMIT 3
+ts	d
+2026-12-16 06:53:32	{"looked": 200, "dropped": 2, "kept": 198, "no_site": 0, "rules": {"not_property": 1, "finance_only": 1}}
+2026-12-16 05:52:04	{"looked": 200, "dropped": 5, "kept": 195, "no_site": 0, "rules": {"firm_type:sourcing": 1, "firm_type:inventory": 2, "finance_only": 2}}
+2026-12-16 04:48:36	{"looked": 200, "dropped": 6, "kept": 194, "no_site": 0, "rules": {"abroad": 1, "finance_only": 2, "not_property": 2, "firm_type:inventory": 1}}
+(3 row(s))
+
+$ sql: SELECT e.ts, e.firm_id, substr(f.name,1,34) name, f.domain, json_extract(e.data,'$.rule') rule, json_extract(e.data,'$.version') v, substr(json_extract(e.data,'$.reason'),1,60) reason FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.source='rejudge' AND e.ts >= '2026-12-16 07:00' ORDER BY e.id
+ts	firm_id	name	domain	rule	v	reason
+(0 row(s))
+
+$ sql: SELECT id, substr(name,1,30) name, status, channel, substr(reject_reason,1,50) rr FROM firms WHERE domain IN ('thepropertyai.co.uk','kingshillmanagement.com','hrinternational.co.uk','standard.co.uk')
+id	name	status	channel	rr
+2513	H&R INTERNATIONAL LTD	verified	none	None
+2729	KINGS HILL MANAGEMENT LTD	verified	none	None
+26	The Standard	verified	email	None
+2443	BESMOVE LTD	verified	email	None
+(4 row(s))
