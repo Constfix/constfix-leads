@@ -1,0 +1,611 @@
+== diag lead2-probes-1305 at 2026-12-16T13:05:39Z (server time UTC) ==
+
+$ stats
+constfix-leads-settings-1 cpu 0.01% mem 9.848MiB / 256MiB (3.85%) pids 1
+constfix-leads-webapp-1 cpu 0.02% mem 46.7MiB / 256MiB (18.24%) pids 2
+constfix-leads-leadbot-1 cpu 11.86% mem 486.7MiB / 6GiB (7.92%) pids 109
+b4btxf_run cpu 0.00% mem 41.1MiB / 31.34GiB (0.13%) pids 2
+b4bfull-orders cpu 0.00% mem 13.06MiB / 31.34GiB (0.04%) pids 2
+constfix-leads-caddy-1 cpu 0.00% mem 13.94MiB / 128MiB (10.89%) pids 13
+arb-scanner cpu 0.00% mem 117.4MiB / 600MiB (19.57%) pids 1
+paper-bot cpu 0.00% mem 64.11MiB / 1.465GiB (4.27%) pids 9
+shadow-sniper cpu 2.87% mem 468.7MiB / 31.34GiB (1.46%) pids 9
+loss-review-lr-1 cpu 0.00% mem 0B / 0B (0.00%) pids 0
+live-feed-feed-1 cpu 0.01% mem 67.52MiB / 256MiB (26.38%) pids 1
+agent-watch-watch-1 cpu 0.00% mem 15.5MiB / 31.34GiB (0.05%) pids 1
+agent-forensics-mon-f-1 cpu 0.00% mem 12.95MiB / 31.34GiB (0.04%) pids 1
+status-web-web-1 cpu 0.02% mem 31.1MiB / 256MiB (12.15%) pids 1
+paper cpu 0.85% mem 198.1MiB / 31.34GiB (0.62%) pids 17
+sniper-analyzer cpu 0.00% mem 102.3MiB / 31.34GiB (0.32%) pids 1
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 13:05 (UK)
+Today: 129/1000 forms · firms tried 319 · real sends per firm tried 0.4
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 973/h (6 workers) · actual 7.7/h (last 3 h) · 10.9 h of window left
+Checker: 1 waiting (limit 6480) · 66 checked/h · +9.7 form-ready/h · form-ready rate 16.4%
+Finder last 3 h: companies_house 63, directories 45, ico 12, rsh 1
+Accepted by the sites today: 129 of 129 real sends · accept rate 100% (today)
+Forecast: 171/1000 (capacity 10606, from supply 42), ~171 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days)
+In force: discovery boost level 2 until 13:38 · bulk widened yes
+Last run 12:58: short of firms - did: finder sped up, more bulk-file groups
+
+$ leadbot finder.member_search --probe --register prs
+Property Redress Scheme (prs): read-only probe, nothing stored
+robots.txt https://www.propertyredress.co.uk/robots.txt -> HTTP 200 text/plain final=https://www.propertyredress.co.uk/robots.txt
+    User-agent: *
+    Disallow:
+    Sitemap: https://www.propertyredress.co.uk/sitemap.xml
+home https://www.propertyredress.co.uk/ -> status 200 blocked=False error=None final=https://www.propertyredress.co.uk/
+robots.txt https://www.theprs.co.uk/robots.txt -> HTTP 200 text/html final=https://www.propertyredress.co.uk/
+    (not a robots file: an HTML page or no User-agent line -> no rules -> everything allowed)
+home https://www.theprs.co.uk/ -> status 200 blocked=False error=None final=https://www.propertyredress.co.uk/
+search links on the home page (https://www.propertyredress.co.uk): none
+legal / policy links (a person reads these before switching on): https://www.bbrown.com/uk/privacy-statement/, https://cdn.prod.website-files.com/6655a35f4289849985b10f25/675ffb105027e3a2e8a278dc_Property%20Redress%20Terms%20of%20Reference%20(7th%20edition)_10782_1.5.pdf, https://www.propertyredress.co.uk/cookies
+  terms https://cdn.prod.website-files.com/6655a35f4289849985b10f25/675ffb105027e3a2e8a278dc_Property%20Redress%20Terms%20of%20Reference%20(7th%20edition)_10782_1.5.pdf: 0 passages on automated use / reuse, 0 that look like a ban (!!)
+  page https://www.propertyredress.co.uk/agent-finder: 1 form(s), 1 member cards as served, iframes -, other script hosts ['ajax.googleapis.com', 'cdn.cookielaw.org', 'cdn.prod.website-files.com', 'd3e54v103j8qbb.cloudfront.net', 'static.elfsight.com']
+    headings / labels: Agent finder | Is the property agent a member of our scheme?
+    form GET https://www.propertyredress.co.uk/agent-finder fields name-2:text(Search...), postcode:text(Enter postcode), ?:select
+    endpoint in page (search form): https://www.propertyredress.co.uk/agent-finder?name-2=London -> ALLOWED
+  page https://www.propertyredress.co.uk/find-a-member: 404
+  page https://www.propertyredress.co.uk/check-a-member: 404
+  page https://www.propertyredress.co.uk/member-search: 404
+  page https://www.propertyredress.co.uk/find-an-agent: 404
+test search 'Croydon':
+    GET search form https://www.propertyredress.co.uk/agent-finder?name-2=Croydon&postcode= -> status 200 blocked=False error=None
+      members: 1; in London + ~1 h 1; with a website 1; in area and new to us 0
+        08994516                                           EC3R 7NE  https://www.bbrown.com/  (known)
+    browser: status 200 blocked=False error=None final=https://www.propertyredress.co.uk/agent-finder
+    browser: typing 'Croydon' into postcode Enter postcode
+    call GET 200 application/json https://cdn.cookielaw.org/consent/019349c6-6a6c-73a3-a9b5-3f2ef4a55018/019349c6-6a6c-73a3-a9b5-3f2ef4a55018.json -> robots ALLOWED
+      json (no member records found): {"CookieSPAEnabled":false,"CookieSameSiteNoneEnabled":false,"CookieV2CSPEnabled":false,"MultiVariantTestingEnabled":false,"UseV2":true,"MobileSDK":false,"SkipGeolocation":true,"ScriptType":"PRODUCTION","Version":"202606.2.0","OptanonDataJSO
+    call GET 200 application/json https://cdn.cookielaw.org/consent/019349c6-6a6c-73a3-a9b5-3f2ef4a55018/019363a6-f0a5-76fa-b49e-5f00dec332d7/en.json -> robots ALLOWED
+      json (no member records found): {"DomainData":{"pclifeSpanYr":"Year","pclifeSpanYrs":"Years","pclifeSpanSecs":"A few seconds","pclifeSpanWk":"Week","pclifeSpanWks":"Weeks","pccontinueWithoutAcceptText":"Continue without Accepting","pccloseButtonType":"Icon","MainText":"Pr
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202606.2.0/assets/otCenterRounded.json -> robots ALLOWED
+      json (no member records found): 
+            {
+                "name": "otCenterRounded",
+                "html": "PGRpdiBpZD0ib25ldHJ1c3QtYmFubmVyLXNkayIgY2xhc3M9Im90Q2VudGVyUm91bmRlZCI+PGRpdiBjbGFzcz0ib3Qtc2RrLWNvbnRhaW5lciIgcm9sZT0iZGlhbG9nIj48ZGl2IGNsYXNzPSJvdC1zZGstc
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202606.2.0/assets/otCookieSettingsButton.json -> robots ALLOWED
+      json (no member records found): 
+            {
+                "name": "otCookieSettingsButton",
+                "html": "PGRpdiBpZD0ib3Qtc2RrLWJ0bi1mbG9hdGluZyIgY2xhc3M9Im90LWZsb2F0aW5nLWJ1dHRvbiBvdC1oaWRlIj48ZGl2IGNsYXNzPSJvdC1mbG9hdGluZy1idXR0b25fX2Zyb250Ij48YnV0dG9uIH
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202606.2.0/assets/v2/otPcCenter.json -> robots ALLOWED
+      json (no member records found): 
+        {
+            "name": "otPcCenter",
+            "html": "PGRpdiBpZD0ib25ldHJ1c3QtcGMtc2RrIiBjbGFzcz0ib3RQY0NlbnRlciBvdC1oaWRlIG90LWZhZGUtaW4iPjxkaXYgcm9sZT0iZGlhbG9nIiBhcmlhLW1vZGFsPSJ0cnVlIj48IS0tIENsb3NlIEJ1dHRvbiAtLT48ZGl2IGNsYX
+    call GET 200 text/css https://cdn.cookielaw.org/scripttemplates/202606.2.0/assets/otCommonStyles.css -> robots ALLOWED
+    call GET 200 image/svg+xml https://cdn.cookielaw.org/logos/static/ot_guard_logo.svg -> robots ALLOWED
+    call GET 200 application/json https://www.portal.propertyredress.co.uk/propertyagent/GetMemberByAPI?companyName=&postcode=&status=&page=1 -> robots ALLOWED
+      json (no member records found): [{"fdId":62470,"fdOrganisationType":0,"fdCompanyName":"Office 28","fdTitle":"Mr.","fdFirstName":"Tosin","fdLastName":"Bada","fdCorrespondanceAddressLine1":"28 Cleveland Street","fdCorrespondanceAddressLine2":null,"fdPostCode":"WV1 3HT","fdT
+    page after the search (https://www.propertyredress.co.uk/agent-finder): member cards in the page
+      members: 11; in London + ~1 h 8; with a website 1; in area and new to us 7
+        SPRINGS LIVING UK LTD                              HA2 8RX   -
+        Pillar Residential Ltd                             E7 8NP    -
+        Churchill House Management Ltd                     NW4 4DJ   -
+        Luis Valois                                        SW16 6BE  -
+        Rhodes Property Partners Ltd                       N1 7GU    -
+        Charlton Property Solutions Ltd                    EN7 5PA   -
+        Covenant Holdings LTD                              N1 7GU    -
+        08994516                                           EC3R 7NE  https://www.bbrown.com/  (known)
+test search 'SE1':
+    GET search form https://www.propertyredress.co.uk/agent-finder?name-2=SE1&postcode= -> status 200 blocked=False error=None
+      members: 1; in London + ~1 h 1; with a website 1; in area and new to us 0
+        08994516                                           EC3R 7NE  https://www.bbrown.com/  (known)
+    browser: status 200 blocked=False error=None final=https://www.propertyredress.co.uk/agent-finder
+    browser: typing 'SE1' into postcode Enter postcode
+    call GET 200 application/json https://cdn.cookielaw.org/consent/019349c6-6a6c-73a3-a9b5-3f2ef4a55018/019349c6-6a6c-73a3-a9b5-3f2ef4a55018.json -> robots ALLOWED
+      json (no member records found): {"CookieSPAEnabled":false,"CookieSameSiteNoneEnabled":false,"CookieV2CSPEnabled":false,"MultiVariantTestingEnabled":false,"UseV2":true,"MobileSDK":false,"SkipGeolocation":true,"ScriptType":"PRODUCTION","Version":"202606.2.0","OptanonDataJSO
+    call GET 200 application/json https://cdn.cookielaw.org/consent/019349c6-6a6c-73a3-a9b5-3f2ef4a55018/019363a6-f0a5-76fa-b49e-5f00dec332d7/en.json -> robots ALLOWED
+      json (no member records found): {"DomainData":{"pclifeSpanYr":"Year","pclifeSpanYrs":"Years","pclifeSpanSecs":"A few seconds","pclifeSpanWk":"Week","pclifeSpanWks":"Weeks","pccontinueWithoutAcceptText":"Continue without Accepting","pccloseButtonType":"Icon","MainText":"Pr
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202606.2.0/assets/otCenterRounded.json -> robots ALLOWED
+      json (no member records found): 
+            {
+                "name": "otCenterRounded",
+                "html": "PGRpdiBpZD0ib25ldHJ1c3QtYmFubmVyLXNkayIgY2xhc3M9Im90Q2VudGVyUm91bmRlZCI+PGRpdiBjbGFzcz0ib3Qtc2RrLWNvbnRhaW5lciIgcm9sZT0iZGlhbG9nIj48ZGl2IGNsYXNzPSJvdC1zZGstc
+    call GET 200 text/css https://cdn.cookielaw.org/scripttemplates/202606.2.0/assets/otCommonStyles.css -> robots ALLOWED
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202606.2.0/assets/v2/otPcCenter.json -> robots ALLOWED
+      json (no member records found): 
+        {
+            "name": "otPcCenter",
+            "html": "PGRpdiBpZD0ib25ldHJ1c3QtcGMtc2RrIiBjbGFzcz0ib3RQY0NlbnRlciBvdC1oaWRlIG90LWZhZGUtaW4iPjxkaXYgcm9sZT0iZGlhbG9nIiBhcmlhLW1vZGFsPSJ0cnVlIj48IS0tIENsb3NlIEJ1dHRvbiAtLT48ZGl2IGNsYX
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202606.2.0/assets/otCookieSettingsButton.json -> robots ALLOWED
+      json (no member records found): 
+            {
+                "name": "otCookieSettingsButton",
+                "html": "PGRpdiBpZD0ib3Qtc2RrLWJ0bi1mbG9hdGluZyIgY2xhc3M9Im90LWZsb2F0aW5nLWJ1dHRvbiBvdC1oaWRlIj48ZGl2IGNsYXNzPSJvdC1mbG9hdGluZy1idXR0b25fX2Zyb250Ij48YnV0dG9uIH
+    call GET 200 image/svg+xml https://cdn.cookielaw.org/logos/static/ot_guard_logo.svg -> robots ALLOWED
+    call GET 200 application/json https://www.portal.propertyredress.co.uk/propertyagent/GetMemberByAPI?companyName=&postcode=&status=&page=1 -> robots ALLOWED
+      json (no member records found): [{"fdId":62470,"fdOrganisationType":0,"fdCompanyName":"Office 28","fdTitle":"Mr.","fdFirstName":"Tosin","fdLastName":"Bada","fdCorrespondanceAddressLine1":"28 Cleveland Street","fdCorrespondanceAddressLine2":null,"fdPostCode":"WV1 3HT","fdT
+    page after the search (https://www.propertyredress.co.uk/agent-finder): member cards in the page
+      members: 11; in London + ~1 h 8; with a website 1; in area and new to us 7
+        SPRINGS LIVING UK LTD                              HA2 8RX   -
+        Pillar Residential Ltd                             E7 8NP    -
+        Churchill House Management Ltd                     NW4 4DJ   -
+        Luis Valois                                        SW16 6BE  -
+        Rhodes Property Partners Ltd                       N1 7GU    -
+        Charlton Property Solutions Ltd                    EN7 5PA   -
+        Covenant Holdings LTD                              N1 7GU    -
+        08994516                                           EC3R 7NE  https://www.bbrown.com/  (known)
+Verdict: robots lines + terms passages above are for a person to read; terms pages read 1, passages that look like a ban 0. Switch on only after that (tunables finder.member_search.prs: enabled true + the search template).
+
+$ leadbot finder.member_search --probe --register cmp
+Client Money Protect (cmp): read-only probe, nothing stored
+robots.txt https://www.clientmoneyprotect.co.uk/robots.txt -> HTTP 200 text/plain final=https://www.clientmoneyprotect.co.uk/robots.txt
+    User-agent: *
+    Disallow:
+    Disallow: /cgi-bin/
+    Disallow: /wp-admin/
+    Allow: /wp-admin/admin-ajax.php
+home https://www.clientmoneyprotect.co.uk/ -> status 200 blocked=False error=None final=https://www.clientmoneyprotect.co.uk/
+search links on the home page (https://www.clientmoneyprotect.co.uk): https://www.clientmoneyprotect.co.uk/agent-search/ [Find a member]
+legal / policy links (a person reads these before switching on): https://www.bbrown.com/uk/privacy-statement/, https://www.clientmoneyprotect.co.uk/cookie-policy/, https://www.clientmoneyprotect.co.uk/terms-and-conditions/
+  terms https://www.clientmoneyprotect.co.uk/terms-and-conditions/: 1 passages on automated use / reuse, 0 that look like a ban (!!)
+    > The copyright and other intellectual property rights in this site are owned by mydeposits.
+  page https://www.clientmoneyprotect.co.uk/agent-search/: 1 form(s), 0 member cards as served, iframes ['https://www.googletagmanager.com/ns.html?id=GTM-KTJF7DT'], other script hosts ['cdn.cookielaw.org', 'connect.livechatinc.com']
+    headings / labels: Search for your agent here | Search for your agent | Can’t find your agent? | Info | Policies
+    form POST https://www.clientmoneyprotect.co.uk/agent-search/ fields keyword:search(Search by Postcode, Company name/number) hidden ['action', 'auto']
+    endpoint in page (img[data-src]): https://www.clientmoneyprotect.co.uk/wp-content/uploads/2021/08/logoblack.svg -> ALLOWED
+    endpoint in page (img[data-src]): https://www.clientmoneyprotect.co.uk/wp-content/uploads/2021/12/Agent-search.png -> ALLOWED
+    endpoint in page (img[data-src]): https://www.clientmoneyprotect.co.uk/wp-content/uploads/2021/09/undraw_feeling_blue.png -> ALLOWED
+    endpoint in page (img[data-src]): https://www.clientmoneyprotect.co.uk/wp-content/uploads/2024/11/Property-redress-main-logo.svg -> ALLOWED
+    endpoint in page (img[data-src]): https://www.clientmoneyprotect.co.uk/wp-content/uploads/2021/09/mydepositslogo.png -> ALLOWED
+    endpoint in page (img[data-src]): https://www.clientmoneyprotect.co.uk/wp-content/uploads/2023/10/mdscotland-logo-e1697530880175.png -> ALLOWED
+    endpoint in page (img[data-src]): https://www.clientmoneyprotect.co.uk/wp-content/uploads/2023/10/mydnorthernireland-logo-e1697531280616.png -> ALLOWED
+    endpoint in page (img[data-src]): https://www.clientmoneyprotect.co.uk/wp-content/uploads/2023/10/mdjersey-logo-e1697531345583.png -> ALLOWED
+  page https://www.clientmoneyprotect.co.uk/check-a-member: 404
+  page https://www.clientmoneyprotect.co.uk/find-a-member: 404
+  page https://www.clientmoneyprotect.co.uk/member-search: 404
+  page https://www.clientmoneyprotect.co.uk/check-an-agent: 404
+test search 'Croydon':
+    browser: status 200 blocked=False error=None final=https://www.clientmoneyprotect.co.uk/agent-search/
+    browser: typing 'Croydon' into keyword  Search by Postcode, Company name/number
+    call GET 200 application/json https://cdn.cookielaw.org/consent/24d3384b-7ad6-4328-92a9-cd175e5fc231/24d3384b-7ad6-4328-92a9-cd175e5fc231.json -> robots ALLOWED
+      json (no member records found): {"CookieSPAEnabled":false,"CookieSameSiteNoneEnabled":false,"CookieV2CSPEnabled":false,"MultiVariantTestingEnabled":false,"UseV2":true,"MobileSDK":false,"SkipGeolocation":true,"ScriptType":"PRODUCTION","Version":"202607.1.0","OptanonDataJSO
+    call GET 200 application/json https://cdn.cookielaw.org/consent/24d3384b-7ad6-4328-92a9-cd175e5fc231/019363a6-f0a5-76fa-b49e-5f00dec332d7/en.json -> robots ALLOWED
+      json (no member records found): {"DomainData":{"pclifeSpanYr":"Year","pclifeSpanYrs":"Years","pclifeSpanSecs":"A few seconds","pclifeSpanWk":"Week","pclifeSpanWks":"Weeks","pccontinueWithoutAcceptText":"Continue without Accepting","pccloseButtonType":"Icon","MainText":"Pr
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202607.1.0/assets/otCookieSettingsButton.json -> robots ALLOWED
+      json (no member records found): 
+            {
+                "name": "otCookieSettingsButton",
+                "html": "PGRpdiBpZD0ib3Qtc2RrLWJ0bi1mbG9hdGluZyIgY2xhc3M9Im90LWZsb2F0aW5nLWJ1dHRvbiBvdC1oaWRlIj48ZGl2IGNsYXNzPSJvdC1mbG9hdGluZy1idXR0b25fX2Zyb250Ij48YnV0dG9uIH
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202607.1.0/assets/otCenterRounded.json -> robots ALLOWED
+      json (no member records found): 
+            {
+                "name": "otCenterRounded",
+                "html": "PGRpdiBpZD0ib25ldHJ1c3QtYmFubmVyLXNkayIgY2xhc3M9Im90Q2VudGVyUm91bmRlZCI+PGRpdiBjbGFzcz0ib3Qtc2RrLWNvbnRhaW5lciIgcm9sZT0iZGlhbG9nIj48ZGl2IGNsYXNzPSJvdC1zZGstc
+    call GET 200 text/css https://cdn.cookielaw.org/scripttemplates/202607.1.0/assets/otCommonStyles.css -> robots ALLOWED
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202607.1.0/assets/v2/otPcCenter.json -> robots ALLOWED
+      json (no member records found): 
+        {
+            "name": "otPcCenter",
+            "html": "PGRpdiBpZD0ib25ldHJ1c3QtcGMtc2RrIiBjbGFzcz0ib3RQY0NlbnRlciBvdC1oaWRlIG90LWZhZGUtaW4iPjxkaXYgcm9sZT0iZGlhbG9nIiBhcmlhLW1vZGFsPSJ0cnVlIj48IS0tIENsb3NlIEJ1dHRvbiAtLT48ZGl2IGNsYX
+    call GET 200 image/svg+xml https://cdn.cookielaw.org/logos/static/ot_guard_logo.svg -> robots ALLOWED
+    call POST 204 text/plain https://region1.analytics.google.com/g/collect?v=2&tid=G-G2WZEVDJXS&gtm=45je6cf0h2v896550132za20ozb853364248zd853364248xf1&_p=1797426390708&_gaz=1&gcd=13l3l3l2l -> robots ALLOWED
+    call POST 200 text/plain https://www.google-analytics.com/j/collect?v=1&_v=j102&a=455687422&t=pageview&_s=1&dl=https%3A%2F%2Fwww.clientmoneyprotect.co.uk%2Fagent-search%2F&ul=en-gb&dt=A -> robots ALLOWED
+    call POST 204 text/plain https://region1.google-analytics.com/g/collect?v=2&tid=G-5C2YEEEL05&gtm=45je6ce1v9125536776za20gxf1&_p=1797426390708&gcd=13l3l3l2l3l1&npa=1&dma_cps=a&dma=1&gdid -> robots ALLOWED
+    call POST 200 application/json https://accounts.livechatinc.com/v2/customer/token -> robots ALLOWED
+      post: {"response_type":"token","grant_type":"cookie","client_id":"c5e4f61e1a6c3b1521b541bc5c5a2ac5","organization_id":"6a1a1e18-13b2-4763-aefa-e5f0f7142014","redirect_uri":"https://secure.livechatinc.com/cu
+      json (no member records found): {"access_token":"<redacted>","entity_id":"b6790a6c-ebc5-4edf-97e6-07774ef34873","expires_in":14400,"organization_id":"6a1a1e18-13b2-4763-aefa-e5f0f7142014","token_type":"Bearer"}
+
+    page after the search (https://www.clientmoneyprotect.co.uk/agent-search/): member cards in the page
+      members: 0; in London + ~1 h 0; with a website 0; in area and new to us 0
+test search 'SE1':
+    browser: status 200 blocked=False error=None final=https://www.clientmoneyprotect.co.uk/agent-search/
+    browser: typing 'SE1' into keyword  Search by Postcode, Company name/number
+    call GET 200 application/json https://cdn.cookielaw.org/consent/24d3384b-7ad6-4328-92a9-cd175e5fc231/24d3384b-7ad6-4328-92a9-cd175e5fc231.json -> robots ALLOWED
+      json (no member records found): {"CookieSPAEnabled":false,"CookieSameSiteNoneEnabled":false,"CookieV2CSPEnabled":false,"MultiVariantTestingEnabled":false,"UseV2":true,"MobileSDK":false,"SkipGeolocation":true,"ScriptType":"PRODUCTION","Version":"202607.1.0","OptanonDataJSO
+    call GET 200 application/json https://cdn.cookielaw.org/consent/24d3384b-7ad6-4328-92a9-cd175e5fc231/019363a6-f0a5-76fa-b49e-5f00dec332d7/en.json -> robots ALLOWED
+      json (no member records found): {"DomainData":{"pclifeSpanYr":"Year","pclifeSpanYrs":"Years","pclifeSpanSecs":"A few seconds","pclifeSpanWk":"Week","pclifeSpanWks":"Weeks","pccontinueWithoutAcceptText":"Continue without Accepting","pccloseButtonType":"Icon","MainText":"Pr
+    call POST 200 text/plain https://www.google-analytics.com/j/collect?v=1&_v=j102&a=492959960&t=pageview&_s=1&dl=https%3A%2F%2Fwww.clientmoneyprotect.co.uk%2Fagent-search%2F&ul=en-gb&dt=A -> robots ALLOWED
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202607.1.0/assets/otCenterRounded.json -> robots ALLOWED
+      json (no member records found): 
+            {
+                "name": "otCenterRounded",
+                "html": "PGRpdiBpZD0ib25ldHJ1c3QtYmFubmVyLXNkayIgY2xhc3M9Im90Q2VudGVyUm91bmRlZCI+PGRpdiBjbGFzcz0ib3Qtc2RrLWNvbnRhaW5lciIgcm9sZT0iZGlhbG9nIj48ZGl2IGNsYXNzPSJvdC1zZGstc
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202607.1.0/assets/v2/otPcCenter.json -> robots ALLOWED
+      json (no member records found): 
+        {
+            "name": "otPcCenter",
+            "html": "PGRpdiBpZD0ib25ldHJ1c3QtcGMtc2RrIiBjbGFzcz0ib3RQY0NlbnRlciBvdC1oaWRlIG90LWZhZGUtaW4iPjxkaXYgcm9sZT0iZGlhbG9nIiBhcmlhLW1vZGFsPSJ0cnVlIj48IS0tIENsb3NlIEJ1dHRvbiAtLT48ZGl2IGNsYX
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202607.1.0/assets/otCookieSettingsButton.json -> robots ALLOWED
+      json (no member records found): 
+            {
+                "name": "otCookieSettingsButton",
+                "html": "PGRpdiBpZD0ib3Qtc2RrLWJ0bi1mbG9hdGluZyIgY2xhc3M9Im90LWZsb2F0aW5nLWJ1dHRvbiBvdC1oaWRlIj48ZGl2IGNsYXNzPSJvdC1mbG9hdGluZy1idXR0b25fX2Zyb250Ij48YnV0dG9uIH
+    call GET 200 text/css https://cdn.cookielaw.org/scripttemplates/202607.1.0/assets/otCommonStyles.css -> robots ALLOWED
+    call GET 200 image/svg+xml https://cdn.cookielaw.org/logos/static/ot_guard_logo.svg -> robots ALLOWED
+    call POST 204 text/plain https://region1.analytics.google.com/g/collect?v=2&tid=G-G2WZEVDJXS&gtm=45je6ce1v896550132za20ozb853364248zd853364248xf1&_p=1797426397519&_gaz=1&gcd=13l3l3l2l1l -> robots ALLOWED
+    call POST 204 text/plain https://region1.google-analytics.com/g/collect?v=2&tid=G-5C2YEEEL05&gtm=45je6cf0h2v9125536776za20gxf1&_p=1797426397519&gcd=13l3l3l2l3l1&npa=1&dma_cps=a&dma=1&gd -> robots ALLOWED
+    call POST 200 application/json https://accounts.livechatinc.com/v2/customer/token -> robots ALLOWED
+      post: {"response_type":"token","grant_type":"cookie","client_id":"c5e4f61e1a6c3b1521b541bc5c5a2ac5","organization_id":"6a1a1e18-13b2-4763-aefa-e5f0f7142014","redirect_uri":"https://secure.livechatinc.com/cu
+      json (no member records found): {"access_token":"<redacted>","entity_id":"2191cf6f-f056-4549-99a1-02bec3147b6e","expires_in":14400,"organization_id":"6a1a1e18-13b2-4763-aefa-e5f0f7142014","token_type":"Bearer"}
+
+    page after the search (https://www.clientmoneyprotect.co.uk/agent-search/): member cards in the page
+      members: 0; in London + ~1 h 0; with a website 0; in area and new to us 0
+Verdict: robots lines + terms passages above are for a person to read; terms pages read 1, passages that look like a ban 0. Switch on only after that (tunables finder.member_search.cmp: enabled true + the search template).
+
+$ leadbot finder.member_search --probe --register moneyshield
+Money Shield (moneyshield): read-only probe, nothing stored
+robots.txt https://www.moneyshield.co.uk/robots.txt -> HTTP 200 text/html final=https://yolk.co.uk/moneyshield-co-uk/
+    (not a robots file: an HTML page or no User-agent line -> no rules -> everything allowed)
+home https://www.moneyshield.co.uk/ -> status 200 blocked=False error=None final=https://yolk.co.uk/moneyshield-co-uk/
+robots.txt https://www.moneyshield.org.uk/robots.txt -> not readable (ConnectError); this host may not exist
+search links on the home page (https://yolk.co.uk): none
+legal / policy links (a person reads these before switching on): none
+  page https://yolk.co.uk/check-a-member: 0 form(s), 0 member cards as served, iframes -, other script hosts -
+  page https://yolk.co.uk/find-a-member: 0 form(s), 0 member cards as served, iframes -, other script hosts -
+  page https://yolk.co.uk/member-search: 0 form(s), 0 member cards as served, iframes -, other script hosts -
+  page https://yolk.co.uk/find-an-agent: 0 form(s), 0 member cards as served, iframes -, other script hosts -
+test search 'Croydon':
+    browser: status 200 blocked=False error=None final=https://yolk.co.uk/check-a-member
+    browser: no public search box found (only boxes inside contact forms, or none)
+    no XHR / fetch calls seen
+test search 'SE1':
+    browser: status 200 blocked=False error=None final=https://yolk.co.uk/check-a-member
+    browser: no public search box found (only boxes inside contact forms, or none)
+    no XHR / fetch calls seen
+Verdict: robots lines + terms passages above are for a person to read; terms pages read 0, passages that look like a ban 0. Switch on only after that (tunables finder.member_search.moneyshield: enabled true + the search template).
+
+$ leadbot finder.licensing --probe --files 8 --councils
+Council property-licence registers: read-only probe, nothing stored (company names only are shown)
+data.gov.uk 'HMO licence register': 40 datasets
+data.gov.uk 'HMO register': 8 datasets
+data.gov.uk 'selective licensing register': 40 datasets
+data.gov.uk 'additional licensing register': 40 datasets
+data.gov.uk 'property licensing register': 40 datasets
+London Datastore 'HMO licence register': not a catalogue answer ('{"success":true,"result":{"count":1315,"sort":"score desc, metadata_modified desc","result":[{"owner_org":"Office for Na')
+OUR AREA  | HMO Register | London Borough of Barnet | licence UK Open Government Licence (OGL) | modified 2026-07-08 | data.gov.uk
+    note: List of properties licensed under the Council’s HMO Licensing Scheme as at the beginning of February 2017.
+    file HTML     http://open.barnet.gov.uk/dataset/hmo-register
+OUR AREA  | HMO Register | London Borough of Barnet | licence ? | modified 2026-09-25 | data.gov.uk
+    note: <dp-prose> <p>List of properties licensed under the Council’s HMO Licensing Scheme.
+    note: </p> <p>The dataset is not intended for marketing purposes and none of the individuals or organisations mentioned within this register have given their consent for such use.
+    note: </p> <p>Companies wishing to use this data for commercial purposes, and marketing in particular, are advised to consider whether their use of this data complies with the UK General Data Protection Regulations (GDPR), Data Protection Act 201
+    file CSV      https://open.barnet.gov.uk/download/29r12/1sb/HMO%20Register%20-%207%20September%202026.csv
+elsewhere | Public Register of Licenced HMOs | Leicester City Council | licence ? | modified 2026-06-17 | data.gov.uk
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/public-register-of-licenced-hmos/exports/csv?use_labels=true
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/public-register-of-licenced-hmos/exports/json
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/public-register-of-licenced-hmos/exports/jsonl
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/public-register-of-licenced-hmos/exports/parquet
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/public-register-of-licenced-hmos/exports/rdfxml
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/public-register-of-licenced-hmos/exports/jsonld
+OUR AREA  | Licensed HMO Register | Epsom and Ewell Borough Council | licence UK Open Government Licence (OGL) | modified 2026-09-08 | data.gov.uk
+    file CSV      https://maps.epsom-ewell.gov.uk/GetData.aspx?type=data&ds=licensed_hmo_register&requesttype=xsl&xsl=atcsv.xsl
+    file ?        https://www.epsom-ewell.gov.uk/housing/private-rented-housing/houses-multiple-occupation
+OUR AREA  | HMO Licensing Register | London Borough of Camden | licence ? | modified 2026-12-14 | data.gov.uk
+    note: It is not intended for marketing purposes and none of the individuals or organisations mentioned within this register have given their consent for such use.
+    note: If you receive unsolicited direct marketing from agencies, please contact them directly and ask them to stop.
+    file ?        https://opendata.camden.gov.uk/api/v3/views/x43g-c2rf/export.csv?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/x43g-c2rf/query.json?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/x43g-c2rf/query.xml?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/x43g-c2rf/query.geojson?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/x43g-c2rf/export.kml?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/x43g-c2rf/export.kmz?accessType=DOWNLOAD
+OUR AREA  | HMO Public Register | Guildford Borough Council | licence UK Open Government Licence (OGL) | modified 2022-03-01 | data.gov.uk
+    file ?        https://mylicencegbc.guildford.gov.uk/registers/index.html?fa=licence_register
+elsewhere | Operator licence register | Gambling Commission | licence UK Open Government Licence (OGL) | modified 2022-01-13 | data.gov.uk
+    file weblink  https://www.gamblingcommission.gov.uk/public-register/businesses
+elsewhere | Personal licence register | Gambling Commission | licence UK Open Government Licence (OGL) | modified 2022-01-13 | data.gov.uk
+    file weblink  https://www.gamblingcommission.gov.uk/public-register/personal
+elsewhere | Environment Agency Register Licence Abstracts | Environment Agency | licence ? | modified 2026-09-18 | data.gov.uk
+    note: It is for use with the relevant licence which will be either the Environment Agency Conditional Licence or the Open Government Licence.
+    file XLSX     https://environment.data.gov.uk/api/file/download?fileDataSetId=1fc0542d-3a16-42e5-a5e3-c9d6b6a6510e&fileName=Environment_Agency_Register_of_Licence_Abstracts_v
+elsewhere | Register of Licence Holders issued by the SIA | Security Industry Authority | licence ? | modified 2016-02-11 | data.gov.uk
+elsewhere | Adventure Activities Licensing Authority (AALA) register of licence holders. | Health and Safety Executive | licence ? | modified 2013-12-19 | data.gov.uk
+    note: The entries on the register include: activity provider details (this can be personal data where the licensee is a sole trader), details of the operating base or centre (this can be personal data where the licensee is a sole trader), contact
+OUR AREA  | Fireworks Licences | London Borough of Barnet | licence ? | modified 2026-09-25 | data.gov.uk
+    file CSV      https://open.barnet.gov.uk/download/2g6we/qh4/2018-01-25%20Fireworks%20licenses%202016-17.csv
+elsewhere | Export Licence Files | Rural Payments Agency | licence ? | modified 2013-12-12 | data.gov.uk
+elsewhere | Licenced Premises Northumberland | Northumberland County Council | licence UK Open Government Licence (OGL) | modified 2015-03-23 | data.gov.uk
+    file CSV      http://opendata.northumberland.gov.uk/static/datasets/licenced-premises/licenced-premises.csv
+    file JSON     http://opendata.northumberland.gov.uk/static/datasets/licenced-premises/licenced-premises.json
+    file XML      http://opendata.northumberland.gov.uk/static/datasets/licenced-premises/licenced-premises.xml
+elsewhere | Vehicle licence data | Department for Transport | licence UK Open Government Licence (OGL) | modified 2016-01-26 | data.gov.uk
+    note: Information can only be reproduced if the source is fully acknowledged.
+    file HTML     https://www.gov.uk/government/collections/vehicles-statistics
+OUR AREA  | Latest Register of licensed HMOs | London Borough of Hounslow | licence UK Open Government Licence (OGL) | modified 2026-06-29 | data.gov.uk
+    file CSV      https://data.hounslow.gov.uk/@london-borough-of-hounslow/register-of-licensed-hmos/r/3253329e-82f7-44af-89fe-e02b0a3c5941
+elsewhere | Premises Licences Milton Keynes | Milton Keynes Council | licence UK Open Government Licence (OGL) | modified 2026-07-08 | data.gov.uk
+    file HTML     http://incentive.opendata.esd.org.uk/
+    file ASPX     http://elicensing.milton-keynes.gov.uk/elr/start.aspx
+elsewhere | Peterborough City Council - Pet Shop Licences | Cambridgeshire Insight | licence UK Open Government Licence (OGL) | modified 2018-08-23 | data.gov.uk
+    file ?        http://opendata.cambridgeshireinsight.org.uk/files/ci_opendata/Copy%20of%20Pet%20shop%20licences%20up%20to%20Dec%202018.xlsx
+elsewhere | Northern Ireland Goods Vehicle Operator's Licence Records | OpenDataNI | licence UK Open Government Licence (OGL) | modified 2023-04-06 | data.gov.uk
+    file CSV      https://admin.opendatani.gov.uk/dataset/1699fb94-7c4b-4cd9-8c1f-c11b0fa72526/resource/59853277-ec60-46ce-8762-88f8264397c7/download/nigvlicences-20230108233010.
+elsewhere | Felling Permissions and Licences (2012 onwards) | Scottish Government SpatialData.gov.scot | licence ? | modified 2024-11-19 | data.gov.uk
+    file ?        https://open-data-scottishforestry.hub.arcgis.com/
+    file ?        https://ogc.nature.scot/geoserver/scottishforestry/ows?service=WMS&request=GetCapabilities
+elsewhere | Contracts Register | Mole Valley District Council | licence UK Open Government Licence (OGL) | modified 2026-04-30 | data.gov.uk
+    note: Published under Transparency Code 2015 and Open Government Licence (OGL).
+    file HTML     https://www.molevalley.gov.uk/my-council/transparency-information/
+    file XLS      https://molevalleydc.sharepoint.com/:x:/s/MVDCDocumentLibrary/EX545ytyD5xEtMCgQEBiC30BHGIDrEpBsKPZAvWAvoCTMg?e=Khh6qi
+    file sharepoi https://molevalleydc.sharepoint.com/:f:/s/MVDCDocumentLibrary/IgBmQ94qw8UoQ7C7kjFLSDlfATthfgaarKYVhlCuKu8ZJmg?e=6YKsbs
+elsewhere | Traffic Commissioners: goods and public service vehicle operator licence records | Driver and Vehicle Standards Agency | licence UK Open Government Licence (OGL) | modified 2026-11-23 | data.gov.uk
+    file CSV      https://content.mgmt.dvsacloud.uk/olcs.app.prod.dvsa.aws/data-gov-uk-export/OLBSLicenceReport_East of England.csv
+    file CSV      https://content.mgmt.dvsacloud.uk/olcs.app.prod.dvsa.aws/data-gov-uk-export/OLBSLicenceReport_North East of England.csv
+    file CSV      https://content.mgmt.dvsacloud.uk/olcs.app.prod.dvsa.aws/data-gov-uk-export/OLBSLicenceReport_North West of England.csv
+    file CSV      https://content.mgmt.dvsacloud.uk/olcs.app.prod.dvsa.aws/data-gov-uk-export/OLBSLicenceReport_Scotland.csv
+    file CSV      https://content.mgmt.dvsacloud.uk/olcs.app.prod.dvsa.aws/data-gov-uk-export/OLBSLicenceReport_London and the South East of England.csv
+    file CSV      https://content.mgmt.dvsacloud.uk/olcs.app.prod.dvsa.aws/data-gov-uk-export/OLBSLicenceReport_Wales.csv
+elsewhere | UKCS carbon storage licences - current (ED50) | North Sea Transition Authority | licence ? | modified 2026-12-06 | data.gov.uk
+    file HTML     https://open-data-ukcs-transition.hub.arcgis.com/datasets/a2a2eace9a98455585a0b1b620539a2a_0
+    file ArcGIS G https://services-eu1.arcgis.com/OZMfUznmLTnWccBc/arcgis/rest/services/UKCS_current_carbon_storage_licences_(ED50)/FeatureServer
+    file CSV      https://open-data-ukcs-transition.hub.arcgis.com/api/download/v1/items/a2a2eace9a98455585a0b1b620539a2a/csv?layers=0
+    file ZIP      https://open-data-ukcs-transition.hub.arcgis.com/api/download/v1/items/a2a2eace9a98455585a0b1b620539a2a/shapefile?layers=0
+    file GeoJSON  https://open-data-ukcs-transition.hub.arcgis.com/api/download/v1/items/a2a2eace9a98455585a0b1b620539a2a/geojson?layers=0
+    file KML      https://open-data-ukcs-transition.hub.arcgis.com/api/download/v1/items/a2a2eace9a98455585a0b1b620539a2a/kml?layers=0
+elsewhere | UKCS carbon storage licences - current (WGS84) | North Sea Transition Authority | licence ? | modified 2026-12-06 | data.gov.uk
+    file HTML     https://open-data-ukcs-transition.hub.arcgis.com/datasets/ae0b0c44c6214112a0612ee66cf493dc_0
+    file ArcGIS G https://services-eu1.arcgis.com/OZMfUznmLTnWccBc/arcgis/rest/services/UKCS_current_carbon_storage_licences_(WGS84)/FeatureServer
+    file CSV      https://open-data-ukcs-transition.hub.arcgis.com/api/download/v1/items/ae0b0c44c6214112a0612ee66cf493dc/csv?layers=0
+    file ZIP      https://open-data-ukcs-transition.hub.arcgis.com/api/download/v1/items/ae0b0c44c6214112a0612ee66cf493dc/shapefile?layers=0
+    file GeoJSON  https://open-data-ukcs-transition.hub.arcgis.com/api/download/v1/items/ae0b0c44c6214112a0612ee66cf493dc/geojson?layers=0
+    file KML      https://open-data-ukcs-transition.hub.arcgis.com/api/download/v1/items/ae0b0c44c6214112a0612ee66cf493dc/kml?layers=0
+elsewhere | Register of quota holdings Fixed Quota Allocation (FQA register) | Department for Environment, Food and Rural Affairs | licence UK Open Government Licence (OGL) | modified 2015-04-29 | data.gov.uk
+    file XLS      http://data.defra.gov.uk/FQA+REgister/FQA_registry_snapshot_20131218.xls
+    file CSV      http://data.defra.gov.uk/FQA+REgister/FQA_registry_snapshot_20131218.csv
+elsewhere | Licensed Premises Register | Leicester City Council | licence ? | modified 2026-06-17 | data.gov.uk
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/licensed-premises-register/exports/csv?use_labels=true
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/licensed-premises-register/exports/json
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/licensed-premises-register/exports/jsonl
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/licensed-premises-register/exports/parquet
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/licensed-premises-register/exports/rdfxml
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/licensed-premises-register/exports/jsonld
+elsewhere | Housing of Multiple Occupation | City of Bradford Metropolitan District Council | licence UK Open Government Licence (OGL) | modified 2026-07-08 | data.gov.uk
+    file HTML     https://www.bradford.gov.uk/housing/houses-in-multiple-occupation/register-of-hmo-licences/
+OUR AREA  | Camden Licensing Register | London Borough of Camden | licence ? | modified 2026-12-15 | data.gov.uk
+    file ?        https://opendata.camden.gov.uk/api/v3/views/rv9z-rsui/export.csv?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/rv9z-rsui/query.json?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/rv9z-rsui/query.xml?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/rv9z-rsui/query.geojson?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/rv9z-rsui/export.kml?accessType=DOWNLOAD
+    file ?        https://opendata.camden.gov.uk/api/v3/views/rv9z-rsui/export.kmz?accessType=DOWNLOAD
+elsewhere | Animal Licensing Register July 25 | Leicester City Council | licence ? | modified 2026-06-17 | data.gov.uk
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/animal-licensing-register-july-25/exports/csv?use_labels=true
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/animal-licensing-register-july-25/exports/json
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/animal-licensing-register-july-25/exports/jsonl
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/animal-licensing-register-july-25/exports/parquet
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/animal-licensing-register-july-25/exports/rdfxml
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/animal-licensing-register-july-25/exports/jsonld
+elsewhere | Boat registration - Boats registered by year | Environment Agency | licence ? | modified 2026-09-18 | data.gov.uk
+    file XLSX     https://environment.data.gov.uk/api/file/download?fileDataSetId=8506ae2f-575e-4c69-a56e-d30a283fc67c&fileName=Boat registration - Boats registered by year.xlsx
+elsewhere | Licensed premises | Data Mill North | licence ? | modified 2026-09-25 | data.gov.uk
+    file CSV      https://datamillnorth.org/download/em73g/e6e5f3de-0915-4750-ae2d-2a2866fcba99/premises-licences.csv
+elsewhere | Private hire drivers and vehicles registered to each licensed operator | Data Mill North | licence ? | modified 2026-09-25 | data.gov.uk
+    file CSV      https://datamillnorth.org/download/vdm1l/be6ae9ba-7d30-46fa-9c9e-98a404cf21c1/28-06-2016.csv
+    file CSV      https://datamillnorth.org/download/vdm1l/c4e9d5e5-69be-4323-91b4-ea2fb29aebb7/19-01-2016.csv
+    file CSV      https://datamillnorth.org/download/vdm1l/a722eb6d-8724-424c-90bc-85134a19b5e2/04-11-2015.csv
+OUR AREA  | Licensed Practitioner List | Guildford Borough Council | licence UK Open Government Licence (OGL) | modified 2022-03-01 | data.gov.uk
+    file ?        https://mylicencegbc.guildford.gov.uk/registers/index.html?fa=licence_register
+elsewhere | Licensed gambling premises | Gambling Commission | licence UK Open Government Licence (OGL) | modified 2022-01-13 | data.gov.uk
+    file weblink  https://www.gamblingcommission.gov.uk/public-register/premises
+elsewhere | Discretionary licensing | Bristol City Council | licence ? | modified 2026-07-08 | data.gov.uk
+elsewhere | Licensed Premises in Manchester | Manchester City Council | licence UK Open Government Licence (OGL) | modified 2019-11-29 | data.gov.uk
+OUR AREA  | Licensed Vehicles - Type, Borough | Greater London Authority | licence ? | modified 2026-09-25 | data.gov.uk
+    file XLS      https://data.london.gov.uk/download/2l873/0b604f40-d5c2-4898-adc7-014b46007b9e/vehicles-licensed-type-borough.xls
+OUR AREA  | Camden Licensing Conditions Beta | London Borough of Camden | licence UK Open Government Licence (OGL) | modified 2026-07-08 | data.gov.uk
+elsewhere | Ikon Reports for NSTA-selected wells | North Sea Transition Authority | licence ? | modified 2026-11-25 | data.gov.uk
+    file HTML     https://open-data-ukcs-transition.hub.arcgis.com/documents/61e4de950dae410f8f15925a32d322fe
+    file ArcGIS G https://datanstauthority.blob.core.windows.net/external/DataReleases/Ikon/IkonReports.zip
+elsewhere | UK licensed fishing vessels monthly lists derived from UK Ship Register (held by | Marine Management Organisation | licence ? | modified 2013-12-19 | data.gov.uk
+elsewhere | Select benthic invertebrate and sediment data collected between 1969 and 2023 fo | Marine Environmental Data & Information Network | licence ? | modified 2026-07-23 | data.gov.uk
+    note: Users should note that the dataset represents sedimentary habitats sampled by grabs and cores; results may not accurately describe rocky or hard-substrate environments and are not intended for navigational use.
+    file ?        https://data.cefas.co.uk/view/22304
+elsewhere | DVLA Registered vehicles | Leicester City Council | licence ? | modified 2026-06-17 | data.gov.uk
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/dvla-registered-vehicles/exports/csv?use_labels=true
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/dvla-registered-vehicles/exports/json
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/dvla-registered-vehicles/exports/jsonl
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/dvla-registered-vehicles/exports/parquet
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/dvla-registered-vehicles/exports/rdfxml
+    file https:// https://data.leicester.gov.uk/api/explore/v2.1/catalog/datasets/dvla-registered-vehicles/exports/jsonld
+elsewhere | Wireless Telegraphy Register | Ofcom | licence UK Open Government Licence (OGL) | modified 2026-07-08 | data.gov.uk
+    file CSV      http://www.ofcom.org.uk/static/spectrum/wireless-telegraphy-register/WTR%20Extract%20403010.CSV
+    file CSV      http://www.ofcom.org.uk/static/spectrum/wireless-telegraphy-register/WTR%20Extract%20403020%20AtoH.CSV
+    file CSV      http://www.ofcom.org.uk/static/spectrum/wireless-telegraphy-register/WTR%20Extract%20403020%20ItoR.CSV
+    file CSV      http://www.ofcom.org.uk/static/spectrum/wireless-telegraphy-register/WTR%20Extract%20403020%20StoZ.CSV
+    file CSV      http://www.ofcom.org.uk/static/spectrum/wireless-telegraphy-register/WTR%20Extract%20All%20Others.CSV
+    file CSV      http://static.ofcom.org.uk/static/spectrum/wireless-telegraphy-register/WTR%20Register%20Report%2005062017.csv
+elsewhere | Open Datasets register | Lincolnshire County Council | licence UK Open Government Licence (OGL) | modified 2026-07-08 | data.gov.uk
+elsewhere | Area Management - Seal Licensing - Seal Conservation Areas | Scottish Government SpatialData.gov.scot | licence ? | modified 2024-06-19 | data.gov.uk
+    file ?        https://msmap1.atkinsgeospatial.com/geoserver/nmpwfs/ows?token=<redacted>
+    file ?        https://msmap1.atkinsgeospatial.com/geoserver/nmpwfs/ows?token=<redacted>
+    file ?        https://msmap1.atkinsgeospatial.com/geoserver/nmpwfs/ows?token=<redacted>
+OUR AREA  | Business Rates Register & Empty Commercial Properties | London Borough of Barnet | licence ? | modified 2026-09-25 | data.gov.uk
+    file CSV      https://open.barnet.gov.uk/download/2rp1v/edy/2026-08-06%20Business%20Rates%20Register.csv
+    file CSV      https://open.barnet.gov.uk/download/2rp1v/8tv/2026-08-06%20Empty%20Properties.csv
+elsewhere | property_ownership | Tendring District Council | licence ? | modified 2016-02-10 | data.gov.uk
+    file XML      http://essex.astuntechnology.com/getows.ashx?mapsource=Essex/Inspire_Tendring&version=1.1.1&request=GetCapabilities&service=WMS
+elsewhere | Land and Property Assets | Lewes District Council | licence ? | modified 2026-07-08 | data.gov.uk
+Files from councils in our area to look inside: 8 (reading at most 8)
+  London Borough of Barnet | HMO Register | open.barnet.gov.uk: 1737 rows, columns {'holder_address': 'LICENCE HOLDER ADDRESS', 'manager_address': 'MANAGERS ADDRESS', 'holder': 'LICENCE HOLDER', 'manager': 'MANAGERS NAME', 'postcode': 'HMO POSTCODE'}; holder named 1728 (companies 460), manager named 1718 (companies 326); property in our area 1736; distinct company holders / managers 490
+      holder  Blair Estates Ltd                                            NW2 6EW
+      manager Blair Estates Ltd                                            NW2 6EW
+      holder  Barrowstone Ltd                                              N12 8NU
+      manager Bercleys Properties Ltd.                                     N12 8NU
+      holder  Bercleys Properties Ltd                                      N16 5SR
+      manager Bercleys Properties Ltd                                      N16 5SR
+  Epsom and Ewell Borough Council | Licensed HMO Register | maps.epsom-ewell.gov.uk: 0 rows, columns NO holder / manager column; holder named 0 (companies 0), manager named 0 (companies 0); property in our area 0; distinct company holders / managers 0
+  London Borough of Camden | HMO Licensing Register | opendata.camden.gov.uk: 3351 rows, columns {'holder_address': 'Address Of Licence Holder', 'manager_address': 'Address Of Manager', 'holder': 'Name Of Licence Holder', 'manager': 'Name Of Person Managing', 'address': 'Property Address'}; holder named 3337 (companies 1096), manager named 2398 (companies 108); property in our area 3351; distinct company holders / managers 775
+      holder  Beneva Properties Limited                                    HA8 7SA
+      manager FirstPort Group Limited                                      LU2 9EX
+      holder  18 Hilltop Road Management Limited                           NW6 2PY
+      holder  Gateway 11 Limited                                           NW6 1QT
+      holder  Parsifal Holdings Limited                                    NW2 7HD
+      holder  Kennington Management Limited                                SW16 4AH
+  London Borough of Barnet | Fireworks Licences | open.barnet.gov.uk: 44 rows, columns {'holder_address': 'LicenseHolderAddress', 'holder': 'LicenseEndDate'}; holder named 23 (companies 0), manager named 0 (companies 0); property in our area 0; distinct company holders / managers 0
+  London Borough of Hounslow https://data.hounslow.gov.uk/@london-borough-of-hounslow/register-of-licensed-hmos/r/3253329e-82f7-44af-89fe-e02b0a3c594: HTTP 404
+  London Borough of Camden | Camden Licensing Register | opendata.camden.gov.uk: 2509 rows, columns {'holder': 'Licensee', 'manager': 'Managing Agent', 'address': 'Premises Address'}; holder named 2129 (companies 1179), manager named 282 (companies 2); property in our area 2379; distinct company holders / managers 885
+      holder  Merkur Slots UK Ltd                                          NW1 7LS
+      holder  Ibetx Limited                                                WC1V 7NE
+      holder  Whitbread Group PLC                                          NW1 2BB
+      holder  J D Wetherspoon, JD Wetherspoon plc                          NW1 2QP
+      holder  Sainsbury's Supermarkets Ltd                                 -
+      holder  J.D. Wetherspoons Ltd                                        NW1 2QP
+  London Borough of Barnet | Business Rates Register & Empty Commercial Propert | open.barnet.gov.uk: 0 rows, columns NO holder / manager column; holder named 0 (companies 0), manager named 0 (companies 0); property in our area 0; distinct company holders / managers 0
+  London Borough of Barnet | Business Rates Register & Empty Commercial Propert | open.barnet.gov.uk: 606 rows, columns {'manager': 'All4agents Ltd'}; holder named 0 (companies 0), manager named 606 (companies 392); property in our area 0; distinct company holders / managers 262
+      manager Alliance Property Holdings Ltd (incorporated in British Virg -
+      manager Alni Limited                                                 -
+      manager Alosim Investments Ltd                                       -
+      manager Ameli - Biogroup Limited                                     -
+      manager Anchor Meadow Limited                                        -
+      manager AP Home Property Ltd                                         -
+London boroughs' own sites (sitemaps -> licence-register pages -> files linked):
+Barking and Dagenham (www.lbbd.gov.uk): sitemaps read 1; licence-register pages 0
+Barnet (www.barnet.gov.uk): sitemaps read 1; licence-register pages 0
+Bexley (www.bexley.gov.uk): sitemaps read 1; licence-register pages 0
+Brent (www.brent.gov.uk): sitemaps read 1; licence-register pages 7
+    https://www.brent.gov.uk/business/licences-and-permits/search-registers-and-comment
+    https://www.brent.gov.uk/business/licences-and-permits/other-licences/auction-premises-registration-and-notification
+    https://www.brent.gov.uk/business/licences-and-permits/gambling-gaming-and-lottery-licences/registration-of-non-commercial-society-application
+    https://www.brent.gov.uk/housing/landlords/property-licensing/notice-of-designation-of-an-area-for-selective-licensing
+    https://www.brent.gov.uk/housing/landlords/property-licensing/notice-of-designation-of-an-area-for-selective-licensing-2-2023
+    files linked on https://www.brent.gov.uk/business/licences-and-permits/search-registers-and-comment: 0
+Bromley (www.bromley.gov.uk): sitemaps read 2; licence-register pages 0
+Camden (www.camden.gov.uk): sitemaps read 1; licence-register pages 0
+City of London (www.cityoflondon.gov.uk): sitemaps read 1; licence-register pages 0
+Croydon (www.croydon.gov.uk): sitemaps read 1; licence-register pages 150
+    https://www.croydon.gov.uk/business-licences-and-tenders/licences-permits-and-registrations
+    https://www.croydon.gov.uk/business-licences-and-tenders/register-croydons-business-newsletter
+    https://www.croydon.gov.uk/business-licences-and-tenders/licences-permits-and-registrations/apply
+    https://www.croydon.gov.uk/business-licences-and-tenders/licences-permits-and-registrations/apply/gambling
+    https://www.croydon.gov.uk/directories/search-and-apply-licence-permit-or-registration/food-business-approval
+    files linked on https://www.croydon.gov.uk/business-licences-and-tenders/licences-permits-and-registrations: 0
+Ealing (www.ealing.gov.uk): sitemaps read 1; licence-register pages 0
+Enfield (www.enfield.gov.uk): sitemaps read 1; licence-register pages 0
+Greenwich (www.royalgreenwich.gov.uk): sitemaps read 1; licence-register pages 0
+Hackney (www.hackney.gov.uk): sitemaps read 1; licence-register pages 2
+    https://hackney.gov.uk/business-and-licensing/food-safety/register-food-business
+    https://hackney.gov.uk/business-and-licensing/licensing/mst-practitioner-registration
+    files linked on https://www.hackney.gov.uk/business-and-licensing/food-safety/register-food-business: 0
+Hammersmith and Fulham (www.lbhf.gov.uk): sitemaps read 1; licence-register pages 0
+Haringey (www.haringey.gov.uk): sitemaps read 1; licence-register pages 0
+Harrow (www.harrow.gov.uk): sitemaps read 1; licence-register pages 16
+    https://www.harrow.gov.uk/licensingregister
+    https://www.harrow.gov.uk/licences/licensing-public-register
+    https://www.harrow.gov.uk/renewselectivelicensing
+    https://www.harrow.gov.uk/mha/login/selectivelicence
+    https://www.harrow.gov.uk/licences/selective-licensing
+    files linked on https://www.harrow.gov.uk/licensingregister: 0
+Havering (www.havering.gov.uk): sitemaps read 1; licence-register pages 13
+    https://www.havering.gov.uk/downloads/file/1788/register-of-caravan-site-licences
+    https://www.havering.gov.uk/downloads/download/619/register-of-caravan-site-licences-in-havering
+    https://www.havering.gov.uk/business-havering/civil-marriage-civil-partnership-premises-registration-licence
+    https://www.havering.gov.uk/downloads/file/1679/property-licensing-public-notice
+    https://www.havering.gov.uk/downloads/file/7262/landlord-licensing-scheme-2-selective-designation
+    files linked on https://www.havering.gov.uk/downloads/file/1788/register-of-caravan-site-licences: 0
+Hillingdon (www.hillingdon.gov.uk): sitemaps read 1; licence-register pages 3
+    https://www.hillingdon.gov.uk/hmo-licence
+    https://www.hillingdon.gov.uk/additional-hmo-licence
+    https://www.hillingdon.gov.uk/article/2295/Renew-your-HMO-licence
+    files linked on https://pre.hillingdon.gov.uk/xfp/form/362: 0
+Hounslow (www.hounslow.gov.uk): sitemaps read 1; licence-register pages 1
+    https://www.hounslow.gov.uk/hmo-licensing
+    files linked on https://www.hounslow.gov.uk/hmo-licensing: 0
+Islington (www.islington.gov.uk): sitemaps read 1; licence-register pages 695
+    https://www.islington.gov.uk/business/licences-permits-registration
+    https://www.islington.gov.uk/business/licences-permits-registration/animals
+    https://www.islington.gov.uk/business/licences-permits-registration/firework-licence
+    https://www.islington.gov.uk/business/licences-permits-registration/animals/pet-shops
+    https://www.islington.gov.uk/business/licences-permits-registration/gambling-licences
+    files linked on https://www.islington.gov.uk/business/licences-permits-registration: 0
+    note: We will handle your personal information in line with the Data Protection Act 1998 and in accordance with the council’s Fair Processing Notice.
+Kensington and Chelsea (www.rbkc.gov.uk): sitemaps read 1; licence-register pages 47
+    https://www.rbkc.gov.uk/licensing/other-licences-and-registration/gaming-permits
+    https://www.rbkc.gov.uk/licensing/other-licences-and-registration/animal-licensing
+    https://www.rbkc.gov.uk/licensing/other-licences-and-registration/about-zoo-licence
+    https://www.rbkc.gov.uk/licensing/licensing-fees-and-information/licensing-registers
+    https://www.rbkc.gov.uk/licensing/other-licences-and-registration/near-beer-licences
+    files linked on https://www.rbkc.gov.uk/licensing/other-licences-and-registration/gaming-permits: 2
+                                                         https://www.rbkc.gov.uk/sites/default/files/media/documents/Notification%20or%20Application%20for%20a%20permit_0.pdf
+                                                         https://www.rbkc.gov.uk/sites/default/files/media/documents/Club%20Gaming%20-%20Machine%20Permit%20Application.pdf
+    note: If your premises is licensed under the Licensing Act 2003 for the sale of alcohol on the premises (excluding premises where the sale of alcohol on the premises is to accompany food) then you may make available either one or two gaming machi
+Kingston upon Thames (www.kingston.gov.uk): sitemaps read 3; licence-register pages 4
+    https://www.kingston.gov.uk/housing/landlords-and-private-sector/houses-multiple-occupation-hmo/hmo-licensing-register
+    https://www.kingston.gov.uk/business-and-licensing/licensing/view-and-comment-on-current-applications/licensing-public-register
+    https://www.kingston.gov.uk/housing/landlords-and-private-sector/houses-multiple-occupation-hmo/apply-vary-or-renew-a-licence
+    https://www.kingston.gov.uk/housing/landlords-and-private-sector/houses-multiple-occupation-hmo/minimum-standards-non-licensable-hmos
+    files linked on https://www.kingston.gov.uk/housing/landlords-and-private-sector/houses-multiple-occupation-hmo/hmo-: 1
+      HMO licensing register                             https://www.kingston.gov.uk/sites/default/files/2026-10/Kingston%20Licenced%20HMO%20Register%20Website%2010%20October%202026.pdf
+Lambeth (www.lambeth.gov.uk): sitemaps read 4; licence-register pages 38
+    https://www.lambeth.gov.uk/housing/landlords-licensing/houses-multiple-occupation-hmos/hmo-register
+    https://www.lambeth.gov.uk/business-rates-services-licensing/starting-business-lambeth/register-pay-business-rates
+    https://www.lambeth.gov.uk/business-rates-services-and-licensing/food-health-and-safety/register-food-business/approval
+    https://www.lambeth.gov.uk/business-rates-services-and-licensing/selling-services-lambeth-council/register-sell-goods-and
+    https://www.lambeth.gov.uk/business-rates-services-and-licensing/food-health-and-safety/register-food-premises/food-related
+    files linked on https://www.lambeth.gov.uk/housing/landlords-licensing/houses-multiple-occupation-hmos/hmo-register: 0
+Lewisham (www.lewisham.gov.uk): sitemaps read 1; licence-register pages 11
+    https://lewisham.gov.uk/myservices/business/licences-and-street-trading/other-licences/cooling-tower-registration
+    https://lewisham.gov.uk/myservices/housing/private-tenants-and-landlords/landlords/hmo/register-of-licensed-houses-in-multiple-occupation--hmos
+    https://lewisham.gov.uk/myservices/housing/private-tenants-and-landlords/landlords/selective-licensing
+    https://lewisham.gov.uk/myservices/housing/private-tenants-and-landlords/landlords/hmo/apply-for-a-private-property-licence
+    https://lewisham.gov.uk/myservices/business/licences-and-street-trading/other-licences/houses-in-multiple-occupation-hmo-licences
+    files linked on https://lewisham.gov.uk/myservices/business/licences-and-street-trading/other-licences/cooling-tower: 2
+      Cooling tower notification form                    https://lewisham.gov.uk/-/media/services/business/licensing/cooling-tower-notification-form.pdf
+      Lewisham Council cooling tower register            https://lewisham.gov.uk/-/media/archive/files/imported/lewishamcouncilcoolingtowerregister-public.xls?sc_lang=en
+    note: From 1 January 2027, UK businesses must not sell tobacco to anyone born on or after 1 January 2009.
+Merton (www.merton.gov.uk): sitemaps read 1; licence-register pages 4
+    https://www.merton.gov.uk/business-and-consumers/licences/registers
+    https://www.merton.gov.uk/council-tax-benefits-and-housing/private-housing/licensing/mandatory-hmo
+    https://www.merton.gov.uk/council-tax-benefits-and-housing/private-housing/licensing/selective-licence
+    https://www.merton.gov.uk/council-tax-benefits-and-housing/private-housing/licensing/additional-hmo-licence
+    files linked on https://www.merton.gov.uk/business-and-consumers/licences/registers: 0
+Newham (www.newham.gov.uk): sitemaps read 1; licence-register pages 3
+    https://www.newham.gov.uk/licensingregister
+    https://www.newham.gov.uk/propertylicensingregister
+    https://www.newham.gov.uk/selectivelicensing
+    https://www.newham.gov.uk/licensingregister: not readable
+Redbridge (www.redbridge.gov.uk): sitemaps read 1; licence-register pages 13
+    https://www.redbridge.gov.uk/housing/landlords/property-licensing-register/
+    https://www.redbridge.gov.uk/business/licences-and-permits/tables-and-chairs-licence-register/
+    https://www.redbridge.gov.uk/business/licences-and-permits/animal-welfare-licensing/animal-licence-register/
+    https://www.redbridge.gov.uk/about-the-council/privacy-and-data/privacy-notices/licence-registration-and-permit-applications/
+    https://www.redbridge.gov.uk/business/licences-and-permits/alcohol-regulated-entertainment-and-late-night-refreshment/licensing-public-register/
+    files linked on https://www.redbridge.gov.uk/housing/landlords/property-licensing-register/: 0
+Richmond upon Thames (www.richmond.gov.uk): sitemaps read 1; licence-register pages 0
+Southwark (www.southwark.gov.uk): sitemaps read 4; licence-register pages 10
+    https://172.28.1.84/register-small-society-lottery/register-small-lottery-licence
+    https://www.southwark.gov.uk/business-and-licences/procurement/check-contracts-register
+    https://www.southwark.gov.uk/business-and-licences/business-health-and-safety/register-cooling-tower
+    https://www.southwark.gov.uk/business-and-licences/licences/animal-licences/register-animal-feed-business
+    https://www.southwark.gov.uk/business-and-licences/licences/business-licences/auction-registration-licence
+    https://172.28.1.84/register-small-society-lottery/register-small-lottery-licence: not readable
+Sutton (www.sutton.gov.uk): sitemaps read 3; licence-register pages 5
+    https://www.sutton.gov.uk/businesses-and-licensing/trading-standards-and-food-hygiene/food-hygiene-and-safety/register
+    https://www.sutton.gov.uk/businesses-and-licensing/business-rates/additional-foi-information-business-rates-nndr
+    https://www.sutton.gov.uk/housing/information-landlords/houses-multiple-occupation/apply-vary-or-renew-your-hmo-licence
+    https://www.sutton.gov.uk/businesses-and-licensing/business-rates/exemptions-and-reliefs-business-rates/covid-19-additional-relief-fund
+    https://www.sutton.gov.uk/businesses-and-licensing/business-rates/exemptions-and-reliefs-business-rates/other-exemptions-and-reliefs-business-rates/support-publ
+    files linked on https://www.sutton.gov.uk/businesses-and-licensing/trading-standards-and-food-hygiene/food-hygiene-a: 0
+    note: you must notify us of any changes to your business
+Tower Hamlets (www.towerhamlets.gov.uk): sitemaps read 1; licence-register pages 7
+    https://www.towerhamlets.gov.uk/lgnl/business/licences/scrap_metal_dealers_registrati.aspx
+    https://www.towerhamlets.gov.uk/lgnl/business/licences/public_footway_licence.aspx
+    https://www.towerhamlets.gov.uk/lgnl/housing/Private-tenants-landlords-and-homeowners/Property-licensing/Fire-safety-in-HMOs.aspx
+    https://www.towerhamlets.gov.uk/lgnl/housing/Private-tenants-landlords-and-homeowners/Property-licensing/Licences/Selective-licensing.aspx
+    https://www.towerhamlets.gov.uk/lgnl/housing/Private-tenants-landlords-and-homeowners/Property-licensing/Licences/Additional-licensing.aspx
+    files linked on https://www.towerhamlets.gov.uk/lgnl/business/licences/scrap_metal_dealers_registrati.aspx: 2
+      privacy notice                                     https://preview-lbtower.cloud.contensis.com/Documents/Consumer-affairs/Registration,-certification-and-licensing/Entertainment-and-drinks/PrivacyNotic
+      application form                                   https://www.towerhamlets.gov.uk/Documents/Consumer-affairs/Registration,-certification-and-licensing/Licence-premises/378-ScrapMetalActForm.pdf.pdf
+    note: Every scrap metal dealer will be required to have a licence and current motor salvage operators will now be licensed under this legislation.
+    note: You must notify the council of any changes of circumstances.
+Waltham Forest (www.walthamforest.gov.uk): sitemaps read 1; licence-register pages 8
+    https://www.walthamforest.gov.uk/businesses/licences-and-street-trading/other-licenses/register-cooling-tower
+    https://www.walthamforest.gov.uk/businesses/licences-and-street-trading/other-licenses/register-nursing-agency
+    https://www.walthamforest.gov.uk/housing/private-rented-property-licensing-prpl/property-licence-public-register
+    https://www.walthamforest.gov.uk/businesses/licences-and-street-trading/animal-welfare-licences/performing-animals-registration
+    https://www.walthamforest.gov.uk/council-and-elections/your-data-and-privacy/our-privacy-notices/hmo-and-selective-licensing-privacy-notice
+    files linked on https://www.walthamforest.gov.uk/businesses/licences-and-street-trading/other-licenses/register-cool: 1
+      Cooling Towers registration form (PDF)             https://static.walthamforest.gov.uk/sp/documents/registration-cooling-towers.pdf
+Wandsworth (www.wandsworth.gov.uk): sitemaps read 1; licence-register pages 0
+Westminster (www.westminster.gov.uk): sitemaps read 3; licence-register pages 25
+    https://www.westminster.gov.uk/licensing/other-licence-and-business-permit-types/non-medical-poisons-registration
+    https://www.westminster.gov.uk/housing/private-sector-housing/selective-property-licensing/public-licence-register
+    https://www.westminster.gov.uk/licensing/other-licence-and-business-permit-types/public-auction-premises-registration
+    https://www.westminster.gov.uk/markets-and-street-trading/existing-licence-holders/attendance-and-registering-assistants
+    https://www.westminster.gov.uk/other-licence-and-business-permit-types/how-apply-dangerous-wild-animals-licence/view-public-register
+    files linked on https://www.westminster.gov.uk/licensing/other-licence-and-business-permit-types/non-medical-poisons: 0
+Verdict: a council's file goes on only after a person has read its licence / terms (a page or note saying 'not intended for marketing' = never).
