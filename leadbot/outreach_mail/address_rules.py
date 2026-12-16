@@ -43,6 +43,18 @@ GLUED = re.compile(r"^(?:\+?44|0)?\d{3,}[a-z]")
 WRONG_DOOR = re.compile(r"^(?:investors?|investor[._-]?relations|ir|press|media|pr|features|editor(?:ial)?|newsdesk|"
                         r"news|security|infosec|it|ithelp|helpdesk|webmaster|dubai|abudhabi|spain|marbella|india|"
                         r"mumbai|usa|newyork|hongkong|singapore|lagos|nigeria|ghana|imfo|inof|ifno)$")
+# Ray 16 Dec 14:40 Tbilisi ('resume tomorrow, stricter' after the 4/55 bounce stop): a free personal mailbox is an
+# individual subscriber (PECR), never a firm's; and a branch / department mailbox with no person's name is the usual
+# dead door (stroudgreen@hobarts, belsizepark@stones both bounced) - held while the firm publishes a main address.
+FREE_MAIL = frozenset({"gmail.com", "googlemail.com", "hotmail.com", "hotmail.co.uk", "outlook.com", "outlook.co.uk",
+                       "live.com", "live.co.uk", "msn.com", "yahoo.com", "yahoo.co.uk", "ymail.com", "icloud.com",
+                       "me.com", "mac.com", "aol.com", "aol.co.uk", "btinternet.com", "btopenworld.com", "sky.com",
+                       "virginmedia.com", "ntlworld.com", "blueyonder.co.uk", "talktalk.net", "tiscali.co.uk",
+                       "protonmail.com", "proton.me", "gmx.com", "gmx.co.uk", "mail.com", "zoho.com", "yandex.com"})
+ROLE = re.compile(r"^(?:info|information|enquiries|enquiry|enq|inquiries|hello|hi|contact|contactus|office|mail|"
+                  r"admin|lettings?|sales|management|manager|property|properties|propertymanagement|pm|block|"
+                  r"blockmanagement|estates?|team|reception|general|maintenance|repairs|operations|ops|services|"
+                  r"customerservices?|support|bookings?|accounts)$")
 TWO_LEVEL = ("co.uk", "org.uk", "ac.uk", "gov.uk", "ltd.uk", "plc.uk", "net.uk", "me.uk", "com.au", "co.nz")
 NO_RETRY_KIND = "email_domain"
 
@@ -52,7 +64,8 @@ def cfg(ctx) -> dict:
         c = ctx.limits.get("email", "address_rules", default=None)
     except Exception:                                            # noqa: BLE001
         c = None
-    return c if isinstance(c, dict) else {"enabled": True}
+    from collections.abc import Mapping                          # Limits hands out read-only mappingproxy views:
+    return dict(c) if isinstance(c, Mapping) else {"enabled": True}   # isinstance(c, dict) was always False -> defaults
 
 
 def enabled(ctx) -> bool:
@@ -190,6 +203,8 @@ def static_hold(ctx, c, firm=None, now: datetime | None = None, no_retry: set[st
         return "malformed mail domain"
     if WRONG_DOOR.match(local):
         return "not a mailbox for a property enquiry (investors / press / IT security / an office abroad / typo)"
+    if dom in FREE_MAIL:
+        return "a free personal mailbox (gmail / hotmail ...): an individual, not the firm (PECR)"
     if _get(c, "verify_status") != "good":                       # a paid checker's 'good' still counts
         if not _get(c, "published_on_own_site", 0):           # a list / import counts once the crawl finds it there
             return "not published on the firm's own website (a list or an import)"
@@ -203,12 +218,45 @@ def static_hold(ctx, c, firm=None, now: datetime | None = None, no_retry: set[st
     if fdom and dom != fdom and not dom.endswith("." + fdom) and twin_key(dom) != twin_key(fdom) \
             and not same_name(_get(f, "name", "") if f is not None else "", dom, _get(c, "source_url", "")):
         return f"address at another domain than the firm's ({dom}, firm {fdom}: site moved / redirects)"
+    if conf.get("prefer_main_address", True) and not ROLE.match(local) and not (_get(c, "first_name") or "").strip() \
+            and _branch(email):
+        main = _main_address(ctx, _get(c, "firm_id"), _get(c, "id"), fdom or dom)
+        if main:
+            return f"a branch / department mailbox while the firm's main address exists ({main})"
     twin = bounced_twin(ctx.db, email)
     if twin:
         return f"the same mailbox bounced at a twin domain ({twin})"
     nr = no_retry if no_retry is not None else no_retry_domains(ctx.db)
     if dom in nr or (fdom and fdom in nr):
         return "their mail server rejected us before (5.4.1): the domain is not retried"
+    return None
+
+
+def _branch(email: str) -> bool:
+    """A branch / department inbox named after a place (belsizepark@, stroudgreen@) - the checker's own rule."""
+    try:
+        from leadbot.checker.rules import branch_inbox
+        return bool(branch_inbox(email))
+    except Exception:                                            # noqa: BLE001
+        return False
+
+
+def _main_address(ctx, firm_id, contact_id, dom: str) -> str | None:
+    """A live role address (info@, enquiries@ ...) the firm publishes on its own domain, other than this one."""
+    if not firm_id or not dom:
+        return None
+    try:
+        rows = ctx.db.all("SELECT id, email FROM contacts WHERE firm_id=? AND COALESCE(dead,0)=0 "
+                          "AND COALESCE(published_on_own_site,0)=1 AND COALESCE(verify_status,'') NOT IN "
+                          "('bad','invalid','disposable')", (firm_id,))
+    except Exception:                                            # noqa: BLE001
+        return None
+    for r in rows:
+        e = str(r["email"] or "").lower()
+        lp, _, d = e.partition("@")
+        if r["id"] != contact_id and ROLE.match(lp) and (d == dom or d.endswith("." + dom) or twin_key(d) == twin_key(dom)) \
+                and not ctx.db.is_suppressed("email", e):
+            return e
     return None
 
 

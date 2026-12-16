@@ -52,10 +52,27 @@ def _save(ctx, r: dict) -> None:
                                        r["reason"], r["address"]))
 
 
+def manual_restart(ctx) -> dict | None:
+    """limits email.health.manual_restart {date, per_day, until} (Ray's decision after a bounce-rate stop) or None."""
+    m = _e(ctx, "health", "manual_restart", default=None) or None
+    from collections.abc import Mapping
+    if not isinstance(m, Mapping) or not m.get("date"):
+        return None
+    try:
+        return {"date": date.fromisoformat(str(m["date"])), "per_day": int(m.get("per_day", 20)),
+                "until": date.fromisoformat(str(m["until"])) if m.get("until") else None}
+    except (TypeError, ValueError):
+        return None
+
+
 def window_totals(ctx, address: str, end_day: date, days: int = 7) -> dict:
+    start = end_day - timedelta(days=days - 1)
+    since = ctx.db.kv_get(f"manual_restart:{address}")          # restarted on Ray's date: only bounces since count
+    if since and start < date.fromisoformat(since) <= end_day:
+        start = date.fromisoformat(since)
     r = ctx.db.one("SELECT COALESCE(SUM(sent),0) s, COALESCE(SUM(bounces),0) b, COALESCE(SUM(complaints),0) c "
                    "FROM health_daily WHERE mailbox=? AND day BETWEEN ? AND ?",
-                   (address, (end_day - timedelta(days=days - 1)).isoformat(), end_day.isoformat()))
+                   (address, start.isoformat(), end_day.isoformat()))
     return {"sent": int(r["s"]), "bounces": int(r["b"]), "complaints": int(r["c"])}
 
 
@@ -176,6 +193,10 @@ def advance(ctx, r: dict, h: dict, day: date, placement_bad: int = 0) -> dict:
 
 
 def _restart(ctx, r: dict, day: date, persist: bool) -> dict:
+    mr = manual_restart(ctx)
+    if (mr and r["state"] == "stopped" and r["stopped_until"] and (r["reason"] or "").startswith("bounce rate")
+            and mr["date"] <= day < date.fromisoformat(r["stopped_until"])):
+        r = dict(r, stopped_until=mr["date"].isoformat(), manual=True)  # Ray's date; the gates below still apply
     if r["state"] != "stopped" or (r["stopped_until"] and date.fromisoformat(r["stopped_until"]) > day):
         return r
     if (dns_state(ctx, r["address"].split("@")[-1]) or {}).get("dbl") == "listed":
@@ -187,10 +208,13 @@ def _restart(ctx, r: dict, day: date, persist: bool) -> dict:
             return r
     elif not r["stopped_until"]:
         return r   # stopped by a spam check but no seed inboxes left to prove it clean: stay stopped
+    manual = bool(r.pop("manual", False))
     r = dict(r, state="halved", reason="restart after stop", stopped_until=None, healthy_streak=0)
     if persist:
         _save(ctx, r)
-        ctx.db.log_event("mailbox_restarted", source=r["address"])
+        if manual:
+            ctx.db.kv_set(f"manual_restart:{r['address']}", day.isoformat())
+        ctx.db.log_event("mailbox_restarted", source=r["address"], data={"manual": manual} if manual else None)
         ctx.notifier.send(f"Email health: {r['address']} restarts today at half volume.")
     return r
 
@@ -245,6 +269,9 @@ def cap_for(ctx, r: dict, day: date, sales_stopped: bool, gate_placement: bool =
         c = min(base + int(r["daily_cap"] or 0), int(_e(ctx, "sales_mailbox", "max_per_day", default=base)))
     if r["state"] == "halved":
         c //= 2
+    mr = manual_restart(ctx)
+    if mr and ctx.db.kv_get(f"manual_restart:{r['address']}") and (mr["until"] is None or day < mr["until"]):
+        c = min(c, mr["per_day"])                   # restarted on Ray's date: his volume until 'until'
     ds = day_state(ctx, r["address"], day)               # today's hard bounces act at once
     if ds == "stopped":
         return 0
