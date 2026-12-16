@@ -1,0 +1,18 @@
+== diag blockb-sub-3 at 2026-12-16T19:35:07Z (server time UTC) ==
+
+$ leadbot finder.sub_count --sample 30
+{"n": 30, "sites": 3, "form_signs": 1, "captcha": 2}
+  SANDHURST PLUMBING AND MAINTENANCE LIMITED (43390, N): https://sandhurstplumbing.co.uk/ [company_no]
+  BROWNSTONE BUILDING SERVICES LTD (43999, CM): https://www.brownstonebuildingservices.co.uk/ [name]
+  BRAZIER PROPERTY SERVICES LIMITED (43290, SS): https://www.brazierps.co.uk/ [name]
+
+$ leadbot finder.sub_count --summary
+Contractor lane dry run (READ-ONLY; lane OFF) - snapshot 2026-12-16: parts counted 7/7 [0, 1, 2, 3, 4, 5, 6]; rows read 5,702,148
+Kept with the lane's rules (active, our areas, maintenance / FM name, accounts > micro, 2+ years): 2,108 companies; 12 of them pass our current codes too
+By SIC: 43390 building completion contractor: 1012, 43999 specialist building contractor: 507, 43290 building installation contractor: 357, 81100 facilities management contractor: 232
+By accounts: TOTAL EXEMPTION FULL: 1793, UNAUDITED ABRIDGED: 227, FULL: 46, SMALL: 19, AUDIT EXEMPTION SUBSIDIARY: 12, MEDIUM: 6, GROUP: 4, AUDITED ABRIDGED: 1
+Top areas: SS 139, CM 107, N 106, DA 104, RM 97, ME 93, E 86, TN 86, HA 84, BR 78, EN 71, GU 70, W 70, RH 69, IG 63
+Already known (stored data): 6 as firms (6 with a website), 12 in our bulk table
+Card B (areas MK, BN, CT, CO - NOT added; Ray decides): 3,157 companies would pass our current codes and rules - by area BN 1311, MK 733, CT 596, CO 517; by SIC 68320 1256, 98000 737, 68310 379, 68201 369, 68209 283, 74909 40
+Website sample (30 random kept rows, free finder, nothing stored): 3 sites (10%), 1 with a plain form sign (WordPress / CF7 / WPForms ..., no CAPTCHA sign), 2 CAPTCHA signs
+Estimate: ~211 with a findable website, ~70 form-capable (sample rates x kept; the checker's real form-ready rate is lower - ~25% for our current sources)
