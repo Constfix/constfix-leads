@@ -1,0 +1,177 @@
+== diag 20261216-app1-g at 2026-12-16T08:24:26Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'requeue%' OR key IN ('requeued_fixed:1326','requeued_fixed:1798','requeued_fixed:2745','requeued_fixed:3018','requeued_fixed:3086','requeued_fixed:3383','form_retry:1326','form_retry:1798','form_retry:2745','form_retry:3018','form_retry:3086','form_retry:3383')
+key	value
+form_retry:3018	1
+form_retry:1798	0
+form_retry:1326	0
+form_retry:3086	0
+form_retry:2745	0
+requeue_fixed_ran	2026-12-16b
+requeued_fixed:30	2026-12-15
+requeued_fixed:1428	2026-12-15
+requeued_fixed:1482	2026-12-15
+requeued_fixed:2121	2026-12-15
+requeued_fixed:2377	2026-12-15
+requeued_fixed:2495	2026-12-15
+requeued_fixed:2546	2026-12-15
+requeued_fixed:2875	2026-12-15
+requeued_fixed:1977	2026-12-15
+requeued_fixed:2000	2026-12-15
+requeued_fixed:2544	2026-12-15
+requeued_fixed:2646	2026-12-15
+requeued_fixed:3001	2026-12-15
+requeued_fixed:3002	2026-12-15
+requeued_fixed:3042	2026-12-15
+requeued_fixed:33	2026-12-15
+requeued_fixed:58	2026-12-15
+requeued_fixed:1102	2026-12-15
+requeued_fixed:1124	2026-12-15
+requeued_fixed:1133	2026-12-15
+requeued_fixed:1145	2026-12-15
+requeued_fixed:1223	2026-12-15
+requeued_fixed:1282	2026-12-15
+requeued_fixed:1303	2026-12-15
+requeued_fixed:1326	2026-12-15
+requeued_fixed:1343	2026-12-15
+requeued_fixed:1345	2026-12-15
+requeued_fixed:1348	2026-12-15
+requeued_fixed:1360	2026-12-15
+requeued_fixed:1388	2026-12-15
+requeued_fixed:1404	2026-12-15
+requeued_fixed:1416	2026-12-15
+requeued_fixed:1425	2026-12-15
+requeued_fixed:1476	2026-12-15
+requeued_fixed:1477	2026-12-15
+requeued_fixed:1485	2026-12-15
+requeued_fixed:1486	2026-12-15
+requeued_fixed:1497	2026-12-15
+requeued_fixed:1513	2026-12-15
+requeued_fixed:1554	2026-12-15
+requeued_fixed:1582	2026-12-15
+requeued_fixed:1583	2026-12-15
+requeued_fixed:1588	2026-12-15
+requeued_fixed:1595	2026-12-15
+requeued_fixed:1622	2026-12-15
+requeued_fixed:1624	2026-12-15
+requeued_fixed:1631	2026-12-15
+requeued_fixed:1642	2026-12-15
+requeued_fixed:1654	2026-12-15
+requeued_fixed:1684	2026-12-15
+requeued_fixed:1703	2026-12-15
+requeued_fixed:1723	2026-12-15
+requeued_fixed:1766	2026-12-15
+requeued_fixed:1779	2026-12-15
+requeued_fixed:1781	2026-12-15
+requeued_fixed:1782	2026-12-15
+requeued_fixed:1787	2026-12-15
+requeued_fixed:1798	2026-12-15
+requeued_fixed:1836	2026-12-15
+requeued_fixed:1849	2026-12-15
+requeued_fixed:1864	2026-12-15
+requeued_fixed:1872	2026-12-15
+requeued_fixed:1892	2026-12-15
+requeued_fixed:1895	2026-12-15
+requeued_fixed:1915	2026-12-15
+requeued_fixed:1938	2026-12-15
+requeued_fixed:1942	2026-12-15
+requeued_fixed:1949	2026-12-15
+requeued_fixed:1979	2026-12-15
+requeued_fixed:1982	2026-12-15
+requeued_fixed:1988	2026-12-15
+requeued_fixed:1992	2026-12-15
+requeued_fixed:2003	2026-12-15
+requeued_fixed:2019	2026-12-15
+requeued_fixed:2039	2026-12-15
+requeued_fixed:2040	2026-12-15
+requeued_fixed:2050	2026-12-15
+requeued_fixed:2058	2026-12-15
+requeued_fixed:2060	2026-12-15
+requeued_fixed:2063	2026-12-15
+requeued_fixed:2064	2026-12-15
+requeued_fixed:2106	2026-12-15
+requeued_fixed:2139	2026-12-15
+requeued_fixed:2149	2026-12-15
+requeued_fixed:2158	2026-12-15
+requeued_fixed:2159	2026-12-15
+requeued_fixed:2160	2026-12-15
+requeued_fixed:2173	2026-12-15
+requeued_fixed:2204	2026-12-15
+requeued_fixed:2226	2026-12-15
+requeued_fixed:2227	2026-12-15
+requeued_fixed:2229	2026-12-15
+requeued_fixed:2336	2026-12-15
+requeued_fixed:2343	2026-12-15
+requeued_fixed:2368	2026-12-15
+requeued_fixed:2383	2026-12-15
+requeued_fixed:2387	2026-12-15
+requeued_fixed:2388	2026-12-15
+requeued_fixed:2396	2026-12-15
+requeued_fixed:2400	2026-12-15
+requeued_fixed:2411	2026-12-15
+requeued_fixed:2429	2026-12-15
+requeued_fixed:2467	2026-12-15
+requeued_fixed:2481	2026-12-15
+requeued_fixed:2514	2026-12-15
+requeued_fixed:2515	2026-12-15
+requeued_fixed:2520	2026-12-15
+requeued_fixed:2524	2026-12-15
+requeued_fixed:2555	2026-12-15
+requeued_fixed:2556	2026-12-15
+requeued_fixed:2587	2026-12-15
+requeued_fixed:2607	2026-12-15
+requeued_fixed:2609	2026-12-15
+requeued_fixed:2614	2026-12-15
+requeued_fixed:2640	2026-12-15
+requeued_fixed:2654	2026-12-15
+requeued_fixed:2666	2026-12-15
+requeued_fixed:2680	2026-12-15
+requeued_fixed:2681	2026-12-15
+requeued_fixed:2688	2026-12-15
+requeued_fixed:2696	2026-12-15
+requeued_fixed:2702	2026-12-15
+requeued_fixed:2710	2026-12-15
+requeued_fixed:2727	2026-12-15
+requeued_fixed:2729	2026-12-15
+requeued_fixed:2739	2026-12-15
+requeued_fixed:2748	2026-12-15
+requeued_fixed:2790	2026-12-15
+requeued_fixed:2792	2026-12-15
+requeued_fixed:2829	2026-12-15
+requeued_fixed:2856	2026-12-15
+requeued_fixed:2879	2026-12-15
+requeued_fixed:2924	2026-12-15
+requeued_fixed:2926	2026-12-15
+requeued_fixed:2981	2026-12-15
+requeued_fixed:3018	2026-12-15
+requeued_fixed:3030	2026-12-15
+requeued_fixed:3059	2026-12-15
+requeued_fixed:3069	2026-12-15
+requeued_fixed:3086	2026-12-15
+requeued_fixed:3094	2026-12-15
+requeued_fixed:3098	2026-12-15
+requeued_fixed:3099	2026-12-15
+requeued_fixed:3105	2026-12-15
+requeued_fixed:2283	2026-12-15
+requeued_fixed:2671	2026-12-15
+form_retry:3383	1
+(153 row(s))
+
+$ sql: SELECT ts, firm_id, type, substr(data,1,160) d FROM events WHERE type IN ('form_requeued_fixed','requeue_fixed_auto') AND ts >= datetime('now','-1 day') ORDER BY id DESC LIMIT 15
+ts	firm_id	type	d
+2026-12-15 23:58:28	None	requeue_fixed_auto	{"retry": 46, "fresh": 0, "server": 0, "hand": 2}
+2026-12-15 23:58:28	2226	form_requeued_fixed	{"action": "retry", "why": "no result / validation", "from_channel": "form"}
+2026-12-15 23:58:28	None	requeue_fixed_auto	{"retry": 84, "fresh": 8, "server": 2, "hand": 6}
+2026-12-15 23:58:28	2671	form_requeued_fixed	{"action": "server", "why": "their server error: one more try", "from_channel": "form"}
+2026-12-15 23:58:28	2283	form_requeued_fixed	{"action": "server", "why": "their server error: one more try", "from_channel": "form"}
+2026-12-15 23:58:28	3105	form_requeued_fixed	{"action": "retry", "why": "no result / validation", "from_channel": "form"}
+2026-12-15 23:58:28	3099	form_requeued_fixed	{"action": "retry", "why": "a box / question we answer properly now", "from_channel": "form"}
+2026-12-15 23:58:28	3098	form_requeued_fixed	{"action": "retry", "why": "no result / validation", "from_channel": "form"}
+2026-12-15 23:58:28	3094	form_requeued_fixed	{"action": "retry", "why": "skipped for: other_tickbox, unknown_text", "from_channel": "none"}
+2026-12-15 23:58:28	3086	form_requeued_fixed	{"action": "retry", "why": "no result / validation", "from_channel": "form"}
+2026-12-15 23:58:28	3069	form_requeued_fixed	{"action": "retry", "why": "skipped for: other_tickbox", "from_channel": "none"}
+2026-12-15 23:58:28	3059	form_requeued_fixed	{"action": "retry", "why": "a box / question we answer properly now", "from_channel": "form"}
+2026-12-15 23:58:28	3030	form_requeued_fixed	{"action": "retry", "why": "our typing / ticking bug", "from_channel": "form"}
+2026-12-15 23:58:28	3018	form_requeued_fixed	{"action": "retry", "why": "skipped for: other_tickbox", "from_channel": "none"}
+2026-12-15 23:58:28	2981	form_requeued_fixed	{"action": "retry", "why": "a box / question we answer properly now", "from_channel": "form"}
+(15 row(s))
