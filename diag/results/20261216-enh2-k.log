@@ -1,0 +1,205 @@
+== diag 20261216-enh2-k at 2026-12-16T04:33:57Z (server time UTC) ==
+
+$ sql: WITH bbx AS (SELECT f.id, COALESCE(f.big_blocks, (SELECT MAX(a.blocks) FROM ch_agents a WHERE a.firm_id=f.id), 0) bb FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='email'), big AS (SELECT f.id, 1 grp FROM firms f JOIN bbx ON bbx.id=f.id WHERE (bbx.bb >= 20 OR EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id AND p.portal IN ('fixflo','dwellant'))) AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND NOT EXISTS (SELECT 1 FROM messages y WHERE y.firm_id=f.id AND y.status IN ('sent','sending') AND substr(y.sent_at,1,10) > date('now','-14 days')) AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR (h.contacted_on > date('now','-14 days') AND h.source!='forms_used:worked_not_sent'))) AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo','autoack','newsletter'))), nw AS (SELECT f.id, 2 grp FROM firms f WHERE f.status='verified' AND f.channel='email' AND COALESCE(f.source,'')!='seed_prospects' AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain) AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.status IN ('sent','sending')) AND f.id NOT IN (SELECT id FROM big)), q AS (SELECT * FROM big UNION ALL SELECT * FROM nw) SELECT q.grp, f.id, substr(f.name,1,30) name, f.domain, bbx.bb, ROUND(COALESCE(f.potential,0.5),2) pot, ROUND(COALESCE(f.check_score,f.score,0),3) chk, ROUND(f.score,3) sc, ROUND(COALESCE(f.potential,0.5)*MIN(COALESCE(f.check_score,f.score,0),1.0),3) rnk, (SELECT group_concat(c.email||'~'||c.is_generic||'~'||COALESCE(c.first_name,''), ' ') FROM contacts c WHERE c.firm_id=f.id AND c.dead=0 AND c.mx_ok=1 AND c.published_on_own_site=1 AND c.email NOT GLOB '[0-9]*' AND NOT EXISTS (SELECT 1 FROM suppression s WHERE s.kind='email' AND s.value=lower(c.email))) addrs, substr(f.potential_why,1,70) why FROM q JOIN firms f ON f.id=q.id JOIN bbx ON bbx.id=f.id ORDER BY q.grp, CASE WHEN q.grp=1 THEN -bbx.bb ELSE 0 END, rnk DESC, f.id LIMIT 200
+grp	id	name	domain	bb	pot	chk	sc	rnk	addrs	why
+1	1302	CRAIG SHEEHAN LIMITED	craigsheehan.co.uk	32	0.72	0.844	0.844	0.606	info@craigsheehan.co.uk~1~	32 residents' block companies registered care of it
+1	3397	ENGEL JACOBS LIMITED	engeljacobs.co.uk	6	0.92	1.26	1.793	0.918	info@engeljacobs.co.uk~1~ richard@engeljacobs.co.uk~0~Richard samantha@engeljacobs.co.uk~0~	uses Dwellant for repairs · 6 residents' block companies registered ca
+1	998	Heritage Management	heritage-management.co.uk	2	0.72	0.743	0.743	0.536	info@heritage-management.co.uk~1~	uses Dwellant for repairs · 2 residents' block companies registered ca
+1	1163	PMMS Ltd	pmms.org.uk	0	0.9	0.9	0.9	0.805	newbusiness@pmms.org.uk~0~	uses Fixflo for repairs · manages ~3,000 homes/units
+1	1440	Glide Property Management	glidepm.co.uk	0	0.9	0.8	0.776	0.716	hello@glidepm.co.uk~1~	uses Fixflo for repairs · manages ~200 blocks/developments
+1	1714	CHARM LIVING (OPCO) LIMITED	charmliving.co.uk	0	0.9	0.8	0.818	0.716	hello@charmliving.co.uk~1~	uses Fixflo for repairs · manages ~3 blocks/developments
+1	962	Castles Estate Agents	castles.london	0	0.7	0.9	0.9	0.63	hello@castles.london~1~ tottenham@castles.london~0~Tottenham palmersgreen@castles.london~0~ hackney@castles.london~0~Hackney enfield@castles.london~0~Enfield edmonton@castles.london~0~Edmonton crouchend@castles.london~0~ boundsgreen@castles.london~0~ harringay@castles.london~0~Harringay hornsey@cast	uses Fixflo for repairs · 7 offices/branches
+1	990	Griffin Group (block managemen	griffingroup.co.uk	0	0.65	0.9	0.9	0.585	info@griffingroup.co.uk~1~ gft@griffingroup.co.uk~0~	uses Fixflo for repairs
+1	3109	KEATING ESTATES LIMITED	keatingestates.com	0	0.74	0.7	0.7	0.521	info@keatingestates.com~1~ clapham@keatingestates.com~0~Clapham brixton@keatingestates.com~0~Brixton hernehill@keatingestates.com~0~ balham@keatingestates.com~0~Balham	uses Fixflo for repairs · active: filed at Companies House (May 2026) 
+1	1560	CROWN HOME BUYING AND LETTING 	chbl.uk	0	0.65	0.8	0.8	0.52	info@chbl.uk~1~	uses Fixflo for repairs
+1	1841	CARINGTON ESTATES LIMITED	carington.co.uk	0	0.65	0.64	0.64	0.416	enquiries@carington.co.uk~1~	uses Fixflo for repairs · 4 offices/branches
+1	1015	Knights Lettings	knights-lettings.co.uk	0	0.62	0.64	0.64	0.397	info@knights-lettings.co.uk~1~	uses Fixflo for repairs
+1	1064	Regions Estates	regionsestates.com	0	0.65	0.6	0.6	0.39	info@regionsestates.com~1~	uses Fixflo for repairs
+1	1127	Gravity Estates	gravity-estates.com	0	0.65	0.6	0.6	0.39	email@gravity-estates.com~1~	uses Fixflo for repairs
+1	1191	Verita Property Group	veritapropertygroup.com	0	0.65	0.6	0.6	0.39	info@veritapropertygroup.com~1~	uses Dwellant for repairs
+1	1967	KINGS ACCOMMODATION LIMITED	kingsaccommodation.co.uk	0	0.65	0.6	0.6	0.39	info@kingsaccommodation.co.uk~1~	uses Fixflo for repairs
+1	1278	MAXWELLS ESTATES LIMITED	maxwellsestates.com	0	0.65	0.48	0.48	0.312	info@maxwellsestates.com~1~	uses Fixflo for repairs
+1	1363	Premier Block Management Ltd	pbm-property.com	0	0.62	0.336	0.336	0.208	hello@pbm-property.com~1~ newbusiness@pbm-property.com~0~	uses Fixflo for repairs
+1	3382	Nicholas Estate Agents And NEA	nicholas1882.co.uk	0	0.68	0.0	0.0	0.0	sales@nicholas1882.co.uk~1~ rent@nicholas1882.co.uk~1~ mp@nicholas1882.co.uk~0~ sp@nicholas1882.co.uk~0~	uses Fixflo for repairs · active: filed at Companies House (Feb 2026)
+2	1304	PINEFLAT LTD	pineflat.co.uk	13	0.74	1.258	1.258	0.739	mail@pineflat.co.uk~1~	13 residents' block companies registered care of it · repair reporting
+2	2569	IDM Property Management LLP	idmpm.com	9	0.66	1.2	1.2	0.659	mail@idmpm.com~1~	9 residents' block companies registered care of it
+2	3310	Aston Pearl	astonpearl.co.uk	0	0.82	0.8	0.8	0.659	info@astonpearl.co.uk~1~	manages ~500 homes/units · repair reporting / approved contractors on 
+2	1316	BRITISH LAND PROPERTY MANAGEME	britishland.com	0	0.62	1.26	1.222	0.62	investor.relations@britishland.com~0~Investor max.nimmo@britishland.com~0~Max emma.forshaw@britishland.com~0~Emma secretariat@britishland.com~0~ charlotte.whitley@britishland.com~0~Charlotte corporatecomms@britishland.com~0~ info@britishland.com~1~	active: filed at Companies House (Jan 2026) · full accounts at Compani
+2	2443	BESMOVE LTD	thepropertyai.co.uk	0	0.77	0.8	0.8	0.616	hello@thepropertyai.co.uk~1~	manages ~200 blocks/developments
+2	1353	PPR ESTATES LIMITED	pprestates.com	0	0.58	1.12	1.12	0.58	info@pprestates.com~1~	active: filed at Companies House (Apr 2026)
+2	1432	RBW ESTATES LIMITED	rbwestates.co.uk	0	0.58	1.12	1.087	0.58	info@rbwestates.co.uk~1~	active: filed at Companies House (Nov 2026)
+2	2205	FRAME PROPERTY LIMITED	frameproperty.com	0	0.58	1.12	1.12	0.58	info@frameproperty.com~1~	active: filed at Companies House (May 2026)
+2	2220	MATCHESPROPERTY LTD	matchesproperty.com	0	0.58	1.12	1.12	0.58	info@matchesproperty.com~1~	active: filed at Companies House (May 2026)
+2	3491	Canonbury Management	canonburymanagement.co.uk	0	0.58	1.12	1.087	0.58	mail@canonbury.management~1~	active: filed at Companies House (Sep 2026)
+2	2424	BRIAN PAUL LIMITED	brianpaul.co.uk	10	0.72	0.8	1.217	0.575	info@brianpaul.co.uk~1~	10 residents' block companies registered care of it · active: filed at
+2	2470	Keeleys Lettings Ltd	keeleysessex.co.uk	4	0.59	0.971	0.971	0.575	info@keeleysessex.co.uk~1~ robert@keeleysessex.co.uk~0~Robert emma@keeleysessex.co.uk~0~Emma sharon@keeleysessex.co.uk~0~Sharon karan@keeleysessex.co.uk~0~Karan	4 residents' block companies registered care of it
+2	1429	BROMPTON BLOCK MANAGEMENT	bromptonblockmanagement.co.uk	1	0.62	0.921	0.921	0.571	hello@bromptonblockmanagement.co.uk~1~	repair reporting / approved contractors on its site
+2	1716	ASHBOURNE PROJECTS LTD	ashbourneprojects.com	0	0.57	1.12	1.137	0.57	info@ashbourneprojects.com~1~	active: new company (formed Oct 2025)
+2	2463	ASHLEY KING LIMITED	ashleyking.co.uk	2	0.63	0.9	1.115	0.563	info@ashleyking.co.uk~1~ rpatel@ashleyking.co.uk~0~	2 residents' block companies registered care of it · active: filed at 
+2	1492	NISAN ESTATES LTD	nisanestates.co.uk	0	0.56	1.12	1.12	0.56	info@nisanestates.co.uk~1~	active: filed at Companies House (Apr 2026)
+2	2288	CORDROSE MANAGEMENT LIMITED	cordrose.co.uk	0	0.56	1.12	1.12	0.56	enquiries@cordrose.co.uk~1~	active: filed at Companies House (Jan 2026)
+2	2498	LANDMARK CONCEPTS LIMITED	landmark-concepts.co.uk	0	0.56	1.26	1.279	0.56	greg@landmark-concepts.co.uk~0~Greg	active: filed at Companies House (Sep 2026)
+2	2517	WEST UNIVERSE LTD	westuniverse.co.uk	0	0.56	1.12	1.12	0.56	info@westuniverse.co.uk~1~	active: filed at Companies House (May 2026)
+2	1832	FRASER CRE LIMITED	fraserrealestate.co.uk	1	0.56	1.036	1.036	0.558	tim.malthouse@fraserrealestate.co.uk~0~Tim tim.lowe@fraserrealestate.co.uk~0~Tim joe.pitt@fraserrealestate.co.uk~0~Joe cheryl.warren@fraserrealestate.co.uk~0~Cheryl sarah.wilson@fraserrealestate.co.uk~0~Sarah david.brocklehurst@fraserrealestate.co.uk~0~David	
+2	1972	OREGA (MANAGEMENT) LIMITED	orega.com	0	0.62	0.9	0.9	0.558	hello@orega.com~1~ ben.hutchen@orega.com~0~Ben	active: filed at Companies House (Jan 2026) · full accounts at Compani
+2	2466	GROUND CONTROL LIMITED	ground-control.co.uk	1	0.62	0.896	1.0	0.558	info@ground-control.co.uk~1~	active: filed at Companies House (May 2026) · full accounts at Compani
+2	3140	The Personal Agent Lettings & 	thepersonalagent.co.uk	0	0.62	0.9	0.913	0.558	sales@thepersonalagent.co.uk~1~ lettings@thepersonalagent.co.uk~1~ epsom@thepersonalagent.co.uk~0~Epsom stoneleigh@thepersonalagent.co.uk~0~Stoneleigh banstead@thepersonalagent.co.uk~0~Banstead tadworth@thepersonalagent.co.uk~0~Tadworth	active: filed at Companies House (Aug 2026) · 5 offices/branches
+2	2699	TWENTY20 ESTATES LTD	twenty20estates.co.uk	0	0.7	0.8	0.8	0.557	hello@twenty20estates.co.uk~1~	manages ~20 blocks/developments
+2	3305	Arcadia Law	arcadialaw.co.uk	0	0.69	0.8	0.812	0.555	info@arcadialaw.co.uk~1~	manages ~9 blocks/developments · active: filed at Companies House (May
+2	1342	JAMIESON STONE LLP	jamiesonstone.com	1	0.61	0.9	1.036	0.552	mail@jamiesonstone.com~1~ michaelstone@jamiesonstone.com~0~ michelleferguson@jamiesonstone.com~0~ cv@jamiesonstone.com~0~	active: filed at Companies House (Apr 2026)
+2	1970	PENHAM LIMITED	penham.co.uk	0	0.68	0.8	0.8	0.546	info@penham.co.uk~1~	manages ~300 homes/units
+2	3474	Theori Housing Management Serv	theori.co.uk	0	0.68	0.8	0.812	0.546	info@theori.co.uk~1~	repair reporting / approved contractors on its site · active: filed at
+2	3451	Stones Residential	stonesresidential.co.uk	0	0.6	0.9	0.873	0.54	belsizepark@stonesresidential.co.uk~0~	active: filed at Companies House (Aug 2026) · 2 offices/branches
+2	3398	HJC Lettings Ltd	hjc.co.uk	0	0.58	0.9	0.873	0.522	surbiton@hjc.co.uk~0~Surbiton thamesditton@hjc.co.uk~0~	active: filed at Companies House (Oct 2026)
+2	3483	Robson Property Management	cbgarobson.com	0	0.58	0.9	0.9	0.522	info@cbgapm.com~1~ rturner@cbgapm.com~0~ rgoodall@cbgapm.com~0~ erobson@cbgapm.com~0~ moakes@cbgapm.com~0~ cmcphee@cbgapm.com~0~ tjohnson@cbgapm.com~0~ jmckerron@cbgapm.com~0~ mhawkins@cbgapm.com~0~ dkurti@cbgapm.com~0~ jjohnston@cbgapm.com~0~ cmcgrath@cbgapm.com~0~ rpal@cbgapm.com~0~ lthompson@cbga	active: filed at Companies House (Aug 2026)
+2	3498	Wood & Pilcher	woodandpilcher.co.uk	0	0.58	0.9	0.873	0.522	tunbridgewells@woodandpilcher.co.uk~0~ southborough@woodandpilcher.co.uk~0~Southborough crowborough@woodandpilcher.co.uk~0~Crowborough heathfield@woodandpilcher.co.uk~0~Heathfield	active: filed at Companies House (Jan 2026)
+2	2354	NEXUMREAL LTD	nexumreal.com	0	0.57	0.9	0.9	0.517	tomas@nexumreal.com~0~ jc@nexumreal.com~0~ jonathan.baines@nexumreal.com~0~Jonathan milos.veselicky@nexumreal.com~0~ milos@nexumreal.com~0~	active: filed at Companies House (Jan 2026)
+2	1279	ASTBERRYS PROPERTY SERVICES LI	astberrys.co.uk	1	0.56	0.921	0.921	0.514	business@astberrys.co.uk~1~	
+2	3317	Austin Chambers And Co	austinchambers.co.uk	0	0.64	0.8	0.62	0.514	office@austinchambers.co.uk~1~	repair reporting / approved contractors on its site · active: filed at
+2	3485	Midos Management Co Ltd	midos.net	0	0.64	0.8	0.8	0.514	info@midos.net~1~	repair reporting / approved contractors on its site · active: filed at
+2	2147	OPENLETT LIMITED	openlett.com	0	0.57	0.9	0.9	0.513	info@openlett.com~1~ press@openlett.com~1~ security@openlett.com~0~	active: new company (formed Apr 2026)
+2	2165	EDEMORA LTD	edemora.co.uk	0	0.57	0.9	0.9	0.513	info@edemora.co.uk~1~ properties@edemora.co.uk~1~ dubai@edemora.co.uk~0~Dubai	active: new company (formed Dec 2025)
+2	3378	Mauger Residential Ltd	maugerresidential.co.uk	0	0.57	0.9	0.873	0.513	enquiries@maugerresidential.co.uk~1~ lisa@maugerresidential.co.uk~0~Lisa	active: filed at Companies House (Jun 2026)
+2	2537	VAMOSI SERVICES LTD	vamosi-services.co.uk	0	0.63	0.8	0.8	0.506	info@vamosi-services.co.uk~1~	manages ~100 homes/units
+2	2322	JONAS PARTNERS LIMITED	jonaspartners.co.uk	0	0.56	0.9	0.9	0.504	atlas@jonaspartners.co.uk~0~	active: filed at Companies House (Jan 2026)
+2	2676	PROPVESTMENT LTD	propvestment.com	0	0.56	0.9	0.9	0.504	nirav@propvestment.com~0~	active: filed at Companies House (Nov 2026)
+2	2803	VAARON LIMITED	vaaron.com	0	0.56	0.9	0.9	0.504	steph@vaaron.com~0~	active: filed at Companies House (Mar 2026)
+2	3471	The Home Management Company Li	homemanco.co.uk	0	0.78	0.64	0.65	0.501	lettings@homemanco.co.uk~1~	manages ~400 homes/units · repair reporting / approved contractors on 
+2	3457	Groves Residential	grovesresidential.com	0	0.62	0.8	0.62	0.498	mail@grovesresidential.com~1~	repair reporting / approved contractors on its site · active: filed at
+2	3522	CUBE IN ESTATE LTD	cubeinestate.co.uk	0	0.62	0.8	0.8	0.498	info@cubeinestate.co.uk~1~	repair reporting / approved contractors on its site · active: filed at
+2	2215	APRIROSE LIMITED	aprirose.com	0	0.62	0.8	0.776	0.496	info@aprirose.com~1~	active: filed at Companies House (Dec 2025) · medium accounts at Compa
+2	2442	NEWFLEX LIMITED	newflex.com	0	0.62	0.8	0.8	0.496	enquiries@newflex.com~1~	active: filed at Companies House (Apr 2026) · full accounts at Compani
+2	1243	OCCUPLAY RENTALS LTD	occuplayrentals.co.uk	0	0.54	0.896	0.896	0.484	info@occuplayrentals.co.uk~1~	active: filed at Companies House (May 2026)
+2	1812	MAYES ESTATES LIMITED	mayes.co.uk	0	0.53	0.896	0.896	0.475	sales@mayes.co.uk~1~ property@mayes.co.uk~1~	active: filed at Companies House (Jan 2026)
+2	1355	BRENTVIEW ESTATES LIMITED	brentviewestates.co.uk	0	0.53	0.9	0.9	0.473	victoria@brentviewestates.co.uk~0~	
+2	1421	QUICK LETTINGS LTD	quick-lettings.co.uk	0	0.53	0.9	0.9	0.473	ozzy@quick-lettings.co.uk~0~	
+2	1615	HUDSON & BROWN RESIDENTIAL LTD	hudsonbrownresidential.com	0	0.53	0.9	0.9	0.473	branch@hudsonbrownresidential.com~0~	
+2	1652	Fairview Lets Ltd	fairviewlets.com	0	0.53	0.9	0.9	0.473	cs@fairviewlets.com~0~	
+2	1656	NESTCARER PROPERTY LIMITED	nestcarer.com	0	0.53	0.9	0.9	0.473	rajeev@nestcarer.com~0~	
+2	1758	ST PAUL'S COURT LIMITED	stpaulscourt.co.uk	0	0.53	0.9	0.9	0.473	estateoffice@stpaulscourt.co.uk~0~ opsmanager@stpaulscourt.co.uk~0~	
+2	1846	CARLEAN PROPERTY MANAGEMENT LI	carlean.co.uk	0	0.53	0.9	0.9	0.473	sue@carlean.co.uk~0~Sue	
+2	1886	GASCOYNE ESTATES LIMITED	gascoynelondon.co.uk	0	0.53	0.9	0.9	0.473	info@gascoynelondon.co.uk~1~ a.wiles@gascoynelondon.co.uk~0~ n.carroll@gascoynelondon.co.uk~0~ s.harding@gascoynelondon.co.uk~0~ reception@gascoynelondon.co.uk~1~ n.shaker@gascoynelondon.co.uk~0~	
+2	1925	LETTING GUYS LTD	lettingguys.co.uk	0	0.53	0.9	0.9	0.473	imfo@lettingguys.co.uk~0~ info@lettingguys.co.uk~1~	
+2	1966	NORTHAM CLOVER LIMITED	northamclover.com	0	0.53	0.9	0.9	0.473	pn@northamclover.com~0~	
+2	1974	RAG SUPPORT LTD.	ragsupport.co.uk	0	0.53	0.9	0.9	0.473	rag@ragsupport.co.uk~0~	
+2	2061	Fortis Lettings	fortisblock.co.uk	0	0.53	0.9	0.9	0.473	enquiries@fortisblock.co.uk~1~ john@fortisblock.co.uk~0~John	
+2	2091	REAL ESTATE CONSULTANCY LIMITE	realestateconsultancy.co.uk	0	0.53	0.9	0.9	0.473	sfindlay@realestateconsultancy.co.uk~0~ property@realestateconsultancy.co.uk~1~	
+2	2207	TALBIE'S LTD	talbies.co.uk	0	0.53	0.9	0.9	0.473	justask@talbies.co.uk~0~	
+2	2217	FLETCHER KING SERVICES LIMITED	fletcherking.co.uk	0	0.53	0.9	0.9	0.473	info@fletcherking.co.uk~1~ pa@fletcherking.co.uk~0~ rad@fletcherking.co.uk~0~ pmm@fletcherking.co.uk~0~ djrf@fletcherking.co.uk~0~ rg@fletcherking.co.uk~0~ af@fletcherking.co.uk~0~ db@fletcherking.co.uk~0~ vb@fletcherking.co.uk~0~ mw@fletcherking.co.uk~0~ jw@fletcherking.co.uk~0~ pb@fletcherking.co.	
+2	2317	ROUSE PROPERTY SERVICES LIMITE	rousepropertyservices.co.uk	0	0.53	0.9	0.9	0.473	harry@rousepropertyservices.co.uk~0~Harry	
+2	2371	ARDENT RE LIMITED	ardentre.co.uk	0	0.53	0.9	0.9	0.473	info@ardentre.co.uk~1~ josh@ardentre.co.uk~0~Josh nathan@ardentre.co.uk~0~Nathan	
+2	2563	VELMONT LETTINGS LTD	velmontlettings.co.uk	0	0.53	0.9	0.9	0.473	ceo@velmontlettings.co.uk~0~	
+2	2595	CREATE REAL ESTATE SERVICES LI	createrealestate.co.uk	0	0.53	0.9	0.9	0.473	info@createrealestate.co.uk~1~ ricky@createrealestate.co.uk~0~Ricky chris@createrealestate.co.uk~0~Chris	
+2	2631	Mrs Fix It Management Ltd	justusglobal.co.uk	0	0.53	0.9	0.9	0.473	info@justusglobal.co.uk~1~ ayse@justusglobal.co.uk~0~Ayse	
+2	2693	Winchester White Letting Agent	winchester-white.co.uk	0	0.53	0.9	0.9	0.473	jakep@winchester-white.co.uk~0~ ievas@winchester-white.co.uk~0~ axelc@winchester-white.co.uk~0~ borisb@winchester-white.co.uk~0~ sarahl@winchester-white.co.uk~0~ peterw@winchester-white.co.uk~0~ craigr@winchester-white.co.uk~0~ megank@winchester-white.co.uk~0~ chriss@winchester-white.co.uk~0~ evies@	
+2	2887	MAYBURY ESTATES LTD	mayburyestates.co.uk	0	0.53	0.9	0.9	0.473	info@mayburyestates.co.uk~1~ waqas@mayburyestates.co.uk~0~Waqas khurram@mayburyestates.co.uk~0~ ayaan@mayburyestates.co.uk~0~ macey@mayburyestates.co.uk~0~Macey emily@mayburyestates.co.uk~0~Emily	
+2	2961	REAL ESTATE ASSOCIATES LIMITED	realestateassociates.co.uk	0	0.53	0.9	0.9	0.473	mail@realestateassociates.co.uk~1~ igd@realestateassociates.co.uk~0~ ajb@realestateassociates.co.uk~0~ rjw@realestateassociates.co.uk~0~ anne@realestateassociates.co.uk~0~	
+2	3039	DOMINION LIMITED	dominion.london	0	0.53	0.9	0.9	0.473	mail@dominion.london~1~ michael@dominion.london~0~Michael sandy@dominion.london~0~Sandy jenny@dominion.london~0~Jenny	
+2	3068	PINK HOUSE PROPERTY LTD	pinkhouseproperty.co.uk	0	0.53	0.9	0.9	0.473	ben.e@pinkhouseproperty.co.uk~0~Ben	
+2	2592	CLIVEDALE SERVICES LIMITED	clivedale.com	0	0.59	0.8	0.8	0.472	enquiries@clivedale.com~1~	active: filed at Companies House (Aug 2026)
+2	2941	SOUTH DOWNS REAL ESTATE LIMITE	nyetimber.com	0	0.59	0.8	0.8	0.472	customerservice@nyetimber.com~1~ info@nyetimber.com~1~ press@nyetimber.com~1~	active: filed at Companies House (Feb 2026)
+2	32	Ashdown Marks Ltd	ashdownmarks.co.uk	0	0.59	0.8	0.8	0.47	sales@ashdownmarks.co.uk~1~ lettings@ashdownmarks.co.uk~1~	repair reporting / approved contractors on its site
+2	1309	HARTSWOOD PROPERTY MANAGEMENT 	hartswoodproperty.co.uk	0	0.59	0.8	0.8	0.47	info@hartswoodproperty.co.uk~1~	repair reporting / approved contractors on its site
+2	1776	GRAYS PROPERTY MANAGEMENT LIMI	graysproperty.co.uk	0	0.59	0.8	0.8	0.47	hello@graysproperty.co.uk~1~	repair reporting / approved contractors on its site
+2	1845	HILLVIEW PARK ESTATES LIMITED	hillview.co.uk	0	0.59	0.8	0.8	0.47	lettings@hillview.co.uk~1~ admin@hillview.co.uk~1~	repair reporting / approved contractors on its site
+2	2168	LETTINGOPS LTD	lettingops.co.uk	0	0.59	0.8	0.8	0.47	hello@lettingops.co.uk~1~	repair reporting / approved contractors on its site
+2	2178	BELWARK LIMITED	belwark.com	0	0.59	0.8	0.8	0.47	management@belwark.com~1~	repair reporting / approved contractors on its site
+2	2222	CHURCHILL REAL ESTATE LIMITED	churchillrealestate.co.uk	0	0.59	0.8	0.8	0.47	info@churchillrealestate.co.uk~1~	repair reporting / approved contractors on its site
+2	2432	LETWELL LIVING LTD	letwellliving.com	0	0.59	0.8	0.8	0.47	info@letwellliving.com~1~	repair reporting / approved contractors on its site
+2	2542	SAVVY ANCHOR LTD	savvyanchor.co.uk	0	0.59	0.8	0.8	0.47	sales@savvyanchor.co.uk~1~ info@savvyanchor.co.uk~1~	repair reporting / approved contractors on its site
+2	2608	PELELLA LIVING LTD	pelella-living.co.uk	0	0.59	0.8	0.8	0.47	enquiries@pelella-living.co.uk~1~	repair reporting / approved contractors on its site
+2	2648	IMPERIAL EDGE LTD	imperialedge.co.uk	0	0.59	0.8	0.8	0.47	info@imperialedge.co.uk~1~	repair reporting / approved contractors on its site
+2	2894	SOLION ESTATES LTD	solionestates.co.uk	0	0.59	0.8	0.8	0.47	info@solionestates.co.uk~1~	repair reporting / approved contractors on its site
+2	3034	MASON & VALE PROPERTY LIMITED	masonandvale.co.uk	0	0.59	0.8	0.8	0.47	hello@masonandvale.co.uk~1~	repair reporting / approved contractors on its site
+2	3044	INFUSION HOMES LIMITED	infusionhomes.co.uk	0	0.59	0.8	0.8	0.47	admin@infusionhomes.co.uk~1~ info@infusionhomes.co.uk~1~	repair reporting / approved contractors on its site
+2	3082	AFFINITY PROPERTY MANAGEMENT S	affinityproperty.co.uk	0	0.59	0.8	0.8	0.47	info@affinityproperty.co.uk~1~	repair reporting / approved contractors on its site
+2	1755	LEESDEL LIMITED	leesdel.co.uk	0	0.58	0.8	0.8	0.464	info@leesdel.co.uk~1~	active: filed at Companies House (Dec 2025)
+2	2250	PRESTIGE VILLAS LIMITED	prestigevillas.co.uk	0	0.58	0.8	0.8	0.464	enquiries@prestigevillas.co.uk~1~	active: filed at Companies House (Nov 2026)
+2	2427	VESTA HOME SEARCH LTD	vestahomesearch.com	0	0.58	0.8	0.8	0.464	info@vestahomesearch.com~1~	active: filed at Companies House (Jan 2026)
+2	2500	WARNERHEATH LIMITED	warnerheath.com	0	0.58	0.8	0.8	0.464	info@warnerheath.com~1~	active: filed at Companies House (Oct 2026)
+2	2689	XLB PROPERTY LIMITED	xlbproperty.com	0	0.58	0.8	0.8	0.464	admin@xlbproperty.com~1~	active: filed at Companies House (Mar 2026)
+2	2712	FORDGATE MANAGEMENT LIMITED	fordgate.com	0	0.58	0.8	0.8	0.464	info@fordgate.com~1~	active: filed at Companies House (Jun 2026)
+2	3100	DEX PROPERTY MANAGEMENT LIMITE	dexpropertymanagement.co.uk	0	0.58	0.8	0.812	0.464	info@dexpropertymanagement.co.uk~1~	active: filed at Companies House (Oct 2026)
+2	3385	London Villa	londonvilla.co.uk	0	0.58	0.8	0.8	0.464	info@londonvilla.co.uk~1~	active: filed at Companies House (Sep 2026)
+2	3458	TRH Residential Ltd	trhresidential.com	0	0.58	0.8	0.776	0.464	enquiries@trhresidential.com~1~	active: filed at Companies House (Jun 2026)
+2	3493	Stack & Bonner (Lettings) Limi	stackandbonner.co.uk	0	0.58	0.8	0.812	0.464	sales@stackandbonner.com~1~ lettings@stackandbonner.com~1~	active: filed at Companies House (Feb 2026)
+2	1365	Rushbrook & Rathbone Ltd	rushbrookrathbone.co.uk	1	0.71	0.645	0.645	0.457	enquiries@rushbrook.co~1~ blockenquiries@rushbrook.co~0~	manages ~1,000 homes/units
+2	1613	ALBION 1707 PROPERTY PARTNERS 	albion1707.co.uk	0	0.57	0.8	0.8	0.456	property@albion1707.co.uk~1~	active: new company (formed Oct 2026)
+2	1628	BDR PARTNERS LIMITED	bdrpartners.co.uk	0	0.57	0.8	0.8	0.456	enquiries@bdrpartners.co.uk~1~	active: new company (formed Apr 2026)
+2	1932	STALWARTH LTD	stalwarth.com	0	0.57	0.8	0.8	0.456	info@stalwarth.com~1~	active: filed at Companies House (Mar 2026)
+2	2006	OVEN DISTRICT LTD	ovendistrict.co.uk	0	0.57	0.8	0.812	0.456	hello@ovendistrict.co.uk~1~	active: filed at Companies House (Mar 2026)
+2	2012	REAL CREDO LTD	realcredo.com	0	0.57	0.8	0.8	0.456	info@realcredo.com~1~	active: new company (formed Apr 2026)
+2	2176	SIGMABRIDGE LTD	sigmabridge.co.uk	0	0.57	0.8	0.8	0.456	info@sigmabridge.co.uk~1~	active: new company (formed Jun 2026)
+2	2239	DIRECTDSS LTD	directdss.co.uk	0	0.57	0.8	0.776	0.456	info@directdss.co.uk~1~	active: new company (formed Apr 2026)
+2	3411	Corpium	corpium.co.uk	0	0.57	0.8	0.776	0.456	hello@corpium.co.uk~1~	active: new company (formed Nov 2025)
+2	3424	Remanco	remanco.co.uk	0	0.57	0.8	0.776	0.456	info@remanco.co.uk~1~	active: new company (formed Mar 2026)
+2	3525	BH TRUE STAY PROPERTY LTD	bhtruestay.co.uk	0	0.57	0.8	0.8	0.456	hello@bhtruestay.co.uk~1~	active: new company (formed Feb 2026)
+2	1707	SANCTA LUX SOLUTIONS LTD	sanctaluxsolutions.co.uk	0	0.56	0.8	0.8	0.448	info@sanctaluxsolutions.co.uk~1~	active: filed at Companies House (Jan 2026)
+2	2206	GALLEYWALL MANAGEMENT LTD	galleywall.cola.org.uk	0	0.56	0.8	0.8	0.448	enquiries@galleywall.cola.org.uk~1~	active: filed at Companies House (May 2026)
+2	2585	GOVELN LTD	goveln.com	0	0.56	0.8	0.8	0.448	contact@goveln.com~1~	active: filed at Companies House (Nov 2026)
+2	2789	KARLIN ASSOCIATES LIMITED	karlinassociates.com	0	0.56	0.8	0.812	0.448	info@karlinassociates.com~1~	active: filed at Companies House (May 2026)
+2	2986	TURTLE SHELLS LIMITED	turtleshells.co.uk	0	0.56	0.8	0.8	0.448	info@turtleshells.co.uk~1~	active: filed at Companies House (Mar 2026)
+2	3327	Best Rates and Service	meyerenvironmental.co.uk	0	0.56	0.8	0.812	0.448	admin@meyerenvironmental.co.uk~1~	active: filed at Companies House (Apr 2026)
+2	3468	KPS London Ltd	kpslondon.com	0	0.56	0.8	0.812	0.448	info@kpslondon.com~1~	active: filed at Companies House (Nov 2026)
+2	3490	Harbour Residential	harbour-residential.com	0	0.56	0.8	0.8	0.448	enquiries@harbour-residential.com~1~	active: filed at Companies House (Sep 2026)
+2	3062	ANISEED PROPERTY MANAGEMENT LT	aniseedproperty.co.uk	0	0.56	0.8	0.8	0.446	info@aniseedproperty.co.uk~1~	manages ~20 homes/units
+2	3103	GMS ESTATES LIMITED	gms-estates.co.uk	0	0.63	0.7	0.7	0.441	te@gms-estates.co.uk~0~ rh@gms-estates.co.uk~0~ laura.dodwell@gms-estates.co.uk~0~Laura hm@gms-estates.co.uk~0~ james.lawrie@gms-estates.co.uk~0~James robert.chisnall@gms-estates.co.uk~0~Robert maisie.waldron@gms-estates.co.uk~0~Maisie jws@gms-estates.co.uk~0~ sophie.gibbon@gms-estates.co.uk~0~Sophi	active: filed at Companies House (Nov 2026) · group accounts at Compan
+2	1844	SIMON MILLER & COMPANY LETTING	simonmiller.co.uk	0	0.61	0.72	0.72	0.438	lettingsmanager@simonmiller.co.uk~0~	repair reporting / approved contractors on its site · 8 offices/branch
+2	1602	GILBERT LETTINGS LTD	gilbertlettings.co.uk	0	0.73	0.6	0.6	0.436	hello@gilbertlettings.co.uk~1~	repair reporting / approved contractors on its site · manages ~200 hom
+2	3472	SRB Property Management	srbpropertymanagement.co.uk	0	0.54	0.8	0.776	0.428	enquiries@srbpropertymanagement.co.uk~1~	active: filed at Companies House (Nov 2026) · mentions its own mainten
+2	1323	CITY LETTINGS LIMITED	city-lettings.co.uk	0	0.53	0.8	0.8	0.42	admin@city-lettings.co.uk~1~	
+2	1347	GREATGLEN ESTATES LTD	greatglenestates.co.uk	0	0.53	0.8	0.8	0.42	office@greatglenestates.co.uk~1~	
+2	1436	ADDITION COMPLIANCE LIMITED	addcompliance.com	0	0.53	0.8	0.8	0.42	info@addcompliance.com~1~	
+2	1475	RHODES WATKINS LIMITED	rhodeswatkins.co.uk	0	0.53	0.8	0.8	0.42	info@rhodeswatkins.co.uk~1~	
+2	1481	FML ESTATES LTD	fmlestates.co.uk	0	0.53	0.8	0.8	0.42	admin@fmlestates.co.uk~1~	
+2	1500	BELPARK ESTATES LTD	belparkestates.co.uk	0	0.53	0.8	0.8	0.42	info@belparkestates.co.uk~1~	
+2	1548	CHOICE DSS LETTINGS LTD	choicedss.com	0	0.53	0.8	0.8	0.42	enquiries@choicedss.com~1~	
+2	1570	V&M LETTINGS LTD	vmlettings.uk	0	0.53	0.8	0.8	0.42	info@vmlettings.uk~1~	
+2	1600	STERLING GUARDIANS PROPERTY MA	sterlingguardians.com	0	0.53	0.8	0.8	0.42	info@sterlingguardians.com~1~	
+2	1618	FOUR KEY ASSET AND BLOCK MANAG	fourkey.co.uk	0	0.53	0.8	0.8	0.42	info@fourkey.co.uk~1~	
+2	1635	ALEXANDER GEORGE ESTATES LTD	alexandergeorgeestates.co.uk	0	0.53	0.8	0.8	0.42	info@alexandergeorgeestates.co.uk~1~	
+2	1653	Campbell Residential	campbellresidential.co.uk	0	0.53	0.8	0.8	0.42	enquiries@campbellresidential.co.uk~1~	
+2	1702	BOLEYN PROPERTY MANAGEMENT LIM	boleynpm.co.uk	0	0.53	0.8	0.8	0.42	info@boleynpm.co.uk~1~	
+2	1729	Seoul Residential	sr4u.co.uk	0	0.53	0.8	0.8	0.42	sales@sr4u.co.uk~1~ info@sr4u.co.uk~1~	
+2	1792	SF HOUSING SOLUTIONS LTD	sfhousingsolutions.co.uk	0	0.53	0.8	0.8	0.42	info@sfhousingsolutions.co.uk~1~	
+2	1817	Streetwise Lettings	streetwiselettings.com	0	0.53	0.8	0.8	0.42	info@streetwiselettings.com~1~	
+2	1829	DRAKESFIELD MANAGEMENT LIMITED	drakesfield.co.uk	0	0.53	0.8	0.8	0.42	enquiries@drakesfield.co.uk~1~	
+2	1848	ROBERT FELLS PROPERTY MANAGEME	robertfellspropertymanagement.co.uk	0	0.53	0.8	0.8	0.42	info@robertfellspropertymanagement.co.uk~1~	
+2	1968	QUEENSBRAY LTD	queensbray.co.uk	0	0.53	0.8	0.8	0.42	info@queensbray.co.uk~1~	
+2	1973	LIFE'S 2 SHORT LIMITED	lifes2short.co.uk	0	0.53	0.8	0.8	0.42	info@lifes2short.co.uk~1~	
+2	1983	ADN RESIDENTIAL LTD	adnresidential.co.uk	0	0.53	0.8	0.8	0.42	info@adnresidential.co.uk~1~	
+2	2010	SHAKER LONDON LTD	shakerlondon.co.uk	0	0.53	0.8	0.8	0.42	info@shakerlondon.co.uk~1~	
+2	2032	PRIME-M LTD	prime-m.co.uk	0	0.53	0.8	0.8	0.42	info@prime-m.co.uk~1~	
+2	2049	WANDERLAND PROPERTY MANAGEMENT	wanderlandpropertymanagement.co.uk	0	0.53	0.8	0.8	0.42	info@wanderlandpropertymanagement.co.uk~1~	
+2	2090	AVENMOR PROPERTY LIMITED	avenmorproperty.com	0	0.53	0.8	0.8	0.42	info@avenmorproperty.com~1~	
+2	2146	HEART OF LONDON HOMES LTD	heartoflondon.homes	0	0.53	0.8	0.8	0.42	hello@heartoflondon.homes~1~	
+2	2156	PLUTO 2024 LIMITED	pluto2024.co.uk	0	0.53	0.8	0.8	0.42	office@pluto2024.co.uk~1~	
+2	2175	BUILDCO-AI LTD	buildco-ai.co.uk	0	0.53	0.8	0.8	0.42	info@buildco-ai.co.uk~1~	
+2	2201	HUXLEY ESTATES LIMITED	huxleyestates.co.uk	0	0.53	0.8	0.8	0.42	info@huxleyestates.co.uk~1~	
+2	2284	LONDON GILD LIMITED	londongild.co.uk	0	0.53	0.8	0.8	0.42	lettings@londongild.co.uk~1~	
+2	2300	LIGHT INTERVENTION LIMITED	lightintervention.com	0	0.53	0.8	0.8	0.42	info@lightintervention.com~1~	
+2	2302	RAINSTONE HAVEN LTD	rainstonehaven.co.uk	0	0.53	0.8	0.8	0.42	hello@rainstonehaven.co.uk~1~	
+2	2319	BUILDING MANAGEMENT LONDON LTD	buildingmanagementlondon.com	0	0.53	0.8	0.8	0.42	info@buildingmanagementlondon.com~1~	
+2	2393	Easy Properties London Limited	easypropertieslondon.co.uk	0	0.53	0.8	0.8	0.42	info@easypropertieslondon.co.uk~1~	
+2	2512	KATE MARKS PROPERTY LTD	katemarksproperty.co.uk	0	0.53	0.8	0.8	0.42	info@katemarksproperty.co.uk~1~	
+2	2527	Reliance Residential Limited	relianceresidential.co.uk	0	0.53	0.8	0.8	0.42	lettings@relianceresidential.co.uk~1~	
+2	2535	NESTLORD ESTATES LTD	nestlordestates.com	0	0.53	0.8	0.8	0.42	info@nestlordestates.com~1~	
+2	2564	SCENIC LETTINGS LTD	sceniclettings.co.uk	0	0.53	0.8	0.8	0.42	info@sceniclettings.co.uk~1~	
+2	2581	MX HOUSING LTD	mxestates.co.uk	0	0.53	0.8	0.8	0.42	info@mxestates.co.uk~1~	
+2	2596	OUTSOURCED ACC LIMITED	outsourcedacc.co.uk	0	0.53	0.8	0.8	0.42	hello@outsourcedacc.co.uk~1~	
+2	2597	AGENT ONE51 LIMITED	agentone51.co.uk	0	0.53	0.8	0.8	0.42	info@agentone51.co.uk~1~	
+2	2633	HEXEDES GROUP LTD	hexedes.com	0	0.53	0.8	0.8	0.42	info@hexedes.com~1~	
+2	2637	MANZELL LIMITED	manzell.com	0	0.53	0.8	0.8	0.42	contact@manzell.com~1~	
+2	2642	RICE RESI LTD	riceresi.com	0	0.53	0.8	0.8	0.42	hello@riceresi.com~1~	
+2	2649	JAKE CHARLES PROPERTY LTD	jakecharlesproperty.com	0	0.53	0.8	0.8	0.42	info@jakecharlesproperty.com~1~	
+2	2707	EMLAK PROPERTY LTD	emlakproperty.co.uk	0	0.53	0.8	0.8	0.42	info@emlakproperty.co.uk~1~	
+2	2733	GILMOORA HOUSE LIMITED	gilmoorahouse.com	0	0.53	0.8	0.8	0.42	enquiries@gilmoorahouse.com~1~	
+2	2754	SHARED BILLING LIMITED	sharedbilling.com	0	0.53	0.8	0.8	0.42	info@sharedbilling.com~1~	
+2	2761	UACT GUARDIANS CIC	uactguardians.org.uk	0	0.53	0.8	0.8	0.42	admin@uactguardians.org.uk~1~	
+2	2783	LANTERN ESTATES LTD	lanternestates.co.uk	0	0.53	0.8	0.8	0.42	info@lanternestates.co.uk~1~	
+2	2785	A-STAR ESTATES & PROPERTIES LT	astarestates.co.uk	0	0.53	0.8	0.8	0.42	info@astarestates.co.uk~1~ admin@astarestates.co.uk~1~ lettings@astarestates.co.uk~1~ sales@astarestates.co.uk~1~	
+2	2795	JYLIVING LIMITED	jyliving.co.uk	0	0.53	0.8	0.8	0.42	info@jyliving.co.uk~1~	
+2	2820	DRURY & COLE LTD	drury-cole.co.uk	0	0.53	0.8	0.8	0.42	property@drury-cole.co.uk~1~	
+2	2842	HANSPAL ESTATES LTD	hanspalestates.co.uk	0	0.53	0.8	0.8	0.42	info@hanspalestates.co.uk~1~	
+2	2845	RIZELLE LTD	rizelle.co.uk	0	0.53	0.8	0.8	0.42	contact@rizelle.co.uk~1~	
+(200 row(s))
