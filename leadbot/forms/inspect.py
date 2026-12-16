@@ -213,7 +213,7 @@ KINDS = [  # (kind, pattern)
 KIND_TEXT = {"heard": "Online search", "contact_method": "Email", "best_time": "Any time", "country": "United Kingdom",
              "city": "London", "who": "Contractor"}
 KIND_PREF = {
-    "heard": [r"search\s*engine|google|bing|internet|online|web\s*search|\bweb\b|website", r"^other\b|\bother\b"],
+    "heard": A.HEARD_PREF,                 # CONV1: search engine / online first, then their website, then 'Other'
     "contact_method": [r"e-?mail", r"phone|telephone|call"],
     "best_time": [r"\bany\s*time|anytime|no\s+preference|flexib|whenever|all\s+day|either"],
     "country": [r"united\s+kingdom|^\s*uk\s*$|great\s+britain|^\s*gb\s*$|^\s*england\s*$|^\s*britain\s*$"],
@@ -434,12 +434,13 @@ def _real_options(options: list[dict], key: str = "t") -> list[dict]:
 
 def _pick_option(options: list[dict], prefs: list[str], key: str = "t") -> str | None:
     real = _real_options(options, key)
-    who = prefs is KIND_PREF.get("who")
+    who, heard = prefs is KIND_PREF.get("who"), prefs is KIND_PREF.get("heard")
     for pat in prefs:
         for o in real:
-            if re.search(pat, o[key], re.I) and not UNFIT.search(o[key]) and not (who and A.NOT_US.search(o[key])):
-                return o["v"]               # CONV1 (review S3): 'who are you' never gets a role we don't have
-    return None
+            if re.search(pat, o[key], re.I) and not UNFIT.search(o[key]) and not (who and A.NOT_US.search(o[key])) \
+                    and not (heard and A.NAMED_REFERRER.search(o[key])):
+                return o["v"]               # CONV1: 'who are you' never gets a role we don't have (review S3);
+    return None                             # 'how did you find us' never a named referrer ('Google Ads', 'Friend')
 
 
 def pick_choice(options: list[dict], prefs: list[str], required: bool, key: str = "t") -> tuple[str | None, str]:

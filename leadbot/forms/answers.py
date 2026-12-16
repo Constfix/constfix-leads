@@ -138,7 +138,12 @@ WHO_KEY = re.compile(r"\bi\s*am\b|i'?m\s+an?\b|who\s+are\s+you|\byou\s+are\b|are
 UNSURE = re.compile(r"not\s+sure|unsure|don'?t\s+know|n/?a\b|tbc|to\s+be\s+confirmed|undecided|no\s+preference|"
                     r"\bflexible\b|\bany\b", re.I)
 SOON = re.compile(r"asap|as\s+soon|immediate|urgent|now|this\s+week|flexible|any\s*time|no\s+preference", re.I)
-HEARD_PREF = [r"search\s*engine|google|bing|internet|online|web\s*search|\bweb\b|website", r"^\s*other\b|\bother\b"]
+# 'How did you hear about / find us?': how we really found them - an internet search first ('Google/Other Search
+# Engine', 'Internet search', 'Online'), then their website, then 'Other'. Never a named referrer or a channel we didn't
+# use (Recommendation, Word of mouth, a person, Rightmove, LinkedIn...): with none of these on offer, no answer (CONV1,
+# lead 16 Dec: lease-extension 'How Did You Find Us?' got 'Website' though 'Google/Other Search Engine' was offered)
+HEARD_PREF = [r"search\s*engine|\bsearch\b|google|\bbing\b|yahoo|duckduckgo|internet|online|\bweb\s*search",
+              r"website|\bweb\s*site|\bweb\b", r"^\s*other\b|\bother\b|something\s+else|not\s+listed"]
 
 
 def _real(options: list[dict], key: str = "t") -> list[dict]:
@@ -464,6 +469,13 @@ LOCATION_KEY = re.compile(r"\bregion\b|\blocation\b|\barea\b|\bcountry\b|\bcount
                           r"\btown\b|\bcity\b|where\s+are\s+you|nearest", re.I)
 
 
+# a 'how did you find us' option that names someone or something that sent us ('Referred by a friend', 'Google Ads' is
+# not one) - never ours to say
+NAMED_REFERRER = re.compile(r"recommend|referr|word\s+of\s+mouth|friend|colleague|family|existing\s+(?:client|customer)|"
+                            r"\bads?\b|advert|advertis|sponsored|leaflet|flyer|newspaper|magazine|radio|\btv\b|"
+                            r"billboard|sign(?:age|board)?\b|event|exhibition|show\b", re.I)
+
+
 # a person's title as a list option ('Mr', 'Mrs.', 'Dr', 'Mx' ...)
 TITLE_OPT = re.compile(r"\s*(?:mr|mrs|ms|miss|mx|dr|prof(?:essor)?|sir|lady|lord|dame|rev(?:erend)?)\.?\s*", re.I)
 
@@ -515,9 +527,8 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
         o = _first_match(real, WHO_PREF, k, avoid=NOT_US)
         return (o["v"], "who") if o else (None, "none")
     if kind == "heard" or re.search(r"hear|find\s+(?:out\s+about\s+)?us|referr|source", key, re.I):
-        o = _first_match(real, HEARD_PREF, k)
-        if o:
-            return o["v"], "heard"
+        o = _first_match(real, HEARD_PREF, k, avoid=NAMED_REFERRER)
+        return (o["v"], "heard") if o else (None, "none")         # never a named referrer or channel we didn't use
     tk = text_kind(key)
     if tk == "budget":
         o = next((x for x in real if UNSURE.search(x[k])), None) or min(real, key=lambda x: _num(x[k]))

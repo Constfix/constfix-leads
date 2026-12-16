@@ -895,6 +895,18 @@ def test_a_gravity_failure_names_the_flagged_box_their_message_and_our_answer(la
     assert m["blocked_reason"].split("\n")[0] == m["blocked_reason"]          # the reason itself is unchanged
 
 
+def test_how_did_you_find_us_gets_the_honest_search_engine_answer(lane, site, browser):
+    """Lead 16 Dec (#821 lease-extension 'How Did You Find Us?*'): 'Google/Other Search Engine' is how we found them -
+    not 'Website' (first in their list), never a named referrer."""
+    from leadbot.forms import answers as A
+    m = _send(lane, site, browser, "conv1_gravity.html?v=ok")
+    sent = [b for p, b in Handler.posts if p == "/api/enquiry"]
+    assert m["status"] == "sent" and sent and sent[-1].get("input_8") == "Google/Other Search Engine", (m["status"], sent)
+    o = lambda *xs: [{"v": x, "t": x} for x in xs]                              # noqa: E731
+    assert A.choose(o("Recommendation", "Word of mouth", "Other"), "how did you hear about us") == ("Other", "heard")
+    assert A.choose(o("Recommendation", "Rightmove", "Zoopla"), "how did you hear about us") == (None, "none")
+
+
 def test_send_that_leaves_nothing_records_where_the_requests_after_the_click_went(lane, site, browser):
     """Live #891 abelsresidential / #864 vvproperties: 'no confirmation and the form is unchanged', nothing left the
     browser, busy 30-50 s - was a third-party step (hCaptcha, a form service) involved? Now the attempt's failure
