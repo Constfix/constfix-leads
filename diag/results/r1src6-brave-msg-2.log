@@ -1,0 +1,233 @@
+== diag r1src6-brave-msg-2 at 2026-12-16T14:58:17Z (server time UTC) ==
+
+$ sql: SELECT substr(ts, 1, 10) AS d, sum(units), count(*) FROM spend WHERE provider = 'brave' GROUP BY 1 ORDER BY 1
+d	sum(units)	count(*)
+2026-12-15	60	60
+2026-12-16	58	58
+(2 row(s))
+
+$ sql: SELECT note, sum(units) FROM spend WHERE provider = 'brave' GROUP BY 1 ORDER BY 2 DESC LIMIT 10
+note	sum(units)
+search	60
+website_lookup	58
+(2 row(s))
+
+$ sql: SELECT CASE WHEN area IS NOT NULL AND query LIKE '%' || area THEN substr(query, 1, length(query) - length(area)) ELSE query END AS tpl, segment, count(*) AS n, sum(runs > 0) AS ran, sum(runs) AS runs, sum(found) AS found, sum(verified) AS ver, sum(retired) AS ret FROM keywords WHERE source = 'brave' GROUP BY 1, 2 ORDER BY 5 DESC LIMIT 45
+tpl	segment	n	ran	runs	found	ver	ret
+residential property management 	core	176	8	8	32	3	0
+block management company 	core	198	4	4	14	0	0
+leasehold management company 	core	198	4	4	20	0	0
+lettings and property management 	core	198	4	4	21	4	0
+residential block management 	core	198	4	4	11	1	0
+RTM managing agent 	core	176	3	3	6	0	0
+almshouse charity 	core	77	3	3	17	0	0
+bathroom supplier 	sellers	77	3	3	27	0	0
+managing agent 	core	176	3	3	8	0	0
+managing agents for flats 	core	198	3	3	11	0	0
+property management company 	core	198	3	3	14	2	0
+RTM company managing agent 	core	198	2	2	3	1	0
+estate management company 	core	198	2	2	2	0	0
+fire door inspection 	finders	77	2	2	24	2	0
+fully managed lettings 	core	198	2	2	12	0	0
+EICR testing company 	finders	77	1	1	16	3	0
+asbestos survey company 	finders	77	1	1	12	1	0
+chartered building surveyors 	finders	77	1	1	13	0	0
+fire risk assessment company 	finders	77	1	1	13	1	0
+fire safety consultants 	finders	77	1	1	11	1	0
+independent loss adjusters 	event_driven	77	1	1	5	0	0
+leak detection company 	finders	55	1	1	17	5	0
+legionella risk assessment 	finders	77	1	1	17	0	0
+loss adjuster 	event_driven	55	1	1	6	0	0
+serviced accommodation management 	operators	55	1	1	15	1	0
+CCTV drain survey 	finders	77	0	0	0	0	0
+EPC assessor 	finders	55	0	0	0	0	0
+HMO management 	operators	55	0	0	0	0	0
+HMO management company 	operators	77	0	0	0	0	0
+approved contractor application property management	portals	1	0	0	0	0	0
+asbestos surveyors 	finders	77	0	0	0	0	0
+become an approved contractor managing agent	portals	1	0	0	0	0	0
+block of flats insurance broker 	event_driven	77	0	0	0	0	0
+building surveyor 	finders	55	0	0	0	0	0
+co-living operator London	operators	1	0	0	0	0	0
+contractor registration form block management	portals	1	0	0	0	0	0
+damp and mould survey 	finders	77	0	0	0	0	0
+damp surveyors 	finders	77	0	0	0	0	0
+drainage CCTV survey 	finders	77	0	0	0	0	0
+electrical testing company 	finders	1	0	0	0	0	0
+fire door supplier 	sellers	77	0	0	0	0	0
+fire risk assessor 	finders	55	0	0	0	0	0
+fire risk assessors 	finders	77	0	0	0	0	0
+health and safety consultants 	finders	77	0	0	0	0	0
+house clearance company 	event_driven	55	0	0	0	0	0
+(45 row(s))
+
+$ sql: SELECT CASE WHEN k.area IS NOT NULL AND k.query LIKE '%' || k.area THEN substr(k.query, 1, length(k.query) - length(k.area)) ELSE k.query END AS tpl, count(f.id) AS firms, sum(f.status IN ('verified', 'contacted', 'replied')) AS ok, sum(f.channel = 'form' AND f.status IN ('verified', 'contacted', 'replied')) AS form FROM firms f JOIN keywords k ON k.query = f.keyword AND k.source = 'brave' WHERE f.source = 'brave' GROUP BY 1 ORDER BY 2 DESC LIMIT 40
+tpl	firms	ok	form
+residential property management 	32	8	3
+bathroom supplier 	27	0	0
+fire door inspection 	24	4	2
+lettings and property management 	21	10	3
+leasehold management company 	20	4	0
+legionella risk assessment 	17	1	0
+leak detection company 	17	6	5
+almshouse charity 	17	1	0
+EICR testing company 	16	5	3
+serviced accommodation management 	15	5	1
+property management company 	14	4	2
+block management company 	14	0	0
+fire risk assessment company 	13	1	1
+chartered building surveyors 	13	4	0
+fully managed lettings 	12	4	0
+asbestos survey company 	12	4	1
+residential block management 	11	1	1
+managing agents for flats 	11	0	0
+fire safety consultants 	11	2	1
+managing agent 	8	0	0
+loss adjuster 	6	1	0
+RTM managing agent 	6	1	0
+independent loss adjusters 	5	0	0
+RTM company managing agent 	3	2	1
+estate management company 	2	1	0
+(25 row(s))
+
+$ sql: SELECT reject_reason, count(*) FROM firms WHERE source = 'brave' AND status = 'rejected' GROUP BY 1 ORDER BY 2 DESC LIMIT 12
+reject_reason	count(*)
+not confirmed corporate (PECR)	62
+site unreachable or blocks bots (blocked)	50
+area unknown	27
+segment 'sellers' is switched off	26
+outside area (London and the towns within about an hour of it)	20
+no target segment fit (site doesn't show a target type)	20
+fire-protection installer: does the same work as us (competitor)	8
+site unreachable or blocks bots (ConnectError)	7
+site unreachable or blocks bots (ConnectTimeout)	6
+repair contractor that competes with us	5
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)	4
+fire-alarm / sprinkler / security installer: another trade, not a lead	4
+(12 row(s))
+
+$ sql: SELECT count(*), sum(f.keyword IS NULL) FROM firms f WHERE f.source = 'brave'
+count(*)	sum(f.keyword IS NULL)
+347	0
+(1 row(s))
+
+$ sql: SELECT m.variant, count(*) AS clicks, sum(CASE WHEN m.status = 'sending' OR (m.status = 'sent' AND (COALESCE(m.proof_level, '') IN ('email', 'server', 'page') OR (COALESCE(m.proof_level, '') NOT IN ('unconfirmed', 'failed') AND COALESCE(m.blocked_reason, '') NOT LIKE 'sent_unconfirmed%'))) THEN 1 ELSE 0 END) AS accepted, sum(m.personal_line) AS with_ch_line, min(m.created_at), max(m.created_at) FROM messages m WHERE m.channel = 'form' AND m.status IN ('sent', 'failed', 'sending') AND COALESCE(m.variant, '') NOT IN ('assist', 'by_hand') GROUP BY 1 ORDER BY 2 DESC LIMIT 30
+variant	clicks	accepted	with_ch_line	min(m.created_at)	max(m.created_at)
+form-pro-1	143	72	0	2026-12-15 22:28:14	2026-12-16 14:57:43
+form-pro-2	143	67	0	2026-12-15 22:28:16	2026-12-16 14:57:44
+form-pro-3	143	71	0	2026-12-15 22:28:22	2026-12-16 14:57:46
+form-approved-1	36	24	0	2026-12-15 14:34:43	2026-12-15 20:21:36
+form-approved-3	36	23	0	2026-12-15 14:34:18	2026-12-15 20:20:22
+form-approved-2	35	20	0	2026-12-15 14:36:09	2026-12-15 20:18:29
+form-approved-1-nf	18	9	0	2026-12-15 21:12:46	2026-12-15 22:18:30
+form-approved-2-nf	18	15	0	2026-12-15 21:12:56	2026-12-15 22:24:39
+form-approved-3-nf	18	11	0	2026-12-15 21:14:02	2026-12-15 22:24:55
+form-approved-4-nf	17	8	0	2026-12-15 21:14:06	2026-12-15 22:16:20
+form-approved-5-nf	17	7	0	2026-12-15 21:14:14	2026-12-15 22:17:21
+form-approved-6-nf	17	10	0	2026-12-15 21:14:14	2026-12-15 22:17:30
+form-approved-4	9	7	0	2026-12-15 20:43:36	2026-12-15 22:12:57
+form-approved-5	9	6	0	2026-12-15 20:44:37	2026-12-15 22:24:19
+form-referral-1-nf	9	6	0	2026-12-15 21:15:59	2026-12-15 22:25:46
+form-referral-2-nf	9	6	0	2026-12-15 21:22:07	2026-12-15 22:25:48
+form-referral-3-nf	9	3	0	2026-12-15 21:22:23	2026-12-15 22:25:57
+form-approved-6	8	6	0	2026-12-15 20:44:51	2026-12-15 22:11:59
+form-referral-1	6	4	0	2026-12-15 15:57:04	2026-12-15 22:26:47
+form-referral-2	6	5	0	2026-12-15 15:10:54	2026-12-15 21:28:52
+form-referral-3	6	5	0	2026-12-15 15:20:47	2026-12-15 22:26:35
+form-reinstate-1	2	1	0	2026-12-15 16:45:25	2026-12-15 20:22:00
+form-reinstate-1-nf	1	1	0	2026-12-15 21:30:35	2026-12-15 21:30:35
+form-reinstate-2	1	0	0	2026-12-15 17:06:21	2026-12-15 17:06:21
+form-reinstate-3	1	1	0	2026-12-15 19:06:35	2026-12-15 19:06:35
+(25 row(s))
+
+$ sql: SELECT m.variant, r.category, count(DISTINCT r.firm_id) FROM replies r JOIN messages m ON m.id = r.message_id WHERE m.channel = 'form' GROUP BY 1, 2 ORDER BY 1, 3 DESC LIMIT 40
+variant	category	count(DISTINCT r.firm_id)
+form-approved-1	autoack	2
+form-approved-2	autoack	2
+form-approved-2	interested	1
+form-approved-2-nf	other	1
+form-approved-3	stop	1
+form-approved-3-nf	autoack	1
+form-approved-5	stop	1
+form-approved-5	autoack	1
+form-approved-6-nf	stop	1
+form-approved-6-nf	autoack	1
+form-pro-1	autoack	10
+form-pro-1	price	1
+form-pro-1	job	1
+form-pro-2	autoack	4
+form-pro-2	stop	1
+form-pro-3	autoack	4
+form-pro-3	stop	1
+form-referral-1-nf	autoack	1
+form-referral-3	autoack	1
+form-referral-3-nf	autoack	1
+form-reinstate-1	other	1
+form-reinstate-1	autoack	1
+(22 row(s))
+
+$ sql: SELECT m.personal_line, count(*) AS clicks, sum(CASE WHEN m.status = 'sending' OR (m.status = 'sent' AND (COALESCE(m.proof_level, '') IN ('email', 'server', 'page') OR (COALESCE(m.proof_level, '') NOT IN ('unconfirmed', 'failed') AND COALESCE(m.blocked_reason, '') NOT LIKE 'sent_unconfirmed%'))) THEN 1 ELSE 0 END) AS accepted, count(DISTINCT CASE WHEN r.category = 'autoack' THEN r.firm_id END) AS acks, count(DISTINCT CASE WHEN r.category NOT IN ('autoack', 'bounce', 'ooo') THEN r.firm_id END) AS human FROM messages m LEFT JOIN replies r ON r.message_id = m.id WHERE m.channel = 'form' AND m.status IN ('sent', 'failed', 'sending') AND m.variant LIKE 'form-pro%' GROUP BY 1
+personal_line	clicks	accepted	acks	human
+0	431	212	18	3
+(1 row(s))
+
+$ sql: SELECT m.body_variant, m.variant, m.personal_line, count(*) AS sent, count(DISTINCT CASE WHEN r.category = 'autoack' THEN r.firm_id END) AS acks, count(DISTINCT CASE WHEN r.category NOT IN ('autoack', 'bounce', 'ooo') THEN r.firm_id END) AS human, count(DISTINCT CASE WHEN r.category IN ('stop', 'complaint') THEN r.firm_id END) AS stops FROM messages m LEFT JOIN replies r ON r.message_id = m.id WHERE m.channel = 'email' AND m.status = 'sent' GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 20
+body_variant	variant	personal_line	sent	acks	human	stops
+email-big-1p	bm-B	0	7	1	0	0
+email-approved_contractor-1	A	0	4	0	0	0
+email-approved_contractor-1	B	0	4	0	0	0
+email-approved_contractor-2	A	0	4	0	1	1
+email-approved_contractor-2	B	0	4	0	0	0
+email-approved_contractor-3	B	0	4	0	0	0
+email-big-1p	bm-Ap	0	4	2	0	0
+email-approved_contractor-3	A	0	3	0	0	0
+email-big-1	bm-A	0	3	1	0	0
+email-approved_contractor-1-nf	B	0	2	0	0	0
+email-approved_contractor-2-nf	A	0	2	0	0	0
+None	None	0	1	0	0	0
+email-approved_contractor-1-nf	A	0	1	0	0	0
+email-approved_contractor-2-nf	B	0	1	0	0	0
+email-approved_contractor-3-nf	A	0	1	0	0	0
+email-approved_contractor-3-nf	B	0	1	0	1	0
+email-big-1	bm-A	1	1	0	0	0
+email-big-1	bm-B	1	1	0	0	0
+email-reinstatement-1	B	0	1	0	0	0
+email-reinstatement-2	B	0	1	0	0	0
+(20 row(s))
+
+$ sql: SELECT count(*), sum(message_id IS NULL), sum(firm_id IS NULL) FROM replies
+count(*)	sum(message_id IS NULL)	sum(firm_id IS NULL)
+50	0	0
+(1 row(s))
+
+$ sql: SELECT r.category, r.message_id IS NULL AS no_msg, count(*) FROM replies r GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 20
+category	no_msg	count(*)
+autoack	0	33
+stop	0	6
+bounce	0	4
+other	0	3
+interested	0	1
+job	0	1
+ooo	0	1
+price	0	1
+(8 row(s))
+
+$ sql: SELECT m.variant, COALESCE(m.proof_level, 'none') AS pl, count(*) FROM messages m WHERE m.channel = 'form' AND m.status IN ('sent', 'failed', 'sending') AND m.variant LIKE 'form-pro%' GROUP BY 1, 2 ORDER BY 1, 3 DESC LIMIT 30
+variant	pl	count(*)
+form-pro-1	failed	60
+form-pro-1	page	34
+form-pro-1	server	28
+form-pro-1	unconfirmed	11
+form-pro-1	email	10
+form-pro-2	failed	68
+form-pro-2	server	31
+form-pro-2	page	31
+form-pro-2	unconfirmed	8
+form-pro-2	email	5
+form-pro-3	failed	63
+form-pro-3	page	37
+form-pro-3	server	28
+form-pro-3	unconfirmed	9
+form-pro-3	email	5
+form-pro-3	none	1
+(16 row(s))
