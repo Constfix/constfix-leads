@@ -1,0 +1,6 @@
+# SUPPLY1: which tunables the live bot really uses (DB copy vs the file) - read-only
+sql: SELECT key, json_extract(value,'$.version') v, updated_at, substr(reason,1,80) r, length(value) len FROM tunables
+sql: SELECT json_extract(value,'$.finder.ch_requests_per_day') ch_day, json_extract(value,'$.finder.ch_requests_per_run') ch_run, json_extract(value,'$.finder.guess_officer_per_day') officer, json_extract(value,'$.finder.rsh') rsh, json_extract(value,'$.finder.safeagent') safeagent, json_extract(value,'$.finder.gap_fill.enabled') gap, json_extract(value,'$.finder.yield_quota.enabled') quota, json_extract(value,'$.finder.rewatch') rewatch FROM tunables WHERE key='all'
+sql: SELECT json_extract(value,'$.finder.ctlog') ctlog, json_extract(value,'$.finder.topup_queue') topup, json_extract(value,'$.finder.guess_workers') gw, json_extract(value,'$.forms_filter') ff, json_extract(value,'$.finder.directory_pages_per_day') dpd, json_extract(value,'$.finder.portal_repair_pages') prp FROM tunables WHERE key='all'
+sql: SELECT substr(ts,1,16) t, substr(data,1,200) d FROM events WHERE type='tunable_change' ORDER BY id DESC LIMIT 10
+sql: SELECT json_extract(value,'$.segments.core') core FROM tunables WHERE key='all'
