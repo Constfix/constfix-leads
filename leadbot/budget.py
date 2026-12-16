@@ -5,6 +5,8 @@ Free allowances are tracked so the bot uses them first:
 - brave:   $5 monthly credit (~1,000 queries), then $5 / 1,000
 - millionverifier: prepaid packs (~$39 / 10,000); we log $0.0039 per check
 - hunter:  subscription ($49/month) logged once per month when active
+- mojeek:  Business plan £3 / 1,000 queries (~$3.80; no monthly free allowance) - OFF unless Ray signs up and the
+           monthly budget allows it (finder/mojeek.py)
 """
 from __future__ import annotations
 
@@ -14,16 +16,17 @@ from datetime import datetime, timezone
 PRICES = {
     "places": {"free_per_month": 1000, "usd_per_unit": 35 / 1000},
     "brave": {"free_per_month": 1000, "usd_per_unit": 5 / 1000},
+    "mojeek": {"free_per_month": 0, "usd_per_unit": 3.8 / 1000},   # B4: Business plan £3 / 1,000 (storage rights)
     "millionverifier": {"free_per_month": 0, "usd_per_unit": 39 / 10000},
     "hunter": {"free_per_month": 0, "usd_per_unit": 0.0},   # subscription, logged separately
 }
 
 
-# spend lines with their own monthly cap, never paid-data spend (review B6: one list for both Claude finders -
-# LEAD3's claude_search 'anthropic_ws' and BLOCKB's claude_sites 'anthropic_ws_sites'; a cent there must never stop
-# Brave's free share while budget.default_monthly_usd is 0)
-OWN_LINES = ("anthropic_ws", "anthropic_ws_sites")
 PACE_BLOCKS = {"brave": 6}         # LEAD3: free share spread over the day (see Budget.paced_share)
+# spend lines with their own monthly cap, never paid-data spend (review B6: ONE list - LEAD3's claude_search
+# 'anthropic_ws', CONV1's AI opening line 'anthropic_lines', BLOCKB's claude_sites 'anthropic_ws_sites'; a cent there
+# must never stop Brave's free share while budget.default_monthly_usd is 0). Used by spent_usd and the dashboard.
+OWN_LINES = ("anthropic_ws", "anthropic_lines", "anthropic_ws_sites")
 
 
 class Budget:
@@ -46,7 +49,8 @@ class Budget:
         if provider:
             return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider=?",
                                         (self.month_start(), provider), 0.0))
-        # the AI ('llm') and the Claude website finder (OWN_LINES: its own cap) are not paid-data spend
+        # the checker AI ('llm') and OWN_LINES (claude_search, the AI opening line, the Claude website finder) have
+        # their own caps: not paid-data spend
         return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider NOT IN ('llm', "
                                     + ",".join(f"'{p}'" for p in OWN_LINES) + ")", (self.month_start(),), 0.0))
 

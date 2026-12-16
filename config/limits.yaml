@@ -81,6 +81,16 @@ placement:                         # "is our email going to spam?" checks, all d
 contact_rules:
   reply_kit: true                  # IMP2c (16 Dec): a person's interested / docs reply -> Ray's Telegram gets the documents
                                    # + a one-line suggested answer to forward himself (never sent to the lead)
+  interested_alert: true           # BOARD BACKLOG (16 Dec): a person's interested / positive reply -> Ray's alert names
+                                   # the firm, our form / email that reached them, a snippet of their words and a
+                                   # one-tap "I've answered" (also on the chat line). Replaces the plain reply alert for
+                                   # those replies; the bot never replies. false = the plain alert as before
+  ai_personal_line: false          # CONV1 (Ray 16 Dec 16:00 UK, via the lead) - BUILT OFF until Ray approves real
+                                   # samples ('leadbot outreach_mail.ai_line --preview --n 10'): Claude writes ONE true
+                                   # sentence about the firm from its own cached site text after Ray's intro in his
+                                   # pro forms / big-manager emails; any guard failure -> Ray's message unchanged
+  ai_line_monthly_usd: 0           # its own budget line (spend provider 'anthropic_lines'); 0 = nothing is spent
+  ai_line_preview_usd: 0.05        # the read-only preview's own small allowance (10 examples cost ~$0.01)
   min_days_between_messages: 30
   max_unanswered_messages: 3
   max_cold_followups: 1
@@ -99,6 +109,9 @@ contact_rules:
                                    # "more than 50" over 50) in the email lane's first email and the 'pro' first forms;
                                    # forms up to 105 words and emails up to email.max_body_words_with_line with it,
                                    # else left out; messages.personal_line=1 (wording card: with vs without)
+  block_count_line_rotation: false # BLOCKLINE (16 Dec): the same line in the 2-week ROTATION forms too (same rules: the
+                                   # switch above, 3+ block companies, firm link or strict match, within 105 words).
+                                   # OFF: whether rotations carry it is Ray's call (research R1 round 8 (3))
   subcontract_lane: false          # LEAD3 (16 Dec): contractors that SUBCONTRACT as leads (checker/subcontract.py). Ray
                                    # approved the lead type; his wording is NOT approved: OFF. false = the checker drops
                                    # them as competitors as before. true = they become segment 'subcontract_partner';
@@ -229,6 +242,22 @@ finder:
   claude_sites:                    # BLOCKB 16 Dec (lead): Claude web-search website finder for register rows with no
     monthly_cap_usd: 0             # site (finder/claude_sites.py). 0 = OFF. Its own spend line (anthropic_ws_sites),
     per_hour: 30                   # never the AI cap / paid-data budget. Read 'leadbot finder.claude_sites --measure'.
+  claude_search:                   # LEAD3 (16 Dec): Claude API web search as a lead finder (finder/claude_search.py,
+    enabled: true                  # research R1 round 10). Ray approved the spend 16 Dec 15:52-15:58 UK ("go ahead",
+    monthly_cap_usd: 17            # "use it all up"). Own spend line (provider 'anthropic_ws'), a hard stop at this
+                                   # cap, separate from llm.monthly_cap_usd (the checker AI keeps ~$2 of the balance)
+    pilot_runs: 150                # stage gate: these runs first; 24 h after the last one, go on to the cap only if
+    pilot_min_form_capable_per_run: 0.3   # the checker made >= this many form-capable firms per run, else stop
+    runs_per_day: 60               # paced evenly over the UK day (outer boroughs / commuter towns, core types first)
+  rates:                           # B4 16 Dec: council business-rates (NNDR) lists, COMPANY ratepayers only (finder/
+    files: []                      # rates.py). OFF while empty. A person lists a council's file here ONLY after reading
+                                   # the council's page and re-use terms ('leadbot finder.rates --probe' prints them):
+                                   # - {council: "Waltham Forest", url: "https://.../business-rates.csv"}  (https CSV /
+                                   # XLSX). 'Not for marketing' = never; Barnet and Camden are ignored even if listed.
+  mojeek:                          # B4 16 Dec: Mojeek Search API (finder/mojeek.py), OFF. PAID - Ray's decision; he has
+    plan: ""                       # NOT signed up and the bot never signs up. Only 'business' (the plan whose terms
+    results: 40                    # allow keeping results) lets it run, with MOJEEK_KEY, budget and tunables
+                                   # sources.mojeek > 0. Never 'startup' (1-hour cache only).
 
 llm:
   monthly_cap_usd: 50              # Ray (15 Dec 17:36): "ai this month cost increase it its okey" - was 5
@@ -240,4 +269,5 @@ checker:
   team_page:                       # ENH2 (16 Dec): email-lane firms with only general inboxes - a named person's address the
     "on": false                      # firm publishes on its own team page (checker/team_page.py). OFF until 'leadbot
     per_run: 30                    # checker.team_page --report' has been read; then up to per_run firms an hour.
+
 daily_report_time: "18:00"

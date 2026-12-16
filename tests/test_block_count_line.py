@@ -24,11 +24,13 @@ def _firm(ctx, channel="form", big=None, name="Quillbrook Block Management Ltd",
     return fid
 
 
-def _blocks(ctx, fid, n, linked=True, name="Quillbrook Block Management Ltd"):
+def _blocks(ctx, fid, n, linked=True, name="Quillbrook Block Management Ltd", how="company number (check)"):
+    """The agent row; linked=True: linked as the checker's strict matcher links it (lead 16 Dec: only a STRICT link
+    states a number - how='name_only' is the agents job's old name link, which never does)."""
     from leadbot.finder.agents import akey, ensure_table
     ensure_table(ctx)
-    ctx.db.execute("INSERT OR REPLACE INTO ch_agents(key, label, blocks, state, firm_id) VALUES (?,?,?,?,?)",
-                   (akey(name.upper()), name.upper(), n, "done", fid if linked else None))
+    ctx.db.execute("INSERT OR REPLACE INTO ch_agents(key, label, blocks, state, firm_id, link_how) VALUES (?,?,?,?,?,?)",
+                   (akey(name.upper()), name.upper(), n, "done", fid if linked else None, how if linked else None))
 
 
 def _row(ctx, fid):
@@ -50,6 +52,9 @@ def test_line_needs_the_firm_link_and_the_switch(ctx, monkeypatch):
     fid = _firm(ctx)
     _blocks(ctx, fid, 12, linked=False)                                          # a name match is not enough to say it
     assert w.block_count_line(ctx, _row(ctx, fid)) is None
+    for weak in ("name_only", "unproved", "relink: exact name", None):          # linked, but not by strict proof
+        _blocks(ctx, fid, 12, how=weak)
+        assert w.block_count_line(ctx, _row(ctx, fid)) is None, weak
     _blocks(ctx, fid, 12)
     assert w.block_count_line(ctx, _row(ctx, fid)) == LINE12
     assert ctx.limits.get("contact_rules", "block_count_line") is True

@@ -327,13 +327,16 @@ def costs(c, limits, now: datetime, dry_run: bool) -> dict:
     brave_today = int(_scalar(c, "SELECT SUM(units) FROM spend WHERE provider='brave' AND ts>=?",
                               (day_bounds(now.date())[0],)))
     llm = float(_scalar(c, "SELECT SUM(cost_usd) FROM spend WHERE provider='llm' AND ts>=?", (month,), 0.0))
-    from leadbot.budget import OWN_LINES                 # review B6: the Claude finders' own lines, one list
+    from leadbot.budget import OWN_LINES                 # review B6: the AI finders' own lines, one list
     paid = float(_scalar(c, "SELECT SUM(cost_usd) FROM spend WHERE provider NOT IN ('llm'," +
                             ",".join(f"'{p}'" for p in OWN_LINES) + ") AND ts>=?", (month,), 0.0))
+    web_ai = float(_scalar(c, "SELECT SUM(cost_usd) FROM spend WHERE provider='anthropic_ws' AND ts>=?", (month,), 0.0))
     return {"brave_used": brave, "brave_free": BRAVE_FREE_PER_MONTH,
             "brave_left": max(0, BRAVE_FREE_PER_MONTH - brave), "brave_today": brave_today,
             "ai_usd": round(llm, 2), "ai_cap_usd": float(_lim(limits, "llm", "monthly_cap_usd", default=5)),
-            "paid_usd": round(paid, 2), "paid_cap_usd": float(_lim(limits, "budget", "default_monthly_usd", default=0))}
+            "paid_usd": round(paid, 2), "paid_cap_usd": float(_lim(limits, "budget", "default_monthly_usd", default=0)),
+            "claude_search_usd": round(web_ai, 2),      # LEAD3: Claude web-search finder, its own cap
+            "claude_search_cap_usd": float(_lim(limits, "finder", "claude_search", "monthly_cap_usd", default=0))}
 
 
 def deliverability(c, limits, now: datetime, dry_run: bool) -> dict:

@@ -10,16 +10,16 @@ from __future__ import annotations
 import math
 import time
 
-from . import brave, ch_bulk, companies_house, directories, health, keywords, osm, pipeline, places
+from . import brave, ch_bulk, companies_house, directories, health, keywords, mojeek, osm, pipeline, places
 from .store import Store
 from .tenders import run_tenders
 
 __all__ = ["run_discovery", "run_tenders"]
 
 FREE = ("ch_bulk", "companies_house", "osm", "directories")
-PAID = ("brave", "places")
+PAID = ("brave", "places", "mojeek")     # B4: mojeek OFF (Business plan + key + budget + tunables sources.mojeek)
 RUNNERS = {"ch_bulk": ch_bulk.discover, "companies_house": companies_house.discover, "osm": osm.discover, "directories": directories.discover,
-           "brave": brave.discover, "places": places.discover}
+           "brave": brave.discover, "places": places.discover, "mojeek": mojeek.discover}
 
 
 def _available(ctx, source: str) -> bool:
@@ -30,6 +30,8 @@ def _available(ctx, source: str) -> bool:
         return bool(s.brave_key)
     if source == "places":
         return bool(s.places_key)
+    if source == "mojeek":              # only on the Business plan (storage rights) with a key
+        return mojeek.allowed(ctx)[0]
     return True
 
 

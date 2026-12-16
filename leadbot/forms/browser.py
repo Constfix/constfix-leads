@@ -448,23 +448,41 @@ ANALYSE_JS = ANALYSE_JS.replace("__NEXT_HELPER__", NEXT_HELPER_JS)
 
 
 def analyse(page) -> dict:
-    """Read the main frame and every child frame; merge forms and captcha signals into one dict."""
+    """Read the main frame and every child frame; merge forms and captcha signals into one dict.
+    CONV1 (R3 card 3): a chat provider's frame, and any box inside a chat widget's own container, is never a candidate
+    form - filling it would start a live chat or a bot conversation (forms/chat.py); counted in info['chat_skipped']."""
+    from . import chat as CH
     info: dict | None = None
+    skipped = 0
     for fi, frame in enumerate(page.frames):
+        if fi > 0 and CH.is_chat_frame(getattr(frame, "url", "")):
+            skipped += 1
+            continue
         try:
             part = frame.evaluate(ANALYSE_JS, fi)
         except Exception:
             if fi == 0:      # the page itself can't be read (hung, crashed, browser killed): not "no form"
                 raise
             continue
+        try:
+            in_chat = {str(x) for x in (frame.evaluate(CH.CHAT_FORMS_JS, CH.CHAT_CONTAINER_SRC) or [])}
+        except Exception:
+            in_chat = set()
+        if in_chat:
+            before = len(part["forms"])
+            part["forms"] = [f for f in part["forms"] if str(f.get("index")) not in in_chat]
+            skipped += before - len(part["forms"])
         if info is None:
             info = part
             continue
         info["forms"] += part["forms"]
         for k in ("iframes", "scripts", "cap_nodes", "inline_captcha"):
             info[k] += part[k]
-    return info or {"url": page.url, "title": "", "h1": "", "text": "", "links": [], "iframes": [], "scripts": [],
+    info = info or {"url": page.url, "title": "", "h1": "", "text": "", "links": [], "iframes": [], "scripts": [],
                     "cap_nodes": [], "inline_captcha": [], "forms": []}
+    if skipped:
+        info["chat_skipped"] = skipped
+    return info
 
 
 # ---------------------------------------------------------------- cookie / consent banners

@@ -185,7 +185,7 @@ def test_measure_is_read_only_and_reports_rates(ctx, rows, monkeypatch):
     assert "T3 68310" in text and "outcome added: 1" in text and "ON" in text.splitlines()[0]
 
 
-@pytest.mark.parametrize("line", ["anthropic_ws", "anthropic_ws_sites"])
+@pytest.mark.parametrize("line", ["anthropic_ws", "anthropic_lines", "anthropic_ws_sites"])
 def test_claude_finder_spend_never_stops_brave_free_share(ctx, line):
     """Review B6: with budget.default_monthly_usd 0, a paid-data total above 0 refuses every provider for the month.
     Both Claude finders' spend lines are their own - Brave's free share stays usable."""

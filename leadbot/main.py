@@ -446,6 +446,25 @@ def job_activity_sweep(ctx):
                  res["ranked_low"])
 
 
+def job_claude_search(ctx):
+    """LEAD3: the Claude web-search finder (finder/claude_search.py): a few paced runs; limits finder.claude_search
+    (switch, monthly cap, pilot gate)."""
+    from .finder import claude_search
+    res = claude_search.tick(ctx)
+    if res and res.get("runs"):
+        log.info("claude search (%s): %s runs, %s new firms, $%.3f", res["stage"], res["runs"], res["added"],
+                 res["cost"])
+
+
+def job_brave_names(ctx):
+    """LEAD3 (Brave's terms: results are transient pointers): firms found by web search get their names from
+    Companies House or their own site once, never a result's title (finder/brave.py rename_sweep; no web request)."""
+    from .finder.brave import rename_sweep
+    res = rename_sweep(ctx, apply=True)
+    if res and res.get("renamed"):
+        log.info("brave names: %s renamed (%s)", res["renamed"], res["by"])
+
+
 def job_wrong_site_sweep(ctx):
     """LEAD3 (R2 round 3, R6 / R7): firms whose guessed website is another business at the same registered office or
     a hosting staging copy are rejected, once per rules version, no web request (finder/wrong_site.py)."""
@@ -632,6 +651,19 @@ def _licensing_urgent(ctx) -> bool:
     return pending(ctx)
 
 
+def job_rates(ctx):
+    """B4 (16 Dec): council business-rates lists -> company ratepayers with property names, rated in our area ->
+    Companies House (active corporate) -> finder with the rated office postcode as proof -> checker. OFF until a person
+    lists a council's file after reading its terms: limits finder.rates.files."""
+    from .finder.rates import run
+    run(ctx)
+
+
+def _rates_urgent(ctx) -> bool:
+    from .finder.rates import pending
+    return pending(ctx)
+
+
 def job_charities(ctx):
     """BLOCKB (16 Dec): Charity Commission register extract -> housing charities that are bodies corporate (CIOs,
     charitable companies) in our area with a website -> the checker. OFF until the lead has read the read-only
@@ -767,6 +799,13 @@ def job_reclassify(ctx):
                  res["firms_restored"])
 
 
+def job_contact_names(ctx):
+    """B4 (16 Dec, R2 round 5 #335 Mylako 'Valuations'): stored first names that are role / department / place words
+    are moved to contacts.first_name_was (never deleted; checker/contact_names.py)."""
+    from .checker.contact_names import recheck
+    recheck(ctx)
+
+
 def job_hygiene(ctx):
     from .hygiene import run_nightly
     run_nightly(ctx)
@@ -870,6 +909,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
         Job("deliverability", job_deliverability, at="07:15", pausable=False),
         Job("hygiene", job_hygiene, at="02:30"),
+        Job("contact_names", job_contact_names, at="02:50"),                # B4: role words never a first name
         Job("reclassify", job_reclassify, every=timedelta(hours=6)),
         Job("ops", job_ops, at="03:15", pausable=False),
         Job("ray_sync", job_ray_sync, every=timedelta(hours=2), pausable=False),
@@ -889,6 +929,8 @@ def jobs(ctx=None) -> list[Job]:
             urgent_every=timedelta(minutes=30)),                                 # SOURCE1: off until switched on
         Job("licensing", job_licensing, every=timedelta(hours=12), lane="find", urgent=_licensing_urgent,
             urgent_every=timedelta(hours=2)),                                    # SOURCE1: off until switched on
+        Job("rates", job_rates, every=timedelta(hours=12), lane="find", urgent=_rates_urgent,
+            urgent_every=timedelta(hours=2)),                                    # B4: off until a file is listed
         Job("rsh", job_rsh, every=timedelta(hours=12), lane="find", urgent=_rsh_urgent,
             urgent_every=timedelta(hours=2)),
         Job("charities", job_charities, every=timedelta(hours=12), lane="find", urgent=_charities_urgent,
@@ -907,6 +949,8 @@ def jobs(ctx=None) -> list[Job]:
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
         Job("pecr_name_sweep", job_pecr_name_sweep, every=timedelta(hours=2), lane="find"),   # ENH1: once per firm
         Job("wrong_site_sweep", job_wrong_site_sweep, every=timedelta(hours=2), lane="find"),  # LEAD3: once (R6/R7)
+        Job("brave_names", job_brave_names, every=timedelta(hours=2), lane="find"),            # LEAD3: once
+        Job("claude_search", job_claude_search, every=timedelta(minutes=20), lane="find"),     # LEAD3: paced
         Job("landlord_sweep", job_landlord_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("finance_legal_sweep", job_finance_legal_sweep, every=timedelta(hours=2), lane="find"),  # ENH1: once
         Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm

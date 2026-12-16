@@ -49,6 +49,7 @@ MAX_MSG = 4000            # under Telegram's 4096, with room to spare
 OUTCOMES = {"interested": "interested", "job": "job", "approved": "approved us (crossed off)",
             "not_interested": "not interested", "wrong_contact": "wrong contact"}
 CONFIRM_MINUTES = 10
+ANSWERED_NOTE = "✅ I've answered"
 WATCH_MINUTES = 5              # how often the live 'must be zero' checks run
 BOOT = secrets.token_hex(4)    # this process; the go-live check runs in the process started by /golive's restart
 MAX_PUSH_PER_DAY = 20     # new CAPTCHA / tick-box forms pushed to Ray one by one; the rest wait in /queue
@@ -403,6 +404,11 @@ class TelegramBot:
             if cq["from"]["id"] != self.n.owner:
                 return
             self.handle_callback(cq.get("data", ""))
+            if str(cq.get("data", "")).startswith("warm_done:"):     # "I've answered" tapped in the chat: the
+                try:                                                  # app's copy of the alert is done too
+                    notify.done_by_button(self.ctx.db, cq["data"], f"{ANSWERED_NOTE} (in the chat)")
+                except Exception as e:                                # noqa: BLE001
+                    log.warning("app inbox not marked: %s", type(e).__name__)
             try:
                 self.n.client.post(f"{self.n.base}/answerCallbackQuery", json={"callback_query_id": cq["id"]})
             except httpx.HTTPError:
