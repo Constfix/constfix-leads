@@ -1,0 +1,441 @@
+"""Lost managing agents (LEAD3 16 Dec; research R2 card A1, 'block-agent rescue').
+
+Residents' block companies (SIC 98000) are registered "care of" their managing agent; agents.py counts them per agent
+(ch_agents). Small block managers for residents' companies are exactly Ray's real clients (GPPM, Barosa, Denar). Live
+16 Dec (diag lead3-r-1): 212 agents run 3+ block companies and have been looked up, but only 56 are linked to a firm;
+156 have no firm row - and some of those ARE in firms, unlinked (Neil Douglas Block Management 131 blocks and Common
+Ground 125 are verified form leads: same company number), so they get no block boost (agents.boost_verified) and the
+checker's managing-agent proof (namepostcode.agent_decide) can't see their blocks.
+
+Each lost agent (3+ blocks, looked up before, no firm) is handled ONCE (ch_agents.relink records how):
+1. Link, free and offline, to a firm we already have:
+   - company number: the agent's own register row (ch_bulk, same name) has the number of a firm;
+   - website: the site the agent's lookup found is a firm's domain (Store.add had refused it as a duplicate);
+   - name + postcode: a firm's name starts with the agent's name AND its postcode is the agent's office postcode
+     (where its block companies are registered care of it) or its company's registered postcode. A name alone is
+     never enough (short labels: 'SEM', 'STREETS' -> 'Streets Ahead').
+   Never an excluded name (suppression / chains): those are skipped, not linked.
+2. Otherwise one website lookup with the normal free finder (guess.LookupPool: robots, per-host gap, time box), with
+   proof by company number (its register row, else one Companies House name search inside the usual allowance) or
+   by postcode - the agent's office postcode where its block companies are registered (its own registered postcode
+   when that is the same office). Found -> Store.add into the normal checker (source 'agent_relink', segment core,
+   firm_type 'managing agent (N block companies care of it)', the block numbers as hints). Accountants, solicitors,
+   registrars and other registered-office services are skipped by name.
+At most finder.agent_relink_per_day lookups a day (code default PER_DAY; 0 = off), biggest agents first; linking is
+free and not capped. Read-only report (allowlisted for live diagnostics):
+    python -m leadbot.finder.agent_relink --report [--top 30]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from collections import Counter, defaultdict
+from datetime import timedelta
+
+from ..db import norm_domain
+from . import companies_house as chm
+from .agents import NOT_AGENT, akey, clean_label, ensure_table as agents_table, hints_of
+from .store import Store, _contains, homepage, name_tokens, norm_company_no, registrable
+
+SOURCE = "agent_relink"
+MIN_BLOCKS = 3
+PER_DAY = 25                   # website lookups a day (tunable finder.agent_relink_per_day; 0 = off)
+RUN_EVERY_MIN = 30             # the free link pass and the lookups at most this often (ch_bulk.discover runs often)
+COLUMNS = (("relink", "TEXT"), ("relink_at", "TEXT"))
+GOOD = ("verified", "contacted", "replied", "approved")
+# Registered-office services that are not managing agents (agents.NOT_AGENT has accountants, solicitors, secretaries,
+# formations ...): registrars, '... accounts', 'the directors'; an LLP with no property word is a law / accountancy
+# firm (live: Bishop & Sewell, Hillier Hopkins, Rayner Essex, William Sturges, Price Bailey, Weightmans ...).
+NOT_AGENT_MORE = re.compile(r"(?i)\b(?:registrars?|accounts|the directors|business cent(?:re|er))\b")
+LLP = re.compile(r"(?i)\bl\.?l\.?p\b")
+PROPERTY_WORD = re.compile(r"(?i)\b(?:propert\w*|estates?|management|managing|lettings?|block|blocks|residential|"
+                           r"homes|housing|surveyors?|leasehold)\b")
+
+
+def ensure(ctx) -> None:
+    agents_table(ctx)
+    have = {r["name"] for r in ctx.db.all("PRAGMA table_info(ch_agents)")}
+    for col, decl in COLUMNS:
+        if col not in have:
+            ctx.db.execute(f"ALTER TABLE ch_agents ADD COLUMN {col} {decl}")
+
+
+def per_day(ctx) -> int:
+    try:
+        return max(0, int(ctx.tunables.get("finder", "agent_relink_per_day", default=PER_DAY)))
+    except (TypeError, ValueError, AttributeError):
+        return PER_DAY
+
+
+def not_agent(label: str) -> str | None:
+    if NOT_AGENT.search(label) or NOT_AGENT_MORE.search(label):
+        return "not a managing agent (accountant / solicitor / registered-office service)"
+    if LLP.search(label) and not PROPERTY_WORD.search(label):
+        return "not a managing agent (an LLP with no property word: law / accountancy firm)"
+    return None
+
+
+def _pc(pc: str | None) -> str:
+    return re.sub(r"\s+", "", (pc or "").upper())
+
+
+def _pc_show(pc: str) -> str:
+    """'RG11AA' -> 'RG1 1AA' (as sites print it; the proof check ignores spaces anyway)."""
+    return pc[:-3] + " " + pc[-3:] if len(pc) > 4 else pc
+
+
+def _blocked(store: Store, name: str | None) -> bool:
+    """Store.name_blocked, also across a plural 's' ('MANAGED PARTNERSHIP' vs the excluded 'Managed Partnerships'):
+    an excluded firm is never linked, looked up or added."""
+    if store.name_blocked(name):
+        return True
+    stem = lambda toks: tuple(t[:-1] if len(t) > 3 and t.endswith("s") else t for t in toks)   # noqa: E731
+    mine = stem(name_tokens(name or ""))
+    return any(_contains(mine, stem(b)) for b in store.bad_names)
+
+
+_PLAIN = {"and", "the", "co", "ltd", "limited", "llp", "plc", "group", "uk", "partners", "partner", "partnership",
+          "associates", "sons", "son", "consultants", "consultancy", "solutions", "investments", "developments",
+          "essex", "kent", "surrey", "sussex", "middlesex", "herts", "hertfordshire", "berkshire", "bucks",
+          "buckinghamshire", "hampshire", "thames", "city", "county", "counties", "home", "house", "estate"}
+
+
+def _close_to_excluded(store: Store, db, label: str) -> str | None:
+    """Before a website lookup, stricter than _blocked (R2: many big agents are clients or exclusions): an excluded
+    name whose distinctive words all appear in the label ('BLUE CRYSTAL RESIDENTIAL' vs the excluded 'Blue Crystal
+    Property Management'), or a domain the name would be looked up on that is an excluded domain or its hyphen twin
+    (Axe, Strangford, Parkgate-Aspen are excluded by domain only). Over-blocking only costs a lookup."""
+    from ..checker.rules import suppressed_domain
+    from .guess import PLACES, candidates
+    from .store import _GENERIC
+    stem = lambda t: t[:-1] if len(t) > 3 and t.endswith("s") else t      # noqa: E731
+    plain = _GENERIC | _PLAIN | PLACES
+    mine = {stem(t) for t in name_tokens(label)}
+    for b in store.bad_names:
+        distinct = {stem(t) for t in b if t not in plain and stem(t) not in plain and len(t) >= 3}
+        if distinct and distinct <= mine:
+            return "excluded name (" + " ".join(b) + ")"
+    for d in candidates(label)[:12]:
+        if suppressed_domain(db, d):
+            return f"excluded domain ({d})"
+    return None
+
+
+def office_postcodes(db) -> dict[str, Counter]:
+    """agent key -> postcodes of the block companies registered care of it (= the agent's office), most used first.
+    A name variant folded into an agent (agent_fold: merged_into) counts for that agent."""
+    merged = {}
+    try:
+        merged = {r["key"]: r["merged_into"] for r in db.all("SELECT key, merged_into FROM ch_agents "
+                                                              "WHERE merged_into IS NOT NULL AND merged_into != ''")}
+    except Exception:                   # noqa: BLE001 - an older table without merged_into (read-only report)
+        pass
+    out: dict[str, Counter] = defaultdict(Counter)
+    for r in db.all("SELECT care_of, postcode FROM ch_bulk WHERE sic=? AND care_of IS NOT NULL AND care_of != '' "
+                    "AND postcode IS NOT NULL AND postcode != ''", (chm.RMC,)):
+        k = akey(clean_label(r["care_of"]))
+        if k:
+            out[merged.get(k, k)][_pc(r["postcode"])] += 1
+    return out
+
+
+def candidates(db) -> list:
+    """Agents with MIN_BLOCKS+ block companies, looked up before (state 'done'), with no firm, not handled yet."""
+    has_relink = "relink" in {r["name"] for r in db.all("PRAGMA table_info(ch_agents)")}
+    return db.all("SELECT * FROM ch_agents WHERE state='done' AND firm_id IS NULL AND blocks >= ? "
+                  + ("AND relink IS NULL " if has_relink else "") + "ORDER BY blocks DESC, key", (MIN_BLOCKS,))
+
+
+class _Firms:
+    """The firms table, read once: by company number, by domain, and by the first word of the name."""
+
+    def __init__(self, db):
+        self.by_no: dict[str, list] = defaultdict(list)
+        self.by_dom: dict[str, list] = defaultdict(list)
+        self.by_word: dict[str, list] = defaultdict(list)
+        for f in db.all("SELECT id, name, domain, postcode, company_no, status, channel FROM firms"):
+            no = norm_company_no(f["company_no"])
+            if no:
+                self.by_no[no].append(f)
+            if f["domain"]:
+                self.by_dom[f["domain"]].append(f)
+            k = akey(f["name"])
+            if k:
+                self.by_word[k.split()[0]].append(f)
+
+    @staticmethod
+    def _best(rows: list):
+        return sorted(rows, key=lambda f: (f["status"] not in GOOD, f["id"]))[0] if rows else None
+
+    def company(self, nos) -> object | None:
+        return self._best([f for no in {norm_company_no(n) for n in nos} if no for f in self.by_no.get(no, [])])
+
+    def domain(self, site: str | None):
+        d = norm_domain(homepage(site or "") or "")
+        if not d:
+            return None
+        return self._best(self.by_dom.get(d, []) + (self.by_dom.get(registrable(d), []) if registrable(d) != d else []))
+
+    def prefix_postcode(self, key: str, pcs: set[str]):
+        hits = [f for f in self.by_word.get(key.split()[0], [])
+                if (akey(f["name"]) == key or akey(f["name"]).startswith(key + " ")) and _pc(f["postcode"]) in pcs]
+        return self._best(hits)
+
+
+def company_rows(db, key: str) -> list:
+    return db.all("SELECT company_no, name, postcode, post_town FROM ch_bulk WHERE name_norm=? AND sic != ? "
+                  "ORDER BY company_no", (key, chm.RMC))
+
+
+def decide(a, store: Store, firms: _Firms, offices: dict, db) -> dict:
+    """What to do with one lost agent (no network). -> {'do': 'link'|'skip'|'look', ...}"""
+    label = a["label"] or ""
+    if _blocked(store, label):
+        return {"do": "skip", "why": "excluded name"}
+    rows = company_rows(db, a["key"])
+    office = offices.get(a["key"]) or Counter()
+    pcs = set(office) | {_pc(r["postcode"]) for r in rows if r["postcode"]}
+    f = firms.company([r["company_no"] for r in rows])
+    how = "company number" if f else None
+    if not f and a["site"]:
+        f, how = firms.domain(a["site"]), "website"
+    if not f and pcs:
+        f, how = firms.prefix_postcode(a["key"], pcs), "name + postcode"
+    if f:
+        if _blocked(store, f["name"]):
+            return {"do": "skip", "why": "the matching firm is an excluded name"}
+        return {"do": "link", "firm": f, "how": how}
+    why = not_agent(label) or _close_to_excluded(store, db, label)
+    if why:
+        return {"do": "skip", "why": why}
+    if a["site"] and not store.domain_new(norm_domain(homepage(a["site"]) or "")):
+        return {"do": "skip", "why": "its website is known but can't be added (excluded / contacted before)"}
+    # the agent's own company row: the one at its office if there are several (two 'STERLING ESTATES MANAGEMENT')
+    row = next((r for r in rows if _pc(r["postcode"]) in office), rows[0] if rows else None)
+    return {"do": "look", "row": row, "office": [p for p, _ in office.most_common(3)]}
+
+
+def _proof_postcode(rec_pc: str | None, office: list[str]) -> str | None:
+    """The postcode the website must show: the company's registered postcode when that is the agent's office, else
+    the office (where its block companies are registered care of it), else the registered postcode."""
+    from ..virtual_offices import is_virtual_office
+    if rec_pc and _pc(rec_pc) in office:
+        return rec_pc
+    for p in office:
+        if not is_virtual_office(_pc_show(p)):
+            return _pc_show(p)
+    return rec_pc
+
+
+def _mark(ctx, key: str, what: str, firm_id: int | None = None, site: str | None = None) -> None:
+    ctx.db.execute("UPDATE ch_agents SET relink=?, relink_at=datetime('now'), firm_id=COALESCE(?, firm_id), "
+                   "site=COALESCE(?, site) WHERE key=?", (what[:120], firm_id, site, key))
+
+
+def run(ctx, store: Store, max_new: int, workers: int = 8) -> list[int]:
+    """Link lost agents to firms we have (free), then up to today's allowance of website lookups. -> new firm ids."""
+    from . import guess
+    from .gap import agent_company
+    cap = per_day(ctx)
+    last = ctx.db.kv_get("agent_relink_at")
+    now = ctx.now()
+    if last and last > (now - timedelta(minutes=RUN_EVERY_MIN)).isoformat():
+        return []
+    full_key = f"agent_relink_full:{now.date()}"
+    if ctx.db.kv_get(full_key):                      # today's lookups used and every link / skip already made
+        return []
+    ensure(ctx)
+    rows = candidates(ctx.db)
+    if not rows:
+        return []
+    ctx.db.kv_set("agent_relink_at", now.isoformat())
+    firms, offices = _Firms(ctx.db), office_postcodes(ctx.db)
+    day_key = f"agent_relink_used:{now.date()}"
+    used = int(ctx.db.kv_get(day_key, "0") or 0)
+    stats = Counter()
+    ids: list[int] = []
+
+    def handle(meta, g) -> None:                     # one finished lookup (caller's thread)
+        a, name, no, rec_pc, town, proof_pc = meta
+        stats["looked"] += 1
+        if not g.site:
+            _mark(ctx, a["key"], f"looked: no site ({g.reason})"[:120])
+            return
+        if (g.hints or {}).get("captcha") or guess.trades_elsewhere(g.hints):
+            _mark(ctx, a["key"], "looked: site skipped (CAPTCHA / works elsewhere)")
+            return
+        stats["found"] += 1
+        fid = store.add(name=name, website=g.site, source=SOURCE, keyword=SOURCE, segment="core",
+                        firm_type=f"managing agent ({a['blocks']} block companies care of it)", area=town,
+                        postcode=rec_pc, company_no=no, hints={**(g.hints or {}), **hints_of(a),
+                                                               "found_by": "lost managing agent (relink)"},
+                        evidence={"proof": g.proof, "how": g.reason, "agent": a["label"], "blocks": a["blocks"],
+                                  "proof_postcode": proof_pc})
+        if fid:
+            ids.append(fid)
+            _mark(ctx, a["key"], "found", fid, g.site)
+            ctx.db.log_event("agent_relinked", fid, "ch_agents", {"key": a["key"], "blocks": a["blocks"],
+                                                                  "how": "website found", "site": g.site})
+            return
+        f = firms.domain(g.site)                     # the site is already a firm (another source found it first)
+        if f and not _blocked(store, f["name"]):
+            stats["linked"] += 1
+            _mark(ctx, a["key"], "linked: website", f["id"], g.site)
+            ctx.db.log_event("agent_relinked", f["id"], "ch_agents", {"key": a["key"], "blocks": a["blocks"],
+                                                                      "how": "website"})
+        else:
+            _mark(ctx, a["key"], "looked: site not added (excluded / contacted before / known)", site=g.site)
+
+    pool = guess.LookupPool(ctx, workers)
+    try:
+        for a in rows:
+            if store.halt:
+                break
+            d = decide(a, store, firms, offices, ctx.db)
+            if d["do"] == "skip":
+                stats["skipped"] += 1
+                _mark(ctx, a["key"], "skip: " + d["why"])
+                continue
+            if d["do"] == "link":
+                stats["linked"] += 1
+                _mark(ctx, a["key"], f"linked: {d['how']}", d["firm"]["id"])
+                ctx.db.log_event("agent_relinked", d["firm"]["id"], "ch_agents",
+                                 {"key": a["key"], "blocks": a["blocks"], "how": d["how"]})
+                continue
+            if used >= cap or not pool.room(lambda: max_new - len(ids), handle):
+                stats["waiting"] += 1                # today's allowance used / enough firms: another day
+                continue
+            r = d["row"]
+            co = ({"name": r["name"], "no": r["company_no"], "postcode": r["postcode"], "town": r["post_town"]}
+                  if r is not None else agent_company(ctx, store, a["label"]))
+            no = norm_company_no(co.get("no"))
+            if no and firms.company([no]):               # the Companies House search named a firm we have
+                f = firms.company([no])
+                if _blocked(store, f["name"]):
+                    stats["skipped"] += 1
+                    _mark(ctx, a["key"], "skip: the matching firm is an excluded name")
+                elif (akey(f["name"]) or "-").split()[0] != a["key"].split()[0]:
+                    stats["skipped"] += 1                # a search hit of another company: no link, no lookup
+                    _mark(ctx, a["key"], "skip: its company number belongs to another firm we have")
+                else:
+                    stats["linked"] += 1
+                    _mark(ctx, a["key"], "linked: company number (Companies House search)", f["id"])
+                    ctx.db.log_event("agent_relinked", f["id"], "ch_agents",
+                                     {"key": a["key"], "blocks": a["blocks"], "how": "company number (search)"})
+                continue
+            name = co.get("name") or a["label"]
+            why = "excluded name" if _blocked(store, name) else _close_to_excluded(store, ctx.db, name)
+            if why:                                      # the register / search name is an excluded firm
+                stats["skipped"] += 1
+                _mark(ctx, a["key"], "skip: " + why)
+                continue
+            proof_pc = _proof_postcode(co.get("postcode"), d["office"])
+            alts = [a["label"]] if akey(a["label"]) != akey(name) else []
+            used += 1
+            ctx.db.kv_set(day_key, str(used))
+            _mark(ctx, a["key"], "looking")              # once: a crash part-way never looks it up again
+            pool.start((name, no, proof_pc, alts), (a, name, no, co.get("postcode"), co.get("town"), proof_pc))
+        pool.drain(handle)
+    finally:
+        pool.close()
+    stats["new"] = len(ids)
+    stats["left"] = len(candidates(ctx.db))
+    if used >= cap and not store.halt:
+        ctx.db.kv_set(full_key, "1")                 # the rest wait for tomorrow's allowance
+    ctx.db.log_event("agent_relink_run", source="ch_agents", data=dict(stats))
+    return ids
+
+
+# ---------------------------------------------------------------- read-only report
+class _NoTunables:
+    def get(self, *keys, default=None):
+        return default
+
+
+class _RO:
+    """A read-only database (audit.RODB) with the one DB helper Store's checks use."""
+
+    def __init__(self, db):
+        self._db = db
+
+    def __getattr__(self, k):
+        return getattr(self._db, k)
+
+    def is_suppressed(self, kind: str, value: str | None) -> bool:
+        from ..db import DB
+        return DB.is_suppressed(self, kind, value)
+
+
+def report_lines(db, top: int = 30, cap: int | None = None) -> list[str]:
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    if not hasattr(db, "is_suppressed"):
+        db = _RO(db)
+    store = Store(SimpleNamespace(db=db, tunables=_NoTunables(), limits=_NoTunables(),
+                                  now=lambda: datetime.now(timezone.utc)))
+    firms, offices = _Firms(db), office_postcodes(db)
+    rows = candidates(db)
+    plan = [(a, decide(a, store, firms, offices, db)) for a in rows]
+    by = Counter(d["do"] for _, d in plan)
+    links = Counter(d["how"] for _, d in plan if d["do"] == "link")
+    skips = Counter(d["why"].split(" (")[0] for _, d in plan if d["do"] == "skip")
+    looks = [(a, d) for a, d in plan if d["do"] == "look"]
+    with_row = sum(1 for _, d in looks if d["row"] is not None)
+    tot = db.one("SELECT COUNT(*) n, SUM(firm_id IS NOT NULL) linked, SUM(blocks) blocks FROM ch_agents "
+                 "WHERE blocks >= ? AND state NOT IN ('stale', 'merged')", (MIN_BLOCKS,))
+    out = [f"Managing agents with {MIN_BLOCKS}+ block companies: {tot['n']} ({tot['blocks'] or 0} blocks), "
+           f"{tot['linked'] or 0} linked to a firm.",
+           f"Lost (looked up before, no firm, not handled yet): {len(rows)} agents, "
+           f"{sum(int(a['blocks'] or 0) for a in rows)} blocks.",
+           f"  link to a firm we have (free): {by['link']} - " +
+           (", ".join(f"{k} {v}" for k, v in links.most_common()) or "none"),
+           f"  skip: {by['skip']} - " + (", ".join(f"{k} {v}" for k, v in skips.most_common()) or "none"),
+           f"  website look-up: {by['look']} ({with_row} with their own register row: number + postcode; "
+           f"{by['look'] - with_row} need one Companies House name search), at most "
+           f"{PER_DAY if cap is None else cap} a day"]
+    try:
+        done = db.all("SELECT relink, COUNT(*) n, SUM(blocks) b FROM ch_agents WHERE relink IS NOT NULL "
+                      "GROUP BY 1 ORDER BY 2 DESC")
+    except Exception:                    # noqa: BLE001 - the column comes with the first run
+        done = []
+    if done:
+        out.append("Handled so far: " + "; ".join(f"{r['relink']} {r['n']} ({r['b']} blocks)" for r in done[:12]))
+        st = db.all("SELECT f.status, COALESCE(f.channel, '-') ch, COUNT(*) n FROM ch_agents a JOIN firms f "
+                    "ON f.id=a.firm_id WHERE a.relink IS NOT NULL AND a.relink NOT LIKE 'skip%' GROUP BY 1, 2 "
+                    "ORDER BY 3 DESC")
+        out.append("  their firms now: " + (", ".join(f"{r['status']}/{r['ch']} {r['n']}" for r in st) or "none"))
+    out += ["", f"Top {top} lost agents (blocks, name -> what relink does):"]
+    for a, d in plan[:top]:
+        if d["do"] == "link":
+            f = d["firm"]
+            what = f"link by {d['how']} -> firm {f['id']} {f['name'][:40]} [{f['status']}/{f['channel'] or '-'}]"
+        elif d["do"] == "skip":
+            what = "skip: " + d["why"]
+        else:
+            r = d["row"]
+            what = ("look up: register row " + r["company_no"] if r is not None else "look up: name search") + \
+                   (f", office postcode {_pc_show(d['office'][0])}" if d["office"] else "")
+        out.append(f"  {int(a['blocks'] or 0):4}  {(a['label'] or '')[:46]:46}  {what}")
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m leadbot.finder.agent_relink",
+                                 description="Read-only: lost managing agents and what the relink pass does.")
+    ap.add_argument("--report", action="store_true")
+    ap.add_argument("--top", type=int, default=30)
+    a = ap.parse_args(argv)
+    if not a.report:
+        ap.error("give --report (this command never changes anything)")
+    from ..audit import RODB
+    from ..config import load_settings
+    st = load_settings()
+    for line in report_lines(RODB(st.db_path), max(1, min(a.top, 80))):
+        print(line)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -74,11 +74,31 @@ SPV_UNLESS_AGENT = re.compile(
     r"(?i)\b(investors?|invest|developments?|developers?|capital|ventures?|assets?|portfolio|"
     r"finance|funding|equity|trust(?:ees)?|land|horizon|enterprises?)\b")
 # A building/street name in front of 'management': a residents' management company.
-BUILDING = re.compile(
-    r"(?i)\b(court|house|lodge|gardens|mews|place|road|street|avenue|close|crescent|terrace|square|wharf|"
-    r"quay|mansions|apartments|flats|villas|heights|towers?|buildings|grove|walk|row|hall|manor|yard|"
-    r"rise|green|parade|works|studios|point|reach|view|cottages)\b.*\b(management|managing|maintenance|"
-    r"residents|freehold|rtm)\b")
+STREET_WORDS = (r"court|house|lodge|gardens|mews|place|road|street|avenue|close|crescent|terrace|square|wharf|"
+                r"quay|mansions|apartments|flats|villas|heights|towers?|buildings|grove|walk|row|hall|manor|yard|"
+                r"rise|green|parade|works|studios|point|reach|view|cottages")
+BUILDING = re.compile(r"(?i)\b(" + STREET_WORDS + r")\b.*\b(management|managing|maintenance|residents|freehold|rtm)\b")
+# LEAD3 16 Dec (live ch_names 68320, diag lead3-chnames-1): 'CARLTON GROVE SURVEYING AND PROPERTY MANAGEMENT LTD',
+# 'NORTH ROAD PROPERTY MANAGEMENT LTD' were skipped as residents' companies because a street word comes before
+# 'management'. Residents' companies call themselves 'X Court Management (Company)', '(Management)', 'Freehold',
+# 'Residents', 'RTM' - never 'property management', 'surveyors' or 'lettings'. Under guess.MGMT_CODES (68320, and a
+# block company's care-of agent) a name whose words AFTER its last street word say what an agent does is looked up;
+# the residents' / numbered / '(...)' forms stay skipped (SPV_ALWAYS runs first; a phrase inside brackets is ignored).
+_STREET_WORD = re.compile(r"(?i)\b(" + STREET_WORDS + r")\b")
+AGENT_AFTER_STREET = re.compile(
+    r"(?i)\b(property management|block management|surveying|surveyors?|lettings?|letting agents?|estate agents?|"
+    r"managing agents?)\b")
+
+
+def street_agent(name: str) -> bool:
+    """'NORTH ROAD PROPERTY MANAGEMENT' -> True; 'CABLE STREET MANAGEMENT', 'ELM COURT (PROPERTY MANAGEMENT)' -> False."""
+    n = re.sub(r"\([^)]*\)", " ", name or "")
+    last = None
+    for last in _STREET_WORD.finditer(n):
+        pass
+    return bool(last and AGENT_AFTER_STREET.search(n[last.end():]))
+
+
 AGENT_WORDS = re.compile(
     r"(?i)\b(block management|property management|building management|estate management|managing agents?|"
     r"estate agents?|letting agents?|lettings?|lets|estates|property services|leasehold|residential management|"
@@ -155,7 +175,8 @@ def relevance(name: str, code: str | None = None) -> tuple[int, str]:
     if CONSULTING.search(n) and not CONSULTING_OK.search(n):
         return 0, "consultancy outside property"
     agent = bool(AGENT_WORDS.search(n)) or named or (code in MGMT_CODES and bool(ASSET_MGMT.search(n)))
-    if SPV_ALWAYS.search(n) or BUILDING.search(n) or (SPV_UNLESS_AGENT.search(n) and not agent):
+    building = BUILDING.search(n) and not (code in MGMT_CODES and street_agent(n))     # LEAD3: street_agent()
+    if SPV_ALWAYS.search(n) or building or (SPV_UNLESS_AGENT.search(n) and not agent):
         return 0, "landlord vehicle or residents' company"
     if re.search(r"(?i)\bproperties\b", n) and not PROPERTIES_NEEDS.search(n) and code not in MGMT_CODES:
         return 0, "'... properties' landlord vehicle"

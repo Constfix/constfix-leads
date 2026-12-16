@@ -687,65 +687,87 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
             ids += gap.agent_websites(ctx, store, max_new - len(ids))
     except Exception as e:                        # noqa: BLE001
         ctx.db.log_event("source_error", source="ch_bulk:gap", data={"error": type(e).__name__, "msg": str(e)[:200]})
+    try:                                          # LEAD3: lost managing agents (3+ blocks, no firm) - link / look up
+        from . import agent_relink
+        if len(ids) < max_new:
+            ids += agent_relink.run(ctx, store, max_new - len(ids), workers)
+    except Exception as e:                        # noqa: BLE001
+        ctx.db.log_event("source_error", source="ch_bulk:agent_relink",
+                         data={"error": type(e).__name__, "msg": str(e)[:200]})
     budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
-    while len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
-        rows = next_batch(ctx.db, off, max(BATCH, workers * 6), factors)
-        if not rows:
-            break
-        todo = []
-        for r in rows:
-            ctx.db.execute("UPDATE ch_bulk SET state='done', done_at=datetime('now') WHERE company_no=?",
-                           (r["company_no"],))
-            chm._bump(stats, "companies")
-            if r["sic"] == chm.RMC:
-                rec = _agent_record(ctx, store, r)
-                if not rec:
-                    chm._bump(stats, "skip_rmc")
-                    ctx.db.execute("UPDATE ch_bulk SET skipped='agent seen' WHERE company_no=?", (r["company_no"],))
-                    continue
-                seg, ftype = "core", "managing agent (c/o on an RMC's registered office)"
-            else:
-                if store.name_blocked(r["name"]) or ctx.db.one("SELECT 1 FROM firms WHERE company_no=?",
-                                                               (r["company_no"],)):
-                    chm._bump(stats, "skip_seen")
-                    ctx.db.execute("UPDATE ch_bulk SET skipped='seen' WHERE company_no=?", (r["company_no"],))
-                    continue
-                prev = json.loads(r["prev_names"]) if "prev_names" in r.keys() and r["prev_names"] else []
-                rec = {"name": r["name"], "no": r["company_no"], "postcode": r["postcode"], "town": r["post_town"],
-                       "prev": prev}
-                seg = r["segment"]
-                ftype = chm.SIC.get(seg, {}).get(r["sic"])
-            todo.append((r, rec, seg, ftype))
-        results = guess.guess_many(ctx, [(t[1]["name"], t[1]["no"], t[1]["postcode"], t[1].get("prev") or [])
-                                         for t in todo], workers=workers)
-        for (r, rec, seg, ftype), g in zip(todo, results):
-            chm._bump(stats, "looked_up")
-            chm._bump(stats, "lookup_seconds", round(g.seconds, 1))
-            if not g.site:
-                continue
-            if (g.hints or {}).get("captcha"):
-                chm._bump(stats, "skip_captcha_site")
-                continue
-            if guess.trades_elsewhere(g.hints):
-                chm._bump(stats, "skip_trades_elsewhere")
-                continue
-            chm._bump(stats, "guessed")
-            if g.reason.startswith("previous name"):
-                chm._bump(stats, "guessed_prev_name")
-            if young(r["incorporated"], ctx.now().date()):
-                g.hints = {**(g.hints or {}), "young": True}
-            inc = parse_day(r["incorporated"])
-            if inc and (ctx.now().date() - inc).days <= 14:
-                g.hints = {**(g.hints or {}), "new_company": True}
-            kw_id = _kw(ctx, r)
-            fid = store.add(name=rec["name"], website=g.site, source="ch_bulk", keyword=f"bulk:{r['sic']} {r['area']}",
-                            segment=seg, firm_type=ftype, area=rec["town"], postcode=rec["postcode"],
-                            company_no=rec["no"], hints=g.hints,
-                            evidence={"proof": g.proof, "how": g.reason, "snapshot": r["snapshot"]})
-            ctx.db.execute("UPDATE ch_bulk SET site=? WHERE company_no=?", (g.site, r["company_no"]))
-            if fid:
-                ids.append(fid)
-                ctx.db.execute("UPDATE keywords SET found=found+1 WHERE id=?", (kw_id,))
+
+    def result(meta, g) -> None:        # one finished website lookup (caller's thread)
+        r, rec, seg, ftype = meta
+        chm._bump(stats, "looked_up")
+        chm._bump(stats, "lookup_seconds", round(g.seconds, 1))
+        if not g.site:
+            return
+        if (g.hints or {}).get("captcha"):
+            chm._bump(stats, "skip_captcha_site")
+            return
+        if guess.trades_elsewhere(g.hints):
+            chm._bump(stats, "skip_trades_elsewhere")
+            return
+        chm._bump(stats, "guessed")
+        if g.reason.startswith("previous name"):
+            chm._bump(stats, "guessed_prev_name")
+        if young(r["incorporated"], ctx.now().date()):
+            g.hints = {**(g.hints or {}), "young": True}
+        inc = parse_day(r["incorporated"])
+        if inc and (ctx.now().date() - inc).days <= 14:
+            g.hints = {**(g.hints or {}), "new_company": True}
+        kw_id = _kw(ctx, r)
+        fid = store.add(name=rec["name"], website=g.site, source="ch_bulk", keyword=f"bulk:{r['sic']} {r['area']}",
+                        segment=seg, firm_type=ftype, area=rec["town"], postcode=rec["postcode"],
+                        company_no=rec["no"], hints=g.hints,
+                        evidence={"proof": g.proof, "how": g.reason, "snapshot": r["snapshot"]})
+        ctx.db.execute("UPDATE ch_bulk SET site=? WHERE company_no=?", (g.site, r["company_no"]))
+        if fid:
+            ids.append(fid)
+            ctx.db.execute("UPDATE keywords SET found=found+1 WHERE id=?", (kw_id,))
+
+    # LEAD3 16 Dec: a rolling pool (guess.LookupPool) instead of batches that wait for their slowest site: up to
+    # `workers` lookups in flight, never more than firms still wanted, each result stored as it arrives. A row is
+    # marked done only when its lookup starts (or it is skipped), so a row never started stays 'new'.
+    pool = guess.LookupPool(ctx, workers)
+    try:
+        stop = False
+        while not stop and len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
+            rows = next_batch(ctx.db, off, max(BATCH, workers * 6), factors)
+            if not rows:
+                break
+            for r in rows:
+                if store.halt or time.monotonic() - t0 >= budget_s or \
+                        not pool.room(lambda: max_new - len(ids), result):
+                    stop = True
+                    break
+                ctx.db.execute("UPDATE ch_bulk SET state='done', done_at=datetime('now') WHERE company_no=?",
+                               (r["company_no"],))
+                chm._bump(stats, "companies")
+                if r["sic"] == chm.RMC:
+                    rec = _agent_record(ctx, store, r)
+                    if not rec:
+                        chm._bump(stats, "skip_rmc")
+                        ctx.db.execute("UPDATE ch_bulk SET skipped='agent seen' WHERE company_no=?",
+                                       (r["company_no"],))
+                        continue
+                    seg, ftype = "core", "managing agent (c/o on an RMC's registered office)"
+                else:
+                    if store.name_blocked(r["name"]) or ctx.db.one("SELECT 1 FROM firms WHERE company_no=?",
+                                                                   (r["company_no"],)):
+                        chm._bump(stats, "skip_seen")
+                        ctx.db.execute("UPDATE ch_bulk SET skipped='seen' WHERE company_no=?", (r["company_no"],))
+                        continue
+                    prev = json.loads(r["prev_names"]) if "prev_names" in r.keys() and r["prev_names"] else []
+                    rec = {"name": r["name"], "no": r["company_no"], "postcode": r["postcode"],
+                           "town": r["post_town"], "prev": prev}
+                    seg = r["segment"]
+                    ftype = chm.SIC.get(seg, {}).get(r["sic"])
+                pool.start((rec["name"], rec["no"], rec["postcode"], rec.get("prev") or []), (r, rec, seg, ftype))
+        pool.drain(result)
+    finally:
+        pool.close()
+    stats["lookups_peak"] = pool.peak
     stats["seconds"] = round(time.monotonic() - t0, 1)
     stats["new"] = len(ids)
     stats["left"] = ctx.db.scalar("SELECT COUNT(*) FROM ch_bulk WHERE state='new'", default=0)
