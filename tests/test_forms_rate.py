@@ -1,4 +1,5 @@
 """leadbot.tools.forms_rate: hour-by-hour forms lane / checker breakdown on a seeded database (read-only)."""
+from types import SimpleNamespace
 import hashlib
 import json
 import os
@@ -282,7 +283,9 @@ def test_two_workers_are_shown_side_by_side(c):
         _run(c, f"{TODAY} 14:50:00", secs, pacing, sent + 2, sent, worker=w, claimed_elsewhere=w * 4)
     for m in range(9):
         _ev(c, f"{TODAY} 14:{m + 10:02d}:00", "form_sent")
-    res = _analyse(c)
+    lim = SimpleNamespace(get=lambda *k, default=None: 2 if k == ("forms", "workers") else c.limits.get(*k, default=default))
+    res = fr.analyse(RODB(c.settings.db_path), lim, now=NOW, hours=3, settings=c.settings,
+                     tunables_path=c.settings.tunable_path)   # this test is about 2 configured workers (live: 6)
     h14 = res["forms"][1]
     assert h14.n_workers == 2 and h14.capacity_secs == pytest.approx(7200)
     assert h14.idle_secs == pytest.approx(7200 - 2700)
