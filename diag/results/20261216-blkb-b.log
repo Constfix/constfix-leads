@@ -1,0 +1,85 @@
+== diag 20261216-blkb-b at 2026-12-16T13:25:46Z (server time UTC) ==
+
+$ sql: SELECT c.firm_id, f.domain, c.email, c.is_generic, c.source_kind, c.published_on_own_site, c.mx_ok, c.verify_status, c.dead, c.seen_at FROM contacts c JOIN firms f ON f.id=c.firm_id WHERE c.firm_id IN (1595,1345,2159,2039,3605) ORDER BY c.firm_id
+firm_id	domain	email	is_generic	source_kind	published_on_own_site	mx_ok	verify_status	dead	seen_at
+1345	apartments4all.co.uk	info@apartments4all.co.uk	1	own_site	1	1	None	0	None
+1595	crestgrovelennox.co.uk	info@crestgrovelennox.co.uk	1	own_site	1	0	None	0	None
+(2 row(s))
+
+$ sql: SELECT id, domain, channel, status, json_extract(form_notes,'$.form_url') AS fu, json_extract(form_notes,'$.composer') AS comp, json_extract(form_notes,'$.form_problem') AS prob FROM firms WHERE id IN (1595,1345,2159,2039,3605)
+id	domain	channel	status	fu	comp	prob
+1345	apartments4all.co.uk	none	dup	https://www.apartments4all.co.uk/	None	this form only opens an email program; nothing goes to their server
+1595	crestgrovelennox.co.uk	none	verified	https://crestgrovelennox.co.uk/contact.html	None	this form only opens an email program; nothing goes to their server
+2039	protecfiresafety.co.uk	none	verified	https://www.protecfiresafety.co.uk/#contact	None	this form only opens an email program; nothing goes to their server
+2159	pulat.co.uk	none	verified	https://www.pulat.co.uk/landlords	None	this form only opens an email program; nothing goes to their server
+3605	gatetosolutions.co.uk	none	verified	https://gatetosolutions.co.uk/contact/	email	this form only opens an email program; nothing goes to their server
+(5 row(s))
+
+$ sql: SELECT type, substr(json_extract(data,'$.reason'),1,70) AS r, COUNT(*) FROM events WHERE firm_id IN (1595,1345,2159,2039,3605) GROUP BY 1,2 ORDER BY 3 DESC LIMIT 20
+type	r	COUNT(*)
+send_gate	ok	9
+form_failed	None	5
+form_rerouted	None	5
+found	None	5
+verified	None	5
+form_requeued_fixed	None	4
+form_retry_later	form failed: no confirmation and the form is unchanged	4
+form_skipped	this form only opens an email program; nothing goes to their server	4
+rejected	no verifiable fact	4
+form_by_hand_added	None	2
+dup	same phone number	1
+form_field_blockers	None	1
+form_message_shortened	None	1
+(13 row(s))
+
+$ sql: SELECT strftime('%Y-%m-%d %H', ts) AS h, substr(json_extract(data,'$.error'),1,90) AS err, COUNT(*) AS n FROM events WHERE type='segment_llm_error' AND ts >= datetime('now','-24 hours') GROUP BY 1,2 ORDER BY 1 DESC LIMIT 25
+h	err	n
+2026-12-16 11	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	2
+2026-12-16 10	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	2
+2026-12-16 09	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	3
+2026-12-16 08	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	4
+2026-12-16 07	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	3
+2026-12-16 06	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	27
+2026-12-16 06	no JSON in answer (stop=max_tokens, 42 chars, max_tokens=250, head='{"segment": "core", "f	1
+2026-12-16 05	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	7
+2026-12-16 05	no JSON in answer (stop=max_tokens, 72 chars, max_tokens=250, head='{"segment": "none", "f	1
+2026-12-16 04	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	3
+2026-12-16 03	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	30
+2026-12-16 02	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	3
+2026-12-16 02	no JSON in answer (stop=max_tokens, 58 chars, max_tokens=250, head='{"segment": "none", "f	1
+2026-12-16 01	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	31
+2026-12-16 01	no JSON in answer (stop=max_tokens, 35 chars, max_tokens=250, head='{"segment": "finders",	1
+2026-12-16 01	no JSON in answer (stop=max_tokens, 62 chars, max_tokens=250, head='{"segment": "none", "f	1
+2026-12-16 01	no JSON in answer (stop=max_tokens, 74 chars, max_tokens=250, head='{"segment": "none", "f	1
+2026-12-16 01	no JSON in answer (stop=max_tokens, 80 chars, max_tokens=250, head='{"segment": "finders",	1
+2026-12-16 00	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	2
+2026-12-16 00	no JSON in answer (stop=max_tokens, 25 chars, max_tokens=250, head='{"segment": "core", "f	1
+2026-12-15 23	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	90
+2026-12-15 23	no JSON in answer (stop=max_tokens, 105 chars, max_tokens=250, head='{"segment": "none", "	2
+2026-12-15 23	no JSON in answer (stop=max_tokens, 106 chars, max_tokens=250, head='{"segment": "none", "	1
+2026-12-15 23	no JSON in answer (stop=max_tokens, 111 chars, max_tokens=250, head='{"segment": "finders"	1
+2026-12-15 23	no JSON in answer (stop=max_tokens, 128 chars, max_tokens=250, head='{"segment": "none", "	1
+(25 row(s))
+
+$ sql: SELECT strftime('%Y-%m-%d %H', ts) AS h, SUM(json_extract(data,'$.cached')=1) AS cached, SUM(json_extract(data,'$.cached')=0) AS paid, SUM(json_extract(data,'$.gated')=1) AS gated FROM events WHERE type='segment_ai' AND ts >= datetime('now','-14 hours') GROUP BY 1 ORDER BY 1
+h	cached	paid	gated
+2026-12-16 00	0	13	None
+2026-12-16 01	0	44	None
+2026-12-16 02	0	5	None
+2026-12-16 03	0	35	None
+2026-12-16 04	0	4	None
+2026-12-16 05	0	9	None
+2026-12-16 06	0	31	None
+2026-12-16 07	0	5	None
+2026-12-16 08	0	6	None
+2026-12-16 09	0	3	None
+2026-12-16 10	0	4	None
+2026-12-16 11	0	11	None
+2026-12-16 12	0	8	None
+2026-12-16 13	0	3	None
+(14 row(s))
+
+$ sql: SELECT COUNT(*) AS n FROM firms WHERE channel='none' AND (form_notes LIKE '%"mailto": true%' OR form_notes LIKE '%"mailto_form": true%')
+n
+5
+(1 row(s))

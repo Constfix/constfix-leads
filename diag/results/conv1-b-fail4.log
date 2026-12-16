@@ -1,0 +1,42 @@
+== diag conv1-b-fail4 at 2026-12-16T13:25:46Z (server time UTC) ==
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, substr(json_extract(e.data,'$.fixes'),1,500) fixes, substr(json_extract(e.data,'$.auto_answered'),1,400) auto, substr(json_extract(e.data,'$.send_button'),1,150) sb, substr(json_extract(e.data,'$.tokens'),1,150) tok FROM events e WHERE e.type='form_failed' AND json_extract(e.data,'$.message_id') IN (808,586,555,552,559,664,330,780,715,668,541,483,451,284,526,478)
+mid	fixes	auto	sb	tok
+284	[]	[]	{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}	[]
+330	[]	[]	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	[]
+451	[]	[]	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]
+478	[]	[]	{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}	[]
+483	[]	[]	{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}	[]
+526	[]	[]	{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}	[]
+541	[]	[{"label":"I agree to Box Fresh Living using these details to respond t","as":"ticked (privacy box)"}]	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]
+552	[]	[]	{"found":true,"text":"Get in touch","inside":true,"count":2,"aspnet":false}	[]
+555	[]	[]	{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}	[]
+559	[]	[{"label":"Property Management Block Management Residence Stewardship G","as":"best 'who are you' option"}]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]
+586	[]	[]	{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}	[]
+664	[]	[]	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}	[]
+668	[]	[]	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	[]
+715	[]	[]	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}	[]
+780	[]	[{"label":"Enquiry type","as":"closest topic (general / other / call back...)"}]	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}	[]
+808	[]	[]	{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}	[]
+(16 row(s))
+
+$ sql: SELECT f.domain, length(f.form_notes) l, substr(f.form_notes, instr(f.form_notes,'"fields"'), 1800) flds FROM firms f WHERE f.domain IN ('mu-property.com','primelondonresidential.com','breckergrossmith.co.uk','vitolivingestates.co.uk','doganpropertycompliance.com','superaliving.co.uk')
+domain	l	flds
+breckergrossmith.co.uk	1056	"fields": [{"label": "Name", "type": "text", "role": "name", "required": false}, {"label": "Email", "type": "email", "role": "email", "required": false}, {"label": "Phone", "type": "text", "role": "phone", "required": false}, {"label": "Your message...", "type": "textarea", "role": "message", "requi
+doganpropertycompliance.com	1090	"fields": [{"label": "Full name *", "type": "text", "role": "name", "required": true}, {"label": "Email address *", "type": "email", "role": "email", "required": true}, {"label": "Phone number", "type": "tel", "role": "phone", "required": false}, {"label": "Subject *", "type": "select-one", "role": 
+mu-property.com	975	"fields": [{"label": "Full name", "type": "text", "role": "name", "required": false}, {"label": "Email address", "type": "email", "role": "email", "required": false}, {"label": "Telephone", "type": "text", "role": "phone", "required": false}, {"label": "Message...", "type": "textarea", "role": "mess
+primelondonresidential.com	1088	"fields": [{"label": "Full name", "type": "text", "role": "name", "required": false}, {"label": "Email address", "type": "email", "role": "email", "required": false}, {"label": "Telephone", "type": "text", "role": "phone", "required": false}, {"label": "Message...", "type": "textarea", "role": "mess
+superaliving.co.uk	1709	"fields": [{"label": "Name*", "type": "text", "role": "name", "required": true}, {"label": "Your email*", "type": "text", "role": "email", "required": true}, {"label": "How can we help?", "type": "textarea", "role": "message", "required": false}, {"label": "How would you describe yourself?* Landlord
+vitolivingestates.co.uk	1326	"fields": [{"label": "First Name", "type": "text", "role": "first_name", "required": false}, {"label": "Last Name", "type": "text", "role": "last_name", "required": false}, {"label": "Email", "type": "email", "role": "email", "required": false}, {"label": "Contact Number", "type": "number", "role": 
+(6 row(s))
+
+$ sql: SELECT f.domain, substr(f.form_notes, instr(f.form_notes,'"tool"'), 300) tool, substr(f.form_notes, instr(f.form_notes,'"builder"'), 120) b FROM firms f WHERE f.domain IN ('mu-property.com','primelondonresidential.com','londonrealestateoffice.co.uk','regalestate.co.uk','woodward.co.uk','expertestateagents.co.uk','breckergrossmith.co.uk')
+domain	tool	b
+breckergrossmith.co.uk	"tool": "custom", "builder": "wordpress", "action_host": "own", "human_check": [], "plugins": [], "mailto": false, "tenant_only": false}}	"builder": "wordpress", "action_host": "own", "human_check": [], "plugins": [], "mailto": false, "tenant_only": false}}
+expertestateagents.co.uk	"tool": null, "builder": "wordpress", "action_host": "js", "human_check": [], "plugins": [], "mailto": false, "tenant_only": false}}	"builder": "wordpress", "action_host": "js", "human_check": [], "plugins": [], "mailto": false, "tenant_only": false}}
+londonrealestateoffice.co.uk	"tool": null, "builder": "wordpress", "action_host": "js", "human_check": [], "plugins": [], "mailto": false, "tenant_only": false}}	"builder": "wordpress", "action_host": "js", "human_check": [], "plugins": [], "mailto": false, "tenant_only": false}}
+mu-property.com	{"has_form": true, "form_url": "https://mu-property.com/contact/", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "mailto_form": false, "tenant_form": false, "booking_form": null, "caree	{"has_form": true, "form_url": "https://mu-property.com/contact/", "captcha": false, "captcha_signals": [], "tickbox": 
+primelondonresidential.com	"tool": null, "builder": "wordpress", "action_host": "js", "human_check": [], "plugins": [], "mailto": false, "tenant_only": false}}	"builder": "wordpress", "action_host": "js", "human_check": [], "plugins": [], "mailto": false, "tenant_only": false}}
+regalestate.co.uk	"tool": null, "builder": "wordpress", "action_host": "js", "human_check": [], "plugins": [], "mailto": false, "tenant_only": false}}	"builder": "wordpress", "action_host": "js", "human_check": [], "plugins": [], "mailto": false, "tenant_only": false}}
+woodward.co.uk	"tool": null, "builder": "wordpress", "action_host": "js", "human_check": [], "plugins": [], "mailto": false, "tenant_only": false}}	"builder": "wordpress", "action_host": "js", "human_check": [], "plugins": [], "mailto": false, "tenant_only": false}}
+(7 row(s))
