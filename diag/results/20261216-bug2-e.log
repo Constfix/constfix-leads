@@ -1,0 +1,58 @@
+== diag 20261216-bug2-e at 2026-12-16T00:42:15Z (server time UTC) ==
+
+$ sql: SELECT m.id, substr(m.created_at,6,11) AS at, f.domain, m.status, m.proof_level, substr(COALESCE(m.blocked_reason,''),1,120) AS why, substr(json_extract(e.data,'$.fixes'),1,250) AS fixes, json_extract(e.data,'$.send_button') AS send, substr(json_extract(e.data,'$.auto_answered'),1,200) AS auto FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN events e ON e.type IN ('form_failed','form_sent','form_sent_unconfirmed') AND json_extract(e.data,'$.message_id')=m.id WHERE m.channel='form' AND m.id >= 200 AND (f.firm_type LIKE 'managing agent (%' OR f.firm_type LIKE '%block%' OR lower(f.name) LIKE '%block%' OR lower(f.name) LIKE '%estate management%') ORDER BY m.id DESC LIMIT 40
+id	at	domain	status	proof_level	why	fixes	send	auto
+556	12-16 00:41	agrichards.co.uk	failed	failed	the site said no: 'Something went wrong.'	["after 'the site said no: 'Something went wrong.'': answered: Name, Email, Subject, Message"]	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}	[{"label":"Name","as":"our name"},{"label":"Email","as":"our email"},{"label":"Subject","as":"our subject"},{"label":"Message","as":"our message"}]
+540	12-16 00:32	adarahomes.co.uk	failed	failed	the site said no: 'There was an error sending your message. Please try again or'	["after 'the site said no: 'There was an error sending your': answered: POSTCODE OF LAND/PROPERTY"]	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}	[{"label":"POSTCODE OF LAND/PROPERTY","as":"our postcode"}]
+537	12-16 00:31	burstone.com	failed	failed	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))	["events"]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]
+536	12-16 00:30	hrinternational.co.uk	failed	failed	the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'	[]	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}	[]
+529	12-16 00:24	mcrosesolutions.co.uk	failed	failed	nothing was sent: their page went to another page, but no request left the browser	["pressed Send again via the form's own submit (nothing had left the browser)"]	{"found":true,"text":"WhatsApp quote","inside":true,"count":2,"aspnet":false}	[]
+520	12-16 00:19	aryzemanagement.com	sent	server		[]	{"found":true,"text":"Submit Enquiry","inside":true,"count":1,"aspnet":false}	[]
+506	12-16 00:11	avanton.co.uk	sent	server		[]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]
+500	12-16 00:06	apmdltd.co.uk	sent	unconfirmed	sent by hand by Ray	None	None	None
+498	12-16 00:06	apmdltd.co.uk	failed	failed	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	[]	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	[]
+494	12-16 00:06	yesouisi.co.uk	sent	unconfirmed	sent by hand by Ray	None	None	None
+492	12-16 00:06	oletti.co.uk	sent	unconfirmed	sent by hand by Ray	None	None	None
+490	12-16 00:06	rightbridge.co.uk	sent	unconfirmed	sent by hand by Ray	None	None	None
+487	12-16 00:03	rightbridge.co.uk	failed	failed	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	[]	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}	[]
+483	12-16 00:02	housecure.co.uk	failed	failed	no confirmation and the form is unchanged	[]	{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}	[]
+467	12-15 23:48	ybassociates.co.uk	sent	page		[]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]
+463	12-15 23:46	newrealityproperty.com	sent	server		[]	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	[]
+462	12-15 23:45	lifestylesathome.co.uk	sent	page		[]	{"found":true,"text":"submit","inside":true,"count":1,"aspnet":false}	[]
+458	12-15 23:43	letbudget.com	sent	server		[]	{"found":true,"text":"Send Enquiry","inside":true,"count":1,"aspnet":false}	[]
+457	12-15 23:43	regalfield.co.uk	sent	page		[]	{"found":true,"text":"Contact Us","inside":true,"count":1,"aspnet":false}	[]
+456	12-15 23:43	brinpat.com	sent	page		[]	{"found":true,"text":"Submit Proposal","inside":true,"count":1,"aspnet":false}	[]
+455	12-15 23:42	lexbi.co.uk	sent	page		[]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]
+453	12-15 23:41	aroncorp.co.uk	sent	email		[]	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]
+452	12-15 23:41	meterz.co.uk	sent	unconfirmed	sent_unconfirmed: form disappeared, no confirmation and no error	[]	{"found":true,"text":"Contact Us","inside":true,"count":1,"aspnet":false}	[]
+451	12-15 23:40	lysara.com	failed	failed	no confirmation and the form is unchanged	[]	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]
+450	12-15 23:40	burstone.com	failed	failed	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))	["events"]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]
+449	12-15 23:39	housecure.co.uk	failed	failed	no confirmation and the form is unchanged	[]	{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}	[]
+448	12-15 23:39	mcrosesolutions.co.uk	failed	failed	no confirmation and the form is unchanged	[]	{"found":true,"text":"WhatsApp quote","inside":true,"count":2,"aspnet":false}	[]
+447	12-15 23:38	athreo.com	sent	page		[]	{"found":true,"text":"Submit audit request","inside":true,"count":2,"aspnet":false}	[]
+446	12-15 23:38	juntosoffices.com	sent	page		[]	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]
+445	12-15 23:37	transitionlandpartners.com	sent	page		[]	{"found":true,"text":"Start the Conversation","inside":true,"count":1,"aspnet":false}	[]
+443	12-15 23:36	oletti.co.uk	failed	failed	form service refused it (HTTP 403)	[]	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	[]
+442	12-15 23:36	shipleybridge.co.uk	sent	unconfirmed	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (H	[]	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}	[]
+441	12-15 23:35	edelweisslondon.com	sent	page		[]	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	[]
+440	12-15 23:35	adarahomes.co.uk	failed	failed	the site said no: 'There was an error sending your message. Please try again or'	["after 'the site said no: 'There was an error sending your': answered: POSTCODE OF LAND/PROPERTY"]	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}	[{"label":"POSTCODE OF LAND/PROPERTY","as":"our postcode"}]
+439	12-15 23:35	hrinternational.co.uk	failed	failed	the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'	[]	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}	[]
+437	12-15 23:33	snestatesolutions.co.uk	sent	page		[]	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]
+435	12-15 23:31	vauxhallcrossisland.com	sent	server		[]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]
+434	12-15 23:30	elephantlands.co.uk	sent	server		[]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[{"label":"Address","as":"our office address"}]
+433	12-15 23:30	turkiyeestates.co.uk	sent	unconfirmed	sent_unconfirmed: the site's server took it (WordPress form: HTTP 200) but showed no thank-you	[]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]
+429	12-15 23:29	evergreentradesolution.com	failed	failed	the site's server refused it (HTTP 410)	[]	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}	[]
+(40 row(s))
+
+$ sql: SELECT json_extract(f.form_notes,'$.fields') AS fields FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.id IN (205, 450, 430)
+fields
+[{"label":"Name *","type":"text","role":"name","required":true},{"label":"Email *","type":"email","role":"email","required":true},{"label":"Phone *","type":"tel","role":"phone","required":true},{"label":"Message *","type":"textarea","role":"message","required":true},{"label":"Are you a new or existi
+[{"label":"Name *","type":"text","role":"name","required":true},{"label":"Email *","type":"email","role":"email","required":true},{"label":"Subject","type":"text","role":"subject","required":false},{"label":"Message","type":"textarea","role":"message","required":false}]
+[{"label":"\u200b","type":"text","role":"name","required":true},{"label":"\u200b","type":"email","role":"email","required":true},{"label":"\u200b","type":"tel","role":"phone","required":true},{"label":"Message *","type":"textarea","role":"message","required":true}]
+(3 row(s))
+
+$ shot 205
+saved as diag/results/20261216-bug2-e-shot-205.jpg
+
+$ shot 81
+saved as diag/results/20261216-bug2-e-shot-81.png
