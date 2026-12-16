@@ -1,0 +1,20 @@
+== diag blockb-verify4-4 at 2026-12-16T17:17:22Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('job_last:recheck')
+key	value
+job_last:recheck	2026-12-16T17:07:07.334677+00:00
+(1 row(s))
+
+$ sql: SELECT value, COUNT(*) n FROM kv WHERE key LIKE 'sic_only:%' GROUP BY value
+value	n
+checked	65
+(1 row(s))
+
+$ sql: SELECT COUNT(*) n, MIN(ts), MAX(ts) FROM events WHERE type='sic_only_recheck'
+n	MIN(ts)	MAX(ts)
+65	2026-12-16 17:07:07	2026-12-16 17:07:07
+(1 row(s))
+
+$ sql: SELECT json_extract(data,'$.channel') ch, substr(json_extract(data,'$.reason'),1,70) r, COUNT(*) n, COUNT(DISTINCT firm_id) firms FROM events WHERE type='send_gate' AND ts >= '2026-12-16 16:38:00' AND json_extract(data,'$.ok')=0 GROUP BY ch, r ORDER BY n DESC LIMIT 15
+ch	r	n	firms
+(0 row(s))
