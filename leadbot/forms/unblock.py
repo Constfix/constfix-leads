@@ -1011,6 +1011,11 @@ def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
     filled = fill_empty(page, form, st)       # e.g. 'All fields are required': answer the boxes we left empty
     filled += answer_groups(page, form, st, error_words, every=boxes_flagged)   # BUG2: a flagged tick-box question
     filled += answer_placeholders(page, form, st)
+    try:                                       # CONV1: a styled list still on its placeholder ('Please select an
+        from . import widgets as WG            # interest' after Send, live mu-property / khp.me)
+        filled += [a["label"] for a in WG.answer_custom(page, form, st)]
+    except Exception:
+        pass
     if filled:
         return "answered: " + ", ".join(filled[:4])
     return None

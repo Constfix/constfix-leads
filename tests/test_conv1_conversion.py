@@ -505,3 +505,31 @@ def test_retry_gate_report_is_on_the_diagnostics_allowlist():
 def json_loads(s):
     import json
     return json.loads(s)
+
+
+# ---------------------------------------------------------------- 10. 'Please select an interest' (task 2, read live)
+def test_interest_list_drawn_as_plain_buttons_gets_the_honest_option(lane, site, browser):
+    """Live mu-property / khp.me (forms.outline #808 / #812): the list is a plain button that draws plain buttons; a
+    1px native select beside it already shows 'Buying a property'. Was: never answered ('Please select an interest'
+    9x in 48 h). Now: opened like a person would, and the honest option chosen - 'Something else', never 'Letting my
+    property' (Ray's 'lettings first' order meant a lettings SERVICE, not a claim that we let a property)."""
+    m = _send(lane, site, browser, "conv1_interest.html?v=else")
+    assert m["status"] == "sent", (m["blocked_reason"],)
+    posted = [b for p, b in Handler.posts if p == "/api/enquiry"]
+    assert posted and posted[-1].get("interest") == "Something else", posted
+
+
+def test_interest_list_with_only_claims_about_us_is_never_answered(lane, site, browser):
+    m = _send(lane, site, browser, "conv1_interest.html?v=noelse")
+    assert m["status"] != "sent"
+    assert not [b for p, b in Handler.posts if p == "/api/enquiry"]
+
+
+def test_interest_answers_are_never_claims_about_our_own_property():
+    from leadbot.forms import answers as A
+    opts = [{"v": str(i), "t": t} for i, t in enumerate(["Buying a property", "Selling my property", "Renting a property",
+                                                         "Letting my property", "Something else"])]
+    assert A.choose(opts, "i'm interested in...")[0] == "4"
+    assert A.choose(opts[:4], "i'm interested in...") == (None, "none")
+    svc = [{"v": t, "t": t} for t in ("Sales", "Lettings", "Property Management", "Other")]
+    assert A.choose(svc, "i'm interested in")[0] == "Lettings"             # a service list keeps Ray's order
