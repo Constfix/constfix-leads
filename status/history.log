@@ -6,3 +6,4 @@
 2026-12-15T23:23:38Z {"tag": "release-20261216-0320", "result": "deployed", "title": "More and better leads, fewer wasted forms"}
 2026-12-16T00:00:17Z {"tag": "release-20261216-0405", "result": "deployed", "title": "Form fixes for every case Ray sent, 500 = accepted forms"}
 2026-12-16T00:22:18Z {"tag": "release-20261216-0419", "result": "deployed", "title": "Email lane for big block managers and Fixflo users, block managers first, cheaper AI check, subject "}
+2026-12-16T00:48:56Z {"tag": "release-20261216-0445", "result": "deployed", "title": "No send-by-hand list, one plain resend after a firewall, clearer Forms card"}
