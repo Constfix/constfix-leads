@@ -48,13 +48,16 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest
+          pip install -r requirements.txt pytest pillow       # pillow: proof-picture + home-worker tests (PIL)
           python -m playwright install --with-deps chromium
 
       - name: Tests (group ${{ matrix.group }} of 4, 3 processes side by side)
         run: |
           set -o pipefail
-          if [ -x /usr/bin/google-chrome ]; then export CHROME_PATH=/usr/bin/google-chrome; fi   # as in the workspace
+          # Playwright's own Chromium (a Chrome for Testing build, like the workspace's /usr/bin/google-chrome); the
+          # runner's branded Google Chrome can't load extensions any more (test_captcha_e2e's helper extension)
+          CHROME_PATH=$(python -c "from playwright.sync_api import sync_playwright as s; p = s().start(); print(p.chromium.executable_path); p.stop()")
+          export CHROME_PATH; echo "CHROME_PATH=$CHROME_PATH"; "$CHROME_PATH" --version || true
           python -m pytest -q -p no:cacheprovider --shard-group ${{ matrix.group }}/4 --shards 3 \
             --junitxml=junit-${{ matrix.group }}.xml 2>&1 | tee pytest-${{ matrix.group }}.log
 
@@ -65,8 +68,9 @@ jobs:
           [ -f "$log" ] || exit 0
           total=$(grep -E '^[0-9]+ (failed|passed).* in [0-9.]+s \(3 shards\)$' "$log" | tail -1)
           { echo "### suite ${{ matrix.group }}/4"; echo; echo "${total:-no summary line (see the log artifact)}";
-            echo; grep -E '^(FAILED|ERROR) ' "$log" | sed 's/^/- /' | head -200; } >> "$GITHUB_STEP_SUMMARY"
-          fails=$(grep -E '^(FAILED|ERROR) ' "$log" | head -200 || true)
+            echo; awk '/=+ all shards =+/{f=1; next} f && /^(FAILED|ERROR) /' "$log" | sed 's/^/- /' | head -200
+          } >> "$GITHUB_STEP_SUMMARY"
+          fails=$(awk '/=+ all shards =+/{f=1; next} f && /^(FAILED|ERROR) /' "$log" | head -200)
           if [ -n "$fails" ]; then
             msg=$(printf '%s\n%s' "${total}" "$fails" | sed 's/%/%25/g; s/\r/%0D/g' | sed ':a;N;$!ba;s/\n/%0A/g')
             echo "::error title=suite ${{ matrix.group }}/4 failures::${msg}"
