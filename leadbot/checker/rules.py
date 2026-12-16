@@ -51,6 +51,25 @@ def suppressed_name(db, *names: str | None) -> str | None:
         for r in rows:
             if matches_name(n, r["value"]):
                 return r["value"]
+    for n in names:
+        hit = name_spells_excluded_domain(db, n)
+        if hit:
+            return hit
+    return None
+
+
+def name_spells_excluded_domain(db, name: str | None) -> str | None:
+    """BLOCKB 16 Dec (research R2 round 2, safety flag): 'Premier Block Management Ltd' at pbm-property.com was 4th in
+    the 17 Dec email order - the exclude list holds its old domain premierblockmanagement.co.uk, not its name. A firm
+    whose name, run together without its legal words, IS an excluded domain's name (with or without hyphens) is that
+    excluded firm under another domain. -> the excluded domain, or None. Names under 5 letters never match."""
+    label = re.sub(r"[^a-z0-9]", "", norm_name(name))
+    if len(label) < 5:
+        return None
+    for r in db.all("SELECT value FROM suppression WHERE kind='domain' AND replace(value, '-', '') LIKE ?",
+                    (label + ".%",)):
+        if r["value"].split(".", 1)[0].replace("-", "") == label:
+            return r["value"]
     return None
 
 
