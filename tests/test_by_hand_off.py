@@ -111,9 +111,9 @@ def test_forms_card_uses_the_forms_hours_and_shows_submitted(fctx):
     f = _firm(fctx, "Sent")
     for i, st in enumerate(("sent", "sent", "failed")):
         t = f"2026-12-16 00:0{i + 1}:00"
-        fctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at, created_at) "
-                       "VALUES (?,?,?,?,?,?,?)", (f["id"], "form", "first", "Hello", st,
-                                                  t if st == "sent" else None, t))
+        fctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at, created_at, clicked_at) "
+                       "VALUES (?,?,?,?,?,?,?,?)", (f["id"], "form", "first", "Hello", st,
+                                                  t if st == "sent" else None, t, t))   # LEAD3: clicked rows
     c = sqlite3.connect(fctx.db.path)
     c.row_factory = sqlite3.Row
     import yaml

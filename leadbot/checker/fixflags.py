@@ -48,6 +48,8 @@ ON = {
                               # IS mortgages / conveyancing / law; surveyors and agents are judged as what they are
     "area_districts": True,   # BUG1 16 Dec: London district names (Streatham, Shepherd's Bush ...) count like a borough
                               # name when the site shows no postcode; such a site also gets the one more page read
+    "area_script_pc": True,   # LEAD3 16 Dec: a postcode of ours kept only in the page's inline scripts places a site
+                              # that shows no postcode of its own (never makes a firm 'outside'; never PECR proof)
     "area_more": True,        # ENH1: area check also reads the wider postcodes, ONE more page when the site shows an
                               # in-area sign, and a London / nearby landline when the site shows no postcode at all
     "ch_agent_number": True,  # ENH1: a block-company managing agent's Companies House number proves corporate when the

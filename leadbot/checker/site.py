@@ -174,6 +174,10 @@ class Site:
     # PostalAddress, map embeds, data-*address attributes) -> url; and the home page's 'find us' / 'contact' /
     # 'about' links in order of preference. Both for the PECR proof only (site.postcodes, used for the area, is as before)
     pc_more: dict[str, str] = field(default_factory=dict)
+    # LEAD3 16 Dec: postcodes only inside the page's own inline scripts (sites built in Wix / Squarespace and the like
+    # draw the footer address from them) -> url. For the AREA only, and only towards 'in our area' (area.decide):
+    # never PECR proof, never a reason to call a firm 'outside'
+    pc_script: dict[str, str] = field(default_factory=dict)
     more_links: list[str] = field(default_factory=list)
     more_read: tuple | None = None                         # fetch_more's result, so the page is read once per check
 
@@ -317,6 +321,29 @@ def more_postcodes(soup, scan: str) -> list[str]:
         for k, v in (el.attrs or {}).items():
             if _ADDR_ATTR.match(k) and isinstance(v, str):
                 out += loose_postcodes(unquote_plus(v))
+    return list(dict.fromkeys(out))
+
+
+# strict in scripts: capitals, one space (or a non-breaking one, raw or JSON-escaped) between the halves, a real
+# outward / inward shape, nothing alphanumeric either side - so minified code rarely looks like a postcode
+SCRIPT_PC_RE = re.compile(r"(?<![A-Za-z0-9])(" + _PC_OUT + r")(?: |\u00a0|\\u00a0|&nbsp;)(" + _PC_IN
+                          + r")(?![A-Za-z0-9])")
+SCRIPT_MAX_CHARS = 400_000
+
+
+def script_postcodes(soup) -> list[str]:
+    """Postcodes in the page's own inline scripts (not JSON-LD, read by more_postcodes; not scripts loaded from
+    elsewhere). Call before scripts are removed from the soup."""
+    out: list[str] = []
+    budget = SCRIPT_MAX_CHARS
+    for sc in soup.find_all("script")[:80]:
+        if sc.get("src") or re.search(r"ld\+json", str(sc.get("type") or ""), re.I):
+            continue
+        txt = (sc.string or sc.get_text() or "")[:budget]
+        budget -= len(txt)
+        out += [f"{m.group(1)} {m.group(2)}" for m in SCRIPT_PC_RE.finditer(txt)]
+        if budget <= 0:
+            break
     return list(dict.fromkeys(out))
 
 
@@ -491,6 +518,11 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
     try:                            # ENH1: JSON-LD / map embeds / data attributes, before scripts and iframes go
         for pc in more_postcodes(soup, ""):
             site.pc_more.setdefault(pc, url)
+    except Exception:               # noqa: BLE001 - extra, never stops the crawl
+        pass
+    try:                            # LEAD3: inline-script postcodes (area only, towards 'in area' only)
+        for pc in script_postcodes(soup):
+            site.pc_script.setdefault(pc, url)
     except Exception:               # noqa: BLE001 - extra, never stops the crawl
         pass
     text, blocks = _visible(soup)

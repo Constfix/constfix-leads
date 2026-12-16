@@ -279,6 +279,10 @@ MODULES: dict[str, dict] = {
     # READ-ONLY: loads their pages like the checker does (robots.txt, honest user agent), types / ticks / presses nothing,
     # stores nothing. At most 30 sites.
     "forms.formfind": {"pos": set(), "flags": {"--days": _int(1, 7), "--limit": _int(1, 30)}},
+    # CONV1 16 Dec: what ONE failed form is made of (its controls, and what the bot's own list / choice finders see),
+    # to fix our-side failures from the real page, not a guessed one. READ-ONLY like formfind: loads the form page the
+    # way the forms lane does (robots.txt, honest user agent), types / ticks / sends nothing, stores nothing.
+    "forms.outline": {"pos": set(), "flags": {"--message": _int(1, 99_999_999)}},
     # SUPPLY1 16 Dec: email-lane firms looked at again with today's form finder. --report reads counts only; --sample
     # loads up to 30 waiting firms' pages like the checker does (robots.txt, honest user agent), stores nothing.
     # (No --undo / --apply here.)
@@ -359,7 +363,7 @@ MODULES: dict[str, dict] = {
     "finder.quota": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30)}},   # ENH1: source yield (read-only)
     "finder.agent_fold": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 50)}},  # ENH1: agent fold (read-only)
     "checker.area": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--examples": _int(1, 30),
-                                             "--fetch-extra": None}},
+                                             "--fetch-extra": None, "--misses": None}},
     # --fetch-extra: at most one more page per firm (max 200), politely, into a throw-away cache (nothing stored)
     "checker.namepostcode": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--n": _int(1, 2000),
                                                      "--ch-max": _int(1, 3000), "--examples": _int(1, 30),
