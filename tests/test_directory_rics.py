@@ -196,18 +196,44 @@ def test_rics_changed_template_is_not_hidden_and_stops_the_run(ctx, monkeypatch)
     assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='directory_structure' AND source='directory:rics'") == 1
 
 
-def test_rics_offices_all_missing_the_services_heading_means_a_new_template(ctx, monkeypatch):
-    """h1 and postcode fine, but no 'Surveying services' heading on 5 of 5 offices: un-hidden, event, stop."""
+def _all_offices(ctx, monkeypatch, make):
     monkeypatch.setattr(directories, "GUESS", lambda *a: None)
     page_map = {"/sitemap/offices/": SITEMAP}
     for i, loc in enumerate(directories.sitemap_urls(SITEMAP)):
-        page_map[loc.replace("https://www.ricsfirms.com", "")] = office(
-            f"Firm {i} Ltd", "Firm-Ltd", str(i), "SE1 7PB", website=f"https://firm{i}.example")
+        page_map[loc.replace("https://www.ricsfirms.com", "")] = make(i)
     seen = []
     serve(ctx, page_map, seen)
     ctx.tunables.set(["directories"], [dict(cfg_of("rics"), slug_extra_per_run=20)], "test")
-    assert directories.discover(ctx, Store(ctx), 20) == []
-    assert len([u for u in seen if "/office/" in u]) == 5
+    ids = directories.discover(ctx, Store(ctx), 20)
+    return ids, [u for u in seen if "/office/" in u]
+
+
+def test_rics_offices_that_list_no_services_are_normal_offices(ctx, monkeypatch):
+    """BUG1 16 Dec (live: RICS re-read the same 5 offices every 2 minutes and never got further): offices whose page
+    has the template's postcode + country tags but no 'Surveying services' heading simply list no services."""
+    ids, fetched = _all_offices(ctx, monkeypatch, lambda i: office(f"Firm {i} Ltd", "Firm-Ltd", str(i), "SE1 7PB",
+                                                                   website=f"https://firm{i}.example"))
+    assert ids == [] and len(fetched) == 8                      # every office that passes the slug filters is read
+    assert ctx.db.scalar("SELECT COUNT(*) FROM kv WHERE key LIKE 'dir_seen:rics:%' AND value IS NOT NULL") == 8
+    assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='directory_structure'") == 0
+
+
+def test_rics_offices_missing_the_services_heading_and_the_template_tags_mean_a_new_template(ctx, monkeypatch):
+    """h1 fine, but no services heading and no postcode / country tags on 5 of 5 offices: un-hidden, event, stop."""
+    def bare(i):
+        html = office(f"Firm {i} Ltd", "Firm-Ltd", str(i), "SE1 7PB", website=f"https://firm{i}.example")
+        return html.replace('<meta property="business:contact_data:country_name" content="United Kingdom">', "")
+    ids, fetched = _all_offices(ctx, monkeypatch, bare)
+    assert ids == [] and len(fetched) == 5
+    assert ctx.db.scalar("SELECT COUNT(*) FROM kv WHERE key LIKE 'dir_seen:rics:%' AND value IS NOT NULL") == 0
+    assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='directory_structure'") == 1
+
+
+def test_rics_not_one_office_with_the_services_heading_still_means_a_new_template(ctx, monkeypatch):
+    monkeypatch.setattr(directories, "NOSEC_ALL", 6)
+    ids, fetched = _all_offices(ctx, monkeypatch, lambda i: office(f"Firm {i} Ltd", "Firm-Ltd", str(i), "SE1 7PB",
+                                                                   website=f"https://firm{i}.example"))
+    assert ids == [] and len(fetched) == 6
     assert ctx.db.scalar("SELECT COUNT(*) FROM kv WHERE key LIKE 'dir_seen:rics:%' AND value IS NOT NULL") == 0
     assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='directory_structure'") == 1
 

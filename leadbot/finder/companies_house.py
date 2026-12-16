@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 import time
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 
 import httpx
 
@@ -31,6 +31,14 @@ PAGE = 100
 CHUNK = 16                  # companies looked up side by side
 PAGES_PER_SLICE_RUN = 5     # then give other slices a turn
 SEEN_DAYS = 120             # a company with no website found is not looked at again for this long
+# BUG1 16 Dec (live: no Companies House firms all day): the advanced search pages through at most 10,000 results
+# of one query - start_index 9,900 + size 100 works, start_index 10,000 answers HTTP 500. 'sic:74909 London' sat
+# at cursor 10,000 and, picked first every run, stopped the whole Companies House run every 2 minutes from ~01:00 UTC.
+MAX_RESULTS = 10_000
+PICK = 12                   # slices tried per run (resting ones don't count)
+FAIL_REST_HOURS = (2, 6, 24)    # a query Companies House keeps erroring on rests this long after failure 1 / 2 / 3...
+FAIL_GIVE_UP = 3            # ...and after this many it counts as finished (14-day cooldown): it never blocks the rest
+STOP_AFTER_FAILS = 2        # this many different queries erroring in one run = Companies House itself is down: stop
 
 # segment -> {SIC: firm_type}. docs/LEAD_STRATEGY.md section 4 (agent 6). Codes with a name rule
 # (guess.REQUIRE_NAME) only pass when the company name says what we look for.
@@ -109,8 +117,18 @@ def _seed(ctx) -> None:
     ctx.db.kv_set("ch_keywords_sig", sig)
 
 
+def _answer(r) -> str:
+    """The start of Companies House's answer, for the error log (their error text; never our key - it is only in
+    the Authorization header, which is not logged)."""
+    try:
+        return " ".join((r.text or "").split())[:300]
+    except Exception:                 # noqa: BLE001
+        return ""
+
+
 def _get(ctx, store: Store, path: str, params: dict) -> dict | None:
     """GET an API path. {} = no results (404); {'_bad': status} = this query is wrong or past the end;
+    {'_err': status} = Companies House failed on this query (5xx): try the next one;
     None = stop using Companies House this run (limits, auth, network)."""
     if store.halt or not store.take("ch_requests"):
         return None
@@ -118,18 +136,46 @@ def _get(ctx, store: Store, path: str, params: dict) -> dict | None:
         r = ctx.fetcher.client.get(API + path, params=params, auth=(ctx.settings.companies_house_key, ""),
                                    timeout=httpx.Timeout(20.0))
     except httpx.HTTPError as e:
-        ctx.db.log_event("source_error", source="companies_house", data={"error": type(e).__name__})
+        ctx.db.log_event("source_error", source="companies_house", data={"error": type(e).__name__, "path": path,
+                                                                         "params": params})
         return None
     if r.status_code == 404:
         return {}
+    where = {"status": r.status_code, "path": path, "params": params, "answer": _answer(r)}
     if r.status_code in (400, 416, 422):
-        ctx.db.log_event("source_error", source="companies_house", data={"status": r.status_code, "path": path})
+        ctx.db.log_event("source_error", source="companies_house", data=where)
         return {"_bad": r.status_code}
-    if r.status_code != 200:
+    if r.status_code >= 500:
+        ctx.db.log_event("source_error", source="companies_house", data=where)
+        return {"_err": r.status_code}
+    if r.status_code != 200:           # 401 / 403 / 429: the key or the rate limit - nothing else will work either
         store.dead.add("ch_requests")
-        ctx.db.log_event("source_error", source="companies_house", data={"status": r.status_code})
+        ctx.db.log_event("source_error", source="companies_house", data=where)
         return None
     return r.json()
+
+
+def _resting(ctx, kw_id: int) -> bool:
+    """A query Companies House failed on recently waits out its rest (FAIL_REST_HOURS)."""
+    import json
+    try:
+        d = json.loads(ctx.db.kv_get(f"ch_fail:{kw_id}", "") or "{}")
+    except ValueError:
+        return False
+    return bool(d.get("until")) and d["until"] > ctx.now().astimezone(timezone.utc).isoformat()
+
+
+def _failed(ctx, kw_id: int, status: int) -> int:
+    """Note one more failure of this query; -> how many in a row now."""
+    import json
+    try:
+        n = int(json.loads(ctx.db.kv_get(f"ch_fail:{kw_id}", "") or "{}").get("n", 0)) + 1
+    except (ValueError, TypeError):
+        n = 1
+    hours = FAIL_REST_HOURS[min(n, len(FAIL_REST_HOURS)) - 1]
+    until = (ctx.now().astimezone(timezone.utc) + timedelta(hours=hours)).isoformat()
+    ctx.db.kv_set(f"ch_fail:{kw_id}", json.dumps({"n": n, "until": until, "status": status}))
+    return n
 
 
 def allowed_code(query: str) -> bool:
@@ -214,21 +260,32 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     ids: list[int] = []
     stats: dict = {}
     t0 = time.monotonic()
-    for kw in keywords.pick(ctx, "companies_house", 12):
-        if len(ids) >= max_new or store.halt:
+    tried = fails = 0
+    for kw in keywords.pick(ctx, "companies_house", PICK * 2):
+        if len(ids) >= max_new or store.halt or tried >= PICK:
             break
         p = parse_query(kw["query"])
         if not p:
             continue
+        if _resting(ctx, kw["id"]):
+            _bump(stats, "resting")
+            continue
+        tried += 1
         code, loc, year = p
         cursor_key = f"ch_cursor:{kw['id']}"
         start = int(ctx.db.kv_get(cursor_key, "0") or 0)
-        new, done, stop = 0, False, False
+        new, done, stop, err, answered = 0, False, False, 0, False
         for _ in range(PAGES_PER_SLICE_RUN):
             if len(ids) >= max_new or store.halt:
                 break
-            params = {"sic_codes": code, "location": loc, "company_status": "active", "size": PAGE,
-                      "start_index": start}
+            if start >= MAX_RESULTS:    # as far as Companies House pages one query: this slice is finished
+                _bump(stats, "capped")
+                ctx.db.log_event("ch_slice_capped", source="companies_house", data={"query": kw["query"],
+                                                                                    "start_index": start})
+                done = True
+                break
+            params = {"sic_codes": code, "location": loc, "company_status": "active",
+                      "size": min(PAGE, MAX_RESULTS - start), "start_index": start}
             ctype = COMPANY_TYPES.get(code, "ltd,llp,plc")
             if ctype:
                 params["company_type"] = ctype
@@ -241,6 +298,10 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
             if data is None:
                 stop = True
                 break
+            if data.get("_err"):        # Companies House failed on THIS query: rest it, go on with the next one
+                err = data["_err"]
+                break
+            answered = True
             if data.get("_bad"):
                 if start == 0:      # the query itself is wrong: retire it, keep the others going
                     ctx.db.execute("UPDATE keywords SET retired=1 WHERE id=?", (kw["id"],))
@@ -260,6 +321,16 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
                 break
             if pos < len(items):
                 break               # max_new reached part-way through the page
+        if err:
+            fails += 1
+            _bump(stats, "failed_queries")
+            if _failed(ctx, kw["id"], err) >= FAIL_GIVE_UP:
+                done = True         # it keeps failing: finished for now (cooldown), the cursor starts again later
+                ctx.db.kv_set(f"ch_fail:{kw['id']}", "")
+            if fails >= STOP_AFTER_FAILS:
+                stop = True
+        elif answered and ctx.db.kv_get(f"ch_fail:{kw['id']}"):
+            ctx.db.kv_set(f"ch_fail:{kw['id']}", "")      # answered again: its failures are forgotten
         ctx.db.kv_set(cursor_key, "0" if done else str(start))
         if done:
             keywords.mark_run(ctx, kw["id"], new)       # finished: 14-day cooldown

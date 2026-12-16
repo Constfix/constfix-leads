@@ -183,9 +183,30 @@ def verdict(ctx, name: str | None, strong: str | None, text: str | None, domains
     return Verdict()
 
 
+# BUG1 16 Dec (live: V&M LETTINGS LTD, a North London letting agent with a landlord-services page, dropped as
+# 'property sourcing' by words on its pages): a firm whose own NAME says it lets / manages property is not dropped by
+# the page words of the sourcing / inventory rules - unless its name also says that trade ('X Sourcing & Lettings').
+NAME_LETS = re.compile(r"\b(?:lettings?|letting agents?|property management|estate management|block management|"
+                       r"residential management|leasehold management|managing agents?)\b", re.I)
+NAME_RESCUED = ("sourcing", "inventory")
+
+
+def _name_lets(ctx, key: str | None, name: str | None) -> bool:
+    from . import fixflags
+    if not fixflags.ON.get("lettings_name", True) or key not in NAME_RESCUED or not NAME_LETS.search(name or ""):
+        return False
+    rule = next((r for r in config(ctx).get("drop") or [] if r.get("key") == key), {})
+    try:
+        own = _rx(rule.get("name"))
+        return not (own and own.search(name or ""))
+    except re.error:
+        return True
+
+
 def judged(ctx, name: str | None, strong: str | None, text: str | None, domains=(), sic: str | None = None):
     """verdict() with ENH1's second look at two drop rules, judged on the firm's own signals: the 'property sourcing'
-    drop spares a firm that runs homes, the 'mortgage broker / conveyancer' drop spares a surveyor / agent. The one
+    drop spares a firm that runs homes, the 'mortgage broker / conveyancer' drop spares a surveyor / agent, and (BUG1)
+    the sourcing / inventory drops spare a firm whose name says it lets / manages property. The one
     place both the checker and the re-judge of verified firms (checker/rejudge.py, BUG1) decide this.
     -> (Verdict, skip: the drop keys judged not to apply, kept: why)."""
     from . import finance_legal, landlords
@@ -200,6 +221,8 @@ def judged(ctx, name: str | None, strong: str | None, text: str | None, domains=
         elif ftv.key == finance_legal.KEY and finance_legal.enabled():     # surveyors / agents, not mortgage firms
             ok, how = finance_legal.judge(name, strong, text)
             why = f"a property firm, not a mortgage / conveyancing firm: {how}" if ok else None
+        if not why and _name_lets(ctx, ftv.key, name):
+            why = f"its name says it lets / manages property ('{name}')"
         if not why:
             break
         kept.append(why)
