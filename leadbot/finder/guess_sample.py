@@ -7,7 +7,9 @@ Takes up to --n register companies (ch_bulk) of that SIC code that were looked u
 up again twice, the way the finder does (DNS, robots.txt, at most a few polite GETs, honest user agent; the site is
 taken only with proof: company number, registered postcode + a name word, or the full name):
   before - today's candidates() (13 shapes, 3 fetches, 8 s);
-  after  - candidates_wide() (up to 30 shapes, 5 fetches, 12 s).
+  after  - candidates_wide() (up to 30 shapes, 5 fetches, 12 s);
+  officers - the same plus officer_proof (a current officer's postcode + every name word on the page; one Companies
+           House call per company that has a page naming it without other proof).
 Prints why each lookup ended (no candidate / nothing resolves / robots.txt / no answer / parked / another firm's
 site / names the firm but no proof) and the before / after hit rate. Nothing is stored (database read-only, no
 guess cache written).
@@ -53,7 +55,9 @@ def why(trace: list[dict], g) -> str:
 
 
 def run(db, client, ua: str, sic: str = "68320", n: int = 50, seed: int = 1, workers: int = 8,
-        look=None) -> str:
+        look=None, officers=None) -> str:
+    """officers: company number -> current officers' postcodes (one Companies House call); with it a third pass
+    ('officers') adds officer_proof to the wide shapes."""
     rows = sample(db, sic, n, seed)
     if not rows:
         return f"no looked-up {sic} companies without a website"
@@ -62,8 +66,11 @@ def run(db, client, ua: str, sic: str = "68320", n: int = 50, seed: int = 1, wor
     def one(r):
         alts = tuple(json.loads(r["prev_names"]) if r.get("prev_names") else ())
         out = {}
-        for mode, kw in (("before", {}), ("after", {"candidates_for": G.candidates_wide,
-                                                     "max_fetches": G.WIDE_FETCHES, "deadline_s": G.WIDE_DEADLINE_S})):
+        wide = {"candidates_for": G.candidates_wide, "max_fetches": G.WIDE_FETCHES, "deadline_s": G.WIDE_DEADLINE_S}
+        modes = [("before", {}), ("after", wide)]
+        if officers is not None:
+            modes.append(("officers", {**wide, "officer_postcodes": lambda no=r["company_no"]: officers(no)}))
+        for mode, kw in modes:
             tr: list = []
             try:
                 g = (look or G.guess)(client, ua, r["name"], r["company_no"], r["postcode"], alt_names=alts,
@@ -77,7 +84,8 @@ def run(db, client, ua: str, sic: str = "68320", n: int = 50, seed: int = 1, wor
         res = list(pool.map(one, rows))
     lines = [f"Website lookups again for {len(rows)} SIC {sic} companies that got no site (read-only, nothing stored)"]
     totals = {}
-    for mode in ("before", "after"):
+    modes = ("before", "after", "officers") if officers is not None else ("before", "after")
+    for mode in modes:
         c = Counter(why(o[mode][1], o[mode][0]) for _r, o in res)
         hits = sum(1 for _r, o in res if o[mode][0].site)
         totals[mode] = hits
@@ -86,12 +94,18 @@ def run(db, client, ua: str, sic: str = "68320", n: int = 50, seed: int = 1, wor
             lines.append(f"    {v:3}  {k}")
     lines.append("Per company (before -> after; resolving candidates):")
     for r, o in res:
-        b, a = o["before"], o["after"]
+        b, a = o["before"], o.get("officers") or o["after"]
         dns = next((t.get("resolving") for t in a[1] if t["step"] == "dns"), []) or []
         lines.append(f"  {r['name'][:46]:46} {why(b[1], b[0])[:28]:28} -> {why(a[1], a[0])[:28]:28}"
                      f" {a[0].site or ''} {' '.join(dns[:4])}")
     gain = totals["after"] - totals["before"]
     lines.append(f"Wider shapes: {gain:+d} site(s) on {len(rows)} ({gain / len(rows):+.0%} of lookups)")
+    if "officers" in totals:
+        g2 = totals["officers"] - totals["after"]
+        lines.append(f"Officer postcode proof on top: {g2:+d} site(s) on {len(rows)} ({g2 / len(rows):+.0%} of lookups)")
+        lines.append("Sites found (proof):")
+        lines += [f"  {r['name'][:46]:46} {o['officers'][0].site} ({o['officers'][0].proof})"
+                  for r, o in res if o["officers"][0].site]
     return "\n".join(lines)
 
 
@@ -112,7 +126,16 @@ def main(argv: list[str] | None = None) -> int:
     db = RODB(Path(a.db) if a.db else st.db_path)
     client = httpx.Client(headers={"User-Agent": USER_AGENT, "Accept-Language": "en-GB,en;q=0.8"},
                           follow_redirects=True, timeout=20.0)
-    print(run(db, client, USER_AGENT, a.sic, a.n, a.seed))
+    def officers(no: str) -> set:
+        r = client.get(f"https://api.company-information.service.gov.uk/company/{no}/officers",
+                       params={"items_per_page": 50}, auth=(st.companies_house_key, ""))
+        if r.status_code != 200:
+            return set()
+        return {((i.get("address") or {}).get("postal_code") or "").upper().strip()
+                for i in r.json().get("items", []) or [] if not i.get("resigned_on")} - {""}
+
+    print(run(db, client, USER_AGENT, a.sic, a.n, a.seed,
+              officers=officers if st.companies_house_key else None))
     return 0
 
 
