@@ -127,3 +127,16 @@ def test_measure_reads_the_database_only_in_its_own_thread(pool):
         return G.Guess(None, 1, 0.1, "no domain resolves")
     out = "\n".join(relook.measure(OneThreadDB(pool.db), None, "UA", TODAY, 3, look=look))
     assert "T1 agents 3+ blocks" in out
+
+
+def test_measure_counts_name_proofs_refused_for_a_redirect(pool):
+    def look(client, ua, name, no, pc, trace=None, **kw):
+        if "AGENCY" in name:
+            trace.append({"step": "fetch", "dom": "youngagencylettings.co.uk",
+                          "result": "redirects to youngagencylettings.com: 'name' not enough (the home page)"})
+            trace.append({"step": "fetch", "dom": "oldagencylettings.co.uk",
+                          "result": "redirects to fortoldagency.com: 'name' not enough (the home page)"})
+        return G.Guess(None, 1, 0.1, "no site names the firm")
+    out = "\n".join(relook.measure(pool.db, None, "UA", TODAY, 5, look=look))
+    assert "redirects to another domain: 4 (same name, other ending - e.g. .co.uk -> .com: 2)" in out
+    assert "youngagencylettings.co.uk -> youngagencylettings.com" in out
