@@ -539,10 +539,17 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
                     stats["no_ch_match"] += 1
                     continue
                 no = (co.get("company_number") or "").strip().upper()
-                if (co.get("company_status") or "active") != "active":
+                live = (co.get("company_status") or "active") == "active"
+                if not live and corporate_type(r["corporate_form"]) is None:
                     _done(ctx, r["reg_no"], f"Companies House: {co.get('company_status')}", company_no=no)
                     continue
-                if (co.get("company_type") or "") not in apis.CORPORATE_TYPES:
+                if not live:
+                    # The regulator lists it today as a society / company / CIO, Companies House only has an old
+                    # record (converted / amalgamated / closed under this name, measure 16 Dec: 36 of 200): its
+                    # registered office still places it; its number is never used as proof (the checker decides).
+                    stats["old_ch_record"] = stats.get("old_ch_record", 0) + 1
+                    no = None
+                elif (co.get("company_type") or "") not in apis.CORPORATE_TYPES:
                     _done(ctx, r["reg_no"], f"not a corporate body at Companies House ({co.get('company_type')})",
                           company_no=no)
                     continue
@@ -824,7 +831,11 @@ def measure(ctx, db, recs: list[dict], stats: dict, ch: int = 0, pause_s: float 
         if not co:
             area["no exact CH match" + (" (charity form)" if corporate_type(r["corporate_form"]) is None else "")] += 1
         elif co.get("company_status") != "active":
-            area["CH record not active"] += 1
+            a = area_of((co.get("address") or {}).get("postal_code"))
+            area["old CH record (not active), " + ("in_area" if a in guess.OUR_AREAS else "outside")] += 1
+            if a in guess.OUR_AREAS:
+                names_in.append(f"{r['name']} [{r['reg_no']}, {r['corporate_form'] or '-'}, {a}, old CH record "
+                                f"{co.get('company_type')}/{co.get('company_status')}]")
         elif not (co.get("address") or {}).get("postal_code"):
             area["CH record without an address (checker's area rule decides)"] += 1
         else:
@@ -841,7 +852,7 @@ def measure(ctx, db, recs: list[dict], stats: dict, ch: int = 0, pause_s: float 
     res["ch_searched"] = asked
     res["not_searched"] = len(rest) - asked
     if asked:
-        ins = area.get("in_area (CH search)", 0)
+        ins = area.get("in_area (CH search)", 0) + area.get("old CH record (not active), in_area", 0)
         res["estimate_in_area_new"] = round(area.get("in_area (bulk table)", 0) + ins / asked * len(rest))
     res["examples_in_area"] = names_in[:40]
     return res

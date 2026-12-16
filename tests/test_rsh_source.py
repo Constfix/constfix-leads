@@ -187,9 +187,10 @@ def test_discover_area_from_companies_house_then_finder_then_store(ctx, tmp_path
                 for it in items]
     monkeypatch.setattr(guess, "guess_many", fake_many)
     ids, stats = rsh.discover(ctx, Store(ctx), 20, budget_s=60)
-    assert stats["added"] == 3 and stats["outside_area"] == 1 and stats["no_ch_match"] == 1
+    assert stats["added"] == 4 and stats["outside_area"] == 1 and stats["no_ch_match"] == 1
+    assert stats["old_ch_record"] == 1
     firms = {r["company_no"]: r for r in ctx.db.all("SELECT * FROM firms WHERE source='rsh'")}
-    assert set(firms) == {"IP23456R", "07000001", "02000002"}                     # society number kept as CH has it
+    assert set(firms) == {"IP23456R", "07000001", "02000002", None}               # society number kept as CH has it
     ev = json.loads(firms["IP23456R"]["corporate_evidence"])
     assert ev["rsh_no"] == "L4567" and ev["rsh_form"] == "Registered society" and ev["proof"] == "postcode"
     assert firms["IP23456R"]["keyword"] == "rsh:SE" and firms["IP23456R"]["segment"] == "core"
@@ -198,7 +199,8 @@ def test_discover_area_from_companies_house_then_finder_then_store(ctx, tmp_path
     st = {r["reg_no"]: r for r in ctx.db.all("SELECT * FROM rsh_providers")}
     assert st["C3321"]["state"] == "out" and st["C3321"]["area"] == "M"            # Manchester: not ours
     assert "not shown to be a corporate body" in st["A0999"]["result"]             # plain charity, no CH record
-    assert "dissolved" in st["L0777"]["result"]
+    assert st["L0777"]["state"] == "done" and st["L0777"]["area"] == "SE"     # old CH record still places it
+    assert "IP00777R" not in firms                                                 # ... its number is never used
     assert st["L4567"]["firm_id"] and st["L4567"]["state"] == "done"
     assert seen["cands"] is rsh._org_first                                         # .org.uk tried first
     assert ctx.db.scalar("SELECT COUNT(*) FROM rsh_providers WHERE state='new'") == 0
