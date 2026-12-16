@@ -522,6 +522,9 @@ def test_prospects_wait_for_ok_then_send_within_caps(m, monkeypatch):
     def fake_check(ctx, fid):
         ctx.db.execute("UPDATE firms SET status='verified', is_corporate=1, channel='email', fact_quote='q', "
                        "fact_url='https://x' WHERE id=?", (fid,))
+        # the crawl finds Ray's address on the firm's own site (check.py marks it published); REVIEW1 S6: the batch
+        # now runs address_rules.send_hold on the exact address (tests/test_blockb_prospect_hold.py)
+        ctx.db.execute("UPDATE contacts SET published_on_own_site=1 WHERE firm_id=?", (fid,))
         return "verified"
     monkeypatch.setattr(chk, "check_firm", fake_check)
     assert send_prospect_batch(m) == 0
