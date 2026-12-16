@@ -7,7 +7,10 @@
         Pipecat with faster-whisper speech-to-text, Claude Haiku through session.py, Piper UK-English speech). One
         call at a time.
         Needs (env / Ray's Settings page secrets, never git / logs / prompts): SIP_SERVER, SIP_USER, SIP_PASSWORD,
-        SIP_CALLER_ID (one of Ray's own numbers, never 020 8144 8113), ASTERISK_ARI_PASSWORD.
+        SIP_CALLER_ID (one of Ray's own numbers, never 020 8144 8113), ASTERISK_ARI_PASSWORD; optional SIP_TRANSPORT
+        (udp | tcp) and SIP_DIAL_FORMAT (e164 | national | intl00). Provider-agnostic: a UK switchboard, or a trial
+        trunk such as a Telnyx credential connection (sip.telnyx.com, digest auth, UDP or TCP, caller ID = the
+        Telnyx number; outbound voice profile + allowed destination country ticked in their portal).
   'twilio' (FALLBACK): Twilio's REST API places the call; Twilio fetches TwiML from relay.py (voicemail or
         ConversationRelay over a WebSocket to relay.py). Needs TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (a
         number Ray owns / a verified caller ID) and limits voice.public_url (https, the relay behind Caddy).
@@ -78,6 +81,18 @@ class SipTransport:
         return "queued"                                  # the voice-agent dials it (agent.dial_queued)
 
 
+def dial_string(e164: str, fmt: str | None = None) -> str:
+    """How the provider wants the number dialled (env SIP_DIAL_FORMAT, default e164): 'e164' '+44 7...' (Telnyx and most
+    trunks), 'national' '07...' (some UK switchboards, UK numbers only), 'intl00' '0044 7...'."""
+    f = (fmt or _env("SIP_DIAL_FORMAT") or "e164").lower()
+    digits = _digits(e164)
+    if f == "national" and e164.startswith("+44"):
+        return "0" + digits[2:]
+    if f == "intl00":
+        return "00" + digits
+    return "+" + digits
+
+
 def ari_originate(number: str, token: str, http: httpx.Client | None = None, ari: str = ARI_URL) -> str:
     """Asterisk places the call on Ray's line into the dialplan context 'constfix-ai' (answering-machine detection,
     then the audio to the agent with CALL_TOKEN). Runs in the voice-agent container. -> Asterisk's channel id."""
@@ -85,7 +100,7 @@ def ari_originate(number: str, token: str, http: httpx.Client | None = None, ari
     if not caller or _digits(caller).lstrip("0").removeprefix("44") == "2081448113":
         raise TransportError("no caller ID (or 020 8144 8113, never used)")
     http = http or httpx.Client(timeout=20)
-    params = {"endpoint": f"PJSIP/{number}@switchboard", "context": "constfix-ai", "extension": "s",
+    params = {"endpoint": f"PJSIP/{dial_string(number)}@switchboard", "context": "constfix-ai", "extension": "s",
               "priority": "1", "callerId": caller, "timeout": "35"}
     try:
         r = http.post(f"{ari.rstrip('/')}/channels", params=params, json={"variables": {"CALL_TOKEN": token}},

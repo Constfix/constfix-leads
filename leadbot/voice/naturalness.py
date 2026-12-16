@@ -25,7 +25,28 @@ import time
 # CPU can't keep the first-audio target. Twilio ConversationRelay: Amazon Polly 'Amy' (British English, generative).
 DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s": 0.2, "vad_stop_s": 0.35,
             "fillers": 0.25, "backchannels": True, "twilio_tts_provider": "Amazon", "twilio_voice": "Amy-Generative",
-            "first_audio_target_ms": 800}
+            "first_audio_target_ms": 800, "tts_provider": "auto",
+            "cartesia_voice": "79a125e8-cd45-4c13-8a67-188112f4dd22",     # Cartesia 'British Lady'
+            "elevenlabs_voice": "pFZP5JQG7iQjIQuC4Bku",                    # ElevenLabs 'Lily' (British, warm)
+            "elevenlabs_model": "eleven_flash_v2_5",                      # the low-latency model
+            "deepgram_voice": "aura-2-pandora-en"}                        # Deepgram Aura-2 'Pandora' (British)
+# lead 16 Dec (Ray's test calls): the built-in Piper voice may sound robotic. A natural British voice from a hosted
+# text-to-speech service is used when Ray has saved its key on the Settings page (he signs up himself); the first key
+# present wins, in this order, unless limits voice.tts_provider names one ('piper' = never a hosted one). Only Sarah's
+# words go to the service - the caller's audio stays on the server (faster-whisper). Voice ids: limits voice.*_voice.
+TTS_KEYS = (("cartesia", "CARTESIA_API_KEY"), ("elevenlabs", "ELEVENLABS_API_KEY"), ("deepgram", "DEEPGRAM_API_KEY"))
+
+
+def tts_choice(cfg: dict | None, env=None) -> dict:
+    """{'provider', 'voice', 'key_env'}: the hosted voice whose key is saved, else Piper (no key needed)."""
+    import os
+    c, env = settings(cfg), (os.environ if env is None else env)
+    want = str(c.get("tts_provider") or "auto").lower()
+    if want != "piper":
+        for name, key in TTS_KEYS:
+            if want in ("auto", name) and str(env.get(key) or "").strip():
+                return {"provider": name, "voice": str(c[f"{name}_voice"]), "key_env": key}
+    return {"provider": "piper", "voice": str(c["tts_voice"]), "key_env": None}
 FILLERS = ("Right.", "Okay.", "Mm, okay.", "I see.", "Right, okay.")
 BACKCHANNELS = ("Mm.", "Yeah.", "Right.", "Mm-hm.")
 _END = re.compile(r"(?<=[.!?])[\"')\]]?\s+")

@@ -73,6 +73,7 @@ def load_list(ctx, text=LIST):
 
 
 def switch_on(ctx, monkeypatch, **more):
+    more.setdefault("test_only", False)                                   # firms allowed (the lead's later switch)
     ctx.limits = _Lim(ctx.limits, enabled=True, monthly_cap_gbp=20, **more)
     monkeypatch.setattr(script, "WORDING_APPROVED", True)
     ctx.now = lambda: WED
@@ -119,6 +120,8 @@ def test_off_in_git_and_every_gate(ctx, monkeypatch):
     assert calls.run(ctx, transport=line) == {"placed": 0, "why": "voice calls are OFF (limits voice.enabled)"}
     ctx.limits = _Lim(ctx.limits, enabled=True, monthly_cap_gbp=20)
     ctx.now = lambda: WED
+    assert "test-only mode" in calls.gate(ctx, transport=line)              # lead 16 Dec: test numbers only first
+    ctx.limits = _Lim(ctx.limits.base, enabled=True, monthly_cap_gbp=20, test_only=False)
     monkeypatch.setattr(script, "WORDING_APPROVED", False)
     assert "wording is not approved" in calls.gate(ctx, transport=line)
     monkeypatch.setattr(script, "WORDING_APPROVED", True)
@@ -127,7 +130,7 @@ def test_off_in_git_and_every_gate(ctx, monkeypatch):
     assert "wording is not approved" in calls.gate(ctx, transport=line, now=WED)
     monkeypatch.undo()
     ctx.limits = _Lim(ctx.limits.base if isinstance(ctx.limits, _Lim) else ctx.limits, enabled=True,
-                      monthly_cap_gbp=20)
+                      monthly_cap_gbp=20, test_only=False)
     ctx.now = lambda: WED
     for when, why in ((datetime(2027, 1, 9, 10, 0, tzinfo=UK), "not a call day"),
                       (datetime(2027, 1, 6, 17, 5, tzinfo=UK), "outside 09:30-17:00"),
@@ -136,7 +139,7 @@ def test_off_in_git_and_every_gate(ctx, monkeypatch):
                       (datetime(2027, 5, 31, 11, 0, tzinfo=UK), "bank holiday")):
         assert why in calls.gate(ctx, transport=line, now=when), when
     assert calls.gate(ctx, transport=FakeLine(ready="SIP line not set up"), now=WED) == "SIP line not set up"
-    ctx.limits = _Lim(ctx.limits.base, enabled=True, monthly_cap_gbp=0)
+    ctx.limits = _Lim(ctx.limits.base, enabled=True, monthly_cap_gbp=0, test_only=False)
     assert "£0" in calls.gate(ctx, transport=line, now=WED)
     assert line.calls == []
 

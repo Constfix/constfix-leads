@@ -178,7 +178,6 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict):
                                        UserStoppedSpeakingFrame)
     from pipecat.pipeline.pipeline import Pipeline
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
-    from pipecat.services.piper.tts import PiperTTSService
     from pipecat.services.whisper.stt import WhisperSTTService
 
     from .naturalness import pipeline_settings
@@ -216,8 +215,27 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict):
             await self.push_frame(frame, direction)
 
     stt = WhisperSTTService(model=ps["stt_model"], device="cpu", compute_type="int8", beam_size=ps["stt_beam_size"])
-    tts = PiperTTSService(voice_id=ps["tts_voice"])
-    return Pipeline([transport.input(), stt, Bridge(), tts, transport.output()])
+    return Pipeline([transport.input(), stt, Bridge(), tts_service(cfg), transport.output()])
+
+
+def tts_service(cfg: dict):
+    """The voice: a hosted natural British voice when Ray saved its key (naturalness.tts_choice), else Piper."""
+    import os
+
+    from .naturalness import settings, tts_choice
+    ch = tts_choice(cfg)
+    key = os.environ.get(ch["key_env"] or "", "")
+    if ch["provider"] == "cartesia":
+        from pipecat.services.cartesia.tts import CartesiaTTSService
+        return CartesiaTTSService(api_key=key, voice_id=ch["voice"])
+    if ch["provider"] == "elevenlabs":
+        from pipecat.services.elevenlabs.tts import ElevenLabsTTSService
+        return ElevenLabsTTSService(api_key=key, voice_id=ch["voice"], model=settings(cfg)["elevenlabs_model"])
+    if ch["provider"] == "deepgram":
+        from pipecat.services.deepgram.tts import DeepgramTTSService
+        return DeepgramTTSService(api_key=key, voice=ch["voice"])
+    from pipecat.services.piper.tts import PiperTTSService
+    return PiperTTSService(voice_id=ch["voice"])
 
 
 def task_params(cfg: dict):
@@ -265,6 +283,8 @@ def main() -> int:                                       # pragma: no cover - ne
             log.warning("audio arrived with no call being dialled: hung up")
             return
         task = PipelineTask(build_pipeline(transport, bridge, c), params=task_params(c))
+        from .naturalness import tts_choice
+        bridge.session.add_metrics({"tts": tts_choice(c)["provider"]})     # which voice (never the key)
         first, end = bridge.first_words()
         await task.queue_frames([TTSSpeakFrame(first)] + ([EndFrame()] if end else []))
 

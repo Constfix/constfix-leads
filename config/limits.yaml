@@ -317,3 +317,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   fillers: 0.25                    # share of model turns with a short 'Right.' / 'Okay.' first (never twice running)
   backchannels: true               # 'Mm.' / 'Yeah.' while the caller talks a while (SIP line only)
   first_audio_target_ms: 800       # caller stops -> Sarah's first audio; test calls log each turn against it
+  test_only: true                  # lead 16 Dec: ONLY the numbers marked 'test' (Ray's own phone, Settings) can be
+                                   # called - even with enabled + a cap - until the lead sets this false for firms
+  tts_provider: auto               # auto = a hosted natural voice whose key Ray saved (Cartesia, ElevenLabs, Deepgram,
+                                   # in that order), else Piper; 'piper' = never a hosted voice
+  cartesia_voice: 79a125e8-cd45-4c13-8a67-188112f4dd22   # Cartesia 'British Lady' (check in their voice library)
+  elevenlabs_voice: pFZP5JQG7iQjIQuC4Bku                  # ElevenLabs 'Lily' (British); eleven_flash_v2_5 model
+  deepgram_voice: aura-2-pandora-en                       # Deepgram Aura-2 British female (check their voice list)
