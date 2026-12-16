@@ -1,0 +1,42 @@
+== diag review1-b-1 at 2026-12-16T16:19:25Z (server time UTC) ==
+
+$ sql: SELECT f.id, substr(c.email,1,instr(c.email,'@')-1) AS local_part, c.is_generic, c.mx_ok, c.verify_status, c.published_on_own_site, c.dead, f.status, f.channel FROM contacts c JOIN firms f ON f.id=c.firm_id WHERE f.source='rmc_self' ORDER BY f.id
+id	local_part	is_generic	mx_ok	verify_status	published_on_own_site	dead	status	channel
+4039	directors	1	1	None	1	0	verified	email
+4250	enquiries	1	1	None	1	0	verified	email
+4251	info	1	1	None	1	0	verified	email
+(3 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(COALESCE(f.big_blocks,0) >= 20) big FROM firms f WHERE f.channel='email' AND f.status IN ('verified','contacted') AND (COALESCE(f.big_blocks,0) >= 20 OR EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id AND p.portal IN ('fixflo','dwellant'))) AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND h.source IN ('forms_used:sent','forms_used:probably_sent') AND h.contacted_on BETWEEN '2026-12-04' AND '2026-12-10') AND NOT EXISTS (SELECT 1 FROM contact_history h2 WHERE h2.domain=f.domain AND (h2.replied=1 OR (h2.contacted_on > '2026-12-10' AND h2.source != 'forms_used:worked_not_sent')))
+n	big
+11	3
+(1 row(s))
+
+$ sql: SELECT COUNT(*) n FROM firms f WHERE f.channel='email' AND f.status IN ('verified','contacted') AND (COALESCE(f.big_blocks,0) >= 20 OR EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id AND p.portal IN ('fixflo','dwellant'))) AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND EXISTS (SELECT 1 FROM messages y WHERE y.firm_id=f.id AND y.channel='form' AND y.status='sent' AND y.sent_at < '2026-12-11')
+n
+0
+(1 row(s))
+
+$ sql: SELECT substr(m.sent_at,1,13) h, COUNT(*) n FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='email' AND m.kind='first' AND m.status='sent' AND m.sent_at >= '2026-12-16' AND EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND h.source IN ('forms_used:sent','forms_used:probably_sent') AND h.contacted_on >= '2026-12-03') GROUP BY 1
+h	n
+(0 row(s))
+
+$ sql: SELECT type, COUNT(*) n FROM events WHERE ts >= '2026-12-16 12:00' AND type IN ('form_filtered','wix_swept','form_retry_parked','sic_only_recheck','wrong_site','replied_synced','exclusions_synced','agent_relinked','form_refound','llm_thinking_refused') GROUP BY 1
+type	n
+agent_relinked	9
+exclusions_synced	1
+form_filtered	66
+form_refound	6
+wix_swept	1
+(5 row(s))
+
+$ sql: SELECT json_extract(data,'$.to') AS route, COUNT(*) n FROM events WHERE type='form_filtered' AND ts >= '2026-12-16 12:00' AND json_extract(data,'$.wix')=1 GROUP BY 1
+route	n
+email	46
+none	11
+(2 row(s))
+
+$ sql: SELECT COUNT(*) n FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='sent' AND m.sent_at >= '2026-12-16' AND f.form_notes LIKE '%nothing on this page uses it%'
+n
+0
+(1 row(s))
