@@ -317,6 +317,8 @@ MODULES: dict[str, dict] = {
     "finder.charities": {"pos": set(), "flags": {"--report": None, "--measure": None}},
     # BLOCKB 16 Dec: Co-operatives UK housing co-ops - report, or the read-only measure (the CSV to a temp folder)
     "finder.coops": {"pos": set(), "flags": {"--report": None, "--measure": None}},
+    # BLOCKB 16 Dec: CQC care directory - report, or the read-only measure (the ODS to a temp folder, counts)
+    "finder.cqc": {"pos": set(), "flags": {"--report": None, "--measure": None}},
     # BLOCKB P3 16 Dec: automatic outcomes (lead_outcomes) - read-only report
     "lead_outcomes": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 365)}},
     # IMP6 16 Dec: SafeAgent - report, or the read-only probe (robots, the terms' lines on automated use, one search)
