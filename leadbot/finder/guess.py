@@ -88,8 +88,15 @@ CONSULTING = re.compile(r"(?i)\b(consult\w*|advisory|advisers?|advisors?)\b")
 CONSULTING_OK = re.compile(r"(?i)\b(property|estates?|block|leasehold|survey\w*|fire|safety|risk|compliance|"
                            r"building|asbestos|damp|housing|lettings?|management)\b")
 # Per SIC code: the name must say it (docs/LEAD_STRATEGY.md section 4, agent 6).
+# LEAD3 16 Dec (Companies House yield: 98% of companies fail the name rule; 68310 = estate / letting agencies, 93% of
+# its names skipped, diag lead3-chnames-1/2): an estate agency's name that says what it is - 'X Estates', 'X Estate
+# Agents', 'X Real Estate', 'X Property Services', 'X & Co', 'X Partners', 'X Homes' - is looked up too. Measured
+# on the same name classes under 68320 (ch_bulk, 16 Dec): website found for 7-16% of them (the average lookup today:
+# 1.4%) and 28-48% of the firms found pass the full checker. Plain names and bare 'X Properties' stay skipped.
+AGENCY_68310 = (r"|estates?\b|estate agen|real estate|property (?:services|agen|consultan)|properties agen|homes\b|"
+                r"partners\b|co\b(?<=& co)|co\b(?<=&co)|co\b(?<=and co)")
 REQUIRE_NAME = {
-    "68310": r"letting|lettings|lets\b|property management|block|estate management|residential|managing",
+    "68310": r"letting|lettings|lets\b|property management|block|estate management|residential|managing" + AGENCY_68310,
     "55900": r"serviced|apartment|aparthotel|student|co-?living|living\b",
     "68209": r"serviced|apartment|co-?living|hmo|student|lettings|living\b",
 }

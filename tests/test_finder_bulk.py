@@ -33,7 +33,7 @@ def row(name, no, sic, pc="E8 1AA", status="Active", care="", line1="1 High St",
 ROWS = [
     row("ALDER BLOCK MANAGEMENT LTD", "01000001", "68320"),
     row("BIRCH LETTINGS LTD", "01000002", "68310", pc="KT1 1AA", town="KINGSTON"),
-    row("HARROW HOMES LTD", "01000003", "68310", pc="HA1 1AA"),                       # 68310 without a letting word
+    row("HARROW BRIGHT LTD", "01000003", "68310", pc="HA1 1AA"),   # 68310, a plain name (LEAD3: 'X Homes' is looked up)
     row("CEDAR BLOCK MANAGEMENT LTD", "01000004", "68320", pc="M1 1AA", town="MANCHESTER"),   # outside our area
     row("DOVE PROPERTY MANAGEMENT LTD", "01000005", "68320", status="Liquidation"),
     row("ELFA CLEANING LTD", "01000006", "68320"),
@@ -125,7 +125,7 @@ def test_plain_names_need_company_number_or_postcode():
     assert guess.names_firm(ours, "MILLIGAN LIMITED", "01000013", None)
     assert guess.names_firm(page("<p>Milligan, 2 London Rd, HP9 2BB</p>"), "MILLIGAN LIMITED", None, "HP9 2BB")
     for n, code in (("TOR POWER LIMITED", "68320"), ("TONBRIDGE IT LTD", "68320"), ("RSU CONSULTING LTD", "68320"),
-                    ("MUNCHMIN FOODS LTD", "68320"), ("HARROW ESTATES LTD", "68310"), ("BLUE SKY CONSULTING LTD", "74909")):
+                    ("MUNCHMIN FOODS LTD", "68320"), ("HARROW BRIGHT LTD", "68310"), ("BLUE SKY CONSULTING LTD", "74909")):
         assert guess.relevance(n, code)[0] == 0, n
     for n, code in (("MAKE IT HOME LETTINGS LTD", "68320"), ("KESTREL FIRE ENGINEERING LTD", "74909"),
                     ("SOUTHERN LEAK DETECTION LTD", "71200"), ("SMITH LOSS ASSESSORS LTD", "66210"),

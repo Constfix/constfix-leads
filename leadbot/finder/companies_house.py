@@ -501,10 +501,12 @@ def _prepare_company(ctx, store: Store, it: dict, kw, code: str, stats: dict) ->
     score, why = guess.relevance(name, code)
     if not score:
         _bump(stats, "skip_name")
+        _bump(stats, f"skip_name_{code}")          # LEAD3: per SIC code, to size name-rule changes from live data
         return None
     if _seen(ctx, no) or (no and ctx.db.one("SELECT 1 FROM firms WHERE company_no=?", (no,))):
         _bump(stats, "skip_seen")
         return None
+    _bump(stats, f"name_ok_{code}")
     addr = it.get("registered_office_address") or {}
     from .ch_bulk import young
     is_young = young(it.get("date_of_creation"), ctx.now().date())
