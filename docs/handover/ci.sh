@@ -1,6 +1,7 @@
 #!/bin/bash
 # Full test suite on GitHub's machines (.github/workflows/tests.yml) for a commit, instead of the 2-core workspace.
 # usage: [REPO=<checkout>] bash docs/handover/ci.sh [ref]        (ref: default HEAD of the checkout)
+#        CI_BRANCH=ci/<time> bash docs/handover/ci.sh               (no push: wait for / show that earlier run again)
 #   1. pushes the commit to a NEW branch ci/<UTC time> (never main, never release/*: the VPS updater ignores ci/*)
 #   2. waits for the 4 'suite I/4' jobs through the checks API (the session proxy refuses GitHub's /actions API paths;
 #      the checks API works), printing a line a minute
@@ -14,13 +15,20 @@ gh_repo=${GH_REPO:-Constfix/constfix-leads}
 ref=${1:-HEAD}
 wait_min=${CI_WAIT_MIN:-45}
 cd "$repo" || exit 2
-sha=$(git rev-parse --verify "$ref^{commit}") || { echo "no such commit: $ref"; exit 2; }
-git cat-file -e "$sha:.github/workflows/tests.yml" 2>/dev/null || { echo "$sha has no .github/workflows/tests.yml"; exit 2; }
-br="ci/$(date -u +%Y%m%d-%H%M%S)"
 quiet() { grep -v "agent-proxy\|connect_rejected\|If a host\|Allowed domains\|Use the Read" || true; }
-push() { timeout 180 git push -q "$remote" "$sha:refs/heads/$br" 2>&1 | quiet; return "${PIPESTATUS[0]}"; }
-if ! push; then echo "push failed once, retrying in 5 s"; sleep 5; push || { echo "PUSH FAILED: $br"; exit 3; }; fi
-echo "pushed ${sha:0:9} -> $br"
+if [ -n "${CI_BRANCH:-}" ]; then
+  br=$CI_BRANCH
+  sha=$(timeout 90 git ls-remote "$remote" "refs/heads/$br" 2>/dev/null | cut -f1)
+  [ -n "$sha" ] || { echo "no branch $br on $remote"; exit 2; }
+  echo "waiting for $br (${sha:0:9})"
+else
+  sha=$(git rev-parse --verify "$ref^{commit}") || { echo "no such commit: $ref"; exit 2; }
+  git cat-file -e "$sha:.github/workflows/tests.yml" 2>/dev/null || { echo "$sha has no .github/workflows/tests.yml"; exit 2; }
+  br="ci/$(date -u +%Y%m%d-%H%M%S)"
+  push() { timeout 180 git push -q "$remote" "$sha:refs/heads/$br" 2>&1 | quiet; return "${PIPESTATUS[0]}"; }
+  if ! push; then echo "push failed once, retrying in 5 s"; sleep 5; push || { echo "PUSH FAILED: $br"; exit 3; }; fi
+  echo "pushed ${sha:0:9} -> $br"
+fi
 api() { timeout 60 gh api "$@" 2>/dev/null; }
 api "repos/$gh_repo" --jq .full_name >/dev/null || { echo "gh cannot reach the GitHub API (repos/$gh_repo)"; exit 4; }
 
