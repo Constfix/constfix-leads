@@ -101,4 +101,5 @@ def test_report_says_how_many_are_new_to_us(setup):
 def test_run_calls_the_pass_and_priority_base():
     import inspect
     assert "agent_firms(ctx, store" in inspect.getsource(rmc_self.run)
+    # release 6: R3 card C raised agent_relink to 0.55; card B's agents (rmc_agent) stay above it at 0.6
     assert priority.SOURCE_BASE["rmc_agent"] == 0.6 > priority.SOURCE_BASE["agent_relink"]

@@ -231,11 +231,20 @@ def pick(ctx, source: str, n: int, segments: tuple[str, ...] | None = None, excl
         today = ctx.now().date()
         age = {r["id"]: slice_age_factor(r["query"], today) for r in rows}   # BLOCKB: young year slices first
     rng = random.Random(f"{ctx.now().date()}:{source}")
+    tw: dict = {}
+    if source == "brave":                  # B6 (R3 card A, OFF with finder.value): template x kind-mix value
+        try:
+            from .value import brave_weights, template_of
+            tw = brave_weights(ctx)
+        except Exception:                  # noqa: BLE001
+            tw = {}
 
     def key(r):
         cur = seg_w.get(r["segment"], 1.0)
         score = r["weight"] * cur * (1 + 2 * r["verified"] + 5 * r["positive"] + 0.2 * r["found"]) / (1 + r["runs"])
         score *= age.get(r["id"], 1.0)
+        if tw:
+            score *= tw.get(template_of(r["query"], r["area"]), 1.0)
         return rng.random() ** (1.0 / max(score, 1e-6))
 
     return sorted(rows, key=key, reverse=True)[:n]

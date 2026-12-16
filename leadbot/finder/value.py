@@ -19,8 +19,8 @@ likely to give back:
 
 weight(group, budget) = value / median value of the groups sharing that budget, clamped 0.5 .. 2.0, and 1.0 until
 the group has 30 form-ready firms. shares(budget) = weights normalised, every group at least 10% (each keeps being
-measured). Only the SHARED budgets are split: the Companies House API allowance, directory pages (and, once wired,
-the Brave share), plus the order of due find-lane jobs. Never touched: CH bulk (x1.0, every run), robots, per-host
+measured). Only the SHARED budgets are split: the Companies House API allowance, directory pages, Brave's free
+share by template (brave_weights), plus the order of due find-lane jobs. Never touched: CH bulk (x1.0, every run), robots, per-host
 delays, cooldowns, quota.py's low rule, any gate.
 
 Read-only report (allowlisted):  python -m leadbot.finder.value --report
@@ -341,6 +341,64 @@ def order_jobs(ctx, jobs: list) -> list:
     return sorted(jobs, key=lambda j: -w[j.name])
 
 
+def brave_weights(ctx) -> dict[str, float]:
+    """Card A item 2 (OFF with the same switch): Brave's free share by template. Each template's run weight (LEAD3's
+    template yields stay as they are) is multiplied by E_t / median E_t, clamped 0.5-2.0: E_t = positives per 100
+    expected from the kind mix of the form-ready firms its queries found (30 days; below MIN_MIX firms, the kind its
+    own words name), so finder templates (leak detection, EICR, FRA) and block-manager look-ups keep priority over
+    letting-agent ones. Dead templates (weight 0) stay out (keywords.pick never picks them). {} when off.
+    -> {template (the query without its area, lower case): factor}, cached CACHE_MIN minutes."""
+    if not enabled(ctx):
+        return {}
+    key = "finder_value_brave"
+    raw = ctx.db.kv_get(key)
+    if raw:
+        try:
+            d = json.loads(raw)
+            if d.get("at", "") > (ctx.now() - timedelta(minutes=CACHE_MIN)).isoformat():
+                return d["w"]
+        except (ValueError, KeyError):
+            pass
+    try:
+        w = brave_table(ctx)
+    except Exception:                                    # noqa: BLE001
+        w = {}
+    try:
+        ctx.db.kv_set(key, json.dumps({"at": ctx.now().isoformat(), "w": w}))
+    except Exception:                                    # noqa: BLE001
+        pass
+    return w
+
+
+def template_of(query: str, area: str | None) -> str:
+    from .keywords import firm_type_of
+    return firm_type_of(query or "", area).lower()
+
+
+def brave_table(ctx) -> dict[str, float]:
+    rates = kind_rates(ctx)
+    rows = ctx.db.all("SELECT query, area, segment FROM keywords WHERE source='brave' AND retired=0 AND weight>0")
+    tpl_of = {r["query"]: template_of(r["query"], r["area"]) for r in rows}
+    own = {}
+    for r in rows:
+        t = tpl_of[r["query"]]
+        own.setdefault(t, kind_of(t, r["segment"]))
+    mixes: dict[str, Counter] = {}
+    for f in _firm_kinds(ctx, "f.source='brave' AND f.channel='form' AND f.status IN ('verified','contacted',"
+                              "'replied') AND COALESCE(f.checked_at, f.created_at) >= datetime('now', '-30 days')", ()):
+        t = tpl_of.get(f["keyword"] or "")
+        if t:
+            mixes.setdefault(t, Counter())[f["kind"]] += 1
+    e = {}
+    for t, k in own.items():
+        m = mixes.get(t) or Counter()
+        n = sum(m.values())
+        e[t] = sum(m[x] / n * rates[x]["p"] for x in KINDS) if n >= MIN_MIX else rates[k]["p"]
+    vals = [v for v in e.values() if v > 0]
+    med = statistics.median(vals) if vals else 0.0
+    return {t: (round(min(CLAMP[1], max(CLAMP[0], v / med)), 3) if med > 0 else 1.0) for t, v in e.items()}
+
+
 def kind_factor(kind: str) -> float:
     return KIND_FACTOR.get(kind, 1.0)
 
@@ -363,7 +421,11 @@ def report_lines(ctx) -> list[str]:
                          f"{r['unit_from']} | mix {m} | E {r['e_p100']:g}/100 | value {r['value']:g} | "
                          f"weight x{r['weight']:g} | share {r['share']:.0%}")
     lines.append("Never split: CH bulk (x1.0, every run), robots, per-host delays, cooldowns, quota.py's low rule, "
-                 "gates. Brave's template weights are LEAD3's (not split here yet).")
+                 "gates.")
+    bw = brave_table(ctx)
+    if bw:
+        lines.append("Brave templates (x on LEAD3's run weight when on): " + ", ".join(
+            f"{t} x{w:g}" for t, w in sorted(bw.items(), key=lambda kv: -kv[1])[:12]))
     return lines
 
 
