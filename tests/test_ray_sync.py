@@ -309,6 +309,7 @@ def test_live_gmail_check_for_first_messages(ray, monkeypatch):
 
 
 @needs_patch
+@pytest.mark.timing                      # B6: wall-clock bound - alone after the shards
 def test_touches_stays_fast_with_months_of_ray_emails(ray):
     import time as _t
     ray.db.conn.executemany("INSERT INTO contact_history(domain, firm_name, channel, contacted_on, source) "

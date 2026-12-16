@@ -30,7 +30,8 @@ def pytest_runtestloop(session):
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
-    _shards.keep_group(config, items)          # --shard-group I/N (CI: 4 machines); nothing without it
+    _shards.keep_group(config, items)          # --shard-group I/N (CI machines); nothing without it
+    _shards.keep_timing(config, items)         # --shards: 'timing' tests run alone after the shards
 
 
 # B6 (16 Dec, suite speed): every context builds 2 httpx clients (LLM, polite fetcher) and each client builds 2 TLS
@@ -189,6 +190,9 @@ def pytest_configure(config):
     # B6: a test that takes 15 s or more of real time (a whole run of the forms lane in a real browser). It still runs
     # in every normal and full run; `-m "not slow"` leaves these out of a quick local run only.
     config.addinivalue_line("markers", "slow: 15 s+ end-to-end test (still in the full suite; -m 'not slow' skips)")
+    # B6: a wall-clock / concurrency bound (s per call, peak lookups in flight): under --shards it runs after the
+    # shards in one process on its own, so other processes' CPU load can't break it; in a plain run nothing changes
+    config.addinivalue_line("markers", "timing: wall-clock bound - run alone after the shards under --shards")
 
 
 @_pytest_replies.fixture(autouse=True)

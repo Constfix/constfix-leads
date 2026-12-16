@@ -32,6 +32,7 @@ from pathlib import Path
 ENV_DIR = "LEADBOT_SHARD_DIR"            # set in the shard processes only: the claim folder
 ENV_INDEX = "LEADBOT_SHARD_INDEX"
 ENV_N = "LEADBOT_TEST_SHARDS"
+ENV_TIMING = "LEADBOT_SHARD_TIMING"      # skip: a shard leaves 'timing' tests out; only: the final run takes just them
 BROWSER_WEIGHT = 3.0                     # seconds per browser test (measured 2.4-5.4 s), others ~0.05 s
 OTHER_WEIGHT = 0.05
 
@@ -139,7 +140,7 @@ def run_parent(config, n: int) -> int:
     old_term = signal.signal(signal.SIGTERM, stop)
     try:
         for i in range(n):
-            env = dict(os.environ, **{ENV_DIR: str(claims), ENV_INDEX: str(i)})
+            env = dict(os.environ, **{ENV_DIR: str(claims), ENV_INDEX: str(i), ENV_TIMING: "skip"})
             cmd = [sys.executable, "-m", "pytest", *per_shard(args, i)]
             if not has_basetemp:
                 cmd.append(f"--basetemp={run / f'tmp{i}'}")
@@ -159,6 +160,19 @@ def run_parent(config, n: int) -> int:
                 out.write(f"  {int(last - t0)} s: {sum(done)} tests done ({', '.join(map(str, done))}); "
                           f"{len(os.listdir(claims))} files started\n")
                 out.flush()
+        # B6: tests marked 'timing' (wall-clock / concurrency bounds) run last, in ONE process with nothing else
+        # running - the shards skipped them; same tests, same asserts, no CPU contention from the other shards
+        env = {k: v for k, v in os.environ.items() if k not in (ENV_DIR, ENV_INDEX)}
+        env[ENV_TIMING] = "only"
+        cmd = [sys.executable, "-m", "pytest", *per_shard(args, n)]
+        if not has_basetemp:
+            cmd.append(f"--basetemp={run / 'tmp_timing'}")
+        log = run / "shard_timing.log"
+        logs.append(log)
+        with open(log, "wb") as fh:
+            procs.append(subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, env=env,
+                                          cwd=str(config.invocation_params.dir)))
+        procs[-1].wait()
     except KeyboardInterrupt:
         for p in procs:
             if p.poll() is None:
@@ -176,7 +190,8 @@ def run_parent(config, n: int) -> int:
     failed_lines: list[str] = []
     for i, (p, lg) in enumerate(zip(procs, logs)):
         text = _read(lg)
-        out.write(f"\n{'=' * 30} shard {i + 1} of {n} (exit {p.returncode}) {'=' * 30}\n{text}")
+        title = f"shard {i + 1} of {n}" if i < n else "timing tests (alone, after the shards)"
+        out.write(f"\n{'=' * 30} {title} (exit {p.returncode}) {'=' * 30}\n{text}")
         s = summary(text)
         for k, v in s.items():
             totals[k] = max(totals.get(k, 0), v) if k == "deselected" else totals.get(k, 0) + v
@@ -274,6 +289,19 @@ def keep_group(config, items) -> None:
         (keep if k in mine else drop).extend(its)
     order = {id(it): j for j, it in enumerate(items)}
     keep.sort(key=lambda it: order[id(it)])
+    if drop:
+        config.hook.pytest_deselected(items=drop)
+    items[:] = keep
+
+
+def keep_timing(config, items) -> None:
+    """pytest_collection_modifyitems under --shards: shards leave 'timing' tests out, the final run keeps only them."""
+    mode = os.environ.get(ENV_TIMING)
+    if mode not in ("skip", "only"):
+        return
+    want = mode == "only"
+    keep = [it for it in items if (it.get_closest_marker("timing") is not None) == want]
+    drop = [it for it in items if (it.get_closest_marker("timing") is not None) != want]
     if drop:
         config.hook.pytest_deselected(items=drop)
     items[:] = keep

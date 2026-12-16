@@ -1,3 +1,4 @@
+import pytest
 """LEAD3 16 Dec (BOARD BACKLOG, SOURCE1 note): Companies House website lookups in a ROLLING pool.
 
 Before: discover handed guess_many batches of finder.guess_workers (16) lookups and each batch waited for its slowest
@@ -54,6 +55,7 @@ def _setup(ctx, monkeypatch, items, *, slow=(), slow_s=1.0, fast_s=0.05, site=Fa
     return seen
 
 
+@pytest.mark.timing                      # B6: wall-clock bound - alone after the shards
 def test_rolling_pool_does_not_wait_for_each_batchs_slowest_lookup(ctx, monkeypatch):
     ctx.tunables.set(["finder", "guess_workers"], 16, "test")
     seen = _setup(ctx, monkeypatch, _items(), slow={0, 32})    # 32 lookups; one slow site in each batch of 16

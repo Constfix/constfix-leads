@@ -74,6 +74,7 @@ def test_only_dishonest_ticks_make_it_a_skip_anything_else_stays_our_failure():
     assert U.no_honest_ticks([{**praise, "checked": True}], st) == []
 
 
+@pytest.mark.timing                      # B6: wall-clock bound - alone after the shards
 def test_a_whole_form_redrawn_while_filling_fails_cleanly_without_the_15_s_wait(live, site, browser):
     fid = add_firm(live, site, "redraw_form.html", key="redrawform")
     Handler.posts.clear()
