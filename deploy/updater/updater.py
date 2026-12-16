@@ -11,8 +11,12 @@ Each tick:
        -> snapshot code + DB copy -> copy the code in (never data-run/, .env, secrets) -> compose up -d
        -> health check for 2 minutes -> ok: What's new entry | fail: automatic roll back + reason recorded
   4. AI calls (reconcile_voice, every tick but never in a deploy's tick): the DEPLOYED config/limits.yaml decides -
-     voice.enabled true -> compose profile 'voice' (or 'voice-twilio') built once per release at low priority in a
-     quiet window and started with --no-deps; false -> its services stopped. Not part of the health check / roll back.
+     voice.enabled true -> compose profile 'voice' (or 'voice-twilio'): images built once per release (never while a
+     release waits, an uncached build only at night, a failure or timeout retried after 6 h), then started with
+     --no-deps whenever the running containers are not from the built release (never mid-call); false -> stopped.
+     Not part of the health check / roll back.
+  5. self_update: the release's own updater replaces this one only after the new pair imports cleanly in a separate
+     process (atomic swap); otherwise the old one stays and deploy.json says why.
 Never touches data-run/ except the existing write-changelog.sh entry; never reads .env or secrets.env.
 
   python3 updater.py tick        normal run (what the timer calls)
@@ -463,13 +467,43 @@ class Updater:
             self.r.run(["bash", str(script), msg["title"], msg["text"] or msg["title"], msg["area"]],
                        env={"APP": str(self.app)}, timeout=60)
 
-    def self_update(self, stage: Path) -> None:
-        here = Path(__file__).resolve().parent
+    def self_update(self, stage: Path, here: Path | None = None) -> str:
+        """The release's own updater (core.py + updater.py) replaces this one - only after the PAIR imports cleanly in a
+        separate process with this server's python (REVIEW1 N4: a broken release must never brick the updater), and
+        each file is swapped atomically (os.replace). On failure the old updater stays and deploy.json says why."""
+        import sys as _sys
+        here = here or Path(__file__).resolve().parent
         new = stage / "deploy" / "updater"
-        for f in ("core.py", "updater.py"):
-            if (new / f).exists() and (new / f).read_bytes() != (here / f).read_bytes():
-                shutil.copy2(new / f, here / f)
-                log(f"updater: installed new {f} (used from the next tick)")
+        changed = [f for f in ("core.py", "updater.py") if (new / f).exists() and
+                   (new / f).read_bytes() != (here / f).read_bytes()]
+        if not changed:
+            return "updater: unchanged"
+        check = ("import sys; sys.path.insert(0, sys.argv[1]); import core, updater; "
+                 "assert hasattr(updater, 'Updater') and hasattr(updater, 'main') and hasattr(core, 'select_release')")
+        try:
+            p = self.r.run([_sys.executable, "-I", "-c", check, str(new)], cwd=str(new), timeout=120)
+            ok, why = p.returncode == 0, p.stdout.decode(errors="replace")[-300:]
+        except Exception as e:                           # noqa: BLE001
+            ok, why = False, f"{type(e).__name__}: {e}"
+        if not ok:
+            self.st["self_update"] = {"ok": False, "at": stamp(), "why": core.redact(why)}
+            log(f"updater: NOT updated - the new updater does not import: {why}")
+            return "updater: kept the old one (new one does not import)"
+        tmp = []
+        try:
+            for f in changed:
+                t = here / f".{f}.new"
+                shutil.copy2(new / f, t)
+                tmp.append((t, here / f))
+            for t, dest in tmp:
+                os.replace(t, dest)
+        finally:
+            for t, _ in tmp:
+                if t.exists():
+                    t.unlink()
+        self.st["self_update"] = {"ok": True, "at": stamp(), "files": changed}
+        log(f"updater: installed new {', '.join(changed)} (used from the next tick)")
+        return "updater: updated"
 
     def cleanup_images(self, keep: set[str]) -> None:
         """Remove old release images (keeps the deployed, the previous, :latest and :rollback)."""
@@ -562,6 +596,13 @@ class Updater:
     # ------------------------------------------------------------ AI calls: git-controlled voice profile
     VOICE_RETRY_H = 6
     VOICE_MIN_FREE_GB = 6                                # the first voice build needs ~2-3 GB (images + build cache)
+    # REVIEW1 V1: build (1200) + prune (300) + up (600) = 35 min < the unit's TimeoutStartSec 45 min
+    VOICE_BUILD_TIMEOUT = 1200
+    # REVIEW1 V2: an UNCACHED build (first, or a Dockerfile / requirements change: GBs of downloads and unpacking in
+    # dockerd at normal priority, on the bot's disk) only at night, London time; a cached rebuild (only the code
+    # layers, seconds) may run in the day
+    VOICE_NIGHT = (21, 7)
+    VOICE_HEAVY_FILES = ("deploy/voice/Dockerfile.agent", "deploy/voice/Dockerfile.asterisk", "requirements.txt")
 
     def voice_compose(self, profile: str) -> list[str]:
         return ["docker", "compose", "--project-directory", str(self.app), "--profile", profile]
@@ -571,21 +612,63 @@ class Updater:
                        timeout=60)
         return p.returncode == 0 and bool(p.stdout.decode(errors="replace").strip())
 
+    def _voice_heavy_key(self) -> str:
+        """What the slow image layers depend on: when it is unchanged since the last build, a rebuild is cached."""
+        import hashlib
+        h = hashlib.sha256()
+        for rel in self.VOICE_HEAVY_FILES:
+            try:
+                h.update((self.app / rel).read_bytes())
+            except OSError:
+                h.update(b"-")
+        return h.hexdigest()[:16]
+
+    def _night(self) -> bool:
+        try:
+            from zoneinfo import ZoneInfo
+            hour = self.clock().astimezone(ZoneInfo("Europe/London")).hour
+        except Exception:                                # no tz data: UTC (= London in winter)
+            hour = self.clock().astimezone(timezone.utc).hour
+        start, end = self.VOICE_NIGHT
+        return hour >= start or hour < end
+
+    def _release_waiting(self) -> bool:
+        if self.st["pending"]:
+            return True
+        try:
+            return core.select_release(self.tags(), self.st["deployed"], self.st["failed"]) is not None
+        except Exception:                                # can't tell: don't start a build
+            return True
+
+    def _quiet_for_voice(self) -> tuple[bool, str]:
+        if core.call_in_progress(self.db, self.clock()):
+            return False, "an AI call is in progress"
+        return core.quiet_status(self.db, self.clock(), int(self.cfg["UPDATER_QUIET_MINUTES"]),
+                                 tuple(p for p in self.cfg["UPDATER_BUSY_EVENTS"].split(",") if p))
+
     def reconcile_voice(self) -> str:
         """Every tick (never during a deploy): the voice services follow the DEPLOYED config/limits.yaml - voice.enabled
-        true -> profile 'voice' (sip) or 'voice-twilio', built (voice images, once per release, low priority, in a
-        quiet window) and started with --no-deps (the bot itself is never touched); false -> stopped. Never while an
-        AI call is in progress. Separate from the deploy: the deploy's health check / roll back never include voice,
-        and a voice failure never fails or rolls back a release."""
+        true -> profile 'voice' (sip) or 'voice-twilio'; false -> stopped (never mid-call). Two steps, each retried on
+        later ticks until done:
+          1. build the voice images for the deployed release (sip only): never while a release waits to deploy, never
+             mid-call or while Ray is busy, an uncached build only at night (London), >= VOICE_MIN_FREE_GB free disk,
+             VOICE_BUILD_TIMEOUT; ANY failure (a timeout included) = a failed build, retried after VOICE_RETRY_H h or
+             with the next release;
+          2. start them (up -d --no-deps --no-build: the bot itself is never touched) whenever the running containers
+             are not from the built release (started_for != built_for) - re-checked right before 'up': never mid-call.
+        Separate from the deploy: its health check / roll back never include voice; a voice failure never fails or rolls
+        back a release, and never escapes this method."""
+        vs: dict = {}
         try:
-            text = (self.app / "config" / "limits.yaml").read_text()
-        except OSError:
-            return "voice: no deployed limits.yaml"
-        want = core.voice_profile(text)
-        vs = dict(self.st["voice"] or {})
-        tag = self.st["deployed"] or "base"
-        done = []
-        try:
+            saved = self.st["voice"]
+            vs = dict(saved) if isinstance(saved, dict) else {}
+            try:
+                text = (self.app / "config" / "limits.yaml").read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                return "voice: no deployed limits.yaml"
+            want = core.voice_profile(text)
+            tag = self.st["deployed"] or "base"
+            done = []
             for prof, svcs in core.VOICE_SERVICES.items():
                 if prof == want or not (vs.get("up") == prof or self._voice_running(prof)):
                     continue
@@ -593,67 +676,97 @@ class Updater:
                     return "voice: an AI call is in progress (stop after it)"
                 self.r.run(self.voice_compose(prof) + ["stop", *svcs], cwd=str(self.app), timeout=300)
                 self.r.run(self.voice_compose(prof) + ["rm", "-f", *svcs], cwd=str(self.app), timeout=120)
-                vs["up"] = None
+                vs.update({"up": None, "started_for": None})
                 done.append(f"stopped {prof}")
                 self.publish_status({"result": f"voice {prof} stopped", "tag": tag})
             if want is None:
                 return "voice: off" + (f" ({', '.join(done)})" if done else "")
-            build = bool(core.VOICE_IMAGES[want]) and vs.get("built_for") != tag
+            svcs = core.VOICE_SERVICES[want]
+            images = bool(core.VOICE_IMAGES[want])
+            note = ""
+            # ---- 1. build
+            if images and vs.get("built_for") != tag:
+                note = self._voice_build(want, tag, vs)
+                if note.startswith("voice: build failed"):
+                    return note
+            target = vs.get("built_for") if images else tag
+            if target is None:
+                return note or "voice: no voice images built yet"
+            # ---- 2. start (or restart for new keys)
             try:                                         # Ray saved new keys (only the file's time is read)
                 keys_at = int((self.app / "data-run" / "secrets.env").stat().st_mtime)
             except OSError:
                 keys_at = None
-            if not build and vs.get("up") == want and self._voice_running(want):
+            running = self._voice_running(want)
+            if running and vs.get("up") == want and vs.get("started_for") == target:
                 if keys_at is None or vs.get("keys_at") in (None, keys_at):
                     vs["keys_at"] = keys_at
-                    return f"voice: {want} up"
-                if core.call_in_progress(self.db, self.clock()):
-                    return "voice: new keys saved - restart after the call in progress"
-                self.r.run(self.voice_compose(want) + ["restart", *core.VOICE_SERVICES[want]], cwd=str(self.app),
-                           timeout=300)
+                    return note or f"voice: {want} up"
+                quiet, why = self._quiet_for_voice()
+                if not quiet:
+                    return f"voice: new keys saved - restart later ({why})"
+                self.r.run(self.voice_compose(want) + ["restart", *svcs], cwd=str(self.app), timeout=300)
                 vs["keys_at"] = keys_at
                 self.publish_status({"result": f"voice {want} restarted (new keys on the Settings page)", "tag": tag})
                 return f"voice: {want} restarted for new keys"
-            if core.call_in_progress(self.db, self.clock()):
-                return "voice: an AI call is in progress"
-            quiet, why = core.quiet_status(self.db, self.clock(), int(self.cfg["UPDATER_QUIET_MINUTES"]),
-                                           tuple(p for p in self.cfg["UPDATER_BUSY_EVENTS"].split(",") if p))
-            if not quiet:
-                return f"voice: waiting ({why})"
-            if build and shutil.disk_usage(str(self.app)).free < self.VOICE_MIN_FREE_GB * 1024 ** 3:
-                vs["error"] = f"less than {self.VOICE_MIN_FREE_GB} GB free disk: voice images not built"
-                return f"voice: {vs['error']}"
-            if build:
-                failed_at = vs.get("failed_at")
-                if vs.get("failed_for") == tag and failed_at and (self.clock() - datetime.strptime(
-                        failed_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)).total_seconds() < \
-                        self.VOICE_RETRY_H * 3600:
-                    return f"voice: build failed for {tag} (next try {self.VOICE_RETRY_H} h later or next release)"
-                log(f"voice: building {want} images for {tag} (low priority)")
-                low = ["nice", "-n", "19"] + (["ionice", "-c", "3"] if shutil.which("ionice") else [])
-                p = self.r.run(low + self.voice_compose(want) + ["build", *core.VOICE_SERVICES[want]],
-                               cwd=str(self.app), timeout=2400)
-                if p.returncode != 0:
-                    vs.update({"failed_for": tag, "failed_at": stamp(),
-                               "error": core.redact(p.stdout.decode(errors="replace"))[-400:]})
-                    self.publish_status({"result": "voice build failed", "tag": tag, "why": vs["error"][-300:]})
-                    return f"voice: build failed for {tag}"
-                vs.update({"built_for": tag, "failed_for": None, "error": None})
-                self.r.run(["docker", "image", "prune", "-f", "--filter", "label=com.constfix.voice=1"], timeout=300)
-            p = self.r.run(self.voice_compose(want) + ["up", "-d", "--no-deps", "--no-build",
-                                                       *core.VOICE_SERVICES[want]], cwd=str(self.app), timeout=600)
-            if p.returncode != 0:
-                vs["error"] = core.redact(p.stdout.decode(errors="replace"))[-400:]
+            quiet, why = self._quiet_for_voice()         # V3: re-checked right before 'up' (a build may have taken
+            if not quiet:                                # minutes and a test call may have started meanwhile)
+                return f"voice: built for {target}, start later ({why})"
+            try:
+                p = self.r.run(self.voice_compose(want) + ["up", "-d", "--no-deps", "--no-build", *svcs],
+                               cwd=str(self.app), timeout=600)
+                rc, out = p.returncode, p.stdout
+            except Exception as e:                       # noqa: BLE001 - a timeout included: retried next tick
+                rc, out = -1, f"{type(e).__name__}: {e}".encode()
+            if rc != 0:                                  # V4: started_for unchanged -> the next tick tries again
+                vs["error"] = core.redact(out.decode(errors="replace"))[-400:]
                 self.publish_status({"result": "voice start failed", "tag": tag, "why": vs["error"][-300:]})
-                return f"voice: {want} start failed"
-            vs.update({"up": want, "since": stamp(), "error": None, "keys_at": keys_at})
-            self.publish_status({"result": f"voice {want} up", "tag": tag})
-            return f"voice: {want} up ({tag})"
+                return f"voice: {want} start failed (retried next tick)"
+            vs.update({"up": want, "started_for": target, "since": stamp(), "error": None, "keys_at": keys_at})
+            self.publish_status({"result": f"voice {want} up", "tag": target})
+            return f"voice: {want} up ({target})"
         except Exception as e:                           # never breaks a tick or a deploy
             vs["error"] = f"{type(e).__name__}: {str(e)[:200]}"
             return f"voice: error {vs['error']}"
         finally:
             self.st["voice"] = vs
+
+    def _voice_build(self, want: str, tag: str, vs: dict) -> str:
+        """Step 1 (images for `tag`). -> '' when built, else why not yet ('voice: build failed ...' = backed off)."""
+        failed_at = vs.get("failed_at")
+        if vs.get("failed_for") == tag and failed_at and (self.clock() - datetime.strptime(
+                failed_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)).total_seconds() < \
+                self.VOICE_RETRY_H * 3600:
+            return f"voice: build failed for {tag} (next try {self.VOICE_RETRY_H} h later or next release)"
+        if self._release_waiting():
+            return "voice: a release is waiting to deploy - build after it"
+        heavy = self._voice_heavy_key()
+        if heavy != vs.get("heavy_key") and not self._night():
+            return "voice: first / uncached build waits for the night (21:00-07:00 London)"
+        quiet, why = self._quiet_for_voice()
+        if not quiet:
+            return f"voice: build waiting ({why})"
+        if shutil.disk_usage(str(self.app)).free < self.VOICE_MIN_FREE_GB * 1024 ** 3:
+            vs["error"] = f"less than {self.VOICE_MIN_FREE_GB} GB free disk: voice images not built"
+            return f"voice: {vs['error']}"
+        log(f"voice: building {want} images for {tag} ({'cached' if heavy == vs.get('heavy_key') else 'uncached'})")
+        try:
+            p = self.r.run(self.voice_compose(want) + ["build", *core.VOICE_SERVICES[want]], cwd=str(self.app),
+                           timeout=self.VOICE_BUILD_TIMEOUT)
+            rc, out = p.returncode, p.stdout
+        except Exception as e:                           # noqa: BLE001 - V1: a timeout is a failed build too
+            rc, out = -1, f"{type(e).__name__}: {e}".encode()
+        if rc != 0:
+            vs.update({"failed_for": tag, "failed_at": stamp(),
+                       "error": core.redact(out.decode(errors="replace"))[-400:]})
+            self.publish_status({"result": "voice build failed", "tag": tag, "why": vs["error"][-300:]})
+            return f"voice: build failed for {tag}"
+        vs.update({"built_for": tag, "heavy_key": heavy, "failed_for": None, "error": None})
+        try:
+            self.r.run(["docker", "image", "prune", "-f", "--filter", "label=com.constfix.voice=1"], timeout=300)
+        except Exception:                                # noqa: BLE001 - a prune is housekeeping only
+            pass
+        return ""
 
     # ------------------------------------------------------------ tick
     def tick(self) -> str:

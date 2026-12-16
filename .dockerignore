@@ -1,0 +1,10 @@
+# REVIEW1 N3: the build context is the app dir on the server - never the bot's data (database, secrets.env, model
+# cache, screenshots) or git / test caches, whatever builder is used
+data-run/
+.git/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+.ruff_cache/
+*.env
+!.env.example
