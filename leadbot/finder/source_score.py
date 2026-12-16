@@ -39,7 +39,7 @@ MIN_POSITIVE = MIN_HUMAN
 MIN_ACCEPTED = 15         # accepted sends in a group before it gets its own weight
 MAX_TILT = 0.12           # most a weight can move a found firm's check priority
 REFRESH_MIN = 60
-WEIGHTS_V = 2             # BLOCKB: weights cached by the old rule (opt-outs as a plus) are not used
+WEIGHTS_V = 3             # BLOCKB: weights cached by the old rule (opt-outs as a plus) are not used; B6: priors
 
 
 def group_keys(source: str | None, keyword: str | None = None) -> list[str]:
@@ -155,22 +155,36 @@ def funnel(ctx, days: int = 30) -> dict[str, dict]:
     return out
 
 
-def weights(f: dict[str, dict]) -> dict[str, float]:
+def weights(f: dict[str, dict], priors: dict[str, float] | None = None,
+            expected: dict[str, float] | None = None) -> dict[str, float]:
     """{group: multiplier around 1.0}. POSITIVE person replies per accepted send, less OPTOUT_WEIGHT per opt-out,
-    shrunk to the overall positive rate. Questions / 'other' replies and auto-replies move nothing."""
+    shrunk to the overall positive rate. Questions / 'other' replies and auto-replies move nothing.
+    B6 / R3 card C: below MIN_HUMAN positives, `priors` (finder.value.prior_weights: E_g / E_all from the kind
+    priors, clamped 0.8-1.25) are the weights from day one; from MIN_HUMAN on, a group with `expected` (its
+    E_g / 100) is shrunk towards that instead of the flat overall rate. Without them: as before."""
     tot = f.get("all") or _blank()
     den = "accepted" if tot["accepted"] else "sent"      # before proof levels existed only 'sent' is known
     if tot["positive"] < MIN_HUMAN or tot[den] <= 0:
-        return {}
+        return {k: v for k, v in (priors or {}).items() if k != "all"}
     rate = tot["positive"] / tot[den]
     out = {}
     for k, c in f.items():
         if k == "all" or c[den] < MIN_ACCEPTED:
             continue
         net = c["positive"] - OPTOUT_WEIGHT * c.get("optout", 0)
-        shrunk = (net + PRIOR_SENDS * rate) / (c[den] + PRIOR_SENDS)
+        target = (expected or {}).get(k, rate)
+        shrunk = (net + PRIOR_SENDS * target) / (c[den] + PRIOR_SENDS)
         out[k] = round(min(1.6, max(0.6, shrunk / rate)), 3)
     return out
+
+
+def _weights_with_priors(ctx, f: dict[str, dict]) -> dict[str, float]:
+    try:
+        from .value import expected_by_group, prior_weights
+        groups = [k for k in f if k != "all"]
+        return weights(f, priors=prior_weights(ctx, groups), expected=expected_by_group(ctx, groups))
+    except Exception:                                    # noqa: BLE001 - the plain rule if the priors fail
+        return weights(f)
 
 
 def cached_weights(ctx) -> dict[str, float]:
@@ -180,7 +194,7 @@ def cached_weights(ctx) -> dict[str, float]:
         if d.get("v") == WEIGHTS_V and d.get("at", "") > (ctx.now() - timedelta(minutes=REFRESH_MIN)).isoformat():
             return d["w"]
     try:
-        w = weights(funnel(ctx))
+        w = _weights_with_priors(ctx, funnel(ctx))
     except Exception:
         w = {}
     ctx.db.kv_set("source_reply_weights", json.dumps({"at": ctx.now().isoformat(), "w": w, "v": WEIGHTS_V}))
@@ -202,13 +216,14 @@ def _pct(a: int, b: int) -> str:
 
 def report_lines(ctx, days: int = 30, top: int = 25) -> list[str]:
     f = funnel(ctx, days)
-    w = weights(f)
+    w = _weights_with_priors(ctx, f)
     tot = f.get("all") or _blank()
     lines = [f"Sources, last {days} days (firms): found -> checked -> leads -> sent -> accepted -> auto-reply -> "
              f"person replied -> positive (opted out) | weight",
              f"ALL: {tot['found']} -> {tot['checked']} -> {tot['leads']} -> {tot['sent']} -> {tot['accepted']} -> "
              f"{tot['acks']} -> {tot['human']} -> {tot['positive']} ({tot['optout']})"
-             + ("" if tot["positive"] >= MIN_HUMAN else f"  (weights start at {MIN_HUMAN} positive replies)")]
+             + ("" if tot["positive"] >= MIN_HUMAN else
+                f"  (weights from priors ({tot['positive']} positives so far; measured from {MIN_HUMAN}))")]
     keys = sorted((k for k in f if k != "all"), key=lambda k: (-f[k]["sent"], -f[k]["found"], k))[:top]
     for k in keys:
         c = f[k]

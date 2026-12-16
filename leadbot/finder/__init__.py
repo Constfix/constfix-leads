@@ -88,6 +88,7 @@ def run_discovery(ctx, max_new: int, topup: bool = False, free_only: bool = Fals
         t0 = time.monotonic()
         first_ev = ctx.db.scalar("SELECT MAX(id) FROM events", default=0)
         failed = False
+        store.consumer = "source:" + source        # B6: whose shared-budget units these are (finder/value.py)
         try:
             got = RUNNERS[source](ctx, store, quota)
         except Exception as e:      # one broken source must not stop the others
@@ -96,6 +97,7 @@ def run_discovery(ctx, max_new: int, topup: bool = False, free_only: bool = Fals
         if not failed:
             failed = bool(ctx.db.scalar("SELECT COUNT(*) FROM events WHERE id>? AND type='source_error' AND "
                                         "(source=? OR source LIKE ?)", (first_ev, source, source + ":%"), default=0))
+        store.consumer = None
         health.record_run(ctx, source, time.monotonic() - t0, failed, len(got))
         ids += got
         by_source[source] = len(got)

@@ -2486,6 +2486,49 @@ def rotation_due(ctx, limit: int) -> list:
     return out
 
 
+VALUE_POOL_MAX = 1000         # B6 / R3 card C: most new firms looked at when the forms queue is re-ordered
+
+
+def _pool_size(ctx, limit: int) -> int:
+    """How many new firms pick_firms reads: `limit`, or (finder.value on) the ready queue up to VALUE_POOL_MAX, so
+    the re-order sees it whole and can tell whether it is longer than an hour of sending (supply.lane_pace)."""
+    try:
+        from leadbot.finder.value import enabled
+        return max(limit, VALUE_POOL_MAX) if enabled(ctx) else limit
+    except Exception:                                   # noqa: BLE001
+        return limit
+
+
+def _value_order(ctx, rows: list, limit: int) -> list:
+    """B6 / R3 card C 3 (finder.value on, OFF by default): when more new firms are ready than an hour of sending,
+    the hour's firms are the ones nearest Ray's clients - Fixflo / Dwellant users first (as before), then
+    client_fit (R2's rule, as the email lane), then the checker's score x the firm kind's factor (block 1.4, finder
+    1.3, housing / property management 1.0, letting 0.85, other 0.8). Otherwise (or switched off): the old order.
+    Only the order changes: the same firms, gates, caps and wording."""
+    try:
+        from leadbot.finder.value import enabled, kind_factor, kind_of
+        if not enabled(ctx) or len(rows) <= limit:
+            return rows[:limit]
+        from leadbot.supply import lane_pace
+        if len(rows) <= lane_pace(ctx):
+            return rows[:limit]
+        from leadbot.outreach_mail import client_fit as CF
+        ids = [r["id"] for r in rows]
+        fx = CF.facts(ctx, ids)
+        portals = {r["firm_id"] for r in ctx.db.all(
+            f"SELECT DISTINCT firm_id FROM firm_portals WHERE firm_id IN ({','.join('?' * len(ids))})", ids)}
+
+        def key(r):
+            f = fx.get(r["id"]) or {}
+            fit = CF.score(f)[0] if f else 0.0
+            kind = kind_of(r["firm_type"], r["segment"], f.get("ch_blocks") or 0, f.get("big_blocks") or 0)
+            return (-(r["id"] in portals), -fit, -float(r["score"] or 0) * kind_factor(kind), r["id"])
+        return sorted(rows, key=key)[:limit]
+    except Exception:                                   # noqa: BLE001 - the lane never stops on its order
+        log.exception("value order failed: old order")
+        return rows[:limit]
+
+
 def pick_firms(ctx, limit: int) -> list:
     """New firms first (best score), then the 2-week rotation, oldest touch first. Nobody twice in one day."""
     today = ctx.now().date().isoformat()
@@ -2509,7 +2552,9 @@ def pick_firms(ctx, limit: int) -> list:
                      # agents that use a repair portal (Fixflo / Dwellant: firm_portals) first (Ray, 16 Dec 00:15)
                      "ORDER BY EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id) DESC, "
                      "score IS NULL, score DESC, id LIMIT ?",
-                     (_attempt_key(ctx), today, _tick_ok(ctx), _attempt_key(ctx), cutoff, gap_cutoff, limit))
+                     (_attempt_key(ctx), today, _tick_ok(ctx), _attempt_key(ctx), cutoff, gap_cutoff,
+                      _pool_size(ctx, limit)))
+    new = _value_order(ctx, list(new), limit)
     if len(new) >= limit:
         return list(new)
     seen = {r["id"] for r in new}
