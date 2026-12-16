@@ -202,17 +202,26 @@ def run(ctx, store: Store, max_new: int) -> list[int]:
 
 # ---------------------------------------------------------------- read-only measure
 FORM_SIGNS = tuple(guess.FORM_HINTS)
+MEASURE_BUDGET_S = 480           # the diag channel kills a command at 600 s and then returns none of its output
 
 
-def measure(ctx, n: int, out=print) -> dict:
+def measure(ctx, n: int, out=print, budget_s: float = MEASURE_BUDGET_S, clock=None) -> dict:
     """n pool rows looked up exactly as the pass would (best first, rows not looked up here yet). Nothing is stored
-    except the Brave spend itself (the monthly credit and the day's allowance must stay counted)."""
+    except the Brave spend itself (the monthly credit and the day's allowance must stay counted). No look-up starts
+    after budget_s seconds, so the report always comes back inside the diag channel's 600 s."""
+    import time
+    clock = clock or time.monotonic
+    t0 = clock()
     today = ctx.now().date()
     store = Store(ctx)
     rows = next_rows(ctx.db, today, n)
     res = Counter()
     proved: list = []
     for row in rows:
+        if clock() - t0 >= budget_s:
+            out(f"Stopped at the {budget_s:.0f} s time limit after {res['searched']} of {len(rows)} searches "
+                "(the rest were not searched: no Brave spend for them)")
+            break
         tr: list = []
         g, doms, hits = look(ctx, store, row, trace=tr)
         if g is None:

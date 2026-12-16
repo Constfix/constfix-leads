@@ -161,6 +161,17 @@ def test_measure_stores_nothing_but_the_spend(world):
     assert "OFF" in text and "oakmerelettings.co.uk" in text
 
 
+def test_measure_stops_starting_look_ups_at_its_time_limit(world):
+    ctx, queries, _ = world
+    ticks = iter([0, 0, 100, 500, 500, 500])                   # start, row 1, row 2, row 3 (over 480 s)
+    lines = []
+    res = P.measure(ctx, 30, out=lines.append, clock=lambda: next(ticks))
+    assert res["searched"] == 2 and len(queries) == 2         # the third row: no search, no spend
+    assert ctx.db.scalar("SELECT COUNT(*) FROM spend WHERE provider='brave'") == 2
+    assert lines[0].startswith("Stopped at the 480 s time limit after 2 of 3 searches")
+    assert any(ln.startswith("Brave pool look-ups") for ln in lines)       # the report still comes back
+
+
 def test_diagnostics_allowlist_and_chain():
     import inspect
     from deploy.updater import core
