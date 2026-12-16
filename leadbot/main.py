@@ -829,6 +829,13 @@ def job_voice_handoff(ctx):
     pending(ctx)
 
 
+def job_rotation_watch(ctx):
+    """B4 (16 Dec, BOARD backlog #5): the 7-day rotation watch - an app-only notice + event when repeat forms bring
+    complaints or more stops than first contacts (rules W1-W3, leadbot/rotation_watch.py). Changes no setting."""
+    from .rotation_watch import run
+    run(ctx)
+
+
 def job_hygiene(ctx):
     from .hygiene import run_nightly
     run_nightly(ctx)
@@ -938,6 +945,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("deliverability", job_deliverability, at="07:15", pausable=False),
         Job("hygiene", job_hygiene, at="02:30"),
         Job("contact_names", job_contact_names, at="02:50"),                # B4: role words never a first name
+        Job("rotation_watch", job_rotation_watch, at="03:35"),              # B4: rotation alert (no setting change)
         Job("voice_calls", job_voice_calls, every=timedelta(minutes=10)),    # B4: AI calls, OFF (voice.enabled)
         Job("voice_handoff", job_voice_handoff, every=timedelta(minutes=5)),  # B4: finished calls -> sales@
         Job("reclassify", job_reclassify, every=timedelta(hours=6)),
