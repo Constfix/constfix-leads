@@ -1,0 +1,45 @@
+== diag r3-r5-0 at 2026-12-16T16:56:37Z (server time UTC) ==
+
+$ sql: SELECT strftime('%H', created_at) AS h, (CAST(strftime('%M', created_at) AS INTEGER) / 15) * 15 AS q, kind, status, COUNT(*) AS n FROM messages WHERE channel = 'form' AND created_at >= '2026-12-16 15:00' GROUP BY h, q, kind, status ORDER BY h, q
+h	q	kind	status	n
+15	15	rotation	blocked	3
+15	15	rotation	failed	4
+15	15	rotation	sent	56
+15	30	first	sent	3
+(4 row(s))
+
+$ sql: SELECT type, COUNT(*) AS n, MAX(ts) AS last FROM events WHERE ts >= '2026-12-16 15:30' AND (type LIKE 'form%' OR type LIKE '%skip%' OR type LIKE 'job_%' OR type LIKE '%error%' OR type LIKE '%pause%' OR type LIKE '%cap%') GROUP BY type ORDER BY n DESC LIMIT 25
+type	n	last
+form_skipped	4	2026-12-16 16:36:58
+forms_run	4	2026-12-16 16:36:58
+form_message_shortened	3	2026-12-16 15:37:30
+form_requeued_fixed	3	2026-12-16 16:36:48
+form_sent	3	2026-12-16 15:37:32
+forms_tracking_refresh	2	2026-12-16 15:51:15
+captcha_queue_closed	1	2026-12-16 15:30:11
+form_confirmed_email	1	2026-12-16 15:38:43
+form_cookie_banner	1	2026-12-16 15:37:23
+form_field_blockers	1	2026-12-16 16:36:51
+source_error	1	2026-12-16 16:53:48
+(11 row(s))
+
+$ sql: SELECT COUNT(*) AS email_verified, SUM(json_extract(form_notes,'$.form_problem') IS NOT NULL AND json_extract(form_notes,'$.form_problem') != 0) AS form_problem, SUM(COALESCE(json_extract(form_notes,'$.blocked'),0) != 0) AS blocked, SUM(COALESCE(json_extract(form_notes,'$.browser_blocked'),0) != 0) AS browser_blocked, SUM(COALESCE(json_extract(form_notes,'$.no_solicitation'),0) != 0) AS no_sales FROM firms WHERE status = 'verified' AND channel = 'email' AND json_valid(form_notes)
+email_verified	form_problem	blocked	browser_blocked	no_sales
+666	6	0	1	7
+(1 row(s))
+
+$ sql: SELECT kind, channel, COALESCE(personal_line,0) AS pl, COUNT(*) AS n FROM messages WHERE created_at >= '2026-12-16 00:00' AND status IN ('sent','sent_unconfirmed') GROUP BY kind, channel, pl
+kind	channel	pl	n
+first	email	0	22
+first	email	1	2
+first	form	0	198
+rotation	form	0	56
+(4 row(s))
+
+$ sql: SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('claude_ws_runs','lead_outcomes','app_inbox')
+name
+app_inbox
+(1 row(s))
+
+$ logs leadbot --since 90m --tail 300 --grep forms|Forms|error|Error|Traceback|stall|paused
+

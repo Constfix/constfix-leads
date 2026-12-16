@@ -1,0 +1,58 @@
+== diag blockb-forms-3 at 2026-12-16T16:56:37Z (server time UTC) ==
+
+$ sql: SELECT COALESCE((SELECT GROUP_CONCAT(DISTINCT h.source) FROM contact_history h WHERE h.domain=f.domain),'-') hist, COALESCE(json_extract(f.form_notes,'$.captcha'),0) cap, COALESCE(json_extract(f.form_notes,'$.tickbox'),0) tick, (SELECT value FROM kv WHERE key='rot_defer:'||f.id) defer, (SELECT MAX(h.contacted_on) FROM contact_history h WHERE h.domain=f.domain) last_h, COUNT(*) n FROM firms f WHERE f.status='verified' AND f.channel='form' AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status='sent') AND NOT EXISTS (SELECT 1 FROM kv WHERE key='form_try:'||f.id) GROUP BY hist, cap, tick, defer, last_h ORDER BY n DESC LIMIT 40
+hist	cap	tick	defer	last_h	n
+forms_used:sent	0	0	None	2026-12-10	18
+forms_used:filled_for_ray	0	0	None	2026-12-10	12
+forms_used:filled_for_ray,ray_sent	0	0	None	2026-12-14	5
+forms_used:sent,ray_sent	0	0	None	2026-12-14	5
+ray_sent	0	0	None	2026-12-14	3
+forms_used:filled_for_ray	0	1	None	2026-12-10	2
+forms_used:sent,ray_sent	0	0	None	2026-12-10	2
+forms_used:filled_for_ray,ray_inbox	0	0	None	2026-12-10	1
+forms_used:probably_sent,ray_inbox	0	0	None	2026-12-09	1
+forms_used:sent,ray_inbox	0	0	None	2026-12-10	1
+(10 row(s))
+
+$ sql: SELECT f.id, f.name, f.status, f.channel, (SELECT MAX(h.contacted_on) FROM contact_history h WHERE h.domain=f.domain) last_h, (SELECT GROUP_CONCAT(DISTINCT h.source||':'||h.replied) FROM contact_history h WHERE h.domain=f.domain) src, COALESCE(json_extract(f.form_notes,'$.captcha'),0) cap, COALESCE(json_extract(f.form_notes,'$.tickbox'),0) tick, (SELECT value FROM kv WHERE key='rot_defer:'||f.id) defer FROM firms f WHERE f.status IN ('verified','contacted') AND f.form_url IS NOT NULL AND f.is_corporate=1 AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status='sent') AND EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND h.channel='form' AND h.source!='forms_used:worked_not_sent' AND h.contacted_on <= '2026-12-09') AND NOT EXISTS (SELECT 1 FROM kv WHERE key='form_try:'||f.id) ORDER BY f.id LIMIT 40
+id	name	status	channel	last_h	src	cap	tick	defer
+213	EHSL Supported Housing	verified	email	2026-12-09	forms_used:sent:0,ray_inbox:1	1	0	None
+235	Fuller Gilbert	verified	email	2026-12-09	forms_used:sent:0,ray_sent:0,ray_inbox:1	1	0	None
+256	Harvey W James	verified	form	2026-12-14	forms_used:sent:0,ray_sent:0	0	0	None
+278	Islington Properties	verified	email	2026-12-14	forms_used:sent:0,ray_sent:0	1	0	None
+284	jLiving	verified	email	2026-12-15	forms_used:sent:0,ray_sent:0	1	1	None
+322	Mary Seacole Housing Association	verified	email	2026-12-14	forms_used:sent:0,ray_sent:0	1	0	None
+329	Morello Estates	verified	form	2026-12-14	forms_used:sent:0,ray_sent:0	0	0	None
+342	Nightingale Page Hickman & Bishop (NPH&B)	verified	email	2026-12-14	forms_used:sent:0,ray_sent:0	1	0	None
+347	Parc Properties Management	verified	form	2026-12-14	forms_used:sent:0,ray_sent:0	0	0	None
+354	Platinum Associates	verified	form	2026-12-14	forms_used:sent:0,ray_sent:0	0	0	None
+359	Proactive Block Management (PBM Limited)	verified	email	2026-12-14	forms_used:sent:0,ray_sent:0	1	0	None
+378	Revive Property	verified	email	2026-12-14	forms_used:sent:0,ray_sent:0	1	0	None
+419	Sussex Block Management	verified	email	2026-12-15	forms_used:sent:0,ray_sent:0	1	0	None
+431	Trent Park Properties	verified	email	2026-12-14	forms_used:sent:0,ray_sent:0	1	0	None
+487	Bakers of Danbury (insurance division)	verified	email	2026-12-14	forms_used:probably_sent:0,ray_sent:0	1	0	None
+503	C. S. Todd & Associates	verified	form	2026-12-09	forms_used:probably_sent:0,ray_inbox:1	0	0	None
+519	Citydeal Estates	verified	email	2026-12-14	forms_used:probably_sent:0,ray_sent:0	1	0	None
+571	Harsun & Co	verified	email	2026-12-14	forms_used:probably_sent:0,ray_sent:0	1	0	None
+644	Sapphire Property Management	verified	email	2026-12-14	forms_used:probably_sent:0,ray_sent:0	1	0	None
+692	Andrew Lloyd Estates	verified	email	2026-12-14	forms_used:filled_for_ray:0,ray_sent:0	1	0	None
+694	Appointmoor Estates	verified	email	2026-12-14	forms_used:filled_for_ray:0,ray_sent:0	1	0	None
+756	Essex Properties	verified	email	2026-12-14	forms_used:filled_for_ray:0,ray_sent:0	1	0	None
+771	Great Portland Property Group	verified	email	2026-12-16	forms_used:filled_for_ray:0,ray_sent:0,ray_inbox:1	1	0	None
+820	Knight Young Properties	verified	email	2026-12-14	forms_used:filled_for_ray:0,ray_sent:0	1	0	None
+827	Look Ahead Care, Support and Housing	verified	email	2026-12-10	forms_used:filled_for_ray:0,ray_inbox:1	1	0	None
+840	Masterkey Estates	verified	form	2026-12-14	forms_used:filled_for_ray:0,ray_sent:0	0	0	None
+843	Medway Premier Homes	verified	email	2026-12-09	forms_used:filled_for_ray:0,ray_inbox:1	1	1	None
+888	Salter Rex	verified	form	2026-12-14	forms_used:filled_for_ray:0,ray_sent:0	0	0	None
+894	Shores Properties	verified	form	2026-12-14	forms_used:filled_for_ray:0,ray_sent:0	0	0	None
+(29 row(s))
+
+$ sql: SELECT substr(value,1,10) d, COUNT(*) n FROM kv WHERE key LIKE 'rot_defer:%' GROUP BY d ORDER BY d
+d	n
+None	51
+(1 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) d FROM events WHERE type IN ('rotation_spread','rot_deferred','supply_run') ORDER BY id DESC LIMIT 4
+ts	d
+2026-12-16 02:30:30	{"quota": 200, "firms": 517, "deferred": 51, "over_quota": {}, "due_by_day": {"2026-12-22": 33, "2026-12-23": 84, "2026-12-24": 36, "2026-12-29": 251, "2026-12-30": 100, "2027-01-13": 13}, "planned_by_day": {"2026-12-22": 33, "2026-12-23": 84, "2026-12-24": 36, "2026-12-29": 200, "2026-12-30": 151, 
+(1 row(s))

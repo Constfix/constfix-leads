@@ -1,0 +1,113 @@
+== diag b5-rmc-1 at 2026-12-16T16:56:37Z (server time UTC) ==
+
+$ leadbot finder.rmc_self --report
+Self-managed residents' block companies (RMC / RTM) with their own website - source 'rmc_self'
+Scan round 2026-12-16: slice 106, in progress
+Block companies in our area (London + ~1 h): 36,206
+  19,531  registered elsewhere (an accountant, a director's own address, an agent not named) (RTM 1603)
+  10,666  registered at the block itself (a director's flat there) (RTM 951)
+   5,339  care of / at a managing agent's office -> the AGENT is the lead (agent path) (RTM 793)
+     670  at a formation agent's / virtual office (RTM 34)
+  self-managed or unknown, house names: 12,698
+  self-managed or unknown, plain names: 10,053
+  self-managed or unknown, building names: 8,116
+  found under SIC 81100 (block-company names only): 0, not agent-run 0, own website proved 0
+Own-website lookups: 2,130 done, 19 websites proved (0.9%)
+   2,111  no website of its own found
+     114  run by a managing agent the finder already knows
+      11  own website found: added as a firm (checker next)
+       7  own website loads a CAPTCHA everywhere
+       7  name on the do-not-contact / client / chain list
+       6  its managing agent: no website found / already known
+       1  own website already known / in contact history / duplicate name
+  proof postcode: 8
+  proof name: 8
+  proof company_no: 3
+Waiting for a lookup: 28,730
+No website of their own (not leads for this bot; post would be the only legal route - Ray's call, not built): 2,111 looked up, + those still waiting found the same way
+Lookups 2026-12-16: 2153
+Firms added: rejected 6 · verified 4 · contacted 1
+  rejected: looks inactive: files dormant accounts at Companies House (not trading) (2)
+  rejected: not confirmed corporate (PECR) (1)
+  rejected: no usable form without CAPTCHA, no email (1)
+  rejected: looks inactive: confirmation statement overdue at Companies House (1)
+  rejected: block run by a managing agent (the agent is the lead, not the block) (1)
+Verified by channel: email 3 · form 1 · none 1
+Forms sent to them: 1
+  agent-run blocks, agent from care_of: 1,791
+  agent-run blocks, agent from address_line: 935
+  agent-run blocks, agent from care_of (register file): 590
+  agent-run blocks, agent from agent office (postcode, 2 block companies care of it): 274
+  agent-run blocks, agent from agent office (postcode, 41 block companies care of it): 253
+  agent-run blocks, agent from agent office (postcode, 13 block companies care of it): 243
+  agent-run blocks, agent from agent office (postcode, 3 block companies care of it): 213
+  agent-run blocks, agent from agent office (postcode, 4 block companies care of it): 203
+Their agents added as firms (not listed care of them at Companies House): none
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'rmc_self_lookups:%' ORDER BY key
+key	value
+rmc_self_lookups:2026-12-16	2153
+(1 row(s))
+
+$ sql: SELECT result, COUNT(*) FROM rmc_self WHERE done_at >= '2026-12-16 13:52:55' GROUP BY 1 ORDER BY 2 DESC
+result	COUNT(*)
+no website of its own found	2087
+run by a managing agent the finder already knows	114
+own website found: added as a firm (checker next)	11
+own website loads a CAPTCHA everywhere	7
+name on the do-not-contact / client / chain list	7
+its managing agent: no website found / already known	6
+own website already known / in contact history / duplicate name	1
+(7 row(s))
+
+$ sql: SELECT office, state, COUNT(*) FROM rmc_self GROUP BY 1, 2 ORDER BY 3 DESC
+office	state	COUNT(*)
+other	new	18612
+block	new	9459
+agent	agent	5219
+block	done	1207
+other	done	919
+virtual	new	659
+agent	agent_done	120
+virtual	done	11
+(8 row(s))
+
+$ sql: SELECT COUNT(*), SUM(json_extract(data, '$.looked_up')), SUM(json_extract(data, '$.found')), SUM(json_extract(data, '$.added')), MIN(ts), MAX(ts) FROM events WHERE type = 'rmc_self_run' AND ts >= '2026-12-16 13:52:55'
+COUNT(*)	SUM(json_extract(data, '$.looked_up'))	SUM(json_extract(data, '$.found'))	SUM(json_extract(data, '$.added'))	MIN(ts)	MAX(ts)
+3	None	None	None	2026-12-16 13:56:58	2026-12-16 15:57:28
+(1 row(s))
+
+$ sql: SELECT f.source, f.status, COALESCE(f.channel, '-'), COUNT(*) FROM firms f WHERE f.source IN ('rmc_self', 'rmc_agent') GROUP BY 1, 2, 3 ORDER BY 4 DESC
+source	status	COALESCE(f.channel, '-')	COUNT(*)
+rmc_self	rejected	-	6
+rmc_self	verified	email	3
+rmc_self	contacted	form	1
+rmc_self	verified	none	1
+(4 row(s))
+
+$ sql: SELECT f.source, COUNT(DISTINCT m.firm_id), SUM(m.status = 'sent') FROM messages m JOIN firms f ON f.id = m.firm_id WHERE f.source IN ('rmc_self', 'rmc_agent') GROUP BY 1
+source	COUNT(DISTINCT m.firm_id)	SUM(m.status = 'sent')
+rmc_self	1	1
+(1 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.status, f.channel, f.reject_reason FROM firms f WHERE f.source = 'rmc_self' ORDER BY f.id DESC LIMIT 15
+id	name	domain	status	channel	reject_reason
+4269	RUSSELL COURT (BLOOMSBURY) MANAGEMENT LIMITED	russellcourtbloomsbury.com	rejected	None	no usable form without CAPTCHA, no email
+4265	CAMPUS COURT RTM COMPANY LIMITED	campuscourt.co.uk	rejected	None	not confirmed corporate (PECR)
+4264	MALTINGS CLOSE RESIDENTS MANAGEMENT COMPANY LIMITED	maltingsclose.org	rejected	None	looks inactive: files dormant accounts at Companies House (not trading)
+4251	WILLIAMS CLOSE LIMITED	williamsclose.com	verified	email	None
+4250	THE SALT HOUSE LONDON (FREEHOLD) LTD	salthouselondon.com	verified	email	None
+4249	SOVEREIGN QUAY RTM COMPANY LIMITED	sovereignquay.uk	rejected	None	looks inactive: files dormant accounts at Companies House (not trading)
+4041	SCOTTS SUFFERANCE WHARF LIMITED	scottssufferancewharf.co.uk	rejected	None	looks inactive: confirmation statement overdue at Companies House
+4040	HAVEN GREEN COURT LIMITED	havengreencourt.co.uk	verified	none	None
+4039	PLYMOUTH WHARF RESIDENTS ASSOCIATION LIMITED	plymouthwharf.com	verified	email	None
+4038	HAYGARTH PLACE RESIDENTS ASSOCIATION LIMITED	haygarthplace.com	contacted	form	None
+4037	TARNWOOD PARK RESIDENTS SOCIETY LIMITED	tarnwoodpark.co.uk	rejected	None	block run by a managing agent (the agent is the lead, not the block)
+(11 row(s))
+
+$ sql: SELECT ts, substr(data, 1, 300) FROM events WHERE type = 'rmc_self_run' ORDER BY id DESC LIMIT 6
+ts	substr(data, 1, 300)
+2026-12-16 15:57:28	{"enabled": true, "scan": {"requests": 40, "companies": 10468, "kept": 8517, "new": 5370, "agent": 1073, "round": "2026-12-16", "slice": "67/382"}, "lookups": {"looked_up": 574, "found": 6, "added": 2, "captcha": 3, "elsewhere": 0, "known": 0, "seconds": 250.3}, "agents": {"agents_looked_up": 2, "ag
+2026-12-16 14:57:02	{"enabled": true, "scan": {"requests": 40, "companies": 15529, "kept": 12328, "new": 12328, "agent": 1523, "round": "2026-12-16", "slice": "38/267"}, "lookups": {"looked_up": 647, "found": 5, "added": 3, "captcha": 2, "elsewhere": 0, "known": 0, "seconds": 244.0}, "agents": {"agents_looked_up": 0, "
+2026-12-16 13:56:58	{"enabled": true, "scan": {"requests": 40, "companies": 15036, "kept": 14104, "new": 14104, "agent": 2368, "round": "2026-12-16", "slice": "22/267"}, "lookups": {"looked_up": 573, "found": 7, "added": 5, "captcha": 2, "elsewhere": 0, "known": 0, "seconds": 249.0}, "agents": {"agents_looked_up": 4, "
+(3 row(s))
