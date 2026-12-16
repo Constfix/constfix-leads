@@ -329,6 +329,9 @@ MODULES: dict[str, dict] = {
     # BLOCKB 16 Dec: Charity Commission housing charities - report, or the read-only measure (two register files to a
     # temp folder, counts per filter step, 20 example names; nothing stored)
     "finder.charities": {"pos": set(), "flags": {"--report": None, "--measure": None}},
+    # R2 round 9 card D: Brave name look-ups for the Companies House pool - spends up to --n Brave searches, stores
+    # nothing else (results are pointers; the hardened website proof decides)
+    "finder.brave_pool": {"pos": set(), "flags": {"--measure": None, "--n": _int(1, 30)}},
     # BLOCKB 16 Dec: Co-operatives UK housing co-ops - report, or the read-only measure (the CSV to a temp folder)
     "finder.coops": {"pos": set(), "flags": {"--report": None, "--measure": None}},
     # BLOCKB 16 Dec: CQC care directory - report, or the read-only measure (the ODS to a temp folder, counts)

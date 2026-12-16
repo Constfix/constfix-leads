@@ -55,7 +55,17 @@ def held_back(ctx, note: str) -> int:
     it has run today, or when it is switched off (tunables finder.portal_search_first)."""
     if note == PORTAL_NOTE:
         return 0
-    return _portal_reserve(ctx) + agent_reserve(ctx, note)
+    return _portal_reserve(ctx) + agent_reserve(ctx, note) + _pool_reserve(ctx, note)
+
+
+def _pool_reserve(ctx, note: str) -> int:
+    """R2 round 9 card D: today's remaining share for the Companies House pool look-ups (finder/brave_pool.py), only
+    while limits finder.brave_pool_share > 0 and pool rows wait (0 when off: keyword discovery keeps everything)."""
+    try:
+        from . import brave_pool
+        return brave_pool.reserve(ctx, note)
+    except Exception:                                            # noqa: BLE001 - never stops a search
+        return 0
 
 
 def _portal_reserve(ctx) -> int:
