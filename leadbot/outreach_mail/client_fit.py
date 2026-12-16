@@ -57,8 +57,10 @@ def facts(ctx, ids: list[int]) -> dict[int, dict]:
         q = ",".join("?" * len(part))
         for r in db.all(f"SELECT {', '.join(pick)} FROM firms WHERE id IN ({q})", part):
             out[r["id"]] = {k: r[k] for k in pick} | {"ch_blocks": 0, "portals": set(), "year": None, "sic68320": False}
-        if _table(db, "ch_agents"):
-            for r in db.all(f"SELECT firm_id, MAX(blocks) b FROM ch_agents WHERE firm_id IN ({q}) GROUP BY firm_id", part):
+        if _table(db, "ch_agents") and "link_how" in {c["name"] for c in db.all("PRAGMA table_info(ch_agents)")}:
+            from leadbot.finder.agent_relink import strict_sql          # lead 16 Dec: strict links only
+            for r in db.all(f"SELECT firm_id, MAX(blocks) b FROM ch_agents a WHERE firm_id IN ({q}) AND "
+                            f"{strict_sql('a')} GROUP BY firm_id", part):
                 if r["firm_id"] in out:
                     out[r["firm_id"]]["ch_blocks"] = int(r["b"] or 0)
         if _table(db, "firm_portals"):

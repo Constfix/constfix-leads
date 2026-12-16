@@ -71,28 +71,18 @@ def _table(db, name: str) -> bool:
 
 
 def ch_blocks(db, firm, by_name: bool = True) -> int:
-    """Block companies registered care of the firm at Companies House (ch_agents), by firm id, else by name key
-    (by_name=False: the firm id link only - for words that state the number to the firm)."""
+    """Block companies registered care of the firm at Companies House (ch_agents), by STRICT proof only (lead 16 Dec:
+    a name-only / 'exact name' / 'name + area' link may stay as a hint but never routes a firm to the email lane, picks
+    the 'blocks' wording or raises its priority): a link the strict matcher made, or the matcher proving it now
+    (finder/agent_relink.line_blocks: company number, or exact name + the agent's office / registered postcode).
+    by_name is kept for old callers and no longer matches by name."""
     if not _table(db, "ch_agents"):
         return 0
     try:
-        fid = firm["id"]
-    except (KeyError, IndexError, TypeError):
-        fid = None
-    best = 0
-    if fid:
-        r = db.one("SELECT MAX(blocks) AS b FROM ch_agents WHERE firm_id=?", (fid,))
-        best = int((r["b"] if r else 0) or 0)
-    if not best and by_name:
-        try:
-            from leadbot.finder.store import Store, name_tokens
-            name = firm["name"] or ""
-            if Store.norm_name(name) is not None:            # plain names ('J Smith Ltd') are shared by many firms
-                r = db.one("SELECT MAX(blocks) AS b FROM ch_agents WHERE key=?", (" ".join(name_tokens(name)),))
-                best = int((r["b"] if r else 0) or 0)
-        except Exception:          # noqa: BLE001 - no name index: firm id only
-            pass
-    return best
+        from leadbot.finder.agent_relink import line_blocks
+        return line_blocks(db, firm)
+    except Exception:          # noqa: BLE001 - a stub firm / an older database: no proof, no blocks
+        return 0
 
 
 def block_count(db, firm, text: str = "") -> tuple[int, str]:
@@ -209,8 +199,14 @@ def sweep(ctx, limit: int = SWEEP_PER_RUN) -> dict:
     if not _table(db, "ch_agents"):
         rows = []
     else:
+        from leadbot.finder.agent_relink import ensure_link_col, flag_links, strict_sql
+        ensure_link_col(db)                    # lead 16 Dec: only a STRICT link moves a firm to the email lane
+        try:
+            flag_links(ctx)                    # once: old links judged before anything reads link_how
+        except Exception:                      # noqa: BLE001
+            pass
         rows = db.all(
-            "SELECT f.*, a.blocks AS ch_n FROM firms f JOIN ch_agents a ON a.firm_id=f.id "
+            f"SELECT f.*, a.blocks AS ch_n FROM firms f JOIN ch_agents a ON a.firm_id=f.id AND {strict_sql('a')} "
             "WHERE f.status IN ('verified','contacted') AND COALESCE(f.channel,'') IN ('form','assist','ray') "
             "AND a.blocks >= ? AND COALESCE(f.big_blocks, 0) < ? "
             "AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN "

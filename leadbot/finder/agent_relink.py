@@ -604,21 +604,32 @@ def record_link(db, key: str, firm_id: int, fallback: str) -> str:
     return value
 
 
+def strict_sql(alias: str = "a") -> str:
+    """SQL condition: the ch_agents row `alias` is linked by a strict rule (lead 16 Dec: only such links route a firm
+    to the email lane or raise its priority; name-only links stay as hints)."""
+    return "(" + " OR ".join(f"{alias}.link_how LIKE '{h}%'" for h in STRICT_HOWS) + ")"
+
+
+def strict_link_blocks(db, firm_id) -> int:
+    """Block companies of the agents linked to this firm by a strict rule (0 when none / no column yet)."""
+    if not firm_id:
+        return 0
+    try:
+        r = db.one("SELECT MAX(a.blocks) AS b FROM ch_agents a WHERE a.firm_id=? AND a.state NOT IN ('stale', "
+                   f"'merged') AND {strict_sql('a')}", (firm_id,))
+        return int((r["b"] if r else 0) or 0)
+    except Exception:                   # noqa: BLE001 - no table / no link_how column yet
+        return 0
+
+
 def line_blocks(db, firm) -> int:
     """Block companies the Companies House line may state for this firm: agents linked to it by a strict rule, or
     proved by the strict matcher now. A name-only / unproved link never counts. 0 = no line."""
-    best = 0
     try:
-        fid = _col(firm, "id")
-        if fid:
-            ensure_link_col(db)
-            for r in db.all("SELECT blocks, link_how FROM ch_agents WHERE firm_id=? AND state NOT IN ('stale', "
-                            "'merged')", (fid,)):
-                if is_strict_how(r["link_how"]):
-                    best = max(best, int(r["blocks"] or 0))
-    except Exception:                   # noqa: BLE001 - no table: the matcher alone
-        best = 0
-    return max(best, strict_blocks(db, firm))
+        ensure_link_col(db)
+    except Exception:                   # noqa: BLE001 - read-only database: the column may not exist yet
+        pass
+    return max(strict_link_blocks(db, _col(firm, "id")), strict_blocks(db, firm))
 
 
 def flag_links(ctx, force: bool = False) -> dict | None:

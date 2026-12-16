@@ -94,7 +94,8 @@ def test_verified_agents_scored_up_once_per_check(day):
     ctx.db.execute("INSERT INTO firms(name, domain, website, source, status, score, checked_at) VALUES "
                    "('Acme Block Management Ltd','acme.co.uk','https://acme.co.uk/','ch_bulk','verified',0.5,'t1')")
     fid = ctx.db.scalar("SELECT id FROM firms WHERE domain='acme.co.uk'")
-    ctx.db.execute("UPDATE ch_agents SET firm_id=? WHERE key='acme block management'", (fid,))
+    ctx.db.execute("UPDATE ch_agents SET firm_id=?, link_how='company number (check)' WHERE key='acme block "
+                   "management'", (fid,))           # lead 16 Dec: only a STRICT link boosts (test_strict_routing)
     want = agents.boost(ctx.db.one("SELECT * FROM ch_agents WHERE key='acme block management'"))
     assert agents.boost_verified(ctx) == 1
     assert ctx.db.scalar("SELECT score FROM firms WHERE id=?", (fid,)) == round(0.5 * want, 3)
