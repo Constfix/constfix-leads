@@ -235,7 +235,7 @@ MODULES: dict[str, dict] = {
     "checker.segment_rescue": {"pos": set(), "flags": {"--limit": _int(1, 2000)}},   # IMP1: dry run only (no --apply)
     # read-only live parse of one directory config (no URL argument: the config's own start URLs; nothing stored)
     "tools.dircheck": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--pages": _int(1, 3),
-                                               "--profiles": _int(0, 20), "--calls": None}},
+                                               "--profiles": _int(0, 20), "--calls": None, "--anchors": None}},
     "finder.portal_users": {"pos": set(), "flags": {"--report": None, "--sources": None}},
     # ENH2: read-only - does Certificate Transparency name each agent's Fixflo / Dwellant portal, or only a wildcard?
     # (crt.sh / Cert Spotter, a few polite requests, throw-away cache, nothing stored) + the portal sources' robots.txt

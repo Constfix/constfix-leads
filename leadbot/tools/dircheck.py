@@ -16,6 +16,9 @@
                                                          # optionally type <text> into the search box and press
                                                          # Enter, then list the XHR/fetch calls the page made, with
                                                          # status, content type and the start of each JSON reply
+    python -m leadbot.tools.dircheck --source <config name> --anchors  # every link on the config's first listing
+                                                         # page with its container path and whether it matches the
+                                                         # profile pattern (to choose a 'scope'); read-only
     python -m leadbot.tools.dircheck --source <config name> [--pages 2] [--profiles 8] [--calls]
                                                          # the whole config end to end, as discovery would run it:
                                                          # up to --pages listing pages / sitemaps, then up to
@@ -273,6 +276,62 @@ def _calls(ctx, name: str) -> int:
     return _xhr(ctx, url, None, None, action=click_next)
 
 
+def _path(el, depth: int = 4) -> str:
+    """'div#members > ul.list > li' - the element's nearest ancestors, for choosing a scope selector."""
+    out = []
+    while el is not None and el.name not in (None, "[document]", "html", "body") and len(out) < depth:
+        ident = f"#{el.get('id')}" if el.get("id") and not re.search(r"\d{3,}", el.get("id")) else ""
+        out.append(_sel(el) + ident)
+        el = el.parent
+    return " > ".join(reversed(out))
+
+
+def anchors(html: str, base: str, profile_rx: str | None, limit: int = 120) -> list[str]:
+    """BUG1 16 Dec: every link on the page with its container path, whether it matches the config's profile pattern,
+    and the most common containers of the matching links - to choose a 'scope' (ARHM read menu pages as members)
+    or see why a page gives no profile links (ATaC). Read-only."""
+    soup = BeautifulSoup(html or "", "lxml")
+    host = norm_domain(base)
+    rows, prof_paths = [], Counter()
+    for a in soup.find_all("a", href=True):
+        u = urljoin(base, a["href"]).split("#")[0]
+        pu = urlparse(u)
+        if pu.scheme not in ("http", "https"):
+            continue
+        same = norm_domain(u) == host
+        hit = bool(same and profile_rx and re.search(profile_rx, pu.path))
+        where = _path(a.parent)
+        if hit:
+            prof_paths[where] += 1
+        rows.append(f"  {'P' if hit else ' '} {'site' if same else 'ext '} {' '.join(a.get_text(' ').split())[:34]:34} "
+                    f"{(pu.path + ('?' + pu.query if pu.query else ''))[:60] if same else u[:60]:60} [{where}]")
+    blocks = Counter(_path(el, 3) for el in soup.find_all(["li", "div", "article", "tr", "p"])
+                     if re.search(r"(?i)@|\b[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}\b|\btel\b|\bphone\b", el.get_text(" "))
+                     and not el.find(["li", "div", "article", "tr"]))
+    out = [f"{len(rows)} links; matching the profile pattern {sum(prof_paths.values())}"]
+    out += [f"  profile links under [{p}]: {c}" for p, c in prof_paths.most_common(6)]
+    out += [f"  blocks with an email / postcode / phone: [{p}] x{c}" for p, c in blocks.most_common(5)]
+    return out + rows[:limit]
+
+
+def _anchors(ctx, name: str) -> int:
+    from leadbot.finder import directories as d
+    cfg, origin = _config(ctx, name)
+    if cfg is None:
+        print("no directory config called", name)
+        return 2
+    url = d._start_urls(ctx, cfg)[0][0]
+    page = ctx.fetcher.get(url, use_cache=False)
+    print(f"{name} ({origin}): {url}\nstatus {page.status} blocked={page.blocked} error={page.error} "
+          f"final={page.final_url}")
+    if not page.ok:
+        return 1
+    print("\n".join(anchors(page.text, page.final_url, cfg.get("profile"))))
+    for sel, c in suggest(page.text, page.final_url):
+        print(f"  cards candidate: {sel!r} x{c}")
+    return 0
+
+
 def _cards(ctx, name: str, url: str) -> int:
     from leadbot.finder.directories import DIRECTORIES, card_verdict, cards_of
     cfg = next((c for c in DIRECTORIES if c["name"] == name), None)
@@ -348,9 +407,12 @@ def main(argv: list[str]) -> int:
         p.add_argument("--pages", type=int, default=2)
         p.add_argument("--profiles", type=int, default=8)
         p.add_argument("--calls", action="store_true")
+        p.add_argument("--anchors", action="store_true")
         a = p.parse_args(argv)
         from leadbot.context import build_context
         ctx = build_context()
+        if a.anchors:
+            return _anchors(ctx, a.source)
         return _calls(ctx, a.source) if a.calls else _source(ctx, a.source, a.pages, a.profiles)
     mode = argv[0] if argv[0].startswith("--") else ""
     show_links = mode == "--links"
