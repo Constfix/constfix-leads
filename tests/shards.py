@@ -202,21 +202,9 @@ def _read(p: Path) -> str:
         return ""
 
 
-SLOW_WEIGHT = 40.0                       # a test marked slow (15 s+; measured 19-122 s) outside a SHARD_CHUNK module
-
-
 def _cost(items) -> float:
-    cost = 0.0
-    for it in items:
-        slow = it.get_closest_marker("slow") if hasattr(it, "get_closest_marker") else None
-        chunked = getattr(getattr(it, "module", None), "SHARD_CHUNK", 0)
-        if slow is not None and not chunked:
-            cost += SLOW_WEIGHT
-        elif "browser" in getattr(it, "fixturenames", ()):
-            cost += BROWSER_WEIGHT
-        else:
-            cost += OTHER_WEIGHT
-    return cost
+    browser = sum(1 for it in items if "browser" in getattr(it, "fixturenames", ()))
+    return browser * BROWSER_WEIGHT + (len(items) - browser) * OTHER_WEIGHT
 
 
 def _claim(claims: str, key: str) -> bool:
