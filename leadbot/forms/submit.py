@@ -8,6 +8,7 @@ import json
 import logging
 import random
 import re
+import threading
 import time
 from contextlib import nullcontext
 from datetime import timedelta, timezone
@@ -166,12 +167,53 @@ def _jitter(ctx, gap: float) -> float:
     return 0.4
 
 
+MAX_WORKERS = 8            # SPEED1 (16 Dec): forms browsers side by side at most (was 4); Ray's Settings 1-8
+
+
 def forms_workers(ctx) -> int:
-    """How many forms workers (browsers) run side by side: forms.workers in config/limits.yaml (1-4, default 1)."""
+    """How many forms workers (browsers) run side by side: forms.workers in config/limits.yaml, or Ray's Settings
+    'Forms side by side' (1-MAX_WORKERS, default 1). Read on every run, so a change applies within a minute."""
     try:
-        return max(1, min(4, int(ctx.limits.get("forms", "workers", default=1) or 1)))
+        return max(1, min(MAX_WORKERS, int(ctx.limits.get("forms", "workers", default=1) or 1)))
     except (TypeError, ValueError):
         return 1
+
+
+# SPEED1: the websites the forms workers are on right now (host -> worker), so no two workers are ever on the same
+# website at the same time - more workers never means a site is asked more often. In-process (all workers are
+# threads of the one bot process).
+_ON_SITE: dict[str, int] = {}
+_ON_SITE_LOCK = threading.Lock()
+
+
+def site_of(firm) -> str:
+    """The firm's website host (no 'www.'): its domain, else the host of its form / website address."""
+    keys = firm.keys() if hasattr(firm, "keys") else ()
+    for k in ("domain", "form_url", "website"):
+        v = (firm[k] if k in keys else None) or ""
+        host = (urlparse(v).netloc if "//" in v else v).lower().split("@")[-1].split(":")[0].strip()
+        if host:
+            return host[4:] if host.startswith("www.") else host
+    return ""
+
+
+def take_site(firm, worker: int) -> bool:
+    """True (and the site is this worker's until free_site) unless another worker is on the same website now."""
+    host = site_of(firm)
+    if not host:
+        return True
+    with _ON_SITE_LOCK:
+        if _ON_SITE.get(host, worker) != worker:
+            return False
+        _ON_SITE[host] = worker
+        return True
+
+
+def free_site(firm, worker: int) -> None:
+    host = site_of(firm)
+    with _ON_SITE_LOCK:
+        if host and _ON_SITE.get(host) == worker:
+            del _ON_SITE[host]
 
 
 def pace_key(worker: int = 0) -> str:
@@ -2323,21 +2365,33 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
             if why:
                 counts["note"] = why
                 break
+            if worker >= forms_workers(ctx):            # Ray lowered 'Forms side by side': this one stops here
+                counts["note"] = f"worker {worker + 1} is off now ({forms_workers(ctx)} side by side)"
+                break
             if sess is None and not _alive(browser):
                 counts["note"] = "browser is gone"
                 break
-            try:
-                br = sess.get() if sess is not None else browser
-            except Exception as e:      # can't start Chromium at all: stop this run, try again next minute
-                ctx.db.log_event("forms_browser_error", source="forms", data={"error": f"{type(e).__name__}: {str(e)[:200]}"})
-                counts["note"] = f"browser would not start ({type(e).__name__})"
-                break
-            if not claim_firm(ctx, firm["id"]):       # another worker (or run) has it today: leave it alone
-                stats["claimed_elsewhere"] = stats.get("claimed_elsewhere", 0) + 1
+            if not take_site(firm, worker):           # another worker is on this website right now: later
+                stats["site_busy"] = stats.get("site_busy", 0) + 1
                 continue
-            t, p0 = time.monotonic(), paced[0]
-            stats["attempted"] += 1
-            out = _process(ctx, sess, br, firm, _sleep, stats, worker=worker)
+            try:
+                if not claim_firm(ctx, firm["id"]):   # another worker (or run) has it today: leave it alone
+                    stats["claimed_elsewhere"] = stats.get("claimed_elsewhere", 0) + 1
+                    continue
+                try:                                  # SPEED1: the browser only once a firm is ours (with several
+                    br = sess.get() if sess is not None else browser   # workers most picks are taken elsewhere)
+                except Exception as e:  # can't start Chromium at all: stop this run, try again next minute
+                    ctx.db.execute("DELETE FROM kv WHERE key=? AND value=?",      # the firm is free again
+                                   (f"{_attempt_key(ctx)}{firm['id']}", ctx.now().date().isoformat()))
+                    ctx.db.log_event("forms_browser_error", source="forms",
+                                     data={"error": f"{type(e).__name__}: {str(e)[:200]}"})
+                    counts["note"] = f"browser would not start ({type(e).__name__})"
+                    break
+                t, p0 = time.monotonic(), paced[0]
+                stats["attempted"] += 1
+                out = _process(ctx, sess, br, firm, _sleep, stats, worker=worker)
+            finally:
+                free_site(firm, worker)
             form_secs.append(time.monotonic() - t - (paced[0] - p0))
             counts[out] += 1
             done += out in ("sent", UNCONFIRMED, "failed", "dry_run")
@@ -2355,6 +2409,7 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
             "avg_form_secs": round(sum(form_secs) / len(form_secs), 1) if form_secs else 0.0,
             "max_form_secs": round(max(form_secs), 1) if form_secs else 0.0,
             "per_hour": round(real * 3600 / wall, 1) if wall > 0 else 0.0, "browser_launches": launches,
-            "worker": worker, "claimed_elsewhere": stats.get("claimed_elsewhere", 0)}
+            "worker": worker, "claimed_elsewhere": stats.get("claimed_elsewhere", 0),
+            "site_busy": stats.get("site_busy", 0)}
     ctx.db.log_event("forms_run", source="forms", data=data)
     return counts

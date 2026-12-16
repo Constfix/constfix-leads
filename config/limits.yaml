@@ -116,8 +116,9 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
                                    # between one worker's forms - each worker goes straight to its next firm, always a
                                    # different website, so no site is asked more often. Was 45 (+0-40% jitter): 61% of
                                    # the lane's time on 15-16 Dec. A number > 0 = that many seconds per worker again.
-  workers: 2                       # forms lanes side by side, one Chromium each; every worker keeps the 45 s gap
-                                   # itself, firms are claimed so none is done twice, one shared daily cap. 1 = off
+  workers: 2                       # forms lanes side by side, one Chromium each (Ray's Settings 'Forms side by side'
+                                   # 1-8 overrides, within a minute). Firms are claimed so none is done twice, never
+                                   # two workers on one website at once, one shared daily cap. 1 = off
   window:                          # forms only (email keeps send_window). Ray (15 Dec 17:40): "sending forms 24 7"
     days: [0, 1, 2, 3, 4, 5, 6]
     start: "00:00"

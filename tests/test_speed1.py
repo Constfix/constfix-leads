@@ -104,3 +104,100 @@ def test_lane_pace_uses_measured_seconds_per_form_and_the_worker_count(ctx):
     assert SUP.form_secs(ctx) == 20.0
     assert SUP.lane_pace(ctx) == round(workers * 3600 / 20, 1)
     assert pipeline.forms_per_hour(ctx)[0] == SUP.lane_pace(ctx)       # the finder's figure is the same one
+
+
+# ---------------------------------------------------------------- 3. more workers, adjustable, never two on one site
+import threading  # noqa: E402
+import time  # noqa: E402
+
+from leadbot import appsettings  # noqa: E402
+from leadbot import main as M  # noqa: E402
+
+
+def test_forms_workers_is_a_setting_ray_can_change(ctx):
+    s = appsettings.REGISTRY["forms_workers"]
+    assert s.paths == (("forms", "workers"),) and (s.lo, s.hi) == (1, S.MAX_WORKERS) and s.group == "Forms"
+    raw = {"forms": {"workers": 2}}
+    appsettings.apply(raw, [("forms_workers", 6)])
+    assert raw["forms"]["workers"] == 6
+    for bad in (0, 9):
+        with pytest.raises(appsettings.SettingError):
+            appsettings.validate(s, bad)
+    from leadbot.tools import forms_rate
+    assert forms_rate.MAX_WORKERS == S.MAX_WORKERS
+
+
+def test_two_workers_are_never_on_the_same_website_at_once(wctx, monkeypatch):
+    """Two firms on one website (same host): while one worker is on it, the other leaves it for later."""
+    monkeypatch.setattr(S, "forms_cap_today", lambda c: 500)
+    for i, dom in enumerate(["shared-site.co.uk", "www.shared-site.co.uk", "other-a.co.uk", "other-b.co.uk"]):
+        wctx.db.insert("INSERT INTO firms(name, domain, website, source, status, channel, form_url, is_corporate, "
+                       "form_notes, score) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                       (f"Site Test {i} Ltd", dom, f"https://{dom}", "test", "verified", "form",
+                        f"https://{dom}/contact", 1, '{"has_form": true}', 100 - i))
+    on, overlaps, lock = {}, [], threading.Lock()
+    real_inspect = S.inspect_page
+
+    def slow_inspect(c, firm, page, deadline=None):
+        host = firm["domain"].removeprefix("www.")
+        with lock:
+            if on.get(host):
+                overlaps.append(host)
+            on[host] = on.get(host, 0) + 1
+        time.sleep(0.4)                                                  # the site takes a while to load
+        with lock:
+            on[host] -= 1
+        return real_inspect(c, firm, page, deadline)
+
+    monkeypatch.setattr(S, "inspect_page", slow_inspect)
+    threads = [threading.Thread(target=lambda w=w: [M.job_forms(wctx, worker=w) for _ in range(3)]) for w in (0, 1)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(120)
+    assert overlaps == []                                                # never two workers on one site at once
+    assert S.site_of({"domain": "WWW.Shared-Site.co.uk"}) == "shared-site.co.uk"
+    firms = [f for _w, f, _t in wctx.worker_submits]
+    assert len(firms) == 4 == len(set(firms))                            # every firm still done, once
+    assert S._ON_SITE == {}                                              # all sites let go
+
+
+def test_a_worker_switched_off_stops_and_takes_no_firm(wctx, monkeypatch):
+    monkeypatch.setattr(S, "forms_cap_today", lambda c: 500)
+    add_firms(wctx, 3)
+    out = S.submit_due_forms(wctx, 10, worker=2)                       # 2 side by side: worker 3 is off
+    assert out["sent"] == 0 and "worker 3 is off" in out["note"] and wctx.worker_submits == []
+    assert not wctx.db.scalar("SELECT COUNT(*) FROM kv WHERE key LIKE 'form_try:%'")       # nothing claimed
+
+
+def test_the_browser_starts_only_for_a_firm_this_worker_got(wctx, monkeypatch):
+    """With several workers most picks are already taken: no Chromium is started (or worn) for those."""
+    from contextlib import contextmanager
+    from leadbot.forms import browser as B
+    monkeypatch.setattr(S, "forms_cap_today", lambda c: 500)
+    add_firms(wctx, 3)
+    monkeypatch.setattr(S, "claim_firm", lambda c, fid: False)        # another worker got each one first
+    gets = []
+
+    class Sess:
+        launches = 0
+
+        def get(self):
+            gets.append(1)
+            return object()
+
+    @contextmanager
+    def managed_session():
+        yield Sess()
+
+    monkeypatch.setattr(B, "managed_session", managed_session)
+    out = S.submit_due_forms(wctx, 10, worker=1)
+    assert gets == [] and out["sent"] == 0
+
+
+def test_a_run_does_25_forms_not_10(monkeypatch, ctx):
+    """The lane waits a 30 s tick between runs: 10 forms a run meant an idle 30 s every ~3 minutes."""
+    seen = []
+    monkeypatch.setattr("leadbot.forms.submit_due_forms", lambda c, max_n, worker=0: seen.append(max_n) or {})
+    M.job_forms(ctx, worker=0)
+    assert seen == [M.FORMS_PER_RUN] == [25]

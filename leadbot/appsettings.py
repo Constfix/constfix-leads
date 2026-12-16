@@ -121,6 +121,10 @@ REGISTRY: dict[str, Setting] = {s.id: s for s in [
     _s("forms_attempts", "Attempts ceiling", "Forms", "int", paths=(("forms", "max_attempts_per_day"),),
        lo=50, hi=2000, unit="tries a day",
        help="Hard limit on Send clicks a day, so failures can never spin the lane."),
+    _s("forms_workers", "Forms side by side", "Forms", "int", paths=(("forms", "workers"),), lo=1, hi=8,
+       unit="at once",
+       help="How many forms the bot works on at the same time, each on a different firm's website. More is faster; "
+            "each one is a browser on the server. Extra ones wait by themselves while the server is busy."),
     _s("repeat_set", "2-week repeat wording", "Forms", "choice", paths=(("forms", "rotation_set"),),
        choices=(("old", "Old"), ("pro", "Pro"), ("both", "Both")),
        help="Firms we wrote to before get a form again every 2 weeks: the older wording, your professional "
@@ -596,6 +600,7 @@ def _after_change(ctx, s: Setting, old, new, by: str, log_id: int, note: str) ->
 WHERE = {
     "forms_target": "Forms, Live and Today show it now; the bot uses it from its next form.",
     "forms_attempts": "The bot uses it from its next form.",
+    "forms_workers": "Used within a minute: extra ones start (or stop after their current form).",
     "repeat_set": "Used for the next 2-week repeat forms.", "subject_test": "Used for the next forms with a Subject box.",
     "email_start": "Live shows today's email cap; used from the next email.",
     "email_max": "Used from the next ramp step.", "email_ramp": "Used from the next ramp step.",

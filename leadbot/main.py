@@ -271,11 +271,14 @@ def job_prospects(ctx):
         send_prospect_batch(ctx)
 
 
+FORMS_PER_RUN = 25      # SPEED1: forms per run of one worker (was 10: the lane then idled a 30 s tick every 10 forms)
+
+
 def job_forms(ctx, worker: int = 0):
     if ctx.forms_paused:
         return
     from .forms import submit_due_forms
-    submit_due_forms(ctx, max_n=10, worker=worker)   # own lane per worker, so it can take its time; pacing inside
+    submit_due_forms(ctx, max_n=FORMS_PER_RUN, worker=worker)   # own lane per worker; pacing inside
 
 
 def _forms_worker_job(worker: int):
@@ -285,12 +288,23 @@ def _forms_worker_job(worker: int):
     return job
 
 
+def _forms_worker_on(worker: int):
+    """An extra worker's job runs only inside the forms window AND while 'Forms side by side' (forms.workers, Ray's
+    Settings) includes it - so a change in the app applies within a minute, without a restart."""
+    def when(ctx) -> bool:
+        from .forms.submit import forms_workers
+        return worker < forms_workers(ctx) and _in_forms_window(ctx)
+    when.__name__ = f"_forms_worker_on_{worker}"
+    return when
+
+
 def forms_worker_lanes(ctx=None) -> list[str]:
-    """Extra lanes for forms workers 2.. (forms.workers in config/limits.yaml; worker 1 is the 'forms' lane)."""
+    """Lanes for forms workers 2..MAX_WORKERS (worker 1 is the 'forms' lane). SPEED1: all of them exist from the start;
+    those above forms.workers stay idle (their job is not due) until the setting includes them."""
     if ctx is None:
         return []
-    from .forms.submit import forms_workers
-    return [f"forms{i + 1}" for i in range(1, forms_workers(ctx))]
+    from .forms.submit import MAX_WORKERS
+    return [f"forms{i + 1}" for i in range(1, MAX_WORKERS)]
 
 
 def job_replies(ctx):
@@ -677,7 +691,7 @@ def job_backup(ctx):
 def jobs(ctx=None) -> list[Job]:
     """All jobs. With a ctx, one extra forms job per extra forms worker (forms.workers), each in its own lane."""
     extra = [Job(f"forms_{lane[5:]}", _forms_worker_job(int(lane[5:]) - 1), every=timedelta(minutes=1),
-                 when=_in_forms_window, lane=lane) for lane in forms_worker_lanes(ctx)]
+                 when=_forms_worker_on(int(lane[5:]) - 1), lane=lane) for lane in forms_worker_lanes(ctx)]
     return extra + [
         Job("replies", job_replies, every=timedelta(minutes=10), pausable=False),   # opt-outs must always be honoured
         Job("health", job_health, at="07:30", pausable=False),
