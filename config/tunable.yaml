@@ -120,6 +120,13 @@ finder:
     per_day: 300               # at most this many firms a day, each once per 60 days
     per_run: 50                # job 'rewatch' every 2 hours (the supply autopilot adds a small extra batch)
     spacing_days: 60
+  gap_fill:                    # ENH1 16 Dec: while the register file is used up (leadbot/finder/gap.py), free sources
+    enabled: true
+    gap_rows: 50               # 'used up' = fewer register rows than this waiting
+    agent_brave_per_day: 10    # Brave free-share look-ups for big block agents the free finder missed
+    agent_min_blocks: 5        # ... running at least this many block companies, biggest first, each once
+    backfill_days: 21          # new companies of the last 3 weeks, once per register snapshot
+    new_blocks_every_days: 1   # IMP6's new block companies: daily in the gap (weekly otherwise)
   yield_quota:                 # ENH1 16 Dec: finder time goes where leads come from (leadbot/finder/quota.py)
     enabled: true              # false = every source runs as before
     days: 7                    # measured over firms found in the last 7 days ...

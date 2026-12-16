@@ -173,14 +173,26 @@ def job_supply(ctx):
 
 
 def job_new_companies(ctx):
-    """Companies House: our SIC codes incorporated in the last 3 days, our postcode areas -> the bulk queue (free)."""
+    """Companies House: our SIC codes incorporated in the last 3 days, our postcode areas -> the bulk queue (free).
+    ENH1: while the register file is used up, once per snapshot the last 3 weeks too (finder/gap.py)."""
     from .finder.new_companies import run
     run(ctx)
+    try:
+        from .finder.gap import backfill
+        res = backfill(ctx)
+        if res:
+            log.info("gap backfill: %s new companies queued from %s SIC codes", res["queued"], res["codes"])
+    except Exception:
+        log.exception("gap backfill failed")
 
 
 def job_new_blocks(ctx):
     """Weekly (IMP6): residents' block companies set up in the last 14 days -> their managing agent gets a 'new block'
-    boost and goes to the front of the agent queue (finder/new_blocks.py; Companies House, free)."""
+    boost and goes to the front of the agent queue (finder/new_blocks.py; Companies House, free). ENH1: checked daily,
+    runs daily while the register file is used up, weekly otherwise (finder/gap.py)."""
+    from .finder.gap import new_blocks_due
+    if not new_blocks_due(ctx):
+        return
     from .finder.new_blocks import run
     run(ctx)
 
@@ -620,7 +632,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("bulk_load", job_bulk_load, every=timedelta(minutes=20), lane="find", urgent=_bulk_load_urgent,
             urgent_every=TOPUP_EVERY),
         Job("new_companies", job_new_companies, every=timedelta(hours=6), lane="find"),
-        Job("new_blocks", job_new_blocks, every=timedelta(days=7), lane="find"),   # IMP6: weekly, first run at start
+        Job("new_blocks", job_new_blocks, every=timedelta(days=1), lane="find"),   # IMP6 weekly; ENH1: daily in the gap
         Job("awards", job_awards, at="07:40", lane="find"),
         Job("check", job_check, every=timedelta(minutes=1), lane="check"),
         Job("recheck", job_recheck, every=timedelta(hours=1), lane="check"),
