@@ -51,8 +51,36 @@ PHONE_AREAS = {
 }
 
 
+# BUG1 16 Dec (live, diag 20261216-bug1-ar3: 45 'area unknown' in 3 days, e.g. Thrale Almshouses in Streatham,
+# Shepherds Bush Housing Group): our place list has the 33 boroughs by their official names ('Kensington and Chelsea',
+# 'Richmond upon Thames') and 44 towns, so a site that only says 'Streatham', 'Shepherd's Bush', 'Fulham' or
+# 'Canary Wharf' named no place of ours. These London districts count like a borough name - only when the site shows
+# no postcode of its own (a far-away firm shows its own postcode and stays out). Names used elsewhere in the UK or
+# for other things (Richmond, Kingston, Stratford, Chelsea, Wimbledon, Hayes ...) are left out on purpose.
+LONDON_DISTRICTS = [
+    "Shepherd's Bush", "Shepherds Bush", "Streatham", "Clapham", "Brixton", "Peckham", "Dulwich", "Camberwell",
+    "Bermondsey", "Rotherhithe", "Deptford", "New Cross", "Catford", "Forest Hill", "Sydenham", "Crystal Palace",
+    "West Norwood", "Herne Hill", "Battersea", "Balham", "Tooting", "Earlsfield", "Putney", "Fulham", "Mayfair",
+    "Marylebone", "Belgravia", "Pimlico", "Knightsbridge", "Notting Hill", "Holland Park", "South Kensington",
+    "Earl's Court", "Earls Court", "Bayswater", "Paddington", "Maida Vale", "St John's Wood", "Hampstead",
+    "Highgate", "Holloway", "Camden Town", "Kentish Town", "Bloomsbury", "Holborn", "Clerkenwell", "Shoreditch",
+    "Hoxton", "Dalston", "Stoke Newington", "Bethnal Green", "Mile End", "Whitechapel", "Canary Wharf",
+    "Isle of Dogs", "Walthamstow", "Leytonstone", "Wanstead", "Kilburn", "Willesden", "Harlesden", "Chiswick",
+    "Hammersmith", "Southall", "Twickenham", "Teddington", "Surbiton", "Tottenham", "Wood Green", "Muswell Hill",
+    "Crouch End", "Finchley", "Golders Green", "Hendon", "Edgware", "Stanmore", "Pinner", "Ruislip", "Uxbridge",
+    "Wembley", "Ilford", "Romford", "Hornchurch", "Upminster", "Edmonton", "Southgate", "Bexleyheath", "Eltham",
+    "Woolwich", "Thamesmead", "Orpington", "Beckenham", "Chislehurst", "Sidcup", "Mitcham", "Morden",
+    "Thornton Heath", "Purley", "Coulsdon", "Carshalton", "Wallington", "Kingston upon Thames", "Richmond upon Thames",
+    "Isleworth", "Feltham", "Brentford", "Acton", "Greenford", "Northolt", "Hackney Wick", "Docklands",
+]
+
+
 def enabled() -> bool:
     return bool(fixflags.ON.get("area_more", True))
+
+
+def districts_on() -> bool:
+    return bool(fixflags.ON.get("area_districts", True))
 
 
 def phone_closeness(phones) -> tuple[float, str | None]:
@@ -91,13 +119,17 @@ def decide(ctx, firm, site, places, fetcher=None) -> Area:
         c, pc, place = rules.best_area(own + ro, places, text)
         return Area(c, pc, place, "postcode" if pc else "place" if c else "none", own + ro)
     own += [p for p in (getattr(site, "pc_more", None) or {}) if p not in own]
+    if districts_on():
+        places = list(places) + [d for d in LONDON_DISTRICTS if d not in places]
     c, pc, place = rules.best_area(own + ro, places, text)
     if c > 0:
         return Area(c, pc, place, "postcode" if pc else "place named on the site", own + ro)
     own_real = [p for p in own if p.upper() not in rules.IGNORE_POSTCODES]
     ph_c, ph = phone_closeness(getattr(site, "phones", None))
     more = None
-    if place or ph_c > 0:                    # an in-area sign: one more page of its own site may show the address
+    # an in-area sign - or (BUG1) no postcode of its own at all: one more page of its own site may show the address;
+    # a postcode there decides as usual (a far one makes the firm 'outside', never 'in')
+    if place or ph_c > 0 or (not own_real and districts_on()):
         f = fetcher or getattr(ctx, "fetcher", None)
         if f is not None:
             from .site import fetch_more
@@ -118,8 +150,8 @@ def decide(ctx, firm, site, places, fetcher=None) -> Area:
 
 
 # ---------------------------------------------------------------- one-off re-run (9 days before the release)
-SWEEP_VERSION = "1"
-SWEEP_DAYS = 9
+SWEEP_VERSION = "2"         # BUG1 16 Dec: London districts + one more page for sites with no postcode (v1: ENH1)
+SWEEP_DAYS = 14
 SWEEP_PER_RUN = 60
 
 
@@ -127,8 +159,9 @@ def candidates(ctx, start: str | None = None, days: int = SWEEP_DAYS, skip_done:
     rows = ctx.db.all("SELECT * FROM firms WHERE status='rejected' AND reject_reason IN (?, ?) AND checked_at >= "
                       "datetime(COALESCE(?, 'now'), ?) AND checked_at <= COALESCE(?, datetime('now')) "
                       "ORDER BY checked_at DESC, id DESC", (OUTSIDE, UNKNOWN, start, f"-{int(days)} days", start))
-    done = {r["key"] for r in ctx.db.all("SELECT key FROM kv WHERE key LIKE 'area1:%'")} if skip_done else set()
-    return [r for r in rows if f"area1:{r['id']}" not in done]
+    pre = f"area{SWEEP_VERSION}:"
+    done = {r["key"] for r in ctx.db.all("SELECT key FROM kv WHERE key LIKE ?", (pre + "%",))} if skip_done else set()
+    return [r for r in rows if f"{pre}{r['id']}" not in done]
 
 
 def _places(ctx) -> list:
@@ -166,7 +199,7 @@ def sweep(ctx, apply: bool = True, limit: int = SWEEP_PER_RUN) -> dict | None:
             a = None
         ok = bool(a and a.closeness > 0)
         if apply:
-            db.kv_set(f"area1:{f['id']}", a.how[:80] if ok else "no")
+            db.kv_set(f"area{SWEEP_VERSION}:{f['id']}", a.how[:80] if ok else "no")
         if not ok:
             continue
         out["in_area"] += 1
