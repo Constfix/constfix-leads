@@ -121,11 +121,19 @@ def map_columns(header: list[str]) -> dict[str, int]:
     return cols
 
 
+def looks_like_data(row: list) -> bool:
+    """A row holding a postcode or a company name is a data row, never the header (B4 16 Dec: a file with no header
+    row had its first company taken for a column name - live diag lead2-probes-1305, Barnet's business-rates list
+    read with 'All4agents Ltd' as its 'manager' column)."""
+    return any(guess.UK_POSTCODE.search(str(c or "").upper()) or CORPORATE.search(" ".join(str(c or "").split()))
+               for c in row or [])
+
+
 def header_row(rows: list[list[str]]) -> int | None:
-    """The first row (of the first 15) that names a holder or manager column."""
+    """The first row (of the first 15) that names a holder or manager column and is not a data row."""
     for i, r in enumerate(rows[:15]):
         m = map_columns(r or [])
-        if "holder" in m or "manager" in m:
+        if ("holder" in m or "manager" in m) and not looks_like_data(r):
             return i
     return None
 
