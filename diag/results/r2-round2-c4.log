@@ -1,0 +1,61 @@
+== diag r2-round2-c4 at 2026-12-16T14:33:44Z (server time UTC) ==
+
+$ sql: WITH p AS (SELECT f.id, f.name, f.domain, f.firm_type, f.source, f.potential, f.check_score, f.score, f.big_blocks, f.area, ((lower(COALESCE(f.firm_type,'')) NOT LIKE '%(sic %' AND (lower(f.firm_type) LIKE '%block%' OR lower(f.firm_type) LIKE '%rmc%' OR lower(f.firm_type) LIKE '%leasehold%' OR lower(f.firm_type) LIKE '%estate manag%' OR lower(f.firm_type) LIKE 'managing agent%')) OR COALESCE(f.big_blocks,0)>=3 OR EXISTS(SELECT 1 FROM ch_agents a WHERE a.firm_id=f.id AND a.blocks>=3) OR COALESCE(f.potential_why,'') LIKE '%blocks/developments%' OR COALESCE(f.potential_why,'') LIKE '%block companies%') blk, (lower(COALESCE(f.firm_type,'')) LIKE '%letting%' OR lower(f.firm_type) LIKE '%propert%' OR lower(f.firm_type) LIKE '%block%' OR lower(f.firm_type) LIKE '%estate%' OR lower(f.firm_type) LIKE '%managing%' OR lower(f.firm_type) LIKE '%housing%' OR lower(f.firm_type) LIKE '%rmc%' OR lower(f.firm_type) LIKE '%leasehold%' OR lower(f.firm_type) LIKE '%hmo%' OR lower(f.firm_type) LIKE '%tmo%') fit, (COALESCE(f.keyword,'') LIKE '%68320%' OR EXISTS(SELECT 1 FROM ch_bulk c WHERE c.company_no=f.company_no AND c.sic LIKE '68320%')) sic, CAST(COALESCE(substr(json_extract((SELECT e.data FROM events e WHERE e.firm_id=f.id AND e.firm_id IS NOT NULL AND e.type='verified' ORDER BY e.id DESC LIMIT 1),'$.activity.ch.created'),1,4),(SELECT substr(c.incorporated,7,4) FROM ch_bulk c WHERE c.company_no=f.company_no)) AS INT) yr, (COALESCE(f.potential_why,'') LIKE '%repair reporting%' OR EXISTS(SELECT 1 FROM firm_portals q WHERE q.firm_id=f.id)) rep, EXISTS(SELECT 1 FROM firm_portals q WHERE q.firm_id=f.id) portal, (f.source IN ('directory:tpo','directory:tpi') OR f.source LIKE 'member_search%') red, NOT EXISTS(SELECT 1 FROM contacts c WHERE c.firm_id=f.id AND c.dead=0 AND c.is_generic=0) generic_only FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='email' AND COALESCE(f.source,'')<>'seed_prospects' AND NOT EXISTS(SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND NOT EXISTS(SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR h.contacted_on>date('now','-14 days'))) AND NOT EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo','autoack','newsletter'))) SELECT COUNT(*) pool, SUM(blk) blk, SUM(fit) fit, SUM(sic) sic, SUM(yr BETWEEN 2015 AND 2022) yr1522, SUM(yr>=2023) yr23, SUM(rep) rep, SUM(portal) portal, SUM(red) red, SUM(generic_only) generic_only FROM firms f WHERE f.id IN (3778,3963,1278,1363,3382,4030,3918,3959,3829,3498,3588,3830,3845,3896,2354,3610,4034,3378,3539,3600)) SELECT (2*blk + rep + CASE WHEN yr BETWEEN 2015 AND 2022 THEN 1 WHEN yr>=2023 THEN 0.5 ELSE 0 END + 0.5*sic + 0.5*red + CASE WHEN COALESCE(big_blocks,0)>=20 OR portal THEN 1 ELSE 0 END - CASE WHEN NOT fit THEN 2 ELSE 0 END - CASE WHEN COALESCE(check_score,score,0)<0.3 THEN 1 ELSE 0 END) sc, id, name, firm_type, yr, blk, rep, generic_only FROM p ORDER BY sc DESC
+(error: OperationalError: near ")": syntax error)
+
+$ sql: SELECT COUNT(*) FROM ch_bulk WHERE state='new'
+COUNT(*)
+0
+(1 row(s))
+
+$ sql: SELECT type, substr(data,1,150), ts FROM events WHERE type IN ('gap_agents','agents_run','agents_reopened') ORDER BY id DESC LIMIT 8
+type	substr(data,1,150)	ts
+agents_run	{"looked": 8, "new": 0, "queue_left": 0}	2026-12-16 07:31:39
+agents_reopened	{"agents": 3}	2026-12-16 07:31:21
+agents_reopened	{"agents": 2}	2026-12-16 07:15:02
+agents_run	{"looked": 6, "new": 0, "queue_left": 0}	2026-12-16 01:12:41
+agents_reopened	{"agents": 3}	2026-12-16 01:12:33
+agents_run	{"looked": 43, "new": 1, "queue_left": 7}	2026-12-16 01:10:42
+agents_reopened	{"agents": 32}	2026-12-16 01:10:22
+agents_run	{"looked": 39, "new": 1, "queue_left": 0}	2026-12-16 00:24:29
+(8 row(s))
+
+$ sql: SELECT source, substr(data,1,140), COUNT(*), MAX(ts) FROM events WHERE type='source_error' AND (source LIKE '%brave%' OR source LIKE '%gap%' OR source LIKE '%agent%') GROUP BY 1,2 ORDER BY 4 DESC LIMIT 8
+source	substr(data,1,140)	COUNT(*)	MAX(ts)
+safeagent	{"error": "HTTP 0", "point": "51.1200,0.0600,0"}	1	2026-12-16 12:44:43
+(1 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'brave%' OR key LIKE 'budget%' OR key LIKE 'gap_%' ORDER BY key DESC LIMIT 12
+key	value
+gap_backfill:2026-12-16	{"at": "2026-12-16T08:19:42.101243+00:00", "codes": 16, "seen": 8865, "queued": 0, "blocks": 0, "pages": 28}
+(1 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.potential, substr(f.form_notes,1,60) FROM firms f WHERE f.channel='form' AND f.status='verified' AND (f.form_notes LIKE '%"builder": "wix"%' OR f.form_notes LIKE '%"tool": "Wix"%') LIMIT 25
+id	name	domain	potential	substr(f.form_notes,1,60)
+378	Revive Property	revivepropertyuk.com	0.525	{"has_form": true, "form_url": "https://www.revivepropertyuk
+464	Advanced Protection	advancedprotection.co.uk	0.45	{"has_form": true, "form_url": "https://www.advancedprotecti
+3260	The Leak Finder Ltd	leaksfinder.co.uk	0.53	{"has_form": true, "form_url": "https://www.leaksfinder.co.u
+782	Hazlo360 (Hazlo Ltd)	hazlo360.co.uk	0.575	{"has_form": true, "form_kind": "general", "captcha": false,
+876	Property Shop (A Property Shop Ltd)	propertyshop.uk.com	0.55	{"has_form": true, "form_kind": "general", "captcha": false,
+561	FuryFire Risk Management	fury-fire.co.uk	0.525	{"has_form": true, "form_url": "https://www.fury-fire.co.uk/
+685	Acton & Co	actonandco.com	0.525	{"has_form": true, "form_url": "https://www.actonandco.com/c
+342	Nightingale Page Hickman & Bishop (NPH&B)	nphb.co.uk	0.525	{"has_form": true, "form_kind": "general", "captcha": false,
+542	Estate Management London	emluk.com	0.525	{"has_form": true, "form_url": "https://www.emluk.com/contac
+919	Traynor & Co	traynor.co.uk	0.588	{"has_form": true, "form_url": "https://www.traynor.co.uk/co
+1723	AVENOR STAYS LTD	avenorstays.com	0.525	{"has_form": true, "form_url": "https://www.avenorstays.com/
+344	Oak Block Management	oakblock.uk	0.495	{"has_form": true, "form_url": "https://www.oakblock.uk/cont
+351	Pensar Property Management	pensarpm.co.uk	0.495	{"has_form": true, "form_url": "https://www.pensarpm.co.uk/c
+938	YMCA Southend	southendymca.org.uk	0.6	{"has_form": true, "form_kind": "general", "captcha": false,
+150	Ballymore Asset Management (baml)	ballymoream.com	0.525	{"has_form": true, "form_kind": "general", "captcha": false,
+350	Penge Churches Housing Association (PCHA)	pengechurchesha.org.uk	0.74	{"has_form": true, "form_kind": "general", "captcha": false,
+441	Victorianz Estates	victorianz.co.uk	0.525	{"has_form": true, "form_url": "https://www.victorianz.co.uk
+703	Bangla Housing Association	banglaha.org.uk	0.588	{"has_form": true, "form_url": "https://www.banglaha.org.uk/
+831	Malcolm Properties	malcolmproperties.co.uk	0.525	{"has_form": true, "form_url": "https://www.malcolmpropertie
+852	North Camden Housing Co-operative (NCHC)	nchc.org.uk	0.57	{"has_form": true, "form_kind": "general", "captcha": false,
+413	ST Walsh LLP	stwalsh.com	0.525	{"has_form": true, "form_url": "https://www.stwalsh.com/cont
+(21 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(EXISTS(SELECT 1 FROM contacts c WHERE c.firm_id=f.id AND c.dead=0 AND c.published_on_own_site=1)) has_addr FROM firms f WHERE f.channel='form' AND f.status='verified' AND (f.form_notes LIKE '%"builder": "wix"%' OR f.form_notes LIKE '%"tool": "Wix"%')
+n	has_addr
+21	20
+(1 row(s))
