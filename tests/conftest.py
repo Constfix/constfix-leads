@@ -96,6 +96,15 @@ def _no_crtsh(monkeypatch):
     yield
 
 
+# ENH2, 16 Dec: the email lane checks the address's MX just before sending (outreach_mail.address_rules). Tests never
+# do DNS: by default every domain has a mail server; tests that need 'no MX' patch address_rules.MX_LOOKUP themselves.
+@_pytest_replies.fixture(autouse=True)
+def _no_dns_mx(monkeypatch):
+    from leadbot.outreach_mail import address_rules as _ar
+    monkeypatch.setattr(_ar, "MX_LOOKUP", lambda d: True)
+    yield
+
+
 # IMP4 (Ray 16 Dec 03:12-03:14): cold email now runs 08:00-12:00 on weekdays (email.cold_window), sales@ starts at
 # 80/day (+10 after 2 healthy days, max 200) and the per-mailbox gap floor is 60 s. The older email tests were written
 # for the 15 Dec settings (send_window 08:00-17:30, 50/day +5 after 3 healthy days, max 70, 300 s floor), so they run

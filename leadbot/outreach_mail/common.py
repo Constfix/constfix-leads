@@ -246,9 +246,27 @@ def pick_contact(ctx, firm_id: int, for_send: bool = True) -> dict | None:
     places = place_names(ctx)
     rows = ctx.db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0 ORDER BY id", (firm_id,))
     for c in sorted(rows, key=lambda r: (contact_rank(r, places), r["id"])):
-        if not for_send or _sendable(ctx, c):
+        if not for_send or (_sendable(ctx, c) and _send_hold(ctx, c) is None):
             return dict(c)
     return None
+
+
+def _send_hold(ctx, c) -> str | None:
+    """ENH2 16 Dec: MX resolves now + the firm's site checked recently (outreach_mail/address_rules.send_hold)."""
+    try:
+        from leadbot.outreach_mail.address_rules import send_hold
+        why = send_hold(ctx, c)
+    except Exception as e:                                       # noqa: BLE001 - a rule error never sends: hold
+        why = f"address rule error {type(e).__name__}"
+    if why:
+        try:
+            k = f"email_held:{c['id']}:{why[:40]}"
+            if not ctx.db.kv_get(k):
+                ctx.db.kv_set(k, today(ctx).isoformat())
+                ctx.db.log_event("email_held", c["firm_id"], "outreach_mail", {"to": c["email"], "why": why[:200]})
+        except Exception:                                        # noqa: BLE001
+            pass
+    return why
 
 
 # ------------------------------------------------------------------ transport

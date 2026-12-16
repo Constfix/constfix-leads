@@ -243,6 +243,10 @@ MODULES: dict[str, dict] = {
     # small sample of portal landing pages + agents' home pages for the area estimate; throw-away cache, no writes)
     # ENH2: read-only - may the bot read a member directory's public listing? robots.txt rules + verdicts, the site's
     # terms passages, the listing as served (no JavaScript, nothing clicked), at most one allowed page-2 GET, sitemaps
+    # ENH2: read-only - today's cold-email queue (send order) judged by the address rules: sendable before / after,
+    # held back by reason with examples, the past bounces judged again; DNS MX lookups only (no SMTP, nothing stored)
+    "outreach_mail.address_rules": {"pos": set(), "flags": {"--report": None, "--examples": _int(1, 50),
+                                                            "--no-mx": None}},
     "tools.sitepolicy": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--sitemaps": _int(0, 10)}},
     "finder.cc_files": {"pos": set(), "flags": {"--report": None, "--portal": _choice("fixflo", "dwellant", "all"),
                                                 "--sample": _int(0, 40), "--crawl": CRAWL}},
