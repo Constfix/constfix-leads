@@ -1,0 +1,199 @@
+== diag 20261216-imp6-f at 2026-12-16T00:24:26Z (server time UTC) ==
+
+$ sql: SELECT name, domain, postcode, status, substr(reject_reason,1,60) r FROM firms WHERE source='directory:tpi' AND keyword LIKE '%region=London%'
+name	domain	postcode	status	r
+Premier Block Management Ltd	pbm-property.com	WD6 3FG	verified	None
+Red Rock Estate & Property Management Ltd	rrpm.co.uk	CO16 0AT	verified	None
+Rushbrook & Rathbone Ltd	rushbrookrathbone.co.uk	SG5 1DJ	verified	None
+(3 row(s))
+
+$ sql: SELECT status, COUNT(*) n FROM firms WHERE source='directory:tpi' GROUP BY status
+status	n
+contacted	4
+dnc	1
+rejected	53
+verified	14
+(4 row(s))
+
+$ sql: SELECT postcode, name FROM firms WHERE source='directory:tpi' AND reject_reason LIKE 'outside area%' ORDER BY postcode
+postcode	name
+BA1 2LP	BLM Estate Management
+BH8 8NF	Burns Hamilton
+BS1 5QT	DNA Property Management Services
+BS16 6BQ	BNS Limited
+CB23 3UY	ACL Block Management
+DE11 0WT	Ground Solutions UK Ltd
+DH1 4LT	Niam Property Ltd
+DY5 1TA	KT Management Co (UK) Ltd
+IP3 0DN	Home From Home Property Management Limited t/a Home From Home
+LE2 1XG	Butlin Property Services
+NE33 1RF	Potts Gray Management Company Ltd
+NG1 5AF	Blue Property Management UK Limited
+NN1 4LQ	Orchard Block Management Services Ltd
+NN16 8JS	PMD Block Management Ltd
+NN3 6BJ	Hegarty Property Management Limited
+OX28 6ER	Covenant Management Limited
+PE2 6FT	Letters Block Management
+PE28 9JJ	APT Property Management Limited
+PO5 3LS	Cosgroves Block Management
+S4 7UQ	Fairways Sheffield Management Limited
+SO14 5QL	Denfords Property Management
+SO15 1HN	Park Lane Block Management Ltd
+SO22 5QD	Belgarum Property Management Ltd
+SO23 7DR	Bartley Management Limited
+SP6 1BZ	Napier Management Services Limited
+TA1 4AS	Alpha Housing Services Limited
+TR1 2SF	Brooks Estates Ltd
+WR11 4SQ	Longlease Property Management Ltd
+(28 row(s))
+
+$ sql: SELECT domain, source, status FROM firms WHERE domain IN ('2mangeproperty.co.uk','acorngroup.co.uk','adandywren.com','adelaidejones.co.uk','alliancema.co.uk','altus-pm.com','andrewpurnell.co.uk','aristonproperty.co.uk','art-mbm.com','aspectpropertymanagement.co.uk','aspire-management.co.uk','becbromprop.co.uk','bluecrystallondon.co.uk','bowood.com','bpm.london','bpsltd.co.uk','brackenbury-management.co.uk','broadoakmanagement.com','brunsfield.co.uk','bunnandco.com','bwresidential.co.uk','cadmusproperty.co.uk','castlereagh.co.uk','caxtons.com','ccpropman.com','cem.co.uk','centro.plc.uk','cluttons.com','colinbibra.com','cotleigh.com','dauntonssaor.co.uk','denarpropertymanagement.co.uk','diamondmove.co.uk','dillonsproperty.co.uk','dngbm.co.uk','encoreestates.co.uk','esskay.management','fairoakestatemanagement.co.uk','flaxfields.co.uk','fpemanagement.com','fry.co.uk','genapm.com','gracemiller.co.uk','griffingroup.co.uk','hallmarkpml.com','hamiltonchase.co.uk','hammondproperties.co.uk','hamways.com','heritage-management.co.uk','heseml.co.uk','homebyhone.com','hpmllondon.co.uk','hscpm.co.uk','idmproperties.com','kemptonlettings.co.uk')
+domain	source	status
+aristonproperty.co.uk	forms_used	verified
+aspectpropertymanagement.co.uk	forms_used	rejected
+aspire-management.co.uk	forms_used	verified
+bwresidential.co.uk	forms_used	rejected
+cadmusproperty.co.uk	forms_used	rejected
+caxtons.com	forms_used	rejected
+ccpropman.com	forms_used	rejected
+cluttons.com	forms_used	rejected
+colinbibra.com	forms_used	rejected
+cotleigh.com	forms_used	rejected
+diamondmove.co.uk	forms_used	verified
+griffingroup.co.uk	forms_used	verified
+hallmarkpml.com	forms_used	contacted
+hamiltonchase.co.uk	forms_used	rejected
+hamways.com	forms_used	rejected
+heritage-management.co.uk	forms_used	verified
+heseml.co.uk	forms_used	verified
+idmproperties.com	forms_used	verified
+(18 row(s))
+
+$ sql: SELECT value FROM suppression WHERE kind='domain' AND value IN ('2mangeproperty.co.uk','acorngroup.co.uk','adandywren.com','adelaidejones.co.uk','alliancema.co.uk','altus-pm.com','andrewpurnell.co.uk','aristonproperty.co.uk','art-mbm.com','aspectpropertymanagement.co.uk','aspire-management.co.uk','becbromprop.co.uk','bluecrystallondon.co.uk','bowood.com','bpm.london','bpsltd.co.uk','brackenbury-management.co.uk','broadoakmanagement.com','brunsfield.co.uk','bunnandco.com','bwresidential.co.uk','cadmusproperty.co.uk','castlereagh.co.uk','caxtons.com','ccpropman.com','cem.co.uk','centro.plc.uk','cluttons.com','colinbibra.com','cotleigh.com','dauntonssaor.co.uk','denarpropertymanagement.co.uk','diamondmove.co.uk','dillonsproperty.co.uk','dngbm.co.uk','encoreestates.co.uk','esskay.management','fairoakestatemanagement.co.uk','flaxfields.co.uk','fpemanagement.com','fry.co.uk','genapm.com','gracemiller.co.uk','griffingroup.co.uk','hallmarkpml.com','hamiltonchase.co.uk','hammondproperties.co.uk','hamways.com','heritage-management.co.uk','heseml.co.uk','homebyhone.com','hpmllondon.co.uk','hscpm.co.uk','idmproperties.com','kemptonlettings.co.uk')
+value
+acorngroup.co.uk
+adelaidejones.co.uk
+alliancema.co.uk
+altus-pm.com
+bluecrystallondon.co.uk
+bpm.london
+brackenbury-management.co.uk
+brunsfield.co.uk
+bunnandco.com
+castlereagh.co.uk
+cluttons.com
+dauntonssaor.co.uk
+denarpropertymanagement.co.uk
+dillonsproperty.co.uk
+encoreestates.co.uk
+esskay.management
+fairoakestatemanagement.co.uk
+fry.co.uk
+genapm.com
+gracemiller.co.uk
+hammondproperties.co.uk
+hpmllondon.co.uk
+(22 row(s))
+
+$ sql: SELECT domain, channel, MAX(contacted_on) last FROM contact_history WHERE domain IN ('2mangeproperty.co.uk','acorngroup.co.uk','adandywren.com','adelaidejones.co.uk','alliancema.co.uk','altus-pm.com','andrewpurnell.co.uk','aristonproperty.co.uk','art-mbm.com','aspectpropertymanagement.co.uk','aspire-management.co.uk','becbromprop.co.uk','bluecrystallondon.co.uk','bowood.com','bpm.london','bpsltd.co.uk','brackenbury-management.co.uk','broadoakmanagement.com','brunsfield.co.uk','bunnandco.com','bwresidential.co.uk','cadmusproperty.co.uk','castlereagh.co.uk','caxtons.com','ccpropman.com','cem.co.uk','centro.plc.uk','cluttons.com','colinbibra.com','cotleigh.com','dauntonssaor.co.uk','denarpropertymanagement.co.uk','diamondmove.co.uk','dillonsproperty.co.uk','dngbm.co.uk','encoreestates.co.uk','esskay.management','fairoakestatemanagement.co.uk','flaxfields.co.uk','fpemanagement.com','fry.co.uk','genapm.com','gracemiller.co.uk','griffingroup.co.uk','hallmarkpml.com','hamiltonchase.co.uk','hammondproperties.co.uk','hamways.com','heritage-management.co.uk','heseml.co.uk','homebyhone.com','hpmllondon.co.uk','hscpm.co.uk','idmproperties.com','kemptonlettings.co.uk') GROUP BY domain, channel
+domain	channel	last
+2mangeproperty.co.uk	form	2026-12-08
+acorngroup.co.uk	email_ray	2026-12-07
+adandywren.com	email_ray	2026-10-16
+adandywren.com	form	2026-12-08
+adelaidejones.co.uk	email_ray	2026-12-07
+alliancema.co.uk	email_ray	2026-12-07
+andrewpurnell.co.uk	email_ray	2026-10-16
+andrewpurnell.co.uk	form	2026-12-08
+aristonproperty.co.uk	form	2026-12-08
+art-mbm.com	email_ray	2026-10-16
+art-mbm.com	form	2026-12-08
+aspectpropertymanagement.co.uk	email_ray	2026-10-16
+aspectpropertymanagement.co.uk	form	2026-12-08
+aspire-management.co.uk	email_ray	2026-10-16
+aspire-management.co.uk	form	2026-12-08
+becbromprop.co.uk	email_ray	2026-10-16
+becbromprop.co.uk	form	2026-12-08
+bluecrystallondon.co.uk	email_ray	2026-12-07
+bowood.com	email_ray	2026-10-16
+bowood.com	form	2026-12-08
+bpm.london	email_ray	2026-12-07
+bpsltd.co.uk	email_ray	2026-10-16
+bpsltd.co.uk	form	2026-12-08
+brackenbury-management.co.uk	email_ray	2026-12-07
+broadoakmanagement.com	form	2026-12-08
+brunsfield.co.uk	email_ray	2026-10-28
+bwresidential.co.uk	email_ray	2026-10-16
+bwresidential.co.uk	form	2026-12-08
+cadmusproperty.co.uk	email_ray	2026-12-08
+cadmusproperty.co.uk	form	2026-12-08
+castlereagh.co.uk	email_ray	2026-10-16
+caxtons.com	email_ray	2026-10-16
+caxtons.com	form	2026-12-08
+ccpropman.com	email_ray	2026-10-17
+ccpropman.com	form	2026-12-08
+cem.co.uk	email_ray	2026-10-16
+cem.co.uk	form	2026-12-08
+centro.plc.uk	email_ray	2026-10-16
+centro.plc.uk	form	2026-12-08
+cluttons.com	email_ray	2026-12-07
+cluttons.com	form	2026-12-08
+colinbibra.com	email_ray	2026-10-16
+colinbibra.com	form	2026-12-08
+cotleigh.com	email_ray	2026-10-16
+cotleigh.com	form	2026-12-08
+denarpropertymanagement.co.uk	email_ray	2026-12-07
+diamondmove.co.uk	email_ray	2026-10-16
+diamondmove.co.uk	form	2026-12-08
+dillonsproperty.co.uk	email_ray	2026-12-07
+dngbm.co.uk	email_ray	2026-10-16
+dngbm.co.uk	form	2026-12-08
+encoreestates.co.uk	email_ray	2026-12-07
+flaxfields.co.uk	email_ray	2026-10-16
+flaxfields.co.uk	form	2026-12-08
+fpemanagement.com	form	2026-12-08
+fry.co.uk	email_ray	2026-10-28
+genapm.com	email_ray	2026-12-07
+gracemiller.co.uk	email_ray	2026-10-31
+griffingroup.co.uk	email_ray	2026-10-16
+griffingroup.co.uk	form	2026-12-08
+hallmarkpml.com	email_ray	2026-10-16
+hallmarkpml.com	form	2026-12-08
+hamiltonchase.co.uk	email_ray	2026-10-16
+hamiltonchase.co.uk	form	2026-12-08
+hammondproperties.co.uk	email_ray	2026-12-07
+hamways.com	email_ray	2026-10-16
+hamways.com	form	2026-12-08
+heritage-management.co.uk	email_ray	2026-10-16
+heritage-management.co.uk	form	2026-12-08
+heseml.co.uk	email_ray	2026-10-16
+heseml.co.uk	form	2026-12-08
+homebyhone.com	form	2026-12-08
+hpmllondon.co.uk	email_ray	2026-10-16
+hscpm.co.uk	email_ray	2026-10-16
+hscpm.co.uk	form	2026-12-08
+idmproperties.com	form	2026-12-08
+kemptonlettings.co.uk	form	2026-12-08
+(77 row(s))
+
+$ sql: SELECT f.name, a.label, a.blocks, f.status FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.source='directory:tpi'
+name	label	blocks	status
+Kites Property Services Limited	KITES PROPERTY SERVICES LTD	3	rejected
+HPS	HPS	1	rejected
+Martin & Co	MARTIN & CO	5	rejected
+Rushbrook & Rathbone Ltd	RUSHBROOK & RATHBONE LTD	1	verified
+Metta Property Management	METTA PROPERTY MANAGEMENT	3	rejected
+Accordant Estates Company Limited	ACCORDANT ESTATES COMPANY LTD	1	verified
+DMG Property Management Limited	DMG PROPERTY MANAGEMENT LIMITED	1	rejected
+Burkinshaw Block Management	BURKINSHAW BLOCK MANAGEMENT	1	rejected
+(8 row(s))
+
+$ sql: SELECT COUNT(*) agents, SUM(firm_id IS NOT NULL) linked FROM ch_agents WHERE state != 'stale' AND blocks >= 5
+agents	linked
+138	28
+(1 row(s))
+
+$ sql: SELECT id, name, domain, status FROM firms WHERE domain LIKE '%,%' OR website LIKE '%,%' LIMIT 10
+id	name	domain	status
+1462	M J Staples Property Management (Horsham) Ltd t/a Deacon Asset Management	deaconassetmanagement.co,uk	rejected
+(1 row(s))
