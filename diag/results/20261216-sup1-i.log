@@ -1,0 +1,64 @@
+== diag 20261216-sup1-i at 2026-12-16T10:27:26Z (server time UTC) ==
+
+$ sql: SELECT key, json_extract(value,'$.version') v, json_extract(value,'$.finder.ch_requests_per_day') chd, updated_at FROM tunables
+key	v	chd	updated_at
+all	10	8000	2026-12-16 10:14:23
+(1 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'finder_used:ch_requests:%' ORDER BY key DESC LIMIT 2
+key	value
+finder_used:ch_requests:2026-12-16	2554
+finder_used:ch_requests:2026-12-15	1909
+(2 row(s))
+
+$ sql: SELECT substr(ts,1,16) t, substr(data,1,230) d FROM events WHERE type='ch_run' AND ts >= '2026-12-16 10:10' ORDER BY id
+t	d
+2026-12-16 10:11	{"resting": 1, "seconds": 0.0, "new": 0}
+2026-12-16 10:13	{"resting": 1, "seconds": 0.0, "new": 0}
+2026-12-16 10:15	{"resting": 3, "companies": 564, "skip_name": 486, "skip_blocked": 3, "looked_up": 8, "lookup_seconds": 12.1, "skip_captcha_site": 1, "skip_rmc": 66, "guessed": 1, "skip_seen": 1, "seconds": 12.6, "new": 0}
+2026-12-16 10:17	{"companies": 1343, "skip_rmc": 296, "skip_name": 1034, "looked_up": 6, "lookup_seconds": 16.0, "skip_blocked": 5, "skip_seen": 2, "skip_captcha_site": 1, "seconds": 17.2, "new": 0}
+2026-12-16 10:22	{"companies": 2296, "skip_name": 1458, "looked_up": 175, "lookup_seconds": 286.4999999999998, "skip_seen": 160, "skip_rmc": 500, "skip_blocked": 3, "guessed": 1, "seconds": 179.5, "new": 1}
+2026-12-16 10:23	{"companies": 1634, "skip_name": 1610, "looked_up": 16, "lookup_seconds": 16.1, "skip_seen": 5, "skip_blocked": 3, "resting": 1, "seconds": 16.3, "new": 0}
+(6 row(s))
+
+$ sql: SELECT COALESCE(substr(source,1,instr(source||':',':')-1),'-') src, COUNT(*) n FROM firms WHERE created_at >= '2026-12-16 10:16' GROUP BY src ORDER BY n DESC
+src	n
+companies_house	1
+(1 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.channel') ch, COUNT(*) n FROM events e WHERE e.type='verified' AND e.ts >= '2026-12-16 10:16' GROUP BY ch
+ch	n
+(0 row(s))
+
+$ leadbot forms.formfind --days 7 --limit 30
+'no general enquiry form found' in the last 7 day(s): 30 sites re-checked -> found 6 (usable 5, contact widgets without a <form> 0), details-only 3, still none 21, didn't load 0
+{"firm": 3473, "site": "black-velvet.co.uk", "verdict": "found", "form_url": "https://www.black-velvet.co.uk/contact", "widget": false, "usable": true, "why_not_usable": [], "pages": [], "reason": ""}
+{"firm": 3218, "site": "hmorley.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://hmorley.co.uk/contact-us/", "https://hmorley.co.uk/"], "reason": "no general enquiry form found"}
+{"firm": 3134, "site": "winsorreal.com", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://winsorreal.com/ContactUs", "https://winsorreal.com/"], "reason": "no general enquiry form found"}
+{"firm": 3093, "site": "solemove.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://solemove.co.uk/contact.html", "https://solemove.co.uk/"], "reason": "no general enquiry form found"}
+{"firm": 3064, "site": "goldwynknight.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://goldwynknight.co.uk/", "https://goldwynknight.co.uk/contact-us/"], "reason": "no general enquiry form found"}
+{"firm": 2980, "site": "tara-homes.co.uk", "verdict": "found", "form_url": "https://tara-homes.co.uk/", "widget": false, "usable": false, "why_not_usable": [], "pages": [], "reason": ""}
+{"firm": 2978, "site": "eastcoteheritagepalace.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://eastcoteheritagepalace.co.uk/"], "reason": "no general enquiry form found"}
+{"firm": 2957, "site": "dacsurveys.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://dacsurveys.co.uk/contact/", "https://dacsurveys.co.uk/contact", "https://dacsurveys.co.uk/", "https://dacsurveys.co.uk/contact%20form"], "reason": "no general enquiry form found"}
+{"firm": 2684, "site": "lbshomes.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://lbshomes.co.uk/"], "reason": "no general enquiry form found"}
+{"firm": 2683, "site": "stayful.co.uk", "verdict": "details", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://www.stayful.co.uk/", "https://www.stayful.co.uk/contact-us", "https://www.stayful.co.uk/airbnb-guaranteed-rent", "https://www.stayful.co.uk/direct-booking-form"], "reason": "skipped: their form has no box for a message (call-back / details only)"}
+{"firm": 2643, "site": "timehomesrealestate.com", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://timehomesrealestate.com/"], "reason": "no general enquiry form found"}
+{"firm": 2630, "site": "mayhewestates.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://mayhewestates.co.uk/contact-us/", "http://www.mayhewestates.co.uk/"], "reason": "no general enquiry form found"}
+{"firm": 2538, "site": "easyarthomes.com", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://easyarthomes.com/contact/", "https://easyarthomes.com/"], "reason": "no general enquiry form found"}
+{"firm": 2501, "site": "ovalrealestate.com", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://www.ovalrealestate.com/", "https://www.ovalrealestate.com/get-in-touch"], "reason": "no general enquiry form found"}
+{"firm": 2385, "site": "keypathlettings.com", "verdict": "found", "form_url": "https://keypathlettings.com/contact", "widget": false, "usable": true, "why_not_usable": [], "pages": [], "reason": ""}
+{"firm": 2268, "site": "arrowclaims.co.uk", "verdict": "details", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://arrowclaims.co.uk/", "https://arrowclaims.co.uk/contact-us/"], "reason": "skipped: their form has no box for a message (call-back / details only)"}
+{"firm": 2251, "site": "d2dassociates.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://d2dassociates.co.uk/", "https://d2dassociates.co.uk/contact/"], "reason": "no general enquiry form found"}
+{"firm": 2122, "site": "arberysurveyors.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://arberysurveyors.co.uk/contact/", "https://arberysurveyors.co.uk/"], "reason": "no general enquiry form found"}
+{"firm": 2108, "site": "dijazsafetyservices.com", "verdict": "found", "form_url": "https://dijazsafetyservices.com/contact/", "widget": false, "usable": true, "why_not_usable": [], "pages": [], "reason": ""}
+{"firm": 2052, "site": "unit3dpropertypartners.com", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://unit3dpropertypartners.com/for-landlords", "https://unit3dpropertypartners.com/contact", "https://unit3dpropertypartners.com/"], "reason": "no general enquiry form found"}
+{"firm": 2037, "site": "pwssurveyors.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://pwssurveyors.co.uk/"], "reason": "no general enquiry form found"}
+{"firm": 2033, "site": "hostair.co.uk", "verdict": "found", "form_url": "https://www.hostair.co.uk/contact", "widget": false, "usable": true, "why_not_usable": [], "pages": [], "reason": ""}
+{"firm": 1980, "site": "laurentresidential.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://laurentresidential.co.uk/", "https://laurentresidential.co.uk/contact/"], "reason": "no general enquiry form found"}
+{"firm": 1924, "site": "mapleestate.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://www.mapleestate.co.uk/", "https://www.mapleestate.co.uk/Contact-Us/4/Maple%20Estate%20Agents"], "reason": "no general enquiry form found"}
+{"firm": 1837, "site": "ecargfinancialsolutions.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://ecargfinancialsolutions.co.uk/", "https://ecargfinancialsolutions.co.uk/contact.html"], "reason": "no general enquiry form found"}
+{"firm": 1808, "site": "parkestates.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://www.parkestates.co.uk/", "https://www.parkestates.co.uk/Contact-Us"], "reason": "no general enquiry form found"}
+{"firm": 1626, "site": "kolarealestate.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://kolarealestate.co.uk/", "https://kolarealestate.co.uk/contact-us-3/"], "reason": "no general enquiry form found"}
+{"firm": 1596, "site": "aventralettings.com", "verdict": "details", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://aventralettings.com/"], "reason": "skipped: their form has no box for a message (call-back / details only)"}
+{"firm": 1423, "site": "coultons.co.uk", "verdict": "found", "form_url": "https://www.coultons.co.uk/contactus", "widget": false, "usable": true, "why_not_usable": [], "pages": [], "reason": ""}
+{"firm": 1322, "site": "beverleycummin.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://beverleycummin.co.uk/contact/", "https://beverleycummin.co.uk/"], "reason": "no general enquiry form found"}
