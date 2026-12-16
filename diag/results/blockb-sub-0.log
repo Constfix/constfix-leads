@@ -1,0 +1,4 @@
+== diag blockb-sub-0 at 2026-12-16T19:23:26Z (server time UTC) ==
+
+$ leadbot finder.sub_count --part 0
+{"part": 0, "rows": 849999, "next_row": 849999, "finished": true, "kept": 309, "card_b": 546}
