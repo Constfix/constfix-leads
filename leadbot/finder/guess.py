@@ -701,45 +701,151 @@ def guess_website(ctx, name: str, company_no: str | None = None, postcode: str |
     return guess(ctx.fetcher.client, USER_AGENT, name, company_no, postcode).site
 
 
+class _Lookups:
+    """What one set of lookups shares: the DNS / dead-domain cache (with its per-host gap, HOST_GAP_S - the polite
+    per-host rule), the officer budget, the wide-candidates switch. Cache rows are read from the database in the
+    caller's thread only (add); the workers never touch the database."""
+
+    def __init__(self, ctx, candidates_for=None):
+        self.ctx, self.extra = ctx, {}
+        if candidates_for is None and wide_on(ctx):      # BUG1 16 Dec: wider domain shapes (same proof rules)
+            candidates_for = candidates_wide
+            self.extra = {"max_fetches": WIDE_FETCHES, "deadline_s": WIDE_DEADLINE_S}
+        self.candidates_for = candidates_for
+        self.officers = OfficerBudget(ctx)
+        try:
+            self.cache = LookupCache.load(ctx.db, [])
+        except Exception:                                # noqa: BLE001 - the cache only saves time
+            self.cache = None
+
+    def hosts(self, it) -> list[str]:
+        return [h for n in (it[0], *((it[3] or [])[:2] if len(it) > 3 else []))
+                for d in (self.candidates_for or candidates)(n) for h in (d, "www." + d)]
+
+    def add(self, items) -> None:
+        """Known cache rows for these items' hosts (hosts already in memory keep their fresher answer)."""
+        if self.cache is None:
+            return
+        try:
+            more = LookupCache.load(self.ctx.db, [h for it in items for h in self.hosts(it)])
+        except Exception:                                # noqa: BLE001
+            return
+        with self.cache.lock:
+            for h, v in more.dns.items():
+                self.cache.dns.setdefault(h, v)
+            for h, v in more.dead.items():
+                self.cache.dead.setdefault(h, v)
+
+    def one(self, it) -> Guess:
+        from ..http import USER_AGENT
+        try:
+            return guess(self.ctx.fetcher.client, USER_AGENT, it[0], it[1], it[2],
+                         alt_names=tuple(it[3]) if len(it) > 3 and it[3] else (), cache=self.cache,
+                         **({"candidates_for": self.candidates_for} if self.candidates_for else {}), **self.extra,
+                         **({"officer_postcodes": (lambda no=it[1]: self.officers.postcodes(no))}
+                            if self.officers.room and it[1] else {}))
+        except Exception as e:          # noqa: BLE001 - one odd site never stops the other lookups (ENH1)
+            return Guess(None, 0, 0.0, f"lookup error ({type(e).__name__})")
+
+    def save(self) -> None:
+        self.officers.save()
+        if self.cache is not None:
+            try:
+                self.cache.save(self.ctx.db)
+                c = json.loads(self.ctx.db.kv_get("guess_cache_stats", "{}") or "{}")
+                for k, v in self.cache.stats.items():
+                    c[k] = c.get(k, 0) + v
+                self.ctx.db.kv_set("guess_cache_stats", json.dumps(c))
+            except Exception:                            # noqa: BLE001
+                pass
+
+
 def guess_many(ctx, items: list[tuple], workers: int = 8, candidates_for=None) -> list[Guess]:
     """Look up many (name, company_no, postcode[, previous names]) at once; results in the same order. Different
     firms are different hosts, so running them side by side stays polite to each site."""
-    from ..http import USER_AGENT
     if not items:
         return []
-    extra: dict = {}
-    if candidates_for is None and wide_on(ctx):          # BUG1 16 Dec: wider domain shapes (same proof rules)
-        candidates_for = candidates_wide
-        extra = {"max_fetches": WIDE_FETCHES, "deadline_s": WIDE_DEADLINE_S}
-    officers = OfficerBudget(ctx)
-
-    cache = None
-    try:
-        hosts = [h for it in items for n in (it[0], *((it[3] or [])[:2] if len(it) > 3 else []))
-                 for d in (candidates_for or candidates)(n) for h in (d, "www." + d)]
-        cache = LookupCache.load(ctx.db, hosts)
-    except Exception:
-        cache = None                                   # the cache only saves time; never let it stop lookups
-
-    def one(it):
-        try:
-            return guess(ctx.fetcher.client, USER_AGENT, it[0], it[1], it[2],
-                         alt_names=tuple(it[3]) if len(it) > 3 and it[3] else (), cache=cache,
-                         **({"candidates_for": candidates_for} if candidates_for else {}), **extra,
-                         **({"officer_postcodes": (lambda no=it[1]: officers.postcodes(no))}
-                            if officers.room and it[1] else {}))
-        except Exception as e:          # noqa: BLE001 - one odd site never stops the other lookups (ENH1)
-            return Guess(None, 0, 0.0, f"lookup error ({type(e).__name__})")
+    lk = _Lookups(ctx, candidates_for)
+    lk.add(items)
     with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items)))) as pool:
-        out = list(pool.map(one, items))
-    officers.save()
-    if cache is not None:
-        try:
-            cache.save(ctx.db)
-            c = json.loads(ctx.db.kv_get("guess_cache_stats", "{}") or "{}")
-            for k, v in cache.stats.items():
-                c[k] = c.get(k, 0) + v
-            ctx.db.kv_set("guess_cache_stats", json.dumps(c))
-        except Exception:
-            pass
+        out = list(pool.map(lk.one, items))
+    lk.save()
     return out
+
+
+class LookupPool:
+    """LEAD3 16 Dec (BOARD BACKLOG, SOURCE1 note): a ROLLING pool of website lookups. guess_many takes a batch and
+    returns when its slowest lookup is done, so each batch of 16 waits for one slow site while the other 15 workers
+    sit idle (live ch_run 11:44 UTC: 351 lookups = 717 s of lookup time in a 328 s run, ~2 side by side). Here up to
+    `workers` lookups are in flight, each result is handed back as soon as it arrives and a new lookup starts in its
+    place. Same lookup and the same polite rules as guess_many: one shared cache with its per-host gap (no two
+    workers on one host within HOST_GAP_S), robots / time box / fetch limits inside guess().
+
+        pool = LookupPool(ctx, workers=16)
+        try:
+            for item, meta in work:
+                if not pool.room(lambda: max_new - len(ids), handle):
+                    break                       # max_new reached: no new lookups handed out
+                pool.start(item, meta)
+            pool.drain(handle)
+        finally:
+            pool.close()
+
+    handle(meta, Guess) runs in the caller's thread (database writes stay there), inside room() / drain()."""
+
+    def __init__(self, ctx, workers: int = 8, candidates_for=None):
+        self.workers = max(1, int(workers))
+        self.lk = _Lookups(ctx, candidates_for)
+        self.exe = ThreadPoolExecutor(max_workers=self.workers)
+        self.running: dict = {}             # future -> meta
+        self.started = self.done = self.peak = 0
+        self.t0 = time.monotonic()
+
+    @property
+    def busy(self) -> int:
+        return len(self.running)
+
+    def _collect(self, handle, block: bool) -> int:
+        from concurrent.futures import FIRST_COMPLETED, wait
+        if not self.running:
+            return 0
+        done, _ = wait(list(self.running), timeout=None if block else 0, return_when=FIRST_COMPLETED)
+        for fut in done:
+            meta = self.running.pop(fut)
+            self.done += 1
+            try:
+                g = fut.result()
+            except Exception as e:          # noqa: BLE001 - _Lookups.one already catches; belt and braces
+                g = Guess(None, 0, 0.0, f"lookup error ({type(e).__name__})")
+            handle(meta, g)
+        return len(done)
+
+    def room(self, wanted=None, handle=None) -> bool:
+        """Wait until one more lookup may start: fewer than `workers` in flight AND fewer in flight than wanted()
+        (the firms still wanted: never more lookups than that, as before). Finished lookups are handed to handle
+        meanwhile. False when no more may start: wanted() is used up once every lookup in flight is back."""
+        handle = handle or (lambda m, g: None)
+        self._collect(handle, block=False)
+        while True:
+            want = None if wanted is None else int(wanted())
+            cap = self.workers if want is None else min(self.workers, want)
+            if self.busy < cap:
+                return True
+            if not self.running:
+                return False                # nothing in flight and no firm wanted any more
+            self._collect(handle, block=True)
+
+    def start(self, item, meta=None) -> None:
+        self.lk.add([item])
+        self.running[self.exe.submit(self.lk.one, item)] = meta
+        self.started += 1
+        self.peak = max(self.peak, self.busy)
+
+    def drain(self, handle=None) -> None:
+        handle = handle or (lambda m, g: None)
+        while self.running:
+            self._collect(handle, block=True)
+
+    def close(self) -> None:
+        self.exe.shutdown(wait=True)
+        self.lk.save()

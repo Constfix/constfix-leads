@@ -393,13 +393,70 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
              "added": 0}
     bulk = _has_ch_bulk(ctx)
     fresh_from = (ctx.now().date() - timedelta(days=FRESH_DAYS)).isoformat()
+
+    def result(meta, g) -> None:        # one finished website lookup (caller's thread)
+        r, rec, trading = meta
+        flying.discard(r["ref"])
+        if not g.site:
+            _done(ctx, r["ref"], f"no website found ({g.reason})", rec["no"])
+            return
+        if (g.hints or {}).get("captcha"):
+            _done(ctx, r["ref"], "website loads a CAPTCHA everywhere", rec["no"])
+            return
+        if guess.trades_elsewhere(g.hints):
+            _done(ctx, r["ref"], "website trades as something else", rec["no"])
+            return
+        stats["guessed"] += 1
+        hints = {**(g.hints or {}), "ico_tier": r["tier"]}
+        if r["start_date"] and r["start_date"] >= fresh_from:
+            hints["ico_fresh"] = True
+        kw = f"ico:{r['area']}"
+        kw_id = keywords.ensure(ctx, kw, "ico", "core", r["area"])
+        fid = store.add(name=rec["name"], website=g.site, source="ico", keyword=kw, segment="core",
+                        firm_type=firm_type_of(rec["name"], trading), area=rec.get("town"),
+                        postcode=rec["postcode"], company_no=rec["no"], hints=hints,
+                        evidence={"proof": g.proof, "how": g.reason, "ico_ref": r["ref"]})
+        if fid:
+            ids.append(fid)
+            stats["added"] += 1
+            ctx.db.execute("UPDATE keywords SET found=found+1 WHERE id=?", (kw_id,))
+            _done(ctx, r["ref"], "added as a firm (checker next)", rec["no"], fid)
+        else:
+            _done(ctx, r["ref"], "website already known / duplicate name", rec["no"])
+
+    # LEAD3 16 Dec: a rolling pool - each lookup starts as soon as its row is ready (while the next rows' Companies
+    # House checks go on) and a worker is free; never more in flight than firms still wanted (max_new)
+    pool = guess.LookupPool(ctx, workers)
+    flying: set = set()                 # refs being looked up (still 'new' in the table until their result)
+
+    def go(r, rec, trading) -> bool:
+        if not pool.room(lambda: max_new - len(ids), result):
+            return False
+        flying.add(r["ref"])
+        pool.start((rec["name"], rec["no"], rec["postcode"], trading), (r, rec, trading))
+        return True
+    try:
+        _discover_rows(ctx, store, max_new, budget_s, t0, ids, stats, bulk, flying, go)
+        pool.drain(result)
+    finally:
+        pool.close()
+    stats["lookups_peak"] = pool.peak
+    stats["seconds"] = round(time.monotonic() - t0, 1)
+    stats["left"] = ctx.db.scalar("SELECT COUNT(*) FROM ico_orgs WHERE state='new'", default=0)
+    ctx.db.log_event("ico_run", source="ico", data=stats)
+    return ids, stats
+
+
+def _discover_rows(ctx, store: Store, max_new: int, budget_s: float, t0: float, ids: list, stats: dict, bulk: bool,
+                   flying: set, go) -> None:
     stop = False
     while not stop and len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
-        rows = queue(ctx, BATCH)
+        rows = [r for r in queue(ctx, BATCH + len(flying)) if r["ref"] not in flying][:BATCH]
         if not rows:
             break
-        todo = []
         for r in rows:
+            if stop:
+                break
             trading = json.loads(r["trading_names"]) if r["trading_names"] else []
             stats["looked_at"] += 1
             if store.name_blocked(r["name"]) or any(store.name_blocked(t) for t in trading):
@@ -418,8 +475,8 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
                 elif hit["site"]:
                     _done(ctx, r["ref"], "register row already looked up (website found)", hit["company_no"])
                 elif trading:
-                    todo.append((r, {"name": hit["name"], "no": hit["company_no"], "postcode": hit["postcode"],
-                                     "town": hit["post_town"]}, trading))
+                    stop = not go(r, {"name": hit["name"], "no": hit["company_no"], "postcode": hit["postcode"],
+                                      "town": hit["post_town"]}, trading)
                 else:
                     _done(ctx, r["ref"], "register row looked up before, no website", hit["company_no"])
                 continue
@@ -443,44 +500,9 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
                 continue
             stats["ch_matched"] += 1
             addr = co.get("address") or {}
-            todo.append((r, {"name": co.get("title") or r["name"], "no": no,
-                             "postcode": addr.get("postal_code") or r["postcode"],
-                             "town": addr.get("locality")}, trading))
-        if not todo:
-            continue
-        results = guess.guess_many(ctx, [(rec["name"], rec["no"], rec["postcode"], trading)
-                                         for _, rec, trading in todo], workers=workers)
-        for (r, rec, trading), g in zip(todo, results):
-            if not g.site:
-                _done(ctx, r["ref"], f"no website found ({g.reason})", rec["no"])
-                continue
-            if (g.hints or {}).get("captcha"):
-                _done(ctx, r["ref"], "website loads a CAPTCHA everywhere", rec["no"])
-                continue
-            if guess.trades_elsewhere(g.hints):
-                _done(ctx, r["ref"], "website trades as something else", rec["no"])
-                continue
-            stats["guessed"] += 1
-            hints = {**(g.hints or {}), "ico_tier": r["tier"]}
-            if r["start_date"] and r["start_date"] >= fresh_from:
-                hints["ico_fresh"] = True
-            kw = f"ico:{r['area']}"
-            kw_id = keywords.ensure(ctx, kw, "ico", "core", r["area"])
-            fid = store.add(name=rec["name"], website=g.site, source="ico", keyword=kw, segment="core",
-                            firm_type=firm_type_of(rec["name"], trading), area=rec.get("town"),
-                            postcode=rec["postcode"], company_no=rec["no"], hints=hints,
-                            evidence={"proof": g.proof, "how": g.reason, "ico_ref": r["ref"]})
-            if fid:
-                ids.append(fid)
-                stats["added"] += 1
-                ctx.db.execute("UPDATE keywords SET found=found+1 WHERE id=?", (kw_id,))
-                _done(ctx, r["ref"], "added as a firm (checker next)", rec["no"], fid)
-            else:
-                _done(ctx, r["ref"], "website already known / duplicate name", rec["no"])
-    stats["seconds"] = round(time.monotonic() - t0, 1)
-    stats["left"] = ctx.db.scalar("SELECT COUNT(*) FROM ico_orgs WHERE state='new'", default=0)
-    ctx.db.log_event("ico_run", source="ico", data=stats)
-    return ids, stats
+            stop = not go(r, {"name": co.get("title") or r["name"], "no": no,
+                              "postcode": addr.get("postal_code") or r["postcode"],
+                              "town": addr.get("locality")}, trading)
 
 
 def pending(ctx) -> bool:
