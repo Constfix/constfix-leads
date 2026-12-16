@@ -22,18 +22,36 @@ Read-only probe (nothing stored, throw-away cache, database opened read-only):
      files;
   2. for the files of councils in London + ~1 h (CSV / XLSX, <= 25 MB, at most --files of them): the column names,
      rows, how many holder / manager names are companies, how many rows are in our area, a few company names.
+
+SOURCE (switched OFF: a council's file is read only when a person lists it after reading its terms / licence):
+  finder:
+    licensing:
+      enabled: true
+      files:
+        - {council: "<council>", url: "https://<host>/<register>.csv"}     # CSV or XLSX, <= 25 MB
+Each file is fetched at most every 28 days (robots.txt checked, only when it changed) and its company holders /
+managers kept (table licensing_companies: council, company name, holder / manager, a postcode). Lookups (job
+'licensing', find lane): the company at Companies House (the bulk table first, then one exact-name search within
+the usual allowance) - ACTIVE and a corporate body, registered office in London + ~1 h - then the free website finder
+(company number / registered postcode proof) -> Store.add(source='licensing', keyword 'licensing:<council>') ->
+the normal checker (PECR, area, firm type: landlord companies and managing agents are judged on their own site).
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
 import tempfile
+import time
+from collections.abc import Mapping
+from datetime import date
 from pathlib import Path
 from urllib.parse import quote_plus, urlparse
 
-from . import guess
+from . import guess, keywords
+from .store import Store, name_tokens
 
 CATALOGUES = (
     ("data.gov.uk", "https://data.gov.uk/api/action/package_search?q={q}&rows=40"),
@@ -47,6 +65,26 @@ NOTE_FLAG = re.compile(r"(?i)[^.]*(?:marketing|commercial|not intended|must not|
 CORPORATE = re.compile(r"(?i)\b(?:ltd|limited|llp|plc|l\.l\.p\.?|cic)\b\.?\s*(?:\(.*\))?\s*$")
 PERSON_PREFIX = re.compile(r"(?i)^\s*(?:mr|mrs|ms|miss|dr|prof|sir|lady|lord|rev)\b\.?\s")
 MAX_FILE = 25_000_000
+EVERY_DAYS = 28
+BATCH = 24
+SOURCE = "licensing"
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS licensing_companies (
+  council TEXT NOT NULL,
+  name_key TEXT NOT NULL,           -- the name's tokens (Companies House bulk table key)
+  role TEXT NOT NULL,               -- holder | manager
+  name TEXT NOT NULL,               -- the company's name as the register gives it (companies only, never a person)
+  postcode TEXT,                    -- the company's address on the register, else the licensed home's
+  first_seen TEXT,
+  last_seen TEXT,
+  state TEXT NOT NULL DEFAULT 'new', -- new | done | out
+  result TEXT,
+  company_no TEXT,
+  firm_id INTEGER,
+  done_at TEXT,
+  PRIMARY KEY (council, name_key, role)
+);
+"""
 
 # column roles: (role, header test, header must NOT match)
 ROLES = (
@@ -168,6 +206,242 @@ def ours(publisher: str, title: str, places: list[str]) -> bool:
     return any(re.search(rf"\b{re.escape(p.lower())}\b", text) for p in places)
 
 
+# ---------------------------------------------------------------- the source (off by default)
+def ensure_table(ctx) -> None:
+    ctx.db.executescript(SCHEMA)
+
+
+def cfg(ctx) -> dict:
+    try:
+        v = ctx.tunables.get("finder", "licensing", default=None)
+    except Exception:                                    # noqa: BLE001
+        v = None
+    return dict(v) if isinstance(v, Mapping) else {}
+
+
+def files(ctx) -> list[dict]:
+    """The council files a person cleared: [{council, url}] (others in the list are ignored)."""
+    out = []
+    for f in cfg(ctx).get("files") or []:
+        if isinstance(f, Mapping) and f.get("council") and str(f.get("url") or "").lower().startswith("https://"):
+            out.append({"council": str(f["council"])[:80], "url": str(f["url"])})
+    return out
+
+
+def enabled(ctx) -> bool:
+    v = cfg(ctx).get("enabled")
+    return (v is True or str(v).lower() in ("true", "on", "1", "yes")) and bool(files(ctx))
+
+
+def _key(url: str) -> str:
+    return hashlib.sha256(url.encode()).hexdigest()[:16]
+
+
+def load_rows(ctx, council: str, rows: list, today: date | None = None) -> dict:
+    """A register's rows -> licensing_companies (companies only). Counts back."""
+    ensure_table(ctx)
+    comps, st = companies_in(rows)
+    stamp = (today or ctx.now().date()).isoformat()
+    new = 0
+    with ctx.db.transaction():
+        for c in comps:
+            key = " ".join(name_tokens(c["name"]))
+            if not key:
+                continue
+            if not ctx.db.one("SELECT 1 FROM licensing_companies WHERE council=? AND name_key=? AND role=?",
+                              (council, key, c["role"])):
+                new += 1
+            ctx.db.execute("INSERT INTO licensing_companies(council, name_key, role, name, postcode, first_seen, "
+                           "last_seen) VALUES (?,?,?,?,?,?,?) ON CONFLICT(council, name_key, role) DO UPDATE SET "
+                           "last_seen=excluded.last_seen, postcode=COALESCE(postcode, excluded.postcode)",
+                           (council, key, c["role"], c["name"], c["postcode"], stamp, stamp))
+    out = {"council": council, "rows": st.get("rows", 0), "companies": len(comps), "new": new}
+    if st.get("no_header"):
+        out["error"] = "no holder / manager column found"
+    return out
+
+
+def refresh(ctx, force: bool = False) -> list[dict]:
+    """Each cleared file at most every EVERY_DAYS days, loaded only when it changed. Failures are logged."""
+    from .rsh import fetch_file, rows_of
+    today = ctx.now().date()
+    done = []
+    work = Path(ctx.settings.data_dir) / "licensing"
+    work.mkdir(parents=True, exist_ok=True)
+    for f in files(ctx):
+        k = _key(f["url"])
+        last = ctx.db.kv_get(f"licensing_checked:{k}")
+        if not force and last:
+            try:
+                if (today - date.fromisoformat(last)).days < EVERY_DAYS:
+                    continue
+            except ValueError:
+                pass
+        ctx.db.kv_set(f"licensing_checked:{k}", today.isoformat())
+        if not ctx.fetcher.allowed(f["url"]):
+            ctx.db.log_event("source_error", source=SOURCE, data={"error": "robots.txt disallows", "council":
+                                                                  f["council"]})
+            continue
+        headers = {}
+        if ctx.db.kv_get(f"licensing_etag:{k}"):
+            headers["If-None-Match"] = ctx.db.kv_get(f"licensing_etag:{k}")
+        dest = work / (f"{k}.xlsx" if f["url"].lower().split("?")[0].endswith(".xlsx") else f"{k}.csv")
+        res, hdr = fetch_file(ctx.fetcher.client, f["url"], dest, headers)
+        if res == "same":
+            continue
+        if res != "ok":
+            ctx.db.log_event("source_error", source=SOURCE, data={"error": res, "council": f["council"]})
+            continue
+        ctx.db.kv_set(f"licensing_etag:{k}", hdr.get("etag", ""))
+        try:
+            rows = [r for r in rows_of(dest) if r is not None]
+        except Exception as e:                           # noqa: BLE001 - an odd file never stops the others
+            ctx.db.log_event("source_error", source=SOURCE, data={"error": f"not readable ({type(e).__name__})",
+                                                                  "council": f["council"]})
+            continue
+        st = load_rows(ctx, f["council"], rows, today)
+        ctx.db.log_event("licensing_load", source=SOURCE, data=st)
+        done.append(st)
+    return done
+
+
+def _done(ctx, r, result: str, state: str = "done", company_no: str | None = None, firm_id: int | None = None):
+    ctx.db.execute("UPDATE licensing_companies SET state=?, result=?, company_no=COALESCE(?, company_no), "
+                   "firm_id=COALESCE(?, firm_id), done_at=datetime('now') WHERE council=? AND name_key=? AND role=?",
+                   (state, result, company_no, firm_id, r["council"], r["name_key"], r["role"]))
+
+
+def firm_type_of(role: str) -> str:
+    return ("managing agent (council licence register)" if role == "manager"
+            else "landlord company (council licence register)")
+
+
+def discover(ctx, store: Store, max_new: int, budget_s: float = 300.0) -> tuple[list[int], dict]:
+    """Bounded by max_new firms and budget_s seconds. Rows stay 'new' when Companies House can't be asked."""
+    from ..checker import apis
+    from .rsh import _bulk, ch_exact
+    ensure_table(ctx)
+    t0 = time.monotonic()
+    workers = int(ctx.tunables.get("finder", "guess_workers", default=8) or 8)
+    ids: list[int] = []
+    stats = {"looked_at": 0, "bulk": 0, "ch_matched": 0, "outside_area": 0, "guessed": 0, "added": 0}
+    stop = False
+    while not stop and len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
+        rows = ctx.db.all("SELECT * FROM licensing_companies WHERE state='new' ORDER BY "
+                          "CASE role WHEN 'manager' THEN 0 ELSE 1 END, first_seen, name_key LIMIT ?", (BATCH,))
+        if not rows:
+            break
+        todo = []
+        for r in rows:
+            stats["looked_at"] += 1
+            if store.name_blocked(r["name"]):
+                _done(ctx, r, "name on the do-not-contact / client / chain list")
+                continue
+            if store.known_name(r["name"]):
+                _done(ctx, r, "already a firm we know (same name)")
+                continue
+            hit = _bulk(ctx, r["name_key"])
+            if hit is not None:
+                rec = {"name": hit["name"], "no": hit["company_no"], "postcode": hit["postcode"]}
+                stats["bulk"] += 1
+            else:
+                co = None if stop else ch_exact(ctx, store, r["name"])
+                if co is None:                            # no key / allowance used: the rest waits for the next run
+                    stop = True
+                    continue
+                if not co:
+                    _done(ctx, r, "no Companies House company with this exact name")
+                    continue
+                if (co.get("company_status") or "") != "active":
+                    _done(ctx, r, f"Companies House: {co.get('company_status') or 'not active'}",
+                          company_no=co.get("company_number"))
+                    continue
+                if (co.get("company_type") or "") not in apis.CORPORATE_TYPES:
+                    _done(ctx, r, f"not a corporate body at Companies House ({co.get('company_type')})",
+                          company_no=co.get("company_number"))
+                    continue
+                addr = co.get("address") or {}
+                rec = {"name": co.get("title") or r["name"], "no": co.get("company_number"),
+                       "postcode": (addr.get("postal_code") or "").upper() or None}
+                stats["ch_matched"] += 1
+            if area_of(rec["postcode"]) not in guess.OUR_AREAS:
+                _done(ctx, r, f"registered office outside our area ({area_of(rec['postcode']) or 'no postcode'})",
+                      "out", rec["no"])
+                stats["outside_area"] += 1
+                continue
+            if rec["no"] and ctx.db.one("SELECT 1 FROM firms WHERE company_no=?", (rec["no"],)):
+                _done(ctx, r, "already a firm we know (same company number)", company_no=rec["no"])
+                continue
+            todo.append((r, rec))
+        if not todo:
+            continue
+        results = guess.guess_many(ctx, [(rec["name"], rec["no"], rec["postcode"]) for _, rec in todo],
+                                   workers=workers)
+        for (r, rec), g in zip(todo, results):
+            if not g.site:
+                _done(ctx, r, f"no website found ({g.reason})", company_no=rec["no"])
+                continue
+            if (g.hints or {}).get("captcha"):
+                _done(ctx, r, "website loads a CAPTCHA everywhere", company_no=rec["no"])
+                continue
+            stats["guessed"] += 1
+            kw = f"licensing:{r['council']}"
+            kw_id = keywords.ensure(ctx, kw, SOURCE, "core", area_of(rec["postcode"]))
+            fid = store.add(name=rec["name"], website=g.site, source=SOURCE, keyword=kw, segment="core",
+                            firm_type=firm_type_of(r["role"]), postcode=rec["postcode"], company_no=rec["no"],
+                            hints=dict(g.hints or {}),
+                            evidence={"proof": g.proof, "how": g.reason, "register": f"{r['council']} licence "
+                                                                                     f"register ({r['role']})"})
+            if fid:
+                ids.append(fid)
+                stats["added"] += 1
+                ctx.db.execute("UPDATE keywords SET found=found+1 WHERE id=?", (kw_id,))
+                _done(ctx, r, "added as a firm (checker next)", company_no=rec["no"], firm_id=fid)
+            else:
+                _done(ctx, r, "website already known / in contact history / duplicate name", company_no=rec["no"])
+    stats["seconds"] = round(time.monotonic() - t0, 1)
+    stats["left"] = ctx.db.scalar("SELECT COUNT(*) FROM licensing_companies WHERE state='new'", default=0)
+    ctx.db.log_event("licensing_run", source=SOURCE, data=stats)
+    return ids, stats
+
+
+def run(ctx, max_new: int = 80) -> dict:
+    out: dict = {"enabled": enabled(ctx)}
+    if ctx.paused or not out["enabled"]:
+        return out
+    try:
+        out["loaded"] = refresh(ctx)
+    except Exception as e:                               # a failed download never stops the lookups
+        ctx.db.log_event("source_error", source=SOURCE, data={"error": type(e).__name__, "msg": str(e)[:200]})
+    _, out["lookups"] = discover(ctx, Store(ctx), max_new)
+    return out
+
+
+def pending(ctx) -> bool:
+    if not enabled(ctx):
+        return False
+    try:
+        return bool(ctx.db.scalar("SELECT COUNT(*) FROM licensing_companies WHERE state='new'", default=0))
+    except Exception:                                    # noqa: BLE001 - no table yet: the first run loads it
+        return True
+
+
+def report(db) -> str:
+    lines = ["Council licence registers (company holders / managers)"]
+    try:
+        for r in db.all("SELECT council, state, COUNT(*) n FROM licensing_companies GROUP BY council, state "
+                        "ORDER BY council"):
+            lines.append(f"  {r['council']}: {r['state']} {r['n']}")
+        for r in db.all("SELECT result, COUNT(*) n FROM licensing_companies WHERE result IS NOT NULL GROUP BY result "
+                        "ORDER BY n DESC LIMIT 8"):
+            lines.append(f"    {r['result']}: {r['n']}")
+        st = db.all("SELECT status, COUNT(*) n FROM firms WHERE source=? GROUP BY status ORDER BY n DESC", (SOURCE,))
+        lines.append("  firms added: " + (" · ".join(f"{r['status']} {r['n']}" for r in st) or "none"))
+    except Exception:                                    # noqa: BLE001 - table not created yet
+        lines.append("  nothing yet")
+    return "\n".join(lines)
+
+
 # ---------------------------------------------------------------- read-only probe
 def _download(fetcher, url: str, dest: Path) -> str:
     from .rsh import fetch_file
@@ -253,6 +527,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m leadbot.finder.licensing",
                                  description="Read-only: council licence-register probe.")
     ap.add_argument("--probe", action="store_true")
+    ap.add_argument("--report", action="store_true")
     ap.add_argument("--files", type=int, default=6, help="files of our-area councils to look inside (max 12)")
     a = ap.parse_args(argv)
     from ..audit import RODB
@@ -260,7 +535,7 @@ def main(argv: list[str] | None = None) -> int:
     db = RODB(load_settings().db_path)
     if a.probe:
         return probe(db=db, files=min(max(a.files, 0), 12))
-    ap.print_help()
+    print(report(db))
     return 0
 
 

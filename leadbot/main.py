@@ -578,6 +578,19 @@ def _member_search_urgent(ctx) -> bool:
     return pending(ctx)
 
 
+def job_licensing(ctx):
+    """SOURCE1 (16 Dec): council licence registers (HMO / selective) -> company licence holders / managers ->
+    Companies House (active corporate, registered in our area) -> finder. Off until a person lists a council's file
+    after reading its terms: tunables finder.licensing {enabled, files}."""
+    from .finder.licensing import run
+    run(ctx)
+
+
+def _licensing_urgent(ctx) -> bool:
+    from .finder.licensing import pending
+    return pending(ctx)
+
+
 def _rsh_urgent(ctx) -> bool:
     """Every 2 h instead of 12 while the list was never loaded or providers are still waiting for a lookup (the
     first month's ~1,345 rows drain in about a day; each run keeps its own 6-minute and Companies House budgets)."""
@@ -778,6 +791,8 @@ def jobs(ctx=None) -> list[Job]:
         Job("safeagent", job_safeagent, every=timedelta(hours=6), lane="find"),
         Job("member_search", job_member_search, every=timedelta(hours=6), lane="find", urgent=_member_search_urgent,
             urgent_every=timedelta(minutes=30)),                                 # SOURCE1: off until switched on
+        Job("licensing", job_licensing, every=timedelta(hours=12), lane="find", urgent=_licensing_urgent,
+            urgent_every=timedelta(hours=2)),                                    # SOURCE1: off until switched on
         Job("form_predict", job_form_predict, at="02:40"),
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
