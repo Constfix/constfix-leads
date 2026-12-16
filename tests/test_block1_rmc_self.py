@@ -151,9 +151,12 @@ def test_scan_records_blocks_and_hands_agent_blocks_to_the_agent_path(ch):
     assert rows["10"]["score"] > rows["13"]["score"]                              # named building before a house
     bulk = {r["company_no"]: r for r in ctx.db.all("SELECT * FROM ch_bulk WHERE company_no IN ('11','12')")}
     assert bulk["11"]["care_of"] == "BIRCH BLOCK MANAGEMENT LTD" and bulk["11"]["sic"] == "98000"
-    assert bulk["12"]["care_of"] == "OAK BLOCK MANAGEMENT LTD"
     agents.refresh(ctx, force=True)                                               # the existing path counts it
-    assert ctx.db.scalar("SELECT blocks FROM ch_agents WHERE key='oak block management'") == 4
+    assert ctx.db.scalar("SELECT blocks FROM ch_agents WHERE key='birch block management'") == 1
+    # at the agent's office but NOT care of it at Companies House: never counted in 'Companies House lists N block
+    # companies with you as managing agent' (that line must stay true) - its agent is looked up instead
+    assert "12" not in bulk and rows["12"]["via"].startswith("agent office")
+    assert ctx.db.scalar("SELECT blocks FROM ch_agents WHERE key='oak block management'") == 3
     # every query asks for active companies only, 500 a page
     assert all(c["company_status"] == "active" and c["size"] == "500" for c in st["calls"])
     assert any(c.get("company_name_includes") == "rtm" for c in st["calls"])
@@ -306,3 +309,23 @@ def test_job_is_scheduled_in_the_find_lane():
     src = Path(main.__file__).read_text()
     assert 'Job("rmc_self", job_rmc_self, every=timedelta(hours=1), lane="find")' in src
     assert "finder.rmc_self" in main.PREIMPORT and "checker.blocks" in main.PREIMPORT
+
+
+def test_agents_of_blocks_not_listed_care_of_them_are_looked_up_once(table, monkeypatch):
+    ctx, seen = table
+    rmc_self.mark_agent_from_site(ctx, "10", "ARCHER COURT MANAGEMENT COMPANY LIMITED", "NW3 1AA", "London",
+                                  "PINEWOOD BLOCK MANAGEMENT LTD")
+    ctx.db.kv_set("ch_agent:oak block management", "1")                         # 12's agent: already looked up
+    monkeypatch.setattr(rmc_self.guess, "guess_many", lambda c, items, workers=8, candidates_for=None: [
+        guess.Guess("https://pinewoodblocks.co.uk/", 1, 0.5, "names the firm", {"cf7": True}, "name")
+        if i[0].startswith("PINEWOOD") else guess.Guess(None, 1, 0.5, "no site") for i in items])
+    st = rmc_self.agent_leads(ctx, Store(ctx))
+    assert st == {"agents_looked_up": 1, "agents_added": 1, "agents_known": 1}
+    f = ctx.db.one("SELECT * FROM firms WHERE source='rmc_agent'")
+    assert (f["name"], f["firm_type"], f["segment"]) == ("PINEWOOD BLOCK MANAGEMENT LTD", rmc_self.AGENT_TYPE, "core")
+    rows = _rows(ctx)
+    assert rows["10"]["state"] == rows["12"]["state"] == "agent_done" and rows["10"]["firm_id"] == f["id"]
+    assert ctx.db.kv_get("ch_agent:pinewood block management")                  # the agent path won't repeat it
+    assert rmc_self.agent_leads(ctx, Store(ctx)) == {"agents_looked_up": 0, "agents_added": 0, "agents_known": 0}
+    assert ctx.db.one("SELECT 1 FROM sqlite_master WHERE name='ch_bulk'") is None or \
+        ctx.db.one("SELECT 1 FROM ch_bulk WHERE company_no='10'") is None         # never counted as CH care-of

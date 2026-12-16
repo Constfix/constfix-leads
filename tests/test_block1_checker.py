@@ -87,11 +87,12 @@ def test_site_naming_its_managing_agent_hands_the_agent_on(block):
     assert firm(ctx, fid)["reject_reason"] == blocks.AGENT_REJECT
     ev = _ev(ctx, fid, "rejected")
     assert ev["block_agent"]["agent"] == "Pinewood Block Management Ltd" and ev["block_agent"]["handed"] is True
-    row = ctx.db.one("SELECT * FROM ch_bulk WHERE company_no=?", (NO,))
-    assert row["care_of"] == "Pinewood Block Management Ltd" and row["sic"] == "98000" and row["state"] == "new"
-    from leadbot.finder import agents
-    agents.refresh(ctx, force=True)                                                # the existing path counts it
-    assert ctx.db.scalar("SELECT blocks FROM ch_agents WHERE key='pinewood block management'") == 1
+    from leadbot.finder import rmc_self
+    row = ctx.db.one("SELECT * FROM rmc_self WHERE company_no=?", (NO,))
+    assert (row["state"], row["agent"], row["via"]) == ("agent", "Pinewood Block Management Ltd", rmc_self.SITE_VIA)
+    # never counted as 'listed care of it at Companies House' (the agents' block-count line must stay true)
+    assert ctx.db.one("SELECT 1 FROM sqlite_master WHERE name='ch_bulk'") is None or \
+        ctx.db.one("SELECT 1 FROM ch_bulk WHERE company_no=?", (NO,)) is None
 
 
 def test_hand_off_to_an_agent_already_looked_up_is_counted_not_left_waiting(ctx):

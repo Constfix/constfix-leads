@@ -4,9 +4,10 @@ A residents' management / right-to-manage company found through its OWN website 
 itself; its directors then order the repairs. Judged on the block's own site, after the crawl:
 - the site names its managing agent ('Our managing agent is Acme Block Management Ltd', 'managed by Acme Estates Ltd',
   'Acme Property Management are our managing agents'): the AGENT is the lead, not the block. The block is rejected
-  (AGENT_REJECT) and goes into ch_bulk care of that agent (finder/new_blocks.hand_to_agent: the existing agent path
-  counts it and looks the agent up). 'Our managing agent' without a name, or a link to a managing agent's repair
-  portal (Fixflo / Dwellant), rejects the block the same way (no agent to hand on).
+  (AGENT_REJECT); the agent is recorded with the block and looked up once (finder/rmc_self.agent_leads) - never
+  counted as listed at Companies House (the agents' block-count line must stay true). 'Our managing agent' without
+  a name, or a link to a managing agent's repair portal (Fixflo / Dwellant), rejects the block the same way (no
+  agent to hand on).
   A site that says it is self-managed ('self-managed', 'managed by the residents / directors', 'we do not have a
   managing agent') keeps the block, whatever else it says about managing agents.
 - what it is comes from the register: a residents' block company at Companies House orders its own repairs, so the
@@ -106,12 +107,13 @@ def judge(text: str | None, portals=None) -> Judgement:
 
 
 def hand_to_agent(ctx, firm, agent: str) -> bool:
-    """The agent named on the block's site goes to the existing agent path (ch_bulk care of it)."""
-    from ..finder import new_blocks
+    """The agent named on the block's site: recorded with the block (finder/rmc_self.py), whose next run looks the
+    agent up once. Never counted in ch_bulk: Companies House does not list the block care of it."""
+    from ..finder import new_blocks, rmc_self
     label, _why = new_blocks.agent_label(ctx, agent)
     if not label:
         return False
-    return new_blocks.hand_to_agent(ctx, firm["company_no"], firm["name"], firm["postcode"], firm["area"], label)
+    return rmc_self.mark_agent_from_site(ctx, firm["company_no"], firm["name"], firm["postcode"], firm["area"], label)
 
 
 def own_host(url: str | None, domains) -> bool:

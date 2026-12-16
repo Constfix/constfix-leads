@@ -13,8 +13,10 @@ these companies to find their 'c/o' managing agent and skipped the rest ('skip_r
    Each company is recorded once (table rmc_self) with WHERE it is registered, as a class only:
      agent   - care of a managing agent (c/o line, our register file), an address line that is an agent firm, or a
                known agent's office (the postcode its other block companies are care of: new_blocks.by_postcode).
-               The AGENT is the lead: the block goes into ch_bulk care of that agent (new_blocks.hand_to_agent), so the
-               existing agent path counts and looks up the agent. No lookup for the block itself.
+               The AGENT is the lead, never the block. A Companies House care-of goes into ch_bulk care of that agent
+               (new_blocks.hand_to_agent: the existing agent path counts it and looks the agent up); the others are
+               NOT counted there (the agents' 'Companies House lists N block companies with you as managing agent'
+               line must stay true) - agent_leads() looks their agent up once instead (source 'rmc_agent').
      block   - registered at the block itself (a word of the block's name in its registered address).
      virtual - a formation agent's / virtual office address.
      other   - anywhere else (an accountant, a director's own address, an agent not named): 'shared' once 3+ block
@@ -27,7 +29,7 @@ these companies to find their 'c/o' managing agent and skipped the rest ('skip_r
    the full name, or a current officer's postcode + every name word - never stored). A CAPTCHA site is skipped.
    A proved site -> Store.add(source 'rmc_self', segment core, firm type FIRM_TYPE); the normal checker judges it
    (area, PECR - a company is a corporate subscriber -, still alive, form) with the block rules of checker/blocks.py:
-   a site naming its managing agent hands the agent to the agent path instead; contact only through the block's own
+   a site naming its managing agent makes the agent the lead instead (agent_leads); contact only through the block's own
    website form or an address on its own website domain (never a free-mail address, never a residents' portal).
 3. Blocks with no website of their own are not leads for this bot (post would be the only legal route: Ray's call,
    not built); the report counts them.
@@ -445,9 +447,9 @@ def _record(ctx, rec: dict, round_: str) -> int:
          rec["agent"], rec["via"], rec["name_class"], rec["incorporated"], rec["company_type"], rec["score"],
          "agent" if rec["office"] == "agent" else "new", round_))
     if cur.rowcount:
-        if rec["office"] == "agent":
+        if rec["office"] == "agent" and rec["via"] == "care_of":      # only what Companies House lists care of it
             new_blocks.hand_to_agent(ctx, rec["company_no"], rec["name"], rec["postcode"], rec["locality"], rec["agent"],
-                          rec["incorporated"], rec["company_type"])
+                                     rec["incorporated"], rec["company_type"])
         return 1
     old = ctx.db.one("SELECT state, office FROM rmc_self WHERE company_no=?", (rec["company_no"],))
     ctx.db.execute("UPDATE rmc_self SET round=?, name=?, postcode=? WHERE company_no=?",
@@ -455,8 +457,9 @@ def _record(ctx, rec: dict, round_: str) -> int:
     if old and old["state"] == "new" and rec["office"] == "agent":       # came to an agent since: the agent is the lead
         ctx.db.execute("UPDATE rmc_self SET office='agent', agent=?, via=?, state='agent' WHERE company_no=?",
                        (rec["agent"], rec["via"], rec["company_no"]))
-        new_blocks.hand_to_agent(ctx, rec["company_no"], rec["name"], rec["postcode"], rec["locality"], rec["agent"],
-                      rec["incorporated"], rec["company_type"])
+        if rec["via"] == "care_of":
+            new_blocks.hand_to_agent(ctx, rec["company_no"], rec["name"], rec["postcode"], rec["locality"],
+                                     rec["agent"], rec["incorporated"], rec["company_type"])
     return 0
 
 
@@ -557,6 +560,65 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
     return ids, stats
 
 
+# ---------------------------------------------------------------- blocks run by an agent: the agent is the lead
+COUNTED_VIA = ("care_of", "care_of (register file)")    # what Companies House itself lists care of the agent
+AGENT_SOURCE = "rmc_agent"
+AGENT_TYPE = "managing agent (runs a residents' block company)"
+SITE_VIA = "named on the block's own website"
+
+
+def mark_agent_from_site(ctx, company_no: str | None, name: str, postcode: str | None, town: str | None,
+                         label: str) -> bool:
+    """checker/blocks.py: the block's own site names its managing agent. Recorded here (never in ch_bulk: the agents'
+    'Companies House lists N block companies with you as managing agent' line counts only what Companies House lists);
+    agent_leads() looks the agent up once. -> True if recorded."""
+    if not company_no or not label:
+        return False
+    ensure_table(ctx)
+    pc = " ".join((postcode or "").upper().split()) or None
+    ctx.db.execute("INSERT OR IGNORE INTO rmc_self(company_no, name, postcode, area, locality, office, state) "
+                   "VALUES (?,?,?,?,?, 'agent', 'agent')", (company_no, name or "", pc, ch_bulk.area_of(pc), town))
+    return bool(ctx.db.execute("UPDATE rmc_self SET office='agent', state='agent', agent=?, via=? WHERE company_no=?",
+                               (label, SITE_VIA, company_no)).rowcount)
+
+
+def agent_leads(ctx, store: Store, n: int = 40) -> dict:
+    """Agents of agent-run blocks that Companies House does NOT list care of the agent (its office's postcode, an
+    agent firm's name in the registered address, or named on the block's own website): each agent looked up once,
+    the way the agent path does (ch_bulk._agent_record: our register table or one Companies House search, then the
+    free website finder). An agent already looked up is left to the agent path."""
+    from .ch_bulk import _agent_record
+    rows = ctx.db.all("SELECT * FROM rmc_self WHERE state='agent' AND agent IS NOT NULL AND COALESCE(via,'') NOT IN "
+                      f"({','.join('?' * len(COUNTED_VIA))}) LIMIT ?", (*COUNTED_VIA, int(n)))
+    stats = {"agents_looked_up": 0, "agents_added": 0, "agents_known": 0}
+    todo = []
+    for r in rows:
+        if store.halt:
+            break
+        rec = _agent_record(ctx, store, {"care_of": r["agent"], "post_town": r["locality"]})
+        if not rec or (rec.get("no") and ctx.db.one("SELECT 1 FROM firms WHERE company_no=?", (rec["no"],))):
+            stats["agents_known"] += 1
+            _done(ctx, r["company_no"], "run by a managing agent the finder already knows", state="agent_done")
+            continue
+        todo.append((r, rec))
+    if todo:
+        results = guess.guess_many(ctx, [(rec["name"], rec["no"], rec["postcode"]) for _, rec in todo])
+        for (r, rec), g in zip(todo, results):
+            stats["agents_looked_up"] += 1
+            fid = None
+            if g.site and not (g.hints or {}).get("captcha") and not guess.trades_elsewhere(g.hints):
+                kw = f"{AGENT_SOURCE}:{r['area'] or '-'}"
+                keywords.ensure(ctx, kw, AGENT_SOURCE, "core", r["area"])
+                fid = store.add(name=rec["name"], website=g.site, source=AGENT_SOURCE, keyword=kw, segment="core",
+                                firm_type=AGENT_TYPE, area=rec.get("town"), postcode=rec.get("postcode"),
+                                company_no=rec.get("no"), hints={**(g.hints or {}), "runs_block": r["name"]},
+                                evidence={"proof": g.proof, "how": g.reason} if g.proof else None)
+            stats["agents_added"] += 1 if fid else 0
+            _done(ctx, r["company_no"], "its managing agent added as a firm (checker next)" if fid else
+                  "its managing agent: no website found / already known", state="agent_done", firm_id=fid)
+    return stats
+
+
 def run(ctx, max_new: int = 200) -> dict:
     """Job 'rmc_self' (find lane): one bounded scan step, then bounded website lookups."""
     out: dict = {"enabled": enabled(ctx)}
@@ -570,6 +632,10 @@ def run(ctx, max_new: int = 200) -> dict:
         except Exception as e:                         # a scan error never stops the lookups
             ctx.db.log_event("source_error", source=SOURCE, data={"error": type(e).__name__, "msg": str(e)[:200]})
     _, out["lookups"] = discover(ctx, store, max_new)
+    try:
+        out["agents"] = agent_leads(ctx, store)
+    except Exception as e:                             # noqa: BLE001 - never stops the run
+        ctx.db.log_event("source_error", source=SOURCE, data={"error": type(e).__name__, "msg": str(e)[:200]})
     ctx.db.log_event("rmc_self_run", source=SOURCE, data=out)
     return out
 
@@ -629,8 +695,12 @@ def report(db) -> str:
     sent = db.scalar("SELECT COUNT(DISTINCT m.firm_id) FROM messages m JOIN firms f ON f.id=m.firm_id WHERE f.source=? "
                      "AND m.channel='form' AND m.status='sent'", (SOURCE,), default=0)
     lines.append(f"Forms sent to them: {sent}")
-    handed = db.scalar("SELECT COUNT(*) FROM rmc_self WHERE state='agent'", default=0)
-    lines.append(f"Handed to the managing-agent path: {handed:,} blocks")
+    for r in db.all("SELECT COALESCE(via,'-') via, COUNT(*) n FROM rmc_self WHERE office='agent' GROUP BY via "
+                    "ORDER BY n DESC LIMIT 8"):
+        lines.append(f"  agent-run blocks, agent from {r['via']}: {r['n']:,}")
+    ag = db.all("SELECT status, COUNT(*) n FROM firms WHERE source=? GROUP BY status ORDER BY n DESC", (AGENT_SOURCE,))
+    lines.append("Their agents added as firms (not listed care of them at Companies House): "
+                 + (" · ".join(f"{r['status']} {r['n']}" for r in ag) or "none"))
     return "\n".join(lines)
 
 
