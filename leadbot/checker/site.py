@@ -125,7 +125,7 @@ GENERAL_RE = re.compile(r"enquir|inquir|message|get in touch|contact|question|ho
                         r"speak to us|send us", re.I)
 VALUATION_RE = re.compile(r"valuation|value my|market appraisal|what'?s my (?:home|property) worth|instant valu", re.I)
 NEWSLETTER_RE = re.compile(r"newsletter|subscribe|mailing list|sign up for|keep up to date|latest news", re.I)
-PAGE_PRIORITY = {"contact": 0, "contact2": 1, "home": 2, "about": 3, "contact_link": 1}
+PAGE_PRIORITY = {"contact": 0, "contact2": 1, "home": 2, "about": 3, "contact_link": 1, "sitemap_contact": 1}
 NO_SOLICIT_RE = re.compile(r"no (?:sales|marketing|solicitation)|unsolicited|not (?:accept|welcome)\w* (?:sales|"
                            r"marketing)|(?:sales|marketing) (?:calls|emails|enquiries) (?:are )?not", re.I)
 REPAIR_FORM_RE = re.compile(r"report (?:a )?repair|repair request|maintenance request|reporting (?:a )?(?:repair|fault)",
@@ -819,6 +819,65 @@ def fetch_legal(fetcher, site: Site, most: int = LEGAL_MAX_FETCHES) -> tuple[lis
             done.add(page.final_url.rstrip("/"))
             pages.append(_legal_page(page.final_url, page.text))
     return pages, tried
+
+
+CONTACT_KINDS = ("contact", "contact2", "contact_link", "sitemap_contact")
+SITEMAP_MAX_FETCHES = 2
+LOC_RE = re.compile(r"<loc>\s*(?:<!\[CDATA\[)?\s*([^<\s\]]+)", re.I)
+# a sitemap's contact-type address that is for someone else (residents' repairs, jobs, valuations, viewings)
+SITEMAP_WRONG = re.compile(r"report|repair|maintenance|tenant|resident|career|vacanc|\bjobs?\b|recruit|valuation|"
+                           r"viewing|book|appointment|pay", re.I)
+
+
+def sitemap_contacts(fetcher, site: Site, most: int = SITEMAP_MAX_FETCHES) -> list[str]:
+    """FIND1 16 Dec: no contact page was found by link words or the usual addresses (live: ~45% of the sites where no
+    form was found had only their home page read). The site's own /sitemap.xml lists its pages: contact-type
+    addresses in it, shortest first (at most 2). Same polite fetcher (robots.txt, per-host delay, honest user agent,
+    cache); at most `most` reads (a sitemap index -> its pages sitemap); a refusal ends it."""
+    if not site.pages:
+        return []
+    home = next((p for p in site.pages if p.kind == "home"), site.pages[0])
+    base = f"{urlparse(home.url).scheme}://{urlparse(home.url).netloc}"
+    want, found, reads = [base + "/sitemap.xml"], [], 0
+    while want and reads < max(0, min(int(most), SITEMAP_MAX_FETCHES)):
+        page = fetcher.get(want.pop(0))
+        reads += 1
+        if page.blocked:
+            break
+        if not page.ok:
+            continue
+        locs = [unquote(x.replace("&amp;", "&")) for x in LOC_RE.findall(page.text or "")[:5000]]
+        if "<sitemapindex" in (page.text or "")[:3000].lower():
+            kids = [u for u in locs if _same_site(u, site.domains)]
+            # the pages sitemap first (WordPress page-sitemap.xml / wp-sitemap-posts-page-1.xml, Wix pages-sitemap.xml)
+            want = sorted(kids, key=lambda u: (not re.search(r"page", urlparse(u).path, re.I), len(u)))[:1]
+            continue
+        for u in locs:
+            p = urlparse(u)
+            if p.scheme in ("http", "https") and _same_site(u, site.domains) and p.path not in ("", "/") \
+                    and not p.path.lower().endswith(SKIP_EXT) and HINTS["contact"].search(p.path) \
+                    and not SITEMAP_WRONG.search(p.path + " " + p.query):
+                found.append(u.split("#")[0])
+        break
+    return sorted(dict.fromkeys(found), key=len)[:2]
+
+
+def read_sitemap_contact(fetcher, site: Site) -> list[str]:
+    """No contact page among the pages read: the sitemap's contact page (sitemap_contacts) is read like a contact page
+    (its forms count), and the form is chosen again. -> the sitemap's contact addresses (also browser hints)."""
+    if any(p.kind in CONTACT_KINDS for p in site.pages):
+        return []
+    urls = sitemap_contacts(fetcher, site)
+    done = {p.url.rstrip("/") for p in site.pages}
+    for u in urls[:1]:
+        if u.rstrip("/") in done:
+            continue
+        page = fetcher.get(u)
+        if page.ok and _same_site(page.final_url, site.domains):
+            site.pages.append(_parse(site, page.final_url, page.text, "sitemap_contact"))
+            site.form_url, site.form_flags = choose_form(site)
+        break
+    return urls
 
 
 ABOUT_FIRST = re.compile(r"about|who-?we-?are|our-?story|our-?company|history", re.I)

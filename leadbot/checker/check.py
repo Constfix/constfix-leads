@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timezone
 import re
 import threading
+import time
 
 from ..db import norm_domain
 from . import apis, corpname, fixflags, legal, names, rules
@@ -25,6 +26,15 @@ class Reject(Exception):
     pass
 
 
+def _lap(ev: dict, step: str, since: float) -> float:
+    """FIND1 16 Dec: seconds spent in one checker step, added up in ev['secs'] (kept in the verified / rejected
+    event; 'total' is the whole check). -> now, the start of the next step."""
+    now = time.monotonic()
+    secs = ev.setdefault("secs", {})
+    secs[step] = round(secs.get(step, 0) + (now - since), 1)
+    return now
+
+
 def check_firm(ctx, firm_id: int) -> str:
     db = ctx.db
     firm = db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
@@ -38,6 +48,7 @@ def check_firm(ctx, firm_id: int) -> str:
     if not cur.rowcount:                # changed to a final status a moment ago
         return db.scalar("SELECT status FROM firms WHERE id=?", (firm_id,))
     ev: dict = {}
+    t0 = time.monotonic()
     try:
         upd = _check(ctx, firm, ev)
     except Reject as r:
@@ -50,6 +61,7 @@ def check_firm(ctx, firm_id: int) -> str:
         except Exception:      # noqa: BLE001 - the record is extra, the reject still happens
             ev["error"] = {"error": type(e).__name__}
     else:
+        ev.setdefault("secs", {})["total"] = round(time.monotonic() - t0, 1)    # FIND1: seconds per step (_lap)
         cols = ", ".join(f"{k}=?" for k in upd)
         cur = db.execute(f"UPDATE firms SET {cols}, status='verified', reject_reason=NULL, checked_at=datetime('now'), "
                          f"updated_at=datetime('now') WHERE id=? AND status='checking'", (*upd.values(), firm_id))
@@ -63,6 +75,7 @@ def check_firm(ctx, firm_id: int) -> str:
             except Exception:           # noqa: BLE001
                 pass
         return "verified"
+    ev.setdefault("secs", {})["total"] = round(time.monotonic() - t0, 1)        # FIND1: seconds per step (_lap)
     cur = db.execute("UPDATE firms SET status='rejected', reject_reason=?, checked_at=datetime('now'), "
                      "updated_at=datetime('now') WHERE id=? AND status='checking'", (reason, firm_id))
     if not cur.rowcount:
@@ -122,7 +135,9 @@ def _check(ctx, firm, ev: dict) -> dict:
     if domain.endswith(".gov.uk") or firm["segment"] == "portals":
         _portal(ctx, firm)
 
+    t = time.monotonic()
     site = crawl(ctx.fetcher, firm["website"], domain, name=firm["name"])
+    t = _lap(ev, "crawl", t)
     ev["pages"] = [p.url for p in site.pages]
     portals = getattr(site, "portals", None) or {}
     if portals:                          # links to / embeds a repair portal (Fixflo, Dwellant): strong-lead tag
@@ -184,7 +199,9 @@ def _check(ctx, firm, ev: dict) -> dict:
     ev["segment_by"] = "rules" if segment else "none"          # IMP1: where the segment came from
     ai_segment = segment is None and getattr(ctx.llm, "available", False) and _ai_segment_deferred(ctx)
     if segment is None and getattr(ctx.llm, "available", False) and not ai_segment:
+        t = _lap(ev, "rules", t)
         segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp, domain, firm_id=firm["id"])
+        t = _lap(ev, "ai", t)
         ev["segment_by"] = "ai" if segment else "ai: none"
     if segment is None and not ai_segment:
         raise Reject("no target segment fit (site doesn't show a target type)")
@@ -212,7 +229,9 @@ def _check(ctx, firm, ev: dict) -> dict:
     places = (ctx.tunables.get("areas", "boroughs", default=[]) or []) + (ctx.tunables.get("areas", "towns", default=[]) or [])
     postcodes = list(site.postcodes) + ([firm["postcode"]] if firm["postcode"] else [])
     from . import area as _area             # ENH1 16 Dec: wider postcode reading, one more page, landline fallback
+    t = _lap(ev, "rules", t)
     ar = _area.decide(ctx, firm, site, places)
+    t = _lap(ev, "area", t)
     closeness, best_pc, place = ar.closeness, ar.best_pc, ar.place
     ev.update(postcodes=postcodes[:10], closeness=closeness)
     extra = [p for p in ar.postcodes if p not in postcodes]
@@ -230,10 +249,13 @@ def _check(ctx, firm, ev: dict) -> dict:
         raise Reject(far)
 
     # ---- corporate (PECR)
+    t = _lap(ev, "rules", t)
     try:
         corp = _corporate(ctx, firm, site, domain)
     except Reject as r:                 # not shown on the usual pages: the firm's legal pages (agent 13)
         corp = _legal_corporate(ctx, firm, site, str(r), ev)
+    finally:
+        t = _lap(ev, "corporate", t)
     ev["corporate_evidence"] = corp.pop("evidence")
     ch_name = corp.pop("ch_name", None)
     hit = rules.suppressed_name(db, ch_name)
@@ -244,6 +266,7 @@ def _check(ctx, firm, ev: dict) -> dict:
 
     # ---- still alive? (Ray 16 Dec 02:18: no dead or forgotten companies; checker/activity.py)
     act = activity.verdict(ctx, firm, site, corp.get("company_no"))
+    t = _lap(ev, "activity", t)
     if act.drop:
         ev["activity"] = act.as_ev()
         raise Reject(act.reason)
@@ -251,7 +274,9 @@ def _check(ctx, firm, ev: dict) -> dict:
         ev["activity"] = act.as_ev()
 
     if ai_segment:                   # IMP3b: area, PECR and still-alive all passed - now the paid segment call
+        t = _lap(ev, "rules", t)
         segment, firm_type, comp = _llm_segment(ctx, firm["name"], site, comp, domain, firm_id=firm["id"])
+        t = _lap(ev, "ai", t)
         ev["segment_from"] = ev.get("segment_from") or "ai"
         ev["segment_by"] = "ai" if segment else "ai: none"
         if segment is None:
@@ -260,6 +285,7 @@ def _check(ctx, firm, ev: dict) -> dict:
         segment, firm_type = _segment_rules_after(ctx, firm, site, text, ev, segment, firm_type, seg_score, comp)
 
     # ---- the personal fact
+    t = _lap(ev, "rules", t)
     use_llm = True
     if db.kv_get(f"fact_nollm:{firm['id']}") == "1":     # re-run of a recent 'no fact' reject: the AI found none
         use_llm = False
@@ -279,8 +305,11 @@ def _check(ctx, firm, ev: dict) -> dict:
             raise Reject("no verifiable fact")
 
     # ---- contacts + form + channel
+    t = _lap(ev, "fact", t)
     contacts = _contacts(ctx, firm["id"], site, domain)
-    form_url, notes = _form(ctx, firm["id"], site)
+    t = _lap(ev, "contacts", t)
+    form_url, notes = _form(ctx, firm["id"], site, ev)
+    t = _lap(ev, "form", t)
     if form_url and notes:          # agent 10: learned human checks, mailto (leadbot/forms/prefilter.py)
         sig = (site.form_flags or {}).get("signals")
         if sig and not notes.get("signals") and form_url == site.form_url:
@@ -850,10 +879,54 @@ def _contacts(ctx, firm_id: int, site, domain: str) -> list:
 
 
 # ---------------------------------------------------------------- form
-def _form(ctx, firm_id: int, site) -> tuple[str | None, dict]:
+def _form_ev(ev: dict | None, how: str, url: str | None, notes: dict, r: dict | None = None) -> None:
+    """FIND1 16 Dec: what the form step did, in the verified / rejected event (the firm row keeps no notes when no
+    form was found, so 'why no form' was lost): static / browser / none, its reason, pages looked at, what they showed."""
+    if ev is None:
+        return
+    src = r if isinstance(r, dict) else notes
+    out: dict = {"how": how, "found": bool(url) and usable_form(notes)}
+    for k in ("reason", "inspect_reason", "inspect_error"):
+        v = src.get(k) or notes.get(k)
+        if v:
+            out[k] = str(v)[:90]
+    if src.get("pages"):
+        out["pages"] = [str(u)[:120] for u in list(src["pages"])[:4]]
+    for k in ("seen", "hints", "unfinished", "transient", "blocked"):
+        if src.get(k):
+            out[k] = src[k][:4] if k == "seen" else src[k]
+    ev["form"] = out
+
+
+def _call_inspect(fn, ctx, firm_id: int, hints: list[str]):
+    """inspect_form with the crawl's contact pages when it takes them (older stand-ins take (ctx, firm_id) only)."""
+    import inspect as _py
+    try:
+        params = _py.signature(fn).parameters
+        takes = "hints" in params or any(p.kind == p.VAR_KEYWORD for p in params.values())
+    except (TypeError, ValueError):
+        takes = False
+    return fn(ctx, firm_id, hints=hints) if takes else fn(ctx, firm_id)
+
+
+def _form(ctx, firm_id: int, site, ev: dict | None = None) -> tuple[str | None, dict]:
     """The firm's contact form and what we know about it. Static crawl first (CAPTCHA kinds, form kind, JS-only
     embeds); then the browser's view (Agent 5), which wins when it saw a form, except that a CAPTCHA either of us
-    found counts. A transient browser failure (site slow / down) keeps the crawled form: unknown, try again later."""
+    found counts. A transient browser failure (site slow / down) keeps the crawled form: unknown, try again later.
+    FIND1 16 Dec: no contact page found by the crawl -> the site's sitemap names one (read like a contact page); the
+    browser is given the contact pages the crawl read, so it looks at them even when no link on the start page
+    leads there. ev: the check's event record (ev['form'], see _form_ev)."""
+    from .site import CONTACT_KINDS, has_usable_form, read_sitemap_contact
+    sitemap: list[str] = []
+    if site.pages and not has_usable_form(site):
+        try:
+            sitemap = read_sitemap_contact(ctx.fetcher, site)
+        except Exception as e:                      # noqa: BLE001 - extra, never stops a check
+            if ev is not None:
+                ev["sitemap_error"] = type(e).__name__
+        if sitemap and ev is not None:
+            ev["sitemap_contact"] = sitemap[:2]
+    hints = list(dict.fromkeys([p.url for p in site.pages if p.kind in CONTACT_KINDS] + sitemap))
     url, notes = site.form_url, {**site.form_flags, "inspected": False}
     if not url:
         notes = {}
@@ -863,31 +936,42 @@ def _form(ctx, firm_id: int, site) -> tuple[str | None, dict]:
             and not notes.get("no_solicitation"):
         # a plain enquiry form with no CAPTCHA anywhere on its page: no need to start a browser now (slow); the
         # forms lane looks at the live form again right before it sends
-        return url, {**notes, "inspect_skipped": "static form without CAPTCHA"}
+        notes = {**notes, "inspect_skipped": "static form without CAPTCHA"}
+        _form_ev(ev, "static", url, notes)
+        return url, notes
     try:
         from leadbot.forms import inspect_form     # Agent 5 (Playwright); optional
     except ImportError:
+        _form_ev(ev, "static", url, notes)
         return url, notes
     if not url and not site.pages:
+        _form_ev(ev, "none", None, notes)
         return None, notes
     try:
         with _BROWSERS:                             # at most 2 checker browsers at once (memory)
-            r = inspect_form(ctx, firm_id)
+            r = _call_inspect(inspect_form, ctx, firm_id, hints)
     except Exception as e:
         notes["inspect_error"] = type(e).__name__
+        _form_ev(ev, "browser failed", url, notes)
         return url, notes
     if not isinstance(r, dict):
+        _form_ev(ev, "static", url, notes)
         return url, notes
     if r.get("transient"):
         notes.update(inspect_transient=True, inspect_reason=r.get("reason"))
+        _form_ev(ev, "browser failed", url, notes, r)
         return url, notes
     if not r.get("has_form"):
         if url and r.get("blocked"):
-            return url, {**notes, "inspected": True, "browser_blocked": True, "usable": False,
-                         "inspect_reason": r.get("reason")}
+            notes = {**notes, "inspected": True, "browser_blocked": True, "usable": False,
+                     "inspect_reason": r.get("reason")}
+            _form_ev(ev, "browser", url, notes, r)
+            return url, notes
         # the browser (what will submit) found no form: none usable, whatever the crawl thought
-        return url, {**notes, **{k: v for k, v in r.items() if k != "form_url"}, "has_form": False, "inspected": True,
-                     "usable": False}
+        notes = {**notes, **{k: v for k, v in r.items() if k != "form_url"}, "has_form": False, "inspected": True,
+                 "usable": False}
+        _form_ev(ev, "browser", url, notes, r)
+        return url, notes
     b_url = r.get("form_url") or url
     static_caps = site.page_captcha.get(b_url, []) if b_url else []
     caps = sorted(set(static_caps) | set(notes.get("captcha_kind", []) if b_url == url else [])
@@ -900,6 +984,9 @@ def _form(ctx, firm_id: int, site) -> tuple[str | None, dict]:
               "no_solicitation": bool(r.get("no_solicitation")) or bool(site.page_no_solicit.get(b_url))}
     merged["usable"] = bool(r.get("usable", True)) and not merged["captcha"] and not merged["no_solicitation"] \
         and kind == "general"
+    _form_ev(ev, "browser", b_url, merged)
+    if ev is not None and r.get("via_hint"):
+        ev["form"]["via_hint"] = True
     return b_url, merged
 
 
