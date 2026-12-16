@@ -36,18 +36,31 @@ ON = "llm:\n  monthly_cap_usd: 50\nvoice:                 # AI calls\n  enabled:
 
 
 # ---------------------------------------------------------------- what the deployed limits ask for
+FIXTURE = ROOT / "tests" / "fixtures" / "updater" / "limits_voice_off.yaml"     # the real file's shape, voice OFF
+
+
 def test_voice_profile_from_the_deployed_limits():
-    assert core.voice_profile((ROOT / "config" / "limits.yaml").read_text()) is None      # in git today: OFF
-    assert core.voice_profile(ON) == "voice"
+    off = FIXTURE.read_text()
+    assert core.voice_profile(off) is None                                          # OFF (a later forms.enabled
+    assert core.voice_profile(ON) == "voice"                                        # true never counts)
     assert core.voice_profile(ON.replace("transport: sip", "transport: twilio")) == "voice-twilio"
     assert core.voice_profile(ON.replace("  enabled: true          # on", "  enabled: false")) is None
     assert core.voice_profile(ON.replace("  enabled: true          # on\n", "")) is None   # window.enabled ignored
     assert core.voice_profile("forms:\n  enabled: true\n") is None
     assert core.voice_profile("voice:\n  enabled: \"true\"\n") == "voice"
     assert core.voice_profile("") is None and core.voice_profile(None) is None
-    on = (ROOT / "config" / "limits.yaml").read_text().replace("\n  enabled: false                   # OFF.",
-                                                               "\n  enabled: true                    # OFF.")
-    assert core.voice_profile(on) == "voice"                                       # the real file, switched on
+    on = off.replace("  enabled: false                   # OFF (fixture",
+                     "  enabled: true                    # (fixture")
+    assert on != off and core.voice_profile(on) == "voice"                         # the real shape, switched on
+    assert core.voice_profile(on.replace("  transport: sip", "  transport: twilio")) == "voice-twilio"
+
+
+@pytest.mark.live_voice
+def test_live_limits_parse_to_on():
+    """The deployed file itself (lead 17 Dec: voice ON for test calls only): the updater's plain-Python parser reads
+    enabled=True there, so the next tick after the release builds and starts the 'voice' profile."""
+    text = (ROOT / "config" / "limits.yaml").read_text()
+    assert core.voice_profile(text) == "voice"
 
 
 def _db(path: Path, calls=()):

@@ -450,13 +450,12 @@ def test_handoff_to_sales_and_telegram(ctx):
 
 
 # ---------------------------------------------------------------- wiring and switches in git
-def test_off_in_git_wired_and_allowlisted(ctx):
+def test_wired_and_allowlisted(ctx):
     import leadbot.main as m
     from leadbot.limits import Limits
     from leadbot.settings_page import FIELDS
-    lim = Limits(ROOT / "config" / "limits.yaml")
-    assert lim.get("voice", "enabled") is False and lim.get("voice", "monthly_cap_gbp") == 0
-    assert script.wording_approved() is True and lim.get("voice", "record") is False      # Ray approved 23:23
+    lim = Limits(ROOT / "config" / "limits.yaml")      # voice pinned OFF in tests (conftest); the live switch:
+    assert script.wording_approved() is True and lim.get("voice", "record") is False      # test_live_voice_config
     names = {j.name for j in m.jobs()}
     assert {"voice_calls", "voice_handoff"} <= names
     comp = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]

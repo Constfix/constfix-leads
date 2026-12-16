@@ -1,6 +1,6 @@
 """B4 16 Dec - Ray's decision (16 Dec 22:56 Tbilisi): where EVERYONE at a firm who might answer has agreed and been
 told that ConstFix's caller is an automated assistant, the opening need not say so. Ray 16 Dec 23:16: the caller is
-'Sarah', never with a human job title or role. Built OFF (voice.enabled false; wording approved by Ray 23:23):
+'Sarah', never with a human job title or role. Wording approved by Ray 23:23; voice pinned OFF in tests (conftest):
   1) consent rows get team_briefed (+ date, + who set it): default false, set only by Ray (his upload's 'Team briefed'
      column or the tick per firm in the Mini App), never inferred;
   2) briefed -> 'Hello, this is Sarah calling from ConstFix on behalf of the management team, for <owner> ...'; not
@@ -199,7 +199,8 @@ def test_voicemail_and_still_off(ctx):
     assert vm2.startswith("Hello, this is Sarah, ConstFix's virtual assistant, calling on behalf of the management")
     for vm in (vm1, vm2):
         assert "8144" not in vm and "Jane" not in vm and "info@" not in vm      # name + reason + how to reach us
-    assert script.wording_approved() is True                                     # Ray approved 23:23; calls OFF
+    assert script.wording_approved() is True                                     # Ray approved 23:23
+    # voice is pinned OFF in tests (conftest _voice_off_in_tests); the live switch: test_live_voice_config
     assert ctx.limits.get("voice", "enabled") is False and calls.gate(ctx)
 
 
