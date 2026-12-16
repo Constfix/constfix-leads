@@ -54,6 +54,9 @@ class Settings:
     reed_key: str | None = None
     adzuna_app_id: str | None = None
     adzuna_app_key: str | None = None
+    # B4 16 Dec: Mojeek Search API key (finder/mojeek.py). Empty = off; it also needs limits finder.mojeek.plan
+    # 'business' (the plan whose terms allow keeping results). Ray has not signed up: the bot never signs up.
+    mojeek_key: str | None = None
 
     def __repr__(self) -> str:
         return f"Settings(data_dir={self.data_dir}, dry_run={self.dry_run})"
@@ -148,4 +151,5 @@ def load_settings() -> Settings:
         reed_key=_env("REED_API_KEY"),
         adzuna_app_id=_env("ADZUNA_APP_ID"),
         adzuna_app_key=_env("ADZUNA_APP_KEY"),
+        mojeek_key=_env("MOJEEK_KEY"),
     )

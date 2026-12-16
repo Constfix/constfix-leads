@@ -338,6 +338,13 @@ MODULES: dict[str, dict] = {
     # rows, company holders / managers (company names only); throw-away files, nothing stored
     "finder.licensing": {"pos": set(), "flags": {"--probe": None, "--report": None, "--files": _int(0, 12),
                                                  "--councils": None}},
+    # B4 16 Dec: council business-rates (NNDR) lists - read-only probe: catalogue searches + each London borough's own
+    # site (sitemaps -> business-rates data / FOI pages, their re-use / 'not for marketing' sentences, files linked),
+    # inside up to --files CSV / XLSX files: columns, company ratepayers only (counts, company names), nothing stored.
+    # --part 1..3 = a third of the boroughs per run (each under the 10-minute limit); --council = one borough.
+    # Barnet and Camden are never read. --report: what the (OFF) source loaded and why rows were left (read-only).
+    "finder.rates": {"pos": set(), "flags": {"--probe": None, "--report": None, "--files": _int(0, 12),
+                                             "--part": _int(1, 3), "--council": WORD}},
     # IMP6 16 Dec: would the society / regulator registration-number proof confirm the housing providers still 'not
     # confirmed corporate'? Crawl cache only, read-only Companies House look-ups (at most --ch-max)
     "checker.society": {"pos": set(), "flags": {"--housing": None, "--limit": _int(1, 200), "--ch-max": _int(0, 100)}},

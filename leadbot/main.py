@@ -651,6 +651,19 @@ def _licensing_urgent(ctx) -> bool:
     return pending(ctx)
 
 
+def job_rates(ctx):
+    """B4 (16 Dec): council business-rates lists -> company ratepayers with property names, rated in our area ->
+    Companies House (active corporate) -> finder with the rated office postcode as proof -> checker. OFF until a person
+    lists a council's file after reading its terms: limits finder.rates.files."""
+    from .finder.rates import run
+    run(ctx)
+
+
+def _rates_urgent(ctx) -> bool:
+    from .finder.rates import pending
+    return pending(ctx)
+
+
 def job_charities(ctx):
     """BLOCKB (16 Dec): Charity Commission register extract -> housing charities that are bodies corporate (CIOs,
     charitable companies) in our area with a website -> the checker. OFF until the lead has read the read-only
@@ -903,6 +916,8 @@ def jobs(ctx=None) -> list[Job]:
             urgent_every=timedelta(minutes=30)),                                 # SOURCE1: off until switched on
         Job("licensing", job_licensing, every=timedelta(hours=12), lane="find", urgent=_licensing_urgent,
             urgent_every=timedelta(hours=2)),                                    # SOURCE1: off until switched on
+        Job("rates", job_rates, every=timedelta(hours=12), lane="find", urgent=_rates_urgent,
+            urgent_every=timedelta(hours=2)),                                    # B4: off until a file is listed
         Job("rsh", job_rsh, every=timedelta(hours=12), lane="find", urgent=_rsh_urgent,
             urgent_every=timedelta(hours=2)),
         Job("charities", job_charities, every=timedelta(hours=12), lane="find", urgent=_charities_urgent,

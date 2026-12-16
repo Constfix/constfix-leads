@@ -5,6 +5,8 @@ Free allowances are tracked so the bot uses them first:
 - brave:   $5 monthly credit (~1,000 queries), then $5 / 1,000
 - millionverifier: prepaid packs (~$39 / 10,000); we log $0.0039 per check
 - hunter:  subscription ($49/month) logged once per month when active
+- mojeek:  Business plan £3 / 1,000 queries (~$3.80; no monthly free allowance) - OFF unless Ray signs up and the
+           monthly budget allows it (finder/mojeek.py)
 """
 from __future__ import annotations
 
@@ -14,6 +16,7 @@ from datetime import datetime, timezone
 PRICES = {
     "places": {"free_per_month": 1000, "usd_per_unit": 35 / 1000},
     "brave": {"free_per_month": 1000, "usd_per_unit": 5 / 1000},
+    "mojeek": {"free_per_month": 0, "usd_per_unit": 3.8 / 1000},   # B4: Business plan £3 / 1,000 (storage rights)
     "millionverifier": {"free_per_month": 0, "usd_per_unit": 39 / 10000},
     "hunter": {"free_per_month": 0, "usd_per_unit": 0.0},   # subscription, logged separately
 }
