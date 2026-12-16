@@ -140,13 +140,14 @@ def measure(db, client, ua: str, today: date, per_tier: int, look=None, workers:
         from .agent_relink import office_postcodes
         offices = office_postcodes(db)
     cache = G.LookupCache()
+    # every database read here, in this thread (a read-only sqlite connection can't be used from the workers)
+    items = [(tier, *item_of(db, kind, row, offices), tuple(alts_of(kind, row))) for tier, kind, _ref, row in rows]
 
     def one(x):
-        tier, kind, ref, row = x
-        name, no, pc, _town = item_of(db, kind, row, offices)
+        tier, name, no, pc, _town, alts = x
         t0 = time.monotonic()
         try:
-            g = (look or G.guess)(client, ua, name, no, pc, alt_names=tuple(alts_of(kind, row)), cache=cache,
+            g = (look or G.guess)(client, ua, name, no, pc, alt_names=alts, cache=cache,
                                   candidates_for=G.candidates_wide, max_fetches=G.WIDE_FETCHES,
                                   deadline_s=G.WIDE_DEADLINE_S)
         except Exception as e:                                   # noqa: BLE001
@@ -154,7 +155,7 @@ def measure(db, client, ua: str, today: date, per_tier: int, look=None, workers:
         return tier, name, g
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        res = list(pool.map(one, rows))
+        res = list(pool.map(one, items))
     by: dict = {}
     for tier, _name, g in res:
         n, hit = by.get(tier, (0, 0))
