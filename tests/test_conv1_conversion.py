@@ -634,3 +634,24 @@ def test_unemailed_email_lane_firms_parked_only_by_an_unused_script_get_their_fo
     assert out.get("email_found") == 1, out
     ch = {k: lane.db.scalar("SELECT channel FROM firms WHERE id=?", (v,)) for k, v in ids.items()}
     assert ch == {"fresh": "form", "emailed": "email", "big": "email", "inform": "email"}
+
+
+# ---------------------------------------------------------------- 14. a phone country picker on another country
+def test_phone_country_picker_on_germany_is_set_to_the_uk(lane, site, browser):
+    """Live #778 wfs.uk.com: the picker said 'Germany (Deutschland): +49', so our number never passed their check.
+    Now it is set to United Kingdom (true for us) the way a person does it, before our number goes in."""
+    m = _send(lane, site, browser, "conv1_iti_de.html")
+    assert m["status"] == "sent", (m["blocked_reason"],)
+    posted = [b for p, b in Handler.posts if p == "/api/enquiry"]
+    assert posted and posted[-1].get("country") == "gb", posted
+
+
+def test_wpforms_conditional_required_fields_hidden_until_new_customer(lane, site, browser):
+    """Live #778 wfs.uk.com: required fields hidden by their conditional logic made the browser's own check fail for
+    ever on a novalidate form ('browser validation stopped the form', Send never pressed). Now: 'New Customer'
+    (true for us), then the fields that appear are answered honestly (ConstFix Ltd, our postcode, sector Other)."""
+    m = _send(lane, site, browser, "conv1_wpforms_conditional.html")
+    assert m["status"] == "sent", (m["blocked_reason"],)
+    b = [x for p, x in Handler.posts if p == "/api/enquiry"][-1]
+    assert b.get("wpforms[fields][8]") == "New Customer", b
+    assert b.get("wpforms[fields][7]") == "Other" and b.get("wpforms[fields][10]") and b.get("wpforms[fields][9]"), b

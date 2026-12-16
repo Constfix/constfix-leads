@@ -437,6 +437,9 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
     v, how = yes_no(real, key, k)
     if v is not None:
         return v, how
+    new_o = next((x for x in real if re.search(r"^\s*new\b|\bnew\s+(?:customer|client|enquiry|business)", x[k], re.I)), None)
+    if new_o and any(re.search(r"\b(?:existing|current|returning)\b", x[k], re.I) for x in real):
+        return new_o["v"], "new_not_existing"          # CONV1 (wfs.uk.com): we are not their customer yet - true
     if INTEREST_KEY.search(key or "") and any(OWN_CLAIM.search(x[k]) or CLIENT_SEEKER.search(x[k]) for x in real):
         # CONV1: a list of what the SENDER wants to do with a property: only an option that isn't a claim about us
         honest = [x for x in real if not (OWN_CLAIM.search(x[k]) or CLIENT_SEEKER.search(x[k]) or OWN_MOVE.search(x[k]))]
@@ -493,6 +496,7 @@ LABEL = {"general": "closest option (Ray's order)", "yes_no": "the true Yes / No
          "count": "smallest / 1", "date": "next working day", "time": "10:00", "other": "a line about us",
          "who": "best 'who are you' option", "heard": "online search", "property_side": "closest property option",
          "any": "first neutral option", "client_side": "only option left", "location": "London",
+         "new_not_existing": "new (not an existing customer)",
          "title": "Mr", "job_title": "Manager", "company": "ConstFix Ltd", "website": "constfix.co.uk",
          "subject": "our subject", "contact_method": "email", "best_time": "any time", "country": "United Kingdom",
          "city": "London", "reference": "'New enquiry'", "privacy": "ticked (privacy box)",
