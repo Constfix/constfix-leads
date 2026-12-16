@@ -1,0 +1,58 @@
+== diag 20261216-bug2-i at 2026-12-16T02:41:33Z (server time UTC) ==
+
+$ sql: SELECT day, mailbox, sent, bounces, spam_blocks, complaints, optouts, replies, blocklisted FROM health_daily ORDER BY day DESC LIMIT 6
+day	mailbox	sent	bounces	spam_blocks	complaints	optouts	replies	blocklisted
+2026-12-15	sales@constfix.co.uk	31	3	0	0	1	1	0
+(1 row(s))
+
+$ sql: SELECT r.id, substr(r.received_at,1,16) AS at, r.category, substr(r.from_addr,1,40) AS from_addr, substr(r.subject,1,60) AS subject, substr(r.snippet,1,160) AS snippet, r.firm_id, r.message_id FROM replies r WHERE r.category='bounce' AND COALESCE(r.received_at,'') >= '2026-12-15' ORDER BY r.id DESC LIMIT 10
+id	at	category	from_addr	subject	snippet	firm_id	message_id
+4	2026-12-15 14:57	bounce	postmaster@newagelettings.co.uk	Undeliverable: NEW AGE LETTINGS - repairs and maintenance co	5.1.10 smtp;550 5.1.10 RESOLVER.ADR.RecipientNotFound; Recipient	1502	69
+3	2026-12-15 14:57	bounce	mailer-daemon@googlemail.com	Delivery Status Notification (Failure)	5.1.1 smtp; 550 5.1.1 User does not exist - <info@sajiproperty.com>	1356	59
+2	2026-12-15 14:57	bounce	mailer-daemon@googlemail.com	Delivery Status Notification (Failure)	5.4.1 smtp; 550 5.4.1 Recipient address rejected: Access denied.	1431	54
+(3 row(s))
+
+$ sql: SELECT m.id, substr(m.sent_at,12,5) AS at, f.domain, substr(f.name,1,30) AS firm, c.is_generic AS gen, c.verify_status AS ver, c.mx_ok AS mx, c.published_on_own_site AS pub, c.source_kind AS src, c.dead, CASE WHEN c.email LIKE '%@' || f.domain THEN 'own' ELSE substr(c.email, instr(c.email,'@')+1, 30) END AS addr_dom, m.variant, m.body_variant, m.personal_line AS pl FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN contacts c ON c.id=m.contact_id WHERE m.channel='email' AND m.status='sent' AND m.kind='first' ORDER BY m.id
+id	at	domain	firm	gen	ver	mx	pub	src	dead	addr_dom	variant	body_variant	pl
+26	14:34	rorymacproperty.com	Rory MacDonald	1	None	1	1	own_site	0	own	B	email-approved_contractor-1	0
+27	14:34	fastpm.co.uk	FAST PROPERTY MANAGEMENT LIMIT	1	None	1	1	own_site	0	own	A	email-approved_contractor-2	0
+29	14:34	cosyhomeconsulting.com	COSYHOME CONSULTING LTD	1	None	1	1	own_site	0	own	B	email-reinstatement-1	0
+33	14:38	arcpartners.co.uk	ARC PARTNERS (UK) LIMITED	0	None	1	1	own_site	0	own	A	email-approved_contractor-3	0
+34	14:38	oakhousing.org	OAK HOUSING LIMITED	0	None	1	1	own_site	0	own	B	email-two_way_referrals-1	0
+36	14:38	wilsonbarca.com	WILSON BARCA LLP	0	None	1	1	own_site	0	own	B	email-reinstatement-2	0
+37	14:38	lesterdominic.com	LESTER DOMINIC ESTATE MANAGEME	1	None	1	1	own_site	0	own	A	email-reinstatement-3	0
+40	14:40	beardandayers.com	Beard and Ayers Limited	0	None	1	1	own_site	0	own	B	email-approved_contractor-1	0
+42	14:42	courtneygreen.co.uk	Courtney Green Block & Estate 	1	None	1	1	own_site	0	own	A	email-approved_contractor-2	0
+43	14:42	eastbournelettings.com	Eastbourne Lettings Limited	0	None	1	1	own_site	0	own	B	email-approved_contractor-3	0
+46	14:44	reputex.co.uk	REPUTEX PROPERTY SOLUTIONS LTD	0	bad	1	1	own_site	0	gmail.com	A	email-approved_contractor-1	0
+47	14:44	setsquaresurveyors.co.uk	SET SQUARE SURVEYORS LIMITED	1	None	1	1	own_site	0	own	B	email-two_way_referrals-2	0
+50	14:46	estama.co.uk	ESTAMA LTD	0	None	1	1	own_site	0	own	A	email-approved_contractor-2	0
+51	14:46	rise4.co.uk	RISE4 LTD	0	None	1	1	own_site	0	own	B	email-approved_contractor-3	0
+52	14:46	atcoestates.co.uk	ATCO ESTATES LIMITED	1	None	1	1	own_site	0	own	A	email-approved_contractor-1	0
+54	14:48	hobartsproperty.co.uk	HOBARTS PROPERTY MANAGEMENT LI	0	bad	1	1	own_site	1	own	B	email-approved_contractor-2	0
+55	14:48	lighthouselettings.com	LIGHTHOUSE LETTINGS LIMITED	1	None	1	1	own_site	0	own	A	email-approved_contractor-3	0
+56	14:48	sealhousing.com	SEAL HOUSING LIMITED	1	None	1	1	own_site	0	own	B	email-approved_contractor-1	0
+57	14:48	homelink.co.uk	HOMELINK RESIDENTIAL LIMITED	1	None	1	1	own_site	0	own	A	email-approved_contractor-2	0
+58	14:48	privaconproperty.co.uk	PRIVACON PROPERTY MANAGEMENT L	1	None	1	1	own_site	0	own	B	email-approved_contractor-3	0
+59	14:48	sajiproperty.com	SAJI PROPERTY SERVICES LIMITED	1	bad	1	1	own_site	1	own	A	email-approved_contractor-1	0
+60	14:48	parkwoodestates.co.uk	PARKWOOD ESTATES LTD	1	None	1	1	own_site	0	own	B	email-approved_contractor-2	0
+61	14:48	pdfestates.com	PDF ESTATES LTD	1	None	1	1	own_site	0	own	A	email-approved_contractor-3	0
+64	14:50	viewlettings.com	VIEW LETTINGS LTD	0	None	1	1	own_site	0	own	B	email-approved_contractor-1	0
+65	14:51	th3surveyors.com	TH3 SURVEYORS LIMITED	0	None	1	1	own_site	0	own	A	email-two_way_referrals-3	0
+66	14:51	kazresidentials.com	KAZ RESIDENTIALS LTD	1	None	1	1	own_site	0	own	B	email-approved_contractor-2	0
+67	14:51	thomasmichael.co.uk	THOMAS MICHAEL (RESIDENTIAL) L	1	None	1	1	own_site	0	own	A	email-two_way_referrals-1	0
+69	14:53	newagelettings.co.uk	NEW AGE LETTINGS LIMITED	0	bad	1	1	own_site	1	own	B	email-approved_contractor-3	0
+70	14:53	flint-housing.co.uk	FLINT HOUSING LIMITED	1	None	1	1	own_site	0	own	A	email-approved_contractor-1	0
+71	14:53	bellssurveyors.co.uk	BELLS COMMERCIAL LIMITED	0	None	1	1	own_site	0	own	B	email-approved_contractor-2	0
+74	14:55	zerodown.lease	LEASEHOLD SERVICES LTD	0	None	1	1	own_site	0	own	A	email-two_way_referrals-2	0
+(31 row(s))
+
+$ sql: SELECT type, substr(ts,1,16) AS at, source, substr(data,1,200) AS data FROM events WHERE type IN ('mailbox_stopped','mailbox_halved','email_bounce','bounce','ndr','email_health','health_check') AND ts >= '2026-12-15' ORDER BY id DESC LIMIT 15
+type	at	source	data
+(0 row(s))
+
+$ sql: SELECT key, substr(value,1,400) AS value FROM kv WHERE key LIKE 'dns:%' OR key LIKE 'mbx_rolled%' OR key LIKE 'day_halve%' OR key = 'deliverability_last'
+key	value
+mbx_rolled:sales@constfix.co.uk	2026-12-15
+deliverability_last	{"domain": "constfix.co.uk", "checked_at": "2026-12-15 13:20:31", "spf": {"record": "v=spf1 include:_spf.google.com include:_spf.mail.hostinger.com -all", "lookups": 4, "google": true, "all": "-all", "status": "ok", "note": "OK, 4/10 lookups, ends -all", "fix": ""}, "dkim": {"status": "ok", "selecto
+(2 row(s))

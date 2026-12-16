@@ -1,0 +1,170 @@
+== diag 20261216-enh1-p at 2026-12-16T02:41:33Z (server time UTC) ==
+
+$ sql: SELECT portal, how, COUNT(*) n FROM firm_portals GROUP BY portal, how ORDER BY n DESC
+portal	how	n
+fixflo	cache	39
+fixflo	site+cache	18
+dwellant	cache	7
+dwellant	site+cache	2
+(4 row(s))
+
+$ sql: SELECT p.portal, f.status, COALESCE(f.channel,'-') channel, COUNT(*) n FROM firm_portals p JOIN firms f ON f.id=p.firm_id GROUP BY 1,2,3 ORDER BY n DESC
+portal	status	channel	n
+fixflo	verified	email	26
+fixflo	rejected	-	21
+dwellant	verified	email	6
+fixflo	contacted	email	3
+dwellant	rejected	-	2
+fixflo	verified	none	2
+dwellant	verified	none	1
+fixflo	contacted	form	1
+fixflo	dup	email	1
+fixflo	dup	none	1
+fixflo	rejected	form	1
+fixflo	verified	form	1
+(12 row(s))
+
+$ sql: SELECT found_by, status, COUNT(*) n FROM portal_subs GROUP BY found_by, status ORDER BY found_by, n DESC
+found_by	status	n
+client	client	3
+(1 row(s))
+
+$ sql: SELECT sub, found_by, status, substr(COALESCE(name,title,''),1,40) name, substr(COALESCE(website,''),1,40) web, substr(COALESCE(why,''),1,60) why, first_seen FROM portal_subs ORDER BY first_seen DESC LIMIT 60
+sub	found_by	status	name	web	why	first_seen
+pettysonprestwich	client	client			existing client: sends ConstFix jobs via Fixflo (sales@ inbo	2026-12-16 00:19:32
+elm	client	client			existing client: sends ConstFix jobs via Fixflo (sales@ inbo	2026-12-16 00:19:32
+reactikservices	client	client			existing client: sends ConstFix jobs via Fixflo (sales@ inbo	2026-12-16 00:19:32
+(3 row(s))
+
+$ sql: SELECT id, ts, json_extract(data,'$.ct') ct, json_extract(data,'$.ct_source') ct_src, json_extract(data,'$.search') search, json_extract(data,'$.new') new, json_extract(data,'$.looked') looked, json_extract(data,'$.added') added, json_extract(data,'$.tagged') tagged, substr(json_extract(data,'$.commoncrawl'),1,120) cc, substr(json_extract(data,'$.cache'),1,80) cache, substr(json_extract(data,'$.warc'),1,80) warc, substr(json_extract(data,'$.jobs'),1,60) jobs, substr(json_extract(data,'$.requeue'),1,40) rq FROM events WHERE type='portal_users' ORDER BY id DESC LIMIT 15
+id	ts	ct	ct_src	search	new	looked	added	tagged	cc	cache	warc	jobs	rq
+13725	2026-12-16 01:21:19	0	certspotter	0	0	0	0	0	{"requests":1,"subs":0,"new":0,"crawls_done":0}	{"files":13109,"links":293,"tagged":46}	{"firms":0,"records":0,"tagged":0}	{"keys":{"reed":false,"adzuna":false},"employers":0,"added":	{"requeued":0}
+8762	2026-12-15 21:20:36	0	certspotter	0	0	0	0	0	None	None	None	None	None
+(2 row(s))
+
+$ sql: SELECT COUNT(*) n, MIN(ts) first, MAX(ts) last FROM events WHERE type='portal_users'
+n	first	last
+2	2026-12-15 21:20:36	2026-12-16 01:21:19
+(1 row(s))
+
+$ sql: SELECT ts, source, substr(data,1,250) d FROM events WHERE (type IN ('source_error','source_backoff') AND source LIKE 'portal_users%') ORDER BY id DESC LIMIT 15
+ts	source	d
+2026-12-16 01:20:42	portal_users:commoncrawl	{"why": "robots.txt disallows", "until": "2026-12-16T07:20:42+00:00"}
+(1 row(s))
+
+$ sql: SELECT key, substr(value,1,120) v FROM kv WHERE key LIKE 'cc_%' AND key NOT LIKE 'cc_warc:%' OR key LIKE 'portal_%day' OR key LIKE 'portal_cache_mtime' OR key LIKE 'portal_search_cursor' OR key LIKE 'ray_inbox:fixflo%' ORDER BY key LIMIT 60
+key	v
+cc_backoff_until	2026-12-16T07:20:42+00:00
+portal_cache_mtime	1797383934.2266655
+portal_ct_day	2026-12-16
+portal_search_cursor	4
+portal_search_day	2026-12-16
+ray_inbox:fixflo_backfill	2026-12-16
+(6 row(s))
+
+$ sql: SELECT COUNT(*) n, MIN(value) first, MAX(value) last FROM kv WHERE key LIKE 'cc_warc:%'
+n	first	last
+0	None	None
+(1 row(s))
+
+$ sql: SELECT COUNT(*) n FROM kv WHERE key LIKE 'portal_requeued:%'
+n
+0
+(1 row(s))
+
+$ sql: SELECT ts, substr(data,1,200) d FROM events WHERE type='started' ORDER BY id DESC LIMIT 6
+ts	d
+2026-12-16 02:26:11	{"dry_run": false, "limits_sha256": "2f86eeec48460e280827233a4f227f874bf2b722ce09c8fe9f3d579be2c9ff4b"}
+2026-12-16 01:44:34	{"dry_run": false, "limits_sha256": "8b53002aa3482a1dd99f81be1d6973d7b60b6ed12c60d8395b168eca6f3eb311"}
+2026-12-16 01:07:12	{"dry_run": false, "limits_sha256": "bea43a417bfccd253908f647fe95cbcff837fdd988c86a7b3300a06eeaaa01ad"}
+2026-12-16 00:47:10	{"dry_run": false, "limits_sha256": "bea43a417bfccd253908f647fe95cbcff837fdd988c86a7b3300a06eeaaa01ad"}
+2026-12-16 00:20:31	{"dry_run": false, "limits_sha256": "48ac5f80ee5a2ad72c4a3c3e167d63677ae9d52e057700e4f182123b5e45b313"}
+2026-12-15 23:58:28	{"dry_run": false, "limits_sha256": "e28d59458106c6750a87348a6007016c6d83cdc6a07c0e9d7e39e0f7dc8719aa"}
+(6 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MAX(ts) last FROM events WHERE type IN ('fixflo_client_backfill','fixflo_client_backfill_error','portal_requeued') GROUP BY type
+type	n	last
+fixflo_client_backfill	1	2026-12-16 00:19:32
+(1 row(s))
+
+$ sql: SELECT p.portal, p.how, f.id, substr(f.name,1,40) name, f.domain, f.status, COALESCE(f.channel,'-') ch, substr(COALESCE(f.reject_reason,''),1,50) rr, p.seen_at FROM firm_portals p JOIN firms f ON f.id=p.firm_id ORDER BY p.seen_at DESC LIMIT 80
+portal	how	id	name	domain	status	ch	rr	seen_at
+dwellant	site+cache	3397	ENGEL JACOBS LIMITED	engeljacobs.co.uk	verified	email		2026-12-16 01:21:19
+fixflo	site+cache	3229	Frost's Estate Agents	frosts.co.uk	rejected	-	outside area (London and the towns within about an	2026-12-16 01:21:18
+fixflo	site+cache	3298	Home	bloc-pm.co.uk	rejected	-	outside area (London and the towns within about an	2026-12-16 01:21:18
+fixflo	site+cache	3368	J J Properties	jjpropertieslondon.co.uk	rejected	-	not confirmed corporate (PECR)	2026-12-16 01:21:18
+fixflo	site+cache	3369	Rent My Home	rentmyhome.co.uk	rejected	-	outside area (London and the towns within about an	2026-12-16 01:21:18
+fixflo	site+cache	3382	Nicholas Estate Agents And NEA Lettings	nicholas1882.co.uk	verified	email		2026-12-16 01:21:18
+fixflo	cache	1560	CROWN HOME BUYING AND LETTING LTD	chbl.uk	verified	email		2026-12-16 01:21:17
+fixflo	site+cache	3042	FAIRCROFT ESTATES LIMITED	faircroftestates.co.uk	contacted	email		2026-12-16 01:21:17
+fixflo	site+cache	3109	KEATING ESTATES LIMITED	keatingestates.com	verified	email		2026-12-16 01:21:17
+fixflo	site+cache	1363	Premier Block Management Ltd	pbm-property.com	verified	email		2026-12-16 01:21:16
+fixflo	site+cache	1924	MAPLE ESTATE & LETTING AGENTS LIMITED	mapleestate.co.uk	verified	none		2026-12-16 01:21:16
+fixflo	site+cache	2981	EXPERT ESTATE AGENTS LTD	expertestateagents.co.uk	verified	none		2026-12-16 01:21:16
+fixflo	site+cache	1278	MAXWELLS ESTATES LIMITED	maxwellsestates.com	verified	email		2026-12-16 01:21:15
+fixflo	site+cache	1318	WOODLANDS ESTATES LIMITED	woodlandsestates.com	contacted	form		2026-12-16 01:21:15
+fixflo	cache	821	Kurtis Property	kurtisproperty.co.uk	rejected	-	not confirmed corporate (PECR)	2026-12-16 01:21:14
+fixflo	site+cache	1077	Streets Ahead	streetsahead.info	rejected	-	not confirmed corporate (PECR)	2026-12-16 01:21:14
+fixflo	site+cache	1160	Patricia Shepherd Letting and Management	patriciashepherd.co.uk	rejected	-	not confirmed corporate (PECR)	2026-12-16 01:21:14
+fixflo	site+cache	1165	Portland Estate & Letting Agents	portlandestateagents.co.uk	rejected	-	not confirmed corporate (PECR)	2026-12-16 01:21:14
+fixflo	cache	203	David James	djames.co.uk	rejected	-	not confirmed corporate (PECR)	2026-12-16 01:21:12
+fixflo	cache	243	Goodfellows	goodfellows.co.uk	verified	email		2026-12-16 01:21:12
+fixflo	cache	264	Homecare Estates	homecareestates.co.uk	rejected	-	not confirmed corporate (PECR)	2026-12-16 01:21:12
+fixflo	cache	298	Kubie Gold	kubie-gold.co.uk	verified	email		2026-12-16 01:21:12
+fixflo	cache	1528	SC PROPERTY MANAGEMENT SERVICES LTD	scpropertymanagementservices.com	contacted	email		2026-12-16 01:21:12
+dwellant	cache	2846	PRIME FACILITIES MANAGEMENT LTD	prime-fm.com	rejected	-	repair contractor that competes with us	2026-12-16 01:21:12
+fixflo	site+cache	1865	LIFEBOAT LETTINGS LTD	lifeboatlettings.com	dup	email	duplicate of firm 1829 (same phone number)	2026-12-16 01:21:11
+fixflo	cache	37	Leaders	leaders.co.uk	dup	none	duplicate of firm 356 (same company number 0993909	2026-12-16 01:21:08
+fixflo	cache	1967	KINGS ACCOMMODATION LIMITED	kingsaccommodation.co.uk	verified	email		2026-12-16 01:21:04
+fixflo	cache	1015	Knights Lettings	knights-lettings.co.uk	verified	email		2026-12-16 01:21:03
+fixflo	site+cache	1841	CARINGTON ESTATES LIMITED	carington.co.uk	verified	email		2026-12-16 01:21:03
+fixflo	cache	1714	CHARM LIVING (OPCO) LIMITED	charmliving.co.uk	verified	email		2026-12-16 01:21:02
+fixflo	cache	1558	MY PROPERTY LETTINGS LTD	mypropertylettings.co.uk	rejected	-	group-owned ('part of the MyProperty Group')	2026-12-16 01:21:01
+fixflo	cache	1466	Napier Management Services Limited	napiermanagement.co.uk	rejected	-	outside area (London and the towns within about an	2026-12-16 01:21:00
+fixflo	site+cache	1335	ANTHEA LETTINGS LIMITED	anthealettings.com	rejected	form	looks inactive: files dormant accounts at Companie	2026-12-16 01:20:59
+fixflo	cache	1385	Butlin Property Services	butlinps.co.uk	rejected	-	outside area (London and the towns within about an	2026-12-16 01:20:59
+fixflo	cache	1397	Denfords Property Management	dpmhampshire.co.uk	rejected	-	outside area (London and the towns within about an	2026-12-16 01:20:59
+fixflo	cache	1440	Glide Property Management	glidepm.co.uk	verified	email		2026-12-16 01:20:59
+dwellant	cache	1445	Hillcrest Estate Management Limited	hillcrestestates.co.uk	verified	none		2026-12-16 01:20:59
+fixflo	cache	1446	Hobdens Property Management Ltd	hobdensmanage.co.uk	rejected	-	group-owned ('part of the Trinity Property Group')	2026-12-16 01:20:59
+fixflo	cache	1188	TLS Lettings	tlslettings.co.uk	contacted	email		2026-12-16 01:20:58
+dwellant	cache	1191	Verita Property Group	veritapropertygroup.com	verified	email		2026-12-16 01:20:58
+fixflo	cache	1290	Bridges	bridges.co.uk	rejected	-	big chain ('11 offices')	2026-12-16 01:20:58
+fixflo	cache	1127	Gravity Estates	gravity-estates.com	verified	email		2026-12-16 01:20:57
+fixflo	cache	1148	Kings Lettings (Kings Group)	kings-group.net	rejected	-	big chain ('15 offices')	2026-12-16 01:20:57
+fixflo	cache	1163	PMMS Ltd	pmms.org.uk	verified	email		2026-12-16 01:20:57
+fixflo	cache	990	Griffin Group (block management arm)	griffingroup.co.uk	verified	email		2026-12-16 01:20:56
+dwellant	cache	998	Heritage Management	heritage-management.co.uk	verified	email		2026-12-16 01:20:56
+fixflo	cache	1064	Regions Estates	regionsestates.com	verified	email		2026-12-16 01:20:56
+dwellant	site+cache	949	Aspect Property Management	aspectpropertymanagement.co.uk	rejected	-	area unknown	2026-12-16 01:20:55
+fixflo	cache	962	Castles Estate Agents	castles.london	verified	email		2026-12-16 01:20:55
+fixflo	cache	869	Pollard Machin	pollardmachin.co.uk	verified	email		2026-12-16 01:20:54
+dwellant	cache	875	Property Partners Management	propertypartners.co.uk	verified	email		2026-12-16 01:20:54
+dwellant	cache	710	Boydens	boydens.co.uk	verified	email		2026-12-16 01:20:52
+fixflo	cache	670	Trading Places	tradingplacesproperty.com	verified	email		2026-12-16 01:20:51
+fixflo	cache	682	1st Avenue	1stavenue.co.uk	verified	email		2026-12-16 01:20:51
+fixflo	cache	571	Harsun & Co	harsun.co.uk	verified	email		2026-12-16 01:20:50
+fixflo	cache	576	Horton and Garton	hortonandgarton.co.uk	verified	email		2026-12-16 01:20:50
+fixflo	cache	456	Zenith Property Management	zenithmanagement.co.uk	rejected	-	outside area (London and the towns within about an	2026-12-16 01:20:49
+fixflo	cache	500	Brookings	brookings.co.uk	verified	email		2026-12-16 01:20:49
+dwellant	cache	371	RDSE Property Management	rdsepropertymanagement.co.uk	verified	email		2026-12-16 01:20:48
+fixflo	cache	387	Rose & Co Estates	roseandcoestates.co.uk	verified	email		2026-12-16 01:20:48
+fixflo	cache	408	Spencer Munson	spencermunson.co.uk	rejected	-	not confirmed corporate (PECR)	2026-12-16 01:20:48
+fixflo	cache	323	MB Housing Management	mbhousing.uk	verified	email		2026-12-16 01:20:47
+fixflo	cache	356	Portico	portico.com	verified	form		2026-12-16 01:20:47
+fixflo	cache	246	Greater London Supported Accommodation (	glsa.org.uk	rejected	-	not confirmed corporate (PECR)	2026-12-16 01:20:46
+fixflo	cache	257	Hawes & Co	hawesandco.co.uk	rejected	-	no usable form without CAPTCHA, no email	2026-12-16 01:20:46
+fixflo	cache	118	Accommodate Management	accommodateuk.com	verified	email		2026-12-16 01:20:44
+(66 row(s))
+
+$ sql: SELECT m.channel, m.status, COUNT(DISTINCT m.firm_id) firms FROM messages m JOIN firm_portals p ON p.firm_id=m.firm_id GROUP BY 1,2 ORDER BY firms DESC
+channel	status	firms
+form	sent	4
+form	failed	2
+form	blocked	1
+form	dry_run	1
+(4 row(s))
+
+$ sql: SELECT source, COUNT(*) n, SUM(status='verified') v, SUM(status='rejected') r FROM firms WHERE source LIKE 'portal:%' OR source LIKE 'jobs:%' GROUP BY source
+source	n	v	r
+(0 row(s))
