@@ -55,7 +55,7 @@ FORBIDDEN = [
                      r"card\s*(?:no|number)|\bcvv\b|\bcvc\b|expiry\s+date"),
     ("tax_number", r"\butr\b|unique\s+tax|vat\s*(?:no|number|reg)|tax\s*(?:no|number|reference|code)"),
     ("id_number", r"national\s+insurance|\bni\s*(?:no|number)\b|passport|driving\s+licen[cs]e|licen[cs]e\s+number|"
-                  r"date\s+of\s+birth|\bdob\b|birth\s*day|\bage\b|\bid\s*(?:no|number)\b|identity\s+(?:document|number)"),
+                  r"date\s+of\s+birth|\bdob\b|birth\s*day|\bid\s*(?:no|number)\b|identity\s+(?:document|number)"),
 ]
 
 # A CAPTCHA / anti-spam question box (maths sum, 'type the characters', CF7 quiz...): never answered by the bot - it
@@ -73,9 +73,16 @@ def is_captcha_box(key: str) -> bool:
     return bool(CAPTCHA_BOX.search(key or ""))
 
 
+# Ray (16 Dec 04:30, 'requires odd boxes like ... 28 years old'): an AGE box gets his figure, identity.form_age in
+# config/limits.yaml (28). Never a date of birth (FORBIDDEN above: that form is skipped). 'Age of the property /
+# building / boiler' is not about us.
+AGE_KEY = re.compile(r"(?<!property\s)(?<!building\s)\bage\b(?!\s+of\s+(?:the\s+|your\s+)?(?:property|building|"
+                     r"boiler|home|house|roof|block|premises))|how\s+old\s+are\s+you|\byour\s+age\b", re.I)
+
 # Text boxes we answer (checked in order: postcode before address, line 2 before street...)
 TEXT_KINDS = [
     ("postcode", r"post\s*code|postal\s*code|\bzip\b|\bpost\s*town\b"),
+    ("age", AGE_KEY.pattern),
     # a reference / job / order number: we have none yet -> 'New enquiry' (Ray 15 Dec: answer, don't skip)
     ("reference", r"\b(?:your\s+)?ref(?:erence)?\b\.?(?:\s*(?:no\.?|number|#|code))?|\b(?:job|order|enquiry|inquiry|quote|"
                   r"booking|case|ticket|invoice|customer|client|account\s+ref)\s*(?:no\.?|number|ref(?:erence)?|id|#)\b"),
@@ -112,7 +119,9 @@ NEVER_PICK = re.compile(r"unsubscribe|opt[\s-]?out|stop\s+(?:emails|contact)|rem
                         # Ray (15 Dec 01:42): never a marketing / newsletter opt-in, an account or a paid service
                         r"newsletter|mailing\s+list|e-?mail\s+list|marketing|special\s+offers|subscribe|sign[\s-]*up|"
                         r"create\s+(?:an?\s+)?account|register\s+(?:an?\s+)?account|\bpaid\b|premium|subscription|"
-                        r"buy\s+now|pricing\s+plan", re.I)
+                        r"buy\s+now|pricing\s+plan|"
+                        # Ray 16 Dec 04:49: an enquiry type we never pick - not what our message is
+                        r"complain|\bpraise\b|compliment|\bfeedback\b|testimonial", re.I)
 # Ray (15 Dec 01:42, 'select random'): any choice still on its placeholder gets an answer - the true one where ConstFix
 # has one, else the closest to a contractor working for landlords and agents, in this order, else the first real one
 GENERAL_PREF = [r"\blettings?\b|\bletting\b", r"property\s+manag|block\s+manag|estate\s+manag|\bmanagement\b",
@@ -133,8 +142,63 @@ HEARD_PREF = [r"search\s*engine|google|bing|internet|online|web\s*search|\bweb\b
 
 
 def _real(options: list[dict], key: str = "t") -> list[dict]:
+    """Real options: not the placeholder ('Please select', '--', or the question itself: 'What would you like to speak
+    about?', live 16 Dec Brecker Grossmith)."""
     return [o for o in options if o.get("v", "x") != "" and (o.get(key) or "").strip()
-            and not re.match(r"^\s*(?:-+|please|select|choose|pick|\(?none\)?$)", o[key], re.I)]
+            and not re.match(r"^\s*(?:-+|please|select|choose|pick|\(?none\)?$)", o[key], re.I)
+            and not o[key].strip().endswith("?")]
+
+
+# Ray 16 Dec 04:50 (Brecker Grossmith, 'Please select a topic' - 'What would you like to speak about?' left empty): a
+# topic / subject / reason / enquiry-type list -> the honest fit in this order; never a viewing, valuation, buying,
+# selling, complaint, praise or tenancy / repair topic; else the first real option
+TOPIC_KEY = re.compile(r"\btopic\b|\bsubject\b|speak\s+(?:to\s+us\s+|with\s+us\s+)?about|talk\s+(?:to\s+us\s+)?about|"
+                       r"\breason\b|regarding|nature\s+of|enquiry\s+(?:type|about|is\s+about)|type\s+of\s+(?:enquiry|inquiry)|"
+                       r"inquiry\s+type|what\s+(?:is\s+)?(?:your|the)\s+(?:enquiry|inquiry|query)|how\s+can\s+we\s+help|"
+                       r"query\s+type|what\s+(?:can|could)\s+we\s+help|help\s+with", re.I)
+# ('I'm interested in…' service lists keep Ray's 15 Dec 01:42 order - lettings first - in GENERAL_PREF)
+TOPIC_PREF = [r"general\s+(?:enquir|inquir|quer|question)", r"^\s*general\b|\bgeneral\b", r"^\s*other\b|\bother\b|"
+              r"something\s+else|not\s+listed", r"call\s*-?\s*back", r"contractors?", r"suppliers?",
+              r"partner(?:ship)?|new\s+business|business\s+(?:enquir|inquir|opportunit|development)|work\s+with\s+us",
+              r"property\s+manag|block\s+manag|estate\s+manag", r"\blettings?\b", r"landlord"]
+TOPIC_NEVER = re.compile(r"viewing|valuation|apprais|\bbuy(?:ing|er)?\b|purchas|\bsell(?:ing|er)?\b|\bsales?\b|"
+                         r"complain|praise|compliment|feedback|tenan|repair|maintenance\s+(?:request|issue)|report\s+a|"
+                         r"\bfault|\bemergenc|\brent(?:ing|er)?\b|mortgage", re.I)
+
+
+# Ray 16 Dec 04:49 (live KEYSTAGE C.I.C.: 'Please check the relevant box' - General / Praise / Suggestion / 'I am a
+# Landlord with a property to let' / 'Interested in Joining Organisation'; the old order ticked the landlord one): an
+# enquiry-type group of tick boxes gets ONE honest fit in this order; never a statement about us that isn't true
+ENQUIRY_PREF = [r"general\s+(?:enquir|inquir|quer|question)", r"^\s*general\b|\bgeneral\b",
+                r"^\s*other\b|\bother\b|something\s+else", r"new\s+business|business\s+(?:enquir|inquir|opportunit|development)",
+                r"\bsuppliers?\b", r"\bcontractors?\b"]
+CLAIM = re.compile(r"\bi\s*(?:am|'m)\s+(?:an?\s+)?(?!(?:contractor|supplier|business|company|trade\w*|service\s+provider)\b)"
+                   r"\w+|\bi\s+(?:have|own|rent|live|want\s+to\s+(?:buy|sell|rent|let|join))\b|\bjoin(?:ing)?\b", re.I)
+
+
+def enquiry_fit(text: str) -> bool:
+    """One of Ray's honest enquiry types (General / Other / New business / Suppliers / Contractors), not a claim."""
+    return honest_choice(text) and not CLAIM.search(text or "") and any(re.search(p, text or "", re.I) for p in ENQUIRY_PREF)
+
+
+ENQUIRY_WORDS = re.compile(r"\bgeneral\b|praise|complain|feedback|suggestion|compliment|\benquir|\binquir|\bquer(?:y|ies)\b|"
+                           r"\bquestion\b", re.I)
+
+
+def enquiry_type_pick(options: list[dict], k: str = "t") -> str | None:
+    """The best honest enquiry type among tick boxes / options (ENQUIRY_PREF order), or None. Only for a group of
+    enquiry TYPES (General / Praise / Complaint / Suggestion...): a list of services keeps Ray's 01:42 order."""
+    if not any(ENQUIRY_WORDS.search(o.get(k) or "") for o in options):
+        return None
+    fit = [o for o in _real(options, k) if enquiry_fit(o[k])]
+    o = _first_match(fit, ENQUIRY_PREF, k)
+    return o["v"] if o else None
+
+
+def honest_choice(text: str) -> bool:
+    """An option ConstFix can honestly pick / tick (not marketing, complaints, praise, a client's request...)."""
+    return bool((text or "").strip()) and not NEVER_PICK.search(text) and not TOPIC_NEVER.search(text) \
+        and not CLIENT_SEEKER.search(text)
 
 
 def forbidden(key: str) -> str | None:
@@ -165,10 +229,36 @@ def _fit(options: list[str], maxlen: int | None) -> str | None:
     return None
 
 
-def text_value(kind: str, f: dict, today: date | None = None) -> str | None:
-    """What goes in a required text / date / number box of this kind (None: nothing fits its size)."""
-    o, t, ml = office(), (f.get("type") or "text").lower(), f.get("maxlen")
+def office_for(ident: dict | None = None) -> dict:
+    """office() with the parts Ray put under identity in config/limits.yaml (form_address: number, number_digits,
+    street, town, postcode, flat, flat_digits - the registered office from docs/MEMORY.md; nothing invented)."""
+    o = office()
+    a = (ident or {}).get("form_address") or {}
+    for k in ("number", "street", "town", "postcode"):
+        if a.get(k):
+            o[k] = str(a[k])
+    o["number_digits"] = str(a.get("number_digits") or re.sub(r"\D.*$", "", o["number"]) or o["number"])
+    o["flat"] = str(a.get("flat") or "N/A")
+    o["flat_digits"] = str(a.get("flat_digits") or o["number_digits"])
+    if a.get("number") or a.get("street"):
+        o["line1"] = f"{o['number']} {o['street']}"
+    o["full"] = f"{o['line1']}, {o['town']} {o['postcode']}"
+    return o
+
+
+STREET_ONLY = re.compile(r"street\s*name|road\s*name", re.I)
+
+
+def text_value(kind: str, f: dict, today: date | None = None, ident: dict | None = None) -> str | None:
+    """What goes in a required text / date / number box of this kind (None: nothing fits its size).
+    ident = the identity block of config/limits.yaml: form_age for an age box (Ray 16 Dec 04:30: 28), form_address
+    for the office parts (Ray 16 Dec: a flat / house number box gets our registered office, '71-75' / 'N/A', or
+    '71' where only digits are allowed - never a made-up number)."""
+    o, t, ml = office_for(ident), (f.get("type") or "text").lower(), f.get("maxlen")
     day = next_working_day(today)
+    if kind == "age":
+        age = (ident or {}).get("form_age")
+        return str(int(age)) if age not in (None, "") else None
     if t == "date":
         return day.isoformat()
     if t == "datetime-local":
@@ -181,15 +271,19 @@ def text_value(kind: str, f: dict, today: date | None = None) -> str | None:
     if t == "time":
         return "10:00"
     if t == "number":
+        if kind in ("house_number", "flat_number"):
+            return o["number_digits"] if kind == "house_number" else o["flat_digits"]
         return "0" if kind == "budget" else "1"
     vals = {
         "postcode": [o["postcode"], o["postcode"].replace(" ", "")],
-        "flat_number": ["N/A", "-"],
-        "house_number": [o["number"], o["number"].split("-")[0]],
+        "flat_number": [o["flat"], "-", o["flat_digits"]],
+        "house_number": [o["number"], o["number_digits"]],
         "house_name": ["ConstFix Ltd", "N/A"],
         "block_name": ["N/A (supplier enquiry)", "N/A"],
         "address_line2": ["Covent Garden", o["town"]],
-        "street": [o["line1"], o["street"]],
+        # 'Shelton Street' alone when the box asks for the street NAME or the form has its own house-number box
+        "street": ([o["street"]] if STREET_ONLY.search(f.get("label") or "") or f.get("number_box") else [])
+                  + [o["line1"], o["street"]],
         "county": ["Greater London", "London"],
         "town": [o["town"]],
         "address": [o["full"], f"{o['line1']}, {o['town']}", o["line1"]],
@@ -238,7 +332,15 @@ TRUE_FOR_US = re.compile(r"\b(?:business|company|commercial|corporate|trade|prof
                          r"tradesperson|trades(?:wo)?man|service\s+provider|vendor|insured|insurance|accredited|"
                          r"chas|safecontractor|vat\s+registered|based\s+in\s+london|cover\s+london|in\s+london|"
                          r"happy\s+(?:for\s+us\s+)?to\s+be\s+contacted|can\s+we\s+(?:contact|call|email)|"
-                         r"may\s+we\s+(?:contact|call|email)|okay\s+to\s+(?:contact|call|email))\b", re.I)
+                         r"may\s+we\s+(?:contact|call|email)|okay\s+to\s+(?:contact|call|email)|"
+                         # Ray 16 Dec 04:30 ('are you happy for us to contact you' -> Yes)
+                         r"(?:happy|willing|ok|okay|content)\s+for\s+(?:us|you|the\s+team)\s+to\s+(?:contact|call|e-?mail|"
+                         r"get\s+(?:in\s+)?(?:touch|back)|respond|reply)|consent\s+to\s+(?:be(?:ing)?\s+)?contact\w*)\b", re.I)
+# Ray 16 Dec 04:30 ('are you over 18' -> Yes): true for an adult manager; his form age is 28 (identity.form_age), so
+# only 'over 16 / 18 / 21' style questions are Yes, never an older threshold
+AGE_YES = re.compile(r"\b(?:over|above)\s+(?:the\s+age\s+of\s+)?(?:16|18|21)\b|\baged?\s+(?:16|18|21)\s*(?:\+|or\s+(?:over|"
+                     r"above|older)|and\s+(?:over|above))|\b(?:16|18|21)\s*(?:\+|years?\s+(?:of\s+age\s+|old\s+)?or\s+(?:over|"
+                     r"older|above))|\b(?:an\s+)?adult\b|\blegal\s+age\b", re.I)
 NEVER_YES = re.compile(r"newsletter|marketing|offers|subscribe|mailing\s+list|email\s+list|updates|overseas|abroad|"
                        r"tenant|landlord|owner|leaseholder|resident|buyer|buying|selling|seller|first[\s-]time|"
                        r"mortgage|valuation|existing\s+(?:client|customer)|already\s+(?:a\s+)?(?:client|customer|"
@@ -253,20 +355,60 @@ def yes_no(options: list[dict], key: str, k: str = "t") -> tuple[str | None, str
     if not (yes and no) or len(yes) + len(no) < len(real) - 1:        # not a Yes / No question (one extra allowed)
         return None, "none"
     q = key or ""
-    if TRUE_FOR_US.search(q) and not NEVER_YES.search(q):
+    if is_true_for_us(q):
         return yes[0]["v"], "yes_no"
     return no[0]["v"], "yes_no"
 
 
-def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "t") -> tuple[str | None, str]:
+def is_true_for_us(q: str) -> bool:
+    """A yes / no question or a lone tick box whose 'yes' is TRUE of ConstFix / Ray (a business, a contractor, over
+    18, happy to be contacted...), and nothing a property client would be (tenant, owner, buyer, marketing...)."""
+    q = q or ""
+    return bool((TRUE_FOR_US.search(q) or AGE_YES.search(q)) and not NEVER_YES.search(q))
+
+
+AGE_RANGE = re.compile(r"(\d{1,3})\s*(?:-|–|to)\s*(\d{1,3})|(\d{1,3})\s*(?:\+|or\s+(?:over|older|above)|and\s+(?:over|"
+                       r"above))|(?:under|below|less\s+than)\s+(\d{1,3})|(?:over|above)\s+(\d{1,3})", re.I)
+
+
+def age_option(options: list[dict], age: int, k: str = "t") -> dict | None:
+    """The age band holding `age` ('25-34', '25 to 34', '18+', 'Under 18', 'Over 65'); a single number = that age."""
+    for o in options:
+        m = AGE_RANGE.search(o[k])
+        if m:
+            lo, hi, plus, under, over = m.groups()
+            if (lo and int(lo) <= age <= int(hi)) or (plus and age >= int(plus)) or (under and age < int(under)) \
+                    or (over and age > int(over)):
+                return o
+        elif re.fullmatch(r"\s*(\d{1,3})\s*", o[k]) and int(o[k]) == age:
+            return o
+    return None
+
+
+# Ray (04:33, a 'Region' list left empty): a location / region / office choice -> London first, then the wider
+# areas London is in, then 'Other'; else the first real option ('select random' for odd required choices)
+LOCATION_PREF = [r"\blondon\b|central|west\s*end|covent|camden|westminster|city\s+of",
+                 r"south[\s-]*east|home\s+counties|\bse\b", r"\bengland\b", r"\bu\.?k\.?\b|united\s+kingdom|great\s+britain|"
+                 r"\bgb\b|\bbritain\b|national|nationwide", r"\bother\b"]
+LOCATION_KEY = re.compile(r"\bregion\b|\blocation\b|\barea\b|\bcountry\b|\bcounty\b|\bborough\b|\boffice\b|\bbranch\b|"
+                          r"\btown\b|\bcity\b|where\s+are\s+you|nearest", re.I)
+
+
+def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "t",
+           age: int | None = None) -> tuple[str | None, str]:
     """A required select / radio choice by Ray's rule. -> (value, how): how is 'yes_no' / 'who' / 'heard' / 'budget' /
-    'count' / 'date' / 'property_side' / 'any' / 'client_side' (only when nothing else exists), or (None, 'none')."""
+    'count' / 'date' / 'age' / 'location' / 'property_side' / 'any' / 'client_side' (only when nothing else exists),
+    or (None, 'none'). age = identity.form_age (an 'Age' list: the band holding it)."""
     real = [o for o in _real(options, k) if not NEVER_PICK.search(o[k])]
     if not real:
         return None, "none"
     v, how = yes_no(real, key, k)
     if v is not None:
         return v, how
+    if age and AGE_KEY.search(key or ""):
+        o = age_option(real, int(age), k)
+        if o:
+            return o["v"], "age"
     if kind == "heard" or re.search(r"hear|find\s+(?:out\s+about\s+)?us|referr|source", key, re.I):
         o = _first_match(real, HEARD_PREF, k)
         if o:
@@ -283,10 +425,15 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
         o = next((x for x in real if SOON.search(x[k])), None) or \
             next((x for x in real if re.search(nwd, x[k], re.I)), None) or real[0]
         return o["v"], "date"
-    if tk in ("town", "county", "address"):
-        o = _first_match(real, [r"\blondon\b|central|west\s*end|covent|camden|westminster|city\s+of", r"\bother\b"], k)
+    if tk in ("town", "county", "address") or LOCATION_KEY.search(key or "") or kind in ("city", "country"):
+        o = _first_match(real, LOCATION_PREF, k)
         if o:
             return o["v"], "location"
+    if TOPIC_KEY.search(key or ""):
+        o = _first_match(real, TOPIC_PREF, k, avoid=TOPIC_NEVER) or \
+            next((x for x in real if not TOPIC_NEVER.search(x[k]) and not CLIENT_SEEKER.search(x[k])), None)
+        if o:
+            return o["v"], "topic"
     if not WHO_KEY.search(key or ""):            # 'I'm interested in...', 'Department', 'Service'...: Ray's order
         o = _first_match(real, GENERAL_PREF, k)
         if o:
@@ -312,7 +459,12 @@ LABEL = {"general": "closest option (Ray's order)", "yes_no": "the true Yes / No
          "title": "Mr", "job_title": "Manager", "company": "ConstFix Ltd", "website": "constfix.co.uk",
          "subject": "our subject", "contact_method": "email", "best_time": "any time", "country": "United Kingdom",
          "city": "London", "reference": "'New enquiry'", "privacy": "ticked (privacy box)",
-         "consent": "ticked (required consent)", "choice_tick": "ticked (closest option)"}
+         "consent": "ticked (required consent)", "choice_tick": "ticked (closest option)",
+         "age": "our age (Ray's 28)", "true_tick": "ticked (true for us: over 18 / happy to be contacted)",
+         "required marketing": "ticked (required marketing)", "privacy_optional": "ticked (privacy / terms box)",
+         "consent_optional": "ticked (consent box)", "custom_choice": "closest option (styled list)",
+         "topic": "closest topic (general / other / call back...)",
+         "enquiry_type": "honest enquiry type (General / Other...)"}
 
 
 def describe(kind: str) -> str:

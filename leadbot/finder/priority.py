@@ -91,6 +91,8 @@ def found_priority(ctx, source: str | None, segment: str | None, hints: dict | N
         base += min(0.15, 0.05 * math.log2(1 + int(h["blocks"])))
     if h.get("new_blocks"):
         base += 0.05                  # taking on new blocks now
+    if h.get("new_block"):
+        base += 0.1                   # a block company set up care of it in the last 14 days (new_blocks.py)
     if h.get("takeover"):
         base += 0.2                   # just took over a block from another agent: needs contractors now
     if h.get("new_company"):

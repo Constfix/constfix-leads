@@ -163,6 +163,7 @@ class Site:
     portals: dict = field(default_factory=dict)            # repair portal it links to / embeds -> url (agent 5)
     error: str | None = None
     legal_links: list[str] = field(default_factory=list)  # the home page's privacy / terms / complaints / cookie links
+    site_name: str = ""                                    # home page og:site_name, as written (IMP6: junk names)
     # ENH1 (16 Dec): the home page's own names, as written: og:site_name, <title>, first two h1, schema.org
     # Organization 'name' (heads) and schema.org 'legalName' (ld_legal) - for the 'name+domain+postcode' PECR proof
     heads: list[str] = field(default_factory=list)
@@ -395,6 +396,8 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
             bits.append(m.get("content") or "")
         bits += [h.get_text(" ") for h in soup.find_all("h1")[:2]]
         site.strong = " ".join(" ".join(bits).split()).lower()
+        og = soup.find("meta", property="og:site_name") or soup.find("meta", attrs={"name": "application-name"})
+        site.site_name = " ".join(str((og.get("content") if og else "") or "").split())[:120]
         try:                        # ENH1: the site's own names, as written (checker/namepostcode.py)
             heads = [m.get("content") or "" for m in soup.find_all("meta", property="og:site_name")]
             heads += [soup.title.get_text(" ") if soup.title else ""] + [h.get_text(" ") for h in soup.find_all("h1")[:2]]

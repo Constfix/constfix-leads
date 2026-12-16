@@ -1,0 +1,9 @@
+<!doctype html><html><head><title>Valuations</title></head><body><h1>Book a valuation</h1>
+<!-- BUG1: the firm's form address is its valuation page; its general form is one link away. -->
+<p><a href="/bug1_contact.html">Contact us</a></p>
+<form id="val" action="/api/status/200" method="post">
+  <p><label for="vn">Your name</label><input id="vn" name="vname" required></p>
+  <p><label for="ve">Email</label><input id="ve" type="email" name="vemail" required></p>
+  <p><label for="vm">About your property</label><textarea id="vm" name="vnotes" required></textarea></p>
+  <button type="submit">Send</button>
+</form></body></html>

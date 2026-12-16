@@ -87,8 +87,8 @@ animation:pulse 1.6s infinite}@keyframes pulse{50%{opacity:.25}}
 
 JS = r"""
 const tg = window.Telegram && window.Telegram.WebApp;
-const TABS_REST = [["forms","Forms"],["today","Today"],["quality","Lead quality"],["leads","Leads"],["find","Find a firm"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
-              ["rotation","Rotation"],["costs","Costs"],["changes","What's new"]];
+const TABS_REST = [["forms","Forms"],["inbox","Messages"],["reports","Reports"],["today","Today"],["quality","Lead quality"],["leads","Leads"],["find","Find a firm"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
+              ["rotation","Rotation"],["quotes","Quotes"],["kit","Reply kit"],["costs","Costs"],["settings","Settings"],["changes","What's new"]];
 let LV = null, liveBusy = false, picked = false;
 function tabsList() {
   const live = ["live", "Live"], open = LV && LV.counters && LV.counters.window_open;
@@ -113,15 +113,16 @@ document.addEventListener("click", e => {
 function tabsBar() {
   $("#tabs").innerHTML = tabsList().map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
   document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { picked = true; tab = b.dataset.t; render(); window.scrollTo(0, 0);
-    if (tab === "live") loadLive(); });
+    if (tab === "live") loadLive(); else if (APP_TABS.has(tab)) loadTab(tab); });
   const on = $("#tabs button.on"); if (on && on.scrollIntoView) on.scrollIntoView({block: "nearest", inline: "center"});
 }
 
 function banners() {
   const m = D.meta || {}; let h = "";
   if (m.dry_run) h += `<div class="banner dry">DRY RUN: nothing is really sent yet. Numbers show what would have gone out.</div>`;
-  if (m.paused) h += `<div class="banner stopb">Bot is PAUSED (send /resume in the chat).</div>`;
-  if (m.forms_paused) h += `<div class="banner stopb">Forms are paused after complaints (send /resume_forms).</div>`;
+  if (m.paused) h += `<div class="banner stopb">Bot is PAUSED (Settings → Sending).</div>`;
+  if (m.forms_paused) h += `<div class="banner stopb">Contact forms are paused (Settings → Sending).</div>`;
+  if (m.emails_paused) h += `<div class="banner stopb">Cold emails are paused (Settings → Sending).</div>`;
   return h;
 }
 
@@ -156,7 +157,7 @@ function timelineCard() {
   s += `<line x1="${pad}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--warn)" stroke-dasharray="4 3"/><text x="0" y="${y + 3}">${Math.round(L.need_per_hour)}</text></svg>`;
   const pace = L.ahead >= 0 ? `<span style="color:var(--good)">${L.ahead} ahead of pace</span>` : `<span style="color:var(--bad)">${-L.ahead} behind pace</span>`;
   return card("Today hour by hour", s + `<div class="sub"><span style="color:var(--btn)">■</span> forms · <span style="color:var(--good)">■</span> emails · dashed line = ${L.need_per_hour}/hour needed for ${L.target} by ${L.end || '17:30'}</div>
-    <div style="margin-top:6px">${L.done} forms done, ${L.expected_now} needed by now: ${pace}</div>`);
+    <div style="margin-top:6px">${L.done} accepted${L.sent != null && L.sent !== L.done ? ` (${L.sent} sent)` : ""}, ${L.expected_now} needed by now: ${pace}</div>`);
 }
 
 function vFind() {
@@ -206,7 +207,7 @@ function vToday() {
   const t = D.today; if (!t || t.error) return timelineCard() + card("Today", `<span class="err">${esc(t && t.error)}</span>`);
   const f = t.forms, pn = Math.min(100, 100 * f.new / Math.max(1, f.target)), pr = Math.min(100 - pn, 100 * f.rotation / Math.max(1, f.target));
   let h = timelineCard() + card(D.meta && D.meta.dry_run ? "Contact forms today (dry run)" : "Contact forms today",
-    `<div class="big">${f.total} <span class="sub">of ${f.target} target</span></div>
+    `<div class="big">${f.accepted ?? f.total} <span class="sub">of ${f.target} accepted${f.accepted != null && f.total !== f.accepted ? ` · ${f.total} sent in all` : ""}</span></div>
      <div class="bar" style="margin:8px 0"><i class="new" style="width:${pn}%"></i><i class="rot" style="width:${pr}%"></i></div>
      <div class="sub"><span style="color:var(--btn)">■</span> ${f.new} new firms &nbsp; <span style="color:var(--rot)">■</span> ${f.rotation} 2-week rotation &nbsp; ✗ ${f.failed} failed${f.halved ? " &nbsp; ⚠ cap halved today (complaint)" : ""}</div>`);
   h += `<div class="grid">` + card("Emails (sales@)", `<div class="big">${t.emails.sent}</div><div class="sub">cap today ${t.emails.cap}</div>`)
@@ -287,7 +288,10 @@ document.addEventListener("click", e => {       // inline handlers are blocked b
   if (what === "copy") bhCopy(id); else bhDone(id, what === "sent");
 });
 
-function bhSay(m) { if (tg && tg.showAlert) tg.showAlert(m); else alert(m); }
+function bhSay(m) {        // APP1: Telegram refuses a 2nd popup while one is open (or on old apps): never lose the message
+  try { if (tg && tg.showAlert) return tg.showAlert(String(m)); } catch (e) {}
+  try { alert(m); } catch (e) {}
+}
 
 async function bhDone(id, sent) {
   try {
@@ -304,10 +308,13 @@ function blockersCard() {
   const F = B.filtered_line ? `<div class="sub" style="margin-top:6px">🧹 ${esc(B.filtered_line)}</div>` : "";
   const fx = (B.fixed || []).length ? `<div class="sub" style="margin-top:8px"><b>No longer blocking</b> (answered now):</div>` +
     B.fixed.map(x => `<div class="sub">✓ ${esc(x.label)} – ${esc(x.hint)} (${+x.week} this week before the fix)</div>`).join("") : "";
-  if (!(B.rows || []).length) return card("What's stopping forms", `<div class="sub">Nothing blocked forms in the last 7 days.</div>` + fx + F);
+  const sk = (B.skipped || []).length ? `<div class="sub" style="margin-top:8px"><b>Skipped on purpose</b> (not tried, not a failure):</div>` +
+    B.skipped.map(x => `<div class="sub">– skipped: ${esc(x.label)} – ${esc(x.hint)} (${+x.day} today, ${+x.week} this week)</div>`).join("") : "";
+  const fw = B.firewall_line ? `<div class="sub" style="margin-top:6px">🧱 ${esc(B.firewall_line)}</div>` : "";
+  if (!(B.rows || []).length) return card("What's stopping forms", `<div class="sub">Nothing blocked forms in the last 7 days.</div>` + fx + sk + fw + F);
   const r = `<table><tr><th>Still blocking</th><th>Today</th><th>Week</th></tr>` + B.rows.map(x =>
     `<tr><td><b>${esc(x.label)}</b><div class="sub">${esc(x.hint)}</div></td><td class="num">${+x.day}</td><td class="num">${+x.week}</td></tr>`).join("") + `</table>`;
-  return card("What's stopping forms", r + fx + `<div class="sub" style="margin-top:6px">Forms tried: ${+B.attempted_day} today, ${+B.attempted_week} this week.</div>` + F);
+  return card("What's stopping forms", r + fw + fx + sk + `<div class="sub" style="margin-top:6px">Forms tried: ${+B.attempted_day} today, ${+B.attempted_week} this week.</div>` + F);
 }
 
 function vLeads() {
@@ -563,8 +570,9 @@ function vLive() {
   const c = LV.counters;
   let h = `<div class="grid">` +
     card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${c.dry_run ? +c.forms : +c.forms_confirmed}</span><span class="sub">/ ${+c.forms_target}${c.dry_run ? "" : ` accepted · ${+c.forms_tried} tried`}</span></div>${bar(c.dry_run ? c.forms : c.forms_confirmed, c.forms_target, "sent")}${c.dry_run ? "" : `<div class="sub">✅ ${+c.forms_confirmed} · 🟡 ${+c.forms_unconfirmed} · ❌ ${+c.forms_failed}</div>`}`) +
-    card("Emails today", `<div class="counter"><span class="big">${+c.emails}</span><span class="sub">/ ${+c.emails_cap}</span></div>${bar(c.emails, c.emails_cap, "new")}${c.email_window ? `<div class="sub">Emails go out ${esc(c.email_window)} on weekdays${c.email_window_open ? " (sending now)" : ""}</div>` : ""}${(c.big_managers_email || c.portal_users_email) ? `<div class="sub">Email lane: ${+c.big_managers_email} big block managers, ${+c.portal_users_email} Fixflo / Dwellant users</div>` : ""}`) + `</div>`;
-  h += `<div class="sub" style="margin:0 2px">${c.window_open ? `<span class="live-dot"></span>Sending now (${esc(c.window)})` : `Sending window ${esc(c.window)}: closed now`} · updated ${esc(LV.generated)} · refreshes every 15 s</div>`;
+    card("Emails today", `<div class="counter"><span class="big">${+c.emails}</span><span class="sub">/ ${+c.emails_cap}</span></div>${bar(c.emails, c.emails_cap, "new")}${c.email_window ? `<div class="sub">Emails go out ${esc(c.email_window)} ${esc(c.email_days || "on weekdays")}${c.email_window_open ? " (sending now)" : ""}</div>` : ""}${(c.big_managers_email || c.portal_users_email) ? `<div class="sub">Email lane: ${+c.big_managers_email} big block managers, ${+c.portal_users_email} Fixflo / Dwellant users</div>` : ""}`) + `</div>`;
+  const fo = c.forms_window ? c.forms_open : c.window_open, fw = c.forms_window || c.window;   // APP1: forms' own hours
+  h += `<div class="sub" style="margin:0 2px">${fo ? `<span class="live-dot"></span>Forms sending now (${esc(fw)})` : `Forms window ${esc(fw)}: closed now`} · updated ${esc(LV.generated)} · refreshes every 15 s</div>`;
   const items = (LV.items || []).map(i => `<li class="${i.grey ? "grey" : ""}"><span class="tm">${esc(i.time)}</span><span class="ic">${esc(i.icon)}</span>
       <span class="tx">${i.site ? link(i.site, i.text) : `<b>${esc(i.text)}</b>`}${i.sub ? `<div class="sub">${esc(i.sub)}</div>` : ""}</span>
       ${i.proof_id ? proofBtn(i.proof_id, i.proof_tone, i.proof_caption, i.proof_full) : ""}</li>`).join("");
@@ -586,11 +594,18 @@ async function loadLive() {
   else tabsBar();
 }
 
-const VIEWS = {live: vLive, changes: vChanges, find: vFind, forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts};
+const VIEWS = {live: vLive, changes: vChanges, find: vFind, forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts,
+               inbox: vInbox, reports: vReports, quotes: vQuotes, kit: vKit, settings: vSettings};
 
 function render() {
   tabsBar();
   if (tab === "live") { $("#main").innerHTML = (D ? banners() : "") + vLive(); $("#upd").textContent = D && D.meta ? "updated " + (D.meta.generated || "") : ""; return; }
+  if (APP_TABS.has(tab)) {            // IMP5 pages: their own data (/api/app/*), no need to wait for the dashboard's
+    const keep = document.activeElement && document.activeElement.id ? document.activeElement.id : "";
+    $("#main").innerHTML = (D ? banners() : "") + VIEWS[tab]();
+    if (keep && document.getElementById(keep) && document.getElementById(keep).tagName === "INPUT") document.getElementById(keep).focus();
+    afterRender(); return;
+  }
   if (!D) return;
   $("#main").innerHTML = banners() + VIEWS[tab]();
   document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { win = b.dataset.w; render(); });
@@ -598,18 +613,27 @@ function render() {
 }
 
 async function load() {
-  if (!tg || !tg.initData) { $("#main").innerHTML = `<div id="msg">Open this from the ConstFix Leads bot in Telegram (menu button “Dashboard”).</div>`; return; }
+  if (!tg || !tg.initData) { $("#main").innerHTML = `<div id="msg">Open this from the ConstFix Leads bot in Telegram (menu button “ConstFix Leads”).</div>`; return; }
   try {
     const r = await fetch("/api/dashboard", {headers: {"X-Telegram-Init-Data": tg.initData}, cache: "no-store"});
     const j = await r.json();
     if (!r.ok) { $("#main").innerHTML = `<div id="msg">${esc(j.error || "Not allowed")}</div>`; return; }
-    D = j; if (tab !== "find" || !$("#fq")) render();
+    D = j; if (!APP_TABS.has(tab) && (tab !== "find" || !$("#fq"))) render();
   } catch (e) { if (!D) $("#main").innerHTML = `<div id="msg">Can't reach the bot right now. Pull down or reopen.</div>`; }
 }
 
+"""
+
+JS_INIT = r"""
 if (tg) { tg.ready(); tg.expand(); try { document.documentElement.dataset.theme = tg.colorScheme || ""; } catch (e) {} }
-tabsBar(); loadLive(); load();
+deepLink(); tabsBar(); loadLive(); load();
 setInterval(() => { if (!document.hidden && ($("#ov").style.display !== "block")) load(); }, 30000);
 setInterval(() => { if (!document.hidden && tab === "live") loadLive(); }, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { load(); if (tab === "live") loadLive(); } });
 """
+
+
+from .app_page import CSS as _APP_CSS, JS as _APP_JS    # noqa: E402  IMP5: Messages, Reports, Quotes, Reply kit, Settings
+
+HTML = HTML.replace("</style>", _APP_CSS + "</style>", 1)
+JS = JS + _APP_JS + JS_INIT

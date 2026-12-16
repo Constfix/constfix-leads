@@ -300,6 +300,9 @@ def sweep(ctx, apply: bool = True, limit: int = SWEEP_PER_RUN) -> dict | None:
         odd, odd_why, seg2, ft2 = oddities.judge(f["name"], site.strong, f["segment"], f["firm_type"])
         if not reason and odd == "reject":
             reason = odd_why
+        if not reason:                            # BUG1: a firm whose business is abroad (GP Properties, Dublin)
+            reason = oddities.abroad(site.strong, site.scan,
+                                     list(site.postcodes or []) + ([f["postcode"]] if f["postcode"] else []))
         if odd == "relabel":
             out["relabelled"] += 1
             if apply:

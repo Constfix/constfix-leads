@@ -829,7 +829,7 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
             record_complaint(ctx, counted)
         ctx.db.queue_for_ray("complaint", f"Complaint from {who}", summary, firm_id=firm_id)
         ctx.notifier.alert(f"Complaint from {who} <{from_addr}>: {summary}\nAdded to do-not-contact. "
-                           "No reply sent; please handle it yourself.")
+                           "No reply sent; please handle it yourself.", kind="complaint")
         ctx.db.execute("UPDATE replies SET handled=1, alerted_at=? WHERE id=?", (utc_str(now_uk(ctx)), rid))
         return
     if cat == "approved" and firm_id:
@@ -854,7 +854,7 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
                  ("Job", f"outcome:{firm_id}:job")]] if draft else
                [[("Interested", f"outcome:{firm_id}:interested"), ("Job", f"outcome:{firm_id}:job")]] if firm_id else None)
     ctx.notifier.alert(f"{LABEL.get(cat, 'Reply')} from {who}: {person}<{from_addr}>\n{summary}\n{note}",
-                       **({"buttons": buttons} if buttons else {}))
+                       kind="reply", **({"buttons": buttons} if buttons else {}))
     ctx.db.execute("UPDATE replies SET alerted_at=?, draft_ref=? WHERE id=?",
                    (utc_str(now_uk(ctx)), str(draft) if draft else None, rid))
     try:            # IMP2c: documents + a suggested answer for Ray to forward himself (never sent to the lead)

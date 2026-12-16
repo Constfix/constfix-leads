@@ -1,0 +1,17 @@
+<!doctype html><html><head><title>Contact us</title></head><body><h1>Contact us</h1>
+<!-- BUG1: a page with a valuation booking form AND the general enquiry form: only the general one is used. -->
+<h2>Book a valuation</h2>
+<form id="val" action="/api/status/200" method="post">
+  <p><label for="vn">Your name</label><input id="vn" name="vname" required></p>
+  <p><label for="ve">Email</label><input id="ve" type="email" name="vemail" required></p>
+  <p><label for="vd">Preferred valuation date</label><input id="vd" type="date" name="vdate" required></p>
+  <p><label for="vm">Notes</label><textarea id="vm" name="vnotes"></textarea></p>
+  <button type="submit">Book my valuation</button>
+</form>
+<h2>General enquiries</h2>
+<form id="gen" action="/submit" method="post">
+  <p><label for="n">Name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+</form></body></html>

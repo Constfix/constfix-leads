@@ -41,7 +41,7 @@ GROUPS: list[tuple[str, str, str, re.Pattern]] = [(k, label, side, re.compile(rx
      r"confirm (?:that )?you'?re (?:a )?human|verify (?:that )?you are (?:a )?human|are you (?:a )?human|"
      r"captcha|recaptcha|turnstile|hcaptcha|human verification|spam check failed"),
     ("their_mail", "Their own email is broken, so nobody's messages reach them", "their",
-     r"mail_failed|own email is broken|smtp|phpmailer|email sending is not configured|email configuration is "
+     r"mail_failed|own email is broken|website'?s email is broken|smtp|phpmailer|email sending is not configured|email configuration is "
      r"incomplete|could not authenticate|mail server|message could not be sent|please email us|email us directly|"
      r"call us directly|please email [\w.+-]+@|could not be sent\. please"),
     ("their_firewall", "Their firewall or form service refused it (403)", "their",
@@ -51,8 +51,8 @@ GROUPS: list[tuple[str, str, str, re.Pattern]] = [(k, label, side, re.compile(rx
     ("their_server", "Their website crashed on Send (server error 5xx)", "their",
      r"http 5\d\d|server error 5\d\d|internal server error|server error\b|submission failed because of a server "
      r"error|network error"),
-    ("mailto", "Form only opens an email program (nothing goes to their website)", "their",
-     r"mailto|only opens an email program|opens? (?:your|the) (?:email|mail) (?:program|app)"),
+    ("mailto", "Form only opens an email program or WhatsApp (nothing goes to their website)", "their",
+     r"mailto|only opens an email program|opens? (?:your|the) (?:email|mail) (?:program|app)|only opens whatsapp"),
     ("stale_page", "Page had gone stale ('refresh the page and try again')", "our",
      r"refresh the page|page (?:has )?expired|session (?:has )?expired|nonce|invalid token|security token"),
     ("wrong_format", "An answer was in the wrong format (phone, postcode, date ...)", "our",
@@ -65,6 +65,8 @@ GROUPS: list[tuple[str, str, str, re.Pattern]] = [(k, label, side, re.compile(rx
     ("validation_failed", "Their form rejected one of our answers (fields marked in red)", "our",
      r"review the fields|correct the (?:errors|fields)|fix the errors|highlighted fields|errors? (?:in|with) (?:the|your) "
      r"(?:form|submission)"),
+    ("answers_wiped", "Their page kept emptying our answers before Send (never pressed)", "our",
+     r"kept emptying our answers"),
     ("required_missing", "A required box was left empty", "our",
      r"this field is required|please fill (?:out|in)|required fields?|is required|not yet filled in|left empty|"
      r"please enter|please complete|cannot be empty|can'?t be empty|must not be empty|missing"),
@@ -228,7 +230,7 @@ def nightly(ctx, hours: int = 24, now: datetime | None = None) -> str:
                            "new": [g["key"] for g in rep["groups"] if g["new"]]})
     notifier = getattr(ctx, "notifier", None)
     if notifier and rep["tries"]:
-        notifier.send(text)
+        notifier.send(text, kind="failures")
     return text
 
 

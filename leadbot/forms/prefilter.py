@@ -42,6 +42,7 @@ import re
 import sys
 from datetime import timedelta
 from pathlib import Path
+from ..proof_words import dedupe_reason, join_reasons
 
 KV_RATES = "form_success_rates"
 FILTER = "form_filter:"
@@ -222,7 +223,7 @@ def gate_block(ctx, firm_id: int, assist: bool = False) -> str | None:
             "mailto": "the form only opens an email app" + tail,
             "broken": "their own form mail is broken" + tail,
             "notfound": "their form posts to a page that doesn't exist" + tail,
-            }.get(d.get("kind"), "filtered before sending") + f" - {d.get('why', '')}"[:120]
+            }.get(d.get("kind"), "filtered before sending") + f" - {dedupe_reason(d.get('why', ''))}"[:120]
 
 
 def _by_hand(ctx, firm, why: str) -> None:
@@ -257,8 +258,13 @@ def mark(ctx, firm, kind: str, why: str) -> bool:
             notes = {}
         kinds = sorted(set(notes.get("captcha_kind") or []) | {"human check"})
         notes = {**notes, "captcha": True, "captcha_kind": kinds, "human_check": notes.get("human_check") or ["after Send"]}
-        db.execute("UPDATE firms SET form_notes=?, channel=CASE WHEN channel='form' THEN 'assist' ELSE channel END, "
-                   "updated_at=datetime('now') WHERE id=?", (json.dumps(notes), firm["id"]))
+        try:                                     # Ray 16 Dec 04:57: no CAPTCHA queue - skip the form instead
+            from leadbot.assist.core import queue_allowed
+            to = "assist" if queue_allowed(ctx) else "none"
+        except Exception:                        # noqa: BLE001
+            to = "assist"
+        db.execute("UPDATE firms SET form_notes=?, channel=CASE WHEN channel='form' THEN ? ELSE channel END, "
+                   "updated_at=datetime('now') WHERE id=?", (json.dumps(notes), to, firm["id"]))
     else:
         from . import by_hand
         to = "ray" if by_hand.enabled(ctx.limits) else "none"      # list off (Ray 16 Dec): form marked broken
@@ -291,7 +297,8 @@ def sweep_failures(ctx, hours: int = 72) -> dict:
     """Recent lane forms that failed with 'confirm you're human', their mail broken, or a 404: filter those firms."""
     out = {"human_check": 0, "broken": 0, "notfound": 0}
     rows = ctx.db.all(
-        "SELECT m.id, m.firm_id, COALESCE(m.blocked_reason,'') || ' ' || COALESCE(m.proof_text,'') || ' ' || "
+        "SELECT m.id, m.firm_id, m.blocked_reason, m.proof_text, m.proof_net, "
+        "COALESCE(m.blocked_reason,'') || ' ' || COALESCE(m.proof_text,'') || ' ' || "
         "COALESCE(m.proof_net,'') AS txt FROM messages m WHERE m.channel='form' AND m.status IN ('failed','blocked') "
         "AND COALESCE(m.variant,'') NOT IN ('assist','by_hand') AND m.created_at >= datetime('now', ?) "
         "ORDER BY m.id", (f"-{int(hours)} hours",))
@@ -302,7 +309,9 @@ def sweep_failures(ctx, hours: int = 72) -> dict:
         if not kind:
             continue
         firm = ctx.db.one("SELECT * FROM firms WHERE id=?", (r["firm_id"],))
-        if firm and firm["status"] in ("verified", "contacted") and mark(ctx, firm, kind, txt.strip()[:160]):
+        # the reason for Ray: each part once (the reason and the network note are often the same sentence)
+        why = join_reasons(r["blocked_reason"], r["proof_text"], r["proof_net"])
+        if firm and firm["status"] in ("verified", "contacted") and mark(ctx, firm, kind, why[:160]):
             out[kind] += 1
     return out
 

@@ -13,11 +13,25 @@ from __future__ import annotations
 
 import re
 
+# BUG1 (live 15 Dec #327 defoelettings: the '17:00' time-slot button was pressed as Send - 27 slot buttons in the
+# form - and their system booked a valuation at our address for Wed 16 Dec 17:00). A booking control is never Send:
+# a time / date / day button, or 'Book ...', 'Reserve', 'Schedule', 'Confirm booking', 'Request a viewing'...
+BOOK_LABEL_SRC = (r"^\W*\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?\W*$|"                      # 17:00, 9am, 14
+                  r"^\W*(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?(?:\W+\d{1,2}\b.*)?$|"                # Wed, Mon 21
+                  r"^\W*\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|"
+                  r"^\W*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b|"
+                  r"^\W*(?:morning|afternoon|evening|today|tomorrow)\W*$|"
+                  r"\bbook(?:ing)?\b|\breserve\b|\bschedule\b|\bconfirm\s+(?:my\s+|the\s+|your\s+)?(?:slot|time|date|"
+                  r"appointment|viewing|valuation|visit|stay)\b|\brequest\s+(?:an?\s+|my\s+)?(?:free\s+)?(?:viewing|"
+                  r"valuation|appraisal|appointment)\b|\bcash\s+offer\b|\bstart\s+(?:a|my|your)\s+claim\b|"
+                  r"\bapply\s+(?:now|for|to)\b")
+BOOK_LABEL = re.compile(BOOK_LABEL_SRC, re.I)
+
 SEND_WORDS = (r"\b(?:send|submit|enquire|enquiry|get\s+in\s+touch|let'?s\s+talk|contact\s+(?:us|me)|message\s+us|"
               r"request\s+(?:a\s+)?(?:call|quote|callback)|go|post|done|ok)\b|^\s*(?:➜|→|>)\s*$")
 NOT_SEND = (r"\b(?:search|subscribe|sign\s*up|newsletter|log\s*in|login|sign\s*in|reset|clear|cancel|back|previous|"
             r"prev|upload|browse|attach|add\s+file|choose\s+file|next|continue|book\s+(?:a\s+)?viewing|valuation|"
-            r"close|menu|accept|reject|cookie)\b")
+            r"close|menu|accept|reject|cookie)\b|" + r"(?:" + BOOK_LABEL_SRC + r")")
 
 FIND_SEND_JS = r"""
 ([formIndex, sendSrc, notSrc]) => {
@@ -42,8 +56,10 @@ FIND_SEND_JS = r"""
     /(?:^|\s)(?:is-)?disabled(?:\s|$)/i.test(typeof b.className === 'string' ? b.className : '') ||
     getComputedStyle(b).pointerEvents === 'none');
   const after = b => !!(msg.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const APP = /whatsapp|\b(?:compose|prepare|draft)\b.{0,25}\b(?:e-?mail|mail)\b|\b(?:e-?mail|mail)\s+app\b/i;
   const score = b => { const t = txt(b); let s = 0;
     if (NOT.test(t)) s -= 10;
+    if (APP.test(t)) s -= 3;              // BUG2: a 'Send via WhatsApp' / 'Compose the email' next to a real Send loses
     if (SEND.test(t)) s += 4;
     if (isSubmit(b)) s += 3;
     if (f.contains(b)) s += 2; else if (outside.includes(b)) s += 2;
@@ -112,8 +128,19 @@ EMPTY_JS = r"""
     if (!el.getAttribute('data-lb')) el.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
     const lab = ((el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute('aria-label') ||
                  el.placeholder || el.name || '').replace(/\s+/g, ' ').replace(/\*/g, '').trim().slice(0, 30);
+    // BUG2: a spam trap (honeypot) the site hides from people - never answered (live 15 Dec: 'Leave this field
+    // empty', '_honey' got 'a line about us' after an error, so their anti-spam binned the resend)
+    const inF = (sel) => { const a = el.closest(sel); return !!a && a !== f && f.contains(a); };
+    const pe = el.parentElement;               // the box's own wrapper only (never the whole form's text)
+    const own = pe && pe !== f && pe.querySelectorAll('input:not([type=hidden]), select, textarea').length <= 1
+      ? (pe.innerText || '') : '';
+    const hp = inF('.gform_validation_container, [class*="honeypot" i], [id*="honeypot" i], [class*="hp-field"], ' +
+                   '.ohnohoney, .akismet-fields-container, .wpforms-field-hp, .nf-field-hp, [class*="-hp-"]') ||
+               inF('[aria-hidden="true"]') || el.getAttribute('tabindex') === '-1' ||
+               r.right + (window.scrollX || 0) < 0 || r.bottom + (window.scrollY || 0) < -100 ||
+               /leave\s+(?:this|it)\s+(?:field\s+|box\s+)?(?:blank|empty)|if\s+you\s+are\s+(?:a\s+)?human/i.test(own);
     if (lab && !/search/i.test(lab))
-      out.push({label: lab, i: el.getAttribute('data-lb'), tag: el.tagName.toLowerCase(), type: (el.type || '').toLowerCase(),
+      out.push({label: lab, hp, i: el.getAttribute('data-lb'), tag: el.tagName.toLowerCase(), type: (el.type || '').toLowerCase(),
                 name: el.name || '', maxlen: el.maxLength > 0 ? el.maxLength : null,
                 options: el.tagName === 'SELECT' ? Array.from(el.options).map(o => ({v: o.value, t: (o.text || '').trim()})) : null});
   }
@@ -176,6 +203,10 @@ BUSY_JS = r"""
 """
 PHONE_ERR = re.compile(r"phone|telephone|\btel\b|mobile|contact\s+number|valid\s+number|digits", re.I)
 PRIVACY_ERR = re.compile(r"privacy|consent|agree|accept|terms|gdpr|tick|check\s+(?:the\s+)?box|confirm\s+that", re.I)
+# Ray 16 Dec 04:30: the form's own error says its marketing box MUST be ticked ('You must agree to receive updates')
+MARKETING_ERR = re.compile(r"marketing|newsletter|subscri|opt[\s-]?in|\bupdates\b|communications?|mailing", re.I)
+MUST_ERR = re.compile(r"\bmust\b|required|please\s+(?:tick|check|accept|agree|confirm|select|opt)|need\s+to|have\s+to|"
+                      r"to\s+continue|to\s+proceed", re.I)
 
 
 def _count(rx, s: str) -> int:
@@ -325,6 +356,91 @@ def tick_privacy(page, form: dict, st: dict) -> str | None:
     return None
 
 
+# unticked boxes a person can see (the box or its label): a hidden box is never ticked for the marketing rule
+SEEN_BOXES_JS = r"""
+(formIndex) => {
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+  const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none'; };
+  for (const c of f.querySelectorAll('input[type=checkbox]'))
+    if (!c.getAttribute('data-lb')) c.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
+  return Array.from(f.querySelectorAll('input[type=checkbox]')).filter(c => !c.checked)
+    .filter(c => vis(c) || Array.from(c.labels || []).some(vis) || vis(c.closest('label')))
+    .map(c => ({i: c.getAttribute('data-lb'),
+                label: (txt(c.labels && c.labels[0]) || txt(c.closest('label')) || txt(c.parentElement) || c.name || '').slice(0, 200)}));
+}
+"""
+
+
+def tick_required_marketing(page, form: dict, st: dict, error_words: str = "") -> str | None:
+    """Ray 16 Dec 04:30: a marketing / newsletter box is ticked only when the form REQUIRES it - the browser flags it
+    as a required box left unticked, or the site's own error says it must be ticked. Never on a sign-up / account /
+    payment form, never with forms.tick_required_marketing off. Logged as 'required marketing'."""
+    if st.get("signup") or not st.get("req_marketing"):
+        return None
+    from .inspect import tick_kind
+    flagged = {str(b.get("i")) for b in invalid_fields(page, form) if b.get("type") == "checkbox" and not b.get("checked")}
+    said = bool(MARKETING_ERR.search(error_words or "") and MUST_ERR.search(error_words or ""))
+    if not flagged and not said:
+        return None
+    try:
+        boxes = page.frames[form["frame"]].evaluate(SEEN_BOXES_JS, form["index"]) or []
+    except Exception:
+        return None
+    for b in boxes:
+        if tick_kind(b["label"]) != "marketing" or (str(b["i"]) not in flagged and not said):
+            continue
+        loc = page.frames[form["frame"]].locator(f'[data-lb="{b["i"]}"]')
+        try:
+            loc.check(timeout=4000)
+        except Exception:
+            try:
+                if not loc.evaluate("e => { if (!e.checked) e.click(); return e.checked; }"):
+                    continue
+            except Exception:
+                continue
+        st.setdefault("auto", []).append({"label": b["label"][:60], "as": "ticked (required marketing)"})
+        return b["label"][:60]
+    return None
+
+
+def insist_group(page, form: dict, st: dict) -> list[str]:
+    """Ray 16 Dec 04:49 ('General - Please check this box if you want to proceed', 'Praise - ...'): an enquiry-type
+    group of tick boxes where every box carries 'required'. We ticked the one honest fit (classify: choice_tick); if
+    the page's script didn't clear the others and the browser still flags them, the other HONEST options of that
+    question are ticked too (General, Other, New business, Suppliers, Contractors...) and it is logged - never Praise,
+    Complaint, Feedback, a client's request or a consent / marketing box. -> labels ticked."""
+    from . import answers as A
+    from .inspect import tick_kind
+    info = st.get("field_info") or {}
+    picked_groups = {str((info.get(str(i)) or {}).get("group") or (info.get(str(i)) or {}).get("name") or "")
+                     for i in st.get("choice_ticks") or []}
+    out = []
+    for b in invalid_fields(page, form):
+        if b.get("type") != "checkbox" or b.get("checked") or b.get("i") is None:
+            continue
+        fi = info.get(str(b["i"])) or {}
+        grp = str(fi.get("group") or fi.get("name") or "")
+        lab = fi.get("label") or b.get("label") or ""
+        if (picked_groups and grp not in picked_groups) or tick_kind(lab) != "other" or not A.enquiry_fit(lab):
+            continue
+        loc = page.frames[form["frame"]].locator(f'[data-lb="{b["i"]}"]')
+        try:
+            loc.check(timeout=3000)
+        except Exception:
+            try:
+                if not loc.evaluate("e => { if (!e.checked) e.click(); return e.checked; }"):
+                    continue
+            except Exception:
+                continue
+        out.append(lab[:30])
+    if out:
+        st.setdefault("auto", []).append({"label": ", ".join(out)[:60],
+                                          "as": "ticked too (their form insisted on more than one)"})
+    return out
+
+
 def clear_optional(page, form: dict, bad: list[dict], st: dict) -> list[str]:
     """Optional boxes the site won't accept as we filled them are left empty instead (honest: we skip them)."""
     out = []
@@ -350,8 +466,8 @@ def left_empty(page, form: dict) -> list[str]:
     """Visible boxes still empty (labels). A site's trap box ('Leave this field empty', honeypot) is never listed:
     it's meant to stay empty and listing it confused Ray (16 Dec, fire-engineering form)."""
     from .inspect import HONEYPOT
-    return [b["label"] for b in _empty(page, form)
-            if not HONEYPOT.search(" ".join(str(b.get(k) or "") for k in ("label", "name", "type")))]
+    return [b["label"] for b in _empty(page, form) if not b.get("hp")
+            and not HONEYPOT.search(" ".join(str(b.get(k) or "") for k in ("label", "name", "type")))]
 
 
 def with_empty(why: str, page, form: dict) -> str:
@@ -367,13 +483,15 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
     later: 'browser validation stopped the form: Full Name*, Email*', live 15 Dec). Never bank / tax / ID / password
     boxes, never a box we already answered. -> the labels answered."""
     from . import answers as A
-    from .inspect import _role
+    from .inspect import HONEYPOT, _role
     done = st.setdefault("filled_empty", [])
     ours = st.get("identity") or {}
     out = []
     for b in _empty(page, form):
         if b.get("i") is None or b["i"] in done:
             continue
+        if b.get("hp") or HONEYPOT.search(f"{b['label']} {b.get('name') or ''}"):
+            continue                           # BUG2: a spam trap stays empty, always
         key = f"{b['label']} {b.get('name') or ''}".lower()
         if A.forbidden(key) or A.is_captcha_box(key) or b.get("type") == "password":
             continue
@@ -386,22 +504,25 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
             if role == "name" and re.search(r"full\s*name", key) and ours.get("last_name"):
                 v = f"{ours.get('first_name') or ours.get('name')} {ours['last_name']}"
             if v and (not b.get("maxlen") or len(v) <= int(b["maxlen"])) and _set(page, form, b["i"], v):
+                st.setdefault("typed", {})[str(b["i"])] = v          # BUG2: read again right before Send
                 done.append(b["i"])
                 out.append(b["label"])
                 st.setdefault("auto", []).append({"label": b["label"][:40], "as": f"our {role.replace('_', ' ')}"})
             continue
         try:
             if b.get("tag") == "select":
-                v, how = A.choose(b.get("options") or [], key)
+                v, how = A.choose(b.get("options") or [], key, age=st.get("form_age"))
                 if v is None:
                     continue
                 loc.select_option(value=v, force=True)
                 loc.evaluate("e => e.dispatchEvent(new Event('change', {bubbles: true}))")
             else:
                 tk = A.text_kind(key) or "other"
-                v = A.text_value(tk, {"type": b.get("type") or "text", "maxlen": b.get("maxlen")})
+                v = A.text_value(tk, {"type": b.get("type") or "text", "maxlen": b.get("maxlen"), "label": b["label"]},
+                                 ident=st.get("identity_cfg"))
                 if v is None or not _set(page, form, b["i"], v):
                     continue
+                st.setdefault("typed", {})[str(b["i"])] = v
         except Exception:
             continue
         done.append(b["i"])
@@ -543,11 +664,23 @@ PLACEHOLDER_SELECTS_JS = r"""
   const PH = new RegExp(phSrc, 'i');
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
   const out = [];
-  for (const el of f.querySelectorAll('select')) {
-    if (el.disabled || el.multiple) continue;
+  // BUG2 (live 16 Dec: regalestate, woodward, expertestateagents 'Please select an interest' x6 with INV1's fix live):
+  // also a MULTIPLE select with nothing picked (a styled 'I'm interested in…' list), and a select their markup left
+  // just outside the <form> tag (same wrapper, in no other form) that their script still checks
+  const sels = Array.from(f.querySelectorAll('select'));
+  let w = f.parentElement;
+  for (let k = 0; k < 2 && w && w !== document.body; k++, w = w.parentElement) {
+    if (w.querySelectorAll('form').length > 1) break;
+    for (const s of w.querySelectorAll('select')) if (!s.closest('form') && !sels.includes(s)) sels.push(s);
+  }
+  for (const el of sels) {
+    if (el.disabled) continue;
+    if (el.multiple && el.selectedOptions.length) continue;
     const o = el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
-    const on = !o || (el.value || '') === '' || PH.test(txt(o));
+    const on = el.multiple || !o || (el.value || '') === '' || PH.test(txt(o));
     if (!on) continue;
+    const lab0 = ((el.labels && el.labels[0] && txt(el.labels[0])) || el.getAttribute('aria-label') || el.name || '');
+    if (!f.contains(el) && /price|bed|bath|sort|radius|min|max|currency|language/i.test(lab0 + ' ' + (el.id || ''))) continue;
     if (!el.getAttribute('data-lb')) el.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
     const lab = ((el.labels && el.labels[0] && txt(el.labels[0])) || el.getAttribute('aria-label') || el.name || '').slice(0, 80);
     const hidden = !el.getClientRects().length || getComputedStyle(el).display === 'none';
@@ -641,6 +774,28 @@ def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple
         page.wait_for_timeout(300)
         if ready():
             return True, "", fixes
+    t = tick_required_marketing(page, form, st)
+    if t:
+        fixes.append(f"ticked required marketing box '{t}'")
+        page.wait_for_timeout(300)
+        if ready():
+            return True, "", fixes
+    more = insist_group(page, form, st)
+    if more:
+        fixes.append("their form insisted on more ticks: " + ", ".join(more[:4]))
+        page.wait_for_timeout(300)
+        if ready():
+            return True, "", fixes
+    try:                                                 # Ray 04:33: a styled list still on its placeholder
+        from . import widgets as WG
+        lists = [a["label"] for a in WG.answer_custom(page, form, st)]
+    except Exception:
+        lists = []
+    if lists:
+        fixes.append("answered lists: " + ", ".join(lists[:3]))
+        page.wait_for_timeout(300)
+        if ready():
+            return True, "", fixes
     filled = fill_empty(page, form, st) + answer_groups(page, form, st)
     if filled:
         fixes.append("answered: " + ", ".join(filled[:4]))
@@ -677,10 +832,17 @@ def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
         v = next_phone(page, form, st)
         if v:
             return f"phone as {v}"
+    if MARKETING_ERR.search(error_words or "") and MUST_ERR.search(error_words or ""):
+        t = tick_required_marketing(page, form, st, error_words)     # their words are about the marketing box
+        if t:
+            return f"ticked required marketing box '{t}'"
     if PRIVACY_ERR.search(error_words or "") or any(b.get("type") == "checkbox" and b.get("required") for b in bad):
         t = tick_privacy(page, form, st)
         if t:
             return f"ticked '{t}'"
+    t = tick_required_marketing(page, form, st, error_words)
+    if t:
+        return f"ticked required marketing box '{t}'"
     filled = fill_empty(page, form, st)       # e.g. 'All fields are required': answer the boxes we left empty
     filled += answer_groups(page, form, st, error_words)
     filled += answer_placeholders(page, form, st)

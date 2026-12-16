@@ -6,6 +6,7 @@ so /pause stops everything within a minute.
 from __future__ import annotations
 
 import logging
+import re
 import sqlite3
 import sys
 import threading
@@ -45,6 +46,9 @@ def _in_forms_window(ctx) -> bool:
         win.get("start", "08:00") <= now.strftime("%H:%M") < win.get("end", "17:30")
 
 
+EMAIL_JOBS = ("send", "prospects")          # cold email jobs ('Pause cold emails' in the app's Settings)
+
+
 class Job:
     def __init__(self, name, fn, every: timedelta | None = None, at: str | None = None, weekday: int | None = None,
                  when=None, pausable: bool = True, lane: str = "main", urgent=None, urgent_every: timedelta | None = None):
@@ -58,6 +62,8 @@ class Job:
 
     def due(self, ctx) -> bool:
         if self.pausable and ctx.paused:
+            return False
+        if self.name in EMAIL_JOBS and getattr(ctx, "emails_paused", False):   # IMP5: Settings -> Pause cold emails
             return False
         if self.when and not self.when(ctx):
             return False
@@ -90,10 +96,43 @@ class Job:
             self.failures = 0
         except Exception as e:
             self.failures += 1
-            log.error("job %s failed: %s\n%s", self.name, type(e).__name__, traceback.format_exc(limit=3))
-            ctx.db.log_event("job_failed", data={"job": self.name, "error": type(e).__name__})
+            # the frames nearest the error (limit=3 used to log the OUTERMOST three: the job runner, not the cause)
+            log.error("job %s failed: %s\n%s", self.name, type(e).__name__, traceback.format_exc(limit=-8))
+            info = failure_info(e)
+            ctx.db.log_event("job_failed", data={"job": self.name, **info})
             if self.failures == 3:
-                ctx.notifier.alert(f"The '{self.name}' job has failed 3 times in a row ({type(e).__name__}). I'll keep retrying.")
+                at = f" at {info['where']}" if info.get("where") else ""
+                ctx.notifier.alert(f"The '{self.name}' job has failed 3 times in a row ({type(e).__name__}{at}). "
+                                   f"I'll keep retrying.", kind="problem")
+
+
+_SECRET = re.compile(r"(?i)\b(api[_-]?key|access[_-]?token|token|secret|password|passwd|pwd|authorization|bearer|"
+                     r"cookie|session)\b(\s*[=:]\s*|\s+)['\"]?[^\s'\",;)]+")
+_LONG = re.compile(r"\b\d{6,12}:[A-Za-z0-9_-]{20,}\b|[A-Za-z0-9+/_=-]{32,}")      # bot tokens, keys, long blobs
+
+
+def redact(text: str) -> str:
+    """No secrets in events: key=value style secrets and long token-like strings become '…'."""
+    t = _SECRET.sub(lambda m: f"{m.group(1)}=…", str(text or ""))
+    return _LONG.sub("…", t)
+
+
+def failure_info(e: BaseException) -> dict:
+    """What a job_failed event records (BUG 16 Dec: 'KeyError' alone was undiagnosable): the exception type, its
+    message (redacted, <=200), where it happened in OUR code (file:line function + that code line) and, when the
+    innermost frame is in a library, that frame too. Never variable values, request bodies or settings."""
+    tb = traceback.extract_tb(e.__traceback__) if e.__traceback__ else []
+    ours = [f for f in tb if "/leadbot/" in f.filename.replace("\\", "/")]
+
+    def at(f) -> str:
+        return f"{f.filename.replace(chr(92), '/').split('/leadbot/')[-1]}:{f.lineno} {f.name}"
+    out = {"error": type(e).__name__, "message": redact(str(e))[:200]}
+    if ours:
+        out["where"] = at(ours[-1])
+        out["line"] = redact((ours[-1].line or "").strip())[:160]
+    if tb and (not ours or tb[-1] is not ours[-1]):
+        out["innermost"] = f"{tb[-1].filename.replace(chr(92), '/').split('/')[-1]}:{tb[-1].lineno} {tb[-1].name}"
+    return out
 
 
 # ---------------- job functions ----------------
@@ -136,6 +175,13 @@ def job_supply(ctx):
 def job_new_companies(ctx):
     """Companies House: our SIC codes incorporated in the last 3 days, our postcode areas -> the bulk queue (free)."""
     from .finder.new_companies import run
+    run(ctx)
+
+
+def job_new_blocks(ctx):
+    """Weekly (IMP6): residents' block companies set up in the last 14 days -> their managing agent gets a 'new block'
+    boost and goes to the front of the agent queue (finder/new_blocks.py; Companies House, free)."""
+    from .finder.new_blocks import run
     run(ctx)
 
 
@@ -241,7 +287,7 @@ def job_placement(ctx):
     if res.get("checked") and ctx.db.kv_get("placement_report_pending") == "1":
         ctx.db.kv_set("placement_report_pending", "0")
         ctx.notifier.send(f"Spam check: {res.get('inbox', 0)} in inbox, {res.get('spam', 0)} in spam, "
-                          f"{res.get('missing', 0)} missing.")
+                          f"{res.get('missing', 0)} missing.", kind="report")
 
 
 def _placement_hours(ctx) -> bool:
@@ -278,12 +324,12 @@ def job_report(ctx):
         caps = daily_caps(ctx)
     except Exception:
         pass
-    ctx.notifier.send(daily_report(ctx, health, caps))
+    ctx.notifier.send(daily_report(ctx, health, caps), kind="report")
 
 
 def job_brain(ctx):
     from .brain import weekly
-    ctx.notifier.send(weekly(ctx))
+    ctx.notifier.send(weekly(ctx), kind="report")
 
 
 def job_trial(ctx):
@@ -292,7 +338,7 @@ def job_trial(ctx):
     if first and (ctx.now().date() - datetime.fromisoformat(first).date()).days >= 28:
         last = ctx.db.kv_get("trial_report_on")
         if not last or (ctx.now().date() - datetime.fromisoformat(last).date()).days >= 28:
-            ctx.notifier.send(source_trial_report(ctx))
+            ctx.notifier.send(source_trial_report(ctx), kind="report")
             ctx.db.kv_set("trial_report_on", ctx.now().date().isoformat())
 
 
@@ -388,6 +434,18 @@ def job_finance_legal_sweep(ctx):
                  res["requeued"])
 
 
+def job_rejudge(ctx):
+    """BUG1 (coordinator 16 Dec): verified firms nobody has contacted, judged once with the CURRENT fit rules (not a
+    property business, works abroad, finance-only, the second look at the mortgage / sourcing drops) - a clear reject
+    is taken out (rejected + reason, reversible: checker/rejudge.py --undo). Switch + pace: limits checker.rejudge
+    {on, per_hour} (off by default: read the dry-run report first)."""
+    from .checker.rejudge import run
+    res = run(ctx)
+    if res and res.get("looked"):
+        log.info("re-judge: %s verified firms looked at, %s dropped %s, %s without pages", res["looked"],
+                 res["dropped"], res["rules"], res["no_site"])
+
+
 def job_area_sweep(ctx):
     """ENH1: the 9 days of 'area unknown' / 'outside area' rejects before this release that the area check now places
     in London + about an hour go back to the checker, once per firm (checker/area.py)."""
@@ -422,6 +480,11 @@ def job_form_filter(ctx):
         reword.run(ctx)
     except Exception as e:                 # noqa: BLE001 - never stops the job
         log.warning("plain resend: %s", e)
+    try:                                   # Ray 16 Dec 04:57 Tbilisi: no CAPTCHA queue - skip those forms
+        from .assist.core import close_queue
+        close_queue(ctx)
+    except Exception as e:                 # noqa: BLE001 - never stops the job
+        log.warning("captcha queue close: %s", e)
     try:                                   # Ray 16 Dec 04:04 Tbilisi: no send-by-hand list - close what is open
         from .forms import by_hand
         by_hand.close_open(ctx)
@@ -527,7 +590,7 @@ def job_failure_report(ctx):
 
 def job_weekly_report(ctx):
     from .report import weekly_report
-    ctx.notifier.send(weekly_report(ctx))
+    ctx.notifier.send(weekly_report(ctx), kind="report")
 
 
 def job_backup(ctx):
@@ -557,6 +620,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("bulk_load", job_bulk_load, every=timedelta(minutes=20), lane="find", urgent=_bulk_load_urgent,
             urgent_every=TOPUP_EVERY),
         Job("new_companies", job_new_companies, every=timedelta(hours=6), lane="find"),
+        Job("new_blocks", job_new_blocks, every=timedelta(days=7), lane="find"),   # IMP6: weekly, first run at start
         Job("awards", job_awards, at="07:40", lane="find"),
         Job("check", job_check, every=timedelta(minutes=1), lane="check"),
         Job("recheck", job_recheck, every=timedelta(hours=1), lane="check"),
@@ -593,6 +657,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("landlord_sweep", job_landlord_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("finance_legal_sweep", job_finance_legal_sweep, every=timedelta(hours=2), lane="find"),  # ENH1: once
         Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm
+        Job("rejudge", job_rejudge, every=timedelta(hours=1), lane="find"),     # BUG1: once per firm, off by default
         Job("potential", job_potential, every=timedelta(hours=1), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
@@ -616,11 +681,35 @@ PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
              "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "checker.namepostcode", "checker.landlords", "checker.finance_legal", "checker.area", "tools.failure_report",
              "ai_guard", "checker.big_managers")
+PREIMPORT_SKIP = ("webapp.__main__",)       # entry points run code when imported
+
+
+def _every_module() -> tuple[str, ...]:
+    """Every module of the leadbot package (relative names), found on disk - nothing to keep up to date by hand."""
+    import pkgutil
+    pkg = sys.modules[__package__]
+    out = []
+    for m in pkgutil.walk_packages(pkg.__path__, f"{__package__}."):
+        rel = m.name.split(".", 1)[1]
+        if not rel.endswith("__main__") and rel not in PREIMPORT_SKIP:
+            out.append(rel)
+    return tuple(sorted(out))
+
+
+# BUG 16 Dec (job_failed KeyError x3 / ImportError x2 on 15 Dec at 13:07, 14:38, 16:44 UTC - each right after a
+# restart): two lane threads importing the same module for the first time at once. The hand list above missed every
+# module added since (forms.widgets, forms.reword, forms.unblock, checker.gate ...), so now EVERY module of the package
+# is imported in the main thread before any lane starts (154 modules, ~0.5 s). Known ones first, in their old order.
+try:
+    PREIMPORT = PREIMPORT + tuple(m for m in _every_module() if m not in PREIMPORT)
+except Exception:                                # walking the package must never stop the bot
+    pass
 
 
 def _preimport() -> None:
     """15 Dec live: 'job forms failed: KeyError: leadbot.finder' right after start - two threads importing the same
-    package at once. Import them all here, in the main thread, before any thread starts."""
+    package at once. Import them all here (every module of the package), in the main thread, before any thread
+    starts."""
     import importlib
     for ext in ("lxml.etree", "bs4", "bs4.builder"):   # 15 Dec live: 'checker error (FeatureNotFound)' after restarts -
         try:                                            # lxml half-imported by two threads, so bs4 had no lxml builder

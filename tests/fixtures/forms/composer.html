@@ -1,0 +1,28 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Send an enquiry</h2>
+<!-- BUG2, live 15-16 Dec (dreamsupportsolutions, crestgrovelennox, pulat, tuxestates, anpfire, mcrosesolutions...): a
+     form whose Send only opens the visitor's email program (mailto:) or WhatsApp - nothing goes to their website.
+     ?w=open: window.open('mailto:...') with no words; ?w=say: only their words, no link; ?w=whatsapp: whatsapp:// in a new tab; ?w=note: the page says so
+     before Send ('This opens a draft in your email app'); ?w=button: the Send button says 'Send via WhatsApp' -->
+<form id="f" novalidate>
+  <p><label for="n">Your name *</label><input id="n" name="name" required></p>
+  <p><label for="e">Email address *</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <p id="note"></p>
+  <button type="submit" id="go">Send enquiry</button>
+  <p id="st"></p>
+</form>
+<script>
+const w = new URLSearchParams(location.search).get('w') || '';
+if (w === 'note') document.getElementById('note').textContent = 'This opens a draft in your email app. You review and send it there.';
+if (w === 'button') document.getElementById('go').textContent = 'Send via WhatsApp';
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  const body = encodeURIComponent(document.getElementById('m').value);
+  if (w === 'whatsapp' || w === 'button') { window.open('whatsapp://send?phone=447000000000&text=' + body, '_blank'); return; }
+  if (w === 'open') { window.open('mailto:hello@composer.test?subject=Enquiry&body=' + body); return; }
+  if (w === 'say') { document.getElementById('st').textContent = 'Thanks. Your email app should open with the enquiry ready to send.'; return; }
+  document.getElementById('st').textContent = 'Your email app should open with the enquiry ready to send.';
+  window.location.href = 'mailto:hello@composer.test?subject=Enquiry&body=' + body;
+});
+</script>
+</body></html>

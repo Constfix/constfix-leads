@@ -14,6 +14,7 @@ def _short(s, n: int = 60) -> str:
 
 
 OLD_UNCONF = ("no success message", "result unknown")     # builds before 15 Dec: 'failed' + these = probably sent
+BY_RAY = re.compile(r"^(?:sent by hand by ray|submitted by ray)", re.I)
 
 
 def level_of(status: str | None, reason: str | None, proof_level: str | None = None) -> str | None:
@@ -21,8 +22,8 @@ def level_of(status: str | None, reason: str | None, proof_level: str | None = N
     if proof_level in RANK:
         return proof_level
     r = reason or ""
-    if status == "sent":
-        return "unconfirmed" if r.startswith("sent_unconfirmed") else "page"
+    if status == "sent":           # BUG1: a send Ray made himself is no thank-you the bot saw
+        return "unconfirmed" if r.startswith("sent_unconfirmed") or BY_RAY.search(r) else "page"
     if status == "failed":
         return "unconfirmed" if r.startswith(OLD_UNCONF) else "failed"
     return None
@@ -43,6 +44,8 @@ def caption(level: str | None, text: str | None, net: str | None, reason: str | 
         return "good", f"Server accepted ({srv or 'the form plugin said it was sent'})"
     if level == "page":
         return "good", f"Site confirmed: '{t}'" if t else "Site showed a thank-you"
+    if level == "unconfirmed" and BY_RAY.search(reason or ""):      # BUG1: Ray's own sends have no bot proof at all
+        return "none", "Sent by hand by Ray - the bot has no proof picture for it"
     if level == "unconfirmed":
         why = re.sub(r"^sent_unconfirmed:\s*", "", reason or "")
         why = re.sub(r",?\s*no confirmation and no error", "", why).strip(" ,;")
@@ -56,6 +59,40 @@ def caption(level: str | None, text: str | None, net: str | None, reason: str | 
             return "bad", "Didn't go: " + _short(r, 160)
         return "bad", "Didn't go: " + (_short(r, 120) or "the site showed an error")
     return "none", ""
+
+
+def _norm(s: str) -> str:
+    return " ".join(str(s or "").lower().split()).strip(" .;·-")
+
+
+def join_reasons(*parts, sep: str = "; ") -> str:
+    """Reason parts said once each (BUG 16 Dec: Ray saw "the site's server refused it (Contact Form 7, HTTP 404) the
+    site's server refused it (Contact Form 7, HTTP 404)" - the reason and the network note were the same sentence).
+    A part already said, or contained in one already said, is left out; empty parts are skipped."""
+    out: list[str] = []
+    for p in parts:
+        p = " ".join(str(p or "").split())
+        if not p:
+            continue
+        n = _norm(p)
+        if any(n == _norm(o) or n in _norm(o) for o in out):
+            continue
+        out = [o for o in out if _norm(o) not in n] + [p]     # a longer part that holds an earlier one replaces it
+    return sep.join(out)
+
+
+def dedupe_reason(text: str | None) -> str:
+    """A stored reason with a phrase said twice ('X X', 'X; X', 'X · X') said once. Nothing else changes."""
+    s = " ".join(str(text or "").split())
+    if not s:
+        return ""
+    for sep in ("; ", " · ", " | "):
+        if sep in s:
+            s = join_reasons(*s.split(sep), sep=sep)
+    n = len(s)
+    if n % 2 == 1 and s[n // 2] == " " and s[: n // 2] == s[n // 2 + 1:]:
+        return s[: n // 2]
+    return s
 
 
 ICON = {"email": "✉️", "server": "✅", "page": "✅", "unconfirmed": "🟡", "failed": "❌"}
@@ -72,6 +109,22 @@ THEIRS = re.compile(r"their\s+(?:site|form|page|server|website|app\b)|own\s+emai
                     r"something\s+went\s+wrong.*e-?mail|please\s+e-?mail", re.I)
 
 
+# BUG1 (live 16 Dec #444 'Internal Server Error' page, #472 'A PHP Error was encountered ... mail()', #440 'There was
+# an error sending your message', #429 HTTP 410): their site's own breakage, read as the bot's fault
+THEIRS_MORE = re.compile(r"a\s+php\s+error|php\s+(?:warning|notice|fatal)|fatal\s+error|\bmail\(\)|"
+                         r"error\s+(?:sending|trying\s+to\s+send)\s+(?:your|the)\s+(?:message|e-?mail|enquiry|form)|"
+                         r"http\s+(?:405|410)|their\s+form\s+service", re.I)    # 405/410: their form isn't wired up
+
+
 def side(reason: str | None) -> str:
-    """'theirs' | 'ours' for a failed form (blocked_reason)."""
-    return "theirs" if THEIRS.search(reason or "") else "ours"
+    """'theirs' | 'ours' for a failed form (blocked_reason). Same rules as the nightly failure report
+    (leadbot.tools.failure_report: its 'their side' groups), so the dashboard's red count and the report agree."""
+    r = reason or ""
+    if THEIRS.search(r) or THEIRS_MORE.search(r):
+        return "theirs"
+    try:
+        from leadbot.tools.failure_report import classify
+        c = classify(r)
+    except Exception:
+        c = None
+    return "theirs" if c and c[2] == "their" else "ours"

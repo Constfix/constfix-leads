@@ -27,6 +27,17 @@ from . import fixflags
 
 _MANAGES = re.compile(r"(?i)\b(?:letting agents?|lettings|estate agents?|property management|block management|"
                       r"managing agents?|estate management|housing associations?|care homes?|nursing homes?)\b")
+# BUG1: who a firm SERVES isn't what it IS ('end of tenancy cleaning for letting agents and landlords')
+_SERVES = re.compile(r"(?i)\b(?:for|to|with|serving|trusted by|working with)\s+(?:[\w&,'-]+\s+){0,4}?(?:letting agents?|"
+                     r"estate agents?|landlords?|property managers?|managing agents?|block managers?|housing associations?|"
+                     r"care homes?|nursing homes?)\b(?:\s*(?:,|and|&)\s*(?:letting agents?|estate agents?|landlords?|"
+                     r"property managers?|managing agents?|tenants?|homeowners?))*")
+
+
+def _manages(text: str | None) -> bool:
+    return bool(_MANAGES.search(_SERVES.sub(" ", text or "")))
+
+
 _ASSESSOR = re.compile(r"(?i)fire risk assess|fire safety (?:consult|assess|survey|advis)|fire engineer(?:ing|s)? "
                        r"(?:consult|design|advis)|fire (?:safety )?consultan")
 
@@ -51,6 +62,37 @@ RULES: list[tuple[str, str, re.Pattern, re.Pattern | None, str, object]] = [
     ("finance", "name", re.compile(r"(?i)\b(?:financial (?:solutions|planning|advice|advisers?|advisors?|services)|"
                                    r"wealth management|chartered accountants?|accountancy|bookkeeping|tax advis\w*)"),
      None, "reject", "financial adviser / accountant (not a firm that hires repair contractors)"),
+    # BUG1 (16 Dec, firms that got our form but are no property business at all - live: #469 NATIONWIDE VEHICLE
+    # CLAIMS 'insurance broker' (the word 'insurers'), #595 ROBTEE SERVICES and #253 TABLE RENT cleaning companies
+    # 'letting agent' / 'property management firm' (they clean FOR letting agents), #442 SHIPLEY BRIDGE RENTALS a used-
+    # car garage, #2352 FULLCIRCLE CLAIMS a Lloyd's-market insurance consultancy). Judged on the firm's own name and
+    # headline; a headline that also says it lets / manages property keeps it.
+    ("cleaning", "both", re.compile(r"(?i)\b(?:cleaning (?:services?|company|companies|contractors?|specialists?|solutions)|"
+                                    r"(?:commercial|office|domestic|contract|end of tenancy|carpet|window|oven) clean\w*|"
+                                    r"deep clean\w*|cleaners\b|janitorial)"),
+     re.compile(r"(?i)airbnb|short[- ]?lets?|serviced (?:accommodation|apartments)|holiday lets?|co-?host|guests?\b"),
+     "reject", "cleaning company: another trade, not a firm that hires repair contractors"),
+    ("vehicle_claims", "both", re.compile(r"(?i)\b(?:(?:vehicle|motor|car|van|road traffic|rta)\s+(?:accident\s+)?claims?|"
+                                          r"accident (?:claims?|management)|personal injury|whiplash|credit hire|"
+                                          r"(?:motor|car|van|taxi|fleet|travel|pet|life|health|medical|dental|marine|"
+                                          r"aviation|cargo|cyber) insurance|lloyd'?s (?:of london )?(?:insurance )?market)"),
+     re.compile(r"(?i)\b(?:propert(?:y|ies)|buildings?|home insurance|household|escape of water|subsidence|flood|"
+                r"fire damage|loss adjust\w*|loss assess\w*)"),
+     "reject", "vehicle / injury / non-property insurance firm: doesn't hire property repair contractors"),
+    ("motor_trade", "both", re.compile(r"(?i)\b(?:used cars?|car sales|car dealer\w*|car supermarket|motor (?:trade|sales|"
+                                       r"dealers?|group)|vehicle (?:sales|hire|leasing)|car (?:hire|rental|leasing)|"
+                                       r"van (?:hire|rental|sales)|mot (?:tests?|testing|centre)|car finance|car wash|valeting)"),
+     None, "reject", "motor trade (cars / garages): not a lead"),
+    ("removals", "both", re.compile(r"(?i)\b(?:removals?\b|removal (?:company|firm|services?)|man (?:and|&|with a) van|"
+                                    r"moving company|movers\b)"),
+     re.compile(r"(?i)house clearance|property clearance|asbestos|mould|damp|graffiti|waste|rubbish|knotweed|pest"),
+     "reject", "removals firm: another trade, not a lead"),
+    ("recruitment", "both", re.compile(r"(?i)\b(?:recruitment|recruiters?\b|recruiting agency|staffing (?:agency|solutions)|"
+                                       r"employment agency|headhunt\w*|talent (?:acquisition|agency))"),
+     None, "reject", "recruitment agency: not a lead"),
+    ("retail", "both", re.compile(r"(?i)\b(?:online (?:shop|store)|shopping basket|add to (?:basket|cart)|free p\s?&\s?p|"
+                                  r"best brands at|shop now\b)"),
+     None, "reject", "shop selling goods: not a lead"),
     ("water_hygiene", "name", re.compile(r"(?i)\b(?:water hygiene|legionella|water treatment|water risk)"),
      None, "relabel", ("finders", "water hygiene / Legionella assessor")),
     ("hs_consultant", "name", re.compile(r"(?i)\b(?:safety consult\w*|health (?:and|&) safety)"),
@@ -64,6 +106,35 @@ def enabled() -> bool:
     return bool(fixflags.ON.get("oddities", True))
 
 
+# BUG1 (live #413 G PEERS PROPERTY / GP Properties: 'Where we buy: Dublin, Kildare', '3a Iona Crescent, Dublin 9,
+# D09 HR90'; its one UK postcode, W1S 1HN, made it look like a London firm): a firm whose business is abroad is outside
+# our area even with a UK registered office on its site.
+_EIRCODE = r"[ACDEFHKNPRTVWXY]\d{2}\s?[ACDEFHKNPRTVWXY0-9]{4}"
+ABROAD_ADDR = re.compile(r"(?i)\b(?:dublin(?:\s+\d{1,2})?|co\.?\s+(?:dublin|cork|kildare|meath|wicklow|galway|limerick|"
+                         r"louth|wexford|kerry)|ireland)\b[^.\n|]{0,40}?\b" + _EIRCODE + r"\b|\b" + _EIRCODE +
+                         r"\b[^.\n|]{0,25}\b(?:ireland|éire)\b")
+ABROAD_HEAD = re.compile(r"(?i)\b(?:in|across|throughout|around|serving|based in)\s+(?:dublin|the republic of ireland|"
+                         r"ireland|marbella|the costa del sol|costa del sol|spain|portugal|the algarve|france|dubai|"
+                         r"the uae|cyprus|turkey|italy|greece|florida)\b")
+UK_HEAD = re.compile(r"(?i)\b(?:london|uk|u\.k\.|united kingdom|england|britain|british|surrey|kent|essex|middlesex|"
+                     r"hertfordshire|herts|berkshire|buckinghamshire|bucks|sussex|bedfordshire|oxfordshire|cambridgeshire)\b")
+
+
+def abroad(strong: str | None, text: str | None, postcodes=()) -> str | None:
+    """Why this firm works abroad (outside our area), or None. Its headline names a place abroad and no UK one; or
+    its pages give an Irish address while it shows at most one UK postcode (a registered office)."""
+    if not enabled() or UK_HEAD.search(strong or ""):
+        return None
+    m = ABROAD_HEAD.search(strong or "")
+    if m:
+        return f"works abroad ('{' '.join(m.group(0).split())[:40]}'): outside our area"
+    uk = {re.sub(r"\s+", "", str(p).upper()) for p in postcodes or () if p}
+    m = ABROAD_ADDR.search(text or "")
+    if m and len(uk) <= 1:
+        return f"based abroad ('{' '.join(m.group(0).split())[:40]}'): its only UK address is a registered office"
+    return None
+
+
 def judge(name: str | None, strong: str | None, segment: str | None, firm_type: str | None) \
         -> tuple[str | None, str | None, str | None, str | None]:
     """What the firm IS by its own name / headline: (action, reason, segment, firm_type). action None = no change."""
@@ -75,10 +146,10 @@ def judge(name: str | None, strong: str | None, segment: str | None, firm_type: 
         # for block managers); a match in the headline only counts when the headline doesn't also say the firm
         # lets / manages property itself.
         if pat.search(name or "") and not (unless is not None and unless.search(name or "")) \
-                and not _MANAGES.search(name or ""):
+                and not _manages(name):
             pass
         elif where == "both" and pat.search(strong or "") and not (unless is not None and unless.search(both)) \
-                and not _MANAGES.search(strong or ""):
+                and not _manages(strong):
             pass
         else:
             continue
@@ -99,3 +170,50 @@ def judge(name: str | None, strong: str | None, segment: str | None, firm_type: 
 
 _HA_PROOF = re.compile(r"(?i)housing association|housing trust|housing society|housing co-?op|registered provider|"
                        r"regulator of social housing|registered social landlord|almshouse|homes trust")
+
+
+def report(a) -> str:
+    """Read-only (BUG1): firms of one status judged again by these rules on their own pages from the crawl cache - no
+    network, no AI, database read-only. Shows what the checker would now drop and why."""
+    from ..tools.reject_sample import _setup, build_site, mask
+    a.ch, a.ch_max = False, 0
+    db, fetcher, _ctx, _places, _segs = _setup(a)
+    rows = db.all("SELECT * FROM firms WHERE status=? ORDER BY id DESC LIMIT ?", (a.status, a.limit))
+    drop, nocache, out = [], 0, []
+    for f in rows:
+        try:
+            site = build_site(fetcher, f)
+        except Exception:                 # noqa: BLE001 - one odd cached page never stops the report
+            site = None
+        if site is None or not site.pages:
+            nocache += 1
+            continue
+        act, why, _s, _t = judge(f["name"], site.strong, f["segment"], f["firm_type"])
+        if act != "reject":
+            pcs = list(getattr(site, "postcodes", None) or []) + ([f["postcode"]] if f["postcode"] else [])
+            why = abroad(site.strong, site.scan, pcs)
+        if (act == "reject" or why) and why:
+            drop.append(f"  {mask(f['name'], 50)}  {f['domain']}  [{f['firm_type']}]: {why}")
+    out.append(f"{len(rows)} '{a.status}' firms looked at (newest first), {nocache} with no pages in the crawl cache; "
+               f"these rules would now drop {len(drop)}:")
+    return "\n".join(out + drop)
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(prog="python -m leadbot.checker.oddities",
+                                 description="Read-only: what the 'weird lead' rules would drop now (crawl cache, no AI).")
+    ap.add_argument("--report", action="store_true")
+    ap.add_argument("--status", default="verified", choices=("verified", "contacted"))
+    ap.add_argument("--limit", type=int, default=2000)
+    ap.add_argument("--db")
+    ap.add_argument("--cache")
+    a = ap.parse_args(argv)
+    if not a.report:
+        ap.error("give --report (this command never changes anything)")
+    print(report(a))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

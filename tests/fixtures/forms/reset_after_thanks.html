@@ -1,0 +1,26 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Get in Touch</h2>
+<!-- BUG2, live 15 Dec (agrichards.co.uk, block manager): their script sends, shows 'Thank you! Form submitted
+     successfully.', empties the form and then its validator flags the empty boxes 'This field is required.' - the
+     bot read the flag as a refusal, refilled the boxes and pressed Send again. ?w=nothanks: no thank-you at all. -->
+<form id="f" novalidate>
+  <div id="ok" style="display:none"></div>
+  <p><label for="n">Name *</label><input id="n" name="name"><span class="msg"></span></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="email"><span class="msg"></span></p>
+  <p><label for="s">Subject</label><input id="s" name="subject"></p>
+  <p><label for="m">Message</label><textarea id="m" name="message"></textarea></p>
+  <button type="submit">Send Message</button>
+</form>
+<script>
+const thanks = new URLSearchParams(location.search).get('w') !== 'nothanks';
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  const f = e.target;
+  fetch('/api/silent', {method: 'POST', body: new URLSearchParams(new FormData(f))}).then(() => {
+    if (thanks) { const ok = document.getElementById('ok'); ok.textContent = 'Thank you! Form submitted successfully.'; ok.style.display = ''; }
+    f.reset();
+    for (const i of [f.name, f.email]) { i.setAttribute('aria-invalid', 'true');
+      i.nextElementSibling.className = 'msg error'; i.nextElementSibling.textContent = 'This field is required.'; }
+  });
+});
+</script>
+</body></html>

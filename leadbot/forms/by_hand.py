@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from ..proof_words import dedupe_reason
 
 KIND = "form_by_hand"
 DEFAULT_PER_DAY = 30
@@ -57,6 +58,7 @@ def add(ctx, firm, why: str, url: str | None, message_id: int | None, emails=())
     if not enabled(getattr(ctx, "limits", None)):
         ctx.db.log_event("form_by_hand_off", firm["id"], "forms", {"why": (why or "")[:120]})
         return 0
+    why = dedupe_reason(why)                       # BUG 16 Dec: never the same phrase twice in Ray's list
     d = {"why": why[:240], "message_id": message_id, "emails": list(emails)[:3]}
     old = ctx.db.one("SELECT id, detail FROM ray_queue WHERE kind=? AND firm_id=? AND status='open'", (KIND, firm["id"]))
     if old:
@@ -103,7 +105,7 @@ def todays(conn, limits, now: datetime) -> dict:
             m = _rows(conn, "SELECT body FROM messages WHERE id=?", (int(d["message_id"]),))
             body = m[0]["body"] if m else None
         items.append({"id": r["id"], "firm_id": r["firm_id"], "firm": r["name"] or "?", "url": r["url"] or "",
-                      "why": d.get("why") or "", "message": body or "", "emails": d.get("emails") or [],
+                      "why": dedupe_reason(d.get("why")), "message": body or "", "emails": d.get("emails") or [],
                       "added": r["created_at"]})
     return {"items": items, "waiting": len(rows), "cap": cap, "done_today": cap - left}
 
@@ -124,10 +126,10 @@ def mark(ctx, qid: int, sent: bool) -> dict:
     if sent and fid:
         body = ctx.db.scalar("SELECT body FROM messages WHERE id=?", (d.get("message_id"),)) if d.get("message_id") else None
         now = ctx.now().astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-        ctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at, mailbox, variant, blocked_reason) "
-                      "VALUES (?,?,?,?,?,?,?,?,?)",
+        ctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at, mailbox, variant, blocked_reason, "
+                      "proof_level) VALUES (?,?,?,?,?,?,?,?,?,?)",           # BUG1: no bot proof -> never 'confirmed'
                       (fid, "form", "first", body or "(sent by hand by Ray)", "sent", now, q["url"], "by_hand",
-                       "sent by hand by Ray"))
+                       "sent by hand by Ray", "unconfirmed"))
         ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=? "
                        "AND status IN ('verified','checking','found')", (fid,))
         ctx.db.log_event("form_sent_by_hand", fid, "forms", {"queue_id": q["id"]})

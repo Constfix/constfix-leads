@@ -1,0 +1,24 @@
+# BUG1 proof pictures part 4
+shot 399
+shot 391
+shot 389
+shot 532
+shot 501
+shot 452
+shot 442
+shot 433
+shot 409
+shot 396
+shot 392
+shot 358
+shot 502
+shot 483
+shot 471
+shot 451
+shot 449
+shot 436
+shot 419
+shot 412
+shot 400
+shot 395
+shot 394

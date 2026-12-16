@@ -1,0 +1,130 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Let's connect</title>
+<style>.hide{display:none}.ok{color:#060}.bad{color:#c00}
+.field{position:relative;margin:8px 0}.flabel{position:absolute;left:6px;top:6px;color:#888;transition:all .1s}
+.field.filled .flabel{top:-14px;font-size:10px}
+.custom-select{border:1px solid #999;padding:4px;width:240px;cursor:pointer}.opts{border:1px solid #ccc;width:240px}
+.opts li{list-style:none;padding:2px}.ghost{opacity:0;position:absolute;width:1px;height:1px}.nice-select{border:1px solid #999;padding:4px;width:240px;position:relative}.nice-select .list{opacity:0;pointer-events:none;list-style:none;margin:0;padding:0}.nice-select.open .list{opacity:1;pointer-events:auto}</style></head><body>
+<h2>Let's connect</h2>
+<form id="f" action="/api/enquiry" method="post">
+  <p><label for="n">Name *</label><input id="n" name="name" required></p>
+  <div id="regionrow" class="field hide"><label for="rg">Region</label>
+    <input class="ghost" id="rg" name="region" tabindex="-1" autocomplete="off">
+    <div class="custom-select" id="rgdd" tabindex="0" role="combobox" aria-haspopup="listbox">Select region</div>
+    <ul class="opts hide" id="rglist" role="listbox">
+      <li role="option" data-v="north">North West</li><li role="option" data-v="se">South East</li>
+      <li role="option" data-v="ldn">London</li><li role="option" data-v="mid">Midlands</li></ul></div>
+  <div id="muirow" class="MuiFormControl-root hide" style="position:relative;width:240px"><label id="mlab">Region</label>
+    <div class="MuiInputBase-root" style="position:relative">
+      <div role="button" aria-haspopup="listbox" aria-labelledby="mlab" id="mbtn" tabindex="0"
+           style="border:1px solid #999;padding:4px;min-height:18px">&#8203;</div>
+      <input aria-hidden="true" tabindex="-1" class="MuiSelect-nativeInput" name="region2" id="mrg" value=""
+             style="opacity:0;position:absolute;bottom:0;left:0;width:100%;pointer-events:none"></div></div>
+  <p><label for="e">Email *</label><input id="e" type="email" name="email" required></p>
+  <p><label for="ph">Phone</label><input id="ph" type="tel" name="phone"></p>
+  <p id="topicrow" class="hide"><label for="tp">What would you like to speak about?</label>
+    <select id="tp" name="topic"><option value="0">What would you like to speak about?</option>
+      <option value="viewing">Arranging a viewing</option><option value="valuation">Valuation</option>
+      <option value="lettings">Lettings</option><option value="callback">Request a call back</option></select></p>
+  <div id="topic2row" class="field hide"><label>What would you like to speak about?</label>
+    <input type="hidden" id="tp2" name="topic2">
+    <div class="custom-select" id="tp2dd" tabindex="0">What would you like to speak about?</div>
+    <ul class="opts hide" id="tp2list">
+      <li data-v="viewing">Arranging a viewing</li><li data-v="valuation">Valuation</li><li data-v="other">Other</li></ul></div>
+  <div id="interestrow" class="hide"><select id="it" name="interest" style="display:none">
+      <option value="">I'm interested in…</option><option value="buying">Buying</option>
+      <option value="selling">Selling</option><option value="letting">Letting</option><option value="other">Other</option></select>
+    <div class="nice-select" tabindex="0" id="itdd"><span class="current">I'm interested in…</span>
+      <ul class="list"><li data-value="" class="option selected disabled">I'm interested in…</li>
+        <li data-value="buying" class="option">Buying</li><li data-value="selling" class="option">Selling</li>
+        <li data-value="letting" class="option">Letting</li><li data-value="other" class="option">Other</li></ul></div></div>
+  <fieldset id="grouprow" class="hide"><legend>Type of enquiry *</legend>
+    <label><input type="checkbox" name="etype[]" value="general" class="eb"> General</label>
+    <label><input type="checkbox" name="etype[]" value="praise" class="eb"> Praise</label>
+    <label><input type="checkbox" name="etype[]" value="complaint" class="eb"> Complaint</label>
+    <label><input type="checkbox" name="etype[]" value="other" class="eb"> Other</label></fieldset>
+  <div id="oddrow" class="hide">
+    <p><label><input type="checkbox" name="adult"> I am over 18 *</label></p>
+    <p><label for="ag">Age *</label><input id="ag" name="age"></p>
+    <fieldset><legend>Are you happy for us to contact you? *</legend>
+      <label><input type="radio" name="happy" value="yes"> Yes</label>
+      <label><input type="radio" name="happy" value="no"> No</label></fieldset></div>
+  <p id="dobrow" class="hide"><label for="dob">Date of birth *</label><input id="dob" name="dob"></p>
+  <div id="addrrow" class="hide">
+    <p><label for="fl">Flat number *</label><input id="fl" name="flat"></p>
+    <p><label for="hn">House number *</label><input id="hn" name="house" pattern="[0-9]+"></p>
+    <p><label for="sr">Street *</label><input id="sr" name="street"></p>
+    <p><label for="tw">Town *</label><input id="tw" name="town"></p>
+    <p><label for="pc">Postcode *</label><input id="pc" name="postcode"></p></div>
+  <div class="field" id="msgwrap"><label class="flabel" for="m">Message</label>
+    <textarea id="m" name="message" rows="3" required></textarea></div>
+  <p id="mktrow" class="hide"><label><input type="checkbox" name="news_req" id="mk1"> Sign me up to your newsletter *</label></p>
+  <p id="mktopt" class="hide"><label><input type="checkbox" name="news_opt" id="mk2"> Send me special offers by email</label></p>
+  <p id="mkterr" class="hide"><label><input type="checkbox" name="updates" id="mk3"> Keep me updated with marketing news</label></p>
+  <p id="pvrow" class="hide"><label><input type="checkbox" name="privacy" id="pv"> I accept the privacy policy</label></p>
+  <p id="err" class="bad"></p>
+  <button type="submit" id="send">Submit</button>
+</form>
+<script>
+// Each ?p= acts out a live blocker Ray reported on 16 Dec (tests/test_form_blockers.py)
+const p = new URLSearchParams(location.search).get('p') || '';
+const $ = id => document.getElementById(id), f = $('f');
+const show = id => $(id).classList.remove('hide');
+const req = id => $(id).querySelectorAll('input').forEach(i => i.required = true);
+const thanks = () => { const d = document.createElement('div'); d.className = 'ok'; d.textContent = 'Thank you! We will be in touch.'; f.after(d); f.style.display = 'none'; };
+const post = () => fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams(new FormData(f))});
+// a floating label: lifts when its box has a value (the page's own script listens to input / change)
+for (const t of ['input', 'change']) $('m').addEventListener(t, () => $('msgwrap').classList.toggle('filled', !!$('m').value));
+const dropdown = (dd, list, input, onPick) => {
+  $(dd).addEventListener('click', () => $(list).classList.toggle('hide'));
+  for (const li of $(list).querySelectorAll('li')) li.addEventListener('click', () => {
+    $(input).value = li.dataset.v; $(dd).textContent = li.textContent; $(list).classList.add('hide');
+    $(input).dispatchEvent(new Event('change', {bubbles: true})); if (onPick) onPick(); });
+};
+let check = () => true;
+if (p === 'region') {          // Ray 04:33: Region styled list over an opacity-0 required input + optional privacy box
+  show('regionrow'); show('pvrow'); $('rg').required = true; dropdown('rgdd', 'rglist', 'rg');
+  check = () => { if (!$('pv').checked) { $('err').textContent = 'Please accept the privacy policy'; return false; } return true; };
+} else if (p === 'region_mui') {     // live burstone.com (Ray's 'Let's connect'): Material UI select, list drawn in a portal
+  show('muirow'); show('pvrow'); $('mrg').required = true;
+  $('mbtn').addEventListener('mousedown', () => {
+    if (document.getElementById('mlist')) return;
+    const ul = document.createElement('ul'); ul.id = 'mlist'; ul.setAttribute('role', 'listbox');
+    ul.style.cssText = 'position:absolute;top:40px;left:300px;background:#fff;border:1px solid #ccc';
+    for (const [v, t] of [['ne', 'North East'], ['se', 'South East'], ['ldn', 'London'], ['sc', 'Scotland']]) {
+      const li = document.createElement('li'); li.setAttribute('role', 'option'); li.dataset.v = v; li.textContent = t;
+      li.addEventListener('click', () => { $('mrg').value = v; $('mbtn').textContent = t; ul.remove();
+        $('mrg').dispatchEvent(new Event('change', {bubbles: true})); });
+      ul.appendChild(li); }
+    document.body.appendChild(ul); });
+  check = () => { if (!$('pv').checked) { $('err').textContent = 'Please accept the privacy policy'; return false; } return true; };
+} else if (p === 'topic_native') {   // Brecker Grossmith 04:50: the question itself as the first option
+  show('topicrow');
+  check = () => { if ($('tp').value === '0') { $('err').textContent = 'Please select a topic'; return false; } return true; };
+} else if (p === 'topic_custom') {   // the same as a styled list that opens on click (no 'required' anywhere)
+  show('topic2row'); dropdown('tp2dd', 'tp2list', 'tp2');
+  check = () => { if (!$('tp2').value) { $('err').textContent = 'Please select a topic'; return false; } return true; };
+} else if (p === 'interest') {       // live 16 Dec Regal / Woodward / LREO: nice-select over a hidden, unlabelled select
+  show('interestrow');
+  $('itdd').addEventListener('click', e => { if (e.target.classList.contains('option')) return; $('itdd').classList.toggle('open'); });
+  for (const li of $('itdd').querySelectorAll('li.option:not(.disabled)')) li.addEventListener('click', () => {
+    $('it').value = li.dataset.value; $('itdd').querySelector('.current').textContent = li.textContent;
+    $('itdd').classList.remove('open'); $('it').dispatchEvent(new Event('change', {bubbles: true})); });
+  check = () => { if (!$('it').value) { $('err').textContent = 'Please select an interest'; return false; } return true; };
+} else if (p === 'group_any') {      // Ray 04:49: one tick is enough, checked by their script on Send
+  show('grouprow');
+  check = () => { if (!document.querySelector('.eb:checked')) { $('err').textContent = 'Please choose a type of enquiry'; return false; } return true; };
+} else if (p === 'group_each') {     // every box 'required' until one is ticked (their script then clears the rest)
+  show('grouprow'); const bs = Array.from(document.querySelectorAll('.eb')); bs.forEach(b => b.required = true);
+  bs.forEach(b => b.addEventListener('change', () => { const any = bs.some(x => x.checked); bs.forEach(x => x.required = !any); }));
+} else if (p === 'group_insist') {   // every box 'required' and nothing clears them: the browser wants them all
+  show('grouprow'); document.querySelectorAll('.eb').forEach(b => b.required = true);
+} else if (p === 'odd') { show('oddrow'); req('oddrow'); document.querySelector('[name=happy][value=no]').required = false; }
+else if (p === 'dob') { show('dobrow'); req('dobrow'); }
+else if (p === 'address') { show('addrrow'); req('addrrow'); }
+else if (p === 'marketing_req') { show('mktrow'); show('mktopt'); req('mktrow'); }
+else if (p === 'marketing_err') {   // not marked required, but their script refuses without it
+  show('mkterr');
+  check = () => { if (!$('mk3').checked) { $('err').textContent = 'You must agree to receive marketing updates to continue'; return false; } return true; };
+}
+f.addEventListener('submit', async e => { e.preventDefault(); $('err').textContent = ''; if (!check()) return; await post(); thanks(); });
+</script></body></html>

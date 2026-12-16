@@ -53,7 +53,7 @@ def on_complaint(ctx, firm_id: int) -> None:
         ctx.db.kv_set("forms_cap_halved_on", _today(ctx).isoformat())
     domain = f" ({firm['domain']})" if firm and firm["domain"] else ""
     ctx.notifier.alert(f"Form complaint from {name}{domain}. Added to do-not-contact. "
-                       f"Today's form cap is now {forms_cap_today(ctx)}.")
+                       f"Today's form cap is now {forms_cap_today(ctx)}.", kind="complaint")
     window, stop_at = _lim(ctx, "complaints_window_days", 7), _lim(ctx, "complaints_to_stop", 2)
     n = ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='form_complaint' AND ts >= datetime('now', ?)",
                       (f"-{window} days",), 0)
@@ -61,4 +61,5 @@ def on_complaint(ctx, firm_id: int) -> None:
         ctx.db.kv_set("forms_paused", "1")
         ctx.db.log_event("forms_paused", source="forms", data={"complaints": n, "window_days": window})
         ctx.notifier.alert(f"{n} form complaints in {window} days: contact forms are stopped. "
-                           f"Send /resume_forms to restart them.")
+                           f"Restart them in the app (Settings, Pause contact forms) or send /resume_forms.",
+                           kind="spam_stop")

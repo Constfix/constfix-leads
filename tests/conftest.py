@@ -30,6 +30,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "quotes_off: run with the live setting contact_rules.firm_quotes false")
     config.addinivalue_line("markers", "dwell_on: keep the forms dwell time (forms.min_dwell_seconds) switched on")
     config.addinivalue_line("markers", "by_hand_off: run with the live setting forms.by_hand_list false (no list)")
+    config.addinivalue_line("markers", "captcha_queue_off: run with the live setting forms.captcha_queue false")
 
 
 @_pytest_replies.fixture(autouse=True)
@@ -132,4 +133,14 @@ def _by_hand_switch(request, monkeypatch):
     if not request.node.get_closest_marker("by_hand_off"):
         from leadbot.forms import by_hand as _bh
         monkeypatch.setattr(_bh, "enabled", lambda limits: True)
+    yield
+
+
+# Ray (16 Dec 04:57, "skip"): no CAPTCHA queue live (forms.captcha_queue: false). The CAPTCHA-helper tests check the
+# queue itself, so it stays allowed in tests unless marked captcha_queue_off (tests/test_captcha_skip.py).
+@_pytest_replies.fixture(autouse=True)
+def _captcha_queue_switch(request, monkeypatch):
+    if not request.node.get_closest_marker("captcha_queue_off"):
+        from leadbot.assist import core as _ac
+        monkeypatch.setattr(_ac, "queue_allowed", lambda ctx: True)
     yield

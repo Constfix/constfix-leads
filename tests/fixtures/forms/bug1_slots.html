@@ -1,0 +1,14 @@
+<!doctype html><html><head><title>About us</title></head><body><h2>Meet the team</h2>
+<!-- BUG1, live 15 Dec #327 defoelettings.com/about: a valuation booking widget. The bot pressed the '17:00' slot as
+     Send (27 buttons in the form) and their system booked a valuation at our address for Wed 16 Dec 17:00.
+     Nothing here may ever be pressed. -->
+<form id="f" action="/submit" method="post">
+  <p><label for="n">Your name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="a">Property address</label><input id="a" name="address"></p>
+  <p><label for="m">Anything else?</label><textarea id="m" name="message"></textarea></p>
+  <p>Wednesday 16 December</p>
+  <div class="slots"><button name="slot" value="0900">09:00</button><button name="slot" value="1000">10:00</button>
+  <button name="slot" value="1100">11:00</button><button name="slot" value="1400">14:00</button>
+  <button name="slot" value="1700">17:00</button></div>
+</form></body></html>
