@@ -1,0 +1,30 @@
+== diag r2-round2-c5 at 2026-12-16T14:36:01Z (server time UTC) ==
+
+$ sql: WITH p AS (SELECT f.id, f.name, f.domain, f.firm_type, f.source, f.potential, f.check_score, f.score, f.big_blocks, f.area, ((lower(COALESCE(f.firm_type,'')) NOT LIKE '%(sic %' AND (lower(f.firm_type) LIKE '%block%' OR lower(f.firm_type) LIKE '%rmc%' OR lower(f.firm_type) LIKE '%leasehold%' OR lower(f.firm_type) LIKE '%estate manag%' OR lower(f.firm_type) LIKE 'managing agent%')) OR COALESCE(f.big_blocks,0)>=3 OR EXISTS(SELECT 1 FROM ch_agents a WHERE a.firm_id=f.id AND a.blocks>=3) OR COALESCE(f.potential_why,'') LIKE '%blocks/developments%' OR COALESCE(f.potential_why,'') LIKE '%block companies%') blk, (lower(COALESCE(f.firm_type,'')) LIKE '%letting%' OR lower(f.firm_type) LIKE '%propert%' OR lower(f.firm_type) LIKE '%block%' OR lower(f.firm_type) LIKE '%estate%' OR lower(f.firm_type) LIKE '%managing%' OR lower(f.firm_type) LIKE '%housing%' OR lower(f.firm_type) LIKE '%rmc%' OR lower(f.firm_type) LIKE '%leasehold%' OR lower(f.firm_type) LIKE '%hmo%' OR lower(f.firm_type) LIKE '%tmo%') fit, (COALESCE(f.keyword,'') LIKE '%68320%' OR EXISTS(SELECT 1 FROM ch_bulk c WHERE c.company_no=f.company_no AND c.sic LIKE '68320%')) sic, CAST(COALESCE(substr(json_extract((SELECT e.data FROM events e WHERE e.firm_id=f.id AND e.firm_id IS NOT NULL AND e.type='verified' ORDER BY e.id DESC LIMIT 1),'$.activity.ch.created'),1,4),(SELECT substr(c.incorporated,7,4) FROM ch_bulk c WHERE c.company_no=f.company_no)) AS INT) yr, (COALESCE(f.potential_why,'') LIKE '%repair reporting%' OR EXISTS(SELECT 1 FROM firm_portals q WHERE q.firm_id=f.id)) rep, EXISTS(SELECT 1 FROM firm_portals q WHERE q.firm_id=f.id) portal, (f.source IN ('directory:tpo','directory:tpi') OR f.source LIKE 'member_search%') red, NOT EXISTS(SELECT 1 FROM contacts c WHERE c.firm_id=f.id AND c.dead=0 AND c.is_generic=0) generic_only FROM firms f WHERE f.id IN (3778,3963,1278,1363,3382,4030,3918,3959,3829,3498,3588,3830,3845,3896,2354,3610,4034,3378,3539,3600)) SELECT (2*blk + rep + CASE WHEN yr BETWEEN 2015 AND 2022 THEN 1 WHEN yr>=2023 THEN 0.5 ELSE 0 END + 0.5*sic + 0.5*red + CASE WHEN COALESCE(big_blocks,0)>=20 OR portal THEN 1 ELSE 0 END - CASE WHEN NOT fit THEN 2 ELSE 0 END - CASE WHEN COALESCE(check_score,score,0)<0.3 THEN 1 ELSE 0 END) sc, id, name, firm_type, yr, blk, rep, generic_only FROM p ORDER BY sc DESC
+sc	id	name	firm_type	yr	blk	rep	generic_only
+5.0	4030	UDL Estate Management	block manager	2016	1	1	1
+3.0	1363	Premier Block Management Ltd	property management firm	2003	0	1	0
+2.0	1278	MAXWELLS ESTATES LIMITED	letting agent that manages property	None	0	1	1
+2.0	3778	Inspire Estates Ltd	letting agent that manages property	2009	0	1	1
+2.0	3963	Jen Homes Ltd	letting agent that manages property	2013	0	1	0
+1.5	3382	Nicholas Estate Agents And NEA Lettings	letting agent that manages property	2014	0	1	0
+1.5	3588	SMITH & ERICSSON LIMITED	property management firm	2019	0	0	0
+1.5	3610	LC PRIME LONDON LTD	property sales agent with property management service	2022	0	0	0
+1.0	2354	NEXUMREAL LTD	property / block management (SIC 68320)	2024	0	0	0
+1.0	3378	Mauger Residential Ltd	letting agent that manages property	2025	0	0	0
+1.0	3539	LETNEX LTD	supported / social housing provider	2026	0	0	0
+1.0	3600	MORE HOMES NEEDED LTD	supported / social housing provider	2025	0	0	0
+1.0	3959	David Andrew Estates Ltd	property management firm	1994	0	1	0
+0.5	3830	Sacha Scott Estate & Letting Agents	letting agent that manages property	2013	0	0	0
+0.5	3845	Key Property Consultants Ltd	letting agent that manages property	2014	0	0	0
+0.5	3896	Westwood MD Ltd	letting agent that manages property	2024	0	0	0
+0.5	3918	Equity London Limited	letting agent that manages property	2008	0	0	1
+0.5	4034	Stone Butters Residential	letting agent that manages property	2012	0	0	0
+0.0	3498	Wood & Pilcher	letting agent that manages property	2010	0	0	0
+0.0	3829	Hobbs Parker Estate Agents	letting agent that manages property	2005	0	0	0
+(20 row(s))
+
+$ sql: SELECT domain, source, contacted_on, replied FROM contact_history WHERE domain IN ('pengechurchesha.org.uk','pbm-property.com','premierblockmanagement.co.uk') ORDER BY contacted_on
+domain	source	contacted_on	replied
+pengechurchesha.org.uk	forms_used:sent	2026-12-09	0
+(1 row(s))

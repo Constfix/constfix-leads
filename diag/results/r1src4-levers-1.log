@@ -1,0 +1,250 @@
+== diag r1src4-levers-1 at 2026-12-16T14:36:01Z (server time UTC) ==
+
+$ sql: SELECT channel, kind, status, count(*) FROM messages GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 20
+channel	kind	status	count(*)
+form	first	sent	445
+form	first	failed	276
+email	first	sent	55
+form	first	blocked	54
+form	first	dry_run	12
+email	first	blocked	9
+email	first	dry_run	2
+email	reply	drafted	2
+email	apology	sent	1
+email	first	drafted	1
+(10 row(s))
+
+$ sql: SELECT r.category, m.channel, m.kind, count(*) FROM replies r LEFT JOIN messages m ON m.id = r.message_id GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 25
+category	channel	kind	count(*)
+autoack	form	first	29
+stop	form	first	5
+autoack	email	first	4
+bounce	email	first	4
+other	form	first	2
+interested	form	first	1
+job	form	first	1
+ooo	email	first	1
+other	email	first	1
+price	form	first	1
+stop	email	first	1
+(11 row(s))
+
+$ sql: SELECT n, count(*) FROM (SELECT firm_id, count(*) AS n FROM messages WHERE status IN ('sent', 'sending') OR (channel = 'form' AND status = 'failed' AND sent_at IS NOT NULL) GROUP BY 1) GROUP BY n
+n	count(*)
+1	499
+2	1
+(2 row(s))
+
+$ sql: SELECT m.channel, m.kind, count(DISTINCT m.firm_id) FROM messages m JOIN firms f ON f.id = m.firm_id WHERE m.sent_at IS NOT NULL AND EXISTS (SELECT 1 FROM contact_history h WHERE h.domain = f.domain AND h.source NOT LIKE 'forms_used:worked_not_sent%') GROUP BY 1, 2
+channel	kind	count(DISTINCT m.firm_id)
+email	first	3
+form	first	9
+(2 row(s))
+
+$ sql: SELECT r.category, count(*) FROM replies r JOIN firms f ON f.id = r.firm_id WHERE EXISTS (SELECT 1 FROM contact_history h WHERE h.domain = f.domain AND h.source NOT LIKE 'forms_used:worked_not_sent%') GROUP BY 1
+category	count(*)
+autoack	2
+interested	1
+job	1
+other	1
+price	1
+(5 row(s))
+
+$ sql: SELECT kind, source, count(*) FROM suppression GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 15
+kind	source	count(*)
+domain	seed	295
+name	seed	117
+name	memory-5-7	56
+phone	whatsapp_log	51
+email	ray_bounce	11
+email	ray_inbox	7
+domain	ray_inbox	6
+domain	reply	6
+email	reply	6
+name	reply	6
+name	memory-5	5
+email	bounce	4
+domain	hygiene	2
+domain	memory-5	2
+email	memory-5	2
+(15 row(s))
+
+$ sql: SELECT source, count(*), sum(replied) FROM contact_history GROUP BY 1 ORDER BY 2 DESC LIMIT 15
+source	count(*)	sum(replied)
+ray_sent	856	0
+forms_used:worked_not_sent	505	0
+forms_used:sent	343	0
+forms_used:filled_for_ray	258	0
+ray_inbox	226	226
+forms_used:probably_sent	224	0
+whatsapp_log:sent	48	0
+whatsapp_log:auto_reply	11	0
+whatsapp_log:needs_ray	3	0
+whatsapp_log:not_on_whatsapp	2	0
+dup:1273:msg:62	1	0
+dup:1655:msg:96	1	0
+dup:2017:msg:129	1	0
+dup:879:ch:765	1	0
+whatsapp_log:skipped	1	0
+(15 row(s))
+
+$ sql: SELECT segment, count(*) AS n, sum(status IN ('verified', 'contacted', 'replied')) AS ok, sum(channel = 'form' AND status IN ('verified', 'contacted', 'replied')) AS form FROM firms GROUP BY 1 ORDER BY 2 DESC
+segment	n	ok	form
+core	2777	1392	479
+None	560	0	0
+finders	553	249	100
+operators	153	93	43
+event_driven	80	53	18
+sellers	26	0	0
+portals	6	0	0
+(7 row(s))
+
+$ sql: SELECT firm_type, count(*) AS n, sum(status IN ('verified', 'contacted', 'replied')) AS ok, sum(channel = 'form' AND status IN ('verified', 'contacted', 'replied')) AS form FROM firms WHERE firm_type IS NOT NULL GROUP BY 1 HAVING n >= 8 ORDER BY 2 DESC LIMIT 45
+firm_type	n	ok	form
+letting agent that manages property	774	731	234
+property / block management (SIC 68320)	681	106	28
+property management firm	390	371	148
+letting agent (SafeAgent member)	156	0	0
+building surveyor	113	110	45
+agent (TPO member)	103	0	0
+legionella / water hygiene risk assessor (LCA member)	85	0	0
+housing association (SIC 68201)	83	0	0
+block manager	71	69	23
+property management (SIC 68320)	58	0	0
+serviced accommodation operator	57	54	24
+fire risk assessor	53	50	21
+block / estate manager (TPI member)	53	0	0
+housing association	46	38	21
+fire / H&S / surveying consultancy (SIC 74909)	40	0	0
+letting operator (SIC 68209)	31	0	0
+letting agent with management (SIC 68310)	30	0	0
+facilities management (SIC 81100)	28	0	0
+bathroom supplier	26	0	0
+supported / social housing provider	24	22	6
+residential property management	23	0	0
+property / estate firm (ICO register)	23	0	0
+managing agent	23	13	5
+managing agent (c/o on an RMC's registered office)	21	0	0
+fire door inspection	20	0	0
+estate / letting agent (OpenStreetMap)	18	0	0
+insurance broker	17	14	5
+legionella risk assessment	16	0	0
+leasehold management company	16	0	0
+restoration firm	15	15	6
+loss adjuster	14	9	2
+building surveyor (RICS-regulated firm)	14	0	0
+block management company	14	0	0
+almshouse charity	14	0	0
+HMO manager	14	14	5
+fire risk assessment company (FIA member)	13	0	0
+damp and leak detection firm	13	12	8
+testing / inspection (SIC 71200)	12	0	0
+fire risk assessment company	12	0	0
+EPC assessor	12	11	2
+EICR testing firm	12	12	6
+managing agents for flats	11	0	0
+lettings and property management	11	0	0
+leak detection company	11	0	0
+health and safety consultant	11	10	3
+(45 row(s))
+
+$ sql: SELECT reject_reason, count(*) FROM firms WHERE reject_reason LIKE '%switched off%' OR reject_reason LIKE '%care home%' OR reject_reason LIKE '%school%' OR reject_reason LIKE '%public%' OR reject_reason LIKE '%large housing%' GROUP BY 1 ORDER BY 2 DESC LIMIT 15
+reject_reason	count(*)
+segment 'sellers' is switched off	35
+council / large housing association: supplier portal only, listed for Ray	25
+looks inactive: the website is an unfinished template or switched off ('form is not available')	1
+looks inactive: the website is an unfinished template or switched off ('Your content goes here')	1
+looks inactive: the website is an unfinished template or switched off ('This is an example page')	1
+(5 row(s))
+
+$ sql: SELECT CASE WHEN substr(postcode, 2, 1) GLOB '[0-9]' THEN substr(postcode, 1, 1) ELSE substr(postcode, 1, 2) END AS pa, count(*) FROM firms WHERE reject_reason LIKE 'outside area%' AND postcode IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 30
+pa	count(*)
+OX	7
+B	7
+SO	4
+PE	4
+NE	4
+ST	3
+SK	3
+NN	3
+BS	3
+WA	2
+S	2
+PO	2
+LS	2
+LE	2
+L	2
+DY	2
+DL	2
+CF	2
+WV	1
+WR	1
+TR	1
+TA	1
+SP	1
+SN	1
+NG	1
+LN	1
+IP	1
+HD	1
+G	1
+FY	1
+(30 row(s))
+
+$ sql: SELECT CASE WHEN substr(postcode, 2, 1) GLOB '[0-9]' THEN substr(postcode, 1, 1) ELSE substr(postcode, 1, 2) END AS pa, count(*), sum(channel = 'form') FROM firms WHERE status IN ('verified', 'contacted', 'replied') AND postcode IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 40
+pa	count(*)	sum(channel = 'form')
+W	192	70
+E	140	60
+N	136	50
+SW	122	42
+EC	122	46
+WC	98	46
+SE	83	31
+NW	78	21
+IG	52	25
+HA	50	10
+KT	49	15
+CM	40	12
+RM	39	18
+ME	38	11
+RH	37	13
+GU	37	16
+DA	36	14
+TW	35	12
+TN	35	11
+SS	35	11
+CR	30	14
+EN	29	9
+WD	28	5
+RG	28	10
+LU	25	9
+HP	25	8
+BR	25	5
+UB	20	7
+SL	16	5
+SG	16	3
+SM	15	5
+BN	13	3
+AL	11	6
+MK	7	2
+CO	7	4
+CT	6	3
+OX	2	0
+M	2	0
+SR	1	0
+SN	1	0
+(40 row(s))
+
+$ sql: SELECT reason, count(*) FROM suppression WHERE created_at >= '2026-12-14' GROUP BY 1 ORDER BY 2 DESC LIMIT 10
+reason	count(*)
+exclude list (clients, groups, competitors, complaints)	295
+exclude list	117
+client / partner / warm lead / group-owned (memory 5-7)	56
+already messaged on WhatsApp (bot never uses WhatsApp)	51
+asked us to stop	25
+asked Ray to stop (sales@ inbox)	13
+Ray's email bounced: mailbox doesn't exist	8
+said no on WhatsApp	2
+asked us to stop / complained	2
+Ray's email bounced: domain has no mail server	2
+(10 row(s))
