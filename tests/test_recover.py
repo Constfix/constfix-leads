@@ -139,3 +139,13 @@ def test_allowlist_has_the_report_only():
     assert core.parse_request("leadbot checker.recover --report\n")[0].args == ["checker.recover", "--report"]
     with pytest.raises(core.RequestRejected):
         core.parse_request("leadbot checker.recover --apply\n")
+
+
+@pytest.mark.captcha_queue_off
+def test_assist_leftover_goes_to_none_when_the_captcha_queue_is_off(live):
+    a = firm(live, "Captcha Left Ltd", "captchaleft.co.uk", "assist", notes={"captcha": True})
+    addr(live, a, "info@captchaleft.co.uk")
+    rows = R.plan(live)
+    assert [(r["firm_id"], r["from"], r["to"]) for r in rows] == [(a, "assist", "none")]
+    R.apply(live, rows)
+    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (a,)) == "none"

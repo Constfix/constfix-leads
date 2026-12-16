@@ -14,6 +14,7 @@ What it does:
     route that no longer exists (diag 20261216-enh2-g). Mailto ones -> the normal no-form route; every other one ->
     channel 'none' with its reason kept in form_notes.form_problem (form doesn't work). Never email.
  2. channel 'none' whose reason is a mailto / email-app-only form -> the normal no-form route. Everything else stays.
+ 3. channel 'assist' left over while the CAPTCHA queue is off (Ray 04:57 'skip'; 1 live at 04:22) -> 'none'.
 Every move is an event 'park_recovered' {from, to, why}; nothing is deleted; undo: python -m leadbot.checker.recover
 --undo --apply (a firm moved since is left alone). Runs once by itself after the release (auto_once, from job
 big_managers, before its sweep).
@@ -91,6 +92,15 @@ def plan(ctx) -> list[dict]:
             to = ("email" if _sendable(ctx, f["id"]) else "none") if mailto else "none"
             out.append({"firm_id": f["id"], "name": f["name"], "status": f["status"], "from": "ray", "to": to,
                         "why": why or "send-by-hand list closed", "kind": "mailto" if mailto else "form doesn't work"})
+    try:                                                   # CAPTCHA queue off (Ray 04:57 'skip'): an 'assist' left
+        from leadbot.assist.core import queue_allowed      # over is a closed route too -> 'none' (CAPTCHA: skipped)
+        captcha_off = not queue_allowed(ctx)
+    except Exception:                                      # noqa: BLE001
+        captcha_off = False
+    if captcha_off:
+        for f in db.all("SELECT * FROM firms WHERE channel='assist' AND status IN ('verified','contacted') ORDER BY id"):
+            out.append({"firm_id": f["id"], "name": f["name"], "status": f["status"], "from": "assist", "to": "none",
+                        "why": "CAPTCHA form: skipped (CAPTCHA queue closed)", "kind": "captcha"})
     for f in db.all("SELECT * FROM firms WHERE channel='none' AND status='verified' ORDER BY id"):
         why, mailto = reason_of(db, f)
         if not mailto:
