@@ -4,3 +4,4 @@
 2026-12-15T21:10:52Z {"tag": "release-20261215-2120", "result": "deployed", "title": "Fixflo agents go to the front of the queue"}
 2026-12-15T22:29:55Z {"tag": "release-20261215-2235", "result": "deployed", "title": "Ray's new messages, quotes off, AI fix, honest tracking"}
 2026-12-15T23:23:38Z {"tag": "release-20261216-0320", "result": "deployed", "title": "More and better leads, fewer wasted forms"}
+2026-12-16T00:00:17Z {"tag": "release-20261216-0405", "result": "deployed", "title": "Form fixes for every case Ray sent, 500 = accepted forms"}
