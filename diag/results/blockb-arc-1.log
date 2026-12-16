@@ -1,0 +1,19 @@
+== diag blockb-arc-1 at 2026-12-16T19:40:26Z (server time UTC) ==
+
+$ sql: SELECT id, name, domain, source, segment, firm_type, channel, status, big_blocks, company_no, substr(potential_why,1,200) pw, score FROM firms WHERE id=3305
+id	name	domain	source	segment	firm_type	channel	status	big_blocks	company_no	pw	score
+3305	Arcadia Law Ltd	arcadialaw.co.uk	brave	core	managing agent	email	verified	None	10043933	manages ~9 blocks/developments · active: filed at Companies House (May 2026)	0.812
+(1 row(s))
+
+$ sql: SELECT key, label, blocks, firm_id, state FROM ch_agents WHERE firm_id=3305 OR key LIKE 'arcadia%'
+key	label	blocks	firm_id	state
+(0 row(s))
+
+$ sql: SELECT ts, substr(data,1,900) d FROM events WHERE type='verified' AND firm_id=3305 ORDER BY id DESC LIMIT 1
+ts	d
+2026-12-16 00:12:37	{"pages": ["https://arcadialaw.co.uk/", "https://arcadialaw.co.uk/contact-us/", "https://arcadialaw.co.uk/services/missing-landlord/", "https://arcadialaw.co.uk/services/landlords-and-resident-management-companies/", "https://arcadialaw.co.uk/about-us/", "https://arcadialaw.co.uk/meet-the-team/", "h
+(1 row(s))
+
+$ sql: SELECT company_no, name, sic, area, care_of FROM ch_bulk WHERE name_norm LIKE 'arcadia law%' OR company_no=(SELECT company_no FROM firms WHERE id=3305)
+company_no	name	sic	area	care_of
+(0 row(s))
