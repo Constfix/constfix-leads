@@ -158,3 +158,43 @@ def test_safeagent_lookups_roll_and_max_new_holds(ctx, monkeypatch):
     assert time.monotonic() - t0 < 1.5
     left = ctx.db.scalar("SELECT COUNT(*) FROM safeagent_members WHERE state='new'")
     assert left == 12 - 6                                       # the rest wait for the next run, none lost
+
+
+def _bulk_rows(ctx, n):
+    from leadbot.finder import ch_bulk
+    ch_bulk.ensure_table(ctx)
+    ctx.db.kv_set("ch_bulk_job_at", "9999-12-31")                # no load step in this test
+    for i in range(n):
+        ctx.db.execute("INSERT INTO ch_bulk(company_no, name, name_norm, sic, segment, postcode, area, post_town, "
+                       "incorporated, score, snapshot, state) VALUES (?,?,?,?,?,?,?,?,?,?,?, 'new')",
+                       (f"0900{i:04d}", f"Brook{i} Block Management Ltd", f"brook{i} block management", "68320",
+                        "core", "E8 1AA", "E", "LONDON", "2015-01-01", 5, "2026-12-01"))
+
+
+def test_ch_bulk_lookups_roll_and_unstarted_rows_stay_new(ctx, monkeypatch):
+    from leadbot.finder import agents, ch_bulk
+    monkeypatch.setattr(agents, "discover", lambda *a, **k: [])
+    monkeypatch.setattr(ch_bulk, "BULK_WORKERS", 4)
+    ctx.tunables.set(["finder", "guess_workers"], 4, "test")
+    _bulk_rows(ctx, 12)
+    seen = {"now": 0, "peak": 0}
+    lock = threading.Lock()
+
+    def fake_guess(client, ua, name, no=None, postcode=None, **kw):
+        with lock:
+            seen["now"] += 1
+            seen["peak"] = max(seen["peak"], seen["now"])
+        i = int(name.split()[0][5:])
+        time.sleep(0.8 if i in (0, 4) else 0.05)
+        with lock:
+            seen["now"] -= 1
+        return guess.Guess(f"https://brook{i}-blocks.co.uk/", 1, 0.1, "names the firm", {}, "company_no")
+    monkeypatch.setattr(guess, "guess", fake_guess)
+    t0 = time.monotonic()
+    ids = ch_bulk.discover(ctx, Store(ctx), 6)
+    took = time.monotonic() - t0
+    assert len(ids) == 6 and seen["peak"] <= 4                       # never more than asked for / workers
+    assert took < 1.5, took                                          # old: batches wait for each slow site
+    done = ctx.db.scalar("SELECT COUNT(*) FROM ch_bulk WHERE state='done'")
+    assert done == ctx.db.scalar("SELECT COUNT(*) FROM ch_bulk WHERE site IS NOT NULL")   # every done row was looked up
+    assert ctx.db.scalar("SELECT COUNT(*) FROM ch_bulk WHERE state='new'") == 12 - done   # the rest wait, none lost
