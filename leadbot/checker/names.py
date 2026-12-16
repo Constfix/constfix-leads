@@ -181,9 +181,24 @@ def _ch_name_of(evidence: str | None) -> str | None:
     return n.strip() if isinstance(n, str) and n.strip() else None
 
 
+def ch_name_checked(db, firm_id: int) -> str | None:
+    """LEAD3 16 Dec: the Companies House name the checker confirmed for a firm, from its last 'verified' event. Live
+    (diag lead3-r-8), firms.corporate_evidence is empty for all 347 web-search firms: the checker keeps its corporate
+    evidence in that event, not in the column."""
+    raw = db.scalar("SELECT data FROM events WHERE type='verified' AND firm_id=? ORDER BY id DESC LIMIT 1",
+                    (firm_id,), default=None)
+    try:
+        ce = (json.loads(raw) or {}).get("corporate_evidence") if raw else None
+    except (TypeError, ValueError, AttributeError):
+        return None
+    n = ce.get("companies_house") if isinstance(ce, dict) else None
+    return n.strip() if isinstance(n, str) and n.strip() else None
+
+
 def sweep(ctx, apply: bool = True, limit: int = 500) -> dict:
     """Firms checked before IMP6 that still carry a junk placeholder name (job_recheck, hourly; cheap: SQL + regex):
-    - verified or contacted with a Companies House name in its corporate evidence -> renamed to it (tidied);
+    - verified or contacted with a Companies House name in its corporate evidence (the column, or - LEAD3 - the
+      checker's 'verified' event, where live firms keep it) -> renamed to it (tidied);
     - verified without one -> back to 'found': the checker re-runs it, renames it from og:site_name or rejects it
       'needs re-check', so nothing is sent under a page title;
     - contacted without one -> left as it is (already messaged; listed in the result).
@@ -201,7 +216,7 @@ def sweep(ctx, apply: bool = True, limit: int = 500) -> dict:
         out["looked"] += 1
         if out["looked"] > limit:
             break
-        ch = _ch_name_of(f["corporate_evidence"])
+        ch = _ch_name_of(f["corporate_evidence"]) or ch_name_checked(ctx.db, f["id"])   # LEAD3: or its event
         if ch:
             new = tidy_ch_name(ch)[:120]
             out["renamed"] += 1

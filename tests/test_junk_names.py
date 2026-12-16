@@ -125,3 +125,19 @@ def test_sweep_renames_or_sends_back_old_junk_names(ctx):
     assert row(ctx, d)["name"] == "LMV Properties" and row(ctx, e)["name"] == "Essex"
     kinds = {r["type"] for r in ctx.db.all("SELECT type FROM events WHERE firm_id IN (?,?)", (a, b))}
     assert {"renamed", "name_recheck"} <= kinds
+
+
+def test_sweep_takes_the_name_the_checker_confirmed_from_its_verified_event(ctx):
+    """LEAD3 16 Dec (diag lead3-r-8): live, firms.corporate_evidence is empty for every web-search firm; the checker's
+    Companies House name is in its 'verified' event. #43 'London EC2M' (fraserbond.com) was contacted under it."""
+    ins = "INSERT INTO firms(name, domain, website, source, status, corporate_evidence) VALUES (?,?,?,?,?,?)"
+    a = ctx.db.insert(ins, ("London EC2M", "fraserbond.com", "https://fraserbond.com/", "brave", "contacted", None))
+    b = ctx.db.insert(ins, ("HOME", "pickwickestates.co.uk", "https://pickwickestates.co.uk/", "brave", "verified",
+                            None))
+    ctx.db.log_event("verified", a, "checker", {"corporate_evidence": {"companies_house": "FRASER BOND LIMITED"}})
+    ctx.db.log_event("verified", b, "checker", {"corporate_evidence": {"companies_house": "PICKWICK ESTATES LTD"}})
+    assert names.ch_name_checked(ctx.db, a) == "FRASER BOND LIMITED"
+    res = names.sweep(ctx)
+    assert (res["renamed"], res["recheck"], res["kept"]) == (2, 0, 0)
+    assert row(ctx, a)["name"] == "Fraser Bond Limited" and row(ctx, a)["status"] == "contacted"
+    assert row(ctx, b)["name"] == "Pickwick Estates Ltd" and row(ctx, b)["status"] == "verified"
