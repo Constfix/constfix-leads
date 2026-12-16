@@ -605,3 +605,32 @@ def test_refind_gives_script_only_captcha_firms_one_look(lane, site, browser):
     assert out["found"] == 1, out
     assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (good,)) == "form"
     assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (bad,)) == "none"
+
+
+# ---------------------------------------------------------------- 13. email-lane firms kept out only by that script
+def test_unemailed_email_lane_firms_parked_only_by_an_unused_script_get_their_form_back(lane, site, browser,
+                                                                                         monkeypatch):
+    """Lead 16 Dec: ~66 email-lane firms are there only because of 'reCAPTCHA script, no other form on the page uses
+    it'. Never emailed -> one look; a usable form -> the forms lane (what Ray's target counts). Already emailed (an
+    email drafted, queued or sent), a big block manager or a CAPTCHA in the form -> stay as they are."""
+    import json
+    from leadbot.checker import big_managers
+    from leadbot.forms import refind as RF
+    from leadbot.forms.inspect import inspect_form
+    big_managers.ensure_columns(lane.db)
+    monkeypatch.setattr(big_managers, "min_blocks", lambda ctx: 20)          # live: 20+ blocks get emails (off in tests)
+    sig = {"has_form": True, "captcha": True, "captcha_signals": ["page:reCAPTCHA script, no other form on the page uses it"]}
+    ids = {}
+    for k, notes in (("fresh", sig), ("emailed", sig), ("big", sig),
+                     ("inform", {**sig, "captcha_signals": ["form:reCAPTCHA tick box in the form"]})):
+        fid = add_firm(lane, site, "conv1_rc_unused.html", key=f"eml_{k}")
+        lane.db.execute("UPDATE firms SET channel='email', form_notes=? WHERE id=?", (json.dumps(notes), fid))
+        ids[k] = fid
+    lane.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status) VALUES (?,?,?,?,?)",
+                   (ids["emailed"], "email", "first", "x", "queued"))
+    lane.db.execute("UPDATE firms SET big_blocks=40 WHERE id=?", (ids["big"],))
+    assert [r["id"] for r in RF.email_candidates(lane, 10)] == [ids["fresh"]]
+    out = RF.run(lane, inspect=lambda ctx, fid: inspect_form(ctx, fid, browser=browser))
+    assert out.get("email_found") == 1, out
+    ch = {k: lane.db.scalar("SELECT channel FROM firms WHERE id=?", (v,)) for k, v in ids.items()}
+    assert ch == {"fresh": "form", "emailed": "email", "big": "email", "inform": "email"}
