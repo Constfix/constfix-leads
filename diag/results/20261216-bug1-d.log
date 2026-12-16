@@ -1,0 +1,198 @@
+== diag 20261216-bug1-d at 2026-12-16T01:16:17Z (server time UTC) ==
+
+$ sql: SELECT m.id, f.name, f.domain, f.website, m.status, m.proof_level pl, m.sent_at, m.created_at, substr(m.mailbox,1,120) form_url, substr(m.proof_text,1,160) ptext, substr(m.blocked_reason,1,120) reason FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.id IN (327,294,468,595,210,413,460,509,469,277,441,171,528,517,289,291,473,253,202,400) ORDER BY m.id
+id	name	domain	website	status	pl	sent_at	created_at	form_url	ptext	reason
+171	ACM MERIDIAN PROPERTY LTD	acmmeridianproperty.co.uk	https://acmmeridianproperty.co.uk/	sent	server	2026-12-15 18:54:40	2026-12-15 18:53:58	https://acmmeridianproperty.co.uk/landlord-enquiry/	Thank you for your message. We will get in touch with you shortly	None
+202	HAWA LETTINGS LTD	hawalettings.co.uk	https://hawalettings.co.uk/	sent	page	2026-12-15 19:54:11	2026-12-15 19:54:09	https://hawalettings.co.uk/contact	Your enquiry has been received by HAWA Lettings. Reference: FE043896	None
+210	EATON PROPERTY CONSULTANTS LIMITED	eatonpremier.com	https://eatonpremier.com/	sent	page	2026-12-15 20:21:45	2026-12-15 20:21:36	https://eatonpremier.com/	Thank You!	None
+253	TABLE RENT LIMITED	tablerent.uk	https://tablerent.uk/	sent	server	2026-12-15 21:26:04	2026-12-15 21:25:19	https://tablerent.uk/	Enquiry received. Reference TR-2026-PAYY. We reply by email within two working days.	None
+277	PROPERTY ADMINISTRATORS LTD	propertyadministrators.co.uk	https://propertyadministrators.co.uk/	sent	page	2026-12-15 21:36:26	2026-12-15 21:35:41	https://propertyadministrators.co.uk/	Thank you! We've got your details and will call you back soon.	None
+289	PULAT LTD	pulat.co.uk	https://www.pulat.co.uk/	failed	failed	None	2026-12-15 21:40:28	https://www.pulat.co.uk/landlords	None	no confirmation and the form is unchanged
+291	TOP LANDLORD LTD	toplandlord.co.uk	https://toplandlord.co.uk/	failed	failed	None	2026-12-15 21:41:29	https://toplandlord.co.uk/	None	no confirmation and the form is unchanged (the Send button went grey and stayed grey)
+294	S2F PROPERTY SERVICES LTD	s2fpropertyservices.com	https://www.s2fpropertyservices.com/	sent	server	2026-12-15 21:43:33	2026-12-15 21:42:51	https://www.s2fpropertyservices.com/contact	Thank you — your booking request has been received.	None
+327	DEFOE LETTINGS LIMITED	defoelettings.com	https://defoelettings.com/	sent	email	2026-12-15 22:02:43	2026-12-15 22:00:58	https://defoelettings.com/about	None	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the site took the form (HTT
+400	PRIME ZONE ESTATES LTD	primezoneestates.co.uk	https://primezoneestates.co.uk/	failed	failed	None	2026-12-15 22:34:40	https://primezoneestates.co.uk/	None	no confirmation and the form is unchanged
+413	G PEERS PROPERTY LTD	gpeersproperty.com	https://gpeersproperty.com/	sent	email	2026-12-15 22:52:31	2026-12-15 22:52:13	https://gpeersproperty.com/	GOT IT. WE'LL BE IN TOUCH.	None
+441	EDELWEISS LONDON LIMITED	edelweisslondon.com	https://edelweisslondon.com/	sent	page	2026-12-15 23:35:59	2026-12-15 23:35:46	https://edelweisslondon.com/	Thank you! We are processing you application	None
+460	KPG ESTATE AGENTS LTD	kpgestateagents.co.uk	https://kpgestateagents.co.uk/	sent	email	2026-12-15 23:45:31	2026-12-15 23:45:22	https://kpgestateagents.co.uk/contact	THANK YOU	None
+468	PRESTIGE SHARED LIVING LTD	prestigesharedliving.co.uk	https://prestigesharedliving.co.uk/	sent	page	2026-12-15 23:48:30	2026-12-15 23:48:15	https://prestigesharedliving.co.uk/	Thank you!	None
+469	NATIONWIDE VEHICLE CLAIMS LTD	nationwidevehicleclaims.co.uk	https://nationwidevehicleclaims.co.uk/	sent	server	2026-12-15 23:49:17	2026-12-15 23:48:32	https://nationwidevehicleclaims.co.uk/	Thanks — we’re on it.	None
+473	SAPPHIRE CAY LIMITED	sapphirecay.co.uk	https://www.sapphirecay.co.uk/	sent	page	2026-12-15 23:56:23	2026-12-15 23:56:21	https://www.sapphirecay.co.uk/contact.html	Thank you. Sapphire Cay has received your enquiry. Your reference is A8B48FAD. The team will review your enquiry and contact you.	None
+509	HILLS CONSORTIUM LIMITED	hillsconsortium.com	https://www.hillsconsortium.com/	sent	page	2026-12-16 00:14:03	2026-12-16 00:13:59	https://www.hillsconsortium.com/contact/	Thank you, your enquiry has been sent. We will be in touch shortly.	None
+517	SOFINITY LIVING LTD	sofinityliving.co.uk	https://sofinityliving.co.uk/	sent	page	2026-12-16 00:18:03	2026-12-16 00:17:59	https://sofinityliving.co.uk/contact/	Thank you. Your enquiry has been sent to Sofinity Living.	None
+528	TOP LANDLORD LTD	toplandlord.co.uk	https://toplandlord.co.uk/	sent	server	2026-12-16 00:24:08	2026-12-16 00:24:05	https://toplandlord.co.uk/	Thanks, your enquiry has been sent. We’ll be in touch soon.	None
+595	ROBTEE SERVICES LIMITED	robteeservices.co.uk	https://robteeservices.co.uk/	sent	email	2026-12-16 01:07:37	2026-12-16 01:07:30	https://robteeservices.co.uk/contact/	Thank you. Robtee Cleaning Services has received your quote request and will reply shortly.	None
+(20 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, e.type, e.ts, substr(json_extract(e.data,'$.auto_answered'),1,300) aa, substr(json_extract(e.data,'$.fixes'),1,200) fixes, json_extract(e.data,'$.send_button.text') btn FROM events e WHERE e.type IN ('form_sent','form_sent_unconfirmed','form_failed') AND json_extract(e.data,'$.message_id') IN (327,294,468,595,210,413,460,509,469,277,441,171,528,517,289,291,473,253,202,400) ORDER BY e.id
+mid	type	ts	aa	fixes	btn
+171	form_sent	2026-12-15 18:54:41	None	[]	SUBMIT FORM
+202	form_sent	2026-12-15 19:54:12	[{"label":"I'm a","as":"best 'who are you' option"}]	[]	Send message
+210	form_sent	2026-12-15 20:21:46	[{"label":"Property Address *","as":"our office address"},{"label":"Property Postcode *","as":"our postcode"},{"label":"VALUATION TYPE *","as":"closest property option"}]	[]	Submit
+253	form_sent	2026-12-15 21:26:05	[]	[]	Send the enquiry
+277	form_sent	2026-12-15 21:36:27	[]	[]	None
+289	form_failed	2026-12-15 21:41:45	[{"label":"Apartment postcode","as":"our postcode"},{"label":"Bedrooms","as":"smallest / 1"}]	[]	Send enquiry
+291	form_failed	2026-12-15 21:42:46	[{"label":"Property postcode","as":"our postcode"},{"label":"Leave this field empty","as":"a line about us"},{"label":"Monthly rent","as":"a line about us"}]	["after 'no confirmation and the form is unchanged (the Sen': answered: Leave this field empty, Monthly rent"]	Send enquiry →
+294	form_sent	2026-12-15 21:43:33	[]	[]	Send Message
+327	form_sent_unconfirmed	2026-12-15 22:02:44	[{"label":"PROPERTY ADDRESS","as":"our office address"},{"label":"POSTCODE","as":"our postcode"}]	["after 'no confirmation and the form is unchanged': answered: PROPERTY ADDRESS, POSTCODE","after 'Please tick to let us contact you': ticked 'I agree to Defoe Lettings contacting me about this bookin	17:00
+400	form_failed	2026-12-15 22:35:59	[{"label":"Postcode *","as":"our postcode"},{"label":"Number of Bedrooms","as":"best 'who are you' option"},{"label":"Number of Bathrooms","as":"best 'who are you' option"},{"label":"Property Available From","as":"next working day"}]	["after 'ion operators offering guaranteed monthly income. ': answered: Number of Bedrooms, Number of Bathrooms, Property Available From"]	Get My Property Assessment →
+413	form_sent	2026-12-15 22:52:32	[{"label":"PROPERTY ADDRESS OR EIRCODE REQUIRED","as":"our street"}]	["after 'PHONE REQUIRED Please enter a valid phone number, ': phone as 02032908568","after 'PHONE REQUIRED Please enter a valid phone number, ': phone as +44 20 3290 8568"]	GET MY CASH OFFER
+441	form_sent	2026-12-15 23:36:00	[]	[]	Send
+460	form_sent	2026-12-15 23:45:31	[]	[]	SEND ENQUIRY
+468	form_sent	2026-12-15 23:48:31	[{"label":"Arrive","as":"next working day"},{"label":"Leave","as":"next working day"},{"label":"Guests","as":"smallest / 1"}]	["fired input/change/blur events"]	Send enquiry
+469	form_sent	2026-12-15 23:49:18	[]	[]	Request a callback
+473	form_sent	2026-12-15 23:56:23	[]	[]	Send enquiry
+509	form_sent	2026-12-16 00:14:04	[{"label":"Property postcode","as":"our postcode"}]	[]	Request a free viewing
+517	form_sent	2026-12-16 00:18:03	[{"label":"Home type","as":"first neutral option"},{"label":"I\u2019ve read the privacy information and am happy to be contact","as":"ticked (privacy box)"},{"label":"Which area would you like to l","as":"a line about us"}]	["events","answered: Which area would you like to l"]	Send my enquiry
+528	form_sent	2026-12-16 00:24:09	[{"label":"Property postcode","as":"our postcode"}]	[]	Send enquiry →
+595	form_sent	2026-12-16 01:07:38	[{"label":"Postcode","as":"our postcode"},{"label":"Preferred Time","as":"next working day"},{"label":"One-off or recurring clean?","as":"closest option (Ray's order)"},{"label":"I consent to Robtee Cleaning Services storing this enquiry s","as":"ticked (privacy box)"},{"label":"Do you need carpet c	["before Send, answered: Do you need carpet cleaning?"]	Request My Free Quote
+(20 row(s))
+
+$ sql: SELECT e.id, json_extract(e.data,'$.message_id') mid, f.domain, substr(json_extract(e.data,'$.fixes'),1,260) fx FROM events e LEFT JOIN firms f ON f.id=e.firm_id WHERE e.type IN ('form_sent','form_sent_unconfirmed') AND (lower(json_extract(e.data,'$.fixes')) GLOB '*date*' OR lower(json_extract(e.data,'$.fixes')) GLOB '*time*' OR lower(json_extract(e.data,'$.fixes')) GLOB '*slot*' OR lower(json_extract(e.data,'$.fixes')) GLOB '*valuation*' OR lower(json_extract(e.data,'$.fixes')) GLOB '*viewing*' OR lower(json_extract(e.data,'$.fixes')) GLOB '*appointment*') ORDER BY e.id
+id	mid	domain	fx
+(0 row(s))
+
+$ sql: SELECT r.id, r.message_id mid, r.received_at, r.subject, substr(r.snippet,1,600) snip FROM replies r WHERE r.id IN (16,19,21,24,23)
+id	mid	received_at	subject	snip
+16	327	2026-12-15 22:09:47	Valuation confirmed — Wednesday 16 December at 17:00	Your valuation is booked
+
+Hi Ray,
+
+Here are the details. We've attached a calendar invite so it's in your diary.
+
+When: Wednesday 16 December at 17:00
+Where: 71-75 Shelton Street, London WC2H 9JQ, WC2H 9JQ
+With: Jean Defoe
+
+Change or cancel: https://defoelettings.com/booking/gRn9L3uqYSZ2DPZxFNSE1eiE
+19	413	2026-12-15 23:00:16	We've got your details, Tsatiashvili	[list mail acknowledging the form] The quickest way to get your cash evaluation started is a short call.
+
+Hi Tsatiashvili,
+
+
+Thanks for getting in touch with GP Properties about 71-75 Shelton Street. We've got your details and someone from Garrett's team
+will be in touch.
+
+
+The fastest way to get th
+21	460	2026-12-15 23:50:35	We’ve received your message	[acknowledgement (score 5)] Hi Ray Tsatiashvili,
+
+
+Thank you for getting in touch with us!
+
+We have received your enquiry and a member of our team will be in contact with
+you shortly to arrange a convenient date and time for your valuation
+appointment.
+
+In the meantime, if you have any questions or 
+23	581	2026-12-16 01:01:12	Enquiry Received — Reference ME-MXPF98Y0-VJ59 | Matthew Estates	[no-reply sender] MATTHEW ESTATES
+
+Block Management Specialists
+
+✅ Enquiry Received
+
+Thank you for contacting Matthew Estates. We have received your enquiry and will be in touch shortly.
+
+Dear Ray Tsatiashvili,
+
+Thank you for reaching out to us. Your enquiry has been successfully submitted and assig
+24	595	2026-12-16 01:11:13	We received your Robtee cleaning quote request	[acknowledgement (score 5)] Robtee Cleaning Services 
+     
+     
+         
+             
+                  
+                         
+                                                    
+
+                         
+                                                                 
+ 
+   
+     Quote re
+(5 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, f.domain, e.type, substr(json_extract(e.data,'$.auto_answered'),1,300) aa FROM events e LEFT JOIN firms f ON f.id=e.firm_id WHERE e.type IN ('form_sent','form_sent_unconfirmed') AND json_extract(e.data,'$.auto_answered') IS NOT NULL AND json_extract(e.data,'$.auto_answered') NOT IN ('[]','') ORDER BY e.id
+mid	domain	type	aa
+202	hawalettings.co.uk	form_sent	[{"label":"I'm a","as":"best 'who are you' option"}]
+210	eatonpremier.com	form_sent	[{"label":"Property Address *","as":"our office address"},{"label":"Property Postcode *","as":"our postcode"},{"label":"VALUATION TYPE *","as":"closest property option"}]
+213	smithlachter.com	form_sent	[{"label":"Postal Address","as":"our office address"}]
+221	inbetweenlets.co.uk	form_sent	[{"label":"Your Postcode","as":"our postcode"}]
+230	harrps.co.uk	form_sent	[{"label":"Town/City/Post Code (required)","as":"our postcode"}]
+327	defoelettings.com	form_sent_unconfirmed	[{"label":"PROPERTY ADDRESS","as":"our office address"},{"label":"POSTCODE","as":"our postcode"}]
+353	beaufieldproperty.com	form_sent	[{"label":"Property location","as":"our postcode"}]
+369	marshalllaurencesurveyors.com	form_sent	[{"label":"Property address & postcode","as":"our postcode"}]
+387	industrialroofsurveyors.co.uk	form_sent	[{"label":"Building postcode","as":"our postcode"}]
+402	keystandardproperty.co.uk	form_sent	[{"label":"Property location","as":"our office address"}]
+413	gpeersproperty.com	form_sent	[{"label":"PROPERTY ADDRESS OR EIRCODE REQUIRED","as":"our street"}]
+434	elephantlands.co.uk	form_sent	[{"label":"Address","as":"our office address"}]
+468	prestigesharedliving.co.uk	form_sent	[{"label":"Arrive","as":"next working day"},{"label":"Leave","as":"next working day"},{"label":"Guests","as":"smallest / 1"}]
+476	keellettings.com	form_sent	[{"label":"I agree to be contacted about my enquiry and for Keel Lettin","as":"ticked (privacy box)"}]
+481	westwoodleber.co.uk	form_sent	[{"label":"House name/no *","as":"our company name"},{"label":"Street *","as":"our street"},{"label":"Town / City *","as":"our town"},{"label":"County *","as":"our county"},{"label":"Postcode *","as":"our postcode"},{"label":"Your Contact Details Westwood Leber Sale","as":"closest property option"}]
+482	seekerestates.com	form_sent	[{"label":"I agree that Seeker Estates may contact me about this enquir","as":"ticked (privacy box)"}]
+507	searsonpropertyservices.co.uk	form_sent	[{"label":"I hereby agree <app-password?> be stored and processed f","as":"ticked (required consent)"}]
+509	hillsconsortium.com	form_sent	[{"label":"Property postcode","as":"our postcode"}]
+510	sanctuarylettings.co.uk	form_sent	[{"label":"Please enter your title","as":"a line about us"},{"label":"I agree with the Privacy and Cookie policies and give permis","as":"ticked (required consent)"}]
+512	mightylionrentals.co.uk	form_sent	[{"label":"Property location or postcode","as":"our postcode"},{"label":"Current use","as":"a line about us"},{"label":"Number of properties","as":"smallest / 1"}]
+517	sofinityliving.co.uk	form_sent	[{"label":"Home type","as":"first neutral option"},{"label":"I\u2019ve read the privacy information and am happy to be contact","as":"ticked (privacy box)"},{"label":"Which area would you like to l","as":"a line about us"}]
+522	aspirerealty.co.uk	form_sent	[{"label":"Preferred Area","as":"a line about us"},{"label":"I Agree For Aspire Realty Group Ltd To Contact Me About My E","as":"ticked (privacy box)"}]
+525	pristineluxsolutions.co.uk	form_sent	[{"label":"I hereby agree <app-password?> be stored and processed f","as":"ticked (required consent)"}]
+528	toplandlord.co.uk	form_sent	[{"label":"Property postcode","as":"our postcode"}]
+534	kareestates.co.uk	form_sent	[{"label":"Title","as":"closest option"}]
+542	gorangates.co.uk	form_sent_unconfirmed	[{"label":"Subject (required) Commercial Looking to","as":"online search"}]
+546	cityrezltd.co.uk	form_sent	[{"label":"Title","as":"closest option"}]
+547	nobleresidential.co.uk	form_sent	[{"label":"House name/no *","as":"our company name"},{"label":"Street *","as":"our street"},{"label":"Town / City *","as":"our town"},{"label":"County *","as":"our county"},{"label":"Postcode *","as":"our postcode"}]
+554	lexadon.co.uk	form_sent	[{"label":"SUBJECT","as":"closest option"}]
+558	winnserve.co.uk	form_sent	[{"label":"I hereby agree <app-password?> be stored and processed f","as":"ticked (required consent)"}]
+563	sagesafetyservices.com	form_sent	[{"label":"I hereby agree <app-password?> be stored and processed f","as":"ticked (required consent)"}]
+568	pakpropertyguardian.com	form_sent	[{"label":"Property Location in Pakistan *","as":"our town"}]
+569	jfblettings.co.uk	form_sent	[{"label":"I agree that JFB Lettings may use my details to respond to t","as":"ticked (privacy box)"}]
+578	essentialvoids.com	form_sent	[{"label":"select-1","as":"closest option"}]
+579	mainhomes.co.uk	form_sent	[{"label":"Agree","as":"ticked (privacy box)"}]
+587	shivraksha.co.uk	form_sent	[{"label":"Type of enquiry","as":"best 'who are you' option"}]
+589	jamesbaileyproperty.com	form_sent	[{"label":"Type of Enquiry *","as":"best 'who are you' option"},{"label":"I have read and agree to the Terms and Privacy Policy.*","as":"ticked (privacy box)"}]
+594	meridianstaymanagement.co.uk	form_sent	[{"label":"I hereby agree <app-password?> be stored and processed f","as":"ticked (required consent)"}]
+595	robteeservices.co.uk	form_sent	[{"label":"Postcode","as":"our postcode"},{"label":"Preferred Time","as":"next working day"},{"label":"One-off or recurring clean?","as":"closest option (Ray's order)"},{"label":"I consent to Robtee Cleaning Services storing this enquiry s","as":"ticked (privacy box)"},{"label":"Do you need carpet c
+597	aurikaholidayhomes.com	form_sent	[{"label":"I hereby agree <app-password?> be stored and processed f","as":"ticked (required consent)"}]
+598	sandcoproperty.com	form_sent	[{"label":"I hereby agree <app-password?> be stored and processed f","as":"ticked (required consent)"}]
+599	asareestates.co.uk	form_sent	[{"label":"I hereby agree <app-password?> be stored and processed f","as":"ticked (required consent)"}]
+605	dampmouldsolutions.co.uk	form_sent	[{"label":"Property postcode","as":"our postcode"},{"label":"I agree to the Privacy Policy and consent to being contacted","as":"ticked (privacy box)"}]
+608	noorfire.co.uk	form_sent	[{"label":"Postcode","as":"our postcode"},{"label":"Building type","as":"London"},{"label":"Services required","as":"closest option (Ray's order)"}]
+609	sagehomes.co.uk	form_sent	[{"label":"Consent for storing submitted data *","as":"ticked (required consent)"}]
+(45 row(s))
+
+$ shot 294
+saved as diag/results/20261216-bug1-d-shot-294.jpg
+
+$ shot 468
+saved as diag/results/20261216-bug1-d-shot-468.jpg
+
+$ shot 595
+saved as diag/results/20261216-bug1-d-shot-595.jpg
+
+$ shot 210
+saved as diag/results/20261216-bug1-d-shot-210.jpg
+
+$ shot 413
+saved as diag/results/20261216-bug1-d-shot-413.jpg
+
+$ shot 460
+saved as diag/results/20261216-bug1-d-shot-460.jpg
+
+$ shot 469
+saved as diag/results/20261216-bug1-d-shot-469.jpg
+
+$ shot 277
+saved as diag/results/20261216-bug1-d-shot-277.jpg
+
+$ shot 171
+saved as diag/results/20261216-bug1-d-shot-171.jpg
+
+$ shot 327
+saved as diag/results/20261216-bug1-d-shot-327.jpg
+
+$ shot 253
+saved as diag/results/20261216-bug1-d-shot-253.jpg
+
+$ shot 202
+saved as diag/results/20261216-bug1-d-shot-202.jpg
