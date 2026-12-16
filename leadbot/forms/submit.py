@@ -1582,6 +1582,11 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     real = U.tick_real_required(page, form, st)          # CONV1: the REAL required consent box, not its stand-in
     if real:
         st["fixes"].append("before Send, ticked the real required box: " + ", ".join(real[:2]))
+    if st.get("no_honest_answer"):
+        # review A4: a required box that declares something or states a fact about us ('I confirm I am the property
+        # owner and accept the privacy policy'): never ticked, so never pressed - skipped honestly (APP1 quiet skip)
+        return "skipped", ("required fields we can't fill honestly: their form insists on ticking "
+                           + ", ".join(f"'{x}'" for x in st["no_honest_answer"][:5])), False
     if not floc.evaluate(U.VALID_JS) or send.get("disabled"):
         ok, why, fixes = U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])
         st["fixes"] += fixes

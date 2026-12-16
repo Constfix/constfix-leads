@@ -412,7 +412,11 @@ REAL_REQUIRED_JS = r"""
                 !!(c.validity && c.validity.valueMissing);
     if (!req) continue;
     if (!c.getAttribute('data-lb')) c.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
-    out.push({i: c.getAttribute('data-lb'), label: labelOf(c), name: c.name || ''});
+    const n = wrap ? wrap.querySelectorAll('input[type=checkbox]').length
+                   : (c.name ? f.querySelectorAll('input[type=checkbox][name="' + CSS.escape(c.name) + '"]').length : 1);
+    const host = c.closest('.wpcf7-list-item, .form-check, .checkbox, li, label') || c.parentElement || c;
+    const vis = !!(host.getClientRects().length && getComputedStyle(host).visibility !== 'hidden');
+    out.push({i: c.getAttribute('data-lb'), label: labelOf(c), name: c.name || '', n: n, vis: vis});
   }
   return out.slice(0, 8);
 }
@@ -426,14 +430,15 @@ def tick_real_required(page, form: dict, st: dict) -> list[str]:
     consent / privacy statement we may tick (Ray: required consent and privacy boxes are ticked; marketing only when
     the form requires it - this box is required; never a legal declaration, never an 'I am a ...' box, never on a
     sign-up / account / payment form). The box itself is clicked as a person would; when their styled stand-in keeps
-    the click from reaching it, it is set ticked directly. -> the labels ticked."""
+    the click from reaching it, it is set ticked directly. -> the labels ticked.
+    A required box on its own that is a declaration - or a consent box that also states a fact about the sender ('I
+    confirm I am the property owner and accept the privacy policy', inspect.claims_about_us) - is never ticked and is
+    noted in st['no_honest_answer']: the form is then skipped honestly before Send (review A4)."""
     if st.get("signup"):
         return []
     kinds = ({"privacy"} if st.get("allow_tick") is True else set()) | ({"consent"} if st.get("consents") else set())
     if st.get("req_marketing"):
         kinds |= {"marketing"}
-    if not kinds:
-        return []
     from .inspect import tick_kind
     try:
         boxes = page.frames[form["frame"]].evaluate(REAL_REQUIRED_JS, form["index"]) or []
@@ -442,6 +447,11 @@ def tick_real_required(page, form: dict, st: dict) -> list[str]:
     out = []
     for b in boxes:
         kind = tick_kind(b["label"])
+        if kind == "declaration" and (b.get("n") or 1) <= 1 and b.get("vis", True):
+            no = st.setdefault("no_honest_answer", [])
+            if b["label"][:60] not in no:
+                no.append(b["label"][:60])
+            continue
         if kind not in kinds:
             continue
         loc = page.frames[form["frame"]].locator(f'[data-lb="{b["i"]}"]').first
@@ -1047,8 +1057,8 @@ def no_honest_ticks(bad: list[dict], st: dict) -> list[str]:
         if b.get("type") != "checkbox" or b.get("checked"):
             return []
         lab = ((info.get(str(b.get("i"))) or {}).get("label") or b.get("label") or "").strip()
-        if not lab or tick_kind(lab) != "other" or A.enquiry_fit(lab):
-            return []
+        if not lab or tick_kind(lab) not in ("other", "declaration") or A.enquiry_fit(lab):
+            return []                          # review A4: a declaration (or a claim about us) is never ticked either
         out.append(lab[:60])
     return out
 

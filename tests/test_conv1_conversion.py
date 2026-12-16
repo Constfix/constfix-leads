@@ -415,6 +415,48 @@ def test_a_required_declaration_box_is_never_ticked(lane, consentsite, browser):
     assert not any(d.get("checkbox-354[]") for p, d in Handler.posts if p == "/cf7")
 
 
+def test_a_consent_box_that_also_claims_a_fact_about_us_is_a_declaration():
+    """Review A4: 'I confirm I am the property owner and accept the privacy policy' read as a privacy box (ticked).
+    Any box that also states a status / fact about the sender is a declaration; agreeing words are not claims."""
+    from leadbot.forms.inspect import tick_kind
+    for claim in ("I confirm that I am the owner of the property and accept the Privacy Policy.",
+                  "I confirm I am the property owner and accept the privacy policy",
+                  "I am a landlord and agree to be contacted", "I own the property and consent to the terms",
+                  "I agree to be contacted about my property",
+                  "Please tick to confirm you are the property owner and agree to our privacy policy",
+                  "I'm a tenant and I'm happy to receive offers by email"):
+        assert tick_kind(claim) == "declaration", claim
+    for ok, kind in (("I have read and accept the privacy policy", "privacy"),
+                     ("I am happy for you to contact me", "consent"),
+                     ("I am over 18 and accept the privacy policy", "privacy"),
+                     ("YES, I AM OKAY WITH THIS", "consent"),
+                     ("I hereby agree that this data will be stored and processed for the purpose of establishing "
+                      "contact. I am aware that I can revoke my consent at any time.", "consent"),
+                     ("I am the owner of this email address and accept the privacy policy", "privacy"),
+                     ("I am a business and accept the terms", "privacy"),
+                     ("I'm interested in receiving offers and news", "marketing"),
+                     ("I consent to Cf7 Ltd contacting me and assisting me with my enquiry, in accordance with the "
+                      "Privacy Policy.", "privacy")):
+        assert tick_kind(ok) == kind, ok
+
+
+@pytest.mark.parametrize("variant", ["owner", "owner_req"])
+def test_a_required_consent_box_claiming_we_own_the_property_is_never_ticked_and_the_form_skipped(
+        lane, consentsite, browser, variant):
+    """Review A4 (unblock.tick_real_required had no claim guard): CF7's required box 'I confirm that I am the owner of
+    the property and accept the Privacy Policy.' was ticked and the form sent. Now never ticked, never pressed: skipped
+    honestly ('can't fill honestly'), not a failure, not retried."""
+    Handler.posts.clear()
+    fid = add_firm(lane, consentsite, f"conv1_cf7_consent.html?v={variant}", key=f"cf7{variant}")
+    submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    m = lane.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    assert not [d for p, d in Handler.posts if p == "/cf7"], Handler.posts          # never pressed
+    assert m is None or (m["status"] == "blocked" and m["sent_at"] is None
+                         and "can't fill honestly" in (m["blocked_reason"] or "")), dict(m)
+    assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "none"
+    assert lane.db.kv_get(f"form_retry:{fid}") in (None, "0")
+
+
 # ---------------------------------------------------------------- 8. retries only where our side changed
 def _next_day(ctx, fid):
     """Today's 'tried' mark gone, as on the next day (pick_firms then sees the firm again unless held back)."""

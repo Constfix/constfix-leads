@@ -10,7 +10,7 @@
      <input type=checkbox> is see-through (opacity 0) under a drawn stand-in, its words sit in a SIBLING span (no
      <label>), the form has novalidate and no 'required' attribute: only CF7's server says 'Please fill out this
      field.' when the box isn't ticked. ?v=consent: the consent statement; ?v=declare: a legal declaration in the same
-     place (never ticked). -->
+     place (never ticked); ?v=owner / owner_req: consent plus a claim about the sender (never ticked, review A4). -->
 <div class="wpcf7" id="wpcf7-f9-o1">
 <form class="wpcf7-form init" action="/contact/#wpcf7-f9-o1" method="post" novalidate>
   <p><label>Name<br><span class="wpcf7-form-control-wrap" data-name="your-name"><input name="your-name" class="wpcf7-form-control wpcf7-text wpcf7-validates-as-required" aria-required="true"></span></label></p>
@@ -24,6 +24,10 @@
 const v = new URLSearchParams(location.search).get('v') || 'consent';
 if (v === 'declare') document.getElementById('words').textContent =
   'I declare that the information I have given is true and complete and I accept the terms of the tenancy.';
+// review A4: a consent box that also states a fact about the sender (?v=owner; ?v=owner_req carries 'required' too)
+if (v === 'owner' || v === 'owner_req') document.getElementById('words').textContent =
+  'I confirm that I am the owner of the property and accept the Privacy Policy.';
+if (v === 'owner_req') document.querySelector('input.real').required = true;
 const f = document.querySelector('form.wpcf7-form');
 f.addEventListener('submit', e => {
   e.preventDefault();
