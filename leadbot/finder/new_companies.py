@@ -38,14 +38,17 @@ def _row(it: dict) -> dict:
     return row
 
 
-def run(ctx, days: int = DAYS) -> dict:
+def run(ctx, days: int = DAYS, only=None) -> dict:
+    """only: query just these SIC codes (ENH1 gap.backfill: one query per code, so a 3-week look-back never runs past
+    the paging); the rows are still filtered with every code we target. The regular run (every 6 h) stays as before."""
     out = {"seen": 0, "queued": 0, "blocks": 0, "pages": 0}
     if ctx.paused or not ctx.settings.companies_house_key:
         return out
     ch_bulk.ensure_table(ctx)
     codes = ch_bulk.wanted_codes()
     today = ctx.now().date()
-    params = {"sic_codes": ",".join(sorted(codes)), "incorporated_from": (today - timedelta(days=days)).isoformat(),
+    params = {"sic_codes": ",".join(sorted(only or codes)),
+              "incorporated_from": (today - timedelta(days=days)).isoformat(),
               "incorporated_to": today.isoformat(), "company_status": "active", "size": PAGE}
     start = 0
     for _ in range(MAX_PAGES):
@@ -79,6 +82,7 @@ def run(ctx, days: int = DAYS) -> dict:
         if len(items) < PAGE:
             break
         start += len(items)
-    ctx.db.kv_set("new_companies_last", json.dumps({"at": ctx.now().isoformat(), **out}))
-    ctx.db.log_event("new_companies", source="new_companies", data=out)
+    if only is None:
+        ctx.db.kv_set("new_companies_last", json.dumps({"at": ctx.now().isoformat(), **out}))
+        ctx.db.log_event("new_companies", source="new_companies", data=out)
     return out
