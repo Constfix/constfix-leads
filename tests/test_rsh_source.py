@@ -393,7 +393,7 @@ def test_yield_report_measures_the_source(ctx):
 
 
 # ---------------------------------------------------------------- once-over for providers rejected before B11
-def test_housing_providers_rejected_before_b11_are_checked_once_more(ctx):
+def test_housing_providers_rejected_before_b11_are_checked_once_more(ctx, tmp_path):
     """Coordinator 16 Dec: housing associations / co-ops / almshouses rejected 'not confirmed corporate' before the
     B11 checker fix (live 06:13 UTC) go back to the checker once - same LOOSENED mechanism (best first, caps),
     logged with what they were, reversible for firms nobody has contacted since."""
@@ -415,24 +415,30 @@ def test_housing_providers_rejected_before_b11_are_checked_once_more(ctx):
     later = put("Late Housing Association", checked="2026-12-16 07:00:00")          # judged by the new rules already
     agent = put("Acme Lettings Ltd", checked="2026-12-15 21:00:00", source="ch_bulk")   # not a housing provider
     other = put("Old Housing Trust", reason="no target segment fit (site doesn't show a target type)")
+    reg = put("EXECUTIVE HOUSING LIMITED", source="companies_house", score=3.0)    # register company: fix n/a
+    listed = put("Fenwick Community Homes", score=0.1)                             # no housing word: on the list
     e = next(x for x in S.LOOSENED if x["name"] == "housing_providers_16dec")
     assert [r["id"] for r in S.loosened_candidates(ctx, e, 50)] == [inn, coop, alms]       # best score first
-    assert S.recheck_loosened(ctx, limit=50) >= 3
+    _load(ctx, tmp_path)                                                           # the RSH list is loaded
+    assert [r["id"] for r in S.loosened_candidates(ctx, e, 50)] == [inn, coop, alms, listed]
+    assert [r["id"] for r in S.loosened_candidates(ctx, e, 2)] == [inn, coop]
+    assert S.recheck_loosened(ctx, limit=50) >= 4
     st = {r["id"]: r["status"] for r in ctx.db.all("SELECT id, status FROM firms")}
-    assert (st[inn], st[coop], st[alms], st[later], st[agent], st[other]) == (
-        "found", "found", "found", "rejected", "rejected", "rejected")
+    assert (st[inn], st[coop], st[alms], st[listed], st[later], st[agent], st[other], st[reg]) == (
+        "found", "found", "found", "found", "rejected", "rejected", "rejected", "rejected")
     ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='loosened_recheck' AND firm_id=?", (inn,)))
     assert ev == {"entry": "housing_providers_16dec", "was_status": "rejected",
                   "was_reason": "not confirmed corporate (PECR)", "was_checked_at": "2026-12-15 21:06:43"}
-    ctx.db.execute("UPDATE firms SET status='rejected' WHERE id IN (?,?,?)", (inn, coop, alms))   # checker: no again
+    ctx.db.execute("UPDATE firms SET status='rejected' WHERE id IN (?,?,?,?)", (inn, coop, alms, listed))
     assert S.loosened_candidates(ctx, e, 50) == [] and S.recheck_loosened(ctx, limit=50) == 0   # once per firm
     # reversible: a firm contacted since stays, the others go back to their old reason
     ctx.db.execute("UPDATE firms SET status='verified', reject_reason=NULL WHERE id IN (?,?)", (inn, coop))
     ctx.db.execute("INSERT INTO messages(firm_id, channel, kind, body, status, created_at) VALUES "
                    "(?, 'form', 'first', 'x', 'sent', datetime('now', '+1 minute'))", (inn,))
     dry = S.undo_loosened(ctx, "housing_providers_16dec")
-    assert dry == {"found": 3, "restored": 0, "kept_engaged": 1}
-    assert S.undo_loosened(ctx, "housing_providers_16dec", apply=True)["restored"] == 2
+    assert dry == {"found": 4, "restored": 0, "kept_engaged": 1}
+    done = S.undo_loosened(ctx, "housing_providers_16dec", apply=True)
+    assert done["restored"] == 1 and done["already_rejected"] == 2 and done["kept_engaged"] == 1
     f = {r["id"]: (r["status"], r["reject_reason"]) for r in ctx.db.all("SELECT * FROM firms")}
     assert f[inn][0] == "verified" and f[coop] == ("rejected", "not confirmed corporate (PECR)")
 

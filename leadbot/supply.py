@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -82,15 +83,36 @@ LOOSENED = (
     {"name": "housing_providers_16dec",       # IMP6 B11 (release-20261216-1010, live 06:13 UTC): housing associations,
      "since": "2026-12-16 06:13:00",          # co-ops, almshouses rejected 'not confirmed corporate' - the checker now
      "reasons": ("not confirmed corporate",),  # reads FCA society numbers / 'community benefit society', the
-     "where": "HOUSING"},                     # regulator number + the RSH list's corporate form, co-op spellings
+     "where": "HOUSING", "match": "housing_provider"},   # regulator number + the RSH list's form, co-op spellings
 )
-# Extra conditions an entry can name ('where'): which firms of those reasons the loosened rule is about.
-WHERE = {
-    "HOUSING": ("(f.name LIKE '%housing%' OR f.name LIKE '%almshouse%' OR f.name LIKE '%co-op%' OR "
-                "f.name LIKE '%coop%' OR f.name LIKE '%cooperative%' OR f.name LIKE '%charit%' OR "
-                "f.firm_type LIKE '%housing%' OR f.firm_type LIKE '%almshouse%' OR f.firm_type LIKE '%co-op%' OR "
-                "f.source='rsh')"),
-}
+# Extra SQL an entry can name ('where') and a Python test ('match'): which firms of those reasons the loosened
+# rule is about. HOUSING: not the Companies House register firms ('X Housing Ltd' companies: their proof is the
+# register, which the B11 fix doesn't touch).
+WHERE = {"HOUSING": "COALESCE(f.source,'') NOT IN ('ch_bulk','companies_house')"}
+HOUSING_NAME = re.compile(r"(?i)housing|alms-?houses?|\bco-?op(?:erative)?s?\b|cooperative|charit|"
+                          r"\bhomes? trust\b|registered provider|social housing")
+
+
+def housing_provider(ctx, row) -> bool:
+    """A housing association / co-op / almshouse charity by its name or label, or a name on the regulator's list of
+    registered providers (finder/rsh.py, once the job has loaded it): Stoll, Thames Reach, Central & Cecil ..."""
+    if HOUSING_NAME.search(f"{row['name'] or ''} {row['firm_type'] or ''}") or (row["source"] or "") == "rsh":
+        return True
+    try:
+        from .finder import rsh
+        if not rsh._table(ctx.db):
+            return False
+        keys = {rsh.norm(re.sub(r"\([^)]*\)", " ", row["name"] or "")), rsh.soft_key(row["name"])} - {""}
+        return any(ctx.db.one("SELECT 1 FROM rsh_providers WHERE name_norm=?", (k,)) for k in keys) or bool(
+            rsh.soft_key(row["name"]) and len(rsh.soft_key(row["name"])) >= 5 and any(
+                rsh.soft_key(r["name"]) == rsh.soft_key(row["name"])
+                for r in ctx.db.all("SELECT name FROM rsh_providers WHERE name LIKE ?",
+                                    ("%" + rsh.soft_key(row["name"]).split()[0] + "%",))))
+    except Exception:                                    # noqa: BLE001 - the list is only a help here
+        return False
+
+
+MATCH = {"housing_provider": housing_provider}
 
 
 # ------------------------------------------------------------------ small helpers
@@ -362,12 +384,17 @@ def loosened_candidates(ctx, e: dict, limit: int, apply: bool = False) -> list:
     """The firms one LOOSENED entry would send back to the checker next, best score first (read-only)."""
     like = " OR ".join("f.reject_reason LIKE ?" for _ in e["reasons"])
     where = f" AND {WHERE[e['where']]}" if e.get("where") else ""
-    return ctx.db.all(
-        f"SELECT f.id, f.name, f.domain, f.source, f.score, f.reject_reason, f.checked_at FROM firms f "
+    test = MATCH.get(e.get("match") or "")
+    rows = ctx.db.all(
+        f"SELECT f.id, f.name, f.domain, f.source, f.score, f.reject_reason, f.checked_at, f.firm_type FROM firms f "
         f"WHERE f.status='rejected' AND ({like}) AND f.checked_at < ?{where} "
         "AND NOT EXISTS (SELECT 1 FROM kv k WHERE k.key='supply_recheck:'||f.id AND k.value=?) "
-        "ORDER BY COALESCE(f.score, 0) DESC, f.checked_at DESC LIMIT ?",
-        (*[r + "%" for r in e["reasons"]], loosened_since(ctx, e, apply), e["name"], max(0, int(limit))))
+        "ORDER BY COALESCE(f.score, 0) DESC, f.checked_at DESC" + ("" if test else " LIMIT ?"),
+        (*[r + "%" for r in e["reasons"]], loosened_since(ctx, e, apply), e["name"],
+         *(() if test else (max(0, int(limit)),))))
+    if test:
+        rows = [r for r in rows if test(ctx, r)][:max(0, int(limit))]
+    return rows
 
 
 def undo_loosened(ctx, name: str, apply: bool = False) -> dict:
@@ -392,7 +419,10 @@ def undo_loosened(ctx, name: str, apply: bool = False) -> dict:
         if not apply:
             continue
         cur = ctx.db.execute("UPDATE firms SET status='rejected', reject_reason=?, updated_at=datetime('now') "
-                             "WHERE id=? AND status != 'contacted'", (d.get("was_reason"), ev["firm_id"]))
+                             "WHERE id=? AND status NOT IN ('contacted', 'rejected')",   # rejected again: its new
+                             (d.get("was_reason"), ev["firm_id"]))                       # reason stays
+        if not cur.rowcount:
+            out["already_rejected"] = out.get("already_rejected", 0) + 1
         if cur.rowcount:
             out["restored"] += 1
             ctx.db.log_event("loosened_recheck_undone", ev["firm_id"], "supply",
