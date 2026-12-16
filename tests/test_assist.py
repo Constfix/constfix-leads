@@ -321,7 +321,9 @@ def test_session_timeout_and_limits(actx, site):
     with pytest.raises(AssistError, match="open already"):                # max sessions at a time
         mgr.open(b)
     ready(mgr, s)
-    time.sleep(3.5)
+    t_end = time.monotonic() + 3.5                                          # idle_s=2: closed within 3.5 s (polled,
+    while time.monotonic() < t_end and not (s.state == "closed" and s.page is None and s._bsess is None):  # not slept)
+        time.sleep(0.05)
     assert s.state == "closed" and "5 minutes" in s.msg
     assert s.page is None and s._bsess is None                              # browser and context gone
     m = actx.db.one("SELECT * FROM messages WHERE firm_id=?", (a,))

@@ -31,6 +31,8 @@ IDENT = {"form_name": "Ray", "form_age": 28,
 def live(fctx, monkeypatch):
     fctx.settings.dry_run = False
     monkeypatch.setattr(S, "SUBMIT_BUDGET_S", 18)
+    monkeypatch.setattr(S, "QUIET_GIVE_UP_S", 3.0)     # APP1 suite speed: local fixture sites answer within 1 s
+    monkeypatch.setattr(S, "RESUBMIT_WAIT_S", 3.0)     # (live: 8 s each)
     return fctx
 
 

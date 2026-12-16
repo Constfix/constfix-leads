@@ -41,6 +41,8 @@ SUBMIT_BUDGET_S = 70        # click, wait for the result (<= 20 s, +10 s before 
 GRACE_S = 15
 STALE_AFTER_S = 110         # fill-to-click stays under ~2 minutes (expired nonces): an older page is never sent
 PENDING_WAIT_S = 20.0       # extra wait while the Send button is greyed / a spinner shows / our POST has no answer yet
+QUIET_GIVE_UP_S = 8.0       # ... but at most this long while nothing at all has left the browser
+RESUBMIT_WAIT_S = 8.0       # after pressing the form's own submit once more (nothing had left the browser)
 SUCCESS = re.compile(r"thank\s*(?:you|s)\b|\breceived\b|has\s+been\s+sent|was\s+sent|message\s+sent|successfully|"
                      r"\bsuccess\b|be\s+in\s+touch|get\s+back\s+to\s+you|\bsubmitted\b", re.I)
 ERROR = re.compile(r"\berror\b|\binvalid\b|is\s+required|required\s+field|please\s+(?:fill|complete|enter|check|correct)|"
@@ -647,7 +649,11 @@ def _type(loc, value: str) -> None:
         return
     except Exception:
         pass
-    if not loc.evaluate(SET_JS, value):
+    if not _box_there(loc):
+        # APP1: re-drawn while we typed (live 16 Dec: firms 2607, 2160 - 'Locator.evaluate: Timeout 15000ms' here
+        # failed the whole form). _fill looks for the replacement; the checks before Send answer it if there is none.
+        return
+    if not loc.evaluate(SET_JS, value, timeout=BOX_JS_TIMEOUT_MS):
         raise RuntimeError("box could not be filled")
 
 
@@ -661,13 +667,15 @@ MESSAGE_JS = ("(e, v) => { const n = s => (s || '').replace(/\\s+/g, ' ').trim()
               " return ok; }")
 
 
-def _message_in_box(loc, value: str) -> None:
-    """The full message is in the box (see MESSAGE_JS); raises when the page won't keep it (never sent cut short)."""
+def _message_in_box(loc, value: str, timeout_ms: float | None = None) -> None:
+    """The full message is in the box (see MESSAGE_JS); raises when the page won't keep it (never sent cut short).
+    timeout_ms: how long to look for the box (APP1: our own marked box, so short; default = the page's)."""
+    kw = {"timeout": timeout_ms} if timeout_ms else {}
     try:
-        if loc.evaluate(MESSAGE_JS, value):
+        if loc.evaluate(MESSAGE_JS, value, **kw):
             return
-        loc.evaluate(SET_JS, value)
-        if loc.evaluate(MESSAGE_JS, value):
+        loc.evaluate(SET_JS, value, **kw)
+        if loc.evaluate(MESSAGE_JS, value, **kw):
             return
     except Exception:
         return                                 # the box went away (re-rendered): the send checks catch real trouble
@@ -690,18 +698,121 @@ def _typed(plan: list[dict], values: dict, form: dict) -> dict:
     return out
 
 
-def _fill(page, plan: list[dict], values: dict, tick: bool) -> None:
+# APP1 (16 Dec, live forms speed): a box their script re-draws (React-style: when it gets focus, after the first key
+# press in another box, after its own validation) is a NEW element without our marker. Every later look-up by the
+# old marker waited the page's 15 s default before giving up - twice per such form (~30 s, platform.life /
+# aohomelettings). Now our marker missing = re-drawn: its replacement (same kind of box, same name - or id when it
+# has no name - in the same form, not marked by us, only one showing) is looked for REDRAW_TRIES times within
+# REDRAW_WAIT_MS and given our marker, so the step finishes on the box really on the page. None (or more than one
+# candidate) -> the box is skipped at once, as before after the timeouts; the checks right before Send answer it
+# again (unblock.fill_empty). What counts as sent, failed or proof is unchanged.
+REDRAW_WAIT_MS = 2500
+REDRAW_TRIES = 5
+BOX_JS_TIMEOUT_MS = 2500       # our own marked box is there at once - or it was re-drawn
+SNAP_JS = r"""(ids) => ids.map(i => { const e = document.querySelector('[data-lb="' + i + '"]');
+  const f = e && e.closest('[data-lbf]');
+  return e ? {i: String(i), tag: e.tagName.toLowerCase(), name: e.getAttribute('name') || '', id: e.id || '',
+              f: f ? f.getAttribute('data-lbf') : null} : {i: String(i)}; })"""
+REMARK_JS = r"""([i, tag, name, id, fi]) => {
+  if (document.querySelector('[data-lb="' + i + '"]')) return 'there';
+  if (!name && !id) return 'missing';
+  const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none'; };
+  const roots = fi === null || fi === undefined ? [] : Array.from(document.querySelectorAll('[data-lbf="' + fi + '"]'));
+  const hit = [];
+  for (const r of roots) for (const e of r.querySelectorAll(tag))
+    if (!e.getAttribute('data-lb') && (name ? e.getAttribute('name') === name : e.id === id)) hit.push(e);
+  const shown = hit.filter(vis);
+  const pick = shown.length === 1 ? shown[0] : (!shown.length && hit.length === 1 ? hit[0] : null);
+  if (!pick) return hit.length ? 'unclear' : 'missing';
+  pick.setAttribute('data-lb', String(i));
+  return 'found';
+}"""
+
+
+def _box_there(loc) -> bool:
+    """Our marked box is on the page (count() never waits)."""
+    try:
+        return loc.count() > 0
+    except Exception:
+        return False
+
+
+def _snap(page, plan: list[dict]) -> dict:
+    """{marker: its kind / name / id / form} for the boxes we type into, read before typing (a box can be re-drawn
+    by the first key press in another one)."""
+    out: dict = {}
+    by_frame: dict = {}
+    for st in plan:
+        if st["act"] == "fill":
+            by_frame.setdefault(st["frame"], []).append(str(st["i"]))
+    for fi, ids in by_frame.items():
+        try:
+            for r in page.frames[fi].evaluate(SNAP_JS, ids) or []:
+                if r.get("tag"):
+                    out[(fi, r["i"])] = r
+        except Exception:
+            continue
+    return out
+
+
+def _redrawn(frame, loc, info: dict | None) -> str:
+    """'there' | 'found' (the replacement of a re-drawn box, now carrying our marker) | 'missing'. Bounded."""
+    if _box_there(loc):
+        return "there"
+    if not info:
+        return "missing"
+    for k in range(REDRAW_TRIES):
+        try:
+            r = frame.evaluate(REMARK_JS, [info["i"], info["tag"], info.get("name") or "", info.get("id") or "",
+                                           info.get("f")])
+        except Exception:
+            r = "missing"
+        if r in ("there", "found"):
+            return r
+        if r == "unclear":
+            return "missing"                  # two candidates: never guess which box to type into
+        if k < REDRAW_TRIES - 1:
+            frame.wait_for_timeout(REDRAW_WAIT_MS / REDRAW_TRIES)
+    return "missing"
+
+
+def _fill(page, plan: list[dict], values: dict, tick: bool) -> list[str]:
     """Type our answers. Each box also gets the change / blur events JS forms (React, Wix, Vue) check on; a required
     <select> hidden behind a styled dropdown is set directly (its own change event updates the styled one).
     Ticks: radio answers, required consent boxes (forms.tick_required_consents) and choice groups always; privacy
-    boxes only when Ray allows them (tick)."""
+    boxes only when Ray allows them (tick). -> notes on boxes their page re-drew while we typed (APP1)."""
+    snap = _snap(page, plan)
+    notes: list[str] = []
     for st in plan:
-        loc = _one(page.frames[st["frame"]].locator(f'[data-lb="{st["i"]}"]'))
+        fr = page.frames[st["frame"]]
+        loc = _one(fr.locator(f'[data-lb="{st["i"]}"]'))
         if st["act"] == "fill":
             v = st["value"] if st.get("value") is not None else values[st["role"]]
+            what = st.get("role") or "a"
+            info = snap.get((st["frame"], str(st["i"])))
+            r = _redrawn(fr, loc, info)
+            if r == "missing":
+                notes.append(f"their page re-drew the {what} box before we typed (answered again before Send)")
+                continue
+            if r == "found":
+                notes.append(f"their page re-drew the {what} box before we typed: answered the new one")
             _type(loc, v)
+            r = _redrawn(fr, loc, info)                    # re-drawn by its own focus / input
+            if r == "missing":
+                notes.append(f"their page re-drew the {what} box as we typed (answered again before Send)")
+                continue
+            if r == "found":
+                notes.append(f"their page re-drew the {what} box as we typed: answered the new one")
+                _type(loc, v)
             if st.get("role") == "message":
-                _message_in_box(loc, v)
+                _message_in_box(loc, v, BOX_JS_TIMEOUT_MS)
+            r = _redrawn(fr, loc, info)                    # re-drawn by its own check (change / input events)
+            if r == "missing":
+                notes.append(f"their page re-drew the {what} box after its check (answered again before Send)")
+                continue
+            if r == "found":
+                notes.append(f"their page re-drew the {what} box after its check: found the new one")
         elif st["act"] == "select":
             if loc.count() == 0:
                 continue
@@ -712,9 +823,10 @@ def _fill(page, plan: list[dict], values: dict, tick: bool) -> None:
         else:
             continue
         try:
-            loc.evaluate(LEAVE_JS)
+            loc.evaluate(LEAVE_JS, timeout=BOX_JS_TIMEOUT_MS)
         except Exception:
             pass
+    return notes
 
 
 # ---------------------------------------------------------------- our answers still there right before Send (BUG2)
@@ -777,11 +889,13 @@ def _key_type(loc, value: str, area: bool) -> None:
     script. Never an Enter in a one-line box (that would press Send)."""
     v = value if area else " ".join((value or "").split())
     loc.click(timeout=3000)
-    loc.press("Control+A")
-    loc.press("Delete")
+    if not _box_there(loc):                    # APP1: their page re-drew it on the click: never wait 15 s for it
+        raise RuntimeError("the box was re-drawn")
+    loc.press("Control+A", timeout=BOX_JS_TIMEOUT_MS)
+    loc.press("Delete", timeout=BOX_JS_TIMEOUT_MS)
     loc.press_sequentially(v, delay=0)
     try:
-        loc.evaluate(LEAVE_JS)
+        loc.evaluate(LEAVE_JS, timeout=BOX_JS_TIMEOUT_MS)
     except Exception:
         pass
 
@@ -1345,7 +1459,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
                 out = before["net"].pending()
                 if not (out or U.busy(page, form) or U.send_disabled(page, form)):
                     break
-                if not out and not before["net"].any_posts() and time.monotonic() > t_wait + 8:
+                if not out and not before["net"].any_posts() and time.monotonic() > t_wait + QUIET_GIVE_UP_S:
                     break
                 page.wait_for_timeout(1000)
                 verdict = _judge(page, before)
@@ -1358,7 +1472,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
                 try:
                     floc.evaluate(REQUEST_SUBMIT_JS)
                     st["fixes"].append("pressed Send again via the form's own submit (nothing had left the browser)")
-                    deadline = time.monotonic() + 8
+                    deadline = time.monotonic() + RESUBMIT_WAIT_S
                     while not verdict and time.monotonic() < deadline:
                         page.wait_for_timeout(1000)
                         verdict = _judge(page, before)
@@ -1774,7 +1888,9 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             consent = B.dismiss_consent(page)          # reject / necessary-only, never accept
             if consent:
                 ctx.db.log_event("form_cookie_banner", fid, "forms", {"clicked": consent[:60]})
-            _fill(page, plan, values, tick=allow is True)
+            redrawn = _fill(page, plan, values, tick=allow is True)
+            if redrawn:                                # APP1: noted with the send (fixes), decides nothing
+                state.setdefault("fixes", []).extend(redrawn[:3])
             state.update(phone=ident.get("form_phone", ""), allow_tick=allow, consents=consents,
                          signup=bool(notes.get("signup_form")), form_age=ident.get("form_age"), identity_cfg=ident,
                          req_marketing=marketing_required_on(ctx),
@@ -1842,7 +1958,9 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                     return _permanent(ctx, firm, f"{where}: {why2}", rotation)
                 values = fitted2
                 form = form2
-                _fill(page, plan2, values, tick=allow is True)
+                redrawn = _fill(page, plan2, values, tick=allow is True)
+                if redrawn:
+                    state.setdefault("fixes", []).extend(redrawn[:3])
                 _widgets(page, form, state, plan2)
                 plan_all += plan2
                 state["signup"] = state["signup"] or bool(notes2.get("signup_form"))

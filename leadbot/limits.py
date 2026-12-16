@@ -32,6 +32,33 @@ def thaw(obj: Any) -> Any:
     return obj
 
 
+_PARSED: dict[str, Any] = {}       # file sha256 -> parsed + frozen view (immutable, so safe to share)
+_PARSED_TEXT: dict[str, Any] = {}  # tunable.yaml text -> parsed (handed out as deep copies)
+
+
+def _frozen_file(sha: str, raw: bytes):
+    """The same file parsed once per process (APP1: the test suite builds ~1,000 contexts; YAML parsing was ~40%
+    of each). The view is read-only, so every Limits can share it."""
+    v = _PARSED.get(sha)
+    if v is None:
+        v = _freeze(yaml.safe_load(raw) or {})
+        if len(_PARSED) > 32:
+            _PARSED.clear()
+        _PARSED[sha] = v
+    return v
+
+
+def _load_text(text: str):
+    """yaml.safe_load(text), parsed once per distinct text; a fresh deep copy each call (callers may edit it)."""
+    v = _PARSED_TEXT.get(text)
+    if v is None:
+        v = yaml.safe_load(text)
+        if len(_PARSED_TEXT) > 32:
+            _PARSED_TEXT.clear()
+        _PARSED_TEXT[text] = v
+    return copy.deepcopy(v)
+
+
 class Limits:
     """Read-only view of config/limits.yaml. Any attempt to change it raises.
 
@@ -43,7 +70,7 @@ class Limits:
     def __init__(self, path: Path):
         raw = path.read_bytes()
         self.sha256 = hashlib.sha256(raw).hexdigest()
-        self._base = _freeze(yaml.safe_load(raw) or {})
+        self._base = _frozen_file(self.sha256, raw)
         self._data = self._base
         self._ov = None
 
@@ -113,7 +140,7 @@ class Tunables:
         self.db = db
         self.path = path
         row = db.one("SELECT value FROM tunables WHERE key='all'")
-        file_data = yaml.safe_load(path.read_text())
+        file_data = _load_text(path.read_text())
         if row:
             self._data = json.loads(row["value"])
             if int(file_data.get("version", 0)) > int(self._data.get("version", 0)):
