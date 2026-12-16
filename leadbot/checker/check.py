@@ -438,7 +438,8 @@ def _check(ctx, firm, ev: dict) -> dict:
         "company_status": corp["company_status"], "is_corporate": 1,
         **_queue_score(ctx, round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence * ftv.factor * act.factor
                                   * landlord_factor
-                                  * rules.block_manager_factor(ctx, segment, firm_type, firm["firm_type"], site.strong, ev),
+                                  * rules.block_manager_factor(ctx, segment, firm_type, firm["firm_type"], site.strong, ev,
+                                                             name=firm["name"]),
                                   3), notes),
         "angle": seg_cfg.get("angle"), "fact_text": fact[0], "fact_quote": fact[1], "fact_url": fact[2],
         "fact_fallback": 1 if fact_fb else 0,

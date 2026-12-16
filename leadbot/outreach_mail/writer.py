@@ -114,6 +114,9 @@ def block_count_line(ctx, firm) -> str | None:
     try:
         if not ctx.limits.get("contact_rules", "block_count_line", default=False):
             return None
+        from leadbot.checker.pro_firms import firm_reason        # lead 16 Dec (R3 round 7): a solicitor / accountant /
+        if firm_reason(ctx.db, firm):                            # secretarial firm is the RMCs' office, not their agent
+            return None
         from leadbot.finder.agent_relink import line_blocks      # lead 16 Dec: STRICT proof only - a link made by
         n = line_blocks(ctx.db, firm)                            # the strict matcher, or the matcher proving it now;
     except Exception:          # noqa: BLE001 - no ch_agents table / stub firm: no line   (a name-only link never)

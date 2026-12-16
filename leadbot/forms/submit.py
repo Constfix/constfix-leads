@@ -2580,7 +2580,8 @@ def _value_order(ctx, rows: list, limit: int) -> list:
         def key(r):
             f = fx.get(r["id"]) or {}
             fit = CF.score(f)[0] if f else 0.0
-            kind = kind_of(r["firm_type"], r["segment"], f.get("ch_blocks") or 0, f.get("big_blocks") or 0)
+            kind = kind_of(r["firm_type"], r["segment"], f.get("ch_blocks") or 0, f.get("big_blocks") or 0,
+                           r["name"])
             return (-(r["id"] in portals), -fit, -float(r["score"] or 0) * kind_factor(kind), r["id"])
         return sorted(rows, key=key)[:limit]
     except Exception:                                   # noqa: BLE001 - the lane never stops on its order

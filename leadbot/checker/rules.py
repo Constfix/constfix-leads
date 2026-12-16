@@ -113,10 +113,14 @@ BLOCK_MANAGER = re.compile(r"(?i)\bblock (?:and estate |& estate )?manag|\bestat
                            r"\b(?:rtm|rmc)\b|right[- ]to[- ]manage|residents'? management compan")
 
 
-def block_manager_factor(ctx, segment, firm_type, finder_type, strong, ev=None) -> float:
+def block_manager_factor(ctx, segment, firm_type, finder_type, strong, ev=None, name: str | None = None) -> float:
     """tunables segments.<segment>.block_manager_boost (default 1.4 for 'core', 1.0 otherwise) when the firm is a
-    block / estate manager by its own site's headline or its type, or was found behind block companies."""
+    block / estate manager by its own site's headline or its type, or was found behind block companies. Never for a
+    law / accountancy / company-secretarial firm by its name or type (pro_firms.py; lead 16 Dec, R3 round 7)."""
     if not segment:
+        return 1.0
+    from .pro_firms import pro_reason
+    if pro_reason(name, firm_type):
         return 1.0
     try:
         boost = float((ctx.tunables.get("segments", segment, default={}) or {}).get(

@@ -22,6 +22,10 @@ them email like block managers"): a verified firm tagged with a repair portal in
 email. The only wording change: a firm that is not a block manager (firm type not block / estate / RMC-RTM /
 leasehold management, and fewer than BLOCK_FIRM_MIN block companies care of it) is asked about "the properties
 you manage" instead of "the blocks you manage" (manages_blocks()).
+
+Law, accountancy and company-secretarial firms (pro_firms.py; lead 16 Dec, R3 round 7: #3305 'Arcadia Law Ltd') act
+for block companies - registered office, company secretary - and never manage the blocks: their block count is 0
+(no big-manager email lane, no big_blocks), and they are never 'block managers' for the wording.
 """
 from __future__ import annotations
 
@@ -29,8 +33,10 @@ import re
 from collections.abc import Mapping
 
 from .potential import site_signals
+from .pro_firms import firm_reason as pro_reason
 
 SWEEP_PER_RUN = 200
+PRO_MARGIN = 100                    # extra rows read per sweep: law / accountancy firms are skipped, not counted
 PORTALS_DEFAULT = ("fixflo", "dwellant")
 BLOCK_FIRM_MIN = 3                  # block companies care of a firm that make it a block manager for the wording
 BLOCK_TYPE = re.compile(r"block|\brmc\b|\brtm\b|estate manag|leasehold|freehold|service charge", re.I)
@@ -79,6 +85,8 @@ def ch_blocks(db, firm, by_name: bool = True) -> int:
     if not _table(db, "ch_agents"):
         return 0
     try:
+        if pro_reason(db, firm):          # a solicitor / accountant / secretarial firm is their office, not their agent
+            return 0
         from leadbot.finder.agent_relink import line_blocks
         return line_blocks(db, firm)
     except Exception:          # noqa: BLE001 - a stub firm / an older database: no proof, no blocks
@@ -86,7 +94,12 @@ def ch_blocks(db, firm, by_name: bool = True) -> int:
 
 
 def block_count(db, firm, text: str = "") -> tuple[int, str]:
-    """(blocks it manages, where the number came from)."""
+    """(blocks it manages, where the number came from). (0, '') for a law / accountancy / secretarial firm."""
+    try:
+        if pro_reason(db, firm):
+            return 0, ""
+    except Exception:          # noqa: BLE001 - a stub firm: judged on its numbers
+        pass
     ch = ch_blocks(db, firm)
     site = site_signals(text or "")["blocks"] if text else 0
     if ch >= site and ch:
@@ -104,6 +117,8 @@ def is_big(ctx, firm) -> bool:
     except (KeyError, IndexError, TypeError):
         n = None
     try:
+        if pro_reason(ctx.db, firm):
+            return False
         if n is None:
             n = ch_blocks(ctx.db, firm, by_name=False)
         return int(n or 0) >= min_blocks(ctx)
@@ -150,7 +165,13 @@ def lane_label(which: str | None) -> str:
 
 def manages_blocks(ctx, firm) -> bool:
     """Block manager for the wording ("the blocks you manage"): block / estate / RMC-RTM / leasehold firm type, or
-    BLOCK_FIRM_MIN+ block companies care of it (Companies House, or the count the checker stored)."""
+    BLOCK_FIRM_MIN+ block companies care of it (Companies House, or the count the checker stored). Never a law /
+    accountancy / company-secretarial firm."""
+    try:
+        if pro_reason(ctx.db, firm):
+            return False
+    except Exception:          # noqa: BLE001
+        pass
     try:
         if BLOCK_TYPE.search(firm["firm_type"] or ""):
             return True
@@ -210,8 +231,14 @@ def sweep(ctx, limit: int = SWEEP_PER_RUN) -> dict:
             "WHERE f.status IN ('verified','contacted') AND COALESCE(f.channel,'') IN ('form','assist','ray') "
             "AND a.blocks >= ? AND COALESCE(f.big_blocks, 0) < ? "
             "AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN "
-            "  ('bounce','ooo','autoack','newsletter')) ORDER BY a.blocks DESC LIMIT ?", (need, need, int(limit)))
+            "  ('bounce','ooo','autoack','newsletter')) ORDER BY a.blocks DESC LIMIT ?",
+            (need, need, int(limit) + PRO_MARGIN))
     for f in rows:
+        if pro_reason(db, f):              # their registered office / secretary, not their managing agent: left alone
+            out["pro_firm"] = out.get("pro_firm", 0) + 1
+            continue
+        if out["looked"] >= limit:
+            break
         out["looked"] += 1
         n = int(f["ch_n"] or 0)
         contacts = db.all("SELECT * FROM contacts WHERE firm_id=?", (f["id"],))
