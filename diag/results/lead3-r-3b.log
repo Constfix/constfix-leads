@@ -1,0 +1,76 @@
+== diag lead3-r-3b at 2026-12-16T14:23:24Z (server time UTC) ==
+
+$ sql: SELECT a.key, a.label, a.blocks, a.state, a.merged_into, a.firm_id, (SELECT group_concat(pc||':'||c,' | ') FROM (SELECT b.postcode pc, COUNT(*) c FROM ch_bulk b WHERE b.sic='98000' AND upper(b.care_of) LIKE upper(a.label)||'%' GROUP BY 1 ORDER BY 2 DESC LIMIT 3)) pcs FROM ch_agents a WHERE a.key IN ('sem','streets','sorrell','pmuk','managed partnership','udl','hillgate','fowler spenceley','neil douglas block management','common ground estate property management','space lettings','pod services','b2bpm','trust property management','sears morgan property management','lornham','broadoak management','uniq block management','prior estates','benjamin stevens block management','chaneys','sterling estates management') OR a.key LIKE 'udl%' OR a.key LIKE 'hillgate%' OR a.key LIKE 'fowler%'
+key	label	blocks	state	merged_into	firm_id	pcs
+space lettings	SPACE LETTINGS	21	done	None	None	AL5 4SA:19
+prior estates	PRIOR ESTATES LTD	12	done	None	None	BR1 1SD:12
+uniq block management	UNIQ BLOCK MANAGEMENT	18	done	None	None	CM20 2NQ:18
+pmuk	PMUK	7	done	None	None	DA1 5FS:9 | DA1 1FS:1
+sem	SEM	18	done	None	None	HA7 4AR:17 | HA7 7AR:1
+sterling estates management	STERLING ESTATES MANAGEMENT	43	done	None	None	HA7 4AR:43
+benjamin stevens block management	BENJAMIN STEVENS BLOCK MANAGEMENT	7	done	None	None	HA8 7AT:7
+b2bpm	B2BPM	4	done	None	None	HP20 1TN:4
+streets	STREETS	18	done	None	None	LU2 8DL:19
+broadoak management	BROADOAK MANAGEMENT LTD	27	done	None	None	LU7 9NB:13
+neil douglas block management	NEIL DOUGLAS BLOCK MANAGEMENT LIMITED	131	done	None	None	LU7 9GU:122
+trust property management	TRUST PROPERTY MANAGEMENT LTD	3	done	None	None	NW9 6BX:2
+fowler spenceley property management	FOWLER & SPENCELEY PROPERTY MANAGEMENT	3	done	None	3938	SS4 1AL:4
+fowler spenceley property management suites	FOWLER & SPENCELEY PROPERTY MANAGEMENT SUITES	1	done	None	None	SS4 1AL:1
+lornham	LORNHAM LTD	34	done	None	None	W1H 7RH:23
+hillgate management	HILLGATE MANAGEMENT LTD	8	done	None	3934	W8 7SP:7
+sorrell	SORRELL	9	done	None	None	SS1 1BD:9
+fowler spencley property mgmt suite	FOWLER & SPENCLEY PROPERTY MGMT SUITE	1	stale	fowler spencley property	None	SS4 1AL:1
+fowler spenceley prop management suite	FOWLER & SPENCELEY PROP MANAGEMENT SUITE	1	stale	fowler spenceley prop management	None	SS4 1AL:1
+managed partnership	MANAGED PARTNERSHIP	3	done	None	None	CM13 3HD:41
+chaneys	CHANEYS LIMITED	143	done	None	None	RG2 6UB:143
+common ground estate property management	COMMON GROUND ESTATE & PROPERTY MANAGEMENT LTD	125	done	None	None	RG9 1AT:109
+fowler spencley property	FOWLER & SPENCLEY PROPERTY	1	new	None	None	SS4 1AL:1
+fowler spenceley prop management	FOWLER & SPENCELEY PROP MANAGEMENT	1	new	None	None	SS4 1AL:1
+udl estate management	UDL ESTATE MANAGEMENT	12	done	None	4030	None
+pod services	POD GROUP SERVICES LIMITED	15	done	None	None	WD6 1JD:15
+sears morgan property management	SEARS MORGAN PROPERTY MANAGEMENT LTD	44	done	None	None	WD19 5EF:43
+(27 row(s))
+
+$ sql: SELECT id, name, status, channel, postcode, area, domain, company_no, source, firm_type FROM firms WHERE id IN (3737,1077,897,1050,319,337,193,406,1164,149,432) OR upper(name) LIKE 'UDL%' OR upper(name) LIKE 'HILLGATE%' OR upper(name) LIKE 'FOWLER%' OR upper(name) LIKE 'SEARS MORGAN%' OR upper(name) LIKE 'LORNHAM%' OR upper(name) LIKE 'BROADOAK%' OR upper(name) LIKE 'UNIQ %' OR upper(name) LIKE 'PRIOR ESTATES%' OR upper(name) LIKE 'BENJAMIN STEVENS%'
+id	name	status	channel	postcode	area	domain	company_no	source	firm_type
+149	B2B Property Management (B2BPM)	verified	email	HP20 1TN	HP20	b2bproperty.co.uk	16102524	forms_used	property management firm
+193	Common Ground Estates	verified	form	W1W 8HF	W1W	commongroundestates.co.uk	07169211	forms_used	block manager
+319	Managed Partnerships	rejected	None	None	None	managedpartnerships.co.uk	None	forms_used	None
+337	Neil Douglas Block & Estate Management	verified	form	LU7 9GU	Sutton	neildouglas.co.uk	07283365	forms_used	property management firm
+406	Space Estates (Rumball Sedgwick Block Management)	verified	form	LU3 4AU	Luton	spaceestates.com	07337001	forms_used	letting agent that manages property
+432	Trust Premier	verified	form	NW9 6BX	NW9	trustpremier.co.uk	05591526	forms_used	RMC/RTM managing agent
+897	Sorrell (HVG Sorrell)	verified	email	SS1 1BD	Southend	sorrellproperty.co.uk	12129301	forms_used	property management firm
+1050	PMUK (Property Manager UK)	verified	email	DA1 5FS	Dartford	pm-uk.com	07846795	forms_used	property management firm
+1077	Streets Ahead	rejected	None	None	None	streetsahead.info	None	forms_used	None
+1164	POD Management	verified	email	WD6 1JD	Reading	podmanagement.co.uk	11041782	forms_used	property management firm
+3737	SEM PROPERTY MANAGEMENT LIMITED	rejected	None	HA7 4AR	Harrow	sempropertymanagement.co.uk	06128807	ico	property / estate firm (ICO register)
+3934	Hillgate Management Ltd	verified	email	W8 7SP	Notting Hill	hillgatemanagement.com	10200336	directory:tpo	block manager
+3938	Fowler & Spenceley Property Management	contacted	form	SS4 1AL	SS4	fspm.co.uk	08225583	directory:tpo	property management firm
+4030	UDL Estate Management	verified	email	TW18 4EN	Staines	udl-estatemanagement.co.uk	10115150	directory:tpo	block manager
+(14 row(s))
+
+$ sql: SELECT a.key, a.blocks, a.site, f.id, f.name, f.status, f.channel FROM ch_agents a JOIN firms f ON (a.site LIKE '%//' || f.domain || '/%' OR a.site LIKE '%//www.' || f.domain || '/%') WHERE a.firm_id IS NULL AND a.site IS NOT NULL
+key	blocks	site	id	name	status	channel
+(0 row(s))
+
+$ sql: SELECT f.status, COALESCE(f.channel,'-') ch, COUNT(*) n, SUM(a.blocks) blocks FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE a.blocks>=3 AND a.state NOT IN ('stale','merged') GROUP BY 1,2 ORDER BY 3 DESC
+status	ch	n	blocks
+verified	email	21	258
+rejected	-	20	322
+contacted	email	4	46
+verified	form	4	33
+contacted	form	2	11
+verified	none	2	10
+excluded	none	1	27
+rejected	email	1	12
+rejected	form	1	10
+(9 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'gap_agent:%' ORDER BY key LIMIT 200
+key	value
+(0 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(postcode IS NOT NULL AND postcode != '') with_pc FROM firms WHERE status IN ('verified','contacted','replied')
+n	with_pc
+1775	1753
+(1 row(s))

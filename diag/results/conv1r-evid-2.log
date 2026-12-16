@@ -1,0 +1,132 @@
+== diag conv1r-evid-2 at 2026-12-16T14:23:24Z (server time UTC) ==
+
+$ sql: SELECT m.id, m.created_at, f.domain, substr(m.blocked_reason,1,260) r, substr(m.proof_text,1,140) pt, substr(m.proof_net,1,200) net FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='failed' AND m.created_at>=datetime('now','-7 days') AND COALESCE(m.variant,'') NOT IN ('assist','by_hand') AND (m.form_tool='Contact Form 7' OR json_extract(f.form_notes,'$.signals.tool')='Contact Form 7') AND m.blocked_reason NOT LIKE '%email is broken%' ORDER BY m.id DESC LIMIT 30
+id	created_at	domain	r	pt	net
+682	2026-12-16 02:00:07	goodbyeasbestos.co.uk	the site said a field was wrong (Contact Form 7: validation_failed)	None	the site said a field was wrong (Contact Form 7: validation_failed)
+653	2026-12-16 01:41:11	lettsgetsmart.com	their page had gone stale (HTTP 404: rest_no_route) – one more try on a freshly loaded page in 15 minutes	None	WordPress REST 404: form route missing (rest_no_route)
+619	2026-12-16 01:20:54	metrocapitallettings.co.uk	their site's firewall turned the form away (HTTP 403) – we never try to get round it; their form is marked broken	None	apache 403: plain 403
+616	2026-12-16 01:19:00	parkmeadestates.co.uk	their form refused it again on a freshly loaded page (HTTP 404: rest_no_route) – their form is marked broken	None	WordPress REST 404: form route missing (rest_no_route)
+607	2026-12-16 01:13:25	mdbespokesolutions.com	the site said a field was wrong (Contact Form 7: validation_failed)	None	the site said a field was wrong (Contact Form 7: validation_failed)
+606	2026-12-16 01:13:07	clarewarnham.co.uk	their site's firewall turned the form away (HTTP 403) – we never try to get round it; their form is marked broken	None	apache 403: plain 403
+593	2026-12-16 01:05:23	slandpm.co.uk	their site's firewall turned the form away (HTTP 403) – we never try to get round it; their form is marked broken	None	apache 403: plain 403
+592	2026-12-16 01:05:04	ashburybloom.com	their site's firewall turned the form away (HTTP 403) – we never try to get round it; their form is marked broken	None	LiteSpeed 403: server rule (ModSecurity / .htaccess / bot rule)
+591	2026-12-16 01:04:16	provantagepropertysolutions.com	their site's firewall turned the form away (HTTP 403) – we never try to get round it; their form is marked broken	None	apache 403: plain 403
+590	2026-12-16 01:03:54	eavespropertymanagement.co.uk	their site's firewall turned the form away (HTTP 403) – we never try to get round it; their form is marked broken	None	nginx 403: plain 403 "403 Forbidden"
+576	2026-12-16 00:55:38	parkmeadestates.co.uk	their page had gone stale (HTTP 404: rest_no_route) – one more try on a freshly loaded page in 15 minutes	None	WordPress REST 404: form route missing (rest_no_route)
+564	2026-12-16 00:46:21	slandpm.co.uk	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	None	apache 403: plain 403
+560	2026-12-16 00:43:44	ashburybloom.com	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	None	LiteSpeed 403: server rule (ModSecurity / .htaccess / bot rule)
+549	2026-12-16 00:37:25	provantagepropertysolutions.com	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	None	apache 403: plain 403
+548	2026-12-16 00:36:35	eavespropertymanagement.co.uk	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	None	nginx 403: plain 403 "403 Forbidden"
+523	2026-12-16 00:21:06	nriglobalservices.com	the site said a field was wrong (Contact Form 7: validation_failed)	None	the site said a field was wrong (Contact Form 7: validation_failed)
+498	2026-12-16 00:06:25	apmdltd.co.uk	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	None	apache 403: plain 403
+488	2026-12-16 00:04:01	ktresidential.co.uk	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	None	Cloudflare 403: blocked
+487	2026-12-16 00:03:53	rightbridge.co.uk	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	None	Cloudflare 403: blocked
+475	2026-12-15 23:58:33	manage-my-property.co.uk	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	None	apache 403: plain 403 "403 Access Forbidden"
+426	2026-12-15 23:27:44	embasslan.com	the site's server refused it (Contact Form 7, HTTP 404)	None	the site's server refused it (Contact Form 7, HTTP 404)
+424	2026-12-15 23:27:07	rightbridge.co.uk	the site's server refused it (Contact Form 7, HTTP 403)	None	the site's server refused it (Contact Form 7, HTTP 403)
+423	2026-12-15 23:26:48	avanton.co.uk	the site said a field was wrong (Contact Form 7: validation_failed)	None	the site said a field was wrong (Contact Form 7: validation_failed)
+422	2026-12-15 23:25:31	yesouisi.co.uk	the site's server refused it (HTTP 403)	None	the site's server refused it (HTTP 403)
+420	2026-12-15 23:25:27	ashburybloom.com	the site's server refused it (Contact Form 7, HTTP 403)	None	the site's server refused it (Contact Form 7, HTTP 403)
+344	2026-12-15 22:10:46	manage-my-property.co.uk	the site's server refused it (Contact Form 7, HTTP 403)	None	the site's server refused it (Contact Form 7, HTTP 403)
+159	2026-12-15 18:47:03	apmdltd.co.uk	the site's server refused it (Contact Form 7, HTTP 403)	None	the site's server refused it (Contact Form 7, HTTP 403)
+145	2026-12-15 17:09:10	amksafetyconsultancy.co.uk	the site's server refused it (Contact Form 7, HTTP 403)	None	the site's server refused it (Contact Form 7, HTTP 403)
+143	2026-12-15 17:06:21	lloydbolam.co.uk	the site's server refused it (Contact Form 7, HTTP 404)	None	the site's server refused it (Contact Form 7, HTTP 404)
+115	2026-12-15 16:15:55	ktresidential.co.uk	no confirmation and the form is unchanged	None	None
+(30 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, substr(json_extract(e.data,'$.net'),1,200) net, substr(json_extract(e.data,'$.fixes'),1,200) fixes, substr(json_extract(e.data,'$.detail'),1,200) d FROM events e WHERE e.type='form_failed' AND e.ts>=datetime('now','-7 days') AND json_extract(e.data,'$.message_id') IN (SELECT m.id FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND (m.form_tool='Contact Form 7' OR json_extract(f.form_notes,'$.signals.tool')='Contact Form 7') AND m.created_at>=datetime('now','-7 days')) ORDER BY e.id DESC LIMIT 30
+mid	net	fixes	d
+851	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	[]	their website's email is broken, so the message never reached them – their form is marked broken
+820	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	[]	their website's email is broken, so the message never reached them – their form is marked broken
+682	the site said a field was wrong (Contact Form 7: validation_failed)	["after 'the site said a field was wrong (Contact Form 7: v': phone as 020 3290 8568","after 'the site said a field was wrong (Contact Form 7: v': answered: Your Name The field is require, Secondary W	the site said a field was wrong (Contact Form 7: validation_failed)
+653	WordPress REST 404: form route missing (rest_no_route)	[]	their page had gone stale (HTTP 404: rest_no_route) – one more try on a freshly loaded page in 15 minutes
+632	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	[]	their website's email is broken, so the message never reached them – their form is marked broken
+619	apache 403: plain 403	["after 'apache 403: plain 403': answered: text-808"]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; their form is marked broken
+616	WordPress REST 404: form route missing (rest_no_route)	[]	their form refused it again on a freshly loaded page (HTTP 404: rest_no_route) – their form is marked broken
+607	the site said a field was wrong (Contact Form 7: validation_failed)	["after 'the site's app didn't receive our details (the sit': phone as 020 3290 8568","after 'the site's app didn't receive our details (the sit': answered: Your Name  The field is requir, Email Addre	the site said a field was wrong (Contact Form 7: validation_failed)
+606	apache 403: plain 403	[]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; their form is marked broken
+592	LiteSpeed 403: server rule (ModSecurity / .htaccess / bot rule)	[]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; their form is marked broken
+593	apache 403: plain 403	[]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; their form is marked broken
+591	apache 403: plain 403	[]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; their form is marked broken
+590	nginx 403: plain 403 "403 Forbidden"	[]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; their form is marked broken
+576	WordPress REST 404: form route missing (rest_no_route)	[]	their page had gone stale (HTTP 404: rest_no_route) – one more try on a freshly loaded page in 15 minutes
+564	apache 403: plain 403	[]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list
+560	LiteSpeed 403: server rule (ModSecurity / .htaccess / bot rule)	[]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list
+549	apache 403: plain 403	[]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list
+548	nginx 403: plain 403 "403 Forbidden"	[]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list
+523	the site said a field was wrong (Contact Form 7: validation_failed)	[]	the site said a field was wrong (Contact Form 7: validation_failed)
+498	apache 403: plain 403	[]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list
+488	Cloudflare 403: blocked	[]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list
+487	Cloudflare 403: blocked	[]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list
+475	apache 403: plain 403 "403 Access Forbidden"	[]	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list
+427	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	[]	the site's own email is broken – they never got it (Contact Form 7: mail_failed)
+426	the site's server refused it (Contact Form 7, HTTP 404)	[]	the site's server refused it (Contact Form 7, HTTP 404)
+424	the site's server refused it (Contact Form 7, HTTP 403)	[]	the site's server refused it (Contact Form 7, HTTP 403)
+423	the site said a field was wrong (Contact Form 7: validation_failed)	[]	the site said a field was wrong (Contact Form 7: validation_failed)
+422	the site's server refused it (HTTP 403)	[]	the site's server refused it (HTTP 403)
+421	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	[]	the site's own email is broken – they never got it (Contact Form 7: mail_failed)
+420	the site's server refused it (Contact Form 7, HTTP 403)	[]	the site's server refused it (Contact Form 7, HTTP 403)
+(30 row(s))
+
+$ sql: WITH r AS (SELECT m.id, m.status st, m.proof_level lv, m.blocked_reason br, (SELECT p.blocked_reason FROM messages p WHERE p.firm_id=m.firm_id AND p.channel='form' AND p.id<m.id AND p.status IN ('failed','blocked') ORDER BY p.id DESC LIMIT 1) prev FROM messages m WHERE m.channel='form' AND COALESCE(m.variant,'') NOT IN ('assist','by_hand') AND m.created_at>=datetime('now','-7 days')) SELECT substr(prev,1,60) prev, COUNT(*) n, SUM(st='sent' AND COALESCE(lv,'') IN ('email','server','page')) acc, SUM(st='sent') sent, SUM(st='failed') failed, SUM(substr(br,1,30)=substr(prev,1,30)) same_again FROM r WHERE prev IS NOT NULL GROUP BY 1 ORDER BY n DESC LIMIT 45
+prev	n	acc	sent	failed	same_again
+no confirmation and the form is unchanged	23	2	4	18	7
+their site's firewall turned the form away (HTTP 403) – we n	14	5	5	9	7
+multi-step form: never reached a message box	12	7	9	1	0
+the site's server refused it (Contact Form 7, HTTP 403)	7	0	0	7	0
+stopped while pacing	5	3	4	1	0
+fact looks like marketing fluff (boilerplate, a person, an a	4	2	3	1	0
+their site had an error (HTTP 500), so we can't tell whether	3	0	0	3	0
+the Send button stayed greyed out – their form didn't accept	3	0	0	3	3
+not sent: TimeoutError: Locator.fill: Timeout 15000ms exceed	3	0	0	0	1
+error or validation message: 'Please select an interest'	3	0	0	3	3
+error or validation message	3	2	3	0	0
+their form said 'An error occurred when submitting the form,	2	0	0	2	0
+the site's server refused it (HTTP 500)	2	0	0	2	0
+not sent: Error: Locator.check: Element is outside of the vi	2	1	1	1	0
+no confirmation and the form is unchanged (the Send button w	2	1	2	0	0
+browser validation stopped the form: Which sector are you in	2	0	0	2	2
+browser validation stopped the form: Survey Type: ('Please s	2	0	0	2	1
+their page had gone stale (HTTP 404: rest_no_route) – one mo	1	0	0	1	0
+their page had gone stale (HTTP 404) – one more try on a fre	1	0	0	1	0
+their page had gone stale ('refresh the page') – one more tr	1	1	1	0	None
+their form said 'Sorry!Something Went Wrong.' – one more try	1	0	0	1	0
+their form said 'Something went wrong. Please try again or l	1	0	0	1	0
+the site said no: 'user.email or user.mobile is required'	1	0	0	1	0
+the site said no: 'There was an error sending your message. 	1	0	0	1	1
+the site said no: 'Something went wrong.'	1	0	0	1	0
+the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'	1	0	0	1	1
+the site said no (Elementor: 'Your submission failed because	1	0	0	1	1
+the site said a field was wrong (Contact Form 7: validation_	1	1	1	0	None
+required fields we can't fill honestly: Postcode	1	1	1	0	None
+not sent: TimeoutError: Locator.select_option: Timeout 15000	1	0	0	0	1
+not sent: Error: Locator.check: Clicking the checkbox did no	1	1	1	0	None
+no confirmation and the form is unchanged; left empty: Leave	1	1	1	0	None
+error shown: gravity:There was a problem with your submissio	1	0	0	1	0
+error shown: generic:Error! There was an error sending your 	1	0	0	1	0
+error shown: generic:Email configuration is incomplete. Plea	1	0	0	1	1
+error or validation message: 'be submitted due to the proble	1	0	0	1	1
+error or validation message: 'We couldn’t send your message.	1	0	0	1	1
+error or validation message: 'We could not submit your enqui	1	0	0	1	0
+error or validation message: 'This field is required.'; left	1	0	0	1	0
+error or validation message: 'This field is required.'	1	0	0	1	1
+error or validation message: 'This field is required'	1	0	0	0	0
+error or validation message: 'Server Error 500 - Internal se	1	0	0	1	0
+error or validation message: 'Rent Fees & Terms About Us Con	1	0	1	0	0
+error or validation message: 'Please tick the box to confirm	1	0	0	1	0
+error or validation message: 'Please refresh the page and tr	1	1	1	0	None
+(45 row(s))
+
+$ sql: SELECT COUNT(*) waiting, SUM(m.blocked_reason LIKE 'no confirmation and the form is unchanged%') unchanged FROM kv k JOIN firms f ON f.id=CAST(substr(k.key,12) AS INTEGER) JOIN messages m ON m.id=(SELECT MAX(id) FROM messages x WHERE x.firm_id=f.id AND x.channel='form') WHERE k.key LIKE 'form_retry:%' AND k.value='1' AND f.channel='form' AND m.status='failed'
+waiting	unchanged
+48	11
+(1 row(s))
+
+$ shot 832
+saved as diag/results/conv1r-evid-2-shot-832.jpg
+
+$ shot 424
+saved as diag/results/conv1r-evid-2-shot-424.jpg
+
+$ shot 682
+saved as diag/results/conv1r-evid-2-shot-682.jpg

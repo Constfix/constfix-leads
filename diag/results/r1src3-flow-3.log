@@ -1,0 +1,75 @@
+== diag r1src3-flow-3 at 2026-12-16T14:23:24Z (server time UTC) ==
+
+$ leadbot finder.ico --report
+ICO register of fee payers (companies only, our areas, property names)
+Last load: 2026-12-15: 1,477,774 rows read, 6,399 kept, 6,399 new
+Dataset: https://ico.org.uk/media2/cfnc5zdf/register-of-data-controllers-2026-12-15.zip
+Rows: done 1818 · new 4581
+  register row looked up before, no website: 591
+  no website found (no site names the firm): 573
+  already a firm we know: 162
+  no website found (time box): 135
+  no website found (no domain resolves): 130
+  website loads a CAPTCHA everywhere: 57
+  name on the do-not-contact / client / chain list: 56
+  added as a firm (checker next): 46
+Firms added from the register: rejected 26 · verified 16 · contacted 4
+  rejected: not confirmed corporate (PECR) (14)
+  rejected: no target segment fit (site doesn't show a target type) (4)
+  rejected: outside area (London and the towns within about an hour of it) (2)
+  rejected: no usable form without CAPTCHA, no email (form has a CAPTCHA: human check) (1)
+  rejected: no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha) (1)
+  forms sent to them: 3
+
+$ leadbot finder.safeagent --report
+SafeAgent member agents (London + ~1 h)
+Sweep: 2026-12-16; refused until: -
+Points: 96/144 searched, 3106 answers, 3012 in area
+Members: done 692 · new 80
+  added as a firm (checker next): 259
+  name on the do-not-contact / client / chain list: 215
+  website already known / in contact history / duplicate name: 115
+  already a firm we know (same name): 83
+  no website found (no site names the firm): 13
+  website loads a CAPTCHA everywhere: 3
+  no website found (time box): 2
+  no website found (no domain resolves): 2
+Firms added: rejected 140 · verified 77 · found 25 · contacted 16 · dnc 1
+
+$ sql: SELECT substr(data, 1, 200) FROM events WHERE type = 'loosened_recheck' ORDER BY id DESC LIMIT 4
+substr(data, 1, 200)
+{"entry": "form_finder_16dec", "was_status": "rejected", "was_reason": "no usable form without CAPTCHA, no email", "was_checked_at": "2026-12-15 13:11:15"}
+{"entry": "form_finder_16dec", "was_status": "rejected", "was_reason": "no usable form without CAPTCHA, no email", "was_checked_at": "2026-12-15 14:30:26"}
+{"entry": "form_finder_16dec", "was_status": "rejected", "was_reason": "no usable form without CAPTCHA, no email (only a valuation form)", "was_checked_at": "2026-12-15 18:01:11"}
+{"entry": "form_finder_16dec", "was_status": "rejected", "was_reason": "no usable form without CAPTCHA, no email", "was_checked_at": "2026-12-15 20:54:22"}
+(4 row(s))
+
+$ sql: SELECT source, count(*) FROM events WHERE type = 'found' AND ts >= datetime('now', '-24 hours') GROUP BY 1 ORDER BY 2 DESC LIMIT 20
+source	count(*)
+ch_bulk	1040
+companies_house	654
+brave	272
+directory:safeagent	259
+directory:tpo	198
+directory:lca	100
+ico	46
+directory:rics	24
+directory:fia	19
+rsh	8
+osm	8
+award	8
+member_list:arco	7
+rmc_self	5
+directory:ipla	4
+(15 row(s))
+
+$ sql: SELECT substr(ts, 1, 10) AS d, count(*), count(DISTINCT firm_id) FROM events WHERE type = 'form_sent' GROUP BY 1 ORDER BY 1 DESC LIMIT 5
+d	count(*)	count(DISTINCT firm_id)
+2026-12-16	153	153
+2026-12-15	225	225
+(2 row(s))
+
+$ sql: SELECT count(*) FROM kv WHERE key LIKE 'dir_seen:tpo:%'
+count(*)
+1222
+(1 row(s))
