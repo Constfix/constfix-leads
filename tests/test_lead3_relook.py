@@ -101,3 +101,26 @@ def test_allowlisted_read_only_commands():
     assert core.parse_request("leadbot finder.relook --report")
     with pytest.raises(SystemExit):
         relook.main([])
+
+
+def test_measure_reads_the_database_only_in_its_own_thread(pool):
+    """Live (diag lead3-r-14): the read-only connection refused a worker thread's query (agents' company rows)."""
+    import threading
+    main = threading.get_ident()
+
+    class OneThreadDB:
+        def __init__(self, db):
+            self.db = db
+
+        def __getattr__(self, k):
+            fn = getattr(self.db, k)
+
+            def call(*a, **kw):
+                assert threading.get_ident() == main, "database used from a worker thread"
+                return fn(*a, **kw)
+            return call
+
+    def look(client, ua, name, no, pc, **kw):
+        return G.Guess(None, 1, 0.1, "no domain resolves")
+    out = "\n".join(relook.measure(OneThreadDB(pool.db), None, "UA", TODAY, 3, look=look))
+    assert "T1 agents 3+ blocks" in out

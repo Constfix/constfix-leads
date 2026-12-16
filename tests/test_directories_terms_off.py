@@ -40,3 +40,18 @@ def test_manual_tools_refuse_to_read_them(ctx, capsys):
     assert dircheck._profile(ctx, "rics", "https://www.ricsfirms.com/office/1/x") == 2
     assert "never read" in capsys.readouterr().out
     assert "never read" in sitepolicy.report(ctx.db, "tpo")
+
+
+def test_every_dircheck_source_mode_refuses_them(capsys):
+    # REVIEW1 S5: --calls opened tpos.co.uk in the headless browser; --anchors read its first listing page
+    from leadbot.tools import dircheck
+    for name in ("tpo", "rics"):
+        for extra in ([], ["--calls"], ["--anchors"]):
+            assert dircheck.main(["--source", name, *extra]) == 2
+    assert "never read" in capsys.readouterr().out
+
+
+def test_diag_allowlist_no_longer_offers_them():
+    from deploy.updater import core
+    assert "tpo" not in core.DIRECTORY_NAMES and "rics" not in core.DIRECTORY_NAMES
+    assert "tpi" in core.DIRECTORY_NAMES

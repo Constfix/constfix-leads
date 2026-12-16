@@ -22,6 +22,48 @@ RUNNERS = {"ch_bulk": ch_bulk.discover, "companies_house": companies_house.disco
            "brave": brave.discover, "places": places.discover, "mojeek": mojeek.discover}
 
 
+CH_SOURCES = ("ch_bulk", "companies_house")
+CH_IDLE_KEY = "ch_idle"
+CH_IDLE_HOURS = 6
+
+
+def ch_exhausted(ctx) -> bool:
+    """Companies House has nothing to give right now: no bulk-file row waiting ('new') and every search slice in its
+    cooldown (keywords.pick finds none)."""
+    try:
+        if ctx.db.one("SELECT 1 FROM ch_bulk WHERE state='new' LIMIT 1"):
+            return False
+    except Exception:                                    # noqa: BLE001 - no table yet: not exhausted
+        return False
+    return not keywords.pick(ctx, "companies_house", 1)
+
+
+def ch_resting(ctx) -> bool:
+    """R2 round 7 card C (live 16 Dec: 425 empty Companies House runs in 12 h, every 2-3 minutes): after a run found
+    Companies House exhausted, its two finders are skipped until CH_IDLE_HOURS have passed, a new bulk snapshot has
+    landed, or a row is waiting again (the daily load adds rows) - whichever comes first."""
+    import json
+    from datetime import datetime
+    raw = ctx.db.kv_get(CH_IDLE_KEY)
+    if not raw:
+        return False
+    try:
+        d = json.loads(raw)
+        at = datetime.fromisoformat(d["at"])
+    except (ValueError, KeyError, TypeError):
+        return False
+    if (ctx.now() - at).total_seconds() >= CH_IDLE_HOURS * 3600:
+        return False
+    if (ctx.db.kv_get("ch_bulk_snapshot") or "") != (d.get("snapshot") or ""):
+        return False                                     # a new snapshot landed
+    try:
+        if ctx.db.one("SELECT 1 FROM ch_bulk WHERE state='new' LIMIT 1"):
+            return False
+    except Exception:                                    # noqa: BLE001
+        return False
+    return True
+
+
 def _available(ctx, source: str) -> bool:
     s = ctx.settings
     if source == "companies_house":     # websites come from the free finder (guess.py); Brave is optional
@@ -77,6 +119,9 @@ def run_discovery(ctx, max_new: int, topup: bool = False, free_only: bool = Fals
     order = [s for group in ((FREE,) if free_only else (FREE, PAID))
              for s in sorted(group, key=lambda x: -float(weights.get(x, 0)))
              if float(weights.get(s, 0)) > 0 and _available(ctx, s)]
+    resting = ch_resting(ctx)
+    if resting:                             # card C: Companies House exhausted - try again in 6 h / on a new snapshot
+        order = [s for s in order if s not in CH_SOURCES]
     ids: list[int] = []
     by_source: dict[str, int] = {}
     for i, source in enumerate(order):
@@ -101,8 +146,20 @@ def run_discovery(ctx, max_new: int, topup: bool = False, free_only: bool = Fals
         health.record_run(ctx, source, time.monotonic() - t0, failed, len(got))
         ids += got
         by_source[source] = len(got)
+    if not resting and any(s in by_source for s in CH_SOURCES) and not any(by_source.get(s) for s in CH_SOURCES):
+        try:
+            if ch_exhausted(ctx):
+                import json
+                ctx.db.kv_set(CH_IDLE_KEY, json.dumps({"at": ctx.now().isoformat(),
+                                                       "snapshot": ctx.db.kv_get("ch_bulk_snapshot") or ""}))
+                ctx.db.log_event("ch_resting", source="companies_house",
+                                 data={"hours": CH_IDLE_HOURS, "why": "no bulk rows waiting, every search slice in "
+                                                                     "its cooldown"})
+        except Exception as e:              # noqa: BLE001 - the rest is an optimisation only
+            ctx.db.log_event("source_error", source="ch_idle", data={"error": type(e).__name__})
     keywords.refresh_stats(ctx)
     ctx.db.log_event("discovery_run", data={"new": len(ids), "by_source": by_source, "used": store.used,
+                                            "ch_resting": resting,
                                             "plan": plan, "topup": topup, "free_only": free_only,
                                             "factors": {k: v for k, v in factors.items() if v != 1.0}})
     return ids

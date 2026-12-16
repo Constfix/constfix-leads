@@ -381,15 +381,18 @@ def test_dircheck_rejects_unknown_options(capsys):
 # ---------------------------------------------------------------- diagnostics allowlist
 def test_updater_allows_dircheck_source_only_with_safe_options():
     from deploy.updater import core
-    assert set(core.DIRECTORY_NAMES) == {c["name"] for c in directories.DIRECTORIES}
-    cmds = core.parse_request("leadbot tools.dircheck --source rics --pages 2\n"
+    # tpo and rics are left out on purpose (their terms; REVIEW1 S5)
+    assert set(core.DIRECTORY_NAMES) == {c["name"] for c in directories.DIRECTORIES} - {"tpo", "rics"}
+    cmds = core.parse_request("leadbot tools.dircheck --source tpi --pages 2\n"
                               "leadbot tools.dircheck --source ukala --calls\n"
-                              "docker compose exec -T leadbot python -m leadbot.tools.dircheck --source tpo "
+                              "docker compose exec -T leadbot python -m leadbot.tools.dircheck --source lca "
                               "--pages 1 --profiles 12\n")
-    assert [c.args for c in cmds] == [["tools.dircheck", "--source", "rics", "--pages", "2"],
+    assert [c.args for c in cmds] == [["tools.dircheck", "--source", "tpi", "--pages", "2"],
                                       ["tools.dircheck", "--source", "ukala", "--calls"],
-                                      ["tools.dircheck", "--source", "tpo", "--pages", "1", "--profiles", "12"]]
+                                      ["tools.dircheck", "--source", "lca", "--pages", "1", "--profiles", "12"]]
     for bad in ["leadbot tools.dircheck --source nosuch",
+                "leadbot tools.dircheck --source rics --pages 2",
+                "leadbot tools.dircheck --source tpo --calls",
                 "leadbot tools.dircheck --source rics --pages 9",
                 "leadbot tools.dircheck --source rics --profiles 99",
                 "leadbot tools.dircheck --source RICS",
