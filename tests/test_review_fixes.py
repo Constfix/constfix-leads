@@ -103,7 +103,8 @@ def test_free_share_uses_real_month_length(gctx, monkeypatch):
         monkeypatch.setattr(Budget, "_now", staticmethod(lambda d=day, m=month: datetime(2027, m, d, 12,
                                                                                          tzinfo=timezone.utc)))
         assert b.free_share_today("brave") == 1000 // left
-    monkeypatch.setattr(Budget, "_now", staticmethod(lambda: datetime.now(timezone.utc)))
+    # the last 4-hour block of the UTC day: the whole share is open (LEAD3 pacing spreads it over the day)
+    monkeypatch.setattr(Budget, "_now", staticmethod(lambda: datetime.now(timezone.utc).replace(hour=23, minute=30)))
     share = b.free_share_today("brave")
     for _ in range(share):
         assert b.can_spend("brave")

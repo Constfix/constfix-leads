@@ -31,7 +31,10 @@ def test_limits_locked(ctx):
         ctx.limits.sha256 = "x"
     assert ctx.limits.get("email", "total_daily_cap") == 250
 
-def test_budget(ctx):
+def test_budget(ctx, monkeypatch):
+    from datetime import datetime, timezone
+    from leadbot.budget import Budget
+    monkeypatch.setattr(Budget, "_now", staticmethod(lambda: datetime.now(timezone.utc).replace(hour=13, minute=0)))
     b = ctx.budget
     assert b.cap_usd == 0                         # free mode
     assert b.can_spend("brave", 10)               # free allowance still usable
