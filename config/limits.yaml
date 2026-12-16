@@ -161,6 +161,11 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
                                    # Open items are closed (kept, never deleted). A mailto-only 'form' takes the
                                    # normal no-form route (email when the address passes the checks).
 
+  refind:                          # FIND1 (16 Dec): verified firms parked on channel 'none' because the forms lane saw
+    enabled: true                  # NO form (or the site was too slow) get ONE more look with the improved finder
+    per_day: 40                    # (leadbot/forms/refind.py; robots.txt, honest user agent). CAPTCHA, refused
+    per_run: 8                     # (firewall / bot check), broken and wrong-purpose forms never. Job every 30 min.
+
 budget:
   default_monthly_usd: 0           # Ray (15 Dec): free only. Free allowances (Brave's $5 credit) still work.
   hard_ceiling_usd: 300            # /budget can't go above this without a human editing this file

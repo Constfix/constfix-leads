@@ -400,6 +400,14 @@ def job_rewatch(ctx):
     run(ctx)
 
 
+def job_refind(ctx):
+    """FIND1 16 Dec: verified firms the forms lane parked on 'none' because it saw no form (or the site was too slow)
+    get ONE more look with the improved form finder; a usable general form -> back on the form route. CAPTCHA,
+    refused, broken and wrong-purpose forms never (leadbot/forms/refind.py; limits forms.refind, 40 a day)."""
+    from .forms.refind import run
+    run(ctx)
+
+
 def job_potential(ctx):
     """IMP2d (Ray 16 Dec 02:58: 'it's about the lead'): score verified firms that have no job-potential score yet,
     from their last check evidence and the page cache (no web requests)."""
@@ -718,6 +726,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("portal_users", job_portal_users, every=timedelta(hours=4), lane="find"),
         Job("ctlog", job_ctlog, every=timedelta(hours=6), lane="find"),
         Job("rewatch", job_rewatch, every=timedelta(hours=2), lane="find"),
+        Job("refind", job_refind, every=timedelta(minutes=30), lane="check"),     # FIND1: once per firm, 40 a day
         Job("ico", job_ico, every=timedelta(hours=6), lane="find"),
         Job("rsh", job_rsh, every=timedelta(hours=12), lane="find", urgent=_rsh_urgent,
             urgent_every=timedelta(hours=2)),

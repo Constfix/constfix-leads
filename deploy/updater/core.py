@@ -295,6 +295,7 @@ MODULES: dict[str, dict] = {
     "finder.ctlog": {"pos": set(), "flags": {"--report": None}},        # agent 10: CT new-website feed (read-only)
     "finder.new_blocks": {"pos": set(), "flags": {"--report": None}},   # IMP6: new block companies (read-only)
     "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
+    "forms.refind": {"pos": set(), "flags": {"--report": None}},        # FIND1: one more look at 'no form' firms (read-only)
     "finder.ico": {"pos": set(), "flags": {"--report": None}},          # read-only report (agent 6)
     # IMP6 16 Dec: registered providers of social housing - report, or fetch the gov.uk list to a temp file and count
     # (nothing stored; --ch = up to N exact-name Companies House searches, 1 per second)
