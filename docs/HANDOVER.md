@@ -81,7 +81,7 @@ timeout 3000 python -m pytest -q -p no:cacheprovider
 - **Ray wants one short line for every task given and every fix finished.**
 
 ## 4. Gotchas found today
-- **Tunables need a version bump.** `config/tunable.yaml` reaches the live bot ONLY when `version:` goes up; the bot keeps its own copy in the DB table `tunables`. Every edit needs a version bump AND the new fingerprint in `tests/test_tunables_version.py` (the test prints it). Now **v15**; BLOCK1's WIP needs v16.
+- **Tunables need a version bump.** `config/tunable.yaml` reaches the live bot ONLY when `version:` goes up; the bot keeps its own copy in the DB table `tunables`. Every edit needs a version bump AND the new fingerprint in `tests/test_tunables_version.py` (the test prints it). Now **v15**; BLOCK1 must use v16.
 - **Limits values are read-only `mappingproxy`.** Use `isinstance(x, collections.abc.Mapping)`, never `dict`. `outreach_mail.address_rules.cfg()` had this bug; fixed in release 1521.
 - **YAML `on:` key:** a bare `on:` reads as boolean True. Quote `"on":` or use `enabled:` (guard test `tests/test_config_yaml_keys.py`).
 - **App Settings override the YAML** (target 1000, attempts 2000, "Forms side by side" workers, default 6).
@@ -135,8 +135,7 @@ timeout 3000 python -m pytest -q -p no:cacheprovider
 
 **Numbers at 11:29 UK:** 114 accepted of 288 firms tried; 0 ready; about 3 form-ready firms an hour.
 
-**Built, NOT released: SOURCE1 (branch `wip/source1`, head 1731db7).**
-- Its full suite was at 88%, still running, when this session ran out.
+**SOURCE1 RELEASED as `release-20261216-1642` (7fb0243), ~12:45 UTC; full suite 2,838 passed.** Check that deploy.json shows it healthy (if it rolled back, read 'why').
 - What it adds:
   - read-only probes for the Property Redress Scheme / Client Money Protect / Money Shield;
   - a member-search source (OFF) and a council licence-register source (OFF);
@@ -145,7 +144,7 @@ timeout 3000 python -m pytest -q -p no:cacheprovider
   - directory pages 1,800 a day (v15).
 
 ## 7. Next steps (in order)
-1. **Release SOURCE1.** Merge `github/wip/source1` into master, run the full suite, release with "area: finding".
+1. **SOURCE1 is already released** (release-20261216-1642). Confirm it's healthy in deploy.json.
 2. **Run the probes via diag:**
    - `leadbot finder.member_search --probe --register prs`, then `--register cmp` and `--register moneyshield`;
    - `leadbot finder.licensing --probe --files 8 --councils`.
