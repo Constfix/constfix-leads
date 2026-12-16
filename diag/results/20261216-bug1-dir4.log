@@ -1,0 +1,109 @@
+== diag 20261216-bug1-dir4 at 2026-12-16T04:49:26Z (server time UTC) ==
+
+$ leadbot tools.sitepolicy --source arhm --sitemaps 3
+arhm: may the bot read its public listing? (read-only, nothing stored)
+  start URL: https://www.arhm.org/member-search/
+robots.txt (https://www.arhm.org/robots.txt): read
+    User-agent: *
+    Disallow: /wp-admin/
+    Allow: /wp-admin/admin-ajax.php
+    Sitemap: https://www.arhm.org/sitemap.xml
+    Sitemap: https://www.arhm.org/sitemap.rss
+  start URL: ALLOWED
+Terms: 1 terms / legal page(s) linked (https://www.arhm.org/terms-of-use/)
+  https://www.arhm.org/terms-of-use/: 3 passages on automated use / reuse, 0 that look like a ban
+    > Except where the contrary is expressly stated, the text and graphics and information on the www.arhm.org website is the copyright of the ARHM.
+    > Permission is granted to download and print in hard copy parts of the www.arhm.org website for personal, non-commercial use.
+    > Any other use of materials, including but not limited to reproduction or incorporation of the whole or any part of it in any other work or publication whether paper or electronic media or any other form, is prohibited unless the prior written permission of the ARHM has been obtained by contacting th
+Listing as served (no JavaScript): results stated ?, 40 profile links, 0 with a postcode
+  search form: https://www.arhm.org/?s=London&et_pb_searchform_submit=London&et_pb_include_posts=London&et_pb_include_pages=London -> ALLOWED (location search)
+  script: https://www.arhm.org/wp-content/uploads/* -> ALLOWED
+  script: https://www.arhm.org/wp-admin/admin-ajax.php -> ALLOWED
+  page 2 check (https://www.arhm.org/member-search/?page=2): 40 profile links, 0 not on page 1 -> same members (ignored)
+  cards on page 1: 40; postcode 0; in London + ~1 h 0; of those new to us (by name) 0
+                                             -         no postcode
+    Partner Organisations                    -         no postcode
+    Sector News                              -         no postcode
+    Publications                             -         no postcode
+    Forming a Residents Association          -         no postcode
+    Leasehold Information Sheets             -         no postcode
+    Annual Conference                        -         no postcode
+    How to Join                              -         no postcode
+    Useful Contacts                          -         no postcode
+    Complaints                               -         no postcode
+    Amplius                                  -         no postcode
+    Bamptons                                 -         no postcode
+    Blue Cedar Homes Management Company      -         no postcode
+    Broadleaf Management Services            -         no postcode
+    Catalyst Housing Limited                 -         no postcode
+Sitemaps in robots.txt: 2
+  https://www.arhm.org/sitemap.xml: 0 URLs, 0 child sitemaps, 0 profile pages
+  https://www.arhm.org/sitemap.rss: 0 URLs, 0 child sitemaps, 0 profile pages
+Verdict
+  location search (the listing's own area filter): ALLOWED (https://www.arhm.org/?s=London&et_pb_searchform_submit=London&et_pb_include_posts=London&et_pb_include_pages=London)
+  pagination of the full list: allowed but shows the same members
+  profile pages: ALLOWED; in sitemaps: 0
+  terms: read; no passage banning automated access found (a person still reads the passages above)
+  => ALLOWED ROUTE: location search. Build only after a person has read the terms passages.
+
+$ leadbot tools.sitepolicy --source atac --sitemaps 3
+atac: may the bot read its public listing? (read-only, nothing stored)
+  start URL: https://www.atac.org.uk/asbestos-industry-directory/asbestos-testing-consultancy-specialist-london
+robots.txt (https://www.atac.org.uk/robots.txt): read
+    ﻿# robots.txt
+    User-agent: *
+    Disallow: /aspnet_client/
+    Disallow: /bin/
+    Disallow: /umbraco/
+    SITEMAP: https://www.atac.org.uk/xml-sitemap/
+  start URL: ALLOWED
+Terms: 2 terms / legal page(s) linked (https://www.atac.org.uk/disclaimer/, https://www.atac.org.uk/terms-and-conditions/)
+  https://www.atac.org.uk/disclaimer/: 0 passages on automated use / reuse, 0 that look like a ban
+  https://www.atac.org.uk/terms-and-conditions/: 7 passages on automated use / reuse, 0 that look like a ban
+    > Those works are protected by copyright laws and treaties around the world.
+    > 3.2 You may print off one copy, and may download extracts, of any page(s) from the Site for your personal reference and you may draw the attention of others within your organisation to material posted on the Site.
+    > 3.3 You must not modify the paper or digital copies of any materials you have printed off or downloaded in any way, and you must not use any illustrations, photographs, video or audio sequences or any graphics separately from any accompanying text.
+    > 3.5 You must not use any part of the materials on the Site for commercial purposes without obtaining a licence to do so from us or our licensors.
+    > 3.6 If you print off, copy or download any part of the Site in breach of these terms of use, your right to use the Site will cease immediately and you must, at our option, return or destroy any copies of the materials you have made.
+    > You must not attempt to gain unauthorised access to the Site, the server on which the Site is stored or any server, computer or database connected to the Site.
+    > 6.3 We will not be liable for any loss or damage caused by a distributed denial-of-service attack, viruses or other technologically harmful material that may infect your computer equipment, computer programs, data or other proprietary material due to your use of the Site or to your downloading of an
+Listing as served (no JavaScript): results stated ?, 0 profile links, 0 with a postcode
+  search form: https://www.atac.org.uk/search/?query=London -> ALLOWED (location search)
+  page 2 check (https://www.atac.org.uk/asbestos-industry-directory/asbestos-testing-consultancy-specialist-london?page=2): 0 profile links, 0 not on page 1 -> same members (ignored)
+Sitemaps in robots.txt: 1
+  https://www.atac.org.uk/xml-sitemap/: 346 URLs, 0 child sitemaps, 0 profile pages
+Verdict
+  location search (the listing's own area filter): ALLOWED (https://www.atac.org.uk/search/?query=London)
+  pagination of the full list: allowed but shows the same members
+  profile pages: not allowed / none seen; in sitemaps: 0
+  terms: read; no passage banning automated access found (a person still reads the passages above)
+  => ALLOWED ROUTE: location search. Build only after a person has read the terms passages.
+
+$ leadbot tools.dircheck --source arhm --pages 1 --profiles 20
+arhm: off (built-in); source tag directory:arhm; segment core; profiles
+  1 start URL(s); reading up to 1 listing page(s), 20 profile(s) each
+page 1: https://www.arhm.org/member-search/
+  status 200 blocked=False error=None final=https://www.arhm.org/member-search/ size=155685
+  39 profile links
+  Partner Organisations                    -         -        core         -                                        no website on profile
+  News                                     -         -        core         -                                        name filter
+  Publications                             -         -        core         -                                        no website on profile
+  Forming a Residents Association          -         -        core         http://www.tpas.org.uk/                  kept
+  Leasehold Information Sheets             -         -        core         -                                        no website on profile
+  Annual Conference                        -         -        core         -                                        no website on profile
+  How to Join                              -         -        core         -                                        no website on profile
+  Useful Contacts                          -         -        core         -                                        no website on profile
+  Complaints                               -         -        core         -                                        no website on profile
+  Member Details                           -         -        core         https://www.amplius.co.uk/               kept
+  Member Details                           -         -        core         https://www.bamptonsmanagement.co.uk     kept
+  Member Details                           -         -        core         https://www.bluecedarhomes.co.uk         kept
+  Member Details                           -         -        core         http://www.broadleaf.com                 kept
+  https://www.arhm.org/catalyst-housing-limited  status 404 blocked=False error=None
+  Member Details                           -         -        core         https://www.cem.co.uk                    kept
+  Member Details                           -         -        core         https://cognatum.co.uk                   kept
+  Member Details                           -         -        core         https://cooperparry.com/landlord-service kept
+  Member Details                           -         -        core         https://www.exclusivepm.co.uk/           kept
+  Member Details                           -         -        core         https://www.fairhavenhousing.co.uk       kept
+  Member Details                           -         -        core         -                                        no website on profile
+summary arhm: 1 listing page(s), 20 firm(s) checked, 10 kept; 21 page fetch(es) -> 0.48 kept per fetched page
+  why: kept 10, no website on profile 8, name filter 1, status 404 1
