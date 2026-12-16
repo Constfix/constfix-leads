@@ -1,0 +1,59 @@
+== diag 20261216-lead-b16a at 2026-12-16T11:29:06Z (server time UTC) ==
+
+$ nproc
+8
+
+$ stats
+constfix-leads-settings-1 cpu 0.01% mem 9.844MiB / 256MiB (3.85%) pids 1
+constfix-leads-webapp-1 cpu 0.02% mem 46.76MiB / 256MiB (18.26%) pids 2
+constfix-leads-leadbot-1 cpu 40.99% mem 146.2MiB / 6GiB (2.38%) pids 14
+b4btxf_run cpu 0.36% mem 41.08MiB / 31.34GiB (0.13%) pids 2
+b4bfull-orders cpu 0.00% mem 13.05MiB / 31.34GiB (0.04%) pids 2
+constfix-leads-caddy-1 cpu 0.61% mem 16.75MiB / 128MiB (13.09%) pids 13
+b4bnet-forward cpu 0.01% mem 15.28MiB / 31.34GiB (0.05%) pids 2
+arb-scanner cpu 0.10% mem 115.1MiB / 600MiB (19.19%) pids 2
+paper-bot cpu 0.00% mem 64.11MiB / 1.465GiB (4.27%) pids 9
+shadow-sniper cpu 2.62% mem 468.5MiB / 31.34GiB (1.46%) pids 9
+loss-review-lr-1 cpu 0.00% mem 0B / 0B (0.00%) pids 0
+live-feed-feed-1 cpu 0.01% mem 67.52MiB / 256MiB (26.38%) pids 1
+agent-watch-watch-1 cpu 0.00% mem 15.5MiB / 31.34GiB (0.05%) pids 1
+agent-forensics-mon-f-1 cpu 0.00% mem 12.95MiB / 31.34GiB (0.04%) pids 1
+status-web-web-1 cpu 0.01% mem 31.1MiB / 256MiB (12.15%) pids 1
+paper cpu 0.36% mem 195.3MiB / 31.34GiB (0.61%) pids 10
+sniper-analyzer cpu 0.00% mem 102.4MiB / 31.34GiB (0.32%) pids 1
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 11:29 (UK)
+Today: 114/1000 forms · firms tried 288 · real sends per firm tried 0.4
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 981.8/h (6 workers) · actual 2.7/h (last 3 h) · 12.51 h of window left
+Checker: 0 waiting (limit 6480) · 14.3 checked/h · +3 form-ready/h · form-ready rate 16.0%
+Finder last 3 h: companies_house 30, network 4
+Accepted by the sites today: 114 of 114 real sends · accept rate 100% (today)
+Forecast: 129/1000 (capacity 12282, from supply 15), ~129 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 40 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days)
+In force: discovery boost level 2 until 12:01 · bulk widened yes
+Last run 11:21: short of firms - did: finder sped up, more bulk-file groups, 1 timed-out firms re-checked
+
+$ sql: SELECT substr(ts,1,16) t, type, substr(data,1,120) d FROM events WHERE type IN ('form_sent','form_failed','form_sent_unconfirmed','form_found_again','form_refound','safeagent_run','started') AND ts >= datetime('now','-12 minutes') ORDER BY ts DESC LIMIT 25
+t	type	d
+2026-12-16 11:25	form_sent	{"message_id": 779, "url": "https://gemfproperty.co.uk/contact", "detail": "confirmation shown: generic:Thank you for co
+2026-12-16 11:24	form_refound	{"form_url": "https://startslondon.co.uk/", "was": "time limit hit (site hung) (second time)", "via_hint": false}
+2026-12-16 11:24	form_failed	{"message_id": 777, "url": "https://www.fernbuildingsurveyors.com/contact-us", "detail": "CAPTCHA refused: 'Verification
+2026-12-16 11:24	form_failed	{"message_id": 778, "url": "https://www.wfs.uk.com/contact/", "detail": "browser validation stopped the form", "submitte
+2026-12-16 11:24	form_failed	{"message_id": 776, "url": "https://burstone.com/", "detail": "the Send button stayed greyed out \u2013 their form didn'
+2026-12-16 11:23	form_failed	{"message_id": 775, "url": "https://www.remlimited.com/contact-us/", "detail": "not sent: their page kept emptying our a
+2026-12-16 11:22	started	{"dry_run": false, "limits_sha256": "593dd4d0f4fecbcb2d175b00fba42e20badfea0681e506782cc6ef71de004bf3"}
+(7 row(s))
+
+$ leadbot forms.relook --report
+Email-only firms looked at again with today's form finder (forms/relook.py v1; judged before 2026-12-16 02:55:00 UTC)
+Switch: ON · 12 a run (every 5 min while <= 20 firms wait for the checker) · 400 a day · today 12
+Email lane now: 740 verified firms. In this one-off pool (email lane + forms-lane 'no form found' set-asides, checked before the fixes, nothing sent, no contact history): 455
+  waiting to be looked at: 224 · no form found 173 · only a wrong-purpose / unusable form 31 · set aside by the forms lane ('no form found', old finder) 20
+  left out: CAPTCHA forms 214 (Ray: never; the 60-day re-watch looks again) · estate-agency platform form (checker: email is better) 3 · Fixflo / Dwellant user (Ray: email) 2
+  looked at already and still in the email lane: 12
+Looked at so far: 12 -> still no contact form 11 · CAPTCHA / human check on the form 1
+Moved to the forms lane: 0 (form sent since 0, waiting in the forms queue 0)
+Moved per hour (last 24 h, UTC): none
+Last runs: 12-16 11:25 {"looked": 12, "moved": 0, "verdicts": {"none": 11, "captcha": 1}, "seconds": 42.1}
