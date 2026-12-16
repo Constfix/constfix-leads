@@ -39,4 +39,11 @@ ON = {
                               # legal name) is exactly an ACTIVE company's, a site postcode is its registered office
                               # or a current officer's address, and nothing on the site names another entity / a sole
                               # trader (checker/namepostcode.py)
+    "ndp_more_page": True,    # ENH1 2nd step: that proof's name test passed but no postcode on the pages read -> ONE
+                              # more page of the firm's own site ('find us' / contact / about link), same rule
+    "landlords": True,        # ENH1 (Ray 16 Dec 03:00 'its about lead'): companies that own homes and let / look after
+                              # them are leads (core); finance / investment-only firms out; the 'property sourcing'
+                              # drop spares firms that manage homes (checker/landlords.py)
+    "finance_legal_judge": True,  # ENH1: the 'mortgage broker / conveyancer' drop stands only for firms whose business
+                              # IS mortgages / conveyancing / law; surveyors and agents are judged as what they are
 }

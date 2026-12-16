@@ -380,6 +380,27 @@ def job_pecr_name_sweep(ctx):
                  res["passed"], res["requeued"])
 
 
+def job_landlord_sweep(ctx):
+    """ENH1 (Ray 16 Dec 03:00 'its about lead'): the 7 days of 'no target segment fit' rejects and 'property sourcing'
+    drops before this release that are now landlord companies / home managers go back to the checker; verified
+    finance-only firms nobody has contacted are taken out (checker/landlords.py, once per firm)."""
+    from .checker.landlords import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("looked"):
+        log.info("landlord sweep: %s looked at, %s now target types (%s back to the checker), %s finance-only out",
+                 res["looked"], res["leads"], res["requeued"], res["finance_out"])
+
+
+def job_finance_legal_sweep(ctx):
+    """ENH1: the 9 days of 'mortgage broker / conveyancer' rejects before this release that are really property firms
+    (surveyors, estate / letting agents) go back to the checker, once per firm (checker/finance_legal.py)."""
+    from .checker.finance_legal import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("looked"):
+        log.info("mortgage/conveyancer re-judge: %s looked at, %s property firms back to the checker", res["looked"],
+                 res["requeued"])
+
+
 def job_ico(ctx):
     """Agent 6 (idea #8): ICO register of fee payers -> companies with a property name in our areas -> finder.
     The register is downloaded at most once a day (only when the ICO's file changed); lookups every run."""
@@ -578,6 +599,8 @@ def jobs(ctx=None) -> list[Job]:
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
         Job("pecr_name_sweep", job_pecr_name_sweep, every=timedelta(hours=2), lane="find"),   # ENH1: once per firm
+        Job("landlord_sweep", job_landlord_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
+        Job("finance_legal_sweep", job_finance_legal_sweep, every=timedelta(hours=2), lane="find"),  # ENH1: once
         Job("potential", job_potential, every=timedelta(hours=1), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
@@ -599,7 +622,7 @@ PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
-             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "checker.namepostcode", "tools.failure_report",
+             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "checker.namepostcode", "checker.landlords", "checker.finance_legal", "tools.failure_report",
              "ai_guard", "checker.big_managers")
 
 

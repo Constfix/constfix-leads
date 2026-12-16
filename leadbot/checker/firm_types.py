@@ -152,11 +152,15 @@ def config(ctx) -> dict:
     return cfg if isinstance(cfg, dict) and ("drop" in cfg or "rank_low" in cfg) else DEFAULTS
 
 
-def verdict(ctx, name: str | None, strong: str | None, text: str | None, domains=()) -> Verdict:
-    """Drop / rank-low decision for one firm. Never raises: a bad regex in the config just skips that rule."""
+def verdict(ctx, name: str | None, strong: str | None, text: str | None, domains=(), skip=()) -> Verdict:
+    """Drop / rank-low decision for one firm. Never raises: a bad regex in the config just skips that rule.
+    skip: drop-rule keys the checker has already judged not to apply to this firm (ENH1: 'sourcing' for a firm that
+    runs homes, 'finance_legal' for a property firm) - the other rules still run."""
     name, strong, text = name or "", strong or "", (text or "")[:60000]
     cfg = config(ctx)
     for rule in cfg.get("drop") or []:
+        if rule.get("key") in skip:
+            continue
         try:
             if _fires(rule, name, strong, text, tuple(domains)):
                 label = rule.get("label") or rule.get("key") or "firm type"

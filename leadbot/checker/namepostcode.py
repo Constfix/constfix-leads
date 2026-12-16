@@ -29,6 +29,7 @@ proof first (a dry run) and puts back to the checker ONLY the firms it passes, e
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 import time
@@ -37,10 +38,11 @@ from dataclasses import dataclass, field
 
 from ..virtual_offices import is_virtual_office, norm_pc
 from . import apis, corpname, fixflags, rules
-from .site import POSTCODE_RE, company_numbers
+from .site import POSTCODE_RE, company_numbers, fetch_more, loose_postcodes
 
 PROOF = "name+domain+postcode"
 FLAG = "name_domain_postcode"
+MORE_FLAG = "ndp_more_page"     # ENH1 2nd step: one more page of the firm's own site when only the postcode is missing
 FORM_WORDS = {"ltd", "limited", "llp", "plc", "cic"}
 MAX_SEARCHES = 3            # Companies House name searches per firm
 MAX_OFFICER_CALLS = 2       # officer-list look-ups per firm (only when the registered office isn't on the site)
@@ -196,11 +198,16 @@ def queries(firm, site, labs: list[str], heads: list[str], most: int = MAX_SEARC
 
 # ---------------------------------------------------------------- 2. postcodes
 def site_postcodes(site, pages=()) -> dict[str, str]:
-    """Postcodes on the firm's pages and legal pages -> {'SE8 4RL': url}."""
+    """Postcodes on the firm's pages and legal pages -> {'SE8 4RL': url}: the usual reading, then the wider one
+    (lower case / odd spacing, schema.org PostalAddress, map embeds, data-*address attributes)."""
     out = {norm_pc(pc): url for pc, url in (site.postcodes or {}).items()}
+    for pc, url in (getattr(site, "pc_more", None) or {}).items():
+        out.setdefault(norm_pc(pc), url)
     for p in pages or ():
         for m in POSTCODE_RE.finditer(p.scan or p.text or ""):
             out.setdefault(norm_pc(f"{m.group(1)} {m.group(2)}"), p.url)
+        for pc in loose_postcodes(p.scan or p.text or ""):
+            out.setdefault(norm_pc(pc), p.url)
     return out
 
 
@@ -239,6 +246,10 @@ def pre_conflict(site, pages=()) -> str | None:
 
 def conflict(firm, site, pages, rec: dict) -> str | None:
     """Anything on the site that names a legal entity other than `rec`, or None."""
+    for _url, t in _texts(site, pages):
+        m = SOLE.search(t)
+        if m:
+            return f"the site says '{' '.join(m.group(0).split())}'"
     mine = keys(rec["name"])
     no = str(rec.get("number") or "").upper().lstrip("0")
     own = (_get(firm, "company_no") or "").strip().upper().lstrip("0")
@@ -282,6 +293,9 @@ class Verdict:
     rec: dict | None = None
     evidence: dict = field(default_factory=dict)
     calls: int = 0
+    named: bool = False            # an active company has exactly the website's name
+    pc_before: bool = False        # a usable postcode on the pages already read (before the one more page)
+    more: dict | None = None       # the one more page: {'url', 'postcodes'} when it was tried
 
 
 def enabled() -> bool:
@@ -292,26 +306,33 @@ def _virtual(ctx) -> list:
     return corpname._extra_virtual(ctx)
 
 
-def decide(ctx, firm, site, pages=(), pace=None) -> Verdict:
-    """The three tests. Raises apis.APIError when Companies House can't be asked (the caller says 'retry later')."""
+def more_page_on(ctx) -> bool:
+    return bool(fixflags.ON.get(MORE_FLAG, True))
+
+
+def decide(ctx, firm, site, pages=(), pace=None, more_fetcher=None) -> Verdict:
+    """The three tests. Raises apis.APIError when Companies House can't be asked (the caller says 'retry later').
+    When the name test passes and the ONLY thing missing is a usable postcode on the pages read, ONE more page of
+    the firm's own site is read (site.fetch_more: a 'find us' / contact / about link from the home page, polite
+    fetcher) and the same tests run again; that page counts for the 'nothing naming another entity' test too."""
     if not enabled():
         return Verdict(False, "switched off")
     if not getattr(ctx.settings, "companies_house_key", None):
         return Verdict(False, "no Companies House key")
     if site is None or not site.pages:
         return Verdict(False, "no pages")
+    pages = list(pages or ())
     pcs = site_postcodes(site, pages)
     virtual = _virtual(ctx)
     real = {pc: url for pc, url in pcs.items() if not is_virtual_office(pc, virtual)}
-    if not real:
-        return Verdict(False, "no postcode on the site" if not pcs else "only a virtual-office postcode on the site")
+    pc_before = bool(real)
     why = pre_conflict(site, pages)
     if why:
-        return Verdict(False, f"another entity / sole trader: {why}")
+        return Verdict(False, f"another entity / sole trader: {why}", pc_before=pc_before)
     labs = labels(_get(firm, "domain"), site.domains)
     heads = headline_names(site)
     if not labs and not heads:
-        return Verdict(False, "no website name to match")
+        return Verdict(False, "no website name to match", pc_before=pc_before)
     calls = 0
 
     def ask(fn, *a):
@@ -330,7 +351,23 @@ def decide(ctx, firm, site, pages=(), pace=None) -> Verdict:
             if how:
                 named[r["number"]] = (r, how)
     if not named:
-        return Verdict(False, "no active company with exactly the website's name", calls=calls)
+        return Verdict(False, "no active company with exactly the website's name", calls=calls, pc_before=pc_before)
+    more = None
+    if not real and more_page_on(ctx):      # the only thing missing: a postcode -> ONE more page of its own site
+        fetcher = more_fetcher or getattr(ctx, "fetcher", None)
+        page, more_pcs, tried = fetch_more(fetcher, site) if fetcher is not None else (None, [], None)
+        if tried:
+            more = {"url": tried, "read": page is not None, "postcodes": more_pcs[:5]}
+        if page is not None:
+            pages.append(page)
+            for pc in more_pcs:
+                pcs.setdefault(norm_pc(pc), page.url)
+            real = {pc: url for pc, url in pcs.items() if not is_virtual_office(pc, virtual)}
+    if not real:
+        return Verdict(False, ("no postcode on the site" if not pcs else "only a virtual-office postcode on the site")
+                       + (" (one more page read)" if more and more.get("read") else
+                          " (one more page could not be read)" if more else " (no other page to read)"),
+                       rec=next(iter(named.values()))[0], calls=calls, named=True, more=more)
     passing: dict[str, tuple] = {}
     officer_calls = 0
     vo_only = False
@@ -354,16 +391,19 @@ def decide(ctx, firm, site, pages=(), pace=None) -> Verdict:
         r0 = next(iter(named.values()))[0]
         return Verdict(False, "name matches, but its registered office is a virtual office" if vo_only else
                        "name matches, but no postcode on the site is its registered office / officer address",
-                       rec=r0, calls=calls)
+                       rec=r0, calls=calls, named=True, pc_before=pc_before, more=more)
     if len(passing) > 1:
-        return Verdict(False, "several companies pass", calls=calls)
+        return Verdict(False, "several companies pass", calls=calls, named=True, pc_before=pc_before, more=more)
     r, how, pc_is, pc, url = next(iter(passing.values()))
     why = conflict(firm, site, pages, r)
     if why:
-        return Verdict(False, f"another entity / sole trader: {why}", rec=r, calls=calls)
+        return Verdict(False, f"another entity / sole trader: {why}", rec=r, calls=calls, named=True,
+                       pc_before=pc_before, more=more)
     ev = {"proof": PROOF, "match": PROOF, "companies_house": r["name"], "company_no": r["number"], "name": how,
           "postcode": pc, "postcode_is": pc_is, "postcode_url": url}
-    return Verdict(True, PROOF, rec=r, evidence=ev, calls=calls)
+    if more:
+        ev["more_page"] = more["url"]
+    return Verdict(True, PROOF, rec=r, evidence=ev, calls=calls, named=True, pc_before=pc_before, more=more)
 
 
 def _max_searches(ctx) -> int:
@@ -374,13 +414,18 @@ def _max_searches(ctx) -> int:
         return MAX_SEARCHES
 
 
-def prove(ctx, firm, site, pages=()) -> dict | None:
-    """check._corporate-shaped result, or None. Companies House down -> check.Reject('... retry later')."""
+def prove(ctx, firm, site, pages=(), ev: dict | None = None) -> dict | None:
+    """check._corporate-shaped result, or None. Companies House down -> check.Reject('... retry later').
+    `ev` (the check's event data) gets where the proof stopped ('ndp') and the one more page read ('ndp_more')."""
     from .check import NOT_CORPORATE, Reject
     try:
         v = decide(ctx, firm, site, pages)
     except apis.APIError as e:
         raise Reject(f"{NOT_CORPORATE}: {e}, retry later")
+    if ev is not None:
+        ev["ndp"] = v.why[:120]
+        if v.more:
+            ev["ndp_more"] = v.more
     if not v.ok:
         return None
     r = v.rec
@@ -388,31 +433,42 @@ def prove(ctx, firm, site, pages=()) -> dict | None:
             "evidence": v.evidence, "ch_name": r["name"]}
 
 
-# ---------------------------------------------------------------- one-off re-run of the 7 days before this release
-SWEEP_VERSION = "1"
+# ---------------------------------------------------------------- one-off re-run of the 7 days before the release
+# Version 2 (16 Dec, 2nd step: one more page + the wider postcode reading) looks again at every firm version 1 left
+# rejected. The window is the 7 days before version 1's first run (or this one's, if version 1 never ran) up to
+# this version's first run; later rejects were checked by code that already has the proof.
+SWEEP_VERSION = "2"
 SWEEP_DAYS = 7
-SWEEP_PER_RUN = 60          # firms per 2-hourly run: <= ~360 Companies House calls, paced 0.5 s
+SWEEP_PER_RUN = 60          # firms per 2-hourly run: <= ~360 Companies House calls (paced 0.5 s), <= 60 extra pages
 CH_PACE = 0.5
 
 
+def _done_prefix(version: str = SWEEP_VERSION) -> str:
+    return "ndp:" if version == "1" else f"ndp{version}:"
+
+
 def sweep_candidates(ctx, start: str | None = None, days: int = SWEEP_DAYS, limit: int | None = None,
-                     skip_done: bool = True) -> list:
-    """PECR rejects the new proof might change: reason 'not confirmed corporate (PECR)...' (not 'retry later' /
-    'no key'), checked in the `days` before `start` (the first run; None = now), each firm once (kv ndp:<id>)."""
+                     skip_done: bool = True, anchor: str | None = None) -> list:
+    """PECR rejects the proof might change: reason 'not confirmed corporate (PECR)...' (not 'retry later' /
+    'no key'), checked from `days` before `anchor` (default `start`; None = now) up to `start`, each firm once per
+    sweep version (kv ndp<version>:<id>)."""
     from . import legal
     from .check import NOT_CORPORATE
     db = ctx.db
     q = ("SELECT * FROM firms WHERE status='rejected' AND reject_reason LIKE ? AND checked_at >= datetime(COALESCE(?, "
          "'now'), ?) AND checked_at <= COALESCE(?, datetime('now')) ORDER BY checked_at DESC, id DESC")
-    rows = db.all(q, (NOT_CORPORATE + "%", start, f"-{int(days)} days", start))
-    done = {r["key"] for r in db.all("SELECT key FROM kv WHERE key LIKE 'ndp:%'")} if skip_done else set()
-    out = [r for r in rows if legal.rescuable(r["reject_reason"] or "") and f"ndp:{r['id']}" not in done]
+    rows = db.all(q, (NOT_CORPORATE + "%", anchor or start, f"-{int(days)} days", start))
+    pre = _done_prefix()
+    done = {r["key"] for r in db.all("SELECT key FROM kv WHERE key LIKE ?", (pre + "%",))} if skip_done else set()
+    out = [r for r in rows if legal.rescuable(r["reject_reason"] or "") and f"{pre}{r['id']}" not in done]
     return out[:limit] if limit is not None else out
 
 
 def sweep(ctx, apply: bool = True, limit: int = SWEEP_PER_RUN) -> dict | None:
     """One batch: run the proof on past PECR rejects (the dry run); with apply, the ones it passes go back to the
-    checker ('found'), which checks them again in full. None when this version's sweep is finished."""
+    checker ('found'), which checks them again in full. Each firm's result is kept in kv ndp<version>:<id> as JSON
+    {r: pass|no, why, more: the one more page read, pc: a postcode on the pages read before it} for measuring.
+    None when this version's sweep is finished."""
     if not enabled():
         return None
     db = ctx.db
@@ -423,9 +479,10 @@ def sweep(ctx, apply: bool = True, limit: int = SWEEP_PER_RUN) -> dict | None:
     if apply and not start:
         start = db.scalar("SELECT datetime('now')")
         db.kv_set(start_key, start)
+    anchor = db.kv_get("ndp_sweep_start:1") or start
     from .site import crawl, fetch_legal
-    rows = sweep_candidates(ctx, start, limit=limit)
-    out = {"looked": 0, "passed": 0, "requeued": 0, "calls": 0, "stops": Counter(), "sample": []}
+    rows = sweep_candidates(ctx, start, limit=limit, anchor=anchor)
+    out = {"looked": 0, "passed": 0, "requeued": 0, "calls": 0, "more_pages": 0, "stops": Counter(), "sample": []}
     for f in rows:
         out["looked"] += 1
         try:
@@ -433,12 +490,16 @@ def sweep(ctx, apply: bool = True, limit: int = SWEEP_PER_RUN) -> dict | None:
             pages, _tried = fetch_legal(ctx.fetcher, site, 3) if site.pages else ([], [])
             v = decide(ctx, f, site, pages, pace=lambda: time.sleep(CH_PACE))
         except apis.APIError:
+            out["looked"] -= 1
             break                                    # Companies House down: try again next run (not marked done)
         except Exception as e:                       # noqa: BLE001 - one odd site never stops the batch
             v = Verdict(False, f"error ({type(e).__name__})")
         out["calls"] += v.calls
+        out["more_pages"] += bool(v.more)
         if apply:
-            db.kv_set(f"ndp:{f['id']}", "pass" if v.ok else "no")
+            db.kv_set(f"{_done_prefix()}{f['id']}", json.dumps(
+                {"r": "pass" if v.ok else "no", "why": v.why[:100], "more": (v.more or {}).get("url"),
+                 "pc": v.pc_before, "named": v.named}))
         if not v.ok:
             out["stops"][v.why.split(":")[0]] += 1
             continue
@@ -461,16 +522,39 @@ def sweep(ctx, apply: bool = True, limit: int = SWEEP_PER_RUN) -> dict | None:
 
 
 # ---------------------------------------------------------------- read-only report (diagnostics)
+class _CacheThenPolite:
+    """--fetch-extra: the crawl cache first; a page that isn't cached is fetched politely (robots.txt, 3 s per host,
+    the bot's user agent) into a throw-away cache - the bot's own cache and database are never written."""
+
+    def __init__(self, cache, most: int = 200):
+        import tempfile
+        from pathlib import Path
+        from ..http import PoliteFetcher
+        self.cache, self.most, self.fetched = cache, most, 0
+        self.polite = PoliteFetcher(Path(tempfile.mkdtemp(prefix="ndp-report-")), per_host_delay=3.0)
+
+    def get(self, url, use_cache=True):
+        page = self.cache.get(url)
+        if page.ok or self.fetched >= self.most:
+            return page
+        self.fetched += 1
+        return self.polite.get(url)
+
+
 def report(a) -> str:
-    """Replays the proof on recent PECR rejects from the crawl cache (no web requests; read-only Companies House
-    look-ups, at most --ch-max; database opened read-only)."""
+    """Replays the proof on recent PECR rejects from the crawl cache (no web requests unless --fetch-extra: then at
+    most one more page per firm, politely; read-only Companies House look-ups, at most --ch-max; the database is
+    opened read-only and nothing is written)."""
     from ..tools.reject_sample import _setup, build_site, mask
+    from ..virtual_offices import is_virtual_office as _vo
     from .check import usable_form
     from .site import fetch_legal
     a.ch = True
     db, fetcher, ctx, _places, _segs = _setup(a)
+    more_fetcher = _CacheThenPolite(fetcher) if getattr(a, "fetch_extra", False) else fetcher
     rows = sweep_candidates(ctx, None, days=a.days, skip_done=False)[: a.n]
     stops, passed, form_ready, cached = Counter(), [], 0, 0
+    nopc = Counter()          # firms with no postcode in the usual reading of the pages read (the old rule's view)
     for f in rows:
         if fetcher.ch_calls >= a.ch_max:
             stops["not looked at (Companies House look-up cap reached)"] += 1
@@ -480,25 +564,47 @@ def report(a) -> str:
             if site is None or not site.pages:
                 stops["no pages in the crawl cache"] += 1
                 continue
+            old_pc = any(not _vo(pc) for pc in site.postcodes)
+            if getattr(a, "no_postcode_only", False) and old_pc:
+                continue
             cached += 1
             pages, _tried = fetch_legal(fetcher, site, 3)
-            v = decide(ctx, f, site, pages)
+            v = decide(ctx, f, site, pages, more_fetcher=more_fetcher)
         except apis.APIError:
             stops["Companies House look-up failed / cap reached"] += 1
             continue
         except Exception as e:                       # noqa: BLE001
             stops[f"could not replay ({type(e).__name__})"] += 1
             continue
+        if not old_pc:
+            nopc["firms"] += 1
+            nopc["a postcode with the wider reading (pages already read)"] += v.pc_before
+            nopc["company with exactly the website's name"] += v.named
+            nopc["one more page tried"] += bool(v.more)
+            nopc["one more page read"] += bool(v.more and v.more.get("read"))
+            nopc["a postcode on the one more page"] += bool(v.more and v.more.get("postcodes"))
+            nopc["PASS"] += v.ok
         if not v.ok:
             stops[re.sub(r"'[^']*'|\b[A-Z0-9]{8}\b|https?://\S+", "…", v.why)[:90]] += 1
             continue
         ready = bool(site.form_url and usable_form({**(site.form_flags or {}), "inspected": False}))
         form_ready += ready
         passed.append((f, v, ready))
-    out = [f"{len(rows)} 'not confirmed corporate (PECR)' rejects in the last {a.days} days (newest checks; the "
-           f"sweep's list), {cached} with pages in the crawl cache. Companies House look-ups: {fetcher.ch_calls}.",
+    out = [f"{len(rows)} 'not confirmed corporate (PECR)' rejects in the last {a.days} days (newest checks), {cached} "
+           f"looked at with pages in the crawl cache" + (" (only those with no postcode in the usual reading)"
+                                                       if getattr(a, "no_postcode_only", False) else "")
+           + f". Companies House look-ups: {fetcher.ch_calls}."
+           + (f" Pages fetched politely (--fetch-extra): {more_fetcher.fetched}." if more_fetcher is not fetcher else
+              " One more page: crawl cache only (add --fetch-extra to read it)."),
            f"PASS the 'name+domain+postcode' proof: {len(passed)}  (of those, a usable no-CAPTCHA form on the pages "
-           f"read: {form_ready})", "", "Where the others stop:"]
+           f"read: {form_ready})"]
+    if nopc["firms"]:
+        out += ["", f"Firms with NO postcode in the usual reading: {nopc['firms']}"]
+        out += [f"  {nopc[k]:4}  {k}" for k in ("a postcode with the wider reading (pages already read)",
+                                                 "company with exactly the website's name", "one more page tried",
+                                                 "one more page read",
+                                                 "a postcode on the one more page", "PASS")]
+    out += ["", "Where the others stop:"]
     out += [f"  {n:4}  {why}" for why, n in stops.most_common()]
     out += ["", f"Examples (up to {a.examples}) for a sanity check:"]
     by_src = Counter(_get(f, "source") or "-" for f, _v, _r in passed)
@@ -519,9 +625,13 @@ def main(argv: list[str] | None = None) -> int:
                                              "passes, with examples (crawl cache; read-only Companies House look-ups).")
     ap.add_argument("--report", action="store_true", help="replay the proof on recent PECR rejects (read-only)")
     ap.add_argument("--days", type=int, default=SWEEP_DAYS, help="rejects checked in the last N days (default 7)")
-    ap.add_argument("--n", type=int, default=500, help="at most this many rejects (newest score first)")
+    ap.add_argument("--n", type=int, default=500, help="at most this many rejects (newest first)")
     ap.add_argument("--ch-max", type=int, default=1500, help="at most this many Companies House look-ups")
     ap.add_argument("--examples", type=int, default=10, help="examples to print")
+    ap.add_argument("--no-postcode-only", action="store_true",
+                    help="only firms whose pages show no postcode in the usual reading")
+    ap.add_argument("--fetch-extra", action="store_true",
+                    help="read the one more page politely when it isn't cached (max 200; nothing stored)")
     ap.add_argument("--db", help="database path (default: the bot's)")
     ap.add_argument("--cache", help="crawl cache directory (default: the bot's)")
     a = ap.parse_args(argv)
