@@ -174,6 +174,11 @@ FIELD_ERRORS_JS = r"""
     let s = el.nextElementSibling;
     for (let k = 0; s && k < 4; k++, s = s.nextElementSibling) { const t = errText(s); if (t) { words.push(t); break; }
       for (const c of s.querySelectorAll ? s.querySelectorAll('*') : []) { const t2 = errText(c); if (t2) { words.push(t2); break; } } }
+    // BUG2: Contact Form 7 puts its words in <span class="wpcf7-not-valid-tip"> inside the box's wrap - for a tick box
+    // group several levels up from the box itself (live 16 Dec nriglobalservices: 'Please fill out this field.')
+    const cf7 = el.closest('.wpcf7-form-control-wrap');
+    if (cf7 && !words.length) for (const t of cf7.querySelectorAll('.wpcf7-not-valid-tip'))
+      if (vis(t) && txt(t)) { words.push(txt(t)); break; }
     let w = el.parentElement;
     for (let k = 0; w && w !== f && k < 3 && !words.length; k++, w = w.parentElement) {
       if (w.querySelectorAll('input, select, textarea').length > 3) break;

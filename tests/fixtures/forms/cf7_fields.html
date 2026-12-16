@@ -1,0 +1,38 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<!-- BUG2, live 16 Dec (nriglobalservices, avanton): Contact Form 7 answered 'validation_failed' and we never said which
+     box. CF7 names it in the REST answer (invalid_fields) and draws 'wpcf7-not-valid-tip' in that box's wrap.
+     ?w=tick: a plain page (a test draws CF7's tip in the tick-box wrap); ?w=postcode: CF7 refuses every
+     postcode we can give. -->
+<div class="wpcf7" id="wpcf7-f9-o1">
+<form class="wpcf7-form init" action="/contact/#wpcf7-f9-o1" method="post" novalidate>
+  <p><label>Name<br><span class="wpcf7-form-control-wrap" data-name="your-name"><input name="your-name" class="wpcf7-form-control wpcf7-text wpcf7-validates-as-required" aria-required="true"></span></label></p>
+  <p><label>Email Address<br><span class="wpcf7-form-control-wrap" data-name="your-email"><input type="email" name="your-email" class="wpcf7-form-control wpcf7-email wpcf7-validates-as-required" aria-required="true"></span></label></p>
+  <p id="pc"><label>Postcode<br><span class="wpcf7-form-control-wrap" data-name="your-postcode"><input name="your-postcode" class="wpcf7-form-control wpcf7-text wpcf7-validates-as-required" aria-required="true"></span></label></p>
+  <p><label>Message<br><span class="wpcf7-form-control-wrap" data-name="your-message"><textarea name="your-message" class="wpcf7-form-control wpcf7-textarea"></textarea></span></label></p>
+  <p><span class="wpcf7-form-control-wrap" data-name="checkbox-354"><span class="wpcf7-form-control wpcf7-checkbox"><span class="wpcf7-list-item first last"><label><input type="checkbox" name="checkbox-354[]" value="I consent"><span class="wpcf7-list-item-label">I consent to Cf7 Ltd contacting me and assisting me with my enquiry, in accordance with the Privacy Policy.</span></label></span></span></span></p>
+  <p><input type="submit" value="Submit Now" class="wpcf7-form-control wpcf7-submit"></p>
+  <div class="wpcf7-response-output" aria-hidden="true"></div>
+</form></div>
+<script>
+const w = new URLSearchParams(location.search).get('w') || 'tick';
+if (w !== 'postcode') document.getElementById('pc').remove();
+const f = document.querySelector('form.wpcf7-form');
+f.addEventListener('submit', e => {
+  e.preventDefault();
+  f.querySelectorAll('.wpcf7-not-valid-tip').forEach(t => t.remove());
+  f.querySelectorAll('.wpcf7-not-valid').forEach(c => { c.classList.remove('wpcf7-not-valid'); c.removeAttribute('aria-invalid'); });
+  fetch('/wp-json/contact-form-7/v1/contact-forms/9/feedback?w=' + w, {method: 'POST', body: new URLSearchParams(new FormData(f))})
+    .then(r => r.json()).then(d => {
+      const out = f.querySelector('.wpcf7-response-output');
+      f.classList.remove('invalid', 'sent'); f.classList.add(d.status === 'mail_sent' ? 'sent' : 'invalid');
+      out.textContent = d.message;
+      for (const it of d.invalid_fields || []) {
+        const wrap = f.querySelector('[data-name="' + it.field + '"]');
+        const c = wrap.querySelector('input, textarea'); c.classList.add('wpcf7-not-valid'); c.setAttribute('aria-invalid', 'true');
+        const tip = document.createElement('span'); tip.className = 'wpcf7-not-valid-tip'; tip.setAttribute('aria-hidden', 'true');
+        tip.textContent = it.message; wrap.appendChild(tip);
+      }
+    });
+});
+</script>
+</body></html>

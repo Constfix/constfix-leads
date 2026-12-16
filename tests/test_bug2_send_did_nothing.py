@@ -250,3 +250,71 @@ def test_a_box_too_small_for_any_honest_message_is_never_pressed(live, site, bro
     _run(live, browser)
     assert not _posts("/submit")
     assert "message box too small (max 120 characters)" in (_event(live, "form_skipped", fid) or {}).get("reason", "")
+
+
+# ---------------------------------------------------------------- Contact Form 7 names the box (task 3)
+class CF7Handler(Handler):
+    """Contact Form 7's REST feedback, as live: 'validation_failed' with invalid_fields naming each box."""
+    def do_POST(self):
+        if not self.path.startswith("/wp-json/contact-form-7/v1/contact-forms/9/feedback"):
+            return super().do_POST()
+        from urllib.parse import parse_qs
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        data = {k: v[0] for k, v in parse_qs(raw).items()}
+        Handler.posts.append(("/cf7", data))
+        bad = []
+        if "postcode" in self.path:
+            bad.append({"field": "your-postcode", "message": "Please enter a postcode in our area.", "idref": None})
+        if bad:
+            body = {"status": "validation_failed", "message": "One or more fields have an error. Please check and try again.",
+                    "invalid_fields": bad, "into": "#wpcf7-f9-o1"}
+        else:
+            body = {"status": "mail_sent", "message": "Thank you for your message. It has been sent.", "into": "#wpcf7-f9-o1"}
+        return self._send(200, json.dumps(body), "application/json")
+
+
+@pytest.fixture(scope="module")
+def cf7site():
+    import threading
+    from http.server import ThreadingHTTPServer
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), CF7Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+
+
+def test_cf7_tip_under_a_tick_box_group_is_read(cf7site, browser):
+    """nriglobalservices: CF7's 'Please fill out this field.' sits in the tick-box group's wrap, several levels above
+    the box - before, no box was flagged, so the next try had nothing to answer and the reason named nothing."""
+    from leadbot.forms import browser as B
+    from leadbot.forms import fieldfmt as F
+    page = B.new_page(browser)
+    try:
+        page.goto(f"{cf7site}/cf7_fields.html?w=tick")
+        form = B.analyse(page)["forms"][0]
+        page.evaluate("() => { const w = document.querySelector('[data-name=\"checkbox-354\"]');"
+                      " const t = document.createElement('span'); t.className = 'wpcf7-not-valid-tip';"
+                      " t.textContent = 'Please fill out this field.'; w.appendChild(t); }")
+        errs = F.field_errors(page, form)
+        assert any(e["type"] == "checkbox" and e["words"] == "Please fill out this field." for e in errs), errs
+    finally:
+        B.close_page(page)
+
+
+def test_cf7_rest_answer_names_each_box():
+    from leadbot.forms.proof import classify_response
+    body = json.dumps({"status": "validation_failed", "message": "One or more fields have an error.",
+                       "invalid_fields": [{"into": "span.wpcf7-form-control-wrap.your-phone",
+                                           "message": "The telephone number is invalid."}]})
+    r = classify_response("https://x.test/wp-json/contact-form-7/v1/contact-forms/5/feedback", "POST", 200,
+                          "application/json", body, page_host="x.test")
+    assert r["verdict"] == "reject" and r["fields"][0] == {"field": "your-phone", "message": "The telephone number is invalid."}
+    assert "your-phone 'The telephone number is invalid.'" in r["note"]
+
+
+def test_cf7_refusal_names_the_box_and_their_words(live, cf7site, browser):
+    """avanton: CF7 refused a box we can't answer differently - the reason says which box and what CF7 said."""
+    fid = add_firm(live, cf7site, "cf7_fields.html?w=postcode", key="cfpostcode")
+    assert _run(live, browser)["failed"] == 1
+    why = _msg(live, fid)["blocked_reason"]
+    assert "Contact Form 7" in why and "Please enter a postcode in our area." in why and "Postcode" in why

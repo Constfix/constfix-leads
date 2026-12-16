@@ -909,7 +909,26 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
     net = before["net"].evaluate() if before.get("net") else P.empty_net()
     if net["rejected"]:
         _proof(before, "failed", None, net)
-        return "failed", net["rejected"][0]["note"]
+        r0 = net["rejected"][0]
+        detail = r0["note"]
+        if r0.get("fields") or "validation_failed" in detail:
+            # BUG2 (live 16 Dec nriglobalservices, avanton: 'a field was wrong' - which?): the form's own words box by
+            # box (CF7's tips are drawn from the same answer a moment later), so the reason names the box and the
+            # next try answers the right one
+            fm = {"frame": before["frame"], "index": before["index"]}
+            errs = []
+            for _ in range(4):
+                errs = [e for e in F.field_errors(page, fm) if e.get("words")]
+                if errs:
+                    break
+                page.wait_for_timeout(300)
+            if errs:
+                before["error_words"], before["field_errs"] = errs[0]["words"], errs
+                detail = f"{detail}: {F.say(errs)}"[:300]
+            elif r0.get("fields"):
+                f0 = r0["fields"][0]
+                before["error_words"] = f0["message"] or f0["field"]
+        return "failed", detail
     if new_bad:
         _proof(before, "failed", None, net)
         before["error_words"] = new_bad[0].split(":", 1)[-1]

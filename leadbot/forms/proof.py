@@ -160,6 +160,23 @@ def _json(body: str | None):
         return None
 
 
+def cf7_invalid_fields(items, echo: str = "") -> list[dict]:
+    """Contact Form 7's REST 'invalid_fields' -> [{'field': box name, 'message': CF7's own words}]. Newer CF7 gives
+    'field'; older ones only 'into' ('span.wpcf7-form-control-wrap.your-email' or '...[data-name="your-email"]')."""
+    out = []
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict):
+            continue
+        name = str(it.get("field") or "")
+        if not name:
+            m = re.search(r'data-name=["\']?([\w-]+)|wpcf7-form-control-wrap\.([\w-]+)', str(it.get("into") or ""))
+            name = (m.group(1) or m.group(2)) if m else ""
+        msg = _no_echo(_short(str(it.get("message") or ""), 60), echo)
+        if name or msg:
+            out.append({"field": name[:40], "message": msg})
+    return out
+
+
 def _ajax_action(post_data: str | None) -> str:
     """The admin-ajax 'action' name only (the rest of the request - our message - is never kept)."""
     if not post_data:
@@ -208,6 +225,16 @@ def classify_response(url: str, method: str, status: int, ctype: str, body: str 
         st = str((d or {}).get("status") or "") if isinstance(d, dict) else ""
         if st == "mail_sent":
             return out("cf7", "accept", "Contact Form 7: mail_sent")
+        if st == "validation_failed" and isinstance(d, dict) and d.get("invalid_fields"):
+            # BUG2 (live 16 Dec nriglobalservices, avanton: 'a field was wrong' - but which?): CF7 names each box
+            fields = cf7_invalid_fields(d.get("invalid_fields"), echo)
+            if fields:
+                f0 = fields[0]
+                r = out("cf7", "reject", "", True)
+                r["note"] = (f"{CF7_REJECT[st]} (Contact Form 7: {f0['field'] or 'a box'}"
+                             + (f" '{f0['message']}'" if f0["message"] else "") + ")")[:160]   # whole words, for Ray
+                r["fields"] = fields[:5]
+                return r
         if st in CF7_REJECT:
             return out("cf7", "reject", f"{CF7_REJECT[st]} (Contact Form 7: {st})", True)
         if http_bad:

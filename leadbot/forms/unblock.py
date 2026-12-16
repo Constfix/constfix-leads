@@ -836,7 +836,9 @@ def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
         t = tick_required_marketing(page, form, st, error_words)     # their words are about the marketing box
         if t:
             return f"ticked required marketing box '{t}'"
-    if PRIVACY_ERR.search(error_words or "") or any(b.get("type") == "checkbox" and b.get("required") for b in bad):
+    boxes_flagged = any(e.get("type") == "checkbox" and (e.get("words") or e.get("flagged")) for e in errs)
+    if PRIVACY_ERR.search(error_words or "") or boxes_flagged or \
+            any(b.get("type") == "checkbox" and b.get("required") for b in bad):
         t = tick_privacy(page, form, st)
         if t:
             return f"ticked '{t}'"
@@ -844,7 +846,7 @@ def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
     if t:
         return f"ticked required marketing box '{t}'"
     filled = fill_empty(page, form, st)       # e.g. 'All fields are required': answer the boxes we left empty
-    filled += answer_groups(page, form, st, error_words)
+    filled += answer_groups(page, form, st, error_words, every=boxes_flagged)   # BUG2: a flagged tick-box question
     filled += answer_placeholders(page, form, st)
     if filled:
         return "answered: " + ", ".join(filled[:4])
