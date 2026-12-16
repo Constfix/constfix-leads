@@ -434,9 +434,12 @@ def run(ctx, store: Store, max_new: int, workers: int = 8) -> list[int]:
 #     firm's proved company number (two companies with the agent's name: only the one at the agent's office);
 #   - exact name + office postcode: the firm's name (or its registered name) is exactly the agent's name key AND a
 #     block company is registered care of the agent at the firm's registered / site postcode (virtual offices never
-#     count).
+#     count);
+#   - exact name + registered postcode: the same exact name AND the agent's own company (the ONE register row with
+#     exactly that name) is registered at the firm's registered / site postcode.
 # An agent already linked to another firm is left alone (and not used) unless that firm has the same company number.
 STRICT_NUMBER, STRICT_POSTCODE = "company number", "name + office postcode"
+STRICT_REGISTERED = "name + registered postcode"
 
 
 def _col(r, k: str):
@@ -522,6 +525,11 @@ def strict_agents(db, firm, company_no: str | None = None, names=(), postcodes=(
             continue
         if _office_hit(db, a["key"], pcs) or (k != a["key"] and _office_hit(db, k, pcs)):
             found[a["key"]] = (a, STRICT_POSTCODE)
+            continue
+        own = company_rows(db, k)                           # the agent's own company, by exactly its name: only
+        if len({norm_company_no(r["company_no"]) for r in own} - {None}) == 1 and \
+                any(_pc(r["postcode"]) in pcs for r in own if r["postcode"]):   # one such company, at our postcode
+            found[a["key"]] = (a, STRICT_REGISTERED)
     out = []
     for a, how in found.values():
         if not_agent(a["label"] or ""):

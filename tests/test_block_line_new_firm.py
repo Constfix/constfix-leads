@@ -100,6 +100,19 @@ def test_new_firm_gets_the_line_by_exact_name_and_office_postcode(ctx, dec16):
     assert [h for _, h in R.strict_agents(ctx.db, f(ctx, fid2))] == [R.STRICT_POSTCODE]
 
 
+def test_exact_name_and_the_agents_own_registered_postcode(ctx, dec16):
+    blocks(ctx, AGENT, 7, "N1 9ZZ")                    # its block companies are registered at another address
+    register(ctx, NO, AGENT, PC)                       # its own company, registered at the firm's postcode
+    agent(ctx, AGENT, 7)
+    fid = firm(ctx, company_no=None)                   # number unknown: exact name + registered postcode
+    assert w.block_count_line(ctx, f(ctx, fid)) == LINE.format(n=7)
+    assert [h for _, h in R.strict_agents(ctx.db, f(ctx, fid))] == [R.STRICT_REGISTERED]
+    elsewhere = firm(ctx, domain="fowler9.test", company_no=None, postcode="E1 1AA")
+    assert w.block_count_line(ctx, f(ctx, elsewhere)) is None                  # same name, another postcode
+    register(ctx, "66666666", "FOWLER AND SPENCELEY PROPERTY MANAGEMENT LIMITED", "M1 1AA")   # a second such company:
+    assert w.block_count_line(ctx, f(ctx, fid)) is None                        # which one is the agent? no line
+
+
 # ---------------------------------------------------------------- never a name alone
 def test_same_name_elsewhere_gets_no_line(ctx, dec16):
     blocks(ctx, AGENT, 12, PC)
