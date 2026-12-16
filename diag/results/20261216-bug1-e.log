@@ -1,0 +1,461 @@
+== diag 20261216-bug1-e at 2026-12-16T01:41:14Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, f.domain, f.status, f.segment seg, f.firm_type ft, f.source src, substr(f.keyword,1,40) kw, f.area, f.postcode pc, json_extract(v.data,'$.segment_by') sb, json_extract(v.data,'$.segment_from') sf, json_extract(v.data,'$.segment_score') ss, json_extract(v.data,'$.competitor_score') cs, json_extract(v.data,'$.closeness') cl, substr(json_extract(v.data,'$.postcodes'),1,80) pcs, json_extract(v.data,'$.relabel') rl, json_extract(v.data,'$.firm_type_rank') ftr, substr(json_extract(v.data,'$.corporate_evidence'),1,120) corp FROM firms f LEFT JOIN events v ON v.id=(SELECT MAX(id) FROM events WHERE type='verified' AND firm_id=f.id) WHERE f.domain IN ('nationwidevehicleclaims.co.uk','robteeservices.co.uk','gpeersproperty.com','tablerent.uk','prestigesharedliving.co.uk','s2fpropertyservices.com')
+id	name	domain	status	seg	ft	src	kw	area	pc	sb	sf	ss	cs	cl	pcs	rl	ftr	corp
+3053	G PEERS PROPERTY LTD	gpeersproperty.com	contacted	event_driven	probate solicitor	companies_house	sic:68320 London ~2020	London	W1S 1HN	None	None	5	1	1.0	["W1S 1HN"]	None	None	{"companies_house":"G PEERS PROPERTY LTD","proof":"company number on the site","register":"profile"}
+2337	NATIONWIDE VEHICLE CLAIMS LTD	nationwidevehicleclaims.co.uk	contacted	event_driven	insurance broker	ch_bulk	bulk:66210 E	LONDON	E1 5NF	rules	None	7	0	1.0	["E1 5NF","E1 5NF"]	None	None	{"register":"Companies House bulk file 2026-12-15","companies_house":"NATIONWIDE VEHICLE CLAIMS LTD","category":"Private
+2431	PRESTIGE SHARED LIVING LTD	prestigesharedliving.co.uk	contacted	core	letting agent that manages property	ch_bulk	bulk:68209 EC	LONDON	EC1V 2NX	rules	None	3	0	1.0	["EC1V 2NX"]	None	None	{"register":"Companies House bulk file 2026-12-15","companies_house":"PRESTIGE SHARED LIVING LTD","category":"Private Li
+2173	ROBTEE SERVICES LIMITED	robteeservices.co.uk	contacted	core	letting agent that manages property	ch_bulk	bulk:68320 EC	LONDON	EC1V 2NX	None	None	3	0	1.0	["MK42 0DF","EC1V 2NX","BD5 7DR","EC1V 2NX"]	None	None	{"companies_house":"ROBTEE SERVICES LIMITED","match":"name + suffix on site"}
+1591	S2F PROPERTY SERVICES LTD	s2fpropertyservices.com	contacted	core	letting agent that manages property	ch_bulk	bulk:68320 E	LONDON	E1 0SG	None	None	17	1	1.0	["E1 0SG","E1 0SG"]	None	None	{"register":"Companies House bulk file 2026-12-15","companies_house":"S2F PROPERTY SERVICES LTD","category":"Private Lim
+1935	TABLE RENT LIMITED	tablerent.uk	contacted	core	property management firm	ch_bulk	bulk:68320 E	LONDON	E16 4AA	None	None	2	0	1.0	["E16 4AA","E16 4AA"]	None	None	{"register":"Companies House bulk file 2026-12-15","companies_house":"TABLE RENT LIMITED","category":"Private Limited Co
+(6 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.segment seg, f.firm_type ft, f.source src, substr(f.keyword,1,30) kw, f.area, json_extract(v.data,'$.segment_by') sb, json_extract(v.data,'$.segment_from') sf, json_extract(v.data,'$.closeness') cl, (SELECT group_concat(DISTINCT channel) FROM messages m2 WHERE m2.firm_id=f.id AND m2.status='sent') ch FROM firms f JOIN (SELECT DISTINCT firm_id FROM messages WHERE status='sent' AND sent_at >= '2026-12-13 00:00:00') m ON m.firm_id=f.id LEFT JOIN events v ON v.id=(SELECT MAX(id) FROM events WHERE type='verified' AND firm_id=f.id) ORDER BY f.id
+id	name	domain	seg	ft	src	kw	area	sb	sf	cl	ch
+30	Letting Agents and Property Management Chelsea SW3	manage-my-property.co.uk	core	letting agent that manages property	brave	lettings and property manageme	SW3	None	None	1.0	form
+33	Property Agent in London · Greater London Properties	greaterlondonproperties.co.uk	core	letting agent that manages property	brave	lettings and property manageme	SW3	None	None	1.0	form
+43	London EC2M	fraserbond.com	core	letting agent that manages property	brave	lettings and property manageme	EC2	None	None	1.0	form
+89	Rory MacDonald	rorymacproperty.com	core	property management firm	brave	lettings and property manageme	SW6	None	None	1.0	email
+111	COSYHOME CONSULTING LTD	cosyhomeconsulting.com	event_driven	restoration firm	companies_house	sic:68320 Harrow	Harrow	None	None	1.0	email
+1117	D&S Property Management	dandsproperty.com	core	property management firm	forms_used	None	W1W	None	None	1.0	form
+1129	Hallmark Property Management	hallmarkpml.com	core	property management firm	forms_used	None	Enfield	None	None	1.0	form
+1139	Howard Block Management	howardblockmanagement.co.uk	core	block manager	forms_used	None	BN11	None	None	0.5	form
+1149	Knight Bishop	knightbishop.co.uk	core	letting agent that manages property	forms_used	None	Enfield	None	None	1.0	form
+1155	London Estates	londonestates.net	core	letting agent that manages property	forms_used	None	Ealing	None	None	1.0	form
+1188	TLS Lettings	tlslettings.co.uk	core	letting agent that manages property	forms_used	None	Slough	None	None	0.8	form
+1193	Westbridge Block Management	westbridgeblockmanagement.co.uk	core	block manager	forms_used	None	Reading	None	None	1.0	form
+1203	PROFOUNDLINK LIMITED	profoundlink.com	core	property management firm	companies_house	sic:68320 Beaconsfield	London	None	None	1.0	form
+1245	ALPINE PROPERTY SEARCH LIMITED	alpinepropertysearch.com	core	property management firm	companies_house	sic:68320 Maidenhead	Maidenhead	None	None	0.8	form
+1257	MILLAR PROPERTY CONSULTANTS LIMITED	millarpropertyconsultants.com	core	letting agent that manages property	companies_house	sic:68320 Enfield	Enfield	None	None	1.0	form
+1264	DS BRIDGE LTD	dsbridge.uk	operators	serviced accommodation operator	companies_house	sic:68320 Dagenham	Dagenham	None	None	1.0	form
+1268	SUGAR’S PROPERTY LTD	sugarsproperty.co.uk	core	letting agent that manages property	companies_house	sic:68320 Dagenham	Dagenham	None	None	1.0	form
+1271	ATCO ESTATES LIMITED	atcoestates.co.uk	core	letting agent that manages property	companies_house	sic:68320 Dagenham	Dagenham	None	None	1.0	email
+1273	PROSSEAD HOMES LTD	prosseadhomes.co.uk	core	housing association	companies_house	sic:68320 Dagenham	Dagenham	None	None	1.0	form
+1281	ESTAMA LTD	estama.co.uk	core	property management firm	companies_house	sic:68310 London ~2008	London	None	None	1.0	email
+1308	CONGREVE HORNER LLP	congrevehorner.com	core	property management firm	ch_bulk	bulk:98000 SW	Putney	None	None	1.0	form
+1311	LONDONWIDE ESTATES LIMITED	londonwideestates.com	core	letting agent that manages property	ch_bulk	bulk:68320 W	LONDON	None	None	1.0	form
+1312	RISE4 LTD	rise4.co.uk	core	property management firm	ch_bulk	bulk:98000 W	Witney	None	None	1.0	email
+1313	QUAY CROFT ESTATES	quaycroft.co.uk	core	managing agent	ch_bulk	bulk:98000 E	LONDON	None	None	1.0	form
+1318	WOODLANDS ESTATES LIMITED	woodlandsestates.com	core	letting agent that manages property	ch_bulk	bulk:68320 N	SOUTH TOTTENHAM	None	None	1.0	form
+1327	HOMELINK RESIDENTIAL LIMITED	homelink.co.uk	core	letting agent that manages property	ch_bulk	bulk:68310 N	LONDON	None	None	1.0	email
+1328	CASTLE RESIDENTIAL LIMITED	castleresidential.co.uk	core	letting agent that manages property	ch_bulk	bulk:68310 W	LONDON	None	None	1.0	form
+1331	LONGSTAR ESTATES LIMITED	longstarestates.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 W	LONDON	None	None	1.0	form
+1332	EURO STARS HOUSING & ACCOMMODATION LIMITED	eurostars.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 E	CHINGFORD	None	None	1.0	form
+1336	PRIVACON PROPERTY MANAGEMENT LIMITED	privaconproperty.co.uk	core	property management firm	ch_bulk	bulk:68320 NW	LONDON	None	None	1.0	email
+1338	LIGHTHOUSE LETTINGS LIMITED	lighthouselettings.com	core	letting agent that manages property	ch_bulk	bulk:68310 N	LONDON	None	None	1.0	email
+1340	DUNSIN SURVEYORS LIMITED	dunsinsurveyors.co.uk	finders	building surveyor	ch_bulk	bulk:68320 SW	LONDON	None	None	1.0	form
+1343	ORACLE WELBECK PARTNERS LIMITED	oraclewelbeckpartners.com	core	letting agent that manages property	ch_bulk	bulk:68320 N	LONDON	None	None	1.0	form
+1344	FAST PROPERTY MANAGEMENT LIMITED	fastpm.co.uk	core	property management firm	ch_bulk	bulk:68310 SW	LONDON	None	None	1.0	email
+1346	VIEW LETTINGS LTD	viewlettings.com	core	letting agent that manages property	ch_bulk	bulk:68320 SE	LONDON	None	None	1.0	email
+1349	ARC PARTNERS (UK) LIMITED	arcpartners.co.uk	core	property management firm	ch_bulk	bulk:68320 SW	LONDON	None	None	1.0	email
+1351	WILSON BARCA LLP	wilsonbarca.com	event_driven	probate solicitor	ch_bulk	bulk:98000 W	London	None	None	1.0	email
+1356	SAJI PROPERTY SERVICES LIMITED	sajiproperty.com	core	letting agent that manages property	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	email
+1360	HAMAR PROPERTY SERVICES LIMITED	hamarproperty.co.uk	core	property management firm	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	form
+1361	SET SQUARE SURVEYORS LIMITED	setsquaresurveyors.co.uk	finders	building surveyor	ch_bulk	bulk:74909 SE	LONDON	None	None	1.0	email
+1378	Beard and Ayers Limited	beardandayers.com	core	property management firm	directory:tpi	https://www.tpi.org.uk/tpi-com	Hitchin	None	None	0.5	email
+1388	Clare Warnham Ltd	clarewarnham.co.uk	core	property management firm	directory:tpi	https://www.tpi.org.uk/tpi-com	ME19	None	None	0.8	form
+1392	Courtney Green Block & Estate Management	courtneygreen.co.uk	core	letting agent that manages property	directory:tpi	https://www.tpi.org.uk/tpi-com	RH12	None	None	0.8	email
+1398	Eastbourne Lettings Limited	eastbournelettings.com	core	letting agent that manages property	directory:tpi	https://www.tpi.org.uk/tpi-com	BN22	None	None	0.5	email
+1404	TOP LANDLORD LTD	toplandlord.co.uk	core	property management firm	companies_house	sic:68320 Barnet	Barnet	None	None	1.0	form
+1406	THOMAS MICHAEL (RESIDENTIAL) LIMITED	thomasmichael.co.uk	finders	EICR testing firm	ch_bulk	bulk:68310 EC	LONDON	None	None	1.0	email
+1407	OAK HOUSING LIMITED	oakhousing.org	finders	EPC assessor	ch_bulk	bulk:68201 E	LONDON	None	None	1.0	email
+1408	CRESTHALL PROPERTY MANAGEMENT LIMITED	cresthall.co.uk	core	property management firm	ch_bulk	bulk:68320 NW	LONDON	None	None	1.0	form
+1411	DAGENHAM ESTATES LIMITED	dagenhamestates.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 N	LONDON	None	None	1.0	form
+1413	PARKWOOD ESTATES LTD	parkwoodestates.co.uk	core	property management firm	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	email
+1414	SEAL HOUSING LIMITED	sealhousing.com	core	property management firm	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	email
+1415	IN BETWEEN LETS LIMITED	inbetweenlets.co.uk	core	property management firm	ch_bulk	bulk:68320 SW	LONDON	None	None	1.0	form
+1416	CITY LINK PROPERTY MANAGEMENT LTD	citylinkproperty.co.uk	core	property management firm	ch_bulk	bulk:68320 EC	LONDON	None	None	1.0	form
+1425	NOOR FIRE ENGINEERING LTD	noorfire.co.uk	finders	fire risk assessor	ch_bulk	bulk:74909 E	LONDON	None	None	1.0	form
+1430	LESTER DOMINIC ESTATE MANAGEMENT LTD	lesterdominic.com	event_driven	probate solicitor	ch_bulk	bulk:68320 N	LONDON	None	None	1.0	email
+1431	HOBARTS PROPERTY MANAGEMENT LIMITED	hobartsproperty.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 N	LONDON	None	None	1.0	email
+1435	HH SALES & LETTINGS LTD	hhsaleslettings.com	core	letting agent that manages property	ch_bulk	bulk:68310 SW	LONDON	None	None	1.0	form
+1438	PDF ESTATES LTD	pdfestates.com	core	letting agent that manages property	ch_bulk	bulk:68320 N	LONDON	None	None	1.0	email
+1449	Hunters Estate & Property Management Ltd	hunters-group.co.uk	core	letting agent that manages property	directory:tpi	https://www.tpi.org.uk/tpi-com	RH15	None	None	0.8	form
+1458	Let Solutions Limited	letsolutions.co.uk	core	block manager	directory:tpi	https://www.tpi.org.uk/tpi-com	CT5	None	None	0.5	form
+1476	MAIN HOMES LTD	mainhomes.co.uk	core	letting agent that manages property	companies_house	sic:68320 Ilford	Ilford	None	None	1.0	form
+1477	JUNAID MAROOF LTD	junaidmaroof.com	core	property management firm	companies_house	sic:68320 Ilford	Ilford	None	None	1.0	form
+1482	RIGHTBRIDGE LTD	rightbridge.co.uk	core	property / block management (SIC 68320)	companies_house	sic:68320 Ilford	Ilford	ai: none	record	1.0	form
+1483	REPUTEX PROPERTY SOLUTIONS LTD	reputex.co.uk	core	property management firm	companies_house	sic:68320 Ilford	Ilford	None	None	1.0	email
+1484	KAZ RESIDENTIALS LTD	kazresidentials.com	core	letting agent that manages property	companies_house	sic:68320 Ilford	Ilford	None	None	1.0	email
+1485	HIKMAH STAYS LTD	hikmahstays.co.uk	core	property management firm	companies_house	sic:68320 Ilford	Ilford	None	None	1.0	form
+1486	MATTHEW ESTATES LIMITED	matthewestates.co.uk	core	block manager	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	form
+1488	TH3 SURVEYORS LIMITED	th3surveyors.com	finders	building surveyor	ch_bulk	bulk:74909 W	LONDON	None	None	1.0	email
+1497	JFB LETTINGS LIMITED	jfblettings.co.uk	core	letting agent that manages property	ch_bulk	bulk:68310 N	LONDON	None	None	1.0	form
+1502	NEW AGE LETTINGS LIMITED	newagelettings.co.uk	core	letting agent that manages property	ch_bulk	bulk:68209 WC	LONDON	None	None	1.0	email
+1513	SAGE HOUSING GROUP LIMITED	sagehomes.co.uk	finders	damp and mould surveyor	ch_bulk	bulk:68201 WC	LONDON	None	None	1.0	form
+1515	YOUR APARTMENT NORTH LONDON LTD	yourapartment.co.uk	operators	serviced accommodation operator	ch_bulk	bulk:68209 W	LONDON	None	None	1.0	form
+1520	BSC LETTING LTD	bscletting.co.uk	core	letting agent that manages property	ch_bulk	bulk:68310 W	LONDON	None	None	1.0	form
+1528	SC PROPERTY MANAGEMENT SERVICES LTD	scpropertymanagementservices.com	core	property management firm	ch_bulk	bulk:68310 E	LONDON	None	None	1.0	form
+1530	EASTSIDE LETTINGS LIMITED	eastsidelettings.co.uk	core	letting agent that manages property	ch_bulk	bulk:68310 E	LONDON	None	None	1.0	form
+1538	FLINT HOUSING LIMITED	flint-housing.co.uk	core	housing association	ch_bulk	bulk:68201 EC	LONDON	None	None	1.0	email
+1549	BELLS COMMERCIAL LIMITED	bellssurveyors.co.uk	core	letting agent that manages property	ch_bulk	bulk:98000 SW	London	None	None	1.0	email
+1554	SMARTLET ESTATES LTD	smartletestates.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 N	LONDON	None	None	1.0	form
+1557	HYPERION HOUSING LIMITED	hyperionhousing.com	core	housing association	ch_bulk	bulk:68201 E	LONDON	None	None	1.0	form
+1561	HMO FUTURE SOLUTIONS LTD	hmofuturesolutions.co.uk	operators	HMO manager	ch_bulk	bulk:68209 EC	LONDON	None	None	1.0	form
+1562	LEASEHOLD SERVICES LTD	zerodown.lease	finders	building surveyor	ch_bulk	bulk:68320 EC	LONDON	None	None	1.0	email
+1576	RIGLEY ESTATES LIMITED	rigleyestates.co.uk	core	letting agent that manages property	companies_house	sic:68320 Ilford	Ilford	None	None	1.0	form
+1577	CHASE RESIDENTIAL LIMITED	chaseresidential.co.uk	core	letting agent that manages property	companies_house	sic:68310 Greenford	Greenford	None	None	1.0	form
+1579	SANTIEN PROPERTY MANAGEMENT & LETTINGS LTD	santienpm.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	form
+1580	TURKIYE ESTATES LTD	turkiyeestates.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 E	LONDON	ai: none	record	1.0	form
+1583	SAMSON HOUSING GROUP LTD	samsonhousing.org.uk	core	supported / social housing provider	ch_bulk	bulk:68201 E	LONDON	None	None	1.0	form
+1585	SOL LEONE PROPERTY MANAGEMENT LTD	solleoneproperty.co.uk	core	property management firm	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	form
+1588	VELLUM ESTATES LTD	vellumestates.co.uk	core	property management firm	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	form
+1591	S2F PROPERTY SERVICES LTD	s2fpropertyservices.com	core	letting agent that manages property	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	form
+1597	NOBLE SURVEYORS LTD	noblesurveyors.co.uk	finders	building surveyor	ch_bulk	bulk:74909 SW	LONDON	None	None	1.0	form
+1598	LEGACY SURVEYORS LIMITED	legacysurveyors.co.uk	finders	building surveyor	ch_bulk	bulk:74909 SW	LONDON	None	None	1.0	form
+1605	AXIOM ESTATE MANAGEMENT LIMITED	axiomestatemanagement.co.uk	core	property management firm	ch_bulk	bulk:68320 W	LONDON	None	None	1.0	form
+1606	HUGS PROPERTY SERVICES LTD	hugsproperty.co.uk	operators	PBSA operator	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	form
+1611	WARWICK LETS LTD	warwicklets.com	core	letting agent that manages property	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	form
+1620	BEAUFIELD PROPERTY MANAGEMENT LIMITED	beaufieldproperty.com	core	property management firm	ch_bulk	bulk:68320 SW	LONDON	None	None	1.0	form
+1622	SEARSON PROPERTY SERVICES LTD	searsonpropertyservices.co.uk	core	letting agent that manages property	ch_bulk	bulk:68201 WC	LONDON	None	None	1.0	form
+1624	SAGE SAFETY SERVICES LTD	sagesafetyservices.com	finders	health and safety consultant	ch_bulk	bulk:74909 W	LONDON	None	None	1.0	form
+1627	TRANSITION LAND PARTNERS LIMITED	transitionlandpartners.com	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 W	LONDON	ai: none	record	1.0	form
+1638	EVERTRUST PROPERTY MANAGEMENT LIMITED	evertrustpropertymanagement.co.uk	core	property management firm	ch_bulk	bulk:68320 EC	LONDON	None	None	1.0	form
+1641	STAYZEN PROPERTY MANAGEMENT LTD	stayzenpm.co.uk	core	property management firm	ch_bulk	bulk:68320 EC	LONDON	None	None	1.0	form
+1642	HORIZON OAK ESTATES LTD	horizonoakestates.co.uk	core	property management firm	ch_bulk	bulk:68320 EC	LONDON	None	None	1.0	form
+1654	HILLS CONSORTIUM LIMITED	hillsconsortium.com	core	letting agent that manages property	companies_house	sic:68320 Ilford	Ilford	None	None	1.0	form
+1655	HILLS ESTATE LTD	hillsestate.co.uk	core	letting agent that manages property	companies_house	sic:68320 Ilford	Ilford	None	None	1.0	form
+1660	LOCATION SQUARE LTD	locationsquare.com	finders	EICR testing firm	companies_house	sic:68320 Ilford	Ilford	None	None	1.0	form
+1666	ESTATES' INN LTD	estatesinn.co.uk	core	property management firm	companies_house	sic:68320 Ilford	Ilford	None	None	1.0	form
+1679	PROPERTY EAGLE LETTINGS LTD	pe-homes.co.uk	core	letting agent that manages property	ch_bulk	bulk:68310 KT	WEST MOLESEY	None	None	1.0	form
+1681	KHAIRA LETTINGS LTD	khairalettings.co.uk	core	letting agent that manages property	ch_bulk	bulk:68310 RG	READING	None	None	0.8	form
+1684	ASTONVALE PROPERTY MANAGEMENT GROUP LTD	astonvaleproperty.com	core	letting agent that manages property	ch_bulk	bulk:68310 IG	ILFORD	None	None	1.0	form
+1698	GO FORWARD PROPERTY MANAGEMENT LTD	goforwardpm.co.uk	core	property management firm	ch_bulk	bulk:68320 TN	BEXHILL-ON-SEA	None	None	0.8	form
+1703	KEEL LETTINGS LTD	keellettings.com	core	letting agent that manages property	ch_bulk	bulk:68310 EC	LONDON	None	None	1.0	form
+1706	ATHREO LTD	athreo.com	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 WC	LONDON	ai: none	record	1.0	form
+1709	H&T EXPERTS LIMITED	htexperts.uk	core	housing association	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	form
+1711	JUNTOS OFFICES LIMITED	juntosoffices.com	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 WC	LONDON	ai: none	record	1.0	form
+1713	HOWES WILLIAMS LTD	howeswilliams.com	core	property management firm	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	form
+1718	MAYFAIR GRAND RESIDENCES LTD	mayfairgrandresidences.com	operators	serviced accommodation operator	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	form
+1721	STONEWELLCO LTD	stonewellco.com	core	property management firm	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	form
+1726	PEACEFUL SUITES LTD	peacefulsuites.com	core	property management firm	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	form
+1739	Ara Environmental Ltd	araenvironmental.com	core	housing association	directory:lca	https://www.legionellacontrola	Croydon	None	None	1.0	form
+1756	MOSTYN MANAGEMENT LIMITED	mostynmanagement.co.uk	core	property management firm	companies_house	sic:68320 London ~pre1990	London	None	None	1.0	form
+1762	KANIE’S NEST LTD	kaniesnest.co.uk	core	property management firm	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	form
+1774	BARRATT SALES AND LETTINGS LIMITED	barrattsaleslettings.com	core	letting agent that manages property	ch_bulk	bulk:68310 SL	WINDSOR	None	None	0.8	form
+1778	MARBELLA LETTINGS LTD	marbellalettings.com	core	letting agent that manages property	ch_bulk	bulk:68310 GU	FARNHAM	None	None	0.8	form
+1779	WESTWOOD LEBER LETTINGS LTD	westwoodleber.co.uk	core	letting agent that manages property	ch_bulk	bulk:68310 EN	HODDESDON	None	None	1.0	form
+1781	SN LETTINGS LTD	snlettings.co.uk	core	letting agent that manages property	ch_bulk	bulk:68310 HA	HARROW	None	None	1.0	form
+1782	PRIME MOVE LETTINGS LTD	primemoveltd.co.uk	core	property management firm	ch_bulk	bulk:68310 LU	LUTON	None	None	0.8	form
+1787	GIRIK LETTINGS LTD	giriklettings.com	core	letting agent that manages property	ch_bulk	bulk:68310 HP	HIGH WYCOMBE	None	None	0.8	form
+1789	PAYINLESS PROPERTY MANAGEMENT LIMITED	payinlesspm.co.uk	core	property management firm	ch_bulk	bulk:68310 HP	HEMEL HEMPSTEAD	None	None	0.8	form
+1793	OPUS BLOCK MANAGEMENT LTD	opusblockmanagement.co.uk	core	block manager	ch_bulk	bulk:68320 NW	LONDON	None	None	1.0	form
+1799	KA FIRE SAFETY SOLUTIONS LTD	kafiresafetysolutions.co.uk	finders	fire risk assessor	ch_bulk	bulk:74909 CR	MITCHAM	None	None	1.0	form
+1801	APEX SAFETY CONSULTANTS LTD	apexsafetyconsultants.co.uk	core	property management firm	ch_bulk	bulk:74909 DA	GRAVESEND	None	None	1.0	form
+1802	FLAMX FIRE LTD	flamxfire.co.uk	finders	fire safety consultant	ch_bulk	bulk:74909 E	LONDON	rules	None	1.0	form
+1804	HAWK PROPERTY SURVEYS LTD	hawkpropertysurveys.co.uk	finders	damp and leak detection firm	ch_bulk	bulk:74909 E	LONDON	None	None	1.0	form
+1836	NORTHSTONE ESTATES LTD	northstoneestates.com	core	property management firm	companies_house	sic:68320 Romford	Romford	None	None	1.0	form
+1842	WOODLAND PROPERTY MANAGEMENT LTD	woodlandltd.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 IG	NEWBURY PARK	None	None	1.0	form
+1850	CHANTRIES AND PEWLEYS LETTINGS & PROPERTY MANAGEMENT LTD	chantriesandpewleys.com	core	letting agent that manages property	ch_bulk	bulk:68320 GU	GUILDFORD	None	None	0.8	form
+1856	VISIONS PROPERTY MANAGEMENT LIMITED	visionspropertymanagement.co.uk	core	property management firm	ch_bulk	bulk:68320 DA	ERITH	None	None	1.0	form
+1864	SANCTUARY LETTINGS & MANAGEMENT LTD	sanctuarylettings.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 SG	WARE	None	None	1.0	form
+1872	KT Residential Ltd	ktresidential.co.uk	core	property management firm	directory:tpo	https://www.tpos.co.uk/busines	Epsom	None	None	1.0	form
+1893	PEGASUS BUILDING SURVEYS LIMITED	pegasusbuildingsurveys.co.uk	finders	building surveyor	companies_house	sic:74902 Dartford	Dartford	None	None	1.0	form
+1895	SHIVRAKSHA LIMITED	shivraksha.co.uk	core	property management firm	companies_house	sic:68320 Romford	Romford	None	None	1.0	form
+1904	STEPPING STONES LETTING LTD	steppingstonesletting.com	core	letting agent that manages property	ch_bulk	bulk:68310 HP	AYLESBURY	None	None	0.8	form
+1912	CLEARKEY PROPERTY SERVICES LTD	clearkeyproperty.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 SW	LONDON	None	None	1.0	form
+1926	DIRECT RESIDENTIAL LTD	vhhomes.co.uk	core	letting agent that manages property	ch_bulk	bulk:68310 KT	ASHTEAD	None	None	1.0	form
+1928	GEO PROPERTY SERVICES LTD	geoproperty.co.uk	core	property management firm	ch_bulk	bulk:68320 BR	BROMLEY	None	None	1.0	form
+1929	SE LONDON AERIAL SURVEY LTD	selondonaerialsurvey.co.uk	finders	building surveyor	ch_bulk	bulk:74909 N	LONDON	rules	None	1.0	form
+1933	CORPORATE GUARDIANS LTD	corporateguardians.co.uk	core	property management firm	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	form
+1935	TABLE RENT LIMITED	tablerent.uk	core	property management firm	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	form
+1936	KSRB LTD	ksrbltd.co.uk	core	property management firm	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	form
+1942	MERIDIAN STAY MANAGEMENT LTD	meridianstaymanagement.co.uk	core	property management firm	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	form
+1943	ESTATEMINDERS LTD	estateminders.co.uk	operators	serviced accommodation operator	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	form
+1948	CERTANLY LTD	certanly.co.uk	finders	EICR testing firm	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	form
+1949	MIGHTY LION RENTALS LTD	mightylionrentals.co.uk	core	property management firm	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	form
+1953	West Surrey Lettings	westsurreylettings.co.uk	core	letting agent that manages property	directory:tpo	https://www.tpos.co.uk/busines	Woking	None	None	1.0	form
+1965	GORDON LINDSAY ASSOCIATES LTD	gordonlindsayassociates.com	core	block manager	companies_house	sic:68320 London ~2007	London	None	None	1.0	form
+1971	ANDERSONS ESTATES LTD	andersonsestates.co.uk	core	letting agent that manages property	companies_house	sic:68320 London ~2003	London	None	None	1.0	form
+1977	WRENMORE ESTATES LTD	wrenmoreestates.co.uk	event_driven	conveyancing firm	companies_house	sic:68320 Sutton	Sutton	None	None	1.0	form
+1982	NOBLE RESIDENTIAL LIMITED	nobleresidential.co.uk	core	letting agent that manages property	ch_bulk	bulk:68310 CM	HATFIELD BROAD OAK	None	None	1.0	form
+1991	MODE LETTING LIMITED	modeletting.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 ME	WEST MALLING	None	None	0.8	form
+1994	CORNERSTONE PROPERTY SURVEYING LTD	cornerstonepropertysurveying.co.uk	event_driven	restoration firm	ch_bulk	bulk:74909 DA	SIDCUP	None	None	1.0	form
+1996	YOUR NEIGHBOURHOOD SURVEYOR LIMITED	yourneighbourhoodsurveyor.co.uk	finders	building surveyor	ch_bulk	bulk:74909 EC	LONDON	None	None	1.0	form
+2000	BARTRAM LETTINGS LIMITED	bartramlettings.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 SG	SANDY	None	None	0.8	form
+2002	GROOMS FIRE SAFETY LTD	groomsfiresafety.co.uk	finders	fire risk assessor	ch_bulk	bulk:71200 RM	DAGENHAM	None	None	1.0	form
+2004	SN ESTATE SOLUTIONS LTD	snestatesolutions.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 W	LONDON	ai: none	record	1.0	form
+2008	PRIME LIVING RESIDENTIAL LTD	primelivingresidential.com	operators	serviced accommodation operator	ch_bulk	bulk:68320 W	LONDON	None	None	1.0	form
+2011	HAMMOND ROW PROPERTY LTD	hammondrow.com	core	property management firm	ch_bulk	bulk:68320 W	LONDON	None	None	1.0	form
+2017	LUMORA LIVING GROUP LTD	lumoraliving.co.uk	core	property management firm	ch_bulk	bulk:68320 W	LONDON	None	None	1.0	form
+2019	ELITE LETTING AND SERVICES LTD	eliteletting.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 LU	LUTON	None	None	0.8	form
+2026	SOUTH DOWNS BUILDING SURVEYS LTD	southdownsbuildingsurveys.com	finders	building surveyor	ch_bulk	bulk:74909 RH	CRAWLEY	None	None	0.8	form
+2027	OCEAN RESIDENTIAL LTD	oceanresidential.com	core	letting agent that manages property	ch_bulk	bulk:68310 SS	LEIGH-ON-SEA	None	None	0.8	form
+2034	HOUSE OF HAVRE LIMITED	houseofhavre.com	core	property management firm	ch_bulk	bulk:68320 SE	LONDON	None	None	1.0	form
+2040	ASTRO SAFETY SOLUTIONS LTD	astrosafetyltd.co.uk	finders	fire risk assessor	ch_bulk	bulk:74909 ME	CHATHAM	None	None	0.8	form
+2043	ICARUS PROPERTY MANAGEMENT LTD	icarusproperty.co.uk	core	property management firm	ch_bulk	bulk:68320 SS	STANFORD-LE-HOPE	None	None	0.8	form
+2050	NORVEX PROPERTY MANAGEMENT LTD	norvexproperty.com	core	letting agent that manages property	ch_bulk	bulk:68320 HA	WEMBLEY	None	None	1.0	form
+2056	IRONCLAD FIRE PROTECTION LIMITED	ironcladfire.co.uk	core	housing association	ch_bulk	bulk:74909 EC	LONDON	None	None	1.0	form
+2060	PRIORITY FIRE SERVICES LTD	priorityfireservices.co.uk	core	property management firm	ch_bulk	bulk:74909 EC	LONDON	None	None	1.0	form
+2064	HSE Property Compliance Ltd	hse-consulting.co.uk	finders	health and safety consultant	directory:lca	https://www.legionellacontrola	SS4	None	None	0.8	form
+2077	LIFESTYLESATHOME LTD	lifestylesathome.co.uk	core	property / block management (SIC 68320)	companies_house	sic:68320 London ~2011	London	ai: none	record	1.0	form
+2078	NEW REALITY PROPERTY LIMITED	newrealityproperty.com	core	property / block management (SIC 68320)	companies_house	sic:68320 London ~2011	London	ai: none	record	1.0	form
+2092	ECCORD LIMITED	eccord.com	core	letting agent that manages property	companies_house	sic:68320 London ~2006	London	None	None	1.0	form
+2096	OLIVER JAMES SURVEYORS LTD	oliverjamessurveyors.com	finders	building surveyor	ch_bulk	bulk:74902 WC	LONDON	None	None	1.0	form
+2097	BERKSHIRE SAFETY CONSULTANTS LTD	berkshiresafetyconsultants.com	core	housing association	ch_bulk	bulk:70229 WC	LONDON	None	None	1.0	form
+2101	MARS FIRE ENGINEERING LIMITED	marsfireengineering.com	finders	fire engineering consultancy	ch_bulk	bulk:71122 W	LONDON	None	None	1.0	form
+2105	WILSON TRUE HEALTH AND SAFETY LTD	wilsontrue.co.uk	finders	building surveyor	ch_bulk	bulk:71122 SE	LONDON	None	None	1.0	form
+2109	INDUSTRIAL ROOF SURVEYORS LTD	industrialroofsurveyors.co.uk	finders	building surveyor	ch_bulk	bulk:74902 EC	LONDON	None	None	1.0	form
+2116	CORAL SURVEYORS LTD	coralsurveyors.com	finders	EPC assessor	ch_bulk	bulk:70229 EC	LONDON	None	None	1.0	form
+2124	SOUTH SURVEYORS LTD	southsurveyors.co.uk	finders	building surveyor	ch_bulk	bulk:71122 BR	KENT	None	None	1.0	form
+2126	MARSHALL LAURENCE SURVEYORS LTD	marshalllaurencesurveyors.com	finders	building surveyor	ch_bulk	bulk:71122 BR	BROMLEY	None	None	1.0	form
+2143	TAYLOR WILLIAMS HOME PARTNERSHIPS LIMITED	taylorwilliams.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 SW	LONDON	None	None	1.0	form
+2163	ELEPHANT LANDS LIMITED	elephantlands.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 EC	LONDON	ai: none	record	1.0	form
+2173	ROBTEE SERVICES LIMITED	robteeservices.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 EC	LONDON	None	None	1.0	form
+2183	KEY STANDARD PROPERTY LTD	keystandardproperty.co.uk	operators	serviced accommodation operator	ch_bulk	bulk:68320 EC	LONDON	None	None	1.0	form
+2213	AEON PROPERTY MANAGEMENT LIMITED	aeonproperty.co.uk	core	property management firm	companies_house	sic:68320 London ~2012	East Ham	None	None	1.0	form
+2228	CHANDLERS PROPERTY SOLUTIONS LIMITED	chandlersproperty.co.uk	core	property management firm	ch_bulk	bulk:68320 EC	LONDON	None	None	1.0	form
+2229	PRIMEX PROPERTY LIMITED	primex-property.co.uk	finders	EICR testing firm	ch_bulk	bulk:68320 DA	GRAVESEND	None	None	1.0	form
+2236	VAUXHALL CROSS ISLAND LIMITED	vauxhallcrossisland.com	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 N	LONDON	ai: none	record	1.0	form
+2237	ASTRAGRID LTD	astragrid.uk	core	property management firm	ch_bulk	bulk:68320 N	LONDON	None	None	1.0	form
+2240	YOURSTAYINN LTD	yourstayinn.com	operators	serviced accommodation operator	ch_bulk	bulk:68320 N	LONDON	None	None	1.0	form
+2249	DALHAM MANAGEMENT LIMITED	dalham.co.uk	core	property management firm	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	form
+2252	LETBUDGET LIMITED	letbudget.com	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 WC	LONDON	ai: none	record	1.0	form
+2253	EXTOL PROPERTY CONSULT LTD	extolpropertyconsult.com	core	property management firm	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	form
+2255	ESSENTIAL VOIDS LTD	essentialvoids.com	core	property management firm	ch_bulk	bulk:68320 WC	LONDON	None	None	1.0	form
+2257	LEXBI LTD	lexbi.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 WC	LONDON	ai: none	record	1.0	form
+2274	P & W Water Hygiene Ltd	pwwaterhygieneltd.co.uk	operators	care home	directory:lca	https://www.legionellacontrola	Maidstone	None	None	0.8	form
+2275	Phoenix Compliancy Management Limited	pcm.co.com	core	housing association	directory:lca	https://www.legionellacontrola	Dartford	None	None	1.0	form
+2286	KOSHER SHORTSTAY LIMITED	koshershortstay.uk	operators	short-stay accommodation arranger (serviced accommodation)	companies_house	sic:68320 London ~2021	London	ai	None	1.0	form
+2290	LONGBOW PROPERTY LIMITED	longbowproperty.london	core	letting agent that manages property	companies_house	sic:68320 London ~2004	London	None	None	1.0	form
+2291	YB ASSOCIATES LTD	ybassociates.co.uk	core	property / block management (SIC 68320)	companies_house	sic:68320 London ~2004	London	ai: none	record	1.0	form
+2295	EVENINGS ESTATE AGENTS LIMITED	eveningsestate.com	core	letting agent that manages property	companies_house	sic:68320 London ~2017	London	None	None	1.0	form
+2297	HAY HILL PROPERTY SERVICES LTD.	hayhillpropertyservices.com	core	property management firm	companies_house	sic:68320 London ~2017	London	None	None	1.0	form
+2306	AU CONSULTANCY SURVEYORS LIMITED	auconsultancy.co.uk	core	letting agent that manages property	ch_bulk	bulk:74902 TN	TUNBRIDGE WELLS	None	None	0.8	form
+2307	ABLE SURVEYORS LIMITED	ablesurveyors.com	finders	building surveyor	ch_bulk	bulk:71122 CM	BRENTWOOD	None	None	1.0	form
+2308	SURREY SURVEYORS LTD	surreysurveyors.co.uk	finders	building surveyor	ch_bulk	bulk:71122 KT	COBHAM	None	None	1.0	form
+2320	PARTY WALLS SURVEYORS LTD	partywallssurveyors.co.uk	finders	building surveyor	ch_bulk	bulk:74902 CR	THORNTON HEATH	None	None	1.0	form
+2321	STRUCTURAL INTEGRITY SURVEY LTD	structuralintegritysurvey.co.uk	finders	damp and leak detection firm	ch_bulk	bulk:71129 NW	LONDON	None	None	1.0	form
+2326	ARDER ENGINEERING AND SURVEYING LTD	arderengineering.co.uk	finders	building surveyor	ch_bulk	bulk:71129 EC	LONDON	None	None	1.0	form
+2331	CARDIAC SAFETY CONSULTANTS LTD	cardiacsafetyconsultants.com	finders	EPC assessor	ch_bulk	bulk:70229 EN	POTTERS BAR	None	None	1.0	form
+2333	RSA SAFETY MANAGEMENT LTD	rsa-safety-management.co.uk	finders	fire risk assessor	ch_bulk	bulk:70229 RG	BASINGSTOKE	None	None	0.8	form
+2334	MATTHEW CATTELL SURVEYOR LTD	matthewcattell.co.uk	finders	building surveyor	ch_bulk	bulk:71129 CR	CROYDON	None	None	1.0	form
+2336	ANP FIRE ASSESSMENT LTD	anpfire.co.uk	finders	fire risk assessor	ch_bulk	bulk:66210 N	LONDON	None	None	1.0	form
+2337	NATIONWIDE VEHICLE CLAIMS LTD	nationwidevehicleclaims.co.uk	event_driven	insurance broker	ch_bulk	bulk:66210 E	LONDON	rules	None	1.0	form
+2341	KWI PROPERTY LTD	kwiproperty.co.uk	core	property management firm	ch_bulk	bulk:68320 LU	LUTON	None	None	0.8	form
+2342	TILLIOT LIMITED	tilliot.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 GU	FLEET	ai: none	record	0.8	form
+2343	WINNSERVE LIMITED	winnserve.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 GU	CAMBERLEY	ai: none	record	0.8	form
+2349	IAN MARLOW SAFETY SERVICES LTD	ianmarlowsafetyservices.co.uk	finders	health and safety consultant	ch_bulk	bulk:70229 RH	DORKING	None	None	0.8	form
+2352	FULLCIRCLE CLAIMS SOLUTIONS LIMITED	fullcircleclaims.co.uk	event_driven	insurance claims management firm	ch_bulk	bulk:66290 RM	ROMFORD	None	None	1.0	form
+2367	O'SHEA ESTATES LIMITED	osheaestates.co.uk	operators	care home	companies_house	sic:68320 London ~2024	London	None	None	1.0	form
+2370	KARE ESTATES LTD	kareestates.co.uk	core	letting agent that manages property	companies_house	sic:68320 London ~2024	London	None	None	1.0	form
+2374	LEAWAY SERVICES LTD	leawayservices.com	operators	serviced accommodation operator	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	form
+2376	REGAL FIELD LIMITED	regalfield.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 E	CANARY WHARF	ai: none	record	1.0	form
+2377	APMD LTD	apmdltd.co.uk	core	block manager	ch_bulk	bulk:68320 E	LONDON	None	None	1.0	form
+2379	ARK RESIDENTIAL LETTING LTD	arkresidential.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 TN	BEXHILL ON SEA	None	None	0.8	form
+2383	PRESENCE & CO. ESTATE AGENTS LIMITED	presence.uk	core	block manager	ch_bulk	bulk:68320 TN	TUNBRIDGE WELLS	None	None	0.8	form
+2386	TAMEER ESTATES LTD	tameer.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 CR	PURLEY	None	None	1.0	form
+2401	OVERSEASMED LTD	overseasmed.co.uk	operators	serviced accommodation operator	companies_house	sic:68320 London ~2021	London	ai	None	1.0	form
+2409	STADIUM SUPPORT SERVICES LIMITED	stadiumsupportservices.co.uk	finders	fire risk assessor	companies_house	sic:68320 Twickenham	Middlesex	None	None	1.0	form
+2421	CRESCENT LIVING SOLUTIONS LTD	crescentlivingsolutions.com	core	letting agent that manages property	ch_bulk	bulk:68209 N	LONDON	rules	None	1.0	form
+2422	PROPERA LIVING LTD	properaliving.co.uk	core	property management firm	ch_bulk	bulk:68209 N	LONDON	None	None	1.0	form
+2429	SOFINITY LIVING LTD	sofinityliving.co.uk	core	letting agent that manages property	ch_bulk	bulk:68209 EC	LONDON	None	None	1.0	form
+2430	A2B LIVING LTD	a2bliving.co.uk	operators	serviced accommodation operator	ch_bulk	bulk:68209 EC	LONDON	None	None	1.0	form
+2431	PRESTIGE SHARED LIVING LTD	prestigesharedliving.co.uk	core	letting agent that manages property	ch_bulk	bulk:68209 EC	LONDON	rules	None	1.0	form
+2435	JV Lets	jvlets.com	core	letting agent that manages property	directory:tpo	https://www.tpos.co.uk/busines	Enfield	None	None	1.0	form
+2452	TSK RESOURCES LTD	tskresources.co.uk	core	property management firm	ch_bulk	bulk:68320 EC	LONDON	None	None	1.0	form
+2454	METERZ LTD	meterz.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 EC	LONDON	ai: none	record	1.0	form
+2459	CITY GUARDIANS LTD	cityguardians.co.uk	core	property management firm	ch_bulk	bulk:68320 EC	LONDON	None	None	1.0	form
+2461	PROPERTY ADMINISTRATORS LTD	propertyadministrators.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 SS	WICKFORD	None	None	0.8	form
+2467	BESURE HOUSING LTD	besurehousing.co.uk	core	property management firm	ch_bulk	bulk:68201 EC	LONDON	None	None	1.0	form
+2483	Energy Footprint Ltd T/A Ensure Safety & Compliance	ensuresc.com	core	housing association	directory:fia	https://www.fia.uk.com/memberD	GU31	None	None	0.8	form
+2499	SOGNANDO LTD	sognando.co.uk	core	property management firm	ch_bulk	bulk:68320 SW	LONDON	None	None	1.0	form
+2507	DAVIES DANIEL LTD	daviesdaniel.com	event_driven	restoration firm	ch_bulk	bulk:68320 SW	LONDON	None	None	1.0	form
+2508	VINCENT'S YARD LTD	vincentsyard.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 SW	LONDON	None	None	1.0	form
+2510	KNOWLEMORE LIMITED	knowlemore.com	core	letting agent that manages property	ch_bulk	bulk:68320 SW	LONDON	None	None	1.0	form
+2514	ARYZE MANAGEMENT LTD	aryzemanagement.com	core	block manager	ch_bulk	bulk:68320 SW	LONDON	None	None	1.0	form
+2516	LUX INFINITY HOMES LTD	luxinfinityhomes.co.uk	core	housing association	ch_bulk	bulk:68320 SW	LONDON	None	None	1.0	form
+2519	EXTRA MILE PROPERTY LTD	extramileproperty.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 SE	LONDON	None	None	1.0	form
+2520	MCKAY PROPERTY SOLUTIONS LTD	mckaypropertysolutions.co.uk	core	RMC/RTM managing agent	ch_bulk	bulk:68320 SE	LONDON	None	None	1.0	form
+2524	AURIKA HOLIDAY HOMES LTD	aurikaholidayhomes.com	core	property management firm	ch_bulk	bulk:68201 WC	LONDON	None	None	1.0	form
+2525	ACM MERIDIAN PROPERTY LTD	acmmeridianproperty.co.uk	core	letting agent that manages property	ch_bulk	bulk:68201 WC	LONDON	None	None	1.0	form
+2526	Bright Fox Lettings & Property Management	brightfoxlettings.co.uk	core	property management firm	directory:tpo	https://www.tpos.co.uk/busines	Tunbridge Wells	None	None	0.8	form
+2534	PANEK&PUGLESI LIMITED	panekpuglesi.co.uk	core	letting agent that manages property	companies_house	sic:68320 London ~2024	London	None	None	1.0	form
+2544	NESTLET LONDON LTD	nestlet.co.uk	core	property management firm	companies_house	sic:68320 London ~2024	London	None	None	1.0	form
+2545	BELVE ESTATE AGENTS LTD	belve.co.uk	core	letting agent that manages property	companies_house	sic:68320 London ~2024	London	None	None	1.0	form
+2546	STRONGBRIDGE LIMITED	strongbridge.uk	core	letting agent that manages property	companies_house	sic:68320 London ~2024	London	None	None	1.0	form
+2549	LMA PROPERTY LTD	lmaproperty.com	core	letting agent that manages property	companies_house	sic:68320 London ~2015	London	None	None	1.0	form
+2555	NEMEK REAL ESTATE LTD	nemekrealestate.co.uk	core	letting agent that manages property	companies_house	sic:68320 Hounslow	Hounslow	None	None	1.0	form
+2558	AZAD AYUB LIMITED	azadayub.co.uk	core	letting agent that manages property	companies_house	sic:68320 London ~1995	London	None	None	1.0	form
+2561	REDWOOD PROPERTY LETTINGS LTD	redwoodpropertylettings.co.uk	core	letting agent that manages property	ch_bulk	bulk:68209 GU	WOKING	None	None	0.8	form
+2562	BAOWA LETTINGS LTD	baowa.co.uk	core	letting agent that manages property	ch_bulk	bulk:68209 IG	ILFORD	None	None	1.0	form
+2565	DEFOE LETTINGS LIMITED	defoelettings.com	core	letting agent that manages property	ch_bulk	bulk:68209 RM	UPMINSTER	None	None	1.0	form
+2580	KLM REAL ESTATE LTD	klmrealestate.co.uk	core	property management firm	companies_house	sic:68320 Erith	Erith	None	None	1.0	form
+2583	CITY OF SERVICES LTD	cityofservices.co.uk	core	property management firm	companies_house	sic:68320 London ~2021	London	None	None	1.0	form
+2586	ZUBAR REAL ESTATE LTD	zubarrealestate.com	core	property management firm	companies_house	sic:68320 London ~2021	London	None	None	1.0	form
+2587	PROPERTY GIFT AG LTD	propertygiftag.co.uk	core	property management firm	companies_house	sic:68320 London ~2021	London	None	None	1.0	form
+2589	THIS IS PROJEKT LIMITED	thisisprojekt.com	core	housing association	companies_house	sic:68320 London ~2018	London	None	None	1.0	form
+2591	AZZURRA HOMES LTD	azzurrahomes.uk	operators	co-living operator	companies_house	sic:68320 London ~2018	London	None	None	1.0	form
+2594	TILA COMMERCIAL LIMITED	tilacommercial.com	core	property management firm	companies_house	sic:68320 London ~2018	London	None	None	1.0	form
+2598	OLIVE PARTNERS LIMITED	olivepartners.co.uk	core	housing association	companies_house	sic:68320 Uxbridge	Uxbridge	None	None	1.0	form
+2601	INSPECTION EXPERTS LTD	inspectionexperts.co.uk	core	letting agent that manages property	companies_house	sic:68320 Uxbridge	Southall, Greater London	None	None	1.0	form
+2603	DWELCROFT PROPERTY LTD	dwelcroft.com	core	letting agent that manages property	companies_house	sic:68320 Gravesend	Gravesend	None	None	1.0	form
+2605	DREAM SERVICED STAYS LTD	dreamservicedstays.com	operators	serviced accommodation operator	ch_bulk	bulk:68209 WC	LONDON	None	None	1.0	form
+2611	NOBLE PRESTIGE APARTMENTS LTD	nobleprestigeapartments.co.uk	operators	serviced accommodation operator	ch_bulk	bulk:68209 E	LONDON	None	None	1.0	form
+2612	NU LIVING LTD	nu-living.co.uk	core	housing association	ch_bulk	bulk:68209 E	LONDON	None	None	1.0	form
+2620	MASTER COHOST LTD	mastercohost.com	operators	serviced accommodation operator	ch_bulk	bulk:68201 EC	LONDON	None	None	1.0	form
+2621	FEAT FACTORY LTD	featfactory.com	operators	PBSA operator	ch_bulk	bulk:68320 CR	COULSDON	None	None	1.0	form
+2622	INFRANEXUS LIMITED	infranexus.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 CR	MITCHAM	ai: none	record	1.0	form
+2627	INNOVA LETTINGS LIMITED	innovalettings.com	core	letting agent that manages property	ch_bulk	bulk:68209 LU	DUNSTABLE	None	None	0.8	form
+2640	ASPIRE REALTY GROUP LTD	aspirerealty.co.uk	core	letting agent that manages property	companies_house	sic:68320 London ~2024	London	None	None	1.0	form
+2646	FAST TO LET LTD	fasttolet.com	core	letting agent that manages property	companies_house	sic:68320 Edgware	Edgware	None	None	1.0	form
+2654	ABBEY MEWS ESTATES LTD	abbeymewsestates.co.uk	core	letting agent that manages property	companies_house	sic:68320 Edgware	London	None	None	1.0	form
+2655	ELITE STONE HOMES LTD	elitestonehomes.co.uk	core	letting agent that manages property	companies_house	sic:68320 Edgware	Edgware	None	None	1.0	form
+2658	BRINPAT MANAGEMENT LTD	brinpat.com	core	property / block management (SIC 68320)	companies_house	sic:68320 Hornchurch	Hornchurch	ai: none	record	1.0	form
+2667	HAWA LETTINGS LTD	hawalettings.co.uk	core	letting agent that manages property	ch_bulk	bulk:68209 RH	HORLEY	None	None	0.8	form
+2672	ALEX MARKS LIMITED	alexmarks.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 N	LONDON	None	None	1.0	form
+2678	QUILLO LTD	quillo.co.uk	core	property management firm	ch_bulk	bulk:68320 N	LONDON	None	None	1.0	form
+2682	SPECIFI VA LTD	specifiva.com	core	letting agent that manages property	ch_bulk	bulk:68320 N	LONDON	None	None	1.0	form
+2685	ZORBA PROPERTY SOLUTIONS LTD	zorbapropertysolutions.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 N	LONDON	None	None	1.0	form
+2696	SEEKER ESTATES LTD	seekerestates.com	core	property management firm	companies_house	sic:68320 London ~2023	London	None	None	1.0	form
+2702	PRISTINELUX SOLUTIONS LTD	pristineluxsolutions.co.uk	core	property management firm	companies_house	sic:68320 Wembley	Wembley	None	None	1.0	form
+2706	GLAD STAY LIMITED	gladstay.co.uk	core	letting agent that manages property	companies_house	sic:68320 London ~2013	London	None	None	1.0	form
+2710	SANDCO PROPERTY MANAGEMENT LTD	sandcoproperty.com	core	property management firm	companies_house	sic:68320 London ~2013	Greenhithe	None	None	1.0	form
+2713	CITYWALK ESTATES LIMITED	citywalkestates.com	core	letting agent that manages property	companies_house	sic:68320 London ~2013	London	None	None	1.0	form
+2724	RICHMOND HMO LIMITED	richmondhmo.co.uk	core	letting agent that manages property	ch_bulk	bulk:68209 TW	TWICKENHAM	None	None	1.0	form
+2731	FIRECARE 999 LTD	firecare999.com	finders	fire risk assessor	ch_bulk	bulk:74909 SM	SUTTON	None	None	1.0	form
+2735	EATON PROPERTY CONSULTANTS LIMITED	eatonpremier.com	core	letting agent that manages property	ch_bulk	bulk:68320 W	LONDON	None	None	1.0	form
+2740	THE ROYAL PARKS LIMITED	royalparks.org.uk	event_driven	restoration firm	ch_bulk	bulk:68320 W	LONDON	None	None	1.0	form
+2742	LLANA HOMES LTD	llanahomes.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 W	LONDON	None	None	1.0	form
+2743	AVANTON LIMITED	avanton.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 W	LONDON	ai: none	record	1.0	form
+2750	MAYFAIR PRIVATE MANAGEMENT LIMITED	mayfairprivatemanagement.com	core	property management firm	ch_bulk	bulk:68320 W	LONDON	None	None	1.0	form
+2752	ZEDWELL GREENWICH LTD	zedwellhotels.com	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 W	LONDON	rules	record	1.0	form
+2753	RENUVENTURES LTD	renuventures.co.uk	core	property management firm	ch_bulk	bulk:68320 W	LONDON	None	None	1.0	form
+2755	DOVER RESIDENCES LIMITED	doverresidences.co.uk	core	property management firm	ch_bulk	bulk:68320 W	LONDON	None	None	1.0	form
+2771	ARONCORP LIMITED	aroncorp.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 GU	ALTON	ai: none	record	0.8	form
+2774	LASCH LIMITED	lasch.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 GU	WOKING	None	None	1.0	form
+2775	ASSURED LIVING SOLUTIONS LIMITED	assuredlivingsolutions.com	core	housing association	ch_bulk	bulk:68320 GU	CAMBERLEY	None	None	0.8	form
+2791	NEWMART MANAGEMENT LTD	newmartmanagement.com	core	block manager	ch_bulk	bulk:68320 NW	LONDON	None	None	1.0	form
+2805	SMITH LACHTER LIMITED	smithlachter.com	core	letting agent that manages property	ch_bulk	bulk:68320 SS	WICKFORD	None	None	0.8	form
+2807	HOME OF HMOS LTD	homeofhmos.co.uk	operators	HMO manager	ch_bulk	bulk:68320 RG	WOKINGHAM	None	None	0.8	form
+2809	A B A SURVEYING LIMITED	abasurveying.co.uk	finders	building surveyor	ch_bulk	bulk:71200 GU	KNAPHILL	None	None	0.8	form
+2813	ODYSSEY STAYS LTD	odysseystays.co.uk	operators	serviced accommodation operator	ch_bulk	bulk:68320 RH	DORKING	None	None	0.8	form
+2819	HENDERSON PROPERTY MANAGEMENT SOLUTIONS LTD	hendersonproperty.co.uk	core	letting agent that manages property	ch_bulk	bulk:68201 SS	ROCHFORD	None	None	0.8	form
+2821	HARRPS LTD	harrps.co.uk	core	property management firm	ch_bulk	bulk:68320 LU	LUTON	None	None	0.8	form
+2823	LIMA SURVEYS LTD	limasurveys.co.uk	finders	building surveyor	ch_bulk	bulk:74909 SS	LEIGH-ON-SEA	None	None	0.8	form
+2826	REDBRIDGE FIRE LTD	redbridgefire.com	finders	fire risk assessor	ch_bulk	bulk:74909 IG	ILFORD	None	None	1.0	form
+2827	RANDALLS PROPERTY AGENTS LIMITED	randallspropertyagents.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 TN	KENT	None	None	0.8	form
+2837	REXSTONE LTD	rexstone.com	operators	serviced accommodation operator	companies_house	sic:68320 London ~2018	London	None	None	1.0	form
+2860	FAYBROOK LTD	faybrook.com	core	property management firm	ch_bulk	bulk:68320 KT	LONG DITTON	None	None	1.0	form
+2861	EDELWEISS LONDON LIMITED	edelweisslondon.com	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 KT	WEYBRIDGE	ai: none	record	1.0	form
+2865	J.B. SURVEYING LIMITED	jbsurveyingltd.co.uk	finders	building surveyor	ch_bulk	bulk:74909 TW	MIDDLESEX	None	None	1.0	form
+2878	PROPERTY 00001 LIMITED	property00001.co.uk	core	property management firm	ch_bulk	bulk:68320 SL	SLOUGH	None	None	0.8	form
+2879	GORAN GATES (UK) LTD	gorangates.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 HA	HARROW	None	None	1.0	form
+2891	THE AMBITIOUS HOMES LTD	ambitioushomes.co.uk	operators	care home	companies_house	sic:68320 Barking	Barking	None	None	1.0	form
+2919	FORMIAL UK LTD	formial.co.uk	core	property management firm	ch_bulk	bulk:68201 W	LONDON	None	None	1.0	form
+2937	LIBERTY BLACK LTD	liberty-black.co.uk	core	property management firm	companies_house	sic:68320 Borehamwood	Borehamwood	None	None	0.8	form
+2938	SILWOODS LIMITED	silwoods.co.uk	core	letting agent that manages property	companies_house	sic:68320 Borehamwood	Borehamwood	None	None	0.8	form
+2944	SHIPLEY BRIDGE RENTALS LIMITED	shipleybridge.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 RH	SHIPLEY BRIDGE	ai: none	record	0.8	form
+2945	RED RIVER PROPERTY LIMITED	redriverproperty.co.uk	core	letting agent with a management department	ch_bulk	bulk:68320 RH	HORSHAM	ai	None	0.8	form
+2950	KEY2HANDPROPERTY LTD	key2handproperty.co.uk	core	property management firm	ch_bulk	bulk:68201 N	LONDON	None	None	1.0	form
+2955	R S FIRE PROTECTION UK LTD	rsfireprotectioncouk.kinsta.cloud	finders	fire risk assessor	ch_bulk	bulk:74909 HP	AYLESBURY	None	None	0.8	form
+2956	RIDGEWAY SURVEYS LIMITED	ridgewaysurveys.com	finders	building surveyor	ch_bulk	bulk:74909 HP	CHESHAM	None	None	0.8	form
+2987	LATHAM SMITH LTD	lathamsmith.co.uk	core	letting agent that manages property	ch_bulk	bulk:68320 WD	RICKMANSWORTH	None	None	0.8	form
+2988	PREMISES OPERATIONS LTD	helloowl.co.uk	core	property management firm	ch_bulk	bulk:68320 WD	BOREHAMWOOD	None	None	0.8	form
+2995	AJMS HOMES LIMITED	ajmshomes.com	core	housing association	ch_bulk	bulk:68201 CM	HARLOW	None	None	0.8	form
+2999	RHYTHMIC PROPERTY RELOCATION LTD	rhythmicproperty.co.uk	core	housing association	ch_bulk	bulk:68201 IG	ESSEX	None	None	1.0	form
+3000	REDWOOD RESIDENCES LTD	redwoodresidences.com	core	letting agent that manages property	ch_bulk	bulk:68201 IG	ILFORD	None	None	1.0	form
+3001	YES OUI SI LTD	yesouisi.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 TW	MIDDLESEX	ai: none	record	1.0	form
+3002	OLETTI SERVICES LTD	oletti.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 TW	TEDDINGTON	ai: none	record	1.0	form
+3016	NORBURY PROPERTY SERVICES LIMITED	norburypropertyservices.com	core	property management firm	companies_house	sic:68320 London ~2014	London	None	None	1.0	form
+3023	PLATINUM 1ST LIMITED	platinum1st.co.uk	finders	building surveyor	companies_house	sic:68320 London ~2023	London	None	None	1.0	form
+3027	TEMPSTAY LTD	tempstay.co.uk	core	property management firm	companies_house	sic:68320 Windsor	Windsor	None	None	1.0	form
+3040	GRANT & PARTNERS LIMITED	grantmillswood.com	core	letting agent that manages property	companies_house	sic:68320 London ~2000	London	None	None	1.0	form
+3041	CORE LETTINGS LTD	corelettings.co.uk	core	letting agent that manages property	companies_house	sic:68310 London ~2019	London	None	None	1.0	form
+3042	FAIRCROFT ESTATES LIMITED	faircroftestates.co.uk	core	property management firm	companies_house	sic:68320 London ~2008	London	None	None	1.0	form
+3050	PHOENIX PROPERTY INTERNATIONAL LTD	phoenixpropertyinternational.co.uk	core	letting agent that manages property	companies_house	sic:68320 London ~2019	London	None	None	1.0	form
+3051	WHITE SAGE PROPERTY GROUP LTD	whitesageproperty.com	core	property management firm	companies_house	sic:68320 London ~2019	London	None	None	1.0	form
+3053	G PEERS PROPERTY LTD	gpeersproperty.com	event_driven	probate solicitor	companies_house	sic:68320 London ~2020	London	None	None	1.0	form
+3056	YORKSHA PROPERTY LTD	yorkshaproperty.co.uk	operators	serviced accommodation operator	companies_house	sic:68320 London ~2020	London	None	None	1.0	form
+3057	SIMPLY PROPERTY CARE LTD	simplypropertycare.com	core	property management firm	companies_house	sic:68320 London ~2020	London	None	None	1.0	form
+3069	ASARE ESTATES LTD	asareestates.co.uk	core	property management firm	companies_house	sic:68320 London ~2023	London	None	None	1.0	form
+3074	CLIFTON PROPERTY PARTNERS LTD	cliftonpp.com	core	letting agent that manages property	companies_house	sic:68320 London ~2019	London	None	None	1.0	form
+3092	ECOLION HOUSING LTD	ecolionhousing.co.uk	core	supported / social housing provider	companies_house	sic:68320 London ~2020	London	rules	None	1.0	form
+3099	LEXADON PROPERTY MANAGEMENT LIMITED	lexadon.co.uk	core	letting agent that manages property	ico	ico:SW	Brixton	rules	None	1.0	form
+3111	KPG ESTATE AGENTS LTD	kpgestateagents.co.uk	core	letting agent that manages property	companies_house	sic:68320 London ~2025	London	rules	None	1.0	form
+3119	SAPPHIRE CAY LIMITED	sapphirecay.co.uk	core	property management firm	companies_house	sic:68320 London ~2026	London	rules	None	1.0	form
+3126	PAK PROPERTY GUARDIAN LTD	pakpropertyguardian.com	core	property management firm	companies_house	sic:68320 London ~2024	St. Albans	rules	None	0.8	form
+3170	Fire Guard Services	fireguardservices.com	core	letting agent that manages property	brave	fire door inspection Watford	Watford	rules	None	0.8	form
+3175	ZFA Group	zfagroup.com	core	property management firm	brave	property management company Re	Redbridge	rules	None	1.0	form
+3184	Fire risk assessment and fire compliance services in Leatherhead	inspectasfiresafety.co.uk	finders	fire risk assessor	brave	fire risk assessment company L	Leatherhead	rules	None	0.8	form
+3198	Majestic Properties	majesticproperties.co.uk	core	letting agent that manages property	brave	residential property managemen	NW10	rules	None	1.0	form
+3202	Trusted Local Agent	mosslondonlettings.co.uk	core	letting agent that manages property	brave	residential block management S	SW19	rules	None	1.0	form
+3228	AH&L	attewellhardwickeandleahy.co.uk	core	letting agent that manages property	brave	lettings and property manageme	St Albans	rules	None	0.8	form
+3247	Woking, Surrey	adileakdetection.co.uk	finders	damp and leak detection firm	brave	leak detection company Woking	Woking	rules	None	0.8	form
+3254	Damp & Mould Solutions UK	dampmouldsolutions.co.uk	finders	damp and mould surveyor	brave	leak detection company Woking	Woking	rules	None	1.0	form
+3259	Local Leak Detection Specialists	pro-leakdetection.co.uk	finders	damp and leak detection firm	brave	leak detection company Woking	Woking	rules	None	0.8	form
+3355	HHP Electrical	hhpelectrical.co.uk	finders	EICR testing firm	brave	EICR testing company Beaconsfi	Beaconsfield	rules	None	0.8	form
+3357	NICEIC	eicrcompliant.co.uk	finders	EICR testing firm	brave	EICR testing company Beaconsfi	Beaconsfield	rules	None	0.8	form
+3370	2ManageProperty	2manageproperty.co.uk	core	block manager	brave	RTM company managing agent Sta	Staines	rules	None	1.0	form
+3425	Vesta Property Solutions	vestapropertysolutions.co.uk	core	property management firm	brave	property management company We	Welwyn Garden City	rules	None	0.8	form
+3444	Cityrez	cityrezltd.co.uk	core	letting agent that manages property	brave	residential property managemen	SE8	rules	None	1.0	form
+3477	James Bailey Sales & Lettings	jamesbaileyproperty.com	core	letting agent that manages property	directory:tpo	https://www.tpos.co.uk/busines	Sutton	rules	None	1.0	form
+(378 row(s))
+
+$ sql: SELECT segment, firm_type, COUNT(*) n FROM firms WHERE status='verified' GROUP BY segment, firm_type ORDER BY n DESC LIMIT 80
+segment	firm_type	n
+core	letting agent that manages property	456
+core	property management firm	212
+finders	building surveyor	78
+core	property / block management (SIC 68320)	65
+core	block manager	55
+finders	fire risk assessor	38
+operators	serviced accommodation operator	31
+core	housing association	27
+event_driven	insurance broker	16
+core	managing agent	13
+core	supported / social housing provider	11
+event_driven	restoration firm	11
+event_driven	loss adjuster	9
+operators	HMO manager	9
+finders	EPC assessor	8
+finders	health and safety consultant	8
+finders	asbestos surveyor	6
+finders	damp and leak detection firm	6
+core	almshouse	5
+operators	PBSA operator	5
+core	RMC/RTM managing agent	4
+finders	EICR testing firm	4
+finders	fire safety consultant	4
+core	housing co-op	3
+core	managing agent (block companies registered care of it)	3
+event_driven	conveyancing firm	3
+event_driven	insurance claims management firm	3
+event_driven	probate solicitor	3
+finders	damp and mould surveyor	3
+operators	care home	3
+event_driven	loss assessor	2
+finders	fire safety consultancy	2
+finders	landlord compliance / safety-certificate firm	2
+finders	water hygiene / Legionella assessor	2
+core	Scottish property factoring firm	1
+core	TMO	1
+core	estate and property management firm (inferred from name, no services listed)	1
+core	independent residential estate agent with lettings and management	1
+core	letting agent with a management department	1
+core	letting agent with management department	1
+core	real estate agency with lettings and property management	1
+core	resident-owned estate management company (RMC-style, freehold owner)	1
+core	residential property management company	1
+finders	air, water and fire compliance consultancy (legionella risk assessments)	1
+finders	building safety and fire safety consultancy	1
+finders	building surveyors	1
+finders	drainage CCTV firm	1
+finders	fire engineering consultancy	1
+finders	fire safety consultant (fire engineering and fire risk management)	1
+finders	health and safety accreditation consultancy	1
+finders	health and safety consultants	1
+finders	residential building surveyor	1
+operators	furnished room-letting operator (HMO/co-living style)	1
+operators	holiday cottage / serviced accommodation operator	1
+operators	holiday villa rental operator (Languedoc, France)	1
+operators	independent school	1
+operators	serviced accommodation operator (boutique hotels)	1
+operators	supported accommodation provider for young people	1
+operators	supported and temporary accommodation operator	1
+(59 row(s))
+
+$ sql: SELECT COUNT(*) n, MIN(id), MAX(id) FROM firms WHERE status='verified'
+n	MIN(id)	MAX(id)
+1135	20	3493
+(1 row(s))
