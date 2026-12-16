@@ -1,0 +1,33 @@
+== diag review1-d-1 at 2026-12-16T16:24:01Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.domain, f.status, f.channel, (SELECT MAX(h.contacted_on) FROM contact_history h WHERE h.domain=f.domain) last_hist, (SELECT MAX(h.replied) FROM contact_history h WHERE h.domain=f.domain) replied_hist FROM firms f WHERE f.domain IN ('bpha.org.uk','elmgroup.org.uk','estateagentsilford.co.uk','fullergilbert.co.uk','halliwellmarks.co.uk','hazardfreesafety.co.uk','houghtonestates.com','livinestateagents.co.uk','managedpartnerships.co.uk','nichollsresidential.co.uk','pace-properties.com','pengechurchesha.org.uk','plentific.com','rhwestates.co.uk','smithbaxter.co.uk','synergyprojectconsultancy.com','thepropertymanageruk.co.uk','wisersafety.co.uk','xl-property.co.uk') ORDER BY f.id
+id	domain	status	channel	last_hist	replied_hist
+217	elmgroup.org.uk	rejected	None	2026-12-11	1
+220	estateagentsilford.co.uk	rejected	None	2026-12-08	0
+235	fullergilbert.co.uk	verified	email	2026-12-09	1
+268	houghtonestates.com	rejected	None	2026-12-14	1
+306	livinestateagents.co.uk	verified	form	2026-12-10	1
+319	managedpartnerships.co.uk	rejected	None	2026-12-11	1
+350	pengechurchesha.org.uk	verified	none	2026-12-09	0
+572	hazardfreesafety.co.uk	rejected	None	2026-12-12	1
+649	smithbaxter.co.uk	dnc	form	2026-12-10	1
+658	synergyprojectconsultancy.com	rejected	None	2026-12-14	1
+665	thepropertymanageruk.co.uk	verified	email	2026-12-10	0
+678	wisersafety.co.uk	rejected	None	2026-12-09	1
+681	xl-property.co.uk	rejected	None	2026-12-16	1
+711	bpha.org.uk	rejected	None	2026-12-09	0
+859	pace-properties.com	rejected	None	2026-12-09	1
+992	halliwellmarks.co.uk	verified	email	2026-12-10	0
+1038	nichollsresidential.co.uk	rejected	None	2026-12-10	1
+1049	plentific.com	rejected	None	2026-12-10	0
+1068	rhwestates.co.uk	rejected	None	2026-12-10	1
+(19 row(s))
+
+$ sql: SELECT m.firm_id, f.domain, m.channel, m.kind, m.status, m.sent_at, m.created_at FROM messages m JOIN firms f ON f.id=m.firm_id WHERE f.domain IN ('bpha.org.uk','elmgroup.org.uk','estateagentsilford.co.uk','fullergilbert.co.uk','halliwellmarks.co.uk','hazardfreesafety.co.uk','houghtonestates.com','livinestateagents.co.uk','managedpartnerships.co.uk','nichollsresidential.co.uk','pace-properties.com','pengechurchesha.org.uk','plentific.com','rhwestates.co.uk','smithbaxter.co.uk','synergyprojectconsultancy.com','thepropertymanageruk.co.uk','wisersafety.co.uk','xl-property.co.uk') ORDER BY m.id DESC LIMIT 30
+firm_id	domain	channel	kind	status	sent_at	created_at
+(0 row(s))
+
+$ sql: SELECT f.domain, e.ts, json_extract(e.data,'$.ok') ok, json_extract(e.data,'$.reason') reason FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='send_gate' AND f.domain IN ('bpha.org.uk','elmgroup.org.uk','estateagentsilford.co.uk','fullergilbert.co.uk','halliwellmarks.co.uk','hazardfreesafety.co.uk','houghtonestates.com','livinestateagents.co.uk','managedpartnerships.co.uk','nichollsresidential.co.uk','pace-properties.com','pengechurchesha.org.uk','plentific.com','rhwestates.co.uk','smithbaxter.co.uk','synergyprojectconsultancy.com','thepropertymanageruk.co.uk','wisersafety.co.uk','xl-property.co.uk') AND e.ts >= '2026-12-16 15:00' ORDER BY e.id DESC LIMIT 20
+domain	ts	ok	reason
+pengechurchesha.org.uk	2026-12-16 15:23:49	0	needs a human check (Ray's CAPTCHA queue, not the bot) - Wix form: Wix asks automated senders to prove they're human after Send (we never solve that; Wix forms accepted 1 of 
+(1 row(s))
