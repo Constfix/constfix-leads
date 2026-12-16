@@ -85,6 +85,12 @@ contact_rules:
                                    # the firm, our form / email that reached them, a snippet of their words and a
                                    # one-tap "I've answered" (also on the chat line). Replaces the plain reply alert for
                                    # those replies; the bot never replies. false = the plain alert as before
+  ai_personal_line: false          # CONV1 (Ray 16 Dec 16:00 UK, via the lead) - BUILT OFF until Ray approves real
+                                   # samples ('leadbot outreach_mail.ai_line --preview --n 10'): Claude writes ONE true
+                                   # sentence about the firm from its own cached site text after Ray's intro in his
+                                   # pro forms / big-manager emails; any guard failure -> Ray's message unchanged
+  ai_line_monthly_usd: 0           # its own budget line (spend provider 'anthropic_lines'); 0 = nothing is spent
+  ai_line_preview_usd: 0.05        # the read-only preview's own small allowance (10 examples cost ~$0.01)
   min_days_between_messages: 30
   max_unanswered_messages: 3
   max_cold_followups: 1
