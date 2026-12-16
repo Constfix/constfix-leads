@@ -261,6 +261,9 @@ finder:
                                    # - {council: "Croydon", page: "https://.../business-rates-freedom-information-
                                    #   requests", match: "all-accounts"}. 'Not for marketing' = never; Barnet and
                                    # Camden are ignored even if listed.
+    loose_names: [property_agency] # B4 16 Dec (measured on Waltham Forest + Croydon, diag b4-r6-c): also 'X Property
+                                   # Consultants / Solutions / Partner / Link / First / HQ' (~5 more names a council, all
+                                   # agency-like). NOT the broad 'property' (street-named landlord vehicles, FM, unclear)
   mojeek:                          # B4 16 Dec: Mojeek Search API (finder/mojeek.py), OFF. PAID - Ray's decision; he has
     plan: ""                       # NOT signed up and the bot never signs up. Only 'business' (the plan whose terms
     results: 40                    # allow keeping results) lets it run, with MOJEEK_KEY, budget and tunables

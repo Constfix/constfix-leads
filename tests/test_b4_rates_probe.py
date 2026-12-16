@@ -287,6 +287,9 @@ def test_looser_name_rules_are_measured_with_samples_before_anything_changes(tmp
     """Lead 16 Dec (task 3): 'X Property Ltd' and 'X Properties' + management words - measured on a council's file
     (counts + sample company names), never investment / holding / development vehicles or other trades."""
     for name, kind in (("Smith Property Ltd", "property"), ("City Property Co Ltd", "property"),
+                       ("Sterling Property Consultants Limited", "property_agency"),
+                       ("Property Link (E17) Ltd", "property_agency"), ("Grove Road Property Limited", None),
+                       ("Aramech Property Sourcing Ltd", None), ("DTS Property Facilities Limited", None),
                        ("Acme Properties Management Ltd", "properties_mgmt"), ("Acme Properties Ltd", None),
                        ("Oak Property Investments Ltd", None), ("ABC Property Holdings Ltd", None),
                        ("Elm Property Developments Ltd", None), ("No 1 Property Ltd", None),
@@ -294,6 +297,9 @@ def test_looser_name_rules_are_measured_with_samples_before_anything_changes(tmp
         assert R.loose_kind(name) == kind, name
     assert not R.is_property({"name": "Smith Property Ltd"})
     assert R.is_property({"name": "Smith Property Ltd"}, ("property",))
+    assert R.is_property({"name": "Property HQ Limited"}, ("property",))            # 'property' includes agencies
+    assert R.is_property({"name": "Property HQ Limited"}, ("property_agency",))
+    assert not R.is_property({"name": "Smith Property Ltd"}, ("property_agency",))
     buf = rates_csv().replace("Pizza Express (Restaurants) Ltd", "Smith Property Ltd").replace(
         "Fixit Repairs & Maintenance Ltd", "Acme Properties Management Ltd")
     calls, lines = [], []
@@ -318,3 +324,27 @@ def test_looser_name_rules_are_measured_with_samples_before_anything_changes(tmp
     assert "+ property: 1 more" in text and "            Smith Property Ltd" in text
     assert "+ properties_mgmt: 1 more" in text and "Acme Properties Management Ltd" in text
     assert _core().parse_request("leadbot finder.rates --probe --council waltham_forest --files 1 --names\n")
+
+
+def test_newest_list_first_and_abbreviated_columns():
+    """Live b4-r6-c / -d: Islington's 2022 'business rates list' was read before its June 2026 file; Hounslow's
+    quarterly CSV names its columns prop_addr1 / prop_pcode (rated in our area read as 0)."""
+    links = [("https://x.gov.uk/~/media/20212022/20220303businessrateslistjanuary2022.csv",
+              "Business rates list January 2022 (csv)"),
+             ("https://x.gov.uk/~/media/20262027/business-rates/business-rates-june-2026.csv",
+              "Business rates June 2026 (csv, 2 MB)"),
+             ("https://x.gov.uk/2026-06/new-accounts-q1.xlsx", "Download the report of new accounts: Quarter 1"),
+             ("https://x.gov.uk/2026-06/all-accounts-q1.xlsx", "Download the report of all accounts: Quarter 1")]
+    order = [u.rsplit("/", 1)[1] for u, _ in R.order_files(links)]
+    assert order[0] == "all-accounts-q1.xlsx" and order[-1] == "20220303businessrateslistjanuary2022.csv"
+    assert R.pick_file(links) == links[3][0]
+    assert R.recency("https://blob/NNDRQuarterly%20report%20%40%2030.09.2024.csv", "") == (2024, 9)
+    cols = R.rate_columns(["voa ref no.", "ratepayer ", "prop_addr1 ", "prop_addr2", "prop_pcode", "liable_from"])
+    assert cols == {"ratepayer": 1, "postcode": 4, "address": [2, 3]}
+    rows = [["voa ref no.", "ratepayer", "prop_addr1", "prop_pcode"], ["1", "Oak Lettings Ltd", "1 Road", "TW3 1AA"]]
+    comps, st = R.ratepayers_in(rows)
+    assert st["in_area"] == 1 and comps[0]["postcodes"] == ["TW3 1AA"]
+    html = """<a href="/business/business-rates/foi-reports">Business rates FOI reports (quarterly data)</a>
+      <a href="/council-tax">Council tax</a><a href="https://elsewhere.org/data-report">Data report</a>"""
+    assert R.hint_links(html, "https://www.brent.gov.uk/business/business-rates/foi") == [
+        ("https://www.brent.gov.uk/business/business-rates/foi-reports", "Business rates FOI reports (quarterly data)")]

@@ -31,8 +31,8 @@ SOURCE (OFF: it reads only the files a person has listed after reading the counc
       rates:
         files:
           - {council: "<council>", url: "https://<host>/<list>.csv"}     # CSV or XLSX, <= 25 MB
-          - {council: "<council>", page: "https://<host>/<foi page>", match: "all-accounts"}   # a new file each
-                                                                                             # quarter: read from the page
+          - {council: "<council>", page: "https://<host>/<foi page>", match: "all-accounts"}
+            (a council with a new file each quarter: the page's current file is read)
 Empty list (the default) = off. Barnet / Camden and non-https URLs are ignored even when listed. Each file is fetched
 at most every 28 days (robots.txt checked, only when it changed). Kept (table rates_companies): company ratepayers
 whose legal or 't/a' name is a property business's (is_property) and that pay rates in our area - the legal name, the
@@ -88,11 +88,12 @@ RATE_ROLES = (
                   r"^name(?: of .*)?$|^owner$",
      r"address|\bref|reference|number|\bno\b|date|post ?code|telephone|phone|e ?mail|type|description|value|relief|"
      r"status|code|period|amount|balance|credit"),
-    ("postcode", r"post ?code", r"rate ?payer|account|owner|correspondence|billing|mailing|liable|holder"),
+    ("postcode", r"post ?code|\bp ?code\b|\bpcode\b", r"rate ?payer|account|owner|correspondence|billing|mailing|"
+                                                       r"liable|holder"),
     ("description", r"description|property type|^use$|^usage$|category|^class\b|\bscat\b|primary use",
      r"relief|exempt|reason"),
 )
-ADDRESS = re.compile(r"address|^property$|premises|hereditament|location|street|^site$|^town$|^locality$")
+ADDRESS = re.compile(r"address|\baddr|^property$|premises|hereditament|location|street|^site$|^town$|^locality$")
 ADDRESS_NOT = re.compile(r"rate ?payer|account|owner|correspondence|billing|mailing|liable|holder|e ?mail|web|\bref|"
                          r"reference|number|\bno\b|post ?code|description")
 T_A = re.compile(r"(?i)\s*\(?\s*\b(?:t\s*/\s*as?|t\.\s*a\.?|ta|trading as)(?![a-z0-9]).*$")
@@ -181,7 +182,9 @@ def property_name(legal: str | None) -> bool:
 
 
 # Lead 16 Dec (task 3): measured before shipping - names the rule above leaves out that may still be property firms.
-#   'property'          'X Property Ltd' / 'X Property Group Ltd' (singular 'property', a plain name otherwise)
+#   'property_agency'   'X Property Consultants / Solutions / Partners / Link / First / HQ Ltd'
+#   'property'          'X Property Ltd' / 'X Property Group Ltd' (singular 'property', a plain name otherwise;
+#                       listing it includes property_agency)
 #   'properties_mgmt'   'X Properties' + a management word ('X Properties Management Ltd')
 # Never: holding / investment / development / finance vehicles, numbered SPVs, other trades. OFF unless listed in limits
 # finder.rates.loose_names (the probe's --names shows how many each adds and sample names first).
@@ -190,7 +193,13 @@ LOOSE_PROPERTIES = re.compile(r"(?i)\bproperties\b")
 LOOSE_MGMT = re.compile(r"(?i)\b(?:management|managing|manage|managed|lettings?|block)\b")
 LOOSE_NOT = re.compile(r"(?i)\b(?:holdings?|investments?|investors?|nominees?|developments?|developers?|capital|"
                        r"finance|financial|ventures?|trading|spv|assets?|portfolio|fund|trust|no\.? ?\d+|\d+)\b")
-LOOSE_KINDS = ("property", "properties_mgmt")
+# Measured 16 Dec (diag b4-r6-c, Waltham Forest + Croydon): 'property' adds ~20 names a council, about a third of them
+# agencies / consultancies (Property First, Property HQ, Property Link (E17), Sterling Property Consultants, Portland
+# Property Solutions ...), the rest street-named landlord vehicles (Grove Road Property), FM, deal sourcing or unclear
+# -> the narrower 'property_agency' (property + an agency / consultancy word) is the one worth switching on.
+AGENCY_WORDS = re.compile(r"(?i)\b(?:consultan\w*|solutions|partners?|link|first|hq|agents?|agency|centre|center|"
+                          r"hub|shop|direct|plus|network|experts?|specialists?|professionals?)\b")
+LOOSE_KINDS = ("property_agency", "property", "properties_mgmt")
 
 
 def loose_kind(name: str | None) -> str | None:
@@ -203,7 +212,9 @@ def loose_kind(name: str | None) -> str | None:
     if LOOSE_PROPERTIES.search(n):
         return "properties_mgmt" if LOOSE_MGMT.search(n) else None
     if LOOSE_PROPERTY.search(n) and guess.relevance(n)[0] > 0:
-        return "property"
+        if re.search(r"(?i)\b(?:sourcing|facilit\w*|photo\w*|pictures?)\b", n) or guess._STREET_WORD.search(n):
+            return None                                  # deal sourcers, FM, photographers, street-named vehicles
+        return "property_agency" if AGENCY_WORDS.search(n) else "property"
     return None
 
 
@@ -212,7 +223,13 @@ def is_property(rec: dict, loose=()) -> bool:
     kinds a person switched on in limits finder.rates.loose_names)."""
     if property_name(rec.get("name")) or property_name(rec.get("trading")):
         return True
-    return bool(loose) and any(loose_kind(n) in loose for n in (rec.get("name"), rec.get("trading")) if n)
+    if not loose:
+        return False
+    for n in (rec.get("name"), rec.get("trading")):
+        k = loose_kind(n) if n else None
+        if k and (k in loose or (k == "property_agency" and "property" in loose)):     # 'property' includes agencies
+            return True
+    return False
 
 
 def loose_names(ctx) -> tuple:
@@ -664,6 +681,39 @@ def readable_link(url: str, text: str) -> bool:
         re.search(r"(?i)rates|nndr|liabilit|account|ratepayer", url + " " + t)))
 
 
+MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov",
+                                      "dec"), 1)}
+
+
+def recency(url: str, text: str) -> tuple[int, int]:
+    """(year, month) of the newest date a link's address or text names - quarterly / monthly lists: newest first
+    (live b4-r6-c: Islington's 2022 'business rates list' was read before its June 2026 file)."""
+    from urllib.parse import unquote
+    both = unquote(f"{url} {text}").lower()
+    best = (0, 0)
+    for m in re.finditer(r"(?<!\d)(20[1-3]\d)[-_/ .]?(0[1-9]|1[0-2])(?!\d)", both):          # 2026-06, 202606
+        best = max(best, (int(m.group(1)), int(m.group(2))))
+    for m in re.finditer(r"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](20[1-3]\d)(?!\d)", both):     # 30.09.2024
+        if 1 <= int(m.group(2)) <= 12:
+            best = max(best, (int(m.group(3)), int(m.group(2))))
+    for m in re.finditer(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[\s_%20-]*(?:\d{1,2}[\s_-]*)?"
+                         r"(20[1-3]\d)\b", both):
+        best = max(best, (int(m.group(2)), MONTHS[m.group(1)]))
+    for m in re.finditer(r"\bq([1-4])[\s_-]*(20[1-3]\d)\b|\b(20[1-3]\d)[\s_-]*q([1-4])\b", both):
+        y, q = (m.group(2), m.group(1)) if m.group(1) else (m.group(3), m.group(4))
+        best = max(best, (int(y), int(q) * 3))
+    if best == (0, 0):
+        years = [int(y) for y in re.findall(r"(?<!\d)(20[1-3]\d)(?!\d)", both)]
+        best = (max(years), 0) if years else best
+    return best
+
+
+def order_files(links: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Readable links, newest first, then the whole list before new accounts / empties."""
+    ok = [x for x in links if readable_link(x[0], x[1])]
+    return sorted(ok, key=lambda x: (tuple(-v for v in recency(x[0], x[1])), link_rank(x[0], x[1])))
+
+
 def link_rank(url: str, text: str) -> int:
     both = f"{url} {text}"
     for i, rx in enumerate(FILE_RANK):
@@ -693,8 +743,26 @@ def pick_file(links: list[tuple[str, str]], match: str | None = None) -> str | N
         except re.error:
             return None
         return next((u for u, t in links if rx.search(u) or rx.search(t)), None)
-    ok = sorted((x for x in links if readable_link(x[0], x[1])), key=lambda x: link_rank(x[0], x[1]))
+    ok = order_files(links)
     return ok[0][0] if ok else None
+
+
+HINT = re.compile(r"(?i)report|data|download|quarter|list|spreadsheet|published|foi")
+
+
+def hint_links(html: str, base: str) -> list[tuple[str, str]]:
+    """Same-site links (not files) whose text suggests the reports are behind them - shown when a business-rates page
+    links no file (live: Brent says it publishes quarterly reports; release 6 found no file link on its page)."""
+    from bs4 import BeautifulSoup
+    host = urlparse(base).netloc
+    out: list[tuple[str, str]] = []
+    for a in BeautifulSoup(html or "", "lxml").find_all("a", href=True):
+        u = urljoin(base, a["href"])
+        t = " ".join(a.get_text(" ").split())[:80]
+        if urlparse(u).netloc == host and HINT.search(t) and RATES_PAGE2.search(u + " " + t) and u != base \
+                and u not in [x for x, _ in out]:
+            out.append((u, t))
+    return out
 
 
 def file_kind(head: bytes) -> str:
@@ -834,7 +902,7 @@ class _Probe:
                 dest.unlink(missing_ok=True)
                 self.out(f"    {label[:40]} {url[:120]}: {what[kind]}"
                          + (f"; its file links: {', '.join(u[:110] for u, _ in inner[:3])}" if inner else ""))
-                nxt = next((u for u, t in inner if readable_link(u, t) and u != url), None)
+                nxt = next((u for u, t in order_files(inner) if u != url), None)
                 if nxt and self.files_left > 0 and not getattr(self, "_inner", False):
                     self._inner = True
                     try:
@@ -862,9 +930,10 @@ class _Probe:
         self.out(f"    FILE {label[:40]} | {urlparse(url).netloc}{urlparse(url).path[-60:]}")
         if st.get("no_header"):
             first = next((r for r in rows if r), [])
-            names = header_like(first)
-            self.out(f"      NO ratepayer column found; first row has {len(first)} cells: "
-                     + (" | ".join(names) if names else "could be data - not shown"))
+            names = next((h for h in (header_like(r) for r in rows[:15] if r) if h), None)
+            self.out(f"      NO ratepayer column found; first row has {len(first)} cells; "
+                     + ("column names: " + " | ".join(names) if names else "no row that can only be column names "
+                                                                         "(not shown)"))
             return
         self.out(f"      columns ({len(st['header'] or [])}): {' | '.join(st['header'] or [])}")
         self.out(f"      read as: {st['columns']}")
@@ -1009,7 +1078,10 @@ class _Probe:
                          f"reading the whole page finds otherwise")
                 return
             taken = 0
-            readable = sorted((x for x in links if readable_link(x[0], x[1])), key=lambda x: link_rank(x[0], x[1]))
+            readable = order_files(links)
+            if not links:
+                for hu, ht in hint_links(page.text, page.final_url)[:5]:
+                    self.out(f"      (no file link; a link that may lead to the reports: {ht[:50]} {hu[:120]})")
             for fu, t in readable:
                 if taken < 2:
                     if self.late():

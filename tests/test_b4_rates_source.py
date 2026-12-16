@@ -221,3 +221,14 @@ def test_loose_name_rules_only_when_listed_in_limits(ctx, web):
     assert R.loose_names(ctx) == ("property",)
     R.refresh(ctx, force=True)
     assert "Smith Property Ltd" in {r["name"] for r in ctx.db.all("SELECT name FROM rates_companies")}
+
+
+
+def test_the_live_limits_take_only_the_narrow_agency_names():
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from leadbot.limits import Limits
+    lim = Limits(Path(__file__).resolve().parents[1] / "config" / "limits.yaml")
+    assert R.loose_names(SimpleNamespace(limits=lim)) == ("property_agency",)
+    assert lim.get("finder", "rates", "files") == ()                       # the source itself is still OFF

@@ -4,6 +4,9 @@ ConversationRelay text -> HERE -> text). So the rules are the same whatever carr
 
   - every caller turn is checked for opt-out words FIRST ('we never agreed', 'don't call', 'remove us' ...): the
     assistant ends politely and the number + company go on the do-not-contact list at once (consent.withdraw);
+  - 'am I talking to a real person / a robot?' is answered in code, always the truth: script.AI_DISCLOSURE ('I'm
+    Maria, an AI assistant for ConstFix, not a person ...'); a model reply claiming to be a person or inventing a
+    private life (age, home, family) is replaced by the same line;
   - every assistant reply passes script.check_reply() before it is spoken (no other price, no times / dates, no
     booking, no gas, no fire-door certification ...); a reply that breaks a rule is replaced by 'Ray will email you
     about that.';
@@ -99,6 +102,10 @@ class CallSession:
             self._say("ai", script.OPT_OUT_CLOSE)
             self._end("opted_out")
             return script.OPT_OUT_CLOSE, True
+        if script.asks_if_human(said):                   # the truth, in code, never left to the model
+            self._say("ai", script.AI_DISCLOSURE, note="asked if a person: AI disclosed")
+            self.gaps.append(self.clock() - t0)
+            return script.AI_DISCLOSURE, False
         if self.turns > self.max_turns:
             self._say("ai", script.CLOSE)
             self._end("talked")

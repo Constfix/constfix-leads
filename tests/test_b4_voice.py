@@ -202,7 +202,7 @@ def test_script_filter_and_opt_out(ctx):
         return next(replies)
     s = CallSession(ctx, _call(ctx), llm=llm)
     first = s.opening()
-    assert first.startswith("Hello, this is ConstFix's AI assistant") and \
+    assert first.startswith("Hello, this is Maria, the AI assistant from the ConstFix management team.") and \
         "If you'd rather we didn't call, just say so and we won't call again." in first      # opt-out offered first
     assert "record" not in first.lower()                                    # recording is OFF and never mentioned
     for _ in range(5):
@@ -228,7 +228,8 @@ def test_script_filter_and_opt_out(ctx):
 
 @pytest.mark.parametrize("said", ["don't call us again", "Please remove us from your list", "Stop calling",
                                   "we didn't agree to any calls", "not interested, thanks",
-                                  "I'd rather you didn't call", "Yes - we'd rather not be called", "no more calls please",
+                                  "I'd rather you didn't call", "Yes - we'd rather not be called",
+                                  "no more calls please",
                                   "We don't want these calls"])
 def test_every_opt_out_phrase(said):
     assert script.wants_out(said)
@@ -447,3 +448,32 @@ def test_off_in_git_wired_and_allowlisted(ctx):
                     n.replace(" ", "") and "2081448113" not in n.replace(" ", "")]
             assert not nums, (f, nums)                                     # no phone number in git but Ray's line
     assert calls.report(ctx.db).startswith("AI calls")
+
+
+
+# ---------------------------------------------------------------- 'Maria' always says she is an AI (lead 16 Dec)
+@pytest.mark.parametrize("asked", ["Am I talking to a real person?", "Are you a robot?", "Is this a recording?",
+                                   "Are you human?", "You sound like a robot", "Who am I speaking to?", "Is this AI?"])
+def test_asked_if_human_maria_always_says_she_is_an_ai_without_asking_the_model(ctx, asked):
+    load_list(ctx)
+    calls.ensure(ctx.db)
+    s = CallSession(ctx, _call(ctx), llm=lambda *a: pytest.fail("the disclosure never comes from the model"))
+    s.opening()
+    reply, end = s.hear(asked)
+    assert (reply, end) == (script.AI_DISCLOSURE, False)
+    assert "AI assistant" in reply and "not a person" in reply and "Ray can call you back" in reply
+
+
+def test_a_reply_claiming_to_be_a_person_or_inventing_a_life_is_replaced_by_the_truth():
+    for bad in ("Yes, I'm a real person.", "I'm not a robot, don't worry.", "I'm 28 and live in Croydon.",
+                "My kids love that area.", "My name is Sarah.", "I'm based in Kent, near the office."):
+        assert script.check_reply(bad) == (script.AI_DISCLOSURE, "claimed to be a person / personal details"), bad
+    for ok in ("I'm Maria, ConstFix's AI assistant.", "Our call-out is £120 + VAT to attend, investigate and quote.",
+               "I'm 100% sure Ray will email you about that.", "Could you give me the postcode?"):
+        assert script.check_reply(ok)[1] is None, ok
+    assert not script.asks_if_human("Is it a real problem?") and not script.asks_if_human("The leak is in flat 3")
+    sp = script.system_prompt("Oak Ltd", "Jane")
+    assert "Maria" in sp and "Never claim to be human" in sp and "Never invent personal details" in sp
+    assert script.VOICEMAIL.startswith("Hello, this is Maria, ConstFix's AI assistant") and "020 3290 8568" in \
+        script.VOICEMAIL
+    assert "AI assistant" in script.OPENING and script.WORDING_APPROVED is False
