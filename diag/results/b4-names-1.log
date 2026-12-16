@@ -1,0 +1,135 @@
+== diag b4-names-1 at 2026-12-16T16:33:46Z (server time UTC) ==
+
+$ sql: SELECT c.id, c.firm_id, c.email, c.first_name, c.is_generic, c.source_kind, c.published_on_own_site, c.dead, f.status, f.channel FROM contacts c JOIN firms f ON f.id=c.firm_id WHERE c.firm_id=335
+id	firm_id	email	first_name	is_generic	source_kind	published_on_own_site	dead	status	channel
+227	335	valuations@mylako.com	Valuations	0	own_site	1	0	verified	email
+(1 row(s))
+
+$ sql: SELECT lower(first_name) fn, COUNT(*) n FROM contacts WHERE first_name IS NOT NULL AND first_name<>'' GROUP BY fn ORDER BY n DESC LIMIT 80
+fn	n
+david	20
+emma	15
+ben	14
+james	13
+mark	12
+richard	11
+paul	11
+tom	9
+karen	9
+alex	9
+nick	8
+michael	8
+matthew	8
+kate	8
+jason	8
+simon	7
+sarah	7
+sam	7
+peter	7
+laura	7
+joe	7
+harry	7
+george	7
+dan	7
+chris	7
+adam	7
+tim	6
+robert	6
+lisa	6
+lauren	6
+john	6
+charlotte	6
+william	5
+tony	5
+ryan	5
+neil	5
+kelly	5
+julie	5
+daniel	5
+claire	5
+sue	4
+stuart	4
+steve	4
+sophie	4
+sean	4
+robyn	4
+rob	4
+rachel	4
+melissa	4
+lucy	4
+kirsty	4
+katie	4
+josh	4
+jay	4
+jamie	4
+emily	4
+anna	4
+steven	3
+sharon	3
+shannon	3
+samuel	3
+sally	3
+ross	3
+philip	3
+oliver	3
+natasha	3
+mike	3
+matt	3
+manchester	3
+louise	3
+leeds	3
+keith	3
+justin	3
+julian	3
+julia	3
+jon	3
+jeremy	3
+jenny	3
+ian	3
+hannah	3
+(80 row(s))
+
+$ sql: SELECT source_kind, COUNT(*) n, SUM(first_name IS NOT NULL AND first_name<>'') named FROM contacts GROUP BY source_kind
+source_kind	n	named
+form_error	1	0
+own_site	3843	1140
+(2 row(s))
+
+$ sql: SELECT lower(substr(email,1,instr(email,'@')-1)) loc, COUNT(*) n FROM contacts WHERE dead=0 AND lower(substr(email,1,instr(email,'@')-1)) IN ('sales','valuations','valuation','newhomes','careers','jobs','recruitment','marketing','mortgages','accounts','auctions','hr','finance','invoices','payments','vacancies','lettings','info','enquiries','office','admin','reception') GROUP BY loc ORDER BY n DESC
+loc	n
+info	946
+enquiries	150
+sales	94
+lettings	92
+admin	74
+office	38
+marketing	7
+reception	4
+valuations	2
+newhomes	1
+mortgages	1
+auctions	1
+(12 row(s))
+
+$ sql: SELECT COUNT(DISTINCT c.firm_id) firms_only_wrong FROM contacts c JOIN firms f ON f.id=c.firm_id WHERE c.dead=0 AND f.status IN ('verified','contacted') AND f.channel='email' AND lower(substr(c.email,1,instr(c.email,'@')-1)) IN ('sales','valuations','valuation','newhomes','careers','jobs','recruitment','marketing','mortgages','accounts','auctions','hr','finance','invoices','payments','vacancies') AND NOT EXISTS (SELECT 1 FROM contacts c2 WHERE c2.firm_id=c.firm_id AND c2.dead=0 AND lower(substr(c2.email,1,instr(c2.email,'@')-1)) NOT IN ('sales','valuations','valuation','newhomes','careers','jobs','recruitment','marketing','mortgages','accounts','auctions','hr','finance','invoices','payments','vacancies'))
+firms_only_wrong
+7
+(1 row(s))
+
+$ sql: SELECT f.id, f.name, group_concat(c.email, ' ') emails FROM contacts c JOIN firms f ON f.id=c.firm_id WHERE c.dead=0 AND f.status IN ('verified','contacted') AND f.channel='email' AND lower(substr(c.email,1,instr(c.email,'@')-1)) IN ('sales','valuations','valuation','newhomes','careers','jobs','recruitment','marketing','mortgages','accounts','auctions','hr','finance','invoices','payments','vacancies') AND NOT EXISTS (SELECT 1 FROM contacts c2 WHERE c2.firm_id=c.firm_id AND c2.dead=0 AND lower(substr(c2.email,1,instr(c2.email,'@')-1)) NOT IN ('sales','valuations','valuation','newhomes','careers','jobs','recruitment','marketing','mortgages','accounts','auctions','hr','finance','invoices','payments','vacancies')) GROUP BY f.id LIMIT 40
+id	name	emails
+335	Mylako	valuations@mylako.com
+638	SAFE I.S.	sales@safeis.co.uk
+2488	Risk Warden Ltd	sales@riskwarden.com
+2989	BOOBOO PLANT HIRE LIMITED	sales@boobooplanthire.co.uk
+3153	Hi Residential	sales@hi-residential.com
+3803	Londinium Residential	sales@ldn-r.com
+4113	The Property Specialists Ltd	sales@thepropertyspecialists.co.uk
+(7 row(s))
+
+$ sql: SELECT json_extract(data,'$.to') t, COUNT(*) n FROM events WHERE type IN ('email_sent','sent') AND ts>=datetime('now','-10 days') AND lower(json_extract(data,'$.to')) GLOB '[svcmjnah]*' GROUP BY t ORDER BY n DESC LIMIT 5
+t	n
+(0 row(s))
+
+$ sql: SELECT m.id, m.firm_id, m.to_addr, m.status, m.created_at FROM messages m WHERE m.channel='email' AND lower(substr(m.to_addr,1,instr(m.to_addr,'@')-1)) IN ('sales','valuations','valuation','newhomes','careers','jobs','recruitment','marketing','mortgages','accounts','auctions','hr','finance','vacancies') ORDER BY m.id DESC LIMIT 30
+(error: OperationalError: no such column: m.to_addr)
