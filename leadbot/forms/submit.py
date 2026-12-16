@@ -1752,6 +1752,7 @@ def _mailto_route(ctx, firm, notes: dict, rotation: bool, why: str, emails=(), u
     if rotation or by_hand.enabled(ctx.limits):
         return _reroute(ctx, firm, notes, rotation, why, True, emails, url, mid)
     to = _reroute(ctx, firm, notes, rotation, why, False, emails, url, mid)      # form marked unusable, channel none
+    _refresh_stale_mx(ctx, firm["id"])
     try:
         from leadbot.checker.check import contact_sendable
         ok = [c for c in ctx.db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0 ORDER BY is_generic, id",
@@ -1765,6 +1766,43 @@ def _mailto_route(ctx, firm, notes: dict, rotation: bool, why: str, emails=(), u
     ctx.db.log_event("form_mailto_to_email", firm["id"], "forms",
                      {"why": why[:80], "address": ok[0]["email"].split("@")[0] + "@…"})
     return "email"
+
+
+MX_STALE_DAYS = 1
+
+
+def _refresh_stale_mx(ctx, fid: int) -> None:
+    """Live 16 Dec (crestgrovelennox): an address stored with 'no mail server' (mx_ok=0) stops the mailto route for
+    good, though a DNS answer can be a one-off. When that answer is more than a day old: ONE fresh MX lookup per
+    domain (DNS only, nothing sent; at most once a day per domain, kv mx_refresh:<domain>) before the normal address
+    checks decide. A domain that now takes mail -> mx_ok=1; no answer / DNS trouble -> the stored 0 stands."""
+    try:
+        rows = ctx.db.all("SELECT id, email FROM contacts WHERE firm_id=? AND dead=0 AND mx_ok=0 AND "
+                          "COALESCE(verified_at, created_at) <= datetime('now', ?)", (fid, f"-{MX_STALE_DAYS} days"))
+        if not rows:
+            return
+        from leadbot.checker import apis
+        now = ctx.now().astimezone(timezone.utc).replace(tzinfo=None)
+        since = (now - timedelta(days=MX_STALE_DAYS)).isoformat(" ", "seconds")
+        seen: dict[str, bool | None] = {}
+        for r in rows:
+            dom = (r["email"] or "").rsplit("@", 1)[-1].lower()
+            if not dom:
+                continue
+            if dom not in seen:
+                key = f"mx_refresh:{dom}"
+                last = ctx.db.kv_get(key) or ""
+                if last > since:
+                    seen[dom] = None               # looked at within the day: the stored answer stands
+                else:
+                    apis._MX.pop(dom, None)        # the process cache would hand back the old answer
+                    seen[dom] = apis.mx_lookup(dom)
+                    ctx.db.kv_set(key, now.isoformat(" ", "seconds"))
+                    ctx.db.log_event("mx_refreshed", fid, "forms", {"domain": dom, "mx": seen[dom]})
+            if seen[dom] is True:
+                ctx.db.execute("UPDATE contacts SET mx_ok=1 WHERE id=?", (r["id"],))
+    except Exception as e:                         # noqa: BLE001 - extra, never stops the route
+        log.warning("stale MX for firm %s: %s", fid, e)
 
 
 LANE = {"hand": "put on your 'send by hand' list", "none": "their form is marked broken",
