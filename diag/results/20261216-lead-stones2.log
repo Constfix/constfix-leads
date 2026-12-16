@@ -1,0 +1,17 @@
+== diag 20261216-lead-stones2 at 2026-12-16T10:45:46Z (server time UTC) ==
+
+$ sql: SELECT m.id, m.sent_at, c.email, c.verify_status, c.published_on_own_site, c.source_url, f.name, f.domain FROM messages m JOIN contacts c ON c.id=m.contact_id JOIN firms f ON f.id=m.firm_id WHERE m.channel='email' AND (f.name LIKE '%STONES%' OR f.domain LIKE '%reputex%')
+id	sent_at	email	verify_status	published_on_own_site	source_url	name	domain
+46	2026-12-15 14:44:32	nisaralvi347@gmail.com	bad	1	https://reputex.co.uk/	REPUTEX PROPERTY SOLUTIONS LTD	reputex.co.uk
+767	2026-12-16 10:31:38	belsizepark@stonesresidential.co.uk	bad	1	https://www.stonesresidential.co.uk/	Stones Residential	stonesresidential.co.uk
+(2 row(s))
+
+$ sql: SELECT COUNT(*) n FROM messages m JOIN contacts c ON c.id=m.contact_id WHERE m.channel='email' AND m.status IN ('queued','approved','ready','pending') AND lower(substr(c.email, instr(c.email,'@')+1)) IN ('gmail.com','googlemail.com','hotmail.com','hotmail.co.uk','outlook.com','live.com','live.co.uk','yahoo.com','yahoo.co.uk','icloud.com','me.com','aol.com','btinternet.com','sky.com','virginmedia.com','talktalk.net','protonmail.com','mail.com','gmx.com','msn.com')
+n
+0
+(1 row(s))
+
+$ sql: SELECT COUNT(*) n FROM messages m JOIN contacts c ON c.id=m.contact_id WHERE m.channel='email' AND m.status='sent' AND lower(substr(c.email, instr(c.email,'@')+1)) IN ('gmail.com','googlemail.com','hotmail.com','hotmail.co.uk','outlook.com','live.com','live.co.uk','yahoo.com','yahoo.co.uk','icloud.com','me.com','aol.com','btinternet.com','sky.com','virginmedia.com','talktalk.net','protonmail.com','mail.com','gmx.com','msn.com')
+n
+1
+(1 row(s))

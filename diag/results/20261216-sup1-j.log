@@ -1,0 +1,55 @@
+== diag 20261216-sup1-j at 2026-12-16T10:45:46Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'finder_used:%:2026-12-16'
+key	value
+finder_used:brave:2026-12-16	58
+finder_used:ch_requests:2026-12-16	2628
+finder_used:directory_pages:2026-12-16	600
+finder_used:osm_queries:2026-12-16	9
+(4 row(s))
+
+$ sql: SELECT COUNT(*) runs, SUM(json_extract(data,'$.companies')) companies, SUM(json_extract(data,'$.skip_name')) skip_name, SUM(json_extract(data,'$.looked_up')) looked_up, SUM(json_extract(data,'$.guessed')) guessed, SUM(json_extract(data,'$.new')) new, MIN(ts) first, MAX(ts) last FROM events WHERE type='ch_run' AND ts >= '2026-12-16 10:14'
+runs	companies	skip_name	looked_up	guessed	new	first	last
+10	16749	13718	703	4	2	2026-12-16 10:15:36	2026-12-16 10:42:30
+(1 row(s))
+
+$ sql: SELECT COUNT(*) runs, SUM(json_extract(data,'$.companies')) companies, SUM(json_extract(data,'$.skip_name')) skip_name, SUM(json_extract(data,'$.looked_up')) looked_up, SUM(json_extract(data,'$.guessed')) guessed, SUM(json_extract(data,'$.new')) new FROM events WHERE type='ch_run' AND ts >= '2026-12-16 04:00' AND ts < '2026-12-16 08:30'
+runs	companies	skip_name	looked_up	guessed	new
+56	78072	47495	7883	128	122
+(1 row(s))
+
+$ sql: SELECT COALESCE(substr(source,1,instr(source||':',':')-1),'-') src, COUNT(*) n FROM firms WHERE created_at >= '2026-12-16 10:14' GROUP BY src ORDER BY n DESC
+src	n
+companies_house	3
+(1 row(s))
+
+$ sql: SELECT COALESCE(substr(f.source,1,instr(f.source||':',':')-1),'-') src, json_extract(e.data,'$.channel') ch, COUNT(*) n FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='verified' AND e.ts >= '2026-12-16 10:14' GROUP BY src, ch
+src	ch	n
+companies_house	form	1
+(1 row(s))
+
+$ sql: SELECT COUNT(*) FROM firms WHERE status IN ('found','checking')
+COUNT(*)
+0
+(1 row(s))
+
+$ sql: SELECT k.segment, SUM(k.last_run IS NULL) never, SUM(k.last_run >= '2026-12-16 10:14') run_since FROM keywords k WHERE k.source='companies_house' GROUP BY k.segment
+segment	never	run_since
+core	77	20
+event_driven	94	24
+finders	19	33
+operators	185	33
+(4 row(s))
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 10:45 (UK)
+Today: 111/1000 forms · firms tried 283 · real sends per firm tried 0.39
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 91.1/h (2 workers) · actual 1/h (last 3 h) · 13.24 h of window left
+Checker: 0 waiting (limit 6480) · 26.7 checked/h · +2.3 form-ready/h · form-ready rate 16.0%
+Finder last 3 h: companies_house 16, rsh 6, network 4, ch_bulk 1
+Accepted by the sites today: 110 of 111 real sends · accept rate 99% (today)
+Forecast: 122/1000 (capacity 1206, from supply 12), ~120 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days); hand 0 new websites (certificate logs) to the finder; read the next keyword early
+In force: discovery boost level 2 until 11:23 · bulk widened yes
+Last run 10:43: short of firms - did: finder sped up, more bulk-file groups
