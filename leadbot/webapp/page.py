@@ -157,7 +157,7 @@ function timelineCard() {
   s += `<line x1="${pad}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--warn)" stroke-dasharray="4 3"/><text x="0" y="${y + 3}">${Math.round(L.need_per_hour)}</text></svg>`;
   const pace = L.ahead >= 0 ? `<span style="color:var(--good)">${L.ahead} ahead of pace</span>` : `<span style="color:var(--bad)">${-L.ahead} behind pace</span>`;
   return card("Today hour by hour", s + `<div class="sub"><span style="color:var(--btn)">■</span> forms · <span style="color:var(--good)">■</span> emails · dashed line = ${L.need_per_hour}/hour needed for ${L.target} by ${L.end || '17:30'}</div>
-    <div style="margin-top:6px">${L.done} forms done, ${L.expected_now} needed by now: ${pace}</div>`);
+    <div style="margin-top:6px">${L.done} accepted${L.sent != null && L.sent !== L.done ? ` (${L.sent} sent)` : ""}, ${L.expected_now} needed by now: ${pace}</div>`);
 }
 
 function vFind() {
@@ -207,7 +207,7 @@ function vToday() {
   const t = D.today; if (!t || t.error) return timelineCard() + card("Today", `<span class="err">${esc(t && t.error)}</span>`);
   const f = t.forms, pn = Math.min(100, 100 * f.new / Math.max(1, f.target)), pr = Math.min(100 - pn, 100 * f.rotation / Math.max(1, f.target));
   let h = timelineCard() + card(D.meta && D.meta.dry_run ? "Contact forms today (dry run)" : "Contact forms today",
-    `<div class="big">${f.total} <span class="sub">of ${f.target} target</span></div>
+    `<div class="big">${f.accepted ?? f.total} <span class="sub">of ${f.target} accepted${f.accepted != null && f.total !== f.accepted ? ` · ${f.total} sent in all` : ""}</span></div>
      <div class="bar" style="margin:8px 0"><i class="new" style="width:${pn}%"></i><i class="rot" style="width:${pr}%"></i></div>
      <div class="sub"><span style="color:var(--btn)">■</span> ${f.new} new firms &nbsp; <span style="color:var(--rot)">■</span> ${f.rotation} 2-week rotation &nbsp; ✗ ${f.failed} failed${f.halved ? " &nbsp; ⚠ cap halved today (complaint)" : ""}</div>`);
   h += `<div class="grid">` + card("Emails (sales@)", `<div class="big">${t.emails.sent}</div><div class="sub">cap today ${t.emails.cap}</div>`)
@@ -288,7 +288,10 @@ document.addEventListener("click", e => {       // inline handlers are blocked b
   if (what === "copy") bhCopy(id); else bhDone(id, what === "sent");
 });
 
-function bhSay(m) { if (tg && tg.showAlert) tg.showAlert(m); else alert(m); }
+function bhSay(m) {        // APP1: Telegram refuses a 2nd popup while one is open (or on old apps): never lose the message
+  try { if (tg && tg.showAlert) return tg.showAlert(String(m)); } catch (e) {}
+  try { alert(m); } catch (e) {}
+}
 
 async function bhDone(id, sent) {
   try {
@@ -564,8 +567,9 @@ function vLive() {
   const c = LV.counters;
   let h = `<div class="grid">` +
     card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${c.dry_run ? +c.forms : +c.forms_confirmed}</span><span class="sub">/ ${+c.forms_target}${c.dry_run ? "" : ` accepted · ${+c.forms_tried} tried`}</span></div>${bar(c.dry_run ? c.forms : c.forms_confirmed, c.forms_target, "sent")}${c.dry_run ? "" : `<div class="sub">✅ ${+c.forms_confirmed} · 🟡 ${+c.forms_unconfirmed} · ❌ ${+c.forms_failed}</div>`}`) +
-    card("Emails today", `<div class="counter"><span class="big">${+c.emails}</span><span class="sub">/ ${+c.emails_cap}</span></div>${bar(c.emails, c.emails_cap, "new")}${c.email_window ? `<div class="sub">Emails go out ${esc(c.email_window)} on weekdays${c.email_window_open ? " (sending now)" : ""}</div>` : ""}${(c.big_managers_email || c.portal_users_email) ? `<div class="sub">Email lane: ${+c.big_managers_email} big block managers, ${+c.portal_users_email} Fixflo / Dwellant users</div>` : ""}`) + `</div>`;
-  h += `<div class="sub" style="margin:0 2px">${c.window_open ? `<span class="live-dot"></span>Sending now (${esc(c.window)})` : `Sending window ${esc(c.window)}: closed now`} · updated ${esc(LV.generated)} · refreshes every 15 s</div>`;
+    card("Emails today", `<div class="counter"><span class="big">${+c.emails}</span><span class="sub">/ ${+c.emails_cap}</span></div>${bar(c.emails, c.emails_cap, "new")}${c.email_window ? `<div class="sub">Emails go out ${esc(c.email_window)} ${esc(c.email_days || "on weekdays")}${c.email_window_open ? " (sending now)" : ""}</div>` : ""}${(c.big_managers_email || c.portal_users_email) ? `<div class="sub">Email lane: ${+c.big_managers_email} big block managers, ${+c.portal_users_email} Fixflo / Dwellant users</div>` : ""}`) + `</div>`;
+  const fo = c.forms_window ? c.forms_open : c.window_open, fw = c.forms_window || c.window;   // APP1: forms' own hours
+  h += `<div class="sub" style="margin:0 2px">${fo ? `<span class="live-dot"></span>Forms sending now (${esc(fw)})` : `Forms window ${esc(fw)}: closed now`} · updated ${esc(LV.generated)} · refreshes every 15 s</div>`;
   const items = (LV.items || []).map(i => `<li class="${i.grey ? "grey" : ""}"><span class="tm">${esc(i.time)}</span><span class="ic">${esc(i.icon)}</span>
       <span class="tx">${i.site ? link(i.site, i.text) : `<b>${esc(i.text)}</b>`}${i.sub ? `<div class="sub">${esc(i.sub)}</div>` : ""}</span>
       ${i.proof_id ? proofBtn(i.proof_id, i.proof_tone, i.proof_caption, i.proof_full) : ""}</li>`).join("");

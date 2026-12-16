@@ -121,9 +121,11 @@ def today(c, limits, now: datetime, dry_run: bool) -> dict:
     sent_status = "dry_run" if dry_run else "sent"
     time_col = "created_at" if dry_run else "sent_at"
     forms = Counter()
-    for r in c.execute(f"SELECT kind FROM messages WHERE channel='form' AND status=? AND {time_col}>=? AND "
-                       f"{time_col}<?", (sent_status, a, b)):
+    accepted = 0                     # APP1: the target counts accepted forms (Ray 02:41), as on Forms / Live / the bot
+    for r in c.execute(f"SELECT m.kind, m.status, m.blocked_reason, {proof_cols(c)} FROM messages m WHERE "
+                       f"m.channel='form' AND m.status=? AND m.{time_col}>=? AND m.{time_col}<?", (sent_status, a, b)):
         forms["rotation" if r["kind"] == "rotation" else "new"] += 1
+        accepted += _form_state(r["status"], r["blocked_reason"], r["proof_level"]) in ("sent", "dry run")
     failed = _scalar(c, "SELECT COUNT(*) FROM messages WHERE channel='form' AND status='failed' AND "
                         "COALESCE(sent_at, created_at)>=? AND COALESCE(sent_at, created_at)<?", (a, b))
     emails = _scalar(c, f"SELECT COUNT(*) FROM messages WHERE channel='email' AND status=? AND {time_col}>=? "
@@ -142,7 +144,7 @@ def today(c, limits, now: datetime, dry_run: bool) -> dict:
     complaints = replies.get("complaint", 0) + _scalar(
         c, "SELECT COUNT(*) FROM events WHERE type='form_complaint' AND ts>=? AND ts<?", (a, b))
     return {"forms": {"new": forms["new"], "rotation": forms["rotation"], "total": sum(forms.values()),
-                      "target": target, "cap": cap, "failed": failed, "halved": cap < target},
+                      "accepted": accepted, "target": target, "cap": cap, "failed": failed, "halved": cap < target},
             "emails": {"sent": emails, "cap": email_cap},
             "replies": {"total": sum(v for k, v in replies.items() if k not in ("stop", "complaint")),
                         "by_type": [{"type": CAT_LABEL.get(k, k), "n": v} for k, v in replies.most_common()]},
@@ -772,7 +774,9 @@ def timeline(c, limits, now: datetime, dry_run: bool) -> dict:
     form_ok = ("m.status='dry_run'" if dry_run else
                f"(m.status='sent' OR {UNCONFIRMED_SQL})")
     col = "m.created_at" if dry_run else "m.sent_at"
-    for r in c.execute(f"SELECT m.channel, {col} AS t FROM messages m WHERE {col}>=? AND {col}<? AND "
+    accepted = 0                     # APP1: pace vs the target = accepted forms only (the bars show every send)
+    for r in c.execute(f"SELECT m.channel, m.status, m.blocked_reason, {proof_cols(c)}, {col} AS t FROM messages m "
+                       f"WHERE {col}>=? AND {col}<? AND "
                        f"((m.channel='form' AND {form_ok}) OR (m.channel='email' AND m.status=? AND "
                        f"m.kind IN ('first','followup','rotation','prospect')))",
                        (a, b, "dry_run" if dry_run else "sent")):
@@ -782,12 +786,15 @@ def timeline(c, limits, now: datetime, dry_run: bool) -> dict:
             continue
         slot = hours.setdefault(h, {"forms": 0, "emails": 0})
         slot["forms" if r["channel"] == "form" else "emails"] += 1
-    done = sum(v["forms"] for v in hours.values())
+        if r["channel"] == "form" and _form_state(r["status"], r["blocked_reason"], r["proof_level"]) in ("sent", "dry run"):
+            accepted += 1
+    sent_all = sum(v["forms"] for v in hours.values())
+    done = accepted
     frac = min(1.0, max(0.0, (now - start).total_seconds() / (end - start).total_seconds())) \
         if end > start and now.weekday() in (win.get("days", [0, 1, 2, 3, 4]) or []) else 0.0
     expected = int(round(target * frac))
     return {"hours": [{"h": f"{h:02d}", **v, "now": h == now.hour} for h, v in sorted(hours.items())],
-            "need_per_hour": round(target / span_h, 1), "target": target, "done": done,
+            "need_per_hour": round(target / span_h, 1), "target": target, "done": done, "sent": sent_all,
             "end": "midnight" if (eh, em) == (24, 0) else f"{eh:02d}:{em:02d}",
             "expected_now": expected, "ahead": done - expected, "emails": sum(v["emails"] for v in hours.values())}
 

@@ -48,7 +48,12 @@ TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$|^24:00$")
 
 
 class SettingError(ValueError):
-    pass
+    """A refused change. `fix` (optional): the one other change that would let it through, which the page offers as
+    one tap (APP1, Ray 16 Dec 05:18: a target of 1000 was refused by the 900 attempts ceiling and he couldn't tell)."""
+
+    def __init__(self, msg: str, fix: dict | None = None):
+        super().__init__(msg)
+        self.fix = fix
 
 
 @dataclass(frozen=True)
@@ -294,6 +299,22 @@ def apply(raw: dict, overrides: list[tuple[str, Any]]) -> None:
                 _put(raw, p, lst)
             else:
                 _put(raw, p, list(v) if isinstance(v, (list, tuple)) else v)
+    if {k for k, _ in overrides} & {"email_days", "email_start"}:
+        _email_days_quota(raw)
+
+
+def _email_days_quota(raw: dict) -> None:
+    """APP1: a day Ray adds in 'Email days' (e.g. Saturday) gets the same 'Emails a day to start' as the other days.
+    Before, its per-weekday quota stayed 0 in the file, so the day showed as on but no email ever went out."""
+    pw = _get(raw, ("email", "sales_mailbox", "per_weekday"))
+    days = _get(raw, ("email", "cold_window", "days"))
+    if not isinstance(pw, dict) or not isinstance(days, (list, tuple)) or not pw:
+        return
+    start = max(int(x or 0) for x in pw.values())
+    for d in days:
+        key = d if d in pw else (str(d) if str(d) in pw else d)
+        if int(pw.get(key) or 0) <= 0:
+            pw[key] = start
 
 
 # ------------------------------------------------------------------ values
@@ -437,23 +458,81 @@ def text(s: Setting | None, v: Any) -> str:
 
 
 # ------------------------------------------------------------------ changes
-def _cross_check(db, base_get, s: Setting, v: Any) -> None:
-    def val(key):
-        other = REGISTRY[key]
-        if key == s.id:
-            return v
-        return current(db, other, base_get) if available(other, base_get) else None
-    pairs = (("forms_target", "forms_attempts", "The daily target can't be above the attempts ceiling."),
-             ("email_start", "email_max", "Emails to start can't be above the most a day."),
-             ("email_window_start", "email_window_end", "The email window must start before it ends."))
-    for lo_key, hi_key, msg in pairs:
-        if s.id not in (lo_key, hi_key):
-            continue
-        a, b = val(lo_key), val(hi_key)
-        if a is None or b is None:
-            continue
-        if (lo_key == "email_window_start" and not str(a) < str(b)) or (lo_key != "email_window_start" and a > b):
-            raise SettingError(msg)
+# Settings that must stay in order (low <= high). APP1: the refusal names both values and what to change, and offers
+# the other change as one tap (`fix`); the page shows the limit next to the box.
+PAIRS = (("forms_target", "forms_attempts"), ("email_start", "email_max"), ("email_window_start", "email_window_end"))
+
+
+def _fix_value(s: Setting, v: Any, other: Setting) -> Any:
+    """The value the other half of the pair would need. The attempts ceiling counts every Send click (failures
+    too), so a higher target gets a ceiling with room for failures: 1.5 x the target (the coordinator's rule, 16 Dec),
+    within the ceiling's own range."""
+    if s.id == "forms_target":
+        import math
+        return max(v, min(other.hi, math.ceil(v * 1.5)))
+    return v
+
+
+def _pair_msg(s: Setting, v: Any, other: Setting, ov: Any, doing: str) -> tuple[str, dict | None]:
+    """The refusal for a pair rule, in Ray's words: what blocks it and what to change. `doing` is 'set' (a new value:
+    the other change is offered as one tap) or 'undo' / 'reset' (refused; change the other one first)."""
+    vt, ot = text(s, v), text(other, ov)
+    low = PAIRS_LO.get(s.id) == other.id            # s must stay at or below `other`
+    if s.kind == "time":
+        msg = (f"The email window must start before it ends: it would start at {vt} and end at {ot}." if low else
+               f"The email window must end after it starts: it would start at {ot} and end at {vt}.")
+        return msg + f" Change '{other.label}' first.", None
+    if s.id == "forms_target":
+        msg = (f"The daily target can't be above the attempts ceiling ({ot} tries a day, every Send click, "
+               f"failures included).")
+    elif s.id == "forms_attempts":
+        msg = f"The attempts ceiling can't be below the daily target ({ot} accepted a day)."
+    else:
+        msg = f"'{s.label}' can't be {'above' if low else 'below'} '{other.label}' ({ot})."
+    if doing != "set":
+        return f"{doing.capitalize()} would make '{s.label}' {vt}. " + msg + f" Change '{other.label}' first.", None
+    fv = _fix_value(s, v, other)
+    fix = None
+    if other.lo is not None and other.lo <= fv <= other.hi:
+        fix = {"id": other.id, "value": fv, "label": other.label, "text": text(other, fv), "from_text": ot}
+        msg += (f" To use {vt}, {'raise' if low else 'lower'} '{other.label}' to {text(other, fv)}"
+                f"{' (room for failed tries)' if s.id == 'forms_target' and fv != v else ''} at the same time.")
+    else:
+        msg += f" Pick {'a lower' if low else 'a higher'} value, or change '{other.label}' first."
+    return msg, fix
+
+
+PAIRS_LO = {lo: hi for lo, hi in PAIRS}
+PAIRS_HI = {hi: lo for lo, hi in PAIRS}
+
+
+def _cross_check(db, base_get, s: Setting, v: Any, doing: str = "set") -> None:
+    other_id = PAIRS_LO.get(s.id) or PAIRS_HI.get(s.id)
+    if not other_id:
+        return
+    other = REGISTRY[other_id]
+    if not available(other, base_get) or v is None:
+        return
+    ov = current(db, other, base_get)
+    if ov is None:
+        return
+    a, b = (v, ov) if s.id in PAIRS_LO else (ov, v)
+    broken = not str(a) < str(b) if s.kind == "time" else a > b
+    if broken:
+        msg, fix = _pair_msg(s, v, other, ov, doing)
+        raise SettingError(msg, fix)
+
+
+def pair_note(db, s: Setting, base_get) -> str:
+    """The other half of a pair rule, shown next to the box: 'Up to the attempts ceiling: 900'."""
+    other_id = PAIRS_LO.get(s.id) or PAIRS_HI.get(s.id)
+    if not other_id or not available(REGISTRY[other_id], base_get):
+        return ""
+    other = REGISTRY[other_id]
+    ov = text(other, current(db, other, base_get))
+    if s.kind == "time":
+        return f"Must be before the end ({ov})" if s.id in PAIRS_LO else f"Must be after the start ({ov})"
+    return (f"Up to '{other.label}': {ov}" if s.id in PAIRS_LO else f"At least '{other.label}': {ov}")
 
 
 def _log(db, s: Setting, old, new, old_raw, new_raw, by: str, note: str = "", undo_of: int | None = None) -> int:
@@ -501,20 +580,64 @@ def _after_change(ctx, s: Setting, old, new, by: str, log_id: int, note: str) ->
         lim.refresh()                         # applies at once in this process (the overlay re-reads anyway)
 
 
-def set_value(ctx, key: Any, value: Any, by: str) -> dict:
+# Where a saved value shows and when the bot uses it (APP1: Ray saw no sign of where his change applied).
+WHERE = {
+    "forms_target": "Forms, Live and Today show it now; the bot uses it from its next form.",
+    "forms_attempts": "The bot uses it from its next form.",
+    "repeat_set": "Used for the next 2-week repeat forms.", "subject_test": "Used for the next forms with a Subject box.",
+    "email_start": "Live shows today's email cap; used from the next email.",
+    "email_max": "Used from the next ramp step.", "email_ramp": "Used from the next ramp step.",
+    "email_window_start": "Live shows the window; used from the next email.",
+    "email_window_end": "Live shows the window; used from the next email.",
+    "email_days": "Live shows the days; used from the next email.",
+    "big_manager_blocks": "Used from the next firm checked.", "fixflo_to_email": "Used from the next firm checked.",
+    "dwellant_to_email": "Used from the next firm checked.",
+    "block_count_line": "Used in the next messages written.", "quotes_on": "Used in the next messages written.",
+    "ai_cap": "Reports, AI spend shows it; every AI check uses it now.",
+}
+
+
+def where(s: Setting) -> str:
+    if s.store == "kv":
+        return "Applies now."
+    if s.id.startswith("notify."):
+        return "Used for the next message of this kind."
+    return WHERE.get(s.id, "The bot uses it within seconds.")
+
+
+def set_value(ctx, key: Any, value: Any, by: str, fix: Any = None) -> dict:
+    """One change. `fix` = the pair partner's change the refusal offered ({id, value}), made first in the same
+    request (Ray taps 'raise the ceiling to 1500 too'); only the offered partner, only in the right direction."""
     db, base_get = ctx.db, _base_getter(ctx)
     ensure(db)
     s = _get_setting(key, base_get)
     v = validate(s, value)
+    also = None
+    if fix is not None:
+        if not isinstance(fix, dict) or fix.get("id") not in (PAIRS_LO.get(s.id), PAIRS_HI.get(s.id)) or \
+                fix.get("id") is None:
+            raise SettingError("That isn't a change that goes with this one.")
+        try:
+            _cross_check(db, base_get, s, v)
+        except SettingError as e:
+            if not e.fix or e.fix["id"] != fix["id"]:
+                raise
+            other = REGISTRY[fix["id"]]
+            fv = validate(other, fix.get("value"))
+            ok = fv >= e.fix["value"] if s.id in PAIRS_LO else fv <= e.fix["value"]
+            if not ok:
+                raise SettingError(f"'{other.label}' would need to be {e.fix['text']}.", e.fix) from None
+            also = set_value(ctx, other.id, fv, by)
     _cross_check(db, base_get, s, v)
     old, old_raw = current(db, s, base_get), _raw_now(db, s)
     if old == v and (s.store == "kv" or old_raw is not None or v == base_value(s, base_get)):
-        return {"key": s.id, "changed": False, "value": v, "text": text(s, v)}
+        return {"key": s.id, "changed": False, "value": v, "text": text(s, v), "label": s.label, "where": where(s),
+                **({"also": also} if also else {})}
     _write(db, s, v, by)
     log_id = _log(db, s, old, v, old_raw, v, by)
     _after_change(ctx, s, old, v, by, log_id, "")
     return {"key": s.id, "changed": True, "value": v, "text": text(s, v), "log_id": log_id,
-            "old_text": text(s, old), "label": s.label}
+            "old_text": text(s, old), "label": s.label, "where": where(s), **({"also": also} if also else {})}
 
 
 def reset(ctx, key: Any, by: str) -> dict:
@@ -526,13 +649,14 @@ def reset(ctx, key: Any, by: str) -> dict:
         raise SettingError("Switch it on or off instead.")
     old, old_raw = current(db, s, base_get), _raw_now(db, s)
     if old_raw is None:
-        return {"key": s.id, "changed": False, "value": old, "text": text(s, old)}
+        return {"key": s.id, "changed": False, "value": old, "text": text(s, old), "label": s.label}
+    _cross_check(db, base_get, s, base_value(s, base_get), doing="going back to the default")
     _write(db, s, None, by)
     new = current(db, s, base_get)
     log_id = _log(db, s, old, new, old_raw, None, by, note="back to default")
     _after_change(ctx, s, old, new, by, log_id, "back to default")
     return {"key": s.id, "changed": True, "value": new, "text": text(s, new), "log_id": log_id,
-            "old_text": text(s, old), "label": s.label}
+            "old_text": text(s, old), "label": s.label, "where": where(s)}
 
 
 def undo(ctx, log_id: Any, by: str) -> dict:
@@ -558,6 +682,8 @@ def undo(ctx, log_id: Any, by: str) -> dict:
             old_raw = validate(s, old_raw)
         except SettingError:
             raise SettingError("The old value isn't allowed any more.") from None
+    if s.store != "kv":                     # an undo must keep the pair rules too (target <= ceiling, ...)
+        _cross_check(db, base_get, s, old_raw if old_raw is not None else base_value(s, base_get), doing="undoing it")
     before = current(db, s, base_get)
     _write(db, s, old_raw, by)
     after = current(db, s, base_get)
@@ -565,7 +691,7 @@ def undo(ctx, log_id: Any, by: str) -> dict:
     db.execute("UPDATE app_settings_log SET undone_by=? WHERE id=?", (new_id, lid))
     _after_change(ctx, s, before, after, by, new_id, f"undo of #{lid}")
     return {"key": s.id, "changed": True, "value": after, "text": text(s, after), "log_id": new_id,
-            "old_text": text(s, before), "label": s.label}
+            "old_text": text(s, before), "label": s.label, "where": where(s)}
 
 
 # ------------------------------------------------------------------ the page
@@ -573,7 +699,10 @@ def _item(db, s: Setting, base_get) -> dict:
     v, d = current(db, s, base_get), base_value(s, base_get)
     out = {"id": s.id, "label": s.label, "help": s.help, "kind": s.kind, "value": v, "text": text(s, v),
            "default": d, "default_text": text(s, d), "overridden": s.store != "kv" and _raw_now(db, s) is not None,
-           "unit": s.unit}
+           "unit": s.unit, "where": where(s)}
+    note = pair_note(db, s, base_get)
+    if note:
+        out["pair"] = note
     if s.lo is not None:
         out.update(lo=s.lo, hi=s.hi)
     if s.choices:
