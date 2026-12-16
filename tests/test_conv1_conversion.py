@@ -653,6 +653,15 @@ def test_a_recaptcha_their_script_starts_on_send_makes_it_a_captcha_form(lane, s
     assert not again.get("captcha") and SUB._captcha_before(lane, fid, again)            # ... and still skips it
 
 
+def test_a_recaptcha_on_the_thank_you_page_is_not_our_forms(lane, site, browser):
+    """Review A3, the other way round: our form has no CAPTCHA; their page then moves on to a thank-you page whose
+    newsletter box draws its own reCAPTCHA. Only the page we pressed Send on counts: accepted, nothing marked."""
+    m = _send(lane, site, browser, "conv1_rc_thanks.html")
+    assert m["status"] == "sent" and m["proof_level"] in ("server", "page"), (m["blocked_reason"], m["proof_level"])
+    assert not (m["blocked_reason"] or "").startswith("sent_unconfirmed"), m["blocked_reason"]
+    assert not lane.db.kv_get(f"captcha_on_send:{m['firm_id']}")
+
+
 def test_a_recaptcha_that_runs_on_send_and_lets_nothing_through_is_never_pressed_again(lane, site, browser):
     """Review A3, the quiet refusal: their CAPTCHA ran on Send and nothing went. Was: pressed again through the form's
     own submit and retyped (getting round their check), then retried another day. Now: one press, 'CAPTCHA refused',

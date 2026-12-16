@@ -721,12 +721,19 @@ class SendWatch:
         self._now = _t.monotonic
         self.page, self.form = page, form
         self.hits: list[tuple[float, str]] = []
+        self.navs: list[float] = []            # when the page (or the form's frame) moved on to another document
         self.rc0 = self._clients()
-        self._fn = self._on_request
+        try:
+            fi = int(form.get("frame", 0) or 0)
+            self._form_frame = page.frames[fi] if 0 <= fi < len(page.frames) else page.main_frame
+        except Exception:
+            self._form_frame = None
+        self._fn, self._nav = self._on_request, self._on_nav
         try:
             page.on("request", self._fn)
+            page.on("framenavigated", self._nav)
         except Exception:
-            self._fn = None
+            self._fn = self._nav = None
 
     def _frames(self) -> list:
         try:
@@ -755,26 +762,38 @@ class SendWatch:
         if CAPTCHA_REQ.search(u):
             self.hits.append((self._now(), urlparse(u).netloc + urlparse(u).path[-60:]))
 
+    def _on_nav(self, frame) -> None:
+        try:
+            if frame is self.page.main_frame or frame is self._form_frame:
+                self.navs.append(self._now())
+        except Exception:
+            return
+
     def ran(self, since: float | None) -> str:
-        """'' when no CAPTCHA ran from `since` (the first press of Send) on; else what ran, in plain words."""
+        """'' when no CAPTCHA ran from `since` (the first press of Send) on; else what ran, in plain words. Only on
+        the page we pressed Send on: once it has moved on (their thank-you page), what that next page loads - say a
+        newsletter box with its own reCAPTCHA - is not our form's."""
         if since is None:
             return ""
+        moved = min((t for t in self.navs if t >= since), default=None)
         out = []
-        hits = [u for t, u in self.hits if t >= since]
+        hits = [u for t, u in self.hits if t >= since and (moved is None or t < moved)]
         if hits:
             out.append(f"a CAPTCHA request went out ({hits[0]})")
-        rc1 = self._clients()
-        if rc1 > self.rc0:
-            out.append(f"a reCAPTCHA client appeared ({self.rc0} -> {rc1})")
+        if moved is None:
+            rc1 = self._clients()
+            if rc1 > self.rc0:
+                out.append(f"a reCAPTCHA client appeared ({self.rc0} -> {rc1})")
         return "; ".join(out)
 
     def stop(self) -> None:
-        if self._fn is not None:
-            try:
-                self.page.remove_listener("request", self._fn)
-            except Exception:
-                pass
-            self._fn = None
+        for ev, fn in (("request", self._fn), ("framenavigated", self._nav)):
+            if fn is not None:
+                try:
+                    self.page.remove_listener(ev, fn)
+                except Exception:
+                    pass
+        self._fn = self._nav = None
 
 
 def live_signals(page, form: dict) -> list[str]:
