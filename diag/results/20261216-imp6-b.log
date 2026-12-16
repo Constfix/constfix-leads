@@ -1,0 +1,131 @@
+== diag 20261216-imp6-b at 2026-12-16T00:02:26Z (server time UTC) ==
+
+$ sql: SELECT reject_reason, COUNT(*) n FROM firms WHERE source='directory:tpi' AND status='rejected' GROUP BY reject_reason ORDER BY n DESC LIMIT 20
+reject_reason	n
+outside area (London and the towns within about an hour of it)	28
+site unreachable or blocks bots (ConnectError)	8
+site unreachable or blocks bots (blocked)	6
+not confirmed corporate (PECR)	3
+site unreachable or blocks bots (ConnectTimeout)	2
+site unreachable or blocks bots (HTTP 404)	1
+parked or for-sale website	1
+no usable form without CAPTCHA, no email	1
+group-owned ('part of the Trinity Property Group')	1
+group-owned ('part of the Charles Cox Property Group')	1
+big chain ('50 offices')	1
+(11 row(s))
+
+$ sql: SELECT name, domain, substr(reject_reason,1,90) r FROM firms WHERE source='directory:tpi' AND status='rejected' ORDER BY id DESC LIMIT 25
+name	domain	r
+Potts Gray Management Company Ltd	pottsgray.co.uk	outside area (London and the towns within about an hour of it)
+Park Lane Block Management Ltd	plbm.co.uk	outside area (London and the towns within about an hour of it)
+PMD Block Management Ltd	pmdblock.co.uk	outside area (London and the towns within about an hour of it)
+Orchard Block Management Services Ltd	obmsltd.com	outside area (London and the towns within about an hour of it)
+Niam Property Ltd	niamproperty.com	outside area (London and the towns within about an hour of it)
+Napier Management Services Limited	napiermanagement.co.uk	outside area (London and the towns within about an hour of it)
+Metta Property Management	mettapropertymanagement.co.uk	site unreachable or blocks bots (blocked)
+Martin & Co	martinco.com	site unreachable or blocks bots (blocked)
+M J Staples Property Management (Horsham) Ltd t/a Deacon Asset Management	deaconassetmanagement.co,uk	site unreachable or blocks bots (ConnectError)
+Longlease Property Management Ltd	loveittslonglease.co.uk	outside area (London and the towns within about an hour of it)
+London Wharf Property Management Co Ltd	lwpmanagement.co.uk	site unreachable or blocks bots (ConnectError)
+Letters Block Management	lettersblockmanagement.co.uk	outside area (London and the towns within about an hour of it)
+Kites Property Services Limited	kitesps.co.uk	parked or for-sale website
+Kingston Property Services Limited	kingstonpropertyservices.co.uk	site unreachable or blocks bots (blocked)
+KWB Property Management Limited	kwboffice.com	site unreachable or blocks bots (blocked)
+KTS Estate Management Limited	ktsestatemanagementltd.co.uk	site unreachable or blocks bots (blocked)
+KT Management Co (UK) Ltd	kt-management.co.uk	outside area (London and the towns within about an hour of it)
+Jordan & Cook Ltd	jordanandcook.com	site unreachable or blocks bots (ConnectError)
+Janeteva Estate Management	janeteva.co.uk	site unreachable or blocks bots (ConnectError)
+Jacksons	jacksonsproperties.co.uk	not confirmed corporate (PECR)
+Home From Home Property Management Limited t/a Home From Home	hfhblockmanagement.co.uk	outside area (London and the towns within about an hour of it)
+Hobdens Property Management Ltd	hobdensmanage.co.uk	group-owned ('part of the Trinity Property Group')
+Hegarty Property Management Limited	hegartypm.co.uk	outside area (London and the towns within about an hour of it)
+Haymarket Block Management	haymarketmanagement.com	site unreachable or blocks bots (blocked)
+HPS	hpsl.uk.com	not confirmed corporate (PECR)
+(25 row(s))
+
+$ sql: SELECT COUNT(*) n, MIN(created_at) first, MAX(created_at) last FROM firms WHERE source='directory:tpi'
+n	first	last
+72	2026-12-15 13:53:06	2026-12-15 14:13:42
+(1 row(s))
+
+$ sql: SELECT reject_reason, COUNT(*) n FROM firms WHERE source='directory:lca' AND status='rejected' GROUP BY reject_reason ORDER BY n DESC LIMIT 10
+reject_reason	n
+segment check failed (AI error), retry later	29
+outside area (London and the towns within about an hour of it)	19
+site unreachable or blocks bots (blocked)	14
+no target segment fit (site doesn't show a target type)	8
+repair contractor that competes with us	5
+big chain ('19 offices')	3
+not confirmed corporate (PECR)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, turnstile)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)	1
+group-owned ('part of the Frankham Group')	1
+(10 row(s))
+
+$ sql: SELECT type, substr(data,1,240) d, ts FROM events WHERE source LIKE 'directory%' AND type LIKE 'dir%' ORDER BY id DESC LIMIT 8
+type	d	ts
+(0 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'dir_%' ORDER BY key LIMIT 30
+key	value
+dir_cursor:fia	0
+dir_cursor:ipla	0
+dir_cursor:lca	0
+dir_cursor:rics	0
+dir_cursor:tpi	0
+dir_cursor:tpo	32
+dir_seen:ipla:https://lossassessors.org/members/artayga-claims-consultants/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/bell-green-loss-assessors-ltd/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/fulmar-consulting-limited/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/harris-balcombe-llp/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/henry-dony-associates/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/independent-claims-consultants/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/morgan-clark/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/murphy-loss-assessors-ltd/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/oakleafe-claims/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/paul-eldon-associates/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/property-claims-assessors-ltd/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/salmon-assessors/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/thompson-bryan/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/truman-associates/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/02087786/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/02573757/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/04448904/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/acornsafetyservicesltd/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/adienvironmentallimited/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/advancedwatertechnologieslimited/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/airborneenvironmentalconsultantslimited/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/aquacomplianceservicesltd/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/aquaenvironmentalservicesltd/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/aquatechenvironmentalservicesltd/	2026-12-15
+(30 row(s))
+
+$ leadbot tools.dircheck --source tpi --pages 1 --profiles 0
+tpi: ON (built-in); source tag directory:tpi; segment core; cards
+  3 start URL(s); reading up to 1 listing page(s), 0 profile(s) each
+page 1: https://www.tpi.org.uk/tpi-community/member-directory/?region=London&q=&services=&page=1
+  status 200 blocked=False error=None final=https://www.tpi.org.uk/tpi-community/member-directory/?region=London&q=&services=&page=1 size=129368
+  20 cards
+  2ManageProperty Ltd                      TW6 6DD   -        core         https://2mangeproperty.co.uk             kept
+  A Dandy Wren                             N1 7BJ    -        core         https://www.adandywren.com               kept
+  ART-M Block Management Limited           N10 1NH   -        core         https://www.art-mbm.com                  kept
+  Acorn Estate Management Ltd              BR2 9HG   -        core         https://www.acorngroup.co.uk/estatemanag kept
+  Adelaide Jones & Co Ltd                  W1H 1NW   -        core         https://www.adelaidejones.co.uk          kept
+  Albion Residential Group Ltd             EC1V 2NX  -        core         -                                        no website link
+  Alliance Managing Agents Limited         E14 9UD   -        core         http://www.alliancema.co.uk              kept
+  Altus PM Ltd                             TW9 1BP   -        core         https://altus-pm.com/                    kept
+  Andrew Purnell & Co                      SW20 0LP  -        core         https://www.andrewpurnell.co.uk/         kept
+  Ariston Properties Limited               N19 3QN   -        core         https://www.aristonproperty.co.uk        kept
+  Aspect Property Management Limited       CB2 1JP   -        core         https://www.aspectpropertymanagement.co. kept
+  Aspire Block and Estate Management Limit WD24 7ND  -        core         https://www.aspire-management.co.uk      kept
+  BW Residential Limited                   SO45 2QL  -        core         https://www.bwresidential.co.uk          kept
+  Banner Property Services Limited         HP12 3YZ  -        core         https://www.bpsltd.co.uk/                kept
+  Beckenham and Bromley Property Managemen DA3 8RN   -        core         http://www.becbromprop.co.uk/            kept
+  Bespoke Property Management (BPM) Limite W1S 2FB   -        core         https://bpm.london                       kept
+  Blue Crystal Property Management         W4 5YG    -        core         https://bluecrystallondon.co.uk          kept
+  Bowood (London) Limited                  SW11 2LN  -        core         https://www.bowood.com                   kept
+  Brackenbury Property Management Ltd      W6 0LJ    -        core         https://www.brackenbury-management.co.uk kept
+  Broadoak Management Limited              LU7 9NB   -        core         https://www.broadoakmanagement.com       kept
+summary tpi: 1 listing page(s), 20 firm(s) checked, 19 kept; 1 page fetch(es) -> 19.00 kept per fetched page
+  why: kept 19, no website link 1
