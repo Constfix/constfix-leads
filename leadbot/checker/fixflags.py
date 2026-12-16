@@ -53,4 +53,7 @@ ON = {
     "umbrella": True,         # ENH1: membership / umbrella bodies, directories and redress schemes are not leads (a
                               # member body that runs its own homes stays); verified, never-contacted ones out once
                               # (reversible: python -m leadbot.checker.umbrella --undo --apply)
+    # 16 Dec (BUG1, coordinator: live V&M LETTINGS LTD dropped as a deal sourcer)
+    "lettings_name": True,    # a firm whose own name says Lettings / Property Management is not dropped by the page
+                              # words of the 'property sourcing' / 'inventory clerk' rules (checker/firm_types.judged)
 }
