@@ -497,6 +497,11 @@ def _failed_submit(ctx, firm, detail: str, rotation: bool) -> None:
         ctx.db.log_event("form_given_up", fid, "forms", {"reason": reason})
         return
     ctx.db.kv_set(f"form_retry:{fid}", "1")
+    from . import retry_gate as RG
+    if RG.on_failure(ctx, fid, detail):
+        # CONV1: a failure that repeats on the same page with the same code ('form unchanged', a list left
+        # unanswered, Send greyed out ...): no retry until a release fixes that class (retry_gate.unpark)
+        return
     ctx.db.log_event("form_retry_later", fid, "forms", {"reason": f"form failed: {detail}"})
 
 
@@ -1574,6 +1579,9 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     booking = _booking_press(floc, send)
     if booking:                                # BUG1: never pressed (a time slot / 'Book ...' is no Send button)
         return "failed", booking, False
+    real = U.tick_real_required(page, form, st)          # CONV1: the REAL required consent box, not its stand-in
+    if real:
+        st["fixes"].append("before Send, ticked the real required box: " + ", ".join(real[:2]))
     if not floc.evaluate(U.VALID_JS) or send.get("disabled"):
         ok, why, fixes = U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])
         st["fixes"] += fixes
@@ -2422,6 +2430,9 @@ def recover_unfinished(ctx, older_than_min: int = 10) -> int:
     return len(rows)
 
 
+from .retry_gate import NOT_PARKED_SQL as _NOT_PARKED  # noqa: E402
+
+
 def _tick_ok(ctx) -> int:
     return 1 if tick_allow(ctx) is True else 0
 
@@ -2444,6 +2455,7 @@ def rotation_due(ctx, limit: int) -> list:
         "           AND h.source!='forms_used:worked_not_sent'),'')) AS last_touch "
         " FROM firms f WHERE f.status IN ('verified','contacted') AND f.form_url IS NOT NULL AND f.is_corporate=1 "
         "   AND (? OR NOT COALESCE(json_extract(f.form_notes, '$.tickbox'), 0)) "
+        f"   AND {_NOT_PARKED} "                                                # CONV1: retry held back (retry_gate)
         "   AND NOT EXISTS (SELECT 1 FROM kv d WHERE d.key='rot_defer:'||f.id AND d.value > ?) "   # spread (hygiene)
         # BLOCKB P2: a firm with any reply on record (Ray's conversations included) never gets a rotation form - left
         # out here, so the limit*3 window is never spent on firms touches() would skip anyway
@@ -2477,6 +2489,7 @@ def pick_firms(ctx, limit: int) -> list:
                                                                        default=30)))).isoformat()
     new = ctx.db.all("SELECT * FROM firms f WHERE status='verified' AND channel='form' "
                      "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key=?||f.id AND kv.value=?) "
+                     f"AND {_NOT_PARKED} "                     # CONV1: a retry held back until our side changes
                      # a privacy-tick form waits until Ray allows the tick
                      "AND (? OR NOT COALESCE(json_extract(f.form_notes, '$.tickbox'), 0)) "
                      # a CAPTCHA form is looked at again only a rotation later (it may have been removed by then)
@@ -2514,6 +2527,11 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
     counts: dict = dict.fromkeys(COUNT_KEYS, 0)
     recover_unfinished(ctx)
     release_due_retries(ctx)
+    try:                                        # CONV1: held-back retries whose failure class a release has fixed
+        from .retry_gate import unpark
+        unpark(ctx)
+    except Exception:
+        log.exception("retry_gate.unpark failed")
     try:                                        # once after the 16 Dec fixes: the fixed skips / failures try again
         from .requeue_fixed import auto_once, auto_second_once
         auto_once(ctx)
