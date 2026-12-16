@@ -287,7 +287,8 @@ MODULES: dict[str, dict] = {
     # --fetch-extra: at most one more page per firm (max 200), politely, into a throw-away cache (nothing stored)
     "checker.namepostcode": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--n": _int(1, 2000),
                                                      "--ch-max": _int(1, 3000), "--examples": _int(1, 30),
-                                                     "--no-postcode-only": None, "--fetch-extra": None}},
+                                                     "--no-postcode-only": None, "--fetch-extra": None,
+                                                     "--agents": None}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")

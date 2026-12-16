@@ -98,8 +98,11 @@ def agent_websites(ctx, store, max_new: int) -> list[int]:
             continue
         found += 1
         area = (json.loads(a["areas"] or "[]") or ["-"])[0]
-        fid = store.add(name=a["label"], website=site, source="ch_bulk", keyword=f"bulk:{chm.RMC} {area}",
-                        segment="core", firm_type=f"managing agent ({a['blocks']} block companies care of it)",
+        co = agent_company(ctx, store, a["label"])       # its company number: the checker's 'ch_agent_number' proof
+        fid = store.add(name=co.get("name") or a["label"], website=site, source="ch_bulk",
+                        keyword=f"bulk:{chm.RMC} {area}", segment="core",
+                        firm_type=f"managing agent ({a['blocks']} block companies care of it)",
+                        postcode=co.get("postcode"), company_no=co.get("no"),
                         hints={**agents.hints_of(a), "found_by": "gap: Brave look-up for a big block agent"})
         ctx.db.execute("UPDATE ch_agents SET site=?, firm_id=COALESCE(?, firm_id) WHERE key=?", (site, fid, a["key"]))
         if fid:
@@ -107,6 +110,30 @@ def agent_websites(ctx, store, max_new: int) -> list[int]:
     if looked:
         ctx.db.log_event("gap_agents", source="ch_agents", data={"looked": looked, "found": found, "new": len(ids)})
     return ids
+
+
+def agent_company(ctx, store, label: str) -> dict:
+    """The agent's own company: our register table first (free), else one Companies House name search; {} when
+    unsure. The checker only uses the number when the site's own name or number matches that company exactly."""
+    from . import companies_house as chm
+    from .store import name_tokens
+    norm = " ".join(name_tokens(label or ""))
+    try:
+        hit = ctx.db.one("SELECT name, company_no, postcode FROM ch_bulk WHERE name_norm=? AND sic!=?", (norm, chm.RMC))
+    except Exception:                  # noqa: BLE001
+        hit = None
+    if hit:
+        return {"name": hit["name"], "no": hit["company_no"], "postcode": hit["postcode"]}
+    if not getattr(ctx.settings, "companies_house_key", None):
+        return {}
+    try:
+        it = chm._lookup(ctx, store, label) or {}
+    except Exception:                  # noqa: BLE001 - a failed look-up just means no number
+        return {}
+    if not it or (it.get("company_status") or "active") != "active":
+        return {}
+    return {"name": it.get("title"), "no": it.get("company_number"),
+            "postcode": (it.get("address") or {}).get("postal_code")}
 
 
 # ---------------------------------------------------------------- 2. new companies since the register file
