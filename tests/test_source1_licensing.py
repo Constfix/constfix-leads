@@ -128,3 +128,16 @@ def test_job_wired_and_report_allowlisted(ctx):
     sys.modules["upd_core_lic"] = core
     spec.loader.exec_module(core)
     assert core.parse_request("leadbot finder.licensing --report\nleadbot finder.member_search --report\n")
+
+
+def test_a_register_without_a_header_row_is_not_read_with_a_company_as_a_column():
+    """B4 16 Dec: live diag lead2-probes-1305 read Barnet's headerless rates list with its first company
+    ('All4agents Ltd') as the 'manager' column and counted 606 'managers'."""
+    rows = [["All4agents Ltd", "1 Road", "N12 8NU"], ["Alni Limited", "2 Road", "N3 1AA"],
+            ["Oak Lettings Ltd", "3 Road", "N3 2AA"]]
+    assert L.header_row(rows) is None
+    comps, st = L.companies_in(rows)
+    assert comps == [] and st.get("no_header") == 1
+    titled = [["HMO register"], ["Licence Holder", "Managing Agent", "Postcode"],
+              ["Pine Property Limited", "Oak Lettings Ltd", "SE5 1AA"]]
+    assert L.header_row(titled) == 1                       # a real header after a title row still counts
