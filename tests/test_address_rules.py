@@ -175,3 +175,25 @@ def test_allowlist_has_the_report():
         spec.loader.exec_module(core)
     assert core.parse_request("leadbot outreach_mail.address_rules --report --examples 20\n")[0].args == \
         ["outreach_mail.address_rules", "--report", "--examples", "20"]
+
+
+def test_renamed_own_site_domain_is_not_another_company(live):
+    """16 Dec live: Rushbrook & Rathbone (~1,000 homes) -> rushbrook.co, Canonbury Management -> canonbury.management,
+    Watsons -> watsonslb.co.uk lost their only addresses; Robson -> cbgapm.com (another name) stays held."""
+    fid = firm(live, "rushbrookrathbone.co.uk", name="Rushbrook & Rathbone Ltd")
+    c = contact(live, fid, "enquiries@rushbrook.co")
+    live.db.execute("UPDATE contacts SET source_url='https://rushbrook.co/contact' WHERE id=?", (c["id"],))
+    assert A.static_hold(live, live.db.one("SELECT * FROM contacts WHERE id=?", (c["id"],))) is None
+    rid = firm(live, "cbgarobson.com", name="Robson Property Management")
+    r = contact(live, rid, "info@cbgapm.com")
+    live.db.execute("UPDATE contacts SET source_url='https://www.cbgapm.com/contact.html' WHERE id=?", (r["id"],))
+    assert A.static_hold(live, live.db.one("SELECT * FROM contacts WHERE id=?", (r["id"],))).startswith(
+        "address at another domain")
+    o = contact(live, fid, "info@rushbrook-lettings.com")                        # found elsewhere: still held
+    assert A.static_hold(live, o).startswith("address at another domain")
+
+
+def test_email_at_their_own_domain_is_a_real_inbox(live):
+    from leadbot.checker import rules
+    assert rules.email_problem("email@gravity-estates.com") is None
+    assert rules.email_problem("email@example.com") and rules.email_problem("you@yourdomain.com")

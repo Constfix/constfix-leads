@@ -776,7 +776,10 @@ TYPO_DOMAINS = {"gmial.com", "gamil.com", "gmai.com", "gmail.co", "gmail.co.uk",
                 "yahooo.com", "yaho.com", "yahoo.co", "btinternet.co.uk", "btinternt.com", "icloud.co"}
 TYPO_ENDINGS = (".couk", ".co.uki", ".co.ukk", ".co.u", ".c.uk", ".con", ".cmo", ".comm", ".coom", ".ocm",
                 ".om", ".cm", ".orguk", ".org.u", ".netuk", ".co.k")
-PLACEHOLDER = re.compile(r"^(?:you|your|yourname|name|firstname|first\.last|user|username|email|example|test|someone|"
+# ENH2 16 Dec: 'email@' dropped from the local-part list - on a firm's own domain it is a real inbox (live: Gravity
+# Estates, a Fixflo user, had email@gravity-estates.com as its only address); 'email@example.com'-type placeholders are
+# still caught by the domain part below.
+PLACEHOLDER = re.compile(r"^(?:you|your|yourname|name|firstname|first\.last|user|username|example|test|someone|"
                          r"john\.?(?:doe|smith)|jane\.?doe|abc|xyz|me)@|@(?:example|domain|yourdomain|yourcompany|"
                          r"company|email|test|website|yoursite|sentry|wixpress|sentry-next)\.", re.I)
 # a local part that starts with a label or a phone run glued onto the real address

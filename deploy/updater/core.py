@@ -251,6 +251,9 @@ MODULES: dict[str, dict] = {
                                                             "--no-mx": None}},
     # ENH2: read-only - parked firms that get today's route (plan, no --apply here) + the waiting pool for Ray
     "checker.recover": {"pos": set(), "flags": {"--report": None}},
+    # ENH2: read-only - email-lane firms with only general inboxes: one polite read of their own team page each (throw-
+    # away cache), the named addresses it publishes; nothing stored
+    "checker.team_page": {"pos": set(), "flags": {"--report": None, "--limit": _int(1, 80)}},
     # ENH2: read-only - today's cold emails in send order (first N, why each, skipped, best left out, near-duplicates)
     "outreach_mail.send_order": {"pos": set(), "flags": {"--report": None, "--n": _int(1, 200), "--left": _int(0, 50),
                                                          "--no-mx": None}},

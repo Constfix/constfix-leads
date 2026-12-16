@@ -192,4 +192,7 @@ checker:
   rejudge:                         # BUG1 (16 Dec): verified firms nobody has contacted, judged once with the CURRENT fit
     "on": true                       # rules (checker/rejudge.py). ON (lead, 16 Dec ~03:45 UTC: dry run read - 20 drops, all right, after V&M fix caf7a57): 'leadbot
     per_hour: 200                  # checker.rejudge --report'. Then on: up to per_hour firms an hour, clear rejects only.
+  team_page:                       # ENH2 (16 Dec): email-lane firms with only general inboxes - a named person's address the
+    "on": false                      # firm publishes on its own team page (checker/team_page.py). OFF until 'leadbot
+    per_run: 30                    # checker.team_page --report' has been read; then up to per_run firms an hour.
 daily_report_time: "18:00"
