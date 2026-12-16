@@ -276,6 +276,11 @@ def test_measure_counts_in_memory_and_samples(known):
     assert len(gets) == 4 and res["blocks"] == 3 and res["office"] == {"block": 2, "agent": 1}
     assert res["sample"]["looked"] == 2 and res["sample"]["found"] == 1
     assert res["estimate"]["blocks"] > 0 and any("reachable only by post" in ln for ln in lines)
+    # the same companies in another kind of slice (RTM names under 98000) still count for that kind's estimate
+    gets.clear()
+    res = rmc_self.measure(ctx, lambda p: (gets.append(p) or {"items": items, "hits": 3}), pages=4, out=lines.append,
+                           pause_s=0)
+    assert res["blocks"] == 3 and all(g["blocks"] == 3 * g["read"] for g in res["groups"].values())
     assert ctx.db.scalar("SELECT COUNT(*) FROM ch_bulk") == before                # nothing stored
     assert ctx.db.one("SELECT 1 FROM sqlite_master WHERE name='rmc_self'") is None
     assert any("1 proved" in ln for ln in lines)

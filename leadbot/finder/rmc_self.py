@@ -686,15 +686,17 @@ def measure(ctx, get, pages: int = 12, sample: int = 0, look=None, officers=None
         for it in items:
             counts["companies"] += 1
             rec = classify(ctx, it, offices)
-            if not rec or rec["company_no"] in seen:
+            if not rec:
+                continue
+            pg["blocks"] += 1                          # per kind of slice: what scales to the whole area
+            pg["self"] += 1 if rec["office"] != "agent" else 0
+            if rec["company_no"] in seen:              # an RTM company under SIC 98000 is in both kinds of slice
                 continue
             seen.add(rec["company_no"])
             counts["blocks"] += 1
-            pg["blocks"] += 1
             by_office[rec["office"]] += 1
             by_kind[rec["kind"]] += 1
             if rec["office"] != "agent":
-                pg["self"] += 1
                 by_class[rec["name_class"]] += 1
                 self_managed.append(rec)
         if pause_s:
