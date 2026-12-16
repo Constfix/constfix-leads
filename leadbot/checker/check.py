@@ -44,6 +44,11 @@ def check_firm(ctx, firm_id: int) -> str:
         reason = str(r)
     except Exception as e:     # never leave a firm half-checked; a retry can run later
         reason = f"checker error ({type(e).__name__}), retry later"
+        try:                   # BUG2 (16 Dec): what and where (redacted message, our file:line), like job_failed
+            from leadbot.main import failure_info
+            ev["error"] = failure_info(e)
+        except Exception:      # noqa: BLE001 - the record is extra, the reject still happens
+            ev["error"] = {"error": type(e).__name__}
     else:
         cols = ", ".join(f"{k}=?" for k in upd)
         cur = db.execute(f"UPDATE firms SET {cols}, status='verified', reject_reason=NULL, checked_at=datetime('now'), "

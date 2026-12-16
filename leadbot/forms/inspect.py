@@ -508,7 +508,10 @@ def src_is_captcha(src: str, page_url: str) -> bool:
     (www.google.com/recaptcha, challenges.cloudflare.com/turnstile, hcaptcha.com...); on the firm's own host only
     the path does, without the firm's own name - a firm called e.g. 'Turnstile Homes' must not look like a CAPTCHA
     on every script it serves."""
-    u = urlparse(urljoin(page_url or "", src or ""))
+    try:
+        u = urlparse(urljoin(page_url or "", src or ""))
+    except ValueError:                 # BUG2 (16 Dec, #3412): 'https://[x]/...' is no CAPTCHA, and no reason to stop
+        return False
     host, own = _host(u.geturl()), _host(page_url or "")
     same = not host or (bool(own) and (host == own or host.endswith("." + own) or own.endswith("." + host)))
     target = (u.path or "") + ("?" + u.query if u.query else "")
