@@ -3,9 +3,10 @@
 # usage: [REPO=<checkout>] bash docs/handover/ci.sh [ref]        (ref: default HEAD of the checkout)
 #        CI_BRANCH=ci/<time> bash docs/handover/ci.sh               (no push: wait for / show that earlier run again)
 #   1. pushes the commit to a NEW branch ci/<UTC time> (never main, never release/*: the VPS updater ignores ci/*)
-#   2. waits for the 4 'suite I/4' jobs through the checks API (the session proxy refuses GitHub's /actions API paths;
+#   2. waits for the 'suite I/N' jobs (N from the workflow's matrix) through the checks API (the session proxy refuses GitHub's /actions API paths;
 #      the checks API works), printing a line a minute
-#   3. prints each job's result + the failed tests (the job's annotation) and exits 0 only if all 4 passed.
+#   3. prints each job's result + the failed tests (the job's annotation) and the billed minutes (estimate); exit 0
+#      only if every job passed.
 # The run's full logs / JUnit XML are on the run page (link printed) as artifact 'tests-group-I' for 7 days.
 # Needs: git remote 'github' (REMOTE=...) and gh (authenticated through the session proxy). ~45 min at most.
 set -uo pipefail
@@ -31,6 +32,9 @@ else
 fi
 api() { timeout 60 gh api "$@" 2>/dev/null; }
 api "repos/$gh_repo" --jq .full_name >/dev/null || { echo "gh cannot reach the GitHub API (repos/$gh_repo)"; exit 4; }
+# how many 'suite' jobs the workflow of that commit has (its matrix 'group: [1, 2, ...]')
+jobs=$(git show "$sha:.github/workflows/tests.yml" 2>/dev/null | grep -oE "group: \[[0-9, ]+\]" | head -1 | tr -cd ',' | wc -c)
+jobs=$(( ${jobs:-0} + 1 ))
 
 suite=""
 t0=$(date +%s); last=0
@@ -43,10 +47,10 @@ while :; do
   fi
   if [ -n "$suite" ]; then
     runs=$(api "repos/$gh_repo/check-suites/$suite/check-runs?per_page=50" \
-      --jq '.check_runs[] | [.name, .status, (.conclusion // "-"), .id, .html_url] | @tsv')
+      --jq '.check_runs[] | [.name, .status, (.conclusion // "-"), .id, .html_url, (.started_at // "-"), (.completed_at // "-")] | @tsv')
     n=$(printf '%s\n' "$runs" | grep -c "^suite " || true)
     done_n=$(printf '%s\n' "$runs" | awk -F'\t' '$1 ~ /^suite / && $2=="completed"' | wc -l)
-    if (( n >= 4 && done_n == n )); then break; fi
+    if (( n >= jobs && done_n == n )); then break; fi
   fi
   if (( now - last >= 60 )); then
     last=$now
@@ -54,12 +58,20 @@ while :; do
   fi
   sleep 20
 done
-printf '%s\n' "$runs" | grep "^suite " | sort | while IFS=$'\t' read -r name status concl id url; do
+printf '%s\n' "$runs" | grep "^suite " | sort | while IFS=$'\t' read -r name status concl id url _s _c; do
   echo "$name: $concl  $url"
   api "repos/$gh_repo/check-runs/$id/annotations" --jq '.[] | select(.annotation_level=="failure" or .annotation_level=="notice") | .message' \
     | sed 's/^/    /' | head -60
 done
+# billed minutes (estimate): GitHub bills each job from its start to its end, rounded UP to a whole minute (Linux x1)
+billed=0; wall0=""; wall1=""
+while IFS=$'\t' read -r name _st _co _id _u s c; do
+  [[ "$name" == suite* && "$s" != "-" && "$c" != "-" ]] || continue
+  d=$(( $(date -d "$c" +%s) - $(date -d "$s" +%s) )); billed=$(( billed + (d + 59) / 60 ))
+  [[ -z "$wall0" || "$s" < "$wall0" ]] && wall0=$s; [[ -z "$wall1" || "$c" > "$wall1" ]] && wall1=$c
+done <<< "$runs"
+[ -n "$wall0" ] && echo "billed Actions minutes (estimate): $billed for $n jobs; wall $(( ($(date -d "$wall1" +%s) - $(date -d "$wall0" +%s)) / 60 )) min"
 bad=$(printf '%s\n' "$runs" | awk -F'\t' '$1 ~ /^suite / && $3!="success"' | wc -l)
 (( bad == 0 )) && { echo "CI PASSED ($br, ${sha:0:9})"; exit 0; }
-echo "CI FAILED: $bad of 4 groups ($br, ${sha:0:9})"
+echo "CI FAILED: $bad of $n groups ($br, ${sha:0:9})"
 exit 1
