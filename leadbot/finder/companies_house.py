@@ -27,9 +27,9 @@ from .store import Store, name_tokens
 
 API = "https://api.company-information.service.gov.uk"
 RMC = "98000"
-PAGE = 100
-CHUNK = 16                  # companies looked up side by side
-PAGES_PER_SLICE_RUN = 5     # then give other slices a turn
+PAGE = 500                  # BUG1 16 Dec: was 100 x 5 pages - the same 500 companies per slice per run in ONE request
+CHUNK = 16                  # companies looked up side by side   (new_companies / new_blocks read 500 a page live)
+PAGES_PER_SLICE_RUN = 1     # then give other slices a turn
 SEEN_DAYS = 120             # a company with no website found is not looked at again for this long
 # BUG1 16 Dec (live: no Companies House firms all day): the advanced search pages through at most 10,000 results
 # of one query - start_index 9,900 + size 100 works, start_index 10,000 answers HTTP 500. 'sic:74909 London' sat
