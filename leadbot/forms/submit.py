@@ -226,6 +226,25 @@ def _pace(ctx, sleep, worker: int = 0) -> bool:
     return _not_now(ctx) is None
 
 
+def _steps(t_claim: float, t0: float, t_loaded: float, t_filled: float, t1: float | None = None,
+           t_click: float | None = None, t_result: float | None = None, t_end: float | None = None) -> dict:
+    """SPEED1 (16 Dec): where one firm's time went, in seconds (time.monotonic() marks from _process), for the form
+    events: pace = waiting before the page (min_seconds_between), load = opening the site and finding the form,
+    fill = writing + filling (+ the filled picture), wait = pacing again + the site's own hidden check fields,
+    prep = Send checks before the first press, confirm = first press -> verdict (retries included), after = proof
+    outline + pictures; total = claim -> outcome. A dry run has pace/load/fill only."""
+    def r(a, b):
+        return round(max(0.0, b - a), 1)
+    out = {"pace": r(t_claim, t0), "load": r(t0, t_loaded), "fill": r(t_loaded, t_filled)}
+    if t1 is None or t_result is None or t_end is None:
+        out["total"] = r(t_claim, t_filled)
+        return out
+    click = t_click if t_click is not None else t_result
+    out.update(wait=r(t_filled, t1), prep=r(t1, click), confirm=r(click, t_result), after=r(t_result, t_end),
+               total=r(t_claim, t_end))
+    return out
+
+
 def _dwell_target(ctx) -> float:
     """Seconds the form page should have been open before we press Send (agent 4, 15 Dec, auto-ack study):
     forms.min_dwell_seconds (default 20) plus 0-dwell_jitter (default 75%) random extra - about 20-35 s, the time a
@@ -1439,6 +1458,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         if attempts and _booking_press(floc, send):       # a later try never presses a booking control either
             return "failed", _booking_press(floc, send), True
         st["clicked"] = True
+        st.setdefault("t_click0", time.monotonic())      # SPEED1: the first press, for the per-step times
         _click(page, form, floc, send)
         before["t_click"] = time.monotonic()
         try:
@@ -1773,7 +1793,7 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
 def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, worker: int = 0) -> str:
     """One firm, start to finish. Hard time limits (watchdog) around everything except pacing. Never raises."""
     fid = firm["id"]
-    t0 = time.monotonic()
+    t0 = t_claim = time.monotonic()
     ctx.db.kv_set(f"{_attempt_key(ctx)}{fid}", ctx.now().date().isoformat())     # one attempt per firm per day
     from leadbot.checker.gate import next_form_kind
     kind = next_form_kind(ctx, firm)
@@ -1994,7 +2014,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 ctx.db.execute("UPDATE messages SET status='dry_run', screenshot_path=? WHERE id=?", (filled, mid))
                 ctx.db.log_event("form_dry_run", fid, "forms",
                                  {"message_id": mid, "url": url, "kind": kind, "secs": round(time.monotonic() - t0, 1),
-                                  "auto_answered": _auto_answered(plan)})
+                                  "auto_answered": _auto_answered(plan),
+                                  "steps": _steps(t_claim, t0, t_loaded, time.monotonic())})
                 return "dry_run"
 
         t_filled = time.monotonic()
@@ -2043,6 +2064,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                                        and st["frame"] == form["frame"]])
             main_s, extra_s = P.wait_s(SUBMIT_BUDGET_S)
             status, detail, submitted = _submit(page, form, wait_s=main_s, state=state, fields=fields, extra_s=extra_s)
+            t_result = time.monotonic()
             if submitted:
                 ctx.db.kv_set(pace_key(worker), str(time.time()))
             if state.get("message_refit"):             # BUG2: their limit made us send a shorter version: record it
@@ -2122,7 +2144,9 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                                    "fixes": (state.get("fixes") or [])[:6], "send_button": state.get("send"),
                                    "auto_answered": _auto_answered(plan, state),
                                    "dwell": dwell_s, "tokens": tok_seen[:6], "tokens_empty": tok_empty[:6],
-                                   "secs": round((t_filled - t0) + (time.monotonic() - t1), 1)})   # pacing not counted
+                                   "secs": round((t_filled - t0) + (time.monotonic() - t1), 1),   # pacing not counted
+                                   "steps": _steps(t_claim, t0, t_loaded, t_filled, t1, state.get("t_click0"),
+                                                   t_result, time.monotonic())})
         return status
     except Exception as e:  # one bad site never stops the run
         fired = bool((wd and wd.fired) or (wd2 and wd2.fired) or (wd3 and wd3.fired))
