@@ -601,7 +601,7 @@ def decide(pa: PageCaptcha, form: Tag | None) -> dict:
         # own registry holds no reCAPTCHA client: it protects nothing on this page, so it isn't our form's CAPTCHA.
         # Anything more (a call, a widget, a badge, a token, an explicit / onload render the site may do later,
         # another vendor) stays a CAPTCHA, as before.
-        elsewhere.append("reCAPTCHA script loaded, but nothing on this page uses it (no reCAPTCHA client)")
+        elsewhere.insert(0, "reCAPTCHA script loaded, but nothing on this page uses it (no reCAPTCHA client)")
         amb = []
     for fam, labs in sorted(others.items()):
         if fam not in {e.family for e in ours + amb}:
@@ -698,6 +698,83 @@ def classify_live(page, form: dict) -> dict:
     rc = r.get("rc")
     pa.live_rc_clients = int(rc) if isinstance(rc, (int, float)) else None
     return decide(pa, f)
+
+
+# CONV1 (review A3, 16 Dec): decide()'s 'reCAPTCHA script loaded, nothing on this page uses it' judges the page BEFORE
+# Send. A site whose own external script makes an invisible reCAPTCHA in its submit handler (grecaptcha.render(...,
+# {size: 'invisible'}) + execute()) shows nothing until Send is pressed. So while we press Send we watch, read-only: a
+# reCAPTCHA client that appears, or a request a CAPTCHA makes for a token or a challenge (reCAPTCHA reload /
+# userverify / anchor / bframe, hCaptcha getcaptcha / checkcaptcha, Turnstile's challenge platform). Either one: the
+# form IS a CAPTCHA form - never counted as accepted, never pressed again, never retried (submit._submit / _process).
+CAPTCHA_REQ = re.compile(r"/recaptcha/(?:api2|enterprise)/(?:reload|userverify|anchor|bframe|clr)\b|"
+                         r"hcaptcha\.com/(?:getcaptcha|checkcaptcha|checksiteconfig)|"
+                         r"challenges\.cloudflare\.com/cdn-cgi/challenge-platform", re.I)
+RC_CLIENTS_JS = ("() => { try { const c = window.___grecaptcha_cfg; return c && c.clients ? "
+                 "Object.keys(c.clients).length : 0; } catch (e) { return 0; } }")
+
+
+class SendWatch:
+    """Armed right before Send: what CAPTCHA, if any, ran on the page from the first press on (ran())."""
+
+    def __init__(self, page, form: dict):
+        import time as _t
+        self._now = _t.monotonic
+        self.page, self.form = page, form
+        self.hits: list[tuple[float, str]] = []
+        self.rc0 = self._clients()
+        self._fn = self._on_request
+        try:
+            page.on("request", self._fn)
+        except Exception:
+            self._fn = None
+
+    def _frames(self) -> list:
+        try:
+            out = [self.page.main_frame]
+            fi = int(self.form.get("frame", 0) or 0)
+            if 0 <= fi < len(self.page.frames) and self.page.frames[fi] is not self.page.main_frame:
+                out.append(self.page.frames[fi])
+            return out
+        except Exception:
+            return []
+
+    def _clients(self) -> int:
+        n = 0
+        for fr in self._frames():
+            try:
+                n += int(fr.evaluate(RC_CLIENTS_JS) or 0)
+            except Exception:
+                continue
+        return n
+
+    def _on_request(self, req) -> None:
+        try:
+            u = req.url or ""
+        except Exception:
+            return
+        if CAPTCHA_REQ.search(u):
+            self.hits.append((self._now(), urlparse(u).netloc + urlparse(u).path[-60:]))
+
+    def ran(self, since: float | None) -> str:
+        """'' when no CAPTCHA ran from `since` (the first press of Send) on; else what ran, in plain words."""
+        if since is None:
+            return ""
+        out = []
+        hits = [u for t, u in self.hits if t >= since]
+        if hits:
+            out.append(f"a CAPTCHA request went out ({hits[0]})")
+        rc1 = self._clients()
+        if rc1 > self.rc0:
+            out.append(f"a reCAPTCHA client appeared ({self.rc0} -> {rc1})")
+        return "; ".join(out)
+
+    def stop(self) -> None:
+        if self._fn is not None:
+            try:
+                self.page.remove_listener("request", self._fn)
+            except Exception:
+                pass
+            self._fn = None
 
 
 def live_signals(page, form: dict) -> list[str]:

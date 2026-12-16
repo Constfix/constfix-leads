@@ -630,6 +630,48 @@ def test_recaptcha_v3_that_made_its_client_is_still_a_captcha(lane, site, browse
     assert not Handler.posts
 
 
+def test_a_recaptcha_their_script_starts_on_send_makes_it_a_captcha_form(lane, site, browser):
+    """Review A3: reCAPTCHA script with no settings, nothing uses it before Send - their external theme script makes an
+    invisible reCAPTCHA in its submit handler and asks it for a token. Was: recorded as sent and accepted, and in the
+    rotation. Now: 'CAPTCHA ran on Send' - not counted as accepted, pressed once, a CAPTCHA form for good."""
+    import json
+    from leadbot.forms.inspect import inspect_form
+    from leadbot.forms.prefilter import gate_block
+    Handler.posts.clear()
+    fid = add_firm(lane, site, "conv1_rc_onsend.html", key="rc_onsend")
+    c = submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    m = lane.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    assert m["status"] == "sent" and (m["blocked_reason"] or "").startswith("sent_unconfirmed: CAPTCHA ran on Send"), \
+        dict(m)
+    assert m["proof_level"] == "unconfirmed" and not c["sent"], (dict(m), c)
+    assert len([p for p, _ in Handler.posts if p == "/api/enquiry"]) == 1                 # pressed once
+    notes = json.loads(lane.db.scalar("SELECT form_notes FROM firms WHERE id=?", (fid,)))
+    assert notes["captcha"] and "reCAPTCHA client appeared" in notes["captcha_on_send"], notes
+    assert json.loads(lane.db.kv_get(f"form_filter:{fid}"))["kind"] == "human_check"
+    assert "human check" in (gate_block(lane, fid) or "")              # the send gate: no lane form, no rotation
+    again = inspect_form(lane, fid, browser=browser)                # a later look sees only the unused script ...
+    assert not again.get("captcha") and SUB._captcha_before(lane, fid, again)            # ... and still skips it
+
+
+def test_a_recaptcha_that_runs_on_send_and_lets_nothing_through_is_never_pressed_again(lane, site, browser):
+    """Review A3, the quiet refusal: their CAPTCHA ran on Send and nothing went. Was: pressed again through the form's
+    own submit and retyped (getting round their check), then retried another day. Now: one press, 'CAPTCHA refused',
+    the CAPTCHA-form route, no retry."""
+    import json
+    Handler.posts.clear()
+    fid = add_firm(lane, site, "conv1_rc_onsend.html?v=silent", key="rc_onsend_silent")
+    submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    m = lane.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    assert m["status"] == "failed" and m["blocked_reason"].startswith("CAPTCHA refused: their CAPTCHA ran"), dict(m)
+    ev = json.loads(lane.db.scalar("SELECT data FROM events WHERE firm_id=? AND type='form_failed' ORDER BY id DESC",
+                                   (fid,)))
+    assert not any("pressed Send again" in x or "key by key" in x for x in ev.get("fixes") or []), ev["fixes"]
+    notes = json.loads(lane.db.scalar("SELECT form_notes FROM firms WHERE id=?", (fid,)))
+    assert notes["captcha"] and notes.get("captcha_refused")
+    assert lane.db.kv_get(f"form_retry:{fid}") == "0" and lane.db.kv_get(f"captcha_on_send:{fid}")
+    assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) != "form"
+
+
 def test_refind_gives_script_only_captcha_firms_one_look(lane, site, browser):
     """Firms parked on 'none' ONLY for that script get FIND1's one more look; a CAPTCHA in the form never does."""
     import json

@@ -1,0 +1,15 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<!-- CONV1 (review A3): the page loads Google's reCAPTCHA script with no settings and nothing on the page uses it -
+     until Send: the theme's own EXTERNAL script (conv1_rc_onsend.js, so no inline call to see) makes an invisible
+     reCAPTCHA in its submit handler and asks it for a token, then posts the form. Before Send nothing can tell it apart
+     from conv1_rc_unused.html. ?v=silent: after the token their script sends nothing and says nothing. -->
+<form id="f">
+  <p><label for="n">Name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+</form>
+<p id="ok" style="display:none">Thank you for your message.</p>
+<script src="/recaptcha/api.js" defer></script>
+<script src="/conv1_rc_onsend.js" defer></script>
+</body></html>
