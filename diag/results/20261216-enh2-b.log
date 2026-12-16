@@ -1,0 +1,58 @@
+== diag 20261216-enh2-b at 2026-12-16T02:55:05Z (server time UTC) ==
+
+$ sql: SELECT substr(ts,1,10) day, note, COUNT(*) n, SUM(units) u, MIN(substr(ts,12,5)) first, MAX(substr(ts,12,5)) last FROM spend WHERE provider='brave' AND ts >= datetime('now','-2 days') GROUP BY 1,2 ORDER BY 1,2
+day	note	n	u	first	last
+2026-12-15	search	10	10	11:33	11:58
+2026-12-15	website_lookup	50	50	11:42	12:03
+2026-12-16	search	50	50	00:04	00:27
+2026-12-16	website_lookup	8	8	00:00	00:01
+(4 row(s))
+
+$ sql: SELECT ts, source, substr(data,1,200) d FROM events WHERE type='source_error' AND source='ctlog' ORDER BY id DESC LIMIT 8
+ts	source	d
+2026-12-16 02:05:40	ctlog	{"why": "robots.txt disallows", "keyword": "lettings"}
+2026-12-15 23:30:38	ctlog	{"why": "robots.txt disallows", "keyword": "lettings"}
+2026-12-15 23:21:51	ctlog	{"why": "robots.txt disallows", "keyword": "lettings"}
+(3 row(s))
+
+$ sql: SELECT key, substr(value,1,200) v FROM kv WHERE key LIKE 'ctlog_%' AND key NOT LIKE 'ctlog_maxid:%' ORDER BY key
+key	v
+ctlog_last_req	1797386740
+(1 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'ctlog_maxid:%' ORDER BY key
+key	value
+(0 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) d FROM events WHERE type='ctlog' ORDER BY id DESC LIMIT 6
+ts	d
+(0 row(s))
+
+$ sql: SELECT COUNT(*) n FROM firms f WHERE f.status IN ('verified','contacted') AND f.domain IS NOT NULL AND NOT EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id)
+n
+1477
+(1 row(s))
+
+$ sql: SELECT f.status, COALESCE(f.segment,'-') seg, COUNT(*) n FROM firms f WHERE f.domain IS NOT NULL AND f.status IN ('verified','contacted','found','checking') AND NOT EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id) GROUP BY 1,2 ORDER BY n DESC LIMIT 12
+status	seg	n
+verified	core	830
+contacted	core	280
+verified	finders	174
+contacted	finders	58
+verified	operators	48
+verified	event_driven	46
+contacted	operators	31
+contacted	event_driven	10
+checking	core	1
+(9 row(s))
+
+$ leadbot finder.ctlog --report
+New-website feed (Certificate Transparency, crt.sh)
+Domains remembered: none yet
+Form-ready from this feed: 0
+  2026-12-16 02:54 -: not fetched (-), 0 handed to the finder
+  2026-12-16 02:39 -: not fetched (-), 0 handed to the finder
+  2026-12-16 02:21 -: not fetched (-), 0 handed to the finder
+  2026-12-16 02:05 lettings: not fetched (not fetched), 0 handed to the finder
+  2026-12-16 01:50 -: not fetched (-), 0 handed to the finder
+  2026-12-16 01:32 -: not fetched (-), 0 handed to the finder
