@@ -39,7 +39,7 @@ NOT_AN_ATTEMPT = re.compile(
 GROUPS: list[tuple[str, str, str, re.Pattern]] = [(k, label, side, re.compile(rx, re.I)) for k, label, side, rx in [
     ("human_check", "Hidden 'confirm you're human' check after Send (goes to your CAPTCHA queue)", "their",
      r"confirm (?:that )?you'?re (?:a )?human|verify (?:that )?you are (?:a )?human|are you (?:a )?human|"
-     r"captcha|recaptcha|turnstile|hcaptcha|human verification|spam check failed"),
+     r"captcha|recaptcha|turnstile|hcaptcha|human verification|spam check failed|spamming\W+(?:\w+\W+){0,3}?javascript"),
     ("their_mail", "Their own email is broken, so nobody's messages reach them", "their",
      r"mail_failed|own email is broken|website'?s email is broken|smtp|phpmailer|email sending is not configured|email configuration is "
      r"incomplete|could not authenticate|mail server|message could not be sent|please email us|email us directly|"
@@ -51,6 +51,9 @@ GROUPS: list[tuple[str, str, str, re.Pattern]] = [(k, label, side, re.compile(rx
     # CONV1 (live 16 Dec #780 alixproperty): their page's own request to its form service failed ('Failed to fetch')
     ("their_endpoint", "Their form's own request failed ('Failed to fetch' / network error on their side)", "their",
      r"failed to fetch|networkerror when attempting"),
+    # CONV1: a thank-you on their page while nothing left the browser, even pressed again (never tried again)
+    ("their_not_connected", "Their form shows a thank-you but sends nothing (not connected)", "their",
+     r"showed a thank-you .{0,120}but no request left the browser|form isn'?t connected to anything"),
     ("their_server", "Their website crashed on Send (server error 5xx)", "their",
      r"http 5\d\d|server error 5\d\d|internal server error|server error\b|submission failed because of a server "
      r"error|network error"),

@@ -164,7 +164,10 @@ CAPTCHA_ERR = re.compile(
     r"(?:confirm|verify|prove)\s+(?:that\s+)?you\s+are\s+(?:a\s+)?(?:human|real|not\s+a\s+(?:ro)?bot)|"
     r"you(?:'|’)?re\s+not\s+a\s+(?:ro)?bot|human\s+verification|"
     # CONV1 (live 16 Dec #663 stgeorgespark: 'It appears you are not Human, if you are please try again!' after Send)
-    r"(?:appears|seems)\s+(?:that\s+)?you\s+are\s+not\s+(?:a\s+)?human|you\s+are\s+not\s+(?:a\s+)?human\b", re.I)
+    r"(?:appears|seems)\s+(?:that\s+)?you\s+are\s+not\s+(?:a\s+)?human|you\s+are\s+not\s+(?:a\s+)?human\b|"
+    # CONV1 (live 16 Dec #682 goodbyeasbestos, Contact Form 7 'validation_failed'): an anti-spam plugin's own refusal
+    # under the first box, 'Spamming or your Javascript is disabled !!' - a bot check, never got round
+    r"spamming\W+(?:\w+\W+){0,3}?javascript|spam\w*\W+or\W+(?:your\W+)?javascript\W+is\W+(?:disabled|off)", re.I)
 # their own mail is broken: the message never reaches them (live 15 Dec: 'SMTP Error: Could not authenticate',
 # CF7 mail_failed, 'Something went wrong. Please ... email us directly at x@...', 'could not be sent. Please email ...')
 MAIL_BROKEN = re.compile(

@@ -70,7 +70,7 @@ COMMON_PLUGINS = {
 }
 HUMAN_FAIL = re.compile(r"confirm you(?:'|’)?re human|confirm you are human|verify (?:that )?you(?:'|’)?re human|"
                         r"verify (?:that )?you are (?:a )?human|are you (?:a )?human|not a robot|human verification|"
-                        r"bot verification|verification failed", re.I)
+                        r"bot verification|verification failed|spamming\W+(?:\w+\W+){0,3}?javascript", re.I)
 MAIL_BROKEN = re.compile(r"mail_failed|smtp error|could not authenticate|email sending is not configured|"
                          r"mailer error|failed to send (?:your )?(?:message|email)|could not be sent|unable to send|"
                          r"message (?:was )?not sent|own mail is broken|their mail is broken|"
@@ -78,6 +78,139 @@ MAIL_BROKEN = re.compile(r"mail_failed|smtp error|could not authenticate|email s
 NOT_FOUND = re.compile(r"\bHTTP 404\b|\bHTTP 410\b|rest_no_route|\b404 not found\b|form route missing", re.I)
 LEARN_SLUG_MIN = 2              # human-check failures with the slug before it is learned
 LEARN_SLUG_SHARE = 0.6          # share of tried firms with the slug that failed that way
+
+# CONV1 (16 Dec; live 7 days: a Wix site's own form was accepted 1 time in ~40 tries - 29 ended in Wix's own
+# 'Verification - Please confirm you're human' challenge after Send, which the bot never solves or gets round): a Wix
+# form is a form with a human check. At check time the checker then routes it like any CAPTCHA form (email when an
+# address passes the address rules, else no channel); firms already waiting in the forms lane, and firms the lane
+# meets on the page, take the same route (route_wix / sweep_wix). A third-party form on a Wix site (HubSpot, Jotform,
+# Formspree ...) is judged on its own. Switch: limits forms.wix_human_check (true).
+WIX_CHECK = "wix_forms"
+WIX_WHY = ("Wix form: Wix asks automated senders to prove they're human after Send (we never solve that; "
+           "Wix forms accepted 1 of ~40 tries)")
+SWEEP_WIX_KEY, SWEEP_WIX_VERSION = "sweep_wix_ran", "2026-12-16"
+
+
+def wix_on(ctx) -> bool:
+    try:
+        v = ctx.limits.get("forms", "wix_human_check", default=True)
+    except (TypeError, AttributeError):
+        return True
+    return v is not False and str(v).strip().lower() not in ("false", "no", "off", "0")
+
+
+def wix_form(sig: dict | None, tool: str | None = None) -> bool:
+    """The form is Wix's own: the form tool says Wix, or the site is built in Wix and no other form tool is named."""
+    sig = sig or {}
+    t = tool or sig.get("tool")
+    if t == "Wix":
+        return True
+    return sig.get("builder") == "wix" and t in (None, "", "custom")
+
+
+def wix_live(page, form: dict) -> bool:
+    """The form on the page the lane just loaded is a Wix form (the same reading as ack_predict.before_click)."""
+    from .ack_predict import SIGNALS_JS, detect_tool
+    try:
+        sig = page.frames[0].evaluate(SIGNALS_JS, 0) or {}
+        sig["frame_url"] = page.frames[form["frame"]].url if form.get("frame") else ""
+    except Exception:                                            # noqa: BLE001 - can't read it: not Wix
+        return False
+    return detect_tool(form, sig) == "Wix"
+
+
+def _wix_notes(notes: dict | None) -> dict:
+    notes = dict(notes or {})
+    sig = dict(_signals(notes))
+    if sig or notes.get("signals") is not None:
+        sig["human_check"] = sorted(set(sig.get("human_check") or []) | {WIX_CHECK})
+        notes["signals"] = sig
+    return {**notes, "captcha": True, "usable": False,
+            "human_check": sorted(set(notes.get("human_check") or []) | {WIX_CHECK}),
+            "captcha_kind": sorted(set(notes.get("captcha_kind") or []) | {"human check"}),
+            "captcha_signals": list(dict.fromkeys(list(notes.get("captcha_signals") or []) + ["Wix form verification"]))[:8]}
+
+
+def route_wix(ctx, firm, notes: dict | None, why: str = WIX_WHY) -> str:
+    """A Wix form, never pressed: the form is marked as one with a human check and the firm takes the normal route of
+    a CAPTCHA form - Ray's CAPTCHA queue only while he has it on; else the email lane when the firm has an address
+    that passes the checks (contact_sendable; the email lane's own limits and gates apply); else no channel. A firm
+    already contacted only leaves the form rotation (its channel is never touched). The send gate refuses a lane form
+    send to it (kv form_filter, kind human_check). -> 'assist' | 'email' | 'none' | 'rotation'."""
+    db, fid = ctx.db, firm["id"]
+    today = ctx.now().date()
+    notes = _wix_notes(notes if notes is not None else _notes_of(firm))
+    db.execute("UPDATE firms SET form_notes=?, updated_at=datetime('now') WHERE id=?", (json.dumps(notes), fid))
+    db.kv_set(f"{FILTER}{fid}", json.dumps({"kind": "human_check", "why": why[:160], "at": today.isoformat(),
+                                            "until": (today + timedelta(days=FILTER_DAYS)).isoformat()}))
+    if firm["status"] != "verified":
+        db.execute("UPDATE firms SET form_url=NULL, updated_at=datetime('now') WHERE id=?", (fid,))
+        to = "rotation"
+    else:
+        try:
+            from leadbot.assist.core import is_on
+            assist = bool(is_on(ctx))
+        except Exception:                                        # noqa: BLE001
+            assist = False
+        to = "assist" if assist else "none"
+        if not assist:
+            try:
+                from leadbot.checker.check import contact_sendable
+                if any(contact_sendable(ctx, c) for c in db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0 "
+                                                                "ORDER BY is_generic, id", (fid,))):
+                    to = "email"
+            except Exception as e:                               # noqa: BLE001 - no address -> no channel
+                import logging
+                logging.getLogger(__name__).warning("wix route for firm %s: %s", fid, e)
+        db.execute("UPDATE firms SET channel=?, updated_at=datetime('now') WHERE id=?", (to, fid))
+    db.log_event("form_filtered", fid, "prefilter", {"kind": "human_check", "why": why[:160], "wix": True, "to": to})
+    return to
+
+
+def _notes_of(firm) -> dict:
+    try:
+        return json.loads(firm["form_notes"] or "{}") or {}
+    except (ValueError, TypeError, KeyError, IndexError):
+        return {}
+
+
+def sweep_wix(ctx) -> dict:
+    """Verified firms still waiting in the forms lane with a Wix form (the checker's stored signals, or the form tool
+    an earlier try read on their page), and verified firms parked on no channel only because their Wix form showed
+    its human check after Send: the normal CAPTCHA-form route (route_wix). Nothing is sent from here."""
+    out = {"assist": 0, "email": 0, "none": 0, "rotation": 0}
+    if not wix_on(ctx):
+        return out
+    rows = ctx.db.all(
+        "SELECT f.*, (SELECT m.form_tool FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND "
+        "m.form_tool IS NOT NULL ORDER BY m.id DESC LIMIT 1) AS last_tool FROM firms f WHERE f.status='verified' AND "
+        "f.channel IN ('form','none') AND (f.form_notes LIKE '%wix%' OR f.form_notes LIKE '%Wix%' OR EXISTS ("
+        "SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND m.form_tool='Wix'))")
+    for f in rows:
+        notes = _notes_of(f)
+        if not wix_form(_signals(notes), f["last_tool"] if f["last_tool"] == "Wix" else None):
+            continue
+        if f["channel"] == "none":
+            d = filtered(ctx.db, f["id"]) or {}
+            # only firms whose ONE known block is the human check after Send (never a broken / firewall / mailto form)
+            human = d.get("kind") == "human_check" or bool(HUMAN_FAIL.search(str(notes.get("captcha_refused") or "")))
+            if not human or (d.get("kind") not in (None, "human_check")) or WIX_CHECK in (notes.get("human_check") or []):
+                continue
+            if (notes.get("form_problem") or notes.get("blocked") or notes.get("no_solicitation")
+                    or notes.get("resident_repair_form") or notes.get("careers")):
+                continue
+        out[route_wix(ctx, f, notes)] += 1
+    return out
+
+
+def sweep_wix_once(ctx) -> dict | None:
+    """sweep_wix once after this release (the nightly job keeps it up after that). Never twice."""
+    if getattr(ctx, "dry_run", False) or ctx.db.kv_get(SWEEP_WIX_KEY) == SWEEP_WIX_VERSION:
+        return None
+    ctx.db.kv_set(SWEEP_WIX_KEY, SWEEP_WIX_VERSION)
+    out = sweep_wix(ctx)
+    ctx.db.log_event("wix_swept", None, "prefilter", out)
+    return out
 
 
 # ---------------------------------------------------------------- schema
@@ -149,7 +282,10 @@ def at_check(ctx, firm_id: int, notes: dict) -> dict:
     if extra:
         sig = {**sig, "human_check": sorted(set(sig.get("human_check") or []) | set(extra))}
         notes = {**notes, "signals": sig}
-    hard = sorted(set(sig.get("human_check") or []) & hard_human_keys(ctx))
+    if wix_on(ctx) and wix_form(sig):           # CONV1: a Wix form shows Wix's own human check after Send
+        sig = {**sig, "human_check": sorted(set(sig.get("human_check") or []) | {WIX_CHECK})}
+        notes = {**notes, "signals": sig}
+    hard = sorted(set(sig.get("human_check") or []) & (hard_human_keys(ctx) | ({WIX_CHECK} if wix_on(ctx) else set())))
     if sig.get("mailto"):
         notes = {**notes, "mailto": True}
     if hard and notes.get("form_kind", "general") in ("general", "unknown"):
@@ -424,6 +560,10 @@ def apply_scores(ctx) -> dict:
 def nightly(ctx) -> dict:
     """Job 'form_predict': back-fill signals, sweep failures, learn rates, re-order the queue."""
     out = {"backfilled": backfill_signals(ctx), "filtered": sweep_failures(ctx, hours=72)}
+    try:
+        out["wix"] = sweep_wix(ctx)             # CONV1: Wix forms take the CAPTCHA-form route (after sweep_failures)
+    except Exception:                           # noqa: BLE001 - never stops the nightly job
+        out["wix"] = "error"
     learned = learn(ctx)
     out["tried"] = learned["overall"]["n"]
     out["demoted_groups"] = learned["demoted"]
