@@ -300,7 +300,7 @@ def test_rays_test_number_any_time_but_only_with_the_switch_and_the_line(ctx, mo
     assert calls.test_call_now(ctx, transport=line)["why"] == "voice calls are OFF (limits voice.enabled)"
     from datetime import datetime
     from zoneinfo import ZoneInfo
-    ctx.limits = _Lim(ctx.limits, enabled=True, monthly_cap_gbp=5, per_day=0)
+    ctx.limits = _Lim(ctx.limits, enabled=True, monthly_cap_gbp=5, per_day=0, test_only=False)   # a firm row
     ctx.now = lambda: datetime(2027, 1, 9, 21, 0, tzinfo=ZoneInfo("Europe/London"))      # Saturday night
     assert calls.gate(ctx, transport=line)                                 # a normal call: not now
     res = calls.test_call_now(ctx, transport=line)

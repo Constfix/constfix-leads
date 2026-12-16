@@ -114,13 +114,17 @@ def test_persona_and_knowledge_only_from_approved_copy():
     sp = script.system_prompt("Oak Block Management Ltd", "Jane", True)
     for want in ("warm", "light, gentle sense of humour", "laugh along", "sympathetic", "one or two sentences",
                  "British English", "Never claim to be human", "Never give yourself a job title",
-                 "Never invent a personal life", "Never name any client", "never give any price",
+                 "Never invent a personal life", "never any other firm", "the ONLY price you may give is the call-out",
                  "Never book, schedule", "Never discuss gas or boilers", "Never claim fire-door certification",
                  "Never promise an arrival or response time"):
         assert want in sp, want
     for k in ("services", "accreditations", "warranty", "area"):
         assert facts.FACTS[k].replace("GBP", "£") in script.FACTS         # leadbot/facts.py, word for word
-    assert "pricing" not in script.FACTS and "120" not in script.FACTS.replace("12550743", "")
+    assert "pricing" not in script.FACTS                                           # Ray 17 Dec 00:32: only this price
+    assert script.FACTS.count("£") == 3 and ("call-out price, word for word: £120 + VAT call-out to attend, "
+                                             "investigate, find the problem and quote; every job quoted before work "
+                                             "starts") in script.FACTS
+    assert "Urang, Crabtree, IPM, Rendall & Rittner, HML Group, Fexco Property Services, Encore" in script.FACTS
     assert "we work right through Christmas, including the 31st" in script.FACTS
     src = (ROOT / "leadbot" / "voice" / "script.py").read_text()
     for f in ("leadbot/facts.py", "leadbot/outreach_mail/writer.py", "config/company_profile.yaml"):
@@ -136,9 +140,12 @@ def test_persona_and_knowledge_only_from_approved_copy():
     ("As a manager I can tell you we're very reliable.", "claimed to be a person / personal details"),
     ("I've been busy all morning!", "claimed to be a person / personal details"),
     ("It's £95 for a visit.", "price"),
-    ("Our call-out is £120 + VAT.", "price"),
+    ("Our day rate is £300.", "price"),
+    ("We charge per hour for that.", "price"),
     ("We do a lot for Urang and Crabtree.", "client named"),
-    ("Our clients include some big agents.", "client named"),
+    ("We already work with managing agents like Foxtons.", "client named"),
+    ("We look after all of Urang's blocks in Camden.", "client named"),
+    ("Petty Son & Prestwich use us.", "client named"),
 ])
 def test_in_code_replacements(bad, why):
     spoken, got = script.check_reply(bad)

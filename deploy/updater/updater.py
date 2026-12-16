@@ -512,6 +512,12 @@ class Updater:
             if core.tag_key(t) and t not in keep:
                 self.r.run(["docker", "image", "rm", f"{self.image}:{t}"], timeout=120)
 
+    def _clear_pending(self, tag: str) -> None:
+        """REVIEW1 R3: a release that failed while (re-)staging is no longer pending (the voice step and the status
+        would otherwise keep waiting for it)."""
+        if self.st["pending"] == tag:
+            self.st["pending"], self.st["waiting_for"], self.st["waiting_since"] = None, None, None
+
     def maybe_deploy(self) -> str:
         st = self.st
         tag = core.select_release(self.tags(), st["deployed"], st["failed"])
@@ -521,6 +527,7 @@ class Updater:
             ok, why = self.tag_ok(tag)
             if not ok:
                 st["failed"] = st["failed"] + [tag]
+                self._clear_pending(tag)
                 st.add_history({"tag": tag, "result": "refused", "why": why})
                 self.publish_status({"tag": tag, "result": "refused", "why": why})
                 return f"refused {tag}: {why}"
@@ -529,12 +536,14 @@ class Updater:
                 self.build(tag)
             except Exception as e:
                 st["failed"] = st["failed"] + [tag]
+                self._clear_pending(tag)
                 st.add_history({"tag": tag, "result": "build failed", "why": str(e)[-300:]})
                 self.publish_status({"tag": tag, "result": "build failed", "why": str(e)[-300:]})
                 return f"build failed {tag}"
             ok, out = self.precheck(tag)
             if not ok:
                 st["failed"] = st["failed"] + [tag]
+                self._clear_pending(tag)
                 st.add_history({"tag": tag, "result": "precheck failed", "why": out[-600:]})
                 self.publish_status({"tag": tag, "result": "precheck failed", "why": out[-600:]})
                 return f"precheck failed {tag}"
@@ -632,13 +641,17 @@ class Updater:
         start, end = self.VOICE_NIGHT
         return hour >= start or hour < end
 
-    def _release_waiting(self) -> bool:
-        if self.st["pending"]:
-            return True
+    def _release_waiting(self) -> str | None:
+        """The release a voice build must not hold up, None, or '?' (the list could not be read: don't build). A
+        'pending' that already failed does not count (REVIEW1 R3)."""
         try:
-            return core.select_release(self.tags(), self.st["deployed"], self.st["failed"]) is not None
+            nxt = core.select_release(self.tags(), self.st["deployed"], self.st["failed"])
         except Exception:                                # can't tell: don't start a build
-            return True
+            return "?"
+        pend = self.st["pending"]
+        if pend and pend not in (self.st["failed"] or []):
+            return pend
+        return nxt
 
     def _quiet_for_voice(self) -> tuple[bool, str]:
         if core.call_in_progress(self.db, self.clock()):
@@ -738,8 +751,11 @@ class Updater:
                 failed_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)).total_seconds() < \
                 self.VOICE_RETRY_H * 3600:
             return f"voice: build failed for {tag} (next try {self.VOICE_RETRY_H} h later or next release)"
-        if self._release_waiting():
-            return "voice: a release is waiting to deploy - build after it"
+        waiting = self._release_waiting()
+        if waiting == "?":
+            return "voice: the release list could not be read - build later"
+        if waiting:
+            return f"voice: release {waiting} is waiting to deploy - build after it"
         heavy = self._voice_heavy_key()
         if heavy != vs.get("heavy_key") and not self._night():
             return "voice: first / uncached build waits for the night (21:00-07:00 London)"

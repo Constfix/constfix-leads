@@ -12,6 +12,9 @@ case "$SIP_CALLER_ID" in *2081448113*) echo "AI calls: 020 8144 8113 is never us
 # UDP (default) or TCP to the provider (Settings 'AI calls: SIP transport'); TCP adds ;transport=tcp to the URIs
 SIP_TRANSPORT=$(grep -E "^SIP_TRANSPORT=" "$SECRETS" 2>/dev/null | head -1 | cut -d= -f2- | tr 'A-Z' 'a-z' || true)
 case "$SIP_TRANSPORT" in tcp) SIP_URI_SUFFIX=";transport=tcp";; *) SIP_TRANSPORT=udp; SIP_URI_SUFFIX="";; esac
+# Register the line (default yes) - or not (Settings 'AI calls: register the line' = no): a trunk that authenticates
+# outbound calls without a registration (e.g. a Telnyx credential connection) then never sees this box as a phone
+SIP_REGISTER=$(grep -E "^SIP_REGISTER=" "$SECRETS" 2>/dev/null | head -1 | cut -d= -f2- | tr 'A-Z' 'a-z' || true)
 # a value may hold sed's special characters (a generated password with & or |): escaped before use
 esc() { printf '%s' "$1" | sed -e 's/[\\/&|]/\\&/g'; }
 for f in /etc/asterisk-templates/*.conf.tmpl; do
@@ -20,6 +23,7 @@ for f in /etc/asterisk-templates/*.conf.tmpl; do
       -e "s|@SIP_PASSWORD@|$(esc "$SIP_PASSWORD")|g" -e "s|@SIP_CALLER_ID@|$(esc "$SIP_CALLER_ID")|g" \
       -e "s|@ASTERISK_ARI_PASSWORD@|$(esc "$ASTERISK_ARI_PASSWORD")|g" \
       -e "s|@SIP_TRANSPORT@|$SIP_TRANSPORT|g" -e "s|@SIP_URI_SUFFIX@|$SIP_URI_SUFFIX|g" "$f" > "$out"
+  if [ "$SIP_REGISTER" = "no" ]; then sed -i '/^;REG-BEGIN/,/^;REG-END/d' "$out"; fi
   chmod 600 "$out"
 done
 for f in /etc/asterisk-templates/*.conf; do cp "$f" /etc/asterisk/; done

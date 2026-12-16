@@ -158,6 +158,12 @@ def gate(ctx, test: bool = False, transport=None, now: datetime | None = None) -
     return None
 
 
+def _settings_phone() -> str | None:
+    """Ray's own phone from the Settings page (VOICE_TEST_NUMBER), normalised - or None."""
+    import os
+    return consent.norm_any_number(os.environ.get("VOICE_TEST_NUMBER"))
+
+
 def why_not(ctx, r, test: bool, today: date) -> str | None:
     """Why this consent row may not be called now (None = it may)."""
     c = cfg(ctx)
@@ -166,6 +172,8 @@ def why_not(ctx, r, test: bool, today: date) -> str | None:
     if test:
         if not r["test"]:
             return "not marked for testing"
+        if c.get("test_only", True) and r["line"] != "test" and r["number"] != _settings_phone():
+            return "test-only mode: only your own test phone (Settings), not a firm's row"   # REVIEW1 R2
     elif r["line"] == "test":
         return "Ray's own test phone: test calls only"
     else:
@@ -221,6 +229,9 @@ def run(ctx, test: bool = False, limit: int = 1, transport=None, now: datetime |
         return {"placed": 0, "why": why}
     rows = eligible(ctx, test, (now or ctx.now()).date(), limit=max(1, limit))
     if not rows:
+        if test and cfg(ctx).get("test_only", True):
+            return {"placed": 0, "why": "nobody to call now (test-only mode: only your own phone from the Settings "
+                                        "page is called)"}
         return {"placed": 0, "why": "nobody to call now" + (" (no row marked 'test')" if test else "")}
     res = place(ctx, rows[0], tr, test)
     return {"placed": int(res["placed"]), **({"why": res["why"]} if not res["placed"] else {}), "call": res["call"]}
@@ -230,8 +241,7 @@ def sync_test_phone(ctx) -> int | None:
     """Ray's own phone from the Settings page (VOICE_TEST_NUMBER, any country - a Telnyx trial calls only the number
     verified there) -> a consent row marked 'test', line 'test' (never called by the normal dialer). Live database
     only; the number never goes into an event or a log. -> its row id, or None."""
-    import os
-    num = consent.norm_any_number(os.environ.get("VOICE_TEST_NUMBER"))
+    num = _settings_phone()
     if not num:
         return None
     ensure(ctx.db)

@@ -292,7 +292,7 @@ class CallSession:
                 for snt in sentences:
                     if script.ends(snt):
                         end = True
-                    words, why = script.check_reply(snt)
+                    words, why = script.check_reply(snt, self.row["company"] if self.row else None)
                     if why == "empty":
                         why = None
                         continue
