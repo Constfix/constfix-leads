@@ -1,0 +1,155 @@
+== diag r1-sources-1 at 2026-12-16T13:32:32Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN instr(source,':')>0 THEN substr(source,1,instr(source,':')-1)||':'||substr(source,instr(source,':')+1,12) ELSE source END AS src, count(*) n, sum(status IN ('verified','contacted','replied')) ok, sum(channel='form') form, sum(status='rejected') rej FROM firms WHERE created_at >= datetime('now','-3 days') GROUP BY src ORDER BY form DESC LIMIT 40
+src	n	ok	form	rej
+ch_bulk	1137	609	264	520
+forms_used	1081	515	168	560
+companies_house	800	318	137	476
+brave	347	69	26	276
+directory:tpo	168	76	14	90
+directory:safeagent	88	30	7	58
+ico	37	16	5	21
+directory:lca	100	14	5	86
+directory:tpi	72	18	4	53
+directory:rics	19	5	2	14
+rsh	7	1	1	6
+member_list:arco	7	2	1	5
+directory:fia	19	5	1	14
+osm	22	3	0	19
+network:mulalley	1	0	0	1
+network:mears	1	0	0	1
+network:ian_williams	1	0	0	1
+network:homeserve_uk	1	0	0	1
+network:fortem	1	0	0	1
+network:fixflo_marke	1	0	0	1
+directory:ipla	4	1	0	3
+award	8	0	None	8
+(22 row(s))
+
+$ sql: SELECT CASE WHEN instr(source,':')>0 THEN substr(source,1,instr(source,':')-1)||':'||substr(source,instr(source,':')+1,12) ELSE source END AS src, count(*) n, sum(channel='form') form, min(created_at) first FROM firms GROUP BY src ORDER BY n DESC LIMIT 40
+src	n	form	first
+ch_bulk	1137	264	2026-12-15 13:28:29
+forms_used	1081	168	2026-12-15 12:38:06
+companies_house	800	137	2026-12-15 11:42:52
+brave	347	26	2026-12-15 11:33:41
+directory:tpo	168	14	2026-12-15 14:55:09
+directory:lca	100	5	2026-12-15 15:35:55
+directory:safeagent	88	7	2026-12-16 12:44:43
+directory:tpi	72	4	2026-12-15 13:53:06
+ico	37	5	2026-12-15 23:31:01
+osm	22	0	2026-12-15 13:16:43
+directory:rics	19	2	2026-12-15 20:41:54
+directory:fia	19	1	2026-12-15 18:35:37
+award	8	None	2026-12-15 20:17:14
+rsh	7	1	2026-12-16 08:04:26
+member_list:arco	7	1	2026-12-15 20:51:49
+directory:ipla	4	0	2026-12-15 19:14:33
+network:mulalley	1	0	2026-12-16 08:56:44
+network:mears	1	0	2026-12-16 08:56:44
+network:ian_williams	1	0	2026-12-16 08:56:43
+network:homeserve_uk	1	0	2026-12-16 08:56:42
+network:fortem	1	0	2026-12-15 20:51:43
+network:fixflo_marke	1	0	2026-12-15 20:51:42
+(22 row(s))
+
+$ sql: SELECT reject_reason, count(*) FROM firms WHERE created_at >= datetime('now','-3 days') AND status='rejected' GROUP BY reject_reason ORDER BY 2 DESC LIMIT 20
+reject_reason	count(*)
+not confirmed corporate (PECR)	697
+no target segment fit (site doesn't show a target type)	256
+site unreachable or blocks bots (blocked)	237
+outside area (London and the towns within about an hour of it)	117
+no usable form without CAPTCHA, no email	76
+site unreachable or blocks bots (ConnectError)	75
+site unreachable or blocks bots (ConnectTimeout)	47
+repair contractor that competes with us	47
+area unknown	45
+segment 'sellers' is switched off	35
+looks inactive: files dormant accounts at Companies House (not trading)	34
+segment check failed (AI error), retry later	33
+not a firm type that hires contractors (property sourcing / investment deals)	30
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)	24
+council / large housing association: supplier portal only, listed for Ray	24
+not a firm type that hires contractors (inventory clerk / referencing / relocation)	22
+sole trader / ordinary partnership (PECR)	20
+site unreachable or blocks bots (blocked HTTP 403)	20
+not a firm type that hires contractors (finance / investment / advisory only)	20
+looks inactive: confirmation statement overdue at Companies House	18
+(20 row(s))
+
+$ leadbot finder.source_score --report --days 7
+Sources, last 7 days (firms): found -> checked -> leads -> sent -> accepted -> auto-reply -> person replied -> positive | weight
+ALL: 3922 -> 3922 -> 1448 -> 476 -> 360 -> 33 -> 9 -> 2
+source:ch_bulk: 1137 -> 1137 -> 503 -> 273 -> 209 (77%) -> 15 -> 5 (2%) -> 1 | x0.964
+sic:68320: 638 -> 638 -> 292 -> 155 -> 119 (77%) -> 10 -> 3 (3%) -> 1 | x1.006
+source:companies_house: 800 -> 800 -> 258 -> 134 -> 109 (81%) -> 14 -> 2 (2%) -> 0 | x0.805
+source:directories: 470 -> 470 -> 130 -> 28 -> 18 (64%) -> 1 -> 1 (6%) -> 0 | x1.379
+sic:68310: 77 -> 77 -> 41 -> 27 -> 19 (70%) -> 1 -> 1 (5%) -> 0 | x1.356
+sic:74909: 102 -> 102 -> 52 -> 25 -> 23 (92%) -> 2 -> 0 (0%) -> 0 | x0.635
+source:brave: 347 -> 347 -> 61 -> 21 -> 16 (76%) -> 1 -> 1 (6%) -> 1 | x1.429
+sic:68201: 101 -> 101 -> 28 -> 18 -> 12 (67%) -> 0 -> 0 (0%) -> 0 | -
+sic:68209: 71 -> 71 -> 29 -> 17 -> 14 (82%) -> 0 -> 1 (7%) -> 0 | -
+source:forms_used: 1081 -> 1081 -> 478 -> 15 -> 6 (40%) -> 2 -> 0 (0%) -> 0 | -
+dir:tpo: 168 -> 168 -> 66 -> 10 -> 6 (60%) -> 0 -> 0 (0%) -> 0 | -
+dir:tpi: 72 -> 72 -> 16 -> 7 -> 3 (43%) -> 1 -> 1 (33%) -> 0 | -
+sic:98000: 37 -> 37 -> 14 -> 7 -> 1 (14%) -> 0 -> 0 (0%) -> 0 | -
+sic:70229: 20 -> 20 -> 8 -> 6 -> 6 (100%) -> 0 -> 0 (0%) -> 0 | -
+sic:71122: 11 -> 11 -> 7 -> 6 -> 6 (100%) -> 1 -> 0 (0%) -> 0 | -
+dir:lca: 100 -> 100 -> 12 -> 5 -> 4 (80%) -> 0 -> 0 (0%) -> 0 | -
+dir:safeagent: 88 -> 88 -> 27 -> 4 -> 4 (100%) -> 0 -> 0 (0%) -> 0 | -
+source:ico: 37 -> 37 -> 12 -> 4 -> 2 (50%) -> 0 -> 0 (0%) -> 0 | -
+sic:74902: 23 -> 23 -> 10 -> 4 -> 4 (100%) -> 1 -> 0 (0%) -> 0 | -
+sic:71129: 17 -> 17 -> 9 -> 3 -> 2 (67%) -> 0 -> 0 (0%) -> 0 | -
+sic:71200: 14 -> 14 -> 4 -> 2 -> 2 (100%) -> 0 -> 0 (0%) -> 0 | -
+sic:66210: 5 -> 5 -> 3 -> 2 -> 1 (50%) -> 0 -> 0 (0%) -> 0 | -
+dir:fia: 19 -> 19 -> 5 -> 1 -> 1 (100%) -> 0 -> 0 (0%) -> 0 | -
+dir:rics: 19 -> 19 -> 3 -> 1 -> 0 (0%) -> 0 -> 0 (-) -> 0 | -
+source:member_list: 7 -> 7 -> 2 -> 1 -> 0 (0%) -> 0 -> 0 (-) -> 0 | -
+
+$ leadbot finder.quota --report --days 3
+Source yield, last 3 days (checked -> verified -> form leads); 'low' = form leads under 5% over 50+ checked -> quota x0.25
+  source:ch_bulk          1137 ->  609 ( 54%) ->  261 ( 23%)  ok
+  source:companies_house   800 ->  318 ( 40%) ->  135 ( 17%)  ok
+  sic:68320                638 ->  351 ( 55%) ->  147 ( 23%)  ok
+  source:directories       470 ->  149 ( 32%) ->   32 (  7%)  ok
+  source:brave             347 ->   69 ( 20%) ->   26 (  7%)  ok
+  dir:tpo                  168 ->   76 ( 45%) ->   13 (  8%)  ok
+  sic:74909                102 ->   63 ( 62%) ->   26 ( 25%)  ok
+  sic:68201                101 ->   34 ( 34%) ->   16 ( 16%)  ok
+  dir:lca                  100 ->   14 ( 14%) ->    5 (  5%)  ok
+  dir:safeagent             88 ->   30 ( 34%) ->    7 (  8%)  ok
+  sic:68310                 77 ->   49 ( 64%) ->   24 ( 31%)  ok
+  dir:tpi                   72 ->   18 ( 25%) ->    4 (  6%)  ok
+  sic:68209                 71 ->   38 ( 54%) ->   17 ( 24%)  ok
+  sic:98000                 37 ->   16 ( 43%) ->    2 (  5%)  too few to judge
+  source:ico                37 ->   16 ( 43%) ->    5 ( 14%)  too few to judge
+  sic:74902                 23 ->   14 ( 61%) ->    4 ( 17%)  too few to judge
+  source:osm                22 ->    3 ( 14%) ->    0 (  0%)  too few to judge
+  sic:70229                 20 ->   10 ( 50%) ->    6 ( 30%)  too few to judge
+  dir:fia                   19 ->    5 ( 26%) ->    1 (  5%)  too few to judge
+  dir:rics                  19 ->    5 ( 26%) ->    2 ( 11%)  too few to judge
+  sic:71129                 17 ->   10 ( 59%) ->    5 ( 29%)  too few to judge
+  sic:71200                 14 ->    5 ( 36%) ->    4 ( 29%)  too few to judge
+  sic:71122                 11 ->    8 ( 73%) ->    6 ( 55%)  too few to judge
+  sic:55900                  8 ->    1 ( 12%) ->    1 ( 12%)  too few to judge
+  sic:66220                  8 ->    5 ( 62%) ->    0 (  0%)  too few to judge
+  source:award               8 ->    0 (  0%) ->    0 (  0%)  too few to judge
+  source:member_list         7 ->    2 ( 29%) ->    1 ( 14%)  too few to judge
+  source:rsh                 7 ->    1 ( 14%) ->    1 ( 14%)  too few to judge
+  source:network             6 ->    0 (  0%) ->    0 (  0%)  too few to judge
+  sic:66210                  5 ->    3 ( 60%) ->    2 ( 40%)  too few to judge
+  dir:ipla                   4 ->    1 ( 25%) ->    0 (  0%)  too few to judge
+  sic:66290                  3 ->    1 ( 33%) ->    1 ( 33%)  too few to judge
+  sic:74901                  2 ->    1 ( 50%) ->    0 (  0%)  too few to judge
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 13:32 (UK)
+Today: 133/1000 forms · firms tried 333 · real sends per firm tried 0.4
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 981.8/h (6 workers) · actual 9/h (last 3 h) · 10.46 h of window left
+Checker: 0 waiting (limit 6480) · 101.3 checked/h · +14.3 form-ready/h · form-ready rate 16.0%
+Finder last 3 h: directories 150, companies_house 62, ico 12, rsh 1
+Accepted by the sites today: 133 of 133 real sends · accept rate 100% (today)
+Forecast: 192/1000 (capacity 10270, from supply 60), ~192 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days)
+In force: discovery boost level 2 until 13:57 · bulk widened yes
+Last run 13:17: short of firms - did: finder sped up, more bulk-file groups, 1 timed-out firms re-checked

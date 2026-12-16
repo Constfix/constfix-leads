@@ -1,0 +1,2241 @@
+== diag lead3-chnames-1 at 2026-12-16T13:32:26Z (server time UTC) ==
+
+$ sql: SELECT substr(query,1,9) code, COUNT(*) slices, SUM(last_run >= datetime('now','-1 day')) ran_24h, SUM(found) found, SUM(retired) retired FROM keywords WHERE source='companies_house' GROUP BY 1 ORDER BY 3 DESC
+code	slices	ran_24h	found	retired
+sic:68310	153	152	19	0
+sic:98000	153	150	10	0
+sic:68320	153	142	694	0
+sic:74902	115	115	7	0
+sic:74901	115	115	0	0
+sic:71129	115	115	0	0
+sic:71122	115	115	0	0
+sic:66290	115	115	0	0
+sic:66220	115	115	1	0
+sic:74909	115	114	2	0
+sic:70229	115	114	0	0
+sic:66210	115	114	0	0
+sic:55900	115	114	0	0
+sic:71200	115	113	9	0
+sic:68201	115	111	25	0
+sic:68209	115	102	2	0
+sic:81100	38	0	31	0
+(17 row(s))
+
+$ sql: SELECT query, runs, found, last_run FROM keywords WHERE source='companies_house' ORDER BY last_run DESC LIMIT 15
+query	runs	found	last_run
+sic:68209 Twickenham	1	0	2026-12-16 13:28:21
+sic:68209 Barking	1	0	2026-12-16 13:28:21
+sic:55900 Sidcup	1	0	2026-12-16 13:28:18
+sic:68209 Hounslow	1	0	2026-12-16 13:27:53
+sic:68209 Hayes	1	0	2026-12-16 13:27:53
+sic:55900 Hitchin	1	0	2026-12-16 13:27:44
+sic:68209 Dagenham	1	0	2026-12-16 13:24:57
+sic:68209 Waltham Cross	1	0	2026-12-16 13:24:54
+sic:68209 Slough	1	0	2026-12-16 13:24:44
+sic:68209 Epsom	1	0	2026-12-16 13:24:36
+sic:68209 Edgware	1	0	2026-12-16 13:24:28
+sic:68209 Chigwell	1	0	2026-12-16 13:22:27
+sic:68209 Richmond	1	0	2026-12-16 13:21:54
+sic:68209 Pinner	1	0	2026-12-16 13:21:39
+sic:68209 Hornchurch	1	0	2026-12-16 13:21:38
+(15 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'finder_ch_stats:%' ORDER BY key DESC LIMIT 3
+key	value
+finder_ch_stats:2026-12-16	{"companies": 258939, "skip_name": 196362, "skip_seen": 5394, "looked_up": 16760, "lookup_seconds": 34138.9, "skip_blocked": 504, "seconds": 17564.0, "new": 209, "skip_rmc": 39917, "guessed": 236, "skip_captcha_site": 323, "skip_trades_elsewhere": 20, "capped": 1, "failed_queries": 9, "resting": 95}
+finder_ch_stats:2026-12-15	{"companies": 46672, "skip_rmc": 9759, "looked_up": 18647, "lookup_seconds": 39428.7, "skip_captcha_site": 400, "skip_name": 16815, "guessed": 492, "seconds": 16122.7, "new": 448, "skip_blocked": 174, "skip_seen": 1274, "skip_trades_elsewhere": 21}
+(2 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'guess_daily%' OR key LIKE 'ch_budget%' OR key LIKE 'ch_requests%' OR key LIKE 'ch_calls%' ORDER BY key DESC LIMIT 12
+key	value
+(0 row(s))
+
+$ sql: SELECT f.name, f.source, f.status, f.segment FROM firms f WHERE f.status IN ('verified','contacted','replied','approved') AND f.segment='core' AND f.source NOT IN ('companies_house','ch_bulk') AND f.is_corporate=1 ORDER BY f.id DESC LIMIT 700
+name	source	status	segment
+South East Leasehold	directory:rics	verified	core
+D&G Lettings Ltd	directory:tpo	verified	core
+Equity London Limited	directory:tpo	verified	core
+Hestia Lettings and Management	directory:tpo	verified	core
+Reay Smith Property Limited	directory:safeagent	contacted	core
+Smart Properties & Investments Limited	directory:safeagent	verified	core
+Paradisus Ltd	directory:safeagent	verified	core
+Vale and Marsh Ltd	directory:safeagent	verified	core
+Westwood MD Ltd	directory:safeagent	verified	core
+Hawksman Real Estate Limited	directory:safeagent	verified	core
+James Perry & Partners Limited	directory:safeagent	verified	core
+Addressed National Limited	directory:safeagent	verified	core
+Rosewood Real Estates Ltd	directory:safeagent	verified	core
+Evington Properties Ltd	directory:safeagent	verified	core
+Churchill Lettings Ltd	directory:safeagent	verified	core
+Seymour Ventures Ltd	directory:safeagent	contacted	core
+Kushy Move Ltd	directory:safeagent	verified	core
+Idlehurst Asset Management Ltd	directory:safeagent	contacted	core
+The-Property-Cloud.co.uk Limited	directory:safeagent	verified	core
+Desirable Living Ltd	directory:safeagent	verified	core
+Kings Hill Properties Ltd	directory:safeagent	verified	core
+Castor Bay Property Limited	directory:safeagent	verified	core
+Spicerhaart Residential Letting Ltd	directory:safeagent	verified	core
+Lets Do Business Limited	directory:safeagent	verified	core
+Way of Life Management Limited	directory:safeagent	verified	core
+Key Property Consultants Ltd	directory:safeagent	verified	core
+Beaumont Gibbs Ltd	directory:safeagent	verified	core
+Shashees Investments Ltd	directory:safeagent	verified	core
+Adams Estates Ltd	directory:safeagent	verified	core
+Kilostate Ltd	directory:safeagent	verified	core
+Sacha Scott Estate & Letting Agents	directory:tpo	verified	core
+Hobbs Parker Estate Agents	directory:rics	verified	core
+MBR Property Management	directory:tpo	verified	core
+Finesse Property Management	directory:tpo	contacted	core
+Salters Residential	directory:tpo	verified	core
+Orbit Property Management Ltd	directory:tpo	verified	core
+Michael Usher Sales & Lettings	directory:tpo	verified	core
+Lawsons Residential	directory:tpo	verified	core
+Londinium Residential	directory:tpo	verified	core
+FML London Estates Ltd	directory:tpo	verified	core
+TLG London Limited	directory:tpo	contacted	core
+Wimbledon Homes Ltd	directory:tpo	verified	core
+Lux Homes Brentwood	directory:tpo	verified	core
+Hillyards Lettings	directory:tpo	verified	core
+Accord Sales & Lettings	directory:tpo	verified	core
+Selmans Lettings Ltd	directory:tpo	verified	core
+Greenaway Residential Ltd	directory:tpo	verified	core
+Ashdown Lettings & Property Management Ltd	directory:safeagent	verified	core
+Inspire Estates Ltd	directory:safeagent	verified	core
+Lines & James Limited	directory:safeagent	contacted	core
+Eden Lettings and Sales Ltd	directory:safeagent	verified	core
+Retail Trust	rsh	verified	core
+ION PROPERTY MANAGEMENT LIMITED	ico	verified	core
+EVERYTHING LETTINGS LIMITED	ico	verified	core
+ALIX PROPERTY MANAGEMENT LTD	ico	verified	core
+HYPERION PROPERTY MANAGEMENT LIMITED	ico	verified	core
+REKA PROPERTY MANAGEMENT LIMITED	ico	contacted	core
+ACT PROPERTY SERVICES LTD	ico	verified	core
+Wood & Pilcher	osm	verified	core
+Stack & Bonner (Lettings) Limited	directory:tpo	verified	core
+The Management Office	directory:tpo	verified	core
+Canonbury Management	directory:tpo	verified	core
+Harbour Residential	directory:tpo	verified	core
+Hopson Property Management Ltd	directory:tpo	verified	core
+M & M Properties Sales & Lettings	directory:tpo	verified	core
+Thirteen Property Management	directory:tpo	verified	core
+Midos Management Co Ltd	directory:tpo	verified	core
+Robson Property Management	directory:tpo	verified	core
+Collins Residential	directory:tpo	verified	core
+1st Call Sales & Lettings	directory:tpo	verified	core
+Abby Waters Management Ltd	directory:tpo	verified	core
+James Bailey Sales & Lettings	directory:tpo	contacted	core
+A H Lansley Residential Ltd	directory:tpo	verified	core
+Theori Housing Management Services Limited	directory:tpo	verified	core
+Black Velvet Property Management Ltd	directory:tpo	verified	core
+SRB Property Management	directory:tpo	verified	core
+The Home Management Company Limited	directory:tpo	verified	core
+Real Estate Management (UK) Ltd	directory:tpo	verified	core
+KPS London Ltd	directory:tpo	verified	core
+TRH Residential Ltd	directory:tpo	verified	core
+Groves Residential	directory:tpo	verified	core
+Blake Property Management North Ltd.	directory:tpo	verified	core
+Stones Residential	directory:tpo	contacted	core
+Cityrez	brave	contacted	core
+Vesta Property Solutions	brave	contacted	core
+Remanco	brave	verified	core
+Corpium	brave	verified	core
+HJC Lettings Ltd	directory:tpo	contacted	core
+Rochester Lettings	directory:tpo	verified	core
+Grand Properties London	directory:tpo	verified	core
+London Villa	directory:tpo	verified	core
+Warren (London) Ltd	directory:tpo	verified	core
+Nicholas Estate Agents And NEA Lettings	directory:tpo	verified	core
+Mauger Residential Ltd	directory:tpo	verified	core
+The Letting Agency	directory:tpo	verified	core
+2ManageProperty	brave	contacted	core
+BluNest Property	brave	verified	core
+Best Rates and Service	brave	verified	core
+Austin Chambers And Co	brave	verified	core
+Property Partners North London Limited	brave	verified	core
+Aston Pearl	brave	verified	core
+Arcadia Law	brave	verified	core
+Just Management	brave	verified	core
+Rotherhithe Residential Management Ltd	brave	verified	core
+Bradford Howley LLP	brave	verified	core
+Druce & Partners Limited	brave	verified	core
+AH&L	brave	contacted	core
+Kavu	brave	verified	core
+Howard Morley & Sons	brave	verified	core
+Right to Manage	brave	verified	core
+Trusted Local Agent	brave	contacted	core
+Majestic Properties	brave	contacted	core
+Regal Estates	brave	verified	core
+ZFA Group	brave	contacted	core
+Fire Guard Services	brave	contacted	core
+FDIS Inspector-Led	brave	verified	core
+Hi Residential	brave	verified	core
+Owen Isherwood (Guildford) Limited	directory:rics	verified	core
+The Personal Agent Lettings & Management Ltd	directory:tpo	verified	core
+Priority Management Services Limited	directory:tpo	verified	core
+LOROMAH ESTATES LIMITED	ico	verified	core
+KEATING ESTATES LIMITED	ico	contacted	core
+BSG PROPERTY SERVICES LIMITED	ico	verified	core
+GMS ESTATES LIMITED	ico	verified	core
+DEX PROPERTY MANAGEMENT LIMITED	ico	verified	core
+LEXADON PROPERTY MANAGEMENT LIMITED	ico	contacted	core
+Tonic Housing Association Limited	member_list:arco	verified	core
+Winchester White Letting Agents Ltd	directory:tpo	verified	core
+Watsons Letting Agents	directory:tpo	verified	core
+Mayhew Estates Lettings Limited	directory:tpo	verified	core
+IDM Property Management LLP	directory:tpo	verified	core
+Reliance Residential Limited	directory:tpo	verified	core
+Bright Fox Lettings & Property Management	directory:tpo	contacted	core
+Energy Footprint Ltd T/A Ensure Safety & Compliance	directory:fia	contacted	core
+Keeleys Lettings Ltd	directory:tpo	contacted	core
+JV Lets	directory:tpo	contacted	core
+Druce Chiswick	directory:tpo	verified	core
+Easy Properties London Limited	directory:tpo	verified	core
+Reading Estate Agent Ltd	directory:tpo	verified	core
+Mashki London	directory:tpo	verified	core
+Phoenix Compliancy Management Limited	directory:lca	contacted	core
+Rose Lettings	directory:tpo	verified	core
+Fortis Lettings	directory:tpo	verified	core
+DeMachin Property Asset Management	directory:tpo	verified	core
+West Surrey Lettings	directory:tpo	contacted	core
+KT Residential Ltd	directory:tpo	contacted	core
+Swan Property Management	directory:tpo	verified	core
+Streetwise Lettings	directory:tpo	verified	core
+Ara Environmental Ltd	directory:lca	contacted	core
+Seoul Residential	directory:tpo	verified	core
+Campbell Residential	directory:tpo	verified	core
+Fairview Lets Ltd	directory:tpo	verified	core
+Wilfords London	directory:tpo	verified	core
+P&R Management Services (UK) Ltd	directory:tpi	verified	core
+Orchard PM Limited	directory:tpi	verified	core
+NRM Managing Agents Ltd	directory:tpi	verified	core
+Let Solutions Limited	directory:tpi	contacted	core
+Hunters Estate & Property Management Ltd	directory:tpi	contacted	core
+Horizon Management	directory:tpi	verified	core
+Hillcrest Estate Management Limited	directory:tpi	verified	core
+Glide Property Management	directory:tpi	contacted	core
+Eastbourne Lettings Limited	directory:tpi	contacted	core
+Cube Properties Limited T/A Town and Country Property Services	directory:tpi	verified	core
+Connect UK (Nationwide) Ltd	directory:tpi	verified	core
+Clare Warnham Ltd	directory:tpi	contacted	core
+Beard and Ayers Limited	directory:tpi	contacted	core
+Austin Rees Limited	directory:tpi	verified	core
+Accordant Estates Company Limited	directory:tpi	verified	core
+Rushbrook & Rathbone Ltd	directory:tpi	verified	core
+Red Rock Estate & Property Management Ltd	directory:tpi	verified	core
+Premier Block Management Ltd	directory:tpi	verified	core
+Surrey Abodes	osm	verified	core
+Fosters	osm	verified	core
+Westbridge Block Management	forms_used	contacted	core
+Verita Property Group	forms_used	contacted	core
+TLS Lettings	forms_used	contacted	core
+SW Residential	forms_used	verified	core
+Stella Lange	forms_used	verified	core
+Square Space Property	forms_used	verified	core
+SHPM London (Stella Hockley Property Management)	forms_used	verified	core
+Right Home Estates	forms_used	verified	core
+Radiant Properties Management	forms_used	verified	core
+POD Management	forms_used	verified	core
+PMMS Ltd	forms_used	contacted	core
+PJJS Management Services	forms_used	verified	core
+Pavilion Property Services	forms_used	verified	core
+Merlin Estates	forms_used	verified	core
+London Estates	forms_used	contacted	core
+Lamberts Chartered Surveyors	forms_used	verified	core
+Knight Bishop	forms_used	contacted	core
+Jennings Residential	forms_used	verified	core
+Jeffrey Nicholas	forms_used	verified	core
+Howlett Residential	forms_used	verified	core
+Howard Block Management	forms_used	contacted	core
+Hestia	forms_used	verified	core
+Heaven Estate Agent	forms_used	verified	core
+Hallmark Property Management	forms_used	contacted	core
+Gravity Estates	forms_used	verified	core
+Gareth James	forms_used	verified	core
+Eaves Property Management Services	forms_used	verified	core
+Douglas and Maxwell Estates	forms_used	verified	core
+D&S Property Management	forms_used	contacted	core
+Blakeney Leigh	forms_used	verified	core
+Ashley Milton	forms_used	verified	core
+Anthony Pepe	forms_used	verified	core
+Yes Properties	forms_used	verified	core
+Wonderlease	forms_used	verified	core
+Walthams	forms_used	verified	core
+Vine Estates	forms_used	verified	core
+Village Estates	forms_used	verified	core
+Turners Property	forms_used	verified	core
+Taylor Gibbs	forms_used	verified	core
+Sussex Estate Management	forms_used	verified	core
+Strawberry Star	forms_used	verified	core
+Southall Estate Agents	forms_used	verified	core
+Rentals and Sales	forms_used	verified	core
+Regions Estates	forms_used	contacted	core
+Redwood Estate Management	forms_used	verified	core
+Realocate	forms_used	verified	core
+Quilliam	forms_used	verified	core
+Property2Let	forms_used	verified	core
+Proper Local	forms_used	verified	core
+Primeview Estates	forms_used	verified	core
+PMUK (Property Manager UK)	forms_used	verified	core
+Paul & Co	forms_used	verified	core
+Oakland Estates	forms_used	verified	core
+Neilson Bauer	forms_used	verified	core
+My Home Bespoke (My Home Online)	forms_used	verified	core
+Montalt Management	forms_used	verified	core
+Milestone & Collis	forms_used	verified	core
+Luxe Residential	forms_used	verified	core
+Lucie White	forms_used	verified	core
+LPandM	forms_used	verified	core
+Lifestyle Property Agents	forms_used	verified	core
+Languard Property Management	forms_used	verified	core
+Knights Lettings	forms_used	contacted	core
+Kenwood Estates	forms_used	verified	core
+JDM Estate Agents	forms_used	verified	core
+James Estate Agents	forms_used	verified	core
+J Property Management	forms_used	verified	core
+Hoods Residential	forms_used	verified	core
+HES Estate Management	forms_used	verified	core
+Heritage Management	forms_used	contacted	core
+Harry Charles	forms_used	verified	core
+Halliwell Marks	forms_used	verified	core
+Hair & Son	forms_used	verified	core
+Griffin Group (block management arm)	forms_used	contacted	core
+Graves Son & Pilcher (GSP)	forms_used	verified	core
+Golden Eagle International	forms_used	verified	core
+Elkay Properties	forms_used	verified	core
+Elite & Co	forms_used	verified	core
+Eldridge Estates	forms_used	verified	core
+Easthaus	forms_used	verified	core
+E10 Homes	forms_used	verified	core
+Drewery	forms_used	verified	core
+Docklands Estates (Wapping)	forms_used	verified	core
+Dimension Estates	forms_used	verified	core
+Diamond Managing Agents	forms_used	verified	core
+Collinson Hall	forms_used	verified	core
+Cleaver Property Management	forms_used	verified	core
+Castles Estate Agents	forms_used	contacted	core
+Callaways Estate Agents (Block & Estate Management)	forms_used	verified	core
+Brownstones Property Services	forms_used	verified	core
+Bond & Sherwill	forms_used	verified	core
+Barrain	forms_used	verified	core
+Aspect Property Management	forms_used	contacted	core
+Ariston Property	forms_used	verified	core
+Amber and Co	forms_used	verified	core
+Alternative Property Services	forms_used	verified	core
+York Estates	forms_used	verified	core
+YMCA Southend	forms_used	verified	core
+Woodstock Management	forms_used	verified	core
+WN Properties	forms_used	verified	core
+Wetlands Property	forms_used	verified	core
+Westbourne Block Management	forms_used	verified	core
+We Are Lettings	forms_used	verified	core
+Watts Group	forms_used	verified	core
+Urban Village Homes	forms_used	verified	core
+Urban Patchwork	forms_used	verified	core
+TW Property (TW Block Management)	forms_used	verified	core
+Traynor & Co	forms_used	verified	core
+Transform Housing & Support	forms_used	verified	core
+The Shires Estate Management	forms_used	verified	core
+The Harpur Trust (almshouses)	forms_used	verified	core
+SW Block & Estate Management	forms_used	verified	core
+Stapleton Long	forms_used	verified	core
+Stamfords	forms_used	verified	core
+Space Residential	forms_used	verified	core
+Sorrell (HVG Sorrell)	forms_used	verified	core
+Sonia Estates	forms_used	verified	core
+Shores Properties	forms_used	verified	core
+Seventy7 Block Management	forms_used	verified	core
+Salter Rex	forms_used	verified	core
+S. R. Wood & Son (Property Management)	forms_used	verified	core
+Robert Vincent Estate Agents	forms_used	verified	core
+Reids Property	forms_used	verified	core
+Raven Housing Trust	forms_used	verified	core
+Property Shop (A Property Shop Ltd)	forms_used	verified	core
+Property Partners Management	forms_used	verified	core
+Porters Estate Agents Balham	forms_used	verified	core
+Porchlight	forms_used	verified	core
+Pollard Machin	forms_used	verified	core
+Pembroke Property Management	forms_used	verified	core
+Paul Wallace	forms_used	verified	core
+Paul Simon Estate Agents	forms_used	verified	core
+Park Heath	forms_used	verified	core
+Park Estates	forms_used	verified	core
+Paige & Co	forms_used	verified	core
+OS Lettings	forms_used	verified	core
+Odu-Dua Housing Association	forms_used	verified	core
+Oak & Acre Estate Agents	forms_used	verified	core
+North Kent Property Management (NKPM)	forms_used	verified	core
+North Camden Housing Co-operative (NCHC)	forms_used	verified	core
+Next Step Estates	forms_used	verified	core
+MX Lettings	forms_used	verified	core
+Move Inn Estates	forms_used	verified	core
+Medway Premier Homes	forms_used	verified	core
+McMahon & Partners	forms_used	verified	core
+McCartney Sales & Lettings	forms_used	verified	core
+Martin Brookes	forms_used	verified	core
+Marten & Carnaby	forms_used	verified	core
+Mark Beaumont	forms_used	verified	core
+Marble Sales and Lettings	forms_used	verified	core
+Malcolm Properties	forms_used	verified	core
+Love Property Management	forms_used	verified	core
+Look Ahead Care, Support and Housing	forms_used	verified	core
+London Move	forms_used	verified	core
+Llewellyn & Co	forms_used	verified	core
+LK Property Professionals	forms_used	verified	core
+LDG	forms_used	verified	core
+Lambeth Self Help Housing Association	forms_used	verified	core
+Knight Young Properties	forms_used	verified	core
+Kirkby Diamond	forms_used	verified	core
+Kenton Homes	forms_used	verified	core
+Kent Property Management	forms_used	verified	core
+Keniston Housing Association	forms_used	verified	core
+Karin Housing Association	forms_used	verified	core
+Just Move Property	forms_used	verified	core
+Jeremy Clive	forms_used	verified	core
+IV Property Management	forms_used	verified	core
+iProperties	forms_used	verified	core
+ICE Cleaning	forms_used	verified	core
+Hudsons Property	forms_used	verified	core
+Homes Property Services (HPS)	forms_used	verified	core
+Hobarts	forms_used	verified	core
+Heathview Tenants Housing Co-operative	forms_used	verified	core
+Heath Estates	forms_used	verified	core
+HC Block & Estate Management	forms_used	verified	core
+Harrington Green	forms_used	verified	core
+Hanley Estates	forms_used	verified	core
+Hamlet Homes	forms_used	verified	core
+Hamiltons Sales and Lettings	forms_used	verified	core
+Haig Housing Trust	forms_used	verified	core
+Great Portland Property Group	forms_used	verified	core
+Grapevine Residential Lettings	forms_used	verified	core
+Gower Dawes	forms_used	verified	core
+Garrett Whitelock	forms_used	verified	core
+Freehold Estate Management	forms_used	verified	core
+Foxbrush Property	forms_used	verified	core
+Focus Properties	forms_used	verified	core
+Essex Properties	forms_used	verified	core
+Eli-G Estates	forms_used	verified	core
+Ekaya Housing Association	forms_used	verified	core
+Easymove EA	forms_used	verified	core
+Eastons	forms_used	verified	core
+East Homes Estates	forms_used	verified	core
+East Block Group	forms_used	verified	core
+Devenports	forms_used	verified	core
+David Bright Estates	forms_used	verified	core
+Daniel Cobb	forms_used	verified	core
+Cray & Norton	forms_used	verified	core
+Cornerstone Property Management	forms_used	verified	core
+Cooper Hirst	forms_used	verified	core
+Claughtons	forms_used	verified	core
+Christies Residential	forms_used	verified	core
+Boydens	forms_used	verified	core
+BLR Property Management	forms_used	verified	core
+Blocks Alliance	forms_used	verified	core
+Bennington Green	forms_used	verified	core
+Barringtons Property	forms_used	verified	core
+Bangla Housing Association	forms_used	verified	core
+Ayers & Cruiks	forms_used	verified	core
+Appointmoor Estates	forms_used	verified	core
+Andrew Lloyd Estates	forms_used	verified	core
+Amity Estates	forms_used	verified	core
+Alexanders Estate Agents	forms_used	verified	core
+AIH Property Group	forms_used	verified	core
+Abby Homes	forms_used	verified	core
+1st Avenue	forms_used	verified	core
+Xchange Property Services	forms_used	verified	core
+Wenlock & Taylor	forms_used	verified	core
+Wade Residential	forms_used	verified	core
+Tuckerman Residential	forms_used	verified	core
+Trading Places	forms_used	verified	core
+The Property Manager	forms_used	verified	core
+Stanford Estates	forms_used	verified	core
+Sapphire Property Management	forms_used	verified	core
+Sam Cain	forms_used	verified	core
+Rosindale Pavitt	forms_used	verified	core
+River Habitat	forms_used	verified	core
+Realty Management	forms_used	verified	core
+Property Initiatives	forms_used	verified	core
+Payne & Co	forms_used	verified	core
+Moore Fire	forms_used	verified	core
+McDowalls	forms_used	verified	core
+Lint Group	forms_used	verified	core
+Lexingtons	forms_used	verified	core
+Kenniston and Associates	forms_used	verified	core
+Karibu Community Homes	forms_used	verified	core
+John Bowley and Sherwood Almshouses	forms_used	verified	core
+James Hayward	forms_used	verified	core
+Hunter & Bloomfield	forms_used	verified	core
+Horton and Garton	forms_used	verified	core
+Harsun & Co	forms_used	verified	core
+Hane Estate Agents	forms_used	verified	core
+Grangeview Estates	forms_used	verified	core
+Franklyn James	forms_used	verified	core
+Feliks Augustine	forms_used	verified	core
+Estate Management London	forms_used	verified	core
+Elev8 Fire Engineering	forms_used	verified	core
+Daniel Watney	forms_used	verified	core
+Daniel Rose Residential	forms_used	verified	core
+Citydeal Estates	forms_used	verified	core
+City Fox	forms_used	verified	core
+Chris Anthony Estates	forms_used	verified	core
+Brown & Brooke	forms_used	verified	core
+Brookings	forms_used	verified	core
+Broadway & West	forms_used	verified	core
+Bracewells	forms_used	verified	core
+Bold & Reeves	forms_used	verified	core
+Allen Davies & Co	forms_used	verified	core
+Addison Grove	forms_used	verified	core
+Abels Residential	forms_used	verified	core
+Abbey Estate Agents	forms_used	verified	core
+Zuplex	forms_used	verified	core
+Wyatt Carruthers Jebb (WCJ)	forms_used	verified	core
+Wiseman Property Group	forms_used	verified	core
+Windsor Walk Housing Association	forms_used	verified	core
+William Rose	forms_used	verified	core
+VX Block Management	forms_used	verified	core
+Virtus Property Management	forms_used	verified	core
+Victorianz Estates	forms_used	verified	core
+Vantage Residential	forms_used	verified	core
+Tyers Yan Management	forms_used	verified	core
+Truuli	forms_used	verified	core
+Trust Premier	forms_used	verified	core
+Trent Park Properties	forms_used	verified	core
+Thomas Christie Almshouse Charity	forms_used	verified	core
+The Soulutionists	forms_used	verified	core
+Sussex Block Management	forms_used	verified	core
+ST Walsh LLP	forms_used	verified	core
+St Ignatius Housing Association	forms_used	verified	core
+St Christopher's Fellowship	forms_used	verified	core
+Squires Estates	forms_used	verified	core
+Spencer & Sener	forms_used	verified	core
+Space Estates (Rumball Sedgwick Block Management)	forms_used	verified	core
+Southernbrook	forms_used	verified	core
+Southern Oaks	forms_used	verified	core
+Southern Counties Management	forms_used	verified	core
+SouthEast Block Management	forms_used	verified	core
+Sinclair Hammelton	forms_used	verified	core
+Shenehom Housing Association	forms_used	verified	core
+Sandra Davidson	forms_used	verified	core
+Samuel Estates	forms_used	verified	core
+Russell Collins	forms_used	verified	core
+Rubican	forms_used	verified	core
+Rose & Co Estates	forms_used	verified	core
+Rochester Place	forms_used	verified	core
+RDSE Property Management	forms_used	verified	core
+Qbit Property Management	forms_used	verified	core
+Property Sisters	forms_used	verified	core
+Property Hub Ltd	forms_used	verified	core
+Property Fusion	forms_used	verified	core
+Procuro	forms_used	verified	core
+Proactive Block Management (PBM Limited)	forms_used	verified	core
+Portico	forms_used	verified	core
+Platinum Associates	forms_used	verified	core
+Pensar Property Management	forms_used	verified	core
+Penge Churches Housing Association (PCHA)	forms_used	verified	core
+Parris Residential	forms_used	verified	core
+Parc Properties Management	forms_used	verified	core
+One YMCA	forms_used	verified	core
+Oakmont Property Consultants	forms_used	verified	core
+Oak Block Management	forms_used	verified	core
+NOVO Property Management	forms_used	verified	core
+Nightingale Page Hickman & Bishop (NPH&B)	forms_used	verified	core
+Next Home	forms_used	verified	core
+Neil Douglas Block & Estate Management	forms_used	verified	core
+Naylius McKenzie	forms_used	verified	core
+Mylako	forms_used	verified	core
+My Home Lettings & Sales (My Home UK)	forms_used	verified	core
+MW Blockman	forms_used	verified	core
+Morello Estates	forms_used	verified	core
+MB Housing Management	forms_used	verified	core
+Mary Seacole Housing Association	forms_used	verified	core
+Marlborough Homes	forms_used	verified	core
+Major Estate	forms_used	verified	core
+M2 Property	forms_used	verified	core
+LT Property Services	forms_used	verified	core
+Lords Property	forms_used	verified	core
+(500 row(s), capped at 500)
+
+$ sql: SELECT segment, COUNT(*) n, SUM(site IS NOT NULL) site, SUM(skipped IS NOT NULL) skipped FROM ch_bulk WHERE state='done' GROUP BY 1
+segment	n	site	skipped
+core	29692	939	3183
+event_driven	157	16	2
+finders	1837	195	15
+operators	3074	87	9
+(4 row(s))
+
+$ sql: SELECT f.source, COUNT(*) n, SUM(f.status IN ('verified','contacted','replied','approved')) good, SUM(f.channel='form') form FROM firms f WHERE f.source IN ('companies_house','ch_bulk') AND f.created_at >= datetime('now','-14 days') GROUP BY 1
+source	n	good	form
+ch_bulk	1137	609	264
+companies_house	800	318	137
+(2 row(s))
+
+$ leadbot finder.ch_names --code 68320 --pages 3
+Companies House names: 3 slice(s), one page each (read-only, nothing stored)
+  sic:68320 London (start 0): 500 companies of 31991
+  sic:68320 London ~2002 (start 0): 250 companies of 250
+  sic:68320 New Malden (start 0): 121 companies of 121
+871 companies: kept 582, skipped 289 (33%)
+   206  landlord vehicle or residents' company
+    74  other trade / competitor
+     8  consultancy outside property
+     1  only generic words
+Skipped names (reason | name):
+  consultancy outside property                 | EVOLVE CONSULTING UK LIMITED
+  consultancy outside property                 | INTERNATIONAL DEVELOPMENT CONSULTANCY LIMITED
+  consultancy outside property                 | MDJ CONSULTING LTD
+  consultancy outside property                 | OAK ADVISORS LIMITED
+  consultancy outside property                 | SIMON DODD CONSULTING LIMITED
+  consultancy outside property                 | STONE INTERNATIONAL ADVISORY LTD
+  consultancy outside property                 | W6 BUSINESS CONSULTANTS LTD
+  consultancy outside property                 | WILBUR CONSULTING LIMITED
+  landlord vehicle or residents' company       | 1 BATTERSEA RISE LIMITED
+  landlord vehicle or residents' company       | 1 HOWITT ROAD MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 10 HILLTOP ROAD LIMITED
+  landlord vehicle or residents' company       | 10 THEED STREET (MANAGEMENT) LIMITED
+  landlord vehicle or residents' company       | 101 JUDD STREET LIMITED
+  landlord vehicle or residents' company       | 101 LAVENDER SWEEP MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 11 NORTHFIEL FREEHOLD LTD
+  landlord vehicle or residents' company       | 118 AMHURST ROAD MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 12 LYNDHURST GARDENS MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 120 BULWER ROAD MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 126 DALSTON LANE MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 128 VICTORIA RISE LIMITED
+  landlord vehicle or residents' company       | 13 FARLTON ROAD LIMITED
+  landlord vehicle or residents' company       | 13 WEST LANE LTD
+  landlord vehicle or residents' company       | 13 WESTBERE ROAD MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 15 WYNEHAM ROAD MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 16 BASSETT ROAD LIMITED
+  landlord vehicle or residents' company       | 16 OSWARD ROAD LIMITED
+  landlord vehicle or residents' company       | 17 ADELAIDE GROVE MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 17 GASCONY AVENUE MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 17 PARK ROAD TUNBRIDGE WELLS LIMITED
+  landlord vehicle or residents' company       | 174 DRAYTON PARK LIMITED
+  landlord vehicle or residents' company       | 18 GAMBOLE ROAD MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 18 WESTBROOKE GARDENS LTD
+  landlord vehicle or residents' company       | 189 PRINCE OF WALES ROAD LIMITED
+  landlord vehicle or residents' company       | 2 QAG LIMITED
+  landlord vehicle or residents' company       | 2 THORNTON HILL LIMITED
+  landlord vehicle or residents' company       | 2 TORRIANO MEWS LTD
+  landlord vehicle or residents' company       | 20 LONSDALE ROAD RESIDENTS' MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 217 LONG LANE LIMITED
+  landlord vehicle or residents' company       | 22 WILLOUGHBY ROAD MANAGEMENT CO. LIMITED
+  landlord vehicle or residents' company       | 23 UPPER ADDISON GARDENS (RESIDENTS) LIMITED
+  landlord vehicle or residents' company       | 234 BELLENDEN MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 25 ARLINGTON GARDENS (CHISWICK) LIMITED
+  landlord vehicle or residents' company       | 25 CANFIELD PLACE (FLATS) LIMITED
+  landlord vehicle or residents' company       | 25 CHETWYND ROAD NW5 MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 25 FITZROY SQUARE LIMITED
+  landlord vehicle or residents' company       | 25 OBERSTEIN ROAD LIMITED
+  landlord vehicle or residents' company       | 27 MARIUS ROAD FREEHOLD LIMITED
+  landlord vehicle or residents' company       | 27 RAVELEY STREET LIMITED
+  landlord vehicle or residents' company       | 27 STOCKWELL ROAD MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 27-29 LONG ACRE RESIDENTIAL MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 3 BURNLEY ROAD MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 30 GRUNEISEN ROAD LIMITED
+  landlord vehicle or residents' company       | 31 HEATH DRIVE LIMITED
+  landlord vehicle or residents' company       | 31 HOLLAND ROAD KENSAL GREEN LIMITED
+  landlord vehicle or residents' company       | 31-33 MILTON ROAD MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 34 BASSETT ROAD LONDON LIMITED
+  landlord vehicle or residents' company       | 35 ELGIN CRESCENT LIMITED
+  landlord vehicle or residents' company       | 35 SUDBOURNE ROAD LIMITED
+  landlord vehicle or residents' company       | 36 ADELAIDE AVENUE MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 36 HAMILTON ROAD MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 36 ST. GEORGE'S DRIVE FLAT MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 37 WINCHESTER AVENUE MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 38 WINDSOR ROAD LIMITED
+  landlord vehicle or residents' company       | 38, FITZJOHNS AVENUE MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 41 EASTFIELDS ROAD LTD
+  landlord vehicle or residents' company       | 42 BARROW ROAD LIMITED
+  landlord vehicle or residents' company       | 42 REGINA ROAD LIMITED
+  landlord vehicle or residents' company       | 43 GONDAR GARDENS RESIDENTS LIMITED
+  landlord vehicle or residents' company       | 449 FULHAM PALACE ROAD 2007 LIMITED
+  landlord vehicle or residents' company       | 49 HARTISMERE ROAD (MANAGEMENT) LIMITED
+  landlord vehicle or residents' company       | 5 HEYWORTH ROAD LTD
+  landlord vehicle or residents' company       | 51 ROSEBERY GARDENS LIMITED
+  landlord vehicle or residents' company       | 51/53 GRAYS INN ROAD LIMITED
+  landlord vehicle or residents' company       | 53 REDCLIFFE SQUARE MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 54 CALLCOTT ROAD ESTATE MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 55 CHEPSTOW ROAD LIMITED
+  landlord vehicle or residents' company       | 55 SALTOUN ROAD MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 57 HOWITT ROAD LIMITED
+  landlord vehicle or residents' company       | 6 KENILFORD ROAD MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 6 KENILFORD ROAD MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 6 UNDINE STREET MANAGEMENT COMPANY LTD
+  landlord vehicle or residents' company       | 60 GRENVILLE ROAD MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 65 HOLLAND ROAD LIMITED
+  landlord vehicle or residents' company       | 67 ARTHUR ROAD MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 6HQ LIMITED
+  landlord vehicle or residents' company       | 7 BELSIZE CRESCENT LIMITED
+  landlord vehicle or residents' company       | 7 TAYMOUNT RISE LIMITED
+  landlord vehicle or residents' company       | 7 WINCHESTER ROAD LIMITED
+  landlord vehicle or residents' company       | 7A EMPERORS GATE FREEHOLDERS LTD
+  landlord vehicle or residents' company       | 7OVER7 LTD
+  landlord vehicle or residents' company       | 8 CHURCHFIELD ROAD MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 8 CHURCHMEAD MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 8 SISTERS AVENUE MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 85 PETHERTON ROAD MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 89 GRANGE ROAD EALING LIMITED
+  landlord vehicle or residents' company       | 89 MILDMAY ROAD MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | 90 UBR MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | A ONE PROPERTY ENTERPRISES LTD
+  landlord vehicle or residents' company       | ABBEY HOUSE (POYNTON) MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | AETERNUS CAPITAL LTD
+  landlord vehicle or residents' company       | ALBURY LAND LIMITED
+  landlord vehicle or residents' company       | ALI ANA CAPITAL LTD
+  landlord vehicle or residents' company       | ARMOURY WAY WANDSWORTH MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | ASTON SQUARE MANAGEMENT LTD
+  landlord vehicle or residents' company       | AVIVA INVESTORS EBC GP LIMITED
+  landlord vehicle or residents' company       | BANTLEMAN PROPERTY HOLDINGS LIMITED
+  landlord vehicle or residents' company       | BANTRY BAY DEVELOPMENTS LTD
+  landlord vehicle or residents' company       | BEANSHEAF DEVELOPMENTS NUMBER ONE LIMITED
+  landlord vehicle or residents' company       | BELLI PROPERTY DEVELOPMENTS LTD
+  landlord vehicle or residents' company       | BLENHEIM WAY MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | BLUEORE CAPITAL LIMITED
+  landlord vehicle or residents' company       | BRECON CLOSE FREEHOLD LIMITED
+  landlord vehicle or residents' company       | BURWOOD PLACE MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | CABLE STREET MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | CARLTON GROVE SURVEYING AND PROPERTY MANAGEMENT LTD
+  landlord vehicle or residents' company       | CHAPLIN HOLDINGS LIMITED
+  landlord vehicle or residents' company       | CLAPHAM MANOR MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | DAWOO DEVELOPMENT LTD
+  landlord vehicle or residents' company       | DDR PROPERTY DEVELOPMENTS LIMITED
+  landlord vehicle or residents' company       | DEEP SOURCING CAPITAL LTD
+  landlord vehicle or residents' company       | DELUXE PROPERTY VENTURES LIMITED
+  landlord vehicle or residents' company       | DENEHOUSE HOLDINGS LIMITED
+  landlord vehicle or residents' company       | DEVELOPMENT UK 04 LIMITED
+  landlord vehicle or residents' company       | DEVELOPMENT UK 09 LIMITED
+  landlord vehicle or residents' company       | DEVELOPMENT UK 25 LIMITED
+  landlord vehicle or residents' company       | DNZ ASSET ONE LTD
+  landlord vehicle or residents' company       | DUNRAVEN STREET (LONDON) MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | EAST END ROAD MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | EASY FREEHOLDS COMPANY LTD
+  landlord vehicle or residents' company       | ELM ROAD FREEHOLD LIMITED
+  landlord vehicle or residents' company       | EMS COMMUNITY VENTURES LIMITED
+  landlord vehicle or residents' company       | FINCHLEY ROAD MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | FLORENCE MANSIONS FREEHOLD LIMITED
+  landlord vehicle or residents' company       | FLOWER LANE (MEADOWGATE) MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | FOREMOST LEISURE (HOLDINGS) LIMITED
+  landlord vehicle or residents' company       | FOXBOURNE 61 MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | FPROP FULCRUM GP NOMINEE 4 LIMITED
+  landlord vehicle or residents' company       | FREYA COURT MANAGEMENT LTD
+  landlord vehicle or residents' company       | FULHAM CAPITAL LTD
+  landlord vehicle or residents' company       | GAINSBROOK DEVELOPMENTS LIMITED
+  landlord vehicle or residents' company       | GALLOWS HOLDINGS LIMITED
+  landlord vehicle or residents' company       | GAMA HOLDINGS LTD
+  landlord vehicle or residents' company       | GARNER PROPERTY DEVELOPMENTS LIMITED
+  landlord vehicle or residents' company       | GARPAW INVESTORS LTD
+  landlord vehicle or residents' company       | GAYTON COURT FREEHOLD MANAGEMENT (BLOCKS 1 & 2) LTD
+  landlord vehicle or residents' company       | GEMINI ASSETS MANAGEMENT LTD
+  landlord vehicle or residents' company       | GENERATION ENTERPRISES LTD
+  landlord vehicle or residents' company       | GLORREICH DEVELOPMENT LIMITED
+  landlord vehicle or residents' company       | GROSVENOR COURT (GROVE ROAD) MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | HAMRO VENTURE LTD
+  landlord vehicle or residents' company       | HEHAN INTERNATIONAL HOLDING GROUP LTD
+  landlord vehicle or residents' company       | HEIRLOOM ASSETS LIMITED
+  landlord vehicle or residents' company       | HILL GATE WALK MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | HONYWOOD ROAD BUSINESS PARK MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | JDH PROPERTY DEVELOPMENTS LTD
+  landlord vehicle or residents' company       | JISTY PROPERTY DEVELOPMENTS LTD
+  landlord vehicle or residents' company       | K.O DEVELOPMENTS LTD
+  landlord vehicle or residents' company       | KHAN ENTERPRISE REAL ESTATE LTD
+  landlord vehicle or residents' company       | KLAM DEVELOPMENTS LTD
+  landlord vehicle or residents' company       | LADYMERE PLACE RESIDENTS MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | LAVINGTON COURT (FREEHOLD) LIMITED
+  landlord vehicle or residents' company       | LIONBROOK NOMINEE (21-23 ST. SWITHIN'S) NO.2 LIMITED
+  landlord vehicle or residents' company       | LIONBROOK NOMINEE (21-23 ST.SWITHIN'S) NO.1 LIMITED
+  landlord vehicle or residents' company       | LONGSTOWE HOLDINGS LIMITED
+  landlord vehicle or residents' company       | MACINTYRE MANAGEMENT COMPANY LTD
+  landlord vehicle or residents' company       | MAPLE LODGE MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | MAPLEWOOD GROVE MANAGEMENT CO LTD
+  landlord vehicle or residents' company       | MARSH ROAD PINNER MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | MEHUL ENTERPRISES LTD
+  landlord vehicle or residents' company       | MIHYE HOLDINGS LTD
+  landlord vehicle or residents' company       | MORETON TERRACE MEWS NORTH MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | NEXUS PINE (2020) LIMITED
+  landlord vehicle or residents' company       | NORTH ROAD PROPERTY MANAGEMENT LTD
+  landlord vehicle or residents' company       | POLS HOLDINGS LTD
+  landlord vehicle or residents' company       | PORTH TEIGR MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | RADMORE VALE MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | RANDALLS ENTERPRISES LTD
+  landlord vehicle or residents' company       | RECTORY GARDEN RESIDENTS SOCIETY LIMITED
+  landlord vehicle or residents' company       | REGENCY QUAY (FREEHOLD) LIMITED
+  landlord vehicle or residents' company       | RSL INVEST LTD
+  landlord vehicle or residents' company       | SADLERS LOFTS MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | SAMARA HOLDINGS LTD
+  landlord vehicle or residents' company       | SAMUEL NOMINEES LIMITED
+  landlord vehicle or residents' company       | SEYMOUR PROPERTY ENTERPRISES LIMITED
+  landlord vehicle or residents' company       | SF PORTFOLIO LTD
+  landlord vehicle or residents' company       | SHA PROPERTY HOLDINGS LTD
+  landlord vehicle or residents' company       | SITIA HOLDINGS LIMITED
+  landlord vehicle or residents' company       | SOMERSET COURT RESIDENTS COMPANY LIMITED
+  landlord vehicle or residents' company       | SPEECHLY MEWS MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | SPINNINGFIELDS MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | SPRINGATE CAPITAL LTD.
+  landlord vehicle or residents' company       | SQ DEVELOPMENT LIMITED
+  landlord vehicle or residents' company       | SSJ  DEVELOPMENTS (UK) LTD
+  landlord vehicle or residents' company       | STALLION PROPERTY DEVELOPMENT LTD
+  landlord vehicle or residents' company       | SUEZ CAPITAL FINANCE LTD
+  landlord vehicle or residents' company       | SWANSEA PROPERTY DEVELOPMENT LTD
+  landlord vehicle or residents' company       | SYCAMORE COURT MANAGEMENT (LEASEHOLD) COMPANY LIMITED
+  landlord vehicle or residents' company       | TENANT LINK LIMITED
+  landlord vehicle or residents' company       | THE GLOBE MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | THE GROVE (EALING) MANAGEMENT COMPANY LIMITED
+  landlord vehicle or residents' company       | THE RESIDENTS OF 14 BELSIZE PARK LIMITED
+  landlord vehicle or residents' company       | TPI UK NO2 LIMITED
+  landlord vehicle or residents' company       | TRAGAIL FREEHOLD LIMITED
+  landlord vehicle or residents' company       | TREASURE ASSETS LIMITED
+  landlord vehicle or residents' company       | URBAN SPACE HOLDINGS LIMITED
+  landlord vehicle or residents' company       | VRMG HOLDINGS LTD
+  landlord vehicle or residents' company       | W1N2THR3 HOLDINGS LTD
+  landlord vehicle or residents' company       | WAYPOINT CAPITAL LIMITED
+  landlord vehicle or residents' company       | WESTMILL ENTERPRISES LTD
+  landlord vehicle or residents' company       | WHITE HORSE & CROWN MEWS MANAGEMENT LTD
+  landlord vehicle or residents' company       | WHITEHALL DEVELOPMENTS (UK) LIMITED
+  landlord vehicle or residents' company       | YOO HOLDINGS LIMITED
+  landlord vehicle or residents' company       | ZENITH ASSETS (UK) LIMITED
+  landlord vehicle or residents' company       | ZHANGS HOLDINGS LTD
+  only generic words                           | THE LONDON MANAGEMENT SERVICES (UK) LIMITED
+  other trade / competitor                     | A & W PROPERTY INVESTMENTS LTD
+  other trade / competitor                     | A2 INVESTMENTS AND VENTURES LTD
+  other trade / competitor                     | ADEPT PROPERTY INVESTMENT LTD
+  other trade / competitor                     | AL PROPERTY INVESTMENTS LTD
+  other trade / competitor                     | ARC & SONS INVESTMENT GROUP LIMITED
+  other trade / competitor                     | ASHGROVE PROPERTY INVESTMENTS LIMITED
+  other trade / competitor                     | ASHTONIA INVESTMENTS LIMITED
+  other trade / competitor                     | AYLESBURY CONTRACTS LIMITED
+  other trade / competitor                     | BALTIC INVESTMENTS (U.K.) LIMITED
+  other trade / competitor                     | BALTIC INVESTMENTS (U.K.) LIMITED
+  other trade / competitor                     | BELGRAVE CONSTRUCTION PROPERTY LIMITED
+  other trade / competitor                     | BRAVO INVESTMENT RE LIMITED
+  other trade / competitor                     | BREACON INVESTMENTS LIMITED
+  other trade / competitor                     | CBRE INVESTMENT MANAGEMENT (UK) LIMITED
+  other trade / competitor                     | CHARMOL INTERIORS LIMITED
+  other trade / competitor                     | CIRCULAR HOMES AND INVESTMENTS LIMITED
+  other trade / competitor                     | CLYMANS INVESTMENTS LTD
+  other trade / competitor                     | DEY INVESTMENTS LTD
+  other trade / competitor                     | EAST MIDLANDS INVESTMENTS LIMITED
+  other trade / competitor                     | ELIAS JACOB INVESTMENTS LIMITED
+  other trade / competitor                     | EMIN PROPERTY INVESTMENT CO. LTD.
+  other trade / competitor                     | ENFIELD FARM PROPERTIES LIMITED
+  other trade / competitor                     | ENLIGHTENED INVESTMENTS LIMITED
+  other trade / competitor                     | EPC ENERGY EXPERTS LTD
+  other trade / competitor                     | EXECUTIVE PROPERTY MAINTENANCE LIMITED
+  other trade / competitor                     | EXQUISITE MAINTENANCE LIMITED
+  other trade / competitor                     | FIRTREE PROPERTY INVESTMENTS LTD
+  other trade / competitor                     | GEE INVESTMENTS LTD
+  other trade / competitor                     | GOK PROPERTY INVESTMENTS LIMITED
+  other trade / competitor                     | GOLD EAGLE INVESTMENTS LIMITED
+  other trade / competitor                     | GOLDEN WHITELEY INVESTMENTS LIMITED
+  other trade / competitor                     | HADLEYWOOD INVESTMENT LIMITED
+  other trade / competitor                     | HEATHWALL INVESTMENTS LIMITED
+  other trade / competitor                     | HERMES MAINTENANCE LTD
+  other trade / competitor                     | INNOVATIVE HOME MARKETING LTD
+  other trade / competitor                     | IPC LEGAL CONSULTANTS LTD
+  other trade / competitor                     | IQ PROPERTY DEVELOPMENT CONSTRUCTION LIMITED
+  other trade / competitor                     | J N M PROPERTY INVESTMENT LTD
+  other trade / competitor                     | JESSFFIT INVESTMENTS LIMITED
+  other trade / competitor                     | JTM INVESTMENTS LTD
+  other trade / competitor                     | K DALE INVESTMENTS LIMITED
+  other trade / competitor                     | K PROPERTY INVESTMENTS PLUS LTD
+  other trade / competitor                     | KAMCO INVESTMENT COMPANY LTD
+  other trade / competitor                     | KENSINGTON INVESTMENT HUB LTD
+  other trade / competitor                     | LENHAM ROAD (LEE) MAINTENANCE LIMITED
+  other trade / competitor                     | LONDON HOME AND TRADING LIMITED
+  other trade / competitor                     | LUCIDUS INVESTMENTS LTD
+  other trade / competitor                     | MEDIA ZOO LONDON LTD
+  other trade / competitor                     | MENETRIER INVESTMENTS LIMITED
+  other trade / competitor                     | MI-NETWORK UK LIMITED
+  other trade / competitor                     | MINAYA INVESTMENTS LIMITED
+  other trade / competitor                     | MKL INVESTMENTS 1 LIMITED
+  other trade / competitor                     | MUAZZJDK PROPERTY INVESTMENTS LIMITED
+  other trade / competitor                     | NAIR FAMILY INVESTMENTS LIMITED
+  other trade / competitor                     | OPTIMAL CONSTRUCTION GROUP LIMITED
+  other trade / competitor                     | PAULINE INTERIORS LTD
+  other trade / competitor                     | PLUM PROPERTY INVESTMENTS LTD
+  other trade / competitor                     | POTENTIAL PROPERTIES & INTERIORS LIMITED
+  other trade / competitor                     | PRIORY BUILDERS LTD
+  other trade / competitor                     | PROPERTY PORTFOLIO BUILDERS LTD
+  other trade / competitor                     | RAINBOW PROPERTY INVESTMENTS LIMITED
+  other trade / competitor                     | RT GROUP PROPERTY INVESTMENTS LIMITED
+  other trade / competitor                     | S&M PROPERTY REFURBISHMENTS LTD
+  other trade / competitor                     | S.T.R. PROPERTY INVESTMENT LIMITED
+  other trade / competitor                     | SAL & CO INVESTMENT LIMITED
+  other trade / competitor                     | SOLAR ENTERPRISES LIMITED
+  other trade / competitor                     | SSN INVESTMENTS LIMITED
+  other trade / competitor                     | SUCCESS LAND INVESTMENTS LIMITED
+  other trade / competitor                     | TALLAWAH PROPERTY INVESTMENTS LIMITED
+  other trade / competitor                     | TOPLUXOR INVESTMENTS LTD
+  other trade / competitor                     | UKC PROPERTY INVESTMENT LTD
+  other trade / competitor                     | WALMAG INVESTMENTS LIMITED
+  other trade / competitor                     | WINTONS INVESTMENTS LTD
+  other trade / competitor                     | ZONE INVESTMENTS LIMITED
+Kept names (first 15):
+  RY PROPERTY MANAGEMENT LIMITED
+  YY ESTATES LTD
+  MBC280 ESTATES LIMITED
+  WELMANAGE LTD.
+  KUTSI PROPERTY SERVICES LTD
+  TRIBECA PROPERTIES LIMITED
+  NEW TOWN RENTALS LTD
+  EXFED LIFE COMMUNITY INTEREST COMPANY
+  SCHOLAR HOUSE & CO., LTD
+  ULKER PROPERTY SOLUTIONS LTD
+  GREAT PROPERTY LONDON LIMITED
+  GOLDEN SKYLINE PROPERTY LTD
+  CHOICE RENTALS LIMITED
+  VIEWSCOPE3D LTD
+  SPARK COURSE LIMITED
+
+$ leadbot finder.ch_names --code 68310 --pages 3
+Companies House names: 3 slice(s), one page each (read-only, nothing stored)
+  sic:68310 London (start 0): 500 companies of 11867
+  sic:68310 London ~2002 (start 0): 78 companies of 78
+  sic:68310 New Malden (start 0): 30 companies of 30
+608 companies: kept 44, skipped 564 (93%)
+   545  SIC 68310: name doesn't say what we look for
+    18  landlord vehicle or residents' company
+     1  only generic words
+Skipped names (reason | name):
+  SIC 68310: name doesn't say what we look for | A HOME TO RENT LTD
+  SIC 68310: name doesn't say what we look for | A PLUS PROPERTY LONDON LTD
+  SIC 68310: name doesn't say what we look for | A1 CONCIERGE LTD
+  SIC 68310: name doesn't say what we look for | AA ESTATE AGENCY LIMITED
+  SIC 68310: name doesn't say what we look for | AAO PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | ABA PROPERTIES LONDON LTD
+  SIC 68310: name doesn't say what we look for | ACE 1J LTD
+  SIC 68310: name doesn't say what we look for | ACTION INVEST LTD
+  SIC 68310: name doesn't say what we look for | ADINSTONE LIMITED
+  SIC 68310: name doesn't say what we look for | AGENT LIBERTY LTD
+  SIC 68310: name doesn't say what we look for | AHP CONSULTANTS LTD
+  SIC 68310: name doesn't say what we look for | AINSLEY WILMOT LTD
+  SIC 68310: name doesn't say what we look for | AJ ESTATE AGENT LIMITED
+  SIC 68310: name doesn't say what we look for | AJT CONSULTING GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | ALBERT ZENSEN LTD
+  SIC 68310: name doesn't say what we look for | ALETHEIA REAL ESTATE LIMITED
+  SIC 68310: name doesn't say what we look for | ALEX & MATTEO LTD
+  SIC 68310: name doesn't say what we look for | ALVARES ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | ALWYNE ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | AMBIWAY EDUCATION LTD
+  SIC 68310: name doesn't say what we look for | AMOS SERVICES HADLEIGH LIMITED
+  SIC 68310: name doesn't say what we look for | AMS ESTATES REAL PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | ANDERSON KNIGHT PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | ANDREW & ASHWELL LIMITED
+  SIC 68310: name doesn't say what we look for | ANGELS GLOBAL RE LTD
+  SIC 68310: name doesn't say what we look for | APEX STAR LIMITED
+  SIC 68310: name doesn't say what we look for | APPLE PROPERTIES AGENCY LTD
+  SIC 68310: name doesn't say what we look for | ARLO 85 LTD
+  SIC 68310: name doesn't say what we look for | ARME ASSOCIATES LIMITED
+  SIC 68310: name doesn't say what we look for | ARNOLD & GOODALL LIMITED
+  SIC 68310: name doesn't say what we look for | ARRON JAMES LTD
+  SIC 68310: name doesn't say what we look for | ASHHEIGHTS LIMITED
+  SIC 68310: name doesn't say what we look for | ASHLEY MILTON LIMITED
+  SIC 68310: name doesn't say what we look for | ASPENGATE LIMITED
+  SIC 68310: name doesn't say what we look for | ASSON ASSOCIATES LTD
+  SIC 68310: name doesn't say what we look for | ASTBERRYS PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | AT BRUNTON HOMES LTD
+  SIC 68310: name doesn't say what we look for | ATLAS IPP LTD
+  SIC 68310: name doesn't say what we look for | ATM PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | ATTACHÉ LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | AURUM PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | AUTHENTIC VILLA HOLIDAYS LTD
+  SIC 68310: name doesn't say what we look for | B-DISTINCT LTD
+  SIC 68310: name doesn't say what we look for | BARNES PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | BARNETT REALTY LTD
+  SIC 68310: name doesn't say what we look for | BARONS LONDON LTD
+  SIC 68310: name doesn't say what we look for | BAYSWATER CONSULTANTS LIMITED
+  SIC 68310: name doesn't say what we look for | BDB INTERNATIONAL LIMITED
+  SIC 68310: name doesn't say what we look for | BE SELECTIVE FINANCIAL SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | BEACONSFIELD COUNTRY ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | BEACONSFIELD ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | BEDIVERE HEIGHTS LIMITED
+  SIC 68310: name doesn't say what we look for | BELGRAVE CONSTRUCTION PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | BELLHOUSE JOSEPH LEITH LIMITED
+  SIC 68310: name doesn't say what we look for | BELLPRIDE INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | BELMORE REAL ESTATE LTD
+  SIC 68310: name doesn't say what we look for | BELVEDERE MR LIMITED
+  SIC 68310: name doesn't say what we look for | BEST4RENT LTD
+  SIC 68310: name doesn't say what we look for | BEVERLEY HOUSE (EASTBOURNE) LIMITED
+  SIC 68310: name doesn't say what we look for | BEVERYWHERE.COM LTD.
+  SIC 68310: name doesn't say what we look for | BEX PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | BOB AND THE MOLE LTD
+  SIC 68310: name doesn't say what we look for | BOREHAMLAND LIMITED
+  SIC 68310: name doesn't say what we look for | BOX NASH LIMITED
+  SIC 68310: name doesn't say what we look for | BRECKER GROSSMITH LIMITED
+  SIC 68310: name doesn't say what we look for | BREDICEM LTD
+  SIC 68310: name doesn't say what we look for | BRENT REMAX LIMITED
+  SIC 68310: name doesn't say what we look for | BRETEUIL MANAGEMENT LIMITED
+  SIC 68310: name doesn't say what we look for | BRIAN MARTIN SURVEYORS LIMITED
+  SIC 68310: name doesn't say what we look for | BRICKWORKS LONDON LTD
+  SIC 68310: name doesn't say what we look for | BRIDY ESTATES LTD
+  SIC 68310: name doesn't say what we look for | BRIX LONDON SERVICES LTD
+  SIC 68310: name doesn't say what we look for | BROMPTON PROPERTY PARTNERS LIMITED
+  SIC 68310: name doesn't say what we look for | BRUTEN & CO. LIMITED
+  SIC 68310: name doesn't say what we look for | BUILD WITH PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | BUILDINGS & PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | BUXTED CAPITAL MANAGEMENT LTD
+  SIC 68310: name doesn't say what we look for | BUY OR RENT LTD
+  SIC 68310: name doesn't say what we look for | BUYTHESTAIRS LTD
+  SIC 68310: name doesn't say what we look for | BY INVITATION LTD
+  SIC 68310: name doesn't say what we look for | C&J CONCIERGE LIMITED
+  SIC 68310: name doesn't say what we look for | C. JAMES AND COMPANY (COLLIERS WOOD) LIMITED
+  SIC 68310: name doesn't say what we look for | C.J MCCLEAN ASSOCIATES LIMITED
+  SIC 68310: name doesn't say what we look for | C.J MCCLEAN ASSOCIATES LIMITED
+  SIC 68310: name doesn't say what we look for | CAMERONS STIFF LIMITED
+  SIC 68310: name doesn't say what we look for | CANARY DOCKLIFE LIMITED
+  SIC 68310: name doesn't say what we look for | CANMORE RENTAL SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | CARBON DIAMOND LTD
+  SIC 68310: name doesn't say what we look for | CARRINGTON WOOD LIMITED
+  SIC 68310: name doesn't say what we look for | CARTER & REEVES LIMITED
+  SIC 68310: name doesn't say what we look for | CASMIR PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | CBRE CORPORATE OUTSOURCING LIMITED
+  SIC 68310: name doesn't say what we look for | CBRE HANA OPERATIONS LIMITED
+  SIC 68310: name doesn't say what we look for | CCMZ LIMITED
+  SIC 68310: name doesn't say what we look for | CGR LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | CHARLES PROPERTIES GROUP LTD
+  SIC 68310: name doesn't say what we look for | CHELWOOD PARTNERS LTD
+  SIC 68310: name doesn't say what we look for | CHESTER & SON LIMITED
+  SIC 68310: name doesn't say what we look for | CHESTERFIELD GORDON LTD
+  SIC 68310: name doesn't say what we look for | CHEZ PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | CHRISMIKE INVESTMENTS LTD
+  SIC 68310: name doesn't say what we look for | CHROME LIVING LTD
+  SIC 68310: name doesn't say what we look for | CITADEL ESTATES AND UTILITIES LIMITED
+  SIC 68310: name doesn't say what we look for | CITYDEAL ESTATES (LONDON) LIMITED
+  SIC 68310: name doesn't say what we look for | CITYLINK ESTATE AGENTS LTD
+  SIC 68310: name doesn't say what we look for | CLAPTON CONSTRUCTION & INVESTMENT COMPANY LIMITED
+  SIC 68310: name doesn't say what we look for | CLAREMONT'S FINE & COUNTRY LIMITED
+  SIC 68310: name doesn't say what we look for | CLARSON ASSET LIMITED
+  SIC 68310: name doesn't say what we look for | CLASSIC AND CONTEMPORARY LTD
+  SIC 68310: name doesn't say what we look for | CLAY STREET LIMITED
+  SIC 68310: name doesn't say what we look for | CLEWS & CO LIMITED
+  SIC 68310: name doesn't say what we look for | CLIFDEN ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | CMC ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | COCOON WEST LIMITED
+  SIC 68310: name doesn't say what we look for | COGENT REAL ESTATE SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | COHEN PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | COLUMBAS DRIVE LIMITED
+  SIC 68310: name doesn't say what we look for | COMMERCIAL PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | CONCUR HOMES LTD
+  SIC 68310: name doesn't say what we look for | CONSULTNETT SOLUTIONS LTD
+  SIC 68310: name doesn't say what we look for | CONTINENTAL BUSINESS CORPORATION LIMITED
+  SIC 68310: name doesn't say what we look for | COPPERSTONES LIMITED
+  SIC 68310: name doesn't say what we look for | COSMOPOLITAN PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | COSWOOD PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | CQ INTERNATIONAL LIMITED
+  SIC 68310: name doesn't say what we look for | CRANLEIGH PROPERTY CONSULTANTS LIMITED
+  SIC 68310: name doesn't say what we look for | CRAWLEY DOWN ONE LIMITED
+  SIC 68310: name doesn't say what we look for | CREDENTIAL LIMITED
+  SIC 68310: name doesn't say what we look for | CRESTAS ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | CROFT ESTATES LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | CROFTLEY DEVELOPMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | CROWN LUXURY HOMES LIMITED
+  SIC 68310: name doesn't say what we look for | CROWN WEST PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | CS ADVISORS LIMITED
+  SIC 68310: name doesn't say what we look for | CURTIS AND PARKER LTD
+  SIC 68310: name doesn't say what we look for | CYPRESS ESTATE LIMITED
+  SIC 68310: name doesn't say what we look for | D F J GRIMSHAW LIMITED
+  SIC 68310: name doesn't say what we look for | D N V SOLUTIONS LTD
+  SIC 68310: name doesn't say what we look for | DALINGTON LIMITED
+  SIC 68310: name doesn't say what we look for | DANIEL JOHNSON LTD
+  SIC 68310: name doesn't say what we look for | DAPPER ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | DAVAMARIS LTD
+  SIC 68310: name doesn't say what we look for | DE BEAUVOIR GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | DENHAN INTERNATIONAL LIMITED
+  SIC 68310: name doesn't say what we look for | DENHAN PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | DEUTSCHE IMMOBILIEN LTD.
+  SIC 68310: name doesn't say what we look for | DEVONO PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | DIAMOND UK PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | DINATOS LTD
+  SIC 68310: name doesn't say what we look for | DNL GLOBAL PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | DOHERTY BAINES LIMITED
+  SIC 68310: name doesn't say what we look for | DOLPHINS CAPITAL LTD
+  SIC 68310: name doesn't say what we look for | DOMINION LIMITED
+  SIC 68310: name doesn't say what we look for | DOUBLE ELEVEN MANAGEMENT LTD
+  SIC 68310: name doesn't say what we look for | DOUBLE ROOM LIMITED
+  SIC 68310: name doesn't say what we look for | DRUCE & PARTNERS LIMITED
+  SIC 68310: name doesn't say what we look for | DUBAIBULLS LIMITED
+  SIC 68310: name doesn't say what we look for | DUNITZ AND COMPANY LTD
+  SIC 68310: name doesn't say what we look for | E14 ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | EASY PROPERTIES GROUP LTD
+  SIC 68310: name doesn't say what we look for | EDEN ESTATES (SOUTH EAST) LIMITED
+  SIC 68310: name doesn't say what we look for | EDWAYABROAD LTD
+  SIC 68310: name doesn't say what we look for | EJ HARRIS LIMITED
+  SIC 68310: name doesn't say what we look for | ELIZABETH SCOTT LTD
+  SIC 68310: name doesn't say what we look for | ELMS PARTNERS LTD
+  SIC 68310: name doesn't say what we look for | EMA-ELSA LTD
+  SIC 68310: name doesn't say what we look for | EMINA ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | EMPATHY KEYS LTD
+  SIC 68310: name doesn't say what we look for | EMPRESA COMERCIAL LIMITED
+  SIC 68310: name doesn't say what we look for | ENDEAVOUR MANAGEMENT LIMITED
+  SIC 68310: name doesn't say what we look for | ENIGMA HOUSING LIMITED
+  SIC 68310: name doesn't say what we look for | ENVISION INVESTMENT GROUP LTD
+  SIC 68310: name doesn't say what we look for | EONE INTERNATIONAL LTD
+  SIC 68310: name doesn't say what we look for | ESTATE AGENTS.COM LIMITED
+  SIC 68310: name doesn't say what we look for | ETTIENNE & JENNINGS PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | EU PROPERTY PORTFOLIO LIMITED
+  SIC 68310: name doesn't say what we look for | EURO PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | EUROPEAN PROJECT SUPPORT LIMITED
+  SIC 68310: name doesn't say what we look for | EUROZONE DEVELOPMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | EXCELET PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | EXPERT LETTS LTD
+  SIC 68310: name doesn't say what we look for | EXPERT NEIGHBOURHOOD REAL ESTATE DEVELOPMENT LIMITED
+  SIC 68310: name doesn't say what we look for | EXTREMELY URGENT.COM LTD
+  SIC 68310: name doesn't say what we look for | FARLEYWOOD LIMITED
+  SIC 68310: name doesn't say what we look for | FIELDS PROPERTY GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | FILEY PROPERTIES LONDON LTD
+  SIC 68310: name doesn't say what we look for | FILEY PROPERTIES MNG LTD
+  SIC 68310: name doesn't say what we look for | FIND ME ROOM.COM LTD
+  SIC 68310: name doesn't say what we look for | FIND MY HOME U.K. LIMITED
+  SIC 68310: name doesn't say what we look for | FINDLAY PROPERTY INVESTMENT LIMITED
+  SIC 68310: name doesn't say what we look for | FOCALPOINT INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | FOCUS PROPERTIES UK LIMITED
+  SIC 68310: name doesn't say what we look for | FORMOSA ESTATE AGENTS LTD
+  SIC 68310: name doesn't say what we look for | FRANK AND CO ESTATE AGENT LTD
+  SIC 68310: name doesn't say what we look for | FREE OFFICE FINDER LIMITED
+  SIC 68310: name doesn't say what we look for | FREE OFFICE FINDER LIMITED
+  SIC 68310: name doesn't say what we look for | FULLHOUSE GROUP LTD
+  SIC 68310: name doesn't say what we look for | G2 REAL ESTATE LIMITED
+  SIC 68310: name doesn't say what we look for | GENERATION LAND LIMITED
+  SIC 68310: name doesn't say what we look for | GF COMMERCIAL LIMITED
+  SIC 68310: name doesn't say what we look for | GIFT ESTATES LTD
+  SIC 68310: name doesn't say what we look for | GIFTBOX JEWELLERS LIMITED
+  SIC 68310: name doesn't say what we look for | GLEN DAYLE LTD
+  SIC 68310: name doesn't say what we look for | GOLDEN ARCHES ESTATE LTD
+  SIC 68310: name doesn't say what we look for | GOLDEN SKYLINE PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | GOOD NEIGHBOURS ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | GOOD NEIGHBOURS ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | GOODNEWS PROPERTY DEVELOPMENT LTD
+  SIC 68310: name doesn't say what we look for | GORDEL GROUP LTD
+  SIC 68310: name doesn't say what we look for | GOT TO LOVE PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | GRACE MILLER AND CO LIMITED
+  SIC 68310: name doesn't say what we look for | GRACECHURCH PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | GRAHAM LLOYD LIMITED
+  SIC 68310: name doesn't say what we look for | GRAND ESTATE AGENTS LTD
+  SIC 68310: name doesn't say what we look for | GRAND PROPERTIES LONDON LTD
+  SIC 68310: name doesn't say what we look for | GRAND24 CARE LIMITED
+  SIC 68310: name doesn't say what we look for | GREEN REALTY LTD
+  SIC 68310: name doesn't say what we look for | GREENWICH REAL ESTATES LTD
+  SIC 68310: name doesn't say what we look for | GRELG INVESTMENT LIMITED
+  SIC 68310: name doesn't say what we look for | GREY BELT LAND LTD
+  SIC 68310: name doesn't say what we look for | GRFMS LTD
+  SIC 68310: name doesn't say what we look for | GRIGIO PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | GRIMSBY URBAN ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | GRUPO TERRANOVA REAL ESTATE LTD
+  SIC 68310: name doesn't say what we look for | GULF PEARL (UK) LTD
+  SIC 68310: name doesn't say what we look for | H A CONSTRUCTION LTD
+  SIC 68310: name doesn't say what we look for | HAIDER PROPERTY GROUP LTD
+  SIC 68310: name doesn't say what we look for | HAMRO VENTURE LTD
+  SIC 68310: name doesn't say what we look for | HANSON ESTATES INTERNATIONAL LIMITED
+  SIC 68310: name doesn't say what we look for | HARTRIDGE PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | HASSLEFREELET LTD
+  SIC 68310: name doesn't say what we look for | HAYDONS ROAD WIMBLEDON PROPERTY COMPANY LIMITED
+  SIC 68310: name doesn't say what we look for | HERMES GLOBAL GROUP UK LTD
+  SIC 68310: name doesn't say what we look for | HILLGATE INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | HMC LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | HOGARTHS (INTERNATIONAL) LIMITED
+  SIC 68310: name doesn't say what we look for | HOLD PRIME CONSULTANCY LIMITED
+  SIC 68310: name doesn't say what we look for | HOLLYSTATE LTD
+  SIC 68310: name doesn't say what we look for | HOME TRADERS LIMITED
+  SIC 68310: name doesn't say what we look for | HOMEFY PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | HOMELAND PROPERTY GROUP LTD
+  SIC 68310: name doesn't say what we look for | HOMES 4 TOMORROW LTD
+  SIC 68310: name doesn't say what we look for | HOMESEEKERS 2U LIMITED
+  SIC 68310: name doesn't say what we look for | HOMESPRO LTD
+  SIC 68310: name doesn't say what we look for | HOMETU PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | HRE GROUP LTD
+  SIC 68310: name doesn't say what we look for | HUDSONS LIMITED
+  SIC 68310: name doesn't say what we look for | HURFORD SALVI CARR LIMITED
+  SIC 68310: name doesn't say what we look for | IAN SCOTT MANAGEMENT LTD
+  SIC 68310: name doesn't say what we look for | IDEAL QUARTERS LTD
+  SIC 68310: name doesn't say what we look for | IMBA CONSULTANCY LTD
+  SIC 68310: name doesn't say what we look for | INCLUSIVE ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | INNOVATIVE HOME MARKETING LTD
+  SIC 68310: name doesn't say what we look for | INTERIOR DESIGNERS OF LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | INTERLET.NET LIMITED
+  SIC 68310: name doesn't say what we look for | INTRA CAPITAL ESTATES LTD
+  SIC 68310: name doesn't say what we look for | INV VENTURES LTD
+  SIC 68310: name doesn't say what we look for | INVESTMARK LIMITED
+  SIC 68310: name doesn't say what we look for | J REGAN LTD
+  SIC 68310: name doesn't say what we look for | J-MAI LIMITED
+  SIC 68310: name doesn't say what we look for | JADE CAPITAL ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | JAL ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | JAMES EDWARD PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | JANE WOOD & ASSOCIATES LIMITED
+  SIC 68310: name doesn't say what we look for | JASPER ASSETS MANAGEMENT LTD
+  SIC 68310: name doesn't say what we look for | JAYB CONSULTS LIMITED
+  SIC 68310: name doesn't say what we look for | JBROWN GLOBAL LIMITED
+  SIC 68310: name doesn't say what we look for | JEM HOMES LIMITED
+  SIC 68310: name doesn't say what we look for | JISTY PROPERTY DEVELOPMENTS LTD
+  SIC 68310: name doesn't say what we look for | JLMG PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | JOHN ALEXANDER HARWICH LTD
+  SIC 68310: name doesn't say what we look for | JOHN PAYNE (COMMERCIAL) LIMITED
+  SIC 68310: name doesn't say what we look for | JOHNSTONE PROPERTY CONSULTANTS LIMITED
+  SIC 68310: name doesn't say what we look for | JOSA CONSULTING LIMITED
+  SIC 68310: name doesn't say what we look for | JUSTMEBEN LTD.
+  SIC 68310: name doesn't say what we look for | K & R ESTATES PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | K&O ESTATES LTD
+  SIC 68310: name doesn't say what we look for | KAM PROPERTIES  SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | KAMCO INVESTMENT COMPANY LTD
+  SIC 68310: name doesn't say what we look for | KASHEF LTD
+  SIC 68310: name doesn't say what we look for | KELROSE LIMITED
+  SIC 68310: name doesn't say what we look for | KEYMOVE ONLINE LIMITED
+  SIC 68310: name doesn't say what we look for | KIER CHARLES PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | KIHUT LIMITED
+  SIC 68310: name doesn't say what we look for | KNIGHTS SALES LIMITED
+  SIC 68310: name doesn't say what we look for | KNIGHTSBRIDGE ESTATES (UK) LIMITED
+  SIC 68310: name doesn't say what we look for | KUDOS PROPERTIES LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | LAMGEN LIMITED
+  SIC 68310: name doesn't say what we look for | LANIGAN ESTATES LTD
+  SIC 68310: name doesn't say what we look for | LANTURE CONSULTING LIMITED
+  SIC 68310: name doesn't say what we look for | LEE BARON LIMITED
+  SIC 68310: name doesn't say what we look for | LEESDEL LIMITED
+  SIC 68310: name doesn't say what we look for | LET HUB LTD
+  SIC 68310: name doesn't say what we look for | LEWIS CRAIG LIMITED
+  SIC 68310: name doesn't say what we look for | LEXINGTONS.COM LIMITED
+  SIC 68310: name doesn't say what we look for | LEXINGTONS.COM LIMITED
+  SIC 68310: name doesn't say what we look for | LF REALTY LTD
+  SIC 68310: name doesn't say what we look for | LG PROPERTY CONSULTANTS LTD
+  SIC 68310: name doesn't say what we look for | LGG CAPITAL LIMITED
+  SIC 68310: name doesn't say what we look for | LINCOLN REAL ESTATE LTD
+  SIC 68310: name doesn't say what we look for | LIVINGWELL REALTIES LTD
+  SIC 68310: name doesn't say what we look for | LOCATE PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | LODESTAR PROPERTIES DEVELOPMENT LTD
+  SIC 68310: name doesn't say what we look for | LONCAP LTD
+  SIC 68310: name doesn't say what we look for | LONDON COMMERCIAL LIMITED
+  SIC 68310: name doesn't say what we look for | LONDON CP LTD
+  SIC 68310: name doesn't say what we look for | LONDON GOLDEN KEY LIMITED
+  SIC 68310: name doesn't say what we look for | LONDON HOUSE HUNTERS LIMITED
+  SIC 68310: name doesn't say what we look for | LONDON MAISON LIMITED
+  SIC 68310: name doesn't say what we look for | LONDONITY LIMITED
+  SIC 68310: name doesn't say what we look for | LOVE TO RENT LIMITED
+  SIC 68310: name doesn't say what we look for | LP HOMES LTD
+  SIC 68310: name doesn't say what we look for | LUCRATIVE PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | LUKE WOOSTER LTD
+  SIC 68310: name doesn't say what we look for | LUXURY PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | LV-426 LTD
+  SIC 68310: name doesn't say what we look for | LXIM LTD
+  SIC 68310: name doesn't say what we look for | M&W PROPERTY SALES LTD
+  SIC 68310: name doesn't say what we look for | MACHABA LIMITED
+  SIC 68310: name doesn't say what we look for | MADDISONV PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | MAN & CO ESTATE AGENTS LTD
+  SIC 68310: name doesn't say what we look for | MANSA PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | MARK ANTHONY PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | MARKSIMON ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | MARVELOUS PROPERTIES AND INVESTMENTS LTD
+  SIC 68310: name doesn't say what we look for | MAXWELLS ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | MAYHIM.PI LIMITED
+  SIC 68310: name doesn't say what we look for | MEHUL ENTERPRISES LTD
+  SIC 68310: name doesn't say what we look for | MEHUL ENTERPRISES LTD
+  SIC 68310: name doesn't say what we look for | MERIDIAN GLOBAL CAPITAL LIMITED
+  SIC 68310: name doesn't say what we look for | METROPARK ESTATES LTD
+  SIC 68310: name doesn't say what we look for | MHC REAL ESTATE LTD
+  SIC 68310: name doesn't say what we look for | MI AGENT LIMITED
+  SIC 68310: name doesn't say what we look for | MI-MOVE LIMITED
+  SIC 68310: name doesn't say what we look for | MICHAEL TIMS AND COMPANY LIMITED
+  SIC 68310: name doesn't say what we look for | MIK CONSULTIVO LTD
+  SIC 68310: name doesn't say what we look for | MINAYA INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | MIRRLEES MOVES LIMITED
+  SIC 68310: name doesn't say what we look for | MODIPLUS LIMITED
+  SIC 68310: name doesn't say what we look for | MONSOON GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | MONTAGUE SSJ LIMITED
+  SIC 68310: name doesn't say what we look for | MONTANA REALTY LIMITED
+  SIC 68310: name doesn't say what we look for | MONTELS LIMITED
+  SIC 68310: name doesn't say what we look for | MOS CONSULTING LTD
+  SIC 68310: name doesn't say what we look for | MP SOURCED LTD
+  SIC 68310: name doesn't say what we look for | MULBERRY TYE LTD
+  SIC 68310: name doesn't say what we look for | MYLAND INVESTMENTS LTD
+  SIC 68310: name doesn't say what we look for | N15 PROPERTY GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | NATIVE LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | NCE CORPORATION LTD
+  SIC 68310: name doesn't say what we look for | NEILSON & BAUER LTD.
+  SIC 68310: name doesn't say what we look for | NEVERE LIMITED
+  SIC 68310: name doesn't say what we look for | NEW FRONTIER PROPERTY INVESTMENT LTD
+  SIC 68310: name doesn't say what we look for | NEW MALDEN PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | NEW.CO.UK. LTD
+  SIC 68310: name doesn't say what we look for | NEWBRICKZ LIMITED
+  SIC 68310: name doesn't say what we look for | NEXT MILLENNIUM LTD
+  SIC 68310: name doesn't say what we look for | NIAXXS DEVELOPMENTS LTD
+  SIC 68310: name doesn't say what we look for | NINO HOMES LTD
+  SIC 68310: name doesn't say what we look for | NJ ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | NJ GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | NL HOMES LTD
+  SIC 68310: name doesn't say what we look for | NORTH WEST PROPERTIES.COM LIMITED
+  SIC 68310: name doesn't say what we look for | NORTHWOOD (NORTH WEST LONDON) LIMITED
+  SIC 68310: name doesn't say what we look for | NORTHWOOD (WEST SUSSEX) LTD
+  SIC 68310: name doesn't say what we look for | OAK REALTY LIMITED
+  SIC 68310: name doesn't say what we look for | OAKTREE PROPERTY INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | OCTAGON PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | OFF MARKET LONDON PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | OLD COMPTON ONE LIMITED
+  SIC 68310: name doesn't say what we look for | OLIVESON PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | ONE LONDON PROPERTY GROUP LTD
+  SIC 68310: name doesn't say what we look for | ONERAND LTD
+  SIC 68310: name doesn't say what we look for | ONLINE ESTATES LTD
+  SIC 68310: name doesn't say what we look for | OPENDOR LTD
+  SIC 68310: name doesn't say what we look for | OPMS LTD
+  SIC 68310: name doesn't say what we look for | OSCAR & HUNT LTD
+  SIC 68310: name doesn't say what we look for | PALMERS GREEN ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | PANYPARK PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | PASCHALIS (LONDON) & CO. LIMITED
+  SIC 68310: name doesn't say what we look for | PATRICK BARTH PRODUCTIONS LIMITED
+  SIC 68310: name doesn't say what we look for | PAUL ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | PAUL HUBBARD LTD
+  SIC 68310: name doesn't say what we look for | PAUL MEAKIN ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | PAUL MEAKIN ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | PAUL WARWICK PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | PEARL REEL ESTATES LTD
+  SIC 68310: name doesn't say what we look for | PENNY BLACK PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | PHIL DAVIES ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | PHILLIP PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | PIECE LIVING PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | PINNACLE EMPIRE PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | PIO PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | PIONEER PROPERTY GROUP LTD
+  SIC 68310: name doesn't say what we look for | PK HOMES & PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | POWERHOUSE INTERNATIONAL LIMITED
+  SIC 68310: name doesn't say what we look for | PRAEVALIDUSJ LTD
+  SIC 68310: name doesn't say what we look for | PREMIER PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | PRIMDEN GROUP LTD
+  SIC 68310: name doesn't say what we look for | PRIME CENTRAL PROPERTIES (MANAGEMENT) LIMITED
+  SIC 68310: name doesn't say what we look for | PRIME CENTRUM LTD
+  SIC 68310: name doesn't say what we look for | PRIME PROPERTY SOLUTIONS LIMITED
+  SIC 68310: name doesn't say what we look for | PRIME PURCHASE LIMITED
+  SIC 68310: name doesn't say what we look for | PRIME VIEW ESTATES LTD
+  SIC 68310: name doesn't say what we look for | PRISTOS PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | PROLIFIC AND GIFTED LTD
+  SIC 68310: name doesn't say what we look for | PROPERTIES IN LONDON LTD
+  SIC 68310: name doesn't say what we look for | PROPERTIES ONLINE LTD
+  SIC 68310: name doesn't say what we look for | PROPERTY LONDON GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | PROPERTY PORTFOLIO BUILDERS LTD
+  SIC 68310: name doesn't say what we look for | PROPERTY STATION LTD
+  SIC 68310: name doesn't say what we look for | PROSPECT AVENUE LTD
+  SIC 68310: name doesn't say what we look for | PROXIMA B ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | PS PROPERTY GROUP LTD
+  SIC 68310: name doesn't say what we look for | PURPLEHERONPROPERTY LTD
+  SIC 68310: name doesn't say what we look for | PUTTERILL'S OF HERTFORDSHIRE (LAND AND DEVELOPMENT) LTD
+  SIC 68310: name doesn't say what we look for | QUALITY STREETS LONDON LTD
+  SIC 68310: name doesn't say what we look for | QUINNSHOE ESTATE LTD
+  SIC 68310: name doesn't say what we look for | QUIXOTIC PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | R B GATES LIMITED
+  SIC 68310: name doesn't say what we look for | R E M ROBERTS LIMITED
+  SIC 68310: name doesn't say what we look for | R SHABSI LIMITED
+  SIC 68310: name doesn't say what we look for | RAINBOW HOME PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | RAINDROP PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | RAJECA LTD
+  SIC 68310: name doesn't say what we look for | RAMCO EQUITY LIMITED
+  SIC 68310: name doesn't say what we look for | RAWLINSON & WEBBER LIMITED
+  SIC 68310: name doesn't say what we look for | REAL DEAL FINANCIAL SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | REAL ESTATE CONSULTANCY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | REAL ESTATE LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | REAL ESTATE XCHANGE LTD
+  SIC 68310: name doesn't say what we look for | REAL INTERNATIONAL LIMITED
+  SIC 68310: name doesn't say what we look for | REALTY CAPITAL LTD
+  SIC 68310: name doesn't say what we look for | REALTY INSIGHTS LIMITED
+  SIC 68310: name doesn't say what we look for | REAP INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | REDGROVE LTD
+  SIC 68310: name doesn't say what we look for | REFINE PROPERTY SOLUTIONS LTD
+  SIC 68310: name doesn't say what we look for | RENT2BUY PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | RENTLORD LTD
+  SIC 68310: name doesn't say what we look for | RJV REALTY LIMITED
+  SIC 68310: name doesn't say what we look for | ROBERT ALAN HOMES LIMITED
+  SIC 68310: name doesn't say what we look for | ROBERT KRAMER PROPERTY CONSULTANCY LIMITED
+  SIC 68310: name doesn't say what we look for | RODING HOMES LIMITED
+  SIC 68310: name doesn't say what we look for | ROOKEY PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | ROSEMONTS GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | RUBY'S ESTATES LTD
+  SIC 68310: name doesn't say what we look for | RUZ PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | S H & A REAL ESTATE LTD
+  SIC 68310: name doesn't say what we look for | SAFE HAVEN CONSULTANCY LTD
+  SIC 68310: name doesn't say what we look for | SAIA SERVICES & CONSULTANCY LTD
+  SIC 68310: name doesn't say what we look for | SALTBOX GROUP REAL ESTATE LIMITED
+  SIC 68310: name doesn't say what we look for | SANNY S P PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | SAPPHIRE SLEEPS LTD
+  SIC 68310: name doesn't say what we look for | SAXONZ LTD
+  SIC 68310: name doesn't say what we look for | SCANCROWN LIMITED
+  SIC 68310: name doesn't say what we look for | SEAN HEANEY HOMES AND PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | SEASANDS CAPITAL LIMITED
+  SIC 68310: name doesn't say what we look for | SELLERS ESTATES LTD
+  SIC 68310: name doesn't say what we look for | SERPENTINE LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | SERVICES FOR NRI LIMITED
+  SIC 68310: name doesn't say what we look for | SHARIF CONSULTANCY LTD
+  SIC 68310: name doesn't say what we look for | SHELLEY SANDZER PROFESSIONAL SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | SHOW MY PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | SIALELLI ADVISERS LTD
+  SIC 68310: name doesn't say what we look for | SIGNATURES PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | SILK LONDON PROPERTY AGENTS LTD
+  SIC 68310: name doesn't say what we look for | SIMEL INCORPORATED LIMITED
+  SIC 68310: name doesn't say what we look for | SIMON ARMITAGE LTD
+  SIC 68310: name doesn't say what we look for | SINESIS INTERNATIONAL LTD
+  SIC 68310: name doesn't say what we look for | SIVALINGAM LTD
+  SIC 68310: name doesn't say what we look for | SKY VALLEY TECHNOLOGY LTD
+  SIC 68310: name doesn't say what we look for | SL PROPERTY SALES LTD
+  SIC 68310: name doesn't say what we look for | SMART PROPERTY AND FINANCE LTD
+  SIC 68310: name doesn't say what we look for | SOUTH LONDON ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | STONE INTERNATIONAL ADVISORY LTD
+  SIC 68310: name doesn't say what we look for | SUNSET HILLS INVESTMENTS LTD
+  SIC 68310: name doesn't say what we look for | SW1X PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | SWELL HOMES LTD
+  SIC 68310: name doesn't say what we look for | T & M PROPERTY FINANCE LTD
+  SIC 68310: name doesn't say what we look for | T & M PROPERTY SOLUTIONS LTD
+  SIC 68310: name doesn't say what we look for | T.W.F.B LIMITED
+  SIC 68310: name doesn't say what we look for | TALLAWAH PROPERTY INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | TASMIN HALL-CLOTTEY PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | TAYLER & FLETCHER LIMITED
+  SIC 68310: name doesn't say what we look for | TAYLOR GIBBS LIMITED
+  SIC 68310: name doesn't say what we look for | TAYLOR HAWKINS LIMITED
+  SIC 68310: name doesn't say what we look for | TED HOSKINS LIMITED
+  SIC 68310: name doesn't say what we look for | TEMA PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | TENNISON PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | THE ERP PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | THE GRAND AGENCY LTD
+  SIC 68310: name doesn't say what we look for | THE PROPERTY INSPECTION COMPANY LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | THE YELLOW BRICK ROAD PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | THELADYOFLOXWOOD LIMITED
+  SIC 68310: name doesn't say what we look for | THOMAS JAMES ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | TIDEBUILD LIMITED
+  SIC 68310: name doesn't say what we look for | TINESE ASSOCIATES LTD
+  SIC 68310: name doesn't say what we look for | TOPQUEST LIMITED
+  SIC 68310: name doesn't say what we look for | TOUBIAN CONSULTING LIMITED
+  SIC 68310: name doesn't say what we look for | TRIPLE S PROPERTY CONSULTANTS LIMITED
+  SIC 68310: name doesn't say what we look for | TRUSTED PROPERTY TEAM LTD
+  SIC 68310: name doesn't say what we look for | TRUSTEDLAND PARTNERS LTD
+  SIC 68310: name doesn't say what we look for | TSQUARE MANAGEMENT LIMITED
+  SIC 68310: name doesn't say what we look for | TULLOW PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | TUNGSTEN SECURITIES LIMITED
+  SIC 68310: name doesn't say what we look for | TUNGSTEN SECURITIES LIMITED
+  SIC 68310: name doesn't say what we look for | TURKEY HOMES LIMITED
+  SIC 68310: name doesn't say what we look for | TWINPROP LIMITED
+  SIC 68310: name doesn't say what we look for | UK ASSET INVESTMENT LIMITED
+  SIC 68310: name doesn't say what we look for | UK ESTATE & CONSULTANCY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | UK LAND SOLUTIONS LTD
+  SIC 68310: name doesn't say what we look for | UK ORIENT ESTATES LTD
+  SIC 68310: name doesn't say what we look for | UKC PROPERTY INVESTMENT LTD
+  SIC 68310: name doesn't say what we look for | UNIFOREST LIMITED
+  SIC 68310: name doesn't say what we look for | UP A NOTCH LTD
+  SIC 68310: name doesn't say what we look for | UP PROPERTY INVESTMENT LTD
+  SIC 68310: name doesn't say what we look for | URTOPIA (GREENWICH) LIMITED
+  SIC 68310: name doesn't say what we look for | VALUEPRIMED LTD
+  SIC 68310: name doesn't say what we look for | VASHTI PROPERTY INVESTING (VPI) LIMITED
+  SIC 68310: name doesn't say what we look for | VIABLY LTD
+  SIC 68310: name doesn't say what we look for | VIBERDUCK PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | VICTOR MICHAEL LIMITED
+  SIC 68310: name doesn't say what we look for | VIRGO HOMES LIMITED
+  SIC 68310: name doesn't say what we look for | WAYPOINT CAPITAL LIMITED
+  SIC 68310: name doesn't say what we look for | WESBEE VENTURES LIMITED
+  SIC 68310: name doesn't say what we look for | WEST COUNTRY PROPERTIES (BATH) LIMITED
+  SIC 68310: name doesn't say what we look for | WEST HAMPSTEAD DEVELOPMENTS MANAGEMENT LTD
+  SIC 68310: name doesn't say what we look for | WESTACRE REAL ESTATE LTD
+  SIC 68310: name doesn't say what we look for | WETHERELL & CO. (MAYFAIR) LTD.
+  SIC 68310: name doesn't say what we look for | WHITE HORSE REALTY LIMITED
+  SIC 68310: name doesn't say what we look for | WHITE KITE LTD
+  SIC 68310: name doesn't say what we look for | WIDENWEST LTD
+  SIC 68310: name doesn't say what we look for | WILFORDS LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | WILLIAM SAXBY LIMITED
+  SIC 68310: name doesn't say what we look for | WINCROFT PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | WISE HORIZON INVESTMENTS LTD
+  SIC 68310: name doesn't say what we look for | WORLDWIDE HOUSING LIMITED
+  SIC 68310: name doesn't say what we look for | WORLDWIDE HOUSING LIMITED
+  SIC 68310: name doesn't say what we look for | Y-SHAMMAH LTD
+  SIC 68310: name doesn't say what we look for | YAMES LIMITED
+  SIC 68310: name doesn't say what we look for | YES PINK STREET LIMITED
+  SIC 68310: name doesn't say what we look for | YIELD-UP (UK) LIMITED
+  SIC 68310: name doesn't say what we look for | YRDS GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | ZOOMER HOMES LTD
+  SIC 68310: name doesn't say what we look for | ZVART LIMITED
+  landlord vehicle or residents' company       | 10FWD LTD
+  landlord vehicle or residents' company       | 116 BARKING ROAD LTD
+  landlord vehicle or residents' company       | 1781 LIMITED
+  landlord vehicle or residents' company       | 202 MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 2B HOLDINGS LIMITED
+  landlord vehicle or residents' company       | AHQ PROPERTY HOLDINGS LIMITED
+  landlord vehicle or residents' company       | ARDEN HOUSE FREEHOLD LTD
+  landlord vehicle or residents' company       | ARDEN HOUSE FREEHOLD LTD
+  landlord vehicle or residents' company       | BLOOM WATERS HOLDINGS LIMITED
+  landlord vehicle or residents' company       | D & S STARR HOLDINGS LIMITED
+  landlord vehicle or residents' company       | DUNAMIS PROPERTY HOLDINGS LTD
+  landlord vehicle or residents' company       | GRANDSTONE HOLDINGS LTD
+  landlord vehicle or residents' company       | HARRINGTON HOLDINGS ESTATES LIMITED
+  landlord vehicle or residents' company       | MANSARD HOLDINGS LTD
+  landlord vehicle or residents' company       | MICROSYSTEMS PROPERTIES FREEHOLD LIMITED
+  landlord vehicle or residents' company       | SAMARA HOLDINGS LTD
+  landlord vehicle or residents' company       | ST. GEORGE'S FIELDS (NO. 2) LIMITED
+  landlord vehicle or residents' company       | STANHOPE ESTATES HOLDING LTD
+  only generic words                           | LONDON HOMES RESIDENTIAL LTD
+Kept names (first 15):
+  RESIDENTIAL LEWISHAM LTD
+  LANDMARK PROPERTY LETTINGS LTD
+  XERIOUX KONSULT PROPERTY MANAGEMENT LTD
+  THAMES LETTINGS LIMITED
+  KENSINGTON RESIDENTIAL LTD
+  ANGLO FORTUNE ESTATE MANAGEMENT LIMITED
+  PROSPECT RESIDENTIAL LONDON LTD
+  DN LETTINGS COMPANY LTD
+  REED RESIDENTIAL ONLINE LTD
+  EXPERT LETTINGS AND PROPERTY MANAGEMENT LIMITED
+  PAUL CARR LETTINGS LIMITED
+  CYBERSTYLE LETTINGS LIMITED
+  P31 PROPERTY MANAGEMENT LTD
+  GINGER COW RESIDENTIAL LTD
+  MESSILA RESIDENTIAL LIMITED
+
+$ leadbot finder.ch_names --code 68209 --pages 2
+Companies House names: 2 slice(s), one page each (read-only, nothing stored)
+  sic:68209 London (start 0): 500 companies of 100425
+  sic:68209 Epping (start 0): 253 companies of 253
+753 companies: kept 10, skipped 743 (99%)
+   687  SIC 68209: name doesn't say what we look for
+    55  landlord vehicle or residents' company
+     1  only generic words
+Skipped names (reason | name):
+  SIC 68209: name doesn't say what we look for | A & W PROPERTY INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | A HENRY LTD
+  SIC 68209: name doesn't say what we look for | A. NEWTON & SONS LIMITED
+  SIC 68209: name doesn't say what we look for | A.F.D. (PROPERTIES) LIMITED
+  SIC 68209: name doesn't say what we look for | A.M.G. WAREHOUSING LIMITED
+  SIC 68209: name doesn't say what we look for | A1 MANAGEMENT CONSULTING LIMITED
+  SIC 68209: name doesn't say what we look for | AAB HOUSES LTD.
+  SIC 68209: name doesn't say what we look for | AAKHAN & SONS LTD
+  SIC 68209: name doesn't say what we look for | ABC BEXLEY LTD
+  SIC 68209: name doesn't say what we look for | ABET INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | ABMA WHOLESALERS LIMITED
+  SIC 68209: name doesn't say what we look for | ACADEMY TWENTY TWO LTD
+  SIC 68209: name doesn't say what we look for | ACCUNEM LTD
+  SIC 68209: name doesn't say what we look for | ACHUNINE PROPERTY GROUP LIMITED
+  SIC 68209: name doesn't say what we look for | AD MS PROPERTY LIMITED
+  SIC 68209: name doesn't say what we look for | ADEEBCO LIMITED
+  SIC 68209: name doesn't say what we look for | ADHOC PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | ADVICE & GUIDANCE LTD
+  SIC 68209: name doesn't say what we look for | AE INVESTMENT LONDON LTD
+  SIC 68209: name doesn't say what we look for | AHJ REAL ESTATE LTD
+  SIC 68209: name doesn't say what we look for | AIRNET PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | AISHARIAINVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | AK HOME PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | ALEXANDER MATTHEWS INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | ALINA'S INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | ALLIED CITY ESTATES LIMITED
+  SIC 68209: name doesn't say what we look for | ALLIED LONDON HOLDCO TWO LIMITED
+  SIC 68209: name doesn't say what we look for | ALLNUTTS INVESTMENT PARTNERS LIMITED
+  SIC 68209: name doesn't say what we look for | ALPHA BRAVO LTD
+  SIC 68209: name doesn't say what we look for | AM HOMES LONDON LTD
+  SIC 68209: name doesn't say what we look for | AMAHAFS LTD
+  SIC 68209: name doesn't say what we look for | AMAZING SPACES RELOCATIONS LTD
+  SIC 68209: name doesn't say what we look for | AMROZ & AAROZ INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | AND DEVELOPERS LIMITED
+  SIC 68209: name doesn't say what we look for | ANDROMEDA PROPERTY SERVICES LIMITED
+  SIC 68209: name doesn't say what we look for | ANVIL PAI SOLUTIONS LTD
+  SIC 68209: name doesn't say what we look for | APL PROPERTIES UK LTD
+  SIC 68209: name doesn't say what we look for | APOLLO STONE PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | ARBA PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | ARDUS GROUP LTD
+  SIC 68209: name doesn't say what we look for | ARFA REAL ESTATE LIMITED
+  SIC 68209: name doesn't say what we look for | ARGUS PROPERTY SERVICES LIMITED
+  SIC 68209: name doesn't say what we look for | ARZAK INVESTMENT LTD
+  SIC 68209: name doesn't say what we look for | ASA DUNSTABLE LTD
+  SIC 68209: name doesn't say what we look for | ASHBROOK LAND AND DEVELOPMENTS (ENFIELD) LIMITED
+  SIC 68209: name doesn't say what we look for | ATLAS FAMILY GROUP LTD
+  SIC 68209: name doesn't say what we look for | ATM PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | AULT INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | AURUM FOREST LIMITED
+  SIC 68209: name doesn't say what we look for | AVENTIS SYSTEMS LIMITED
+  SIC 68209: name doesn't say what we look for | BARIS PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | BARRY M COMMERCIAL LIMITED
+  SIC 68209: name doesn't say what we look for | BARTLETT HOMES LTD
+  SIC 68209: name doesn't say what we look for | BASSETT BUSINESS UNITS LIMITED
+  SIC 68209: name doesn't say what we look for | BCSS VENTURES LIMITED
+  SIC 68209: name doesn't say what we look for | BEACON DRIVE LTD
+  SIC 68209: name doesn't say what we look for | BELFOREST LIMITED
+  SIC 68209: name doesn't say what we look for | BELLAU COMPANY LIMITED
+  SIC 68209: name doesn't say what we look for | BELLER LTD
+  SIC 68209: name doesn't say what we look for | BENTLEY MORGAN PROPERTY SOLUTIONS LTD
+  SIC 68209: name doesn't say what we look for | BERKELEY MANOR DEVELOPMENTS LTD
+  SIC 68209: name doesn't say what we look for | BESPOKE 3D LTD
+  SIC 68209: name doesn't say what we look for | BETTERYOU PROPERTY SERVICES LTD
+  SIC 68209: name doesn't say what we look for | BEYOND HOMES GROUP LTD
+  SIC 68209: name doesn't say what we look for | BH7 INVESTMENTS SUB LTD
+  SIC 68209: name doesn't say what we look for | BID PARTNERSHIP LIMITED
+  SIC 68209: name doesn't say what we look for | BK TOMO LTD
+  SIC 68209: name doesn't say what we look for | BLAIR COURT (ST. JOHN'S WOOD) MANAGEMENT LIMITED
+  SIC 68209: name doesn't say what we look for | BLUE KITE MANAGEMENT LTD
+  SIC 68209: name doesn't say what we look for | BLUESTONE KEY PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | BR LETS & DEVELOPMENTS LTD
+  SIC 68209: name doesn't say what we look for | BR PROP LTD
+  SIC 68209: name doesn't say what we look for | BRACHA LTD
+  SIC 68209: name doesn't say what we look for | BRADONSOUTH LIMITED
+  SIC 68209: name doesn't say what we look for | BRICROSS ENTERPRISES LIMITED
+  SIC 68209: name doesn't say what we look for | BRIDGEWOOD PROPERTY INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | BRISTOL UK PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | BROADFIELD ESTATES LTD
+  SIC 68209: name doesn't say what we look for | BROOKBY LTD
+  SIC 68209: name doesn't say what we look for | BRUNDELLS SHOPFITTERS LIMITED
+  SIC 68209: name doesn't say what we look for | BTON UK LIMITED
+  SIC 68209: name doesn't say what we look for | BUMERANG LTD
+  SIC 68209: name doesn't say what we look for | BURSTOW PROPERTY LIMITED
+  SIC 68209: name doesn't say what we look for | BURY PROPERTY INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | BUTLER ESTATES LIMITED
+  SIC 68209: name doesn't say what we look for | CAB TRADING LIMITED
+  SIC 68209: name doesn't say what we look for | CAD SMITHS 2 LIMITED
+  SIC 68209: name doesn't say what we look for | CALLAGHAN PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | CAMBERWELL REALTY LIMITED
+  SIC 68209: name doesn't say what we look for | CAMERON MANAGEMENT SERVICES LIMITED
+  SIC 68209: name doesn't say what we look for | CAMERON SECURITIES LIMITED
+  SIC 68209: name doesn't say what we look for | CAMPDEN PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | CANTOR PROPERTY LIMITED
+  SIC 68209: name doesn't say what we look for | CAPATHON INTERNATIONAL COMMERCIAL LIMITED
+  SIC 68209: name doesn't say what we look for | CARLTON EMPIRE LIMITED
+  SIC 68209: name doesn't say what we look for | CASTILA ESTATES LTD
+  SIC 68209: name doesn't say what we look for | CENTRAL LONDON PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | CGJ PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | CHARMHILL LIMITED
+  SIC 68209: name doesn't say what we look for | CHARTERHOUSE WHITTENBURY GROUP LIMITED
+  SIC 68209: name doesn't say what we look for | CHARTGOLD LIMITED
+  SIC 68209: name doesn't say what we look for | CHECK VIEW LTD
+  SIC 68209: name doesn't say what we look for | CHESTERQUOTE LIMITED
+  SIC 68209: name doesn't say what we look for | CHETPLAN PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | CHH EPPING LIMITED
+  SIC 68209: name doesn't say what we look for | CHH WOODFORD LIMITED
+  SIC 68209: name doesn't say what we look for | CHINE HILL LIMITED
+  SIC 68209: name doesn't say what we look for | CHOICE RENTALS LIMITED
+  SIC 68209: name doesn't say what we look for | CIFILE LTD
+  SIC 68209: name doesn't say what we look for | CIHANGIR PROPERTY LIMITED
+  SIC 68209: name doesn't say what we look for | CITYSYS LIMITED
+  SIC 68209: name doesn't say what we look for | CLT PROPERTY MANAGEMENT LTD
+  SIC 68209: name doesn't say what we look for | CLYDACH LTD
+  SIC 68209: name doesn't say what we look for | COBBOLD MANAGEMENT LIMITED
+  SIC 68209: name doesn't say what we look for | COLLINS PROPERTY INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | COLOURTEX INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | COLUMBUS PROPERTY INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | COMPANY LETS LET LIMITED
+  SIC 68209: name doesn't say what we look for | CONSTANTI INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | CONTECH CONSULTANCY SERVICES LTD
+  SIC 68209: name doesn't say what we look for | CORDEROY PROPERTY COMPANY LIMITED
+  SIC 68209: name doesn't say what we look for | CORE GROWTH INVESTMENT LIMITED
+  SIC 68209: name doesn't say what we look for | COWARD POPPLEWELLS LIMITED
+  SIC 68209: name doesn't say what we look for | CP LOGISTICS UK READING PROPCO LIMITED
+  SIC 68209: name doesn't say what we look for | CP LOGISTICS UK SEVENOAKS PROPCO LIMITED
+  SIC 68209: name doesn't say what we look for | CP LOGISTICS UK SWINDON PROPCO 1 LIMITED
+  SIC 68209: name doesn't say what we look for | CRAVEN ASSETS LTD
+  SIC 68209: name doesn't say what we look for | CRAYWARD RESIDENTIAL LTD
+  SIC 68209: name doesn't say what we look for | CROFTBELL PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | CROWN & OMEGA HOMES LTD
+  SIC 68209: name doesn't say what we look for | CSC ESTATES LIMITED
+  SIC 68209: name doesn't say what we look for | CSO PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | CTSC 1 LTD
+  SIC 68209: name doesn't say what we look for | DAISY SPRING LIMITED
+  SIC 68209: name doesn't say what we look for | DANIELIUS SHORT LETS LIMITED
+  SIC 68209: name doesn't say what we look for | DAR PROPERTY LIMITED
+  SIC 68209: name doesn't say what we look for | DE JUAN ENGLUND INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | DE SMITH FEINER LTD
+  SIC 68209: name doesn't say what we look for | DE SOUZA ENTERPRISES LIMITED
+  SIC 68209: name doesn't say what we look for | DEADLOSS PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | DELUXE PROPERTY VENTURES LIMITED
+  SIC 68209: name doesn't say what we look for | DEMETRIOU PROPERTY & ASSET MANAGEMENT LIMITED
+  SIC 68209: name doesn't say what we look for | DETS ESTATE LTD
+  SIC 68209: name doesn't say what we look for | DEZWAZ PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | DINU REAL ESTATE LIMITED
+  SIC 68209: name doesn't say what we look for | DISTINCT PROJECT MANAGEMENT LIMITED
+  SIC 68209: name doesn't say what we look for | DKMA LTD
+  SIC 68209: name doesn't say what we look for | DLL LONDON PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | DPX74 LTD
+  SIC 68209: name doesn't say what we look for | EAGLECROWN LIMITED
+  SIC 68209: name doesn't say what we look for | EAR HAKODESH LIMITED
+  SIC 68209: name doesn't say what we look for | EASDALE (EMAR) SOCIAL LIMITED
+  SIC 68209: name doesn't say what we look for | EAST LONDON CAPITAL INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | EAST SEVEN PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | EASTBOURNE HOUSE STUDIOS LTD
+  SIC 68209: name doesn't say what we look for | EASTFIELD PROPERTY GROUP LIMITED
+  SIC 68209: name doesn't say what we look for | EASTPROP UK LIMITED
+  SIC 68209: name doesn't say what we look for | EDGE UK 3 LIMITED
+  SIC 68209: name doesn't say what we look for | EDWARD LEONARD HOMES LTD
+  SIC 68209: name doesn't say what we look for | EDWARDS PROPERTY PORTFOLIO GROUP LTD
+  SIC 68209: name doesn't say what we look for | EGG HOMES LTD
+  SIC 68209: name doesn't say what we look for | EJS PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | EL CASTILLO LTD
+  SIC 68209: name doesn't say what we look for | ELITE HOME INVESTORS LTD
+  SIC 68209: name doesn't say what we look for | ELITE PROPERTY MANAGMENT LTD
+  SIC 68209: name doesn't say what we look for | ELKANA ESTATES LTD
+  SIC 68209: name doesn't say what we look for | ELM TREE ASSETS LIMITED
+  SIC 68209: name doesn't say what we look for | EMBER PROPERTIES CT LIMITED
+  SIC 68209: name doesn't say what we look for | EMMA MACK HOMES LTD
+  SIC 68209: name doesn't say what we look for | ENAK ENAK LIMITED
+  SIC 68209: name doesn't say what we look for | ENNISMORE FLATS MANAGEMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | ENO VENTURES LTD
+  SIC 68209: name doesn't say what we look for | EPC ENERGY EXPERTS LTD
+  SIC 68209: name doesn't say what we look for | EPIN PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | EPPING CAPITAL INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | EPPING HEMNALL LTD
+  SIC 68209: name doesn't say what we look for | ESSENTIAL DEVELOPMENTS GROUP LTD.
+  SIC 68209: name doesn't say what we look for | ESSEX PROPERTY ACQUISITIONS LIMITED
+  SIC 68209: name doesn't say what we look for | ESSEX RESIDENTIAL PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | ESSJAY PROPERTIES (HAMPSTEAD) LIMITED
+  SIC 68209: name doesn't say what we look for | EST. 1984 LIMITED
+  SIC 68209: name doesn't say what we look for | ETHICAAI CALEDONIAN WHARF LTD
+  SIC 68209: name doesn't say what we look for | EUROKIRK ESTATES LTD
+  SIC 68209: name doesn't say what we look for | EYSHEL LTD
+  SIC 68209: name doesn't say what we look for | F S VENTURES LIMITED
+  SIC 68209: name doesn't say what we look for | F&I PROPERTY INVESTMENT LTD
+  SIC 68209: name doesn't say what we look for | FAGL LTD
+  SIC 68209: name doesn't say what we look for | FAUD PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | FAULKNER BRADLEY LIMITED
+  SIC 68209: name doesn't say what we look for | FGPI LTD
+  SIC 68209: name doesn't say what we look for | FIELDS ENGINE SERVICE LIMITED
+  SIC 68209: name doesn't say what we look for | FIELDS REALTY LTD
+  SIC 68209: name doesn't say what we look for | FINEGATE LTD
+  SIC 68209: name doesn't say what we look for | FIRST POINT PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | FIRSTWAY PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | FITTO LTD
+  SIC 68209: name doesn't say what we look for | FITZGERALD DEVELOPMENTS LTD
+  SIC 68209: name doesn't say what we look for | FLOWER BRIDGE LTD
+  SIC 68209: name doesn't say what we look for | FORM FILED LIMITED
+  SIC 68209: name doesn't say what we look for | FORTUNE GREEN CAPITAL GROUP LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 1 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 10 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 11 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 12 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 13 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 14 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 15 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 16 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 2 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 3 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 4 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 5 LIMITED
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 6 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 7 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 8 LTD
+  SIC 68209: name doesn't say what we look for | FREYA WEMBLEY FLAT 9 LTD
+  SIC 68209: name doesn't say what we look for | FROG & SPONGE LIMITED
+  SIC 68209: name doesn't say what we look for | FRUIT REPUBLIC LIMITED
+  SIC 68209: name doesn't say what we look for | FULHAM CAPITAL LTD
+  SIC 68209: name doesn't say what we look for | FUSION ONE CARDIFF LIMITED
+  SIC 68209: name doesn't say what we look for | G & V PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | G B PROPERTIES (LONDON) LIMITED
+  SIC 68209: name doesn't say what we look for | GAGE HOMES LTD
+  SIC 68209: name doesn't say what we look for | GANDESHA ESTATES INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | GARFORD ESTATES LIMITED
+  SIC 68209: name doesn't say what we look for | GARIP AND SON LIMITED
+  SIC 68209: name doesn't say what we look for | GDV LEASEHOLD - 272 (E12 6SA) LTD
+  SIC 68209: name doesn't say what we look for | GEE INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | GG-065-912 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-072-868 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-077-606 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-090-319 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-167-369 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-169-999 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-187-659 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-192-900 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-233-560 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-260-611 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-270-127 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-308-276 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-318-929 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-352-899 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-370-250 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-389-929 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-391-321 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-507-912 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-517-575 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-521-970 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-565-506 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-583-211 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-597-786 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-602-639 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-661-295 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-686-169 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-706-676 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-725-638 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-729-592 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-732-137 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-732-590 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-736-201 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-736-890 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-739-906 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-788-251 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-791-861 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-803-626 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-863-232 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-886-388 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-886-893 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-912-518 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-912-832 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-929-357 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-960-022 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-961-065 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-967-852 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-HOLDCO-109-665 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-HOLDCO-805-999 LIMITED
+  SIC 68209: name doesn't say what we look for | GG-HOLDCO-891-530 LIMITED
+  SIC 68209: name doesn't say what we look for | GH PONTY LTD
+  SIC 68209: name doesn't say what we look for | GH RIVIERA LTD
+  SIC 68209: name doesn't say what we look for | GLOBCON LIMITED
+  SIC 68209: name doesn't say what we look for | GMF COMMERCIAL PROPERTY SOLUTIONS LIMITED
+  SIC 68209: name doesn't say what we look for | GOBIND PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | GOK PROPERTY INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | GOLD MOUNT ESTATES LTD
+  SIC 68209: name doesn't say what we look for | GOLDEN BRICK REAL ESTATE LIMITED
+  SIC 68209: name doesn't say what we look for | GOLDEN BRICK ST JOHNS WOOD LIMITED
+  SIC 68209: name doesn't say what we look for | GOLDEN BRICK STANMORE LIMITED
+  SIC 68209: name doesn't say what we look for | GOLDEN SKYLINE PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | GOLDEN WHITELEY INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | GOLDHAVEN LTD
+  SIC 68209: name doesn't say what we look for | GOLDROCK PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | GOONOWN PROPERTY LIMITED
+  SIC 68209: name doesn't say what we look for | GORMAN INTERESTS LIMITED
+  SIC 68209: name doesn't say what we look for | GPE ST ANDREW STREET LIMITED
+  SIC 68209: name doesn't say what we look for | GRAHAM LLOYD LIMITED
+  SIC 68209: name doesn't say what we look for | GRAHAM'S PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | GRANDSOFT LIMITED
+  SIC 68209: name doesn't say what we look for | GREENER ASSETS LTD
+  SIC 68209: name doesn't say what we look for | GRIGIO PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | GS PROPERTIES & DEVELOPMENTS LTD
+  SIC 68209: name doesn't say what we look for | GURU INVESTMENTS (BARRY LODGE) LTD
+  SIC 68209: name doesn't say what we look for | GW PROPCO LTD
+  SIC 68209: name doesn't say what we look for | H & A PROPERTIES MANAGEMENT LTD
+  SIC 68209: name doesn't say what we look for | H&F AESTHETICS LTD
+  SIC 68209: name doesn't say what we look for | H&R PRITCHARD LTD
+  SIC 68209: name doesn't say what we look for | H.& G.(EPPING)LIMITED
+  SIC 68209: name doesn't say what we look for | HARIA PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | HARLEY REALTY LIMITED
+  SIC 68209: name doesn't say what we look for | HARPER RESIDENTIAL LTD
+  SIC 68209: name doesn't say what we look for | HATCHAM PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | HAUS LONDON LTD
+  SIC 68209: name doesn't say what we look for | HAVELOCK TERRACE LIMITED
+  SIC 68209: name doesn't say what we look for | HAZELL SUBCO LIMITED
+  SIC 68209: name doesn't say what we look for | HEAD ESTATE LIMITED
+  SIC 68209: name doesn't say what we look for | HH2 PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | HIKANOTES PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | HILLCHART LTD
+  SIC 68209: name doesn't say what we look for | HILLCREST INVESTMENT LIMITED
+  SIC 68209: name doesn't say what we look for | HL PARTNERS LTD
+  SIC 68209: name doesn't say what we look for | HOLIBIZ LODGES LTD
+  SIC 68209: name doesn't say what we look for | HOME SWEET HOME PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | HOMEFIRST LIMITED
+  SIC 68209: name doesn't say what we look for | HORNCHURCH AIRSPACE LIMITED
+  SIC 68209: name doesn't say what we look for | HOUSE OF ROLAND LIMITED
+  SIC 68209: name doesn't say what we look for | HOUSES OF ELLIOT LIMITED
+  SIC 68209: name doesn't say what we look for | HOWDEN ESTATES LTD
+  SIC 68209: name doesn't say what we look for | HOWLET PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | HPM ESTATE LTD
+  SIC 68209: name doesn't say what we look for | HULL VENTURES LIMITED
+  SIC 68209: name doesn't say what we look for | I2I ENTERPRISES LIMITED
+  SIC 68209: name doesn't say what we look for | IAN KENNARD & CO LIMITED
+  SIC 68209: name doesn't say what we look for | IBI CAPITAL LTD
+  SIC 68209: name doesn't say what we look for | IBZ CONSTRUCTION LTD
+  SIC 68209: name doesn't say what we look for | IG1RAPHAEL1007 PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | IG2EASTERN604 PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | INDIGOGEM LIMITED
+  SIC 68209: name doesn't say what we look for | INGLEBY SERVICES CONSULTANCY LIMITED
+  SIC 68209: name doesn't say what we look for | INTUITA RESIDENTIAL LTD
+  SIC 68209: name doesn't say what we look for | IQS PROPERTY SERVICES LIMITED
+  SIC 68209: name doesn't say what we look for | JACKFRUIT ENTERPRISE LONDON LIMITED
+  SIC 68209: name doesn't say what we look for | JAGS DEVELOPMENT MANAGEMENT LIMITED
+  SIC 68209: name doesn't say what we look for | JAMES BRUCE LIMITED
+  SIC 68209: name doesn't say what we look for | JBOS INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | JDH PROPERTY DEVELOPMENTS LTD
+  SIC 68209: name doesn't say what we look for | JEM PROPERTIES (LONDON) LIMITED
+  SIC 68209: name doesn't say what we look for | JKD PROPERTY DEVELOPMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | JONEN LIMITED
+  SIC 68209: name doesn't say what we look for | JOSEPH & JOSE PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | JRKR INV LTD
+  SIC 68209: name doesn't say what we look for | JS PRO-GROUP VENTURES LIMITED
+  SIC 68209: name doesn't say what we look for | KAI PROPERTY LIMITED
+  SIC 68209: name doesn't say what we look for | KANE REAL ESTATE LIMITED
+  SIC 68209: name doesn't say what we look for | KAR 7 LIMITED
+  SIC 68209: name doesn't say what we look for | KASHIN PL LTD
+  SIC 68209: name doesn't say what we look for | KASHIN PROPERTY LIMITED
+  SIC 68209: name doesn't say what we look for | KATARTIZO ENTERPRISES LTD
+  SIC 68209: name doesn't say what we look for | KCMS PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | KCWESTCLIFF LTD
+  SIC 68209: name doesn't say what we look for | KEE BEE PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | KEKLIK ESTATES LIMITED
+  SIC 68209: name doesn't say what we look for | KELOGLAN DAIRY LIMITED
+  SIC 68209: name doesn't say what we look for | KENSINGTON VENTURES LIMITED
+  SIC 68209: name doesn't say what we look for | KENTEX ESTATES LIMITED
+  SIC 68209: name doesn't say what we look for | KESHAV ESTATES LTD
+  SIC 68209: name doesn't say what we look for | KHP HOMES LTD
+  SIC 68209: name doesn't say what we look for | KINCO LIMITED
+  SIC 68209: name doesn't say what we look for | KINGS PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | KINGSTON ROAD RESIDENTIAL LTD
+  SIC 68209: name doesn't say what we look for | KINGSWAY INVESTMENTS (UK) LIMITED
+  SIC 68209: name doesn't say what we look for | KMER LIMITED
+  SIC 68209: name doesn't say what we look for | KNG HOUSING LTD
+  SIC 68209: name doesn't say what we look for | LATHAM PROPERTY TRUST LIMITED
+  SIC 68209: name doesn't say what we look for | LATIMER PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | LAWFIELD PROPERTIES SOUTH LIMITED
+  SIC 68209: name doesn't say what we look for | LB PROPERTIES EPPING LTD
+  SIC 68209: name doesn't say what we look for | LEADANCASE LIMITED
+  SIC 68209: name doesn't say what we look for | LEATHER BOTTLE INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | LEE FAMILY INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | LEGACY PROPERTIES AND HOMES LTD
+  SIC 68209: name doesn't say what we look for | LEGACY PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | LERDI PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | LET HUB LTD
+  SIC 68209: name doesn't say what we look for | LEX FORT LIMITED
+  SIC 68209: name doesn't say what we look for | LFC TRADE MANAGEMENT LTD
+  SIC 68209: name doesn't say what we look for | LFJ LONDON LIMITED
+  SIC 68209: name doesn't say what we look for | LIGHTHOUSE LETS LTD
+  SIC 68209: name doesn't say what we look for | LINK WORKSPACE LTD
+  SIC 68209: name doesn't say what we look for | LIONSBRIDGE LIMITED
+  SIC 68209: name doesn't say what we look for | LITTLE ORCHARD PROPERTY MANAGEMENT LTD
+  SIC 68209: name doesn't say what we look for | LIVERPOOL I LTD
+  SIC 68209: name doesn't say what we look for | LJP PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | LK PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | LMP PROPERTY (EPPING) LTD
+  SIC 68209: name doesn't say what we look for | LOCK'S INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | LONDON ACCOMMODATIONS & SERVICES LTD
+  SIC 68209: name doesn't say what we look for | LONDON COMMERCIAL GROUP LTD
+  SIC 68209: name doesn't say what we look for | LONDON HARBOUR PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | LONDON HOME AND TRADING LIMITED
+  SIC 68209: name doesn't say what we look for | LONDON REGIONAL DEVELOPMENT LIMITED
+  SIC 68209: name doesn't say what we look for | LONDONMETRIC RETAIL DISTRIBUTION I LIMITED
+  SIC 68209: name doesn't say what we look for | LORDSHIP INVESTMENT LIMITED
+  SIC 68209: name doesn't say what we look for | LOUISE T. BLOUIN FOUNDATION TRADING LIMITED
+  SIC 68209: name doesn't say what we look for | LUCIDUS INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | LUZ PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | LXIM LTD
+  SIC 68209: name doesn't say what we look for | M & A HUSSAIN PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | M & A PROPERTY INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | M & M INVESTMENTS (UK) LIMITED
+  SIC 68209: name doesn't say what we look for | M&O MANAGEMENT LIMITED
+  SIC 68209: name doesn't say what we look for | M. & J. STEINER LIMITED
+  SIC 68209: name doesn't say what we look for | MABEL BELLE LIMITED
+  SIC 68209: name doesn't say what we look for | MAKAREEM INVESTMENT LIMITED
+  SIC 68209: name doesn't say what we look for | MALBIM LIMITED
+  SIC 68209: name doesn't say what we look for | MALLON LTD
+  SIC 68209: name doesn't say what we look for | MAM INVEST LTD
+  SIC 68209: name doesn't say what we look for | MANHATTAN LOFT STRATFORD HOTEL LIMITED
+  SIC 68209: name doesn't say what we look for | MARCUS MANORS LTD
+  SIC 68209: name doesn't say what we look for | MARGARET MAY COMMERCIALS LTD
+  SIC 68209: name doesn't say what we look for | MARKETEER PRODUCTS LIMITED
+  SIC 68209: name doesn't say what we look for | MARQUEE INVESTMENTS III LIMITED
+  SIC 68209: name doesn't say what we look for | MARQUEE INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | MARSH 101 LTD
+  SIC 68209: name doesn't say what we look for | MARTIN HERITAGE CAPITAL LIMITED
+  SIC 68209: name doesn't say what we look for | MASON ART PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | MATTERHORN RE LIMITED
+  SIC 68209: name doesn't say what we look for | MAV PROPERTY LIMITED
+  SIC 68209: name doesn't say what we look for | MAYHUNT PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | MBC280 ESTATES LIMITED
+  SIC 68209: name doesn't say what we look for | MCNEIL PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | MEARS ASH LIMITED
+  SIC 68209: name doesn't say what we look for | MEDI-CALL SERVICES (LONDON) LIMITED
+  SIC 68209: name doesn't say what we look for | MEDICAL HEALTH ALLIANCE LTD
+  SIC 68209: name doesn't say what we look for | MEHTA BROS LTD
+  SIC 68209: name doesn't say what we look for | MEMFAIR PROPERTY GROUP LTD
+  SIC 68209: name doesn't say what we look for | MESTO LIMITED
+  SIC 68209: name doesn't say what we look for | MET VALE LIMITED
+  SIC 68209: name doesn't say what we look for | MGI 3 CITY PLACE LIMITED
+  SIC 68209: name doesn't say what we look for | MGI BOREHAMWOOD LTD
+  SIC 68209: name doesn't say what we look for | MGI BRADFORD INVESTMENT LIMITED
+  SIC 68209: name doesn't say what we look for | MGI COVENTRY LEISURE LIMITED
+  SIC 68209: name doesn't say what we look for | MGI CRAWLEY LIMITED
+  SIC 68209: name doesn't say what we look for | MGI DENMARK HILL LIMITED
+  SIC 68209: name doesn't say what we look for | MGI DP 1 LTD
+  SIC 68209: name doesn't say what we look for | MGI DP 2 LTD
+  SIC 68209: name doesn't say what we look for | MGI DP 3 LTD
+  SIC 68209: name doesn't say what we look for | MGI FULHAM LIMITED
+  SIC 68209: name doesn't say what we look for | MGI GRANTS INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | MGI MILTON KEYNES LIMITED
+  SIC 68209: name doesn't say what we look for | MGI RESIDENTIAL INVESTMENT LTD
+  SIC 68209: name doesn't say what we look for | MGI ROTHERHAM LIMITED
+  SIC 68209: name doesn't say what we look for | MI-NETWORK UK LIMITED
+  SIC 68209: name doesn't say what we look for | MID WYND PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | MIDWINTER LETS LTD
+  SIC 68209: name doesn't say what we look for | MIGHTY POUND UK LIMITED
+  SIC 68209: name doesn't say what we look for | MILFORD UK PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | MINGADOO LIMITED
+  SIC 68209: name doesn't say what we look for | MJM HOMES LTD
+  SIC 68209: name doesn't say what we look for | MKL INVESTMENTS 1 LIMITED
+  SIC 68209: name doesn't say what we look for | MOOR LANE PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | MORECAMBE BAY COTTAGES LIMITED
+  SIC 68209: name doesn't say what we look for | MOVING ON (DESIGN & BUILD) LIMITED
+  SIC 68209: name doesn't say what we look for | MPACK CORPORATION LIMITED
+  SIC 68209: name doesn't say what we look for | MR SOHO LTD
+  SIC 68209: name doesn't say what we look for | MRRA DEVELOPMENTS LTD
+  SIC 68209: name doesn't say what we look for | MWT LTD
+  SIC 68209: name doesn't say what we look for | N54 PROPERTY INVESTMENT LIMITED
+  SIC 68209: name doesn't say what we look for | NAS PROPERTY (U.K.) LTD
+  SIC 68209: name doesn't say what we look for | NATHAN ESTATES LTD
+  SIC 68209: name doesn't say what we look for | NAZEING SELF STORAGE LTD
+  SIC 68209: name doesn't say what we look for | NBK RESIDENTIAL LIMITED
+  SIC 68209: name doesn't say what we look for | NCE CORPORATION LTD
+  SIC 68209: name doesn't say what we look for | NCG PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | NEED IT NOW PROPERTY LIMITED
+  SIC 68209: name doesn't say what we look for | NELL GWYNN HOUSE 607 LTD
+  SIC 68209: name doesn't say what we look for | NEW CONCEPT PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | NEWBURY GOULD CLOSE LIMITED
+  SIC 68209: name doesn't say what we look for | NH INVEST LIMITED
+  SIC 68209: name doesn't say what we look for | NOBLE HOMES LTD
+  SIC 68209: name doesn't say what we look for | NORTFIELDS ESTATES LIMITED
+  SIC 68209: name doesn't say what we look for | NORTHERN PROPERTY MANAGEMENT AND LEASING LIMITED
+  SIC 68209: name doesn't say what we look for | NORTHSTAR RESIDENTIAL INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | NORTONBRIDGE LTD
+  SIC 68209: name doesn't say what we look for | NOTLEY PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | NURTURING SOLUTIONS LIMITED
+  SIC 68209: name doesn't say what we look for | OAKLEIGH ROAD NORTH LTD
+  SIC 68209: name doesn't say what we look for | OCEAN HOUSE INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | OCHRE INVEST II LTD
+  SIC 68209: name doesn't say what we look for | OLD MILL RIVERSIDE MANSION LTD
+  SIC 68209: name doesn't say what we look for | OLRON ESTATES (KIDBROOKE) LIMITED
+  SIC 68209: name doesn't say what we look for | ONE AMERICA SQUARE LIMITED
+  SIC 68209: name doesn't say what we look for | ONE AMERICA SQUARE LL LIMITED
+  SIC 68209: name doesn't say what we look for | ORCLANS PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | OREGA PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | OVERWISE LTD
+  SIC 68209: name doesn't say what we look for | OZ HASS PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | P G FLACK LTD
+  SIC 68209: name doesn't say what we look for | P3 ENTERPRISE LTD
+  SIC 68209: name doesn't say what we look for | PANATTONI UK DEVELOPMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | PANTHER DEVELOPMENT LTD
+  SIC 68209: name doesn't say what we look for | PARAMHANSA LIMITED
+  SIC 68209: name doesn't say what we look for | PARK PLACE QUEENSWAY LTD
+  SIC 68209: name doesn't say what we look for | PARK STREET COMMERCIAL PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | PASS IT ON (PROPERTY) LIMITED
+  SIC 68209: name doesn't say what we look for | PASSAGE PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | PATWARY LIMITED
+  SIC 68209: name doesn't say what we look for | PCO 1 LTD
+  SIC 68209: name doesn't say what we look for | PEACH ASSETS LTD
+  SIC 68209: name doesn't say what we look for | PEAKS STAYS LIMITED
+  SIC 68209: name doesn't say what we look for | PEB PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | PEKER DOLLIS LIMITED
+  SIC 68209: name doesn't say what we look for | PERSON CENTERED HOUSING LIMITED
+  SIC 68209: name doesn't say what we look for | PHP CLINICS LIMITED
+  SIC 68209: name doesn't say what we look for | PIER CONNECTION INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | PINES WATERFRONT CIC
+  SIC 68209: name doesn't say what we look for | PMT CONTRACTING LIMITED
+  SIC 68209: name doesn't say what we look for | POINT WEST 662 LTD
+  SIC 68209: name doesn't say what we look for | POLESTAR PILATES UK LIMITED
+  SIC 68209: name doesn't say what we look for | POOLE PROPERTIES (LONDON) LIMITED
+  SIC 68209: name doesn't say what we look for | PORTSDOWN NW LTD
+  SIC 68209: name doesn't say what we look for | PORTSTAR ESTATES LTD
+  SIC 68209: name doesn't say what we look for | POSH TOSH LIMITED
+  SIC 68209: name doesn't say what we look for | PREMIER Q ESTATES LTD
+  SIC 68209: name doesn't say what we look for | PRESTIGE PROPERTY RESIDENTIAL LTD
+  SIC 68209: name doesn't say what we look for | PRESTON ROAD LIMITED
+  SIC 68209: name doesn't say what we look for | PRO SURV PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | PROFAST PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | PROPERTY BY T & J LTD
+  SIC 68209: name doesn't say what we look for | PROPERTY SQUARE ASSETS LTD
+  SIC 68209: name doesn't say what we look for | PROPHUB LTD
+  SIC 68209: name doesn't say what we look for | PRUDENTIAL REAL ESTATE INVESTMENTS 2 LIMITED
+  SIC 68209: name doesn't say what we look for | PURPLE HOUSING LIMITED
+  SIC 68209: name doesn't say what we look for | Q & M PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | Q INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | QUICK MUNCH LIMITED
+  SIC 68209: name doesn't say what we look for | R.BALL & CO LIMITED
+  SIC 68209: name doesn't say what we look for | RAGSTONE RESIDENTIAL LTD
+  SIC 68209: name doesn't say what we look for | RAJECA LTD
+  SIC 68209: name doesn't say what we look for | RAPSOLE LIMITED
+  SIC 68209: name doesn't say what we look for | RATH HOUSE LIMITED
+  SIC 68209: name doesn't say what we look for | RAVENNA ESTATE LTD
+  SIC 68209: name doesn't say what we look for | REAL SECURITIES LIMITED
+  SIC 68209: name doesn't say what we look for | RELIANCE PROPERTIES MANAGEMENT LIMITED
+  SIC 68209: name doesn't say what we look for | RHEMA REID PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | RIGHT HAND PROPERTY LIMITED
+  SIC 68209: name doesn't say what we look for | RIO VISION PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | ROLD PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | ROSCO FINANCIAL SERVICES LIMITED
+  SIC 68209: name doesn't say what we look for | ROSEJIM LTD
+  SIC 68209: name doesn't say what we look for | ROSEMOON ESTATES 2 LTD
+  SIC 68209: name doesn't say what we look for | ROSEMOON ESTATES LTD
+  SIC 68209: name doesn't say what we look for | ROUNDBANK PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | RSL INVEST LTD
+  SIC 68209: name doesn't say what we look for | RSRP LTD
+  SIC 68209: name doesn't say what we look for | RUBIXX LTD
+  SIC 68209: name doesn't say what we look for | RUZ PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | RYEPECK LTD
+  SIC 68209: name doesn't say what we look for | S P SIM PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | S.BENNETT & SON(INVESTMENTS)LIMITED
+  SIC 68209: name doesn't say what we look for | SAFEKEY LIMITED
+  SIC 68209: name doesn't say what we look for | SAINT QUAY LIMITED
+  SIC 68209: name doesn't say what we look for | SAMYEM PROPERTY GROUP LTD
+  SIC 68209: name doesn't say what we look for | SCEAUX PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | SCIENTIFIC INSTRUMENT MAKERS HALL LIMITED
+  SIC 68209: name doesn't say what we look for | SCOPESYNC LIMITED
+  SIC 68209: name doesn't say what we look for | SCRIVERANI LTD
+  SIC 68209: name doesn't say what we look for | SECOND FORTIS GREEN PROPERTIES(MANAGEMENT) LIMITED
+  SIC 68209: name doesn't say what we look for | SEED SPACE 2 LIMITED
+  SIC 68209: name doesn't say what we look for | SELECT PROPERTIES (RAMSGATE) LTD
+  SIC 68209: name doesn't say what we look for | SELMAN ESTATES LTD
+  SIC 68209: name doesn't say what we look for | SER HOMES LTD
+  SIC 68209: name doesn't say what we look for | SER REAL ESTATE LTD
+  SIC 68209: name doesn't say what we look for | SEWELL WASTE MANAGEMENT LTD
+  SIC 68209: name doesn't say what we look for | SGJW INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | SIBAI ENTERPRISE LIMITED
+  SIC 68209: name doesn't say what we look for | SIDLAW PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | SIGMA - LEARNING & CONSULTING LIMITED
+  SIC 68209: name doesn't say what we look for | SIMAR GROUP LTD
+  SIC 68209: name doesn't say what we look for | SINGLE HOP LIMITED
+  SIC 68209: name doesn't say what we look for | SITIMAX INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | SKYDENS & CO. LTD
+  SIC 68209: name doesn't say what we look for | SLOANE REALTY LIMITED
+  SIC 68209: name doesn't say what we look for | SMART INVERSIONES LTD
+  SIC 68209: name doesn't say what we look for | SMARTEST PROPERTY (UK) LIMITED
+  SIC 68209: name doesn't say what we look for | SMW PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | SN PROPERTY INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | SOLCO 2019 LIMITED
+  SIC 68209: name doesn't say what we look for | SOLVE PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | SONRAYS INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | SOPHIE HENDERSON LTD.
+  SIC 68209: name doesn't say what we look for | SOUTH BROOKS LIMITED
+  SIC 68209: name doesn't say what we look for | SOUTH SHOREDITCH DEVELOPMENT LTD
+  SIC 68209: name doesn't say what we look for | SPARK COURSE LIMITED
+  SIC 68209: name doesn't say what we look for | SS1 INVESTMENT LIMITED
+  SIC 68209: name doesn't say what we look for | SSN INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | ST GEORGE'S STREET ESTATE LIMITED
+  SIC 68209: name doesn't say what we look for | ST JAMES' 4 LTD
+  SIC 68209: name doesn't say what we look for | ST JOHN STREET ONE LTD
+  SIC 68209: name doesn't say what we look for | STALLION PROPERTY DEVELOPMENT LTD
+  SIC 68209: name doesn't say what we look for | STOCKWEIN LTD
+  SIC 68209: name doesn't say what we look for | STRICKLAND RENTALS LIMITED
+  SIC 68209: name doesn't say what we look for | SUH46 LTD
+  SIC 68209: name doesn't say what we look for | SUHAMALIHA PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | SUITE 157 LIMITED
+  SIC 68209: name doesn't say what we look for | SUN FUNG LIMITED
+  SIC 68209: name doesn't say what we look for | SUNRISE PLAINS LTD
+  SIC 68209: name doesn't say what we look for | SUNRISEPRO LTD
+  SIC 68209: name doesn't say what we look for | SUNRISING PROPERTY MANAGEMENT LTD
+  SIC 68209: name doesn't say what we look for | SUTTON & TAWNEY BUILDINGS LIMITED
+  SIC 68209: name doesn't say what we look for | SUTTON & TAWNEY ESTATES LIMITED
+  SIC 68209: name doesn't say what we look for | SVNONE LIMITED
+  SIC 68209: name doesn't say what we look for | T&TW R2 LIMITED
+  SIC 68209: name doesn't say what we look for | T.A.G. CATERING LIMITED
+  SIC 68209: name doesn't say what we look for | T.H ALEXANDRA LIMITED
+  SIC 68209: name doesn't say what we look for | TABERNACLE HOMES LIMITED
+  SIC 68209: name doesn't say what we look for | TAKELEY ESTATES LIMITED
+  SIC 68209: name doesn't say what we look for | TARTAN TRUST LIMITED
+  SIC 68209: name doesn't say what we look for | TATCHBROOK MEDICAL CENTRE LIMITED
+  SIC 68209: name doesn't say what we look for | TCINVESTORS LTD
+  SIC 68209: name doesn't say what we look for | TEAZLE MEADE MANAGEMENT LIMITED
+  SIC 68209: name doesn't say what we look for | THATCHAM FARMERS GATE LIMITED
+  SIC 68209: name doesn't say what we look for | THE NEW PLOUGH LTD
+  SIC 68209: name doesn't say what we look for | THE PROPERTY AND COMMODITY COMPANY LIMITED
+  SIC 68209: name doesn't say what we look for | THESHOREDITCHWORKS LIMITED
+  SIC 68209: name doesn't say what we look for | THORNTON SPINKS LIMITED
+  SIC 68209: name doesn't say what we look for | THORNWOOD PROPERTY COMPANY LIMITED
+  SIC 68209: name doesn't say what we look for | TIMRO PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | TITAS DEVELOPMENT LIMITED
+  SIC 68209: name doesn't say what we look for | TKL PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | TN & RN PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | TRACKER DEVELOPMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | TRADPIN CONSTRUCTION LIMITED
+  SIC 68209: name doesn't say what we look for | TRIBECA PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | TRITAX BIG BOX REIT PLC
+  SIC 68209: name doesn't say what we look for | TS 33 HOLBORN (GP1) LIMITED
+  SIC 68209: name doesn't say what we look for | TS ANGEL SQUARE LIMITED
+  SIC 68209: name doesn't say what we look for | TT PROPERTY GROUP LTD
+  SIC 68209: name doesn't say what we look for | UDDIN FAMILY COMMERCIAL LTD
+  SIC 68209: name doesn't say what we look for | UDDINS PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | UK SAIL LTD
+  SIC 68209: name doesn't say what we look for | ULKER PROPERTY SOLUTIONS LTD
+  SIC 68209: name doesn't say what we look for | UNICLASSIC LIMITED
+  SIC 68209: name doesn't say what we look for | UNICO LOUNGE LIMITED
+  SIC 68209: name doesn't say what we look for | UNITED TECHNOLOGIES UK LIMITED
+  SIC 68209: name doesn't say what we look for | UPPINGAS PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | VARTRY RD ESTATE LIMITED
+  SIC 68209: name doesn't say what we look for | VC ENERGY LIMITED
+  SIC 68209: name doesn't say what we look for | VEENO EPPING LTD
+  SIC 68209: name doesn't say what we look for | VENUS PLUS LIMITED
+  SIC 68209: name doesn't say what we look for | VERDE1 LTD
+  SIC 68209: name doesn't say what we look for | VERSA (LEEDS TRADING) LIMITED
+  SIC 68209: name doesn't say what we look for | VILLAGE GREEN PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | VIP FORMATIONS LTD
+  SIC 68209: name doesn't say what we look for | VIRA HOMES LTD
+  SIC 68209: name doesn't say what we look for | VOGUEGAFFS LTD
+  SIC 68209: name doesn't say what we look for | VS REAL ESTATE LIMITED
+  SIC 68209: name doesn't say what we look for | WEALD SPACE LTD
+  SIC 68209: name doesn't say what we look for | WELLBURY PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | WEMBLEY NE03 INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | WETLANDS PROPERTY LTD
+  SIC 68209: name doesn't say what we look for | WHARTON INVESTMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | WHITE HORSE & CROWN MEWS MANAGEMENT LTD
+  SIC 68209: name doesn't say what we look for | WHITE HORSE REALTY LIMITED
+  SIC 68209: name doesn't say what we look for | WHITE PEACH ESTATES LTD
+  SIC 68209: name doesn't say what we look for | WILDE LANE LTD
+  SIC 68209: name doesn't say what we look for | WILDERTON LTD
+  SIC 68209: name doesn't say what we look for | WILLIAM SHERIDAN LIMITED
+  SIC 68209: name doesn't say what we look for | WILLOW BARN PROPERTIES LIMITED
+  SIC 68209: name doesn't say what we look for | WINDERMERE CONSTRUCTION LIMITED
+  SIC 68209: name doesn't say what we look for | WISE HORIZON INVESTMENTS LTD
+  SIC 68209: name doesn't say what we look for | WISEWOOD ESTATES LTD
+  SIC 68209: name doesn't say what we look for | WOEZOR HOUSING SOLUTIONS LTD
+  SIC 68209: name doesn't say what we look for | WOODFORD BROADWAY LIMITED
+  SIC 68209: name doesn't say what we look for | WOODWARD HAWKINS LTD
+  SIC 68209: name doesn't say what we look for | WOODY AND EDDIE LIMITED
+  SIC 68209: name doesn't say what we look for | WORBOYS PORTFOLIO LTD
+  SIC 68209: name doesn't say what we look for | WTC & KS LIMITED
+  SIC 68209: name doesn't say what we look for | XUSA LIMITED
+  SIC 68209: name doesn't say what we look for | YKE LIMITED
+  SIC 68209: name doesn't say what we look for | YLART LIMITED
+  SIC 68209: name doesn't say what we look for | YOURNEEDS PROPERTIES LTD
+  SIC 68209: name doesn't say what we look for | YYFIELD ESTATES LTD
+  SIC 68209: name doesn't say what we look for | ZARIAH HOMES LTD
+  SIC 68209: name doesn't say what we look for | ZASH INVESTMENT LIMITED
+  SIC 68209: name doesn't say what we look for | ZENITH INDUSTRIES LTD
+  SIC 68209: name doesn't say what we look for | ZERO DEVELOPMENTS LIMITED
+  SIC 68209: name doesn't say what we look for | ZODIAC II LIMITED
+  SIC 68209: name doesn't say what we look for | ZSEM SERVICES LTD
+  landlord vehicle or residents' company       | 11 PARLIAMENT HILL LIMITED
+  landlord vehicle or residents' company       | 118 KWC LTD
+  landlord vehicle or residents' company       | 146 BRAVINGTON ROAD LTD
+  landlord vehicle or residents' company       | 17 SHAWBURY ROAD SE 22 LIMITED
+  landlord vehicle or residents' company       | 1ST CHOICE PROPERTY MANAGEMENT LTD
+  landlord vehicle or residents' company       | 242 UPPER STREET LIMITED
+  landlord vehicle or residents' company       | 25 COTSWOLD LIMITED
+  landlord vehicle or residents' company       | 27 NORTHBROOK ROAD (FREEHOLD) LIMITED
+  landlord vehicle or residents' company       | 32 PANMURE ROAD LIMITED
+  landlord vehicle or residents' company       | 37-41 MORTIMER NOMINEE 2 LTD
+  landlord vehicle or residents' company       | 3K PROPERTY LIMITED
+  landlord vehicle or residents' company       | 40 HOME PARK ROAD LIMITED
+  landlord vehicle or residents' company       | 402 SOUTHBURY LTD
+  landlord vehicle or residents' company       | 45A/B LOCKHURST STREET LIMITED
+  landlord vehicle or residents' company       | 590 GREEN LANES LIMITED
+  landlord vehicle or residents' company       | 60HQ LTD
+  landlord vehicle or residents' company       | 65 & 65A CUNNINGHAM PARK LIMITED
+  landlord vehicle or residents' company       | 68HPW FREEHOLD LTD
+  landlord vehicle or residents' company       | 96 LAMBETH ROAD LIMITED
+  landlord vehicle or residents' company       | ABBEY SOLUTIONS (2017) LTD
+  landlord vehicle or residents' company       | AK CAPITAL & INVESTMENTS HOLDING LTD
+  landlord vehicle or residents' company       | ASB-MCM HOLDINGS LTD
+  landlord vehicle or residents' company       | BUCKINGHAMSHIRE HOLDINGS PROPERTY LIMITED
+  landlord vehicle or residents' company       | CAPATHON INTERNATIONAL HOLDINGS LTD
+  landlord vehicle or residents' company       | CAPITAL CHILDREN'S CARE HOLDINGS LTD
+  landlord vehicle or residents' company       | CHUCKIE HOLDINGS LIMITED
+  landlord vehicle or residents' company       | DERMAR HOLDINGS LIMITED
+  landlord vehicle or residents' company       | EDGE UK HOLDING 2 LIMITED
+  landlord vehicle or residents' company       | ELLUM HOUSE FREEHOLD LTD
+  landlord vehicle or residents' company       | EMBASSY COURT (FREEHOLD) COMPANY LIMITED
+  landlord vehicle or residents' company       | EPPING PROPERTY HOLDINGS LIMITED
+  landlord vehicle or residents' company       | EXCELODGE HOLDINGS LTD
+  landlord vehicle or residents' company       | FOLEY & CO. HOLDINGS LTD
+  landlord vehicle or residents' company       | G & P ASSET HOLDINGS LTD
+  landlord vehicle or residents' company       | GDV FREEHOLD - 280 (TW9 3EE) LTD
+  landlord vehicle or residents' company       | GDVFS FREEHOLD 13 (SK3 8LY) LTD
+  landlord vehicle or residents' company       | GOLDEN CROSS HOLDINGS LIMITED
+  landlord vehicle or residents' company       | JDB BOYCE HOLDINGS LIMITED
+  landlord vehicle or residents' company       | KAAR PROPERTY HOLDINGS LIMITED
+  landlord vehicle or residents' company       | KAPOOR FAMILY HOLDINGS LTD
+  landlord vehicle or residents' company       | KHOLLIS HOLDINGS LIMITED
+  landlord vehicle or residents' company       | LPMG HOLDINGS LTD
+  landlord vehicle or residents' company       | MGI HOLDINGS & INVESTMENTS LIMITED
+  landlord vehicle or residents' company       | NDB HOLDINGS LIMITED
+  landlord vehicle or residents' company       | OAKSTONE ASSET HOLDINGS LTD
+  landlord vehicle or residents' company       | PARK RISE HOLDINGS LIMITED
+  landlord vehicle or residents' company       | PM CAPITAL HOLDINGS LIMITED
+  landlord vehicle or residents' company       | PPNL SPV B64-2 LIMITED
+  landlord vehicle or residents' company       | ROBIN HOOD HOLDING GROUP LTD
+  landlord vehicle or residents' company       | ROUND HOLDINGS LTD
+  landlord vehicle or residents' company       | SPARTA PROPERTY HOLDINGS LIMITED
+  landlord vehicle or residents' company       | STRATFORD VILLAGE PROPERTY HOLDINGS 1 LIMITED
+  landlord vehicle or residents' company       | THEEDAM PROPERTY HOLDINGS LTD
+  landlord vehicle or residents' company       | TS 33 HOLBORN NOMINEE 2 LIMITED
+  landlord vehicle or residents' company       | YELLOW TAKATAN SPV LTD
+  only generic words                           | LP LETTINGS LTD
+Kept names (first 15):
+  WHITE'S DAUGHTERS ESTATES AND LETTINGS LIMITED
+  W2 LONDON APARTMENTS LTD
+  ESTRADA LIVING LTD
+  MODERN LIVING HOMEVESTOR LTD
+  DESIRE LIVING LTD
+  IMPERIAL LETTINGS & MANAGEMENT LIMITED
+  JJG LIVING LIMITED
+  EMBER LETTINGS LIMITED
+  DAP LETTINGS LTD
+  GO LETTINGS LTD

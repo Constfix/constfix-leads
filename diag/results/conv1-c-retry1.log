@@ -1,0 +1,60 @@
+== diag conv1-c-retry1 at 2026-12-16T13:32:26Z (server time UTC) ==
+
+$ sql: WITH r AS (SELECT m.id, m.firm_id, m.status, m.proof_level, m.created_at, EXISTS(SELECT 1 FROM events e WHERE e.firm_id=m.firm_id AND e.type='form_requeued_fixed' AND e.ts<=m.created_at) req FROM messages m WHERE m.channel='form' AND m.created_at>=datetime('now','-48 hours') AND EXISTS(SELECT 1 FROM messages p WHERE p.firm_id=m.firm_id AND p.channel='form' AND p.id<m.id)) SELECT date(created_at) d, req, COUNT(*) n, SUM(status='sent' AND COALESCE(proof_level,'') IN ('email','server','page')) acc FROM r GROUP BY 1,2
+d	req	n	acc
+2026-12-15	0	13	7
+2026-12-15	1	3	1
+2026-12-16	0	26	6
+2026-12-16	1	111	23
+(4 row(s))
+
+$ sql: SELECT substr(m.blocked_reason,1,60) last_reason, COUNT(*) n FROM kv k JOIN messages m ON m.id=(SELECT MAX(id) FROM messages x WHERE x.firm_id=CAST(substr(k.key,12) AS INTEGER) AND x.channel='form') JOIN firms f ON f.id=m.firm_id WHERE k.key LIKE 'form_retry:%' AND k.value='1' AND f.channel='form' GROUP BY 1 ORDER BY n DESC LIMIT 30
+last_reason	n
+no confirmation and the form is unchanged	8
+nothing was sent: their page showed a thank-you (success mes	5
+error or validation message: 'Please select an interest'	4
+the site said a field was wrong (Contact Form 7: validation_	3
+sent_unconfirmed: result unknown (time limit hit (site hung)	3
+no confirmation and the form is unchanged (nothing was sent 	3
+nothing was sent: their page went to another page, but no re	2
+error shown: gravity:There was a problem with your submissio	2
+error or validation message	2
+their page re-drew the whole form while we filled it, so our	1
+their form sent us to an error page (/contact?error=turnstil	1
+the site's server refused it (HTTP 403)	1
+the site's own email is broken – they never got it (Contact 	1
+the site's app didn't receive our details (no confirmation a	1
+the site said no: 'user.email is required'	1
+the site said no (HTTP 400)	1
+the site said no (Elementor: 'Your submission failed because	1
+the site said no (Elementor: 'We couldn’t submit your respon	1
+the site said no (Elementor: 'Server error. Form not sent.')	1
+the Send button stayed greyed out – their form didn't accept	1
+not sent: the site's own hidden check field stayed empty (cs	1
+not sent: TimeoutError: Locator.evaluate: Timeout 15000ms ex	1
+error or validation message: 'Title is required'	1
+error or validation message: 'Sorry, that did not send. Plea	1
+browser validation stopped the form: email ('Please match th	1
+browser validation stopped the form	1
+(26 row(s))
+
+$ sql: SELECT COUNT(*) waiting_retry FROM kv k JOIN firms f ON f.id=CAST(substr(k.key,12) AS INTEGER) WHERE k.key LIKE 'form_retry:%' AND k.value='1' AND f.channel='form'
+waiting_retry
+53
+(1 row(s))
+
+$ sql: SELECT strftime('%H', created_at) h, COUNT(*) n, SUM(EXISTS(SELECT 1 FROM messages p WHERE p.firm_id=m.firm_id AND p.channel='form' AND p.id<m.id)) retries FROM messages m WHERE channel='form' AND created_at>=datetime('now','-12 hours') GROUP BY 1
+h	n	retries
+01	43	25
+02	6	1
+03	5	0
+04	13	2
+05	15	0
+06	8	2
+07	11	0
+08	3	0
+10	4	1
+11	20	5
+12	16	0
+13	14	2
+(12 row(s))
