@@ -7,6 +7,8 @@ notification) were marked DNC and suppressed, because the copy repeats our own o
   a real stop is never touched, a later real suppression is in force again, and the clearing can be undone."""
 import json
 
+import pytest
+
 from leadbot.checker import rules, send_gate
 from leadbot.facts import SAFE_OPT_OUT
 from leadbot.finder.source_score import automated
@@ -74,7 +76,40 @@ def test_source_score_and_replies_use_the_same_rule():
     assert not R.form_copy("Re: The message was sent successfully.", "No thanks")      # a person's reply to it
 
 
+# ---------------------------------------------------------------- review B1: a real opt-out always wins
+@pytest.mark.parametrize("subj,body,cat", [
+    ("Your enquiry", "Thanks - your enquiry was submitted to our office, but we're not interested, please remove us.",
+     "stop"),
+    ("Contact form", "Your message has been sent to us three times now. Stop or I report you to the ICO.", "complaint"),
+    ("New form entry", "WPForms\nPlease remove us from your list.\n\nMessage: " + OURS, "stop"),
+    ("The message was sent successfully.", "Unsubscribe us. " + OURS, "stop"),
+    ("Website enquiry", "The message was sent successfully. This is spam.\n" + OURS, "complaint"),
+])
+def test_a_fresh_email_opt_out_is_never_read_as_a_form_copy(m, formed, subj, body, cat):
+    raw = inbound("Jo <jo@acmeblocks.co.uk>", subj, body)
+    assert kind_of(raw) is None                                    # a person: classified, never 'autoack'
+    assert not R.form_copy(subj, body)
+    FakeIMAP.add(SALES, raw)
+    poll(m)
+    assert last_reply(m)["category"] == cat
+    assert _status(m.db, formed) == "dnc" and m.db.is_suppressed("domain", "acmeblocks.co.uk")
+
+
+def test_a_form_copy_needs_our_message_quoted_too():
+    assert not R.form_copy("The message was sent successfully.", "The message was sent successfully.")
+    assert R.form_marker("The message was sent successfully.", "The message was sent successfully.")
+
+
 # ---------------------------------------------------------------- the stops already stored (AJ #4019, Yasmeen #4046)
+def _allow(monkeypatch, pairs):
+    """The clean-up's hand-checked list (live {49: 4046, 50: 4019}) for this test database's ids."""
+    monkeypatch.setattr(R, "CLEAR_ALLOWLIST", dict(pairs))
+
+
+def test_the_live_allowlist_is_exactly_the_two_checked_replies():
+    assert R.CLEAR_ALLOWLIST == {49: 4046, 50: 4019}
+
+
 def _old_stop(db, fid, frm, subj, body):
     """What the old code did with a form copy: a 'stop' reply row + _dnc (suppression source 'reply', firm 'dnc')."""
     class Ctx:
@@ -87,7 +122,7 @@ def _old_stop(db, fid, frm, subj, body):
     return rid
 
 
-def test_stored_form_copy_stops_are_cleared_with_a_mark_and_the_gate_passes(gctx):
+def test_stored_form_copy_stops_are_cleared_with_a_mark_and_the_gate_passes(gctx, monkeypatch):
     db = gctx.db
     aj = mk(gctx, "AJ Estate Agent Ltd", "ajestateltd.com", email="joe@ajestateltd.com")
     ys = mk(gctx, "Yasmeen Residential", "yasmeenresidential.com")
@@ -97,6 +132,7 @@ def test_stored_form_copy_stops_are_cleared_with_a_mark_and_the_gate_passes(gctx
     r_ys = _old_stop(db, ys, "website@yasmeenresidential.com", "Yasmeen Residential: Get In Touch",
                      "WPForms \n @media(prefers-color-scheme: light){.header-wrapper.dark-mode{display:none}}")
     r_real = _old_stop(db, real, "accounts@longbowproperty.london", "Re: Contractor list", "No thanks.")
+    _allow(monkeypatch, {r_aj: aj, r_ys: ys, r_real: real})       # even listed, a real stop is never cleared
     total = db.scalar("SELECT COUNT(*) FROM suppression")
     assert not send_gate(gctx, aj, "email")[0] and not send_gate(gctx, ys, "email")[0]
 
@@ -129,11 +165,12 @@ def test_stored_form_copy_stops_are_cleared_with_a_mark_and_the_gate_passes(gctx
     assert R.clear_misclassified_form_copies(gctx) == []          # once per reply
 
 
-def test_a_later_real_suppression_is_in_force_again_and_undo_puts_it_all_back(gctx):
+def test_a_later_real_suppression_is_in_force_again_and_undo_puts_it_all_back(gctx, monkeypatch):
     db = gctx.db
     aj = mk(gctx, "AJ Estate Agent Ltd", "ajestateltd.com", email="joe@ajestateltd.com")
     rid = _old_stop(db, aj, "joe@ajestateltd.com", "The message was sent successfully.", "The message was sent "
                     "successfully.")
+    _allow(monkeypatch, {rid: aj})
     R.clear_misclassified_form_copies(gctx)
     db.suppress("domain", "ajestateltd.com", "asked us to stop", "reply")         # they really do ask, later
     assert db.is_suppressed("domain", "ajestateltd.com")
@@ -148,21 +185,25 @@ def test_a_later_real_suppression_is_in_force_again_and_undo_puts_it_all_back(gc
     assert not R.undo_cleared(gctx, rid)
 
 
-def test_a_form_copy_stop_is_left_alone_when_the_firm_also_really_asked(gctx):
+def test_a_form_copy_stop_is_left_alone_when_the_firm_also_really_asked(gctx, monkeypatch):
     db = gctx.db
     aj = mk(gctx, "AJ Estate Agent Ltd", "ajestateltd.com", email="joe@ajestateltd.com")
-    _old_stop(db, aj, "joe@ajestateltd.com", "The message was sent successfully.", "The message was sent successfully.")
+    rid = _old_stop(db, aj, "joe@ajestateltd.com", "The message was sent successfully.",
+                    "The message was sent successfully.")
     _old_stop(db, aj, "joe@ajestateltd.com", "Re: Contractor list", "Please take us off your list.")
+    _allow(monkeypatch, {rid: aj})
     assert R.clear_misclassified_form_copies(gctx) == []
     assert _status(db, aj) == "dnc" and db.is_suppressed("domain", "ajestateltd.com")
 
 
-def test_lists_put_a_cleared_value_back_in_force(gctx, tmp_path):
+def test_lists_put_a_cleared_value_back_in_force(gctx, tmp_path, monkeypatch):
     """Ray's exclusion lists always apply: a value on them that had been cleared is in force again at the next start."""
     from leadbot.importer import sync_exclusions
     db = gctx.db
     aj = mk(gctx, "AJ Estate Agent Ltd", "ajestateltd.com", email="joe@ajestateltd.com")
-    _old_stop(db, aj, "joe@ajestateltd.com", "The message was sent successfully.", "The message was sent successfully.")
+    rid = _old_stop(db, aj, "joe@ajestateltd.com", "The message was sent successfully.",
+                    "The message was sent successfully.")
+    _allow(monkeypatch, {rid: aj})
     R.clear_misclassified_form_copies(gctx)
     assert not db.is_suppressed("domain", "ajestateltd.com")
     (tmp_path / "exclude_domains.json").write_text(json.dumps(["ajestateltd.com"]))
@@ -170,9 +211,35 @@ def test_lists_put_a_cleared_value_back_in_force(gctx, tmp_path):
     assert db.is_suppressed("domain", "ajestateltd.com")
 
 
-def test_polling_clears_them_once(m, formed):
+def test_polling_clears_them_once(m, formed, monkeypatch):
     rid = _old_stop(m.db, formed, "website@acmeblocks.co.uk", "Acme Blocks: Get In Touch", "WPForms \n Name Ray")
+    _allow(monkeypatch, {rid: formed})
     poll(m)
     assert m.db.scalar("SELECT category FROM replies WHERE id=?", (rid,)) == "autoack"
     assert _status(m.db, formed) == "contacted"                  # our form did reach them
     assert not m.db.is_suppressed("domain", "acmeblocks.co.uk")
+
+
+def test_stored_stops_outside_the_list_are_never_cleared(gctx):
+    """No general re-read: a form-looking stop that is not on the hand-checked list stays exactly as it is."""
+    db = gctx.db
+    fid = mk(gctx, "Brookfield Estates Ltd", "brookfieldestates.co.uk", email="office@brookfieldestates.co.uk")
+    rid = _old_stop(db, fid, "office@brookfieldestates.co.uk", "Your enquiry was submitted",
+                    "Your enquiry was submitted to our office, but please remove us.")
+    assert R.clear_misclassified_form_copies(gctx) == []
+    assert db.scalar("SELECT category FROM replies WHERE id=?", (rid,)) == "stop"
+    assert _status(db, fid) == "dnc" and db.is_suppressed("domain", "brookfieldestates.co.uk")
+
+
+def test_firm_stays_dnc_while_another_suppression_names_it(gctx, monkeypatch):
+    db = gctx.db
+    aj = mk(gctx, "AJ Estate Agent Ltd", "ajestateltd.com", email="joe@ajestateltd.com")
+    rid = _old_stop(db, aj, "joe@ajestateltd.com", "The message was sent successfully.",
+                    "The message was sent successfully.")
+    db.suppress("domain", "ajestateltd.com.uk", "x", "telegram")                 # another value: no effect
+    db.execute("INSERT INTO suppression(kind, value, reason, source) VALUES ('email','joe@ajestateltd.com','stop',"
+               "'telegram') ON CONFLICT(kind, value) DO UPDATE SET source='telegram'")
+    _allow(monkeypatch, {rid: aj})
+    done = R.clear_misclassified_form_copies(gctx)
+    assert done and done[0]["other_suppression"] == 1
+    assert _status(db, aj) == "dnc" and db.is_suppressed("email", "joe@ajestateltd.com")

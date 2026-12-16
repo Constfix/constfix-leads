@@ -66,7 +66,7 @@ _BOOKED = re.compile(r"(?i)\b(?:valuation|viewing|appointment|booking|meeting|vi
 
 
 # A site's copy of the form we filled in (live 16 Dec 14:17: Yasmeen Residential's 'WPForms' notification and AJ
-# Estate Agent's 'The message was sent successfully.' were stored as 'stop'): replies.form_copy, the one rule.
+# Estate Agent's 'The message was sent successfully.' were stored as 'stop'): replies.form_marker (counting only).
 
 
 def automated(r) -> bool:
@@ -82,7 +82,7 @@ def automated(r) -> bool:
         return True
     if R.approved_us(snip):                    # 'you have been added to our approved contractor list': a person's act
         return False
-    if R.form_copy(subj, snip):                 # the same rule replies.py uses on arrival
+    if R.form_marker(subj, snip):               # form-system wording: automatic mail (counting only - never a stop)
         return True
     return bool(R.ACK_SUBJ.search(subj) or R.AUTO_BODY.search(snip) or _BOOKED.search(f"{subj}\n{snip}"))
 

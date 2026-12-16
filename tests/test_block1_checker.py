@@ -19,12 +19,13 @@ FOOT = (f"<p>Archer Court Management Company Limited. Registered in England No. 
 FORM = ("<form action='/send' method='post'><input name='name'><input name='email'><textarea name='message'></textarea>"
         "<button>Send</button></form>")
 GMAIL = "archercourtdirectors@gmail.com"
-OWN = "directors@archercourt.co.uk"
+OWN = "info@archercourt.co.uk"            # review A1 (16 Dec): directors@ is the residents' own inbox - never used
+DIRECTORS = "directors@archercourt.co.uk"
 
 
 def block_site(body: str, contact: str = "") -> dict:
     return page("Archer Court", body + FOOT,
-                f"<h2>Contact the directors</h2><p>Email {OWN} or {GMAIL}</p>{FORM}{contact}")
+                f"<h2>Contact the directors</h2><p>Email {OWN}, {DIRECTORS} or {GMAIL}</p>{FORM}{contact}")
 
 
 def add_block(ctx):
@@ -64,7 +65,7 @@ def test_free_mail_address_is_never_stored_or_sent(block):
     fid = add_block(ctx)
     assert check_firm(ctx, fid) == "verified"
     stored = {c["email"] for c in ctx.db.all("SELECT email FROM contacts WHERE firm_id=?", (fid,))}
-    assert stored == {OWN}                                   # old code stored the gmail address too
+    assert stored == {OWN}                       # old code stored the gmail address (and directors@) too
     # even an address put in by hand / another path: a block firm only ever gets its own domain
     ctx.db.execute("INSERT INTO contacts(firm_id, email, is_generic, source_url, source_kind, published_on_own_site, "
                    "mx_ok, verify_status) VALUES (?,?,0,'https://archercourt.co.uk/contact-us','own_site',1,1,'good')",
@@ -175,7 +176,8 @@ NAMED = "john.smith@archercourt.co.uk"
 
 def test_a_named_persons_address_on_the_blocks_own_domain_is_never_stored_or_sent(block):
     """Ray's rule (PECR): block directors are residents - never their personal contact details, not even on the
-    block's own domain. Only generic company addresses (directors@, info@, secretary@, <its name>@)."""
+    block's own domain. Only the company's office mailboxes (info@, enquiries@, office@, contact@, hello@, <its
+    name>@) - review A1: directors@ / secretary@ / chair@ / rtm@ / flat numbers are residents' own inboxes."""
     ctx, web = block
     web["sites"]["archercourt.co.uk"] = block_site(
         "<p>Archer Court is a block of 40 flats in Hampstead.</p>",
@@ -183,15 +185,20 @@ def test_a_named_persons_address_on_the_blocks_own_domain_is_never_stored_or_sen
     fid = add_block(ctx)
     assert check_firm(ctx, fid) == "verified"
     stored = {c["email"] for c in ctx.db.all("SELECT email FROM contacts WHERE firm_id=?", (fid,))}
-    assert stored == {OWN, "secretary@archercourt.co.uk"}                  # old code stored john.smith@ and flat12@
+    assert stored == {OWN}                       # old code stored john.smith@, flat12@, secretary@ and directors@
     ctx.db.execute("INSERT INTO contacts(firm_id, email, is_generic, source_url, source_kind, published_on_own_site, "
                    "mx_ok, verify_status) VALUES (?,?,0,'https://archercourt.co.uk/contact-us','own_site',1,1,'good')",
                    (fid, NAMED))
     c = ctx.db.one("SELECT * FROM contacts WHERE email=?", (NAMED,))
     assert not base_sendable(ctx, c) and not blocks.contact_ok(ctx, c)     # old code: sendable (own domain)
-    for ok in ("info@archercourt.co.uk", "company.secretary@archercourt.co.uk", "archercourt@archercourt.co.uk",
-               "the-directors@archercourt.co.uk", "rtm@archercourt.co.uk"):
+    for ok in ("info@archercourt.co.uk", "enquiries@archercourt.co.uk", "enquiry@archercourt.co.uk",
+               "office@archercourt.co.uk", "contact@archercourt.co.uk", "hello@archercourt.co.uk",
+               "archercourt@archercourt.co.uk", "archer-court@archercourt.co.uk"):
         assert blocks.contact_ok(ctx, {"firm_id": fid, "email": ok}), ok
     for bad in ("john@archercourt.co.uk", "jsmith@archercourt.co.uk", "flat12@archercourt.co.uk",
-                "mary.jones.chair@archercourt.co.uk"):
+                "mary.jones.chair@archercourt.co.uk", "directors@archercourt.co.uk", "the-directors@archercourt.co.uk",
+                "director@archercourt.co.uk", "chair@archercourt.co.uk", "chairman@archercourt.co.uk",
+                "secretary@archercourt.co.uk", "company.secretary@archercourt.co.uk", "cosec@archercourt.co.uk",
+                "board@archercourt.co.uk", "treasurer@archercourt.co.uk", "committee@archercourt.co.uk",
+                "rtm@archercourt.co.uk", "residents@archercourt.co.uk", "12@archercourt.co.uk"):
         assert not blocks.contact_ok(ctx, {"firm_id": fid, "email": bad}), bad
