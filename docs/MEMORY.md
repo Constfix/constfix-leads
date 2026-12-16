@@ -220,7 +220,13 @@ Ray's decisions:
 
 Lead decisions:
 - Big managers / Fixflo-Dwellant users reached by form get their first email **14 days** after the last form (forms.big_manager_email_gap_days), apart from the 7-day form rotation. Live in release 2117.
-- The AI caller is named **'Maria'** and always says it is an AI.
+- The AI caller is named **'Maria'**. She never says or implies she is a person, and tells the truth at once when asked.
+  Opening (Ray, 16 Dec 22:56-22:59 Tbilisi): firms Ray ticks 'team agreed and told' (everyone who may answer knows
+  ConstFix's caller is an automated assistant; per firm, with a date, set only by Ray) get the plain opening
+  ('Hello, this is Maria from ConstFix, calling for ...'); every other firm hears 'ConstFix's virtual assistant' once
+  in the opening. An answerer who plainly doesn't know ConstFix/Maria is told she is ConstFix's virtual assistant.
+  Ray asked for no disclosure at all (22:20-22:41) and the lead declined: owner consent alone doesn't cover the
+  receptionist who answers. TPO and RICS directories OFF for good (their terms), 16 Dec, R1 round 13.
 - **OpenStreetMap source OFF:** overpass-api.de robots.txt disallows the API path (release 2035).
 - **Tribunal decisions** (First-tier Tribunal, Property Chamber) are not used as a source: reputational.
 - **Supply-chain / subcontractor application forms** are not filled by the bot (section 4: ask Ray first).
