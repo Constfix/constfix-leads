@@ -1,0 +1,12 @@
+<!doctype html><html><head><title>Contact</title></head><body>
+<!-- CONV1 (lead 16 Dec, evidence; live #770 farrisknight 'email (Please match the requested format.)'): the browser's
+     own check - their email box only takes an address ending '.com' (pattern), so ours never fits and the form never
+     goes ('browser validation stopped the form'). The evidence names the box, our answer and the browser's words. -->
+<h2>Contact us</h2>
+<form id="f" action="/submit" method="post">
+  <p><label for="n">Name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required pattern=".+\.com"></p>
+    <p><label for="m">Message</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+</form>
+</body></html>

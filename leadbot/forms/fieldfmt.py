@@ -311,3 +311,153 @@ def refit(page, form: dict, st: dict, errs: list[dict]) -> list[str]:
                 done.append(f"{kind} as {v}")
                 break
     return done
+
+
+# ---------------------------------------------------------------- evidence: which boxes their page flagged (CONV1)
+# Lead 16 Dec (open groups stall for lack of evidence: berkleys / lease-extension 'error shown: gravity: There was a
+# problem with your submission. Please review the fields below.', southeastbml 'Required fields are marked with *'):
+# when a failure leaves their form flagging boxes, record WHICH ones - the box's label and type, their own message for
+# it, and our answer (never anything of theirs: a value we didn't put there is only described). Gravity Forms (the
+# .gfield_error wrapper and its validation message), Contact Form 7 (.wpcf7-not-valid / its tip), ASP.NET validators
+# (data-val-controltovalidate / Page_Validators, MVC field-validation-error), aria-invalid, error classes, and the
+# browser's own :invalid. Read-only: nothing is typed, ticked or pressed.
+# A form their page drew again after Send (Gravity's AJAX answer, a server round trip) has lost our marks: it is found
+# again as the form on the page holding most of our boxes' names.
+SNAPSHOT_JS = r"""
+(formIndex) => {
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const out = [];
+  for (const el of f.querySelectorAll('input, select, textarea')) {
+    if (/^(submit|button|image|reset|file)$/i.test(el.type || '')) continue;
+    const box = /^(checkbox|radio)$/i.test(el.type || '');
+    out.push({i: el.getAttribute('data-lb'), name: el.name || '', v: box ? (el.checked ? 'on' : '') : (el.value || '')});
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+"""
+EVIDENCE_JS = r"""
+([formIndex, errCls, names]) => {
+  let f = document.querySelector('[data-lbf="' + formIndex + '"]'), refound = false;
+  if (!f) {
+    let best = null, bn = 0;
+    for (const c of document.querySelectorAll('form')) {
+      const n = names.filter(x => x && c.querySelector('[name="' + CSS.escape(x) + '"]')).length;
+      if (n > bn) { best = c; bn = n; }
+    }
+    if (!best || bn < Math.min(2, names.length || 2)) return {refound: false, items: []};
+    f = best; refound = true;
+  }
+  const ERR = new RegExp(errCls, 'i');
+  const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+  const cls = el => (el && typeof el.className === 'string') ? el.className : '';
+  const WRAP = '.gfield, .form-group, .form-field, .wpforms-field, .elementor-field-group, .wpcf7-form-control-wrap, ' +
+               '.nf-field-container, .ff-el-group, .frm_form_field, .field, li, p, fieldset, tr';
+  const MSG = '.gfield_validation_message, .validation_message, .wpcf7-not-valid-tip, .field-validation-error, ' +
+              '.invalid-feedback, .help-block, .error-message, .errorMessage, .form-error, .parsley-errors-list, ' +
+              '.wpforms-error, .nf-error-msg, .text-danger, label.error, span.error, div.error, [role=alert]';
+  const aspFor = {};
+  for (const v of document.querySelectorAll('span[data-val-controltovalidate], span[controltovalidate]')) {
+    const id = v.getAttribute('data-val-controltovalidate') || v.getAttribute('controltovalidate');
+    if (id && vis(v) && txt(v)) (aspFor[id] = aspFor[id] || []).push(txt(v));
+  }
+  try { for (const v of (window.Page_Validators || []))
+    if (v && v.isvalid === false && v.controltovalidate)
+      (aspFor[v.controltovalidate] = aspFor[v.controltovalidate] || []).push(String(v.errormessage || txt(v) || '').trim());
+  } catch (e) {}
+  const mvcFor = {};
+  for (const v of document.querySelectorAll('[data-valmsg-for].field-validation-error'))
+    if (txt(v)) mvcFor[v.getAttribute('data-valmsg-for')] = txt(v);
+  const out = [], groups = new Set();
+  for (const el of f.querySelectorAll('input, select, textarea')) {
+    const type = (el.type || el.tagName).toLowerCase();
+    if (/^(hidden|submit|button|image|reset)$/.test(type)) continue;
+    const box = /^(checkbox|radio)$/.test(type);
+    const wrap = el.closest(WRAP);
+    const small = wrap && wrap !== f && !wrap.contains(f) && wrap.querySelectorAll('input, select, textarea').length <= 8;
+    if (!vis(el) && !box && !(small && vis(wrap))) continue;
+    const why = [];
+    let words = '';
+    if (el.getAttribute('aria-invalid') === 'true') why.push('aria-invalid');
+    if (ERR.test(cls(el))) why.push('error class');
+    if (small && ERR.test(cls(wrap))) why.push('field marked');
+    const asp = (el.id && aspFor[el.id]) || null;
+    if (asp) { why.push('asp.net validator'); words = asp.filter(Boolean)[0] || ''; }
+    if (el.name && mvcFor[el.name]) { why.push('asp.net validator'); words = words || mvcFor[el.name]; }
+    if (el.willValidate && el.validity && !el.validity.valid) why.push('browser :invalid');
+    if (!why.length) continue;
+    if (box) { const g = el.name || (wrap && txt(wrap).slice(0, 40)) || ''; if (groups.has(g)) continue; groups.add(g); }
+    if (!words) for (const a of ['aria-describedby', 'aria-errormessage'])
+      for (const id of (el.getAttribute(a) || '').split(/\s+/).filter(Boolean)) {
+        const m = document.getElementById(id);
+        if (!words && m && vis(m) && txt(m) && (m.matches(MSG) || ERR.test(cls(m)) || /error|valid/i.test(m.id || ''))) words = txt(m); }
+    if (!words && small) { const m = Array.from(wrap.querySelectorAll(MSG)).find(x => vis(x) && !x.contains(el) && txt(x) && txt(x).length < 200);
+      if (m) words = txt(m); }
+    if (!words && why.includes('browser :invalid')) words = el.validationMessage || '';
+    let lab = (el.labels && el.labels[0]) ? txt(el.labels[0]) : '';
+    const q = small ? wrap.querySelector('.gfield_label, legend, .wpforms-field-label, .elementor-field-label, .field-label, label') : null;
+    if ((box || !lab) && q && txt(q)) lab = txt(q);
+    if (!lab) lab = el.getAttribute('aria-label') || el.placeholder || el.name || type;
+    if (words && lab.indexOf(words) > 0) lab = lab.replace(words, '');
+    let value = '', empty = false;
+    if (el.tagName === 'SELECT') {
+      const o = el.selectedOptions && el.selectedOptions[0]; value = o ? (txt(o) || o.value || '') : ''; empty = !el.value;
+    } else if (box) {
+      const grp = el.name ? Array.from(f.querySelectorAll('input[name="' + CSS.escape(el.name) + '"]')) : [el];
+      const on = grp.filter(x => x.checked);
+      value = on.map(x => (x.labels && x.labels[0] ? txt(x.labels[0]) : x.value)).join(', '); empty = !on.length;
+    } else { value = el.value || ''; empty = !value; }
+    out.push({i: el.getAttribute('data-lb'), name: el.name || '', label: lab.replace(/\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 60),
+              type, why, words: words.slice(0, 120), value: value.slice(0, 80), empty,
+              req: !!(el.required || el.getAttribute('aria-required') === 'true')});
+    if (out.length >= 10) break;
+  }
+  return {refound, items: out};
+}
+"""
+
+
+def snapshot(page, form: dict) -> list[dict]:
+    """The values every box of our form holds BEFORE we answer anything (theirs: defaults, prefilled values)."""
+    try:
+        return page.frames[form["frame"]].evaluate(SNAPSHOT_JS, form["index"]) or []
+    except Exception:
+        return []
+
+
+def flagged(page, form: dict, names: list[str]) -> dict:
+    """{'refound': bool, 'items': [...]} - the boxes their form flags right now (see EVIDENCE_JS)."""
+    try:
+        r = page.frames[form["frame"]].evaluate(EVIDENCE_JS, [form["index"], ERR_CLS, [n for n in names if n][:60]])
+    except Exception:
+        return {"refound": False, "items": []}
+    return r if isinstance(r, dict) else {"refound": False, "items": []}
+
+
+def ours_of(item: dict, initial: list[dict], answered: set, answered_names: set) -> str:
+    """Our answer in a flagged box, in plain words. A value we didn't put there is never shown, only described."""
+    t, v = item.get("type") or "", item.get("value") or ""
+    if t in ("checkbox", "radio"):
+        return f"ticked: '{v}'" if not item.get("empty") else "not ticked"
+    if item.get("empty"):
+        return "not answered" if t.startswith("select") else "left empty"
+    i, name = item.get("i"), item.get("name") or ""
+    before = next((x for x in initial if i is not None and x.get("i") == i), None) or \
+        next((x for x in initial if name and x.get("name") == name), None)
+    mine = (i is not None and str(i) in answered) or (name and name in answered_names) or \
+        (before is not None and (before.get("v") or "") != v)
+    if not mine:
+        return "their default left as is" if t.startswith("select") else "their own value (not shown)"
+    return f"'{v[:60]}'"
+
+
+def evidence_line(items: list[dict], ours: list[str], limit: int = 4) -> str:
+    """'flagged: How Did You Find Us? (select-one; ours: not answered; they said: This field is required.); ...'"""
+    parts = []
+    for it, o in list(zip(items, ours))[:limit]:
+        said = f"; they said: {it['words']}" if it.get("words") else ""
+        parts.append(f"{it.get('label') or it.get('type')} ({it.get('type')}; ours: {o}{said}; {'/'.join(it.get('why') or [])})")
+    more = f" (+{len(items) - limit} more)" if len(items) > limit else ""
+    return ("flagged: " + "; ".join(parts) + more) if parts else ""

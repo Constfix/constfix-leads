@@ -1,0 +1,25 @@
+<!doctype html><html><head><title>Contact us</title></head><body>
+<!-- CONV1 (lead 16 Dec, evidence; southeastbml-style server forms): an ASP.NET page whose validator controls name the
+     box they check (data-val-controltovalidate); 'Membership number' is checked only by its validator (6 digits),
+     which shows 'Membership number is required (6 digits)' next to it after Send. -->
+<h2>Contact us</h2>
+<form id="form1" method="post" action="/contact.aspx">
+  <input type="hidden" name="__VIEWSTATE" value="dDwtMTIzNDU2Nzg5Ozs+">
+  <table>
+    <tr><td><label for="txtName">Name</label></td><td><input name="ctl00$txtName" id="txtName" type="text"></td></tr>
+    <tr><td><label for="txtEmail">Email</label></td><td><input name="ctl00$txtEmail" id="txtEmail" type="text"></td></tr>
+    <tr><td><label for="txtMem">Membership number</label></td><td><input name="ctl00$txtMem" id="txtMem" type="text">
+      <span id="rfvMem" data-val="true" data-val-controltovalidate="txtMem" data-val-errormessage="Membership number is required (6 digits)"
+            style="color:Red;visibility:hidden;">Membership number is required (6 digits)</span></td></tr>
+    <tr><td><label for="txtMsg">Your enquiry</label></td><td><textarea name="ctl00$txtMsg" id="txtMsg" rows="5"></textarea></td></tr>
+  </table>
+  <input type="submit" name="ctl00$btnSend" value="Send" id="btnSend">
+</form>
+<script>
+document.getElementById('form1').addEventListener('submit', e => {
+  const ok = /^\d{6}$/.test(document.getElementById('txtMem').value);
+  document.getElementById('rfvMem').style.visibility = ok ? 'hidden' : 'visible';
+  if (!ok) e.preventDefault();
+});
+</script>
+</body></html>

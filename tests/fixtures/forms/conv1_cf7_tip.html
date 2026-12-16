@@ -1,0 +1,29 @@
+<!doctype html><html><head><title>Contact</title></head><body>
+<!-- CONV1 (lead 16 Dec, evidence): Contact Form 7's own marks after Send - the refused box gets wpcf7-not-valid and a
+     'wpcf7-not-valid-tip' under it, 'One or more fields have an error.' below the form. 'Membership ID' (6 digits) is
+     checked only by their server. -->
+<h2>Contact us</h2>
+<div class="wpcf7" id="wpcf7-f5-o1"><form class="wpcf7-form init" action="/contact/#wpcf7-f5-o1" method="post" novalidate>
+  <p><label>Your name<br><span class="wpcf7-form-control-wrap" data-name="your-name"><input name="your-name" class="wpcf7-form-control wpcf7-text"></span></label></p>
+  <p><label>Your email<br><span class="wpcf7-form-control-wrap" data-name="your-email"><input type="email" name="your-email" class="wpcf7-form-control wpcf7-email"></span></label></p>
+  <p><label>Membership ID<br><span class="wpcf7-form-control-wrap" data-name="member-id"><input name="member-id" class="wpcf7-form-control wpcf7-text"></span></label></p>
+  <p><label>Your message<br><span class="wpcf7-form-control-wrap" data-name="your-message"><textarea name="your-message" class="wpcf7-form-control wpcf7-textarea"></textarea></span></label></p>
+  <p><input type="submit" value="Send" class="wpcf7-form-control wpcf7-submit"></p>
+  <div class="wpcf7-response-output" aria-hidden="true"></div>
+</form></div>
+<script>
+const f = document.querySelector('form.wpcf7-form');
+f.addEventListener('submit', e => {
+  e.preventDefault();
+  f.querySelectorAll('.wpcf7-not-valid-tip').forEach(t => t.remove());
+  const box = f.querySelector('[name="member-id"]');
+  box.classList.remove('wpcf7-not-valid'); box.removeAttribute('aria-invalid');
+  if (!/^\d{6}$/.test(box.value)) {
+    box.classList.add('wpcf7-not-valid'); box.setAttribute('aria-invalid', 'true');
+    const tip = document.createElement('span'); tip.className = 'wpcf7-not-valid-tip'; tip.setAttribute('aria-hidden', 'true');
+    tip.textContent = 'Please enter your 6-digit membership ID.'; box.parentElement.appendChild(tip);
+    f.classList.add('invalid'); f.querySelector('.wpcf7-response-output').textContent = 'One or more fields have an error. Please check and try again.';
+  }
+});
+</script>
+</body></html>

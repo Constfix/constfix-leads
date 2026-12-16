@@ -421,6 +421,9 @@ class NetLog:
         self._handlers: list = []
         self._ctx_handlers: list = []
         self.composer: tuple[str, str] | None = None    # BUG2: Send only opened an email app / WhatsApp (composer_of)
+        # CONV1 (lead 16 Dec, evidence for 'nothing left the browser, busy 30-50 s': abelsresidential / vvproperties):
+        # every request after the click - host, method, kind and how it ended - never a path, query or body
+        self._tail: dict[int, list] = {}
 
     def _relevant(self, url: str) -> bool:
         u = urlparse(url)
@@ -529,6 +532,12 @@ class NetLog:
         def on_request(req):
             self._reqs.add(id(req))
             try:
+                if len(self._tail) < 400:
+                    self._tail[id(req)] = [urlparse(req.url).hostname or req.url[:20], req.method.upper(),
+                                           req.resource_type or "", None]
+            except Exception:
+                pass
+            try:
                 if req.method.upper() in ("POST", "PUT", "PATCH"):
                     self._posts[id(req)] = req.url
                     try:
@@ -551,6 +560,8 @@ class NetLog:
             try:
                 req = resp.request
                 self._answered.add(id(req))
+                if id(req) in self._tail:
+                    self._tail[id(req)][3] = int(resp.status)
                 if id(req) in self._posts:
                     self._status[id(req)] = int(resp.status)
                     try:
@@ -582,6 +593,12 @@ class NetLog:
 
         def on_failed(req):
             self._answered.add(id(req))
+            if id(req) in self._tail:
+                self._tail[id(req)][3] = "failed"
+                try:
+                    self._tail[id(req)][3] = "failed: " + _short(req.failure or "network error", 30)
+                except Exception:
+                    pass
             if id(req) in self._posts:
                 self._status.setdefault(id(req), 0)
             try:
@@ -598,6 +615,22 @@ class NetLog:
             except Exception:
                 pass
         return self
+
+    def tail(self, hosts: int = 8) -> list[dict]:
+        """The requests that left after the click, host by host (newest host first): how many, which methods and
+        kinds, how they ended (HTTP status, 'failed: ...', or still pending). Hosts only - never a path or a body."""
+        by: dict[str, dict] = {}
+        for host, method, rtype, res in self._tail.values():
+            h = by.pop(host, None) or {"host": host, "n": 0, "methods": [], "kinds": [], "ended": []}
+            h["n"] += 1
+            for k, x in (("methods", method), ("kinds", rtype)):
+                if x and x not in h[k]:
+                    h[k].append(x)
+            r = "pending" if res is None else str(res)
+            if r not in h["ended"]:
+                h["ended"].append(r)
+            by[host] = h                        # re-inserted: the most recent host ends up last
+        return list(reversed(list(by.values())))[:hosts]
 
     def detach(self) -> None:
         for ev, fn in self._handlers:

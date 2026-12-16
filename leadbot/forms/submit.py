@@ -571,6 +571,40 @@ def _captcha_refused(ctx, firm, notes: dict, detail: str) -> None:
     ctx.db.log_event("form_captcha_refused", firm["id"], "forms", {"detail": detail[:160], "channel": new})
 
 
+def _evidence(page, form: dict, st: dict, before: dict | None = None) -> None:
+    """CONV1 (lead 16 Dec: our-side failures must explain themselves): evidence only, decides nothing. Which boxes
+    their form flags right now - label, type, their message, our answer (fieldfmt.flagged / ours_of: a value we didn't
+    put there is never shown) - and, from the press's own network log, the hosts the requests after the click went to
+    and how each ended (never a path or a body). Kept in st['evidence'] / st['flagged'] / st['net_after_send'] for the
+    attempt's form_failed event."""
+    try:
+        info = st.get("field_info") or {}
+        names = [str(f.get("name")) for f in info.values() if f.get("name")]
+        r = F.flagged(page, form, names)
+        items = r.get("items") or []
+        answered = {str(x) for x in st.get("answered") or []}
+        answered_names = {str((info.get(i) or {}).get("name") or "") for i in answered} - {""}
+        ours = [F.ours_of(it, st.get("initial") or [], answered, answered_names) for it in items]
+        st["flagged"] = [{"label": it.get("label"), "type": it.get("type"), "ours": o, "said": it.get("words") or "",
+                          "how": "/".join(it.get("why") or []), "required": bool(it.get("req"))}
+                         for it, o in zip(items, ours)]
+        st["evidence"] = F.evidence_line(items, ours) + (" (their page drew the form again)" if items and r.get("refound") else "")
+    except Exception:                                          # noqa: BLE001 - evidence never stops an attempt
+        log.debug("evidence", exc_info=True)
+    nl = (before or {}).get("net")
+    if nl is not None and hasattr(nl, "tail"):
+        try:
+            st["net_after_send"] = nl.tail()
+        except Exception:                                      # noqa: BLE001
+            pass
+
+
+def net_words(tail: list[dict] | None) -> str:
+    """'hcaptcha.com: 3 (GET, POST; script, xhr; 200, pending) · abelsresidential.com: 1 (GET; fetch; failed: ...)'"""
+    return " · ".join(f"{h['host']}: {h['n']} ({', '.join(h['methods'])}; {', '.join(x for x in h['kinds'] if x)}; "
+                      f"{', '.join(h['ended'])})" for h in (tail or [])) or "no request left the browser"
+
+
 CAPTCHA_ON_SEND = "captcha_on_send:"     # kv per firm (kept): a CAPTCHA ran when we pressed Send (review A3)
 
 
@@ -1623,6 +1657,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         ok, why, fixes = U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])
         st["fixes"] += fixes
         if not ok:
+            _evidence(page, form, st)                  # CONV1: which boxes stop it (browser :invalid, their marks)
             return ("skipped" if st.get("no_honest_answer") else "failed"), why, False      # APP1: quiet skip
     done = U.answer_placeholders(page, form, st)       # Ray 01:42: no choice left on its placeholder before Send
     if done:
@@ -1703,6 +1738,8 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
                 return "failed", f"CAPTCHA refused: their CAPTCHA ran when we pressed Send ({ran}) - {detail}"[:300], True
             before["proof"] = {**(before.get("proof") or {"text": None, "net": ""}), "level": "unconfirmed"}
             return UNCONFIRMED, (f"CAPTCHA ran on Send ({ran}): not counted as accepted - their page: {detail}")[:300], True
+        if status == "failed":
+            _evidence(page, form, st, before)          # CONV1: which boxes they flag, where the requests went
         if st.get("their_words") and (status == UNCONFIRMED or (
                 status == "failed" and detail.startswith("no confirmation and the form is unchanged"))) \
                 and _still_showing(page, st["their_words"]):
@@ -2195,6 +2232,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                     state.setdefault("fixes", []).append("phone country set to United Kingdom (" + ", ".join(uk) + ")")
             except Exception:
                 log.exception("phone country picker")
+            state["initial"] = F.snapshot(page, form)  # CONV1 evidence: their own values, before we answer anything
             redrawn = _fill(page, plan, values, tick=allow is True)
             if redrawn:                                # APP1: noted with the send (fixes), decides nothing
                 state.setdefault("fixes", []).extend(redrawn[:3])
@@ -2213,7 +2251,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                          roles={str(st["i"]): st.get("role") for st in plan if st["act"] == "fill" and st.get("role")},
                          typed=_typed(plan, values, form),        # BUG2: what each box should still hold at Send
                          ours=values["message"], tenant_form=bool(notes.get("tenant_form")),
-                         choice_ticks=[st["i"] for st in plan if st["act"] == "choice_tick"])
+                         choice_ticks=[st["i"] for st in plan if st["act"] == "choice_tick"],
+                         answered=[str(st["i"]) for st in plan])        # CONV1 evidence: the boxes we answered
             _widgets(page, form, state, plan)          # Ray 04:33: styled lists ('Region') on their placeholder
             plan_all = list(plan)
             message_done = any(st.get("role") == "message" for st in plan)
@@ -2265,6 +2304,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                     return _permanent(ctx, firm, f"{where}: {why2}", rotation)
                 values = fitted2
                 form = form2
+                state.setdefault("initial", []).extend(F.snapshot(page, form))
+                state.setdefault("answered", []).extend(str(st["i"]) for st in plan2)
                 redrawn = _fill(page, plan2, values, tick=allow is True)
                 if redrawn:
                     state.setdefault("fixes", []).extend(redrawn[:3])
@@ -2454,7 +2495,12 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                                    "dwell": dwell_s, "tokens": tok_seen[:6], "tokens_empty": tok_empty[:6],
                                    "secs": round((t_filled - t0) + (time.monotonic() - t1), 1),   # pacing not counted
                                    "steps": _steps(t_claim, t0, t_loaded, t_filled, t1, state.get("t_click0"),
-                                                   t_result, time.monotonic())})
+                                                   t_result, time.monotonic()),
+                                   # CONV1 (lead 16 Dec): evidence for a failure - the boxes their form flagged (label,
+                                   # type, our answer, their message) and where the requests after the click went
+                                   **({"evidence": state.get("evidence") or "", "flagged": state.get("flagged") or [],
+                                       "net_after_send": net_words(state.get("net_after_send"))}
+                                      if not sent_like and ("evidence" in state or "net_after_send" in state) else {})})
         return status
     except Exception as e:  # one bad site never stops the run
         fired = bool((wd and wd.fired) or (wd2 and wd2.fired) or (wd3 and wd3.fired))
