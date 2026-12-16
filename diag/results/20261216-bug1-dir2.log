@@ -1,0 +1,2 @@
+== diag 20261216-bug1-dir2 at 2026-12-16T03:31:16Z (server time UTC) ==
+REJECTED (nothing ran): sql: one read-only statement only
