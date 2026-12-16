@@ -73,6 +73,79 @@ NOT_AGAIN = re.compile(r"captcha|resident|careers|no sales|no_solicitation|bank|
                        r"superseded|assist:|phrase checker|check_form_message|forbidden address|own buying / selling position", re.I)
 
 
+# CONV1 (R1 round 5 R11, live 15-16 Dec): forms skipped as 'required fields we can't fill honestly' for boxes the
+# current code answers - data-processing consents ('I hereby agree <...> be stored and processed for the purpose of
+# establishing contact ... revoke my consent' x10, 'YES, I AM OKAY WITH THIS', 'Consent for storing submitted data'),
+# privacy acceptances, a REQUIRED marketing box (Ray 04:30), and our own message box ('Message *', judged by older
+# code). Most were requeued once on the code of that night and failed again; the fixes came after. Firms parked on
+# 'none' only by such boxes get ONE look with today's code (kv requeued_fixed3:<id>). A box still unanswerable -> the
+# same skip, never sent; a legal declaration, an 'I am a ...' box, a CAPTCHA question never counts as answerable.
+RUN3_KEY, RUN3_VERSION = "requeue_fixed3_ran", "2026-12-16d"
+UNFILLABLE = re.compile(r"required fields we can't fill honestly:\s*(.+)$", re.I | re.S)
+
+
+def answerable_now(label: str) -> bool:
+    """A box the current forms code answers honestly (by the label alone; odd tokens in it are just text)."""
+    from leadbot.forms import answers as A
+    from leadbot.forms.inspect import DECLARATION, MESSAGE_LABEL, tick_kind
+    t = re.sub(r"<[^<>]{0,40}>", " ", label or "")             # e.g. a stray '<app-password?>' in the label
+    if not t.strip() or DECLARATION.search(t) or A.is_captcha_box(t.lower()) or A.forbidden(t.lower()):
+        return False
+    if tick_kind(t) in ("privacy", "consent", "marketing"):
+        # 'I am happy / okay / aware ...' is no claim about who we are; 'I am a landlord ...' is
+        t2 = re.sub(r"\bi\s*(?:am|'m)\s+(?:ok(?:ay)?|happy|fine|content|aware)\b", " ", t, flags=re.I)
+        return not A.CLAIM.search(t2)
+    return bool(re.fullmatch(r"\s*(?:your\s+)?(?:message|enquiry|inquiry)\s*\*?\s*(?:\(required\))?\s*", t, re.I)) \
+        or bool(MESSAGE_LABEL.fullmatch(t.strip(" *")))
+
+
+def _labels(reason: str) -> list[str]:
+    m = UNFILLABLE.search(reason or "")
+    if not m:
+        return []
+    return [x.strip() for x in re.split(r",\s+(?=[A-Z<])", m.group(1).strip()) if x.strip()]
+
+
+def plan_third(ctx) -> list[dict]:
+    """Verified firms on 'none' whose last form skip was 'can't fill honestly' for boxes answerable now (read-only)."""
+    rows = []
+    for f in ctx.db.all("SELECT * FROM firms WHERE status='verified' AND channel='none' AND form_url IS NOT NULL"):
+        if ctx.db.kv_get(f"requeued_fixed3:{f['id']}"):
+            continue
+        n = _notes(f)
+        if n.get("captcha") or n.get("form_problem") or n.get("blocked") or n.get("no_solicitation") \
+                or n.get("resident_repair_form") or n.get("careers") or n.get("mailto") or n.get("booking_form"):
+            continue
+        r = ctx.db.one("SELECT data FROM events WHERE firm_id=? AND type='form_skipped' ORDER BY id DESC LIMIT 1",
+                       (f["id"],))
+        try:
+            reason = (json.loads(r["data"] or "{}") or {}).get("reason") or "" if r else ""
+        except ValueError:
+            reason = ""
+        if reason and not UNFILLABLE.search(reason):
+            continue                               # parked for something else (broken, gave up, ...)
+        # the stored list first (the skip reason joins labels with ', ' - 'YES, I AM OKAY WITH THIS' is ONE label)
+        labels = [str(x) for x in n.get("unfillable_required") or []] or _labels(reason)
+        if not labels or not all(answerable_now(x) for x in labels):
+            continue
+        if ctx.db.scalar("SELECT COUNT(*) FROM messages WHERE firm_id=? AND status='sent'", (f["id"],), 0):
+            continue
+        rows.append({"firm_id": f["id"], "name": f["name"], "status": f["status"], "channel": f["channel"],
+                     "form_url": f["form_url"], "action": "retry", "key": f"requeued_fixed3:{f['id']}",
+                     "why": "boxes answered now: " + "; ".join(x[:40] for x in labels[:3])})
+    return sorted(rows, key=lambda r: r["firm_id"])
+
+
+def auto_third_once(ctx) -> dict | None:
+    """CONV1: plan_third, applied once by the forms lane after this release. Never twice."""
+    if ctx.dry_run or ctx.db.kv_get(RUN3_KEY) == RUN3_VERSION:
+        return None
+    ctx.db.kv_set(RUN3_KEY, RUN3_VERSION)
+    done = apply(ctx, plan_third(ctx))
+    ctx.db.log_event("requeue_fixed_auto", None, "forms", {**done, "third_chance": True})
+    return done
+
+
 def _since(ctx, days: int) -> str:
     return (ctx.now().astimezone(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -233,7 +306,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     from leadbot.context import build_context
     ctx = build_context()
-    rows = plan(ctx, max(1, min(7, a.days))) + plan_second(ctx, max(1, min(7, a.days)))   # APP1: + second chance
+    rows = plan(ctx, max(1, min(7, a.days))) + plan_second(ctx, max(1, min(7, a.days))) + plan_third(ctx)  # + CONV1
     words = {"retry": "one more normal try", "fresh": "one try on a freshly loaded page",
              "server": "one more try (their server erred)", "hand": "to Ray's 'send by hand' list"}
     by = {}

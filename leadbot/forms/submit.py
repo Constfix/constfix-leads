@@ -2489,9 +2489,10 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
     except Exception:
         log.exception("retry_gate.unpark failed")
     try:                                        # once after the 16 Dec fixes: the fixed skips / failures try again
-        from .requeue_fixed import auto_once, auto_second_once
+        from .requeue_fixed import auto_once, auto_second_once, auto_third_once
         auto_once(ctx)
         auto_second_once(ctx)                  # APP1: choices left unanswered before the 16 Dec fixes, once
+        auto_third_once(ctx)                   # CONV1: consents / our message box answered now, once
     except Exception:
         log.exception("requeue_fixed (auto, once) failed")
     try:                                        # CONV1: Wix forms waiting in the lane take the CAPTCHA-form route, once

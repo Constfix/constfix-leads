@@ -533,3 +533,38 @@ def test_interest_answers_are_never_claims_about_our_own_property():
     assert A.choose(opts[:4], "i'm interested in...") == (None, "none")
     svc = [{"v": t, "t": t} for t in ("Sales", "Lettings", "Property Management", "Other")]
     assert A.choose(svc, "i'm interested in")[0] == "Lettings"             # a service list keeps Ray's order
+
+
+# ---------------------------------------------------------------- 11. consents skipped by older code get one look now
+AGREE = ("I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware "
+         "that I can revoke my consent at any time.*")
+
+
+@pytest.mark.parametrize("v,label", [("agree", AGREE), ("okay", "YES, I AM OKAY WITH THIS")])
+def test_consent_boxes_skipped_by_older_code_get_one_look_and_go(lane, site, browser, v, label):
+    """R1 round 5 R11 (live 15-16 Dec, x10 + x2): data-processing consents skipped as 'required fields we can't fill
+    honestly' - the label's odd '<app-password?>' is just text. Today's code ticks them (Ray: required consents are
+    ticked), but those firms sat on 'none' for good. Now: one look with today's code (once), and the form goes."""
+    from leadbot.forms import requeue_fixed as RQ
+    fid = add_firm(lane, site, f"conv1_hereby_agree.html?v={v}", key=f"agree_{v}")
+    lane.db.execute("UPDATE firms SET channel='none', form_notes=? WHERE id=?",
+                    (json_dumps({"has_form": True, "unfillable_required": [label]}), fid))
+    lane.db.log_event("form_skipped", fid, "forms", {"reason": f"required fields we can't fill honestly: {label}"})
+    stay = []
+    for k, why, notes in (("verif", "I confirm this is a genuine enquiry., Verification word", {}),
+                          ("decl", "I hereby declare that the information above is true", {}),
+                          ("pc", "Postcode", {}),
+                          ("capt", "Message *", {"captcha": True})):
+        f2 = add_firm(lane, site, "contact.html", key=f"stay_{v}_{k}")
+        lane.db.execute("UPDATE firms SET channel='none', form_notes=? WHERE id=?",
+                        (json_dumps({**notes, "unfillable_required": why.split(", ")}), f2))
+        lane.db.log_event("form_skipped", f2, "forms", {"reason": f"required fields we can't fill honestly: {why}"})
+        stay.append(f2)
+    assert [r["firm_id"] for r in RQ.plan_third(lane)] == [fid]
+    Handler.posts.clear()
+    submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)          # applies it once, then sends
+    m = lane.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    assert m and m["status"] == "sent", dict(m) if m else None
+    assert any(p == "/api/enquiry" and b.get("consent") == "1" for p, b in Handler.posts), Handler.posts
+    assert all(lane.db.scalar("SELECT channel FROM firms WHERE id=?", (x,)) == "none" for x in stay)
+    assert RQ.auto_third_once(lane) is None and RQ.plan_third(lane) == []      # once
