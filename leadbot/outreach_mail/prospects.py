@@ -2,7 +2,10 @@
 
 Ray's wording is kept; only the ending is brought up to today's rules (opt-out line before "Kind regards," and the
 exact signature). Form-only and blocked ones go to Ray's queue. Each firm is checked by the checker (corporate,
-quote) and passes send_gate right before sending. Sent from sales@ inside its cap, at most
+quote) and passes send_gate right before sending; the exact address then passes address_rules.send_hold like the main
+lane's (REVIEW1 S6: never a director's named address, Companies House officers, fails closed). A held draft is parked
+(kv prospect:<n> = 'held: <reason>', its message 'blocked' with the reason, Ray's prospect list) and never re-routed
+to another address. Sent from sales@ inside its cap, at most
 email.sales_mailbox.prospects_per_day a day, generic inboxes at most a third, spread through the window.
 """
 from __future__ import annotations
@@ -71,10 +74,26 @@ def _ensure_firm(ctx, p: dict) -> int:
     return fid
 
 
-def _park(ctx, key: str, p: dict, why: str, firm_id: int | None = None) -> None:
+def _park(ctx, key: str, p: dict, why: str, firm_id: int | None = None, status: str = "queued") -> None:
     ctx.db.queue_for_ray("prospect", f"Prospect {p['n']}: {p['name']} not sent", why, firm_id=firm_id,
                          url=("https://" + p["form_url"].split("://")[-1]) if p["form_url"] else None)
-    ctx.db.kv_set(key, "queued")
+    ctx.db.kv_set(key, status)
+
+
+RETRY_LATER = ("mail server lookup failed just now",)      # send_hold's own 'tried again later' reasons
+
+
+def address_hold(ctx, c: dict, firm_id: int) -> str | None:
+    """REVIEW1 S6 (16 Dec): the exact address this draft goes to, judged like the main lane's (common.pick_contact):
+    address_rules.send_hold - the address rules, never a director's named address (Companies House officers, fails
+    closed), MX now, the site checked recently. send_gate alone only asks whether ANY of the firm's addresses is
+    sendable. A rule error holds."""
+    try:
+        from .address_rules import send_hold
+        firm = ctx.db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
+        return send_hold(ctx, c, firm)
+    except Exception as e:                                  # noqa: BLE001 - a rule error never sends
+        return f"address rule error ({type(e).__name__}): held"
 
 
 def send_prospect_batch(ctx) -> int:
@@ -140,6 +159,15 @@ def send_prospect_batch(ctx) -> int:
             if not ok:
                 mark(ctx, mid, "blocked", reason=f"send_gate: {reason}")
                 _park(ctx, key, p, f"Send gate: {reason}", fid)
+                continue
+            held = address_hold(ctx, c, fid)                # S6: the director check on THIS address, fails closed
+            if held:
+                later = held.startswith(RETRY_LATER)
+                mark(ctx, mid, "blocked", reason=f"{'held for now' if later else 'held'}: {held}"[:300])
+                ctx.db.log_event("prospect_held", fid, "outreach_mail", {"n": p["n"], "to": c["email"],
+                                                                          "why": held[:200], "retry": later})
+                if not later:                               # parked: never re-routed to another address
+                    _park(ctx, key, p, f"Held at send time ({c['email']}): {held}", fid, status=f"held: {held}"[:200])
                 continue
             res = deliver(ctx, sales, mid, c["email"], c["id"])
             if res == "mailbox_error":
