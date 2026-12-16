@@ -225,6 +225,48 @@ WIDE_FETCHES, WIDE_DEADLINE_S = 5, 12.0
 WIDE_DEFAULT = True         # tunables finder.guess_wide overrides (false = today's 13 shapes, 3 fetches, 8 s)
 
 
+OFFICER_PER_DAY = 1500      # tunables finder.guess_officer_per_day (0 = off): Companies House allows 600 per 5 min
+OFFICER_PER_CALL = 200
+
+
+class OfficerBudget:
+    """Companies House officer look-ups for officer_proof, at most finder.guess_officer_per_day a day (counted in kv
+    guess_officers:<day>, written once after the workers finish - they never touch the database)."""
+
+    def __init__(self, ctx):
+        self.ctx, self.used, self.lock = ctx, 0, threading.Lock()
+        try:
+            cap = int((ctx.tunables.get("finder", default={}) or {}).get("guess_officer_per_day", OFFICER_PER_DAY))
+            done = int(ctx.db.kv_get(self._key(), "0") or 0)
+            ok = bool(ctx.settings.companies_house_key)
+        except Exception:                  # noqa: BLE001
+            cap, done, ok = 0, 0, False
+        self.room = max(0, min(OFFICER_PER_CALL, cap - done)) if ok else 0
+
+    def _key(self) -> str:
+        return f"guess_officers:{self.ctx.now().date()}"
+
+    def postcodes(self, company_no: str) -> set:
+        with self.lock:
+            if self.room <= 0:
+                return set()
+            self.room -= 1
+            self.used += 1
+        from ..checker import apis
+        try:
+            return apis.ch_officer_postcodes(self.ctx, company_no)
+        except Exception:                  # noqa: BLE001
+            return set()
+
+    def save(self) -> None:
+        if self.used:
+            try:
+                k = self._key()
+                self.ctx.db.kv_set(k, str(int(self.ctx.db.kv_get(k, "0") or 0) + self.used))
+            except Exception:              # noqa: BLE001
+                pass
+
+
 def wide_on(ctx) -> bool:
     try:
         v = (ctx.tunables.get("finder", default={}) or {}).get("guess_wide")
@@ -504,6 +546,32 @@ class Guess:
 PROOF_PATHS = ("/contact-us", "/contact")
 
 
+def officer_proof(html: str, name: str, postcodes, domain: str = "") -> str | None:
+    """BUG1 16 Dec (live sample: 12-15 of 50 no-site 68320 companies had a site that names the firm but shows neither
+    its company number nor its registered office postcode - often an accountant's): the page shows the postcode of a
+    CURRENT officer's service address at Companies House AND every distinctive word of the name -> 'officer_postcode'.
+    The same evidence ENH1's checker proof uses ('name + domain + postcode'). Virtual offices never count."""
+    if not postcodes:
+        return None
+    text = _text(html).lower()
+    if domain:
+        for d in {domain, domain.removeprefix("www.")}:
+            text = text.replace(d.lower(), " ")
+    if PARKED.search(text[:3000]):
+        return None
+    flat = re.sub(r"\s", "", text)
+    words = " " + " ".join(re.sub(r"[^a-z0-9 ]", " ", text.replace("&", " and ")).split()) + " "
+    clean = " ".join(re.sub(r"[^a-z0-9 ]", " ", LEGAL.sub(" ", name or "").lower().replace("&", " and ")).split())
+    distinct = [t for t in name_tokens(clean) if t not in GENERIC]
+    if not distinct or not all(f" {t} " in words for t in distinct):
+        return None
+    for pc in postcodes:
+        p = re.sub(r"\s", "", (pc or "").lower())
+        if len(p) >= 5 and not is_virtual_office(pc) and p in flat:
+            return "officer_postcode"
+    return None
+
+
 def _mentions_name(html: str, name: str, domain: str = "") -> bool:
     """The page shows at least one distinctive word of the name (outside the domain itself)."""
     text = _text(html).lower()
@@ -518,13 +586,24 @@ def _mentions_name(html: str, name: str, domain: str = "") -> bool:
 def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = None, postcode: str | None = None,
           deadline_s: float = DEADLINE_S, alt_names: tuple[str, ...] | list[str] = (),
           cache: LookupCache | None = None, candidates_for=None, trace: list | None = None,
-          max_fetches: int = MAX_FETCHES) -> Guess:
+          max_fetches: int = MAX_FETCHES, officer_postcodes=None) -> Guess:
     """alt_names: previous company names. Their domains are tried after the current name's (a renamed firm often
     keeps its old domain). A page only counts for an old name with hard proof (company number, or registered
     postcode + a word of that name): someone else may use the old name now.
     candidates_for: another domain list for the current name (finder/rsh.py: .org.uk first); same proof rules.
-    trace: a list that gets one dict per step (BUG1 16 Dec, finder/guess_sample.py: why no site was found)."""
+    trace: a list that gets one dict per step (BUG1 16 Dec, finder/guess_sample.py: why no site was found).
+    officer_postcodes: () -> postcodes of the company's current officers (one Companies House call, made only when a
+    page names the firm without other proof; see officer_proof)."""
     note = trace.append if trace is not None else (lambda _d: None)
+    ops_box: list = []
+
+    def ops() -> set:
+        if not ops_box:
+            try:
+                ops_box.append(set(officer_postcodes() or ()) if officer_postcodes and company_no else set())
+            except Exception:              # noqa: BLE001 - a Companies House hiccup only loses this extra proof
+                ops_box.append(set())
+        return ops_box[0]
     t0 = time.monotonic()
     left = lambda: deadline_s - (time.monotonic() - t0)          # noqa: E731
     cands = [d for d in (candidates_for or candidates)(name) if not site_blocked(d)]
@@ -594,14 +673,20 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
         # postcode): small firms often print those only on the contact/about page or its footer. One or two
         # extra fetches, only for a homepage that already shows a distinctive word of the name.
         if (company_no or postcode) and any(_mentions_name(page.text, n, d) for n in (name, *alts)):
+            pf = officer_proof(page.text, name, ops(), d)
+            if pf:
+                note({"step": "fetch", "dom": d, "result": "officer postcode on the home page"})
+                return Guess(final, tried, time.monotonic() - t0, "officer's postcode", site_hints(page.text), pf)
             base = final.rstrip("/")
             for path in PROOF_PATHS:
                 if left() < 1.5:
                     break
                 sub = _get(client, base + path, min(FETCH_TIMEOUT_S, max(0.5, left() - 0.5)))
+                sub_ok = sub is not None and sub.status_code == 200
                 pf = next((x for n in (name, *alts) if (x := proof_of(sub.text, n, company_no, postcode, domain=d,
-                                                                       strict=True))), None) \
-                    if sub is not None and sub.status_code == 200 else None
+                                                                       strict=True))), None) if sub_ok else None
+                if not pf and sub_ok:
+                    pf = officer_proof(sub.text, name, ops(), d)
                 if pf:
                     return Guess(final, tried, time.monotonic() - t0, f"proof on {path}", site_hints(page.text), pf)
     return Guess(None, tried, time.monotonic() - t0, "no site names the firm" if live else "no domain resolves")
@@ -623,6 +708,7 @@ def guess_many(ctx, items: list[tuple], workers: int = 8, candidates_for=None) -
     if candidates_for is None and wide_on(ctx):          # BUG1 16 Dec: wider domain shapes (same proof rules)
         candidates_for = candidates_wide
         extra = {"max_fetches": WIDE_FETCHES, "deadline_s": WIDE_DEADLINE_S}
+    officers = OfficerBudget(ctx)
 
     cache = None
     try:
@@ -636,11 +722,14 @@ def guess_many(ctx, items: list[tuple], workers: int = 8, candidates_for=None) -
         try:
             return guess(ctx.fetcher.client, USER_AGENT, it[0], it[1], it[2],
                          alt_names=tuple(it[3]) if len(it) > 3 and it[3] else (), cache=cache,
-                         **({"candidates_for": candidates_for} if candidates_for else {}), **extra)
+                         **({"candidates_for": candidates_for} if candidates_for else {}), **extra,
+                         **({"officer_postcodes": (lambda no=it[1]: officers.postcodes(no))}
+                            if officers.room and it[1] else {}))
         except Exception as e:          # noqa: BLE001 - one odd site never stops the other lookups (ENH1)
             return Guess(None, 0, 0.0, f"lookup error ({type(e).__name__})")
     with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items)))) as pool:
         out = list(pool.map(one, items))
+    officers.save()
     if cache is not None:
         try:
             cache.save(ctx.db)

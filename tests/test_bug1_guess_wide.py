@@ -86,3 +86,50 @@ def test_the_finder_uses_wide_shapes_unless_switched_off(ctx, monkeypatch):
     ctx.tunables.set(["finder", "guess_wide"], False, "test")
     guess.guess_many(ctx, [("ACME LETTINGS LTD", None, None)])
     assert seen[-1] == (None, 3, 8.0)
+
+
+def test_officer_postcode_proves_a_site_that_names_the_firm(monkeypatch):
+    live = {"rosewillestates.co.uk": "<h1>Rosewill</h1><p>Estate agents and lettings in Croydon. Visit us: 12 High St, "
+                                     "CR0 1AA</p>"}
+    monkeypatch.setattr(guess, "resolves", lambda h: h.removeprefix("www.") in live)
+    client = _client(live)
+    g = guess.guess(client, "UA", "ROSEWILL ESTATES LTD", "07000001", "EC1V 2NX")     # registered at an accountant
+    assert g.site is None
+    asked = []
+    g = guess.guess(client, "UA", "ROSEWILL ESTATES LTD", "07000001", "EC1V 2NX",
+                    officer_postcodes=lambda: asked.append(1) or {"CR0 1AA"})
+    assert g.site == "https://rosewillestates.co.uk/" and g.proof == "officer_postcode" and asked == [1]
+    # a virtual office / another word set never proves it; no call when nothing names the firm
+    assert guess.officer_proof(live["rosewillestates.co.uk"], "ROSEBANK HOMES LTD", {"CR0 1AA"}) is None
+    from leadbot.virtual_offices import is_virtual_office
+    if is_virtual_office("EC1V 2NX"):
+        assert guess.officer_proof("<h1>Rosewill</h1><p>124 City Road, EC1V 2NX</p>", "ROSEWILL ESTATES LTD",
+                                   {"EC1V 2NX"}) is None
+    asked.clear()
+    g = guess.guess(client, "UA", "OTHER FIRM LTD", "07000002", "EC1V 2NX", officer_postcodes=lambda: asked.append(1))
+    assert asked == []
+
+
+def test_officer_lookups_have_a_daily_budget(ctx, monkeypatch):
+    from leadbot.checker import apis
+    ctx.settings.companies_house_key = "k"
+    calls = []
+    monkeypatch.setattr(apis, "ch_officer_postcodes", lambda c, no: calls.append(no) or {"N1 1AA"})
+    ctx.tunables.set(["finder", "guess_officer_per_day"], 2, "test")
+    b = guess.OfficerBudget(ctx)
+    assert [b.postcodes(x) for x in ("1", "2", "3")] == [{"N1 1AA"}, {"N1 1AA"}, set()] and calls == ["1", "2"]
+    b.save()
+    assert guess.OfficerBudget(ctx).room == 0                          # the day's budget is spent
+    ctx.tunables.set(["finder", "guess_officer_per_day"], 0, "test")
+    ctx.now = lambda: __import__("datetime").datetime(2026, 12, 17, 9, 0)
+    assert guess.OfficerBudget(ctx).room == 0                          # 0 = off
+
+
+def test_sample_reports_the_officer_pass(ctx, monkeypatch):
+    ch_bulk.ensure_table(ctx)
+    ctx.db.execute("INSERT INTO ch_bulk(company_no, name, sic, state, postcode) VALUES (?,?,?,?,?)",
+                   ("07000001", "ROSEWILL ESTATES LTD", "68320", "done", "EC1V 2NX"))
+    live = {"rosewillestates.co.uk": "<h1>Rosewill</h1><p>Estate agents. 12 High St, CR0 1AA</p>"}
+    monkeypatch.setattr(guess, "resolves", lambda h: h.removeprefix("www.") in live)
+    out = guess_sample.run(ctx.db, _client(live), "UA", "68320", 50, officers=lambda no: {"CR0 1AA"})
+    assert "after: 0 of 1" in out and "officers: 1 of 1" in out and "(officer_postcode)" in out
