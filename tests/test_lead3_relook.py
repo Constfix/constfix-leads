@@ -150,3 +150,13 @@ def test_report_counts_finds_after_their_rows_leave_the_pool(pool):
     text = "\n".join(relook.report_lines(pool.db, pool.limits, TODAY))
     assert "tried      1  added/linked    1  (100.0% of tried)" in text.split("T1 agents")[1].split("\n")[0]
     assert "tried      1  added/linked    0" in text.split("T2 ICO")[1].split("\n")[0]
+
+
+def test_the_relook_pass_takes_ico_rows_after_the_register_tiers(pool):
+    """Live 16 Dec (lead3-r-17 / r-20): ICO rows gave 4 sites in 279 (1.4%), the 68310 / 68320 tiers ~10% measured."""
+    got = [t.split()[0] for t, _k, _ref, _r in slug_rerun.next_rows(pool.db, TODAY, 100, relook.PREFIX, True, True)]
+    assert got.index("T2") > max(i for i, t in enumerate(got) if t in ("T3", "T4", "T5", "T6"))
+    assert got.index("T2") < got.index("T7") and got[0] == "T1"
+    assert relook.MODE["ico_late"] is True
+    f1 = [t.split()[0] for t, _k, _ref, _r in slug_rerun.next_rows(pool.db, TODAY, 100)]
+    assert f1.index("T2") < f1.index("T3")                                   # F1 keeps R1 round 8's order
