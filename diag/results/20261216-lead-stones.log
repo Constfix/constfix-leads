@@ -1,0 +1,14 @@
+== diag 20261216-lead-stones at 2026-12-16T10:43:32Z (server time UTC) ==
+
+$ sql: SELECT c.id, c.email, c.firm_id, c.verify_status, c.published_on_own_site, c.source_url, c.seen_at, c.created_at, f.name, f.domain, f.website, f.source FROM contacts c JOIN firms f ON f.id=c.firm_id WHERE c.email LIKE '%jetportalreg%'
+id	email	firm_id	verify_status	published_on_own_site	source_url	seen_at	created_at	name	domain	website	source
+(0 row(s))
+
+$ sql: SELECT m.id, m.variant, m.body_variant, m.subject, m.sent_at, substr(m.blocked_reason,1,80) FROM messages m JOIN contacts c ON c.id=m.contact_id WHERE c.email LIKE '%jetportalreg%'
+id	variant	body_variant	subject	sent_at	substr(m.blocked_reason,1,80)
+(0 row(s))
+
+$ sql: SELECT substr(c.email, instr(c.email,'@')+1) dom, f.domain fdom, COUNT(*) n FROM messages m JOIN contacts c ON c.id=m.contact_id JOIN firms f ON f.id=m.firm_id WHERE m.channel='email' AND m.status='sent' AND m.sent_at >= date('now','-7 days') AND (f.domain IS NULL OR f.domain='' OR (substr(c.email, instr(c.email,'@')+1) <> f.domain AND substr(c.email, instr(c.email,'@')+1) NOT LIKE '%.'||f.domain)) GROUP BY dom, fdom ORDER BY n DESC LIMIT 30
+dom	fdom	n
+gmail.com	reputex.co.uk	1
+(1 row(s))

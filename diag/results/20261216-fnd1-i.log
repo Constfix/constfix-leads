@@ -1,0 +1,26 @@
+== diag 20261216-fnd1-i at 2026-12-16T10:43:32Z (server time UTC) ==
+
+$ sql: SELECT type, COALESCE(json_extract(data,'$.channel'),'-') ch, COUNT(*) n, ROUND(AVG(json_array_length(json_extract(data,'$.pages'))),1) pages FROM events WHERE type IN ('verified','rejected') AND source='checker' AND ts >= datetime('now','-24 hours') AND json_extract(data,'$.pages') IS NOT NULL GROUP BY 1,2 ORDER BY n DESC LIMIT 6
+type	ch	n	pages
+rejected	-	4547	2.7
+verified	email	879	3.9
+verified	form	808	3.2
+verified	assist	26	4.2
+verified	none	3	4.0
+verified	ray	1	1.0
+(6 row(s))
+
+$ sql: SELECT SUM(p NOT LIKE '%contact%' AND p NOT LIKE '%get-in-touch%' AND p NOT LIKE '%getintouch%' AND p NOT LIKE '%enquir%') no_contact_page, COUNT(*) n FROM (SELECT e.firm_id, json_extract(e.data,'$.pages') p FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.source='checker' AND e.ts >= datetime('now','-24 hours') AND ((e.type='rejected' AND json_extract(e.data,'$.reason')='no usable form without CAPTCHA, no email') OR (e.type='verified' AND json_extract(e.data,'$.channel')='email' AND f.form_url IS NULL)) GROUP BY e.firm_id)
+no_contact_page	n
+148	333
+(1 row(s))
+
+$ sql: SELECT SUM(type='verified' AND json_extract(data,'$.channel')='form') form_ready, COUNT(*) checked FROM events WHERE type IN ('verified','rejected') AND source='checker' AND ts >= datetime('now','-3 hours')
+form_ready	checked
+6	76
+(1 row(s))
+
+$ sql: SELECT COUNT(*) found_3h FROM events WHERE type='found' AND ts >= datetime('now','-3 hours')
+found_3h
+24
+(1 row(s))
