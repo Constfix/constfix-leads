@@ -1,0 +1,17 @@
+# B4 16 Dec: the AI-call speech agent (leadbot/voice/agent.py). Built and started ONLY with
+# `docker compose --profile voice up -d --build` by a person, after Ray approved the wording and set limits
+# voice.enabled. CPU only: faster-whisper (small.en, int8) + Piper (en_GB) + Silero VAD; Claude through leadbot's code.
+# NOT built in the sandbox: check the package versions on the first test call (calls.py --test-calls 1).
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TZ=Europe/London LEADBOT_DATA_DIR=/data
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt .
+RUN pip install --no-cache-dir httpx pyyaml beautifulsoup4 lxml dnspython \
+    && pip install --no-cache-dir "pipecat-ai[anthropic,silero,whisper,piper]" pipecat-asterisk
+COPY leadbot ./leadbot
+COPY config ./config
+COPY data/seed ./data/seed
+RUN useradd -m -u 10001 leadbot && mkdir -p /data && chown leadbot /data
+USER leadbot
+CMD ["python", "-m", "leadbot.voice.agent"]

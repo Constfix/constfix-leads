@@ -60,6 +60,7 @@ async function appLoad(op, q) {
 function loadTab(t) {
   if (t === "reports") return appLoad("report/" + rsub);
   if (t === "inbox") return appLoad("inbox", openMsg ? "m=" + openMsg : "");
+  if (t === "settings") appLoad("voice");
   return appLoad(t);
 }
 
@@ -201,8 +202,24 @@ function vSettings() {
       <span class="sub">${esc(when(l.ts))} · ${esc(l.by)}${l.note ? " · " + esc(l.note) : ""}${l.undone ? " · undone" : ""}</span></span>
       ${l.can_undo ? `<button class="pbtn" data-app="undo" data-l="${+l.id}">Undo</button>` : ""}</div>`).join("");
   h += card("Changes (who, when)", log || `<div class="sub">No changes yet.</div>`);
+  h += vVoice();
   h += `<div class="sub" style="margin:4px 2px 12px">${esc(S.secrets || "")}</div>`;
   return h;
+}
+
+function vVoice() {               // B4: AI calls - Ray's consent list (numbers masked), OFF until he switches it on
+  const V = A.voice;
+  if (!V) return "";
+  if (V.error) return card("AI calls", `<span class="err">${esc(V.error)}</span>`);
+  const c = V.counts || {};
+  const rows = (V.rows || []).map(r => `<div class="set"><div class="top"><b>${esc(r.company || "?")}</b>
+    <span class="sub">${esc(r.number)} · ${esc(r.line)} · ${esc(r.state)}${r.attempts ? " · tried " + (+r.attempts) : ""}</span></div>
+    <div class="sub">${esc(r.who)}${r.what ? " · " + esc(r.what) : ""}${r.last_outcome ? " · " + esc(r.last_outcome) : ""}</div>
+    <div class="chips">${r.line === "mobile" && r.state !== "withdrawn" ? `<button data-app="vmark" data-id="${+r.id}" data-w="company_line" data-v="${r.company_line ? 0 : 1}" class="${r.company_line ? "on" : ""}">Company line</button>` : ""}
+    ${r.state !== "withdrawn" ? `<button data-app="vmark" data-id="${+r.id}" data-w="test" data-v="${r.test ? 0 : 1}" class="${r.test ? "on" : ""}">Test number</button>` : ""}</div></div>`).join("");
+  return card("AI calls (consent list)", `<div class="sub">Upload your list (xlsx or csv: Number, What they do, Company, Who to call, consent). Only rows with consent = yes are kept. Mobiles wait until you tap 'Company line'. ${esc(V.why_off ? "Calls: " + V.why_off + "." : "Calls can run.")}</div>
+    <div class="edit"><input type="file" id="vfile" accept=".xlsx,.csv"><button class="pbtn" data-app="vupload">Upload</button></div>
+    <div class="sub">${Object.entries(c).map(([k, n]) => esc(k) + " " + (+n)).join(" · ") || "No list yet."}</div>${rows}`);
 }
 
 function unsaved(except) {      // APP1: boxes typed in but not saved (Ray 16 Dec: his 1000 never reached the bot)
@@ -317,6 +334,18 @@ document.addEventListener("click", async e => {
       return setValue(id, raw);
     }
     if (what === "saveall") return saveDrafts(unsaved());
+    if (what === "vupload") {
+      const f = document.getElementById("vfile"); const file = f && f.files && f.files[0];
+      if (!file) return bhSay("Choose the xlsx or csv file first.");
+      const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || "");
+        r.onerror = () => rej(new Error("The file couldn't be read.")); r.readAsDataURL(file); });
+      b.disabled = true; const r = await appCall("POST", "voice/upload", {name: file.name, data}); b.disabled = false;
+      toast(r.text || "Imported."); return appLoad("voice");
+    }
+    if (what === "vmark") {
+      await appCall("POST", "voice/mark", {id: +id, what: b.getAttribute("data-w"), value: b.getAttribute("data-v") === "1"});
+      return appLoad("voice");
+    }
     if (what === "reset") {
       const r = await appCall("POST", "settings/reset", {id});
       toast(r.changed ? `${r.label || id}: back to ${r.text}` : "No change.", r.changed ? r.log_id : 0);

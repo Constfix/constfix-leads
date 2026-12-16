@@ -20,9 +20,10 @@ from . import appsettings, notify
 
 log = logging.getLogger("leadbot.app")
 
-GET_OPS = {"settings", "inbox", "report/failures", "report/ai", "report/supply", "quotes", "kit"}
+GET_OPS = {"settings", "inbox", "report/failures", "report/ai", "report/supply", "quotes", "kit", "voice"}
 POST_OPS = {"settings/set", "settings/undo", "settings/reset", "quotes/add", "quotes/close", "kit/send", "inbox/act",
-            "inbox/done"}
+            "inbox/done", "voice/upload", "voice/mark"}
+UPLOAD_BODY = 2_100_000          # B4: the AI-calls consent list (xlsx / csv as base64, <= 1.5 MB)
 INT = re.compile(r"^\d{1,9}$")
 
 
@@ -85,11 +86,39 @@ def get(ctx, op: str, query: str) -> tuple[int, dict]:
             log.warning("supply report: %s", type(e).__name__)
             text = "The supply report isn't available right now."
         return 200, {"text": text}
+    if op == "voice":
+        return 200, voice_view(ctx)
     if op == "quotes":
         return 200, quotes_view(ctx)
     if op == "kit":
         return 200, kit_view(ctx)
     return 404, {"error": "Not found."}
+
+
+def voice_view(ctx) -> dict:
+    """B4: the AI-calls card - the consent rows (numbers masked), whether calls could run now and why not."""
+    from .voice import calls, consent
+    calls.ensure(ctx.db)
+    out = consent.listing(ctx)
+    out["why_off"] = calls.gate(ctx) or ""
+    out["report"] = calls.report(ctx.db)
+    return out
+
+
+def voice_post(ctx, op: str, body: dict, by: str) -> tuple[int, dict]:
+    from .voice import consent
+    try:
+        if op == "voice/upload":
+            res = consent.upload(ctx, str(body.get("name") or "")[:120], str(body.get("data") or ""), by)
+            return 200, {"ok": True, "text": f"Imported {res['imported']} numbers ({res['held_mobiles']} mobiles held "
+                                             f"until you mark them company lines), updated {res['updated']}, skipped "
+                                             f"{res['no_consent']} without consent and {res['bad_number']} unreadable "
+                                             "numbers.", **res}
+        cid = _int(body.get("id"), 1, 10**9)
+        what = str(body.get("what") or "")
+        return 200, {"ok": True, "row": consent.mark(ctx, cid, what, bool(body.get("value")), by)}
+    except consent.UploadError as e:
+        return 400, {"error": str(e)}
 
 
 def quotes_view(ctx) -> dict:
@@ -130,6 +159,8 @@ def post(ctx, op: str, body: dict, user: dict | None) -> tuple[int, dict]:
             return 200, appsettings.reset(ctx, body.get("id"), by)
     except appsettings.SettingError as e:            # APP1: the page offers e.fix as one tap
         return 400, {"error": str(e), **({"fix": e.fix} if getattr(e, "fix", None) else {})}
+    if op in ("voice/upload", "voice/mark"):
+        return voice_post(ctx, op, body, by)
     if op == "quotes/add":
         return quote_add(ctx, body)
     if op == "quotes/close":
@@ -275,7 +306,7 @@ def handle(h, ctx, method: str, path: str, query: str) -> None:
         if method == "GET":
             code, out = get(ctx, op, query)
         else:
-            body = h._body()
+            body = h._body(UPLOAD_BODY) if op == "voice/upload" else h._body()
             if body is None:
                 return None
             code, out = post(ctx, op, body, getattr(h, "_user", None))

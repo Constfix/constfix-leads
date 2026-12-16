@@ -36,6 +36,15 @@ FIELDS = [
     ("SEED_2_PASSWORD", "Spam-check inbox 2 app password", "", "secret"),
     ("SEED_2_IMAP_HOST", "Spam-check inbox 2 IMAP server", "Yahoo: imap.mail.yahoo.com", "text"),
     ("OUTREACH_CSV", "Infraforge mailboxes", "Paste Infraforge's mailbox export (CSV) here: one line per mailbox with address, password, SMTP host/port, IMAP host/port.", "textarea"),
+    # B4 16 Dec: AI calls (OFF until limits voice.enabled). Never typed anywhere else (chat, git, logs).
+    ("SIP_SERVER", "AI calls: SIP server (your switchboard provider)", "From your provider's 'third-party phone / softphone' settings, e.g. sip.provider.co.uk. Empty = off.", "text"),
+    ("SIP_USER", "AI calls: SIP username", "The desk-phone / softphone username your provider gives you.", "text"),
+    ("SIP_PASSWORD", "AI calls: SIP password", "The desk-phone / softphone password.", "secret"),
+    ("SIP_CALLER_ID", "AI calls: number to show", "One of YOUR numbers (never 020 8144 8113).", "text"),
+    ("ASTERISK_ARI_PASSWORD", "AI calls: internal phone-box password", "Any long random text (only the bot and its phone box use it).", "secret"),
+    ("TWILIO_ACCOUNT_SID", "AI calls fallback: Twilio account SID", "Only if the switchboard route is not possible. console.twilio.com.", "text"),
+    ("TWILIO_AUTH_TOKEN", "AI calls fallback: Twilio auth token", "console.twilio.com > Account info.", "secret"),
+    ("TWILIO_FROM", "AI calls fallback: Twilio number to call from", "A number you own (or verified as caller ID).", "text"),
     ("ALLOW_PRIVACY_TICKBOX", "Tick 'I agree to your privacy policy' boxes on forms?", "Your one-time decision.", "choice:|yes|no"),
 ]
 

@@ -1,0 +1,444 @@
+"""B4 16 Dec: AI phone calls to firms that agreed to hear from ConstFix (Ray 16 Dec 20:46 Tbilisi) - BUILT OFF.
+Consent list upload (numbers only in the live database, mobiles held), every gate (switch, wording approval, line,
+budget, window, attempts, do-not-contact), the conversation rules (opt-out first -> do-not-call at once; the script
+filter on every reply), the SIP (Asterisk) and Twilio transports, the Twilio relay's WebSocket, the hand-off to sales@
+and Telegram, test mode. Fake Twilio / Asterisk / Claude clients only: nothing leaves the machine."""
+import base64
+import importlib.util
+import json
+import socket
+import sys
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import httpx
+import pytest
+import yaml
+
+from leadbot import app_api
+from leadbot.finder.store import Store
+from leadbot.voice import agent, calls, consent, handoff, relay, script, transports
+from leadbot.voice.session import CallSession
+
+ROOT = Path(__file__).resolve().parents[1]
+UK = ZoneInfo("Europe/London")
+WED = datetime(2027, 1, 6, 10, 0, tzinfo=UK)              # a Wednesday inside the call window
+
+LIST = ("Number,What they do,Company,Who to call,consent\n"
+        "020 7946 0000,Block management,Oak Block Management Ltd,Jane,yes\n"
+        "07700 900123,Lettings,Birch Lettings Ltd,Tom,Yes\n"
+        "020 7946 0001,Lettings,Cedar Homes Ltd,Sam,no\n"
+        "12345,Lettings,Junk Ltd,Kim,yes\n"
+        "+44 (0)20 7946 0002,Block management,Elm Estates Ltd,Ann,y\n")
+
+
+class _Lim:
+    def __init__(self, base, **voice):
+        self.base, self.voice = base, voice
+
+    def get(self, *keys, default=None):
+        if keys and keys[0] == "voice":
+            v = {**(self.base.get("voice", default={}) or {}), **self.voice}
+            for k in keys[1:]:
+                if not isinstance(v, dict) or k not in v:
+                    return default
+                v = v[k]
+            return v
+        return self.base.get(*keys, default=default)
+
+    def __getattr__(self, name):
+        return getattr(self.base, name)
+
+
+class FakeLine:
+    name = "sip"
+
+    def __init__(self, ready=None, fail=None):
+        self.calls, self._ready, self.fail = [], ready, fail
+
+    def ready(self):
+        return self._ready
+
+    def place(self, number, token):
+        if self.fail:
+            raise transports.TransportError(self.fail)
+        self.calls.append((number, token))
+        return "chan-1"
+
+
+def load_list(ctx, text=LIST):
+    return consent.import_rows(ctx, consent.rows_from_upload("list.csv", text.encode()))
+
+
+def switch_on(ctx, monkeypatch, **more):
+    ctx.limits = _Lim(ctx.limits, enabled=True, monthly_cap_gbp=20, **more)
+    monkeypatch.setattr(script, "WORDING_APPROVED", True)
+    ctx.now = lambda: WED
+
+
+# ---------------------------------------------------------------- the consent list
+def test_upload_keeps_consented_rows_mobiles_held_numbers_never_logged(ctx, caplog):
+    out = load_list(ctx)
+    assert out == {"rows": 5, "imported": 3, "updated": 0, "held_mobiles": 1, "no_consent": 1, "bad_number": 1,
+                   "withdrawn_kept": 0}
+    rows = {r["company"]: r for r in ctx.db.all("SELECT * FROM call_consent")}
+    assert set(rows) == {"Oak Block Management Ltd", "Birch Lettings Ltd", "Elm Estates Ltd"}
+    assert rows["Oak Block Management Ltd"]["number"] == "+442079460000" and rows["Oak Block Management Ltd"]["state"] \
+        == "ok"
+    assert rows["Birch Lettings Ltd"]["state"] == "held" and rows["Birch Lettings Ltd"]["line"] == "mobile"
+    assert rows["Elm Estates Ltd"]["number"] == "+442079460002"
+    assert {r["consent_source"] for r in rows.values()} == {"Ray confirmed 16 Dec 2026 (partner list)"}
+    dump = " ".join(r["data"] or "" for r in ctx.db.all("SELECT data FROM events")) + caplog.text
+    assert "7946" not in dump and "900123" not in dump                   # never a number in events or logs
+    assert load_list(ctx)["updated"] == 3                                 # the same list again: updates, no copies
+
+
+def test_app_upload_shows_masked_numbers_and_ray_marks_rows(ctx):
+    code, res = app_api.post(ctx, "voice/upload", {"name": "list.csv", "data": base64.b64encode(LIST.encode())
+                                                   .decode()}, {"id": 1, "first_name": "Ray"})
+    assert code == 200 and res["imported"] == 3 and "1 mobiles held" in res["text"]
+    code, view = app_api.get(ctx, "voice", "")
+    text = json.dumps(view, ensure_ascii=False)
+    assert code == 200 and "7946" not in text and "900123" not in text and "•123" in text
+    assert "voice calls are OFF" in view["why_off"]
+    mob = next(r for r in view["rows"] if r["line"] == "mobile")
+    code, out = app_api.post(ctx, "voice/mark", {"id": mob["id"], "what": "company_line", "value": True}, None)
+    assert code == 200 and out["row"]["state"] == "ok"
+    code, out = app_api.post(ctx, "voice/mark", {"id": mob["id"], "what": "test", "value": True}, None)
+    assert out["row"]["test"] is True
+    assert app_api.post(ctx, "voice/upload", {"name": "x.csv", "data": base64.b64encode(b"a,b\n1,2\n").decode()},
+                        None)[0] == 400
+
+
+# ---------------------------------------------------------------- the gates
+def test_off_in_git_and_every_gate(ctx, monkeypatch):
+    load_list(ctx)
+    line = FakeLine()
+    assert calls.run(ctx, transport=line) == {"placed": 0, "why": "voice calls are OFF (limits voice.enabled)"}
+    ctx.limits = _Lim(ctx.limits, enabled=True, monthly_cap_gbp=20)
+    ctx.now = lambda: WED
+    assert "wording is not approved" in calls.gate(ctx, transport=line)
+    monkeypatch.setattr(script, "WORDING_APPROVED", True)
+    for when, why in ((datetime(2027, 1, 9, 10, 0, tzinfo=UK), "not a call day"),
+                      (datetime(2027, 1, 6, 17, 5, tzinfo=UK), "outside 09:30-17:00"),
+                      (datetime(2027, 1, 6, 9, 0, tzinfo=UK), "outside 09:30-17:00"),
+                      (datetime(2027, 12, 24, 11, 0, tzinfo=UK), "closed 24 Dec - 1 Jan"),
+                      (datetime(2027, 5, 31, 11, 0, tzinfo=UK), "bank holiday")):
+        assert why in calls.gate(ctx, transport=line, now=when), when
+    assert calls.gate(ctx, transport=FakeLine(ready="SIP line not set up"), now=WED) == "SIP line not set up"
+    ctx.limits = _Lim(ctx.limits.base, enabled=True, monthly_cap_gbp=0)
+    assert "£0" in calls.gate(ctx, transport=line, now=WED)
+    assert line.calls == []
+
+
+def test_dialer_one_call_at_a_time_two_attempts_and_never_the_held_or_suppressed(ctx, monkeypatch):
+    load_list(ctx)
+    switch_on(ctx, monkeypatch)
+    line = FakeLine()
+    ctx.db.suppress("phone", "442079460002", "said no before", "test")               # Elm: on our list
+    res = calls.run(ctx, transport=line, now=WED)
+    assert res["placed"] == 1 and [n for n, _ in line.calls] == ["+442079460000"]    # Oak (Birch held, Elm DNC)
+    call = ctx.db.one("SELECT * FROM voice_calls")
+    assert call["state"] == "dialing" and call["token"] == line.calls[0][1] and call["transport"] == "sip"
+    assert calls.run(ctx, transport=line, now=WED)["why"] == "another call is in progress"
+    ctx.db.execute("UPDATE voice_calls SET state='done', outcome='no_answer'")
+    assert calls.run(ctx, transport=line, now=WED)["why"].startswith("nobody to call")   # Oak: already tried today
+    tomorrow = datetime(2027, 1, 7, 10, 0, tzinfo=UK)
+    ctx.now = lambda: tomorrow
+    assert calls.run(ctx, transport=line, now=tomorrow)["placed"] == 1
+    ctx.db.execute("UPDATE voice_calls SET state='done', outcome='no_answer'")
+    later = datetime(2027, 1, 8, 10, 0, tzinfo=UK)
+    ctx.now = lambda: later
+    assert calls.run(ctx, transport=line, now=later)["why"].startswith("nobody to call")  # tried twice: never again
+    assert all(n == "+442079460000" for n, _ in line.calls)
+    dump = " ".join(r["data"] or "" for r in ctx.db.all("SELECT data FROM events"))
+    assert "7946" not in dump
+
+
+def test_a_failed_line_is_not_an_attempt(ctx, monkeypatch):
+    load_list(ctx)
+    switch_on(ctx, monkeypatch)
+    res = calls.run(ctx, transport=FakeLine(fail="Asterisk refused the call (HTTP 503)"), now=WED)
+    assert res["placed"] == 0 and "refused" in res["why"]
+    assert ctx.db.scalar("SELECT attempts FROM call_consent WHERE company='Oak Block Management Ltd'") == 0
+
+
+def test_test_mode_calls_only_the_rows_ray_marked(ctx):
+    load_list(ctx)
+    ctx.limits = _Lim(ctx.limits, monthly_cap_gbp=5)                    # still OFF, wording not approved
+    ctx.now = lambda: datetime(2027, 1, 9, 21, 0, tzinfo=UK)            # Saturday night: tests may still run
+    line = FakeLine()
+    assert calls.test_calls(ctx, 10, transport=line, wait_s=0) == [
+        {"placed": 0, "why": "nobody to call now (no row marked 'test')"}]
+    mob = ctx.db.one("SELECT id FROM call_consent WHERE line='mobile'")["id"]
+    consent.mark(ctx, mob, "test", True)                                  # Ray's own phone (held mobile is fine)
+    out = calls.test_calls(ctx, 10, transport=line, wait_s=0)
+    assert out[0]["placed"] == 1 and [n for n, _ in line.calls] == ["+447700900123"]
+    assert ctx.db.scalar("SELECT test FROM voice_calls") == 1
+    assert calls.run(ctx, transport=line)["placed"] == 0                  # the real dialer stays OFF
+
+
+# ---------------------------------------------------------------- the conversation
+def _call(ctx, company="Oak Block Management Ltd"):
+    cid = ctx.db.scalar("SELECT id FROM call_consent WHERE company=?", (company,))
+    return ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at) VALUES "
+                         "(?,?,?,?,datetime('now'))", (cid, f"tok{cid}", "twilio", "dialing"))
+
+
+def test_script_filter_and_opt_out(ctx):
+    load_list(ctx)
+    calls.ensure(ctx.db)
+    asked = []
+    replies = iter(["We can be there within 2 hours.", "That would be £90 for the visit.",
+                    "I'll book you in for Tuesday morning.", "Our gas engineers can look at the boiler.",
+                    "All our fire doors are certified.",
+                    "Our call-out is £120 + VAT to attend, investigate and quote.",
+                    "Thank you, Ray will email you. [END]"])
+
+    def llm(system, user):
+        asked.append((system, user))
+        return next(replies)
+    s = CallSession(ctx, _call(ctx), llm=llm)
+    assert s.opening().startswith("Hello, this is ConstFix's AI assistant")
+    for _ in range(5):
+        assert s.hear("When can you come?") == (script.FALLBACK, False)
+    assert s.hear("What do you charge?") == ("Our call-out is £120 + VAT to attend, investigate and quote.", False)
+    assert s.hear("Great, send me the details.") == ("Thank you, Ray will email you.", True)
+    assert s.outcome == "talked" and s.done
+    assert not any("7946" in a + b for a, b in asked)                    # never a number in a prompt
+    t = json.loads(ctx.db.scalar("SELECT transcript FROM voice_calls WHERE id=?", (s.call_id,)))
+    assert t[2]["note"] == "replaced (time or date)" and sum(1 for x in t if x["who"] == "them") == 7
+
+    s2 = CallSession(ctx, _call(ctx, "Elm Estates Ltd"), llm=lambda *a: pytest.fail("no model after an opt-out"))
+    s2.opening()
+    assert s2.hear("We never agreed to this, take us off your list.") == (script.OPT_OUT_CLOSE, True)
+    row = ctx.db.one("SELECT * FROM call_consent WHERE company='Elm Estates Ltd'")
+    assert row["state"] == "withdrawn" and row["withdrawn_at"]
+    assert ctx.db.is_suppressed("phone", "442079460002") and ctx.db.is_suppressed("phone", "02079460002")
+    assert Store(ctx).name_blocked("Elm Estates Ltd")                     # no form / email to them either
+    assert calls.why_not(ctx, row, False, WED.date()) == "consent withdrawn"
+    load_list(ctx)                                                         # a new upload never brings it back
+    assert ctx.db.scalar("SELECT state FROM call_consent WHERE company='Elm Estates Ltd'") == "withdrawn"
+
+
+@pytest.mark.parametrize("said", ["don't call us again", "Please remove us from your list", "Stop calling",
+                                  "we didn't agree to any calls", "not interested, thanks"])
+def test_every_opt_out_phrase(said):
+    assert script.wants_out(said)
+
+
+def test_opt_out_words_do_not_fire_on_a_normal_answer():
+    for said in ("Yes, we manage 40 blocks in Croydon", "The leak is in flat 3", "Call Jane about it"):
+        assert not script.wants_out(said)
+
+
+def test_voicemail_and_twiml(ctx):
+    load_list(ctx)
+    calls.ensure(ctx.db)
+    vm = relay.twiml_voicemail()
+    assert "020 3290 8568" in vm and "8144" not in vm and "<Hangup/>" in vm
+    cid = _call(ctx)
+    code, body = relay.answer(ctx, f"tok{ctx.db.scalar('SELECT consent_id FROM voice_calls WHERE id=?', (cid,))}",
+                              {"AnsweredBy": "machine_end_beep"}, "https://voice.example")
+    assert code == 200 and "Please call Ray on 020 3290 8568" in body
+    assert ctx.db.scalar("SELECT outcome FROM voice_calls WHERE id=?", (cid,)) == "voicemail"
+    cid2 = _call(ctx, "Elm Estates Ltd")
+    tok2 = ctx.db.scalar("SELECT token FROM voice_calls WHERE id=?", (cid2,))
+    code, body = relay.answer(ctx, tok2, {"AnsweredBy": "human"}, "https://voice.example")
+    assert 'url="wss://voice.example/voice/relay?t=' in body and "ConversationRelay" in body
+    assert "your company agreed to hear from us" in body
+    assert relay.answer(ctx, "nope", {}, "https://voice.example")[0] == 404
+
+
+def test_twilio_signature():
+    sig = relay.twilio_signature("secret", "https://x/voice/answer?t=a", {"CallSid": "CA1", "AnsweredBy": "human"})
+    assert relay.signature_ok("secret", "https://x/voice/answer?t=a", {"AnsweredBy": "human", "CallSid": "CA1"}, sig)
+    assert not relay.signature_ok("secret", "https://x/voice/answer?t=b", {"CallSid": "CA1", "AnsweredBy": "human"},
+                                  sig)
+    assert not relay.signature_ok("", "https://x", {}, sig) and not relay.signature_ok("secret", "https://x", {}, None)
+
+
+def _frame(obj) -> bytes:
+    data, mask = json.dumps(obj).encode(), b"\x01\x02\x03\x04"
+    head = bytes([0x81, 0x80 | len(data)]) if len(data) < 126 else bytes([0x81, 0x80 | 126]) + len(data).to_bytes(2,
+                                                                                                                  "big")
+    return head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+
+
+def _read_frame(f):
+    op, data = relay.ws_read(f)
+    return op, json.loads(data)
+
+
+def test_relay_websocket_end_to_end(ctx, monkeypatch):
+    load_list(ctx)
+    calls.ensure(ctx.db)
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "secret")
+    cid = _call(ctx)
+    tok = ctx.db.scalar("SELECT token FROM voice_calls WHERE id=?", (cid,))
+    srv = relay.serve(ctx, port=0, llm=lambda s, u: "We look after blocks across London. Is there a repair now?")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        s = socket.create_connection(("127.0.0.1", srv.server_address[1]), timeout=5)
+        key = base64.b64encode(b"0123456789abcdef").decode()
+        s.sendall((f"GET /voice/relay?t={tok} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                   f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        f = s.makefile("rb")
+        head = b""
+        while not head.endswith(b"\r\n\r\n"):
+            head += f.read(1)
+        assert b"101" in head.split(b"\r\n")[0] and relay.ws_accept(key).encode() in head
+        s.sendall(_frame({"type": "setup", "callSid": "CA1"}))
+        s.sendall(_frame({"type": "prompt", "voicePrompt": "Who is this?", "last": True}))
+        assert _read_frame(f)[1] == {"type": "text", "token": "We look after blocks across London. Is there a repair "
+                                                               "now?", "last": True}
+        s.sendall(_frame({"type": "prompt", "voicePrompt": "Please remove us, we never agreed.", "last": True}))
+        assert _read_frame(f)[1]["token"] == script.OPT_OUT_CLOSE
+        assert _read_frame(f)[1]["type"] == "end"
+        s.close()
+    finally:
+        srv.shutdown()
+    assert ctx.db.scalar("SELECT state FROM call_consent WHERE company='Oak Block Management Ltd'") == "withdrawn"
+    assert ctx.db.scalar("SELECT outcome FROM voice_calls WHERE id=?", (cid,)) == "opted_out"
+
+
+def test_relay_refuses_unsigned_requests_and_unknown_tokens(ctx, monkeypatch):
+    calls.ensure(ctx.db)
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "secret")
+    srv = relay.serve(ctx, port=0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        assert httpx.post(base + "/voice/answer?t=x", data={"AnsweredBy": "human"}).status_code == 403
+        assert httpx.get(base + "/voice/relay?t=x", headers={"Upgrade": "websocket", "Sec-WebSocket-Key": "a"}
+                         ).status_code == 404
+    finally:
+        srv.shutdown()
+
+
+# ---------------------------------------------------------------- the transports
+def test_twilio_and_sip_transports(ctx, monkeypatch):
+    sent = []
+
+    def handler(req):
+        sent.append(req)
+        if req.url.host == "api.twilio.com":
+            return httpx.Response(201, json={"sid": "CA123"})
+        return httpx.Response(200, json={"id": "chan-9"})
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    ctx.limits = _Lim(ctx.limits, public_url="https://voice.example")
+    tw = transports.TwilioTransport(ctx, http)
+    assert "TWILIO_ACCOUNT_SID" in tw.ready()
+    for k, v in (("TWILIO_ACCOUNT_SID", "AC1"), ("TWILIO_AUTH_TOKEN", "t"), ("TWILIO_FROM", "+442032908568")):
+        monkeypatch.setenv(k, v)
+    assert tw.ready() is None and tw.place("+442079460000", "tok") == "CA123"
+    body = dict(httpx.QueryParams(sent[-1].content.decode()))
+    assert body["To"] == "+442079460000" and body["From"] == "+442032908568" and body["MachineDetection"] == \
+        "DetectMessageEnd" and body["Url"] == "https://voice.example/voice/answer?t=tok" and body["Record"] == "false"
+    monkeypatch.setenv("TWILIO_FROM", "020 8144 8113")
+    assert "never used" in tw.ready()
+
+    sip = transports.SipTransport(ctx)
+    assert "SIP_SERVER" in sip.ready()
+    for k in transports.SipTransport.KEYS:
+        monkeypatch.setenv(k, "x")
+    monkeypatch.setenv("SIP_CALLER_ID", "02032908568")
+    assert "not running" in sip.ready()                                   # no agent heartbeat yet
+    agent.heartbeat(ctx)
+    assert sip.ready() is None and sip.place("+442079460000", "tok") == "queued"
+    assert transports.ari_originate("+442079460000", "tok", http) == "chan-9"
+    req = sent[-1]
+    assert req.url.params["endpoint"] == "PJSIP/+442079460000@switchboard" and req.url.params["context"] == \
+        "constfix-ai" and req.url.host == "127.0.0.1" and json.loads(req.content) == {"variables": {"CALL_TOKEN":
+                                                                                                    "tok"}}
+    monkeypatch.setenv("SIP_CALLER_ID", "+44 20 8144 8113")
+    with pytest.raises(transports.TransportError):
+        transports.ari_originate("+442079460000", "tok", http)
+
+
+def test_agent_dials_queued_calls_and_measures_the_turn_gap(ctx, monkeypatch):
+    load_list(ctx)
+    switch_on(ctx, monkeypatch)
+    for k in transports.SipTransport.KEYS:
+        monkeypatch.setenv(k, "x")
+    agent.heartbeat(ctx)
+    assert calls.run(ctx, now=WED)["placed"] == 1                         # the real SIP transport: queued
+    got = []
+    assert agent.dial_queued(ctx, originate=lambda n, t: got.append((n, t)) or "chan-7") == 1
+    assert got[0][0] == "+442079460000" and agent.dial_queued(ctx, originate=lambda n, t: "x") == 0
+    tick = iter([0.0, 0.5, 1.5, 1.9])          # caller stopped, model asked, reply ready, back to the speech
+    b = agent.TurnBridge(ctx, got[0][1], amd="HUMAN", llm=lambda s, u: "Could you give me the postcode?",
+                         clock=lambda: next(tick))
+    assert b.first_words()[1] is False
+    b.caller_stopped()
+    assert b.heard("We have a leak.") == ("Could you give me the postcode?", False)
+    b.closed()
+    m = json.loads(ctx.db.scalar("SELECT metrics FROM voice_calls"))
+    assert m["turn_gap_s"] == 1.9 and m["turns"] == 1
+    ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at) VALUES "
+                  "(1, 'tokvm', 'sip', 'dialing', datetime('now'))")
+    vm = agent.TurnBridge(ctx, "tokvm", amd="MACHINE")
+    assert vm.first_words() == (script.VOICEMAIL, True)
+    assert ctx.db.scalar("SELECT outcome FROM voice_calls WHERE token='tokvm'") == "voicemail"
+
+
+# ---------------------------------------------------------------- hand-off
+def test_handoff_to_sales_and_telegram(ctx):
+    load_list(ctx)
+    calls.ensure(ctx.db)
+    fid = ctx.db.insert("INSERT INTO firms(name, domain, website, source, status) VALUES (?,?,?,?,?)",
+                        ("Oak Block Management Ltd", "oakblock.co.uk", "https://oakblock.co.uk/", "tpo", "verified"))
+    s = CallSession(ctx, _call(ctx), llm=lambda *a: "Thanks, what is the postcode? ")
+    s.opening()
+    s.hear("We have a leak at 4 High Street, SE1 1AA.")
+    s.hung_up()
+    mails = []
+    res = handoff.hand_off(ctx, s.call_id, llm=lambda sys_, text: {"site_address": "4 High Street, SE1 1AA",
+                                                                    "problem": "leak", "wants_cover": "yes"},
+                           send=lambda c, subj, body: mails.append((subj, body)) or True)
+    assert res["sent"] and mails[0][0] == "AI call: Oak Block Management Ltd - talked"
+    body = mails[0][1]
+    assert "site address: 4 High Street, SE1 1AA" in body and "Them: We have a leak" in body
+    assert "Number called: +442079460000" in body                         # Ray needs it; sales@ only
+    alert = ctx.notifier.sent[-1][0]
+    assert "Oak Block Management Ltd" in alert and "7946" not in alert
+    assert ctx.db.scalar("SELECT status FROM firms WHERE id=?", (fid,)) == "replied"
+    assert handoff.hand_off(ctx, s.call_id, send=lambda *a: pytest.fail("twice"))["sent"] is False
+    assert handoff._send_mail(ctx, "x", "y") is False                       # dry run: never mailed
+    dump = " ".join(r["data"] or "" for r in ctx.db.all("SELECT data FROM events"))
+    assert "7946" not in dump
+
+
+# ---------------------------------------------------------------- wiring and switches in git
+def test_off_in_git_wired_and_allowlisted(ctx):
+    import leadbot.main as m
+    from leadbot.limits import Limits
+    from leadbot.settings_page import FIELDS
+    lim = Limits(ROOT / "config" / "limits.yaml")
+    assert lim.get("voice", "enabled") is False and lim.get("voice", "monthly_cap_gbp") == 0
+    assert script.WORDING_APPROVED is False
+    names = {j.name for j in m.jobs()}
+    assert {"voice_calls", "voice_handoff"} <= names
+    comp = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+    assert comp["asterisk"]["profiles"] == ["voice"] and comp["voice-agent"]["profiles"] == ["voice"]
+    assert comp["voice-relay"]["profiles"] == ["voice-twilio"]
+    assert comp["asterisk"]["cpus"] + comp["voice-agent"]["cpus"] <= 3.0
+    keys = {f[0]: f[3] for f in FIELDS}
+    assert keys["SIP_PASSWORD"] == "secret" and keys["TWILIO_AUTH_TOKEN"] == "secret"
+    spec = importlib.util.spec_from_file_location("upd_core_b4voice", ROOT / "deploy/updater/core.py")
+    core = importlib.util.module_from_spec(spec)
+    sys.modules["upd_core_b4voice"] = core
+    spec.loader.exec_module(core)
+    assert core.parse_request("leadbot voice.calls --report\n")
+    with pytest.raises(core.RequestRejected):
+        core.parse_request("leadbot voice.calls --test-calls 1\n")
+    import re
+    for f in list((ROOT / "leadbot" / "voice").glob("*.py")) + list((ROOT / "deploy" / "voice").rglob("*")):
+        if f.is_file():
+            text = f.read_text()
+            nums = [n for n in re.findall(r"\b0\d{2,4}[ ]?\d{3,4}[ ]?\d{3,4}\b", text) if "2032908568" not in
+                    n.replace(" ", "") and "2081448113" not in n.replace(" ", "")]
+            assert not nums, (f, nums)                                     # no phone number in git but Ray's line
+    assert calls.report(ctx.db).startswith("AI calls")
