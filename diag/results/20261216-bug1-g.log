@@ -1,0 +1,40 @@
+== diag 20261216-bug1-g at 2026-12-16T02:21:26Z (server time UTC) ==
+
+$ sql: SELECT m.id, f.domain, m.status, m.proof_level pl, COALESCE(m.sent_at,m.created_at) t, m.proof_text, m.proof_net FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.proof_level IN ('page','server','email') AND m.created_at >= datetime('now','-7 days') AND (m.proof_net LIKE '%refused%' OR m.proof_net LIKE '%had an error%' OR m.proof_net LIKE '%failed in the browser%' OR m.proof_net LIKE '%403%' OR m.proof_net LIKE '%404%' OR m.proof_net LIKE '%405%' OR m.proof_net LIKE '%form service%' OR m.proof_net LIKE '%FormSubmit%') ORDER BY m.id
+id	domain	status	pl	t	proof_text	proof_net
+403	leawayservices.com	sent	server	2026-12-15 22:36:49	None	form service: accepted (HTTP 200)
+432	ecolionhousing.co.uk	sent	page	2026-12-15 23:30:34	Success!	the site's server refused it (HTTP 405)
+482	seekerestates.com	sent	server	2026-12-16 00:01:50	Thank you — we'll be in touch within one working day.	form service: accepted (HTTP 200)
+511	snlettings.co.uk	sent	server	2026-12-16 00:14:57	Thank you — your enquiry has been sent to the SN Lettings team.	form service: accepted (HTTP 200)
+518	besurehousing.co.uk	sent	server	2026-12-16 00:18:06	✓ Message sent successfully. Thank you for contacting Besure Housing.	form service: accepted (HTTP 200)
+528	toplandlord.co.uk	sent	server	2026-12-16 00:24:08	Thanks, your enquiry has been sent. We’ll be in touch soon.	form service: accepted (HTTP 200)
+(6 row(s))
+
+$ sql: SELECT f.id, f.domain, substr(json_extract(f.form_notes,'$.signals'),1,250) sig, substr(f.form_url,1,80) fu FROM firms f WHERE f.domain IN ('leawayservices.com','ecolionhousing.co.uk','toplandlord.co.uk','besurehousing.co.uk','snlettings.co.uk','seekerestates.com')
+id	domain	sig	fu
+2467	besurehousing.co.uk	None	https://besurehousing.co.uk/
+3092	ecolionhousing.co.uk	None	https://www.ecolionhousing.co.uk/contact
+2374	leawayservices.com	{"tool":"custom","builder":"static","action_host":"formsubmit.co","human_check":[],"plugins":[],"mailto":false,"tenant_only":false}	http://leawayservices.com/contact.html
+2696	seekerestates.com	None	https://seekerestates.com/contact/
+1781	snlettings.co.uk	None	https://snlettings.co.uk/contact/
+1404	toplandlord.co.uk	None	https://toplandlord.co.uk/
+(6 row(s))
+
+$ sql: SELECT m.proof_level pl, COUNT(*) n, SUM(m.proof_net IS NULL OR m.proof_net='') no_net FROM messages m WHERE m.channel='form' AND m.status IN ('sent','failed','sending') AND m.created_at >= datetime('now','-7 days') GROUP BY pl
+pl	n	no_net
+None	14	14
+email	23	0
+failed	204	104
+page	149	50
+server	129	13
+unconfirmed	56	38
+(6 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, json_extract(e.data,'$.send_button.text') btn, substr(json_extract(e.data,'$.detail'),1,100) d FROM events e WHERE e.type='form_failed' AND e.ts >= datetime('now','-7 days') AND (lower(json_extract(e.data,'$.send_button.text')) GLOB '*prepare*' OR lower(json_extract(e.data,'$.send_button.text')) GLOB '*email app*' OR lower(json_extract(e.data,'$.send_button.text')) GLOB '*compose*' OR lower(json_extract(e.data,'$.detail')) GLOB '*email program*') ORDER BY e.id
+mid	btn	d
+295	Compose the email	no confirmation and the form is unchanged
+342	Prepare email enquiry	no confirmation and the form is unchanged
+367	Prepare email enquiry →	no confirmation and the form is unchanged
+368	Prepare enquiry email	no confirmation and the form is unchanged
+394	Prepare my enquiry	no confirmation and the form is unchanged
+(5 row(s))

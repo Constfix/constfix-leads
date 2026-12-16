@@ -1,0 +1,102 @@
+== diag 20261216-enh1-n at 2026-12-16T02:21:26Z (server time UTC) ==
+
+$ sql: SELECT id, status, source, substr(name,1,50) name, domain, segment, substr(firm_type,1,40) ft FROM firms WHERE status IN ('verified','contacted') AND (lower(name) LIKE '%association%' OR lower(name) LIKE '%federation%' OR lower(name) LIKE '%institute%' OR lower(name) LIKE '%institution%' OR lower(name) LIKE '%society%' OR lower(name) LIKE '%chamber%' OR lower(name) LIKE '%guild%' OR lower(name) LIKE '%alliance%' OR lower(name) LIKE '%ombudsman%' OR lower(name) LIKE '%redress%' OR lower(name) LIKE '%council%' OR lower(name) LIKE '%directory%' OR lower(name) LIKE '%clerk to%' OR lower(name) LIKE '%network%' OR lower(name) LIKE '%forum%' OR lower(name) LIKE '%register%' OR lower(name) LIKE '%trade body%' OR lower(name) LIKE '%members%') ORDER BY status, id LIMIT 200
+id	status	source	name	domain	segment	ft
+21	verified	brave	The Almshouse Association	almshouses.org	core	almshouse
+183	verified	forms_used	Christian Action (Enfield) Housing Association	christianaction.org.uk	core	housing association
+322	verified	forms_used	Mary Seacole Housing Association	maryseacoleha.com	core	housing association
+350	verified	forms_used	Penge Churches Housing Association (PCHA)	pengechurchesha.org.uk	core	housing association
+397	verified	forms_used	Shenehom Housing Association	shenehom.org.uk	core	housing association
+411	verified	forms_used	St Ignatius Housing Association	stignatius.org.uk	core	housing association
+451	verified	forms_used	Windsor Walk Housing Association	windsorwalk.org.uk	core	housing association
+703	verified	forms_used	Bangla Housing Association	banglaha.org.uk	core	housing association
+708	verified	forms_used	Blocks Alliance	blocksalliance.com	core	block manager
+752	verified	forms_used	Ekaya Housing Association	ekaya.co.uk	core	housing association
+813	verified	forms_used	Karin Housing Association	karin-ha.org.uk	core	housing association
+814	verified	forms_used	Keniston Housing Association	kenistonha.co.uk	core	housing association
+822	verified	forms_used	Lambeth Self Help Housing Association	lambethselfhelp.co.uk	core	housing association
+856	verified	forms_used	Odu-Dua Housing Association	odu-dua.org	core	housing association
+3142	verified	directory:rics	Owen Isherwood (Guildford) Limited	owenisherwood.com	core	property management firm
+3317	verified	brave	Austin Chambers And Co	austinchambers.co.uk	core	letting agent that manages property
+(16 row(s))
+
+$ sql: SELECT domain, COUNT(*) n, MAX(substr(name,1,40)) name, GROUP_CONCAT(DISTINCT status) st FROM firms WHERE domain IN ('almshouses.org','arma.org.uk','tpos.co.uk','theprs.co.uk','housing-ombudsman.org.uk','propertymark.co.uk','rics.org','nrla.org.uk','lease-advice.org','fpra.org.uk','cih.org','housing.org.uk','theproperty.institute','fia.uk.com','legionellacontrol.org.uk','wmsoc.org.uk','safeagent.co.uk','ukala.org.uk','arla.co.uk','naea.co.uk','tpi.org.uk','leaseholdknowledge.com','nfopp.co.uk','goodhub.com','yell.com','checkatrade.com','trustatrader.com','ratedpeople.com','mybuilder.com','fmb.org.uk','firesafe.org.uk','asfp.org.uk','bafe.org.uk','chas.co.uk','constructionline.co.uk','safecontractor.com','fixflo.com','gov.uk','londoncouncils.gov.uk','thepropertyinstitute.org.uk','tpi.org','nhbc.co.uk','leaseholdadvice.org') GROUP BY domain
+domain	n	name	st
+almshouses.org	1	The Almshouse Association	verified
+fixflo.com	1	Fixflo Contractor Marketplace	rejected
+goodhub.com	1	Westminster Almshouses Foundation Profil	rejected
+lease-advice.org	1	Leasehold Advisory Service	rejected
+wmsoc.org.uk	1	Water Management Society Limited	rejected
+(5 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(status='verified') verified, SUM(status='contacted') contacted FROM firms WHERE status IN ('verified','contacted')
+n	verified	contacted
+1521	1137	384
+(1 row(s))
+
+$ sql: SELECT id, status, source, substr(name,1,50) name, domain, substr(reject_reason,1,50) rr FROM firms WHERE (lower(name) LIKE '%almshouse%' OR lower(name) LIKE '%charity%' OR lower(name) LIKE '%trust%' OR lower(name) LIKE '%housing association%') AND created_at >= datetime('now','-9 days') ORDER BY status, id LIMIT 120
+id	status	source	name	domain	rr
+1638	contacted	ch_bulk	EVERTRUST PROPERTY MANAGEMENT LIMITED	evertrustpropertymanagement.co.uk	None
+3202	contacted	brave	Trusted Local Agent	mosslondonlettings.co.uk	None
+25	rejected	brave	J49: Almshouse Charity, 33 Homes in Lewisham	mutualhomeexchange.co.uk	council / large housing association: supplier port
+27	rejected	brave	Almshouses	merchant-taylors.co.uk	not confirmed corporate (PECR)
+85	rejected	brave	New Almshouses for the elderly with mobility needs	richmondcarers.org	segment check failed (AI error), retry later
+123	rejected	forms_used	Agudas Israel Housing Association (AIHA)	aiha.org.uk	site unreachable or blocks bots (blocked)
+133	rejected	forms_used	Andrew Windsor Almshouses	andrewwindsoralmshouses.co.uk	not confirmed corporate (PECR)
+199	rejected	forms_used	Croydon Almshouse Charities	croydonalmshouses.org.uk	not confirmed corporate (PECR)
+212	rejected	forms_used	Egham United Charity	eghamunitedcharity.org	not confirmed corporate (PECR)
+245	rejected	forms_used	Gravesend Churches Housing Association (GCHA)	gcha.org.uk	not confirmed corporate (PECR)
+276	rejected	forms_used	Isleworth & Hounslow Charity	iahcharity.org.uk	site unreachable or blocks bots (ConnectError)
+281	rejected	forms_used	Jesus Hospital Charity	jesushospitalcharity.org.uk	not confirmed corporate (PECR)
+395	rejected	forms_used	Sevenoaks Almshouse Charity	sevenoaksalmshouses.org	not confirmed corporate (PECR)
+398	rejected	forms_used	Simba Housing Association	simbaha.org.uk	site unreachable or blocks bots (blocked)
+412	rejected	forms_used	St Pancras Almshouses	stpancrasalmshouses.org	suppressed name 'st pancras almshouses' (exclude/D
+428	rejected	forms_used	Thomas Hickman's Charity (Almshouses)	thomashickmancharity.co.uk	not confirmed corporate (PECR)
+446	rejected	forms_used	Walthamstow and Chingford Almshouse Charity	wcac.org.uk	not confirmed corporate (PECR)
+470	rejected	forms_used	Amersham Almshouses	amershamalmshouses.org.uk	not confirmed corporate (PECR)
+505	rejected	forms_used	Canterbury Almshouses	canterburyalmshouse.org	not confirmed corporate (PECR)
+605	rejected	forms_used	Major Housing Association	majorhousingassociation.uk	not confirmed corporate (PECR)
+696	rejected	forms_used	Ash-Shahada Housing Association	ash-shahada.org	not confirmed corporate (PECR)
+745	rejected	forms_used	Dulwich Almshouse Charity	dulwichalmshousecharity.org.uk	not confirmed corporate (PECR)
+750	rejected	forms_used	Easy Housing Association (EasyHA)	easyha.org	outside area (London and the towns within about an
+755	rejected	forms_used	English Rural Housing Association	englishrural.org.uk	not confirmed corporate (PECR)
+781	rejected	forms_used	Hastoe Housing Association	hastoe.com	site unreachable or blocks bots (blocked)
+788	rejected	forms_used	Hibbert Almshouse Charity	hibbertalms.org.uk	site unreachable or blocks bots (ConnectTimeout)
+804	rejected	forms_used	Innisfree Housing Association	innisfree.org.uk	not confirmed corporate (PECR)
+811	rejected	forms_used	John Whitgift Foundation (Whitgift Care / Whitgift	johnwhitgiftfoundation.org	not confirmed corporate (PECR)
+850	rejected	forms_used	Newbury Church and Almshouse Charity	newburyalmshouses.com	not confirmed corporate (PECR)
+893	rejected	forms_used	Shian Housing Association	shian.org.uk	site unreachable or blocks bots (ConnectError)
+901	rejected	forms_used	Spitalfields Housing Association	spitalfieldsha.co.uk	site unreachable or blocks bots (blocked)
+902	rejected	forms_used	St Martin of Tours Housing Association	stmartinoftours.org.uk	site unreachable or blocks bots (blocked)
+915	rejected	forms_used	Thrale Almshouses and Relief in Need Charity	thralealmshouses.org.uk	area unknown
+929	rejected	forms_used	West Kent Housing Association	westkent.org	not confirmed corporate (PECR)
+1014	rejected	forms_used	Kingston Churches Housing Association (KCHA)	kcha.org.uk	no usable form without CAPTCHA, no email (form has
+1048	rejected	forms_used	Pinnocks Charity (St Thomas's Almshouses)	pinnocks.org	area unknown
+1134	rejected	forms_used	Hexagon Housing Association	hexagon.org.uk	not confirmed corporate (PECR)
+1135	rejected	forms_used	Hightown Housing Association	hightownha.org.uk	site unreachable or blocks bots (ConnectTimeout)
+1790	rejected	ch_bulk	TRUSTED COMMUNITY HOUSING LTD	trustedcommunityhousing.co.uk	not a firm type that hires contractors (property s
+1796	rejected	ch_bulk	CAMDEN LIVING HOUSING ASSOCIATION LTD	camdenliving.co.uk	no usable form without CAPTCHA, no email
+2854	rejected	member_list:arco	Tonic Housing Association Limited	tonichousing.org.uk	not confirmed corporate (PECR)
+2922	rejected	ch_bulk	TRUSTED TOUCH SERVICES LTD	trustedtouchservices.com	not confirmed corporate (PECR)
+3211	rejected	brave	Westminster Almshouses Foundation Profile: GoodHub	goodhub.com	outside area (London and the towns within about an
+3439	rejected	brave	Trusted Providers of Fire Safety Systems	richmondfire.co.uk	fire-protection installer: does the same work as u
+21	verified	brave	The Almshouse Association	almshouses.org	None
+183	verified	forms_used	Christian Action (Enfield) Housing Association	christianaction.org.uk	None
+322	verified	forms_used	Mary Seacole Housing Association	maryseacoleha.com	None
+350	verified	forms_used	Penge Churches Housing Association (PCHA)	pengechurchesha.org.uk	None
+397	verified	forms_used	Shenehom Housing Association	shenehom.org.uk	None
+411	verified	forms_used	St Ignatius Housing Association	stignatius.org.uk	None
+427	verified	forms_used	Thomas Christie Almshouse Charity	thomaschristie.com	None
+432	verified	forms_used	Trust Premier	trustpremier.co.uk	None
+451	verified	forms_used	Windsor Walk Housing Association	windsorwalk.org.uk	None
+586	verified	forms_used	John Bowley and Sherwood Almshouses	almshousefolkestone.co.uk	None
+703	verified	forms_used	Bangla Housing Association	banglaha.org.uk	None
+752	verified	forms_used	Ekaya Housing Association	ekaya.co.uk	None
+773	verified	forms_used	Haig Housing Trust	haighousing.org.uk	None
+813	verified	forms_used	Karin Housing Association	karin-ha.org.uk	None
+814	verified	forms_used	Keniston Housing Association	kenistonha.co.uk	None
+822	verified	forms_used	Lambeth Self Help Housing Association	lambethselfhelp.co.uk	None
+856	verified	forms_used	Odu-Dua Housing Association	odu-dua.org	None
+880	verified	forms_used	Raven Housing Trust	ravenht.org.uk	None
+910	verified	forms_used	The Harpur Trust (almshouses)	harpurtrust.org.uk	None
+(63 row(s))
