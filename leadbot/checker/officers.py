@@ -35,7 +35,7 @@ def _tokens(email: str) -> list[str]:
 
 def person_tokens(email: str, places=()) -> list[str]:
     """The name-like parts of an address's local part ([] = a role / department / branch / place / number address)."""
-    from .rules import EXACT_ROLE_LOCAL, FORENAMES, ROLE_ONLY, not_a_person
+    from .rules import EXACT_ROLE_LOCAL, FORENAMES, ROLE_ONLY, SURNAMES, not_a_person
     toks = _tokens(email)
     if not toks or any(not NAME_TOKEN.match(t) and not re.fullmatch(r"[a-z]", t) for t in toks):
         return []                                    # digits / odd characters: not a plain name
@@ -49,7 +49,7 @@ def person_tokens(email: str, places=()) -> list[str]:
         return toks
     # B6 (R3 round 5 ALERT): a word that is a place AND a common first name (victoria@, chelsea@, hope@) is checked
     # like a name - victoria@ may be a director's own address
-    if all(not_a_person(t, places) and t not in FORENAMES for t in toks if len(t) > 1):
+    if all(not_a_person(t, places) and t not in FORENAMES and t not in SURNAMES for t in toks if len(t) > 1):
         return []
     return toks
 
