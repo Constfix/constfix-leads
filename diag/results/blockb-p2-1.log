@@ -1,0 +1,104 @@
+== diag blockb-p2-1 at 2026-12-16T14:56:06Z (server time UTC) ==
+
+$ sql: SELECT h.domain, h.source, h.replied, h.contacted_on FROM contact_history h WHERE h.domain IN ('bpha.org.uk','elmgroup.org.uk','estateagentsilford.co.uk','fullergilbert.co.uk','halliwellmarks.co.uk','hazardfreesafety.co.uk','houghtonestates.com','livinestateagents.co.uk','managedpartnerships.co.uk','nichollsresidential.co.uk','pace-properties.com','pengechurchesha.org.uk','plentific.com','rhwestates.co.uk','smithbaxter.co.uk','synergyprojectconsultancy.com','thepropertymanageruk.co.uk','wisersafety.co.uk','xl-property.co.uk') ORDER BY h.domain, h.source
+domain	source	replied	contacted_on
+bpha.org.uk	forms_used:filled_for_ray	0	2026-12-09
+elmgroup.org.uk	forms_used:sent	0	2026-12-08
+elmgroup.org.uk	ray_inbox	1	2026-12-08
+elmgroup.org.uk	ray_inbox	1	2026-12-09
+elmgroup.org.uk	ray_inbox	1	2026-12-11
+elmgroup.org.uk	ray_sent	0	2026-12-08
+elmgroup.org.uk	ray_sent	0	2026-12-09
+elmgroup.org.uk	ray_sent	0	2026-12-11
+estateagentsilford.co.uk	forms_used:sent	0	2026-12-08
+fullergilbert.co.uk	forms_used:sent	0	2026-12-08
+fullergilbert.co.uk	ray_inbox	1	2026-12-09
+fullergilbert.co.uk	ray_sent	0	2026-12-09
+halliwellmarks.co.uk	forms_used:worked_not_sent	0	2026-12-10
+hazardfreesafety.co.uk	forms_used:probably_sent	0	2026-12-09
+hazardfreesafety.co.uk	ray_inbox	1	2026-12-12
+hazardfreesafety.co.uk	ray_sent	0	2026-12-12
+houghtonestates.com	forms_used:sent	0	2026-12-09
+houghtonestates.com	ray_inbox	1	2026-12-09
+houghtonestates.com	ray_sent	0	2026-12-09
+houghtonestates.com	ray_sent	0	2026-12-14
+livinestateagents.co.uk	forms_used:sent	0	2026-12-10
+livinestateagents.co.uk	ray_inbox	1	2026-12-10
+managedpartnerships.co.uk	forms_used:sent	0	2026-12-08
+managedpartnerships.co.uk	ray_inbox	1	2026-12-08
+managedpartnerships.co.uk	ray_inbox	1	2026-12-11
+managedpartnerships.co.uk	ray_sent	0	2026-12-08
+managedpartnerships.co.uk	ray_sent	0	2026-12-11
+nichollsresidential.co.uk	forms_used:worked_not_sent	0	2026-12-10
+nichollsresidential.co.uk	ray_inbox	1	2026-12-10
+nichollsresidential.co.uk	ray_sent	0	2026-12-10
+pace-properties.com	forms_used:filled_for_ray	0	2026-12-09
+pace-properties.com	ray_inbox	1	2026-12-09
+pengechurchesha.org.uk	forms_used:sent	0	2026-12-09
+plentific.com	forms_used:worked_not_sent	0	2026-12-10
+rhwestates.co.uk	forms_used:worked_not_sent	0	2026-12-10
+rhwestates.co.uk	ray_inbox	1	2026-12-10
+rhwestates.co.uk	ray_sent	0	2026-12-10
+smithbaxter.co.uk	forms_used:probably_sent	0	2026-12-09
+smithbaxter.co.uk	ray_inbox	1	2026-12-09
+smithbaxter.co.uk	ray_inbox	1	2026-12-10
+smithbaxter.co.uk	ray_sent	0	2026-12-10
+synergyprojectconsultancy.com	forms_used:probably_sent	0	2026-12-09
+synergyprojectconsultancy.com	ray_inbox	1	2026-12-11
+synergyprojectconsultancy.com	ray_sent	0	2026-12-14
+thepropertymanageruk.co.uk	forms_used:probably_sent	0	2026-12-10
+wisersafety.co.uk	forms_used:probably_sent	0	2026-12-09
+wisersafety.co.uk	ray_inbox	1	2026-12-09
+xl-property.co.uk	forms_used:probably_sent	0	2026-12-08
+xl-property.co.uk	ray_inbox	1	2026-12-08
+xl-property.co.uk	ray_inbox	1	2026-12-11
+xl-property.co.uk	ray_inbox	1	2026-12-14
+xl-property.co.uk	ray_inbox	1	2026-12-16
+xl-property.co.uk	ray_sent	0	2026-12-08
+xl-property.co.uk	ray_sent	0	2026-12-09
+xl-property.co.uk	ray_sent	0	2026-12-11
+xl-property.co.uk	ray_sent	0	2026-12-14
+xl-property.co.uk	ray_sent	0	2026-12-16
+(57 row(s))
+
+$ sql: SELECT f.id, f.domain, f.status, f.channel, f.form_url IS NOT NULL has_form, f.reject_reason FROM firms f WHERE f.domain IN ('bpha.org.uk','elmgroup.org.uk','estateagentsilford.co.uk','fullergilbert.co.uk','halliwellmarks.co.uk','hazardfreesafety.co.uk','houghtonestates.com','livinestateagents.co.uk','managedpartnerships.co.uk','nichollsresidential.co.uk','pace-properties.com','pengechurchesha.org.uk','plentific.com','rhwestates.co.uk','smithbaxter.co.uk','synergyprojectconsultancy.com','thepropertymanageruk.co.uk','wisersafety.co.uk','xl-property.co.uk') ORDER BY f.domain
+id	domain	status	channel	has_form	reject_reason
+711	bpha.org.uk	rejected	None	0	council / large housing association: supplier portal only, listed for Ray
+217	elmgroup.org.uk	rejected	None	0	suppressed name 'elm group' (exclude/DNC/client list)
+220	estateagentsilford.co.uk	rejected	None	0	not confirmed corporate (PECR)
+235	fullergilbert.co.uk	verified	email	1	None
+992	halliwellmarks.co.uk	verified	email	1	None
+572	hazardfreesafety.co.uk	rejected	None	0	suppressed name 'hazard free safety' (exclude/DNC/client list)
+268	houghtonestates.com	rejected	None	0	suppressed name 'houghton estates' (exclude/DNC/client list)
+306	livinestateagents.co.uk	verified	form	1	None
+319	managedpartnerships.co.uk	rejected	None	0	suppressed name 'managed partnerships' (exclude/DNC/client list)
+1038	nichollsresidential.co.uk	rejected	None	0	suppressed name 'nicholls' (exclude/DNC/client list)
+859	pace-properties.com	rejected	None	0	site unreachable or blocks bots (blocked)
+350	pengechurchesha.org.uk	verified	form	1	None
+1049	plentific.com	rejected	None	0	council / large housing association: supplier portal only, listed for Ray
+1068	rhwestates.co.uk	rejected	None	0	suppressed name 'rhw' (exclude/DNC/client list)
+649	smithbaxter.co.uk	dnc	form	1	None
+658	synergyprojectconsultancy.com	rejected	None	0	suppressed name 'synergy' (exclude/DNC/client list)
+665	thepropertymanageruk.co.uk	verified	email	1	None
+678	wisersafety.co.uk	rejected	None	0	sole trader / ordinary partnership (PECR)
+681	xl-property.co.uk	rejected	None	0	suppressed name 'xl property' (exclude/DNC/client list)
+(19 row(s))
+
+$ sql: SELECT source, replied, count(*) n FROM contact_history GROUP BY source, replied ORDER BY n DESC LIMIT 20
+source	replied	n
+ray_sent	0	856
+forms_used:worked_not_sent	0	505
+forms_used:sent	0	343
+forms_used:filled_for_ray	0	258
+ray_inbox	1	226
+forms_used:probably_sent	0	224
+whatsapp_log:sent	0	48
+whatsapp_log:auto_reply	0	11
+whatsapp_log:needs_ray	0	3
+whatsapp_log:not_on_whatsapp	0	2
+dup:1273:msg:62	0	1
+dup:1655:msg:96	0	1
+dup:2017:msg:129	0	1
+dup:879:ch:765	0	1
+whatsapp_log:skipped	0	1
+(15 row(s))
