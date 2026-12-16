@@ -31,8 +31,8 @@ SOURCE (OFF: it reads only the files a person has listed after reading the counc
       rates:
         files:
           - {council: "<council>", url: "https://<host>/<list>.csv"}     # CSV or XLSX, <= 25 MB
-          - {council: "<council>", page: "https://<host>/<foi page>", match: "all-accounts"}   # a new file each
-                                                                                             # quarter: read from the page
+          - {council: "<council>", page: "https://<host>/<foi page>", match: "all-accounts"}
+            (a council with a new file each quarter: the page's current file is read)
 Empty list (the default) = off. Barnet / Camden and non-https URLs are ignored even when listed. Each file is fetched
 at most every 28 days (robots.txt checked, only when it changed). Kept (table rates_companies): company ratepayers
 whose legal or 't/a' name is a property business's (is_property) and that pay rates in our area - the legal name, the
