@@ -481,7 +481,8 @@ def _segment_rules_after(ctx, firm, site, text, ev, segment, firm_type, seg_scor
     if seg_weight <= 0:
         raise Reject(f"segment '{segment}' is switched off")
     from . import blocks                      # BLOCK1: a residents' block company at Companies House is no contractor
-    if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER and not blocks.is_block_firm(firm) \
+    block_spared = blocks.is_block_firm(firm) and not _finder_hint(ctx, firm["id"], "fm_sic")   # BLOCKB: not a
+    if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER and not block_spared \
             and segment != "subcontract_partner":          # LEAD3: already judged a firm that gives work out
         from . import subcontract           # LEAD3 (Ray 16 Dec: contractors that subcontract are a lead type) -
         sub = subcontract.at_check(ctx, firm, site, text)     # None while contact_rules.subcontract_lane is off

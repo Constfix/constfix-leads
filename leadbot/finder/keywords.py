@@ -221,14 +221,18 @@ def pick(ctx, source: str, n: int, segments: tuple[str, ...] | None = None) -> l
     segs = ctx.tunables.get("segments", default={}) or {}
     seg_w = {k: float((v or {}).get("weight", 0.5)) for k, v in segs.items()}
     rows = [r for r in rows if r["segment"] not in seg_w or seg_w[r["segment"]] > 0]   # a segment at 0 is switched off
+    age = {}
     if source == "companies_house":
-        from .companies_house import allowed_code
+        from .companies_house import allowed_code, slice_age_factor
         rows = [r for r in rows if allowed_code(r["query"])]
+        today = ctx.now().date()
+        age = {r["id"]: slice_age_factor(r["query"], today) for r in rows}   # BLOCKB: young year slices first
     rng = random.Random(f"{ctx.now().date()}:{source}")
 
     def key(r):
         cur = seg_w.get(r["segment"], 1.0)
         score = r["weight"] * cur * (1 + 2 * r["verified"] + 5 * r["positive"] + 0.2 * r["found"]) / (1 + r["runs"])
+        score *= age.get(r["id"], 1.0)
         return rng.random() ** (1.0 / max(score, 1e-6))
 
     return sorted(rows, key=key, reverse=True)[:n]

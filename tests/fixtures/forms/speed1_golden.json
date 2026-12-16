@@ -74,7 +74,7 @@
    "/api/ev"
   ],
   "proof": "failed",
-  "reason": "nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything",
+  "reason": "nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything \u2013 not tried agai",
   "status": "failed"
  },
  "bug1_nothing_sent.html?v=text": {
@@ -86,7 +86,7 @@
    "/api/ev"
   ],
   "proof": "failed",
-  "reason": "nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything",
+  "reason": "nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything \u2013 not tried agai",
   "status": "failed"
  },
  "bug1_refused.html?st=200&v=link": {
@@ -212,7 +212,7 @@
   "event": "form_failed",
   "posted": [],
   "proof": "failed",
-  "reason": "nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything",
+  "reason": "nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything \u2013 not tried agai",
   "status": "failed"
  },
  "fields.html": {

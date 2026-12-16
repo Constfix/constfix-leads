@@ -95,6 +95,18 @@ def locations(ctx) -> list[str]:
     return list(dict.fromkeys(OUTER_LONDON + POST_TOWNS + towns))
 
 
+def slice_age_factor(q: str, today: date) -> float:
+    """BLOCKB: a London year slice of a company code ('sic:68320 London ~2025') is picked by the age of the companies
+    it lists (ch_bulk.age_factor: 1.2 / 1.0 / 0.85); '~pre1990' is old; a town slice (all ages) and a residents'
+    company slice (98000: the lead is its agent, not the block) stay 1.0. Order only: every slice still runs."""
+    p = parse_query(q)
+    if not p or not p[2] or p[0] == RMC:
+        return 1.0
+    from .ch_bulk import age_factor_year
+    year = p[2]
+    return age_factor_year(int(year[3:]) - 1 if year.startswith("pre") else int(year), today)
+
+
 def parse_query(q: str) -> tuple[str, str, str | None] | None:
     m = QUERY.match(q or "")
     return (m.group(1), m.group(2), m.group(3)) if m else None

@@ -313,6 +313,11 @@ MODULES: dict[str, dict] = {
     # IMP6 16 Dec: registered providers of social housing - report, or fetch the gov.uk list to a temp file and count
     # (nothing stored; --ch = up to N exact-name Companies House searches, 1 per second)
     "finder.rsh": {"pos": set(), "flags": {"--report": None, "--measure": None, "--ch": _int(0, 250)}},
+    # BLOCKB 16 Dec: Charity Commission housing charities - report, or the read-only measure (two register files to a
+    # temp folder, counts per filter step, 20 example names; nothing stored)
+    "finder.charities": {"pos": set(), "flags": {"--report": None, "--measure": None}},
+    # BLOCKB 16 Dec: Co-operatives UK housing co-ops - report, or the read-only measure (the CSV to a temp folder)
+    "finder.coops": {"pos": set(), "flags": {"--report": None, "--measure": None}},
     # IMP6 16 Dec: SafeAgent - report, or the read-only probe (robots, the terms' lines on automated use, one search)
     "finder.safeagent": {"pos": set(), "flags": {"--report": None, "--probe": None}},
     # SOURCE1 16 Dec: member-search registers (Property Redress Scheme, client money protection schemes) - report, or

@@ -203,6 +203,42 @@ def young(incorporated: str | None, today: date) -> bool:
     return False
 
 
+# BLOCKB 16 Dec (research): form-ready per checked firm 27% for companies incorporated 2025+, 22% 2017-24, 17%
+# before 2017. A pure ORDER factor for the website lookups (bulk queue + Companies House year slices): younger
+# incorporations are looked up first; nothing is kept or dropped by it. Bands by age, so they move with the date:
+# incorporated this year or last (2025+ in 2026) / up to 9 years back (2017-24) / older.
+AGE_FACTORS = (1.2, 1.0, 0.85)
+AGE_YOUNG_YEARS, AGE_MID_YEARS = 1, 9
+
+
+def inc_year(incorporated: str | None) -> int | None:
+    """'dd/mm/yyyy' (bulk file) or 'yyyy-mm-dd' (API) -> the year, else None."""
+    s = (incorporated or "").strip()
+    m = re.fullmatch(r"\d{1,2}/\d{1,2}/(\d{4})", s) or re.match(r"(\d{4})-\d{2}-\d{2}", s)
+    return int(m.group(1)) if m else None
+
+
+def age_factor_year(year: int | None, today: date) -> float:
+    if year is None:
+        return 1.0
+    if year >= today.year - AGE_YOUNG_YEARS:
+        return AGE_FACTORS[0]
+    return AGE_FACTORS[1] if year >= today.year - AGE_MID_YEARS else AGE_FACTORS[2]
+
+
+def age_factor(incorporated: str | None, today: date) -> float:
+    """Lookup-order multiplier for a company incorporated then (1.0 when unknown)."""
+    return age_factor_year(inc_year(incorporated), today)
+
+
+def _age_sql(today: date) -> str:
+    """age_factor() in SQL over ch_bulk.incorporated (same bands, same unknown -> 1.0)."""
+    y = ("(CASE WHEN incorporated LIKE '%/%/____' THEN CAST(substr(incorporated, -4) AS INTEGER) "
+         "WHEN incorporated LIKE '____-__-__%' THEN CAST(substr(incorporated, 1, 4) AS INTEGER) END)")
+    return (f"(CASE WHEN {y} IS NULL THEN 1.0 WHEN {y} >= {today.year - AGE_YOUNG_YEARS} THEN {AGE_FACTORS[0]} "
+            f"WHEN {y} >= {today.year - AGE_MID_YEARS} THEN {AGE_FACTORS[1]} ELSE {AGE_FACTORS[2]} END)")
+
+
 def area_class(area: str | None) -> str:
     return "inner London" if area in INNER else "outer London" if area in OUTER else "commuter belt"
 
@@ -474,15 +510,18 @@ def refresh(ctx, force: bool = False) -> dict | None:
 
 
 # ---------------------------------------------------------------- discovery
-def next_batch(db, off_segments: list[str], limit: int, factors: dict[str, float] | None = None) -> list:
+def next_batch(db, off_segments: list[str], limit: int, factors: dict[str, float] | None = None,
+               today: date | None = None) -> list:
     """The next `limit` waiting rows, best first: same rows, same order as
         SELECT b.* FROM ch_bulk b LEFT JOIN keywords k ON k.source='ch_bulk' AND k.query='bulk:'||b.sic||' '||b.area
         WHERE b.state='new' AND COALESCE(k.retired,0)=0 AND COALESCE(k.weight,1)>0 AND b.segment NOT IN (...)
-        ORDER BY b.score*COALESCE(k.weight,1) DESC, b.company_no LIMIT ?
+        ORDER BY b.score*<age factor>*COALESCE(k.weight,1) DESC, b.company_no LIMIT ?
     but without sorting every waiting row (tens of thousands): the best `limit` rows of each (sic, area) group
-    come off the ch_bulk_pick index (state, sic, area, score), then the groups are merged by score x weight.
-    (Agent 11's speed fix, moved here from leadbot/tools/scale.py.) `factors` ({'sic area': x}, from
-    group_factors) multiply each group's weight: groups with a better website hit rate go first."""
+    come off the ch_bulk_pick index (state, sic, area, score) and are ranked inside their group, then the groups are
+    merged by score x age factor x weight. (Agent 11's speed fix, moved here from leadbot/tools/scale.py.) `factors`
+    ({'sic area': x}, from group_factors) multiply each group's weight: groups with a better website hit rate go
+    first. BLOCKB: the age factor (age_factor: 1.2 / 1.0 / 0.85) puts younger incorporations first - order only."""
+    today = today or date.today()
     off = [o for o in off_segments if o and o != "-"] or ["-"]
     weights = {r["query"]: (r["weight"], r["retired"]) for r in
                db.all("SELECT query, weight, retired FROM keywords WHERE source='ch_bulk'")}
@@ -490,7 +529,9 @@ def next_batch(db, off_segments: list[str], limit: int, factors: dict[str, float
     cand: list = []
     q = ",".join("?" * len(off))
     fx = factors or {}
-    best = sorted((((g["top"] or 0) * w, g["sic"], g["area"], w) for g in groups
+    top_age = max(AGE_FACTORS)
+    age = _age_sql(today)
+    best = sorted((((g["top"] or 0) * top_age * w, g["sic"], g["area"], w) for g in groups
                    for w0, ret in [weights.get(f"bulk:{g['sic']} {g['area']}", (1, 0))] if not ret and (w0 or 0) > 0
                    for w in [w0 * fx.get(f"{g['sic']} {g['area']}", fx.get(f"sic:{g['sic']}", 1.0))] if w > 0),
                   key=lambda t: (t[0], t[1] or "", t[2] or ""))          # NULL sic/area safe
@@ -498,8 +539,8 @@ def next_batch(db, off_segments: list[str], limit: int, factors: dict[str, float
         if len(cand) >= limit and bound < cand[limit - 1][0]:
             break                          # no row of this or any later group can make the top `limit`
         rows = db.all(f"SELECT * FROM ch_bulk WHERE state='new' AND sic IS ? AND area IS ? AND segment NOT IN ({q}) "
-                      "ORDER BY score DESC, company_no LIMIT ?", (sic, area, *off, limit))
-        cand += [((r["score"] or 0) * w, r) for r in rows]
+                      f"ORDER BY COALESCE(score, 0) * {age} DESC, company_no LIMIT ?", (sic, area, *off, limit))
+        cand += [((r["score"] or 0) * age_factor(r["incorporated"], today) * w, r) for r in rows]
         cand.sort(key=lambda x: (-x[0], x[1]["company_no"]))
         del cand[limit:]
     return [r for _, r in cand]

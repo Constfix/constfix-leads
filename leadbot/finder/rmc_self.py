@@ -61,7 +61,7 @@ from .store import Store
 PAGE = 500
 BATCH = 24                       # rows per website-finder batch
 DEFAULTS = {"enabled": True, "lookups_per_day": 3000, "minutes_per_run": 4, "scan_requests_per_run": 40,
-            "rescan_days": 30}
+            "rescan_days": 30, "sic_81100": True}
 SHARED_MIN = 3                   # block companies at one registered postcode that make it an office (agent/accountant)
 INNER = ch_bulk.INNER
 
@@ -88,6 +88,35 @@ NOT_BLOCK = re.compile(r"(?i)\b(?:renovations?|builders?|building services|const
                        r"lettings?|letting agents?|estate agents?|surveyors|investments?|capital|holdings?|trading|"
                        r"consult\w*|solutions|propert(?:y|ies)|homes|estates|developments?|ventures?|enterprises?|"
                        r"group|services|associates|partners)\b")
+
+
+# BLOCKB 16 Dec (research R1 round 2, card N1): residents' block companies misfiled under SIC 81100 'combined
+# facilities support' (6 of the first 20 London ones: 'X Road Management Company Ltd', 'X Lessees Ltd', 'X Mansions
+# Ltd'). 81100 is mostly facilities-management firms - contractors that compete with us - so only a name that is
+# plainly a residents' block company counts there, and those firms keep the checker's competitor drop.
+FM_SIC = "81100"
+FM_WORDS = re.compile(r"(?i)\b(?:facilit(?:y|ies)|f\.?m\.?|cleaning|cleaners?|security|support|contract(?:s|ors?|ing)?|"
+                      r"engineering|technical|systems|hygiene|catering|logistics|supplies|maintenance|repairs?|"
+                      r"workplace|office|commercial|industrial)\b")
+LESSEES = re.compile(r"(?i)\b(?:lessees?|leaseholders?)\b")
+SAYS_BLOCK_CO = re.compile(r"(?i)\b(?:residents?'?|freehold(?:ers?)?|management company|man(?:agement)? co\b)")
+RESI_BUILDING = re.compile(r"(?i)\b(?:court|mansions?|lodge|apartments?|flats|wharf|heights|towers?|residences?|"
+                           r"quay)\b")         # not 'house' / 'gardens' alone: an FM firm's office / a gardener
+
+
+def block_81100(name: str) -> bool:
+    """A SIC 81100 company whose name is plainly a residents' block company: it says management company / residents
+    / freehold / lessees, or it is a residential building's or a numbered house's name and nothing else ('ARCHER
+    MANSIONS LIMITED', 'ELM COURT MANAGEMENT LIMITED', '12 GEOFFREY ROAD LIMITED'). Never with an FM / trade /
+    agent / investor word."""
+    n = " ".join((name or "").split())
+    if not n or NOT_BLOCK.search(n) or FM_WORDS.search(n) or new_blocks.AGENT_NAME.search(n):
+        return False
+    if LESSEES.search(n) or SAYS_BLOCK_CO.search(n):
+        return True
+    toks, _ = building_tokens(n)
+    nclass = name_class(n)
+    return nclass == "house" or (nclass == "building" and bool(RESI_BUILDING.search(" ".join(toks))))
 
 
 # ---------------------------------------------------------------- settings
@@ -147,21 +176,25 @@ CREATE INDEX IF NOT EXISTS rmc_self_postcode ON rmc_self(postcode);
 
 def ensure_table(ctx) -> None:
     ctx.db.executescript(SCHEMA)
+    if not any(r["name"] == "sic" for r in ctx.db.all("PRAGMA table_info(rmc_self)")):
+        ctx.db.execute("ALTER TABLE rmc_self ADD COLUMN sic TEXT")      # BLOCKB: '81100' = found under SIC 81100
 
 
 # ---------------------------------------------------------------- names (no network)
 def block_kind(name: str | None, sics=()) -> str | None:
     """'rtm' / 'rmc' for a residents' block company, else None. Any SIC with a name that says RTM / right to manage;
     SIC 98000 (residents property management) unless the name says agent / trade / landlord / investor - and then
-    only when it still says block company ('... Freehold', '... Management Company') or is a house number."""
+    only when it still says block company ('... Freehold', '... Management Company') or is a house number; SIC 81100
+    only with a plainly block-company name (block_81100)."""
     n = " ".join((name or "").split())
     if not n:
         return None
-    rmc = chm.RMC in [str(s)[:5] for s in (sics or ())]
+    codes = [str(s)[:5] for s in (sics or ())]
+    rmc = chm.RMC in codes
     if RTM_NAME.search(n) or (rmc and RTM.search(n)):
         return "rtm"
     if not rmc:
-        return None
+        return "rmc" if FM_SIC in codes and block_81100(n) else None
     if NOT_BLOCK.search(n) and not (new_blocks.is_block_company(n) or NUMBERED.search(n)):
         return None
     return "rmc"
@@ -329,7 +362,9 @@ def classify(ctx, it: dict, offices: Offices | None = None) -> dict | None:
     else:
         office = "other"
     nclass = name_class(name)
+    codes = [str(c)[:5] for c in (it.get("sic_codes") or ())]
     return {"company_no": no, "name": name, "kind": kind, "postcode": pc or None, "area": area,
+            "sic": FM_SIC if FM_SIC in codes and chm.RMC not in codes else None,
             "locality": addr.get("locality") or None, "office": office, "agent": label, "via": via,
             "name_class": nclass, "incorporated": (it.get("date_of_creation") or "")[:10] or None,
             "company_type": it.get("company_type") or None, "score": score_of(kind, nclass, office, area)}
@@ -343,9 +378,10 @@ def _has_bulk(ctx) -> bool:
 
 
 # ---------------------------------------------------------------- scan (Companies House advanced search)
-def slices(towns=()) -> list[dict]:
-    """Every query of one scan round: SIC 98000 by registered-office location (London by year of incorporation) and
-    names that say RTM by location. -> [{'key', 'params'}]."""
+def slices(towns=(), sic_81100: bool = True) -> list[dict]:
+    """Every query of one scan round: SIC 98000 by registered-office location (London by year of incorporation),
+    names that say RTM by location, then (BLOCKB) SIC 81100 by location (London ~2,300 companies: one slice).
+    -> [{'key', 'params'}]. New kinds of slice go at the END: a round in progress goes on (see _scan_state)."""
     locs = list(dict.fromkeys(chm.OUTER_LONDON + chm.POST_TOWNS + list(towns or ())))
     years = chm._years(date.today())
     out = []
@@ -362,7 +398,19 @@ def slices(towns=()) -> list[dict]:
             out.append({"key": f"sic:{chm.RMC} {loc}", "params": {"sic_codes": chm.RMC, "location": loc}})
     for loc in locs:
         out.append({"key": f"name:rtm {loc}", "params": {"company_name_includes": "rtm", "location": loc}})
+    if sic_81100:
+        for loc in locs:
+            out.append({"key": f"sic:{FM_SIC} {loc}", "params": {"sic_codes": FM_SIC, "location": loc}})
     return out
+
+
+def _slices(ctx) -> list[dict]:
+    return slices(_towns(ctx), _on(ctx, "sic_81100"))
+
+
+def _on(ctx, key: str) -> bool:
+    v = cfg(ctx).get(key, DEFAULTS.get(key, True))
+    return v is not False and str(v).lower() not in ("false", "off", "0", "no", "none")
 
 
 def _towns(ctx) -> list[str]:
@@ -372,14 +420,25 @@ def _towns(ctx) -> list[str]:
         return []
 
 
+def _sig(keys: list[str]) -> str:
+    return hashlib.sha1(json.dumps(keys).encode()).hexdigest()[:12]
+
+
 def _scan_state(ctx, sl: list[dict]) -> dict:
-    sig = hashlib.sha1(json.dumps([s["key"] for s in sl]).encode()).hexdigest()[:12]
+    keys = [s["key"] for s in sl]
+    sig = _sig(keys)
     try:
         st = json.loads(ctx.db.kv_get("rmc_self_scan") or "{}")
     except ValueError:
         st = {}
     today = ctx.now().date()
     rescan = _int(ctx, "rescan_days")
+    if st and st.get("sig") != sig and 0 < int(st.get("i") or 0) <= len(keys):
+        # BLOCKB: slices added at the END (SIC 81100): the round in progress goes on from where it is and reads
+        # the new slices after the old ones, instead of starting every slice again
+        n_old = next((n for n in range(len(keys) - 1, 0, -1) if _sig(keys[:n]) == st.get("sig")), 0)
+        if n_old and int(st.get("i") or 0) <= n_old:
+            st = {**st, "sig": sig, "finished": None}
     if not st or st.get("sig") != sig:
         st = {"sig": sig, "round": today.isoformat(), "i": 0, "start": 0, "finished": None}
     elif st.get("finished") and st["finished"] <= (today - timedelta(days=rescan)).isoformat():
@@ -392,7 +451,7 @@ def scan(ctx, store: Store, max_requests: int | None = None) -> dict:
     ensure_table(ctx)
     agents.ensure_table(ctx)
     ch_bulk.ensure_table(ctx)
-    sl = slices(_towns(ctx))
+    sl = _slices(ctx)
     st = _scan_state(ctx, sl)
     offices = None
     stats = {"requests": 0, "companies": 0, "kept": 0, "new": 0, "agent": 0, "round": st["round"]}
@@ -442,10 +501,10 @@ def _record(ctx, rec: dict, round_: str) -> int:
     """Insert a block company once (a later round only refreshes what the register says now). -> 1 if new."""
     cur = ctx.db.execute(
         "INSERT OR IGNORE INTO rmc_self(company_no, name, kind, postcode, area, locality, office, agent, via, name_class,"
-        " incorporated, company_type, score, state, round) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        " incorporated, company_type, score, state, round, sic) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (rec["company_no"], rec["name"], rec["kind"], rec["postcode"], rec["area"], rec["locality"], rec["office"],
          rec["agent"], rec["via"], rec["name_class"], rec["incorporated"], rec["company_type"], rec["score"],
-         "agent" if rec["office"] == "agent" else "new", round_))
+         "agent" if rec["office"] == "agent" else "new", round_, rec.get("sic")))
     if cur.rowcount:
         if rec["office"] == "agent" and rec["via"] == "care_of":      # only what Companies House lists care of it
             new_blocks.hand_to_agent(ctx, rec["company_no"], rec["name"], rec["postcode"], rec["locality"], rec["agent"],
@@ -546,7 +605,8 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
             kw_id = keywords.ensure(ctx, kw, SOURCE, "core", r["area"])
             fid = store.add(name=r["name"], website=g.site, source=SOURCE, keyword=kw, segment="core",
                             firm_type=FIRM_TYPE, area=r["locality"], postcode=r["postcode"], company_no=r["company_no"],
-                            hints={**(g.hints or {}), "rmc_kind": r["kind"], "registered": r["office"]},
+                            hints={**(g.hints or {}), "rmc_kind": r["kind"], "registered": r["office"],
+                                   **({"fm_sic": True} if r["sic"] == FM_SIC else {})},
                             evidence={"proof": g.proof, "how": g.reason, "block_company": r["kind"]})
             if fid:
                 ids.append(fid)
@@ -667,6 +727,13 @@ def report(db) -> str:
     for r in db.all("SELECT name_class, COUNT(*) n FROM rmc_self WHERE office != 'agent' GROUP BY name_class "
                     "ORDER BY n DESC"):
         lines.append(f"  self-managed or unknown, {r['name_class']} names: {r['n']:,}")
+    try:                                               # BLOCKB: the column comes with the first scan after release
+        fm = db.one(f"SELECT COUNT(*) n, SUM(office != 'agent') s, SUM(site IS NOT NULL) w FROM rmc_self "
+                    f"WHERE sic='{FM_SIC}'")
+        lines.append(f"  found under SIC {FM_SIC} (block-company names only): {fm['n'] or 0:,}, not agent-run "
+                     f"{fm['s'] or 0:,}, own website proved {fm['w'] or 0:,}")
+    except Exception:                                  # noqa: BLE001
+        pass
     looked = db.one("SELECT COUNT(*) n, SUM(site IS NOT NULL) s FROM rmc_self WHERE state='done' AND result IS NOT NULL "
                     "AND result NOT LIKE 'already%' AND result NOT LIKE 'name on%'")
     n, s = (looked["n"] or 0), (looked["s"] or 0)
@@ -705,7 +772,12 @@ def report(db) -> str:
 
 
 # ---------------------------------------------------------------- read-only measurement (nothing stored)
+FM_GROUP = f"SIC {FM_SIC} (block-company names only)"
+
+
 def _group(key: str) -> str:
+    if key.startswith(f"sic:{FM_SIC} "):
+        return FM_GROUP
     return "RTM names" if key.startswith("name:") else "SIC 98000, London by year" if " London ~" in key \
         else "SIC 98000, other towns"
 
@@ -715,12 +787,12 @@ def measure(ctx, get, pages: int = 12, sample: int = 0, look=None, officers=None
     """pages advanced-search pages (the first page of that many slices, spread over the three kinds of slice), counted
     in memory, then scaled to every slice of the round; sample: the block's own website looked up for that many of the
     self-managed ones (best first), polite, nothing stored. get(params) -> CH JSON; look: guess.guess-like (tests)."""
-    sl = slices(_towns(ctx))
+    sl = _slices(ctx)
     pages = max(1, min(int(pages), 40))
     groups: dict[str, list[dict]] = {}
     for s_ in sl:
         groups.setdefault(_group(s_["key"]), []).append(s_)
-    share = {"SIC 98000, London by year": 0.4, "SIC 98000, other towns": 0.4, "RTM names": 0.2}
+    share = {"SIC 98000, London by year": 0.35, "SIC 98000, other towns": 0.35, "RTM names": 0.15, FM_GROUP: 0.15}
     pick: list[dict] = []
     for g, rows in groups.items():
         n = max(1, round(pages * share.get(g, 0.2)))
@@ -783,6 +855,7 @@ def measure(ctx, get, pages: int = 12, sample: int = 0, look=None, officers=None
     out("  kinds: " + ", ".join(f"{k} {v}" for k, v in by_kind.most_common()))
     out("  self-managed / unknown by name: " + ", ".join(f"{k} {v}" for k, v in by_class.most_common()))
     est = {"blocks": 0.0, "self": 0.0}
+    est_fm = {"blocks": 0.0, "self": 0.0}
     out("Whole area, scaled from the slices read (RTM names overlap SIC 98000):")
     for g, pg in per_group.items():
         if not pg["read"] or not pg["page_items"]:
@@ -793,13 +866,20 @@ def measure(ctx, get, pages: int = 12, sample: int = 0, look=None, officers=None
         selfm = companies * pg["self"] / pg["page_items"]
         out(f"  {g}: {pg['slices']} slices, ~{companies:,.0f} companies, ~{blocks:,.0f} block companies in our "
             f"area, ~{selfm:,.0f} not care of / at a managing agent")
-        if g != "RTM names":
+        if g == FM_GROUP:
+            est_fm["blocks"] += blocks
+            est_fm["self"] += selfm
+        elif g != "RTM names":
             est["blocks"] += blocks
             est["self"] += selfm
     out(f"  SIC 98000 total: ~{est['blocks']:,.0f} block companies in our area, ~{est['self']:,.0f} self-managed or "
         "not known to be agent-run")
+    if FM_GROUP in per_group:
+        out(f"  SIC {FM_SIC} total (new): ~{est_fm['blocks']:,.0f} block companies in our area, ~{est_fm['self']:,.0f} "
+            "self-managed or not known to be agent-run (some may also be filed under 98000)")
     res = {**counts, "office": dict(by_office), "class": dict(by_class), "kind": dict(by_kind),
-           "estimate": {k: round(v) for k, v in est.items()}, "groups": per_group}
+           "estimate": {k: round(v) for k, v in est.items()},
+           "estimate_81100": {k: round(v) for k, v in est_fm.items()}, "groups": per_group}
     if sample and self_managed:
         ranked = sorted(self_managed, key=lambda r: (-r["score"], r["company_no"]))
         step = max(1, len(ranked) // sample)            # spread over the whole queue order: a fair hit rate

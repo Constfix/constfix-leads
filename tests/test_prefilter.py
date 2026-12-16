@@ -231,7 +231,9 @@ def test_backfill_signals_from_the_fetchers_cache(pctx):
 def test_nightly_end_to_end(pctx):
     _history(pctx)
     out = P.nightly(pctx)
-    assert out["tried"] == 37 and "tool:Wix" in out["demoted_groups"] and out["firms"] >= 37
+    # CONV1: the 22 Wix firms leave the forms lane first (their form's human check: the CAPTCHA-form route)
+    assert out["tried"] == 37 and "tool:Wix" in out["demoted_groups"] and sum(out["wix"].values()) == 22
+    assert out["firms"] >= 37 - 22
     assert pctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='form_predict'") == 1
 
 

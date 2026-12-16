@@ -1136,6 +1136,12 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
             elif r0.get("fields"):
                 f0 = r0["fields"][0]
                 before["error_words"] = f0["message"] or f0["field"]
+            # CONV1 (live #682 goodbyeasbestos): the 'wrong field' is their anti-spam plugin saying no ('Spamming or
+            # your Javascript is disabled !!') - a bot check: never retyped or retried, the CAPTCHA-form route
+            spam = next((w for w in [e.get("words") or "" for e in errs] + [before.get("error_words") or ""]
+                         if U.CAPTCHA_ERR.search(w)), None)
+            if spam:
+                return "failed", f"CAPTCHA refused: '{spam[:100]}' ({detail[:120]})"
         return "failed", detail
     if new_bad:
         _proof(before, "failed", None, net)
@@ -1392,7 +1398,7 @@ def _grey_zone(page, before: dict) -> tuple[str, str]:
                 return UNCONFIRMED, (f"{before['page_ok']}, but their form only posts to a plain web page, which "
                                      "can't receive messages - result unknown")
             _proof(before, "failed", None, net)
-            return "failed", (f"nothing was sent: their page showed a thank-you ({before['page_ok']}) but no request "
+            return "failed", (f"{NOT_CONNECTED_PREFIX} ({before['page_ok']}) but no request "
                               "left the browser - their form isn't connected to anything")
         if not st["form_present"] or st["cleared"] or page.url != before["url"]:
             _proof(before, "failed", None, net)
@@ -1836,6 +1842,7 @@ def _mailto_route(ctx, firm, notes: dict, rotation: bool, why: str, emails=(), u
     if rotation or by_hand.enabled(ctx.limits):
         return _reroute(ctx, firm, notes, rotation, why, True, emails, url, mid)
     to = _reroute(ctx, firm, notes, rotation, why, False, emails, url, mid)      # form marked unusable, channel none
+    _refresh_stale_mx(ctx, firm["id"])
     try:
         from leadbot.checker.check import contact_sendable
         ok = [c for c in ctx.db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0 ORDER BY is_generic, id",
@@ -1851,6 +1858,45 @@ def _mailto_route(ctx, firm, notes: dict, rotation: bool, why: str, emails=(), u
     return "email"
 
 
+MX_STALE_DAYS = 1
+
+
+def _refresh_stale_mx(ctx, fid: int) -> None:
+    """Live 16 Dec (crestgrovelennox): an address stored with 'no mail server' (mx_ok=0) stops the mailto route for
+    good, though a DNS answer can be a one-off. When that answer is more than a day old: ONE fresh MX lookup per
+    domain (DNS only, nothing sent; at most once a day per domain, kv mx_refresh:<domain>) before the normal address
+    checks decide. A domain that now takes mail -> mx_ok=1; no answer / DNS trouble -> the stored 0 stands."""
+    try:
+        rows = ctx.db.all("SELECT id, email FROM contacts WHERE firm_id=? AND dead=0 AND mx_ok=0 AND "
+                          "COALESCE(verified_at, created_at) <= datetime('now', ?)", (fid, f"-{MX_STALE_DAYS} days"))
+        if not rows:
+            return
+        from leadbot.checker import apis
+        now = ctx.now().astimezone(timezone.utc).replace(tzinfo=None)
+        since = (now - timedelta(days=MX_STALE_DAYS)).isoformat(" ", "seconds")
+        seen: dict[str, bool | None] = {}
+        for r in rows:
+            dom = (r["email"] or "").rsplit("@", 1)[-1].lower()
+            if not dom:
+                continue
+            if dom not in seen:
+                key = f"mx_refresh:{dom}"
+                last = ctx.db.kv_get(key) or ""
+                if last > since:
+                    seen[dom] = None               # looked at within the day: the stored answer stands
+                else:
+                    apis._MX.pop(dom, None)        # the process cache would hand back the old answer
+                    seen[dom] = apis.mx_lookup(dom)
+                    ctx.db.kv_set(key, now.isoformat(" ", "seconds"))
+                    ctx.db.log_event("mx_refreshed", fid, "forms", {"domain": dom, "mx": seen[dom]})
+            if seen[dom] is True:
+                ctx.db.execute("UPDATE contacts SET mx_ok=1 WHERE id=?", (r["id"],))
+    except Exception as e:                         # noqa: BLE001 - extra, never stops the route
+        log.warning("stale MX for firm %s: %s", fid, e)
+
+
+# a thank-you on their page with no request leaving the browser (see _after_failure: never tried again)
+NOT_CONNECTED_PREFIX = "nothing was sent: their page showed a thank-you"
 LANE = {"hand": "put on your 'send by hand' list", "none": "their form is marked broken",
         "email": "moved to the email lane (their address passed the checks; normal email limits)",
         "rotation": "taken out of the bot's form rotation",
@@ -1878,6 +1924,16 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
         _note_blockers(ctx, fid, ["mailto_form"], stats)
         return (composer_detail(comp[0], state.get("composer_why") or "") + " – " + LANE[to]
                 + (f" (their address: {emails[0]})" if emails else ""))[:300]
+    if (detail or "").startswith(NOT_CONNECTED_PREFIX):
+        # CONV1 (live 15-16 Dec ejstewartproperties, snedition, ainsleywilmot, goldlandsurveyors, krisleakdetection: 5
+        # in 48 h, each pressed again via the form's own submit and retyped): their page shows a thank-you while no
+        # request leaves the browser. Another day gives the same page - and if their form does send in some way the
+        # browser can't show us, a second try would send them our message twice. Never tried again; their side.
+        url = (notes or {}).get("form_url") or firm["form_url"] or ""
+        to = _reroute(ctx, firm, notes, rotation, "their form shows a thank-you but sends nothing", False, url=url,
+                      mid=mid)                      # nothing for Ray to do by hand
+        _note_blockers(ctx, fid, ["not_connected"], stats)
+        return (f"{detail} – not tried again; {LANE[to]}")[:300]
     try:
         net = before["net"].evaluate() if before.get("net") else P.empty_net()
     except Exception:
@@ -2003,6 +2059,16 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                     _note_skipped(ctx, fid, c, stats)       # Ray 04:30: ignored quietly, not a blocker
                 _note_blockers(ctx, fid, [c for c in cats if c not in QUIET_SKIPS], stats)
                 return _permanent(ctx, firm, skip, rotation)
+            from . import prefilter as _pf
+            if form is not None and _pf.wix_on(ctx) and _pf.wix_live(page, form):
+                # CONV1 (live 7 days: Wix forms accepted 1 of ~40 tries; 29 ended in Wix's own 'Verification - Please
+                # confirm you're human' after Send - a CAPTCHA, never solved or got round): never filled or pressed, no
+                # attempt used; the normal route of a CAPTCHA form (email when an address passes the checks, else none)
+                to = _pf.route_wix(ctx, firm, notes)
+                _note_blockers(ctx, fid, ["captcha"], stats)
+                ctx.db.log_event("form_skipped", fid, "forms", {"reason": _pf.WIX_WHY, "captcha": True, "where": "wix",
+                                                                "to": to})
+                return "skipped_captcha"
             allow = tick_allow(ctx)
             consents = consents_on(ctx)
             if notes["tickbox"] and allow is not True and not notes["captcha"]:
@@ -2448,6 +2514,11 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
         auto_second_once(ctx)                  # APP1: choices left unanswered before the 16 Dec fixes, once
     except Exception:
         log.exception("requeue_fixed (auto, once) failed")
+    try:                                        # CONV1: Wix forms waiting in the lane take the CAPTCHA-form route, once
+        from .prefilter import sweep_wix_once
+        sweep_wix_once(ctx)
+    except Exception:
+        log.exception("sweep_wix (auto, once) failed")
     why = _not_now(ctx)
     room = 0 if why else min(max_n, room_today(ctx))
     if why or room <= 0:

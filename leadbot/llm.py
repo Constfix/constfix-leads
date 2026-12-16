@@ -28,6 +28,13 @@ class LLM:
         self.last_stop = None
         self.last_prefilled = False
         self.prefill_ok = True        # Anthropic assistant prefill '{' (switched off by itself if the API refuses it)
+        # BLOCKB 16 Dec: live segment answers came back EMPTY at the token limit ('stop=max_tokens, 0 chars, max_tokens
+        # =250': 14 of ~40 first calls after release 1521, 207 errors in the 24 h before it) and even good answers
+        # used ~130-330 output tokens for a ~30-token JSON - the model thinks before answering and the thinking eats
+        # the budget (no text block). Every call now asks for no thinking; an API that refuses the setting (HTTP 400
+        # that stays after the prefill is dropped) is asked without it from then on (event llm_thinking_refused).
+        self.thinking_off_ok = True
+        self.last_blocks: list[str] = []
 
     @property
     def monthly_cap_usd(self) -> float | None:
@@ -62,22 +69,33 @@ class LLM:
             if spent >= self.monthly_cap_usd:
                 raise LLMError("monthly AI cap reached")
         self.last_prefilled = False
+        self.last_blocks = []
         if self.provider == "anthropic":
             use_prefill = bool(prefill) and self.prefill_ok
             msgs = [{"role": "user", "content": user}] + (
                 [{"role": "assistant", "content": prefill}] if use_prefill else [])
             body = {"model": self.model, "max_tokens": max_tokens, "system": system, "messages": msgs}
+            if self.thinking_off_ok:
+                body["thinking"] = {"type": "disabled"}
             headers = {"x-api-key": self.key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
-            r = self.client.post("https://api.anthropic.com/v1/messages", headers=headers, json=body)
+            url = "https://api.anthropic.com/v1/messages"
+            r = self.client.post(url, headers=headers, json=body)
             if r.status_code == 400 and use_prefill:      # a model that doesn't take a prefilled turn: never again
                 self.prefill_ok, use_prefill = False, False
                 body["messages"] = msgs[:1]
-                r = self.client.post("https://api.anthropic.com/v1/messages", headers=headers, json=body)
+                r = self.client.post(url, headers=headers, json=body)
+            if r.status_code == 400 and "thinking" in body:   # still refused: the no-thinking setting, never again
+                self.thinking_off_ok = False
+                body.pop("thinking")
+                why = " ".join((r.text or "").split())[:200]
+                r = self.client.post(url, headers=headers, json=body)
+                self._note("llm_thinking_refused", {"model": self.model, "api": why, "then": r.status_code})
             if r.status_code != 200:
                 raise LLMError(f"anthropic {r.status_code}")
             self.last_prefilled = use_prefill
             d = r.json()
-            text = "".join(b.get("text", "") for b in d.get("content", []))
+            self.last_blocks = [str(b.get("type")) for b in d.get("content", [])]
+            text = "".join(b.get("text", "") for b in d.get("content", []) if b.get("type", "text") == "text")
             self.last_stop = d.get("stop_reason")          # 'max_tokens' = the answer was cut off (INV3)
             usage = d.get("usage", {})
             tin, tout = usage.get("input_tokens", 0), usage.get("output_tokens", 0)
@@ -104,6 +122,13 @@ class LLM:
                             (tin + tout, cost, purpose))
         return text
 
+    def _note(self, kind: str, data: dict) -> None:
+        if self.db is not None:
+            try:
+                self.db.log_event(kind, None, "llm", data)
+            except Exception:                 # noqa: BLE001 - a note never stops the answer
+                pass
+
     def json(self, system: str, user: str, max_tokens: int = 600, purpose: str = "") -> Any:
         """One JSON object from the model. INV3 15 Dec (1,460 paid fact calls failed with 'no JSON in answer'):
         Anthropic answers are prefilled with '{', ```json fences are stripped, the FIRST balanced {...} is taken
@@ -124,7 +149,9 @@ class LLM:
 
 def _why(llm, text: str, max_tokens: int) -> str:
     head = " ".join((text or "").split())[:80]
-    return f"stop={getattr(llm, 'last_stop', None)}, {len(text or '')} chars, max_tokens={max_tokens}, head={head!r}"
+    blocks = [b for b in (getattr(llm, "last_blocks", None) or []) if b != "text"]
+    return (f"stop={getattr(llm, 'last_stop', None)}, {len(text or '')} chars, max_tokens={max_tokens}, head={head!r}"
+            + (f", blocks={','.join(blocks)}" if blocks else ""))
 
 
 def first_json_object(text: str) -> str | None:
