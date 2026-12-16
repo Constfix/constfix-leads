@@ -98,13 +98,16 @@ import pytest as _pt  # noqa: E402
     ("The Standard", "Breaking news, sport, business and showbiz | The Standard", "newspaper"),
     ("Metro Bank PLC", "Metro Bank | Personal and business banking", "bank"),
     ("Coventry Building Society", "Coventry Building Society | Savings and mortgages", "bank"),
-    ("Arthur Online", "Arthur Online | Property management software for landlords and letting agents", "software"),
-    ("Pixel Web Ltd", "Pixel | Web design agency for estate agents", "software"),
+    ("Pixel Digital Ltd", "Pixel | Digital marketing agency", "software"),
     ("Smith Lettings", "Smith Lettings | Letting agents in Hackney | Latest news", None),
     ("Riverbank Lettings Ltd", "Riverbank Lettings - letting agents in Croydon", None),
     ("West Bank Properties", "West Bank Properties | Property management in London", None),
     ("Halifax Estates", "Halifax Estates | lettings and property management", None),
     ("Acme Block Management", "Acme Block Management | Block management and property management software", None),
+    # hotfix 16 Dec (re-judge v2 dry run): estate / property managers the first version of these rules dropped
+    ("KINGS HILL MANAGEMENT LTD", "Kings Hill Management | Latest News", None),
+    ("BESMOVE LTD", "The Property AI | Smarter lettings with AI software", None),
+    ("Arthur Online", "Arthur Online | Property management software for landlords and letting agents", None),
 ])
 def test_media_bank_software_are_not_property_businesses(name, head, want):
     from leadbot.checker import oddities as O

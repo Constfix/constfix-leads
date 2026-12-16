@@ -1,0 +1,7 @@
+# BUG1: after release-20261216-1107 (07:15:44 UTC: wide domain shapes, 500 a page, name rule v2) - website hit rate, requests, bulk re-read (read-only)
+sql: SELECT CASE WHEN ts >= '2026-12-16 07:15:44' THEN 'B12' ELSE 'before' END w, COUNT(*) runs, SUM(json_extract(data,'$.companies')) companies, SUM(json_extract(data,'$.skip_name')) skip_name, SUM(json_extract(data,'$.looked_up')) looked_up, SUM(json_extract(data,'$.guessed')) guessed, SUM(json_extract(data,'$.new')) new, ROUND(SUM(json_extract(data,'$.lookup_seconds')),0) lookup_s FROM events WHERE type='ch_run' AND ts >= '2026-12-16 05:00:00' GROUP BY w
+sql: SELECT ts, substr(data,1,300) d FROM events WHERE type IN ('ch_bulk_reload','ch_bulk_load_started','ch_bulk_loaded','ch_bulk_progress') AND ts >= '2026-12-16 07:00' ORDER BY id DESC LIMIT 6
+sql: SELECT ts, substr(data,1,250) d FROM events WHERE type='ch_bulk_run' AND ts >= '2026-12-16 07:15:44' ORDER BY id DESC LIMIT 5
+sql: SELECT key, value FROM kv WHERE key LIKE 'finder_used:ch_requests:2026-12-16' OR key IN ('ch_bulk_name_rules','ch_bulk_snapshot')
+sql: SELECT substr(created_at,1,13) hr, source, COUNT(*) n FROM firms WHERE created_at >= '2026-12-16 05:00' AND source IN ('companies_house','ch_bulk') GROUP BY hr, source ORDER BY hr
+sql: SELECT f.id, f.name, f.website, f.status, substr(e.data,1,160) ev FROM firms f JOIN events e ON e.firm_id=f.id AND e.type='found' WHERE f.created_at >= '2026-12-16 07:15:44' AND f.source IN ('companies_house','ch_bulk') ORDER BY f.id LIMIT 40

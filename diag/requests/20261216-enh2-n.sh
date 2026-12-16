@@ -1,0 +1,2 @@
+sql: SELECT e.ts, e.firm_id, substr(f.name,1,36) name, f.domain, json_extract(e.data,'$.rule') rule, substr(json_extract(e.data,'$.reason'),1,70) reason, json_extract(e.data,'$.was.firm_type') ftype, json_extract(e.data,'$.was.channel') ch FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.source='rejudge' ORDER BY e.id
+sql: SELECT ts, substr(data,1,250) d FROM events WHERE type='rejudge' ORDER BY id

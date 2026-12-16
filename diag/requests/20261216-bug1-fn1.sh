@@ -1,0 +1,5 @@
+# BUG1: where Companies House firms are lost after the website is found (16 Dec) - checker funnel (read-only)
+sql: SELECT f.source, f.status, COALESCE(f.channel,'-') ch, COUNT(*) n FROM firms f WHERE f.created_at >= '2026-12-16 00:00' AND f.source IN ('companies_house','ch_bulk','directory:tpo','directory:rics','brave') GROUP BY f.source, f.status, ch ORDER BY f.source, n DESC
+sql: SELECT substr(f.reject_reason,1,70) r, COUNT(*) n FROM firms f WHERE f.created_at >= '2026-12-15 12:00' AND f.source IN ('companies_house','ch_bulk') AND f.status='rejected' GROUP BY r ORDER BY n DESC LIMIT 25
+sql: SELECT COUNT(*) n, SUM(COALESCE(f.form_notes,'') LIKE '%"captcha": true%') captcha, SUM(f.channel='form') form, SUM(f.channel='email') email, SUM(f.channel='none' OR f.channel IS NULL) none FROM firms f WHERE f.created_at >= '2026-12-15 12:00' AND f.source IN ('companies_house','ch_bulk') AND f.status IN ('verified','contacted','replied')
+sql: SELECT substr(f.reject_reason,1,70) r, COUNT(*) n FROM firms f WHERE f.created_at >= '2026-12-15 12:00' AND f.status='rejected' GROUP BY r ORDER BY n DESC LIMIT 15
