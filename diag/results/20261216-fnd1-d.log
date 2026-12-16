@@ -1,0 +1,16 @@
+== diag 20261216-fnd1-d at 2026-12-16T10:18:33Z (server time UTC) ==
+
+$ sql: SELECT json_extract(value,'$.version') v, json_extract(value,'$.finder.ch_requests_per_day') ch_day, json_extract(value,'$.finder.ch_requests_per_run') ch_run, json_extract(value,'$.finder.guess_workers') gw, json_extract(value,'$.finder.guess_workers_topup') gwt, json_extract(value,'$.finder.topup_queue') tq, json_extract(value,'$.finder.bulk_minutes_per_run') bm, json_extract(value,'$.finder.directory_pages_per_day') dir_day, substr(json_extract(value,'$.finder.ctlog'),1,80) ct, updated_at, reason FROM tunables WHERE key='all'
+v	ch_day	ch_run	gw	gwt	tq	bm	dir_day	ct	updated_at	reason
+10	8000	300	8	24	300	5	600	{"on":true,"add_per_run":60,"blocklist":[]}	2026-12-16 10:14:23	new starting point v10
+(1 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) d FROM events WHERE type='tunable_change' ORDER BY id DESC LIMIT 15
+ts	d
+2026-12-16 00:02:20	{"keys": ["sources", "osm"], "old": 0.6, "new": 0.3, "reason": "source health: osm backed off (0 no-CAPTCHA form firms from 19 found (19 checked) in 2 days)"}
+(1 row(s))
+
+$ sql: SELECT substr(json_extract(value,'$.finder'),1,1500) finder FROM tunables WHERE key='all'
+finder
+{"second_chance_blocked":false,"guess_workers":8,"brave_fallback_per_day":8,"ch_requests_per_day":8000,"ch_requests_per_run":300,"bulk_minutes_per_run":5,"bulk_load_seconds_per_run":240,"directory_pages_per_day":600,"topup_queue":300,"topup_hours":"00:00-24:00","guess_workers_topup":24,"ctlog":{"on"
+(1 row(s))

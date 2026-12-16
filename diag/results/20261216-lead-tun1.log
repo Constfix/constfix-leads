@@ -1,0 +1,15 @@
+== diag 20261216-lead-tun1 at 2026-12-16T10:18:33Z (server time UTC) ==
+
+$ sql: SELECT key, substr(value,1,80) v FROM kv WHERE key LIKE 'finder_used:ch_requests:%' ORDER BY key DESC LIMIT 2
+key	v
+finder_used:ch_requests:2026-12-16	2524
+finder_used:ch_requests:2026-12-15	1909
+(2 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,200) FROM events WHERE type IN ('ch_run','tunables_loaded','tunables') ORDER BY ts DESC LIMIT 4
+ts	type	substr(data,1,200)
+2026-12-16 10:17:53	ch_run	{"companies": 1343, "skip_rmc": 296, "skip_name": 1034, "looked_up": 6, "lookup_seconds": 16.0, "skip_blocked": 5, "skip_seen": 2, "skip_captcha_site": 1, "seconds": 17.2, "new": 0}
+2026-12-16 10:15:36	ch_run	{"resting": 3, "companies": 564, "skip_name": 486, "skip_blocked": 3, "looked_up": 8, "lookup_seconds": 12.1, "skip_captcha_site": 1, "skip_rmc": 66, "guessed": 1, "skip_seen": 1, "seconds": 12.6, "ne
+2026-12-16 10:13:03	ch_run	{"resting": 1, "seconds": 0.0, "new": 0}
+2026-12-16 10:11:03	ch_run	{"resting": 1, "seconds": 0.0, "new": 0}
+(4 row(s))

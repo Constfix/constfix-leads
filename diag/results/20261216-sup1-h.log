@@ -1,0 +1,47 @@
+== diag 20261216-sup1-h at 2026-12-16T10:18:33Z (server time UTC) ==
+
+$ sql: SELECT f.source, COUNT(*) found, SUM(f.status IN ('verified','contacted','replied')) good, SUM(f.channel='form' AND f.status IN ('verified','contacted')) form, SUM(f.status='rejected') rej, MIN(substr(f.created_at,1,13)) first, MAX(substr(f.created_at,1,13)) last FROM firms f WHERE f.source LIKE 'directory:%' GROUP BY f.source ORDER BY found DESC
+source	found	good	form	rej	first	last
+directory:tpo	116	57	8	57	2026-12-15 14	2026-12-16 01
+directory:lca	100	14	5	86	2026-12-15 15	2026-12-15 18
+directory:tpi	72	18	4	53	2026-12-15 13	2026-12-15 14
+directory:fia	19	5	1	14	2026-12-15 18	2026-12-15 18
+directory:rics	9	1	0	8	2026-12-15 20	2026-12-16 00
+directory:ipla	4	1	0	3	2026-12-15 19	2026-12-15 19
+(6 row(s))
+
+$ sql: SELECT key, substr(value,1,100) v FROM kv WHERE key LIKE 'dir_%' AND key NOT LIKE 'dir_seen%' ORDER BY key LIMIT 40
+key	v
+dir_cursor:fia	0
+dir_cursor:ipla	0
+dir_cursor:lca	0
+dir_cursor:rics	0
+dir_cursor:tpi	0
+dir_cursor:tpo	34
+(6 row(s))
+
+$ sql: SELECT COUNT(*) n, substr(key,1,instr(key,':')) k FROM kv WHERE key LIKE 'dir%' GROUP BY k
+n	k
+6	dir_cursor:
+947	dir_seen:
+(2 row(s))
+
+$ sql: SELECT substr(created_at,1,13) hr, COUNT(*) n FROM firms WHERE source LIKE 'directory:%' AND created_at >= '2026-12-15 00:00' GROUP BY hr ORDER BY hr
+hr	n
+2026-12-15 13	37
+2026-12-15 14	37
+2026-12-15 15	31
+2026-12-15 16	44
+2026-12-15 17	34
+2026-12-15 18	44
+2026-12-15 19	15
+2026-12-15 20	4
+2026-12-16 00	58
+2026-12-16 01	16
+(10 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'finder_used:directory_pages:%' ORDER BY key
+key	value
+finder_used:directory_pages:2026-12-15	600
+finder_used:directory_pages:2026-12-16	600
+(2 row(s))
