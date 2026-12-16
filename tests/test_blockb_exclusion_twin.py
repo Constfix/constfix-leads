@@ -21,5 +21,6 @@ def test_other_names_are_not(gctx, name):
 
 def test_the_send_gate_refuses_the_twin_and_passes_a_clean_firm(gctx):
     ok, why = send_gate(gctx, mk(gctx, "Premier Block Management Ltd", "pbm-property.com"), "email")
-    assert not ok and "premierblockmanagement.co.uk" in why                  # old code: sent (domain-only exclusion)
+    assert not ok and ("premierblockmanagement.co.uk" in why or "pbm-property.com" in why)   # lead 16 Dec: the new domain
+    # is also on the exclude list now; either reason is a refusal (old code: sent, domain-only exclusion)
     assert send_gate(gctx, mk(gctx, "Clean Estates", "cleanestates.co.uk"), "email")[0]

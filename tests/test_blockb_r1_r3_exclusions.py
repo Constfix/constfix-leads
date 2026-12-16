@@ -29,10 +29,11 @@ def test_r1_still_whole_words(name, listed):
 
 
 def test_r1_the_live_case_is_caught_by_the_checker_gate_and_the_nightly_guard(gctx):
-    assert rules.suppressed_name(gctx.db, "LMV Properties") == "lmv property"      # old code: None
+    assert rules.suppressed_name(gctx.db, "LMV Properties") in ("lmv property", "lmv properties")   # old code: None
+    # (lead 16 Dec: 'Lmv Properties' is also listed by name now; either match refuses)
     assert ClientGuard(guard_names(gctx)).match("LMV Properties")
     ok, why = send_gate(gctx, mk(gctx, "LMV Properties", "lmv-lettings-example.co.uk"), "email")
-    assert not ok and "suppressed name 'lmv property'" in why
+    assert not ok and ("suppressed name 'lmv property'" in why or "suppressed name 'lmv properties'" in why)
 
 
 @pytest.mark.parametrize("domain", ["lmvproperty.co.uk", "www.lmvproperty.co.uk", "lmv-property.com",
