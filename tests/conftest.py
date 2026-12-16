@@ -146,6 +146,7 @@ import pytest as _pytest_replies
 def pytest_configure(config):
     config.addinivalue_line("markers", "replies_on: run with REPLIES_TO_LEADS=True (switched-off reply code)")
     config.addinivalue_line("markers", "email_live: run with Ray's 16 Dec email settings (08:00-12:00, 80-200/day)")
+    config.addinivalue_line("markers", "officers_real: the real Companies House officer check (no stand-in)")
     config.addinivalue_line("markers", "live_rotation: see the live forms.rotation_days (7), not the 14 kept for older tests")
     config.addinivalue_line("markers", "pro_messages: run with Ray's live first-message set (forms.message_set pro)")
     config.addinivalue_line("markers", "quotes_off: run with the live setting contact_rules.firm_quotes false")
@@ -228,6 +229,19 @@ def _no_crtsh(monkeypatch):
 def _no_dns_mx(monkeypatch):
     from leadbot.outreach_mail import address_rules as _ar
     monkeypatch.setattr(_ar, "MX_LOOKUP", lambda d: True)
+    yield
+
+
+# Lead 16 Dec (Ray: never directors' emails): the email lane checks a named address against the company's Companies
+# House officers (checker/officers.py; fails closed when they can't be known). Tests never call Companies House: by
+# default the company has no officers on record; tests of the rule itself are marked officers_real.
+@_pytest_replies.fixture(autouse=True)
+def _officers_none(request, monkeypatch):
+    if request.node.get_closest_marker("officers_real"):
+        yield
+        return
+    from leadbot.checker import officers as _of
+    monkeypatch.setattr(_of, "officers", lambda ctx, no, lookup=True: [])
     yield
 
 
