@@ -1,0 +1,2 @@
+# BUG1 supply (3): names of firms we KNOW are real property / letting / block managers (verified or contacted, found by other sources) - to test the Companies House name rule against (read-only)
+sql: SELECT f.id, f.name, f.source, f.firm_type, f.status FROM firms f WHERE f.status IN ('verified','contacted','replied','approved') AND f.segment='core' AND f.source NOT IN ('companies_house','ch_bulk') AND f.company_no IS NOT NULL ORDER BY f.id LIMIT 1500
