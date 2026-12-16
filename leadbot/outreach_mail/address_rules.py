@@ -188,7 +188,7 @@ def _firm(ctx, c, firm):
     if firm is not None:
         return firm
     try:
-        return ctx.db.one("SELECT id, name, domain, website, checked_at, status FROM firms WHERE id=?",
+        return ctx.db.one("SELECT id, name, domain, website, checked_at, status, company_no FROM firms WHERE id=?",
                           (_get(c, "firm_id"),))
     except Exception:                                            # noqa: BLE001
         return None
@@ -306,13 +306,23 @@ def _mx_lookup(domain: str) -> bool | None:
 MX_LOOKUP = _mx_lookup          # tests swap this (no DNS in tests)
 
 
-def send_hold(ctx, c, firm=None, mx=None, now: datetime | None = None, no_retry: set[str] | None = None) -> str | None:
-    """static_hold + MX now + a recent check of the firm's site (the email lane, just before sending)."""
+def send_hold(ctx, c, firm=None, mx=None, now: datetime | None = None, no_retry: set[str] | None = None,
+              officer_lookup: bool = True) -> str | None:
+    """static_hold + never a director's named address (Ray's rule: checker/officers.py, fails closed) + MX now + a
+    recent check of the firm's site (the email lane, just before sending)."""
     why = static_hold(ctx, c, firm, now, no_retry)
+    if why:
+        return why
+    f = _firm(ctx, c, firm)
+    try:                                                # whatever the address-rules switch says: Ray's rule
+        from leadbot.checker.officers import director_hold
+        from leadbot.checker.rules import place_names
+        why = director_hold(ctx, c, f, lookup=officer_lookup, places=place_names(ctx))
+    except Exception as e:                              # noqa: BLE001 - a rule error never sends: hold
+        why = f"director check failed ({type(e).__name__}): held"
     if why or not enabled(ctx):
         return why
     conf = cfg(ctx)
-    f = _firm(ctx, c, firm)
     now = now or datetime.now(timezone.utc)
     checked = str(_get(f, "checked_at", "") or "") if f is not None else ""
     days = int(conf.get("site_days", 60))

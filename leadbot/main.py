@@ -832,6 +832,11 @@ def job_hygiene(ctx):
         recheck_contacts(ctx)
     except Exception as e:
         log.warning("block recheck_contacts failed: %s", type(e).__name__)
+    try:            # BLOCKB (Ray: never directors' emails): officers of email-lane firms with named addresses, before 08:00
+        from .checker.officers import warm as warm_officers
+        warm_officers(ctx)
+    except Exception as e:
+        log.warning("officers warm failed: %s", type(e).__name__)
     try:            # BLOCKB 16 Dec: addresses read from a page without their first letter ('troudgreen@')
         from .checker.email_cleanup import recheck_cut
         recheck_cut(ctx)
