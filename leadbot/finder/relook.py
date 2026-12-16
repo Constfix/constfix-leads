@@ -32,7 +32,8 @@ def _cands():
     return candidates_wide
 
 
-MODE = {"prefix": PREFIX, "rest": True, "word": "looked up again", "tier_key": "relook_tier", "event": "ch_relook_run",
+MODE = {"prefix": PREFIX, "rest": True, "ico_late": True, "word": "looked up again", "tier_key": "relook_tier",
+        "event": "ch_relook_run",
         "needs_slug_form": False, "fresh": True, "candidates_for": _cands}
 
 

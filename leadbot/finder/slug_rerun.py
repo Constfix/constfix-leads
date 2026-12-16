@@ -107,10 +107,12 @@ def rest_tier(today: date) -> tuple[str, str, str]:
     return REST_TIER, f"NOT ({others})", f"CASE WHEN {_young(today)} THEN 0 ELSE 1 END, b.score DESC"
 
 
-def next_rows(db, today: date, n: int, prefix: str = "", rest: bool = False) -> list[tuple[str, str, str, object]]:
+def next_rows(db, today: date, n: int, prefix: str = "", rest: bool = False,
+              ico_late: bool = False) -> list[tuple[str, str, str, object]]:
     """Up to n untried rows, best tier first: (tier, kind, ref, row). prefix: the pass's own tries ('' = F1,
     'relook:' = the re-look-up pass), so each pass tries a row once. rest: after the tiers, every other looked-up
-    register row without a site (98000 never), young first, then score."""
+    register row without a site (98000 never), young first, then score. ico_late: the ICO tier after the register
+    tiers T3-T6 (the re-look-up pass: live ICO rows gave 1.4% against ~10% measured for 68310 / 68320)."""
     out: list = []
     if n <= 0:
         return out
@@ -123,14 +125,19 @@ def next_rows(db, today: date, n: int, prefix: str = "", rest: bool = False) -> 
         for r in db.all("SELECT a.* " + _AGENTS + " AND " + untried("agent", "a.key") +
                         " ORDER BY a.blocks DESC, a.key LIMIT ?", (MIN_BLOCKS, n)):
             out.append(("T1 agents 3+ blocks", "agent", r["key"], r))
-    if len(out) < n and _has(db, "ico_orgs"):
-        for r in db.all("SELECT o.* " + _ICO + " AND " + untried("ico", "o.ref") + " ORDER BY o.ref LIMIT ?",
-                        (*ICO_RESULTS, n - len(out))):
-            out.append(("T2 ICO", "ico", r["ref"], r))
+    def ico() -> None:
+        if len(out) < n and _has(db, "ico_orgs"):
+            for r in db.all("SELECT o.* " + _ICO + " AND " + untried("ico", "o.ref") + " ORDER BY o.ref LIMIT ?",
+                            (*ICO_RESULTS, n - len(out))):
+                out.append(("T2 ICO", "ico", r["ref"], r))
+    if not ico_late:
+        ico()
     if _has(db, "ch_bulk"):
         tiers = bulk_tiers(today) + ([rest_tier(today)] if rest else [])
         seen: set = set()
         for tier, where, order in tiers:
+            if ico_late and tier == REST_TIER:
+                ico()
             if len(out) >= n:
                 break
             for r in db.all("SELECT b.* " + _BULK_BASE + where + " AND " + untried("bulk", "b.company_no") +
@@ -139,6 +146,10 @@ def next_rows(db, today: date, n: int, prefix: str = "", rest: bool = False) -> 
                     continue
                 seen.add(r["company_no"])
                 out.append((tier, "bulk", r["company_no"], r))
+        if ico_late and not rest:
+            ico()
+    elif ico_late:
+        ico()
     return out
 
 
@@ -187,7 +198,7 @@ def run_pass(ctx, store: Store, max_new: int, workers: int, mode: dict, n_rows: 
     ensure(ctx)
     t0 = time.monotonic()
     rows = (mode["rows_fn"](ctx.db, ctx.now().date(), n_rows) if mode.get("rows_fn") else
-            next_rows(ctx.db, ctx.now().date(), n_rows, mode["prefix"], mode["rest"]))
+            next_rows(ctx.db, ctx.now().date(), n_rows, mode["prefix"], mode["rest"], mode.get("ico_late", False)))
     if not rows:
         return []
     keep_captcha = keep_captcha_sites(ctx)

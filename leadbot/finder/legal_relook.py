@@ -159,7 +159,8 @@ def report_lines(db, limits, today: date) -> list[str]:
     return out
 
 
-def measure(db, client, ua: str, today: date, n: int, look=None, workers: int = 8) -> list[str]:
+def measure(db, client, ua: str, today: date, n: int, look=None, workers: int = 8, tier: str | None = None
+            ) -> list[str]:
     """Read-only: n pool rows (random within the tiers, best tiers first) looked up the way the pass would; sites
     by proof and where it was found, and the CAPTCHA kind of every site whose home page loads one (card B).
     Nothing stored, no cache written."""
@@ -169,7 +170,8 @@ def measure(db, client, ua: str, today: date, n: int, look=None, workers: int = 
     from .slug_rerun import alts_of
     rows: list = []
     seen: set = set()
-    for tier, sic, rx in TIERS:
+    tiers = [t for t in TIERS if not tier or t[0].split()[0] == tier.upper()] or TIERS
+    for tname, sic, rx in tiers:
         if len(rows) >= n:
             break
         for r in _sql_rows(db, sic, None, max(200, n * 8), random_order=True):
@@ -177,7 +179,7 @@ def measure(db, client, ua: str, today: date, n: int, look=None, workers: int = 
                 break
             if r["company_no"] not in seen and in_pool(r, rx, today):
                 seen.add(r["company_no"])
-                rows.append((tier, r))
+                rows.append((tname, r))
     if not rows:
         return ["nothing in the legal-page re-look pool"]
     items = [(tier, r["name"], r["company_no"], r["postcode"], tuple(alts_of("bulk", r))) for tier, r in rows]
@@ -203,12 +205,16 @@ def measure(db, client, ua: str, today: date, n: int, look=None, workers: int = 
     caps = Counter((g.hints or {}).get("captcha_kind") or "other" for _t, _n, g in hard if (g.hints or {}).get("captcha"))
     named_no_proof = sum(1 for _t, _n, g, tr in res if not g.site and any(
         "names the firm, no proof" in str(s.get("result")) for s in tr))
+    steps = Counter(re.sub(r"^\d+ own", "N own", str(s.get("result"))) for _t, _n, g, tr in res if not g.site
+                    for s in tr if s.get("step") == "legal")
     out = [f"Legal-page re-look measure (read-only, nothing stored): {len(res)} pool rows "
            f"({', '.join(f'{k.split()[0]} {v}' for k, v in Counter(t for t, *_ in res).items())}).",
            f"  proven sites (company number / registered name + postcode): {len(hard)} ({len(hard) / len(res):.0%}); "
            f"of which found on a legal / about page: {len(legal)}",
            f"  sites with only a name proof (NOT taken by this pass): {len(soft)}",
            f"  still 'names the firm, no proof': {named_no_proof}",
+           "  legal-page step on sites that named the firm without proof: "
+           + (", ".join(f"{k} {v}" for k, v in steps.most_common(8)) or "never reached"),
            f"  proven sites whose home page loads a CAPTCHA (card B): {sum(caps.values())} - "
            + (", ".join(f"{k} {v}" for k, v in caps.items()) or "none")
            + " (kept only when finder.keep_captcha_sites is on and never a bot wall)",
@@ -226,6 +232,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--measure", action="store_true")
     ap.add_argument("--n", type=int, default=50, help="pool rows for --measure")
+    ap.add_argument("--tier", choices=["L1", "L2", "L3", "L4", "L5"], help="--measure only this tier")
     a = ap.parse_args(argv)
     if not (a.report or a.measure):
         ap.error("give --report or --measure (this command never changes anything)")
@@ -243,7 +250,7 @@ def main(argv: list[str] | None = None) -> int:
         from ..http import USER_AGENT
         client = httpx.Client(headers={"User-Agent": USER_AGENT, "Accept-Language": "en-GB,en;q=0.8"},
                               follow_redirects=True, timeout=20.0)
-        lines += measure(db, client, USER_AGENT, today, max(1, min(a.n, 50)))
+        lines += measure(db, client, USER_AGENT, today, max(1, min(a.n, 50)), tier=a.tier)
     for line in lines:
         print(line)
     _sys.stdout.flush()
