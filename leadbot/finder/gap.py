@@ -60,8 +60,12 @@ def agent_candidates(ctx, n: int) -> list:
     from . import agents
     agents.ensure_table(ctx)
     s = settings(ctx)
+    ruled_out = ""                   # LEAD3: agents the relink pass ruled out (excluded / not an agent / ambiguous)
+    if "relink" in {r["name"] for r in ctx.db.all("PRAGMA table_info(ch_agents)")}:
+        ruled_out = "AND COALESCE(relink, '') NOT LIKE 'skip:%' "
     rows = ctx.db.all("SELECT * FROM ch_agents WHERE state='done' AND firm_id IS NULL AND COALESCE(site,'')='' AND "
-                      "blocks >= ? ORDER BY blocks DESC, key LIMIT ?", (int(s["agent_min_blocks"]), int(n) * 3 + 20))
+                      "blocks >= ? " + ruled_out + "ORDER BY blocks DESC, key LIMIT ?",
+                      (int(s["agent_min_blocks"]), int(n) * 3 + 20))
     out = []
     for r in rows:
         if ctx.db.kv_get(f"gap_agent:{r['key']}") or agents.NOT_AGENT.search(r["label"] or ""):
@@ -85,12 +89,12 @@ def agent_websites(ctx, store, max_new: int) -> list[int]:
         return ids
     looked = found = 0
     for a in agent_candidates(ctx, left):
-        if store.halt or not chm._brave_ready(ctx, store):
+        if store.halt or not brave.ready(ctx, store, brave.AGENT_NOTE):
             break                                   # no Brave now (no key, budget, run cap): try again next run
         if store.name_blocked(a["label"]) or store.known_name(a["label"]):    # excluded, or already a firm
             ctx.db.kv_set(f"gap_agent:{a['key']}", "skipped")
             continue
-        site = brave.find_website(ctx, store, a["label"], None)
+        site = brave.find_website(ctx, store, a["label"], None, note=brave.AGENT_NOTE)
         looked += 1
         ctx.db.kv_set(day_key, str(used + looked))
         ctx.db.kv_set(f"gap_agent:{a['key']}", site or "none")
