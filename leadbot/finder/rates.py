@@ -31,6 +31,8 @@ SOURCE (OFF: it reads only the files a person has listed after reading the counc
       rates:
         files:
           - {council: "<council>", url: "https://<host>/<list>.csv"}     # CSV or XLSX, <= 25 MB
+          - {council: "<council>", page: "https://<host>/<foi page>", match: "all-accounts"}   # a new file each
+                                                                                             # quarter: read from the page
 Empty list (the default) = off. Barnet / Camden and non-https URLs are ignored even when listed. Each file is fetched
 at most every 28 days (robots.txt checked, only when it changed). Kept (table rates_companies): company ratepayers
 whose legal or 't/a' name is a property business's (is_property) and that pay rates in our area - the legal name, the
@@ -295,8 +297,11 @@ def ensure_table(ctx) -> None:
 
 def files(ctx) -> list[dict]:
     """The council files a person cleared after reading the council's page and re-use terms: limits
-    finder.rates.files [{council, url (https CSV / XLSX)}]. Empty (the default) = the source is OFF. Barnet / Camden
-    (by council name or file host) and anything that is not https are ignored."""
+    finder.rates.files [{council, url (https CSV / XLSX)}] or [{council, page (https), match}] - a council that
+    publishes a new file every quarter under a new address (Croydon: .../2026-06/all-accounts-...-q1.xlsx) is listed
+    by its page, and each refresh reads the page's current file (the first link matching `match`, else the best-ranked
+    CSV / XLSX). Empty (the default) = the source is OFF. Barnet / Camden (by council name, file or page host) and
+    anything that is not https are ignored."""
     try:
         listed = ctx.limits.get("finder", "rates", "files", default=()) or ()
     except Exception:                                    # noqa: BLE001 - no limits: off
@@ -305,11 +310,34 @@ def files(ctx) -> list[dict]:
     for f in listed if isinstance(listed, (list, tuple)) else ():
         if not isinstance(f, Mapping) or not f.get("council"):
             continue
-        url = str(f.get("url") or "")
-        if not url.lower().startswith("https://") or never(str(f["council"])) or never(url):
+        url, page = str(f.get("url") or ""), str(f.get("page") or "")
+        where = url or page
+        if not where.lower().startswith("https://") or never(str(f["council"])) or never(where):
             continue
-        out.append({"council": str(f["council"])[:80], "url": url})
+        out.append({"council": str(f["council"])[:80], "url": url, "page": "" if url else page,
+                    "match": str(f.get("match") or "")[:80] or None})
     return out
+
+
+def _resolve(ctx, f: dict) -> str | None:
+    """The file's address: as listed, or the current one on the council's page (polite fetcher: robots, delay)."""
+    if f["url"]:
+        return f["url"]
+    if not ctx.fetcher.allowed(f["page"]):
+        ctx.db.log_event("source_error", source=SOURCE, data={"error": "robots.txt disallows the page",
+                                                              "council": f["council"]})
+        return None
+    pg = ctx.fetcher.get(f["page"], use_cache=False)
+    if not pg.ok:
+        ctx.db.log_event("source_error", source=SOURCE, data={"error": f"page {pg.error or pg.block_why or pg.status}",
+                                                              "council": f["council"]})
+        return None
+    u = pick_file(links_on(pg.text, pg.final_url), f["match"])
+    if not u or never(u) or not u.lower().startswith("https://"):
+        ctx.db.log_event("source_error", source=SOURCE, data={"error": "no matching file on the page",
+                                                              "council": f["council"]})
+        return None
+    return u
 
 
 def enabled(ctx) -> bool:
@@ -357,7 +385,7 @@ def refresh(ctx, force: bool = False) -> list[dict]:
     work = Path(ctx.settings.data_dir) / "rates"
     work.mkdir(parents=True, exist_ok=True)
     for f in files(ctx):
-        k = _key(f["url"])
+        k = _key(f["url"] or f["page"])
         last = ctx.db.kv_get(f"rates_checked:{k}")
         if not force and last:
             try:
@@ -366,21 +394,32 @@ def refresh(ctx, force: bool = False) -> list[dict]:
             except ValueError:
                 pass
         ctx.db.kv_set(f"rates_checked:{k}", today.isoformat())
-        if not ctx.fetcher.allowed(f["url"]):
+        url = _resolve(ctx, f)
+        if not url:
+            continue
+        if not ctx.fetcher.allowed(url):
             ctx.db.log_event("source_error", source=SOURCE, data={"error": "robots.txt disallows",
                                                                   "council": f["council"]})
             continue
         headers = {}
-        if ctx.db.kv_get(f"rates_etag:{k}"):
+        if ctx.db.kv_get(f"rates_etag:{k}") and ctx.db.kv_get(f"rates_file:{k}") == url:
             headers["If-None-Match"] = ctx.db.kv_get(f"rates_etag:{k}")
-        dest = work / (f"{k}.xlsx" if f["url"].lower().split("?")[0].endswith(".xlsx") else f"{k}.csv")
-        res, hdr = fetch_file(ctx.fetcher.client, f["url"], dest, headers)
+        dest = work / f"{k}.dat"
+        res, hdr = fetch_file(ctx.fetcher.client, url, dest, headers)
         if res == "same":
             continue
         if res != "ok":
             ctx.db.log_event("source_error", source=SOURCE, data={"error": res, "council": f["council"]})
             continue
         ctx.db.kv_set(f"rates_etag:{k}", hdr.get("etag", ""))
+        ctx.db.kv_set(f"rates_file:{k}", url)
+        kind = file_kind(dest.read_bytes()[:1024])
+        if kind not in ("csv", "xlsx"):
+            ctx.db.log_event("source_error", source=SOURCE, data={"error": f"not a CSV / XLSX file ({kind})",
+                                                                  "council": f["council"]})
+            continue
+        if kind == "csv":
+            plain_text(dest)
         try:
             rows = list(rows_of(dest))
         except Exception as e:                           # noqa: BLE001 - an odd file never stops the others
@@ -551,6 +590,105 @@ PAGE_MINUS = re.compile(r"(?i)pay|relief|discount|exempt|grant|covid|apply|appea
                         r"hardship|retail|revaluation|contact|moving|privacy|form")
 FILE_LINK = re.compile(r"(?i)\.(csv|xlsx|xls|ods|pdf|json)(?:$|\?)")
 READABLE = re.compile(r"(?i)\.(csv|xlsx)(?:$|\?)")
+# B4 live (diag b4-rates-p1): Brent's FOI page publishes quarterly reports but no link ends in .csv / .xlsx - links
+# like /media/123/download with 'Business rates accounts (XLSX, 1MB)' as their text count too
+FILE_TEXT = re.compile(r"(?i)\b(?:csv|xlsx|excel|spreadsheet)\b")
+FILE_PATH = re.compile(r"(?i)/(?:media|download|downloads|documents?|files?|asset)s?/|/download(?:$|\?)")
+# Croydon publishes 'all accounts', 'new accounts' and 'empty properties': the whole list first
+FILE_RANK = (re.compile(r"(?i)\ball\b.*account|account.*\ball\b|ratepayers?|full list|nndr list|rates list"),
+             re.compile(r"(?i)account|list|occupied|business rates|nndr"),
+             re.compile(r"(?i)new\b|credit|empty|empties|relief"))
+
+
+# Havering / Harrow (live b4-rates-p2): councils on the Jadu CMS link a download page /downloads/download/<n>/... and
+# the file itself /downloads/file/<n>/... - no file ending, and the link text rarely says 'CSV'
+JADU = re.compile(r"(?i)/downloads/(?:download|file)/\d+")
+
+
+def file_link(url: str, text: str) -> bool:
+    """A link to a data file: a file ending, a council download path, or a download path whose text names a
+    spreadsheet."""
+    return bool(FILE_LINK.search(url)) or bool(JADU.search(url)) or \
+        (bool(FILE_TEXT.search(text or "")) and bool(FILE_PATH.search(url)))
+
+
+def readable_link(url: str, text: str) -> bool:
+    """A file we can look inside (CSV / XLSX): by its ending, else by the link text saying so (not XLS / PDF)."""
+    if READABLE.search(url):
+        return True
+    if FILE_LINK.search(url):
+        return False
+    t = text or ""
+    if re.search(r"(?i)\b(?:pdf|xls)\b(?!x)", t):
+        return False
+    return bool(re.search(r"(?i)\b(?:csv|xlsx)\b", t)) or (bool(JADU.search(url)) and bool(
+        re.search(r"(?i)rates|nndr|liabilit|account|ratepayer", url + " " + t)))
+
+
+def link_rank(url: str, text: str) -> int:
+    both = f"{url} {text}"
+    for i, rx in enumerate(FILE_RANK):
+        if rx.search(both):
+            return i
+    return len(FILE_RANK)
+
+
+def links_on(html: str, base: str) -> list[tuple[str, str]]:
+    """(url, link text) of every data-file link on a page."""
+    from bs4 import BeautifulSoup
+    out: list[tuple[str, str]] = []
+    for a in BeautifulSoup(html or "", "lxml").find_all("a", href=True):
+        fu = urljoin(base, a["href"])
+        t = " ".join(a.get_text(" ").split())[:80]
+        if fu.startswith("http") and file_link(fu, t) and fu not in [x for x, _ in out]:
+            out.append((fu, t))
+    return out
+
+
+def pick_file(links: list[tuple[str, str]], match: str | None = None) -> str | None:
+    """The file to read from a council page: the first link matching `match` (a person's pattern, e.g.
+    'all-accounts'), else the best-ranked readable one (the whole list before new accounts / empties)."""
+    if match:
+        try:
+            rx = re.compile(match, re.I)
+        except re.error:
+            return None
+        return next((u for u, t in links if rx.search(u) or rx.search(t)), None)
+    ok = sorted((x for x in links if readable_link(x[0], x[1])), key=lambda x: link_rank(x[0], x[1]))
+    return ok[0][0] if ok else None
+
+
+def file_kind(head: bytes) -> str:
+    """What a download really is: xlsx | xls (old binary Excel) | html (a portal page, not the file) | pdf | csv."""
+    h = head.lstrip()[:600].lower()
+    if head[:2] == b"PK":
+        return "xlsx"
+    if head[:4] == b"\xd0\xcf\x11\xe0":
+        return "xls"
+    if head[:4] == b"%PDF":
+        return "pdf"
+    if h.startswith((b"<!doctype html", b"<html")) or b"<html" in h[:200]:
+        return "html"
+    return "csv"
+
+
+def plain_text(dest: Path) -> None:
+    """A CSV saved as UTF-16 (SharePoint / Excel 'Unicode text') is rewritten as UTF-8 so the columns can be read (live
+    b4-rates-p2: Islington's quarterly CSVs showed no recognisable column)."""
+    head = dest.read_bytes()[:4000]
+    if head[:2] in (b"\xff\xfe", b"\xfe\xff") or (head and head.count(b"\x00") > len(head) // 4):
+        enc = "utf-16" if head[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-16-le" if head[1:2] == b"\x00"
+                                                                         else "utf-16-be")
+        dest.write_text(dest.read_bytes().decode(enc, errors="replace"), encoding="utf-8")
+
+
+def header_like(row: list) -> list[str] | None:
+    """A first row that can only be column names (no digit, no postcode, no company name): shown when no ratepayer
+    column was recognised, so the lead can see what the file calls it. A row that could be data is never shown."""
+    cells = [str(c or "").strip() for c in row or []]
+    if not cells or any(re.search(r"\d", c) or len(c) > 40 for c in cells) or _looks_like_data(cells):
+        return None
+    return [c for c in cells if c][:30]
 # a sentence that may forbid marketing use (shown with '!!': that council is never used unless a person reading the
 # whole page finds otherwise)
 BAN = re.compile(r"(?i)(?:\bnot\b|\bnever\b)[^.]{0,60}\b(?:for|in|to)\b[^.]{0,30}\b(?:marketing|commercial|sales|"
@@ -647,6 +785,28 @@ class _Probe:
         if res != "ok":
             self.out(f"    {label[:40]} {url[:140]}: {res}")
             return
+        kind = file_kind(dest.read_bytes()[:1024])
+        if kind != "csv" and kind != "xlsx":
+            what = {"html": "a web page, not the file (a data-portal page: its download link is on it)",
+                    "xls": "old Excel .xls (not readable here: CSV / XLSX only)", "pdf": "a PDF (not readable here)"}
+            if kind == "html":
+                inner = self._links_on(dest.read_text(errors="replace"), url)
+                dest.unlink(missing_ok=True)
+                self.out(f"    {label[:40]} {url[:120]}: {what[kind]}"
+                         + (f"; its file links: {', '.join(u[:110] for u, _ in inner[:3])}" if inner else ""))
+                nxt = next((u for u, t in inner if readable_link(u, t) and u != url), None)
+                if nxt and self.files_left > 0 and not getattr(self, "_inner", False):
+                    self._inner = True
+                    try:
+                        self.look_inside(label, nxt)
+                    finally:
+                        self._inner = False
+                return
+            dest.unlink(missing_ok=True)
+            self.out(f"    {label[:40]} {url[:140]}: {what[kind]}")
+            return
+        if kind == "csv":
+            plain_text(dest)
         try:
             rows = []
             for r in rows_of(dest):
@@ -662,8 +822,9 @@ class _Probe:
         self.out(f"    FILE {label[:40]} | {urlparse(url).netloc}{urlparse(url).path[-60:]}")
         if st.get("no_header"):
             first = next((r for r in rows if r), [])
-            self.out(f"      NO ratepayer column found; first row has {len(first)} cells "
-                     f"(names of columns or data - not shown)")
+            names = header_like(first)
+            self.out(f"      NO ratepayer column found; first row has {len(first)} cells: "
+                     + (" | ".join(names) if names else "could be data - not shown"))
             return
         self.out(f"      columns ({len(st['header'] or [])}): {' | '.join(st['header'] or [])}")
         self.out(f"      read as: {st['columns']}")
@@ -680,6 +841,10 @@ class _Probe:
         for c in picks:
             label = c["name"] + (f" (t/a {c['trading']})" if c.get("trading") else "")
             self.out(f"        e.g. {label[:80]:80} {(c['postcodes'] or ['-'])[0]}")
+
+    @staticmethod
+    def _links_on(html: str, base: str) -> list[tuple[str, str]]:
+        return links_on(html, base)
 
     def catalogue(self, places: list[str]) -> None:
         seen: dict[str, dict] = {}
@@ -765,18 +930,17 @@ class _Probe:
             if self.late():
                 self.out("    time box reached")
                 return
+            if JADU.search(c) or FILE_LINK.search(c):            # the sitemap names the file itself
+                if self.f.allowed(c):
+                    self.look_inside(council, c)
+                continue
             page = self.f.get(c) if self.f.allowed(c) else None
             if page is None or not page.ok:
                 self.out(f"    {c[:120]}: " + ("DISALLOWED by robots.txt" if page is None else
                                                 f"not readable ({page.error or page.block_why or page.status})"))
                 continue
             pages += 1
-            from bs4 import BeautifulSoup
-            links = []
-            for a in BeautifulSoup(page.text, "lxml").find_all("a", href=True):
-                fu = urljoin(page.final_url, a["href"])
-                if FILE_LINK.search(fu) and fu not in [x for x, _ in links]:
-                    links.append((fu, " ".join(a.get_text(" ").split())[:60]))
+            links = self._links_on(page.text, page.final_url)
             self.out(f"    page {page.final_url[:120]}: files linked {len(links)}")
             for fu, t in links[:8]:
                 self.out(f"      {t[:50]:50} {fu[:150]}")
@@ -789,9 +953,7 @@ class _Probe:
                          f"reading the whole page finds otherwise")
                 return
             taken = 0
-            readable = sorted((x for x in links if READABLE.search(x[0])),
-                              key=lambda x: 0 if (RATES_PAGE.search(x[0] + " " + x[1])
-                                                  or RATES_PAGE2.search(x[0] + " " + x[1])) else 1)
+            readable = sorted((x for x in links if readable_link(x[0], x[1])), key=lambda x: link_rank(x[0], x[1]))
             for fu, t in readable:
                 if taken < 2:
                     if self.late():

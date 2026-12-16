@@ -238,7 +238,10 @@ finder:
     files: []                      # rates.py). OFF while empty. A person lists a council's file here ONLY after reading
                                    # the council's page and re-use terms ('leadbot finder.rates --probe' prints them):
                                    # - {council: "Waltham Forest", url: "https://.../business-rates.csv"}  (https CSV /
-                                   # XLSX). 'Not for marketing' = never; Barnet and Camden are ignored even if listed.
+                                   # XLSX), or for a council with a new file each quarter the PAGE + a pattern:
+                                   # - {council: "Croydon", page: "https://.../business-rates-freedom-information-
+                                   #   requests", match: "all-accounts"}. 'Not for marketing' = never; Barnet and
+                                   # Camden are ignored even if listed.
   mojeek:                          # B4 16 Dec: Mojeek Search API (finder/mojeek.py), OFF. PAID - Ray's decision; he has
     plan: ""                       # NOT signed up and the bot never signs up. Only 'business' (the plan whose terms
     results: 40                    # allow keeping results) lets it run, with MOJEEK_KEY, budget and tunables
