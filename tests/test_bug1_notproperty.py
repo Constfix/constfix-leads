@@ -42,7 +42,10 @@ def test_live_non_property_firms_are_dropped(name, strong, why):
     ("GREEN LETTINGS LTD", "Letting agents in Croydon"),
     ("ACME BLOCK MANAGEMENT LTD", "Block managers in Hackney"),
     ("MAYES ESTATES LTD", "Mayes Estates - residential lettings and property management"),
-    ("SURREY SURVEYORS LTD", "Chartered surveyors - homebuyer and building surveys")])
+    ("SURREY SURVEYORS LTD", "Chartered surveyors - homebuyer and building surveys"),
+    ("Asbestos Removal & Surveys in Reigate", "Asbestos Removal & Surveys in Reigate & Redhill, Surrey RH2"),   # live #3324
+    ("LLOYD BOLAM INSURANCE BROKERS LTD", "Chartered insurance brokers: home, motor and commercial property insurance"),
+    ("ARROW CLAIMS MANAGEMENT LTD", "Property insurance claims management - escape of water, fire and flood")])
 def test_real_property_firms_are_never_dropped(name, strong):
     assert oddities.judge(name, strong, "core", "letting agent that manages property")[0] is None
 

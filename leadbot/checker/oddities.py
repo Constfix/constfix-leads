@@ -85,7 +85,7 @@ RULES: list[tuple[str, str, re.Pattern, re.Pattern | None, str, object]] = [
      None, "reject", "motor trade (cars / garages): not a lead"),
     ("removals", "both", re.compile(r"(?i)\b(?:removals?\b|removal (?:company|firm|services?)|man (?:and|&|with a) van|"
                                     r"moving company|movers\b)"),
-     re.compile(r"(?i)house clearance|property clearance"),
+     re.compile(r"(?i)house clearance|property clearance|asbestos|mould|damp|graffiti|waste|rubbish|knotweed|pest"),
      "reject", "removals firm: another trade, not a lead"),
     ("recruitment", "both", re.compile(r"(?i)\b(?:recruitment|recruiters?\b|recruiting agency|staffing (?:agency|solutions)|"
                                        r"employment agency|headhunt\w*|talent (?:acquisition|agency))"),
