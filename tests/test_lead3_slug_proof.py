@@ -138,3 +138,37 @@ def test_reguess_of_looked_up_rows_runs_only_with_the_switch(ctx, monkeypatch):
     assert "vineltd.co.uk" not in web.dns and not any(h.startswith("jsmith") for h in web.dns)   # no full-name form
     assert [r["ref"] for r in ctx.db.all("SELECT ref FROM slug_tries")] == ["07777777"]   # no sector word: never picked
     assert ctx.db.scalar("SELECT site FROM ch_bulk WHERE company_no='07777777'") == "https://bubbleproperties.com/"
+
+
+def test_slug_evidence_lists_what_a_person_needs_to_judge():
+    ev = G.slug_evidence(["<p>Lindsay Lettings, 12 Church Street, Enfield EN2 6BE. Tel 020 8123 4567</p>"
+                          "<footer>© 2025 Lindsay Lettings Ltd. Registered in England. Company No. 07777777</footer>"])
+    assert ev["postcodes"] == ["EN2 6BE"] and ev["landline"] is True and ev["company_numbers"] == ["07777777"]
+    assert ev["legal_lines"] and "Lindsay Lettings" in ev["legal_lines"][0]
+
+
+def test_slug_only_spot_check_samples_the_f1_pool_and_prints_each_match_with_evidence(ctx):
+    from leadbot.finder import ch_bulk
+    ch_bulk.ensure_table(ctx)
+    for no, name, sic in (("07777777", "LINDSAY LETTINGS LTD", "68310"), ("08888888", "OPTIONSUN LTD", "68310"),
+                          ("09999999", "BUBBLE PROPERTIES LTD", "68320")):
+        ctx.db.execute("INSERT INTO ch_bulk(company_no, name, sic, postcode, state) VALUES (?,?,?,?,?)",
+                       (no, name, sic, "N1 1AA", "done"))
+    rows = guess_sample.sample_slug(ctx.db, "68310", 50)
+    assert [r["company_no"] for r in rows] == ["07777777"]                 # sector word + full-name form, this code
+
+    def look(client, ua, name, no, pc, alt_names=(), trace=None, candidates_for=None, slug=None, **kw):
+        assert candidates_for is G.slug_candidates and slug is not None
+        trace.append({"step": "fetch", "result": "full-name domain (slug)",
+                      "evidence": {"postcodes": ["EN2 6BE"], "landline": True, "company_numbers": [],
+                                   "legal_lines": []}})
+        return G.Guess("https://lindsaylettings.co.uk/", 1, 0.1, "full-name domain", {}, "slug")
+    out = guess_sample.run_slug_only(ctx.db, None, "UA", "68310", 50, ch_search=lambda n: [], look=look)
+    assert "'slug' (F1) matches: 1" in out
+    assert "MATCH LINDSAY LETTINGS LTD (07777777, registered N1 1AA) -> https://lindsaylettings.co.uk/" in out
+    assert "site postcodes ['EN2 6BE']; London landline yes" in out
+
+
+def test_slug_only_flag_is_allowlisted():
+    from deploy.updater import core
+    assert core.parse_request("leadbot finder.guess_sample --sic 68310 --n 50 --slug-only")

@@ -27,6 +27,7 @@ SOURCE_BASE = {"forms_used": 0.9, "osm": 0.45, "directory": 0.4, "ch_bulk": 0.35
                "rsh": 0.4,         # registered providers of social housing (finder/rsh.py): landlords that order repairs
                "rmc_self": 0.35,   # self-managed residents' block companies with their own website (finder/rmc_self.py)
                "agent_relink": 0.45,   # LEAD3: lost managing agents of 3+ residents' block companies (agent_relink.py)
+               "rmc_agent": 0.55,  # R3 round 3 card B: agents of 2+ agent-run block companies (rmc_self.agent_firms)
                "claude_ws": 0.35}      # LEAD3: Claude web search (claude_search.py): pre-filtered independents
 FORM_PLUGINS = ("cf7", "wpforms", "gravity", "elementor_form")
 

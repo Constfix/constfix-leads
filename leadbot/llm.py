@@ -85,7 +85,9 @@ class LLM:
                 self.prefill_ok, use_prefill = False, False
                 body["messages"] = msgs[:1]
                 r = self.client.post(url, headers=headers, json=body)
-            if r.status_code == 400 and "thinking" in body:   # still refused: the no-thinking setting, never again
+            if r.status_code == 400 and "thinking" in body and "thinking" in (r.text or "").lower():
+                # still refused, and the API names the no-thinking setting: never again (review A6: any other 400 -
+                # one oversized prompt - must not switch it off for the life of the process)
                 self.thinking_off_ok = False
                 body.pop("thinking")
                 why = " ".join((r.text or "").split())[:200]
@@ -168,7 +170,7 @@ def web_search(llm: "LLM", system: str, user: str, *, spend_provider: str, max_u
     headers = {"x-api-key": llm.key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
     url = "https://api.anthropic.com/v1/messages"
     r = llm.client.post(url, headers=headers, json=body)
-    if r.status_code == 400 and "thinking" in body:
+    if r.status_code == 400 and "thinking" in body and "thinking" in (r.text or "").lower():
         body.pop("thinking")
         r = llm.client.post(url, headers=headers, json=body)
     if r.status_code != 200:

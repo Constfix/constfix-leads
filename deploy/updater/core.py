@@ -231,7 +231,8 @@ MODULES: dict[str, dict] = {
     "golive_check": {"pos": set(), "flags": {}},
     "checker.recheck": {"pos": set(), "flags": {"--limit": _int(1, 5000), "--refact-all": None}},
     "checker.email_cleanup": {"pos": set(), "flags": {}},
-    "supply": {"pos": set(), "flags": {"--report": None, "--loosened": None}},   # --loosened: read-only list
+    # --loosened: read-only list; --watch (B6): read-only per-day supply / rotation-wave / opt-out watch, last 7 days
+    "supply": {"pos": set(), "flags": {"--report": None, "--loosened": None, "--watch": None}},
     "finder.source_score": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 120)}},  # IMP1 (read-only)
     "finder.claude_sites": {"pos": set(), "flags": {"--measure": None, "--days": _int(1, 120)}},  # BLOCKB (read-only)
     "checker.segment_rescue": {"pos": set(), "flags": {"--limit": _int(1, 2000)}},   # IMP1: dry run only (no --apply)
@@ -266,7 +267,8 @@ MODULES: dict[str, dict] = {
     # BUG1 16 Dec: why looked-up register companies got no website; before / after wider domain shapes (read-only,
     # <= 50 companies, the finder's own polite lookups; nothing stored)
     "finder.guess_sample": {"pos": set(), "flags": {"--sic": _choice(*CH_CODES), "--n": _int(1, 50),
-                                                    "--seed": _int(1, 1000)}},
+                                                    "--seed": _int(1, 1000),
+                                                    "--slug-only": None}},   # LEAD3: F1 spot-check material
     "finder.cc_files": {"pos": set(), "flags": {"--report": None, "--portal": _choice("fixflo", "dwellant", "all"),
                                                 "--sample": _int(0, 40), "--crawl": CRAWL}},
     "forms.prefilter": {"pos": set(), "flags": {"--report": None}},     # agent 10: learned form success rates

@@ -262,6 +262,18 @@ finder:
     results: 40                    # allow keeping results) lets it run, with MOJEEK_KEY, budget and tunables
                                    # sources.mojeek > 0. Never 'startup' (1-hour cache only).
 
+llm:
+  monthly_cap_usd: 50              # Ray (15 Dec 17:36): "ai this month cost increase it its okey" - was 5
+
+checker:
+  rejudge:                         # BUG1 (16 Dec): verified firms nobody has contacted, judged once with the CURRENT fit
+    "on": true                       # rules (checker/rejudge.py). ON (lead, 16 Dec ~03:45 UTC: dry run read - 20 drops, all right, after V&M fix caf7a57): 'leadbot
+    per_hour: 200                  # checker.rejudge --report'. Then on: up to per_hour firms an hour, clear rejects only.
+  team_page:                       # ENH2 (16 Dec): email-lane firms with only general inboxes - a named person's address the
+    "on": false                      # firm publishes on its own team page (checker/team_page.py). OFF until 'leadbot
+    per_run: 30                    # checker.team_page --report' has been read; then up to per_run firms an hour.
+
+daily_report_time: "18:00"
 voice:                             # B4 16 Dec: AI phone calls to firms that agreed to hear from ConstFix (leadbot/voice/).
   enabled: false                   # OFF. Ray (16 Dec 20:46 Tbilisi): 159 block-management firms consented to AI calls
   monthly_cap_gbp: 0               # from ConstFix; he keeps the agreements. Calls need ALL of: enabled, a cap > 0,
@@ -277,16 +289,3 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   model: claude-haiku-5-5          # the cheap model for the conversation
   record: false                    # Twilio recordings: only once the opening line tells callers they are recorded
   public_url: ""                   # https address of the Twilio relay (fallback only)
-
-llm:
-  monthly_cap_usd: 50              # Ray (15 Dec 17:36): "ai this month cost increase it its okey" - was 5
-
-checker:
-  rejudge:                         # BUG1 (16 Dec): verified firms nobody has contacted, judged once with the CURRENT fit
-    "on": true                       # rules (checker/rejudge.py). ON (lead, 16 Dec ~03:45 UTC: dry run read - 20 drops, all right, after V&M fix caf7a57): 'leadbot
-    per_hour: 200                  # checker.rejudge --report'. Then on: up to per_hour firms an hour, clear rejects only.
-  team_page:                       # ENH2 (16 Dec): email-lane firms with only general inboxes - a named person's address the
-    "on": false                      # firm publishes on its own team page (checker/team_page.py). OFF until 'leadbot
-    per_run: 30                    # checker.team_page --report' has been read; then up to per_run firms an hour.
-
-daily_report_time: "18:00"

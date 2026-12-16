@@ -37,7 +37,10 @@ def test_records_and_portals_count(ctx):
     ctx.db.executescript(SCHEMA)
     fid = _firm(ctx)
     base, _ = P.score(ctx.db, fid, SMALL, {"closeness": 0.8})
-    ctx.db.execute("INSERT INTO ch_agents(key, label, blocks, firm_id) VALUES ('quill block', 'QUILL', 12, ?)", (fid,))
+    from leadbot.finder.agent_relink import ensure_link_col
+    ensure_link_col(ctx.db)                                     # lead 16 Dec: only a strict link counts
+    ctx.db.execute("INSERT INTO ch_agents(key, label, blocks, firm_id, link_how) VALUES ('quill block', 'QUILL', 12, ?, "
+                   "'company number (check)')", (fid,))
     ctx.db.execute("INSERT INTO firm_portals(firm_id, portal, url, how) VALUES (?, 'fixflo', 'https://quill.fixflo.com', "
                    "'link')", (fid,))
     p, why = P.score(ctx.db, fid, SMALL, {"closeness": 0.8})

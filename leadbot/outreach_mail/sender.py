@@ -162,9 +162,11 @@ def _big_managers_due(ctx, st: tuple, day0: str, limit: int) -> list:
         cutoff_day = (today(ctx) - timedelta(days=email_gap_days(ctx))).isoformat()   # not rotation_days (lead 16 Dec)
         ph = ",".join("?" * len(st))
         # big_blocks NULL (in the email lane before it was recorded): the firm's own Companies House count (BUG2 16 Dec)
-        has_ch = bool(ctx.db.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ch_agents'"))
-        bb = ("COALESCE(f.big_blocks, (SELECT MAX(a.blocks) FROM ch_agents a WHERE a.firm_id=f.id), 0)" if has_ch
-              else "COALESCE(f.big_blocks,0)")
+        has_ch = bool(ctx.db.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ch_agents'")) and \
+            "link_how" in {c["name"] for c in ctx.db.all("PRAGMA table_info(ch_agents)")}
+        from leadbot.finder.agent_relink import strict_sql             # lead 16 Dec: strict links only
+        bb = (f"COALESCE(f.big_blocks, (SELECT MAX(a.blocks) FROM ch_agents a WHERE a.firm_id=f.id AND "
+              f"{strict_sql('a')}), 0)" if has_ch else "COALESCE(f.big_blocks,0)")
         return ctx.db.all(
             "SELECT f.id FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='email' "
             f"AND ({bb} >= ? OR EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id "

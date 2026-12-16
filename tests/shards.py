@@ -11,7 +11,12 @@ How: every shard collects the same tests, then takes WHOLE test files one at a t
 (an O_EXCL file per test file), the files with browser tests first, so the shards stay busy until the end and a file's
 module fixtures, order and state are the same as in a normal run. A module of independent tests may set
 SHARD_CHUNK = n: it is then taken n tests at a time (its module fixtures start once per piece; only for modules whose
-tests share no state, like the 81 independent pages of test_speed1_same_results). Every test runs exactly once. The
+tests share no state, like the 81 independent pages of test_speed1_same_results). Every test runs exactly once.
+
+`--shard-group I/N` (CI, B6 16 Dec): keep only group I of a FIXED split of the same units into N groups balanced by
+expected time (biggest first, each to the least-loaded group) - the same on every machine, so 4 CI machines each run
+one group, and every test runs on exactly one of them. It combines with --shards (each machine runs its group in
+several processes). The
 parent prints each shard's own pytest output, then one combined summary, and exits with the worst shard's code."""
 from __future__ import annotations
 
@@ -35,6 +40,9 @@ def addoption(parser) -> None:
     parser.addoption("--shards", type=int, default=None, metavar="N",
                      help="run the tests in N pytest processes side by side (whole files per process; "
                           "env LEADBOT_TEST_SHARDS). Default: one process, as before.")
+    parser.addoption("--shard-group", default=None, metavar="I/N",
+                     help="run only group I of N (1-based): a fixed split of the test files, the same on every "
+                          "machine, balanced by expected time (CI runs the 4 groups on 4 machines)")
 
 
 def wanted(config) -> int:
@@ -49,6 +57,29 @@ def wanted(config) -> int:
     if n < 2 or config.option.collectonly or getattr(config.option, "help", False):
         return 0
     return n
+
+
+def per_shard(args: list[str], i: int) -> list[str]:
+    """A shard's own copy of path options that must not be shared: --junitxml / --junit-xml PATH -> PATH.shard<i>.xml
+    (the parent's run would otherwise have every shard write the same file)."""
+    out, nxt = [], False
+    for a in args:
+        if nxt:
+            out.append(_shard_path(a, i))
+            nxt = False
+            continue
+        for opt in ("--junitxml=", "--junit-xml="):
+            if a.startswith(opt):
+                a = opt + _shard_path(a[len(opt):], i)
+        if a in ("--junitxml", "--junit-xml"):
+            nxt = True
+        out.append(a)
+    return out
+
+
+def _shard_path(p: str, i: int) -> str:
+    stem, dot, ext = p.rpartition(".")
+    return f"{stem}.shard{i + 1}.{ext}" if dot and "/" not in ext else f"{p}.shard{i + 1}"
 
 
 def child_args(args) -> list[str]:
@@ -109,7 +140,7 @@ def run_parent(config, n: int) -> int:
     try:
         for i in range(n):
             env = dict(os.environ, **{ENV_DIR: str(claims), ENV_INDEX: str(i)})
-            cmd = [sys.executable, "-m", "pytest", *args]
+            cmd = [sys.executable, "-m", "pytest", *per_shard(args, i)]
             if not has_basetemp:
                 cmd.append(f"--basetemp={run / f'tmp{i}'}")
             log = run / f"shard{i}.log"
@@ -187,6 +218,67 @@ def _claim(claims: str, key: str) -> bool:
     return True
 
 
+def units(items) -> dict[str, list]:
+    """Test file -> its items, in collection order; a SHARD_CHUNK module -> pieces 'file#0', 'file#1', ..."""
+    groups: dict[str, list] = {}
+    last: dict[str, str] = {}            # file -> its open piece (SHARD_CHUNK modules)
+    for it in items:
+        f = it.nodeid.split("::", 1)[0]
+        chunk = int(getattr(getattr(it, "module", None), "SHARD_CHUNK", 0) or 0)
+        key = f
+        if chunk > 0:                    # a module of independent tests that says so: claimed `chunk` tests at a time
+            key = last.get(f, "")
+            if not key or len(groups[key]) >= chunk:
+                key = last[f] = f"{f}#{sum(1 for k in groups if k.startswith(f + '#'))}"
+        groups.setdefault(key, []).append(it)
+    return groups
+
+
+def parse_group(v: str | None) -> tuple[int, int] | None:
+    if not v:
+        return None
+    try:
+        i, n = (int(x) for x in str(v).split("/", 1))
+    except ValueError:
+        raise ValueError(f"--shard-group wants I/N, e.g. 2/4 (got {v!r})") from None
+    if not (1 <= i <= n):
+        raise ValueError(f"--shard-group {v}: I must be 1..N")
+    return i, n
+
+
+def split(groups: dict[str, list], n: int) -> list[list[str]]:
+    """The fixed split: units by expected time, biggest first (ties by name), each to the group with the least time
+    so far (ties: the lowest group). Same tests in -> same split out, on any machine."""
+    load = [0.0] * n
+    out: list[list[str]] = [[] for _ in range(n)]
+    for k in sorted(groups, key=lambda k: (-_cost(groups[k]), k)):
+        g = min(range(n), key=lambda j: (load[j], j))
+        out[g].append(k)
+        load[g] += _cost(groups[k])
+    return out
+
+
+def keep_group(config, items) -> None:
+    """pytest_collection_modifyitems: with --shard-group I/N keep only group I (the rest is reported deselected)."""
+    try:
+        grp = parse_group(config.getoption("shard_group", default=None))
+    except ValueError as e:
+        raise __import__("pytest").UsageError(str(e))
+    if not grp:
+        return
+    i, n = grp
+    groups = units(items)
+    mine = set(split(groups, n)[i - 1])
+    keep, drop = [], []
+    for k, its in groups.items():
+        (keep if k in mine else drop).extend(its)
+    order = {id(it): j for j, it in enumerate(items)}
+    keep.sort(key=lambda it: order[id(it)])
+    if drop:
+        config.hook.pytest_deselected(items=drop)
+    items[:] = keep
+
+
 def run_shard(session) -> bool | None:
     """pytest_runtestloop for a shard: the same loop as pytest's own, over the files this shard claims."""
     claims = os.environ.get(ENV_DIR)
@@ -197,17 +289,7 @@ def run_shard(session) -> bool | None:
             f"{session.testsfailed} error{'s' if session.testsfailed != 1 else ''} during collection")
     if session.config.option.collectonly:
         return True
-    groups: dict[str, list] = {}
-    last: dict[str, str] = {}            # file -> its open piece (SHARD_CHUNK modules)
-    for it in session.items:
-        f = it.nodeid.split("::", 1)[0]
-        chunk = int(getattr(getattr(it, "module", None), "SHARD_CHUNK", 0) or 0)
-        key = f
-        if chunk > 0:                    # a module of independent tests that says so: claimed `chunk` tests at a time
-            key = last.get(f, "")
-            if not key or len(groups[key]) >= chunk:
-                key = last[f] = f"{f}#{sum(1 for k in groups if k.startswith(f + '#'))}"
-        groups.setdefault(key, []).append(it)
+    groups = units(session.items)
     # biggest (browser) files first so the last files to finish are short ones; ties keep collection order
     order = sorted(groups, key=lambda f: -_cost(groups[f]))
     pending = iter(order)

@@ -171,8 +171,10 @@ def contact_ok(ctx, c) -> bool:
         return True
     try:
         f = ctx.db.one("SELECT source, domain FROM firms WHERE id=?", (fid,))
-    except Exception:                                  # noqa: BLE001 - a stub database: not a block firm
-        return True
+    except Exception as e:                             # noqa: BLE001
+        # review A8: only a stub database (no firms table) counts as 'not a block firm'; any other error ('database
+        # is locked' with six forms workers) fails closed - the address is not used this time
+        return "no such table" in str(e).lower()
     if f is None or (f["source"] or "") != SOURCE:
         return True
     from .rules import FREEMAIL
