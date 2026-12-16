@@ -1,0 +1,104 @@
+== diag lead3-r-13 at 2026-12-16T18:27:18Z (server time UTC) ==
+
+$ leadbot finder.guess_sample --sic 68310 --n 50 --slug-only
+F1 spot-check sample: 50 SIC 68310 rows of the F1 pool (looked up before, no site, sector word in the name); full-name domains only. Read-only, nothing stored.
+  'slug' (F1) matches: 0 (0%); found by an existing proof: 4
+  existing proof (name): PARIS PROPERTY MANAGEMENT LIMITED -> https://paris-property-management.com/
+  existing proof (name): FRASER ALLEN RESIDENTIAL LTD -> https://fraserallenresidential.co.uk/
+  existing proof (postcode): LONDON LUX LETS LIMITED -> https://londonluxlets.co.uk/
+  existing proof (company_no): NOVUS RESIDENTIAL LIMITED -> https://www.novusresidential.co.uk/
+
+$ leadbot finder.guess_sample --sic 68310 --n 50 --slug-only
+F1 spot-check sample: 50 SIC 68310 rows of the F1 pool (looked up before, no site, sector word in the name); full-name domains only. Read-only, nothing stored.
+  'slug' (F1) matches: 2 (4%); found by an existing proof: 2
+  MATCH GROVES RESIDENTIAL (UK) LTD (08162455, registered SW20 0LA) -> https://www.grovesresidential.com/
+        site postcodes ['KT3 4DQ']; London landline yes; company numbers -; legal lines ['© 2026 Groves Residential | Legal & Privacy | Sitemap | Software & Web Design by Acquaint CRM']
+  MATCH HANOVER RESIDENTIAL (TF) LIMITED (03252459, registered EN7 5BW) -> https://www.hanover-residential.co.uk/
+        site postcodes ['NW8 6PL']; London landline yes; company numbers -; legal lines ['© 2026 Hanover Residential. All rights reserved. Site by Splendid Register with us Our property portfolio changes daily', '© 2026 Hanover Residential. All rights reserved. Site by Splendid Register with us Our property portfolio changes daily']
+  existing proof (company_no): SPACE RESIDENTIAL (LONDON) LIMITED -> https://www.spaceresidential.com/
+  existing proof (name): STAR LETTINGS LIMITED -> https://rosewood-property.co.uk/
+  why other named sites failed the F1 proof:
+      2  no postcode of ours / London landline on the site
+      1  no page names the firm in full
+
+$ leadbot finder.guess_sample --sic 68310 --n 50 --slug-only
+F1 spot-check sample: 50 SIC 68310 rows of the F1 pool (looked up before, no site, sector word in the name); full-name domains only. Read-only, nothing stored.
+  'slug' (F1) matches: 0 (0%); found by an existing proof: 2
+  existing proof (postcode): MAGNA CARTA RESIDENTIAL LIMITED -> https://magnacartaresidential.com/
+  existing proof (name): RIVERSTONE LETTINGS LIMITED -> https://riverstonelettings.co.uk/
+
+$ leadbot finder.guess_sample --sic 68209 --n 50 --slug-only
+F1 spot-check sample: 50 SIC 68209 rows of the F1 pool (looked up before, no site, sector word in the name); full-name domains only. Read-only, nothing stored.
+  'slug' (F1) matches: 3 (6%); found by an existing proof: 0
+  MATCH GET LIVING GROUP (MIDDLEWOOD LOCKS) HOLDCO LIMITED (15461305, registered E20 1JL) -> https://www.getliving.com/
+        site postcodes ['E20 1JH', 'KT22 7TW', 'M5 4YW', 'SE1 6TJ', 'SE13 7HX', 'SL6 1EB']; London landline yes; company numbers -; legal lines ['Copyright © 2026 Get Living. All rights reserved. Cookie Preferences Privacy Notice Terms &#038; Conditions Tax Governan', '© 2026 Get Living. All rights reserved. Cookie Preferences Privacy Notice Terms &#038; Conditions Tax Governance Modern']
+  MATCH MARBLE APARTMENTS LTD (10776260, registered SW17 0RR) -> https://marbleapartments.com/
+        site postcodes -; London landline yes; company numbers -; legal lines ['© 2024 Marble Apartments Ltd. All rights reserved. About Us Add New Listing Advanced Search All in One Calendar Blog Lis']
+  MATCH GET LIVING (BIRMINGHAM) A & B LIMITED (15778090, registered E20 1JL) -> https://www.getliving.com/
+        site postcodes ['E20 1JH', 'KT22 7TW', 'M5 4YW', 'SE1 6TJ', 'SE13 7HX', 'SL6 1EB']; London landline yes; company numbers -; legal lines ['Copyright © 2026 Get Living. All rights reserved. Cookie Preferences Privacy Notice Terms &#038; Conditions Tax Governan', '© 2026 Get Living. All rights reserved. Cookie Preferences Privacy Notice Terms &#038; Conditions Tax Governance Modern']
+  why other named sites failed the F1 proof:
+      1  no postcode of ours / London landline on the site
+
+$ leadbot finder.guess_sample --sic 68209 --n 50 --slug-only
+F1 spot-check sample: 50 SIC 68209 rows of the F1 pool (looked up before, no site, sector word in the name); full-name domains only. Read-only, nothing stored.
+  'slug' (F1) matches: 1 (2%); found by an existing proof: 1
+  MATCH VINELIGHT LIVING LTD (16917129, registered N12 0BT) -> https://www.vinelightliving.com/
+        site postcodes ['EC1V 2NX']; London landline no; company numbers -; legal lines ['© All rights reserved by Vinelightliving 2026 Archives November 2019 Categories Business &amp; Strategy At vero eos et a']
+  existing proof (postcode): NESTSPACE LIVING LIMITED -> https://www.nestspaceliving.com/
+  why other named sites failed the F1 proof:
+      2  no postcode of ours / London landline on the site
+
+$ leadbot finder.guess_sample --sic 68320 --n 50 --slug-only
+F1 spot-check sample: 50 SIC 68320 rows of the F1 pool (looked up before, no site, sector word in the name); full-name domains only. Read-only, nothing stored.
+  'slug' (F1) matches: 0 (0%); found by an existing proof: 1
+  existing proof (name): LAUDERDALE PROPERTY MANAGEMENT LIMITED -> https://www.fortlauderdalepropertymanagement.com/
+
+$ leadbot finder.guess_sample --sic 68320 --n 50 --slug-only
+F1 spot-check sample: 50 SIC 68320 rows of the F1 pool (looked up before, no site, sector word in the name); full-name domains only. Read-only, nothing stored.
+  'slug' (F1) matches: 2 (4%); found by an existing proof: 1
+  MATCH EXECUTIVE HOMES LIMITED (04179443, registered NW4 3LY) -> https://executivehomes.com/
+        site postcodes ['E02OC', 'U003CA', 'U003CB', 'U003CP', 'U003EA', 'U003EB']; London landline no; company numbers -; legal lines ['© 2026 | Terms | Privacy Building Distinction Learn More The Executive Difference Executive Homes is Oklahoma&#x27;s lar']
+  MATCH ANGLE PROPERTY (BATTERSEA PROJECT MANAGEMENT) LIMI (09425833, registered W1S 3AE) -> https://angleproperty.co.uk/
+        site postcodes ['AL1 3JZ', 'B90 4FB', 'HP14 4ND', 'HP6 5EQ', 'KT18 6JW', 'KT22 0BT']; London landline yes; company numbers -; legal lines ['&copy; Angle Property | Privacy Policy']
+  existing proof (name): GREY FOX ESTATES LIMITED -> https://greyfoxestates.co.uk/
+  why other named sites failed the F1 proof:
+      3  no postcode of ours / London landline on the site
+      2  no page names the firm in full
+
+$ leadbot finder.guess_sample --sic 68320 --n 50 --slug-only
+F1 spot-check sample: 50 SIC 68320 rows of the F1 pool (looked up before, no site, sector word in the name); full-name domains only. Read-only, nothing stored.
+  'slug' (F1) matches: 0 (0%); found by an existing proof: 1
+  existing proof (company_no): PROPERTY CONNEXIONS (GATWICK) LIMITED -> https://www.propertyconnexions.co.uk/
+  why other named sites failed the F1 proof:
+      7  no postcode of ours / London landline on the site
+
+$ leadbot finder.guess_sample --sic 68320 --n 50 --slug-only
+F1 spot-check sample: 50 SIC 68320 rows of the F1 pool (looked up before, no site, sector word in the name); full-name domains only. Read-only, nothing stored.
+  'slug' (F1) matches: 0 (0%); found by an existing proof: 0
+  why other named sites failed the F1 proof:
+      1  no postcode of ours / London landline on the site
+
+$ leadbot finder.guess_sample --sic 68201 --n 50 --slug-only
+F1 spot-check sample: 50 SIC 68201 rows of the F1 pool (looked up before, no site, sector word in the name); full-name domains only. Read-only, nothing stored.
+  'slug' (F1) matches: 0 (0%); found by an existing proof: 2
+  existing proof (name): TOTTENHAM ESTATES LIMITED -> https://tottenham-estates.com/
+  existing proof (name): DOORSTEP ESTATES LTD -> https://doorstepestates.co.uk/
+
+$ leadbot finder.guess_sample --sic 74909 --n 50 --slug-only
+F1 spot-check sample: 50 SIC 74909 rows of the F1 pool (looked up before, no site, sector word in the name); full-name domains only. Read-only, nothing stored.
+  'slug' (F1) matches: 0 (0%); found by an existing proof: 4
+  existing proof (postcode): VANGUARD PROPERTY SURVEYORS LIMITED -> https://vanguardpropertysurveyors.co.uk/
+  existing proof (name): EXPERT PROPERTY SURVEYORS LTD -> https://www.expertpropertysurveyors.com/
+  existing proof (company_no): JS RISK MANAGEMENT LIMITED -> http://www.jsriskmanagement.co.uk/
+  existing proof (name): RESIDENTIAL HOME SURVEYS LTD -> https://www.residentialhomesurveys.co.uk/
+  why other named sites failed the F1 proof:
+      5  no postcode of ours / London landline on the site
+      1  no page names the firm in full
+
+$ leadbot finder.guess_sample --sic 68320 --n 50 --slug-only
+F1 spot-check sample: 50 SIC 68320 rows of the F1 pool (looked up before, no site, sector word in the name); full-name domains only. Read-only, nothing stored.
+  'slug' (F1) matches: 0 (0%); found by an existing proof: 1
+  existing proof (postcode): CAPOS PROPERTY LTD -> https://www.caposproperty.com/
+  why other named sites failed the F1 proof:
+      4  no page names the firm in full
+      3  no postcode of ours / London landline on the site

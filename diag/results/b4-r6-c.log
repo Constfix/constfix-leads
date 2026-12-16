@@ -1,0 +1,177 @@
+== diag b4-r6-c at 2026-12-16T18:26:36Z (server time UTC) ==
+
+$ leadbot finder.rates --probe --council waltham_forest --files 1 --names
+Council business-rates (NNDR) lists: read-only probe, nothing stored (company ratepayers only are counted; company names only are shown)
+Never used: Barnet, Camden ('not for marketing' on their registers) - not read
+London boroughs' own sites this run: 1
+Waltham Forest (www.walthamforest.gov.uk): sitemaps read 1; business-rates data pages 3
+    https://www.walthamforest.gov.uk/businesses/business-rates/freedom-information-data
+    https://www.walthamforest.gov.uk/rubbish-and-recycling/trade-rubbish-and-recycling/waste-and-recycling-businesses-and-non-domestic-properties
+    https://www.walthamforest.gov.uk/council-and-elections/your-data-and-privacy/our-privacy-notices/business-rates-and-business-improvement-districts-privacy-notic
+    page https://www.walthamforest.gov.uk/businesses/business-rates/freedom-information-data: files linked 29
+      Business Rates LTD and PLC September 2026 (Excel)  https://www.walthamforest.gov.uk/sites/default/files/2026-09/Sept%202026.xlsx
+      Business Rates LTD and PLC June 2026 (Excel)       https://www.walthamforest.gov.uk/sites/default/files/2026-06/June%202026.xlsx
+      Business Rates LTD and PLC March 2026 (Excel)      https://www.walthamforest.gov.uk/sites/default/files/2026-03/Business%20Rates%20LTD_March%202026.xlsx
+      Business Rates LTD and PLC December 2025 (Excel)   https://www.walthamforest.gov.uk/sites/default/files/2025-12/Dec%202025.xlsx
+      Business Rates LTD and PLC September 2025 (Excel)  https://www.walthamforest.gov.uk/sites/default/files/2025-09/Sept%202025.xlsx
+      Business Rates LTD and PLC June 2025 (Excel)       https://www.walthamforest.gov.uk/sites/default/files/2025-06/June%202025.xlsx
+      Business Rates LTD and PLC March 2025 (Excel)      https://www.walthamforest.gov.uk/sites/default/files/2025-03/Business%20Rates%20LTD%20and%20PLC%20March%202025.xls
+      Business Rates LTD and PLC December 2024 (Excel)   https://www.walthamforest.gov.uk/sites/default/files/2025-01/Dec%202024.xlsx
+    note: Freedom of Information data for Business Rates
+    note: We publish information, where possible, to answer the most commonly asked Freedom of Information Act questions on Business Rates.
+    note: The names of private individuals and sole traders are not included.
+    note: This information is personal data and is exempt under Section 40(2) of the Freedom of Information Act 2000.
+    note: The list is updated quarterly.
+    FILE Waltham Forest | www.walthamforest.gov.uk/sites/default/files/2026-09/Sept%202026.xlsx
+      columns (20): Property Ref | Account Holder 1 | Account Holder 2 | Address 1 | Address 2  | Address 3  | Postcode | Liable From  | Charged Amount | RV | Low Multiplier | VO Prop Desc Code | VO Prop Description | Scat Code | Charitable Relief | Discretionary Charitable  | Mandatory Charitable | Charitable From  | SBRR | SBRR Amount
+      read as: {'ratepayer': 'Account Holder 1', 'postcode': 'Postcode', 'description': 'VO Prop Description', 'address': ['Address 1', 'Address 2 ', 'Address 3 ']}
+      rows 4171; ratepayers named 4171; companies (Ltd/LLP/PLC/CIC) 4123 = 3160 distinct; not companies (people / sole traders / others, never used) 48; company rows rated in our area 4122 (no postcode 1)
+      distinct company names: property / estate / management words 158 (in our area 158); repair / maintenance words 93 (in our area 93); the finder would look up 48 (in our area 48); already known to us 12
+        e.g. ACRESTONES PROPERTY MANAGEMENT LTD                                               E10 6AE
+        e.g. AKR PROPERTY MANAGEMENT LIMITED                                                  E4 6QU
+        e.g. ALEXANDER AND CO ESTATES LTD                                                     E10 5EL
+        e.g. ALUX HOUSING LTD                                                                 E10 7JQ
+        e.g. APRIL REAL ESTATES LIMITED                                                       E11 3AA
+        e.g. AYTAC PROPERTY MANAGEMENT LTD                                                    E10 7FB
+      NAME RULES (in our area): now 48
+        + property: 22 more (already known 1)
+            ANGLO GLOBAL PROPERTY LIMITED
+            DECOCHIC PROPERTY LIMITED
+            DTS PROPERTY FACILITIES LIMITED
+            GET LIVING PROPERTY LTD
+            GROVE ROAD PROPERTY LIMITED
+            I PROPERTY CONSULTANTS LTD
+            IDEAL PROPERTY CONSULTANTS LTD
+            KHERGAM PROPERTY LTD
+            LEAGOLD PROPERTY LTD
+            MONOUX PROPERTY LIMITED
+            OUTLOOK PROPERTY LIMITED
+            PROPERTY FIRST LTD
+            PROPERTY HQ LIMITED
+            PROPERTY LINK (E17) LTD
+            RIGHT STEP PROPERTY LTD
+            S.A.L.E PROPERTY LIMITED
+            SFJ PROPERTY & EQUIPMENT LIMITED
+            STATION ROAD PROPERTY LIMITED
+            STERLING PROPERTY CONSULTANTS LIMITED
+            SUMAL PROPERTY LIMITED
+            TEE JAY PROPERTY CO LIMITED
+            THEYDON PROPERTY LTD
+        + properties_mgmt: 1 more (already known 0)
+            LP PROPERTIES MANAGEMENT LIMITED
+    file not read (--files used up): https://www.walthamforest.gov.uk/sites/default/files/2026-06/June%202026.xlsx
+    page https://www.walthamforest.gov.uk/rubbish-and-recycling/trade-rubbish-and-recycling/waste-and-recycling-businesses-and-no: files linked 0
+    note: Last updated:
+    page https://www.walthamforest.gov.uk/council-and-elections/your-data-and-privacy/our-privacy-notices/business-rates-and-busi: files linked 0
+    note: Last updated:
+    note: Purpose of collecting personal data
+    note: Lawful basis for processing personal data
+    note: Read the how we use and protect your personal data section of the Corporate Privacy Notice.
+    note: Read the your rights to your personal data section of the Corporate Privacy Notice.
+    Waltham Forest: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Verdict: a council's file is used only after a person has read its page and re-use terms and listed it in limits finder.rates.files; '!!' (not for marketing) = never; Barnet and Camden = never.
+
+$ leadbot finder.rates --probe --council islington --files 2 --names
+Council business-rates (NNDR) lists: read-only probe, nothing stored (company ratepayers only are counted; company names only are shown)
+Never used: Barnet, Camden ('not for marketing' on their registers) - not read
+London boroughs' own sites this run: 1
+Islington (www.islington.gov.uk): sitemaps read 1; business-rates data pages 3
+    https://www.islington.gov.uk/business/business-rates/register-for-business-rates
+    https://www.islington.gov.uk/business/business-rates/business-rates-account-number
+    https://www.islington.gov.uk/about-the-council/information-governance/freedom-of-information/publication-scheme/what-we-spend-and-how-we-spend-it/business-rates
+    page https://lbislington-self.achieveservice.com/service/Business_Rates___Moving_into_the_area: files linked 0
+    page https://www.islington.gov.uk/business/business-rates/business-rates-account-number: files linked 0
+    note: We will handle your personal information in line with the Data Protection Act 1998 and in accordance with the council’s Fair Processing Notice.
+    page https://www.islington.gov.uk/about-the-council/information-governance/freedom-of-information/publication-scheme/what-we-: files linked 15
+      Business rates June 2026 (csv, 2 MB) Last updated  https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20262027/business-rates/busin
+      Business rates March 2026 (csv, 2 MB) Last updated https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20252026/business-rates/busin
+      Business Rates December 2025 (csv, 2 MB) Last upda https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20252026/business-rates/busin
+      Business Rates September 2025 (csv, 2 MB) Last upd https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20252026/business-rates/busin
+      Business Rates June 2025 (csv, 2 MB) Last updated  https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20252026/business-rates/busin
+      Business rates March 2025 (csv, 2 MB) Last updated https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20242025/business-rates-march
+      Business Rates July 2024 (csv, 1 MB) Last updated  https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20242025/business-rates-july-
+      Business Rates May 2024 (csv, 1 MB) Last updated J https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20242025/business-rates-may-2
+    note: Freedom of Information
+    note: Publication scheme
+    note: Some of the business names have been redacted where this is a sole trader.
+    note: This data is published quarterly.
+    note: Business rates June 2026 (csv, 2 MB) Last updated Sep 29, 2026, 11:29AM
+    note: (csv, 2 MB) Last updated Sep 29, 2026, 11:29AM
+    note: Business rates March 2026 (csv, 2 MB) Last updated Jul 16, 2026, 12:33PM
+    note: (csv, 2 MB) Last updated Jul 16, 2026, 12:33PM
+    FILE Islington | www.islington.gov.uknformation/20212022/20220303businessrateslistjanuary2022.csv
+      NO ratepayer column found; first row has 26 cells: could be data - not shown
+    FILE Islington | www.islington.gov.ukormation/20202021/20210301businessrateslistnovember20201.csv
+      NO ratepayer column found; first row has 24 cells: could be data - not shown
+    Islington: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Verdict: a council's file is used only after a person has read its page and re-use terms and listed it in limits finder.rates.files; '!!' (not for marketing) = never; Barnet and Camden = never.
+
+$ leadbot finder.rates --probe --council brent --files 2
+Council business-rates (NNDR) lists: read-only probe, nothing stored (company ratepayers only are counted; company names only are shown)
+Never used: Barnet, Camden ('not for marketing' on their registers) - not read
+London boroughs' own sites this run: 1
+Brent (www.brent.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.brent.gov.uk/business/business-rates/business-rates-freedom-of-information-requests
+    page https://www.brent.gov.uk/business/business-rates/business-rates-freedom-of-information-requests: files linked 0
+    note: Business Rates Freedom of Information Requests
+    note: We will publish this information on a quarterly basis, therefore, we will not provide individual responses to requests during the year for similar information but will redirect requests to our published list of reports held on this web page
+    note: Ratepayers' names and correspondence addresses are only provided for limited companies and government bodies and not for individuals (sole traders, partnerships, etc).
+    note: Data protection prevents the publication of individual names.
+    note: Account reference numbers are not included as these are personal to the individual account.
+    Brent: no ban sentence found on 1 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Verdict: a council's file is used only after a person has read its page and re-use terms and listed it in limits finder.rates.files; '!!' (not for marketing) = never; Barnet and Camden = never.
+
+$ leadbot finder.rates --probe --council croydon --files 1 --names
+Council business-rates (NNDR) lists: read-only probe, nothing stored (company ratepayers only are counted; company names only are shown)
+Never used: Barnet, Camden ('not for marketing' on their registers) - not read
+London boroughs' own sites this run: 1
+Croydon (www.croydon.gov.uk): sitemaps read 1; business-rates data pages 3
+    https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/manage-business-rates-my-account
+    https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/business-rates-freedom-information-requests
+    https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/business-rate-reductions/unoccupied-properties-business-rates-relief
+    page https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/manage-business-rates-my-account: files linked 1
+      My account business rates user guide (PDF, 445KB)  https://www.croydon.gov.uk/sites/default/files/2025-10/my-account-citizens-access-business-rates-guide-october-2025.pdf
+    note: We’ve updated the look and feel of My Account to make it easier to use and find what you’re looking for.
+    page https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/business-rates-freedom-information-requests: files linked 3
+      Download the report of empty properties: Quarter 1 https://www.croydon.gov.uk/sites/default/files/2026-06/empty-properties-q1.xlsx
+      Download the report of new accounts: Quarter 1 (XL https://www.croydon.gov.uk/sites/default/files/2026-06/new-accounts-q1.xlsx
+      Download the report of all accounts: Quarter 1 (XL https://www.croydon.gov.uk/sites/default/files/2026-06/all-accounts-including-those-with-relief-q1.xlsx
+    note: Business rates freedom of information requests
+    FILE Croydon | www.croydon.gov.ukles/2026-06/all-accounts-including-those-with-relief-q1.xlsx
+      columns (10): Property Reference Number | Primary Liable party name | Full Property Address | Primary Liable Party Contact Add | Account Start date | Current Analysis Code Description | Current Rateable Value | Current Relief Type Description | Current Relief Type | Current Relief Award Start Date
+      read as: {'ratepayer': 'Primary Liable party name', 'description': 'Current Analysis Code Description', 'address': ['Full Property Address']}
+      rows 12073; ratepayers named 12073; companies (Ltd/LLP/PLC/CIC) 6757 = 3376 distinct; not companies (people / sole traders / others, never used) 5316; company rows rated in our area 6744 (no postcode 1)
+      distinct company names: property / estate / management words 208 (in our area 208); repair / maintenance words 122 (in our area 122); the finder would look up 70 (in our area 70); already known to us 12
+        e.g. H L Score (Central Hill) Housing Society Ltd                                     SE19 1BW
+        e.g. H G Lettings Ltd                                                                 SE19 2EZ
+        e.g. Lime Residential Property Management Ltd                                         SE19 3AF
+        e.g. Albany Housing Trust Ltd                                                         SW16 4XD
+        e.g. Hyde Housing Association Ltd                                                     SW16 5PZ
+        e.g. Options Estate Agents Ltd                                                        CR0 2SS
+      NAME RULES (in our area): now 70
+        + property: 19 more (already known 1)
+            Tp Property Company Ltd
+            Uk Property Consultancy Services Ltd
+            Ss1 Property Ltd
+            Drummonds Property Limited
+            Hd Property Partner Ltd
+            Property Stretch Ltd
+            Aramech Property Sourcing Ltd
+            R&W Property Consultants Limited
+            Shakti Property Limited
+            Dts Property Facilities Limited
+            Smart Space Property Solutions Ltd
+            Ecs Property Limited
+            Innovation Property (Uk) Limited
+            Galago Property Ltd
+            Diabase Property Ltd
+            Rachel Property Limited
+            Okur Property Limited
+            Portland Property Solutions Ltd
+            K.O.Picture Perfect Property Limited
+        + properties_mgmt: 1 more (already known 0)
+            Sai Properties Management Ltd
+    file not read (--files used up): https://www.croydon.gov.uk/sites/default/files/2026-06/new-accounts-q1.xlsx
+    page https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/business-rate-reductions/unoccupied-properties-b: files linked 0
+    Croydon: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Verdict: a council's file is used only after a person has read its page and re-use terms and listed it in limits finder.rates.files; '!!' (not for marketing) = never; Barnet and Camden = never.
