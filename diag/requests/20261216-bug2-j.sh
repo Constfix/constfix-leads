@@ -1,0 +1,11 @@
+sql: SELECT substr(value,1,350) AS a, substr(value,351,350) AS b, substr(value,701,350) AS c, substr(value,1051,350) AS d FROM kv WHERE key='deliverability_last'
+sql: SELECT f.status, f.channel, COUNT(*) n, SUM(f.big_blocks>=15) bb15 FROM firms f JOIN (SELECT firm_id, MAX(blocks) b FROM ch_agents WHERE firm_id IS NOT NULL GROUP BY firm_id) a ON a.firm_id=f.id WHERE a.b >= 15 GROUP BY f.status, f.channel
+sql: SELECT f.id, substr(f.name,1,34) AS name, f.domain, f.status, f.channel, f.big_blocks AS bb, a.b AS ch, (SELECT COUNT(*) FROM contacts c WHERE c.firm_id=f.id AND c.dead=0 AND c.mx_ok=1) AS mxc, (SELECT MAX(substr(m.sent_at,1,10)) FROM messages m WHERE m.firm_id=f.id AND m.status IN ('sent','sending')) AS last_msg FROM firms f JOIN (SELECT firm_id, MAX(blocks) b FROM ch_agents WHERE firm_id IS NOT NULL GROUP BY firm_id) a ON a.firm_id=f.id WHERE a.b >= 15 ORDER BY a.b DESC LIMIT 25
+sql: SELECT id, name, domain, website, segment, firm_type, area, postcode, source, company_no, company_type, company_status, is_corporate, status, score, channel, fact_text, fact_quote, fact_url, angle, big_blocks, fact_fallback FROM firms WHERE id IN (3397, 962, 990, 2498, 2569, 1421, 1316)
+sql: SELECT id, firm_id, email, first_name, role, is_generic, source_url, source_kind, published_on_own_site, mx_ok, verify_status, dead FROM contacts WHERE firm_id IN (3397, 962, 990, 2498, 2569, 1421, 1316) ORDER BY firm_id, is_generic, id
+sql: SELECT firm_id, key, label, blocks FROM ch_agents WHERE firm_id IN (3397, 962, 990, 2498, 2569, 1421, 1316)
+sql: SELECT firm_id, portal, how FROM firm_portals WHERE firm_id IN (3397, 962, 990, 2498, 2569, 1421, 1316)
+sql: SELECT variant, body_variant, COUNT(*) n FROM messages WHERE channel='email' GROUP BY variant, body_variant
+sql: SELECT value FROM suppression WHERE kind='name' ORDER BY value
+sql: SELECT value FROM suppression WHERE kind='domain' AND (value LIKE '%quick%' OR value LIKE '%britishland%' OR value LIKE '%castles%' OR value LIKE '%griffin%' OR value LIKE '%engel%' OR value LIKE '%landmark%' OR value LIKE '%idm%')
+sql: SELECT COUNT(*) n FROM suppression s JOIN firms f ON (s.kind='domain' AND s.value=f.domain) WHERE f.channel='email' AND f.status='verified'

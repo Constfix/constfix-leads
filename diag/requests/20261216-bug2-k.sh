@@ -1,0 +1,1 @@
+sql: SELECT c.first_name, COUNT(*) n, MIN(c.email) example FROM contacts c JOIN firms f ON f.id=c.firm_id WHERE f.channel='email' AND f.status IN ('verified','contacted') AND c.dead=0 AND c.first_name IS NOT NULL GROUP BY lower(c.first_name) ORDER BY n DESC, c.first_name LIMIT 200
