@@ -299,9 +299,10 @@ def _follow_up(ctx, key: str, blocks: list[dict], today: date) -> None:
 
 def hand_to_agent(ctx, no: str, name: str, postcode: str | None, town: str | None, label: str | None,
                   incorporated: str | None = None, ctype: str | None = None) -> bool:
-    """BLOCK1 16 Dec: a block company run by a managing agent (found by finder/rmc_self.py or named on the block's own
-    site, checker/blocks.py) goes into ch_bulk care of that agent, the same row run() writes, so the existing agent
-    path counts it (agents.refresh) and looks the agent up. -> True if the register table changed."""
+    """BLOCK1 16 Dec: a block company that Companies House lists care of a managing agent (finder/rmc_self.py scan)
+    goes into ch_bulk care of that agent, the same row run() writes, so the existing agent path counts it
+    (agents.refresh) and looks the agent up. Only for a real Companies House care-of: the count feeds the agents'
+    'Companies House lists N ...' line. -> True if the register table changed."""
     if not label or not no:
         return False
     try:
