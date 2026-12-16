@@ -4,9 +4,14 @@ ConversationRelay text -> HERE -> text). So the rules are the same whatever carr
 
   - every caller turn is checked for opt-out words FIRST ('we never agreed', 'don't call', 'remove us' ...): the
     assistant ends politely and the number + company go on the do-not-contact list at once (consent.withdraw);
+  - the opening: Ray's line for a firm whose whole team was told the caller is an automated assistant (consent
+    team_briefed, only from Ray), else 'Hi, it's Sarah, ConstFix's virtual assistant ...' (script.opening);
   - 'am I talking to a real person / a robot?' is answered in code, always the truth: script.AI_DISCLOSURE ('I'm
-    Maria, an AI assistant for ConstFix, not a person ...'); a model reply claiming to be a person or inventing a
-    private life (age, home, family) is replaced by the same line;
+    ConstFix's automated calling assistant, not a person ...'); a model reply claiming or implying to be a person,
+    giving her a human job title or role (manager, staff, 'one of the team', 'from our office', colleagues) or
+    inventing a private life (age, home, family, an office / desk) is replaced by the same line;
+  - an answerer who plainly doesn't know ConstFix or Sarah ('who?', 'what company?', 'is this a sales call?') hears
+    script.UNBRIEFED_LINE next ('I'm ConstFix's automated calling assistant, not a person ...');
   - every assistant reply passes script.check_reply() before it is spoken (no other price, no times / dates, no
     booking, no gas, no fire-door certification ...); a reply that breaks a rule is replaced by 'Ray will email you
     about that.';
@@ -71,16 +76,27 @@ class CallSession:
         self.ctx.db.execute("UPDATE call_consent SET last_outcome=? WHERE id=?", (outcome, self.call["consent_id"]))
 
     # ---------------------------------------------------------------- the conversation
+    def briefed(self) -> bool:
+        """Ray's word that the firm's whole team knows the caller is an automated assistant (consent.team_briefed:
+        his list's group-poll column or his tick; never inferred). Missing / false -> 'virtual assistant'."""
+        r = self.row
+        return bool(r is not None and "team_briefed" in r.keys() and r["team_briefed"])
+
+    def _who(self) -> str | None:
+        return self.row["who"] if self.row is not None else None
+
     def opening(self) -> str:
-        text = f"{script.OPENING} {script.OPENING_ASK}"
-        self._say("ai", text)
+        b = self.briefed()
+        text = script.opening(b, self._who())
+        self._say("ai", text, note="team briefed (Ray): no assistant line" if b else "virtual assistant said")
         return text
 
     def voicemail(self) -> str:
         """An answering machine: name + reason + callback number only, then hang up."""
-        self._say("ai", script.VOICEMAIL)
+        text = script.voicemail(self.briefed())
+        self._say("ai", text)
         self._end("voicemail")
-        return script.VOICEMAIL
+        return text
 
     def _prompt(self) -> str:
         lines = [f"{'Assistant' if t['who'] == 'ai' else 'Caller'}: {t['text']}" for t in self.transcript[-20:]]
@@ -106,6 +122,11 @@ class CallSession:
             self._say("ai", script.AI_DISCLOSURE, note="asked if a person: AI disclosed")
             self.gaps.append(self.clock() - t0)
             return script.AI_DISCLOSURE, False
+        if script.unbriefed_answerer(said):              # Ray 16 Dec: they weren't briefed - say what she is first
+            line = script.unbriefed_line(self._who())
+            self._say("ai", line, note="answerer didn't know ConstFix / Sarah: automated assistant said")
+            self.gaps.append(self.clock() - t0)
+            return line, False
         if self.turns > self.max_turns:
             self._say("ai", script.CLOSE)
             self._end("talked")
@@ -113,8 +134,8 @@ class CallSession:
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
-            raw = self.llm(script.system_prompt(self.row["company"] if self.row else None,
-                                                self.row["who"] if self.row else None), self._prompt())
+            raw = self.llm(script.system_prompt(self.row["company"] if self.row else None, self._who(),
+                                                self.briefed()), self._prompt())
         except Exception as e:                           # noqa: BLE001 - a model problem ends the call politely
             self.ctx.db.log_event("voice_error", None, "voice", {"call": self.call_id, "error": type(e).__name__})
             self._say("ai", script.ERROR_CLOSE)

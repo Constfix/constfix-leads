@@ -82,7 +82,7 @@ def switch_on(ctx, monkeypatch, **more):
 def test_upload_keeps_consented_rows_mobiles_held_numbers_never_logged(ctx, caplog):
     out = load_list(ctx)
     assert out == {"rows": 5, "imported": 3, "updated": 0, "held_mobiles": 1, "no_consent": 1, "bad_number": 1,
-                   "withdrawn_kept": 0}
+                   "withdrawn_kept": 0, "team_briefed": 0}
     rows = {r["company"]: r for r in ctx.db.all("SELECT * FROM call_consent")}
     assert set(rows) == {"Oak Block Management Ltd", "Birch Lettings Ltd", "Elm Estates Ltd"}
     assert rows["Oak Block Management Ltd"]["number"] == "+442079460000" and rows["Oak Block Management Ltd"]["state"] \
@@ -202,7 +202,8 @@ def test_script_filter_and_opt_out(ctx):
         return next(replies)
     s = CallSession(ctx, _call(ctx), llm=llm)
     first = s.opening()
-    assert first.startswith("Hello, this is Maria, the AI assistant from the ConstFix management team.") and \
+    assert first.startswith("Hi, it's Sarah, ConstFix's virtual assistant, calling for Jane about the repairs "
+                            "arrangement he set up with us. Is he around?") and \
         "If you'd rather we didn't call, just say so and we won't call again." in first      # opt-out offered first
     assert "record" not in first.lower()                                    # recording is OFF and never mentioned
     for _ in range(5):
@@ -254,7 +255,8 @@ def test_voicemail_and_twiml(ctx):
     tok2 = ctx.db.scalar("SELECT token FROM voice_calls WHERE id=?", (cid2,))
     code, body = relay.answer(ctx, tok2, {"AnsweredBy": "human"}, "https://voice.example")
     assert 'url="wss://voice.example/voice/relay?t=' in body and "ConversationRelay" in body
-    assert "your company agreed to hear from us" in body
+    assert "ConstFix&apos;s virtual assistant, calling for Ann" in body or \
+        "ConstFix's virtual assistant, calling for Ann" in body
     assert relay.answer(ctx, "nope", {}, "https://voice.example")[0] == 404
 
 
@@ -297,7 +299,7 @@ def test_relay_websocket_end_to_end(ctx, monkeypatch):
             head += f.read(1)
         assert b"101" in head.split(b"\r\n")[0] and relay.ws_accept(key).encode() in head
         s.sendall(_frame({"type": "setup", "callSid": "CA1"}))
-        s.sendall(_frame({"type": "prompt", "voicePrompt": "Who is this?", "last": True}))
+        s.sendall(_frame({"type": "prompt", "voicePrompt": "Yes, Jane speaking.", "last": True}))
         assert _read_frame(f)[1] == {"type": "text", "token": "We look after blocks across London. Is there a repair "
                                                                "now?", "last": True}
         s.sendall(_frame({"type": "prompt", "voicePrompt": "Please remove us, we never agreed.", "last": True}))
@@ -451,29 +453,29 @@ def test_off_in_git_wired_and_allowlisted(ctx):
 
 
 
-# ---------------------------------------------------------------- 'Maria' always says she is an AI (lead 16 Dec)
+# ------------------------------------------------- 'Sarah' always tells the truth when asked (lead 16 Dec, Ray 23:16)
 @pytest.mark.parametrize("asked", ["Am I talking to a real person?", "Are you a robot?", "Is this a recording?",
                                    "Are you human?", "You sound like a robot", "Who am I speaking to?", "Is this AI?"])
-def test_asked_if_human_maria_always_says_she_is_an_ai_without_asking_the_model(ctx, asked):
+def test_asked_if_human_sarah_always_says_she_is_automated_without_asking_the_model(ctx, asked):
     load_list(ctx)
     calls.ensure(ctx.db)
     s = CallSession(ctx, _call(ctx), llm=lambda *a: pytest.fail("the disclosure never comes from the model"))
     s.opening()
     reply, end = s.hear(asked)
     assert (reply, end) == (script.AI_DISCLOSURE, False)
-    assert "AI assistant" in reply and "not a person" in reply and "Ray can call you back" in reply
+    assert "automated calling assistant" in reply and "not a person" in reply and "Ray can call you back" in reply
 
 
 def test_a_reply_claiming_to_be_a_person_or_inventing_a_life_is_replaced_by_the_truth():
     for bad in ("Yes, I'm a real person.", "I'm not a robot, don't worry.", "I'm 28 and live in Croydon.",
-                "My kids love that area.", "My name is Sarah.", "I'm based in Kent, near the office."):
+                "My kids love that area.", "My name is Emma.", "I'm based in Kent, near the office."):
         assert script.check_reply(bad) == (script.AI_DISCLOSURE, "claimed to be a person / personal details"), bad
-    for ok in ("I'm Maria, ConstFix's AI assistant.", "Our call-out is £120 + VAT to attend, investigate and quote.",
+    for ok in ("I'm Sarah, ConstFix's automated calling assistant.", "Our call-out is £120 + VAT to attend, investigate and quote.",
                "I'm 100% sure Ray will email you about that.", "Could you give me the postcode?"):
         assert script.check_reply(ok)[1] is None, ok
     assert not script.asks_if_human("Is it a real problem?") and not script.asks_if_human("The leak is in flat 3")
     sp = script.system_prompt("Oak Ltd", "Jane")
-    assert "Maria" in sp and "Never claim to be human" in sp and "Never invent personal details" in sp
-    assert script.VOICEMAIL.startswith("Hello, this is Maria, ConstFix's AI assistant") and "020 3290 8568" in \
+    assert "Sarah" in sp and "Never claim to be human" in sp and "Never invent personal details" in sp
+    assert script.VOICEMAIL.startswith("Hello, this is Sarah, ConstFix's virtual assistant") and "020 3290 8568" in \
         script.VOICEMAIL
-    assert "AI assistant" in script.OPENING and script.WORDING_APPROVED is False
+    assert "virtual assistant" in script.OPENING_UNBRIEFED and script.WORDING_APPROVED is False

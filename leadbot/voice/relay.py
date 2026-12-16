@@ -45,13 +45,13 @@ def signature_ok(token: str | None, url: str, params: dict, given: str | None) -
 
 
 # ---------------------------------------------------------------- TwiML
-def twiml_voicemail() -> str:
-    return f"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say language=\"en-GB\">{escape(script.VOICEMAIL)}" \
-           f"</Say><Hangup/></Response>"
+def twiml_voicemail(text: str | None = None) -> str:
+    return f"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say language=\"en-GB\">" \
+           f"{escape(text or script.VOICEMAIL)}</Say><Hangup/></Response>"
 
 
-def twiml_relay(ws_url: str) -> str:
-    greeting = f"{script.OPENING} {script.OPENING_ASK}"
+def twiml_relay(ws_url: str, greeting: str | None = None) -> str:
+    greeting = greeting or script.opening(False)
     return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><ConversationRelay "
             f"url={quoteattr(ws_url)} welcomeGreeting={quoteattr(greeting)} language=\"en-GB\" "
             "interruptible=\"true\" dtmfDetection=\"false\"/></Connect></Response>")
@@ -110,11 +110,9 @@ def answer(ctx, token: str, params: dict, public_url: str) -> tuple[int, str]:
                                                                        call["id"]))
     from .session import CallSession
     if is_machine(params.get("AnsweredBy")):
-        CallSession(ctx, call["id"]).voicemail()
-        return 200, twiml_voicemail()
+        return 200, twiml_voicemail(CallSession(ctx, call["id"]).voicemail())
     ws = public_url.replace("https://", "wss://", 1).rstrip("/") + f"/voice/relay?t={token}"
-    CallSession(ctx, call["id"]).opening()
-    return 200, twiml_relay(ws)
+    return 200, twiml_relay(ws, CallSession(ctx, call["id"]).opening())
 
 
 def status(ctx, token: str, params: dict) -> None:

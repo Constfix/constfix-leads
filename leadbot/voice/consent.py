@@ -1,12 +1,21 @@
 """Who may be called: the call_consent table and Ray's upload (B4, 16 Dec). See leadbot/voice/__init__.py.
 
 Ray's file (Mini App Settings -> 'AI calls: consent list', xlsx or csv) has the columns Number, What they do, Company,
-Who to call, consent. A row is imported only when its consent cell says yes; the consent source is recorded as
-CONSENT_SOURCE (Ray keeps the agreements). Numbers are stored in E.164 (+44...) in the live database only - NEVER in
-git, logs, events or prompts; the app shows them masked (last 3 digits).
+Who to call, consent, and (16 Dec 23:14 Tbilisi) 'Internal agreement: do not mention AI during calls'. A row is imported
+only when its consent cell says yes - or, in a list without a consent column, when its internal-agreement cell says
+agreed (Ray: the firms agreed by a group poll). The consent source is recorded (Ray keeps the agreements):
+CONSENT_SOURCE, or CONSENT_SOURCE_POLL for a row with the internal agreement. Numbers are stored in E.164 (+44...) in
+the live database only - NEVER in git, logs, events or prompts; the app shows them masked (last 3 digits).
+
+team_briefed (Ray 16 Dec 22:56 / 23:14 Tbilisi): everyone at the firm who might answer has agreed and been told that
+ConstFix's caller (Sarah) is an automated assistant -> the opening need not say so (script.opening). Default false; set
+ONLY from Ray: the internal-agreement column of his upload ('Agreed internally ...' -> source 'group poll, confirmed by
+Ray'), an optional 'Team briefed' yes / no column, or the tick per firm in the app - with the date (a date column of
+the list, else the upload day) and the source. Never inferred from anything else (not from what is said on a call).
 
 Mobiles (+447 / 07...) are imported 'held': Ray's rule is never private persons' numbers, so a mobile is called only
-after Ray marks it a company line in the app. Ray can also mark rows 'test' (calls.py --test-calls only calls those).
+after Ray marks it a company line (the tick in the app, or a 'Company line' column of his list saying yes). Ray can
+also mark rows 'test' (calls.py --test-calls only calls those).
 
 A withdrawal (on a call: 'we never agreed' / 'don't call' / 'remove us', or by Ray) marks the row withdrawn for good
 and adds the number AND the company name to the suppression table the send gate uses (no call, form or email again).
@@ -21,6 +30,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 CONSENT_SOURCE = "Ray confirmed 16 Dec 2026 (partner list)"
+CONSENT_SOURCE_POLL = "Ray confirmed 16 Dec 2026 (partner list + group poll)"
+POLL_SOURCE = "group poll, confirmed by Ray"
 CONSENT_DATE = "2026-12-16"
 MAX_UPLOAD = 1_500_000
 SCHEMA = """
@@ -42,17 +53,71 @@ CREATE TABLE IF NOT EXISTS call_consent (
   withdrawn_why TEXT,
   attempts INTEGER NOT NULL DEFAULT 0,
   last_attempt_at TEXT,
-  last_outcome TEXT
+  last_outcome TEXT,
+  team_briefed INTEGER NOT NULL DEFAULT 0,   -- Ray: everyone who may answer knows the caller is an automated assistant
+  team_briefed_date TEXT,                    -- the list's date, else the day Ray uploaded / ticked it
+  team_briefed_source TEXT                   -- 'group poll, confirmed by Ray' / "Ray's upload" / 'Ray (app tick)'
 );
 """
+# Ray 16 Dec 22:56 Tbilisi: columns added to a table that already exists (ALTER TABLE, default false)
+ADDED = (("team_briefed", "INTEGER NOT NULL DEFAULT 0"), ("team_briefed_date", "TEXT"), ("team_briefed_source", "TEXT"))
 YES = re.compile(r"(?i)^\s*(?:y|yes|true|1|x|✓|✔|consent(?:ed)?|agreed|ok)\s*\.?\s*$")
+NO = re.compile(r"(?i)^\s*(?:n|no|false|0|not yet|×|✗)\s*\.?\s*$")
+NOT_AGREED = re.compile(r"(?i)\b(?:not|never|no)\b[\s-]*(?:yet\s+)?agree|\bdisagree|\brefused\b|\bdeclined\b")
+# Ray 16 Dec 23:14: 'Internal agreement: do not mention AI during calls' (matched loosely) - or a 'Team briefed' column
+BRIEF_HEAD = re.compile(r"(?i)internal(?:ly)?\W+agree|\b(?:do not|don'?t|never|not to) (?:mention|say|disclose)\W+"
+                        r"(?:the\s+)?(?:ai|a\.i\.)\b|\bbriefed\b|\bteam (?:told|informed|aware)\b")
+POLL_HEAD = re.compile(r"(?i)internal|mention|disclose")
+DATE_HEAD = re.compile(r"(?i)^\W*(?:date|poll date|date of (?:the )?(?:poll|agreement)|agreement date|date agreed|"
+                       r"agreed on|briefed on|date briefed)\W*$")
+COMPANY_LINE_HEAD = re.compile(r"(?i)company line|business (?:line|mobile|number)|line type|work mobile")
+# the order matters: a column is taken by the first key whose header test it passes ('Company line' is not the
+# company, 'Internal agreement ...' is never the consent column)
 COLUMNS = (
+    ("team_briefed", BRIEF_HEAD),
+    ("company_line", COMPANY_LINE_HEAD),
     ("number", re.compile(r"(?i)number|phone|tel|mobile|landline")),
+    ("briefed_date", DATE_HEAD),
     ("what_they_do", re.compile(r"(?i)what they do|what|business|activity|type")),
     ("company", re.compile(r"(?i)company|firm|organi[sz]ation")),
     ("who", re.compile(r"(?i)who|contact|name|ask for")),
     ("consent", re.compile(r"(?i)consent|agreed|opt.?in")),
 )
+
+
+def agreed(v: str | None) -> bool | None:
+    """An internal-agreement / team-briefed cell: True ('Agreed internally: do not mention AI during calls', 'yes'),
+    False ('no', 'not agreed'), None (blank)."""
+    t = " ".join(str(v or "").split())
+    if not t:
+        return None
+    if NO.match(t) or NOT_AGREED.search(t):
+        return False
+    return bool(YES.match(t) or re.match(r"(?i)^\W*agreed?\b", t) or re.search(r"(?i)\bagreed internally\b", t))
+
+
+def day_of(v) -> str | None:
+    """A list's date cell -> 'YYYY-MM-DD' (2026-12-16, 16/12/2026, 16.12.2026, 16 Dec 2026, an Excel day number),
+    else None."""
+    t = " ".join(str(v or "").split())
+    if not t:
+        return None
+    m = re.match(r"^(20[2-3]\d)-(\d{1,2})-(\d{1,2})", t)
+    d = None
+    try:
+        if m:
+            d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        elif m := re.match(r"^(\d{1,2})[/.-](\d{1,2})[/.-](20[2-3]\d)$", t):
+            d = date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        elif m := re.match(r"^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?\s+(20[2-3]\d)$", t):
+            mon = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+            d = date(int(m.group(3)), mon.index(m.group(2).lower()) + 1, int(m.group(1)))
+        elif re.fullmatch(r"4[5-9]\d{3}(?:\.0)?", t):                # an Excel day number (2023-2036)
+            from datetime import timedelta
+            d = date(1899, 12, 30) + timedelta(days=int(float(t)))
+    except (ValueError, IndexError):
+        return None
+    return d.isoformat() if d else None
 
 
 class UploadError(ValueError):
@@ -61,6 +126,10 @@ class UploadError(ValueError):
 
 def ensure(db) -> None:
     db.executescript(SCHEMA)
+    have = {r[1] for r in db.all("PRAGMA table_info(call_consent)")}
+    for col, decl in ADDED:
+        if col not in have:
+            db.execute(f"ALTER TABLE call_consent ADD COLUMN {col} {decl}")
 
 
 def _now() -> str:
@@ -110,8 +179,9 @@ def _header(rows: list) -> tuple[int, dict] | None:
                 if j not in cols.values() and rx.search(str(h or "")) and key not in cols:
                     cols[key] = j
                     break
-        if "number" in cols and "consent" in cols:
-            return i, cols
+        poll = "team_briefed" in cols and POLL_HEAD.search(str(r[cols["team_briefed"]] or ""))
+        if "number" in cols and ("consent" in cols or poll):
+            return i, {**cols, "_poll": bool(poll)}
     return None
 
 
@@ -135,11 +205,13 @@ def import_rows(ctx, rows: list, by: str = "Ray") -> dict:
     ensure(ctx.db)
     head = _header(rows)
     if head is None:
-        raise UploadError("No 'Number' and 'consent' columns found in the first rows.")
+        raise UploadError("No 'Number' and 'consent' (or 'Internal agreement') columns found in the first rows.")
     h, cols = head
+    poll = cols.pop("_poll")
     out = {"rows": 0, "imported": 0, "updated": 0, "held_mobiles": 0, "no_consent": 0, "bad_number": 0,
-           "withdrawn_kept": 0}
+           "withdrawn_kept": 0, "team_briefed": 0}
     stamp = _now()
+    today = stamp[:10]
 
     def cell(r, k):
         i = cols.get(k)
@@ -150,30 +222,48 @@ def import_rows(ctx, rows: list, by: str = "Ray") -> dict:
             if not r or not any(str(x or "").strip() for x in r):
                 continue
             out["rows"] += 1
-            if not YES.match(cell(r, "consent")):
+            briefed = agreed(cell(r, "team_briefed"))    # only Ray's own column says so; blank = unchanged
+            ok = YES.match(cell(r, "consent")) if "consent" in cols else (poll and briefed is True)
+            if not ok:
                 out["no_consent"] += 1
                 continue
             num = norm_number(cell(r, "number"))
             if not num:
                 out["bad_number"] += 1
                 continue
+            src = POLL_SOURCE if poll else "Ray's upload"
+            day = day_of(cell(r, "briefed_date")) or today
+            source = CONSENT_SOURCE_POLL if (poll and briefed) else CONSENT_SOURCE
+            cline = "company_line" in cols and (agreed(cell(r, "company_line")) or bool(
+                re.search(r"(?i)\b(?:company|business|work|office)\b", cell(r, "company_line")) and not
+                NO.match(cell(r, "company_line"))))
             old = ctx.db.one("SELECT * FROM call_consent WHERE number=?", (num,))
             if old is not None:
                 if old["state"] == "withdrawn":
                     out["withdrawn_kept"] += 1           # an upload never brings back a withdrawn number
                     continue
-                ctx.db.execute("UPDATE call_consent SET company=?, what_they_do=?, who=? WHERE id=?",
+                ctx.db.execute("UPDATE call_consent SET company=?, what_they_do=?, who=?, consent_source=? WHERE id=?",
                                (cell(r, "company") or old["company"], cell(r, "what_they_do") or old["what_they_do"],
-                                cell(r, "who") or old["who"], old["id"]))
+                                cell(r, "who") or old["who"],
+                                source if source == CONSENT_SOURCE_POLL else old["consent_source"], old["id"]))
+                if briefed is not None and int(briefed) != old["team_briefed"]:
+                    _set_briefed(ctx, old["id"], briefed, src, day, by)
+                if cline and old["line"] == "mobile" and not old["company_line"]:
+                    ctx.db.execute("UPDATE call_consent SET company_line=1, state='ok' WHERE id=?", (old["id"],))
+                out["team_briefed"] += bool(briefed)
                 out["updated"] += 1
                 continue
             line = line_of(num)
-            state = "held" if line == "mobile" else "ok"
+            state = "held" if line == "mobile" and not cline else "ok"
             out["held_mobiles"] += state == "held"
             ctx.db.execute("INSERT INTO call_consent(number, company, what_they_do, who, consent_source, consent_date, "
-                           "line, state, imported_at, imported_by) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                           "line, company_line, state, imported_at, imported_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                            (num, cell(r, "company") or None, cell(r, "what_they_do") or None, cell(r, "who") or None,
-                            CONSENT_SOURCE, CONSENT_DATE, line, state, stamp, by[:60]))
+                            source, CONSENT_DATE, line, int(bool(cline)), state, stamp, by[:60]))
+            if briefed:
+                _set_briefed(ctx, ctx.db.scalar("SELECT id FROM call_consent WHERE number=?", (num,)), True, src, day,
+                             by)
+            out["team_briefed"] += bool(briefed)
             out["imported"] += 1
     ctx.db.log_event("voice_consent_import", None, "voice", {**out, "by": by[:60]})     # counts only, no numbers
     return out
@@ -187,10 +277,20 @@ def upload(ctx, name: str, b64: str, by: str = "Ray") -> dict:
     return import_rows(ctx, rows_from_upload(name, data), by)
 
 
+def _set_briefed(ctx, cid: int, value: bool, source: str, day: str | None, by: str) -> None:
+    """Ray's word that everyone at the firm who may answer knows the caller is an automated assistant (or no longer)."""
+    ctx.db.execute("UPDATE call_consent SET team_briefed=?, team_briefed_date=?, team_briefed_source=? WHERE id=?",
+                   (int(value), (day or _now()[:10]) if value else None, source[:80] if value else None, cid))
+    ctx.db.log_event("voice_consent_mark", None, "voice", {"id": cid, "team_briefed": bool(value), "by": by[:60],
+                                                           "source": source[:80]})
+
+
 def mark(ctx, cid: int, what: str, value: bool, by: str = "Ray") -> dict:
-    """Ray's taps: 'company_line' (a mobile that is a company line -> callable) or 'test' (for --test-calls)."""
+    """Ray's taps: 'company_line' (a mobile that is a company line -> callable), 'test' (for --test-calls) or
+    'team_briefed' (everyone who may answer was told the caller is an automated assistant: the opening need not
+    say so)."""
     ensure(ctx.db)
-    if what not in ("company_line", "test"):
+    if what not in ("company_line", "test", "team_briefed"):
         raise UploadError("Unknown mark.")
     r = ctx.db.one("SELECT * FROM call_consent WHERE id=?", (cid,))
     if r is None:
@@ -200,6 +300,9 @@ def mark(ctx, cid: int, what: str, value: bool, by: str = "Ray") -> dict:
         if state != "withdrawn" and r["line"] == "mobile":
             state = "ok" if value else "held"
         ctx.db.execute("UPDATE call_consent SET company_line=?, state=? WHERE id=?", (int(value), state, cid))
+    elif what == "team_briefed":
+        _set_briefed(ctx, cid, bool(value), f"{by[:40]} (app tick)", None, by)
+        return row_view(ctx.db.one("SELECT * FROM call_consent WHERE id=?", (cid,)))
     else:
         ctx.db.execute("UPDATE call_consent SET test=? WHERE id=?", (int(value), cid))
     ctx.db.log_event("voice_consent_mark", None, "voice", {"id": cid, what: bool(value), "by": by[:60]})
@@ -246,7 +349,10 @@ def row_view(r) -> dict:
     return {"id": r["id"], "number": mask(r["number"]), "company": r["company"] or "", "who": r["who"] or "",
             "what": r["what_they_do"] or "", "line": r["line"], "state": r["state"],
             "company_line": bool(r["company_line"]), "test": bool(r["test"]), "attempts": r["attempts"],
-            "last_outcome": r["last_outcome"] or ""}
+            "last_outcome": r["last_outcome"] or "",
+            "team_briefed": bool(r["team_briefed"]) if "team_briefed" in r.keys() else False,
+            "team_briefed_date": (r["team_briefed_date"] or "") if "team_briefed_date" in r.keys() else "",
+            "team_briefed_source": (r["team_briefed_source"] or "") if "team_briefed_source" in r.keys() else ""}
 
 
 def listing(ctx, limit: int = 400) -> dict:

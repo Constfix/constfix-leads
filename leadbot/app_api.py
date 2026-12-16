@@ -113,7 +113,8 @@ def voice_post(ctx, op: str, body: dict, by: str) -> tuple[int, dict]:
             return 200, {"ok": True, "text": f"Imported {res['imported']} numbers ({res['held_mobiles']} mobiles held "
                                              f"until you mark them company lines), updated {res['updated']}, skipped "
                                              f"{res['no_consent']} without consent and {res['bad_number']} unreadable "
-                                             "numbers.", **res}
+                                             f"numbers; team briefed (from your column) {res.get('team_briefed', 0)}.",
+                         **res}
         cid = _int(body.get("id"), 1, 10**9)
         what = str(body.get("what") or "")
         return 200, {"ok": True, "row": consent.mark(ctx, cid, what, bool(body.get("value")), by)}
