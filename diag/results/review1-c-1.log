@@ -1,0 +1,32 @@
+== diag review1-c-1 at 2026-12-16T16:21:45Z (server time UTC) ==
+
+$ sql: SELECT a.key, a.label, a.blocks, a.relink, f.id, f.name, f.domain, f.postcode, f.status, f.channel FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE a.relink LIKE 'link%' ORDER BY a.blocks DESC LIMIT 30
+key	label	blocks	relink	id	name	domain	postcode	status	channel
+neil douglas block management	NEIL DOUGLAS BLOCK MANAGEMENT LIMITED	131	linked: company number	337	Neil Douglas Block & Estate Management	neildouglas.co.uk	LU7 9GU	contacted	email
+common ground estate property management	COMMON GROUND ESTATE & PROPERTY MANAGEMENT LTD	125	linked: company number	193	Common Ground Estates	commongroundestates.co.uk	W1W 8HF	verified	email
+space lettings	SPACE LETTINGS	21	linked: company number	406	Space Estates (Rumball Sedgwick Block Management)	spaceestates.com	LU3 4AU	contacted	email
+sem	SEM	18	linked: name + postcode	3737	SEM PROPERTY MANAGEMENT LIMITED	sempropertymanagement.co.uk	HA7 4AR	rejected	None
+pod services	POD GROUP SERVICES LIMITED	15	linked: company number	1164	POD Management	podmanagement.co.uk	WD6 1JD	verified	email
+sorrell	SORRELL	9	linked: name + postcode	897	Sorrell (HVG Sorrell)	sorrellproperty.co.uk	SS1 1BD	verified	email
+pmuk	PMUK	7	linked: name + postcode	1050	PMUK (Property Manager UK)	pm-uk.com	DA1 5FS	verified	email
+b2bpm	B2BPM	4	linked: company number	149	B2B Property Management (B2BPM)	b2bproperty.co.uk	HP20 1TN	verified	email
+trust property management	TRUST PROPERTY MANAGEMENT LTD	3	linked: company number	432	Trust Premier	trustpremier.co.uk	NW9 6BX	contacted	form
+(9 row(s))
+
+$ sql: SELECT json_extract(data,'$.how') how, COUNT(*) n FROM events WHERE type='agent_relinked' GROUP BY 1
+how	n
+company number	6
+name + postcode	3
+(2 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.firm_type, f.segment, f.check_score, f.score, f.is_corporate FROM firms f WHERE f.id IN (4039, 4250, 4251)
+id	name	domain	firm_type	segment	check_score	score	is_corporate
+4039	PLYMOUTH WHARF RESIDENTS ASSOCIATION LIMITED	plymouthwharf.com	residents management company (self-managed block)	core	1.12	1.12	1
+4250	THE SALT HOUSE LONDON (FREEHOLD) LTD	salthouselondon.com	residents management company (self-managed block)	core	1.12	1.12	1
+4251	WILLIAMS CLOSE LIMITED	williamsclose.com	residents management company (self-managed block)	core	0.672	0.672	1
+(3 row(s))
+
+$ sql: SELECT m.firm_id, m.channel, m.kind, m.status, m.sent_at, m.mailbox FROM messages m WHERE m.firm_id IN (SELECT id FROM firms WHERE source='rmc_self')
+firm_id	channel	kind	status	sent_at	mailbox
+4038	form	first	sent	2026-12-16 13:57:04	https://haygarthplace.com/pages/contact.html
+(1 row(s))

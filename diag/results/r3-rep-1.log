@@ -1,0 +1,217 @@
+== diag r3-rep-1 at 2026-12-16T16:21:45Z (server time UTC) ==
+
+$ sql: SELECT r.category, COALESCE(m.channel,'-') AS ch, COALESCE(m.kind,'-') AS kind, COUNT(*) AS n FROM replies r LEFT JOIN messages m ON m.id = r.message_id GROUP BY 1,2,3 ORDER BY 1,2,3
+category	ch	kind	n
+autoack	email	first	4
+autoack	form	first	29
+autoack	form	rotation	1
+bounce	email	first	4
+interested	form	first	1
+job	form	first	1
+ooo	email	first	1
+other	email	first	1
+other	form	first	2
+price	form	first	1
+stop	email	first	1
+stop	form	first	5
+stop	form	rotation	1
+(13 row(s))
+
+$ sql: SELECT r.id, substr(r.received_at,1,16) AS at, r.category, m.channel, m.kind, m.variant, substr(m.sent_at,1,16) AS sent, f.segment, f.firm_type, f.source, f.status, json_quote(substr(r.subject,1,70)) AS subj, json_quote(substr(r.snippet,1,230)) AS text FROM replies r LEFT JOIN messages m ON m.id = r.message_id LEFT JOIN firms f ON f.id = r.firm_id WHERE r.category NOT IN ('bounce','ooo','autoack','newsletter') ORDER BY r.id
+id	at	category	channel	kind	variant	sent	segment	firm_type	source	status	subj	text
+5	2026-12-15 15:37	stop	email	first	A	2026-12-15 14:42	core	letting agent that manages property	directory:tpi	dnc	"FW: Repairs contractor for Courtney Green Block & Estate Management"	"No thanks.\n\nKind regards\nBradley Smith\n\nSenior Property Manager\nCourtney Green Ltd\n\nOffice number 01403 252200 option 2\n\n[12137-CG-logo-LS-(est1988)_email]\nCourtney Green Ltd\n25 Carfax, Horsham, West Sussex RH12 1EE\nTel: 01403 252"
+6	2026-12-15 16:07	interested	form	first	form-approved-2	2026-12-15 15:20	core	property management firm	ch_bulk	replied	"Re: Contractor Services"	"Hi Ray,\n\nThanks for reaching out.\n\nWe're currently working on a website to handle direct bookings which should soon be operational.\n\nWe'd be more than happy to include ConstFix in our contractor network.\n\nPlease feel free to get i"
+16	2026-12-15 22:09	other	form	first	form-approved-2-nf	2026-12-15 22:02	core	letting agent that manages property	ch_bulk	replied	"Valuation confirmed — Wednesday 16 December at 17:00"	"Your valuation is booked\n\nHi Ray,\n\nHere are the details. We've attached a calendar invite so it's in your diary.\n\nWhen: Wednesday 16 December at 17:00\nWhere: 71-75 Shelton Street, London WC2H 9JQ, WC2H 9JQ\nWith: Jean Defoe\n\nChange"
+27	2026-12-16 01:31	job	form	first	form-pro-1	2026-12-16 01:12	finders	damp and mould surveyor	brave	replied	"Job request: bedroom mould, Greenford"	"Hi Ray,\n\nThank you for getting in touch. We are a damp and mould company and we need\nsubcontractors for our overflow work. You survey and price the job, we put\nit to the client, and you carry out the works. You quote us and invoic"
+34	2026-12-16 07:55	stop	form	first	form-approved-6-nf	2026-12-15 21:46	core	letting agent that manages property	ch_bulk	dnc	"Re: New Message (sent by contact form at Latham Smith)"	"No thanks\n\nSent from Gmail Mobile"
+35	2026-12-16 08:45	stop	form	first	form-approved-5	2026-12-15 22:24	core	property management firm	ch_bulk	dnc	"RE: You have a new message on your website"	"Hi Ray, \n\n \n\nNo Thanks\n\nAll the best!\n\n \n\n\n\nThis email and any files transmitted with it are confidential and intended solely for the use of the individual or entity to whom they are addressed. If you have received this email in e"
+41	2026-12-16 10:46	price	form	first	form-pro-1	2026-12-16 01:12	finders	damp and mould surveyor	brave	replied	"Re: Job request: bedroom mould, Greenford"	"Hi Ray,\n\nThank you for your prompt response and your quote. Unfortunately we have\ngone with another provider on this one, as their price was less than half.\n\nRegards\n\n[image: Damp & Mould Solutions UK]\nKerim Seeballuck\nDIRECTOR\n02"
+42	2026-12-16 10:56	other	email	first	B	2026-12-16 10:11	core	property management firm	companies_house	replied	"Re: MAK GUD - repairs and maintenance cover"	"Thanks and noted."
+47	2026-12-16 13:07	stop	form	first	form-approved-3	2026-12-15 18:46	core	letting agent that manages property	companies_house	dnc	"RE: Website Message"	"No thanks. \n\nKind regards\n \nThis transmission is confidential and intended solely for the person or organization to whom it is addressed. It may contain privileged and confidential information. If you are not the intended recipien"
+48	2026-12-16 13:27	other	form	first	form-reinstate-1	2026-12-15 20:22	event_driven	restoration firm	ch_bulk	replied	"RE: Contact Us - General - Other CRM:0839015"	"Dear Ray Tsatiashvili,\n\n\n\nThank you for contacting The Royal Parks.\n\nAll commercial activity within The Royal Parks is awarded via a competitive procurement process. The successful bidder is then awarded a contract for the set con"
+49	2026-12-16 14:17	stop	form	first	form-pro-2	2026-12-16 14:11	core	letting agent that manages property	directory:tpo	dnc	"Yasmeen Residential: Get In Touch"	"WPForms \n @media(prefers-color-scheme: light){.header-wrapper.dark-mode{display:none !important}}@media(prefers-color-scheme: dark){.header-wrapper.dark-mode{display:table-row !important}.header-wrapper.dark-mode+.light-mode{displ"
+50	2026-12-16 14:17	stop	form	first	form-pro-3	2026-12-16 14:11	core	estate and letting agent with property management	directory:safeagent	dnc	"The message was sent successfully."	"The message was sent successfully. \n                             \n                         \n                         \n                             \n                        \n                                 \n                       "
+52	2026-12-16 15:38	stop	form	rotation	rot-pro-1	2026-12-16 15:27	finders	building surveyor	forms_used	dnc	"Re: MSR Surveying Inquiry Form Submission"	"No thanks\n\nSiphe Bongco\n\nMSR Surveying\nP: 020 3318 9426\nE:info@msrsurveying.co.uk<mailto:info@msrsurveying.co.uk>\n[Picture][Picture]"
+(13 row(s))
+
+$ sql: SELECT kind, COUNT(*) AS sent, SUM(COALESCE(proof_level,'') IN ('email','server','page')) AS proved, SUM(NOT (COALESCE(proof_level,'') IN ('unconfirmed','failed') OR COALESCE(blocked_reason,'') LIKE 'sent_unconfirmed%')) AS accepted, COUNT(DISTINCT firm_id) AS firms, MIN(substr(sent_at,1,16)) AS first, MAX(substr(sent_at,1,16)) AS last FROM messages WHERE channel = 'form' AND status = 'sent' AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY kind
+kind	sent	proved	accepted	firms	first	last
+first	442	391	389	442	2026-12-15 14:34	2026-12-16 15:37
+rotation	56	52	52	56	2026-12-16 15:22	2026-12-16 15:27
+(2 row(s))
+
+$ sql: SELECT channel, kind, COUNT(*) AS sent, COUNT(DISTINCT firm_id) AS firms FROM messages WHERE status IN ('sent','sent_unconfirmed') GROUP BY channel, kind
+channel	kind	sent	firms
+email	apology	1	1
+email	first	55	55
+form	first	454	454
+form	rotation	56	56
+(4 row(s))
+
+$ sql: SELECT m.variant, COUNT(DISTINCT m.id) AS sent, COUNT(DISTINCT CASE WHEN r.category IN ('interested','job','price','certs','call','keep_on_file','question','approved') THEN r.id END) AS lead_replies, COUNT(DISTINCT CASE WHEN r.category = 'stop' THEN r.id END) AS stops, COUNT(DISTINCT CASE WHEN r.category = 'complaint' THEN r.id END) AS complaints, COUNT(DISTINCT CASE WHEN r.category = 'other' THEN r.id END) AS other FROM messages m LEFT JOIN replies r ON r.message_id = m.id WHERE m.channel = 'form' AND m.status = 'sent' AND COALESCE(m.variant,'') NOT IN ('assist','by_hand') GROUP BY m.variant ORDER BY sent DESC
+variant	sent	lead_replies	stops	complaints	other
+form-pro-1	85	2	0	0	0
+form-pro-3	81	0	1	0	0
+form-pro-2	76	0	1	0	0
+form-approved-3	28	0	1	0	0
+form-approved-1	26	0	0	0	0
+form-approved-2	25	1	0	0	0
+form-approved-2-nf	15	0	0	0	1
+form-approved-3-nf	12	0	0	0	0
+form-approved-6-nf	12	0	1	0	0
+rot-pro-1	12	0	1	0	0
+rot-pro-2	12	0	0	0	0
+rot-3	11	0	0	0	0
+rot-pro-3	11	0	0	0	0
+form-approved-1-nf	10	0	0	0	0
+rot-1	10	0	0	0	0
+form-approved-4-nf	9	0	0	0	0
+form-approved-5-nf	9	0	0	0	0
+form-approved-4	8	0	0	0	0
+form-approved-6	7	0	0	0	0
+form-approved-5	6	0	1	0	0
+form-referral-1-nf	6	0	0	0	0
+form-referral-2-nf	6	0	0	0	0
+form-referral-2	5	0	0	0	0
+form-referral-3	5	0	0	0	0
+form-referral-1	4	0	0	0	0
+form-referral-3-nf	4	0	0	0	0
+form-reinstate-1	1	0	0	0	1
+form-reinstate-1-nf	1	0	0	0	0
+form-reinstate-3	1	0	0	0	0
+(29 row(s))
+
+$ sql: SELECT f.segment, COUNT(DISTINCT m.firm_id) AS firms_sent, COUNT(DISTINCT CASE WHEN r.category IN ('interested','job','price','certs','call','keep_on_file','question','approved') THEN r.firm_id END) AS lead_firms, COUNT(DISTINCT CASE WHEN r.category = 'stop' THEN r.firm_id END) AS stop_firms, COUNT(DISTINCT CASE WHEN r.category = 'complaint' THEN r.firm_id END) AS complaint_firms FROM messages m JOIN firms f ON f.id = m.firm_id LEFT JOIN replies r ON r.firm_id = m.firm_id WHERE m.channel = 'form' AND m.status = 'sent' GROUP BY f.segment ORDER BY firms_sent DESC
+segment	firms_sent	lead_firms	stop_firms	complaint_firms
+core	381	1	5	0
+finders	78	1	1	0
+operators	38	0	0	0
+event_driven	13	0	0	0
+(4 row(s))
+
+$ sql: SELECT CASE WHEN f.source LIKE 'directory:%' THEN f.source WHEN f.source LIKE 'ch%' OR f.source LIKE 'companies%' THEN 'companies_house' ELSE f.source END AS src, COUNT(DISTINCT m.firm_id) AS firms_sent, COUNT(DISTINCT CASE WHEN r.category IN ('interested','job','price','certs','call','keep_on_file','question','approved') THEN r.firm_id END) AS lead_firms, COUNT(DISTINCT CASE WHEN r.category IN ('stop','complaint') THEN r.firm_id END) AS stop_or_complaint FROM messages m JOIN firms f ON f.id = m.firm_id LEFT JOIN replies r ON r.firm_id = m.firm_id WHERE m.channel = 'form' AND m.status = 'sent' GROUP BY src ORDER BY firms_sent DESC LIMIT 25
+src	firms_sent	lead_firms	stop_or_complaint
+companies_house	371	1	3
+forms_used	63	0	1
+directory:safeagent	24	0	1
+brave	20	1	0
+directory:tpo	12	0	1
+ico	6	0	0
+directory:lca	5	0	0
+directory:tpi	3	0	0
+directory:rics	3	0	0
+rmc_self	1	0	0
+member_list:arco	1	0	0
+directory:fia	1	0	0
+(12 row(s))
+
+$ sql: SELECT kind, variant, status, COUNT(*) AS n, SUM(COALESCE(proof_level,'') IN ('email','server','page')) AS proved FROM messages WHERE channel = 'form' AND created_at >= '2026-12-16 15:20' GROUP BY kind, variant, status ORDER BY kind, variant, status
+kind	variant	status	n	proved
+first	form-pro-1	sent	1	1
+first	form-pro-2	sent	1	1
+first	form-pro-3	sent	1	1
+rotation	rot-1	blocked	1	0
+rotation	rot-1	failed	2	0
+rotation	rot-1	sent	10	8
+rotation	rot-3	blocked	1	0
+rotation	rot-3	failed	1	0
+rotation	rot-3	sent	11	11
+rotation	rot-pro-1	sent	12	12
+rotation	rot-pro-2	blocked	1	0
+rotation	rot-pro-2	sent	12	10
+rotation	rot-pro-3	failed	1	0
+rotation	rot-pro-3	sent	11	11
+(14 row(s))
+
+$ sql: SELECT r.category, m.kind, COUNT(*) AS n FROM replies r LEFT JOIN messages m ON m.id = r.message_id WHERE r.received_at >= '2026-12-16 15:20' GROUP BY 1,2 ORDER BY 1,2
+category	kind	n
+autoack	rotation	1
+stop	rotation	1
+(2 row(s))
+
+$ sql: SELECT type, COUNT(*) AS n FROM events WHERE ts >= '2026-12-16 15:20' AND (type LIKE '%opt_out%' OR type LIKE '%complain%' OR type LIKE '%stop%' OR type LIKE '%dnc%' OR type LIKE 'reply%') GROUP BY type
+type	n
+opt_out	1
+reply_in_spam	1
+(2 row(s))
+
+$ sql: SELECT source, replied, COUNT(*) AS n FROM contact_history GROUP BY source, replied ORDER BY source, replied
+source	replied	n
+dup:1273:msg:62	0	1
+dup:1655:msg:96	0	1
+dup:2017:msg:129	0	1
+dup:879:ch:765	0	1
+forms_used:filled_for_ray	0	258
+forms_used:probably_sent	0	224
+forms_used:sent	0	343
+forms_used:worked_not_sent	0	505
+ray_inbox	1	227
+ray_sent	0	856
+whatsapp_log:auto_reply	0	11
+whatsapp_log:needs_ray	0	3
+whatsapp_log:not_on_whatsapp	0	2
+whatsapp_log:sent	0	48
+whatsapp_log:skipped	0	1
+(15 row(s))
+
+$ sql: SELECT f.domain, f.segment, f.firm_type, f.source, f.status, f.channel, (SELECT COUNT(*) FROM replies r WHERE r.firm_id = f.id AND r.category NOT IN ('bounce','ooo','autoack','newsletter')) AS bot_replies FROM firms f WHERE f.domain IN ('bpha.org.uk','elmgroup.org.uk','estateagentsilford.co.uk','fullergilbert.co.uk','halliwellmarks.co.uk','hazardfreesafety.co.uk','houghtonestates.com','livinestateagents.co.uk','managedpartnerships.co.uk','nichollsresidential.co.uk','pace-properties.com','pengechurchesha.org.uk','plentific.com','rhwestates.co.uk','smithbaxter.co.uk','synergyprojectconsultancy.com','thepropertymanageruk.co.uk','wisersafety.co.uk','xl-property.co.uk')
+domain	segment	firm_type	source	status	channel	bot_replies
+bpha.org.uk	None	None	forms_used	rejected	None	0
+elmgroup.org.uk	None	None	forms_used	rejected	None	0
+estateagentsilford.co.uk	None	None	forms_used	rejected	None	0
+fullergilbert.co.uk	core	letting agent that manages property	forms_used	verified	email	0
+halliwellmarks.co.uk	core	letting agent that manages property	forms_used	verified	email	0
+hazardfreesafety.co.uk	None	None	forms_used	rejected	None	0
+houghtonestates.com	None	None	forms_used	rejected	None	0
+livinestateagents.co.uk	core	letting agent that manages property	forms_used	verified	form	0
+managedpartnerships.co.uk	None	None	forms_used	rejected	None	0
+nichollsresidential.co.uk	None	None	forms_used	rejected	None	0
+pace-properties.com	None	None	forms_used	rejected	None	0
+pengechurchesha.org.uk	core	housing association	forms_used	verified	none	0
+plentific.com	None	None	forms_used	rejected	None	0
+rhwestates.co.uk	None	None	forms_used	rejected	None	0
+smithbaxter.co.uk	finders	building surveyor	forms_used	dnc	form	0
+synergyprojectconsultancy.com	None	None	forms_used	rejected	None	0
+thepropertymanageruk.co.uk	core	letting agent that manages property	forms_used	verified	email	0
+wisersafety.co.uk	None	None	forms_used	rejected	None	0
+xl-property.co.uk	None	None	forms_used	rejected	None	0
+(19 row(s))
+
+$ sql: SELECT reason, source, COUNT(*) AS n FROM suppression WHERE created_at >= '2026-12-08' AND (reason LIKE '%stop%' OR reason LIKE '%complain%' OR reason LIKE '%remove%' OR source LIKE '%reply%' OR source LIKE '%ray%') GROUP BY reason, source ORDER BY n DESC LIMIT 20
+reason	source	n
+exclude list (clients, groups, competitors, complaints)	seed	300
+asked us to stop	reply	21
+asked Ray to stop (sales@ inbox)	ray_inbox	13
+Ray's email bounced: mailbox doesn't exist	ray_bounce	8
+asked us to stop	memory-5	7
+Ray's email bounced: domain has no mail server	ray_bounce	2
+asked us to stop / complained	memory-5	2
+Ray's email bounced: their server only accepts mail from approved senders	ray_bounce	1
+(8 row(s))
+
+$ sql: SELECT strftime('%H', m.sent_at) AS hour_utc, COUNT(DISTINCT m.id) AS sent, COUNT(DISTINCT CASE WHEN r.category IN ('interested','job','price','certs','call','keep_on_file','question','approved') THEN r.id END) AS leads, COUNT(DISTINCT CASE WHEN r.category IN ('stop','complaint') THEN r.id END) AS stops FROM messages m LEFT JOIN replies r ON r.message_id = m.id WHERE m.channel = 'form' AND m.status = 'sent' GROUP BY hour_utc ORDER BY hour_utc
+hour_utc	sent	leads	stops
+00	57	0	0
+01	44	2	0
+02	2	0	0
+03	3	0	0
+04	6	0	0
+05	12	0	0
+06	3	0	0
+07	8	0	0
+08	3	0	0
+10	2	0	0
+11	10	0	0
+12	11	0	0
+13	21	0	0
+14	29	0	2
+15	76	1	1
+16	15	0	0
+17	8	0	0
+18	12	0	1
+19	18	0	0
+20	12	0	0
+21	69	0	1
+22	55	0	1
+23	34	0	0
+(23 row(s))
