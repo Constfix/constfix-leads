@@ -1144,7 +1144,8 @@ poppy preston rachel ralph rebecca richard rita robert robin rose rosie ross roy
 samuel sandra sarah scarlett scott sean shane sharon shaun sheila shelley shirley simon sophie stacey stanley stella
 stephanie stephen steven stewart stuart summer susan sydney tara terry theo thomas tina toby tom tony tracey trevor
 tyler valerie vanessa victoria vincent violet wayne wendy wesley william winston yvonne zoe
-""".split())
+brent angel kenton langley harlow leyton richmond
+""".split())                 # REVIEW1 S2: brent / angel / kenton / langley / harlow / leyton / richmond are first names too
 
 # Our area's districts and towns (Ray's 'London and about an hour around it') read as branch / place mailboxes, so a
 # branch inbox never needs a Companies House call (R3 round 5: wendover@, gideapark@, blackstock@, eastcote@,
@@ -1174,9 +1175,15 @@ AREA_DISTRICTS = {
     "farnham", "haslemere", "northampton", "bedford", "southend", "leighonsea", "shoeburyness", "canvey"}
 PLACE_WORDS |= AREA_DISTRICTS - FORENAMES
 # role words that are never a person: no Companies House call needed for them (R3 round 5)
-NEVER_A_NAME = {"greetings", "justask", "ask", "wewillhelp", "hey", "hi", "cs", "csinfo", "connect", "help",
+NEVER_A_NAME = {"greetings", "justask", "ask", "wewillhelp", "hey", "csinfo", "connect", "help",
                 "helpdesk", "askus", "talk", "chat"}
 NOT_A_NAME |= (AREA_DISTRICTS - FORENAMES) | NEVER_A_NAME
+# REVIEW1 N1: 'cs' / 'hi' can be a person's initials (cs@ = Chris Smith): a role only as the WHOLE mailbox (cs@, hi@)
+EXACT_ROLE_LOCAL = {"cs", "hi"}
+NOT_A_NAME -= EXACT_ROLE_LOCAL
+# REVIEW1 S2: words that are roles / departments only (never a place, never a person's name) - in an address of 2+
+# parts (j.hayes@, sarah.walton@) every part must be one of these for it to be no person
+ROLE_ONLY = NOT_A_NAME - PLACE_WORDS - AREA_DISTRICTS - FORENAMES
 
 
 def wrong_department(email: str | None) -> bool:
