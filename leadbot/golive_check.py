@@ -50,8 +50,13 @@ def run(ctx=None) -> list[tuple[str, str, str]]:
         from .forms.caps import forms_cap_today
         from .outreach_mail.caps import daily_caps
         caps, fcap = daily_caps(ctx), forms_cap_today(ctx)
-        add("4 caps", (caps.get(sales, 0) <= 70) and 0 < fcap <= 300 and sum(caps.values()) <= 250,
-            f"email caps {caps}, forms cap {fcap}")
+        # BUG2 (16 Dec pre-flight): the limits Ray set (sales@ 80-200 a day, forms 500), not the 15 Dec ones (70 / 300)
+        # - a false FAIL here says "send /pause"
+        smax = int(ctx.limits.get("email", "sales_mailbox", "max_per_day", default=70) or 70)
+        fmax = int(ctx.limits.get("forms", "hard_cap_per_day", default=300) or 300)
+        tmax = int(ctx.limits.get("email", "total_daily_cap", default=250) or 250)
+        add("4 caps", (caps.get(sales, 0) <= smax) and 0 < fcap <= fmax and sum(caps.values()) <= tmax,
+            f"email caps {caps} (sales@ max {smax}), forms cap {fcap} (max {fmax})")
     except Exception as e:
         add("4 caps", False, f"could not read caps ({type(e).__name__})")
     # sent today
