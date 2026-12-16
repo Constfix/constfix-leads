@@ -29,7 +29,7 @@ def test_twenty_minutes_while_rows_wait_eight_otherwise(ctx, tmp_path):
     assert ico.minutes_per_run(ctx) == 8
 
 
-def test_v18_file_sets_the_backlog_run():
+def test_v19_file_sets_the_backlog_run():
     tun = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "tunable.yaml").read_text())
     assert tun["finder"]["ico_minutes_backlog"] == 20 and tun["finder"]["ico_minutes_per_run"] == 8
 
