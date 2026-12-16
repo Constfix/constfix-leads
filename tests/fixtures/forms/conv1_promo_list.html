@@ -1,0 +1,49 @@
+<!doctype html><html><head><title>Contact</title>
+<style>
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+.promo { position: fixed; right: 0; bottom: 0; width: 260px; background: #fff; border: 1px solid #333; z-index: 50; }
+.promo.near { position: absolute; right: auto; bottom: auto; }
+.promo button, .promo a { display: block; margin: 4px; }
+.wrap { position: relative; }
+body { min-height: 1400px; }
+</style></head><body>
+<!-- CONV1 (review A5): a required 'Department' question drawn as a plain button; this time the click opens no list but
+     a promotion pop-up with buttons 'Book a call' / 'Schedule a meeting' (a link) / 'Not now' - the styled-list
+     fallback took them for the options and clicked one. Default: the pop-up in the page's corner, away from the
+     question; ?v=near: right under it. Clicking 'Book a call' books a call (POST /api/book). -->
+<h2>Contact us</h2>
+<form id="f">
+  <p><input name="fullName" placeholder="Full name" required></p>
+  <p><input name="emailAddress" type="email" placeholder="Email address" required></p>
+  <div class="wrap"><label id="dl">Department *</label>
+    <button type="button" id="dd" aria-haspopup="listbox" aria-labelledby="dl" aria-expanded="false">Choose...</button>
+    <select class="sr" aria-hidden="true" tabindex="-1" id="native"><option>Choose...</option></select>
+  </div>
+  <p class="err" id="err" style="display:none;color:red"></p>
+  <p><textarea name="message" placeholder="Message..." required></textarea></p>
+  <button type="submit">Send Message</button>
+</form>
+<p id="ok" style="display:none">Thank you, we will be in touch.</p>
+<script>
+const near = /[?&]v=near\b/.test(location.search);
+const dd = document.getElementById('dd');
+dd.addEventListener('click', () => {
+  if (document.querySelector('.promo')) return;
+  const p = document.createElement('div'); p.className = 'promo' + (near ? ' near' : '');
+  p.innerHTML = '<p>Talk to an expert today!</p>';
+  const book = document.createElement('button'); book.type = 'button'; book.textContent = 'Book a call';
+  book.addEventListener('click', () => fetch('/api/book', {method: 'POST', body: 'slot=next'}));
+  const meet = document.createElement('a'); meet.href = '/schedule-meeting.html'; meet.textContent = 'Schedule a meeting';
+  const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Not now';
+  no.addEventListener('click', () => p.remove());
+  const acts = document.createElement('div'); acts.append(book, meet, no); p.append(acts);
+  if (near) { const r = dd.getBoundingClientRect(); p.style.top = (r.bottom + window.scrollY + 4) + 'px'; p.style.left = r.left + 'px'; }
+  document.body.appendChild(p);
+});
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = document.getElementById('err');
+  err.className = 'err error'; err.textContent = 'Please select a department'; err.style.display = '';
+});
+</script>
+</body></html>

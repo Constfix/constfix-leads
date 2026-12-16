@@ -115,8 +115,12 @@ NEW_ITEMS_JS = r"""
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
   const vis = e => { if (!e || !e.isConnected || !e.getClientRects().length) return false; const s = getComputedStyle(e);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  // review A5: never a link that leaves the page, never a submit button (a pop-up's 'Book a call' is no option)
+  const away = e => { const a = e.closest('a[href]'); const h = a ? (a.getAttribute('href') || '').trim() : '#';
+    return !!a && !/^(?:#|javascript:)/i.test(h); };
   const cands = Array.from(document.querySelectorAll('li, [role=option], button, a, div, span, label, p'))
-    .filter(e => !e.hasAttribute('data-lbpre') && !el.contains(e) && !e.contains(el) && vis(e));
+    .filter(e => !e.hasAttribute('data-lbpre') && !el.contains(e) && !e.contains(el) && vis(e) && !away(e) &&
+                 !e.closest('[type=submit], form:not([data-lbf]) button:not([type=button])'));
   const set = new Set(cands);
   const leaf = cands.filter(e => !Array.from(e.querySelectorAll('*')).some(c => set.has(c) && clean(c.innerText)));
   const groups = new Map();
@@ -126,7 +130,14 @@ NEW_ITEMS_JS = r"""
     for (let u = 0; u < 2 && p && p.children.length === 1; u++) p = p.parentElement;
     if (!groups.has(p)) groups.set(p, []); groups.get(p).push(e);
   }
-  let best = []; for (const g of groups.values()) if (g.length > best.length) best = g;
+  // review A5: only a group the control owns (aria-controls / aria-owns) or one drawn right next to it
+  const ownId = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
+  const own = ownId ? document.getElementById(ownId) : null;
+  const r0 = el.getBoundingClientRect();
+  const near = g => { if (own && g.every(o => own.contains(o))) return true;
+    const r = g[0].getBoundingClientRect();
+    return r.top < r0.bottom + 450 && r.bottom > r0.top - 450 && r.left < r0.right + 500 && r.right > r0.left - 500; };
+  let best = []; for (const g of groups.values()) if (g.length > best.length && near(g)) best = g;
   if (best.length < 2) return [];
   return best.slice(0, 80).map((o, j) => { o.setAttribute('data-lbo', 'x' + j);
     return {v: 'x' + j, t: clean(o.innerText || o.textContent)}; });
@@ -190,9 +201,19 @@ def options(page, form: dict, k: int) -> list[dict]:
             return []
     page.wait_for_timeout(400)
     try:
-        return fr.evaluate(OPTIONS_JS, k) or fr.evaluate(NEW_ITEMS_JS, k) or []
+        opts = fr.evaluate(OPTIONS_JS, k) or []
+        if opts:
+            return opts
+        opts = fr.evaluate(NEW_ITEMS_JS, k) or []
     except Exception:
         return []
+    # review A5: whatever appeared after the click is no list when any of it books or arranges something ('Book a call',
+    # 'Arrange a viewing', a time slot): a pop-up, never clicked (Ray: the bot never books anything)
+    from .inspect import BOOKING_FORM
+    from .unblock import BOOK_LABEL
+    if any(BOOK_LABEL.search(o.get("t") or "") or BOOKING_FORM.search(o.get("t") or "") for o in opts):
+        return []
+    return opts
 
 
 def pick(page, form: dict, j: str) -> bool:

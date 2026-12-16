@@ -784,6 +784,16 @@ def test_mui_region_list_and_privacy_switch_unlock_send(lane, site, browser):
     assert b.get("region") == "London" and b.get("policy") == "on", b
 
 
+@pytest.mark.parametrize("variant", ["", "?v=near"])
+def test_a_popup_with_booking_buttons_is_never_taken_for_a_styled_list(lane, site, browser, variant):
+    """Review A5: the styled-list fallback took whatever appeared after the click for the options - a promotion pop-up's
+    'Book a call' / 'Schedule a meeting' (a link) - and answers.choose's 'any' picked 'Book a call'. Now only a group
+    the control owns or one drawn next to it, never a link away or a submit button, and nothing that books."""
+    m = _send(lane, site, browser, "conv1_promo_list.html" + variant)
+    assert not [p for p, _ in Handler.posts if p == "/api/book"], Handler.posts      # nothing booked
+    assert m is None or m["status"] != "sent"
+
+
 # ---------------------------------------------------------------- 17. one rule for CAPTCHA forms, whenever it shows
 @pytest.mark.captcha_queue_off
 @pytest.mark.parametrize("addr", [True, False])
