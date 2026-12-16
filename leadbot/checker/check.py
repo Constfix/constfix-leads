@@ -169,7 +169,20 @@ def _check(ctx, firm, ev: dict) -> dict:
     g = rules.group_or_chain(text)
     if g:
         raise Reject(g)
+    from . import blocks                     # BLOCK1: a self-managed block company's own site (finder/rmc_self.py)
+    is_block = blocks.is_block_firm(firm)
+    if is_block:
+        bj = blocks.judge(f"{site.strong} {text}", portals)
+        if bj.agent_run:                     # a managing agent runs it: the agent is the lead (existing agent path)
+            ev["block_agent"] = {"agent": bj.agent, "why": bj.why,
+                                 "handed": bool(bj.agent) and blocks.hand_to_agent(ctx, firm, bj.agent)}
+            raise Reject(blocks.AGENT_REJECT)
+        if bj.self_managed:
+            ev["block_self_managed"] = bj.why
     segment, firm_type, seg_score, comp = rules.classify(site.strong, text)
+    if is_block:                             # what it is comes from the register, not from words on its pages
+        segment, firm_type = "core", blocks.FIRM_TYPE
+        ev["segment_from"] = "residents' block company (Companies House)"
     # agent 5 (Ray, 16 Dec): a firm running a Fixflo repair portal manages repairs and hires contractors - that is
     # proof enough of a target type (segment / firm-type rules only; group, competitor, area, PECR, DNC all still apply)
     from leadbot.portal_hosts import tags_of
@@ -209,6 +222,10 @@ def _check(ctx, firm, ev: dict) -> dict:
     # agent 5: a firm that runs a Fixflo repair portal manages property, so a firm-type drop doesn't apply)
     from . import finance_legal              # ENH1: two drop rules judged again on the firm's own signals
     ftv, skip, kept = firm_types.judged(ctx, firm["name"], site.strong, text, site.domains | {domain}, sic)   # BUG1: shared
+    if is_block and ftv.drop and ftv.key not in blocks.DROPS_KEPT:     # BLOCK1: agents' drops don't fit a block
+        keys = {r.get("key") for r in firm_types.config(ctx).get("drop") or []} - set(blocks.DROPS_KEPT)
+        kept.append(f"{blocks.KEEP_WHY} (not '{ftv.key}')")
+        ftv = firm_types.verdict(ctx, firm["name"], site.strong, text, site.domains | {domain}, skip=keys)
     if kept:
         ev["firm_type_kept"] = "; ".join(kept)
     if ftv.drop and not (on_fixflo and ftv.key not in ("public_body", "public_attraction")):
@@ -306,10 +323,13 @@ def _check(ctx, firm, ev: dict) -> dict:
 
     # ---- contacts + form + channel
     t = _lap(ev, "fact", t)
-    contacts = _contacts(ctx, firm["id"], site, domain)
+    contacts = _contacts(ctx, firm["id"], site, domain, own_only=is_block)
     t = _lap(ev, "contacts", t)
     form_url, notes = _form(ctx, firm["id"], site, ev)
     t = _lap(ev, "form", t)
+    if is_block and form_url and not blocks.own_host(form_url, site.domains | {domain}):
+        ev["form_offsite"] = form_url            # BLOCK1: only the block's own website form, never someone else's
+        form_url, notes = None, {**(notes or {}), "has_form": False, "offsite": True}
     if form_url and notes:          # agent 10: learned human checks, mailto (leadbot/forms/prefilter.py)
         sig = (site.form_flags or {}).get("signals")
         if sig and not notes.get("signals") and form_url == site.form_url:
@@ -448,7 +468,8 @@ def _segment_rules_after(ctx, firm, site, text, ev, segment, firm_type, seg_scor
     seg_weight = float((ctx.tunables.get("segments", segment, default={}) or {}).get("weight", 0.5))
     if seg_weight <= 0:
         raise Reject(f"segment '{segment}' is switched off")
-    if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER:
+    from . import blocks                      # BLOCK1: a residents' block company at Companies House is no contractor
+    if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER and not blocks.is_block_firm(firm):
         raise Reject("repair contractor that competes with us")
     if rules.large_landlord(text) and segment == "core":
         _portal(ctx, firm)
@@ -841,6 +862,9 @@ def base_sendable(ctx, c) -> bool:
         return False
     if ctx.db.is_suppressed("email", c["email"]) or rules.suppressed_domain(ctx.db, c["email"].split("@")[1]):
         return False
+    from . import blocks
+    if not blocks.contact_ok(ctx, c):     # BLOCK1: a block company - its own website domain only, never free-mail
+        return False
     v = c["verify_status"]
     ver = ctx.limits.get("email", "verification", default={}) or {}
     if v in (ver.get("send") or ("good",)):
@@ -869,14 +893,16 @@ def _store(db, firm_id, email, url, kind, own, first_name=None, role=None) -> No
             pass
 
 
-def _contacts(ctx, firm_id: int, site, domain: str) -> list:
+def _contacts(ctx, firm_id: int, site, domain: str, own_only: bool = False) -> list:
+    """own_only (BLOCK1, self-managed block companies): addresses on its own website domain only - a free-mail address
+    there is a director's personal mailbox (an individual, PECR) and is not even stored."""
     db = ctx.db
     found = {e: u for e, u in site.emails.items() if rules.email_class(e, site.domains)}
     own = {e: u for e, u in found.items() if rules.email_class(e, site.domains) == "own"}
-    for e, u in (own or found).items():       # firm-domain addresses preferred; free-mail only if none
+    for e, u in (own if own_only else (own or found)).items():   # firm-domain addresses preferred; free-mail only if none
         if not db.is_suppressed("email", e) and not rules.suppressed_domain(db, e.split("@")[1]):
             _store(db, firm_id, e, u, "own_site", True, rules.first_name_for(e, site.text))
-    if not found:
+    if not found and not own_only:
         for h in apis.hunter_published(ctx, domain):
             if db.is_suppressed("email", h["email"]) or apis.mx_lookup(domain) is not True:
                 continue
