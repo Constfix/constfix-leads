@@ -1,0 +1,4 @@
+# APP1: the 15 s look-up waits live - which calls timed out, and the slow sends (>= 28 s) with what they noted
+sql: SELECT ts, firm_id, substr(json_extract(data,'$.error'),1,220) err FROM events WHERE type='form_error' AND data LIKE '%Timeout 15000ms%' AND ts >= datetime('now','-3 days') ORDER BY id DESC LIMIT 10
+sql: SELECT ts, firm_id, json_extract(data,'$.secs') secs, json_extract(data,'$.proof') proof, substr(json_extract(data,'$.url'),1,60) url, substr(json_extract(data,'$.fixes'),1,200) fixes FROM events WHERE type='form_sent' AND CAST(json_extract(data,'$.secs') AS REAL) >= 28 AND ts >= datetime('now','-3 days') ORDER BY id DESC LIMIT 10
+sql: SELECT substr(ts,1,10) day, COUNT(*) n, SUM(CASE WHEN data LIKE '%Locator.evaluate%' THEN 1 ELSE 0 END) evaluate_timeouts, SUM(CASE WHEN data LIKE '%Locator.fill%' THEN 1 ELSE 0 END) fill_timeouts FROM events WHERE type='form_error' AND ts >= datetime('now','-3 days') GROUP BY day
