@@ -93,11 +93,16 @@ def report_lines(db, limits, today: date) -> list[str]:
             rows.append((tier, "bulk", "b.company_no", _BULK_BASE + where, ()))
         _t, rest_where, _o = rest_tier(today)
         rows.append((REST_TIER, "bulk", "b.company_no", _BULK_BASE + rest_where, ()))
+    done: dict = {}
+    if have:                                # tried / added from the pass's own record (a found agent / ICO row
+        for r in db.all("SELECT tier, COUNT(*) n, SUM(firm_id IS NOT NULL) f FROM slug_tries WHERE kind LIKE ? "
+                        "GROUP BY tier", (PREFIX + "%",)):               # leaves its pool once it has a firm)
+            done[r["tier"]] = (int(r["n"] or 0), int(r["f"] or 0))
     for tier, kind, ref, frm, params in rows:
-        r = db.one(f"SELECT COUNT(*), SUM({tried(kind, ref)}), SUM({tried(kind, ref, ' AND t.firm_id IS NOT NULL')}) "
-                   + frm, params)
-        n, t, f = (int(r[0] or 0), int(r[1] or 0), int(r[2] or 0)) if r else (0, 0, 0)
-        out.append(f"  {tier:52} pool {n:6,}  tried {t:6,}  added/linked {f:4,}" +
+        r = db.one(f"SELECT COUNT(*), SUM(NOT {tried(kind, ref)}) " + frm, params)
+        n, left = (int(r[0] or 0), int(r[1] or 0)) if r else (0, 0)
+        t, f = done.get(tier, (0, 0))
+        out.append(f"  {tier:52} left {left:6,}  tried {t:6,}  added/linked {f:4,}" +
                    (f"  ({f / t:.1%} of tried)" if t else ""))
     if have:
         for r in db.all("SELECT result, COUNT(*) n FROM slug_tries WHERE kind LIKE ? GROUP BY 1 ORDER BY 2 DESC "
