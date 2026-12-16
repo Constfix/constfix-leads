@@ -1,0 +1,37 @@
+== diag 20261216-bug1-ch3 at 2026-12-16T03:47:06Z (server time UTC) ==
+
+$ version
+release-20261216-0732 ec15ef3865c2
+
+$ sql: SELECT ts, substr(data,1,400) d FROM events WHERE type IN ('ch_run','ch_slice_capped') AND ts >= '2026-12-16 03:30:00' ORDER BY id
+ts	d
+2026-12-16 03:30:17	{"seconds": 0.1, "new": 0}
+2026-12-16 03:32:17	{"seconds": 0.1, "new": 0}
+2026-12-16 03:38:03	{"query": "sic:74909 London", "start_index": 10000}
+2026-12-16 03:38:48	{"capped": 1, "companies": 1892, "skip_name": 1271, "looked_up": 17, "lookup_seconds": 50.400000000000006, "skip_seen": 21, "skip_rmc": 577, "skip_blocked": 6, "skip_trades_elsewhere": 1, "seconds": 44.9, "new": 0}
+2026-12-16 03:40:44	{"companies": 1528, "skip_name": 1305, "looked_up": 24, "lookup_seconds": 25.800000000000004, "skip_captcha_site": 2, "skip_seen": 30, "skip_blocked": 4, "skip_rmc": 165, "seconds": 25.6, "new": 0}
+2026-12-16 03:43:57	{"companies": 1722, "skip_name": 1508, "looked_up": 33, "lookup_seconds": 79.9, "skip_blocked": 3, "skip_seen": 4, "guessed": 1, "skip_rmc": 174, "seconds": 73.6, "new": 1}
+2026-12-16 03:45:24	{"companies": 1168, "skip_name": 1004, "skip_seen": 23, "looked_up": 15, "lookup_seconds": 27.900000000000002, "skip_captcha_site": 2, "skip_blocked": 1, "skip_rmc": 125, "guessed": 1, "seconds": 26.6, "new": 1}
+(7 row(s))
+
+$ sql: SELECT ts, substr(data,1,400) d FROM events WHERE type='source_error' AND source='companies_house' AND ts >= '2026-12-16 03:38:00' ORDER BY id
+ts	d
+(0 row(s))
+
+$ sql: SELECT substr(created_at,1,16) m, source, COUNT(*) n FROM firms WHERE created_at >= '2026-12-16 03:00:00' GROUP BY m, source ORDER BY m
+m	source	n
+2026-12-16 03:43	companies_house	1
+2026-12-16 03:45	companies_house	1
+(2 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) d FROM events WHERE type='discovery_run' AND ts >= '2026-12-16 03:38:00' ORDER BY id
+ts	d
+2026-12-16 03:38:48	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 25, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.154, "deficit": 750, "
+2026-12-16 03:40:44	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0, "brave": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 23, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 9, "backlog_limit": 6480, "form_rate": 0.155, "defi
+2026-12-16 03:43:57	{"new": 1, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 1, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 25, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.154, "deficit": 750, "
+2026-12-16 03:45:24	{"new": 1, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 1, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 19, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 1, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.155, "deficit": 749, "
+(4 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'ch_fail:%' AND value != '' LIMIT 20
+key	value
+(0 row(s))
