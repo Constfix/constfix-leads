@@ -222,7 +222,10 @@ FILLER = {"management", "managing", "services", "solutions", "group", "company",
 WIDE_TLDS = (".co.uk", ".com", ".uk", ".london", ".net")
 WIDE_MAX = 30
 WIDE_FETCHES, WIDE_DEADLINE_S = 5, 12.0
-WIDE_DEFAULT = True         # tunables finder.guess_wide overrides (false = today's 13 shapes, 3 fetches, 8 s)
+# BUG1 16 Dec, measured live after release-20261216-1107: Companies House lookups found a site for 1.4% (11 of 793)
+# with the wide shapes against 1.7% (82 of 4,690) before, at 3.4 s per lookup instead of 1.9 s (the 50-company
+# sample: +1 site). No gain worth the extra DNS look-ups and fetches to other people's sites: OFF by default.
+WIDE_DEFAULT = False        # tunables finder.guess_wide: true = the wide shapes (5 fetches, 12 s)
 
 
 def wide_on(ctx) -> bool:
