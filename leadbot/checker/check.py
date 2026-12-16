@@ -552,19 +552,29 @@ def _legal_corporate(ctx, firm, site, reason: str, ev: dict) -> dict:
     """The corporate check found nothing on the usual pages: read up to 3 of the firm's legal pages (privacy, terms,
     complaints, legal, cookies) through the polite fetcher and try again there, with the same rule (its own
     Ltd / LLP / PLC or company number, active at Companies House) plus a tie to the firm (checker/legal.py).
-    Nothing found -> the original reject. Companies House down / no key -> the original reject too."""
-    if not fixflags.ON.get("legal_pages") or not legal.rescuable(reason):
+    Nothing found -> the original reject. Companies House down / no key -> the original reject too.
+    ENH1 (16 Dec, approved for Ray, strict): then the 'name+domain+postcode' proof (checker/namepostcode.py) - the
+    site's own name exactly an active company's, a site postcode its registered office / officer address, and
+    nothing on the site (legal pages included) naming another entity or a sole trader."""
+    if not legal.rescuable(reason):
         raise Reject(reason)
-    try:
-        most = int((ctx.tunables.get("checker", "legal_pages_max", default=3) if ctx.tunables else 3) or 0)
-    except Exception:
-        most = 3
-    pages, tried = fetch_legal(ctx.fetcher, site, min(most, 3))
-    ev["legal_pages"] = tried
-    res = legal.prove(ctx, firm, site, pages)
+    pages: list = []
+    if fixflags.ON.get("legal_pages"):
+        try:
+            most = int((ctx.tunables.get("checker", "legal_pages_max", default=3) if ctx.tunables else 3) or 0)
+        except Exception:
+            most = 3
+        pages, tried = fetch_legal(ctx.fetcher, site, min(most, 3))
+        ev["legal_pages"] = tried
+        res = legal.prove(ctx, firm, site, pages)
+        if res is not None:
+            ev["corporate_via"] = "legal_page"
+            return res
+    from . import namepostcode
+    res = namepostcode.prove(ctx, firm, site, pages)
     if res is None:
         raise Reject(reason)
-    ev["corporate_via"] = "legal_page"
+    ev["corporate_via"] = namepostcode.PROOF
     return res
 
 
