@@ -247,6 +247,8 @@ MODULES: dict[str, dict] = {
     # held back by reason with examples, the past bounces judged again; DNS MX lookups only (no SMTP, nothing stored)
     "outreach_mail.address_rules": {"pos": set(), "flags": {"--report": None, "--examples": _int(1, 50),
                                                             "--no-mx": None}},
+    # ENH2: read-only - parked firms that get today's route (plan, no --apply here) + the waiting pool for Ray
+    "checker.recover": {"pos": set(), "flags": {"--report": None}},
     "tools.sitepolicy": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--sitemaps": _int(0, 10)}},
     "finder.cc_files": {"pos": set(), "flags": {"--report": None, "--portal": _choice("fixflo", "dwellant", "all"),
                                                 "--sample": _int(0, 40), "--crawl": CRAWL}},
