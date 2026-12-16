@@ -20,6 +20,7 @@ FINGERPRINTS = {
     10: "9b65f882c631caa8",
     11: "6923f41b40275bdf",       # FIND1: finder.ctlog enabled false
     12: "fa7c1dc8d43c6237",       # lead: finder.safeagent on (probe clean, no terms of use published)
+    14: "98df19a7275a8540",       # SOURCE1: finder.guess_workers 8 -> 16 (v13 is BLOCK1's)
 }
 
 

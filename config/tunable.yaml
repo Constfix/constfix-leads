@@ -1,3 +1,7 @@
+# v14 (16 Dec, SOURCE1; v13 is BLOCK1's): finder.guess_workers 8 -> 16 - Companies House / SafeAgent / RSH / ICO website
+# lookups run in batches of guess_workers and each batch waits for its slowest lookup (live ch_run 11:44: 351 lookups,
+# 717 s of lookup time in a 328 s run = ~2 side by side). Bulk-file lookups already run 16 (24 while topping up) live;
+# each site is still its own host, one polite request at a time (1 s between two lookups of the same host).
 # v12 (16 Dec, lead): finder.safeagent on - probe clean (robots allows us, test search 100 agents / 93 websites, no
 # challenge page); the site publishes no terms of use, and its privacy policy and policies page say nothing about
 # automated reading or reusing the agent finder. A refusal still stops it for 30 days.
@@ -17,7 +21,7 @@
 # v5 (15 Dec): agent 3's sources (OSM, finder) + agent 6's research. v4 (agent 6): tuned for Ray's goal "form leads with no CAPTCHA". Evidence: Ray's 8-10 Dec form run
 # (docs/LEAD_STRATEGY.md section 2). Estate-agent portal sites had the most CAPTCHAs (~30% of forms); fire/H&S
 # firms and surveyors almost none; block managers ~23%; insurance/loss ~18%.
-version: 12
+version: 14
 
 segments:
   core:
@@ -114,7 +118,7 @@ sources:      # relative effort per source; brain shifts these
 finder:
   second_chance_blocked: false  # BACKLOG 16 Dec: ONE polite look 7+ days later (same identity) at firms whose site gave a
                                 # plain 403 - switch on only if 'tools.blockprobe' shows such sites answer again
-  guess_workers: 8              # websites looked up side by side (different firms = different sites)
+  guess_workers: 16             # websites looked up side by side (different firms = different sites); v14: was 8
   brave_fallback_per_day: 8     # Companies House names the free finder misses (best-looking names only)
   ch_requests_per_day: 8000     # Ray 16 Dec 12:44 'forms are getting sent really slow': supply was the only limit (0 ready,
                                 # checker idle) and 2,500 ran out by ~09:00 UK. CH allows 600 per 5 min (172,800/day).
