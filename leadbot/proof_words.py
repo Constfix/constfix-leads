@@ -61,6 +61,40 @@ def caption(level: str | None, text: str | None, net: str | None, reason: str | 
     return "none", ""
 
 
+def _norm(s: str) -> str:
+    return " ".join(str(s or "").lower().split()).strip(" .;·-")
+
+
+def join_reasons(*parts, sep: str = "; ") -> str:
+    """Reason parts said once each (BUG 16 Dec: Ray saw "the site's server refused it (Contact Form 7, HTTP 404) the
+    site's server refused it (Contact Form 7, HTTP 404)" - the reason and the network note were the same sentence).
+    A part already said, or contained in one already said, is left out; empty parts are skipped."""
+    out: list[str] = []
+    for p in parts:
+        p = " ".join(str(p or "").split())
+        if not p:
+            continue
+        n = _norm(p)
+        if any(n == _norm(o) or n in _norm(o) for o in out):
+            continue
+        out = [o for o in out if _norm(o) not in n] + [p]     # a longer part that holds an earlier one replaces it
+    return sep.join(out)
+
+
+def dedupe_reason(text: str | None) -> str:
+    """A stored reason with a phrase said twice ('X X', 'X; X', 'X · X') said once. Nothing else changes."""
+    s = " ".join(str(text or "").split())
+    if not s:
+        return ""
+    for sep in ("; ", " · ", " | "):
+        if sep in s:
+            s = join_reasons(*s.split(sep), sep=sep)
+    n = len(s)
+    if n % 2 == 1 and s[n // 2] == " " and s[: n // 2] == s[n // 2 + 1:]:
+        return s[: n // 2]
+    return s
+
+
 ICON = {"email": "✉️", "server": "✅", "page": "✅", "unconfirmed": "🟡", "failed": "❌"}
 
 

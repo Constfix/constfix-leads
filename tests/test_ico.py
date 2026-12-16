@@ -33,27 +33,30 @@ def a_row(ref, name, pc="SE1 1AA", public="N", start="01/06/2025", trading="", t
     return [ref, name, "1 High St", "", pc, public, start, "30/11/2027", trading, tier, *person]
 
 
-ROWS = [
-    a_row("ZA000001", "Alder Block Management Ltd"),                         # kept
-    a_row("ZA000002", "Birch Lettings Limited", pc="KT1 1AA", tier="Tier 2"),  # kept
-    a_row("ZA000003", "Mr John Smith", trading="Smith Lettings"),            # sole trader: never stored
-    a_row("ZA000004", "Cedar Property Management Ltd", pc="M1 1AA"),         # outside our areas
-    a_row("ZA000005", "Dove Bakery Ltd"),                                    # no property word
-    a_row("ZA000006", "Oakfield Ltd", trading="Oakfield Lettings"),          # property word only in a trading name
-    a_row("ZA000007", "1-3 Park Road RTM Company Limited"),                   # residents' company
-    a_row("ZA000008", "London Borough Estates Ltd", public="Y"),              # public authority
-    a_row("ZA000009", "Fern Estates LLP", pc="N1 1AA",                       # kept, new registration
-          start=(date.today() - timedelta(days=5)).strftime("%d/%m/%Y")),
-    a_row("ZA000010", "Elm Holdings Ltd", trading="Elm Lettings"),            # holding company: the bot's SPV rule
+def register_rows():
+    """The register rows, built when a test runs (the new registration is 5 days before TODAY: dates made at
+    import time broke these tests when a run crossed midnight)."""
+    return [
+        a_row("ZA000001", "Alder Block Management Ltd"),                         # kept
+        a_row("ZA000002", "Birch Lettings Limited", pc="KT1 1AA", tier="Tier 2"),  # kept
+        a_row("ZA000003", "Mr John Smith", trading="Smith Lettings"),            # sole trader: never stored
+        a_row("ZA000004", "Cedar Property Management Ltd", pc="M1 1AA"),         # outside our areas
+        a_row("ZA000005", "Dove Bakery Ltd"),                                    # no property word
+        a_row("ZA000006", "Oakfield Ltd", trading="Oakfield Lettings"),          # property word only in a trading name
+        a_row("ZA000007", "1-3 Park Road RTM Company Limited"),                   # residents' company
+        a_row("ZA000008", "London Borough Estates Ltd", public="Y"),              # public authority
+        a_row("ZA000009", "Fern Estates LLP", pc="N1 1AA",                       # kept, new registration
+              start=(date.today() - timedelta(days=5)).strftime("%d/%m/%Y")),
+        a_row("ZA000010", "Elm Holdings Ltd", trading="Elm Lettings"),            # holding company: the bot's SPV rule
 ]
 KEPT = {"ZA000001", "ZA000002", "ZA000006", "ZA000009"}
 
 
-def register_zip(header=HEADER_A, rows=ROWS):
+def register_zip(header=HEADER_A, rows=None):
     s = io.StringIO()
     w = csv.writer(s)
     w.writerow(header)
-    w.writerows(rows)
+    w.writerows(rows if rows is not None else register_rows())
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("register-of-fee-payers.csv", s.getvalue())
@@ -78,18 +81,18 @@ def test_header_mapping_two_layouts_never_maps_person_columns():
 
 def test_keep_companies_only_our_areas_property_names():
     cols = ico.map_header(HEADER_A)
-    kept = {r[0] for r in ROWS if ico.keep(r, cols)}
+    kept = {r[0] for r in register_rows() if ico.keep(r, cols)}
     assert kept == KEPT
-    rec = ico.keep(ROWS[5], cols)
+    rec = ico.keep(register_rows()[5], cols)
     assert json.loads(rec["trading_names"]) == ["Oakfield Lettings"]
-    assert ico.keep(ROWS[8], cols)["start_date"] == (date.today() - timedelta(days=5)).isoformat()
+    assert ico.keep(register_rows()[8], cols)["start_date"] == (date.today() - timedelta(days=5)).isoformat()
 
 
 def test_parse_stores_only_kept_rows_and_no_personal_data(ctx, tmp_path):
     p = tmp_path / "reg.zip"
     p.write_bytes(register_zip())
     out = ico.parse(ctx, p)
-    assert out == {"rows": len(ROWS), "kept": len(KEPT), "new": len(KEPT)}
+    assert out == {"rows": len(register_rows()), "kept": len(KEPT), "new": len(KEPT)}
     refs = {r["ref"] for r in ctx.db.all("SELECT ref FROM ico_orgs")}
     assert refs == KEPT
     dump = "\n".join(ctx.db.conn.iterdump())
@@ -156,14 +159,14 @@ def test_download_size_cap_and_failures_are_safe(ctx, monkeypatch):
 
 
 # ---------------------------------------------------------------- linking + website finding
-def _load(ctx, tmp_path, rows=ROWS):
+def _load(ctx, tmp_path, rows=None):
     p = tmp_path / "reg.zip"
     p.write_bytes(register_zip(rows=rows))
     ico.parse(ctx, p)
 
 
 def test_discover_exact_ch_match_then_website_then_store(ctx, tmp_path, monkeypatch):
-    _load(ctx, tmp_path, [ROWS[0], ROWS[8]])
+    _load(ctx, tmp_path, [register_rows()[0], register_rows()[8]])
     ctx.settings.companies_house_key = "k"
     web = Web({"alderblockmanagement.co.uk": (200, page("<h1>Alder Block Management</h1> Company no. 01000001"), 0),
                "fernestates.co.uk": (200, page("<h1>Fern Estates</h1> Registered OC000009"), 0)})
@@ -193,7 +196,7 @@ def test_discover_exact_ch_match_then_website_then_store(ctx, tmp_path, monkeypa
 
 
 def test_discover_without_ch_key_leaves_rows_for_later(ctx, tmp_path):
-    _load(ctx, tmp_path, [ROWS[0]])
+    _load(ctx, tmp_path, [register_rows()[0]])
     ctx.settings.companies_house_key = None
     ids, stats = ico.discover(ctx, Store(ctx), 10, budget_s=60)
     assert ids == [] and ctx.db.scalar("SELECT state FROM ico_orgs") == "new"
@@ -205,7 +208,7 @@ def test_discover_uses_our_bulk_table_first(ctx, tmp_path):
     ctx.db.execute("INSERT INTO ch_bulk(company_no, name, name_norm, sic, segment, postcode, area, score, state) "
                    "VALUES ('01000001','ALDER BLOCK MANAGEMENT LTD','alder block management','68320','core','SE1 1AA',"
                    "'SE',3,'new')")
-    _load(ctx, tmp_path, [ROWS[0]])
+    _load(ctx, tmp_path, [register_rows()[0]])
     ctx.settings.companies_house_key = None                                  # no API call needed
     ids, stats = ico.discover(ctx, Store(ctx), 10, budget_s=60)
     assert stats["moved_up_in_register_queue"] == 1

@@ -625,7 +625,8 @@ def health(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = None
             x = json.loads(r["data"] or "{}")
         except ValueError:
             x = {}
-        fails.append({"job": x.get("job", "?"), "error": x.get("error", "?"), "when": uk_time(r["ts"])})
+        fails.append({"job": x.get("job", "?"), "error": x.get("error", "?"), "when": uk_time(r["ts"]),
+                      "message": (x.get("message") or "")[:120], "where": (x.get("where") or "")[:80]})
     out = {"jobs": jobs, "failed_24h": len(fails), "failures": fails[:10]}
     if data_dir is not None:
         try:
