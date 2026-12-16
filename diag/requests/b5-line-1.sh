@@ -1,0 +1,6 @@
+sql: SELECT id, name, company_no, postcode, status, channel, source FROM firms WHERE id=3938
+sql: SELECT company_no, name, name_norm, sic, postcode FROM ch_bulk WHERE name_norm='fowler spenceley property management' OR company_no=(SELECT company_no FROM firms WHERE id=3938)
+sql: SELECT postcode, COUNT(*) FROM ch_bulk WHERE sic='98000' AND care_of LIKE '%FOWLER%SPENCELEY%' GROUP BY 1
+sql: SELECT a.blocks >= 3 AS three_plus, a.firm_id IS NULL AS unlinked, (a.firm_id = f.id) AS linked_here, f.status, COUNT(*) FROM firms f JOIN ch_bulk b ON b.company_no = f.company_no AND b.sic != '98000' JOIN ch_agents a ON a.key = b.name_norm WHERE f.company_no IS NOT NULL AND f.company_no != '' GROUP BY 1, 2, 3, 4 ORDER BY 5 DESC LIMIT 30
+sql: SELECT f.id, f.name, f.status, f.channel, a.blocks, a.firm_id FROM firms f JOIN ch_bulk b ON b.company_no = f.company_no AND b.sic != '98000' JOIN ch_agents a ON a.key = b.name_norm WHERE a.blocks >= 3 AND (a.firm_id IS NULL OR a.firm_id != f.id) AND f.status IN ('verified', 'contacted') ORDER BY a.blocks DESC LIMIT 25
+sql: SELECT COUNT(*), SUM(personal_line = 1) FROM messages WHERE channel = 'form' AND kind = 'first' AND status = 'sent' AND sent_at >= '2026-12-16 03:30:00'
