@@ -1,0 +1,448 @@
+== diag 20261216-bug1-ch1 at 2026-12-16T03:24:26Z (server time UTC) ==
+
+$ sql: SELECT substr(ts,1,13) hr, source, substr(data,1,120) d, COUNT(*) n FROM events WHERE type='source_error' AND ts >= '2026-12-15 08:00' GROUP BY hr, source, d ORDER BY hr
+hr	source	d	n
+2026-12-15 13	osm	{"endpoint": "https://overpass-api.de/api/interpreter", "status": 502, "body": "# 502 Gateway Timeout\n\nThis Overpass A	1
+2026-12-15 13	osm	{"endpoint": "https://overpass-api.de/api/interpreter", "status": 502, "error": "# 502 Gateway Timeout\n\nThis Overpass 	1
+2026-12-15 13	osm	{"endpoint": "https://overpass.kumi.systems/api/interpreter", "status": 200, "body": "<?xml version=\"1.0\" encoding=\"U	1
+2026-12-15 13	osm	{"endpoint": "https://overpass.kumi.systems/api/interpreter", "status": 200, "error": "runtime error: open64: 2 No such 	1
+2026-12-15 13	osm	{"endpoint": "https://overpass.private.coffee/api/interpreter", "status": 200, "body": "<?xml version=\"1.0\" encoding=\	1
+2026-12-15 13	osm	{"endpoint": "https://overpass.private.coffee/api/interpreter", "status": 200, "error": "runtime error: open64: 2 No suc	1
+2026-12-15 13	osm	{"status": 502}	3
+2026-12-15 20	ch_bulk	{"error": "InvalidURL", "msg": "For absolute URLs, path must be empty or begin with '/'"}	1
+2026-12-15 21	companies_house	{"status": 500}	2
+2026-12-15 22	companies_house	{"error": "InvalidURL", "msg": "For absolute URLs, path must be empty or begin with '/'"}	12
+2026-12-15 23	companies_house	{"error": "InvalidURL", "msg": "For absolute URLs, path must be empty or begin with '/'"}	5
+2026-12-15 23	ctlog	{"why": "robots.txt disallows", "keyword": "lettings"}	2
+2026-12-16 00	companies_house	{"error": "InvalidURL", "msg": "For absolute URLs, path must be empty or begin with '/'"}	8
+2026-12-16 00	companies_house	{"status": 500}	1
+2026-12-16 00	osm	{"endpoint": "https://overpass-api.de/api/interpreter", "status": 504, "error": "runtime error: open64: 0 Success /osm3s	1
+2026-12-16 00	osm	{"endpoint": "https://overpass.kumi.systems/api/interpreter", "status": 200, "error": "runtime error: open64: 2 No such 	1
+2026-12-16 01	companies_house	{"error": "InvalidURL", "msg": "For absolute URLs, path must be empty or begin with '/'"}	8
+2026-12-16 01	companies_house	{"status": 500}	15
+2026-12-16 01	osm	{"endpoint": "https://overpass-api.de/api/interpreter", "status": 502, "error": "# 502 Gateway Timeout\n\nThis Overpass 	1
+2026-12-16 01	osm	{"endpoint": "https://overpass.kumi.systems/api/interpreter", "status": 200, "error": "runtime error: open64: 2 No such 	1
+2026-12-16 02	companies_house	{"status": 500}	24
+2026-12-16 02	ctlog	{"why": "robots.txt disallows", "keyword": "lettings"}	1
+2026-12-16 02	osm	{"endpoint": "https://overpass-api.de/api/interpreter", "status": 502, "error": "# 502 Gateway Timeout\n\nThis Overpass 	1
+2026-12-16 02	osm	{"endpoint": "https://overpass.kumi.systems/api/interpreter", "status": 200, "error": "runtime error: open64: 2 No such 	1
+2026-12-16 03	companies_house	{"status": 500}	11
+2026-12-16 03	osm	{"endpoint": "https://overpass-api.de/api/interpreter", "status": 502, "error": "# 502 Gateway Timeout\n\nThis Overpass 	1
+2026-12-16 03	osm	{"endpoint": "https://overpass.kumi.systems/api/interpreter", "status": 200, "error": "runtime error: open64: 2 No such 	1
+(27 row(s))
+
+$ sql: SELECT ts, substr(data,1,500) d FROM events WHERE type='ch_run' AND ts >= '2026-12-15 08:00' ORDER BY id LIMIT 400
+ts	d
+2026-12-15 13:03:45	{"companies": 984, "skip_rmc": 485, "looked_up": 324, "lookup_seconds": 471.700000000001, "skip_captcha_site": 13, "skip_name": 175, "guessed": 25, "seconds": 230.8, "new": 25}
+2026-12-15 13:16:06	{"companies": 1149, "skip_rmc": 47, "looked_up": 699, "lookup_seconds": 1184.0000000000023, "guessed": 60, "skip_name": 400, "skip_captcha_site": 23, "skip_blocked": 3, "seconds": 544.9, "new": 58}
+2026-12-15 13:57:44	{"companies": 1301, "skip_name": 383, "skip_rmc": 636, "looked_up": 279, "lookup_seconds": 542.9000000000003, "guessed": 5, "skip_captcha_site": 4, "skip_blocked": 2, "skip_seen": 1, "seconds": 246.6, "new": 5}
+2026-12-15 14:57:25	{"companies": 1481, "skip_name": 377, "skip_seen": 275, "skip_blocked": 2, "looked_up": 74, "lookup_seconds": 95.09999999999997, "guessed": 4, "skip_rmc": 752, "seconds": 63.6, "new": 3}
+2026-12-15 15:22:04	{"companies": 1754, "skip_name": 677, "looked_up": 513, "lookup_seconds": 855.7000000000018, "skip_captcha_site": 7, "guessed": 21, "skip_blocked": 2, "skip_seen": 10, "skip_rmc": 552, "seconds": 383.4, "new": 21}
+2026-12-15 15:44:37	{"companies": 1538, "skip_name": 750, "looked_up": 561, "lookup_seconds": 1114.7000000000012, "skip_captcha_site": 9, "guessed": 17, "skip_blocked": 10, "skip_seen": 10, "skip_rmc": 207, "seconds": 486.0, "new": 17}
+2026-12-15 16:03:40	{"companies": 1091, "skip_name": 421, "looked_up": 523, "lookup_seconds": 1231.6999999999996, "skip_blocked": 9, "guessed": 11, "skip_captcha_site": 9, "skip_rmc": 133, "skip_seen": 5, "seconds": 431.7, "new": 11}
+2026-12-15 16:22:35	{"companies": 953, "skip_name": 406, "looked_up": 364, "lookup_seconds": 856.0000000000016, "skip_captcha_site": 6, "guessed": 15, "skip_blocked": 6, "skip_seen": 8, "skip_rmc": 169, "seconds": 363.2, "new": 14}
+2026-12-15 16:44:10	{"companies": 1415, "skip_name": 542, "looked_up": 503, "lookup_seconds": 1177.0000000000014, "guessed": 15, "skip_captcha_site": 11, "skip_seen": 17, "skip_blocked": 6, "skip_rmc": 347, "skip_trades_elsewhere": 3, "seconds": 490.0, "new": 14}
+2026-12-15 17:02:47	{"companies": 1490, "skip_name": 710, "skip_seen": 25, "looked_up": 735, "lookup_seconds": 1622.0999999999976, "guessed": 25, "skip_captcha_site": 16, "skip_blocked": 20, "skip_trades_elsewhere": 2, "seconds": 688.8, "new": 20}
+2026-12-15 17:27:14	{"companies": 1722, "skip_name": 670, "looked_up": 1001, "lookup_seconds": 2367.3999999999887, "skip_blocked": 13, "skip_captcha_site": 23, "guessed": 34, "skip_seen": 38, "seconds": 989.1, "new": 30}
+2026-12-15 17:49:48	{"companies": 2191, "skip_name": 711, "looked_up": 1010, "lookup_seconds": 2233.7999999999947, "guessed": 24, "skip_seen": 48, "skip_blocked": 20, "skip_captcha_site": 17, "skip_trades_elsewhere": 3, "skip_rmc": 402, "seconds": 921.0, "new": 22}
+2026-12-15 18:00:34	{"companies": 546, "skip_name": 211, "skip_blocked": 3, "skip_seen": 8, "looked_up": 324, "lookup_seconds": 602.9000000000004, "skip_captcha_site": 4, "guessed": 4, "seconds": 230.5, "new": 4}
+2026-12-15 18:21:26	{"companies": 2265, "skip_name": 1091, "skip_blocked": 9, "looked_up": 990, "lookup_seconds": 2124.7999999999993, "skip_captcha_site": 15, "guessed": 18, "skip_seen": 45, "skip_trades_elsewhere": 2, "skip_rmc": 130, "seconds": 829.1, "new": 16}
+2026-12-15 18:28:26	{"seconds": 0.0, "new": 0}
+2026-12-15 18:41:21	{"companies": 806, "skip_name": 497, "looked_up": 293, "lookup_seconds": 821.9000000000004, "skip_seen": 13, "skip_blocked": 3, "guessed": 5, "skip_captcha_site": 6, "seconds": 329.0, "new": 4}
+2026-12-15 19:07:51	{"companies": 2218, "skip_name": 913, "skip_seen": 85, "looked_up": 1119, "lookup_seconds": 2359.6999999999916, "guessed": 28, "skip_captcha_site": 28, "skip_blocked": 5, "skip_rmc": 96, "skip_trades_elsewhere": 1, "seconds": 999.3, "new": 26}
+2026-12-15 19:32:49	{"companies": 2307, "skip_name": 973, "skip_blocked": 9, "looked_up": 1270, "lookup_seconds": 2768.8999999999887, "guessed": 29, "skip_seen": 55, "skip_captcha_site": 37, "skip_trades_elsewhere": 1, "seconds": 1072.9, "new": 26}
+2026-12-15 19:51:53	{"companies": 1951, "skip_name": 932, "skip_seen": 50, "looked_up": 964, "lookup_seconds": 1970.9000000000012, "guessed": 33, "skip_captcha_site": 15, "skip_blocked": 5, "seconds": 752.2, "new": 28}
+2026-12-15 20:16:30	{"companies": 2673, "skip_name": 945, "skip_seen": 103, "looked_up": 1278, "lookup_seconds": 2826.8999999999915, "skip_captcha_site": 23, "guessed": 21, "skip_blocked": 6, "skip_rmc": 340, "skip_trades_elsewhere": 1, "seconds": 1112.7, "new": 20}
+2026-12-15 20:35:48	{"companies": 1550, "skip_name": 614, "skip_seen": 79, "looked_up": 853, "lookup_seconds": 1918.6000000000001, "guessed": 12, "skip_captcha_site": 24, "skip_blocked": 4, "seconds": 727.4, "new": 11}
+2026-12-15 20:51:42	{"companies": 2435, "skip_name": 688, "looked_up": 681, "lookup_seconds": 1348.3999999999992, "skip_seen": 67, "skip_blocked": 4, "skip_captcha_site": 11, "guessed": 15, "skip_rmc": 995, "seconds": 557.5, "new": 13}
+2026-12-15 21:08:44	{"companies": 2331, "skip_name": 567, "looked_up": 708, "lookup_seconds": 1509.8999999999967, "skip_seen": 55, "skip_captcha_site": 14, "guessed": 17, "skip_blocked": 3, "skip_rmc": 997, "skip_trades_elsewhere": 1, "seconds": 615.1, "new": 15}
+2026-12-15 21:20:35	{"companies": 867, "skip_name": 439, "looked_up": 413, "lookup_seconds": 863.7000000000011, "skip_captcha_site": 4, "guessed": 11, "skip_seen": 10, "skip_blocked": 5, "seconds": 373.0, "new": 8}
+2026-12-15 21:34:31	{"companies": 1922, "skip_name": 565, "skip_seen": 30, "looked_up": 519, "lookup_seconds": 1106.1000000000008, "skip_captcha_site": 6, "skip_blocked": 9, "guessed": 10, "skip_trades_elsewhere": 1, "skip_rmc": 799, "seconds": 494.1, "new": 9}
+2026-12-15 21:51:30	{"companies": 2747, "skip_name": 637, "looked_up": 838, "lookup_seconds": 1756.9999999999957, "skip_captcha_site": 24, "guessed": 14, "skip_seen": 33, "skip_blocked": 4, "skip_trades_elsewhere": 1, "skip_rmc": 1235, "seconds": 677.7, "new": 12}
+2026-12-15 22:00:25	{"companies": 1539, "skip_name": 441, "looked_up": 413, "lookup_seconds": 961.5000000000003, "skip_captcha_site": 5, "skip_seen": 53, "guessed": 2, "skip_trades_elsewhere": 1, "skip_blocked": 4, "skip_rmc": 628, "seconds": 389.6, "new": 2}
+2026-12-15 22:08:40	{"companies": 2140, "skip_name": 658, "skip_blocked": 4, "looked_up": 572, "lookup_seconds": 1161.9000000000008, "skip_seen": 97, "guessed": 8, "skip_captcha_site": 19, "skip_trades_elsewhere": 4, "skip_rmc": 809, "seconds": 465.5, "new": 7}
+2026-12-15 23:21:31	{"companies": 1033, "skip_name": 322, "skip_seen": 45, "looked_up": 662, "lookup_seconds": 1259.0000000000011, "guessed": 8, "skip_blocked": 4, "skip_captcha_site": 22, "seconds": 538.9, "new": 6}
+2026-12-15 23:58:17	{"companies": 273, "skip_name": 100, "looked_up": 164, "lookup_seconds": 314.49999999999994, "skip_seen": 9, "guessed": 1, "skip_captcha_site": 5, "seconds": 119.1, "new": 1}
+2026-12-16 00:04:31	{"companies": 413, "skip_name": 402, "skip_seen": 4, "looked_up": 6, "lookup_seconds": 13.0, "skip_blocked": 1, "seconds": 13.3, "new": 0}
+2026-12-16 00:10:12	{"companies": 1459, "skip_name": 871, "skip_blocked": 2, "looked_up": 140, "lookup_seconds": 277.4, "skip_seen": 51, "skip_rmc": 394, "guessed": 1, "skip_captcha_site": 1, "seconds": 150.9, "new": 1}
+2026-12-16 00:14:46	{"companies": 1213, "skip_name": 524, "looked_up": 154, "lookup_seconds": 239.79999999999973, "skip_seen": 35, "skip_captcha_site": 8, "skip_rmc": 499, "skip_blocked": 1, "guessed": 3, "seconds": 120.6, "new": 3}
+2026-12-16 00:17:14	{"companies": 1526, "skip_name": 982, "skip_seen": 4, "looked_up": 39, "lookup_seconds": 62.1, "skip_blocked": 2, "skip_rmc": 499, "guessed": 1, "skip_captcha_site": 2, "seconds": 33.3, "new": 1}
+2026-12-16 00:20:09	{"companies": 1324, "skip_name": 718, "looked_up": 107, "lookup_seconds": 155.0999999999999, "skip_seen": 29, "skip_captcha_site": 2, "skip_rmc": 470, "seconds": 101.6, "new": 0}
+2026-12-16 00:23:23	{"companies": 1491, "skip_name": 876, "looked_up": 84, "lookup_seconds": 190.7, "skip_captcha_site": 1, "skip_seen": 33, "skip_blocked": 1, "guessed": 2, "skip_rmc": 497, "seconds": 97.5, "new": 2}
+2026-12-16 00:27:30	{"companies": 1624, "skip_name": 965, "looked_up": 106, "lookup_seconds": 218.0999999999999, "skip_blocked": 4, "skip_seen": 51, "guessed": 3, "skip_captcha_site": 3, "skip_rmc": 498, "seconds": 138.2, "new": 2}
+2026-12-16 00:30:34	{"companies": 1640, "skip_name": 967, "looked_up": 114, "lookup_seconds": 218.29999999999993, "skip_seen": 58, "skip_rmc": 498, "skip_captcha_site": 4, "skip_blocked": 3, "guessed": 4, "seconds": 102.1, "new": 1}
+2026-12-16 00:31:57	{"companies": 1337, "skip_name": 802, "skip_blocked": 2, "looked_up": 20, "lookup_seconds": 10.399999999999997, "skip_seen": 13, "skip_rmc": 500, "seconds": 8.3, "new": 0}
+2026-12-16 00:34:25	{"companies": 1379, "skip_name": 769, "looked_up": 18, "lookup_seconds": 14.399999999999999, "skip_seen": 15, "skip_rmc": 572, "skip_trades_elsewhere": 1, "skip_blocked": 5, "seconds": 14.5, "new": 0}
+2026-12-16 00:37:05	{"companies": 1578, "skip_name": 928, "skip_seen": 32, "looked_up": 32, "lookup_seconds": 35.0, "skip_blocked": 4, "skip_rmc": 582, "skip_captcha_site": 2, "seconds": 27.0, "new": 0}
+2026-12-16 00:39:09	{"companies": 1911, "skip_name": 1082, "looked_up": 18, "lookup_seconds": 19.299999999999997, "skip_blocked": 2, "skip_seen": 28, "skip_rmc": 781, "skip_trades_elsewhere": 1, "guessed": 1, "seconds": 20.9, "new": 1}
+2026-12-16 00:42:08	{"companies": 1616, "skip_name": 933, "looked_up": 29, "lookup_seconds": 77.80000000000001, "skip_seen": 21, "skip_rmc": 632, "guessed": 1, "skip_blocked": 1, "seconds": 75.8, "new": 1}
+2026-12-16 00:44:19	{"companies": 2330, "skip_name": 1715, "skip_blocked": 13, "skip_seen": 26, "looked_up": 33, "lookup_seconds": 59.79999999999999, "skip_captcha_site": 1, "skip_rmc": 543, "skip_trades_elsewhere": 1, "seconds": 57.1, "new": 0}
+2026-12-16 01:19:12	{"companies": 21, "skip_name": 21, "seconds": 0.1, "new": 0}
+2026-12-16 01:21:53	{"companies": 11, "skip_name": 10, "looked_up": 1, "lookup_seconds": 3.9, "skip_captcha_site": 1, "seconds": 4.1, "new": 0}
+2026-12-16 01:24:03	{"companies": 19, "skip_name": 16, "looked_up": 3, "lookup_seconds": 0.30000000000000004, "seconds": 0.3, "new": 0}
+2026-12-16 01:26:03	{"companies": 12, "skip_name": 11, "skip_seen": 1, "seconds": 0.1, "new": 0}
+2026-12-16 01:28:03	{"companies": 14, "skip_name": 11, "skip_seen": 1, "looked_up": 2, "lookup_seconds": 0.2, "seconds": 0.3, "new": 0}
+2026-12-16 01:30:11	{"companies": 30, "skip_name": 25, "skip_seen": 1, "looked_up": 4, "lookup_seconds": 8.6, "seconds": 7.4, "new": 0}
+2026-12-16 01:32:11	{"companies": 7, "skip_name": 6, "looked_up": 1, "lookup_seconds": 0.0, "seconds": 0.2, "new": 0}
+2026-12-16 01:40:12	{"companies": 9, "skip_name": 9, "seconds": 0.1, "new": 0}
+2026-12-16 01:42:12	{"companies": 1, "skip_name": 1, "seconds": 0.1, "new": 0}
+2026-12-16 01:44:14	{"companies": 14, "skip_name": 13, "looked_up": 1, "lookup_seconds": 1.1, "skip_captcha_site": 1, "seconds": 1.3, "new": 0}
+2026-12-16 01:50:22	{"companies": 5, "skip_name": 4, "looked_up": 1, "lookup_seconds": 0.7, "seconds": 0.8, "new": 0}
+2026-12-16 01:52:22	{"companies": 1, "skip_name": 1, "seconds": 0.1, "new": 0}
+2026-12-16 01:54:31	{"companies": 16, "skip_name": 14, "skip_seen": 1, "looked_up": 1, "lookup_seconds": 8.4, "seconds": 8.4, "new": 0}
+2026-12-16 01:56:31	{"companies": 5, "skip_name": 4, "looked_up": 1, "lookup_seconds": 0.1, "seconds": 0.2, "new": 0}
+2026-12-16 01:58:32	{"companies": 5, "skip_name": 5, "seconds": 0.1, "new": 0}
+2026-12-16 02:00:40	{"companies": 15, "skip_name": 13, "skip_seen": 1, "looked_up": 1, "lookup_seconds": 7.3, "seconds": 7.5, "new": 0}
+2026-12-16 02:02:40	{"companies": 11, "skip_name": 8, "skip_seen": 2, "looked_up": 1, "lookup_seconds": 0.1, "seconds": 0.2, "new": 0}
+2026-12-16 02:04:40	{"companies": 9, "skip_name": 9, "seconds": 0.1, "new": 0}
+2026-12-16 02:06:48	{"companies": 14, "skip_name": 13, "looked_up": 1, "lookup_seconds": 7.1, "seconds": 7.3, "new": 0}
+2026-12-16 02:08:48	{"companies": 16, "skip_name": 15, "skip_seen": 1, "seconds": 0.1, "new": 0}
+2026-12-16 02:10:49	{"companies": 8, "skip_name": 7, "skip_seen": 1, "seconds": 0.1, "new": 0}
+2026-12-16 02:12:49	{"companies": 3, "skip_name": 3, "seconds": 0.1, "new": 0}
+2026-12-16 02:15:43	{"companies": 12, "skip_name": 12, "seconds": 0.1, "new": 0}
+2026-12-16 02:17:15	{"companies": 11, "skip_name": 10, "looked_up": 1, "lookup_seconds": 1.6, "seconds": 1.8, "new": 0}
+2026-12-16 02:19:31	{"companies": 8, "skip_name": 7, "skip_seen": 1, "seconds": 0.1, "new": 0}
+2026-12-16 02:21:31	{"seconds": 0.1, "new": 0}
+2026-12-16 02:23:31	{"seconds": 0.1, "new": 0}
+2026-12-16 02:25:42	{"seconds": 0.1, "new": 0}
+2026-12-16 02:39:32	{"seconds": 0.1, "new": 0}
+2026-12-16 02:41:33	{"seconds": 0.1, "new": 0}
+2026-12-16 02:43:33	{"seconds": 0.1, "new": 0}
+2026-12-16 02:45:34	{"seconds": 0.1, "new": 0}
+2026-12-16 02:47:34	{"seconds": 0.1, "new": 0}
+2026-12-16 02:49:34	{"seconds": 0.1, "new": 0}
+2026-12-16 02:51:34	{"seconds": 0.1, "new": 0}
+2026-12-16 02:53:35	{"seconds": 0.1, "new": 0}
+2026-12-16 02:55:50	{"seconds": 0.1, "new": 0}
+2026-12-16 02:57:50	{"seconds": 0.1, "new": 0}
+2026-12-16 02:59:50	{"seconds": 0.1, "new": 0}
+2026-12-16 03:01:51	{"seconds": 0.1, "new": 0}
+2026-12-16 03:03:51	{"seconds": 0.1, "new": 0}
+2026-12-16 03:05:51	{"seconds": 0.1, "new": 0}
+2026-12-16 03:07:51	{"seconds": 0.1, "new": 0}
+2026-12-16 03:09:52	{"seconds": 0.1, "new": 0}
+2026-12-16 03:11:52	{"seconds": 0.1, "new": 0}
+2026-12-16 03:13:52	{"seconds": 0.1, "new": 0}
+2026-12-16 03:15:53	{"seconds": 0.1, "new": 0}
+2026-12-16 03:17:53	{"seconds": 0.1, "new": 0}
+2026-12-16 03:19:59	{"seconds": 0.1, "new": 0}
+2026-12-16 03:24:16	{"seconds": 0.1, "new": 0}
+(94 row(s))
+
+$ sql: SELECT k.id, k.query, k.segment, k.weight, k.verified, k.positive, k.found, k.runs, k.last_run, k.retired, kv.value cur FROM keywords k LEFT JOIN kv ON kv.key='ch_cursor:'||k.id WHERE k.source='companies_house' AND (CAST(COALESCE(kv.value,'0') AS INTEGER) > 0 OR k.last_run >= '2026-12-14' OR k.retired=1) ORDER BY CAST(COALESCE(kv.value,'0') AS INTEGER) DESC, k.id LIMIT 300
+id	query	segment	weight	verified	positive	found	runs	last_run	retired	cur
+4315	sic:74909 London	finders	0.6	0	0	0	0	None	0	10000
+4463	sic:68320 London ~2023	core	1.0	3	0	11	0	None	0	2000
+4465	sic:68320 London ~2025	core	1.0	3	0	17	0	None	0	2000
+4460	sic:68320 London ~2020	core	1.0	5	0	20	0	None	0	1596
+4457	sic:68320 London ~2017	core	1.0	2	0	10	0	None	0	1000
+4459	sic:68320 London ~2019	core	1.0	3	0	11	0	None	0	1000
+4466	sic:68320 London ~2026	core	1.0	1	0	10	0	None	0	1000
+4580	sic:68310 London ~2025	core	1.0	0	0	0	0	None	0	1000
+4581	sic:68310 London ~2026	core	1.0	0	0	0	0	None	0	1000
+5003	sic:98000 London ~2026	core	1.0	0	0	0	0	None	0	1000
+11881	sic:70229 Harrow	finders	0.7	0	0	0	0	None	0	1000
+11886	sic:70229 Sutton	finders	0.7	0	0	0	0	None	0	1000
+4392	sic:98000 Croydon	core	1.0	0	0	0	0	None	0	500
+4394	sic:98000 Harrow	core	1.0	0	0	0	0	None	0	500
+4396	sic:98000 Barnet	core	1.0	0	0	0	0	None	0	500
+4411	sic:98000 Hemel Hempstead	core	1.0	0	0	0	0	None	0	500
+4413	sic:98000 Southend	core	1.0	0	0	0	0	None	0	500
+4427	sic:98000 Harlow	core	1.0	0	0	0	0	None	0	500
+4462	sic:68320 London ~2022	core	1.0	0	0	2	0	None	0	500
+4576	sic:68310 London ~2021	core	1.0	0	0	0	0	None	0	500
+4578	sic:68310 London ~2023	core	1.0	0	0	0	0	None	0	500
+4579	sic:68310 London ~2024	core	1.0	0	0	0	0	None	0	500
+4974	sic:98000 London ~1997	core	1.0	0	0	0	0	None	0	500
+4978	sic:98000 London ~2001	core	1.0	0	0	0	0	None	0	500
+4983	sic:98000 London ~2006	core	1.0	0	0	0	0	None	0	500
+4988	sic:98000 London ~2011	core	1.0	0	0	0	0	None	0	500
+4989	sic:98000 London ~2012	core	1.0	0	0	0	0	None	0	500
+4990	sic:98000 London ~2013	core	1.0	0	0	0	0	None	0	500
+4991	sic:98000 London ~2014	core	1.0	0	0	0	0	None	0	500
+4992	sic:98000 London ~2015	core	1.0	0	0	0	0	None	0	500
+4994	sic:98000 London ~2017	core	1.0	0	0	1	0	None	0	500
+4995	sic:98000 London ~2018	core	1.0	0	0	0	0	None	0	500
+4996	sic:98000 London ~2019	core	1.0	0	0	0	0	None	0	500
+4997	sic:98000 London ~2020	core	1.0	0	0	0	0	None	0	500
+4998	sic:98000 London ~2021	core	1.0	0	0	0	0	None	0	500
+4999	sic:98000 London ~2022	core	1.0	0	0	0	0	None	0	500
+5001	sic:98000 London ~2024	core	1.0	0	0	0	0	None	0	500
+5063	sic:98000 Windsor	core	1.0	0	0	0	0	None	0	500
+5075	sic:98000 Hoddesdon	core	1.0	0	0	0	0	None	0	500
+11884	sic:70229 Ilford	finders	0.7	0	0	0	0	None	0	500
+11888	sic:70229 Richmond	finders	0.7	0	0	0	0	None	0	500
+11891	sic:70229 Uxbridge	finders	0.7	0	0	0	0	None	0	500
+11908	sic:70229 Stanmore	finders	0.7	0	0	0	0	None	0	500
+11910	sic:70229 Ruislip	finders	0.7	0	0	0	0	None	0	500
+11975	sic:70229 Watford	finders	0.7	0	0	0	0	None	0	500
+11981	sic:70229 Maidstone	finders	0.7	0	0	0	0	None	0	500
+11986	sic:70229 Woking	finders	0.7	0	0	0	0	None	0	500
+4481	sic:68320 Stanmore	core	1.0	0	0	1	0	None	0	300
+4969	sic:98000 London ~1992	core	1.0	0	0	0	0	None	0	300
+4474	sic:68320 Hornchurch	core	1.0	1	0	3	0	None	0	200
+4229	sic:81100 Dartford	core	1.0	0	0	15	1	2026-12-15 12:03:56	0	23
+4525	sic:68320 Esher	core	1.0	0	0	0	0	None	0	16
+4228	sic:81100 Sevenoaks	core	1.0	0	0	6	1	2026-12-15 11:58:21	0	15
+4255	sic:71200 Luton	finders	0.6	0	0	5	1	2026-12-15 11:48:25	0	9
+4129	sic:68320 Enfield	core	1.0	1	0	17	1	2026-12-15 13:13:19	0	0
+4130	sic:68320 Barnet	core	1.0	1	0	2	1	2026-12-15 13:57:44	0	0
+4131	sic:68320 Ilford	core	1.0	9	0	33	1	2026-12-15 15:39:48	0	0
+4132	sic:68320 Romford	core	1.0	3	0	10	1	2026-12-15 16:20:12	0	0
+4133	sic:68320 Sutton	core	1.0	1	0	6	1	2026-12-15 16:57:39	0	0
+4134	sic:68320 Kingston upon Thames	core	1.0	0	0	3	1	2026-12-15 17:25:40	0	0
+4135	sic:68320 Richmond	core	1.0	0	0	5	1	2026-12-15 17:48:49	0	0
+4136	sic:68320 Twickenham	core	1.0	1	0	1	1	2026-12-15 18:20:28	0	0
+4137	sic:68320 Hounslow	core	1.0	2	0	4	1	2026-12-15 19:06:03	0	0
+4138	sic:68320 Uxbridge	core	1.0	2	0	4	1	2026-12-15 19:29:43	0	0
+4139	sic:68320 Wembley	core	1.0	1	0	4	1	2026-12-15 20:10:44	0	0
+4140	sic:68320 Bexleyheath	core	1.0	0	0	0	1	2026-12-15 20:50:57	0	0
+4141	sic:68320 Luton	core	1.0	0	0	4	1	2026-12-15 21:34:30	0	0
+4142	sic:68320 Stevenage	core	1.0	0	0	0	1	2026-12-15 22:00:25	0	0
+4230	sic:81100 Crawley	core	1.0	0	0	3	2	2026-12-15 12:32:22	0	0
+4231	sic:81100 Guildford	core	1.0	0	0	7	1	2026-12-15 12:47:38	0	0
+4254	sic:71200 Bexleyheath	finders	0.6	0	0	4	1	2026-12-15 11:42:55	0	0
+4293	sic:74902 Luton	finders	0.6	0	0	0	1	2026-12-16 00:04:19	0	0
+4294	sic:74902 Stevenage	finders	0.6	0	0	0	1	2026-12-16 00:07:41	0	0
+4295	sic:74902 St Albans	finders	0.6	0	0	0	1	2026-12-16 00:12:46	0	0
+4296	sic:74902 Watford	finders	0.6	0	0	0	1	2026-12-16 00:16:42	0	0
+4297	sic:74902 Hemel Hempstead	finders	0.6	0	0	0	1	2026-12-15 13:53:38	0	0
+4298	sic:74902 Chelmsford	finders	0.6	0	0	0	1	2026-12-16 00:18:28	0	0
+4299	sic:74902 Southend	finders	0.6	0	0	0	1	2026-12-15 14:13:51	0	0
+4300	sic:74902 Basildon	finders	0.6	0	0	0	1	2026-12-15 14:56:45	0	0
+4301	sic:74902 Brentwood	finders	0.6	0	0	1	1	2026-12-15 15:20:22	0	0
+4302	sic:74902 Maidstone	finders	0.6	0	0	0	1	2026-12-15 15:40:30	0	0
+4303	sic:74902 Tunbridge Wells	finders	0.6	0	0	0	1	2026-12-16 00:21:46	0	0
+4304	sic:74902 Sevenoaks	finders	0.6	0	0	0	1	2026-12-15 15:57:31	0	0
+4305	sic:74902 Dartford	finders	0.6	1	0	2	1	2026-12-15 16:18:47	0	0
+4306	sic:74902 Crawley	finders	0.6	0	0	0	1	2026-12-16 00:25:20	0	0
+4307	sic:74902 Guildford	finders	0.6	0	0	0	1	2026-12-15 16:38:06	0	0
+4308	sic:74902 Woking	finders	0.6	0	0	0	1	2026-12-15 16:57:42	0	0
+4309	sic:74902 Reading	finders	0.6	0	0	0	1	2026-12-16 00:28:52	0	0
+4310	sic:74902 Slough	finders	0.6	0	0	0	1	2026-12-15 17:15:35	0	0
+4311	sic:74902 High Wycombe	finders	0.6	0	0	0	1	2026-12-16 00:31:49	0	0
+4312	sic:74902 Bracknell	finders	0.6	0	0	0	1	2026-12-15 17:38:50	0	0
+4313	sic:74902 Harlow	finders	0.6	0	0	0	1	2026-12-16 00:34:10	0	0
+4314	sic:74902 Hertford	finders	0.6	0	0	0	1	2026-12-15 18:00:34	0	0
+4316	sic:74909 Croydon	finders	0.6	0	0	0	1	2026-12-15 18:38:37	0	0
+4317	sic:74909 Bromley	finders	0.6	0	0	0	1	2026-12-15 18:56:43	0	0
+4319	sic:74909 Enfield	finders	0.6	0	0	0	1	2026-12-15 19:20:32	0	0
+4321	sic:74909 Ilford	finders	0.6	0	0	0	1	2026-12-15 19:49:42	0	0
+4322	sic:74909 Romford	finders	0.6	0	0	0	1	2026-12-15 20:00:19	0	0
+4324	sic:74909 Kingston upon Thames	finders	0.6	0	0	0	1	2026-12-15 20:24:41	0	0
+4325	sic:74909 Richmond	finders	0.6	0	0	1	1	2026-12-15 20:43:32	0	0
+4327	sic:74909 Hounslow	finders	0.6	0	0	0	1	2026-12-15 20:59:17	0	0
+4328	sic:74909 Uxbridge	finders	0.6	0	0	0	1	2026-12-15 21:17:53	0	0
+4329	sic:74909 Wembley	finders	0.6	0	0	0	1	2026-12-15 21:27:54	0	0
+4331	sic:74909 Luton	finders	0.6	0	0	0	1	2026-12-15 21:42:21	0	0
+4332	sic:74909 Stevenage	finders	0.6	0	0	0	1	2026-12-15 21:57:23	0	0
+4334	sic:74909 Watford	finders	0.6	0	0	0	1	2026-12-15 22:01:18	0	0
+4335	sic:74909 Hemel Hempstead	finders	0.6	0	0	0	1	2026-12-15 22:14:11	0	0
+4336	sic:74909 Chelmsford	finders	0.6	0	0	0	1	2026-12-15 22:17:51	0	0
+4337	sic:74909 Southend	finders	0.6	0	0	0	1	2026-12-15 22:20:29	0	0
+4338	sic:74909 Basildon	finders	0.6	0	0	0	1	2026-12-15 22:22:44	0	0
+4339	sic:74909 Brentwood	finders	0.6	0	0	0	1	2026-12-15 22:25:06	0	0
+4340	sic:74909 Maidstone	finders	0.6	0	0	0	1	2026-12-15 22:27:20	0	0
+4341	sic:74909 Tunbridge Wells	finders	0.6	0	0	0	1	2026-12-15 22:30:15	0	0
+4342	sic:74909 Sevenoaks	finders	0.6	0	0	0	1	2026-12-15 22:31:36	0	0
+4343	sic:74909 Dartford	finders	0.6	0	0	0	1	2026-12-15 22:34:30	0	0
+4344	sic:74909 Crawley	finders	0.6	0	0	0	1	2026-12-15 22:40:52	0	0
+4345	sic:74909 Guildford	finders	0.6	0	0	0	1	2026-12-15 22:42:29	0	0
+4346	sic:74909 Woking	finders	0.6	0	0	0	1	2026-12-15 22:49:10	0	0
+4347	sic:74909 Reading	finders	0.6	0	0	0	1	2026-12-15 22:54:31	0	0
+4348	sic:74909 Slough	finders	0.6	0	0	0	1	2026-12-15 23:11:36	0	0
+4349	sic:74909 High Wycombe	finders	0.6	0	0	0	1	2026-12-15 23:30:10	0	0
+4350	sic:74909 Bracknell	finders	0.6	0	0	0	1	2026-12-15 23:45:17	0	0
+4351	sic:74909 Harlow	finders	0.6	0	0	0	1	2026-12-15 23:50:35	0	0
+4352	sic:74909 Hertford	finders	0.6	0	0	0	1	2026-12-16 00:01:10	0	0
+4370	sic:66210 Stevenage	event_driven	0.5	0	0	0	2	2026-12-15 12:33:46	0	0
+4398	sic:98000 Romford	core	1.0	0	0	0	1	2026-12-15 21:51:27	0	0
+4400	sic:98000 Kingston upon Thames	core	1.0	0	0	0	1	2026-12-15 21:58:28	0	0
+4403	sic:98000 Hounslow	core	1.0	0	0	0	1	2026-12-15 22:08:32	0	0
+4404	sic:98000 Uxbridge	core	1.0	0	0	2	1	2026-12-15 13:54:07	0	0
+4406	sic:98000 Bexleyheath	core	1.0	0	0	0	1	2026-12-15 22:16:36	0	0
+4407	sic:98000 Luton	core	1.0	0	0	0	1	2026-12-15 14:14:33	0	0
+4409	sic:98000 St Albans	core	1.0	0	0	0	1	2026-12-15 14:57:22	0	0
+4410	sic:98000 Watford	core	1.0	0	0	1	1	2026-12-15 13:07:02	0	0
+4412	sic:98000 Chelmsford	core	1.0	0	0	1	1	2026-12-15 15:21:56	0	0
+4414	sic:98000 Basildon	core	1.0	0	0	0	1	2026-12-15 13:54:13	0	0
+4415	sic:98000 Brentwood	core	1.0	0	0	1	1	2026-12-15 15:40:56	0	0
+4416	sic:98000 Maidstone	core	1.0	0	0	1	1	2026-12-15 22:23:10	0	0
+4418	sic:98000 Sevenoaks	core	1.0	0	0	0	1	2026-12-15 13:53:37	0	0
+4419	sic:98000 Dartford	core	1.0	0	0	0	1	2026-12-15 14:14:35	0	0
+4420	sic:98000 Crawley	core	1.0	0	0	0	1	2026-12-15 15:58:32	0	0
+4421	sic:98000 Guildford	core	1.0	0	0	0	1	2026-12-15 22:25:50	0	0
+4422	sic:98000 Woking	core	1.0	0	0	0	1	2026-12-15 14:57:22	0	0
+4423	sic:98000 Reading	core	1.0	0	0	1	1	2026-12-15 16:21:27	0	0
+4425	sic:98000 High Wycombe	core	1.0	0	0	0	1	2026-12-15 15:22:02	0	0
+4426	sic:98000 Bracknell	core	1.0	0	0	0	1	2026-12-15 14:56:45	0	0
+4428	sic:98000 Hertford	core	1.0	0	0	0	1	2026-12-15 16:38:52	0	0
+4429	sic:68320 London ~pre1990	core	1.0	1	0	10	1	2026-12-15 17:24:15	0	0
+4430	sic:68320 London ~1990	core	1.0	0	0	1	1	2026-12-15 15:20:22	0	0
+4431	sic:68320 London ~1991	core	1.0	0	0	2	1	2026-12-15 16:59:14	0	0
+4432	sic:68320 London ~1992	core	1.0	0	0	0	1	2026-12-15 22:30:49	0	0
+4433	sic:68320 London ~1993	core	1.0	0	0	1	1	2026-12-15 15:59:08	0	0
+4434	sic:68320 London ~1994	core	1.0	0	0	2	1	2026-12-15 15:40:30	0	0
+4435	sic:68320 London ~1995	core	1.0	1	0	1	1	2026-12-15 19:07:51	0	0
+4436	sic:68320 London ~1996	core	1.0	0	0	1	1	2026-12-15 17:17:14	0	0
+4437	sic:68320 London ~1997	core	1.0	0	0	1	1	2026-12-15 16:22:35	0	0
+4438	sic:68320 London ~1998	core	1.0	0	0	1	1	2026-12-15 15:57:30	0	0
+4440	sic:68320 London ~2000	core	1.0	1	0	2	1	2026-12-15 22:33:12	0	0
+4441	sic:68320 London ~2001	core	1.0	0	0	0	1	2026-12-15 19:32:49	0	0
+4442	sic:68320 London ~2002	core	1.0	0	0	7	1	2026-12-15 16:18:40	0	0
+4443	sic:68320 London ~2003	core	1.0	1	0	4	1	2026-12-15 16:40:51	0	0
+4444	sic:68320 London ~2004	core	1.0	2	0	4	1	2026-12-15 17:41:21	0	0
+4446	sic:68320 London ~2006	core	1.0	1	0	5	1	2026-12-15 17:01:28	0	0
+4447	sic:68320 London ~2007	core	1.0	1	0	6	1	2026-12-15 16:38:06	0	0
+4448	sic:68320 London ~2008	core	1.0	1	0	2	1	2026-12-15 22:37:39	0	0
+4450	sic:68320 London ~2010	core	1.0	0	0	3	1	2026-12-15 18:19:13	0	0
+4451	sic:68320 London ~2011	core	1.0	2	0	10	1	2026-12-15 16:54:04	0	0
+4452	sic:68320 London ~2012	core	1.0	1	0	10	1	2026-12-15 17:22:12	0	0
+4453	sic:68320 London ~2013	core	1.0	3	0	8	1	2026-12-15 20:16:30	0	0
+4454	sic:68320 London ~2014	core	1.0	1	0	7	1	2026-12-15 21:49:54	0	0
+4455	sic:68320 London ~2015	core	1.0	1	0	5	1	2026-12-15 22:40:00	0	0
+4456	sic:68320 London ~2016	core	1.0	0	0	10	1	2026-12-15 20:28:31	0	0
+4458	sic:68320 London ~2018	core	1.0	4	0	13	1	2026-12-15 21:56:25	0	0
+4461	sic:68320 London ~2021	core	1.0	5	0	23	1	2026-12-15 19:42:27	0	0
+4464	sic:68320 London ~2024	core	1.0	9	0	51	1	2026-12-16 00:01:09	0	0
+4467	sic:68320 Orpington	core	1.0	0	0	1	1	2026-12-15 18:38:25	0	0
+4468	sic:68320 Beckenham	core	1.0	0	0	2	1	2026-12-15 19:26:25	0	0
+4469	sic:68320 West Wickham	core	1.0	0	0	1	1	2026-12-15 18:56:42	0	0
+4470	sic:68320 Chislehurst	core	1.0	0	0	0	1	2026-12-16 00:01:48	0	0
+4471	sic:68320 Sidcup	core	1.0	0	0	0	1	2026-12-15 20:48:48	0	0
+4473	sic:68320 Erith	core	1.0	1	0	3	1	2026-12-15 19:16:05	0	0
+4475	sic:68320 Upminster	core	1.0	0	0	4	1	2026-12-15 13:03:02	0	0
+4476	sic:68320 Dagenham	core	1.0	3	0	16	1	2026-12-15 13:15:45	0	0
+4477	sic:68320 Barking	core	1.0	1	0	6	1	2026-12-15 21:01:59	0	0
+4478	sic:68320 Woodford Green	core	1.0	0	0	4	1	2026-12-15 20:07:11	0	0
+4480	sic:68320 Edgware	core	1.0	3	0	11	1	2026-12-15 19:49:41	0	0
+4482	sic:68320 Pinner	core	1.0	0	0	4	1	2026-12-15 21:31:12	0	0
+4483	sic:68320 Ruislip	core	1.0	0	0	1	1	2026-12-15 20:00:15	0	0
+4484	sic:68320 Northwood	core	1.0	0	0	0	1	2026-12-15 17:02:47	0	0
+4485	sic:68320 Hayes	core	1.0	0	0	4	1	2026-12-15 22:01:34	0	0
+4487	sic:68320 Greenford	core	1.0	0	0	4	1	2026-12-15 20:49:50	0	0
+4488	sic:68320 Northolt	core	1.0	0	0	0	1	2026-12-15 21:51:01	0	0
+4489	sic:68320 Isleworth	core	1.0	0	0	1	1	2026-12-15 20:24:41	0	0
+4490	sic:68320 Feltham	core	1.0	0	0	4	1	2026-12-15 17:27:14	0	0
+4493	sic:68320 New Malden	core	1.0	0	0	0	1	2026-12-15 20:43:31	0	0
+4494	sic:68320 Morden	core	1.0	0	0	2	1	2026-12-15 21:03:23	0	0
+4496	sic:68320 Wallington	core	1.0	0	0	1	1	2026-12-15 17:49:42	0	0
+4497	sic:68320 Carshalton	core	1.0	0	0	1	1	2026-12-15 21:57:58	0	0
+4499	sic:68320 Coulsdon	core	1.0	0	0	0	1	2026-12-15 20:59:17	0	0
+4500	sic:68320 South Croydon	core	1.0	0	0	3	1	2026-12-15 21:32:45	0	0
+4501	sic:68320 Thornton Heath	core	1.0	0	0	0	1	2026-12-15 18:21:18	0	0
+4504	sic:68320 Borehamwood	core	1.0	2	0	7	1	2026-12-15 21:17:53	0	0
+4505	sic:68320 Waltham Cross	core	1.0	0	0	0	1	2026-12-16 00:10:12	0	0
+4506	sic:68320 Cheshunt	core	1.0	0	0	1	1	2026-12-15 19:06:24	0	0
+4507	sic:68320 Loughton	core	1.0	0	0	1	1	2026-12-15 21:27:54	0	0
+4508	sic:68320 Epping	core	1.0	0	0	1	1	2026-12-15 21:51:27	0	0
+4509	sic:68320 Chigwell	core	1.0	0	0	1	1	2026-12-15 22:06:42	0	0
+4511	sic:68320 Gravesend	core	1.0	1	0	2	1	2026-12-15 19:31:10	0	0
+4512	sic:68320 Rochester	core	1.0	0	0	3	1	2026-12-16 00:14:45	0	0
+4513	sic:68320 Chatham	core	1.0	0	0	2	1	2026-12-15 21:42:19	0	0
+4515	sic:68320 Tonbridge	core	1.0	0	0	7	1	2026-12-15 13:02:19	0	0
+4516	sic:68320 Reigate	core	1.0	0	0	0	1	2026-12-15 21:58:27	0	0
+4517	sic:68320 Redhill	core	1.0	0	0	1	1	2026-12-15 13:09:14	0	0
+4518	sic:68320 Epsom	core	1.0	0	0	1	1	2026-12-15 22:15:57	0	0
+4519	sic:68320 Leatherhead	core	1.0	0	0	1	1	2026-12-16 00:17:14	0	0
+4521	sic:68320 Staines	core	1.0	0	0	0	1	2026-12-15 21:57:23	0	0
+4522	sic:68320 Egham	core	1.0	0	0	0	1	2026-12-15 20:11:52	0	0
+4523	sic:68320 Weybridge	core	1.0	0	0	2	1	2026-12-15 22:18:50	0	0
+4524	sic:68320 Walton-on-Thames	core	1.0	0	0	3	1	2026-12-15 13:02:37	0	0
+4526	sic:68320 Windsor	core	1.0	1	0	2	1	2026-12-15 22:08:32	0	0
+4527	sic:68320 Maidenhead	core	1.0	1	0	10	1	2026-12-15 13:10:46	0	0
+4528	sic:68320 Beaconsfield	core	1.0	1	0	6	1	2026-12-15 13:01:16	0	0
+4529	sic:68320 Amersham	core	1.0	0	0	0	1	2026-12-15 22:21:19	0	0
+4530	sic:68320 Rickmansworth	core	1.0	0	0	1	1	2026-12-16 00:23:23	0	0
+4531	sic:68320 Welwyn Garden City	core	1.0	0	0	0	1	2026-12-15 22:23:08	0	0
+4532	sic:68320 Hatfield	core	1.0	0	0	8	1	2026-12-15 13:08:17	0	0
+4533	sic:68320 Harpenden	core	1.0	0	0	1	1	2026-12-15 22:01:18	0	0
+4535	sic:68320 Bishop's Stortford	core	1.0	0	0	2	1	2026-12-15 20:51:42	0	0
+4536	sic:68320 Billericay	core	1.0	0	0	0	1	2026-12-15 22:16:36	0	0
+4537	sic:68320 Rayleigh	core	1.0	0	0	1	1	2026-12-16 00:27:23	0	0
+4538	sic:68320 Hoddesdon	core	1.0	0	0	0	1	2026-12-15 22:25:41	0	0
+4540	sic:68320 Swanley	core	1.0	0	0	0	1	2026-12-15 22:09:37	0	0
+4541	sic:68320 Caterham	core	1.0	0	0	1	1	2026-12-15 21:08:03	0	0
+4542	sic:68320 Banstead	core	1.0	0	0	0	1	2026-12-15 22:19:02	0	0
+4543	sic:68320 Camberley	core	1.0	0	0	1	1	2026-12-16 00:30:33	0	0
+4544	sic:68310 London ~pre1990	core	1.0	0	0	0	1	2026-12-15 22:27:32	0	0
+4545	sic:68310 London ~1990	core	1.0	0	0	0	1	2026-12-15 22:21:26	0	0
+4546	sic:68310 London ~1991	core	1.0	0	0	0	1	2026-12-15 22:17:34	0	0
+4548	sic:68310 London ~1993	core	1.0	0	0	0	1	2026-12-15 22:30:15	0	0
+4549	sic:68310 London ~1994	core	1.0	0	0	0	1	2026-12-15 22:23:09	0	0
+4550	sic:68310 London ~1995	core	1.0	0	0	0	1	2026-12-15 22:20:20	0	0
+4551	sic:68310 London ~1996	core	1.0	0	0	0	1	2026-12-16 00:31:56	0	0
+4553	sic:68310 London ~1998	core	1.0	0	0	0	1	2026-12-15 22:31:44	0	0
+4554	sic:68310 London ~1999	core	1.0	0	0	0	1	2026-12-15 22:22:41	0	0
+4555	sic:68310 London ~2000	core	1.0	0	0	0	1	2026-12-15 22:25:49	0	0
+4556	sic:68310 London ~2001	core	1.0	0	0	0	1	2026-12-16 00:34:21	0	0
+4558	sic:68310 London ~2003	core	1.0	0	0	0	1	2026-12-15 22:34:38	0	0
+4559	sic:68310 London ~2004	core	1.0	0	0	0	1	2026-12-15 22:25:06	0	0
+4560	sic:68310 London ~2005	core	1.0	0	0	0	1	2026-12-15 22:27:35	0	0
+4561	sic:68310 London ~2006	core	1.0	0	0	0	1	2026-12-16 00:37:01	0	0
+4562	sic:68310 London ~2007	core	1.0	0	0	0	1	2026-12-16 00:38:57	0	0
+4563	sic:68310 London ~2008	core	1.0	0	0	8	1	2026-12-15 22:29:20	0	0
+4564	sic:68310 London ~2009	core	1.0	0	0	0	1	2026-12-15 22:27:18	0	0
+4565	sic:68310 London ~2010	core	1.0	0	0	0	1	2026-12-15 22:41:17	0	0
+4566	sic:68310 London ~2011	core	1.0	0	0	1	1	2026-12-16 00:42:08	0	0
+4567	sic:68310 London ~2012	core	1.0	0	0	0	1	2026-12-16 00:44:17	0	0
+4568	sic:68310 London ~2013	core	1.0	0	0	1	1	2026-12-15 22:30:07	0	0
+4569	sic:68310 London ~2014	core	1.0	0	0	0	1	2026-12-15 22:31:52	0	0
+4570	sic:68310 London ~2015	core	1.0	0	0	0	1	2026-12-15 22:43:12	0	0
+4572	sic:68310 London ~2017	core	1.0	0	0	0	1	2026-12-15 22:53:48	0	0
+4573	sic:68310 London ~2018	core	1.0	0	0	0	1	2026-12-15 22:31:35	0	0
+4574	sic:68310 London ~2019	core	1.0	1	0	1	1	2026-12-15 22:44:14	0	0
+4577	sic:68310 London ~2022	core	1.0	0	0	1	1	2026-12-15 23:11:59	0	0
+4582	sic:68310 Orpington	core	1.0	0	0	2	1	2026-12-16 00:01:24	0	0
+4583	sic:68310 Beckenham	core	1.0	0	0	0	1	2026-12-15 22:53:48	0	0
+4584	sic:68310 West Wickham	core	1.0	0	0	0	1	2026-12-15 22:42:25	0	0
+4587	sic:68310 Welling	core	1.0	0	0	0	1	2026-12-15 22:59:09	0	0
+4588	sic:68310 Erith	core	1.0	0	0	0	1	2026-12-15 22:49:09	0	0
+4590	sic:68310 Upminster	core	1.0	0	0	0	1	2026-12-15 23:12:00	0	0
+4592	sic:68310 Barking	core	1.0	0	0	0	1	2026-12-15 13:54:39	0	0
+4593	sic:68310 Woodford Green	core	1.0	0	0	0	1	2026-12-15 22:54:31	0	0
+4595	sic:68310 Edgware	core	1.0	0	0	0	1	2026-12-15 23:30:36	0	0
+4596	sic:68310 Stanmore	core	1.0	0	0	1	1	2026-12-15 23:11:32	0	0
+4598	sic:68310 Ruislip	core	1.0	0	0	0	1	2026-12-15 14:14:39	0	0
+4599	sic:68310 Northwood	core	1.0	0	0	0	1	2026-12-15 23:45:59	0	0
+4601	sic:68310 Southall	core	1.0	0	0	0	1	2026-12-15 23:30:09	0	0
+4602	sic:68310 Greenford	core	1.0	1	0	1	1	2026-12-15 14:57:25	0	0
+4603	sic:68310 Northolt	core	1.0	0	0	0	1	2026-12-15 23:55:45	0	0
+4605	sic:68310 Feltham	core	1.0	0	0	0	1	2026-12-15 23:45:17	0	0
+4606	sic:68310 Teddington	core	1.0	0	0	0	1	2026-12-16 00:01:26	0	0
+4607	sic:68310 Surbiton	core	1.0	0	0	0	1	2026-12-15 15:22:04	0	0
+4609	sic:68310 Morden	core	1.0	0	0	0	1	2026-12-15 23:46:32	0	0
+4612	sic:68310 Carshalton	core	1.0	0	0	0	1	2026-12-15 15:44:37	0	0
+4613	sic:68310 Purley	core	1.0	0	0	0	1	2026-12-16 00:01:09	0	0
+4617	sic:68310 Mill Hill	core	1.0	0	0	0	1	2026-12-15 15:59:08	0	0
+4622	sic:68310 Loughton	core	1.0	0	0	0	1	2026-12-15 16:22:35	0	0
+4628	sic:68310 Chatham	core	1.0	0	0	0	1	2026-12-15 16:41:09	0	0
+4633	sic:68310 Epsom	core	1.0	0	0	0	1	2026-12-15 17:01:40	0	0
+4640	sic:68310 Esher	core	1.0	0	0	0	1	2026-12-15 17:22:14	0	0
+4644	sic:68310 Amersham	core	1.0	0	0	0	1	2026-12-15 13:53:41	0	0
+4645	sic:68310 Rickmansworth	core	1.0	0	0	0	1	2026-12-16 00:04:23	0	0
+4647	sic:68310 Hatfield	core	1.0	0	0	0	1	2026-12-16 00:07:42	0	0
+4648	sic:68310 Harpenden	core	1.0	0	0	0	1	2026-12-15 17:46:22	0	0
+4651	sic:68310 Billericay	core	1.0	0	0	0	1	2026-12-15 14:14:00	0	0
+4652	sic:68310 Rayleigh	core	1.0	0	0	0	1	2026-12-16 00:12:50	0	0
+4655	sic:68310 Swanley	core	1.0	0	0	0	1	2026-12-15 18:19:25	0	0
+4656	sic:68310 Caterham	core	1.0	0	0	0	1	2026-12-15 14:57:00	0	0
+4657	sic:68310 Banstead	core	1.0	0	0	0	1	2026-12-16 00:16:44	0	0
+4660	sic:68201 Croydon	core	1.0	0	0	0	1	2026-12-16 00:20:00	0	0
+4662	sic:68201 Harrow	core	1.0	0	0	4	1	2026-12-15 15:21:48	0	0
+4663	sic:68201 Enfield	core	1.0	0	0	1	1	2026-12-15 19:02:00	0	0
+(300 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(retired) retired, SUM(weight>0) live, SUM(last_run IS NOT NULL) ran, SUM(last_run >= datetime('now','-14 days')) cooling FROM keywords WHERE source='companies_house'
+n	retired	live	ran	cooling
+1992	0	1989	646	646
+(1 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('ch_keywords_sig') OR key LIKE 'finder_ch_stats:%' OR key LIKE 'finder_used:ch_requests:%' ORDER BY key
+key	value
+ch_keywords_sig	({'core': {'68320': 'property / block management (SIC 68320)', '68310': 'letting agent with management (SIC 68310)', '68201': 'housing association (SIC 68201)'}, 'finders': {'74909': 'fire / H&S / surveying consultancy (SIC 74909)', '70229': 'H&S consultancy (SIC 70229)', '71122': 'fire / building e
+finder_ch_stats:2026-12-15	{"companies": 46672, "skip_rmc": 9759, "looked_up": 18647, "lookup_seconds": 39428.7, "skip_captcha_site": 400, "skip_name": 16815, "guessed": 492, "seconds": 16122.7, "new": 448, "skip_blocked": 174, "skip_seen": 1274, "skip_trades_elsewhere": 21}
+finder_ch_stats:2026-12-16	{"companies": 21118, "skip_name": 12782, "skip_seen": 410, "looked_up": 919, "lookup_seconds": 1630.6, "skip_blocked": 41, "seconds": 1004.6, "new": 12, "skip_rmc": 6965, "guessed": 16, "skip_captcha_site": 26, "skip_trades_elsewhere": 3}
+finder_used:ch_requests:2026-12-15	1909
+finder_used:ch_requests:2026-12-16	760
+(5 row(s))

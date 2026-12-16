@@ -1,0 +1,14 @@
+== diag 20261216-enh2-c at 2026-12-16T03:24:27Z (server time UTC) ==
+
+$ sql: SELECT source, status, COUNT(*) n FROM firms WHERE source LIKE '%propertymark%' GROUP BY 1,2
+source	status	n
+(0 row(s))
+
+$ sql: SELECT key, substr(value,1,120) v FROM kv WHERE key LIKE '%propertymark%' LIMIT 10
+key	v
+(0 row(s))
+
+$ sql: SELECT COUNT(*) n FROM events WHERE source LIKE '%propertymark%' OR data LIKE '%propertymark.co.uk%'
+n
+1
+(1 row(s))
