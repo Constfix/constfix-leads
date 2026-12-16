@@ -1,0 +1,56 @@
+== diag 20261216-cnv1-f at 2026-12-16T12:21:56Z (server time UTC) ==
+
+$ sql: SELECT m.id, f.domain, m.mailbox, m.created_at, m.status, substr(m.blocked_reason,1,90) reason FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at>=datetime('now','-72 hours') AND m.blocked_reason LIKE '%select an interest%' ORDER BY m.id
+id	domain	mailbox	created_at	status	reason
+268	woodward.co.uk	https://www.woodward.co.uk/contact/	2026-12-15 21:31:39	failed	error or validation message: 'Please select an interest'
+284	expertestateagents.co.uk	https://www.expertestateagents.co.uk/contact	2026-12-15 21:38:41	failed	error or validation message: 'Please select an interest'
+290	londonrealestateoffice.co.uk	https://londonrealestateoffice.co.uk/contact/	2026-12-15 21:40:44	failed	error or validation message: 'Please select an interest'
+474	expertestateagents.co.uk	https://www.expertestateagents.co.uk/contact	2026-12-15 23:58:32	failed	error or validation message: 'Please select an interest'
+478	woodward.co.uk	https://www.woodward.co.uk/contact/	2026-12-16 00:00:15	failed	error or validation message: 'Please select an interest'
+526	regalestate.co.uk	https://www.regalestate.co.uk/contact/	2026-12-16 00:22:54	failed	error or validation message: 'Please select an interest'
+555	londonrealestateoffice.co.uk	https://londonrealestateoffice.co.uk/contact/	2026-12-16 00:41:17	failed	error or validation message: 'Please select an interest'
+586	primelondonresidential.com	https://www.primelondonresidential.com/central-riverside-office	2026-12-16 01:01:24	failed	error or validation message: 'Please select an interest'
+(8 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, substr(json_extract(e.data,'$.auto_answered'),1,250) auto, substr(json_extract(e.data,'$.fixes'),1,250) fixes FROM events e WHERE e.type='form_failed' AND json_extract(e.data,'$.detail') LIKE '%select an interest%' AND e.ts>=datetime('now','-72 hours')
+mid	auto	fixes
+268	[]	[]
+284	[]	[]
+290	[]	[]
+474	[]	[]
+478	[]	[]
+526	[]	[]
+555	[]	[]
+586	[]	[]
+(8 row(s))
+
+$ sql: SELECT f.domain, substr(f.form_notes,1,280) notes FROM firms f WHERE f.id IN (SELECT m.firm_id FROM messages m WHERE m.channel='form' AND m.blocked_reason LIKE '%select an interest%' AND m.created_at>=datetime('now','-72 hours')) LIMIT 3
+domain	notes
+londonrealestateoffice.co.uk	{"has_form": true, "form_url": "https://londonrealestateoffice.co.uk/contact/", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "mailto_form": false, "tenant_form": fal
+woodward.co.uk	{"has_form": true, "form_url": "https://www.woodward.co.uk/contact/", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "mailto_form": false, "tenant_form": false, "caree
+expertestateagents.co.uk	{"has_form": true, "form_url": "https://www.expertestateagents.co.uk/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "mailto_form": false, "tenant_form": fals
+(3 row(s))
+
+$ sql: SELECT m.id, f.domain, m.mailbox FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.id IN (736,727,703,687,624)
+id	domain	mailbox
+624	krisleakdetection.co.uk	https://krisleakdetection.co.uk/
+687	goldlandsurveyors.co.uk	https://goldlandsurveyors.co.uk/contact
+703	ainsleywilmot.co.uk	https://www.ainsleywilmot.co.uk/
+727	snedition.co.uk	https://www.snedition.co.uk/contact
+736	ejstewartproperties.co.uk	https://ejstewartproperties.co.uk/contact-us
+(5 row(s))
+
+$ shot 736
+saved as diag/results/20261216-cnv1-f-shot-736.jpg
+
+$ shot 727
+saved as diag/results/20261216-cnv1-f-shot-727.jpg
+
+$ shot 703
+saved as diag/results/20261216-cnv1-f-shot-703.jpg
+
+$ shot 687
+saved as diag/results/20261216-cnv1-f-shot-687.jpg
+
+$ shot 624
+saved as diag/results/20261216-cnv1-f-shot-624.jpg
