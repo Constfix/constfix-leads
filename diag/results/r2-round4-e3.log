@@ -1,0 +1,270 @@
+== diag r2-round4-e3 at 2026-12-16T15:25:46Z (server time UTC) ==
+
+$ leadbot outreach_mail.send_order --report --n 20 --left 15
+Today's cold emails in send order (first 20; generic-inbox share 6; read-only)
+   1. #143 Aspire Block and Estate Management (aspire-management.co.uk) - big manager / Fixflo-Dwellant; rank 0.72 (potential 0.72, checker 1.22); to pm@aspire-management.co.uk (general inbox) | 64 residents' block companies registered care of it
+   2. #335 Mylako (mylako.com) - big manager / Fixflo-Dwellant; rank 0.688 (potential 0.688, checker 2.1); to valuations@mylako.com | 17 residents' block companies registered care of it
+   3. #367 Qbit Property Management (qbitpm.com) - big manager / Fixflo-Dwellant; rank 0.665 (potential 0.686, checker 0.97); 16 blocks; to info@qbitpm.com (general inbox) | 16 residents' block companies registered care of it
+   4. #1164 POD Management (podmanagement.co.uk) - big manager / Fixflo-Dwellant; rank 0.238 (potential 0.495, checker 0.48); to support@podmanagement.co.uk (general inbox)
+   5. #3778 Inspire Estates Ltd (inspireestates.co.uk) - big manager / Fixflo-Dwellant; rank 0.692 (potential 0.865, checker 0.8); fixflo; to info@inspireestates.co.uk (general inbox) | uses Fixflo for repairs · manages ~350 homes/units · active: filed at 
+   6. #4182 Myspace Properties Ltd (myspaceuk.com) - big manager / Fixflo-Dwellant; rank 0.634 (potential 0.705, checker 0.9); fixflo; to islington@myspaceuk.com | uses Fixflo for repairs · active: filed at Companies House (Jan 2026)
+   7. #243 Goodfellows (goodfellows.co.uk) - big manager / Fixflo-Dwellant; rank 0.63 (potential 0.7, checker 0.9); fixflo; to management@goodfellows.co.uk (general inbox) | uses Fixflo for repairs · 8 offices/branches
+   8. #3963 Jen Homes Ltd (squireestates.co.uk) - big manager / Fixflo-Dwellant; rank 0.629 (potential 0.874, checker 0.72); fixflo; to homes@squireestates.co.uk | uses Fixflo for repairs · manages ~730 homes/units · active: filed at 
+   9. #4146 Gilbert and Rose Lettings Limited (gilbertandrose.co.uk) - big manager / Fixflo-Dwellant; rank 0.614 (potential 0.853, checker 0.72); fixflo; to sales@gilbertandrose.co.uk (general inbox) | uses Fixflo for repairs · manages ~713 homes/units · active: filed at 
+  10. #500 Brookings (brookings.co.uk) - big manager / Fixflo-Dwellant; rank 0.585 (potential 0.65, checker 0.9); fixflo; to askus@brookings.co.uk | uses Fixflo for repairs
+  11. #4165 Michael Anthony Lettings (michaelanthony.co.uk) - new; rank 0.593 (potential 0.593, checker 1.01); to michael@michaelanthony.co.uk | repair reporting / approved contractors on its site · active: filed at
+  12. #3959 David Andrew Estates Ltd (davidandrew.co.uk) - new; rank 0.578 (potential 0.642, checker 0.9); to troudgreen@davidandrew.co.uk | repair reporting / approved contractors on its site · active: filed at
+  13. #3829 Hobbs Parker Estate Agents (hobbsparker.co.uk) - new; rank 0.542 (potential 0.753, checker 0.72); to vicky.phillips@hobbsparker.co.uk | manages ~650 homes/units · active: filed at Companies House (Jul 2026)
+  14. #3498 Wood & Pilcher (woodandpilcher.co.uk) - new; rank 0.522 (potential 0.58, checker 0.9); to tunbridgewells@woodandpilcher.co.uk | active: filed at Companies House (Jan 2026)
+  15. #3588 SMITH & ERICSSON LIMITED (smithericsson.com) - new; rank 0.522 (potential 0.58, checker 0.9); to kris@smithericsson.com | active: filed at Companies House (Nov 2026)
+  16. #3830 Sacha Scott Estate & Letting Agent (sachascott.com) - new; rank 0.522 (potential 0.58, checker 0.9); to greetings@sachascott.com | active: filed at Companies House (May 2026)
+  17. #3845 Key Property Consultants Ltd (keypropertyconsultants.co.uk) - new; rank 0.522 (potential 0.58, checker 0.9); to ayrton@keypropertyconsultants.co.uk | active: filed at Companies House (Aug 2026)
+  18. #3896 Westwood MD Ltd (westwoodpropertyservices.co.uk) - new; rank 0.522 (potential 0.58, checker 0.9); to matt@westwoodpropertyservices.co.uk | active: filed at Companies House (Sep 2026)
+  19. #4129 London Victoria Groups Ltd (londoncapitalhomes.co.uk) - new; rank 0.522 (potential 0.58, checker 0.9); to wesley@londonvictoriagroups.co.uk | active: filed at Companies House (Apr 2026)
+  20. #2354 NEXUMREAL LTD (nexumreal.com) - new; rank 0.517 (potential 0.575, checker 0.9); to jonathan.baines@nexumreal.com | active: filed at Companies House (Jan 2026)
+Skipped on the way:
+    52  generic inbox share used up today (tries again tomorrow): #4090 Simple Residential Ltd, #875 Property Partners Manage, #323 MB Housing Management, #371 RDSE Property Management, #670 Trading Places, #4134 Filey Properties GR Ltd
+     3  no address passes (none sendable): #1127 Gravity Estates, #1363 Premier Block Management, #1421 QUICK LETTINGS LTD
+     1  no address passes (address at another domain than the firm's): #3483 Robson Property Manageme
+Best 15 NOT reached today (same rank):
+   1. #4030 UDL Estate Management (udl-estatemanagement.co.uk) - new; rank 0.837 (potential 0.837, checker 1.12); 12 blocks; to info@udl-estatemanagement.co.uk (general inbox) | manages ~750 homes/units · repair reporting / approved contractors on 
+   2. #3918 Equity London Limited (equityldn.co.uk) - new; rank 0.756 (potential 0.756, checker 1.12); to info@equityldn.co.uk (general inbox) | manages ~500 homes/units · active: filed at Companies House (Nov 2026)
+   3. #1304 PINEFLAT LTD (pineflat.co.uk) - new; rank 0.739 (potential 0.739, checker 1.26); to mail@pineflat.co.uk (general inbox) | 13 residents' block companies registered care of it · repair reporting
+   4. #3934 Hillgate Management Ltd (hillgatemanagement.com) - new; rank 0.689 (potential 0.689, checker 1.26); 8 blocks; to info@hillgatemanagement.com (general inbox) | manages ~104 homes/units · active: filed at Companies House (May 2026)
+   5. #3310 Aston Pearl (astonpearl.co.uk) - new; rank 0.659 (potential 0.824, checker 0.8); to info@astonpearl.co.uk (general inbox) | manages ~500 homes/units · repair reporting / approved contractors on 
+   6. #2569 IDM Property Management LLP (idmpm.com) - new; rank 0.659 (potential 0.659, checker 1.2); to mail@idmpm.com (general inbox) | 9 residents' block companies registered care of it
+   7. #2347 SOLUM ESTATES LTD (solumestates.com) - new; rank 0.655 (potential 0.655, checker 1.12); 1 blocks; to mail@solumestates.com (general inbox) | repair reporting / approved contractors on its site · active: filed at
+   8. #4092 EL (UK) Limited (elliotlee.co.uk) - new; rank 0.639 (potential 0.799, checker 0.8); to admin@elliotlee.co.uk (general inbox) | manages ~450 homes/units · repair reporting / approved contractors on 
+   9. #3800 FML London Estates Ltd (fmlestates.com) - new; rank 0.638 (potential 0.798, checker 0.8); to info@fmlestates.com (general inbox) | manages ~1,722 homes/units · active: filed at Companies House (Jun 202
+  10. #2443 BESMOVE LTD (thepropertyai.co.uk) - new; rank 0.616 (potential 0.77, checker 0.8); to hello@thepropertyai.co.uk (general inbox) | manages ~200 blocks/developments
+  11. #1353 PPR ESTATES LIMITED (pprestates.com) - new; rank 0.58 (potential 0.58, checker 1.12); to info@pprestates.com (general inbox) | active: filed at Companies House (Apr 2026)
+  12. #1432 RBW ESTATES LIMITED (rbwestates.co.uk) - new; rank 0.58 (potential 0.58, checker 1.12); to info@rbwestates.co.uk (general inbox) | active: filed at Companies House (Nov 2026)
+  13. #2205 FRAME PROPERTY LIMITED (frameproperty.com) - new; rank 0.58 (potential 0.58, checker 1.12); to info@frameproperty.com (general inbox) | active: filed at Companies House (May 2026)
+  14. #2220 MATCHESPROPERTY LTD (matchesproperty.com) - new; rank 0.58 (potential 0.58, checker 1.12); to info@matchesproperty.com (general inbox) | active: filed at Companies House (May 2026)
+  15. #3491 Canonbury Management (canonburymanagement.co.uk) - new; rank 0.58 (potential 0.58, checker 1.12); to mail@canonbury.management (general inbox) | active: filed at Companies House (Sep 2026)
+Near-duplicates among them: none
+
+$ sql: SELECT kind, value, source, created_at FROM suppression WHERE value IN ('gppmgroup.co.uk','xl-property.co.uk','dampmouldsolutions.co.uk','pbm-property.com','awjconstruction.co.uk','fiscouk.com','reactikservicesltd.com','rightio.co.uk','premier block management','lmvproperty.co.uk','austinrees.com','madisonbrook.com','hunters-group.co.uk','falcontaxis.co.uk','nyetimber.com','great portland','xtra maintenance','dayco','lmv properties','lmv property','gppm','damp and mould solutions') ORDER BY kind, value
+kind	value	source	created_at
+domain	austinrees.com	seed	2026-12-16 15:21:34
+domain	awjconstruction.co.uk	memory-5-7	2026-12-16 15:21:34
+domain	dampmouldsolutions.co.uk	memory-5-7	2026-12-16 15:21:34
+domain	fiscouk.com	memory-5-7	2026-12-16 15:21:34
+domain	gppmgroup.co.uk	memory-5-7	2026-12-16 15:21:34
+domain	hunters-group.co.uk	seed	2026-12-16 15:21:34
+domain	lmvproperty.co.uk	seed	2026-12-16 15:21:34
+domain	madisonbrook.com	seed	2026-12-16 15:21:34
+domain	pbm-property.com	seed	2026-12-16 15:21:34
+domain	reactikservicesltd.com	memory-5-7	2026-12-16 15:21:34
+domain	rightio.co.uk	memory-5-7	2026-12-16 15:21:34
+domain	xl-property.co.uk	memory-5-7	2026-12-16 15:21:34
+name	damp and mould solutions	memory-5-7	2026-12-16 15:21:34
+name	dayco	memory-competitors	2026-12-16 15:21:34
+name	gppm	memory-5-7	2026-12-15 10:33:29
+name	lmv properties	seed	2026-12-16 15:21:34
+name	lmv property	memory-5-7	2026-12-15 10:33:29
+name	premier block management	seed	2026-12-16 15:21:34
+name	xtra maintenance	memory-competitors	2026-12-16 15:21:34
+(19 row(s))
+
+$ sql: SELECT ts, substr(data,1,600) FROM events WHERE type='exclusions_synced' ORDER BY id DESC LIMIT 3
+ts	substr(data,1,600)
+2026-12-16 15:21:34	{"added": 22, "values": ["domain:lmvproperty.co.uk", "domain:austinrees.com", "domain:madisonbrook.com", "domain:hunters-group.co.uk", "domain:pbm-property.com", "name:lmv properties", "name:great portland property group", "name:premier block management", "name:damp and mould solutions", "name:react
+(1 row(s))
+
+$ sql: SELECT id, name, domain, status, channel, substr(COALESCE(reject_reason,''),1,70) FROM firms WHERE id IN (58,315,1374,1363,1449,1859,2941,2955,2725,2989,2873,1711,2442,1972,3621,2726,350,665,992,2658,1337,1615,771,2354,3670,3959)
+id	name	domain	status	channel	substr(COALESCE(reject_reason,''),1,70)
+58	LMV Properties	lmvproperty.co.uk	contacted	form	
+315	Madison Brook (block management)	madisonbrook.com	verified	email	
+350	Penge Churches Housing Association (PCHA)	pengechurchesha.org.uk	verified	none	
+665	The Property Manager	thepropertymanageruk.co.uk	verified	email	
+771	Great Portland Property Group	gppmgroup.co.uk	verified	email	
+992	Halliwell Marks	halliwellmarks.co.uk	verified	email	
+1337	STADIUM RESIDENTIAL LTD	stadiumresidential.com	verified	form	
+1363	Premier Block Management Ltd	pbm-property.com	verified	email	
+1374	Austin Rees Limited	austinrees.com	verified	email	
+1449	Hunters Estate & Property Management Ltd	hunters-group.co.uk	contacted	form	
+1615	HUDSON & BROWN RESIDENTIAL LTD	hudsonbrownresidential.com	verified	email	
+1711	JUNTOS OFFICES LIMITED	juntosoffices.com	contacted	form	
+1859	FALCON ESTATES (AYLESBURY) LTD.	falcontaxis.co.uk	verified	email	
+1972	OREGA (MANAGEMENT) LIMITED	orega.com	contacted	email	
+2354	NEXUMREAL LTD	nexumreal.com	verified	email	
+2442	NEWFLEX LIMITED	newflex.com	verified	email	
+2658	BRINPAT MANAGEMENT LTD	brinpat.com	contacted	form	
+2725	THAMES WATER PROPERTY SERVICES LIMITED	thameswater.co.uk	verified	email	
+2726	BARNES COMMON LIMITED	barnescommon.org.uk	verified	email	
+2873	MOUNTBATTEN HOUSE (SERVICED OFFICES) LIMITED	mountbattenhouse.co.uk	verified	email	
+2941	SOUTH DOWNS REAL ESTATE LIMITED	nyetimber.com	verified	email	
+2955	R S FIRE PROTECTION UK LTD	rsfireprotectioncouk.kinsta.cloud	contacted	form	
+2989	BOOBOO PLANT HIRE LIMITED	boobooplanthire.co.uk	verified	email	
+3621	PARKING PARTNERS ( MANAGEMENT SERVICES) LTD	parking-partners.co.uk	verified	email	
+3670	SM & SONS PROPERTIES LTD	smsonsproperties.com	verified	form	
+3959	David Andrew Estates Ltd	davidandrew.co.uk	verified	email	
+(26 row(s))
+
+$ sql: SELECT domain, source, contacted_on, replied FROM contact_history WHERE domain IN ('pengechurchesha.org.uk','thepropertymanageruk.co.uk','halliwellmarks.co.uk','brinpat.com','brinpat.co.uk') AND (replied=1 OR source LIKE 'forms_used:replied%') ORDER BY domain
+domain	source	contacted_on	replied
+brinpat.co.uk	ray_inbox	2026-12-16	1
+(1 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.status, f.company_no, f.source, substr(f.firm_type,1,40) ft, (SELECT group_concat(DISTINCT h.source) FROM contact_history h WHERE h.domain=f.domain) hs, (SELECT MAX(m.created_at) FROM messages m WHERE m.firm_id=f.id AND m.channel='form') lastform FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='form' AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR (h.contacted_on > date('now','-6 days') AND h.source NOT LIKE 'dup:%'))) AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND m.status IN ('sent','sending') AND m.created_at > datetime('now','-6 days')) ORDER BY f.id
+id	name	domain	status	company_no	source	ft	hs	lastform
+116	ABC Gone	abcgone.com	verified	07156721	forms_used	letting agent that manages property	forms_used:sent,ray_sent	None
+140	Ashton Reeves	ashtonreeves.co.uk	verified	06719810	forms_used	letting agent that manages property	forms_used:sent	None
+144	Assure Move	assure-move.co.uk	verified	13777303	forms_used	letting agent that manages property	forms_used:sent	None
+167	Butler & Stag	butlerandstag.uk	verified	09550372	forms_used	letting agent that manages property	forms_used:sent	None
+193	Common Ground Estates	commongroundestates.co.uk	verified	07169211	forms_used	block manager	forms_used:sent	None
+236	Fynders	fynders.co.uk	verified	05939976	forms_used	property management firm	forms_used:sent	None
+238	Gardiner Residential	gardiners.co.uk	verified	16117279	forms_used	letting agent that manages property	forms_used:sent	None
+247	Greenlands	greenlandsproperty.com	verified	05413344	forms_used	letting agent that manages property	forms_used:sent	None
+260	Henry Wiltshire	henrywiltshire.co.uk	verified	07120440	forms_used	letting agent that manages property	forms_used:sent	None
+271	Humphrey and Brand	humphreyandbrand.co.uk	verified	08187004	forms_used	letting agent that manages property	forms_used:sent	None
+274	Independent London	independentlondon.co.uk	verified	07243178	forms_used	letting agent that manages property	forms_used:sent	None
+285	Jo & Co Property Management	joandcoprop.com	verified	13309556	forms_used	property management firm	forms_used:sent,ray_sent	None
+297	Kravens	kravens.co.uk	verified	08880147	forms_used	letting agent that manages property	forms_used:sent	None
+309	Locus Estates	locusestates.com	verified	09144620	forms_used	letting agent that manages property	forms_used:sent	None
+311	Lords Property	lordsproperty.co.uk	verified	09395477	forms_used	letting agent that manages property	forms_used:sent	None
+313	LT Property Services	ltpsl.com	verified	15406479	forms_used	property management firm	forms_used:sent	None
+320	Marlborough Homes	mbhomes.co.uk	verified	08042327	forms_used	letting agent that manages property	forms_used:sent	None
+325	MFS Group	mfs-group.com	verified	05073110	forms_used	insurance broker	forms_used:sent	None
+330	Morgan Clark (loss assessors)	morganclark.co.uk	verified	03823246	forms_used	loss assessor	forms_used:sent	2026-12-16 15:23:01
+339	Next Home	nexthomeltd.co.uk	verified	03991150	forms_used	letting agent that manages property	forms_used:sent	None
+346	One YMCA	oneymca.org	verified	04430743	forms_used	supported / social housing provider	forms_used:sent	None
+360	Procuro	theprocuro.com	verified	14483203	forms_used	property management firm	forms_used:sent	None
+382	Robson Walsh	robsonwalsh.com	verified	OC306641	forms_used	building surveyor	forms_used:sent	None
+402	SouthEast Block Management	southeastbml.co.uk	verified	07465815	forms_used	block manager	forms_used:sent	2026-12-16 15:23:09
+404	Southern Oaks	southern-oaks.org	verified	00734705	forms_used	supported / social housing provider	forms_used:sent	None
+418	Stuart Radley Associates	stuartradleyassociates.co.uk	verified	09085710	forms_used	building surveyor	forms_used:sent	None
+433	Truuli	truuli.co.uk	verified	11343947	forms_used	letting agent that manages property	forms_used:sent	None
+452	Wiseman Property Group	wisemanpropertygroup.com	verified	09793563	forms_used	letting agent that manages property	forms_used:sent	None
+457	Zuplex	zuplex.net	verified	09243800	forms_used	letting agent that manages property	forms_used:sent	None
+459	Abels Residential	abelsresidential.com	verified	13857496	forms_used	letting agent that manages property	forms_used:probably_sent	2026-12-16 15:23:19
+492	Bentley Pugh & Associates	bentleypugh.com	verified	07192235	forms_used	building surveyor	forms_used:probably_sent	None
+541	ESI Fire Safety	esifiresafety.co.uk	verified	12042658	forms_used	fire safety consultant	forms_used:probably_sent	None
+546	Feliks Augustine	feliksaugustine.com	verified	05877912	forms_used	letting agent that manages property	forms_used:probably_sent	None
+547	Fire & Electrical Safety	fireandelectrical.co.uk	verified	07378105	forms_used	fire risk assessor	forms_used:probably_sent	2026-12-16 15:25:23
+579	Huxley Surveyors	huxleysurveyors.co.uk	verified	12519404	forms_used	building surveyor	forms_used:probably_sent	None
+590	Kenniston and Associates	kenniston.co.uk	verified	02479368	forms_used	letting agent that manages property	forms_used:probably_sent	None
+604	Macbeth Chartered Insurance Brokers	macbeths.co.uk	verified	03408293	forms_used	insurance broker	forms_used:probably_sent	None
+619	Payne & Co	payneandco.co.uk	verified	OC304541	forms_used	letting agent that manages property	forms_used:probably_sent	None
+623	Property Damage (London) Ltd	propertydamage.co.uk	verified	11786651	forms_used	restoration firm	forms_used:probably_sent	2026-12-16 15:25:52
+624	Property Initiatives	propertyinitiatives.co.uk	verified	06865283	forms_used	property management firm	forms_used:probably_sent	None
+632	Risk Safety Services	risksafetyservices.co.uk	verified	08115646	forms_used	fire risk assessor	forms_used:probably_sent	None
+633	River Habitat	riverhabitat.co.uk	verified	03948052	forms_used	letting agent that manages property	forms_used:probably_sent	None
+641	Sam Cain	samcain.com	verified	11912145	forms_used	letting agent that manages property	forms_used:probably_sent	None
+650	Spectrum Property Services	spectrumpservices.co.uk	verified	10091558	forms_used	building surveyor	forms_used:probably_sent	None
+663	The Claims Desk	theclaimsdesk.co.uk	verified	05381134	forms_used	loss adjuster	forms_used:probably_sent	None
+671	Tuckerman Residential	tuckermanresidential.co.uk	verified	08829752	forms_used	letting agent that manages property	forms_used:probably_sent	None
+695	ARS (London)	ars-london.com	verified	12213343	forms_used	building surveyor	forms_used:filled_for_ray	None
+722	Claughtons	claughtons.net	verified	15523245	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+729	Cornerstone Property Management	cornerstone-pm.co.uk	verified	10342751	forms_used	property management firm	forms_used:filled_for_ray	None
+730	Cray & Norton	crayandnorton.co.uk	verified	05478005	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+735	David Bright Estates	davidbrightestates.co.uk	verified	10284804	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+748	East Homes Estates	easthomesestates.co.uk	verified	11828683	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+764	Foxbrush Property	foxbrushproperty.co.uk	verified	14483999	forms_used	managing agent	forms_used:filled_for_ray	None
+775	Hamlet Homes	hamlet-homes.co.uk	verified	12092521	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+783	HC Block & Estate Management	hcblockandestateltd.co.uk	verified	13138921	forms_used	property management firm	forms_used:filled_for_ray	None
+784	Heath Estates	heathestates.uk	verified	08892969	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+785	Heathview Tenants Housing Co-operative	heathviewcoop.org	verified	None	forms_used	housing co-op	forms_used:filled_for_ray	None
+795	Homes Property Services (HPS)	homespropertyservices.com	verified	08201406	forms_used	block manager	forms_used:filled_for_ray	None
+796	HUBB Group Property Care Ltd	hubbgroupltd.co.uk	verified	17244797	forms_used	damp and leak detection firm	forms_used:filled_for_ray	None
+797	Hudsons Property	hudsonsproperty.com	verified	04466349	forms_used	block manager	forms_used:filled_for_ray	None
+800	iCON Building Consultancy	iconbc.co.uk	verified	06829560	forms_used	building surveyor	forms_used:filled_for_ray	None
+801	Ideal Response	idealresponse.co.uk	verified	16118108	forms_used	restoration firm	forms_used:filled_for_ray	None
+812	Just Move Property	justmoveproperty.com	verified	07669864	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+822	Lambeth Self Help Housing Association	lambethselfhelp.co.uk	verified	None	forms_used	housing association	forms_used:filled_for_ray	None
+824	LK Property Professionals	lkpp.co.uk	verified	15480185	forms_used	property management firm	forms_used:filled_for_ray	None
+825	Llewellyn & Co	llewellynandco.co.uk	verified	07736331	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+826	London Move	london-move.com	verified	13540092	forms_used	property management firm	forms_used:filled_for_ray	None
+834	Marble Sales and Lettings	marble-sl.com	verified	06136501	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+836	Mark Lipman Associates (MLA)	mlalimited.com	verified	09875831	forms_used	building surveyor	forms_used:filled_for_ray	None
+837	Marten & Carnaby	martencarnaby.co.uk	verified	04649210	forms_used	block manager	forms_used:filled_for_ray	None
+846	Move Inn Estates	moveinnestates.co.uk	verified	07883051	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+847	MSR Surveying	msrsurveying.co.uk	verified	14632368	forms_used	building surveyor	forms_used:filled_for_ray	None
+848	MX Lettings	mxlettings.com	verified	12701143	forms_used	property management firm	forms_used:filled_for_ray	None
+851	Next Step Estates	nextstepestates.co.uk	verified	06479945	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+853	North Kent Property Management (NKPM)	nkpm.co.uk	verified	15295673	forms_used	property management firm	forms_used:filled_for_ray	None
+858	OS Lettings	oslettings.com	verified	06823141	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+866	Pembroke Property Management	pembrokepm.co.uk	verified	07607431	forms_used	property management firm	forms_used:filled_for_ray,ray_sent	None
+871	Porters Estate Agents Balham	portersbalham.com	verified	09678392	forms_used	property management firm	forms_used:filled_for_ray	None
+880	Raven Housing Trust	ravenht.org.uk	verified	IP30070R	forms_used	housing association	forms_used:filled_for_ray	None
+891	SCOPE Chartered Building Surveyors	scopesurveyors.co.uk	verified	12601041	forms_used	building surveyor	forms_used:filled_for_ray	None
+910	The Harpur Trust (almshouses)	harpurtrust.org.uk	verified	03475202	forms_used	almshouse	forms_used:filled_for_ray	2026-12-15 14:21:08
+918	Transform Housing & Support	transformhousing.org.uk	verified	01057984	forms_used	housing association	forms_used:filled_for_ray	None
+925	Urban Village Homes	urbanvillagehomes.com	verified	09523009	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+931	Wetlands Property	wetlandsproperty.com	verified	16677630	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+939	York Estates	yorkestates.co.uk	verified	02062196	forms_used	letting agent that manages property	forms_used:filled_for_ray	None
+1223	DREAM SUPPORT SOLUTIONS LTD	dreamsupportsolutions.com	verified	14374965	companies_house	property management firm	None	2026-12-16 00:07:33
+1326	WORKPLACE FIRE & SAFETY LTD.	wfs.uk.com	verified	04289684	ch_bulk	fire safety consultant	None	2026-12-16 11:24:15
+1337	STADIUM RESIDENTIAL LTD	stadiumresidential.com	verified	05655847	ch_bulk	letting agent that manages property	None	None
+1344	FAST PROPERTY MANAGEMENT LIMITED	fastpm.co.uk	contacted	05948405	ch_bulk	property management firm	None	None
+1507	CURA SURVEYS LIMITED	curasurveys.co.uk	verified	11166352	ch_bulk	drainage CCTV firm	None	None
+1552	GOLDLAND SURVEYORS LTD	goldlandsurveyors.co.uk	verified	13327280	ch_bulk	building surveyor	None	2026-12-16 02:37:08
+1700	BLUEGATE ESTATES LTD	bluegateestates.co.uk	verified	17237042	ch_bulk	letting agent that manages property	None	None
+1780	MD LETTINGS LTD	mdlettings.com	verified	11133317	ch_bulk	letting agent that manages property	None	2026-12-16 12:28:18
+1915	DOGAN PROPERTY COMPLIANCE LTD	doganpropertycompliance.com	verified	17525074	ch_bulk	landlord compliance / safety-certificate	None	2026-12-16 01:49:02
+1992	FRAME BOUND SURVEYS LTD	frameboundsurveys.co.uk	verified	15761328	ch_bulk	building surveyor	None	2026-12-16 01:31:43
+2003	KRIS LEAK DETECTION LTD	krisleakdetection.co.uk	verified	16838908	ch_bulk	damp and leak detection firm	None	2026-12-16 01:24:22
+2029	BE KIND LIVING LTD	bekindliving.org.uk	verified	17172552	ch_bulk	supported shared housing operator (HMO)	None	2026-12-16 11:40:19
+2210	ROOMS MADE EASY LTD	roomsmadeeasy.co.uk	verified	08154797	companies_house	furnished room-letting operator (HMO/co-	None	None
+2227	CALMKEEP LTD	calmkeep.co.uk	verified	17585427	ch_bulk	property management firm	None	2026-12-16 00:16:48
+2540	BERKLEYS ESTATE AGENTS LIMITED	berkleys.co.uk	verified	16021220	companies_house	letting agent that manages property	None	2026-12-16 13:25:40
+2556	NRI GLOBAL SERVICES LTD	nriglobalservices.com	verified	17419961	companies_house	property management firm	None	2026-12-16 00:21:06
+2745	BURSTONE UK LIMITED	burstone.com	verified	11117943	ch_bulk	property / block management (SIC 68320)	None	2026-12-16 11:24:03
+2808	AIR LEAKAGE TESTING LIMITED	airleakagetesting.co.uk	verified	04368485	ch_bulk	air tightness and sound insulation testi	None	2026-12-16 03:57:35
+3046	STARTS LONDON LIMITED	startslondon.co.uk	verified	11770522	companies_house	letting agent that manages property	None	None
+3094	EVCLUX LTD	dsi.app	verified	13101403	companies_house	serviced accommodation operator	None	None
+3096	MAYFAIR PROPERTY SERVICES LDN LTD	mayfairpropertyservicesldn.com	verified	17343298	ico	EICR testing firm	None	None
+3165	FDIS Inspector-Led	firedoorspro.co.uk	verified	13723060	brave	managing agent	None	2026-12-16 01:11:28
+3194	Regal Estates	regalestate.co.uk	verified	03451269	brave	letting agent that manages property	dup:879:ch:765	2026-12-16 00:22:54
+3325	Goodbye Asbestos Ltd	goodbyeasbestos.co.uk	verified	10853671	brave	asbestos surveyor	None	2026-12-16 02:00:07
+3358	MD Bespoke Electricians	mdbespokesolutions.com	verified	11023069	brave	fire risk assessor	None	2026-12-16 01:13:25
+3383	Warren (London) Ltd	warrenputney.co.uk	verified	02421479	directory:tpo	letting agent that manages property	None	2026-12-16 00:38:28
+3473	Black Velvet Property Management Ltd	black-velvet.co.uk	verified	12040192	directory:tpo	letting agent that manages property	None	None
+3488	M & M Properties Sales & Lettings	mandmproperties.co.uk	verified	05504303	directory:tpo	letting agent that manages property	None	2026-12-16 01:24:58
+3492	The Management Office	themanagementoffice.co.uk	verified	04064897	directory:tpo	letting agent that manages property	None	2026-12-16 01:19:56
+3560	RESADORE LTD	resadore.com	verified	17356288	companies_house	property management firm	None	2026-12-16 05:23:58
+3604	SN EDITION LTD	snedition.co.uk	verified	16371118	companies_house	letting agent that manages property	None	2026-12-16 06:54:56
+3622	COVERA HOUSING LIMITED	coverahousing.co.uk	verified	17252477	companies_house	letting agent that manages property	None	2026-12-16 07:19:35
+3642	GOLDMOVE PROPERTIES LIMITED	goldmoveproperties.co.uk	verified	15573031	ch_bulk	letting agent that manages property	None	None
+3660	EJ STEWART PROPERTIES LIMITED	ejstewartproperties.co.uk	verified	11206286	ch_bulk	property management firm	None	2026-12-16 07:37:18
+3670	SM & SONS PROPERTIES LTD	smsonsproperties.com	verified	16553422	ch_bulk	property / block management (SIC 68320)	None	2026-12-16 07:39:02
+3700	FARRIS KNIGHT LTD	farrisknight.com	verified	10329449	companies_house	letting agent that manages property	None	2026-12-16 10:51:27
+3729	ALIX PROPERTY MANAGEMENT LTD	alixproperty.co.uk	verified	10496783	ico	property management firm	None	2026-12-16 11:37:36
+3741	STEP4PROPERTY LTD	step4property.co.uk	verified	12717020	companies_house	property management firm	None	2026-12-16 11:44:22
+3765	Retail Trust	retailtrust.org.uk	verified	04254201	rsh	property management firm	None	2026-12-16 12:23:06
+3818	Michael Usher Sales & Lettings	mu-property.com	verified	09704153	directory:tpo	letting agent that manages property	None	2026-12-16 13:09:16
+3847	Way of Life Management Limited	wayoflife.com	verified	10062427	directory:safeagent	letting agent that manages property	None	2026-12-16 13:18:26
+3857	Kings Hill Properties Ltd	khp.me	verified	06568532	directory:safeagent	letting agent that manages property	None	2026-12-16 13:19:45
+3860	The-Property-Cloud.co.uk Limited	thepropertycloud.uk	verified	08960333	directory:safeagent	letting agent that manages property	None	2026-12-16 13:20:32
+3920	D&G Lettings Ltd	dandglettings.co.uk	verified	08683082	directory:tpo	letting agent that manages property	None	2026-12-16 13:24:57
+3922	South East Leasehold	lease-extension.co.uk	verified	17108536	directory:rics	RMC/RTM managing agent	None	2026-12-16 13:28:51
+3927	SLE MANAGEMENT LTD	smartlinkestates.com	verified	13796705	ico	letting agent that manages property	None	2026-12-16 13:37:50
+3951	Maya Residential London Ltd	anistenhomes.co.uk	verified	08355088	directory:safeagent	letting agent that manages property	None	2026-12-16 13:49:59
+4056	Harris and Wood Letting Services	harrisandwood.co.uk	verified	10563179	directory:tpo	letting agent that manages property	None	2026-12-16 14:17:10
+4080	Next Move Ltd	nextmove.com	verified	05684325	directory:safeagent	letting agent that manages property	None	2026-12-16 14:20:17
+4094	Checkmate Estates Ltd	checkmateestates.com	verified	08710240	directory:safeagent	letting agent that manages property	None	2026-12-16 14:22:25
+4105	Glen Hall Property Management Ltd	glenhall.co.uk	verified	07620366	directory:safeagent	letting agent that manages property	None	2026-12-16 14:22:32
+4222	V & V Properties Ltd	vvproperties.co.uk	verified	08771935	directory:safeagent	letting agent that manages property	None	2026-12-16 14:57:40
+4226	London Real Estate Office Ltd	lreo.co.uk	verified	06745120	directory:safeagent	property management firm	None	2026-12-16 14:57:43
+4233	Pynnacle Assets Ltd	pynnacleassets.com	verified	10416483	directory:safeagent	letting agent that manages property	None	2026-12-16 14:57:44
+4238	Bear Lettings Ltd	bearestateagents.co.uk	verified	10304996	directory:safeagent	letting agent that manages property	None	2026-12-16 14:58:50
+4240	Archway Lettings Ltd	jtmhomes.co.uk	verified	04594439	directory:safeagent	letting agent that manages property	None	2026-12-16 14:58:50
+(141 row(s))
+
+$ sql: SELECT key, substr(value,1,200) FROM tunables WHERE key LIKE '%rotation%' OR key LIKE 'version%'
+key	substr(value,1,200)
+(0 row(s))
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 15:25 (UK)
+Today: 200/1000 forms · firms tried 576 · real sends per firm tried 0.35
+Ready now: 0 new + 106 rotation due · 0 rotation pushed to later days
+Lane: top pace 986.3/h (6 workers) · actual 26.3/h (last 3 h) · 8.57 h of window left
+Checker: 0 waiting (limit 6480) · 164.7 checked/h · +25.7 form-ready/h · form-ready rate 15.1%
+Finder last 3 h: directories 461, ico 9, rmc_self 8, companies_house 5, rsh 1
+Accepted by the sites today: 197 of 200 real sends · accept rate 98% (today)
+Forecast: 314/1000 (capacity 8453, from supply 114), ~309 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days)
+In force: discovery boost level 2 until 15:52 · bulk widened yes
+Last run 15:12: short of firms - did: finder sped up, more bulk-file groups, 1 timed-out firms re-checked
