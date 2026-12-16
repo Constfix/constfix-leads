@@ -1,0 +1,50 @@
+== diag r1src2-round2-1 at 2026-12-16T13:59:34Z (server time UTC) ==
+
+$ sql: SELECT state, office, count(*) FROM rmc_self GROUP BY 1,2 ORDER BY 3 DESC LIMIT 15
+state	office	count(*)
+new	other	6673
+new	block	4418
+agent	agent	2328
+done	block	520
+new	virtual	69
+done	other	56
+agent_done	agent	40
+(7 row(s))
+
+$ sql: SELECT via, count(*), count(DISTINCT agent) FROM rmc_self WHERE agent IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 10
+via	count(*)	count(DISTINCT agent)
+care_of	723	190
+care_of (register file)	365	271
+address_line	352	122
+agent office (postcode, 13 block companies care of it)	159	2
+agent office (postcode, 3 block companies care of it)	132	9
+agent office (postcode, 4 block companies care of it)	125	9
+agent office (postcode, 12 block companies care of it)	113	1
+agent office (postcode, 2 block companies care of it)	110	13
+agent office (postcode, 8 block companies care of it)	90	4
+agent office (postcode, 41 block companies care of it)	82	1
+(10 row(s))
+
+$ sql: SELECT segment, firm_type, count(*) FROM firms WHERE firm_type LIKE '%co-op%' OR firm_type LIKE '%almshouse%' OR firm_type LIKE '%charit%' OR firm_type LIKE '%TMO%' OR firm_type LIKE '%tenant management%' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 15
+segment	firm_type	count(*)
+core	almshouse charity	14
+core	almshouse	5
+core	housing co-op	4
+core	TMO	1
+(4 row(s))
+
+$ sql: SELECT reject_reason, count(*) FROM firms WHERE reject_reason LIKE '%charit%' OR reject_reason LIKE '%trust%' OR reject_reason LIKE '%society%' GROUP BY 1 ORDER BY 2 DESC LIMIT 10
+reject_reason	count(*)
+(0 row(s))
+
+$ sql: SELECT key, substr(value,1,200) FROM kv WHERE key LIKE 'ch_bulk%' LIMIT 10
+key	substr(value,1,200)
+ch_bulk_checked	2026-12-16
+ch_bulk_parts:2026-12-15	["https://download.companieshouse.gov.uk/BasicCompanyData-2026-12-15-part1_7.zip", "https://download.companieshouse.gov.uk/BasicCompanyData-2026-12-15-part2_7.zip", "https://download.companieshouse.go
+ch_bulk_snapshot	2026-12-16
+ch_bulk_job_at	2026-12-16T13:44:17.361714+00:00
+ch_bulk_score_version	2
+ch_bulk_file	
+ch_bulk_load	
+ch_bulk_name_rules	2
+(8 row(s))
