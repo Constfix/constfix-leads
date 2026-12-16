@@ -1,0 +1,2 @@
+# RSH: checker evidence keys for the corporate reject of registered providers
+sql: SELECT e.firm_id, j.key, substr(j.value,1,400) v FROM events e, json_each(e.data) j WHERE e.id IN (SELECT MAX(id) FROM events WHERE type='rejected' AND firm_id IN (804,755,605,732,223,449,245,696,717)) AND j.key NOT IN ('pages','phones','postcodes','segment','finder_segment','segment_score','competitor_score','closeness') ORDER BY e.firm_id, j.key
