@@ -1122,6 +1122,25 @@ def _click(page, form: dict, floc, send: dict) -> None:
         floc.evaluate(REQUEST_SUBMIT_JS)
 
 
+def _before_send(page, form: dict, st: dict) -> tuple[str, str, bool] | None:
+    """BUG2, before anything else in _submit -> a 'failed' result (Send never pressed), or None to go on:
+    - their Send button plainly only opens an app on the visitor's device ('Send via WhatsApp', 'WhatsApp quote',
+      'Compose the email', 'Prepare email enquiry'): pressing it can't reach them (and would hand our text to WhatsApp)
+    - every box we answered still holds our answer (Ray 05:02, remlimited): else typed once more key by key, or stop."""
+    send = U.find_send(page, form)
+    if send.get("found") and COMPOSER_BUTTON.search(send.get("text") or ""):
+        st["send"] = {k: send.get(k) for k in ("found", "text", "inside", "count", "aspnet")}
+        kind = "whatsapp" if re.search(r"whatsapp", send.get("text") or "", re.I) else "email"
+        st["composer"] = (kind, "")
+        st["composer_why"] = f"their Send button says '{(send.get('text') or '')[:40]}'"
+        return "failed", composer_detail(kind, st["composer_why"]), False
+    held = _hold_values(page, form, st, "before Send")
+    if held:
+        st["send"] = {k: send.get(k) for k in ("found", "text", "inside", "count", "aspnet")}
+        return "failed", held, False
+    return None
+
+
 def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
             fields: list[int] | None = None, extra_s: float = 0.0) -> tuple[str, str, bool]:
     """Click submit and read the result. -> (status 'sent' | 'sent_unconfirmed' | 'failed', detail, submitted?).
@@ -1136,19 +1155,12 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     if _dedupe(page, form):
         st.setdefault("fixes", []).append("their page had copied our form: used the copy that is showing")
     floc = fr.locator(f'form[data-lbf="{form["index"]}"]')
+    early = _before_send(page, form, st)       # BUG2: an app-only Send, or answers their page emptied
+    if early:
+        return early
     send = U.find_send(page, form)
     st["send"] = {k: send.get(k) for k in ("found", "text", "inside", "count", "aspnet")}
     st.setdefault("fixes", [])
-    if send.get("found") and COMPOSER_BUTTON.search(send.get("text") or ""):
-        # BUG2 (live: 'Send via WhatsApp', 'WhatsApp quote', 'Compose the email', 'Prepare email enquiry'): their only
-        # Send opens an app on the visitor's device - pressing it can't reach them (and would hand our text to WhatsApp)
-        kind = "whatsapp" if re.search(r"whatsapp", send.get("text") or "", re.I) else "email"
-        st["composer"] = (kind, "")
-        st["composer_why"] = f"their Send button says '{(send.get('text') or '')[:40]}'"
-        return "failed", composer_detail(kind, st["composer_why"]), False
-    held = _hold_values(page, form, st, "before Send")
-    if held:
-        return "failed", held, False
     if not floc.evaluate("f => f.checkValidity()") or send.get("disabled"):
         ok, why, fixes = U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])
         st["fixes"] += fixes
