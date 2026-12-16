@@ -29,7 +29,7 @@ PORTALS: dict[str, re.Pattern] = {
 # Certificate names that are Fixflo's own services, not an agent's portal
 GENERIC_SUB = re.compile(
     r"^(?:www\d*|api\d*|apps?|help|support|status|mail|email|e?mail\d*|smtp|imap|pop|mx\d*|ftp|sftp|vpn|remote|owa|"
-    r"autodiscover|m|mobile|web|sites?|portal|docs|blog|news|cdn\d*|static|assets|images?|img|media|files?|uploads?|"
+    r"autodiscover|m|mobile|web|sites?|portal|secure|docs|blog|news|cdn\d*|static|assets|images?|img|media|files?|uploads?|"
     r"auth|login|sso|id|identity|accounts?|admin|dashboard|academy|partners?|marketplace|contractors?|go|info|links?|"
     r"track(?:ing)?|careers|jobs|shop|store|events?|webinars?|resources|community|insights|integrations?|"
     r"developers?|crm|hr|surveys?|tickets?|feedback|analytics|metrics|monitor(?:ing)?|grafana|sentry|internal|"
