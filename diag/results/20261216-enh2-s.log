@@ -1,0 +1,41 @@
+== diag 20261216-enh2-s at 2026-12-16T07:59:06Z (server time UTC) ==
+
+$ version
+release-20261216-1126 749366916eec
+
+$ sql: SELECT ts, substr(data,1,300) d FROM events WHERE type='rejudge' ORDER BY id DESC LIMIT 3
+ts	d
+2026-12-16 07:55:08	{"looked": 200, "dropped": 1, "kept": 199, "no_site": 0, "rules": {"not_property": 1}}
+2026-12-16 06:53:32	{"looked": 200, "dropped": 2, "kept": 198, "no_site": 0, "rules": {"not_property": 1, "finance_only": 1}}
+2026-12-16 05:52:04	{"looked": 200, "dropped": 5, "kept": 195, "no_site": 0, "rules": {"firm_type:sourcing": 1, "firm_type:inventory": 2, "finance_only": 2}}
+(3 row(s))
+
+$ sql: SELECT e.ts, e.firm_id, substr(f.name,1,34) name, f.domain, json_extract(e.data,'$.rule') rule, json_extract(e.data,'$.version') v, substr(json_extract(e.data,'$.reason'),1,60) reason FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.source='rejudge' AND e.ts >= '2026-12-16 07:00' ORDER BY e.id
+ts	firm_id	name	domain	rule	v	reason
+2026-12-16 07:47:01	26	The Standard	standard.co.uk	not_property	2	newspaper / publisher / broadcaster: not a property business
+(1 row(s))
+
+$ sql: SELECT id, substr(name,1,30) name, status, channel, substr(reject_reason,1,50) rr FROM firms WHERE domain IN ('thepropertyai.co.uk','kingshillmanagement.com','hrinternational.co.uk','standard.co.uk')
+id	name	status	channel	rr
+2513	H&R INTERNATIONAL LTD	verified	none	None
+2729	KINGS HILL MANAGEMENT LTD	verified	none	None
+26	The Standard	rejected	email	newspaper / publisher / broadcaster: not a propert
+2443	BESMOVE LTD	verified	email	None
+(4 row(s))
+
+$ sql: SELECT COUNT(*) n, MIN(value) first, MAX(value) last FROM kv WHERE key LIKE 'rejudge:2:%'
+n	first	last
+200	dropped	kept
+(1 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.why'),1,60) why, COUNT(*) n, COUNT(DISTINCT firm_id) firms FROM events WHERE type='email_held' GROUP BY 1 ORDER BY n DESC
+why	n	firms
+(0 row(s))
+
+$ sql: SELECT e.firm_id, substr(f.name,1,30) name, ROUND(COALESCE(f.potential,0.5),2) pot, json_extract(e.data,'$.to') addr, substr(json_extract(e.data,'$.why'),1,60) why FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='email_held' ORDER BY f.potential DESC LIMIT 30
+firm_id	name	pot	addr	why
+(0 row(s))
+
+$ sql: SELECT m.id, substr(m.sent_at,12,5) t, m.status, substr(f.name,1,30) name, c.email FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN contacts c ON c.id=m.contact_id WHERE m.channel='email' AND m.created_at >= date('now') ORDER BY m.id
+id	t	status	name	email
+(0 row(s))
