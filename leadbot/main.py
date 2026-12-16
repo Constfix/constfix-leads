@@ -796,7 +796,7 @@ PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
              "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "checker.namepostcode", "checker.landlords", "checker.finance_legal", "checker.area", "checker.umbrella", "tools.failure_report",
-             "ai_guard", "checker.big_managers")
+             "ai_guard", "checker.big_managers", "checker.blocks")
 PREIMPORT_SKIP = ("webapp.__main__",)       # entry points run code when imported
 
 

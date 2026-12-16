@@ -297,6 +297,30 @@ def _follow_up(ctx, key: str, blocks: list[dict], today: date) -> None:
         ctx.db.execute("UPDATE ch_agents SET state='new' WHERE key=? AND state='done'", (key,))
 
 
+def hand_to_agent(ctx, no: str, name: str, postcode: str | None, town: str | None, label: str | None,
+                  incorporated: str | None = None, ctype: str | None = None) -> bool:
+    """BLOCK1 16 Dec: a block company run by a managing agent (found by finder/rmc_self.py or named on the block's own
+    site, checker/blocks.py) goes into ch_bulk care of that agent, the same row run() writes, so the existing agent
+    path counts it (agents.refresh) and looks the agent up. -> True if the register table changed."""
+    if not label or not no:
+        return False
+    try:
+        ch_bulk.ensure_table(ctx)
+        pc = " ".join((postcode or "").upper().split()) or None
+        cur = ctx.db.execute(
+            "INSERT OR IGNORE INTO ch_bulk(company_no, name, name_norm, sic, segment, postcode, area, post_town, "
+            "care_of, category, incorporated, score, snapshot) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NULL)",
+            (no, name or "", agents.akey(name), chm.RMC, "core", pc, ch_bulk.area_of(pc), town or "", label,
+             ctype or "", incorporated or "", 3))
+        if cur.rowcount:
+            return True
+        return bool(ctx.db.execute("UPDATE ch_bulk SET care_of=? WHERE company_no=? AND (care_of IS NULL OR care_of='')",
+                                   (label, no)).rowcount)
+    except Exception as e:                             # noqa: BLE001 - the hand-off is extra, never stops a run
+        ctx.db.log_event("source_error", source="new_blocks", data={"error": type(e).__name__, "msg": str(e)[:200]})
+        return False
+
+
 def fresh_of(ctx, today: date) -> dict[str, list[list]]:
     """agent key -> [[block company, number, incorporated], ...] for blocks incorporated in the last FRESH_DAYS."""
     try:
