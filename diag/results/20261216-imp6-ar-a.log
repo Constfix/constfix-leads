@@ -1,0 +1,325 @@
+== diag 20261216-imp6-ar-a at 2026-12-16T07:39:04Z (server time UTC) ==
+
+$ sql: SELECT substr(reject_reason,1,70) r, COUNT(*) n FROM firms WHERE status='rejected' AND (reject_reason LIKE 'area unknown%' OR reject_reason LIKE 'outside area%') AND checked_at >= datetime('now','-2 days') GROUP BY r ORDER BY n DESC
+r	n
+outside area (London and the towns within about an hour of it)	106
+area unknown	43
+(2 row(s))
+
+$ sql: SELECT source, COUNT(*) n FROM firms WHERE status='rejected' AND (reject_reason LIKE 'area unknown%' OR reject_reason LIKE 'outside area%') AND checked_at >= datetime('now','-2 days') GROUP BY source ORDER BY n DESC
+source	n
+brave	47
+forms_used	32
+directory:lca	29
+directory:tpi	28
+companies_house	10
+ch_bulk	2
+directory:fia	1
+(7 row(s))
+
+$ leadbot tools.reject_sample --reason area --n 80 --hours 48
+43 firms rejected 'area' in the last 48 h; showing the latest 43. Companies House: off (--ch to look up)
+     43  area unknown
+
+#1 MARY O'SULLIVAN  maryosullivan.com  source=ch_bulk  checked 2026-12-16 02:31:45
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#2 Riverside Property Services  riversidepropertyservices.com  source=forms_used  checked 2026-12-16 01:33:17
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#3 Shepherds Bush Housing Group  sbhg.co.uk  source=forms_used  checked 2026-12-16 01:33:11
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#4 John Samuel Estates (JTST Property Consultants)  johnsamuelestates.co.uk  source=forms_used  checked 2026-12-16 01:33:08
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#5 AYAssessments  ayassessments.co.uk  source=forms_used  checked 2026-12-16 01:18:54
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#6 Action Dry Emergency Services  actiondry.co.uk  source=forms_used  checked 2026-12-16 01:18:47
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#7 Fire Strategy Reports & Planning TW9 1  firestrategy.uk  source=brave  checked 2026-12-16 00:31:37
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#8 Lursoft IT  ukcompanies.lursoft.lv  source=brave  checked 2026-12-16 00:29:28
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#9 INDEPENDENT LOSS ADJUSTERS LIMITED  register.fca.org.uk  source=brave  checked 2026-12-16 00:23:58
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#10 AC1 Electrical  ac1electricalservices.com  source=brave  checked 2026-12-16 00:23:56
+   reason: area unknown
+   pages read: home, contact  | with the fixes: home, contact, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#11 Loss Adjuster Jobs in Southwark (Now Hiring) May 2026  breakroom.cc  source=brave  checked 2026-12-16 00:23:51
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#12 EICR Certificate Beaconsfield  mplelectricalandson.co.uk  source=brave  checked 2026-12-16 00:22:49
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#13 Surveys, Removal & Compliance RH2 9  asbestos-specialists.org.uk  source=brave  checked 2026-12-16 00:22:34
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#14 Legionella Risk Assessment in Slough, £12.95 DIY Legionella Risk Asse…  lraregister.co.uk  source=brave  checked 2026-12-16 00:21:40
+   reason: area unknown
+   pages read: home, contact, contact2, contact2, contact_link, contact_link  | with the fixes: home, contact, contact2, contact2, contact_link, contact_link, services, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#15 Legionella Risk Assessments  legionella-risk-assessments.uk  source=brave  checked 2026-12-16 00:21:15
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#16 Reliable Legionella Risk Testing SL1 1  legionellariskassessmentpro.co.uk  source=brave  checked 2026-12-16 00:21:09
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#17 Legionella Risk Assessors and Risk Assessment Services in Slough SL1 1  legionellariskassessors.co.uk  source=brave  checked 2026-12-16 00:21:07
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#18 Legionella Water Testing Services in Slough SL1 1 for Accurate Results  legionellawatertesting.uk  source=brave  checked 2026-12-16 00:21:03
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#19 DWF (Claims Management & Adjusting UK)  dwfgroup.com  source=forms_used  checked 2026-12-16 00:20:59
+   reason: area unknown
+   pages read: home, contact, about, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#20 Rolstons  rolstons.co.uk  source=forms_used  checked 2026-12-16 00:20:51
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#21 Gallagher Bassett UK (managed repair)  gallagherbassett.com  source=forms_used  checked 2026-12-16 00:20:43
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#22 Legionella Risk Assessments in Slough SL1 1 for Safety and Risk Compl…  legionella-risk-assessments.org.uk  source=brave  checked 2026-12-16 00:20:10
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#23 LegionellaCheck  legionellacheck.org.uk  source=brave  checked 2026-12-16 00:20:10
+   reason: area unknown
+   pages read: home, contact, contact2, about, about  | with the fixes: home, contact, contact2, about, about, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#24 Property Compliance SL1 1  legionellariskassessmentsservices.co.uk  source=brave  checked 2026-12-16 00:20:04
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#25 Expert Risk Assessment Services SL1 1  legionellariskassessmentsuk.co.uk  source=brave  checked 2026-12-16 00:20:04
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#26 Legionella Risk Assessments in Slough SL1 1 for Water Safety Complian…  legionellariskassessments.org.uk  source=brave  checked 2026-12-16 00:19:57
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#27 Leatherhead Businesses: Elevate Fire Safety with Master Fire Safety  masterfiresafety.co.uk  source=brave  checked 2026-12-16 00:15:47
+   reason: area unknown
+   pages read: home, contact, contact2, contact2, about  | with the fixes: home, contact, contact2, contact2, about, services, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#28 Fire Risk Assessment in Leatherhead  uk-fire-risk-assessment.co.uk  source=brave  checked 2026-12-16 00:15:42
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#29 Fire Door Inspection Regulations & Surveys  oltecgroup.co.uk  source=brave  checked 2026-12-16 00:15:11
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#30 Fire Door Inspections  fire-door-inspections.org.uk  source=brave  checked 2026-12-16 00:14:52
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#31 Certified Door Inspection Services WD17 2  firedoorinspections.org.uk  source=brave  checked 2026-12-16 00:14:49
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#32 Inspection and Safety Checks WD17 2  fire-door-inspection.org.uk  source=brave  checked 2026-12-16 00:14:41
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#33 Inter-Property Estate Agency in North London Wood Green  inter-property.co.uk  source=brave  checked 2026-12-16 00:12:42
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#34 Reliable Block Management Insurance in South Wimbledon for Residentia…  blockmanagementinsurance.uk  source=brave  checked 2026-12-16 00:06:28
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#35 isurv  isurv.com  source=brave  checked 2026-12-16 00:05:03
+   reason: area unknown
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#36 SR Plumbing  sr-plumbing.co.uk  source=brave  checked 2026-12-15 23:49:44
+   reason: area unknown
+   pages read: home, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#37 TomkinsDavis  tomkinsdavis.co.uk  source=forms_used  checked 2026-12-15 23:24:01
+   reason: area unknown
+   pages read: home, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#38 Thrale Almshouses and Relief in Need Charity  thralealmshouses.org.uk  source=forms_used  checked 2026-12-15 23:23:24
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#39 Goodwood Fire Safety  goodwoodfiresafety.co.uk  source=forms_used  checked 2026-12-15 23:22:59
+   reason: area unknown
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#40 Templar Brooks  templarbrooks.co.uk  source=forms_used  checked 2026-12-15 23:22:59
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#41 Elite Landlords Insurance  elitelandlords.co.uk  source=forms_used  checked 2026-12-15 23:22:36
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#42 Lion Risk Management Solutions  lionrms.uk  source=forms_used  checked 2026-12-15 23:22:34
+   reason: area unknown
+   pages read: home, contact, contact2, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#43 Kullans International  kullans.co.uk  source=forms_used  checked 2026-12-15 23:22:34
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+With the fixes, these firms would stop at: area 26, segment 17
