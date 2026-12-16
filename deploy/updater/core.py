@@ -238,6 +238,10 @@ MODULES: dict[str, dict] = {
     # Ray 16 Dec 04:30 ('firewall turns the bot around, check why'): refusals by class + plain-words resend results.
     # Read-only (messages / kv only, no network).
     "forms.firewall_report": {"pos": set(), "flags": {"--days": _int(1, 14)}},
+    # BACKLOG 16 Dec ('site unreachable or blocks bots (blocked)'): READ-ONLY probe of a sample of those firms' home
+    # pages with the checker's own client (same honest identity, robots.txt, per-site delay, nothing stored, no
+    # second try at the same address). At most 40 firms.
+    "tools.blockprobe": {"pos": set(), "flags": {"--limit": _int(1, 40), "--days": _int(1, 14), "--agents": None}},
     # Ray 16 Dec 04:30 ('no contact form found'): re-look at the sites skipped that way with the current finder.
     # READ-ONLY: loads their pages like the checker does (robots.txt, honest user agent), types / ticks / presses nothing,
     # stores nothing. At most 30 sites.

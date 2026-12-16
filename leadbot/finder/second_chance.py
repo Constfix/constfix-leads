@@ -3,8 +3,10 @@
 Firms rejected 'site unreachable or blocks bots (<network error / HTTP 404 / 5xx>)' or 'no website' get ONE more
 try, 7 days after the check: the site is tried as https/http and with/without www (short timeouts, 8 sites at a
 time), and a firm with no website goes through the free website finder. If something answers, the firm's website
-is set to what worked and it goes back to 'found' for the checker. 'blocks bots (blocked)' and HTTP 401/403/429
-are a site saying no: never retried. Each firm is tried once (kv second_chance:<id>).
+is set to what worked and it goes back to 'found' for the checker. 'blocks bots (blocked ...)' (HTTP 401/403, a
+challenge page) is a site saying no: not retried - unless finder.second_chance_blocked is switched on (tunables;
+off by default, BACKLOG 16 Dec: then ONE polite look 7+ days later, same identity, for a plain 403 only - never a
+challenge page or a 401). Each firm is tried once (kv second_chance:<id>).
 Call it from the hourly recheck job:  from .finder.second_chance import second_chance; second_chance(ctx)
 """
 from __future__ import annotations
@@ -16,7 +18,17 @@ from concurrent.futures import ThreadPoolExecutor
 from . import guess
 from .store import homepage
 
-RETRY = re.compile(r"^no website|^site unreachable or blocks bots \((?:\w*(?:Timeout|Error)|HTTP (?:404|410|5\d\d))\)$")
+RETRY = re.compile(r"^no website|^site unreachable or blocks bots \((?:\w*(?:Timeout|Error)|HTTP (?:404|410|5\d\d)|"
+                   r"blocked HTTP 429)\)$")
+# a plain refusal (not a challenge page, not a password): one later look only when the switch is on
+BLOCKED_403 = re.compile(r"^site unreachable or blocks bots \(blocked(?: HTTP 403)?\)$")
+
+
+def blocked_retry_on(ctx) -> bool:
+    try:
+        return bool(ctx.tunables.get("finder", "second_chance_blocked", default=False))
+    except Exception:
+        return False
 PROBE_TIMEOUT_S = 6.0
 
 
@@ -50,7 +62,9 @@ def second_chance(ctx, days: int = 7, limit: int = 60, budget_s: float = 120.0, 
         "AND (f.reject_reason LIKE 'site unreachable%' OR f.reject_reason LIKE 'no website%') "
         "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key='second_chance:'||f.id) ORDER BY f.checked_at LIMIT ?",
         (f"-{int(days)} days", limit * 3))
-    rows = [r for r in rows if RETRY.search(r["reject_reason"] or "")][:limit]
+    also_403 = blocked_retry_on(ctx)
+    rows = [r for r in rows if RETRY.search(r["reject_reason"] or "")
+            or (also_403 and BLOCKED_403.search(r["reject_reason"] or ""))][:limit]
     if not rows:
         return out
     t0 = time.monotonic()

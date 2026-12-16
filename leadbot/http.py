@@ -20,6 +20,11 @@ import httpx
 USER_AGENT = "ConstFixLeadBot/1.0 (+{})".format(os.environ.get("LEADBOT_UA_CONTACT", "constfix.co.uk"))
 MAX_BYTES = 2_000_000
 BLOCK_MARKERS = ("cf-chl", "captcha", "are you a robot", "access denied", "verify you are human")
+# BACKLOG 16 Dec ('site unreachable or blocks bots (blocked)' x237): on a page that is NOT a refusal (404, 500, 503...)
+# only a challenge / refusal page's own words make it 'blocked'. The word 'captcha' alone is on every page of many
+# sites (a reCAPTCHA script in the footer): a 404 or 500 with it is that HTTP error, not a site turning bots away.
+STRONG_MARKERS = ("cf-chl", "challenge-platform", "are you a robot", "verify you are human", "access denied",
+                  "just a moment")
 
 
 @dataclass
@@ -30,6 +35,7 @@ class Page:
     text: str            # raw HTML/text
     blocked: bool = False
     error: str | None = None
+    block_why: str | None = None     # 'HTTP 403' | 'HTTP 429' | 'HTTP 401' | 'challenge page' (16 Dec)
 
     @property
     def ok(self) -> bool:
@@ -102,8 +108,9 @@ class PoliteFetcher:
         except (httpx.HTTPError, httpx.InvalidURL) as e:     # InvalidURL: a malformed redirect (ENH1 16 Dec)
             return Page(url, url, 0, "", error=type(e).__name__)
         low = text[:20000].lower()
-        blocked = status in (401, 403, 429) or (status != 200 and any(m in low for m in BLOCK_MARKERS))
-        page = Page(url, final, status, text, blocked=blocked)
+        why = f"HTTP {status}" if status in (401, 403, 429) else \
+            "challenge page" if status != 200 and any(m in low for m in STRONG_MARKERS) else None
+        page = Page(url, final, status, text, blocked=why is not None, block_why=why)
         if page.ok:
             cp.write_text(json.dumps(page.__dict__))
         return page
