@@ -1,0 +1,944 @@
+{
+ "app_state.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/app"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "app_state.html?mode=silent": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/app"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "bug1_book_button.html": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [],
+  "proof": "failed",
+  "reason": "not pressed: its button says 'Book now' - that books something, and the bot never books anything",
+  "status": "failed"
+ },
+ "bug1_mailapp.html?v=beacon": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [],
+  "proof": "failed",
+  "reason": "no confirmation and the form is unchanged (nothing was sent to their site)",
+  "status": "failed"
+ },
+ "bug1_mailapp.html?v=builder": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [],
+  "proof": "failed",
+  "reason": "no confirmation and the form is unchanged (nothing was sent to their site)",
+  "status": "failed"
+ },
+ "bug1_noours.html": {
+  "counts": {
+   "sent_unconfirmed": 1
+  },
+  "event": "form_sent_unconfirmed",
+  "posted": [
+   "/api/status/200"
+  ],
+  "proof": "unconfirmed",
+  "reason": "sent_unconfirmed: success message seen, but no request carried our message - not sure it arrived",
+  "status": "sent"
+ },
+ "bug1_nothing_sent.html?v=button": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/api/ev"
+  ],
+  "proof": "failed",
+  "reason": "nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything",
+  "status": "failed"
+ },
+ "bug1_nothing_sent.html?v=text": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/api/ev"
+  ],
+  "proof": "failed",
+  "reason": "nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything",
+  "status": "failed"
+ },
+ "bug1_refused.html?st=200&v=link": {
+  "counts": {
+   "sent_unconfirmed": 1
+  },
+  "event": "form_sent_unconfirmed",
+  "posted": [
+   "/api/status/200"
+  ],
+  "proof": "unconfirmed",
+  "reason": "sent_unconfirmed: the site's server took it (the site took the form (HTTP 200)) but showed no thank-you",
+  "status": "sent"
+ },
+ "bug1_refused.html?st=200&v=panel": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/status/200"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "bug1_refused.html?st=405&v=panel": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/api/status/405"
+  ],
+  "proof": "failed",
+  "reason": "their page showed a thank-you ('Thank you') but their server refused the message (HTTP 405) - it never reached them",
+  "status": "failed"
+ },
+ "bug1_refused.html?st=500&v=panel": {
+  "counts": {
+   "sent_unconfirmed": 1
+  },
+  "event": "form_sent_unconfirmed",
+  "posted": [
+   "/api/status/500"
+  ],
+  "proof": "unconfirmed",
+  "reason": "sent_unconfirmed: their page showed a thank-you ('Thank you') but their server had an error (HTTP 500) - it may not have arrived",
+  "status": "sent"
+ },
+ "bug1_two_forms.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "cf7promise.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "composer.html": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [],
+  "proof": "failed",
+  "reason": "not sent: their form only opens an email program on the visitor's computer (mailto) - nothing goes to their website; their page opened a mailto: link \u2013 put on y",
+  "status": "failed"
+ },
+ "contact.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "error.html": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/submit-error"
+  ],
+  "proof": "failed",
+  "reason": "error or validation message: 'Contact There was a problem sending your message. Please try again. Name Emai'",
+  "status": "failed"
+ },
+ "fake_thanks.html?v=link": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [],
+  "proof": "failed",
+  "reason": "error or validation message: 'Online enquiries are not available yet. No message has been sent. Please use the email link.'",
+  "status": "failed"
+ },
+ "fake_thanks.html?v=panel": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [],
+  "proof": "failed",
+  "reason": "nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything",
+  "status": "failed"
+ },
+ "fields.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "fixes.html?p=aspnet": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "fixes.html?p=aspnet_validators": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "fixes.html?p=consent_js": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "fixes.html?p=grey_after": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [],
+  "proof": "failed",
+  "reason": "their page never sent it: the Send button went grey and stayed grey, and nothing was sent to their site (a check on their side held it back)",
+  "status": "failed"
+ },
+ "fixes.html?p=hidden_select": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "fixes.html?p=js_button": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "fixes.html?p=minlength": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [],
+  "proof": "failed",
+  "reason": "browser validation stopped the form: Message * ('Please lengthen this text to 5000 characters or more (you are currently using 31')",
+  "status": "failed"
+ },
+ "fixes.html?p=phone_js": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "fixes.html?p=verify_failed": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [],
+  "proof": "failed",
+  "reason": "CAPTCHA refused: 'reCAPTCHA verification failed'",
+  "status": "failed"
+ },
+ "fixes.html?p=wix_blur": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "fixes.html?p=wix_phone": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "legacy_err.html": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/formmail"
+  ],
+  "proof": "failed",
+  "reason": "their form sent us to an error page (/home.html?error=1)",
+  "status": "failed"
+ },
+ "legacy_ok.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/formmail"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "length_limit.html?w=small": {
+  "counts": {
+   "skipped": 1
+  },
+  "event": null,
+  "posted": [],
+  "proof": null,
+  "reason": "message box too small (max 120 characters)",
+  "status": "blocked"
+ },
+ "multistep.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "multistep2.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=cf7_class": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=cf7_event": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=cf7_invalid": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "failed",
+  "reason": "error shown: cf7:invalid",
+  "status": "failed"
+ },
+ "patterns.html?p=elementor": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=elementor_error": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "failed",
+  "reason": "their form said 'An error occurred.' (elementor) \u2013 one more try on a freshly loaded page in 15 minutes",
+  "status": "failed"
+ },
+ "patterns.html?p=formidable": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=gravity": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=gravity_error": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "failed",
+  "reason": "error shown: gravity:There was a problem with your submission. Please review the fields below.",
+  "status": "failed"
+ },
+ "patterns.html?p=grey_cleared": {
+  "counts": {
+   "sent_unconfirmed": 1
+  },
+  "event": "form_sent_unconfirmed",
+  "posted": [
+   "/api/silent"
+  ],
+  "proof": "unconfirmed",
+  "reason": "sent_unconfirmed: form cleared, no confirmation and no error; the site's server took it (the site took the form (HTTP 200))",
+  "status": "sent"
+ },
+ "patterns.html?p=grey_nothing": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [],
+  "proof": "failed",
+  "reason": "no confirmation and the form is unchanged (nothing was sent to their site)",
+  "status": "failed"
+ },
+ "patterns.html?p=hubspot": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=hubspot_error": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "failed",
+  "reason": "error shown: hubspot:Please complete this required field.",
+  "status": "failed"
+ },
+ "patterns.html?p=ninja": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=redirect_query": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=redirect_thankyou": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=squarespace": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=webflow": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=webflow_fail": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "failed",
+  "reason": "their form said 'Oops! Something went wrong while submitting the form.' (webflow) \u2013 one more try on a freshly loaded page in 15 minutes",
+  "status": "failed"
+ },
+ "patterns.html?p=wix": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=wpforms": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "patterns.html?p=wpforms_error": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/api/enquiry"
+  ],
+  "proof": "failed",
+  "reason": "error shown: wpforms:Form has not been submitted, please see the errors below.",
+  "status": "failed"
+ },
+ "phone_digits.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "phone_iti.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "phone_jqv.html?when=submit": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "postcode_pattern.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "proof.html?p=broken": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/api/broken"
+  ],
+  "proof": "failed",
+  "reason": "their site had an error (HTTP 500), so we can't tell whether it arrived \u2013 one more try in 6 hours",
+  "status": "failed"
+ },
+ "proof.html?p=cf7rest": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/wp-json/contact-form-7/v1/contact-forms/5/feedback"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "proof.html?p=cf7rest_msg": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/wp-json/contact-form-7/v1/contact-forms/5/feedback"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "proof.html?p=cf7spam_thanks": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/wp-json/contact-form-7/v1/contact-forms/5/feedback"
+  ],
+  "proof": "failed",
+  "reason": "the site's spam filter rejected it (Contact Form 7: spam)",
+  "status": "failed"
+ },
+ "proof.html?p=elementor_yes": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/wp-admin/admin-ajax.php"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "proof.html?p=human": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [],
+  "proof": "failed",
+  "reason": "CAPTCHA refused: 'Verification Please confirm you're human.'",
+  "status": "failed"
+ },
+ "proof.html?p=mailbroken": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/api/mailfail"
+  ],
+  "proof": "failed",
+  "reason": "their website's email is broken, so the message never reached them \u2013 put on your 'send by hand' list",
+  "status": "failed"
+ },
+ "proof.html?p=near_weak": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/silent"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "proof.html?p=nonce": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/wp-json/contact-form-7/v1/contact-forms/5/feedback"
+  ],
+  "proof": "failed",
+  "reason": "their page had gone stale (HTTP 403: rest_cookie_invalid_nonce) \u2013 one more try on a freshly loaded page in 15 minutes",
+  "status": "failed"
+ },
+ "proof.html?p=silent": {
+  "counts": {
+   "sent_unconfirmed": 1
+  },
+  "event": "form_sent_unconfirmed",
+  "posted": [
+   "/api/silent"
+  ],
+  "proof": "unconfirmed",
+  "reason": "sent_unconfirmed: the site's server took it (the site took the form (HTTP 200)) but showed no thank-you",
+  "status": "sent"
+ },
+ "proof.html?p=slow": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/slow"
+  ],
+  "proof": "server",
+  "reason": "",
+  "status": "sent"
+ },
+ "proof.html?p=stuck": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [],
+  "proof": "failed",
+  "reason": "their page never sent it: the Send button went grey and stayed grey, and nothing was sent to their site (a check on their side held it back)",
+  "status": "failed"
+ },
+ "proof.html?p=tryagain": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [],
+  "proof": "failed",
+  "reason": "their form said 'ERROR - TRY AGAIN' \u2013 one more try on a freshly loaded page in 15 minutes",
+  "status": "failed"
+ },
+ "proof.html?p=waf": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/api/forbidden"
+  ],
+  "proof": "failed",
+  "reason": "their site's firewall turned the form away (HTTP 403) \u2013 we never try to get round it; put on your 'send by hand' list",
+  "status": "failed"
+ },
+ "redraw.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "reset_after_thanks.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/api/silent"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "shortbox.html": {
+  "counts": {
+   "sent": 1
+  },
+  "event": "form_sent",
+  "posted": [
+   "/submit"
+  ],
+  "proof": "page",
+  "reason": "",
+  "status": "sent"
+ },
+ "static_post.html": {
+  "counts": {
+   "sent_unconfirmed": 1
+  },
+  "event": "form_sent_unconfirmed",
+  "posted": [
+   "/static-thanks.html"
+  ],
+  "proof": "unconfirmed",
+  "reason": "sent_unconfirmed: success message seen, but their form only posts to a plain web page, which can't receive messages - result unknown",
+  "status": "sent"
+ },
+ "tinybox.html": {
+  "counts": {
+   "skipped": 1
+  },
+  "event": null,
+  "posted": [],
+  "proof": null,
+  "reason": "message box too small (max 120 characters)",
+  "status": "blocked"
+ },
+ "went_wrong.html": {
+  "counts": {
+   "failed": 1
+  },
+  "event": "form_failed",
+  "posted": [
+   "/api/silent"
+  ],
+  "proof": "failed",
+  "reason": "their website's email is broken, so the message never reached them \u2013 put on your 'send by hand' list",
+  "status": "failed"
+ }
+}
