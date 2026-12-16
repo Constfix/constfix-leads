@@ -1,0 +1,141 @@
+== diag r1src2-contractors-1 at 2026-12-16T13:50:42Z (server time UTC) ==
+
+$ sql: SELECT reject_reason, count(*) AS n, sum(website IS NOT NULL) AS with_site FROM firms WHERE status='rejected' AND (reject_reason LIKE '%compet%' OR reject_reason LIKE '%contractor%' OR reject_reason LIKE '%installer%') GROUP BY 1 ORDER BY 2 DESC LIMIT 20
+reject_reason	n	with_site
+repair contractor that competes with us	47	47
+not a firm type that hires contractors (property sourcing / investment deals)	31	31
+not a firm type that hires contractors (inventory clerk / referencing / relocation)	22	22
+not a firm type that hires contractors (finance / investment / advisory only)	21	21
+fire-protection installer: does the same work as us (competitor)	14	14
+not a firm type that hires contractors (sales-only estate agent)	9	9
+first-aid / safety training provider (doesn't hire repair contractors)	6	6
+contractor network: registrations only (never a sales lead)	6	6
+fire-alarm / sprinkler / security installer: another trade, not a lead	5	5
+not a firm type that hires contractors (mortgage broker / conveyancer)	4	4
+not a firm type that hires contractors (company secretary / registered office service)	4	4
+software / web / marketing company: not a firm that hires repair contractors	1	1
+not a firm type that hires contractors (park / garden / museum / visitor attraction)	1	1
+not a firm type that hires contractors (developer / housebuilder)	1	1
+financial adviser / accountant (not a firm that hires repair contractors)	1	1
+cleaning company: another trade, not a firm that hires repair contractors	1	1
+(16 row(s))
+
+$ sql: SELECT substr(updated_at,1,10) AS day, count(*) FROM firms WHERE reject_reason LIKE 'repair contractor that competes%' GROUP BY 1 ORDER BY 1 DESC LIMIT 10
+day	count(*)
+2026-12-16	11
+2026-12-15	36
+(2 row(s))
+
+$ sql: SELECT source, count(*) FROM firms WHERE reject_reason LIKE 'repair contractor that competes%' GROUP BY 1 ORDER BY 2 DESC LIMIT 15
+source	count(*)
+ch_bulk	21
+companies_house	13
+brave	5
+directory:lca	5
+forms_used	2
+directory:tpo	1
+(6 row(s))
+
+$ sql: SELECT name, domain, postcode, source, segment FROM firms WHERE reject_reason LIKE 'repair contractor that competes%' ORDER BY updated_at DESC LIMIT 60
+name	domain	postcode	source	segment
+Mentor Services (Stevenage) Limited	mentorservicesltd.co.uk	SG1 2NA	directory:tpo	core
+SOMUKPROPERTY LIMITED	somukproperty.com	EC2A 4NA	companies_house	core
+PARAMOUNT PROPERTY SERVICES LIMITED	paramountpropertyservices.co.uk	E16 1AN	ch_bulk	core
+BLUE SKY PROPERTY SERVICES LTD	blueskypropertyservices.co.uk	SL3 7QE	ch_bulk	core
+POLITE PROPERTY SERVICES LTD	politepropertyservices.com	SM4 5HP	ch_bulk	core
+NINEAXIS LTD	nineaxis.co.uk	EC2A 4NA	ch_bulk	core
+PRIME HOME SERVICES LIMITED	primehomeservices.co.uk	LU1 4JF	ch_bulk	core
+LILYPAD PROPERTY SERVICES LIMITED	lilypadpropertyservices.com	TN27 0NL	ch_bulk	core
+EICR Certificates in Beaconsfield	firstlightelectrical.co.uk	None	brave	finders
+Churchill Group	churchillservices.com	None	forms_used	None
+MNM Property Services, maintenance provider in London and South East	mnm-properties.co.uk	None	brave	core
+NEST28 LIMITED	nest28.co.uk	EN3 4JB	companies_house	core
+GLEN DOUGLAS LIMITED	glendouglas.co.uk	RM14 1DZ	companies_house	core
+H LILLEY PROPERTY COMPANY LIMITED	hlilleyelectricalandplumbing.co.uk	SE9 2SU	companies_house	core
+KARRADA PROPERTY LIMITED	karrada.com	W14 0SH	companies_house	core
+HASASH LTD	hasash.co.uk	GU18 5XA	ch_bulk	core
+ALLIANCE PROPERTY SERVICES LTD	alliancepropertyservices.co.uk	E14 5RE	ch_bulk	core
+LIVETASK LTD	livetask.co.uk	W14 8XP	ch_bulk	core
+MMI PROPERTY CARE LIMITED	mmipropertycare.co.uk	UB5 5JY	ch_bulk	core
+A LA CLAUDE MANAGEMENT SERVICES LTD	alaclaude.co.uk	SW1X 7LY	companies_house	core
+RIVERS PROPERTY SERVICES LTD	riverspropertyservices.com	WD6 4LH	companies_house	core
+WOODHALL ESTATE MANAGEMENT LIMITED	woodhallestate.co.uk	SG14 3NE	ch_bulk	core
+GOOD ON GORDON LTD	goodongordon.co.uk	WC2H 9JQ	companies_house	core
+CLARITY PFM LIMITED	claritypfm.com	SG1 1BP	ch_bulk	core
+ALPHAIN LTD	alphain.uk	HP2 7JP	ch_bulk	core
+PRIME FACILITIES MANAGEMENT LTD	prime-fm.com	CM23 1JG	companies_house	core
+FLADGATE LLP	fladgate.com	WC2B 5DG	ch_bulk	core
+Water Environmental Treatment Limited	wet-services.com	B77 4RP	directory:lca	finders
+Bathroom Showrooms in Walthamstow	walthamforest.org.uk	None	brave	sellers
+Bathrooms Redbridge	redbridge.org.uk	None	brave	sellers
+BSL Construction	bsl-construction.co.uk	None	brave	sellers
+Total Water Compliance	totalwater.co.uk	SO15 2BG	directory:lca	finders
+Rock Compliance Limited	rockcompliance.co.uk	B49 6EP	directory:lca	finders
+Midland Commercial Environmental Services Limited	mcesuk.com	B92 0DL	directory:lca	finders
+DALYAN ROSE LIMITED	dalyanrose.com	EC1V 2NX	ch_bulk	core
+KENSHILL LTD	kenshill.com	SW1X 7LY	ch_bulk	core
+RAISA PROPERTY LIMITED	raisaproperty.co.uk	UB3 3PG	companies_house	core
+VCG PROPERTY SERVICES LTD	vcgpropertyservices.co.uk	LU3 2EY	ch_bulk	core
+AAM PROPERTY BRIDGE LTD	aampropertybridge.co.uk	W1W 5PF	ch_bulk	core
+URBANSITE FACILITIES LIMITED	urbansitefacilities.co.uk	W1T 6EB	ch_bulk	core
+Healthy Buildings Ireland Limited (Trading as HBE)	hberm.com	BT35 7NH	directory:lca	finders
+CTN PROPERTY SERVICES LTD	ctnpropertyservices.co.uk	EC2A 4NE	ch_bulk	core
+PROPERTY SORTERS LTD	propertysorters.co.uk	IG4 5AG	companies_house	core
+PREMIER PROPERTY SERVICES LTD	premierpropertyservices.co.uk	IG1 4QR	companies_house	core
+HABRO PROPERTY MANAGEMENT LIMITED	habro.co.uk	W1S 4HH	ch_bulk	core
+TLC Projects (TLC/LWH Ltd)	tlcprojects.uk	None	forms_used	None
+MACK SERVICES LIMITED	macksheat.com	DA1 2EU	companies_house	core
+(47 row(s))
+
+$ sql: SELECT sic, count(*) AS n, sum(state='done') AS looked, sum(site IS NOT NULL) AS sites FROM ch_bulk GROUP BY sic ORDER BY n DESC
+sic	n	looked	sites
+68320	18557	18557	692
+68201	6334	6334	106
+98000	3927	3927	61
+68209	2916	2916	79
+74909	949	949	104
+68310	874	874	80
+70229	216	216	20
+71129	208	208	17
+74902	177	177	23
+55900	158	158	8
+71200	148	148	15
+71122	111	111	12
+66220	92	92	8
+66210	51	51	5
+74901	28	28	4
+66290	14	14	3
+(16 row(s))
+
+$ sql: SELECT count(*) FROM firms WHERE status='rejected' AND (lower(name) LIKE '%facilit%' OR lower(name) LIKE '%maintenance%' OR lower(name) LIKE '%building services%' OR lower(name) LIKE '%property services%')
+count(*)
+77
+(1 row(s))
+
+$ sql: SELECT reject_reason, count(*) FROM firms WHERE status='rejected' AND (lower(name) LIKE '%facilit%' OR lower(name) LIKE '%maintenance%' OR lower(name) LIKE '%building services%' OR lower(name) LIKE '%property services%') GROUP BY 1 ORDER BY 2 DESC LIMIT 12
+reject_reason	count(*)
+not confirmed corporate (PECR)	30
+repair contractor that competes with us	12
+site unreachable or blocks bots (blocked)	4
+no target segment fit (site doesn't show a target type)	4
+parked or for-sale website	3
+outside area (London and the towns within about an hour of it)	2
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)	2
+looks inactive: the website is an unfinished template ('lorem ipsum' placeholder text)	2
+looks inactive: Companies House shows a proposal to strike the company off	2
+council / large housing association: supplier portal only, listed for Ray	2
+site unreachable or blocks bots (blocked HTTP 403)	1
+site unreachable or blocks bots (ConnectError)	1
+(12 row(s))
+
+$ sql: SELECT status, count(*) FROM firms GROUP BY 1 ORDER BY 2 DESC
+status	count(*)
+rejected	2235
+verified	1235
+contacted	469
+found	64
+dup	18
+dnc	5
+replied	5
+excluded	2
+(8 row(s))
