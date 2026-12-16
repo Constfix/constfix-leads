@@ -27,7 +27,19 @@ NEVER_COLD_NAMES = [
     # group-owned
     "Haslams", "Foxtons", "Prospect", "Charters", "Lomond", "JNP", "Intercounty", "LSL", "Brown & Merry",
     "Sequence", "Gascoigne-Pees", "Wilson Peacock", "Countrywide",
+    # BLOCKB 16 Dec (lead): Ray's client Damp and Mould Solutions (sent us a real job 16 Dec, wants subcontractors);
+    # clients / in talks under their other spellings (Reactik Ltd, Barosa ..., Denar Property Services). FISco (UK),
+    # GPPM Group, XL Property Services, AWJ Construction, Rightio, Northwood: already matched by the names above.
+    "Damp and Mould Solutions", "Reactik", "Barosa", "Denar", "Great Portland Property",
 ]
+# Their own domains (live contact_history 16 Dec: Ray's sent mail / inbox with each firm; diag blockb-excl-1) that
+# the seed exclude list doesn't have. Live then: GPPM's firm row (gppmgroup.co.uk, 'Great Portland Property Group')
+# was still verified for email.
+NEVER_COLD_DOMAINS = ["dampmouldsolutions.co.uk", "xl-property.co.uk", "gppmgroup.co.uk", "awjconstruction.co.uk",
+                      "fiscouk.com", "reactikservicesltd.com", "rightio.co.uk"]
+# MEMORY: the biggest competitors - never contacted, whatever lane (contractor lanes included).
+COMPETITOR_NAMES = ["Xtra Maintenance", "Dayco"]
+COMPETITOR_DOMAINS: list[str] = []          # not seen live yet: their names are matched under every spelling
 
 FORM_STATUS_CONTACTED = {"Sent": "sent", "Probably sent (not confirmed)": "probably_sent",
                          "Filled - Ray to tick/submit": "filled_for_ray"}
@@ -38,9 +50,58 @@ def _parse_dec(day: str) -> str:
     return date(2026, 12, d).isoformat()
 
 
+def _norm_sup(kind: str, value: str) -> str:
+    """The value as DB.suppress stores it."""
+    v = value.strip().lower() if kind != "phone" else "".join(ch for ch in value if ch.isdigit())
+    return (norm_domain(v) or v) if kind == "domain" else v
+
+
+def exclusion_lists(seed_dir: Path | None) -> list[tuple[str, str, str, str]]:
+    """Every exclusion list as (kind, value, reason, source): the seed exclude files, do-not-contact, never-cold
+    clients / partners and competitors."""
+    out: list[tuple[str, str, str, str]] = []
+    if seed_dir is not None:
+        for name, kind in (("exclude_domains.json", "domain"), ("exclude_names.json", "name")):
+            try:
+                vals = json.loads((Path(seed_dir) / name).read_text())
+            except (OSError, ValueError):
+                vals = []
+            why = "exclude list (clients, groups, competitors, complaints)" if kind == "domain" else "exclude list"
+            out += [(kind, v, why, "seed") for v in vals if isinstance(v, str) and v.strip()]
+    out += [("domain", d, "asked us to stop / complained", "memory-5") for d in DNC_DOMAINS]
+    out += [("email", e, "asked us to stop", "memory-5") for e in DNC_EMAILS]
+    out += [("phone", p, "said no on WhatsApp", "memory-5") for p in DNC_PHONES]
+    out += [("name", x, "asked us to stop", "memory-5") for x in DNC_NAMES]
+    why = "client / partner / warm lead / group-owned (memory 5-7)"
+    out += [("name", x, why, "memory-5-7") for x in NEVER_COLD_NAMES]
+    out += [("domain", d, why, "memory-5-7") for d in NEVER_COLD_DOMAINS]
+    out += [("name", x, "competitor (memory: biggest competitors)", "memory-competitors") for x in COMPETITOR_NAMES]
+    out += [("domain", d, "competitor (memory: biggest competitors)", "memory-competitors") for d in COMPETITOR_DOMAINS]
+    return out
+
+
+def sync_exclusions(db: DB, seed_dir: Path | None) -> list[str]:
+    """BLOCKB 16 Dec: the seed import runs once (kv seed_imported), so a name or domain added to these lists later
+    never reached a running bot. On every start the lists are added to `suppression` - insert only: an existing row is
+    never changed or removed. -> the values added (event exclusions_synced when any)."""
+    have = {(r["kind"], r["value"]) for r in db.all("SELECT kind, value FROM suppression")}
+    added: list[str] = []
+    for kind, value, reason, source in exclusion_lists(seed_dir):
+        key = (kind, _norm_sup(kind, value))
+        if not key[1] or key in have:
+            continue
+        db.suppress(kind, value, reason, source)
+        have.add(key)
+        added.append(f"{kind}:{key[1]}")
+    if added:
+        db.log_event("exclusions_synced", data={"added": len(added), "values": added[:40]})
+    return added
+
+
 def import_seed(db: DB, seed_dir: Path) -> dict:
     n = {"domains": 0, "names": 0, "forms_history": 0, "whatsapp_history": 0, "dnc": 0}
     if db.kv_get("seed_imported") == "1":
+        sync_exclusions(db, seed_dir)
         return n
     for d in json.loads((seed_dir / "exclude_domains.json").read_text()):
         db.suppress("domain", d, "exclude list (clients, groups, competitors, complaints)", "seed")
@@ -83,6 +144,7 @@ def import_seed(db: DB, seed_dir: Path) -> dict:
                            "('phone', ?, 'already messaged on WhatsApp (bot never uses WhatsApp)', 'whatsapp_log')",
                            ("".join(ch for ch in row["number"] if ch.isdigit()),))
             n["whatsapp_history"] += 1
+    sync_exclusions(db, seed_dir)            # the never-cold domains and competitors (not in the lists above)
     db.queue_for_ray("prospect", "30 drafted prospects (14 Dec) waiting for your OK",
                      "Tap 'Send prospects' in Telegram to send them, one per firm, after a final dedupe check.")
     db.kv_set("seed_imported", "1")
