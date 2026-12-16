@@ -458,6 +458,17 @@ def job_rejudge(ctx):
                  res["dropped"], res["rules"], res["no_site"])
 
 
+def job_proof_rejudge(ctx):
+    """BUG1 (coordinator 16 Dec): the daily cap counts ACCEPTED forms, so the last days' stored proof levels are judged
+    again with today's rules on their stored evidence (refused-only thank-yous, FormSubmit with no thank-you):
+    accepted -> not sure, the old level kept (forms/proof_rejudge.py; undo there). Switch: limits forms.proof_rejudge."""
+    from .forms.proof_rejudge import apply
+    res = apply(ctx)
+    if res and res.get("changed"):
+        log.info("proof re-judge: %s stored proofs changed %s (today's accepted count -%s)", res["changed"],
+                 res["by_rule"], res["today_accepted_less"])
+
+
 def job_umbrella_sweep(ctx):
     """ENH1: verified firms nobody has contacted that are membership / umbrella bodies, directories or redress schemes
     are taken out, once per firm (checker/umbrella.py; reversible with its --undo)."""
@@ -680,6 +691,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm
         Job("umbrella_sweep", job_umbrella_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("rejudge", job_rejudge, every=timedelta(hours=1), lane="find"),     # BUG1: once per firm, off by default
+        Job("proof_rejudge", job_proof_rejudge, every=timedelta(hours=1)),       # BUG1: idempotent, off by default
         Job("potential", job_potential, every=timedelta(hours=1), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),

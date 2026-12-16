@@ -705,7 +705,7 @@ def _fill(page, plan: list[dict], values: dict, tick: bool) -> None:
         elif st["act"] == "select":
             if loc.count() == 0:
                 continue
-            loc.select_option(value=st["value"], force=bool(st.get("hidden")), timeout=8000)
+            U.set_select(loc, st["value"], bool(st.get("hidden")))     # BUG2: a choice their page snaps back
         elif st["act"] in TICK_ACTS or (st["act"] == "tick" and tick):
             _check(loc)
             continue
@@ -727,7 +727,7 @@ HOLD_JS = r"""
 ([formIndex, ids]) => {
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
-  const fs = Array.from(document.querySelectorAll('form[data-lbf="' + formIndex + '"]'));
+  const fs = Array.from(document.querySelectorAll('[data-lbf="' + formIndex + '"]'));
   const f = fs.find(vis) || fs[0]; if (!f) return null;
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').replace(/\*/g, '').trim();
   const out = [];
@@ -747,7 +747,7 @@ DEDUPE_JS = r"""
 (formIndex) => {
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none'; };
-  const fs = Array.from(document.querySelectorAll('form[data-lbf="' + formIndex + '"]'));
+  const fs = Array.from(document.querySelectorAll('[data-lbf="' + formIndex + '"]'));
   if (fs.length < 2) return 0;
   const keep = fs.find(vis) || fs[0];
   for (const f of fs) if (f !== keep) {
@@ -850,7 +850,10 @@ def _invalid(page) -> int:
 
 
 def _proof(before: dict, level: str, text: str | None, net: dict) -> None:
-    before["proof"] = {"level": level, "text": text, "net": net.get("summary") or ""}
+    # BUG1: a thank-you proof names what took our message ('carrier: their site (HTTP 200)' / 'carrier: Formspree ...');
+    # a thank-you with no request carrying our details becomes 'unconfirmed' (P.with_carrier)
+    level, summ = P.with_carrier(level, net.get("summary") or "", before.get("net"))
+    before["proof"] = {"level": level, "text": text, "net": summ}
 
 
 # BUG2: a Send button that plainly only opens an app on the visitor's device - never pressed
@@ -909,7 +912,26 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
     net = before["net"].evaluate() if before.get("net") else P.empty_net()
     if net["rejected"]:
         _proof(before, "failed", None, net)
-        return "failed", net["rejected"][0]["note"]
+        r0 = net["rejected"][0]
+        detail = r0["note"]
+        if r0.get("fields") or "validation_failed" in detail:
+            # BUG2 (live 16 Dec nriglobalservices, avanton: 'a field was wrong' - which?): the form's own words box by
+            # box (CF7's tips are drawn from the same answer a moment later), so the reason names the box and the
+            # next try answers the right one
+            fm = {"frame": before["frame"], "index": before["index"]}
+            errs = []
+            for _ in range(4):
+                errs = [e for e in F.field_errors(page, fm) if e.get("words")]
+                if errs:
+                    break
+                page.wait_for_timeout(300)
+            if errs:
+                before["error_words"], before["field_errs"] = errs[0]["words"], errs
+                detail = f"{detail}: {F.say(errs)}"[:300]
+            elif r0.get("fields"):
+                f0 = r0["fields"][0]
+                before["error_words"] = f0["message"] or f0["field"]
+        return "failed", detail
     if new_bad:
         _proof(before, "failed", None, net)
         before["error_words"] = new_bad[0].split(":", 1)[-1]
@@ -1180,8 +1202,9 @@ def _get_submitted(page, before: dict) -> bool:
         return False
 
 
-REQUEST_SUBMIT_JS = ("f => { const b = f.querySelector('button[type=submit], input[type=submit], input[type=image], "
-                     "button:not([type])'); f.requestSubmit(b || undefined); }")
+REQUEST_SUBMIT_JS = ("f => { if (!f.requestSubmit) return false;   /* a contact widget has no form submit (IMP6) */"
+                     " const b = f.querySelector('button[type=submit], input[type=submit], input[type=image], "
+                     "button:not([type])'); f.requestSubmit(b || undefined); return true; }")
 
 
 def _booking_press(floc, send: dict) -> str | None:
@@ -1264,7 +1287,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     fr = page.frames[form["frame"]]
     if _dedupe(page, form):
         st.setdefault("fixes", []).append("their page had copied our form: used the copy that is showing")
-    floc = fr.locator(f'form[data-lbf="{form["index"]}"]')
+    floc = fr.locator(f'[data-lbf="{form["index"]}"]')          # a <form> or a contact widget (IMP6)
     early = _before_send(page, form, st)       # BUG2: an app-only Send, or answers their page emptied
     if early:
         return early
@@ -1274,7 +1297,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     booking = _booking_press(floc, send)
     if booking:                                # BUG1: never pressed (a time slot / 'Book ...' is no Send button)
         return "failed", booking, False
-    if not floc.evaluate("f => f.checkValidity()") or send.get("disabled"):
+    if not floc.evaluate(U.VALID_JS) or send.get("disabled"):
         ok, why, fixes = U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])
         st["fixes"] += fixes
         if not ok:
@@ -1346,6 +1369,8 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         finally:
             before["net"].detach()
         status, detail = verdict
+        if status == "sent" and (before.get("proof") or {}).get("level") == "unconfirmed":     # BUG1 (P.with_carrier)
+            status, detail = UNCONFIRMED, f"{detail}, but no request carried our message - not sure it arrived"
         comp = before.get("composer") or getattr(before["net"], "composer", None)
         if comp and status != "sent" and not _left_browser(before):
             # BUG2: Send only opened an email program / WhatsApp and nothing went to any server: it can never reach
@@ -1514,7 +1539,34 @@ def _reroute(ctx, firm, notes: dict, rotation: bool, why: str, hand: bool, email
     return to
 
 
+def _mailto_route(ctx, firm, notes: dict, rotation: bool, why: str, emails=(), url: str = "",
+                  mid: int | None = None) -> str:
+    """A 'form' that only opens an email program / WhatsApp (found before the click or at Send): the same normal
+    no-form route as a mailto form found at check time (checker/check.py: Ray 16 Dec 04:04, decided by the lead for
+    BUG2) - Ray's 'send by hand' list while that is on; otherwise the email lane when the firm has an address that
+    passes the checks (contact_sendable; the email lane's own limits and gates apply), else no channel. A rotation
+    firm only leaves the form rotation. -> 'hand' | 'email' | 'none' | 'rotation' | 'rotation_hand'."""
+    from . import by_hand
+    if rotation or by_hand.enabled(ctx.limits):
+        return _reroute(ctx, firm, notes, rotation, why, True, emails, url, mid)
+    to = _reroute(ctx, firm, notes, rotation, why, False, emails, url, mid)      # form marked unusable, channel none
+    try:
+        from leadbot.checker.check import contact_sendable
+        ok = [c for c in ctx.db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0 ORDER BY is_generic, id",
+                                    (firm["id"],)) if contact_sendable(ctx, c)]
+    except Exception as e:                     # never stops the run: no address -> no channel, as before
+        log.warning("mailto route for firm %s: %s", firm["id"], e)
+        ok = []
+    if not ok:
+        return to
+    ctx.db.execute("UPDATE firms SET channel='email', updated_at=datetime('now') WHERE id=?", (firm["id"],))
+    ctx.db.log_event("form_mailto_to_email", firm["id"], "forms",
+                     {"why": why[:80], "address": ok[0]["email"].split("@")[0] + "@…"})
+    return "email"
+
+
 LANE = {"hand": "put on your 'send by hand' list", "none": "their form is marked broken",
+        "email": "moved to the email lane (their address passed the checks; normal email limits)",
         "rotation": "taken out of the bot's form rotation",
         "rotation_hand": "taken out of the bot's rotation and put on your 'send by hand' list"}
 
@@ -1534,8 +1586,8 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
         emails = own_emails(firm, comp[1]) if comp[1] else []
         why = ("their form only opens WhatsApp on the visitor's phone; nothing goes to their website"
                if comp[0] == "whatsapp" else "this form only opens an email program; nothing goes to their server")
-        to = _reroute(ctx, firm, {**(notes or {}), "mailto_form": True, "mailto": True, "composer": comp[0]},
-                      rotation, why, True, emails, url, mid)
+        to = _mailto_route(ctx, firm, {**(notes or {}), "mailto_form": True, "mailto": True, "composer": comp[0]},
+                           rotation, why, emails, url, mid)
         _note_blockers(ctx, fid, ["mailto_form"], stats)
         return (composer_detail(comp[0], state.get("composer_why") or "") + " – " + LANE[to]
                 + (f" (their address: {emails[0]})" if emails else ""))[:300]
@@ -1649,9 +1701,10 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 return _skip_captcha(ctx, firm, notes, [], None, "inspection")
             if notes.get("mailto_form"):
                 # INV1 (live 15 Dec, mlpropertyconsulting): Send only opens the visitor's email program - nothing goes to
-                # their server. Never pressed; Ray's 'send by hand' list (no automatic email, Ray 16 Dec 00:13)
+                # their server. Never pressed; the normal no-form route (Ray 04:04: email when the address passes)
                 why = "this form only opens an email program; nothing goes to their server"
-                to = _reroute(ctx, firm, notes, rotation, why, True, url=notes.get("form_url") or firm["form_url"] or "")
+                to = _mailto_route(ctx, firm, {**notes, "mailto": True}, rotation, why,
+                                   url=notes.get("form_url") or firm["form_url"] or "")
                 ctx.db.log_event("form_skipped", fid, "forms", {"reason": why, "to": to})
                 return "skipped"
             skip = _skip_reason(notes)
@@ -1874,6 +1927,14 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             status, detail, submitted = _submit(page, form, wait_s=main_s, state=state, fields=fields, extra_s=extra_s)
             if submitted:
                 ctx.db.kv_set(pace_key(worker), str(time.time()))
+            if state.get("message_refit"):             # BUG2: their limit made us send a shorter version: record it
+                ctx.db.execute("UPDATE messages SET body=? WHERE id=?", (state["message_refit"], mid))
+                ctx.db.log_event("form_message_shortened", fid, "forms",
+                                 {"to_chars": len(state["message_refit"]), "limit": state.get("message_refit_limit"),
+                                  "after_their_error": True})
+            if status == "failed" and state.get("message_too_long") and not state.get("message_refit"):
+                detail = (f"message box too small (max {state['message_too_long']} characters, said by their form after "
+                          "Send): even our shortest whole-sentence version is longer")
             # record the outcome first: nothing after this point may cause a retry (no double sends)
             sent_like = status in ("sent", UNCONFIRMED)
             note = None if status == "sent" else f"{UNCONFIRMED}: {detail}" if status == UNCONFIRMED else detail
@@ -1923,6 +1984,10 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             "spam" in detail and _captcha_on(page, form)))
         if refused:                                    # their CAPTCHA said no: Ray's CAPTCHA queue, not a retry
             _captcha_refused(ctx, firm, notes, detail)
+        elif not sent_like and state.get("message_too_long") and not state.get("message_refit"):
+            ctx.db.execute("UPDATE messages SET blocked_reason=? WHERE id=?", (detail[:300], mid))
+            _note_blockers(ctx, fid, ["message_box"], stats)
+            _permanent(ctx, firm, detail, rotation)    # the same answer on any day: never tried again
         elif not sent_like:
             plain = _after_failure(ctx, firm, notes, page, state, detail, rotation, stats, mid)
             if plain:                                  # their side is broken / blocks us / the page was stale

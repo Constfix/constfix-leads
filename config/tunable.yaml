@@ -103,6 +103,8 @@ sources:      # relative effort per source; brain shifts these
   hunter: 0.5         # only used if a Hunter key is set and /hunter_on (paid; off in free mode)
 
 finder:
+  second_chance_blocked: false  # BACKLOG 16 Dec: ONE polite look 7+ days later (same identity) at firms whose site gave a
+                                # plain 403 - switch on only if 'tools.blockprobe' shows such sites answer again
   guess_workers: 8              # websites looked up side by side (different firms = different sites)
   brave_fallback_per_day: 8     # Companies House names the free finder misses (best-looking names only)
   bulk_minutes_per_run: 5       # bulk source per discovery run, monthly load step included (find lane free again fast)

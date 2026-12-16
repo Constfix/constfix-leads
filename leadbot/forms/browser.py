@@ -364,10 +364,36 @@ __NEXT_HELPER__
   // BUG2: markers left by an earlier read (a form their script copied or re-drew since) never point at two boxes
   document.querySelectorAll('[data-lb]').forEach(e => e.removeAttribute('data-lb'));
   document.querySelectorAll('[data-lbf]').forEach(e => e.removeAttribute('data-lbf'));
-  const forms = Array.from(document.forms).map((f, k) => {
+  // IMP6 16 Dec: a contact box NOT inside a <form> (a JavaScript widget posting by fetch / XHR: name / email /
+  // message boxes and a Send button in a div). Taken only when one container holds a visible message textarea, a
+  // visible email box and a Send-type button (button, input or a link); never around a real <form>; at most 20
+  // boxes. An email-only box (a newsletter) has no textarea, so it is never one. Marked data-lbf like a form.
+  const SEND_RX = /^\s*(?:send|submit|send\s+(?:a\s+|your\s+|us\s+a\s+)?(?:message|enquiry|inquiry|request|now|it)|enquire(?:\s+now)?|get\s+in\s+touch|contact\s+us|let'?s\s+talk|message\s+us|request\s+(?:a\s+)?call\s*back|go)\s*[!.>»›→]*\s*$/i;
+  const sendLike = b => vis(b) && SEND_RX.test(txt(b) || b.value || b.getAttribute('aria-label') || '');
+  const emailBox = e => vis(e) && e.tagName === 'INPUT' && (e.type === 'email' ||
+    /e-?mail/i.test((e.name || '') + ' ' + (e.id || '') + ' ' + (e.placeholder || '') + ' ' + labelOf(e)));
+  const widgets = [];
+  for (const ta of document.querySelectorAll('textarea')) {
+    if (ta.closest('form') || !vis(ta)) continue;
+    let c = ta.parentElement;
+    for (let d = 0; c && d < 7 && c !== document.body && c !== document.documentElement; d++, c = c.parentElement) {
+      if (c.querySelector('form')) break;                       // never around a real form
+      const boxes = Array.from(c.querySelectorAll('input, select, textarea')).filter(e => (e.type || '') !== 'hidden');
+      if (boxes.length > 20) break;
+      const send = Array.from(c.querySelectorAll('button, input[type=button], input[type=submit], a, [role=button]')).find(sendLike);
+      if (boxes.some(emailBox) && send) {
+        if (!widgets.some(w => w === c || w.contains(c) || c.contains(w))) widgets.push(c);
+        break;
+      }
+    }
+  }
+  const containers = [...Array.from(document.forms), ...widgets];
+  const forms = containers.map((f, k) => {
+    const pseudo = f.tagName !== 'FORM';
     f.setAttribute('data-lbf', String(k));
     const c = f.cloneNode(true); c.querySelectorAll('select, script, style, noscript').forEach(x => x.remove());
-    const fields = Array.from(f.elements).filter(e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)).map(el => {
+    const els = pseudo ? Array.from(f.querySelectorAll('input, select, textarea')) : Array.from(f.elements);
+    const fields = els.filter(e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)).map(el => {
       const i = n++; el.setAttribute('data-lb', String(i));
       const type = (el.type || el.tagName).toLowerCase(), label = labelOf(el);
       const box = type === 'checkbox' || type === 'radio';
@@ -398,7 +424,7 @@ __NEXT_HELPER__
       action: f.getAttribute('action') || '', text: clean(c.textContent).slice(0, 3000), heading: headingBefore(f),
       vis: vis(f), fields, has_textarea: !!f.querySelector('textarea'),
       has_password: Array.from(f.querySelectorAll('input[type=password]')).some(vis),
-      next_vis: !!nextButton(f, vis) };
+      next_vis: !!nextButton(f, vis), widget: pseudo };
   });
   const capSel = '.g-recaptcha, .grecaptcha-badge, .h-captcha, .cf-turnstile, .frc-captcha, .mtcaptcha, #mtcaptcha, ' +
                  '[data-sitekey], [data-captcha], [id*="arkose" i], [class*="arkose" i], [id*="funcaptcha" i], ' +
@@ -573,7 +599,7 @@ JUDGE_JS = r"""
   }
   if (window.__lbCf7 === 'sent') ok.push('cf7:mailsent');
   else if (window.__lbCf7) bad.push('cf7:' + window.__lbCf7);
-  const f = formIndex === null ? null : document.querySelector('form[data-lbf="' + formIndex + '"]');
+  const f = formIndex === null ? null : document.querySelector('[data-lbf="' + formIndex + '"]');
   let cleared = null;
   if (f) { const vals = (fieldIdx || []).map(i => f.querySelector('[data-lb="' + i + '"]'))
                                          .filter(Boolean).map(e => (e.value || '').trim());
@@ -658,7 +684,7 @@ TRIGGER_JS = r"""
   document.querySelectorAll('[data-lbt]').forEach(e => e.removeAttribute('data-lbt'));
   const out = [];
   for (const el of document.querySelectorAll('button, a, [role=button], [data-toggle], [data-bs-toggle], [aria-haspopup], [aria-controls]')) {
-    if (el.closest('form') || !vis(el)) continue;
+    if (el.closest('form') || el.closest('[data-lbf]') || !vis(el)) continue;   // never a widget's own Send (IMP6)
     const href = el.tagName === 'A' ? (el.getAttribute('href') || '') : '';
     if (href && !/^\s*(#|javascript:)/i.test(href)) continue;        // real links are followed as pages instead
     const t = ((el.innerText || el.value || el.getAttribute('aria-label') || '') + '').replace(/\s+/g, ' ').trim();
@@ -682,7 +708,7 @@ NEXT_JS = r"""
 __NEXT_HELPER__
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]');
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]');
   if (!f) return null;
   document.querySelectorAll('[data-lbn]').forEach(e => e.removeAttribute('data-lbn'));
   const n = nextButton(f, vis);
@@ -703,7 +729,7 @@ STEP_SIG_JS = r"""
 (formIndex) => {
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]');
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]');
   if (!f) return null;
   return Array.from(f.querySelectorAll('input, select, textarea'))
     .filter(e => !/^hidden$/i.test(e.type || '') && vis(e))
@@ -781,7 +807,7 @@ TOGGLE_JS = r"""
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
   const txt = el => ((el.innerText || el.textContent || el.value || '') + '').replace(/\s+/g, ' ').trim();
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return null;
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return null;
   let scope = f;
   for (let k = 0; k < 2 && scope.parentElement && scope.parentElement !== document.body; k++) scope = scope.parentElement;
   document.querySelectorAll('[data-lbtoggle]').forEach(e => e.removeAttribute('data-lbtoggle'));

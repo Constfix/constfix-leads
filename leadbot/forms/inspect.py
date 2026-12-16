@@ -232,8 +232,11 @@ BOOKING_FORM = re.compile(
 BOOKING_FIELD = re.compile(
     r"viewing|valuation|apprais|appointment|\bvisit\b|\barriv|\bdepart|check[\s-]?in|check[\s-]?out|move[\s-]?in|"
     r"\bguests?\b|\bnights?\b|length\s+of\s+stay|time\s*slot|\bslot\b|\bstart\s+date\b|\bhome\s+type\b|\broom\s+type\b|"
-    r"(?:preferred|desired|requested|proposed|choose|select|pick)\s+(?:an?\s+)?(?:[a-z]+\s+)?(?:date|time|day)\b|"
     r"date\s+of\s+(?:visit|viewing|valuation|survey|inspection|appointment|clean)|would\s+you\s+like\s+to\s+live", re.I)
+# a generic 'preferred / desired / requested date or time' box makes it a booking form only when it is REQUIRED: an
+# optional one is simply left empty (optional unknowns are never filled), so sending the form books nothing
+BOOKING_WHEN = re.compile(r"(?:preferred|desired|requested|proposed|choose|select|pick)\s+(?:an?\s+)?(?:[a-z]+\s+)?"
+                          r"(?:date|time|day)\b", re.I)
 NOT_BOOKING_FIELD = re.compile(r"\b(?:call|calling|contact|ring|reach|speak|respond|reply)\b|date\s+of\s+birth", re.I)
 # a clock time; slot buttons often run together in the form's text ('09:0010:0011:00'), so no word boundaries
 TIME_TOKEN = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*(?:am|pm))?", re.I)
@@ -278,7 +281,8 @@ def booking_form(form: dict) -> str | None:
                         f.get("name") or "", f.get("id") or ""))
         if NOT_BOOKING_FIELD.search(key):
             continue
-        if BOOKING_FIELD.search(key) or (f.get("type") in ("date", "time", "datetime-local") and f.get("req")):
+        if BOOKING_FIELD.search(key) or (f.get("req") and (BOOKING_WHEN.search(key) or
+                                                         f.get("type") in ("date", "time", "datetime-local"))):
             return f"a booking form (it asks '{' '.join((f.get('label') or f.get('name') or f['type']).split())[:40]}')"
     return None
 
@@ -647,6 +651,14 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
     'Yes') only when it is true for us, never 'I am a tenant'; an age box gets identity.form_age; a required box
     hidden behind a styled list ('Region', 'Location'...) is answered in the browser (widgets.py: act custom_choice)."""
     plan: list[dict] = []
+    from .fieldfmt import text_limit                   # BUG2: 'Max 120 characters' in words counts like maxlength
+    lims = []
+    for f in form["fields"]:
+        lim = text_limit(" ".join((f.get("label") or "", f.get("ph") or "", f.get("note") or "")))
+        if lim and f.get("tag") in ("input", "textarea") and (not f.get("maxlen") or lim < int(f["maxlen"])):
+            f = {**f, "maxlen": lim}
+        lims.append(f)
+    form = {**form, "fields": lims}
     fields_out, unfillable, blockers, captcha = [], [], [], captcha_signals(info)
     tickbox_label, marketing, message_seen, resident_field, flat_req = "", 0, False, False, False
     marketing_ticked: list[str] = []
@@ -976,6 +988,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         "unfillable_required": sorted(set(unfillable))[:10], "blockers": sorted(set(blockers)), "fields": fields_out,
         "choice_last_resort": last_resort[:4], "multi_step": bool(form.get("next_vis")),
         "signup_form": signup, "consent_ticks": consent_labels[:4], "marketing_ticked": marketing_ticked[:3],
+        "widget": bool(form.get("widget")),        # IMP6: a contact box not inside a <form> (JavaScript widget)
         "auto_answers": [{"label": st["label"][:40], "as": A.describe(st["auto"])} for st in plan if st.get("auto")][:10],
         **_captcha_note(info, captcha),
     }

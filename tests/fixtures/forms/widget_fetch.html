@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Contact - Willowmere Estates</title></head><body>
+<h1>Contact us</h1>
+<div class="newsletter"><p>Join our newsletter</p><input type="email" id="nl" placeholder="Your email"><button id="nlb">Subscribe</button></div>
+<div class="contact-widget" id="cw">
+  <div><label for="n">Your name *</label><input id="n" name="name" required></div>
+  <div><label for="e">Email *</label><input id="e" type="email" name="email" required></div>
+  <div><label for="m">Message *</label><textarea id="m" name="message" required></textarea></div>
+  <button type="button" id="send">Send message</button>
+  <p id="err" style="color:#c00"></p>
+</div>
+<script>
+// a contact box with no <form>: the script reads the boxes and posts them by fetch (IMP6 fixture)
+const $ = id => document.getElementById(id);
+$('nlb').addEventListener('click', () => fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams({newsletter: $('nl').value})}));
+$('send').addEventListener('click', async () => {
+  if (!$('n').value || !$('e').value || !$('m').value) { $('err').textContent = 'Please fill in all fields'; return; }
+  await fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams({name: $('n').value, email: $('e').value, message: $('m').value})});
+  $('cw').innerHTML = '<p class="ok">Thank you! We will be in touch.</p>';
+});
+</script></body></html>
