@@ -1,0 +1,276 @@
+== diag 20261216-cnv1-b at 2026-12-16T11:58:48Z (server time UTC) ==
+
+$ sql: SELECT substr(created_at,1,13) h, SUM(status='sent' AND proof_level IN ('page','server','email')) acc, SUM(status='sent' AND proof_level='unconfirmed' AND COALESCE(blocked_reason,'') NOT LIKE 'sent by hand%') unc, SUM(status='failed') fail, SUM(status='blocked') blk FROM messages WHERE channel='form' AND created_at>=datetime('now','-48 hours') GROUP BY h ORDER BY h
+h	acc	unc	fail	blk
+2026-12-15 11	0	0	0	1
+2026-12-15 14	12	4	1	6
+2026-12-15 15	15	2	10	3
+2026-12-15 16	14	2	6	5
+2026-12-15 17	6	1	3	4
+2026-12-15 18	13	0	6	9
+2026-12-15 19	15	2	8	2
+2026-12-15 20	11	1	1	2
+2026-12-15 21	64	6	29	3
+2026-12-15 22	46	8	33	5
+2026-12-15 23	31	3	26	1
+2026-12-16 00	36	9	40	8
+2026-12-16 01	39	5	52	3
+2026-12-16 02	2	0	4	0
+2026-12-16 03	3	0	2	0
+2026-12-16 04	6	0	7	0
+2026-12-16 05	11	1	3	0
+2026-12-16 06	3	0	5	0
+2026-12-16 07	7	1	2	1
+2026-12-16 08	3	0	0	0
+2026-12-16 10	1	1	2	0
+2026-12-16 11	9	1	10	0
+(22 row(s))
+
+$ sql: SELECT m.id, f.domain, m.status, COALESCE(m.proof_level,'') lvl, m.created_at, substr(COALESCE(m.blocked_reason,''),1,90) reason, r.category, r.received_at, substr(r.subject,1,60) subj, (SELECT COUNT(*) FROM messages m2 WHERE m2.firm_id=m.firm_id AND m2.channel='form' AND m2.status='sent' AND m2.id>m.id AND m2.sent_at<=r.received_at) later_sent FROM messages m JOIN firms f ON f.id=m.firm_id JOIN replies r ON (r.firm_id=m.firm_id OR r.from_domain=f.domain) AND r.received_at>=m.created_at AND r.received_at<=datetime(m.created_at,'+72 hours') WHERE m.channel='form' AND m.status IN ('failed','blocked') AND m.created_at>=datetime('now','-96 hours') ORDER BY m.id DESC
+id	domain	status	lvl	created_at	reason	category	received_at	subj	later_sent
+712	makgudltd.co.uk	failed	failed	2026-12-16 05:16:15	not sent: their form only opens an email program on the visitor's computer (mailto) - noth	other	2026-12-16 10:56:17	Re: MAK GUD - repairs and maintenance cover	0
+708	gemfproperty.co.uk	failed	failed	2026-12-16 05:06:38	their site's firewall turned the form away (HTTP 403) – we never try to get round it; thei	autoack	2026-12-16 11:26:49	Thank you for your enquiry - GEM-F Property Services Ltd	1
+580	hikmahstays.co.uk	failed	failed	2026-12-16 00:57:35	their site's firewall turned the form away (HTTP 403) – we never try to get round it; thei	autoack	2026-12-16 01:31:16	Thank you for your enquiry - Hikmah Stays	1
+398	citycarers.com	blocked		2026-12-15 22:34:22	not sent: Error: Locator.check: Clicking the checkbox did not change its state
+Call log:
+ 	autoack	2026-12-16 01:51:35	We've received your submission – City Carers	1
+363	noorfire.co.uk	failed	failed	2026-12-15 22:19:06	no confirmation and the form is unchanged; left empty: Leave this field empty	autoack	2026-12-16 01:21:14	Your enquiry – Noor Fire Engineering	1
+147	robteeservices.co.uk	blocked		2026-12-15 17:12:29	required fields we can't fill honestly: Postcode	autoack	2026-12-16 01:11:13	We received your Robtee cleaning quote request	1
+(6 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, f.domain, e.ts, substr(json_extract(e.data,'$.detail'),1,90) detail, substr(json_extract(e.data,'$.send_button'),1,160) btn, substr(json_extract(e.data,'$.fixes'),1,160) fixes, substr(json_extract(e.data,'$.net'),1,100) net FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_failed' AND e.ts>=datetime('now','-48 hours') AND json_extract(e.data,'$.detail') LIKE '%form is unchanged%' ORDER BY e.id DESC
+mid	domain	ts	detail	btn	fixes	net
+785	bekindliving.org.uk	2026-12-16 11:41:37	no confirmation and the form is unchanged (nothing was sent to their site)	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: first_name, last_nam	
+780	alixproperty.co.uk	2026-12-16 11:38:09	no confirmation and the form is unchanged	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}	[]	
+730	coverahousing.co.uk	2026-12-16 07:20:10	no confirmation and the form is unchanged	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	["after 'Sorry, that didn't send. Please try again, or call': answered: Postcode"]	
+715	resadore.com	2026-12-16 05:24:29	no confirmation and the form is unchanged	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}	[]	
+683	leaksfinder.co.uk	2026-12-16 02:01:53	the site's app didn't receive our details (no confirmation and the form is unchanged)	{"found":true,"text":"Request a Callback Now","inside":true,"count":2,"aspnet":false}	["their app hadn't received our details: typed them key by key: first_name, email, phone, address, postcode"]	
+668	perfectstaymanagement.com	2026-12-16 01:52:25	no confirmation and the form is unchanged	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	[]	
+665	nomalivingconcierge.co.uk	2026-12-16 01:50:50	no confirmation and the form is unchanged (nothing was sent to their site)	{"found":true,"text":"SEND REQUEST","inside":true,"count":1,"aspnet":false}	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, email, phone, 	
+637	frameboundsurveys.co.uk	2026-12-16 01:32:18	no confirmation and the form is unchanged	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}	[]	
+626	mandmproperties.co.uk	2026-12-16 01:26:19	no confirmation and the form is unchanged (nothing was sent to their site)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	["after 'This field cannot be blank.': answered: Next, Next, Number of people who require t, What rent level","pressed Send again via the form's own submit (not	
+603	firedoorspro.co.uk	2026-12-16 01:12:02	no confirmation and the form is unchanged	{"found":true,"text":"REQUEST FREE SURVEY QUOTE \u2192","inside":true,"count":3,"aspnet":false}	["after '\u274c Something went wrong. Please call 020 3488 2247 ': answered: PROPERTY POSTCODE, APPROX. NUMBER OF DOORS"]	
+553	jeffreynicholas.co.uk	2026-12-16 00:41:02	no confirmation and the form is unchanged (nothing was sent to their site)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, phone, email, 	
+541	boxfreshliving.com	2026-12-16 00:33:25	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]	
+535	mayfairatrium.com	2026-12-16 00:30:45	no confirmation and the form is unchanged (nothing was sent to their site)	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, email, phone, 	
+533	bank-bridge.co.uk	2026-12-16 00:29:18	no confirmation and the form is unchanged (nothing was sent to their site)	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, phone, email, 	
+502	dreamsupportsolutions.com	2026-12-16 00:08:45	no confirmation and the form is unchanged (nothing was sent to their site)	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, email, phone, 	
+483	housecure.co.uk	2026-12-16 00:02:58	no confirmation and the form is unchanged	{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}	[]	
+471	nomalivingconcierge.co.uk	2026-12-15 23:50:49	no confirmation and the form is unchanged	{"found":true,"text":"SEND REQUEST","inside":true,"count":1,"aspnet":false}	[]	
+451	lysara.com	2026-12-15 23:41:32	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]	
+448	mcrosesolutions.co.uk	2026-12-15 23:40:34	no confirmation and the form is unchanged	{"found":true,"text":"WhatsApp quote","inside":true,"count":2,"aspnet":false}	[]	
+449	housecure.co.uk	2026-12-15 23:40:04	no confirmation and the form is unchanged	{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}	[]	
+436	perfectstaymanagement.com	2026-12-15 23:33:09	no confirmation and the form is unchanged	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	[]	
+419	jeffreynicholas.co.uk	2026-12-15 23:25:26	no confirmation and the form is unchanged	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]	
+412	hanssonhousing.co.uk	2026-12-15 22:52:21	no confirmation and the form is unchanged	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	["after 'Something went wrong. Please try again later.': answered: some-randome-random"]	
+400	primezoneestates.co.uk	2026-12-15 22:35:59	no confirmation and the form is unchanged	{"found":true,"text":"Get My Property Assessment \u2192","inside":true,"count":1,"aspnet":false}	["after 'ion operators offering guaranteed monthly income. ': answered: Number of Bedrooms, Number of Bathrooms, Property Available From"]	
+395	datumfire.co.uk	2026-12-15 22:33:48	no confirmation and the form is unchanged	{"found":true,"text":"Request a quote","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: Site postcode, Number of sites, Current fire alarm provider (o, When is your next service due?"]	
+394	tuxestates.com	2026-12-15 22:33:05	no confirmation and the form is unchanged	{"found":true,"text":"Prepare my enquiry","inside":true,"count":1,"aspnet":false}	[]	
+368	safetyvaultsolutions.co.uk	2026-12-15 22:23:18	no confirmation and the form is unchanged	{"found":true,"text":"Prepare enquiry email","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: Number of sites"]	
+367	protecfiresafety.co.uk	2026-12-15 22:21:37	no confirmation and the form is unchanged	{"found":true,"text":"Prepare email enquiry \u2192","inside":true,"count":1,"aspnet":false}	[]	
+363	noorfire.co.uk	2026-12-15 22:20:21	no confirmation and the form is unchanged; left empty: Leave this field empty	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]	
+342	anpfire.co.uk	2026-12-15 22:10:11	no confirmation and the form is unchanged	{"found":true,"text":"Prepare email enquiry","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: Location / postcode"]	
+339	boxfreshliving.com	2026-12-15 22:08:09	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]	
+334	apartments4all.co.uk	2026-12-15 22:06:00	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: From (optional), To (optional)"]	
+312	bank-bridge.co.uk	2026-12-15 21:55:35	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]	
+313	mlpropertyconsulting.co.uk	2026-12-15 21:55:23	no confirmation and the form is unchanged	{"found":true,"text":"\u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043f\u043e email","inside":true,"count":2,"aspnet":false}	[]	
+310	brenroseproperty.co.uk	2026-12-15 21:54:04	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: Preferred move-in (optional), How long do you need the room "]	
+309	norvexproperty.com	2026-12-15 21:53:30	no confirmation and the form is unchanged	{"found":true,"text":"SEND ENQUIRY","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: Leave this field empty"]	
+307	nesteggrentals.com	2026-12-15 21:52:15	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: Property location / postcode"]	
+304	seekerestates.com	2026-12-15 21:50:02	no confirmation and the form is unchanged	{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}	["after 'form service refused it (HTTP 500: 'Server Error')': answered: _honey"]	
+295	crestgrovelennox.co.uk	2026-12-15 21:45:20	no confirmation and the form is unchanged	{"found":true,"text":"Compose the email","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: PROPERTY POSTCODE, SIZE"]	
+291	toplandlord.co.uk	2026-12-15 21:42:46	no confirmation and the form is unchanged (the Send button went grey and stayed grey)	{"found":true,"text":"Send enquiry \u2192","inside":true,"count":3,"aspnet":false}	["after 'no confirmation and the form is unchanged (the Sen': answered: Leave this field empty, Monthly rent"]	
+289	pulat.co.uk	2026-12-15 21:41:45	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]	
+271	lordscover.co.uk	2026-12-15 21:34:51	no confirmation and the form is unchanged	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	["after 'Please enter a valid phone number': phone as 02032908568","after 'no confirmation and the form is unchanged': answered: Landlord / Owner Private Addre,	
+256	crownlets4u.co.uk	2026-12-15 21:27:21	no confirmation and the form is unchanged	{"found":true,"text":"submit","inside":true,"count":1,"aspnet":false}	[]	
+196	propertygiftag.co.uk	2026-12-15 19:20:48	no confirmation and the form is unchanged (the Send button went grey and stayed grey)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]	
+161	mayfairatrium.com	2026-12-15 18:48:59	no confirmation and the form is unchanged	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}	[]	
+133	roselettingsproperty.com	2026-12-15 16:58:51	no confirmation and the form is unchanged	None	None	
+116	breckergrossmith.co.uk	2026-12-15 16:20:19	no confirmation and the form is unchanged	None	None	None
+115	ktresidential.co.uk	2026-12-15 16:16:18	no confirmation and the form is unchanged	None	None	None
+114	rlpm.co.uk	2026-12-15 16:13:12	no confirmation and the form is unchanged	None	None	None
+86	clarewarnham.co.uk	2026-12-15 15:10:49	no confirmation and the form is unchanged	None	None	None
+81	jsgblockmanagement.co.uk	2026-12-15 15:04:52	no confirmation and the form is unchanged	None	None	None
+80	parkmeadestates.co.uk	2026-12-15 15:03:09	no confirmation and the form is unchanged	None	None	None
+45	blakeneyleigh.co.uk	2026-12-15 14:44:37	no confirmation and the form is unchanged	None	None	None
+(53 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.error'),1,90) err, json_extract(data,'$.after_click') ac, COUNT(*) n FROM events WHERE type='form_error' AND ts>=datetime('now','-48 hours') GROUP BY 1,2 ORDER BY n DESC
+err	ac	n
+time limit hit (site hung)	0	19
+time limit hit (site hung)	1	11
+TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locato	0	3
+TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[	0	3
+Error: Locator.check: Element is outside of the viewport
+Call log:
+  - waiting for locator	0	2
+Error: Locator.evaluate: TypeError: object is not iterable (cannot read property Symbol(Sy	0	2
+TimeoutError: Locator.select_option: Timeout 8000ms exceeded.
+Call log:
+  - waiting for lo	0	2
+Error: Locator.check: Clicking the checkbox did not change its state
+Call log:
+  - waiting	0	1
+Error: Locator.check: Element is not visible
+Call log:
+  - waiting for locator("[data-lb=\	0	1
+TimeoutError: Locator.dispatch_event: Timeout 15000ms exceeded.
+Call log:
+  - waiting for 	1	1
+TimeoutError: Locator.select_option: Timeout 15000ms exceeded.
+Call log:
+  - waiting for l	0	1
+(11 row(s))
+
+$ sql: SELECT substr(created_at,1,10) d, status, COALESCE(proof_level,'-') lvl, COUNT(*) n FROM messages WHERE channel='form' AND created_at>=date('now') GROUP BY 1,2,3 ORDER BY n DESC
+d	status	lvl	n
+2026-12-16	failed	failed	127
+2026-12-16	sent	page	56
+2026-12-16	sent	server	51
+2026-12-16	sent	unconfirmed	30
+2026-12-16	sent	email	13
+2026-12-16	blocked	-	12
+(6 row(s))
+
+$ sql: SELECT type, COUNT(*) n, COUNT(DISTINCT firm_id) firms FROM events WHERE source='forms' AND ts>=date('now') AND type IN ('form_sent','form_sent_unconfirmed','form_failed','form_skipped','form_captcha_refused','form_error','form_rerouted','form_given_up','form_retry_later','form_no_honest_answer','form_skipped_quietly') GROUP BY type ORDER BY n DESC
+type	n	firms
+form_failed	127	107
+form_sent	120	120
+form_skipped	106	101
+form_rerouted	51	44
+form_retry_later	35	35
+form_given_up	32	32
+form_error	24	24
+form_sent_unconfirmed	18	18
+form_captcha_refused	7	7
+(9 row(s))
+
+$ leadbot forms.firewall_report --days 2
+Firewall refusals: 24 plain 403 from their server, 2 they block automated visitors, 16 no detail recorded · plain-words resends: 15 of 15 done, 5 accepted, 9 refused again
+{
+ "since": "2026-12-14 11:58:48",
+ "total": 42,
+ "by_class": {
+  "waf_rule": 0,
+  "server_rule": 24,
+  "bot_block": 2,
+  "site_config": 0,
+  "unclear": 16
+ },
+ "top_sites": {
+  "server_rule": [
+   [
+    "ensuresc.com",
+    2
+   ],
+   [
+    "berkleys.co.uk",
+    2
+   ],
+   [
+    "eavespropertymanagement.co.uk",
+    2
+   ],
+   [
+    "provantagepropertysolutions.com",
+    2
+   ],
+   [
+    "ashburybloom.com",
+    2
+   ]
+  ],
+  "bot_block": [
+   [
+    "rightbridge.co.uk",
+    1
+   ],
+   [
+    "ktresidential.co.uk",
+    1
+   ]
+  ],
+  "unclear": [
+   [
+    "wrenmoreestates.co.uk",
+    1
+   ],
+   [
+    "amksafetyconsultancy.co.uk",
+    1
+   ],
+   [
+    "apmdltd.co.uk",
+    1
+   ],
+   [
+    "provantagepropertysolutions.com",
+    1
+   ],
+   [
+    "nestlet.co.uk",
+    1
+   ]
+  ]
+ },
+ "examples": {
+  "server_rule": [
+   {
+    "message": 348,
+    "site": "ensuresc.com",
+    "note": "the site's server refused it (HTTP 403)"
+   },
+   {
+    "message": 475,
+    "site": "manage-my-property.co.uk",
+    "note": "apache 403: plain 403 \"403 Access Forbidden\""
+   },
+   {
+    "message": 498,
+    "site": "apmdltd.co.uk",
+    "note": "apache 403: plain 403"
+   }
+  ],
+  "bot_block": [
+   {
+    "message": 487,
+    "site": "rightbridge.co.uk",
+    "note": "Cloudflare 403: blocked"
+   },
+   {
+    "message": 488,
+    "site": "ktresidential.co.uk",
+    "note": "Cloudflare 403: blocked"
+   }
+  ],
+  "unclear": [
+   {
+    "message": 122,
+    "site": "wrenmoreestates.co.uk",
+    "note": "form service refused it (HTTP 403)"
+   },
+   {
+    "message": 145,
+    "site": "amksafetyconsultancy.co.uk",
+    "note": "the site's server refused it (Contact Form 7, HTTP 403)"
+   },
+   {
+    "message": 159,
+    "site": "apmdltd.co.uk",
+    "note": "the site's server refused it (Contact Form 7, HTTP 403)"
+   }
+  ]
+ },
+ "plain_resend": {
+  "queued": 15,
+  "resent": 15,
+  "accepted": 5,
+  "refused_again": 9,
+  "other_failure": 1,
+  "waiting": 0
+ }
+}
