@@ -1,0 +1,102 @@
+== diag b4-r6-a at 2026-12-16T18:03:26Z (server time UTC) ==
+
+$ leadbot checker.contact_names --report --examples 60
+Stored first names that are not a person's (cleared tonight, kept in first_name_was): 0
+Already moved aside (first_name_was): 125
+Firms whose only addresses are valuations / sales / new-homes / careers / accounts inboxes (held from cold email): 16
+  #335 Mylako: valuations@mylako.com
+  #638 SAFE I.S.: sales@safeis.co.uk
+  #1726 PEACEFUL SUITES LTD: bookings@peacefulsuites.com
+  #2236 VAUXHALL CROSS ISLAND LIMITED: sales@vauxhallcrossisland.com
+  #2488 Risk Warden Ltd: sales@riskwarden.com
+  #2826 REDBRIDGE FIRE LTD: sales@redbridgefire.com
+  #2856 Augustinian Care - St George's Park: sales@stgeorgespark.co.uk
+  #2978 EASTCOTE HERITAGE PALACE LIMITED: bookings@eastcoteheritagepalace.co.uk
+  #3096 MAYFAIR PROPERTY SERVICES LDN LTD: sales@mayfairpropertyservicesldn.com
+  #3153 HI - Residential Limited: sales@hi-residential.com
+  #3170 Fire Guard Services Limited: sales@fireguardservices.com
+  #3803 Londinium Residential: sales@ldn-r.com
+  #4032 Circle Residential: viewings@circleresidential.com
+  #4113 The Property Specialists Ltd: sales@thepropertyspecialists.co.uk
+  #4139 Goldstone Letting and Management Ltd: marketing@thegoldstone.co.uk
+  #4243 Lincoln Realty London Ltd: sales@lincolnrealty.co.uk
+
+$ leadbot finder.rates --probe --council croydon --files 3
+Council business-rates (NNDR) lists: read-only probe, nothing stored (company ratepayers only are counted; company names only are shown)
+Never used: Barnet, Camden ('not for marketing' on their registers) - not read
+London boroughs' own sites this run: 1
+Croydon (www.croydon.gov.uk): sitemaps read 1; business-rates data pages 3
+    https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/manage-business-rates-my-account
+    https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/business-rates-freedom-information-requests
+    https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/business-rate-reductions/unoccupied-properties-business-rates-relief
+    page https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/manage-business-rates-my-account: files linked 1
+      My account business rates user guide (PDF, 445KB)  https://www.croydon.gov.uk/sites/default/files/2025-10/my-account-citizens-access-business-rates-guide-october-2025.pdf
+    note: We’ve updated the look and feel of My Account to make it easier to use and find what you’re looking for.
+    page https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/business-rates-freedom-information-requests: files linked 3
+      Download the report of empty properties: Quarter 1 https://www.croydon.gov.uk/sites/default/files/2026-06/empty-properties-q1.xlsx
+      Download the report of new accounts: Quarter 1 (XL https://www.croydon.gov.uk/sites/default/files/2026-06/new-accounts-q1.xlsx
+      Download the report of all accounts: Quarter 1 (XL https://www.croydon.gov.uk/sites/default/files/2026-06/all-accounts-including-those-with-relief-q1.xlsx
+    note: Business rates freedom of information requests
+    FILE Croydon | www.croydon.gov.uk/sites/default/files/2026-06/empty-properties-q1.xlsx
+      columns (8): Property Reference Number | Primary Liable party name | Full Property Address | Current Analysis Code Description | Current Rateable Value | Primary Liable Party Contact Add | Current Prop Exemption Start Date | Current Prop Exemption Description
+      read as: {'ratepayer': 'Primary Liable party name', 'description': 'Current Analysis Code Description', 'address': ['Full Property Address']}
+      rows 377; ratepayers named 377; companies (Ltd/LLP/PLC/CIC) 231 = 85 distinct; not companies (people / sole traders / others, never used) 146; company rows rated in our area 231 (no postcode 0)
+      distinct company names: property / estate / management words 19 (in our area 19); repair / maintenance words 1 (in our area 1); the finder would look up 6 (in our area 6); already known to us 0
+        e.g. Anglo Scandinavian Estates 3 Llp                                                 CR0 1JD
+        e.g. Fortune Estates Limited                                                          CR0 1YD
+        e.g. Bluegate Housing Limited                                                         SE25 4PQ
+        e.g. Social Housing Plus Bensham Lane Ltd                                             CR7 7EU
+        e.g. Selsdon Estates Op Co Ltd                                                        CR2 8YA
+        e.g. A A Homes And Housing (Metro Point) Property Limited                             CR0 2EU
+    FILE Croydon | www.croydon.gov.uk/sites/default/files/2026-06/new-accounts-q1.xlsx
+      columns (7): Property Reference Number | Primary Liable party name | Property Address | Account Created Date | Account Start date | Rateable Value |  Analysis Code Description
+      read as: {'ratepayer': 'Primary Liable party name', 'description': ' Analysis Code Description', 'address': ['Property Address']}
+      rows 392; ratepayers named 392; companies (Ltd/LLP/PLC/CIC) 293 = 192 distinct; not companies (people / sole traders / others, never used) 99; company rows rated in our area 293 (no postcode 0)
+      distinct company names: property / estate / management words 25 (in our area 25); repair / maintenance words 3 (in our area 3); the finder would look up 8 (in our area 8); already known to us 1
+        e.g. Wildstone Estates Limited                                                        CR0 2JG
+        e.g. Clore Estates Ltd                                                                CR2 6AH
+        e.g. Harley Realty Limited                                                            CR0 1UJ
+        e.g. Daughters Of Zion Property Management Ltd                                        CR0 3PA
+        e.g. Kb Real Estate Management Limited                                                CR0 4NE
+        e.g. Anglo Scandinavian Estates 3 Llp                                                 CR0 1JD
+    page https://www.croydon.gov.uk/business-licences-and-tenders/business-rates/business-rate-reductions/unoccupied-properties-b: files linked 0
+    Croydon: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Verdict: a council's file is used only after a person has read its page and re-use terms and listed it in limits finder.rates.files; '!!' (not for marketing) = never; Barnet and Camden = never.
+
+$ leadbot finder.rates --probe --council merton --files 2
+Council business-rates (NNDR) lists: read-only probe, nothing stored (company ratepayers only are counted; company names only are shown)
+Never used: Barnet, Camden ('not for marketing' on their registers) - not read
+London boroughs' own sites this run: 1
+Merton (www.merton.gov.uk): sitemaps read 1; business-rates data pages 2
+    https://www.merton.gov.uk/business-and-consumers/business-rates/business-rates-foi
+    https://www.merton.gov.uk/business-and-consumers/business-rates/business-rates-discounts-and-relief/empty-property-business-rate-relief
+    page https://www.merton.gov.uk/business-and-consumers/business-rates/business-rates-foi: files linked 44
+      All Business ratepayers and Properties (20 July 20 https://www.merton.gov.uk/sites/default/files/2026-07/All%20Business%20Rate%20payers%20and%20properties%2026%20July%202026.xlsx
+      All Business ratepayers and Properties (20 July 20 https://www.merton.gov.uk/sites/default/files/2026-07/All%20Business%20Rate%20payers%20and%20properties%2026%20July%202026%20%281%29.pdf
+      Property RV 20 April 2026                          https://www.merton.gov.uk/sites/default/files/2026-07/Property%20RV%2026%20July%202026.xlsx
+      Property RV 20 April 2026                          https://www.merton.gov.uk/sites/default/files/2026-07/Property%20RV%2026%20July%202026%20%281%29.pdf
+      Reliefs and Discounts 20July 2026                  https://www.merton.gov.uk/sites/default/files/2026-07/Reliefs%20and%20Discounts%2026%20July%202026.xlsx
+      Reliefs and Discounts 20July 2026                  https://www.merton.gov.uk/sites/default/files/2026-07/Reliefs%20and%20Discounts%2026%20July%202026%20%281%29.pdf
+      Reliefs and Discounts 6 December 2025              https://www.merton.gov.uk/sites/default/files/2025-12/Reliefs%20and%20Discounts%206%20December%202025%20%281%29.pdf
+      Reliefs and Discounts 6 December 2025              https://www.merton.gov.uk/sites/default/files/2025-12/Reliefs%20and%20Discounts%206%20December%202025.xlsx
+    note: Business rates freedom of information requests
+    note: This data will be updated bi-annually, in July and December.
+    note: This does not include sole traders or individual’s name - snapshot as at 6 December 2025
+    FILE Merton | www.merton.gov.uks%20Rate%20payers%20and%20properties%2026%20July%202026.xlsx
+      columns (8): PlaceRef | Ratepayer | PropAddress1 | PropAddress2 | PropAddress3 | PropAddress4 | PropAddress5 | PropPostCode
+      read as: {'ratepayer': 'Ratepayer', 'postcode': 'PropPostCode', 'address': ['PropAddress1', 'PropAddress2', 'PropAddress3', 'PropAddress4']}
+      rows 5274; ratepayers named 4228; companies (Ltd/LLP/PLC/CIC) 3720 = 2438 distinct; not companies (people / sole traders / others, never used) 508; company rows rated in our area 3717 (no postcode 3)
+      distinct company names: property / estate / management words 123 (in our area 123); repair / maintenance words 77 (in our area 77); the finder would look up 27 (in our area 27); already known to us 9
+        e.g. Ellisons Estate Agents Ltd                                                       SW20 8NE
+        e.g. KVS Property Management Ltd                                                      SM4 5BX
+        e.g. NHS Property Services Ltd                                                        SW19 3DA
+        e.g. Maple Tree Estates Limited                                                       SW19 2LP
+        e.g. Samuel Estates (UK) Ltd                                                          SW19 2RT
+        e.g. SW19 Estate Agents Ltd                                                           SW19 2AB
+    FILE Merton | www.merton.gov.uk/default/files/2026-07/Property%20RV%2026%20July%202026.xlsx
+      NO ratepayer column found; first row has 2 cells (names of columns or data - not shown)
+    page https://www.merton.gov.uk/business-and-consumers/business-rates/business-rates-discounts-and-relief/empty-property-busin: files linked 0
+    note: The owner is entitled to possession only in his capacity as the personal representative of a deceased person.
+    note: We are no longer able to attend to personal visitors at the Civic Centre.
+    Merton: no ban sentence found on 2 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Verdict: a council's file is used only after a person has read its page and re-use terms and listed it in limits finder.rates.files; '!!' (not for marketing) = never; Barnet and Camden = never.
