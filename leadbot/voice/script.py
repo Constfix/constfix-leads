@@ -84,7 +84,8 @@ OPT_OUT = re.compile(
     r"no thank(?:s| you)|how did you get (?:this|my|our) number|this is (?:a )?(?:scam|spam)|reported? (?:you|this)|"
     # the opening offers 'if you'd rather we didn't call, just say so': every way of saying so
     r"rather (?:you|we) (?:didn'?t|did not|don'?t|do not)(?: call| ring| phone)?|"
-    r"rather not (?:be )?(?:called|contacted|rung)|(?:don'?t|do not) want (?:any )?(?:more |these |your )?(?:calls?|to be called)|no (?:more )?calls|"
+    r"rather not (?:be )?(?:called|contacted|rung)|"
+    r"(?:don'?t|do not) want (?:any )?(?:more |these |your )?(?:calls?|to be called)|no (?:more )?calls|"
     r"(?:please )?don'?t (?:bother|call back))")
 
 
