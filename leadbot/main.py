@@ -270,8 +270,9 @@ def job_big_managers(ctx):
     except Exception as e:   # noqa: BLE001 - never stops the sweep
         log.warning("park_recover failed: %s", type(e).__name__)
     try:                     # lead 16 Dec (one-off): name-only links of 3+ block agents get one strict re-check
-        from .finder.agent_relink import recheck_name_links
+        from .finder.agent_relink import recheck_by_company_search, recheck_name_links
         recheck_name_links(ctx)
+        recheck_by_company_search(ctx)   # then one Companies House search for the ones still not proved
     except Exception as e:   # noqa: BLE001 - never stops the sweep
         log.warning("link re-check failed: %s", type(e).__name__)
     res = sweep(ctx)

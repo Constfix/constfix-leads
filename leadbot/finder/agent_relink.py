@@ -41,7 +41,8 @@ from .store import Store, _contains, homepage, name_tokens, norm_company_no, reg
 
 SOURCE = "agent_relink"
 MIN_BLOCKS = 3
-PER_DAY = 25                   # website lookups a day (tunable finder.agent_relink_per_day; 0 = off)
+PER_DAY = 51                   # website lookups a day (tunable finder.agent_relink_per_day; 0 = off). Lead 16 Dec:
+                               # 25 + card B's 26 (rmc_self.agent_firms is spent: live 26 lookups -> 0 verified)
 RUN_EVERY_MIN = 30             # the free link pass and the lookups at most this often (ch_bulk.discover runs often)
 COLUMNS = (("relink", "TEXT"), ("relink_at", "TEXT"))
 GOOD = ("verified", "contacted", "replied", "approved")
@@ -712,6 +713,94 @@ def recheck_name_links(ctx, limit: int = 10, budget_s: float = 120.0) -> dict:
     return out
 
 
+CH_RECHECK_KEY = "link_recheck_ch:v1:"
+CH_RECHECK_PER_DAY = 20          # Companies House name searches a day for this (lead 16 Dec: ~20)
+CH_CONSUMER = "link_recheck"
+
+
+def _take_ch(ctx) -> bool:
+    """One Companies House call for the link re-check, inside the finder's day allowance (like officers.take_ch_unit):
+    counted where the finder counts (finder_used:ch_requests:<day>) and under its own label
+    (finder_used:ch_requests:link_recheck:<day>), at most CH_RECHECK_PER_DAY, never once the day's total is used.
+    False = no call (also when the count can't be written)."""
+    from .store import Store
+    db, day = ctx.db, ctx.now().date()
+    try:
+        daily = int((ctx.tunables.get("finder", default={}) or {}).get(
+            "ch_requests_per_day", Store.DEFAULT_DAILY["ch_requests"]) or Store.DEFAULT_DAILY["ch_requests"])
+    except (TypeError, ValueError, AttributeError):
+        daily = Store.DEFAULT_DAILY["ch_requests"]
+    total_key, mine_key = f"finder_used:ch_requests:{day}", f"finder_used:ch_requests:{CH_CONSUMER}:{day}"
+    try:
+        total, mine = int(db.kv_get(total_key, "0") or 0), int(db.kv_get(mine_key, "0") or 0)
+    except (TypeError, ValueError):
+        return False
+    if mine >= CH_RECHECK_PER_DAY or total >= daily:
+        return False
+    try:
+        db.kv_set(mine_key, str(mine + 1))
+        db.kv_set(total_key, str(total + 1))
+    except Exception:                   # noqa: BLE001 - a read-only database: no count, no call
+        return False
+    return True
+
+
+def recheck_by_company_search(ctx, limit: int = CH_RECHECK_PER_DAY) -> dict:
+    """Lead 16 Dec: a name-only link the site re-check could not prove (kv link_recheck:v1 'not proved ...') gets ONE
+    Companies House name search for the agent's own company - exactly one ACTIVE corporate company whose name is
+    exactly the agent's (= the firm's) name. When its number is the number the checker proved for the firm, the
+    company-number rule promotes the link ('company number (CH search)'); otherwise nothing changes. A firm with no
+    proved company number can't be decided this way: no call. Calls: _take_ch (own label, <= CH_RECHECK_PER_DAY a day,
+    never past the day's total); none left -> waits for the next day. Once per link (kv link_recheck_ch:v1:<key>)."""
+    db = ctx.db
+    out = {"looked": 0, "searched": 0, "proved": 0, "not_proved": 0, "no_number": 0}
+    if not getattr(ctx.settings, "companies_house_key", None):
+        return out
+    ensure_link_col(db)
+    from ..checker import apis
+    rows = db.all("SELECT key, label, blocks, firm_id FROM ch_agents WHERE link_how=? AND blocks >= ? AND firm_id IS "
+                  "NOT NULL AND state NOT IN ('stale', 'merged') ORDER BY blocks DESC, key", (NAME_ONLY, MIN_BLOCKS))
+    for r in rows:
+        if out["looked"] >= limit:
+            break
+        if not (db.kv_get(RECHECK_KEY + r["key"]) or "").startswith("not proved") or db.kv_get(CH_RECHECK_KEY + r["key"]):
+            continue                    # the free site re-check first; and each link once
+        firm = db.one("SELECT * FROM firms WHERE id=?", (r["firm_id"],))
+        own = norm_company_no(firm["company_no"]) if firm is not None else None
+        out["looked"] += 1
+        if not own:
+            out["no_number"] += 1
+            db.kv_set(CH_RECHECK_KEY + r["key"], "no proved company number for the firm (no call)")
+            continue
+        if not _take_ch(ctx):
+            out["allowance"] = "used up today"
+            break                       # the rest wait for tomorrow's allowance
+        try:
+            recs = apis.ch_search(ctx, r["label"] or firm["name"])
+        except apis.APIError as e:      # Companies House down / refused: try again on a later run
+            out["error"] = str(e)[:80]
+            break
+        out["searched"] += 1
+        nos = {norm_company_no(x["number"]) for x in recs
+               if apis.is_corporate_record(x) and akey(x["name"]) == r["key"]} - {None}
+        if nos == {own}:
+            db.execute("UPDATE ch_agents SET link_how=? WHERE key=? AND firm_id=? AND link_how=?",
+                       (f"{STRICT_NUMBER} (CH search)", r["key"], r["firm_id"], NAME_ONLY))
+            db.log_event("agent_link_rechecked", r["firm_id"], "ch_agents",
+                         {"key": r["key"], "blocks": int(r["blocks"] or 0), "how": STRICT_NUMBER,
+                          "from": "Companies House search"})
+            db.kv_set(CH_RECHECK_KEY + r["key"], f"proved: {STRICT_NUMBER}")
+            out["proved"] += 1
+        else:
+            why = ("no active company with exactly its name" if not nos else
+                   "two companies with exactly its name" if len(nos) > 1 else "the firm's number is another company's")
+            db.kv_set(CH_RECHECK_KEY + r["key"], f"not proved: {why}")
+            out["not_proved"] += 1
+    if out["looked"]:
+        db.log_event("agent_link_recheck_ch_run", source="ch_agents", data=out)
+    return out
+
+
 def flag_links(ctx, force: bool = False) -> dict | None:
     """Once (kv FLAG_KEY): every existing link with no link_how is judged - proved by the strict matcher now ->
     '<rule> (re-proved)'; the firm's name is exactly the agent's -> 'name_only'; else 'unproved'. Links are kept
@@ -836,6 +925,10 @@ def report_lines(db, top: int = 30, cap: int | None = None) -> list[str]:
         rc = db.all("SELECT value, COUNT(*) n FROM kv WHERE key LIKE ? GROUP BY 1 ORDER BY 2 DESC", (RECHECK_KEY + "%",))
         if rc:
             out.append("  name-only links re-checked once: " + ", ".join(f"{r['value']} {r['n']}" for r in rc))
+        rc = db.all("SELECT value, COUNT(*) n FROM kv WHERE key LIKE ? GROUP BY 1 ORDER BY 2 DESC",
+                    (CH_RECHECK_KEY + "%",))
+        if rc:
+            out.append("  then one Companies House search: " + ", ".join(f"{r['value']} {r['n']}" for r in rc))
     except Exception:                    # noqa: BLE001 - the column comes with the first agents run
         pass
     out += ["", f"Top {top} lost agents (blocks, name -> what relink does):"]

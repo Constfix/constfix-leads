@@ -112,3 +112,79 @@ def test_the_job_runs_it_and_the_report_shows_it(world):
     R.recheck_name_links(ctx)
     text = "\n".join(R.report_lines(ctx.db, 5))
     assert "name-only links re-checked once:" in text and "not proved (link stays a name hint) 1" in text
+
+
+# ---------------------------------------------------------------- then ONE Companies House search (lead 16 Dec)
+def rec(name, no, status="active", typ="ltd"):
+    return {"number": no, "name": name, "type": typ, "status": status, "postcode": "N1 1AA"}
+
+
+@pytest.fixture
+def searched(ctx, monkeypatch):
+    from leadbot.checker import apis
+    ctx.settings.companies_house_key = "test-key"
+    calls = []
+    answers = {"ALFRED PROPERTY MANAGEMENT": [rec("ALFRED PROPERTY MANAGEMENT LIMITED", "07111111"),
+                                             rec("ALFRED PROPERTY SERVICES LTD", "07000009")],
+               "AVERYS PROPERTY MANAGEMENT": [rec("AVERYS PROPERTY MANAGEMENT LTD", "07999999")],
+               "PINEFLAT": [rec("PINEFLAT LIMITED", "07333333", status="dissolved")]}
+
+    def fake_search(c, name):
+        calls.append(name)
+        return answers.get(name, [])
+    monkeypatch.setattr(apis, "ch_search", fake_search)
+    for label, no in (("ALFRED PROPERTY MANAGEMENT", "7111111"), ("AVERYS PROPERTY MANAGEMENT", "07222222"),
+                      ("PINEFLAT", "07333333"), ("CADMUS PROPERTY", None), ("HONEYDELL BLOCK MANAGEMENT", "07444444")):
+        linked(ctx, label, 5, label.title(), label.lower().replace(" ", "") + ".test", company_no=no)
+        if label != "HONEYDELL BLOCK MANAGEMENT":                       # Honeydell: site re-check not done yet
+            ctx.db.kv_set(R.RECHECK_KEY + agents.akey(label), "not proved (link stays a name hint)")
+    return ctx, calls
+
+
+def test_one_search_and_the_company_number_rule_decides(searched):
+    ctx, calls = searched
+    day = ctx.now().date()
+    out = R.recheck_by_company_search(ctx)
+    assert out == {"looked": 4, "searched": 3, "proved": 1, "not_proved": 2, "no_number": 1}
+    assert sorted(calls) == ["ALFRED PROPERTY MANAGEMENT", "AVERYS PROPERTY MANAGEMENT", "PINEFLAT"]   # Cadmus: no
+    assert how(ctx, "ALFRED PROPERTY MANAGEMENT") == "company number (CH search)"      # its number, written short
+    assert how(ctx, "AVERYS PROPERTY MANAGEMENT") == "name_only"                       # another company's number
+    assert how(ctx, "PINEFLAT") == "name_only"                                         # dissolved: no proof
+    assert how(ctx, "CADMUS PROPERTY") == how(ctx, "HONEYDELL BLOCK MANAGEMENT") == "name_only"
+    kv = {k: ctx.db.kv_get(R.CH_RECHECK_KEY + k) for k in ("averys property management", "cadmus property",
+                                                         "honeydell block management")}
+    assert kv == {"averys property management": "not proved: the firm's number is another company's",
+                  "cadmus property": "no proved company number for the firm (no call)",
+                  "honeydell block management": None}
+    assert ctx.db.kv_get(f"finder_used:ch_requests:{day}") == "3"                     # the shared day allowance
+    assert ctx.db.kv_get(f"finder_used:ch_requests:link_recheck:{day}") == "3"        # under its own label
+    assert R.recheck_by_company_search(ctx)["looked"] == 0 and len(calls) == 3        # once per link
+    from leadbot.checker import big_managers as bm
+    fid = ctx.db.scalar("SELECT firm_id FROM ch_agents WHERE key='alfred property management'")
+    assert bm.ch_blocks(ctx.db, ctx.db.one("SELECT * FROM firms WHERE id=?", (fid,))) == 5    # now routes / line
+
+
+def test_day_cap_and_the_shared_total(searched):
+    ctx, calls = searched
+    day = ctx.now().date()
+    ctx.db.kv_set(f"finder_used:ch_requests:link_recheck:{day}", str(R.CH_RECHECK_PER_DAY))     # its 20 used
+    out = R.recheck_by_company_search(ctx)
+    assert out["searched"] == 0 and out["allowance"] == "used up today" and calls == []
+    assert ctx.db.kv_get(R.CH_RECHECK_KEY + "alfred property management") is None              # tomorrow
+    ctx.db.kv_set(f"finder_used:ch_requests:link_recheck:{day}", "0")
+    ctx.db.kv_set(f"finder_used:ch_requests:{day}", "8000")                                     # the day's total
+    assert R.recheck_by_company_search(ctx)["searched"] == 0 and calls == []
+    assert R.CH_RECHECK_PER_DAY == 20
+
+
+def test_no_key_no_call(searched):
+    ctx, calls = searched
+    ctx.settings.companies_house_key = None
+    assert R.recheck_by_company_search(ctx)["looked"] == 0 and calls == []
+
+
+def test_the_job_runs_the_search_after_the_site_recheck():
+    import inspect
+    from leadbot import main
+    src = inspect.getsource(main.job_big_managers)
+    assert src.index("recheck_name_links(ctx)") < src.index("recheck_by_company_search(ctx)")

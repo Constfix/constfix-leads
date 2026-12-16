@@ -658,7 +658,11 @@ def mark_agent_from_site(ctx, company_no: str | None, name: str, postcode: str |
 # At most finder.rmc_agents_per_day lookups a day (code default below). Never counted in ch_bulk / ch_agents: the
 # 'Companies House lists N ...' line stays Companies House's own count.
 AGENT_MIN_BLOCKS = 2
-AGENT_LOOKUPS_PER_DAY = 100
+AGENT_LOOKUPS_PER_DAY = 0       # lead 16 Dec: card B is spent (live first run 18:54: 26 lookups -> 1 firm, rejected
+                                # as a registered-office service; every agent group handled) - its lookups go to the
+                                # agent path's lost agents (agent_relink.PER_DAY 25 -> 51). The pass still sorts new
+                                # groups (excluded / known / agent path) with no lookup; finder.rmc_agents_per_day > 0
+                                # switches the lookups back on.
 
 
 def _agent_cap(ctx) -> int:

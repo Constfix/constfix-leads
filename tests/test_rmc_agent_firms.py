@@ -32,6 +32,8 @@ def firm(ctx, name, domain, postcode=None, company_no=None):
 def setup(ctx, web):
     sites, calls = web
     ctx.settings.companies_house_key = None                       # no Companies House search in this test
+    ctx.tunables.get = (lambda *a, default=None, _o=ctx.tunables.get:   # the mechanism (live default 0: spent)
+                        100 if a == ("finder", "rmc_agents_per_day") else _o(*a, default=default))
     blocks(ctx, "PINEWOOD BLOCK MANAGEMENT LTD 4 HIGH STREET", 3, "NW3 1AA")        # new to us -> looked up
     blocks(ctx, "SOLO BLOCKS LTD", 1, "E2 2AA")                                     # 1 block: not this pass
     blocks(ctx, "QUILLSTONE BLOCK MANAGEMENT", 4, "SW8 2LE", prefix="QST")           # excluded client
@@ -105,3 +107,18 @@ def test_run_calls_the_pass_and_priority_base():
     assert "agent_firms(ctx, store" in inspect.getsource(rmc_self.run)
     # release 6: R3 card C raised agent_relink to 0.55; card B's agents (rmc_agent) stay above it at 0.6
     assert priority.SOURCE_BASE["rmc_agent"] == 0.6 > priority.SOURCE_BASE["agent_relink"]
+
+
+def test_card_b_is_spent_live_its_lookups_went_to_the_lost_agents(ctx, web):
+    """Lead 16 Dec: live first run 26 lookups -> 1 firm, rejected (registered-office service). Code default 0 now:
+    new agent groups are still sorted (excluded / known / agent path), none is looked up; the agent path's lost-agent
+    lookups get the 26 (agent_relink.PER_DAY 25 -> 51)."""
+    from leadbot.finder import agent_relink
+    sites, calls = web
+    ctx.settings.companies_house_key = None
+    assert rmc_self.AGENT_LOOKUPS_PER_DAY == 0 and rmc_self._agent_cap(ctx) == 0
+    assert agent_relink.PER_DAY == 51 and agent_relink.per_day(ctx) == 51
+    blocks(ctx, "PINEWOOD BLOCK MANAGEMENT LTD", 3, "NW3 1AA")
+    blocks(ctx, "SMITH ACCOUNTANTS", 2, "E3 3AA")
+    st = rmc_self.agent_firms(ctx, Store(ctx))
+    assert st["looked_up"] == 0 and st["waiting"] == 1 and st["skip"] == 1 and calls == []
