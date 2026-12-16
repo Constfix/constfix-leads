@@ -7,6 +7,7 @@ import pytest
 
 from leadbot.checker import blocks
 from leadbot.checker.check import base_sendable, contact_sendable
+from tests.test_checker_gate import gctx, mk  # noqa: F401  (fixture)
 
 D = "plymouthwharf.com"
 
@@ -61,3 +62,34 @@ def test_a_blocks_info_address_still_works_and_other_firms_are_unchanged(ctx):
     other, ocid = _block(ctx, "directors@acmelettings.co.uk", source="directory:tpo", domain="acmelettings.co.uk")
     assert blocks.contact_ok(ctx, _c(ctx, ocid))                       # a managing agent's firm: not a block
     assert blocks.recheck_contacts(ctx) == []
+
+
+def test_block_rule_fails_closed_on_a_database_error(ctx, monkeypatch):
+    """Review A8: 'database is locked' must not skip the block rule (a stub database without tables still passes)."""
+    import sqlite3
+
+    class Locked:
+        def one(self, *a, **k):
+            raise sqlite3.OperationalError("database is locked")
+
+    class Stub:
+        def one(self, *a, **k):
+            raise sqlite3.OperationalError("no such table: firms")
+    from types import SimpleNamespace
+    c = {"firm_id": 1, "email": "directors@x.co.uk"}
+    assert blocks.contact_ok(SimpleNamespace(db=Locked()), c) is False
+    assert blocks.contact_ok(SimpleNamespace(db=Stub()), c) is True
+
+
+def test_gate_refuses_a_blocks_form_on_another_website(gctx):
+    """Review A8: whatever later re-look set form_url to, a residents' block is only ever sent its OWN site's form."""
+    import json
+    from leadbot.checker import send_gate
+    notes = json.dumps({"fields": ["name", "email", "message"], "kind": "general"})
+    away = mk(gctx, "QUAY 430 MANAGEMENT LIMITED", "quay430.co.uk", email="info@quay430.co.uk", source="rmc_self",
+              channel="form", form_url="https://www.some-agent.co.uk/contact", form_notes=notes)
+    ok, why = send_gate(gctx, away, "form")
+    assert not ok and "only a form on its own website" in why
+    home = mk(gctx, "ARCHER COURT MANAGEMENT COMPANY LIMITED", "archercourt.co.uk", email="info@archercourt.co.uk",
+              source="rmc_self", channel="form", form_url="https://archercourt.co.uk/contact", form_notes=notes)
+    assert "only a form on its own website" not in send_gate(gctx, home, "form")[1]

@@ -406,6 +406,10 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
         notes = json.loads(firm["form_notes"] or "{}")
         if ctx.forms_paused:
             return False, "forms paused"
+        if (firm["source"] or "") == "rmc_self":   # review A8: a residents' block - only a form on its OWN website,
+            from .blocks import own_host            # whatever later re-look (refind / requeue) set form_url to
+            if not own_host(firm["form_url"], {firm["domain"], norm_domain(firm["website"] or "")}):
+                return False, "residents' block company: only a form on its own website"
         if notes.get("captcha") and not assist:   # Ray (15 Dec): only forms without a CAPTCHA, rotation included
             return False, f"form has a CAPTCHA ({', '.join(notes.get('captcha_kind') or ['yes'])})"
         from .check import usable_form

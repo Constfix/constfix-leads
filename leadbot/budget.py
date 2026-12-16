@@ -19,7 +19,10 @@ PRICES = {
 }
 
 
-OWN_LINES = ("anthropic_ws_sites",)   # spend lines with their own monthly cap (finder/claude_sites.py)
+# spend lines with their own monthly cap, never paid-data spend (review B6: one list for both Claude finders -
+# LEAD3's claude_search 'anthropic_ws' and BLOCKB's claude_sites 'anthropic_ws_sites'; a cent there must never stop
+# Brave's free share while budget.default_monthly_usd is 0)
+OWN_LINES = ("anthropic_ws", "anthropic_ws_sites")
 PACE_BLOCKS = {"brave": 6}         # LEAD3: free share spread over the day (see Budget.paced_share)
 
 
