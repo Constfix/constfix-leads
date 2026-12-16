@@ -1,0 +1,111 @@
+== diag 20261216-imp6-c at 2026-12-16T00:04:46Z (server time UTC) ==
+
+$ sql: SELECT id, substr(query,1,95) q, found, last_run, retired FROM keywords WHERE source='directory:tpi'
+id	q	found	last_run	retired
+11798	https://www.tpi.org.uk/tpi-community/member-directory/?region=London&q=&services=&page=1	3	2026-12-15 13:53:15	0
+11799	https://www.tpi.org.uk/tpi-community/member-directory/?region=South+East&q=&services=&page=1	34	2026-12-15 13:53:27	0
+12844	https://www.tpi.org.uk/tpi-community/member-directory/?region=East+of+England&q=&services=&page	35	2026-12-15 14:13:42	0
+(3 row(s))
+
+$ sql: SELECT source, COUNT(*) n, MAX(created_at) last FROM firms WHERE source LIKE 'directory:%' GROUP BY source
+source	n	last
+directory:fia	19	2026-12-15 18:50:20
+directory:ipla	4	2026-12-15 19:14:47
+directory:lca	100	2026-12-15 18:35:36
+directory:rics	7	2026-12-16 00:03:37
+directory:tpi	72	2026-12-15 14:13:42
+directory:tpo	51	2026-12-16 00:03:03
+(6 row(s))
+
+$ sql: SELECT key, substr(value,1,200) v FROM kv WHERE key LIKE 'tunable%' OR key LIKE 'directories%' LIMIT 10
+key	v
+(0 row(s))
+
+$ sql: SELECT type, source, substr(data,1,200) d, ts FROM events WHERE source LIKE 'directory:%' ORDER BY id DESC LIMIT 10
+type	source	d	ts
+found	directory:rics	{"keyword": "https://www.ricsfirms.com/sitemap/offices/", "name_placeholder": false}	2026-12-16 00:03:37
+found	directory:rics	{"keyword": "https://www.ricsfirms.com/sitemap/offices/", "name_placeholder": false}	2026-12-16 00:03:25
+found	directory:rics	{"keyword": "https://www.ricsfirms.com/sitemap/offices/", "name_placeholder": false}	2026-12-16 00:03:07
+found	directory:tpo	{"keyword": "https://www.tpos.co.uk/businesses-sitemap7.xml", "name_placeholder": false}	2026-12-16 00:03:03
+found	directory:tpo	{"keyword": "https://www.tpos.co.uk/businesses-sitemap7.xml", "name_placeholder": false}	2026-12-16 00:02:42
+found	directory:tpo	{"keyword": "https://www.tpos.co.uk/businesses-sitemap7.xml", "name_placeholder": false}	2026-12-16 00:02:36
+found	directory:tpo	{"keyword": "https://www.tpos.co.uk/businesses-sitemap7.xml", "name_placeholder": false}	2026-12-16 00:02:27
+found	directory:rics	{"keyword": "https://www.ricsfirms.com/sitemap/offices/", "name_placeholder": false}	2026-12-15 20:58:15
+found	directory:rics	{"keyword": "https://www.ricsfirms.com/sitemap/offices/", "name_placeholder": false}	2026-12-15 20:42:18
+found	directory:rics	{"keyword": "https://www.ricsfirms.com/sitemap/offices/", "name_placeholder": false}	2026-12-15 20:42:00
+(10 row(s))
+
+$ leadbot tools.dircheck --source tpi --pages 3 --profiles 0
+tpi: ON (built-in); source tag directory:tpi; segment core; cards
+  3 start URL(s); reading up to 3 listing page(s), 0 profile(s) each
+page 1: https://www.tpi.org.uk/tpi-community/member-directory/?region=London&q=&services=&page=1
+  status 200 blocked=False error=None final=https://www.tpi.org.uk/tpi-community/member-directory/?region=London&q=&services=&page=1 size=129368
+  20 cards
+  2ManageProperty Ltd                      TW6 6DD   -        core         https://2mangeproperty.co.uk             kept
+  A Dandy Wren                             N1 7BJ    -        core         https://www.adandywren.com               kept
+  ART-M Block Management Limited           N10 1NH   -        core         https://www.art-mbm.com                  kept
+  Acorn Estate Management Ltd              BR2 9HG   -        core         https://www.acorngroup.co.uk/estatemanag kept
+  Adelaide Jones & Co Ltd                  W1H 1NW   -        core         https://www.adelaidejones.co.uk          kept
+  Albion Residential Group Ltd             EC1V 2NX  -        core         -                                        no website link
+  Alliance Managing Agents Limited         E14 9UD   -        core         http://www.alliancema.co.uk              kept
+  Altus PM Ltd                             TW9 1BP   -        core         https://altus-pm.com/                    kept
+  Andrew Purnell & Co                      SW20 0LP  -        core         https://www.andrewpurnell.co.uk/         kept
+  Ariston Properties Limited               N19 3QN   -        core         https://www.aristonproperty.co.uk        kept
+  Aspect Property Management Limited       CB2 1JP   -        core         https://www.aspectpropertymanagement.co. kept
+  Aspire Block and Estate Management Limit WD24 7ND  -        core         https://www.aspire-management.co.uk      kept
+  BW Residential Limited                   SO45 2QL  -        core         https://www.bwresidential.co.uk          kept
+  Banner Property Services Limited         HP12 3YZ  -        core         https://www.bpsltd.co.uk/                kept
+  Beckenham and Bromley Property Managemen DA3 8RN   -        core         http://www.becbromprop.co.uk/            kept
+  Bespoke Property Management (BPM) Limite W1S 2FB   -        core         https://bpm.london                       kept
+  Blue Crystal Property Management         W4 5YG    -        core         https://bluecrystallondon.co.uk          kept
+  Bowood (London) Limited                  SW11 2LN  -        core         https://www.bowood.com                   kept
+  Brackenbury Property Management Ltd      W6 0LJ    -        core         https://www.brackenbury-management.co.uk kept
+  Broadoak Management Limited              LU7 9NB   -        core         https://www.broadoakmanagement.com       kept
+page 2: https://www.tpi.org.uk/tpi-community/member-directory/?region=London&q=&services=&page=2#page-listing
+  status 200 blocked=False error=None final=https://www.tpi.org.uk/tpi-community/member-directory/?region=London&q=&services=&page=2#page-listing size=134206
+  20 cards
+  Brunsfield Ltd                           W1D 2HZ   -        core         https://www.brunsfield.co.uk             kept
+  Bunn & Co (London) ltd                   SW1V 2LL  -        core         https://www.bunnandco.com                kept
+  Cadmus Property                          W2 5EU    -        core         https://www.cadmusproperty.co.uk/        kept
+  Castlereagh Management Limited           W1H 4QB   -        core         https://castlereagh.co.uk                kept
+  Caxtons Property Consultants             DA12 1BG  -        core         https://www.caxtons.com                  kept
+  Centro Plc                               SM2 5BN   -        core         https://www.centro.plc.uk/               kept
+  Christopher Laughton T/A Kemptons Lettin TW16 6QA  -        core         https://www.kemptonlettings.co.uk        kept
+  Churchill Estates Management Limited     BH24 3FA  -        core         https://www.cem.co.uk/                   kept
+  City Estates (London) Ltd                N16 5LG   -        core         -                                        no website link
+  Cluttons LLP                             EC4N 5AT  -        core         https://www.cluttons.com                 kept
+  Colin Bibra Estate Agents Limited        W13 9SJ   -        core         https://www.colinbibra.com/              kept
+  Colin Cohen Property Management          N3 1EU    -        core         https://ccpropman.com                    kept
+  Cotleigh Property                        N14 6EN   -        core         https://www.cotleigh.com                 kept
+  D&G Block Management                     SW1V 1DX  -        core         https://www.dngbm.co.uk                  kept
+  Dauntons Soar Management Limited         -         -        core         https://www.dauntonssaor.co.uk           kept
+  Denar Property Management                KT6 7LD   -        core         https://www.denarpropertymanagement.co.u kept
+  Diamond Move                             TW3 1PG   -        core         https://www.diamondmove.co.uk            kept
+  Dillons Management Limited               WD6 1QN   -        core         https://www.dillonsproperty.co.uk        kept
+  Encore Estate Management Ltd             CB2 1JP   -        core         https://www.encoreestates.co.uk          kept
+  Esskay Management Services LLP           SW6 4HS   -        core         https://esskay.management                kept
+page 3: https://www.tpi.org.uk/tpi-community/member-directory/?region=London&q=&services=&page=3#page-listing
+  status 200 blocked=False error=None final=https://www.tpi.org.uk/tpi-community/member-directory/?region=London&q=&services=&page=3#page-listing size=131846
+  20 cards
+  FPE Management                           TN39 5ES  -        core         https://www.fpemanagement.com            kept
+  Fairoak Estate Management                W4 5YA    -        core         https://www.fairoakestatemanagement.co.u kept
+  FirstPort Property Services Limited      NW1 2PL   -        core         -                                        no website link
+  FirstPort Retirement Property Services   NW1 2PL   -        core         -                                        no website link
+  Flaxfields Limited                       CB7 5LL   -        core         https://www.flaxfields.co.uk             kept
+  Fry & Co                                 SW1V 2NE  -        core         https://www.fry.co.uk                    kept
+  Gena Property Management Limited         SW11 6JE  -        core         https://www.genapm.com/                  kept
+  Grace Miller & Co.                       KT3 4QS   -        core         https://www.gracemiller.co.uk            kept
+  Griffin Residential Block Management Ltd RM17 5DF  -        core         https://www.griffingroup.co.uk/commercia kept
+  HES Estate Management Ltd                KT22 7TE  -        core         https://www.heseml.co.uk                 kept
+  HML PM Ltd                               TW9 1BP   -        core         -                                        no website link
+  Hallmark Property Management Ltd         EN3 7FJ   -        core         https://www.hallmarkpml.com              kept
+  Hamilton Chase Estate Agents             EN5 5UZ   -        core         https://www.hamiltonchase.co.uk          kept
+  Hammond Properties                       DA5 3LX   -        core         https://www.hammondproperties.co.uk      kept
+  Hamways Ltd                              RH8 0QB   -        core         https://www.hamways.com                  kept
+  Happy Living Residential Limited         N20 9BD   -        core         https://www.homebyhone.com               kept
+  Heritage Management Limited              KT20 6EJ  -        core         https://www.heritage-management.co.uk    kept
+  Homes Property Management Limited        W11 1HE   -        core         https://www.hpmllondon.co.uk             kept
+  Hurford Salvi Carr Property Management L SG14 1HD  -        core         https://www.hscpm.co.uk                  kept
+  IDM Property Management LLP              N1 5EA    -        core         https://idmproperties.com                kept
+summary tpi: 3 listing page(s), 60 firm(s) checked, 55 kept; 3 page fetch(es) -> 18.33 kept per fetched page
+  why: kept 55, no website link 5
