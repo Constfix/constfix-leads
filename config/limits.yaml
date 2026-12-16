@@ -260,12 +260,15 @@ finder:
     rows_per_run: 150              # proofs 8 of 200 sampled rows got a site, all UK property / compliance firms (6 by
                                    # company number or registered postcode); pool ~30,000 rows.
   legal_relook:                    # LEAD3 16 Dec (R2 round 9 card A): the core pool of Companies House agents with no
-    enabled: false                 # website (strong agent name, 2+ years; 68310, 68320, then 68209) looked up again
+    enabled: true                  # website (strong agent name, 2+ years; 68310, 68320, then 68209) looked up again
     rows_per_day: 300              # WITH their own legal / about pages; only the company number or registered name +
-    rows_per_run: 100              # registered postcode counts. OFF until 'leadbot finder.legal_relook --measure'.
-  keep_captcha_sites: false        # LEAD3 (R2 round 9 card B): keep register-row sites whose home page loads a CAPTCHA
+    rows_per_run: 100              # registered postcode counts. ON (lead 17 Dec, with keep_captcha_sites): measure
+                                   # lead3-r-19 - 5 of 50 L1 rows proven (2 company no, 3 registered postcode), 4 of
+                                   # them with a CAPTCHA on the home page.
+  keep_captcha_sites: true         # LEAD3 (R2 round 9 card B): keep register-row sites whose home page loads a CAPTCHA
                                    # widget / script (never a bot wall / challenge page); the checker decides form /
-                                   # email / none, a CAPTCHA is never solved. OFF; ch_run events count the kinds.
+                                   # email / none, a CAPTCHA is never solved. ON (lead 17 Dec; lead3-r-19: without it
+                                   # card A keeps 1 of its 5 proven sites). ch_bulk_run events count the kinds.
   rates:                           # B4 16 Dec: council business-rates (NNDR) lists, COMPANY ratepayers only (finder/
     files:                         # rates.py). Only the councils R3 cleared (Open Government Licence v3.0, research/
                                    # R3-round6-rates-licences.md; rates.CLEARED, each on its own hosts): any other

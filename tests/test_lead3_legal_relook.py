@@ -115,10 +115,19 @@ def test_pool_order_core_strong_aged_first(pool):
     assert [ref for _t, _k, ref, _r in legal_relook.next_rows(pool.db, TODAY, 50)] == ["1", "3", "4"]
 
 
-def test_off_by_default_and_the_pass_takes_only_hard_proofs(pool, web):
+def test_switched_on_in_limits_with_keep_captcha_sites(ctx):
+    """Lead 17 Dec (measure lead3-r-19): card A on, together with card B."""
+    s = legal_relook.settings(ctx.limits)
+    assert s["enabled"] is True and s["rows_per_day"] == 300 and s["rows_per_run"] == 100
+    assert slug_rerun.keep_captcha_sites(ctx) is True
+
+
+def test_off_without_its_section_and_the_pass_takes_only_hard_proofs(pool, web):
     ctx = pool
+    ctx.limits = Lim(ctx.limits, {"legal_relook": {}, "keep_captcha_sites": False})       # pinned: code defaults
     assert legal_relook.settings(ctx.limits)["enabled"] is False and legal_relook.run(ctx, Store(ctx), 10) == []
-    ctx.limits = Lim(ctx.limits, {"legal_relook": {"enabled": True, "rows_per_day": 10, "rows_per_run": 10}})
+    ctx.limits = Lim(ctx.limits, {"legal_relook": {"enabled": True, "rows_per_day": 10, "rows_per_run": 10},
+                                  "keep_captcha_sites": False})
     named = page("<h1>Alpha Property Management</h1><p>Block management in Islington.</p>")
     n, c = web({"betalettings.co.uk": {"/": page("<h1>Beta Lettings</h1><footer><a href='/privacy'>Privacy</a>"
                                                  "</footer>"),
@@ -136,6 +145,7 @@ def test_off_by_default_and_the_pass_takes_only_hard_proofs(pool, web):
 
 
 def test_measure_is_read_only_and_reports_legal_page_finds(pool):
+    pool.limits = Lim(pool.limits, {"legal_relook": {}})                                   # pinned: switched off
     def look(client, ua, name, no, pc, legal_pages=False, deadline_s=None, trace=None, **kw):
         assert legal_pages and deadline_s == G.LEGAL_DEADLINE_S
         if "BETA" in name:
