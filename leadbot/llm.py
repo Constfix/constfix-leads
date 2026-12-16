@@ -125,6 +125,90 @@ class LLM:
                             (spend_provider or "llm", tin + tout, cost, purpose))
         return text
 
+    def stream(self, system: str, user: str, max_tokens: int = 160, purpose: str = "",
+               spend_provider: str = "llm"):
+        """The model's answer as it is written: yields text pieces (B4 16 Dec, phone calls: the first sentence is
+        spoken while the rest is still being written). Same cap check and spend record as complete() - the spend is
+        written when the stream ends or is closed early (a caller who interrupts)."""
+        if not self.available:
+            raise LLMError("LLM not configured (LLM_PROVIDER, LLM_KEY, LLM_MODEL)")
+        if spend_provider == "llm" and self.monthly_cap_usd is not None and self.db is not None:
+            from datetime import datetime, timezone
+            month = datetime.now(timezone.utc).strftime("%Y-%m-01 00:00:00")
+            if self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE provider='llm' AND ts>=?", (month,), 0.0) \
+                    >= self.monthly_cap_usd:
+                raise LLMError("monthly AI cap reached")
+        tin = tout = 0
+        chars = 0
+        try:
+            if self.provider == "anthropic":
+                body = {"model": self.model, "max_tokens": max_tokens, "system": system, "stream": True,
+                        "messages": [{"role": "user", "content": user}]}
+                if self.thinking_off_ok:
+                    body["thinking"] = {"type": "disabled"}
+                headers = {"x-api-key": self.key, "anthropic-version": "2023-06-01",
+                           "content-type": "application/json"}
+                for attempt in (0, 1):
+                    with self.client.stream("POST", "https://api.anthropic.com/v1/messages", headers=headers,
+                                            json=body) as r:
+                        if r.status_code == 400 and attempt == 0 and "thinking" in body:
+                            text = r.read().decode("utf-8", "replace")
+                            if "thinking" in text.lower():
+                                self.thinking_off_ok = False
+                                body.pop("thinking")
+                                continue
+                        if r.status_code != 200:
+                            raise LLMError(f"anthropic {r.status_code}")
+                        for line in r.iter_lines():
+                            if not line.startswith("data:"):
+                                continue
+                            try:
+                                ev = json.loads(line[5:].strip())
+                            except ValueError:
+                                continue
+                            kind = ev.get("type")
+                            if kind == "message_start":
+                                tin = ((ev.get("message") or {}).get("usage") or {}).get("input_tokens", 0)
+                            elif kind == "content_block_delta" and (ev.get("delta") or {}).get("type") == "text_delta":
+                                piece = ev["delta"].get("text", "")
+                                chars += len(piece)
+                                yield piece
+                            elif kind == "message_delta":
+                                tout = (ev.get("usage") or {}).get("output_tokens", tout)
+                                self.last_stop = (ev.get("delta") or {}).get("stop_reason")
+                    break
+            elif self.provider == "openai":
+                body = {"model": self.model, "max_completion_tokens": max_tokens, "stream": True,
+                        "stream_options": {"include_usage": True},
+                        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+                with self.client.stream("POST", "https://api.openai.com/v1/chat/completions",
+                                        headers={"Authorization": f"Bearer {self.key}"}, json=body) as r:
+                    if r.status_code != 200:
+                        raise LLMError(f"openai {r.status_code}")
+                    for line in r.iter_lines():
+                        if not line.startswith("data:") or line.strip() == "data: [DONE]":
+                            continue
+                        try:
+                            ev = json.loads(line[5:].strip())
+                        except ValueError:
+                            continue
+                        for ch in ev.get("choices") or []:
+                            piece = (ch.get("delta") or {}).get("content") or ""
+                            if piece:
+                                chars += len(piece)
+                                yield piece
+                        if ev.get("usage"):
+                            tin = ev["usage"].get("prompt_tokens", tin)
+                            tout = ev["usage"].get("completion_tokens", tout)
+            else:
+                raise LLMError(f"unknown provider {self.provider}")
+        finally:
+            if self.db is not None and (tin or chars):
+                pin, pout = DEFAULT_PRICES.get(self.provider, (1.0, 5.0))
+                tout = tout or chars // 4                # closed early: the words written so far
+                self.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?, ?, ?, ?)",
+                                (spend_provider or "llm", tin + tout, (tin * pin + tout * pout) / 1_000_000, purpose))
+
     def _note(self, kind: str, data: dict) -> None:
         if self.db is not None:
             try:

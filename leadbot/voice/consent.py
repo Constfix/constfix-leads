@@ -158,6 +158,21 @@ def norm_number(raw) -> str | None:
     return "+44" + d
 
 
+def norm_any_number(raw) -> str | None:
+    """Ray's own test phone, any country: '+995 5xx ...' / '00995...' / a UK number -> E.164, else None. Never
+    020 8144 8113. Used ONLY for the Settings test phone (firms on the consent list stay UK numbers: norm_number)."""
+    s = str(raw or "").strip()
+    uk = norm_number(s) if not s.startswith(("+", "00")) or s.replace(" ", "").startswith(("+44", "0044")) else None
+    if uk:
+        return None if uk.endswith("2081448113") else uk
+    d = re.sub(r"\D", "", s)
+    if s.startswith("00"):
+        d = d[2:]
+    if not s.startswith(("+", "00")) or not re.fullmatch(r"[1-9]\d{7,14}", d) or d.endswith("2081448113"):
+        return None
+    return "+" + d
+
+
 def line_of(e164: str) -> str:
     return "mobile" if e164.startswith("+447") else ("landline" if e164[3:4] in ("1", "2", "3") else "other")
 

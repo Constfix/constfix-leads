@@ -8,7 +8,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir httpx pyyaml beautifulsoup4 lxml dnspython \
-    && pip install --no-cache-dir "pipecat-ai[anthropic,silero,whisper,piper]" pipecat-asterisk
+    && pip install --no-cache-dir "pipecat-ai[anthropic,silero,whisper,piper,cartesia,elevenlabs,deepgram]" pipecat-asterisk
 COPY leadbot ./leadbot
 COPY config ./config
 COPY data/seed ./data/seed

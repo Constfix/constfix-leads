@@ -50,10 +50,16 @@ def twiml_voicemail(text: str | None = None) -> str:
            f"{escape(text or script.VOICEMAIL)}</Say><Hangup/></Response>"
 
 
-def twiml_relay(ws_url: str, greeting: str | None = None) -> str:
+def twiml_relay(ws_url: str, greeting: str | None = None, tts_provider: str | None = None,
+                voice: str | None = None) -> str:
+    """ConversationRelay: Twilio does speech-to-text and text-to-speech; we stream text. interruptible = barge-in
+    (the caller talks over Sarah: Twilio stops her speech and sends 'interrupt'). The voice: limits voice.twilio_voice
+    (the most natural British female voice there, Amazon Polly 'Amy' generative - check it on the first test call)."""
     greeting = greeting or script.opening(False)
+    tts = (f" ttsProvider={quoteattr(tts_provider)}" if tts_provider else "") + \
+        (f" voice={quoteattr(voice)}" if voice else "")
     return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><ConversationRelay "
-            f"url={quoteattr(ws_url)} welcomeGreeting={quoteattr(greeting)} language=\"en-GB\" "
+            f"url={quoteattr(ws_url)} welcomeGreeting={quoteattr(greeting)} language=\"en-GB\"{tts} "
             "interruptible=\"true\" dtmfDetection=\"false\"/></Connect></Response>")
 
 
@@ -112,7 +118,11 @@ def answer(ctx, token: str, params: dict, public_url: str) -> tuple[int, str]:
     if is_machine(params.get("AnsweredBy")):
         return 200, twiml_voicemail(CallSession(ctx, call["id"]).voicemail())
     ws = public_url.replace("https://", "wss://", 1).rstrip("/") + f"/voice/relay?t={token}"
-    return 200, twiml_relay(ws, CallSession(ctx, call["id"]).opening())
+    from .calls import cfg as voice_cfg
+    from .naturalness import settings
+    nat = settings(voice_cfg(ctx))
+    return 200, twiml_relay(ws, CallSession(ctx, call["id"]).opening(), nat["twilio_tts_provider"],
+                            nat["twilio_voice"])
 
 
 def status(ctx, token: str, params: dict) -> None:
@@ -130,76 +140,123 @@ def status(ctx, token: str, params: dict) -> None:
                    "ELSE 'no_conversation' END) WHERE id=?", (dur, outcome, call["id"]))
 
 
-def converse(ctx, token: str, rfile, wfile, llm=None, sock=None, tick_s: float = 1.0) -> None:
-    """One ConversationRelay WebSocket: text in, text out, until the session ends or the line closes. A ticker thread
-    calls the session's tick() every tick_s (5-minute cap, 'Goodbye.' after 15 s of silence following the close);
-    writes are serialised with a lock and an ending tick shuts the socket so the read loop stops."""
+def converse(ctx, token: str, rfile, wfile, llm=None, sock=None, tick_s: float = 1.0, rng=None) -> None:
+    """One ConversationRelay WebSocket. A reader thread puts Twilio's messages on a queue; this loop answers them:
+      - 'prompt' (the caller's words) -> the reply STREAMED sentence by sentence (text tokens, last=false; Twilio
+        starts speaking the first sentence at once), sometimes after a short filler ('Right.');
+      - 'interrupt' (barge-in: Twilio already stopped Sarah's speech) -> no more sentences of that reply are sent,
+        the turn is noted (session.interrupted);
+      - nothing for tick_s -> session.tick() (5-minute cap; 'Goodbye.' after 15 s of silence following the close).
+    Per-turn latency (words heard -> first words sent) goes to voice_calls.metrics (and an event on test calls)."""
+    import queue
     import threading
 
+    from .calls import cfg as voice_cfg
+    from .naturalness import FillerPolicy, Latency, settings
     from .session import CallSession
     call = _call_by_token(ctx, token)
     if call is None or call["state"] not in ("dialing", "in_call"):
         return
     s = CallSession(ctx, call["id"], llm=llm)
-    lock, stop = threading.Lock(), threading.Event()
+    nat = settings(voice_cfg(ctx))
+    fillers, lat = FillerPolicy(float(nat["fillers"]), rng), Latency()
+    lock, inbox = threading.Lock(), queue.Queue()
 
     def send(obj: dict) -> None:
         with lock:
             wfile.write(ws_frame(json.dumps(obj)))
             wfile.flush()
 
-    def end_frame() -> None:
-        send({"type": "end", "handoffData": json.dumps({"outcome": s.outcome})})
-
-    def ticker() -> None:
-        while not stop.wait(tick_s):
-            try:
-                with lock:
-                    got = s.tick()
-                if not got:
+    def reader() -> None:
+        try:
+            while True:
+                fr = ws_read(rfile)
+                if fr is None or fr[0] == 0x8:          # closed
+                    break
+                if fr[0] == 0x9:                         # ping -> pong
+                    with lock:
+                        wfile.write(bytes([0x8A, len(fr[1])]) + fr[1])
+                        wfile.flush()
                     continue
-                text, end = got
-                if text:
-                    send({"type": "text", "token": text, "last": True})
-                if end:
-                    end_frame()
-                    stop.set()
-                    if sock is not None:
-                        import socket as _socket
-                        sock.shutdown(_socket.SHUT_RD)
-            except OSError:
-                stop.set()
-    th = threading.Thread(target=ticker, daemon=True)
-    th.start()
-    try:
-        while not s.done and not stop.is_set():
-            fr = ws_read(rfile)
-            if fr is None or fr[0] == 0x8:              # closed
-                break
-            if fr[0] == 0x9:                             # ping -> pong
-                with lock:
-                    wfile.write(bytes([0x8A, len(fr[1])]) + fr[1])
-                continue
-            if fr[0] != 0x1:
-                continue
+                if fr[0] != 0x1:
+                    continue
+                try:
+                    inbox.put(json.loads(fr[1].decode("utf-8", "replace")))
+                except ValueError:
+                    continue
+        except (OSError, ValueError):
+            pass
+        inbox.put(None)
+
+    def barge_in() -> bool:
+        """An 'interrupt' waiting on the queue (other messages stay queued, in order)."""
+        keep, hit = [], False
+        while True:
             try:
-                msg = json.loads(fr[1].decode("utf-8", "replace"))
-            except ValueError:
+                m = inbox.get_nowait()
+            except queue.Empty:
+                break
+            if isinstance(m, dict) and m.get("type") == "interrupt" and not hit:
+                hit = True
+                s.interrupted(m.get("utteranceUntilInterrupt"))
+            else:
+                keep.append(m)
+        for m in keep:
+            inbox.put(m)
+        return hit
+
+    threading.Thread(target=reader, daemon=True).start()
+    try:
+        while not s.done:
+            try:
+                msg = inbox.get(timeout=tick_s)
+            except queue.Empty:
+                got = s.tick()
+                if got:
+                    text, end = got
+                    if text:
+                        send({"type": "text", "token": text, "last": True})
+                    if end:
+                        send({"type": "end", "handoffData": json.dumps({"outcome": s.outcome})})
+                        break
+                continue
+            if msg is None:                              # the line closed
+                break
+            if msg.get("type") == "interrupt":
+                s.interrupted(msg.get("utteranceUntilInterrupt"))
                 continue
             if msg.get("type") != "prompt" or not msg.get("last", True):
                 continue
-            with lock:
-                reply, end = s.hear(str(msg.get("voicePrompt") or ""))
-            if reply:
-                send({"type": "text", "token": reply, "last": True})
-            if end:
-                end_frame()
+            lat.heard()
+            gen = s.hear_stream(str(msg.get("voicePrompt") or ""), filler=fillers.pick(s.turns + 1))
+            end = cut = False
+            for chunk, stop in gen:
+                if not (end or stop) and barge_in():     # checked before every sentence goes out
+                    cut = True
+                    s.unsent = True                      # this sentence was never sent
+                    gen.close()                          # the rest of this reply is never sent
+                    s.interrupted()
+                    break
+                if chunk:
+                    lat.first_words()
+                    send({"type": "text", "token": chunk + " ", "last": False})
+                end = end or stop
+            send({"type": "text", "token": "", "last": True})
+            lat.turn_done()
+            if end and not cut:
+                send({"type": "end", "handoffData": json.dumps({"outcome": s.outcome})})
                 break
     except OSError:
         pass
     finally:
-        stop.set()
         s.hung_up()
+        s.add_metrics(lat.summary(int(nat["first_audio_target_ms"])))
+        if sock is not None:
+            try:
+                import socket as _socket
+                sock.shutdown(_socket.SHUT_RD)           # the reader thread stops
+            except OSError:
+                pass
         try:
             wfile.flush()
         except OSError:

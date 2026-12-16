@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS voice_calls (
 """
 DEFAULTS = {"enabled": False, "transport": "sip", "monthly_cap_gbp": 0, "est_gbp_per_call": 0.05,
             "window": {"days": [0, 1, 2, 3, 4], "start": "09:30", "end": "17:00"}, "max_attempts": 2,
-            "per_day": 30, "consent_max_days": 183, "stale_minutes": 15}
+            "per_day": 30, "consent_max_days": 183, "stale_minutes": 15, "test_only": True}
 # England & Wales bank holidays (gov.uk) 2026-2027; 24 Dec - 1 Jan is always closed (BLACKOUT)
 BANK_HOLIDAYS = {"2026-01-01", "2026-04-03", "2026-04-06", "2026-05-04", "2026-05-25", "2026-08-31", "2026-12-25",
                  "2026-12-28", "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30",
@@ -130,9 +130,11 @@ def gate(ctx, test: bool = False, transport=None, now: datetime | None = None) -
     c = cfg(ctx)
     if ctx.paused:
         return "the bot is paused"
-    if not test:
-        if not c.get("enabled"):
-            return "voice calls are OFF (limits voice.enabled)"
+    if not c.get("enabled"):                             # test calls too (lead 16 Dec 23:31): switch + line needed
+        return "voice calls are OFF (limits voice.enabled)"
+    if not test:                                         # test numbers: any time, beyond per_day (Ray's own phone)
+        if c.get("test_only", True):                     # lead 16 Dec: only Ray's test numbers until the lead flips it
+            return "test-only mode (limits voice.test_only): only the numbers marked 'test' are called"
         if not script.wording_approved():
             return "the call wording is not approved by Ray yet (voice/script.py)"
         why = in_window(ctx, now)
@@ -164,6 +166,8 @@ def why_not(ctx, r, test: bool, today: date) -> str | None:
     if test:
         if not r["test"]:
             return "not marked for testing"
+    elif r["line"] == "test":
+        return "Ray's own test phone: test calls only"
     else:
         if r["state"] != "ok":
             return "mobile held until Ray marks it a company line" if r["state"] == "held" else r["state"]
@@ -222,10 +226,42 @@ def run(ctx, test: bool = False, limit: int = 1, transport=None, now: datetime |
     return {"placed": int(res["placed"]), **({"why": res["why"]} if not res["placed"] else {}), "call": res["call"]}
 
 
+def sync_test_phone(ctx) -> int | None:
+    """Ray's own phone from the Settings page (VOICE_TEST_NUMBER, any country - a Telnyx trial calls only the number
+    verified there) -> a consent row marked 'test', line 'test' (never called by the normal dialer). Live database
+    only; the number never goes into an event or a log. -> its row id, or None."""
+    import os
+    num = consent.norm_any_number(os.environ.get("VOICE_TEST_NUMBER"))
+    if not num:
+        return None
+    ensure(ctx.db)
+    r = ctx.db.one("SELECT * FROM call_consent WHERE number=?", (num,))
+    if r is None:
+        return ctx.db.insert(
+            "INSERT INTO call_consent(number, company, what_they_do, who, consent_source, consent_date, line, test, "
+            "state, imported_at, imported_by) VALUES (?,?,?,?,?,?,?,?,?,datetime('now'),?)",
+            (num, "Ray (test phone)", "test calls", "Ray", "Ray's own phone (Settings: test calls only)",
+             date.today().isoformat(), "test", 1, "ok", "Settings"))
+    if r["state"] != "withdrawn" and not r["test"]:
+        ctx.db.execute("UPDATE call_consent SET test=1 WHERE id=?", (r["id"],))
+    return r["id"]
+
+
+def test_call_now(ctx, transport=None) -> dict:
+    """Mini App 'Call my test number' (lead 16 Dec 23:31): ONE call to a row Ray marked 'test' - allowed outside the
+    call window and beyond per_day, but still only with voice.enabled, the line set up and budget left; logged as a
+    test (voice_calls.test, events voice_call_placed / voice_test_latency)."""
+    sync_test_phone(ctx)
+    res = run(ctx, test=True, transport=transport)
+    ctx.db.log_event("voice_test_call", None, "voice", {"placed": bool(res.get("placed")), "why": res.get("why")})
+    return res
+
+
 def test_calls(ctx, n: int, transport=None, wait_s: float = 240.0, sleep=None) -> list[dict]:
     """--test-calls N: up to N calls (<= 10), one at a time, ONLY to rows Ray marked 'test'."""
     import time
     sleep = sleep or time.sleep
+    sync_test_phone(ctx)
     out = []
     for _ in range(max(0, min(int(n), MAX_TEST_CALLS))):
         res = run(ctx, test=True, transport=transport)

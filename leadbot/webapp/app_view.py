@@ -20,7 +20,7 @@ MAX_BODY = 2048
 BIG_BODY = {"voice/upload": 2_100_000}         # B4: Ray's AI-calls consent list (xlsx / csv as base64)
 OPS_GET = {"settings", "inbox", "report/failures", "report/ai", "report/supply", "quotes", "kit", "voice"}
 OPS_POST = {"settings/set", "settings/undo", "settings/reset", "quotes/add", "quotes/close", "kit/send", "inbox/act",
-            "inbox/done", "voice/upload", "voice/mark"}
+            "inbox/done", "voice/upload", "voice/mark", "voice/test_call"}
 QUERY_OK = re.compile(r"(?:(?:m|hours)=\d{1,9})?(?:&(?:m|hours)=\d{1,9})?")
 
 

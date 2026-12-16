@@ -22,7 +22,7 @@ log = logging.getLogger("leadbot.app")
 
 GET_OPS = {"settings", "inbox", "report/failures", "report/ai", "report/supply", "quotes", "kit", "voice"}
 POST_OPS = {"settings/set", "settings/undo", "settings/reset", "quotes/add", "quotes/close", "kit/send", "inbox/act",
-            "inbox/done", "voice/upload", "voice/mark"}
+            "inbox/done", "voice/upload", "voice/mark", "voice/test_call"}
 UPLOAD_BODY = 2_100_000          # B4: the AI-calls consent list (xlsx / csv as base64, <= 1.5 MB)
 INT = re.compile(r"^\d{1,9}$")
 
@@ -115,6 +115,12 @@ def voice_post(ctx, op: str, body: dict, by: str) -> tuple[int, dict]:
                                              f"{res['no_consent']} without consent and {res['bad_number']} unreadable "
                                              f"numbers; team briefed (from your column) {res.get('team_briefed', 0)}.",
                          **res}
+        if op == "voice/test_call":                      # one call to the number Ray marked 'test'
+            from .voice import calls
+            res = calls.test_call_now(ctx)
+            return 200, {"ok": bool(res.get("placed")),
+                         "text": "Calling your test number now." if res.get("placed") else
+                         f"No test call: {res.get('why') or 'not placed'}."}
         cid = _int(body.get("id"), 1, 10**9)
         what = str(body.get("what") or "")
         return 200, {"ok": True, "row": consent.mark(ctx, cid, what, bool(body.get("value")), by)}
@@ -160,7 +166,7 @@ def post(ctx, op: str, body: dict, user: dict | None) -> tuple[int, dict]:
             return 200, appsettings.reset(ctx, body.get("id"), by)
     except appsettings.SettingError as e:            # APP1: the page offers e.fix as one tap
         return 400, {"error": str(e), **({"fix": e.fix} if getattr(e, "fix", None) else {})}
-    if op in ("voice/upload", "voice/mark"):
+    if op in ("voice/upload", "voice/mark", "voice/test_call"):
         return voice_post(ctx, op, body, by)
     if op == "quotes/add":
         return quote_add(ctx, body)

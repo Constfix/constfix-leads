@@ -1,7 +1,14 @@
-; B4: Ray's switchboard line, registered like a desk phone. Values come from secrets.env at start (entrypoint.sh).
+; B4: Ray's line, registered like a desk phone. Values come from secrets.env at start (entrypoint.sh).
+; Provider-agnostic (a UK switchboard, or a trial trunk such as a Telnyx credential connection on sip.telnyx.com):
+; digest auth with SIP_USER / SIP_PASSWORD, UDP or TCP (SIP_TRANSPORT, default udp), caller ID = SIP_CALLER_ID.
 [transport-udp]
 type=transport
 protocol=udp
+bind=0.0.0.0:5062
+
+[transport-tcp]
+type=transport
+protocol=tcp
 bind=0.0.0.0:5062
 
 [switchboard-auth]
@@ -12,19 +19,19 @@ password=@SIP_PASSWORD@
 
 [switchboard]
 type=registration
-transport=transport-udp
+transport=transport-@SIP_TRANSPORT@
 outbound_auth=switchboard-auth
-server_uri=sip:@SIP_SERVER@
-client_uri=sip:@SIP_USER@@@SIP_SERVER@
+server_uri=sip:@SIP_SERVER@@SIP_URI_SUFFIX@
+client_uri=sip:@SIP_USER@@@SIP_SERVER@@SIP_URI_SUFFIX@
 retry_interval=60
 
 [switchboard]
 type=aor
-contact=sip:@SIP_SERVER@
+contact=sip:@SIP_SERVER@@SIP_URI_SUFFIX@
 
 [switchboard]
 type=endpoint
-transport=transport-udp
+transport=transport-@SIP_TRANSPORT@
 context=constfix-in
 disallow=all
 allow=alaw,ulaw
