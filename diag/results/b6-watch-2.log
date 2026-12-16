@@ -1,0 +1,2 @@
+== diag b6-watch-2 at 2026-12-16T17:10:44Z (server time UTC) ==
+REJECTED (nothing ran): sql: one read-only statement only
