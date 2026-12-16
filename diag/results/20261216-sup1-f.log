@@ -1,0 +1,115 @@
+== diag 20261216-sup1-f at 2026-12-16T10:08:02Z (server time UTC) ==
+
+$ leadbot finder.safeagent --probe
+robots.txt allows the search endpoint: True
+home page: status 200 blocked=False why=None error=None
+legal links on the home page: https://safeagents.co.uk/privacy-policy, https://safeagents.co.uk/privacy-policy/
+search (central London): status 200 blocked=False why=None error=None
+  100 members returned, 100 in our area, 93 with a website link; fields: ['address', 'address2', 'city', 'country', 'description', 'distance', 'email', 'fax', 'hours', 'id', 'lat', 'lng', 'phone', 'state', 'store', 'thumb', 'url', 'zip']
+  Sevn Living | E17 3NU | http://7living.co.uk
+  Foxtons | W5 3NE | http://www.foxtons.co.uk
+  Barnard Marcus (Ealing) | W5 3TA | http://www.sequencehome.co.uk
+  Barnard Marcus (Covent Garden) | WC2H 9AJ | http://www.sequencehome.co.uk
+  Hintown Properties Ltd | WC2H 9JQ | -
+  Let UK Home | WC2H 9JQ | https://www.letukhome.co.uk/
+  Aparto | WC2E 9FE | https://apartostudent.com/
+  Rising Heights Ltd | WC2H 9JQ | -
+  ENS Property Group Ltd | WC2H 9JQ | http://www.enspropertygroup.co.uk
+  Greater London Properties | W1F 9QR | http://www.greaterlondonproperties.co.uk
+  Belltrend | W1S 2FJ | https://sites.google.com/atara.group/belltrendenterpriseslimited/home
+  Foxtons | WC1V 6PL | http://www.foxtons.co.uk
+  KYX Homes Limited | W1J 6BD | https://www.kyx-homes.com/
+  Cygnet Estates Limited | SW17 0EE | -
+  Keynest Properties Ltd | WC2A 2JR | https://keynests.co.uk/
+
+$ leadbot finder.guess_sample --sic 68320 --n 50
+Website lookups again for 50 SIC 68320 companies that got no site (read-only, nothing stored)
+before: 0 of 50 found a site (0%)
+     19  no candidate domain resolves
+     14  names the firm, no proof
+      9  another firm's site
+      4  time box
+      2  no answer / HTTP error
+      1  parked / for sale
+      1  robots.txt refuses
+after: 1 of 50 found a site (2%)
+     17  no candidate domain resolves
+     15  names the firm, no proof
+     11  another firm's site
+      2  time box
+      2  no answer / HTTP error
+      1  parked / for sale
+      1  robots.txt refuses
+      1  found (postcode)
+officers: 1 of 50 found a site (2%)
+     17  no candidate domain resolves
+     15  names the firm, no proof
+     11  another firm's site
+      2  time box
+      2  no answer / HTTP error
+      1  parked / for sale
+      1  robots.txt refuses
+      1  found (postcode)
+Per company (before -> after; resolving candidates):
+  WESTLEIGH COURT COMPANY LIMITED                no candidate domain resolves -> no candidate domain resolves  
+  BUCKINGHAMSHIRE HOUSE LTD                      no candidate domain resolves -> no candidate domain resolves  
+  ASTELL PROPERTY MANAGEMENT LTD                 time box                     -> time box                      astell.co.uk astell.com astelllondon.co.uk
+  TELLINGTON MANAGEMENT LTD                      time box                     -> another firm's site           tellington.co.uk tellington.com
+  HAVENS KEY LTD                                 names the firm, no proof     -> names the firm, no proof      havenskey.co.uk havenskey.com
+  ROHAN PROPERTY SERVICES LIMITED                names the firm, no proof     -> names the firm, no proof      rohan.co.uk rohan.com
+  CARNEGIE HOUSE LETTING LIMITED                 names the firm, no proof     -> names the firm, no proof      carnegiehouse.co.uk carnegiehouse.com carnegie-house.com
+  SHAW PROPERTY MANAGEMENT LIMITED               another firm's site          -> another firm's site           shawproperty.co.uk shawpropertymanagement.com shawpm.co.uk shawproperty.com
+  ROMAN THREE LTD                                no candidate domain resolves -> no candidate domain resolves  
+  SEKSOON LTD                                    names the firm, no proof     -> names the firm, no proof      seksoon.com
+  GREATGLEN LIMITED                              parked / for sale            -> parked / for sale             greatglen.co.uk greatglen.com greatglen.uk greatglen.org.uk
+  CHARTLEIGH APARTMENTS (LEIGH-ON-SEA) LIMITED   no candidate domain resolves -> no candidate domain resolves  
+  THAMES APARTMENTS LTD                          time box                     -> another firm's site           thamesapartments.co.uk thamesapartments.com
+  URBAN SKY LIMITED                              names the firm, no proof     -> names the firm, no proof      urbansky.co.uk urbansky.com urban-sky.co.uk urbansky.uk
+  AUN PROPERTY LTD                               names the firm, no proof     -> names the firm, no proof      aunproperty.com
+  WEST STATION YARD LIMITED                      no candidate domain resolves -> no candidate domain resolves  
+  WESTGATE ON SEA 2 LIMITED                      no candidate domain resolves -> no candidate domain resolves  
+  PILLOWS & KEYS LTD                             no candidate domain resolves -> another firm's site           pillowsandkeys.co.uk pillowsandkeys.com
+  LAVERSTOCK MANAGEMENT CORPOR LTD               no candidate domain resolves -> no candidate domain resolves  
+  LYTTON HOMES GROUP LTD                         names the firm, no proof     -> names the firm, no proof      lyttonhomes.co.uk lyttonhomes.com lytton.co.uk
+  RAVENSBOLT LIMITED                             time box                     -> time box                      ravensbolt.co.uk ravensbolt.com
+  CASTILLIA LIMITED                              names the firm, no proof     -> names the firm, no proof      castillia.com
+  RISEMARKET LIMITED                             robots.txt refuses           -> robots.txt refuses            risemarket.com
+  AALEKARYA LETSET LTD LTD                       no candidate domain resolves -> no candidate domain resolves  
+  JACKSONS WAREHOUSE LTD.                        no candidate domain resolves -> no candidate domain resolves  
+  URBANWORTHY PROPERTY MANAGEMENT LIMITED        no answer / HTTP error       -> no answer / HTTP error        urbanworthy.com
+  UNITED SETTLEMENT CO. LTD.                     names the firm, no proof     -> names the firm, no proof      unitedsettlement.com
+  SELLAR ASSET MANAGEMENT LTD                    no candidate domain resolves -> no candidate domain resolves  
+  B&R BENTON PROPERTY LIMITED                    no candidate domain resolves -> no candidate domain resolves  
+  CHISWELL & CO LTD                              another firm's site          -> another firm's site           chiswell.co.uk chiswell.com chiswell.london
+  FABRIC HOUSING LIMITED                         no candidate domain resolves -> no candidate domain resolves  
+  ANGLE PROPERTY (BRACKNELL 2) LIMITED           no candidate domain resolves -> no candidate domain resolves  
+  ROSELODGE PROPERTIES LIMITED                   another firm's site          -> another firm's site           roselodge.co.uk roselodge.com
+  BROOK LODGE PROPERTY LTD                       no answer / HTTP error       -> no answer / HTTP error        brooklodge.com
+  BURLINGTON RESIDENTIAL LTD                     names the firm, no proof     -> names the firm, no proof      burlingtonresidential.co.uk burlingtonresidential.com burlington.co.uk burlington.com
+  DAYTURN LIMITED                                names the firm, no proof     -> names the firm, no proof      dayturn.com
+  THE OLD METHODIST CHURCH LIMITED               another firm's site          -> another firm's site           oldmethodistchurch.com
+  INTEGER GARDENS LIMITED                        no candidate domain resolves -> no candidate domain resolves  
+  MMR PARTNERS LTD                               another firm's site          -> another firm's site           mmrpartners.com
+  MEDWAY PROPERTY LTD                            names the firm, no proof     -> names the firm, no proof      medwayproperty.co.uk medwayproperty.com medway.co.uk medwayuk.co.uk
+  NAMAR SOLUTIONS LTD                            names the firm, no proof     -> names the firm, no proof      namarsolutions.co.uk namar.com namar.net
+  ONYX PROPERTY TEAM LIMITED                     names the firm, no proof     -> another firm's site           onyxpropertyteam.com onyxteam.com onyx-team.com
+  SITRICIA LIMITED                               no candidate domain resolves -> no candidate domain resolves  
+  OHM PROPERTIES MANAGEMENT LTD                  another firm's site          -> names the firm, no proof      ohmproperties.co.uk ohmproperties.com ohmltd.co.uk ohmuk.co.uk
+  CHARLIE P'S LIMITED                            another firm's site          -> another firm's site           charlieps.com
+  BOLTSTONE LIMITED                              no candidate domain resolves -> no candidate domain resolves  
+  PRIMESTAY PROPERTY MANAGEMENT LIMITED          another firm's site          -> names the firm, no proof      primestayproperty.co.uk primestaypropertymanagement.com primestay.co.uk primestay.com
+  HARMONY AND CHARM LTD                          no candidate domain resolves -> found (postcode)             https://harmonyandcharm.com/ harmonyandcharm.com
+  GATWICK LETTINGS LIMITED                       another firm's site          -> another firm's site           gatwicklettings.co.uk gatwicklettings.com gatwick.co.uk gatwicklondon.co.uk
+  IPP (DERBYSHIRE COURTS) LIMITED                no candidate domain resolves -> no candidate domain resolves  
+Wider shapes: +1 site(s) on 50 (+2% of lookups)
+Officer postcode proof on top: +0 site(s) on 50 (+0% of lookups)
+Sites found (proof):
+  HARMONY AND CHARM LTD                          https://harmonyandcharm.com/ (postcode)
+
+$ leadbot checker.area --report --days 2 --examples 30
+Area rejects in the last 2 days decided again (crawl cache; one more page only if cached - add --fetch-extra). Back in area still have to pass PECR, still-alive and the form checks.
+
+    45  area unknown: looked at
+   113  outside area: looked at
+
+Back in area (up to 30):
