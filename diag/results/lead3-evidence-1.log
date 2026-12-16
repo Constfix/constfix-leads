@@ -1,0 +1,281 @@
+== diag lead3-evidence-1 at 2026-12-16T13:12:16Z (server time UTC) ==
+
+$ sql: SELECT status, (sent_at IS NULL) AS no_sent_at, COUNT(*) n FROM messages WHERE channel='form' AND COALESCE(variant,'') NOT IN ('assist','by_hand') AND created_at >= date('now') GROUP BY 1,2
+status	no_sent_at	n
+blocked	1	13
+failed	1	132
+sent	0	150
+(3 row(s))
+
+$ sql: SELECT type, json_extract(data,'$.submitted') AS clicked, COUNT(*) n FROM events WHERE type IN ('form_sent','form_failed','form_sent_unconfirmed') AND ts >= date('now') GROUP BY 1,2
+type	clicked	n
+form_failed	0	12
+form_failed	1	120
+form_sent	1	130
+form_sent_unconfirmed	None	9
+form_sent_unconfirmed	1	11
+(5 row(s))
+
+$ sql: SELECT substr(ts,1,13) h, SUM(type='form_failed' AND json_extract(data,'$.submitted')=1) failed_clicked, SUM(type IN ('form_sent','form_sent_unconfirmed')) sent FROM events WHERE ts >= datetime('now','-24 hours') AND type IN ('form_sent','form_failed','form_sent_unconfirmed') GROUP BY 1 ORDER BY 1
+h	failed_clicked	sent
+2026-12-15 14	1	16
+2026-12-15 15	10	17
+2026-12-15 16	6	15
+2026-12-15 17	3	8
+2026-12-15 18	6	12
+2026-12-15 19	7	18
+2026-12-15 20	1	12
+2026-12-15 21	28	69
+2026-12-15 22	32	55
+2026-12-15 23	24	34
+2026-12-16 00	38	45
+2026-12-16 01	47	44
+2026-12-16 02	5	2
+2026-12-16 03	2	3
+2026-12-16 04	7	6
+2026-12-16 05	3	12
+2026-12-16 06	4	3
+2026-12-16 07	2	8
+2026-12-16 08	0	3
+2026-12-16 10	1	2
+2026-12-16 11	7	10
+2026-12-16 12	3	11
+2026-12-16 13	1	1
+(23 row(s))
+
+$ sql: SELECT ts, source, substr(data,1,600) FROM events WHERE type IN ('ch_run','safeagent_run','ico_run','rsh_run') ORDER BY id DESC LIMIT 12
+ts	source	substr(data,1,600)
+2026-12-16 13:09:59	companies_house	{"resting": 4, "companies": 3716, "skip_name": 3670, "skip_seen": 14, "skip_blocked": 4, "looked_up": 28, "lookup_seconds": 35.800000000000004, "seconds": 25.7, "new": 0}
+2026-12-16 13:07:17	companies_house	{"resting": 4, "companies": 2996, "skip_name": 2940, "skip_seen": 12, "looked_up": 35, "lookup_seconds": 25.699999999999996, "skip_blocked": 9, "seconds": 13.6, "new": 0}
+2026-12-16 13:04:48	companies_house	{"companies": 2247, "skip_name": 2216, "skip_seen": 6, "looked_up": 18, "lookup_seconds": 13.399999999999999, "resting": 3, "skip_blocked": 7, "seconds": 13.0, "new": 0}
+2026-12-16 13:02:18	companies_house	{"resting": 4, "companies": 2252, "skip_name": 2227, "skip_seen": 11, "skip_blocked": 2, "looked_up": 12, "lookup_seconds": 15.799999999999999, "seconds": 12.1, "new": 0}
+2026-12-16 13:00:20	companies_house	{"companies": 2440, "skip_name": 2407, "skip_seen": 11, "looked_up": 19, "lookup_seconds": 27.5, "skip_blocked": 3, "resting": 3, "skip_captcha_site": 2, "guessed": 2, "seconds": 24.0, "new": 2}
+2026-12-16 12:58:10	companies_house	{"companies": 2312, "skip_name": 2281, "looked_up": 22, "lookup_seconds": 44.2, "resting": 2, "skip_blocked": 6, "skip_seen": 3, "skip_captcha_site": 1, "seconds": 32.5, "new": 0}
+2026-12-16 12:55:51	companies_house	{"companies": 2111, "skip_name": 2097, "resting": 3, "skip_seen": 5, "skip_blocked": 1, "looked_up": 8, "lookup_seconds": 18.1, "seconds": 19.8, "new": 0}
+2026-12-16 12:53:30	companies_house	{"companies": 2165, "skip_name": 2142, "skip_seen": 3, "looked_up": 18, "lookup_seconds": 40.5, "resting": 4, "skip_blocked": 2, "guessed": 1, "seconds": 25.3, "new": 0}
+2026-12-16 12:51:10	companies_house	{"resting": 4, "companies": 1804, "skip_name": 1773, "skip_seen": 7, "looked_up": 20, "lookup_seconds": 30.500000000000004, "skip_blocked": 4, "skip_captcha_site": 1, "seconds": 18.5, "new": 0}
+2026-12-16 12:46:38	companies_house	{"companies": 2001, "skip_name": 1962, "skip_seen": 7, "skip_blocked": 7, "looked_up": 25, "lookup_seconds": 31.2, "resting": 4, "skip_captcha_site": 1, "seconds": 20.0, "new": 0}
+2026-12-16 12:44:43	safeagent	{"looked_at": 26, "listing_site": 13, "guessed": 0, "added": 10, "seconds": 0.0, "left": 0}
+2026-12-16 12:42:55	companies_house	{"companies": 1929, "skip_name": 1892, "skip_seen": 7, "looked_up": 26, "lookup_seconds": 94.39999999999998, "resting": 3, "skip_blocked": 4, "skip_captcha_site": 1, "seconds": 47.4, "new": 0}
+(12 row(s))
+
+$ sql: SELECT type, COUNT(*) FROM events WHERE ts >= datetime('now','-24 hours') AND type LIKE '%_run' GROUP BY 1
+type	COUNT(*)
+agents_run	6
+awards_run	2
+ch_bulk_run	265
+ch_run	229
+ctlog_run	40
+discovery_run	265
+form_dry_run	12
+forms_run	292
+hygiene_run	2
+ico_run	3
+portals_run	1
+refact_run	3
+refind_run	4
+registrations_run	11
+relook_run	20
+rsh_run	3
+safeagent_run	1
+tenders_run	1
+warm_run	18
+(19 row(s))
+
+$ sql: SELECT reject_reason, COUNT(*) FROM firms WHERE status='rejected' AND checked_at >= datetime('now','-3 days') AND (reject_reason LIKE 'area unknown%' OR reject_reason LIKE 'outside area%') GROUP BY 1
+reject_reason	COUNT(*)
+area unknown	45
+outside area (London and the towns within about an hour of it)	117
+(2 row(s))
+
+$ leadbot checker.area --report --days 3 --examples 30
+Area rejects in the last 3 days decided again (crawl cache; one more page only if cached - add --fetch-extra). Back in area still have to pass PECR, still-alive and the form checks.
+
+     2  area unknown: NOW IN AREA (place named)
+    45  area unknown: looked at
+   117  outside area: looked at
+
+Back in area (up to 30):
+   1. Inter-Property Estate Agency in North London Wood…  inter-property.co.uk  (area unknown, source brave, firm 3313): place named on the site, closeness 0.8
+   2. Thrale Almshouses and Relief in Need Charity  thralealmshouses.org.uk  (area unknown, source forms_used, firm 915): place named on the site, closeness 0.8
+
+$ leadbot tools.reject_sample --reason area --n 25 --hours 72
+45 firms rejected 'area' in the last 72 h; showing the latest 25. Companies House: off (--ch to look up)
+     45  area unknown
+
+#1 Shepton Mallet United Charities  smuc.org.uk  source=rsh  checked 2026-12-16 08:04:41
+   reason: area unknown
+   pages read: home, contact, about, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#2 Colonel Slater Homes  colonelslaterhomes.co.uk  source=rsh  checked 2026-12-16 08:04:41
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#3 MARY O'SULLIVAN  maryosullivan.com  source=ch_bulk  checked 2026-12-16 02:31:45
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#4 Riverside Property Services  riversidepropertyservices.com  source=forms_used  checked 2026-12-16 01:33:17
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#5 Shepherds Bush Housing Group  sbhg.co.uk  source=forms_used  checked 2026-12-16 01:33:11
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#6 John Samuel Estates (JTST Property Consultants)  johnsamuelestates.co.uk  source=forms_used  checked 2026-12-16 01:33:08
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#7 AYAssessments  ayassessments.co.uk  source=forms_used  checked 2026-12-16 01:18:54
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#8 Action Dry Emergency Services  actiondry.co.uk  source=forms_used  checked 2026-12-16 01:18:47
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#9 Fire Strategy Reports & Planning TW9 1  firestrategy.uk  source=brave  checked 2026-12-16 00:31:37
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#10 Lursoft IT  ukcompanies.lursoft.lv  source=brave  checked 2026-12-16 00:29:28
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#11 INDEPENDENT LOSS ADJUSTERS LIMITED  register.fca.org.uk  source=brave  checked 2026-12-16 00:23:58
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#12 AC1 Electrical  ac1electricalservices.com  source=brave  checked 2026-12-16 00:23:56
+   reason: area unknown
+   pages read: home, contact  | with the fixes: home, contact, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#13 Loss Adjuster Jobs in Southwark (Now Hiring) May 2026  breakroom.cc  source=brave  checked 2026-12-16 00:23:51
+   reason: area unknown
+   pages read: home
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#14 EICR Certificate Beaconsfield  mplelectricalandson.co.uk  source=brave  checked 2026-12-16 00:22:49
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#15 Surveys, Removal & Compliance RH2 9  asbestos-specialists.org.uk  source=brave  checked 2026-12-16 00:22:34
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#16 Legionella Risk Assessment in Slough, £12.95 DIY Legionella Risk Asse…  lraregister.co.uk  source=brave  checked 2026-12-16 00:21:40
+   reason: area unknown
+   pages read: home, contact, contact2, contact2, contact_link, contact_link  | with the fixes: home, contact, contact2, contact2, contact_link, contact_link, services, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#17 Legionella Risk Assessments  legionella-risk-assessments.uk  source=brave  checked 2026-12-16 00:21:15
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#18 Reliable Legionella Risk Testing SL1 1  legionellariskassessmentpro.co.uk  source=brave  checked 2026-12-16 00:21:09
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#19 Legionella Risk Assessors and Risk Assessment Services in Slough SL1 1  legionellariskassessors.co.uk  source=brave  checked 2026-12-16 00:21:07
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#20 Legionella Water Testing Services in Slough SL1 1 for Accurate Results  legionellawatertesting.uk  source=brave  checked 2026-12-16 00:21:03
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#21 DWF (Claims Management & Adjusting UK)  dwfgroup.com  source=forms_used  checked 2026-12-16 00:20:59
+   reason: area unknown
+   pages read: home, contact, about, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+#22 Rolstons  rolstons.co.uk  source=forms_used  checked 2026-12-16 00:20:51
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#23 Gallagher Bassett UK (managed repair)  gallagherbassett.com  source=forms_used  checked 2026-12-16 00:20:43
+   reason: area unknown
+   pages read: home, contact, about
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#24 Legionella Risk Assessments in Slough SL1 1 for Safety and Risk Compl…  legionella-risk-assessments.org.uk  source=brave  checked 2026-12-16 00:20:10
+   reason: area unknown
+   pages read: home, contact
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'segment' (score 0)
+
+#25 LegionellaCheck  legionellacheck.org.uk  source=brave  checked 2026-12-16 00:20:10
+   reason: area unknown
+   pages read: home, contact, contact2, about, about  | with the fixes: home, contact, contact2, about, about, services
+   postcodes: before none | now none; finder postcode -
+   area towns/boroughs named: none
+   with the fixes: stops at 'area' (area unknown)
+
+With the fixes, these firms would stop at: segment 15, area 10
