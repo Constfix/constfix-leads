@@ -7,9 +7,9 @@
 # out just avoids paying for the same run twice.
 #
 # 2 machines; each runs one fixed group of the test files (tests/shards.py --shard-group I/2, balanced by expected
-# time, every test in exactly one group) in 8 pytest processes side by side (--shards 8: the browser tests are ~80%
+# time, every test in exactly one group) in 10 pytest processes side by side (--shards 10: the browser tests are ~80%
 # waiting). B6 16 Dec (Actions minutes): measured on 3 runs, setup was ~45 s of each 4-6 min job and the tests the rest
-# (21-25 billed minutes a run with 4 jobs x 3 processes), so the same tests now run on 2 jobs x 8 processes, with the
+# (21-25 billed minutes a run with 4 jobs x 3 processes), so the same tests now run on 2 jobs x 10 processes, with the
 # pip and Playwright downloads cached. Failed tests show as an annotation on each job (readable through the checks API); JUnit XML + the full
 # pytest log are kept as an artifact for 7 days.
 name: tests
@@ -66,14 +66,14 @@ jobs:
           python -c "from playwright.sync_api import sync_playwright as s; p = s().start(); b = p.chromium.launch(); b.close(); p.stop()" \
             || python -m playwright install-deps chromium
 
-      - name: Tests (group ${{ matrix.group }} of 2, 8 processes side by side)
+      - name: Tests (group ${{ matrix.group }} of 2, 10 processes side by side)
         run: |
           set -o pipefail
           # Playwright's own Chromium (a Chrome for Testing build, like the workspace's /usr/bin/google-chrome); the
           # runner's branded Google Chrome can't load extensions any more (test_captcha_e2e's helper extension)
           CHROME_PATH=$(python -c "from playwright.sync_api import sync_playwright as s; p = s().start(); print(p.chromium.executable_path); p.stop()")
           export CHROME_PATH; echo "CHROME_PATH=$CHROME_PATH"; "$CHROME_PATH" --version || true
-          python -m pytest -q -p no:cacheprovider --shard-group ${{ matrix.group }}/2 --shards 8 \
+          python -m pytest -q -p no:cacheprovider --shard-group ${{ matrix.group }}/2 --shards 10 \
             --junitxml=junit-${{ matrix.group }}.xml 2>&1 | tee pytest-${{ matrix.group }}.log
 
       - name: Summary
