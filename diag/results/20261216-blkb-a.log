@@ -1,0 +1,102 @@
+== diag 20261216-blkb-a at 2026-12-16T13:23:26Z (server time UTC) ==
+
+$ leadbot ai_guard --report
+🤖 AI $8.91 of $300 this month · $8.54/day, lasts the month
+Last 24 h: $8.54 — finding a quote on their site $4.55 (1501 calls), deciding what kind of firm $3.87 (1670 calls), tidying quotes $0.11 (231 calls), sorting replies $0.01 (10 calls)
+
+$ sql: SELECT key, value, updated_at, by FROM app_settings WHERE key IN ('ai_cap')
+key	value	updated_at	by
+ai_cap	300.0	2026-12-16 01:09:26	Richard Milly (6908597865)
+(1 row(s))
+
+$ sql: SELECT ts, key, old, new, by FROM app_settings_log WHERE key='ai_cap' ORDER BY id DESC LIMIT 5
+ts	key	old	new	by
+2026-12-16 01:09:26	ai_cap	50.0	300.0	Richard Milly (6908597865)
+(1 row(s))
+
+$ sql: SELECT strftime('%Y-%m-%d %H', ts) AS h, COALESCE(note,'?') AS purpose, COUNT(*) AS calls, ROUND(SUM(cost_usd),3) AS usd, ROUND(AVG(cost_usd),5) AS avg FROM spend WHERE provider='llm' AND ts >= datetime('now','-12 hours') GROUP BY 1,2 ORDER BY 1,2
+h	purpose	calls	usd	avg
+2026-12-16 01	checker:segment	44	0.101	0.0023
+2026-12-16 01	reply_classify	1	0.001	0.00117
+2026-12-16 02	checker:segment	5	0.011	0.00225
+2026-12-16 03	checker:segment	35	0.086	0.00247
+2026-12-16 04	checker:segment	4	0.009	0.00227
+2026-12-16 05	checker:segment	9	0.021	0.00235
+2026-12-16 06	checker:segment	31	0.075	0.00241
+2026-12-16 07	checker:segment	5	0.011	0.00222
+2026-12-16 07	reply_classify	1	0.001	0.00102
+2026-12-16 08	checker:segment	6	0.012	0.00204
+2026-12-16 08	reply_classify	1	0.002	0.00185
+2026-12-16 09	checker:segment	3	0.007	0.00243
+2026-12-16 10	checker:segment	4	0.008	0.002
+2026-12-16 10	reply_classify	2	0.002	0.00119
+2026-12-16 11	checker:segment	16	0.045	0.0028
+2026-12-16 12	checker:segment	14	0.036	0.0026
+2026-12-16 13	checker:segment	2	0.005	0.00225
+2026-12-16 13	reply_classify	1	0.001	0.0012
+(18 row(s))
+
+$ sql: SELECT date(ts) AS d, ROUND(SUM(cost_usd),2) AS usd, COUNT(*) AS calls FROM spend WHERE provider='llm' AND ts >= '2026-12-01' GROUP BY 1 ORDER BY 1
+d	usd	calls
+2026-12-15	8.38	3323
+2026-12-16	0.53	226
+(2 row(s))
+
+$ sql: SELECT type, COUNT(*) AS n FROM events WHERE ts >= datetime('now','-24 hours') AND type IN ('form_mailto_to_email','form_rerouted','form_skipped','checked','verified','rejected','segment_llm','segment_llm_error') GROUP BY type
+type	n
+form_mailto_to_email	8
+form_rerouted	55
+form_skipped	280
+rejected	4687
+segment_llm_error	246
+verified	1724
+(6 row(s))
+
+$ sql: SELECT json_extract(data,'$.to') AS to_, substr(json_extract(data,'$.why'),1,60) AS why, COUNT(*) AS n FROM events WHERE ts >= datetime('now','-24 hours') AND type='form_rerouted' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 15
+to_	why	n
+none	their firewall turned the form away (HTTP 403)	17
+hand	their firewall turned the form away (HTTP 403)	9
+none	this form only opens an email program; nothing goes to their	8
+none	their site errored twice (HTTP 500)	5
+hand	their website's email is broken	4
+hand	this form only opens an email program; nothing goes to their	4
+none	refused again on a fresh page ('An error occurred when submi	2
+none	their website's email is broken	2
+none	refused again on a fresh page ('Something went wrong. Please	1
+none	refused again on a fresh page ('Sorry!Something Went Wrong.'	1
+none	refused again on a fresh page (HTTP 404)	1
+none	refused again on a fresh page (HTTP 404: rest_no_route)	1
+(12 row(s))
+
+$ sql: SELECT f.id, f.domain, f.channel, f.source, substr(e.data,1,160) AS d, e.ts FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.ts >= datetime('now','-24 hours') AND e.type='form_rerouted' AND e.data LIKE '%email program%' ORDER BY e.id DESC LIMIT 20
+id	domain	channel	source	d	ts
+1432	rbwestates.co.uk	email	ch_bulk	{"why": "this form only opens an email program; nothing goes to their server", "to": "none", "emails": ["info@rbwestates.co.uk"]}	2026-12-16 12:50:12
+3582	constellar.co.uk	email	companies_house	{"why": "this form only opens an email program; nothing goes to their server", "to": "none", "emails": ["info@constellar.co.uk"]}	2026-12-16 12:28:51
+3605	gatetosolutions.co.uk	none	companies_house	{"why": "this form only opens an email program; nothing goes to their server", "to": "none", "emails": []}	2026-12-16 06:56:53
+3549	makgudltd.co.uk	email	companies_house	{"why": "this form only opens an email program; nothing goes to their server", "to": "none", "emails": ["atif@makgudltd.co.uk"]}	2026-12-16 05:16:17
+2159	pulat.co.uk	none	ch_bulk	{"why": "this form only opens an email program; nothing goes to their server", "to": "none", "emails": []}	2026-12-16 01:54:51
+1766	tuxestates.com	email	ch_bulk	{"why": "this form only opens an email program; nothing goes to their server", "to": "none", "emails": []}	2026-12-16 01:45:46
+2058	safetyvaultsolutions.co.uk	email	ch_bulk	{"why": "this form only opens an email program; nothing goes to their server", "to": "none", "emails": []}	2026-12-16 01:15:33
+2039	protecfiresafety.co.uk	none	ch_bulk	{"why": "this form only opens an email program; nothing goes to their server", "to": "none", "emails": []}	2026-12-16 01:14:59
+2748	lysara.com	email	ch_bulk	{"why": "this form only opens an email program; nothing goes to their server", "to": "hand", "emails": []}	2026-12-16 00:31:48
+1595	crestgrovelennox.co.uk	none	ch_bulk	{"why": "this form only opens an email program; nothing goes to their server", "to": "hand", "emails": []}	2026-12-16 00:23:19
+1345	apartments4all.co.uk	none	ch_bulk	{"why": "this form only opens an email program; nothing goes to their server", "to": "hand", "emails": []}	2026-12-16 00:23:15
+2226	mlpropertyconsulting.co.uk	email	ch_bulk	{"why": "this form only opens an email program; nothing goes to their server", "to": "hand", "emails": []}	2026-12-16 00:01:43
+(12 row(s))
+
+$ sql: SELECT f.id, f.domain, f.channel, e.ts FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.ts >= datetime('now','-24 hours') AND e.type='form_mailto_to_email' ORDER BY e.id DESC LIMIT 20
+id	domain	channel	ts
+1432	rbwestates.co.uk	email	2026-12-16 12:50:12
+3582	constellar.co.uk	email	2026-12-16 12:28:51
+2748	lysara.com	email	2026-12-16 07:30:51
+2058	safetyvaultsolutions.co.uk	email	2026-12-16 07:30:51
+1766	tuxestates.com	email	2026-12-16 07:30:51
+3116	awgproperty.com	email	2026-12-16 07:30:51
+2226	mlpropertyconsulting.co.uk	email	2026-12-16 07:30:51
+3549	makgudltd.co.uk	email	2026-12-16 05:16:17
+(8 row(s))
+
+$ sql: SELECT id, domain, channel, status, form_url IS NULL AS no_form, substr(form_notes,1,200) AS notes FROM firms WHERE domain LIKE 'crestgrovelennox%'
+id	domain	channel	status	no_form	notes
+1595	crestgrovelennox.co.uk	none	verified	0	{"has_form": true, "form_url": "https://crestgrovelennox.co.uk/contact.html", "captcha": false, "captcha_signals": [], "tickbox": true, "tickbox_label": "I'm happy for Crestgrove Lennox to use these d
+(1 row(s))
