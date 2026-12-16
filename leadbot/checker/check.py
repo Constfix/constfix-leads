@@ -214,12 +214,21 @@ def _check(ctx, firm, ev: dict) -> dict:
         segment, firm_type = _segment_rules_after(ctx, firm, site, text, ev, segment, firm_type, seg_score, comp)
     places = (ctx.tunables.get("areas", "boroughs", default=[]) or []) + (ctx.tunables.get("areas", "towns", default=[]) or [])
     postcodes = list(site.postcodes) + ([firm["postcode"]] if firm["postcode"] else [])
-    closeness, best_pc, place = rules.best_area(postcodes, places, site.strong + " " + text)
+    from . import area as _area             # ENH1 16 Dec: wider postcode reading, one more page, landline fallback
+    ar = _area.decide(ctx, firm, site, places)
+    closeness, best_pc, place = ar.closeness, ar.best_pc, ar.place
     ev.update(postcodes=postcodes[:10], closeness=closeness)
+    extra = [p for p in ar.postcodes if p not in postcodes]
+    if extra:
+        ev["postcodes_more"] = extra[:10]
+    if ar.how not in ("postcode", "none"):
+        ev["area_how"] = ar.how
+    if ar.more:
+        ev["area_more"] = ar.more
     if closeness == 0.0:
-        raise Reject("outside area (London and the towns within about an hour of it)" if postcodes else "area unknown")
+        raise Reject(ar.reject)
     from . import oddities as _odd           # BUG1 (live: GP Properties, Dublin, with one London registered office)
-    far = _odd.abroad(site.strong, text, postcodes)
+    far = _odd.abroad(site.strong, text, list(dict.fromkeys(postcodes + list(ar.postcodes))))
     if far:
         raise Reject(far)
 

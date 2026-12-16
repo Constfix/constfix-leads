@@ -173,6 +173,7 @@ class Site:
     # 'about' links in order of preference. Both for the PECR proof only (site.postcodes, used for the area, is as before)
     pc_more: dict[str, str] = field(default_factory=dict)
     more_links: list[str] = field(default_factory=list)
+    more_read: tuple | None = None                         # fetch_more's result, so the page is read once per check
 
     @property
     def text(self) -> str:
@@ -325,9 +326,17 @@ def more_links(html: str, base: str, domains: set[str]) -> list[str]:
 
 
 def fetch_more(fetcher, site: Site) -> tuple[SitePage | None, list[str], str | None]:
-    """ONE more page of the firm's own site for the PECR proof (a 'find us' / contact / about link from the home page
+    """ONE more page of the firm's own site for the PECR proof / area check (a 'find us' / contact / about link from the home page
     that wasn't read), through the same polite fetcher (robots.txt, per-host delay, cache). Only a GET: no form is
-    touched. -> (page or None, postcodes on it, url tried or None). Adds nothing to the Site."""
+    touched. -> (page or None, postcodes on it, url tried or None). Adds nothing to the Site's pages; the result is
+    kept on site.more_read so the area check and the PECR proof read the same page once."""
+    if site.more_read is not None:
+        return site.more_read
+    site.more_read = res = _fetch_more(fetcher, site)
+    return res
+
+
+def _fetch_more(fetcher, site: Site) -> tuple[SitePage | None, list[str], str | None]:
     done = {p.url.rstrip("/") for p in site.pages}
     url = next((u for u in site.more_links if u.rstrip("/") not in done), None)
     if url is None or not site.pages:
