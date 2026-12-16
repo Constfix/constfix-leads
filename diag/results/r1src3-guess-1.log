@@ -1,0 +1,127 @@
+== diag r1src3-guess-1 at 2026-12-16T14:25:46Z (server time UTC) ==
+
+$ leadbot finder.guess_sample --sic 68320 --n 40
+Website lookups again for 40 SIC 68320 companies that got no site (read-only, nothing stored)
+before: 0 of 40 found a site (0%)
+     14  another firm's site
+     11  no candidate domain resolves
+      9  names the firm, no proof
+      3  robots.txt refuses
+      2  time box
+      1  no answer / HTTP error
+after: 0 of 40 found a site (0%)
+     15  another firm's site
+     11  no candidate domain resolves
+     10  names the firm, no proof
+      2  parked / for sale
+      1  robots.txt refuses
+      1  time box
+officers: 0 of 40 found a site (0%)
+     15  another firm's site
+     11  no candidate domain resolves
+     10  names the firm, no proof
+      2  parked / for sale
+      1  robots.txt refuses
+      1  time box
+Per company (before -> after; resolving candidates):
+  HOSTPAY LTD                                    time box                     -> parked / for sale             hostpay.co.uk hostpay.com hostpay.org.uk
+  THE BLIZZ GROUP LIMITED                        names the firm, no proof     -> names the firm, no proof      blizz.com blizz.uk blizz.org.uk
+  PROTOCOL LG LIMITED                            no candidate domain resolves -> no candidate domain resolves  
+  ALTERA REAL ESTATE PARTNERS LTD                no candidate domain resolves -> no candidate domain resolves  
+  SHARPS PROPERTY LIMITED                        another firm's site          -> another firm's site           sharpsproperty.co.uk sharpsproperty.com sharps.co.uk sharps.com
+  ESSHAL ESTATES LTD                             another firm's site          -> another firm's site           esshalestates.co.uk
+  PROGRESS ESTATES LTD                           names the firm, no proof     -> names the firm, no proof      progressestates.com progress.co.uk progress-estates.co.uk progress.com
+  BELLNELL LTD                                   another firm's site          -> another firm's site           bellnell.co.uk
+  AIRBNEASY LTD                                  names the firm, no proof     -> names the firm, no proof      airbneasy.co.uk airbneasy.com
+  GREEN PROPERTIES LONDON LTD                    names the firm, no proof     -> names the firm, no proof      greenproperties.co.uk green.co.uk green.com greenproperties.com
+  BLAXLAND LTD                                   names the firm, no proof     -> names the firm, no proof      blaxland.co.uk blaxland.com
+  HAVENGORE HOUSE (LEIGH-ON-SEA) LIMITED         names the firm, no proof     -> names the firm, no proof      havengorehouse.co.uk
+  KRAFTIG LIMITED                                another firm's site          -> another firm's site           kraftig.com
+  CONSTANTIN IOSIF LTD                           robots.txt refuses           -> robots.txt refuses            constantiniosif.com
+  SIROCCO PROPERTY MANAGEMENT LTD                robots.txt refuses           -> another firm's site           sirocco.co.uk sirocco.com siroccoproperty.com
+  TRANS ALC LTD                                  another firm's site          -> another firm's site           transalc.com
+  RR27RC LIMITED                                 no candidate domain resolves -> no candidate domain resolves  
+  EQUITY PROPERTY MANAGEMENT SERVICES LIMITED    names the firm, no proof     -> names the firm, no proof      equityproperty.co.uk equity.co.uk equity.com equityproperty.com
+  BUBBLE PROPERTIES LIMITED                      names the firm, no proof     -> names the firm, no proof      bubbleproperties.com bubble.co.uk bubble.com bubbleltd.co.uk
+  VINCECOURT MANAGEMENT LTD                      another firm's site          -> parked / for sale             vincecourt.co.uk vincecourt.com
+  SGC COMPANIES LTD                              no answer / HTTP error       -> another firm's site           sgccompanies.com sgc-companies.com
+  CASABASE LETTING LTD                           another firm's site          -> another firm's site           casabaseletting.co.uk casabase.co.uk
+  ARDLEYSTONE LIMITED                            no candidate domain resolves -> no candidate domain resolves  
+  VELNORA ESTATES LTD                            another firm's site          -> another firm's site           velnora.co.uk velnora.com
+  AM BECONTREE ESTATES LTD                       no candidate domain resolves -> no candidate domain resolves  
+  CANTERBURY SYSTEMS LIMITED                     no candidate domain resolves -> no candidate domain resolves  
+  MAPLETONS MANAGEMENT LTD                       another firm's site          -> another firm's site           mapletons.com
+  J.DAUMAN MIDDLE EAST LTD                       another firm's site          -> another firm's site           jdauman.co.uk
+  LION M&V LTD                                   another firm's site          -> another firm's site           lionm.co.uk
+  PEARMUND PROPERTY MANAGEMENT LIMITED           another firm's site          -> another firm's site           pearmund.com
+  OPEN4YOU LTD                                   another firm's site          -> another firm's site           open4you.com
+  STAR HOUSE ESTATES LTD                         robots.txt refuses           -> names the firm, no proof      starhouse.co.uk starhouse.com star-house.co.uk star-house.com
+  PADROCK EFVI LIMITED                           no candidate domain resolves -> no candidate domain resolves  
+  KI MERIDIAN LTD                                no candidate domain resolves -> no candidate domain resolves  
+  PURITY PROPERTY MANAGEMENT LIMITED             names the firm, no proof     -> names the firm, no proof      purityproperty.co.uk puritypropertymanagement.com purity.co.uk purity.com
+  PAPERMOON REALTIES LTD                         no candidate domain resolves -> no candidate domain resolves  
+  BMA SIGNATURE LTD                              another firm's site          -> another firm's site           bmasignature.co.uk bmasignature.com bmasignature.uk
+  KG PROPERTY PARTNERS LTD                       time box                     -> time box                      kgpropertypartners.co.uk kgpartners.co.uk kgpartners.com kg-partners.co.uk
+  RFFI LIMITED                                   no candidate domain resolves -> no candidate domain resolves  
+  LONDON LETTING & PROPERTY MANAGEMENT LTD       no candidate domain resolves -> no candidate domain resolves  
+Wider shapes: +0 site(s) on 40 (+0% of lookups)
+Officer postcode proof on top: +0 site(s) on 40 (+0% of lookups)
+Sites found (proof):
+
+$ leadbot finder.guess_sample --sic 68209 --n 30
+Website lookups again for 30 SIC 68209 companies that got no site (read-only, nothing stored)
+before: 0 of 30 found a site (0%)
+     11  no candidate domain resolves
+      8  names the firm, no proof
+      6  another firm's site
+      3  no answer / HTTP error
+      1  time box
+      1  robots.txt refuses
+after: 0 of 30 found a site (0%)
+     11  no candidate domain resolves
+      8  names the firm, no proof
+      7  another firm's site
+      2  no answer / HTTP error
+      1  time box
+      1  robots.txt refuses
+officers: 0 of 30 found a site (0%)
+     11  no candidate domain resolves
+      8  names the firm, no proof
+      7  another firm's site
+      2  no answer / HTTP error
+      1  time box
+      1  robots.txt refuses
+Per company (before -> after; resolving candidates):
+  SANBORNE LETTINGS LIMITED                      names the firm, no proof     -> names the firm, no proof      sanborne.com
+  GLENHOLME SENIOR LIVING (HILLCREST) LIMITED    no candidate domain resolves -> no candidate domain resolves  
+  KOM LIVING LTD                                 no candidate domain resolves -> no candidate domain resolves  
+  KKS LETTINGS LIMITED                           names the firm, no proof     -> names the firm, no proof      kksltd.co.uk kksuk.co.uk
+  JMT LETTINGS LIMITED                           names the firm, no proof     -> names the firm, no proof      jmtltd.co.uk jmtlondon.co.uk
+  GOODALL LETTINGS LIMITED                       names the firm, no proof     -> names the firm, no proof      goodall.co.uk goodall.com
+  LINDSAY LETTINGS LTD                           names the firm, no proof     -> names the firm, no proof      lindsaylettings.co.uk lindsay.co.uk lindsay.com
+  VB PROPERTIES & LETTINGS LIMITED               another firm's site          -> another firm's site           vbproperties.co.uk vbproperties.com vbltd.co.uk vblondon.co.uk
+  HIGHGATE LIVING LTD                            no answer / HTTP error       -> no answer / HTTP error        highgateliving.com
+  PINNACLE LETTINGS ESTATES LTD                  time box                     -> time box                      pinnaclelettings.co.uk pinnacle.co.uk pinnacleestates.co.uk pinnacle.com
+  RODGERS SPECIALIST LETTINGS LIMITED            no candidate domain resolves -> no candidate domain resolves  
+  LAST LETTINGS LIMITED                          no candidate domain resolves -> no candidate domain resolves  
+  KAKI SKYLINE APARTMENT 320 LIMITED             no candidate domain resolves -> no candidate domain resolves  
+  TOMAHAWK LETTINGS LTD                          another firm's site          -> another firm's site           tomahawk.co.uk tomahawk.com
+  VINE LETTINGS LIMITED                          names the firm, no proof     -> names the firm, no proof      vineltd.co.uk vineuk.co.uk
+  AAA VERGE APARTMENTS LIMITED                   no candidate domain resolves -> no candidate domain resolves  
+  H.A.S.K LIVING LTD                             no candidate domain resolves -> no candidate domain resolves  
+  HALLE LETTINGS LIMITED                         another firm's site          -> another firm's site           halle.co.uk halle.com halleuk.co.uk
+  L&M LIVING LIMITED                             no answer / HTTP error       -> no answer / HTTP error        lmliving.com
+  RJW LETTINGS LTD                               another firm's site          -> another firm's site           rjwltd.co.uk
+  HT LIVING LTD                                  robots.txt refuses           -> another firm's site           htliving.com ht-living.com
+  MIKALIANA APARTMENTS LTD                       no candidate domain resolves -> no candidate domain resolves  
+  MLS LETTINGS LIMITED                           another firm's site          -> another firm's site           mlsltd.co.uk
+  EP LIVING LIMITED                              names the firm, no proof     -> names the firm, no proof      epliving.com ep-living.co.uk ep-living.com
+  COOMBE APARTMENTS LIMITED                      no candidate domain resolves -> no candidate domain resolves  
+  HAVENPOINT LIVING LTD                          another firm's site          -> another firm's site           havenpointliving.com
+  APPLEWOOD SERVICED ACCOMMODATION LTD.          no candidate domain resolves -> no candidate domain resolves  
+  SKR PROPERTIES - LETTINGS AND MANAGEMENT LTD   names the firm, no proof     -> names the firm, no proof      skrproperties.com skrltd.co.uk
+  INGLETON LUXURY RENTALS CITY APARTMENTS LIMITE no candidate domain resolves -> no candidate domain resolves  
+  BRAVA LETTINGS AND PROPERTY MANAGEMENT LTD     no answer / HTTP error       -> robots.txt refuses            brava.co.uk brava.com bravaproperty.com
+Wider shapes: +0 site(s) on 30 (+0% of lookups)
+Officer postcode proof on top: +0 site(s) on 30 (+0% of lookups)
+Sites found (proof):

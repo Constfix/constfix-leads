@@ -1,0 +1,2 @@
+== diag r2-round2-c3 at 2026-12-16T14:27:15Z (server time UTC) ==
+REJECTED (nothing ran): sql: one read-only statement only
