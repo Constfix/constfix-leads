@@ -248,6 +248,10 @@ MODULES: dict[str, dict] = {
     "checker.landlords": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--examples": _int(1, 30)}},
     # ENH1: read-only - past 'mortgage broker / conveyancer' rejects judged again on their own pages (crawl cache)
     "checker.finance_legal": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14)}},
+    # ENH1: read-only - past area rejects decided again (crawl cache; --fetch-extra: one polite page per firm into a
+    # throw-away cache, max 200, nothing stored)
+    "checker.area": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--examples": _int(1, 30),
+                                             "--fetch-extra": None}},
     # --fetch-extra: at most one more page per firm (max 200), politely, into a throw-away cache (nothing stored)
     "checker.namepostcode": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--n": _int(1, 2000),
                                                      "--ch-max": _int(1, 3000), "--examples": _int(1, 30),

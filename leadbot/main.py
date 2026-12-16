@@ -388,6 +388,16 @@ def job_finance_legal_sweep(ctx):
                  res["requeued"])
 
 
+def job_area_sweep(ctx):
+    """ENH1: the 9 days of 'area unknown' / 'outside area' rejects before this release that the area check now places
+    in London + about an hour go back to the checker, once per firm (checker/area.py)."""
+    from .checker.area import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("looked"):
+        log.info("area re-check: %s looked at, %s now in area, %s back to the checker", res["looked"], res["in_area"],
+                 res["requeued"])
+
+
 def job_ico(ctx):
     """Agent 6 (idea #8): ICO register of fee payers -> companies with a property name in our areas -> finder.
     The register is downloaded at most once a day (only when the ICO's file changed); lookups every run."""
@@ -582,6 +592,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("pecr_name_sweep", job_pecr_name_sweep, every=timedelta(hours=2), lane="find"),   # ENH1: once per firm
         Job("landlord_sweep", job_landlord_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("finance_legal_sweep", job_finance_legal_sweep, every=timedelta(hours=2), lane="find"),  # ENH1: once
+        Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm
         Job("potential", job_potential, every=timedelta(hours=1), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
@@ -603,7 +614,7 @@ PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
-             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "checker.namepostcode", "checker.landlords", "checker.finance_legal", "tools.failure_report",
+             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "checker.namepostcode", "checker.landlords", "checker.finance_legal", "checker.area", "tools.failure_report",
              "ai_guard", "checker.big_managers")
 
 

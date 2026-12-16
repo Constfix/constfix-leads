@@ -44,4 +44,6 @@ ON = {
                               # drop spares firms that manage homes (checker/landlords.py)
     "finance_legal_judge": True,  # ENH1: the 'mortgage broker / conveyancer' drop stands only for firms whose business
                               # IS mortgages / conveyancing / law; surveyors and agents are judged as what they are
+    "area_more": True,        # ENH1: area check also reads the wider postcodes, ONE more page when the site shows an
+                              # in-area sign, and a London / nearby landline when the site shows no postcode at all
 }
