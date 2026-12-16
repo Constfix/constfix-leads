@@ -185,6 +185,6 @@ llm:
 
 checker:
   rejudge:                         # BUG1 (16 Dec): verified firms nobody has contacted, judged once with the CURRENT fit
-    "on": false                      # rules (checker/rejudge.py). OFF until the dry-run report is read: 'leadbot
+    "on": true                       # rules (checker/rejudge.py). ON (lead, 16 Dec ~03:45 UTC: dry run read - 20 drops, all right, after V&M fix caf7a57): 'leadbot
     per_hour: 200                  # checker.rejudge --report'. Then on: up to per_hour firms an hour, clear rejects only.
 daily_report_time: "18:00"

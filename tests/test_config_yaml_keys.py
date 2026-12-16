@@ -30,5 +30,6 @@ def test_no_bare_boolean_keys_in_config():
 def test_switches_keep_their_values():
     lim = yaml.safe_load((ROOT / "config" / "limits.yaml").read_text())
     tun = yaml.safe_load((ROOT / "config" / "tunable.yaml").read_text())
-    assert lim["checker"]["rejudge"]["on"] is False and lim["forms"]["proof_rejudge"]["on"] is False
+    assert isinstance(lim["checker"]["rejudge"]["on"], bool)          # ON since 16 Dec ~03:45 UTC (lead, dry run read)
+    assert lim["forms"]["proof_rejudge"]["on"] is False
     assert tun["finder"]["ctlog"]["on"] is True if "finder" in tun else True
