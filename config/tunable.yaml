@@ -151,8 +151,8 @@ finder:
     low_every_hours: 6         # a low directory runs at most this often
   ico: true                    # ICO register of fee payers as a source (companies only, our areas, property names)
   ico_minutes_per_run: 8       # ICO lookups per run (job every 6 h); the register is downloaded at most daily
-  rsh: false                   # Regulator of Social Housing registered providers as a source (IMP6): on after the
-                               # read-only measure (python -m leadbot.finder.rsh --measure --ch 200)
+  rsh: true                    # Regulator of Social Housing registered providers as a source (IMP6; on 16 Dec after
+                               # the read-only measure: python -m leadbot.finder.rsh --measure --ch 200)
   rsh_every_days: 28           # the list is published monthly: fetched at most this often, loaded only when changed
   rsh_minutes_per_run: 6       # lookups per run (job every 12 h)
 

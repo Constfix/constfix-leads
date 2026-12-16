@@ -133,9 +133,10 @@ def test_monthly_download_only_when_changed(ctx):
     assert [c for c in calls[n:] if c[1].endswith(".xlsx")][-1][2].get("if-none-match") == '"v1"'
 
 
-def test_switch_is_off_until_measured(ctx):
-    assert rsh.enabled(ctx) is False
-    assert rsh.run(ctx) == {"enabled": False}
+def test_switch_on_and_off(ctx, monkeypatch):
+    assert rsh.enabled(ctx) is True                                               # on since 16 Dec (measured)
+    monkeypatch.setattr(rsh, "_tun", lambda c, k, d: False if k == "rsh" else d)
+    assert rsh.enabled(ctx) is False and rsh.run(ctx) == {"enabled": False}
 
 
 # ---------------------------------------------------------------- linking + website finding

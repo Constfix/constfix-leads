@@ -497,8 +497,8 @@ def job_ico(ctx):
 
 def job_rsh(ctx):
     """IMP6 (16 Dec): Regulator of Social Housing list of registered providers -> providers registered in our area
-    -> finder. The list is fetched at most every 28 days (only when it changed); lookups every run. Off until the
-    read-only measure has been read (tunables finder.rsh)."""
+    -> finder. The list is fetched at most every 28 days (only when it changed); lookups every run (tunables
+    finder.rsh, on since 16 Dec after the read-only measure)."""
     from .finder.rsh import run
     run(ctx)
 

@@ -28,7 +28,8 @@ form from this list - a plain 'Charity' never counts that way.
 
 Job 'rsh' (find lane, twice a day): the list is fetched at most every `finder.rsh_every_days` (28) days and loaded
 only when it changed; lookups then work through the new rows in bounded batches. Switch: tunables finder.rsh.
-Off until the read-only measure has been read (tunables finder.rsh: true).
+Switched on 16 Dec after the read-only measure (1,345 providers, ~86 new ones registered in our area); tunables
+finder.rsh: false switches it off.
 ENH1's yield report (finder.quota) measures it as 'source:rsh' (firms.source).
 Read-only:  python -m leadbot.finder.rsh --report            what the source has found so far
             python -m leadbot.finder.rsh --measure [--ch N]  fetch the current list (temp file), nothing stored:
@@ -123,9 +124,9 @@ def _tun(ctx, key: str, default):
 
 
 def enabled(ctx) -> bool:
-    """Off until the read-only measure has been read (tunables finder.rsh: true switches it on)."""
-    v = _tun(ctx, "rsh", False)
-    return v is True or str(v).lower() in ("true", "on", "1", "yes")
+    """tunables finder.rsh (on since 16 Dec, after the read-only measure; false switches it off)."""
+    v = _tun(ctx, "rsh", True)
+    return v is not False and str(v).lower() not in ("false", "off", "0", "no")
 
 
 def norm(name: str | None) -> str:
