@@ -17,9 +17,10 @@ from urllib.parse import urlsplit
 
 log = logging.getLogger("webapp")
 MAX_BODY = 2048
-OPS_GET = {"settings", "inbox", "report/failures", "report/ai", "report/supply", "quotes", "kit"}
+BIG_BODY = {"voice/upload": 2_100_000}         # B4: Ray's AI-calls consent list (xlsx / csv as base64)
+OPS_GET = {"settings", "inbox", "report/failures", "report/ai", "report/supply", "quotes", "kit", "voice"}
 OPS_POST = {"settings/set", "settings/undo", "settings/reset", "quotes/add", "quotes/close", "kit/send", "inbox/act",
-            "inbox/done"}
+            "inbox/done", "voice/upload", "voice/mark"}
 QUERY_OK = re.compile(r"(?:(?:m|hours)=\d{1,9})?(?:&(?:m|hours)=\d{1,9})?")
 
 
@@ -64,7 +65,7 @@ def handle(h, cfg) -> bool:
             n = int(h.headers.get("Content-Length") or 0)
         except ValueError:
             n = -1
-        if n < 0 or n > MAX_BODY:
+        if n < 0 or n > BIG_BODY.get(op, MAX_BODY):
             h._json(413, {"error": "Too big."})
             return True
         _proxy(h, cfg, "POST", op, "", h.rfile.read(n) if n else b"{}")

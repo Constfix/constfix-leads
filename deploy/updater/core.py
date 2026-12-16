@@ -349,6 +349,9 @@ MODULES: dict[str, dict] = {
     # B4 16 Dec: role words stored as first names (cleared nightly, kept in first_name_was) and firms whose only
     # addresses are valuations / sales / new-homes / careers / accounts inboxes (held) - read-only report
     "checker.contact_names": {"pos": set(), "flags": {"--report": None, "--examples": _int(1, 60)}},
+    # B4 16 Dec: AI calls (OFF) - counts only (consent rows by state, calls by outcome, the reply gap); never a number.
+    # No --test-calls here: calls are never placed from the diag channel.
+    "voice.calls": {"pos": set(), "flags": {"--report": None}},
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
     "checker.oddities": {"pos": set(), "flags": {"--report": None, "--status": _choice("verified", "contacted"),
                                                  "--limit": _int(1, 5000)}},

@@ -90,6 +90,61 @@ services:
       driver: json-file
       options: {max-size: "5m", max-file: "2"}
 
+  # ---- B4 16 Dec: AI phone calls (leadbot/voice/). OFF: these start ONLY with `--profile voice` (or 'voice-twilio')
+  # added by a person once Ray has approved the wording and set limits voice.enabled; the updater never starts them.
+  # SIP / Twilio keys come from data-run/secrets.env (Ray's Settings page), never from git. CPU cap: 3 CPUs together.
+  asterisk:                             # registers with Ray's switchboard provider like a desk phone (one line)
+    build: {context: ., dockerfile: deploy/voice/Dockerfile.asterisk}
+    image: constfix-asterisk:latest
+    profiles: ["voice"]
+    restart: unless-stopped
+    network_mode: host                  # SIP + RTP media to the provider without NAT surprises; ARI only on 127.0.0.1
+    volumes:
+      - ./deploy/voice/asterisk:/etc/asterisk-templates:ro
+      - ./data-run/secrets.env:/run/constfix/secrets.env:ro
+    cpus: 0.5
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+
+  voice-agent:                          # Pipecat: faster-whisper + Claude Haiku (voice/session.py rules) + Piper
+    build: {context: ., dockerfile: deploy/voice/Dockerfile.agent}
+    image: constfix-voice:latest
+    profiles: ["voice"]
+    depends_on: [leadbot]
+    restart: unless-stopped
+    network_mode: host                  # Asterisk's WebSocket channel reaches it on 127.0.0.1:8765... see asterisk conf
+    environment:
+      LEADBOT_LIMITS: /app/config/limits.yaml
+      LEADBOT_DATA_DIR: /data
+    volumes:
+      - ./data-run:/data                # the consent list, calls and transcripts (same database as the bot)
+      - ./config/limits.yaml:/app/config/limits.yaml:ro
+    cpus: 2.5
+    mem_limit: 3g
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+
+  voice-relay:                          # FALLBACK transport: Twilio ConversationRelay (needs a Caddy route to :8096)
+    image: constfix-leads:latest
+    profiles: ["voice-twilio"]
+    depends_on: [leadbot]
+    restart: unless-stopped
+    command: ["python", "-m", "leadbot.voice.relay"]
+    environment:
+      LEADBOT_LIMITS: /app/config/limits.yaml
+    volumes:
+      - ./data-run:/data
+      - ./config/limits.yaml:/app/config/limits.yaml:ro
+    expose: ["8096"]
+    cpus: 0.5
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+
 volumes:
   caddy_data:
   caddy_config:

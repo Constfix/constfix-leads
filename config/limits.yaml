@@ -243,4 +243,19 @@ finder:
     plan: ""                       # NOT signed up and the bot never signs up. Only 'business' (the plan whose terms
     results: 40                    # allow keeping results) lets it run, with MOJEEK_KEY, budget and tunables
                                    # sources.mojeek > 0. Never 'startup' (1-hour cache only).
+voice:                             # B4 16 Dec: AI phone calls to firms that agreed to hear from ConstFix (leadbot/voice/).
+  enabled: false                   # OFF. Ray (16 Dec 20:46 Tbilisi): 159 block-management firms consented to AI calls
+  monthly_cap_gbp: 0               # from ConstFix; he keeps the agreements. Calls need ALL of: enabled, a cap > 0,
+  est_gbp_per_call: 0.05           # the line set up (SIP_* or TWILIO_* keys on the Settings page), Ray's approval of
+  transport: sip                   # the wording (voice/script.py) and the consent list uploaded in the app. sip =
+  window:                          # Ray's switchboard number via Asterisk + Pipecat (compose profile 'voice');
+    days: [0, 1, 2, 3, 4]          # twilio = fallback (profile 'voice-twilio' + public_url). Mon-Fri 09:30-17:00 UK,
+    start: "09:30"                 # never 24 Dec - 1 Jan or bank holidays; 2 attempts max, never twice a day; one
+    end: "17:00"                   # call at a time; voicemail = name + reason + callback number only.
+  max_attempts: 2
+  per_day: 30
+  consent_max_days: 183            # house rule (research round 11): older consent needs refreshing
+  model: claude-haiku-5-5          # the cheap model for the conversation
+  record: false                    # Twilio recordings: only once the opening line tells callers they are recorded
+  public_url: ""                   # https address of the Twilio relay (fallback only)
 daily_report_time: "18:00"
