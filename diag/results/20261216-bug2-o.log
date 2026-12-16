@@ -1,0 +1,28 @@
+== diag 20261216-bug2-o at 2026-12-16T04:22:34Z (server time UTC) ==
+
+$ sql: SELECT id, domain, status, channel, form_url, json_extract(form_notes,'$.unfillable_required') AS unfill, json_extract(form_notes,'$.blockers') AS blockers, json_extract(form_notes,'$.usable') AS usable, json_extract(form_notes,'$.inspected_at') AS insp FROM firms WHERE id IN (1915, 1723, 2003, 1223, 3383)
+id	domain	status	channel	form_url	unfill	blockers	usable	insp
+1223	dreamsupportsolutions.com	verified	form	https://dreamsupportsolutions.com/contact/	[]	[]	1	2026-12-16 00:07:33
+1723	avenorstays.com	verified	form	https://www.avenorstays.com/contact	[]	[]	1	2026-12-16 01:00:13
+1915	doganpropertycompliance.com	verified	form	https://doganpropertycompliance.com/contact	[]	[]	1	2026-12-16 01:49:02
+2003	krisleakdetection.co.uk	verified	form	https://krisleakdetection.co.uk/	[]	[]	1	2026-12-16 01:24:22
+3383	warrenputney.co.uk	verified	form	https://www.warrenputney.co.uk/contact.aspx	[]	[]	1	2026-12-16 00:38:28
+(5 row(s))
+
+$ sql: SELECT id, substr(json_extract(form_notes,'$.fields'),1,1400) AS fields FROM firms WHERE id IN (1915, 1723, 2003, 1223)
+id	fields
+1223	[{"label":"Your name *","type":"text","role":"name","required":true},{"label":"Email address *","type":"email","role":"email","required":true},{"label":"Phone number","type":"tel","role":"phone","required":false},{"label":"Property postcode *","type":"text","role":"postcode","required":true},{"label
+1723	[{"label":"Full name *","type":"text","role":"name","required":true},{"label":"Email address *","type":"email","role":"email","required":true},{"label":"Phone number (optional)","type":"tel","role":"phone","required":false},{"label":"Property location (optional) Select an area Manchester Liverpool L
+1915	[{"label":"Full name *","type":"text","role":"name","required":true},{"label":"Email address *","type":"email","role":"email","required":true},{"label":"Phone number","type":"tel","role":"phone","required":false},{"label":"Subject *","type":"select-one","role":"subject","required":true},{"label":"Me
+2003	[{"label":"Full name *","type":"text","role":"name","required":true},{"label":"Phone *","type":"tel","role":"phone","required":true},{"label":"Email","type":"email","role":"email","required":false},{"label":"Postcode *","type":"text","role":"postcode","required":true},{"label":"Service needed *","ty
+(4 row(s))
+
+$ sql: SELECT firm_id, substr(ts,1,16) AS at, type, substr(data,1,400) AS data FROM events WHERE firm_id IN (1915, 1723, 2003, 1223, 3383) AND type IN ('form_skipped','form_field_blockers','form_error','form_failed','form_rerouted') AND ts >= '2026-12-15 20:00' ORDER BY id DESC LIMIT 30
+firm_id	at	type	data
+1915	2026-12-16 01:49	form_failed	{"message_id": 664, "url": "https://doganpropertycompliance.com/contact", "detail": "the site said no: 'user.email is required'", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/1915-doganpropertycompliance.com-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2026-12-1
+2003	2026-12-16 01:25	form_failed	{"message_id": 624, "url": "https://krisleakdetection.co.uk/", "detail": "nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/2003-krisl
+1723	2026-12-16 01:00	form_failed	{"message_id": 583, "url": "https://www.avenorstays.com/contact", "detail": "their form sent us to an error page (/contact?error=turnstile-unavailable)", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/1723-avenorstays.com-filled-proof.jpg", "after_shot": "/data/screenshots/for
+3383	2026-12-16 00:39	form_skipped	{"reason": "TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator(\"form[data-lbf=\\\"0\\\"]\")\n (will retry another day)"}
+3383	2026-12-16 00:39	form_error	{"error": "TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator(\"form[data-lbf=\\\"0\\\"]\")\n", "after_click": false}
+1223	2026-12-16 00:08	form_failed	{"message_id": 502, "url": "https://dreamsupportsolutions.com/contact/", "detail": "no confirmation and the form is unchanged (nothing was sent to their site)", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/1223-dreamsupportsolutions.com-filled-proof.jpg", "after_shot": "/dat
+(6 row(s))
