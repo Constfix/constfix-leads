@@ -287,6 +287,9 @@ def test_looser_name_rules_are_measured_with_samples_before_anything_changes(tmp
     """Lead 16 Dec (task 3): 'X Property Ltd' and 'X Properties' + management words - measured on a council's file
     (counts + sample company names), never investment / holding / development vehicles or other trades."""
     for name, kind in (("Smith Property Ltd", "property"), ("City Property Co Ltd", "property"),
+                       ("Sterling Property Consultants Limited", "property_agency"),
+                       ("Property Link (E17) Ltd", "property_agency"), ("Grove Road Property Limited", None),
+                       ("Aramech Property Sourcing Ltd", None), ("DTS Property Facilities Limited", None),
                        ("Acme Properties Management Ltd", "properties_mgmt"), ("Acme Properties Ltd", None),
                        ("Oak Property Investments Ltd", None), ("ABC Property Holdings Ltd", None),
                        ("Elm Property Developments Ltd", None), ("No 1 Property Ltd", None),
@@ -294,6 +297,9 @@ def test_looser_name_rules_are_measured_with_samples_before_anything_changes(tmp
         assert R.loose_kind(name) == kind, name
     assert not R.is_property({"name": "Smith Property Ltd"})
     assert R.is_property({"name": "Smith Property Ltd"}, ("property",))
+    assert R.is_property({"name": "Property HQ Limited"}, ("property",))            # 'property' includes agencies
+    assert R.is_property({"name": "Property HQ Limited"}, ("property_agency",))
+    assert not R.is_property({"name": "Smith Property Ltd"}, ("property_agency",))
     buf = rates_csv().replace("Pizza Express (Restaurants) Ltd", "Smith Property Ltd").replace(
         "Fixit Repairs & Maintenance Ltd", "Acme Properties Management Ltd")
     calls, lines = [], []

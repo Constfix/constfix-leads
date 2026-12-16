@@ -182,7 +182,9 @@ def property_name(legal: str | None) -> bool:
 
 
 # Lead 16 Dec (task 3): measured before shipping - names the rule above leaves out that may still be property firms.
-#   'property'          'X Property Ltd' / 'X Property Group Ltd' (singular 'property', a plain name otherwise)
+#   'property_agency'   'X Property Consultants / Solutions / Partners / Link / First / HQ Ltd'
+#   'property'          'X Property Ltd' / 'X Property Group Ltd' (singular 'property', a plain name otherwise;
+#                       listing it includes property_agency)
 #   'properties_mgmt'   'X Properties' + a management word ('X Properties Management Ltd')
 # Never: holding / investment / development / finance vehicles, numbered SPVs, other trades. OFF unless listed in limits
 # finder.rates.loose_names (the probe's --names shows how many each adds and sample names first).
@@ -191,7 +193,13 @@ LOOSE_PROPERTIES = re.compile(r"(?i)\bproperties\b")
 LOOSE_MGMT = re.compile(r"(?i)\b(?:management|managing|manage|managed|lettings?|block)\b")
 LOOSE_NOT = re.compile(r"(?i)\b(?:holdings?|investments?|investors?|nominees?|developments?|developers?|capital|"
                        r"finance|financial|ventures?|trading|spv|assets?|portfolio|fund|trust|no\.? ?\d+|\d+)\b")
-LOOSE_KINDS = ("property", "properties_mgmt")
+# Measured 16 Dec (diag b4-r6-c, Waltham Forest + Croydon): 'property' adds ~20 names a council, about a third of them
+# agencies / consultancies (Property First, Property HQ, Property Link (E17), Sterling Property Consultants, Portland
+# Property Solutions ...), the rest street-named landlord vehicles (Grove Road Property), FM, deal sourcing or unclear
+# -> the narrower 'property_agency' (property + an agency / consultancy word) is the one worth switching on.
+AGENCY_WORDS = re.compile(r"(?i)\b(?:consultan\w*|solutions|partners?|link|first|hq|agents?|agency|centre|center|"
+                          r"hub|shop|direct|plus|network|experts?|specialists?|professionals?)\b")
+LOOSE_KINDS = ("property_agency", "property", "properties_mgmt")
 
 
 def loose_kind(name: str | None) -> str | None:
@@ -204,7 +212,9 @@ def loose_kind(name: str | None) -> str | None:
     if LOOSE_PROPERTIES.search(n):
         return "properties_mgmt" if LOOSE_MGMT.search(n) else None
     if LOOSE_PROPERTY.search(n) and guess.relevance(n)[0] > 0:
-        return "property"
+        if re.search(r"(?i)\b(?:sourcing|facilit\w*|photo\w*|pictures?)\b", n) or guess._STREET_WORD.search(n):
+            return None                                  # deal sourcers, FM, photographers, street-named vehicles
+        return "property_agency" if AGENCY_WORDS.search(n) else "property"
     return None
 
 
@@ -213,7 +223,13 @@ def is_property(rec: dict, loose=()) -> bool:
     kinds a person switched on in limits finder.rates.loose_names)."""
     if property_name(rec.get("name")) or property_name(rec.get("trading")):
         return True
-    return bool(loose) and any(loose_kind(n) in loose for n in (rec.get("name"), rec.get("trading")) if n)
+    if not loose:
+        return False
+    for n in (rec.get("name"), rec.get("trading")):
+        k = loose_kind(n) if n else None
+        if k and (k in loose or (k == "property_agency" and "property" in loose)):     # 'property' includes agencies
+            return True
+    return False
 
 
 def loose_names(ctx) -> tuple:
