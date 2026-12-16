@@ -42,8 +42,9 @@ class Budget:
         if provider:
             return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider=?",
                                         (self.month_start(), provider), 0.0))
-        return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider!='llm'",
-                                    (self.month_start(),), 0.0))
+        # the checker AI ('llm') and the Claude web-search finder ('anthropic_ws', LEAD3) have their own caps
+        return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider NOT IN "
+                                    "('llm', 'anthropic_ws')", (self.month_start(),), 0.0))
 
     def units_used(self, provider: str) -> int:
         return int(self.db.scalar("SELECT SUM(units) FROM spend WHERE ts>=? AND provider=?",

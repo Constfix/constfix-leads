@@ -772,7 +772,7 @@ SOURCE_LABEL = {"companies_house": "Companies House", "ch_bulk": "Companies Hous
                 "directories": "directories", "brave": "web search", "places": "Google Places",
                 "forms_used": "8-10 Dec forms", "seed_prospects": "Ray's prospects", "tenders": "tenders",
                 "ico": "ICO register", "rsh": "social housing register",
-                "agent_relink": "Companies House (block agents)"}
+                "agent_relink": "Companies House (block agents)", "claude_ws": "Claude web search"}
 COLD_KINDS_SENT = ("first", "followup", "rotation", "prospect")
 
 

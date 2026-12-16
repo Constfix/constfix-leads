@@ -216,6 +216,15 @@ identity:
   reply_to: "sales@constfix.co.uk"
   never_use: ["info@constfix.co.uk", "020 8144 8113", "02081448113"]
 
+finder:
+  claude_search:                   # LEAD3 (16 Dec): Claude API web search as a lead finder (finder/claude_search.py,
+    enabled: true                  # research R1 round 10). Ray approved the spend 16 Dec 15:52-15:58 UK ("go ahead",
+    monthly_cap_usd: 17            # "use it all up"). Own spend line (provider 'anthropic_ws'), a hard stop at this
+                                   # cap, separate from llm.monthly_cap_usd (the checker AI keeps ~$2 of the balance)
+    pilot_runs: 150                # stage gate: these runs first; 24 h after the last one, go on to the cap only if
+    pilot_min_form_capable_per_run: 0.3   # the checker made >= this many form-capable firms per run, else stop
+    runs_per_day: 60               # paced evenly over the UK day (outer boroughs / commuter towns, core types first)
+
 llm:
   monthly_cap_usd: 50              # Ray (15 Dec 17:36): "ai this month cost increase it its okey" - was 5
 

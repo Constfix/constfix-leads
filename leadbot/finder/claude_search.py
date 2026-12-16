@@ -1,0 +1,588 @@
+"""LEAD3 16 Dec - Claude web search as a lead finder (research R1 round 10; Ray asked "can we not use Claude itself for
+leads" and approved the spend 16 Dec 15:52-15:58 UK: "go ahead", "use it all up").
+
+One run = one (area x firm type) pair: the Messages API with the web_search server tool (max_uses 3, user_location =
+the area, blocked_domains = directories / portals / data sites + our excluded domains), a cheap model, and a prompt
+that asks ONLY for firm names and the firm's own homepage seen in the results - never people, emails or phones.
+
+Code guard (never trust): a firm is kept only when its website's domain is among the web_search_tool_result URLs of
+the same response; nothing else from the answer is stored (name + homepage only). Then the normal path: Store.add
+(dedupe by domain / name / company number, suppression, exclusions, contact history) -> the checker (polite fetcher
+with robots, Companies House, area, segment, still-alive, form finder). Source 'claude_ws' (source_score, keywords).
+
+Money: its own spend line (provider 'anthropic_ws': searches at $0.01 + tokens), a hard monthly cap from limits
+finder.claude_search.monthly_cap_usd, separate from the checker AI cap (llm.monthly_cap_usd) and from the paid-data
+budget (budget.spent_usd leaves it out). Token cost is logged at llm.py's conservative Anthropic price.
+
+Stage gate (limits finder.claude_search): `pilot_runs` runs first; 24 h after the last one the checker's result is
+measured - form-capable firms (verified / contacted / replied with a usable no-CAPTCHA form, keywords.FORM_OK) per
+pilot run. At >= pilot_min_form_capable_per_run it goes on to the monthly cap, else it stops and logs why (event
+claude_search_gate). Runs are paced across the UK day (runs_per_day), outer boroughs + commuter towns first, core
+firm types first.
+
+Read-only (diag): `leadbot finder.claude_search --report`; `--probe --n 3` makes n paid runs (~$0.05 each), prints
+what came back and stores nothing - it refuses unless the switch is on and the cap leaves room."""
+from __future__ import annotations
+
+import json
+import logging
+import math
+import re
+from datetime import datetime, timezone
+
+import httpx
+
+from ..db import norm_domain
+from .store import Store, homepage, registrable, site_blocked
+
+log = logging.getLogger(__name__)
+
+API = "https://api.anthropic.com/v1/messages"
+SOURCE = "claude_ws"
+PROVIDER = "anthropic_ws"
+MODEL = "claude-haiku-5-5"
+TOOL_TYPE = "web_search_20250305"
+MAX_USES = 3
+MAX_FIRMS = 15
+USD_PER_SEARCH = 0.01
+PRICE_IN, PRICE_OUT = 1.0, 5.0          # USD per 1M tokens (llm.DEFAULT_PRICES: conservative for the cap)
+RUN_COST_EST = 0.06                     # a run starts only with this much room left under the cap
+RUNS_PER_DAY = 60
+RUNS_PER_TICK = 4
+GATE_WAIT_H = 24                        # the checker's result is measured this long after the last pilot run
+GATE_MAX_WAIT_H = 72                    # ... or later while more than 10% of the pilot's firms wait for the checker
+DEFAULTS = {"enabled": False, "monthly_cap_usd": 0.0, "pilot_runs": 150, "pilot_min_form_capable_per_run": 0.3,
+            "runs_per_day": RUNS_PER_DAY, "model": MODEL, "tool_type": TOOL_TYPE}   # model / tool_type: optional in
+ERRORS_PER_DAY = 5                      # limits, to follow an API change without a code release; after this many
+                                        # failed runs in a UK day the finder pauses until tomorrow
+
+# (key, what the prompt asks for, firm_type stored, segment, tier) - tier 0 = core types first
+TYPES = [
+    ("block managers", "independent block management companies (managing agents for blocks of flats)",
+     "block management company", "core", 0),
+    ("RMC/RTM agents", "managing agents that run residents' management companies (RMC) and RTM companies",
+     "managing agent (RMC / RTM)", "core", 0),
+    ("lettings & PM", "independent lettings and property management agents", "lettings and property management",
+     "core", 0),
+    ("estate managers", "independent residential estate and property management companies",
+     "estate / property management company", "core", 0),
+    ("leak detection", "leak detection specialists", "leak detection specialists", "finders", 1),
+    ("EICR testing", "EICR electrical testing companies", "EICR testing company", "finders", 1),
+    ("fire risk assessors", "fire risk assessment companies", "fire risk assessors", "finders", 2),
+    ("damp surveyors", "damp and mould surveyors", "damp surveyors", "finders", 2),
+    ("serviced accommodation", "serviced accommodation operators", "serviced accommodation operator", "operators",
+     2),
+]
+INNER = {"Camden", "City of London", "Hackney", "Hammersmith and Fulham", "Haringey", "Islington",
+         "Kensington and Chelsea", "Lambeth", "Lewisham", "Newham", "Southwark", "Tower Hamlets", "Wandsworth",
+         "Westminster"}
+BLOCKED = ["rightmove.co.uk", "zoopla.co.uk", "onthemarket.com", "primelocation.com", "yell.com", "checkatrade.com",
+           "trustatrader.com", "mybuilder.com", "ratedpeople.com", "bark.com", "freeindex.co.uk", "cylex-uk.co.uk",
+           "thomsonlocal.com", "scoot.co.uk", "hotfrog.co.uk", "yelp.co.uk", "192.com", "trustpilot.com",
+           "company-information.service.gov.uk", "companieshouse.gov.uk", "endole.co.uk", "opencorporates.com",
+           "companycheck.co.uk", "find-and-update.company-information.service.gov.uk", "facebook.com",
+           "linkedin.com", "instagram.com", "x.com", "twitter.com", "youtube.com", "tpos.co.uk", "theprs.co.uk",
+           "propertymark.co.uk", "allagents.co.uk", "getagent.co.uk", "indeed.com", "glassdoor.co.uk",
+           "wikipedia.org", "reddit.com", "gov.uk"]
+EXCLUDED_MAX = 30
+_DOMAIN = re.compile(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+$")
+_PERSONAL = re.compile(r"@|(?:\+44|\b0)(?:[\s()-]{0,2}\d){9,10}\b")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS claude_ws_runs (
+  id INTEGER PRIMARY KEY,
+  ts TEXT NOT NULL,                -- UTC 'YYYY-MM-DD HH:MM:SS'
+  keyword_id INTEGER,
+  area TEXT,
+  ftype TEXT,
+  stage TEXT,                      -- pilot | go
+  ok INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  searches INTEGER, tokens_in INTEGER, tokens_out INTEGER, cost_usd REAL,
+  returned INTEGER, in_results INTEGER, not_in_results INTEGER, added INTEGER,
+  firm_ids TEXT                    -- json list of the firms this run added
+);
+"""
+
+
+class WebSearchOff(RuntimeError):
+    """The API refused web search for the organisation, or the credit / key can't be used: stop for today."""
+
+
+# ---------------------------------------------------------------- settings / money / pacing
+def settings(limits) -> dict:
+    try:
+        got = dict(limits.get("finder", "claude_search", default={}) or {})
+    except Exception:                                            # noqa: BLE001
+        got = {}
+    out = dict(DEFAULTS)
+    for k, v in got.items():
+        out[k] = v
+    out["enabled"] = bool(out.get("enabled"))
+    for k in ("monthly_cap_usd", "pilot_min_form_capable_per_run"):
+        out[k] = float(out.get(k) or 0)
+    for k in ("pilot_runs", "runs_per_day"):
+        out[k] = int(out.get(k) or 0)
+    return out
+
+
+def _utc(now: datetime) -> datetime:
+    return now.astimezone(timezone.utc) if now.tzinfo else now
+
+
+def _ts(now: datetime) -> str:
+    return _utc(now).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def spent_month(db, now: datetime) -> float:
+    start = _utc(now).strftime("%Y-%m-01 00:00:00")
+    return float(db.scalar("SELECT SUM(cost_usd) FROM spend WHERE provider=? AND ts>=?", (PROVIDER, start), 0.0)
+                 or 0.0)
+
+
+def ensure(ctx) -> None:
+    ctx.db.executescript(SCHEMA)
+
+
+def runs_today(db, now: datetime) -> int:
+    """Runs since UK midnight (now is UK local time)."""
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return int(db.scalar("SELECT COUNT(*) FROM claude_ws_runs WHERE ts>=?", (_ts(midnight),), 0) or 0)
+
+
+def paced_allowance(now: datetime, per_day: int, done_today: int) -> int:
+    """Runs allowed now: the day's runs spread evenly over the UK day (a share every ~24 min at 60 a day)."""
+    if per_day <= 0:
+        return 0
+    minutes = now.hour * 60 + now.minute + 1
+    return max(0, math.ceil(per_day * minutes / 1440) - done_today)
+
+
+# ---------------------------------------------------------------- pairs (area x type), best first
+def areas(tunables) -> list[tuple[str, int]]:
+    """(area, band): outer boroughs and commuter towns first (alternating), inner London last."""
+    boroughs = list(tunables.get("areas", "boroughs", default=[]) or [])
+    towns = list(tunables.get("areas", "towns", default=[]) or [])
+    outer = [b for b in boroughs if b not in INNER]
+    first: list[str] = []
+    for i in range(max(len(outer), len(towns))):
+        first += ([outer[i]] if i < len(outer) else []) + ([towns[i]] if i < len(towns) else [])
+    return [(a, 0) for a in first] + [(b, 1) for b in boroughs if b in INNER]
+
+
+def query_of(type_key: str, area: str) -> str:
+    return f"{type_key} in {area}"
+
+
+def pairs(tunables) -> list[tuple[str, tuple]]:
+    """[(area, TYPES row)] in run order: band (outer/towns, inner), type tier (core first), area, type."""
+    out = []
+    for a, band in areas(tunables):
+        for t in TYPES:
+            out.append(((band, t[4]), a, t))
+    order = {a: i for i, (a, _b) in enumerate(areas(tunables))}
+    out.sort(key=lambda x: (x[0][0], x[0][1], order[x[1]], TYPES.index(x[2])))
+    return [(a, t) for _k, a, t in out]
+
+
+def next_pairs(ctx, n: int) -> list[tuple[str, tuple, int]]:
+    """The next n pairs never run: (area, type, keyword id)."""
+    from . import keywords
+    out = []
+    for a, t in pairs(ctx.tunables):
+        if len(out) >= n:
+            break
+        q = query_of(t[0], a)
+        kid = keywords.ensure(ctx, q, SOURCE, t[3], a)
+        if not ctx.db.scalar("SELECT runs FROM keywords WHERE id=?", (kid,), 0):
+            out.append((a, t, kid))
+    return out
+
+
+# ---------------------------------------------------------------- one run
+def blocked_domains(db) -> list[str]:
+    out = list(BLOCKED)
+    try:
+        for r in db.all("SELECT value FROM suppression WHERE kind='domain' ORDER BY rowid LIMIT 200"):
+            d = (r["value"] or "").strip().lower().removeprefix("www.")
+            if _DOMAIN.match(d) and d not in out:
+                out.append(d)
+            if len(out) >= len(BLOCKED) + EXCLUDED_MAX:
+                break
+    except Exception:                                            # noqa: BLE001
+        pass
+    return out
+
+
+def prompt(type_text: str, area: str) -> tuple[str, str]:
+    system = (f"Find small independent {type_text} with an office in or near {area}, England. "
+              'Return JSON {"firms":[{"name":"...","website":"..."}]} with at most ' + str(MAX_FIRMS) + " firms. "
+              "Website = the firm's own homepage, exactly as seen in your search results. Do not include people's "
+              "names, emails or phone numbers. Exclude directories, portals, franchises, national chains and firms "
+              "whose website you did not see in the results. Answer with the JSON object only.")
+    user = f"{type_text} in or near {area}"
+    return system, user
+
+
+def request_body(type_text: str, area: str, blocked: list[str], model: str = MODEL, tool_type: str = TOOL_TYPE,
+                 thinking_off: bool = True) -> dict:
+    system, user = prompt(type_text, area)
+    body = {"model": model, "max_tokens": 1500, "system": system, "messages": [{"role": "user", "content": user}],
+            "tools": [{"type": tool_type, "name": "web_search", "max_uses": MAX_USES,
+                       "user_location": {"type": "approximate", "city": area, "region": "England", "country": "GB",
+                                         "timezone": "Europe/London"},
+                       "blocked_domains": blocked}]}
+    if thinking_off:
+        body["thinking"] = {"type": "disabled"}
+    return body
+
+
+def call(client: httpx.Client, key: str, body: dict) -> dict:
+    """One Messages API call. Raises WebSearchOff (stop for today) or RuntimeError (this run failed)."""
+    headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    r = client.post(API, headers=headers, json=body)
+    if r.status_code == 400 and "thinking" in body and "thinking" in (r.text or "").lower():
+        body = {k: v for k, v in body.items() if k != "thinking"}
+        r = client.post(API, headers=headers, json=body)
+    if r.status_code == 200:
+        return r.json()
+    why = " ".join((r.text or "").split())[:240]
+    low = why.lower()
+    if r.status_code == 400 and "web search" in low and ("not enabled" in low or "disabled" in low):
+        raise WebSearchOff("web search is not enabled for this Anthropic organisation (an admin turns it on in the "
+                           f"Claude Console): {why}")
+    if r.status_code in (401, 403) or "credit balance" in low:
+        raise WebSearchOff(f"Anthropic API refused the key or the credit is used up ({r.status_code}): {why}")
+    raise RuntimeError(f"anthropic {r.status_code}: {why}")
+
+
+def parse(resp: dict) -> dict:
+    """{'urls': result URLs, 'firms': [(name, website)] from the answer, 'searches', 'tokens_in', 'tokens_out',
+    'errors'}. Only name and website are read from the answer."""
+    from ..llm import first_json_object
+    urls, texts, errors = [], [], []
+    for b in resp.get("content") or []:
+        kind = b.get("type")
+        if kind == "web_search_tool_result":
+            c = b.get("content")
+            if isinstance(c, list):
+                urls += [x.get("url") for x in c if isinstance(x, dict) and x.get("url")]
+            elif isinstance(c, dict):
+                errors.append(str(c.get("error_code") or c.get("type") or "error"))
+        elif kind == "text":
+            texts.append(b.get("text") or "")
+    firms = []
+    obj = first_json_object("".join(texts))
+    try:
+        data = json.loads(obj) if obj else {}
+    except ValueError:
+        data = {}
+    for f in (data.get("firms") if isinstance(data, dict) else None) or []:
+        if isinstance(f, dict) and isinstance(f.get("website"), str):
+            firms.append((str(f.get("name") or "")[:200], f["website"][:300]))
+    usage = resp.get("usage") or {}
+    searches = int(((usage.get("server_tool_use") or {}).get("web_search_requests")) or 0)
+    return {"urls": urls, "firms": firms[:MAX_FIRMS], "searches": searches,
+            "tokens_in": int(usage.get("input_tokens") or 0), "tokens_out": int(usage.get("output_tokens") or 0),
+            "errors": errors}
+
+
+def cost_of(p: dict) -> float:
+    return round(p["searches"] * USD_PER_SEARCH + (p["tokens_in"] * PRICE_IN + p["tokens_out"] * PRICE_OUT) / 1e6, 5)
+
+
+def guard(p: dict) -> tuple[list[tuple[str, str]], int]:
+    """(firms whose website's domain is in this response's search-result URLs, count dropped)."""
+    seen = {registrable(d) for u in p["urls"] if (d := norm_domain(u))}
+    kept, dropped = [], 0
+    for name, web in p["firms"]:
+        site = homepage(web if "://" in web else "https://" + web.strip("/"))
+        dom = norm_domain(site or "")
+        if not dom or registrable(dom) not in seen:
+            dropped += 1
+            continue
+        kept.append((name, site))
+    return kept, dropped
+
+
+def clean_name(name: str, domain: str) -> tuple[str, bool]:
+    """(name to store, is a placeholder). Never anything personal: a name with an email / phone in it -> the domain."""
+    from ..checker.names import junk_name
+    n = " ".join((name or "").split())[:120]
+    if not n or _PERSONAL.search(n) or junk_name(n):
+        return domain, True
+    return n, False
+
+
+# ---------------------------------------------------------------- stage gate
+def pilot_result(db) -> dict:
+    rows = db.all("SELECT firm_ids FROM claude_ws_runs WHERE ok=1 AND stage='pilot'")
+    ids = [i for r in rows for i in json.loads(r["firm_ids"] or "[]")]
+    from .keywords import FORM_OK, GOOD_STATUSES
+    good = ",".join("?" * len(GOOD_STATUSES))
+    marks = ",".join("?" * len(ids)) or "NULL"
+    fc = int(db.scalar(f"SELECT COUNT(*) FROM firms f WHERE f.id IN ({marks}) AND f.status IN ({good}) AND {FORM_OK}",
+                       (*ids, *GOOD_STATUSES), 0) or 0) if ids else 0
+    waiting = int(db.scalar(f"SELECT COUNT(*) FROM firms WHERE id IN ({marks}) AND status IN ('found','checking')",
+                            ids, 0) or 0) if ids else 0
+    verified = int(db.scalar(f"SELECT COUNT(*) FROM firms WHERE id IN ({marks}) AND status IN ({good})",
+                             (*ids, *GOOD_STATUSES), 0) or 0) if ids else 0
+    last = db.scalar("SELECT MAX(ts) FROM claude_ws_runs WHERE ok=1 AND stage='pilot'", default=None)
+    return {"runs": len(rows), "firms": len(ids), "verified": verified, "form_capable": fc, "waiting": waiting,
+            "last_run": last, "per_run": round(fc / len(rows), 3) if rows else 0.0}
+
+
+def stage(ctx, s: dict) -> str:
+    """pilot | wait | go | stopped (evaluates the gate once the wait is over)."""
+    gate = ctx.db.kv_get("claude_search_gate")
+    if gate:
+        try:
+            return "go" if json.loads(gate).get("decision") == "go" else "stopped"
+        except ValueError:
+            return "stopped"
+    ok = int(ctx.db.scalar("SELECT COUNT(*) FROM claude_ws_runs WHERE ok=1 AND stage='pilot'", default=0) or 0)
+    if ok < s["pilot_runs"]:
+        return "pilot"
+    r = pilot_result(ctx.db)
+    now = _utc(ctx.now()).replace(tzinfo=None)
+    last = datetime.strptime(r["last_run"], "%Y-%m-%d %H:%M:%S") if r["last_run"] else now
+    age_h = (now - last).total_seconds() / 3600
+    if age_h < GATE_WAIT_H or (r["firms"] and r["waiting"] > 0.1 * r["firms"] and age_h < GATE_MAX_WAIT_H):
+        return "wait"
+    go = r["per_run"] >= s["pilot_min_form_capable_per_run"]
+    res = {**r, "threshold": s["pilot_min_form_capable_per_run"], "decision": "go" if go else "stop",
+           "decided": _ts(ctx.now()),
+           "why": (f"{r['form_capable']} form-capable firms from {r['runs']} pilot runs = {r['per_run']} per run "
+                   f"{'>=' if go else '<'} {s['pilot_min_form_capable_per_run']}")}
+    ctx.db.kv_set("claude_search_gate", json.dumps(res))
+    ctx.db.log_event("claude_search_gate", source=SOURCE, data=res)
+    (log.info if go else log.warning)("Claude web-search finder %s after the pilot: %s",
+                                      "goes on to the monthly cap" if go else "STOPPED", res["why"])
+    return "go" if go else "stopped"
+
+
+# ---------------------------------------------------------------- the job
+def tick(ctx, client: httpx.Client | None = None) -> dict | None:
+    """One paced step (job every 20 min, find lane). None when nothing may run now."""
+    s = settings(ctx.limits)
+    key = getattr(ctx.settings, "llm_key", None)
+    if not s["enabled"] or s["monthly_cap_usd"] <= 0 or not key or \
+            (getattr(ctx.settings, "llm_provider", None) or "anthropic").lower() != "anthropic":
+        return None
+    ensure(ctx)
+    now = ctx.now()
+    if ctx.db.kv_get("claude_search_paused") == now.date().isoformat():
+        return None
+    st = stage(ctx, s)
+    if st not in ("pilot", "go"):
+        return None
+    n = min(RUNS_PER_TICK, paced_allowance(now, s["runs_per_day"], runs_today(ctx.db, now)))
+    if st == "pilot":
+        done = int(ctx.db.scalar("SELECT COUNT(*) FROM claude_ws_runs WHERE ok=1 AND stage='pilot'", default=0) or 0)
+        n = min(n, s["pilot_runs"] - done)
+    if n <= 0:
+        return None
+    store = Store(ctx)
+    blocked = blocked_domains(ctx.db)
+    own = client is None
+    client = client or httpx.Client(timeout=120.0)
+    out = {"stage": st, "runs": 0, "added": 0, "cost": 0.0}
+    try:
+        for area, t, kid in next_pairs(ctx, n):
+            spent = spent_month(ctx.db, now)
+            if spent + RUN_COST_EST > s["monthly_cap_usd"]:
+                if ctx.db.kv_get("claude_search_cap_day") != now.date().isoformat():
+                    ctx.db.kv_set("claude_search_cap_day", now.date().isoformat())
+                    ctx.db.log_event("claude_search_cap", source=SOURCE,
+                                     data={"spent_usd": round(spent, 3), "cap_usd": s["monthly_cap_usd"]})
+                break
+            res = run_pair(ctx, store, client, key, area, t, kid, blocked, st, s)
+            out["runs"] += 1
+            out["added"] += res.get("added", 0)
+            out["cost"] = round(out["cost"] + res.get("cost", 0.0), 4)
+            if res.get("stop"):
+                break
+    finally:
+        if own:
+            client.close()
+    return out
+
+
+def run_pair(ctx, store: Store, client, key: str, area: str, t: tuple, kid: int, blocked: list[str],
+             st: str, s: dict | None = None) -> dict:
+    from . import keywords
+    type_key, type_text, firm_type, segment, _tier = t
+    rec = {"ts": _ts(ctx.now()), "keyword_id": kid, "area": area, "ftype": type_key, "stage": st, "ok": 0}
+    try:
+        s = s or DEFAULTS
+        resp = call(client, key, request_body(type_text, area, blocked, model=str(s.get("model") or MODEL),
+                                              tool_type=str(s.get("tool_type") or TOOL_TYPE)))
+    except WebSearchOff as e:
+        ctx.db.kv_set("claude_search_paused", ctx.now().date().isoformat())
+        ctx.db.log_event("claude_search_error", source=SOURCE, data={"why": str(e)[:300], "paused": "today"})
+        log.warning("Claude web-search finder paused for today: %s", e)
+        return {"stop": True}
+    except (RuntimeError, httpx.HTTPError, ValueError) as e:
+        ctx.db.log_event("claude_search_error", source=SOURCE, data={"why": f"{type(e).__name__}: {e}"[:300],
+                                                                     "pair": query_of(type_key, area)})
+        midnight = ctx.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        if int(ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='claude_search_error' AND ts>=?",
+                             (_ts(midnight),), 0) or 0) >= ERRORS_PER_DAY:
+            ctx.db.kv_set("claude_search_paused", ctx.now().date().isoformat())
+            log.warning("Claude web-search finder paused for today after %s errors: %s", ERRORS_PER_DAY, e)
+        return {"stop": True}
+    p = parse(resp)
+    cost = cost_of(p)
+    ctx.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?,?,?,?)",
+                   (PROVIDER, p["searches"], cost, query_of(type_key, area)))
+    kept, dropped = guard(p)
+    ids = []
+    for name, site in kept:
+        dom = norm_domain(site)
+        if site_blocked(dom):
+            continue
+        nm, placeholder = clean_name(name, dom)
+        fid = store.add(name=nm, website=site, source=SOURCE, keyword=query_of(type_key, area), segment=segment,
+                        firm_type=firm_type, area=area, name_placeholder=placeholder)
+        if fid:
+            ids.append(fid)
+    keywords.mark_run(ctx, kid, len(ids))
+    rec.update({"ok": 1, "error": ",".join(p["errors"])[:200] or None, "searches": p["searches"],
+                "tokens_in": p["tokens_in"], "tokens_out": p["tokens_out"], "cost_usd": cost,
+                "returned": len(p["firms"]), "in_results": len(kept), "not_in_results": dropped,
+                "added": len(ids), "firm_ids": json.dumps(ids)})
+    cols = ",".join(rec)
+    ctx.db.execute(f"INSERT INTO claude_ws_runs({cols}) VALUES ({','.join('?' * len(rec))})", list(rec.values()))
+    return {"added": len(ids), "cost": cost}
+
+
+# ---------------------------------------------------------------- read-only report and probe
+def report_lines(db, limits, now: datetime) -> list[str]:
+    s = settings(limits)
+    has = db.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='claude_ws_runs'") is not None
+    out = [f"Claude web-search finder (LEAD3): enabled={s['enabled']}, cap ${s['monthly_cap_usd']:.2f}/month, "
+           f"pilot {s['pilot_runs']} runs, gate {s['pilot_min_form_capable_per_run']} form-capable/run, "
+           f"{s['runs_per_day']} runs/day.",
+           f"Spent this month (provider {PROVIDER}): ${spent_month(db, now):.2f}"]
+    if not has:
+        return out + ["No runs yet."]
+    agg = db.one("SELECT COUNT(*) n, SUM(ok) ok, SUM(searches) s, SUM(cost_usd) c, SUM(returned) r, "
+                 "SUM(in_results) i, SUM(not_in_results) d, SUM(added) a FROM claude_ws_runs")
+    out.append(f"Runs {agg['n']} (ok {agg['ok'] or 0}), searches {agg['s'] or 0}, ${agg['c'] or 0:.2f}; firms "
+               f"returned {agg['r'] or 0}, website in the results {agg['i'] or 0}, dropped (not in results) "
+               f"{agg['d'] or 0}, new firms added {agg['a'] or 0}.")
+    r = pilot_result(db)
+    out.append(f"Pilot so far: {r['runs']} runs, {r['firms']} firms, verified {r['verified']}, form-capable "
+               f"{r['form_capable']} ({r['per_run']} per run), waiting for the checker {r['waiting']}.")
+    gate = db.kv_get("claude_search_gate")
+    out.append(f"Gate: {gate or 'not decided yet'}")
+    paused = db.kv_get("claude_search_paused")
+    if paused:
+        out.append(f"Paused on {paused}: see events 'claude_search_error'.")
+    for e in db.all("SELECT ts, data FROM events WHERE type='claude_search_error' ORDER BY id DESC LIMIT 3"):
+        out.append(f"  error {e['ts']}: {(e['data'] or '')[:200]}")
+    for x in db.all("SELECT ts, area, ftype, returned, in_results, added, cost_usd FROM claude_ws_runs "
+                    "ORDER BY id DESC LIMIT 10"):
+        out.append(f"  {x['ts']} {x['ftype']:22} {x['area']:22} returned {x['returned']} in-results "
+                   f"{x['in_results']} added {x['added']} ${x['cost_usd'] or 0:.3f}")
+    return out
+
+
+def probe(db, limits, tunables, key: str | None, n: int, client=None, now: datetime | None = None) -> list[str]:
+    """n paid runs of the next pairs; prints the firms, which were in the results and which are new to us.
+    Stores nothing. Refuses unless enabled with room under the cap."""
+    s = settings(limits)
+    now = now or datetime.now(timezone.utc)
+    spent = spent_month(db, now)
+    if not s["enabled"] or s["monthly_cap_usd"] <= 0:
+        return ["refused: finder.claude_search is off or its monthly cap is 0 (limits.yaml)"]
+    if spent + n * RUN_COST_EST > s["monthly_cap_usd"]:
+        return [f"refused: ${spent:.2f} spent of ${s['monthly_cap_usd']:.2f} this month - no room for {n} runs"]
+    if not key:
+        return ["refused: no Anthropic key (LLM_KEY)"]
+    known = {r["domain"] for r in db.all("SELECT domain FROM firms WHERE domain IS NOT NULL")}
+    blocked = blocked_domains(db)
+    own = client is None
+    client = client or httpx.Client(timeout=120.0)
+    out = [f"Probe: {n} run(s); nothing is stored (the cost is not in the spend table - about ${RUN_COST_EST:.2f} "
+           "a run at most)."]
+    try:
+        done = {r["query"] for r in db.all("SELECT query FROM keywords WHERE source=? AND runs>0", (SOURCE,))} \
+            if db.one("SELECT 1 FROM sqlite_master WHERE name='keywords'") else set()
+        todo = [(a, t) for a, t in pairs(tunables) if query_of(t[0], a) not in done][:n]
+        for area, t in todo:
+            try:
+                p = parse(call(client, key, request_body(t[1], area, blocked, model=str(s.get("model") or MODEL),
+                                                         tool_type=str(s.get("tool_type") or TOOL_TYPE))))
+            except (WebSearchOff, RuntimeError, httpx.HTTPError, ValueError) as e:
+                out.append(f"{query_of(t[0], area)}: ERROR {e}")
+                break
+            kept, dropped = guard(p)
+            keep_doms = {norm_domain(s_) for _n, s_ in kept}
+            out.append(f"{query_of(t[0], area)}: {p['searches']} searches, ${cost_of(p):.3f}, {len(p['urls'])} result "
+                       f"URLs, firms returned {len(p['firms'])}, website in results {len(kept)}, dropped {dropped}"
+                       + (f", search errors {p['errors']}" if p["errors"] else ""))
+            for name, web in p["firms"]:
+                site = homepage(web if "://" in web else "https://" + web.strip("/")) or web
+                d = norm_domain(site) or ""
+                flags = ("in results" if d in keep_doms else "NOT in results") + \
+                    ("" if d not in known else ", already known") + (", blocked site" if site_blocked(d) else "")
+                nm, ph = clean_name(name, d)
+                out.append(f"  - {nm[:60]:60} {site[:60]:60} {flags}{' (name: domain placeholder)' if ph else ''}")
+    finally:
+        if own:
+            client.close()
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    import sys as _sys
+    ap = argparse.ArgumentParser(prog="python -m leadbot.finder.claude_search",
+                                 description="Read-only: the Claude web-search finder's runs, spend and gate; "
+                                             "--probe makes n paid runs and stores nothing.")
+    ap.add_argument("--report", action="store_true")
+    ap.add_argument("--probe", action="store_true")
+    ap.add_argument("--n", type=int, default=3)
+    a = ap.parse_args(argv)
+    if not (a.report or a.probe):
+        ap.error("give --report or --probe (this command never changes the database)")
+    from ..audit import RODB
+    from ..config import load_settings
+    from ..limits import Limits
+    st = load_settings()
+    db = RODB(st.db_path)
+    limits = Limits(st.limits_path)
+    now = datetime.now(timezone.utc)
+    lines = report_lines(db, limits, now) if a.report else []
+    if a.probe:
+        lines += probe(db, limits, _FileTunables(st), st.llm_key, max(1, min(a.n, 5)))
+    for line in lines:
+        print(line)
+    _sys.stdout.flush()
+    return 0
+
+
+class _FileTunables:
+    """The tunables file's values (areas), read-only, for the probe."""
+
+    def __init__(self, st):
+        import yaml
+        path = getattr(st, "tunable_path", None)
+        try:
+            self.data = yaml.safe_load(open(path)) if path else {}
+        except Exception:                                        # noqa: BLE001
+            self.data = {}
+
+    def get(self, *keys, default=None):
+        cur = self.data
+        for k in keys:
+            if not isinstance(cur, dict) or k not in cur:
+                return default
+            cur = cur[k]
+        return cur
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main())
