@@ -1,0 +1,49 @@
+== diag 20261216-blk-d at 2026-12-16T01:11:05Z (server time UTC) ==
+
+$ sql: SELECT f.domain, substr(j.value,1,220) field FROM firms f, json_each(f.form_notes, '$.fields') j WHERE f.domain IN ('keystagecic.co.uk','breckergrossmith.co.uk','burstone.com','londonrealestateoffice.co.uk') ORDER BY f.domain, j.key
+domain	field
+breckergrossmith.co.uk	{"label":"Name","type":"text","role":"name","required":false}
+breckergrossmith.co.uk	{"label":"Email","type":"email","role":"email","required":false}
+breckergrossmith.co.uk	{"label":"Phone","type":"text","role":"phone","required":false}
+breckergrossmith.co.uk	{"label":"Your message...","type":"textarea","role":"message","required":false}
+burstone.com	{"label":"\u200b","type":"text","role":"name","required":true}
+burstone.com	{"label":"\u200b","type":"email","role":"email","required":true}
+burstone.com	{"label":"\u200b","type":"tel","role":"phone","required":true}
+burstone.com	{"label":"Message *","type":"textarea","role":"message","required":true}
+keystagecic.co.uk	{"label":"Name *","type":"text","role":"name","required":true}
+keystagecic.co.uk	{"label":"Email *","type":"email","role":"email","required":true}
+keystagecic.co.uk	{"label":"Comment or Message *","type":"textarea","role":"message","required":true}
+keystagecic.co.uk	{"label":"Please check the relevant box: *","type":"checkboxes","role":"choice","required":true}
+londonrealestateoffice.co.uk	{"label":"Full name","type":"text","role":"name","required":false}
+londonrealestateoffice.co.uk	{"label":"Email address","type":"email","role":"email","required":false}
+londonrealestateoffice.co.uk	{"label":"Telephone","type":"text","role":"phone","required":false}
+londonrealestateoffice.co.uk	{"label":"Message...","type":"textarea","role":"message","required":false}
+(16 row(s))
+
+$ sql: SELECT f.domain, json_extract(f.form_notes,'$.multi_step') ms, substr(json_extract(f.form_notes,'$.auto_answers'),1,400) auto FROM firms f WHERE f.domain IN ('keystagecic.co.uk','breckergrossmith.co.uk','burstone.com','londonrealestateoffice.co.uk')
+domain	ms	auto
+breckergrossmith.co.uk	0	[]
+burstone.com	0	[]
+keystagecic.co.uk	0	[{"label":"Please check the relevant box: *","as":"closest option (Ray's order)"}]
+londonrealestateoffice.co.uk	0	[]
+(4 row(s))
+
+$ sql: SELECT e.firm_id, substr(json_extract(e.data,'$.fixes'),1,500) fixes FROM events e WHERE e.type='form_failed' AND json_extract(e.data,'$.message_id') IN (562, 552, 537, 555)
+firm_id	fixes
+2745	["events"]
+1892	[]
+1282	[]
+3018	["events"]
+(4 row(s))
+
+$ shot 562
+saved as diag/results/20261216-blk-d-shot-562.jpg
+
+$ shot 552
+saved as diag/results/20261216-blk-d-shot-552.jpg
+
+$ shot 537
+saved as diag/results/20261216-blk-d-shot-537.jpg
+
+$ shot 555
+saved as diag/results/20261216-blk-d-shot-555.jpg
