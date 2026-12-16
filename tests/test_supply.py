@@ -249,3 +249,22 @@ def test_diagnostics_allowlist():
     for bad in ("leadbot supply --apply", "leadbot supply --db /data/x.sqlite3", "leadbot supply run"):
         with pytest.raises(core.RequestRejected):
             core.parse_request(bad)
+
+
+def test_sourcing_and_inventory_rejects_are_checked_once_more_after_the_lettings_name_rule(ctx):
+    """BUG1 16 Dec (caf7a57): a firm whose name says Lettings / Property Management is no longer dropped by the page
+    words of the 'property sourcing' / 'inventory clerk' rules - their old rejects go back to the checker once."""
+    ctx.now = lambda: at(9)
+    src = add(ctx, "vmlet", reason="not a firm type that hires contractors (property sourcing / investment deals)",
+              checked_at="2026-12-15 21:27:03")
+    inv = add(ctx, "croylet", reason="not a firm type that hires contractors (inventory clerk / referencing / "
+                                     "relocation)", checked_at="2026-12-15 20:00:00")
+    other = add(ctx, "auct", reason="not a firm type that hires contractors (property auction house)",
+                checked_at="2026-12-15 20:00:00")
+    assert S.recheck_loosened(ctx, limit=50) == 2
+    status = {r["id"]: r["status"] for r in ctx.db.all("SELECT id, status FROM firms WHERE id IN (?,?,?)",
+                                                         (src, inv, other))}
+    assert status == {src: "found", inv: "found", other: "rejected"}
+    assert ctx.db.kv_get(f"supply_recheck:{src}") == "lettings_name_16dec"
+    ctx.db.execute("UPDATE firms SET status='rejected' WHERE id IN (?,?)", (src, inv))   # the checker said no again
+    assert S.recheck_loosened(ctx, limit=50) == 0                                       # once per firm
