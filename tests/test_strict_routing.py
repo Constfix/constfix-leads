@@ -122,3 +122,20 @@ def test_old_links_are_judged_before_the_first_boost(ctx):
     assert agents.boost_verified(ctx) == 1
     assert ctx.db.scalar("SELECT link_how FROM ch_agents") == "company number (re-proved)"
     assert ctx.db.scalar("SELECT score FROM firms WHERE id=?", (fid,)) > 1.0
+
+
+def test_record_segment_name_match_is_a_hint_without_the_block_boost(ctx):
+    """checker/records: a thin site whose name matches a Companies House agent still gets the 'core' segment hint,
+    but only a proved agent gets the 'managing agent' firm type that earns the x1.4 block-manager boost."""
+    from leadbot.checker import records
+    from leadbot.checker.rules import BLOCK_MANAGER
+    fid = _firm(ctx, "Kestrel Residential Ltd", "kestrel.test")
+    agents.ensure_table(ctx)
+    ctx.db.execute("INSERT INTO ch_agents(key, label, blocks) VALUES ('kestrel residential', 'KESTREL RESIDENTIAL', 4)")
+    seg, ftype, why = records.record_segment(ctx, row(ctx, fid))
+    assert seg == "core" and "4 block companies" in why and not BLOCK_MANAGER.search(ftype)   # name only: no boost
+    ctx.db.execute("UPDATE ch_agents SET firm_id=?, link_how='name_only'", (fid,))
+    assert not BLOCK_MANAGER.search(records.record_segment(ctx, row(ctx, fid))[1])
+    ctx.db.execute("UPDATE ch_agents SET link_how='company number (check)'")
+    seg, ftype, why = records.record_segment(ctx, row(ctx, fid))
+    assert BLOCK_MANAGER.search(ftype) and why == "4 block companies registered care of it at Companies House"

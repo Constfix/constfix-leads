@@ -50,6 +50,22 @@ def enabled(ctx) -> bool:
     return bool(fixflags.ON.get("segment_record", True))
 
 
+NAME_HINT_TYPE = "property firm (a same-name agent runs block companies)"
+
+
+def _agent_proved(db, firm, row) -> bool:
+    """The ch_agents row is this firm by STRICT proof: a strict link (link_how), or agent_relink's matcher proving it
+    now (company number, exact name + the agent's office / registered postcode)."""
+    try:
+        from leadbot.finder.agent_relink import is_strict_how, strict_how_for
+        fid = _get(firm, "id")
+        if fid and row["firm_id"] == fid and is_strict_how(row["link_how"] if "link_how" in row.keys() else None):
+            return True
+        return strict_how_for(db, firm, row["key"]) is not None
+    except Exception:          # noqa: BLE001 - unprovable: a hint
+        return False
+
+
 def record_segment(ctx, firm) -> tuple[str, str, str] | None:
     """(segment, firm_type, why) from an official record, or None."""
     db = ctx.db
@@ -64,14 +80,19 @@ def record_segment(ctx, firm) -> tuple[str, str, str] | None:
         return "core", "letting / managing agent (TPO member)", "Property Ombudsman member with a management name"
     distinct = Store.norm_name(name) is not None          # plain names ('J Smith Ltd') are shared by many firms
     if _table(db, "ch_agents"):
-        row = db.one("SELECT label, blocks FROM ch_agents WHERE firm_id=? AND blocks>0", (fid,)) if fid else None
+        row = db.one("SELECT * FROM ch_agents WHERE firm_id=? AND blocks>0", (fid,)) if fid else None
         if row is None and distinct:
-            row = db.one("SELECT label, blocks FROM ch_agents WHERE key=? AND blocks>0",
-                         (" ".join(name_tokens(name)),))
+            row = db.one("SELECT * FROM ch_agents WHERE key=? AND blocks>0", (" ".join(name_tokens(name)),))
         if row is not None:
             n = int(row["blocks"])
-            return ("core", "managing agent (block companies registered care of it)",
-                    f"{n} block compan{'y' if n == 1 else 'ies'} registered care of it at Companies House")
+            noun = f"{n} block compan{'y' if n == 1 else 'ies'}"
+            if _agent_proved(db, firm, row):
+                return ("core", "managing agent (block companies registered care of it)",
+                        f"{noun} registered care of it at Companies House")
+            # lead 16 Dec: a name-only match stays a hint (the segment), but its firm type never earns the
+            # block-manager priority boost (rules.BLOCK_MANAGER matches 'managing agent')
+            return ("core", NAME_HINT_TYPE, f"{noun} registered care of a same-name agent at Companies House "
+                                            "(name only: a hint, no block-manager boost)")
     if _table(db, "ch_bulk"):
         no = (_get(firm, "company_no") or "").strip().upper()
         row = None
