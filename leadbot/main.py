@@ -469,6 +469,15 @@ def job_proof_rejudge(ctx):
                  res["by_rule"], res["today_accepted_less"])
 
 
+def job_umbrella_sweep(ctx):
+    """ENH1: verified firms nobody has contacted that are membership / umbrella bodies, directories or redress schemes
+    are taken out, once per firm (checker/umbrella.py; reversible with its --undo)."""
+    from .checker.umbrella import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("looked"):
+        log.info("umbrella re-check: %s verified firms looked at, %s taken out", res["looked"], res["out"])
+
+
 def job_area_sweep(ctx):
     """ENH1: the 9 days of 'area unknown' / 'outside area' rejects before this release that the area check now places
     in London + about an hour go back to the checker, once per firm (checker/area.py)."""
@@ -680,6 +689,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("landlord_sweep", job_landlord_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("finance_legal_sweep", job_finance_legal_sweep, every=timedelta(hours=2), lane="find"),  # ENH1: once
         Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm
+        Job("umbrella_sweep", job_umbrella_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("rejudge", job_rejudge, every=timedelta(hours=1), lane="find"),     # BUG1: once per firm, off by default
         Job("proof_rejudge", job_proof_rejudge, every=timedelta(hours=1)),       # BUG1: idempotent, off by default
         Job("potential", job_potential, every=timedelta(hours=1), lane="find"),
@@ -703,7 +713,7 @@ PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
-             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "checker.namepostcode", "checker.landlords", "checker.finance_legal", "checker.area", "tools.failure_report",
+             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "checker.namepostcode", "checker.landlords", "checker.finance_legal", "checker.area", "checker.umbrella", "tools.failure_report",
              "ai_guard", "checker.big_managers")
 PREIMPORT_SKIP = ("webapp.__main__",)       # entry points run code when imported
 

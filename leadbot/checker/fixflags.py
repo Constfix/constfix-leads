@@ -50,4 +50,7 @@ ON = {
                               # in-area sign, and a London / nearby landline when the site shows no postcode at all
     "ch_agent_number": True,  # ENH1: a block-company managing agent's Companies House number proves corporate when the
                               # company is active, its number / exact name is on the site and no other entity is named
+    "umbrella": True,         # ENH1: membership / umbrella bodies, directories and redress schemes are not leads (a
+                              # member body that runs its own homes stays); verified, never-contacted ones out once
+                              # (reversible: python -m leadbot.checker.umbrella --undo --apply)
 }
