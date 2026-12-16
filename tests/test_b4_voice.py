@@ -175,9 +175,12 @@ def test_a_failed_line_is_not_an_attempt(ctx, monkeypatch):
 
 def test_test_mode_calls_only_the_rows_ray_marked(ctx):
     load_list(ctx)
-    ctx.limits = _Lim(ctx.limits, monthly_cap_gbp=5)                    # still OFF, wording not approved
-    ctx.now = lambda: datetime(2027, 1, 9, 21, 0, tzinfo=UK)            # Saturday night: tests may still run
+    ctx.limits = _Lim(ctx.limits, monthly_cap_gbp=5)                    # OFF: even a test call needs the switch
     line = FakeLine()
+    assert calls.test_calls(ctx, 1, transport=line, wait_s=0) == [
+        {"placed": 0, "why": "voice calls are OFF (limits voice.enabled)"}]       # lead 16 Dec 23:31
+    ctx.limits = _Lim(ctx.limits.base, monthly_cap_gbp=5, enabled=True, per_day=0)    # per_day 0: tests still go
+    ctx.now = lambda: datetime(2027, 1, 9, 21, 0, tzinfo=UK)            # Saturday night: tests may still run
     assert calls.test_calls(ctx, 10, transport=line, wait_s=0) == [
         {"placed": 0, "why": "nobody to call now (no row marked 'test')"}]
     mob = ctx.db.one("SELECT id FROM call_consent WHERE line='mobile'")["id"]
@@ -185,7 +188,7 @@ def test_test_mode_calls_only_the_rows_ray_marked(ctx):
     out = calls.test_calls(ctx, 10, transport=line, wait_s=0)
     assert out[0]["placed"] == 1 and [n for n, _ in line.calls] == ["+447700900123"]
     assert ctx.db.scalar("SELECT test FROM voice_calls") == 1
-    assert calls.run(ctx, transport=line)["placed"] == 0                  # the real dialer stays OFF
+    assert calls.run(ctx, transport=line)["placed"] == 0                  # outside the window: the real dialer waits
 
 
 # ---------------------------------------------------------------- the conversation
@@ -316,10 +319,14 @@ def test_relay_websocket_end_to_end(ctx, monkeypatch):
         assert b"101" in head.split(b"\r\n")[0] and relay.ws_accept(key).encode() in head
         s.sendall(_frame({"type": "setup", "callSid": "CA1"}))
         s.sendall(_frame({"type": "prompt", "voicePrompt": "Yes, Jane speaking.", "last": True}))
-        assert _read_frame(f)[1] == {"type": "text", "token": "We look after blocks across London. Is there a repair "
-                                                               "now?", "last": True}
+        # streamed: each sentence as soon as it is written (last=false), then the end of the utterance
+        assert [_read_frame(f)[1] for _ in range(3)] == [
+            {"type": "text", "token": "We look after blocks across London. ", "last": False},
+            {"type": "text", "token": "Is there a repair now? ", "last": False},
+            {"type": "text", "token": "", "last": True}]
         s.sendall(_frame({"type": "prompt", "voicePrompt": "Please remove us, we never agreed.", "last": True}))
-        assert _read_frame(f)[1]["token"] == script.opt_out_close(ctx.limits)
+        assert _read_frame(f)[1]["token"] == script.opt_out_close(ctx.limits) + " "
+        assert _read_frame(f)[1] == {"type": "text", "token": "", "last": True}
         assert _read_frame(f)[1]["type"] == "end"
         s.close()
     finally:

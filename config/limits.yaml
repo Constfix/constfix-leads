@@ -298,10 +298,22 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   window:                          # Ray's switchboard number via Asterisk + Pipecat (compose profile 'voice');
     days: [0, 1, 2, 3, 4]          # twilio = fallback (profile 'voice-twilio' + public_url). Mon-Fri 09:30-17:00 UK,
     start: "09:30"                 # never 24 Dec - 1 Jan or bank holidays; 2 attempts max, never twice a day; one
-    end: "17:00"                   # call at a time; voicemail = name + reason + callback number only.
+    end: "17:00"                   # call at a time; voicemail = name + reason + how to reach us (PECR reg 24).
   max_attempts: 2
   per_day: 30
   consent_max_days: 183            # house rule (research round 11): older consent needs refreshing
   model: claude-haiku-5-5          # the cheap model for the conversation
   record: false                    # Twilio recordings: only once the opening line tells callers they are recorded
   public_url: ""                   # https address of the Twilio relay (fallback only)
+  # B4 16 Dec 23:31 (Ray: on his test calls it should sound natural - quality only; the always-rules don't change):
+  tts_voice: en_GB-cori-high       # SIP line (Piper): the most natural British female voice; en_GB-cori-medium is
+                                   # faster if the first-audio target is missed on Ray's test calls
+  twilio_tts_provider: Amazon      # Twilio fallback (ConversationRelay): Amazon Polly 'Amy' (British English,
+  twilio_voice: Amy-Generative     # generative engine) - check on the first Twilio test call
+  stt_model: base.en               # SIP speech-to-text (faster-whisper, CPU int8, beam 1): fast; small.en if words
+                                   # are misheard on test calls
+  vad_start_s: 0.2                 # barge-in: the caller is noticed within 0.2 s, Sarah stops within ~300 ms
+  vad_stop_s: 0.35                 # the pause that ends the caller's turn (shorter = a quicker reply)
+  fillers: 0.25                    # share of model turns with a short 'Right.' / 'Okay.' first (never twice running)
+  backchannels: true               # 'Mm.' / 'Yeah.' while the caller talks a while (SIP line only)
+  first_audio_target_ms: 800       # caller stops -> Sarah's first audio; test calls log each turn against it

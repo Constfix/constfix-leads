@@ -220,6 +220,7 @@ function vVoice() {               // B4: AI calls - Ray's consent list (numbers 
     ${r.state !== "withdrawn" ? `<button data-app="vmark" data-id="${+r.id}" data-w="team_briefed" data-v="${r.team_briefed ? 0 : 1}" class="${r.team_briefed ? "on" : ""}" title="Everyone there who may answer knows Sarah is an automated assistant">Team briefed${r.team_briefed && r.team_briefed_date ? " " + esc(r.team_briefed_date) : ""}</button>` : ""}</div></div>`).join("");
   return card("AI calls (consent list)", `<div class="sub">Upload your list (xlsx or csv: Number, What they do, Company, Who to call, consent, Internal agreement: do not mention AI during calls). Only rows with consent (or 'Agreed internally') are kept. 'Agreed internally' marks the firm team briefed (group poll): Sarah's opening doesn't say she's an assistant; every other firm hears 'ConstFix's virtual assistant'. Whoever answers, she never claims to be a person or a member of staff and always tells the truth if asked. Mobiles wait until you tap 'Company line' (or the list says so). Tap 'Team briefed' only when everyone there who may answer knows Sarah is an automated assistant. ${esc(V.why_off ? "Calls: " + V.why_off + "." : "Calls can run.")}</div>
     <div class="edit"><input type="file" id="vfile" accept=".xlsx,.csv"><button class="pbtn" data-app="vupload">Upload</button></div>
+    <div class="edit"><button class="pbtn" data-app="vtest">Call my test number</button><span class="sub"> rings the number you marked 'Test number' (any time; needs calls switched on and the line)</span></div>
     <div class="sub">${Object.entries(c).map(([k, n]) => esc(k) + " " + (+n)).join(" · ") || "No list yet."}</div>${rows}`);
 }
 
@@ -342,6 +343,10 @@ document.addEventListener("click", async e => {
         r.onerror = () => rej(new Error("The file couldn't be read.")); r.readAsDataURL(file); });
       b.disabled = true; const r = await appCall("POST", "voice/upload", {name: file.name, data}); b.disabled = false;
       toast(r.text || "Imported."); return appLoad("voice");
+    }
+    if (what === "vtest") {
+      b.disabled = true; const r = await appCall("POST", "voice/test_call", {}); b.disabled = false;
+      toast(r.text || r.error || "Done."); return appLoad("voice");
     }
     if (what === "vmark") {
       await appCall("POST", "voice/mark", {id: +id, what: b.getAttribute("data-w"), value: b.getAttribute("data-v") === "1"});

@@ -130,9 +130,9 @@ def gate(ctx, test: bool = False, transport=None, now: datetime | None = None) -
     c = cfg(ctx)
     if ctx.paused:
         return "the bot is paused"
-    if not test:
-        if not c.get("enabled"):
-            return "voice calls are OFF (limits voice.enabled)"
+    if not c.get("enabled"):                             # test calls too (lead 16 Dec 23:31): switch + line needed
+        return "voice calls are OFF (limits voice.enabled)"
+    if not test:                                         # test numbers: any time, beyond per_day (Ray's own phone)
         if not script.wording_approved():
             return "the call wording is not approved by Ray yet (voice/script.py)"
         why = in_window(ctx, now)
@@ -220,6 +220,15 @@ def run(ctx, test: bool = False, limit: int = 1, transport=None, now: datetime |
         return {"placed": 0, "why": "nobody to call now" + (" (no row marked 'test')" if test else "")}
     res = place(ctx, rows[0], tr, test)
     return {"placed": int(res["placed"]), **({"why": res["why"]} if not res["placed"] else {}), "call": res["call"]}
+
+
+def test_call_now(ctx, transport=None) -> dict:
+    """Mini App 'Call my test number' (lead 16 Dec 23:31): ONE call to a row Ray marked 'test' - allowed outside the
+    call window and beyond per_day, but still only with voice.enabled, the line set up and budget left; logged as a
+    test (voice_calls.test, events voice_call_placed / voice_test_latency)."""
+    res = run(ctx, test=True, transport=transport)
+    ctx.db.log_event("voice_test_call", None, "voice", {"placed": bool(res.get("placed")), "why": res.get("why")})
+    return res
 
 
 def test_calls(ctx, n: int, transport=None, wait_s: float = 240.0, sleep=None) -> list[dict]:
