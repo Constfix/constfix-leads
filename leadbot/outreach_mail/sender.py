@@ -85,6 +85,15 @@ def deliver(ctx, mb, mid: int, to_email: str, contact_id: int | None = None) -> 
     return "sent"
 
 
+# ENH2 16 Dec (today's 40 emails to the best leads): the email queue was ordered by firms.score, which for these firms
+# is the checker's score x the predicted chance a FORM goes through (forms/prefilter.py) - nothing to do with email;
+# weak firms went first and block managers with 10-30 residents' companies sat hundreds down. Now: job potential
+# (checker/potential.py: portfolio, block companies care of it, repair reporting, Fixflo...) x the checker's own score
+# (segment, closeness, evidence; capped at 1). Unscored potential counts as 0.5. Ordering only: same groups, caps,
+# window, gates and wording; big managers stay biggest first.
+EMAIL_RANK = "(COALESCE(f.potential, 0.5) * MIN(COALESCE(f.check_score, f.score, 0), 1.0))"
+
+
 def candidates(ctx, limit: int) -> list[tuple[int, str]]:
     st = sentlike(ctx)
     ph = ",".join("?" * len(st))
@@ -100,7 +109,7 @@ def candidates(ctx, limit: int) -> list[tuple[int, str]]:
         f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.kind='followup' AND x.status IN ({ph})) "
         "AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo','autoack','newsletter')) "
         "AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category='ooo' AND r.return_date>?) "
-        f"AND {not_blocked_today} ORDER BY f.score DESC LIMIT ?",
+        f"AND {not_blocked_today} ORDER BY {EMAIL_RANK} DESC, f.id LIMIT ?",
         (cutoff, *st, today(ctx).isoformat(), day0, limit))
     forms_used = ctx.db.all(
         "SELECT f.id FROM firms f WHERE f.status='verified' AND COALESCE(f.source,'')!='seed_prospects' "
@@ -108,14 +117,14 @@ def candidates(ctx, limit: int) -> list[tuple[int, str]]:
         "  AND h.source IN ('forms_used:sent','forms_used:probably_sent')) "
         "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.contacted_on>? OR h.replied=1)) "
         f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.status IN ({ph})) "
-        f"AND {not_blocked_today} ORDER BY f.score DESC LIMIT ?", (cutoff_day, *st, day0, limit))
+        f"AND {not_blocked_today} ORDER BY {EMAIL_RANK} DESC, f.id LIMIT ?", (cutoff_day, *st, day0, limit))
     big = _big_managers_due(ctx, st, day0, limit)
     new = ctx.db.all(
         "SELECT f.id FROM firms f WHERE f.status='verified' AND f.channel='email' "
         "AND COALESCE(f.source,'')!='seed_prospects' "
         "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain) "
         f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.status IN ({ph})) "
-        f"AND {not_blocked_today} ORDER BY f.score DESC, f.id LIMIT ?", (*st, day0, limit))
+        f"AND {not_blocked_today} ORDER BY {EMAIL_RANK} DESC, f.id LIMIT ?", (*st, day0, limit))
     out, seen = [], set()
     for rows, kind in ((followups, "followup"), (big, "first"), (forms_used, "followup"), (new, "first")):
         for r in rows:
@@ -155,7 +164,7 @@ def _big_managers_due(ctx, st: tuple, day0: str, limit: int) -> list:
             "AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN "
             "  ('bounce','ooo','autoack','newsletter')) "
             "AND NOT EXISTS (SELECT 1 FROM messages b WHERE b.firm_id=f.id AND b.status='blocked' AND b.created_at>=?) "
-            f"ORDER BY {bb} DESC, f.score DESC, f.id LIMIT ?",
+            f"ORDER BY {bb} DESC, {EMAIL_RANK} DESC, f.id LIMIT ?",
             (min_blocks(ctx), *portals, *st, cutoff_day, cutoff_day, day0, limit))
     except Exception:          # noqa: BLE001 - the big-manager group is extra, never stops sending
         return []

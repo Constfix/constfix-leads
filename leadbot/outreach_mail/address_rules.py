@@ -15,7 +15,8 @@ before sending, MX fine, no paid checker (free mode):
 Rules (switch: limits email.address_rules.enabled; all pre-send, nothing sent to their servers, NO SMTP probing):
   static (contact_sendable, so the checker, the gate and the email lane all agree):
    1. a role address with phone digits glued on (2300enquiries@, 1462420201enquiries@) - never, mailto or not;
-   2. a malformed mail domain ('info@www.example.co.uk');
+   2. a malformed mail domain ('info@www.example.co.uk'); a mailbox that is never the right door for a repairs
+      enquiry (investor.relations@, press@ / features@, security@, an office abroad like dubai@, the 'imfo@' typo);
    3. published on the firm's OWN website (source own_site) - Ray's lists / imports only when the crawl found the
       address on the site too; a paid checker's 'good' still counts when one is set up;
    4. seen on that site within seen_days (90; contacts.seen_at, refreshed by every crawl that finds it again);
@@ -37,6 +38,11 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 GLUED = re.compile(r"^(?:\+?44|0)?\d{3,}[a-z]")
+# ENH2 16 Dec (today's queue): mailboxes that are never the right door for a property-repairs enquiry - investor
+# relations, the press desk, IT security, an office abroad - and the common 'info' typo published by mistake.
+WRONG_DOOR = re.compile(r"^(?:investors?|investor[._-]?relations|ir|press|media|pr|features|editor(?:ial)?|newsdesk|"
+                        r"news|security|infosec|it|ithelp|helpdesk|webmaster|dubai|abudhabi|spain|marbella|india|"
+                        r"mumbai|usa|newyork|hongkong|singapore|lagos|nigeria|ghana|imfo|inof|ifno)$")
 TWO_LEVEL = ("co.uk", "org.uk", "ac.uk", "gov.uk", "ltd.uk", "plc.uk", "net.uk", "me.uk", "com.au", "co.nz")
 NO_RETRY_KIND = "email_domain"
 
@@ -162,6 +168,8 @@ def static_hold(ctx, c, firm=None, now: datetime | None = None, no_retry: set[st
         return "phone digits glued to the address"
     if dom.startswith("www.") or ".www." in dom or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", dom):
         return "malformed mail domain"
+    if WRONG_DOOR.match(local):
+        return "not a mailbox for a property enquiry (investors / press / IT security / an office abroad / typo)"
     if _get(c, "verify_status") != "good":                       # a paid checker's 'good' still counts
         if not _get(c, "published_on_own_site", 0):           # a list / import counts once the crawl finds it there
             return "not published on the firm's own website (a list or an import)"
