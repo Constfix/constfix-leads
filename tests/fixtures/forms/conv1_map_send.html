@@ -1,0 +1,34 @@
+<!doctype html><html><head><title>Contact us online</title>
+<style>
+.map { width: 400px; height: 220px; position: relative; background: #e5e3df; margin-top: 12px; }
+.gm-style { position: absolute; inset: 0; }
+.dialog { position: absolute; left: 20px; top: 20px; background: #fff; padding: 8px; }
+.sendbtn { width: 120px; height: 36px; border: 0; background: #c00; cursor: pointer; }
+</style></head><body>
+<!-- CONV1 (live #869 bearestateagents.co.uk, forms.outline: 'no confirmation and the form is unchanged', Send = 'OK'):
+     a contact box with no <form>; between the message box and its Send button sit two Google maps (the live page had three) whose 'This page
+     can't load Google Maps correctly' notice has its own 'OK' button (class dismissButton, a button with no type =
+     a submit button; 'OK' is a Send word), nearer the message box than Send: 'OK' was taken for Send, nothing went. -->
+<h2>Contact Bear online</h2>
+<div class="contact-box">
+  <p><label for="n">Name: *</label><input type="text" id="n"></p>
+  <p><label for="e">Email: *</label><input type="email" id="e"></p>
+  <p><label for="p">Phone Number: *</label><input type="text" id="p"></p>
+  <p><label for="m">Message: *</label><textarea id="m"></textarea></p>
+  <div class="map"><div class="gm-style"><div class="dialog"><span>This page can't load Google Maps correctly.</span>
+    <span>Do you own this website?</span> <button class="dismissButton">OK</button></div></div></div>
+  <div class="map"><div class="gm-style"><div class="dialog"><span>This page can't load Google Maps correctly.</span>
+    <span>Do you own this website?</span> <button class="dismissButton">OK</button></div></div></div>
+  <p><input type="submit" value="Send" class="sendbtn" id="send"></p>
+</div>
+<p id="ok" style="display:none">Thank you, your message has been sent.</p>
+<script>
+document.querySelectorAll('.dismissButton').forEach(b => b.addEventListener('click', e => e.target.closest('.dialog').remove()));
+document.getElementById('send').addEventListener('click', async () => {
+  const v = id => document.getElementById(id).value;
+  if (!v('n') || !v('e') || !v('m')) return;
+  await fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams({name: v('n'), email: v('e'), phone: v('p'), message: v('m')})});
+  document.querySelector('.contact-box').style.display = 'none'; document.getElementById('ok').style.display = '';
+});
+</script>
+</body></html>

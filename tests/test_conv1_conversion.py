@@ -796,6 +796,15 @@ def test_a_popup_with_booking_buttons_is_never_taken_for_a_styled_list(lane, sit
     assert m is None or m["status"] != "sent"
 
 
+def test_a_maps_notice_ok_button_is_never_taken_for_send(lane, site, browser):
+    """Live #869 bearestateagents.co.uk (forms.outline): Send was a word-less picture button, and the Google map in the
+    same contact box showed its 'can't load Google Maps' notice with an 'OK' button - taken for Send ('OK' is a Send
+    word): nothing went, 'no confirmation and the form is unchanged'. A map's own controls are never Send."""
+    m = _send(lane, site, browser, "conv1_map_send.html")
+    assert m["status"] == "sent" and m["proof_level"] in ("server", "page"), (m["status"], m["blocked_reason"])
+    assert [b for p, b in Handler.posts if p == "/api/enquiry"], Handler.posts
+
+
 # ---------------------------------------------------------------- 17. one rule for CAPTCHA forms, whenever it shows
 @pytest.mark.captcha_queue_off
 @pytest.mark.parametrize("addr", [True, False])
