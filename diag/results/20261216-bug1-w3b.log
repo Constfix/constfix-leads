@@ -1,0 +1,129 @@
+== diag 20261216-bug1-w3b at 2026-12-16T02:59:26Z (server time UTC) ==
+
+$ sql: SELECT ts, substr(data,250,400) tail FROM events WHERE type='forms_run' AND ts >= '2026-12-16 01:40:00' ORDER BY id
+ts	tail
+2026-12-16 01:40:33	captcha_rate": 1.0, "secs": 632.7, "pacing_secs": 518.5, "avg_form_secs": 10.3, "max_form_secs": 36.2, "per_hour": 56.9, "browser_launches": 1, "worker": 0, "claimed_elsewhere": 10}
+2026-12-16 01:44:21	no_captcha_rate": 1.0, "secs": 198.0, "pacing_secs": 160.8, "avg_form_secs": 7.4, "max_form_secs": 16.9, "per_hour": 54.5, "browser_launches": 1, "worker": 0, "claimed_elsewhere": 3}
+2026-12-16 01:44:22	ha": 1, "firewall": 1}, "skipped_other": 2, "no_captcha_rate": 0.89, "secs": 642.6, "pacing_secs": 439.2, "avg_form_secs": 18.5, "max_form_secs": 90.2, "per_hour": 44.8, "browser_launches": 2, "worker": 1, "claimed_elsewhere": 9}
+2026-12-16 01:56:56	d_other": 2, "no_captcha_rate": 1.0, "secs": 742.4, "pacing_secs": 502.7, "avg_form_secs": 19.9, "max_form_secs": 42.8, "per_hour": 48.5, "browser_launches": 1, "worker": 1, "claimed_elsewhere": 13}
+2026-12-16 01:57:03	her": 4, "no_captcha_rate": 0.82, "secs": 748.9, "pacing_secs": 406.5, "avg_form_secs": 24.4, "max_form_secs": 90.4, "per_hour": 38.5, "browser_launches": 2, "worker": 0, "claimed_elsewhere": 12}
+2026-12-16 02:01:49	other": 0, "no_captcha_rate": 1.0, "secs": 256.3, "pacing_secs": 157.9, "avg_form_secs": 24.5, "max_form_secs": 38.7, "per_hour": 56.2, "browser_launches": 1, "worker": 0, "claimed_elsewhere": 4}
+2026-12-16 02:01:53	tcha_rate": 1.0, "secs": 266.5, "pacing_secs": 180.9, "avg_form_secs": 17.1, "max_form_secs": 50.0, "per_hour": 54.0, "browser_launches": 1, "worker": 1, "claimed_elsewhere": 4}
+2026-12-16 02:30:47	other": 1, "no_captcha_rate": null, "secs": 5.9, "pacing_secs": 0.0, "avg_form_secs": 5.2, "max_form_secs": 5.2, "per_hour": 0.0, "browser_launches": 1, "worker": 1, "claimed_elsewhere": 1}
+2026-12-16 02:30:48	no_captcha_rate": 1.0, "secs": 6.8, "pacing_secs": 0.0, "avg_form_secs": 6.1, "max_form_secs": 6.1, "per_hour": 531.3, "browser_launches": 1, "worker": 0, "claimed_elsewhere": 1}
+2026-12-16 02:32:49	other": 0, "no_captcha_rate": 0.0, "secs": 1.7, "pacing_secs": 0.0, "avg_form_secs": 1.4, "max_form_secs": 1.4, "per_hour": 0.0, "browser_launches": 1, "worker": 1, "claimed_elsewhere": 1}
+2026-12-16 02:32:55	other": 0, "no_captcha_rate": 0.0, "secs": 6.8, "pacing_secs": 0.0, "avg_form_secs": 6.3, "max_form_secs": 6.3, "per_hour": 0.0, "browser_launches": 1, "worker": 0, "claimed_elsewhere": 0}
+2026-12-16 02:34:06	no_captcha_rate": 1.0, "secs": 11.1, "pacing_secs": 0.0, "avg_form_secs": 10.7, "max_form_secs": 10.7, "per_hour": 324.3, "browser_launches": 1, "worker": 0, "claimed_elsewhere": 0}
+2026-12-16 02:38:19	no_captcha_rate": 1.0, "secs": 73.3, "pacing_secs": 0.0, "avg_form_secs": 73.0, "max_form_secs": 73.0, "per_hour": 49.1, "browser_launches": 1, "worker": 0, "claimed_elsewhere": 0}
+(13 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(score IS NOT NULL) scored FROM firms f WHERE status='verified' AND channel='form' AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status IN ('sent','sending'))
+n	scored
+184	184
+(1 row(s))
+
+$ sql: SELECT substr(ts,1,13) hr, type, COUNT(*) n FROM events WHERE type IN ('verified','rejected','form_sent','form_failed','form_sent_unconfirmed','form_skipped','forms_run') AND ts >= '2026-12-15 22:00' GROUP BY hr, type ORDER BY hr, type
+hr	type	n
+2026-12-15 22	form_failed	34
+2026-12-15 22	form_sent	46
+2026-12-15 22	form_sent_unconfirmed	9
+2026-12-15 22	form_skipped	26
+2026-12-15 22	forms_run	18
+2026-12-15 22	rejected	266
+2026-12-15 22	verified	84
+2026-12-15 23	form_failed	26
+2026-12-15 23	form_sent	31
+2026-12-15 23	form_sent_unconfirmed	3
+2026-12-15 23	form_skipped	14
+2026-12-15 23	forms_run	25
+2026-12-15 23	rejected	522
+2026-12-15 23	verified	148
+2026-12-16 00	form_failed	40
+2026-12-16 00	form_sent	36
+2026-12-16 00	form_sent_unconfirmed	9
+2026-12-16 00	form_skipped	38
+2026-12-16 00	forms_run	9
+2026-12-16 00	rejected	309
+2026-12-16 00	verified	89
+2026-12-16 01	form_failed	51
+2026-12-16 01	form_sent	39
+2026-12-16 01	form_sent_unconfirmed	5
+2026-12-16 01	form_skipped	42
+2026-12-16 01	forms_run	13
+2026-12-16 01	rejected	232
+2026-12-16 01	verified	27
+2026-12-16 02	form_failed	5
+2026-12-16 02	form_sent	2
+2026-12-16 02	form_skipped	3
+2026-12-16 02	forms_run	8
+2026-12-16 02	rejected	48
+2026-12-16 02	verified	23
+(34 row(s))
+
+$ sql: SELECT key, substr(value,1,120) v FROM kv WHERE key LIKE 'forms_%' OR key LIKE 'pace%' OR key LIKE '%paused%' OR key LIKE 'requeue_fixed%' ORDER BY key LIMIT 40
+key	v
+forms_last_submit_ts	1797388699.0115886
+forms_last_submit_ts:w1	1797386512.6385376
+forms_rotation_imported	1
+requeue_fixed_ran	2026-12-16b
+(4 row(s))
+
+$ leadbot tools.forms_rate --hours 4
+FORMS RATE · last 4 h to Wed 16 Dec 02:59 UK · read-only
+
+Forms lane, hour by hour:
+  23:00-00:00  sent 31 (+3 unconfirmed), 26 failed · tried 74 (74 new, 0 rotation) · skipped 14 [other 5, fields we can't fill 4, CAPTCHA 2, transient 2, gave up 1]
+               runs 25 (25 ran out of firms) · 2 workers · window time: pacing 22%, loading+filling 16%, idle 62% · 16 s per form · 60/h
+               worker 1: 13 runs, 29 forms (29/h), tried 40, 14 already taken by the other worker · pacing 23%, loading+filling 15%, idle 62%
+               worker 2: 12 runs, 27 forms (27/h), tried 32, 11 already taken by the other worker · pacing 22%, loading+filling 17%, idle 61%
+               -> running at full speed
+  00:00-01:00  sent 36 (+9 unconfirmed), 40 failed · tried 123 (123 new, 0 rotation) · skipped 38 [gave up 15, transient 9, other 7, stopped (pause / window closed / cap) 4, CAPTCHA 1, gate refusal 1, fields we can't fill 1]
+               runs 9 · 2 workers · window time: pacing 60%, loading+filling 37%, idle 3% · 21 s per form · 85/h
+               worker 1: 5 runs, 40 forms (40/h), tried 60, 33 already taken by the other worker · pacing 64%, loading+filling 32%, idle 4%
+               worker 2: 4 runs, 32 forms (32/h), tried 51, 45 already taken by the other worker · pacing 57%, loading+filling 41%, idle 2%
+               -> running at full speed
+  01:00-02:00  sent 39 (+5 unconfirmed), 51 failed · tried 137 (137 new, 0 rotation) · skipped 42 [gave up 14, CAPTCHA 8, transient 8, other 6, stopped (pause / window closed / cap) 4, gate refusal 1, fields we can't fill 1]
+               runs 13 (1 ran out of firms) · 2 workers · window time: pacing 65%, loading+filling 31%, idle 5% · 16 s per form · 95/h
+               worker 1: 7 runs, 55 forms (55/h), tried 64, 58 already taken by the other worker · pacing 67%, loading+filling 28%, idle 5%
+               worker 2: 6 runs, 53 forms (53/h), tried 56, 60 already taken by the other worker · pacing 62%, loading+filling 34%, idle 4%
+               -> running at full speed
+  02:00-02:59  sent 2, 5 failed · tried 10 (10 new, 0 rotation) · skipped 3 [CAPTCHA 2, other 1]
+               runs 8 (8 ran out of firms) · 2 workers · window time: pacing 2%, loading+filling 3%, idle 95% · 18 s per form · 7/h
+               worker 1: 5 runs, 7 forms (7/h), tried 6, 5 already taken by the other worker · pacing 2%, loading+filling 4%, idle 94%
+               worker 2: 3 runs, 4 forms (4/h), tried 4, 6 already taken by the other worker · pacing 2%, loading+filling 1%, idle 97%
+               -> not enough form-ready firms (lane idle 95% of the window, 8 of 8 runs ran out of firms)
+
+Per worker (whole period, 2 configured):
+  worker 1: 30 runs, 131 forms (33/h), tried 169, 110 already taken by the other worker · pacing 39%, loading+filling 20%, idle 41%
+  worker 2: 25 runs, 116 forms (29/h), tried 143, 122 already taken by the other worker · pacing 36%, loading+filling 23%, idle 41%
+
+Skip reasons (whole period):
+    11  CAPTCHA: captcha form (we only use forms without a CAPTCHA)
+    11  gave up: gave up: form failed twice (error or validation message: '…')
+     8  other: this form only opens an email program; nothing goes to their server
+     8  stopped (pause / window closed / cap): stopped while pacing (paused or window closed)
+     7  other: no general enquiry form found
+     7  transient: time limit hit (site hung) (second time)
+     4  gave up: gave up: form failed twice (no confirmation and the form is unchanged (nothing was sent to
+     3  transient: time limit hit (site hung) (will retry another day)
+     3  gave up: gave up: form failed twice (no confirmation and the form is unchanged)
+     3  gave up: gave up: form failed twice (the site said no: '…')
+     2  fields we can't fill: required fields we can't fill honestly: I hereby agree <app-password?> be stored and p
+     2  other: no box for our message on this form
+
+Send-gate refusals (whole period):
+     1  channel form but the checker chose none
+     1  firm status is rejected
+
+Form candidates now: 0 new form-ready firms · 0 due for the 2-week rotation · 212 already tried today (of 184 verified form firms) · 0 firms waiting for the checker
+Today: 77 real forms of a 500 cap
+
+Checker, hour by hour:
+  23:00-00:00  505 checked (8.4/min) -> form-ready 41 (8%), email 74, rejected 357 [no target segment fit (site doesn't show a target type) 177; not confirmed corporate (PECR) 67; area unknown 24]
+  00:00-01:00  365 checked (6.1/min) -> form-ready 26 (7%), email 48, rejected 280 [not confirmed corporate (PECR) 70; site unreachable or blocks bots (blocked) 57; no target segment fit (site doesn't show a target type) 32]
+  01:00-02:00  239 checked (4.0/min) -> form-ready 9 (4%), email 16, rejected 212 [site unreachable or blocks bots (ConnectError) 56; site unreachable or blocks bots (ConnectTimeout) 37; segment check failed (AI error), retry later 35]
+  02:00-02:59  71 checked (1.2/min) -> form-ready 4 (6%), email 16, rejected 48 [not confirmed corporate (PECR) 20; site unreachable or blocks bots (ConnectError) 10; site unreachable or blocks bots (ConnectTimeout) 5]
+
+CHECKER (4 h): few firms come out form-ready (7%) - most rejected: no target segment fit (site doesn't show a target type) · 1180 checked = 4.9/min · form-ready 80 (7%) · email 154 · rejected 897 (top: no target segment fit (site doesn't show a target type) 218; not confirmed corporate (PECR) 189; site unreachable or blocks bots (ConnectError) 68)
+MAIN LIMIT (4 h): running at full speed · 247 forms in 4.0 window-hours = 62/h (design allows ~30+/h)
+  then: skips 28% of 344 tried (most: gave up 30)

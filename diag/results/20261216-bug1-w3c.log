@@ -1,0 +1,26 @@
+== diag 20261216-bug1-w3c at 2026-12-16T02:59:27Z (server time UTC) ==
+
+$ sql: SELECT id, name, domain, segment, firm_type, substr(fact_quote,1,300) fq, substr(fact_text,1,200) ft, score FROM firms WHERE domain IN ('vmlettings.uk','maintainsafety.co.uk','askpartners.co.uk','jvpropertyservices.co.uk','yorkstreethomes.com','safexservices.co.uk','esion.com','goveln.com')
+id	name	domain	segment	firm_type	fq	ft	score
+1494	A.S.K. PARTNERS LIMITED	askpartners.co.uk	event_driven	insurance broker	We provide structured real estate capital across the UK, supporting complex transactions through deep market experience, disciplined underwriting and long-term relationships	A.S.K. Partners provides structured real estate capital across the UK, supporting complex transactions through deep market experience, disciplined underwriting and long-term relationships	0.32
+2005	ESION MANAGEMENT LIMITED	esion.com	core	property / block management (SIC 68320)	None	None	0.314
+2585	GOVELN LTD	goveln.com	core	property / block management (SIC 68320)	None	None	0.8
+2381	JV PROPERTY SERVICES LIMITED	jvpropertyservices.co.uk	core	letting agent that manages property	We have had the pleasure of utilising the services of Jo of JV Property Services Ltd for many years.	JV Property Services has had the pleasure of utilising the services of Jo of JV Property Services Ltd for many years	0.1391
+2411	MAINTAIN SAFETY CONSULTING LTD	maintainsafety.co.uk	finders	health and safety consultant	None	None	0.3259
+1661	SAFEX SERVICES LTD	safexservices.co.uk	operators	PBSA operator	None	None	0.1309
+1570	V&M LETTINGS LTD	vmlettings.uk	core	letting agent that manages property	We work with landlords across North London, including Enfield and Haringey.	V&M Lettings works with landlords across North London, including Enfield and Haringey	0.8
+3012	YORK STREET HOMES LTD	yorkstreethomes.com	core	property management firm	York Street Homes: 48-72 hours	York Street Homes: 48-72 hours	0.582
+(8 row(s))
+
+$ sql: SELECT e.firm_id, f.domain, substr(e.data,1,700) d FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='verified' AND f.domain IN ('vmlettings.uk','maintainsafety.co.uk','askpartners.co.uk','jvpropertyservices.co.uk','yorkstreethomes.com','safexservices.co.uk','esion.com','goveln.com') ORDER BY e.id
+firm_id	domain	d
+1570	vmlettings.uk	{"pages": ["https://vmlettings.uk/", "https://vmlettings.uk/contact-us/", "https://vmlettings.uk/landlord-services/", "https://vmlettings.uk/about-us/", "https://vmlettings.uk/contact-us/?enquiry=landlord"], "phones": ["447565011683"], "segment": "core", "finder_segment": "core", "segment_score": 22
+1661	safexservices.co.uk	{"pages": ["https://safexservices.co.uk/", "https://safexservices.co.uk/contact-us/", "https://safexservices.co.uk/about-us/"], "phones": ["442080363680", "447903134780"], "segment": "operators", "finder_segment": "core", "segment_score": 11, "competitor_score": 1, "postcodes": ["IG1 2LT", "IG1 2LT"
+2381	jvpropertyservices.co.uk	{"pages": ["https://www.jvpropertyservices.co.uk/", "https://www.jvpropertyservices.co.uk/contact", "https://www.jvpropertyservices.co.uk/about-us", "https://www.jvpropertyservices.co.uk/our-services"], "phones": ["447966072366"], "segment": "core", "finder_segment": "core", "segment_score": 3, "com
+1494	askpartners.co.uk	{"pages": ["https://www.askpartners.co.uk/", "https://www.askpartners.co.uk/contact/", "https://www.askpartners.co.uk/team/", "https://www.askpartners.co.uk/insights/news/ask-signs-real-estate-industry-stalwarts-as-managing-partners/"], "phones": ["442039766700"], "segment": "event_driven", "finder_
+3012	yorkstreethomes.com	{"pages": ["https://yorkstreethomes.com/", "https://yorkstreethomes.com/about", "https://yorkstreethomes.com/contact"], "phones": ["447468634925"], "segment": "core", "finder_segment": "core", "segment_score": 6, "competitor_score": 3, "postcodes": ["N1 7GU", "N1 7GU"], "closeness": 1.0, "corporate_
+2411	maintainsafety.co.uk	{"pages": ["https://maintainsafety.co.uk/", "https://maintainsafety.co.uk/contact", "https://maintainsafety.co.uk/about", "https://maintainsafety.co.uk/competent-person", "https://maintainsafety.co.uk/services", "https://maintainsafety.co.uk/services/rail"], "phones": ["441223658386"], "segment": "f
+1661	safexservices.co.uk	{"pages": ["https://safexservices.co.uk/", "https://safexservices.co.uk/about-us/", "https://safexservices.co.uk/services/", "https://safexservices.co.uk/cleaning/"], "phones": ["442080363680", "447903134780"], "segment": "operators", "finder_segment": "operators", "segment_score": 13, "competitor_s
+2005	esion.com	{"pages": ["https://www.esion.com/", "https://www.esion.com/contact", "https://www.esion.com/about-us", "https://www.esion.com/team", "https://www.esion.com/platforms/retail-warehousing"], "phones": [], "segment_by": "ai: none", "segment_record": "Companies House: ESION MANAGEMENT LIMITED is registe
+2585	goveln.com	{"pages": ["https://goveln.com/", "https://goveln.com/contact-us", "https://goveln.com/about-us"], "phones": [], "segment_by": "ai: none", "segment_record": "Companies House: GOVELN LTD is registered as SIC 68320 (property management)", "segment_from": "record", "segment": "core", "finder_segment": 
+(9 row(s))
