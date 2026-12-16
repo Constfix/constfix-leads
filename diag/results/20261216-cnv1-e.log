@@ -1,0 +1,113 @@
+== diag 20261216-cnv1-e at 2026-12-16T12:10:56Z (server time UTC) ==
+
+$ sql: SELECT substr(COALESCE(m.blocked_reason,''),1,70) r, COUNT(*) n FROM messages m WHERE m.channel='form' AND m.created_at>=datetime('now','-48 hours') AND m.status='failed' AND NOT EXISTS(SELECT 1 FROM messages p WHERE p.firm_id=m.firm_id AND p.channel='form' AND p.id<m.id AND p.status IN ('failed','sent','blocked')) GROUP BY r ORDER BY n DESC LIMIT 70
+r	n
+no confirmation and the form is unchanged	38
+error or validation message: 'Verification Please confirm you're human	12
+the site's server refused it (Contact Form 7, HTTP 403)	7
+their site's firewall turned the form away (HTTP 403) – we never try t	6
+the site's server refused it (HTTP 403)	6
+the site's own email is broken – they never got it (Contact Form 7: ma	6
+CAPTCHA refused: 'Verification Please confirm you're human.'	6
+nothing was sent: their page showed a thank-you (success message seen)	5
+error or validation message: 'Please select an interest'	5
+error or validation message	5
+the site said a field was wrong (Contact Form 7: validation_failed)	4
+the site's app didn't receive our details (CAPTCHA refused: 'Verificat	3
+no confirmation and the form is unchanged (nothing was sent to their s	3
+their site had an error (HTTP 500), so we can't tell whether it arrive	2
+the site's server refused it (HTTP 500)	2
+the site's server refused it (Contact Form 7, HTTP 404)	2
+the Send button stayed greyed out – their form didn't accept our entri	2
+not sent: their form only opens an email program on the visitor's comp	2
+no confirmation and the form is unchanged (the Send button went grey a	2
+form service refused it (HTTP 403)	2
+their website's email is broken, so the message never reached them – p	1
+their page had gone stale (HTTP 404: rest_no_route) – one more try on 	1
+their page had gone stale (HTTP 404) – one more try on a freshly loade	1
+their form sent us to an error page (/contact?error=turnstile-unavaila	1
+their form said 'Sorry!Something Went Wrong.' – one more try on a fres	1
+their form said 'Something went wrong. Please try again or leave a mes	1
+the site's server refused it (HTTP 410)	1
+the site's server refused it (HTTP 409)	1
+the site's server refused it (HTTP 404)	1
+the site's app didn't receive our details (no confirmation and the for	1
+the site said no: 'user.email or user.mobile is required'	1
+the site said no: 'user.email is required'	1
+the site said no: 'There was an error sending your message. Please try	1
+the site said no: 'Sorry, your request could not be sent. Please email	1
+the site said no: 'Something went wrong.'	1
+the site said no: 'Email sending is not configured.'	1
+the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'	1
+the site said no (Elementor: 'Your submission failed because of a serv	1
+the site said no (Elementor: 'We couldn’t submit your responses becaus	1
+the site said no (Elementor: 'Server error. Form not sent.')	1
+nothing was sent: their page went to another page, but no request left	1
+no confirmation and the form is unchanged; left empty: Leave this fiel	1
+error shown: gravity:There was a problem with your submission. Please 	1
+error shown: generic:Something went wrong. Please try again or email u	1
+error shown: generic:Message could not be sent. Error: SMTP Error: Cou	1
+error shown: generic:Error! There was an error sending your message. S	1
+error shown: generic:Email configuration is incomplete. Please contact	1
+error or validation message: 'be submitted due to the problems detaile	1
+error or validation message: 'We couldn’t send your message. Please tr	1
+error or validation message: 'We could not submit your enquiry just no	1
+error or validation message: 'This field is required.'; left empty: Em	1
+error or validation message: 'This field is required.'	1
+error or validation message: 'This field is required'	1
+error or validation message: 'Sorry, that did not send. Please try aga	1
+error or validation message: 'Server Error 500 - Internal server error	1
+error or validation message: 'Server Error 404 Page Not Found This pag	1
+error or validation message: 'Rent Fees & Terms About Us Contact Us Co	1
+error or validation message: 'Please tick the box to confirm you will 	1
+error or validation message: 'Please refresh the page and try again. S	1
+error or validation message: 'Network error. Please try again or call 	1
+error or validation message: 'Message could not be sent. PHPMailer Err	1
+error or validation message: 'Internal Server Error The server encount	1
+error or validation message: 'ERROR - TRY AGAIN'	1
+error or validation message: 'Contact Us Sorry, but you have not yet f	1
+error or validation message: 'Contact NAME EMAIL ADDRESS MOBILE NUMBER	1
+error or validation message: 'A PHP Error was encountered Severity: Wa	1
+browser validation stopped the form: email ('Please match the requeste	1
+browser validation stopped the form: Your Name ('Please fill out this 	1
+browser validation stopped the form: Which sector are you in? * ('Plea	1
+browser validation stopped the form: Survey Type: ('Please select an i	1
+(70 row(s))
+
+$ sql: SELECT substr(COALESCE(m.blocked_reason,''),1,70) r, COUNT(*) n FROM messages m WHERE m.channel='form' AND m.created_at>=datetime('now','-48 hours') AND m.status='sent' AND m.proof_level='unconfirmed' AND COALESCE(m.variant,'') NOT IN ('by_hand','assist') AND NOT EXISTS(SELECT 1 FROM messages p WHERE p.firm_id=m.firm_id AND p.channel='form' AND p.id<m.id AND p.status IN ('failed','sent','blocked')) GROUP BY r ORDER BY n DESC LIMIT 40
+r	n
+sent_unconfirmed: result unknown (time limit hit (site hung))	7
+sent_unconfirmed: left the form page, no confirmation and no error	7
+sent_unconfirmed: left the form page, no confirmation and no error; th	6
+sent_unconfirmed: form disappeared, no confirmation and no error	5
+sent_unconfirmed: form disappeared, no confirmation and no error; the 	3
+sent_unconfirmed: the site's server took it (the site took the form (H	2
+sent_unconfirmed: form cleared, no confirmation and no error; the site	2
+sent_unconfirmed: form cleared, no confirmation and no error	2
+sent_unconfirmed: the site's server took it (WordPress form: HTTP 200)	1
+sent_unconfirmed: success message seen, but their form only posts to a	1
+sent_unconfirmed: result unknown (TimeoutError: Locator.dispatch_event	1
+(11 row(s))
+
+$ sql: SELECT e.type, COUNT(*) n FROM events e WHERE e.ts>=date('now') AND e.type IN ('form_requeued_fixed','requeue_fixed_auto','form_retry_later','form_retry_scheduled','form_plain_retry_queued','form_minimal_retry_queued','form_found_again','form_refound') GROUP BY 1
+type	n
+form_found_again	1
+form_minimal_retry_queued	8
+form_plain_retry_queued	15
+form_refound	2
+form_requeued_fixed	5
+form_retry_later	35
+form_retry_scheduled	19
+requeue_fixed_auto	1
+(8 row(s))
+
+$ sql: SELECT substr(ts,1,13) h, COUNT(*) n FROM events WHERE type='form_requeued_fixed' AND ts>=datetime('now','-48 hours') GROUP BY h
+h	n
+2026-12-15 23	148
+2026-12-16 11	5
+(2 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(variant='by_hand') by_hand, SUM(variant='assist') assist FROM messages WHERE channel='form' AND created_at>=date('now') AND status IN ('sent','failed')
+n	by_hand	assist
+277	12	0
+(1 row(s))
