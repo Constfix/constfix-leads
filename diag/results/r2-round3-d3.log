@@ -1,0 +1,104 @@
+== diag r2-round3-d3 at 2026-12-16T14:51:36Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, f.domain, f.status, f.channel, f.firm_type, substr(f.fact_quote,1,70) fq FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel IN ('form','email') AND f.firm_type LIKE '%(SIC %' ORDER BY f.id
+id	name	domain	status	channel	firm_type	fq
+186	Circle Supported Homes	circlesupportedhomes.co.uk	verified	email	property / block management (SIC 68320)	None
+1243	OCCUPLAY RENTALS LTD	occuplayrentals.co.uk	verified	email	property / block management (SIC 68320)	None
+1316	BRITISH LAND PROPERTY MANAGEMENT LIMITED	britishland.com	verified	email	property / block management (SIC 68320)	None
+1353	PPR ESTATES LIMITED	pprestates.com	verified	email	property / block management (SIC 68320)	None
+1432	RBW ESTATES LIMITED	rbwestates.co.uk	verified	email	property / block management (SIC 68320)	None
+1492	NISAN ESTATES LTD	nisanestates.co.uk	verified	email	property / block management (SIC 68320)	None
+1580	TURKIYE ESTATES LTD	turkiyeestates.co.uk	contacted	form	property / block management (SIC 68320)	None
+1613	ALBION 1707 PROPERTY PARTNERS LTD	albion1707.co.uk	verified	email	property / block management (SIC 68320)	None
+1627	TRANSITION LAND PARTNERS LIMITED	transitionlandpartners.com	contacted	form	property / block management (SIC 68320)	None
+1628	BDR PARTNERS LIMITED	bdrpartners.co.uk	verified	email	property / block management (SIC 68320)	None
+1706	ATHREO LTD	athreo.com	contacted	form	property / block management (SIC 68320)	None
+1707	SANCTA LUX SOLUTIONS LTD	sanctaluxsolutions.co.uk	verified	email	property / block management (SIC 68320)	None
+1711	JUNTOS OFFICES LIMITED	juntosoffices.com	contacted	form	property / block management (SIC 68320)	None
+1716	ASHBOURNE PROJECTS LTD	ashbourneprojects.com	verified	email	property / block management (SIC 68320)	None
+1812	MAYES ESTATES LIMITED	mayes.co.uk	verified	email	property / block management (SIC 68320)	None
+1859	FALCON ESTATES (AYLESBURY) LTD.	falcontaxis.co.uk	verified	email	property / block management (SIC 68320)	None
+1897	MANHIB LIMITED	manhib.co.uk	contacted	form	property / block management (SIC 68320)	None
+1932	STALWARTH LTD	stalwarth.com	verified	email	property / block management (SIC 68320)	None
+1972	OREGA (MANAGEMENT) LIMITED	orega.com	contacted	email	property / block management (SIC 68320)	None
+2004	SN ESTATE SOLUTIONS LTD	snestatesolutions.co.uk	contacted	form	property / block management (SIC 68320)	None
+2006	OVEN DISTRICT LTD	ovendistrict.co.uk	verified	email	property / block management (SIC 68320)	None
+2012	REAL CREDO LTD	realcredo.com	verified	email	property / block management (SIC 68320)	None
+2077	LIFESTYLESATHOME LTD	lifestylesathome.co.uk	contacted	form	property / block management (SIC 68320)	None
+2078	NEW REALITY PROPERTY LIMITED	newrealityproperty.com	contacted	form	property / block management (SIC 68320)	None
+2084	HAVELOCK REAL ESTATE LTD.	havelockrealestate.co.uk	verified	email	property / block management (SIC 68320)	None
+2085	ANGLE PROPERTY LIMITED	angleproperty.co.uk	verified	email	property / block management (SIC 68320)	None
+2147	OPENLETT LIMITED	openlett.com	verified	email	property / block management (SIC 68320)	None
+2163	ELEPHANT LANDS LIMITED	elephantlands.co.uk	contacted	form	property / block management (SIC 68320)	None
+2165	EDEMORA LTD	edemora.co.uk	verified	email	property / block management (SIC 68320)	None
+2172	SPHEDX GLOBAL LIMITED	sphedxglobal.co.uk	verified	email	property / block management (SIC 68320)	None
+2176	SIGMABRIDGE LTD	sigmabridge.co.uk	verified	email	property / block management (SIC 68320)	None
+2205	FRAME PROPERTY LIMITED	frameproperty.com	verified	email	property / block management (SIC 68320)	None
+2206	GALLEYWALL MANAGEMENT LTD	galleywall.cola.org.uk	verified	email	property / block management (SIC 68320)	None
+2208	HUWAYLAN (UK) LIMITED	huwaylan.com	verified	email	property / block management (SIC 68320)	None
+2215	APRIROSE LIMITED	aprirose.com	verified	email	property / block management (SIC 68320)	None
+2220	MATCHESPROPERTY LTD	matchesproperty.com	verified	email	property / block management (SIC 68320)	None
+2236	VAUXHALL CROSS ISLAND LIMITED	vauxhallcrossisland.com	contacted	form	property / block management (SIC 68320)	None
+2239	DIRECTDSS LTD	directdss.co.uk	verified	email	property / block management (SIC 68320)	None
+2250	PRESTIGE VILLAS LIMITED	prestigevillas.co.uk	verified	email	property / block management (SIC 68320)	None
+2252	LETBUDGET LIMITED	letbudget.com	contacted	form	property / block management (SIC 68320)	None
+2257	LEXBI LTD	lexbi.co.uk	contacted	form	property / block management (SIC 68320)	None
+2267	ATLANTIS GLOBAL FM LTD	atlantisglobalfmltd.co.uk	verified	email	property / block management (SIC 68320)	None
+2288	CORDROSE MANAGEMENT LIMITED	cordrose.co.uk	verified	email	property / block management (SIC 68320)	None
+2291	YB ASSOCIATES LTD	ybassociates.co.uk	contacted	form	property / block management (SIC 68320)	None
+2322	JONAS PARTNERS LIMITED	jonaspartners.co.uk	verified	email	property / block management (SIC 68320)	None
+2340	LOAF DUNSTABLE LTD	loafdunstable.co.uk	verified	email	property / block management (SIC 68320)	None
+2342	TILLIOT LIMITED	tilliot.co.uk	contacted	form	property / block management (SIC 68320)	None
+2343	WINNSERVE LIMITED	winnserve.co.uk	contacted	form	property / block management (SIC 68320)	None
+2354	NEXUMREAL LTD	nexumreal.com	verified	email	property / block management (SIC 68320)	None
+2376	REGAL FIELD LIMITED	regalfield.co.uk	contacted	form	property / block management (SIC 68320)	None
+2427	VESTA HOME SEARCH LTD	vestahomesearch.com	verified	email	property / block management (SIC 68320)	None
+2442	NEWFLEX LIMITED	newflex.com	verified	email	property / block management (SIC 68320)	None
+2454	METERZ LTD	meterz.co.uk	contacted	form	property / block management (SIC 68320)	None
+2498	LANDMARK CONCEPTS LIMITED	landmark-concepts.co.uk	contacted	email	property / block management (SIC 68320)	None
+2500	WARNERHEATH LIMITED	warnerheath.com	verified	email	property / block management (SIC 68320)	None
+2517	WEST UNIVERSE LTD	westuniverse.co.uk	verified	email	property / block management (SIC 68320)	None
+2592	CLIVEDALE SERVICES LIMITED	clivedale.com	verified	email	property / block management (SIC 68320)	None
+2622	INFRANEXUS LIMITED	infranexus.co.uk	contacted	form	property / block management (SIC 68320)	None
+2658	BRINPAT MANAGEMENT LTD	brinpat.com	contacted	form	property / block management (SIC 68320)	None
+2676	PROPVESTMENT LTD	propvestment.com	verified	email	property / block management (SIC 68320)	None
+2689	XLB PROPERTY LIMITED	xlbproperty.com	verified	email	property / block management (SIC 68320)	None
+2725	THAMES WATER PROPERTY SERVICES LIMITED	thameswater.co.uk	verified	email	property / block management (SIC 68320)	None
+2726	BARNES COMMON LIMITED	barnescommon.org.uk	verified	email	property / block management (SIC 68320)	None
+2743	AVANTON LIMITED	avanton.co.uk	contacted	form	property / block management (SIC 68320)	None
+2745	BURSTONE UK LIMITED	burstone.com	verified	form	property / block management (SIC 68320)	None
+2748	LYSARA LIMITED	lysara.com	verified	email	property / block management (SIC 68320)	None
+2752	ZEDWELL GREENWICH LTD	zedwellhotels.com	contacted	form	property / block management (SIC 68320)	None
+2770	STEDMAN BLOWER LIMITED	stedmanblower.uk	verified	email	property / block management (SIC 68320)	None
+2771	ARONCORP LIMITED	aroncorp.co.uk	contacted	form	property / block management (SIC 68320)	None
+2773	HYBRENSYS LIMITED	hybrensys.com	verified	email	property / block management (SIC 68320)	None
+2789	KARLIN ASSOCIATES LIMITED	karlinassociates.com	verified	email	property / block management (SIC 68320)	None
+2803	VAARON LIMITED	vaaron.com	verified	email	property / block management (SIC 68320)	None
+2859	STONECHESTER LIMITED	stonechester.co.uk	verified	email	property / block management (SIC 68320)	None
+2861	EDELWEISS LONDON LIMITED	edelweisslondon.com	contacted	form	property / block management (SIC 68320)	None
+2873	MOUNTBATTEN HOUSE (SERVICED OFFICES) LIMITED	mountbattenhouse.co.uk	verified	email	property / block management (SIC 68320)	None
+2916	KIRKWOOD MCLEAN PROJECTS LIMITED	kirkwoodmcleanprojects.com	verified	email	property / block management (SIC 68320)	None
+2941	SOUTH DOWNS REAL ESTATE LIMITED	nyetimber.com	verified	email	property / block management (SIC 68320)	None
+2942	OXFORD ALPHA LIMITED	oxfordalpha.com	verified	email	property / block management (SIC 68320)	None
+2944	SHIPLEY BRIDGE RENTALS LIMITED	shipleybridge.co.uk	contacted	form	property / block management (SIC 68320)	None
+2986	TURTLE SHELLS LIMITED	turtleshells.co.uk	verified	email	property / block management (SIC 68320)	None
+2989	BOOBOO PLANT HIRE LIMITED	boobooplanthire.co.uk	verified	email	property / block management (SIC 68320)	None
+3621	PARKING PARTNERS ( MANAGEMENT SERVICES) LTD	parking-partners.co.uk	verified	email	property / block management (SIC 68320)	None
+3635	ALCHEMY ASSET MANAGEMENT LIMITED	alchemyam.co.uk	contacted	email	property / block management (SIC 68320)	None
+3647	APOLLO SUN PROPERTIES LIMITED	apollosun.co.uk	contacted	form	property / block management (SIC 68320)	None
+3661	MILLAH PROPERTIES LTD	millahproperties.co.uk	contacted	form	property / block management (SIC 68320)	None
+3662	FIDES PROPERTIES LIMITED	fidesproperties.com	verified	email	property / block management (SIC 68320)	None
+3664	CHANNEL ASSET MANAGEMENT LTD	channelassetmanagement.co.uk	verified	email	property / block management (SIC 68320)	None
+3670	SM & SONS PROPERTIES LTD	smsonsproperties.com	verified	form	property / block management (SIC 68320)	None
+3671	ISLANDBRIDGE PROPERTIES LIMITED	islandbridgeproperties.com	verified	email	property / block management (SIC 68320)	None
+3672	QUAIL PROPERTIES LIMITED	quailproperties.co.uk	verified	email	property / block management (SIC 68320)	None
+(90 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.status, f.channel, substr(f.firm_type,1,40) FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel IN ('form','email') AND (lower(f.name) LIKE '%plant hire%' OR lower(f.name) LIKE '%taxi%' OR lower(f.name) LIKE '%hotel%' OR lower(f.name) LIKE '%travel%' OR lower(f.name) LIKE '%car %' OR lower(f.name) LIKE '%motor%' OR lower(f.name) LIKE '%restaurant%' OR lower(f.name) LIKE '%cafe%' OR lower(f.name) LIKE '%beauty%' OR lower(f.name) LIKE '%salon%' OR lower(f.name) LIKE '%wine%' OR lower(f.domain) LIKE '%taxi%' OR lower(f.domain) LIKE '%hotel%' OR lower(f.domain) LIKE '%wine%' OR lower(f.domain) LIKE '%kinsta%' OR lower(f.domain) LIKE '%wpengine%' OR lower(f.domain) LIKE '%.cloud' OR lower(f.domain) LIKE '%staging%' OR lower(f.domain) LIKE '%wixsite%' OR lower(f.domain) LIKE '%.app')
+id	name	domain	status	channel	substr(f.firm_type,1,40)
+2955	R S FIRE PROTECTION UK LTD	rsfireprotectioncouk.kinsta.cloud	contacted	form	fire risk assessor
+2752	ZEDWELL GREENWICH LTD	zedwellhotels.com	contacted	form	property / block management (SIC 68320)
+2989	BOOBOO PLANT HIRE LIMITED	boobooplanthire.co.uk	verified	email	property / block management (SIC 68320)
+1859	FALCON ESTATES (AYLESBURY) LTD.	falcontaxis.co.uk	verified	email	property / block management (SIC 68320)
+3094	EVCLUX LTD	dsi.app	verified	form	serviced accommodation operator
+(5 row(s))
