@@ -107,6 +107,16 @@ def tick_kind(text: str) -> str:
     return "other"
 
 
+def _mailto_address(action) -> str:
+    """'mailto:Info@Firm.co.uk?subject=x' -> 'info@firm.co.uk' ('' for any other action)."""
+    a = (action or "").strip()
+    if not a.lower().startswith("mailto:"):
+        return ""
+    from urllib.parse import unquote
+    addr = unquote(a[7:].split("?", 1)[0]).split(",")[0].strip().lower()
+    return addr if re.fullmatch(r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}", addr) else ""
+
+
 # a form that only opens the visitor's email program (action="mailto:", or a note saying so, any language): nothing
 # reaches their server (INV1, live 15 Dec: mlpropertyconsulting.co.uk 'Отправить по email')
 MAILTO_NOTE = re.compile(r"mailto:|(?:opens?|launch(?:es)?|starts?)\s+(?:up\s+)?(?:your|the|a)\s+(?:default\s+)?(?:e-?mail|mail)\s+"
@@ -1018,6 +1028,9 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                                      or RESIDENT_QUERY.search(query)),
         "mailto_form": bool((form.get("action") or "").strip().lower().startswith("mailto:")
                             or MAILTO_NOTE.search(" ".join((form.get("text") or "", form.get("heading") or "")))),
+        # the address a mailto: form would open (their own page names it): the forms lane's no-form route keeps it
+        # as a contact when it is on the firm's own domain (submit._mailto_route; Ray 04:04)
+        "mailto_to": _mailto_address(form.get("action")),
         "tenant_form": tenant,
         "booking_form": booking_form(form) or ("a tenant's room / viewing / tenancy form" if tenant else None),
         "careers": bool(CAREERS.search(form["heading"] + " " + form["text"][:500] + " " + path + " " + info["title"])),

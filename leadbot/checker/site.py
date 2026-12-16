@@ -433,6 +433,11 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
         if name and name not in site.portals:
             site.portals[name] = link.split("#")[0][:300]
     # emails: mailto, Cloudflare, plain text
+    for f in soup.find_all("form", action=True):    # a 'form' that only opens an email program names its address
+        act = (f.get("action") or "").strip()      # in action="mailto:..." - published on their own page like a link
+        if act.lower().startswith("mailto:"):
+            for addr in unquote(act[7:].split("?")[0]).split(","):
+                _add_email(site, addr, url, "mailto")
     for a in soup.find_all("a", href=True):
         href = a["href"].strip()
         if href.lower().startswith("mailto:"):
