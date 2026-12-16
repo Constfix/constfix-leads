@@ -1,0 +1,20 @@
+== diag blockb-sub-2 at 2026-12-16T19:28:26Z (server time UTC) ==
+
+$ leadbot finder.sub_count --part 4
+{"part": 4, "rows": 850000, "next_row": 850000, "finished": true, "kept": 287, "card_b": 441}
+
+$ leadbot finder.sub_count --part 5
+{"part": 5, "rows": 850000, "next_row": 850000, "finished": true, "kept": 254, "card_b": 486}
+
+$ leadbot finder.sub_count --part 6
+{"part": 6, "rows": 602149, "next_row": 602149, "finished": true, "kept": 187, "card_b": 284}
+
+$ leadbot finder.sub_count --summary
+Contractor lane dry run (READ-ONLY; lane OFF) - snapshot 2026-12-16: parts counted 7/7 [0, 1, 2, 3, 4, 5, 6]; rows read 5,702,148
+Kept with the lane's rules (active, our areas, maintenance / FM name, accounts > micro, 2+ years): 2,108 companies; 12 of them pass our current codes too
+By SIC: 43390 building completion contractor: 1012, 43999 specialist building contractor: 507, 43290 building installation contractor: 357, 81100 facilities management contractor: 232
+By accounts: TOTAL EXEMPTION FULL: 1793, UNAUDITED ABRIDGED: 227, FULL: 46, SMALL: 19, AUDIT EXEMPTION SUBSIDIARY: 12, MEDIUM: 6, GROUP: 4, AUDITED ABRIDGED: 1
+Top areas: SS 139, CM 107, N 106, DA 104, RM 97, ME 93, E 86, TN 86, HA 84, BR 78, EN 71, GU 70, W 70, RH 69, IG 63
+Already known (stored data): 6 as firms (6 with a website), 12 in our bulk table
+Card B (areas MK, BN, CT, CO - NOT added; Ray decides): 3,157 companies would pass our current codes and rules - by area BN 1311, MK 733, CT 596, CO 517; by SIC 68320 1256, 98000 737, 68310 379, 68201 369, 68209 283, 74909 40
+Website hit rate: run --sample 30 (a small sample, free finder)
