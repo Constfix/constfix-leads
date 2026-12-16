@@ -1,0 +1,85 @@
+== diag 20261216-bug1-fn1 at 2026-12-16T07:36:36Z (server time UTC) ==
+
+$ sql: SELECT f.source, f.status, COALESCE(f.channel,'-') ch, COUNT(*) n FROM firms f WHERE f.created_at >= '2026-12-16 00:00' AND f.source IN ('companies_house','ch_bulk','directory:tpo','directory:rics','brave') GROUP BY f.source, f.status, ch ORDER BY f.source, n DESC
+source	status	ch	n
+brave	rejected	-	218
+brave	verified	email	26
+brave	contacted	form	15
+brave	verified	none	6
+brave	verified	form	5
+brave	dup	email	1
+brave	replied	form	1
+ch_bulk	rejected	-	19
+ch_bulk	verified	email	8
+ch_bulk	contacted	form	5
+ch_bulk	found	-	5
+ch_bulk	verified	form	2
+ch_bulk	verified	none	1
+companies_house	rejected	-	89
+companies_house	contacted	form	21
+companies_house	verified	email	17
+companies_house	verified	none	15
+companies_house	verified	form	6
+directory:rics	rejected	-	4
+directory:rics	verified	none	1
+directory:tpo	rejected	-	33
+directory:tpo	verified	email	25
+directory:tpo	verified	form	4
+directory:tpo	verified	none	4
+directory:tpo	contacted	form	1
+directory:tpo	dup	email	1
+directory:tpo	rejected	form	1
+(27 row(s))
+
+$ sql: SELECT substr(f.reject_reason,1,70) r, COUNT(*) n FROM firms f WHERE f.created_at >= '2026-12-15 12:00' AND f.source IN ('companies_house','ch_bulk') AND f.status='rejected' GROUP BY r ORDER BY n DESC LIMIT 25
+r	n
+not confirmed corporate (PECR)	360
+no target segment fit (site doesn't show a target type)	186
+no usable form without CAPTCHA, no email	61
+repair contractor that competes with us	34
+looks inactive: files dormant accounts at Companies House (not trading	30
+not a firm type that hires contractors (property sourcing / investment	27
+segment check failed (AI error), retry later	21
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser,	19
+not a firm type that hires contractors (finance / investment / advisor	16
+not a firm type that hires contractors (inventory clerk / referencing 	15
+sole trader / ordinary partnership (PECR)	11
+outside area (London and the towns within about an hour of it)	11
+looks inactive: the website is an unfinished template ('lorem ipsum' p	11
+segment 'sellers' is switched off	9
+looks inactive: confirmation statement overdue at Companies House	9
+not a firm type that hires contractors (sales-only estate agent)	7
+council / large housing association: supplier portal only, listed for 	7
+site isn't in English (its pages are in another language)	5
+phone number on do-not-contact / already-messaged list	5
+parked or for-sale website	5
+looks inactive: accounts overdue at Companies House	5
+site unreachable or blocks bots (blocked)	4
+not a firm type that hires contractors (company secretary / registered	4
+looks inactive: Companies House shows a proposal to strike the company	4
+fire-protection installer: does the same work as us (competitor)	3
+(25 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(COALESCE(f.form_notes,'') LIKE '%"captcha": true%') captcha, SUM(f.channel='form') form, SUM(f.channel='email') email, SUM(f.channel='none' OR f.channel IS NULL) none FROM firms f WHERE f.created_at >= '2026-12-15 12:00' AND f.source IN ('companies_house','ch_bulk') AND f.status IN ('verified','contacted','replied')
+n	captcha	form	email	none
+895	182	359	368	168
+(1 row(s))
+
+$ sql: SELECT substr(f.reject_reason,1,70) r, COUNT(*) n FROM firms f WHERE f.created_at >= '2026-12-15 12:00' AND f.status='rejected' GROUP BY r ORDER BY n DESC LIMIT 15
+r	n
+not confirmed corporate (PECR)	640
+no target segment fit (site doesn't show a target type)	234
+site unreachable or blocks bots (blocked)	228
+outside area (London and the towns within about an hour of it)	102
+no usable form without CAPTCHA, no email	71
+site unreachable or blocks bots (ConnectError)	66
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser,	44
+repair contractor that competes with us	43
+site unreachable or blocks bots (ConnectTimeout)	42
+area unknown	42
+segment check failed (AI error), retry later	38
+looks inactive: files dormant accounts at Companies House (not trading	31
+not a firm type that hires contractors (property sourcing / investment	27
+not a firm type that hires contractors (inventory clerk / referencing 	21
+council / large housing association: supplier portal only, listed for 	21
+(15 row(s))
