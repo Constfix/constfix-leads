@@ -45,3 +45,11 @@ leadbot `/app/*` (leadbot/app_api.py), owner's Telegram sign-in checked on both 
 - Rules are shown read-only and can't be switched: no CAPTCHA solving, no firewall/anti-spam evasion, corporate
   subscribers only, the bot never replies to leads, never info@ / the 8113 number. Passwords and keys stay on the
   separate settings page.
+
+## What's new (APP1, 16 Dec)
+Each deploy writes the release note (the release commit: title, 'area:' line, text) with its UK deploy time
+(deploy/write-changelog.sh + deploy/changelog_notes.py). Notes are kept whole (title 160, text 1500 characters, cut
+only at a word), the areas notes use ('checker', 'finder', 'app') are mapped, and at every deploy the whole list is
+filled in again from the updater's git mirror, with any deployed release missing from it added from the updater's
+history. The page shows Today / Yesterday first (newest first, times UK) and folds older updates; the header says
+which update is running (its UK deploy time and version).

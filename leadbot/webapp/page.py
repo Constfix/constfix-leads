@@ -64,7 +64,7 @@ svg text{fill:var(--hint);font-size:9px}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{font-size:12px;min-width:340px}.tw td,.tw th{padding:4px 3px}
 .search{width:100%;padding:10px 12px;font-size:16px;border-radius:10px;border:1px solid rgba(127,127,127,.35);
 background:var(--bg);color:var(--fg);margin:10px 0 2px}
-details{margin:4px 0}summary{cursor:pointer;font-size:13px}pre{white-space:pre-wrap;font:12px/1.4 inherit;margin:6px 0;
+details{margin:4px 0}summary{cursor:pointer;font-size:13px}pre{white-space:pre-wrap;font-size:13px;line-height:1.4;font-family:inherit;margin:6px 0;
 background:var(--bg);padding:8px;border-radius:8px}.grey{opacity:.45}
 .feed{list-style:none;margin:0;padding:0}.feed li{display:flex;gap:8px;align-items:flex-start;padding:8px 0;
 border-bottom:1px solid rgba(127,127,127,.15);min-height:44px}.feed li:last-child{border:0}
@@ -207,7 +207,7 @@ function vToday() {
   const t = D.today; if (!t || t.error) return timelineCard() + card("Today", `<span class="err">${esc(t && t.error)}</span>`);
   const f = t.forms, pn = Math.min(100, 100 * f.new / Math.max(1, f.target)), pr = Math.min(100 - pn, 100 * f.rotation / Math.max(1, f.target));
   let h = timelineCard() + card(D.meta && D.meta.dry_run ? "Contact forms today (dry run)" : "Contact forms today",
-    `<div class="big">${f.accepted ?? f.total} <span class="sub">of ${f.target} accepted${f.accepted != null && f.total !== f.accepted ? ` · ${f.total} sent in all` : ""}</span></div>
+    `<div class="big">${f.accepted ?? f.total} <span class="sub">of ${f.cap ?? f.target} accepted${f.accepted != null && f.total !== f.accepted ? ` · ${f.total} sent in all` : ""}</span></div>
      <div class="bar" style="margin:8px 0"><i class="new" style="width:${pn}%"></i><i class="rot" style="width:${pr}%"></i></div>
      <div class="sub"><span style="color:var(--btn)">■</span> ${f.new} new firms &nbsp; <span style="color:var(--rot)">■</span> ${f.rotation} 2-week rotation &nbsp; ✗ ${f.failed} failed${f.halved ? " &nbsp; ⚠ cap halved today (complaint)" : ""}</div>`);
   h += `<div class="grid">` + card("Emails (sales@)", `<div class="big">${t.emails.sent}</div><div class="sub">cap today ${t.emails.cap}</div>`)
@@ -439,7 +439,7 @@ function healthStrip() {
   return `<div class="strip">${lane("Bot", ["send", "replies", "placement"])}${lane("Finding", ["discovery", "check"])}${lane("Forms", ["forms"])}
     <span>Errors 24h <b style="color:${H.failed_24h ? "var(--bad)" : "inherit"}">${H.failed_24h}</b></span>
     ${H.disk_used_pct != null ? `<span>Disk <b>${H.disk_used_pct}%</b></span>` : ""}${H.db_mb != null ? `<span>DB <b>${H.db_mb} MB</b></span>` : ""}
-    ${H.version ? `<span>${H.version.version === "unknown" ? "Updated" : `Version <b>${esc(H.version.version)}</b> ·`}${H.version.deployed ? " " + esc(H.version.deployed) : ""}</span>` : ""}</div>`;
+    ${H.version && (H.version.deployed || H.version.version !== "unknown") ? `<span>${H.version.version === "unknown" ? "Updated" : `Version <b>${esc(H.version.version)}</b> ·`}${H.version.deployed ? " " + esc(H.version.deployed) : ""}</span>` : ""}</div>`;
 }
 
 function healthCard() {
@@ -470,6 +470,7 @@ function vForms() {
       : `<div class="big">${F.tried} <span class="sub">submitted</span> · ${F.done} <span class="sub">of ${F.target} accepted by the site</span></div>`) + `
      <div class="bar" style="margin:8px 0;height:14px"><i class="sent" style="width:${w(dry ? F.dry_run : F.sent)}%"></i><i class="unconfirmed" style="width:${w(F.unconfirmed)}%"></i><i class="failed" style="width:${w(F.failed)}%"></i></div>
      <div class="sub">${dry ? `■ ${F.dry_run} filled` : `✅ ${F.sent} accepted by the site${F.by_email ? ` (✉️ ${F.by_email} also emailed us)` : ""}`} · 🟡 ${F.unconfirmed} no clear answer · ❌ ${F.failed} failed (bot's side)${F.failed_theirs ? ` · ↪ ${F.failed_theirs} their side (broken form / firewall / human check)` : ""}</div>
+     ${F.halved ? `<div class="sub urgent">⚠ Today's target is halved to ${+F.target} after a complaint (normally ${+F.normal_target}).</div>` : ""}
      ${dry ? "" : `<div class="sub">Accepted = their form server, a thank-you page or an email from them said it went in. No clear answer = Send was pressed, the site said nothing.</div>`}
      ${dry ? "" : trackingLine(F.tracking)}`);
   h += `<div class="grid">` + card("Per hour", `<div class="big">${F.per_hour}</div><div class="sub">${F.last_hour} in the last hour</div>`)
@@ -555,11 +556,20 @@ const AREA = {forms: "📝", leads: "🔎", email: "✉️", dashboard: "📱", 
 function vChanges() {
   const C = D.changelog; if (!C || C.error) return card("What's new", `<span class="err">${esc(C && C.error)}</span>`);
   const H = D.health || {}, v = H.version || {};
-  const head = v.version ? `<div class="sub" style="margin-bottom:6px">Running version ${esc(v.version)}${v.deployed ? ", updated " + esc(v.deployed) : ""}</div>` : "";
-  const list = (C.entries || []).map(e => `<div class="lead"><b>${AREA[e.area] || "•"} ${esc(e.title)}</b>
-      <span class="sub">${esc(e.when)}</span>${e.text ? `<p>${esc(e.text)}</p>` : ""}</div>`).join("")
-      || `<div class="sub">No changes recorded yet. Each update to the bot will appear here.</div>`;
-  return card("What's new in your bot", head + list);
+  const known = v.version && v.version !== "unknown";
+  const head = (known || v.deployed) ? `<div class="sub" style="margin-bottom:6px">Running ${v.deployed ? `the update of ${esc(v.deployed)}` : "version"}${known ? ` · version ${esc(v.version)}` : ""}</div>` : "";
+  const item = e => `<div class="lead"><b>${AREA[e.area] || "•"} ${esc(e.title)}</b>
+      <span class="sub">${esc(e.when)}</span>${e.text ? `<p>${esc(e.text)}</p>` : ""}</div>`;
+  const all = C.entries || [];
+  if (!all.length) return card("What's new in your bot", head + `<div class="sub">No changes recorded yet. Each update to the bot will appear here.</div>`);
+  const grp = g => all.filter(e => (e.group || "earlier") === g);
+  const t = grp("today"), y = grp("yesterday"), o = grp("earlier");
+  const n = t.length + y.length;          // APP1: what changed since yesterday first, older ones folded
+  let h = card("What's new in your bot", head + `<div class="sub">${n ? `${n} update${n === 1 ? "" : "s"} today and yesterday, newest first. Times are UK.` : "No updates today or yesterday. Times are UK."}</div>`);
+  if (t.length) h += card(`Today (${t.length})`, t.map(item).join(""));
+  if (y.length) h += card(`Yesterday (${y.length})`, y.map(item).join(""));
+  if (o.length) h += card("Earlier", `<details${n ? "" : " open"}><summary>${o.length} older update${o.length === 1 ? "" : "s"}</summary>${o.map(item).join("")}</details>`);
+  return h;
 }
 
 function bar(v, max, cls) { const w = Math.min(100, 100 * v / Math.max(1, max)); return `<div class="bar" style="margin:6px 0;height:12px"><i class="${cls}" style="width:${w}%"></i></div>`; }
@@ -569,7 +579,7 @@ function vLive() {
   if (LV.error) return card("Live", `<span class="err">${esc(LV.error)}</span>`);
   const c = LV.counters;
   let h = `<div class="grid">` +
-    card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${c.dry_run ? +c.forms : +c.forms_confirmed}</span><span class="sub">/ ${+c.forms_target}${c.dry_run ? "" : ` accepted · ${+c.forms_tried} tried`}</span></div>${bar(c.dry_run ? c.forms : c.forms_confirmed, c.forms_target, "sent")}${c.dry_run ? "" : `<div class="sub">✅ ${+c.forms_confirmed} · 🟡 ${+c.forms_unconfirmed} · ❌ ${+c.forms_failed}</div>`}`) +
+    card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${c.dry_run ? +c.forms : +c.forms_confirmed}</span><span class="sub">/ ${+c.forms_target}${c.dry_run ? "" : ` accepted · ${+c.forms_tried} tried`}</span></div>${c.forms_halved ? `<div class="sub urgent">⚠ halved today (complaint)</div>` : ""}${bar(c.dry_run ? c.forms : c.forms_confirmed, c.forms_target, "sent")}${c.dry_run ? "" : `<div class="sub">✅ ${+c.forms_confirmed} · 🟡 ${+c.forms_unconfirmed} · ❌ ${+c.forms_failed}</div>`}`) +
     card("Emails today", `<div class="counter"><span class="big">${+c.emails}</span><span class="sub">/ ${+c.emails_cap}</span></div>${bar(c.emails, c.emails_cap, "new")}${c.email_window ? `<div class="sub">Emails go out ${esc(c.email_window)} ${esc(c.email_days || "on weekdays")}${c.email_window_open ? " (sending now)" : ""}</div>` : ""}${(c.big_managers_email || c.portal_users_email) ? `<div class="sub">Email lane: ${+c.big_managers_email} big block managers, ${+c.portal_users_email} Fixflo / Dwellant users</div>` : ""}`) + `</div>`;
   const fo = c.forms_window ? c.forms_open : c.window_open, fw = c.forms_window || c.window;   // APP1: forms' own hours
   h += `<div class="sub" style="margin:0 2px">${fo ? `<span class="live-dot"></span>Forms sending now (${esc(fw)})` : `Forms window ${esc(fw)}: closed now`} · updated ${esc(LV.generated)} · refreshes every 15 s</div>`;

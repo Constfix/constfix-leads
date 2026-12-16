@@ -441,6 +441,9 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
     d = now.date()
     a, b = day_bounds(d)
     target = int(_lim(limits, "forms", "start_per_day", default=250))
+    normal = target
+    if _kv(c, "forms_cap_halved_on") == d.isoformat():      # APP1: a complaint halves today's cap (forms/caps.py)
+        target //= 2
     pc = proof_cols(c)
     if dry_run:
         rows = c.execute(f"SELECT m.status, m.blocked_reason, m.created_at AS t, {pc} FROM messages m "
@@ -519,7 +522,8 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
                  and _side(r["blocked_reason"]) == "theirs")
     from ..forms.tracking import summary as _tracking
     tracking = {} if dry_run else _tracking(c, a, b)      # INV3: accepted vs automatic replies, kept apart
-    return {"target": target, "tried": tried, "counts": "attempts" if by_attempts else "accepted",
+    return {"target": target, "normal_target": normal, "halved": target < normal, "tried": tried,
+            "counts": "attempts" if by_attempts else "accepted",
             "sent": cnt["sent"], "confirmed": cnt["sent"], "by_email": by_email, "tracking": tracking,
             "unconfirmed": cnt["unconfirmed"], "failed": cnt["failed"] - theirs, "failed_theirs": theirs,
             "failed_all": cnt["failed"],
@@ -763,6 +767,8 @@ SECTIONS["messages"] = messages
 def timeline(c, limits, now: datetime, dry_run: bool) -> dict:
     """Forms (and emails) per UK hour today vs the pace needed for the forms target by the end of the window."""
     target = int(_lim(limits, "forms", "start_per_day", default=250))
+    if _kv(c, "forms_cap_halved_on") == now.date().isoformat():     # APP1: halved after a complaint
+        target //= 2
     win = _lim(limits, "forms", "window", default=None) or _lim(limits, "send_window", default={}) or {}
     sh, sm = _hm(win.get("start", "08:00"), "08:00")         # forms keep their own window (24/7 since 15 Dec)
     eh, em = _hm(win.get("end", "17:30"), "17:30")
@@ -907,7 +913,15 @@ def _cols(c, table: str) -> set:
 def changelog(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = None) -> dict:
     """What changed in the bot (newest first, last 50), from <data>/changelog.json written by each deploy."""
     from .changelog import read_changelog
-    return {"entries": read_changelog(data_dir) if data_dir is not None else []}
+    entries = read_changelog(data_dir) if data_dir is not None else []
+    today = now.date()                         # APP1: 'since yesterday' groups (UK dates, like the entries)
+    for e in entries:
+        try:
+            age = (today - date.fromisoformat(e["date"])).days
+        except ValueError:
+            age = 99
+        e["group"] = "today" if age <= 0 else "yesterday" if age == 1 else "earlier"
+    return {"entries": entries, "since_yesterday": sum(1 for e in entries if e["group"] != "earlier")}
 
 
 WITH_DIR = {"forms": forms_tab, "health": health, "changelog": changelog}

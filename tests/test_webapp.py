@@ -460,7 +460,8 @@ def test_changelog_and_version_files(tmp_path):
     script = root / "deploy" / "write-changelog.sh"
     data_dir = tmp_path / "data-run"
     env = {"PATH": "/usr/bin:/bin:/usr/local/bin", "APP": str(tmp_path), "DATA": str(data_dir), "VERSION": "B05F9F5"}
-    assert cl.read_changelog(data_dir) == [] and cl.read_version(data_dir) == {"version": "unknown", "deployed": ""}
+    assert cl.read_changelog(data_dir) == [] and cl.read_version(data_dir) == {"version": "unknown", "deployed": "",
+                                                                             "release": ""}
     r = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
     assert r.returncode == 2                                                   # a title is required
     for title, text, area in (("Forms now skip CAPTCHA sites", "You only get forms that really went in.", "forms"),
@@ -474,7 +475,7 @@ def test_changelog_and_version_files(tmp_path):
     assert entries[1]["title"].startswith("<script>")                          # kept as text; the page escapes it
     assert "\x07" not in entries[1]["text"] and "‮" not in entries[1]["text"]
     assert cl.escape(entries[1]["title"]).startswith("&lt;script&gt;")
-    assert set(entries[0]) == {"date", "time", "title", "text", "area", "when"}
+    assert set(entries[0]) == {"date", "time", "title", "text", "area", "when", "release"}    # APP1: + release
     v = cl.read_version(data_dir)
     assert v["version"] == "b05f9f5" and v["deployed"]
     env["VERSION"] = "not-a-hash; rm -rf /"
@@ -485,7 +486,7 @@ def test_changelog_and_version_files(tmp_path):
            for d in range(1, 29)] * 3 + [{"date": "15/12/2026", "title": "bad date"}, {"date": "2026-12-01"}, "junk", 7]
     (data_dir / "changelog.json").write_text(json.dumps(raw))
     got = cl.read_changelog(data_dir)
-    assert len(got) == 50 and got[0]["date"] == "2026-11-28" and len(got[0]["text"]) <= 600
+    assert len(got) == 50 and got[0]["date"] == "2026-11-28" and len(got[0]["text"]) <= 1500   # APP1: whole notes
     assert all(e["title"] not in ("bad date",) for e in got)
     (data_dir / "changelog.json").write_text("[" + ",".join(['{"date":"2026-12-01","title":"' + "y" * 900 + '"}'] * 1200) + "]")
     assert cl.read_changelog(data_dir) == []                                    # > 1 MB: ignored
@@ -501,7 +502,7 @@ def test_changelog_in_dashboard_owner_only(live):
     assert get(base + "/api/dashboard")[0] == 403
     d = json.loads(get(base + "/api/dashboard", {"X-Telegram-Init-Data": init_data()})[2])
     assert d["changelog"]["entries"][0]["title"] == "Find a firm search"
-    assert d["changelog"]["entries"][0]["when"] == "Tue 15 Dec 14:05"
-    assert d["health"]["version"] == {"version": "b05f9f5", "deployed": "15 Dec 14:05"}
+    assert d["changelog"]["entries"][0]["when"] == "Tue 15 Dec 14:05 UK"                   # APP1: times labelled UK
+    assert d["health"]["version"] == {"version": "b05f9f5", "deployed": "Tue 15 Dec 14:05 UK", "release": ""}
     for path in ("/changelog.json", "/version.json", "/data/changelog.json"):
         assert get(base + path)[0] == 404                                       # only via the signed API
