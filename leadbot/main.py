@@ -618,6 +618,19 @@ def _licensing_urgent(ctx) -> bool:
     return pending(ctx)
 
 
+def job_charities(ctx):
+    """BLOCKB (16 Dec): Charity Commission register extract -> housing charities that are bodies corporate (CIOs,
+    charitable companies) in our area with a website -> the checker. OFF until the lead has read the read-only
+    measure: tunables finder.charities.enabled."""
+    from .finder.charities import run
+    run(ctx)
+
+
+def _charities_urgent(ctx) -> bool:
+    from .finder.charities import pending
+    return pending(ctx)
+
+
 def job_form_predict(ctx):
     """Agent 10 (Ray 16 Dec 02:11): nightly - learn real form delivery rates per tool / builder / human check, filter
     firms whose forms proved broken, and re-order the forms queue by predicted success x score."""
@@ -813,6 +826,8 @@ def jobs(ctx=None) -> list[Job]:
             urgent_every=timedelta(hours=2)),                                    # SOURCE1: off until switched on
         Job("rsh", job_rsh, every=timedelta(hours=12), lane="find", urgent=_rsh_urgent,
             urgent_every=timedelta(hours=2)),
+        Job("charities", job_charities, every=timedelta(hours=12), lane="find", urgent=_charities_urgent,
+            urgent_every=timedelta(hours=2)),                                    # BLOCKB: off until switched on
         Job("safeagent", job_safeagent, every=timedelta(hours=6), lane="find", urgent=_safeagent_urgent,
             urgent_every=timedelta(minutes=30)),                                 # SOURCE1: while work is left
         Job("rmc_self", job_rmc_self, every=timedelta(hours=1), lane="find"),     # BLOCK1: switch + daily cap
