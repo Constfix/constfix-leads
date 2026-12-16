@@ -923,6 +923,24 @@ REQUEST_SUBMIT_JS = ("f => { const b = f.querySelector('button[type=submit], inp
                      "button:not([type])'); f.requestSubmit(b || undefined); }")
 
 
+def _booking_press(floc, send: dict) -> str | None:
+    """BUG1 (live 15 Dec #327 defoelettings: the '17:00' slot was pressed as Send and a valuation got booked at our
+    address): what would be pressed - the marked Send, else the form's own first submit button - must not be a time
+    slot, a date, or a 'Book / Reserve / Schedule / Request a viewing' control. -> why not, or None."""
+    label = send.get("text") if send.get("found") else None
+    if not send.get("found"):
+        try:
+            b = floc.locator(SUBMIT_SEL).first
+            if b.count():
+                label = (b.inner_text(timeout=2000) or b.get_attribute("value", timeout=2000) or "").strip()
+        except Exception:
+            label = None
+    label = " ".join(str(label or "").split())
+    if label and U.BOOK_LABEL.search(label):
+        return f"not pressed: its button says '{label[:40]}' - that books something, and the bot never books anything"
+    return None
+
+
 def _click(page, form: dict, floc, send: dict) -> None:
     """Press Send. The marked Send button (U.find_send) if there is one: a real click, or - when something like a
     cookie banner that only offers 'accept' covers it - the button's own click event (never accepting cookies).
@@ -968,6 +986,9 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     send = U.find_send(page, form)
     st["send"] = {k: send.get(k) for k in ("found", "text", "inside", "count", "aspnet")}
     st.setdefault("fixes", [])
+    booking = _booking_press(floc, send)
+    if booking:                                # BUG1: never pressed (a time slot / 'Book ...' is no Send button)
+        return "failed", booking, False
     if not floc.evaluate("f => f.checkValidity()") or send.get("disabled"):
         ok, why, fixes = U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])
         st["fixes"] += fixes
@@ -990,6 +1011,8 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         before["net"] = P.NetLog(page)          # what the site's server answers (summaries only, never bodies)
         before["net"].email = ((st.get("identity") or {}).get("email") or "").lower()
         before["net"].arm()
+        if attempts and _booking_press(floc, send):       # a later try never presses a booking control either
+            return "failed", _booking_press(floc, send), True
         st["clicked"] = True
         _click(page, form, floc, send)
         before["t_click"] = time.monotonic()
@@ -1300,6 +1323,11 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             if notes.get("transient"):     # a bad day: keep the checker's good notes (and the form lead) as they are
                 return _transient(ctx, firm, notes.get("reason", "site not loading"), rotation)
             store_notes(ctx, fid, notes)
+            if notes.get("booking_form"):
+                # BUG1 (live 15 Dec #327: a valuation booked at our address): a form that books or requests something
+                # real is never filled, never pressed, never sent to Ray's CAPTCHA queue - the site's general form or none
+                return _permanent(ctx, firm, f"{notes['booking_form']} - the bot never books or requests anything",
+                                  rotation)
             to_ray = captcha_to_ray(ctx)
             if notes.get("captcha") and not to_ray:
                 _note_blockers(ctx, fid, ["captcha"], stats)

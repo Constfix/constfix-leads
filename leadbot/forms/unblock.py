@@ -13,11 +13,25 @@ from __future__ import annotations
 
 import re
 
+# BUG1 (live 15 Dec #327 defoelettings: the '17:00' time-slot button was pressed as Send - 27 slot buttons in the
+# form - and their system booked a valuation at our address for Wed 16 Dec 17:00). A booking control is never Send:
+# a time / date / day button, or 'Book ...', 'Reserve', 'Schedule', 'Confirm booking', 'Request a viewing'...
+BOOK_LABEL_SRC = (r"^\W*\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?\W*$|"                      # 17:00, 9am, 14
+                  r"^\W*(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?(?:\W+\d{1,2}\b.*)?$|"                # Wed, Mon 21
+                  r"^\W*\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|"
+                  r"^\W*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b|"
+                  r"^\W*(?:morning|afternoon|evening|today|tomorrow)\W*$|"
+                  r"\bbook(?:ing)?\b|\breserve\b|\bschedule\b|\bconfirm\s+(?:my\s+|the\s+|your\s+)?(?:slot|time|date|"
+                  r"appointment|viewing|valuation|visit|stay)\b|\brequest\s+(?:an?\s+|my\s+)?(?:free\s+)?(?:viewing|"
+                  r"valuation|appraisal|appointment)\b|\bcash\s+offer\b|\bstart\s+(?:a|my|your)\s+claim\b|"
+                  r"\bapply\s+(?:now|for|to)\b")
+BOOK_LABEL = re.compile(BOOK_LABEL_SRC, re.I)
+
 SEND_WORDS = (r"\b(?:send|submit|enquire|enquiry|get\s+in\s+touch|let'?s\s+talk|contact\s+(?:us|me)|message\s+us|"
               r"request\s+(?:a\s+)?(?:call|quote|callback)|go|post|done|ok)\b|^\s*(?:➜|→|>)\s*$")
 NOT_SEND = (r"\b(?:search|subscribe|sign\s*up|newsletter|log\s*in|login|sign\s*in|reset|clear|cancel|back|previous|"
             r"prev|upload|browse|attach|add\s+file|choose\s+file|next|continue|book\s+(?:a\s+)?viewing|valuation|"
-            r"close|menu|accept|reject|cookie)\b")
+            r"close|menu|accept|reject|cookie)\b|" + r"(?:" + BOOK_LABEL_SRC + r")")
 
 FIND_SEND_JS = r"""
 ([formIndex, sendSrc, notSrc]) => {

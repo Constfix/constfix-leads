@@ -777,6 +777,7 @@ def _form(ctx, firm_id: int, site) -> tuple[str | None, dict]:
     caps = sorted(set(static_caps) | set(notes.get("captcha_kind", []) if b_url == url else [])
                   | ({"browser"} if r.get("captcha") else set()))
     kind = ("repair" if r.get("resident_repair_form") else "careers" if r.get("careers")
+            else "booking" if r.get("booking_form")                   # BUG1: the bot never books anything
             else notes.get("form_kind") if b_url == url and notes.get("form_kind") not in (None, "unknown") else "general")
     merged = {**r, "inspected": True, "form_kind": kind, "captcha": bool(caps), "captcha_kind": caps,
               "unknown_js": False,
