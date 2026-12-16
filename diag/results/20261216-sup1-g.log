@@ -1,0 +1,72 @@
+== diag 20261216-sup1-g at 2026-12-16T10:13:36Z (server time UTC) ==
+
+$ leadbot tools.sitepolicy --source safeagent --sitemaps 10
+safeagent: may the bot read its public listing? (read-only, nothing stored)
+  start URL: https://safeagents.co.uk/find-an-agent/?location=London&radius=10&results=100
+robots.txt (https://safeagents.co.uk/robots.txt): read
+    User-agent: *
+    Content-Signal: search=yes,ai-train=no,use=reference
+    Allow: /
+    User-agent: Amazonbot
+    Disallow: /
+    User-agent: Applebot-Extended
+    Disallow: /
+    User-agent: Bytespider
+    Disallow: /
+    User-agent: CCBot
+    Disallow: /
+    User-agent: ClaudeBot
+    Disallow: /
+    User-agent: Diffbot
+    Disallow: /
+    User-agent: Google-Extended
+    Disallow: /
+    User-agent: GPTBot
+    Disallow: /
+    User-agent: omgili
+    Disallow: /
+    User-agent: anthropic-ai
+    Disallow: /
+    User-agent: Claude-Web
+    Disallow: /
+    User-agent: cohere-ai
+    Disallow: /
+    User-agent: MistralAI-Training
+    Disallow: /
+    User-agent: meta-externalagent
+    Disallow: /
+    User-agent: GoogleOther
+    Disallow: /
+    User-agent: Baiduspider
+    Disallow: /
+    User-agent: PetalBot
+    Disallow: /
+    User-agent: AwarioSmartBot
+    User-agent: AwarioRssBot
+    Disallow: /
+    ...
+  start URL: ALLOWED
+Terms: 0 terms / legal page(s) linked
+Listing as served (no JavaScript): results stated ?, 0 profile links, 0 with a postcode
+  search form: https://safeagents.co.uk/find-an-agent/?location=London&radius=10&results=100?wpsl-search-input=London&wpsl-radius=London&wpsl-results=London&wpsl-cat -> ALLOWED (location search)
+  page 2 check (https://safeagents.co.uk/find-an-agent/?location=London&radius=10&results=100&page=2): 0 profile links, 0 not on page 1 -> same members (ignored)
+Sitemaps in robots.txt: 1
+  https://safeagents.co.uk/sitemap_index.xml: 7 URLs, 7 child sitemaps, 0 profile pages
+  https://safeagents.co.uk/post-sitemap.xml: 302 URLs, 0 child sitemaps, 0 profile pages
+  https://safeagents.co.uk/page-sitemap.xml: 31 URLs, 0 child sitemaps, 0 profile pages
+  https://safeagents.co.uk/goods-sitemap.xml: 98 URLs, 0 child sitemaps, 0 profile pages
+  https://safeagents.co.uk/category-sitemap.xml: 2 URLs, 0 child sitemaps, 0 profile pages
+  https://safeagents.co.uk/post_tag-sitemap.xml: 50 URLs, 0 child sitemaps, 0 profile pages
+  https://safeagents.co.uk/goods_category-sitemap.xml: 8 URLs, 0 child sitemaps, 0 profile pages
+  https://safeagents.co.uk/author-sitemap.xml: 5 URLs, 0 child sitemaps, 0 profile pages
+Verdict
+  location search (the listing's own area filter): ALLOWED (https://safeagents.co.uk/find-an-agent/?location=London&radius=10&results=100?wpsl-search-input=London&wpsl-radius=Londo)
+  pagination of the full list: allowed but shows the same members
+  profile pages: not allowed / none seen; in sitemaps: 0
+  terms: not found / not read - a person must read them before anything is built
+  => ALLOWED ROUTE: location search. Build only after a person has read the terms passages.
+
+$ leadbot finder.safeagent --report
+SafeAgent member agents (London + ~1 h)
+Sweep: none yet; refused until: -
+Nothing yet
