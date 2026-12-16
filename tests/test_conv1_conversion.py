@@ -413,3 +413,95 @@ def test_a_required_declaration_box_is_never_ticked(lane, consentsite, browser):
     m = lane.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
     assert m["status"] != "sent", dict(m)
     assert not any(d.get("checkbox-354[]") for p, d in Handler.posts if p == "/cf7")
+
+
+# ---------------------------------------------------------------- 8. retries only where our side changed
+def _next_day(ctx, fid):
+    """Today's 'tried' mark gone, as on the next day (pick_firms then sees the firm again unless held back)."""
+    ctx.db.execute("DELETE FROM kv WHERE key IN (?,?)", (f"form_try:{fid}", f"form_dry:{fid}"))
+
+
+def _picked(ctx, fid):
+    return fid in {r["id"] for r in SUB.pick_firms(ctx, 50)}
+
+
+def test_a_failure_that_repeats_is_not_retried_until_a_release_fixes_its_class(lane, site, browser, monkeypatch):
+    """Live 7 days: 'no confirmation and the form is unchanged' retries were accepted 2 of 23 (18 failed again).
+    Was: one more try another day, always. Now: parked (never picked, nothing sent or deleted, channel kept) until a
+    release bumps that class's fix mark; then one retry on the fixed code."""
+    from leadbot.forms import retry_gate as RG
+    from leadbot.finder.pipeline import form_ready
+    m = _send(lane, site, browser, "patterns.html?p=grey_nothing")
+    fid = m["firm_id"]
+    assert m["status"] == "failed" and m["blocked_reason"].startswith("no confirmation and the form is unchanged")
+    assert lane.db.kv_get(f"form_retry:{fid}") == "1"                       # still its one retry, held back
+    assert RG.parked(lane, fid)["cls"] == "send_did_nothing"
+    assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "form"
+    _next_day(lane, fid)
+    assert not _picked(lane, fid) and form_ready(lane) == 0                # not offered to the lane, not 'ready'
+    assert RG.unpark(lane) == 0                                             # nothing changed on our side
+    monkeypatch.setitem(RG.FIX_MARK, "send_did_nothing", "2026-12-17-fix")  # a release fixes the class
+    assert RG.unpark(lane) == 1 and _picked(lane, fid)
+    assert lane.db.kv_get(f"{RG.PARK}{fid}").startswith("released ")        # kept as history, not deleted
+    assert "Freed for their retry after a fix: 1" in RG.report(lane.db)
+
+
+def test_a_failure_that_comes_back_keeps_its_retry(lane, site, browser):
+    """'error shown' with no words (2 of 3 retries accepted live), a form over several pages (7 of 12) ...: retried."""
+    from leadbot.forms import retry_gate as RG
+    m = _send(lane, site, browser, "patterns.html?p=cf7_invalid")
+    fid = m["firm_id"]
+    assert m["status"] == "failed" and lane.db.kv_get(f"form_retry:{fid}") == "1"
+    assert RG.parked(lane, fid) is None and json_loads(lane.db.kv_get(f"{RG.FAIL}{fid}"))["cls"]
+    _next_day(lane, fid)
+    assert _picked(lane, fid)
+
+
+def test_retry_gate_rules_and_switch(fctx, monkeypatch):
+    import json
+    from leadbot.forms import retry_gate as RG
+    fctx.settings.dry_run = False
+    for detail, held in (("no confirmation and the form is unchanged", True),
+                         ("error or validation message: 'Please select an interest'", True),
+                         ("the Send button stayed greyed out – their form didn't accept our entries", True),
+                         ("browser validation stopped the form: Which sector are you in? * ('Please select an item in "
+                          "the list.')", True),
+                         ("multi-step form: never reached a message box", False),
+                         ("not sent: TimeoutError: Locator.fill: Timeout 15000ms exceeded", False),
+                         ("error or validation message", False)):
+        fid = fctx.db.insert("INSERT INTO firms(name, domain, source, status, channel) VALUES (?,?,?,?,?)",
+                             (detail[:20], f"{abs(hash(detail))}.test", "test", "verified", "form"))
+        assert bool(RG.on_failure(fctx, fid, detail)) is held, detail
+    # an old failure (before this rule: no record) keeps its retry; the switch off frees everything held
+    assert fctx.db.scalar(f"SELECT COUNT(*) FROM kv WHERE key LIKE '{RG.PARK}%'") == 4
+    monkeypatch.setattr(RG, "on", lambda ctx: False)
+    assert RG.on_failure(fctx, 999, "no confirmation and the form is unchanged") is None
+    assert RG.unpark(fctx) == 4
+    assert "none parked now" in RG.report(fctx.db)
+    assert json.loads(fctx.db.kv_get(f"{RG.FAIL}999"))["cls"] == "send_did_nothing"     # still written down
+
+
+def test_legacy_waiting_retry_is_kept(lane, site):
+    """A firm that failed before this rule existed (form_retry 1, no record) is retried as before."""
+    fid = add_firm(lane, site, "patterns.html?p=grey_nothing", key="gate_legacy")
+    lane.db.kv_set(f"form_retry:{fid}", "1")
+    assert _picked(lane, fid)
+
+
+def test_retry_gate_report_is_on_the_diagnostics_allowlist():
+    import importlib.util
+    import sys
+    from pathlib import Path
+    p = Path(__file__).resolve().parent.parent / "deploy" / "updater" / "core.py"
+    spec = importlib.util.spec_from_file_location("upd_core_conv1b", p)
+    core = importlib.util.module_from_spec(spec)
+    sys.modules["upd_core_conv1b"] = core
+    spec.loader.exec_module(core)
+    assert [c.args for c in core.parse_request("leadbot forms.retry_gate --report")] == [["forms.retry_gate", "--report"]]
+    with pytest.raises(core.RequestRejected):
+        core.parse_request("leadbot forms.retry_gate --apply")
+
+
+def json_loads(s):
+    import json
+    return json.loads(s)
