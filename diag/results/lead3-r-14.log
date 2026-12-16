@@ -1,0 +1,74 @@
+== diag lead3-r-14 at 2026-12-16T18:57:06Z (server time UTC) ==
+
+$ leadbot finder.relook --measure --n 20
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/app/leadbot/finder/relook.py", line 209, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/app/leadbot/finder/relook.py", line 200, in main
+    lines += measure(db, client, USER_AGENT, today, max(1, min(a.n, 30)))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/leadbot/finder/relook.py", line 157, in measure
+    res = list(pool.map(one, rows))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 619, in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 317, in _result_or_cancel
+    return fut.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 449, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/leadbot/finder/relook.py", line 146, in one
+    name, no, pc, _town = item_of(db, kind, row, offices)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/leadbot/finder/slug_rerun.py", line 164, in item_of
+    co = _agent_company(db, row["label"])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/leadbot/finder/slug_rerun.py", line 153, in _agent_company
+    if not _has(db, "ch_bulk"):
+           ^^^^^^^^^^^^^^^^^^^
+  File "/app/leadbot/finder/slug_rerun.py", line 96, in _has
+    if not db.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)):
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/leadbot/audit.py", line 50, in one
+    return self.conn.execute(sql, tuple(params)).fetchone()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread. The object was created in thread id 129695507746944 and this is thread id 129695472445120.
+
+$ leadbot finder.relook --report
+Re-look-up pass (LEAD3): enabled=False, 150 rows a run, 1500 a day; tried today 0.
+  T1 agents 3+ blocks                                  pool     21  tried      0  added/linked    0
+  T2 ICO                                               pool  1,587  tried      0  added/linked    0
+  T3 68310                                             pool    790  tried      0  added/linked    0
+  T3 68209 young                                       pool  1,265  tried      0  added/linked    0
+  T4 68320 sector word, score 4+                       pool  2,966  tried      0  added/linked    0
+  T5 finders' codes                                    pool  1,604  tried      0  added/linked    0
+  T6 68320 sector word, score 1-3                      pool  5,710  tried      0  added/linked    0
+  T6 68201 young                                       pool  2,573  tried      0  added/linked    0
+  T7 the rest (re-look-up only)                        pool 14,409  tried      0  added/linked    0
+
+$ leadbot finder.claude_search --report
+Claude web-search finder (LEAD3): enabled=True, cap $17.00/month, pilot 150 runs, gate 0.3 form-capable/run, 60 runs/day.
+Spent this month (provider anthropic_ws): $1.12
+Runs 20 (ok 20), searches 51, $1.12; firms returned 193, website in the results 188, dropped (not in results) 5, new firms added 44.
+Pilot so far: 20 runs, 44 firms, verified 14, form-capable 2 (0.1 per run), waiting for the checker 0.
+Gate: not decided yet
+  2026-12-16 18:46:17 estate managers        Bexley                 returned 15 in-results 15 added 0 $0.067
+  2026-12-16 18:46:14 lettings & PM          Bexley                 returned 13 in-results 13 added 3 $0.063
+  2026-12-16 18:46:12 RMC/RTM agents         Bexley                 returned 4 in-results 4 added 0 $0.046
+  2026-12-16 18:46:09 block managers         Bexley                 returned 4 in-results 4 added 0 $0.062
+  2026-12-16 18:26:04 estate managers        Stevenage              returned 12 in-results 12 added 2 $0.066
+  2026-12-16 18:26:00 lettings & PM          Stevenage              returned 10 in-results 10 added 6 $0.046
+  2026-12-16 18:25:57 RMC/RTM agents         Stevenage              returned 9 in-results 9 added 2 $0.061
+  2026-12-16 18:25:54 block managers         Stevenage              returned 4 in-results 3 added 0 $0.043
+  2026-12-16 18:05:42 estate managers        Barnet                 returned 15 in-results 14 added 3 $0.046
+  2026-12-16 18:05:38 lettings & PM          Barnet                 returned 15 in-results 14 added 7 $0.067
