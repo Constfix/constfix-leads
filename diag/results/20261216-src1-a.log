@@ -1,0 +1,174 @@
+== diag 20261216-src1-a at 2026-12-16T11:45:16Z (server time UTC) ==
+
+$ sql: SELECT source, COUNT(*) found, SUM(status IN ('verified','contacted','replied')) ok, SUM(channel='form') form, SUM(status='rejected') rej, SUM(status IN ('found','checking')) waiting FROM firms WHERE created_at >= datetime('now','-7 days') GROUP BY source ORDER BY found DESC LIMIT 40
+source	found	ok	form	rej	waiting
+ch_bulk	1137	609	257	520	0
+forms_used	1081	514	168	561	0
+companies_house	770	307	134	458	0
+brave	347	68	26	277	0
+directory:tpo	116	57	9	57	0
+directory:lca	100	14	5	86	0
+directory:tpi	72	18	4	53	0
+ico	37	16	4	21	0
+osm	22	3	0	19	0
+directory:fia	19	5	1	14	0
+directory:rics	9	1	0	8	0
+award	8	0	None	8	0
+member_list:arco	7	2	1	5	0
+rsh	6	0	None	6	0
+directory:ipla	4	1	0	3	0
+network:fixflo_marketplace	1	0	0	1	0
+network:fortem	1	0	0	1	0
+network:homeserve_uk	1	0	0	1	0
+network:ian_williams	1	0	0	1	0
+network:mears	1	0	0	1	0
+network:mulalley	1	0	0	1	0
+(21 row(s))
+
+$ sql: SELECT strftime('%m-%d %H', created_at) h, COUNT(*) n, SUM(channel='form') form FROM firms WHERE created_at >= datetime('now','-30 hours') GROUP BY h ORDER BY h
+h	n	form
+12-15 11	90	4
+12-15 12	1112	168
+12-15 13	202	26
+12-15 14	173	27
+12-15 15	258	55
+12-15 16	255	51
+12-15 17	277	52
+12-15 18	182	41
+12-15 19	145	32
+12-15 20	194	40
+12-15 21	133	16
+12-15 22	42	10
+12-15 23	58	8
+12-16 00	358	28
+12-16 01	17	2
+12-16 02	3	0
+12-16 03	7	1
+12-16 04	29	5
+12-16 05	51	13
+12-16 06	24	4
+12-16 07	63	13
+12-16 08	21	3
+12-16 09	2	None
+12-16 10	11	3
+12-16 11	34	7
+(25 row(s))
+
+$ sql: SELECT status, COUNT(*) n FROM firms GROUP BY status ORDER BY n DESC
+status	n
+rejected	2102
+verified	1162
+contacted	449
+dup	18
+dnc	4
+replied	4
+excluded	2
+(7 row(s))
+
+$ sql: SELECT type, ts, substr(data,1,330) d FROM events WHERE type IN ('safeagent_run','safeagent_crawl','rsh_run','ico_run','ch_run','directory_run','discovery_run') AND ts >= datetime('now','-4 hours') ORDER BY id DESC LIMIT 30
+type	ts	d
+discovery_run	2026-12-16 11:44:35	{"new": 4, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 4, "osm": 0, "brave": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 42, "backlog_limit": 6480, "form_rate": 0.162, "de
+ch_run	2026-12-16 11:44:35	{"companies": 2565, "skip_name": 2104, "looked_up": 351, "lookup_seconds": 716.700000000001, "skip_seen": 103, "skip_blocked": 7, "guessed": 7, "skip_captcha_site": 4, "seconds": 328.3, "new": 4}
+ico_run	2026-12-16 11:38:37	{"looked_at": 741, "moved_up_in_register_queue": 0, "ch_matched": 279, "no_ch_match": 8, "guessed": 14, "added": 12, "seconds": 271.1, "left": 5149}
+discovery_run	2026-12-16 11:34:06	{"new": 6, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 6, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.16, "deficit": 1500, 
+ch_run	2026-12-16 11:34:06	{"companies": 2017, "skip_name": 1675, "resting": 1, "skip_seen": 100, "looked_up": 238, "lookup_seconds": 484.59999999999997, "skip_blocked": 4, "skip_captcha_site": 4, "guessed": 6, "seconds": 224.2, "new": 6}
+discovery_run	2026-12-16 11:27:02	{"new": 1, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 1, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 3, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.16, "deficit": 1497, 
+ch_run	2026-12-16 11:27:02	{"companies": 1876, "skip_name": 1311, "skip_seen": 56, "looked_up": 218, "lookup_seconds": 419.20000000000016, "skip_rmc": 291, "skip_captcha_site": 4, "guessed": 2, "seconds": 184.5, "new": 1}
+discovery_run	2026-12-16 11:22:46	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 9, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 1, "backlog_limit": 6480, "form_rate": 0.16, "deficit": 1500, "why": "bel
+ch_run	2026-12-16 11:22:46	{"companies": 1479, "skip_name": 1442, "looked_up": 25, "lookup_seconds": 84.8, "skip_seen": 7, "skip_blocked": 5, "seconds": 58.5, "new": 0}
+discovery_run	2026-12-16 11:21:17	{"new": 1, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 1, "osm": 0, "brave": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.16, "defi
+ch_run	2026-12-16 11:21:17	{"companies": 2782, "skip_name": 2041, "looked_up": 201, "lookup_seconds": 460.00000000000034, "skip_captcha_site": 2, "skip_seen": 38, "guessed": 1, "resting": 1, "skip_blocked": 3, "skip_rmc": 499, "skip_trades_elsewhere": 1, "seconds": 238.7, "new": 1}
+discovery_run	2026-12-16 11:16:48	{"new": 5, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 5, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.16, "deficit": 1500, 
+ch_run	2026-12-16 11:16:48	{"companies": 2705, "skip_name": 2335, "looked_up": 286, "lookup_seconds": 530.2000000000007, "skip_seen": 79, "resting": 1, "skip_captcha_site": 3, "skip_blocked": 5, "guessed": 5, "seconds": 259.1, "new": 5}
+discovery_run	2026-12-16 11:11:59	{"new": 1, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 1, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 1, "backlog_limit": 6480, "form_rate": 0.16, "deficit": 1500, 
+ch_run	2026-12-16 11:11:59	{"companies": 1885, "skip_name": 1502, "looked_up": 141, "lookup_seconds": 293.7000000000001, "skip_seen": 52, "skip_blocked": 13, "skip_captcha_site": 5, "skip_rmc": 177, "guessed": 1, "seconds": 151.7, "new": 1}
+discovery_run	2026-12-16 11:08:57	{"new": 1, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 1, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 1, "backlog_limit": 6480, "form_rate": 0.16, "deficit": 1500, 
+ch_run	2026-12-16 11:08:57	{"companies": 2571, "skip_name": 2198, "skip_seen": 111, "looked_up": 253, "lookup_seconds": 435.0000000000003, "skip_blocked": 9, "skip_captcha_site": 4, "guessed": 1, "seconds": 261.8, "new": 1}
+discovery_run	2026-12-16 11:04:05	{"new": 5, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 5, "osm": 0, "brave": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.16, "defi
+ch_run	2026-12-16 11:04:05	{"companies": 2354, "skip_name": 1669, "looked_up": 555, "lookup_seconds": 1101.3000000000009, "skip_captcha_site": 12, "skip_blocked": 7, "skip_seen": 123, "guessed": 7, "seconds": 469.5, "new": 5}
+discovery_run	2026-12-16 10:54:22	{"new": 6, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 6, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 13, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.16, "deficit": 1500, 
+ch_run	2026-12-16 10:54:22	{"companies": 2447, "skip_name": 1214, "looked_up": 457, "lookup_seconds": 788.7000000000023, "skip_seen": 270, "skip_captcha_site": 2, "skip_trades_elsewhere": 2, "guessed": 7, "skip_blocked": 7, "resting": 1, "skip_rmc": 499, "seconds": 438.5, "new": 6}
+discovery_run	2026-12-16 10:46:33	{"new": 1, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 1, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.159, "deficit": 1500,
+ch_run	2026-12-16 10:46:33	{"companies": 2163, "skip_name": 1363, "looked_up": 198, "lookup_seconds": 357.60000000000025, "skip_seen": 99, "skip_blocked": 3, "skip_captcha_site": 6, "guessed": 2, "resting": 1, "skip_rmc": 500, "seconds": 212.6, "new": 1}
+discovery_run	2026-12-16 10:42:30	{"new": 1, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 1, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.159, "deficit": 1500,
+ch_run	2026-12-16 10:42:30	{"companies": 1719, "skip_name": 1329, "skip_seen": 146, "looked_up": 242, "lookup_seconds": 454.1000000000005, "skip_blocked": 2, "resting": 2, "skip_captcha_site": 5, "skip_trades_elsewhere": 1, "guessed": 1, "seconds": 227.9, "new": 1}
+discovery_run	2026-12-16 10:36:42	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.159, "deficit": 1500,
+ch_run	2026-12-16 10:36:42	{"companies": 2192, "skip_name": 2025, "looked_up": 30, "lookup_seconds": 26.700000000000003, "skip_seen": 8, "skip_blocked": 4, "resting": 1, "skip_rmc": 125, "seconds": 24.8, "new": 0}
+discovery_run	2026-12-16 10:34:48	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.159, "deficit": 1500,
+ch_run	2026-12-16 10:34:47	{"companies": 2250, "skip_name": 1722, "looked_up": 17, "lookup_seconds": 45.2, "skip_seen": 6, "skip_blocked": 5, "skip_rmc": 500, "seconds": 39.1, "new": 0}
+discovery_run	2026-12-16 10:32:38	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.159, "deficit": 1500,
+(30 row(s))
+
+$ sql: SELECT json_extract(value,'$.version') v, json_extract(value,'$.finder.guess_workers') gw, json_extract(value,'$.finder.guess_workers_topup') gwt, json_extract(value,'$.finder.safeagent') sa, json_extract(value,'$.finder.directory_pages_per_day') dpd FROM tunables WHERE key='all'
+v	gw	gwt	sa	dpd
+12	8	24	1	600
+(1 row(s))
+
+$ leadbot finder.safeagent --report
+SafeAgent member agents (London + ~1 h)
+Sweep: none yet; refused until: -
+Nothing yet
+
+$ leadbot tools.sitepolicy --source prs --sitemaps 8
+prs: may the bot read its public listing? (read-only, nothing stored)
+  start URL: https://www.theprs.co.uk/members/search?location=London
+robots.txt (https://www.theprs.co.uk/robots.txt): read
+    <!DOCTYPE html><!-- This site was created in Webflow. https://webflow.com --><!-- Last Published: Thu Dec 10 2026 16:03:24 GMT+0000 (Coordinated Universal Time)
+    <!-- OneTrust Cookies Consent Notice start for propertyredress.co.uk -->
+    <script type="text/javascript" src=https://cdn.cookielaw.org/consent/019349c6-6a6c-73a3-a9b5-3f2ef4a55018/OtAutoBlock.js ></script>
+    <script src=https://cdn.cookielaw.org/scripttemplates/otSDKStub.js  type="text/javascript" charset="UTF-8" data-domain-script="019349c6-6a6c-73a3-a9b5-3f2ef4a55
+    <script type="text/javascript">
+    function OptanonWrapper() { }
+    </script>
+    <!-- OneTrust Cookies Consent Notice end for propertyredress.co.uk -->
+    <!-- Google Tag Manager -->
+    <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+    })(window,document,'script','dataLayer','GTM-PXSDP4S');</script>
+    <!-- End Google Tag Manager -->
+    <script>(function(w,i,g){w[g]=w[g]||[];if(typeof w[g].push=='function')w[g].push.apply(w[g],Array.isArray(i)?i:[i]);})(window,['G-6NVQPS5DKM'],'google_tags_firs
+    <path d="M11.9997 10.586L16.9497 5.63599L18.3637 7.04999L13.4137 12L18.3637 16.95L16.9497 18.364L11.9997 13.414L7.04974 18.364L5.63574 16.95L10.5857 12L5.63574 
+    </svg>
+    </div></div><div class="menu-links-2"><div class="menu-label">People</div><a href="/business" class="nav-link-2 w-nav-link">Business</a><div class="menu-sep"></
+    <div class="elfsight-app-8d74b3bf-bc4f-4d63-8934-5c580ee97dd5" data-elfsight-app-lazy></div></div></div></div></section><section class="section-5"><div class="w
+    <path d="M11.9997 10.586L16.9497 5.63599L18.3637 7.04999L13.4137 12L18.3637 16.95L16.9497 18.364L11.9997 13.414L7.04974 18.364L5.63574 16.95L10.5857 12L5.63574 
+    </svg>
+    </div></div><div class="menu-links-2"><div class="menu-label">People</div><a href="/business" class="nav-link-2 w-nav-link">Business</a><div class="menu-sep"></
+    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-PXSDP4S"
+    height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+    <!-- End Google Tag Manager (noscript) --></body></html>
+  start URL: ALLOWED
+Terms: 0 terms / legal page(s) linked
+Listing as served (no JavaScript): results stated 20000, 0 profile links, 0 with a postcode
+  page 2 check (https://www.theprs.co.uk/members/search?location=London&page=2): 0 profile links, 0 not on page 1 -> same members (ignored)
+Sitemaps in robots.txt: 0
+Verdict
+  location search (the listing's own area filter): none allowed
+  pagination of the full list: allowed but shows the same members
+  profile pages: not allowed / none seen; in sitemaps: 0
+  terms: not found / not read - a person must read them before anything is built
+  => STOP: no allowed way to list members past the first page (0 profiles as served); nothing to build.
+
+$ nproc
+8
+
+$ stats
+constfix-leads-settings-1 cpu 0.02% mem 9.844MiB / 256MiB (3.85%) pids 1
+constfix-leads-webapp-1 cpu 0.02% mem 47.93MiB / 256MiB (18.72%) pids 2
+constfix-leads-leadbot-1 cpu 0.06% mem 284.4MiB / 6GiB (4.63%) pids 22
+b4btxf_run cpu 0.00% mem 41.09MiB / 31.34GiB (0.13%) pids 2
+b4bfull-orders cpu 0.00% mem 13.05MiB / 31.34GiB (0.04%) pids 2
+constfix-leads-caddy-1 cpu 0.00% mem 13.4MiB / 128MiB (10.47%) pids 13
+b4bnet-forward cpu 0.39% mem 15.28MiB / 31.34GiB (0.05%) pids 2
+arb-scanner cpu 0.00% mem 115.6MiB / 600MiB (19.27%) pids 1
+paper-bot cpu 0.00% mem 64.11MiB / 1.465GiB (4.27%) pids 9
+shadow-sniper cpu 2.37% mem 468.6MiB / 31.34GiB (1.46%) pids 9
+loss-review-lr-1 cpu 0.00% mem 0B / 0B (0.00%) pids 0
+live-feed-feed-1 cpu 0.02% mem 67.52MiB / 256MiB (26.38%) pids 1
+agent-watch-watch-1 cpu 0.00% mem 15.5MiB / 31.34GiB (0.05%) pids 1
+agent-forensics-mon-f-1 cpu 0.00% mem 12.95MiB / 31.34GiB (0.04%) pids 1
+status-web-web-1 cpu 0.02% mem 31.1MiB / 256MiB (12.15%) pids 1
+paper cpu 0.38% mem 196.2MiB / 31.34GiB (0.61%) pids 16
+sniper-analyzer cpu 0.00% mem 64.17MiB / 31.34GiB (0.20%) pids 1
