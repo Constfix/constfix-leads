@@ -1574,6 +1574,9 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     booking = _booking_press(floc, send)
     if booking:                                # BUG1: never pressed (a time slot / 'Book ...' is no Send button)
         return "failed", booking, False
+    real = U.tick_real_required(page, form, st)          # CONV1: the REAL required consent box, not its stand-in
+    if real:
+        st["fixes"].append("before Send, ticked the real required box: " + ", ".join(real[:2]))
     if not floc.evaluate(U.VALID_JS) or send.get("disabled"):
         ok, why, fixes = U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])
         st["fixes"] += fixes

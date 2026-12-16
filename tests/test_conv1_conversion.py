@@ -359,3 +359,57 @@ def test_cf7_anti_spam_refusal_is_a_bot_check_not_a_wrong_box(lane, spamsite, br
     assert classify(m["blocked_reason"])[0::2] == ("human_check", "their")
     from leadbot.forms.prefilter import HUMAN_FAIL
     assert HUMAN_FAIL.search(m["blocked_reason"])                                 # the nightly learner sees it too
+
+
+# ---------------------------------------------------------------- 9. Contact Form 7: the REAL consent box, not its stand-in
+class ConsentCF7(SpamCF7):
+    """CF7's server: 'Please fill out this field.' for the required consent group when no box came with the form."""
+    def do_POST(self):
+        if "w=tickgroup" not in self.path:      # (a URL with 'consent' in it reads as cookie-banner noise)
+            return super().do_POST()
+        from urllib.parse import parse_qs
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        data = {k: v[0] for k, v in parse_qs(raw).items()}
+        Handler.posts.append(("/cf7", data))
+        if not data.get("checkbox-354[]"):
+            body = {"status": "validation_failed", "message": "One or more fields have an error. Please check and try "
+                    "again.", "invalid_fields": [{"field": "checkbox-354", "message": "Please fill out this field.",
+                                                  "idref": None}], "into": "#wpcf7-f9-o1"}
+        else:
+            body = {"status": "mail_sent", "message": "Thank you for your message. It has been sent.",
+                    "into": "#wpcf7-f9-o1"}
+        return self._send(200, json_dumps(body), "application/json")
+
+
+@pytest.fixture(scope="module")
+def consentsite():
+    import threading
+    from http.server import ThreadingHTTPServer
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), ConsentCF7)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+
+
+def test_the_real_required_consent_box_is_ticked_before_send(lane, consentsite, browser):
+    """#523 nriglobalservices: the consent box looked ticked, the real required input stayed unticked, CF7 said
+    'Please fill out this field.' and the next try had nothing to fix (its words sit in a sibling span). Now the
+    real box is ticked before Send and CF7 takes the message."""
+    Handler.posts.clear()
+    fid = add_firm(lane, consentsite, "conv1_cf7_consent.html?v=consent", key="cf7consent")
+    submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    m = lane.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    posts = [d for p, d in Handler.posts if p == "/cf7"]
+    ev = lane.db.one("SELECT data FROM events WHERE firm_id=? AND type LIKE 'form_%' ORDER BY id DESC LIMIT 1", (fid,))
+    assert m["status"] == "sent" and m["proof_level"] == "server", (m["blocked_reason"], ev["data"][:300])
+    assert posts and posts[0].get("checkbox-354[]") == "Yes", posts                 # right the first time
+
+
+def test_a_required_declaration_box_is_never_ticked(lane, consentsite, browser):
+    """The same place holding a legal declaration: never ticked, whatever their form says (Ray's rule)."""
+    Handler.posts.clear()
+    fid = add_firm(lane, consentsite, "conv1_cf7_consent.html?v=declare", key="cf7declare")
+    submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    m = lane.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    assert m["status"] != "sent", dict(m)
+    assert not any(d.get("checkbox-354[]") for p, d in Handler.posts if p == "/cf7")
