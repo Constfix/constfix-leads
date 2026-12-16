@@ -72,3 +72,52 @@ def test_report_sql_agrees_with_level_of():
     by_hand_unproven = {i for i, (st, r, lv) in enumerate(combos, 1) if (r or "").startswith("sent by hand")
                         and lv == "unconfirmed"}
     assert got == want | by_hand_unproven
+
+
+# ---------------------------------------------------------------- 2. their Send button itself says thank you
+import pytest  # noqa: E402
+
+import leadbot.forms.submit as SUB  # noqa: E402
+from leadbot.forms import submit_due_forms  # noqa: E402
+from tests.test_forms import Handler, add_firm, browser, site  # noqa: E402,F401  fixtures
+
+
+@pytest.fixture
+def lane(fctx, monkeypatch):
+    fctx.settings.dry_run = False
+    monkeypatch.setattr(SUB, "SUBMIT_BUDGET_S", 18)
+    monkeypatch.setattr(SUB, "QUIET_GIVE_UP_S", 3.0)
+    monkeypatch.setattr(SUB, "RESUBMIT_WAIT_S", 3.0)
+    return fctx
+
+
+def _send(ctx, site, browser, page):
+    Handler.posts.clear()
+    fid = add_firm(ctx, site, page, key="c1_" + page.split("=")[-1])
+    submit_due_forms(ctx, 3, browser=browser, sleep=lambda s: None)
+    return ctx.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+
+
+def test_send_button_turned_thank_you_after_their_service_took_it_is_accepted(lane, site, browser):
+    """Live #637 frameboundsurveys: 'Thank you. We will be in contact.' on the button, our details posted to their
+    form service (another host) and answered 200 -> accepted (was failed: 'no confirmation and the form is unchanged')."""
+    m = _send(lane, site, browser, "conv1_button_thanks.html?v=taken")
+    assert any(p == "/api/enquiry" and "constfix" in json_dumps(b).lower() for p, b in Handler.posts), Handler.posts
+    assert (m["status"], m["proof_level"]) == ("sent", "page"), dict(m)
+    assert "Thank you. We will be in contact" in (m["proof_text"] or "")
+    assert (m["proof_net"] or "").startswith("carrier: localhost (HTTP 200)"), m["proof_net"]
+    assert SUB.accepted_today(lane) == 1
+
+
+@pytest.mark.parametrize("v", ["refused", "noours"])
+def test_send_button_thank_you_alone_is_no_proof(lane, site, browser, v):
+    """The same button words with the service refusing (405), or with none of our details in what went out: never
+    accepted (featfactory / #432 rules stand)."""
+    m = _send(lane, site, browser, f"conv1_button_thanks.html?v={v}")
+    assert m["proof_level"] not in ("page", "server", "email"), dict(m)
+    assert SUB.accepted_today(lane) == 0
+
+
+def json_dumps(x):
+    import json
+    return json.dumps(x)
