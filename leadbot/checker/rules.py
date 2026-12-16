@@ -295,11 +295,56 @@ def postcode_closeness(pc: str) -> float:
     return 1.0 if a in LONDON else 0.8 if a in NEAR else 0.5 if a in EDGE else 0.0
 
 
+_PLACE_RES: dict[str, tuple] = {}
+_GAP = r"(?:[\s\u00a0]*[-\u2010\u2011\u2013][\s\u00a0]*|[\s\u00a0]+)"     # space, nbsp or hyphen between words
+_APOS = r"['\u2019\u2018`]?"
+
+
+def _place_re(name: str) -> re.Pattern:
+    caps = name.isupper()
+    words = name.split()
+    out = ""
+    for i, w in enumerate(words):
+        lw = w.rstrip(".").lower()
+        if lw == "and" and 0 < i < len(words) - 1:
+            out += r"[\s\u00a0]+(?:" + ("AND" if caps else "and") + r"|&|&amp;)[\s\u00a0]+"
+            continue
+        if i and words[i - 1].lower() != "and":
+            out += _GAP
+        if lw == "st":
+            out += ("(?:ST|SAINT)" if caps else "(?:St|Saint)") + r"\.?"
+        else:
+            out += _APOS.join(re.escape(x) for x in re.split(r"['\u2019\u2018`]", w))
+    return re.compile(r"(?<![A-Za-z])" + out + r"(?![A-Za-z])")
+
+
+def _place_res(place: str) -> tuple:
+    """LEAD3 16 Dec ('area unknown' misses, BOARD BUG QUEUE): the same place name written another way on a site is
+    the same place - "Shepherd\u2019s Bush" (typographic apostrophe), 'Kensington & Chelsea', 'Richmond-upon-Thames',
+    'St. Albans', 'Tower\u00a0Hamlets', 'CROYDON' in an all-capitals footer. Only the spelling of OUR place names is
+    relaxed: no new place, the area and closeness rules are unchanged. Still case-sensitive (as written, or the whole
+    name in capitals), so 'reading' / 'sutton' as ordinary words never count."""
+    hit = _PLACE_RES.get(place)
+    if hit is None:
+        caps = () if place in _NO_CAPS else (_place_re(place.upper()),)
+        hit = _PLACE_RES[place] = (_place_re(place), *caps)
+    return hit
+
+
+_NO_CAPS = {"Reading"}          # 'FURTHER READING' headings: the capitals form of an everyday word says nothing
+
+
+def place_named(place: str, text: str) -> bool:
+    if re.search(r"\b" + re.escape(place) + r"\b", text):           # as before
+        return True
+    return any(rx.search(text) for rx in _place_res(place))
+
+
 def best_area(postcodes: list[str], places: list[str], text: str) -> tuple[float, str | None, str | None]:
     """-> (closeness, best postcode, place name found in text). 0.0 = outside area / unknown."""
     postcodes = [p for p in postcodes if p.upper() not in IGNORE_POSTCODES]
     best = max(((postcode_closeness(p), p) for p in postcodes), default=(0.0, None))
-    place = next((p for p in places if re.search(r"\b" + re.escape(p) + r"\b", text)), None)
+    place = next((p for p in places if place_named(p, text)), None)
     if best[0] == 0.0 and not postcodes and place:
         return 0.8, None, place
     return best[0], best[1], place
