@@ -1,0 +1,69 @@
+== diag 20261216-fnd1-c at 2026-12-16T10:02:44Z (server time UTC) ==
+
+$ sql: SELECT substr(COALESCE(json_extract(f.form_notes,'$.reason'), CASE WHEN json_extract(f.form_notes,'$.mailto') THEN 'mailto' END, CASE WHEN json_extract(f.form_notes,'$.captcha') THEN 'captcha' END, CASE WHEN json_extract(f.form_notes,'$.human_check') THEN 'human_check' END, json_extract(f.form_notes,'$.form_kind'), '-'),1,60) why, (SELECT type FROM events e WHERE e.firm_id=f.id AND e.type NOT IN ('potential','activity_rank','relabel') ORDER BY e.id DESC LIMIT 1) last_ev, COUNT(*) n FROM firms f WHERE f.status='verified' AND f.channel='none' AND NOT EXISTS (SELECT 1 FROM events e WHERE e.firm_id=f.id AND e.type='form_skipped') GROUP BY why, last_ev ORDER BY n DESC LIMIT 30
+why	last_ev	n
+captcha	captcha_recheck	22
+captcha	form_filtered	16
+-	park_recovered	15
+-	form_failed	10
+-	form_filtered	3
+-	verified	3
+captcha	assist_closed	1
+captcha	portal_user_no_address	1
+captcha	send_gate	1
+mailto	form_failed	1
+(10 row(s))
+
+$ sql: SELECT f.id, f.domain, substr(f.form_url,1,70) fu, substr(json_extract(f.form_notes,'$.pages'),1,160) br, substr(x.r,1,60) why FROM firms f JOIN (SELECT firm_id, json_extract(data,'$.reason') r, MAX(id) mid FROM events WHERE type='form_skipped' GROUP BY firm_id) x ON x.firm_id=f.id WHERE f.status='verified' AND f.channel='none' AND (x.r LIKE '%no general enquiry form%' OR x.r LIKE 'time limit%' OR x.r LIKE 'site not loading%' OR x.r LIKE '%no box for our message%') ORDER BY f.id DESC LIMIT 40
+id	domain	fu	br	why
+3473	black-velvet.co.uk	https://www.black-velvet.co.uk/contact	["https://www.black-velvet.co.uk/contact"]	no general enquiry form found
+3134	winsorreal.com	https://winsorreal.com/ContactUs	["https://winsorreal.com/ContactUs","https://winsorreal.com/"]	no general enquiry form found
+3096	mayfairpropertyservicesldn.com	https://mayfairpropertyservicesldn.com/	None	time limit hit (site hung) (second time)
+3093	solemove.co.uk	https://solemove.co.uk/contact.html	["https://solemove.co.uk/contact.html","https://solemove.co.uk/contact.html?enquiry=valuation","https://solemove.co.uk/contact.html?enquiry=appraisal"]	no general enquiry form found
+3046	startslondon.co.uk	https://startslondon.co.uk/	None	time limit hit (site hung) (second time)
+2980	tara-homes.co.uk	https://tara-homes.co.uk/	["https://tara-homes.co.uk/"]	no general enquiry form found
+2978	eastcoteheritagepalace.co.uk	https://eastcoteheritagepalace.co.uk/	["https://eastcoteheritagepalace.co.uk/"]	no general enquiry form found
+2957	dacsurveys.co.uk	https://dacsurveys.co.uk/contact/	["https://dacsurveys.co.uk/contact/","https://dacsurveys.co.uk/contact"]	no general enquiry form found
+2895	premiumhomemanagement.co.uk	https://premiumhomemanagement.co.uk/	None	time limit hit (site hung) (second time)
+2684	lbshomes.co.uk	https://lbshomes.co.uk/	["https://lbshomes.co.uk/"]	no general enquiry form found
+2630	mayhewestates.co.uk	https://mayhewestates.co.uk/contact-us/	["https://mayhewestates.co.uk/contact-us/"]	no general enquiry form found
+2538	easyarthomes.com	https://easyarthomes.com/contact/	["https://easyarthomes.com/contact/"]	no general enquiry form found
+2417	insuranceclaimsprofessionals.com	https://insuranceclaimsprofessionals.com/contact-us.html	None	site not loading (TimeoutError) (second time)
+2388	mashki.co.uk	https://www.mashki.co.uk/contact	None	no box for our message on this form
+2385	keypathlettings.com	https://keypathlettings.com/contact	["https://keypathlettings.com/contact"]	no general enquiry form found
+2251	d2dassociates.co.uk	https://d2dassociates.co.uk/	["https://d2dassociates.co.uk/","https://d2dassociates.co.uk/contact/"]	no general enquiry form found
+2210	roomsmadeeasy.co.uk	https://roomsmadeeasy.co.uk/	None	time limit hit (site hung) (second time)
+2122	arberysurveyors.co.uk	https://arberysurveyors.co.uk/contact/	["https://arberysurveyors.co.uk/contact/"]	no general enquiry form found
+2108	dijazsafetyservices.com	https://dijazsafetyservices.com/contact/	["https://dijazsafetyservices.com/contact/"]	no general enquiry form found
+2052	unit3dpropertypartners.com	https://unit3dpropertypartners.com/for-landlords	["https://unit3dpropertypartners.com/for-landlords","https://unit3dpropertypartners.com/contact"]	no general enquiry form found
+2037	pwssurveyors.co.uk	https://pwssurveyors.co.uk/	["https://pwssurveyors.co.uk/"]	no general enquiry form found
+2033	hostair.co.uk	https://www.hostair.co.uk/contact	["https://www.hostair.co.uk/contact"]	no general enquiry form found
+1980	laurentresidential.co.uk	https://laurentresidential.co.uk/	["https://laurentresidential.co.uk/","https://laurentresidential.co.uk/contact/"]	no general enquiry form found
+1924	mapleestate.co.uk	https://www.mapleestate.co.uk/	["https://www.mapleestate.co.uk/","https://www.mapleestate.co.uk/Contact-Us/4/Maple%20Estate%20Agents"]	no general enquiry form found
+1808	parkestates.co.uk	https://www.parkestates.co.uk/	["https://www.parkestates.co.uk/","https://www.parkestates.co.uk/Contact-Us"]	no general enquiry form found
+1700	bluegateestates.co.uk	https://bluegateestates.co.uk/contact-us/	None	time limit hit (site hung) (second time)
+1596	aventralettings.com	https://aventralettings.com/	["https://aventralettings.com/"]	no general enquiry form found
+1507	curasurveys.co.uk	https://curasurveys.co.uk/	None	time limit hit (site hung) (second time)
+1322	beverleycummin.co.uk	https://beverleycummin.co.uk/contact/	["https://beverleycummin.co.uk/contact/","https://beverleycummin.co.uk/"]	no general enquiry form found
+1276	rapiddwellings.co.uk	https://rapiddwellings.co.uk/	None	time limit hit (site hung) (second time)
+1249	dmlpropertyservices.com	https://dmlpropertyservices.com/contact	["https://dmlpropertyservices.com/contact"]	no general enquiry form found
+45	ecresidential.co.uk	https://ecresidential.co.uk/	["https://ecresidential.co.uk/","https://ecresidential.co.uk/contact-us/"]	no general enquiry form found
+(32 row(s))
+
+$ sql: SELECT COUNT(*) n FROM firms WHERE status='verified' AND channel='none'
+n
+214
+(1 row(s))
+
+$ leadbot forms.formfind --days 3 --limit 10
+'no general enquiry form found' in the last 3 day(s): 10 sites re-checked -> found 2 (usable 1, contact widgets without a <form> 0), details-only 1, still none 7, didn't load 0
+{"firm": 3473, "site": "black-velvet.co.uk", "verdict": "found", "form_url": "https://www.black-velvet.co.uk/contact", "widget": false, "usable": true, "why_not_usable": [], "pages": [], "reason": ""}
+{"firm": 3218, "site": "hmorley.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://hmorley.co.uk/contact-us/", "https://hmorley.co.uk/"], "reason": "no general enquiry form found"}
+{"firm": 3134, "site": "winsorreal.com", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://winsorreal.com/ContactUs", "https://winsorreal.com/"], "reason": "no general enquiry form found"}
+{"firm": 3093, "site": "solemove.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://solemove.co.uk/contact.html", "https://solemove.co.uk/"], "reason": "no general enquiry form found"}
+{"firm": 3064, "site": "goldwynknight.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://goldwynknight.co.uk/", "https://goldwynknight.co.uk/contact-us/"], "reason": "no general enquiry form found"}
+{"firm": 2980, "site": "tara-homes.co.uk", "verdict": "found", "form_url": "https://tara-homes.co.uk/", "widget": false, "usable": false, "why_not_usable": [], "pages": [], "reason": ""}
+{"firm": 2978, "site": "eastcoteheritagepalace.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://eastcoteheritagepalace.co.uk/"], "reason": "no general enquiry form found"}
+{"firm": 2957, "site": "dacsurveys.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://dacsurveys.co.uk/contact/", "https://dacsurveys.co.uk/contact", "https://dacsurveys.co.uk/", "https://dacsurveys.co.uk/contact%20form"], "reason": "no general enquiry form found"}
+{"firm": 2684, "site": "lbshomes.co.uk", "verdict": "none", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://lbshomes.co.uk/"], "reason": "no general enquiry form found"}
+{"firm": 2683, "site": "stayful.co.uk", "verdict": "details", "form_url": null, "widget": null, "usable": null, "why_not_usable": null, "pages": ["https://www.stayful.co.uk/", "https://www.stayful.co.uk/contact-us", "https://www.stayful.co.uk/airbnb-guaranteed-rent", "https://www.stayful.co.uk/direct-booking-form"], "reason": "skipped: their form has no box for a message (call-back / details only)"}

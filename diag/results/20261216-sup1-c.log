@@ -1,0 +1,99 @@
+== diag 20261216-sup1-c at 2026-12-16T10:03:37Z (server time UTC) ==
+
+$ sql: SELECT substr(reject_reason,1,110) r, SUM(checked_at < '2026-12-16 02:55') before_fix, SUM(checked_at >= '2026-12-16 02:55') after_fix, COUNT(*) n FROM firms WHERE status='rejected' AND reject_reason LIKE 'no usable form%' GROUP BY r ORDER BY n DESC LIMIT 20
+r	before_fix	after_fix	n
+no usable form without CAPTCHA, no email	68	4	72
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)	23	0	23
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, recaptcha)	5	3	8
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, turnstile)	5	0	5
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha)	5	0	5
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser)	3	0	3
+no usable form without CAPTCHA, no email (site says no sales approaches)	1	1	2
+no usable form without CAPTCHA, no email (only a valuation form)	2	0	2
+no usable form without CAPTCHA, no email (only a repair form)	2	0	2
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, question)	2	0	2
+no usable form without CAPTCHA, no email (only a booking form)	0	1	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: recaptcha)	1	0	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: human check)	0	1	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, question)	1	0	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, human check, turnstile)	1	0	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, human check, recaptcha)	1	0	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, turnstile)	1	0	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, human check)	0	1	1
+(18 row(s))
+
+$ sql: SELECT COALESCE(substr(source,1,instr(source||':',':')-1),'-') src, COUNT(*) n, SUM(EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND h.source!='forms_used:worked_not_sent')) in_hist, SUM(is_corporate=1) corp FROM firms f WHERE status='rejected' AND reject_reason LIKE 'no usable form%' AND checked_at < '2026-12-16 02:55' GROUP BY src ORDER BY n DESC
+src	n	in_hist	corp
+ch_bulk	54	0	None
+companies_house	25	0	None
+forms_used	22	17	None
+directory	10	0	None
+brave	7	0	1
+osm	1	0	None
+member_list	1	0	None
+ico	1	0	None
+(8 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND h.source!='forms_used:worked_not_sent')) in_hist, SUM(f.form_url IS NULL) no_form_url, SUM(json_extract(f.form_notes,'$.captcha')=1) cap, SUM(json_extract(f.form_notes,'$.browser_blocked')=1) blocked FROM firms f WHERE f.status='verified' AND f.channel='none'
+n	in_hist	no_form_url	cap	blocked
+214	21	3	85	None
+(1 row(s))
+
+$ sql: SELECT key, substr(value,1,60) v FROM kv WHERE key LIKE 'loosened%' OR key LIKE 'supply_loosened%' ORDER BY key LIMIT 20
+key	v
+supply_loosened_seen:lettings_name_16dec	2026-12-16 06:24:12
+(1 row(s))
+
+$ sql: SELECT COUNT(*) n FROM kv WHERE key LIKE 'loosened:%'
+n
+0
+(1 row(s))
+
+$ leadbot supply --loosened
+false_rejects_15dec (rejected before 2026-12-15 18:44:00): 0 firm(s), best first
+lettings_name_16dec (rejected before 2026-12-16 06:24:12): 0 firm(s), best first
+housing_providers_16dec (rejected before 2026-12-16 06:13:00): 0 firm(s), best first
+
+$ sql: SELECT f.id, f.domain, f.source, substr(f.checked_at,1,16) chk, substr(f.reject_reason,1,90) r FROM firms f WHERE f.status='rejected' AND f.reject_reason LIKE 'no usable form%' AND f.checked_at < '2026-12-16 02:55' AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND h.source!='forms_used:worked_not_sent') ORDER BY f.id DESC LIMIT 30
+id	domain	source	chk	r
+3482	masellacoupe.co.uk	directory:tpo	2026-12-16 01:01	no usable form without CAPTCHA, no email
+3467	nyhabitat.com	directory:tpo	2026-12-16 00:49	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, recaptcha)
+3462	varosilettings.com	directory:tpo	2026-12-16 00:45	no usable form without CAPTCHA, no email
+3449	lantanaestates.co.uk	directory:tpo	2026-12-16 00:32	no usable form without CAPTCHA, no email
+3407	jamanagement.co.uk	brave	2026-12-16 00:29	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser)
+3384	openhouseestateagents.co.uk	directory:tpo	2026-12-16 00:16	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)
+3330	m3asbestos.com	brave	2026-12-16 00:22	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)
+3240	ajasurveyors.co.uk	brave	2026-12-16 00:17	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)
+3231	buckprops.co.uk	brave	2026-12-16 00:09	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, question)
+3108	paramountindependentps.co.uk	ico	2026-12-15 23:33	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)
+3066	bulooproperty.com	companies_house	2026-12-15 23:06	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, question)
+3043	kajimaeurope.com	companies_house	2026-12-15 23:30	no usable form without CAPTCHA, no email
+3028	castleaccommodation.co.uk	companies_house	2026-12-15 22:08	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, turnstile)
+3022	lotuspropertyconsultancy.co.uk	companies_house	2026-12-15 22:02	no usable form without CAPTCHA, no email
+2983	josoemag.co.uk	companies_house	2026-12-15 21:47	no usable form without CAPTCHA, no email
+2977	bramstoneatthill.co.uk	companies_house	2026-12-15 21:47	no usable form without CAPTCHA, no email (only a repair form)
+2976	qualisgroup.com	companies_house	2026-12-15 21:28	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)
+2969	wembleyparkresidential.co.uk	ch_bulk	2026-12-15 22:02	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)
+2948	aldersmoorings.co.uk	ch_bulk	2026-12-15 23:30	no usable form without CAPTCHA, no email
+2914	arbkeystone.co.uk	ch_bulk	2026-12-16 01:33	no usable form without CAPTCHA, no email
+2913	pitcherproperty.com	ch_bulk	2026-12-15 21:32	no usable form without CAPTCHA, no email
+2889	raymondwilliamsltd.co.uk	companies_house	2026-12-15 21:46	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha)
+2874	comland.co.uk	ch_bulk	2026-12-15 23:35	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, human check, turnst
+2852	lifecareresidences.co.uk	member_list:arco	2026-12-15 22:04	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, turnstile)
+2843	mwblockmanagement.co.uk	companies_house	2026-12-15 20:50	no usable form without CAPTCHA, no email
+2824	jbwpartners.co.uk	ch_bulk	2026-12-15 23:29	no usable form without CAPTCHA, no email
+2798	brettnorrisfiretraining.co.uk	ch_bulk	2026-12-15 20:47	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)
+2694	brentforddock.com	companies_house	2026-12-15 19:58	no usable form without CAPTCHA, no email
+2673	gradstone.co.uk	ch_bulk	2026-12-15 23:25	no usable form without CAPTCHA, no email
+2656	mahazltd.co.uk	companies_house	2026-12-15 21:45	no usable form without CAPTCHA, no email
+(30 row(s))
+
+$ sql: SELECT CASE WHEN f.form_url IS NULL THEN 'no_form' WHEN json_extract(f.form_notes,'$.captcha')=1 THEN 'captcha' ELSE 'other' END k, CASE WHEN checked_at < '2026-12-16 02:55' THEN 'before' ELSE 'after' END b, SUM(EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND h.source!='forms_used:worked_not_sent')) in_hist, SUM(EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id)) msg, SUM(EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id)) portal, COUNT(*) n FROM firms f WHERE f.status='verified' AND f.channel='email' GROUP BY k, b
+k	b	in_hist	msg	portal	n
+captcha	after	3	0	0	19
+captcha	before	202	4	10	423
+no_form	after	0	0	0	19
+no_form	before	12	1	1	200
+other	after	0	1	0	6
+other	before	35	5	7	74
+(6 row(s))
