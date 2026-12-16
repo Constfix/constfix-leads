@@ -152,11 +152,15 @@ def config(ctx) -> dict:
     return cfg if isinstance(cfg, dict) and ("drop" in cfg or "rank_low" in cfg) else DEFAULTS
 
 
-def verdict(ctx, name: str | None, strong: str | None, text: str | None, domains=()) -> Verdict:
-    """Drop / rank-low decision for one firm. Never raises: a bad regex in the config just skips that rule."""
+def verdict(ctx, name: str | None, strong: str | None, text: str | None, domains=(), skip=()) -> Verdict:
+    """Drop / rank-low decision for one firm. Never raises: a bad regex in the config just skips that rule.
+    skip: drop-rule keys the checker has already judged not to apply to this firm (ENH1: 'sourcing' for a firm that
+    runs homes, 'finance_legal' for a property firm) - the other rules still run."""
     name, strong, text = name or "", strong or "", (text or "")[:60000]
     cfg = config(ctx)
     for rule in cfg.get("drop") or []:
+        if rule.get("key") in skip:
+            continue
         try:
             if _fires(rule, name, strong, text, tuple(domains)):
                 label = rule.get("label") or rule.get("key") or "firm type"
@@ -177,3 +181,28 @@ def verdict(ctx, name: str | None, strong: str | None, text: str | None, domains
         return Verdict(factor=round(max(0.1, factor), 3), key=",".join(k for k in keys if k),
                        reason="ranked low: " + ", ".join(k for k in keys if k))
     return Verdict()
+
+
+def judged(ctx, name: str | None, strong: str | None, text: str | None, domains=(), sic: str | None = None):
+    """verdict() with ENH1's second look at two drop rules, judged on the firm's own signals: the 'property sourcing'
+    drop spares a firm that runs homes, the 'mortgage broker / conveyancer' drop spares a surveyor / agent. The one
+    place both the checker and the re-judge of verified firms (checker/rejudge.py, BUG1) decide this.
+    -> (Verdict, skip: the drop keys judged not to apply, kept: why)."""
+    from . import finance_legal, landlords
+    ftv = verdict(ctx, name, strong, text, domains)
+    skip: set = set()
+    kept: list[str] = []
+    while ftv.drop and ftv.key not in skip:
+        why = None
+        if ftv.key == landlords.SOURCING_KEY and landlords.enabled() and \
+                landlords.manages_homes(name, strong, text, sic, strict=True):    # runs homes too
+            why = "manages homes, not only sourcing deals"
+        elif ftv.key == finance_legal.KEY and finance_legal.enabled():     # surveyors / agents, not mortgage firms
+            ok, how = finance_legal.judge(name, strong, text)
+            why = f"a property firm, not a mortgage / conveyancing firm: {how}" if ok else None
+        if not why:
+            break
+        kept.append(why)
+        skip.add(ftv.key)
+        ftv = verdict(ctx, name, strong, text, domains, skip=skip)
+    return ftv, skip, kept

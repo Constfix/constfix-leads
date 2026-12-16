@@ -628,6 +628,12 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     except Exception as e:
         ctx.db.log_event("source_error", source="ch_bulk:agents", data={"error": type(e).__name__,
                                                                          "msg": str(e)[:200]})
+    try:                                          # ENH1: register file used up -> big block agents' websites
+        from . import gap
+        if gap.active(ctx) and len(ids) < max_new:
+            ids += gap.agent_websites(ctx, store, max_new - len(ids))
+    except Exception as e:                        # noqa: BLE001
+        ctx.db.log_event("source_error", source="ch_bulk:gap", data={"error": type(e).__name__, "msg": str(e)[:200]})
     budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
     while len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
         rows = next_batch(ctx.db, off, max(BATCH, workers * 6), factors)

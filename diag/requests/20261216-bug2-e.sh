@@ -1,0 +1,4 @@
+sql: SELECT m.id, substr(m.created_at,6,11) AS at, f.domain, m.status, m.proof_level, substr(COALESCE(m.blocked_reason,''),1,120) AS why, substr(json_extract(e.data,'$.fixes'),1,250) AS fixes, json_extract(e.data,'$.send_button') AS send, substr(json_extract(e.data,'$.auto_answered'),1,200) AS auto FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN events e ON e.type IN ('form_failed','form_sent','form_sent_unconfirmed') AND json_extract(e.data,'$.message_id')=m.id WHERE m.channel='form' AND m.id >= 200 AND (f.firm_type LIKE 'managing agent (%' OR f.firm_type LIKE '%block%' OR lower(f.name) LIKE '%block%' OR lower(f.name) LIKE '%estate management%') ORDER BY m.id DESC LIMIT 40
+sql: SELECT json_extract(f.form_notes,'$.fields') AS fields FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.id IN (205, 450, 430)
+shot 205
+shot 81

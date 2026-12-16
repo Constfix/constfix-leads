@@ -97,3 +97,26 @@ def plain(text: str) -> str:
         if t or not line.strip():          # keep blank lines between paragraphs; drop lines that held only addresses
             out.append(t)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+
+
+_SIGN_START = re.compile(r"^(?:Kind regards,?|Ray)$")
+
+
+def minimal(text: str) -> str:
+    """Second and last resend after a content firewall refused the plain version too (Ray 16 Dec 04:51: "if its
+    wording issues re do the form and bypass the wording"). The same approved sentences, with only letters, digits,
+    spaces and . , ? ! ' - left; the long signature becomes one line (name, company, phone - the form's own boxes carry
+    the email and website). The opt-out line stays. Honest wording only."""
+    lines = plain(text).split("\n")
+    body: list[str] = []
+    for ln in lines:
+        if _SIGN_START.match(ln.strip()):
+            break                                             # the signature block starts here
+        body.append(ln)
+    t = "\n".join(body).replace("\u2018", "").replace("\u201c", "").replace("\u201d", "")
+    t = re.sub(r"\s*:\s+", " - ", t)                 # 'fire doors: one contractor' -> 'fire doors - one contractor'
+    t = re.sub(r"[^A-Za-z0-9 .,?!\u2019'\-\n]", " ", t)
+    t = re.sub(r"[ \t]{2,}", " ", t)
+    t = "\n".join(x.strip() for x in t.split("\n"))
+    t = re.sub(r"\n{3,}", "\n\n", t).strip()
+    return t + "\n\nKind regards,\nRay, ConstFix Ltd, 020 3290 8568"

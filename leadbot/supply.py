@@ -545,7 +545,7 @@ def _maybe_alert(ctx, m: dict, f: dict, done: dict) -> None:
         except ValueError:
             pass
     ctx.db.kv_set("supply_alert_at", ctx.now().isoformat())
-    ctx.notifier.alert(text)
+    ctx.notifier.alert(text, kind="supply")
 
 
 def pulse_line(ctx, max_age: timedelta = timedelta(minutes=40)) -> str | None:
@@ -573,7 +573,11 @@ def report(ctx) -> str:
     except Exception:
         pass
     f = forecast(m)
-    lines = [f"Supply report {m['at']} (UK)",
+    try:                                   # APP1: 'Wed 16 Dec 01:29 (UK)', not the raw '2026-12-16T01:29:00+00:00'
+        at_txt = datetime.fromisoformat(m["at"]).strftime("%a %d %b %H:%M")
+    except (TypeError, ValueError):
+        at_txt = str(m["at"])
+    lines = [f"Supply report {at_txt} (UK)",
              f"Today: {m['done']}/{m['cap']} forms · firms tried {m['tried']} · real sends per firm tried "
              f"{m['send_yield']:g}",
              f"Ready now: {m['new']} new + {m['rotation']} rotation due · {m['deferred']} rotation pushed to later days",
@@ -622,7 +626,8 @@ def main(argv: list[str] | None = None) -> int:
     st = load_settings()
     db = RODB(Path(a.db) if a.db else st.db_path)
     try:
-        limits = Limits(st.limits_path)
+        from .appsettings import attach_ro
+        limits = attach_ro(Limits(st.limits_path), Path(a.db) if a.db else st.db_path)   # with Ray's app settings
     except Exception:
         limits = None
     tun = getattr(st, "tunable_path", None) or (Path(st.limits_path).parent / "tunable.yaml")

@@ -27,9 +27,25 @@ ON = {
                               # placeholder or stale sites with no other sign of life, non-English sites
     "oddities": True,         # weird-lead rules (agent 6 audit 16 Dec): installers / trainers / home-care / finance
                               # dropped by their own name or headline; water hygiene / compliance / H&S -> finders
+    "junk_names": True,       # IMP6 16 Dec: web-search names that are page titles ('London EC2M', 'Brentwood
+                              # Brentwood') -> the Companies House name or og:site_name; neither -> re-check, no send
     # 16 Dec (IMP3b, AI cost)
     "segment_ai_last": True,  # the paid AI segment call (free rules undecided) runs after area / PECR / still-alive,
                               # on half the text, cached per website for 90 days
     "segment_gate": "auto",   # no property-world words at all: shadow-ask the AI until 150 answers show <=2% targets,
                               # then skip the paid call for such sites ('on' / 'off' to force)
+    # 16 Dec (ENH1, approved 03:08 for Ray, strict)
+    "name_domain_postcode": True,  # nothing else proves corporate: the site's own name (domain label / headline /
+                              # legal name) is exactly an ACTIVE company's, a site postcode is its registered office
+                              # or a current officer's address, and nothing on the site names another entity / a sole
+                              # trader (checker/namepostcode.py)
+    "ndp_more_page": True,    # ENH1 2nd step: that proof's name test passed but no postcode on the pages read -> ONE
+                              # more page of the firm's own site ('find us' / contact / about link), same rule
+    "landlords": True,        # ENH1 (Ray 16 Dec 03:00 'its about lead'): companies that own homes and let / look after
+                              # them are leads (core); finance / investment-only firms out; the 'property sourcing'
+                              # drop spares firms that manage homes (checker/landlords.py)
+    "finance_legal_judge": True,  # ENH1: the 'mortgage broker / conveyancer' drop stands only for firms whose business
+                              # IS mortgages / conveyancing / law; surveyors and agents are judged as what they are
+    "area_more": True,        # ENH1: area check also reads the wider postcodes, ONE more page when the site shows an
+                              # in-area sign, and a London / nearby landline when the site shows no postcode at all
 }

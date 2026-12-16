@@ -126,10 +126,10 @@ def mark(ctx, qid: int, sent: bool) -> dict:
     if sent and fid:
         body = ctx.db.scalar("SELECT body FROM messages WHERE id=?", (d.get("message_id"),)) if d.get("message_id") else None
         now = ctx.now().astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-        ctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at, mailbox, variant, blocked_reason) "
-                      "VALUES (?,?,?,?,?,?,?,?,?)",
+        ctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at, mailbox, variant, blocked_reason, "
+                      "proof_level) VALUES (?,?,?,?,?,?,?,?,?,?)",           # BUG1: no bot proof -> never 'confirmed'
                       (fid, "form", "first", body or "(sent by hand by Ray)", "sent", now, q["url"], "by_hand",
-                       "sent by hand by Ray"))
+                       "sent by hand by Ray", "unconfirmed"))
         ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=? "
                        "AND status IN ('verified','checking','found')", (fid,))
         ctx.db.log_event("form_sent_by_hand", fid, "forms", {"queue_id": q["id"]})

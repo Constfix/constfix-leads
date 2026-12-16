@@ -1,0 +1,32 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<!-- BUG2, live 16 Dec (regalestate, woodward, expertestateagents: 'Please select an interest' x6 with INV1's single
+     select fix live): the 'I'm interested in…' list is a styled MULTIPLE select (native one hidden, no placeholder
+     option). ?w=outside: the select sits just after the </form> tag (same wrapper); their script copies it in. -->
+<div class="contact-wrap">
+<form id="f" action="/submit" method="post" novalidate>
+  <p><label for="n">Full name</label><input id="n" name="name"></p>
+  <p><label for="e">Email address</label><input id="e" type="email" name="email"></p>
+  <div id="slot"><select id="i" name="interest" multiple style="display:none">
+    <option value="buying">Buying</option><option value="selling">Selling</option>
+    <option value="lettings">Lettings</option><option value="renting">Renting</option></select>
+    <button type="button" class="dropdown-toggle" title="I'm interested in...">I'm interested in...</button></div>
+  <input type="hidden" name="interest_copy" id="ic">
+  <p class="err" style="display:none"></p>
+  <p><label for="m">Message...</label><textarea id="m" name="message"></textarea></p>
+  <button type="submit">Send Message</button>
+</form>
+</div>
+<script>
+const outside = new URLSearchParams(location.search).get('w') === 'outside';
+if (outside) { const s = document.getElementById('i'); s.removeAttribute('multiple'); s.style.display = '';
+  const ph = document.createElement('option'); ph.value = ''; ph.textContent = "I'm interested in..."; s.prepend(ph); s.value = '';
+  document.querySelector('.contact-wrap').appendChild(s); document.querySelector('.dropdown-toggle').remove(); }
+document.getElementById('f').addEventListener('submit', e => {
+  const s = document.getElementById('i');
+  const v = Array.from(s.selectedOptions).map(o => o.value).filter(Boolean).join(',');
+  const err = document.querySelector('.err');
+  if (!v) { e.preventDefault(); err.className = 'err error'; err.textContent = 'Please select an interest'; err.style.display = ''; return; }
+  document.getElementById('ic').value = v;
+});
+</script>
+</body></html>

@@ -59,7 +59,8 @@ def test_queue_buttons_sent_skip_notafit(ctx):
     # ✅ I sent it: the drafted message becomes a real 'first' form send; rotation clock starts
     assert "Recorded" in form_item_action(ctx, "qsent", qa)
     m = db.one("SELECT * FROM messages WHERE firm_id=? AND channel='form'", (a,))
-    assert (m["status"], m["kind"], m["variant"], m["blocked_reason"]) == ("sent", "first", "ray", None)
+    assert (m["status"], m["kind"], m["variant"], m["blocked_reason"]) == ("sent", "first", "ray", "submitted by Ray")
+    assert m["proof_level"] == "unconfirmed"          # BUG1: Ray's own send has no bot proof - never shown 'confirmed'
     assert m["sent_at"] == "2026-12-16 18:00:00" and m["body"] == BODY
     assert db.scalar("SELECT status FROM firms WHERE id=?", (a,)) == "contacted"
     assert db.scalar("SELECT status FROM ray_queue WHERE id=?", (qa,)) == "done"

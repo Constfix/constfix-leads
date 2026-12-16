@@ -8,7 +8,7 @@ import re
 import threading
 
 from ..db import norm_domain
-from . import apis, corpname, fixflags, legal, rules
+from . import apis, corpname, fixflags, legal, names, rules
 from .site import crawl, fact_pages, fetch_legal
 
 NOT_CORPORATE = "not confirmed corporate (PECR)"
@@ -165,6 +165,14 @@ def _check(ctx, firm, ev: dict) -> dict:
         if rec:
             segment, firm_type, ev["segment_record"] = rec
             ev["segment_from"] = "record"
+    from . import landlords                 # ENH1 (Ray 16 Dec 03:00 'its about lead'): a company that owns homes and
+    sic = landlords.sic_of(db, firm) if landlords.enabled() else None      # lets / looks after them itself (free)
+    if segment is None and landlords.enabled():
+        j = landlords.judge(firm["name"], site.strong, text, sic)
+        if j.lead:
+            segment, firm_type, seg_score = "core", landlords.LABEL, max(seg_score, 2)
+            ev["segment_from"] = "landlord"
+            ev["landlord"] = {"why": j.why, "signals": j.signals[:6]}
     # IMP3b (16 Dec, AI cost): when the free rules can't tell, the paid AI segment call waits until the free checks
     # below (area, PECR, still alive) have passed - a firm those reject never costs an AI call.
     ev["segment_by"] = "rules" if segment else "none"          # IMP1: where the segment came from
@@ -176,19 +184,38 @@ def _check(ctx, firm, ev: dict) -> dict:
         raise Reject("no target segment fit (site doesn't show a target type)")
     # agent 8: target-looking firms that never/rarely hire contractors (agent 13: + parks / museums / public bodies;
     # agent 5: a firm that runs a Fixflo repair portal manages property, so a firm-type drop doesn't apply)
-    ftv = firm_types.verdict(ctx, firm["name"], site.strong, text, site.domains | {domain})
+    from . import finance_legal              # ENH1: two drop rules judged again on the firm's own signals
+    ftv, skip, kept = firm_types.judged(ctx, firm["name"], site.strong, text, site.domains | {domain}, sic)   # BUG1: shared
+    if kept:
+        ev["firm_type_kept"] = "; ".join(kept)
     if ftv.drop and not (on_fixflo and ftv.key not in ("public_body", "public_attraction")):
         raise Reject(ftv.reason)
+    if landlords.enabled() and not on_fixflo and finance_legal.KEY not in skip and \
+            landlords.finance_only(firm["name"], site.strong, text, sic):
+        raise Reject(landlords.FINANCE_REASON)          # ENH1: only funds / lends / advises / invests
     if ftv.reason:
         ev["firm_type_rank"] = ftv.reason
     if not ai_segment:
         segment, firm_type = _segment_rules_after(ctx, firm, site, text, ev, segment, firm_type, seg_score, comp)
     places = (ctx.tunables.get("areas", "boroughs", default=[]) or []) + (ctx.tunables.get("areas", "towns", default=[]) or [])
     postcodes = list(site.postcodes) + ([firm["postcode"]] if firm["postcode"] else [])
-    closeness, best_pc, place = rules.best_area(postcodes, places, site.strong + " " + text)
+    from . import area as _area             # ENH1 16 Dec: wider postcode reading, one more page, landline fallback
+    ar = _area.decide(ctx, firm, site, places)
+    closeness, best_pc, place = ar.closeness, ar.best_pc, ar.place
     ev.update(postcodes=postcodes[:10], closeness=closeness)
+    extra = [p for p in ar.postcodes if p not in postcodes]
+    if extra:
+        ev["postcodes_more"] = extra[:10]
+    if ar.how not in ("postcode", "none"):
+        ev["area_how"] = ar.how
+    if ar.more:
+        ev["area_more"] = ar.more
     if closeness == 0.0:
-        raise Reject("outside area (London and the towns within about an hour of it)" if postcodes else "area unknown")
+        raise Reject(ar.reject)
+    from . import oddities as _odd           # BUG1 (live: GP Properties, Dublin, with one London registered office)
+    far = _odd.abroad(site.strong, text, list(dict.fromkeys(postcodes + list(ar.postcodes))))
+    if far:
+        raise Reject(far)
 
     # ---- corporate (PECR)
     try:
@@ -196,9 +223,12 @@ def _check(ctx, firm, ev: dict) -> dict:
     except Reject as r:                 # not shown on the usual pages: the firm's legal pages (agent 13)
         corp = _legal_corporate(ctx, firm, site, str(r), ev)
     ev["corporate_evidence"] = corp.pop("evidence")
-    hit = rules.suppressed_name(db, corp.pop("ch_name", None))
+    ch_name = corp.pop("ch_name", None)
+    hit = rules.suppressed_name(db, ch_name)
     if hit:
         raise Reject(f"registered name matches suppressed '{hit}'")
+    new_name = _better_name(db, firm, site, ch_name, places, ev)     # IMP6: page-title names ('London EC2M')
+    name = new_name or firm["name"]
 
     # ---- still alive? (Ray 16 Dec 02:18: no dead or forgotten companies; checker/activity.py)
     act = activity.verdict(ctx, firm, site, corp.get("company_no"))
@@ -223,7 +253,7 @@ def _check(ctx, firm, ev: dict) -> dict:
         use_llm = False
         db.kv_set(f"fact_nollm:{firm['id']}", "used")
     # Ray (16 Dec): quotes switched off -> no quote search at all (no AI spend); the no-quote wording is used
-    fact = _fact(ctx, firm["name"], site, places, use_llm=use_llm) if rules.quotes_on(ctx) else None
+    fact = _fact(ctx, name, site, places, use_llm=use_llm) if rules.quotes_on(ctx) else None
     fact_fb = False
     if fact is None:
         if (firm["source"] or "") == "forms_used":
@@ -289,6 +319,11 @@ def _check(ctx, firm, ev: dict) -> dict:
     evidence = min(1.0, 0.6 + (0.2 if corp["strong"] else 0) + (0.1 if any(not c["is_generic"] for c in sendable) else 0)
                    + (0.1 if any(c["verify_status"] == "good" for c in sendable) else 0))
     pot = _potential(ctx, firm, site, ev)          # IMP2d (Ray 16 Dec): per-lead job potential + its reasons
+    landlord_factor = 1.0
+    if ev.get("segment_from") == "landlord":       # ENH1: landlord companies ranked by their own job potential
+        from .potential import queue_factor
+        landlord_factor = queue_factor(pot.get("potential")) if pot.get("potential") is not None else 0.85
+        ev["landlord_factor"] = round(landlord_factor, 3)
     return {
         **pot,
         **big,
@@ -296,13 +331,40 @@ def _check(ctx, firm, ev: dict) -> dict:
         "postcode": firm["postcode"] or best_pc, "company_no": corp["company_no"], "company_type": corp["company_type"],
         "company_status": corp["company_status"], "is_corporate": 1,
         **_queue_score(ctx, round(float(seg_cfg.get("weight", 0.5)) * closeness * evidence * ftv.factor * act.factor
+                                  * landlord_factor
                                   * rules.block_manager_factor(ctx, segment, firm_type, firm["firm_type"], site.strong, ev),
                                   3), notes),
         "angle": seg_cfg.get("angle"), "fact_text": fact[0], "fact_quote": fact[1], "fact_url": fact[2],
         "fact_fallback": 1 if fact_fb else 0,
         "form_url": form_url, "form_notes": json.dumps(notes) if form_url else None, "channel": channel,
         "phones": json.dumps(sorted(site.phones)) if site.phones else None,
+        **({"name": new_name} if new_name else {}),
     }
+
+
+NAME_RECHECK = "name looks like a page title, no registered or site name to use (needs re-check)"
+
+
+def _better_name(db, firm, site, ch_name, places, ev) -> str | None:
+    """IMP6 (16 Dec): web-search firms carry a placeholder name from the page title, and live ones read 'London EC2M',
+    'Brentwood Brentwood', 'HOME', 'Managing agent'. That name goes into the subject line and the message. A junk
+    placeholder name is replaced by the Companies House name the corporate check just confirmed, else by the site's
+    own og:site_name; with neither the firm is rejected for a re-check, so nothing is sent under a page title.
+    Returns the new name, or None to keep the current one."""
+    if not fixflags.ON.get("junk_names") or (firm["source"] or "") not in names.PLACEHOLDER_SOURCES:
+        return None
+    why = names.junk_name(firm["name"], places)
+    if not why:
+        return None
+    pick = names.better_name(ch_name, site.site_name, places)
+    if not pick:
+        ev["junk_name"] = {"name": firm["name"], "why": why}
+        raise Reject(NAME_RECHECK)
+    new, src = pick
+    if src == "og:site_name" and rules.suppressed_name(db, new):
+        raise Reject(f"site name matches suppressed '{rules.suppressed_name(db, new)}'")
+    ev["renamed_from"] = {"name": firm["name"], "why": why, "to": new, "source": src}
+    return new
 
 
 def _potential(ctx, firm, site, ev: dict) -> dict:
@@ -397,6 +459,7 @@ def _gate_state(ctx) -> str:
 
 SEG_AI_TEXT = 2000          # IMP3b: half the old 4000 characters, the most telling text first
 SEG_AI_CACHE_DAYS = 90
+SEG_PROMPT_V = "2"          # ENH1 16 Dec: landlord companies are core; finance / investment-only firms are none
 _SEG_PAGE_HINT = re.compile(r"about|who-we-are|what-we-do|services|our-services|management|lettings|landlords", re.I)
 
 
@@ -427,6 +490,8 @@ def _seg_cache_get(ctx, domain: str | None):
             return None
         d = json.loads(raw)
         if (datetime.now(timezone.utc).replace(tzinfo=None) - datetime.fromisoformat(d["at"])).days > SEG_AI_CACHE_DAYS:
+            return None
+        if not d.get("segment") and d.get("v") != SEG_PROMPT_V:   # ENH1: a 'none' from the older prompt is asked again
             return None
         return d
     except Exception:                 # noqa: BLE001 - a bad cache entry just means asking again
@@ -468,7 +533,11 @@ def _llm_segment(ctx, name, site, comp, domain: str | None = None, firm_id=None)
             d = ctx.llm.json(
                 "Classify a UK firm for a London repairs contractor's outreach. Segments and their firm types: "
                 + json.dumps({k: v.get("types", []) for k, v in segs.items()})
-                + '. Return {"segment": "<segment key or none>", "firm_type": "<short>", "repair_contractor": true|false}.',
+                + ". Judge the firm by what it does itself: a company that owns residential homes AND lets or looks "
+                "after them itself (its own rental portfolio, tenants, maintenance) is 'core'; a firm that only funds, "
+                "lends, advises, raises capital or invests (finance, asset / wealth management, bridging or "
+                "development finance, insurance capital) and does not look after buildings itself is 'none'."
+                + ' Return {"segment": "<segment key or none>", "firm_type": "<short>", "repair_contractor": true|false}.',
                 f"Firm: {name}\nHome page: {site.strong}\n\n{segment_text(site)}", max_tokens=250,
                 purpose="checker:segment")
         except Exception as e:        # IMP1: an AI error is not a verdict - logged, and the firm is retried later
@@ -480,7 +549,7 @@ def _llm_segment(ctx, name, site, comp, domain: str | None = None, firm_id=None)
         if not isinstance(d, dict):
             raise Reject(SEGMENT_AI_FAILED)
         _seg_cache_put(ctx, domain, {"segment": d.get("segment"), "firm_type": d.get("firm_type"),
-                                     "repair_contractor": bool(d.get("repair_contractor"))})
+                                     "repair_contractor": bool(d.get("repair_contractor")), "v": SEG_PROMPT_V})
     seg = d.get("segment") if d.get("segment") in segs else None
     if gate == "shadow" and not cached:   # what the AI said for a no-property-words site (the gate's evidence)
         try:
@@ -552,19 +621,29 @@ def _legal_corporate(ctx, firm, site, reason: str, ev: dict) -> dict:
     """The corporate check found nothing on the usual pages: read up to 3 of the firm's legal pages (privacy, terms,
     complaints, legal, cookies) through the polite fetcher and try again there, with the same rule (its own
     Ltd / LLP / PLC or company number, active at Companies House) plus a tie to the firm (checker/legal.py).
-    Nothing found -> the original reject. Companies House down / no key -> the original reject too."""
-    if not fixflags.ON.get("legal_pages") or not legal.rescuable(reason):
+    Nothing found -> the original reject. Companies House down / no key -> the original reject too.
+    ENH1 (16 Dec, approved for Ray, strict): then the 'name+domain+postcode' proof (checker/namepostcode.py) - the
+    site's own name exactly an active company's, a site postcode its registered office / officer address, and
+    nothing on the site (legal pages included) naming another entity or a sole trader."""
+    if not legal.rescuable(reason):
         raise Reject(reason)
-    try:
-        most = int((ctx.tunables.get("checker", "legal_pages_max", default=3) if ctx.tunables else 3) or 0)
-    except Exception:
-        most = 3
-    pages, tried = fetch_legal(ctx.fetcher, site, min(most, 3))
-    ev["legal_pages"] = tried
-    res = legal.prove(ctx, firm, site, pages)
+    pages: list = []
+    if fixflags.ON.get("legal_pages"):
+        try:
+            most = int((ctx.tunables.get("checker", "legal_pages_max", default=3) if ctx.tunables else 3) or 0)
+        except Exception:
+            most = 3
+        pages, tried = fetch_legal(ctx.fetcher, site, min(most, 3))
+        ev["legal_pages"] = tried
+        res = legal.prove(ctx, firm, site, pages)
+        if res is not None:
+            ev["corporate_via"] = "legal_page"
+            return res
+    from . import namepostcode
+    res = namepostcode.prove(ctx, firm, site, pages, ev)
     if res is None:
         raise Reject(reason)
-    ev["corporate_via"] = "legal_page"
+    ev["corporate_via"] = namepostcode.PROOF
     return res
 
 
@@ -777,6 +856,7 @@ def _form(ctx, firm_id: int, site) -> tuple[str | None, dict]:
     caps = sorted(set(static_caps) | set(notes.get("captcha_kind", []) if b_url == url else [])
                   | ({"browser"} if r.get("captcha") else set()))
     kind = ("repair" if r.get("resident_repair_form") else "careers" if r.get("careers")
+            else "booking" if r.get("booking_form")                   # BUG1: the bot never books anything
             else notes.get("form_kind") if b_url == url and notes.get("form_kind") not in (None, "unknown") else "general")
     merged = {**r, "inspected": True, "form_kind": kind, "captcha": bool(caps), "captcha_kind": caps,
               "unknown_js": False,

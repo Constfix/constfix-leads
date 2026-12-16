@@ -1,0 +1,34 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<!-- BUG2, Ray 16 Dec 05:02 (live remlimited.com): the whole form empty at Send. Two copies of the same form: a hidden
+     mobile twin FIRST, the showing desktop one second (same ids / names). ?w=clone: one form, and their script copies
+     it (with whatever attributes it carries) into a hidden panel placed before it the first time a box is focused. -->
+<div id="mobile" style="display:none">
+<form id="cf" action="/submit" method="post">
+  <p><label for="name">Your Name *</label><input id="name" name="name" required></p>
+  <p><label for="email">Email Address *</label><input id="email" type="email" name="email" required></p>
+  <p><label for="msg">Message *</label><textarea id="msg" name="message" required></textarea></p>
+  <input type="hidden" name="copy" value="mobile">
+  <button type="submit">Submit</button>
+</form></div>
+<div id="desktop">
+<form id="cf2" action="/submit" method="post">
+  <p><label for="name2">Your Name *</label><input id="name2" name="name" required></p>
+  <p><label for="email2">Email Address *</label><input id="email2" type="email" name="email" required></p>
+  <p><label for="msg2">Message *</label><textarea id="msg2" name="message" required></textarea></p>
+  <input type="hidden" name="copy" value="desktop">
+  <button type="submit">Submit</button>
+</form></div>
+<script>
+if (new URLSearchParams(location.search).get('w') === 'clone') {
+  document.getElementById('mobile').remove();
+  const f = document.getElementById('cf2');
+  let done = false;
+  f.addEventListener('focusin', () => {
+    if (done) return; done = true;
+    const panel = document.createElement('div'); panel.style.display = 'none';
+    const copy = f.cloneNode(true); copy.querySelector('[name=copy]').value = 'clone';
+    panel.appendChild(copy); document.body.insertBefore(panel, document.getElementById('desktop'));
+  });
+}
+</script>
+</body></html>

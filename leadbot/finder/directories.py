@@ -17,6 +17,8 @@ Filters (all optional; a regex, or a list of regexes that must all match):
   "name_keep" / "name_skip": firm name (listing link text before a profile is fetched, then the profile heading);
   "card_keep": the whole card text; "profile_keep": the profile text (inside "text_scope", e.g. "main");
   "our_areas": True drops a firm whose postcode is known and outside London + ~1 hour (guess.OUR_AREAS).
+"agent_hints": True (cards): a member whose name (or its legal / 't/a' trading part) is a Companies House managing
+agent (ch_agents, clean_label keys) gets that agent's block counts as hints and the agent row is linked to the firm.
 Profile extras: "profile_postcode" (first postcode in the profile text), "profile_company_no" ("Company number:
 12345678"), "guess_website" (profile shows no website: free name -> domain guess, guess.guess_website).
 "sitemap": True means the start URLs are XML sitemaps; their <loc> URLs matching "profile" are the profiles.
@@ -134,6 +136,17 @@ DIRECTORIES = [
      "cards": "div.member-listing.member-listing__company-member",
      "card_name": "div.member-listing__member-name",
      "card_address": "div.member-listing__member-address",
+     # IMP6 16 Dec: 28 of the first 72 TPI firms were rejected 'outside area' after a full site check (the 'South
+     # East' / 'East of England' / even 'London' regions list members in SO, PO, CB, NN, DH, NE ...); all 28 had a
+     # card postcode outside guess.OUR_AREAS, so the card's postcode now drops them before any site fetch.
+     # Live 16 Dec (diag 20261216-imp6-f): the London region (169 members) gave 3 new firms - every one of the 55
+     # London members with a website on pages 1-3 was already in Ray's contact history (8 Dec forms / Oct-Dec
+     # emails), so Store.add skips them. TPI's terms (16 Dec) restrict only contract customers' Jobs Portal and the
+     # logged-in Employer Portal (/my-tpi/), which this never opens: public listing pages only, "Next" links only,
+     # member emails (Cloudflare-protected) and TPI's own forms never used.
+     "our_areas": True,
+     # IMP6 16 Dec: a member that is also a Companies House managing agent (ch_agents) carries its block count.
+     "agent_hints": True,
      "profile": r"^$", "scope": None, "next": r"(?i)^\s*next\s*$"},
     # TPO (15 Dec, agent 6): the search page (/business-search/, old /find-a-member) is JavaScript, and the WordPress
     # REST index has NO businesses route (only the business-sector taxonomy), so there is no JSON endpoint to call.
@@ -388,8 +401,21 @@ def parse(html: str, base: str, scope: str | None = None) -> tuple[list[tuple[st
                                                                                    "javascript:"))], p.h1.strip()
 
 
+def fix_typo_host(u: str) -> str:
+    """Members type their own website into the directory: 'https://www.deaconassetmanagement.co,uk' (live TPI card,
+    16 Dec) -> '...co.uk'. Only a comma or a space in the host is fixed; anything else is left alone."""
+    p = urlparse(u)
+    host = p.netloc
+    if not re.search(r"[, ]", host):
+        return u
+    host = re.sub(r"\s+", "", host).replace(",", ".")
+    host = re.sub(r"\.{2,}", ".", host)
+    return urlunparse(p._replace(netloc=host))
+
+
 def own_website(links: list[tuple[str, str]], directory_host: str) -> str | None:
     """The firm's own site on a profile page: an external link, preferring ones labelled as the website."""
+    links = [(fix_typo_host(u), t) for u, t in links]
     ext = [(u, t) for u, t in links if urlparse(u).scheme in ("http", "https")
            and norm_domain(u) != norm_domain(directory_host) and not site_blocked(norm_domain(u))]
     for u, t in ext:
@@ -682,23 +708,32 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
 
 
 def _discover(ctx, store: Store, max_new: int, pages: _Pages) -> list[int]:
+    import math
+    from . import quota                     # ENH1: proven poor directories go last, run less often, take less
     ids: list[int] = []
-    for cfg in configs(ctx):
+    cfgs = configs(ctx)
+    fac = {c["name"]: quota.factor(ctx, "dir:" + c["name"]) for c in cfgs}
+    for cfg in sorted(cfgs, key=lambda c: -fac[c["name"]]):          # stable: same order among equals
         name = cfg["name"]
         blocked_until = ctx.db.kv_get(f"dir_blocked:{name}")
         if blocked_until and blocked_until > ctx.now().date().isoformat():
             continue
+        if fac[name] < 1.0 and not quota.low_due(ctx, "dir:" + name):
+            continue
+        dir_cap = len(ids) + (max_new - len(ids) if fac[name] >= 1.0 else
+                              max(1, math.ceil((max_new - len(ids)) * fac[name])))
         urls = _start_urls(ctx, cfg)
         cur_key = f"dir_cursor:{name}"
         cursor = int(ctx.db.kv_get(cur_key, "0") or 0) % max(len(urls), 1)
-        while cursor < len(urls) and len(ids) < max_new and not store.halt:
+        while cursor < len(urls) and len(ids) < min(max_new, dir_cap) and not store.halt:
             url, area = urls[cursor]
             kw_id = keywords.ensure(ctx, url, f"directory:{name}", cfg.get("segment"), area)
             if ctx.db.one("SELECT 1 FROM keywords WHERE id=? AND (retired=1 OR last_run >= datetime('now', ?))",
                           (kw_id, f"-{keywords.COOLDOWN_DAYS} days")):
                 cursor += 1         # retired, or crawled in the last 14 days (pages are cached that long anyway)
                 continue
-            got, blocked, complete = _crawl_listing(ctx, store, cfg, url, area, max_new - len(ids), pages)
+            got, blocked, complete = _crawl_listing(ctx, store, cfg, url, area, min(max_new, dir_cap) - len(ids),
+                                                    pages)
             ids += got
             if blocked:
                 keywords.mark_run(ctx, kw_id, len(got))
@@ -737,6 +772,40 @@ def card_verdict(cfg: dict, c: dict, host: str) -> tuple[str | None, str | None]
         return None, "postcode outside our areas"
     site = own_website(c["links"], host)
     return (site, None) if site else (None, "no website link")
+
+
+TRADING_AS = re.compile(r"(?i)\s+(?:t/a|trading as)\s+")
+
+
+def agent_match(ctx, name: str | None):
+    """IMP6 16 Dec: the ch_agents row (block companies registered care of a managing agent, labels cleaned with IMP1's
+    agents.clean_label) whose key is this member's name, or None. 'M J Staples Property Management (Horsham) Ltd t/a
+    Deacon Asset Management' tries the name, the legal name and the trading name; a name too plain to tell two firms
+    apart (Store.norm_name: 'HPS', 'Property Management Ltd') never matches. Read-only."""
+    from . import agents
+    if not name:
+        return None
+    agents.ensure_table(ctx)
+    for part in [name, *TRADING_AS.split(name)]:
+        label = agents.clean_label(part)
+        if not Store.norm_name(label):
+            continue
+        row = ctx.db.one("SELECT * FROM ch_agents WHERE key=? AND state != 'stale'", (agents.akey(label),))
+        if row:
+            return row
+    return None
+
+
+def _agent_hints(agent) -> dict | None:
+    """Block count / new blocks / takeover as Store.add hints (priority.found_priority), None for no agent."""
+    from .agents import hints_of
+    return hints_of(agent) if agent is not None else None
+
+
+def _link_agent(ctx, agent, fid: int) -> None:
+    """The agent's firm is now known: link it (boost_verified, block counts) and don't look it up again."""
+    ctx.db.execute("UPDATE ch_agents SET firm_id=?, state='done', done_at=COALESCE(done_at, datetime('now')) "
+                   "WHERE key=? AND firm_id IS NULL", (fid, agent["key"]))
 
 
 def _seen_key(cfg: dict, url: str) -> str:
@@ -893,10 +962,14 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
                 site, why = card_verdict(cfg, c, host)
                 if why:
                     continue
+                agent = agent_match(ctx, c["name"]) if cfg.get("agent_hints") else None
                 fid = store.add(name=c["name"], website=site, source=src, keyword=url, segment=cfg.get("segment"),
-                                firm_type=cfg.get("firm_type"), area=area, postcode=c["postcode"])
+                                firm_type=cfg.get("firm_type"), area=area, postcode=c["postcode"],
+                                hints=_agent_hints(agent))
                 if fid:
                     ids.append(fid)
+                    if agent is not None:
+                        _link_agent(ctx, agent, fid)
         else:
             extra_cap, extra_n, odd, parsed = int(cfg.get("slug_extra_per_run", 0) or 0), 0, 0, 0
             nosec: list[str] = []

@@ -31,8 +31,34 @@ CLOSED_REASON = "assist: not sent ({why})"
 
 
 # ---------------------------------------------------------------- settings (off by default)
+def queue_allowed(ctx) -> bool:
+    """forms.captcha_queue (Ray 16 Dec 04:57: "skip" - off live). Off: the CAPTCHA queue is off whatever /assist says."""
+    try:
+        v = ctx.limits.get("forms", "captcha_queue", default=True)
+    except (TypeError, AttributeError):
+        return True
+    return v is not False and str(v).strip().lower() not in ("false", "no", "off", "0")
+
+
 def is_on(ctx) -> bool:
-    return ctx.db.kv_get(KV_ON) == "1"
+    return queue_allowed(ctx) and ctx.db.kv_get(KV_ON) == "1"
+
+
+def close_queue(ctx) -> int:
+    """Queue switched off: firms parked for Ray's CAPTCHA queue (channel 'assist') are marked 'form doesn't work'
+    (channel 'none') and open CAPTCHA-form items are closed ('dismissed'). Kept, never deleted. -> firms moved."""
+    if queue_allowed(ctx):
+        return 0
+    rows = ctx.db.all("SELECT id FROM firms WHERE channel='assist'")
+    for r in rows:
+        ctx.db.execute("UPDATE firms SET channel='none', updated_at=datetime('now') WHERE id=? AND channel='assist'",
+                       (r["id"],))
+    n_items = ctx.db.execute("UPDATE ray_queue SET status='dismissed' WHERE kind='captcha_form' AND status='open'"
+                             ).rowcount
+    if rows or n_items:
+        ctx.db.log_event("captcha_queue_closed", source="assist", data={"firms": len(rows), "items": n_items,
+                                                                       "why": "Ray 16 Dec 04:57: skip"})
+    return len(rows)
 
 
 def set_on(ctx, on: bool) -> None:

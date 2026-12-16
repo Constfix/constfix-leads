@@ -282,7 +282,7 @@ def batch_notice(ctx) -> str | None:
     ctx.db.kv_set("registrations_notice_ts", str(time.time()))
     ctx.db.kv_set("registrations_notice_id", str(max(r["id"] for r in rows)))
     if getattr(ctx, "notifier", None) is not None:
-        ctx.notifier.send(text)
+        ctx.notifier.send(text, kind="byhand")
     return text
 
 

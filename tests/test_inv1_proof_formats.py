@@ -251,12 +251,13 @@ def test_an_app_that_sends_nothing_until_typed_gets_typed_key_by_key(live, site,
     assert any("typed our details key by key" in f for f in _event(live, "form_sent", fid)["fixes"])
 
 
-def test_a_tenant_room_form_leaves_its_optional_tenancy_questions_empty(live, site, browser):
-    """brenroseproperty.co.uk: we gave a move-in date and 'Under 3 months' as if we wanted a room."""
-    add_firm(live, site, "tenant_room.html", key="room")
+def test_a_tenant_room_form_is_never_sent(live, site, browser):
+    """brenroseproperty.co.uk: we gave a move-in date and 'Under 3 months' as if we wanted a room. Since BUG1 (16 Dec,
+    'the bot must never book anything') a tenant's room / tenancy form is not filled at all."""
+    fid = add_firm(live, site, "tenant_room.html", key="room")
     _run(live, browser)
-    p = _posts()[0]
-    assert p.get("movein", "") == "" and p.get("length", "") == ""
+    assert _posts() == []
+    assert "never books" in (_event(live, "form_skipped", fid) or {}).get("reason", "")
 
 
 def test_new_broken_mail_wordings():

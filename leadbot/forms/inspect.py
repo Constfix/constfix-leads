@@ -114,7 +114,16 @@ MAILTO_NOTE = re.compile(r"mailto:|(?:opens?|launch(?:es)?|starts?)\s+(?:up\s+)?
                          r"app)\s+will\s+open|data\s+(?:is|are)\s+not\s+sent\s+to\s+(?:the|our)\s+(?:site|website|server)|"
                          r"почтов\w*\s+(?:программ|клиент)|не\s+(?:отправля|передаю)\w*\s+на\s+сервер|"
                          r"e-?mail-?programm|programme\s+de\s+messagerie|client\s+de\s+messagerie|programa\s+de\s+correo|"
-                         r"cliente\s+de\s+correo|programma\s+di\s+posta|programa\s+de\s+e-?mail", re.I)
+                         r"cliente\s+de\s+correo|programma\s+di\s+posta|programa\s+de\s+e-?mail|"
+                         # BUG2 (live 15-16 Dec): 'This opens a draft in your email app', 'open a prepared email in
+                         # your mail app', 'Your email app should open with the enquiry ready to send', 'Nothing entered
+                         # here is sent to or stored by this website', 'your details arrive as a WhatsApp message'
+                         r"(?:opens?|launch(?:es)?|starts?|creates?)\s+(?:up\s+)?(?:a|an|the)\s+(?:draft|prepared|pre-?filled|"
+                         r"ready(?:-made)?|new)(?:\s+(?:e-?mail|mail|message|enquiry))?\b[^.]{0,40}?\b(?:e-?mail|mail)\s+(?:program|"
+                         r"programme|client|app|application)|(?:e-?mail|mail)\s+(?:app|program|programme|client|application)\s+"
+                         r"(?:should|will)\s+(?:now\s+)?(?:have\s+)?(?:open|launch)|nothing\s+(?:entered|you\s+enter|typed)\s+"
+                         r"(?:here\s+)?is\s+sent\s+to|(?:as|via|by|through|in)\s+(?:a\s+)?(?:\w+\s+)?whatsapp\s+message|"
+                         r"opens?\s+(?:in\s+)?whatsapp\s+(?:with|on)", re.I)
 # a tenant's room / viewing / tenancy application form (INV1, live 15 Dec brenroseproperty 'Enquire about a room':
 # we gave a move-in date and 'Under 3 months') - used only when the site has no general form, and then its optional
 # tenancy questions stay EMPTY (we never invent a tenancy)
@@ -200,6 +209,80 @@ WRONG_FORM = re.compile(r"book\s+(?:a\s+|your\s+)?(?:free\s+)?(?:valuation|viewi
                         r"(?:free\s+)?(?:valuation|viewing|appraisal)|(?:valuation|viewing)\s+(?:request|booking)|"
                         r"arrange\s+(?:a\s+)?viewing|instant\s+valuation|make\s+a\s+payment|pay\s+(?:your\s+)?(?:rent|"
                         r"invoice|service\s+charge)|newsletter|subscribe\s+to", re.I)
+# BUG1 / coordinator 16 Dec: THE BOT NEVER BOOKS OR REQUESTS ANYTHING REAL. Live 15 Dec: #327 defoelettings booked a
+# valuation at our address (Wed 16 Dec 17:00, a time-slot button pressed as Send); #509 hillsconsortium 'Request a free
+# viewing'; #468 prestigesharedliving a stay (Arrive / Leave / Guests); #595 robteeservices a clean ('Preferred Time');
+# #210 eatonpremier a valuation ('VALUATION TYPE'); #413 gpeersproperty a cash offer for our address; #469
+# nationwidevehicleclaims a vehicle claim; #517 sofinityliving a tenant's room enquiry; #528 toplandlord a landlord's
+# 'manage my property' form. Such a form is never filled: the site's general enquiry form is used, or none at all.
+BOOKING_FORM = re.compile(
+    r"\bbook(?:ing)?\s+(?:an?\s+|your\s+|my\s+)?(?:free\s+)?(?:[a-z-]+\s+)?(?:valuation|viewing|appraisal|appointment|"
+    r"consultation|meeting|survey|visit|inspection|slot|session|stay|room|clean(?:ing)?)\b|"
+    r"\b(?:request|arrange|schedule)\s+(?:an?\s+|your\s+|my\s+)?(?:free\s+)?(?:[a-z-]+\s+)?(?:valuation|viewing|appraisal|"
+    r"appointment|meeting|visit|survey)\b|\b(?:valuation|viewing|appraisal|appointment|booking)\s+(?:request|form)\b|"
+    r"\b(?:select|choose|pick)\s+(?:an?\s+|your\s+)?(?:preferred\s+)?(?:date|time|day|slot)\b|"
+    r"\bavailable\s+(?:slots|times|dates)\b|\binstant\s+(?:valuation|offer)\b|\bcash\s+offer\b|"
+    r"\bsell\s+(?:your|my)\s+(?:house|home|property)\b|\bwe\s+buy\s+any\b|"
+    r"\b(?:start|make|submit)\s+(?:a|your|my)\s+claim\b|\bhad\s+an\s+accident\b|"
+    r"\b(?:tenancy|rental|room|rent(?:al)?)\s+application\b|\bapply\s+(?:for|to\s+rent)\s+(?:a|this|the)\s+(?:room|property|flat|home)\b|"
+    r"\bwould\s+you\s+like\s+to\s+live\b|\blooking\s+for\s+a\s+(?:room|home|flat)\b|\bfind\s+(?:a|your)\s+(?:room|home)\b|"
+    r"\bmonthly\s+rent\b|\brental\s+income\b|\b(?:let|manage)\s+my\s+property\b|\blandlord\s+(?:enquiry|registration)\b|"
+    r"\bswitching\s+agents?\b", re.I)
+# a box asking WHEN (a viewing / valuation / visit / stay / clean) or for a stay's details; 'best time to call' isn't one
+BOOKING_FIELD = re.compile(
+    r"viewing|valuation|apprais|appointment|\bvisit\b|\barriv|\bdepart|check[\s-]?in|check[\s-]?out|move[\s-]?in|"
+    r"\bguests?\b|\bnights?\b|length\s+of\s+stay|time\s*slot|\bslot\b|\bstart\s+date\b|\bhome\s+type\b|\broom\s+type\b|"
+    r"(?:preferred|desired|requested|proposed|choose|select|pick)\s+(?:an?\s+)?(?:[a-z]+\s+)?(?:date|time|day)\b|"
+    r"date\s+of\s+(?:visit|viewing|valuation|survey|inspection|appointment|clean)|would\s+you\s+like\s+to\s+live", re.I)
+NOT_BOOKING_FIELD = re.compile(r"\b(?:call|calling|contact|ring|reach|speak|respond|reply)\b|date\s+of\s+birth", re.I)
+# a clock time; slot buttons often run together in the form's text ('09:0010:0011:00'), so no word boundaries
+TIME_TOKEN = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*(?:am|pm))?", re.I)
+WEEKDAY = re.compile(r"\b(?:mon|tue|wed|thu|fri|sat|sun)(?:day)?\b", re.I)
+
+
+def _slot_picker(text: str) -> bool:
+    """Time slots ('09:00 09:30 10:00 ...') or a calendar grid (weekday names + day numbers) inside the form - not
+    opening hours ('Mon-Fri 9:00 - 17:30': a time joined to another by a dash or 'to' is a range, not a slot)."""
+    slots = set()
+    for m in TIME_TOKEN.finditer(text):
+        before, after = text[max(0, m.start() - 4):m.start()], text[m.end():m.end() + 5]
+        if re.search(r"[-–—]\s*$|\bto\s*$", before) or re.match(r"\s*(?:[-–—]|to\b)", after):
+            continue
+        slots.add(m.group(0).lower().replace(".", ":"))
+    if len(slots) >= 3:
+        return True
+    days = {w.lower()[:3] for w in WEEKDAY.findall(text)}
+    nums = re.findall(r"(?<![\d:.£$])\b(?:[1-9]|[12]\d|3[01])\b(?![\d:.])", text)
+    return len(days) >= 5 and len(nums) >= 10
+
+
+def booking_form(form: dict) -> str | None:
+    """Why this form would book or request something real (a valuation, viewing, appointment, stay, claim, a
+    tenancy or a landlord's instruction) - None for an ordinary enquiry form. Judged on the form itself (its heading,
+    its own words and buttons, its boxes), never on the page title alone."""
+    own = " ".join((form.get("heading") or "", (form.get("text") or "")[:1500]))
+    for f in form.get("fields") or []:        # an enquiry-type CHOICE ('Book a valuation' as one radio option) is
+        if f.get("type") in ("radio", "checkbox") and len(f.get("label") or "") > 3:     # no booking form
+            own = own.replace(f["label"], " ")
+    m = BOOKING_FORM.search(own)
+    if m:
+        return f"a booking / request form ('{' '.join(m.group(0).split())[:40]}')"
+    if _slot_picker(form.get("text") or ""):
+        return "a booking form (it offers dates / time slots)"
+    for f in form.get("fields") or []:
+        if not f.get("vis") or f.get("hp"):
+            continue
+        box = f.get("type") in ("radio", "checkbox")      # an option ('Book a valuation') isn't the question
+        key = " ".join(((f.get("group") or "") if box else " ".join((f.get("label") or "", f.get("ph") or "",
+                                                                    f.get("group") or "")),
+                        f.get("name") or "", f.get("id") or ""))
+        if NOT_BOOKING_FIELD.search(key):
+            continue
+        if BOOKING_FIELD.search(key) or (f.get("type") in ("date", "time", "datetime-local") and f.get("req")):
+            return f"a booking form (it asks '{' '.join((f.get('label') or f.get('name') or f['type']).split())[:40]}')"
+    return None
+
+
 # a contact link / URL that leads to one of those (residents' repairs, jobs, valuations, payments...)
 WRONG_LINK = re.compile(r"report|repair|maintenance|fault|resident|tenant|leaseholder|career|vacanc|\bjobs?\b|recruit|"
                         r"valuation|viewing|apprais|payment|\bpay\b|arrears|newsletter|subscribe|complain|emergenc", re.I)
@@ -246,7 +329,10 @@ _LAST_WORDS, _LAST_NEED = {"last", "surname", "family", "name", "names"}, {"last
 # Spam traps: never filled, never counted as a required field we couldn't answer.
 HONEYPOT = re.compile(r"validation\s+purposes|leave\s+(?:this|it)\s+(?:field\s+)?(?:blank|empty)|"
                       r"\b(?:do\s+not|don'?t)\s+fill\b|if\s+you\s+are\s+(?:a\s+)?human|humans?\s+(?:should|must)\s+leave|"
-                      r"\bhoneypot\b|\bhp[_-]?field\b", re.I)
+                      r"\bhoneypot\b|\bhp[_-]?field\b|"
+                      # BUG2: form services' own trap names - FormSubmit '_honey', Formspree '_gotcha', Web3Forms
+                      # 'botcheck' (live 15 Dec seekerestates: '_honey' got 'a line about us' after an error)
+                      r"(?:^|[^a-z0-9])_(?:honey|gotcha)\b|\bbotcheck\b", re.I)
 
 
 def _name_part(f: dict) -> str | None:
@@ -378,7 +464,7 @@ def pick_form(forms: list[dict]) -> dict | None:
             continue
         meta = " ".join((f["id"], f["cls"], f["action"], f["heading"], f["text"][:300]))
         score = (2 if CONTACT_LINK.search(meta) else 0) - (3 if RESIDENT.search(meta) or CAREERS.search(meta) else 0) \
-            - (2 if WRONG_FORM.search(meta) else 0)
+            - (2 if WRONG_FORM.search(meta) else 0) - (5 if booking_form(f) else 0)     # BUG1: never a booking form
         if score > best_score:
             best, best_score = f, score
     return best
@@ -885,6 +971,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         "mailto_form": bool((form.get("action") or "").strip().lower().startswith("mailto:")
                             or MAILTO_NOTE.search(" ".join((form.get("text") or "", form.get("heading") or "")))),
         "tenant_form": tenant,
+        "booking_form": booking_form(form) or ("a tenant's room / viewing / tenancy form" if tenant else None),
         "careers": bool(CAREERS.search(form["heading"] + " " + form["text"][:500] + " " + path + " " + info["title"])),
         "unfillable_required": sorted(set(unfillable))[:10], "blockers": sorted(set(blockers)), "fields": fields_out,
         "choice_last_resort": last_resort[:4], "multi_step": bool(form.get("next_vis")),
@@ -894,7 +981,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         **_captcha_note(info, captcha),
     }
     notes["usable"] = not (notes["captcha"] or notes["no_solicitation"] or notes["resident_repair_form"]
-                           or notes["careers"] or notes["unfillable_required"])
+                           or notes["careers"] or notes["unfillable_required"] or notes["booking_form"])
     return notes, plan
 
 
@@ -925,6 +1012,8 @@ def _contact_links(info: dict, here: str, *, skip_wrong: bool = False) -> list[s
 
 def wrong_form(info: dict, form: dict, notes: dict) -> str | None:
     """Why this form is the wrong place for a supplier's note, in plain words (None = a general enquiry form)."""
+    if notes.get("booking_form"):
+        return str(notes["booking_form"])
     if notes.get("resident_repair_form"):
         return "residents' repair form"
     if notes.get("careers"):
@@ -982,6 +1071,7 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
     req_mkt = marketing_required_on(ctx)
     queue, tried, errors, loaded = [start], [], [], 0
     fallback: str | None = None          # a wrong-purpose form (residents' repairs...) used only if nothing better
+    booking: dict | None = None          # BUG1: a booking / request form seen (never used; reported if nothing else)
     # Ray 16 Dec 04:30 ('no contact form found'): a stored contact page that has moved or lost its form -> the site's
     # home page and its contact links are tried too (its own pages only)
     su = urlparse(start)
@@ -1050,6 +1140,14 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
             if why:
                 notes["wrong_form"] = why
                 alts = [a for a in _alternatives(info, info["url"]) if a not in tried and a not in queue]
+                if notes.get("booking_form"):       # BUG1: never a fallback - the general form or nothing
+                    booking = booking or {**notes}
+                    if alts and (deadline is None or deadline - time.monotonic() > 12):
+                        queue = alts + queue
+                        continue
+                    if fallback is None:
+                        return booking, form, plan
+                    continue
                 if alts and fallback is None and (deadline is None or deadline - time.monotonic() > 12):
                     fallback = info["url"]          # look for the general form first; come back here if none
                     queue = alts + queue
@@ -1078,6 +1176,8 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
                     notes["toggle"] = toggled[:50]
                 notes["wrong_form"] = wrong_form(info, form, notes) or "wrong-purpose form"
                 return notes, form, plan
+    if booking:                                   # only a booking / request form: it is never filled (submit skips it)
+        return booking, None, []
     if errors and not loaded:
         return {"has_form": False, "transient": True, "reason": f"site not loading ({errors[0]})", "pages": tried}, None, []
     if details_only:                     # Ray 16 Dec 04:30: no box for our message -> ignored, not 'no form'

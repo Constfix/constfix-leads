@@ -82,6 +82,14 @@ def ch_search(ctx, name: str) -> list[dict]:
     return [_record(i) for i in d.get("items", [])]
 
 
+def ch_officer_postcodes(ctx, number: str) -> set[str]:
+    """Postcodes of the service addresses of the company's CURRENT officers at Companies House (resigned ones are
+    left out). One call. ENH1: a CH-listed address for the 'name+domain+postcode' proof."""
+    d = _ch_get(ctx, f"/company/{number}/officers", {"items_per_page": 50}) or {}
+    return {((i.get("address") or {}).get("postal_code") or "").upper().strip()
+            for i in d.get("items", []) or [] if not i.get("resigned_on")} - {""}
+
+
 def is_corporate_record(rec: dict | None) -> bool:
     return bool(rec) and rec.get("status") == "active" and rec.get("type") in CORPORATE_TYPES
 

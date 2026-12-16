@@ -18,6 +18,7 @@ class LLMError(RuntimeError):
 class LLM:
     def __init__(self, provider: str | None, key: str | None, model: str | None, db=None,
                  client: httpx.Client | None = None, monthly_cap_usd: float | None = None):
+        self.cap_fn = None            # IMP5: () -> the live cap (Ray's Settings page); set by build_context
         self.monthly_cap_usd = monthly_cap_usd
         self.provider = (provider or "").lower() or None
         self.key = key
@@ -27,6 +28,21 @@ class LLM:
         self.last_stop = None
         self.last_prefilled = False
         self.prefill_ok = True        # Anthropic assistant prefill '{' (switched off by itself if the API refuses it)
+
+    @property
+    def monthly_cap_usd(self) -> float | None:
+        fn = self.__dict__.get("cap_fn")
+        if fn is not None:
+            try:
+                return float(fn())
+            except Exception:
+                pass
+        return self.__dict__.get("_cap")
+
+    @monthly_cap_usd.setter
+    def monthly_cap_usd(self, value: float | None) -> None:
+        self.__dict__["_cap"] = value
+        self.__dict__["cap_fn"] = None      # a fixed cap set in code wins over the live one
 
     @property
     def available(self) -> bool:

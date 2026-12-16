@@ -109,6 +109,7 @@ def meta(c, limits, now: datetime, dry_run: bool) -> dict:
     last = _scalar(c, "SELECT MAX(value) FROM kv WHERE key LIKE 'job_last:%'", default=None)
     return {"dry_run": dry_run, "generated": now.strftime("%a %d %b %H:%M"),
             "paused": _kv(c, "paused") == "1", "forms_paused": _kv(c, "forms_paused") == "1",
+            "emails_paused": _kv(c, "emails_paused") == "1",
             "last_activity": (last or "")[:16].replace("T", " ")}
 
 
@@ -120,9 +121,11 @@ def today(c, limits, now: datetime, dry_run: bool) -> dict:
     sent_status = "dry_run" if dry_run else "sent"
     time_col = "created_at" if dry_run else "sent_at"
     forms = Counter()
-    for r in c.execute(f"SELECT kind FROM messages WHERE channel='form' AND status=? AND {time_col}>=? AND "
-                       f"{time_col}<?", (sent_status, a, b)):
+    accepted = 0                     # APP1: the target counts accepted forms (Ray 02:41), as on Forms / Live / the bot
+    for r in c.execute(f"SELECT m.kind, m.status, m.blocked_reason, {proof_cols(c)} FROM messages m WHERE "
+                       f"m.channel='form' AND m.status=? AND m.{time_col}>=? AND m.{time_col}<?", (sent_status, a, b)):
         forms["rotation" if r["kind"] == "rotation" else "new"] += 1
+        accepted += _form_state(r["status"], r["blocked_reason"], r["proof_level"]) in ("sent", "dry run")
     failed = _scalar(c, "SELECT COUNT(*) FROM messages WHERE channel='form' AND status='failed' AND "
                         "COALESCE(sent_at, created_at)>=? AND COALESCE(sent_at, created_at)<?", (a, b))
     emails = _scalar(c, f"SELECT COUNT(*) FROM messages WHERE channel='email' AND status=? AND {time_col}>=? "
@@ -141,7 +144,7 @@ def today(c, limits, now: datetime, dry_run: bool) -> dict:
     complaints = replies.get("complaint", 0) + _scalar(
         c, "SELECT COUNT(*) FROM events WHERE type='form_complaint' AND ts>=? AND ts<?", (a, b))
     return {"forms": {"new": forms["new"], "rotation": forms["rotation"], "total": sum(forms.values()),
-                      "target": target, "cap": cap, "failed": failed, "halved": cap < target},
+                      "accepted": accepted, "target": target, "cap": cap, "failed": failed, "halved": cap < target},
             "emails": {"sent": emails, "cap": email_cap},
             "replies": {"total": sum(v for k, v in replies.items() if k not in ("stop", "complaint")),
                         "by_type": [{"type": CAT_LABEL.get(k, k), "n": v} for k, v in replies.most_common()]},
@@ -438,6 +441,9 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
     d = now.date()
     a, b = day_bounds(d)
     target = int(_lim(limits, "forms", "start_per_day", default=250))
+    normal = target
+    if _kv(c, "forms_cap_halved_on") == d.isoformat():      # APP1: a complaint halves today's cap (forms/caps.py)
+        target //= 2
     pc = proof_cols(c)
     if dry_run:
         rows = c.execute(f"SELECT m.status, m.blocked_reason, m.created_at AS t, {pc} FROM messages m "
@@ -516,7 +522,8 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
                  and _side(r["blocked_reason"]) == "theirs")
     from ..forms.tracking import summary as _tracking
     tracking = {} if dry_run else _tracking(c, a, b)      # INV3: accepted vs automatic replies, kept apart
-    return {"target": target, "tried": tried, "counts": "attempts" if by_attempts else "accepted",
+    return {"target": target, "normal_target": normal, "halved": target < normal, "tried": tried,
+            "counts": "attempts" if by_attempts else "accepted",
             "sent": cnt["sent"], "confirmed": cnt["sent"], "by_email": by_email, "tracking": tracking,
             "unconfirmed": cnt["unconfirmed"], "failed": cnt["failed"] - theirs, "failed_theirs": theirs,
             "failed_all": cnt["failed"],
@@ -760,6 +767,8 @@ SECTIONS["messages"] = messages
 def timeline(c, limits, now: datetime, dry_run: bool) -> dict:
     """Forms (and emails) per UK hour today vs the pace needed for the forms target by the end of the window."""
     target = int(_lim(limits, "forms", "start_per_day", default=250))
+    if _kv(c, "forms_cap_halved_on") == now.date().isoformat():     # APP1: halved after a complaint
+        target //= 2
     win = _lim(limits, "forms", "window", default=None) or _lim(limits, "send_window", default={}) or {}
     sh, sm = _hm(win.get("start", "08:00"), "08:00")         # forms keep their own window (24/7 since 15 Dec)
     eh, em = _hm(win.get("end", "17:30"), "17:30")
@@ -772,7 +781,9 @@ def timeline(c, limits, now: datetime, dry_run: bool) -> dict:
     form_ok = ("m.status='dry_run'" if dry_run else
                f"(m.status='sent' OR {UNCONFIRMED_SQL})")
     col = "m.created_at" if dry_run else "m.sent_at"
-    for r in c.execute(f"SELECT m.channel, {col} AS t FROM messages m WHERE {col}>=? AND {col}<? AND "
+    accepted = 0                     # APP1: pace vs the target = accepted forms only (the bars show every send)
+    for r in c.execute(f"SELECT m.channel, m.status, m.blocked_reason, {proof_cols(c)}, {col} AS t FROM messages m "
+                       f"WHERE {col}>=? AND {col}<? AND "
                        f"((m.channel='form' AND {form_ok}) OR (m.channel='email' AND m.status=? AND "
                        f"m.kind IN ('first','followup','rotation','prospect')))",
                        (a, b, "dry_run" if dry_run else "sent")):
@@ -782,12 +793,15 @@ def timeline(c, limits, now: datetime, dry_run: bool) -> dict:
             continue
         slot = hours.setdefault(h, {"forms": 0, "emails": 0})
         slot["forms" if r["channel"] == "form" else "emails"] += 1
-    done = sum(v["forms"] for v in hours.values())
+        if r["channel"] == "form" and _form_state(r["status"], r["blocked_reason"], r["proof_level"]) in ("sent", "dry run"):
+            accepted += 1
+    sent_all = sum(v["forms"] for v in hours.values())
+    done = accepted
     frac = min(1.0, max(0.0, (now - start).total_seconds() / (end - start).total_seconds())) \
         if end > start and now.weekday() in (win.get("days", [0, 1, 2, 3, 4]) or []) else 0.0
     expected = int(round(target * frac))
     return {"hours": [{"h": f"{h:02d}", **v, "now": h == now.hour} for h, v in sorted(hours.items())],
-            "need_per_hour": round(target / span_h, 1), "target": target, "done": done,
+            "need_per_hour": round(target / span_h, 1), "target": target, "done": done, "sent": sent_all,
             "end": "midnight" if (eh, em) == (24, 0) else f"{eh:02d}:{em:02d}",
             "expected_now": expected, "ahead": done - expected, "emails": sum(v["emails"] for v in hours.values())}
 
@@ -899,7 +913,15 @@ def _cols(c, table: str) -> set:
 def changelog(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = None) -> dict:
     """What changed in the bot (newest first, last 50), from <data>/changelog.json written by each deploy."""
     from .changelog import read_changelog
-    return {"entries": read_changelog(data_dir) if data_dir is not None else []}
+    entries = read_changelog(data_dir) if data_dir is not None else []
+    today = now.date()                         # APP1: 'since yesterday' groups (UK dates, like the entries)
+    for e in entries:
+        try:
+            age = (today - date.fromisoformat(e["date"])).days
+        except ValueError:
+            age = 99
+        e["group"] = "today" if age <= 0 else "yesterday" if age == 1 else "earlier"
+    return {"entries": entries, "since_yesterday": sum(1 for e in entries if e["group"] != "earlier")}
 
 
 WITH_DIR = {"forms": forms_tab, "health": health, "changelog": changelog}

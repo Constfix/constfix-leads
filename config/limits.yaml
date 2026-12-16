@@ -137,6 +137,9 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
                                    # error says it must be ticked). Optional marketing boxes always stay unticked.
   server_error_retry_hours: 6      # their site errored (HTTP 5xx): one more try this many hours later, then broken
   by_hand_per_day: 30              # Ray (16 Dec 00:13): 'send by hand' list (their firewall / broken mail), best first
+  captcha_queue: false             # Ray (16 Dec 04:57 Tbilisi, "2 skip"): forms with a CAPTCHA / 'confirm you're human'
+                                   # check are SKIPPED - no CAPTCHA queue for Ray (assist off whatever /assist says),
+                                   # firms parked there are marked 'form doesn't work' (kept, never deleted).
   plain_retry_after_firewall: true # Ray (16 Dec 04:12 Tbilisi): a form a firewall refused for its CONTENT (403 / 406)
                                    # gets ONE resend with plainer wording (forms/reword.py). Never a bot challenge,
                                    # 'bad bot' or rate limit: those would need disguising the bot.
@@ -173,4 +176,8 @@ identity:
 llm:
   monthly_cap_usd: 50              # Ray (15 Dec 17:36): "ai this month cost increase it its okey" - was 5
 
+checker:
+  rejudge:                         # BUG1 (16 Dec): verified firms nobody has contacted, judged once with the CURRENT fit
+    on: false                      # rules (checker/rejudge.py). OFF until the dry-run report is read: 'leadbot
+    per_hour: 200                  # checker.rejudge --report'. Then on: up to per_hour firms an hour, clear rejects only.
 daily_report_time: "18:00"

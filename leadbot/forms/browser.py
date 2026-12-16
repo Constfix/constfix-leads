@@ -361,6 +361,9 @@ __NEXT_HELPER__
       if (e.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) h = txt(e);
     return h.slice(0, 200); };
   let n = 0;
+  // BUG2: markers left by an earlier read (a form their script copied or re-drew since) never point at two boxes
+  document.querySelectorAll('[data-lb]').forEach(e => e.removeAttribute('data-lb'));
+  document.querySelectorAll('[data-lbf]').forEach(e => e.removeAttribute('data-lbf'));
   // IMP6 16 Dec: a contact box NOT inside a <form> (a JavaScript widget posting by fetch / XHR: name / email /
   // message boxes and a Send button in a div). Taken only when one container holds a visible message textarea, a
   // visible email box and a Send-type button (button, input or a link); never around a real <form>; at most 20
@@ -384,7 +387,6 @@ __NEXT_HELPER__
       }
     }
   }
-  document.querySelectorAll('[data-lbf]').forEach(e => e.removeAttribute('data-lbf'));   // no stale marks
   const containers = [...Array.from(document.forms), ...widgets];
   const forms = containers.map((f, k) => {
     const pseudo = f.tagName !== 'FORM';

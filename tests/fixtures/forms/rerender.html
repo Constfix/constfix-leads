@@ -1,0 +1,29 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<!-- BUG2, Ray 16 Dec 05:02 (live remlimited.com, 01:01 UTC): our answers were typed (and typed again) but the form
+     was empty at Send. ?w=keyup: their script keeps its own copy of the answers from key presses only and redraws every
+     box from that copy on any change - a value put in without key presses is wiped. ?w=always: their script empties
+     every box shortly after any change or typing - nothing can stay. -->
+<form id="f" action="/submit" method="post">
+  <p><label for="n">Your Name *</label><input id="n" name="name" required></p>
+  <p><label for="e">Email Address *</label><input id="e" type="email" name="email" required></p>
+  <p><label for="p">Contact Number</label><input id="p" type="tel" name="phone"></p>
+  <p><label for="t">Enquiry Type</label><select id="t" name="type"><option value="general">General Enquiries</option>
+     <option value="lettings">Lettings</option></select></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Submit</button>
+</form>
+<script>
+const w = new URLSearchParams(location.search).get('w') || 'keyup';
+const f = document.getElementById('f');
+const boxes = () => Array.from(f.querySelectorAll('input, textarea'));
+if (w === 'keyup') {
+  const state = {};
+  f.addEventListener('keyup', e => { if (e.target.name) state[e.target.name] = e.target.value; });
+  f.addEventListener('change', () => { for (const b of boxes()) b.value = state[b.name] || ''; });
+} else {
+  let t = null;
+  const wipe = () => { clearTimeout(t); t = setTimeout(() => { for (const b of boxes()) b.value = ''; }, 150); };
+  f.addEventListener('change', wipe); f.addEventListener('input', wipe);
+}
+</script>
+</body></html>

@@ -56,12 +56,28 @@ def parse_tag_message(msg: str) -> dict:
     area, body = "other", []
     for ln in lines[1:]:
         m = re.match(r"^\s*area\s*:\s*([a-z]+)\s*$", ln, re.I)
-        if m and m.group(1).lower() in AREAS:
-            area = m.group(1).lower()
+        if m and AREA_ALIASES.get(m.group(1).lower(), m.group(1).lower()) in AREAS:
+            area = AREA_ALIASES.get(m.group(1).lower(), m.group(1).lower())
             continue
         body.append(ln)
     text = " ".join(" ".join(body).split())
-    return {"title": title[:100], "text": text[:600], "area": area}
+    # APP1: titles were cut at 100 characters and texts at 600 mid-word (5 of 11 notes on 15-16 Dec)
+    return {"title": _cut(title, 160), "text": _cut(text, 1500), "area": area}
+
+
+# release notes use these words too (APP1: 'checker', 'finder', 'app' all showed as 'other')
+AREA_ALIASES = {"checker": "leads", "finder": "leads", "supply": "leads", "quality": "leads", "app": "dashboard",
+                "webapp": "dashboard", "mail": "email", "emails": "email", "reply": "replies", "report": "reports",
+                "ops": "server", "deploy": "server"}
+
+
+def _cut(s: str, n: int) -> str:
+    s = " ".join((s or "").split())
+    if len(s) <= n:
+        return s
+    head = s[: n - 1]
+    sp = head.rfind(" ")
+    return (head[:sp] if sp > n // 2 else head).rstrip(" ,;:-") + "…"
 
 
 # ---------------------------------------------------------------- quiet window
@@ -240,14 +256,37 @@ MODULES: dict[str, dict] = {
     "outreach_mail.reclassify": {"pos": set(), "flags": {"--days": _int(1, 90)}},
     "tools.ack_dns": {"pos": set(), "flags": {"--days": _int(1, 14), "--limit": _int(1, 300)}},
     "finder.ctlog": {"pos": set(), "flags": {"--report": None}},        # agent 10: CT new-website feed (read-only)
+    "finder.new_blocks": {"pos": set(), "flags": {"--report": None}},   # IMP6: new block companies (read-only)
     "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
     "finder.ico": {"pos": set(), "flags": {"--report": None}},          # read-only report (agent 6)
     "checker.records": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},   # dry run only: no --apply here
+    # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
+    "checker.oddities": {"pos": set(), "flags": {"--report": None, "--status": _choice("verified", "contacted"),
+                                                 "--limit": _int(1, 5000)}},
+    # BUG1: read-only dry run of the one-time re-judge of verified, never-contacted firms (crawl cache, no AI; no
+    # --undo / --apply here)
+    "checker.rejudge": {"pos": set(), "flags": {"--report": None, "--limit": _int(1, 5000), "--examples": _int(1, 50)}},
     # IMP3: read-only - the last N hours' form failures grouped by what went wrong (no --db, nothing written)
     "tools.failure_report": {"pos": set(), "flags": {"--hours": _int(1, 168), "--top": _int(1, 30)}},
     # IMP3: read-only - AI spend this month, pace, the date the monthly cap would run out, spend by purpose
     "ai_guard": {"pos": set(), "flags": {"--report": None}},
     "checker.big_managers": {"pos": set(), "flags": {"--report": None}},   # IMP4: big block managers (read-only)
+    # ENH1: read-only replay of the 'name+domain+postcode' PECR proof on recent PECR rejects (crawl cache only,
+    # read-only Companies House look-ups capped by --ch-max); never changes anything
+    # ENH1: read-only - past segment / 'property sourcing' rejects that are landlord companies / home managers now,
+    # and verified finance-only firms (crawl cache only, no AI, no Companies House)
+    "checker.landlords": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--examples": _int(1, 30)}},
+    # ENH1: read-only - past 'mortgage broker / conveyancer' rejects judged again on their own pages (crawl cache)
+    "checker.finance_legal": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14)}},
+    # ENH1: read-only - past area rejects decided again (crawl cache; --fetch-extra: one polite page per firm into a
+    # throw-away cache, max 200, nothing stored)
+    "finder.quota": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30)}},   # ENH1: source yield (read-only)
+    "checker.area": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--examples": _int(1, 30),
+                                             "--fetch-extra": None}},
+    # --fetch-extra: at most one more page per firm (max 200), politely, into a throw-away cache (nothing stored)
+    "checker.namepostcode": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--n": _int(1, 2000),
+                                                     "--ch-max": _int(1, 3000), "--examples": _int(1, 30),
+                                                     "--no-postcode-only": None, "--fetch-extra": None}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")

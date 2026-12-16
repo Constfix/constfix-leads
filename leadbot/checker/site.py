@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from urllib.parse import unquote, urljoin, urlparse
+from urllib.parse import unquote, unquote_plus, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -163,6 +163,17 @@ class Site:
     portals: dict = field(default_factory=dict)            # repair portal it links to / embeds -> url (agent 5)
     error: str | None = None
     legal_links: list[str] = field(default_factory=list)  # the home page's privacy / terms / complaints / cookie links
+    site_name: str = ""                                    # home page og:site_name, as written (IMP6: junk names)
+    # ENH1 (16 Dec): the home page's own names, as written: og:site_name, <title>, first two h1, schema.org
+    # Organization 'name' (heads) and schema.org 'legalName' (ld_legal) - for the 'name+domain+postcode' PECR proof
+    heads: list[str] = field(default_factory=list)
+    ld_legal: list[str] = field(default_factory=list)
+    # ENH1 (16 Dec, 2nd step): postcodes only the wider reading finds (lower case / odd spacing, schema.org
+    # PostalAddress, map embeds, data-*address attributes) -> url; and the home page's 'find us' / 'contact' /
+    # 'about' links in order of preference. Both for the PECR proof only (site.postcodes, used for the area, is as before)
+    pc_more: dict[str, str] = field(default_factory=dict)
+    more_links: list[str] = field(default_factory=list)
+    more_read: tuple | None = None                         # fetch_more's result, so the page is read once per check
 
     @property
     def text(self) -> str:
@@ -237,6 +248,146 @@ def _same_site(url: str, domains: set[str]) -> bool:
     return any(d == x or d.endswith("." + x) for x in domains)
 
 
+# ---------------------------------------------------------------- wider postcode reading (ENH1, PECR proof only)
+# A real UK postcode shape (outward code letters / incode letters as Royal Mail uses them), any case, the two halves
+# with no space, one or two spaces or a non-breaking space between them: 'se1 1aa', 'SE11AA', 'SE1\u00a01AA'.
+_PC_OUT = (r"(?:[A-PR-UWYZ][0-9][0-9]?|[A-PR-UWYZ][A-HK-Y][0-9][0-9]?|[A-PR-UWYZ][0-9][A-HJKPSTUW]|"
+           r"[A-PR-UWYZ][A-HK-Y][0-9][ABEHMNPRVWXY])")
+_PC_IN = r"[0-9][ABD-HJLNP-UW-Z]{2}"
+LOOSE_PC_RE = re.compile(r"(?<![A-Za-z0-9])(" + _PC_OUT + r")[\s\u00a0]{0,3}(" + _PC_IN + r")(?![A-Za-z0-9])", re.I)
+MAP_RE = re.compile(r"(?i)google\.[a-z.]+/maps|maps\.google\.|maps\.app\.goo\.gl|maps\.apple\.com|bing\.com/maps|"
+                    r"openstreetmap\.org")
+_ADDR_ATTR = re.compile(r"(?i)^data-.*(?:address|postcode|postal|location)")
+# one more page for the PECR proof: 'find us' / 'visit us' / offices / branches first, then contact, then about
+MORE_FIND_RE = re.compile(r"(?i)find[\s_-]?us|visit[\s_-]?us|where[\s_-]?(?:we[\s_-]?are|to[\s_-]?find)|how[\s_-]?to[\s_-]?find|"
+                          r"our[\s_-]?offices?|\boffices?\b|\blocations?\b|\bbranch(?:es)?\b|directions|\bmaps?\b")
+MORE_CONTACT_RE = re.compile(r"(?i)contact|get[\s_-]?in[\s_-]?touch|enquir|talk[\s_-]?to[\s_-]?us|speak[\s_-]?to[\s_-]?us")
+MORE_ABOUT_RE = re.compile(r"(?i)about|who[\s_-]?we[\s_-]?are|our[\s_-]?(?:story|company|team|people|history)|meet[\s_-]")
+
+
+def loose_postcodes(text: str | None) -> list[str]:
+    """'se1 1aa', 'SE11AA', 'Se1  1Aa' -> ['SE1 1AA'] (shape-checked, so 'b2 3rd' style noise is rare)."""
+    return list(dict.fromkeys(f"{m.group(1).upper()} {m.group(2).upper()}" for m in LOOSE_PC_RE.finditer(text or "")))
+
+
+def more_postcodes(soup, scan: str) -> list[str]:
+    """Postcodes the usual (upper case) reading misses on a page: lower case / odd spacing in the text (header and
+    footer included), schema.org PostalAddress postalCode in JSON-LD, a Google / Apple / Bing / OpenStreetMap map
+    embed or link that carries the address, data-*address / data-*postcode attributes. Call before scripts and
+    iframes are removed from the soup."""
+    import json as _json
+    out = loose_postcodes(scan)
+    for s in soup.find_all("script", attrs={"type": re.compile(r"ld\+json", re.I)})[:8]:
+        try:
+            stack = [_json.loads(s.string or s.get_text() or "")]
+        except ValueError:
+            continue
+        seen = 0
+        while stack and seen < 400:
+            d = stack.pop()
+            seen += 1
+            if isinstance(d, list):
+                stack.extend(d[:80])
+            elif isinstance(d, dict):
+                for k, v in d.items():
+                    if isinstance(v, str) and k.lower() in ("postalcode", "postcode", "streetaddress"):
+                        out += loose_postcodes(v)
+                    elif isinstance(v, (dict, list)):
+                        stack.append(v)
+    for el in soup.find_all(["iframe", "a"])[:400]:
+        u = str(el.get("src") or el.get("data-src") or el.get("href") or "")
+        if MAP_RE.search(u):
+            out += loose_postcodes(unquote_plus(u))
+    for el in soup.find_all(attrs=lambda a: bool(a))[:3000]:
+        for k, v in (el.attrs or {}).items():
+            if _ADDR_ATTR.match(k) and isinstance(v, str):
+                out += loose_postcodes(unquote_plus(v))
+    return list(dict.fromkeys(out))
+
+
+def more_links(html: str, base: str, domains: set[str]) -> list[str]:
+    """The home page's same-site 'find us' / 'visit us' / offices links, then contact, then about links: where one
+    more page may show the firm's address (PECR proof)."""
+    ranked: dict[str, int] = {}
+    for a in BeautifulSoup(html or "", "lxml").find_all("a", href=True):
+        url = urljoin(base, a["href"].strip()).split("#")[0]
+        p = urlparse(url)
+        if p.scheme not in ("http", "https") or not _same_site(url, domains) or p.path.lower().endswith(SKIP_EXT) \
+                or p.path in ("", "/"):
+            continue
+        label = unquote(p.path) + " " + a.get_text(" ")
+        if any(rx.search(label) for _k, rx in LEGAL_KINDS):
+            continue
+        rank = 0 if MORE_FIND_RE.search(label) else 1 if MORE_CONTACT_RE.search(label) else \
+            2 if MORE_ABOUT_RE.search(label) else None
+        if rank is not None and (url not in ranked or rank < ranked[url]):
+            ranked[url] = rank
+    return sorted(ranked, key=lambda u: (ranked[u], len(u)))[:12]
+
+
+def fetch_more(fetcher, site: Site) -> tuple[SitePage | None, list[str], str | None]:
+    """ONE more page of the firm's own site for the PECR proof / area check (a 'find us' / contact / about link from the home page
+    that wasn't read), through the same polite fetcher (robots.txt, per-host delay, cache). Only a GET: no form is
+    touched. -> (page or None, postcodes on it, url tried or None). Adds nothing to the Site's pages; the result is
+    kept on site.more_read so the area check and the PECR proof read the same page once."""
+    if site.more_read is not None:
+        return site.more_read
+    site.more_read = res = _fetch_more(fetcher, site)
+    return res
+
+
+def _fetch_more(fetcher, site: Site) -> tuple[SitePage | None, list[str], str | None]:
+    done = {p.url.rstrip("/") for p in site.pages}
+    url = next((u for u in site.more_links if u.rstrip("/") not in done), None)
+    if url is None or not site.pages:
+        return None, [], None
+    page = fetcher.get(url)
+    if not page.ok or not _same_site(page.final_url, site.domains) or page.final_url.rstrip("/") in done:
+        return None, [], url
+    soup = BeautifulSoup(page.text, "lxml")
+    try:
+        pcs = more_postcodes(soup, "")
+    except Exception:           # noqa: BLE001
+        pcs = []
+    text, blocks = _visible(soup)
+    scan = " ".join(soup.get_text(" ").split())
+    pcs = list(dict.fromkeys(loose_postcodes(scan) + pcs))
+    return SitePage(url=page.final_url, kind="more", text=text, blocks=blocks, scan=scan, body=""), pcs, url
+
+
+LD_ORG_TYPES = {"organization", "corporation", "localbusiness", "realestateagent", "professionalservice",
+                "homeandconstructionbusiness", "generalcontractor", "legalservice", "insuranceagency"}
+
+
+def ld_org_names(soup) -> tuple[list[str], list[str]]:
+    """schema.org JSON-LD on the page: Organization-type 'name's and 'legalName's -> (names, legal names)."""
+    import json as _json
+    names: list[str] = []
+    legal: list[str] = []
+    for s in soup.find_all("script", attrs={"type": re.compile(r"ld\+json", re.I)})[:8]:
+        try:
+            stack = [_json.loads(s.string or s.get_text() or "")]
+        except ValueError:
+            continue
+        seen = 0
+        while stack and seen < 300:
+            d = stack.pop()
+            seen += 1
+            if isinstance(d, list):
+                stack.extend(d[:60])
+                continue
+            if not isinstance(d, dict):
+                continue
+            t = d.get("@type")
+            if any(isinstance(x, str) and x.lower() in LD_ORG_TYPES for x in (t if isinstance(t, list) else [t])):
+                if isinstance(d.get("name"), str) and d["name"].strip():
+                    names.append(" ".join(d["name"].split())[:150])
+                if isinstance(d.get("legalName"), str) and d["legalName"].strip():
+                    legal.append(" ".join(d["legalName"].split())[:150])
+            stack.extend(v for v in d.values() if isinstance(v, (dict, list)))
+    return list(dict.fromkeys(names))[:5], list(dict.fromkeys(legal))[:5]
+
+
 def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
     soup = BeautifulSoup(html, "lxml")
     if kind == "home":
@@ -245,6 +396,15 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
             bits.append(m.get("content") or "")
         bits += [h.get_text(" ") for h in soup.find_all("h1")[:2]]
         site.strong = " ".join(" ".join(bits).split()).lower()
+        og = soup.find("meta", property="og:site_name") or soup.find("meta", attrs={"name": "application-name"})
+        site.site_name = " ".join(str((og.get("content") if og else "") or "").split())[:120]
+        try:                        # ENH1: the site's own names, as written (checker/namepostcode.py)
+            heads = [m.get("content") or "" for m in soup.find_all("meta", property="og:site_name")]
+            heads += [soup.title.get_text(" ") if soup.title else ""] + [h.get_text(" ") for h in soup.find_all("h1")[:2]]
+            ld_names, site.ld_legal = ld_org_names(soup)
+            site.heads = [h for h in dict.fromkeys(" ".join(x.split())[:150] for x in heads + ld_names) if h]
+        except Exception:           # noqa: BLE001 - names are extra, never stop the crawl
+            pass
     # repair-reporting portals the firm links to or embeds (Fixflo, Dwellant: leadbot/portal_hosts.py): a strong-lead
     # signal (agent 5, Ray 16 Dec 00:15). Only recorded here; the portal itself is never used for our message.
     from leadbot.portal_hosts import portal_of                              # no dependencies: no import cycle
@@ -305,6 +465,11 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
     if vendors:
         site.js_forms.append({"url": url, "vendors": vendors, "page_kind": kind, "captcha_kinds": caps,
                               **note_fields(whole)})
+    try:                            # ENH1: JSON-LD / map embeds / data attributes, before scripts and iframes go
+        for pc in more_postcodes(soup, ""):
+            site.pc_more.setdefault(pc, url)
+    except Exception:               # noqa: BLE001 - extra, never stops the crawl
+        pass
     text, blocks = _visible(soup)
     site.page_no_solicit[url] = bool(NO_SOLICIT_RE.search(text))
     # pattern searches run on a copy joined WITH a space between elements: '<span>020 8123 2300</span><span>
@@ -322,6 +487,8 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
             site.phones.setdefault(p, url)
     for m in POSTCODE_RE.finditer(hay):
         site.postcodes.setdefault(f"{m.group(1)} {m.group(2)}", url)
+    for pc in loose_postcodes(scan):            # ENH1: lower case / odd spacing (visible text, header and footer)
+        site.pc_more.setdefault(pc, url)
     for no, quote in company_numbers(hay):
         if no not in [c[0] for c in site.company_numbers]:
             site.company_numbers.append((no, quote, url))
@@ -657,6 +824,10 @@ def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES,
         site.domains.add(final)
     links = _links(home.text, home.final_url, site.domains)
     site.legal_links = legal_links(home.text, home.final_url, site.domains)
+    try:
+        site.more_links = more_links(home.text, home.final_url, site.domains)
+    except Exception:               # noqa: BLE001
+        pass
     site.pages.append(_parse(site, home.final_url, home.text, "home"))
     base = f"{urlparse(home.final_url).scheme}://{urlparse(home.final_url).netloc}"
     seen = {home.final_url.rstrip("/")}

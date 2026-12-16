@@ -98,6 +98,12 @@ def _item(t: str, icon: str, text: str, sub: str = "", *, kind: str, grey: bool 
 def counters(conn, limits: dict, now: datetime, dry_run: bool) -> dict:
     a = _day_start(now)
     target = int(_lim(limits, "forms", "start_per_day", default=250))
+    try:                                   # APP1: a complaint halves today's cap (forms/caps.py), as Today shows
+        r = conn.execute("SELECT value FROM kv WHERE key='forms_cap_halved_on'").fetchone()
+        halved = bool(r) and r[0] == now.date().isoformat()
+    except sqlite3.Error:
+        halved = False
+    target = target // 2 if halved else target
     if dry_run:
         forms = conn.execute("SELECT COUNT(*) FROM messages WHERE status='dry_run' AND created_at>=? "
                              "AND channel='form'", (a,)).fetchone()[0]
@@ -128,10 +134,19 @@ def counters(conn, limits: dict, now: datetime, dry_run: bool) -> dict:
     start = _lim(limits, "send_window", "start", default="08:00") or "08:00"
     end = _lim(limits, "send_window", "end", default="17:30") or "17:30"
     hm = now.strftime("%H:%M")
-    window_open = now.weekday() in days and start <= hm < end
     ew = _lim(limits, "email", "cold_window") or {}          # IMP4: Ray's cold-email window (08:00-12:00 weekdays)
     e_start, e_end = ew.get("start") or start, ew.get("end") or end
-    email_open = now.weekday() in (ew.get("days") or days) and e_start <= hm < e_end
+    e_days = list(ew.get("days") or days)
+    email_open = now.weekday() in e_days and e_start <= hm < e_end
+    window_open = now.weekday() in days and start <= hm < end
+    # APP1: forms keep their own hours (forms.window, 24/7 since 15 Dec), as on the Forms tab. The Live line said
+    # 'Sending window 08:00-17:30: closed now' in the evening while forms were going out.
+    fw = _lim(limits, "forms", "window", default=None)
+    fw = fw if isinstance(fw, dict) and fw else {"days": days, "start": start, "end": end}
+    f_days, f_start, f_end = list(fw.get("days", days) or []), str(fw.get("start") or start), str(fw.get("end") or end)
+    forms_open = now.weekday() in f_days and f_start <= hm < f_end
+    forms_window = "round the clock" if (f_start, f_end) == ("00:00", "24:00") and len(set(f_days)) == 7 \
+        else f"{f_start}–{f_end} {_days_words(f_days)}"
     try:            # IMP4: big block managers waiting in the email lane (firms.big_blocks >= the limit)
         need = int(_lim(limits, "email", "big_manager_min_blocks", default=20) or 20)
         big_lane = int(conn.execute("SELECT COUNT(*) FROM firms WHERE channel='email' AND status IN "
@@ -150,12 +165,27 @@ def counters(conn, limits: dict, now: datetime, dry_run: bool) -> dict:
         portal_lane = 0
     if dry_run:
         unconfirmed = failed = failed_all = 0
-    return {"forms": int(forms), "forms_target": target, "forms_confirmed": int(forms) - unconfirmed,
+    return {"forms": int(forms), "forms_target": target, "forms_halved": halved, "forms_confirmed": int(forms) - unconfirmed,
             "forms_tried": int(forms) + int(failed_all),         # Ray 02:41: '500 accepted / N tried'
             "forms_unconfirmed": unconfirmed, "forms_failed": int(failed), "emails": int(emails), "emails_cap": cap,
             "window_open": window_open, "window": f"{start}–{end}", "dry_run": dry_run, "big_managers_email": big_lane,
             "portal_users_email": portal_lane,
-            "email_window": f"{e_start}–{e_end}", "email_window_open": email_open}
+            "email_window": f"{e_start}–{e_end}", "email_window_open": email_open, "email_days": _days_words(e_days),
+            "forms_open": forms_open, "forms_window": forms_window}
+
+
+def _days_words(days) -> str:
+    """'on weekdays' / 'every day' / 'on Mon, Tue, Sat' (Ray can change the email days in Settings)."""
+    try:
+        d = sorted({int(x) for x in days})
+    except (TypeError, ValueError):
+        return ""
+    if d == [0, 1, 2, 3, 4]:
+        return "on weekdays"
+    if d == list(range(7)):
+        return "every day"
+    names = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    return "on " + ", ".join(names[i] for i in d if 0 <= i <= 6)
 
 
 def feed(conn, limits: dict, now: datetime, dry_run: bool, data_dir: Path | None = None,

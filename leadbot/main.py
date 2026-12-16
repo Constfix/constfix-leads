@@ -46,6 +46,9 @@ def _in_forms_window(ctx) -> bool:
         win.get("start", "08:00") <= now.strftime("%H:%M") < win.get("end", "17:30")
 
 
+EMAIL_JOBS = ("send", "prospects")          # cold email jobs ('Pause cold emails' in the app's Settings)
+
+
 class Job:
     def __init__(self, name, fn, every: timedelta | None = None, at: str | None = None, weekday: int | None = None,
                  when=None, pausable: bool = True, lane: str = "main", urgent=None, urgent_every: timedelta | None = None):
@@ -59,6 +62,8 @@ class Job:
 
     def due(self, ctx) -> bool:
         if self.pausable and ctx.paused:
+            return False
+        if self.name in EMAIL_JOBS and getattr(ctx, "emails_paused", False):   # IMP5: Settings -> Pause cold emails
             return False
         if self.when and not self.when(ctx):
             return False
@@ -98,7 +103,7 @@ class Job:
             if self.failures == 3:
                 at = f" at {info['where']}" if info.get("where") else ""
                 ctx.notifier.alert(f"The '{self.name}' job has failed 3 times in a row ({type(e).__name__}{at}). "
-                                   f"I'll keep retrying.")
+                                   f"I'll keep retrying.", kind="problem")
 
 
 _SECRET = re.compile(r"(?i)\b(api[_-]?key|access[_-]?token|token|secret|password|passwd|pwd|authorization|bearer|"
@@ -168,8 +173,27 @@ def job_supply(ctx):
 
 
 def job_new_companies(ctx):
-    """Companies House: our SIC codes incorporated in the last 3 days, our postcode areas -> the bulk queue (free)."""
+    """Companies House: our SIC codes incorporated in the last 3 days, our postcode areas -> the bulk queue (free).
+    ENH1: while the register file is used up, once per snapshot the last 3 weeks too (finder/gap.py)."""
     from .finder.new_companies import run
+    run(ctx)
+    try:
+        from .finder.gap import backfill
+        res = backfill(ctx)
+        if res:
+            log.info("gap backfill: %s new companies queued from %s SIC codes", res["queued"], res["codes"])
+    except Exception:
+        log.exception("gap backfill failed")
+
+
+def job_new_blocks(ctx):
+    """Weekly (IMP6): residents' block companies set up in the last 14 days -> their managing agent gets a 'new block'
+    boost and goes to the front of the agent queue (finder/new_blocks.py; Companies House, free). ENH1: checked daily,
+    runs daily while the register file is used up, weekly otherwise (finder/gap.py)."""
+    from .finder.gap import new_blocks_due
+    if not new_blocks_due(ctx):
+        return
+    from .finder.new_blocks import run
     run(ctx)
 
 
@@ -275,7 +299,7 @@ def job_placement(ctx):
     if res.get("checked") and ctx.db.kv_get("placement_report_pending") == "1":
         ctx.db.kv_set("placement_report_pending", "0")
         ctx.notifier.send(f"Spam check: {res.get('inbox', 0)} in inbox, {res.get('spam', 0)} in spam, "
-                          f"{res.get('missing', 0)} missing.")
+                          f"{res.get('missing', 0)} missing.", kind="report")
 
 
 def _placement_hours(ctx) -> bool:
@@ -312,12 +336,12 @@ def job_report(ctx):
         caps = daily_caps(ctx)
     except Exception:
         pass
-    ctx.notifier.send(daily_report(ctx, health, caps))
+    ctx.notifier.send(daily_report(ctx, health, caps), kind="report")
 
 
 def job_brain(ctx):
     from .brain import weekly
-    ctx.notifier.send(weekly(ctx))
+    ctx.notifier.send(weekly(ctx), kind="report")
 
 
 def job_trial(ctx):
@@ -326,7 +350,7 @@ def job_trial(ctx):
     if first and (ctx.now().date() - datetime.fromisoformat(first).date()).days >= 28:
         last = ctx.db.kv_get("trial_report_on")
         if not last or (ctx.now().date() - datetime.fromisoformat(last).date()).days >= 28:
-            ctx.notifier.send(source_trial_report(ctx))
+            ctx.notifier.send(source_trial_report(ctx), kind="report")
             ctx.db.kv_set("trial_report_on", ctx.now().date().isoformat())
 
 
@@ -390,6 +414,60 @@ def job_activity_sweep(ctx):
                  res["ranked_low"])
 
 
+def job_pecr_name_sweep(ctx):
+    """ENH1 (16 Dec): the 7 days of 'not confirmed corporate (PECR)' rejects before this release, once per firm, in
+    batches: the 'name+domain+postcode' proof runs first (dry run) and only the firms it passes go back to the
+    checker for a full re-check (checker/namepostcode.py)."""
+    from .checker.namepostcode import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("looked"):
+        log.info("PECR name+domain+postcode sweep: %s looked at, %s pass, %s back to the checker", res["looked"],
+                 res["passed"], res["requeued"])
+
+
+def job_landlord_sweep(ctx):
+    """ENH1 (Ray 16 Dec 03:00 'its about lead'): the 7 days of 'no target segment fit' rejects and 'property sourcing'
+    drops before this release that are now landlord companies / home managers go back to the checker; verified
+    finance-only firms nobody has contacted are taken out (checker/landlords.py, once per firm)."""
+    from .checker.landlords import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("looked"):
+        log.info("landlord sweep: %s looked at, %s now target types (%s back to the checker), %s finance-only out",
+                 res["looked"], res["leads"], res["requeued"], res["finance_out"])
+
+
+def job_finance_legal_sweep(ctx):
+    """ENH1: the 9 days of 'mortgage broker / conveyancer' rejects before this release that are really property firms
+    (surveyors, estate / letting agents) go back to the checker, once per firm (checker/finance_legal.py)."""
+    from .checker.finance_legal import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("looked"):
+        log.info("mortgage/conveyancer re-judge: %s looked at, %s property firms back to the checker", res["looked"],
+                 res["requeued"])
+
+
+def job_rejudge(ctx):
+    """BUG1 (coordinator 16 Dec): verified firms nobody has contacted, judged once with the CURRENT fit rules (not a
+    property business, works abroad, finance-only, the second look at the mortgage / sourcing drops) - a clear reject
+    is taken out (rejected + reason, reversible: checker/rejudge.py --undo). Switch + pace: limits checker.rejudge
+    {on, per_hour} (off by default: read the dry-run report first)."""
+    from .checker.rejudge import run
+    res = run(ctx)
+    if res and res.get("looked"):
+        log.info("re-judge: %s verified firms looked at, %s dropped %s, %s without pages", res["looked"],
+                 res["dropped"], res["rules"], res["no_site"])
+
+
+def job_area_sweep(ctx):
+    """ENH1: the 9 days of 'area unknown' / 'outside area' rejects before this release that the area check now places
+    in London + about an hour go back to the checker, once per firm (checker/area.py)."""
+    from .checker.area import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("looked"):
+        log.info("area re-check: %s looked at, %s now in area, %s back to the checker", res["looked"], res["in_area"],
+                 res["requeued"])
+
+
 def job_ico(ctx):
     """Agent 6 (idea #8): ICO register of fee payers -> companies with a property name in our areas -> finder.
     The register is downloaded at most once a day (only when the ICO's file changed); lookups every run."""
@@ -414,6 +492,11 @@ def job_form_filter(ctx):
         reword.run(ctx)
     except Exception as e:                 # noqa: BLE001 - never stops the job
         log.warning("plain resend: %s", e)
+    try:                                   # Ray 16 Dec 04:57 Tbilisi: no CAPTCHA queue - skip those forms
+        from .assist.core import close_queue
+        close_queue(ctx)
+    except Exception as e:                 # noqa: BLE001 - never stops the job
+        log.warning("captcha queue close: %s", e)
     try:                                   # Ray 16 Dec 04:04 Tbilisi: no send-by-hand list - close what is open
         from .forms import by_hand
         by_hand.close_open(ctx)
@@ -519,7 +602,7 @@ def job_failure_report(ctx):
 
 def job_weekly_report(ctx):
     from .report import weekly_report
-    ctx.notifier.send(weekly_report(ctx))
+    ctx.notifier.send(weekly_report(ctx), kind="report")
 
 
 def job_backup(ctx):
@@ -549,6 +632,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("bulk_load", job_bulk_load, every=timedelta(minutes=20), lane="find", urgent=_bulk_load_urgent,
             urgent_every=TOPUP_EVERY),
         Job("new_companies", job_new_companies, every=timedelta(hours=6), lane="find"),
+        Job("new_blocks", job_new_blocks, every=timedelta(days=1), lane="find"),   # IMP6 weekly; ENH1: daily in the gap
         Job("awards", job_awards, at="07:40", lane="find"),
         Job("check", job_check, every=timedelta(minutes=1), lane="check"),
         Job("recheck", job_recheck, every=timedelta(hours=1), lane="check"),
@@ -581,6 +665,11 @@ def jobs(ctx=None) -> list[Job]:
         Job("form_predict", job_form_predict, at="02:40"),
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
+        Job("pecr_name_sweep", job_pecr_name_sweep, every=timedelta(hours=2), lane="find"),   # ENH1: once per firm
+        Job("landlord_sweep", job_landlord_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
+        Job("finance_legal_sweep", job_finance_legal_sweep, every=timedelta(hours=2), lane="find"),  # ENH1: once
+        Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm
+        Job("rejudge", job_rejudge, every=timedelta(hours=1), lane="find"),     # BUG1: once per firm, off by default
         Job("potential", job_potential, every=timedelta(hours=1), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
@@ -602,7 +691,7 @@ PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
-             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "tools.failure_report",
+             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "checker.namepostcode", "checker.landlords", "checker.finance_legal", "checker.area", "tools.failure_report",
              "ai_guard", "checker.big_managers")
 PREIMPORT_SKIP = ("webapp.__main__",)       # entry points run code when imported
 

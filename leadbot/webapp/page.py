@@ -64,7 +64,7 @@ svg text{fill:var(--hint);font-size:9px}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{font-size:12px;min-width:340px}.tw td,.tw th{padding:4px 3px}
 .search{width:100%;padding:10px 12px;font-size:16px;border-radius:10px;border:1px solid rgba(127,127,127,.35);
 background:var(--bg);color:var(--fg);margin:10px 0 2px}
-details{margin:4px 0}summary{cursor:pointer;font-size:13px}pre{white-space:pre-wrap;font:12px/1.4 inherit;margin:6px 0;
+details{margin:4px 0}summary{cursor:pointer;font-size:13px}pre{white-space:pre-wrap;font-size:13px;line-height:1.4;font-family:inherit;margin:6px 0;
 background:var(--bg);padding:8px;border-radius:8px}.grey{opacity:.45}
 .feed{list-style:none;margin:0;padding:0}.feed li{display:flex;gap:8px;align-items:flex-start;padding:8px 0;
 border-bottom:1px solid rgba(127,127,127,.15);min-height:44px}.feed li:last-child{border:0}
@@ -87,8 +87,8 @@ animation:pulse 1.6s infinite}@keyframes pulse{50%{opacity:.25}}
 
 JS = r"""
 const tg = window.Telegram && window.Telegram.WebApp;
-const TABS_REST = [["forms","Forms"],["today","Today"],["quality","Lead quality"],["leads","Leads"],["find","Find a firm"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
-              ["rotation","Rotation"],["costs","Costs"],["changes","What's new"]];
+const TABS_REST = [["forms","Forms"],["inbox","Messages"],["reports","Reports"],["today","Today"],["quality","Lead quality"],["leads","Leads"],["find","Find a firm"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
+              ["rotation","Rotation"],["quotes","Quotes"],["kit","Reply kit"],["costs","Costs"],["settings","Settings"],["changes","What's new"]];
 let LV = null, liveBusy = false, picked = false;
 function tabsList() {
   const live = ["live", "Live"], open = LV && LV.counters && LV.counters.window_open;
@@ -113,15 +113,16 @@ document.addEventListener("click", e => {
 function tabsBar() {
   $("#tabs").innerHTML = tabsList().map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
   document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { picked = true; tab = b.dataset.t; render(); window.scrollTo(0, 0);
-    if (tab === "live") loadLive(); });
+    if (tab === "live") loadLive(); else if (APP_TABS.has(tab)) loadTab(tab); });
   const on = $("#tabs button.on"); if (on && on.scrollIntoView) on.scrollIntoView({block: "nearest", inline: "center"});
 }
 
 function banners() {
   const m = D.meta || {}; let h = "";
   if (m.dry_run) h += `<div class="banner dry">DRY RUN: nothing is really sent yet. Numbers show what would have gone out.</div>`;
-  if (m.paused) h += `<div class="banner stopb">Bot is PAUSED (send /resume in the chat).</div>`;
-  if (m.forms_paused) h += `<div class="banner stopb">Forms are paused after complaints (send /resume_forms).</div>`;
+  if (m.paused) h += `<div class="banner stopb">Bot is PAUSED (Settings → Sending).</div>`;
+  if (m.forms_paused) h += `<div class="banner stopb">Contact forms are paused (Settings → Sending).</div>`;
+  if (m.emails_paused) h += `<div class="banner stopb">Cold emails are paused (Settings → Sending).</div>`;
   return h;
 }
 
@@ -156,7 +157,7 @@ function timelineCard() {
   s += `<line x1="${pad}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--warn)" stroke-dasharray="4 3"/><text x="0" y="${y + 3}">${Math.round(L.need_per_hour)}</text></svg>`;
   const pace = L.ahead >= 0 ? `<span style="color:var(--good)">${L.ahead} ahead of pace</span>` : `<span style="color:var(--bad)">${-L.ahead} behind pace</span>`;
   return card("Today hour by hour", s + `<div class="sub"><span style="color:var(--btn)">■</span> forms · <span style="color:var(--good)">■</span> emails · dashed line = ${L.need_per_hour}/hour needed for ${L.target} by ${L.end || '17:30'}</div>
-    <div style="margin-top:6px">${L.done} forms done, ${L.expected_now} needed by now: ${pace}</div>`);
+    <div style="margin-top:6px">${L.done} accepted${L.sent != null && L.sent !== L.done ? ` (${L.sent} sent)` : ""}, ${L.expected_now} needed by now: ${pace}</div>`);
 }
 
 function vFind() {
@@ -206,7 +207,7 @@ function vToday() {
   const t = D.today; if (!t || t.error) return timelineCard() + card("Today", `<span class="err">${esc(t && t.error)}</span>`);
   const f = t.forms, pn = Math.min(100, 100 * f.new / Math.max(1, f.target)), pr = Math.min(100 - pn, 100 * f.rotation / Math.max(1, f.target));
   let h = timelineCard() + card(D.meta && D.meta.dry_run ? "Contact forms today (dry run)" : "Contact forms today",
-    `<div class="big">${f.total} <span class="sub">of ${f.target} target</span></div>
+    `<div class="big">${f.accepted ?? f.total} <span class="sub">of ${f.cap ?? f.target} accepted${f.accepted != null && f.total !== f.accepted ? ` · ${f.total} sent in all` : ""}</span></div>
      <div class="bar" style="margin:8px 0"><i class="new" style="width:${pn}%"></i><i class="rot" style="width:${pr}%"></i></div>
      <div class="sub"><span style="color:var(--btn)">■</span> ${f.new} new firms &nbsp; <span style="color:var(--rot)">■</span> ${f.rotation} 2-week rotation &nbsp; ✗ ${f.failed} failed${f.halved ? " &nbsp; ⚠ cap halved today (complaint)" : ""}</div>`);
   h += `<div class="grid">` + card("Emails (sales@)", `<div class="big">${t.emails.sent}</div><div class="sub">cap today ${t.emails.cap}</div>`)
@@ -287,7 +288,10 @@ document.addEventListener("click", e => {       // inline handlers are blocked b
   if (what === "copy") bhCopy(id); else bhDone(id, what === "sent");
 });
 
-function bhSay(m) { if (tg && tg.showAlert) tg.showAlert(m); else alert(m); }
+function bhSay(m) {        // APP1: Telegram refuses a 2nd popup while one is open (or on old apps): never lose the message
+  try { if (tg && tg.showAlert) return tg.showAlert(String(m)); } catch (e) {}
+  try { alert(m); } catch (e) {}
+}
 
 async function bhDone(id, sent) {
   try {
@@ -435,7 +439,7 @@ function healthStrip() {
   return `<div class="strip">${lane("Bot", ["send", "replies", "placement"])}${lane("Finding", ["discovery", "check"])}${lane("Forms", ["forms"])}
     <span>Errors 24h <b style="color:${H.failed_24h ? "var(--bad)" : "inherit"}">${H.failed_24h}</b></span>
     ${H.disk_used_pct != null ? `<span>Disk <b>${H.disk_used_pct}%</b></span>` : ""}${H.db_mb != null ? `<span>DB <b>${H.db_mb} MB</b></span>` : ""}
-    ${H.version ? `<span>${H.version.version === "unknown" ? "Updated" : `Version <b>${esc(H.version.version)}</b> ·`}${H.version.deployed ? " " + esc(H.version.deployed) : ""}</span>` : ""}</div>`;
+    ${H.version && (H.version.deployed || H.version.version !== "unknown") ? `<span>${H.version.version === "unknown" ? "Updated" : `Version <b>${esc(H.version.version)}</b> ·`}${H.version.deployed ? " " + esc(H.version.deployed) : ""}</span>` : ""}</div>`;
 }
 
 function healthCard() {
@@ -466,6 +470,7 @@ function vForms() {
       : `<div class="big">${F.tried} <span class="sub">submitted</span> · ${F.done} <span class="sub">of ${F.target} accepted by the site</span></div>`) + `
      <div class="bar" style="margin:8px 0;height:14px"><i class="sent" style="width:${w(dry ? F.dry_run : F.sent)}%"></i><i class="unconfirmed" style="width:${w(F.unconfirmed)}%"></i><i class="failed" style="width:${w(F.failed)}%"></i></div>
      <div class="sub">${dry ? `■ ${F.dry_run} filled` : `✅ ${F.sent} accepted by the site${F.by_email ? ` (✉️ ${F.by_email} also emailed us)` : ""}`} · 🟡 ${F.unconfirmed} no clear answer · ❌ ${F.failed} failed (bot's side)${F.failed_theirs ? ` · ↪ ${F.failed_theirs} their side (broken form / firewall / human check)` : ""}</div>
+     ${F.halved ? `<div class="sub urgent">⚠ Today's target is halved to ${+F.target} after a complaint (normally ${+F.normal_target}).</div>` : ""}
      ${dry ? "" : `<div class="sub">Accepted = their form server, a thank-you page or an email from them said it went in. No clear answer = Send was pressed, the site said nothing.</div>`}
      ${dry ? "" : trackingLine(F.tracking)}`);
   h += `<div class="grid">` + card("Per hour", `<div class="big">${F.per_hour}</div><div class="sub">${F.last_hour} in the last hour</div>`)
@@ -551,11 +556,20 @@ const AREA = {forms: "📝", leads: "🔎", email: "✉️", dashboard: "📱", 
 function vChanges() {
   const C = D.changelog; if (!C || C.error) return card("What's new", `<span class="err">${esc(C && C.error)}</span>`);
   const H = D.health || {}, v = H.version || {};
-  const head = v.version ? `<div class="sub" style="margin-bottom:6px">Running version ${esc(v.version)}${v.deployed ? ", updated " + esc(v.deployed) : ""}</div>` : "";
-  const list = (C.entries || []).map(e => `<div class="lead"><b>${AREA[e.area] || "•"} ${esc(e.title)}</b>
-      <span class="sub">${esc(e.when)}</span>${e.text ? `<p>${esc(e.text)}</p>` : ""}</div>`).join("")
-      || `<div class="sub">No changes recorded yet. Each update to the bot will appear here.</div>`;
-  return card("What's new in your bot", head + list);
+  const known = v.version && v.version !== "unknown";
+  const head = (known || v.deployed) ? `<div class="sub" style="margin-bottom:6px">Running ${v.deployed ? `the update of ${esc(v.deployed)}` : "version"}${known ? ` · version ${esc(v.version)}` : ""}</div>` : "";
+  const item = e => `<div class="lead"><b>${AREA[e.area] || "•"} ${esc(e.title)}</b>
+      <span class="sub">${esc(e.when)}</span>${e.text ? `<p>${esc(e.text)}</p>` : ""}</div>`;
+  const all = C.entries || [];
+  if (!all.length) return card("What's new in your bot", head + `<div class="sub">No changes recorded yet. Each update to the bot will appear here.</div>`);
+  const grp = g => all.filter(e => (e.group || "earlier") === g);
+  const t = grp("today"), y = grp("yesterday"), o = grp("earlier");
+  const n = t.length + y.length;          // APP1: what changed since yesterday first, older ones folded
+  let h = card("What's new in your bot", head + `<div class="sub">${n ? `${n} update${n === 1 ? "" : "s"} today and yesterday, newest first. Times are UK.` : "No updates today or yesterday. Times are UK."}</div>`);
+  if (t.length) h += card(`Today (${t.length})`, t.map(item).join(""));
+  if (y.length) h += card(`Yesterday (${y.length})`, y.map(item).join(""));
+  if (o.length) h += card("Earlier", `<details${n ? "" : " open"}><summary>${o.length} older update${o.length === 1 ? "" : "s"}</summary>${o.map(item).join("")}</details>`);
+  return h;
 }
 
 function bar(v, max, cls) { const w = Math.min(100, 100 * v / Math.max(1, max)); return `<div class="bar" style="margin:6px 0;height:12px"><i class="${cls}" style="width:${w}%"></i></div>`; }
@@ -565,9 +579,10 @@ function vLive() {
   if (LV.error) return card("Live", `<span class="err">${esc(LV.error)}</span>`);
   const c = LV.counters;
   let h = `<div class="grid">` +
-    card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${c.dry_run ? +c.forms : +c.forms_confirmed}</span><span class="sub">/ ${+c.forms_target}${c.dry_run ? "" : ` accepted · ${+c.forms_tried} tried`}</span></div>${bar(c.dry_run ? c.forms : c.forms_confirmed, c.forms_target, "sent")}${c.dry_run ? "" : `<div class="sub">✅ ${+c.forms_confirmed} · 🟡 ${+c.forms_unconfirmed} · ❌ ${+c.forms_failed}</div>`}`) +
-    card("Emails today", `<div class="counter"><span class="big">${+c.emails}</span><span class="sub">/ ${+c.emails_cap}</span></div>${bar(c.emails, c.emails_cap, "new")}${c.email_window ? `<div class="sub">Emails go out ${esc(c.email_window)} on weekdays${c.email_window_open ? " (sending now)" : ""}</div>` : ""}${(c.big_managers_email || c.portal_users_email) ? `<div class="sub">Email lane: ${+c.big_managers_email} big block managers, ${+c.portal_users_email} Fixflo / Dwellant users</div>` : ""}`) + `</div>`;
-  h += `<div class="sub" style="margin:0 2px">${c.window_open ? `<span class="live-dot"></span>Sending now (${esc(c.window)})` : `Sending window ${esc(c.window)}: closed now`} · updated ${esc(LV.generated)} · refreshes every 15 s</div>`;
+    card(c.dry_run ? "Forms today (dry run)" : "Forms today", `<div class="counter"><span class="big">${c.dry_run ? +c.forms : +c.forms_confirmed}</span><span class="sub">/ ${+c.forms_target}${c.dry_run ? "" : ` accepted · ${+c.forms_tried} tried`}</span></div>${c.forms_halved ? `<div class="sub urgent">⚠ halved today (complaint)</div>` : ""}${bar(c.dry_run ? c.forms : c.forms_confirmed, c.forms_target, "sent")}${c.dry_run ? "" : `<div class="sub">✅ ${+c.forms_confirmed} · 🟡 ${+c.forms_unconfirmed} · ❌ ${+c.forms_failed}</div>`}`) +
+    card("Emails today", `<div class="counter"><span class="big">${+c.emails}</span><span class="sub">/ ${+c.emails_cap}</span></div>${bar(c.emails, c.emails_cap, "new")}${c.email_window ? `<div class="sub">Emails go out ${esc(c.email_window)} ${esc(c.email_days || "on weekdays")}${c.email_window_open ? " (sending now)" : ""}</div>` : ""}${(c.big_managers_email || c.portal_users_email) ? `<div class="sub">Email lane: ${+c.big_managers_email} big block managers, ${+c.portal_users_email} Fixflo / Dwellant users</div>` : ""}`) + `</div>`;
+  const fo = c.forms_window ? c.forms_open : c.window_open, fw = c.forms_window || c.window;   // APP1: forms' own hours
+  h += `<div class="sub" style="margin:0 2px">${fo ? `<span class="live-dot"></span>Forms sending now (${esc(fw)})` : `Forms window ${esc(fw)}: closed now`} · updated ${esc(LV.generated)} · refreshes every 15 s</div>`;
   const items = (LV.items || []).map(i => `<li class="${i.grey ? "grey" : ""}"><span class="tm">${esc(i.time)}</span><span class="ic">${esc(i.icon)}</span>
       <span class="tx">${i.site ? link(i.site, i.text) : `<b>${esc(i.text)}</b>`}${i.sub ? `<div class="sub">${esc(i.sub)}</div>` : ""}</span>
       ${i.proof_id ? proofBtn(i.proof_id, i.proof_tone, i.proof_caption, i.proof_full) : ""}</li>`).join("");
@@ -589,11 +604,18 @@ async function loadLive() {
   else tabsBar();
 }
 
-const VIEWS = {live: vLive, changes: vChanges, find: vFind, forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts};
+const VIEWS = {live: vLive, changes: vChanges, find: vFind, forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts,
+               inbox: vInbox, reports: vReports, quotes: vQuotes, kit: vKit, settings: vSettings};
 
 function render() {
   tabsBar();
   if (tab === "live") { $("#main").innerHTML = (D ? banners() : "") + vLive(); $("#upd").textContent = D && D.meta ? "updated " + (D.meta.generated || "") : ""; return; }
+  if (APP_TABS.has(tab)) {            // IMP5 pages: their own data (/api/app/*), no need to wait for the dashboard's
+    const keep = document.activeElement && document.activeElement.id ? document.activeElement.id : "";
+    $("#main").innerHTML = (D ? banners() : "") + VIEWS[tab]();
+    if (keep && document.getElementById(keep) && document.getElementById(keep).tagName === "INPUT") document.getElementById(keep).focus();
+    afterRender(); return;
+  }
   if (!D) return;
   $("#main").innerHTML = banners() + VIEWS[tab]();
   document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { win = b.dataset.w; render(); });
@@ -601,18 +623,27 @@ function render() {
 }
 
 async function load() {
-  if (!tg || !tg.initData) { $("#main").innerHTML = `<div id="msg">Open this from the ConstFix Leads bot in Telegram (menu button “Dashboard”).</div>`; return; }
+  if (!tg || !tg.initData) { $("#main").innerHTML = `<div id="msg">Open this from the ConstFix Leads bot in Telegram (menu button “ConstFix Leads”).</div>`; return; }
   try {
     const r = await fetch("/api/dashboard", {headers: {"X-Telegram-Init-Data": tg.initData}, cache: "no-store"});
     const j = await r.json();
     if (!r.ok) { $("#main").innerHTML = `<div id="msg">${esc(j.error || "Not allowed")}</div>`; return; }
-    D = j; if (tab !== "find" || !$("#fq")) render();
+    D = j; if (!APP_TABS.has(tab) && (tab !== "find" || !$("#fq"))) render();
   } catch (e) { if (!D) $("#main").innerHTML = `<div id="msg">Can't reach the bot right now. Pull down or reopen.</div>`; }
 }
 
+"""
+
+JS_INIT = r"""
 if (tg) { tg.ready(); tg.expand(); try { document.documentElement.dataset.theme = tg.colorScheme || ""; } catch (e) {} }
-tabsBar(); loadLive(); load();
+deepLink(); tabsBar(); loadLive(); load();
 setInterval(() => { if (!document.hidden && ($("#ov").style.display !== "block")) load(); }, 30000);
 setInterval(() => { if (!document.hidden && tab === "live") loadLive(); }, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { load(); if (tab === "live") loadLive(); } });
 """
+
+
+from .app_page import CSS as _APP_CSS, JS as _APP_JS    # noqa: E402  IMP5: Messages, Reports, Quotes, Reply kit, Settings
+
+HTML = HTML.replace("</style>", _APP_CSS + "</style>", 1)
+JS = JS + _APP_JS + JS_INIT

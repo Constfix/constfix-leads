@@ -62,7 +62,7 @@ class PoliteFetcher:
                     rp.parse(r.text.splitlines())
                 else:
                     rp = None   # no robots.txt = allowed
-            except httpx.HTTPError:
+            except (httpx.HTTPError, httpx.InvalidURL):
                 rp = None
             self._robots[base] = rp
         rp = self._robots[base]
@@ -99,7 +99,7 @@ class PoliteFetcher:
                 raw = b"".join(chunks)
                 text = raw.decode(r.encoding or "utf-8", errors="replace")
                 status, final = r.status_code, str(r.url)
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, httpx.InvalidURL) as e:     # InvalidURL: a malformed redirect (ENH1 16 Dec)
             return Page(url, url, 0, "", error=type(e).__name__)
         low = text[:20000].lower()
         blocked = status in (401, 403, 429) or (status != 200 and any(m in low for m in BLOCK_MARKERS))
