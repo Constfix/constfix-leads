@@ -1,0 +1,80 @@
+== diag b5-r5-1 at 2026-12-16T17:32:19Z (server time UTC) ==
+
+$ leadbot finder.charities --measure
+Charity Commission register extract (OGL v3) - housing charities, bodies corporate only. Switch: finder.charities.enabled = False
+classification: https://ccewuksprdoneregsadata1.blob.core.windows.net/data/txt/publicextract.charity_classification.zip -> 7,704,289 bytes (0 s)
+charity: https://ccewuksprdoneregsadata1.blob.core.windows.net/data/txt/publicextract.charity.zip -> 44,366,616 bytes (1 s)
+classification columns (7): date_of_extract, organisation_number, registered_charity_number, linked_charity_number, classification_code, classification_type, classification_description
+  not found: none
+charity columns (34): date_of_extract, organisation_number, registered_charity_number, linked_charity_number, charity_name, charity_type, charity_registration_status, date_of_registration, date_of_removal, charity_reporting_status, latest_acc_fin_period_start_date, latest_acc_fin_period_end_date, latest_income, latest_expenditure, charity_contact_address1, charity_contact_address2, charity_contact_address3, charity_contact_address4, charity_contact_address5, charity_contact_postcode, charity_contact_phone, charity_contact_email, charity_contact_web, charity_company_registration_number, charity_insolvent, charity_in_administration, charity_previously_excepted, charity_is_cdf_or_cif, charity_is_cio, cio_is_dissolved, date_cio_dissolution_notice, charity_activities, charity_gift_aid, charity_has_land
+  not found: none
+charities with classification 107: 12,583
+    397,730  rows read
+    184,467  registered, not removed
+    170,761  main charity (not a linked one)
+     71,905  body corporate (CIO / company)
+     71,304  not insolvent / in administration / dissolved
+      3,035  housing (classification 107)
+      1,048  in our area
+        855  website on the register
+        646  income at least the minimum
+        267  housing word in the name or activities
+        229  not a national non-housing charity
+Kept: 229 (20 CIOs, 209 charitable companies); by area: N 19, SE 19, SW 17, E 17, TN 14, NW 12, GU 11, W 11, KT 10, CM 10, SS 10, RG 10
+Already a firm we know (same website): 19
+Dropped as national non-housing: 38; biggest: THE NATIONAL AUTISTIC SOCIETY (99,472,000); NACRO (90,328,000); DEPAUL INTERNATIONAL (78,519,000); CRISIS UK (67,190,000); THE ROYAL MASONIC BENEVOLENT INSTITUTION CARE COMPANY (64,636,000); NAZARETH CARE CHARITABLE TRUST (44,115,458); THAMES REACH CHARITY (32,741,148); Pilgrims' Friend Society Group (31,868,000); YMCA Chiltern Group (30,951,955); PHOENIX HOUSE (30,297,000); PILGRIMS' FRIEND SOCIETY (23,016,000); FRIENDS OF THE ELDERLY (22,049,000)
+Sample of 20 kept (spread over the list, biggest income first):
+  ST MUNGO COMMUNITY HOUSING ASSOCIATION | EC | mungos.org | income 124,000,694 | company 08225808
+  ABBEYFIELD WEY VALLEY SOCIETY LIMITED | GU | abbeyfieldweyvalley.co.uk | income 12,172,022 | company 10259078
+  YMCA LONDON CITY AND NORTH | EC | cityymca.org | income 9,726,522 | company 03169665
+  THE WHITELEY HOMES TRUST | KT | whiteleyvillage.org.uk | income 6,115,947 | company 04957706
+  SAFER PLACES | CM | saferplaces.co.uk | income 4,365,906 | company 02789572
+  THE HARLOW HEALTH CENTRES TRUST LIMITED | CM | hhct.org.uk | income 3,350,154 | company 02955851
+  YMCA INDIAN STUDENT HOSTEL | W | indianymca.org | income 2,743,632 | company 08684425
+  Pilgrims' Friend Society (RP) | SE | pilgrimsfriend.org.uk | income 2,282,000 | company 02001246
+  Avocet Care & Support Ltd | SS | avocetcaresupport.com | income 1,842,060 | company 00956345
+  MARY WARD LEGAL CENTRE | E | marywardlegal.org.uk | income 1,477,641 | company 02786099
+  PRESTON BETHANY CARE | SE | pilgrimsfriend.org.uk | income 1,247,000 | company 07394756
+  UXBRIDGE UNITED WELFARE TRUST | UB | uuwt.org | income 1,056,080 | company 11545982
+  SOCIAL CARE HOUSING TRUST | W | scht.org | income 831,328 | company 06650974
+  THIS IS GROWTH LTD | E | thisisgrowth.org | income 606,257 | company 08172757
+  HOSPITAL OF THE BLESSED TRINITY, GUILDFORD | GU | abbotshospital.org | income 478,250 | company 05814686
+  MAIDSTONE COMMUNITY SUPPORT CENTRE | ME | mcsc.org.uk | income 386,254 | company 02045986
+  Stand Together Network | N | sntnetwork.org.uk | income 307,784 | company 07839780
+  THE THOMAS SCANLAN TRUST | TN | thomasscanlantrust.org | income 238,977 | company 09355345
+  THE ABBEYFIELD (EWELL) SOCIETY LIMITED | KT | abbeyfieldewell.co.uk | income 156,309 | company 00696832
+  MAIDSTONE CHURCHES WINTER SHELTER | ME | maidstoneshelter.org.uk | income 102,671 | CIO
+
+$ leadbot finder.agent_relink --report --top 10
+Managing agents with 3+ block companies: 215 (3000 blocks), 68 linked to a firm.
+Lost (looked up before, no firm, not handled yet): 65 agents, 279 blocks.
+  link to a firm we have (free): 0 - none
+  skip: 0 - none
+  website look-up: 65 (7 with their own register row: number + postcode; 58 need one Companies House name search), at most 25 a day
+Brave look-up for 5+ block agents (gap step, 10 a day, its units kept back daily): 86 waiting; done so far 0, a site for 0.
+Handled so far: skip: excluded name 29 (694 blocks); looked: no site (no site names the firm) 11 (313 blocks); skip: not a managing agent (an LLP with no property word: law / accountancy firm) 9 (66 blocks); looked: no site (no domain resolves) 6 (115 blocks); linked: company number 6 (300 blocks); looked: site skipped (CAPTCHA / works elsewhere) 4 (51 blocks); looked: no site (time box) 4 (55 blocks); skip: not a managing agent (accountant / solicitor / registered-office service) 3 (15 blocks); skip: its website is known but can't be added (excluded / contacted before) 3 (85 blocks); linked: name + postcode 3 (34 blocks); skip: its company number belongs to another firm we have 1 (11 blocks); skip: excluded name (oakhill residential management) 1 (3 blocks)
+  their firms now: verified/email 5, contacted/email 2, contacted/form 1, rejected/- 1
+Links of 3+ block agents: strict proof 1 (the line may state them); no line: not judged yet 67
+
+Top 10 lost agents (blocks, name -> what relink does):
+     7  LPS LIVINGSTONE                                 look up: name search, office postcode WD18 9AB
+     7  MULBERRY & CO                                   look up: name search, office postcode GU9 7UD
+     7  NG PROPERTIES (UK) LTD                          look up: register row 05134850, office postcode NW3 6DN
+     7  ROBERTS & CO                                    look up: name search, office postcode EN11 8UR
+     7  S W FRANKSON & CO                               look up: name search, office postcode UB3 5LF
+     6  ARCHER ASSOCIATES                               look up: name search, office postcode NW7 2AS
+     6  AZETS BURNHAM                                   look up: name search, office postcode HP9 2JH
+     6  BGM LEWIS HICKIE LIMITED                        look up: name search, office postcode SW7 4AG
+     6  BOHD MANAGEMENT                                 look up: name search, office postcode EC1R 5HL
+     6  GETGROUND                                       look up: name search, office postcode W6 0NB
+
+$ sql: SELECT COALESCE(link_how, 'not judged yet') AS how, COUNT(*), SUM(blocks >= 3) FROM ch_agents WHERE firm_id IS NOT NULL AND state NOT IN ('stale', 'merged') GROUP BY 1 ORDER BY 2 DESC
+how	COUNT(*)	SUM(blocks >= 3)
+not judged yet	134	67
+company number (check)	1	1
+(2 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('ch_agents_link_flags:v1', 'ch_agents_refreshed')
+key	value
+ch_agents_refreshed	2026-12-16|2026-12-16|4020
+(1 row(s))

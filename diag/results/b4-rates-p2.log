@@ -1,0 +1,203 @@
+== diag b4-rates-p2 at 2026-12-16T17:30:46Z (server time UTC) ==
+
+$ leadbot finder.rates --probe --part 2 --files 6
+Council business-rates (NNDR) lists: read-only probe, nothing stored (company ratepayers only are counted; company names only are shown)
+Never used: Barnet, Camden ('not for marketing' on their registers) - not read
+London boroughs' own sites this run: 11 (part 2 of 3)
+Haringey (www.haringey.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.haringey.gov.uk/business-rates
+    https://www.haringey.gov.uk/business-rates: not readable (HTTP 403)
+Harrow (www.harrow.gov.uk): sitemaps read 1; business-rates data pages 3
+    https://www.harrow.gov.uk/business-rates/register-business-rates
+    https://www.harrow.gov.uk/business-rates/business-rates-freedom-information-requests
+    https://www.harrow.gov.uk/business-rates/empty-property-exemptions-businesses
+    page https://www.harrow.gov.uk/business-rates/register-business-rates: files linked 1
+      View our data policy                               https://www.harrow.gov.uk/downloads/file/28069/gdpr-privacy-notice-myharrow-account.pdf
+    note: Sign in to access your personal menu.
+    note: A big part of our efforts to improve our online experience is personalising your experience so you see the things that matter most to you.
+    page https://www.harrow.gov.uk/business-rates/business-rates-freedom-information-requests: files linked 1
+      View our data policy                               https://www.harrow.gov.uk/downloads/file/28069/gdpr-privacy-notice-myharrow-account.pdf
+    note: We receive many FOI (Freedom Of Information) requests, many of which are of similar nature.
+    note: Therefore we create a quarterly updated standard report:
+    note: The reports are updated quarterly.
+    note: As the reports are created quarterly we will not continue providing individual responses to requests during the year, or for similar information.
+    note: Sign in to access your personal menu.
+    note: A big part of our efforts to improve our online experience is personalising your experience so you see the things that matter most to you.
+    page https://www.harrow.gov.uk/business-rates/empty-property-exemptions-businesses: files linked 1
+      View our data policy                               https://www.harrow.gov.uk/downloads/file/28069/gdpr-privacy-notice-myharrow-account.pdf
+    note: Sign in to access your personal menu.
+    note: A big part of our efforts to improve our online experience is personalising your experience so you see the things that matter most to you.
+    Harrow: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Havering (www.havering.gov.uk): sitemaps read 1; business-rates data pages 19
+    https://www.havering.gov.uk/downloads/download/794/business-rates-liability-data
+    https://www.havering.gov.uk/downloads/file/4520/havering-business-rates-liability-data
+    https://www.havering.gov.uk/businessratesaccount
+    https://www.havering.gov.uk/business-rates/business-rates-account
+    https://www.havering.gov.uk/business-rates/register-change-business-rates-address
+    page https://www.havering.gov.uk/downloads/download/794/business-rates-liability-data: files linked 0
+    note: This document will be updated every six months.
+    page https://www.havering.gov.uk/downloads/file/4520/havering-business-rates-liability-data: files linked 0
+    page https://www.havering.gov.uk/businessratesaccount: files linked 0
+    note: You then need to add some personal details.
+    Havering: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Hillingdon (www.hillingdon.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.hillingdon.gov.uk/non-domestic-rates-foi
+    page https://pre.hillingdon.gov.uk/business-rates/non-domestic-rates-freedom-information-requests: files linked 0
+    note: Non-domestic rates freedom of information requests
+    note: We will publish this information on a quarterly basis, therefore, we will not provide individual responses to requests during the year for similar information but will redirect requests to our published list of reports held on this web page
+    note: Ratepayers' names and correspondence addresses are only provided for limited companies and government bodies and not for individuals (sole traders, partnerships, etc).
+    note: Data protection prevents the publication of individual names.
+    note: Account reference numbers are not included as these are personal to the individual account.
+    Hillingdon: no ban sentence found on 1 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Hounslow (www.hounslow.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.hounslow.gov.uk/business-rates
+    page https://www.hounslow.gov.uk/business-rates: files linked 0
+    Hounslow: no ban sentence found on 1 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Islington (www.islington.gov.uk): sitemaps read 1; business-rates data pages 3
+    https://www.islington.gov.uk/business/business-rates/register-for-business-rates
+    https://www.islington.gov.uk/business/business-rates/business-rates-account-number
+    https://www.islington.gov.uk/about-the-council/information-governance/freedom-of-information/publication-scheme/what-we-spend-and-how-we-spend-it/business-rates
+    page https://lbislington-self.achieveservice.com/service/Business_Rates___Moving_into_the_area: files linked 0
+    page https://www.islington.gov.uk/business/business-rates/business-rates-account-number: files linked 0
+    note: We will handle your personal information in line with the Data Protection Act 1998 and in accordance with the council’s Fair Processing Notice.
+    page https://www.islington.gov.uk/about-the-council/information-governance/freedom-of-information/publication-scheme/what-we-: files linked 15
+      Business rates June 2026 (csv, 2 MB) Last updated  https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20262027/business-rates/busin
+      Business rates March 2026 (csv, 2 MB) Last updated https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20252026/business-rates/busin
+      Business Rates December 2025 (csv, 2 MB) Last upda https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20252026/business-rates/busin
+      Business Rates September 2025 (csv, 2 MB) Last upd https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20252026/business-rates/busin
+      Business Rates June 2025 (csv, 2 MB) Last updated  https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20252026/business-rates/busin
+      Business rates March 2025 (csv, 2 MB) Last updated https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20242025/business-rates-march
+      Business Rates July 2024 (csv, 1 MB) Last updated  https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20242025/business-rates-july-
+      Business Rates May 2024 (csv, 1 MB) Last updated J https://www.islington.gov.uk/~/media/sharepoint-lists/public-records/informationmanagement/information/adviceandguidance/20242025/business-rates-may-2
+    note: Freedom of Information
+    note: Publication scheme
+    note: Some of the business names have been redacted where this is a sole trader.
+    note: This data is published quarterly.
+    note: Business rates June 2026 (csv, 2 MB) Last updated Sep 29, 2026, 11:29AM
+    note: (csv, 2 MB) Last updated Sep 29, 2026, 11:29AM
+    note: Business rates March 2026 (csv, 2 MB) Last updated Jul 16, 2026, 12:33PM
+    note: (csv, 2 MB) Last updated Jul 16, 2026, 12:33PM
+    FILE Islington | www.islington.gov.ukuidance/20262027/business-rates/business-rates-june-2026.csv
+      NO ratepayer column found; first row has 28 cells (names of columns or data - not shown)
+    FILE Islington | www.islington.gov.ukidance/20252026/business-rates/business-rates-march-2026.csv
+      NO ratepayer column found; first row has 37 cells (names of columns or data - not shown)
+    Islington: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Kensington and Chelsea (www.rbkc.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://www.rbkc.gov.uk/business-and-enterprise/business-rates/empty-properties
+    page https://www.rbkc.gov.uk/business-and-enterprise/business-rates/empty-properties: files linked 0
+    note: Last updated:
+    Kensington and Chelsea: no ban sentence found on 1 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Kingston upon Thames (www.kingston.gov.uk): sitemaps read 3; business-rates data pages 3
+    https://www.kingston.gov.uk/business-and-licensing/business-rates/business-rates-new-or-altered-commercial-properties
+    https://www.kingston.gov.uk/business-and-licensing/business-rates/business-rates-new-or-altered-commercial-properties/business-rates-completion-notices
+    https://www.kingston.gov.uk/your-council/privacy-and-data/privacy-notice/council-tax-business-rates-and-benefits
+    page https://www.kingston.gov.uk/business-and-licensing/business-rates/business-rates-new-or-altered-commercial-properties: files linked 0
+    note: Business rates for new or altered commercial properties
+    page https://www.kingston.gov.uk/business-and-licensing/business-rates/business-rates-new-or-altered-commercial-properties/bu: files linked 0
+    note: Business rates for new or altered commercial properties
+    note: The 'relevant date' is the date on which a commercial premises becomes rateable and enters the rating list for business rates purposes.
+    page https://www.kingston.gov.uk/your-council/privacy-and-data/privacy-notice/council-tax-business-rates-and-benefits: files linked 0
+    note: Find out what personal information we collect and how it is held and processed when you register with us, contact us or use our services.
+    note: lifestyle, social and personal circumstances
+    note: visual images, personal appearance and behaviour
+    note: We may also collect sensitive personal data that may include:
+    note: Given the volume of personal information involved a Data Protection Impact Assessment has been undertaken to assess the level of any risk to data subjects and to identify ways of mitigating any such risks.
+    note: We have statutory authority to collect and process your personal information for the provision of our service, your consent therefore is not required to process your information.
+    Kingston upon Thames: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Lambeth (www.lambeth.gov.uk): sitemaps read 6; business-rates data pages 45
+    https://www.lambeth.gov.uk/lambeth-data-hub/non-domestic-rates-data
+    https://www.lambeth.gov.uk/lambeth-data-hub/business-rates-commercial-properties
+    https://www.lambeth.gov.uk/business-rates-services-licensing/food-hygiene-standards/register-food-premises-register-approval-attestation
+    https://www.lambeth.gov.uk/business-rates-services-and-licensing/selling-services-lambeth-council/transparency-procurement/public-procurement-data
+    https://www.lambeth.gov.uk/lambeth-data-hub/business-rates
+    page https://www.lambeth.gov.uk/lambeth-data-hub/non-domestic-rates-data: files linked 1
+      Download                                           https://www.lambeth.gov.uk/sites/default/files/2022-07/Spreadsheet%20with%20requested%20data%20%28download%20from%20IRN11681267%29.xlsx
+    note: Due to this and in terms of the Freedom of Information Act of 2000, and subject to section 40(2) on personal data, could you please provide me with a complete and up-to-date list of all business (non-residential) property rates data for you
+    note: - Account Holder name (including sole traders, limited companies, partnerships and PLC's)
+    note: Please provide these data as machine-readable as either a CSV or Microsoft Excel file, capable of re-use, and under terms of the Open Government Licence (meaning reuse for any and all purposes, including commercial).
+    note: The information requested is exempt from disclosure under Section 31(1) of the Freedom of Information Act (FoIA).
+    note: Disclosure of this data could allow individuals intent on fraudulent activity to attempt to defraud the council.
+    FILE Lambeth | www.lambeth.gov.uk0requested%20data%20%28download%20from%20IRN11681267%29.xlsx
+      columns (17): addr1 | addr2 | addr3 | addr4 | postcode | vo_propdescrip | propref | account_holder1 | rv | sbrr | retail | mand | disc | s44a | ssb | date_from | liab
+      read as: {'ratepayer': 'account_holder1', 'postcode': 'postcode'}
+      rows 6424; ratepayers named 6424; companies (Ltd/LLP/PLC/CIC) 4904 = 3127 distinct; not companies (people / sole traders / others, never used) 1520; company rows rated in our area 4904 (no postcode 0)
+      distinct company names: property / estate / management words 148 (in our area 148); repair / maintenance words 55 (in our area 55); the finder would look up 45 (in our area 45); already known to us 13
+        e.g. ACORN LIMITED (t/a ACORN ESTATES)                                                SW16 1DB
+        e.g. ALVARES ESTATES LTD                                                              SW2 5TN
+        e.g. ANB ESTATES LTD                                                                  SE11 4NJ
+        e.g. ANDREWS ESTATE AGENTS LTD                                                        SW16 1DB
+        e.g. ANIL ESTATES LTD                                                                 SE27 9JF
+        e.g. AREN PROPERTY SERVICES LTD                                                       SW9 6DE
+    page https://www.lambeth.gov.uk/lambeth-data-hub/business-rates-commercial-properties: files linked 1
+      Download                                           https://www.lambeth.gov.uk/sites/default/files/2022-07/Spreadsheet%20with%20requested%20data%20%28download%20from%20IRN11680662%29.xlsx
+    note: (a) List all Commercial properties with their Rateable Values and addresses.
+    note: The information requested is exempt from disclosure under Section 31(1) of the Freedom of Information Act (FoIA).
+    note: Disclosure of this data could allow individuals intent on fraudulent activity to attempt to defraud the council.
+    note: If you are dissatisfied with the way in which your Freedom of Information request has been dealt with you can request an internal review.
+    FILE Lambeth | www.lambeth.gov.uk0requested%20data%20%28download%20from%20IRN11680662%29.xlsx
+      columns (17): addr1 | addr2 | addr3 | addr4 | postcode | vo_propdescrip | propref | account_holder1 | rv | sbrr | retail | mand | disc | s44a | ssb | date_from | liab
+      read as: {'ratepayer': 'account_holder1', 'postcode': 'postcode'}
+      rows 6424; ratepayers named 6424; companies (Ltd/LLP/PLC/CIC) 4904 = 3127 distinct; not companies (people / sole traders / others, never used) 1520; company rows rated in our area 4904 (no postcode 0)
+      distinct company names: property / estate / management words 148 (in our area 148); repair / maintenance words 55 (in our area 55); the finder would look up 45 (in our area 45); already known to us 13
+        e.g. ACORN LIMITED (t/a ACORN ESTATES)                                                SW16 1DB
+        e.g. ALVARES ESTATES LTD                                                              SW2 5TN
+        e.g. ANB ESTATES LTD                                                                  SE11 4NJ
+        e.g. ANDREWS ESTATE AGENTS LTD                                                        SW16 1DB
+        e.g. ANIL ESTATES LTD                                                                 SE27 9JF
+        e.g. AREN PROPERTY SERVICES LTD                                                       SW9 6DE
+    page https://www.lambeth.gov.uk/business-rates-services-licensing/food-hygiene-standards/register-food-premises-register-appr: files linked 0
+    Lambeth: no ban sentence found on 3 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Lewisham (www.lewisham.gov.uk): sitemaps read 1; business-rates data pages 1
+    https://lewisham.gov.uk/myservices/business/businessrates/most-common-freedom-of-information-requests-about-business-rates
+    page https://lewisham.gov.uk/myservices/business/businessrates/most-common-freedom-of-information-requests-about-business-rat: files linked 2
+      Reliefs and discounts - December 2026              https://lewisham.gov.uk/-/media/services/business/foi/reliefs-and-discounts.xlsx
+      All properties - December 2026                     https://lewisham.gov.uk/-/media/services/business/foi/all-properties.xlsx
+    note: Most common Freedom of Information requests about business rates
+    note: From 1 January 2027, UK businesses must not sell tobacco to anyone born on or after 1 January 2009.
+    note: the reports are updated monthly.
+    note: You can see when each document was last updated by looking at the dates that display next to each of the documents.
+    FILE Lewisham | lewisham.gov.uk/-/media/services/business/foi/reliefs-and-discounts.xlsx
+      columns (12): account_holder1  | account_holder2  | liable_from  | rv  | propref  | vo_propdescrip  | addr1  | addr2  | addr3  | addr4  | postcode | desc 
+      read as: {'ratepayer': 'account_holder1 ', 'postcode': 'postcode'}
+      rows 7612; ratepayers named 4696; companies (Ltd/LLP/PLC/CIC) 3576 = 1995 distinct; not companies (people / sole traders / others, never used) 1120; company rows rated in our area 3576 (no postcode 0)
+      distinct company names: property / estate / management words 87 (in our area 87); repair / maintenance words 37 (in our area 37); the finder would look up 24 (in our area 24); already known to us 7
+        e.g. CLARION HOUSING ASSOCIATION LTD                                                  BR1 4JW
+        e.g. HYDE HOUSING ASSOCIATION LIMITED                                                 SE26 6PA
+        e.g. MISSION HOUSING LTD                                                              SE13 5BD
+        e.g. PEABODY HOUSING ASSOCIATION LTD                                                  SE8 4PW
+        e.g. AMITY ESTATES LIMITED                                                            SE6 2EW
+        e.g. ANH NAM ESTATE AGENT LTD                                                         SE4 1UY
+    FILE Lewisham | lewisham.gov.uk/-/media/services/business/foi/all-properties.xlsx
+      columns (12): propref  | addr1  | addr2  | addr3  | addr4  | postcode | rv  | vo_propdescrip  | account_holder1  | account_holder2  | liable_from  | multiplier 
+      read as: {'ratepayer': 'account_holder1 ', 'postcode': 'postcode'}
+      rows 6223; ratepayers named 4085; companies (Ltd/LLP/PLC/CIC) 3065 = 2171 distinct; not companies (people / sole traders / others, never used) 1020; company rows rated in our area 3065 (no postcode 0)
+      distinct company names: property / estate / management words 94 (in our area 94); repair / maintenance words 42 (in our area 42); the finder would look up 28 (in our area 28); already known to us 7
+        e.g. CHERUNBIN ESTATES LTD                                                            SE13 7HT
+        e.g. GROUP 1 ESTATES LTD                                                              BR1 4JT
+        e.g. L&T PROPERTY SERVICES LIMITED                                                    SE4 2PD
+        e.g. AVON ESTATES (LONDON) LIMITED                                                    SE12 9PN
+        e.g. PETER JAMES ESTATES LTD                                                          SE14 5PL
+        e.g. AMITY ESTATES LIMITED                                                            SE6 2EW
+    Lewisham: no ban sentence found on 1 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Merton (www.merton.gov.uk): sitemaps read 1; business-rates data pages 2
+    https://www.merton.gov.uk/business-and-consumers/business-rates/business-rates-foi
+    https://www.merton.gov.uk/business-and-consumers/business-rates/business-rates-discounts-and-relief/empty-property-business-rate-relief
+    page https://www.merton.gov.uk/business-and-consumers/business-rates/business-rates-foi: files linked 44
+      All Business ratepayers and Properties (20 July 20 https://www.merton.gov.uk/sites/default/files/2026-07/All%20Business%20Rate%20payers%20and%20properties%2026%20July%202026.xlsx
+      All Business ratepayers and Properties (20 July 20 https://www.merton.gov.uk/sites/default/files/2026-07/All%20Business%20Rate%20payers%20and%20properties%2026%20July%202026%20%281%29.pdf
+      Property RV 20 April 2026                          https://www.merton.gov.uk/sites/default/files/2026-07/Property%20RV%2026%20July%202026.xlsx
+      Property RV 20 April 2026                          https://www.merton.gov.uk/sites/default/files/2026-07/Property%20RV%2026%20July%202026%20%281%29.pdf
+      Reliefs and Discounts 20July 2026                  https://www.merton.gov.uk/sites/default/files/2026-07/Reliefs%20and%20Discounts%2026%20July%202026.xlsx
+      Reliefs and Discounts 20July 2026                  https://www.merton.gov.uk/sites/default/files/2026-07/Reliefs%20and%20Discounts%2026%20July%202026%20%281%29.pdf
+      Reliefs and Discounts 6 December 2025              https://www.merton.gov.uk/sites/default/files/2025-12/Reliefs%20and%20Discounts%206%20December%202025%20%281%29.pdf
+      Reliefs and Discounts 6 December 2025              https://www.merton.gov.uk/sites/default/files/2025-12/Reliefs%20and%20Discounts%206%20December%202025.xlsx
+    note: Business rates freedom of information requests
+    note: This data will be updated bi-annually, in July and December.
+    note: This does not include sole traders or individual’s name - snapshot as at 6 December 2025
+    file not read (--files used up): https://www.merton.gov.uk/sites/default/files/2026-07/All%20Business%20Rate%20payers%20and%20properties%2026%20July%202026.xlsx
+    file not read (--files used up): https://www.merton.gov.uk/sites/default/files/2026-07/Property%20RV%2026%20July%202026.xlsx
+    page https://www.merton.gov.uk/business-and-consumers/business-rates/business-rates-discounts-and-relief/empty-property-busin: files linked 0
+    note: The owner is entitled to possession only in his capacity as the personal representative of a deceased person.
+    note: We are no longer able to attend to personal visitors at the Civic Centre.
+    Merton: no ban sentence found on 2 page(s) - a person must still read the page and its re-use / licence terms before the file is listed
+Verdict: a council's file is used only after a person has read its page and re-use terms and listed it in limits finder.rates.files; '!!' (not for marketing) = never; Barnet and Camden = never.
