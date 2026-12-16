@@ -232,4 +232,11 @@ checker:
   team_page:                       # ENH2 (16 Dec): email-lane firms with only general inboxes - a named person's address the
     "on": false                      # firm publishes on its own team page (checker/team_page.py). OFF until 'leadbot
     per_run: 30                    # checker.team_page --report' has been read; then up to per_run firms an hour.
+
+finder:
+  rates:                           # B4 16 Dec: council business-rates (NNDR) lists, COMPANY ratepayers only (finder/
+    files: []                      # rates.py). OFF while empty. A person lists a council's file here ONLY after reading
+                                   # the council's page and re-use terms ('leadbot finder.rates --probe' prints them):
+                                   # - {council: "Waltham Forest", url: "https://.../business-rates.csv"}  (https CSV /
+                                   # XLSX). 'Not for marketing' = never; Barnet and Camden are ignored even if listed.
 daily_report_time: "18:00"

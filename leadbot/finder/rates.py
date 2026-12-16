@@ -24,21 +24,41 @@ Read-only probe (nothing stored: throw-away cache and files, database opened rea
      management words or repair / maintenance words, how many the finder would look up, how many we already know,
      and a few company names (companies only, never a person).
 --part splits the boroughs into three runs of ~10 minutes each (the diag channel's time limit per command).
+
+SOURCE (OFF: it reads only the files a person has listed after reading the council's page and re-use terms):
+  limits.yaml
+    finder:
+      rates:
+        files:
+          - {council: "<council>", url: "https://<host>/<list>.csv"}     # CSV or XLSX, <= 25 MB
+Empty list (the default) = off. Barnet / Camden and non-https URLs are ignored even when listed. Each file is fetched
+at most every 28 days (robots.txt checked, only when it changed). Kept (table rates_companies): company ratepayers
+whose legal or 't/a' name is a property business's (is_property) and that pay rates in our area - the legal name, the
+'t/a' name and up to 3 rated postcodes; nothing else of the row. Lookups (job 'rates', find lane): Companies House
+(bulk table first, then one exact-name search within the usual allowance) - ACTIVE and a corporate body, rated or
+registered in London + ~1 h - then the free website finder with the RATED office postcode as its postcode proof (the
+company number still counts; the 't/a' name's domains are tried too, hard proof only) -> Store.add(source='rates',
+keyword 'rates:<council>') -> the normal checker (PECR, area, firm type on the firm's own site).
+'leadbot finder.rates --report' (allowlisted) shows what was loaded and why rows were left.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
 import tempfile
 import time
+from collections.abc import Mapping
+from datetime import date
 from pathlib import Path
 from urllib.parse import quote_plus, urljoin, urlparse
 
-from . import guess
+from . import guess, keywords
 from .licensing import CATALOGUES, COUNCILS, PERSON_PREFIX, area_names, area_of, ours, postcode_in
 from .store import Store, name_tokens
+from ..virtual_offices import is_virtual_office
 
 SOURCE = "rates"
 
@@ -244,8 +264,284 @@ def ratepayers_in(rows, known=None) -> tuple[list[dict], dict]:
     return list(out.values()), st
 
 
+# ---------------------------------------------------------------- the source (OFF: no file listed)
+MAX_FILE = 25_000_000
+EVERY_DAYS = 28
+BATCH = 24
+FIRM_TYPE = "letting / estate / property firm (council business-rates list)"
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS rates_companies (
+  council TEXT NOT NULL,
+  name_key TEXT NOT NULL,           -- the legal name's tokens (Companies House bulk table key)
+  name TEXT NOT NULL,               -- the company's legal name as the list gives it (companies only, never a person)
+  trading TEXT,                     -- its 't/a' name, if the list gives one
+  postcodes TEXT,                   -- json: up to 3 postcodes of the properties it pays rates on (nothing else of them)
+  first_seen TEXT,
+  last_seen TEXT,
+  state TEXT NOT NULL DEFAULT 'new', -- new | done | out
+  result TEXT,
+  company_no TEXT,
+  firm_id INTEGER,
+  done_at TEXT,
+  PRIMARY KEY (council, name_key)
+);
+"""
+
+
+def ensure_table(ctx) -> None:
+    ctx.db.executescript(SCHEMA)
+
+
+def files(ctx) -> list[dict]:
+    """The council files a person cleared after reading the council's page and re-use terms: limits
+    finder.rates.files [{council, url (https CSV / XLSX)}]. Empty (the default) = the source is OFF. Barnet / Camden
+    (by council name or file host) and anything that is not https are ignored."""
+    try:
+        listed = ctx.limits.get("finder", "rates", "files", default=()) or ()
+    except Exception:                                    # noqa: BLE001 - no limits: off
+        listed = ()
+    out = []
+    for f in listed if isinstance(listed, (list, tuple)) else ():
+        if not isinstance(f, Mapping) or not f.get("council"):
+            continue
+        url = str(f.get("url") or "")
+        if not url.lower().startswith("https://") or never(str(f["council"])) or never(url):
+            continue
+        out.append({"council": str(f["council"])[:80], "url": url})
+    return out
+
+
+def enabled(ctx) -> bool:
+    return bool(files(ctx))
+
+
+def _key(url: str) -> str:
+    return hashlib.sha256(url.encode()).hexdigest()[:16]
+
+
+def load_rows(ctx, council: str, rows, today: date | None = None) -> dict:
+    """A list's rows -> rates_companies: company ratepayers whose legal or trading name is a property business's
+    (is_property) and that pay rates on a property in our area (or the list gives no postcode). Counts back."""
+    ensure_table(ctx)
+    comps, st = ratepayers_in(rows)
+    stamp = (today or ctx.now().date()).isoformat()
+    kept = new = 0
+    with ctx.db.transaction():
+        for c in comps:
+            if not is_property(c) or (c["postcodes"] and not c["in_area"]):
+                continue
+            key = " ".join(name_tokens(c["name"]))
+            if not key:
+                continue
+            kept += 1
+            if not ctx.db.one("SELECT 1 FROM rates_companies WHERE council=? AND name_key=?", (council, key)):
+                new += 1
+            pcs = [p for p in c["postcodes"] if area_of(p) in guess.OUR_AREAS] or c["postcodes"]
+            ctx.db.execute("INSERT INTO rates_companies(council, name_key, name, trading, postcodes, first_seen, "
+                           "last_seen) VALUES (?,?,?,?,?,?,?) ON CONFLICT(council, name_key) DO UPDATE SET "
+                           "last_seen=excluded.last_seen, postcodes=excluded.postcodes, "
+                           "trading=COALESCE(rates_companies.trading, excluded.trading)",
+                           (council, key, c["name"], c.get("trading"), json.dumps(pcs[:3]), stamp, stamp))
+    out = {"council": council, "rows": st.get("rows", 0), "companies": len(comps), "kept": kept, "new": new}
+    if st.get("no_header"):
+        out["error"] = "no ratepayer column found"
+    return out
+
+
+def refresh(ctx, force: bool = False) -> list[dict]:
+    """Each cleared file at most every EVERY_DAYS days (robots.txt checked), loaded only when it changed."""
+    from .rsh import fetch_file, rows_of
+    today = ctx.now().date()
+    done = []
+    work = Path(ctx.settings.data_dir) / "rates"
+    work.mkdir(parents=True, exist_ok=True)
+    for f in files(ctx):
+        k = _key(f["url"])
+        last = ctx.db.kv_get(f"rates_checked:{k}")
+        if not force and last:
+            try:
+                if (today - date.fromisoformat(last)).days < EVERY_DAYS:
+                    continue
+            except ValueError:
+                pass
+        ctx.db.kv_set(f"rates_checked:{k}", today.isoformat())
+        if not ctx.fetcher.allowed(f["url"]):
+            ctx.db.log_event("source_error", source=SOURCE, data={"error": "robots.txt disallows",
+                                                                  "council": f["council"]})
+            continue
+        headers = {}
+        if ctx.db.kv_get(f"rates_etag:{k}"):
+            headers["If-None-Match"] = ctx.db.kv_get(f"rates_etag:{k}")
+        dest = work / (f"{k}.xlsx" if f["url"].lower().split("?")[0].endswith(".xlsx") else f"{k}.csv")
+        res, hdr = fetch_file(ctx.fetcher.client, f["url"], dest, headers)
+        if res == "same":
+            continue
+        if res != "ok":
+            ctx.db.log_event("source_error", source=SOURCE, data={"error": res, "council": f["council"]})
+            continue
+        ctx.db.kv_set(f"rates_etag:{k}", hdr.get("etag", ""))
+        try:
+            rows = list(rows_of(dest))
+        except Exception as e:                           # noqa: BLE001 - an odd file never stops the others
+            ctx.db.log_event("source_error", source=SOURCE, data={"error": f"not readable ({type(e).__name__})",
+                                                                  "council": f["council"]})
+            continue
+        st = load_rows(ctx, f["council"], rows, today)
+        ctx.db.log_event("rates_load", source=SOURCE, data=st)
+        done.append(st)
+    return done
+
+
+def _done(ctx, r, result: str, state: str = "done", company_no: str | None = None, firm_id: int | None = None):
+    ctx.db.execute("UPDATE rates_companies SET state=?, result=?, company_no=COALESCE(?, company_no), "
+                   "firm_id=COALESCE(?, firm_id), done_at=datetime('now') WHERE council=? AND name_key=?",
+                   (state, result, company_no, firm_id, r["council"], r["name_key"]))
+
+
+def proof_postcode(rated: list[str], registered: str | None) -> str | None:
+    """The postcode the website finder looks for on the firm's own site: the office it pays rates on (in our area,
+    not a virtual office), else its registered office."""
+    for pc in rated or []:
+        if area_of(pc) in guess.OUR_AREAS and not is_virtual_office(pc):
+            return pc
+    return registered
+
+
+def discover(ctx, store: Store, max_new: int, budget_s: float = 300.0) -> tuple[list[int], dict]:
+    """Bounded by max_new firms and budget_s seconds. Rows stay 'new' when Companies House can't be asked."""
+    from ..checker import apis
+    from .rsh import _bulk, ch_exact
+    ensure_table(ctx)
+    t0 = time.monotonic()
+    workers = int(ctx.tunables.get("finder", "guess_workers", default=8) or 8)
+    ids: list[int] = []
+    stats = {"looked_at": 0, "bulk": 0, "ch_matched": 0, "outside_area": 0, "guessed": 0, "added": 0}
+    stop = False
+    while not stop and len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
+        rows = ctx.db.all("SELECT * FROM rates_companies WHERE state='new' ORDER BY first_seen, council, name_key "
+                          "LIMIT ?", (BATCH,))
+        if not rows:
+            break
+        todo = []
+        for r in rows:
+            stats["looked_at"] += 1
+            names = [n for n in (r["name"], r["trading"]) if n]
+            if any(store.name_blocked(n) for n in names):
+                _done(ctx, r, "name on the do-not-contact / client / chain list")
+                continue
+            if any(store.known_name(n) for n in names):
+                _done(ctx, r, "already a firm we know (same name)")
+                continue
+            try:
+                rated = [p for p in json.loads(r["postcodes"] or "[]") if p]
+            except ValueError:
+                rated = []
+            hit = _bulk(ctx, r["name_key"])
+            if hit is not None:
+                rec = {"name": hit["name"], "no": hit["company_no"], "postcode": hit["postcode"]}
+                stats["bulk"] += 1
+            else:
+                co = ch_exact(ctx, store, r["name"])
+                if co is None:                            # no key / allowance used: the rest waits for the next run
+                    stop = True
+                    break
+                if not co:
+                    _done(ctx, r, "no Companies House company with this exact name")
+                    continue
+                if (co.get("company_status") or "") != "active":
+                    _done(ctx, r, f"Companies House: {co.get('company_status') or 'not active'}",
+                          company_no=co.get("company_number"))
+                    continue
+                if (co.get("company_type") or "") not in apis.CORPORATE_TYPES:
+                    _done(ctx, r, f"not a corporate body at Companies House ({co.get('company_type')})",
+                          company_no=co.get("company_number"))
+                    continue
+                addr = co.get("address") or {}
+                rec = {"name": co.get("title") or r["name"], "no": co.get("company_number"),
+                       "postcode": (addr.get("postal_code") or "").upper() or None}
+                stats["ch_matched"] += 1
+            if not any(area_of(p) in guess.OUR_AREAS for p in rated + [rec["postcode"]]):
+                _done(ctx, r, f"rated and registered outside our area ({area_of(rec['postcode']) or 'no postcode'})",
+                      "out", rec["no"])
+                stats["outside_area"] += 1
+                continue
+            if rec["no"] and ctx.db.one("SELECT 1 FROM firms WHERE company_no=?", (rec["no"],)):
+                _done(ctx, r, "already a firm we know (same company number)", company_no=rec["no"])
+                continue
+            rec["proof_pc"] = proof_postcode(rated, rec["postcode"])
+            todo.append((r, rec))
+        if not todo:
+            continue
+        items = [(rec["name"], rec["no"], rec["proof_pc"], [r["trading"]] if r["trading"] else [])
+                 for r, rec in todo]
+        results = guess.guess_many(ctx, items, workers=workers)
+        for (r, rec), g in zip(todo, results):
+            if not g.site:
+                _done(ctx, r, f"no website found ({g.reason})", company_no=rec["no"])
+                continue
+            if (g.hints or {}).get("captcha"):
+                _done(ctx, r, "website loads a CAPTCHA everywhere", company_no=rec["no"])
+                continue
+            stats["guessed"] += 1
+            kw = f"rates:{r['council']}"
+            kw_id = keywords.ensure(ctx, kw, SOURCE, "core", area_of(rec["proof_pc"]))
+            fid = store.add(name=rec["name"], website=g.site, source=SOURCE, keyword=kw, segment="core",
+                            firm_type=FIRM_TYPE, postcode=rec["postcode"], company_no=rec["no"],
+                            hints=dict(g.hints or {}),
+                            evidence={"proof": g.proof, "how": g.reason, "rated_postcode": rec["proof_pc"],
+                                      "register": f"{r['council']} business-rates list (company ratepayer)"})
+            if fid:
+                ids.append(fid)
+                stats["added"] += 1
+                ctx.db.execute("UPDATE keywords SET found=found+1 WHERE id=?", (kw_id,))
+                _done(ctx, r, "added as a firm (checker next)", company_no=rec["no"], firm_id=fid)
+            else:
+                _done(ctx, r, "website already known / in contact history / duplicate name", company_no=rec["no"])
+    stats["seconds"] = round(time.monotonic() - t0, 1)
+    stats["left"] = ctx.db.scalar("SELECT COUNT(*) FROM rates_companies WHERE state='new'", default=0)
+    ctx.db.log_event("rates_run", source=SOURCE, data=stats)
+    return ids, stats
+
+
+def run(ctx, max_new: int = 80) -> dict:
+    out: dict = {"enabled": enabled(ctx)}
+    if ctx.paused or not out["enabled"]:
+        return out
+    try:
+        out["loaded"] = refresh(ctx)
+    except Exception as e:                               # a failed download never stops the lookups
+        ctx.db.log_event("source_error", source=SOURCE, data={"error": type(e).__name__, "msg": str(e)[:200]})
+    _, out["lookups"] = discover(ctx, Store(ctx), max_new)
+    return out
+
+
+def pending(ctx) -> bool:
+    if not enabled(ctx):
+        return False
+    try:
+        return bool(ctx.db.scalar("SELECT COUNT(*) FROM rates_companies WHERE state='new'", default=0))
+    except Exception:                                    # noqa: BLE001 - no table yet: the first run loads it
+        return True
+
+
+def report(db) -> str:
+    lines = ["Council business-rates lists (company ratepayers with property names)"]
+    try:
+        for r in db.all("SELECT council, state, COUNT(*) n FROM rates_companies GROUP BY council, state "
+                        "ORDER BY council"):
+            lines.append(f"  {r['council']}: {r['state']} {r['n']}")
+        for r in db.all("SELECT result, COUNT(*) n FROM rates_companies WHERE result IS NOT NULL GROUP BY result "
+                        "ORDER BY n DESC LIMIT 8"):
+            lines.append(f"    {r['result']}: {r['n']}")
+        st = db.all("SELECT status, COUNT(*) n FROM firms WHERE source=? GROUP BY status ORDER BY n DESC", (SOURCE,))
+        lines.append("  firms added: " + (" · ".join(f"{r['status']} {r['n']}" for r in st) or "none"))
+    except Exception:                                    # noqa: BLE001 - table not created yet
+        lines.append("  nothing yet (OFF until a council's file is listed in limits finder.rates.files)")
+    return "\n".join(lines)
+
+
 # ---------------------------------------------------------------- read-only probe
-QUERIES = ("business rates", "NNDR", "non-domestic rates", "business rates accounts", "ratepayers")
+QUERIES =("business rates", "NNDR", "non-domestic rates", "business rates accounts", "ratepayers")
 RATES_TITLE = re.compile(r"(?i)business ?rates|nndr|non.?domestic rat|rate ?payers?|rateable")
 RATES_PAGE = re.compile(r"(?i)business-?rates|nndr|non-?domestic")
 RATES_PAGE2 = re.compile(r"(?i)foi|freedom|publish|publication|data|list|ratepayer|account|credit|transparen|open|"
@@ -536,8 +832,10 @@ def probe(out=print, fetcher=None, db=None, files: int = 8, part: int | None = N
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m leadbot.finder.rates",
-                                 description="Council business-rates lists (company ratepayers): read-only probe.")
+                                 description="Council business-rates lists (company ratepayers): read-only probe "
+                                             "or report.")
     ap.add_argument("--probe", action="store_true")
+    ap.add_argument("--report", action="store_true")
     ap.add_argument("--files", type=int, default=8, help="CSV / XLSX files to look inside (max 12)")
     ap.add_argument("--part", type=int, choices=(1, 2, 3), help="a third of the boroughs (each ~10 minutes)")
     ap.add_argument("--council", help="one borough by name, e.g. waltham_forest")
@@ -547,7 +845,7 @@ def main(argv: list[str] | None = None) -> int:
     db = RODB(load_settings().db_path)
     if a.probe:
         return probe(db=db, files=min(max(a.files, 0), 12), part=a.part, council=a.council)
-    ap.print_help()
+    print(report(db))
     return 0
 
 
