@@ -23,3 +23,4 @@
 2026-12-16T09:38:28Z {"tag": "release-20261216-1335", "result": "deployed", "title": "More firms found all day, websites proved by a director's postcode, faster forms on sites that redraw boxes"}
 2026-12-16T10:16:20Z {"tag": "release-20261216-1410", "result": "deployed", "title": "Hotfix: the bigger Companies House allowance actually reaches the bot"}
 2026-12-16T11:24:44Z {"tag": "release-20261216-1521", "result": "deployed", "title": "Forms up to ~7x faster, more firms found again, SafeAgent on, email restarts tomorrow stricter"}
+2026-12-16T12:46:00Z {"tag": "release-20261216-1642", "result": "deployed", "title": "Faster finding, probes for new member registers (Property Redress Scheme, client money schemes, council licence registers - all OFF until their terms are read)"}
