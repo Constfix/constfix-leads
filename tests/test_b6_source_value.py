@@ -180,3 +180,26 @@ def test_forms_queue_by_client_fit_and_kind_only_when_on_and_longer_than_an_hour
     got = [r["id"] for r in S.pick_firms(ctx, 2)]
     assert got[0] == blk and fnd not in got[:1]                       # block manager first (client_fit +2)
     assert set(got) <= set(lets) | {blk, fnd}
+
+
+# ---------------------------------------------------------------- card A item 2: Brave's free share by template
+def _kw(ctx, query, area, segment):
+    return ctx.db.insert("INSERT INTO keywords(query, segment, area, source, weight) VALUES (?,?,?,?,1.0)",
+                         (query, segment, area, "brave"))
+
+
+def test_brave_templates_weighted_by_kind_only_when_on(ctx, monkeypatch):
+    from leadbot.finder import keywords as K
+    _kw(ctx, "leak detection Hackney", "Hackney", "finders")
+    _kw(ctx, "letting agents Hackney", "Hackney", "core")
+    assert V.brave_weights(ctx) == {}                                  # off: nothing
+    before = [r["query"] for r in K.pick(ctx, "brave", 50)]
+    t = V.brave_table(ctx)
+    assert t["leak detection"] > 1.0 > t["letting agents"]            # finder 1.2 vs letting 0.3 per 100 (priors)
+    switch_on(monkeypatch)
+    assert V.brave_weights(ctx)["leak detection"] == t["leak detection"]
+    monkeypatch.setattr(V, "brave_weights", lambda c: {"letting agents": 1e-9})
+    after = [r["query"] for r in K.pick(ctx, "brave", 50)]
+    assert after[-1] == "letting agents Hackney" and sorted(after) == sorted(before)
+    monkeypatch.setattr(V, "brave_weights", lambda c: {})
+    assert [r["query"] for r in K.pick(ctx, "brave", 50)] == before    # no weights: exactly the old order
