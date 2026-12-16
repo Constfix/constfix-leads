@@ -201,7 +201,7 @@ def test_nothing_we_write_holds_them(live):
     ctx, _ = live
     from leadbot.outreach_mail.replies import TEMPLATES
     texts = [SIGNATURE, FORM_SIGN, OPT_OUT_LINE, SIGN_OFF, json.dumps(ctx.limits.get("identity", default={}) and {
-        k: v for k, v in ctx.limits.get("identity").items() if k != "never_use"})]
+        k: v for k, v in ctx.limits.get("identity").items() if k != "never_use"}, default=dict)]   # form_address: a block
     texts += [" ".join(t) for t in TEMPLATES.values()]
     fid = email_firm(ctx, "Writer Estates", "writerestates.co.uk", channel="form",
                      form_url="https://writerestates.co.uk/contact")

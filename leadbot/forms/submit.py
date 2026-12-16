@@ -23,7 +23,7 @@ from . import answers as A
 from . import proof as P
 from . import unblock as U
 from .caps import forms_cap_today
-from .inspect import classify, consents_on, inspect_page, pick_form, store_notes, tick_allow
+from .inspect import classify, consents_on, inspect_page, marketing_required_on, pick_form, store_notes, tick_allow
 
 log = logging.getLogger("leadbot.forms")
 SUBJECT = "Repairs and maintenance contractor"
@@ -488,6 +488,26 @@ def _note_blockers(ctx, fid: int, cats: list[str], stats: dict | None) -> None:
             stats["blocked_by"][c] = stats["blocked_by"].get(c, 0) + 1
 
 
+QUIET_SKIPS = ("no_message_box",)        # Ray 16 Dec 04:30: ignored, not a failure, not red on the card
+
+
+def _note_skipped(ctx, fid: int, cat: str, stats: dict | None) -> None:
+    """A form left alone on purpose (no box for our message): an event, and the run's 'skipped_by' count."""
+    ctx.db.log_event("form_skipped_quietly", fid, "forms", {"why": cat})
+    if stats is not None:
+        sk = stats.setdefault("skipped_by", {})
+        sk[cat] = sk.get(cat, 0) + 1
+
+
+def _widgets(page, form: dict, state: dict, plan: list[dict]) -> None:
+    """Styled drop-down lists of our form (widgets.py, Ray 16 Dec 04:33). Never stops the form on its own."""
+    try:
+        from . import widgets as WG
+        WG.answer_custom(page, form, state, plan)
+    except Exception:
+        log.exception("styled list answers failed")
+
+
 def forms_blockers(ctx, days: int = 7, top: int = 8) -> list[tuple[str, int]]:
     """What stopped us filling forms, most common first: [(field type, forms), ...]. days=1 means today (since UK
     midnight), days=7 today and the 6 days before. From the per-run 'blocked_by' totals the forms job logs; older
@@ -519,7 +539,7 @@ def _page_blockers(notes: dict) -> list[str]:
     if notes.get("blocked"):
         return ["bot_blocked"]
     if not notes.get("has_form"):
-        return ["no_form"]
+        return ["no_message_box"] if notes.get("no_message_form") else ["no_form"]
     cats = [k2 for k, k2 in (("no_solicitation", "no_solicitation"), ("resident_repair_form", "residents_form"),
                              ("careers", "careers_form")) if notes.get(k)]
     return cats + list(notes.get("blockers") or [])
@@ -553,9 +573,11 @@ def _skip_reason(notes: dict) -> str | None:
 # click() - the same thing a person's tap on the label does (the site's change handlers run)
 CLICK_BOX_JS = ("e => { if (!e.checked) { const l = (e.labels && e.labels[0]) || e.closest('label');"
                 " if (l) l.click(); if (!e.checked) e.click(); } return e.checked; }")
+# (16 Dec, IMP6: Locator.evaluate calls fn(element, arg) - the old '([e, v]) =>' form threw 'object is not
+# iterable' every time, so this fallback never worked)
 # a box Playwright can't type into in time (covered, re-rendered: 'Locator.fill: Timeout', live 15 Dec): the value
 # set the way React / Vue read it (the native setter), then the input / change / blur events
-SET_JS = ("([e, v]) => { const p = e.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;"
+SET_JS = ("(e, v) => { const p = e.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;"
           " const d = Object.getOwnPropertyDescriptor(p, 'value'); if (d && d.set) d.set.call(e, v); else e.value = v;"
           " for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true}));"
           " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); return e.value === v; }")
@@ -611,6 +633,29 @@ def _type(loc, value: str) -> None:
         raise RuntimeError("box could not be filled")
 
 
+# Ray 16 Dec 04:33 (screenshot: only the signature lines showing, the 'Message' label still over the text): the whole
+# message must be IN the box and registered by the page's own script, not just typed. After typing: the box's value
+# is compared with ours (whitespace aside), the box is scrolled back to its first line, and input / change / keyup
+# fire so floating-label scripts see a value. Still different -> set it the way React / Vue read it and check again.
+MESSAGE_JS = ("(e, v) => { const n = s => (s || '').replace(/\\s+/g, ' ').trim(); const ok = n(e.value) === n(v);"
+              " try { e.setSelectionRange(0, 0); } catch (x) {} e.scrollTop = 0;"
+              " for (const t of ['input', 'change', 'keyup']) e.dispatchEvent(new Event(t, {bubbles: true}));"
+              " return ok; }")
+
+
+def _message_in_box(loc, value: str) -> None:
+    """The full message is in the box (see MESSAGE_JS); raises when the page won't keep it (never sent cut short)."""
+    try:
+        if loc.evaluate(MESSAGE_JS, value):
+            return
+        loc.evaluate(SET_JS, value)
+        if loc.evaluate(MESSAGE_JS, value):
+            return
+    except Exception:
+        return                                 # the box went away (re-rendered): the send checks catch real trouble
+    raise RuntimeError("the message box did not keep our full message")
+
+
 LEAVE_JS = ("e => { e.dispatchEvent(new Event('change', {bubbles: true}));"
             " e.dispatchEvent(new FocusEvent('focusout', {bubbles: true})); e.dispatchEvent(new FocusEvent('blur')); }")
 TICK_ACTS = ("radio", "consent", "choice_tick", "copy_tick")   # copy_tick: 'send me a copy' (INV1)      # 'tick' (privacy) only when Ray allows it
@@ -624,7 +669,10 @@ def _fill(page, plan: list[dict], values: dict, tick: bool) -> None:
     for st in plan:
         loc = page.frames[st["frame"]].locator(f'[data-lb="{st["i"]}"]')
         if st["act"] == "fill":
-            _type(loc, st["value"] if st.get("value") is not None else values[st["role"]])
+            v = st["value"] if st.get("value") is not None else values[st["role"]]
+            _type(loc, v)
+            if st.get("role") == "message":
+                _message_in_box(loc, v)
         elif st["act"] == "select":
             if loc.count() == 0:
                 continue
@@ -1341,7 +1389,10 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 return "skipped"
             skip = _skip_reason(notes)
             if skip:
-                _note_blockers(ctx, fid, _page_blockers(notes), stats)
+                cats = _page_blockers(notes)
+                for c in [c for c in cats if c in QUIET_SKIPS]:
+                    _note_skipped(ctx, fid, c, stats)       # Ray 04:30: ignored quietly, not a blocker
+                _note_blockers(ctx, fid, [c for c in cats if c not in QUIET_SKIPS], stats)
                 return _permanent(ctx, firm, skip, rotation)
             allow = tick_allow(ctx)
             consents = consents_on(ctx)
@@ -1405,7 +1456,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 ctx.db.log_event("form_cookie_banner", fid, "forms", {"clicked": consent[:60]})
             _fill(page, plan, values, tick=allow is True)
             state.update(phone=ident.get("form_phone", ""), allow_tick=allow, consents=consents,
-                         signup=bool(notes.get("signup_form")),
+                         signup=bool(notes.get("signup_form")), form_age=ident.get("form_age"), identity_cfg=ident,
+                         req_marketing=marketing_required_on(ctx),
                          identity={"name": values["name"], "first_name": values["first_name"],
                                    "last_name": values["last_name"], "email": values["email"], "phone": values["phone"],
                                    "company": values["company"], "message": values["message"],
@@ -1416,7 +1468,9 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                          # so a box the site flags can go in its next allowed format (fieldfmt.refit)
                          field_info={str(f["i"]): f for f in form.get("fields") or [] if "i" in f},
                          roles={str(st["i"]): st.get("role") for st in plan if st["act"] == "fill" and st.get("role")},
-                         ours=values["message"], tenant_form=bool(notes.get("tenant_form")))
+                         ours=values["message"], tenant_form=bool(notes.get("tenant_form")),
+                         choice_ticks=[st["i"] for st in plan if st["act"] == "choice_tick"])
+            _widgets(page, form, state, plan)          # Ray 04:33: styled lists ('Region') on their placeholder
             plan_all = list(plan)
             message_done = any(st.get("role") == "message" for st in plan)
             step_no = 1
@@ -1447,7 +1501,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                     info2["captcha_form"] = CAP.classify_live(page, form2)
                 except Exception:
                     info2.pop("captcha_form", None)
-                notes2, plan2 = classify(info2, form2, dict(ident), consents=consents)
+                notes2, plan2 = classify(info2, form2, dict(ident), consents=consents,
+                                         req_marketing=state.get("req_marketing", False))
                 where = f"step {step_no}"
                 if notes2["captcha"]:                  # a later page has a CAPTCHA: Ray's CAPTCHA queue
                     _note_blockers(ctx, fid, ["captcha"], stats)
@@ -1467,16 +1522,19 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 values = fitted2
                 form = form2
                 _fill(page, plan2, values, tick=allow is True)
+                _widgets(page, form, state, plan2)
                 plan_all += plan2
                 state["signup"] = state["signup"] or bool(notes2.get("signup_form"))
                 state["nudge_fields"] = [st["i"] for st in plan2 if st["act"] in ("fill", "select")]
                 state["phone_fields"] = [st["i"] for st in plan2 if st["act"] == "fill" and st.get("role") == "phone"]
                 message_done |= any(st.get("role") == "message" for st in plan2)
             if not message_done:
-                reason = ("multi-step form: the last page had no box for our message" if step_no > 1
-                          else "no box for our message on this form")
+                # Ray 16 Dec 04:30 ('no box for our message if not ignore'): skipped quietly - nothing pressed, not a
+                # failure, shown apart on the card ('skipped: no message box')
+                reason = ("skipped: multi-step form, the last page had no box for our message" if step_no > 1
+                          else "skipped: no box for our message on this form")
                 ctx.db.execute("UPDATE messages SET status='blocked', blocked_reason=? WHERE id=?", (reason, mid))
-                _note_blockers(ctx, fid, ["no_message_box"], stats)
+                _note_skipped(ctx, fid, "no_message_box", stats)
                 return _permanent(ctx, firm, reason, rotation)
             plan = plan_all
             if values["message"] != body:              # record exactly what goes into the form
@@ -1791,6 +1849,7 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
     real = counts["sent"] + counts["sent_unconfirmed"] + counts["failed"] + counts["dry_run"]
     found = stats["forms_found"]
     data = {**counts, "attempted": stats["attempted"], "forms_found": found, "blocked_by": stats["blocked_by"],
+            "skipped_by": stats.get("skipped_by") or {},
             "skipped_other": stats["attempted"] - real - counts["skipped_captcha"],
             # share of the forms we found that had no CAPTCHA (Ray only wants those)
             "no_captcha_rate": round((found - counts["skipped_captcha"] - counts["queued_captcha"]) / found, 2)

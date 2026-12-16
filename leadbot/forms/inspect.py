@@ -14,6 +14,12 @@ from . import answers as A
 from . import browser as B
 
 CONTACT_LINK = re.compile(r"contact|enquir|inquir|get[\s_-]?in[\s_-]?touch", re.I)
+# Ray 16 Dec 04:30 ('no contact form found'): the contact page is often linked under other words - 'Let's connect',
+# 'Talk to us', 'Speak to us', 'Reach out', 'Say hello', 'Request a call back'. Followed only on the firm's own site.
+CONTACT_MORE = re.compile(r"let'?s[\s_-]?(?:talk|connect|chat)|talk[\s_-]?to[\s_-]?us|speak[\s_-]?(?:to|with)[\s_-]?us|"
+                          r"reach[\s_-]?(?:us|out)|write[\s_-]?to[\s_-]?us|message[\s_-]?us|say[\s_-]?hello|drop[\s_-]?us|"
+                          r"(?:request|book|arrange)[\s_-]?a[\s_-]?call[\s_-]?back|call[\s_-]?back[\s_-]?request|"
+                          r"\bconnect[\s_-]?with[\s_-]?us|find[\s_-]?us\b|our[\s_-]?offices?\b", re.I)
 # Any CAPTCHA or bot check (Ray, 15 Dec: we only use forms WITHOUT one; never try to pass one): reCAPTCHA v2/v3/
 # invisible/Enterprise, hCaptcha, Cloudflare Turnstile, Friendly Captcha, MTCaptcha, Arkose/FunCaptcha, GeeTest,
 # DataDome/PerimeterX challenges, plugin captchas, and maths / "are you human" questions.
@@ -32,8 +38,12 @@ QUIZ = re.compile(r"captcha|anti[\s-]?spam|spam\s+(?:check|question|protection)|
                   rf"(?:what\s+is|how\s+much\s+is|solve|calculate)\s+(?:{_W}|\d{{1,2}})\s*(?:-|−|x)\s*(?:{_W}|\d{{1,2}})\b|"
                   rf"sum\s+of\s+(?:{_W}|\d{{1,2}})\s+and\s+(?:{_W}|\d{{1,2}})", re.I)
 # Tick boxes (Ray decides on privacy ticks: settings.allow_privacy_tickbox). Strict: anything that smells of
-# marketing is marketing, even when it also mentions the privacy policy. We never tick marketing / newsletter /
-# third-party boxes, and only ever tick a box that is purely consent to handle this enquiry / accept the privacy terms.
+# marketing is marketing, even when it also mentions the privacy policy.
+# Ray 16 Dec 04:30: a marketing / newsletter / third-party box is ticked ONLY when the form REQUIRES it (required /
+# aria-required attribute, an asterisk, or the form's own error after Send says it must be ticked) - switch
+# forms.tick_required_marketing; it is logged as 'required marketing' in the auto_answered event. An optional
+# marketing box always stays unticked. Ray 04:33: privacy / terms ACCEPTANCE boxes are ticked even when not marked
+# required (classify, ACCEPT below).
 MARKETING = re.compile(
     r"marketing|newsletter|mailing\s+list|e-?mail\s+list|subscri|promotion|promotional|special\s+offers?|\boffers?\b|"
     r"discount|keep\s+me\s+(?:informed|updated|posted|in\s+the\s+loop)|latest\s+(?:news|offers|updates|properties|listings)|"
@@ -63,16 +73,30 @@ DECLARATION = re.compile(
 CONSENT = re.compile(
     r"\bi\s+(?:confirm|understand|acknowledge|accept|agree|consent|authori[sz]e\s+you\s+to\s+(?:contact|store|use))\b|"
     r"\bconfirm\s+(?:that\s+)?(?:my|the|these|all|this)\b|(?:details|information)\s+(?:provided\s+)?(?:is|are)\s+"
-    r"(?:correct|accurate|true)|\b(?:happy|willing|content)\s+(?:for\s+you\s+)?to\s+be\s+contacted|\bhappy\s+for\s+you\s+to\s+"
+    r"(?:correct|accurate|true)|\b(?:happy|willing|content)\s+(?:for\s+you\s+)?to\s+be\s+contacted|\bhappy\s+for\s+(?:you|us)\s+to\s+"
     r"(?:contact|call|e-?mail|respond|reply|get\s+in\s+touch)|\b(?:you|we)\s+(?:may|can)\s+contact\s+me\b|\bcontact\s+me\b|"
-    r"permission\s+to\s+(?:contact|store|use|process)|\bconsent\b|\bgdpr\b|data\s+(?:protection|processing|policy)|"
+    r"permission\s+to\s+(?:contact|store|use|process)|\bconsent\b|"
+    r"\b(?:i\s+am|i'?m)\s+(?:ok(?:ay)?|happy|fine|content)\s+with\s+(?:this|that|it|the\s+above)\b|\bgdpr\b|data\s+(?:protection|processing|policy)|"
     r"\bterms\b|\bconditions\b|\bpolicy\b|\bagree\b|\baccept\b|\backnowledge\b|\bconfirm\b", re.I)
+
+
+# An OPTIONAL box that only accepts the privacy policy / terms / data handling for this enquiry, or agrees to be
+# contacted about it (Ray 04:33, "why you not ticking i accept privacy policy"): ticked like a required one.
+ACCEPT = re.compile(r"privacy|terms|conditions|\bpolicy\b|\bgdpr\b|data\s+protection|(?:stor|process|us|hold|keep)\w*\s+"
+                    r"(?:and\s+\w+\s+)?(?:of\s+)?(?:my|the)\s+(?:personal\s+)?(?:data|details|information)|(?:be|being)\s+"
+                    r"contacted|contact\s+me\b|(?:respond|reply)\w*\s+to\s+(?:my|this)", re.I)
+
+
+# a box that SAYS it isn't marketing (live 16 Dec mrleak.co.uk: 'I am happy for Mr Leak to contact me about this
+# enquiry. We do not share your details and we do not send marketing.') - those sentences don't make it marketing
+NOT_MARKETING = re.compile(r"[^.]*\b(?:we|they)\s+(?:will\s+)?(?:do\s+not|don'?t|never|will\s+not|won'?t)\s+(?:\w+\s+){0,4}?"
+                           r"(?:send|share|sell|pass|use)\b[^.]*\.?", re.I)
 
 
 def tick_kind(text: str) -> str:
     """'marketing' | 'declaration' | 'privacy' | 'consent' | 'other' for a check box's label. Marketing wins over
-    everything (never tick it), then a legal declaration (never ticked by the bot)."""
-    if MARKETING.search(text or ""):
+    everything (ticked only where the form requires it), then a legal declaration (never ticked by the bot)."""
+    if MARKETING.search(NOT_MARKETING.sub(" ", text or "")):
         return "marketing"
     if DECLARATION.search(text or ""):
         return "declaration"
@@ -155,8 +179,14 @@ RESIDENT_QUERY = re.compile(r"(?:^|&)[\w-]*=(?:residents?|tenants?|repairs?|main
                             re.I)
 # a REQUIRED box like these means a residents' repair form (a property address alone does not: Ray, 15 Dec - our office
 # address goes there)
-RESIDENT_FIELD = re.compile(r"\b(?:flat|apartment)\s*(?:no\.?|number|#)|tenancy|your\s+landlord|tenant\s+(?:name|ref)",
-                            re.I)
+RESIDENT_FIELD = re.compile(r"tenancy|your\s+landlord|tenant\s+(?:name|ref)", re.I)
+# Ray 16 Dec 04:30 ('asks for a flat number just add a number'): a required flat / apartment number alone no longer
+# makes a residents' form - it gets our office answer ('N/A', or '71' where only digits fit). It still does when the
+# same form is about a repair / fault in someone's home (a residents' repair report: never used, Ray's rule).
+FLAT_FIELD = re.compile(r"\b(?:flat|apartment)\s*(?:no\.?|number|#)", re.I)
+REPAIR_CONTEXT = re.compile(r"\brepairs?\b|\bfault|\bdefect|\bleak|\bdamp\b|\bmould|\bbroken\b|not\s+working|"
+                            r"describe\s+the\s+(?:issue|problem|fault)|(?:the|your)\s+(?:issue|problem)\b|maintenance\s+"
+                            r"(?:request|issue|problem)|in\s+your\s+(?:flat|apartment|home|building)", re.I)
 RELATABLE = ("yes_no", "general", "who", "property_side", "heard", "budget", "count", "date", "location")
 CHOICE_KINDS = ("budget", "count", "date", "time", "town", "county", "address")
 ADDRESS_KINDS = ("postcode", "flat_number", "house_number", "house_name", "block_name", "address_line2", "street",
@@ -277,7 +307,8 @@ CLIENT_SIDE = re.compile(r"\b(?:landlords?|tenants?|residents?|leaseholders?|(?:
 UNFIT = re.compile(r"report\s+(?:a\s+)?(?:repair|fault|defect|issue|problem)|repair\s+request|maintenance\s+(?:request|issue)|"
                    r"\bemergenc|\bcomplain|\bcareers?\b|\bjobs?\b|vacanc|recruit|\bpress\b|\bmedia\b|\bviewings?\b|"
                    r"book(?:ing)?\s+(?:a\s+)?(?:viewing|appointment|valuation)|\bpay(?:ment|ing)?\b|\barrears\b|\brent\s+account|"
-                   r"unsubscribe|\bi\s+am\s+a\s+(?:resident|tenant|leaseholder)|\bresidents?\b", re.I)
+                   r"unsubscribe|\bi\s+am\s+a\s+(?:resident|tenant|leaseholder)|\bresidents?\b|"
+                   r"\bpraise\b|\bcompliments?\b|\bfeedback\b|testimonial", re.I)        # Ray 16 Dec 04:49
 TEXT_TYPES = {"text", "email", "tel", "url", "search", "textarea", "", "input"}
 
 
@@ -332,7 +363,8 @@ def _role(f: dict) -> str:
 
 def _real_options(options: list[dict], key: str = "t") -> list[dict]:
     return [o for o in options if o.get("v", "x") != "" and (o.get(key) or "").strip()
-            and not re.match(r"^\s*(?:-+|please|select|choose|pick|\(?none\)?$|n/?a$)", o[key], re.I)]
+            and not re.match(r"^\s*(?:-+|please|select|choose|pick|\(?none\)?$|n/?a$)", o[key], re.I)
+            and not o[key].strip().endswith("?")]           # the question itself as the first option (16 Dec)
 
 
 def _pick_option(options: list[dict], prefs: list[str], key: str = "t") -> str | None:
@@ -370,13 +402,51 @@ def _no_fit(label: str, options: list[dict], key: str = "t") -> str:
     return f"{label[:50]} (no fitting option{': ' + shown if shown else ''})"
 
 
+# a single-line box that is plainly the message ('Your message', 'Enquiry', 'How can we help?') - some forms have no
+# textarea at all (Ray 16 Dec 04:30, 'no contact form found')
+MESSAGE_INPUT = re.compile(r"\bmessage\b|\benquiry\b|\binquiry\b|how\s+can\s+we\s+help|\bcomments?\b|your\s+question",
+                           re.I)
+
+
+def _text_boxes(f: dict) -> list[dict]:
+    return [x for x in f["fields"] if x["vis"] and x["tag"] == "input" and x["type"] in ("text", "email", "tel", "")
+            and not x.get("hp")]
+
+
+def _message_input(f: dict) -> bool:
+    boxes = _text_boxes(f)
+    has_contact = any(x["type"] in ("email", "tel") or re.search(r"e-?mail|phone", x["name"] + " " + x["label"], re.I)
+                      for x in boxes)
+    return has_contact and any(MESSAGE_INPUT.search(" ".join((x["label"], x["name"], x["ph"]))) and x["type"] == "text"
+                               for x in boxes)
+
+
+def details_only_form(forms: list[dict]) -> bool:
+    """A visible contact form with no box for a message at all (a call-back / 'leave your details' form): name +
+    email or phone, no textarea, no message box, not a search / log-in / newsletter form. Ray 16 Dec 04:30: ignored."""
+    for f in forms:
+        if not f["vis"] or f.get("has_textarea") or f.get("has_password"):
+            continue
+        meta = " ".join((f["id"], f["cls"], f["action"], f["heading"], f["text"][:300]))
+        if WRONG_FORM.search(meta) or re.search(r"search|log\s*in|sign\s*in|subscribe|newsletter", meta, re.I):
+            continue
+        boxes = _text_boxes(f)
+        named = any(re.search(r"name", x["name"] + " " + x["label"] + " " + x["ph"], re.I) for x in boxes)
+        reach = any(x["type"] in ("email", "tel") or re.search(r"e-?mail|phone|mobile", x["name"] + " " + x["label"],
+                                                                re.I) for x in boxes)
+        if named and reach and not _message_input(f):
+            return True
+    return False
+
+
 def pick_form(forms: list[dict]) -> dict | None:
     """The general enquiry form: a visible <form> with a visible textarea (or, for a multi-step form, a textarea on a
-    later step and a visible 'Next' button), not a blog comment form."""
+    later step and a visible 'Next' button; or a single-line box that is plainly the message), not a blog comment
+    form."""
     best, best_score = None, -99
     for f in forms:
         textarea_now = any(x["tag"] == "textarea" and x["vis"] for x in f["fields"])
-        if not f["vis"] or not (textarea_now or (f.get("has_textarea") and f.get("next_vis"))):
+        if not f["vis"] or not (textarea_now or (f.get("has_textarea") and f.get("next_vis")) or _message_input(f)):
             continue
         if "wp-comments-post" in f["action"] or f["id"] == "commentform":
             continue
@@ -480,10 +550,15 @@ PLACEHOLDER = re.compile(r"^\s*(?:-+\s*)?(?:please\s+)?(?:select|choose|pick)\b|
 
 
 def on_placeholder(f: dict) -> bool:
-    """A select still showing its placeholder ('I'm interested in…', 'Please select', '-- Select --', empty value)."""
+    """A select still showing its placeholder ('I'm interested in…', 'Please select', '-- Select --', empty value,
+    or the question itself: 'What would you like to speak about?' - live 16 Dec Brecker Grossmith, left empty and
+    refused with 'Please select a topic')."""
     if f.get("tag") != "select":
         return False
-    return (f.get("value") or "") == "" or bool(PLACEHOLDER.search(f.get("seltext") or ""))
+    sel, v = (f.get("seltext") or "").strip(), (f.get("value") or "").strip()
+    norm = lambda x: re.sub(r"[^a-z0-9]+", " ", (x or "").lower()).strip()       # noqa: E731
+    return v == "" or v.lower() in ("0", "-1", "none", "null", "select", "default", "choose", "placeholder") \
+        or bool(PLACEHOLDER.search(sel)) or sel.endswith("?") or (bool(sel) and norm(sel) == norm(f.get("label")))
 
 
 def _box_group(f: dict) -> str:
@@ -510,6 +585,15 @@ def consents_on(ctx) -> bool:
     return bool(True if cfg is None else cfg) and getattr(ctx.settings, "allow_privacy_tickbox", None) is not False
 
 
+def marketing_required_on(ctx) -> bool:
+    """Ray 16 Dec 04:30: tick a marketing box only where the form REQUIRES it (forms.tick_required_marketing)."""
+    try:
+        cfg = ctx.limits.get("forms", "tick_required_marketing", default=True)
+    except Exception:
+        cfg = True
+    return bool(True if cfg is None else cfg) and consents_on(ctx)
+
+
 def tick_allow(ctx) -> bool | None:
     """Privacy ticks: Ray's ALLOW_PRIVACY_TICKBOX decision; undecided counts as yes while consents_on (his 23:53 yes)."""
     allow = getattr(ctx.settings, "allow_privacy_tickbox", None)
@@ -532,7 +616,8 @@ def cache_bust(url: str, ts: int | None = None) -> str:
     return out + (f"#{frag}" if frag else "")
 
 
-def classify(info: dict, form: dict, identity: dict, today=None, consents: bool = False) -> tuple[dict, list[dict]]:
+def classify(info: dict, form: dict, identity: dict, today=None, consents: bool = False,
+             req_marketing: bool = False) -> tuple[dict, list[dict]]:
     """-> (notes, fill plan). The plan lists what to type/select/tick; executing it is submit.py's job.
     Only visible fields are planned (a multi-step form is classified again at each step).
     Ray (15 Dec 17:34): a REQUIRED question is answered from our own data, never a reason to skip (answers.py):
@@ -544,10 +629,15 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
     consents (forms.tick_required_consents, Ray 15 Dec 23:53): other REQUIRED consent / terms boxes are ticked too
     ('I confirm my details are correct', GDPR...) - never marketing, never a declaration, never on a sign-up /
     account / payment form. A required group of check boxes ('Services you're interested in *') gets the closest
-    option, like a radio group. A required 'prove you're human' question makes it a CAPTCHA form (Ray's queue)."""
+    option, like a radio group. A required 'prove you're human' question makes it a CAPTCHA form (Ray's queue).
+    Ray 16 Dec 04:30 / 04:33: optional privacy / terms acceptance boxes are ticked too; a REQUIRED marketing box only
+    with req_marketing (forms.tick_required_marketing); a required odd box ('I am over 18', 'happy to be contacted',
+    'Yes') only when it is true for us, never 'I am a tenant'; an age box gets identity.form_age; a required box
+    hidden behind a styled list ('Region', 'Location'...) is answered in the browser (widgets.py: act custom_choice)."""
     plan: list[dict] = []
     fields_out, unfillable, blockers, captcha = [], [], [], captcha_signals(info)
-    tickbox_label, marketing, message_seen, resident_field = "", 0, False, False
+    tickbox_label, marketing, message_seen, resident_field, flat_req = "", 0, False, False, False
+    marketing_ticked: list[str] = []
     last_resort: list[str] = []
     radios: dict[str, list[dict]] = {}
     consent_labels: list[str] = []
@@ -563,6 +653,8 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
     # a group of plain choices (no privacy / consent / marketing box among them) answered like a radio group - a
     # QUESTION, not a consent tick (INV1, live 15 Dec lordscover: Yes / No tick boxes under one required question)
     choice_groups = {n: g for n, g in boxes.items() if len(g) >= 2 and all(tick_kind(x["label"]) == "other" for x in g)}
+    number_box = any(x["vis"] and A.text_kind(" ".join((x["label"], x["name"], x["ph"])).lower()) == "house_number"
+                     for x in form["fields"] if x["tag"] in ("input", "textarea"))
     in_group = {x["i"] for g in choice_groups.values() for x in g}
 
     def block(label: str, cat: str) -> None:
@@ -571,11 +663,23 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
 
     def required_choice(options: list[dict], key: str, kind: str | None) -> tuple[str | None, str | None]:
         """Ray's rule for a required choice nothing else picked: something relatable, never left unanswered."""
-        v, how = A.choose(options, key, kind)
+        v, how = A.choose(options, key, kind, age=identity.get("form_age"))
         return (v, how) if v is not None else (None, None)
 
     for f in form["fields"]:
         t = f["type"]
+        if f["tag"] == "input" and t in TEXT_TYPES and t != "hidden" and f["req"] and not f["vis"] and f.get("drawn"):
+            # Ray 04:33 ('why you not choosing region?'): a REQUIRED box the page hides behind its own styled list (an
+            # opacity-0 input the browser still checks: 'Region - Please fill out this field'). Only location-type
+            # questions, never a spam trap (those are never required, and their words say so): the browser opens the
+            # list, reads its options and picks the closest (widgets.py); else our town goes in.
+            key0 = " ".join((f["label"], f["name"], f["id"], f["ph"], f.get("note") or "")).lower()
+            if A.LOCATION_KEY.search(key0) and not HONEYPOT.search(key0) and not A.forbidden(key0):
+                plan.append({"i": f["i"], "frame": form["frame"], "label": (f["label"] or f["name"])[:80],
+                             "act": "custom_choice", "key": key0[:200], "auto": "custom_choice"})
+                fields_out.append({"label": (f["label"] or f["name"])[:80], "type": "styled list", "role": "location",
+                                   "required": True})
+                continue
         if f["tag"] == "select" and f["req"] and not f["vis"] and not HONEYPOT.search(
                 " ".join((f.get("label") or "", f.get("name") or "", f.get("id") or "", f.get("note") or ""))):
             # (a hidden select has no size, so the size-based honeypot sign can't apply; spam traps are text boxes)
@@ -611,7 +715,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         if t == "checkbox":
             role = tick_kind(key)
             marketing += role == "marketing"
-            if f["req"] and role in ("privacy", "consent") and signup:
+            if f["req"] and role in ("privacy", "consent", "marketing", "other") and signup:
                 block(label, "signup_tickbox")         # sign-up / account / payment page: never ticked by the bot
             elif f["req"] and role == "privacy":
                 tickbox_label = tickbox_label or label
@@ -619,8 +723,25 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
             elif f["req"] and role == "consent" and consents:
                 consent_labels.append(label[:80])
                 plan.append({**step, "act": "consent", "auto": "consent"})
+            elif f["req"] and role == "marketing" and req_marketing:
+                # Ray 16 Dec 04:30: the form REQUIRES it (attribute / asterisk), so it is ticked - logged as such
+                marketing_ticked.append(label[:80])
+                plan.append({**step, "act": "consent", "auto": "required marketing"})
+            elif f["req"] and role == "other" and consents and (A.is_true_for_us(key) or re.fullmatch(
+                    r"\s*(?:yes|y)\s*\*?\s*", label or "", re.I)) and not CLIENT_SIDE.search(key) and not UNFIT.search(key):
+                # Ray 16 Dec 04:30 ('requires odd boxes like (your yes)'): 'I am over 18', 'happy for you to contact
+                # me', 'I am a business' - true for us, so ticked. Never a box that would say we are a tenant / owner.
+                consent_labels.append(label[:80])
+                plan.append({**step, "act": "consent", "auto": "true_tick"})
             elif f["req"]:                             # never ticked
                 block(label, {"marketing": "marketing_tickbox", "declaration": "declaration_tickbox"}.get(role, "other_tickbox"))
+            elif not signup and consents and role in ("privacy", "consent") and ACCEPT.search(key) \
+                    and not CLIENT_SIDE.search(key) and not UNFIT.search(key):
+                # Ray 16 Dec 04:33: an optional-looking 'I accept the privacy policy' box (many forms only check it in
+                # their own script on Send). Privacy ones still follow ALLOW_PRIVACY_TICKBOX (act 'tick').
+                consent_labels.append(label[:80])
+                plan.append({**step, "act": "tick" if role == "privacy" else "consent",
+                             "auto": "privacy_optional" if role == "privacy" else "consent_optional"})
         elif t == "radio":
             radios.setdefault(f["name"] or str(f["i"]), []).append(f)
             continue
@@ -637,6 +758,10 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                 role = forb
                 if f["req"]:
                     block(label, forb)
+            elif A.TOPIC_KEY.search(key) and (f["req"] or on_placeholder(f)) and not tenant and \
+                    A.choose(f["options"], key, kind)[1] == "topic":
+                # Ray 16 Dec 04:50: a topic / reason / enquiry-type list -> general enquiry / other / call back...
+                choice, auto = A.choose(f["options"], key, kind)[0], "topic"
             elif kind in KIND_PREF:
                 role = kind
                 if f["req"] or kind == "country":
@@ -683,6 +808,8 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                     message_seen = True
             if f["req"] and RESIDENT_FIELD.search(key):
                 resident_field = True
+            if f["req"] and FLAT_FIELD.search(key):
+                flat_req = True
             address_like = tk in ADDRESS_KINDS
             if capq:
                 role = "captcha_question"
@@ -708,7 +835,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                                                        "job_title", "message")):
                 role = tk
                 if f["req"]:                           # Ray: answer it from our data (office address, 1, next day...)
-                    v = A.text_value(tk, f, today)
+                    v = A.text_value(tk, {**f, "number_box": number_box}, today, identity)
                     if v is None:
                         block(label, tk)
                     else:
@@ -732,7 +859,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                                  "auto": kind})
                 elif f["req"]:                         # any other required question: a short line about us
                     role = "other"
-                    v = A.text_value("other", f, today)
+                    v = A.text_value("other", f, today, identity)
                     if v is None:
                         block(label, "unknown_text")
                     else:
@@ -750,7 +877,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                     captcha.append("field:" + label[:60])
             elif f["req"] and t in ("date", "datetime-local", "month", "week", "time", "number"):
                 tk = A.text_kind(key) or ("count" if t == "number" else "time" if t == "time" else "date")
-                v = A.text_value(tk, f, today)
+                v = A.text_value(tk, f, today, identity)
                 role = tk
                 if v is None:
                     block(label, tk)
@@ -768,7 +895,10 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         auto = None
         pick = None
         if req or (not tenant and not any(g.get("checked") for g in group)):   # Ray 01:42: never left unanswered
-            if kind in KIND_PREF:
+            tv, th = A.choose(opts, key, kind) if A.TOPIC_KEY.search(key) else (None, None)
+            if th == "topic":                  # Ray 16 Dec 04:49/04:50: enquiry type -> General / Other ...
+                pick, auto = tv, "topic"
+            elif kind in KIND_PREF:
                 pick = _pick_option(opts, KIND_PREF[kind])
                 if pick is None and kind == "best_time":
                     real = _real_options(opts)
@@ -801,6 +931,12 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
             kind = _kind(key)
             pick = _pick_option(opts, KIND_PREF[kind]) if kind in KIND_PREF else None
             auto = None
+            tv, th = A.choose(opts, key, kind) if A.TOPIC_KEY.search(key) else (None, None)
+            ep = A.enquiry_type_pick(opts)
+            if ep is not None:                 # Ray 16 Dec 04:49: one honest enquiry type - never Praise / Complaint,
+                pick, auto = ep, "enquiry_type"   # never 'I am a landlord...' (live KEYSTAGE)
+            elif th == "topic":
+                pick, auto = tv, "topic"
             if pick is None:
                 pick, auto = required_choice(opts, key, kind)
             if pick is None and req:
@@ -810,6 +946,8 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                              "auto": auto or "choice_tick"})
         fields_out.append({"label": glabel, "type": "checkboxes", "role": "choice", "required": req})
     meta = " ".join((form["text"], form["heading"], form["id"], form["cls"], form["action"]))
+    if flat_req and REPAIR_CONTEXT.search(" ".join((form["text"][:2000], form["heading"]))):
+        resident_field = True                      # a flat number on a repair / fault report: residents' form
     path = re.sub(r"[-_/]+", " ", urlparse(info["url"]).path)
     query = urlparse(info["url"]).query
     notes = {
@@ -825,7 +963,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         "careers": bool(CAREERS.search(form["heading"] + " " + form["text"][:500] + " " + path + " " + info["title"])),
         "unfillable_required": sorted(set(unfillable))[:10], "blockers": sorted(set(blockers)), "fields": fields_out,
         "choice_last_resort": last_resort[:4], "multi_step": bool(form.get("next_vis")),
-        "signup_form": signup, "consent_ticks": consent_labels[:4],
+        "signup_form": signup, "consent_ticks": consent_labels[:4], "marketing_ticked": marketing_ticked[:3],
         "auto_answers": [{"label": st["label"][:40], "as": A.describe(st["auto"])} for st in plan if st.get("auto")][:10],
         **_captcha_note(info, captcha),
     }
@@ -848,7 +986,8 @@ def _contact_links(info: dict, here: str, *, skip_wrong: bool = False) -> list[s
         if p.scheme not in ("http", "https") or (p.hostname or "").removeprefix("www.") != host:
             continue
         url = href.split("#")[0]
-        if url and url != here.split("#")[0] and (CONTACT_LINK.search(p.path) or CONTACT_LINK.search(text)):
+        if url and url != here.split("#")[0] and (CONTACT_LINK.search(p.path) or CONTACT_LINK.search(text)
+                                                  or CONTACT_MORE.search(p.path) or CONTACT_MORE.search(text)):
             if WRONG_LINK.search(f"{text} {p.path} {p.query}"):
                 wrong.add(url)
             if url not in out:
@@ -895,7 +1034,11 @@ def _alternatives(info: dict, url: str) -> list[str]:
 
 
 EMBED = re.compile(r"hsforms|hubspot|typeform|jotform|wix(?:static|forms)?|formstack|cognitoforms|wufoo|zohopublic|"
-                   r"forms\.zoho|paperform|tally\.so|123formbuilder|formsite|gravityforms|ninja-forms|mailchimp", re.I)
+                   r"forms\.zoho|paperform|tally\.so|123formbuilder|formsite|gravityforms|ninja-forms|mailchimp|"
+                   # Ray 16 Dec 04:30: more services that draw the site's own form after the page loads
+                   r"docs\.google\.com/forms|forms\.gle|forms\.office\.com|webforms\.pipedrive|airtable\.com/embed|"
+                   r"fillout|formcrafts|forms\.monday|getform|form\.123|elfsight|weforms|fluentform|forminator|"
+                   r"squarespace|webflow", re.I)
 TRANSIENT_STATUS = (429, 500, 502, 503, 504, 520, 521, 522, 523, 524)
 
 
@@ -912,11 +1055,21 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
     except Exception:
         pass
     consents = consents_on(ctx)
+    req_mkt = marketing_required_on(ctx)
     queue, tried, errors, loaded = [start], [], [], 0
     fallback: str | None = None          # a wrong-purpose form (residents' repairs...) used only if nothing better
     booking: dict | None = None          # BUG1: a booking / request form seen (never used; reported if nothing else)
+    # Ray 16 Dec 04:30 ('no contact form found'): a stored contact page that has moved or lost its form -> the site's
+    # home page and its contact links are tried too (its own pages only)
+    su = urlparse(start)
+    root = f"{su.scheme}://{su.netloc}/" if su.scheme in ("http", "https") and su.netloc else None
+    homes = [u for u in dict.fromkeys([firm["website"] if "website" in firm.keys() else None, root])
+             if u and u.split("#")[0] != start.split("#")[0]][:1]
+    root = homes[0] if homes else None              # the firm's own home page first, else the site root
+    follow = {start.split("#")[0], root}
+    details_only = False
     ident = dict(ctx.limits.get("identity", default={}) or {})
-    while queue and len(tried) < 4:
+    while queue and len(tried) < 5:      # start, its contact links, the home page
         left = (deadline - time.monotonic()) if deadline else None
         if left is not None and left < 3:
             errors.append("time budget used up")
@@ -935,8 +1088,12 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
             return {"blocked": True, "has_form": False, "reason": f"blocked (HTTP {status})", "form_url": url}, None, []
         if err or status in TRANSIENT_STATUS:
             errors.append(err or f"HTTP {status}")
+            if root and root not in tried and root not in queue and url != root:
+                queue.append(root)
             continue
         if status >= 400:
+            if root and root not in tried and root not in queue and url != root:
+                queue.append(root)
             continue
         loaded += 1
         B.wake(page)                               # reveal-on-scroll themes show their boxes once scrolled past
@@ -963,7 +1120,7 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
                 info["captcha_form"] = CAP.classify_live(page, form)
             except Exception:
                 info.pop("captcha_form", None)     # no verdict: the page-wide check decides (conservative)
-            notes, plan = classify(info, form, ident, consents=consents)
+            notes, plan = classify(info, form, ident, consents=consents, req_marketing=req_mkt)
             if toggled:
                 notes["toggle"] = toggled[:50]
             why = wrong_form(info, form, notes)
@@ -983,8 +1140,11 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
                     queue = alts + queue
                     continue
             return notes, form, plan
-        if len(tried) == 1:
-            queue += _contact_links(info, info["url"])
+        details_only = details_only or details_only_form(info["forms"])
+        if url.split("#")[0] in follow:
+            queue += [u for u in _contact_links(info, info["url"]) if u not in tried and u not in queue]
+            if root and root not in tried and root not in queue:
+                queue.append(root)
     if fallback and (deadline is None or deadline - time.monotonic() > 6):
         status, blocked, err = B.goto(page, fallback)
         if not blocked and not err and status < 400:
@@ -998,7 +1158,7 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
                     info["captcha_form"] = CAP.classify_live(page, form)
                 except Exception:
                     info.pop("captcha_form", None)
-                notes, plan = classify(info, form, ident, consents=consents)
+                notes, plan = classify(info, form, ident, consents=consents, req_marketing=req_mkt)
                 if toggled:
                     notes["toggle"] = toggled[:50]
                 notes["wrong_form"] = wrong_form(info, form, notes) or "wrong-purpose form"
@@ -1007,6 +1167,9 @@ def inspect_page(ctx, firm, page, deadline: float | None = None) -> tuple[dict, 
         return booking, None, []
     if errors and not loaded:
         return {"has_form": False, "transient": True, "reason": f"site not loading ({errors[0]})", "pages": tried}, None, []
+    if details_only:                     # Ray 16 Dec 04:30: no box for our message -> ignored, not 'no form'
+        return {"has_form": False, "no_message_form": True, "pages": tried,
+                "reason": "skipped: their form has no box for a message (call-back / details only)"}, None, []
     return {"has_form": False, "reason": "no general enquiry form found", "pages": tried}, None, []
 
 

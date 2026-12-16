@@ -305,10 +305,13 @@ function blockersCard() {
   const F = B.filtered_line ? `<div class="sub" style="margin-top:6px">🧹 ${esc(B.filtered_line)}</div>` : "";
   const fx = (B.fixed || []).length ? `<div class="sub" style="margin-top:8px"><b>No longer blocking</b> (answered now):</div>` +
     B.fixed.map(x => `<div class="sub">✓ ${esc(x.label)} – ${esc(x.hint)} (${+x.week} this week before the fix)</div>`).join("") : "";
-  if (!(B.rows || []).length) return card("What's stopping forms", `<div class="sub">Nothing blocked forms in the last 7 days.</div>` + fx + F);
+  const sk = (B.skipped || []).length ? `<div class="sub" style="margin-top:8px"><b>Skipped on purpose</b> (not tried, not a failure):</div>` +
+    B.skipped.map(x => `<div class="sub">– skipped: ${esc(x.label)} – ${esc(x.hint)} (${+x.day} today, ${+x.week} this week)</div>`).join("") : "";
+  const fw = B.firewall_line ? `<div class="sub" style="margin-top:6px">🧱 ${esc(B.firewall_line)}</div>` : "";
+  if (!(B.rows || []).length) return card("What's stopping forms", `<div class="sub">Nothing blocked forms in the last 7 days.</div>` + fx + sk + fw + F);
   const r = `<table><tr><th>Still blocking</th><th>Today</th><th>Week</th></tr>` + B.rows.map(x =>
     `<tr><td><b>${esc(x.label)}</b><div class="sub">${esc(x.hint)}</div></td><td class="num">${+x.day}</td><td class="num">${+x.week}</td></tr>`).join("") + `</table>`;
-  return card("What's stopping forms", r + fx + `<div class="sub" style="margin-top:6px">Forms tried: ${+B.attempted_day} today, ${+B.attempted_week} this week.</div>` + F);
+  return card("What's stopping forms", r + fw + fx + sk + `<div class="sub" style="margin-top:6px">Forms tried: ${+B.attempted_day} today, ${+B.attempted_week} this week.</div>` + F);
 }
 
 function vLeads() {

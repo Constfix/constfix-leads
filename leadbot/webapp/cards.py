@@ -197,21 +197,17 @@ def tenders_portals(conn, limits, now: datetime, dry_run: bool) -> dict:
 # Still stopping a form today:
 BLOCKERS = {
     "captcha": ("Has a CAPTCHA", "goes to your CAPTCHA queue: the bot never solves one"),
-    "flat_number": ("Asks for a flat number", "it's a residents' repair form, not for contractors"),
     "date_of_birth": ("Asks for a date of birth", "personal data we never give"),
-    "id_number": ("Asks for ID (date of birth, NI, passport)", "personal data we never give"),
     "bank_details": ("Asks for bank details", "never typed by the bot"),
     "tax_number": ("Asks for a UTR / tax number", "never typed by the bot"),
     "password": ("Wants an account and password", "sign-ups are for you to do, never the bot"),
     "file_upload": ("Needs a file upload", "we don't attach files to first enquiries"),
     "last_name": ("Needs a surname", "set the surname for forms in the bot's settings"),
     "phone_format": ("Phone box wants a format we can't match", "our number is tried in 5 formats first"),
-    "marketing_tickbox": ("Requires a marketing opt-in tick", "we never tick marketing boxes"),
     "declaration_tickbox": ("Requires a legal declaration tick", "declarations, credit checks and signatures need you"),
     "signup_tickbox": ("Tick box on a sign-up / payment page", "nothing is ticked on sign-up or payment pages"),
-    "other_tickbox": ("Requires an odd tick box", "consent and terms boxes are ticked now (your yes); only odd ones "
-                      "like 'I am over 18' still stop a form"),
-    "no_message_box": ("No box for our message", "the form only takes contact details"),
+    "other_tickbox": ("Requires an odd tick box", "'I'm over 18', 'happy to be contacted', 'Yes' are ticked now (true for "
+                      "us); only boxes that would be untrue for us (e.g. 'I am a tenant') still stop a form"),
     "multi_step_stuck": ("A page of the form wouldn't move on", "one more try another day; the proof lists the boxes"),
     "message_box": ("Message box too small", "even the shortest honest version doesn't fit"),
     "field_length": ("A box too small for our details", "e.g. a 10-character email box"),
@@ -220,7 +216,9 @@ BLOCKERS = {
     "server_error": ("Their site had an error (HTTP 5xx)", "can't tell if it arrived: one more try in 6 hours, "
                      "then the form is marked broken"),
     "stale_page": ("Their page had gone stale (expired security code)", "one more try on a freshly loaded page"),
-    "no_form": ("No contact form found", "the site only has email or phone"),
+    "no_form": ("No contact form found", "none on their home or contact pages (now also checked: 'Let's talk' / "
+                "'Talk to us' links, pop-up forms, Google / Jotform / HubSpot / Microsoft forms, one-line message boxes)"),
+    "id_number": ("Asks for ID (date of birth, NI, passport)", "personal data we never give"),
     "bot_blocked": ("Site blocks the bot", "their firewall turns us away"),
     "no_solicitation": ("Says 'no sales enquiries'", "we respect it and don't send"),
     "residents_form": ("Residents' repair form", "meant for tenants, not suppliers"),
@@ -243,6 +241,17 @@ FIXED = {
     "time": ("Asks for a time", "answered 10:00"),
     "multi_step": ("Form spread over several pages", "filled page by page now"),
     "privacy_tick": ("Needs a privacy-policy tick", "ticked (you said yes)"),
+    # Ray 16 Dec 04:30 / 04:33
+    "marketing_tickbox": ("Requires a marketing opt-in tick", "ticked only when the form requires it (your rule); "
+                          "optional ones stay unticked"),
+    "flat_number": ("Asks for a flat / house number", "our office: 71-75 Shelton Street ('N/A' for a flat, '71' where "
+                    "only digits fit); residents' repair forms still skipped"),
+    "age": ("Asks for an age", "answered 28 (your figure); a date of birth is never given"),
+    "county": ("Asks for a region / county", "London / Greater London, or the closest option in their list"),
+}
+# Ray 16 Dec 04:30 ('no box for our message if not ignore'): left alone on purpose - not tried, not a failure, not red
+SKIPPED = {
+    "no_message_box": ("No box for our message", "skipped: the form only takes contact details (call-back forms)"),
 }
 
 
@@ -259,7 +268,7 @@ def form_blockers(conn, limits, now: datetime, dry_run: bool) -> dict:
     out = {}
     for label, days in (("day", 1), ("week", 7)):
         since = _utc(now - timedelta(days=days))
-        cnt, found, attempted = Counter(), 0, 0
+        cnt, skips, found, attempted = Counter(), Counter(), 0, 0
         for r in conn.execute("SELECT data FROM events WHERE type='forms_run' AND ts>=?", (since,)):
             try:
                 d = json.loads(r[0] or "{}")
@@ -270,19 +279,39 @@ def form_blockers(conn, limits, now: datetime, dry_run: bool) -> dict:
                     cnt[str(k)] += int(v)
                 except (TypeError, ValueError):
                     continue
+            for k, v in (d.get("skipped_by") or {}).items():
+                try:
+                    skips[str(k)] += int(v)
+                except (TypeError, ValueError):
+                    continue
             found += int(d.get("forms_found") or 0)
             attempted += int(d.get("attempted") or 0)
-        out[label] = {"counts": dict(cnt), "attempted": attempted, "forms_found": found}
+        out[label] = {"counts": dict(cnt), "skips": dict(skips), "attempted": attempted, "forms_found": found}
     cats = sorted(set(out["day"]["counts"]) | set(out["week"]["counts"]),
                   key=lambda c: (-out["week"]["counts"].get(c, 0), -out["day"]["counts"].get(c, 0), c))
-    rows, fixed = [], []
+    rows, fixed, skipped = [], [], []
     for c in cats:
+        if c in SKIPPED:
+            continue
         words, hint = blocker_words(c)
         row = {"cat": c, "label": words, "hint": hint, "day": out["day"]["counts"].get(c, 0),
                "week": out["week"]["counts"].get(c, 0)}
         (fixed if c in FIXED else rows).append(row)
-    res = {"rows": rows[:10], "fixed": fixed[:10], "attempted_day": out["day"]["attempted"],
+    for c in SKIPPED:                       # older runs counted these as blockers: shown apart either way
+        day = out["day"]["skips"].get(c, 0) + out["day"]["counts"].get(c, 0)
+        week = out["week"]["skips"].get(c, 0) + out["week"]["counts"].get(c, 0)
+        if week:
+            skipped.append({"cat": c, "label": SKIPPED[c][0], "hint": SKIPPED[c][1], "day": day, "week": week})
+    res = {"rows": rows[:10], "fixed": fixed[:10], "skipped": skipped, "attempted_day": out["day"]["attempted"],
            "attempted_week": out["week"]["attempted"]}
+    try:                            # Ray 04:30: why the firewall refusals happen (by class), last 7 days
+        from leadbot.forms import firewall_report as FW
+        fw = FW.report(lambda sql, p: conn.execute(sql, p).fetchall(), _utc(now - timedelta(days=7)))
+        line = FW.card_line(fw)
+        if line:
+            res["firewall_line"] = line
+    except Exception:               # noqa: BLE001 - extra line only
+        pass
     try:                            # agent 10: filtered before sending today (human check / mailto / broken)
         from leadbot.forms.prefilter import filtered_line
         day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)

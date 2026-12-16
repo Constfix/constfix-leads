@@ -127,6 +127,14 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
                                    # terms box on contact forms (privacy, 'I agree to be contacted', terms, 'my details
                                    # are correct', GDPR). Never optional marketing / newsletter boxes, never sign-up,
                                    # account, payment or declaration pages. ALLOW_PRIVACY_TICKBOX=no still wins.
+                                   # Ray 16 Dec 04:33: privacy / terms ACCEPTANCE boxes are ticked even when the page
+                                   # doesn't mark them required (many forms check them only in their script on Send).
+  plain_retry_gap_hours: 6         # Ray 16 Dec 04:30 (firewall): the one plain-words resend after a content-firewall
+                                   # refusal waits this long - never the same site twice in a row
+  tick_required_marketing: true    # Ray 16 Dec 04:30 ("requires marketing opt if it actually requires add it to only
+                                   # those that actually require it"): a marketing / newsletter box is ticked ONLY when
+                                   # the form requires it (required / aria-required, an asterisk, or the form's own
+                                   # error says it must be ticked). Optional marketing boxes always stay unticked.
   server_error_retry_hours: 6      # their site errored (HTTP 5xx): one more try this many hours later, then broken
   by_hand_per_day: 30              # Ray (16 Dec 00:13): 'send by hand' list (their firewall / broken mail), best first
   captcha_queue: false             # Ray (16 Dec 04:57 Tbilisi, "2 skip"): forms with a CAPTCHA / 'confirm you're human'
@@ -152,6 +160,16 @@ identity:
   form_company: "ConstFix Ltd"
   form_email: "sales@constfix.co.uk"
   form_phone: "020 3290 8568"
+  form_age: 28                     # Ray 16 Dec 04:30: an 'age' box on a form gets 28. A date-of-birth box is never
+                                   # filled (that form is skipped).
+  form_address:                    # Ray 16 Dec 04:30 ('asks for a flat number'): our REAL registered office
+    number: "71-75"                # (docs/MEMORY.md: 71-75 Shelton Street, London WC2H 9JQ), never a made-up number
+    number_digits: "71"            # a house / building number box that takes digits only
+    street: "Shelton Street"
+    town: "London"
+    postcode: "WC2H 9JQ"
+    flat: "N/A"                    # a flat / unit box (we have no flat)
+    flat_digits: "71"              # ... where only digits are allowed
   reply_to: "sales@constfix.co.uk"
   never_use: ["info@constfix.co.uk", "020 8144 8113", "02081448113"]
 

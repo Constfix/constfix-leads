@@ -106,7 +106,12 @@ def test_privacy_box_the_script_insists_on(live, site, browser):
     Handler.posts.clear()
     assert _run(live, browser)["sent"] == 1
     assert _posted()[0]["privacy"] == "on"
-    assert any("ticked 'I agree to the privacy policy'" in x for x in _ev(live, fid, "form_sent")["fixes"])
+    # Ray 16 Dec 04:33: a privacy ACCEPTANCE box is ticked up front even when the page doesn't mark it required, so
+    # it goes the first time (no refusal, no after-the-error fix) and the tick is logged as an auto answer
+    assert len(_posted()) == 1
+    ev = _ev(live, fid, "form_sent")
+    assert any(a["as"] == "ticked (privacy / terms box)" and "privacy policy" in a["label"]
+               for a in ev["auto_answered"]), ev
 
 
 def test_privacy_box_without_ray_saying_yes_fails_with_the_sites_words(live, site, browser):

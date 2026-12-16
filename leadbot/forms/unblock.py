@@ -190,6 +190,10 @@ BUSY_JS = r"""
 """
 PHONE_ERR = re.compile(r"phone|telephone|\btel\b|mobile|contact\s+number|valid\s+number|digits", re.I)
 PRIVACY_ERR = re.compile(r"privacy|consent|agree|accept|terms|gdpr|tick|check\s+(?:the\s+)?box|confirm\s+that", re.I)
+# Ray 16 Dec 04:30: the form's own error says its marketing box MUST be ticked ('You must agree to receive updates')
+MARKETING_ERR = re.compile(r"marketing|newsletter|subscri|opt[\s-]?in|\bupdates\b|communications?|mailing", re.I)
+MUST_ERR = re.compile(r"\bmust\b|required|please\s+(?:tick|check|accept|agree|confirm|select|opt)|need\s+to|have\s+to|"
+                      r"to\s+continue|to\s+proceed", re.I)
 
 
 def _count(rx, s: str) -> int:
@@ -339,6 +343,91 @@ def tick_privacy(page, form: dict, st: dict) -> str | None:
     return None
 
 
+# unticked boxes a person can see (the box or its label): a hidden box is never ticked for the marketing rule
+SEEN_BOXES_JS = r"""
+(formIndex) => {
+  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+  const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none'; };
+  for (const c of f.querySelectorAll('input[type=checkbox]'))
+    if (!c.getAttribute('data-lb')) c.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
+  return Array.from(f.querySelectorAll('input[type=checkbox]')).filter(c => !c.checked)
+    .filter(c => vis(c) || Array.from(c.labels || []).some(vis) || vis(c.closest('label')))
+    .map(c => ({i: c.getAttribute('data-lb'),
+                label: (txt(c.labels && c.labels[0]) || txt(c.closest('label')) || txt(c.parentElement) || c.name || '').slice(0, 200)}));
+}
+"""
+
+
+def tick_required_marketing(page, form: dict, st: dict, error_words: str = "") -> str | None:
+    """Ray 16 Dec 04:30: a marketing / newsletter box is ticked only when the form REQUIRES it - the browser flags it
+    as a required box left unticked, or the site's own error says it must be ticked. Never on a sign-up / account /
+    payment form, never with forms.tick_required_marketing off. Logged as 'required marketing'."""
+    if st.get("signup") or not st.get("req_marketing"):
+        return None
+    from .inspect import tick_kind
+    flagged = {str(b.get("i")) for b in invalid_fields(page, form) if b.get("type") == "checkbox" and not b.get("checked")}
+    said = bool(MARKETING_ERR.search(error_words or "") and MUST_ERR.search(error_words or ""))
+    if not flagged and not said:
+        return None
+    try:
+        boxes = page.frames[form["frame"]].evaluate(SEEN_BOXES_JS, form["index"]) or []
+    except Exception:
+        return None
+    for b in boxes:
+        if tick_kind(b["label"]) != "marketing" or (str(b["i"]) not in flagged and not said):
+            continue
+        loc = page.frames[form["frame"]].locator(f'[data-lb="{b["i"]}"]')
+        try:
+            loc.check(timeout=4000)
+        except Exception:
+            try:
+                if not loc.evaluate("e => { if (!e.checked) e.click(); return e.checked; }"):
+                    continue
+            except Exception:
+                continue
+        st.setdefault("auto", []).append({"label": b["label"][:60], "as": "ticked (required marketing)"})
+        return b["label"][:60]
+    return None
+
+
+def insist_group(page, form: dict, st: dict) -> list[str]:
+    """Ray 16 Dec 04:49 ('General - Please check this box if you want to proceed', 'Praise - ...'): an enquiry-type
+    group of tick boxes where every box carries 'required'. We ticked the one honest fit (classify: choice_tick); if
+    the page's script didn't clear the others and the browser still flags them, the other HONEST options of that
+    question are ticked too (General, Other, New business, Suppliers, Contractors...) and it is logged - never Praise,
+    Complaint, Feedback, a client's request or a consent / marketing box. -> labels ticked."""
+    from . import answers as A
+    from .inspect import tick_kind
+    info = st.get("field_info") or {}
+    picked_groups = {str((info.get(str(i)) or {}).get("group") or (info.get(str(i)) or {}).get("name") or "")
+                     for i in st.get("choice_ticks") or []}
+    out = []
+    for b in invalid_fields(page, form):
+        if b.get("type") != "checkbox" or b.get("checked") or b.get("i") is None:
+            continue
+        fi = info.get(str(b["i"])) or {}
+        grp = str(fi.get("group") or fi.get("name") or "")
+        lab = fi.get("label") or b.get("label") or ""
+        if (picked_groups and grp not in picked_groups) or tick_kind(lab) != "other" or not A.enquiry_fit(lab):
+            continue
+        loc = page.frames[form["frame"]].locator(f'[data-lb="{b["i"]}"]')
+        try:
+            loc.check(timeout=3000)
+        except Exception:
+            try:
+                if not loc.evaluate("e => { if (!e.checked) e.click(); return e.checked; }"):
+                    continue
+            except Exception:
+                continue
+        out.append(lab[:30])
+    if out:
+        st.setdefault("auto", []).append({"label": ", ".join(out)[:60],
+                                          "as": "ticked too (their form insisted on more than one)"})
+    return out
+
+
 def clear_optional(page, form: dict, bad: list[dict], st: dict) -> list[str]:
     """Optional boxes the site won't accept as we filled them are left empty instead (honest: we skip them)."""
     out = []
@@ -406,14 +495,15 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
             continue
         try:
             if b.get("tag") == "select":
-                v, how = A.choose(b.get("options") or [], key)
+                v, how = A.choose(b.get("options") or [], key, age=st.get("form_age"))
                 if v is None:
                     continue
                 loc.select_option(value=v, force=True)
                 loc.evaluate("e => e.dispatchEvent(new Event('change', {bubbles: true}))")
             else:
                 tk = A.text_kind(key) or "other"
-                v = A.text_value(tk, {"type": b.get("type") or "text", "maxlen": b.get("maxlen")})
+                v = A.text_value(tk, {"type": b.get("type") or "text", "maxlen": b.get("maxlen"), "label": b["label"]},
+                                 ident=st.get("identity_cfg"))
                 if v is None or not _set(page, form, b["i"], v):
                     continue
         except Exception:
@@ -655,6 +745,28 @@ def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple
         page.wait_for_timeout(300)
         if ready():
             return True, "", fixes
+    t = tick_required_marketing(page, form, st)
+    if t:
+        fixes.append(f"ticked required marketing box '{t}'")
+        page.wait_for_timeout(300)
+        if ready():
+            return True, "", fixes
+    more = insist_group(page, form, st)
+    if more:
+        fixes.append("their form insisted on more ticks: " + ", ".join(more[:4]))
+        page.wait_for_timeout(300)
+        if ready():
+            return True, "", fixes
+    try:                                                 # Ray 04:33: a styled list still on its placeholder
+        from . import widgets as WG
+        lists = [a["label"] for a in WG.answer_custom(page, form, st)]
+    except Exception:
+        lists = []
+    if lists:
+        fixes.append("answered lists: " + ", ".join(lists[:3]))
+        page.wait_for_timeout(300)
+        if ready():
+            return True, "", fixes
     filled = fill_empty(page, form, st) + answer_groups(page, form, st)
     if filled:
         fixes.append("answered: " + ", ".join(filled[:4]))
@@ -691,10 +803,17 @@ def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
         v = next_phone(page, form, st)
         if v:
             return f"phone as {v}"
+    if MARKETING_ERR.search(error_words or "") and MUST_ERR.search(error_words or ""):
+        t = tick_required_marketing(page, form, st, error_words)     # their words are about the marketing box
+        if t:
+            return f"ticked required marketing box '{t}'"
     if PRIVACY_ERR.search(error_words or "") or any(b.get("type") == "checkbox" and b.get("required") for b in bad):
         t = tick_privacy(page, form, st)
         if t:
             return f"ticked '{t}'"
+    t = tick_required_marketing(page, form, st, error_words)
+    if t:
+        return f"ticked required marketing box '{t}'"
     filled = fill_empty(page, form, st)       # e.g. 'All fields are required': answer the boxes we left empty
     filled += answer_groups(page, form, st, error_words)
     filled += answer_placeholders(page, form, st)
