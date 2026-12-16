@@ -1155,7 +1155,8 @@ def _seen(info: dict, url: str, form: dict | None) -> dict:
     return {"u": (urlparse(url).path or "/")[:60], "forms": len(info.get("forms") or []),
             "ta": sum(1 for x in fields if x.get("tag") == "textarea" and x.get("vis")),
             "ifr": len(info.get("iframes") or []), "emb": emb.group(0).lower()[:20] if emb else "",
-            "links": len(_contact_links(info, info.get("url") or url)), "form": bool(form)}
+            "links": len(_contact_links(info, info.get("url") or url)), "form": bool(form),
+            **({"chat_skipped": int(info["chat_skipped"])} if info.get("chat_skipped") else {})}   # CONV1: chat boxes left out
 
 
 def inspect_page(ctx, firm, page, deadline: float | None = None, hints=None) -> tuple[dict, dict | None, list[dict]]:

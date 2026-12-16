@@ -655,3 +655,35 @@ def test_wpforms_conditional_required_fields_hidden_until_new_customer(lane, sit
     b = [x for p, x in Handler.posts if p == "/api/enquiry"][-1]
     assert b.get("wpforms[fields][8]") == "New Customer", b
     assert b.get("wpforms[fields][7]") == "Other" and b.get("wpforms[fields][10]") and b.get("wpforms[fields][9]"), b
+
+
+# ---------------------------------------------------------------- 15. a chat widget is never the form (R3 card 3)
+def test_a_chat_widget_box_is_never_picked_and_the_real_form_is(lane, site, browser):
+    """A chat widget that draws its box open on load (a Tawk-style container holding a message box): the bot never
+    types into it (that would start a live chat); the firm's real form on the same page is still the one sent."""
+    m = _send(lane, site, browser, "conv1_chat_widget.html")
+    assert m["status"] == "sent", (m["blocked_reason"],)
+    assert any(p == "/api/enquiry" for p, _ in Handler.posts)
+    assert not any(p == "/api/chat-start" for p, _ in Handler.posts)
+
+
+def test_a_page_with_only_a_chat_box_has_no_form(lane, site, browser):
+    Handler.posts.clear()
+    fid = add_firm(lane, site, "conv1_chat_widget.html?v=chatonly", key="chatonly")
+    submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    # never the chat box: no chat started, none of our words in it (the finder may still find their real contact
+    # page elsewhere on the site, as for any page without a form)
+    assert not any(p == "/api/chat-start" or "chat_message" in b for p, b in Handler.posts), Handler.posts
+    m = lane.db.one("SELECT mailbox FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    assert m is None or "conv1_chat_widget" not in (m["mailbox"] or "")
+
+
+def test_chat_frames_and_containers_are_recognised():
+    from leadbot.forms import chat as CH
+    for u in ("https://embed.tawk.to/abc/default", "https://secure.livechatinc.com/licence/1/v2/open_chat.cgi",
+              "https://widget.intercom.io/widget/x", "https://js.driftt.com/core/chat", "https://client.crisp.chat/x",
+              "https://app.hubspot.com/conversations-visitor/123/threads"):
+        assert CH.is_chat_frame(u), u
+    for u in ("https://www.firm.co.uk/contact", "https://js.hsforms.net/forms/embed/v2.js", "about:blank",
+              "https://forms.office.com/r/x", "https://www.google.com/recaptcha/api2/anchor"):
+        assert not CH.is_chat_frame(u), u
