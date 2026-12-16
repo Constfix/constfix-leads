@@ -54,7 +54,11 @@ ERROR = re.compile(ERROR.pattern + r"|something\s+went\s+wrong|please\s+fix\s+th
                    r"(?:did\s*n[o']t|did\s+not)\s+(?:send|go\s+through)|"
                    r"(?:could\s*n[o']t|could\s+not|unable\s+to)\s+send\s+(?:your|the|this)\s+(?:message|enquiry|form|request)|"
                    # noorfire tiles: "Choose what you need, or 'Advice required'."
-                   r"choose\s+(?:at\s+least\s+one|one\s+or\s+more|what\s+you\s+need)|select\s+at\s+least\s+one",
+                   r"choose\s+(?:at\s+least\s+one|one\s+or\s+more|what\s+you\s+need)|select\s+at\s+least\s+one|"
+                   # CONV1 (live 16 Dec #780 alixproperty 'Failed to fetch' under the form, #571 mosslondonlettings
+                   # 'Sorry we are unable to complete your request'): their page saying its own request failed
+                   r"failed\s+to\s+fetch|networkerror\s+when\s+attempting|"
+                   r"unable\s+to\s+(?:complete|process|submit)\s+(?:your|the|this)\s+(?:request|enquiry|message|form|submission)",
                    re.I)
 
 # ---------------------------------------------------------------- the network side
@@ -923,9 +927,20 @@ def prepare(page, form: dict) -> None:
 VENDOR_FRAME = re.compile(r"recaptcha|hcaptcha|challenges\.cloudflare\.com|turnstile|google\.com/recaptcha", re.I)
 
 
+# CONV1 (live 16 Dec #730 coverahousing 'Sorry, that didn’t send', hcspropertymanagement 'We couldn’t send your
+# message'): sites write typographic apostrophes / quotes. Every word list here (ERROR, NEGATED, STRONG/WEAK, the
+# CAPTCHA refusals) is written with plain ones, so "didn’t send" was no error and "wasn’t sent" next to the form
+# was even read as a success word ('sent') with no denial. Page text is read with plain apostrophes and quotes.
+TYPO_QUOTES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "′": "'", "“": '"', "”": '"'})
+
+
+def plain_quotes(s: str | None) -> str:
+    return (s or "").translate(TYPO_QUOTES)
+
+
 def texts(page) -> dict:
     """{'all': page text without cookie banners, 'near': text around our form, 'added': text that appeared since
-    prepare()} over every frame."""
+    prepare()} over every frame (typographic apostrophes / quotes read as plain ones, CONV1)."""
     out = {"all": [], "near": [], "added": []}
     for fr in page.frames:
         if VENDOR_FRAME.search(getattr(fr, "url", "") or ""):
@@ -936,7 +951,7 @@ def texts(page) -> dict:
             continue
         for k in out:
             if r.get(k):
-                out[k].append(r[k])
+                out[k].append(plain_quotes(r[k]))
     return {k: "\n".join(v) for k, v in out.items()}
 
 
@@ -966,6 +981,7 @@ def strip_ours(text: str, ours: str) -> str:
     if not text or not ours:
         return text or ""
     out = " ".join(text.split())
+    ours = plain_quotes(ours)                  # CONV1: page text is read with plain quotes (texts())
     for part in re.split(r"(?<=[.!?])\s+|\n+", ours):
         p = " ".join(part.split())
         if len(p) >= 12:
@@ -1191,7 +1207,9 @@ def settle_view(page, target: int | None, hidden: int = 0, max_ms: int = 2500) -
 
 MARK_WORDS_JS = r"""
 ([words]) => {
-  const norm = s => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  // CONV1: texts() reads typographic apostrophes / quotes as plain ones, so the words we look for may differ there
+  const norm = s => (s || '').replace(/[’‘ʼ′]/g, "'").replace(/[“”]/g, '"')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
   const w = norm(words).replace(/^['"]|['"]$/g, '').slice(0, 60);
   if (w.length < 4 || !document.body) return null;
   if (!norm(document.body.innerText).includes(w)) return null;
