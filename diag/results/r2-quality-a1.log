@@ -1,0 +1,278 @@
+== diag r2-quality-a1 at 2026-12-16T13:48:26Z (server time UTC) ==
+
+$ sql: SELECT company_no, name, sic, postcode, post_town, incorporated, care_of, state, site, skipped FROM ch_bulk WHERE upper(name) LIKE '%GPPM%' OR upper(name) LIKE 'NORTHWOOD%' OR upper(name) LIKE 'XL PROPERTY%' OR upper(name) LIKE 'XL@%' OR upper(name) LIKE 'BAROSA%' OR upper(name) LIKE 'DENAR%' OR upper(name) LIKE 'REACTIK%' OR upper(name) LIKE 'FISCO%' OR upper(name) LIKE 'DAMP AND MOULD SOL%' OR upper(name) LIKE 'DAMP & MOULD SOL%' OR upper(name) LIKE 'AWJ %' OR upper(name) LIKE 'RIGHTIO%' LIMIT 80
+company_no	name	sic	postcode	post_town	incorporated	care_of	state	site	skipped
+11895933	BAROSA PROPERTY LIMITED	68320	HA7 1PJ	STANMORE	21/03/2019	None	done	https://www.barosa.co.uk/	None
+11606266	DENAR PROPERTY SERVICES LTD	68320	KT6 7LD	SURBITON	05/10/2018	None	done	None	seen
+07068680	FISCO (UK) LIMITED	68320	RG41 5RD	WINNERSH	06/11/2009	None	done	None	seen
+15238642	NORTHWOOD APARTMENTS LTD	68209	CR0 1QG	CROYDON	26/10/2023	None	done	None	seen
+01714046	NORTHWOOD REAL ESTATE LIMITED	68320	RG1 3BE	READING	12/04/1983	None	done	None	seen
+(5 row(s))
+
+$ sql: SELECT key, label, blocks, new_blocks, gained, latest, areas, state, site, firm_id FROM ch_agents WHERE upper(label) LIKE '%GPPM%' OR upper(label) LIKE '%NORTHWOOD%' OR upper(label) LIKE '%XL PROP%' OR upper(label) LIKE '%BAROSA%' OR upper(label) LIKE '%DENAR%' OR upper(label) LIKE '%REACTIK%' OR upper(label) LIKE '%PETTY SON%' OR upper(label) LIKE '%MAYFORDS%' OR upper(label) LIKE '%HOUGHTON%' OR upper(label) LIKE '%VESTRA%' OR upper(label) LIKE '%CRABTREE%' OR upper(label) LIKE '%URANG%' OR upper(label) LIKE '%ELM %' LIMIT 60
+key	label	blocks	new_blocks	gained	latest	areas	state	site	firm_id
+mayfords	MAYFORDS	6	1	0	2026-12-03	["HA"]	done	None	None
+mayfords estate agent	MAYFORDS ESTATE AGENT	1	0	0	1988-05-24	["HA"]	merged	None	None
+barosa property	BAROSA PROPERTY LIMITED	1	0	0	2011-02-17	["HA"]	done	None	None
+northwood	NORTHWOOD	2	0	0	2018-03-06	["KT", "RG"]	done	None	None
+urang property management	URANG PROPERTY MANAGEMENT LIMITED	261	6	0	2026-11-11	["SW"]	done	None	None
+houghton estates	HOUGHTON ESTATES	3	0	0	2011-06-22	["W"]	done	None	268
+c o houghton estates	C/O HOUGHTON ESTATES	1	0	0	2011-06-22	["W"]	stale	None	None
+(7 row(s))
+
+$ sql: SELECT id, name, domain, status, substr(reject_reason,1,60), source, firm_type, channel, potential, substr(potential_why,1,80), big_blocks, company_no, area FROM firms WHERE domain IN ('gppmgroup.co.uk','northwooduk.com','xl-property.co.uk','barosa.co.uk','denarpropertymanagement.co.uk','reactikservices.co.uk','reactik.co.uk','fiscouk.co.uk','fisco.co.uk','dampmouldsolutions.co.uk','awjconstruction.co.uk','rightio.co.uk','elmgroup.org.uk','houghtonestates.com','pettyson.co.uk','vestrapm.com','managedpartnerships.co.uk','pengechurchesha.org.uk','mayfords.com','dayandbell.co.uk','shproperties.net','rhwestates.co.uk') OR upper(name) LIKE '%GPPM%' OR upper(name) LIKE '%REACTIK%' OR upper(name) LIKE '%FISCO%' OR upper(name) LIKE '%AWJ%' OR upper(name) LIKE '%BAROSA%' OR upper(name) LIKE '%DENAR%'
+id	name	domain	status	substr(reject_reason,1,60)	source	firm_type	channel	potential	substr(potential_why,1,80)	big_blocks	company_no	area
+217	ELM Group	elmgroup.org.uk	rejected	suppressed name 'elm group' (exclude/DNC/client list)	forms_used	None	None	None	None	None	None	None
+268	Houghton Estates	houghtonestates.com	rejected	suppressed name 'houghton estates' (exclude/DNC/client list)	forms_used	None	None	None	None	None	None	None
+319	Managed Partnerships	managedpartnerships.co.uk	rejected	suppressed name 'managed partnerships' (exclude/DNC/client l	forms_used	None	None	None	None	None	None	None
+350	Penge Churches Housing Association (PCHA)	pengechurchesha.org.uk	verified	None	forms_used	housing association	form	0.74	manages ~270 homes/units · repair reporting / approved contractors on its site	None	None	Bexley
+440	Vestra Property Management	vestrapm.com	rejected	suppressed name 'vestra' (exclude/DNC/client list)	forms_used	None	None	None	None	None	None	None
+681	XL@Property	xl-property.co.uk	rejected	suppressed name 'xl property' (exclude/DNC/client list)	forms_used	None	None	None	None	None	None	None
+737	Day and Bell	dayandbell.co.uk	rejected	suppressed name 'day and bell' (exclude/DNC/client list)	forms_used	None	None	None	None	None	None	None
+771	Great Portland Property Group	gppmgroup.co.uk	verified	None	forms_used	property management firm	email	0.593	repair reporting / approved contractors on its site · active: filed at Companies	None	13592932	None
+1047	Petty Son & Prestwich	pettyson.co.uk	rejected	suppressed name 'petty son & prestwich' (exclude/DNC/client 	forms_used	None	None	None	None	None	None	None
+1068	RHW Estates	rhwestates.co.uk	rejected	suppressed name 'rhw' (exclude/DNC/client list)	forms_used	None	None	None	None	None	None	None
+1070	S.H. Properties	shproperties.net	rejected	suppressed name 's.h. properties' (exclude/DNC/client list)	forms_used	None	None	None	None	None	None	None
+3254	Damp & Mould Solutions UK	dampmouldsolutions.co.uk	replied	None	brave	damp and mould surveyor	form	0.57	active: new company (formed Sep 2025)	None	16687136	Woking
+(12 row(s))
+
+$ sql: SELECT kind, value, substr(reason,1,50), source FROM suppression WHERE value LIKE '%gppm%' OR value LIKE '%northwood%' OR value LIKE '%xl-property%' OR value LIKE '%barosa%' OR value LIKE '%denar%' OR value LIKE '%reactik%' OR value LIKE '%fisco%' OR value LIKE '%dampmould%' OR value LIKE '%awj%' OR value LIKE '%rightio%'
+kind	value	substr(reason,1,50)	source
+domain	barosa.co.uk	exclude list (clients, groups, competitors, compla	seed
+domain	denarpropertymanagement.co.uk	exclude list (clients, groups, competitors, compla	seed
+domain	northwooduk.com	exclude list (clients, groups, competitors, compla	seed
+name	denar property management (denar property services ltd)	exclude list	seed
+name	reactik services	client / partner / warm lead / group-owned (memory	memory-5-7
+name	gppm	client / partner / warm lead / group-owned (memory	memory-5-7
+name	awj construction	client / partner / warm lead / group-owned (memory	memory-5-7
+name	rightio	client / partner / warm lead / group-owned (memory	memory-5-7
+name	fisco	client / partner / warm lead / group-owned (memory	memory-5-7
+name	northwood	client / partner / warm lead / group-owned (memory	memory-5-7
+(10 row(s))
+
+$ sql: SELECT CASE WHEN blocks>=50 THEN 'e50+' WHEN blocks>=20 THEN 'd20-49' WHEN blocks>=8 THEN 'c8-19' WHEN blocks>=3 THEN 'b3-7' ELSE 'a1-2' END b, COUNT(*) agents, SUM(state='done') looked, SUM(site IS NOT NULL AND site<>'') site, SUM(firm_id IS NOT NULL) firm, SUM(new_blocks>0) newb, SUM(gained>0) gained FROM ch_agents WHERE COALESCE(merged_into,'')='' GROUP BY 1 ORDER BY 1
+b	agents	looked	site	firm	newb	gained
+a1-2	858	742	0	67	12	15
+b3-7	133	129	3	26	1	6
+c8-19	52	50	2	18	1	1
+d20-49	23	22	3	5	3	1
+e50+	10	10	0	3	2	1
+(5 row(s))
+
+$ sql: SELECT CASE WHEN a.blocks>=50 THEN 'e50+' WHEN a.blocks>=20 THEN 'd20-49' WHEN a.blocks>=8 THEN 'c8-19' WHEN a.blocks>=3 THEN 'b3-7' ELSE 'a1-2' END b, f.status, f.channel, COUNT(*), SUM(EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND m.status='sent')) formsent, SUM(EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='email' AND m.status='sent')) emailsent, SUM(EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo','newsletter'))) anyreply FROM ch_agents a JOIN firms f ON f.id=a.firm_id GROUP BY 1,2,3 ORDER BY 1,4 DESC
+b	status	channel	COUNT(*)	formsent	emailsent	anyreply
+a1-2	rejected	None	38	0	0	0
+a1-2	verified	email	14	0	0	0
+a1-2	contacted	email	5	0	5	0
+a1-2	contacted	form	4	4	0	0
+a1-2	verified	form	4	0	0	0
+a1-2	verified	none	4	0	0	0
+a1-2	dup	email	1	0	0	0
+b3-7	rejected	None	12	0	0	0
+b3-7	verified	email	8	0	0	0
+b3-7	contacted	email	4	0	4	0
+b3-7	verified	form	2	0	0	0
+b3-7	verified	none	2	0	0	0
+c8-19	verified	email	9	0	0	0
+c8-19	rejected	None	5	0	0	0
+c8-19	verified	form	2	0	0	0
+c8-19	contacted	form	1	1	0	0
+c8-19	rejected	email	1	0	0	0
+c8-19	rejected	form	1	0	0	0
+d20-49	rejected	None	2	0	0	0
+d20-49	contacted	email	1	0	1	0
+d20-49	excluded	none	1	0	0	0
+d20-49	verified	email	1	0	0	0
+e50+	rejected	None	2	0	0	0
+e50+	verified	email	1	0	0	0
+(24 row(s))
+
+$ sql: SELECT substr(f.reject_reason,1,50) rr, COUNT(*) FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.status='rejected' AND a.blocks>=3 GROUP BY 1 ORDER BY 2 DESC LIMIT 15
+rr	COUNT(*)
+site unreachable or blocks bots (blocked)	9
+not confirmed corporate (PECR)	3
+site unreachable or blocks bots (ConnectTimeout)	2
+suppressed name 'managed partnerships' (exclude/DN	1
+suppressed name 'houghton estates' (exclude/DNC/cl	1
+site unreachable or blocks bots (ConnectError)	1
+registered name matches suppressed 'foxtons'	1
+parked or for-sale website	1
+outside area (London and the towns within about an	1
+looks inactive: files dormant accounts at Companie	1
+looks inactive: accounts overdue at Companies Hous	1
+group-owned ('part of the Gateway Group')	1
+(12 row(s))
+
+$ sql: SELECT a.label, a.blocks, a.new_blocks, a.gained, substr(a.areas,1,40), a.state, a.site FROM ch_agents a WHERE a.blocks>=3 AND (a.site IS NULL OR a.site='') AND COALESCE(a.merged_into,'')='' ORDER BY a.blocks DESC LIMIT 40
+label	blocks	new_blocks	gained	substr(a.areas,1,40)	state	site
+URANG PROPERTY MANAGEMENT LIMITED	261	6	0	["SW"]	done	None
+CHANEYS LIMITED	143	0	0	["RG"]	done	None
+NEIL DOUGLAS BLOCK MANAGEMENT LIMITED	131	0	0	["LU"]	done	None
+COMMON GROUND ESTATE & PROPERTY MANAGEMENT LTD	125	0	0	["RG"]	done	None
+AXE BLOCK MANAGEMENT LTD	83	4	0	["SW"]	done	None
+GATEWAY PROPERTY MANAGEMENT	80	0	0	["SS"]	done	None
+ASPIRE BLOCK AND ESTATE MANAGEMENT LIMITED	64	0	0	["WD"]	done	None
+JFM BLOCK & ESTATE MANAGEMENT	58	0	0	["HA"]	done	None
+HAMILTON CHASE	57	0	0	["EN"]	done	None
+LONDON BLOCK MANAGEMENT LIMITED	57	0	57	["N"]	done	None
+STERLING ESTATES MANAGEMENT	43	0	0	["HA"]	done	None
+MICHAEL LAURIE MAGAR LIMITED	42	0	0	["AL"]	done	None
+HAUS BLOCK MANAGEMENT	41	1	0	["E"]	done	None
+MANAGED PARTNERSHIPS	38	0	0	["CM"]	done	None
+TRENT PARK PROPERTIES	36	0	36	["WD"]	done	None
+CRAIG SHEEHAN	32	0	0	["W"]	done	None
+SAFE PROPERTY MANAGEMENT	32	0	0	["NW"]	done	None
+EASTONS (RENTALS) LTD	29	0	0	["KT"]	done	None
+DEXTERS BLOCK MANAGEMENT	28	0	0	["N", "TW"]	done	None
+BAXTER LAMBERT	27	0	0	["SE"]	done	None
+EKOR GROUP BLOCK MANAGEMENT	25	0	0	["W"]	done	None
+BISHOP & SEWELL LLP	25	2	0	["WC"]	done	None
+WESTBURY RESIDENTIAL LIMITED	24	0	0	["SW"]	done	None
+ANDREW PURNELL & CO	24	0	0	["SW"]	done	None
+BROWNE & CO	22	0	0	["CM"]	done	None
+BANNER PROPERTY SERVICES	22	0	0	["HP"]	done	None
+SPACE LETTINGS	21	0	0	["AL"]	done	None
+PARKFORDS MANAGEMENT LTD	21	0	0	["BR"]	done	None
+FLAT	21	0	0	["N", "SW", "SE"]	stale	None
+LFG PROPERTY MANAGEMENT	20	3	0	["EC"]	done	None
+PEMBROKE PROPERTY MANAGEMENT LTD	19	0	0	["TN"]	done	None
+FULLERS COMMERCE	18	0	0	["CR"]	done	None
+SEM	18	1	0	["HA"]	done	None
+BAWTRYS ESTATE MANAGEMENT	18	0	0	["HP"]	done	None
+STREETS	18	0	0	["LU"]	done	None
+MYLAKO LIMITED	18	0	1	["NW", "WC"]	done	None
+BROUGHTON AND CO LTD	18	0	0	["SE"]	done	None
+WHITE & SONS	16	0	0	["RH"]	done	None
+QBIT PROPERTY MANAGEMENT LTD	16	0	0	["SE"]	done	None
+AVERYS PROPERTY MANAGEMENT	16	0	0	["SW"]	done	None
+(40 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(state='done') done, SUM(site IS NOT NULL AND site<>'') site FROM ch_agents WHERE blocks>=3 AND COALESCE(merged_into,'')=''
+n	done	site
+218	211	8
+(1 row(s))
+
+$ sql: SELECT CASE WHEN f.potential_why LIKE '%offices/branches%' THEN 'branches' ELSE 'single' END br, f.status, COUNT(*), SUM(EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND m.status='sent')) formsent FROM firms f WHERE f.status IN ('verified','contacted','replied') GROUP BY 1,2
+br	status	COUNT(*)	formsent
+branches	contacted	6	1
+branches	verified	22	0
+single	contacted	460	412
+single	replied	5	4
+single	verified	1199	0
+(5 row(s))
+
+$ sql: SELECT f.name, f.domain, f.status, f.channel, substr(f.potential_why,1,90) FROM firms f WHERE f.potential_why LIKE '%offices/branches%' ORDER BY f.potential DESC LIMIT 30
+name	domain	status	channel	substr(f.potential_why,1,90)
+KEATING ESTATES LIMITED	keatingestates.com	contacted	email	uses Fixflo for repairs · active: filed at Companies House (May 2026) · 5 offices/branches
+Goodfellows	goodfellows.co.uk	verified	email	uses Fixflo for repairs · 8 offices/branches
+Portico	portico.com	verified	form	uses Fixflo for repairs · 19 offices/branches
+Castles Estate Agents	castles.london	contacted	email	uses Fixflo for repairs · 7 offices/branches
+CARINGTON ESTATES LIMITED	carington.co.uk	contacted	email	uses Fixflo for repairs · 4 offices/branches
+Gibbs Gillespie	gibbs-gillespie.co.uk	verified	none	repair reporting / approved contractors on its site · 14 offices/branches
+Potter Raper	potterraper.co.uk	verified	email	active: filed at Companies House (Dec 2025) · 5 offices/branches · full accounts at Compan
+The Personal Agent Lettings & Management Ltd	thepersonalagent.co.uk	verified	email	active: filed at Companies House (Aug 2026) · 5 offices/branches
+Able Estates	ableestates.com	verified	email	repair reporting / approved contractors on its site · 2 offices/branches
+Sonia Estates	soniaestates.com	verified	none	repair reporting / approved contractors on its site · 2 offices/branches
+Dimension Estates	dimension-estates.co.uk	verified	none	repair reporting / approved contractors on its site · 2 offices/branches
+SIMON MILLER & COMPANY LETTINGS LIMITED	simonmiller.co.uk	verified	email	repair reporting / approved contractors on its site · 8 offices/branches
+Stones Residential	stonesresidential.co.uk	contacted	email	active: filed at Companies House (Aug 2026) · 2 offices/branches
+Milestone & Collis	milestone-collis.com	verified	email	9 offices/branches
+TULIP REAL ESTATE LONDON LTD	tuliprealestate.co.uk	verified	none	5 offices/branches
+Spicerhaart Residential Letting Ltd	spicerhaart.co.uk	verified	email	active: filed at Companies House (Dec 2025) · 3 offices/branches · group accounts at Compa
+Blakestanley	blakestanley.co.uk	verified	email	2 offices/branches
+Hirsch Estates	hirschestates.co.uk	verified	email	2 offices/branches
+Squires Estates	squiresestates.co.uk	verified	email	3 offices/branches
+Hobarts	hobarts.co.uk	verified	email	2 offices/branches
+Ideal Response	idealresponse.co.uk	verified	form	2 offices/branches
+HOBARTS PROPERTY MANAGEMENT LIMITED	hobartsproperty.co.uk	contacted	email	2 offices/branches
+Wilfords London	wilfords.com	verified	email	4 offices/branches
+F1RST MOVE LIMITED	f1rstmove.co.uk	verified	email	active: filed at Companies House (Aug 2026) · 2 offices/branches
+REAL Design	realdesign.org.uk	verified	email	2 offices/branches
+McCartney Sales & Lettings	mccartneyestateagents.co.uk	verified	email	2 offices/branches
+CHANTRIES AND PEWLEYS LETTINGS & PROPERTY MANAGEMENT LTD	chantriesandpewleys.com	contacted	form	4 offices/branches
+S J SMITH LETTINGS LTD	sjsmithlettings.co.uk	verified	email	3 offices/branches
+(28 row(s))
+
+$ sql: SELECT domain, firm_name, channel, contacted_on, source, replied FROM contact_history WHERE replied=1 ORDER BY contacted_on DESC LIMIT 60
+domain	firm_name	channel	contacted_on	source	replied
+calconprojectslimited.com	None	email_ray	2026-12-16	ray_inbox	1
+s2fmail.com	None	email_ray	2026-12-16	ray_inbox	1
+stpancrasalmshouses.org	None	email_ray	2026-12-16	ray_inbox	1
+brinpat.co.uk	None	email_ray	2026-12-16	ray_inbox	1
+tradifyhq.com	None	email_ray	2026-12-15	ray_inbox	1
+rightio.co.uk	None	email_ray	2026-12-15	ray_inbox	1
+fiscouk.com	None	email_ray	2026-12-15	ray_inbox	1
+stpancrasalmshouses.org	None	email_ray	2026-12-15	ray_inbox	1
+brave.com	None	email_ray	2026-12-15	ray_inbox	1
+notifications.service.gov.uk	None	email_ray	2026-12-15	ray_inbox	1
+gov.uk	None	email_ray	2026-12-15	ray_inbox	1
+allpropertyclaims.co.uk	None	email_ray	2026-12-15	ray_inbox	1
+gppmgroup.co.uk	None	email_ray	2026-12-15	ray_inbox	1
+fiscouk.com	None	email_ray	2026-12-14	ray_inbox	1
+zerobounce.net	None	email_ray	2026-12-14	ray_inbox	1
+serviceteam.co.uk	None	email_ray	2026-12-14	ray_inbox	1
+dwellant.com	None	email_ray	2026-12-14	ray_inbox	1
+system.dwellant.com	None	email_ray	2026-12-14	ray_inbox	1
+omnicroft.co.uk	None	email_ray	2026-12-14	ray_inbox	1
+eastendsparerooms.com	None	email_ray	2026-12-14	ray_inbox	1
+wsrealestates.co.uk	None	email_ray	2026-12-14	ray_inbox	1
+stpancrasalmshouses.org	None	email_ray	2026-12-14	ray_inbox	1
+xl-property.co.uk	None	email_ray	2026-12-14	ray_inbox	1
+harveywheeler.com	None	email_ray	2026-12-14	ray_inbox	1
+wearepreferred.co.uk	None	email_ray	2026-12-14	ray_inbox	1
+gppmgroup.co.uk	None	email_ray	2026-12-14	ray_inbox	1
+reactikservicesltd.com	None	email_ray	2026-12-14	ray_inbox	1
+mail.anthropic.com	None	email_ray	2026-12-14	ray_inbox	1
+anthropic.com	None	email_ray	2026-12-14	ray_inbox	1
+londonfireriskanddoors.co.uk	None	email_ray	2026-12-12	ray_inbox	1
+hazardfreesafety.co.uk	None	email_ray	2026-12-12	ray_inbox	1
+supabase.com	None	email_ray	2026-12-12	ray_inbox	1
+wearepreferred.co.uk	None	email_ray	2026-12-11	ray_inbox	1
+managedpartnerships.co.uk	None	email_ray	2026-12-11	ray_inbox	1
+vestrapm.com	None	email_ray	2026-12-11	ray_inbox	1
+maintsupp.com	None	email_ray	2026-12-11	ray_inbox	1
+xl-property.co.uk	None	email_ray	2026-12-11	ray_inbox	1
+gppmgroup.co.uk	None	email_ray	2026-12-11	ray_inbox	1
+serviceteam.co.uk	None	email_ray	2026-12-11	ray_inbox	1
+elmgroup.org.uk	None	email_ray	2026-12-11	ray_inbox	1
+rightio.co.uk	None	email_ray	2026-12-11	ray_inbox	1
+rentastay.co.uk	None	email_ray	2026-12-11	ray_inbox	1
+churchofengland.org	None	email_ray	2026-12-11	ray_inbox	1
+tradifyhq.com	None	email_ray	2026-12-11	ray_inbox	1
+langhamestate.com	None	email_ray	2026-12-11	ray_inbox	1
+pm-estates.co.uk	None	email_ray	2026-12-11	ray_inbox	1
+synergyprojectconsultancy.com	None	email_ray	2026-12-11	ray_inbox	1
+reactikservicesltd.com	None	email_ray	2026-12-11	ray_inbox	1
+vigilancefiresafety.co.uk	None	email_ray	2026-12-11	ray_inbox	1
+mail.anthropic.com	None	email_ray	2026-12-11	ray_inbox	1
+anthropic.com	None	email_ray	2026-12-11	ray_inbox	1
+awjconstruction.co.uk	None	email_ray	2026-12-11	ray_inbox	1
+lysshomes.co.uk	None	email_ray	2026-12-10	ray_inbox	1
+bakersfiresafetyconsultancyltd.com	None	email_ray	2026-12-10	ray_inbox	1
+smithbaxter.co.uk	None	email_ray	2026-12-10	ray_inbox	1
+accentgroup.org	None	email_ray	2026-12-10	ray_inbox	1
+webform.accentgroup.org	None	email_ray	2026-12-10	ray_inbox	1
+hallspropertygroup.co.uk	None	email_ray	2026-12-10	ray_inbox	1
+livinestateagents.co.uk	None	email_ray	2026-12-10	ray_inbox	1
+lookahead.org.uk	None	email_ray	2026-12-10	ray_inbox	1
+(60 row(s))
+
+$ sql: SELECT substr(sic,1,5) s, COUNT(*) n, SUM(state='done') done, SUM(site IS NOT NULL AND site<>'') site FROM ch_bulk GROUP BY 1 ORDER BY 2 DESC LIMIT 20
+s	n	done	site
+68320	18557	18557	692
+68201	6334	6334	106
+98000	3927	3927	61
+68209	2916	2916	79
+74909	949	949	104
+68310	874	874	80
+70229	216	216	20
+71129	208	208	17
+74902	177	177	23
+55900	158	158	8
+71200	148	148	15
+71122	111	111	12
+66220	92	92	8
+66210	51	51	5
+74901	28	28	4
+66290	14	14	3
+(16 row(s))
