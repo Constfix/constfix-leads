@@ -1,0 +1,69 @@
+== diag 20261216-bug2-p at 2026-12-16T04:24:46Z (server time UTC) ==
+
+$ sql: SELECT id, firm_id, substr(ts,1,16) AS at, type, substr(data,1,600) AS data FROM events WHERE firm_id IN (1915, 1723, 2003, 1223, 3383) AND (data LIKE '%fill honestly%' OR type IN ('form_field_blockers','form_skipped')) ORDER BY id DESC LIMIT 30
+id	firm_id	at	type	data
+13157	3383	2026-12-16 00:39	form_skipped	{"reason": "TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator(\"form[data-lbf=\\\"0\\\"]\")\n (will retry another day)"}
+4387	2003	2026-12-15 16:48	form_skipped	{"reason": "required fields we can't fill honestly: Postcode *"}
+4386	2003	2026-12-15 16:48	form_field_blockers	{"fields": ["postcode"]}
+4075	1915	2026-12-15 16:33	form_skipped	{"reason": "required fields we can't fill honestly: Message *"}
+4074	1915	2026-12-15 16:33	form_field_blockers	{"fields": ["property_address"]}
+3471	1723	2026-12-15 15:36	form_skipped	{"reason": "required fields we can't fill honestly: How can we help? *"}
+3470	1723	2026-12-15 15:36	form_field_blockers	{"fields": ["property_address"]}
+2957	1223	2026-12-15 14:59	form_skipped	{"reason": "required fields we can't fill honestly: Property postcode *"}
+2956	1223	2026-12-15 14:59	form_field_blockers	{"fields": ["property_address"]}
+(9 row(s))
+
+$ sql: SELECT id, firm_id, substr(ts,1,16) AS at, type, substr(data,1,500) AS data FROM events WHERE id IN (2688, 3386, 3515)
+id	firm_id	at	type	data
+2688	1338	2026-12-15 14:48	send_gate	{"ok": true, "reason": "ok", "channel": "email", "kind": "first"}
+3386	1701	2026-12-15 15:33	rejected	{"pages": ["https://propertymanagementconsultants.co.uk/", "https://propertymanagementconsultants.co.uk/contact-us/", "https://propertymanagementconsultants.co.uk/about-us/"], "phones": ["447594471238"], "segment": "core", "finder_segment": "core", "segment_score": 25, "competitor_score": 0, "postco
+3515	1754	2026-12-15 15:40	found	{"keyword": "sic:98000 Brentwood", "name_placeholder": false}
+(3 row(s))
+
+$ sql: SELECT id, domain, status, channel, form_url FROM firms WHERE id IN (2688, 3386, 3515)
+id	domain	status	channel	form_url
+2688	countyestatepubs.co.uk	verified	form	https://countyestatepubs.co.uk/contact.html
+3386	grandpropertiesuk.co.uk	verified	form	https://www.grandpropertiesuk.co.uk/
+3515	yieldbase.co.uk	verified	form	https://www.yieldbase.co.uk/contact
+(3 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'check_retry:%' AND (key LIKE '%2688' OR key LIKE '%3386' OR key LIKE '%3515' OR key LIKE '%1915' OR key LIKE '%1723' OR key LIKE '%2003' OR key LIKE '%1223' OR key LIKE '%3383')
+key	value
+(0 row(s))
+
+$ sql: SELECT firm_id, substr(ts,1,16) AS at, type, substr(data,1,300) AS data FROM events WHERE type='form_skipped' AND data LIKE '%fill honestly%' AND ts >= '2026-12-15 00:00' ORDER BY id DESC LIMIT 25
+firm_id	at	type	data
+2729	2026-12-16 00:46	form_skipped	{"reason": "required fields we can't fill honestly: YES, I AM OKAY WITH THIS"}
+1923	2026-12-15 23:38	form_skipped	{"reason": "required fields we can't fill honestly: I agree to receive other communications from RNH Partners."}
+3094	2026-12-15 23:33	form_skipped	{"reason": "required fields we can't fill honestly: I confirm this is a genuine enquiry or booking., Verification word"}
+2343	2026-12-15 23:28	form_skipped	{"reason": "required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*"}
+3069	2026-12-15 23:07	form_skipped	{"reason": "required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time. *"}
+1513	2026-12-15 22:51	form_skipped	{"reason": "required fields we can't fill honestly: Consent for storing submitted data *"}
+2244	2026-12-15 22:31	form_skipped	{"reason": "required fields we can't fill honestly: I am happy for Mr Leak to contact me about this enquiry. We do not share your details and we do not send marketing. See our privacy policy."}
+33	2026-12-15 22:29	form_skipped	{"reason": "required fields we can't fill honestly: Buy, Confirm, Let, Rent, Sell"}
+3018	2026-12-15 22:06	form_skipped	{"reason": "required fields we can't fill honestly: General, I am a Landlord with a property to let, Interested in Joining Organisation, Praise, Suggestion"}
+1624	2026-12-15 21:47	form_skipped	{"reason": "required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*"}
+2040	2026-12-15 21:38	form_skipped	{"reason": "required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*"}
+2965	2026-12-15 21:36	form_skipped	{"reason": "required fields we can't fill honestly: Age of property *"}
+1942	2026-12-15 21:28	form_skipped	{"reason": "required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*"}
+2729	2026-12-15 21:28	form_skipped	{"reason": "required fields we can't fill honestly: YES, I AM OKAY WITH THIS"}
+2702	2026-12-15 21:27	form_skipped	{"reason": "required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*"}
+1622	2026-12-15 21:26	form_skipped	{"reason": "required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*"}
+2556	2026-12-15 21:13	form_skipped	{"reason": "required fields we can't fill honestly: checkbox-354[]"}
+2710	2026-12-15 20:16	form_skipped	{"reason": "required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*"}
+2654	2026-12-15 19:50	form_skipped	{"reason": "required fields we can't fill honestly: YOUR ENQUIRY *"}
+2640	2026-12-15 19:45	form_skipped	{"reason": "required fields we can't fill honestly: Preferred Area"}
+2396	2026-12-15 19:10	form_skipped	{"reason": "required fields we can't fill honestly: MESSAGE"}
+2555	2026-12-15 19:10	form_skipped	{"reason": "required fields we can't fill honestly: Message *"}
+2383	2026-12-15 19:05	form_skipped	{"reason": "required fields we can't fill honestly: Construction & Developments Areas of interest - please select all that apply*, Location of property*, Property management, Sales & Lettings"}
+2524	2026-12-15 19:00	form_skipped	{"reason": "required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*"}
+2375	2026-12-15 18:57	form_skipped	{"reason": "required fields we can't fill honestly: Bedrooms *, Expected rent (pcm) *, Property location *"}
+(25 row(s))
+
+$ sql: SELECT id, substr(json_extract(form_notes,'$.fields'),1400,1600) AS fields_rest FROM firms WHERE id IN (1915, 1723, 2003, 1223)
+id	fields_rest
+1223	
+1723	
+1915	
+2003	
+(4 row(s))
