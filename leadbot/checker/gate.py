@@ -152,23 +152,46 @@ def _day(s: str | None) -> date | None:
         return None
 
 
+_TWIN_IDX: dict = {}           # (id(db), path) -> ((max contact_history rowid, max replies id), {label: {domains}})
+
+
+def _twin_index(db) -> dict[str, set[str]]:
+    """Review A7: one label -> domains map of Ray's history and the reply senders, rebuilt only when a row was added
+    (two cheap MAX lookups per call) - not two full-table LIKE scans for every touches() call."""
+    try:
+        mark = (db.scalar("SELECT MAX(rowid) FROM contact_history", (), 0),
+                db.scalar("SELECT MAX(id) FROM replies", (), 0))
+    except Exception:                                # noqa: BLE001
+        return {}
+    key = (id(db), str(getattr(db, "path", "")))
+    hit = _TWIN_IDX.get(key)
+    if hit and hit[0] == mark:
+        return hit[1]
+    idx: dict[str, set[str]] = {}
+    for sql in ("SELECT DISTINCT domain AS d FROM contact_history WHERE domain IS NOT NULL",
+                "SELECT DISTINCT from_domain AS d FROM replies WHERE from_domain IS NOT NULL"):
+        try:
+            rows = db.all(sql)
+        except Exception:                            # noqa: BLE001 - an old table without from_domain
+            rows = []
+        for r in rows:
+            lab = rules._label(r["d"])
+            if len(lab) >= 5:
+                idx.setdefault(lab, set()).add(r["d"])
+    _TWIN_IDX[key] = (mark, idx)
+    return idx
+
+
 def twin_domains(db, domains) -> set[str]:
     """BLOCKB R10 (live 16 Dec: #2658 BRINPAT MANAGEMENT LTD is brinpat.com; a person wrote to sales@ from brinpat.co.uk
     - contact_history ray_inbox replied=1 on the twin - and the gate never saw it): other domains in Ray's history or
     the replies with the same name on another ending, or a hyphen twin (labels of 5+ letters, as for exclusions)."""
+    idx = _twin_index(db)
     out: set[str] = set()
     for d in domains:
         lab = rules._label(d)
-        if len(lab) < 5:
-            continue
-        for sql in ("SELECT DISTINCT domain AS d FROM contact_history WHERE replace(COALESCE(domain, ''), '-', '') LIKE ?",
-                    "SELECT DISTINCT from_domain AS d FROM replies WHERE replace(COALESCE(from_domain, ''), '-', '') "
-                    "LIKE ?"):
-            try:
-                rows = db.all(sql, (lab + ".%",))
-            except Exception:                       # noqa: BLE001 - an old table without from_domain
-                rows = []
-            out |= {r["d"] for r in rows if r["d"] and rules._label(r["d"]) == lab}
+        if len(lab) >= 5:
+            out |= idx.get(lab, set())
     return out - set(domains)
 
 
