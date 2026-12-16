@@ -1792,7 +1792,8 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
         # the click (above in _process) - never pressed again, the same route; the address it opens, when it is on
         # their own domain, is kept as a contact (nothing is sent to it from here)
         url = (notes or {}).get("form_url") or firm["form_url"] or ""
-        emails = own_emails(firm, comp[1]) if comp[1] else []
+        emails = own_emails(firm, comp[1] or (notes or {}).get("mailto_to") or "")   # the link it opened, else the
+                                                                                     # form's own mailto: address
         why = ("their form only opens WhatsApp on the visitor's phone; nothing goes to their website"
                if comp[0] == "whatsapp" else "this form only opens an email program; nothing goes to their server")
         to = _mailto_route(ctx, firm, {**(notes or {}), "mailto_form": True, "mailto": True, "composer": comp[0]},
@@ -1914,6 +1915,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 # their server. Never pressed; the normal no-form route (Ray 04:04: email when the address passes)
                 why = "this form only opens an email program; nothing goes to their server"
                 to = _mailto_route(ctx, firm, {**notes, "mailto": True}, rotation, why,
+                                   own_emails(firm, notes.get("mailto_to") or ""),   # the address the form opens
                                    url=notes.get("form_url") or firm["form_url"] or "")
                 ctx.db.log_event("form_skipped", fid, "forms", {"reason": why, "to": to})
                 return "skipped"
