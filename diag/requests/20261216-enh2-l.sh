@@ -1,0 +1,5 @@
+sql: SELECT substr(value,1,10) v, COUNT(*) n FROM kv WHERE key LIKE 'rejudge:1:%' GROUP BY 1
+sql: SELECT key, value FROM kv WHERE key LIKE 'rejudge_done%'
+sql: SELECT ts, substr(data,1,300) d FROM events WHERE type='rejudge' ORDER BY id DESC LIMIT 3
+sql: SELECT f.id, substr(f.name,1,34) name, f.domain, f.segment seg, substr(f.firm_type,1,34) ftype, f.source src, (SELECT value FROM kv WHERE key='rejudge:1:'||f.id) rj, substr(f.fact_quote,1,60) fq FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='email' AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND (f.segment!='core' OR f.firm_type NOT LIKE '%letting%' AND f.firm_type NOT LIKE '%block%' AND f.firm_type NOT LIKE '%property manag%' AND f.firm_type NOT LIKE '%managing agent%' AND f.firm_type NOT LIKE '%estate manag%' AND f.firm_type NOT LIKE '%landlord%' AND f.firm_type NOT LIKE '%housing%') ORDER BY f.segment, f.firm_type LIMIT 400
+leadbot checker.rejudge --report --limit 3000 --examples 50
