@@ -433,9 +433,18 @@ def test_crawl_marks_a_prospect_address_as_published(live):
     assert ctx.db.scalar("SELECT firm_id FROM contacts WHERE email='sarah@girdlers.co.uk'") == fid
 
 
-def test_golive_check_script_passes_after_real_sends(live):
+def test_golive_check_script_passes_after_real_sends(live, monkeypatch):
     ctx, _ = live
     from leadbot import golive_check
+    # B6 (16 Dec): one clock, as live. The sends happen on the test's clock (Wed 16 Dec 15:00-15:20 UK) but the
+    # database stamped events with the REAL time (datetime('now')), so check 5 ('a send_gate OK before every send':
+    # event ts <= sent_at) failed whenever the test ran after 15:20 UTC on 16 Dec - every day since. Events now carry
+    # the test's clock too; a send with no gate OK before it still fails check 5.
+    def log_event(type_, firm_id=None, source=None, data=None):
+        ctx.db.execute("INSERT INTO events(ts, type, firm_id, source, data) VALUES (?,?,?,?,?)",
+                       (ctx.now().astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), type_, firm_id, source,
+                        json.dumps(data) if data is not None else None))
+    monkeypatch.setattr(ctx.db, "log_event", log_event)
     for i in range(3):
         email_firm(ctx, f"Check{i} Estates", f"check{i}estates.co.uk")
     assert send_paced(ctx, 3) == 3
@@ -444,6 +453,10 @@ def test_golive_check_script_passes_after_real_sends(live):
     ctx.db.execute("UPDATE messages SET body = body || ' call 020 8144 8113' WHERE id = (SELECT MIN(id) FROM messages)")
     res = {name.split()[0]: verdict for name, verdict, _ in golive_check.run(ctx)}
     assert res["6"] == "FAIL"                                       # the check really looks
+    ctx.db.execute("UPDATE events SET ts = '2099-01-01 00:00:00' WHERE type='send_gate' AND firm_id = "
+                   "(SELECT MIN(firm_id) FROM messages)")             # a gate OK only AFTER the send
+    res = {name.split()[0]: verdict for name, verdict, _ in golive_check.run(ctx)}
+    assert res["5"] == "FAIL"                                       # check 5 really looks too
 
 
 def test_ray_emailed_long_ago_may_get_a_first_message(live):
