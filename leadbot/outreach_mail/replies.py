@@ -396,10 +396,28 @@ FORM_COPY = re.compile(r"(?i)\bwpforms\b|\b(?:message|enquiry|inquiry|form|submi
                        r"(?:sent|submitted)\b|\bsent successfully\b|\bnew (?:form )?(?:entry|submission)\b")
 
 
-def form_copy(subject: str, full: str) -> bool:
-    """A site's copy of the form we filled in: not a 'Re:' / 'Fw:' mail, and form-system wording in the subject or the
-    first lines ('The message was sent successfully.', a WPForms notification, 'New form entry')."""
+def form_marker(subject: str, full: str) -> bool:
+    """Form-system wording in the subject or the first lines ('The message was sent successfully.', a WPForms
+    notification, 'New form entry') of a mail that is not a 'Re:' / 'Fw:'. A SIGN only - never enough on its own to
+    overrule a stop (form_copy); source_score uses it to count automatic mail."""
     return not REPLY_PREFIX.match(subject or "") and bool(FORM_COPY.search(f"{subject or ''}\n{(full or '')[:600]}"))
+
+
+def their_stop_words(subject: str, full: str) -> bool:
+    """Stop / remove / unsubscribe / complaint words anywhere OUTSIDE our own opt-out sentence: their words."""
+    rest = OUR_OPT_OUT.sub(" ", f"{subject or ''}\n{full or ''}")
+    return bool(STOP_RE.search(rest) or COMPLAINT_RE.search(rest) or COMPLAINT_CS.search(rest))
+
+
+def form_copy(subject: str, full: str) -> bool:
+    """A site's copy of the form we filled in - ONLY when all hold (review B1, 16 Dec: a real opt-out written as a
+    fresh email must never be read as one): not a 'Re:' / 'Fw:'; form-system wording (form_marker); our own message
+    quoted in it ('ConstFix' with our opt-out sentence or our 'repairs and maintenance contractor' line); and no
+    stop / remove / unsubscribe / complaint word anywhere outside our own opt-out sentence - such a word is a real
+    stop and always wins."""
+    low = (full or "").lower()
+    ours = "constfix" in low and (bool(OUR_OPT_OUT.search(full or "")) or "repairs and maintenance contractor" in low)
+    return form_marker(subject, full) and ours and not their_stop_words(subject, full)
 
 
 def automated_kind(msg, from_addr: str, subject: str, full: str, clean: str) -> tuple[str | None, str]:
@@ -451,7 +469,9 @@ def automated_kind(msg, from_addr: str, subject: str, full: str, clean: str) -> 
         if score >= 2 or ack_like:
             return "autoack", "list mail acknowledging the form"
         return (None, "person on a list server") if human else ("newsletter", "mailing list")
-    if score >= 3 and not human:
+    if score >= 3 and not human and not their_stop_words(subject, ask_text):
+        # review B1 (16 Dec): stop / remove / complaint words in THEIR part (outside our echoed message and our own
+        # opt-out sentence) make it a person's answer, however much it looks like an acknowledgement
         return "autoack", f"acknowledgement (score {score})"
     if mkt >= 3 and not human and not re.match(r"(?i)\s*re\s*:", subject or "") and not STOP_RE.search(clean[:300]):
         return "newsletter", "marketing"
@@ -951,48 +971,59 @@ def _dnc(ctx, firm_id, emails: list[str], reason: str) -> None:
 
 CLEAR_REASON = "cleared: misclassified form copy"
 CLEARED_KEY = "stop_cleared:"                     # stop_cleared:<reply id> = what was changed (json; for the undo)
+# Review B1 (16 Dec): the clean-up never re-reads stored stops by rule - only the replies the lead checked by hand:
+# reply id -> its firm id (live: #50 AJ Estate Agent 'The message was sent successfully.', #49 Yasmeen Residential
+# WPForms notification). A row whose firm differs (another database) is never touched.
+CLEAR_ALLOWLIST = {49: 4046, 50: 4019}
 
 
 def clear_misclassified_form_copies(ctx, apply: bool = True) -> list[dict]:
-    """BLOCKB 16 Dec: replies stored as 'stop' / 'complaint' that were a site's copy of OUR form (form_copy(): the
-    rule source_score.automated and automated_kind use - 'The message was sent successfully.', a WPForms
-    notification), not the firm asking anything. Nothing is deleted: the reply's category becomes 'autoack' (kept as a
-    record), the suppression rows that stop wrote (source 'reply': the firm's domain / name and the sender address) get
-    the mark cleared = CLEAR_REASON - db.is_suppressed and the gate's rules skip marked rows, and a later real
-    suppression of the same value is in force again - and the firm goes back from 'dnc' to 'contacted' (we did reach
-    it) or 'verified'. Safe side: a firm / sender with any other stop or complaint that is not a form copy is left
-    exactly as it is. Once per reply (kv stop_cleared:<id>); event stop_cleared. undo_cleared() puts it back.
-    -> what was (or, with apply=False, would be) cleared."""
+    """BLOCKB 16 Dec: undo the stop recorded for a site's copy of OUR form - only for the replies in CLEAR_ALLOWLIST
+    (checked by hand by the lead; review B1: never a general re-read of stored stops). Each must still be a stop /
+    complaint of that firm with form-system wording, and its firm / sender must have no other stop or complaint.
+    Nothing is deleted: the reply's category becomes 'autoack' (kept as a record), the suppression rows that stop
+    wrote (source 'reply': the firm's domain / name and the sender address) get the mark cleared = CLEAR_REASON
+    (db.is_suppressed and the gate skip marked rows; a later real suppression of the value is in force again), and
+    the firm goes back from 'dnc' to 'contacted' / 'verified' - never while any other suppression (Telegram /stop,
+    Ray's inbox, a forms complaint, the lists) names it. Once per reply (kv stop_cleared:<id>); event stop_cleared;
+    undo_cleared() puts it all back. -> what was (or, with apply=False, would be) cleared."""
     db = ctx.db
     out: list[dict] = []
-    stops = db.all("SELECT * FROM replies WHERE category IN ('stop','complaint') ORDER BY id")
-    real = [r for r in stops if not form_copy(r["subject"] or "", r["snippet"] or "")]
+    if not CLEAR_ALLOWLIST:
+        return out
+    ids = ",".join(str(int(i)) for i in CLEAR_ALLOWLIST)
+    stops = db.all(f"SELECT * FROM replies WHERE category IN ('stop','complaint') AND id IN ({ids}) ORDER BY id")
     for r in stops:
-        if r in real or db.kv_get(f"{CLEARED_KEY}{r['id']}"):
+        if r["firm_id"] != CLEAR_ALLOWLIST.get(r["id"]) or db.kv_get(f"{CLEARED_KEY}{r['id']}"):
+            continue
+        if not form_marker(r["subject"] or "", r["snippet"] or ""):
             continue
         sender = (parseaddr(r["from_addr"] or "")[1] or r["from_addr"] or "").strip().lower()
-        if any((r["firm_id"] and x["firm_id"] == r["firm_id"]) or
-               (parseaddr(x["from_addr"] or "")[1] or x["from_addr"] or "").strip().lower() == sender for x in real):
+        others = db.all("SELECT id, from_addr FROM replies WHERE category IN ('stop','complaint') AND id != ? AND "
+                        "(firm_id = ? OR lower(from_addr) LIKE ?)", (r["id"], r["firm_id"], f"%{sender}%"))
+        if others:
             continue                                   # they did ask us to stop as well: leave everything
         f = db.one("SELECT id, name, domain, status FROM firms WHERE id=?", (r["firm_id"],)) if r["firm_id"] else None
         values = [("email", sender)]
         if f:
             values += [("domain", norm_domain(f["domain"] or "") or (f["domain"] or "").lower()),
                        ("name", (f["name"] or "").strip().lower())]
-        if not f and sender and norm_domain(sender) not in FREEMAIL:
-            values.append(("domain", norm_domain(sender)))
         rows = [x for k, v in values if v for x in db.all(
             "SELECT id, kind, value FROM suppression WHERE kind=? AND value=? AND source='reply' AND cleared IS NULL",
             (k, v))]
+        other_sup = [x for k, v in values if v for x in db.all(
+            "SELECT id FROM suppression WHERE kind=? AND value=? AND COALESCE(source,'') != 'reply' AND cleared IS NULL",
+            (k, v))]
         new_status = None
-        if f and f["status"] == "dnc":
+        if f and f["status"] == "dnc" and not other_sup:
             sent = db.one("SELECT 1 FROM messages WHERE firm_id=? AND status IN ('sent','sent_unconfirmed') LIMIT 1",
                           (f["id"],))
             new_status = "contacted" if sent else "verified"
         item = {"reply_id": r["id"], "firm_id": r["firm_id"], "firm": f["name"] if f else None,
                 "category_was": r["category"], "from": r["from_addr"], "subject": (r["subject"] or "")[:80],
                 "suppression": [f"{x['kind']}:{x['value']}" for x in rows], "suppression_ids": [x["id"] for x in rows],
-                "status_was": f["status"] if f else None, "status_now": new_status or (f["status"] if f else None)}
+                "status_was": f["status"] if f else None, "status_now": new_status or (f["status"] if f else None),
+                "other_suppression": len(other_sup)}
         out.append(item)
         if not apply:
             continue
