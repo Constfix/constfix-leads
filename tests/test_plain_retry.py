@@ -2,6 +2,7 @@
 A form refused by a CONTENT firewall (403 / 406) gets one resend with plainer wording; never a bot challenge, a rate
 limit or a dead (404) form; once per firm, ever; nothing about who is sending changes."""
 import json
+from datetime import timezone
 
 import pytest
 
@@ -92,3 +93,48 @@ def test_plain_wording_leaves_rays_approved_messages_meaning_intact():
         for ch in "<>{}[]`\\|^~;=&\"":
             assert ch not in p, ch
         assert "@" not in p and "24/7" not in p
+
+
+def test_minimal_wording_keeps_rays_sentences_and_the_opt_out():
+    from leadbot.outreach_mail import writer as w
+    v = w.FORM_PRO_VARIANTS
+    for t in (v.values() if isinstance(v, dict) else v):
+        body = " ".join(t) if isinstance(t, (list, tuple)) else t
+        m = W.minimal("Hello,\n\n" + body + "\n\n" + W.OPT_OUT_LINE + "\n\n" + FORM_SIGN)
+        assert "ConstFix Ltd" in m and m.endswith("Kind regards,\nRay, ConstFix Ltd, 020 3290 8568")
+        assert "no thanks" in m and "not contact you again" in m                     # the opt-out stays
+        assert all(c.isalnum() or c in " .,?!’'-\n" for c in m), m
+        assert "@" not in m and "24/7" not in m and "8144" not in m
+
+
+def test_second_and_last_resend_only_after_the_plain_one_failed_too(fctx):
+    from datetime import datetime, timedelta
+    fctx.settings.dry_run = False
+    fid = _firm(fctx, "Waf")
+    _failed(fctx, fid, "the site's server refused it (HTTP 403)")
+    assert reword.run(fctx) == 1 and reword.uses_plain(fctx, fid) and not reword.uses_minimal(fctx, fid)
+    assert reword.stage2_candidates(fctx) == []                 # the plain resend hasn't been tried yet
+    old = (fctx.now() - timedelta(hours=7)).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    fctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, blocked_reason, created_at) "
+                   "VALUES (?,?,?,?,?,?,?)", (fid, "form", "first", "Hello", "failed",
+                                              "the site's server refused it (HTTP 403)", old))
+    fctx.db.execute("UPDATE kv SET value=? WHERE key=?", (old[:10], f"form_plain_retry:{fid}"))
+    fctx.db.execute("UPDATE firms SET channel='none' WHERE id=?", (fid,))
+    assert [r["firm_id"] for r in reword.stage2_candidates(fctx)] == [fid]
+    assert reword.run(fctx) == 1 and reword.uses_minimal(fctx, fid)
+    assert fctx.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "form"
+    assert fctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='form_minimal_retry_queued'") == 1
+    _failed(fctx, fid, "the site's server refused it (HTTP 403)")
+    assert reword.run(fctx) == 0                                 # never a third time
+
+
+def test_bot_check_after_the_plain_resend_is_never_retried(fctx):
+    from datetime import timedelta
+    fctx.settings.dry_run = False
+    fid = _firm(fctx, "Wall")
+    fctx.db.kv_set(f"form_plain_retry:{fid}", (fctx.now() - timedelta(days=1)).date().isoformat())
+    old = (fctx.now() - timedelta(hours=8)).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    fctx.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status, blocked_reason, proof_net, created_at) "
+                   "VALUES (?,?,?,?,?,?,?,?)", (fid, "form", "first", "Hello", "failed",
+                                                "the site's server refused it (HTTP 403)", "Cloudflare challenge", old))
+    assert reword.stage2_candidates(fctx) == []
