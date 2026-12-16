@@ -107,6 +107,9 @@ finder:
                                 # plain 403 - switch on only if 'tools.blockprobe' shows such sites answer again
   guess_workers: 8              # websites looked up side by side (different firms = different sites)
   brave_fallback_per_day: 8     # Companies House names the free finder misses (best-looking names only)
+  ch_requests_per_day: 8000     # Ray 16 Dec 12:44 'forms are getting sent really slow': supply was the only limit (0 ready,
+                                # checker idle) and 2,500 ran out by ~09:00 UK. CH allows 600 per 5 min (172,800/day).
+  ch_requests_per_run: 300      # per discovery run (default 120)
   bulk_minutes_per_run: 5       # bulk source per discovery run, monthly load step included (find lane free again fast)
   bulk_load_seconds_per_run: 240  # monthly bulk-file load: at most this much per run, carries on next run
   directory_pages_per_day: 600  # all member directories together (TPO second pass ~5,500 profiles); per-host delay unchanged
