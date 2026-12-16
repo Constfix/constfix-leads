@@ -209,8 +209,8 @@ def _choice(*names: str):
 CH_CODES = ("68320", "68310", "68201", "68209", "55900", "98000", "74909", "70229", "71122", "71129", "71200",
             "74901", "74902", "66210", "66220", "66290",   # finder/companies_house.SIC (+ 98000)
             "81100", "43999", "43390", "43290")            # LEAD3: SUBCONTRACT_SIC (lane OFF), read-only measuring
-DIRECTORY_NAMES = ("tpi", "tpo", "prs", "020", "propertymark", "safeagent", "lca", "fia", "ipla", "atac", "rics", "arhm",
-                   "ukala")
+# tpo and rics left out on purpose: their terms forbid reading them (16 Dec 2026, R1 round 13 / REVIEW1 S5)
+DIRECTORY_NAMES = ("tpi", "prs", "020", "propertymark", "safeagent", "lca", "fia", "ipla", "atac", "arhm", "ukala")
 
 
 # module -> {"pos": allowed positionals, "flags": {flag: None (bare) | validator}}

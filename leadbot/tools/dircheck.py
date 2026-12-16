@@ -261,6 +261,10 @@ NEXT_BUTTON = re.compile(r"(?i)^\s*(next|next page|next\s*>|›|»|>)\s*$")
 def _calls(ctx, name: str) -> int:
     """Open the config's first start URL in the headless browser, click 'Next' once if there is one, and list the
     XHR/fetch calls the page made (method, status, type, URL, post data, start of a JSON reply)."""
+    from leadbot.finder.directories import terms_off
+    if terms_off(name):
+        print(terms_off(name))
+        return 2
     from leadbot.finder import directories as d
     cfg, origin = _config(ctx, name)
     if cfg is None:
@@ -323,6 +327,10 @@ def anchors(html: str, base: str, profile_rx: str | None, limit: int = 120) -> l
 
 
 def _anchors(ctx, name: str) -> int:
+    from leadbot.finder.directories import terms_off
+    if terms_off(name):
+        print(terms_off(name))
+        return 2
     from leadbot.finder import directories as d
     cfg, origin = _config(ctx, name)
     if cfg is None:
@@ -421,6 +429,10 @@ def main(argv: list[str]) -> int:
         p.add_argument("--calls", action="store_true")
         p.add_argument("--anchors", action="store_true")
         a = p.parse_args(argv)
+        from leadbot.finder.directories import terms_off
+        if terms_off(a.source):                       # REVIEW1 S5: every --source mode, before anything is built
+            print(terms_off(a.source))
+            return 2
         from leadbot.context import build_context
         ctx = build_context()
         if a.anchors:
