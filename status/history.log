@@ -8,3 +8,4 @@
 2026-12-16T00:22:18Z {"tag": "release-20261216-0419", "result": "deployed", "title": "Email lane for big block managers and Fixflo users, block managers first, cheaper AI check, subject "}
 2026-12-16T00:48:56Z {"tag": "release-20261216-0445", "result": "deployed", "title": "No send-by-hand list, one plain resend after a firewall, clearer Forms card"}
 2026-12-16T01:08:58Z {"tag": "release-20261216-0506", "result": "deployed", "title": "The web app is your home: Settings, Messages, Reports, Quotes, one-line notifications; more block ma"}
+2026-12-16T01:46:30Z {"tag": "release-20261216-0542", "result": "deployed", "title": "Second firewall resend, CAPTCHA forms skipped, more leads past the company check"}
