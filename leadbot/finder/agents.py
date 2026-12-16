@@ -366,12 +366,19 @@ def boost_verified(ctx) -> int:
     when it verifies; a re-check sets a fresh one). A changed boost (e.g. a takeover) is applied as the ratio.
     -> firms changed."""
     ensure_table(ctx)
+    from .agent_relink import flag_links, is_strict_how
+    try:                                 # once, before anything reads link_how (else old proved links lose a boost)
+        flag_links(ctx)
+    except Exception:                    # noqa: BLE001 - unflagged links just count as hints until the next run
+        pass
     n = 0
     for r in ctx.db.all("SELECT a.key, a.blocks, a.new_blocks, a.gained, a.gained_names, a.fresh_blocks, "
-                        "a.fresh_names, f.id, f.score, f.checked_at "
+                        "a.fresh_names, a.link_how, f.id, f.score, f.checked_at "
                         "FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.status IN ('verified','contacted') "
-                        "AND f.score IS NOT NULL"):
-        want = boost(r)
+                        "AND f.score IS NOT NULL AND a.state NOT IN ('stale', 'merged')"):
+        # lead 16 Dec: only a STRICT link raises the firm's priority; a name-only link stays a hint (x1, and a boost
+        # it had from before is taken back)
+        want = boost(r) if is_strict_how(r["link_how"]) else 1.0
         key = f"agent_boost:{r['id']}"
         prev = json.loads(ctx.db.kv_get(key, "") or "{}")
         if prev.get("checked_at") == r["checked_at"]:
@@ -385,7 +392,7 @@ def boost_verified(ctx) -> int:
             continue
         ctx.db.execute("UPDATE firms SET score=ROUND(score*?, 3) WHERE id=?", (factor, r["id"]))
         ctx.db.kv_set(key, json.dumps({"checked_at": r["checked_at"], "factor": want}))
-        if r["gained"] and not prev.get("takeover"):
+        if r["gained"] and not prev.get("takeover") and want != 1.0:
             ctx.db.log_event("lead_signal", r["id"], "ch_agents",
                              {"kind": "takeover", "took_over": [x[0] for x in json.loads(r["gained_names"] or "[]")]})
             ctx.db.kv_set(key, json.dumps({"checked_at": r["checked_at"], "factor": want, "takeover": True}))

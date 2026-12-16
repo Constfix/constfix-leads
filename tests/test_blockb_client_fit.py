@@ -21,7 +21,8 @@ def _verified(ctx, fid, created):
 def _rmcs(ctx, fid, n):
     from leadbot.finder import agents
     agents.ensure_table(ctx)
-    ctx.db.execute("INSERT INTO ch_agents(key, label, blocks, firm_id) VALUES (?,?,?,?)", (f"k{fid}", "X", n, fid))
+    ctx.db.execute("INSERT INTO ch_agents(key, label, blocks, firm_id, link_how) VALUES (?,?,?,?,?)",
+                   (f"k{fid}", "X", n, fid, "company number (check)"))      # a strict link (lead 16 Dec)
 
 
 def test_a_block_manager_with_a_general_inbox_outranks_a_probate_firm_with_a_named_address(live):

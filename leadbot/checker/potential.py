@@ -87,8 +87,8 @@ def _ch_blocks(db, firm_id) -> int:
     try:
         if not db.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ch_agents'"):
             return 0
-        r = db.one("SELECT MAX(blocks) AS b FROM ch_agents WHERE firm_id=?", (firm_id,))
-        return int(r["b"] or 0) if r else 0
+        from leadbot.finder.agent_relink import strict_link_blocks     # lead 16 Dec: strict links only
+        return strict_link_blocks(db, firm_id)
     except Exception:          # noqa: BLE001 - an older database: no record, no points
         return 0
 

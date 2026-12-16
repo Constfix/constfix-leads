@@ -139,6 +139,12 @@ def test_tpi_member_that_is_a_ch_agent_carries_its_block_count(ctx):
     _agent(ctx, "ravensmoor block management", "RAVENSMOOR BLOCK MANAGEMENT LTD", 78, new_blocks=2)
     _agent(ctx, "corvale asset management", "CORVALE ASSET MANAGEMENT", 12)
     _agent(ctx, "hps", "HPS", 1)
+    from leadbot.finder import ch_bulk                  # BLOCKLINE (lead 16 Dec): Ravensmoor's block companies are
+    ch_bulk.ensure_table(ctx)                           # registered care of it at the card's postcode = strict proof
+    for i in range(3):
+        ctx.db.execute("INSERT INTO ch_bulk(company_no, name, name_norm, sic, segment, postcode, care_of, state) VALUES "
+                       "(?, ?, ?, '98000', 'core', 'SW1V 1PX', 'RAVENSMOOR BLOCK MANAGEMENT LTD', 'done')",
+                       (f"RV{i:06d}", f"{i} RAVEN COURT RTM LTD", f"{i} raven court rtm"))
     listing = page([CARD.format(i=1, name="Ravensmoor Block Management Limited", dom="ravensmoorbm.co.uk",
                                 addr="Fenwick House, 2 Example Square, London, SW1V 1PX"),
                     CARD.format(i=2, name="M J Stapleford Property Management (Horsham) Ltd t/a Corvale Asset Management",
@@ -161,12 +167,17 @@ def test_tpi_member_that_is_a_ch_agent_carries_its_block_count(ctx):
     directories.discover(ctx, Store(ctx), 10)
     score = {d: firm(ctx, d)["score"] for d in ("ravensmoorbm.co.uk", "corvaleam.co.uk", "hpsexample.co.uk",
                                                 "kestrelwoodpm.co.uk")}
-    assert score["ravensmoorbm.co.uk"] > score["corvaleam.co.uk"] > score["kestrelwoodpm.co.uk"]
-    assert score["hpsexample.co.uk"] == score["kestrelwoodpm.co.uk"]
+    assert score["ravensmoorbm.co.uk"] > score["corvaleam.co.uk"]
+    # lead 16 Dec: Corvale matches by its trading NAME only (no office postcode / number): linked as a hint, but its
+    # 12 block companies never raise its priority (old: > kestrelwood)
+    assert score["corvaleam.co.uk"] == score["kestrelwoodpm.co.uk"] == score["hpsexample.co.uk"]
     linked = {r["key"]: (r["firm_id"], r["state"]) for r in ctx.db.all("SELECT key, firm_id, state FROM ch_agents")}
     assert linked["ravensmoor block management"] == (firm(ctx, "ravensmoorbm.co.uk")["id"], "done")
     assert linked["corvale asset management"] == (firm(ctx, "corvaleam.co.uk")["id"], "done")
     assert linked["hps"] == (None, "new")
+    how = {r["key"]: r["link_how"] for r in ctx.db.all("SELECT key, link_how FROM ch_agents")}
+    assert how["ravensmoor block management"] == "name + office postcode (directory)"
+    assert how["corvale asset management"] == "directory: name"
     f = firm(ctx, "corvaleam.co.uk")
     assert (f["source"], f["firm_type"]) == ("directory:tpi", "block / estate manager (TPI member)")   # unchanged
     found = ctx.db.scalar("SELECT data FROM events WHERE type='found' AND firm_id=?", (firm(ctx, "ravensmoorbm.co.uk")["id"],))
