@@ -74,12 +74,15 @@ def priors(ctx) -> dict[str, float]:
     return p
 
 
-def kind_of(firm_type: str | None, segment: str | None, ch_blocks: int = 0, big_blocks: int = 0) -> str:
+def kind_of(firm_type: str | None, segment: str | None, ch_blocks: int = 0, big_blocks: int = 0,
+            name: str | None = None) -> str:
     from ..outreach_mail.client_fit import BLOCK_TYPE, SIC_LABEL
+    from ..checker.pro_firms import pro_reason
     ft = (firm_type or "").strip()
-    if int(ch_blocks or 0) >= 3 or int(big_blocks or 0) >= 3:
+    pro = pro_reason(name, ft)              # lead 16 Dec (R3 round 7): a law / accountancy firm is never a block kind
+    if not pro and (int(ch_blocks or 0) >= 3 or int(big_blocks or 0) >= 3):
         return "block"
-    if ft and BLOCK_TYPE.search(ft) and not SIC_LABEL.search(ft):
+    if not pro and ft and BLOCK_TYPE.search(ft) and not SIC_LABEL.search(ft):
         return "block"
     if _HOUSING.search(ft):
         return "housing"
@@ -96,7 +99,7 @@ def _firm_kinds(ctx, where: str, params: tuple) -> list[dict]:
     db = ctx.db
     cols = {r["name"] for r in db.all("PRAGMA table_info(firms)")}
     big = "f.big_blocks" if "big_blocks" in cols else "0"
-    rows = db.all(f"SELECT f.id, f.source, f.keyword, f.firm_type, f.segment, {big} AS big_blocks FROM firms f "
+    rows = db.all(f"SELECT f.id, f.name, f.source, f.keyword, f.firm_type, f.segment, {big} AS big_blocks FROM firms f "
                   f"WHERE {where}", params)
     blocks: dict[int, int] = {}
     if rows and db.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ch_agents'"):
@@ -107,7 +110,7 @@ def _firm_kinds(ctx, where: str, params: tuple) -> list[dict]:
                             f"({','.join('?' * len(part))}) GROUP BY firm_id", part):
                 blocks[r["firm_id"]] = int(r["b"] or 0)
     return [{"id": r["id"], "source": r["source"], "keyword": r["keyword"],
-             "kind": kind_of(r["firm_type"], r["segment"], blocks.get(r["id"], 0), r["big_blocks"] or 0)}
+             "kind": kind_of(r["firm_type"], r["segment"], blocks.get(r["id"], 0), r["big_blocks"] or 0, r["name"])}
             for r in rows]
 
 

@@ -116,7 +116,10 @@ def ch_signals(raw: dict | None, today: date) -> tuple[str | None, list[str], di
     last_acc = acc.get("last_accounts") or {}
     facts = {k: v for k, v in {"created": raw.get("date_of_creation"), "accounts_overdue": acc.get("overdue"),
                                "cs_overdue": cs.get("overdue"), "last_accounts_type": last_acc.get("type"),
-                               "status_detail": raw.get("company_status_detail")}.items() if v not in (None, "")}
+                               "status_detail": raw.get("company_status_detail"),
+                               # lead 16 Dec (R3 round 7): kept so pro_firms.py knows a law / accountancy firm by SIC
+                               "sic": [str(c) for c in (raw.get("sic_codes") or []) if c][:4] or None,
+                               }.items() if v not in (None, "")}
     detail = (raw.get("company_status_detail") or "").lower()
     if "strike-off" in detail or "strike off" in detail:
         return "Companies House shows a proposal to strike the company off", [], facts

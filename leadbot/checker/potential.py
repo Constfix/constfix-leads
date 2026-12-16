@@ -10,6 +10,8 @@ Every verified firm gets a score 0-1 and its top reasons, judged on its OWN sign
   size       offices / branches it names, and the size of its last accounts at Companies House
   closeness  how near it is (the checker's London + about an hour closeness)
   engaged    its form already sent an automatic reply (the form works and reaches someone)
+A law / accountancy / company-secretarial firm (pro_firms.py) gets no blocks: neither its site's count nor the block
+companies care of it (lead 16 Dec, R3 round 7).
 potential = 0.35 scale + 0.25 outsource + 0.15 activity + 0.10 size + 0.15 closeness (+0.05 engaged), 0..1.
 
 Stored on firms.potential / firms.potential_why ("manages ~40 blocks · uses Fixflo for repairs · active: filed at
@@ -93,6 +95,21 @@ def _ch_blocks(db, firm_id) -> int:
         return 0
 
 
+def _pro_firm(db, firm_id, ev: dict | None = None) -> bool:
+    """A law / accountancy / company-secretarial firm (pro_firms.py): its site's 'N developments' and the block
+    companies care of it are the RMCs it acts for, not blocks it manages."""
+    try:
+        from .pro_firms import pro_reason, sics_of
+        f = db.one("SELECT id, name, firm_type, company_no FROM firms WHERE id=?", (firm_id,))
+        if f is None:
+            return False
+        ch = ((ev or {}).get("activity") or {}).get("ch") or {}
+        sics = [str(x) for x in (ch.get("sic") or [])] if isinstance(ch, dict) else []
+        return bool(pro_reason(f["name"], (ev or {}).get("firm_type") or f["firm_type"], sics + sics_of(db, f)))
+    except Exception:          # noqa: BLE001 - a stub / older database: judged on its numbers
+        return False
+
+
 def _portals(db, firm_id, site_portals: dict | None = None) -> list[str]:
     out = {p for p in (site_portals or {})}
     try:
@@ -116,6 +133,8 @@ def score(db, firm_id, text: str, ev: dict | None = None, site_portals: dict | N
     parts, reasons = {}, []
     # scale
     ch_blocks = _ch_blocks(db, firm_id)
+    if (ch_blocks or s["blocks"]) and _pro_firm(db, firm_id, ev):    # lead 16 Dec (R3 round 7, 'Arcadia Law Ltd'):
+        ch_blocks, s["blocks"] = 0, 0                                # a law / accountancy firm manages no blocks
     units = max(s["units"], s["blocks"] * BLOCK_UNITS, ch_blocks * BLOCK_UNITS)
     parts["scale"] = min(1.0, math.log10(units) / 3.3) if units >= 2 else 0.3
     if ch_blocks >= 2:
