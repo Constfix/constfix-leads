@@ -20,6 +20,7 @@ FINGERPRINTS = {
     10: "9b65f882c631caa8",
     11: "6923f41b40275bdf",       # FIND1: finder.ctlog enabled false
     12: "fa7c1dc8d43c6237",       # lead: finder.safeagent on (probe clean, no terms of use published)
+    13: "76173a183172eab9",       # BLOCK1: finder.rmc_self (self-managed residents' block companies, own website)
 }
 
 

@@ -298,6 +298,10 @@ MODULES: dict[str, dict] = {
     "tools.ack_dns": {"pos": set(), "flags": {"--days": _int(1, 14), "--limit": _int(1, 300)}},
     "finder.ctlog": {"pos": set(), "flags": {"--report": None}},        # agent 10: CT new-website feed (read-only)
     "finder.new_blocks": {"pos": set(), "flags": {"--report": None}},   # IMP6: new block companies (read-only)
+    # BLOCK1 16 Dec: self-managed residents' block companies - report, or --measure: up to --pages Companies House
+    # advanced-search pages counted in memory + up to --sample own-website lookups (polite, nothing stored)
+    "finder.rmc_self": {"pos": set(), "flags": {"--report": None, "--measure": None, "--pages": _int(1, 40),
+                                                "--sample": _int(0, 60)}},
     "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
     "forms.refind": {"pos": set(), "flags": {"--report": None}},        # FIND1: one more look at 'no form' firms (read-only)
     "finder.ico": {"pos": set(), "flags": {"--report": None}},          # read-only report (agent 6)
