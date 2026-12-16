@@ -1,0 +1,9 @@
+== diag review1-vo-1 at 2026-12-16T20:29:06Z (server time UTC) ==
+
+$ sql: SELECT state, provider_ref, test, transport, COUNT(*) AS n, MIN(started_at) AS first, MAX(started_at) AS last FROM voice_calls GROUP BY 1,2,3,4
+state	provider_ref	test	transport	n	first	last
+(0 row(s))
+
+$ sql: SELECT test, line, state, COUNT(*) AS n FROM call_consent GROUP BY 1,2,3
+test	line	state	n
+(0 row(s))
