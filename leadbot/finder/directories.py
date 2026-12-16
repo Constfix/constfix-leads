@@ -202,6 +202,7 @@ DIRECTORIES = [
     # profile pages, /wp-json/ refuses outside callers. The endpoint can only be seen in a browser: run
     # `python -m leadbot.tools.dircheck --xhr "https://safeagents.co.uk/find-an-agent/" "<search box selector>" London`
     # on the server and paste the JSON/XHR lines. Off until then.
+    # IMP6 16 Dec: replaced by leadbot/finder/safeagent.py (the locator's JSON, no browser); keep this one off.
     {"name": "safeagent", "enabled": False, "render": True, "segment": "core",
      "firm_type": "letting agent (safeagent member)", "areas": "boroughs+towns",
      "start_urls": ["https://safeagents.co.uk/find-an-agent/?location={area}&radius=10&results=100"],
