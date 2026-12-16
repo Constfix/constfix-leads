@@ -1,0 +1,24 @@
+<!doctype html><html><head><title>Contact</title>
+<style>.w-form-done, .w-form-fail {display: none}</style></head><body><h2>Get in touch</h2>
+<!-- BUG1: thank-yous with nothing sent to any server.
+     ?v=builder: a form builder's own success box (Webflow's .w-form-done) shown by the page's script alone;
+     ?v=beacon: a plain thank-you panel, and the only request is a tracker's sendBeacon ping. -->
+<div id="wrap" class="w-form"><form id="f" action="#" onsubmit="return false">
+  <p><label for="n">Name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message</label><textarea id="m" name="message" required></textarea></p>
+  <button id="b" type="submit">Send</button>
+</form>
+<div class="w-form-done"><div>Thank you! Your submission has been received!</div></div>
+<div id="out"></div></div>
+<script>
+const v = new URLSearchParams(location.search).get('v') || 'builder';
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  document.getElementById('f').style.display = 'none';
+  if (v === 'builder') { document.querySelector('.w-form-done').style.display = 'block'; return; }
+  navigator.sendBeacon('/api/ev', 'clicked');
+  document.getElementById('out').innerHTML = '<h3>Thank you for your enquiry.</h3><p>We will get back to you soon.</p>';
+});
+</script>
+</body></html>
