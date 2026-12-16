@@ -4,6 +4,8 @@
 # 3-4 runs each), measured winners up (leak detection 5.0 / query, EICR 3.0, fire door inspection, fire risk
 # assessment, asbestos, serviced accommodation 1.0), and exact-phrase templates for Ray's client profile ON TRIAL
 # (seed_keywords_trial: outer boroughs + towns, kept only at >= 0.5 form-capable per query after 3 runs).
+# Also finder.ico_minutes_backlog 20 + ico_ch_requests_backlog 900: while ICO register rows wait (R1 F3, 4,581) a run
+# lasts up to 20 minutes and may make 900 Companies House searches (live the 300 per run ended each run at ~4 min).
 # v16 (16 Dec, BLOCK1): finder.rmc_self - self-managed residents' block companies (RMC / RTM) with their own website
 # (Ray 11:34 UK 'block directors are also good leads'): switch + daily lookup cap.
 # v15 (16 Dec, SOURCE1, optional - drop this commit to stay on v14): finder.directory_pages_per_day 600 -> 1800.
@@ -197,6 +199,9 @@ finder:
     low_every_hours: 6         # a low directory runs at most this often
   ico: true                    # ICO register of fee payers as a source (companies only, our areas, property names)
   ico_minutes_per_run: 8       # ICO lookups per run (job every 6 h); the register is downloaded at most daily
+  ico_minutes_backlog: 20      # v18 (LEAD3, R1 F3): per run while register rows wait (job every 2 h then)
+  ico_ch_requests_backlog: 900 # v18: Companies House searches per ICO run while rows wait (live the 300 per-run
+                               # allowance ended each run after ~4 min); the 8,000 a day still applies
   rsh: true                    # Regulator of Social Housing registered providers as a source (IMP6; on 16 Dec after
                                # the read-only measure: python -m leadbot.finder.rsh --measure --ch 200)
   rsh_every_days: 28           # the list is published monthly: fetched at most this often, loaded only when changed
