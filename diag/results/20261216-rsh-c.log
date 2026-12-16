@@ -1,0 +1,7 @@
+== diag 20261216-rsh-c at 2026-12-16T02:52:46Z (server time UTC) ==
+
+$ sql: SELECT e.firm_id, j.key, substr(j.value,1,400) v FROM events e, json_each(e.data) j WHERE e.id IN (SELECT MAX(id) FROM events WHERE type='rejected' AND firm_id IN (804,755,605,732,223,449,245,696,717)) AND j.key NOT IN ('pages','phones','postcodes','segment','finder_segment','segment_score','competitor_score','closeness') ORDER BY e.firm_id, j.key
+firm_id	key	v
+804	legal_pages	["https://www.innisfree.org.uk/privacy-policy","https://www.innisfree.org.uk/publications/data-protection/","https://www.innisfree.org.uk/terms"]
+804	reason	not confirmed corporate (PECR)
+(2 row(s))

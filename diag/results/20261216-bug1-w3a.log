@@ -1,0 +1,39 @@
+== diag 20261216-bug1-w3a at 2026-12-16T02:52:46Z (server time UTC) ==
+
+$ sql: SELECT substr(ts,1,13) hr, json_extract(data,'$.reason') r, COUNT(*) n FROM events WHERE type='rejected' AND json_extract(data,'$.reason') LIKE 'checker error%' AND ts >= '2026-12-12' GROUP BY hr, r ORDER BY hr
+hr	r	n
+2026-12-15 11	checker error (FeatureNotFound), retry later	49
+2026-12-16 00	checker error (ValueError), retry later	1
+2026-12-16 02	checker error (ValueError), retry later	1
+(3 row(s))
+
+$ sql: SELECT e.id, e.ts, e.firm_id, f.name, f.domain, f.postcode, f.source, f.status, substr(e.data,1,1500) d FROM events e LEFT JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND json_extract(e.data,'$.reason') LIKE 'checker error%' AND e.ts >= '2026-12-16 02:28:04' ORDER BY e.id
+id	ts	firm_id	name	domain	postcode	source	status	d
+14704	2026-12-16 02:39:38	3412	High-End Property Management In South West London	primeresidentialpm.com	None	brave	rejected	{"reason": "checker error (ValueError), retry later"}
+(1 row(s))
+
+$ sql: SELECT e.id, e.ts, e.type, substr(e.data,1,400) d FROM events e WHERE e.firm_id IN (SELECT firm_id FROM events WHERE type='rejected' AND json_extract(data,'$.reason') LIKE 'checker error%' AND ts >= '2026-12-16 02:28:04') ORDER BY e.id DESC LIMIT 30
+id	ts	type	d
+14704	2026-12-16 02:39:38	rejected	{"reason": "checker error (ValueError), retry later"}
+12998	2026-12-16 00:29:16	rejected	{"reason": "checker error (ValueError), retry later"}
+12943	2026-12-16 00:27:34	found	{"keyword": "residential property management SW12", "name_placeholder": true}
+(3 row(s))
+
+$ sql: SELECT substr(ts,1,13) hr, COUNT(*) n FROM events WHERE type='segment_llm_error' AND ts >= '2026-12-15 12:00' GROUP BY hr ORDER BY hr
+hr	n
+2026-12-15 23	121
+2026-12-16 00	3
+2026-12-16 01	35
+2026-12-16 02	4
+(4 row(s))
+
+$ sql: SELECT substr(ts,1,13) hr, COUNT(*) n FROM events WHERE type='source_error' AND ts >= '2026-12-15 20:00' GROUP BY hr ORDER BY hr
+hr	n
+2026-12-15 20	1
+2026-12-15 21	2
+2026-12-15 22	12
+2026-12-15 23	7
+2026-12-16 00	11
+2026-12-16 01	25
+2026-12-16 02	23
+(7 row(s))
