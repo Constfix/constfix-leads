@@ -279,6 +279,10 @@ MODULES: dict[str, dict] = {
     # READ-ONLY: loads their pages like the checker does (robots.txt, honest user agent), types / ticks / presses nothing,
     # stores nothing. At most 30 sites.
     "forms.formfind": {"pos": set(), "flags": {"--days": _int(1, 7), "--limit": _int(1, 30)}},
+    # CONV1 16 Dec: what ONE failed form is made of (its controls, and what the bot's own list / choice finders see),
+    # to fix our-side failures from the real page, not a guessed one. READ-ONLY like formfind: loads the form page the
+    # way the forms lane does (robots.txt, honest user agent), types / ticks / sends nothing, stores nothing.
+    "forms.outline": {"pos": set(), "flags": {"--message": _int(1, 99_999_999)}},
     # SUPPLY1 16 Dec: email-lane firms looked at again with today's form finder. --report reads counts only; --sample
     # loads up to 30 waiting firms' pages like the checker does (robots.txt, honest user agent), stores nothing.
     # (No --undo / --apply here.)

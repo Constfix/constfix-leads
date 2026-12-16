@@ -48,6 +48,9 @@ GROUPS: list[tuple[str, str, str, re.Pattern]] = [(k, label, side, re.compile(rx
      r"http 403|403 forbidden|form service refused|access denied|forbidden"),
     ("their_address", "Their form sends to a broken address (404 / 409)", "their",
      r"http 40[49]|404 page not found|page not found|doesn'?t exist"),
+    # CONV1 (live 16 Dec #780 alixproperty): their page's own request to its form service failed ('Failed to fetch')
+    ("their_endpoint", "Their form's own request failed ('Failed to fetch' / network error on their side)", "their",
+     r"failed to fetch|networkerror when attempting"),
     ("their_server", "Their website crashed on Send (server error 5xx)", "their",
      r"http 5\d\d|server error 5\d\d|internal server error|server error\b|submission failed because of a server "
      r"error|network error"),

@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Contact</title></head><body><h2>Let's talk</h2>
+<!-- CONV1, live 16 Dec. ?v=didnt (#730 coverahousing): their own sending fails and says so with a TYPOGRAPHIC apostrophe
+     ('Sorry, that didn’t send. Please try again, or call ...'); a second press changes nothing - reported as 'Send did
+     nothing / form unchanged' (our side). ?v=wasnt: 'Your message wasn’t sent.' next to the form - the word 'sent' with
+     a typographic denial must never read as a success. Both post to /api/silent (took it, says nothing). The empty
+     Postcode box is what the bot answers before pressing again (as on coverahousing). -->
+<form id="f" novalidate>
+  <p><label for="n">Name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="pc">Postcode</label><input id="pc" name="postcode"></p>
+  <p><label for="m">Anything else?</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+  <p id="st" role="status"></p>
+</form>
+<script>
+const v = new URLSearchParams(location.search).get('v') || 'didnt';
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  fetch('/api/silent', {method: 'POST', body: new URLSearchParams(new FormData(e.target))}).then(() => {
+    document.getElementById('st').textContent = v === 'wasnt' ? 'Your message wasn’t sent.'
+      : 'Sorry, that didn’t send. Please try again, or call 020 0000 0000.';
+  });
+});
+</script>
+</body></html>
