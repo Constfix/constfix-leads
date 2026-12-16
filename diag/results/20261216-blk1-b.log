@@ -1,0 +1,127 @@
+== diag 20261216-blk1-b at 2026-12-16T11:40:07Z (server time UTC) ==
+
+$ sql: SELECT COUNT(*) pcs, SUM(c) rows FROM (SELECT postcode, COUNT(*) c FROM ch_bulk WHERE sic='98000' AND postcode IS NOT NULL GROUP BY postcode HAVING c>=2)
+pcs	rows
+306	3245
+(1 row(s))
+
+$ sql: SELECT COUNT(DISTINCT postcode) FROM ch_bulk WHERE sic='98000'
+COUNT(DISTINCT postcode)
+988
+(1 row(s))
+
+$ sql: SELECT sic, COUNT(*) n, COUNT(DISTINCT postcode) pcs FROM ch_bulk GROUP BY sic ORDER BY n DESC
+sic	n	pcs
+68320	18557	10168
+68201	6334	4079
+98000	3927	988
+68209	2916	1939
+74909	949	705
+68310	874	730
+70229	216	178
+71129	208	173
+74902	177	163
+55900	158	122
+71200	148	125
+71122	111	97
+66220	92	81
+66210	51	47
+74901	28	27
+66290	14	13
+(16 row(s))
+
+$ sql: SELECT COUNT(DISTINCT postcode) FROM firms WHERE segment='core' AND postcode IS NOT NULL
+COUNT(DISTINCT postcode)
+1769
+(1 row(s))
+
+$ sql: SELECT id, query FROM keywords WHERE source='companies_house' AND query IN ('sic:98000 Croydon','sic:98000 Guildford','sic:98000 London ~2015','sic:98000 London ~2005','sic:98000 Reading','sic:98000 Bromley')
+id	query
+4393	sic:98000 Bromley
+4392	sic:98000 Croydon
+4421	sic:98000 Guildford
+4982	sic:98000 London ~2005
+4992	sic:98000 London ~2015
+4423	sic:98000 Reading
+(6 row(s))
+
+$ leadbot finder.guess_sample --sic 98000 --n 50
+Website lookups again for 50 SIC 98000 companies that got no site (read-only, nothing stored)
+before: 1 of 50 found a site (2%)
+     38  no candidate domain resolves
+      4  another firm's site
+      2  parked / for sale
+      2  time box
+      1  found (company_no)
+      1  robots.txt refuses
+      1  names the firm, no proof
+      1  no answer / HTTP error
+after: 1 of 50 found a site (2%)
+     38  no candidate domain resolves
+      6  another firm's site
+      2  parked / for sale
+      2  names the firm, no proof
+      1  found (company_no)
+      1  time box
+officers: 1 of 50 found a site (2%)
+     38  no candidate domain resolves
+      6  another firm's site
+      2  parked / for sale
+      2  names the firm, no proof
+      1  found (company_no)
+      1  time box
+Per company (before -> after; resolving candidates):
+  1 NORTH POLE ROAD (MANAGEMENT) LIMITED         no candidate domain resolves -> no candidate domain resolves  
+  1 ECCLESTON SQUARE LIMITED                     no candidate domain resolves -> no candidate domain resolves  
+  ALLINGHAM COURT MANAGEMENT LIMITED             another firm's site          -> another firm's site           allinghamcourt.co.uk
+  7-10 HILL GROVE HOUSE COMPANY LIMITED          no candidate domain resolves -> no candidate domain resolves  
+  2-4 CRANLEY PLACE MC LIMITED                   no candidate domain resolves -> no candidate domain resolves  
+  NORMAN HOUSE LIMITED                           parked / for sale            -> parked / for sale             normanhouse.com norman-house.co.uk
+  BEEZJAY TRADING LTD                            no candidate domain resolves -> no candidate domain resolves  
+  LITTLE MEADOW CRANLEIGH LTD                    found (company_no)           -> found (company_no)           https://littlemeadowcranleigh.co.uk/ littlemeadowcranleigh.co.uk littlemeadow.co.uk
+  WHITE COURT (WEST HILL) LIMITED                another firm's site          -> another firm's site           whitecourt.co.uk
+  SAMEN ESTATES LIMITED                          robots.txt refuses           -> another firm's site           samen.co.uk samen.com
+  25 CAMPDEN HILL GARDENS LIMITED                no candidate domain resolves -> no candidate domain resolves  
+  WINDHILL HOUSE LIMITED                         no candidate domain resolves -> no candidate domain resolves  
+  FRINTON COURT ( FRINTON ON SEA) LIMITED        no candidate domain resolves -> no candidate domain resolves  
+  GRAYS HARLINGTON MANAGEMENT LIMITED            no candidate domain resolves -> no candidate domain resolves  
+  1-9 BELVEDERE HOUSE RTM COMPANY LIMITED        no candidate domain resolves -> no candidate domain resolves  
+  39-55 SPURFIELD RTM CO LTD                     no candidate domain resolves -> no candidate domain resolves  
+  136 AGAR GROVE LIMITED                         no candidate domain resolves -> no candidate domain resolves  
+  43 MORLAND ROAD (FREEHOLD) LIMITED             no candidate domain resolves -> no candidate domain resolves  
+  21 COMYN ROAD MANAGEMENT COMPANY LIMITED       no candidate domain resolves -> no candidate domain resolves  
+  64 STROUD GREEN ROAD LIMITED                   no candidate domain resolves -> no candidate domain resolves  
+  THE FIRS FREEHOLD LIMITED                      no candidate domain resolves -> no candidate domain resolves  
+  HONEYJET LIMITED                               time box                     -> another firm's site           honeyjet.co.uk honeyjet.com
+  BAGSHAWE BLOCK3 FREEHOLD LTD                   no candidate domain resolves -> no candidate domain resolves  
+  STEPHENS BUILDING COMPANY LIMITED              names the firm, no proof     -> names the firm, no proof      stephensbuilding.co.uk stephensbuilding.com
+  25 CHURCHFIELD ROAD MANAGEMENT CO. LTD.        no candidate domain resolves -> no candidate domain resolves  
+  DENWELL ESTATES LTD                            time box                     -> time box                      denwell.co.uk denwell.com
+  PENTREATH COURT MANAGEMENT (GUILDFORD) LIMITED no candidate domain resolves -> no candidate domain resolves  
+  CYPRESS COURT (BECKENHAM) MANAGEMENT COMPANY L no candidate domain resolves -> no candidate domain resolves  
+  92 PHILBEACH GARDENS FREEHOLD LIMITED          no candidate domain resolves -> no candidate domain resolves  
+  MERIDIAN GATE MANAGEMENT COMPANY LIMITED       no answer / HTTP error       -> names the firm, no proof      meridiangate.com meridian-gate.com
+  TEAL COURT (MAYLANDSEA) MANAGEMENT COMPANY LIM no candidate domain resolves -> no candidate domain resolves  
+  BRACKNELL GATE PROPERTIES LIMITED              no candidate domain resolves -> no candidate domain resolves  
+  TWENTY SEVEN PARK RIDINGS LIMITED              parked / for sale            -> parked / for sale             twentyseven.co.uk
+  WATERLOO COURT RESIDENTS MANAGEMENT LIMITED    no candidate domain resolves -> no candidate domain resolves  
+  NUTHATCH GARDENS SOUTH (THAMESMEAD) MANAGEMENT no candidate domain resolves -> no candidate domain resolves  
+  36 LENNOX GARDENS FREEHOLD LIMITED             no candidate domain resolves -> no candidate domain resolves  
+  NEB LANE RESIDENTS ASSOCIATION LIMITED         no candidate domain resolves -> no candidate domain resolves  
+  STRETTON COURT(PARKSTONE)LIMITED               no candidate domain resolves -> no candidate domain resolves  
+  JOSCELYN YARD RTM COMPANY LTD                  no candidate domain resolves -> no candidate domain resolves  
+  179 FERME PARK ROAD LIMITED                    no candidate domain resolves -> no candidate domain resolves  
+  61 LAWRIE PARK ROAD RTM COMPANY LIMITED        no candidate domain resolves -> no candidate domain resolves  
+  18 MONTAGU SQUARE LIMITED                      no candidate domain resolves -> no candidate domain resolves  
+  MAYTREE COURT (HADLEY WOOD) MANAGEMENT COMPANY no candidate domain resolves -> no candidate domain resolves  
+  P.C.R.A. LIMITED                               no candidate domain resolves -> no candidate domain resolves  
+  SCHOLARS CLOSE MANAGEMENT COMPANY LIMITED      another firm's site          -> another firm's site           scholarsclose.co.uk
+  BAILEY HOUSE MGMT CO LTD                       no candidate domain resolves -> no candidate domain resolves  
+  HARLOW GARDENS MANAGEMENT LIMITED              another firm's site          -> another firm's site           harlowgardens.com
+  WINSTONE HOUSE LIMITED                         no candidate domain resolves -> no candidate domain resolves  
+  8 & 10 VICTORIA ROAD LONDON N4 MANAGEMENT LIMI no candidate domain resolves -> no candidate domain resolves  
+  BARBICUS COURT MANAGEMENT COMPANY LIMITED      no candidate domain resolves -> no candidate domain resolves  
+Wider shapes: +0 site(s) on 50 (+0% of lookups)
+Officer postcode proof on top: +0 site(s) on 50 (+0% of lookups)
+Sites found (proof):
+  LITTLE MEADOW CRANLEIGH LTD                    https://littlemeadowcranleigh.co.uk/ (company_no)
