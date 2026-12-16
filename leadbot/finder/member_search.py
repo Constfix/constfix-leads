@@ -23,6 +23,22 @@ SWITCHED OFF until a person has read the register's terms and the read-only prob
         robots.txt allows each, and the members each answer holds (in our area / with a website / new to us).
         Nothing is stored (throw-away cache, database opened read-only).
     python -m leadbot.finder.member_search --report
+
+Switch one on with tunables (version bump; nothing is on by default):
+  finder:
+    member_search:
+      prs:
+        enabled: true
+        search: "https://<host>/<path>?<param>={q}"     # the GET call the probe showed ('search template'); {q} = a
+                                                       # place, {page} = page number (with max_pages), or {lat}/{lng}
+        # post: {url: "https://<host>/<path>", json: {"postcode": "{q}"}}   (a POST the page itself makes)
+        calls_per_run: 30                              # searches per run (polite fetcher pacing per request)
+        max_pages: 1                                   # pages per place when the template has {page}
+Places = London boroughs + towns (tunables areas) + inner London postcode districts, each searched once per sweep
+(28 days); a {lat}/{lng} template walks SafeAgent's grid of London + ~1 h instead. Each member -> its listing website,
+else the free website finder (same proof rules) -> Store.add(source='directory:<register>') -> the normal checker
+(PECR, area, do-not-contact, CAPTCHA ...). Job 'member_search' (find lane, every 6 h; every 30 min while a switched-on
+register still has places to search or members waiting for a lookup).
 """
 from __future__ import annotations
 
@@ -31,12 +47,15 @@ import json
 import re
 import sys
 import tempfile
+import time
+from collections.abc import Mapping
+from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, quote_plus, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
-from . import guess
+from . import guess, keywords
 from .store import Store, homepage, site_blocked
 
 REGISTERS: dict[str, dict] = {
@@ -73,6 +92,37 @@ WEB_KEY = re.compile(r"(?i)web|^url$|site|homepage|domain")
 ID_KEY = re.compile(r"(?i)^(?:id|_id|member_?id|membership_?(?:no|number|id)|member_?no|ref(?:erence)?|uid|"
                     r"registration_?(?:no|number))$")
 JSON_MAX = 400_000
+DEFAULTS = {"enabled": False, "search": None, "post": None, "calls_per_run": 30, "max_pages": 1, "sweep_days": 28}
+BLOCK_DAYS = 30
+BATCH = 24
+EMPTY_ALARM = 8                    # this many searches in one run, no member in any: the answer's shape changed?
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS member_search_members (
+  register TEXT NOT NULL,
+  mid TEXT NOT NULL,                 -- the register's own id, else 'name|postcode'
+  name TEXT NOT NULL,
+  legal_name TEXT,
+  postcode TEXT,
+  area TEXT,
+  url TEXT,
+  first_seen TEXT,
+  last_seen TEXT,
+  state TEXT NOT NULL DEFAULT 'new',  -- new | done
+  result TEXT,
+  firm_id INTEGER,
+  done_at TEXT,
+  PRIMARY KEY (register, mid)
+);
+CREATE TABLE IF NOT EXISTS member_search_terms (
+  register TEXT NOT NULL,
+  term TEXT NOT NULL,                -- a place, or 'lat,lng'
+  sweep TEXT,
+  done INTEGER NOT NULL DEFAULT 0,
+  pages INTEGER, found INTEGER, kept INTEGER, at TEXT,
+  PRIMARY KEY (register, term)
+);
+"""
 
 
 # ---------------------------------------------------------------- reading an answer (pure)
@@ -296,6 +346,299 @@ def template_of(url: str, post: str | None, term: str) -> tuple[str | None, str 
         f = next(f for f in sorted(forms, key=len, reverse=True) if f and f in post)
         btpl = post.replace(f, "{q}")
     return (utpl or (url if btpl else None)), btpl
+
+
+# ---------------------------------------------------------------- switches
+def ensure_tables(ctx) -> None:
+    ctx.db.executescript(SCHEMA)
+
+
+def cfg(ctx, name: str) -> dict:
+    """tunables finder.member_search.<name> over DEFAULTS (live values come back read-only: Mapping, not dict)."""
+    try:
+        allv = ctx.tunables.get("finder", "member_search", default=None)
+    except Exception:                                    # noqa: BLE001
+        allv = None
+    mine = allv.get(name) if isinstance(allv, Mapping) else None
+    return {**DEFAULTS, **(dict(mine) if isinstance(mine, Mapping) else {})}
+
+
+def _true(v) -> bool:
+    return v is True or str(v).lower() in ("true", "on", "1", "yes")
+
+
+def enabled(ctx, name: str) -> bool:
+    """On only when a person switched it on (after reading the terms + the probe) AND gave the search call."""
+    c = cfg(ctx, name)
+    return name in REGISTERS and _true(c.get("enabled")) and bool(c.get("search") or c.get("post"))
+
+
+def _own_hosts(name: str) -> tuple[str, ...]:
+    return tuple((urlparse(b).hostname or "").removeprefix("www.") for b in REGISTERS[name]["bases"])
+
+
+# ---------------------------------------------------------------- the places searched
+def _geo(c: dict) -> bool:
+    return "{lat}" in json.dumps({"s": c.get("search"), "p": c.get("post")}, default=str)
+
+
+def places(ctx, c: dict) -> list[str]:
+    if _geo(c):
+        from .safeagent import grid
+        return [f"{lat},{lng}" for lat, lng in grid()]
+    towns = list(ctx.tunables.get("areas", "towns", default=[]) or [])
+    boroughs = list(ctx.tunables.get("areas", "boroughs", default=[]) or [])
+    return list(dict.fromkeys(boroughs + towns + list(keywords.LONDON_DISTRICTS)))
+
+
+def start_sweep(ctx, name: str, c: dict, today: date) -> str | None:
+    """A new sweep (every place once) when none is running and the last one started sweep_days+ ago."""
+    key = f"member_search_sweep:{name}"
+    cur = ctx.db.kv_get(key)
+    if cur and ctx.db.scalar("SELECT COUNT(*) FROM member_search_terms WHERE register=? AND sweep=? AND done=0",
+                             (name, cur), default=0):
+        return cur
+    if cur:
+        try:
+            if (today - date.fromisoformat(cur)).days < int(c.get("sweep_days") or 28):
+                return None
+        except ValueError:
+            pass
+    sweep = today.isoformat()
+    with ctx.db.transaction():
+        for t in places(ctx, c):
+            ctx.db.execute("INSERT OR REPLACE INTO member_search_terms(register, term, sweep, done) VALUES (?,?,?,0)",
+                           (name, t, sweep))
+    ctx.db.kv_set(key, sweep)
+    return sweep
+
+
+# ---------------------------------------------------------------- one search
+def _fill(v, term: str, page: int, enc=quote_plus):
+    if isinstance(v, str):
+        lat, _, lng = term.partition(",")
+        return (v.replace("{q}", enc(term)).replace("{page}", str(page)).replace("{lat}", lat)
+                .replace("{lng}", lng))
+    if isinstance(v, Mapping):
+        return {k: _fill(x, term, page, enc) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_fill(x, term, page, enc) for x in v]
+    return v
+
+
+def _post(ctx, url: str, body: str, ctype: str):
+    """A POST search the register's own page makes: robots.txt and the per-host delay first, same refusal rules."""
+    import httpx
+    from ..http import STRONG_MARKERS, Page
+    if not ctx.fetcher.allowed(url):
+        return Page(url, url, 0, "", error="robots.txt disallows")
+    ctx.fetcher._wait(urlparse(url).netloc)
+    try:
+        r = ctx.fetcher.client.post(url, content=body.encode(), headers={"Content-Type": ctype})
+    except (httpx.HTTPError, httpx.InvalidURL) as e:
+        return Page(url, url, 0, "", error=type(e).__name__)
+    text = r.text[:2_000_000]
+    low = text[:20000].lower()
+    why = f"HTTP {r.status_code}" if r.status_code in (401, 403, 429) else \
+        "challenge page" if r.status_code != 200 and any(m in low for m in STRONG_MARKERS) else None
+    return Page(url, str(r.url), r.status_code, text, blocked=why is not None, block_why=why)
+
+
+def search(ctx, c: dict, term: str, page: int = 1):
+    """The configured search call for one place (GET through the polite fetcher, or the page's own POST)."""
+    if c.get("search"):
+        return ctx.fetcher.get(_fill(str(c["search"]), term, page))
+    post = c.get("post") if isinstance(c.get("post"), Mapping) else {}
+    url = _fill(str(post.get("url") or ""), term, page, enc=lambda x: quote_plus(x))
+    if post.get("json") is not None:
+        body = json.dumps(_fill(post["json"], term, page, enc=lambda x: x))
+        return _post(ctx, url, body, "application/json")
+    return _post(ctx, url, _fill(str(post.get("body") or ""), term, page), "application/x-www-form-urlencoded")
+
+
+def _blocked_until(ctx, name: str) -> str | None:
+    until = ctx.db.kv_get(f"member_search_blocked_until:{name}")
+    return until if until and until > ctx.now().date().isoformat() else None
+
+
+def crawl(ctx, name: str, calls: int | None = None) -> dict:
+    """Up to `calls` searches of the running sweep. A refusal stops this register for BLOCK_DAYS (logged)."""
+    ensure_tables(ctx)
+    c = cfg(ctx, name)
+    calls = int(calls if calls is not None else c.get("calls_per_run") or 30)
+    stats = {"calls": 0, "found": 0, "kept": 0, "new": 0}
+    today = ctx.now().date()
+    if _blocked_until(ctx, name):
+        stats["stopped"] = "refused earlier - waiting"
+        return stats
+    sweep = start_sweep(ctx, name, c, today)
+    if not sweep:
+        return stats
+    own = _own_hosts(name)
+    paged = "{page}" in json.dumps({"s": c.get("search"), "p": c.get("post")}, default=str)
+    max_pages = max(1, int(c.get("max_pages") or 1)) if paged else 1
+    while stats["calls"] < calls and "stopped" not in stats:
+        t = ctx.db.one("SELECT * FROM member_search_terms WHERE register=? AND sweep=? AND done=0 ORDER BY term "
+                       "LIMIT 1", (name, sweep))
+        if t is None:
+            break
+        found = kept = pages = 0
+        mids: set = set()
+        for page_no in range(1, max_pages + 1):
+            if stats["calls"] >= calls:
+                break
+            pg = search(ctx, c, t["term"], page_no)
+            stats["calls"] += 1
+            pages += 1
+            if pg.blocked or pg.status in (401, 403, 429) or pg.error == "robots.txt disallows":
+                why = pg.error or pg.block_why or f"HTTP {pg.status}"
+                ctx.db.kv_set(f"member_search_blocked_until:{name}", (today + timedelta(days=BLOCK_DAYS)).isoformat())
+                ctx.db.log_event("source_error", source=f"member_search:{name}",
+                                 data={"error": f"refused ({why}) - stopped for {BLOCK_DAYS} days, no retry around it"})
+                stats["stopped"] = why
+                break
+            if pg.status != 200 or pg.error:
+                ctx.db.log_event("source_error", source=f"member_search:{name}",
+                                 data={"error": pg.error or f"HTTP {pg.status}", "term": t["term"]})
+                stats["stopped"] = pg.error or f"HTTP {pg.status}"
+                break
+            _, recs = records_of(pg.text, pg.final_url, own)
+            fresh = [r for r in recs if r["mid"] not in mids]
+            mids |= {r["mid"] for r in recs}
+            found += len(recs)
+            stamp = today.isoformat()
+            with ctx.db.transaction():
+                for r in fresh:
+                    a = area_of(r["postcode"])
+                    if a not in guess.OUR_AREAS:
+                        continue
+                    kept += 1
+                    if not ctx.db.one("SELECT 1 FROM member_search_members WHERE register=? AND mid=?",
+                                      (name, r["mid"])):
+                        stats["new"] += 1
+                    ctx.db.execute(
+                        "INSERT INTO member_search_members(register, mid, name, legal_name, postcode, area, url, "
+                        "first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(register, mid) DO UPDATE SET "
+                        "name=excluded.name, legal_name=excluded.legal_name, postcode=excluded.postcode, "
+                        "area=excluded.area, url=COALESCE(excluded.url, url), last_seen=excluded.last_seen",
+                        (name, r["mid"], r["name"], r["legal_name"], r["postcode"], a, r["url"], stamp, stamp))
+            if not fresh:
+                break                                    # an empty / repeated page: this place is done
+        if "stopped" in stats:
+            break
+        ctx.db.execute("UPDATE member_search_terms SET done=1, pages=?, found=?, kept=?, at=datetime('now') "
+                       "WHERE register=? AND term=?", (pages, found, kept, name, t["term"]))
+        stats["found"] += found
+        stats["kept"] += kept
+    if stats["calls"] >= EMPTY_ALARM and not stats["found"]:
+        ctx.db.log_event("source_error", source=f"member_search:{name}",
+                         data={"error": f"no member in {stats['calls']} answers - has the search call changed? "
+                                        "(run the probe)"})
+    ctx.db.log_event("member_search_crawl", source=f"member_search:{name}", data=stats)
+    return stats
+
+
+# ---------------------------------------------------------------- website + store
+def _done(ctx, name: str, mid: str, result: str, firm_id: int | None = None) -> None:
+    ctx.db.execute("UPDATE member_search_members SET state='done', result=?, firm_id=COALESCE(?, firm_id), "
+                   "done_at=datetime('now') WHERE register=? AND mid=?", (result, firm_id, name, mid))
+
+
+def discover(ctx, name: str, store: Store, max_new: int, budget_s: float = 300.0) -> tuple[list[int], dict]:
+    ensure_tables(ctx)
+    reg = REGISTERS[name]
+    t0 = time.monotonic()
+    workers = int(ctx.tunables.get("finder", "guess_workers", default=8) or 8)
+    ids: list[int] = []
+    stats = {"looked_at": 0, "listing_site": 0, "guessed": 0, "added": 0}
+    while len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
+        rows = ctx.db.all("SELECT * FROM member_search_members WHERE register=? AND state='new' "
+                          "ORDER BY first_seen, mid LIMIT ?", (name, BATCH))
+        if not rows:
+            break
+        todo = []
+        for r in rows:
+            stats["looked_at"] += 1
+            names = [r["name"]] + ([r["legal_name"]] if r["legal_name"] else [])
+            if any(store.name_blocked(n) for n in names):
+                _done(ctx, name, r["mid"], "name on the do-not-contact / client / chain list")
+                continue
+            if store.known_name(r["name"]) or (r["legal_name"] and store.known_name(r["legal_name"])):
+                _done(ctx, name, r["mid"], "already a firm we know (same name)")
+                continue
+            site = homepage(r["url"]) if r["url"] else None
+            if site:
+                stats["listing_site"] += 1
+            todo.append((r, site))
+        need = [(r["legal_name"] or r["name"], None, r["postcode"], [r["name"]] if r["legal_name"] else [])
+                for r, site in todo if not site]
+        guesses = iter(guess.guess_many(ctx, need, workers=workers)) if need else iter(())
+        for r, site in todo:
+            how, proof = "listing link", None
+            if not site:
+                g = next(guesses)
+                if not g.site:
+                    _done(ctx, name, r["mid"], f"no website found ({g.reason})")
+                    continue
+                if (g.hints or {}).get("captcha"):
+                    _done(ctx, name, r["mid"], "website loads a CAPTCHA everywhere")
+                    continue
+                site, how, proof = g.site, g.reason, g.proof
+                stats["guessed"] += 1
+            kw = f"{name}:{r['area']}"
+            kw_id = keywords.ensure(ctx, kw, reg["source"], "core", r["area"])
+            fid = store.add(name=r["legal_name"] or r["name"], website=site, source=reg["source"], keyword=kw,
+                            segment="core", firm_type=reg["firm_type"], postcode=r["postcode"],
+                            evidence={"listing": reg["label"], "how": how, "proof": proof})
+            if fid:
+                ids.append(fid)
+                stats["added"] += 1
+                ctx.db.execute("UPDATE keywords SET found=found+1 WHERE id=?", (kw_id,))
+                _done(ctx, name, r["mid"], "added as a firm (checker next)", fid)
+            else:
+                _done(ctx, name, r["mid"], "website already known / in contact history / duplicate name")
+    stats["seconds"] = round(time.monotonic() - t0, 1)
+    stats["left"] = ctx.db.scalar("SELECT COUNT(*) FROM member_search_members WHERE register=? AND state='new'",
+                                  (name,), default=0)
+    ctx.db.log_event("member_search_run", source=f"member_search:{name}", data=stats)
+    return ids, stats
+
+
+def run(ctx, max_new: int = 80) -> dict:
+    out: dict = {}
+    for name in REGISTERS:
+        if ctx.paused or not enabled(ctx, name):
+            continue
+        res: dict = {}
+        try:
+            res["crawl"] = crawl(ctx, name)
+        except Exception as e:                           # a failed search never stops the lookups
+            ctx.db.log_event("source_error", source=f"member_search:{name}",
+                             data={"error": type(e).__name__, "msg": str(e)[:200]})
+        _, res["lookups"] = discover(ctx, name, Store(ctx), max_new)
+        out[name] = res
+    return out
+
+
+def pending(ctx) -> bool:
+    """A switched-on register with places left in its sweep (or never swept) or members waiting for a lookup."""
+    for name in REGISTERS:
+        if not enabled(ctx, name):
+            continue
+        sweep = ctx.db.kv_get(f"member_search_sweep:{name}")
+        if not sweep:
+            return not _blocked_until(ctx, name)
+        try:
+            if ctx.db.scalar("SELECT COUNT(*) FROM member_search_members WHERE register=? AND state='new'", (name,),
+                             default=0):
+                return True
+            if not _blocked_until(ctx, name) and ctx.db.scalar(
+                    "SELECT COUNT(*) FROM member_search_terms WHERE register=? AND sweep=? AND done=0",
+                    (name, sweep), default=0):
+                return True
+        except Exception:                                # noqa: BLE001 - no tables yet
+            return True
+    return False
 
 
 # ---------------------------------------------------------------- the read-only probe
@@ -573,11 +916,28 @@ def probe(name: str, term: str | None = None, browser: bool = True, out=print, f
 
 def report(db) -> str:
     lines = ["Member-search registers (PRS / client money protection)"]
-    try:
-        for r in db.all("SELECT register, state, COUNT(*) n FROM member_search_members GROUP BY register, state"):
-            lines.append(f"  {r['register']}: {r['state']} {r['n']}")
-    except Exception:                                    # noqa: BLE001 - tables not created yet
-        lines.append("  nothing yet")
+    for name, reg in REGISTERS.items():
+        try:
+            sweep = db.kv_get(f"member_search_sweep:{name}")
+            if not sweep:
+                lines.append(f"{reg['label']} ({name}): never searched")
+                continue
+            lines.append(f"{reg['label']} ({name}): sweep {sweep}; refused until "
+                         f"{db.kv_get(f'member_search_blocked_until:{name}') or '-'}")
+            t = db.one("SELECT COUNT(*) n, SUM(done) d, SUM(found) f, SUM(kept) k FROM member_search_terms WHERE "
+                       "register=? AND sweep=?", (name, sweep))
+            lines.append(f"  places {t['d'] or 0}/{t['n']} searched, {t['f'] or 0} members in answers, "
+                         f"{t['k'] or 0} in area")
+            by = db.all("SELECT state, COUNT(*) n FROM member_search_members WHERE register=? GROUP BY state", (name,))
+            lines.append("  members: " + (" · ".join(f"{r['state']} {r['n']}" for r in by) or "none"))
+            for r in db.all("SELECT result, COUNT(*) n FROM member_search_members WHERE register=? AND result IS NOT "
+                            "NULL GROUP BY result ORDER BY n DESC LIMIT 6", (name,)):
+                lines.append(f"    {r['result']}: {r['n']}")
+            st = db.all("SELECT status, COUNT(*) n FROM firms WHERE source=? GROUP BY status ORDER BY n DESC",
+                        (reg["source"],))
+            lines.append("  firms added: " + (" · ".join(f"{r['status']} {r['n']}" for r in st) or "none"))
+        except Exception:                                # noqa: BLE001 - tables not created yet
+            lines.append(f"{reg['label']} ({name}): nothing yet")
     return "\n".join(lines)
 
 

@@ -563,6 +563,21 @@ def job_safeagent(ctx):
     run(ctx)
 
 
+def job_member_search(ctx):
+    """SOURCE1 (16 Dec): member-search registers (Property Redress Scheme, client money protection schemes) -> member
+    agents in London + ~1 h -> finder. Each register is off until a person has read its terms + the read-only probe
+    and set tunables finder.member_search.<register> (enabled + the search call)."""
+    from .finder.member_search import run
+    run(ctx)
+
+
+def _member_search_urgent(ctx) -> bool:
+    """Every 30 min instead of 6 h while a switched-on register has places left to search or members waiting for a
+    website lookup (a first sweep of ~190 places at 30 searches a run then takes hours, not days)."""
+    from .finder.member_search import pending
+    return pending(ctx)
+
+
 def _rsh_urgent(ctx) -> bool:
     """Every 2 h instead of 12 while the list was never loaded or providers are still waiting for a lookup (the
     first month's ~1,345 rows drain in about a day; each run keeps its own 6-minute and Companies House budgets)."""
@@ -761,6 +776,8 @@ def jobs(ctx=None) -> list[Job]:
         Job("rsh", job_rsh, every=timedelta(hours=12), lane="find", urgent=_rsh_urgent,
             urgent_every=timedelta(hours=2)),
         Job("safeagent", job_safeagent, every=timedelta(hours=6), lane="find"),
+        Job("member_search", job_member_search, every=timedelta(hours=6), lane="find", urgent=_member_search_urgent,
+            urgent_every=timedelta(minutes=30)),                                 # SOURCE1: off until switched on
         Job("form_predict", job_form_predict, at="02:40"),
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
