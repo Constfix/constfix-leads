@@ -42,4 +42,6 @@ ON = {
     "landlords": True,        # ENH1 (Ray 16 Dec 03:00 'its about lead'): companies that own homes and let / look after
                               # them are leads (core); finance / investment-only firms out; the 'property sourcing'
                               # drop spares firms that manage homes (checker/landlords.py)
+    "finance_legal_judge": True,  # ENH1: the 'mortgage broker / conveyancer' drop stands only for firms whose business
+                              # IS mortgages / conveyancing / law; surveyors and agents are judged as what they are
 }
