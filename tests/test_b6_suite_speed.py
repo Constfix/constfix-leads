@@ -36,6 +36,10 @@ def pytest_runtestloop(session):
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
     _s.keep_group(config, items)
+    _s.keep_timing(config, items)
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "timing: alone after the shards")
 """
 
 MODULE = """
@@ -215,3 +219,20 @@ def test_ci_workflow_runs_only_on_ci_branches_reads_only_and_has_no_secrets():
     assert "~/.cache/ms-playwright" in text and "cache: pip" in text            # B6: downloads cached
     sh = (REPO / "docs" / "handover" / "ci.sh").read_text()
     assert 'br="ci/' in sh and "refs/heads/$br" in sh and "billed Actions minutes" in sh and "release/" not in sh.split("set -uo pipefail", 1)[1]
+
+
+def test_timing_tests_run_once_alone_after_the_shards(tmp_path):
+    p = _project(tmp_path)
+    (p / "test_t.py").write_text("""
+import os, pytest
+@pytest.mark.timing
+def test_clock():
+    with open(os.environ["B6_LOG"], "a") as fh:
+        fh.write("timing " + os.environ.get("LEADBOT_SHARD_TIMING", "-") + " " + str(len(os.listdir(os.path.dirname(os.environ["B6_LOG"])))) + "\\n")
+""")
+    r, log = _run(p, "--shards", "2")
+    assert r.returncode == 1 and "1 failed, 14 passed" in r.stdout                # every test once, the timing one too
+    assert [x.split()[:2] for x in log if x.startswith("timing")] == [["timing", "only"]]   # in the final run only
+    assert "timing tests (alone, after the shards)" in r.stdout
+    r1, log1 = _run(p, n_log="plain.txt")                                       # no --shards: as before
+    assert [x.split()[:2] for x in log1 if x.startswith("timing")] == [["timing", "-"]]
