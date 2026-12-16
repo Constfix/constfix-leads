@@ -1,0 +1,165 @@
+== diag 20261216-bug1-w4 at 2026-12-16T03:15:46Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN COALESCE(m.sent_at,m.created_at) >= '2026-12-16 02:57:11' THEN '3 B7' WHEN COALESCE(m.sent_at,m.created_at) >= '2026-12-16 02:28:04' THEN '2 B6' ELSE '1 before' END w, m.status, COALESCE(m.proof_level,'NULL') pl, COUNT(*) n FROM messages m WHERE m.channel='form' AND m.status IN ('sent','failed','sending','blocked') AND COALESCE(m.sent_at,m.created_at) >= '2026-12-16 00:58:00' GROUP BY w, m.status, pl ORDER BY w, m.status, pl
+w	status	pl	n
+1 before	blocked	NULL	3
+1 before	failed	failed	55
+1 before	sent	email	6
+1 before	sent	page	19
+1 before	sent	server	16
+1 before	sent	unconfirmed	5
+2 B6	failed	failed	1
+2 B6	sent	page	2
+(8 row(s))
+
+$ sql: SELECT m.id, f.domain, m.status, m.proof_level pl, COALESCE(m.sent_at,m.created_at) t, substr(m.proof_text,1,80) ptext, substr(m.proof_net,1,140) pnet, substr(m.blocked_reason,1,170) reason FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status IN ('sent','failed','sending','blocked') AND COALESCE(m.sent_at,m.created_at) >= '2026-12-16 02:37:30' ORDER BY m.id
+id	domain	status	pl	t	ptext	pnet	reason
+(0 row(s))
+
+$ sql: SELECT m.id, substr(m.blocked_reason,1,120) r FROM messages m WHERE m.channel='form' AND m.blocked_reason IS NOT NULL AND COALESCE(m.sent_at,m.created_at) >= '2026-12-16 02:28:04' AND NOT EXISTS (SELECT 1 FROM messages o WHERE o.channel='form' AND substr(o.blocked_reason,1,40)=substr(m.blocked_reason,1,40) AND COALESCE(o.sent_at,o.created_at) < '2026-12-16 02:28:04' AND COALESCE(o.sent_at,o.created_at) >= '2026-12-12') ORDER BY m.id
+id	r
+(0 row(s))
+
+$ sql: SELECT e.id, e.ts, substr(json_extract(e.data,'$.reason'),1,140) r FROM events e WHERE e.type IN ('rejected','form_skipped') AND e.ts >= '2026-12-16 02:28:04' AND NOT EXISTS (SELECT 1 FROM events o WHERE o.type=e.type AND o.ts >= '2026-12-13' AND o.ts < '2026-12-16 02:28:04' AND substr(json_extract(o.data,'$.reason'),1,45)=substr(json_extract(e.data,'$.reason'),1,45)) ORDER BY e.id LIMIT 60
+id	ts	r
+14636	2026-12-16 02:32:01	site isn't in English (mostly Asian script)
+(1 row(s))
+
+$ sql: SELECT type, source, COUNT(*) n FROM events WHERE ts >= '2026-12-16 02:28:04' GROUP BY type, source ORDER BY n DESC LIMIT 80
+type	source	n
+rejected	checker	38
+segment_record_requeued	checker	26
+ch_bulk_run	ch_bulk	18
+ch_run	companies_house	18
+discovery_run	None	18
+dup	hygiene	18
+source_error	companies_house	18
+verified	checker	16
+area_requeued	checker	11
+forms_run	forms	6
+send_gate	checker	6
+landlord_requeued	checker	5
+segment_ai	checker	4
+ctlog_run	finder	3
+finance_legal_requeued	checker	3
+form_field_blockers	forms	3
+form_message_shortened	forms	3
+form_skipped	forms	3
+segment_llm_error	checker	3
+supply	supply	3
+channel_changed	checker	2
+check_requeued	checker	2
+excluded	hygiene	2
+form_sent	forms	2
+forms_tracking_refresh	forms	2
+area_sweep	checker	1
+captcha_queue_closed	assist	1
+client_guard	hygiene	1
+finance_legal_sweep	checker	1
+form_failed	forms	1
+form_predict	prefilter	1
+form_retry_later	forms	1
+hygiene_run	hygiene	1
+landlord_sweep	checker	1
+ops_backup	ops	1
+ops_cache	ops	1
+ops_disk	ops	1
+ops_events_rollup	ops	1
+ops_procs	ops	1
+ops_screenshots	ops	1
+ops_sqlite	ops	1
+rotation_spread	hygiene	1
+slow_queries	db	1
+started	None	1
+yield_quota	finder	1
+(45 row(s))
+
+$ sql: SELECT id, ts, type, source, substr(data,1,400) d FROM events WHERE ts >= '2026-12-16 02:28:04' AND (type LIKE 'job_%' OR type LIKE '%error%' OR type LIKE '%crash%' OR type='proof_rejudged' OR source='rejudge') ORDER BY id
+id	ts	type	source	d
+14699	2026-12-16 02:39:32	source_error	companies_house	{"status": 500}
+14710	2026-12-16 02:39:48	segment_llm_error	checker	{"error": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')"}
+14712	2026-12-16 02:39:48	segment_llm_error	checker	{"error": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')"}
+14715	2026-12-16 02:39:50	segment_llm_error	checker	{"error": "no JSON in answer (stop=max_tokens, 58 chars, max_tokens=250, head='{\"segment\": \"none\", \"firm_type\": \"carers support charity\",')"}
+14720	2026-12-16 02:41:33	source_error	companies_house	{"status": 500}
+14724	2026-12-16 02:43:33	source_error	companies_house	{"status": 500}
+14729	2026-12-16 02:45:34	source_error	companies_house	{"status": 500}
+14733	2026-12-16 02:47:34	source_error	companies_house	{"status": 500}
+14737	2026-12-16 02:49:34	source_error	companies_house	{"status": 500}
+14741	2026-12-16 02:51:34	source_error	companies_house	{"status": 500}
+14745	2026-12-16 02:53:35	source_error	companies_house	{"status": 500}
+14757	2026-12-16 02:55:50	source_error	companies_house	{"status": 500}
+14761	2026-12-16 02:57:50	source_error	companies_house	{"status": 500}
+14766	2026-12-16 02:59:50	source_error	companies_house	{"status": 500}
+14770	2026-12-16 03:01:51	source_error	companies_house	{"status": 500}
+14774	2026-12-16 03:03:51	source_error	companies_house	{"status": 500}
+14778	2026-12-16 03:05:51	source_error	companies_house	{"status": 500}
+14782	2026-12-16 03:07:51	source_error	companies_house	{"status": 500}
+14788	2026-12-16 03:09:52	source_error	companies_house	{"status": 500}
+14792	2026-12-16 03:11:52	source_error	companies_house	{"status": 500}
+14796	2026-12-16 03:13:52	source_error	companies_house	{"status": 500}
+(21 row(s))
+
+$ sql: SELECT r.id, r.firm_id, f.domain, r.message_id, r.category, r.received_at, substr(r.subject,1,90) subj, substr(r.snippet,1,300) snip FROM replies r LEFT JOIN firms f ON f.id=r.firm_id WHERE r.received_at >= '2026-12-16 02:20:00' ORDER BY r.id
+id	firm_id	domain	message_id	category	received_at	subj	snip
+(0 row(s))
+
+$ sql: SELECT r.id, r.message_id, r.received_at, substr(r.subject,1,90) subj FROM replies r WHERE r.received_at >= '2026-12-15 22:00:00' AND (lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*valuation*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*viewing*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*appointment*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*booking*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*booked*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*reservation*' OR lower(COALESCE(r.subject,'')||' '||COALESCE(r.snippet,'')) GLOB '*your application*') ORDER BY r.id
+id	message_id	received_at	subj
+16	327	2026-12-15 22:09:47	Valuation confirmed — Wednesday 16 December at 17:00
+19	413	2026-12-15 23:00:16	We've got your details, Tsatiashvili
+21	460	2026-12-15 23:50:35	We’ve received your message
+(3 row(s))
+
+$ sql: SELECT m.firm_id, f.domain, COUNT(*) n, group_concat(m.id || ':' || m.status || '@' || substr(COALESCE(m.sent_at,m.created_at),12,8), ' ') msgs FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status IN ('sent','sending','failed') AND COALESCE(m.sent_at,m.created_at) >= '2026-12-15 14:00:00' GROUP BY m.firm_id HAVING SUM(m.status IN ('sent','sending')) > 1 OR (COUNT(*) > 1 AND MAX(COALESCE(m.sent_at,m.created_at)) >= '2026-12-16 02:28:04') ORDER BY n DESC LIMIT 40
+firm_id	domain	n	msgs
+(0 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, e.type, e.ts, substr(json_extract(e.data,'$.auto_answered'),1,240) aa FROM events e WHERE e.type IN ('form_sent','form_sent_unconfirmed','form_failed') AND e.ts >= '2026-12-16 02:28:04' AND (lower(COALESCE(json_extract(e.data,'$.auto_answered'),'')||' '||COALESCE(json_extract(e.data,'$.fixes'),'')) GLOB '*leave this*' OR lower(COALESCE(json_extract(e.data,'$.auto_answered'),'')||' '||COALESCE(json_extract(e.data,'$.fixes'),'')) GLOB '*honeypot*' OR lower(COALESCE(json_extract(e.data,'$.auto_answered'),'')||' '||COALESCE(json_extract(e.data,'$.fixes'),'')) GLOB '*do not fill*' OR lower(COALESCE(json_extract(e.data,'$.auto_answered'),'')||' '||COALESCE(json_extract(e.data,'$.fixes'),'')) GLOB '*leave blank*' OR lower(COALESCE(json_extract(e.data,'$.auto_answered'),'')||' '||COALESCE(json_extract(e.data,'$.fixes'),'')) GLOB '*should be empty*' OR lower(COALESCE(json_extract(e.data,'$.auto_answered'),'')) GLOB '*website*url*') ORDER BY e.id
+mid	type	ts	aa
+(0 row(s))
+
+$ sql: SELECT m.id, f.domain, m.proof_level, substr(m.proof_text,1,140) FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND COALESCE(m.sent_at,m.created_at) >= '2026-12-16 02:28:04' AND (lower(COALESCE(m.proof_text,'')) GLOB '*valuation*' OR lower(COALESCE(m.proof_text,'')) GLOB '*viewing*' OR lower(COALESCE(m.proof_text,'')) GLOB '*appointment*' OR lower(COALESCE(m.proof_text,'')) GLOB '*book*' OR lower(COALESCE(m.proof_text,'')) GLOB '*reserv*' OR lower(COALESCE(m.proof_text,'')) GLOB '*application*' OR lower(COALESCE(m.proof_text,'')) GLOB '*offer*')
+id	domain	proof_level	substr(m.proof_text,1,140)
+(0 row(s))
+
+$ sql: SELECT ts, substr(data,1,200) d FROM events WHERE type='forms_run' AND ts >= '2026-12-16 02:37:00' ORDER BY id
+ts	d
+2026-12-16 02:38:19	{"sent": 0, "sent_unconfirmed": 0, "failed": 1, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked
+(1 row(s))
+
+$ leadbot tools.forms_rate --hours 2
+FORMS RATE · last 2 h to Wed 16 Dec 03:15 UK · read-only
+
+Forms lane, hour by hour:
+  02:00-03:00  sent 2, 5 failed · tried 10 (10 new, 0 rotation) · skipped 3 [CAPTCHA 2, other 1]
+               runs 8 (8 ran out of firms) · 2 workers · window time: pacing 2%, loading+filling 3%, idle 95% · 18 s per form · 7/h
+               worker 1: 5 runs, 7 forms (7/h), tried 6, 5 already taken by the other worker · pacing 2%, loading+filling 4%, idle 94%
+               worker 2: 3 runs, 4 forms (4/h), tried 4, 6 already taken by the other worker · pacing 2%, loading+filling 1%, idle 97%
+               -> not enough form-ready firms (lane idle 95% of the window, 8 of 8 runs ran out of firms)
+  03:00-03:15  sent 0 · tried 0
+               runs 0 · 2 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+
+Per worker (whole period, 2 configured):
+  worker 1: 5 runs, 7 forms (6/h), tried 6, 5 already taken by the other worker · pacing 1%, loading+filling 3%, idle 95%
+  worker 2: 3 runs, 4 forms (3/h), tried 4, 6 already taken by the other worker · pacing 2%, loading+filling 1%, idle 97%
+
+Skip reasons (whole period):
+     2  CAPTCHA: captcha form (we only use forms without a CAPTCHA)
+     1  other: no general enquiry form found
+
+Form candidates now: 0 new form-ready firms · 0 due for the 2-week rotation · 212 already tried today (of 184 verified form firms) · 0 firms waiting for the checker
+Today: 77 real forms of a 500 cap
+
+Checker, hour by hour:
+  02:00-03:00  71 checked (1.2/min) -> form-ready 4 (6%), email 16, rejected 48 [not confirmed corporate (PECR) 20; site unreachable or blocks bots (ConnectError) 10; site unreachable or blocks bots (ConnectTimeout) 5]
+  03:00-03:15  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+
+CHECKER (2 h): few firms come out form-ready (6%) - most rejected: not confirmed corporate (PECR) · 71 checked = 0.9/min · form-ready 4 (6%) · email 16 · rejected 48 (top: not confirmed corporate (PECR) 20; site unreachable or blocks bots (ConnectError) 10; site unreachable or blocks bots (ConnectTimeout) 5)
+MAIN LIMIT (2 h): not enough form-ready firms (lane idle 96% of the window, 8 of 8 runs ran out of firms) · 7 forms in 1.3 window-hours = 6/h (design allows ~30+/h)
+  then: skips 30% of 10 tried (most: CAPTCHA 2)
+
+$ shot 687
+saved as diag/results/20261216-bug1-w4-shot-687.jpg
