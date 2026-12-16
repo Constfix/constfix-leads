@@ -6,9 +6,11 @@
 # read, no secrets, no pushes, no deploy), so it can never race or block the updater either way; leaving release/*
 # out just avoids paying for the same run twice.
 #
-# 4 machines; each runs one fixed group of the test files (tests/shards.py --shard-group I/4, balanced by expected
-# time, every test in exactly one group) in 3 pytest processes side by side (--shards 3: the browser tests are ~80%
-# waiting). Failed tests show as an annotation on each job (readable through the checks API); JUnit XML + the full
+# 2 machines; each runs one fixed group of the test files (tests/shards.py --shard-group I/2, balanced by expected
+# time, every test in exactly one group) in 8 pytest processes side by side (--shards 8: the browser tests are ~80%
+# waiting). B6 16 Dec (Actions minutes): measured on 3 runs, setup was ~45 s of each 4-6 min job and the tests the rest
+# (21-25 billed minutes a run with 4 jobs x 3 processes), so the same tests now run on 2 jobs x 8 processes, with the
+# pip and Playwright downloads cached. Failed tests show as an annotation on each job (readable through the checks API); JUnit XML + the full
 # pytest log are kept as an artifact for 7 days.
 name: tests
 
@@ -26,13 +28,13 @@ concurrency:
 
 jobs:
   suite:
-    name: suite ${{ matrix.group }}/4
+    name: suite ${{ matrix.group }}/2
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        group: [1, 2, 3, 4]
+        group: [1, 2]
     env:
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONUNBUFFERED: "1"
@@ -47,18 +49,31 @@ jobs:
 
       - name: Install
         run: |
-          python -m pip install --upgrade pip
           pip install -r requirements.txt pytest pillow       # pillow: proof-picture + home-worker tests (PIL)
-          python -m playwright install --with-deps chromium
 
-      - name: Tests (group ${{ matrix.group }} of 4, 3 processes side by side)
+      - name: Playwright version (cache key)
+        id: pw
+        run: echo "v=$(python -c 'from importlib.metadata import version; print(version("playwright"))')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ steps.pw.outputs.v }}
+
+      - name: Chromium (cached download; system libraries only if it can't start)
+        run: |
+          python -m playwright install chromium
+          python -c "from playwright.sync_api import sync_playwright as s; p = s().start(); b = p.chromium.launch(); b.close(); p.stop()" \
+            || python -m playwright install-deps chromium
+
+      - name: Tests (group ${{ matrix.group }} of 2, 8 processes side by side)
         run: |
           set -o pipefail
           # Playwright's own Chromium (a Chrome for Testing build, like the workspace's /usr/bin/google-chrome); the
           # runner's branded Google Chrome can't load extensions any more (test_captcha_e2e's helper extension)
           CHROME_PATH=$(python -c "from playwright.sync_api import sync_playwright as s; p = s().start(); print(p.chromium.executable_path); p.stop()")
           export CHROME_PATH; echo "CHROME_PATH=$CHROME_PATH"; "$CHROME_PATH" --version || true
-          python -m pytest -q -p no:cacheprovider --shard-group ${{ matrix.group }}/4 --shards 3 \
+          python -m pytest -q -p no:cacheprovider --shard-group ${{ matrix.group }}/2 --shards 8 \
             --junitxml=junit-${{ matrix.group }}.xml 2>&1 | tee pytest-${{ matrix.group }}.log
 
       - name: Summary
@@ -66,16 +81,16 @@ jobs:
         run: |
           log=pytest-${{ matrix.group }}.log
           [ -f "$log" ] || exit 0
-          total=$(grep -E '^[0-9]+ (failed|passed).* in [0-9.]+s \(3 shards\)$' "$log" | tail -1)
-          { echo "### suite ${{ matrix.group }}/4"; echo; echo "${total:-no summary line (see the log artifact)}";
+          total=$(grep -E '^[0-9]+ (failed|passed).* in [0-9.]+s \([0-9]+ shards\)$' "$log" | tail -1)
+          { echo "### suite ${{ matrix.group }}/2"; echo; echo "${total:-no summary line (see the log artifact)}";
             echo; awk '/=+ all shards =+/{f=1; next} f && /^(FAILED|ERROR) /' "$log" | sed 's/^/- /' | head -200
           } >> "$GITHUB_STEP_SUMMARY"
           fails=$(awk '/=+ all shards =+/{f=1; next} f && /^(FAILED|ERROR) /' "$log" | head -200)
           if [ -n "$fails" ]; then
             msg=$(printf '%s\n%s' "${total}" "$fails" | sed 's/%/%25/g; s/\r/%0D/g' | sed ':a;N;$!ba;s/\n/%0A/g')
-            echo "::error title=suite ${{ matrix.group }}/4 failures::${msg}"
+            echo "::error title=suite ${{ matrix.group }}/2 failures::${msg}"
           else
-            echo "::notice title=suite ${{ matrix.group }}/4::${total:-no summary line}"
+            echo "::notice title=suite ${{ matrix.group }}/2::${total:-no summary line}"
           fi
 
       - uses: actions/upload-artifact@v4

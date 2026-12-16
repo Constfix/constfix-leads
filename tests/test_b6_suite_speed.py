@@ -209,8 +209,9 @@ def test_ci_workflow_runs_only_on_ci_branches_reads_only_and_has_no_secrets():
     assert wf["on"] == {"push": {"branches": ["ci/**"]}, "workflow_dispatch": None}      # never release/* or main
     assert wf["permissions"] == {"contents": "read"} and "secrets." not in text
     job = wf["jobs"]["suite"]
-    assert job["timeout-minutes"] <= 40 and job["strategy"]["matrix"]["group"] == [1, 2, 3, 4]
+    assert job["timeout-minutes"] <= 40 and job["strategy"]["matrix"]["group"] == [1, 2]
     run = "\n".join(s.get("run", "") for s in job["steps"])
-    assert "--shard-group ${{ matrix.group }}/4 --shards 3" in run and "git push" not in run
+    assert "--shard-group ${{ matrix.group }}/2 --shards 8" in run and "git push" not in run
+    assert "~/.cache/ms-playwright" in text and "cache: pip" in text            # B6: downloads cached
     sh = (REPO / "docs" / "handover" / "ci.sh").read_text()
-    assert 'br="ci/' in sh and "refs/heads/$br" in sh and "release/" not in sh.split("set -uo pipefail", 1)[1]
+    assert 'br="ci/' in sh and "refs/heads/$br" in sh and "billed Actions minutes" in sh and "release/" not in sh.split("set -uo pipefail", 1)[1]
