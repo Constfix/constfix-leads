@@ -73,7 +73,7 @@ def test_allowlisted_with_safe_options_only():
             core.parse_request(bad)
 
 
-def test_the_finder_uses_wide_shapes_unless_switched_off(ctx, monkeypatch):
+def test_the_finder_uses_wide_shapes_only_when_switched_on(ctx, monkeypatch):
     seen = []
 
     def fake(client, ua, name, no, pc, alt_names=(), cache=None, candidates_for=None, max_fetches=3,
@@ -82,10 +82,10 @@ def test_the_finder_uses_wide_shapes_unless_switched_off(ctx, monkeypatch):
         return guess.Guess(None, 0, 0.0, "x")
     monkeypatch.setattr(guess, "guess", fake)
     guess.guess_many(ctx, [("ACME LETTINGS LTD", None, None)])
-    assert seen[-1] == (guess.candidates_wide, guess.WIDE_FETCHES, guess.WIDE_DEADLINE_S)
-    ctx.tunables.set(["finder", "guess_wide"], False, "test")
+    assert seen[-1] == (None, 3, 8.0)                       # off by default (live: no gain, 1.8x the lookup time)
+    ctx.tunables.set(["finder", "guess_wide"], True, "test")
     guess.guess_many(ctx, [("ACME LETTINGS LTD", None, None)])
-    assert seen[-1] == (None, 3, 8.0)
+    assert seen[-1] == (guess.candidates_wide, guess.WIDE_FETCHES, guess.WIDE_DEADLINE_S)
 
 
 def test_officer_postcode_proves_a_site_that_names_the_firm(monkeypatch):
