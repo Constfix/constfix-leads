@@ -99,6 +99,9 @@ contact_rules:
                                    # "more than 50" over 50) in the email lane's first email and the 'pro' first forms;
                                    # forms up to 105 words and emails up to email.max_body_words_with_line with it,
                                    # else left out; messages.personal_line=1 (wording card: with vs without)
+  block_count_line_rotation: false # BLOCKLINE (16 Dec): the same line in the 2-week ROTATION forms too (same rules: the
+                                   # switch above, 3+ block companies, firm link or strict match, within 105 words).
+                                   # OFF: whether rotations carry it is Ray's call (research R1 round 8 (3))
   subcontract_lane: false          # LEAD3 (16 Dec): contractors that SUBCONTRACT as leads (checker/subcontract.py). Ray
                                    # approved the lead type; his wording is NOT approved: OFF. false = the checker drops
                                    # them as competitors as before. true = they become segment 'subcontract_partner';
