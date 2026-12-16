@@ -185,6 +185,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "captcha_queue_off: run with the live setting forms.captcha_queue false")
     config.addinivalue_line("markers", "live_rotation: see the live forms.rotation_days value (not the tests' 14)")
     config.addinivalue_line("markers", "live_osm: see the live OpenStreetMap switch (off), not the tests' on")
+    config.addinivalue_line("markers", "live_directories: see the live TPO/RICS switches (off), not the tests' on")
     # B6: a test that takes 15 s or more of real time (a whole run of the forms lane in a real browser). It still runs
     # in every normal and full run; `-m "not slow"` leaves these out of a quick local run only.
     config.addinivalue_line("markers", "slow: 15 s+ end-to-end test (still in the full suite; -m 'not slow' skips)")
@@ -360,4 +361,17 @@ def _osm_on_in_tests(request, monkeypatch):
     if not request.node.get_closest_marker("live_osm"):
         from leadbot.finder import osm as _osm
         monkeypatch.setattr(_osm, "_enabled", lambda ctx: True)
+    yield
+
+
+# TPO and RICS are OFF live since 16 Dec 2026 (their terms: TPO forbids copying/storing, RICS forbids scraping). Their
+# parsers stay tested with them on, unless a test is marked @pytest.mark.live_directories.
+@pytest.fixture(autouse=True)
+def _terms_off_directories_on_in_tests(request, monkeypatch):
+    if not request.node.get_closest_marker("live_directories"):
+        from leadbot.finder import directories as _dirs
+        for _c in _dirs.DIRECTORIES:
+            if _c.get("name") in ("tpo", "rics"):
+                monkeypatch.setitem(_c, "enabled", True)
+        monkeypatch.setattr(_dirs, "TERMS_OFF", frozenset())
     yield

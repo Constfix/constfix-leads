@@ -161,6 +161,9 @@ def terms_passages(html: str) -> tuple[list[str], list[str]]:
 def report(db, name: str, fetcher=None, sitemaps: int = 6) -> str:
     from ..finder.directories import DIRECTORIES, in_our_areas, sitemap_urls
     from ..finder.store import Store
+    from ..finder.directories import terms_off
+    if terms_off(name):
+        return terms_off(name)
     cfg = next((c for c in DIRECTORIES if c["name"] == name), None)
     if cfg is None:
         return f"no directory config called {name}"

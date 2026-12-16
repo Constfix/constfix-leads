@@ -448,13 +448,29 @@ def own_website(links: list[tuple[str, str]], directory_host: str) -> str | None
     return ext[0][0] if len(ext) == 1 else None      # a lone external link is safe enough; several are not
 
 
+# Never read, whatever the tunables say (16 Dec 2026, R1 round 13): TPO's copyright notice forbids copying,
+# downloading or storing its content without written permission; the RICS terms ban text/data mining, scraping and
+# bots. Firms already found stay. Back only with the owner's written permission (a code change, not a setting).
+TERMS_OFF = frozenset({"tpo", "rics"})
+TERMS_OFF_WHY = "its site terms forbid reading it this way (16 Dec 2026) - never read"
+
+
+def terms_off(name: str) -> str | None:
+    """Why a directory may never be read, or None."""
+    return f"{name}: {TERMS_OFF_WHY}" if name in TERMS_OFF else None
+
+
 def configs(ctx) -> list[dict]:
-    """Directory configs in use: tunables 'directories' if set, else the built-ins; only enabled ones."""
-    return [c for c in (ctx.tunables.get("directories", default=None) or DIRECTORIES) if c.get("enabled", True)]
+    """Directory configs in use: tunables 'directories' if set, else the built-ins; only enabled ones, never one
+    whose terms forbid it (TERMS_OFF) even if a tunables copy still says enabled."""
+    return [c for c in (ctx.tunables.get("directories", default=None) or DIRECTORIES)
+            if c.get("enabled", True) and c.get("name") not in TERMS_OFF]
 
 
 def enable(ctx, name: str, on: bool = True) -> bool:
-    """Turn one directory on/off after a live check (keeps the others as they are)."""
+    """Turn one directory on/off after a live check (keeps the others as they are). Never on for TERMS_OFF."""
+    if on and name in TERMS_OFF:
+        return False
     cur = ctx.tunables.get("directories", default=None) or [dict(c) for c in DIRECTORIES]
     hit = False
     for c in cur:

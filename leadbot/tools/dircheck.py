@@ -119,6 +119,10 @@ def select_options(html: str) -> list[tuple[str, list[tuple[str, str]]]]:
 
 
 def _profile(ctx, name: str, url: str) -> int:
+    from leadbot.finder.directories import terms_off
+    if terms_off(name):
+        print(terms_off(name))
+        return 2
     from leadbot.finder.directories import DIRECTORIES, clean_url, profile_details
     cfg = next((c for c in DIRECTORIES if c["name"] == name), None)
     if cfg is None:
@@ -158,6 +162,10 @@ def _line(name: str, postcode, company_no, segment, website, verdict: str) -> st
 
 def _source(ctx, name: str, pages: int = 2, profiles: int = 8) -> int:
     """One directory config end to end, read-only: listing pages (or sitemaps) -> cards / profiles -> verdicts."""
+    from leadbot.finder.directories import terms_off
+    if terms_off(name):
+        print(terms_off(name))
+        return 2
     from leadbot.finder import directories as d
     pages, profiles = max(1, min(int(pages), 3)), max(0, min(int(profiles), 20))
     cfg, origin = _config(ctx, name)
@@ -333,6 +341,10 @@ def _anchors(ctx, name: str) -> int:
 
 
 def _cards(ctx, name: str, url: str) -> int:
+    from leadbot.finder.directories import terms_off
+    if terms_off(name):
+        print(terms_off(name))
+        return 2
     from leadbot.finder.directories import DIRECTORIES, card_verdict, cards_of
     cfg = next((c for c in DIRECTORIES if c["name"] == name), None)
     if cfg is None or not (cfg.get("cards") or cfg.get("card_heading")):
