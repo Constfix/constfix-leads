@@ -28,6 +28,11 @@ def pytest_runtestloop(session):
     return _shards.run_shard(session)
 
 
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config, items):
+    _shards.keep_group(config, items)          # --shard-group I/N (CI: 4 machines); nothing without it
+
+
 # B6 (16 Dec, suite speed): every context builds 2 httpx clients (LLM, polite fetcher) and each client builds 2 TLS
 # contexts (direct + proxy), each loading the whole CA bundle again: ~13 ms of the ~19 ms a build_context takes, on
 # ~1,000 tests. Tests reach no real https site, so in tests the TLS context for the DEFAULT settings (verify on, no
@@ -56,6 +61,31 @@ def _share_default_tls_context():
 
 
 _share_default_tls_context()
+
+
+# B6 (16 Dec, CI): tests never do real DNS. In the workspace dnspython is an offline stub (every lookup fails with
+# NoNameservers); on a CI machine the real package is installed and the network is open, so the same answer is given
+# here: every dnspython lookup fails as 'no name servers'. Tests that need DNS answers patch their own lookup (they
+# already must, for the workspace). Production code is unchanged.
+def _offline_dns():
+    try:
+        import dns.resolver as _r
+    except Exception:
+        return
+    if getattr(_r, "_b6_offline", False):
+        return
+
+    def _no_dns(*a, **k):
+        raise _r.NoNameservers("offline tests: no DNS")
+    _r.resolve = _no_dns
+    try:
+        _r.Resolver.resolve = lambda self, *a, **k: _no_dns()
+    except Exception:
+        pass
+    _r._b6_offline = True
+
+
+_offline_dns()
 
 
 _serve_forever = _socketserver.BaseServer.serve_forever
