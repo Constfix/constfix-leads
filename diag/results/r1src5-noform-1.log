@@ -1,0 +1,163 @@
+== diag r1src5-noform-1 at 2026-12-16T14:44:56Z (server time UTC) ==
+
+$ sql: SELECT status, channel, json_extract(form_notes, '$.reason') AS r, count(*) FROM firms WHERE status IN ('verified', 'contacted') AND channel IN ('email', 'none') GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 25
+status	channel	r	count(*)
+verified	email	None	799
+verified	none	None	204
+contacted	email	None	55
+verified	email	no general enquiry form found	55
+verified	none	no general enquiry form found	26
+contacted	none	None	11
+verified	none	skipped: their form has no box for a message (call-back / details only)	2
+verified	none	site not loading (TimeoutError)	1
+(8 row(s))
+
+$ sql: SELECT channel, json_extract(form_notes, '$.signals.human_check') AS hc, count(*) FROM firms WHERE status IN ('verified', 'contacted') AND channel IN ('email', 'none') GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 25
+channel	hc	count(*)
+email	[]	383
+email	None	303
+none	[]	140
+email	["recaptcha_v3"]	134
+none	None	92
+email	["recaptcha_v3","recaptcha_invisible"]	23
+email	["turnstile"]	20
+email	["recaptcha_invisible"]	17
+email	["cleantalk"]	15
+none	["recaptcha_v3"]	4
+email	["hcaptcha"]	3
+email	["friendlycaptcha"]	2
+email	["recaptcha_v3","cleantalk"]	2
+email	["turnstile","recaptcha_v3"]	2
+none	["cleantalk"]	2
+none	["recaptcha_invisible"]	2
+none	["turnstile"]	2
+email	["altcha"]	1
+email	["hcaptcha","recaptcha_invisible"]	1
+email	["recaptcha_v3","friendlycaptcha"]	1
+email	["turnstile","cleantalk"]	1
+email	["turnstile","hcaptcha"]	1
+none	["altcha"]	1
+none	["recaptcha_v3","recaptcha_invisible"]	1
+(24 row(s))
+
+$ sql: SELECT json_extract(form_notes, '$.form_problem') AS p, count(*) FROM firms WHERE status IN ('verified', 'contacted') AND channel = 'none' GROUP BY 1 ORDER BY 2 DESC LIMIT 20
+p	count(*)
+None	196
+their website's email is broken	8
+their firewall / form service turned the bot away	6
+the site's own email is broken – they never got it (Contact Form 7: mail_failed)  the site's own email is broken – they never got it (Contact Form 7: mail_faile	5
+this form only opens an email program; nothing goes to their server	4
+their site errored twice (HTTP 500)	4
+their firewall turned the form away (HTTP 403)	4
+the site's server refused it (Contact Form 7, HTTP 404)  the site's server refused it (Contact Form 7, HTTP 404)	2
+refused again on a fresh page ('An error occurred when submitting the form, please try again')	2
+the site's server refused it (HTTP 410)  the site's server refused it (HTTP 410)	1
+the site's server refused it (HTTP 409)  the site's server refused it (HTTP 409); the site's server refused it (HTTP 404)	1
+the site's server refused it (HTTP 404)  the site's server refused it (HTTP 404)	1
+the site said no: 'Sorry, your request could not be sent. Please email hello@se'  the site said no: 'Sorry, your request could not be sent. Please email hello@s	1
+the site said no: 'Email sending is not configured.'  the site said no: 'Email sending is not configured.'	1
+refused again on a fresh page (HTTP 404: rest_no_route)	1
+refused again on a fresh page (HTTP 404)	1
+refused again on a fresh page ('Sorry!Something Went Wrong.')	1
+refused again on a fresh page ('Something went wrong. Please try again or leave a message fo')	1
+error shown: generic:Something went wrong. Please try again or email us directly at marielou@verosafe	1
+error shown: generic:Message could not be sent. Error: SMTP Error: Could not authenticate.SMTP server	1
+(20 row(s))
+
+$ sql: SELECT channel, substr(form_notes, 1, 400) FROM firms WHERE status = 'verified' AND channel IN ('email', 'none') ORDER BY random() LIMIT 6
+channel	substr(form_notes, 1, 400)
+email	{"has_form": true, "form_url": "https://hmolettingagent.co.uk/contact-us/", "captcha": true, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "careers": false, "unfillable_required": [], "fields": [{"label":
+email	{"has_form": true, "form_url": "http://www.sterlingsurveyors.co.uk/", "captcha": true, "captcha_signals": ["page:reCAPTCHA box outside the forms on the page"], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "mailto_form": false,
+email	{"has_form": true, "form_url": "https://www.freeholdestatemanagement.co.uk/contact", "captcha": true, "captcha_signals": ["https://55b558c7-resources.websitebuilder.prositehosting.co.uk/40cdafbc6b/compiled/recaptcha.js", "node:DIV form-group  contactform__form-group js-recaptcha ", "node:SCRIPT  "],
+email	None
+none	{"has_form": true, "form_url": "https://www.cresviaproperty.co.uk/", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": true, "resident_repair_form": false, "mailto_form": false, "tenant_form": false, "booking_form": null, "caree
+email	None
+(6 row(s))
+
+$ sql: SELECT json_extract(data, '$.reason') AS r, count(*) FROM events WHERE type = 'form_skipped' AND ts >= datetime('now', '-48 hours') GROUP BY 1 ORDER BY 2 DESC LIMIT 20
+r	count(*)
+captcha form (we only use forms without a CAPTCHA)	53
+no general enquiry form found	39
+stopped while pacing (paused or window closed)	13
+time limit hit (site hung) (will retry another day)	12
+multi-step form: never reached a message box	12
+required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*	9
+this form only opens an email program; nothing goes to their server	8
+time limit hit (site hung) (second time)	7
+message blocked by the phrase checker	6
+required fields we can't fill honestly: Message *	4
+gave up: form failed twice (no confirmation and the form is unchanged (nothing was sent to their site))	4
+send_gate: no fact quote (no quote, no send)	3
+resident_repair_form	3
+gave up: form failed twice (no confirmation and the form is unchanged)	3
+gave up: form failed twice (error or validation message: 'Please select an interest')	3
+TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator resolved to < (will retry another day)	3
+they replied before, or never had a form from us: no cold form	2
+required fields we can't fill honestly: YES, I AM OKAY WITH THIS	2
+required fields we can't fill honestly: HOW CAN WE HELP?	2
+no box for our message on this form	2
+(20 row(s))
+
+$ sql: SELECT json_extract(data, '$.reason') AS r, count(*) FROM events WHERE type = 'form_failed' AND ts >= datetime('now', '-48 hours') GROUP BY 1 ORDER BY 2 DESC LIMIT 20
+r	count(*)
+None	276
+(1 row(s))
+
+$ sql: SELECT substr(data, 1, 300) FROM events WHERE type IN ('form_skipped', 'form_failed') ORDER BY id DESC LIMIT 4
+substr(data, 1, 300)
+{"message_id": 854, "url": "https://www.choicepropertyservices.co.uk/", "detail": "CAPTCHA refused: 'Verification Please confirm you're human.'", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/4108-choicepropertyservices.co.uk-filled-proof.jpg", "after_shot": "/data/screenshot
+{"message_id": 853, "url": "https://www.glenhall.co.uk/contact/", "detail": "error or validation message: 'Please select an interest'", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/4105-glenhall.co.uk-filled-proof.jpg", "after_shot": "/data/screenshots/forms/2026-12-16/4105-
+{"message_id": 852, "url": "http://checkmateestates.com/contact-us/", "detail": "error shown: generic:\u00d7 Close Your message failed to be sent.", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/4094-checkmateestates.com-filled-proof.jpg", "after_shot": "/data/screenshots/for
+{"message_id": 851, "url": "https://prop80limited.co.uk/contacts/", "detail": "their website's email is broken, so the message never reached them \u2013 their form is marked broken", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/4067-prop80limited.co.uk-filled-proof.jpg", "af
+(4 row(s))
+
+$ sql: SELECT reject_reason, count(*) FROM firms WHERE status = 'rejected' AND reject_reason LIKE 'no usable form%' GROUP BY 1 ORDER BY 2 DESC LIMIT 15
+reject_reason	count(*)
+no usable form without CAPTCHA, no email	84
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)	26
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, recaptcha)	10
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha)	9
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser)	6
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, turnstile)	5
+no usable form without CAPTCHA, no email (site says no sales approaches)	2
+no usable form without CAPTCHA, no email (only a valuation form)	2
+no usable form without CAPTCHA, no email (only a repair form)	2
+no usable form without CAPTCHA, no email (form has a CAPTCHA: recaptcha)	2
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, question)	2
+no usable form without CAPTCHA, no email (only a booking form)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: human check)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: captcha, recaptcha)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, question)	1
+(15 row(s))
+
+$ sql: SELECT json_extract(form_notes, '$.signals.tool') AS tool, json_extract(form_notes, '$.signals.builder') AS b, count(*) FROM firms WHERE status IN ('verified', 'contacted') AND channel IN ('email', 'none') GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 20
+tool	b	count(*)
+None	None	395
+custom	static	279
+Contact Form 7	wordpress	74
+WordPress (other plugin)	wordpress	68
+custom	joomla	55
+Gravity Forms	wordpress	52
+custom	static_php	48
+Elementor	wordpress	36
+Wix	wix	30
+custom	godaddy	17
+Fluent Forms	wordpress	14
+WPForms	wordpress	13
+custom	duda	9
+custom	wordpress	9
+Formidable	wordpress	7
+None	static	6
+Squarespace	squarespace	6
+None	wordpress	5
+Formspree	static	4
+HubSpot	static	4
+(20 row(s))
+
+$ sql: SELECT count(*), sum(form_notes IS NULL), sum(json_extract(form_notes, '$.captcha') IS NOT NULL) FROM firms WHERE status IN ('verified', 'contacted') AND channel IN ('email', 'none')
+count(*)	sum(form_notes IS NULL)	sum(json_extract(form_notes, '$.captcha') IS NOT NULL)
+1153	261	860
+(1 row(s))
