@@ -1,0 +1,23 @@
+== diag 20261216-imp6-d at 2026-12-16T00:07:06Z (server time UTC) ==
+
+$ sql: SELECT domain, source, status, substr(reject_reason,1,60) r FROM firms WHERE domain IN ('adandywren.com','art-mbm.com','alliancema.co.uk','altus-pm.com','andrewpurnell.co.uk','aristonproperty.co.uk','bpm.london','bluecrystallondon.co.uk','bowood.com','brackenbury-management.co.uk','bunnandco.com','cadmusproperty.co.uk','castlereagh.co.uk','cotleigh.com','dngbm.co.uk','esskay.management','fry.co.uk','genapm.com','hpmllondon.co.uk','idmproperties.com','ccpropman.com','fairoakestatemanagement.co.uk','2mangeproperty.co.uk','adelaidejones.co.uk')
+domain	source	status	r
+aristonproperty.co.uk	forms_used	verified	None
+cadmusproperty.co.uk	forms_used	rejected	site unreachable or blocks bots (blocked)
+ccpropman.com	forms_used	rejected	site unreachable or blocks bots (blocked)
+cotleigh.com	forms_used	rejected	not confirmed corporate (PECR)
+idmproperties.com	forms_used	verified	None
+(5 row(s))
+
+$ sql: SELECT COUNT(*) n FROM suppression WHERE kind='domain' AND value IN ('adandywren.com','art-mbm.com','alliancema.co.uk','altus-pm.com','andrewpurnell.co.uk','aristonproperty.co.uk','bpm.london','bluecrystallondon.co.uk','bowood.com','brackenbury-management.co.uk','bunnandco.com','cadmusproperty.co.uk','castlereagh.co.uk','cotleigh.com','dngbm.co.uk','esskay.management','fry.co.uk','genapm.com','hpmllondon.co.uk','idmproperties.com')
+n
+11
+(1 row(s))
+
+$ sql: SELECT kind, COUNT(*) n FROM suppression GROUP BY kind
+kind	n
+domain	304
+email	24
+name	179
+phone	53
+(4 row(s))
