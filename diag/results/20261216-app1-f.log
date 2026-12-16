@@ -1,0 +1,2 @@
+== diag 20261216-app1-f at 2026-12-16T08:18:16Z (server time UTC) ==
+REJECTED (nothing ran): sql: one read-only statement only

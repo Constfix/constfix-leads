@@ -1,0 +1,33 @@
+== diag 20261216-bug1-ar2 at 2026-12-16T08:18:16Z (server time UTC) ==
+
+$ sql: SELECT ts, substr(data,1,300) d FROM events WHERE type IN ('area_sweep') ORDER BY id DESC LIMIT 6
+ts	d
+2026-12-16 06:45:17	{"looked": 59, "in_area": 2, "requeued": 2}
+2026-12-16 04:40:14	{"looked": 60, "in_area": 18, "requeued": 18}
+2026-12-16 02:39:02	{"looked": 60, "in_area": 11, "requeued": 11}
+(3 row(s))
+
+$ sql: SELECT value, COUNT(*) n FROM kv WHERE key LIKE 'area1:%' GROUP BY value='no' ORDER BY n DESC
+value	n
+no	148
+landline 441344985266	31
+(2 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'area_sweep_%'
+key	value
+area_sweep_start:1	2026-12-16 02:36:38
+(1 row(s))
+
+$ sql: SELECT f.status, COUNT(*) n FROM firms f WHERE f.id IN (SELECT firm_id FROM events WHERE type='area_requeued') GROUP BY f.status
+status	n
+rejected	20
+verified	11
+(2 row(s))
+
+$ leadbot checker.area --report --days 3 --examples 30 --fetch-extra
+Area rejects in the last 3 days decided again (crawl cache; 1 pages read politely). Back in area still have to pass PECR, still-alive and the form checks.
+
+    45  area unknown: looked at
+   110  outside area: looked at
+
+Back in area (up to 30):
