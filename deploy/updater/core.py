@@ -229,7 +229,8 @@ MODULES: dict[str, dict] = {
     "audit": {"pos": {"checks", "rotation", "all"}, "flags": {}},
     "livewatch": {"pos": set(), "flags": {"--minutes": _int(1, 1440)}},
     "golive_check": {"pos": set(), "flags": {}},
-    "checker.recheck": {"pos": set(), "flags": {"--limit": _int(1, 5000), "--refact-all": None}},
+    "checker.recheck": {"pos": set(), "flags": {"--limit": _int(1, 5000), "--refact-all": None,
+                                                "--no-sales-cache": None}},
     "checker.email_cleanup": {"pos": set(), "flags": {}},
     # --loosened: read-only list; --watch (B6): read-only per-day supply / rotation-wave / opt-out watch, last 7 days
     "supply": {"pos": set(), "flags": {"--report": None, "--loosened": None, "--watch": None}},
