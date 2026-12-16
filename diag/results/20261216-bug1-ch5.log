@@ -1,0 +1,505 @@
+== diag 20261216-bug1-ch5 at 2026-12-16T04:09:06Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, f.source, f.firm_type, f.status FROM firms f WHERE f.status IN ('verified','contacted','replied','approved') AND f.segment='core' AND f.source NOT IN ('companies_house','ch_bulk') AND f.company_no IS NOT NULL ORDER BY f.id LIMIT 1500
+id	name	source	firm_type	status
+20	GB-CHC-228514	brave	supported / social housing provider	verified
+30	Letting Agents and Property Management Chelsea SW3	brave	letting agent that manages property	contacted
+32	Ashdown Marks Ltd	brave	letting agent that manages property	verified
+33	Property Agent in London · Greater London Properties	brave	letting agent that manages property	contacted
+35	Grange London	brave	letting agent that manages property	verified
+43	London EC2M	brave	letting agent that manages property	contacted
+89	Rory MacDonald	brave	property management firm	contacted
+116	ABC Gone	forms_used	letting agent that manages property	verified
+117	Able Estates	forms_used	letting agent that manages property	verified
+118	Accommodate Management	forms_used	letting agent that manages property	verified
+119	Acquire Estate Agents	forms_used	letting agent that manages property	verified
+127	Alexandre Boyes	forms_used	letting agent that manages property	verified
+129	Alter & Cope	forms_used	letting agent that manages property	verified
+130	Amanah Asset Management	forms_used	property management firm	verified
+132	Andrew Stevens	forms_used	letting agent that manages property	verified
+135	Anthony Charles	forms_used	letting agent that manages property	verified
+136	Anthony James Manser	forms_used	letting agent that manages property	verified
+140	Ashton Reeves	forms_used	letting agent that manages property	verified
+143	Aspire Block and Estate Management	forms_used	property management firm	verified
+144	Assure Move	forms_used	letting agent that manages property	verified
+145	Atlas Property Management Services	forms_used	property management firm	verified
+146	Avrasons	forms_used	letting agent that manages property	verified
+148	B Bailey & Co	forms_used	property management firm	verified
+149	B2B Property Management (B2BPM)	forms_used	property management firm	verified
+150	Ballymore Asset Management (baml)	forms_used	property management firm	verified
+159	Bitiel Homes	forms_used	property management firm	verified
+161	Blakestanley	forms_used	letting agent that manages property	verified
+162	Blue Horizon Property Management	forms_used	property management firm	verified
+165	Bryan Maher	forms_used	letting agent that manages property	verified
+167	Butler & Stag	forms_used	letting agent that manages property	verified
+169	Capitol Management	forms_used	letting agent that manages property	verified
+170	Capstone Management	forms_used	block manager	verified
+173	Carter Rose Property Group	forms_used	letting agent that manages property	verified
+179	Chalk Street Estates	forms_used	letting agent that manages property	verified
+180	Charles Russell Estate Agents	forms_used	letting agent that manages property	verified
+182	CHISEL	forms_used	housing association	verified
+185	Circa Property	forms_used	letting agent that manages property	verified
+186	Circle Supported Homes	forms_used	property / block management (SIC 68320)	verified
+191	Cockburn Estate Agents	forms_used	letting agent that manages property	verified
+193	Common Ground Estates	forms_used	block manager	verified
+198	Cromwells Estate Agents	forms_used	letting agent that manages property	verified
+200	Cubitt & West	forms_used	letting agent that manages property	verified
+205	DENS	forms_used	property management firm	verified
+206	Diamond Move	forms_used	letting agent that manages property	verified
+211	Edward Taub	forms_used	letting agent that manages property	verified
+213	EHSL Supported Housing	forms_used	housing association	verified
+214	Elizabeth Wightwick	forms_used	letting agent that manages property	verified
+218	Elms Estates	forms_used	letting agent that manages property	verified
+219	Empire Chase	forms_used	letting agent that manages property	verified
+221	Este Management	forms_used	property management firm	verified
+222	Ever Present	forms_used	block manager	verified
+224	Evolve Housing + Support	forms_used	housing association	verified
+226	Excel Property Services	forms_used	letting agent that manages property	verified
+227	Fairdeal Properties	forms_used	block manager	verified
+229	Featherstone Leigh	forms_used	letting agent that manages property	verified
+230	Finlay Brewer	forms_used	letting agent that manages property	verified
+233	Foxley and Harris	forms_used	letting agent that manages property	verified
+235	Fuller Gilbert	forms_used	letting agent that manages property	verified
+236	Fynders	forms_used	property management firm	verified
+238	Gardiner Residential	forms_used	letting agent that manages property	verified
+240	Gibbs Gillespie	forms_used	letting agent that manages property	verified
+241	Gibson Lane	forms_used	letting agent that manages property	verified
+243	Goodfellows	forms_used	letting agent that manages property	verified
+247	Greenlands	forms_used	letting agent that manages property	verified
+248	Greens Property	forms_used	letting agent that manages property	verified
+249	Griffin Stevens	forms_used	letting agent that manages property	verified
+253	Hansons Estates	forms_used	letting agent that manages property	verified
+255	Harrison Housing	forms_used	almshouse	verified
+256	Harvey W James	forms_used	letting agent that manages property	verified
+258	Heathmore Estate Management	forms_used	property management firm	verified
+261	Hirsch Estates	forms_used	letting agent that manages property	verified
+265	Homelink Estates	forms_used	letting agent that manages property	verified
+267	Hot Property Residential Management	forms_used	property management firm	verified
+270	Howse Group	forms_used	letting agent that manages property	verified
+271	Humphrey and Brand	forms_used	letting agent that manages property	verified
+273	Ignis Safety Solutions	forms_used	managing agent	verified
+274	Independent London	forms_used	letting agent that manages property	verified
+275	Innovus (incl. Knight Square Insurance)	forms_used	RMC/RTM managing agent	verified
+278	Islington Properties	forms_used	block manager	verified
+282	JH Property Management	forms_used	property management firm	verified
+285	Jo & Co Property Management	forms_used	property management firm	verified
+286	Joclar Property Management	forms_used	property management firm	verified
+287	John Thorogood	forms_used	letting agent that manages property	verified
+290	Kallars	forms_used	property management firm	verified
+293	Kennedy Mulcare	forms_used	block manager	verified
+296	KMP Solutions	forms_used	block manager	verified
+297	Kravens	forms_used	letting agent that manages property	verified
+298	Kubie Gold	forms_used	letting agent that manages property	verified
+301	Latymers Estate Agents	forms_used	letting agent that manages property	verified
+306	Livin Estate Agents	forms_used	letting agent that manages property	verified
+307	Living Residential	forms_used	letting agent that manages property	verified
+309	Locus Estates	forms_used	letting agent that manages property	verified
+311	Lords Property	forms_used	letting agent that manages property	verified
+313	LT Property Services	forms_used	property management firm	verified
+314	M2 Property	forms_used	letting agent that manages property	verified
+317	Major Estate	forms_used	letting agent that manages property	verified
+320	Marlborough Homes	forms_used	letting agent that manages property	verified
+322	Mary Seacole Housing Association	forms_used	housing association	verified
+323	MB Housing Management	forms_used	property management firm	verified
+329	Morello Estates	forms_used	property management firm	verified
+333	MW Blockman	forms_used	block manager	verified
+334	My Home Lettings & Sales (My Home UK)	forms_used	letting agent that manages property	verified
+335	Mylako	forms_used	block manager	verified
+336	Naylius McKenzie	forms_used	letting agent that manages property	verified
+337	Neil Douglas Block & Estate Management	forms_used	property management firm	verified
+339	Next Home	forms_used	letting agent that manages property	verified
+342	Nightingale Page Hickman & Bishop (NPH&B)	forms_used	block manager	verified
+343	NOVO Property Management	forms_used	property management firm	verified
+344	Oak Block Management	forms_used	block manager	verified
+345	Oakmont Property Consultants	forms_used	letting agent that manages property	verified
+346	One YMCA	forms_used	supported / social housing provider	verified
+347	Parc Properties Management	forms_used	property management firm	verified
+348	Parris Residential	forms_used	letting agent that manages property	verified
+351	Pensar Property Management	forms_used	block manager	verified
+354	Platinum Associates	forms_used	property management firm	verified
+356	Portico	forms_used	letting agent that manages property	verified
+359	Proactive Block Management (PBM Limited)	forms_used	block manager	verified
+360	Procuro	forms_used	property management firm	verified
+362	Property Fusion	forms_used	block manager	verified
+363	Property Hub Ltd	forms_used	block manager	verified
+366	Property Sisters	forms_used	letting agent that manages property	verified
+367	Qbit Property Management	forms_used	property management firm	verified
+371	RDSE Property Management	forms_used	block manager	verified
+383	Rochester Place	forms_used	letting agent that manages property	verified
+387	Rose & Co Estates	forms_used	block manager	verified
+388	Rubican	forms_used	block manager	verified
+389	Russell Collins	forms_used	letting agent that manages property	verified
+391	Samuel Estates	forms_used	letting agent that manages property	verified
+392	Sandra Davidson	forms_used	letting agent that manages property	verified
+399	Sinclair Hammelton	forms_used	letting agent that manages property	verified
+402	SouthEast Block Management	forms_used	block manager	verified
+403	Southern Counties Management	forms_used	property management firm	verified
+404	Southern Oaks	forms_used	supported / social housing provider	verified
+405	Southernbrook	forms_used	letting agent that manages property	verified
+406	Space Estates (Rumball Sedgwick Block Management)	forms_used	letting agent that manages property	verified
+407	Spencer & Sener	forms_used	letting agent that manages property	verified
+409	Squires Estates	forms_used	letting agent that manages property	verified
+410	St Christopher's Fellowship	forms_used	supported / social housing provider	verified
+413	ST Walsh LLP	forms_used	property management firm	verified
+419	Sussex Block Management	forms_used	block manager	verified
+426	The Soulutionists	forms_used	block manager	verified
+427	Thomas Christie Almshouse Charity	forms_used	almshouse	verified
+431	Trent Park Properties	forms_used	property management firm	verified
+432	Trust Premier	forms_used	RMC/RTM managing agent	verified
+433	Truuli	forms_used	letting agent that manages property	verified
+434	Tyers Yan Management	forms_used	property management firm	verified
+438	Vantage Residential	forms_used	letting agent that manages property	verified
+441	Victorianz Estates	forms_used	letting agent that manages property	verified
+442	Virtus Property Management	forms_used	property management firm	verified
+444	VX Block Management	forms_used	block manager	verified
+450	William Rose	forms_used	letting agent that manages property	verified
+452	Wiseman Property Group	forms_used	letting agent that manages property	verified
+454	Wyatt Carruthers Jebb (WCJ)	forms_used	property management firm	verified
+457	Zuplex	forms_used	letting agent that manages property	verified
+458	Abbey Estate Agents	forms_used	letting agent that manages property	verified
+459	Abels Residential	forms_used	letting agent that manages property	verified
+462	Addison Grove	forms_used	property management firm	verified
+468	Allen Davies & Co	forms_used	letting agent that manages property	verified
+496	Bold & Reeves	forms_used	property management firm	verified
+497	Bracewells	forms_used	letting agent that manages property	verified
+499	Broadway & West	forms_used	letting agent that manages property	verified
+500	Brookings	forms_used	letting agent that manages property	verified
+501	Brown & Brooke	forms_used	letting agent that manages property	verified
+515	Chris Anthony Estates	forms_used	letting agent that manages property	verified
+518	City Fox	forms_used	letting agent that manages property	verified
+519	Citydeal Estates	forms_used	letting agent that manages property	verified
+527	Daniel Rose Residential	forms_used	letting agent that manages property	verified
+528	Daniel Watney	forms_used	property management firm	verified
+538	Elev8 Fire Engineering	forms_used	property management firm	verified
+542	Estate Management London	forms_used	property management firm	verified
+546	Feliks Augustine	forms_used	letting agent that manages property	verified
+560	Franklyn James	forms_used	letting agent that manages property	verified
+567	Grangeview Estates	forms_used	letting agent that manages property	verified
+570	Hane Estate Agents	forms_used	property management firm	verified
+571	Harsun & Co	forms_used	letting agent that manages property	verified
+576	Horton and Garton	forms_used	letting agent that manages property	verified
+578	Hunter & Bloomfield	forms_used	letting agent that manages property	verified
+584	James Hayward	forms_used	letting agent that manages property	verified
+586	John Bowley and Sherwood Almshouses	forms_used	almshouse	verified
+590	Kenniston and Associates	forms_used	letting agent that manages property	verified
+596	Lexingtons	forms_used	letting agent that manages property	verified
+597	Lint Group	forms_used	letting agent that manages property	verified
+608	McDowalls	forms_used	letting agent that manages property	verified
+613	Moore Fire	forms_used	managing agent	verified
+619	Payne & Co	forms_used	letting agent that manages property	verified
+624	Property Initiatives	forms_used	property management firm	verified
+631	Realty Management	forms_used	property management firm	verified
+633	River Habitat	forms_used	letting agent that manages property	verified
+635	Rosindale Pavitt	forms_used	letting agent that manages property	verified
+641	Sam Cain	forms_used	letting agent that manages property	verified
+644	Sapphire Property Management	forms_used	property management firm	verified
+654	Stanford Estates	forms_used	letting agent that manages property	verified
+665	The Property Manager	forms_used	letting agent that manages property	verified
+670	Trading Places	forms_used	letting agent that manages property	verified
+671	Tuckerman Residential	forms_used	letting agent that manages property	verified
+675	Wade Residential	forms_used	letting agent that manages property	verified
+677	Wenlock & Taylor	forms_used	letting agent that manages property	verified
+680	Xchange Property Services	forms_used	letting agent that manages property	verified
+682	1st Avenue	forms_used	letting agent that manages property	verified
+684	Abby Homes	forms_used	letting agent that manages property	verified
+687	AIH Property Group	forms_used	property management firm	verified
+688	Alexanders Estate Agents	forms_used	letting agent that manages property	verified
+691	Amity Estates	forms_used	letting agent that manages property	verified
+692	Andrew Lloyd Estates	forms_used	property management firm	verified
+694	Appointmoor Estates	forms_used	block manager	verified
+699	Ayers & Cruiks	forms_used	block manager	verified
+704	Barringtons Property	forms_used	letting agent that manages property	verified
+705	Bennington Green	forms_used	property management firm	verified
+708	Blocks Alliance	forms_used	block manager	verified
+709	BLR Property Management	forms_used	property management firm	verified
+710	Boydens	forms_used	block manager	verified
+720	Christies Residential	forms_used	letting agent that manages property	verified
+722	Claughtons	forms_used	letting agent that manages property	verified
+728	Cooper Hirst	forms_used	block manager	verified
+729	Cornerstone Property Management	forms_used	property management firm	verified
+730	Cray & Norton	forms_used	letting agent that manages property	verified
+733	Daniel Cobb	forms_used	letting agent that manages property	verified
+735	David Bright Estates	forms_used	letting agent that manages property	verified
+741	Devenports	forms_used	letting agent that manages property	verified
+747	East Block Group	forms_used	property management firm	verified
+748	East Homes Estates	forms_used	letting agent that manages property	verified
+749	Eastons	forms_used	letting agent that manages property	verified
+751	Easymove EA	forms_used	letting agent that manages property	verified
+754	Eli-G Estates	forms_used	letting agent that manages property	verified
+756	Essex Properties	forms_used	block manager	verified
+760	Focus Properties	forms_used	letting agent that manages property	verified
+764	Foxbrush Property	forms_used	managing agent	verified
+765	Freehold Estate Management	forms_used	property management firm	verified
+766	Garrett Whitelock	forms_used	letting agent that manages property	verified
+768	Gower Dawes	forms_used	letting agent that manages property	verified
+770	Grapevine Residential Lettings	forms_used	letting agent that manages property	verified
+773	Haig Housing Trust	forms_used	housing association	verified
+774	Hamiltons Sales and Lettings	forms_used	letting agent that manages property	verified
+775	Hamlet Homes	forms_used	letting agent that manages property	verified
+776	Hanley Estates	forms_used	property management firm	verified
+778	Harrington Green	forms_used	property management firm	verified
+783	HC Block & Estate Management	forms_used	property management firm	verified
+784	Heath Estates	forms_used	letting agent that manages property	verified
+790	Hobarts	forms_used	letting agent that manages property	verified
+795	Homes Property Services (HPS)	forms_used	block manager	verified
+797	Hudsons Property	forms_used	block manager	verified
+799	ICE Cleaning	forms_used	property management firm	verified
+806	iProperties	forms_used	letting agent that manages property	verified
+807	IV Property Management	forms_used	block manager	verified
+809	Jeremy Clive	forms_used	independent residential estate agent with lettings and management	verified
+812	Just Move Property	forms_used	letting agent that manages property	verified
+815	Kent Property Management	forms_used	property management firm	verified
+816	Kenton Homes	forms_used	letting agent that manages property	verified
+818	Kirkby Diamond	forms_used	letting agent that manages property	verified
+820	Knight Young Properties	forms_used	letting agent that manages property	verified
+823	LDG	forms_used	letting agent that manages property	verified
+824	LK Property Professionals	forms_used	property management firm	verified
+825	Llewellyn & Co	forms_used	letting agent that manages property	verified
+826	London Move	forms_used	property management firm	verified
+827	Look Ahead Care, Support and Housing	forms_used	supported / social housing provider	verified
+828	Love Property Management	forms_used	property management firm	verified
+831	Malcolm Properties	forms_used	letting agent that manages property	verified
+834	Marble Sales and Lettings	forms_used	letting agent that manages property	verified
+835	Mark Beaumont	forms_used	letting agent that manages property	verified
+837	Marten & Carnaby	forms_used	block manager	verified
+838	Martin Brookes	forms_used	letting agent that manages property	verified
+841	McCartney Sales & Lettings	forms_used	letting agent that manages property	verified
+842	McMahon & Partners	forms_used	block manager	verified
+843	Medway Premier Homes	forms_used	block manager	verified
+846	Move Inn Estates	forms_used	letting agent that manages property	verified
+851	Next Step Estates	forms_used	letting agent that manages property	verified
+853	North Kent Property Management (NKPM)	forms_used	property management firm	verified
+854	Oak & Acre Estate Agents	forms_used	letting agent that manages property	verified
+858	OS Lettings	forms_used	letting agent that manages property	verified
+860	Paige & Co	forms_used	property management firm	verified
+861	Park Estates	forms_used	letting agent that manages property	verified
+862	Park Heath	forms_used	letting agent that manages property	verified
+864	Paul Simon Estate Agents	forms_used	letting agent that manages property	verified
+865	Paul Wallace	forms_used	letting agent that manages property	verified
+866	Pembroke Property Management	forms_used	property management firm	verified
+869	Pollard Machin	forms_used	letting agent that manages property	verified
+870	Porchlight	forms_used	letting agent that manages property	verified
+871	Porters Estate Agents Balham	forms_used	property management firm	verified
+875	Property Partners Management	forms_used	block manager	verified
+876	Property Shop (A Property Shop Ltd)	forms_used	property management firm	verified
+880	Raven Housing Trust	forms_used	housing association	verified
+885	Robert Vincent Estate Agents	forms_used	letting agent that manages property	verified
+887	S. R. Wood & Son (Property Management)	forms_used	property management firm	verified
+888	Salter Rex	forms_used	letting agent that manages property	verified
+894	Shores Properties	forms_used	property management firm	verified
+896	Sonia Estates	forms_used	letting agent that manages property	verified
+897	Sorrell (HVG Sorrell)	forms_used	property management firm	verified
+899	Space Residential	forms_used	letting agent that manages property	verified
+903	Stamfords	forms_used	letting agent that manages property	verified
+904	Stapleton Long	forms_used	letting agent that manages property	verified
+907	SW Block & Estate Management	forms_used	property management firm	verified
+910	The Harpur Trust (almshouses)	forms_used	almshouse	verified
+913	The Shires Estate Management	forms_used	managing agent	verified
+918	Transform Housing & Support	forms_used	housing association	verified
+919	Traynor & Co	forms_used	managing agent	verified
+922	TW Property (TW Block Management)	forms_used	block manager	verified
+924	Urban Patchwork	forms_used	letting agent that manages property	verified
+925	Urban Village Homes	forms_used	letting agent that manages property	verified
+927	Watts Group	forms_used	housing association	verified
+928	We Are Lettings	forms_used	letting agent that manages property	verified
+930	Westbourne Block Management	forms_used	property management firm	verified
+931	Wetlands Property	forms_used	letting agent that manages property	verified
+935	WN Properties	forms_used	letting agent that manages property	verified
+936	Woodstock Management	forms_used	property management firm	verified
+938	YMCA Southend	forms_used	supported / social housing provider	verified
+939	York Estates	forms_used	letting agent that manages property	verified
+941	Alternative Property Services	forms_used	letting agent that manages property	verified
+943	Amber and Co	forms_used	letting agent that manages property	verified
+946	Ariston Property	forms_used	letting agent that manages property	verified
+951	Barrain	forms_used	letting agent that manages property	verified
+955	Bond & Sherwill	forms_used	letting agent that manages property	verified
+958	Brownstones Property Services	forms_used	letting agent that manages property	verified
+961	Callaways Estate Agents (Block & Estate Management)	forms_used	block manager	verified
+962	Castles Estate Agents	forms_used	letting agent that manages property	verified
+966	Cleaver Property Management	forms_used	property management firm	verified
+968	Collinson Hall	forms_used	letting agent that manages property	verified
+973	Diamond Managing Agents	forms_used	managing agent	verified
+974	Dimension Estates	forms_used	letting agent that manages property	verified
+975	Docklands Estates (Wapping)	forms_used	letting agent that manages property	verified
+977	Drewery	forms_used	letting agent that manages property	verified
+978	E10 Homes	forms_used	letting agent that manages property	verified
+979	Easthaus	forms_used	letting agent that manages property	verified
+980	Eldridge Estates	forms_used	letting agent that manages property	verified
+981	Elite & Co	forms_used	letting agent that manages property	verified
+982	Elkay Properties	forms_used	letting agent that manages property	verified
+988	Golden Eagle International	forms_used	letting agent that manages property	verified
+989	Graves Son & Pilcher (GSP)	forms_used	letting agent that manages property	verified
+990	Griffin Group (block management arm)	forms_used	block manager	verified
+991	Hair & Son	forms_used	letting agent that manages property	verified
+992	Halliwell Marks	forms_used	letting agent that manages property	verified
+996	Harry Charles	forms_used	letting agent that manages property	verified
+998	Heritage Management	forms_used	property management firm	verified
+999	HES Estate Management	forms_used	property management firm	verified
+1003	Hoods Residential	forms_used	letting agent that manages property	verified
+1006	J Property Management	forms_used	property management firm	verified
+1007	James Estate Agents	forms_used	letting agent that manages property	verified
+1008	JDM Estate Agents	forms_used	letting agent that manages property	verified
+1012	Kenwood Estates	forms_used	letting agent that manages property	verified
+1015	Knights Lettings	forms_used	letting agent that manages property	verified
+1017	Languard Property Management	forms_used	property management firm	verified
+1019	Lifestyle Property Agents	forms_used	letting agent that manages property	verified
+1025	LPandM	forms_used	letting agent that manages property	verified
+1026	Lucie White	forms_used	letting agent that manages property	verified
+1027	Luxe Residential	forms_used	letting agent that manages property	verified
+1032	Milestone & Collis	forms_used	letting agent that manages property	verified
+1033	Montalt Management	forms_used	property management firm	verified
+1035	My Home Bespoke (My Home Online)	forms_used	letting agent that manages property	verified
+1036	Neilson Bauer	forms_used	letting agent that manages property	verified
+1041	Oakland Estates	forms_used	letting agent that manages property	verified
+1045	Paul & Co	forms_used	letting agent that manages property	verified
+1050	PMUK (Property Manager UK)	forms_used	property management firm	verified
+1053	Primeview Estates	forms_used	letting agent that manages property	verified
+1057	Proper Local	forms_used	letting agent that manages property	verified
+1058	Property2Let	forms_used	letting agent that manages property	verified
+1060	Quilliam	forms_used	letting agent that manages property	verified
+1062	Realocate	forms_used	letting agent that manages property	verified
+1063	Redwood Estate Management	forms_used	property management firm	verified
+1064	Regions Estates	forms_used	letting agent that manages property	verified
+1065	Rentals and Sales	forms_used	letting agent that manages property	verified
+1074	Southall Estate Agents	forms_used	letting agent that manages property	verified
+1076	Strawberry Star	forms_used	letting agent that manages property	verified
+1079	Sussex Estate Management	forms_used	property management firm	verified
+1081	Taylor Gibbs	forms_used	letting agent that manages property	verified
+1086	Turners Property	forms_used	letting agent that manages property	verified
+1088	Village Estates	forms_used	letting agent that manages property	verified
+1089	Vine Estates	forms_used	letting agent that manages property	verified
+1092	Walthams	forms_used	letting agent that manages property	verified
+1093	Wonderlease	forms_used	letting agent that manages property	verified
+1094	Yes Properties	forms_used	letting agent that manages property	verified
+1099	Ashley Milton	forms_used	letting agent that manages property	verified
+1102	Blakeney Leigh	forms_used	property management firm	verified
+1117	D&S Property Management	forms_used	property management firm	contacted
+1121	Douglas and Maxwell Estates	forms_used	property management firm	verified
+1124	Eaves Property Management Services	forms_used	property management firm	verified
+1125	Gareth James	forms_used	letting agent that manages property	verified
+1127	Gravity Estates	forms_used	letting agent that manages property	verified
+1129	Hallmark Property Management	forms_used	property management firm	contacted
+1130	Heaven Estate Agent	forms_used	letting agent that manages property	verified
+1133	Hestia	forms_used	supported / social housing provider	verified
+1139	Howard Block Management	forms_used	block manager	contacted
+1141	Howlett Residential	forms_used	letting agent that manages property	verified
+1145	Jeffrey Nicholas	forms_used	letting agent that manages property	verified
+1146	Jennings Residential	forms_used	letting agent that manages property	verified
+1149	Knight Bishop	forms_used	letting agent that manages property	contacted
+1150	Lamberts Chartered Surveyors	forms_used	block manager	verified
+1155	London Estates	forms_used	letting agent that manages property	contacted
+1158	Merlin Estates	forms_used	property management firm	verified
+1161	Pavilion Property Services	forms_used	letting agent that manages property	verified
+1162	PJJS Management Services	forms_used	property management firm	verified
+1163	PMMS Ltd	forms_used	block manager	verified
+1164	POD Management	forms_used	property management firm	verified
+1170	Right Home Estates	forms_used	letting agent that manages property	verified
+1176	SHPM London (Stella Hockley Property Management)	forms_used	property management firm	verified
+1181	Square Space Property	forms_used	letting agent that manages property	verified
+1182	Stella Lange	forms_used	letting agent that manages property	verified
+1185	SW Residential	forms_used	letting agent that manages property	verified
+1188	TLS Lettings	forms_used	letting agent that manages property	contacted
+1191	Verita Property Group	forms_used	block manager	verified
+1193	Westbridge Block Management	forms_used	block manager	contacted
+1292	Fosters	osm	letting agent that manages property	verified
+1296	Surrey Abodes	osm	letting agent that manages property	verified
+1363	Premier Block Management Ltd	directory:tpi	property management firm	verified
+1364	Red Rock Estate & Property Management Ltd	directory:tpi	property management firm	verified
+1365	Rushbrook & Rathbone Ltd	directory:tpi	property management firm	verified
+1368	Accordant Estates Company Limited	directory:tpi	managing agent	verified
+1374	Austin Rees Limited	directory:tpi	managing agent	verified
+1378	Beard and Ayers Limited	directory:tpi	property management firm	contacted
+1388	Clare Warnham Ltd	directory:tpi	property management firm	contacted
+1390	Connect UK (Nationwide) Ltd	directory:tpi	property management firm	verified
+1394	Cube Properties Limited T/A Town and Country Property Services	directory:tpi	letting agent that manages property	verified
+1398	Eastbourne Lettings Limited	directory:tpi	letting agent that manages property	contacted
+1440	Glide Property Management	directory:tpi	property management firm	verified
+1445	Hillcrest Estate Management Limited	directory:tpi	property management firm	verified
+1448	Horizon Management	directory:tpi	block manager	verified
+1449	Hunters Estate & Property Management Ltd	directory:tpi	letting agent that manages property	contacted
+1458	Let Solutions Limited	directory:tpi	block manager	contacted
+1465	NRM Managing Agents Ltd	directory:tpi	property management firm	verified
+1469	Orchard PM Limited	directory:tpi	property management firm	verified
+1470	P&R Management Services (UK) Ltd	directory:tpi	property management firm	verified
+1573	Wilfords London	directory:tpo	letting agent that manages property	verified
+1652	Fairview Lets Ltd	directory:tpo	letting agent with a management department	verified
+1653	Campbell Residential	directory:tpo	property management firm	verified
+1729	Seoul Residential	directory:tpo	letting agent that manages property	verified
+1739	Ara Environmental Ltd	directory:lca	housing association	contacted
+1817	Streetwise Lettings	directory:tpo	letting agent that manages property	verified
+1819	Swan Property Management	directory:tpo	letting agent that manages property	verified
+1872	KT Residential Ltd	directory:tpo	property management firm	contacted
+1953	West Surrey Lettings	directory:tpo	letting agent that manages property	contacted
+1954	DeMachin Property Asset Management	directory:tpo	letting agent that manages property	verified
+2061	Fortis Lettings	directory:tpo	block manager	verified
+2063	Rose Lettings	directory:tpo	letting agent that manages property	verified
+2275	Phoenix Compliancy Management Limited	directory:lca	housing association	contacted
+2388	Mashki London	directory:tpo	property management firm	verified
+2389	Reading Estate Agent Ltd	directory:tpo	letting agent that manages property	verified
+2393	Easy Properties London Limited	directory:tpo	letting agent that manages property	verified
+2434	Druce Chiswick	directory:tpo	letting agent that manages property	verified
+2435	JV Lets	directory:tpo	letting agent that manages property	contacted
+2470	Keeleys Lettings Ltd	directory:tpo	letting agent that manages property	verified
+2483	Energy Footprint Ltd T/A Ensure Safety & Compliance	directory:fia	housing association	contacted
+2526	Bright Fox Lettings & Property Management	directory:tpo	property management firm	contacted
+2527	Reliance Residential Limited	directory:tpo	letting agent that manages property	verified
+2569	IDM Property Management LLP	directory:tpo	property management firm	verified
+2630	Mayhew Estates Lettings Limited	directory:tpo	letting agent that manages property	verified
+2631	Mrs Fix It Management Ltd	directory:tpo	letting agent that manages property	verified
+2692	Watsons Letting Agents	directory:tpo	letting agent that manages property	verified
+2693	Winchester White Letting Agents Ltd	directory:tpo	letting agent that manages property	verified
+3099	LEXADON PROPERTY MANAGEMENT LIMITED	ico	letting agent that manages property	contacted
+3100	DEX PROPERTY MANAGEMENT LIMITED	ico	property management firm	verified
+3103	GMS ESTATES LIMITED	ico	letting agent that manages property	verified
+3105	BSG PROPERTY SERVICES LIMITED	ico	supported / social housing provider	verified
+3109	KEATING ESTATES LIMITED	ico	property management firm	verified
+3110	LOROMAH ESTATES LIMITED	ico	letting agent that manages property	verified
+3137	Priority Management Services Limited	directory:tpo	letting agent that manages property	verified
+3140	The Personal Agent Lettings & Management Ltd	directory:tpo	letting agent that manages property	verified
+3142	Owen Isherwood (Guildford) Limited	directory:rics	property management firm	verified
+3153	Hi Residential	brave	letting agent that manages property	verified
+3165	FDIS Inspector-Led	brave	managing agent	verified
+3170	Fire Guard Services	brave	letting agent that manages property	contacted
+3175	ZFA Group	brave	property management firm	contacted
+3194	Regal Estates	brave	letting agent that manages property	verified
+3198	Majestic Properties	brave	letting agent that manages property	contacted
+3202	Trusted Local Agent	brave	letting agent that manages property	contacted
+3207	Right to Manage	brave	RMC/RTM managing agent	verified
+3218	Howard Morley & Sons	brave	letting agent that manages property	verified
+3221	Kavu	brave	letting agent that manages property	verified
+3228	AH&L	brave	letting agent that manages property	contacted
+3300	Just Management	brave	property management firm	verified
+3305	Arcadia Law	brave	managing agent	verified
+3310	Aston Pearl	brave	letting agent that manages property	verified
+3314	Property Partners North London Limited	brave	letting agent that manages property	verified
+3317	Austin Chambers And Co	brave	letting agent that manages property	verified
+3327	Best Rates and Service	brave	letting agent that manages property	verified
+3350	BluNest Property	brave	letting agent that manages property	verified
+3370	2ManageProperty	brave	block manager	contacted
+3373	The Letting Agency	directory:tpo	letting agent that manages property	verified
+3378	Mauger Residential Ltd	directory:tpo	letting agent that manages property	verified
+3382	Nicholas Estate Agents And NEA Lettings	directory:tpo	letting agent that manages property	verified
+3383	Warren (London) Ltd	directory:tpo	letting agent that manages property	verified
+3385	London Villa	directory:tpo	letting agent that manages property	verified
+3386	Grand Properties London	directory:tpo	letting agent that manages property	verified
+3389	Rochester Lettings	directory:tpo	letting agent that manages property	verified
+3398	HJC Lettings Ltd	directory:tpo	letting agent that manages property	verified
+3411	Corpium	brave	letting agent that manages property	verified
+3424	Remanco	brave	property management firm	verified
+3425	Vesta Property Solutions	brave	property management firm	contacted
+3444	Cityrez	brave	letting agent that manages property	contacted
+3451	Stones Residential	directory:tpo	letting agent that manages property	verified
+3455	Blake Property Management North Ltd.	directory:tpo	block manager	verified
+3457	Groves Residential	directory:tpo	letting agent that manages property	verified
+3458	TRH Residential Ltd	directory:tpo	letting agent that manages property	verified
+3466	Prime London	directory:tpo	letting agent that manages property	verified
+3468	KPS London Ltd	directory:tpo	property management firm	verified
+3469	Real Estate Management (UK) Ltd	directory:tpo	property management firm	verified
+3471	The Home Management Company Limited	directory:tpo	letting agent that manages property	verified
+3472	SRB Property Management	directory:tpo	property management firm	verified
+3473	Black Velvet Property Management Ltd	directory:tpo	letting agent that manages property	verified
+3474	Theori Housing Management Services Limited	directory:tpo	letting agent that manages property	verified
+3475	A H Lansley Residential Ltd	directory:tpo	letting agent that manages property	verified
+3477	James Bailey Sales & Lettings	directory:tpo	letting agent that manages property	contacted
+3479	Abby Waters Management Ltd	directory:tpo	letting agent that manages property	verified
+(500 row(s), capped at 500)
