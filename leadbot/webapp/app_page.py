@@ -17,6 +17,7 @@ background:rgba(214,69,69,.10);border-radius:6px}.set .ok{color:var(--good);font
 .qf input{width:100%;min-height:40px;margin:4px 0;border-radius:10px;border:1px solid rgba(127,127,127,.35);
 background:var(--bg);color:var(--fg);font-size:16px;padding:0 10px}
 .msg summary{padding:6px 0}.msg summary b{font-weight:600}
+.set input.kin{width:100%;flex:1 1 220px}
 #toast{position:fixed;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:8;display:none;
 background:var(--fg);color:var(--bg);border-radius:12px;padding:10px 12px;font-size:14px;align-items:center;gap:10px;
 justify-content:space-between;box-shadow:0 4px 14px rgba(0,0,0,.25)}#toast button{border:0;border-radius:8px;
@@ -30,6 +31,7 @@ const A = {};                                  // last answer per API op
 let rsub = "failures", openMsg = 0, scrollMsg = false, toastT = null;
 const DAYSEL = {};                              // days being edited, per setting id
 const DRAFT = {}, SERR = {}, SAVED = {}, SFIX = {};         // APP1: typed-but-unsaved values, refusals, last save, per setting id
+const KDRAFT = {}, KGEN = new Set();          // B4 17 Dec: AI-calls keys typed but not saved yet (this page's memory only)
 const KIND_ICON = {reply: "💬", complaint: "🚫", spam_stop: "🛑", captcha: "🧩", alert: "⚠️", byhand: "📮", problem: "🛠",
   kit: "📎", warm: "🤝", pulse: "⏱", report: "📊", failures: "🧯", ai: "🤖", supply: "📦", info: "•"};
 const DAYN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -202,9 +204,30 @@ function vSettings() {
       <span class="sub">${esc(when(l.ts))} · ${esc(l.by)}${l.note ? " · " + esc(l.note) : ""}${l.undone ? " · undone" : ""}</span></span>
       ${l.can_undo ? `<button class="pbtn" data-app="undo" data-l="${+l.id}">Undo</button>` : ""}</div>`).join("");
   h += card("Changes (who, when)", log || `<div class="sub">No changes yet.</div>`);
+  h += vKeys();
   h += vVoice();
   h += `<div class="sub" style="margin:4px 2px 12px">${esc(S.secrets || "")}</div>`;
   return h;
+}
+
+function vKeys() {                // B4 17 Dec (Ray 01:06): the AI-calls line and voice keys from the phone. A saved value
+  const V = A.voice;               // never comes back: only 'set ✓' / 'not set' (and the last 3 digits of his own numbers)
+  if (!V || !V.keys || !V.keys.length) return "";
+  const pending = Object.keys(KDRAFT).filter(k => String(KDRAFT[k]).trim() !== "").length + KGEN.size;
+  const rows = V.keys.map(k => {
+    const st = k.set ? `<span class="val" style="color:var(--good)">set ✓${k.ends ? " · ends " + esc(k.ends) : ""}</span>` : `<span class="sub">not set</span>`;
+    let ctl;
+    if (k.input === "choice") {
+      const cur = KDRAFT[k.key] || k.value;
+      ctl = `<div class="chips">${(k.choices || []).map(c => `<button data-app="vkchoice" data-id="${esc(k.key)}" data-v="${esc(c)}" class="${cur === c ? "on" : ""}">${esc(c)}</button>`).join("")}</div>`;
+    } else {
+      ctl = `<div class="edit"><input class="kin" type="${k.input === "password" ? "password" : "text"}" id="vk-${esc(k.key)}" data-vkey="${esc(k.key)}" value="${esc(KDRAFT[k.key] || "")}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"${k.key === "SIP_CALLER_ID" || k.key === "VOICE_TEST_NUMBER" ? ' inputmode="tel"' : ""} placeholder="${k.set ? "saved: type only to replace it" : ""}">` +
+        (k.generate ? `<button class="pbtn" data-app="vkgen" data-id="${esc(k.key)}">${KGEN.has(k.key) ? "✓ Will make one" : "Make one for me"}</button>` : "") + `</div>`;
+    }
+    return `<div class="set"><div class="top"><b>${esc(k.label)}</b>${st}</div>${k.help ? `<div class="sub">${esc(k.help)}</div>` : ""}${ctl}</div>`;
+  }).join("");
+  return card("AI calls: phone line and voice keys", `<div class="sub">Type a key and tap Save keys. Saved keys are never shown again (only 'set ✓'); an empty box keeps what's saved. The bot restarts by itself about a minute after a save; the call line picks the keys up within a few minutes, never during a call.</div>${rows}
+    ${pending ? `<div class="draft">Not saved yet: tap Save keys.</div>` : ""}<div class="edit"><button class="pbtn" data-app="vkeys">Save keys</button></div>`);
 }
 
 function vVoice() {               // B4: AI calls - Ray's consent list (numbers masked), OFF until he switches it on
@@ -295,6 +318,8 @@ async function setValue(id, value, fix, quiet) {   // APP1: a refusal is shown n
 document.addEventListener("input", e => {        // remember typing, so another row's Save doesn't wipe it
   const id = e.target && e.target.getAttribute && e.target.getAttribute("data-set");
   if (id) { DRAFT[id] = e.target.value; delete SAVED[id]; }
+  const k = e.target && e.target.getAttribute && e.target.getAttribute("data-vkey");
+  if (k) KDRAFT[k] = e.target.value;              // AI-calls keys: kept only until saved (a re-render keeps them)
 });
 document.addEventListener("keydown", e => {      // the phone keyboard's Done / Enter saves the box
   const id = e.key === "Enter" && e.target && e.target.getAttribute && e.target.getAttribute("data-set");
@@ -343,6 +368,21 @@ document.addEventListener("click", async e => {
         r.onerror = () => rej(new Error("The file couldn't be read.")); r.readAsDataURL(file); });
       b.disabled = true; const r = await appCall("POST", "voice/upload", {name: file.name, data}); b.disabled = false;
       toast(r.text || "Imported."); return appLoad("voice");
+    }
+    if (what === "vkchoice") { KDRAFT[id] = b.getAttribute("data-v"); return render(); }
+    if (what === "vkgen") { if (KGEN.has(id)) KGEN.delete(id); else KGEN.add(id); return render(); }
+    if (what === "vkeys") {
+      document.querySelectorAll("[data-vkey]").forEach(i => { KDRAFT[i.getAttribute("data-vkey")] = i.value; });
+      const values = {};
+      for (const [k, v] of Object.entries(KDRAFT)) if (String(v).trim() !== "") values[k] = String(v).trim();
+      if (!Object.keys(values).length && !KGEN.size) return bhSay("Type a key first (an empty box keeps what's saved).");
+      b.disabled = true;
+      const r = await appCall("POST", "voice/keys", {values, generate: [...KGEN]});
+      b.disabled = false;
+      for (const k of Object.keys(KDRAFT)) delete KDRAFT[k];
+      KGEN.clear();
+      if (A.voice && r.keys) A.voice.keys = r.keys;
+      toast(r.text || "Saved."); return render();
     }
     if (what === "vtest") {
       b.disabled = true; const r = await appCall("POST", "voice/test_call", {}); b.disabled = false;

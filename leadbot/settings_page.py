@@ -61,10 +61,11 @@ button{margin-top:22px;background:#D90000;color:#fff;border:0;padding:12px 26px;
 .ok{background:#e8f5ec;padding:12px;border-radius:8px}"""
 
 
-def read_secrets() -> dict[str, str]:
+def read_secrets(path: Path | None = None) -> dict[str, str]:
+    path = path or SECRETS
     out: dict[str, str] = {}
-    if SECRETS.exists():
-        for line in SECRETS.read_text().splitlines():
+    if path.exists():
+        for line in path.read_text().splitlines():
             if "=" in line and not line.lstrip().startswith("#"):
                 k, v = line.split("=", 1)
                 out[k.strip()] = v
@@ -89,14 +90,24 @@ def parse_outreach_csv(text: str) -> dict[str, str]:
     return env
 
 
-def write_secrets(values: dict[str, str]) -> None:
-    DATA.mkdir(parents=True, exist_ok=True)
+def write_secrets(values: dict[str, str], path: Path | None = None) -> None:
+    """Atomic: a temp file created 600 from the start (never readable by others, not even for a moment), then
+    renamed over secrets.env. Used by this page and by the Mini App's AI-calls keys (app_api.voice_keys_save)."""
+    path = path or SECRETS
+    path.parent.mkdir(parents=True, exist_ok=True)
     lines = ["# ConstFix Leads secrets. Written by the settings page. Never share this file."]
     lines += [f"{k}={v}" for k, v in sorted(values.items()) if v != ""]
-    tmp = SECRETS.with_suffix(".tmp")
-    tmp.write_text("\n".join(lines) + "\n")
-    os.chmod(tmp, 0o600)
-    tmp.replace(SECRETS)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except BaseException:
+        if tmp.exists():
+            tmp.unlink()
+        raise
 
 
 def claim_code(cur: dict[str, str]) -> str:

@@ -190,8 +190,8 @@ LOCKED = (   # rules, not settings: shown read-only, never switchable (not in RE
      None),
     ("Never the info@ mailbox or the 8113 number", "Outreach uses the sales@ mailbox and the 020 3290 8568 line only.",
      ("identity", "never_use")),
-    ("Passwords and keys are not on this page", "They stay on the separate settings page and are never shown here.",
-     None),
+    ("Passwords and keys are never shown here", "They stay on the separate settings page. Only the AI-calls line and "
+     "voice keys can also be typed in here, and once saved they are never shown again (only 'set').", None),
 )
 
 
@@ -762,4 +762,5 @@ def snapshot(ctx, log_n: int = 30) -> dict:
     order = ["Sending", "Forms", "Email", "Wording", "Leads", "AI", "Notifications"]
     return {"groups": [{"name": g, "items": groups[g]} for g in order if g in groups],
             "locked": locked, "log": log,
-            "secrets": "Passwords, API keys and mailbox logins stay on the separate settings page."}
+            "secrets": "Passwords, API keys and mailbox logins stay on the separate settings page (the AI-calls line "
+                       "and voice keys can also be saved above, in 'AI calls: phone line and voice keys')."}

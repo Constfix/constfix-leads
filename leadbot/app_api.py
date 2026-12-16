@@ -22,8 +22,9 @@ log = logging.getLogger("leadbot.app")
 
 GET_OPS = {"settings", "inbox", "report/failures", "report/ai", "report/supply", "quotes", "kit", "voice"}
 POST_OPS = {"settings/set", "settings/undo", "settings/reset", "quotes/add", "quotes/close", "kit/send", "inbox/act",
-            "inbox/done", "voice/upload", "voice/mark", "voice/test_call"}
+            "inbox/done", "voice/upload", "voice/mark", "voice/test_call", "voice/keys"}
 UPLOAD_BODY = 2_100_000          # B4: the AI-calls consent list (xlsx / csv as base64, <= 1.5 MB)
+KEYS_BODY = 8192                 # B4: the AI-calls keys form (a dozen short values)
 INT = re.compile(r"^\d{1,9}$")
 
 
@@ -102,7 +103,116 @@ def voice_view(ctx) -> dict:
     out = consent.listing(ctx)
     out["why_off"] = calls.gate(ctx) or ""
     out["report"] = calls.report(ctx.db)
+    out["keys"] = voice_keys_view(ctx)
     return out
+
+
+# ------------------------------------------------------------------ AI-calls keys from the phone (Ray 17 Dec 01:06)
+# Ray can't reach the localhost settings page from his phone: the AI-calls line and voice keys can also be saved here.
+# Same file and same writer as settings_page.py (secrets.env, chmod 600, atomic); the bot restarts by itself when the
+# file changes and the updater restarts the voice containers (never during a call). A saved value is NEVER sent back:
+# only set / not set (the udp/tcp-style choices, and the last 3 digits of Ray's own two numbers). Only these keys can
+# be written from the app - never the bot token, the AI key or any mailbox. Values never go into a log or an event.
+VOICE_KEYS = ("SIP_SERVER", "SIP_USER", "SIP_PASSWORD", "SIP_CALLER_ID", "SIP_TRANSPORT", "SIP_REGISTER",
+              "VOICE_TEST_NUMBER", "ELEVENLABS_API_KEY", "CARTESIA_API_KEY", "DEEPGRAM_API_KEY",
+              "ASTERISK_ARI_PASSWORD")
+SHOW_END = ("SIP_CALLER_ID", "VOICE_TEST_NUMBER")     # Ray's own numbers: the last 3 digits, so he can check them
+TYPED_HIDDEN = ("SIP_USER",)                         # half of the line's login: typed like a password too
+GENERATE = ("ASTERISK_ARI_PASSWORD",)                # 'make one for me' (only the bot and its phone box use it)
+_CTRL = re.compile(r"[\x00-\x1f\x7f]")
+_HOST = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::\d{1,5})?")
+_CALLER = re.compile(r"\+?\d[\d ()-]{5,22}")
+
+
+def _voice_fields() -> list[tuple[str, str, str, str]]:
+    from .settings_page import FIELDS
+    f = {k: (label, help_, kind) for k, label, help_, kind in FIELDS}
+    return [(k, *f[k]) for k in VOICE_KEYS if k in f]
+
+
+def _choices(kind: str) -> list[str]:
+    return [o for o in kind.split(":", 1)[1].split("|") if o] if kind.startswith("choice") else []
+
+
+def _secrets_file(ctx):
+    from .config import secrets_path
+    return secrets_path(ctx.settings.data_dir)
+
+
+def voice_keys_view(ctx) -> list[dict]:
+    """The AI-calls keys for the app: label, help, set or not - never a saved value."""
+    from .settings_page import read_secrets
+    cur = read_secrets(_secrets_file(ctx))
+    out = []
+    for key, label, help_, kind in _voice_fields():
+        v = cur.get(key, "")
+        item = {"key": key, "label": label, "help": help_, "set": bool(v),
+                "input": "choice" if kind.startswith("choice") else
+                         "password" if kind == "secret" or key in TYPED_HIDDEN else "text",
+                "generate": key in GENERATE}
+        if kind.startswith("choice"):
+            item["choices"] = _choices(kind)
+            item["value"] = v if v in item["choices"] else ""      # udp / tcp, yes / no: not secret
+        if key in SHOW_END and v:
+            item["ends"] = re.sub(r"\D", "", v)[-3:]
+        out.append(item)
+    return out
+
+
+def voice_keys_save(ctx, body: dict, by: str) -> tuple[int, dict]:
+    """Ray's AI-calls keys from the app -> secrets.env. Empty box = keep the saved value."""
+    import secrets as _secrets
+    from .settings_page import read_secrets, write_secrets
+    vals, gen = body.get("values") or {}, body.get("generate") or []
+    if not isinstance(vals, dict) or not isinstance(gen, list) or len(vals) > 20 or len(gen) > 2:
+        raise BadRequest("Bad request.")
+    fields = {k: (label, kind) for k, label, _h, kind in _voice_fields()}
+    new: dict[str, str] = {}
+    for key, v in vals.items():
+        if key not in fields or not isinstance(v, str):
+            raise BadRequest("Bad request.")         # only the AI-calls keys: never another setting
+        label, kind = fields[key]
+        v = v.strip()
+        if v == "":
+            continue
+        if len(v) > 300 or _CTRL.search(v):
+            return 400, {"error": f"{label}: too long or has a line break. Paste it again."}
+        if kind.startswith("choice"):
+            v = v.lower()
+            if v not in _choices(kind):
+                return 400, {"error": f"{label}: choose {' or '.join(_choices(kind))}."}
+        if key == "SIP_SERVER" and not _HOST.fullmatch(v):
+            return 400, {"error": f"{label}: the server name only, like sip.telnyx.com."}
+        if key == "SIP_CALLER_ID":
+            if "2081448113" in re.sub(r"\D", "", v):
+                return 400, {"error": f"{label}: 020 8144 8113 is never used for AI calls."}
+            if not _CALLER.fullmatch(v):
+                return 400, {"error": f"{label}: one of your numbers with country code, like +44 20 ... or +1 ..."}
+        if key == "VOICE_TEST_NUMBER":
+            from .voice import consent
+            if not consent.norm_any_number(v):
+                return 400, {"error": f"{label}: your own phone with country code, like +995 5xx xxx xxx "
+                                      "(never 020 8144 8113)."}
+        new[key] = v
+    for key in gen:
+        if key not in GENERATE or key not in fields:
+            raise BadRequest("Bad request.")
+        new[key] = _secrets.token_urlsafe(24)
+    if not new:
+        return 400, {"error": "Nothing to save: type in a box first."}
+    path = _secrets_file(ctx)
+    cur = read_secrets(path)
+    changed = sorted(k for k, v in new.items() if cur.get(k) != v)
+    if not changed:
+        return 200, {"ok": True, "changed": [], "text": "No change: those are already saved.",
+                     "keys": voice_keys_view(ctx)}
+    cur.update(new)
+    write_secrets(cur, path)                         # chmod 600; the bot and the voice containers restart on it
+    ctx.db.log_event("voice_keys_saved", None, "webapp", {"keys": changed, "by": by[:60]})   # names, never values
+    names = ", ".join(fields[k][0].replace("AI calls: ", "").replace("AI calls voice: ", "") for k in changed)
+    return 200, {"ok": True, "changed": changed, "keys": voice_keys_view(ctx),
+                 "text": f"Saved: {names}. The bot restarts by itself in about a minute; the call line picks the "
+                         "new keys up within a few minutes (never during a call)."}
 
 
 def voice_post(ctx, op: str, body: dict, by: str) -> tuple[int, dict]:
@@ -166,6 +276,8 @@ def post(ctx, op: str, body: dict, user: dict | None) -> tuple[int, dict]:
             return 200, appsettings.reset(ctx, body.get("id"), by)
     except appsettings.SettingError as e:            # APP1: the page offers e.fix as one tap
         return 400, {"error": str(e), **({"fix": e.fix} if getattr(e, "fix", None) else {})}
+    if op == "voice/keys":
+        return voice_keys_save(ctx, body, by)
     if op in ("voice/upload", "voice/mark", "voice/test_call"):
         return voice_post(ctx, op, body, by)
     if op == "quotes/add":
@@ -313,7 +425,8 @@ def handle(h, ctx, method: str, path: str, query: str) -> None:
         if method == "GET":
             code, out = get(ctx, op, query)
         else:
-            body = h._body(UPLOAD_BODY) if op == "voice/upload" else h._body()
+            body = h._body(UPLOAD_BODY) if op == "voice/upload" else h._body(KEYS_BODY) if op == "voice/keys" \
+                else h._body()
             if body is None:
                 return None
             code, out = post(ctx, op, body, getattr(h, "_user", None))
