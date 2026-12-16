@@ -84,11 +84,18 @@ LOOSENED = (
      "since": "2026-12-16 06:13:00",          # co-ops, almshouses rejected 'not confirmed corporate' - the checker now
      "reasons": ("not confirmed corporate",),  # reads FCA society numbers / 'community benefit society', the
      "where": "HOUSING", "match": "housing_provider"},   # regulator number + the RSH list's form, co-op spellings
-)
+    {"name": "form_finder_16dec",             # SUPPLY1: the form-finder fixes of release-0625 / 0654 (live 02:55 UTC:
+     "since": "2026-12-16 02:55:00",          # 'Let's connect' links, home page after a dead contact page, Google /
+     "reasons": ("no usable form without CAPTCHA, no email",),   # Microsoft / Pipedrive embeds, one-line message
+     "where": "NO_FORM_FOUND"},               # boxes, contact boxes without a <form>). Live 16 Dec: 74 firms with
+)                                             # no form found (or only a wrong-purpose one) before them.
 # Extra SQL an entry can name ('where') and a Python test ('match'): which firms of those reasons the loosened
 # rule is about. HOUSING: not the Companies House register firms ('X Housing Ltd' companies: their proof is the
-# register, which the B11 fix doesn't touch).
-WHERE = {"HOUSING": "COALESCE(f.source,'') NOT IN ('ch_bulk','companies_house')"}
+# register, which the B11 fix doesn't touch). NO_FORM_FOUND: not the CAPTCHA forms (Ray: never) nor the sites that
+# say 'no sales approaches' - the finder fixes don't change those.
+WHERE = {"HOUSING": "COALESCE(f.source,'') NOT IN ('ch_bulk','companies_house')",
+         "NO_FORM_FOUND": "f.reject_reason NOT LIKE '%form has a CAPTCHA%' AND f.reject_reason NOT LIKE '%no sales "
+                          "approaches%'"}
 HOUSING_NAME = re.compile(r"(?i)housing|alms-?houses?|\bco-?op(?:erative)?s?\b|cooperative|charit|"
                           r"\bhomes? trust\b|registered provider|social housing")
 
