@@ -1,0 +1,130 @@
+== diag r2-quality-b2 at 2026-12-16T13:57:27Z (server time UTC) ==
+
+$ sql: SELECT COUNT(*) agents, SUM(EXISTS(SELECT 1 FROM ch_bulk c WHERE c.name_norm=a.key)) exact_in_bulk, SUM(EXISTS(SELECT 1 FROM ch_bulk c WHERE c.name_norm=a.key AND c.site IS NOT NULL AND c.site<>'')) bulk_has_site, SUM(EXISTS(SELECT 1 FROM ch_bulk c JOIN firms f ON f.company_no=c.company_no WHERE c.name_norm=a.key)) bulk_firm, SUM(EXISTS(SELECT 1 FROM firms f WHERE lower(f.name) LIKE lower(a.label)||'%')) firm_by_name FROM ch_agents a WHERE a.blocks>=3 AND a.firm_id IS NULL AND COALESCE(a.merged_into,'')=''
+agents	exact_in_bulk	bulk_has_site	bulk_firm	firm_by_name
+166	40	3	7	10
+(1 row(s))
+
+$ sql: SELECT a.label, a.blocks, c.company_no, c.sic, c.postcode, c.incorporated, c.state, c.site, c.skipped, (SELECT f.status||'/'||COALESCE(f.channel,'') FROM firms f WHERE f.company_no=c.company_no) firm FROM ch_agents a JOIN ch_bulk c ON c.name_norm=a.key WHERE a.blocks>=3 AND a.firm_id IS NULL AND COALESCE(a.merged_into,'')='' ORDER BY a.blocks DESC LIMIT 40
+label	blocks	company_no	sic	postcode	incorporated	state	site	skipped	firm
+URANG PROPERTY MANAGEMENT LIMITED	261	06541973	68320	SW6 4NF	22/03/2008	done	None	None	None
+NEIL DOUGLAS BLOCK MANAGEMENT LIMITED	131	07283365	68320	LU7 9GU	14/06/2010	done	None	None	verified/form
+COMMON GROUND ESTATE & PROPERTY MANAGEMENT LTD	125	07169211	68320	RG9 1AT	25/02/2010	done	None	None	verified/form
+STERLING ESTATES MANAGEMENT	43	07399899	68320	HA7 4AR	07/10/2010	done	None	None	None
+STERLING ESTATES MANAGEMENT	43	05424444	68320	HA7 4AR	14/04/2005	done	None	None	None
+LORNHAM LTD	34	08032863	68320	W1H 7RH	17/04/2012	done	https://lornham.com/	None	None
+SAFE PROPERTY MANAGEMENT	32	11683014	68320	NW10 6RE	16/11/2018	done	None	None	None
+BROADOAK MANAGEMENT LTD	27	06227352	68320	LU7 9NB	25/04/2007	done	https://broadoakmanagement.com/	None	None
+WESTBURY RESIDENTIAL LIMITED	24	07512671	68320	SW6 4NF	01/02/2011	done	None	seen	None
+BANNER PROPERTY SERVICES	22	01692785	68320	HP12 3YZ	20/01/1983	done	None	None	None
+SPACE LETTINGS	21	07337001	68209	AL5 4SA	05/08/2010	done	None	seen	verified/form
+POD GROUP SERVICES LIMITED	15	11041782	68320	WD6 1JD	01/11/2017	done	None	seen	verified/email
+STOCK PAGE STOCK	14	05500380	68320	EC1V 7ER	06/07/2005	done	None	seen	None
+MANDEVILLE ESTATES	13	10263580	68320	CR5 3TE	05/07/2016	done	None	None	None
+RENDALL AND RITTNER LIMITED	13	02515428	68320	SW8 2LE	25/06/1990	done	None	seen	None
+PRIOR ESTATES LTD	12	01874154	68320	BR1 1SD	27/12/1984	done	https://priorestates.co.uk/	None	None
+HILLGATE MANAGEMENT LTD	8	10200336	68320	E8 4DG	26/05/2016	done	None	None	verified/email
+BLUEROC ESTATES LTD	7	13335946	68320	KT18 5AD	15/04/2021	done	None	None	None
+HARROW MANAGEMENT LIMITED	7	04459415	68320	SM1 4PP	12/06/2002	done	None	None	None
+NG PROPERTIES (UK) LTD	7	05134850	68320	W1W 6XH	21/05/2004	done	None	agent looked up	None
+JAMES ANDREW RESIDENTIAL LTD	6	07980906	68320	WC1B 3HH	07/03/2012	done	None	seen	None
+MICHAEL CARRINGTON PROPERTY MANAGEMENT LTD	6	14015654	68320	SW1H 0HW	31/03/2022	done	None	None	None
+STRANGFORD MANAGEMENT LTD	6	09632750	68320	GU1 3UW	10/06/2015	done	None	None	None
+ACARA MANAGEMENT	5	08238988	68320	TW9 2AZ	03/10/2012	done	None	seen	None
+BLOCNET LIMITED	5	07058596	68320	SE1 9SE	27/10/2009	done	None	seen	None
+BLUE CRYSTAL RESIDENTIAL LTD	5	10525455	68320	W4 5YG	14/12/2016	done	None	None	None
+HEATHGATE BLOCK MANAGEMENT LIMITED	5	13201277	98000	HA7 1FW	15/02/2021	done	None	agent seen	None
+KENT GATEWAY BLOCK MANAGEMENT LIMITED	5	05907110	68320	ME1 1DX	15/08/2006	done	None	None	None
+LINT ESTATE MANAGEMENT LTD	5	06251746	68320	IG2 6FF	18/05/2007	done	None	None	None
+SOUTHSIDE PROPERTY MANAGEMENT SERVICES LTD	5	05580447	68320	BR5 2RS	30/09/2005	done	None	None	None
+RESIDENTIAL MANAGEMENT GROUP LIMITED	5	01513643	68320	EN11 0DR	21/08/1980	done	None	seen	None
+B2BPM	4	16102524	68320	HP20 1TN	26/11/2024	done	None	seen	verified/email
+PARKGATE ASPEN	4	01195060	68320	NW4 4QE	30/12/1974	done	None	None	None
+ATTWOOD PROPERTY SERVICES LIMITED	3	08425820	68320	RM17 5XY	01/03/2013	done	None	None	None
+DAVID JAMES LETTING & PROPERTY MANAGEMENT	3	04943382	68310	BR2 8AR	24/10/2003	done	None	None	None
+JOHNSON BURKE & CO LIMITED	3	09179139	68320	W1W 5PF	18/08/2014	done	None	None	None
+MAHNE & MAHNE	3	12394591	68320	SW11 4ND	09/01/2020	done	None	None	None
+OAKHILL RESIDENTIAL LIMITED	3	09363661	68310	E14 7AF	22/12/2014	done	None	None	None
+PROGRESS PROPERTY MANAGEMENT LTD	3	10540109	68320	BR3 6TG	28/12/2016	done	None	None	None
+TRUST PROPERTY MANAGEMENT LTD	3	06013543	68320	NW9 6BX	29/11/2006	done	None	None	None
+(40 row(s))
+
+$ sql: SELECT a.label, a.blocks, f.name, f.domain, f.status, f.channel FROM ch_agents a JOIN firms f ON lower(f.name) LIKE lower(a.label)||'%' WHERE a.blocks>=3 AND a.firm_id IS NULL AND COALESCE(a.merged_into,'')='' ORDER BY a.blocks DESC LIMIT 30
+label	blocks	name	domain	status	channel
+SEM	18	SEM PROPERTY MANAGEMENT LIMITED	sempropertymanagement.co.uk	rejected	None
+STREETS	18	Streets Ahead	streetsahead.info	rejected	None
+ALFRED PROPERTY MANAGEMENT	13	Alfred Property Management	alfredmanagement.co.uk	rejected	None
+UDL ESTATE MANAGEMENT	12	UDL Estate Management	udl-estatemanagement.co.uk	verified	email
+SORRELL	9	Sorrell (HVG Sorrell)	sorrellproperty.co.uk	verified	email
+HILLGATE MANAGEMENT LTD	8	Hillgate Management Ltd	hillgatemanagement.com	verified	email
+PMUK	7	PMUK (Property Manager UK)	pm-uk.com	verified	email
+UNIT	3	UNIT3D PROPERTY PARTNERS LTD	unit3dpropertypartners.com	verified	none
+FOWLER & SPENCELEY PROPERTY MANAGEMENT	3	Fowler & Spenceley Property Management	fspm.co.uk	contacted	form
+MANAGED PARTNERSHIP	3	Managed Partnerships	managedpartnerships.co.uk	rejected	None
+(10 row(s))
+
+$ sql: SELECT a.label, a.blocks, f.name, f.domain, f.status, f.channel, f.potential FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE a.blocks>=3 ORDER BY a.blocks DESC LIMIT 60
+label	blocks	name	domain	status	channel	potential
+GATEWAY PROPERTY MANAGEMENT	80	Gateway Property Management	gatewayplc.co.uk	rejected	None	None
+ASPIRE BLOCK AND ESTATE MANAGEMENT LIMITED	64	Aspire Block and Estate Management	aspire-management.co.uk	verified	email	0.72
+HAMILTON CHASE	57	Hamilton Chase	hamiltonchase.co.uk	rejected	None	None
+MANAGED PARTNERSHIPS	38	Managed Partnerships	managedpartnerships.co.uk	rejected	None	None
+TRENT PARK PROPERTIES	36	Trent Park Properties	trentparkproperties.co.uk	verified	email	0.557
+CRAIG SHEEHAN	32	CRAIG SHEEHAN LIMITED	craigsheehan.co.uk	contacted	email	0.718
+BAXTER LAMBERT	27	Baxter Lambert	baxterlambert.co.uk	excluded	none	None
+EKOR GROUP BLOCK MANAGEMENT	25	EKOR Group	ekorgroup.co.uk	rejected	None	None
+PEMBROKE PROPERTY MANAGEMENT LTD	19	Pembroke Property Management	pembrokepm.co.uk	verified	form	0.664
+MYLAKO LIMITED	18	Mylako	mylako.com	verified	email	0.688
+WHITE & SONS	16	White & Sons	whiteandsons.co.uk	rejected	None	None
+QBIT PROPERTY MANAGEMENT LTD	16	Qbit Property Management	qbitpm.com	verified	email	0.686
+AVERYS PROPERTY MANAGEMENT	16	Averys Property Management	averysmanagement.co.uk	rejected	None	None
+CADMUS PROPERTY	16	Cadmus Property	cadmusproperty.co.uk	rejected	None	None
+PINEFLAT LIMITED	13	PINEFLAT LTD	pineflat.co.uk	verified	email	0.739
+ASH PONSONBY MANAGEMENT LTD	13	Ash Ponsonby	ashponsonby.com	rejected	None	None
+LEES-BUCKLEY & CO	12	LEES-BUCKLEY & CO LTD	leesbuckley.co.uk	rejected	email	None
+BRIAN PAUL LIMITED	10	BRIAN PAUL LIMITED	brianpaul.co.uk	verified	email	0.719
+JSG BLOCK MANAGEMENT LTD	10	JSG BLOCK MANAGEMENT LTD	jsgblockmanagement.co.uk	rejected	form	None
+EKOR GROUP	10	EKOR Group	ekorgroup.co.uk	rejected	None	None
+DIAMOND MANAGING AGENTS	9	Diamond Managing Agents	diamondmanaging.co.uk	verified	email	0.664
+IDM PROPERTY MANAGEMENT LLP	9	IDM Property Management LLP	idmpm.com	verified	email	0.659
+HALLMARK PROPERTY MANAGEMENT LIMITED	8	Hallmark Property Management	hallmarkpml.com	contacted	form	0.654
+BUTLER & STAG	8	Butler & Stag	butlerandstag.uk	verified	form	0.654
+EVC PROPERTY MANAGEMENT LTD	8	EVC PROPERTY MANAGEMENT LTD	evcpropertymanagement.co.uk	verified	email	0.624
+M2 PROPERTY	8	M2 Property	m2property.com	verified	email	0.654
+CLEAVER PROPERTY MANAGEMENT LIMITED	8	Cleaver Property Management	cleaverproperty.co.uk	verified	email	0.599
+COOPER HIRST LTD	7	Cooper Hirst	cooper-hirst.com	verified	email	0.68
+ALEXANDRE BOYES	7	Alexandre Boyes	alexandre-boyes.co.uk	verified	email	0.802
+ISLINGTON PROPERTIES LIMITED	7	Islington Properties	islingtonproperties.com	verified	email	0.525
+COLLINSON HALL	6	Collinson Hall	collinsonhall.co.uk	verified	none	0.673
+HONEYDELL BLOCK MANAGEMENT LTD	6	Honeydell Block Management	hdbm.co.uk	rejected	None	None
+MARTIN & CO	6	Martin & Co	martinco.com	rejected	None	None
+LEETE ESTATE MANAGEMENT	6	Leete Estate Management	leeteestatemanagement.co.uk	rejected	None	None
+ENGEL JACOBS WARWICK HOUSE	6	ENGEL JACOBS LIMITED	engeljacobs.co.uk	contacted	email	0.918
+ENGEL JACOBS	6	ENGEL JACOBS LIMITED	engeljacobs.co.uk	contacted	email	0.918
+VISION PROPERTY AND ESTATE MANAGEMENT UK LTD	5	Vision Property and Estate Management	visionmanagementuk.com	rejected	None	None
+WRIGHT PROPERTY MANAGEMENT LIMITED	5	Wright Property Management	wrightpropertymanagement.co.uk	rejected	None	None
+SOUTHERN COUNTIES MANAGEMENT LIMITED	5	Southern Counties Management	southerncountiesmanagement.co.uk	verified	email	0.602
+ASH PONSONBY	5	Ash Ponsonby	ashponsonby.com	rejected	None	None
+COTLEIGH PROPERTY	4	Cotleigh Property	cotleigh.com	rejected	None	None
+WOODWARD PROPERTY MANAGEMENT	4	WOODWARD PROPERTY MANAGEMENT LIMITED	woodward.co.uk	verified	none	0.684
+RISE4	4	RISE4 LTD	rise4.co.uk	contacted	email	0.738
+KEELEYS LETTINGS	4	Keeleys Lettings Ltd	keeleysessex.co.uk	contacted	email	0.592
+P&R MANAGEMENT SERVICES (UK) LTD	4	P&R Management Services (UK) Ltd	pandrmanagementservices.co.uk	verified	email	0.592
+MCDOWALLS SURVEYORS LTD	3	McDowalls	mcdowalls.com	verified	email	0.558
+KENNEDY MULCARE LIMITED	3	Kennedy Mulcare	kennedymulcare.co.uk	verified	form	0.671
+THE SOULUTIONISTS LTD	3	The Soulutionists	soulsbm.co.uk	verified	form	0.609
+KITES PROPERTY SERVICES LTD	3	Kites Property Services Limited	kitesps.co.uk	rejected	None	None
+JH PROPERTY MANAGEMENT LIMITED	3	JH Property Management	jh-pm.co.uk	verified	email	0.579
+REDWOOD ESTATE MANAGEMENT LTD	3	Redwood Estate Management	reml.co.uk	verified	email	0.609
+METTA PROPERTY MANAGEMENT	3	Metta Property Management	mettapropertymanagement.co.uk	rejected	None	None
+HOUGHTON ESTATES	3	Houghton Estates	houghtonestates.com	rejected	None	None
+BELLWAY HOMES LIMITED	3	BELLWAY HOMES LIMITED	bellway.co.uk	rejected	None	None
+BLOCK MANAGEMENT	3	Block Management	imagine-group.co.uk	rejected	None	None
+(55 row(s))
+
+$ sql: SELECT substr(data,1,160), COUNT(*) FROM events WHERE (firm_id IN (SELECT id FROM firms WHERE domain IN ('martinco.com','belvoir.co.uk'))) GROUP BY 1 LIMIT 10
+substr(data,1,160)	COUNT(*)
+{"keyword": "fully managed lettings Guildford", "name_placeholder": true}	1
+{"keyword": "https://www.tpi.org.uk/tpi-community/member-directory/?region=East+of+England&q=&services=&page=1", "name_placeholder": false}	1
+{"pages": [], "reason": "site unreachable or blocks bots (blocked)"}	2
+(3 row(s))
