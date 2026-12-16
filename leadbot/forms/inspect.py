@@ -95,16 +95,55 @@ NOT_MARKETING = re.compile(r"[^.]*\b(?:we|they)\s+(?:will\s+)?(?:do\s+not|don'?t
 
 def tick_kind(text: str) -> str:
     """'marketing' | 'declaration' | 'privacy' | 'consent' | 'other' for a check box's label. Marketing wins over
-    everything (ticked only where the form requires it), then a legal declaration (never ticked by the bot)."""
+    everything (ticked only where the form requires it), then a legal declaration (never ticked by the bot). A
+    consent / privacy / marketing box that also states a fact about the sender is a declaration (claims_about_us)."""
     if MARKETING.search(NOT_MARKETING.sub(" ", text or "")):
-        return "marketing"
+        return "declaration" if claims_about_us(text) else "marketing"
     if DECLARATION.search(text or ""):
         return "declaration"
     if PRIVACY.search(text or ""):
-        return "privacy"
+        return "declaration" if claims_about_us(text) else "privacy"
     if CONSENT.search(text or ""):
-        return "consent"
+        return "declaration" if claims_about_us(text) else "consent"
     return "other"
+
+
+# CONV1 (review A4, 16 Dec): a consent / privacy / marketing box that ALSO states a fact about whoever sends the form
+# - 'I confirm that I am the owner of the property and accept the privacy policy', 'I am a landlord and agree to be
+# contacted', 'I own the property and consent...', 'as the leaseholder I agree...', '... about my property' - is a
+# declaration we can't make: never ticked, and a form that insists on it is skipped honestly. No claim: 'I am happy /
+# okay / aware / interested', 'I have read', 'I am over 18', 'I am a business / contractor', 'I am the owner of this
+# email address'. Any odd token in a label is only text.
+_FEEL = re.compile(r"(?:ok(?:ay)?|happy|fine|content|aware|willing|glad|interested|agreeing|consenting|giving|submitting|"
+                   r"sending|providing|accepting|requesting|contacting|writing|enquiring|making|asking|completing|"
+                   r"filling|not\s+a\s+robot)\b", re.I)
+_I_AM = re.compile(r"\bi\s*(?:am|'m|’m)\s+(.{0,80}?)(?=[.;,:!?()]|\s(?:and|but|&)\s|\sor\s(?!(?:over|older|above)\b)|$)",
+                   re.I)
+_I_HAVE = re.compile(r"\bi\s+(?:have|own|rent|live|reside|occupy|lease)\b(?!\s+(?:read|understood|reviewed|seen|looked|"
+                     r"been|had|checked|noted|taken|given|provided|consented|agreed|accepted|no\s+objection)\b)", re.I)
+_MY_THING = re.compile(r"\bmy\s+(?:own\s+)?(?:property|properties|home|house|flat|apartment|tenancy|lease|building|block|"
+                       r"landlord|letting\s+agent|managing\s+agent|mortgage)\b|\b(?:as|you\s+are|we\s+are)\s+(?:the|a|an)\s+"
+                       r"(?:legal\s+|registered\s+)?(?:property\s+|home\s*)?(?:owner|landlord|tenant|leaseholder|resident|"
+                       r"freeholder|occupier|applicant|buyer|seller|vendor)s?\b", re.I)
+_OK_STATUS = re.compile(r"(?:owner|holder|user)\s+of\s+(?:this|the|these)\s+(?:e-?mail|phone|telephone|mobile|number|"
+                        r"contact|details|information)|(?:the\s+)?(?:person|sender|individual)\s+(?:named|submitting|"
+                        r"sending|completing|making)|authori[sz]ed\s+to\s+(?:submit|send|make|complete|provide|give|share)|"
+                        r"\b(?:uk|british)\s+(?:resident|based)|(?:resident|based)\s+in\s+the\s+(?:uk|united\s+kingdom)",
+                        re.I)
+
+
+def claims_about_us(text: str) -> bool:
+    """True when the label states something about the sender beyond agreeing (an owner / landlord / tenant / resident,
+    owning / renting / living somewhere, 'my property') that isn't true for ConstFix / Ray."""
+    t = re.sub(r"<[^<>]{0,40}>", " ", text or "")
+    if _MY_THING.search(t) or _I_HAVE.search(t):
+        return True
+    for m in _I_AM.finditer(t):
+        c = m.group(1).strip()
+        if not c or _FEEL.match(c) or _OK_STATUS.search(c) or A.is_true_for_us(c):
+            continue
+        return True
+    return False
 
 
 def _mailto_address(action) -> str:
