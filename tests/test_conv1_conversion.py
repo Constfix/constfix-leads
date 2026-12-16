@@ -837,6 +837,31 @@ def test_an_enquiry_type_that_says_who_the_sender_is_is_never_picked(lane, site,
         assert sent and m["status"] == "sent", (m["status"], m["blocked_reason"])
 
 
+def test_a_bare_role_is_never_our_answer_to_who_we_are_or_what_our_enquiry_is(lane, site, browser):
+    """Review S3 (5c06df6 blocked only 'role + seeking'): 'Are you a' [Landlord / Tenant / Buyer] -> Landlord, 'I am a'
+    [Landlord / Tenant / Vendor] -> Landlord, 'Who are you?' [Property owner / Leaseholder / Managing agent] ->
+    Managing agent, 'Enquiry type' [Landlord / Tenant] -> Landlord. Each says something untrue about ConstFix. Only a
+    true answer (Contractor, Supplier, Business, Other...) is picked; with none, no answer (a required one: skipped)."""
+    from leadbot.forms import answers as A
+    from leadbot.forms.inspect import KIND_PREF, SELECT_PREF, _pick_option, pick_choice
+    o = lambda *xs: [{"v": x, "t": x} for x in xs]                              # noqa: E731
+    for opts, key in ((o("Landlord", "Tenant", "Buyer"), "are you a"), (o("Landlord", "Tenant", "Vendor"), "i am a"),
+                      (o("Property owner", "Leaseholder", "Managing agent"), "who are you?"),
+                      (o("Landlord", "Tenant"), "enquiry type"), (o("Landlords looking for management", "Tenants"),
+                                                                       "enquiry type"),
+                      (o("Property management company", "Landlord"), "your role")):
+        assert A.choose(opts, key) == (None, "none"), (key, opts)
+    assert A.choose(o("Landlord", "Tenant", "Contractor"), "who are you?") == ("Contractor", "who")
+    assert A.choose(o("Property management company", "Business"), "who are you?") == ("Business", "who")
+    assert A.choose(o("Lettings", "Sales", "Landlord services"), "enquiry type") == ("Lettings", "topic")   # topics stay
+    assert A.choose(o("Yes", "No"), "are you a landlord?") == ("No", "yes_no")
+    assert pick_choice(o("Managing agent", "Landlord"), SELECT_PREF, True) == (None, "none")
+    assert _pick_option(o("Property management company"), KIND_PREF["who"]) is None
+    m = _send(lane, site, browser, "conv1_role_topic.html?v=iam")
+    assert not [b for p, b in Handler.posts if p == "/submit"], Handler.posts                 # never pressed
+    assert m is None or m["status"] != "sent"
+
+
 # ---------------------------------------------------------------- 17. one rule for CAPTCHA forms, whenever it shows
 @pytest.mark.captcha_queue_off
 @pytest.mark.parametrize("addr", [True, False])

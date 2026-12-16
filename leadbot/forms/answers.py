@@ -173,6 +173,36 @@ OWN_CLAIM = re.compile(r"\bmy\s+(?:own\s+)?(?:property|properties|home|house|fla
                        re.I)
 
 
+# CONV1 (review S3, 16 Dec): an option that is ONLY a role - 'Landlord', 'Tenants', 'A buyer', 'Property owner',
+# 'Managing agent', 'I am a leaseholder' - answers 'who is sending this'. When the question asks who the sender is
+# ('Are you a', 'I am a', 'Who are you?', 'Your role', 'Customer type') or what kind of enquiry it is ('Enquiry type',
+# 'Reason', 'Regarding'), picking it says something untrue about ConstFix. Topics stay topics ('Landlord services',
+# 'Lettings', 'Property management').
+ROLE_WORDS = (r"landlord|tenant|buyer|purchaser|seller|vendor|(?:property|home|house|flat|building)\s*owner|"
+              r"owner[\s-]occupier|owner|occupier|leaseholder|freeholder|lessee|lessor|resident|applicant|investor|"
+              r"developer|renter|student|homeowner|(?:managing|letting|lettings|estate|block|property|rental)\s+agent|"
+              r"agent|agency|(?:property|block|estate|facilities|building)\s+manager|rmc\s+director|director|"
+              r"housing\s+association|(?:property|block|estate)\s+management\s+company|management\s+company")
+BARE_ROLE = re.compile(r"\s*(?:(?:i\s*(?:am|'m)|we\s*(?:are|'re)|a|an|the|my|our)\s+)*"
+                       r"(?:(?:private|prospective|potential|existing|current|future|new|commercial|residential|portfolio|"
+                       r"accidental|first[\s-]time|cash|overseas|professional)\s+)?(?:" + ROLE_WORDS + r")s?"
+                       r"(?:\s*(?:/|,|or|&|and)\s*(?:" + ROLE_WORDS + r")s?)*\s*[.!*]?\s*", re.I)
+# the question asks who / what the sender is
+SENDER_KEY = re.compile(r"\bi\s*(?:am|'m)\s*(?:an?\b|\.\.\.|…|\*|:|$)|who\s+are\s+you|\byou\s+are\s+(?:an?\b|\.\.\.|…|"
+                        r"\*|:|$)|\bare\s+you\s+(?:an?\b|\.\.\.|…|\*|:|$)|describe\s+(?:yourself|you)\b|"
+                        r"your\s+(?:role|status|position|capacity|relationship)|"
+                        r"(?:customer|client|enquirer|inquirer|user|contact|visitor|caller)\s+type|"
+                        r"type\s+of\s+(?:customer|client|enquirer|inquirer|user|contact|visitor)|\benquirer\b|\binquirer\b|"
+                        r"(?:enquiring|inquiring|contacting\s+us)\s+as|which\s+(?:best\s+)?describes\s+you|"
+                        r"relationship\s+to\s+the", re.I)
+# among 'who are you' options, nothing that names a role ConstFix doesn't have ('Property management company')
+NOT_US = re.compile(r"\b(?:" + ROLE_WORDS + r")s?\b|\bmanagement\b", re.I)
+
+
+def bare_role(text: str) -> bool:
+    return bool(BARE_ROLE.fullmatch(text or ""))
+
+
 # 'Landlord looking for a managing agent', 'Tenants wanting to rent', 'Buyer seeking a home': a role plus what that
 # person seeks - a statement about the sender, not a topic ('Landlords' / 'Landlord services' are topics)
 ROLE_SEEKING = re.compile(r"\b(?:landlord|tenant|buyer|seller|vendor|(?:home|property\s+)?owner|investor|leaseholder|"
@@ -455,6 +485,13 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
     v, how = yes_no(real, key, k)
     if v is not None:
         return v, how
+    sender_q = bool(SENDER_KEY.search(key or ""))
+    if sender_q or TOPIC_KEY.search(key or "") or WHO_KEY.search(key or ""):
+        # CONV1 (review S3): 'Landlord' / 'Tenant' / 'Managing agent' as an answer to who we are or what our enquiry
+        # is would be untrue - never picked; nothing honest left: no answer (optional: left; required: skipped)
+        real = [o for o in real if not bare_role(o[k])]
+        if not real:
+            return None, "none"
     if sum(bool(TITLE_OPT.fullmatch(x[k] or "")) for x in real) >= 3:
         # CONV1 (live #811 wayoflife.com 'Title is required': Dr / Lady / Miss / Mrs / Ms / Mr / Mx / Other drawn as a
         # list with no label - 'Other' was picked): a list of titles gets Ray's own, Mr, as a <select> of titles does
@@ -472,6 +509,11 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
         o = age_option(real, int(age), k)
         if o:
             return o["v"], "age"
+    if sender_q and not AGE_KEY.search(key or ""):
+        # CONV1 (review S3): who the sender is - only what is true of ConstFix (Other / Contractor / Supplier / Trade /
+        # Business / Company / a general enquiry), never the closest property role
+        o = _first_match(real, WHO_PREF, k, avoid=NOT_US)
+        return (o["v"], "who") if o else (None, "none")
     if kind == "heard" or re.search(r"hear|find\s+(?:out\s+about\s+)?us|referr|source", key, re.I):
         o = _first_match(real, HEARD_PREF, k)
         if o:

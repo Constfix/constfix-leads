@@ -434,10 +434,11 @@ def _real_options(options: list[dict], key: str = "t") -> list[dict]:
 
 def _pick_option(options: list[dict], prefs: list[str], key: str = "t") -> str | None:
     real = _real_options(options, key)
+    who = prefs is KIND_PREF.get("who")
     for pat in prefs:
         for o in real:
-            if re.search(pat, o[key], re.I) and not UNFIT.search(o[key]):
-                return o["v"]
+            if re.search(pat, o[key], re.I) and not UNFIT.search(o[key]) and not (who and A.NOT_US.search(o[key])):
+                return o["v"]               # CONV1 (review S3): 'who are you' never gets a role we don't have
     return None
 
 
@@ -451,8 +452,8 @@ def pick_choice(options: list[dict], prefs: list[str], required: bool, key: str 
     if not required:
         return None, "none"
     real = _real_options(options, key)
-    neutral = [o for o in real if not UNFIT.search(o[key]) and not CLIENT_SIDE.search(o[key])
-               and not any(re.search(p, o[key], re.I) for p in LAST_RESORT)]
+    neutral = [o for o in real if not UNFIT.search(o[key]) and not CLIENT_SIDE.search(o[key]) and not A.bare_role(o[key])
+               and not any(re.search(p, o[key], re.I) for p in LAST_RESORT)]          # CONV1 (S3): never a role
     if neutral:
         return neutral[0]["v"], "neutral"
     for pat in LAST_RESORT:

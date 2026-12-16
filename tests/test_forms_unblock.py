@@ -45,7 +45,7 @@ def test_two_page_form_with_a_check_on_page_one(live, site, browser):
     assert _run(live, browser)["sent"] == 1
     p = _posted()
     assert p["full-name"] == "Ray Tsatiashvili" and p["email"] == "sales@constfix.co.uk"
-    assert p["who"] == "landlord"                                  # closest property-side option
+    assert p["who"] == "other"          # CONV1 (review S3): never 'Landlord' - not who we are (was: property side)
     assert p["ref"] == "New enquiry" and "rather not hear from us" in p["message"]
     assert p["confirm"] == "yes" and "news" not in p                # required consent ticked, marketing never
     got = {a["label"]: a["as"] for a in _event(live, "form_sent", fid)["auto_answered"]}

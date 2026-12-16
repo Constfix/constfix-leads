@@ -1,7 +1,8 @@
 <!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
 <!-- CONV1 (live #780 alixproperty.co.uk, forms.outline): 'Enquiry type' offers only 'Tenant looking to rent' and
      'Landlord looking for a managing agent' (not required). Either one says who the sender is - neither is true for
-     ConstFix, so the list is left on 'Select an option'. ?v=req: the list is required (no honest answer: skipped). -->
+     ConstFix, so the list is left on 'Select an option'. ?v=req: the list is required (no honest answer: skipped).
+     ?v=iam: 'I am a' Landlord / Tenant / Vendor, required (review S3: bare roles are claims too). -->
 <form id="f" action="/submit" method="post">
   <p><input name="name" placeholder="Full name" aria-label="Full name"></p>
   <p><input name="email" type="email" placeholder="Email address" aria-label="Email address"></p>
@@ -13,5 +14,12 @@
 </form>
 <script>
 if (/[?&]v=req\b/.test(location.search)) document.getElementById('s').required = true;
+// review S3: 'I am a' (required) offering only bare roles - Landlord / Tenant / Vendor: none is true for ConstFix
+if (/[?&]v=iam\b/.test(location.search)) {
+  const sel = document.getElementById('s'); sel.required = true;
+  document.querySelector('label[for=s]').textContent = 'I am a';
+  sel.innerHTML = '<option value="">Please select</option><option value="landlord">Landlord</option>' +
+                  '<option value="tenant">Tenant</option><option value="vendor">Vendor</option>';
+}
 </script>
 </body></html>

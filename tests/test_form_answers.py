@@ -29,7 +29,7 @@ def test_every_required_question_gets_a_relatable_answer(live, site, browser):
     Handler.posts.clear()
     assert _run(live, browser)["sent"] == 1
     p = dict(Handler.posts)["/submit"]
-    assert p["who"] == "landlord"                                   # no Other / Supplier: the property-side option
+    assert p["who"] == "other"          # CONV1 (review S3): a role (Landlord / Tenant / Property owner) is never ours
     assert p["heard"] == "Online search"
     assert p["budget"] == "b1"                                      # the lowest range
     assert "viewing" not in p                    # BUG1: a viewing date makes it a booking form (test_bug1_booking)
@@ -41,7 +41,7 @@ def test_every_required_question_gets_a_relatable_answer(live, site, browser):
     assert not p.get("sortcode")                                    # an optional bank box stays empty
     ev = json.loads(live.db.one("SELECT data FROM events WHERE type='form_sent' AND firm_id=?", (fid,))["data"])
     got = {a["label"]: a["as"] for a in ev["auto_answered"]}
-    assert got["I am a *"] == "closest property option" and got["Your property address *"] == "our office address"
+    assert got.get("I am a *") != "closest property option" and got["Your property address *"] == "our office address"
     assert got["Budget *"] == "not sure / lowest"
     assert got["How did you hear about us? *"] == "online search" and got["Postcode *"] == "our postcode"
     assert all(len(a["as"]) < 40 for a in ev["auto_answered"])     # kinds, never long values
@@ -58,10 +58,12 @@ def test_a_required_bank_box_still_skips_the_form(live, site, browser):
 
 
 @pytest.mark.parametrize("opts,key,expect,how", [
-    (["Tenant", "Landlord", "Buyer"], "i am a", "Landlord", "property_side"),
+    # CONV1 (review S3, 16 Dec - Ray 04:49: never a statement about us that isn't true): who we are gets only a true
+    # answer; a bare role (Landlord, Managing agent, Tenant) never - with nothing true on offer, no answer
+    (["Tenant", "Landlord", "Buyer"], "i am a", None, "none"),
     (["Tenant", "Buyer", "Something else"], "i am a", "Something else", "who"),
-    (["Buyer", "Managing agent", "Landlord"], "you are", "Managing agent", "property_side"),
-    (["Tenant", "Buyer"], "i am a", "Tenant", "client_side"),            # only when nothing else exists
+    (["Buyer", "Managing agent", "Landlord"], "you are", None, "none"),
+    (["Tenant", "Buyer"], "i am a", None, "none"),
     # Ray 16 Dec 04:50: a reason / topic list takes the topic order (general, other, call back, contractors,
     # suppliers, partnership...); 04:49: a complaint is never picked - nothing fits, so nothing is chosen
     (["Sales", "Lettings", "Partnership"], "reason for enquiry", "Partnership", "topic"),
