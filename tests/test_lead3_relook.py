@@ -69,7 +69,8 @@ def test_pass_uses_wide_shapes_existing_proofs_and_ignores_remembered_dead_domai
     assert json.loads(f["corporate_evidence"])["relook_tier"].startswith("T3")
     assert ctx.db.scalar("SELECT COUNT(*) FROM slug_tries WHERE kind LIKE 'relook:%'") == 6     # the day's cap
     assert relook.run(ctx, Store(ctx), 10) == []                                               # cap used today
-    run = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='relook_run'"))
+    run = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='ch_relook_run'"))
+    assert not ctx.db.one("SELECT 1 FROM events WHERE type='relook_run'")       # the forms lane's own event name
     assert run["rows"] == 6 and run["added"] == 1
 
 
