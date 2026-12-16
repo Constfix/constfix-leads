@@ -169,6 +169,10 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
   captcha_queue: false             # Ray (16 Dec 04:57 Tbilisi, "2 skip"): forms with a CAPTCHA / 'confirm you're human'
                                    # check are SKIPPED - no CAPTCHA queue for Ray (assist off whatever /assist says),
                                    # firms parked there are marked 'form doesn't work' (kept, never deleted).
+  wix_human_check: true            # CONV1 16 Dec: a Wix site's own form counts as a form with a human check (live 7
+                                   # days: accepted 1 of ~40 tries, 29 ended in Wix's 'Verification - Please confirm
+                                   # you're human' after Send). Never pressed; the CAPTCHA-form route: email when an
+                                   # address passes the address rules (email lane limits), else no channel. false = old.
   plain_retry_after_firewall: true # Ray (16 Dec 04:12 Tbilisi): a form a firewall refused for its CONTENT (403 / 406)
                                    # gets ONE resend with plainer wording (forms/reword.py). Never a bot challenge,
                                    # 'bad bot' or rate limit: those would need disguising the bot.
