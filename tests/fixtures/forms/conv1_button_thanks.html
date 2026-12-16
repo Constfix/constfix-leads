@@ -1,0 +1,26 @@
+<!doctype html><html><head><title>Contact - Framebound</title></head><body>
+<!-- CONV1, live 16 Dec #637 frameboundsurveys.co.uk (a Framer-style form): the page posts the boxes to a form service
+     on ANOTHER host, then the Send button itself shows the site's thank-you ('Thank you. We will be in contact.');
+     nothing else on the page changes. ?v=taken: the service answers 200. ?v=refused: it answers 405 (the button still
+     says thank you - no proof). ?v=noours: what goes out carries none of our details (no proof either). -->
+<h2>Get in touch</h2>
+<div id="wrap"><form id="f" action="#">
+  <p><input id="n" name="name" placeholder="Name" required></p>
+  <p><input id="e" type="email" name="email" placeholder="Email" required></p>
+  <p><input id="p" type="tel" name="phone" placeholder="Phone"></p>
+  <p><textarea id="m" name="message" placeholder="Message" required></textarea></p>
+  <button id="b" type="submit">Send message</button>
+</form></div>
+<script>
+const v = new URLSearchParams(location.search).get('v') || 'taken';
+const svc = 'http://localhost:' + location.port + (v === 'refused' ? '/api/status/405' : '/api/enquiry');
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const b = document.getElementById('b');
+  b.textContent = 'Sending...';
+  const body = v === 'noours' ? new URLSearchParams({ping: '1'}) : new URLSearchParams(new FormData(e.target));
+  try { await fetch(svc, {method: 'POST', mode: 'no-cors', body: body}); } catch (err) {}
+  b.textContent = 'Thank you. We will be in contact.';
+});
+</script>
+</body></html>

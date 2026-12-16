@@ -1207,6 +1207,10 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
             return refused
         _proof(before, "page", None, net)
         return "sent", "success message seen"
+    words = _send_says_thanks(page, before)     # CONV1: their Send button itself now says thank you (Framer-style)
+    if words and _carried_and_taken(before):
+        _proof(before, "page", words, net)
+        return "sent", f"success message seen on their Send button ('{words}') after their server took our message"
     return None
 
 
@@ -1232,6 +1236,51 @@ def _thanks_refused(before: dict, net: dict, what: str | None) -> tuple[str, str
     _proof(before, "unconfirmed", _short_words(what) or None, net)
     why = f"their server had an error (HTTP {st})" if kind == "error" else "their server never answered"
     return UNCONFIRMED, f"their page showed a thank-you{shown} but {why} - it may not have arrived"[:300]
+
+
+SEND_LABEL_JS = ("e => ((e.innerText || e.textContent || '') + ' ' + (e.tagName === 'INPUT' ? (e.value || '') : ''))"
+                 ".replace(/\\s+/g, ' ').trim()")
+
+
+def _send_says_thanks(page, before: dict) -> str:
+    """CONV1 (live 16 Dec #637 frameboundsurveys.co.uk, a Framer-style form): after Send, their button itself read
+    'Thank you. We will be in contact.' - the bot said 'no confirmation and the form is unchanged' (button text is
+    never read as their answer: featfactory's button said 'Thank you' with nothing sent). -> the new thank-you words on
+    the Send button we pressed (its label before the click had none), or ''. Proof only together with
+    _carried_and_taken: our message left in a request their side answered."""
+    try:
+        fr = page.frames[before["frame"]]
+        loc = fr.locator("[data-lbsend]")
+        if not loc.count():                    # their script drew the button again: the form's own submit button(s)
+            loc = fr.locator(f'[data-lbf="{before["index"]}"]').locator(SUBMIT_SEL + ", [role=button]")
+        for i in range(min(loc.count(), 3)):
+            el = loc.nth(i)
+            if not el.is_visible():
+                continue
+            words = " ".join(str(el.evaluate(SEND_LABEL_JS) or "").split())
+            if 2 < len(words) <= 160 and P._hits(P.STRONG, words) and not P._hits(P.STRONG, before.get("send_text") or ""):
+                return words[:80]
+    except Exception:
+        return ""
+    return ""
+
+
+def _carried_and_taken(before: dict) -> dict | None:
+    """CONV1: the request that carried OUR details (our email / 'constfix' seen in its body) was answered 2xx/3xx, and
+    nothing that left was refused or still out. -> the carrier {'who', 'status'}, or None."""
+    nl = before.get("net")
+    try:
+        if nl is None or not hasattr(nl, "carrier"):
+            return None
+        c = nl.carrier()
+        if not c or not c.get("status") or not 0 < int(c["status"]) < 400:
+            return None
+        a = nl.answers()
+        if a["refused"] or a["error"] or a["pending"]:
+            return None
+        return c
+    except Exception:
+        return None
 
 
 def _short_words(s: str | None) -> str:
