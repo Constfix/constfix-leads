@@ -447,6 +447,19 @@ Crawler behaviour that matters for these registers (15 Dec):
   of fee payers)."
 - **Live check:** `leadbot finder.ico --report` (diagnostics channel, read-only). Switch: tunables `finder.ico`.
 
+## F. Open-data register files (BLOCKB, 16 Dec; both OFF until the lead reads the read-only measure)
+
+- **Charity Commission register extract** (`leadbot/finder/charities.py`, tunables `finder.charities`): housing
+  charities (classification 107) that are bodies corporate (CIOs, charitable companies), in our area, with a website
+  and income >= GBP 50k. Only the `charity` and `charity_classification` files; the trustee file is never read; no
+  address lines, email, phone or person data. **Attribution:** "Contains public sector information licensed under
+  the Open Government Licence v3.0 (Charity Commission for England and Wales, register of charities)."
+- **Co-operatives UK open data** (`leadbot/finder/coops.py`, tunables `finder.coops`): housing co-ops that are bodies
+  corporate (registered societies, companies), in our area, with a website. Licence: Open Data Commons Attribution
+  License (ODC-by v1.0). **Attribution:** "Contains data from Co-operatives UK (open data, ODC-by v1.0)."
+- Column names are config in both (the data guides could not be read from the build workspace):
+  `leadbot finder.charities --measure` / `leadbot finder.coops --measure` print the real header first.
+
 ## E. Segment from official records (agent 6, 16 Dec; idea #5)
 
 A firm whose site shows no target type is still a target when an official record says so: block companies registered
