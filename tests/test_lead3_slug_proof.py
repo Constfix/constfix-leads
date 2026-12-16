@@ -123,6 +123,8 @@ def test_reguess_of_looked_up_rows_runs_only_with_the_switch(ctx, monkeypatch):
     mock(ctx, web.handler)
     monkeypatch.setattr(G.SlugCheck, "__call__", lambda self, name, no: True)      # Companies House: exactly one
     monkeypatch.setattr(agents, "discover", lambda *a, **k: [])
+    from leadbot.finder import relook
+    monkeypatch.setattr(relook, "run", lambda *a, **k: [])          # this test is about F1's own switch
     ctx.db.kv_set("ch_bulk_job_at", "9999-12-31")
     ctx.db.kv_set("agent_relink_at", "9999")
     ch_bulk.discover(ctx, Store(ctx), 10)
