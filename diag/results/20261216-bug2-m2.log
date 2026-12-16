@@ -1,0 +1,32 @@
+== diag 20261216-bug2-m2 at 2026-12-16T03:17:57Z (server time UTC) ==
+
+$ sql: SELECT f.id, substr(f.name,1,40) AS name, f.domain, f.status, f.channel, f.big_blocks, f.firm_type, round(f.score,3) AS score, f.source, substr(f.checked_at,1,16) AS checked, (SELECT COUNT(*) FROM contact_history h WHERE h.domain=f.domain) AS hist, (SELECT GROUP_CONCAT(h.source || ':' || h.contacted_on) FROM contact_history h WHERE h.domain=f.domain) AS hist_src, (SELECT COUNT(*) FROM messages m WHERE m.firm_id=f.id) AS msgs, (SELECT COUNT(*) FROM replies r WHERE r.firm_id=f.id) AS replies, (SELECT COUNT(*) FROM contacts c WHERE c.firm_id=f.id AND c.dead=0) AS contacts FROM firms f WHERE f.id IN (143, 1302, 335, 367)
+id	name	domain	status	channel	big_blocks	firm_type	score	source	checked	hist	hist_src	msgs	replies	contacts
+143	Aspire Block and Estate Management	aspire-management.co.uk	verified	email	None	property management firm	1.22	forms_used	2026-12-15 12:43	2	forms_used:sent:2026-12-08,ray_sent:2026-10-16	0	0	1
+335	Mylako	mylako.com	verified	email	None	block manager	1.14	forms_used	2026-12-15 13:27	1	forms_used:sent:2026-12-08	0	0	1
+367	Qbit Property Management	qbitpm.com	verified	email	16	property management firm	0.211	forms_used	2026-12-15 13:34	1	forms_used:sent:2026-12-09	0	0	1
+1302	CRAIG SHEEHAN LIMITED	craigsheehan.co.uk	verified	email	None	property management firm	0.844	ch_bulk	2026-12-15 21:48	0	None	0	0	1
+(4 row(s))
+
+$ sql: SELECT substr(value,1,450) AS v FROM kv WHERE key='deliverability_last'
+v
+{"domain": "constfix.co.uk", "checked_at": "2026-12-15 13:20:31", "spf": {"record": "v=spf1 include:_spf.google.com include:_spf.mail.hostinger.com -all", "lookups": 4, "google": true, "all": "-all", "status": "ok", "note": "OK, 4/10 lookups, ends -all", "fix": ""}, "dkim": {"status": "ok", "selecto
+(1 row(s))
+
+$ sql: SELECT substr(value,451,450) AS v FROM kv WHERE key='deliverability_last'
+v
+", "policy": "none", "reports": true, "status": "ok", "note": "policy none (monitoring only)", "fix": ""}, "mx": {"status": "ok", "hosts": ["alt3.aspmx.l.google.com", "alt1.aspmx.l.google.com", "alt4.aspmx.l.google.com", "aspmx.l.google.com", "alt2.aspmx.l.google.com"], "google": true, "note": "Goog
+(1 row(s))
+
+$ sql: SELECT substr(value,901,450) AS v FROM kv WHERE key='deliverability_last'
+v
+clean", "answer": "nx"}, {"zone": "multi.surbl.org", "name": "SURBL", "target": "constfix.co.uk", "result": "clean", "answer": "nx"}, {"zone": "multi.uribl.com", "name": "URIBL", "target": "constfix.co.uk", "result": "clean", "answer": "nx"}, {"zone": "zen.spamhaus.org", "name": "Spamhaus ZEN", "tar
+(1 row(s))
+
+$ sql: SELECT COUNT(*) n FROM firms f WHERE f.channel='email' AND f.status IN ('verified','contacted') AND f.big_blocks IS NULL AND EXISTS (SELECT 1 FROM ch_agents a WHERE a.firm_id=f.id AND a.blocks >= 15)
+n
+3
+(1 row(s))
+
+$ version
+release-20261216-0654 cf05ab5141b1

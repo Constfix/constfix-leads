@@ -1,0 +1,146 @@
+== diag 20261216-bug1-w5 at 2026-12-16T03:17:56Z (server time UTC) ==
+
+$ sql: SELECT substr(ts,1,13) hr, type, COUNT(*) n FROM events WHERE type IN ('found','dup','discovery_run','ch_run','ch_bulk_run','check_requeued','segment_record_requeued','area_requeued','yield_quota','supply') AND ts >= '2026-12-15 22:00' GROUP BY hr, type ORDER BY hr, type
+hr	type	n
+2026-12-15 22	ch_bulk_run	14
+2026-12-15 22	ch_run	2
+2026-12-15 22	check_requeued	2
+2026-12-15 22	discovery_run	14
+2026-12-15 22	found	42
+2026-12-15 22	supply	3
+2026-12-15 23	ch_bulk_run	7
+2026-12-15 23	ch_run	2
+2026-12-15 23	check_requeued	3
+2026-12-15 23	discovery_run	7
+2026-12-15 23	found	58
+2026-12-15 23	supply	4
+2026-12-16 00	ch_bulk_run	21
+2026-12-16 00	ch_run	14
+2026-12-16 00	discovery_run	22
+2026-12-16 00	found	358
+2026-12-16 01	ch_bulk_run	23
+2026-12-16 01	ch_run	15
+2026-12-16 01	check_requeued	3
+2026-12-16 01	discovery_run	23
+2026-12-16 01	found	17
+2026-12-16 01	supply	3
+2026-12-16 02	area_requeued	11
+2026-12-16 02	ch_bulk_run	24
+2026-12-16 02	ch_run	24
+2026-12-16 02	check_requeued	4
+2026-12-16 02	discovery_run	24
+2026-12-16 02	dup	18
+2026-12-16 02	found	3
+2026-12-16 02	segment_record_requeued	26
+2026-12-16 02	supply	4
+2026-12-16 02	yield_quota	1
+2026-12-16 03	ch_bulk_run	9
+2026-12-16 03	ch_run	9
+2026-12-16 03	discovery_run	8
+2026-12-16 03	supply	1
+(36 row(s))
+
+$ sql: SELECT ts, source, substr(data,1,350) d FROM events WHERE type IN ('discovery_run','ch_bulk_run','yield_quota','supply') AND ts >= '2026-12-16 01:30:00' ORDER BY id DESC LIMIT 24
+ts	source	d
+2026-12-16 03:17:53	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 03:15:53	None	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 1, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.155, "deficit": 750, "w
+2026-12-16 03:15:53	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 03:13:52	None	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 1, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.155, "deficit": 750, "w
+2026-12-16 03:13:52	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 03:11:52	None	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 1, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.155, "deficit": 750, "w
+2026-12-16 03:11:52	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 03:09:52	None	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 1, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.155, "deficit": 750, "w
+2026-12-16 03:09:52	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 03:09:52	supply	{"verdict": "short of firms", "level": 2, "expected": 187, "cap": 500, "new": 0, "rotation": 0, "inflow": 14.7, "in_check": 0, "done": {"discovery_boost": 2, "bulk_widened": true}}
+2026-12-16 03:07:51	None	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 1, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.155, "deficit": 750, "w
+2026-12-16 03:07:51	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 03:05:51	None	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 1, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.155, "deficit": 750, "w
+2026-12-16 03:05:51	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 03:03:51	None	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 1, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.155, "deficit": 750, "w
+2026-12-16 03:03:51	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 03:01:51	None	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 1, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.155, "deficit": 750, "w
+2026-12-16 03:01:50	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 02:59:50	None	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0, "brave": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 1, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.155, "defic
+2026-12-16 02:59:50	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 02:57:50	None	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 1, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.155, "deficit": 750, "w
+2026-12-16 02:57:50	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 02:55:50	None	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 1, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.155, "deficit": 750, "w
+2026-12-16 02:55:50	ch_bulk	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+(24 row(s))
+
+$ sql: SELECT status, COUNT(*) n FROM firms GROUP BY status ORDER BY n DESC
+status	n
+rejected	1957
+verified	1134
+contacted	383
+dup	18
+replied	3
+dnc	2
+excluded	2
+(7 row(s))
+
+$ sql: SELECT e.id, e.ts, e.firm_id, f.name, f.domain, f.website FROM events e LEFT JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND json_extract(e.data,'$.reason') LIKE 'site isn''t in English%' ORDER BY e.id DESC LIMIT 5
+id	ts	firm_id	name	domain	website
+14636	2026-12-16 02:32:01	1757	NIPPON CLUB LIMITED	nipponclub.co.uk	https://nipponclub.co.uk/
+12910	2026-12-16 00:25:38	1197	FOUR SERVICE LIMITED	four-service.com	https://four-service.com/
+12757	2026-12-16 00:20:41	156	BELFOR UK	belfor.com	https://belfor.com/
+11791	2026-12-15 23:49:58	64	KENAN DIGITAL LTD	dnb.com	https://www.dnb.com/
+11790	2026-12-15 23:49:57	63	VISIONSPARK DIGITAL LTD	northdata.de	https://www.northdata.de/
+(5 row(s))
+
+$ sql: SELECT key, substr(value,1,160) v FROM kv WHERE key LIKE 'finder%' OR key LIKE 'discovery%' OR key LIKE 'supply%' OR key LIKE 'yield%' OR key LIKE 'ch_bulk%' ORDER BY key LIMIT 40
+key	v
+ch_bulk_checked	2026-12-16
+ch_bulk_file	
+ch_bulk_job_at	2026-12-16T03:01:20.773598+00:00
+ch_bulk_load	
+ch_bulk_parts:2026-12-15	["https://download.companieshouse.gov.uk/BasicCompanyData-2026-12-15-part1_7.zip", "https://download.companieshouse.gov.uk/BasicCompanyData-2026-12-15-part2_7.z
+ch_bulk_score_version	2
+ch_bulk_snapshot	2026-12-15
+discovery_full_at	2026-12-16T02:59:50.449676+00:00
+discovery_rest_logged	
+finder_bulk_stats:2026-12-15	{"companies": 29768, "skip_rmc": 2053, "skip_seen": 425, "looked_up": 27290, "lookup_seconds": 64016.5, "guessed": 1056, "skip_captcha_site": 682, "seconds": 73
+finder_bulk_stats:2026-12-16	{"seconds": 68.8, "new": 2, "companies": 7, "skip_rmc": 7}
+finder_ch_stats:2026-12-15	{"companies": 46672, "skip_rmc": 9759, "looked_up": 18647, "lookup_seconds": 39428.7, "skip_captcha_site": 400, "skip_name": 16815, "guessed": 492, "seconds": 1
+finder_ch_stats:2026-12-16	{"companies": 21118, "skip_name": 12782, "skip_seen": 410, "looked_up": 919, "lookup_seconds": 1630.6, "skip_blocked": 41, "seconds": 1004.4, "new": 12, "skip_r
+finder_keywords_sig	c6c6a126cdb8947120a8e602da9ed6c1d220f86b7e83cbb7b7a6041c2767d793
+finder_used:brave:2026-12-15	60
+finder_used:brave:2026-12-16	58
+finder_used:ch_requests:2026-12-15	1909
+finder_used:ch_requests:2026-12-16	758
+finder_used:directory_pages:2026-12-15	600
+finder_used:directory_pages:2026-12-16	600
+finder_used:osm_queries:2026-12-15	11
+finder_used:osm_queries:2026-12-16	7
+supply_boost	{"until": "2026-12-16T03:49:52.068590+00:00", "level": 2, "shortfall": 313}
+supply_ctlog_at	2026-12-16T02:05:40.873106+00:00
+supply_last	{"m": {"at": "2026-12-16T03:09:51+00:00", "cap": 500, "done": 77, "tried": 212, "new": 0, "rotation": 0, "pace": 91.1, "actual": 28.0, "inflow": 14.7, "checked_
+supply_level_prev	2
+supply_recheck:1023	false_rejects_15dec
+supply_recheck:1048	false_rejects_15dec
+supply_recheck:1101	false_rejects_15dec
+supply_recheck:1143	false_rejects_15dec
+supply_recheck:1154	false_rejects_15dec
+supply_recheck:1167	false_rejects_15dec
+supply_recheck:1228	false_rejects_15dec
+supply_recheck:1229	false_rejects_15dec
+supply_recheck:1230	false_rejects_15dec
+supply_recheck:1231	false_rejects_15dec
+supply_recheck:1232	false_rejects_15dec
+supply_recheck:1233	false_rejects_15dec
+supply_recheck:1234	false_rejects_15dec
+supply_recheck:1235	false_rejects_15dec
+(40 row(s))
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 03:17 (UK)
+Today: 77/500 forms · firms tried 212 · real sends per firm tried 0.36
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 91.1/h (2 workers) · actual 25.3/h (last 3 h) · 20.7 h of window left
+Checker: 0 waiting (limit 6480) · 165.7 checked/h · +11.7 form-ready/h · form-ready rate 15.5%
+Finder last 3 h: directories 53, brave 43, companies_house 7, osm 3, ch_bulk 2
+Accepted by the sites today: 77 of 77 real sends · accept rate 100% (today)
+Forecast: 164/500 (capacity 1886, from supply 87), ~164 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days); hand 0 new websites (certificate logs) to the finder; read the next keyword early
+In force: discovery boost level 2 until 03:49 · bulk widened yes
+Last run 03:09: short of firms - did: finder sped up, more bulk-file groups
