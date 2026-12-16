@@ -1,0 +1,50 @@
+== diag r2-round5-f2 at 2026-12-16T16:26:16Z (server time UTC) ==
+
+$ sql: SELECT m.kind, m.status, COUNT(*) n, COUNT(DISTINCT m.firm_id) firms, SUM(m.status='sent' AND COALESCE(m.blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(m.proof_level,'') NOT IN ('unconfirmed','failed')) accepted, MAX(m.created_at) FROM messages m WHERE m.channel='form' AND m.created_at >= '2026-12-16 15:20' AND COALESCE(m.variant,'') NOT IN ('assist','by_hand') GROUP BY 1,2 ORDER BY 3 DESC
+kind	status	n	firms	accepted	MAX(m.created_at)
+rotation	sent	56	56	52	2026-12-16 15:27:12
+rotation	failed	4	4	0	2026-12-16 15:27:11
+first	sent	3	3	3	2026-12-16 15:37:27
+rotation	blocked	3	3	0	2026-12-16 15:26:53
+(4 row(s))
+
+$ sql: SELECT r.id, r.category, r.received_at, f.id, f.name, (SELECT m.kind FROM messages m WHERE m.firm_id=f.id ORDER BY m.id DESC LIMIT 1) lastkind, substr(r.snippet,1,80) FROM replies r LEFT JOIN firms f ON f.id=r.firm_id WHERE r.received_at >= '2026-12-16 15:20' ORDER BY r.id
+id	category	received_at	id	name	lastkind	substr(r.snippet,1,80)
+51	autoack	2026-12-16 15:28:40	465	Aedifice Partnership	rotation	[acknowledgement (score 8)] Aedifice Partnership | Thanks for getting in touch!
+
+52	stop	2026-12-16 15:38:44	847	MSR Surveying	rotation	No thanks
+
+Siphe Bongco
+
+MSR Surveying
+P: 020 3318 9426
+E:info@msrsurveying.co.u
+(2 row(s))
+
+$ sql: SELECT f.id, f.name, f.status, f.channel, (SELECT group_concat(m.channel||':'||m.kind||':'||m.status,' , ') FROM messages m WHERE m.firm_id=f.id AND m.created_at >= '2026-12-16 15:20') new_msgs, (SELECT COUNT(*) FROM suppression z WHERE z.kind='domain' AND z.value=f.domain) sup FROM firms f WHERE f.id IN (3959,2354,1337,1344,2955,3358,1859,2941,2725,2989,2873,2442,3621,2726,335,665,992,2658,193)
+id	name	status	channel	new_msgs	sup
+193	Common Ground Estates	verified	email	None	0
+335	Mylako	verified	email	None	0
+665	The Property Manager	verified	email	None	0
+992	Halliwell Marks	verified	email	None	0
+1337	STADIUM RESIDENTIAL LTD	verified	form	None	0
+1344	FAST PROPERTY MANAGEMENT LIMITED	contacted	form	None	0
+1859	FALCON ESTATES (AYLESBURY) LTD.	verified	email	None	0
+2354	NEXUMREAL LTD	verified	email	None	0
+2442	NEWFLEX LIMITED	verified	email	None	0
+2658	BRINPAT MANAGEMENT LTD	contacted	form	None	0
+2725	THAMES WATER PROPERTY SERVICES LIMITED	verified	email	None	0
+2726	BARNES COMMON LIMITED	verified	email	None	0
+2873	MOUNTBATTEN HOUSE (SERVICED OFFICES) LIMITED	verified	email	None	0
+2941	SOUTH DOWNS REAL ESTATE LIMITED	verified	email	None	0
+2955	R S FIRE PROTECTION UK LTD	contacted	form	None	0
+2989	BOOBOO PLANT HIRE LIMITED	verified	email	None	0
+3358	MD Bespoke Electricians	verified	form	None	0
+3621	PARKING PARTNERS ( MANAGEMENT SERVICES) LTD	verified	email	None	0
+3959	David Andrew Estates Ltd	verified	email	None	0
+(19 row(s))
+
+$ sql: SELECT h.source, h.contacted_on FROM contact_history h WHERE h.domain='commongroundestates.co.uk'
+source	contacted_on
+forms_used:sent	2026-12-08
+(1 row(s))

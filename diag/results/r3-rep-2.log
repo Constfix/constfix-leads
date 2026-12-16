@@ -1,0 +1,102 @@
+== diag r3-rep-2 at 2026-12-16T16:26:16Z (server time UTC) ==
+
+$ sql: SELECT r.id, r.category, (r.snippet LIKE '%not hear from us%' OR r.snippet LIKE '%not contact you again%') AS our_optout_in_text, (lower(r.snippet) LIKE '%constfix%') AS constfix_in_text, (lower(r.subject) LIKE 're:%' OR lower(r.subject) LIKE 'fw:%') AS re_subject, length(r.snippet) AS len FROM replies r WHERE r.category IN ('stop','complaint','interested','job','price','other')
+id	category	our_optout_in_text	constfix_in_text	re_subject	len
+5	stop	0	0	1	500
+6	interested	0	1	1	333
+16	other	0	0	0	500
+27	job	0	0	0	500
+34	stop	0	0	1	33
+35	stop	0	0	1	500
+41	price	0	0	1	374
+42	other	0	0	1	17
+47	stop	0	0	1	500
+48	other	0	0	1	500
+49	stop	0	0	0	500
+50	stop	0	0	0	500
+52	stop	0	0	1	132
+(13 row(s))
+
+$ sql: SELECT kind, value, reason, source, substr(created_at,1,16) AS at FROM suppression WHERE source = 'reply' AND created_at >= '2026-12-16 14:00' ORDER BY id
+kind	value	reason	source	at
+domain	yasmeenresidential.com	asked us to stop	reply	2026-12-16 14:17
+name	yasmeen residential	asked us to stop	reply	2026-12-16 14:17
+email	website@yasmeenresidential.com	asked us to stop	reply	2026-12-16 14:17
+domain	ajestateltd.com	asked us to stop	reply	2026-12-16 14:17
+name	aj estate agent ltd	asked us to stop	reply	2026-12-16 14:17
+email	joe@ajestateltd.com	asked us to stop	reply	2026-12-16 14:17
+domain	msrsurveying.co.uk	asked us to stop	reply	2026-12-16 15:38
+name	msr surveying	asked us to stop	reply	2026-12-16 15:38
+email	info@msrsurveying.co.uk	asked us to stop	reply	2026-12-16 15:38
+(9 row(s))
+
+$ leadbot outreach_mail.reclassify --days 7
+Stored person replies checked (last 7 days): 6
+Automated mail misread as a person: 0 (dry run: nothing changed)
+{"days": 7, "apply": false, "checked": 6, "misreads": 0, "changed": 0, "firms_restored": 0}
+
+$ leadbot tools.cohort_platforms --days 2
+Acknowledgement rate by website platform (8-10 Dec Edge batch vs the server bot, last sends)
+platform group       Edge sends  acks  rate | bot sends  acks  rate | bot acks expected at Edge rate
+property platform           178    17   10% |        32     4   12% | 3.1
+hosted builder              117     4    3% |        39     0    0% | 1.3
+WordPress                   245    17    7% |       180     9    5% | 12.5
+other site                  237    25   11% |       259    25   10% | 27.3
+no cached page              203    35   17% |         0     0     - | 0.0
+Bot acks: 38 seen, 44.2 expected for this platform mix (chance of 38 or fewer if the bot delivered like the Edge batch: 0.20)
+Reading: in line with the Edge batch once platform mix is counted: the low total is mostly who we targeted
+Bot sends by platform: other 259, WordPress 180, GoDaddy 20, Property Hive (WordPress) 14, Squarespace 8, Street 5, HubSpot CMS 5, Jupix 4, Wix 3, Webflow 3, Gnomen 2, Loop 2
+Edge batch property platforms: Property Hive (WordPress) 56, Expert Agent 37, Acquaint 15, Street 15, 10ninety 14, EstateApps 13, Starberry 8, Gnomen 8, Reapit 4, Jupix 3
+Bot sends by form tool (from cached pages): not seen 329, Contact Form 7 62, Elementor 31, Gravity Forms 20, Netlify 18, WPForms 16, Formspree 9, Fluent Forms 8, Ninja Forms 4, HubSpot 3
+Bot sends by anti-spam sign on the page (sends, acks): none seen 430/31, honeypot field 68/3, CleanTalk 15/4, Akismet 8/0, hCaptcha 6/0, reCAPTCHA v3 (invisible) 2/0
+
+$ sql: SELECT f.source, f.segment, m.status, COUNT(*) AS n FROM messages m JOIN firms f ON f.id = m.firm_id WHERE m.channel = 'form' AND m.kind = 'rotation' GROUP BY f.source, f.segment, m.status ORDER BY n DESC
+source	segment	status	n
+forms_used	core	sent	35
+forms_used	finders	sent	14
+forms_used	event_driven	sent	6
+forms_used	core	failed	3
+forms_used	event_driven	blocked	2
+forms_used	core	blocked	1
+forms_used	finders	failed	1
+forms_used	operators	sent	1
+(8 row(s))
+
+$ sql: SELECT m.kind, m.status, COUNT(*) AS n, SUM(COALESCE(m.proof_level,'') IN ('email','server','page')) AS proved, MIN(substr(m.created_at,1,16)) AS first, MAX(substr(m.created_at,1,16)) AS last FROM messages m WHERE m.channel = 'form' AND m.created_at >= '2026-12-16 15:20' GROUP BY m.kind, m.status
+kind	status	n	proved	first	last
+first	sent	3	3	2026-12-16 15:37	2026-12-16 15:37
+rotation	blocked	3	0	2026-12-16 15:23	2026-12-16 15:26
+rotation	failed	4	0	2026-12-16 15:23	2026-12-16 15:27
+rotation	sent	56	52	2026-12-16 15:22	2026-12-16 15:27
+(4 row(s))
+
+$ sql: SELECT r.category, m.kind, substr(r.received_at,1,16) AS at FROM replies r LEFT JOIN messages m ON m.id = r.message_id WHERE r.received_at >= '2026-12-16 15:20' ORDER BY r.id
+category	kind	at
+autoack	rotation	2026-12-16 15:28
+stop	rotation	2026-12-16 15:38
+(2 row(s))
+
+$ sql: SELECT CASE WHEN CAST(strftime('%H', m.sent_at) AS INTEGER) BETWEEN 7 AND 17 THEN 'day 07-18 UTC' ELSE 'evening/night' END AS band, COUNT(DISTINCT m.id) AS sent, COUNT(DISTINCT CASE WHEN r.category = 'autoack' THEN r.id END) AS autoacks, COUNT(DISTINCT CASE WHEN COALESCE(m.proof_level,'') = 'email' THEN m.id END) AS proof_email, COUNT(DISTINCT CASE WHEN r.category NOT IN ('autoack','bounce','ooo','newsletter') THEN r.firm_id END) AS human_firms FROM messages m LEFT JOIN replies r ON r.message_id = m.id WHERE m.channel = 'form' AND m.status = 'sent' AND m.kind = 'first' GROUP BY band
+band	sent	autoacks	proof_email	human_firms
+day 07-18 UTC	127	8	11	3
+evening/night	327	21	25	6
+(2 row(s))
+
+$ sql: SELECT f.segment, f.firm_type, COUNT(DISTINCT m.firm_id) AS firms FROM messages m JOIN firms f ON f.id = m.firm_id WHERE m.channel = 'form' AND m.status = 'sent' GROUP BY f.segment, f.firm_type ORDER BY firms DESC LIMIT 15
+segment	firm_type	firms
+core	letting agent that manages property	176
+core	property management firm	126
+finders	building surveyor	38
+core	property / block management (SIC 68320)	29
+operators	serviced accommodation operator	23
+core	housing association	18
+finders	fire risk assessor	15
+core	block manager	14
+finders	damp and leak detection firm	6
+event_driven	restoration firm	5
+finders	EICR testing firm	5
+operators	care home	5
+core	supported / social housing provider	4
+core	RMC/RTM managing agent	3
+event_driven	insurance broker	3
+(15 row(s))

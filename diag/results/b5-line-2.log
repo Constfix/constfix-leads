@@ -1,0 +1,15 @@
+== diag b5-line-2 at 2026-12-16T16:26:16Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, f.status, f.channel, f.postcode, COUNT(*) AS blocks_here FROM firms f JOIN ch_bulk b ON b.sic = '98000' AND b.postcode = f.postcode AND b.care_of LIKE f.name || '%' WHERE f.status IN ('verified', 'contacted') AND f.postcode IS NOT NULL AND f.postcode != '' AND NOT EXISTS (SELECT 1 FROM ch_agents a WHERE a.firm_id = f.id) GROUP BY f.id HAVING COUNT(*) >= 3 ORDER BY blocks_here DESC LIMIT 25
+id	name	status	channel	postcode	blocks_here
+(0 row(s))
+
+$ sql: SELECT key, label, blocks, state, firm_id FROM ch_agents WHERE key LIKE 'fowler%'
+key	label	blocks	state	firm_id
+fowler spenceley property management	FOWLER & SPENCELEY PROPERTY MANAGEMENT	3	done	3938
+fowler spenceley property management suites	FOWLER & SPENCELEY PROPERTY MANAGEMENT SUITES	1	done	None
+fowler spencley property mgmt suite	FOWLER & SPENCLEY PROPERTY MGMT SUITE	1	stale	None
+fowler spenceley prop management suite	FOWLER & SPENCELEY PROP MANAGEMENT SUITE	1	stale	None
+fowler spencley property	FOWLER & SPENCLEY PROPERTY	1	new	None
+fowler spenceley prop management	FOWLER & SPENCELEY PROP MANAGEMENT	1	new	None
+(6 row(s))
