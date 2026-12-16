@@ -1,0 +1,17 @@
+== diag blockb-s6-2 at 2026-12-16T19:55:57Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, f.domain, f.status, f.channel, f.company_no, f.checked_at FROM firms f WHERE f.domain IN ('richardwatts.org.uk','sanford.coop','mercers.co.uk','girdlers.co.uk','sterlingestates.org.uk','wallakers.com','fortisblock.co.uk','valoreproperty.co.uk','rfmanagement.co.uk','fwblockmanagement.co.uk','hornseyht.co.uk','theruss.org','londonclt.org','coinstreet.org','wenlaketmo.com','hlemb.co.uk','haddonhall-tmo.org.uk','styleshouse.org.uk','willowbrooktmc.co.uk','delawyk.org','falconpoint.co.uk','twotowers.org.uk','applegarthhouse.org.uk','gambierhouse.org','halfmooncoop.org.uk','bhtmo.org','holbrookcoop.org.uk','pleydelltmo.org.uk','qctmo.co.uk') ORDER BY f.id
+id	name	domain	status	channel	company_no	checked_at
+2061	Fortis Lettings	fortisblock.co.uk	verified	email	14847606	2026-12-15 21:58:05
+3004	WALLAKERS LIMITED	wallakers.com	verified	none	02748237	2026-12-15 22:01:00
+(2 row(s))
+
+$ sql: SELECT c.id, c.firm_id, c.email, c.first_name, c.is_generic, c.source_kind, c.published_on_own_site, c.verify_status, c.dead FROM contacts c WHERE lower(c.email) IN ('admin@richardwatts.org.uk','outreach@sanford.coop','info@mercers.co.uk','sarah@girdlers.co.uk','info@sterlingestates.org.uk','info@wallakers.com','enquiries@fortisblock.co.uk','info@valoreproperty.co.uk','info@rfmanagement.co.uk','blockmanagement@fwblockmanagement.co.uk','admin@hornseyht.co.uk','info@theruss.org','info@londonclt.org','housing@coinstreet.org','team@wenlaketmo.com','office@hlemb.co.uk','info@haddonhall-tmo.org.uk','tmomanager@styleshouse.org.uk','office@willowbrooktmc.co.uk','manager@delawyk.org','estatemanager@falconpoint.co.uk','manager@twotowers.org.uk','manager@applegarthhouse.org.uk','tmo@gambierhouse.org','info@halfmooncoop.org.uk','office@bhtmo.org','info@holbrookcoop.org.uk','office@pleydelltmo.org.uk','office@qctmo.co.uk') ORDER BY c.id
+id	firm_id	email	first_name	is_generic	source_kind	published_on_own_site	verify_status	dead
+2446	2061	enquiries@fortisblock.co.uk	None	1	own_site	1	None	0
+2475	3004	info@wallakers.com	None	1	own_site	1	None	0
+(2 row(s))
+
+$ sql: SELECT key, substr(value,1,300) v FROM kv WHERE key LIKE 'officers:%' AND key IN (SELECT 'officers:'||company_no FROM firms WHERE domain='girdlers.co.uk')
+key	v
+(0 row(s))

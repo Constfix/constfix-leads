@@ -1,0 +1,26 @@
+== diag b5-bp-0 at 2026-12-16T19:55:56Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'finder_used:brave:%2026-12-1%' ORDER BY key
+key	value
+finder_used:brave:2026-12-15	60
+finder_used:brave:2026-12-16	58
+(2 row(s))
+
+$ sql: SELECT date(ts) AS day, COALESCE(note, '-') AS note, SUM(units) AS n, ROUND(SUM(cost_usd), 3) AS usd FROM spend WHERE provider = 'brave' AND ts >= '2026-12-15' GROUP BY 1, 2 ORDER BY 1, 3 DESC
+day	note	n	usd
+2026-12-15	website_lookup	50	0.0
+2026-12-15	search	10	0.0
+2026-12-16	search	50	0.0
+2026-12-16	website_lookup	8	0.0
+(4 row(s))
+
+$ sql: SELECT strftime('%Y-%m', ts) AS month, SUM(units), ROUND(SUM(cost_usd), 3) FROM spend WHERE provider = 'brave' AND ts >= '2026-11-01' GROUP BY 1
+month	SUM(units)	ROUND(SUM(cost_usd), 3)
+2026-12	118	0.0
+(1 row(s))
+
+$ sql: SELECT sic, COUNT(*) FROM ch_bulk WHERE state = 'done' AND site IS NULL AND skipped IS NULL AND sic IN ('68310', '68320') GROUP BY sic
+sic	COUNT(*)
+68310	790
+68320	17598
+(2 row(s))
