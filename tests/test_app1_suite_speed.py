@@ -15,8 +15,8 @@ from leadbot.limits import Limits, Tunables
 def _dump(path):
     c = sqlite3.connect(path)
     try:
-        schema = sorted(tuple(r) for r in c.execute("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE "
-                                                    "'sqlite_%'"))
+        schema = sorted((r[0], r[1], r[2] or "") for r in c.execute("SELECT type, name, sql FROM sqlite_master"))
+        # incl. SQLite's own entries (autoindexes, any sqlite_stat* planner statistics): a copy plans queries alike
         counts = {r[0]: c.execute(f'SELECT COUNT(*) FROM "{r[0]}"').fetchone()[0]
                   for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
         kv = dict(c.execute("SELECT key, value FROM kv"))
