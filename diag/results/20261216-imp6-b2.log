@@ -1,0 +1,36 @@
+== diag 20261216-imp6-b2 at 2026-12-16T04:57:37Z (server time UTC) ==
+
+$ version
+release-20261216-0815 d6b54a90a795
+
+$ sql: SELECT m.id, substr(m.created_at,6,11) AS at, f.domain, substr(m.blocked_reason,1,170) AS why, substr(json_extract(e.data,'$.fixes'),1,160) AS fixes, json_extract(e.data,'$.send_button') AS send FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN events e ON e.type='form_failed' AND json_extract(e.data,'$.message_id')=m.id WHERE m.channel='form' AND m.created_at >= '2026-12-16 02:25' AND m.status='failed' AND (m.blocked_reason LIKE '%unchanged%' OR m.blocked_reason LIKE 'nothing was sent%' OR m.blocked_reason LIKE '%did nothing%' OR m.blocked_reason LIKE '%nothing happened%' OR m.blocked_reason LIKE '%nothing visible%' OR m.blocked_reason LIKE '%only opens%' OR m.blocked_reason LIKE '%kept emptying%') ORDER BY m.id DESC LIMIT 40
+id	at	domain	why	fixes	send
+703	12-16 04:38	ainsleywilmot.co.uk	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	["pressed Send again via the form's own submit (nothing had left the browser)","after 'nothing was sent: their page showed a thank-you (s': answered: Full name,	{"found":true,"text":"Send enquiry","inside":true,"count":3,"aspnet":false}
+687	12-16 02:37	goldlandsurveyors.co.uk	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	["pressed Send again via the form's own submit (nothing had left the browser)","after 'nothing was sent: their page showed a thank-you (s': answered: Full Name,	{"found":true,"text":"Submit Inquiry","inside":true,"count":1,"aspnet":false}
+(2 row(s))
+
+$ sql: SELECT substr(created_at,1,13) AS hr, status, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= '2026-12-16 02:00' AND status IN ('sent','failed','sent_unconfirmed') GROUP BY hr, status ORDER BY hr
+hr	status	n
+2026-12-16 02	failed	4
+2026-12-16 02	sent	2
+2026-12-16 03	failed	2
+2026-12-16 03	sent	3
+2026-12-16 04	failed	7
+2026-12-16 04	sent	6
+(6 row(s))
+
+$ sql: SELECT substr(blocked_reason,1,60) r, COUNT(*) n FROM messages WHERE channel='form' AND status='failed' AND created_at >= '2026-12-16 02:25' GROUP BY r ORDER BY n DESC LIMIT 20
+r	n
+nothing was sent: their page showed a thank-you (success mes	2
+CAPTCHA refused: 'Verification Please confirm you're human.'	2
+their site had an error (HTTP 500), so we can't tell whether	1
+their page had gone stale (HTTP 404) – one more try on a fre	1
+their form said 'Sorry!Something Went Wrong.' – one more try	1
+their form refused it again on a freshly loaded page (HTTP 4	1
+their form refused it again on a freshly loaded page ('Sorry	1
+the site said no (Elementor: 'We couldn’t submit your respon	1
+(8 row(s))
+
+$ sql: SELECT m.id, f.domain, substr(m.created_at,6,11) at, m.status, substr(m.blocked_reason,1,90) why FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= '2026-12-16 02:25' AND (f.domain LIKE 'housecure%' OR f.domain LIKE 'bank-bridge%' OR f.domain LIKE 'bankbridge%' OR f.domain LIKE 'mayfairatrium%' OR f.domain LIKE 'nomaliving%' OR f.domain LIKE 'jeffreynicholas%' OR f.domain LIKE 'datumfire%' OR f.domain LIKE 'lordscover%' OR f.domain LIKE 'crownlets%' OR f.domain LIKE 'primezone%' OR f.domain LIKE 'perfectstay%' OR f.domain LIKE 'regal%' OR f.domain LIKE 'woodward%' OR f.domain LIKE 'expertestate%' OR f.domain LIKE 'frameboundsurveys%') ORDER BY m.id DESC LIMIT 30
+id	domain	at	status	why
+(0 row(s))
