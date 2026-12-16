@@ -1,0 +1,54 @@
+== diag 20261216-hand-err at 2026-12-16T00:11:28Z (server time UTC) ==
+
+$ sql: SELECT ts, substr(data,1,220) d FROM events WHERE type='job_failed' AND ts>=datetime('now','-24 hours') ORDER BY id DESC LIMIT 20
+ts	d
+2026-12-15 16:44:22	{"job": "forms", "error": "KeyError"}
+2026-12-15 14:38:57	{"job": "check", "error": "ImportError"}
+2026-12-15 14:38:57	{"job": "forms", "error": "KeyError"}
+2026-12-15 13:07:01	{"job": "forms", "error": "KeyError"}
+2026-12-15 13:07:01	{"job": "check", "error": "ImportError"}
+2026-12-15 10:46:59	{"job": "send", "error": "ImportError"}
+2026-12-15 10:44:59	{"job": "send", "error": "ImportError"}
+2026-12-15 10:43:59	{"job": "placement", "error": "ImportError"}
+2026-12-15 10:43:59	{"job": "replies", "error": "ImportError"}
+2026-12-15 10:42:59	{"job": "send", "error": "ImportError"}
+2026-12-15 10:40:59	{"job": "send", "error": "ImportError"}
+2026-12-15 10:38:59	{"job": "send", "error": "ImportError"}
+2026-12-15 10:36:59	{"job": "send", "error": "ImportError"}
+2026-12-15 10:34:58	{"job": "send", "error": "ImportError"}
+2026-12-15 10:33:29	{"job": "placement", "error": "ImportError"}
+2026-12-15 10:33:29	{"job": "health", "error": "ImportError"}
+2026-12-15 10:33:29	{"job": "replies", "error": "ImportError"}
+(17 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.job'),1,30) job, COUNT(*) n, MAX(ts) last FROM events WHERE type='job_failed' AND ts>=datetime('now','-24 hours') GROUP BY 1 ORDER BY n DESC
+job	n	last
+send	7	2026-12-15 10:46:59
+forms	3	2026-12-15 16:44:22
+replies	2	2026-12-15 10:43:59
+placement	2	2026-12-15 10:43:59
+check	2	2026-12-15 14:38:57
+health	1	2026-12-15 10:33:29
+(6 row(s))
+
+$ sql: SELECT q.created_at, f.name, substr(q.detail,1,140) d FROM ray_queue q LEFT JOIN firms f ON f.id=q.firm_id WHERE q.kind='form_by_hand' AND q.status='open' ORDER BY q.id
+created_at	name	d
+(0 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MIN(ts) first, MAX(ts) last FROM events WHERE type IN ('form_by_hand_added','form_rerouted','form_filtered','requeue_fixed') AND ts>=datetime('now','-24 hours') GROUP BY type
+type	n	first	last
+form_by_hand_added	30	2026-12-15 23:22:58	2026-12-16 00:06:29
+form_filtered	29	2026-12-15 23:22:58	2026-12-15 23:53:06
+form_rerouted	6	2026-12-15 23:58:35	2026-12-16 00:06:29
+(3 row(s))
+
+$ sql: SELECT status, COALESCE(proof_level,'-') p, COUNT(*) n FROM messages WHERE channel='form' AND created_at>=datetime('now','-30 minutes') GROUP BY 1,2
+status	p	n
+blocked	-	1
+failed	failed	13
+sent	-	12
+sent	email	3
+sent	page	14
+sent	server	8
+sent	unconfirmed	2
+(7 row(s))
