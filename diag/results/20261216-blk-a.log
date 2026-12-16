@@ -1,0 +1,271 @@
+== diag 20261216-blk-a at 2026-12-16T00:44:26Z (server time UTC) ==
+
+$ sql: SELECT j.key cat, SUM(j.value) n FROM events e, json_each(e.data, '$.blocked_by') j WHERE e.type='forms_run' AND e.ts >= '2026-12-16 00:00:00' GROUP BY j.key ORDER BY n DESC
+cat	n
+firewall	5
+mail_broken	3
+no_message_box	2
+(3 row(s))
+
+$ sql: SELECT j.key cat, SUM(j.value) n FROM events e, json_each(e.data, '$.blocked_by') j WHERE e.type='forms_run' AND e.ts >= datetime('now','-2 days') GROUP BY j.key ORDER BY n DESC
+cat	n
+captcha	35
+no_form	28
+other_tickbox	17
+property_address	14
+multi_step	12
+unknown_text	10
+postcode	5
+firewall	5
+address	4
+residents_form	3
+mail_broken	3
+who_are_you	2
+no_message_box	2
+marketing_tickbox	2
+number	1
+message_box	1
+id_number	1
+flat_number	1
+date	1
+budget	1
+bot_blocked	1
+(21 row(s))
+
+$ sql: SELECT SUM(json_extract(data,'$.attempted')) att, SUM(json_extract(data,'$.forms_found')) found, SUM(json_extract(data,'$.sent')) sent, SUM(json_extract(data,'$.sent_unconfirmed')) unconf, SUM(json_extract(data,'$.failed')) failed, SUM(json_extract(data,'$.skipped_captcha')) capt FROM events WHERE type='forms_run' AND ts >= datetime('now','-2 days')
+att	found	sent	unconf	failed	capt
+621	569	249	37	143	35
+(1 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.reason'),1,60) r, COUNT(*) n FROM events WHERE type='form_skipped' AND ts >= datetime('now','-2 days') GROUP BY r ORDER BY n DESC LIMIT 40
+r	n
+captcha form (we only use forms without a CAPTCHA)	35
+no general enquiry form found	28
+multi-step form: never reached a message box	12
+time limit hit (site hung) (will retry another day)	10
+required fields we can't fill honestly: I hereby agree that 	10
+stopped while pacing (paused or window closed)	7
+message blocked by the phrase checker	6
+gave up: form failed twice (no confirmation and the form is 	5
+this form only opens an email program; nothing goes to their	4
+required fields we can't fill honestly: Message *	4
+gave up: form failed twice (error or validation message: 'Pl	4
+send_gate: no fact quote (no quote, no send)	3
+resident_repair_form	3
+TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call l	3
+TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Ca	3
+they replied before, or never had a form from us: no cold fo	2
+required fields we can't fill honestly: HOW CAN WE HELP?	2
+no box for our message on this form	2
+Error: Locator.check: Element is outside of the viewport
+Cal	2
+time limit hit (site hung) (second time)	1
+step 2: required fields we can't fill honestly: Postcode	1
+step 2: required fields we can't fill honestly: Are you a la	1
+site not loading (TimeoutError) (will retry another day)	1
+send_gate: gsp.uk.com found in sales@ Gmail (1 sent, 0 recei	1
+send_gate: form has a CAPTCHA (yes)	1
+send_gate: collinsonhall.co.uk found in sales@ Gmail (1 sent	1
+send_gate: channel form but the checker chose none	1
+send_gate: barrain.co.uk found in sales@ Gmail (0 sent, 1 re	1
+required fields we can't fill honestly: checkbox-354[]	1
+required fields we can't fill honestly: Your Tele (required)	1
+required fields we can't fill honestly: YOUR ENQUIRY *	1
+required fields we can't fill honestly: YES, I AM OKAY WITH 	1
+required fields we can't fill honestly: Tell us about your e	1
+required fields we can't fill honestly: Tell us about your b	1
+required fields we can't fill honestly: Property postcode *	1
+required fields we can't fill honestly: Property postcode	1
+required fields we can't fill honestly: Preferred Area	1
+required fields we can't fill honestly: Postcode *	1
+required fields we can't fill honestly: Post Code, Region	1
+required fields we can't fill honestly: Please enter your ti	1
+(40 row(s))
+
+$ sql: SELECT e.firm_id, f.website, substr(json_extract(e.data,'$.reason'),1,230) r FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_skipped' AND json_extract(e.data,'$.reason') LIKE 'required fields we can%' AND e.ts >= datetime('now','-2 days') ORDER BY e.id DESC LIMIT 90
+firm_id	website	r
+1923	https://rnhpartners.com/	required fields we can't fill honestly: I agree to receive other communications from RNH Partners.
+3094	https://www.dsi.app/	required fields we can't fill honestly: I confirm this is a genuine enquiry or booking., Verification word
+2343	https://www.winnserve.co.uk/	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+3069	https://www.asareestates.co.uk/	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time. *
+1513	https://www.sagehomes.co.uk/	required fields we can't fill honestly: Consent for storing submitted data *
+2244	https://www.mrleak.co.uk/	required fields we can't fill honestly: I am happy for Mr Leak to contact me about this enquiry. We do not share your details and we do not send marketing. See our privacy policy.
+33	https://www.greaterlondonproperties.co.uk/	required fields we can't fill honestly: Buy, Confirm, Let, Rent, Sell
+3018	https://keystagecic.co.uk/	required fields we can't fill honestly: General, I am a Landlord with a property to let, Interested in Joining Organisation, Praise, Suggestion
+1624	https://www.sagesafetyservices.com/	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2040	https://www.astrosafetyltd.co.uk/	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2965	https://crowespropertysurveys.com/	required fields we can't fill honestly: Age of property *
+1942	https://www.meridianstaymanagement.co.uk/	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2729	https://kingshillmanagement.com/	required fields we can't fill honestly: YES, I AM OKAY WITH THIS
+2702	https://www.pristineluxsolutions.co.uk/	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+1622	https://www.searsonpropertyservices.co.uk/	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2556	https://nriglobalservices.com/	required fields we can't fill honestly: checkbox-354[]
+2710	https://www.sandcoproperty.com/	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2654	https://abbeymewsestates.co.uk/	required fields we can't fill honestly: YOUR ENQUIRY *
+2640	https://aspirerealty.co.uk/	required fields we can't fill honestly: Preferred Area
+2396	https://nettaquarters.co.uk/	required fields we can't fill honestly: MESSAGE
+2555	https://nemekrealestate.co.uk/	required fields we can't fill honestly: Message *
+2383	https://www.presence.uk/	required fields we can't fill honestly: Construction & Developments Areas of interest - please select all that apply*, Location of property*, Property management, Sales & Lettings
+2524	https://www.aurikaholidayhomes.com/	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2375	https://skylinkmanagement.com/	required fields we can't fill honestly: Bedrooms *, Expected rent (pcm) *, Property location *
+2520	https://mckaypropertysolutions.co.uk/	required fields we can't fill honestly: HOW CAN WE HELP?
+2467	https://besurehousing.co.uk/	required fields we can't fill honestly: Tell us about your enquiry *
+2227	https://calmkeep.co.uk/	required fields we can't fill honestly: Area or site location, Start date
+2106	https://www.aapsurveyors.com/	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2064	https://hse-consulting.co.uk/	required fields we can't fill honestly: Post Code, Region
+2003	https://krisleakdetection.co.uk/	required fields we can't fill honestly: Postcode *
+1982	https://www.nobleresidential.co.uk/	required fields we can't fill honestly: County *, House name/no *, Postcode *, Street *
+1949	https://mightylionrentals.co.uk/	required fields we can't fill honestly: Current use, Property location or postcode
+1915	https://doganpropertycompliance.com/	required fields we can't fill honestly: Message *
+1895	https://shivraksha.co.uk/	required fields we can't fill honestly: Message *
+1864	https://www.sanctuarylettings.co.uk/	required fields we can't fill honestly: Please enter your title
+1863	https://hasslefreelettings.co.uk/	required fields we can't fill honestly: Are you an existing client? * (no fitting option: Yes, No)
+1836	https://www.northstoneestates.com/	required fields we can't fill honestly: Message*
+1781	https://snlettings.co.uk/	required fields we can't fill honestly: HOW CAN WE HELP?
+1723	https://www.avenorstays.com/	required fields we can't fill honestly: How can we help? *
+1703	https://keellettings.com/	required fields we can't fill honestly: Message
+1654	https://www.hillsconsortium.com/	required fields we can't fill honestly: Property postcode
+1588	https://vellumestates.co.uk/	required fields we can't fill honestly: About your building *
+1486	https://www.matthewestates.co.uk/	required fields we can't fill honestly: Tell us about your building *
+1485	https://hikmahstays.co.uk/	required fields we can't fill honestly: Message *
+1223	https://dreamsupportsolutions.com/	required fields we can't fill honestly: Property postcode *
+1476	https://www.mainhomes.co.uk/	required fields we can't fill honestly: Last
+1343	https://oraclewelbeckpartners.com/	required fields we can't fill honestly: First First, Last Last
+1124	https://eavespropertymanagement.co.uk/	required fields we can't fill honestly: Your Tele (required)
+(48 row(s))
+
+$ sql: SELECT e.firm_id, f.website, substr(e.data,1,260) d FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_skipped' AND json_extract(e.data,'$.reason') LIKE '%no general enquiry form%' AND e.ts >= datetime('now','-2 days') ORDER BY e.id DESC LIMIT 70
+firm_id	website	d
+2501	https://www.ovalrealestate.com/	{"reason": "no general enquiry form found"}
+2251	https://d2dassociates.co.uk/	{"reason": "no general enquiry form found"}
+3093	https://solemove.co.uk/	{"reason": "no general enquiry form found"}
+3064	https://goldwynknight.co.uk/	{"reason": "no general enquiry form found"}
+2033	https://www.hostair.co.uk/	{"reason": "no general enquiry form found"}
+2978	https://eastcoteheritagepalace.co.uk/	{"reason": "no general enquiry form found"}
+2980	https://tara-homes.co.uk/	{"reason": "no general enquiry form found"}
+2957	https://dacsurveys.co.uk/	{"reason": "no general enquiry form found"}
+1249	https://dmlpropertyservices.com/	{"reason": "no general enquiry form found"}
+1808	https://www.parkestates.co.uk/	{"reason": "no general enquiry form found"}
+1924	https://www.mapleestate.co.uk/	{"reason": "no general enquiry form found"}
+2643	https://timehomesrealestate.com/	{"reason": "no general enquiry form found"}
+1596	https://aventralettings.com/	{"reason": "no general enquiry form found"}
+2122	https://arberysurveyors.co.uk/	{"reason": "no general enquiry form found"}
+2268	https://arrowclaims.co.uk/	{"reason": "no general enquiry form found"}
+2037	https://pwssurveyors.co.uk/	{"reason": "no general enquiry form found"}
+2630	http://www.mayhewestates.co.uk/	{"reason": "no general enquiry form found"}
+1980	https://laurentresidential.co.uk/	{"reason": "no general enquiry form found"}
+2684	https://lbshomes.co.uk/	{"reason": "no general enquiry form found"}
+2683	https://www.stayful.co.uk/	{"reason": "no general enquiry form found"}
+2538	https://easyarthomes.com/	{"reason": "no general enquiry form found"}
+2385	https://keypathlettings.com/	{"reason": "no general enquiry form found"}
+2108	https://dijazsafetyservices.com/	{"reason": "no general enquiry form found"}
+2052	https://unit3dpropertypartners.com/	{"reason": "no general enquiry form found"}
+1837	https://ecargfinancialsolutions.co.uk/	{"reason": "no general enquiry form found"}
+1626	https://kolarealestate.co.uk/	{"reason": "no general enquiry form found"}
+1255	https://portugalholidaylettings.com/	{"reason": "no general enquiry form found"}
+1423	https://www.coultons.co.uk/	{"reason": "no general enquiry form found"}
+(28 row(s))
+
+$ sql: SELECT COUNT(*) n, COUNT(DISTINCT e.firm_id) firms FROM events e WHERE e.type='form_skipped' AND json_extract(e.data,'$.reason') LIKE '%no general enquiry form%' AND e.ts >= '2026-12-16 00:00:00'
+n	firms
+0	0
+(1 row(s))
+
+$ sql: SELECT substr(blocked_reason,1,80) r, status, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= datetime('now','-2 days') AND status IN ('failed','blocked') GROUP BY r, status ORDER BY n DESC LIMIT 45
+r	status	n
+no confirmation and the form is unchanged	failed	36
+error or validation message: 'Verification Please confirm you're human.'	failed	12
+multi-step form: never reached a message box	blocked	12
+error or validation message: 'Please select an interest'	failed	7
+the site's server refused it (Contact Form 7, HTTP 403)	failed	7
+their site's firewall turned the form away (HTTP 403) – we never try to get roun	failed	7
+the site's own email is broken – they never got it (Contact Form 7: mail_failed)	failed	6
+the site's server refused it (HTTP 403)	failed	6
+error or validation message	failed	5
+stopped while pacing	blocked	5
+fact looks like marketing fluff (boilerplate, a person, an address, a listing or	blocked	4
+no confirmation and the form is unchanged (nothing was sent to their site)	failed	4
+their website's email is broken, so the message never reached them – put on your	failed	4
+not sent: TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  	blocked	3
+not sent: TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - wa	blocked	3
+assist: not sent (start error: AssistError)	blocked	2
+error or validation message: 'This field is required.'	failed	2
+form service refused it (HTTP 403)	failed	2
+no box for our message on this form	blocked	2
+no confirmation and the form is unchanged (the Send button went grey and stayed 	failed	2
+not sent: Error: Locator.check: Element is outside of the viewport
+Call log:
+  -	blocked	2
+the Send button stayed greyed out – their form didn't accept our entries (region	failed	2
+the site said a field was wrong (Contact Form 7: validation_failed)	failed	2
+the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'	failed	2
+the site said no: 'Something went wrong.'	failed	2
+the site said no: 'There was an error sending your message. Please try again or'	failed	2
+the site's server refused it (Contact Form 7, HTTP 404)	failed	2
+the site's server refused it (HTTP 500)	failed	2
+assist: not sent (closed by Ray)	blocked	1
+assist: not sent (timeout)	blocked	1
+body: never 'Home Counties'	blocked	1
+browser validation stopped the form: Full Name* ('Please fill out this field.'),	failed	1
+browser validation stopped the form: Survey Type: ('Please select an item in the	failed	1
+browser validation stopped the form: Which sector are you in? * ('Please select 	failed	1
+captcha form (we only use forms without a CAPTCHA)	blocked	1
+error or validation message: 'A PHP Error was encountered Severity: Warning Mess	failed	1
+error or validation message: 'Contact NAME EMAIL ADDRESS MOBILE NUMBER SUBJECT P	failed	1
+error or validation message: 'Contact Us Sorry, but you have not yet filled in a	failed	1
+error or validation message: 'ERROR - TRY AGAIN'	failed	1
+error or validation message: 'Internal Server Error The server encountered an in	failed	1
+error or validation message: 'Message could not be sent. PHPMailer Error: SMTP E	failed	1
+error or validation message: 'Network error. Please try again or call us.'	failed	1
+error or validation message: 'Please refresh the page and try again. SUBMIT'	failed	1
+error or validation message: 'Please select a topic'	failed	1
+error or validation message: 'Please tick the box to confirm you will send your 	failed	1
+(45 row(s))
+
+$ sql: SELECT m.id, f.domain, m.status, substr(m.blocked_reason,1,80) r, substr(m.proof_net,1,170) net, m.created_at FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= datetime('now','-2 days') AND (m.blocked_reason LIKE '%HTTP 40%' OR m.blocked_reason LIKE '%firewall%' OR m.blocked_reason LIKE '%HTTP 429%' OR m.proof_net LIKE '% 403%' OR m.proof_net LIKE '% 406%' OR m.proof_net LIKE '% 429%') ORDER BY m.id DESC LIMIT 90
+id	domain	status	r	net	created_at
+549	provantagepropertysolutions.com	failed	their site's firewall turned the form away (HTTP 403) – we never try to get roun	apache 403: plain 403	2026-12-16 00:37:25
+548	eavespropertymanagement.co.uk	failed	their site's firewall turned the form away (HTTP 403) – we never try to get roun	nginx 403: plain 403 "403 Forbidden"	2026-12-16 00:36:35
+508	berkleys.co.uk	failed	their site's firewall turned the form away (HTTP 403) – we never try to get roun	LiteSpeed 403: server rule (ModSecurity / .htaccess / bot rule) "403 Forbidden"	2026-12-16 00:12:29
+498	apmdltd.co.uk	failed	their site's firewall turned the form away (HTTP 403) – we never try to get roun	apache 403: plain 403	2026-12-16 00:06:25
+488	ktresidential.co.uk	failed	their site's firewall turned the form away (HTTP 403) – we never try to get roun	Cloudflare 403: blocked	2026-12-16 00:04:01
+487	rightbridge.co.uk	failed	their site's firewall turned the form away (HTTP 403) – we never try to get roun	Cloudflare 403: blocked	2026-12-16 00:03:53
+475	manage-my-property.co.uk	failed	their site's firewall turned the form away (HTTP 403) – we never try to get roun	apache 403: plain 403 "403 Access Forbidden"	2026-12-15 23:58:33
+443	oletti.co.uk	failed	form service refused it (HTTP 403)	form service refused it (HTTP 403)	2026-12-15 23:36:27
+426	embasslan.com	failed	the site's server refused it (Contact Form 7, HTTP 404)	the site's server refused it (Contact Form 7, HTTP 404)	2026-12-15 23:27:44
+424	rightbridge.co.uk	failed	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	2026-12-15 23:27:07
+422	yesouisi.co.uk	failed	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	2026-12-15 23:25:31
+420	ashburybloom.com	failed	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	2026-12-15 23:25:27
+408	faircroftestates.co.uk	failed	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	2026-12-15 22:38:11
+348	ensuresc.com	failed	error shown: generic:Error! There was an error sending your message. Server Erro	the site's server refused it (HTTP 403)	2026-12-15 22:12:05
+344	manage-my-property.co.uk	failed	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	2026-12-15 22:10:46
+329	lettology.co.uk	failed	the site's server refused it (HTTP 404)	the site's server refused it (HTTP 404)	2026-12-15 22:02:19
+323	taapartments.co.uk	failed	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	2026-12-15 21:59:21
+285	expandstays.com	failed	error or validation message: 'We could not submit your enquiry just now. Please 	the site's server refused it (HTTP 403)	2026-12-15 21:38:58
+269	metrocapitallettings.co.uk	failed	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	2026-12-15 21:32:27
+258	bartramlettings.co.uk	failed	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	2026-12-15 21:27:29
+255	fasttolet.com	failed	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	2026-12-15 21:26:11
+183	nestlet.co.uk	failed	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	2026-12-15 19:02:02
+174	ramsaysafetysolutions.co.uk	failed	the site's server refused it (HTTP 409)	the site's server refused it (HTTP 409); the site's server refused it (HTTP 404)	2026-12-15 18:55:57
+167	provantagepropertysolutions.com	failed	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	2026-12-15 18:51:32
+159	apmdltd.co.uk	failed	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	2026-12-15 18:47:03
+145	amksafetyconsultancy.co.uk	failed	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	2026-12-15 17:09:10
+143	lloydbolam.co.uk	failed	the site's server refused it (Contact Form 7, HTTP 404)	the site's server refused it (Contact Form 7, HTTP 404)	2026-12-15 17:06:21
+122	wrenmoreestates.co.uk	failed	form service refused it (HTTP 403)	form service refused it (HTTP 403)	2026-12-15 16:45:25
+(28 row(s))
+
+$ sql: SELECT m.id, f.domain, substr(m.blocked_reason,1,70) r, m.mailbox FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= datetime('now','-2 days') AND m.blocked_reason LIKE '%no box for our message%' ORDER BY m.id DESC LIMIT 30
+id	domain	r	mailbox
+516	mashki.co.uk	no box for our message on this form	https://www.mashki.co.uk/contact
+479	hestia.org	no box for our message on this form	https://www.hestia.org/forms/contact-us-1
+(2 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MAX(ts) last FROM events WHERE type LIKE 'form_plain%' OR type='form_auto_answered' GROUP BY type
+type	n	last
+(0 row(s))
