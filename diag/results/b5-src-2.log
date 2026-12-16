@@ -1,0 +1,23 @@
+== diag b5-src-2 at 2026-12-16T16:40:26Z (server time UTC) ==
+
+$ leadbot lead_outcomes --report
+Outcomes, last 30 days: none recorded yet
+
+$ leadbot lead_outcomes --report --days 7
+Outcomes, last 7 days: none recorded yet
+
+$ leadbot finder.coops --measure
+Co-operatives UK open data (ODC-by v1.0; 'Contains data from Co-operatives UK (open data, ODC-by v1.0)') - housing co-ops, bodies corporate only. Switch: finder.coops.enabled = False
+file: - (HTTP 403)
+
+$ sql: SELECT kind, source, first_touch, COUNT(*) FROM lead_outcomes GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 30
+(error: OperationalError: no such table: lead_outcomes)
+
+$ sql: SELECT category, COUNT(*) FROM replies WHERE COALESCE(category, '') NOT IN ('bounce', 'ooo', 'autoack', 'newsletter') GROUP BY 1 ORDER BY 2 DESC
+category	COUNT(*)
+stop	7
+other	3
+price	1
+job	1
+interested	1
+(5 row(s))

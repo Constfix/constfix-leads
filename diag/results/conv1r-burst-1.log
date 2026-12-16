@@ -1,0 +1,75 @@
+== diag conv1r-burst-1 at 2026-12-16T16:40:29Z (server time UTC) ==
+
+$ shot 776
+saved as diag/results/conv1r-burst-1-shot-776.jpg
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, substr(json_extract(e.data,'$.fixes'),1,600) fixes, substr(json_extract(e.data,'$.auto_answered'),1,400) auto, substr(json_extract(e.data,'$.detail'),1,300) d FROM events e WHERE e.type='form_failed' AND json_extract(e.data,'$.message_id') IN (776,537,450)
+mid	fixes	auto	d
+450	["events"]	[]	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))
+537	["events"]	[]	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))
+776	["events","phone as 020 3290 8568","phone as +44 20 3290 8568","phone as +442032908568"]	[{"label":"\u200b Region *","as":"closest option (styled list)"},{"label":"\u200b Region *","as":"our town (London)"}]	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+(3 row(s))
+
+$ leadbot tools.failure_report --hours 6 --top 20
+🧯 Form failures, last 6 h: 53 of 169 tries (31%) · our side 19 · their side 20 · unclear 14
+Our side (the bot got it wrong):
+ 6 × A dropdown / choice / tick-box question was left unanswered (e.g. pynnacleassets.com, lreo.co.uk, glenhall.co.uk) · they said: "Please select an interest"
+ 5 × Send did nothing: no request, form unchanged (e.g. abelsresidential.com, bearestateagents.co.uk, vvproperties.co.uk)
+ 2 × Their message box is too small for our message (e.g. omgprolet.co.uk, graysconsultants.co.uk)
+ 2 × A required box was left empty (e.g. southeastbml.co.uk, wayoflife.com) · they said: "Kent TN1 2HN Office Location: Terms Report a map error Contact form Required fields are ma"
+ 2 × Their form rejected one of our answers (fields marked in red) (e.g. lease-extension.co.uk, berkleys.co.uk)
+ 🆕 1 × Their page kept emptying our answers before Send (never pressed) (e.g. remlimited.com)
+Their side (the site failed or refused):
+ 12 × Hidden 'confirm you're human' check after Send (goes to your CAPTCHA queue) (e.g. idealresponse.co.uk, regalhampton.co.uk, choicepropertyservices.co.uk) · they said: "Verification Please confirm you"
+ 3 × Form only opens an email program or WhatsApp (nothing goes to their website) (e.g. nkpm.co.uk, rbwestates.co.uk, constellar.co.uk) · they said: "s computer (mailto) - nothing goes to their website; their page opened a mailto: link – ta"
+ 2 × Their firewall or form service refused it (403) (e.g. harrisandwood.co.uk, thepropertycloud.uk)
+ 2 × Their own email is broken, so nobody's messages reach them (e.g. prop80limited.co.uk, ashburybloom.com)
+Unclear (the site gave no reason):
+ 2 × Other: nothing was sent: their page went to another page, but no request left the brows (e.g. mdlettings.com, step4property.co.uk)
+ 🆕 1 × Other: browser validation stopped the form (e.g. wfs.uk.com)
+ 🆕 1 × Other: nginx 500: their server failed (e.g. smartlinkestates.com)
+ 🆕 1 × Other: not sent: RuntimeError: tick box could not be ticked (e.g. easthomesestates.co.uk)
+ 🆕 1 × Other: not sent: the site's own hidden check field stayed empty (ga4_submit_ts) (e.g. morganclark.co.uk)
+ 🆕 1 × Other: Please match the requested format. (e.g. farrisknight.com)
+ 🆕 1 × Other: skipped: no box for our message on this form (e.g. kyx-homes.com)
+ 🆕 1 × Other: the site said no (HTTP 400) (e.g. dandglettings.co.uk)
+ 🆕 1 × Other: the site said no (WPForms) (e.g. fireandelectrical.co.uk)
+ 🆕 1 × Other: their page re-drew the whole form while we filled it, so our answers were lost - (e.g. retailtrust.org.uk)
+ … and 5 more in 5 smaller groups
+🆕 = not seen before (11 new kinds of failure)
+
+$ sql: SELECT substr(m.blocked_reason,1,90) r, COUNT(*) n, GROUP_CONCAT(DISTINCT f.domain) doms, MAX(m.id) last_id FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='failed' AND m.created_at>=datetime('now','-6 hours') GROUP BY 1 ORDER BY n DESC LIMIT 25
+r	n	doms	last_id
+CAPTCHA refused: 'Verification Please confirm you're human.'	10	brandedbricks.co.uk,fernbuildingsurveyors.com,hyperionproperty.co.uk,fealproperty.co.uk,mbrpropertymanagement.co.uk,churchilllet.com,samas.uk,circleresidential.com,choicepropertyservices.co.uk,regalhampton.co.uk	867
+error or validation message: 'Please select an interest'	5	mu-property.com,khp.me,nextmove.com,glenhall.co.uk,lreo.co.uk	865
+not sent: their form only opens an email program on the visitor's computer (mailto) - noth	3	constellar.co.uk,rbwestates.co.uk,nkpm.co.uk	932
+no confirmation and the form is unchanged	3	alixproperty.co.uk,vvproperties.co.uk,abelsresidential.com	891
+their website's email is broken, so the message never reached them – their form is marked 	2	ashburybloom.com,prop80limited.co.uk	851
+their site's firewall turned the form away (HTTP 403) – we never try to get round it; thei	2	thepropertycloud.uk,harrisandwood.co.uk	848
+nothing was sent: their page went to another page, but no request left the browser	2	step4property.co.uk,mdlettings.com	798
+no confirmation and the form is unchanged (nothing was sent to their site)	2	bekindliving.org.uk,bearestateagents.co.uk	869
+error shown: gravity:There was a problem with your submission. Please review the fields be	2	berkleys.co.uk,lease-extension.co.uk	821
+their site had an error (HTTP 500), so we can't tell whether it arrived – one more try in 	1	anistenhomes.co.uk	827
+their page re-drew the whole form while we filled it, so our answers were lost - nothing w	1	retailtrust.org.uk	796
+their page had gone stale ('refresh the page') – one more try on a freshly loaded page in 	1	ajestateltd.com	841
+the site said no (WPForms)	1	fireandelectrical.co.uk	911
+the site said no (HTTP 400)	1	dandglettings.co.uk	818
+the Send button stayed greyed out – their form didn't accept our entries (no box flagged: 	1	burstone.com	776
+not sent: their page kept emptying our answers before Send (Your Name, Email Address) even	1	remlimited.com	775
+not sent: their page kept emptying our answers before Send (Select an option) even when ty	1	pynnacleassets.com	866
+nginx 500: their server failed	1	smartlinkestates.com	822
+error shown: generic:× Close Your message failed to be sent.	1	checkmateestates.com	852
+error or validation message: 'way Road, London, N19 5SE. Registered No. 4594439 Error The 	1	jtmhomes.co.uk	868
+error or validation message: 'Title is required'	1	wayoflife.com	811
+error or validation message: 'Kent TN1 2HN Office Location: Terms Report a map error Conta	1	southeastbml.co.uk	886
+browser validation stopped the form: email ('Please match the requested format.')	1	farrisknight.com	770
+browser validation stopped the form	1	wfs.uk.com	778
+CAPTCHA refused: 'Security verification failed, please refresh the page and try again.'	1	devere-estates.com	850
+(25 row(s))
+
+$ sql: SELECT status, COUNT(*) n, SUM(COALESCE(proof_level,'') IN ('server','page','email')) acc FROM messages WHERE channel='form' AND created_at>=datetime('now','-6 hours') GROUP BY 1
+status	n	acc
+blocked	6	0
+failed	47	0
+sent	116	106
+(3 row(s))

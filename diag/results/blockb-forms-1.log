@@ -1,0 +1,138 @@
+== diag blockb-forms-1 at 2026-12-16T16:40:28Z (server time UTC) ==
+
+$ sql: SELECT key, value, updated_at FROM app_settings ORDER BY key
+key	value	updated_at
+ai_cap	300.0	2026-12-16 01:09:26
+big_manager_blocks	15	2026-12-16 01:09:10
+forms_attempts	2000	2026-12-16 01:16:09
+forms_target	1000	2026-12-16 08:33:28
+(4 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('forms_paused','forms_cap_halved_on','paused','emails_paused') OR key LIKE 'job_last:forms%' ORDER BY key
+key	value
+job_last:forms	2026-12-16T16:40:18.554222+00:00
+job_last:forms_2	2026-12-16T16:39:48.626832+00:00
+job_last:forms_3	2026-12-16T16:40:18.554743+00:00
+job_last:forms_4	2026-12-16T16:39:58.309566+00:00
+job_last:forms_5	2026-12-16T16:39:48.545517+00:00
+job_last:forms_6	2026-12-16T16:40:18.554644+00:00
+(6 row(s))
+
+$ sql: SELECT COUNT(*) clicks FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') AND COALESCE(variant,'') NOT IN ('assist','by_hand') AND ((clicked_at >= '2026-12-16 00:00:00') OR (clicked_at IS NULL AND sent_at >= '2026-12-16 00:00:00'))
+clicks
+251
+(1 row(s))
+
+$ sql: SELECT status, COALESCE(proof_level,'-') pl, kind, COUNT(*) n FROM messages WHERE channel='form' AND COALESCE(clicked_at, sent_at, created_at) >= '2026-12-16 00:00:00' GROUP BY status, pl, kind ORDER BY n DESC
+status	pl	kind	n
+failed	failed	first	159
+sent	page	first	77
+sent	server	first	70
+sent	unconfirmed	first	34
+sent	page	rotation	25
+sent	server	rotation	25
+sent	email	first	17
+blocked	-	first	15
+failed	failed	rotation	4
+sent	unconfirmed	rotation	4
+blocked	-	rotation	3
+sent	email	rotation	2
+(12 row(s))
+
+$ sql: SELECT substr(COALESCE(clicked_at, sent_at, created_at),1,15) t10, kind, status, COUNT(*) n FROM messages WHERE channel='form' AND COALESCE(clicked_at, sent_at, created_at) >= '2026-12-16 14:30:00' GROUP BY t10, kind, status ORDER BY t10
+t10	kind	status	n
+2026-12-16 14:4	first	sent	1
+2026-12-16 14:5	first	blocked	2
+2026-12-16 14:5	first	failed	6
+2026-12-16 14:5	first	sent	5
+2026-12-16 15:2	rotation	blocked	3
+2026-12-16 15:2	rotation	failed	4
+2026-12-16 15:2	rotation	sent	56
+2026-12-16 15:3	first	sent	3
+(8 row(s))
+
+$ sql: SELECT id, ts, substr(data,1,350) d FROM events WHERE type='forms_run' ORDER BY id DESC LIMIT 6
+id	ts	d
+20177	2026-12-16 16:36:58	{"sent": 0, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 3, "skipped_captcha": 0, "retry_later": 0, "attempted": 3, "forms_found": 1, "blocked_by": {"no_form": 1}, "skipped_by": {}, "skipped_other": 3, "no_captcha_rate": 1.0, "secs": 9.7, "pa
+20040	2026-12-16 15:37:36	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 1, "skipped_captcha": 0, "retry_later": 0, "attempted": 2, "forms_found": 2, "blocked_by": {}, "skipped_by": {}, "skipped_other": 1, "no_captcha_rate": 1.0, "secs": 20.9, "pacing_secs":
+20037	2026-12-16 15:37:32	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 16.7, "pacing_secs":
+20018	2026-12-16 15:37:03	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 6.9, "pacing_secs": 
+19976	2026-12-16 15:28:25	{"sent": 2, "sent_unconfirmed": 1, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 7, "skipped_captcha": 0, "retry_later": 1, "attempted": 11, "forms_found": 4, "blocked_by": {"no_form": 2}, "skipped_by": {}, "skipped_other": 8, "no_captcha_rate": 1.0, "secs": 160.2, 
+19968	2026-12-16 15:27:32	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 5, "skipped_captcha": 0, "retry_later": 0, "attempted": 6, "forms_found": 1, "blocked_by": {"no_form": 1}, "skipped_by": {}, "skipped_other": 5, "no_captcha_rate": 1.0, "secs": 39.7, "p
+(6 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MIN(ts) first, MAX(ts) last FROM events WHERE ts >= '2026-12-16 15:00:00' AND (type LIKE 'forms%' OR type LIKE 'job%' OR type LIKE '%retry%' OR type LIKE '%park%' OR type LIKE '%wix%' OR type LIKE '%requeue%' OR type LIKE 'form_%') GROUP BY type ORDER BY n DESC
+type	n	first	last
+form_skipped	237	2026-12-16 15:22:05	2026-12-16 16:36:58
+form_message_shortened	65	2026-12-16 15:22:18	2026-12-16 15:37:30
+form_filtered	57	2026-12-16 15:22:04	2026-12-16 15:26:39
+form_sent	55	2026-12-16 15:22:21	2026-12-16 15:37:32
+form_field_blockers	33	2026-12-16 15:22:28	2026-12-16 16:36:51
+forms_run	21	2026-12-16 15:00:04	2026-12-16 16:36:58
+form_cookie_banner	11	2026-12-16 15:22:34	2026-12-16 15:37:23
+check_requeued	5	2026-12-16 15:12:36	2026-12-16 16:29:20
+form_failed	5	2026-12-16 15:00:04	2026-12-16 15:27:14
+form_retry_later	4	2026-12-16 15:00:04	2026-12-16 15:25:26
+form_sent_unconfirmed	4	2026-12-16 15:24:11	2026-12-16 15:28:25
+form_error	3	2026-12-16 15:25:15	2026-12-16 15:28:25
+form_requeued_fixed	3	2026-12-16 16:36:48	2026-12-16 16:36:48
+forms_tracking_refresh	3	2026-12-16 15:05:51	2026-12-16 15:51:15
+form_confirmed_email	2	2026-12-16 15:28:40	2026-12-16 15:38:43
+form_rerouted	1	2026-12-16 15:27:14	2026-12-16 15:27:14
+form_token_empty	1	2026-12-16 15:23:11	2026-12-16 15:23:11
+requeue_fixed_auto	1	2026-12-16 16:36:48	2026-12-16 16:36:48
+wix_swept	1	2026-12-16 15:22:04	2026-12-16 15:22:04
+(19 row(s))
+
+$ sql: SELECT json_extract(data,'$.kind') k, json_extract(data,'$.ok') ok, substr(json_extract(data,'$.reason'),1,80) r, COUNT(*) n FROM events WHERE type='send_gate' AND ts >= '2026-12-16 15:20:00' AND json_extract(data,'$.channel')='form' GROUP BY k, ok, r ORDER BY n DESC LIMIT 40
+k	ok	r	n
+rotation	1	ok	97
+rotation	0	form has a CAPTCHA (browser, recaptcha)	60
+rotation	0	form has a CAPTCHA (browser, captcha, recaptcha)	30
+rotation	0	form has a CAPTCHA (browser, captcha)	16
+rotation	0	needs a human check (Ray's CAPTCHA queue, not the bot) - Wix form: Wix asks auto	16
+rotation	0	no usable contact form without CAPTCHA	14
+rotation	0	form has a CAPTCHA (recaptcha)	13
+rotation	0	form has a CAPTCHA (captcha, recaptcha)	7
+first	1	ok	6
+rotation	0	Fixflo user: moved to the email lane (no more forms)	5
+rotation	0	form has a CAPTCHA (captcha)	5
+rotation	0	form has a CAPTCHA (browser)	4
+rotation	0	Dwellant user: moved to the email lane (no more forms)	3
+rotation	0	big block manager: moved to the email lane (no more forms)	3
+rotation	0	form has a CAPTCHA (browser, turnstile)	3
+rotation	0	form has a CAPTCHA (yes)	3
+rotation	0	form has a CAPTCHA (browser, captcha, question)	2
+rotation	0	form has a CAPTCHA (question, recaptcha)	2
+first	0	verified only on its SIC code (its own site shows no target type): checked again	1
+rotation	0	form has a CAPTCHA (browser, captcha, friendly_captcha)	1
+rotation	0	form has a CAPTCHA (browser, captcha, human check, recaptcha)	1
+rotation	0	form has a CAPTCHA (browser, human check, turnstile)	1
+rotation	0	form has a CAPTCHA (browser, question)	1
+rotation	0	form has a CAPTCHA (human check, recaptcha)	1
+rotation	0	form has a CAPTCHA (question)	1
+rotation	0	form has a CAPTCHA (turnstile)	1
+rotation	0	pembrokepm.co.uk wrote to sales@ (1 non-automatic emails): Ray's conversation	1
+rotation	0	stuartradleyassociates.co.uk wrote to sales@ (1 non-automatic emails): Ray's con	1
+rotation	0	suppressed domain madisonbrook.com	1
+(29 row(s))
+
+$ sql: SELECT ts, substr(data,1,400) d FROM events WHERE type='job_failed' AND ts >= '2026-12-16 15:00:00' ORDER BY id DESC LIMIT 8
+ts	d
+(0 row(s))
+
+$ logs leadbot --since 75m --tail 400 --grep forms|Traceback|Error|ceiling|cap reached
+
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 16:40 (UK)
+Today: 216/1000 forms · firms tried 688 · real sends per firm tried 0.31
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 977.4/h (6 workers) · actual 29.7/h (last 3 h) · 7.33 h of window left
+Checker: 0 waiting (limit 6480) · 117.3 checked/h · +19.3 form-ready/h · form-ready rate 14.8%
+Finder last 3 h: directories 309, ico 12, rmc_self 10, rsh 4
+Accepted by the sites today: 216 of 216 real sends · accept rate 100% (today)
+Forecast: 259/1000 (capacity 7164, from supply 44), ~259 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 40 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days)
+In force: discovery boost level 2 until 17:09 · bulk widened yes
+Last run 16:29: short of firms - did: finder sped up, more bulk-file groups, 12 timed-out firms re-checked
