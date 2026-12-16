@@ -369,6 +369,17 @@ def job_activity_sweep(ctx):
                  res["ranked_low"])
 
 
+def job_pecr_name_sweep(ctx):
+    """ENH1 (16 Dec): the 7 days of 'not confirmed corporate (PECR)' rejects before this release, once per firm, in
+    batches: the 'name+domain+postcode' proof runs first (dry run) and only the firms it passes go back to the
+    checker for a full re-check (checker/namepostcode.py)."""
+    from .checker.namepostcode import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("looked"):
+        log.info("PECR name+domain+postcode sweep: %s looked at, %s pass, %s back to the checker", res["looked"],
+                 res["passed"], res["requeued"])
+
+
 def job_ico(ctx):
     """Agent 6 (idea #8): ICO register of fee payers -> companies with a property name in our areas -> finder.
     The register is downloaded at most once a day (only when the ICO's file changed); lookups every run."""
@@ -566,6 +577,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("form_predict", job_form_predict, at="02:40"),
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
+        Job("pecr_name_sweep", job_pecr_name_sweep, every=timedelta(hours=2), lane="find"),   # ENH1: once per firm
         Job("potential", job_potential, every=timedelta(hours=1), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
@@ -587,7 +599,7 @@ PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
-             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "tools.failure_report",
+             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "checker.namepostcode", "tools.failure_report",
              "ai_guard", "checker.big_managers")
 
 

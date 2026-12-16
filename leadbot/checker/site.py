@@ -164,6 +164,10 @@ class Site:
     error: str | None = None
     legal_links: list[str] = field(default_factory=list)  # the home page's privacy / terms / complaints / cookie links
     site_name: str = ""                                    # home page og:site_name, as written (IMP6: junk names)
+    # ENH1 (16 Dec): the home page's own names, as written: og:site_name, <title>, first two h1, schema.org
+    # Organization 'name' (heads) and schema.org 'legalName' (ld_legal) - for the 'name+domain+postcode' PECR proof
+    heads: list[str] = field(default_factory=list)
+    ld_legal: list[str] = field(default_factory=list)
 
     @property
     def text(self) -> str:
@@ -238,6 +242,39 @@ def _same_site(url: str, domains: set[str]) -> bool:
     return any(d == x or d.endswith("." + x) for x in domains)
 
 
+LD_ORG_TYPES = {"organization", "corporation", "localbusiness", "realestateagent", "professionalservice",
+                "homeandconstructionbusiness", "generalcontractor", "legalservice", "insuranceagency"}
+
+
+def ld_org_names(soup) -> tuple[list[str], list[str]]:
+    """schema.org JSON-LD on the page: Organization-type 'name's and 'legalName's -> (names, legal names)."""
+    import json as _json
+    names: list[str] = []
+    legal: list[str] = []
+    for s in soup.find_all("script", attrs={"type": re.compile(r"ld\+json", re.I)})[:8]:
+        try:
+            stack = [_json.loads(s.string or s.get_text() or "")]
+        except ValueError:
+            continue
+        seen = 0
+        while stack and seen < 300:
+            d = stack.pop()
+            seen += 1
+            if isinstance(d, list):
+                stack.extend(d[:60])
+                continue
+            if not isinstance(d, dict):
+                continue
+            t = d.get("@type")
+            if any(isinstance(x, str) and x.lower() in LD_ORG_TYPES for x in (t if isinstance(t, list) else [t])):
+                if isinstance(d.get("name"), str) and d["name"].strip():
+                    names.append(" ".join(d["name"].split())[:150])
+                if isinstance(d.get("legalName"), str) and d["legalName"].strip():
+                    legal.append(" ".join(d["legalName"].split())[:150])
+            stack.extend(v for v in d.values() if isinstance(v, (dict, list)))
+    return list(dict.fromkeys(names))[:5], list(dict.fromkeys(legal))[:5]
+
+
 def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
     soup = BeautifulSoup(html, "lxml")
     if kind == "home":
@@ -248,6 +285,13 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
         site.strong = " ".join(" ".join(bits).split()).lower()
         og = soup.find("meta", property="og:site_name") or soup.find("meta", attrs={"name": "application-name"})
         site.site_name = " ".join(str((og.get("content") if og else "") or "").split())[:120]
+        try:                        # ENH1: the site's own names, as written (checker/namepostcode.py)
+            heads = [m.get("content") or "" for m in soup.find_all("meta", property="og:site_name")]
+            heads += [soup.title.get_text(" ") if soup.title else ""] + [h.get_text(" ") for h in soup.find_all("h1")[:2]]
+            ld_names, site.ld_legal = ld_org_names(soup)
+            site.heads = [h for h in dict.fromkeys(" ".join(x.split())[:150] for x in heads + ld_names) if h]
+        except Exception:           # noqa: BLE001 - names are extra, never stop the crawl
+            pass
     # repair-reporting portals the firm links to or embeds (Fixflo, Dwellant: leadbot/portal_hosts.py): a strong-lead
     # signal (agent 5, Ray 16 Dec 00:15). Only recorded here; the portal itself is never used for our message.
     from leadbot.portal_hosts import portal_of                              # no dependencies: no import cycle

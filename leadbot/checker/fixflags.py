@@ -34,4 +34,9 @@ ON = {
                               # on half the text, cached per website for 90 days
     "segment_gate": "auto",   # no property-world words at all: shadow-ask the AI until 150 answers show <=2% targets,
                               # then skip the paid call for such sites ('on' / 'off' to force)
+    # 16 Dec (ENH1, approved 03:08 for Ray, strict)
+    "name_domain_postcode": True,  # nothing else proves corporate: the site's own name (domain label / headline /
+                              # legal name) is exactly an ACTIVE company's, a site postcode is its registered office
+                              # or a current officer's address, and nothing on the site names another entity / a sole
+                              # trader (checker/namepostcode.py)
 }
