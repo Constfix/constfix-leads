@@ -1,0 +1,67 @@
+== diag blockb-quote-1 at 2026-12-16T14:38:16Z (server time UTC) ==
+
+$ sql: SELECT substr(ts,1,13) h, type, count(*) n FROM events WHERE type IN ('fact_llm_error','fact_llm_skip') AND ts>=datetime('now','-48 hours') GROUP BY h, type ORDER BY h
+h	type	n
+2026-12-15 12	fact_llm_error	34
+2026-12-15 12	fact_llm_skip	2
+2026-12-15 13	fact_llm_error	231
+2026-12-15 14	fact_llm_error	293
+2026-12-15 14	fact_llm_skip	4
+2026-12-15 15	fact_llm_error	120
+2026-12-15 15	fact_llm_skip	2
+2026-12-15 16	fact_llm_error	185
+2026-12-15 16	fact_llm_skip	1
+2026-12-15 17	fact_llm_error	123
+2026-12-15 17	fact_llm_skip	1
+2026-12-15 18	fact_llm_error	176
+2026-12-15 18	fact_llm_skip	1
+2026-12-15 19	fact_llm_error	102
+2026-12-15 20	fact_llm_error	111
+2026-12-15 20	fact_llm_skip	1
+2026-12-15 21	fact_llm_error	164
+2026-12-15 21	fact_llm_skip	1
+2026-12-15 22	fact_llm_error	29
+2026-12-15 22	fact_llm_skip	1
+(20 row(s))
+
+$ sql: SELECT substr(ts,1,13) h, count(*) n, round(sum(cost_usd),3) usd, round(avg((cost_usd*1000000-units)/4.0),1) avg_out FROM spend WHERE provider='llm' AND note='checker:fact' AND ts>=datetime('now','-48 hours') GROUP BY h ORDER BY h
+h	n	usd	avg_out
+2026-12-15 11	8	0.033	262.5
+2026-12-15 12	37	0.112	195.1
+2026-12-15 13	231	0.74	200.0
+2026-12-15 14	297	0.943	198.8
+2026-12-15 15	122	0.363	198.5
+2026-12-15 16	186	0.541	199.7
+2026-12-15 17	124	0.339	199.6
+2026-12-15 18	177	0.535	199.9
+2026-12-15 19	102	0.301	200.0
+2026-12-15 20	112	0.341	199.1
+2026-12-15 21	165	0.502	199.1
+2026-12-15 22	30	0.086	196.9
+(12 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.msg'),1,90) m, count(*) n FROM events WHERE type='fact_llm_error' AND ts>=datetime('now','-48 hours') GROUP BY m ORDER BY n DESC LIMIT 8
+m	n
+None	1568
+(1 row(s))
+
+$ sql: SELECT max(ts) FROM events WHERE type='fact_llm_error'
+max(ts)
+2026-12-15 22:25:35
+(1 row(s))
+
+$ sql: SELECT max(ts) FROM spend WHERE note='checker:fact'
+max(ts)
+2026-12-15 22:25:35
+(1 row(s))
+
+$ leadbot ai_guard --report
+🤖 AI $8.95 of $300 this month · $7.13/day, lasts the month
+Last 24 h: $7.13 — deciding what kind of firm $3.72 (1604 calls), finding a quote on their site $3.29 (1112 calls), tidying quotes $0.10 (209 calls), sorting replies $0.02 (13 calls)
+
+$ sql: SELECT substr(ts,1,13) h, note, count(*) n, round(avg((cost_usd*1000000-units)/4.0),1) avg_out FROM spend WHERE provider='llm' AND ts>='2026-12-16 13:50' GROUP BY h, note ORDER BY h
+h	note	n	avg_out
+2026-12-16 13	checker:segment	5	313.4
+2026-12-16 14	checker:segment	1	208.0
+2026-12-16 14	reply_classify	2	249.5
+(3 row(s))
