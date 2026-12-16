@@ -204,3 +204,20 @@ def test_a_council_listed_by_its_page_reads_the_current_quarter_file(ctx, tmp_pa
     assert ev["error"] == "not a CSV / XLSX file (html)"
     switch_on(ctx, ({"council": "Camden", "page": "https://www.camden.gov.uk/rates"},))
     assert R.files(ctx) == []
+
+
+def test_loose_name_rules_only_when_listed_in_limits(ctx, web):
+    web["body"] = rates_csv().replace("Pizza Express (Restaurants) Ltd", "Smith Property Ltd")
+    switch_on(ctx)
+    assert R.refresh(ctx)
+    assert "Smith Property Ltd" not in {r["name"] for r in ctx.db.all("SELECT name FROM rates_companies")}
+
+    class _Loose(_Lim):
+        def get(self, *keys, default=None):
+            if keys[:3] == ("finder", "rates", "loose_names"):
+                return ("property", "nonsense")
+            return super().get(*keys, default=default)
+    ctx.limits = _Loose(ctx.limits.base, ({"council": "Alpha", "url": URL},))
+    assert R.loose_names(ctx) == ("property",)
+    R.refresh(ctx, force=True)
+    assert "Smith Property Ltd" in {r["name"] for r in ctx.db.all("SELECT name FROM rates_companies")}

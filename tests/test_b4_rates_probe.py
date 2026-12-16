@@ -281,3 +281,40 @@ def test_council_download_pages_and_utf16_csv(tmp_path):
     text = "\n".join(lines)
     assert "/downloads/file/4520/alpha-business-rates-liability-data" in calls
     assert "columns (6): Property Reference | Ratepayer Name" in text and "e.g. Oak Lettings Ltd" in text
+
+
+def test_looser_name_rules_are_measured_with_samples_before_anything_changes(tmp_path):
+    """Lead 16 Dec (task 3): 'X Property Ltd' and 'X Properties' + management words - measured on a council's file
+    (counts + sample company names), never investment / holding / development vehicles or other trades."""
+    for name, kind in (("Smith Property Ltd", "property"), ("City Property Co Ltd", "property"),
+                       ("Acme Properties Management Ltd", "properties_mgmt"), ("Acme Properties Ltd", None),
+                       ("Oak Property Investments Ltd", None), ("ABC Property Holdings Ltd", None),
+                       ("Elm Property Developments Ltd", None), ("No 1 Property Ltd", None),
+                       ("Smith Property Management Ltd", None)):          # the last one passes the strict rule
+        assert R.loose_kind(name) == kind, name
+    assert not R.is_property({"name": "Smith Property Ltd"})
+    assert R.is_property({"name": "Smith Property Ltd"}, ("property",))
+    buf = rates_csv().replace("Pizza Express (Restaurants) Ltd", "Smith Property Ltd").replace(
+        "Fixit Repairs & Maintenance Ltd", "Acme Properties Management Ltd")
+    calls, lines = [], []
+
+    def handler(req):
+        calls.append(req.url.path)
+        p = req.url.path
+        if p == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nSitemap: https://www.alpha.gov.uk/sitemap.xml\n")
+        if p == "/sitemap.xml":
+            return httpx.Response(200, text="<urlset><url><loc>https://www.alpha.gov.uk/council/foi/business-rates-"
+                                            "data</loc></url></urlset>")
+        if p.endswith("business-rates-data"):
+            return httpx.Response(200, html='<a href="/media/1/business-rates-accounts.csv">All accounts (CSV)</a>')
+        if p.endswith(".csv"):
+            return httpx.Response(200, text=buf)
+        return httpx.Response(404)
+    R.probe(out=lines.append, fetcher=_fetcher(tmp_path, handler), db=None, files=2,
+            councils={"Alpha": "www.alpha.gov.uk"}, names=True)
+    text = "\n".join(lines)
+    assert "NAME RULES (in our area): now 2" in text
+    assert "+ property: 1 more" in text and "            Smith Property Ltd" in text
+    assert "+ properties_mgmt: 1 more" in text and "Acme Properties Management Ltd" in text
+    assert _core().parse_request("leadbot finder.rates --probe --council waltham_forest --files 1 --names\n")

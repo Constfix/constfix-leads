@@ -201,7 +201,10 @@ def test_script_filter_and_opt_out(ctx):
         asked.append((system, user))
         return next(replies)
     s = CallSession(ctx, _call(ctx), llm=llm)
-    assert s.opening().startswith("Hello, this is ConstFix's AI assistant")
+    first = s.opening()
+    assert first.startswith("Hello, this is ConstFix's AI assistant") and \
+        "If you'd rather we didn't call, just say so and we won't call again." in first      # opt-out offered first
+    assert "record" not in first.lower()                                    # recording is OFF and never mentioned
     for _ in range(5):
         assert s.hear("When can you come?") == (script.FALLBACK, False)
     assert s.hear("What do you charge?") == ("Our call-out is £120 + VAT to attend, investigate and quote.", False)
@@ -224,7 +227,9 @@ def test_script_filter_and_opt_out(ctx):
 
 
 @pytest.mark.parametrize("said", ["don't call us again", "Please remove us from your list", "Stop calling",
-                                  "we didn't agree to any calls", "not interested, thanks"])
+                                  "we didn't agree to any calls", "not interested, thanks",
+                                  "I'd rather you didn't call", "Yes - we'd rather not be called", "no more calls please",
+                                  "We don't want these calls"])
 def test_every_opt_out_phrase(said):
     assert script.wants_out(said)
 
@@ -418,7 +423,7 @@ def test_off_in_git_wired_and_allowlisted(ctx):
     from leadbot.settings_page import FIELDS
     lim = Limits(ROOT / "config" / "limits.yaml")
     assert lim.get("voice", "enabled") is False and lim.get("voice", "monthly_cap_gbp") == 0
-    assert script.WORDING_APPROVED is False
+    assert script.WORDING_APPROVED is False and lim.get("voice", "record") is False
     names = {j.name for j in m.jobs()}
     assert {"voice_calls", "voice_handoff"} <= names
     comp = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
