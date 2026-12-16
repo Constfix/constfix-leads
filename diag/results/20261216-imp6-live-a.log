@@ -1,0 +1,95 @@
+== diag 20261216-imp6-live-a at 2026-12-16T08:13:36Z (server time UTC) ==
+
+$ version
+release-20261216-1158 225cba42b66f
+
+$ leadbot finder.rsh --report
+Regulator of Social Housing - registered providers (not local authorities; registered in our area)
+Last load: 2026-12-16: 1,578 rows, 233 local authorities left out, 1,345 kept, 1,345 new
+File: https://assets.publishing.service.gov.uk/media/6b0029fee43662b58d1075f6/List_of_registered_providers_18_November_2026.xlsx
+Providers: done 102 · new 1215 · out 28
+  no website found (no site names the firm): 47
+  no website found (no domain resolves): 21
+  no website found (time box): 14
+  charity with no Companies House record: not shown to be a corporate body (PECR): 6
+  added as a firm (checker next): 6
+  website loads a CAPTCHA everywhere: 4
+  registered office outside our area (BD): 3
+  already a firm we know (same name): 3
+  registered office outside our area (LS): 2
+  registered office outside our area (DN): 2
+Firms added from the list: rejected 6
+  rejected: outside area (London and the towns within about an hour of it) (3)
+  rejected: area unknown (2)
+  rejected: not confirmed corporate (PECR) (1)
+  forms sent to them: 0
+
+$ sql: SELECT type, substr(ts,1,19) t, substr(data,1,400) d FROM events WHERE source='rsh' ORDER BY id DESC LIMIT 10
+type	t	d
+rsh_run	2026-12-16 08:05:12	{"looked_at": 150, "ch_matched": 114, "no_ch_match": 6, "outside_area": 28, "guessed": 6, "added": 6, "no_address": 77, "seconds": 70.3, "left": 1215}
+found	2026-12-16 08:05:03	{"keyword": "rsh:unknown", "name_placeholder": false}
+found	2026-12-16 08:05:03	{"keyword": "rsh:unknown", "name_placeholder": false}
+found	2026-12-16 08:04:44	{"keyword": "rsh:WC", "name_placeholder": false}
+found	2026-12-16 08:04:26	{"keyword": "rsh:unknown", "name_placeholder": false, "site_hints": {"wordpress": true}}
+found	2026-12-16 08:04:26	{"keyword": "rsh:unknown", "name_placeholder": false}
+found	2026-12-16 08:04:26	{"keyword": "rsh:unknown", "name_placeholder": false, "site_hints": {"areas": ["L"]}}
+rsh_load	2026-12-16 08:04:02	{"rows": 1578, "local_authorities": 233, "kept": 1345, "new": 1345}
+(8 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('job_last:rsh','job_last:supply','rsh_checked_on','rsh_last_load')
+key	value
+job_last:rsh	2026-12-16T08:04:01.947162+00:00
+job_last:supply	2026-12-16T08:02:24.032882+00:00
+rsh_checked_on	2026-12-16
+rsh_last_load	{"on": "2026-12-16", "rows": 1578, "local_authorities": 233, "kept": 1345, "new": 1345}
+(4 row(s))
+
+$ sql: SELECT COUNT(*) n FROM events WHERE type='loosened_recheck'
+n
+34
+(1 row(s))
+
+$ sql: SELECT f.id, f.name, f.status, substr(f.reject_reason,1,70) r, f.company_type, f.channel FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='loosened_recheck' AND e.data LIKE '%housing_providers_16dec%' ORDER BY f.id
+id	name	status	r	company_type	channel
+19	Home	rejected	not confirmed corporate (PECR)	None	None
+27	Almshouses	rejected	not confirmed corporate (PECR)	None	None
+86	OpenCharities	rejected	not confirmed corporate (PECR)	None	None
+133	Andrew Windsor Almshouses	rejected	not confirmed corporate (PECR)	None	None
+157	Bexley United Charities	rejected	not confirmed corporate (PECR)	None	None
+176	CDS Co-operatives	verified	None	registered-society	form
+199	Croydon Almshouse Charities	rejected	not confirmed corporate (PECR)	None	None
+212	Egham United Charity	rejected	not confirmed corporate (PECR)	None	None
+223	Everbrook Housing Co-operative	rejected	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser,	None	None
+245	Gravesend Churches Housing Association (GCHA)	rejected	looks inactive: website last updated around 2022 and no other sign of 	None	None
+281	Jesus Hospital Charity	rejected	not confirmed corporate (PECR)	None	None
+395	Sevenoaks Almshouse Charity	rejected	not confirmed corporate (PECR)	None	None
+422	Thatcham Parochial Charities	rejected	not confirmed corporate (PECR)	None	None
+428	Thomas Hickman's Charity (Almshouses)	rejected	not confirmed corporate (PECR)	None	None
+446	Walthamstow and Chingford Almshouse Charity	rejected	not confirmed corporate (PECR)	None	None
+449	Wilfrid East London Housing Co-operative	rejected	not confirmed corporate (PECR)	None	None
+470	Amersham Almshouses	rejected	not confirmed corporate (PECR)	None	None
+505	Canterbury Almshouses	rejected	not confirmed corporate (PECR)	None	None
+605	Major Housing Association	rejected	not confirmed corporate (PECR)	None	None
+696	Ash-Shahada Housing Association	rejected	not confirmed corporate (PECR)	None	None
+732	Cyron Housing Co-operative	rejected	not confirmed corporate (PECR)	None	None
+745	Dulwich Almshouse Charity	rejected	not confirmed corporate (PECR)	None	None
+755	English Rural Housing Association	rejected	not confirmed corporate (PECR)	None	None
+804	Innisfree Housing Association	rejected	not confirmed corporate (PECR)	None	None
+811	John Whitgift Foundation (Whitgift Care / Whitgift Almshouses)	rejected	not confirmed corporate (PECR)	None	None
+850	Newbury Church and Almshouse Charity	rejected	not confirmed corporate (PECR)	None	None
+852	North Camden Housing Co-operative (NCHC)	verified	None	registered-society	form
+912	The Richmond Charities	rejected	not confirmed corporate (PECR)	None	None
+929	West Kent Housing Association	rejected	not confirmed corporate (PECR)	None	None
+1048	Pinnocks Charity (St Thomas's Almshouses)	rejected	not confirmed corporate (PECR)	None	None
+1105	Carey Gardens Co-operative	rejected	no usable form without CAPTCHA, no email (form has a CAPTCHA: browser,	None	None
+1134	Hexagon Housing Association	rejected	not confirmed corporate (PECR)	None	None
+2854	Tonic Housing Association Limited	verified	None	registered-society	email
+3210	About Us	rejected	not confirmed corporate (PECR)	None	None
+(34 row(s))
+
+$ leadbot supply --loosened
+false_rejects_15dec (rejected before 2026-12-15 18:44:00): 0 firm(s), best first
+lettings_name_16dec (rejected before 2026-12-16 06:24:12): 0 firm(s), best first
+housing_providers_16dec (rejected before 2026-12-16 06:13:00): 2 firm(s), best first
+  #421 Thames Reach | thamesreach.org.uk | forms_used | score None | not confirmed corporate (PECR)
+  #717 Central & Cecil (C&C) | ccht.org.uk | forms_used | score None | not confirmed corporate (PECR)
