@@ -154,7 +154,7 @@ class Store:
         self.used = {k: 0 for k in self.caps}
         self.dead: set[str] = set()      # sources that failed/blocked/ran out this run
         self.bad_names: list[tuple] = []
-        for r in self.db.all("SELECT value FROM suppression WHERE kind='name'"):
+        for r in self.db.all("SELECT value FROM suppression WHERE kind='name' AND cleared IS NULL"):
             for part in re.split(r"[()/]", r["value"]):
                 toks = name_tokens(part)
                 if set(toks) - _GENERIC:

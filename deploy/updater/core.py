@@ -233,6 +233,7 @@ MODULES: dict[str, dict] = {
     "checker.email_cleanup": {"pos": set(), "flags": {}},
     "supply": {"pos": set(), "flags": {"--report": None, "--loosened": None}},   # --loosened: read-only list
     "finder.source_score": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 120)}},  # IMP1 (read-only)
+    "finder.claude_sites": {"pos": set(), "flags": {"--measure": None, "--days": _int(1, 120)}},  # BLOCKB (read-only)
     "checker.segment_rescue": {"pos": set(), "flags": {"--limit": _int(1, 2000)}},   # IMP1: dry run only (no --apply)
     # read-only live parse of one directory config (no URL argument: the config's own start URLs; nothing stored)
     "tools.dircheck": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--pages": _int(1, 3),
@@ -319,6 +320,8 @@ MODULES: dict[str, dict] = {
     "finder.charities": {"pos": set(), "flags": {"--report": None, "--measure": None}},
     # BLOCKB 16 Dec: Co-operatives UK housing co-ops - report, or the read-only measure (the CSV to a temp folder)
     "finder.coops": {"pos": set(), "flags": {"--report": None, "--measure": None}},
+    # BLOCKB 16 Dec: CQC care directory - report, or the read-only measure (the ODS to a temp folder, counts)
+    "finder.cqc": {"pos": set(), "flags": {"--report": None, "--measure": None}},
     # BLOCKB P3 16 Dec: automatic outcomes (lead_outcomes) - read-only report
     "lead_outcomes": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 365)}},
     # IMP6 16 Dec: SafeAgent - report, or the read-only probe (robots, the terms' lines on automated use, one search)

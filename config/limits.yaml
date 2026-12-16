@@ -151,6 +151,9 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
   empty_token_action: retry        # wait for its own script to fill them; still empty -> retry another day once, then
                                    # send flagged. retry | send (log only) | off. We never fill them ourselves
   rotation_days: 7                 # Ray (16 Dec 15:14 UK, "lets do 7 day rotation"; was 14 from 15 Dec): firms we used before get the form again every week
+  big_manager_email_gap_days: 14   # lead 16 Dec: a big manager / Fixflo-Dwellant user reached only by forms gets its
+                                   # first email this long after the last form (IMP4). Kept apart from rotation_days, so
+                                   # the 7-day form rotation doesn't cold-email firms Ray formed on 8-9 Dec a week later
   rotation_max: 0                  # 0 = keep rotating until crossed off: they approve us, ask us to stop, complain,
                                    # or reply (a reply is Ray's conversation, so cold forms stop)
   complaint_halves_cap: true
@@ -221,6 +224,11 @@ identity:
     flat_digits: "71"              # ... where only digits are allowed
   reply_to: "sales@constfix.co.uk"
   never_use: ["info@constfix.co.uk", "020 8144 8113", "02081448113"]
+
+finder:
+  claude_sites:                    # BLOCKB 16 Dec (lead): Claude web-search website finder for register rows with no
+    monthly_cap_usd: 0             # site (finder/claude_sites.py). 0 = OFF. Its own spend line (anthropic_ws_sites),
+    per_hour: 30                   # never the AI cap / paid-data budget. Read 'leadbot finder.claude_sites --measure'.
 
 llm:
   monthly_cap_usd: 50              # Ray (15 Dec 17:36): "ai this month cost increase it its okey" - was 5

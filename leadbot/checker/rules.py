@@ -71,7 +71,7 @@ def matches_name(firm_name: str, listed: str) -> bool:
 
 
 def suppressed_name(db, *names: str | None) -> str | None:
-    rows = db.all("SELECT value FROM suppression WHERE kind='name'")
+    rows = db.all("SELECT value FROM suppression WHERE kind='name' AND cleared IS NULL")
     for n in names:
         if not n:
             continue
@@ -93,8 +93,8 @@ def name_spells_excluded_domain(db, name: str | None) -> str | None:
     label = re.sub(r"[^a-z0-9]", "", norm_name(name))
     if len(label) < 5:
         return None
-    for r in db.all("SELECT value FROM suppression WHERE kind='domain' AND replace(value, '-', '') LIKE ?",
-                    (label + ".%",)):
+    for r in db.all("SELECT value FROM suppression WHERE kind='domain' AND cleared IS NULL AND "
+                    "replace(value, '-', '') LIKE ?", (label + ".%",)):
         if r["value"].split(".", 1)[0].replace("-", "") == label:
             return r["value"]
     return None
@@ -188,8 +188,8 @@ def excluded_label_elsewhere(db, domain: str | None) -> str | None:
     lab = _label(domain)
     if len(lab) < 5:
         return None
-    for r in db.all("SELECT value FROM suppression WHERE kind='domain' AND replace(value, '-', '') LIKE ?",
-                    (lab + ".%",)):
+    for r in db.all("SELECT value FROM suppression WHERE kind='domain' AND cleared IS NULL AND "
+                    "replace(value, '-', '') LIKE ?", (lab + ".%",)):
         if _label(r["value"]) == lab:
             return r["value"]
     return None
@@ -202,7 +202,7 @@ def domain_spells_excluded_name(db, domain: str | None) -> str | None:
     lab = _label(domain)
     if len(lab) < 5:
         return None
-    for r in db.all("SELECT value FROM suppression WHERE kind='name'"):
+    for r in db.all("SELECT value FROM suppression WHERE kind='name' AND cleared IS NULL"):
         for v in name_variants(r["value"]):
             words = v.split()
             plain = "".join(words)
@@ -239,7 +239,8 @@ def suppressed_domain(db, *domains: str | None) -> str | None:
     # (quick-lettings.co.uk / quicklettings.co.uk); 'www.' is already stripped by norm_domain
     for d in domains:
         for x in [y for y in domain_chain(d) if y not in _PUBLIC_SUFFIX2]:      # never a bare 'co.uk' 
-            r = db.one("SELECT value FROM suppression WHERE kind='domain' AND replace(value, '-', '') = ? LIMIT 1",
+            r = db.one("SELECT value FROM suppression WHERE kind='domain' AND cleared IS NULL AND "
+                       "replace(value, '-', '') = ? LIMIT 1",
                        (x.replace("-", ""),))
             if r:
                 return r["value"]
@@ -247,7 +248,7 @@ def suppressed_domain(db, *domains: str | None) -> str | None:
 
 
 def suppressed_phone(db, phone44: str) -> bool:
-    return any(db.one("SELECT 1 FROM suppression WHERE kind='phone' AND value=?", (v,))
+    return any(db.one("SELECT 1 FROM suppression WHERE kind='phone' AND value=? AND cleared IS NULL", (v,))
                for v in (phone44, "0" + phone44[2:], "+" + phone44))
 
 
@@ -1113,6 +1114,19 @@ def not_a_person(word: str | None, places=()) -> bool:
     """A place, borough, town, role or department word (or one of `places`, the tunables' boroughs and towns)."""
     t = re.sub(r"[^a-z]", "", (word or "").lower())
     return not t or _placey(t) or t in {re.sub(r"[^a-z]", "", p.lower()) for p in places}
+
+
+def cut_place(email: str | None) -> str | None:
+    """BLOCKB 16 Dec (R2 round 4: 'troudgreen@davidandrew.co.uk' for the Stroud Green branch): a one-word mailbox that
+    is a place / branch / department word minus its first letter - cut short when it was read from the page, so it
+    would bounce. -> the word it was cut from, or None. A mailbox that is itself such a word is fine."""
+    local = (email or "").split("@")[0].lower()
+    if not re.fullmatch(r"[a-z]{4,30}", local) or _placey(local):
+        return None
+    for c in "abcdefghijklmnopqrstuvwxyz":
+        if _placey(c + local):
+            return c + local
+    return None
 
 
 def branch_inbox(email: str | None, places=()) -> bool:

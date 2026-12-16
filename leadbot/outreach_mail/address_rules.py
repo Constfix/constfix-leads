@@ -17,6 +17,7 @@ Rules (switch: limits email.address_rules.enabled; all pre-send, nothing sent to
    1. a role address with phone digits glued on (2300enquiries@, 1462420201enquiries@) - never, mailto or not;
    2. a malformed mail domain ('info@www.example.co.uk'); a mailbox that is never the right door for a repairs
       enquiry (investor.relations@, press@ / features@, security@, an office abroad like dubai@, the 'imfo@' typo);
+      a branch / department word cut short when read from the page ('troudgreen@' for stroudgreen@, 16 Dec);
    3. published on the firm's OWN website (source own_site) - Ray's lists / imports only when the crawl found the
       address on the site too; a paid checker's 'good' still counts when one is set up;
    4. seen on that site within seen_days (90; contacts.seen_at, refreshed by every crawl that finds it again);
@@ -203,6 +204,9 @@ def static_hold(ctx, c, firm=None, now: datetime | None = None, no_retry: set[st
         return "malformed mail domain"
     if WRONG_DOOR.match(local):
         return "not a mailbox for a property enquiry (investors / press / IT security / an office abroad / typo)"
+    cut = _cut(email)
+    if cut:                                                      # BLOCKB 16 Dec: troudgreen@ for stroudgreen@
+        return f"looks cut short when read from the page ({local}@ - '{cut}' without its first letter)"
     if dom in FREE_MAIL:
         return "a free personal mailbox (gmail / hotmail ...): an individual, not the firm (PECR)"
     if _get(c, "verify_status") != "good":                       # a paid checker's 'good' still counts
@@ -230,6 +234,14 @@ def static_hold(ctx, c, firm=None, now: datetime | None = None, no_retry: set[st
     if dom in nr or (fdom and fdom in nr):
         return "their mail server rejected us before (5.4.1): the domain is not retried"
     return None
+
+
+def _cut(email: str) -> str | None:
+    try:
+        from leadbot.checker.rules import cut_place
+        return cut_place(email)
+    except Exception:                                            # noqa: BLE001
+        return None
 
 
 def _branch(email: str) -> bool:
