@@ -1,0 +1,307 @@
+== diag 20261216-fnd1-b at 2026-12-16T10:00:26Z (server time UTC) ==
+
+$ sql: SELECT e.firm_id id, f.domain, substr(e.type,1,3) t, substr(json_extract(e.data,'$.pages'),1,260) crawl, substr(COALESCE(json_extract(f.form_notes,'$.pages'),''),1,200) br, substr(COALESCE(json_extract(f.form_notes,'$.reason'),''),1,30) why FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.source='checker' AND e.ts >= datetime('now','-3 days') AND ((e.type='rejected' AND json_extract(e.data,'$.reason')='no usable form without CAPTCHA, no email') OR (e.type='verified' AND json_extract(e.data,'$.channel')='email' AND f.form_url IS NULL)) GROUP BY e.firm_id ORDER BY e.id DESC LIMIT 60
+id	domain	t	crawl	br	why
+3685	houghtonlettings.com	rej	["https://houghtonlettings.com/"]	["https://houghtonlettings.com/"]	no general enquiry form found
+2854	tonichousing.org.uk	ver	["https://www.tonichousing.org.uk/","https://www.tonichousing.org.uk/contactus","https://www.tonichousing.org.uk/community-contact","https://www.tonichousing.org.uk/about-tonic","https://www.tonichousing.org.uk/about-tonic","https://www.tonichousing.org.uk/con		
+3671	islandbridgeproperties.com	ver	["https://islandbridgeproperties.com/","https://islandbridgeproperties.com/get-in-touch/","https://islandbridgeproperties.com/about-us/","https://islandbridgeproperties.com/our-team/"]		
+3672	quailproperties.co.uk	ver	["http://quailproperties.co.uk/","http://quailproperties.co.uk/contact.html"]		
+3662	fidesproperties.com	ver	["https://www.fidesproperties.com/","https://www.fidesproperties.com/team","https://www.fidesproperties.com/services"]		
+3652	domeviewproperties.com	ver	["https://domeviewproperties.com/","https://domeviewproperties.com/site/go/contactUs","https://domeviewproperties.com/site/go/services"]		
+3637	solynproperties.com	ver	["https://solynproperties.com/","https://solynproperties.com/services"]		
+3635	alchemyam.co.uk	ver	["https://alchemyam.co.uk/","https://alchemyam.co.uk/contact-us","https://alchemyam.co.uk/who-we-are","https://alchemyam.co.uk/what-we-do"]		
+3624	glencoeproperty.co.uk	ver	["https://glencoeproperty.co.uk/en"]		
+1975	f1rstmove.co.uk	ver	["https://f1rstmove.co.uk/","https://f1rstmove.co.uk/contact/","https://f1rstmove.co.uk/services/","https://f1rstmove.co.uk/wp-content/uploads/2026/07/Landlord-Pack-2026-27-07-26-1.pdf","https://f1rstmove.co.uk/about/"]		
+3600	morehomesneeded.co.uk	ver	["https://morehomesneeded.co.uk/"]		
+3596	lunivoproperty.co.uk	rej	["https://lunivoproperty.co.uk/","https://lunivoproperty.co.uk/contact.html"]		
+3588	smithericsson.com	ver	["https://www.smithericsson.com/","https://www.smithericsson.com/contact/"]		
+3586	letly.ai	rej	["https://letly.ai/","https://letly.ai/company","https://letly.ai/service/diy","https://letly.ai/service/placed"]	["https://letly.ai/service/diy","https://letly.ai/"]	no general enquiry form found
+3576	actproperty.co.uk	ver	["https://actproperty.co.uk/","https://actproperty.co.uk/contact/","https://actproperty.co.uk/our-services/?service-slider=1","https://actproperty.co.uk/our-team/"]		
+3563	cedarwoodcorporate.com	rej	["https://cedarwoodcorporate.com/","https://cedarwoodcorporate.com/corporate-lettings"]	["https://cedarwoodcorporate.com/"]	no general enquiry form found
+3558	levantpropertyhub.co.uk	ver	["https://levantpropertyhub.co.uk/","https://levantpropertyhub.co.uk/contact","https://levantpropertyhub.co.uk/landlords","https://levantpropertyhub.co.uk/about","https://levantpropertyhub.co.uk/contact"]		
+3539	letnex.co.uk	ver	["https://letnex.co.uk/","https://letnex.co.uk/contact","https://letnex.co.uk/landlords","https://letnex.co.uk/about","https://letnex.co.uk/providers"]		
+1167	radiantpropertiesmanagement.co.uk	ver	["https://radiantpropertiesmanagement.co.uk/"]		
+2203	hrspropertysolutions.com	ver	["https://hrspropertysolutions.com/","https://hrspropertysolutions.com/contact-us/","https://hrspropertysolutions.com/for-landlords/","https://hrspropertysolutions.com/for-landlords/","https://hrspropertysolutions.com/about/"]		
+2617	staywisesolutions.co.uk	ver	["https://staywisesolutions.co.uk/"]		
+3530	glenhavenhousing.com	ver	["https://www.glenhavenhousing.com/"]		
+3525	bhtruestay.co.uk	ver	["https://bhtruestay.co.uk/","https://bhtruestay.co.uk/contact/"]		
+3522	cubeinestate.co.uk	ver	["https://cubeinestate.co.uk/","https://cubeinestate.co.uk/contact/","https://cubeinestate.co.uk/about/"]		
+2220	matchesproperty.com	ver	["https://matchesproperty.com/"]		
+1812	mayes.co.uk	ver	["http://mayes.co.uk/"]		
+1492	nisanestates.co.uk	ver	["https://nisanestates.co.uk/","https://nisanestates.co.uk/contact-us","https://nisanestates.co.uk/about-us"]		
+1243	occuplayrentals.co.uk	ver	["https://occuplayrentals.co.uk/"]		
+2208	huwaylan.com	ver	["https://huwaylan.com/"]		
+2288	cordrose.co.uk	ver	["https://cordrose.co.uk/"]		
+1941	properblocks.co.uk	rej	["https://properblocks.co.uk/","https://properblocks.co.uk/contact-us","https://properblocks.co.uk/about-us"]	["https://properblocks.co.uk/"]	no general enquiry form found
+2517	westuniverse.co.uk	ver	["https://westuniverse.co.uk/","https://westuniverse.co.uk/contact","https://westuniverse.co.uk/about","https://westuniverse.co.uk/contact","https://westuniverse.co.uk/projects"]		
+2205	frameproperty.com	ver	["https://frameproperty.com/","https://frameproperty.com/contact/","https://frameproperty.com/about/about-us/","https://frameproperty.com/about/about-us/"]		
+1353	pprestates.com	ver	["https://pprestates.com/","https://pprestates.com/contact/","https://pprestates.com/about-us/","https://pprestates.com/the-team/"]		
+2914	arbkeystone.co.uk	rej	["https://www.arbkeystone.co.uk/","https://www.arbkeystone.co.uk/landlord-solutions/"]	["https://www.arbkeystone.co.uk/"]	no general enquiry form found
+3490	harbour-residential.com	ver	["http://www.harbour-residential.com/","http://www.harbour-residential.com/site/go/contactUs"]		
+3485	midos.net	ver	["https://www.midos.net/","https://www.midos.net/Tenant_Services_","https://www.midos.net/da/120363","https://www.midos.net/Landlords","https://www.midos.net/about","https://www.midos.net/Tenant_Services_","https://www.midos.net/Public_Sector"]		
+3483	cbgarobson.com	ver	["https://www.cbgapm.com/","https://www.cbgapm.com/contact.html","https://www.cbgapm.com/whoweare.html"]		
+3482	masellacoupe.co.uk	rej	["https://www.masellacoupe.co.uk/","https://www.masellacoupe.co.uk/contact"]	["http://www.masellacoupe.co.uk/"]	no general enquiry form found
+3479	abbywaters.co.uk	ver	["https://www.abbywaters.co.uk/","https://www.abbywaters.co.uk/contact/"]		
+3462	varosilettings.com	rej	["http://www.varosilettings.com/","http://www.varosilettings.com/contact-us","http://www.varosilettings.com/about-us"]	["http://www.varosilettings.com/"]	no general enquiry form found
+3449	lantanaestates.co.uk	rej	["https://www.lantanaestates.co.uk/","https://www.lantanaestates.co.uk/about-3","https://www.lantanaestates.co.uk/about-1"]	["https://www.lantanaestates.co.uk/about-3"]	no general enquiry form found
+3344	camfordsutton.com	ver	["https://camfordsutton.com/","https://camfordsutton.com/contact.html"]		
+3236	planningconsent.com	ver	["https://www.planningconsent.com/","https://www.planningconsent.com/measured-surveys/"]		
+3389	rochester-lettings.co.uk	ver	["https://www.rochester-lettings.co.uk/"]		
+3385	londonvilla.co.uk	ver	["https://www.londonvilla.co.uk/","https://www.londonvilla.co.uk/about-us"]		
+20	findthatcharity.uk	ver	["https://findthatcharity.uk/","https://findthatcharity.uk/orgid/source/schoolsscotland","https://findthatcharity.uk/about","https://findthatcharity.uk/adddata/","https://findthatcharity.uk/orgid/type/registered-provider-of-social-housing","https://findthatcha		
+26	standard.co.uk	ver	["https://www.standard.co.uk/","https://www.standard.co.uk/service/contact-evening-standard-7185764.html","https://www.standard.co.uk/business/money/people-andy-burnham-link-atm-b1309089.html","https://www.standard.co.uk/news/crime/rcn-royal-college-of-nursing		
+2147	openlett.com	ver	["https://www.openlett.com/","https://www.openlett.com/enquiry","https://www.openlett.com/enquiry/long-term","https://www.openlett.com/enquiry/short-term","https://www.openlett.com/contact"]		
+2436	arbonandmiller.com	rej	["https://www.arbonandmiller.com/","https://arbonandmiller.com/Offices","https://www.arbonandmiller.com/about-us"]	["https://www.arbonandmiller.com/","https://www.arbonandmiller.com/Offices","https://www.arbonandmiller.com/Services//Offices"]	no general enquiry form found
+2314	hbdsurveyors.co.uk	ver	["https://hbdsurveyors.co.uk/"]		
+2084	havelockrealestate.co.uk	ver	["https://www.havelockrealestate.co.uk/"]		
+2076	onyxpropertyadvisors.com	rej	["http://www.onyxpropertyadvisors.com/"]	["http://www.onyxpropertyadvisors.com/"]	no general enquiry form found
+2085	angleproperty.co.uk	ver	["https://angleproperty.co.uk/","https://angleproperty.co.uk/contact-us.html","https://angleproperty.co.uk/about-us.html","https://angleproperty.co.uk/contact-us-london.html"]		
+2759	davidcrown.co.uk	ver	["http://davidcrown.co.uk/"]		
+1918	caracara-compliance.co.uk	ver	["https://caracara-compliance.co.uk/","https://caracara-compliance.co.uk/compliance-services"]		
+1676	bridgecompliance.co.uk	rej	["https://bridgecompliance.co.uk/"]	["https://bridgecompliance.co.uk/"]	no general enquiry form found
+1890	favouredlocations.com	rej	["https://favouredlocations.com/"]	["https://favouredlocations.com/"]	no general enquiry form found
+2585	goveln.com	ver	["https://goveln.com/","https://goveln.com/contact-us","https://goveln.com/about-us"]		
+2712	fordgate.com	ver	["https://fordgate.com/"]		
+(60 row(s))
+
+$ sql: SELECT f.id, f.domain, substr(f.form_url,1,70) fu, json_extract(f.form_notes,'$.usable') u, json_extract(f.form_notes,'$.inspected') insp, json_extract(f.form_notes,'$.platform_widget') pw, json_extract(f.form_notes,'$.no_solicitation') ns, substr(COALESCE(json_extract(f.form_notes,'$.unfillable_required'),''),1,60) unf, f.big_blocks bb, f.channel ch FROM firms f WHERE f.id IN (SELECT firm_id FROM events WHERE type='verified' AND source='checker' AND json_extract(data,'$.channel')='email' AND ts >= datetime('now','-3 days')) AND json_extract(f.form_notes,'$.form_kind')='general' AND COALESCE(json_extract(f.form_notes,'$.captcha'),0)=0 LIMIT 50
+id	domain	fu	u	insp	pw	ns	unf	bb	ch
+249	griffinstevens.co.uk	https://griffinstevens.co.uk/contact-us/	0	1	None	0		None	email
+255	harrisonhousing.org.uk	https://www.harrisonhousing.org.uk/contact	0	1	None	0	["Your scheme *"]	None	email
+256	harveywjames.com	https://www.harveywjames.com/contact	1	1	None	0	[]	None	form
+258	heathmore.co.uk	https://www.heathmore.co.uk/	1	1	None	0		None	email
+271	humphreyandbrand.co.uk	https://www.humphreyandbrand.co.uk/contact-us/	1	1	None	0	[]	None	form
+285	joandcoprop.com	https://www.joandcoprop.com/contact	1	1	None	0	[]	None	form
+306	livinestateagents.co.uk	https://livinestateagents.co.uk/get-in-touch-form/	1	1	None	0	[]	None	form
+338	neilsonprojects.co.uk	https://www.neilsonprojects.co.uk/	1	1	None	0	[]	None	form
+344	oakblock.uk	https://www.oakblock.uk/contact	1	1	None	0	[]	None	form
+347	parcproperties.co.uk	https://www.parcproperties.co.uk/contactus	1	1	None	0	[]	None	form
+351	pensarpm.co.uk	https://www.pensarpm.co.uk/contact	1	1	None	0	[]	None	form
+354	platinumassociates.co.uk	https://www.platinumassociates.co.uk/contact	1	1	None	0	[]	None	form
+367	qbitpm.com	https://www.qbitpm.com/contact-us	1	1	None	0	[]	16	email
+371	rdsepropertymanagement.co.uk	https://www.rdsepropertymanagement.co.uk/contact	1	1	None	0	[]	None	email
+378	revivepropertyuk.com	https://www.revivepropertyuk.com/contact	1	1	None	0	[]	None	form
+392	sandradavidson.com	https://www.sandradavidson.com/contact-us/	1	1	0	0		None	email
+413	stwalsh.com	https://www.stwalsh.com/contact	1	1	None	0	[]	None	form
+426	soulsbm.co.uk	https://www.soulsbm.co.uk/	1	1	None	0	[]	None	form
+433	truuli.co.uk	https://truuli.co.uk/contact-us/	1	1	None	0	[]	None	form
+434	tyersyanmanagement.com	https://www.tyersyanmanagement.com/contact-us	1	1	None	0	[]	None	form
+441	victorianz.co.uk	https://www.victorianz.co.uk/contact-us-1	1	1	None	0	[]	None	form
+464	advancedprotection.co.uk	https://www.advancedprotection.co.uk/contact	1	1	None	0	[]	None	form
+542	emluk.com	https://www.emluk.com/contact-us	1	1	None	0	[]	None	form
+561	fury-fire.co.uk	https://www.fury-fire.co.uk/furyfire-risk-management-ltd-contact-us	1	1	None	0	[]	None	form
+583	j7fire.co.uk	https://www.j7fire.co.uk/contact/	0	1	None	0	["Premises address or postcode *"]	None	email
+601	londonfireconsultants.co.uk	https://www.londonfireconsultants.co.uk/contact	0	1	None	0	["Premises postcode (required)","Service required (required)	None	email
+646	sensorfire.co.uk	https://sensorfire.co.uk/contact/	0	1	None	0	["Postcode *"]	None	email
+685	actonandco.com	https://www.actonandco.com/contact	1	1	None	0	[]	None	form
+687	aihpg.com	https://aihpg.com/contact-us	0	1	None	1	[]	None	email
+695	ars-london.com	https://www.ars-london.com/	1	1	None	0	[]	None	form
+703	banglaha.org.uk	https://www.banglaha.org.uk/contact	1	1	None	0	[]	None	form
+764	foxbrushproperty.co.uk	https://www.foxbrushproperty.co.uk/contact	1	1	None	0	[]	None	form
+766	garrettwhitelock.co.uk	https://garrettwhitelock.co.uk/contact-us/	1	1	0	0		None	email
+783	hcblockandestateltd.co.uk	https://hcblockandestateltd.co.uk/	1	1	None	0	[]	None	form
+798	humidityresponse.uk	https://www.humidityresponse.uk/contact-us/	0	1	None	0	["First","Last"]	None	email
+824	lkpp.co.uk	https://lkpp.co.uk/	1	1	None	0	[]	None	form
+831	malcolmproperties.co.uk	https://www.malcolmproperties.co.uk/contact-us	1	1	None	0	[]	None	form
+837	martencarnaby.co.uk	https://www.martencarnaby.co.uk/contact-us/	1	1	None	0	[]	None	form
+894	shoresproperties.co.uk	https://www.shoresproperties.co.uk/	1	1	None	0	[]	None	form
+919	traynor.co.uk	https://www.traynor.co.uk/contact	1	1	None	0	[]	None	form
+1344	fastpm.co.uk	https://fastpm.co.uk/contact/	1	1	None	0	[]	None	form
+1618	fourkey.co.uk	https://www.fourkey.co.uk/contact	0	1	None	0	["MESSAGE *"]	None	email
+2162	lushhomescollection.com	https://lushhomescollection.com/contact	0	1	None	0	["Your message*"]	None	email
+2164	vistahive.co.uk	https://vistahive.co.uk/	0	1	0	1		None	email
+2168	lettingops.co.uk	https://www.lettingops.co.uk/contact	0	1	None	1	["Message *"]	None	email
+2503	thelowegroupltd.com	https://thelowegroupltd.com/enquire/	0	1	None	0	["How can we help with your property?*"]	None	email
+2566	redcardinal.co.uk	https://redcardinal.co.uk/contact/	0	1	None	1	["BUDGET RANGE* Select\u2026 Under \u00a3100k \u00a3100k to 	None	email
+2633	hexedes.com	https://www.hexedes.com/contact/	0	1	None	0	["Africa","Asia","Australia","Central America","Europe","Fac	None	email
+2642	riceresi.com	https://www.riceresi.com/contact-us	None	0	1	0		None	email
+3397	engeljacobs.co.uk	https://engeljacobs.co.uk/contact	1	1	None	0	[]	6	email
+(50 row(s))
+
+$ sql: SELECT f.id, f.domain, substr(f.form_url,1,80) fu, substr(json_extract(f.form_notes,'$.pages'),1,200) br FROM firms f WHERE f.id IN (SELECT firm_id FROM events WHERE type='verified' AND source='checker' AND json_extract(data,'$.channel')='email' AND ts >= datetime('now','-3 days')) AND json_extract(f.form_notes,'$.reason')='no general enquiry form found' LIMIT 30
+id	domain	fu	br
+50	ajpremierproperty.co.uk	https://www.ajpremierproperty.co.uk/contact	["https://www.ajpremierproperty.co.uk/contact"]
+107	preventafire.co.uk	https://www.preventafire.co.uk/form__map	["https://www.preventafire.co.uk/form__map"]
+119	acquireliving.co	https://acquireliving.co/contact.aspx	["https://acquireliving.co/contact.aspx"]
+146	avrasons.co.uk	https://avrasons.co.uk/	["https://avrasons.co.uk/","https://avrasons.co.uk/contact-us/"]
+233	foxley-and-harris.co.uk	https://foxley-and-harris.co.uk/contact/	["https://foxley-and-harris.co.uk/contact/"]
+243	goodfellows.co.uk	https://www.goodfellows.co.uk/landlords	["https://www.goodfellows.co.uk/landlords","https://www.goodfellows.co.uk/land-new-homes/register-your-interest","https://www.goodfellows.co.uk/","https://www.goodfellows.co.uk/branches"]
+249	griffinstevens.co.uk	https://griffinstevens.co.uk/contact-us/	["https://griffinstevens.co.uk/contact-us/"]
+258	heathmore.co.uk	https://www.heathmore.co.uk/	["https://www.heathmore.co.uk/"]
+314	m2property.com	https://www.m2property.com/contact-us/	["https://www.m2property.com/contact-us/","https://m2property.com/contact-us/"]
+392	sandradavidson.com	https://www.sandradavidson.com/contact-us/	["https://www.sandradavidson.com/contact-us/"]
+415	shw.co.uk	https://www.shw.co.uk/contact/shw-london	["https://www.shw.co.uk/contact/shw-london","https://www.shw.co.uk/contact/"]
+620	potterraper.co.uk	https://potterraper.co.uk/contact/	["https://potterraper.co.uk/contact/"]
+699	ayerscruiks.co.uk	https://www.ayerscruiks.co.uk/contact	["https://www.ayerscruiks.co.uk/contact"]
+741	devenports.co.uk	https://devenports.co.uk/contact-us/	["https://devenports.co.uk/contact-us/"]
+749	eastons.co.uk	https://www.eastons.co.uk/sales-contact-us	["https://www.eastons.co.uk/sales-contact-us","https://www.eastons.co.uk/lettings-contact-us","https://www.eastons.co.uk/commercial-lets-contact-us","https://www.eastons.co.uk/property-management-cont
+752	ekaya.co.uk	https://www.ekaya.co.uk/contact-us/	["https://www.ekaya.co.uk/contact-us/","https://www.ekaya.co.uk/contact-us/?translate=ON"]
+766	garrettwhitelock.co.uk	https://garrettwhitelock.co.uk/contact-us/	["https://garrettwhitelock.co.uk/contact-us/"]
+936	woodstockmanagement.co.uk	https://woodstockmanagement.co.uk/contact-us/	["https://woodstockmanagement.co.uk/contact-us/"]
+963	charlestaylor.com	https://www.charlestaylor.com/en/	["https://www.charlestaylor.com/en/"]
+1041	oaklandestates.co.uk	https://www.oaklandestates.co.uk/contact-oakland-estate-agents-in-barkingside/	["https://www.oaklandestates.co.uk/contact-oakland-estate-agents-in-barkingside/","https://www.oaklandestates.co.uk/contact-oakland-estate-agents-in-barkingside","https://www.oaklandestates.co.uk/newb
+1127	gravity-estates.com	https://www.gravity-estates.com/Contact-Us	["https://www.gravity-estates.com/Contact-Us"]
+1164	podmanagement.co.uk	https://www.podmanagement.co.uk/contact-us	["https://www.podmanagement.co.uk/contact-us"]
+1170	righthomeestates.co.uk	https://www.righthomeestates.co.uk/contact-us	["https://www.righthomeestates.co.uk/contact-us"]
+1279	astberrys.co.uk	https://www.astberrys.co.uk/contact.aspx	["https://www.astberrys.co.uk/contact.aspx"]
+1635	alexandergeorgeestates.co.uk	https://alexandergeorgeestates.co.uk/contact/	["https://alexandergeorgeestates.co.uk/contact/","http://alexandergeorgeestates.co.uk/contact/"]
+1645	acboutiquelettings.com	https://www.acboutiquelettings.com/contact-9	["https://www.acboutiquelettings.com/contact-9"]
+1702	boleynpm.co.uk	https://www.boleynpm.co.uk/	["https://www.boleynpm.co.uk/"]
+1901	andromedasurveyors.co.uk	https://andromedasurveyors.co.uk/contact-us/	["https://andromedasurveyors.co.uk/contact-us/","https://andromedasurveyors.co.uk/?page_id=29"]
+1914	danieljamessurveying.co.uk	https://danieljamessurveying.co.uk/	["https://danieljamessurveying.co.uk/"]
+2035	gepsafety.co.uk	https://www.gepsafety.co.uk/contact	["https://www.gepsafety.co.uk/contact"]
+(30 row(s))
+
+$ sql: SELECT ts, json_extract(data,'$.new') new, substr(json_extract(data,'$.by_source'),1,140) bs, json_extract(data,'$.topup') tu, json_extract(data,'$.free_only') fo, substr(json_extract(data,'$.plan.why'),1,30) why, json_extract(data,'$.plan.in_check') inq FROM events WHERE type IN ('discovery_run','discovery_rest') AND ts >= datetime('now','-5 hours') ORDER BY id DESC LIMIT 60
+ts	new	bs	tu	fo	why	inq
+2026-12-16 09:56:24	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 09:47:35	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 09:46:35	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 09:44:02	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0,"brave":0}	1	0	below target	0
+2026-12-16 09:39:25	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 09:36:20	0	{"ch_bulk":0,"directories":0,"companies_house":0}	1	1	below target	0
+2026-12-16 09:31:13	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	2
+2026-12-16 09:26:21	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 09:24:48	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 09:22:49	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0,"brave":0}	1	0	below target	0
+2026-12-16 09:17:13	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 09:14:03	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 09:11:36	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 09:09:29	2	{"ch_bulk":0,"directories":0,"companies_house":2,"osm":0}	1	1	below target	0
+2026-12-16 09:06:41	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 09:05:27	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 09:03:39	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 08:56:41	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0,"brave":0}	1	0	below target	4
+2026-12-16 08:47:30	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 08:45:05	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 08:40:05	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 08:37:04	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 08:34:54	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 08:33:31	5	{"ch_bulk":0,"directories":0,"companies_house":5,"osm":0}	1	1	below target	0
+2026-12-16 08:28:17	1	{"ch_bulk":0,"directories":0,"companies_house":1,"osm":0,"brave":0}	1	0	below target	0
+2026-12-16 08:26:57	1	{"ch_bulk":0,"directories":0,"companies_house":1}	1	1	below target	0
+2026-12-16 08:24:30	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 08:21:30	1	{"ch_bulk":0,"directories":0,"companies_house":1,"osm":0}	1	1	below target	3
+2026-12-16 08:19:39	2	{"ch_bulk":0,"directories":0,"companies_house":2,"osm":0}	1	1	below target	0
+2026-12-16 08:13:47	1	{"ch_bulk":0,"directories":0,"companies_house":1,"osm":0}	1	1	below target	0
+2026-12-16 08:13:01	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 08:06:04	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0,"brave":0}	1	0	below target	3
+2026-12-16 08:03:46	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	36
+2026-12-16 07:55:55	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 07:46:58	3	{"ch_bulk":3,"directories":0,"companies_house":0,"osm":0,"brave":0}	1	0	below target	0
+2026-12-16 07:37:50	41	{"ch_bulk":41,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 07:30:00	1	{"ch_bulk":0,"directories":0,"companies_house":1,"osm":0}	1	1	below target	3
+2026-12-16 07:26:07	6	{"ch_bulk":0,"directories":0,"companies_house":6,"osm":0}	1	1	below target	1
+2026-12-16 07:17:47	3	{"ch_bulk":0,"directories":0,"companies_house":3,"osm":0,"brave":0}	1	0	below target	0
+2026-12-16 07:13:50	0	{"ch_bulk":0,"directories":0,"companies_house":0}	1	1	below target	0
+2026-12-16 07:12:17	3	{"ch_bulk":0,"directories":0,"companies_house":3,"osm":0}	1	1	below target	1
+2026-12-16 07:08:42	4	{"ch_bulk":0,"directories":0,"companies_house":4,"osm":0}	1	1	below target	1
+2026-12-16 07:02:23	6	{"ch_bulk":0,"directories":0,"companies_house":6,"osm":0}	1	1	below target	0
+2026-12-16 06:57:15	3	{"ch_bulk":0,"directories":0,"companies_house":3,"osm":0,"brave":0}	1	0	below target	26
+2026-12-16 06:42:42	8	{"ch_bulk":0,"directories":0,"companies_house":8,"osm":0}	1	1	below target	0
+2026-12-16 06:35:50	5	{"ch_bulk":0,"directories":0,"companies_house":5,"osm":0}	1	1	below target	0
+2026-12-16 06:30:58	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 06:26:52	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 06:24:44	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0,"brave":0}	1	0	below target	36
+2026-12-16 06:22:42	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 06:20:40	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 06:18:30	1	{"ch_bulk":0,"directories":0,"companies_house":1,"osm":0}	1	1	below target	0
+2026-12-16 06:16:27	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 06:14:26	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 06:12:00	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 06:09:53	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	24
+2026-12-16 06:08:40	3	{"ch_bulk":0,"directories":0,"companies_house":3,"osm":0}	1	1	below target	0
+2026-12-16 06:05:15	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0}	1	1	below target	0
+2026-12-16 06:03:13	0	{"ch_bulk":0,"directories":0,"companies_house":0,"osm":0,"brave":0}	1	0	below target	0
+2026-12-16 05:56:51	4	{"ch_bulk":0,"directories":0,"companies_house":4,"osm":0}	1	1	below target	6
+(60 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,400) d FROM events WHERE type IN ('ch_run','ch_bulk_run') AND ts >= datetime('now','-3 hours') ORDER BY id DESC LIMIT 20
+ts	type	d
+2026-12-16 09:56:24	ch_run	{"resting": 1, "seconds": 0.0, "new": 0}
+2026-12-16 09:56:24	ch_bulk_run	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 09:47:35	ch_run	{"resting": 1, "seconds": 0.0, "new": 0}
+2026-12-16 09:47:35	ch_bulk_run	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 09:46:35	ch_run	{"resting": 1, "companies": 573, "skip_name": 556, "looked_up": 14, "lookup_seconds": 65.0, "skip_blocked": 1, "skip_seen": 2, "seconds": 62.8, "new": 0}
+2026-12-16 09:45:32	ch_bulk_run	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 09:44:02	ch_run	{"resting": 1, "companies": 1742, "skip_name": 1666, "looked_up": 29, "lookup_seconds": 49.6, "skip_blocked": 3, "skip_rmc": 39, "skip_seen": 5, "seconds": 46.9, "new": 0}
+2026-12-16 09:43:15	ch_bulk_run	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 09:39:25	ch_run	{"companies": 1780, "skip_name": 942, "skip_seen": 174, "looked_up": 161, "lookup_seconds": 263.0999999999999, "skip_captcha_site": 3, "skip_rmc": 497, "skip_blocked": 6, "failed_queries": 1, "resting": 1, "skip_trades_elsewhere": 1, "seconds": 174.0, "new": 0}
+2026-12-16 09:36:31	ch_bulk_run	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 09:36:20	ch_run	{"companies": 505, "skip_name": 178, "skip_seen": 193, "looked_up": 133, "lookup_seconds": 301.09999999999985, "skip_blocked": 1, "seconds": 216.9, "new": 0}
+2026-12-16 09:32:43	ch_bulk_run	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 09:31:13	ch_run	{"companies": 2229, "skip_name": 1654, "looked_up": 14, "lookup_seconds": 48.6, "skip_captcha_site": 3, "skip_seen": 9, "skip_blocked": 4, "skip_rmc": 548, "guessed": 1, "seconds": 48.0, "new": 0}
+2026-12-16 09:30:25	ch_bulk_run	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 09:26:21	ch_run	{"companies": 1153, "skip_name": 638, "skip_seen": 3, "resting": 1, "looked_up": 10, "lookup_seconds": 15.0, "skip_rmc": 500, "skip_blocked": 2, "seconds": 15.0, "new": 0}
+2026-12-16 09:26:06	ch_bulk_run	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 09:24:48	ch_run	{"companies": 1601, "skip_name": 1424, "skip_blocked": 2, "skip_seen": 8, "looked_up": 23, "lookup_seconds": 91.4, "skip_rmc": 144, "seconds": 88.9, "new": 0}
+2026-12-16 09:23:19	ch_bulk_run	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+2026-12-16 09:22:49	ch_run	{"companies": 2098, "skip_name": 1264, "skip_seen": 172, "looked_up": 159, "lookup_seconds": 451.0000000000002, "skip_captcha_site": 4, "skip_rmc": 499, "skip_blocked": 4, "seconds": 306.8, "new": 0}
+2026-12-16 09:17:43	ch_bulk_run	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+(20 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'job_last:%' ORDER BY value DESC LIMIT 60
+key	value
+job_last:send	2026-12-16T10:00:17.150787+00:00
+job_last:forms_2	2026-12-16T10:00:05.910158+00:00
+job_last:forms	2026-12-16T10:00:05.901296+00:00
+job_last:check	2026-12-16T09:59:35.769169+00:00
+job_last:proof_rejudge	2026-12-16T09:57:45.619145+00:00
+job_last:pecr_name_sweep	2026-12-16T09:57:24.345410+00:00
+job_last:form_filter	2026-12-16T09:57:15.608687+00:00
+job_last:discovery	2026-12-16T09:56:24.278883+00:00
+job_last:replies	2026-12-16T09:55:45.228143+00:00
+job_last:placement	2026-12-16T09:53:13.462724+00:00
+job_last:tracking	2026-12-16T09:48:13.226950+00:00
+job_last:prospects	2026-12-16T09:48:13.224567+00:00
+job_last:rejudge	2026-12-16T09:47:35.187862+00:00
+job_last:rewatch	2026-12-16T09:47:05.121437+00:00
+job_last:supply	2026-12-16T09:45:32.107744+00:00
+job_last:bulk_load	2026-12-16T09:45:02.106217+00:00
+job_last:potential	2026-12-16T09:42:45.127550+00:00
+job_last:activity_sweep	2026-12-16T09:39:25.872809+00:00
+job_last:safeagent	2026-12-16T09:39:25.872726+00:00
+job_last:big_managers	2026-12-16T09:39:25.870117+00:00
+job_last:warm	2026-12-16T09:32:59.156032+00:00
+job_last:registrations	2026-12-16T09:32:55.164478+00:00
+job_last:team_page	2026-12-16T09:29:54.855139+00:00
+job_last:umbrella_sweep	2026-12-16T09:26:21.891788+00:00
+job_last:portal_users	2026-12-16T09:24:48.933247+00:00
+job_last:ai_guard	2026-12-16T09:24:27.311044+00:00
+job_last:recheck	2026-12-16T09:05:18.126076+00:00
+job_last:registrations_networks	2026-12-16T08:56:41.669281+00:00
+job_last:area_sweep	2026-12-16T08:45:05.557612+00:00
+job_last:finance_legal_sweep	2026-12-16T08:45:05.557547+00:00
+job_last:landlord_sweep	2026-12-16T08:33:31.395536+00:00
+job_last:ray_sync	2026-12-16T08:20:28.373999+00:00
+job_last:new_companies	2026-12-16T08:19:39.673304+00:00
+job_last:rsh	2026-12-16T08:04:01.947162+00:00
+job_last:registrations_find	2026-12-16T08:03:46.008570+00:00
+job_last:awards	2026-12-16T07:46:58.549226+00:00
+job_last:health	2026-12-16T07:30:26.036842+00:00
+job_last:doc_expiry	2026-12-16T07:25:06.896100+00:00
+job_last:portals	2026-12-16T07:20:06.400103+00:00
+job_last:deliverability	2026-12-16T07:15:04.169084+00:00
+job_last:tenders	2026-12-16T07:00:22.695834+00:00
+job_last:ack_rates	2026-12-16T06:50:19.817313+00:00
+job_last:failure_report	2026-12-16T06:45:19.246733+00:00
+job_last:ico	2026-12-16T05:30:43.025005+00:00
+job_last:ctlog	2026-12-16T05:30:42.231146+00:00
+job_last:reclassify	2026-12-16T05:21:54.894931+00:00
+job_last:ops	2026-12-16T03:15:20.949690+00:00
+job_last:form_predict	2026-12-16T02:40:02.041719+00:00
+job_last:hygiene	2026-12-16T02:30:11.486214+00:00
+job_last:backup	2026-12-16T02:00:06.054132+00:00
+job_last:new_blocks	2026-12-16T01:08:21.377259+00:00
+job_last:member_lists	2026-12-15T20:51:49.779695+00:00
+job_last:variants	2026-12-15T20:35:59.602744+00:00
+job_last:report	2026-12-15T18:00:02.466054+00:00
+(54 row(s))
+
+$ sql: SELECT key, substr(value,1,200) v FROM kv WHERE key LIKE 'budget%' OR key LIKE 'used:%' OR key LIKE '%ch_requests%' LIMIT 20
+key	v
+finder_used:ch_requests:2026-12-15	1909
+hygiene_ch_requests:2026-12-15	300
+finder_used:ch_requests:2026-12-16	2500
+hygiene_ch_requests:2026-12-16	300
+(4 row(s))

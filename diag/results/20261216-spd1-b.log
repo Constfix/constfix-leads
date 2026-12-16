@@ -1,0 +1,124 @@
+== diag 20261216-spd1-b at 2026-12-16T10:00:26Z (server time UTC) ==
+
+$ sql: SELECT ts, data FROM events WHERE type='ops_procs' ORDER BY id DESC LIMIT 6
+ts	data
+2026-12-16 03:15:22	{"processes": 2, "chromium": 0, "zombies": 0, "zombie_names": [], "memory": {"used_mb": 53.6, "limit_mb": 3072.0, "pct": 1.7}, "problems": []}
+2026-12-15 14:18:20	{"processes": 2, "chromium": 0, "zombies": 0, "zombie_names": [], "memory": {"used_mb": 34.3, "limit_mb": 3072.0, "pct": 1.1}, "problems": []}
+(2 row(s))
+
+$ sql: SELECT ts, type, data FROM events WHERE type IN ('forms_browser_error','form_error') AND ts > datetime('now','-48 hours') AND (data LIKE '%memory%' OR data LIKE '%crash%' OR data LIKE '%Target%closed%' OR data LIKE '%time limit%') ORDER BY id DESC LIMIT 12
+ts	type	data
+2026-12-16 07:35:27	form_error	{"error": "time limit hit (site hung)", "after_click": false}
+2026-12-16 01:49:36	form_error	{"error": "time limit hit (site hung)", "after_click": false}
+2026-12-16 01:43:38	form_error	{"error": "time limit hit (site hung)", "after_click": false}
+2026-12-16 01:30:27	form_error	{"error": "time limit hit (site hung)", "after_click": false}
+2026-12-16 01:22:26	form_error	{"error": "time limit hit (site hung)", "after_click": true}
+2026-12-16 01:16:41	form_error	{"error": "time limit hit (site hung)", "after_click": false}
+2026-12-16 01:00:55	form_error	{"error": "time limit hit (site hung)", "after_click": false}
+2026-12-16 00:55:12	form_error	{"error": "time limit hit (site hung)", "after_click": true}
+2026-12-16 00:51:55	form_error	{"error": "time limit hit (site hung)", "after_click": false}
+2026-12-16 00:50:08	form_error	{"error": "time limit hit (site hung)", "after_click": false}
+2026-12-16 00:45:21	form_error	{"error": "time limit hit (site hung)", "after_click": true}
+2026-12-16 00:27:16	form_error	{"error": "time limit hit (site hung)", "after_click": true}
+(12 row(s))
+
+$ sql: SELECT json_extract(data,'$.error') e, COUNT(*) n FROM events WHERE type='form_error' AND ts > datetime('now','-48 hours') GROUP BY substr(e,1,40) ORDER BY n DESC LIMIT 12
+e	n
+time limit hit (site hung)	28
+TimeoutError: Locator.select_option: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"12\"]")
+    - locator res	3
+TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator resolved to <	3
+TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"5\"]")
+	3
+Error: Locator.evaluate: TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator))
+    at eval (eval at 	2
+Error: Locator.check: Element is outside of the viewport
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator res	2
+TimeoutError: Locator.dispatch_event: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lbsend]").first
+	1
+Error: Locator.check: Element is not visible
+Call log:
+  - waiting for locator("[data-lb=\"34\"]")
+    - locator resolved to <i	1
+Error: Locator.check: Clicking the checkbox did not change its state
+Call log:
+  - waiting for locator("[data-lb=\"16\"]")
+    	1
+(9 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.reason'),1,40) r, COUNT(*) n FROM events WHERE type='form_skipped' AND ts > datetime('now','-24 hours') GROUP BY r ORDER BY n DESC LIMIT 15
+r	n
+required fields we can't fill honestly: 	50
+captcha form (we only use forms without 	49
+no general enquiry form found	33
+stopped while pacing (paused or window c	13
+time limit hit (site hung) (will retry a	12
+multi-step form: never reached a message	12
+gave up: form failed twice (error or val	12
+this form only opens an email program; n	8
+time limit hit (site hung) (second time)	7
+gave up: form failed twice (no confirmat	7
+message blocked by the phrase checker	6
+gave up: form failed twice (the site sai	6
+send_gate: no fact quote (no quote, no s	3
+resident_repair_form	3
+TimeoutError: Locator.select_option: Tim	3
+(15 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(json_extract(data,'$.secs')) s FROM events WHERE type='form_sent' AND ts > datetime('now','-48 hours') AND json_extract(data,'$.dwell') > json_extract(data,'$.secs')
+n	s
+125	925.2
+(1 row(s))
+
+$ sql: SELECT ROUND(AVG(json_extract(data,'$.dwell') - json_extract(data,'$.secs')),1) extra, COUNT(*) n FROM events WHERE type IN ('form_sent','form_failed','form_sent_unconfirmed') AND ts > datetime('now','-48 hours')
+extra	n
+0.5	620
+(1 row(s))
+
+$ sql: SELECT substr(ts,1,16) t, json_extract(data,'$.worker') w, json_extract(data,'$.attempted') a, json_extract(data,'$.secs') s, json_extract(data,'$.pacing_secs') p, json_extract(data,'$.avg_form_secs') f, json_extract(data,'$.note') note FROM events WHERE type='forms_run' AND ts > datetime('now','-12 hours') ORDER BY id DESC LIMIT 25
+t	w	a	s	p	f	note
+2026-12-16 08:32	0	1	4.3	0.0	4.0	None
+2026-12-16 08:32	1	0	0.4	0.0	0.0	None
+2026-12-16 08:31	1	1	5.9	0.0	5.4	None
+2026-12-16 08:31	0	1	5.7	0.0	5.2	None
+2026-12-16 08:21	1	1	2.2	0.0	1.8	None
+2026-12-16 07:39	0	1	31.8	19.5	12.0	None
+2026-12-16 07:38	1	2	64.2	51.2	6.4	None
+2026-12-16 07:38	0	2	133.1	56.5	38.2	None
+2026-12-16 07:36	1	1	29.2	22.9	5.9	None
+2026-12-16 07:35	0	1	90.6	0.0	90.3	None
+2026-12-16 07:35	1	3	78.6	59.1	6.4	None
+2026-12-16 07:33	1	1	5.1	0.0	4.5	None
+2026-12-16 07:32	0	0	0.6	0.0	0.0	None
+2026-12-16 07:25	1	1	9.8	0.0	9.5	None
+2026-12-16 07:20	0	1	38.0	0.0	37.5	None
+2026-12-16 07:19	1	0	0.7	0.0	0.0	None
+2026-12-16 07:11	1	1	7.7	0.0	7.3	None
+2026-12-16 07:10	1	1	3.8	0.0	3.4	None
+2026-12-16 07:03	0	1	58.6	0.0	58.3	None
+2026-12-16 06:56	0	1	23.8	20.8	2.8	None
+2026-12-16 06:55	0	1	65.5	0.0	65.2	None
+2026-12-16 06:53	0	1	5.3	0.0	5.0	None
+2026-12-16 06:53	1	1	3.9	0.0	3.6	None
+2026-12-16 06:44	1	1	24.4	0.0	24.1	None
+2026-12-16 06:43	1	1	5.9	0.0	5.6	None
+(25 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'forms_last_submit_ts%' OR key LIKE 'job_last:forms%'
+key	value
+job_last:forms	2026-12-16T10:00:05.901296+00:00
+forms_last_submit_ts	1797409969.294014
+job_last:forms_2	2026-12-16T10:00:05.910158+00:00
+forms_last_submit_ts:w1	1797409905.1281621
+(4 row(s))
