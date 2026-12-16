@@ -189,3 +189,37 @@ def test_a_page_that_keeps_emptying_our_answers_is_never_sent_empty(live, site, 
     assert _event(live, "form_failed", fid)["submitted"] is False
     from leadbot.tools.failure_report import classify
     assert classify(m["blocked_reason"])[0] == "answers_wiped"
+
+
+# ---------------------------------------------------------------- the normal no-form route (lead decision 16 Dec)
+def _good_contact(ctx, fid, email):
+    ctx.db.insert("INSERT INTO contacts(firm_id, email, is_generic, source_url, source_kind, published_on_own_site, "
+                  "mx_ok, verify_status) VALUES (?,?,?,?,?,?,?,?)",
+                  (fid, email, 1, "http://x.test/contact", "own_site", 1, 1, "good"))
+
+
+@pytest.mark.by_hand_off
+@pytest.mark.parametrize("w,where", [("", "at Send"), ("note", "before filling")])
+def test_an_email_app_form_goes_the_normal_no_form_route_to_email(live, site, browser, w, where):
+    """Ray 04:04 (lead's decision for BUG2): a mailto-only form takes the normal no-form route - email when the address
+    passes the checks (the email lane's own limits apply) - whether it is found before filling or at Send."""
+    fid = add_firm(live, site, "composer.html" + (f"?w={w}" if w else ""), key=f"cmail{w or 'send'}")
+    _good_contact(live, fid, f"info@cmail{w or 'send'}.test")
+    _run(live, browser)
+    assert not Handler.posts
+    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "email"
+    assert live.db.scalar("SELECT status FROM firms WHERE id=?", (fid,)) == "verified"     # not counted as contacted
+    assert _event(live, "form_mailto_to_email", fid)["address"] == "info@…"
+    if where == "at Send":
+        assert "moved to the email lane" in _msg(live, fid)["blocked_reason"]
+
+
+@pytest.mark.by_hand_off
+def test_an_email_app_form_with_no_usable_address_gets_no_channel(live, site, browser):
+    fid = add_firm(live, site, "composer.html", key="cmailbad")
+    live.db.insert("INSERT INTO contacts(firm_id, email, is_generic, source_url, source_kind, published_on_own_site, "
+                   "mx_ok, verify_status) VALUES (?,?,?,?,?,?,?,?)",
+                   (fid, "info@cmailbad.test", 1, "http://x.test/contact", "own_site", 1, 0, "bad"))   # no MX, bad
+    _run(live, browser)
+    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "none"
+    assert _event(live, "form_mailto_to_email", fid) is None

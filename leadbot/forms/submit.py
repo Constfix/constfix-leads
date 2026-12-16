@@ -1514,7 +1514,34 @@ def _reroute(ctx, firm, notes: dict, rotation: bool, why: str, hand: bool, email
     return to
 
 
+def _mailto_route(ctx, firm, notes: dict, rotation: bool, why: str, emails=(), url: str = "",
+                  mid: int | None = None) -> str:
+    """A 'form' that only opens an email program / WhatsApp (found before the click or at Send): the same normal
+    no-form route as a mailto form found at check time (checker/check.py: Ray 16 Dec 04:04, decided by the lead for
+    BUG2) - Ray's 'send by hand' list while that is on; otherwise the email lane when the firm has an address that
+    passes the checks (contact_sendable; the email lane's own limits and gates apply), else no channel. A rotation
+    firm only leaves the form rotation. -> 'hand' | 'email' | 'none' | 'rotation' | 'rotation_hand'."""
+    from . import by_hand
+    if rotation or by_hand.enabled(ctx.limits):
+        return _reroute(ctx, firm, notes, rotation, why, True, emails, url, mid)
+    to = _reroute(ctx, firm, notes, rotation, why, False, emails, url, mid)      # form marked unusable, channel none
+    try:
+        from leadbot.checker.check import contact_sendable
+        ok = [c for c in ctx.db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0 ORDER BY is_generic, id",
+                                    (firm["id"],)) if contact_sendable(ctx, c)]
+    except Exception as e:                     # never stops the run: no address -> no channel, as before
+        log.warning("mailto route for firm %s: %s", firm["id"], e)
+        ok = []
+    if not ok:
+        return to
+    ctx.db.execute("UPDATE firms SET channel='email', updated_at=datetime('now') WHERE id=?", (firm["id"],))
+    ctx.db.log_event("form_mailto_to_email", firm["id"], "forms",
+                     {"why": why[:80], "address": ok[0]["email"].split("@")[0] + "@…"})
+    return "email"
+
+
 LANE = {"hand": "put on your 'send by hand' list", "none": "their form is marked broken",
+        "email": "moved to the email lane (their address passed the checks; normal email limits)",
         "rotation": "taken out of the bot's form rotation",
         "rotation_hand": "taken out of the bot's rotation and put on your 'send by hand' list"}
 
@@ -1534,8 +1561,8 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
         emails = own_emails(firm, comp[1]) if comp[1] else []
         why = ("their form only opens WhatsApp on the visitor's phone; nothing goes to their website"
                if comp[0] == "whatsapp" else "this form only opens an email program; nothing goes to their server")
-        to = _reroute(ctx, firm, {**(notes or {}), "mailto_form": True, "mailto": True, "composer": comp[0]},
-                      rotation, why, True, emails, url, mid)
+        to = _mailto_route(ctx, firm, {**(notes or {}), "mailto_form": True, "mailto": True, "composer": comp[0]},
+                           rotation, why, emails, url, mid)
         _note_blockers(ctx, fid, ["mailto_form"], stats)
         return (composer_detail(comp[0], state.get("composer_why") or "") + " – " + LANE[to]
                 + (f" (their address: {emails[0]})" if emails else ""))[:300]
@@ -1649,9 +1676,10 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 return _skip_captcha(ctx, firm, notes, [], None, "inspection")
             if notes.get("mailto_form"):
                 # INV1 (live 15 Dec, mlpropertyconsulting): Send only opens the visitor's email program - nothing goes to
-                # their server. Never pressed; Ray's 'send by hand' list (no automatic email, Ray 16 Dec 00:13)
+                # their server. Never pressed; the normal no-form route (Ray 04:04: email when the address passes)
                 why = "this form only opens an email program; nothing goes to their server"
-                to = _reroute(ctx, firm, notes, rotation, why, True, url=notes.get("form_url") or firm["form_url"] or "")
+                to = _mailto_route(ctx, firm, {**notes, "mailto": True}, rotation, why,
+                                   url=notes.get("form_url") or firm["form_url"] or "")
                 ctx.db.log_event("form_skipped", fid, "forms", {"reason": why, "to": to})
                 return "skipped"
             skip = _skip_reason(notes)
