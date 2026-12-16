@@ -1,0 +1,132 @@
+== diag 20261216-bug2-w2 at 2026-12-16T08:04:51Z (server time UTC) ==
+
+$ leadbot golive_check
+PASS  1 live mode: dry_run=False, paused=False, forms_paused=False
+PASS  2 settings: sales@=yes, telegram=yes, companies house=yes, spam-check inbox=yes
+PASS  3 spam check today: sales@ results today: ['inbox']
+PASS  4 caps: email caps {'sales@constfix.co.uk': 40} (sales@ max 200), forms cap 500 (max 550)
+PASS  5 send_gate before every send: 136 cold sends today; without a gate OK: []
+PASS  6 no info@ / 020 8144 8113: 263 messages today; bad: []
+PASS  7 signature and opt-out: missing on: []
+PASS  8 no double sends: firms twice today: []; stuck 'sending': 0
+PASS  9 inside the send window: outside: []
+PASS  10 prospects: Ray's OK=True, prospect emails sent=0
+
+ALL GOOD
+
+$ version
+release-20261216-1158 225cba42b66f
+
+$ sql: SELECT m.id, substr(m.sent_at,12,8) AS at, m.status, f.id AS fid, substr(f.name,1,32) AS firm, f.domain, c.email AS to_addr, c.is_generic AS gen, c.first_name AS stored_first, substr(m.body,1,instr(m.body,char(10))-1) AS greeting, m.subject, m.variant, m.body_variant AS bv, m.personal_line AS chl, substr(COALESCE(m.blocked_reason,''),1,120) AS why FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN contacts c ON c.id=m.contact_id WHERE m.channel='email' AND m.created_at >= date('now') ORDER BY m.id
+id	at	status	fid	firm	domain	to_addr	gen	stored_first	greeting	subject	variant	bv	chl	why
+740	08:02:24	sent	1302	CRAIG SHEEHAN LIMITED	craigsheehan.co.uk	info@craigsheehan.co.uk	1	None	Hello,	Repairs contractor for your blocks	bm-A	email-big-1	1	
+(1 row(s))
+
+$ sql: SELECT m.status, COUNT(*) n FROM messages m WHERE m.channel='email' AND m.created_at >= date('now') GROUP BY m.status
+status	n
+sent	1
+(1 row(s))
+
+$ sql: SELECT m.id, f.domain, m.status, substr(m.blocked_reason,1,100) AS why FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='email' AND m.created_at >= date('now') AND (f.domain IN ('britishland.com','quick-lettings.co.uk','quicklettings.co.uk') OR m.status IN ('sent','sending') AND EXISTS (SELECT 1 FROM suppression s WHERE s.kind='domain' AND s.value=f.domain))
+id	domain	status	why
+(0 row(s))
+
+$ sql: SELECT r.id, substr(r.received_at,12,5) AS at, r.category, r.from_domain, substr(r.subject,1,60) AS subject, substr(r.snippet,1,120) AS snippet, r.firm_id, r.message_id FROM replies r WHERE COALESCE(r.received_at,'') >= date('now') ORDER BY r.id DESC LIMIT 20
+id	at	category	from_domain	subject	snippet	firm_id	message_id
+34	07:55	stop	lathamsmith.co.uk	Re: New Message (sent by contact form at Latham Smith)	No thanks
+
+Sent from Gmail Mobile	2987	298
+33	05:33	autoack	gloriannaestates.co.uk	We've received your enquiry — Glorianna Estates UK	[acknowledgement (score 6)] Thank you for getting in touch with Glorianna Estates UK.
+
+
+THANK YOU, RAY!
+
+Thank you for g	3562	716
+32	05:33	autoack	lettingpartners.co.uk	We've received your enquiry — Letting Partners	[no-reply sender] Hi Ray Tsatiashvili,
+
+Thank you for getting in touch. We've received your message and will be back to 	3561	714
+31	05:13	autoack	smarthomepropertyservices.com	We received your message	[acknowledgement (score 4)] Your message has been successfully sent. We appreciate you contacting us and we’ll be in tou	3545	710
+30	05:03	autoack	fenixos.co.uk	Your enquiry with Fenixos · FX-20261216-8108EB79FAA4	[acknowledgement (score 5)] Thank you for getting in touch.
+
+We have received your enquiry. Sofien will be in touch pers	3535	707
+29	01:51	autoack	jotform.com	We've received your submission – City Carers	[no-reply sender] City Carers – Contact us
+
+
+
+
+
+
+
+Full nameRay TsatiashviliEmailsales@constfix.co.ukPhone020 3290
+8568Su	2792	662
+28	01:31	autoack	hikmahstays.co.uk	Thank you for your enquiry - Hikmah Stays	[acknowledgement (score 6)] We have received your enquiry 
+     
+        @media only screen and (max-width: 620px) {
+   	1485	634
+27	01:31	job	dampmouldsolutions.co.uk	Job request: bedroom mould, Greenford	Hi Ray,
+
+Thank you for getting in touch. We are a damp and mould company and we need
+subcontractors for our overflow wor	3254	605
+26	01:21	autoack	noorfire.co.uk	Your enquiry – Noor Fire Engineering	[acknowledgement (score 3)] Dear Ray,
+
+Thank you for your enquiry. We have received the following details:
+
+Service: Adv	1425	608
+25	01:21	autoack	dampmouldsolutions.co.uk	We've received your enquiry	[acknowledgement (score 4)] [image: Damp and Mould Solutions UK]
+
+Hi Ray,
+
+Thank you for getting in touch. We have recei	3254	605
+24	01:11	autoack	robteeservices.co.uk	We received your Robtee cleaning quote request	[acknowledgement (score 5)] Robtee Cleaning Services 
+     
+     
+         
+             
+                  
+           	2173	595
+23	01:01	autoack	matthewestates.co.uk	Enquiry Received — Reference ME-MXPF98Y0-VJ59 | Matthew Esta	[no-reply sender] MATTHEW ESTATES
+
+Block Management Specialists
+
+✅ Enquiry Received
+
+Thank you for contacting Matthew Es	1486	581
+22	00:10	autoack	notify.vellumestates.co.uk	We have received your enquiry | Vellum Estates	[auto-submitted] VELLUM ESTATES
+
+
+THANK YOU FOR YOUR ENQUIRY
+
+Dear Ray Tsatiashvili,
+
+We have received your enquiry. One	1588	505
+(13 row(s))
+
+$ sql: SELECT day, mailbox, sent, bounces, spam_blocks, complaints, optouts, replies FROM health_daily ORDER BY day DESC LIMIT 2
+day	mailbox	sent	bounces	spam_blocks	complaints	optouts	replies
+2026-12-16	sales@constfix.co.uk	1	0	0	0	0	0
+2026-12-15	sales@constfix.co.uk	31	3	0	0	1	1
+(2 row(s))
+
+$ sql: SELECT address, state, daily_cap, stopped_until, reason FROM mailboxes
+address	state	daily_cap	stopped_until	reason
+sales@constfix.co.uk	halved	0	None	3 bounces on 2026-12-15
+(1 row(s))
+
+$ sql: SELECT type, substr(ts,12,5) AS at, source, substr(data,1,200) AS data FROM events WHERE ts >= date('now') AND type IN ('mailbox_stopped','job_failed','email_result_unknown','day_halve','send_gate') AND (type!='send_gate' OR json_extract(data,'$.channel')='email') ORDER BY id DESC LIMIT 25
+type	at	source	data
+send_gate	08:02	checker	{"ok": true, "reason": "ok", "channel": "email", "kind": "first"}
+(1 row(s))
+
+$ sql: SELECT mailbox, result, sent_at FROM placement_tests WHERE sent_at >= date('now') ORDER BY id DESC LIMIT 5
+mailbox	result	sent_at
+sales@constfix.co.uk	inbox	2026-12-16 07:30:26
+(1 row(s))
+
+$ sql: SELECT type, substr(ts,12,8) AS at, substr(data,1,220) AS data FROM events WHERE ts >= date('now') AND (type LIKE 'email%' OR type LIKE 'placement%' OR type LIKE 'mail%' OR type LIKE 'bounce%') ORDER BY id DESC LIMIT 25
+type	at	data
+email_sent	08:02:25	{"message_id": 740, "kind": "first"}
+(1 row(s))
+
+$ sql: SELECT m.id, f.domain, c.email, m.status, substr(m.blocked_reason,1,140) AS why FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN contacts c ON c.id=m.contact_id WHERE m.channel='email' AND m.created_at >= date('now') AND m.status='blocked' ORDER BY m.id DESC LIMIT 20
+id	domain	email	status	why
+(0 row(s))
