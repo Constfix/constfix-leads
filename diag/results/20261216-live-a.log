@@ -1,0 +1,56 @@
+== diag 20261216-live-a at 2026-12-16T08:40:14Z (server time UTC) ==
+
+$ sql: SELECT substr(created_at,1,13) hr, channel, status, COUNT(*) n FROM messages WHERE created_at >= datetime('now','-3 hours') GROUP BY hr, channel, status ORDER BY hr DESC, channel
+hr	channel	status	n
+2026-12-16 08	email	sent	4
+2026-12-16 08	form	sent	3
+2026-12-16 07	form	blocked	1
+2026-12-16 07	form	failed	2
+2026-12-16 07	form	sent	8
+2026-12-16 06	form	failed	5
+2026-12-16 06	form	sent	3
+2026-12-16 05	form	sent	1
+(8 row(s))
+
+$ sql: SELECT MAX(created_at) last_msg, (SELECT MAX(ts) FROM events) last_event, datetime('now') now FROM messages
+last_msg	last_event	now
+2026-12-16 08:32:47	2026-12-16 08:40:05	2026-12-16 08:40:14
+(1 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MAX(ts) last FROM events WHERE ts >= datetime('now','-1 hour') GROUP BY type ORDER BY n DESC LIMIT 25
+type	n	last
+rejected	57	2026-12-16 08:28:53
+loosened_recheck	36	2026-12-16 08:20:12
+found	20	2026-12-16 08:31:18
+activity_rank	17	2026-12-16 07:44:32
+ch_bulk_run	15	2026-12-16 08:38:34
+ch_run	15	2026-12-16 08:40:05
+discovery_run	15	2026-12-16 08:40:05
+verified	15	2026-12-16 08:32:37
+send_gate	9	2026-12-16 08:32:45
+forms_run	5	2026-12-16 08:32:49
+lead_signal	5	2026-12-16 07:45:07
+ctlog_run	4	2026-12-16 08:35:24
+email_sent	4	2026-12-16 08:32:10
+ndp_requeued	4	2026-12-16 07:57:44
+segment_ai	4	2026-12-16 08:20:58
+supply	4	2026-12-16 08:35:24
+form_message_shortened	3	2026-12-16 08:32:47
+form_sent	3	2026-12-16 08:32:49
+forms_tracking_refresh	3	2026-12-16 08:32:40
+check_requeued	2	2026-12-16 08:20:12
+form_minimal_retry_queued	2	2026-12-16 08:26:39
+form_retry_scheduled	2	2026-12-16 08:26:39
+registration_found	2	2026-12-16 08:03:51
+registrations_run	2	2026-12-16 08:32:49
+relabel	2	2026-12-16 07:42:11
+(25 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,160) FROM events WHERE type IN ('job_failed','bot_started','started','lane_paused','paused','alert') AND ts >= datetime('now','-3 hours') ORDER BY ts DESC LIMIT 15
+ts	type	substr(data,1,160)
+2026-12-16 08:27:09	started	{"dry_run": false, "limits_sha256": "2dc173b9c5b093a20c32252c804eb3ece81a97ae55ac2b9b364405e8786cf466"}
+2026-12-16 08:02:23	started	{"dry_run": false, "limits_sha256": "f327a34776e56b5f7b25da095893d2bae4a5a8aba28ca2a73daa9d4b76f21632"}
+2026-12-16 07:28:55	started	{"dry_run": false, "limits_sha256": "f327a34776e56b5f7b25da095893d2bae4a5a8aba28ca2a73daa9d4b76f21632"}
+2026-12-16 07:14:02	started	{"dry_run": false, "limits_sha256": "f327a34776e56b5f7b25da095893d2bae4a5a8aba28ca2a73daa9d4b76f21632"}
+2026-12-16 06:11:13	started	{"dry_run": false, "limits_sha256": "f327a34776e56b5f7b25da095893d2bae4a5a8aba28ca2a73daa9d4b76f21632"}
+(5 row(s))
