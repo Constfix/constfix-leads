@@ -1,0 +1,113 @@
+== diag 20261216-enh1-j at 2026-12-16T01:57:26Z (server time UTC) ==
+
+$ sql: SELECT source, substr(json_extract(data,'$.error'),1,30) err, substr(json_extract(data,'$.msg'),1,120) msg, COUNT(*) n, MAX(ts) last FROM events WHERE type='source_error' AND ts >= datetime('now','-1 days') GROUP BY source, err, msg ORDER BY n DESC LIMIT 20
+source	err	msg	n	last
+companies_house	InvalidURL	For absolute URLs, path must be empty or begin with '/'	33	2026-12-16 01:17:11
+companies_house	None	None	17	2026-12-16 01:56:31
+osm	None	None	6	2026-12-15 13:21:08
+osm	runtime error: open64: 2 No su	None	4	2026-12-16 01:14:45
+ctlog	None	None	2	2026-12-15 23:30:38
+osm	# 502 Gateway Timeout
+
+This Ov	None	2	2026-12-16 01:14:40
+ch_bulk	InvalidURL	For absolute URLs, path must be empty or begin with '/'	1	2026-12-15 20:57:22
+osm	runtime error: open64: 0 Succe	None	1	2026-12-16 00:12:40
+(8 row(s))
+
+$ sql: SELECT date(created_at) d, COALESCE(source,'-') src, COUNT(*) n FROM firms WHERE created_at >= datetime('now','-4 days') GROUP BY d, src ORDER BY d DESC, n DESC LIMIT 60
+d	src	n
+2026-12-16	brave	272
+2026-12-16	directory:tpo	69
+2026-12-16	companies_house	27
+2026-12-16	directory:rics	5
+2026-12-16	ch_bulk	2
+2026-12-15	ch_bulk	1091
+2026-12-15	forms_used	1081
+2026-12-15	companies_house	576
+2026-12-15	directory:lca	100
+2026-12-15	brave	75
+2026-12-15	directory:tpi	72
+2026-12-15	directory:tpo	47
+2026-12-15	osm	19
+2026-12-15	directory:fia	19
+2026-12-15	ico	16
+2026-12-15	award	8
+2026-12-15	member_list:arco	7
+2026-12-15	directory:rics	4
+2026-12-15	directory:ipla	4
+2026-12-15	network:fortem	1
+2026-12-15	network:fixflo_marketplace	1
+(21 row(s))
+
+$ sql: SELECT state, sic, COUNT(*) n FROM ch_bulk GROUP BY state, sic ORDER BY state, n DESC LIMIT 40
+state	sic	n
+done	68320	17058
+done	68201	6329
+done	98000	3791
+done	68209	2915
+done	74909	949
+done	68310	874
+done	70229	216
+done	71129	208
+done	74902	177
+done	55900	158
+done	71200	148
+done	71122	111
+done	66220	92
+done	66210	51
+done	74901	28
+done	66290	14
+(16 row(s))
+
+$ sql: SELECT ts, substr(data,1,600) d FROM events WHERE type='discovery_run' AND json_extract(data,'$.new') > 0 ORDER BY id DESC LIMIT 4
+ts	d
+2026-12-16 01:11:33	{"new": 3, "by_source": {"ch_bulk": 1, "directories": 2, "osm": 0, "companies_house": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 62, "directory_pages": 17, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 83, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.168, "deficit": 667,
+2026-12-16 01:08:21	{"new": 4, "by_source": {"ch_bulk": 0, "directories": 4, "osm": 0, "companies_house": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 15, "directory_pages": 22, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 90, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.168, "deficit": 660,
+2026-12-16 01:06:22	{"new": 4, "by_source": {"ch_bulk": 0, "directories": 4, "osm": 0, "companies_house": 0, "brave": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 21, "directory_pages": 22, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 89, "in_check": 1, "backlog_limit": 6480, "form_rate": 0.168, "de
+2026-12-16 01:03:55	{"new": 2, "by_source": {"ch_bulk": 0, "directories": 2, "osm": 0, "companies_house": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 19, "directory_pages": 22, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 93, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.169, "deficit": 657,
+(4 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.plan'),1,600) p FROM events WHERE type='discovery_run' ORDER BY id DESC LIMIT 1
+p
+{"target":750,"form_ready":8,"in_check":0,"backlog_limit":6480,"form_rate":0.157,"deficit":742,"why":"below target"}
+(1 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'dir_blocked:%' OR key LIKE 'dir_cursor:%' OR key LIKE 'budget%' OR key LIKE 'ch_bulk_load%' LIMIT 40
+key	value
+dir_cursor:tpo	34
+dir_cursor:tpi	0
+dir_cursor:lca	0
+ch_bulk_load	
+dir_cursor:fia	0
+dir_cursor:ipla	0
+dir_cursor:rics	0
+(7 row(s))
+
+$ sql: SELECT source, COUNT(*) n, SUM(retired) retired, SUM(last_run >= datetime('now','-14 days')) cooling, MAX(last_run) last FROM keywords GROUP BY source ORDER BY n DESC LIMIT 30
+source	n	retired	cooling	last
+brave	5401	0	60	2026-12-16 00:27:38
+places	5390	0	None	None
+companies_house	1992	0	635	2026-12-16 01:56:31
+ch_bulk	239	0	None	None
+osm	70	0	8	2026-12-16 00:07:41
+directory:tpo	35	0	34	2026-12-16 00:47:20
+directory:fia	15	0	15	2026-12-15 18:50:35
+ico	13	0	None	None
+directory:tpi	3	0	3	2026-12-15 14:13:42
+directory:ipla	1	0	1	2026-12-15 19:14:56
+directory:lca	1	0	1	2026-12-15 18:35:36
+directory:rics	1	0	None	None
+(12 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MAX(ts) FROM events WHERE ts >= datetime('now','-1 days') AND (type LIKE 'source%' OR type LIKE 'discovery%' OR type LIKE 'ch_bulk%' OR type LIKE 'directory%') GROUP BY type
+type	n	MAX(ts)
+ch_bulk_load_started	1	2026-12-15 17:02:47
+ch_bulk_loaded	2	2026-12-15 17:03:38
+ch_bulk_reload	1	2026-12-15 16:44:53
+ch_bulk_run	92	2026-12-16 01:56:31
+directory_structure	21	2026-12-16 01:07:56
+discovery_run	100	2026-12-16 01:56:31
+source_backoff	2	2026-12-16 01:20:42
+source_error	66	2026-12-16 01:56:31
+source_health	2	2026-12-16 00:02:20
+(9 row(s))
