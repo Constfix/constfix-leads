@@ -114,11 +114,20 @@ finder:
   topup_hours: "00:00-24:00"   # all day (forms run 24/7); top-up runs between regular 20-min runs: free sources only
   guess_workers_topup: 24      # bulk-file website lookups side by side while topping up (16 otherwise; different sites)
   ctlog:                       # agent 10 (#3): new letting / block-management websites from Certificate Transparency
-    on: true                   # crt.sh, one keyword per 6-hour run, >= 2 min between requests, backs off when busy
+    "on": true                   # crt.sh, one keyword per 6-hour run, >= 2 min between requests, backs off when busy
     add_per_run: 60            # remembered domains handed to the finder per run (a backfill never floods the checker)
     blocklist: []              # extra words to skip in domain names (on top of the built-in list)
+  portal_repair_pages:         # ENH2 16 Dec: verified / contacted leads' own 'Report a repair' / 'Maintenance' page,
+    enabled: true              # one look (1-3 GETs on their own site) - a link to their Fixflo / Dwellant portal tags
+    per_run: 40                # them (-> Ray's email lane); each firm once per 90 days; job portal_users every 4 h
+  cc_files:                    # ENH2 16 Dec: agents' Fixflo / Dwellant portals from Common Crawl's PUBLISHED index files
+    enabled: false             # (data.commoncrawl.org byte ranges, leadbot/finder/cc_files.py). OFF until the read-only
+                               # 'finder.cc_files --report' shows robots.txt allows it and a person has read the terms
+    max_requests: 80           # per run (one portal lookup ~15-40); each crawl once per portal, new crawls weekly
+  portal_search_first: true    # ENH2 16 Dec: the Fixflo portal search's 2 Brave queries a day come out of the same
+                               # daily free share BEFORE the other finders use it all (false = first come, as before)
   rewatch:                     # agent 10 (#7): CAPTCHA / no-form firms looked at again after 60 days
-    on: true
+    "on": true
     per_day: 300               # at most this many firms a day, each once per 60 days
     per_run: 50                # job 'rewatch' every 2 hours (the supply autopilot adds a small extra batch)
     spacing_days: 60
@@ -142,6 +151,10 @@ finder:
     low_every_hours: 6         # a low directory runs at most this often
   ico: true                    # ICO register of fee payers as a source (companies only, our areas, property names)
   ico_minutes_per_run: 8       # ICO lookups per run (job every 6 h); the register is downloaded at most daily
+  rsh: false                   # Regulator of Social Housing registered providers as a source (IMP6): on after the
+                               # read-only measure (python -m leadbot.finder.rsh --measure --ch 200)
+  rsh_every_days: 28           # the list is published monthly: fetched at most this often, loaded only when changed
+  rsh_minutes_per_run: 6       # lookups per run (job every 12 h)
 
 email:
   subject_variants:
