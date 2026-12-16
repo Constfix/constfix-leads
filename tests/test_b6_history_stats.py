@@ -70,3 +70,19 @@ def test_nightly_optimize_fills_pending_keys_first(ctx):
     _empty_keys(ctx)
     ops.sqlite_maintenance(ctx)
     assert ctx.db.scalar("SELECT COUNT(*) FROM contact_history WHERE name_key IS NULL AND firm_name IS NOT NULL") == 0
+
+
+def test_stale_statistics_on_a_live_database_are_retaken_at_start_up(ctx):
+    """Live 16 Dec (diag b6-sqlv-2): SQLite 3.45.1, ch_name_key '1395 1395' (taken while the keys were empty), the
+    keys long filled (2,488 rows, 1,383 distinct). No backfill fills 200 keys any more, so start-up re-takes them."""
+    from leadbot.db import DB
+    _rows(ctx)
+    _empty_keys(ctx)
+    ctx.db.execute("ANALYZE")                                    # stale: taken with the keys empty
+    ctx.db.conn.executemany("UPDATE contact_history SET name_key=?, name_key2=NULL WHERE id=?",
+                            [(f"k{r['id']}", r["id"]) for r in ctx.db.all("SELECT id FROM contact_history")])
+    n, per = _per_key(ctx.db)
+    assert per == n                                              # still the stale statistics (keys filled since)
+    DB(ctx.db.path)                                              # the bot starting
+    n, per = _per_key(ctx.db)
+    assert per <= 3, (n, per)

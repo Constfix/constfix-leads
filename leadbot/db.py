@@ -516,6 +516,27 @@ class DB:
         if self.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ch_bulk'"):
             for sql in CH_BULK_INDEXES:
                 self.execute(sql)
+        self._fix_stale_history_stats()
+
+    def _fix_stale_history_stats(self) -> None:
+        """B6 (16 Dec, live diag b6-sqlv-2: SQLite 3.45.1, sqlite_stat1 ch_name_key '1395 1395' = taken while every
+        key was empty; now 2,488 rows, 1,383 distinct keys): at start-up - before the lanes open their connections,
+        which on 3.45 keep the statistics they were opened with - statistics that say 'every row has the same
+        name_key' while the keys are filled are taken again (ANALYZE contact_history, milliseconds). Same rows; the
+        send gate's name lookup searches its index instead of scanning the table."""
+        try:
+            r = self.one("SELECT stat FROM sqlite_stat1 WHERE tbl='contact_history' AND idx='ch_name_key'")
+        except sqlite3.Error:
+            return                                         # no statistics at all: nothing stale
+        try:
+            n, per = (int(x) for x in str(r["stat"] if r else "").split()[:2])
+        except ValueError:
+            return
+        if per < max(50, n // 2):
+            return
+        if (self.scalar("SELECT COUNT(DISTINCT name_key) FROM contact_history", default=0) or 0) < 10:
+            return                                         # the keys really are (nearly) all the same / empty
+        self._refresh_history_stats()
 
     def _migrate_form_proof(self) -> None:
         """Form delivery evidence (agent 2, 15 Dec): proof_level email|server|page|unconfirmed|failed, proof_text (the
