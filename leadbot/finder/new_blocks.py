@@ -120,7 +120,7 @@ def agent_label(ctx, raw: str | None) -> tuple[str | None, str | None]:
         return None, "accountant / formation or office service"
     if BLOCK_NAME.search(label) and not AGENT_NAME.search(label):
         return None, "another block company"
-    if not guess.relevance(label)[0]:
+    if not guess.relevance(label, guess.MGMT_CODES[1])[0]:
         return None, "not an agent's name"
     if looks_like_person(label) and not _known(ctx, agents.akey(label)):
         return None, "looks like a person"

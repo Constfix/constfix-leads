@@ -117,6 +117,15 @@ LOSS_EXCLUDE = re.compile(
     r"wealth|financial (?:advice|planning|services)|personal injury|accident|legal|solicitors?|ppi|medical|dental|marine)\b")
 OPERATOR_WORDS = re.compile(r"(?i)\b(" + REQUIRE_NAME["68209"] + r"|stays?|accommodation|rooms|rentals?)")
 PROPERTIES_NEEDS = re.compile(r"(?i)\b(letting|lettings|management|managing|estates?)\b")
+# BUG1 16 Dec (coordinator: is the name rule throwing real managers away?): under the property-management code 68320
+# and for an RMC's care-of agent (code 98000 here: a block company's named agent IS its managing agent), names like
+# these are real managing agents often enough to look for a website. Live test: of 500 verified / contacted core
+# firms found by other sources, the rule skipped 36 - 16 'X Properties' (Fairdeal, Islington, Knight Young, Majestic,
+# Yes Properties ...), 3 'X Asset Management' (Ballymore, Amanah, DeMachin) and 2 plain names (Estate Management
+# London, London Estates). Elsewhere (68209 / 68201 landlords, ICO names) they stay skipped. A plain name still needs
+# the company number or registered postcode on the site before it is taken (needs_proof).
+MGMT_CODES = ("68320", "98000")
+ASSET_MGMT = re.compile(r"(?i)\b(?:property |estate |real estate )?asset management\b")
 
 
 def relevance(name: str, code: str | None = None) -> tuple[int, str]:
@@ -138,13 +147,15 @@ def relevance(name: str, code: str | None = None) -> tuple[int, str]:
         return 0, "other trade / competitor"
     if CONSULTING.search(n) and not CONSULTING_OK.search(n):
         return 0, "consultancy outside property"
-    agent = bool(AGENT_WORDS.search(n)) or named
+    agent = bool(AGENT_WORDS.search(n)) or named or (code in MGMT_CODES and bool(ASSET_MGMT.search(n)))
     if SPV_ALWAYS.search(n) or BUILDING.search(n) or (SPV_UNLESS_AGENT.search(n) and not agent):
         return 0, "landlord vehicle or residents' company"
-    if re.search(r"(?i)\bproperties\b", n) and not PROPERTIES_NEEDS.search(n):
+    if re.search(r"(?i)\bproperties\b", n) and not PROPERTIES_NEEDS.search(n) and code not in MGMT_CODES:
         return 0, "'... properties' landlord vehicle"
     toks = [t for t in name_tokens(n) if t != "and"]
     if not [t for t in toks if t not in GENERIC]:
+        if code in MGMT_CODES and agent:
+            return 1, "ok (plain agent name)"
         return 0, "only generic words"
     return (3 if agent else 1), "ok"
 

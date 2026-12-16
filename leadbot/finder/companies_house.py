@@ -427,7 +427,7 @@ def _prepare_rmc(ctx, store: Store, it: dict, kw, stats: dict) -> dict | None:
         _bump(stats, "skip_rmc")
         return None
     ctx.db.kv_set(f"ch_agent:{norm}", "1")
-    score, _ = guess.relevance(agent)
+    score, _ = guess.relevance(agent, RMC)
     if not score:
         _bump(stats, "skip_name")
         return None

@@ -78,7 +78,7 @@ def report(db, get, code: str | None = None, kw: int | None = None, start: int =
             total += 1
             if scode == chm.RMC:
                 agent = chm.care_of(it.get("registered_office_address") or {})
-                score, why = guess.relevance(agent) if agent else (0, "no care-of agent")
+                score, why = guess.relevance(agent, chm.RMC) if agent else (0, "no care-of agent")
                 name = f"{name} (c/o {agent})" if agent else name
             else:
                 score, why = guess.relevance(name, scode)
