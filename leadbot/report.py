@@ -493,6 +493,13 @@ def daily_report(ctx, health: dict | None = None, caps: dict | None = None, so_f
             lines.append(rl)
     except Exception:
         pass
+    try:                                                 # BLOCKB P3: real work recorded automatically
+        from .lead_outcomes import report_line as outcomes_line
+        ol = outcomes_line(ctx.db)
+        if ol:
+            lines.append("🏁 " + ol)
+    except Exception:
+        pass
     try:                                                 # IMP1: which sources' firms reply
         from .finder.source_score import report_line as source_line
         sl = source_line(ctx)
