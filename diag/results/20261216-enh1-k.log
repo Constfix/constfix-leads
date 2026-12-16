@@ -1,0 +1,80 @@
+== diag 20261216-enh1-k at 2026-12-16T02:04:04Z (server time UTC) ==
+
+$ sql: SELECT key, substr(value,1,200) v FROM kv WHERE key IN ('ch_bulk_snapshot','new_companies_last','ch_agents_refreshed','yield_quota')
+key	v
+ch_agents_refreshed	2026-12-16|2026-12-15|3791
+ch_bulk_snapshot	2026-12-15
+new_companies_last	{"at": "2026-12-15T20:16:30.790732+00:00", "seen": 1123, "queued": 20, "blocks": 0, "pages": 3}
+(3 row(s))
+
+$ sql: SELECT state, SUM(firm_id IS NOT NULL) with_firm, SUM(site IS NOT NULL) with_site, COUNT(*) n, SUM(blocks) blocks, SUM(blocks>=5) big5, SUM(blocks>=2) b2 FROM ch_agents GROUP BY state
+state	with_firm	with_site	n	blocks	big5	b2
+done	111	7	944	3606	135	300
+new	0	0	113	113	0	0
+stale	2	5	263	1347	46	95
+(3 row(s))
+
+$ sql: SELECT COUNT(*) rmc, SUM(care_of IS NULL OR care_of='') no_care_of, SUM(incorporated >= '2026-11-15') inc_recent, MAX(incorporated) latest_inc, MAX(snapshot) snap FROM ch_bulk WHERE sic='98000'
+rmc	no_care_of	inc_recent	latest_inc	snap
+3791	0	1232	31/12/1991	2026-12-15
+(1 row(s))
+
+$ sql: SELECT COUNT(*) all_rows, SUM(snapshot IS NULL) from_api, MAX(incorporated) latest_inc, SUM(incorporated >= '2026-12-01') inc_dec FROM ch_bulk
+all_rows	from_api	latest_inc	inc_dec
+33119	27	31/12/2025	10912
+(1 row(s))
+
+$ sql: SELECT ts, substr(data,1,200) d FROM events WHERE type IN ('new_companies','agents_run','agents_reopened','new_blocks') ORDER BY id DESC LIMIT 12
+ts	d
+2026-12-16 01:12:41	{"looked": 6, "new": 0, "queue_left": 0}
+2026-12-16 01:12:33	{"agents": 3}
+2026-12-16 01:10:42	{"looked": 43, "new": 1, "queue_left": 7}
+2026-12-16 01:10:22	{"agents": 32}
+2026-12-16 01:09:51	{"seen": 142, "new": 142, "attributed": 8, "agents": 6, "profiles": 139, "skipped": {"no agent named": 133, "looks like a person": 1}, "stopped": null}
+2026-12-16 00:24:29	{"looked": 39, "new": 1, "queue_left": 0}
+2026-12-16 00:21:02	{"looked": 34, "new": 0, "queue_left": 50}
+2026-12-16 00:20:33	{"agents": 110}
+2026-12-15 20:16:30	{"seen": 1123, "queued": 20, "blocks": 0, "pages": 3}
+2026-12-15 19:52:12	{"looked": 6, "new": 0, "queue_left": 0}
+(10 row(s))
+
+$ sql: SELECT f.status, COUNT(*) n, SUM(f.channel='form') forms FROM firms f WHERE f.firm_type LIKE 'managing agent%' GROUP BY f.status
+status	n	forms
+contacted	1	1
+rejected	44	None
+verified	17	3
+(3 row(s))
+
+$ sql: SELECT blocks, label, state, firm_id, site FROM ch_agents WHERE state='done' AND firm_id IS NULL ORDER BY blocks DESC LIMIT 25
+blocks	label	state	firm_id	site
+261	URANG PROPERTY MANAGEMENT LIMITED	done	None	None
+143	CHANEYS LIMITED	done	None	None
+131	NEIL DOUGLAS BLOCK MANAGEMENT LIMITED	done	None	None
+110	COMMON GROUND ESTATE & PROPERTY MANAGEMENT LTD	done	None	None
+83	AXE BLOCK MANAGEMENT LTD	done	None	None
+58	JFM BLOCK & ESTATE MANAGEMENT	done	None	None
+44	SEARS MORGAN PROPERTY MANAGEMENT LTD	done	None	https://searsmorganpm.co.uk/
+43	STERLING ESTATES MANAGEMENT	done	None	None
+42	MICHAEL LAURIE MAGAR LIMITED	done	None	None
+41	HAUS BLOCK MANAGEMENT	done	None	None
+34	LORNHAM LTD	done	None	https://lornham.com/
+32	SAFE PROPERTY MANAGEMENT	done	None	None
+29	EASTONS (RENTALS) LTD	done	None	None
+28	DEXTERS BLOCK MANAGEMENT	done	None	None
+25	BISHOP & SEWELL LLP	done	None	None
+24	WESTBURY RESIDENTIAL LIMITED	done	None	None
+24	ANDREW PURNELL & CO	done	None	None
+22	BROWNE & CO	done	None	None
+22	BANNER PROPERTY SERVICES	done	None	None
+22	BROADOAK MANAGEMENT LTD	done	None	https://broadoakmanagement.com/
+21	SPACE LETTINGS	done	None	None
+21	PARKFORDS MANAGEMENT LTD	done	None	None
+20	LFG PROPERTY MANAGEMENT	done	None	None
+18	UNIQ BLOCK MANAGEMENT	done	None	https://uniqblockmanagement.co.uk/
+18	FULLERS COMMERCE	done	None	None
+(25 row(s))
+
+$ sql: SELECT COUNT(*) n FROM sqlite_master WHERE name='new_blocks'
+n
+1
+(1 row(s))
