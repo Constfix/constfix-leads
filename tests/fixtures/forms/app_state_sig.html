@@ -1,0 +1,27 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Send us a message</h2>
+<!-- BUG2, live 16 Dec (doganpropertycompliance.com #664, 'the site said no: user.email is required'): an app that takes
+     the name and message boxes from their input events but the email box only from real key presses. Its request then
+     holds our message - whose signature line carries sales@constfix.co.uk - and an EMPTY user.email. -->
+<form id="f" novalidate>
+  <p><label for="n">Full name *</label><input id="n" name="name" required></p>
+  <p><label for="e">Email address *</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <p class="out"></p>
+  <button type="submit">Send message</button>
+</form>
+<script>
+const state = {name: '', email: '', message: ''};
+document.getElementById('n').addEventListener('input', e => { state.name = e.target.value; });
+document.getElementById('m').addEventListener('input', e => { state.message = e.target.value; });
+document.getElementById('e').addEventListener('keyup', e => { state.email = e.target.value; });   // real typing only
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const r = await fetch('/api/app', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                     body: JSON.stringify({user: {name: state.name, email: state.email, mobile: ''},
+                                                           message: state.message})});
+  const d = await r.json();
+  document.querySelector('.out').textContent = d.ok ? 'Thank you, your message has been sent.'
+                                                    : 'Something went wrong. Please try again or email us directly.';
+});
+</script>
+</body></html>

@@ -58,7 +58,7 @@ HAND = [(re.compile(r"SMTP|own email is broken|mail_failed|could not authenticat
         (re.compile(r"form service refused it \(HTTP 403\)|server refused it \(HTTP 40[36]\)|HTTP 429", re.I),
          "their firewall / form service turned the bot away")]
 NOT_AGAIN = re.compile(r"captcha|resident|careers|no sales|no_solicitation|bank|tax|password|fact looks|sample for Ray|"
-                       r"superseded|assist:|phrase checker|check_form_message|forbidden address", re.I)
+                       r"superseded|assist:|phrase checker|check_form_message|forbidden address|own buying / selling position", re.I)
 
 
 def _since(ctx, days: int) -> str:

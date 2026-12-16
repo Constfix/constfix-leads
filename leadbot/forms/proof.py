@@ -369,6 +369,34 @@ def composer_of(url: str) -> tuple[str, str] | None:
     return None
 
 
+def _email_forms(email: str) -> tuple[str, ...]:
+    e = (email or "").lower()
+    return (e, e.replace("@", "%40"), e.replace("@", "\\u0040")) if e else ()
+
+
+_VALUE_START = ("", "=", '"', "'", "\n", ">", ":", "[")
+_VALUE_END = ("", "&", '"', "'", "\r", "\n", "<", ",", ";", "}", "]", "\\")
+# the same marks URL-encoded (a JSON object sent inside one form field: data=%7B%22email%22%3A%22...%22%7D)
+_PCT_START = ("%22", "%27", "%3a", "%3d", "%0a", "%3e", "%5b")
+_PCT_END = ("%22", "%27", "%26", "%2c", "%0d", "%0a", "%7d", "%5d", "%3c")
+
+
+def email_as_value(body_low: str, email: str) -> bool:
+    """Our email address as a value of its OWN in a request body - a form field (email=sales%40...&), a JSON value
+    ("sales@..."), a multipart part - not only inside our message text. Since 16 Dec every form message ends with
+    Ray's signature line '... · sales@constfix.co.uk · ...', so 'the body holds our email' no longer says their app
+    took our email box (BUG2, live 16 Dec doganpropertycompliance #664: 'user.email is required' - the request held
+    our message and its signature but not the email box, and the key-by-key retype never ran)."""
+    for v in _email_forms(email):
+        for m in re.finditer(re.escape(v), body_low):
+            a, b = m.start(), m.end()
+            starts = (body_low[a - 1] if a else "") in _VALUE_START or body_low[max(0, a - 3):a] in _PCT_START
+            ends = (body_low[b] if b < len(body_low) else "") in _VALUE_END or body_low[b:b + 3] in _PCT_END
+            if starts and ends:
+                return True
+    return False
+
+
 class NetLog:
     """Responses the browser saw after the click, in every frame. Armed just before the click."""
 
@@ -507,10 +535,11 @@ class NetLog:
                     if body:
                         low = body.lower()
                         if self.email:
-                            self._carry[id(req)] = self.email in low or self.email.replace("@", "%40") in low or \
-                                self.email.replace("@", "\\u0040") in low
+                            # BUG2: our email as a value of its own (their email box), not just inside our message
+                            self._carry[id(req)] = email_as_value(low, self.email)
                         # BUG1: our message, name, company or address in it ('constfix' is in all of them)
-                        self._ours[id(req)] = bool(self._carry.get(id(req))) or OUR_MARK in low
+                        self._ours[id(req)] = bool(self._carry.get(id(req))) or OUR_MARK in low or \
+                            any(v in low for v in _email_forms(self.email))
             except Exception:
                 pass
 
