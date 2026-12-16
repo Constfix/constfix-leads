@@ -97,6 +97,21 @@ def phone_closeness(phones) -> tuple[float, str | None]:
     return best
 
 
+def script_area(site, places) -> tuple[float, str] | None:
+    """LEAD3 16 Dec: a postcode of ours that the site keeps only in its own inline scripts (Wix / Squarespace footers
+    are drawn from them) places a site that shows no postcode of its own - at most PHONE_MAX, like a place name.
+    Only ever towards 'in our area': a far postcode in a script (a widget maker's address) says nothing."""
+    if not script_on():
+        return None
+    pcs = [p for p in (getattr(site, "pc_script", None) or {}) if p.upper() not in rules.IGNORE_POSTCODES]
+    best = max(((rules.postcode_closeness(p), p) for p in pcs), default=(0.0, None))
+    return (min(PHONE_MAX, best[0]), best[1]) if best[0] > 0 else None
+
+
+def script_on() -> bool:
+    return bool(fixflags.ON.get("area_script_pc", True))
+
+
 @dataclass
 class Area:
     closeness: float
@@ -142,6 +157,9 @@ def decide(ctx, firm, site, places, fetcher=None) -> Area:
                 if c2 > 0:
                     return Area(c2, pc2, place, f"postcode on {url}", own + ro + pcs, more)
     if not own_real:                         # the site itself shows no postcode: its own signs decide
+        sc = script_area(site, places) if not (more or {}).get("postcodes") else None
+        if sc:
+            return Area(sc[0], sc[1], place, f"postcode {sc[1]} in the page source", own + ro, more)
         if place:
             return Area(0.8, None, place, f"'{place}' named on the site" + (" (registered office elsewhere)" if ro
                                                                               else ""), own + ro, more)
@@ -151,7 +169,7 @@ def decide(ctx, firm, site, places, fetcher=None) -> Area:
 
 
 # ---------------------------------------------------------------- one-off re-run (9 days before the release)
-SWEEP_VERSION = "3"         # LEAD3 16 Dec: our place names however they are written (v2 BUG1: districts; v1: ENH1)
+SWEEP_VERSION = "4"         # LEAD3 16 Dec: place names however written (v3) + script-only postcodes (v4)
 SWEEP_DAYS = 14
 SWEEP_PER_RUN = 60
 
