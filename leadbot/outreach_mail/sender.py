@@ -226,7 +226,9 @@ def send_due(ctx, max_n: int | None = None) -> dict:
     mbs = {mb.address: mb for mb in all_mailboxes(ctx)}
     # ENH2 16 Dec: firms whose addresses are held back (address_rules) are skipped, so look a little further down the
     # same queue (same order) instead of stopping at the first few.
-    for firm_id, kind in candidates(ctx, max(left * 3 + 10, 60)):
+    # (16 Dec: with the 34% generic-inbox share used up by ~09:45, 30+ general-inbox firms sit at the top of the queue
+    # all day; 300 keeps the lane reaching the named-address firms below them)
+    for firm_id, kind in candidates(ctx, max(left * 3 + 10, 300)):
         if left <= 0 or ctx.paused or getattr(ctx, "emails_paused", False):
             break
         contact = pick_contact(ctx, firm_id)
