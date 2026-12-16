@@ -173,6 +173,14 @@ OWN_CLAIM = re.compile(r"\bmy\s+(?:own\s+)?(?:property|properties|home|house|fla
                        re.I)
 
 
+# 'Landlord looking for a managing agent', 'Tenants wanting to rent', 'Buyer seeking a home': a role plus what that
+# person seeks - a statement about the sender, not a topic ('Landlords' / 'Landlord services' are topics)
+ROLE_SEEKING = re.compile(r"\b(?:landlord|tenant|buyer|seller|vendor|(?:home|property\s+)?owner|investor|leaseholder|"
+                          r"resident|freeholder|occupier|applicant|student)s?\s+(?:(?:who\s+(?:is|are)\s+)?(?:looking|"
+                          r"seeking|wanting|wishing|needing|hoping|searching|interested)|who\s+(?:wants?|wish(?:es)?|"
+                          r"needs?|would\s+like))\b", re.I)
+
+
 def own_move_question(options: list[dict], k: str = "t") -> bool:
     """A list whose options are mostly the sender's own buying / selling position (OWN_MOVE): at least two of them
     and at least half of the real options."""
@@ -437,6 +445,12 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
     or (None, 'none'). age = identity.form_age (an 'Age' list: the band holding it)."""
     real = [o for o in _real(options, k) if not NEVER_PICK.search(o[k])]
     if not real or own_move_question(options, k):    # BUG2: our own buying / selling position - never answered
+        return None, "none"
+    # CONV1 (live #780 alixproperty.co.uk: 'Enquiry type' = 'Tenant looking to rent' / 'Landlord looking for a managing
+    # agent' - the topic rule picked the landlord one): an option that says who the SENDER is or what they seek for a
+    # property of their own is a claim about us - never picked, whatever the question
+    real = [o for o in real if not (OWN_CLAIM.search(o[k]) or ROLE_SEEKING.search(o[k]))]
+    if not real:
         return None, "none"
     v, how = yes_no(real, key, k)
     if v is not None:

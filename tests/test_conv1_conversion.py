@@ -823,6 +823,20 @@ def test_a_title_list_gets_rays_own_title(lane, site, browser):
     assert posts and posts[-1].get("title") == "Mr", (m["status"], m["blocked_reason"], posts)
 
 
+@pytest.mark.parametrize("variant", ["", "?v=req"])
+def test_an_enquiry_type_that_says_who_the_sender_is_is_never_picked(lane, site, browser, variant):
+    """Live #780 alixproperty.co.uk: 'Enquiry type' = 'Tenant looking to rent' / 'Landlord looking for a managing
+    agent' - the topic rule picked the landlord one (a false statement about us). Never: left on its placeholder when
+    optional; a required one has no honest answer (skipped, never pressed)."""
+    m = _send(lane, site, browser, "conv1_role_topic.html" + variant)
+    sent = [b for p, b in Handler.posts if p == "/submit"]
+    assert not any(b.get("subject") in ("tenant", "landlord") for b in sent), sent
+    if variant:
+        assert not sent and (m is None or m["status"] != "sent"), dict(m) if m else None
+    else:
+        assert sent and m["status"] == "sent", (m["status"], m["blocked_reason"])
+
+
 # ---------------------------------------------------------------- 17. one rule for CAPTCHA forms, whenever it shows
 @pytest.mark.captcha_queue_off
 @pytest.mark.parametrize("addr", [True, False])
