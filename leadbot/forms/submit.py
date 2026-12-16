@@ -90,9 +90,12 @@ def _not_now(ctx) -> str | None:
 # ceiling on clicks, so failures can never spin the lane. cap_counts: attempts = the old count (every click).
 _OWN = "COALESCE(variant,'') NOT IN ('assist','by_hand')"
 _ATTEMPT = f"channel='form' AND status IN ('sent','failed','sending') AND {_OWN}"
+# CONV1 16 Dec: a proven level (email / server / page) counts whatever the old reason says - a 'not sure' form their
+# system later answered by email (replies.confirm_form_by_email -> 'email') keeps its 'sent_unconfirmed: ...' reason
 _ACCEPTED = (f"channel='form' AND {_OWN} AND (status='sending' OR (status='sent' AND "
-             f"COALESCE(blocked_reason,'') NOT LIKE '{UNCONFIRMED}%' AND "
-             f"COALESCE(proof_level,'') NOT IN ('unconfirmed','failed')))")      # 'sending' counts: it may be accepted
+             f"(COALESCE(proof_level,'') IN ('email','server','page') OR (COALESCE(proof_level,'') NOT IN "
+             f"('unconfirmed','failed') AND COALESCE(blocked_reason,'') NOT LIKE '{UNCONFIRMED}%'))))")
+# 'sending' counts: it may be accepted
 
 
 def cap_counts(ctx) -> str:
