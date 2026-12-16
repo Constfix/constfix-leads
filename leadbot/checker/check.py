@@ -571,7 +571,7 @@ def _legal_corporate(ctx, firm, site, reason: str, ev: dict) -> dict:
             ev["corporate_via"] = "legal_page"
             return res
     from . import namepostcode
-    res = namepostcode.prove(ctx, firm, site, pages)
+    res = namepostcode.prove(ctx, firm, site, pages, ev)
     if res is None:
         raise Reject(reason)
     ev["corporate_via"] = namepostcode.PROOF

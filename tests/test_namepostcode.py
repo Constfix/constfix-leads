@@ -295,7 +295,7 @@ def test_sweep_dry_run_changes_nothing(ctx, web, monkeypatch):
     res = ndp.sweep(ctx, apply=False)
     assert (res["looked"], res["passed"], res["requeued"]) == (2, 1, 0)
     assert "ARCHMARK ABODES LTD" in res["sample"][0]
-    assert row(ctx, a)["status"] == "rejected" and not ctx.db.kv_get(f"ndp:{a}")
+    assert row(ctx, a)["status"] == "rejected" and not ctx.db.kv_get(f"ndp2:{a}")
 
 
 def test_sweep_requeues_only_what_passes_once(ctx, web, monkeypatch):
@@ -303,7 +303,8 @@ def test_sweep_requeues_only_what_passes_once(ctx, web, monkeypatch):
     res = ndp.sweep(ctx, apply=True)
     assert (res["looked"], res["passed"], res["requeued"]) == (2, 1, 1)
     assert row(ctx, a)["status"] == "found" and row(ctx, b)["status"] == "rejected"
-    assert (ctx.db.kv_get(f"ndp:{a}"), ctx.db.kv_get(f"ndp:{b}")) == ("pass", "no")
+    ka, kb = (json.loads(ctx.db.kv_get(f"ndp2:{x}")) for x in (a, b))
+    assert (ka["r"], kb["r"]) == ("pass", "no") and kb["named"] and "registered office" in kb["why"]
     assert check_firm(ctx, a) == "verified"                       # the full checker, with the proof on
     assert ndp.sweep(ctx, apply=True) is None                     # finished: each firm once
 
@@ -349,3 +350,108 @@ def test_register_firm_with_no_postcode_on_its_site_stays_rejected(ctx, web):
     fid = add(ctx, name="ARCHMARK ABODES LIMITED", source="companies_house", company_no=CH_NO, postcode="RM14 2RS")
     assert check_firm(ctx, fid) == "rejected"
     assert row(ctx, fid)["reject_reason"].startswith(NOT_CORPORATE) or row(ctx, fid)["reject_reason"] == "area unknown"
+
+
+
+# ---------------------------------------------------------------- 2nd step: one more page + the wider postcode reading
+def _no_pc_home(**kw):
+    return home(**kw).replace("Office: 10 Union Street, London SE1 1AA.", "Serving Southwark and Lambeth.")
+
+
+def test_one_more_page_find_us_gives_the_postcode(ctx, web):
+    web["sites"][DOM] = {"/": _no_pc_home(footer='<a href="/find-us">Find us</a>'), "/about-us": ABOUT,
+                         "/contact-us": CONTACT,
+                         "/find-us": "<html><body><h2>Find us</h2><p>10 Union Street, London se1 1aa</p></body></html>"}
+    fid = add(ctx)
+    assert check_firm(ctx, fid) == "verified"
+    ev = event(ctx, fid, "verified")
+    assert ev["corporate_evidence"]["postcode"] == "SE1 1AA"
+    assert ev["corporate_evidence"]["more_page"] == f"https://{DOM}/find-us"
+    assert ev["ndp_more"]["read"] is True
+
+
+def test_one_more_page_only_when_the_name_matches(ctx, web):
+    web["search"] = [{**ARCHMARK, "title": "SOMEONE ELSE LTD"}]
+    web["sites"][DOM] = {"/": _no_pc_home(footer='<a href="/find-us">Find us</a>'), "/about-us": ABOUT,
+                         "/contact-us": CONTACT, "/find-us": "<html><body><p>London SE1 1AA</p></body></html>"}
+    fid = add(ctx)
+    assert rejected_pecr(ctx, fid)
+    assert not any(c.endswith("/find-us") for c in web["calls"])       # no name match: no extra fetch
+
+
+def test_one_more_page_at_most_one_and_it_counts_for_other_entities(ctx, web):
+    web["sites"][DOM] = {"/": _no_pc_home(footer='<a href="/find-us">Find us</a> <a href="/our-offices">Offices</a>'),
+                         "/about-us": ABOUT, "/contact-us": CONTACT,
+                         "/find-us": "<html><body><p>Archmark Abodes is a trading name of Archmark Holdings Ltd, "
+                                     "10 Union Street, London SE1 1AA</p></body></html>",
+                         "/our-offices": "<html><body><p>London SE1 1AA</p></body></html>"}
+    fid = add(ctx)
+    assert rejected_pecr(ctx, fid)
+    extra = [c for c in web["calls"] if c.endswith(("/find-us", "/our-offices"))]
+    assert extra == [f"https://{DOM}/find-us"]
+    assert "another entity" in event(ctx, fid, "rejected")["ndp"]
+
+
+def test_one_more_page_respects_robots(ctx, web):
+    web["sites"][DOM] = {"/": _no_pc_home(footer='<a href="/find-us">Find us</a>'), "/about-us": ABOUT,
+                         "/contact-us": CONTACT, "/robots.txt": "User-agent: *\nDisallow: /find-us\n",
+                         "/find-us": "<html><body><p>London SE1 1AA</p></body></html>"}
+    fid = add(ctx)
+    assert rejected_pecr(ctx, fid)
+    assert not any(c.endswith("/find-us") for c in web["calls"])
+    assert "no postcode on the site (one more page could not be read)" in event(ctx, fid, "rejected")["ndp"]
+
+
+def test_one_more_page_switch_off(ctx, web, monkeypatch):
+    monkeypatch.setitem(fixflags.ON, "ndp_more_page", False)
+    web["sites"][DOM] = {"/": _no_pc_home(footer='<a href="/find-us">Find us</a>'), "/about-us": ABOUT,
+                         "/contact-us": CONTACT, "/find-us": "<html><body><p>London SE1 1AA</p></body></html>"}
+    assert rejected_pecr(ctx, add(ctx))
+    assert not any(c.endswith("/find-us") for c in web["calls"])
+
+
+@pytest.mark.parametrize("where", [
+    '<p>10 Union Street, London<br>se1  1aa</p>',                                      # lower case, odd spacing
+    '<p>10 Union Street, London SE11AA</p>',                                          # no space
+    '<script type="application/ld+json">{"@type": "RealEstateAgent", "address": {"@type": "PostalAddress", '
+    '"streetAddress": "10 Union Street", "postalCode": "se1 1aa"}}</script>',          # schema.org PostalAddress
+    '<iframe src="https://www.google.com/maps/embed?pb=!1m18!2s10%20Union%20St%2C%20London%20SE1%201AA!5e0"></iframe>',
+    '<iframe src="https://maps.google.com/maps?q=10+Union+Street,+London+SE1+1AA&output=embed"></iframe>',
+    '<div class="map" data-address="10 Union Street, London SE1 1AA"></div>',
+])
+def test_wider_postcode_reading_on_the_pages_read(ctx, web, where):
+    web["sites"][DOM] = {"/": _no_pc_home(footer=where), "/about-us": ABOUT, "/contact-us": CONTACT}
+    fid = add(ctx)
+    assert check_firm(ctx, fid) == "verified"
+    assert event(ctx, fid, "verified")["corporate_evidence"]["postcode"] == "SE1 1AA"
+
+
+def test_loose_postcodes_shapes():
+    from leadbot.checker.site import loose_postcodes
+    assert loose_postcodes("London se1 1aa, also EC1V2NX and W1T  6EB") == ["SE1 1AA", "EC1V 2NX", "W1T 6EB"]
+    assert loose_postcodes("Q1 1AA, ab12cde, AB1 1CI, call 0207 123 4567, 2nd floor") == []
+    assert loose_postcodes("unit 4b2 3rd") == []                                  # glued to other characters
+
+
+def test_more_links_order():
+    from leadbot.checker.site import more_links
+    html = ('<a href="/about-us">About</a><a href="/contact">Contact</a><a href="/find-us">Find us</a>'
+            '<a href="/privacy">Privacy</a><a href="https://other.com/find-us">x</a><a href="/files/map.pdf">Map</a>')
+    assert more_links(html, f"https://{DOM}/", {DOM}) == [f"https://{DOM}/find-us", f"https://{DOM}/contact",
+                                                         f"https://{DOM}/about-us"]
+
+
+def test_sweep_v2_looks_again_at_v1_rejects(ctx, web, monkeypatch):
+    """Version 1 (no extra page) marked a firm 'no'; version 2 reads one more page and requeues it."""
+    monkeypatch.setitem(fixflags.ON, "name_domain_postcode", False)
+    web["sites"][DOM] = {"/": _no_pc_home(footer='<a href="/find-us">Find us</a>'), "/about-us": ABOUT,
+                         "/contact-us": CONTACT, "/find-us": "<html><body><p>London SE1 1AA</p></body></html>"}
+    fid = add(ctx)
+    assert rejected_pecr(ctx, fid)
+    monkeypatch.setitem(fixflags.ON, "name_domain_postcode", True)
+    monkeypatch.setattr(ndp, "CH_PACE", 0)
+    ctx.db.kv_set(f"ndp:{fid}", "no")
+    ctx.db.kv_set("ndp_sweep_start:1", ctx.db.scalar("SELECT datetime('now')"))
+    res = ndp.sweep(ctx, apply=True)
+    assert (res["looked"], res["passed"], res["requeued"], res["more_pages"]) == (1, 1, 1, 1)
+    assert json.loads(ctx.db.kv_get(f"ndp2:{fid}"))["more"] == f"https://{DOM}/find-us"

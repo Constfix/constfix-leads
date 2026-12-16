@@ -37,4 +37,6 @@ ON = {
                               # legal name) is exactly an ACTIVE company's, a site postcode is its registered office
                               # or a current officer's address, and nothing on the site names another entity / a sole
                               # trader (checker/namepostcode.py)
+    "ndp_more_page": True,    # ENH1 2nd step: that proof's name test passed but no postcode on the pages read -> ONE
+                              # more page of the firm's own site ('find us' / contact / about link), same rule
 }
