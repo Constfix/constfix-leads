@@ -91,9 +91,9 @@ services:
       options: {max-size: "5m", max-file: "2"}
 
   # ---- B4 16 Dec: AI phone calls (leadbot/voice/). OFF unless the DEPLOYED config/limits.yaml has voice.enabled true:
-  # then the server updater (deploy/updater reconcile_voice) builds them once per release at low priority in a quiet
-  # window and starts them with --no-deps (profile 'voice', or 'voice-twilio' for transport twilio); when it is false it
-  # stops them. Never part of the deploy's health check or roll back; never stopped mid-call.
+  # then the server updater (deploy/updater reconcile_voice) builds them once per release (never while a release waits;
+  # an uncached build only at night) and starts them with --no-deps (profile 'voice', or 'voice-twilio' for transport
+  # twilio); when it is false it stops them. Never part of the deploy's health check or roll back; never mid-call.
   # SIP / Twilio keys come from data-run/secrets.env (Ray's Settings page), never from git. CPU cap: 3 CPUs together.
   asterisk:                             # registers with Ray's switchboard provider like a desk phone (one line)
     build: {context: ., dockerfile: deploy/voice/Dockerfile.asterisk}

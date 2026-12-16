@@ -187,6 +187,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "live_rotation: see the live forms.rotation_days value (not the tests' 14)")
     config.addinivalue_line("markers", "live_osm: see the live OpenStreetMap switch (off), not the tests' on")
     config.addinivalue_line("markers", "live_directories: see the live TPO/RICS switches (off), not the tests' on")
+    config.addinivalue_line("markers", "live_voice: see the live voice switch (test calls only), not the tests' off")
     # B6: a test that takes 15 s or more of real time (a whole run of the forms lane in a real browser). It still runs
     # in every normal and full run; `-m "not slow"` leaves these out of a quick local run only.
     config.addinivalue_line("markers", "slow: 15 s+ end-to-end test (still in the full suite; -m 'not slow' skips)")
@@ -347,11 +348,47 @@ def _rotation_14(request, monkeypatch):
     def _init(self, path, *a, **k):
         _orig(self, path, *a, **k)
         if str(self.base("forms", "rotation_days", default="")) == "7":
-            fz = _ROT14.get(self.sha256)                 # one shared read-only copy per file (APP1 shared parse)
+            # one shared read-only copy per file (APP1 shared parse); keyed with the voice switch too, so a copy made
+            # with voice pinned off (_voice_off_in_tests) is never handed to a live_voice test
+            key = (self.sha256, str(self.base("voice", "enabled", default="")))
+            fz = _ROT14.get(key)
             if fz is None:
                 d = _lm.thaw(self._base)
                 d["forms"]["rotation_days"] = 14
-                fz = _ROT14[self.sha256] = _lm._freeze(d)
+                fz = _ROT14[key] = _lm._freeze(d)
+            object.__setattr__(self, "_base", fz)
+            object.__setattr__(self, "_data", fz)
+    monkeypatch.setattr(_lm.Limits, "__init__", _init)
+    yield
+
+
+# Lead 17 Dec: limits voice.enabled true + monthly_cap_gbp 5 (TEST CALLS ONLY, voice.test_only). The voice tests check
+# the call LOGIC with their own switches, so in tests voice is pinned OFF (enabled false, cap 0) unless a test is
+# marked @pytest.mark.live_voice (which sees the live file: see test_live_voice_config). A test that sets its own
+# voice values (a limits wrapper over the base) keeps them.
+_VOICE_OFF: dict = {}
+
+
+@_pytest_replies.fixture(autouse=True)
+def _voice_off_in_tests(request, monkeypatch):
+    if request.node.get_closest_marker("live_voice"):
+        yield
+        return
+    from collections.abc import Mapping as _Mapping
+
+    from leadbot import limits as _lm
+    _orig = _lm.Limits.__init__
+
+    def _init(self, path, *a, **k):
+        _orig(self, path, *a, **k)
+        v = self.base("voice", default=None)
+        if isinstance(v, _Mapping) and (v.get("enabled") or v.get("monthly_cap_gbp")):
+            key = (self.sha256, str(self.base("forms", "rotation_days", default="")))
+            fz = _VOICE_OFF.get(key)
+            if fz is None:
+                d = _lm.thaw(self._base)
+                d["voice"]["enabled"], d["voice"]["monthly_cap_gbp"] = False, 0
+                fz = _VOICE_OFF[key] = _lm._freeze(d)
             object.__setattr__(self, "_base", fz)
             object.__setattr__(self, "_data", fz)
     monkeypatch.setattr(_lm.Limits, "__init__", _init)

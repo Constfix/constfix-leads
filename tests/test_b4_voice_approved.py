@@ -1,9 +1,10 @@
 """B4 16 Dec - Ray APPROVED the call wording (16 Dec 2026 23:23 Tbilisi): exactly the texts in
 research/voice-script-draft.md. These tests pin every approved text word for word: a later change to any of them fails
-here AND makes script.wording_approved() False (no call is placed) until Ray approves the new text. Voice stays OFF
-(limits voice.enabled false, cap 0). Also: Sarah's persona (warm, light humour, short turns, British English) with
-knowledge only from approved bot copy, the in-code replacements (a personal life, a job title, a price, a client), and
-the caps (5-minute call, 'Goodbye.' after 15 s of silence following the close, Twilio TimeLimit)."""
+here AND makes script.wording_approved() False (no call is placed) until Ray approves the new text. Live: voice ON
+for TEST CALLS ONLY (voice.test_only, cap 5: test_live_voice_config); pinned OFF in the other tests (conftest).
+Also: Sarah's persona (warm, light humour, short turns, British English) with knowledge only from approved bot copy,
+the in-code replacements (a personal life, a job title, a price, a client), and the caps (5-minute call, 'Goodbye.'
+after 15 s of silence following the close, Twilio TimeLimit)."""
 import json
 import socket
 import threading
@@ -12,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from leadbot import facts
-from leadbot.limits import Limits
+from leadbot.limits import Limits, thaw
 from leadbot.voice import calls, consent, relay, script, session, transports
 from leadbot.voice.session import CallSession
 
@@ -92,9 +93,20 @@ def test_approved_in_code_and_tied_to_the_texts(monkeypatch):
             assert text in draft, text[:60]
 
 
-def test_still_off_in_git_no_line_yet(ctx):
-    assert LIVE.get("voice", "enabled") is False and LIVE.get("voice", "monthly_cap_gbp") == 0
+def test_voice_is_pinned_off_in_tests(ctx):
+    """conftest _voice_off_in_tests: these tests see voice OFF (enabled false, cap 0), not the live switch."""
+    assert ctx.limits.get("voice", "enabled") is False and ctx.limits.get("voice", "monthly_cap_gbp") == 0
     assert calls.gate(ctx) == "voice calls are OFF (limits voice.enabled)"
+
+
+@pytest.mark.live_voice
+def test_live_voice_config():
+    """The live switch (lead 17 Dec): ON for TEST CALLS ONLY - only numbers marked 'test' (Ray's own phone) are called,
+    with a small budget, on the SIP line, with the wording Ray approved."""
+    v = thaw(Limits(ROOT / "config" / "limits.yaml").get("voice"))
+    assert v["enabled"] is True and v["test_only"] is True
+    assert 0 < float(v["monthly_cap_gbp"]) <= 5 and v["transport"] == "sip"
+    assert script.WORDING_APPROVED is True and script.wording_approved() is True
 
 
 # ---------------------------------------------------------------- persona, knowledge only from approved copy

@@ -501,7 +501,7 @@ class Cmd:
                     "stats": ["docker", "stats", "--no-stream", "--format",
                               "{{.Name}} cpu {{.CPUPerc}} mem {{.MemUsage}} ({{.MemPerc}}) pids {{.PIDs}}"],
                     # B4 16 Dec (AI calls): is a host firewall active, and what listens (SIP 5062, RTP 10000-10100)
-                    "firewall": ["ufw", "status", "verbose"], "listening": ["ss", "-lnup"],
+                    "firewall": ["ufw", "status", "verbose"], "listening": ["ss", "-lntup"],
                     }.get(self.args[0])
         return None
 
