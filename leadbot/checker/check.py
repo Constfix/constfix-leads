@@ -218,6 +218,10 @@ def _check(ctx, firm, ev: dict) -> dict:
     ev.update(postcodes=postcodes[:10], closeness=closeness)
     if closeness == 0.0:
         raise Reject("outside area (London and the towns within about an hour of it)" if postcodes else "area unknown")
+    from . import oddities as _odd           # BUG1 (live: GP Properties, Dublin, with one London registered office)
+    far = _odd.abroad(site.strong, text, postcodes)
+    if far:
+        raise Reject(far)
 
     # ---- corporate (PECR)
     try:

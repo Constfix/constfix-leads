@@ -244,6 +244,9 @@ MODULES: dict[str, dict] = {
     "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
     "finder.ico": {"pos": set(), "flags": {"--report": None}},          # read-only report (agent 6)
     "checker.records": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},   # dry run only: no --apply here
+    # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
+    "checker.oddities": {"pos": set(), "flags": {"--report": None, "--status": _choice("verified", "contacted"),
+                                                 "--limit": _int(1, 5000)}},
     # IMP3: read-only - the last N hours' form failures grouped by what went wrong (no --db, nothing written)
     "tools.failure_report": {"pos": set(), "flags": {"--hours": _int(1, 168), "--top": _int(1, 30)}},
     # IMP3: read-only - AI spend this month, pace, the date the monthly cap would run out, spend by purpose
