@@ -235,6 +235,35 @@ def test_redact():
         assert secret not in s, secret
 
 
+def test_voice_services_are_loggable():
+    # B6 16 Dec: the crash-looping voice-agent (and asterisk) must be readable via `logs`
+    for svc in ("voice-agent", "asterisk"):
+        assert svc in core.SERVICES
+        c = core.parse_request(f"logs {svc} --tail 200")[0]
+        assert c.argv(["docker", "compose"])[-3:] == ["--tail", "200", svc]
+    for refused in ("logs voice-relay", "logs voice"):           # only the two SIP-profile containers
+        with pytest.raises(core.RequestRejected):
+            core.parse_request(refused)
+
+
+def test_redact_phone_numbers_in_voice_logs():
+    # a called number is never logged (voice/calls.py); httpx's INFO request log of the ARI originate URL and
+    # Asterisk channel names would otherwise carry it to the diag result
+    lines = "\n".join([
+        'HTTP Request: POST http://127.0.0.1:18088/ari/channels?'
+        'endpoint=PJSIP/%2B447700900123@switchboard&callerId=%2B442081234567 "HTTP/1.1 200 OK"',
+        'Dial PJSIP/+447700900123@switchboard', 'callerId 07700900123', 'intl00 00447700900123'])
+    out = core.redact(lines)
+    for num in ("447700900123", "442081234567", "07700900123", "00447700900123", "2081234567"):
+        assert num not in out, num
+    assert "<phone>" in out
+    # the crash traceback the lead needs is untouched: line numbers, ports, codes, dates, 8-digit company numbers
+    keep = core.redact('File "/app/leadbot/voice/agent.py", line 318\n'
+                       'ARI 127.0.0.1:18088 HTTP 503 company 08123456 at 2026-12-17 01:35:02\n')
+    for t in ("line 318", "127.0.0.1:18088", "HTTP 503", "08123456", "2026-12-17 01:35:02"):
+        assert t in keep, t
+
+
 # ---------------------------------------------------------------- deploy flow (fake runner)
 class FakeRunner:
     def __init__(self):

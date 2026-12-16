@@ -470,7 +470,12 @@ MODULES: dict[str, dict] = {
                                                      "--no-postcode-only": None, "--fetch-extra": None,
                                                      "--agents": None}},
 }
-SERVICES = ("leadbot", "webapp", "settings", "caddy")
+SERVICES = ("leadbot", "webapp", "settings", "caddy", "voice-agent", "asterisk")
+# B6 16 Dec (voice-agent crash loop): voice-agent and asterisk may be read via `logs`. They never print the SIP / ARI
+# password or an API key (checked: the voice code logs only exception type names; ARI auth is HTTP Basic, not in the
+# URL), but a call's phone number reaches a log line - httpx's INFO request log of the ARI originate URL
+# (?endpoint=PJSIP/+44...&callerId=+44...) and Asterisk's own channel names. The project never logs a called number
+# (voice/calls.py), so core.redact below masks phone numbers from ALL diag output before it is pushed.
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version", "nproc", "stats", "firewall", "listening")   # nproc / stats: SPEED1 16 Dec,
 # CPUs of the server and each container's CPU / memory right now (read-only, no arguments)
 SAFE_TOKEN = re.compile(r"^[A-Za-z0-9_.,:=/@%+-]{1,120}$")
@@ -661,6 +666,11 @@ REDACT = [
     (re.compile(r"\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}\b"), "<github-token>"),
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"), "<private-key>"),
     (re.compile(r"\b[a-z]{4} [a-z]{4} [a-z]{4} [a-z]{4}\b"), "<app-password?>"),
+    # phone numbers (voice-agent / asterisk logs; a called number is never logged - voice/calls.py): E.164 with an
+    # optional separator, UK national (0 + 10 digits), intl00, and any bare 11-15 digit run. IP octets (dotted) and
+    # small numbers (ports, line numbers, HTTP codes, 8-digit company numbers) are left alone.
+    (re.compile(r"\+\d[\d().-]{6,}\d"), "<phone>"),
+    (re.compile(r"(?<!\d)(?:0\d{9,11}|00\d{9,13}|\d{11,15})(?!\d)"), "<phone>"),
 ]
 
 
