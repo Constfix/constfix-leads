@@ -889,6 +889,9 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
     elif channel == "email":
         contact = pick_contact(ctx, firm_id, for_send=False)
     first = clean_first(first_name) or clean_first(contact["first_name"] if contact else None)
+    if first:                                       # BUG2 (16 Dec): a real person's name only ('Hi Tottenham,' never)
+        from leadbot.checker.rules import person_first_name, place_names
+        first = person_first_name(first, contact["email"] if contact else None, place_names(ctx))
     max_words = int(ctx.limits.get("email", "max_body_words", default=120))
     problems: list[str] = []
     variant = body_variant = None

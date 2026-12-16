@@ -118,11 +118,23 @@ def domain_chain(domain: str | None) -> list[str]:
     return [".".join(parts[i:]) for i in range(len(parts) - 1)] if len(parts) >= 2 else []
 
 
+_PUBLIC_SUFFIX2 = {"co.uk", "org.uk", "ac.uk", "gov.uk", "ltd.uk", "plc.uk", "net.uk", "me.uk", "sch.uk", "nhs.uk",
+                   "police.uk", "com.au", "co.nz", "co.za", "com.cy", "co.il", "com.tr"}
+
+
 def suppressed_domain(db, *domains: str | None) -> str | None:
     for d in domains:
         for x in domain_chain(d):
             if db.is_suppressed("domain", x):
                 return x
+    # BUG2 (16 Dec pre-flight, coordinator): a twin of an excluded domain is excluded too - with or without hyphens
+    # (quick-lettings.co.uk / quicklettings.co.uk); 'www.' is already stripped by norm_domain
+    for d in domains:
+        for x in [y for y in domain_chain(d) if y not in _PUBLIC_SUFFIX2]:      # never a bare 'co.uk' 
+            r = db.one("SELECT value FROM suppression WHERE kind='domain' AND replace(value, '-', '') = ? LIMIT 1",
+                       (x.replace("-", ""),))
+            if r:
+                return r["value"]
     return None
 
 
@@ -822,10 +834,116 @@ def is_generic(email: str) -> bool:
 
 def first_name_for(email: str, text: str) -> str | None:
     tok = re.split(r"[._+-]", email.split("@")[0])[0]
-    if is_generic(email) or not tok.isalpha() or len(tok) < 3:
+    if is_generic(email) or not tok.isalpha() or len(tok) < 3 or not_a_person(tok):
         return None
     name = tok.capitalize()
     for m in re.finditer(r"\b" + name + r"\s+([A-Z][a-z]+)", text):
-        if m.group(1).lower() not in ROLE_WORDS and m.group(1).lower() not in GENERIC_LOCAL:
+        w = m.group(1).lower()
+        if w not in ROLE_WORDS and w not in GENERIC_LOCAL and w not in PLACE_TAIL and w not in NOT_A_NAME:
             return name             # "Jane Smith" on the page next to jane@ -> a real person
     return None
+
+
+# ---------------------------------------------------------------- is it a person? (BUG2, 16 Dec email pre-flight)
+# Live: castles.london's branch inboxes tottenham@ / hackney@ / enfield@... were stored as people ('Tottenham Hale' on
+# the page looked like 'First Surname') -> 'Hi Tottenham,'; britishland.com investor.relations@ -> 'Hi Investor,'.
+# Coordinator's rule: a first name only when it is a real person's name - never a place, borough, role or department
+# word; in doubt 'Hello,'. The same words mark branch / department inboxes, which are never picked as if a person.
+PLACE_WORDS = {
+    # London districts and areas (branch inboxes), boroughs, nearby towns and counties
+    "london", "city", "westminster", "mayfair", "marylebone", "fitzrovia", "bloomsbury", "holborn", "soho", "covent",
+    "strand", "victoria", "pimlico", "belgravia", "knightsbridge", "chelsea", "kensington", "fulham", "hammersmith",
+    "chiswick", "acton", "ealing", "hanwell", "southall", "greenford", "northolt", "perivale", "brentford", "isleworth",
+    "hounslow", "feltham", "twickenham", "teddington", "richmond", "kew", "barnes", "mortlake", "sheen", "putney",
+    "roehampton", "wandsworth", "southfields", "earlsfield", "wimbledon", "morden", "merton", "mitcham", "tooting",
+    "balham", "clapham", "battersea", "nine", "elms", "vauxhall", "stockwell", "brixton", "kennington", "lambeth",
+    "streatham", "norbury", "thornton", "norwood", "dulwich", "herne", "tulse", "camberwell", "peckham", "nunhead",
+    "walworth", "southwark", "bermondsey", "rotherhithe", "deptford", "greenwich", "blackheath", "lewisham",
+    "catford", "sydenham", "forest", "penge", "anerley", "crystal", "beckenham", "bromley", "orpington",
+    "chislehurst", "eltham", "woolwich", "charlton", "plumstead", "thamesmead", "abbey", "erith", "bexley",
+    "bexleyheath", "sidcup", "welling", "dartford", "croydon", "purley", "coulsdon", "sutton", "cheam", "carshalton",
+    "wallington", "kingston", "surbiton", "tolworth", "chessington", "malden", "worcester", "hampton", "whitton",
+    "islington", "highbury", "canonbury", "barnsbury", "angel", "clerkenwell", "farringdon", "barbican", "finsbury",
+    "shoreditch", "hoxton", "haggerston", "dalston", "hackney", "homerton", "clapton", "stamford", "stoke",
+    "newington", "stroud", "finsbury", "holloway", "archway", "tufnell", "highgate", "hornsey", "crouch", "harringay",
+    "haringey", "muswell", "tottenham", "bounds", "palmers", "winchmore", "southgate", "edmonton", "enfield",
+    "ponders", "waltham", "cheshunt", "camden", "kentish", "chalk", "farm", "belsize", "hampstead", "primrose",
+    "swiss", "cottage", "kilburn", "willesden", "harlesden", "neasden", "cricklewood", "golders", "hendon",
+    "colindale", "edgware", "stanmore", "mill", "finchley", "whetstone", "totteridge", "barnet", "cockfosters",
+    "harrow", "pinner", "wembley", "kingsbury", "brent", "ruislip", "uxbridge", "hillingdon", "hayes", "stratford",
+    "newham", "leyton", "leytonstone", "walthamstow", "chingford", "woodford", "wanstead", "ilford", "redbridge",
+    "barking", "dagenham", "romford", "havering", "hornchurch", "upminster", "bow", "poplar", "limehouse", "wapping",
+    "stepney", "whitechapel", "aldgate", "bethnal", "docklands", "canary", "wharf", "tower", "hamlets", "beckton",
+    "canning", "paddington", "bayswater", "notting", "maida", "vale", "kings", "euston", "st", "pancras", "wood",
+    "green", "watford", "borehamwood", "elstree", "bushey", "rickmansworth", "luton", "stevenage", "albans",
+    "hemel", "hempstead", "hertford", "harlow", "chelmsford", "southend", "basildon", "brentwood", "billericay",
+    "grays", "thurrock", "maidstone", "tunbridge", "wells", "sevenoaks", "gravesend", "crawley", "guildford", "woking",
+    "reading", "slough", "windsor", "wycombe", "bracknell", "essex", "kent", "surrey", "sussex", "middlesex",
+    "hertfordshire", "herts", "berkshire", "berks", "buckinghamshire", "bucks", "bedfordshire", "beds", "england",
+    "uk", "britain", "north", "south", "east", "west", "central", "midlands"}
+# a second word that makes 'Tottenham Hale' / 'Investor Relations' a place or a department, not 'First Surname'
+PLACE_TAIL = {"hale", "road", "street", "st", "lane", "green", "hill", "park", "town", "village", "court", "wick",
+              "downs", "cross", "common", "heath", "square", "gardens", "garden", "station", "end", "rise", "way",
+              "broadway", "high", "central", "north", "south", "east", "west", "office", "offices", "branch", "house",
+              "relations", "team", "department", "desk", "centre", "center", "estate", "estates", "lettings", "sales",
+              "property", "properties", "homes", "group", "council", "borough", "city", "junction", "bridge", "gate",
+              "wharf", "quay", "place", "row", "terrace", "parade", "market", "vale", "valley", "manor", "palace"}
+NOT_A_NAME = GENERIC_LOCAL | ROLE_WORDS | PLACE_WORDS | {
+    "investor", "investors", "relations", "secretariat", "corporate", "comms", "communications", "pr", "events",
+    "partnerships", "development", "developments", "acquisitions", "asset", "assets", "portfolio", "valuations",
+    "valuation", "mortgages", "mortgage", "rentals", "landlord", "landlords", "tenant", "tenants", "applicants",
+    "buyers", "sellers", "vendors", "branch", "branches", "headoffice", "offices", "frontdesk", "desk", "group",
+    "holdings", "ltd", "limited", "company", "solutions", "homes", "emergency", "emergencies", "credit", "control",
+    "payable", "receivable", "accountsdept", "enquiries1", "residents", "resident", "leaseholders", "owners",
+    "lettingsteam", "salesteam", "admin2", "info1", "help1", "dept", "department", "students", "student", "guest",
+    "guests", "stay", "stays", "bookings", "booking", "reservations", "concierge", "facility", "site", "sites"}
+
+
+def _placey(tok: str) -> bool:
+    """'tottenham', 'muswellhill', 'walthamcross', 'headoffice': a place / branch / department, not a person."""
+    t = (tok or "").lower()
+    if not t or t in NOT_A_NAME:
+        return True
+    for p in PLACE_WORDS | {"head", "main", "city", "town"}:
+        if len(p) >= 3 and t.startswith(p) and len(t) > len(p):
+            rest = t[len(p):]
+            if rest in PLACE_TAIL or rest in PLACE_WORDS or rest in NOT_A_NAME:
+                return True
+    return False
+
+
+def not_a_person(word: str | None, places=()) -> bool:
+    """A place, borough, town, role or department word (or one of `places`, the tunables' boroughs and towns)."""
+    t = re.sub(r"[^a-z]", "", (word or "").lower())
+    return not t or _placey(t) or t in {re.sub(r"[^a-z]", "", p.lower()) for p in places}
+
+
+def branch_inbox(email: str | None, places=()) -> bool:
+    """A branch / department inbox named after a place or a team (tottenham@, muswellhill@, investor.relations@)."""
+    local = (email or "").split("@")[0].lower()
+    toks = [t for t in re.split(r"[._+-]", local) if t and not t.isdigit()]
+    return bool(toks) and any(not_a_person(t, places) for t in toks)
+
+
+def person_first_name(name: str | None, email: str | None = None, places=()) -> str | None:
+    """The first name to greet, only when it is a real person's: never a place / borough / role / department word,
+    never from a branch or department inbox; in doubt None ('Hello,')."""
+    n = (name or "").strip()
+    if not re.fullmatch(r"[A-Za-z][A-Za-z'\-]{1,30}", n) or not_a_person(n, places):
+        return None
+    if email and branch_inbox(email, places):
+        return None
+    return n[:1].upper() + n[1:]
+
+
+def place_names(ctx) -> list[str]:
+    """Word tokens of the tunables' boroughs and towns (areas.boroughs / areas.towns), for not_a_person()."""
+    out: list[str] = []
+    try:
+        for k in ("boroughs", "towns"):
+            for p in ctx.tunables.get("areas", k, default=[]) or []:
+                out += [w for w in re.split(r"[^A-Za-z]+", str(p)) if len(w) >= 3
+                        and w.lower() not in ("and", "the", "upon", "city")]
+    except Exception:          # noqa: BLE001 - no tunables: the built-in list only
+        pass
+    return out

@@ -227,10 +227,25 @@ def _sendable(ctx, c) -> bool:
         return c["verify_status"] is None and ctx.dry_run
 
 
+def contact_rank(c, places=()) -> int:
+    """BUG2 (16 Dec email pre-flight, coordinator): 0 a real named person, 1 the firm's general inbox (info@ /
+    enquiries@ / hello@ of THEIR domain), 2 another address, 3 a branch / department inbox named after a place or a team
+    (castles.london tottenham@ was picked 'as a person' -> 'Hi Tottenham,'): never chosen while a better one exists."""
+    from leadbot.checker.rules import branch_inbox, person_first_name
+    if person_first_name(c["first_name"], c["email"], places):
+        return 0
+    if c["is_generic"]:
+        return 1
+    return 3 if branch_inbox(c["email"], places) else 2
+
+
 def pick_contact(ctx, firm_id: int, for_send: bool = True) -> dict | None:
-    """Best published address for a firm: named people before generic inboxes."""
-    for c in ctx.db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0 ORDER BY is_generic, first_name IS NULL, id",
-                        (firm_id,)):
+    """Best published address for a firm: a real named person, else their general inbox, else another address; a
+    branch / department inbox last."""
+    from leadbot.checker.rules import place_names
+    places = place_names(ctx)
+    rows = ctx.db.all("SELECT * FROM contacts WHERE firm_id=? AND dead=0 ORDER BY id", (firm_id,))
+    for c in sorted(rows, key=lambda r: (contact_rank(r, places), r["id"])):
         if not for_send or _sendable(ctx, c):
             return dict(c)
     return None
