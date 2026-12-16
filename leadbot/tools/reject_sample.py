@@ -333,7 +333,7 @@ def describe(ctx, db, fetcher, f, key: str, places, segs) -> list[str]:
     if key == "area":
         lines.append(f"   postcodes: before {', '.join(sorted(old_site.postcodes)) or 'none'} | "
                      f"now {', '.join(sorted(new_site.postcodes)) or 'none'}; finder postcode {firm['postcode'] or '-'}")
-        found = [p for p in places if re.search(r"\b" + re.escape(p) + r"\b", new_site.strong + " " + new_site.scan)]
+        found = [p for p in places if rules.place_named(p, new_site.strong + " " + new_site.scan)]
         lines.append(f"   area towns/boroughs named: {', '.join(found[:6]) or 'none'}")
     if key == "fact":
         skip = db.one("SELECT data FROM events WHERE type IN ('fact_llm_skip','fact_llm_error') AND source=? "

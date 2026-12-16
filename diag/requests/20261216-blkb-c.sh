@@ -1,0 +1,8 @@
+# BLOCKB: segment AI empty answers - before/after release 1521, retries, output tokens per call (read-only)
+sql: SELECT strftime('%Y-%m-%d %H', ts) AS h, SUM(data LIKE '%max_tokens=250%') AS err250, SUM(data LIKE '%max_tokens=1024%') AS err1024, COUNT(*) AS errors FROM events WHERE type='segment_llm_error' AND ts >= datetime('now','-30 hours') GROUP BY 1 ORDER BY 1
+sql: SELECT strftime('%Y-%m-%d %H', ts) AS h, SUM(json_extract(data,'$.ok')=1) AS ok, SUM(json_extract(data,'$.ok')=0) AS not_ok, COUNT(*) AS n, substr(MAX(json_extract(data,'$.first')),1,100) AS sample FROM events WHERE type='segment_llm_retry' GROUP BY 1 ORDER BY 1
+sql: SELECT strftime('%Y-%m-%d %H', ts) AS h, COUNT(*) AS calls, ROUND(AVG(units)) AS units, ROUND(AVG((cost_usd*1000000 - units)/4.0)) AS out_tok_if_1_5, ROUND(AVG(cost_usd)*1000000) AS micro_usd, MIN(units), MAX(units) FROM spend WHERE provider='llm' AND note='checker:segment' AND ts >= datetime('now','-30 hours') GROUP BY 1 ORDER BY 1
+sql: SELECT ROUND((cost_usd*1000000 - units)/4.0) AS out_tok, COUNT(*) AS n FROM spend WHERE provider='llm' AND note='checker:segment' AND ts >= datetime('now','-30 hours') GROUP BY 1 ORDER BY 2 DESC LIMIT 15
+sql: SELECT note, COUNT(*) AS n, ROUND(AVG((cost_usd*1000000 - units)/4.0)) AS out_tok, ROUND(AVG(units)) AS units FROM spend WHERE provider='llm' AND ts >= datetime('now','-30 hours') GROUP BY note
+sql: SELECT strftime('%Y-%m-%d %H', ts) AS h, substr(json_extract(data,'$.error'),1,100) AS err, COUNT(*) AS n FROM events WHERE type IN ('fact_llm_error','llm_error','reply_classify_error') AND ts >= datetime('now','-30 hours') GROUP BY 1,2 ORDER BY 1 DESC LIMIT 10
+logs leadbot --since 6h --tail 400 --grep prefill|anthropic 400|thinking

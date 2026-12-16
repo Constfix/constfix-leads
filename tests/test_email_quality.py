@@ -181,3 +181,10 @@ def test_cleanup_trusts_a_cached_mailto(ctx):
 def test_text_emails_helper():
     assert text_emails("Tel 020 8123 2300enquiries@newagelettings.co.uk") == ["enquiries@newagelettings.co.uk"]
     assert text_emails("x info@a.co.ukTel") == ["info@a.co.uk"]
+
+
+def test_a_mailto_forms_address_is_read_like_a_mailto_link():
+    """Live 16 Dec (pulat, protecfiresafety): a form whose Send only opens the email program names its address only in
+    action="mailto:..." - published on their own page, so the checker reads it like a mailto link."""
+    a = emails("<form action='mailto:Lettings@acme.co.uk?subject=Enquiry' method='post'><input name='n'></form>")
+    assert set(a.emails) == {"lettings@acme.co.uk"} and a.email_kinds["lettings@acme.co.uk"] == "mailto"

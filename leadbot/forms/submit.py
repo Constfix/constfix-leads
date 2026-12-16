@@ -24,6 +24,7 @@ from . import answers as A
 from . import proof as P
 from . import unblock as U
 from . import load_guard as LG
+from . import clicks as _CLICKS
 from .caps import forms_cap_today
 from .inspect import classify, consents_on, inspect_page, marketing_required_on, pick_form, store_notes, tick_allow
 
@@ -88,8 +89,10 @@ def _not_now(ctx) -> str | None:
 # Accepted = a 'sent' row with evidence (their server, a redirect, a thank-you, an email back): not 'no clear answer',
 # not failed, not Ray's CAPTCHA queue ('assist') or send-by-hand list. forms.max_attempts_per_day (900) is the hard
 # ceiling on clicks, so failures can never spin the lane. cap_counts: attempts = the old count (every click).
-_OWN = "COALESCE(variant,'') NOT IN ('assist','by_hand')"
-_ATTEMPT = f"channel='form' AND status IN ('sent','failed','sending') AND {_OWN}"
+# LEAD3 16 Dec: clicks are counted by messages.clicked_at (forms/clicks.py) - a failed form has no sent_at, so the
+# ceiling used to miss every failed click.
+_OWN = _CLICKS.OWN
+_ATTEMPT = _CLICKS.CLICK
 # CONV1 16 Dec: a proven level (email / server / page) counts whatever the old reason says - a 'not sure' form their
 # system later answered by email (replies.confirm_form_by_email -> 'email') keeps its 'sent_unconfirmed: ...' reason
 _ACCEPTED = (f"channel='form' AND {_OWN} AND (status='sending' OR (status='sent' AND "
@@ -119,9 +122,9 @@ def _day_bounds(ctx) -> tuple[str, str]:
 
 
 def attempts_today(ctx) -> int:
-    """Today's clicks (sent, failed after the click, sending) - plus dry-run fills while in dry run."""
+    """Today's real Send clicks (sent, failed after the click, sending) - plus dry-run fills while in dry run."""
     lo, hi = _day_bounds(ctx)
-    real = ctx.db.scalar(f"SELECT COUNT(*) FROM messages WHERE {_ATTEMPT} AND sent_at >= ? AND sent_at < ?", (lo, hi), 0)
+    real = ctx.db.scalar(f"SELECT COUNT(*) FROM messages WHERE {_CLICKS.WHERE}", (lo, hi, lo, hi), 0)
     if not ctx.dry_run:
         return real
     return real + ctx.db.scalar(f"SELECT COUNT(*) FROM messages WHERE channel='form' AND status='dry_run' "
@@ -248,12 +251,16 @@ def _reserve_send(ctx, mid: int) -> bool:
     or attempts, forms.cap_counts) is under today's cap AND today's clicks are under forms.max_attempts_per_day. With
     several workers this is what keeps the daily cap exact; SQLite runs writes one at a time."""
     lo, hi = _day_bounds(ctx)
-    counted = _ACCEPTED if cap_counts(ctx) == "accepted" else _ATTEMPT
+    if cap_counts(ctx) == "accepted":
+        counted, cargs = f"{_ACCEPTED} AND sent_at >= ? AND sent_at < ?", (lo, hi)
+    else:                                       # cap_counts attempts: every click, as the ceiling counts them
+        counted, cargs = _CLICKS.WHERE, (lo, hi, lo, hi)
+    now = _utc(ctx)
     cur = ctx.db.execute(
-        "UPDATE messages SET status='sending', sent_at=? WHERE id=? AND "
-        f"(SELECT COUNT(*) FROM messages WHERE {counted} AND sent_at >= ? AND sent_at < ?) < ? AND "
-        f"(SELECT COUNT(*) FROM messages WHERE {_ATTEMPT} AND sent_at >= ? AND sent_at < ?) < ?",
-        (_utc(ctx), mid, lo, hi, forms_cap_today(ctx), lo, hi, max_attempts_per_day(ctx)))
+        f"UPDATE messages SET status='sending', sent_at=?, {_CLICKS.COL}=? WHERE id=? AND "
+        f"(SELECT COUNT(*) FROM messages WHERE {counted}) < ? AND "
+        f"(SELECT COUNT(*) FROM messages WHERE {_CLICKS.WHERE}) < ?",
+        (now, now, mid, *cargs, forms_cap_today(ctx), lo, hi, lo, hi, max_attempts_per_day(ctx)))
     return cur.rowcount > 0
 
 
@@ -1864,7 +1871,8 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
         # the click (above in _process) - never pressed again, the same route; the address it opens, when it is on
         # their own domain, is kept as a contact (nothing is sent to it from here)
         url = (notes or {}).get("form_url") or firm["form_url"] or ""
-        emails = own_emails(firm, comp[1]) if comp[1] else []
+        emails = own_emails(firm, comp[1] or (notes or {}).get("mailto_to") or "")   # the link it opened, else the
+                                                                                     # form's own mailto: address
         why = ("their form only opens WhatsApp on the visitor's phone; nothing goes to their website"
                if comp[0] == "whatsapp" else "this form only opens an email program; nothing goes to their server")
         to = _mailto_route(ctx, firm, {**(notes or {}), "mailto_form": True, "mailto": True, "composer": comp[0]},
@@ -1996,6 +2004,7 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                 # their server. Never pressed; the normal no-form route (Ray 04:04: email when the address passes)
                 why = "this form only opens an email program; nothing goes to their server"
                 to = _mailto_route(ctx, firm, {**notes, "mailto": True}, rotation, why,
+                                   own_emails(firm, notes.get("mailto_to") or ""),   # the address the form opens
                                    url=notes.get("form_url") or firm["form_url"] or "")
                 ctx.db.log_event("form_skipped", fid, "forms", {"reason": why, "to": to})
                 return "skipped"
@@ -2226,8 +2235,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             if status == "skipped" and not submitted:
                 # APP1: a required question with no honest answer (their form insists): left alone quietly, never
                 # pressed, not a failure and not retried (it won't change); what we tried is kept with the event
-                ctx.db.execute("UPDATE messages SET status='blocked', sent_at=NULL, blocked_reason=? WHERE id=?",
-                               (detail[:300], mid))                # never pressed: not a contact, not an attempt
+                ctx.db.execute("UPDATE messages SET status='blocked', sent_at=NULL, clicked_at=NULL, blocked_reason=? "
+                               "WHERE id=?", (detail[:300], mid))  # never pressed: not a contact, not an attempt
                 ctx.db.log_event("form_no_honest_answer", fid, "forms",
                                  {"message_id": mid, "boxes": (state.get("no_honest_answer") or [])[:6],
                                   "fixes": (state.get("fixes") or [])[:6]})
@@ -2248,8 +2257,12 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             note = None if status == "sent" else f"{UNCONFIRMED}: {detail}" if status == UNCONFIRMED else detail
             # sent / probably sent: a contact (sent_at kept). Clearly failed: it didn't reach them, so no sent_at -
             # it's not a contact (send_gate counts failed forms with a sent_at as contacts) and the retry can happen
-            ctx.db.execute("UPDATE messages SET status=?, sent_at=?, blocked_reason=? WHERE id=?",
-                           ("sent" if sent_like else "failed", _utc(ctx) if sent_like else None, note, mid))
+            # LEAD3: clicked_at (set with the reservation) stays for every real click, failed or not - the attempts
+            # ceiling counts it; Send never pressed after all (a check inside _submit stopped first): no click
+            ctx.db.execute("UPDATE messages SET status=?, sent_at=?, blocked_reason=?, "
+                           "clicked_at=CASE WHEN ? THEN clicked_at ELSE NULL END WHERE id=?",
+                           ("sent" if sent_like else "failed", _utc(ctx) if sent_like else None, note,
+                            1 if (submitted or sent_like) else 0, mid))
             if sent_like:
                 ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=?", (fid,))
                 ctx.db.kv_set(f"form_retry:{fid}", "0")
@@ -2331,8 +2344,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             ctx.db.log_event("form_sent_unconfirmed", fid, "forms", {"message_id": mid, "detail": f"result unknown: {reason}"})
             return UNCONFIRMED
         if mid:     # never clicked: whatever was written down before the click is undone
-            ctx.db.execute("UPDATE messages SET status='blocked', sent_at=NULL, blocked_reason=? WHERE id=? "
-                           "AND status IN ('drafted','sending')", (f"not sent: {reason}"[:300], mid))
+            ctx.db.execute("UPDATE messages SET status='blocked', sent_at=NULL, clicked_at=NULL, blocked_reason=? "
+                           "WHERE id=? AND status IN ('drafted','sending')", (f"not sent: {reason}"[:300], mid))
         return _transient(ctx, firm, reason, rotation)
     finally:
         if page is not None:

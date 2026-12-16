@@ -182,11 +182,11 @@ def test_discover_area_from_companies_house_then_finder_then_store(ctx, tmp_path
     mock(ctx, handler)
     seen = {}
 
-    def fake_many(c, items, workers=8, candidates_for=None):
-        seen["items"], seen["cands"] = items, candidates_for
-        return [Guess(f"https://{it[0].split()[0].lower()}.org.uk/", 1, 0.1, "names the firm", {}, "postcode")
-                for it in items]
-    monkeypatch.setattr(guess, "guess_many", fake_many)
+    def fake_guess(client, ua, name, no=None, postcode=None, candidates_for=None, **kw):   # LEAD3: rolling pool
+        seen.setdefault("items", []).append((name, no, postcode))
+        seen["cands"] = candidates_for
+        return Guess(f"https://{name.split()[0].lower()}.org.uk/", 1, 0.1, "names the firm", {}, "postcode")
+    monkeypatch.setattr(guess, "guess", fake_guess)
     ids, stats = rsh.discover(ctx, Store(ctx), 20, budget_s=60)
     assert stats["added"] == 4 and stats["outside_area"] == 1 and stats["no_ch_match"] == 1
     assert stats["old_ch_record"] == 1
@@ -230,9 +230,9 @@ def test_society_without_an_address_needs_a_postcode_of_ours_on_its_site(ctx, tm
                                                 "company_type": "registered-society-non-jurisdictional"}}
     mock(ctx, lambda req: httpx.Response(200, json={"items": [recs[req.url.params["q"]]]}))
     areas = {"EVERBROOK": ["SE"], "WESTSHIRE": ["EX", "PL"]}
-    monkeypatch.setattr(guess, "guess_many", lambda c, items, workers=8, candidates_for=None: [
-        Guess(f"https://{it[0].split()[0].lower()}.org.uk/", 1, 0.1, "names the firm",
-              {"areas": areas[it[0].split()[0]]}, "company_no") for it in items])
+    monkeypatch.setattr(guess, "guess", lambda client, ua, name, *a, **kw: Guess(
+        f"https://{name.split()[0].lower()}.org.uk/", 1, 0.1, "names the firm", {"areas": areas[name.split()[0]]},
+        "company_no"))
     ids, stats = rsh.discover(ctx, Store(ctx), 5, budget_s=60)
     f = ctx.db.one("SELECT * FROM firms WHERE source='rsh'")
     assert stats["no_address"] == 2 and stats["added"] == 1 and stats["no_address_out"] == 1

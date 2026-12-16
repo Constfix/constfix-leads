@@ -95,10 +95,10 @@ def test_discover_listing_site_or_finder_then_store(ctx, web, monkeypatch):
     sa.crawl(ctx, 1)
     seen = {}
 
-    def fake_many(c, items, workers=8):
-        seen["items"] = items
-        return [Guess("https://birchblock.co.uk/", 1, 0.1, "names the firm", {}, "postcode") for _ in items]
-    monkeypatch.setattr(guess, "guess_many", fake_many)
+    def fake_guess(client, ua, name, no=None, postcode=None, alt_names=(), **kw):    # LEAD3: rolling pool
+        seen.setdefault("items", []).append((name, no, postcode, list(alt_names)))
+        return Guess("https://birchblock.co.uk/", 1, 0.1, "names the firm", {}, "postcode")
+    monkeypatch.setattr(guess, "guess", fake_guess)
     ids, stats = sa.discover(ctx, Store(ctx), 10)
     assert stats["added"] == 2 and stats["listing_site"] == 1 and stats["guessed"] == 1
     assert seen["items"] == [("Birch Block Management Ltd", None, "KT1 1AA", ["Birch Block Management"])]

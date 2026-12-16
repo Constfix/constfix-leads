@@ -256,53 +256,66 @@ def discover(ctx, store: Store, max_new: int, budget_s: float = 300.0) -> tuple[
     workers = int(_tun(ctx, "guess_workers", 8) or 8)
     ids: list[int] = []
     stats = {"looked_at": 0, "listing_site": 0, "guessed": 0, "added": 0}
-    while len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
-        rows = ctx.db.all("SELECT * FROM safeagent_members WHERE state='new' ORDER BY first_seen, sid LIMIT ?",
-                          (BATCH,))
-        if not rows:
-            break
-        todo = []
-        for r in rows:
-            stats["looked_at"] += 1
-            names = [r["name"]] + ([r["legal_name"]] if r["legal_name"] else [])
-            if any(store.name_blocked(n) for n in names):
-                _done(ctx, r["sid"], "name on the do-not-contact / client / chain list")
-                continue
-            if store.known_name(r["name"]):
-                _done(ctx, r["sid"], "already a firm we know (same name)")
-                continue
-            if r["url"] and homepage(r["url"]):
-                stats["listing_site"] += 1
-                todo.append((r, homepage(r["url"]), "listing link", None))
-            else:
-                todo.append((r, None, None, None))
-        need = [(r["legal_name"] or r["name"], None, r["postcode"], [r["name"]] if r["legal_name"] else [])
-                for r, site, _, _ in todo if not site]
-        guesses = iter(guess.guess_many(ctx, need, workers=workers)) if need else iter(())
-        for r, site, how, proof in todo:
-            if not site:
-                g = next(guesses)
-                if not g.site:
-                    _done(ctx, r["sid"], f"no website found ({g.reason})")
+    def add(r, site, how, proof) -> None:
+        area = r["area"]
+        kw = f"safeagent:{area}"
+        kw_id = keywords.ensure(ctx, kw, SOURCE, "core", area)
+        fid = store.add(name=r["legal_name"] or r["name"], website=site, source=SOURCE, keyword=kw, segment="core",
+                        firm_type=FIRM_TYPE, postcode=r["postcode"],
+                        evidence={"listing": "SafeAgent find-an-agent", "how": how, "proof": proof})
+        if fid:
+            ids.append(fid)
+            stats["added"] += 1
+            ctx.db.execute("UPDATE keywords SET found=found+1 WHERE id=?", (kw_id,))
+            _done(ctx, r["sid"], "added as a firm (checker next)", fid)
+        else:
+            _done(ctx, r["sid"], "website already known / in contact history / duplicate name")
+
+    def result(r, g) -> None:           # one finished website lookup (caller's thread)
+        flying.discard(r["sid"])
+        if not g.site:
+            _done(ctx, r["sid"], f"no website found ({g.reason})")
+            return
+        if (g.hints or {}).get("captcha"):
+            _done(ctx, r["sid"], "website loads a CAPTCHA everywhere")
+            return
+        stats["guessed"] += 1
+        add(r, g.site, g.reason, g.proof)
+
+    # LEAD3 16 Dec: a rolling pool - each lookup starts as soon as a worker is free and its result is added as it
+    # arrives (no batch waiting for its slowest site); never more in flight than firms still wanted (max_new)
+    pool = guess.LookupPool(ctx, workers)
+    flying: set = set()                 # members being looked up (still 'new' in the table until their result)
+    try:
+        stop = False
+        while not stop and len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
+            rows = [r for r in ctx.db.all("SELECT * FROM safeagent_members WHERE state='new' ORDER BY first_seen, "
+                                          "sid LIMIT ?", (BATCH + len(flying),)) if r["sid"] not in flying][:BATCH]
+            if not rows:
+                break
+            for r in rows:
+                stats["looked_at"] += 1
+                names = [r["name"]] + ([r["legal_name"]] if r["legal_name"] else [])
+                if any(store.name_blocked(n) for n in names):
+                    _done(ctx, r["sid"], "name on the do-not-contact / client / chain list")
                     continue
-                if (g.hints or {}).get("captcha"):
-                    _done(ctx, r["sid"], "website loads a CAPTCHA everywhere")
+                if store.known_name(r["name"]):
+                    _done(ctx, r["sid"], "already a firm we know (same name)")
                     continue
-                site, how, proof = g.site, g.reason, g.proof
-                stats["guessed"] += 1
-            area = r["area"]
-            kw = f"safeagent:{area}"
-            kw_id = keywords.ensure(ctx, kw, SOURCE, "core", area)
-            fid = store.add(name=r["legal_name"] or r["name"], website=site, source=SOURCE, keyword=kw, segment="core",
-                            firm_type=FIRM_TYPE, postcode=r["postcode"],
-                            evidence={"listing": "SafeAgent find-an-agent", "how": how, "proof": proof})
-            if fid:
-                ids.append(fid)
-                stats["added"] += 1
-                ctx.db.execute("UPDATE keywords SET found=found+1 WHERE id=?", (kw_id,))
-                _done(ctx, r["sid"], "added as a firm (checker next)", fid)
-            else:
-                _done(ctx, r["sid"], "website already known / in contact history / duplicate name")
+                if r["url"] and homepage(r["url"]):
+                    stats["listing_site"] += 1
+                    add(r, homepage(r["url"]), "listing link", None)
+                    continue
+                if not pool.room(lambda: max_new - len(ids), result):
+                    stop = True
+                    break
+                flying.add(r["sid"])
+                pool.start((r["legal_name"] or r["name"], None, r["postcode"],
+                            [r["name"]] if r["legal_name"] else []), r)
+        pool.drain(result)
+    finally:
+        pool.close()
+    stats["lookups_peak"] = pool.peak
     stats["seconds"] = round(time.monotonic() - t0, 1)
     stats["left"] = ctx.db.scalar("SELECT COUNT(*) FROM safeagent_members WHERE state='new'", default=0)
     ctx.db.log_event("safeagent_run", source="safeagent", data=stats)

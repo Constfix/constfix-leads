@@ -497,6 +497,12 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
     # Ray (16 Dec 02:41): the 500 counts only forms the site ACCEPTED; 'tried' = every click (forms.cap_counts)
     by_attempts = str(_lim(limits, "forms", "cap_counts", default="accepted") or "accepted").lower().startswith("attempt")
     tried = cnt["sent"] + cnt["unconfirmed"] + cnt["failed"] + cnt["dry run"]
+    if not dry_run:                # LEAD3: every real Send click, the same count as the attempts ceiling
+        from ..forms.clicks import clicks_between
+        try:
+            tried = clicks_between(c, a, b)
+        except sqlite3.Error:
+            pass
     done = (cnt["sent"] + cnt["unconfirmed"] + cnt["dry run"]) if by_attempts else (cnt["sent"] + cnt["dry run"])
     if now.weekday() in days and now < end:
         hours_left = (end - max(now, start)).total_seconds() / 3600

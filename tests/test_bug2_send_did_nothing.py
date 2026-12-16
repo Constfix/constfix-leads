@@ -335,3 +335,35 @@ def test_a_required_question_that_shows_late_snaps_back_or_is_tiles_gets_answere
         assert p.get(field), p
     else:
         assert any(k.startswith("svc") for k in p), p
+
+
+@pytest.mark.by_hand_off
+def test_a_mailto_form_with_no_stored_address_keeps_the_address_it_opens_and_goes_to_email(live, site, browser,
+                                                                                            monkeypatch):
+    """Live 16 Dec: pulat / protecfiresafety / gatetosolutions stayed on 'none' - their mailto form named an address,
+    but the firm had no stored contact. The address the form opens (form action mailto:, on the firm's own domain) is
+    published on their own page: kept as a contact, then the normal checks decide (email lane when it passes)."""
+    from leadbot.checker import apis
+    monkeypatch.setattr(apis, "mx_lookup", lambda d: True)               # their domain takes mail (no DNS in tests)
+    fid = add_firm(live, site, "mailto.html", key="mailto")              # action="mailto:info@mailto.test"
+    _run(live, browser)
+    assert not Handler.posts
+    c = live.db.one("SELECT * FROM contacts WHERE firm_id=?", (fid,))
+    assert c is not None and c["email"] == "info@mailto.test" and c["published_on_own_site"] == 1   # old: no contact
+    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "email"
+    assert _event(live, "form_mailto_to_email", fid)["address"] == "info@…"
+
+
+@pytest.mark.by_hand_off
+def test_a_mailto_form_to_another_firms_address_is_never_kept(live, site, browser):
+    fid = add_firm(live, site, "mailto.html", key="otherfirm")           # opens info@mailto.test: not its domain
+    _run(live, browser)
+    assert live.db.one("SELECT 1 FROM contacts WHERE firm_id=?", (fid,)) is None
+    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "none"
+
+
+def test_mailto_address_reading():
+    from leadbot.forms.inspect import _mailto_address
+    assert _mailto_address("mailto:Info@Firm.co.uk?subject=Hi") == "info@firm.co.uk"
+    assert _mailto_address("MAILTO:a%40b.co.uk") == "a@b.co.uk"
+    assert _mailto_address("/send.php") == "" and _mailto_address(None) == "" and _mailto_address("mailto:") == ""
