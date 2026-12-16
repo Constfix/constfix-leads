@@ -241,7 +241,8 @@ def test_daily_cap_and_switch(table):
 
 def test_live_config_has_the_switch_and_cap(ctx):
     c = rmc_self.cfg(ctx)
-    assert c["enabled"] is True and c["lookups_per_day"] == 3000 and c["scan_requests_per_run"] == 40
+    assert c["enabled"] is True and c["scan_requests_per_run"] == 40
+    assert c["lookups_per_day"] == 200          # v21 (BLOCKLINE): live 2,153 lookups -> 1 form-capable; a small trial
     import collections.abc
     assert isinstance(ctx.tunables.get("finder", "rmc_self"), collections.abc.Mapping)
 

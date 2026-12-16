@@ -79,9 +79,9 @@ def test_same_mailbox_bounced_at_a_twin_domain(live):
     assert A.static_hold(live, contact(live, fid, "lettings@stackandbonner.com")) is None
     live.db.execute("CREATE TABLE IF NOT EXISTS ray_dead_addresses (address TEXT PRIMARY KEY, domain TEXT, "
                     "first_seen TEXT, last_seen TEXT, times INT, status TEXT, kind TEXT, cause TEXT, diag TEXT)")
-    live.db.execute("INSERT INTO ray_dead_addresses VALUES ('sales@stack-and-bonner.co.uk','stack-and-bonner.co.uk',"
-                    "'x','x',1,'5.1.1','hard','no mailbox','')")
-    assert "twin domain" in A.static_hold(live, contact(live, fid, "sales@stackandbonner.com"))
+    live.db.execute("INSERT INTO ray_dead_addresses VALUES ('office@stack-and-bonner.co.uk','stack-and-bonner.co.uk',"
+                    "'x','x',1,'5.1.1','hard','no mailbox','')")       # B4: office@ (sales@ is a department now)
+    assert "twin domain" in A.static_hold(live, contact(live, fid, "office@stackandbonner.com"))
 
 
 def test_contact_sendable_and_pick_contact_use_the_rules(live):

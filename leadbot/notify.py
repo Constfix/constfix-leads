@@ -156,9 +156,12 @@ def route(n, text: str, kw: dict) -> bool:
         return True
     page = appsettings.NOTIFY_KINDS[kind][2]
     url = page_url(base, page, mid if page == "inbox" else None)
+    keyboard = [[{"text": OPEN_LABEL, "web_app": {"url": url}}]]
+    quick = _buttons({"buttons": [kw.get("quick") or []]})[:2]   # one-tap answers on the chat line too (the
+    if quick:                                                     # interested-reply alert's "I've answered")
+        keyboard.append([{"text": label, "callback_data": data} for label, data in quick])
     payload: dict[str, Any] = {"chat_id": owner, "text": kw.get("short") or short_line(body),
-                               "disable_web_page_preview": True,
-                               "reply_markup": {"inline_keyboard": [[{"text": OPEN_LABEL, "web_app": {"url": url}}]]}}
+                               "disable_web_page_preview": True, "reply_markup": {"inline_keyboard": keyboard}}
     if mode == "silent":
         payload["disable_notification"] = True
     try:
@@ -187,6 +190,25 @@ def launcher(n, text: str = LAUNCH_TEXT, chat_id: Any = None) -> bool:
     except Exception as e:
         log.warning("launcher reply failed: %s", type(e).__name__)
         return False
+
+
+def done_by_button(db, data: str, note: str) -> int:
+    """A button tapped in the CHAT: the app's messages that carry the same button are done too (no second tap there).
+    -> messages marked."""
+    ensure(db)
+    if not data:
+        return 0
+    n = 0
+    for r in db.all("SELECT id, buttons FROM app_inbox WHERE done_at IS NULL AND buttons LIKE ?",
+                    ("%" + json.dumps(str(data)[:64]) + "%",)):
+        try:
+            if any(b[1] == data for b in json.loads(r["buttons"] or "[]")):
+                db.execute("UPDATE app_inbox SET done_at=datetime('now'), done_note=? WHERE id=? AND done_at IS NULL",
+                           (note[:300], r["id"]))
+                n += 1
+        except (ValueError, TypeError, IndexError):
+            continue
+    return n
 
 
 # ------------------------------------------------------------------ the app's Messages page

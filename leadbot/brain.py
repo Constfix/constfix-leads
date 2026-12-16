@@ -221,7 +221,7 @@ def source_trial_report(ctx) -> str:
     keep, cancel = [], []
     for s, d in stats.items():
         base = s.split(":")[0]
-        if base not in ("places", "brave", "hunter"):
+        if base not in ("places", "brave", "hunter", "mojeek"):
             continue
         lines.append(f"{base}: {d['forms'] or 0} form leads, {d['positive'] or 0} positive replies, "
                      f"${d['cost_usd']} (${d['cost_per_form'] or 0} per form lead)")

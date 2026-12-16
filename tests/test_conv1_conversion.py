@@ -605,3 +605,130 @@ def test_refind_gives_script_only_captcha_firms_one_look(lane, site, browser):
     assert out["found"] == 1, out
     assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (good,)) == "form"
     assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (bad,)) == "none"
+
+
+# ---------------------------------------------------------------- 13. email-lane firms kept out only by that script
+def test_unemailed_email_lane_firms_parked_only_by_an_unused_script_get_their_form_back(lane, site, browser,
+                                                                                         monkeypatch):
+    """Lead 16 Dec: ~66 email-lane firms are there only because of 'reCAPTCHA script, no other form on the page uses
+    it'. Never emailed -> one look; a usable form -> the forms lane (what Ray's target counts). Already emailed (an
+    email drafted, queued or sent), a big block manager or a CAPTCHA in the form -> stay as they are."""
+    import json
+    from leadbot.checker import big_managers
+    from leadbot.forms import refind as RF
+    from leadbot.forms.inspect import inspect_form
+    big_managers.ensure_columns(lane.db)
+    monkeypatch.setattr(big_managers, "min_blocks", lambda ctx: 20)          # live: 20+ blocks get emails (off in tests)
+    sig = {"has_form": True, "captcha": True, "captcha_signals": ["page:reCAPTCHA script, no other form on the page uses it"]}
+    ids = {}
+    for k, notes in (("fresh", sig), ("emailed", sig), ("big", sig),
+                     ("inform", {**sig, "captcha_signals": ["form:reCAPTCHA tick box in the form"]})):
+        fid = add_firm(lane, site, "conv1_rc_unused.html", key=f"eml_{k}")
+        lane.db.execute("UPDATE firms SET channel='email', form_notes=? WHERE id=?", (json.dumps(notes), fid))
+        ids[k] = fid
+    lane.db.insert("INSERT INTO messages(firm_id, channel, kind, body, status) VALUES (?,?,?,?,?)",
+                   (ids["emailed"], "email", "first", "x", "queued"))
+    lane.db.execute("UPDATE firms SET big_blocks=40 WHERE id=?", (ids["big"],))
+    assert [r["id"] for r in RF.email_candidates(lane, 10)] == [ids["fresh"]]
+    out = RF.run(lane, inspect=lambda ctx, fid: inspect_form(ctx, fid, browser=browser))
+    assert out.get("email_found") == 1, out
+    ch = {k: lane.db.scalar("SELECT channel FROM firms WHERE id=?", (v,)) for k, v in ids.items()}
+    assert ch == {"fresh": "form", "emailed": "email", "big": "email", "inform": "email"}
+
+
+# ---------------------------------------------------------------- 14. a phone country picker on another country
+def test_phone_country_picker_on_germany_is_set_to_the_uk(lane, site, browser):
+    """Live #778 wfs.uk.com: the picker said 'Germany (Deutschland): +49', so our number never passed their check.
+    Now it is set to United Kingdom (true for us) the way a person does it, before our number goes in."""
+    m = _send(lane, site, browser, "conv1_iti_de.html")
+    assert m["status"] == "sent", (m["blocked_reason"],)
+    posted = [b for p, b in Handler.posts if p == "/api/enquiry"]
+    assert posted and posted[-1].get("country") == "gb", posted
+
+
+def test_wpforms_conditional_required_fields_hidden_until_new_customer(lane, site, browser):
+    """Live #778 wfs.uk.com: required fields hidden by their conditional logic made the browser's own check fail for
+    ever on a novalidate form ('browser validation stopped the form', Send never pressed). Now: 'New Customer'
+    (true for us), then the fields that appear are answered honestly (ConstFix Ltd, our postcode, sector Other)."""
+    m = _send(lane, site, browser, "conv1_wpforms_conditional.html")
+    assert m["status"] == "sent", (m["blocked_reason"],)
+    b = [x for p, x in Handler.posts if p == "/api/enquiry"][-1]
+    assert b.get("wpforms[fields][8]") == "New Customer", b
+    assert b.get("wpforms[fields][7]") == "Other" and b.get("wpforms[fields][10]") and b.get("wpforms[fields][9]"), b
+
+
+# ---------------------------------------------------------------- 15. a chat widget is never the form (R3 card 3)
+def test_a_chat_widget_box_is_never_picked_and_the_real_form_is(lane, site, browser):
+    """A chat widget that draws its box open on load (a Tawk-style container holding a message box): the bot never
+    types into it (that would start a live chat); the firm's real form on the same page is still the one sent."""
+    m = _send(lane, site, browser, "conv1_chat_widget.html")
+    assert m["status"] == "sent", (m["blocked_reason"],)
+    assert any(p == "/api/enquiry" for p, _ in Handler.posts)
+    assert not any(p == "/api/chat-start" for p, _ in Handler.posts)
+
+
+def test_a_page_with_only_a_chat_box_has_no_form(lane, site, browser):
+    Handler.posts.clear()
+    fid = add_firm(lane, site, "conv1_chat_widget.html?v=chatonly", key="chatonly")
+    submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    # never the chat box: no chat started, none of our words in it (the finder may still find their real contact
+    # page elsewhere on the site, as for any page without a form)
+    assert not any(p == "/api/chat-start" or "chat_message" in b for p, b in Handler.posts), Handler.posts
+    m = lane.db.one("SELECT mailbox FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    assert m is None or "conv1_chat_widget" not in (m["mailbox"] or "")
+
+
+def test_chat_frames_and_containers_are_recognised():
+    from leadbot.forms import chat as CH
+    for u in ("https://embed.tawk.to/abc/default", "https://secure.livechatinc.com/licence/1/v2/open_chat.cgi",
+              "https://widget.intercom.io/widget/x", "https://js.driftt.com/core/chat", "https://client.crisp.chat/x",
+              "https://app.hubspot.com/conversations-visitor/123/threads"):
+        assert CH.is_chat_frame(u), u
+    for u in ("https://www.firm.co.uk/contact", "https://js.hsforms.net/forms/embed/v2.js", "about:blank",
+              "https://forms.office.com/r/x", "https://www.google.com/recaptcha/api2/anchor"):
+        assert not CH.is_chat_frame(u), u
+
+
+# ---------------------------------------------------------------- 16. Material UI: drawn Region list + privacy switch
+def test_mui_region_list_and_privacy_switch_unlock_send(lane, site, browser):
+    """Live #776 burstone.com: MUI 'Region *' (drawn list over a see-through required input, options in a pop-over at
+    the end of the page) and an 'I accept the privacy policy' switch keep Send greyed out until both are set. The
+    region gets the true answer (London), the privacy switch is ticked (Ray: privacy acceptances are ticked)."""
+    m = _send(lane, site, browser, "conv1_mui.html")
+    assert m["status"] == "sent", (m["blocked_reason"],)
+    b = [x for p, x in Handler.posts if p == "/api/enquiry"][-1]
+    assert b.get("region") == "London" and b.get("policy") == "on", b
+
+
+# ---------------------------------------------------------------- 17. one rule for CAPTCHA forms, whenever it shows
+@pytest.mark.captcha_queue_off
+@pytest.mark.parametrize("addr", [True, False])
+def test_confirm_human_after_send_takes_the_same_route_as_a_captcha_form_at_check_time(lane, site, browser, addr):
+    """Lead 16 Dec: at check time a CAPTCHA form goes to the email lane when an address passes the email rules; a
+    'confirm you're human' refusal after Send sent the firm to Ray's CAPTCHA queue and from there to 'none'. Now one
+    rule: email when the address passes every email rule, else none (queue off, as live)."""
+    fid = add_firm(lane, site, "proof.html?p=human", key=f"human{int(addr)}")
+    if addr:
+        _good_contact(lane, fid, f"info@human{int(addr)}.test")
+    submit_due_forms(lane, 3, browser=browser, sleep=lambda s: None)
+    m = lane.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    assert m["blocked_reason"].startswith("CAPTCHA refused"), m["blocked_reason"]
+    assert lane.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == ("email" if addr else "none")
+
+
+@pytest.mark.captcha_queue_off
+def test_captcha_route_never_emails_a_broken_firewalled_or_no_sales_firm(fctx):
+    import json
+    from leadbot.checker.recheck import captcha_route
+    from leadbot.forms import prefilter as PF
+    ids = {}
+    for k, notes in (("ok", {}), ("fw", {"form_problem": "their firewall turned the form away (HTTP 403)"}),
+                     ("nosales", {"no_solicitation": True}), ("broken", {})):
+        fid = fctx.db.insert("INSERT INTO firms(name, domain, source, status, channel, form_notes) VALUES (?,?,?,?,?,?)",
+                             (k, f"{k}.test", "test", "verified", "form", json.dumps(notes)))
+        _good_contact(fctx, fid, f"info@{k}.test")
+        ids[k] = fid
+    fctx.db.kv_set(f"{PF.FILTER}{ids['broken']}", json.dumps({"kind": "broken", "why": "x", "at": "2026-12-15",
+                                                              "until": "2027-02-13"}))
+    assert {k: captcha_route(fctx, v) for k, v in ids.items()} == {"ok": "email", "fw": "none", "nosales": "none",
+                                                                   "broken": "none"}

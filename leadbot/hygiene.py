@@ -630,7 +630,7 @@ class ClientGuard:
 
 def guard_names(ctx) -> list[str]:
     from .importer import NEVER_COLD_NAMES
-    names = [r["value"] for r in ctx.db.all("SELECT value FROM suppression WHERE kind='name'")]
+    names = [r["value"] for r in ctx.db.all("SELECT value FROM suppression WHERE kind='name' AND cleared IS NULL")]
     return [*NEVER_COLD_NAMES, *names]
 
 
@@ -715,7 +715,7 @@ def client_guard(ctx, pages: int | None = None, source: str | None = None) -> di
         if no:
             numbers.setdefault(no, "a guarded firm")
     phones: dict[str, str] = {}
-    for r in db.all("SELECT value FROM suppression WHERE kind='phone'"):
+    for r in db.all("SELECT value FROM suppression WHERE kind='phone' AND cleared IS NULL"):
         p = norm_phone(r["value"])
         if p:
             phones[p] = "a do-not-contact number"

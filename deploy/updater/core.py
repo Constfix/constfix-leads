@@ -234,6 +234,7 @@ MODULES: dict[str, dict] = {
     # --loosened: read-only list; --watch (B6): read-only per-day supply / rotation-wave / opt-out watch, last 7 days
     "supply": {"pos": set(), "flags": {"--report": None, "--loosened": None, "--watch": None}},
     "finder.source_score": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 120)}},  # IMP1 (read-only)
+    "finder.claude_sites": {"pos": set(), "flags": {"--measure": None, "--days": _int(1, 120)}},  # BLOCKB (read-only)
     "checker.segment_rescue": {"pos": set(), "flags": {"--limit": _int(1, 2000)}},   # IMP1: dry run only (no --apply)
     # read-only live parse of one directory config (no URL argument: the config's own start URLs; nothing stored)
     "tools.dircheck": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--pages": _int(1, 3),
@@ -286,6 +287,10 @@ MODULES: dict[str, dict] = {
     # way the forms lane does (robots.txt, honest user agent), types / ticks / sends nothing, stores nothing.
     "forms.outline": {"pos": set(), "flags": {"--message": _int(1, 99_999_999)}},
     "forms.retry_gate": {"pos": set(), "flags": {"--report": None}},    # CONV1: retries held back (read-only)
+    # CONV1: the AI opening line for Ray to approve - 10 real examples, nothing stored or sent (its own $0.05 allowance)
+    "outreach_mail.ai_line": {"pos": set(), "flags": {"--preview": None, "--n": _int(1, 10)}},
+    # CONV1 (R3 live-chat card 1): chat widgets on firms without a usable form - page cache only, no network, no writes
+    "tools.chatprobe": {"pos": set(), "flags": {"--report": None, "--examples": _int(1, 50)}},
     # SUPPLY1 16 Dec: email-lane firms looked at again with today's form finder. --report reads counts only; --sample
     # loads up to 30 waiting firms' pages like the checker does (robots.txt, honest user agent), stores nothing.
     # (No --undo / --apply here.)
@@ -320,6 +325,8 @@ MODULES: dict[str, dict] = {
     "finder.charities": {"pos": set(), "flags": {"--report": None, "--measure": None}},
     # BLOCKB 16 Dec: Co-operatives UK housing co-ops - report, or the read-only measure (the CSV to a temp folder)
     "finder.coops": {"pos": set(), "flags": {"--report": None, "--measure": None}},
+    # BLOCKB 16 Dec: CQC care directory - report, or the read-only measure (the ODS to a temp folder, counts)
+    "finder.cqc": {"pos": set(), "flags": {"--report": None, "--measure": None}},
     # BLOCKB P3 16 Dec: automatic outcomes (lead_outcomes) - read-only report
     "lead_outcomes": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 365)}},
     # IMP6 16 Dec: SafeAgent - report, or the read-only probe (robots, the terms' lines on automated use, one search)
@@ -336,10 +343,20 @@ MODULES: dict[str, dict] = {
     # rows, company holders / managers (company names only); throw-away files, nothing stored
     "finder.licensing": {"pos": set(), "flags": {"--probe": None, "--report": None, "--files": _int(0, 12),
                                                  "--councils": None}},
+    # B4 16 Dec: council business-rates (NNDR) lists - read-only probe: catalogue searches + each London borough's own
+    # site (sitemaps -> business-rates data / FOI pages, their re-use / 'not for marketing' sentences, files linked),
+    # inside up to --files CSV / XLSX files: columns, company ratepayers only (counts, company names), nothing stored.
+    # --part 1..3 = a third of the boroughs per run (each under the 10-minute limit); --council = one borough.
+    # Barnet and Camden are never read. --report: what the (OFF) source loaded and why rows were left (read-only).
+    "finder.rates": {"pos": set(), "flags": {"--probe": None, "--report": None, "--files": _int(0, 12),
+                                             "--part": _int(1, 3), "--council": WORD}},
     # IMP6 16 Dec: would the society / regulator registration-number proof confirm the housing providers still 'not
     # confirmed corporate'? Crawl cache only, read-only Companies House look-ups (at most --ch-max)
     "checker.society": {"pos": set(), "flags": {"--housing": None, "--limit": _int(1, 200), "--ch-max": _int(0, 100)}},
     "checker.records": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},   # dry run only: no --apply here
+    # B4 16 Dec: role words stored as first names (cleared nightly, kept in first_name_was) and firms whose only
+    # addresses are valuations / sales / new-homes / careers / accounts inboxes (held) - read-only report
+    "checker.contact_names": {"pos": set(), "flags": {"--report": None, "--examples": _int(1, 60)}},
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
     "checker.oddities": {"pos": set(), "flags": {"--report": None, "--status": _choice("verified", "contacted"),
                                                  "--limit": _int(1, 5000)}},
@@ -369,6 +386,9 @@ MODULES: dict[str, dict] = {
     "finder.agent_fold": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 50)}},  # ENH1: agent fold (read-only)
     "finder.agent_relink": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 80)}},  # LEAD3: lost agents (read-only)
     "finder.wrong_site": {"pos": set(), "flags": {"--report": None}},   # LEAD3: R6 / R7 wrong-site sweep (read-only)
+    "finder.brave": {"pos": set(), "flags": {"--report": None}},   # LEAD3: what is kept from Brave results (read-only)
+    "finder.slug_rerun": {"pos": set(), "flags": {"--report": None}},   # LEAD3 F1: re-run tiers (read-only)
+    "finder.claude_search": {"pos": set(), "flags": {"--report": None, "--probe": None, "--n": _int(1, 5)}},  # LEAD3
     # LEAD3: subcontract judge dry run on the last days' competitor rejects (crawl cache, no AI; <= 60 CH profiles)
     "checker.subcontract": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30), "--top": _int(1, 100),
                                                     "--ch-max": _int(0, 60)}},

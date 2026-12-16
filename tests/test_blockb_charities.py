@@ -91,7 +91,8 @@ def test_filters_keep_corporate_housing_charities_in_our_area_only(ctx, files):
     counts = [0] * len(C.STEPS)
     kept = list(C.read(files["charity"], c, housing, counts))
     assert [k["name"] for k in kept] == ["St Example Almshouses", "Example Housing Trust Limited"]
-    assert counts == [10, 9, 8, 7, 6, 5, 4, 3, 2]                 # one row drops at each step
+    assert counts == [10, 9, 8, 7, 6, 5, 4, 3, 2, 2, 2]           # one row drops at each step (both housing-word /
+                                                                   # national steps: tests/test_charities_housing_filter)
     assert kept[0]["is_cio"] == 1 and kept[0]["company_no"] is None and kept[1]["company_no"] == "01234567"
     assert kept[0]["area"] == "SE" and kept[0]["domain"] == "example1.org.uk" and kept[0]["income"] == 250000
     for k in kept:                                                 # never a person's data, never an address line

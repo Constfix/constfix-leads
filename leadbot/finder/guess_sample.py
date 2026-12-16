@@ -55,9 +55,11 @@ def why(trace: list[dict], g) -> str:
 
 
 def run(db, client, ua: str, sic: str = "68320", n: int = 50, seed: int = 1, workers: int = 8,
-        look=None, officers=None) -> str:
+        look=None, officers=None, ch_search=None) -> str:
     """officers: company number -> current officers' postcodes (one Companies House call); with it a third pass
-    ('officers') adds officer_proof to the wide shapes."""
+    ('officers') adds officer_proof to the wide shapes. ch_search: name -> Companies House search records; with it a
+    'slug' pass (LEAD3 F1) adds the strict full-name-domain proof - measured here read-only, whatever
+    guess.FIXFLAGS 'slug_proof' says - and lists every site it would take, for a person to spot-check."""
     rows = sample(db, sic, n, seed)
     if not rows:
         return f"no looked-up {sic} companies without a website"
@@ -70,6 +72,8 @@ def run(db, client, ua: str, sic: str = "68320", n: int = 50, seed: int = 1, wor
         modes = [("before", {}), ("after", wide)]
         if officers is not None:
             modes.append(("officers", {**wide, "officer_postcodes": lambda no=r["company_no"]: officers(no)}))
+        if ch_search is not None:
+            modes.append(("slug", {**wide, "slug": G.SlugCheck(None, search=ch_search)}))
         for mode, kw in modes:
             tr: list = []
             try:
@@ -84,7 +88,8 @@ def run(db, client, ua: str, sic: str = "68320", n: int = 50, seed: int = 1, wor
         res = list(pool.map(one, rows))
     lines = [f"Website lookups again for {len(rows)} SIC {sic} companies that got no site (read-only, nothing stored)"]
     totals = {}
-    modes = ("before", "after", "officers") if officers is not None else ("before", "after")
+    modes = ("before", "after") + (("officers",) if officers is not None else ()) + \
+        (("slug",) if ch_search is not None else ())
     for mode in modes:
         c = Counter(why(o[mode][1], o[mode][0]) for _r, o in res)
         hits = sum(1 for _r, o in res if o[mode][0].site)
@@ -106,6 +111,17 @@ def run(db, client, ua: str, sic: str = "68320", n: int = 50, seed: int = 1, wor
         lines.append("Sites found (proof):")
         lines += [f"  {r['name'][:46]:46} {o['officers'][0].site} ({o['officers'][0].proof})"
                   for r, o in res if o["officers"][0].site]
+    if "slug" in totals:
+        base = totals.get("officers", totals["after"])
+        g3 = totals["slug"] - base
+        lines.append(f"Full-name domain proof (slug, F1) on top: {g3:+d} site(s) on {len(rows)} "
+                     f"({g3 / len(rows):+.0%} of lookups). SPOT-CHECK each before switching guess.FIXFLAGS 'slug_proof' on:")
+        lines += [f"  {r['name'][:46]:46} {r['company_no']} {o['slug'][0].site}"
+                  for r, o in res if o["slug"][0].site and o["slug"][0].proof == "slug"]
+        lines.append("Why the others stopped (slug pass, firms whose site names them):")
+        c = Counter(str(t.get("result"))[6:] for _r, o in res for t in o["slug"][1]
+                    if str(t.get("result", "")).startswith("slug: "))
+        lines += [f"    {v:3}  {k}" for k, v in c.most_common()]
     return "\n".join(lines)
 
 
@@ -134,8 +150,17 @@ def main(argv: list[str] | None = None) -> int:
         return {((i.get("address") or {}).get("postal_code") or "").upper().strip()
                 for i in r.json().get("items", []) or [] if not i.get("resigned_on")} - {""}
 
+    def search(name: str) -> list[dict]:
+        r = client.get("https://api.company-information.service.gov.uk/search/companies",
+                       params={"q": name, "items_per_page": 20}, auth=(st.companies_house_key, ""))
+        if r.status_code != 200:
+            return []
+        return [{"name": i.get("title"), "number": i.get("company_number"), "status": i.get("company_status")}
+                for i in r.json().get("items", []) or []]
+
     print(run(db, client, USER_AGENT, a.sic, a.n, a.seed,
-              officers=officers if st.companies_house_key else None))
+              officers=officers if st.companies_house_key else None,
+              ch_search=search if st.companies_house_key else None))
     return 0
 
 

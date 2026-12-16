@@ -2,6 +2,13 @@
 
 $5 monthly credit (~1,000 queries) then $5 / 1,000: every request checks ctx.budget.can_spend('brave') first and
 records one unit after a successful response.
+
+LEAD3 16 Dec (lead decision on Brave's API terms s.3(b)(i): no storing / caching / database of Search Results): a
+result is only a TRANSIENT POINTER. The bot visits the firm's own site and keeps only what that site and Companies
+House show: the firm's own domain (homepage), its name from its own home page (og:site_name / its own title; else
+the domain as a placeholder the checker replaces with the Companies House or og:site_name name). Never a result's
+title, snippet or URL beyond the firm's own domain. The 'portals' templates (they stored result titles and URLs as
+tasks in Ray's queue) no longer run.
 """
 from __future__ import annotations
 
@@ -95,48 +102,56 @@ def search(ctx, store: Store, q: str, note: str = "search") -> list[dict] | None
 
 
 def title_name(title: str, query: str, domain: str) -> str:
-    """Placeholder firm name from a result title: the part with fewest query words."""
-    parts = [p.strip() for p in re.split(r"\s+[|\-–—:]\s+", title or "") if p.strip()]
+    """A name from a page title: the part with fewest query words (LEAD3: only ever the firm's OWN page title)."""
+    parts = [p.strip() for p in re.split(r"\s+[|\-–—:·•]\s+", title or "") if p.strip()]
     qt = set(name_tokens(query))
     if not parts:
         return main_label(domain)
     return min(parts, key=lambda p: (len(set(name_tokens(p)) & qt), len(p)))[:120]
 
 
-def portal_hits(ctx, results: list[dict], query: str) -> int:
-    """'portals' keywords: list supplier/contractor registration pages for Ray (never sign up)."""
-    n = 0
-    for res in results[:8]:
-        title, url = res.get("title") or "", res.get("url") or ""
-        if not re.search(r"(?i)supplier|contractor|procurement|tender", title + " " + (res.get("description") or "")):
-            continue
-        if ctx.db.one("SELECT 1 FROM ray_queue WHERE kind='portal' AND (url=? OR title=?)", (url, title)):
-            continue
-        ctx.db.queue_for_ray("portal", title[:200], f"Found by web search '{query}'. Supplier/approved-contractor "
-                             "page for Ray to review; the bot never signs up or accepts terms.", url)
-        n += 1
-    return n
+def name_from_page(html: str | None, query: str, domain: str) -> str | None:
+    """The firm's name as its own home page gives it: og:site_name, else the name part of its <title>; None if
+    neither looks like a name (the checker's junk-name rules)."""
+    from bs4 import BeautifulSoup
+
+    from ..checker.names import junk_name
+    if not html:
+        return None
+    soup = BeautifulSoup(html, "lxml")
+    og = soup.find("meta", property="og:site_name") or soup.find("meta", attrs={"name": "application-name"})
+    cands = [" ".join(str((og.get("content") if og else "") or "").split())]
+    if soup.title:
+        cands.append(title_name(" ".join(soup.title.get_text(" ").split()), query, domain))
+    return next((c[:120] for c in cands if c and not junk_name(c)), None)
+
+
+def own_name(ctx, site: str, query: str, domain: str) -> str:
+    """The firm's name from its OWN home page (polite fetcher: robots, per-host delay, cache - the checker reads the
+    same page), else its domain as a placeholder. Never the search result's title."""
+    try:
+        page = ctx.fetcher.get(site)
+        html = page.text if page.ok else None
+    except Exception:                                            # noqa: BLE001 - a placeholder is fine
+        html = None
+    return name_from_page(html, query, domain) or domain
 
 
 def discover(ctx, store: Store, max_new: int) -> list[int]:
     ids: list[int] = []
-    for kw in keywords.pick(ctx, "brave", store.caps["brave"]):
+    for kw in keywords.pick(ctx, "brave", store.caps["brave"], exclude=("portals",)):   # LEAD3: never 'portals'
         if len(ids) >= max_new:
             break
         results = search(ctx, store, kw["query"])
         if results is None:
             break
-        if kw["segment"] == "portals":
-            portal_hits(ctx, results, kw["query"])
-            keywords.mark_run(ctx, kw["id"], 0)
-            continue
         new = 0
-        for res in results:
-            url = res.get("url") or ""
-            domain = norm_domain(url)
-            if len(ids) >= max_new or site_blocked(domain):
+        for res in results:                       # a transient pointer: only the firm's own homepage is kept
+            site = homepage(res.get("url") or "") or ""
+            domain = norm_domain(site)
+            if len(ids) >= max_new or site_blocked(domain) or not store.domain_new(domain):
                 continue
-            fid = store.add(name=title_name(res.get("title", ""), kw["query"], domain), website=homepage(url) or "",
+            fid = store.add(name=own_name(ctx, site, kw["query"], domain), website=site,
                             source="brave", keyword=kw["query"], segment=kw["segment"],
                             firm_type=keywords.firm_type_of(kw["query"], kw["area"]), area=kw["area"],
                             name_placeholder=True)
@@ -166,3 +181,141 @@ def find_website(ctx, store: Store, name: str, town: str | None, note: str = "we
         if distinct[0] in label or (len(distinct) > 1 and all(t[:5] in label for t in distinct[:2])):
             return homepage(url)
     return None
+
+
+# ---------------------------------------------------------------- existing firms named from result titles (LEAD3)
+RENAME_KEY = "brave_names_v1"
+
+
+def _cached_home(cache_dir, website: str | None) -> str | None:
+    import hashlib
+    import json
+    from pathlib import Path
+    if not cache_dir or not website:
+        return None
+    for u in dict.fromkeys([website, website.rstrip("/"), website.rstrip("/") + "/"]):
+        cp = Path(cache_dir) / (hashlib.sha256(u.encode()).hexdigest() + ".json")
+        try:
+            if cp.exists():
+                return json.loads(cp.read_text()).get("text") or None
+        except Exception:                                        # noqa: BLE001
+            continue
+    return None
+
+
+def name_now(db, firm, cache_dir) -> tuple[str, str]:
+    """(name, where from) for a firm found by web search, from what Companies House and its own site show."""
+    from ..checker.names import _ch_name_of, ch_name_checked, tidy_ch_name
+    ch = _ch_name_of(firm["corporate_evidence"]) or ch_name_checked(db, firm["id"])
+    if ch:
+        return tidy_ch_name(ch)[:120], "companies_house"
+    dom = firm["domain"] or norm_domain(firm["website"]) or ""
+    own = name_from_page(_cached_home(cache_dir, firm["website"]), firm["keyword"] or "", dom)
+    if own:
+        return own, "own site"
+    return dom, "domain (placeholder)"
+
+
+PLACEHOLDER_OK = ("found", "rejected")     # never sent from: the domain placeholder is safe (the checker renames it)
+
+
+def action_of(firm, new: str, how: str) -> str:
+    """What the one-off sweep does with a firm found by web search:
+    'rename' (a Companies House / own-site name), 'placeholder' (domain; found / rejected firms), 'recheck' (domain
+    and back to the checker: a verified firm is never sent under a domain or a result title), 'keep' (already
+    contacted, or being checked: its name was checked and used; no registered or own-site name to swap in) or
+    'same'."""
+    if new == firm["name"]:
+        return "same"
+    if how != "domain (placeholder)":
+        return "keep" if firm["status"] == "checking" else "rename"
+    if firm["status"] in PLACEHOLDER_OK:
+        return "placeholder"
+    return "recheck" if firm["status"] == "verified" else "keep"
+
+
+def rename_plan(db, cache_dir) -> list[tuple]:
+    out = []
+    for f in db.all("SELECT * FROM firms WHERE source='brave' ORDER BY id"):
+        new, how = name_now(db, f, cache_dir)
+        out.append((f, new, how, action_of(f, new, how)))
+    return out
+
+
+def rename_sweep(ctx, apply: bool = True) -> dict | None:
+    """Once: every firm found by web search gets its name from Companies House or its own site (crawl cache, no web
+    request), never a search result's title (Brave's terms; BACKLOG bug 'Property Agent in London · Greater London
+    Properties'). Only the name (and, for verified firms left with their domain, the status) changes; events keep
+    the new name only, never the old title."""
+    if ctx.db.kv_get(RENAME_KEY):
+        return None
+    res = {"looked": 0, "rename": 0, "placeholder": 0, "recheck": 0, "keep": 0, "by": {}}
+    for f, new, how, act in rename_plan(ctx.db, getattr(ctx.settings, "cache_dir", None)):
+        res["looked"] += 1
+        if act == "same":
+            continue
+        res[act] += 1
+        if act == "keep" or not apply:
+            continue
+        res["by"][how] = res["by"].get(how, 0) + 1
+        if act == "recheck":
+            ctx.db.execute("UPDATE firms SET name=?, status='found', updated_at=datetime('now') "
+                           "WHERE id=? AND status='verified'", (new, f["id"]))
+        else:
+            ctx.db.execute("UPDATE firms SET name=?, updated_at=datetime('now') WHERE id=?", (new, f["id"]))
+        ctx.db.log_event("renamed", f["id"], "brave", {"to": new, "source": how, "recheck": act == "recheck",
+                                                       "why": "a web-search result title is never kept (LEAD3)"})
+    if apply:
+        ctx.db.kv_set(RENAME_KEY, ctx.now().isoformat())
+        ctx.db.log_event("brave_names_from_site", source="brave", data=res)
+    return res
+
+
+def report_lines(db, cache_dir) -> list[str]:
+    """Read-only: what the finder keeps from Brave, and the firms the rename sweep changes (new names only)."""
+    plan = rename_plan(db, cache_dir)
+    ch = [x for x in plan if x[3] != "same"]
+    by: dict = {}
+    for _f, _n, how, act in ch:
+        by[f"{act} ({how})"] = by.get(f"{act} ({how})", 0) + 1
+    done = db.kv_get(RENAME_KEY)
+    out = ["Brave results are transient pointers (LEAD3): kept per firm = its own homepage; its name from Companies "
+           "House / its own home page / its domain; never a result's title, snippet or other URL.",
+           f"Firms found by web search: {len(plan)}; one-off name sweep: {'ran ' + done[:16] if done else 'not run yet'}"
+           f"; names not from Companies House / own site / domain now: {len(ch)} "
+           f"({', '.join(f'{k} {v}' for k, v in sorted(by.items())) or 'none'})."]
+    try:
+        n = db.scalar("SELECT COUNT(*) FROM portal_subs WHERE found_by='search' AND title IS NOT NULL", default=0)
+        out.append(f"Fixflo portals found by search with a result title stored before this rule: {n} (no longer "
+                   f"used; kept - never deleted - for the lead to decide)")
+        q = db.scalar("SELECT COUNT(*) FROM ray_queue WHERE kind='portal' AND detail LIKE 'Found by web search%'",
+                      default=0)
+        out.append(f"Ray-queue 'portal' items made from search results before this rule: {q} (no new ones)")
+    except Exception:                                            # noqa: BLE001
+        pass
+    for f, new, how, act in ch[:30]:
+        out.append(f"  #{f['id']} {f['status']:10} {f['domain'] or '':34} -> {new[:44]} ({act}: {how})")
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    import sys as _sys
+    ap = argparse.ArgumentParser(prog="python -m leadbot.finder.brave",
+                                 description="Read-only: what is kept from Brave results; the name sweep.")
+    ap.add_argument("--report", action="store_true")
+    a = ap.parse_args(argv)
+    if not a.report:
+        ap.error("give --report (this command never changes anything)")
+    from ..audit import RODB
+    from ..config import load_settings
+    st = load_settings()
+    for line in report_lines(RODB(st.db_path), st.cache_dir):
+        print(line)
+    _sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main())

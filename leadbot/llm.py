@@ -56,13 +56,14 @@ class LLM:
         return bool(self.provider and self.key and self.model)
 
     def complete(self, system: str, user: str, max_tokens: int = 600, purpose: str = "",
-                 prefill: str | None = None) -> str:
+                 prefill: str | None = None, spend_provider: str = "llm") -> str:
         """The model's answer. prefill (Anthropic only): the assistant turn starts with this text (e.g. '{'), and the
         returned text does NOT include it. If the API refuses a prefilled turn (HTTP 400), it's retried once without
         and prefill is switched off for this client."""
         if not self.available:
             raise LLMError("LLM not configured (LLM_PROVIDER, LLM_KEY, LLM_MODEL)")
-        if self.monthly_cap_usd is not None and self.db is not None:
+        # CONV1: a caller with its own budget line (e.g. 'anthropic_lines', the AI opening line) checks its own cap
+        if spend_provider == "llm" and self.monthly_cap_usd is not None and self.db is not None:
             from datetime import datetime, timezone
             month = datetime.now(timezone.utc).strftime("%Y-%m-01 00:00:00")
             spent = self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE provider='llm' AND ts>=?", (month,), 0.0)
@@ -118,8 +119,8 @@ class LLM:
         if self.db is not None:
             pin, pout = DEFAULT_PRICES.get(self.provider, (1.0, 5.0))
             cost = (tin * pin + tout * pout) / 1_000_000
-            self.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES ('llm', ?, ?, ?)",
-                            (tin + tout, cost, purpose))
+            self.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?, ?, ?, ?)",
+                            (spend_provider or "llm", tin + tout, cost, purpose))
         return text
 
     def _note(self, kind: str, data: dict) -> None:
@@ -145,6 +146,51 @@ class LLM:
             return json.loads(obj)
         except ValueError as e:
             raise LLMError(f"bad JSON in answer ({type(e).__name__}; {_why(self, text, max_tokens)})") from None
+
+
+WEB_SEARCH_USD = 10 / 1000          # Anthropic web search: $10 per 1,000 searches, plus the tokens
+
+
+def web_search(llm: "LLM", system: str, user: str, *, spend_provider: str, max_uses: int = 1,
+               max_tokens: int = 400, purpose: str = "") -> dict:
+    """BLOCKB 16 Dec: one Anthropic Messages call with the server web search tool (at most max_uses searches).
+    -> {"text": the model's answer, "results": [{"url", "title"}] in the order the search returned them,
+        "searches": searches run, "cost_usd": cost}. The result URLs come from the search tool's own result blocks,
+    never from the model's text. Cost goes to `spend` under spend_provider (its own budget line: not 'llm', so the
+    AI cap and the paid-data budget are not touched). Anthropic only; raises LLMError on any failure."""
+    if not llm.available or llm.provider != "anthropic":
+        raise LLMError("web search needs the Anthropic provider (LLM_PROVIDER=anthropic, LLM_KEY, LLM_MODEL)")
+    body = {"model": llm.model, "max_tokens": max_tokens, "system": system,
+            "messages": [{"role": "user", "content": user}],
+            "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": int(max_uses)}]}
+    if llm.thinking_off_ok:
+        body["thinking"] = {"type": "disabled"}
+    headers = {"x-api-key": llm.key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    url = "https://api.anthropic.com/v1/messages"
+    r = llm.client.post(url, headers=headers, json=body)
+    if r.status_code == 400 and "thinking" in body:
+        body.pop("thinking")
+        r = llm.client.post(url, headers=headers, json=body)
+    if r.status_code != 200:
+        raise LLMError(f"anthropic web search {r.status_code}")
+    d = r.json()
+    results, text = [], []
+    for b in d.get("content", []) or []:
+        t = b.get("type")
+        if t == "web_search_tool_result" and isinstance(b.get("content"), list):
+            results += [{"url": str(x.get("url") or ""), "title": str(x.get("title") or "")}
+                        for x in b["content"] if isinstance(x, dict) and x.get("type") == "web_search_result"]
+        elif t == "text":
+            text.append(b.get("text", ""))
+    usage = d.get("usage", {}) or {}
+    tin, tout = usage.get("input_tokens", 0) or 0, usage.get("output_tokens", 0) or 0
+    searches = int(((usage.get("server_tool_use") or {}).get("web_search_requests")) or 0)
+    pin, pout = DEFAULT_PRICES.get("anthropic", (1.0, 5.0))
+    cost = (tin * pin + tout * pout) / 1_000_000 + searches * WEB_SEARCH_USD
+    if llm.db is not None:
+        llm.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?, ?, ?, ?)",
+                       (spend_provider, max(1, searches), cost, purpose))
+    return {"text": "".join(text), "results": results, "searches": searches, "cost_usd": cost}
 
 
 def _why(llm, text: str, max_tokens: int) -> str:

@@ -304,6 +304,8 @@ def _proof_postcode(rec_pc: str | None, office: list[str]) -> str | None:
 def _mark(ctx, key: str, what: str, firm_id: int | None = None, site: str | None = None) -> None:
     ctx.db.execute("UPDATE ch_agents SET relink=?, relink_at=datetime('now'), firm_id=COALESCE(?, firm_id), "
                    "site=COALESCE(?, site) WHERE key=?", (what[:120], firm_id, site, key))
+    if firm_id:                      # BLOCKLINE: how the link stands for the Companies House line (strict or not)
+        record_link(ctx.db, key, firm_id, "relink: " + what.removeprefix("linked: "))
 
 
 def run(ctx, store: Store, max_new: int, workers: int = 8) -> list[int]:
@@ -424,6 +426,248 @@ def run(ctx, store: Store, max_new: int, workers: int = 8) -> list[int]:
     return ids
 
 
+# ---------------------------------------------------------------- one firm -> its agent (strict; BLOCKLINE 16 Dec)
+# Research R1 round 8 (1): Fowler & Spenceley (3 block companies) got no Companies House line - the firm was found,
+# checked and sent a form within ~1 minute, but the agent -> firm link was only written by the next agents run
+# (~70 min later); 0 of 431 sends carried the line. The checker now links the agent as soon as its corporate step has
+# proved the company, and the writer asks the same matcher when no link exists yet. Strict, like decide() above but
+# never a name alone:
+#   - company number: the agent's own register row (ch_bulk, not a block company, same name key as the agent) has the
+#     firm's proved company number (two companies with the agent's name: only the one at the agent's office);
+#   - exact name + office postcode: the firm's name (or its registered name) is exactly the agent's name key AND a
+#     block company is registered care of the agent at the firm's registered / site postcode (virtual offices never
+#     count);
+#   - exact name + registered postcode: the same exact name AND the agent's own company (the ONE register row with
+#     exactly that name) is registered at the firm's registered / site postcode.
+# An agent already linked to another firm is left alone (and not used) unless that firm has the same company number.
+STRICT_NUMBER, STRICT_POSTCODE = "company number", "name + office postcode"
+STRICT_REGISTERED = "name + registered postcode"
+
+
+def _col(r, k: str):
+    try:
+        return r[k]
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
+def _main_row(db, key: str):
+    """The agent's current ch_agents row: a stale / merged row -> the agent it was folded into (agent_fold)."""
+    r = db.one("SELECT * FROM ch_agents WHERE key=?", (key,)) if key else None
+    for _ in range(3):
+        if r is None or r["state"] not in ("stale", "merged"):
+            break
+        into = _col(r, "merged_into")
+        r = db.one("SELECT * FROM ch_agents WHERE key=?", (into,)) if into else None
+    return None if r is None or r["state"] in ("stale", "merged") else r
+
+
+def _office_hit(db, key: str, pcs: set[str]) -> str | None:
+    """One of `pcs` (no spaces, upper case) where a block company is registered care of this agent (or of a name
+    variant folded into it); None if there is none."""
+    pcs = {p for p in pcs if p}
+    if not pcs:
+        return None
+    keys = {key}
+    try:
+        keys |= {r["key"] for r in db.all("SELECT key FROM ch_agents WHERE merged_into=?", (key,))}
+    except Exception:                   # noqa: BLE001 - an older table without merged_into
+        pass
+    forms = sorted({f for p in pcs for f in (p, _pc_show(p))})      # as the register prints it ('SS4 1AL') or not:
+    ph = ",".join("?" * len(forms))                                  # the postcode index answers, no table scan
+    for r in db.all(f"SELECT care_of, postcode FROM ch_bulk WHERE postcode IN ({ph}) AND sic=? AND care_of IS NOT NULL "
+                    "AND care_of != ''", (*forms, chm.RMC)):
+        if akey(clean_label(r["care_of"])) in keys:
+            return _pc(r["postcode"])
+    return None
+
+
+def firm_postcodes(db, firm, company_no: str | None = None, extra=()) -> set[str]:
+    """The firm's registered postcode (its register row; `extra` may carry the one Companies House gave the checker),
+    its own postcode and `extra` (site postcodes) - without spaces, virtual offices left out."""
+    from ..virtual_offices import is_virtual_office
+    pcs = {_pc(p) for p in [_col(firm, "postcode"), *extra] if p}
+    no = norm_company_no(company_no or _col(firm, "company_no"))
+    if no:
+        for r in db.all("SELECT postcode FROM ch_bulk WHERE company_no IN (?, ?)", (no, no.lstrip("0") or no)):
+            if r["postcode"]:
+                pcs.add(_pc(r["postcode"]))
+    return {p for p in pcs if len(p) >= 5 and not is_virtual_office(p)}
+
+
+def strict_agents(db, firm, company_no: str | None = None, names=(), postcodes=()) -> list[tuple]:
+    """[(ch_agents row, how)] for the agents this firm provably IS (see above); [] when there is no ch_agents /
+    ch_bulk table. Read-only."""
+    try:
+        db.one("SELECT 1 FROM ch_agents LIMIT 1")
+        db.one("SELECT 1 FROM ch_bulk LIMIT 1")
+    except Exception:                   # noqa: BLE001 - tables not made yet: nothing to match
+        return []
+    fid = _col(firm, "id")
+    no = norm_company_no(company_no or _col(firm, "company_no"))
+    found: dict[str, tuple] = {}
+    if no:
+        for reg in db.all("SELECT name_norm, postcode FROM ch_bulk WHERE company_no IN (?, ?) AND sic != ?",
+                          (no, no.lstrip("0") or no, chm.RMC)):
+            a = _main_row(db, reg["name_norm"] or "")
+            if a is None or a["key"] in found:
+                continue
+            same = {norm_company_no(r["company_no"]) for r in company_rows(db, reg["name_norm"])} - {None}
+            if len(same) > 1 and not _office_hit(db, a["key"], {_pc(reg["postcode"])}):
+                continue                # two companies with the agent's name: only the one at its office
+            found[a["key"]] = (a, STRICT_NUMBER)
+    pcs = firm_postcodes(db, firm, no, postcodes)
+    keys = []
+    for n in [_col(firm, "name"), *names]:
+        for k in (akey(n), _key_of(n)):
+            if k and k not in keys:
+                keys.append(k)
+    for k in keys:
+        a = _main_row(db, k)
+        if a is None or a["key"] in found:
+            continue
+        if _office_hit(db, a["key"], pcs) or (k != a["key"] and _office_hit(db, k, pcs)):
+            found[a["key"]] = (a, STRICT_POSTCODE)
+            continue
+        own = company_rows(db, k)                           # the agent's own company, by exactly its name: only
+        if len({norm_company_no(r["company_no"]) for r in own} - {None}) == 1 and \
+                any(_pc(r["postcode"]) in pcs for r in own if r["postcode"]):   # one such company, at our postcode
+            found[a["key"]] = (a, STRICT_REGISTERED)
+    out = []
+    for a, how in found.values():
+        if not_agent(a["label"] or ""):
+            continue
+        other = a["firm_id"]
+        if other and fid and other != fid:
+            o = db.one("SELECT company_no FROM firms WHERE id=?", (other,))
+            if not (no and o is not None and norm_company_no(o["company_no"]) == no):
+                continue                # linked to another firm: not ours to state or to take
+        out.append((a, how))
+    return out
+
+
+def strict_blocks(db, firm) -> int:
+    """Block companies care of the agent(s) this firm provably is (writer: the Companies House line before the
+    agents job has linked a new firm). 0 when none."""
+    try:
+        return max((int(a["blocks"] or 0) for a, _ in strict_agents(db, firm)), default=0)
+    except Exception:                   # noqa: BLE001 - never stops a message
+        return 0
+
+
+# ---------------------------------------------------------------- how each link stands (lead 16 Dec, release 5)
+# The Companies House line states a number to a lead, so it must be provably true: only a link made by the strict
+# matcher counts (ch_agents.link_how starts with one of STRICT_HOWS: the checker's link, a link the matcher re-proved),
+# or the matcher proving it again when the message is written. Every other link stays (score boost, routing) but
+# never produces the line: 'name_only' (the agents job's old name link), 'relink: exact name' / 'relink: name + area'
+# (LEAD3's ladder), 'unproved' (an old link nothing can prove now), NULL (written by another path).
+STRICT_HOWS = (STRICT_NUMBER, STRICT_POSTCODE, STRICT_REGISTERED)
+NAME_ONLY = "name_only"
+FLAG_KEY = "ch_agents_link_flags:v1"
+_LINK_COL: set[str] = set()
+
+
+def is_strict_how(how: str | None) -> bool:
+    return bool(how) and str(how).startswith(STRICT_HOWS)
+
+
+def ensure_link_col(db) -> None:
+    key = str(getattr(db, "path", id(db)))
+    if key in _LINK_COL:
+        return
+    have = {r["name"] for r in db.all("PRAGMA table_info(ch_agents)")}
+    if have and "link_how" not in have:
+        db.execute("ALTER TABLE ch_agents ADD COLUMN link_how TEXT")
+    if have:
+        _LINK_COL.add(key)
+
+
+def strict_how_for(db, firm, key: str) -> str | None:
+    """The strict rule that proves this firm IS the agent `key` (or the agent it was folded into), else None."""
+    main = _main_row(db, key)
+    want = main["key"] if main is not None else key
+    return next((how for a, how in strict_agents(db, firm) if a["key"] == want), None)
+
+
+def record_link(db, key: str, firm_id: int, fallback: str) -> str:
+    """Write how the link of agent `key` to firm `firm_id` stands: the strict rule when the matcher proves it now,
+    else `fallback` (never counted by the line). -> the value written."""
+    ensure_link_col(db)
+    firm = db.one("SELECT * FROM firms WHERE id=?", (firm_id,))
+    how = None
+    try:
+        how = strict_how_for(db, firm, key) if firm is not None else None
+    except Exception:                   # noqa: BLE001 - unprovable now: the fallback
+        how = None
+    value = f"{how} (re-proved)" if how else fallback
+    db.execute("UPDATE ch_agents SET link_how=? WHERE key=? AND firm_id=?", (value[:120], key, firm_id))
+    return value
+
+
+def line_blocks(db, firm) -> int:
+    """Block companies the Companies House line may state for this firm: agents linked to it by a strict rule, or
+    proved by the strict matcher now. A name-only / unproved link never counts. 0 = no line."""
+    best = 0
+    try:
+        fid = _col(firm, "id")
+        if fid:
+            ensure_link_col(db)
+            for r in db.all("SELECT blocks, link_how FROM ch_agents WHERE firm_id=? AND state NOT IN ('stale', "
+                            "'merged')", (fid,)):
+                if is_strict_how(r["link_how"]):
+                    best = max(best, int(r["blocks"] or 0))
+    except Exception:                   # noqa: BLE001 - no table: the matcher alone
+        best = 0
+    return max(best, strict_blocks(db, firm))
+
+
+def flag_links(ctx, force: bool = False) -> dict | None:
+    """Once (kv FLAG_KEY): every existing link with no link_how is judged - proved by the strict matcher now ->
+    '<rule> (re-proved)'; the firm's name is exactly the agent's -> 'name_only'; else 'unproved'. Links are kept
+    (never deleted or moved); only the line reads the flag. -> counts, or None when already done."""
+    db = ctx.db
+    if not force and db.kv_get(FLAG_KEY):
+        return None
+    ensure_link_col(db)
+    out = {"strict": 0, NAME_ONLY: 0, "unproved": 0}
+    for r in db.all("SELECT a.key, a.firm_id, f.name FROM ch_agents a JOIN firms f ON f.id=a.firm_id "
+                    "WHERE a.link_how IS NULL AND a.state NOT IN ('stale', 'merged')"):
+        named = r["key"] in {akey(r["name"]), _key_of(r["name"])}
+        v = record_link(db, r["key"], r["firm_id"], NAME_ONLY if named else "unproved")
+        out["strict" if is_strict_how(v) else v] += 1
+    db.kv_set(FLAG_KEY, ctx.now().isoformat())
+    db.log_event("agent_links_flagged", source="ch_agents", data=out)
+    return out
+
+
+def link_at_check(ctx, firm, company_no: str | None = None, names=(), postcodes=()) -> list[dict]:
+    """The checker's corporate step proved the firm's company: link the agent rows it provably is to the firm now
+    (ch_agents.firm_id; a 'new' agent is marked done so it is not looked up again). -> [{key, blocks, how}]"""
+    fid = _col(firm, "id")
+    if not fid:
+        return []
+    ensure_link_col(ctx.db)
+    out = []
+    for a, how in strict_agents(ctx.db, firm, company_no, names, postcodes):
+        item = {"key": a["key"], "blocks": int(a["blocks"] or 0), "how": how}
+        if a["firm_id"] == fid:
+            if not is_strict_how(_col(a, "link_how")):          # an old name-only / unproved link, proved now
+                ctx.db.execute("UPDATE ch_agents SET link_how=? WHERE key=? AND firm_id=?",
+                               (f"{how} (check)", a["key"], fid))
+            out.append({**item, "already": True})
+            continue
+        if a["firm_id"]:
+            continue                    # the same company's other firm row keeps it
+        cur = ctx.db.execute("UPDATE ch_agents SET firm_id=?, link_how=?, state=CASE WHEN state='new' THEN 'done' "
+                             "ELSE state END, done_at=COALESCE(done_at, datetime('now')) WHERE key=? AND firm_id IS NULL",
+                             (fid, f"{how} (check)", a["key"]))
+        if cur.rowcount:
+            ctx.db.log_event("agent_relinked", fid, "ch_agents", {"key": a["key"], "blocks": item["blocks"],
+                                                                  "how": f"{how} (check)"})
+            out.append(item)
+    return out
+
+
 # ---------------------------------------------------------------- read-only report
 class _NoTunables:
     def get(self, *keys, default=None):
@@ -491,6 +735,15 @@ def report_lines(db, top: int = 30, cap: int | None = None) -> list[str]:
                     "ON f.id=a.firm_id WHERE a.relink IS NOT NULL AND a.relink NOT LIKE 'skip%' GROUP BY 1, 2 "
                     "ORDER BY 3 DESC")
         out.append("  their firms now: " + (", ".join(f"{r['status']}/{r['ch']} {r['n']}" for r in st) or "none"))
+    try:                                 # BLOCKLINE: how the links stand for the Companies House line
+        hw = db.all("SELECT link_how, COUNT(*) n FROM ch_agents WHERE firm_id IS NOT NULL AND blocks >= ? AND state "
+                    "NOT IN ('stale', 'merged') GROUP BY 1", (MIN_BLOCKS,))
+        strict = sum(r["n"] for r in hw if is_strict_how(r["link_how"]))
+        rest = ", ".join(f"{r['link_how'] or 'not judged yet'} {r['n']}" for r in hw if not is_strict_how(r["link_how"]))
+        out.append(f"Links of {MIN_BLOCKS}+ block agents: strict proof {strict} (the line may state them)"
+                   + (f"; no line: {rest}" if rest else ""))
+    except Exception:                    # noqa: BLE001 - the column comes with the first agents run
+        pass
     out += ["", f"Top {top} lost agents (blocks, name -> what relink does):"]
     for a, d in plan[:top]:
         if d["do"] == "link":

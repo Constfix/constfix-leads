@@ -59,21 +59,35 @@ COLUMNS = {
         "is_cio": "charity_is_cio", "cio_dissolved": "cio_is_dissolved",
         "company_no": "charity_company_registration_number", "insolvent": "charity_insolvent",
         "administration": "charity_in_administration", "income": "latest_income",
-        "postcode": "charity_contact_postcode", "web": "charity_contact_web", "type": "charity_type"},
+        "postcode": "charity_contact_postcode", "web": "charity_contact_web", "type": "charity_type",
+        "activities": "charity_activities"},          # BLOCKLINE: read for the housing-word rule (live header has it)
     "classification": {"org": "organisation_number", "linked": "linked_charity_number",
                        "code": "classification_code", "type": "classification_type"},
 }
 REQUIRED = {"charity": ("org", "charity_no", "name", "status", "is_cio", "company_no", "postcode", "web"),
             "classification": ("org", "code")}
+# Lead 16 Dec (measure b5-src-1: 646 kept, the biggest Age UK, RNIB, CAFOD, Action for Children, Migrant Help -
+# classification 107 'Accommodation/housing' is ticked by many charities that don't run homes): a housing word in the
+# name or the register's activities text, and national non-housing charities out - no housing word in the NAME and
+# (income >= national_income or a national word in the name: UK, national, international, British, royal, overseas,
+# relief, aid, foundation ...). keep_names re-admits a charity by name (a person checked it).
+HOUSING_WORDS = (r"\b(?:housing|homes|almshouses?|alms ?houses?|sheltered|accommodation|tenants?|residents?|hostels?|"
+                 r"supported living|supported housing|flats|dwellings?|lodgings?|refuges?|care homes?|"
+                 r"retirement (?:homes?|housing|flats|apartments))\b")
+NATIONAL_WORDS = (r"\b(?:uk|united kingdom|national|international|british|britain|royal|overseas|development|relief|"
+                  r"aid|foundation|institute|institution|world|global|campaign|worldwide)\b")
+NATIONAL_INCOME = 20_000_000
 DEFAULTS = {"enabled": False, "min_income": 50_000, "housing_codes": ["107"], "refresh_days": 30,
-            "adds_per_run": 200, "max_mb": 400,
+            "adds_per_run": 200, "max_mb": 400, "housing_words": HOUSING_WORDS, "national_words": NATIONAL_WORDS,
+            "national_income": NATIONAL_INCOME, "keep_names": [],
             "files": {"charity": BASE + "publicextract.charity.zip",
                       "classification": BASE + "publicextract.charity_classification.zip"},
             "columns": COLUMNS}
 TRUE = ("true", "t", "yes", "y", "1")
 STEPS = ("rows read", "registered, not removed", "main charity (not a linked one)", "body corporate (CIO / company)",
          "not insolvent / in administration / dissolved", "housing (classification 107)", "in our area",
-         "website on the register", "income at least the minimum")
+         "website on the register", "income at least the minimum", "housing word in the name or activities",
+         "not a national non-housing charity")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS charities (
@@ -128,7 +142,29 @@ def housing_orgs(path: Path, c: dict) -> set[str]:
     return out
 
 
-def judge(row: list[str], cols: dict, housing: set[str], min_income: int) -> tuple[int, dict | None]:
+def rules_of(c: dict) -> dict:
+    """The housing-word / national rules from the config (compiled once per read)."""
+    return {"housing": re.compile(str(c.get("housing_words") or HOUSING_WORDS), re.I),
+            "national": re.compile(str(c.get("national_words") or NATIONAL_WORDS), re.I),
+            "national_income": int(c.get("national_income", NATIONAL_INCOME) or 0),   # 0 = no income rule
+            "keep": {" ".join(str(n).lower().split()) for n in (c.get("keep_names") or [])}}
+
+
+def housing_verdict(name: str, activities: str, income: int | None, rules: dict) -> str | None:
+    """None = a housing charity we keep; else why not ('no housing word' / 'national non-housing')."""
+    if " ".join((name or "").lower().split()) in rules["keep"]:
+        return None
+    in_name = bool(rules["housing"].search(name or ""))
+    if not in_name and not rules["housing"].search(activities or ""):
+        return "no housing word"
+    if not in_name and ((rules["national_income"] and (income or 0) >= rules["national_income"])
+                        or rules["national"].search(name or "")):
+        return "national non-housing"
+    return None
+
+
+def judge(row: list[str], cols: dict, housing: set[str], min_income: int,
+          rules: dict | None = None) -> tuple[int, dict | None]:
     """-> (how many filter steps it passed, the record when it passed them all)."""
     get = lambda k: rf.cell(row, cols, k)  # noqa: E731
     if get("status").lower() not in ("registered", "r") or get("removed"):
@@ -156,23 +192,37 @@ def judge(row: list[str], cols: dict, housing: set[str], min_income: int) -> tup
         income = None
     if min_income and (income is None or income < min_income):
         return 8, None
+    if rules is not None:
+        why = housing_verdict(get("name"), get("activities"), income, rules)
+        if why == "no housing word":
+            return 9, None
+        if why:
+            return 10, None
     from .store import homepage
     from ..db import norm_domain
-    return 9, {"org_no": org, "charity_no": get("charity_no"), "name": " ".join(get("name").split()),
+    return len(STEPS), {"org_no": org, "charity_no": get("charity_no"), "name": " ".join(get("name").split()),
                "company_no": company or None, "is_cio": 1 if is_cio else 0, "area": area, "web": web,
                "domain": norm_domain(homepage(web) or ""), "income": income}
 
 
-def read(path: Path, c: dict, housing: set[str], counts: list[int] | None = None):
-    """Kept records of the charity file, streamed; counts[i] = rows that passed step i."""
+def read(path: Path, c: dict, housing: set[str], counts: list[int] | None = None, national: list | None = None):
+    """Kept records of the charity file, streamed; counts[i] = rows that passed step i; national: collects
+    (income, name) of the charities dropped as national non-housing (measure)."""
     it = rf.rows(path)
     cols = rf.columns(next(it, []), c["columns"]["charity"], REQUIRED["charity"])
     counts = counts if counts is not None else [0] * len(STEPS)
     min_income = int(c.get("min_income") or 0)
+    rules = rules_of(c)
     for row in it:
-        passed, rec = judge(row, cols, housing, min_income)
+        passed, rec = judge(row, cols, housing, min_income, rules)
         for i in range(passed):
             counts[i] += 1
+        if national is not None and passed == len(STEPS) - 1:
+            try:
+                inc = int(float(re.sub(r"[^0-9.]", "", rf.cell(row, cols, "income")) or "0"))
+            except ValueError:
+                inc = 0
+            national.append((inc, " ".join(rf.cell(row, cols, "name").split())))
         if rec:
             yield rec
 
@@ -347,8 +397,9 @@ def measure(ctx, out=print, files: dict | None = None) -> dict:
         out(f"charities with classification {', '.join(map(str, c.get('housing_codes') or []))}: {len(housing):,}")
         counts = [0] * len(STEPS)
         kept: list[dict] = []
+        national: list = []
         try:
-            for rec in read(paths["charity"], c, housing, counts):
+            for rec in read(paths["charity"], c, housing, counts, national):
                 kept.append(rec)
         except ValueError as e:
             out(f"charity file: {e}")
@@ -363,10 +414,17 @@ def measure(ctx, out=print, files: dict | None = None) -> dict:
         if ctx.db.one("SELECT 1 FROM firms WHERE domain=?", (k["domain"],)):
             known += 1
     out(f"Already a firm we know (same website): {known:,}")
-    for k in sorted(kept, key=lambda r: -(r["income"] or 0))[:20]:
+    national.sort(reverse=True)
+    out(f"Dropped as national non-housing: {len(national):,}; biggest: "
+        + "; ".join(f"{n[:60]} ({i:,})" for i, n in national[:12]))
+    ranked = sorted(kept, key=lambda r: -(r["income"] or 0))
+    step = max(1, len(ranked) // 20)
+    out(f"Sample of {min(20, len(ranked))} kept (spread over the list, biggest income first):")
+    for k in ranked[::step][:20]:
         out(f"  {k['name'][:60]} | {k['area']} | {k['domain']} | income {k['income'] or 0:,} | "
             + ("CIO" if k["is_cio"] else f"company {k['company_no']}"))
-    return {"steps": dict(zip(STEPS, counts)), "kept": len(kept), "cio": cio, "known": known}
+    return {"steps": dict(zip(STEPS, counts)), "kept": len(kept), "cio": cio, "known": known,
+            "national": len(national)}
 
 
 def _count(it) -> dict:

@@ -133,8 +133,8 @@ def test_a_big_block_manager_put_on_email_before_big_blocks_existed_still_gets_r
     ensure_table(ctx)
     fid = _firm(ctx, domain="craigsheehan.co.uk", name="CRAIG SHEEHAN LIMITED", firm_type="property management firm")
     _contact(ctx, fid, "info@craigsheehan.co.uk", generic=1, url="https://craigsheehan.co.uk/")
-    ctx.db.execute("INSERT INTO ch_agents(key, label, blocks, firm_id, state) VALUES ('craig sheehan','CRAIG SHEEHAN',32,?,'done')",
-                   (fid,))
+    ctx.db.execute("INSERT INTO ch_agents(key, label, blocks, firm_id, state, link_how) VALUES ('craig sheehan',"
+                   "'CRAIG SHEEHAN',32,?,'done','company number (check)')", (fid,))     # a strict link: the line may say it
     firm = ctx.db.one("SELECT * FROM firms WHERE id=?", (fid,))
     assert firm["big_blocks"] is None and lane(ctx, firm) == "big"
     mid = write_message(ctx, fid, "first", "email")
