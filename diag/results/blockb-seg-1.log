@@ -1,0 +1,175 @@
+== diag blockb-seg-1 at 2026-12-16T14:04:06Z (server time UTC) ==
+
+$ sql: SELECT substr(ts,1,13) h, type, count(*) n FROM events WHERE type IN ('segment_llm_error','segment_llm_retry') AND ts>=datetime('now','-30 hours') GROUP BY h, type ORDER BY h
+h	type	n
+2026-12-15 23	segment_llm_error	121
+2026-12-16 00	segment_llm_error	3
+2026-12-16 01	segment_llm_error	35
+2026-12-16 02	segment_llm_error	4
+2026-12-16 03	segment_llm_error	30
+2026-12-16 04	segment_llm_error	3
+2026-12-16 05	segment_llm_error	8
+2026-12-16 06	segment_llm_error	28
+2026-12-16 07	segment_llm_error	3
+2026-12-16 08	segment_llm_error	4
+2026-12-16 09	segment_llm_error	3
+2026-12-16 10	segment_llm_error	2
+2026-12-16 11	segment_llm_error	2
+2026-12-16 11	segment_llm_retry	5
+2026-12-16 12	segment_llm_retry	6
+2026-12-16 13	segment_llm_retry	3
+(16 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.error'),1,90) e, count(*) n FROM events WHERE type='segment_llm_error' AND ts>=datetime('now','-24 hours') GROUP BY e ORDER BY n DESC LIMIT 12
+e	n
+no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	207
+no JSON in answer (stop=max_tokens, 72 chars, max_tokens=250, head='{"segment": "none", "f	2
+no JSON in answer (stop=max_tokens, 34 chars, max_tokens=250, head='{"segment": "none", "f	2
+no JSON in answer (stop=max_tokens, 105 chars, max_tokens=250, head='{"segment": "none", "	2
+no JSON in answer (stop=max_tokens, 98 chars, max_tokens=250, head='{"segment": "none", "f	1
+no JSON in answer (stop=max_tokens, 95 chars, max_tokens=250, head='{"segment": "none", "f	1
+no JSON in answer (stop=max_tokens, 9 chars, max_tokens=250, head='{"segment')	1
+no JSON in answer (stop=max_tokens, 89 chars, max_tokens=250, head='{"segment": "finders",	1
+no JSON in answer (stop=max_tokens, 88 chars, max_tokens=250, head='{"segment": "none", "f	1
+no JSON in answer (stop=max_tokens, 87 chars, max_tokens=250, head='{"segment": "none", "f	1
+no JSON in answer (stop=max_tokens, 82 chars, max_tokens=250, head='{"segment": "finders",	1
+no JSON in answer (stop=max_tokens, 80 chars, max_tokens=250, head='{"segment": "finders",	1
+(12 row(s))
+
+$ sql: SELECT ts, firm_id, data FROM events WHERE type='segment_llm_error' AND ts>='2026-12-16 11:24' ORDER BY id DESC LIMIT 10
+ts	firm_id	data
+(0 row(s))
+
+$ sql: SELECT ts, firm_id, data FROM events WHERE type='segment_llm_retry' ORDER BY id DESC LIMIT 10
+ts	firm_id	data
+2026-12-16 13:52:52	3992	{"first": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')", "ok": true}
+2026-12-16 13:52:36	3988	{"first": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')", "ok": true}
+2026-12-16 13:33:39	3610	{"first": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')", "ok": true}
+2026-12-16 12:28:38	3582	{"first": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')", "ok": true}
+2026-12-16 12:28:33	3697	{"first": "no JSON in answer (stop=max_tokens, 13 chars, max_tokens=250, head='{\"segment\": \"')", "ok": true}
+2026-12-16 12:13:35	3761	{"first": "no JSON in answer (stop=max_tokens, 106 chars, max_tokens=250, head='{\"segment\": \"none\", \"firm_type\": \"property sale advisory and investor-matching i')", "ok": true}
+2026-12-16 12:12:16	3756	{"first": "no JSON in answer (stop=max_tokens, 57 chars, max_tokens=250, head='{\"segment\": \"none\", \"firm_type\": \"cash property buyer (we')", "ok": true}
+2026-12-16 12:12:11	3758	{"first": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')", "ok": true}
+2026-12-16 12:11:00	2623	{"first": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')", "ok": true}
+2026-12-16 11:39:57	2029	{"first": "no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')", "ok": true}
+(10 row(s))
+
+$ sql: SELECT json_extract(data,'$.ok') ok, substr(json_extract(data,'$.first'),1,70) f, count(*) n FROM events WHERE type='segment_llm_retry' GROUP BY ok, f ORDER BY n DESC LIMIT 10
+ok	f	n
+1	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	11
+1	no JSON in answer (stop=max_tokens, 106 chars, max_tokens=250, head='{	1
+1	no JSON in answer (stop=max_tokens, 13 chars, max_tokens=250, head='{"	1
+1	no JSON in answer (stop=max_tokens, 57 chars, max_tokens=250, head='{"	1
+(4 row(s))
+
+$ sql: SELECT substr(ts,1,13) h, note, count(*) n, sum(CASE WHEN round((cost_usd*1000000-units)/4.0) >= 249 THEN 1 ELSE 0 END) cut250, sum(CASE WHEN round((cost_usd*1000000-units)/4.0) >= 1000 THEN 1 ELSE 0 END) cut1024, round(avg((cost_usd*1000000-units)/4.0),1) avg_out, round(avg(units-(cost_usd*1000000-units)/4.0),0) avg_in, round(sum(cost_usd),3) usd FROM spend WHERE provider='llm' AND ts>=datetime('now','-30 hours') GROUP BY h, note ORDER BY h
+h	note	n	cut250	cut1024	avg_out	avg_in	usd
+2026-12-15 11	checker:fact	8	5	0	262.5	2801.0	0.033
+2026-12-15 11	checker:segment	10	0	0	116.3	1549.0	0.021
+2026-12-15 11	smooth_fact	7	0	0	94.9	142.0	0.004
+2026-12-15 12	checker:fact	37	0	0	195.1	2040.0	0.112
+2026-12-15 12	checker:segment	25	0	0	139.0	1676.0	0.059
+2026-12-15 12	smooth_fact	3	0	0	120.0	137.0	0.002
+2026-12-15 13	checker:fact	231	0	0	200.0	2205.0	0.74
+2026-12-15 13	checker:segment	22	0	0	141.0	1560.0	0.05
+2026-12-15 14	checker:fact	297	0	0	198.8	2181.0	0.943
+2026-12-15 14	checker:segment	139	0	0	129.2	1439.0	0.29
+2026-12-15 14	smooth_fact	68	0	0	69.3	134.0	0.033
+2026-12-15 15	checker:fact	122	0	0	198.5	1980.0	0.363
+2026-12-15 15	checker:segment	82	0	0	130.2	1596.0	0.184
+2026-12-15 15	reply_classify	1	0	0	73.0	780.0	0.001
+2026-12-15 15	smooth_fact	30	0	0	68.9	135.0	0.014
+2026-12-15 16	checker:fact	186	0	0	199.7	1908.0	0.541
+2026-12-15 16	checker:segment	88	0	0	133.5	1647.0	0.204
+2026-12-15 16	reply_classify	2	0	0	155.0	304.0	0.002
+2026-12-15 16	smooth_fact	27	0	0	75.2	133.0	0.014
+2026-12-15 17	checker:fact	124	0	0	199.6	1737.0	0.339
+2026-12-15 17	checker:segment	111	0	0	132.7	1618.0	0.253
+2026-12-15 17	smooth_fact	14	0	0	53.1	138.0	0.006
+2026-12-15 18	checker:fact	177	0	0	199.9	2021.0	0.535
+2026-12-15 18	checker:segment	59	0	0	127.4	1707.0	0.138
+2026-12-15 18	smooth_fact	28	0	0	62.7	130.0	0.012
+2026-12-15 19	checker:fact	102	0	0	200.0	1951.0	0.301
+2026-12-15 19	checker:segment	38	0	0	126.2	1528.0	0.082
+2026-12-15 19	smooth_fact	26	0	0	66.3	133.0	0.012
+2026-12-15 20	checker:fact	112	0	0	199.1	2052.0	0.341
+2026-12-15 20	checker:segment	87	0	0	125.6	1674.0	0.2
+2026-12-15 20	smooth_fact	15	0	0	54.8	135.0	0.006
+2026-12-15 21	checker:fact	165	0	0	199.1	2050.0	0.502
+2026-12-15 21	checker:segment	178	0	0	128.2	1636.0	0.405
+2026-12-15 21	smooth_fact	13	0	0	70.4	131.0	0.006
+2026-12-15 22	checker:fact	30	0	0	196.9	1897.0	0.086
+2026-12-15 22	checker:segment	116	6	0	132.6	1499.0	0.251
+2026-12-15 22	reply_classify	1	0	0	200.0	461.0	0.001
+2026-12-15 22	smooth_fact	10	0	0	78.0	135.0	0.005
+2026-12-15 23	checker:segment	532	132	0	165.6	1595.0	1.289
+2026-12-16 00	checker:segment	42	5	0	154.1	1499.0	0.095
+2026-12-16 01	checker:segment	44	35	0	236.9	1111.0	0.101
+2026-12-16 01	reply_classify	1	0	0	135.0	495.0	0.001
+2026-12-16 02	checker:segment	5	4	0	239.6	1056.0	0.011
+2026-12-16 03	checker:segment	35	30	0	246.6	1235.0	0.086
+2026-12-16 04	checker:segment	4	4	0	250.0	1019.0	0.009
+2026-12-16 05	checker:segment	9	8	0	249.0	1105.0	0.021
+2026-12-16 06	checker:segment	31	28	0	241.0	1205.0	0.075
+2026-12-16 07	checker:segment	5	3	0	222.6	1107.0	0.011
+2026-12-16 07	reply_classify	1	0	0	169.0	177.0	0.001
+2026-12-16 08	checker:segment	6	4	0	220.7	934.0	0.012
+2026-12-16 08	reply_classify	1	1	0	296.0	374.0	0.002
+2026-12-16 09	checker:segment	3	3	0	250.0	1183.0	0.007
+2026-12-16 10	checker:segment	4	2	0	185.5	1077.0	0.008
+2026-12-16 10	reply_classify	2	0	0	189.5	245.0	0.002
+2026-12-16 11	checker:segment	16	12	0	331.1	1149.0	0.045
+2026-12-16 12	checker:segment	14	11	0	266.3	1264.0	0.036
+2026-12-16 13	checker:segment	10	6	0	311.4	1181.0	0.027
+2026-12-16 13	reply_classify	2	1	0	218.5	537.0	0.003
+(58 row(s))
+
+$ sql: SELECT CAST(round((cost_usd*1000000-units)/4.0) AS INT) tout, count(*) n FROM spend WHERE provider='llm' AND note='checker:segment' AND ts>='2026-12-16 11:24' GROUP BY tout ORDER BY n DESC LIMIT 30
+tout	n
+250	14
+193	2
+973	1
+699	1
+692	1
+535	1
+499	1
+425	1
+391	1
+380	1
+349	1
+341	1
+319	1
+294	1
+263	1
+242	1
+219	1
+201	1
+191	1
+170	1
+167	1
+166	1
+130	1
+108	1
+(24 row(s))
+
+$ sql: SELECT note, count(*) n, round(sum(cost_usd),3) usd, round(avg((cost_usd*1000000-units)/4.0),1) avg_out FROM spend WHERE provider='llm' AND ts>=datetime('now','-24 hours') GROUP BY note ORDER BY usd DESC
+note	n	usd	avg_out
+checker:fact	1288	3.865	199.2
+checker:segment	1655	3.837	155.7
+smooth_fact	231	0.109	67.3
+reply_classify	11	0.014	181.7
+(4 row(s))
+
+$ sql: SELECT substr(ts,1,10) d, count(*) n, round(sum(cost_usd),2) usd FROM spend WHERE provider='llm' AND ts>='2026-12-01' GROUP BY d ORDER BY d
+d	n	usd
+2026-12-15	3323	8.38
+2026-12-16	235	0.56
+(2 row(s))
+
+$ sql: SELECT json_extract(data,'$.cached') c, json_extract(data,'$.gated') g, count(*) n FROM events WHERE type='segment_ai' AND ts>=datetime('now','-24 hours') GROUP BY c, g
+c	g	n
+0	None	185
+(1 row(s))
+
+$ logs leadbot --since 24h --tail 30 --grep anthropic 400|thinking|prefill
+

@@ -1,0 +1,281 @@
+== diag lead3-r-1 at 2026-12-16T14:04:07Z (server time UTC) ==
+
+$ sql: SELECT id, ts, data FROM events WHERE type='ch_bulk_run' ORDER BY id DESC LIMIT 8
+id	ts	data
+18423	2026-12-16 13:57:29	{"companies": 51, "skip_rmc": 50, "looked_up": 1, "lookup_seconds": 0.6, "seconds": 0.8, "new": 0, "left": 0, "rows_per_min": 3825.0}
+18265	2026-12-16 13:51:02	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+18207	2026-12-16 13:48:55	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+18094	2026-12-16 13:44:47	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+18081	2026-12-16 13:42:22	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+18072	2026-12-16 13:39:14	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+18033	2026-12-16 13:32:58	{"seconds": 0.0, "new": 0, "left": 0, "rows_per_min": 0.0}
+18006	2026-12-16 13:26:20	{"seconds": 0.1, "new": 0, "left": 0, "rows_per_min": 0.0}
+(8 row(s))
+
+$ sql: SELECT ts, data FROM events WHERE type='discovery_run' ORDER BY id DESC LIMIT 4
+ts	data
+2026-12-16 13:59:01	{"new": 3, "by_source": {"ch_bulk": 0, "directories": 3, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 2, "directory_pages": 30, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.16, "deficit": 1500, 
+2026-12-16 13:52:35	{"new": 3, "by_source": {"ch_bulk": 0, "directories": 3, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 2, "directory_pages": 29, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 64, "backlog_limit": 6480, "form_rate": 0.16, "deficit": 1500,
+2026-12-16 13:50:30	{"new": 6, "by_source": {"ch_bulk": 0, "directories": 6, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 4, "directory_pages": 29, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 86, "backlog_limit": 6480, "form_rate": 0.16, "deficit": 1500,
+2026-12-16 13:46:35	{"new": 3, "by_source": {"ch_bulk": 0, "directories": 3, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 6, "directory_pages": 29, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.16, "deficit": 1500, 
+(4 row(s))
+
+$ sql: SELECT sic, state, COUNT(*) FROM ch_bulk GROUP BY sic, state ORDER BY 3 DESC LIMIT 40
+sic	state	COUNT(*)
+68320	done	18557
+68201	done	6334
+98000	done	3985
+68209	done	2916
+74909	done	949
+68310	done	874
+70229	done	216
+71129	done	208
+74902	done	177
+55900	done	158
+71200	done	148
+71122	done	111
+66220	done	92
+66210	done	51
+74901	done	28
+66290	done	14
+(16 row(s))
+
+$ sql: SELECT state, COUNT(*), SUM(firm_id IS NOT NULL), SUM(site IS NOT NULL), SUM(blocks) FROM ch_agents WHERE blocks>=3 GROUP BY state
+state	COUNT(*)	SUM(firm_id IS NOT NULL)	SUM(site IS NOT NULL)	SUM(blocks)
+done	212	56	8	2970
+merged	4	2	0	35
+stale	74	1	5	1137
+(3 row(s))
+
+$ sql: SELECT a.key, a.label, a.blocks, a.state, b.company_no, b.postcode, b.site, b.state, b.skipped, (SELECT id||':'||status||':'||COALESCE(channel,'') FROM firms f WHERE f.company_no=b.company_no) AS firm FROM ch_agents a JOIN ch_bulk b ON b.name_norm=a.key AND b.sic!='98000' WHERE a.blocks>=3 AND a.firm_id IS NULL AND a.state NOT IN ('stale','merged') ORDER BY a.blocks DESC
+key	label	blocks	state	company_no	postcode	site	state	skipped	firm
+urang property management	URANG PROPERTY MANAGEMENT LIMITED	261	done	06541973	SW6 4NF	None	done	None	None
+neil douglas block management	NEIL DOUGLAS BLOCK MANAGEMENT LIMITED	131	done	07283365	LU7 9GU	None	done	None	337:verified:form
+common ground estate property management	COMMON GROUND ESTATE & PROPERTY MANAGEMENT LTD	125	done	07169211	RG9 1AT	None	done	None	193:verified:form
+sterling estates management	STERLING ESTATES MANAGEMENT	43	done	07399899	HA7 4AR	None	done	None	None
+sterling estates management	STERLING ESTATES MANAGEMENT	43	done	05424444	HA7 4AR	None	done	None	None
+lornham	LORNHAM LTD	34	done	08032863	W1H 7RH	https://lornham.com/	done	None	None
+safe property management	SAFE PROPERTY MANAGEMENT	32	done	11683014	NW10 6RE	None	done	None	None
+broadoak management	BROADOAK MANAGEMENT LTD	27	done	06227352	LU7 9NB	https://broadoakmanagement.com/	done	None	None
+westbury residential	WESTBURY RESIDENTIAL LIMITED	24	done	07512671	SW6 4NF	None	done	seen	None
+banner property services	BANNER PROPERTY SERVICES	22	done	01692785	HP12 3YZ	None	done	None	None
+space lettings	SPACE LETTINGS	21	done	07337001	AL5 4SA	None	done	seen	406:verified:form
+pod services	POD GROUP SERVICES LIMITED	15	done	11041782	WD6 1JD	None	done	seen	1164:verified:email
+stock page stock	STOCK PAGE STOCK	14	done	05500380	EC1V 7ER	None	done	seen	None
+mandeville estates	MANDEVILLE ESTATES	13	done	10263580	CR5 3TE	None	done	None	None
+rendall rittner	RENDALL AND RITTNER LIMITED	13	done	02515428	SW8 2LE	None	done	seen	None
+prior estates	PRIOR ESTATES LTD	12	done	01874154	BR1 1SD	https://priorestates.co.uk/	done	None	None
+blue crystal residential	BLUE CRYSTAL RESIDENTIAL LTD	8	done	10525455	W4 5YG	None	done	None	None
+blueroc estates	BLUEROC ESTATES LTD	7	done	13335946	KT18 5AD	None	done	None	None
+harrow management	HARROW MANAGEMENT LIMITED	7	done	04459415	SM1 4PP	None	done	None	None
+ng properties	NG PROPERTIES (UK) LTD	7	done	05134850	W1W 6XH	None	done	agent looked up	None
+james andrew residential	JAMES ANDREW RESIDENTIAL LTD	6	done	07980906	WC1B 3HH	None	done	seen	None
+michael carrington property management	MICHAEL CARRINGTON PROPERTY MANAGEMENT LTD	6	done	14015654	SW1H 0HW	None	done	None	None
+strangford management	STRANGFORD MANAGEMENT LTD	6	done	09632750	GU1 3UW	None	done	None	None
+acara management	ACARA MANAGEMENT	5	done	08238988	TW9 2AZ	None	done	seen	None
+blocnet	BLOCNET LIMITED	5	done	07058596	SE1 9SE	None	done	seen	None
+kent gateway block management	KENT GATEWAY BLOCK MANAGEMENT LIMITED	5	done	05907110	ME1 1DX	None	done	None	None
+lint estate management	LINT ESTATE MANAGEMENT LTD	5	done	06251746	IG2 6FF	None	done	None	None
+southside property management services	SOUTHSIDE PROPERTY MANAGEMENT SERVICES LTD	5	done	05580447	BR5 2RS	None	done	None	None
+residential management	RESIDENTIAL MANAGEMENT GROUP LIMITED	5	done	01513643	EN11 0DR	None	done	seen	None
+b2bpm	B2BPM	4	done	16102524	HP20 1TN	None	done	seen	149:verified:email
+parkgate aspen	PARKGATE ASPEN	4	done	01195060	NW4 4QE	None	done	None	None
+attwood property services	ATTWOOD PROPERTY SERVICES LIMITED	3	done	08425820	RM17 5XY	None	done	None	None
+david james letting property management	DAVID JAMES LETTING & PROPERTY MANAGEMENT	3	done	04943382	BR2 8AR	None	done	None	None
+johnson burke	JOHNSON BURKE & CO LIMITED	3	done	09179139	W1W 5PF	None	done	None	None
+mahne mahne	MAHNE & MAHNE	3	done	12394591	SW11 4ND	None	done	None	None
+oakhill residential	OAKHILL RESIDENTIAL LIMITED	3	done	09363661	E14 7AF	None	done	None	None
+progress property management	PROGRESS PROPERTY MANAGEMENT LTD	3	done	10540109	BR3 6TG	None	done	None	None
+trust property management	TRUST PROPERTY MANAGEMENT LTD	3	done	06013543	NW9 6BX	None	done	None	None
+trust property management	TRUST PROPERTY MANAGEMENT LTD	3	done	05591526	NW9 6BX	None	done	None	432:verified:form
+london residential management	LONDON RESIDENTIAL MANAGEMENT LTD	3	done	04697823	WC2B 5NE	None	done	seen	None
+(40 row(s))
+
+$ sql: SELECT a.key, a.label, a.blocks, f.id, f.name, f.status, f.channel, f.company_no FROM ch_agents a JOIN firms f ON upper(f.name) LIKE upper(a.label)||'%' WHERE a.blocks>=3 AND a.firm_id IS NULL AND a.state NOT IN ('stale','merged') ORDER BY a.blocks DESC LIMIT 80
+key	label	blocks	id	name	status	channel	company_no
+sem	SEM	18	3737	SEM PROPERTY MANAGEMENT LIMITED	rejected	None	06128807
+streets	STREETS	18	1077	Streets Ahead	rejected	None	None
+sorrell	SORRELL	9	897	Sorrell (HVG Sorrell)	verified	email	12129301
+pmuk	PMUK	7	1050	PMUK (Property Manager UK)	verified	email	07846795
+managed partnership	MANAGED PARTNERSHIP	3	319	Managed Partnerships	rejected	None	None
+(5 row(s))
+
+$ sql: SELECT a.key, a.label, a.blocks, a.state, a.site, a.done_at FROM ch_agents a WHERE a.blocks>=3 AND a.firm_id IS NULL AND a.state NOT IN ('stale','merged') ORDER BY a.blocks DESC LIMIT 250
+key	label	blocks	state	site	done_at
+urang property management	URANG PROPERTY MANAGEMENT LIMITED	261	done	None	2026-12-16 00:20:33
+chaneys	CHANEYS LIMITED	143	done	None	2026-12-16 01:10:22
+neil douglas block management	NEIL DOUGLAS BLOCK MANAGEMENT LIMITED	131	done	None	2026-12-16 01:10:22
+common ground estate property management	COMMON GROUND ESTATE & PROPERTY MANAGEMENT LTD	125	done	None	2026-12-16 01:10:22
+axe block management	AXE BLOCK MANAGEMENT LTD	83	done	None	2026-12-16 01:10:22
+jfm block estate management	JFM BLOCK & ESTATE MANAGEMENT	58	done	None	2026-12-16 00:20:35
+london block management	LONDON BLOCK MANAGEMENT LIMITED	57	done	None	2026-12-16 07:31:21
+fairoak estate management	Fairoak Estate Management Limited	56	done	None	2026-12-16 01:12:33
+sears morgan property management	SEARS MORGAN PROPERTY MANAGEMENT LTD	44	done	https://searsmorganpm.co.uk/	2026-12-16 01:10:22
+sterling estates management	STERLING ESTATES MANAGEMENT	43	done	None	2026-12-16 00:20:35
+michael laurie magar	MICHAEL LAURIE MAGAR LIMITED	42	done	None	2026-12-16 00:20:35
+haus block management	HAUS BLOCK MANAGEMENT	41	done	None	2026-12-16 01:10:22
+lornham	LORNHAM LTD	34	done	https://lornham.com/	2026-12-16 00:20:35
+safe property management	SAFE PROPERTY MANAGEMENT	32	done	None	2026-12-16 01:12:33
+eastons rentals	EASTONS (RENTALS) LTD	29	done	None	2026-12-16 00:20:35
+dexters block management	DEXTERS BLOCK MANAGEMENT	28	done	None	2026-12-16 00:20:35
+broadoak management	BROADOAK MANAGEMENT LTD	27	done	https://broadoakmanagement.com/	2026-12-16 00:20:36
+bishop sewell	BISHOP & SEWELL LLP	25	done	None	2026-12-16 00:20:34
+westbury residential	WESTBURY RESIDENTIAL LIMITED	24	done	None	2026-12-16 00:20:35
+andrew purnell	ANDREW PURNELL & CO	24	done	None	2026-12-16 01:10:22
+browne	BROWNE & CO	22	done	None	2026-12-16 00:20:36
+banner property services	BANNER PROPERTY SERVICES	22	done	None	2026-12-16 01:10:22
+space lettings	SPACE LETTINGS	21	done	None	2026-12-16 00:20:36
+parkfords management	PARKFORDS MANAGEMENT LTD	21	done	None	2026-12-16 01:10:22
+lfg property management	LFG PROPERTY MANAGEMENT	20	done	None	2026-12-16 01:10:22
+uniq block management	UNIQ BLOCK MANAGEMENT	18	done	https://uniqblockmanagement.co.uk/	2026-12-16 00:24:21
+fullers commerce	FULLERS COMMERCE	18	done	None	2026-12-16 00:20:37
+sem	SEM	18	done	None	2026-12-16 00:20:34
+bawtrys estate management	BAWTRYS ESTATE MANAGEMENT	18	done	None	2026-12-16 01:12:33
+streets	STREETS	18	done	None	2026-12-16 00:20:36
+broughton	BROUGHTON AND CO LTD	18	done	None	2026-12-16 00:20:36
+tant building management	TANT BUILDING MANAGEMENT LTD	15	done	None	2026-12-16 01:10:22
+dickinsons	DICKINSONS	15	done	None	2026-12-16 00:20:36
+bunn	BUNN & CO	15	done	None	2026-12-16 00:20:36
+pod services	POD GROUP SERVICES LIMITED	15	done	None	2026-12-16 01:10:22
+stock page stock	STOCK PAGE STOCK	14	done	None	2026-12-16 00:20:37
+mandeville estates	MANDEVILLE ESTATES	13	done	None	2026-12-16 00:20:37
+alliance managing agents	ALLIANCE MANAGING AGENTS	13	done	None	2026-12-16 00:20:37
+rendall rittner	RENDALL AND RITTNER LIMITED	13	done	None	2026-12-16 00:20:37
+prior estates	PRIOR ESTATES LTD	12	done	https://priorestates.co.uk/	2026-12-16 00:20:37
+marshalls property services	MARSHALLS PROPERTY SERVICES	12	done	None	2026-12-16 01:10:23
+cs block management	CS BLOCK MANAGEMENT LTD	12	done	None	2026-12-16 01:10:23
+parker cavendish	PARKER CAVENDISH	11	done	None	2026-12-16 00:20:37
+psp associates	PSP ASSOCIATES LIMITED	11	done	None	2026-12-16 00:20:37
+stephen j woodward	STEPHEN J WOODWARD LTD	10	done	None	2026-12-16 00:24:18
+bartholomews	BARTHOLOMEWS	10	done	None	2026-12-16 00:24:18
+reed woods	REED AND WOODS	10	done	None	2026-12-16 00:20:37
+hillier hopkins	HILLIER HOPKINS LLP	10	done	None	2026-12-16 00:24:19
+whitestone estates	WHITESTONE ESTATES	9	done	None	2026-12-16 00:24:19
+cripps dransfield	CRIPPS DRANSFIELD	9	done	None	2026-12-16 00:24:18
+boydell	BOYDELL & CO	9	done	None	2026-12-16 00:20:37
+sorrell	SORRELL	9	done	None	2026-12-16 00:20:38
+directors	THE DIRECTORS	8	done	None	2026-12-16 00:24:18
+blue crystal residential	BLUE CRYSTAL RESIDENTIAL LTD	8	done	None	2026-12-16 00:24:20
+bolt burdon	BOLT BURDON	8	done	None	2026-12-16 01:10:23
+pmuk	PMUK	7	done	None	2026-12-16 00:24:19
+roberts	ROBERTS & CO	7	done	None	2026-12-16 00:24:21
+mulberry	MULBERRY & CO	7	done	None	2026-12-16 01:10:23
+benjamin stevens block management	BENJAMIN STEVENS BLOCK MANAGEMENT	7	done	https://benjaminstevens.co.uk/	2026-12-16 01:10:23
+trinity estates property management	TRINITY (ESTATES) PROPERTY MANAGEMENT LIMITED	7	done	None	2026-12-16 01:10:24
+acquis	ACQUIS LIMITED	7	done	None	2026-12-16 00:24:19
+alba management services	ALBA MANAGEMENT SERVICES	7	done	None	2026-12-16 00:24:19
+harrow management	HARROW MANAGEMENT LIMITED	7	done	None	2026-12-16 01:10:23
+william sturges	WILLIAM STURGES LLP	7	done	None	2026-12-16 01:10:24
+s w frankson	S W FRANKSON & CO	7	done	None	2026-12-16 01:10:23
+lps livingstone	LPS LIVINGSTONE	7	done	None	2026-12-16 00:24:19
+blueroc estates	BLUEROC ESTATES LTD	7	done	None	2026-12-16 01:10:23
+ng properties	NG PROPERTIES (UK) LTD	7	done	None	2026-12-16 07:31:22
+bohd management	BOHD MANAGEMENT	6	done	None	2026-12-16 00:24:19
+strangford management	STRANGFORD MANAGEMENT LTD	6	done	None	2026-12-16 00:24:19
+rmg house	RMG HOUSE	6	done	None	2026-12-16 00:24:19
+tc	TC GROUP	6	done	None	2026-12-16 00:24:19
+whpm	WHPM LTD	6	done	None	2026-12-16 00:24:20
+mayfords	MAYFORDS	6	done	None	2026-12-16 01:10:22
+parry drewett	PARRY & DREWETT	6	done	None	2026-12-16 00:24:20
+lrpm london	LRPM LONDON LIMITED	6	done	None	2026-12-16 00:24:19
+michael carrington property management	MICHAEL CARRINGTON PROPERTY MANAGEMENT LTD	6	done	None	2026-12-16 00:24:19
+bgm lewis hickie	BGM LEWIS HICKIE LIMITED	6	done	None	2026-12-16 00:24:20
+james andrew residential	JAMES ANDREW RESIDENTIAL LTD	6	done	None	2026-12-16 00:24:19
+rayner essex	RAYNER ESSEX LLP	6	done	None	2026-12-16 01:10:24
+xeinadin south essex	XEINADIN SOUTH ESSEX LTD	6	done	None	2026-12-16 01:10:24
+azets burnham	AZETS BURNHAM	6	done	None	2026-12-16 01:10:24
+archer associates	ARCHER ASSOCIATES	6	done	None	2026-12-16 01:10:24
+southside property management services	SOUTHSIDE PROPERTY MANAGEMENT SERVICES LTD	5	done	None	2026-12-16 07:15:02
+anatomy london plexal shoreditch	ANATOMY LONDON PLEXAL SHOREDITCH	5	done	None	2026-12-16 00:24:20
+mmti	MMTI LTD	5	done	None	2026-12-16 01:10:24
+kent gateway block management	KENT GATEWAY BLOCK MANAGEMENT LIMITED	5	done	None	2026-12-16 01:10:24
+heathgate block management	HEATHGATE BLOCK MANAGEMENT LIMITED	5	done	None	2026-12-16 00:24:20
+blocnet	BLOCNET LIMITED	5	done	None	2026-12-16 00:24:20
+centro	CENTRO PLC	5	done	None	2026-12-16 01:10:24
+bbm	BBM	5	done	None	2026-12-16 00:24:20
+acara management	ACARA MANAGEMENT	5	done	None	2026-12-16 01:10:24
+willmotts	WILLMOTTS	5	done	None	2026-12-16 07:15:02
+getground	GETGROUND	5	done	None	2026-12-16 00:24:20
+nagler simmons	NAGLER SIMMONS	5	done	None	2026-12-16 01:10:24
+residential management	RESIDENTIAL MANAGEMENT GROUP LIMITED	5	done	None	2026-12-16 07:31:22
+lint estate management	LINT ESTATE MANAGEMENT LTD	5	done	None	2026-12-16 01:10:24
+southern counties mgnt	SOUTHERN COUNTIES MGNT LTD	5	done	None	2026-12-16 01:10:24
+simpson wreford partners	SIMPSON WREFORD & PARTNERS	4	done	None	2026-12-15 19:52:04
+wapping property management	WAPPING PROPERTY MANAGEMENT	4	done	None	2026-12-15 19:52:04
+rpgcc	RPGCC	4	done	None	2026-12-15 19:52:04
+auckland estates	AUCKLAND ESTATES	4	done	None	2026-12-15 19:52:04
+elliot woolfe rose	ELLIOT WOOLFE & ROSE LIMITED	4	done	None	2026-12-15 19:52:04
+b2bpm	B2BPM	4	done	None	2026-12-15 19:52:04
+dillons	DILLONS	4	done	None	2026-12-15 19:52:04
+parkgate aspen	PARKGATE ASPEN	4	done	None	2026-12-15 19:52:04
+pa registrars	PA REGISTRARS LTD	4	done	None	2026-12-15 19:52:04
+revantage level	REVANTAGE LEVEL	4	done	None	2026-12-15 19:52:04
+bgm lewis hickie emperor s gate	BGM LEWIS HICKIE EMPEROR'S GATE	4	done	None	2026-12-16 00:24:20
+fpe management	FPE MANAGEMENT	4	done	None	2026-12-15 19:52:04
+price bailey	PRICE BAILEY LLP	4	done	None	2026-12-15 19:52:04
+jmw barnard management	JMW BARNARD MANAGEMENT LTD	4	done	None	2026-12-15 19:52:05
+chamberlains	CHAMBERLAINS UK LLP	4	done	None	2026-12-15 19:52:04
+rumball sedgwick	RUMBALL SEDGWICK	4	done	None	2026-12-15 19:52:04
+womble bond dickinson	WOMBLE BOND DICKINSON (UK) LLP	4	done	None	2026-12-15 19:52:05
+asprey homes	ASPREY HOMES LTD	4	done	None	2026-12-16 01:10:24
+properties actually	PROPERTIES ACTUALLY LIMITED	4	done	None	2026-12-16 07:31:21
+n r betts	N R BETTS & CO	3	done	None	2026-12-15 19:52:04
+david james letting property management	DAVID JAMES LETTING & PROPERTY MANAGEMENT	3	done	None	2026-12-15 19:52:04
+progress property management	PROGRESS PROPERTY MANAGEMENT LTD	3	done	None	2026-12-15 19:52:04
+gcams	GCAMS	3	done	None	2026-12-15 19:52:04
+parry property management	PARRY PROPERTY MANAGEMENT	3	done	None	2026-12-15 19:52:04
+heminstone estates block mgt	HEMINSTONE ESTATES & BLOCK MGT LTD	3	done	None	2026-12-15 19:52:04
+kidd rapinet	KIDD RAPINET LLP	3	done	None	2026-12-15 19:52:04
+vision pem	VISION PEM	3	done	None	2026-12-15 19:52:04
+weightmans	WEIGHTMANS LLP	3	done	None	2026-12-15 19:52:04
+tony r pomfret associates	TONY R POMFRET & ASSOCIATES	3	done	None	2026-12-15 19:52:04
+delta house	DELTA HOUSE LIMITED	3	done	None	2026-12-15 19:52:04
+hill wooldridge	HILL WOOLDRIDGE & CO	3	done	None	2026-12-15 19:52:04
+digitus	DIGITUS	3	done	None	2026-12-15 19:52:04
+oakhill residential	OAKHILL RESIDENTIAL LIMITED	3	done	None	2026-12-15 19:52:04
+trust property management	TRUST PROPERTY MANAGEMENT LTD	3	done	None	2026-12-15 19:52:04
+kt accounts	KT ACCOUNTS LTD	3	done	None	2026-12-15 19:52:04
+acquis atrium	ACQUIS THE ATRIUM	3	done	None	2026-12-15 19:52:04
+allan g hill partners	ALLAN G HILL & PARTNERS	3	done	None	2026-12-15 19:52:04
+attwood property services	ATTWOOD PROPERTY SERVICES LIMITED	3	done	None	2026-12-15 19:52:04
+mahne mahne	MAHNE & MAHNE	3	done	None	2026-12-15 19:52:04
+simply small block management	SIMPLY SMALL BLOCK MANAGEMENT LTD	3	done	None	2026-12-15 19:52:04
+best gapp cassells	BEST GAPP & CASSELLS	3	done	None	2026-12-15 19:52:04
+farrar property management	FARRAR PROPERTY MANAGEMENT LIMITED	3	done	None	2026-12-15 19:52:04
+jcf property management	JCF PROPERTY MANAGEMENT	3	done	None	2026-12-15 19:52:05
+chesterfields property services	CHESTERFIELDS PROPERTY SERVICES LIMITED	3	done	None	2026-12-15 19:52:04
+kempton lettings	KEMPTON LETTINGS	3	done	None	2026-12-15 19:52:04
+adelaide jones	ADELAIDE JONES	3	done	None	2026-12-15 19:52:05
+johnson burke	JOHNSON BURKE & CO LIMITED	3	done	None	2026-12-15 19:52:04
+james aandrew residential	James Aandrew Residential Limited	3	done	None	2026-12-15 19:52:04
+goodmen	GOODMEN LTD	3	done	None	2026-12-15 19:52:04
+managed partnership	MANAGED PARTNERSHIP	3	done	None	2026-12-16 01:10:24
+michael filiou	MICHAEL FILIOU LTD	3	done	None	2026-12-16 01:10:24
+site management consultants	SITE MANAGEMENT CONSULTANTS LTD	3	done	None	2026-12-16 01:10:25
+dickinsons brandon	DICKINSONS BRANDON	3	done	None	2026-12-16 01:10:24
+bridger bell commercial	BRIDGER BELL COMMERCIAL	3	done	None	2026-12-16 01:10:24
+venthams	VENTHAMS LIMITED	3	done	None	2026-12-16 01:10:25
+shepherd property	SHEPHERD PROPERTY	3	done	None	2026-12-16 01:10:24
+harrison north	HARRISON NORTH	3	done	None	2026-12-16 01:10:24
+london residential management	LONDON RESIDENTIAL MANAGEMENT LTD	3	done	None	2026-12-16 07:31:22
+(156 row(s))
+
+$ sql: SELECT reject_reason, COUNT(*) FROM firms WHERE status='rejected' AND checked_at >= datetime('now','-7 days') AND (reject_reason LIKE '%compet%' OR reject_reason LIKE '%installer%' OR reject_reason LIKE '%contractor%' OR reject_reason LIKE '%cleaning%') GROUP BY 1 ORDER BY 2 DESC LIMIT 30
+reject_reason	COUNT(*)
+repair contractor that competes with us	47
+not a firm type that hires contractors (property sourcing / investment deals)	31
+not a firm type that hires contractors (inventory clerk / referencing / relocation)	23
+not a firm type that hires contractors (finance / investment / advisory only)	21
+fire-protection installer: does the same work as us (competitor)	14
+not a firm type that hires contractors (sales-only estate agent)	9
+first-aid / safety training provider (doesn't hire repair contractors)	6
+contractor network: registrations only (never a sales lead)	6
+fire-alarm / sprinkler / security installer: another trade, not a lead	5
+not a firm type that hires contractors (mortgage broker / conveyancer)	4
+not a firm type that hires contractors (company secretary / registered office service)	4
+software / web / marketing company: not a firm that hires repair contractors	1
+not a firm type that hires contractors (park / garden / museum / visitor attraction)	1
+not a firm type that hires contractors (developer / housebuilder)	1
+financial adviser / accountant (not a firm that hires repair contractors)	1
+cleaning company: another trade, not a firm that hires repair contractors	1
+(16 row(s))
