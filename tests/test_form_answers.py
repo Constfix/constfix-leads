@@ -60,8 +60,10 @@ def test_a_required_bank_box_still_skips_the_form(live, site, browser):
     (["Tenant", "Buyer", "Something else"], "i am a", "Something else", "who"),
     (["Buyer", "Managing agent", "Landlord"], "you are", "Managing agent", "property_side"),
     (["Tenant", "Buyer"], "i am a", "Tenant", "client_side"),            # only when nothing else exists
-    (["Sales", "Lettings", "Partnership"], "reason for enquiry", "Partnership", "who"),
-    (["Unsubscribe", "Complaint"], "reason", "Complaint", "any"),
+    # Ray 16 Dec 04:50: a reason / topic list takes the topic order (general, other, call back, contractors,
+    # suppliers, partnership...); 04:49: a complaint is never picked - nothing fits, so nothing is chosen
+    (["Sales", "Lettings", "Partnership"], "reason for enquiry", "Partnership", "topic"),
+    (["Unsubscribe", "Complaint"], "reason", None, "none"),
     (["Friend", "Google", "Other"], "how did you hear about us", "Google", "heard"),
     (["£1,000+", "Under £250", "£250 - £1,000"], "budget", "Under £250", "budget"),
     (["Not sure", "£100k+"], "budget", "Not sure", "budget"),

@@ -23,6 +23,13 @@ BOT_CHECK = re.compile(r"challenge|bad bot|bot protection|automated|blocked beca
                        r"human check", re.I)
 
 
+def _gap_hours(limits) -> float:
+    try:
+        return max(0.0, float(limits.get("forms", "plain_retry_gap_hours", default=6) or 0))
+    except (TypeError, ValueError, AttributeError):
+        return 6.0
+
+
 def enabled(limits) -> bool:
     try:
         return bool(limits.get("forms", "plain_retry_after_firewall", default=True))
@@ -94,8 +101,17 @@ def apply(ctx, rows: list[dict]) -> int:
         else:
             ctx.db.execute("UPDATE firms SET form_url=COALESCE(form_url, ?), form_notes=?, updated_at=datetime('now') "
                            "WHERE id=?", (r["form_url"], json.dumps(notes), fid))
-        for key in (f"form_try:{fid}", f"form_dry:{fid}", f"rot_defer:{fid}"):          # free for today
-            ctx.db.execute("DELETE FROM kv WHERE key=?", (key,))
+        # Ray 16 Dec 04:30 ('firewall turns the bot around'): never the same site twice in a row - the plain resend
+        # waits forms.plain_retry_gap_hours (6) after the refusal; release_due_retries frees it then (0 = at once)
+        gap_h = _gap_hours(ctx.limits)
+        ctx.db.execute("DELETE FROM kv WHERE key=?", (f"rot_defer:{fid}",))
+        if gap_h > 0:
+            from .submit import _retry_at
+            ctx.db.kv_set(f"form_try:{fid}", today)
+            _retry_at(ctx, fid, gap_h * 60, "plain-words resend after their firewall, not straight away")
+        else:
+            for key in (f"form_try:{fid}", f"form_dry:{fid}"):                           # free for today
+                ctx.db.execute("DELETE FROM kv WHERE key=?", (key,))
         ctx.db.execute("UPDATE ray_queue SET status='dismissed' WHERE kind='form_by_hand' AND firm_id=? "
                        "AND status='open'", (fid,))                                         # kept, never deleted
         ctx.db.log_event("form_plain_retry_queued", fid, "forms", {"why": r["why"], "from_channel": f["channel"]})

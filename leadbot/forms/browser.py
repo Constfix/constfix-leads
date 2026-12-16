@@ -376,6 +376,8 @@ __NEXT_HELPER__
         req: !!(el.required || el.getAttribute('aria-required') === 'true' || /required/i.test(cls) ||
                 el.closest(REQ) || /\*/.test(label)),
         vis: vis(el) || (box && (Array.from(el.labels || []).some(vis) || vis(el.closest('label')))),
+        // drawn on the page at all (an opacity-0 box behind a styled list is; one in a display:none section isn't)
+        drawn: el.getClientRects().length > 0,
         hp: hpOf(el, box, f), note: (() => { const w = ownWrap(el); return w ? txt(w).slice(0, 200) : ''; })(),
         maxlen: el.maxLength > 0 ? el.maxLength : null, minlen: el.minLength > 0 ? el.minLength : null,
         pattern: el.getAttribute('pattern') || '', inputmode: el.getAttribute('inputmode') || '',
@@ -666,7 +668,12 @@ TRIGGER_JS = r"""
 """
 TRIGGER = re.compile(r"^(?:contact(?:\s+us)?|enquire(?:\s+now)?|make\s+an\s+enquiry|send\s+(?:us\s+)?(?:a\s+)?message|"
                      r"get\s+in\s+touch|message\s+us|e-?mail\s+us|write\s+to\s+us|ask\s+(?:us\s+)?a\s+question|"
-                     r"enquiry\s+form|contact\s+form|request\s+(?:a\s+)?quote)\s*[!.>»›→]*$", re.I)
+                     r"enquiry\s+form|contact\s+form|request\s+(?:a\s+)?quote|"
+                     # Ray 16 Dec 04:30 ('no contact form found'): pop-up forms behind other words
+                     r"let'?s\s+(?:talk|connect|chat)|talk\s+to\s+us|speak\s+(?:to|with)\s+us|reach\s+out|say\s+hello|"
+                     r"drop\s+us\s+a\s+(?:line|message)|(?:request|book|arrange)\s+a\s+call\s*back|"
+                     r"(?:get|send)\s+(?:an?\s+)?enquiry|start\s+(?:a|your)\s+enquiry|contact\s+(?:the\s+)?team)"
+                     r"\s*[!.>»›→]*$", re.I)
 NEXT_JS = r"""
 (formIndex) => {
 __NEXT_HELPER__
