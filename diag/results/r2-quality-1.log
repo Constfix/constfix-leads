@@ -1,0 +1,208 @@
+== diag r2-quality-1 at 2026-12-16T13:34:49Z (server time UTC) ==
+
+$ sql: SELECT category, COUNT(*), COUNT(DISTINCT firm_id), MIN(received_at), MAX(received_at) FROM replies GROUP BY 1 ORDER BY 2 DESC
+category	COUNT(*)	COUNT(DISTINCT firm_id)	MIN(received_at)	MAX(received_at)
+autoack	33	33	2026-12-15 16:57:57	2026-12-16 12:57:05
+stop	4	4	2026-12-15 15:37:37	2026-12-16 13:07:09
+bounce	4	4	2026-12-15 14:57:29	2026-12-16 10:36:12
+other	3	3	2026-12-15 22:09:47	2026-12-16 13:27:24
+price	1	1	2026-12-16 10:46:14	2026-12-16 10:46:14
+ooo	1	1	2026-12-15 14:57:28	2026-12-15 14:57:28
+job	1	1	2026-12-16 01:31:16	2026-12-16 01:31:16
+interested	1	1	2026-12-15 16:07:42	2026-12-15 16:07:42
+(8 row(s))
+
+$ sql: SELECT outcome, COUNT(*) FROM outcomes GROUP BY 1
+outcome	COUNT(*)
+(0 row(s))
+
+$ sql: SELECT channel, status, COUNT(*), COUNT(DISTINCT firm_id), MIN(created_at) FROM messages GROUP BY 1,2 ORDER BY 3 DESC
+channel	status	COUNT(*)	COUNT(DISTINCT firm_id)	MIN(created_at)
+form	sent	421	421	2026-12-15 14:34:18
+form	failed	264	188	2026-12-15 14:43:07
+email	sent	56	55	2026-12-15 14:34:16
+form	blocked	54	47	2026-12-15 11:54:48
+form	dry_run	12	12	2026-12-15 14:24:42
+email	blocked	9	7	2026-12-15 11:48:45
+email	drafted	3	3	2026-12-15 12:00:03
+email	dry_run	2	2	2026-12-15 12:00:36
+(8 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sending' OR (status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed')) THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category IN ('interested','job','price','certs','call','keep_on_file','question','other','stop','complaint')) hum, MAX(category IN ('interested','job','price','certs','call','keep_on_file')) pos FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT f.segment, COUNT(*) tried, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) acc_rate, SUM(COALESCE(ack,0)) acks, SUM(COALESCE(hum,0)) human, SUM(COALESCE(pos,0)) pos FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1 ORDER BY 2 DESC
+segment	tried	acc	acc_rate	acks	human	pos
+core	428	265	0.62	20	6	1
+finders	88	55	0.63	5	1	1
+operators	52	33	0.63	2	0	0
+event_driven	9	5	0.56	2	1	0
+(4 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sending' OR (status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed')) THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category IN ('interested','job','price','certs','call','keep_on_file','question','other','stop','complaint')) hum, MAX(category IN ('interested','job','price','certs','call','keep_on_file')) pos FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT f.source, COUNT(*) tried, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) acc_rate, SUM(COALESCE(ack,0)) acks, SUM(COALESCE(hum,0)) human, SUM(COALESCE(pos,0)) pos FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1 ORDER BY 2 DESC
+source	tried	acc	acc_rate	acks	human	pos
+ch_bulk	326	207	0.63	14	5	1
+companies_house	165	109	0.66	14	2	0
+brave	28	16	0.57	1	1	1
+directory:tpo	17	6	0.35	0	0	0
+forms_used	10	6	0.6	0	0	0
+directory:safeagent	8	4	0.5	0	0	0
+directory:lca	7	4	0.57	0	0	0
+ico	7	2	0.29	0	0	0
+directory:tpi	3	3	1.0	0	0	0
+directory:fia	2	1	0.5	0	0	0
+directory:rics	2	0	0.0	0	0	0
+member_list:arco	1	0	0.0	0	0	0
+rsh	1	0	0.0	0	0	0
+(13 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sending' OR (status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed')) THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category IN ('interested','job','price','certs','call','keep_on_file','question','other','stop','complaint')) hum, MAX(category IN ('interested','job','price','certs','call','keep_on_file')) pos FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT LOWER(f.firm_type) ft, COUNT(*) tried, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) acc_rate, SUM(COALESCE(ack,0)) acks, SUM(COALESCE(hum,0)) human, SUM(COALESCE(pos,0)) pos FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1 HAVING COUNT(*)>=4 ORDER BY 2 DESC LIMIT 80
+ft	tried	acc	acc_rate	acks	human	pos
+letting agent that manages property	188	116	0.62	9	3	0
+property management firm	149	92	0.62	6	3	1
+property / block management (sic 68320)	41	23	0.56	1	0	0
+building surveyor	31	23	0.74	3	0	0
+serviced accommodation operator	30	21	0.7	0	0	0
+fire risk assessor	18	11	0.61	1	0	0
+housing association	16	14	0.88	1	0	0
+block manager	16	11	0.69	2	0	0
+health and safety consultant	8	3	0.38	0	0	0
+damp and leak detection firm	7	5	0.71	0	0	0
+supported / social housing provider	6	2	0.33	0	0	0
+care home	6	4	0.67	1	0	0
+hmo manager	5	3	0.6	0	0	0
+eicr testing firm	5	5	1.0	0	0	0
+restoration firm	4	3	0.75	1	1	0
+(15 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sending' OR (status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed')) THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category IN ('interested','job','price','certs','call','keep_on_file','question','other','stop','complaint')) hum, MAX(category IN ('interested','job','price','certs','call','keep_on_file')) pos FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT CASE WHEN f.potential IS NULL THEN 'none' WHEN f.potential<0.5 THEN 'a<0.5' WHEN f.potential<0.6 THEN 'b0.5-0.6' WHEN f.potential<0.7 THEN 'c0.6-0.7' ELSE 'd>=0.7' END pb, COUNT(*) tried, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) acc_rate, SUM(COALESCE(ack,0)) acks, SUM(COALESCE(hum,0)) human, SUM(COALESCE(pos,0)) pos FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1 ORDER BY 1
+pb	tried	acc	acc_rate	acks	human	pos
+a<0.5	63	40	0.63	0	2	0
+b0.5-0.6	460	291	0.63	25	3	1
+c0.6-0.7	29	12	0.41	2	1	0
+d>=0.7	14	13	0.93	2	0	0
+none	11	2	0.18	0	2	1
+(5 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sending' OR (status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed')) THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category IN ('interested','job','price','certs','call','keep_on_file','question','other','stop','complaint')) hum, MAX(category IN ('interested','job','price','certs','call','keep_on_file')) pos FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT CASE WHEN f.big_blocks IS NULL THEN 'null' WHEN f.big_blocks=0 THEN '0' WHEN f.big_blocks<5 THEN '1-4' WHEN f.big_blocks<20 THEN '5-19' ELSE '20+' END bb, COUNT(*) tried, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) acc_rate, SUM(COALESCE(ack,0)) acks, SUM(COALESCE(hum,0)) human, SUM(COALESCE(pos,0)) pos FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1 ORDER BY 1
+bb	tried	acc	acc_rate	acks	human	pos
+1-4	1	1	1.0	0	0	0
+5-19	1	1	1.0	0	0	0
+null	575	356	0.62	29	8	2
+(3 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sending' OR (status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed')) THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category IN ('interested','job','price','certs','call','keep_on_file','question','other','stop','complaint')) hum, MAX(category IN ('interested','job','price','certs','call','keep_on_file')) pos FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT COALESCE(f.company_type,'?'), COUNT(*) tried, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) acc_rate, SUM(COALESCE(ack,0)) acks, SUM(COALESCE(hum,0)) human, SUM(COALESCE(pos,0)) pos FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1 ORDER BY 2 DESC
+COALESCE(f.company_type,'?')	tried	acc	acc_rate	acks	human	pos
+ltd	569	355	0.62	28	7	2
+private-limited-guarant-nsc	3	1	0.33	1	1	0
+llp	2	2	1.0	0	0	0
+private-limited-guarant-nsc-limited-exemption	1	0	0.0	0	0	0
+community-interest-company	1	0	0.0	0	0	0
+charitable-incorporated-organisation	1	0	0.0	0	0	0
+(6 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sending' OR (status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed')) THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category IN ('interested','job','price','certs','call','keep_on_file','question','other','stop','complaint')) hum, MAX(category IN ('interested','job','price','certs','call','keep_on_file')) pos FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT EXISTS(SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id) portal, COUNT(*) tried, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) acc_rate, SUM(COALESCE(ack,0)) acks, SUM(COALESCE(hum,0)) human, SUM(COALESCE(pos,0)) pos FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1
+portal	tried	acc	acc_rate	acks	human	pos
+0	572	355	0.62	29	8	2
+1	5	3	0.6	0	0	0
+(2 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sending' OR (status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed')) THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category IN ('interested','job','price','certs','call','keep_on_file','question','other','stop','complaint')) hum, MAX(category IN ('interested','job','price','certs','call','keep_on_file')) pos FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT CASE WHEN f.form_pred IS NULL THEN 'none' WHEN f.form_pred<0.4 THEN 'a<0.4' WHEN f.form_pred<0.6 THEN 'b0.4-0.6' WHEN f.form_pred<0.8 THEN 'c0.6-0.8' ELSE 'd>=0.8' END fp, COUNT(*) tried, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) acc_rate, SUM(COALESCE(ack,0)) acks, SUM(COALESCE(hum,0)) human, SUM(COALESCE(pos,0)) pos FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1 ORDER BY 1
+fp	tried	acc	acc_rate	acks	human	pos
+a<0.4	50	14	0.28	3	0	0
+b0.4-0.6	508	341	0.67	26	6	1
+none	19	3	0.16	0	2	1
+(3 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sending' OR (status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed')) THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed','sending') AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category='autoack') ack, MAX(category IN ('interested','job','price','certs','call','keep_on_file','question','other','stop','complaint')) hum, MAX(category IN ('interested','job','price','certs','call','keep_on_file')) pos FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT COALESCE(f.area,'?'), COUNT(*) tried, SUM(acc) acc, ROUND(1.0*SUM(acc)/COUNT(*),2) acc_rate, SUM(COALESCE(ack,0)) acks, SUM(COALESCE(hum,0)) human, SUM(COALESCE(pos,0)) pos FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN r ON r.firm_id=t.firm_id GROUP BY 1 HAVING COUNT(*)>=5 ORDER BY 2 DESC LIMIT 70
+COALESCE(f.area,'?')	tried	acc	acc_rate	acks	human	pos
+LONDON	193	125	0.65	10	2	1
+London	106	68	0.64	10	1	0
+Ilford	10	8	0.8	1	0	0
+Woking	6	5	0.83	1	1	1
+Watford	5	1	0.2	0	0	0
+LUTON	5	2	0.4	0	0	0
+Enfield	5	4	0.8	0	0	0
+Dartford	5	2	0.4	0	0	0
+(8 row(s))
+
+$ sql: SELECT r.category, m.channel, f.segment, f.source, f.firm_type, f.area, f.potential, f.big_blocks, f.company_type, substr(r.snippet,1,90), r.received_at FROM replies r LEFT JOIN messages m ON m.id=r.message_id LEFT JOIN firms f ON f.id=r.firm_id WHERE r.category NOT IN ('bounce','ooo','autoack','newsletter') ORDER BY r.received_at
+category	channel	segment	source	firm_type	area	potential	big_blocks	company_type	substr(r.snippet,1,90)	received_at
+stop	email	core	directory:tpi	letting agent that manages property	RH12	None	None	ltd	No thanks.
+
+Kind regards
+Bradley Smith
+
+Senior Property Manager
+Courtney Green Ltd
+
+Office	2026-12-15 15:37:37
+interested	form	core	ch_bulk	property management firm	LONDON	None	None	ltd	Hi Ray,
+
+Thanks for reaching out.
+
+We're currently working on a website to handle direct b	2026-12-15 16:07:42
+other	form	core	ch_bulk	letting agent that manages property	UPMINSTER	None	None	ltd	Your valuation is booked
+
+Hi Ray,
+
+Here are the details. We've attached a calendar invite 	2026-12-15 22:09:47
+job	form	finders	brave	damp and mould surveyor	Woking	0.57	None	ltd	Hi Ray,
+
+Thank you for getting in touch. We are a damp and mould company and we need
+subco	2026-12-16 01:31:16
+stop	form	core	ch_bulk	letting agent that manages property	RICKMANSWORTH	0.495	None	ltd	No thanks
+
+Sent from Gmail Mobile	2026-12-16 07:55:39
+stop	form	core	ch_bulk	property management firm	HEMEL HEMPSTEAD	0.495	None	ltd	Hi Ray, 
+
+ 
+
+No Thanks
+
+All the best!
+
+ 
+
+
+
+This email and any files transmitted with it a	2026-12-16 08:45:15
+price	form	finders	brave	damp and mould surveyor	Woking	0.57	None	ltd	Hi Ray,
+
+Thank you for your prompt response and your quote. Unfortunately we have
+gone wit	2026-12-16 10:46:14
+other	email	core	companies_house	property management firm	Reading	0.632	None	ltd	Thanks and noted.	2026-12-16 10:56:17
+stop	form	core	companies_house	letting agent that manages property	London	0.525	None	ltd	No thanks. 
+
+Kind regards
+ 
+This transmission is confidential and intended solely for the 	2026-12-16 13:07:09
+other	form	event_driven	ch_bulk	restoration firm	LONDON	0.575	None	private-limited-guarant-nsc	Dear Ray Tsatiashvili,
+
+
+
+Thank you for contacting The Royal Parks.
+
+All commercial activi	2026-12-16 13:27:24
+(10 row(s))
+
+$ sql: SELECT m.channel, COUNT(DISTINCT m.firm_id) firms, COUNT(DISTINCT CASE WHEN r.category='autoack' THEN r.firm_id END) ack, COUNT(DISTINCT CASE WHEN r.category NOT IN ('bounce','ooo','autoack','newsletter') THEN r.firm_id END) human FROM messages m LEFT JOIN replies r ON r.firm_id=m.firm_id WHERE m.status IN ('sent','sending') GROUP BY 1
+channel	firms	ack	human
+email	55	4	2
+form	421	29	7
+(2 row(s))
+
+$ sql: SELECT id, name, source, corporate_evidence, potential_why FROM firms WHERE status IN ('contacted','replied') AND corporate_evidence IS NOT NULL ORDER BY id DESC LIMIT 3
+id	name	source	corporate_evidence	potential_why
+3823	Finesse Property Management	directory:tpo	{"from": "directory:tpo", "company_no": "05600172", "listing": "https://www.tpos.co.uk/businesses-sitemap4.xml", "note": "company number shown with this website in the member directory"}	active: filed at Companies House (Oct 2026)
+3799	TLG London Limited	directory:tpo	{"from": "directory:tpo", "company_no": "14455123", "listing": "https://www.tpos.co.uk/businesses-sitemap4.xml", "note": "company number shown with this website in the member directory"}	active: filed at Companies House (Oct 2026)
+3766	BARNES PROPERTY GROUP LIMITED	companies_house	{"from": "companies_house", "company_no": "14329120", "proof": "company_no", "how": "names the firm"}	active: filed at Companies House (Jun 2026)
+(3 row(s))
+
+$ sql: SELECT status, COUNT(*) FROM firms GROUP BY 1 ORDER BY 2 DESC
+status	COUNT(*)
+rejected	2214
+verified	1214
+contacted	464
+dup	18
+dnc	5
+replied	5
+excluded	2
+(7 row(s))

@@ -1,0 +1,735 @@
+== diag lead3-chnames-2 at 2026-12-16T13:34:46Z (server time UTC) ==
+
+$ sql: SELECT sic, CASE WHEN upper(name) LIKE '%ESTATE AGEN%' THEN 'estate agents' WHEN upper(name) LIKE '%REAL ESTATE%' THEN 'real estate' WHEN upper(name) LIKE '%LETTING%' OR upper(name) LIKE '% LETS%' THEN 'lettings' WHEN upper(name) LIKE '%PROPERTY MANAGEMENT%' OR upper(name) LIKE '%BLOCK MANAGEMENT%' OR upper(name) LIKE '%ESTATE MANAGEMENT%' THEN 'prop/block mgmt' WHEN upper(name) LIKE '%PROPERTY SERVICES%' THEN 'property services' WHEN upper(name) LIKE '%ESTATES%' THEN 'estates' WHEN upper(name) LIKE '% & CO%' OR upper(name) LIKE '% AND CO%' OR upper(name) LIKE '%PARTNERS%' THEN 'and co/partners' WHEN upper(name) LIKE '%RESIDENTIAL%' THEN 'residential' WHEN upper(name) LIKE '%HOMES%' OR upper(name) LIKE '% HOME %' THEN 'homes' WHEN upper(name) LIKE '%LIVING%' THEN 'living' WHEN upper(name) LIKE '%PROPERT%' THEN 'property/ies' WHEN upper(name) LIKE '%MANAGEMENT%' THEN 'management' ELSE 'other' END AS cls, COUNT(*) n, SUM(site IS NOT NULL) site FROM ch_bulk WHERE state='done' AND skipped IS NULL AND sic IN ('68320','68310','68209','68201') GROUP BY 1,2 ORDER BY 1,3 DESC
+sic	cls	n	site
+68201	other	3775	50
+68201	property/ies	963	10
+68201	homes	415	6
+68201	estates	368	15
+68201	real estate	147	3
+68201	prop/block mgmt	119	2
+68201	management	97	2
+68201	property services	94	4
+68201	and co/partners	91	4
+68201	lettings	84	2
+68201	living	68	4
+68201	residential	53	2
+68201	estate agents	14	2
+68209	lettings	1374	42
+68209	living	929	19
+68209	other	535	15
+68209	homes	30	1
+68209	estates	10	1
+68209	and co/partners	9	0
+68209	residential	5	0
+68209	real estate	5	0
+68209	management	5	0
+68209	property/ies	4	0
+68209	prop/block mgmt	1	1
+68310	lettings	399	43
+68310	residential	265	18
+68310	prop/block mgmt	161	17
+68310	other	12	0
+68310	real estate	10	0
+68310	estate agents	8	1
+68310	and co/partners	8	0
+68310	estates	6	1
+68320	other	9341	278
+68320	property/ies	2639	79
+68320	management	1981	46
+68320	prop/block mgmt	1292	74
+68320	estates	764	54
+68320	property services	437	43
+68320	lettings	434	41
+68320	homes	400	19
+68320	and co/partners	345	28
+68320	real estate	314	14
+68320	living	151	6
+68320	residential	147	4
+68320	estate agents	38	6
+(45 row(s))
+
+$ sql: SELECT source, CASE WHEN upper(name) LIKE '%ESTATE AGEN%' THEN 'estate agents' WHEN upper(name) LIKE '%REAL ESTATE%' THEN 'real estate' WHEN upper(name) LIKE '%LETTING%' OR upper(name) LIKE '% LETS%' THEN 'lettings' WHEN upper(name) LIKE '%PROPERTY MANAGEMENT%' OR upper(name) LIKE '%BLOCK MANAGEMENT%' OR upper(name) LIKE '%ESTATE MANAGEMENT%' THEN 'prop/block mgmt' WHEN upper(name) LIKE '%PROPERTY SERVICES%' THEN 'property services' WHEN upper(name) LIKE '%ESTATES%' THEN 'estates' WHEN upper(name) LIKE '% & CO%' OR upper(name) LIKE '% AND CO%' OR upper(name) LIKE '%PARTNERS%' THEN 'and co/partners' WHEN upper(name) LIKE '%RESIDENTIAL%' THEN 'residential' WHEN upper(name) LIKE '%HOMES%' OR upper(name) LIKE '% HOME %' THEN 'homes' WHEN upper(name) LIKE '%LIVING%' THEN 'living' WHEN upper(name) LIKE '%PROPERT%' THEN 'property/ies' WHEN upper(name) LIKE '%MANAGEMENT%' THEN 'management' ELSE 'other' END AS cls, COUNT(*) n, SUM(status IN ('verified','contacted','replied','approved')) good, SUM(channel='form' AND status IN ('verified','contacted','replied','approved')) form FROM firms WHERE source IN ('companies_house','ch_bulk') GROUP BY 1,2 ORDER BY 1,3 DESC
+source	cls	n	good	form
+ch_bulk	other	530	300	129
+ch_bulk	lettings	115	71	30
+ch_bulk	prop/block mgmt	91	46	18
+ch_bulk	property/ies	89	52	28
+ch_bulk	estates	71	35	13
+ch_bulk	management	51	24	9
+ch_bulk	property services	46	16	6
+ch_bulk	and co/partners	37	15	3
+ch_bulk	living	33	17	8
+ch_bulk	homes	26	13	4
+ch_bulk	residential	25	15	6
+ch_bulk	real estate	16	2	0
+ch_bulk	estate agents	7	3	1
+companies_house	other	402	155	61
+companies_house	property/ies	108	48	22
+companies_house	estates	85	37	12
+companies_house	real estate	37	13	4
+companies_house	homes	35	16	7
+companies_house	property services	26	12	6
+companies_house	and co/partners	26	8	4
+companies_house	prop/block mgmt	25	8	4
+companies_house	management	22	11	3
+companies_house	estate agents	13	6	4
+companies_house	lettings	12	2	2
+companies_house	residential	6	3	1
+companies_house	living	3	0	0
+(26 row(s))
+
+$ sql: SELECT CASE WHEN upper(name) LIKE '%ESTATE AGEN%' THEN 'estate agents' WHEN upper(name) LIKE '%REAL ESTATE%' THEN 'real estate' WHEN upper(name) LIKE '%LETTING%' OR upper(name) LIKE '% LETS%' THEN 'lettings' WHEN upper(name) LIKE '%PROPERTY MANAGEMENT%' OR upper(name) LIKE '%BLOCK MANAGEMENT%' OR upper(name) LIKE '%ESTATE MANAGEMENT%' THEN 'prop/block mgmt' WHEN upper(name) LIKE '%PROPERTY SERVICES%' THEN 'property services' WHEN upper(name) LIKE '%ESTATES%' THEN 'estates' WHEN upper(name) LIKE '% & CO%' OR upper(name) LIKE '% AND CO%' OR upper(name) LIKE '%PARTNERS%' THEN 'and co/partners' WHEN upper(name) LIKE '%RESIDENTIAL%' THEN 'residential' WHEN upper(name) LIKE '%HOMES%' OR upper(name) LIKE '% HOME %' THEN 'homes' WHEN upper(name) LIKE '%LIVING%' THEN 'living' WHEN upper(name) LIKE '%PROPERT%' THEN 'property/ies' WHEN upper(name) LIKE '%MANAGEMENT%' THEN 'management' ELSE 'other' END AS cls, COUNT(*) n, SUM(status IN ('verified','contacted','replied','approved')) good, SUM(channel='form' AND status IN ('verified','contacted','replied','approved')) form FROM firms WHERE source NOT IN ('companies_house','ch_bulk') AND segment='core' GROUP BY 1 ORDER BY 2 DESC
+cls	n	good	form
+other	391	243	74
+prop/block mgmt	131	73	24
+lettings	101	43	10
+property/ies	83	58	21
+estates	68	52	15
+residential	59	34	5
+management	45	27	6
+estate agents	42	22	4
+property services	28	10	2
+and co/partners	25	19	4
+homes	17	14	4
+real estate	5	3	0
+living	4	2	0
+(13 row(s))
+
+$ sql: SELECT substr(keyword,1,9) code, COUNT(*) n, SUM(status IN ('verified','contacted','replied','approved')) good FROM firms WHERE source='companies_house' GROUP BY 1
+code	n	good
+sic:66220	1	0
+sic:68201	25	5
+sic:68209	2	0
+sic:68310	19	9
+sic:68320	694	296
+sic:71200	9	0
+sic:74902	7	4
+sic:74909	2	0
+sic:81100	31	3
+sic:98000	10	2
+(10 row(s))
+
+$ sql: SELECT reject_reason, COUNT(*) FROM firms WHERE source='companies_house' AND status='rejected' AND keyword LIKE 'sic:68310%' GROUP BY 1 ORDER BY 2 DESC LIMIT 10
+reject_reason	COUNT(*)
+not confirmed corporate (PECR)	5
+site unreachable or blocks bots (blocked)	1
+site unreachable or blocks bots (ConnectError)	1
+no usable form without CAPTCHA, no email	1
+looks inactive: confirmation statement overdue at Companies House	1
+looks inactive: Companies House shows a proposal to strike the company off	1
+(6 row(s))
+
+$ sql: SELECT name, status, reject_reason FROM firms WHERE source='companies_house' AND keyword LIKE 'sic:68310%' ORDER BY id DESC LIMIT 40
+name	status	reject_reason
+GODDEN PROPERTY MANAGEMENT LTD	contacted	None
+FHM PROPERTY MANAGEMENT LIMITED	rejected	not confirmed corporate (PECR)
+STANDARD PROPERTY MANAGEMENT LTD	contacted	None
+DANIA PROPERTY MANAGEMENT LIMITED	rejected	not confirmed corporate (PECR)
+CROSS LETTINGS (LONDON) LIMITED	rejected	site unreachable or blocks bots (blocked)
+DELUXE RESIDENTIAL LTD	rejected	site unreachable or blocks bots (ConnectError)
+PARKERS RESIDENTIAL LIMITED	rejected	looks inactive: Companies House shows a proposal to strike the company off
+ATLAS ESTATE MANAGEMENT LTD	rejected	not confirmed corporate (PECR)
+CORE LETTINGS LTD	contacted	None
+CLOUD RESIDENTIAL LTD	verified	None
+CHASE RESIDENTIAL LIMITED	contacted	None
+D S CHURCHILL LIMITED	rejected	no usable form without CAPTCHA, no email
+ALBION PRIME LTD	rejected	looks inactive: confirmation statement overdue at Companies House
+SELSIAN LIMITED	rejected	not confirmed corporate (PECR)
+LONDON REAL ESTATE OFFICE LTD.	verified	None
+ESTAMA LTD	contacted	None
+SOUTH LONDON ESTATES LIMITED	rejected	not confirmed corporate (PECR)
+ASTBERRYS PROPERTY SERVICES LIMITED	verified	None
+MAXWELLS ESTATES LIMITED	verified	None
+(19 row(s))
+
+$ leadbot finder.ch_names --code 68310 --pages 3 --start 500
+Companies House names: 3 slice(s), one page each (read-only, nothing stored)
+  sic:68310 London (start 0): 500 companies of 11867
+  sic:68310 London ~2002 (start 0): 78 companies of 78
+  sic:68310 New Malden (start 0): 30 companies of 30
+608 companies: kept 44, skipped 564 (93%)
+   545  SIC 68310: name doesn't say what we look for
+    18  landlord vehicle or residents' company
+     1  only generic words
+Skipped names (reason | name):
+  SIC 68310: name doesn't say what we look for | A HOME TO RENT LTD
+  SIC 68310: name doesn't say what we look for | A PLUS PROPERTY LONDON LTD
+  SIC 68310: name doesn't say what we look for | A1 CONCIERGE LTD
+  SIC 68310: name doesn't say what we look for | AA ESTATE AGENCY LIMITED
+  SIC 68310: name doesn't say what we look for | AAO PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | ABA PROPERTIES LONDON LTD
+  SIC 68310: name doesn't say what we look for | ACE 1J LTD
+  SIC 68310: name doesn't say what we look for | ACTION INVEST LTD
+  SIC 68310: name doesn't say what we look for | ADINSTONE LIMITED
+  SIC 68310: name doesn't say what we look for | AGENT LIBERTY LTD
+  SIC 68310: name doesn't say what we look for | AHP CONSULTANTS LTD
+  SIC 68310: name doesn't say what we look for | AINSLEY WILMOT LTD
+  SIC 68310: name doesn't say what we look for | AJ ESTATE AGENT LIMITED
+  SIC 68310: name doesn't say what we look for | AJT CONSULTING GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | ALBERT ZENSEN LTD
+  SIC 68310: name doesn't say what we look for | ALETHEIA REAL ESTATE LIMITED
+  SIC 68310: name doesn't say what we look for | ALEX & MATTEO LTD
+  SIC 68310: name doesn't say what we look for | ALVARES ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | ALWYNE ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | AMBIWAY EDUCATION LTD
+  SIC 68310: name doesn't say what we look for | AMOS SERVICES HADLEIGH LIMITED
+  SIC 68310: name doesn't say what we look for | AMS ESTATES REAL PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | ANDERSON KNIGHT PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | ANDREW & ASHWELL LIMITED
+  SIC 68310: name doesn't say what we look for | ANGELS GLOBAL RE LTD
+  SIC 68310: name doesn't say what we look for | APEX STAR LIMITED
+  SIC 68310: name doesn't say what we look for | APPLE PROPERTIES AGENCY LTD
+  SIC 68310: name doesn't say what we look for | ARLO 85 LTD
+  SIC 68310: name doesn't say what we look for | ARME ASSOCIATES LIMITED
+  SIC 68310: name doesn't say what we look for | ARNOLD & GOODALL LIMITED
+  SIC 68310: name doesn't say what we look for | ARRON JAMES LTD
+  SIC 68310: name doesn't say what we look for | ASHHEIGHTS LIMITED
+  SIC 68310: name doesn't say what we look for | ASHLEY MILTON LIMITED
+  SIC 68310: name doesn't say what we look for | ASPENGATE LIMITED
+  SIC 68310: name doesn't say what we look for | ASSON ASSOCIATES LTD
+  SIC 68310: name doesn't say what we look for | ASTBERRYS PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | AT BRUNTON HOMES LTD
+  SIC 68310: name doesn't say what we look for | ATLAS IPP LTD
+  SIC 68310: name doesn't say what we look for | ATM PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | ATTACHÉ LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | AURUM PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | AUTHENTIC VILLA HOLIDAYS LTD
+  SIC 68310: name doesn't say what we look for | B-DISTINCT LTD
+  SIC 68310: name doesn't say what we look for | BARNES PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | BARNETT REALTY LTD
+  SIC 68310: name doesn't say what we look for | BARONS LONDON LTD
+  SIC 68310: name doesn't say what we look for | BAYSWATER CONSULTANTS LIMITED
+  SIC 68310: name doesn't say what we look for | BDB INTERNATIONAL LIMITED
+  SIC 68310: name doesn't say what we look for | BE SELECTIVE FINANCIAL SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | BEACONSFIELD COUNTRY ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | BEACONSFIELD ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | BEDIVERE HEIGHTS LIMITED
+  SIC 68310: name doesn't say what we look for | BELGRAVE CONSTRUCTION PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | BELLHOUSE JOSEPH LEITH LIMITED
+  SIC 68310: name doesn't say what we look for | BELLPRIDE INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | BELMORE REAL ESTATE LTD
+  SIC 68310: name doesn't say what we look for | BELVEDERE MR LIMITED
+  SIC 68310: name doesn't say what we look for | BEST4RENT LTD
+  SIC 68310: name doesn't say what we look for | BEVERLEY HOUSE (EASTBOURNE) LIMITED
+  SIC 68310: name doesn't say what we look for | BEVERYWHERE.COM LTD.
+  SIC 68310: name doesn't say what we look for | BEX PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | BOB AND THE MOLE LTD
+  SIC 68310: name doesn't say what we look for | BOREHAMLAND LIMITED
+  SIC 68310: name doesn't say what we look for | BOX NASH LIMITED
+  SIC 68310: name doesn't say what we look for | BRECKER GROSSMITH LIMITED
+  SIC 68310: name doesn't say what we look for | BREDICEM LTD
+  SIC 68310: name doesn't say what we look for | BRENT REMAX LIMITED
+  SIC 68310: name doesn't say what we look for | BRETEUIL MANAGEMENT LIMITED
+  SIC 68310: name doesn't say what we look for | BRIAN MARTIN SURVEYORS LIMITED
+  SIC 68310: name doesn't say what we look for | BRICKWORKS LONDON LTD
+  SIC 68310: name doesn't say what we look for | BRIDY ESTATES LTD
+  SIC 68310: name doesn't say what we look for | BRIX LONDON SERVICES LTD
+  SIC 68310: name doesn't say what we look for | BROMPTON PROPERTY PARTNERS LIMITED
+  SIC 68310: name doesn't say what we look for | BRUTEN & CO. LIMITED
+  SIC 68310: name doesn't say what we look for | BUILD WITH PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | BUILDINGS & PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | BUXTED CAPITAL MANAGEMENT LTD
+  SIC 68310: name doesn't say what we look for | BUY OR RENT LTD
+  SIC 68310: name doesn't say what we look for | BUYTHESTAIRS LTD
+  SIC 68310: name doesn't say what we look for | BY INVITATION LTD
+  SIC 68310: name doesn't say what we look for | C&J CONCIERGE LIMITED
+  SIC 68310: name doesn't say what we look for | C. JAMES AND COMPANY (COLLIERS WOOD) LIMITED
+  SIC 68310: name doesn't say what we look for | C.J MCCLEAN ASSOCIATES LIMITED
+  SIC 68310: name doesn't say what we look for | C.J MCCLEAN ASSOCIATES LIMITED
+  SIC 68310: name doesn't say what we look for | CAMERONS STIFF LIMITED
+  SIC 68310: name doesn't say what we look for | CANARY DOCKLIFE LIMITED
+  SIC 68310: name doesn't say what we look for | CANMORE RENTAL SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | CARBON DIAMOND LTD
+  SIC 68310: name doesn't say what we look for | CARRINGTON WOOD LIMITED
+  SIC 68310: name doesn't say what we look for | CARTER & REEVES LIMITED
+  SIC 68310: name doesn't say what we look for | CASMIR PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | CBRE CORPORATE OUTSOURCING LIMITED
+  SIC 68310: name doesn't say what we look for | CBRE HANA OPERATIONS LIMITED
+  SIC 68310: name doesn't say what we look for | CCMZ LIMITED
+  SIC 68310: name doesn't say what we look for | CGR LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | CHARLES PROPERTIES GROUP LTD
+  SIC 68310: name doesn't say what we look for | CHELWOOD PARTNERS LTD
+  SIC 68310: name doesn't say what we look for | CHESTER & SON LIMITED
+  SIC 68310: name doesn't say what we look for | CHESTERFIELD GORDON LTD
+  SIC 68310: name doesn't say what we look for | CHEZ PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | CHRISMIKE INVESTMENTS LTD
+  SIC 68310: name doesn't say what we look for | CHROME LIVING LTD
+  SIC 68310: name doesn't say what we look for | CITADEL ESTATES AND UTILITIES LIMITED
+  SIC 68310: name doesn't say what we look for | CITYDEAL ESTATES (LONDON) LIMITED
+  SIC 68310: name doesn't say what we look for | CITYLINK ESTATE AGENTS LTD
+  SIC 68310: name doesn't say what we look for | CLAPTON CONSTRUCTION & INVESTMENT COMPANY LIMITED
+  SIC 68310: name doesn't say what we look for | CLAREMONT'S FINE & COUNTRY LIMITED
+  SIC 68310: name doesn't say what we look for | CLARSON ASSET LIMITED
+  SIC 68310: name doesn't say what we look for | CLASSIC AND CONTEMPORARY LTD
+  SIC 68310: name doesn't say what we look for | CLAY STREET LIMITED
+  SIC 68310: name doesn't say what we look for | CLEWS & CO LIMITED
+  SIC 68310: name doesn't say what we look for | CLIFDEN ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | CMC ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | COCOON WEST LIMITED
+  SIC 68310: name doesn't say what we look for | COGENT REAL ESTATE SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | COHEN PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | COLUMBAS DRIVE LIMITED
+  SIC 68310: name doesn't say what we look for | COMMERCIAL PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | CONCUR HOMES LTD
+  SIC 68310: name doesn't say what we look for | CONSULTNETT SOLUTIONS LTD
+  SIC 68310: name doesn't say what we look for | CONTINENTAL BUSINESS CORPORATION LIMITED
+  SIC 68310: name doesn't say what we look for | COPPERSTONES LIMITED
+  SIC 68310: name doesn't say what we look for | COSMOPOLITAN PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | COSWOOD PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | CQ INTERNATIONAL LIMITED
+  SIC 68310: name doesn't say what we look for | CRANLEIGH PROPERTY CONSULTANTS LIMITED
+  SIC 68310: name doesn't say what we look for | CRAWLEY DOWN ONE LIMITED
+  SIC 68310: name doesn't say what we look for | CREDENTIAL LIMITED
+  SIC 68310: name doesn't say what we look for | CRESTAS ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | CROFT ESTATES LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | CROFTLEY DEVELOPMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | CROWN LUXURY HOMES LIMITED
+  SIC 68310: name doesn't say what we look for | CROWN WEST PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | CS ADVISORS LIMITED
+  SIC 68310: name doesn't say what we look for | CURTIS AND PARKER LTD
+  SIC 68310: name doesn't say what we look for | CYPRESS ESTATE LIMITED
+  SIC 68310: name doesn't say what we look for | D F J GRIMSHAW LIMITED
+  SIC 68310: name doesn't say what we look for | D N V SOLUTIONS LTD
+  SIC 68310: name doesn't say what we look for | DALINGTON LIMITED
+  SIC 68310: name doesn't say what we look for | DANIEL JOHNSON LTD
+  SIC 68310: name doesn't say what we look for | DAPPER ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | DAVAMARIS LTD
+  SIC 68310: name doesn't say what we look for | DE BEAUVOIR GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | DENHAN INTERNATIONAL LIMITED
+  SIC 68310: name doesn't say what we look for | DENHAN PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | DEUTSCHE IMMOBILIEN LTD.
+  SIC 68310: name doesn't say what we look for | DEVONO PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | DIAMOND UK PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | DINATOS LTD
+  SIC 68310: name doesn't say what we look for | DNL GLOBAL PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | DOHERTY BAINES LIMITED
+  SIC 68310: name doesn't say what we look for | DOLPHINS CAPITAL LTD
+  SIC 68310: name doesn't say what we look for | DOMINION LIMITED
+  SIC 68310: name doesn't say what we look for | DOUBLE ELEVEN MANAGEMENT LTD
+  SIC 68310: name doesn't say what we look for | DOUBLE ROOM LIMITED
+  SIC 68310: name doesn't say what we look for | DRUCE & PARTNERS LIMITED
+  SIC 68310: name doesn't say what we look for | DUBAIBULLS LIMITED
+  SIC 68310: name doesn't say what we look for | DUNITZ AND COMPANY LTD
+  SIC 68310: name doesn't say what we look for | E14 ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | EASY PROPERTIES GROUP LTD
+  SIC 68310: name doesn't say what we look for | EDEN ESTATES (SOUTH EAST) LIMITED
+  SIC 68310: name doesn't say what we look for | EDWAYABROAD LTD
+  SIC 68310: name doesn't say what we look for | EJ HARRIS LIMITED
+  SIC 68310: name doesn't say what we look for | ELIZABETH SCOTT LTD
+  SIC 68310: name doesn't say what we look for | ELMS PARTNERS LTD
+  SIC 68310: name doesn't say what we look for | EMA-ELSA LTD
+  SIC 68310: name doesn't say what we look for | EMINA ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | EMPATHY KEYS LTD
+  SIC 68310: name doesn't say what we look for | EMPRESA COMERCIAL LIMITED
+  SIC 68310: name doesn't say what we look for | ENDEAVOUR MANAGEMENT LIMITED
+  SIC 68310: name doesn't say what we look for | ENIGMA HOUSING LIMITED
+  SIC 68310: name doesn't say what we look for | ENVISION INVESTMENT GROUP LTD
+  SIC 68310: name doesn't say what we look for | EONE INTERNATIONAL LTD
+  SIC 68310: name doesn't say what we look for | ESTATE AGENTS.COM LIMITED
+  SIC 68310: name doesn't say what we look for | ETTIENNE & JENNINGS PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | EU PROPERTY PORTFOLIO LIMITED
+  SIC 68310: name doesn't say what we look for | EURO PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | EUROPEAN PROJECT SUPPORT LIMITED
+  SIC 68310: name doesn't say what we look for | EUROZONE DEVELOPMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | EXCELET PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | EXPERT LETTS LTD
+  SIC 68310: name doesn't say what we look for | EXPERT NEIGHBOURHOOD REAL ESTATE DEVELOPMENT LIMITED
+  SIC 68310: name doesn't say what we look for | EXTREMELY URGENT.COM LTD
+  SIC 68310: name doesn't say what we look for | FARLEYWOOD LIMITED
+  SIC 68310: name doesn't say what we look for | FIELDS PROPERTY GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | FILEY PROPERTIES LONDON LTD
+  SIC 68310: name doesn't say what we look for | FILEY PROPERTIES MNG LTD
+  SIC 68310: name doesn't say what we look for | FIND ME ROOM.COM LTD
+  SIC 68310: name doesn't say what we look for | FIND MY HOME U.K. LIMITED
+  SIC 68310: name doesn't say what we look for | FINDLAY PROPERTY INVESTMENT LIMITED
+  SIC 68310: name doesn't say what we look for | FOCALPOINT INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | FOCUS PROPERTIES UK LIMITED
+  SIC 68310: name doesn't say what we look for | FORMOSA ESTATE AGENTS LTD
+  SIC 68310: name doesn't say what we look for | FRANK AND CO ESTATE AGENT LTD
+  SIC 68310: name doesn't say what we look for | FREE OFFICE FINDER LIMITED
+  SIC 68310: name doesn't say what we look for | FREE OFFICE FINDER LIMITED
+  SIC 68310: name doesn't say what we look for | FULLHOUSE GROUP LTD
+  SIC 68310: name doesn't say what we look for | G2 REAL ESTATE LIMITED
+  SIC 68310: name doesn't say what we look for | GENERATION LAND LIMITED
+  SIC 68310: name doesn't say what we look for | GF COMMERCIAL LIMITED
+  SIC 68310: name doesn't say what we look for | GIFT ESTATES LTD
+  SIC 68310: name doesn't say what we look for | GIFTBOX JEWELLERS LIMITED
+  SIC 68310: name doesn't say what we look for | GLEN DAYLE LTD
+  SIC 68310: name doesn't say what we look for | GOLDEN ARCHES ESTATE LTD
+  SIC 68310: name doesn't say what we look for | GOLDEN SKYLINE PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | GOOD NEIGHBOURS ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | GOOD NEIGHBOURS ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | GOODNEWS PROPERTY DEVELOPMENT LTD
+  SIC 68310: name doesn't say what we look for | GORDEL GROUP LTD
+  SIC 68310: name doesn't say what we look for | GOT TO LOVE PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | GRACE MILLER AND CO LIMITED
+  SIC 68310: name doesn't say what we look for | GRACECHURCH PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | GRAHAM LLOYD LIMITED
+  SIC 68310: name doesn't say what we look for | GRAND ESTATE AGENTS LTD
+  SIC 68310: name doesn't say what we look for | GRAND PROPERTIES LONDON LTD
+  SIC 68310: name doesn't say what we look for | GRAND24 CARE LIMITED
+  SIC 68310: name doesn't say what we look for | GREEN REALTY LTD
+  SIC 68310: name doesn't say what we look for | GREENWICH REAL ESTATES LTD
+  SIC 68310: name doesn't say what we look for | GRELG INVESTMENT LIMITED
+  SIC 68310: name doesn't say what we look for | GREY BELT LAND LTD
+  SIC 68310: name doesn't say what we look for | GRFMS LTD
+  SIC 68310: name doesn't say what we look for | GRIGIO PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | GRIMSBY URBAN ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | GRUPO TERRANOVA REAL ESTATE LTD
+  SIC 68310: name doesn't say what we look for | GULF PEARL (UK) LTD
+  SIC 68310: name doesn't say what we look for | H A CONSTRUCTION LTD
+  SIC 68310: name doesn't say what we look for | HAIDER PROPERTY GROUP LTD
+  SIC 68310: name doesn't say what we look for | HAMRO VENTURE LTD
+  SIC 68310: name doesn't say what we look for | HANSON ESTATES INTERNATIONAL LIMITED
+  SIC 68310: name doesn't say what we look for | HARTRIDGE PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | HASSLEFREELET LTD
+  SIC 68310: name doesn't say what we look for | HAYDONS ROAD WIMBLEDON PROPERTY COMPANY LIMITED
+  SIC 68310: name doesn't say what we look for | HERMES GLOBAL GROUP UK LTD
+  SIC 68310: name doesn't say what we look for | HILLGATE INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | HMC LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | HOGARTHS (INTERNATIONAL) LIMITED
+  SIC 68310: name doesn't say what we look for | HOLD PRIME CONSULTANCY LIMITED
+  SIC 68310: name doesn't say what we look for | HOLLYSTATE LTD
+  SIC 68310: name doesn't say what we look for | HOME TRADERS LIMITED
+  SIC 68310: name doesn't say what we look for | HOMEFY PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | HOMELAND PROPERTY GROUP LTD
+  SIC 68310: name doesn't say what we look for | HOMES 4 TOMORROW LTD
+  SIC 68310: name doesn't say what we look for | HOMESEEKERS 2U LIMITED
+  SIC 68310: name doesn't say what we look for | HOMESPRO LTD
+  SIC 68310: name doesn't say what we look for | HOMETU PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | HRE GROUP LTD
+  SIC 68310: name doesn't say what we look for | HUDSONS LIMITED
+  SIC 68310: name doesn't say what we look for | HURFORD SALVI CARR LIMITED
+  SIC 68310: name doesn't say what we look for | IAN SCOTT MANAGEMENT LTD
+  SIC 68310: name doesn't say what we look for | IDEAL QUARTERS LTD
+  SIC 68310: name doesn't say what we look for | IMBA CONSULTANCY LTD
+  SIC 68310: name doesn't say what we look for | INCLUSIVE ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | INNOVATIVE HOME MARKETING LTD
+  SIC 68310: name doesn't say what we look for | INTERIOR DESIGNERS OF LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | INTERLET.NET LIMITED
+  SIC 68310: name doesn't say what we look for | INTRA CAPITAL ESTATES LTD
+  SIC 68310: name doesn't say what we look for | INV VENTURES LTD
+  SIC 68310: name doesn't say what we look for | INVESTMARK LIMITED
+  SIC 68310: name doesn't say what we look for | J REGAN LTD
+  SIC 68310: name doesn't say what we look for | J-MAI LIMITED
+  SIC 68310: name doesn't say what we look for | JADE CAPITAL ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | JAL ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | JAMES EDWARD PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | JANE WOOD & ASSOCIATES LIMITED
+  SIC 68310: name doesn't say what we look for | JASPER ASSETS MANAGEMENT LTD
+  SIC 68310: name doesn't say what we look for | JAYB CONSULTS LIMITED
+  SIC 68310: name doesn't say what we look for | JBROWN GLOBAL LIMITED
+  SIC 68310: name doesn't say what we look for | JEM HOMES LIMITED
+  SIC 68310: name doesn't say what we look for | JISTY PROPERTY DEVELOPMENTS LTD
+  SIC 68310: name doesn't say what we look for | JLMG PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | JOHN ALEXANDER HARWICH LTD
+  SIC 68310: name doesn't say what we look for | JOHN PAYNE (COMMERCIAL) LIMITED
+  SIC 68310: name doesn't say what we look for | JOHNSTONE PROPERTY CONSULTANTS LIMITED
+  SIC 68310: name doesn't say what we look for | JOSA CONSULTING LIMITED
+  SIC 68310: name doesn't say what we look for | JUSTMEBEN LTD.
+  SIC 68310: name doesn't say what we look for | K & R ESTATES PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | K&O ESTATES LTD
+  SIC 68310: name doesn't say what we look for | KAM PROPERTIES  SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | KAMCO INVESTMENT COMPANY LTD
+  SIC 68310: name doesn't say what we look for | KASHEF LTD
+  SIC 68310: name doesn't say what we look for | KELROSE LIMITED
+  SIC 68310: name doesn't say what we look for | KEYMOVE ONLINE LIMITED
+  SIC 68310: name doesn't say what we look for | KIER CHARLES PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | KIHUT LIMITED
+  SIC 68310: name doesn't say what we look for | KNIGHTS SALES LIMITED
+  SIC 68310: name doesn't say what we look for | KNIGHTSBRIDGE ESTATES (UK) LIMITED
+  SIC 68310: name doesn't say what we look for | KUDOS PROPERTIES LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | LAMGEN LIMITED
+  SIC 68310: name doesn't say what we look for | LANIGAN ESTATES LTD
+  SIC 68310: name doesn't say what we look for | LANTURE CONSULTING LIMITED
+  SIC 68310: name doesn't say what we look for | LEE BARON LIMITED
+  SIC 68310: name doesn't say what we look for | LEESDEL LIMITED
+  SIC 68310: name doesn't say what we look for | LET HUB LTD
+  SIC 68310: name doesn't say what we look for | LEWIS CRAIG LIMITED
+  SIC 68310: name doesn't say what we look for | LEXINGTONS.COM LIMITED
+  SIC 68310: name doesn't say what we look for | LEXINGTONS.COM LIMITED
+  SIC 68310: name doesn't say what we look for | LF REALTY LTD
+  SIC 68310: name doesn't say what we look for | LG PROPERTY CONSULTANTS LTD
+  SIC 68310: name doesn't say what we look for | LGG CAPITAL LIMITED
+  SIC 68310: name doesn't say what we look for | LINCOLN REAL ESTATE LTD
+  SIC 68310: name doesn't say what we look for | LIVINGWELL REALTIES LTD
+  SIC 68310: name doesn't say what we look for | LOCATE PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | LODESTAR PROPERTIES DEVELOPMENT LTD
+  SIC 68310: name doesn't say what we look for | LONCAP LTD
+  SIC 68310: name doesn't say what we look for | LONDON COMMERCIAL LIMITED
+  SIC 68310: name doesn't say what we look for | LONDON CP LTD
+  SIC 68310: name doesn't say what we look for | LONDON GOLDEN KEY LIMITED
+  SIC 68310: name doesn't say what we look for | LONDON HOUSE HUNTERS LIMITED
+  SIC 68310: name doesn't say what we look for | LONDON MAISON LIMITED
+  SIC 68310: name doesn't say what we look for | LONDONITY LIMITED
+  SIC 68310: name doesn't say what we look for | LOVE TO RENT LIMITED
+  SIC 68310: name doesn't say what we look for | LP HOMES LTD
+  SIC 68310: name doesn't say what we look for | LUCRATIVE PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | LUKE WOOSTER LTD
+  SIC 68310: name doesn't say what we look for | LUXURY PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | LV-426 LTD
+  SIC 68310: name doesn't say what we look for | LXIM LTD
+  SIC 68310: name doesn't say what we look for | M&W PROPERTY SALES LTD
+  SIC 68310: name doesn't say what we look for | MACHABA LIMITED
+  SIC 68310: name doesn't say what we look for | MADDISONV PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | MAN & CO ESTATE AGENTS LTD
+  SIC 68310: name doesn't say what we look for | MANSA PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | MARK ANTHONY PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | MARKSIMON ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | MARVELOUS PROPERTIES AND INVESTMENTS LTD
+  SIC 68310: name doesn't say what we look for | MAXWELLS ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | MAYHIM.PI LIMITED
+  SIC 68310: name doesn't say what we look for | MEHUL ENTERPRISES LTD
+  SIC 68310: name doesn't say what we look for | MEHUL ENTERPRISES LTD
+  SIC 68310: name doesn't say what we look for | MERIDIAN GLOBAL CAPITAL LIMITED
+  SIC 68310: name doesn't say what we look for | METROPARK ESTATES LTD
+  SIC 68310: name doesn't say what we look for | MHC REAL ESTATE LTD
+  SIC 68310: name doesn't say what we look for | MI AGENT LIMITED
+  SIC 68310: name doesn't say what we look for | MI-MOVE LIMITED
+  SIC 68310: name doesn't say what we look for | MICHAEL TIMS AND COMPANY LIMITED
+  SIC 68310: name doesn't say what we look for | MIK CONSULTIVO LTD
+  SIC 68310: name doesn't say what we look for | MINAYA INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | MIRRLEES MOVES LIMITED
+  SIC 68310: name doesn't say what we look for | MODIPLUS LIMITED
+  SIC 68310: name doesn't say what we look for | MONSOON GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | MONTAGUE SSJ LIMITED
+  SIC 68310: name doesn't say what we look for | MONTANA REALTY LIMITED
+  SIC 68310: name doesn't say what we look for | MONTELS LIMITED
+  SIC 68310: name doesn't say what we look for | MOS CONSULTING LTD
+  SIC 68310: name doesn't say what we look for | MP SOURCED LTD
+  SIC 68310: name doesn't say what we look for | MULBERRY TYE LTD
+  SIC 68310: name doesn't say what we look for | MYLAND INVESTMENTS LTD
+  SIC 68310: name doesn't say what we look for | N15 PROPERTY GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | NATIVE LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | NCE CORPORATION LTD
+  SIC 68310: name doesn't say what we look for | NEILSON & BAUER LTD.
+  SIC 68310: name doesn't say what we look for | NEVERE LIMITED
+  SIC 68310: name doesn't say what we look for | NEW FRONTIER PROPERTY INVESTMENT LTD
+  SIC 68310: name doesn't say what we look for | NEW MALDEN PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | NEW.CO.UK. LTD
+  SIC 68310: name doesn't say what we look for | NEWBRICKZ LIMITED
+  SIC 68310: name doesn't say what we look for | NEXT MILLENNIUM LTD
+  SIC 68310: name doesn't say what we look for | NIAXXS DEVELOPMENTS LTD
+  SIC 68310: name doesn't say what we look for | NINO HOMES LTD
+  SIC 68310: name doesn't say what we look for | NJ ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | NJ GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | NL HOMES LTD
+  SIC 68310: name doesn't say what we look for | NORTH WEST PROPERTIES.COM LIMITED
+  SIC 68310: name doesn't say what we look for | NORTHWOOD (NORTH WEST LONDON) LIMITED
+  SIC 68310: name doesn't say what we look for | NORTHWOOD (WEST SUSSEX) LTD
+  SIC 68310: name doesn't say what we look for | OAK REALTY LIMITED
+  SIC 68310: name doesn't say what we look for | OAKTREE PROPERTY INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | OCTAGON PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | OFF MARKET LONDON PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | OLD COMPTON ONE LIMITED
+  SIC 68310: name doesn't say what we look for | OLIVESON PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | ONE LONDON PROPERTY GROUP LTD
+  SIC 68310: name doesn't say what we look for | ONERAND LTD
+  SIC 68310: name doesn't say what we look for | ONLINE ESTATES LTD
+  SIC 68310: name doesn't say what we look for | OPENDOR LTD
+  SIC 68310: name doesn't say what we look for | OPMS LTD
+  SIC 68310: name doesn't say what we look for | OSCAR & HUNT LTD
+  SIC 68310: name doesn't say what we look for | PALMERS GREEN ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | PANYPARK PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | PASCHALIS (LONDON) & CO. LIMITED
+  SIC 68310: name doesn't say what we look for | PATRICK BARTH PRODUCTIONS LIMITED
+  SIC 68310: name doesn't say what we look for | PAUL ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | PAUL HUBBARD LTD
+  SIC 68310: name doesn't say what we look for | PAUL MEAKIN ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | PAUL MEAKIN ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | PAUL WARWICK PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | PEARL REEL ESTATES LTD
+  SIC 68310: name doesn't say what we look for | PENNY BLACK PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | PHIL DAVIES ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | PHILLIP PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | PIECE LIVING PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | PINNACLE EMPIRE PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | PIO PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | PIONEER PROPERTY GROUP LTD
+  SIC 68310: name doesn't say what we look for | PK HOMES & PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | POWERHOUSE INTERNATIONAL LIMITED
+  SIC 68310: name doesn't say what we look for | PRAEVALIDUSJ LTD
+  SIC 68310: name doesn't say what we look for | PREMIER PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | PRIMDEN GROUP LTD
+  SIC 68310: name doesn't say what we look for | PRIME CENTRAL PROPERTIES (MANAGEMENT) LIMITED
+  SIC 68310: name doesn't say what we look for | PRIME CENTRUM LTD
+  SIC 68310: name doesn't say what we look for | PRIME PROPERTY SOLUTIONS LIMITED
+  SIC 68310: name doesn't say what we look for | PRIME PURCHASE LIMITED
+  SIC 68310: name doesn't say what we look for | PRIME VIEW ESTATES LTD
+  SIC 68310: name doesn't say what we look for | PRISTOS PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | PROLIFIC AND GIFTED LTD
+  SIC 68310: name doesn't say what we look for | PROPERTIES IN LONDON LTD
+  SIC 68310: name doesn't say what we look for | PROPERTIES ONLINE LTD
+  SIC 68310: name doesn't say what we look for | PROPERTY LONDON GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | PROPERTY PORTFOLIO BUILDERS LTD
+  SIC 68310: name doesn't say what we look for | PROPERTY STATION LTD
+  SIC 68310: name doesn't say what we look for | PROSPECT AVENUE LTD
+  SIC 68310: name doesn't say what we look for | PROXIMA B ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | PS PROPERTY GROUP LTD
+  SIC 68310: name doesn't say what we look for | PURPLEHERONPROPERTY LTD
+  SIC 68310: name doesn't say what we look for | PUTTERILL'S OF HERTFORDSHIRE (LAND AND DEVELOPMENT) LTD
+  SIC 68310: name doesn't say what we look for | QUALITY STREETS LONDON LTD
+  SIC 68310: name doesn't say what we look for | QUINNSHOE ESTATE LTD
+  SIC 68310: name doesn't say what we look for | QUIXOTIC PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | R B GATES LIMITED
+  SIC 68310: name doesn't say what we look for | R E M ROBERTS LIMITED
+  SIC 68310: name doesn't say what we look for | R SHABSI LIMITED
+  SIC 68310: name doesn't say what we look for | RAINBOW HOME PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | RAINDROP PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | RAJECA LTD
+  SIC 68310: name doesn't say what we look for | RAMCO EQUITY LIMITED
+  SIC 68310: name doesn't say what we look for | RAWLINSON & WEBBER LIMITED
+  SIC 68310: name doesn't say what we look for | REAL DEAL FINANCIAL SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | REAL ESTATE CONSULTANCY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | REAL ESTATE LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | REAL ESTATE XCHANGE LTD
+  SIC 68310: name doesn't say what we look for | REAL INTERNATIONAL LIMITED
+  SIC 68310: name doesn't say what we look for | REALTY CAPITAL LTD
+  SIC 68310: name doesn't say what we look for | REALTY INSIGHTS LIMITED
+  SIC 68310: name doesn't say what we look for | REAP INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | REDGROVE LTD
+  SIC 68310: name doesn't say what we look for | REFINE PROPERTY SOLUTIONS LTD
+  SIC 68310: name doesn't say what we look for | RENT2BUY PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | RENTLORD LTD
+  SIC 68310: name doesn't say what we look for | RJV REALTY LIMITED
+  SIC 68310: name doesn't say what we look for | ROBERT ALAN HOMES LIMITED
+  SIC 68310: name doesn't say what we look for | ROBERT KRAMER PROPERTY CONSULTANCY LIMITED
+  SIC 68310: name doesn't say what we look for | RODING HOMES LIMITED
+  SIC 68310: name doesn't say what we look for | ROOKEY PROPERTY LIMITED
+  SIC 68310: name doesn't say what we look for | ROSEMONTS GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | RUBY'S ESTATES LTD
+  SIC 68310: name doesn't say what we look for | RUZ PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | S H & A REAL ESTATE LTD
+  SIC 68310: name doesn't say what we look for | SAFE HAVEN CONSULTANCY LTD
+  SIC 68310: name doesn't say what we look for | SAIA SERVICES & CONSULTANCY LTD
+  SIC 68310: name doesn't say what we look for | SALTBOX GROUP REAL ESTATE LIMITED
+  SIC 68310: name doesn't say what we look for | SANNY S P PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | SAPPHIRE SLEEPS LTD
+  SIC 68310: name doesn't say what we look for | SAXONZ LTD
+  SIC 68310: name doesn't say what we look for | SCANCROWN LIMITED
+  SIC 68310: name doesn't say what we look for | SEAN HEANEY HOMES AND PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | SEASANDS CAPITAL LIMITED
+  SIC 68310: name doesn't say what we look for | SELLERS ESTATES LTD
+  SIC 68310: name doesn't say what we look for | SERPENTINE LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | SERVICES FOR NRI LIMITED
+  SIC 68310: name doesn't say what we look for | SHARIF CONSULTANCY LTD
+  SIC 68310: name doesn't say what we look for | SHELLEY SANDZER PROFESSIONAL SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | SHOW MY PROPERTY LTD
+  SIC 68310: name doesn't say what we look for | SIALELLI ADVISERS LTD
+  SIC 68310: name doesn't say what we look for | SIGNATURES PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | SILK LONDON PROPERTY AGENTS LTD
+  SIC 68310: name doesn't say what we look for | SIMEL INCORPORATED LIMITED
+  SIC 68310: name doesn't say what we look for | SIMON ARMITAGE LTD
+  SIC 68310: name doesn't say what we look for | SINESIS INTERNATIONAL LTD
+  SIC 68310: name doesn't say what we look for | SIVALINGAM LTD
+  SIC 68310: name doesn't say what we look for | SKY VALLEY TECHNOLOGY LTD
+  SIC 68310: name doesn't say what we look for | SL PROPERTY SALES LTD
+  SIC 68310: name doesn't say what we look for | SMART PROPERTY AND FINANCE LTD
+  SIC 68310: name doesn't say what we look for | SOUTH LONDON ESTATES LIMITED
+  SIC 68310: name doesn't say what we look for | STONE INTERNATIONAL ADVISORY LTD
+  SIC 68310: name doesn't say what we look for | SUNSET HILLS INVESTMENTS LTD
+  SIC 68310: name doesn't say what we look for | SW1X PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | SWELL HOMES LTD
+  SIC 68310: name doesn't say what we look for | T & M PROPERTY FINANCE LTD
+  SIC 68310: name doesn't say what we look for | T & M PROPERTY SOLUTIONS LTD
+  SIC 68310: name doesn't say what we look for | T.W.F.B LIMITED
+  SIC 68310: name doesn't say what we look for | TALLAWAH PROPERTY INVESTMENTS LIMITED
+  SIC 68310: name doesn't say what we look for | TASMIN HALL-CLOTTEY PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | TAYLER & FLETCHER LIMITED
+  SIC 68310: name doesn't say what we look for | TAYLOR GIBBS LIMITED
+  SIC 68310: name doesn't say what we look for | TAYLOR HAWKINS LIMITED
+  SIC 68310: name doesn't say what we look for | TED HOSKINS LIMITED
+  SIC 68310: name doesn't say what we look for | TEMA PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | TENNISON PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | THE ERP PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | THE GRAND AGENCY LTD
+  SIC 68310: name doesn't say what we look for | THE PROPERTY INSPECTION COMPANY LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | THE YELLOW BRICK ROAD PROPERTY SERVICES LIMITED
+  SIC 68310: name doesn't say what we look for | THELADYOFLOXWOOD LIMITED
+  SIC 68310: name doesn't say what we look for | THOMAS JAMES ESTATE AGENTS LIMITED
+  SIC 68310: name doesn't say what we look for | TIDEBUILD LIMITED
+  SIC 68310: name doesn't say what we look for | TINESE ASSOCIATES LTD
+  SIC 68310: name doesn't say what we look for | TOPQUEST LIMITED
+  SIC 68310: name doesn't say what we look for | TOUBIAN CONSULTING LIMITED
+  SIC 68310: name doesn't say what we look for | TRIPLE S PROPERTY CONSULTANTS LIMITED
+  SIC 68310: name doesn't say what we look for | TRUSTED PROPERTY TEAM LTD
+  SIC 68310: name doesn't say what we look for | TRUSTEDLAND PARTNERS LTD
+  SIC 68310: name doesn't say what we look for | TSQUARE MANAGEMENT LIMITED
+  SIC 68310: name doesn't say what we look for | TULLOW PROPERTIES LIMITED
+  SIC 68310: name doesn't say what we look for | TUNGSTEN SECURITIES LIMITED
+  SIC 68310: name doesn't say what we look for | TUNGSTEN SECURITIES LIMITED
+  SIC 68310: name doesn't say what we look for | TURKEY HOMES LIMITED
+  SIC 68310: name doesn't say what we look for | TWINPROP LIMITED
+  SIC 68310: name doesn't say what we look for | UK ASSET INVESTMENT LIMITED
+  SIC 68310: name doesn't say what we look for | UK ESTATE & CONSULTANCY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | UK LAND SOLUTIONS LTD
+  SIC 68310: name doesn't say what we look for | UK ORIENT ESTATES LTD
+  SIC 68310: name doesn't say what we look for | UKC PROPERTY INVESTMENT LTD
+  SIC 68310: name doesn't say what we look for | UNIFOREST LIMITED
+  SIC 68310: name doesn't say what we look for | UP A NOTCH LTD
+  SIC 68310: name doesn't say what we look for | UP PROPERTY INVESTMENT LTD
+  SIC 68310: name doesn't say what we look for | URTOPIA (GREENWICH) LIMITED
+  SIC 68310: name doesn't say what we look for | VALUEPRIMED LTD
+  SIC 68310: name doesn't say what we look for | VASHTI PROPERTY INVESTING (VPI) LIMITED
+  SIC 68310: name doesn't say what we look for | VIABLY LTD
+  SIC 68310: name doesn't say what we look for | VIBERDUCK PROPERTY SERVICES LTD
+  SIC 68310: name doesn't say what we look for | VICTOR MICHAEL LIMITED
+  SIC 68310: name doesn't say what we look for | VIRGO HOMES LIMITED
+  SIC 68310: name doesn't say what we look for | WAYPOINT CAPITAL LIMITED
+  SIC 68310: name doesn't say what we look for | WESBEE VENTURES LIMITED
+  SIC 68310: name doesn't say what we look for | WEST COUNTRY PROPERTIES (BATH) LIMITED
+  SIC 68310: name doesn't say what we look for | WEST HAMPSTEAD DEVELOPMENTS MANAGEMENT LTD
+  SIC 68310: name doesn't say what we look for | WESTACRE REAL ESTATE LTD
+  SIC 68310: name doesn't say what we look for | WETHERELL & CO. (MAYFAIR) LTD.
+  SIC 68310: name doesn't say what we look for | WHITE HORSE REALTY LIMITED
+  SIC 68310: name doesn't say what we look for | WHITE KITE LTD
+  SIC 68310: name doesn't say what we look for | WIDENWEST LTD
+  SIC 68310: name doesn't say what we look for | WILFORDS LONDON LIMITED
+  SIC 68310: name doesn't say what we look for | WILLIAM SAXBY LIMITED
+  SIC 68310: name doesn't say what we look for | WINCROFT PROPERTIES LTD
+  SIC 68310: name doesn't say what we look for | WISE HORIZON INVESTMENTS LTD
+  SIC 68310: name doesn't say what we look for | WORLDWIDE HOUSING LIMITED
+  SIC 68310: name doesn't say what we look for | WORLDWIDE HOUSING LIMITED
+  SIC 68310: name doesn't say what we look for | Y-SHAMMAH LTD
+  SIC 68310: name doesn't say what we look for | YAMES LIMITED
+  SIC 68310: name doesn't say what we look for | YES PINK STREET LIMITED
+  SIC 68310: name doesn't say what we look for | YIELD-UP (UK) LIMITED
+  SIC 68310: name doesn't say what we look for | YRDS GROUP LIMITED
+  SIC 68310: name doesn't say what we look for | ZOOMER HOMES LTD
+  SIC 68310: name doesn't say what we look for | ZVART LIMITED
+  landlord vehicle or residents' company       | 10FWD LTD
+  landlord vehicle or residents' company       | 116 BARKING ROAD LTD
+  landlord vehicle or residents' company       | 1781 LIMITED
+  landlord vehicle or residents' company       | 202 MANAGEMENT LIMITED
+  landlord vehicle or residents' company       | 2B HOLDINGS LIMITED
+  landlord vehicle or residents' company       | AHQ PROPERTY HOLDINGS LIMITED
+  landlord vehicle or residents' company       | ARDEN HOUSE FREEHOLD LTD
+  landlord vehicle or residents' company       | ARDEN HOUSE FREEHOLD LTD
+  landlord vehicle or residents' company       | BLOOM WATERS HOLDINGS LIMITED
+  landlord vehicle or residents' company       | D & S STARR HOLDINGS LIMITED
+  landlord vehicle or residents' company       | DUNAMIS PROPERTY HOLDINGS LTD
+  landlord vehicle or residents' company       | GRANDSTONE HOLDINGS LTD
+  landlord vehicle or residents' company       | HARRINGTON HOLDINGS ESTATES LIMITED
+  landlord vehicle or residents' company       | MANSARD HOLDINGS LTD
+  landlord vehicle or residents' company       | MICROSYSTEMS PROPERTIES FREEHOLD LIMITED
+  landlord vehicle or residents' company       | SAMARA HOLDINGS LTD
+  landlord vehicle or residents' company       | ST. GEORGE'S FIELDS (NO. 2) LIMITED
+  landlord vehicle or residents' company       | STANHOPE ESTATES HOLDING LTD
+  only generic words                           | LONDON HOMES RESIDENTIAL LTD
+Kept names (first 15):
+  RESIDENTIAL LEWISHAM LTD
+  LANDMARK PROPERTY LETTINGS LTD
+  XERIOUX KONSULT PROPERTY MANAGEMENT LTD
+  THAMES LETTINGS LIMITED
+  KENSINGTON RESIDENTIAL LTD
+  ANGLO FORTUNE ESTATE MANAGEMENT LIMITED
+  PROSPECT RESIDENTIAL LONDON LTD
+  DN LETTINGS COMPANY LTD
+  REED RESIDENTIAL ONLINE LTD
+  EXPERT LETTINGS AND PROPERTY MANAGEMENT LIMITED
+  PAUL CARR LETTINGS LIMITED
+  CYBERSTYLE LETTINGS LIMITED
+  P31 PROPERTY MANAGEMENT LTD
+  GINGER COW RESIDENTIAL LTD
+  MESSILA RESIDENTIAL LIMITED
