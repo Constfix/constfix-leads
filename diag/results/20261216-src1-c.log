@@ -1,0 +1,66 @@
+== diag 20261216-src1-c at 2026-12-16T12:06:34Z (server time UTC) ==
+
+$ sql: SELECT type, COUNT(*) n, MIN(ts) first, MAX(ts) last FROM events WHERE ts >= datetime('now','-3 days') AND (type LIKE 'directory%' OR type LIKE 'dir_%') GROUP BY type ORDER BY n DESC LIMIT 15
+type	n	first	last
+directory_structure	21	2026-12-16 00:11:40	2026-12-16 01:07:56
+(1 row(s))
+
+$ sql: SELECT ts, substr(data,1,400) d FROM events WHERE type='directory_run' ORDER BY id DESC LIMIT 12
+ts	d
+(0 row(s))
+
+$ sql: SELECT date(f.created_at) d, f.source, COUNT(*) found, SUM(f.channel='form') form, SUM(f.status IN ('verified','contacted','replied')) ok FROM firms f WHERE f.source LIKE 'directory:%' AND f.created_at >= datetime('now','-4 days') GROUP BY d, f.source ORDER BY d, found DESC
+d	source	found	form	ok
+2026-12-15	directory:lca	100	5	14
+2026-12-15	directory:tpi	72	4	18
+2026-12-15	directory:tpo	47	4	23
+2026-12-15	directory:fia	19	1	5
+2026-12-15	directory:rics	4	None	0
+2026-12-15	directory:ipla	4	0	1
+2026-12-16	directory:tpo	69	5	34
+2026-12-16	directory:rics	5	0	1
+(8 row(s))
+
+$ sql: SELECT key, substr(value,1,200) v FROM kv WHERE key LIKE '%directory_pages%' OR key LIKE 'used:%' OR key LIKE 'dir_%' OR key LIKE 'directory%' ORDER BY key LIMIT 40
+key	v
+dir_cursor:fia	0
+dir_cursor:ipla	0
+dir_cursor:lca	0
+dir_cursor:rics	0
+dir_cursor:tpi	0
+dir_cursor:tpo	34
+dir_seen:ipla:https://lossassessors.org/members/artayga-claims-consultants/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/bell-green-loss-assessors-ltd/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/fulmar-consulting-limited/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/harris-balcombe-llp/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/henry-dony-associates/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/independent-claims-consultants/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/morgan-clark/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/murphy-loss-assessors-ltd/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/oakleafe-claims/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/paul-eldon-associates/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/property-claims-assessors-ltd/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/salmon-assessors/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/thompson-bryan/	2026-12-15
+dir_seen:ipla:https://lossassessors.org/members/truman-associates/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/02087786/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/02573757/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/04448904/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/acornsafetyservicesltd/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/adienvironmentallimited/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/advancedwatertechnologieslimited/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/airborneenvironmentalconsultantslimited/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/aquacomplianceservicesltd/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/aquaenvironmentalservicesltd/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/aquatechenvironmentalservicesltd/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/aquateconsultancyltd/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/araenvironmentalltd/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/araenvironmentalsolutionslimited/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/arkworkplaceriskltd/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/aspecenvironmentalltd/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/assurityconsultinglimited/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/atom-risk-solutions-ltd/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/bellrockassetsandcomplianceconsulting/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/bespokecompliancesolutionsltd/	2026-12-15
+dir_seen:lca:https://www.legionellacontrolassociation.co.uk/company/biosearchnilimited/	2026-12-15
+(40 row(s))

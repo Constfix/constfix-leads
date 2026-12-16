@@ -1,0 +1,96 @@
+== diag 20261216-cnv1-d at 2026-12-16T12:06:34Z (server time UTC) ==
+
+$ sql: SELECT m.id, f.domain, m.created_at, substr(m.blocked_reason,1,150) reason, substr(m.proof_net,1,120) net FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at>=datetime('now','-48 hours') AND (m.blocked_reason LIKE 'nothing was sent%' OR m.blocked_reason LIKE '%omething went wrong%' OR m.blocked_reason LIKE '%try again%') ORDER BY m.id DESC
+id	domain	created_at	reason	net
+788	step4property.co.uk	2026-12-16 11:44:22	nothing was sent: their page went to another page, but no request left the browser	None
+736	ejstewartproperties.co.uk	2026-12-16 07:37:18	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	None
+727	snedition.co.uk	2026-12-16 06:54:56	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	None
+704	dorchesterestates.co.uk	2026-12-16 04:49:56	their form refused it again on a freshly loaded page ('Sorry!Something Went Wrong.') – their form is marked broken	None
+703	ainsleywilmot.co.uk	2026-12-16 04:38:09	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	None
+698	dorchesterestates.co.uk	2026-12-16 04:34:42	their form said 'Sorry!Something Went Wrong.' – one more try on a freshly loaded page in 15 minutes	None
+687	goldlandsurveyors.co.uk	2026-12-16 02:37:08	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	None
+680	reworkslondon.com	2026-12-16 01:59:00	their form refused it again on a freshly loaded page ('An error occurred when submitting the form, please try again') – their form is marked broken	None
+659	defirecompliance.co.uk	2026-12-16 01:44:39	their form refused it again on a freshly loaded page ('Something went wrong. Please try again or leave a message fo') – their form is marked broken	server said OK (HTTP 200)
+649	reworkslondon.com	2026-12-16 01:38:23	their form said 'An error occurred when submitting the form, please try again' – one more try on a freshly loaded page in 15 minutes	None
+647	maintainsafety.co.uk	2026-12-16 01:37:22	error or validation message: 'Network error. Please try again or call us.'	None
+644	hcspropertymanagement.com	2026-12-16 01:36:12	error or validation message: 'We couldn’t send your message. Please try again or call us directly.'	None
+627	defirecompliance.co.uk	2026-12-16 01:26:03	their form said 'Something went wrong. Please try again or leave a message fo' (generic) – one more try on a freshly loaded page in 15 minutes	server said OK (HTTP 200)
+624	krisleakdetection.co.uk	2026-12-16 01:24:22	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	None
+622	bsgpropertyservices.co.uk	2026-12-16 01:23:18	error or validation message: 'be submitted due to the problems detailed below. Please correct these problems and try again. NAME: '	the page took the form (HTTP 200)
+614	blakeneyleigh.co.uk	2026-12-16 01:17:45	their form refused it again on a freshly loaded page ('An error occurred when submitting the form, please try again') – their form is marked broken	None
+575	blakeneyleigh.co.uk	2026-12-16 00:54:32	their form said 'An error occurred when submitting the form, please try again' – one more try on a freshly loaded page in 15 minutes	None
+556	agrichards.co.uk	2026-12-16 00:41:54	the site said no: 'Something went wrong.'	the site said no: 'Something went wrong.'
+540	adarahomes.co.uk	2026-12-16 00:32:05	the site said no: 'There was an error sending your message. Please try again or'	the site said no: 'There was an error sending your message. Please try again or'
+529	mcrosesolutions.co.uk	2026-12-16 00:24:58	nothing was sent: their page went to another page, but no request left the browser	None
+515	calmkeep.co.uk	2026-12-16 00:16:48	error or validation message: 'Sorry, that did not send. Please try again or email us.'	None
+513	crownlets4u.co.uk	2026-12-16 00:15:53	error or validation message: 'Sorry some network error occured. Please try again later.'	the site took the form (HTTP 200)
+459	bsgpropertyservices.co.uk	2026-12-15 23:44:38	error or validation message: 'be submitted due to the problems detailed below. Please correct these problems and try again. NAME: '	the page took the form (HTTP 200)
+440	adarahomes.co.uk	2026-12-15 23:35:08	the site said no: 'There was an error sending your message. Please try again or'	the site said no: 'There was an error sending your message. Please try again or'
+391	maintainsafety.co.uk	2026-12-15 22:30:14	error or validation message: 'Network error. Please try again or call us.'	None
+389	hcspropertymanagement.com	2026-12-15 22:29:34	error or validation message: 'We couldn’t send your message. Please try again or call us directly.'	None
+285	expandstays.com	2026-12-15 21:38:58	error or validation message: 'We could not submit your enquiry just now. Please try again in a moment.'; left empty: Website	the site's server refused it (HTTP 403)
+218	apexairspace.co.uk	2026-12-15 20:46:13	error or validation message: 'ERROR - TRY AGAIN'	None
+184	strongbridge.uk	2026-12-15 19:03:25	error or validation message: 'Please refresh the page and try again. SUBMIT'	the site took the form (HTTP 200)
+124	asedapropertyservices.com	2026-12-15 16:47:57	the site said no: 'Something went wrong.'	the site said no: 'Something went wrong.'
+95	verosafetysolutions.com	2026-12-15 15:20:47	error shown: generic:Something went wrong. Please try again or email us directly at marielou@verosafe	None
+(31 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, substr(json_extract(e.data,'$.auto_answered'),1,280) auto, substr(json_extract(e.data,'$.fixes'),1,200) fixes FROM events e WHERE e.type IN ('form_failed','form_sent','form_sent_unconfirmed') AND json_extract(e.data,'$.message_id') IN (730,780,785,715,637,396,343)
+mid	auto	fixes
+637	[]	[]
+715	[]	[]
+730	[{"label":"Is it an HMO? Select\u2026 No Yes, licensed Y","as":"the true Yes / No for us"},{"label":"Postcode","as":"our postcode"}]	["after 'Sorry, that didn't send. Please try again, or call': answered: Postcode"]
+780	[{"label":"Enquiry type","as":"closest topic (general / other / call back...)"}]	[]
+785	[{"label":"I AM A... Please select Local Council / ","as":"best 'who are you' option"}]	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: first_name, last_name, email, phone, message"]
+343	[]	[]
+396	[]	[]
+(7 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, json_extract(e.data,'$.steps') steps, json_extract(e.data,'$.secs') secs FROM events e WHERE e.type IN ('form_failed','form_sent','form_sent_unconfirmed') AND e.ts>=datetime('now','-40 minutes') ORDER BY e.id DESC LIMIT 30
+mid	steps	secs
+791	{"pace":0.2,"load":6.1,"fill":0.9,"wait":0.0,"prep":0.1,"confirm":3.9,"after":0.4,"total":11.6}	11.4
+790	{"pace":16.8,"load":1.9,"fill":1.4,"wait":0.0,"prep":0.0,"confirm":1.2,"after":0.3,"total":21.7}	4.9
+789	None	None
+788	{"pace":1.2,"load":1.9,"fill":2.3,"wait":0.0,"prep":0.1,"confirm":30.6,"after":0.4,"total":36.5}	35.3
+787	{"pace":3.3,"load":1.9,"fill":1.2,"wait":0.0,"prep":0.1,"confirm":1.4,"after":0.5,"total":8.5}	5.2
+786	{"pace":0.8,"load":1.5,"fill":1.0,"wait":0.0,"prep":0.1,"confirm":8.7,"after":0.5,"total":12.6}	11.8
+785	{"pace":3.8,"load":6.2,"fill":1.7,"wait":0.0,"prep":0.1,"confirm":75.0,"after":0.7,"total":87.4}	83.6
+784	{"pace":6.8,"load":1.6,"fill":1.1,"wait":0.0,"prep":0.1,"confirm":1.6,"after":0.9,"total":12.1}	5.2
+783	{"pace":6.9,"load":1.9,"fill":1.8,"wait":0.0,"prep":0.1,"confirm":0.8,"after":1.0,"total":12.6}	5.6
+782	{"pace":15.8,"load":7.9,"fill":1.7,"wait":0.0,"prep":0.1,"confirm":10.2,"after":0.8,"total":36.5}	20.7
+780	{"pace":16.5,"load":1.9,"fill":1.4,"wait":0.0,"prep":0.1,"confirm":30.9,"after":0.5,"total":51.3}	34.9
+781	{"pace":28.4,"load":5.6,"fill":0.7,"wait":0.0,"prep":0.1,"confirm":3.9,"after":0.4,"total":39.0}	10.6
+(12 row(s))
+
+$ shot 541
+saved as diag/results/20261216-cnv1-d-shot-541.jpg
+
+$ shot 483
+saved as diag/results/20261216-cnv1-d-shot-483.jpg
+
+$ shot 471
+saved as diag/results/20261216-cnv1-d-shot-471.jpg
+
+$ shot 451
+saved as diag/results/20261216-cnv1-d-shot-451.jpg
+
+$ shot 419
+saved as diag/results/20261216-cnv1-d-shot-419.jpg
+
+$ shot 412
+saved as diag/results/20261216-cnv1-d-shot-412.jpg
+
+$ shot 400
+saved as diag/results/20261216-cnv1-d-shot-400.jpg
+
+$ shot 395
+saved as diag/results/20261216-cnv1-d-shot-395.jpg
+
+$ shot 289
+saved as diag/results/20261216-cnv1-d-shot-289.jpg
+
+$ shot 256
+saved as diag/results/20261216-cnv1-d-shot-256.jpg
+
+$ shot 161
+saved as diag/results/20261216-cnv1-d-shot-161.jpg
