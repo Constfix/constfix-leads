@@ -376,7 +376,32 @@ def greeting(first: str | None) -> str:
 
 
 def short_name(name: str) -> str:
-    return re.sub(r"[\s,]+(?:ltd\.?|limited|llp|plc)$", "", (name or "").strip(), flags=re.I).strip()
+    return _not_shouting(re.sub(r"[\s,]+(?:ltd\.?|limited|llp|plc)$", "", (name or "").strip(), flags=re.I).strip())
+
+
+_SMALL_WORDS = {"and", "of", "the", "for", "at", "in", "on", "to", "by"}
+
+
+def _not_shouting(name: str) -> str:
+    """BUG2 email pre-flight (16 Dec): a Companies House name in capitals ('LANDMARK CONCEPTS') in normal case for the
+    subject line - 'Landmark Concepts'; letter groups of 3 or fewer stay as they are (IDM, PPR, RBW, UK), small words
+    lower case. Names that already have lower-case letters are left exactly as the firm writes them."""
+    if not name or re.search(r"[a-z]", name) or not re.search(r"[A-Z]{4}", name):
+        return name
+
+    seen = []
+
+    def word(m):
+        w = m.group(0)
+        if len(w) <= 3 and w.lower() not in _SMALL_WORDS:
+            out = w                                   # IDM, PPR, ABC, UK
+        elif w.lower() in _SMALL_WORDS and seen:
+            out = w.lower()                           # 'Barking and Dagenham'
+        else:
+            out = re.sub(r"'([a-z])", lambda x: "'" + x.group(1).upper(), w[:1] + w[1:].lower())   # O'Brien
+        seen.append(w)
+        return out
+    return re.sub(r"[A-Z][A-Z']*", word, name)
 
 
 def compose(first: str | None, paras: list[str], channel: str = "email", opt_out: bool = True) -> str:
@@ -889,6 +914,9 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
     elif channel == "email":
         contact = pick_contact(ctx, firm_id, for_send=False)
     first = clean_first(first_name) or clean_first(contact["first_name"] if contact else None)
+    if first:                                       # BUG2 (16 Dec): a real person's name only ('Hi Tottenham,' never)
+        from leadbot.checker.rules import person_first_name, place_names
+        first = person_first_name(first, contact["email"] if contact else None, place_names(ctx))
     max_words = int(ctx.limits.get("email", "max_body_words", default=120))
     problems: list[str] = []
     variant = body_variant = None

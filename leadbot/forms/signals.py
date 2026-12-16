@@ -90,7 +90,10 @@ def human_checks(blob: str, learned: tuple = ()) -> list[str]:
 
 
 def _host(u: str) -> str:
-    h = (urlparse(u).netloc or "").lower()
+    try:
+        h = (urlparse(u).netloc or "").lower()
+    except ValueError:
+        return ""
     return h[4:] if h.startswith("www.") else h
 
 
@@ -118,7 +121,10 @@ def form_signals(soup, form, page_url: str = "", learned: tuple = (), html: str 
     elif not action or action.startswith("#"):
         ah = "own"                                               # posts back to the page itself
     else:
-        target = _host(urljoin(page_url or "", action))
+        try:
+            target = _host(urljoin(page_url or "", action))
+        except ValueError:             # BUG2 (16 Dec, #3412): an action address Python can't read
+            target = ""
         page_host = _host(page_url or "")
         ah = "own" if not target or not page_host or target == page_host or target.endswith("." + page_host) \
             else target[:80]

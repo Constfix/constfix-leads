@@ -114,6 +114,7 @@ def _proof_guess(ctx, name: str, proof: str) -> str | None:
 
 PROOF_GUESS = _proof_guess  # tests swap this for a fake
 SEEN_DAYS = 60              # a profile fetched in the last 60 days is not fetched again
+NOSEC_ALL = 12              # this many offices in a run, none with the services heading: the template changed
 
 WEBSITE_TEXT = r"(?i)\bwebsite\b|visit (our |their )?site|\bwww\.|^https?://"
 NEXT_TEXT = r"(?i)^\s*(next|next page|›|»|>)\s*$"
@@ -189,6 +190,9 @@ DIRECTORIES = [
     # The unfiltered listing shows 12 cards in HTML, the rest via a JS "Load more"; profiles /company/<slug>.html are
     # static (address, phone, website link whose text is the URL; email obfuscated). Without an allowed paginated
     # listing this yields almost nothing: keep off unless a live check finds an allowed endpoint. Never use searchQuery.
+    # ENH2 16 Dec: server check (read-only): leadbot tools.sitepolicy --source propertymark (robots rules + verdicts,
+    # terms passages, listing as served, page-2 check, sitemaps). NB the bot read '/*?searchQuery=' as allowed until
+    # leadbot/robots.py (Python 3.12's robotparser ignores '*'); it never ran with this config on, so nothing was read.
     {"name": "propertymark", "enabled": False, "render": False, "segment": "core",
      "firm_type": "letting agent (Propertymark member)", "areas": None,
      "start_urls": ["https://www.propertymark.co.uk/find-an-expert.html"],
@@ -843,6 +847,9 @@ def profile_details(ctx, cfg: dict, html: str, final_url: str, host: str, listed
         out["company_no"] = company_no_of(text)
     if cfg.get("keep_section") and (not h1 or (sec is None and not out["postcode"] and not country)):
         out["structure_ok"] = False
+    # BUG1 16 Dec: the office template's own postcode + country tags are there (many RICS offices list no services)
+    out["template_ok"] = bool(cfg.get("profile_postcode") == "meta" and h1 and country and
+                              postcode_of(meta_content(html, "business:contact_data:postal_code")))
     seg = None
     if cfg.get("profile_segments"):
         seg = next(((s, ft) for rx, s, ft in cfg["profile_segments"] if re.search(rx, keep_text)), None)
@@ -973,6 +980,7 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
         else:
             extra_cap, extra_n, odd, parsed = int(cfg.get("slug_extra_per_run", 0) or 0), 0, 0, 0
             nosec: list[str] = []
+            bare: list[str] = []
             for prof, listed, second in _profiles_of(ctx, cfg, page, links, host):
                 if _seen_recently(ctx, cfg, prof):
                     continue
@@ -999,7 +1007,14 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
                     parsed += 1
                     if d["services"] is None:
                         nosec.append(prof)
-                        if len(nosec) >= 5 and len(nosec) >= 0.8 * parsed:
+                        if not d.get("template_ok"):
+                            bare.append(prof)
+                        # BUG1 16 Dec (live: RICS re-read the same 5 offices every 2 minutes, 'no services heading',
+                        # and never got further): an office whose page still carries the template's postcode +
+                        # country tags just lists no services - seen, 'services not ours'. The template has changed
+                        # when such pages lack those tags too, or when not one of NOSEC_ALL offices has the heading.
+                        if (len(bare) >= 5 and len(bare) >= 0.8 * parsed) or \
+                                (parsed >= NOSEC_ALL and len(nosec) == parsed):
                             # Nearly every office lacks the services heading: the template changed, not the
                             # offices. Un-hide them (a fixed config sees them again) and stop for this run.
                             for u in nosec:

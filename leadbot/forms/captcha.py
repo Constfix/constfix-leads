@@ -181,13 +181,19 @@ def _squash_ok(fam: str, text: str, toks: list[str]) -> bool:
 
 
 def _host(url: str) -> str:
-    return (urlparse(url).hostname or "").lower().removeprefix("www.")
+    try:
+        return (urlparse(url).hostname or "").lower().removeprefix("www.")
+    except ValueError:                 # a template address like 'https://[portal]/x': no host (BUG2 16 Dec)
+        return ""
 
 
 def _src_family(src: str, page_url: str, toks: list[str]) -> str | None:
     if not src or src.startswith(("data:", "blob:", "javascript:")):
         return None
-    u = urlparse(urljoin(page_url or "https://x.invalid/", src))
+    try:
+        u = urlparse(urljoin(page_url or "https://x.invalid/", src))
+    except ValueError:                 # BUG2 (16 Dec, #3412): a link Python can't read is skipped, never the check
+        return None
     host, own = _host(u.geturl()), _host(page_url or "")
     ownish = not host or host == "x.invalid" or (own and (host == own or host.endswith("." + own) or own.endswith("." + host)))
     ownish = ownish or any(t in host for t in toks if "." in t)

@@ -75,6 +75,10 @@ LOOSENED = (
     {"name": "false_rejects_15dec",           # agent 12: c032ff1 + dd2cf77 (fixflags), live by 15 Dec 18:44
      "since": "2026-12-15 18:44:00",
      "reasons": ("not confirmed corporate", "no target segment fit", "no verifiable fact", "area unknown")},
+    {"name": "lettings_name_16dec",           # BUG1 caf7a57 (fixflags 'lettings_name'): a firm whose name says it
+     "since": None,                           # lets / manages property is no longer dropped by the page words of
+     "reasons": ("not a firm type that hires contractors (property sourcing",      # these two rules (live: V&M
+                 "not a firm type that hires contractors (inventory clerk")},      # LETTINGS); the checker decides
 )
 
 

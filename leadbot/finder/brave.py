@@ -18,10 +18,35 @@ GENERIC = {"property", "properties", "management", "managing", "estates", "estat
            "services", "residential", "london", "block", "agents", "agent", "homes", "solutions", "uk"}
 
 
+PORTAL_NOTE = "portal_users"
+
+
+def held_back(ctx, note: str) -> int:
+    """Brave units kept back today for the Fixflo portal search (ENH2 16 Dec). Live: the other finders use the whole
+    daily free share within ~30 minutes of midnight (16 Dec: 58 units 00:00-00:27), so the portal search (2 queries a
+    day, every 4 h) never got one. Same daily share and caps; its 2 queries just come first. Nothing is kept back once
+    it has run today, or when it is switched off (tunables finder.portal_search_first)."""
+    if note == PORTAL_NOTE:
+        return 0
+    try:
+        if not ctx.tunables.get("finder", "portal_search_first", default=True):
+            return 0
+        from .portal_users import SEARCH_PER_DAY
+        day = ctx.now().date().isoformat()
+        if ctx.db.kv_get("portal_search_day") == day:
+            return 0
+        done = int(ctx.db.scalar("SELECT COUNT(*) FROM spend WHERE provider='brave' AND note=? AND ts >= ?",
+                                 (PORTAL_NOTE, day), 0) or 0)
+        return max(0, SEARCH_PER_DAY - done)
+    except Exception:                                            # noqa: BLE001 - never stops a search
+        return 0
+
+
 def search(ctx, store: Store, q: str, note: str = "search") -> list[dict] | None:
     """Web results for q, or None when Brave can't be used now (no key, budget, run cap, error)."""
     key = ctx.settings.brave_key
-    if not key or store.halt or not ctx.budget.can_spend("brave") or not store.take("brave"):
+    if not key or store.halt or not ctx.budget.can_spend("brave", 1 + held_back(ctx, note)) \
+            or not store.take("brave", keep=held_back(ctx, note)):
         return None
     try:
         r = ctx.fetcher.client.get(API, params={"q": q, "country": "GB", "count": 20},

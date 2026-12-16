@@ -178,6 +178,7 @@ def test_old_none_from_the_ai_is_asked_again(ctx):
 def test_sweep_and_report(ctx, web, monkeypatch, tmp_path):
     import argparse
     monkeypatch.setitem(fixflags.ON, "landlords", False)            # the old checks
+    monkeypatch.setitem(fixflags.ON, "lettings_name", False)        # (BUG1's name rule would keep HASSLE FREE LETTINGS)
     a = add(ctx, web, "DORCHESTER ESTATES LIMITED", "dorchesterestates.co.uk", LANDLORD)
     b = add(ctx, web, "HASSLE FREE LETTINGS LIMITED", "hasslefreelettings.co.uk", LETTINGS_R2R)
     c = add(ctx, web, "DEAL FINDERS LTD", "dealfinders.co.uk", SOURCER)

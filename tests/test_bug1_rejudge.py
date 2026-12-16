@@ -57,8 +57,18 @@ def firms(ctx, web):
     return f
 
 
-def test_switched_off_by_default_nothing_changes(ctx, firms):
-    assert RJ.settings(ctx) == {"on": False, "per_hour": 200}          # config/limits.yaml: off until the report is read
+def test_switched_off_by_default_nothing_changes(ctx, firms, monkeypatch):
+    # live config switched ON 16 Dec ~03:45 UTC (lead read the dry run: 20 drops, all right); unset still means off
+    base = ctx.limits
+
+    class _Unset:                                                       # checker.rejudge not set at all
+        def get(self, *k, default=None):
+            return {} if k == ("checker", "rejudge") else base.get(*k, default=default)
+
+        def __getattr__(self, name):
+            return getattr(base, name)
+    monkeypatch.setattr(ctx, "limits", _Unset())
+    assert RJ.settings(ctx) == {"on": False, "per_hour": 200}
     assert RJ.run(ctx) is None
     assert all(firm(ctx, i)["status"] == "verified" for i in firms.values())
 

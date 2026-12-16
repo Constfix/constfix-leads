@@ -44,6 +44,11 @@ def check_firm(ctx, firm_id: int) -> str:
         reason = str(r)
     except Exception as e:     # never leave a firm half-checked; a retry can run later
         reason = f"checker error ({type(e).__name__}), retry later"
+        try:                   # BUG2 (16 Dec): what and where (redacted message, our file:line), like job_failed
+            from leadbot.main import failure_info
+            ev["error"] = failure_info(e)
+        except Exception:      # noqa: BLE001 - the record is extra, the reject still happens
+            ev["error"] = {"error": type(e).__name__}
     else:
         cols = ", ".join(f"{k}=?" for k in upd)
         cur = db.execute(f"UPDATE firms SET {cols}, status='verified', reject_reason=NULL, checked_at=datetime('now'), "
@@ -764,6 +769,19 @@ def _fact(ctx, name: str, site, places, use_llm: bool = True) -> tuple[str, str,
 
 # ---------------------------------------------------------------- contacts
 def contact_sendable(ctx, c) -> bool:
+    """base_sendable + the cold-email address rules (ENH2 16 Dec, outreach_mail/address_rules.py: no glued digits,
+    no malformed domain, published on the firm's own site and seen there in 90 days, the firm's own domain, never a
+    mailbox that bounced at a twin domain, no domain that answered 5.4.1). No network here."""
+    if not base_sendable(ctx, c):
+        return False
+    try:
+        from leadbot.outreach_mail.address_rules import static_hold
+        return static_hold(ctx, c) is None
+    except Exception:                                            # noqa: BLE001 - a rule error never sends: hold
+        return False
+
+
+def base_sendable(ctx, c) -> bool:
     """Per limits email.verification: good; catch_all only if published on own site; unverified only in dry run."""
     if c["dead"] or c["mx_ok"] != 1 or not c["source_url"]:
         return False
@@ -792,6 +810,11 @@ def _store(db, firm_id, email, url, kind, own, first_name=None, role=None) -> No
     elif own and row["firm_id"] == firm_id and not row["published_on_own_site"]:
         # an address we already had (e.g. Ray's prospects file) that the crawl now finds on the firm's own site
         db.execute("UPDATE contacts SET published_on_own_site=1, source_url=? WHERE email=?", (url, email))
+    if own and (row is None or row["firm_id"] == firm_id):
+        try:                       # ENH2: last time the crawl found it on their own site (cold email: within 90 days)
+            db.execute("UPDATE contacts SET seen_at=datetime('now') WHERE email=?", (email,))
+        except Exception:          # noqa: BLE001 - a DB without the column yet: created_at stands in
+            pass
 
 
 def _contacts(ctx, firm_id: int, site, domain: str) -> list:

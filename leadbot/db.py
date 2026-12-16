@@ -490,6 +490,8 @@ class DB:
         _potential_columns(self)
         from .checker.big_managers import ensure_columns as _big_columns  # IMP4: big block managers -> email lane
         _big_columns(self)
+        from .outreach_mail.address_rules import ensure_columns as _addr_columns  # ENH2: contacts.seen_at
+        _addr_columns(self)
         # contact_history name keys (agent 11): touches() looks rows up by index instead of scanning the whole table
         # with a regex per row. Filled in Python by backfill_name_keys(), never by a trigger (no custom SQL function
         # needed, so the sqlite3 CLI or a restore can still insert rows).

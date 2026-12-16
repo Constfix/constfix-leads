@@ -55,6 +55,11 @@ email:
     # Ray (15 Dec): everything free, so no paid email checker. Without one, an address may be used only if it is
     # published on the firm's own website and its domain has working mail servers (MX). Bounce rules still apply.
     unverified_ok_if_published_and_mx: true
+  address_rules:                   # ENH2 16 Dec (3 bounces of 31 on 15 Dec): cold email only to addresses that will arrive
+    enabled: true                  # glued digits / malformed domain never; on the firm's own site and seen there in
+    seen_days: 90                  # seen_days; the firm's own domain (or twin); no mailbox that bounced at a twin
+    site_days: 60                  # domain; no domain that answered 5.4.1; MX now; site checked in site_days. No SMTP
+                                   # probing. Read-only: outreach_mail.address_rules --report
 
 placement:                         # "is our email going to spam?" checks, all day, every sending mailbox
   every_minutes: 120               # during the send window (plus one before the first send of the day)
@@ -86,6 +91,10 @@ contact_rules:
                                    # "more than 50" over 50) in the email lane's first email and the 'pro' first forms;
                                    # forms up to 105 words and emails up to email.max_body_words_with_line with it,
                                    # else left out; messages.personal_line=1 (wording card: with vs without)
+  hold_for_ray:                    # BUG2 email pre-flight (16 Dec, coordinator): firms no cold message goes to until Ray
+                                   # decides (held, never deleted); send_gate says the reason. Remove a line to release.
+    britishland.com: "held for Ray: FTSE-100 landlord"
+    quick-lettings.co.uk: "held for Ray: looks like excluded client quicklettings.co.uk"
 
 forms:                             # Ray (15 Dec 17:35): "our new form target… 500… needs to hit 500 within 24 hours"
   rotation_set: both                # IMP2 (16 Dec): 'pro' = 2-week repeats in Ray's professional style
@@ -94,7 +103,7 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
                                    # redirect / thank-you / email back); 'attempts' = every click counts (the old way)
   max_attempts_per_day: 900        # hard ceiling on clicks a day, so failures can never spin the lane
   proof_rejudge:                   # BUG1 (16 Dec): stored proof levels of the last `days` judged again with today's rules
-    on: false                      # (forms/proof_rejudge.py; accepted -> not sure, old level kept, undo there). OFF until
+    "on": false                      # (forms/proof_rejudge.py; accepted -> not sure, old level kept, undo there). OFF until
     days: 7                        # the dry run is read: 'leadbot forms.proof_rejudge --report'.
   subject_set: ab                  # lead decision 03:08 (Ray delegated) - IMP2c (16 Dec): 'ab' = test the Subject box between writer.FORM_SUBJECTS (needs Ray's OK on
                                    # the wording + forms.submit typing the message's subject: USES_MESSAGE_SUBJECT)
@@ -181,6 +190,6 @@ llm:
 
 checker:
   rejudge:                         # BUG1 (16 Dec): verified firms nobody has contacted, judged once with the CURRENT fit
-    on: false                      # rules (checker/rejudge.py). OFF until the dry-run report is read: 'leadbot
+    "on": true                       # rules (checker/rejudge.py). ON (lead, 16 Dec ~03:45 UTC: dry run read - 20 drops, all right, after V&M fix caf7a57): 'leadbot
     per_hour: 200                  # checker.rejudge --report'. Then on: up to per_hour firms an hour, clear rejects only.
 daily_report_time: "18:00"
