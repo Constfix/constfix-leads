@@ -1,0 +1,14 @@
+== diag review1-r7a-1 at 2026-12-16T19:14:17Z (server time UTC) ==
+
+$ sql: SELECT 'firms' t, COUNT(*) n FROM firms WHERE website LIKE '%tpos.co.uk%' OR website LIKE '%ricsfirms.com%' OR form_url LIKE '%tpos.co.uk%' OR form_url LIKE '%ricsfirms.com%' UNION ALL SELECT 'contacts', COUNT(*) FROM contacts WHERE source_url LIKE '%tpos.co.uk%' OR source_url LIKE '%ricsfirms.com%'
+t	n
+firms	1
+contacts	0
+(2 row(s))
+
+$ sql: SELECT source, status, COUNT(*) n FROM keywords WHERE source IN ('directory:tpo','directory:rics') GROUP BY 1,2
+(error: OperationalError: no such column: status)
+
+$ sql: SELECT type, COUNT(*) n, MAX(ts) last FROM events WHERE ts >= '2026-12-16 19:00' AND (source IN ('directory:tpo','directory:rics') OR data LIKE '%tpos.co.uk%' OR data LIKE '%ricsfirms.com%') GROUP BY 1
+type	n	last
+(0 row(s))

@@ -1,0 +1,58 @@
+== diag b5-cb-1 at 2026-12-16T19:14:17Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('job_last:rmc_self', 'job_last:big_managers') OR key LIKE 'rmc_agents_lookups:%'
+key	value
+job_last:big_managers	2026-12-16T19:10:28.415832+00:00
+job_last:rmc_self	2026-12-16T18:54:05.755816+00:00
+rmc_agents_lookups:2026-12-16	26
+(3 row(s))
+
+$ sql: SELECT ts, substr(data, 1, 400) FROM events WHERE type = 'rmc_self_run' ORDER BY id DESC LIMIT 2
+ts	substr(data, 1, 400)
+2026-12-16 18:54:53	{"enabled": true, "scan": {"requests": 40, "companies": 8520, "kept": 7901, "new": 4538, "agent": 1267, "round": "2026-12-16", "slice": "171/382"}, "lookups": {"looked_up": 0, "found": 0, "added": 0, "captcha": 0, "elsewhere": 0, "known": 0, "cap": "daily lookups used", "seconds": 0.0}, "agent_firms
+2026-12-16 17:54:02	{"enabled": true, "scan": {"requests": 40, "companies": 8256, "kept": 7263, "new": 6856, "agent": 1769, "round": "2026-12-16", "slice": "140/382"}, "lookups": {"looked_up": 0, "found": 0, "added": 0, "captcha": 0, "elsewhere": 0, "known": 0, "cap": "daily lookups used", "seconds": 0.0}, "agents": {"
+(2 row(s))
+
+$ sql: SELECT value, COUNT(*) FROM kv WHERE key LIKE 'rmc_agent:%' GROUP BY 1 ORDER BY 2 DESC
+value	COUNT(*)
+agent_path: Companies House lists blocks care of it: the agent path looks it up	112
+skip: excluded name	45
+known: a firm with exactly its name at its office postcode	28
+its managing agent: no website found / already known	21
+known: a firm by its company number	14
+skip: not a managing agent (an LLP with no property word: law / accountancy firm	6
+looked: looked up before (agent path)	6
+skip: not a managing agent (accountant / solicitor / registered-office service)	4
+its managing agent's site not added (CAPTCHA / elsewhere / known)	4
+skip: excluded name (space management)	1
+skip: excluded name (principia estate asset management)	1
+its managing agent added as a firm (checker next)	1
+excluded name (lane residential)	1
+(13 row(s))
+
+$ sql: SELECT e.ts, e.firm_id, f.name, f.domain, f.status, COALESCE(f.channel, '-'), f.reject_reason FROM events e JOIN firms f ON f.id = e.firm_id WHERE e.type = 'rmc_agent_added' ORDER BY e.id
+ts	firm_id	name	domain	status	COALESCE(f.channel, '-')	reject_reason
+2026-12-16 18:54:14	4399	D S BURGE AND CO LTD	dsburge.co.uk	rejected	-	not a firm type that hires contractors (company secretary / registered office service)
+(1 row(s))
+
+$ sql: SELECT f.status, COALESCE(f.channel, '-'), COUNT(*) FROM firms f WHERE f.source = 'rmc_agent' AND f.firm_type LIKE 'managing agent (runs % block companies)' GROUP BY 1, 2
+status	COALESCE(f.channel, '-')	COUNT(*)
+rejected	-	1
+(1 row(s))
+
+$ sql: SELECT value, COUNT(*) FROM kv WHERE key LIKE 'link_recheck:v1:%' GROUP BY 1
+value	COUNT(*)
+not proved (link stays a name hint)	5
+proved: company number	1
+proved: name + office postcode	4
+(3 row(s))
+
+$ sql: SELECT ts, substr(data, 1, 200) FROM events WHERE type IN ('agent_link_recheck_run', 'agent_link_rechecked') ORDER BY id DESC LIMIT 8
+ts	substr(data, 1, 200)
+2026-12-16 19:11:15	{"looked": 10, "proved": 5, "not_proved": 5, "fetched": 8}
+2026-12-16 19:11:15	{"key": "cooper hirst", "blocks": 7, "how": "name + office postcode", "from": "the checker's site read"}
+2026-12-16 19:11:15	{"key": "butler stag", "blocks": 8, "how": "name + office postcode", "from": "the checker's site read"}
+2026-12-16 19:10:35	{"key": "managed partnerships", "blocks": 38, "how": "company number", "from": "its own site"}
+2026-12-16 19:10:29	{"key": "hamilton chase", "blocks": 59, "how": "name + office postcode", "from": "its own site"}
+2026-12-16 19:10:28	{"key": "gateway property management", "blocks": 81, "how": "name + office postcode", "from": "its own site"}
+(6 row(s))
