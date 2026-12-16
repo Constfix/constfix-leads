@@ -16,3 +16,4 @@
 2026-12-16T03:52:44Z {"tag": "release-20261216-0748", "result": "deployed", "title": "More Fixflo users, housing associations back, real names in emails, every on/off switch works"}
 2026-12-16T04:20:02Z {"tag": "release-20261216-0815", "result": "deployed", "title": "Robots.txt read properly, broken links don't stop a check, letting agents kept, waiting-lead re-check on"}
 2026-12-16T06:13:09Z {"tag": "release-20261216-1010", "result": "deployed", "title": "Safer email addresses, the social-housing register, second look at wrongly rejected letting firms"}
+2026-12-16T07:15:47Z {"tag": "release-20261216-1107", "result": "deployed", "title": "Email order by job potential, non-property firms out, Companies House reads more, websites found more often"}
