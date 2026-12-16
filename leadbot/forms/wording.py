@@ -58,6 +58,29 @@ _DOMAIN = re.compile(r"(?:https?://)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:c
                      r"(?:/\S*)?", re.I)
 
 
+# Characters and token shapes a genuine repairs enquiry never needs, but which a content firewall (ModSecurity,
+# Wordfence, a WAF rule) matches as SQL / script injection. Taking them OUT of our honest message is not evasion -
+# the message is real and stays readable; we are only not making plain English look like an attack. (Ray 16 Dec 04:22
+# Tbilisi: "enhance the firewall wordings".)
+_CODEY = (
+    (re.compile(r"\s*&\s*"), " and "),                 # 'Smith & Co' -> 'Smith and Co' (& reads as an entity)
+    (re.compile(r'[<>{}\[\]`\\|^~]'), ""),            # angle/curly/square brackets, backtick, backslash, pipe, caret, tilde
+    (re.compile(r'"([^"\n]{1,60})"'), lambda m: "\u201c" + m.group(1) + "\u201d"),  # straight double quotes -> typographic
+    (re.compile(r'"'), ""),                            # a lone straight double quote
+    (re.compile(r"\s*=+\s*"), " "),                    # '=' / '==' / '1=1' look-alikes
+    (re.compile(r"\s*;+\s*"), ", "),                   # ';' statement-separator look-alike -> comma
+    (re.compile(r"(?<!\w)-{2,}(?!\w)"), " - "),         # '--' SQL comment look-alike -> a spaced dash
+    (re.compile(r"/\*|\*/"), " "),                      # '/*' '*/' comment markers
+    (re.compile(r"(?i)\b(?:union\s+select|select\s+\*|drop\s+table|script\s*>|onerror\s*=)\b"), " "),
+)
+
+
+def _no_code_lookalikes(line: str) -> str:
+    for rx, rep in _CODEY:
+        line = rx.sub(rep, line)
+    return line
+
+
 def plain(text: str) -> str:
     """Ray (16 Dec 04:12 Tbilisi): "firewall blocking ones change their message differently and resent". The same
     message, plainer still than waf_safe: no web or email addresses in the text (they are in the form's own email /
@@ -65,7 +88,7 @@ def plain(text: str) -> str:
     nothing about who is sending changes."""
     out = []
     for line in waf_safe(text).split("\n"):
-        t = _DOMAIN.sub("", _EMAIL.sub("", line)).replace("|", "·")
+        t = _no_code_lookalikes(_DOMAIN.sub("", _EMAIL.sub("", line)))
         t = re.sub(r"\s*·\s*", ", ", t)
         t = re.sub(r"(?:,\s*){2,}", ", ", t)
         t = re.sub(r"[ \t]{2,}", " ", t).strip().lstrip(",").strip()

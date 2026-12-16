@@ -71,3 +71,24 @@ def test_switch_and_dry_run(fctx):
     _failed(fctx, fid, "the site's server refused it (HTTP 403)")
     fctx.limits = Override(fctx.limits, {("forms", "plain_retry_after_firewall"): False})
     assert reword.run(fctx) == 0 and not reword.uses_plain(fctx, fid)
+
+
+def test_plain_wording_takes_out_code_lookalikes_but_keeps_the_message():
+    # Ray 16 Dec 04:22: 'enhance the firewall wordings'. Honest text only - nothing hidden, the meaning stays.
+    p = W.plain('Hello, I\'m Ray <Manager> at Smith & Co; we fix leaks -- damp -- drainage, 1=1 {x} "quote" | 24/7')
+    for ch in "<>{}[]`\\|^~;=&":
+        assert ch not in p, ch
+    assert "Smith and Co" in p and "I am Ray" in p and "round-the-clock" in p and "“quote”" in p
+    assert "leaks - damp - drainage" in p
+
+
+def test_plain_wording_leaves_rays_approved_messages_meaning_intact():
+    from leadbot.outreach_mail import writer as w
+    v = w.FORM_PRO_VARIANTS
+    for t in (v.values() if isinstance(v, dict) else v):
+        body = " ".join(t) if isinstance(t, (list, tuple)) else t
+        p = W.plain(body + "\n\n" + FORM_SIGN)
+        assert "ConstFix Ltd" in p and "020 3290 8568" in p and "SafeContractor and CHAS accredited" in p
+        for ch in "<>{}[]`\\|^~;=&\"":
+            assert ch not in p, ch
+        assert "@" not in p and "24/7" not in p
