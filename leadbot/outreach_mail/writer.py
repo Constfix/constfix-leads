@@ -991,6 +991,28 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
                     subj = subject
                 else:
                     variant, subj = pick_big_subject(ctx, blocks) if big else pick_subject(ctx, firm)
+        ai_used = False
+        if kind == "first" and not sub and not (line and line in body) and (
+                (channel == "form" and variant in FORM_PRO_VARIANTS) or (channel == "email" and big)):
+            # CONV1 (Ray 16 Dec 16:00, BUILT OFF): Claude's one true sentence about the firm from its own cached site,
+            # right after Ray's intro; any guard failure -> Ray's message exactly as before (ai_line.py)
+            from . import ai_line
+            if ai_line.enabled(ctx):
+                if channel == "form":
+                    p1, p2 = FORM_PRO_VARIANTS[variant]
+                    lim, who = FORM_MAX_WORDS_WITH_LINE, None
+                else:
+                    base = (body_variant or "").removesuffix(PROPERTIES_SUFFIX)
+                    p1, p2 = BIG_MANAGER_VARIANTS.get(base, (None, None))
+                    if p2 and (body_variant or "").endswith(PROPERTIES_SUFFIX):
+                        p2 = p2.replace(BLOCKS_ASK, PROPERTIES_ASK)
+                    lim, who = email_line_limit(ctx), first
+                if p1 and p2:
+                    ai_body, ai_why = ai_line.apply(ctx, firm, p1, p2, channel, lim, first=who)
+                    if ai_body:
+                        body, ai_used = ai_body, True
+                    else:
+                        ctx.db.log_event("ai_line_skipped", firm_id, "outreach_mail", {"why": ai_why[:120]})
         if channel == "form":
             check = check_form_message(body)
             problems += [p for p in check_text("", subj, require_signature=False, require_opt_out=False,
@@ -1002,7 +1024,7 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
         limit = FORM_MAX_WORDS if channel == "form" and kind in ("first", "rotation") else max_words
         if sub:
             limit = SUBCONTRACT_MAX_WORDS
-        if line and line in body:                       # the CH line's own room (coordinator, 16 Dec)
+        if (line and line in body) or ai_used:          # the CH line's (or the AI line's) own room (16 Dec)
             limit = FORM_MAX_WORDS_WITH_LINE if channel == "form" else email_line_limit(ctx)
         if words_before_signoff(body) > limit:
             problems.append(f"over {limit} words before the sign-off")
@@ -1011,6 +1033,8 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
     if channel == "form" and kind in ("first", "rotation"):
         body_variant = variant                          # forms: the wording label is the variant
     personal = 1 if line and line in body else 0
+    if kind != "apology" and ai_used:                   # CONV1: compared with Ray's pro set in the variant reports
+        body_variant, personal = "ai-line", 2
     mid = ctx.db.insert(
         "INSERT INTO messages(firm_id, contact_id, channel, kind, subject, body, variant, body_variant, status, "
         "blocked_reason, created_at, fact_fallback, personal_line) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",

@@ -285,6 +285,8 @@ MODULES: dict[str, dict] = {
     # way the forms lane does (robots.txt, honest user agent), types / ticks / sends nothing, stores nothing.
     "forms.outline": {"pos": set(), "flags": {"--message": _int(1, 99_999_999)}},
     "forms.retry_gate": {"pos": set(), "flags": {"--report": None}},    # CONV1: retries held back (read-only)
+    # CONV1: the AI opening line for Ray to approve - 10 real examples, nothing stored or sent (its own $0.05 allowance)
+    "outreach_mail.ai_line": {"pos": set(), "flags": {"--preview": None, "--n": _int(1, 10)}},
     # SUPPLY1 16 Dec: email-lane firms looked at again with today's form finder. --report reads counts only; --sample
     # loads up to 30 waiting firms' pages like the checker does (robots.txt, honest user agent), stores nothing.
     # (No --undo / --apply here.)

@@ -56,13 +56,14 @@ class LLM:
         return bool(self.provider and self.key and self.model)
 
     def complete(self, system: str, user: str, max_tokens: int = 600, purpose: str = "",
-                 prefill: str | None = None) -> str:
+                 prefill: str | None = None, spend_provider: str = "llm") -> str:
         """The model's answer. prefill (Anthropic only): the assistant turn starts with this text (e.g. '{'), and the
         returned text does NOT include it. If the API refuses a prefilled turn (HTTP 400), it's retried once without
         and prefill is switched off for this client."""
         if not self.available:
             raise LLMError("LLM not configured (LLM_PROVIDER, LLM_KEY, LLM_MODEL)")
-        if self.monthly_cap_usd is not None and self.db is not None:
+        # CONV1: a caller with its own budget line (e.g. 'anthropic_lines', the AI opening line) checks its own cap
+        if spend_provider == "llm" and self.monthly_cap_usd is not None and self.db is not None:
             from datetime import datetime, timezone
             month = datetime.now(timezone.utc).strftime("%Y-%m-01 00:00:00")
             spent = self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE provider='llm' AND ts>=?", (month,), 0.0)
@@ -118,8 +119,8 @@ class LLM:
         if self.db is not None:
             pin, pout = DEFAULT_PRICES.get(self.provider, (1.0, 5.0))
             cost = (tin * pin + tout * pout) / 1_000_000
-            self.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES ('llm', ?, ?, ?)",
-                            (tin + tout, cost, purpose))
+            self.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?, ?, ?, ?)",
+                            (spend_provider or "llm", tin + tout, cost, purpose))
         return text
 
     def _note(self, kind: str, data: dict) -> None:
