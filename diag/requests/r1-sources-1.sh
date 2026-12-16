@@ -1,7 +1,8 @@
-# r1-sources-1: per-source yield, last 3 days and all time
-sql: SELECT CASE WHEN instr(source,':')>0 THEN substr(source,1,instr(source,':')-1)||':'||substr(source,instr(source,':')+1,12) ELSE source END AS src, count(*) n, sum(status IN ('verified','contacted','replied')) ok, sum(channel='form') form, sum(status='rejected') rej FROM firms WHERE created_at >= datetime('now','-3 days') GROUP BY src ORDER BY form DESC LIMIT 40
-sql: SELECT CASE WHEN instr(source,':')>0 THEN substr(source,1,instr(source,':')-1)||':'||substr(source,instr(source,':')+1,12) ELSE source END AS src, count(*) n, sum(channel='form') form, min(created_at) first FROM firms GROUP BY src ORDER BY n DESC LIMIT 40
-sql: SELECT reject_reason, count(*) FROM firms WHERE created_at >= datetime('now','-3 days') AND status='rejected' GROUP BY reject_reason ORDER BY 2 DESC LIMIT 20
-leadbot finder.source_score --report --days 7
-leadbot finder.quota --report --days 3
-leadbot supply --report
+sql: SELECT reject_reason, count(*) AS n, sum(website IS NOT NULL) AS with_site FROM firms WHERE status='rejected' AND (reject_reason LIKE '%compet%' OR reject_reason LIKE '%contractor%' OR reject_reason LIKE '%installer%') GROUP BY 1 ORDER BY 2 DESC LIMIT 20
+sql: SELECT substr(updated_at,1,10) AS day, count(*) FROM firms WHERE reject_reason LIKE 'repair contractor that competes%' GROUP BY 1 ORDER BY 1 DESC LIMIT 10
+sql: SELECT source, count(*) FROM firms WHERE reject_reason LIKE 'repair contractor that competes%' GROUP BY 1 ORDER BY 2 DESC LIMIT 15
+sql: SELECT name, domain, postcode, source, segment FROM firms WHERE reject_reason LIKE 'repair contractor that competes%' ORDER BY updated_at DESC LIMIT 60
+sql: SELECT sic, count(*) AS n, sum(state='done') AS looked, sum(site IS NOT NULL) AS sites FROM ch_bulk GROUP BY sic ORDER BY n DESC
+sql: SELECT count(*) FROM firms WHERE status='rejected' AND (lower(name) LIKE '%facilit%' OR lower(name) LIKE '%maintenance%' OR lower(name) LIKE '%building services%' OR lower(name) LIKE '%property services%')
+sql: SELECT reject_reason, count(*) FROM firms WHERE status='rejected' AND (lower(name) LIKE '%facilit%' OR lower(name) LIKE '%maintenance%' OR lower(name) LIKE '%building services%' OR lower(name) LIKE '%property services%') GROUP BY 1 ORDER BY 2 DESC LIMIT 12
+sql: SELECT status, count(*) FROM firms GROUP BY 1 ORDER BY 2 DESC
