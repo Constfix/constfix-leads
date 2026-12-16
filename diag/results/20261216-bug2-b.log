@@ -1,0 +1,122 @@
+== diag 20261216-bug2-b at 2026-12-16T00:31:16Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN blocked_reason LIKE 'no confirmation and the form is unchanged%' THEN substr(blocked_reason,1,90) WHEN blocked_reason LIKE 'their page never sent it%' THEN 'grey stayed grey, nothing sent' WHEN blocked_reason LIKE 'nothing was sent%' THEN substr(blocked_reason,1,60) WHEN blocked_reason LIKE 'the Send button stayed greyed%' THEN 'SEND GREY before click' WHEN blocked_reason LIKE 'error or validation message%' THEN 'VALIDATION ' || substr(blocked_reason,30,45) ELSE substr(COALESCE(blocked_reason,'(ok)'),1,60) END AS why, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= '2026-12-15 21:00' AND status='failed' GROUP BY why ORDER BY n DESC LIMIT 60
+why	n
+no confirmation and the form is unchanged	26
+VALIDATION 'Verification Please confirm you're human.'	11
+VALIDATION 'Please select an interest'	6
+their site's firewall turned the form away (HTTP 403) – we n	5
+the site's server refused it (HTTP 403)	5
+the site's own email is broken – they never got it (Contact 	5
+the site's server refused it (Contact Form 7, HTTP 403)	4
+no confirmation and the form is unchanged (nothing was sent to their site)	3
+the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'	2
+the site said a field was wrong (Contact Form 7: validation_	2
+SEND GREY before click	2
+their website's email is broken, so the message never reache	1
+the site's server refused it (HTTP 500)	1
+the site's server refused it (HTTP 410)	1
+the site's server refused it (HTTP 404)	1
+the site's server refused it (Contact Form 7, HTTP 404)	1
+the site said no: 'user.email or user.mobile is required'	1
+the site said no: 'There was an error sending your message. 	1
+the site said no: 'Email sending is not configured.'	1
+the site said no (Elementor: 'Your submission failed because	1
+nothing was sent: their page went to another page, but no re	1
+no confirmation and the form is unchanged; left empty: Leave this field empty	1
+no confirmation and the form is unchanged (the Send button went grey and stayed grey)	1
+form service refused it (HTTP 403)	1
+error shown: generic:Error! There was an error sending your 	1
+error shown: generic:Email configuration is incomplete. Plea	1
+browser validation stopped the form: Which sector are you in	1
+browser validation stopped the form: Survey Type: ('Please s	1
+VALIDATION 'be submitted due to the problems detailed be	1
+VALIDATION 'We couldn’t send your message. Please try ag	1
+VALIDATION 'We could not submit your enquiry just now. P	1
+VALIDATION 'This field is required.'	1
+VALIDATION 'This field is required'	1
+VALIDATION 'Sorry, that did not send. Please try again o	1
+VALIDATION 'Sorry some network error occured. Please try	1
+VALIDATION 'Server Error 404 Page Not Found This page ei	1
+VALIDATION 'Rent Fees & Terms About Us Contact Us Contac	1
+VALIDATION 'Please tick the box to confirm you will send	1
+VALIDATION 'Network error. Please try again or call us.'	1
+VALIDATION 'Message could not be sent. PHPMailer Error: 	1
+VALIDATION 'Internal Server Error The server encountered	1
+VALIDATION 'Contact Us Sorry, but you have not yet fille	1
+VALIDATION 'Contact NAME EMAIL ADDRESS MOBILE NUMBER SUB	1
+VALIDATION 'A PHP Error was encountered Severity: Warnin	1
+(44 row(s))
+
+$ sql: SELECT e.id, substr(e.ts,6,11) AS ts, json_extract(e.data,'$.message_id') AS mid, substr(json_extract(e.data,'$.url'),1,70) AS url, substr(json_extract(e.data,'$.detail'),1,120) AS detail, json_extract(e.data,'$.send_button') AS send, substr(json_extract(e.data,'$.fixes'),1,300) AS fixes, substr(json_extract(e.data,'$.net'),1,120) AS net, json_extract(e.data,'$.secs') AS secs, substr(json_extract(e.data,'$.auto_answered'),1,200) AS auto FROM events e WHERE e.type='form_failed' AND e.ts >= '2026-12-15 21:00' AND (json_extract(e.data,'$.detail') LIKE '%unchanged%' OR json_extract(e.data,'$.detail') LIKE 'nothing was sent%' OR json_extract(e.data,'$.detail') LIKE '%grey%' OR json_extract(e.data,'$.detail') LIKE '%Please select%' OR json_extract(e.data,'$.detail') LIKE '%did not send%' OR json_extract(e.data,'$.detail') LIKE '%validation_failed%' OR json_extract(e.data,'$.detail') LIKE '%network error%') ORDER BY e.id DESC LIMIT 70
+id	ts	mid	url	detail	send	fixes	net	secs	auto
+13036	12-16 00:30	535	http://mayfairatrium.com/contact.html	no confirmation and the form is unchanged (nothing was sent to their site)	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, email, phone, message"]		73.6	[]
+13001	12-16 00:29	533	https://www.bank-bridge.co.uk/contact	no confirmation and the form is unchanged (nothing was sent to their site)	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, phone, email, message"]		74.0	[]
+12913	12-16 00:25	529	https://mcrosesolutions.co.uk/	nothing was sent: their page went to another page, but no request left the browser	{"found":true,"text":"WhatsApp quote","inside":true,"count":2,"aspnet":false}	["pressed Send again via the form's own submit (nothing had left the browser)"]		46.2	[]
+12825	12-16 00:23	526	https://www.regalestate.co.uk/contact/	error or validation message: 'Please select an interest'	{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}	[]		20.8	[]
+12787	12-16 00:21	523	https://nriglobalservices.com/	the site said a field was wrong (Contact Form 7: validation_failed)	{"found":true,"text":"Submit Now","inside":true,"count":1,"aspnet":false}	[]	the site said a field was wrong (Contact Form 7: validation_failed)	10.9	[{"label":"checkbox-354[]","as":"ticked (privacy box)"}]
+12663	12-16 00:16	515	https://calmkeep.co.uk/business	error or validation message: 'Sorry, that did not send. Please try again or email us.'	{"found":true,"text":"Send my enquiry","inside":true,"count":1,"aspnet":false}	[]		3.9	[{"label":"Area or site location","as":"our office address"},{"label":"Start date","as":"next working day"},{"label":"I\u2019ve read the privacy policy and I\u2019m happy for Calmkeep to u","as":"tick
+12644	12-16 00:15	513	https://www.crownlets4u.co.uk/contact-us	error or validation message: 'Sorry some network error occured. Please try again later.'	{"found":true,"text":"submit","inside":true,"count":1,"aspnet":false}	[]	the site took the form (HTTP 200)	4.3	[]
+12467	12-16 00:08	502	https://dreamsupportsolutions.com/contact/	no confirmation and the form is unchanged (nothing was sent to their site)	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, email, phone, postcode, message"]		74.0	[{"label":"Property postcode *","as":"our postcode"},{"label":"Property type","as":"best 'who are you' option"},{"label":"I agree to Dream Support Solutions Ltd using these details t","as":"ticked (pr
+12118	12-16 00:02	483	https://housecure.co.uk/contact/us	no confirmation and the form is unchanged	{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}	[]		35.3	[]
+12052	12-16 00:00	478	https://www.woodward.co.uk/contact/	error or validation message: 'Please select an interest'	{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}	[]		8.7	[]
+12032	12-15 23:58	474	https://www.expertestateagents.co.uk/contact	error or validation message: 'Please select an interest'	{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}	[]		8.6	[]
+11816	12-15 23:50	471	https://www.nomalivingconcierge.co.uk/	no confirmation and the form is unchanged	{"found":true,"text":"SEND REQUEST","inside":true,"count":1,"aspnet":false}	[]		32.6	[]
+11557	12-15 23:43	454	https://www.lexadon.co.uk/contact	error or validation message: 'Contact NAME EMAIL ADDRESS MOBILE NUMBER SUBJECT Please Select Please Select Property Tena	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]	the page took the form (HTTP 200)	68.5	[]
+11470	12-15 23:41	451	http://lysara.com/	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]		40.2	[]
+11454	12-15 23:40	450	https://burstone.com/	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	["events"]		4.3	[]
+11443	12-15 23:40	448	https://mcrosesolutions.co.uk/	no confirmation and the form is unchanged	{"found":true,"text":"WhatsApp quote","inside":true,"count":2,"aspnet":false}	[]		36.7	[]
+11419	12-15 23:40	449	https://housecure.co.uk/contact/us	no confirmation and the form is unchanged	{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}	[]		34.8	[]
+11207	12-15 23:33	436	https://perfectstaymanagement.com/	no confirmation and the form is unchanged	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	[]		37.7	[]
+11090	12-15 23:30	430	https://www.wfs.uk.com/contact/	browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.')	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}	["events"]		4.9	[{"label":"Are you a new or existing customer? *","as":"first neutral option"}]
+11000	12-15 23:27	423	https://avanton.co.uk/contact/	the site said a field was wrong (Contact Form 7: validation_failed)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]	the site said a field was wrong (Contact Form 7: validation_failed)	8.5	[]
+10937	12-15 23:25	419	https://www.jeffreynicholas.co.uk/contact	no confirmation and the form is unchanged	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]		33.9	[]
+10661	12-15 22:52	412	https://hanssonhousing.co.uk/	no confirmation and the form is unchanged	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	["after 'Something went wrong. Please try again later.': answered: some-randome-random"]		36.7	[{"label":"some-randome-random","as":"a line about us"}]
+10479	12-15 22:35	400	https://primezoneestates.co.uk/	no confirmation and the form is unchanged	{"found":true,"text":"Get My Property Assessment \u2192","inside":true,"count":1,"aspnet":false}	["after 'ion operators offering guaranteed monthly income. ': answered: Number of Bedrooms, Number of Bathrooms, Property Available From"]		38.6	[{"label":"Postcode *","as":"our postcode"},{"label":"Number of Bedrooms","as":"best 'who are you' option"},{"label":"Number of Bathrooms","as":"best 'who are you' option"},{"label":"Property Availabl
+10456	12-15 22:33	395	https://datumfire.co.uk/contact	no confirmation and the form is unchanged	{"found":true,"text":"Request a quote","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: Site postcode, Number of sites, Current fire alarm provider (o, When is your next service due?"]		66.6	[{"label":"Site postcode","as":"our postcode"},{"label":"Number of sites","as":"a line about us"},{"label":"Current fire alarm provider (o","as":"a line about us"},{"label":"When is your next service 
+10450	12-15 22:33	394	https://tuxestates.com/	no confirmation and the form is unchanged	{"found":true,"text":"Prepare my enquiry","inside":true,"count":1,"aspnet":false}	[]		33.8	[]
+10430	12-15 22:30	391	https://maintainsafety.co.uk/contact	error or validation message: 'Network error. Please try again or call us.'	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}	[]		3.3	[]
+10361	12-15 22:25	377	https://www.fernbuildingsurveyors.com/contact-us	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:	{"found":false,"text":null,"inside":null,"count":0,"aspnet":null}	["events","answered: Survey Type:"]		8.0	[{"label":"Property Address:","as":"our office address"},{"label":"Survey Type:","as":"best 'who are you' option"}]
+10302	12-15 22:23	368	https://safetyvaultsolutions.co.uk/#contact	no confirmation and the form is unchanged	{"found":true,"text":"Prepare enquiry email","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: Number of sites"]		68.3	[{"label":"Number of sites","as":"a line about us"}]
+10299	12-15 22:23	370	https://www.nationalbuildingconsultants.co.uk/contact	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)	{"found":true,"text":"Send via WhatsApp","inside":true,"count":2,"aspnet":false}	["events","phone as 02032908568","phone as +44 20 3290 8568","phone as +442032908568","answered: Property postcode(optional)"]		10.7	[{"label":"Property postcode(optional)","as":"our postcode"}]
+10285	12-15 22:21	367	https://www.protecfiresafety.co.uk/#contact	no confirmation and the form is unchanged	{"found":true,"text":"Prepare email enquiry \u2192","inside":true,"count":1,"aspnet":false}	[]		34.4	[]
+10274	12-15 22:20	363	https://noorfire.co.uk/quote	no confirmation and the form is unchanged; left empty: Leave this field empty	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]		33.1	[{"label":"Postcode","as":"our postcode"},{"label":"Building type","as":"London"}]
+10115	12-15 22:10	342	https://anpfire.co.uk/contact/	no confirmation and the form is unchanged	{"found":true,"text":"Prepare email enquiry","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: Location / postcode"]		64.5	[{"label":"Location / postcode","as":"our postcode"}]
+10087	12-15 22:08	339	https://boxfreshliving.com/contact-us	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]		33.7	[]
+10037	12-15 22:06	334	https://www.apartments4all.co.uk/	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: From (optional), To (optional)"]		70.3	[{"label":"From (optional)","as":"a line about us"},{"label":"To (optional)","as":"a line about us"}]
+9755	12-15 21:55	312	https://www.bank-bridge.co.uk/contact	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]		33.9	[]
+9748	12-15 21:55	313	https://mlpropertyconsulting.co.uk/contact	no confirmation and the form is unchanged	{"found":true,"text":"\u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043f\u043e email","inside":true,"count":2,"aspnet":false}	[]		33.6	[]
+9732	12-15 21:54	310	https://www.brenroseproperty.co.uk/	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: Preferred move-in (optional), How long do you need the room "]		69.1	[{"label":"Preferred move-in (optional)","as":"next working day"},{"label":"How long do you need the room ","as":"best 'who are you' option"}]
+9708	12-15 21:53	309	https://norvexproperty.com/	no confirmation and the form is unchanged	{"found":true,"text":"SEND ENQUIRY","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: Leave this field empty"]		73.7	[{"label":"Leave this field empty","as":"a line about us"}]
+9686	12-15 21:52	307	https://www.nesteggrentals.com/	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: Property location / postcode"]		66.3	[{"label":"Property location / postcode","as":"our postcode"}]
+9619	12-15 21:50	304	https://seekerestates.com/contact/	no confirmation and the form is unchanged	{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}	["after 'form service refused it (HTTP 500: 'Server Error')': answered: _honey"]		66.9	[{"label":"_honey","as":"a line about us"}]
+9494	12-15 21:45	295	https://crestgrovelennox.co.uk/contact.html	no confirmation and the form is unchanged	{"found":true,"text":"Compose the email","inside":true,"count":1,"aspnet":false}	["after 'no confirmation and the form is unchanged': answered: PROPERTY POSTCODE, SIZE"]		64.4	[{"label":"PROPERTY POSTCODE","as":"our postcode"},{"label":"SIZE","as":"best 'who are you' option"}]
+9436	12-15 21:42	291	https://toplandlord.co.uk/	no confirmation and the form is unchanged (the Send button went grey and stayed grey)	{"found":true,"text":"Send enquiry \u2192","inside":true,"count":3,"aspnet":false}	["after 'no confirmation and the form is unchanged (the Sen': answered: Leave this field empty, Monthly rent"]		34.2	[{"label":"Property postcode","as":"our postcode"},{"label":"Leave this field empty","as":"a line about us"},{"label":"Monthly rent","as":"a line about us"}]
+9402	12-15 21:41	289	https://www.pulat.co.uk/landlords	no confirmation and the form is unchanged	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	[]		35.4	[{"label":"Apartment postcode","as":"our postcode"},{"label":"Bedrooms","as":"smallest / 1"}]
+9399	12-15 21:41	290	https://londonrealestateoffice.co.uk/contact/	error or validation message: 'Please select an interest'	{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}	[]		12.6	[]
+9321	12-15 21:38	284	https://www.expertestateagents.co.uk/contact	error or validation message: 'Please select an interest'	{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}	[]		13.9	[]
+9180	12-15 21:34	271	https://lordscover.co.uk/contact-or-request-a-quote	no confirmation and the form is unchanged	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	["after 'Please enter a valid phone number': phone as 02032908568","after 'no confirmation and the form is unchanged': answered: Landlord / Owner Private Addre, Rental Property Address, Bespoke Quotation"]		67.8	[{"label":"Landlord / Owner Private Addre","as":"a line about us"},{"label":"Rental Property Address","as":"our office address"},{"label":"Bespoke Quotation","as":"a line about us"}]
+9115	12-15 21:32	268	https://www.woodward.co.uk/contact/	error or validation message: 'Please select an interest'	{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}	[]		8.8	[]
+8953	12-15 21:27	256	https://www.crownlets4u.co.uk/contact-us	no confirmation and the form is unchanged	{"found":true,"text":"submit","inside":true,"count":1,"aspnet":false}	[]		38.0	[]
+(48 row(s))
+
+$ shot 529
+saved as diag/results/20261216-bug2-b-shot-529.jpg
+
+$ shot 502
+saved as diag/results/20261216-bug2-b-shot-502.jpg
+
+$ shot 483
+saved as diag/results/20261216-bug2-b-shot-483.jpg
+
+$ shot 526
+saved as diag/results/20261216-bug2-b-shot-526.jpg
+
+$ shot 515
+saved as diag/results/20261216-bug2-b-shot-515.jpg
+
+$ shot 523
+saved as diag/results/20261216-bug2-b-shot-523.jpg
+
+$ shot 513
+saved as diag/results/20261216-bug2-b-shot-513.jpg
