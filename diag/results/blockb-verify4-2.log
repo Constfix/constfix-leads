@@ -1,0 +1,61 @@
+== diag blockb-verify4-2 at 2026-12-16T17:01:36Z (server time UTC) ==
+
+$ sql: SELECT d.dom, (SELECT GROUP_CONCAT(DISTINCT h.source) FROM contact_history h WHERE h.domain=d.dom AND h.replied=1) replied_by, (SELECT GROUP_CONCAT(f.id||':'||f.status) FROM firms f WHERE f.domain=d.dom) firms FROM (SELECT 'bpha.org.uk' dom UNION SELECT 'elmgroup.org.uk' UNION SELECT 'estateagentsilford.co.uk' UNION SELECT 'fullergilbert.co.uk' UNION SELECT 'halliwellmarks.co.uk' UNION SELECT 'hazardfreesafety.co.uk' UNION SELECT 'houghtonestates.com' UNION SELECT 'livinestateagents.co.uk' UNION SELECT 'managedpartnerships.co.uk' UNION SELECT 'nichollsresidential.co.uk' UNION SELECT 'pace-properties.com' UNION SELECT 'pengechurchesha.org.uk' UNION SELECT 'plentific.com' UNION SELECT 'rhwestates.co.uk' UNION SELECT 'smithbaxter.co.uk' UNION SELECT 'synergyprojectconsultancy.com' UNION SELECT 'thepropertymanageruk.co.uk' UNION SELECT 'wisersafety.co.uk' UNION SELECT 'xl-property.co.uk') d
+dom	replied_by	firms
+bpha.org.uk	forms_used:replied	711:rejected
+elmgroup.org.uk	ray_inbox	217:rejected
+estateagentsilford.co.uk	forms_used:replied	220:rejected
+fullergilbert.co.uk	ray_inbox	235:verified
+halliwellmarks.co.uk	forms_used:replied	992:replied
+hazardfreesafety.co.uk	ray_inbox	572:rejected
+houghtonestates.com	ray_inbox	268:rejected
+livinestateagents.co.uk	ray_inbox	306:verified
+managedpartnerships.co.uk	ray_inbox	319:rejected
+nichollsresidential.co.uk	ray_inbox	1038:rejected
+pace-properties.com	ray_inbox	859:rejected
+pengechurchesha.org.uk	forms_used:replied	350:replied
+plentific.com	forms_used:replied	1049:rejected
+rhwestates.co.uk	ray_inbox	1068:rejected
+smithbaxter.co.uk	ray_inbox	649:dnc
+synergyprojectconsultancy.com	ray_inbox	658:rejected
+thepropertymanageruk.co.uk	forms_used:replied	665:replied
+wisersafety.co.uk	ray_inbox	678:rejected
+xl-property.co.uk	ray_inbox	681:rejected
+(19 row(s))
+
+$ sql: SELECT id, name, source, firm_type, status, channel, company_no FROM firms WHERE id IN (4270, 1758, 4039, 335, 500, 367, 143, 243)
+id	name	source	firm_type	status	channel	company_no
+143	Aspire Block and Estate Management	forms_used	property management firm	verified	email	SC108909
+243	Goodfellows	forms_used	letting agent that manages property	verified	email	07223255
+335	Mylako	forms_used	block manager	verified	email	05884963
+367	Qbit Property Management	forms_used	property management firm	verified	email	06785184
+500	Brookings	forms_used	letting agent that manages property	verified	email	06558398
+1758	ST PAUL'S COURT LIMITED	companies_house	resident-owned estate management company (RMC-style, freehold owner)	verified	email	01513010
+4039	PLYMOUTH WHARF RESIDENTS ASSOCIATION LIMITED	rmc_self	residents management company (self-managed block)	verified	email	01952589
+4270	QUAY 430 MANAGEMENT LIMITED	rmc_self	residents management company (self-managed block)	verified	email	02077005
+(8 row(s))
+
+$ sql: SELECT h.domain, h.contacted_on, h.source, h.replied FROM contact_history h WHERE h.domain IN ('mylako.com','brookings.co.uk','qbitpm.com','aspire-management.co.uk','goodfellows.co.uk') ORDER BY h.domain, h.contacted_on
+domain	contacted_on	source	replied
+aspire-management.co.uk	2026-10-16	ray_sent	0
+aspire-management.co.uk	2026-12-08	forms_used:sent	0
+brookings.co.uk	2026-12-09	forms_used:probably_sent	0
+goodfellows.co.uk	2026-10-23	ray_sent	0
+goodfellows.co.uk	2026-12-08	forms_used:sent	0
+mylako.com	2026-12-08	forms_used:sent	0
+qbitpm.com	2026-12-09	forms_used:sent	0
+(7 row(s))
+
+$ sql: SELECT COUNT(*) n, COUNT(DISTINCT firm_id) firms, MIN(ts), MAX(ts) FROM events WHERE type='send_gate' AND data LIKE '%verified only on its SIC code%'
+n	firms	MIN(ts)	MAX(ts)
+1	1	2026-12-16 16:36:48	2026-12-16 16:36:48
+(1 row(s))
+
+$ sql: SELECT COUNT(*) n, MIN(ts), MAX(ts) FROM events WHERE type='sic_only_recheck'
+n	MIN(ts)	MAX(ts)
+0	None	None
+(1 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('email_manual_restart','emails_paused','email_restart','manual_restart') OR key LIKE 'email_paused%' OR key LIKE 'sales_pause%'
+key	value
+(0 row(s))
