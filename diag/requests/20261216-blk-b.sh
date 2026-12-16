@@ -1,0 +1,5 @@
+# BLOCKERS: Ray's 'region' greyed-out form + 'Please select an interest' failures - which sites, proof shots
+sql: SELECT m.id, f.domain, m.mailbox, substr(m.blocked_reason,1,200) r, m.created_at FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= datetime('now','-2 days') AND (m.blocked_reason LIKE '%region%' OR m.blocked_reason LIKE '%select an interest%' OR m.blocked_reason LIKE '%select a topic%' OR m.blocked_reason LIKE '%Which sector%') ORDER BY m.id DESC LIMIT 20
+sql: SELECT f.domain, substr(f.form_notes,1,900) n FROM firms f WHERE f.id IN (SELECT firm_id FROM messages WHERE channel='form' AND created_at >= datetime('now','-2 days') AND blocked_reason LIKE '%region%') LIMIT 3
+sql: SELECT e.firm_id, substr(e.data,1,400) d FROM events e WHERE e.type IN ('form_sent','form_failed','form_error') AND e.firm_id IN (SELECT firm_id FROM messages WHERE channel='form' AND created_at >= datetime('now','-2 days') AND blocked_reason LIKE '%region%') ORDER BY e.id DESC LIMIT 4
+shot 526
