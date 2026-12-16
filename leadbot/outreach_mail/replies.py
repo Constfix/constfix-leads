@@ -859,8 +859,13 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
     buttons = ([[("Send draft", f"send_draft:{rid}"), ("Interested", f"outcome:{firm_id}:interested"),
                  ("Job", f"outcome:{firm_id}:job")]] if draft else
                [[("Interested", f"outcome:{firm_id}:interested"), ("Job", f"outcome:{firm_id}:job")]] if firm_id else None)
-    ctx.notifier.alert(f"{LABEL.get(cat, 'Reply')} from {who}: {person}<{from_addr}>\n{summary}\n{note}",
-                       kind="reply", **({"buttons": buttons} if buttons else {}))
+    if cat in POSITIVE and interested_alert_on(ctx):    # BOARD BACKLOG: the interested-reply alert
+        text, buttons, quick = interested_alert(ctx, rid, cat, firm, from_addr, person, mb.address, orig, clean,
+                                                summary, note if draft else "", buttons)
+        ctx.notifier.alert(text, kind="reply", buttons=buttons, quick=quick)
+    else:
+        ctx.notifier.alert(f"{LABEL.get(cat, 'Reply')} from {who}: {person}<{from_addr}>\n{summary}\n{note}",
+                           kind="reply", **({"buttons": buttons} if buttons else {}))
     ctx.db.execute("UPDATE replies SET alerted_at=?, draft_ref=? WHERE id=?",
                    (utc_str(now_uk(ctx)), str(draft) if draft else None, rid))
     try:            # IMP2c: documents + a suggested answer for Ray to forward himself (never sent to the lead)
@@ -868,6 +873,78 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
         _reply_kit(ctx, firm_id, cat, clean, who)
     except Exception as e:
         ctx.db.log_event("reply_kit_error", firm_id, data={"error": type(e).__name__})
+
+
+# ---- the interested-reply alert (BOARD BACKLOG, 16 Dec): a person's interested / positive reply -> one Telegram alert
+# to Ray at once with the firm, how we reached them (which form or which mailbox, when), a short snippet of their
+# words and a one-tap "I've answered" (warm_done: the same record as the warm reminders' 'Answered already', so the
+# 2-hour hot reminder stops). It replaces the plain reply alert for these categories (never a second message). The bot
+# still never replies. Switch: limits contact_rules.interested_alert (false = the plain alert as before).
+POSITIVE = ("interested", "job", "call", "price", "certs", "approved")     # = writer.POSITIVE_REPLY
+SNIPPET_MAX = 280
+ANSWERED_LABEL = "✅ I've answered"
+
+
+def interested_alert_on(ctx) -> bool:
+    try:
+        return bool(ctx.limits.get("contact_rules", "interested_alert", default=True))
+    except Exception:                      # noqa: BLE001
+        return True
+
+
+def snippet_of(text: str, limit: int = SNIPPET_MAX) -> str:
+    """Their own words, one line, at most `limit` characters (cut at a word)."""
+    s = re.sub(r"\s+", " ", text or "").strip()
+    if len(s) <= limit:
+        return s
+    cut = s[: limit - 1]
+    return (cut.rsplit(" ", 1)[0] if " " in cut[limit // 2:] else cut).rstrip(" ,.;:") + "…"
+
+
+def _day(ts: str | None) -> str:
+    t = (ts or "")[:10]
+    try:
+        d = date.fromisoformat(t)
+    except ValueError:
+        return ""
+    return f"{d.day} {d.strftime('%b')}"
+
+
+def how_we_reached(ctx, firm, orig) -> str:
+    """'our contact form (https://…/contact), 16 Dec' / 'our email from sales@…, 16 Dec' - the message the reply
+    answers, else the last one we sent the firm."""
+    m = dict(orig) if orig and orig.get("channel") else None
+    if m is None and firm is not None:
+        m = _last_sent(ctx, firm["id"])
+    if not m:
+        return "nothing of ours on record (they wrote in)"
+    when = _day(m.get("sent_at") or m.get("created_at"))
+    when = f", {when}" if when else ""
+    if m.get("channel") == "form":
+        url = m.get("mailbox") or (firm["form_url"] if firm is not None and "form_url" in firm.keys() else None)
+        return f"our contact form{f' ({url})' if url else ''}{when}"
+    if m.get("channel") == "email":
+        return f"our email from {m.get('mailbox') or 'sales@'}{when}"
+    return f"our {m.get('channel') or 'message'}{when}"
+
+
+def interested_alert(ctx, rid: int, cat: str, firm, from_addr: str, person: str, mailbox: str, orig, clean: str,
+                     summary: str, note: str, buttons) -> tuple[str, list, list]:
+    """(text, buttons, quick buttons for the chat line) of the interested-reply alert."""
+    name = firm["name"] if firm is not None else from_addr
+    dom = firm["domain"] if firm is not None else None
+    snip = snippet_of(clean)
+    lines = [f"🔥 {LABEL.get(cat, 'Reply')} from {name}" + (f" ({dom})" if dom else ""),
+             f"From: {person}<{from_addr}> · to {mailbox}",
+             f"We reached them by {how_we_reached(ctx, firm, orig)}",
+             f"“{snip}”" if snip else "(no text)"]
+    if summary and summary.strip() and summary.strip()[:60] not in snip:
+        lines.append(summary.strip())
+    lines.append("The bot never replies: answer from sales@, then tap “I've answered”.")
+    if note:
+        lines.append(note)
+    answered = (ANSWERED_LABEL, f"warm_done:{rid}")
+    return "\n".join(lines), [*(buttons or []), [answered]], [answered]
 
 
 def confirm_form_by_email(ctx, firm, orig, from_addr: str, subject: str, kind: str) -> int | None:

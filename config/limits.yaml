@@ -81,6 +81,10 @@ placement:                         # "is our email going to spam?" checks, all d
 contact_rules:
   reply_kit: true                  # IMP2c (16 Dec): a person's interested / docs reply -> Ray's Telegram gets the documents
                                    # + a one-line suggested answer to forward himself (never sent to the lead)
+  interested_alert: true           # BOARD BACKLOG (16 Dec): a person's interested / positive reply -> Ray's alert names
+                                   # the firm, our form / email that reached them, a snippet of their words and a
+                                   # one-tap "I've answered" (also on the chat line). Replaces the plain reply alert for
+                                   # those replies; the bot never replies. false = the plain alert as before
   min_days_between_messages: 30
   max_unanswered_messages: 3
   max_cold_followups: 1

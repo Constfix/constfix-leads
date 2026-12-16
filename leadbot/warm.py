@@ -742,9 +742,13 @@ def handle_callback(ctx, data: str) -> str:
         kind, _, rest = data.partition(":")
         if kind == "warm_done":
             rid = int(rest)
-            if not db.one("SELECT 1 FROM replies WHERE id=?", (rid,)):
+            r = db.one("SELECT firm_id FROM replies WHERE id=?", (rid,))
+            if not r:
                 return "That reply isn't known."
+            if db.kv_get(f"warm_answered:{rid}"):
+                return "Already noted: answered."
             db.kv_set(f"warm_answered:{rid}", utc_str(now_uk(ctx)))
+            db.log_event("reply_answered", r["firm_id"], "telegram", {"reply_id": rid})   # interested-reply alert
             return "Noted: answered."
         if kind == "warm_draft":
             return make_followup_draft(ctx, int(rest))[1]
