@@ -18,7 +18,7 @@ from leadbot.finder.store import Store
 from leadbot.http import PoliteFetcher
 
 ROOT = Path(__file__).resolve().parents[1]
-URL = "https://data.alpha.test/business-rates.csv"
+URL = "https://www.sutton.gov.uk/business-rates.csv"
 
 
 class _Lim:
@@ -70,16 +70,18 @@ def web(ctx, tmp_path):
 
 
 def switch_on(ctx, files=None):
-    ctx.limits = _Lim(ctx.limits, files if files is not None else ({"council": "Alpha", "url": URL},))
+    ctx.limits = _Lim(ctx.limits.base if isinstance(ctx.limits, _Lim) else ctx.limits,
+                      files if files is not None else ({"council": "Sutton", "url": URL},))
 
 
-def test_off_in_the_live_limits_and_never_fetches(ctx, web):
+def test_off_when_nothing_listed_and_never_fetches(ctx, web):
+    switch_on(ctx, ())
     assert R.files(ctx) == [] and R.enabled(ctx) is False
     assert R.run(ctx) == {"enabled": False} and R.pending(ctx) is False and web["calls"] == []
     switch_on(ctx, ({"council": "Barnet", "url": "https://open.barnet.gov.uk/rates.csv"},
                     {"council": "London Borough of Camden", "url": "https://x.test/camden.csv"},
-                    {"council": "Alpha", "url": "https://open.barnet.gov.uk/download/rates.csv"},
-                    {"council": "Alpha", "url": "http://plain.test/rates.csv"}, {"url": URL}, "junk"))
+                    {"council": "Sutton", "url": "https://open.barnet.gov.uk/download/rates.csv"},
+                    {"council": "Sutton", "url": "http://www.sutton.gov.uk/rates.csv"}, {"url": URL}, "junk"))
     assert R.files(ctx) == [] and R.enabled(ctx) is False                   # never Barnet / Camden / plain http
     assert R.run(ctx) == {"enabled": False} and web["calls"] == []
 
@@ -88,7 +90,7 @@ def test_refresh_keeps_property_company_ratepayers_in_our_area_only(ctx, web):
     switch_on(ctx)
     assert R.enabled(ctx) is True
     out = R.refresh(ctx)
-    assert out == [{"council": "Alpha", "rows": 7, "companies": 5, "kept": 3, "new": 3}]
+    assert out == [{"council": "Sutton", "rows": 7, "companies": 5, "kept": 3, "new": 3}]
     rows = {r["name"]: r for r in ctx.db.all("SELECT * FROM rates_companies")}
     assert set(rows) == {"Oak Lettings Ltd", "BIRCH HOLDINGS LIMITED", "Rowan Estates Ltd"}
     assert rows["BIRCH HOLDINGS LIMITED"]["trading"] == "Birch Block Management"
@@ -134,7 +136,7 @@ def test_discover_companies_house_then_finder_with_the_rated_postcode(ctx, web, 
     assert sorted(seen["items"]) == [("BIRCH HOLDINGS LIMITED", "22222222", "E10 7DD", ["Birch Block Management"]),
                                      ("OAK LETTINGS LTD", "11111111", "E17 4AA", [])]
     f = ctx.db.one("SELECT * FROM firms WHERE source='rates'")
-    assert f["company_no"] == "11111111" and f["keyword"] == "rates:Alpha" and f["status"] == "found"
+    assert f["company_no"] == "11111111" and f["keyword"] == "rates:Sutton" and f["status"] == "found"
     assert f["segment"] == "core" and f["firm_type"] == R.FIRM_TYPE and f["postcode"] == "EC1V 2NX"
     ev = json.loads(f["corporate_evidence"])
     assert ev["rated_postcode"] == "E17 4AA" and ev["proof"] == "postcode" and "business-rates list" in ev["register"]
@@ -163,7 +165,9 @@ def test_rated_postcode_rules():
 def test_job_wired_and_report_allowlisted(ctx):
     import leadbot.main as m
     j = next(j for j in m.jobs() if j.name == "rates")
-    assert j.lane == "find" and m._rates_urgent(ctx) is False
+    assert j.lane == "find" and m._rates_urgent(ctx) is True       # listed (16 Dec): the first load is due
+    switch_on(ctx, ())
+    assert m._rates_urgent(ctx) is False
     spec = importlib.util.spec_from_file_location("upd_core_b4src", ROOT / "deploy/updater/core.py")
     core = importlib.util.module_from_spec(spec)
     sys.modules["upd_core_b4src"] = core
@@ -173,7 +177,7 @@ def test_job_wired_and_report_allowlisted(ctx):
 
 
 def test_a_council_listed_by_its_page_reads_the_current_quarter_file(ctx, tmp_path):
-    """Croydon publishes a new file each quarter (.../2026-06/all-accounts-...-q1.xlsx): listed by its page + a
+    """A council with a new file each quarter (Croydon's pattern; listed here as a cleared council) (.../2026-06/all-accounts-...-q1.xlsx): listed by its page + a
     pattern, each refresh takes the page's current file; a web page instead of a file is an error, not data."""
     state = {"calls": [], "file": "/2026-06/all-accounts-q1.csv"}
     page = """<html><body><a href="/2026-06/empty-properties-q1.csv">Empty (CSV)</a>
@@ -192,7 +196,7 @@ def test_a_council_listed_by_its_page_reads_the_current_quarter_file(ctx, tmp_pa
         return httpx.Response(404)
     ctx.fetcher = PoliteFetcher(tmp_path / "c2", per_host_delay=0,
                                 client=httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True))
-    switch_on(ctx, ({"council": "Croydon", "page": "https://www.croydon.test/business-rates-foi",
+    switch_on(ctx, ({"council": "Brent", "page": "https://data.brent.gov.uk/business-rates-foi",
                      "match": "all-accounts"},))
     assert R.files(ctx)[0]["page"] and R.refresh(ctx)[0]["kept"] == 3
     assert "/2026-06/all-accounts-q1.csv" in state["calls"] and "/2026-06/empty-properties-q1.csv" not in \
@@ -217,7 +221,7 @@ def test_loose_name_rules_only_when_listed_in_limits(ctx, web):
             if keys[:3] == ("finder", "rates", "loose_names"):
                 return ("property", "nonsense")
             return super().get(*keys, default=default)
-    ctx.limits = _Loose(ctx.limits.base, ({"council": "Alpha", "url": URL},))
+    ctx.limits = _Loose(ctx.limits.base, ({"council": "Sutton", "url": URL},))
     assert R.loose_names(ctx) == ("property",)
     R.refresh(ctx, force=True)
     assert "Smith Property Ltd" in {r["name"] for r in ctx.db.all("SELECT name FROM rates_companies")}
@@ -231,4 +235,3 @@ def test_the_live_limits_take_only_the_narrow_agency_names():
     from leadbot.limits import Limits
     lim = Limits(Path(__file__).resolve().parents[1] / "config" / "limits.yaml")
     assert R.loose_names(SimpleNamespace(limits=lim)) == ("property_agency",)
-    assert lim.get("finder", "rates", "files") == ()                       # the source itself is still OFF

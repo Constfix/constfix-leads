@@ -25,7 +25,10 @@ Read-only probe (nothing stored: throw-away cache and files, database opened rea
      and a few company names (companies only, never a person).
 --part splits the boroughs into three runs of ~10 minutes each (the diag channel's time limit per command).
 
-SOURCE (OFF: it reads only the files a person has listed after reading the council's page and re-use terms):
+SOURCE (reads only the files a person listed after reading the council's page and re-use terms, and only for the
+councils in CLEARED - Brent, Sutton, Hounslow: Open Government Licence v3.0 (R3 round 6). Each firm it gives carries
+the OGL attribution line naming the council (corporate_evidence 'licence', shown with the firm in the app); 'leadbot
+finder.rates --check' reads each listed file and prints what it gives, nothing stored):
   limits.yaml
     finder:
       rates:
@@ -33,7 +36,8 @@ SOURCE (OFF: it reads only the files a person has listed after reading the counc
           - {council: "<council>", url: "https://<host>/<list>.csv"}     # CSV or XLSX, <= 25 MB
           - {council: "<council>", page: "https://<host>/<foi page>", match: "all-accounts"}
             (a council with a new file each quarter: the page's current file is read)
-Empty list (the default) = off. Barnet / Camden and non-https URLs are ignored even when listed. Each file is fetched
+Empty list = off. Barnet / Camden, councils not in CLEARED and non-https URLs are ignored even when listed. A row
+that names a person (a title anywhere, a person beside a company, sole-trader words) is never kept (individual()). Each file is fetched
 at most every 28 days (robots.txt checked, only when it changed). Kept (table rates_companies): company ratepayers
 whose legal or 't/a' name is a property business's (is_property) and that pay rates in our area - the legal name, the
 't/a' name and up to 3 rated postcodes; nothing else of the row. Lookups (job 'rates', find lane): Companies House
@@ -57,7 +61,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import quote_plus, urljoin, urlparse
 
-from . import guess, keywords
+from . import agents, guess, keywords
 from .licensing import (CATALOGUES, COUNCILS, PERSON_PREFIX, area_names, area_of, looks_like_data, ours,
                         postcode_in)
 from .store import Store, name_tokens
@@ -78,6 +82,34 @@ def never(council_or_url: str | None) -> str | None:
         if re.search(rf"\b{k}\b", s if not host else host.replace(".", " ")):
             return name
     return None
+
+
+# ---------------------------------------------------------------- the only councils whose lists are ever read
+# R3 round 6 (research/R3-round6-rates-licences.md; lead 16 Dec): these three publish their business-rates list under
+# the Open Government Licence v3.0 (attribution required; Sutton: name the London Borough of Sutton). Only they are
+# ever fetched - a council listed in limits finder.rates.files but not here is ignored (Waltham Forest, Croydon,
+# Lewisham, Merton, Islington ...: licence unclear, not used; Barnet / Camden: never). Adding one = read its licence
+# first, then add it here AND list its file in limits. 'hosts': where its listed file / page may be.
+OGL = "Contains public sector information licensed under the Open Government Licence v3.0"
+CLEARED = {
+    "brent": {"council": "Brent", "source": "London Borough of Brent", "hosts": ("data.brent.gov.uk",)},
+    "sutton": {"council": "Sutton", "source": "London Borough of Sutton", "hosts": ("www.sutton.gov.uk",)},
+    "hounslow": {"council": "Hounslow", "source": "London Borough of Hounslow",
+                 "hosts": ("blob.datopian.com", "data.hounslow.gov.uk")},
+}
+
+
+def cleared(council: str | None) -> dict | None:
+    """The CLEARED entry for 'Brent' / 'London Borough of Brent' / 'Brent Council', else None (any other council)."""
+    k = re.sub(r"(?i)\b(?:the|london|royal|borough|of|council)\b", " ", str(council or ""))
+    k = " ".join(re.sub(r"[^a-z ]+", " ", k.lower()).split())
+    return CLEARED.get(k)
+
+
+def attribution(council: str | None) -> str | None:
+    """The OGL attribution line for a cleared council's list (stored with each firm it gave us and shown with it)."""
+    c = cleared(council)
+    return f"{OGL}. Source: {c['source']} (business-rates list)." if c else None
 
 
 # ---------------------------------------------------------------- reading a ratepayer list
@@ -152,12 +184,58 @@ def header_row(rows: list) -> int | None:
     return None
 
 
+# Lead 16 Dec (OGL lists): 'never a person's name - drop any row that looks like an individual even if the council left
+# it in'. Beyond 'Mr J Smith' at the start: a title anywhere ('Acme Ltd (Mr J Smith)'), a person joined to a company
+# ('John Smith & Acme Ltd', 'Smith, John and Acme Ltd'), sole-trader words. A company named after a person ('John Smith
+# Ltd', 'J Smith & Sons Ltd') is a company and stays.
+PERSON_ANYWHERE = re.compile(r"(?i)(?:^|[\s(\[,&/;+-])(?:mr|mrs|ms|miss|mx|dr|prof|sir|dame|lady|lord|rev|revd)\b\.?\s+"
+                             r"[a-z]")
+PERSON_WORDS = re.compile(r"(?i)\b(?:sole ?traders?|self[- ]?employed|private individuals?|in (?:his|her) own right|"
+                          r"and others|& others|n[eé]e)\b")
+JOINT = re.compile(r"(?i)\s+(?:&|and|\+)\s+|\s*[,;/]\s*")
+FIRM_TAIL = {"co", "company", "son", "sons", "daughter", "daughters", "partner", "partners", "associates", "brothers",
+             "bros", "family", "colleagues"}
+NAME_NOT_PERSON = agents._BUSINESS | FIRM_TAIL | {"ltd", "limited", "llp", "plc", "cic", "l", "p", "c", "i", "uk",
+                                                   "london", "group", "holdings", "the", "of", "international",
+                                                   "services", "trading", "enterprises", "solutions"}
+
+
+def person_like(part: str | None) -> bool:
+    """Two to four plain words and nothing that makes it a business ('John Smith', 'Smith, J', 'J A Smith'; not
+    'Fixit Repairs' - a trade / property / agency word)."""
+    p = str(part or "")
+    if re.search(r"\d", p):
+        return False
+    toks = re.sub(r"[^a-z ]", " ", p.lower()).split()
+    if not 2 <= len(toks) <= 4 or set(toks) & NAME_NOT_PERSON:
+        return False
+    # guess.relevance: 1 = a neutral name; 0 = another trade, 2+ = property / agency words (a business either way)
+    return not (PROPERTY_WORDS.search(p) or REPAIR_WORDS.search(p) or guess.relevance(p)[0] != 1)
+
+
+def individual(name: str | None) -> bool:
+    """The row names a person (alone or beside a company): never kept, never printed."""
+    n = " ".join(str(name or "").split())
+    if not n or PERSON_PREFIX.match(n) or PERSON_ANYWHERE.search(n) or PERSON_WORDS.search(n):
+        return True
+    legal = T_A.sub("", n).strip(" ,;-")
+    parts = JOINT.split(legal)
+    if len(parts) >= 2:
+        right = COMPANY_END.sub("", parts[-1]).strip(" ,;-")
+        rtoks = re.sub(r"[^a-z ]", " ", right.lower()).split()
+        left = legal[:legal.rfind(parts[-1])].strip(" ,;&+/-")
+        left = re.sub(r"(?i)\s+(?:and)$", "", left)
+        if rtoks and not set(rtoks) <= FIRM_TAIL and person_like(left):
+            return True                                  # 'John Smith & Acme Ltd': a person beside a company
+    return False
+
+
 def legal_name(name: str | None) -> str | None:
     """The company's legal name when the ratepayer is a company: Ltd / Limited / LLP / PLC / CIC at the end of the
-    name (the part before any 't/a ...'). None for people, sole traders, partnerships, trustees, executors and
-    anything without such an ending."""
+    name (the part before any 't/a ...'). None for people, sole traders, partnerships, trustees, executors, a row
+    naming a person beside a company (individual()) and anything without such an ending."""
     n = " ".join(str(name or "").split())
-    if not n or len(n) > 200 or PERSON_PREFIX.match(n):
+    if not n or len(n) > 200 or individual(n):
         return None
     legal = T_A.sub("", n).strip(" ,;-")
     if not legal or NOT_A_COMPANY.search(legal) or not COMPANY_END.search(legal):
@@ -166,12 +244,15 @@ def legal_name(name: str | None) -> str | None:
 
 
 def trading_name(name: str | None) -> str | None:
-    """The 't/a ...' part of a ratepayer's name (the name the firm's own site most likely shows), else None."""
+    """The 't/a ...' part of a ratepayer's name (the name the firm's own site most likely shows), else None - and None
+    when it reads like a person's name ('Acme Ltd t/a John Smith': the company is kept, the person's name never)."""
     m = T_A.search(" ".join(str(name or "").split()))
     if not m:
         return None
     t = re.sub(r"(?i)^\s*\(?\s*(?:t\s*/\s*as?|t\.\s*a\.?|ta|trading as)\s*[:.-]?\s*", "", m.group(0)).strip(" ()-,;")
-    return t[:120] or None
+    if not t or person_like(t) or individual(t):
+        return None
+    return t[:120]
 
 
 def property_name(legal: str | None) -> bool:
@@ -355,8 +436,8 @@ def files(ctx) -> list[dict]:
     finder.rates.files [{council, url (https CSV / XLSX)}] or [{council, page (https), match}] - a council that
     publishes a new file every quarter under a new address (Croydon: .../2026-06/all-accounts-...-q1.xlsx) is listed
     by its page, and each refresh reads the page's current file (the first link matching `match`, else the best-ranked
-    CSV / XLSX). Empty (the default) = the source is OFF. Barnet / Camden (by council name, file or page host) and
-    anything that is not https are ignored."""
+    CSV / XLSX). Empty = the source is OFF. Only the CLEARED councils (OGL v3.0), each on its own hosts; Barnet /
+    Camden (by council name, file or page host), any other council and anything that is not https are ignored."""
     try:
         listed = ctx.limits.get("finder", "rates", "files", default=()) or ()
     except Exception:                                    # noqa: BLE001 - no limits: off
@@ -369,29 +450,42 @@ def files(ctx) -> list[dict]:
         where = url or page
         if not where.lower().startswith("https://") or never(str(f["council"])) or never(where):
             continue
-        out.append({"council": str(f["council"])[:80], "url": url, "page": "" if url else page,
-                    "match": str(f.get("match") or "")[:80] or None})
+        c = cleared(str(f["council"]))
+        if not c or urlparse(where).hostname not in c["hosts"]:
+            continue                                     # not a cleared council, or not its own file / page
+        out.append({"council": c["council"], "url": url, "page": "" if url else page,
+                    "match": str(f.get("match") or "")[:80] or None, "attribution": attribution(c["council"])})
     return out
 
 
-def _resolve(ctx, f: dict) -> str | None:
-    """The file's address: as listed, or the current one on the council's page (polite fetcher: robots, delay)."""
+def _pace(fetcher, url: str) -> None:
+    """The polite fetcher's per-host gap before a file download too (page and file are often on one host)."""
+    wait = getattr(fetcher, "_wait", None)
+    if callable(wait):
+        wait(urlparse(url).netloc)
+
+
+def page_file(fetcher, f: dict) -> tuple[str | None, str | None, list]:
+    """(the file's address, why not, the page's file links): as listed, or the current one on the council's page
+    (polite fetcher: robots, delay)."""
     if f["url"]:
-        return f["url"]
-    if not ctx.fetcher.allowed(f["page"]):
-        ctx.db.log_event("source_error", source=SOURCE, data={"error": "robots.txt disallows the page",
-                                                              "council": f["council"]})
-        return None
-    pg = ctx.fetcher.get(f["page"], use_cache=False)
+        return f["url"], None, []
+    if not fetcher.allowed(f["page"]):
+        return None, "robots.txt disallows the page", []
+    pg = fetcher.get(f["page"], use_cache=False)
     if not pg.ok:
-        ctx.db.log_event("source_error", source=SOURCE, data={"error": f"page {pg.error or pg.block_why or pg.status}",
-                                                              "council": f["council"]})
-        return None
-    u = pick_file(links_on(pg.text, pg.final_url), f["match"])
+        return None, f"page {pg.error or pg.block_why or pg.status}", []
+    links = links_on(pg.text, pg.final_url)
+    u = pick_file(links, f["match"])
     if not u or never(u) or not u.lower().startswith("https://"):
-        ctx.db.log_event("source_error", source=SOURCE, data={"error": "no matching file on the page",
-                                                              "council": f["council"]})
-        return None
+        return None, "no matching file on the page", links
+    return u, None, links
+
+
+def _resolve(ctx, f: dict) -> str | None:
+    u, why, _ = page_file(ctx.fetcher, f)
+    if why:
+        ctx.db.log_event("source_error", source=SOURCE, data={"error": why, "council": f["council"]})
     return u
 
 
@@ -433,6 +527,16 @@ def load_rows(ctx, council: str, rows, today: date | None = None) -> dict:
     return out
 
 
+def _follow(ctx, f: dict, url: str, dest: Path) -> str | None:
+    """A download that is a data-portal page (Datopian / CKAN resource page), not the file: the file it links (the
+    newest matching `match`, else the best-ranked CSV / XLSX) - one level only, never Barnet / Camden, https only."""
+    inner = [x for x in links_on(dest.read_text(errors="replace"), url) if x[0] != url]
+    nxt = pick_file(inner, f["match"]) or pick_file(inner)
+    if not nxt or never(nxt) or not nxt.lower().startswith("https://"):
+        return None
+    return nxt
+
+
 def refresh(ctx, force: bool = False) -> list[dict]:
     """Each cleared file at most every EVERY_DAYS days (robots.txt checked), loaded only when it changed."""
     from .rsh import fetch_file, rows_of
@@ -451,25 +555,37 @@ def refresh(ctx, force: bool = False) -> list[dict]:
                 pass
         ctx.db.kv_set(f"rates_checked:{k}", today.isoformat())
         url = _resolve(ctx, f)
-        if not url:
-            continue
-        if not ctx.fetcher.allowed(url):
-            ctx.db.log_event("source_error", source=SOURCE, data={"error": "robots.txt disallows",
-                                                                  "council": f["council"]})
-            continue
-        headers = {}
-        if ctx.db.kv_get(f"rates_etag:{k}") and ctx.db.kv_get(f"rates_file:{k}") == url:
-            headers["If-None-Match"] = ctx.db.kv_get(f"rates_etag:{k}")
         dest = work / f"{k}.dat"
-        res, hdr = fetch_file(ctx.fetcher.client, url, dest, headers)
-        if res == "same":
+        kind = res = None
+        for step in range(2):                            # the file, or a portal page and the file it links
+            if not url:
+                break
+            if not ctx.fetcher.allowed(url):
+                ctx.db.log_event("source_error", source=SOURCE, data={"error": "robots.txt disallows",
+                                                                      "council": f["council"]})
+                url = None
+                break
+            headers = {}
+            if ctx.db.kv_get(f"rates_etag:{k}") and ctx.db.kv_get(f"rates_file:{k}") == url:
+                headers["If-None-Match"] = ctx.db.kv_get(f"rates_etag:{k}")
+            _pace(ctx.fetcher, url)
+            res, hdr = fetch_file(ctx.fetcher.client, url, dest, headers)
+            if res != "ok":
+                break
+            kind = file_kind(dest.read_bytes()[:1024])
+            if kind != "html" or step:
+                break
+            nxt = _follow(ctx, f, url, dest)
+            if not nxt:
+                break
+            url = nxt
+        if not url or res == "same":
             continue
         if res != "ok":
             ctx.db.log_event("source_error", source=SOURCE, data={"error": res, "council": f["council"]})
             continue
         ctx.db.kv_set(f"rates_etag:{k}", hdr.get("etag", ""))
         ctx.db.kv_set(f"rates_file:{k}", url)
-        kind = file_kind(dest.read_bytes()[:1024])
         if kind not in ("csv", "xlsx"):
             ctx.db.log_event("source_error", source=SOURCE, data={"error": f"not a CSV / XLSX file ({kind})",
                                                                   "council": f["council"]})
@@ -483,7 +599,7 @@ def refresh(ctx, force: bool = False) -> list[dict]:
                                                                   "council": f["council"]})
             continue
         st = load_rows(ctx, f["council"], rows, today)
-        ctx.db.log_event("rates_load", source=SOURCE, data=st)
+        ctx.db.log_event("rates_load", source=SOURCE, data={**st, "file": url[:300], "attribution": f["attribution"]})
         done.append(st)
     return done
 
@@ -521,6 +637,9 @@ def discover(ctx, store: Store, max_new: int, budget_s: float = 300.0) -> tuple[
         todo = []
         for r in rows:
             stats["looked_at"] += 1
+            if not cleared(r["council"]):
+                _done(ctx, r, "council's list not cleared for re-use (licence)", "out")
+                continue
             names = [n for n in (r["name"], r["trading"]) if n]
             if any(store.name_blocked(n) for n in names):
                 _done(ctx, r, "name on the do-not-contact / client / chain list")
@@ -585,7 +704,8 @@ def discover(ctx, store: Store, max_new: int, budget_s: float = 300.0) -> tuple[
                             firm_type=FIRM_TYPE, postcode=rec["postcode"], company_no=rec["no"],
                             hints=dict(g.hints or {}),
                             evidence={"proof": g.proof, "how": g.reason, "rated_postcode": rec["proof_pc"],
-                                      "register": f"{r['council']} business-rates list (company ratepayer)"})
+                                      "register": f"{r['council']} business-rates list (company ratepayer)",
+                                      "licence": attribution(r["council"])})
             if fid:
                 ids.append(fid)
                 stats["added"] += 1
@@ -623,8 +743,12 @@ def pending(ctx) -> bool:
 def report(db) -> str:
     lines = ["Council business-rates lists (company ratepayers with property names)"]
     try:
+        seen = set()
         for r in db.all("SELECT council, state, COUNT(*) n FROM rates_companies GROUP BY council, state "
                         "ORDER BY council"):
+            if r["council"] not in seen and attribution(r["council"]):
+                seen.add(r["council"])
+                lines.append(f"  {r['council']} - {attribution(r['council'])}")
             lines.append(f"  {r['council']}: {r['state']} {r['n']}")
         for r in db.all("SELECT result, COUNT(*) n FROM rates_companies WHERE result IS NOT NULL GROUP BY result "
                         "ORDER BY n DESC LIMIT 8"):
@@ -693,7 +817,7 @@ def recency(url: str, text: str) -> tuple[int, int]:
     best = (0, 0)
     for m in re.finditer(r"(?<!\d)(20[1-3]\d)[-_/ .]?(0[1-9]|1[0-2])(?!\d)", both):          # 2026-06, 202606
         best = max(best, (int(m.group(1)), int(m.group(2))))
-    for m in re.finditer(r"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](20[1-3]\d)(?!\d)", both):     # 30.09.2024
+    for m in re.finditer(r"(?<!\d)(\d{1,2})[./_-](\d{1,2})[./_-](20[1-3]\d)(?!\d)", both):   # 30.09.2024, 31_10_2026
         if 1 <= int(m.group(2)) <= 12:
             best = max(best, (int(m.group(3)), int(m.group(2))))
     for m in re.finditer(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[\s_%20-]*(?:\d{1,2}[\s_-]*)?"
@@ -735,14 +859,18 @@ def links_on(html: str, base: str) -> list[tuple[str, str]]:
 
 
 def pick_file(links: list[tuple[str, str]], match: str | None = None) -> str | None:
-    """The file to read from a council page: the first link matching `match` (a person's pattern, e.g.
-    'all-accounts'), else the best-ranked readable one (the whole list before new accounts / empties)."""
+    """The file to read from a council page: the NEWEST link matching `match` (a person's pattern, e.g.
+    'all-accounts'; Brent's dataset keeps every quarter: NNDR_Brent_31_10_2026.xlsx before ..._31_07_2026), CSV /
+    XLSX before other files, else the best-ranked readable one (the whole list before new accounts / empties)."""
+    from urllib.parse import unquote
     if match:
         try:
             rx = re.compile(match, re.I)
         except re.error:
             return None
-        return next((u for u, t in links if rx.search(u) or rx.search(t)), None)
+        hits = [(i, u, t) for i, (u, t) in enumerate(links) if rx.search(u) or rx.search(unquote(u)) or rx.search(t)]
+        hits.sort(key=lambda x: (tuple(-v for v in recency(x[1], x[2])), not readable_link(x[1], x[2]), x[0]))
+        return hits[0][1] if hits else None
     ok = order_files(links)
     return ok[0][0] if ok else None
 
@@ -900,9 +1028,11 @@ class _Probe:
             if kind == "html":
                 inner = self._links_on(dest.read_text(errors="replace"), url)
                 dest.unlink(missing_ok=True)
-                self.out(f"    {label[:40]} {url[:120]}: {what[kind]}"
-                         + (f"; its file links: {', '.join(u[:110] for u, _ in inner[:3])}" if inner else ""))
-                nxt = next((u for u, t in order_files(inner) if u != url), None)
+                cut = 400 if getattr(self, "full", False) else 110
+                self.out(f"    {label[:40]} {url[:cut + 10]}: {what[kind]}"
+                         + (f"; its file links: {', '.join(u[:cut] for u, _ in inner[:3])}" if inner else ""))
+                others = [x for x in inner if x[0] != url]
+                nxt = pick_file(others, getattr(self, "match", None)) or pick_file(others)
                 if nxt and self.files_left > 0 and not getattr(self, "_inner", False):
                     self._inner = True
                     try:
@@ -927,7 +1057,8 @@ class _Probe:
         finally:
             dest.unlink(missing_ok=True)
         comps, st = ratepayers_in(rows, self.known)
-        self.out(f"    FILE {label[:40]} | {urlparse(url).netloc}{urlparse(url).path[-60:]}")
+        self.out(f"    FILE {label[:40]} | " + (url[:400] if getattr(self, "full", False) else
+                                                f"{urlparse(url).netloc}{urlparse(url).path[-60:]}"))
         if st.get("no_header"):
             first = next((r for r in rows if r), [])
             names = next((h for h in (header_like(r) for r in rows[:15] if r) if h), None)
@@ -946,6 +1077,14 @@ class _Probe:
                  f"area {st['repair_words_in_area']}); the finder would look up {st['finder_names']} (in our area "
                  f"{st['finder_names_in_area']})"
                  + (f"; already known to us {st['known']}" if self.known is not None else ""))
+        loose = getattr(self, "loose", None)
+        if loose is not None:                            # --check: exactly what the source's load keeps
+            kept = [c for c in comps if is_property(c, loose) and (not c["postcodes"] or c["in_area"])]
+            known = sum(1 for c in kept if self.known is not None and (Store.norm_name(c["name"]) or "") in self.known)
+            self.out(f"      the source would keep {len(kept)} company names (property names, loose_names "
+                     f"{list(loose) or 'none'}; rated in our area {sum(1 for c in kept if c['in_area'])}, no "
+                     f"postcode given {sum(1 for c in kept if not c['postcodes'])})"
+                     + (f"; already known to us {known}" if self.known is not None else ""))
         picks = [c for c in comps if c["in_area"] and is_property(c)][:6]
         for c in picks:
             label = c["name"] + (f" (t/a {c['trading']})" if c.get("trading") else "")
@@ -1121,12 +1260,63 @@ def probe(out=print, fetcher=None, db=None, files: int = 8, part: int | None = N
     return 0
 
 
+def check(out=print, limits=None, fetcher=None, db=None, budget_s: float = 540.0, clock=None) -> int:
+    """'--check' (read-only, nothing stored): each file listed in limits finder.rates.files as the source reads it -
+    the page's matching files with their dates, the file picked (newest), a portal page's file - and what is inside
+    (company ratepayers only are counted, company names only shown): each council's yield before the first run."""
+    from types import SimpleNamespace
+    from urllib.parse import unquote
+    if fetcher is None:
+        from ..http import PoliteFetcher
+        fetcher = PoliteFetcher(Path(tempfile.mkdtemp(prefix="rates_check_")))
+    ctx = SimpleNamespace(limits=limits)
+    listed = files(ctx)
+    out("Business-rates files listed in limits finder.rates.files: read-only check, nothing stored (company "
+        "ratepayers only are counted, company names only are shown)")
+    out("Only ever read: " + ", ".join(c["council"] for c in CLEARED.values()) + " (Open Government Licence v3.0); "
+        "any other council listed is ignored; Barnet / Camden never")
+    if not listed:
+        out("none listed: the source is OFF")
+        return 0
+    p = _Probe(out, fetcher, db, 2 * len(listed), budget_s, clock, names=True)
+    p.full, p.loose = True, loose_names(ctx)
+    try:
+        for f in listed:
+            if p.late():
+                out(f"time box reached ({int(budget_s)} s): {f['council']} and the rest not read")
+                break
+            out(f"{f['council']}: {f['url'] or f['page']}" + (f" (match '{f['match']}')" if f["match"] else ""))
+            out(f"    {f['attribution']}")
+            u, why, links = page_file(fetcher, f)
+            if f["page"]:
+                try:
+                    rx = re.compile(f["match"], re.I) if f["match"] else None
+                except re.error:
+                    rx = None
+                on = [(lu, lt) for lu, lt in links if rx is None or rx.search(lu) or rx.search(unquote(lu))
+                      or rx.search(lt)]
+                out(f"    files on the page: {len(links)}" + (f", matching {len(on)}" if rx else ""))
+                for lu, lt in sorted(on, key=lambda x: tuple(-v for v in recency(*x)))[:8]:
+                    y, m = recency(lu, lt)
+                    out(f"      {y or '?'}-{m:02d} {lu[:300]}" + (f"  [{lt[:60]}]" if lt else ""))
+            if why:
+                out(f"    NOT READ: {why}")
+                continue
+            out(f"    file picked: {u[:400]}")
+            p.match = f["match"]
+            p.look_inside(f["council"], u)
+    finally:
+        p.tmp.cleanup()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m leadbot.finder.rates",
                                  description="Council business-rates lists (company ratepayers): read-only probe "
                                              "or report.")
     ap.add_argument("--probe", action="store_true")
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--check", action="store_true", help="read each listed file (nothing stored): what it gives")
     ap.add_argument("--files", type=int, default=8, help="CSV / XLSX files to look inside (max 12)")
     ap.add_argument("--part", type=int, choices=(1, 2, 3), help="a third of the boroughs (each ~10 minutes)")
     ap.add_argument("--council", help="one borough by name, e.g. waltham_forest")
@@ -1137,6 +1327,15 @@ def main(argv: list[str] | None = None) -> int:
     db = RODB(load_settings().db_path)
     if a.probe:
         return probe(db=db, files=min(max(a.files, 0), 12), part=a.part, council=a.council, names=a.names)
+    if a.check:
+        from ..limits import Limits
+        st = load_settings()
+        try:
+            from ..appsettings import attach_ro
+            limits = attach_ro(Limits(st.limits_path), st.db_path)
+        except Exception:                                # noqa: BLE001
+            limits = Limits(st.limits_path)
+        return check(limits=limits, db=db)
     print(report(db))
     return 0
 

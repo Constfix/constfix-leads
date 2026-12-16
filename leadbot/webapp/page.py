@@ -172,6 +172,7 @@ function findResults() {
   if (!fres.results.length) return `<div class="sub" style="margin:8px 2px">No firm matches “${esc(fq)}”.</div>`;
   return fres.results.map(f => {
     let h = `<div class="sub">${esc(f.status)} · ${esc(f.channel || "no channel")} · ${esc(f.segment || "?")} · from ${esc(f.source)}</div>`;
+    if (f.licence) h += `<div class="sub" style="margin:2px 0 4px">${esc(f.licence)}</div>`;
     if (f.reject_reason) h += row("Turned away", f.reject_reason);
     if (f.suppressed.length) h += row("Do not contact", f.suppressed.join("; "));
     h += row("Contact form", f.form_url ? "" : "none") + (f.form_url ? `<div style="margin:-4px 0 4px">${link(f.form_url, f.form_url)}</div>` : "");
@@ -486,7 +487,7 @@ function vForms() {
 }
 
 const SRC = {companies_house: "Companies House", osm: "OpenStreetMap", brave: "Web search", directories: "Directories",
-  forms_used: "Your Dec forms", seed_prospects: "Your prospects", tenders: "Tenders", places: "Google Places", unknown: "Other"};
+  forms_used: "Your Dec forms", seed_prospects: "Your prospects", tenders: "Tenders", places: "Google Places", rates: "Council business rates", unknown: "Other"};
 function messagesCard() {
   const M = D.messages; if (!M || M.error || !(M.groups || []).length) return "";
   const table = g => `<div class="tw"><table><tr><th>Wording</th><th>Sent</th><th>Auto-replies</th><th>Person replies</th><th>Interested / approved</th></tr>` +
@@ -513,7 +514,8 @@ function vQuality() {
   const w = Q[win] || {};
   let h = `<div class="seg">${["7d", "30d"].map(k => `<button data-w="${k}" class="${k === win ? "on" : ""}">Last ${k === "7d" ? "7" : "30"} days</button>`).join("")}</div>`;
   h += `<div class="sub" style="margin:0 2px 4px">Found → checked OK → has a no-CAPTCHA form → form sent → replied → approved us. % = share of the step before.</div>`;
-  h += card("By source", qTable(w.sources)) + card("By type of firm", qTable(w.segments));
+  const notes = (w.sources || []).map(r => (Q.source_notes || {})[r.name]).filter(Boolean);
+  h += card("By source", qTable(w.sources) + notes.map(n => `<div class="sub" style="margin:4px 2px">${esc(n)}</div>`).join("")) + card("By type of firm", qTable(w.segments));
   const rr = (w.reject_reasons || []).map(x => row(x.reason, x.n)).join("");
   if (rr) h += card("Top reasons firms were turned away", rr);
   const best = Q.best || [];

@@ -254,13 +254,22 @@ finder:
     rows_per_day: 1500             # finder/relook.py). OFF until 'leadbot finder.relook --measure' has been read.
     rows_per_run: 150              # Live sample (16 Dec): 4-7% of such rows get a site; pool ~30,000 rows.
   rates:                           # B4 16 Dec: council business-rates (NNDR) lists, COMPANY ratepayers only (finder/
-    files: []                      # rates.py). OFF while empty. A person lists a council's file here ONLY after reading
-                                   # the council's page and re-use terms ('leadbot finder.rates --probe' prints them):
-                                   # - {council: "Waltham Forest", url: "https://.../business-rates.csv"}  (https CSV /
-                                   # XLSX), or for a council with a new file each quarter the PAGE + a pattern:
-                                   # - {council: "Croydon", page: "https://.../business-rates-freedom-information-
-                                   #   requests", match: "all-accounts"}. 'Not for marketing' = never; Barnet and
-                                   # Camden are ignored even if listed.
+    files:                         # rates.py). Only the councils R3 cleared (Open Government Licence v3.0, research/
+                                   # R3-round6-rates-licences.md; rates.CLEARED, each on its own hosts): any other
+                                   # council listed here is IGNORED (Waltham Forest, Croydon, Lewisham, Merton,
+                                   # Islington ...: licence unclear; Barnet / Camden: never). The OGL attribution line
+                                   # per council is stored with each firm it gives and shown with it. A council with a
+                                   # new file each quarter is listed by its PAGE + a pattern (the newest matching file
+                                   # is read). 'leadbot finder.rates --check' reads them (nothing stored).
+      - council: "Brent"           # newest NNDR_Brent_<dd_mm_yyyy>.xlsx (31 Oct 2026 when listed); companies only
+        page: "https://data.brent.gov.uk/dataset/national-non-domestic-rates-nndr-e59zx"
+        match: "nndr[\\s_-]*brent"
+      - council: "Sutton"          # 'Full list of business rates accounts as at 31 May 2026' (non-individuals only)
+        page: "https://www.sutton.gov.uk/businesses-and-licensing/business-rates/additional-foi-information-business-rates-nndr"
+        match: "full list of business rates accounts"
+      - council: "Hounslow"        # the CSV download itself (data.hounslow.gov.uk resource b0595f75: Jan 2026, the
+                                   # newest of the six read by diag b4-r8-a); a newer quarter = replace this link
+        url: "https://blob.datopian.com/resources/3a38c5c4-6604-402f-a61c-7d0f751f5892/NNDR%20QUARTERLY%20REPORT%20%40JAN%2026-iwF3JX.csv"
     loose_names: [property_agency] # B4 16 Dec (measured on Waltham Forest + Croydon, diag b4-r6-c): also 'X Property
                                    # Consultants / Solutions / Partner / Link / First / HQ' (~5 more names a council, all
                                    # agency-like). NOT the broad 'property' (street-named landlord vehicles, FM, unclear)

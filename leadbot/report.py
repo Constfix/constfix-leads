@@ -885,6 +885,12 @@ def firm_text(ctx, arg: str) -> str:
     lines = [f"🏢 {f['name']} ({f['domain'] or '-'})",
              f"Status: {f['status']} · channel: {f['channel'] or '-'} · type: {f['segment'] or '-'} · found via "
              f"{f['source']}"]
+    try:                                                 # B4: a licensed source's attribution (council rates: OGL)
+        lic = (json.loads(f["corporate_evidence"] or "{}") or {}).get("licence")
+    except (ValueError, TypeError, AttributeError, IndexError, KeyError):
+        lic = None
+    if lic:
+        lines.append(str(lic)[:300])
     if f["company_no"]:
         lines.append(f"Company: {f['company_no']} ({f['company_type'] or '?'}, "
                      + ("corporate ✓" if f["is_corporate"] == 1 else "not confirmed corporate") + ")")
