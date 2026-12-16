@@ -1,0 +1,34 @@
+"""YAML 1.1 reads a bare `on:` / `off:` / `yes:` / `no:` KEY as a boolean (True / False), so `on: false` becomes
+{True: False} and a switch can't be found or switched off (found overnight 16 Dec: finder.ctlog could not be turned
+off). Every such key in our config must be quoted ("on":)."""
+import re
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+BAD = re.compile(r"^\s*(?:on|off|yes|no|y|n|true|false):(?:\s|$)", re.I | re.M)
+
+
+def _keys(o):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            yield k
+            yield from _keys(v)
+    elif isinstance(o, list):
+        for v in o:
+            yield from _keys(v)
+
+
+def test_no_bare_boolean_keys_in_config():
+    for f in sorted((ROOT / "config").glob("*.yaml")):
+        text = f.read_text()
+        assert not BAD.search(text), f"{f.name}: quote boolean-looking keys, e.g. \"on\":"
+        assert not any(isinstance(k, bool) for k in _keys(yaml.safe_load(text))), f.name
+
+
+def test_switches_keep_their_values():
+    lim = yaml.safe_load((ROOT / "config" / "limits.yaml").read_text())
+    tun = yaml.safe_load((ROOT / "config" / "tunable.yaml").read_text())
+    assert lim["checker"]["rejudge"]["on"] is False and lim["forms"]["proof_rejudge"]["on"] is False
+    assert tun["finder"]["ctlog"]["on"] is True if "finder" in tun else True
