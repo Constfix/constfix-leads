@@ -1,0 +1,34 @@
+== diag b6-sqlv-2 at 2026-12-16T17:47:56Z (server time UTC) ==
+
+$ sql: SELECT sqlite_version() AS v, (SELECT COUNT(*) FROM contact_history) AS ch_rows, (SELECT COUNT(*) FROM contact_history WHERE name_key IS NULL AND firm_name IS NOT NULL) AS keys_pending, (SELECT COUNT(DISTINCT name_key) FROM contact_history) AS distinct_keys
+v	ch_rows	keys_pending	distinct_keys
+3.45.1	2488	0	1383
+(1 row(s))
+
+$ sql: SELECT tbl, idx, stat FROM sqlite_stat1 WHERE tbl IN ('contact_history','messages','replies','events') ORDER BY tbl, idx
+tbl	idx	stat
+contact_history	ch_domain	1395 1
+contact_history	ch_name_key	1395 1395
+contact_history	ch_name_pending	1395 1
+contact_history	ch_source	1395 155
+events	events_firm	1447 2 1
+events	events_type	1922 74 2
+messages	messages_channel_variant	687 344 22 1
+messages	messages_firm	687 2
+messages	messages_firm_status	687 2 2 2
+messages	messages_msgid	40 1
+messages	messages_sent	687 2
+messages	messages_status_created	687 138 1
+messages	messages_status_sent	687 138 2 2 2 2
+messages	messages_track	687 344 69 2
+replies	replies_firm	29 1 1
+replies	replies_from_domain	29 1
+replies	replies_received	29 2
+replies	sqlite_autoindex_replies_1	29 1
+(18 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('ops_analyze_on','ch_name_key_rules')
+key	value
+ch_name_key_rules	neon property services;neon properties london|mayfords|j and k estates|oneills lettings|property team
+ops_analyze_on	2026-12-15
+(2 row(s))

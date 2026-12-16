@@ -1,0 +1,58 @@
+== diag r3-r5-4 at 2026-12-16T17:47:56Z (server time UTC) ==
+
+$ sql: SELECT m.id, substr(m.created_at,12,5) AS at, m.variant, m.status, COALESCE(m.personal_line,0) AS pl, f.firm_type, f.source, COALESCE(f.big_blocks,0) AS big_blocks, (SELECT MAX(a.blocks) FROM ch_agents a WHERE a.firm_id = f.id) AS ch_blocks FROM messages m JOIN firms f ON f.id = m.firm_id WHERE m.created_at >= '2026-12-16 17:21' AND m.channel = 'form' ORDER BY m.id
+id	at	variant	status	pl	firm_type	source	big_blocks	ch_blocks
+938	17:21	form-pro-2	failed	0	letting agent that manages property	claude_ws	0	None
+939	17:36	form-pro-3	sent	0	letting agent that manages property	ico	0	None
+940	17:36	form-pro-1	sent	0	estate farming and property business (owns and manages rental property and village estate)	ico	0	None
+941	17:36	form-pro-2	sent	0	letting agent that manages property	ico	0	None
+942	17:38	form-pro-3	sent	0	letting agent that manages property	ico	0	None
+943	17:38	form-pro-1	sent	0	letting agent that manages property	ico	0	None
+944	17:38	form-pro-2	failed	0	property management firm	ico	0	None
+945	17:38	form-pro-3	sent	0	letting agent that manages property	ico	0	None
+946	17:40	form-pro-1	sent	0	letting agent that manages property	ico	0	None
+947	17:40	form-pro-2	failed	0	letting agent that manages property	ico	0	None
+948	17:42	form-pro-3	sent	0	letting agent that manages property	ico	0	None
+949	17:42	form-pro-1	sent	0	letting agent that manages property	claude_ws	0	None
+950	17:43	form-pro-2	sent	0	letting agent that manages property	claude_ws	0	None
+(13 row(s))
+
+$ sql: SELECT m.channel, m.kind, COALESCE(m.personal_line,0) AS pl, COUNT(*) AS n, SUM((SELECT MAX(a.blocks) FROM ch_agents a WHERE a.firm_id = m.firm_id) >= 3) AS firms_with_3plus_blocks, SUM(m.variant LIKE 'form-pro%') AS pro_variant FROM messages m WHERE m.status IN ('sent','sent_unconfirmed') AND m.created_at >= '2026-12-15 00:00' GROUP BY m.channel, m.kind, pl
+channel	kind	pl	n	firms_with_3plus_blocks	pro_variant
+email	apology	0	1	None	None
+email	first	0	53	2	0
+email	first	1	2	2	0
+form	first	0	464	2	252
+form	rotation	0	56	4	0
+(5 row(s))
+
+$ sql: SELECT ts, firm_id, substr(data,1,260) AS data FROM events WHERE type = 'form_rerouted' AND ts >= '2026-12-16 17:21' ORDER BY id
+ts	firm_id	data
+2026-12-16 17:22:17	4274	{"why": "their form shows a thank-you but sends nothing", "to": "none", "emails": []}
+2026-12-16 17:40:35	4320	{"why": "their website's email is broken", "to": "none", "emails": ["info@cookestates.co.uk"]}
+(2 row(s))
+
+$ sql: SELECT reject_reason, COUNT(*) AS n FROM firms WHERE source = 'claude_ws' AND status = 'rejected' GROUP BY reject_reason ORDER BY n DESC
+reject_reason	n
+not confirmed corporate (PECR)	8
+phone number on do-not-contact / already-messaged list	1
+outside area (London and the towns within about an hour of it)	1
+not a firm type that hires contractors (sales-only estate agent)	1
+(4 row(s))
+
+$ sql: SELECT f.firm_type, f.status, f.channel, f.segment FROM firms f WHERE f.source = 'claude_ws' AND f.status IN ('verified','contacted') ORDER BY f.id
+firm_type	status	channel	segment
+letting agent that manages property	verified	email	core
+letting agent that manages property	verified	none	core
+letting agent that manages property	contacted	form	core
+property management firm	verified	email	core
+letting agent that manages property	contacted	form	core
+letting agent that manages property	verified	none	core
+letting agent that manages property	verified	email	core
+letting agent that manages property	verified	email	core
+(8 row(s))
+
+$ sql: SELECT COUNT(*) AS app_rows_today, MAX(ts) AS last FROM app_inbox WHERE ts >= '2026-12-16'
+app_rows_today	last
+44	2026-12-16 17:19:57
+(1 row(s))
