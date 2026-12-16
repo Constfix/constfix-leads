@@ -1,0 +1,10 @@
+leadbot outreach_mail.send_order --report --n 20 --left 10
+sql: SELECT f.id, f.name, f.status, f.channel, substr(COALESCE(f.reject_reason,''),1,60) rr, (SELECT COUNT(*) FROM suppression z WHERE z.kind='domain' AND z.value=f.domain) supd, (SELECT group_concat(h.source||':'||h.replied,' , ') FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR h.source LIKE '%replied%')) rep, (SELECT group_concat(m.channel||':'||m.kind||':'||m.status,' , ') FROM messages m WHERE m.firm_id=f.id AND m.created_at >= '2026-12-16 15:20') new_msgs FROM firms f WHERE f.id IN (3959,2354,1337,1344,2955,3358,1859,2941,2725,2989,2873,2442,3621,2726,335,665,992,2658,193,143,243,367,500,58,315,1374,1449,1363) ORDER BY f.id
+sql: SELECT c.firm_id, c.email, c.first_name, c.is_generic, c.dead FROM contacts c WHERE c.firm_id IN (335,3959)
+sql: SELECT key, substr(value,1,200) FROM kv WHERE key LIKE '%big_manager%' OR key LIKE '%email_gap%' OR key LIKE 'tunables_version%' LIMIT 10
+sql: SELECT key, substr(value,1,150) FROM tunables WHERE key LIKE '%rotation%' OR key LIKE '%gap%' OR key='version' LIMIT 10
+sql: SELECT f.id, f.name, f.domain, f.status, substr(f.firm_type,1,40) ft, f.source FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='form' AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR (h.contacted_on > date('now','-7 days') AND h.source NOT LIKE 'dup:%'))) AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel IN ('form','email') AND m.status IN ('sent','sending') AND m.created_at > datetime('now','-7 days')) ORDER BY f.id
+sql: SELECT type, substr(data,1,200), ts FROM events WHERE ts >= '2026-12-16 16:38' AND type IN ('exclusions_synced','park_recovered','channel_changed','rejudge','wrong_site','agent_relinked','replied_marked','lead_outcome') ORDER BY id DESC LIMIT 15
+sql: SELECT type, COUNT(*) FROM events WHERE ts >= '2026-12-16 16:38' GROUP BY 1 ORDER BY 2 DESC LIMIT 25
+leadbot finder.wrong_site --report
+leadbot supply --report
