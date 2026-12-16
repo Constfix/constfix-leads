@@ -1,0 +1,280 @@
+== diag conv1r-after4-1 at 2026-12-16T17:52:26Z (server time UTC) ==
+
+$ sql: SELECT m.id, m.created_at, m.status, m.proof_level, substr(m.blocked_reason,1,200) r FROM messages m JOIN firms f ON f.id=m.firm_id WHERE f.domain='burstone.com' ORDER BY m.id
+id	created_at	status	proof_level	r
+450	2026-12-15 23:40:06	failed	failed	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))
+537	2026-12-16 00:31:39	failed	failed	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))
+776	2026-12-16 11:24:03	failed	failed	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+(3 row(s))
+
+$ sql: SELECT f.id, f.status, f.channel, (SELECT value FROM kv WHERE key='form_parked:'||f.id) park, (SELECT value FROM kv WHERE key='form_retry:'||f.id) rt FROM firms f WHERE f.domain='burstone.com'
+id	status	channel	park	rt
+2745	rejected	form	None	1
+(1 row(s))
+
+$ leadbot forms.outline --message 776
+{
+ "message": 776,
+ "site": "burstone.com",
+ "reason": "the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)",
+ "page": "https://burstone.com/",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": false,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "​",
+   "type": "text",
+   "tag": "input",
+   "name": "username",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "​ Region *",
+   "type": "text",
+   "tag": "input",
+   "name": "region",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "​",
+   "type": "email",
+   "tag": "input",
+   "name": "email",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "​",
+   "type": "tel",
+   "tag": "input",
+   "name": "phone",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Message *",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "message",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "I accept the privacy policy",
+   "type": "checkbox",
+   "tag": "input",
+   "name": "policy",
+   "required": null,
+   "vis": false
+  }
+ ],
+ "outline": {
+  "form_tag": "form",
+  "form_cls": "itnixW_form MuiBox-root css-0",
+  "action": "",
+  "novalidate": true,
+  "wrapper_levels": 2,
+  "forms_on_page": 1,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "username",
+    "id": "_R_3339tam_",
+    "cls": "MuiInputBase-input MuiOutlinedInput-input css-1t3mt1o",
+    "label": "​",
+    "vis": true,
+    "req": true,
+    "ph": "Full name"
+   },
+   {
+    "in_form": true,
+    "tag": "div",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "MuiInputBase-root MuiOutlinedInput-root MuiInputBase-colorPrimary MuiInputBase-formControl",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "​ Region *"
+   },
+   {
+    "in_form": true,
+    "tag": "div",
+    "type": "combobox",
+    "name": "",
+    "id": "mui-component-select-region",
+    "cls": "MuiSelect-select MuiSelect-outlined MuiInputBase-input MuiOutlinedInput-input css-1c7ed9l",
+    "label": "",
+    "vis": true,
+    "req": true,
+    "ph": "",
+    "text": "​"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "region",
+    "id": "",
+    "cls": "MuiSelect-nativeInput css-147e5lo",
+    "label": "",
+    "vis": false,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "svg",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "MuiSvgIcon-root MuiSvgIcon-fontSizeMedium MuiSelect-icon MuiSelect-iconOutlined css-16gd31",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "email",
+    "name": "email",
+    "id": "_R_3739tam_",
+    "cls": "MuiInputBase-input MuiOutlinedInput-input css-1t3mt1o",
+    "label": "​",
+    "vis": true,
+    "req": true,
+    "ph": "Email address"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "tel",
+    "name": "phone",
+    "id": "_R_3939tam_",
+    "cls": "MuiInputBase-input MuiOutlinedInput-input css-1t3mt1o",
+    "label": "​",
+    "vis": true,
+    "req": true,
+    "ph": "Contact number"
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "message",
+    "id": "_R_3b39tam_",
+    "cls": "MuiInputBase-input MuiOutlinedInput-input MuiInputBase-inputMultiline css-1wtt2ny",
+    "label": "Message *",
+    "vis": true,
+    "req": true,
+    "ph": "Message"
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "",
+    "id": "",
+    "cls": "MuiInputBase-input MuiOutlinedInput-input MuiInputBase-inputMultiline css-1wtt2ny",
+    "label": "Message *",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "checkbox",
+    "name": "policy",
+    "id": "",
+    "cls": "PrivateSwitchBase-input css-j8yymo",
+    "label": "I accept the privacy policy",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "submit",
+    "name": "",
+    "id": "",
+    "cls": "\n        utility-button \n        _4qpThG_button\n        _4qpThG_variant-default \n        _",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Submit"
+   }
+  ]
+ },
+ "placeholder_lists": [],
+ "styled_lists": [
+  {
+   "k": 0,
+   "label": "Region ​",
+   "shown": "​",
+   "cls": "MuiSelect-select MuiSelect-outlined MuiInputBase-input MuiOutlinedInput-input css-1c7ed9l mui-component-select-region",
+   "required": true,
+   "backing": "",
+   "back_tag": "",
+   "back_value": "",
+   "skip": false
+  }
+ ],
+ "choice_groups": []
+}
+
+$ leadbot tools.failure_report --hours 2 --top 25
+🧯 Form failures, last 2 h: 3 of 13 tries (23%) · our side 0 · their side 2 · unclear 1
+Their side (the site failed or refused):
+ 1 × Their own email is broken, so nobody's messages reach them (e.g. cookestates.co.uk)
+ 🆕 1 × Their form shows a thank-you but sends nothing (not connected) (e.g. dagenhamestates.com)
+Unclear (the site gave no reason):
+ 🆕 1 × Other: their page re-drew the whole form while we filled it, so our answers were lost - (e.g. kingsclere-estates.co.uk)
+🆕 = not seen before (2 new kinds of failure)
+
+$ sql: SELECT substr(m.blocked_reason,1,110) r, COUNT(*) n, GROUP_CONCAT(DISTINCT f.domain) doms, MAX(m.id) last_id FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='failed' AND m.created_at>='2026-12-16 16:40:00' GROUP BY 1 ORDER BY n DESC LIMIT 30
+r	n	doms	last_id
+their website's email is broken, so the message never reached them – their form is marked broken (their addres	1	cookestates.co.uk	947
+their page re-drew the whole form while we filled it, so our answers were lost - nothing was sent	1	kingsclere-estates.co.uk	944
+nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their	1	dagenhamestates.com	938
+(3 row(s))
+
+$ sql: SELECT status, COUNT(*) n, SUM(COALESCE(proof_level,'') IN ('server','page','email')) acc FROM messages WHERE channel='form' AND created_at>='2026-12-16 16:40:00' GROUP BY 1
+status	n	acc
+failed	3	0
+sent	10	9
+(2 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.message_id') mid, f.domain, substr(json_extract(e.data,'$.fixes'),1,400) fixes, substr(json_extract(e.data,'$.auto_answered'),1,300) auto, substr(json_extract(e.data,'$.detail'),1,200) d FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_failed' AND e.ts>='2026-12-16 16:40:00' ORDER BY e.id DESC LIMIT 25
+mid	domain	fixes	auto	d
+947	cookestates.co.uk	[]	[]	their website's email is broken, so the message never reached them – their form is marked broken (their address: info@cookestates.co.uk)
+944	kingsclere-estates.co.uk	["their page re-drew the name box before we typed (answered again before Send)","their page re-drew the email box before we typed (answered again before Send)","their page re-drew the company box before we typed (answered again before Send)"]	[]	their page re-drew the whole form while we filled it, so our answers were lost - nothing was sent
+938	dagenhamestates.com	["pressed Send again via the form's own submit (nothing had left the browser)"]	[]	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything – not tried again; their form is marked broken
+(3 row(s))
+
+$ sql: SELECT substr(m.blocked_reason,1,110) r, COUNT(*) n, GROUP_CONCAT(DISTINCT f.domain) doms FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='blocked' AND m.created_at>='2026-12-16 16:40:00' GROUP BY 1 ORDER BY n DESC LIMIT 15
+r	n	doms
+(0 row(s))
