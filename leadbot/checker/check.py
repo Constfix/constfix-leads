@@ -469,7 +469,8 @@ def _segment_rules_after(ctx, firm, site, text, ev, segment, firm_type, seg_scor
     if seg_weight <= 0:
         raise Reject(f"segment '{segment}' is switched off")
     from . import blocks                      # BLOCK1: a residents' block company at Companies House is no contractor
-    if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER and not blocks.is_block_firm(firm):
+    block_spared = blocks.is_block_firm(firm) and not _finder_hint(ctx, firm["id"], "fm_sic")   # BLOCKB: not a
+    if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER and not block_spared:  # SIC 81100 one
         raise Reject("repair contractor that competes with us")
     if rules.large_landlord(text) and segment == "core":
         _portal(ctx, firm)
