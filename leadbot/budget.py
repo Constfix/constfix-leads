@@ -16,9 +16,9 @@ from datetime import datetime, timezone
 PRICES = {
     "places": {"free_per_month": 1000, "usd_per_unit": 35 / 1000},
     "brave": {"free_per_month": 1000, "usd_per_unit": 5 / 1000},
+    "mojeek": {"free_per_month": 0, "usd_per_unit": 3.8 / 1000},   # B4: Business plan £3 / 1,000 (storage rights)
     "millionverifier": {"free_per_month": 0, "usd_per_unit": 39 / 10000},
     "hunter": {"free_per_month": 0, "usd_per_unit": 0.0},   # subscription, logged separately
-    "mojeek": {"free_per_month": 0, "usd_per_unit": 3.8 / 1000},   # B4: Business plan £3 / 1,000 (storage rights)
 }
 
 
