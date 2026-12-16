@@ -1055,16 +1055,21 @@ class _Lookups:
     per-host rule), the officer budget, the wide-candidates switch. Cache rows are read from the database in the
     caller's thread only (add); the workers never touch the database."""
 
-    def __init__(self, ctx, candidates_for=None):
+    def __init__(self, ctx, candidates_for=None, fresh: bool = False):
         self.ctx, self.extra = ctx, {}
         if candidates_for is None and wide_on(ctx):      # BUG1 16 Dec: wider domain shapes (same proof rules)
             candidates_for = candidates_wide
+        if candidates_for is candidates_wide:
             self.extra = {"max_fetches": WIDE_FETCHES, "deadline_s": WIDE_DEADLINE_S}
         self.candidates_for = candidates_for
         self.officers = OfficerBudget(ctx)
         self.slug = SlugCheck(ctx) if slug_on(ctx) else None       # LEAD3 F1 (fixflags 'slug_proof')
+        # fresh (LEAD3 re-look-up): no remembered dead domains / DNS answers - the rows being looked up again are
+        # exactly the ones those answers turned away; the per-host gap and the DNS limit still hold, and today's
+        # answers are saved as usual
+        self.fresh = fresh
         try:
-            self.cache = LookupCache.load(ctx.db, [])
+            self.cache = LookupCache() if fresh else LookupCache.load(ctx.db, [])
         except Exception:                                # noqa: BLE001 - the cache only saves time
             self.cache = None
 
@@ -1074,7 +1079,7 @@ class _Lookups:
 
     def add(self, items) -> None:
         """Known cache rows for these items' hosts (hosts already in memory keep their fresher answer)."""
-        if self.cache is None:
+        if self.cache is None or self.fresh:
             return
         try:
             more = LookupCache.load(self.ctx.db, [h for it in items for h in self.hosts(it)])
@@ -1144,9 +1149,9 @@ class LookupPool:
 
     handle(meta, Guess) runs in the caller's thread (database writes stay there), inside room() / drain()."""
 
-    def __init__(self, ctx, workers: int = 8, candidates_for=None):
+    def __init__(self, ctx, workers: int = 8, candidates_for=None, fresh: bool = False):
         self.workers = max(1, int(workers))
-        self.lk = _Lookups(ctx, candidates_for)
+        self.lk = _Lookups(ctx, candidates_for, fresh)
         self.exe = ThreadPoolExecutor(max_workers=self.workers)
         self.running: dict = {}             # future -> meta
         self.started = self.done = self.peak = 0
