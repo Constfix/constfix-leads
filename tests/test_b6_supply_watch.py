@@ -150,3 +150,23 @@ def test_watch_is_on_the_diag_allowlist_and_nothing_else_is_added():
     for bad in ("leadbot supply --watch --apply", "leadbot supply --watch --db /x", "leadbot supply --watch 7"):
         with pytest.raises(core.RequestRejected):
             core.parse_request(bad)
+
+
+def test_only_real_complaints_are_counted(week):
+    """Live 15 Dec: 'complaint 5' while the replies table held 0 complaints that day (1 stop reply + 12 stops from
+    Ray's own inbox, some keyword-sorted 'complaint'). A complaint is a reply classified 'complaint' or a do-not-contact
+    row the bot's own complaint handlers wrote - never Ray's inbox keyword guess, never Ray's exclusion lists."""
+    ctx = week
+    for i in range(5):
+        event(ctx, "ray_inbox_stop", None, f"2026-12-15 1{i}:00:00", kind="complaint", domain=f"inbox{i}.co.uk")
+    ctx.db.execute("INSERT INTO suppression(kind, value, reason, source, created_at) VALUES "
+                   "('domain', 'excluded-b6.co.uk', 'complained about touting for trade', 'seed', "
+                   "'2026-12-15 09:00:00')")                                    # Ray's exclusion list
+    day = {d["day"]: d for d in W.collect(ctx)["days"]}["2026-12-15"]
+    assert day["complaints"] == 0 and day["stops"] == 6                           # 5 inbox + the earlier charlie stop
+    fid = firm(ctx, "grumpy")
+    ctx.db.execute("INSERT INTO suppression(kind, value, reason, source, created_at) VALUES "
+                   "('domain', 'grumpy.co.uk', 'complained about form', 'forms', '2026-12-15 16:00:00')")
+    event(ctx, "form_complaint", fid, "2026-12-15 16:00:01")
+    day = {d["day"]: d for d in W.collect(ctx)["days"]}["2026-12-15"]
+    assert day["complaints"] == 1                                                 # the bot's own complaint row, once
