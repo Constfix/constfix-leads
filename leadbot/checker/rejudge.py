@@ -27,7 +27,7 @@ import json
 import sys
 from collections import Counter
 
-VERSION = "1"
+VERSION = "2"     # ENH2 16 Dec: + newspaper / bank / software rules (oddities); v1 never ran live (0 kv at 04:38 UTC)
 KV = f"rejudge:{VERSION}:"
 DONE = f"rejudge_done:{VERSION}"
 SOURCE = "rejudge"
