@@ -1,0 +1,87 @@
+== diag 20261216-imp6-pick-a at 2026-12-16T08:35:50Z (server time UTC) ==
+
+$ leadbot finder.quota --report --days 3
+Source yield, last 3 days (checked -> verified -> form leads); 'low' = form leads under 5% over 50+ checked -> quota x0.25
+  source:ch_bulk          1137 ->  610 ( 54%) ->  253 ( 22%)  ok
+  source:companies_house   735 ->  289 ( 39%) ->  123 ( 17%)  ok
+  sic:68320                638 ->  352 ( 55%) ->  144 ( 23%)  ok
+  source:brave             347 ->   68 ( 20%) ->   26 (  7%)  ok
+  source:directories       320 ->   96 ( 30%) ->   19 (  6%)  ok
+  dir:tpo                  116 ->   57 ( 49%) ->    9 (  8%)  ok
+  sic:74909                102 ->   63 ( 62%) ->   24 ( 24%)  ok
+  sic:68201                101 ->   34 ( 34%) ->   16 ( 16%)  ok
+  dir:lca                  100 ->   14 ( 14%) ->    5 (  5%)  ok
+  sic:68310                 77 ->   50 ( 65%) ->   23 ( 30%)  ok
+  dir:tpi                   72 ->   18 ( 25%) ->    4 (  6%)  ok
+  sic:68209                 71 ->   38 ( 54%) ->   18 ( 25%)  ok
+  sic:98000                 37 ->   16 ( 43%) ->    2 (  5%)  too few to judge
+  source:ico                25 ->   11 ( 44%) ->    2 (  8%)  too few to judge
+  sic:74902                 23 ->   14 ( 61%) ->    4 ( 17%)  too few to judge
+  source:osm                22 ->    3 ( 14%) ->    0 (  0%)  too few to judge
+  sic:70229                 20 ->   10 ( 50%) ->    5 ( 25%)  too few to judge
+  dir:fia                   19 ->    5 ( 26%) ->    1 (  5%)  too few to judge
+  sic:71129                 17 ->   10 ( 59%) ->    4 ( 24%)  too few to judge
+  sic:71200                 14 ->    5 ( 36%) ->    4 ( 29%)  too few to judge
+  sic:71122                 11 ->    8 ( 73%) ->    6 ( 55%)  too few to judge
+  dir:rics                   9 ->    1 ( 11%) ->    0 (  0%)  too few to judge
+  sic:55900                  8 ->    0 (  0%) ->    0 (  0%)  too few to judge
+  sic:66220                  8 ->    5 ( 62%) ->    0 (  0%)  too few to judge
+  source:award               8 ->    0 (  0%) ->    0 (  0%)  too few to judge
+  source:member_list         7 ->    2 ( 29%) ->    1 ( 14%)  too few to judge
+  source:rsh                 6 ->    0 (  0%) ->    0 (  0%)  too few to judge
+  sic:66210                  5 ->    3 ( 60%) ->    2 ( 40%)  too few to judge
+  dir:ipla                   4 ->    1 ( 25%) ->    0 (  0%)  too few to judge
+  sic:66290                  3 ->    1 ( 33%) ->    1 ( 33%)  too few to judge
+  sic:74901                  2 ->    1 ( 50%) ->    0 (  0%)  too few to judge
+  source:network             2 ->    0 (  0%) ->    0 (  0%)  too few to judge
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 08:35 (UK)
+Today: 110/1000 forms · firms tried 282 · real sends per firm tried 0.39
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 91.1/h (2 workers) · actual 5/h (last 3 h) · 15.4 h of window left
+Checker: 0 waiting (limit 6480) · 84.7 checked/h · +11 form-ready/h · form-ready rate 16.0%
+Finder last 3 h: companies_house 61, ch_bulk 44, rsh 6
+Accepted by the sites today: 110 of 110 real sends · accept rate 100% (today)
+Forecast: 176/1000 (capacity 1403, from supply 66), ~176 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days); hand 0 new websites (certificate logs) to the finder; read the next keyword early
+In force: discovery boost level 2 until 09:15 · bulk widened yes
+Last run 08:35: short of firms - did: finder sped up, more bulk-file groups
+
+$ sql: SELECT substr(reject_reason,1,60) r, COUNT(*) n FROM firms WHERE status='rejected' AND checked_at >= datetime('now','-1 day') GROUP BY r ORDER BY n DESC LIMIT 15
+r	n
+not confirmed corporate (PECR)	649
+no target segment fit (site doesn't show a target type)	242
+site unreachable or blocks bots (blocked)	237
+outside area (London and the towns within about an hour of i	112
+no usable form without CAPTCHA, no email	72
+site unreachable or blocks bots (ConnectError)	68
+no usable form without CAPTCHA, no email (form has a CAPTCHA	53
+repair contractor that competes with us	46
+site unreachable or blocks bots (ConnectTimeout)	45
+area unknown	45
+segment check failed (AI error), retry later	37
+segment 'sellers' is switched off	35
+looks inactive: files dormant accounts at Companies House (n	33
+not a firm type that hires contractors (property sourcing / 	27
+council / large housing association: supplier portal only, l	23
+(15 row(s))
+
+$ sql: SELECT source, COUNT(*) n, SUM(status IN ('verified','contacted')) ok FROM firms WHERE created_at >= datetime('now','-1 day') GROUP BY source ORDER BY n DESC LIMIT 15
+source	n	ok
+ch_bulk	1137	608
+forms_used	1081	514
+companies_house	735	289
+brave	347	67
+directory:tpo	116	57
+directory:lca	100	14
+directory:tpi	72	18
+ico	25	11
+osm	22	3
+directory:fia	19	5
+directory:rics	9	1
+award	8	0
+member_list:arco	7	2
+rsh	6	0
+directory:ipla	4	1
+(15 row(s))
