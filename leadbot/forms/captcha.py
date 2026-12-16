@@ -714,26 +714,43 @@ RC_CLIENTS_JS = ("() => { try { const c = window.___grecaptcha_cfg; return c && 
 
 
 class SendWatch:
-    """Armed right before Send: what CAPTCHA, if any, ran on the page from the first press on (ran())."""
+    """Armed right before Send: what CAPTCHA, if any, ran on the page from the first press on (ran()).
+    CONV1 (review S4): 'their page moved on' means a NEW DOCUMENT in the main frame or the form's frame - never a
+    same-document navigation (a #hash change or history.pushState, which Playwright also reports as framenavigated):
+    a submit handler that does either before its reCAPTCHA would otherwise hide that CAPTCHA. Each watched frame's
+    document carries a mark set at arming; a frame still holding it never moved. A frame that lost it moved at its
+    navigation that committed the new document (in the main frame: the last navigation before the new document's
+    DOMContentLoaded)."""
+
+    MARK_JS = "t => { window.__lbSendDoc = t; return true; }"
+    SAME_JS = "t => window.__lbSendDoc === t"
 
     def __init__(self, page, form: dict):
         import time as _t
         self._now = _t.monotonic
         self.page, self.form = page, form
         self.hits: list[tuple[float, str]] = []
-        self.navs: list[float] = []            # when the page (or the form's frame) moved on to another document
+        self.navs: list[tuple[float, str]] = []      # (when, 'main' | 'form') every framenavigated of those frames
+        self.dcls: list[float] = []                  # the main frame's new documents (DOMContentLoaded)
+        self.token = f"lb{id(self)}-{int(self._now() * 1000)}"
         self.rc0 = self._clients()
         try:
             fi = int(form.get("frame", 0) or 0)
             self._form_frame = page.frames[fi] if 0 <= fi < len(page.frames) else page.main_frame
         except Exception:
             self._form_frame = None
-        self._fn, self._nav = self._on_request, self._on_nav
+        for fr in self._frames():
+            try:
+                fr.evaluate(self.MARK_JS, self.token)
+            except Exception:
+                pass
+        self._fn, self._nav, self._dcl = self._on_request, self._on_nav, self._on_dcl
         try:
             page.on("request", self._fn)
             page.on("framenavigated", self._nav)
+            page.on("domcontentloaded", self._dcl)
         except Exception:
-            self._fn = self._nav = None
+            self._fn = self._nav = self._dcl = None
 
     def _frames(self) -> list:
         try:
@@ -764,18 +781,47 @@ class SendWatch:
 
     def _on_nav(self, frame) -> None:
         try:
-            if frame is self.page.main_frame or frame is self._form_frame:
-                self.navs.append(self._now())
+            if frame is self.page.main_frame:
+                self.navs.append((self._now(), "main"))
+            elif frame is self._form_frame:
+                self.navs.append((self._now(), "form"))
         except Exception:
             return
 
+    def _on_dcl(self, *_a) -> None:
+        self.dcls.append(self._now())
+
+    def moved(self, since: float) -> float | None:
+        """When the page we pressed Send on gave way to another document (None: it never did)."""
+        out = None
+        frames = [("main", self.page.main_frame)]
+        if self._form_frame is not None and self._form_frame is not self.page.main_frame:
+            frames.append(("form", self._form_frame))
+        for which, fr in frames:
+            try:
+                same = bool(fr.evaluate(self.SAME_JS, self.token))
+            except Exception:
+                same = False                         # detached / mid-navigation: not the document we armed
+            if same:
+                continue                             # only same-document navigations (#hash, pushState), if any
+            navs = [t for t, w in self.navs if w == which and t >= since]
+            if not navs:
+                continue
+            t = navs[-1]
+            if which == "main":
+                dcl = min((d for d in self.dcls if d >= navs[0]), default=None)
+                before = [n for n in navs if dcl is None or n <= dcl]
+                t = before[-1] if before else navs[0]
+            out = t if out is None else min(out, t)
+        return out
+
     def ran(self, since: float | None) -> str:
         """'' when no CAPTCHA ran from `since` (the first press of Send) on; else what ran, in plain words. Only on
-        the page we pressed Send on: once it has moved on (their thank-you page), what that next page loads - say a
-        newsletter box with its own reCAPTCHA - is not our form's."""
+        the page we pressed Send on: once it has moved on to another document (their thank-you page), what that next
+        page loads - say a newsletter box with its own reCAPTCHA - is not our form's."""
         if since is None:
             return ""
-        moved = min((t for t in self.navs if t >= since), default=None)
+        moved = self.moved(since)
         out = []
         hits = [u for t, u in self.hits if t >= since and (moved is None or t < moved)]
         if hits:
@@ -787,13 +833,13 @@ class SendWatch:
         return "; ".join(out)
 
     def stop(self) -> None:
-        for ev, fn in (("request", self._fn), ("framenavigated", self._nav)):
+        for ev, fn in (("request", self._fn), ("framenavigated", self._nav), ("domcontentloaded", self._dcl)):
             if fn is not None:
                 try:
                     self.page.remove_listener(ev, fn)
                 except Exception:
                     pass
-        self._fn = self._nav = None
+        self._fn = self._nav = self._dcl = None
 
 
 def live_signals(page, form: dict) -> list[str]:

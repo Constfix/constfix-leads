@@ -653,6 +653,17 @@ def test_a_recaptcha_their_script_starts_on_send_makes_it_a_captcha_form(lane, s
     assert not again.get("captcha") and SUB._captcha_before(lane, fid, again)            # ... and still skips it
 
 
+@pytest.mark.parametrize("variant", ["hash", "push"])
+def test_a_same_document_navigation_before_the_recaptcha_does_not_hide_it(lane, site, browser, variant):
+    """Review S4 (94e0465): Playwright reports a #hash change and history.pushState as framenavigated too, and the
+    watch took either for 'their page moved on' - so a submit handler doing one before grecaptcha.execute() got its
+    CAPTCHA ignored and the send counted as clean (A3's own case). Only a new document counts as moving on."""
+    m = _send(lane, site, browser, f"conv1_rc_onsend.html?v={variant}")
+    assert m["status"] == "sent" and (m["blocked_reason"] or "").startswith("sent_unconfirmed: CAPTCHA ran on Send"), \
+        (m["status"], m["blocked_reason"])
+    assert m["proof_level"] == "unconfirmed"
+
+
 def test_a_recaptcha_on_the_thank_you_page_is_not_our_forms(lane, site, browser):
     """Review A3, the other way round: our form has no CAPTCHA; their page then moves on to a thank-you page whose
     newsletter box draws its own reCAPTCHA. Only the page we pressed Send on counts: accepted, nothing marked."""
