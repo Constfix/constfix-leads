@@ -228,7 +228,8 @@ def test_script_filter_and_opt_out(ctx):
 
 @pytest.mark.parametrize("said", ["don't call us again", "Please remove us from your list", "Stop calling",
                                   "we didn't agree to any calls", "not interested, thanks",
-                                  "I'd rather you didn't call", "Yes - we'd rather not be called", "no more calls please",
+                                  "I'd rather you didn't call", "Yes - we'd rather not be called",
+                                  "no more calls please",
                                   "We don't want these calls"])
 def test_every_opt_out_phrase(said):
     assert script.wants_out(said)

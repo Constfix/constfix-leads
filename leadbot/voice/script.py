@@ -23,9 +23,9 @@ CALLBACK_EMAIL = "sales@constfix.co.uk"
 
 # Ray 16 Dec: the assistant is 'Maria' from 'the ConstFix management team'. Lead decision: the name is fine, but every
 # call says it is an AI assistant (consent covers AI calls; never impersonating a person).
-OPENING = ("Hello, this is Maria, the AI assistant from the ConstFix management team. I'm calling because your company "
-           "agreed to hear from us about repairs and maintenance cover. If you'd rather we didn't call, just say so and "
-           "we won't call again.")
+OPENING = ("Hello, this is Maria, the AI assistant from the ConstFix management team. I'm calling because your "
+           "company agreed to hear from us about repairs and maintenance cover. If you'd rather we didn't call, just "
+           "say so and we won't call again.")
 # lead 16 Dec: the opt-out offer is part of the opening (ICO: an automated call must offer opt-out); recording stays OFF
 # (limits voice.record false) - the opening says nothing about recording, so calls must not be recorded.
 OPENING_ASK = "Is now a good time for a quick word?"
@@ -83,8 +83,8 @@ OPT_OUT = re.compile(
     r"(?:delete|erase) (?:us|me|our|my)|unsubscribe|opt(?:ed)? ?out|leave us alone|not interested|"
     r"no thank(?:s| you)|how did you get (?:this|my|our) number|this is (?:a )?(?:scam|spam)|reported? (?:you|this)|"
     # the opening offers 'if you'd rather we didn't call, just say so': every way of saying so
-    r"rather (?:you|we) (?:didn'?t|did not|don'?t|do not)(?: call| ring| phone)?|rather not (?:be )?(?:called|contacted|"
-    r"rung)|(?:don'?t|do not) want (?:any )?(?:more |these |your )?(?:calls?|to be called)|no (?:more )?calls|"
+    r"rather (?:you|we) (?:didn'?t|did not|don'?t|do not)(?: call| ring| phone)?|"
+    r"rather not (?:be )?(?:called|contacted|rung)|(?:don'?t|do not) want (?:any )?(?:more |these |your )?(?:calls?|to be called)|no (?:more )?calls|"
     r"(?:please )?don'?t (?:bother|call back))")
 
 
@@ -140,7 +140,8 @@ def _money_ok(text: str) -> bool:
 CLAIMS_HUMAN = re.compile(
     r"(?i)\b(?:i'?m|i am) (?:a |an )?(?:real |actual |live )?(?:person|human|woman|man|lady|girl)\b|"
     r"\b(?:i'?m|i am) not (?:a |an )?(?:robot|bot|ai|a\.i\.|machine|computer|recording|automated)\b|"
-    r"\b(?:i'?m|i am) \d{1,3}\b(?!%| ?per ?cent)|\b\d{1,3} years? old\b|\bmy age\b|\bi (?:live|grew up|was born|work from home)\b|"
+    r"\b(?:i'?m|i am) \d{1,3}\b(?!%| ?per ?cent)|\b\d{1,3} years? old\b|\bmy age\b|"
+    r"\bi (?:live|grew up|was born|work from home)\b|"
     r"\b(?:i'?m|i am) (?:based|from|living) (?:in|near)\b|\bmy (?:husband|wife|partner|kids?|children|son|daughter|"
     r"family|mum|mom|dad|mother|father|boyfriend|girlfriend|dog|cat|home|house|flat|weekend|holiday)\b|"
     r"\b(?:i|we) went to\b|\bmy name is (?!maria\b)")
