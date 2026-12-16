@@ -571,6 +571,38 @@ def _captcha_refused(ctx, firm, notes: dict, detail: str) -> None:
     ctx.db.log_event("form_captcha_refused", firm["id"], "forms", {"detail": detail[:160], "channel": new})
 
 
+CAPTCHA_ON_SEND = "captcha_on_send:"     # kv per firm (kept): a CAPTCHA ran when we pressed Send (review A3)
+
+
+def _captcha_ran_on_send(ctx, firm, notes: dict, ran: str, refused: bool) -> None:
+    """Review A3: their CAPTCHA ran when we pressed Send. Kept for good (kv captcha_on_send:<id>): a later look that
+    again finds only 'reCAPTCHA script loaded, nothing uses it' still treats the form as a CAPTCHA form (_process).
+    Probably sent: the form is marked a human-check form (prefilter.mark: the send gate refuses another lane form for
+    60 days, the one CAPTCHA-form route, no rotation); refused: _captcha_refused does the same for a form that failed."""
+    ctx.db.kv_set(f"{CAPTCHA_ON_SEND}{firm['id']}", json.dumps({"at": _utc(ctx), "what": ran[:160]}))
+    ctx.db.log_event("form_captcha_on_send", firm["id"], "forms", {"what": ran[:160], "refused": refused})
+    if refused:
+        return
+    notes = {**(notes or {}), "captcha": True, "usable": False, "captcha_on_send": ran[:120],
+             "captcha_signals": list(dict.fromkeys(list((notes or {}).get("captcha_signals") or [])
+                                                   + ["ran on Send"]))[:8]}
+    store_notes(ctx, firm["id"], notes)
+    from . import prefilter as _pf
+    fresh = ctx.db.one("SELECT * FROM firms WHERE id=?", (firm["id"],))
+    if fresh is not None:
+        _pf.mark(ctx, fresh, "human_check", f"CAPTCHA ran on Send ({ran})"[:160])
+    ctx.db.kv_set(f"form_retry:{firm['id']}", "0")
+
+
+def _captcha_before(ctx, fid: int, notes: dict) -> bool:
+    """Review A3: a form whose CAPTCHA ran on Send before is a CAPTCHA form while the page still loads that CAPTCHA
+    ('reCAPTCHA script loaded, but nothing on this page uses it' is what the look before Send can't tell apart)."""
+    if notes.get("captcha") or not ctx.db.kv_get(f"{CAPTCHA_ON_SEND}{fid}"):
+        return False
+    seen = " ".join(str(x) for x in (notes.get("captcha_elsewhere") or []) + (notes.get("captcha_signals") or []))
+    return bool(re.search(r"recaptcha|hcaptcha|turnstile", seen, re.I))
+
+
 TICK_REASON = {None: "needs privacy tick (Ray to decide)", False: "required tick box (Ray said no)"}
 
 
@@ -1642,7 +1674,8 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
                 verdict = _judge(page, before)
             if not verdict and not before["net"].any_posts() and page.url == before["url"] and not st.get("resubmitted") \
                     and send.get("found") and not before["net"].pending() and not U.send_disabled(page, form) \
-                    and not U.busy(page, form):
+                    and not U.busy(page, form) \
+                    and not (st.get("send_watch") and st["send_watch"].ran(st.get("t_click0"))):   # review A3
                 # nothing at all left the browser: the click may have missed their real submit (a JS-only button):
                 # the form's own submit once (its checks still run). Nothing was sent, so nothing is sent twice.
                 st["resubmitted"] = True
@@ -1660,6 +1693,16 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         finally:
             before["net"].detach()
         status, detail = verdict
+        ran = st["send_watch"].ran(st.get("t_click0")) if st.get("send_watch") else ""
+        if ran:
+            # review A3: their own script ran a CAPTCHA when we pressed Send (an invisible reCAPTCHA made in their
+            # submit handler, a token or challenge request): a CAPTCHA form after all. Never pressed again, never
+            # counted as accepted (whatever their page then said), never retried (_process marks the form).
+            st["captcha_ran"] = ran
+            if status == "failed":
+                return "failed", f"CAPTCHA refused: their CAPTCHA ran when we pressed Send ({ran}) - {detail}"[:300], True
+            before["proof"] = {**(before.get("proof") or {"text": None, "net": ""}), "level": "unconfirmed"}
+            return UNCONFIRMED, (f"CAPTCHA ran on Send ({ran}): not counted as accepted - their page: {detail}")[:300], True
         if st.get("their_words") and (status == UNCONFIRMED or (
                 status == "failed" and detail.startswith("no confirmation and the form is unchanged"))) \
                 and _still_showing(page, st["their_words"]):
@@ -2047,6 +2090,10 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             if notes.get("transient"):     # a bad day: keep the checker's good notes (and the form lead) as they are
                 return _transient(ctx, firm, notes.get("reason", "site not loading"), rotation)
             store_notes(ctx, fid, notes)
+            if _captcha_before(ctx, fid, notes):      # review A3: its CAPTCHA ran on Send before
+                notes = {**notes, "captcha": True, "usable": False,
+                         "captcha_signals": list(dict.fromkeys(list(notes.get("captcha_signals") or [])
+                                                               + ["ran on Send before"]))[:8]}
             if notes.get("booking_form"):
                 # BUG1 (live 15 Dec #327: a valuation booked at our address): a form that books or requests something
                 # real is never filled, never pressed, never sent to Ray's CAPTCHA queue - the site's general form or none
@@ -2303,7 +2350,12 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
                          phone_fields=[st["i"] for st in plan if st["act"] == "fill" and st.get("role") == "phone"
                                        and st["frame"] == form["frame"]])
             main_s, extra_s = P.wait_s(SUBMIT_BUDGET_S)
-            status, detail, submitted = _submit(page, form, wait_s=main_s, state=state, fields=fields, extra_s=extra_s)
+            state["send_watch"] = CAP.SendWatch(page, form)    # review A3: a CAPTCHA that only runs on Send
+            try:
+                status, detail, submitted = _submit(page, form, wait_s=main_s, state=state, fields=fields,
+                                                    extra_s=extra_s)
+            finally:
+                state.pop("send_watch").stop()
             t_result = time.monotonic()
             if status == "skipped" and not submitted:
                 # APP1: a required question with no honest answer (their form insists): left alone quietly, never
@@ -2376,6 +2428,8 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             _store_proof()
         refused = not sent_like and (detail.startswith("CAPTCHA refused") or (
             "spam" in detail and _captcha_on(page, form)))
+        if state.get("captcha_ran") and submitted:     # review A3: a CAPTCHA ran on Send - a CAPTCHA form for good
+            _captcha_ran_on_send(ctx, firm, notes, state["captcha_ran"], refused)
         if refused:                                    # their CAPTCHA said no: Ray's CAPTCHA queue, not a retry
             _captcha_refused(ctx, firm, notes, detail)
         elif not sent_like and state.get("message_too_long") and not state.get("message_refit"):
