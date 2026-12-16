@@ -21,8 +21,11 @@ budget (budget.spent_usd leaves it out). Token cost is logged at llm.py's conser
 Stage gate (limits finder.claude_search): `pilot_runs` runs first; 24 h after the last one the checker's result is
 measured - form-capable firms (verified / contacted / replied with a usable no-CAPTCHA form, keywords.FORM_OK) per
 pilot run. At >= pilot_min_form_capable_per_run it goes on to the monthly cap, else it stops and logs why (event
-claude_search_gate). Runs are paced across the UK day (runs_per_day), outer boroughs + commuter towns first, core
-firm types first.
+claude_search_gate). Runs are paced across the UK day (runs_per_day).
+Retarget (lead, 16 Dec 18:22 UTC, after 12 pilot runs: 31 new firms, 2 form-capable): the types Brave measured as
+winners + small housing associations / almshouses first, block managers / RMC agents last; the commuter-town ring
+first; the prompt prefers limited companies with their own website (a hint - the checker decides); a pair whose last
+run returned > 80% known firms never runs again, and a type whose last 2 runs did is skipped.
 
 Diag: `leadbot finder.claude_search --report` (read-only); `--probe --n 3` makes n paid runs (~$0.05 each), prints
 what came back and stores no firm - but (REVIEW1 B4) it records each run's cost in the spend table, so probes count
@@ -34,7 +37,7 @@ import json
 import logging
 import math
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -62,23 +65,34 @@ DEFAULTS = {"enabled": False, "monthly_cap_usd": 0.0, "pilot_runs": 150, "pilot_
 ERRORS_PER_DAY = 5                      # limits, to follow an API change without a code release; after this many
                                         # failed runs in a UK day the finder pauses until tomorrow
 
-# (key, what the prompt asks for, firm_type stored, segment, tier) - tier 0 = core types first
+# (key, what the prompt asks for, firm_type stored, segment, tier). LEAD3 retarget (lead, 16 Dec 18:22 UTC - R3: 12
+# pilot runs gave 31 new firms but 2 form-capable; block-manager / RMC-agent searches mostly return firms we know; 12
+# of 19 rejects failed PECR): tier 0 = the types Brave measured as winners + small housing associations /
+# almshouses; tier 1 = lettings / estate managers / damp; tier 2 = block managers and RMC/RTM agents (known firms).
 TYPES = [
-    ("block managers", "independent block management companies (managing agents for blocks of flats)",
-     "block management company", "core", 0),
-    ("RMC/RTM agents", "managing agents that run residents' management companies (RMC) and RTM companies",
-     "managing agent (RMC / RTM)", "core", 0),
-    ("lettings & PM", "independent lettings and property management agents", "lettings and property management",
-     "core", 0),
-    ("estate managers", "independent residential estate and property management companies",
-     "estate / property management company", "core", 0),
-    ("leak detection", "leak detection specialists", "leak detection specialists", "finders", 1),
-    ("EICR testing", "EICR electrical testing companies", "EICR testing company", "finders", 1),
-    ("fire risk assessors", "fire risk assessment companies", "fire risk assessors", "finders", 2),
-    ("damp surveyors", "damp and mould surveyors", "damp surveyors", "finders", 2),
+    ("leak detection", "leak detection specialists", "leak detection specialists", "finders", 0),
+    ("EICR testing", "EICR electrical testing companies", "EICR testing company", "finders", 0),
+    ("fire door inspection", "fire door inspection companies", "fire door inspection company", "finders", 0),
+    ("fire risk assessors", "fire risk assessment companies", "fire risk assessors", "finders", 0),
+    ("asbestos surveys", "asbestos survey companies", "asbestos surveyors", "finders", 0),
     ("serviced accommodation", "serviced accommodation operators", "serviced accommodation operator", "operators",
-     2),
+     0),
+    ("housing associations", "small housing associations, housing co-operatives and almshouse charities",
+     "small housing association / almshouse", "core", 0),
+    ("lettings & PM", "independent lettings and property management agents", "lettings and property management",
+     "core", 1),
+    ("estate managers", "independent residential estate and property management companies",
+     "estate / property management company", "core", 1),
+    ("damp surveyors", "damp and mould surveyors", "damp surveyors", "finders", 1),
+    ("block managers", "independent block management companies (managing agents for blocks of flats)",
+     "block management company", "core", 2),
+    ("RMC/RTM agents", "managing agents that run residents' management companies (RMC) and RTM companies",
+     "managing agent (RMC / RTM)", "core", 2),
 ]
+KNOWN_SKIP = 0.8            # a run whose firms (seen in the results) were more than this share already known / excluded
+TYPE_SKIP_RUNS = 2          # a type whose last this-many runs were all over KNOWN_SKIP is skipped
+RERUN_DAYS = 30             # once every pair has run, a pair may run again after this many days - unless its last run
+                            # was over KNOWN_SKIP
 INNER = {"Camden", "City of London", "Hackney", "Hammersmith and Fulham", "Haringey", "Islington",
          "Kensington and Chelsea", "Lambeth", "Lewisham", "Newham", "Southwark", "Tower Hamlets", "Wandsworth",
          "Westminster"}
@@ -172,14 +186,12 @@ def paced_allowance(now: datetime, per_day: int, done_today: int) -> int:
 
 # ---------------------------------------------------------------- pairs (area x type), best first
 def areas(tunables) -> list[tuple[str, int]]:
-    """(area, band): outer boroughs and commuter towns first (alternating), inner London last."""
+    """(area, band): the commuter-town ring first (least covered by our other finders), then the outer boroughs,
+    inner London last."""
     boroughs = list(tunables.get("areas", "boroughs", default=[]) or [])
     towns = list(tunables.get("areas", "towns", default=[]) or [])
-    outer = [b for b in boroughs if b not in INNER]
-    first: list[str] = []
-    for i in range(max(len(outer), len(towns))):
-        first += ([outer[i]] if i < len(outer) else []) + ([towns[i]] if i < len(towns) else [])
-    return [(a, 0) for a in first] + [(b, 1) for b in boroughs if b in INNER]
+    return [(t, 0) for t in towns] + [(b, 1) for b in boroughs if b not in INNER] + \
+        [(b, 2) for b in boroughs if b in INNER]
 
 
 def query_of(type_key: str, area: str) -> str:
@@ -187,28 +199,64 @@ def query_of(type_key: str, area: str) -> str:
 
 
 def pairs(tunables) -> list[tuple[str, tuple]]:
-    """[(area, TYPES row)] in run order: band (outer/towns, inner), type tier (core first), area, type."""
+    """[(area, TYPES row)] in run order: type tier (the measured winners first), band (commuter towns, outer
+    boroughs, inner London), area, type."""
     out = []
-    for a, band in areas(tunables):
+    order = {}
+    for i, (a, band) in enumerate(areas(tunables)):
+        order[a] = i
         for t in TYPES:
-            out.append(((band, t[4]), a, t))
-    order = {a: i for i, (a, _b) in enumerate(areas(tunables))}
+            out.append(((t[4], band), a, t))
     out.sort(key=lambda x: (x[0][0], x[0][1], order[x[1]], TYPES.index(x[2])))
     return [(a, t) for _k, a, t in out]
 
 
+def known_share(in_results: int | None, added: int | None) -> float:
+    """Share of a run's firms (website seen in the results) that were not new to us (known / excluded / blocked)."""
+    n = int(in_results or 0)
+    return 1.0 if n <= 0 else max(0.0, n - int(added or 0)) / n
+
+
+def saturated_types(db) -> set[str]:
+    """Types whose last TYPE_SKIP_RUNS runs (any area) each returned more than KNOWN_SKIP known firms."""
+    out = set()
+    for t in {r[0] for r in TYPES}:
+        last = db.all("SELECT in_results, added FROM claude_ws_runs WHERE ftype=? AND ok=1 ORDER BY id DESC LIMIT ?",
+                      (t, TYPE_SKIP_RUNS))
+        if len(last) >= TYPE_SKIP_RUNS and all(known_share(r["in_results"], r["added"]) > KNOWN_SKIP for r in last):
+            out.add(t)
+    return out
+
+
 def next_pairs(ctx, n: int) -> list[tuple[str, tuple, int]]:
-    """The next n pairs never run: (area, type, keyword id)."""
+    """The next n pairs: never run first, in pairs() order; once every pair has run, pairs whose last run is over
+    RERUN_DAYS old. A pair whose last run returned more than KNOWN_SKIP known firms never runs again, and a type
+    whose last TYPE_SKIP_RUNS runs did is skipped (events claude_search_skip, once per type a day)."""
     from . import keywords
-    out = []
+    ensure(ctx)
+    skip = saturated_types(ctx.db)
+    out, again = [], []
+    cut = (_utc(ctx.now()) - timedelta(days=RERUN_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
     for a, t in pairs(ctx.tunables):
         if len(out) >= n:
             break
-        q = query_of(t[0], a)
-        kid = keywords.ensure(ctx, q, SOURCE, t[3], a)
+        if t[0] in skip:
+            continue
+        kid = keywords.ensure(ctx, query_of(t[0], a), SOURCE, t[3], a)
+        last = ctx.db.one("SELECT ts, in_results, added FROM claude_ws_runs WHERE keyword_id=? AND ok=1 "
+                          "ORDER BY id DESC LIMIT 1", (kid,))
         if not ctx.db.scalar("SELECT runs FROM keywords WHERE id=?", (kid,), 0):
             out.append((a, t, kid))
-    return out
+        elif last and last["ts"] < cut and known_share(last["in_results"], last["added"]) <= KNOWN_SKIP:
+            again.append((a, t, kid))
+    day = ctx.now().date().isoformat()
+    for t in sorted(skip):
+        k = f"claude_search_skip:{t}"
+        if ctx.db.kv_get(k) != day:
+            ctx.db.kv_set(k, day)
+            ctx.db.log_event("claude_search_skip", source=SOURCE,
+                             data={"type": t, "why": f"last {TYPE_SKIP_RUNS} runs over {KNOWN_SKIP:.0%} known firms"})
+    return (out + again)[:n]
 
 
 # ---------------------------------------------------------------- one run
@@ -220,6 +268,7 @@ def blocked_domains(db=None) -> list[str]:
 def prompt(type_text: str, area: str) -> tuple[str, str]:
     system = (f"Find small independent {type_text} with an office in or near {area}, England. "
               'Return JSON {"firms":[{"name":"...","website":"..."}]} with at most ' + str(MAX_FIRMS) + " firms. "
+              "Prefer limited companies (Ltd or LLP) that have their own website; leave out sole traders. "
               "Website = the firm's own homepage, exactly as seen in your search results. Do not include people's "
               "names, emails or phone numbers. Exclude directories, portals, franchises, national chains and firms "
               "whose website you did not see in the results. Answer with the JSON object only.")

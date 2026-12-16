@@ -95,6 +95,7 @@ def test_request_asks_only_for_names_and_homepages(on):
     body = api.calls[0]
     assert "allowed_domains" not in tool
     assert "Do not include people's names, emails or phone numbers" in body["system"]
+    assert "Prefer limited companies (Ltd or LLP) that have their own website" in body["system"]
     assert body["model"] == C.MODEL
 
 
@@ -111,7 +112,7 @@ def test_run_keeps_only_websites_seen_in_the_results_and_nothing_else(on):
                                  (firms["alphablocks.co.uk"]["id"],)))
     assert ev["name_placeholder"] is True
     assert firms["alphablocks.co.uk"]["website"] == "https://alphablocks.co.uk/"
-    assert firms["alphablocks.co.uk"]["segment"] == "core" and firms["alphablocks.co.uk"]["area"]
+    assert firms["alphablocks.co.uk"]["segment"] == "finders" and firms["alphablocks.co.uk"]["area"]   # leak detection first
     dump = json.dumps([dict(r) for t in ("firms", "events", "claude_ws_runs", "keywords", "spend")
                        for r in on.db.all(f"SELECT * FROM {t}")], default=str)
     for personal in ("john@", "John Smith", "8123 4567", "Beta PM"):
@@ -177,15 +178,56 @@ def test_ticks_are_small_and_paced(on):
     assert len(api.calls) == 2 + C.RUNS_PER_TICK                             # never more than a few per tick
 
 
-def test_order_outer_and_towns_first_core_types_first(on):
+def test_order_winner_types_first_in_the_commuter_ring(on):
     ps = C.pairs(on.tunables)
-    areas_first = [a for a, _t in ps[:40]]
-    assert not set(areas_first) & C.INNER
-    assert all(t[4] == 0 for _a, t in ps[:100])                              # core types first
-    assert ps[0][0] in on.tunables.get("areas", "boroughs") and ps[1][0] == ps[0][0]   # an outer borough first
-    towns = set(on.tunables.get("areas", "towns"))
-    assert any(a in towns for a, _t in ps[:12])                              # towns alternate with boroughs
-    assert all(a in C.INNER for a, _t in ps[-len(C.INNER) * len(C.TYPES):])  # inner London last
+    towns = list(on.tunables.get("areas", "towns"))
+    winners = {t[0] for t in C.TYPES if t[4] == 0}
+    assert {"leak detection", "EICR testing", "fire door inspection", "fire risk assessors", "asbestos surveys",
+            "serviced accommodation", "housing associations"} == winners
+    n0 = len(towns) * len(winners)
+    assert all(a in towns and t[0] in winners for a, t in ps[:n0])          # winners x commuter towns first
+    assert ps[0][0] == towns[0]
+    assert all(t[0] in winners and a not in towns and a not in C.INNER for a, t in ps[n0:n0 + 5])   # then outer
+    last = [t[0] for _a, t in ps[-50:]]
+    assert set(last) <= {"block managers", "RMC/RTM agents"}                 # known firms: last
+    assert all(a in C.INNER for a, _t in ps[-len(C.INNER):])
+
+
+def _run(on, ftype, area, in_results, added, days_ago=0):
+    on.db.executescript(C.SCHEMA)
+    from leadbot.finder import keywords
+    kid = keywords.ensure(on, C.query_of(ftype, area), C.SOURCE, "finders", area)
+    on.db.execute("UPDATE keywords SET runs=runs+1 WHERE id=?", (kid,))
+    ts = f"2026-12-{16 - days_ago:02d} 10:00:00" if days_ago < 16 else "2026-11-01 10:00:00"
+    on.db.execute("INSERT INTO claude_ws_runs(ts, keyword_id, area, ftype, stage, ok, in_results, added) "
+                  "VALUES (?,?,?,?,?,?,?,?)", (ts, kid, area, ftype, "pilot", 1, in_results, added))
+
+
+def test_a_type_whose_last_two_runs_were_mostly_known_is_skipped(on):
+    towns = list(on.tunables.get("areas", "towns"))
+    _run(on, "leak detection", towns[0], 10, 1)                    # 90% known
+    _run(on, "leak detection", towns[1], 10, 0)                    # 100% known
+    assert C.saturated_types(on.db) == {"leak detection"}
+    picked = C.next_pairs(on, 20)
+    assert picked and not any(t[0] == "leak detection" for _a, t, _k in picked)
+    assert on.db.one("SELECT 1 FROM events WHERE type='claude_search_skip'")
+    _run(on, "EICR testing", towns[0], 10, 1)
+    _run(on, "EICR testing", towns[1], 10, 5)                      # 50% known: still runs
+    assert "EICR testing" not in C.saturated_types(on.db)
+
+
+def test_reruns_after_30_days_never_for_pairs_that_were_mostly_known(on):
+    towns = list(on.tunables.get("areas", "towns"))
+    for a, t in C.pairs(on.tunables):                                # every pair has run (40 days ago)
+        from leadbot.finder import keywords
+        kid = keywords.ensure(on, C.query_of(t[0], a), C.SOURCE, t[3], a)
+        on.db.execute("UPDATE keywords SET runs=1 WHERE id=?", (kid,))
+    on.db.executescript(C.SCHEMA)
+    _run(on, "EICR testing", towns[2], 10, 6, days_ago=40)          # 40% known -> may run again
+    _run(on, "fire door inspection", towns[2], 10, 1, days_ago=40)  # 90% known -> never again
+    _run(on, "asbestos surveys", towns[3], 10, 6, days_ago=3)       # too recent
+    got = [(a, t[0]) for a, t, _k in C.next_pairs(on, 50)]
+    assert got == [(towns[2], "EICR testing")]
 
 
 def _pilot(on, runs, fc):
