@@ -304,8 +304,8 @@ checker:
 
 daily_report_time: "18:00"
 voice:                             # B4 16 Dec: AI phone calls to firms that agreed to hear from ConstFix (leadbot/voice/).
-  enabled: false                   # OFF. Ray (16 Dec 20:46 Tbilisi): 159 block-management firms consented to AI calls
-  monthly_cap_gbp: 0               # from ConstFix; he keeps the agreements. Calls need ALL of: enabled, a cap > 0,
+  enabled: true                    # TEST CALLS ONLY (lead 17 Dec, test_only below). Ray (16 Dec 20:46 Tbilisi): 159 firms consented to AI calls
+  monthly_cap_gbp: 5               # lead 17 Dec: test-call budget only. from ConstFix; he keeps the agreements. Calls need ALL of: enabled, a cap > 0,
   est_gbp_per_call: 0.05           # the line set up (SIP_* or TWILIO_* keys on the Settings page), Ray's approval of
   transport: sip                   # the wording (voice/script.py) and the consent list uploaded in the app. sip =
   window:                          # Ray's switchboard number via Asterisk + Pipecat (compose profile 'voice');
