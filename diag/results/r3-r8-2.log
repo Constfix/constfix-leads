@@ -1,0 +1,35 @@
+== diag r3-r8-2 at 2026-12-16T19:38:11Z (server time UTC) ==
+
+$ sql: SELECT source, COUNT(*) AS n, MAX(created_at) AS last FROM firms WHERE source IN ('directory:tpo','directory:rics') GROUP BY source
+source	n	last
+directory:rics	33	2026-12-16 14:51:06
+directory:tpo	220	2026-12-16 14:50:23
+(2 row(s))
+
+$ sql: SELECT type, source, COUNT(*) AS n, MAX(ts) AS last FROM events WHERE ts >= '2026-12-16 19:12' AND (source LIKE 'directory:%' OR data LIKE '%propertyombudsman%' OR data LIKE '%rics.org%') GROUP BY type, source
+type	source	n	last
+(0 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('job_last:discovery', 'job_last:recheck', 'job_last:member_lists')
+key	value
+job_last:discovery	2026-12-16T19:35:09.028717+00:00
+job_last:member_lists	2026-12-15T20:51:49.779695+00:00
+job_last:recheck	2026-12-16T19:09:17.411088+00:00
+(3 row(s))
+
+$ sql: SELECT source, COUNT(*) AS n FROM firms WHERE created_at >= '2026-12-16 19:12' GROUP BY source ORDER BY n DESC
+source	n
+claude_ws	19
+ico	19
+(2 row(s))
+
+$ logs leadbot --since 40m --tail 5000 --grep tpo|TPO|rics|RICS|propertyombudsman|never read|terms forbid
+
+
+$ leadbot rotation_watch --report
+Rotation watch (since 16 Dec 15:20 UTC, 7-day rotation): accepted 53 | stops 1 (1.89/100) | complaints 0 | first contact 3/402 (0.75/100, 7 days) | ratio x2.53 | collecting 53/300
+  no rule holds
+
+$ sql: SELECT f.id, f.channel FROM firms f WHERE f.id IN (687, 870, 2164, 2168, 3424, 3551, 4159, 694) AND f.channel != 'none'
+id	channel
+(0 row(s))
