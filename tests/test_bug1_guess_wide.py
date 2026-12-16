@@ -1,0 +1,73 @@
+"""BUG1 16 Dec: only ~2% of name-passing Companies House companies get a website. Wider domain shapes
+(candidates_wide), a trace of why a lookup ended, and the read-only before / after sample (finder.guess_sample)."""
+import importlib.util
+import sys
+from pathlib import Path
+
+import httpx
+import pytest
+
+from leadbot.finder import ch_bulk, guess, guess_sample
+
+
+def test_wide_shapes_come_after_todays_and_stay_bounded():
+    for n in ("SMITH & JONES LETTINGS LTD", "ACME LETTINGS MANAGEMENT LTD", "FAIRDEAL PROPERTIES LTD",
+              "THE ARCHER & BOW ESTATES LTD", "LONDON ESTATES LTD"):
+        base, wide = guess.candidates(n), guess.candidates_wide(n)
+        assert wide[:len(base)] == base and len(wide) <= guess.WIDE_MAX and len(set(wide)) == len(wide)
+    w = guess.candidates_wide("SMITH & JONES LETTINGS LTD")
+    assert "smithandjones.co.uk" in w and "smith-jones.co.uk" in w
+    assert "acmelettings.uk" in guess.candidates_wide("ACME LETTINGS MANAGEMENT LTD")
+    assert "london.co.uk" not in guess.candidates_wide("LONDON ESTATES LTD")      # a place alone is no domain
+
+
+def _client(pages):
+    def handler(req):
+        host = req.url.host.removeprefix("www.")
+        if req.url.path == "/robots.txt":
+            return httpx.Response(404)
+        if host in pages:
+            return httpx.Response(200, text=pages[host])
+        return httpx.Response(404)
+    return httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
+
+
+def test_trace_says_why_and_wide_shapes_find_the_site(monkeypatch):
+    live = {"smithandjones.co.uk": "<h1>Smith and Jones Lettings Ltd</h1><p>Company no. 01234567</p>",
+            "smithjoneslettings.co.uk": "<h1>Smith Jones Lettings - domain for sale</h1><p>Buy this domain</p>"}
+    monkeypatch.setattr(guess, "resolves", lambda h: h.removeprefix("www.") in live)
+    client = _client(live)
+    tr = []
+    g = guess.guess(client, "UA", "SMITH & JONES LETTINGS LTD", "01234567", "N1 1AA", trace=tr)
+    assert g.site is None
+    assert guess_sample.why(tr, g) == "parked / for sale"
+    tr2 = []
+    g2 = guess.guess(client, "UA", "SMITH & JONES LETTINGS LTD", "01234567", "N1 1AA", trace=tr2,
+                     candidates_for=guess.candidates_wide, max_fetches=5)
+    assert g2.site == "https://smithandjones.co.uk/" and g2.proof == "company_no"
+
+
+def test_sample_report_is_read_only_and_counts_before_after(ctx, monkeypatch):
+    ch_bulk.ensure_table(ctx)
+    for i, nm in enumerate(["SMITH & JONES LETTINGS LTD", "NOWHERE ESTATES LTD"]):
+        ctx.db.execute("INSERT INTO ch_bulk(company_no, name, sic, state, postcode) VALUES (?,?,?,?,?)",
+                       (f"0123456{i}", nm, "68320", "done", "N1 1AA"))
+    live = {"smithandjones.co.uk": "<h1>Smith and Jones Lettings Ltd</h1><p>Company no. 01234560</p>"}
+    monkeypatch.setattr(guess, "resolves", lambda h: h.removeprefix("www.") in live)
+    before = ctx.db.scalar("SELECT COUNT(*) FROM kv")
+    out = guess_sample.run(ctx.db, _client(live), "UA", "68320", 50)
+    assert "before: 0 of 2 found a site" in out and "after: 1 of 2 found a site" in out
+    assert "no candidate domain resolves" in out and "Wider shapes: +1 site(s) on 2" in out
+    assert ctx.db.scalar("SELECT COUNT(*) FROM kv") == before
+    assert not ctx.db.scalar("SELECT COUNT(*) FROM ch_bulk WHERE site IS NOT NULL")
+
+
+def test_allowlisted_with_safe_options_only():
+    spec = importlib.util.spec_from_file_location("upd_core_bug1g", Path(__file__).parents[1] / "deploy/updater/core.py")
+    core = importlib.util.module_from_spec(spec)
+    sys.modules["upd_core_bug1g"] = core
+    spec.loader.exec_module(core)
+    assert core.parse_request("leadbot finder.guess_sample --sic 68320 --n 50\n")
+    for bad in ("leadbot finder.guess_sample --n 500\n", "leadbot finder.guess_sample --sic 1\n"):
+        with pytest.raises(core.RequestRejected):
+            core.parse_request(bad)

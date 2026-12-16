@@ -1,0 +1,121 @@
+"""Read-only: why do most name-passing Companies House companies get no website, and would wider domain shapes help?
+(BUG1 16 Dec, coordinator: only ~2% of looked-up companies get a site.)
+
+    python -m leadbot.finder.guess_sample [--sic 68320] [--n 50] [--seed 1]
+
+Takes up to --n register companies (ch_bulk) of that SIC code that were looked up and got no website, and looks each
+up again twice, the way the finder does (DNS, robots.txt, at most a few polite GETs, honest user agent; the site is
+taken only with proof: company number, registered postcode + a name word, or the full name):
+  before - today's candidates() (13 shapes, 3 fetches, 8 s);
+  after  - candidates_wide() (up to 30 shapes, 5 fetches, 12 s).
+Prints why each lookup ended (no candidate / nothing resolves / robots.txt / no answer / parked / another firm's
+site / names the firm but no proof) and the before / after hit rate. Nothing is stored (database read-only, no
+guess cache written).
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from . import guess as G
+
+WIDE_FETCHES, WIDE_DEADLINE = 5, 12.0
+
+
+def sample(db, sic: str, n: int, seed: int) -> list[dict]:
+    rows = db.all("SELECT company_no, name, postcode, prev_names FROM ch_bulk WHERE sic=? AND state='done' "
+                  "AND site IS NULL AND skipped IS NULL ORDER BY random() LIMIT ?", (sic, max(1, min(int(n), 50))))
+    return [dict(r) for r in rows]
+
+
+def why(trace: list[dict], g) -> str:
+    """One plain reason for a lookup that found nothing."""
+    if g.site:
+        return f"found ({g.proof})"
+    steps = {t["step"] for t in trace}
+    cand = next((t for t in trace if t["step"] == "candidates"), {})
+    if not cand.get("n") and not cand.get("alt"):
+        return "no candidate domains"
+    dns = next((t for t in trace if t["step"] == "dns"), {})
+    if not dns.get("fetching"):
+        return "no candidate domain resolves"
+    results = [t.get("result", "") for t in trace if t["step"] == "fetch"]
+    for r in ("names the firm, no proof", "parked / for sale", "another firm's site"):
+        if r in results:
+            return r
+    if "time box" in steps:
+        return "time box"
+    if any(r == "robots.txt refuses" for r in results):
+        return "robots.txt refuses"
+    return "no answer / HTTP error" if results else "nothing fetched"
+
+
+def run(db, client, ua: str, sic: str = "68320", n: int = 50, seed: int = 1, workers: int = 8,
+        look=None) -> str:
+    rows = sample(db, sic, n, seed)
+    if not rows:
+        return f"no looked-up {sic} companies without a website"
+    import json
+
+    def one(r):
+        alts = tuple(json.loads(r["prev_names"]) if r.get("prev_names") else ())
+        out = {}
+        for mode, kw in (("before", {}), ("after", {"candidates_for": G.candidates_wide,
+                                                     "max_fetches": WIDE_FETCHES, "deadline_s": WIDE_DEADLINE})):
+            tr: list = []
+            try:
+                g = (look or G.guess)(client, ua, r["name"], r["company_no"], r["postcode"], alt_names=alts,
+                                      trace=tr, **kw)
+            except Exception as e:                       # noqa: BLE001 - one odd site never stops the sample
+                g = G.Guess(None, 0, 0.0, f"error ({type(e).__name__})")
+            out[mode] = (g, tr)
+        return r, out
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        res = list(pool.map(one, rows))
+    lines = [f"Website lookups again for {len(rows)} SIC {sic} companies that got no site (read-only, nothing stored)"]
+    totals = {}
+    for mode in ("before", "after"):
+        c = Counter(why(o[mode][1], o[mode][0]) for _r, o in res)
+        hits = sum(1 for _r, o in res if o[mode][0].site)
+        totals[mode] = hits
+        lines.append(f"{mode}: {hits} of {len(rows)} found a site ({hits / len(rows):.0%})")
+        for k, v in c.most_common():
+            lines.append(f"    {v:3}  {k}")
+    lines.append("Per company (before -> after; resolving candidates):")
+    for r, o in res:
+        b, a = o["before"], o["after"]
+        dns = next((t.get("resolving") for t in a[1] if t["step"] == "dns"), []) or []
+        lines.append(f"  {r['name'][:46]:46} {why(b[1], b[0])[:28]:28} -> {why(a[1], a[0])[:28]:28}"
+                     f" {a[0].site or ''} {' '.join(dns[:4])}")
+    gain = totals["after"] - totals["before"]
+    lines.append(f"Wider shapes: {gain:+d} site(s) on {len(rows)} ({gain / len(rows):+.0%} of lookups)")
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m leadbot.finder.guess_sample",
+                                 description="Read-only: why name-passing companies get no website; before / after.")
+    ap.add_argument("--sic", default="68320")
+    ap.add_argument("--n", type=int, default=50)
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--db", help="database path (default: the bot's)")
+    a = ap.parse_args(argv)
+    import httpx
+
+    from ..audit import RODB
+    from ..config import load_settings
+    from ..http import USER_AGENT
+    st = load_settings()
+    db = RODB(Path(a.db) if a.db else st.db_path)
+    client = httpx.Client(headers={"User-Agent": USER_AGENT, "Accept-Language": "en-GB,en;q=0.8"},
+                          follow_redirects=True, timeout=20.0)
+    print(run(db, client, USER_AGENT, a.sic, a.n, a.seed))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

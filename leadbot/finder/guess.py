@@ -215,6 +215,48 @@ def candidates(name: str) -> list[str]:
     return out[:13]
 
 
+# BUG1 16 Dec: more shapes small firms use for their domain, tried after candidates() (the website step finds a site
+# for only ~2% of name-passing Companies House companies). Measured before / after on a live sample with
+# finder/guess_sample.py; the proof rules are the same (number / registered postcode / the full name).
+FILLER = {"management", "managing", "services", "solutions", "group", "company", "uk", "co", "of", "holdings"}
+WIDE_TLDS = (".co.uk", ".com", ".uk", ".london", ".net")
+WIDE_MAX = 30
+
+
+def candidates_wide(name: str) -> list[str]:
+    out = list(candidates(name))
+    clean = LEGAL.sub(" ", name or "")
+    raw = re.sub(r"[^a-z0-9& ]+", " ", clean.lower()).replace("&", " and ").split()
+    toks = [t for t in name_tokens(clean) if t not in ("and", "the")]
+    distinct = [t for t in toks if t not in GENERIC]
+    gens = [t for t in toks if t in GENERIC and t not in FILLER]
+    kept = [t for t in toks if t not in FILLER]
+    labels: list[str] = []
+    if "and" in raw[1:-1] and distinct:                                    # 'Smith & Jones' -> smithandjones
+        w = [t for t in raw if t in distinct or t == "and"]
+        while w and w[0] == "and":
+            w.pop(0)
+        while w and w[-1] == "and":
+            w.pop()
+        if "and" in w:
+            labels += ["".join(w), "".join(w + gens[:1])]
+    if kept and kept != toks:
+        labels += ["".join(kept), "-".join(kept)]                         # 'Acme Lettings Management' -> acmelettings
+    if distinct:
+        labels += ["".join(distinct) + g for g in gens]                    # acme + estates / property / homes ...
+        labels += ["-".join(distinct + [g]) for g in gens[:1]]
+        if len(distinct) >= 2:
+            labels.append("-".join(distinct))
+    if len(distinct) == 1 and distinct[0] in PLACES:
+        labels = [lab for lab in labels if lab.replace("-", "") != distinct[0]]
+    for lab in dict.fromkeys(labels):
+        for tld in WIDE_TLDS:
+            d = lab + tld
+            if len(lab.replace("-", "")) >= 5 and len(lab) <= 63 and d not in out:
+                out.append(d)
+    return out[:WIDE_MAX]
+
+
 # ---------------------------------------------------------------- network (patchable in tests)
 def resolves(host: str) -> bool:
     try:
@@ -465,11 +507,14 @@ def _mentions_name(html: str, name: str, domain: str = "") -> bool:
 
 def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = None, postcode: str | None = None,
           deadline_s: float = DEADLINE_S, alt_names: tuple[str, ...] | list[str] = (),
-          cache: LookupCache | None = None, candidates_for=None) -> Guess:
+          cache: LookupCache | None = None, candidates_for=None, trace: list | None = None,
+          max_fetches: int = MAX_FETCHES) -> Guess:
     """alt_names: previous company names. Their domains are tried after the current name's (a renamed firm often
     keeps its old domain). A page only counts for an old name with hard proof (company number, or registered
     postcode + a word of that name): someone else may use the old name now.
-    candidates_for: another domain list for the current name (finder/rsh.py: .org.uk first); same proof rules."""
+    candidates_for: another domain list for the current name (finder/rsh.py: .org.uk first); same proof rules.
+    trace: a list that gets one dict per step (BUG1 16 Dec, finder/guess_sample.py: why no site was found)."""
+    note = trace.append if trace is not None else (lambda _d: None)
     t0 = time.monotonic()
     left = lambda: deadline_s - (time.monotonic() - t0)          # noqa: E731
     cands = [d for d in (candidates_for or candidates)(name) if not site_blocked(d)]
@@ -479,43 +524,56 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
         for a in alts:
             alt_doms += [d for d in candidates(a)[:ALT_CANDIDATES]
                          if not site_blocked(d) and d not in cands and d not in alt_doms]
+    note({"step": "candidates", "n": len(cands), "alt": len(alt_doms)})
     if not cands and not alt_doms:
         return Guess(None, 0, 0.0, "no candidate domains")
     hosts = [h for d in cands + alt_doms for h in (d, "www." + d)]
     look = cache.resolves if cache is not None else resolves
     with ThreadPoolExecutor(max_workers=min(10, len(hosts))) as pool:
         ok = dict(zip(hosts, pool.map(look, hosts)))
-    live = [d for d in cands if ok.get(d) or ok.get("www." + d)][:MAX_FETCHES]
+    resolving = [d for d in cands if ok.get(d) or ok.get("www." + d)]
+    live = resolving[:max_fetches]
     live += [d for d in alt_doms if ok.get(d) or ok.get("www." + d)][:MAX_ALT_FETCHES]
+    note({"step": "dns", "resolving": resolving, "fetching": live})
     tried = 0
     for d in live:
         if left() < 1.0:
+            note({"step": "time box", "dom": d})
             return Guess(None, tried, time.monotonic() - t0, "time box")
         host = d if ok.get(d) else "www." + d
         if cache is not None:
             if cache.is_dead(host):
+                note({"step": "fetch", "dom": d, "result": "dead (cached)"})
                 continue
             cache.wait_host(host)
         tried += 1
-        page = None
+        page, robots_no = None, False
         for scheme in ("https", "http"):
             t = min(FETCH_TIMEOUT_S, max(0.5, left() - 0.5))
             if not _robots_ok(client, f"{scheme}://{host}", ua, min(t, 3.0)):
-                page = None
+                page, robots_no = None, True
                 break
             page = _get(client, f"{scheme}://{host}/", t)
             if page is not None or left() < 1.0:
                 break
         if page is None or page.status_code != 200:
+            note({"step": "fetch", "dom": d, "result": "robots.txt refuses" if robots_no else
+                  f"HTTP {page.status_code}" if page is not None else "no answer"})
             if cache is not None and (page is None or page.status_code >= 400) and left() >= 1.0:
                 cache.mark_dead(host)          # a real failure, not our own time box running out
             continue
         final = homepage(page.final_url) or f"https://{host}/"
         final_dom = (urlparse(final).hostname or "").removeprefix("www.")
         if site_blocked(final_dom):
+            note({"step": "fetch", "dom": d, "result": f"goes to a blocked site ({final_dom})"})
             continue
         from_alt = d in alt_doms                       # this domain only came from a previous name
         pf = proof_of(page.text, name, company_no, postcode, domain=d, strict=True if from_alt else None)
+        if trace is not None and not pf:
+            txt = _text(page.text).lower()[:3000]
+            note({"step": "fetch", "dom": d, "result": "parked / for sale" if PARKED.search(txt) else
+                  "names the firm, no proof" if _mentions_name(page.text, name, d) else "another firm's site",
+                  "final": final_dom})
         if pf:
             return Guess(final, tried, time.monotonic() - t0, "previous name, proved" if from_alt else "names the firm",
                          site_hints(page.text), pf)
