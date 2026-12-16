@@ -1,0 +1,7 @@
+# BUG1: ~1 h after release-20261216-1107 (07:15:44 UTC) - website hit rate (CH API + bulk), found / verified / form-ready (read-only)
+sql: SELECT CASE WHEN ts >= '2026-12-16 07:15:44' THEN 'B12' ELSE 'before (05:00-07:15)' END w, COUNT(*) runs, SUM(json_extract(data,'$.companies')) companies, SUM(json_extract(data,'$.looked_up')) looked_up, SUM(json_extract(data,'$.guessed')) guessed, SUM(json_extract(data,'$.new')) new FROM events WHERE type='ch_run' AND ts >= '2026-12-16 05:00:00' GROUP BY w
+sql: SELECT COUNT(*) runs, SUM(json_extract(data,'$.looked_up')) looked_up, SUM(json_extract(data,'$.guessed')) guessed, SUM(json_extract(data,'$.new')) new, MAX(json_extract(data,'$.left')) left_max, MIN(json_extract(data,'$.left')) left_min FROM events WHERE type='ch_bulk_run' AND ts >= '2026-12-16 07:15:44'
+sql: SELECT f.source, f.status, COALESCE(f.channel,'-') ch, COUNT(*) n FROM firms f WHERE f.created_at >= '2026-12-16 07:15:44' GROUP BY f.source, f.status, ch ORDER BY f.source, n DESC
+sql: SELECT json_extract(f.corporate_evidence,'$.proof') proof, f.status, COUNT(*) n FROM firms f WHERE f.created_at >= '2026-12-16 07:15:44' AND f.source IN ('companies_house','ch_bulk') GROUP BY proof, f.status
+sql: SELECT substr(f.reject_reason,1,60) r, COUNT(*) n FROM firms f WHERE f.created_at >= '2026-12-16 07:15:44' AND f.status='rejected' GROUP BY r ORDER BY n DESC LIMIT 12
+sql: SELECT key, value FROM kv WHERE key IN ('finder_used:ch_requests:2026-12-16')

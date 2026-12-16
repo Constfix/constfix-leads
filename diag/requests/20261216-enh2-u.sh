@@ -1,0 +1,3 @@
+sql: SELECT substr(json_extract(data,'$.why'),1,70) why, COUNT(*) n, COUNT(DISTINCT firm_id) firms FROM events WHERE type='email_held' GROUP BY 1 ORDER BY n DESC
+sql: SELECT e.firm_id, substr(f.name,1,30) name, ROUND(COALESCE(f.potential,0.5),2) pot, json_extract(e.data,'$.to') addr, substr(json_extract(e.data,'$.why'),1,60) why FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='email_held' ORDER BY f.potential DESC LIMIT 30
+sql: SELECT m.id, substr(m.sent_at,12,5) t, m.status, substr(f.name,1,30) name, c.email, substr(m.blocked_reason,1,60) br FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN contacts c ON c.id=m.contact_id WHERE m.channel='email' AND m.created_at >= date('now') ORDER BY m.id
