@@ -1,0 +1,60 @@
+== diag 20261216-fnd1-e at 2026-12-16T10:32:26Z (server time UTC) ==
+
+$ sql: WITH x AS (SELECT f.firm_id, (julianday(MIN(c.ts))-julianday(f.ts))*86400 s FROM events f JOIN events c ON c.firm_id=f.firm_id AND c.source='checker' AND c.type IN ('verified','rejected') AND c.ts >= f.ts WHERE f.type='found' AND f.ts >= datetime('now','-24 hours') GROUP BY f.firm_id) SELECT CASE WHEN s<30 THEN 'a 0-30' WHEN s<60 THEN 'b 30-60' WHEN s<90 THEN 'c 60-90' WHEN s<120 THEN 'd 90-120' WHEN s<180 THEN 'e 120-180' WHEN s<300 THEN 'f 180-300' WHEN s<600 THEN 'g 300-600' WHEN s<1800 THEN 'h 600-1800' ELSE 'i 1800+' END b, COUNT(*) n, ROUND(AVG(s),1) avg FROM x GROUP BY b ORDER BY b
+b	n	avg
+a 0-30	284	20.9
+b 30-60	629	45.7
+c 60-90	578	74.3
+d 90-120	256	101.8
+e 120-180	94	143.7
+f 180-300	82	236.1
+g 300-600	131	438.5
+h 600-1800	275	1109.7
+i 1800+	281	3844.7
+(9 row(s))
+
+$ sql: WITH x AS (SELECT f.firm_id, c.type t, json_extract(c.data,'$.channel') ch, (julianday(MIN(c.ts))-julianday(f.ts))*86400 s FROM events f JOIN events c ON c.firm_id=f.firm_id AND c.source='checker' AND c.type IN ('verified','rejected') AND c.ts >= f.ts WHERE f.type='found' AND f.ts >= datetime('now','-12 hours') GROUP BY f.firm_id) SELECT t, COALESCE(ch,'-') ch, COUNT(*) n, ROUND(AVG(CASE WHEN s < 900 THEN s END),1) avg_under15m, SUM(s < 900) under15m FROM x GROUP BY t, ch ORDER BY n DESC
+t	ch	n	avg_under15m	under15m
+rejected	-	442	190.7	390
+verified	form	113	121.6	109
+verified	email	97	145.7	91
+verified	ray	1	42.0	1
+(4 row(s))
+
+$ sql: SELECT strftime('%m-%d %H', ts) h, COUNT(*) n FROM events WHERE type='found' AND ts >= datetime('now','-8 hours') GROUP BY h ORDER BY h
+h	n
+12-16 03	7
+12-16 04	29
+12-16 05	51
+12-16 06	24
+12-16 07	63
+12-16 08	17
+12-16 09	2
+12-16 10	1
+(8 row(s))
+
+$ sql: SELECT SUM(type='verified' AND json_extract(data,'$.channel')='form') form_ready, COUNT(*) checked, ROUND(100.0*SUM(type='verified' AND json_extract(data,'$.channel')='form')/COUNT(*),1) pct FROM events WHERE type IN ('verified','rejected') AND source='checker' AND ts >= datetime('now','-24 hours')
+form_ready	checked	pct
+808	6369	12.7
+(1 row(s))
+
+$ sql: SELECT SUM(type='verified' AND json_extract(data,'$.channel')='form') form_ready, COUNT(*) checked FROM events WHERE type IN ('verified','rejected') AND source='checker' AND ts >= datetime('now','-3 hours')
+form_ready	checked
+16	113
+(1 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) d FROM events WHERE type IN ('ch_run','discovery_run') AND ts >= datetime('now','-40 minutes') ORDER BY id DESC LIMIT 12
+ts	d
+2026-12-16 10:29:59	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0, "brave": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.159, "def
+2026-12-16 10:29:59	{"companies": 1544, "skip_name": 1226, "skip_seen": 5, "skip_blocked": 3, "looked_up": 10, "lookup_seconds": 21.5, "skip_captcha_site": 1, "skip_rmc": 300, "seconds": 18.0, "new": 0}
+2026-12-16 10:29:11	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.159, "deficit": 1500,
+2026-12-16 10:29:11	{"companies": 1995, "skip_name": 1655, "skip_blocked": 3, "looked_up": 175, "lookup_seconds": 303.6999999999999, "skip_seen": 162, "guessed": 1, "skip_trades_elsewhere": 1, "skip_captcha_site": 2, "seconds": 211.3, "new": 0}
+2026-12-16 10:23:39	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.159, "deficit": 1500,
+2026-12-16 10:23:39	{"companies": 1634, "skip_name": 1610, "looked_up": 16, "lookup_seconds": 16.1, "skip_seen": 5, "skip_blocked": 3, "resting": 1, "seconds": 16.3, "new": 0}
+2026-12-16 10:22:53	{"new": 1, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 1, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.159, "deficit": 1500,
+2026-12-16 10:22:53	{"companies": 2296, "skip_name": 1458, "looked_up": 175, "lookup_seconds": 286.4999999999998, "skip_seen": 160, "skip_rmc": 500, "skip_blocked": 3, "guessed": 1, "seconds": 179.5, "new": 1}
+2026-12-16 10:17:53	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.159, "deficit": 1500,
+2026-12-16 10:17:53	{"companies": 1343, "skip_rmc": 296, "skip_name": 1034, "looked_up": 6, "lookup_seconds": 16.0, "skip_blocked": 5, "skip_seen": 2, "skip_captcha_site": 1, "seconds": 17.2, "new": 0}
+2026-12-16 10:15:36	{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "companies_house": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 12, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 1500, "form_ready": 0, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.159, "deficit": 1500,
+2026-12-16 10:15:36	{"resting": 3, "companies": 564, "skip_name": 486, "skip_blocked": 3, "looked_up": 8, "lookup_seconds": 12.1, "skip_captcha_site": 1, "skip_rmc": 66, "guessed": 1, "skip_seen": 1, "seconds": 12.6, "new": 0}
+(12 row(s))
