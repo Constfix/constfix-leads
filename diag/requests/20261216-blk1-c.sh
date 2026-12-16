@@ -1,0 +1,3 @@
+sql: SELECT id, query FROM keywords WHERE source='companies_house' AND query LIKE 'sic:98000 %' AND query NOT LIKE 'sic:98000 London ~%' ORDER BY id
+sql: SELECT COUNT(*) n, SUM(status='verified') v, SUM(channel='form' AND status IN ('verified','contacted')) form FROM firms WHERE created_at >= datetime('now','-2 days') AND status NOT IN ('found','checking')
+sql: SELECT COALESCE(substr(source,1,instr(source||':',':')-1),'-') src, COUNT(*) checked, SUM(status IN ('verified','contacted','replied')) ok, SUM(status IN ('verified','contacted','replied') AND channel='form') form FROM firms WHERE created_at >= datetime('now','-2 days') AND status NOT IN ('found','checking') GROUP BY src ORDER BY checked DESC
