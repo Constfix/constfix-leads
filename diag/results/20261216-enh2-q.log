@@ -1,0 +1,7 @@
+== diag 20261216-enh2-q at 2026-12-16T07:25:34Z (server time UTC) ==
+
+$ sql: SELECT e.ts, e.firm_id, substr(f.name,1,36) name, f.domain, json_extract(e.data,'$.rule') rule, substr(json_extract(e.data,'$.reason'),1,70) reason, json_extract(e.data,'$.was.firm_type') ftype, json_extract(e.data,'$.was.channel') ch FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.source='rejudge' AND e.ts > '2026-12-16 06:00' ORDER BY e.id
+ts	firm_id	name	domain	rule	reason	ftype	ch
+2026-12-16 06:49:41	3012	YORK STREET HOMES LTD	yorkstreethomes.com	not_property	cleaning company: another trade, not a firm that hires repair contract	property management firm	none
+2026-12-16 06:52:50	3466	Prime London	primelondonresidential.com	finance_only	not a firm type that hires contractors (finance / investment / advisor	letting agent that manages property	form
+(2 row(s))

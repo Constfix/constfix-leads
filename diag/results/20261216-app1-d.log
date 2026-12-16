@@ -1,0 +1,50 @@
+== diag 20261216-app1-d at 2026-12-16T07:25:34Z (server time UTC) ==
+
+$ sql: SELECT ts, firm_id, substr(json_extract(data,'$.error'),1,220) err FROM events WHERE type='form_error' AND data LIKE '%Timeout 15000ms%' AND ts >= datetime('now','-3 days') ORDER BY id DESC LIMIT 10
+ts	firm_id	err
+2026-12-16 00:39:14	3383	TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("form[data-lbf=\"0\"]")
+
+2026-12-16 00:32:03	2607	TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"2\"]")
+
+2026-12-16 00:26:57	2160	TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"5\"]")
+
+2026-12-15 22:28:40	2326	TimeoutError: Locator.dispatch_event: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lbsend]").first
+
+2026-12-15 22:15:20	3030	TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator resolved to <
+2026-12-15 21:23:59	2614	TimeoutError: Locator.select_option: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"12\"]")
+    - locator res
+2026-12-15 20:21:57	2739	TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator resolved to <
+2026-12-15 19:54:23	2666	TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator resolved to <
+(8 row(s))
+
+$ sql: SELECT ts, firm_id, json_extract(data,'$.secs') secs, json_extract(data,'$.proof') proof, substr(json_extract(data,'$.url'),1,60) url, substr(json_extract(data,'$.fixes'),1,200) fixes FROM events WHERE type='form_sent' AND CAST(json_extract(data,'$.secs') AS REAL) >= 28 AND ts >= datetime('now','-3 days') ORDER BY id DESC LIMIT 10
+ts	firm_id	secs	proof	url	fixes
+2026-12-16 01:50:51	1631	42.1	page	https://primezoneestates.co.uk/	["after 'ion operators offering guaranteed monthly income. ': answered: Property Available From","pressed Send again via the form's own submit (nothing had left the browser)"]
+2026-12-15 23:38:52	1627	63.7	page	https://www.transitionlandpartners.com/	[]
+2026-12-15 21:21:32	2526	46.2	page	https://www.brightfoxlettings.co.uk/contact-us/	[]
+(3 row(s))
+
+$ sql: SELECT substr(ts,1,10) day, COUNT(*) n, SUM(CASE WHEN data LIKE '%Locator.evaluate%' THEN 1 ELSE 0 END) evaluate_timeouts, SUM(CASE WHEN data LIKE '%Locator.fill%' THEN 1 ELSE 0 END) fill_timeouts FROM events WHERE type='form_error' AND ts >= datetime('now','-3 days') GROUP BY day
+day	n	evaluate_timeouts	fill_timeouts
+2026-12-15	22	0	3
+2026-12-16	21	5	0
+(2 row(s))
