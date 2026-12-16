@@ -1,0 +1,53 @@
+<!doctype html><html><head><title>Contact</title>
+<style>
+.MuiSelect-nativeInput { position: absolute; bottom: 0; left: 0; opacity: 0; pointer-events: none; width: 100%; }
+.MuiInputBase-root { position: relative; display: inline-block; min-width: 200px; border: 1px solid #888; padding: 6px; }
+.MuiPopover-root { position: fixed; top: 0; left: 0; right: 0; bottom: 0; }
+.MuiPaper-root { position: absolute; top: 120px; left: 20px; background: #fff; border: 1px solid #333; }
+.PrivateSwitchBase-input { position: absolute; opacity: 0; width: 100%; height: 100%; top: 0; left: 0; margin: 0; cursor: pointer; }
+.MuiSwitch-root { position: relative; display: inline-block; width: 40px; height: 20px; background: #ccc; }
+</style></head><body>
+<!-- CONV1 (live #776 burstone.com, forms.outline): a Material UI form - 'Region *' is a drawn list (div role=combobox,
+     a zero-width space shown, options drawn in a pop-over at the end of the page) over a see-through required
+     <input name=region>; 'I accept the privacy policy' is a MUI switch (see-through checkbox input); a second hidden
+     autosize <textarea> copies the message; Send stays greyed out until name, email, region, message and the switch
+     are all set (their own script). -->
+<h2>Contact</h2>
+<form id="f" class="itnixW_form MuiBox-root" novalidate>
+  <div><label for="un">&#8203;</label><input id="un" name="username" placeholder="Full name" required></div>
+  <div class="MuiFormControl-root"><label id="rl">&#8203; Region *</label>
+    <div class="MuiInputBase-root MuiOutlinedInput-root"><div role="combobox" aria-haspopup="listbox" aria-expanded="false"
+      aria-labelledby="rl sel" id="sel" tabindex="0" class="MuiSelect-select MuiSelect-outlined">&#8203;</div>
+      <input name="region" class="MuiSelect-nativeInput" aria-hidden="true" tabindex="-1" required value=""></div></div>
+  <div><input name="email" type="email" placeholder="Email address" required></div>
+  <div><input name="phone" type="tel" placeholder="Contact number" required></div>
+  <div><label for="msg">Message *</label><textarea id="msg" name="message" placeholder="Message" required></textarea>
+    <textarea aria-hidden="true" readonly tabindex="-1" style="visibility:hidden;position:absolute;overflow:hidden;height:0;top:0;left:0"></textarea></div>
+  <label class="MuiFormControlLabel-root"><span class="MuiSwitch-root"><span class="MuiSwitch-switchBase">
+    <input type="checkbox" name="policy" class="PrivateSwitchBase-input"></span></span>
+    <span class="MuiTypography-root">I accept the privacy policy</span></label>
+  <button type="submit" id="send" disabled>Submit</button>
+</form>
+<p id="ok" style="display:none">Thank you, we will be in touch.</p>
+<script>
+const f = document.getElementById('f'), sel = document.getElementById('sel'), send = document.getElementById('send');
+const region = f.querySelector('input[name=region]');
+const check = () => { send.disabled = !(f.username.value && f.email.value && f.phone.value && region.value &&
+  f.message.value && f.policy.checked); };
+sel.addEventListener('mousedown', () => {
+  const pop = document.createElement('div'); pop.className = 'MuiPopover-root MuiMenu-root'; pop.setAttribute('role', 'presentation');
+  pop.innerHTML = '<div class="MuiPaper-root"><ul role="listbox" class="MuiList-root MuiMenu-list" id="menu-region">' +
+    ['North', 'South East', 'London', 'Midlands'].map(r => '<li role="option" class="MuiMenuItem-root" data-value="' + r + '">' + r + '</li>').join('') + '</ul></div>';
+  document.body.appendChild(pop); sel.setAttribute('aria-expanded', 'true'); sel.setAttribute('aria-controls', 'menu-region');
+  pop.querySelectorAll('li').forEach(li => li.addEventListener('click', () => {
+    region.value = li.dataset.value; sel.textContent = li.dataset.value; pop.remove();
+    sel.setAttribute('aria-expanded', 'false'); sel.removeAttribute('aria-controls'); check(); }));
+});
+f.addEventListener('input', check); f.addEventListener('change', check);
+f.addEventListener('submit', async e => {
+  e.preventDefault(); if (send.disabled) return;
+  await fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams(new FormData(f))});
+  f.style.display = 'none'; document.getElementById('ok').style.display = '';
+});
+</script>
+</body></html>
