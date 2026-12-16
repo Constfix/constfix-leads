@@ -1,0 +1,45 @@
+== diag 20261216-fnd1-f at 2026-12-16T10:34:46Z (server time UTC) ==
+
+$ sql: SELECT substr(json_extract(data,'$.error'),1,120) err, COUNT(*) n, MIN(ts) first, MAX(ts) last FROM events WHERE type='segment_llm_error' AND ts >= datetime('now','-24 hours') GROUP BY err ORDER BY n DESC LIMIT 10
+err	n	first	last
+no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')	205	2026-12-15 23:22:26	2026-12-16 10:23:11
+no JSON in answer (stop=max_tokens, 34 chars, max_tokens=250, head='{"segment": "none", "firm_type": "')	2	2026-12-15 23:26:58	2026-12-15 23:34:55
+no JSON in answer (stop=max_tokens, 98 chars, max_tokens=250, head='{"segment": "none", "firm_type": "online and print r	1	2026-12-15 23:43:08	2026-12-15 23:43:08
+no JSON in answer (stop=max_tokens, 95 chars, max_tokens=250, head='{"segment": "none", "firm_type": "design & build and	1	2026-12-15 23:30:36	2026-12-15 23:30:36
+no JSON in answer (stop=max_tokens, 9 chars, max_tokens=250, head='{"segment')	1	2026-12-15 23:41:31	2026-12-15 23:41:31
+no JSON in answer (stop=max_tokens, 89 chars, max_tokens=250, head='{"segment": "finders", "firm_type": "building consul	1	2026-12-15 23:46:35	2026-12-15 23:46:35
+no JSON in answer (stop=max_tokens, 88 chars, max_tokens=250, head='{"segment": "none", "firm_type": "property developme	1	2026-12-15 23:47:41	2026-12-15 23:47:41
+no JSON in answer (stop=max_tokens, 87 chars, max_tokens=250, head='{"segment": "none", "firm_type": "generic management	1	2026-12-15 23:46:27	2026-12-15 23:46:27
+no JSON in answer (stop=max_tokens, 82 chars, max_tokens=250, head='{"segment": "finders", "firm_type": "fire safety con	1	2026-12-15 23:48:37	2026-12-15 23:48:37
+no JSON in answer (stop=max_tokens, 80 chars, max_tokens=250, head='{"segment": "finders", "firm_type": "legionella wate	1	2026-12-16 01:54:39	2026-12-16 01:54:39
+(10 row(s))
+
+$ sql: SELECT strftime('%m-%d %H', ts) h, COUNT(*) n FROM events WHERE type='rejected' AND json_extract(data,'$.reason') LIKE 'segment check failed%' AND ts >= datetime('now','-24 hours') GROUP BY h ORDER BY h
+h	n
+12-15 23	121
+12-16 00	3
+12-16 01	35
+12-16 02	4
+12-16 03	30
+12-16 04	3
+12-16 05	8
+12-16 06	28
+12-16 07	3
+12-16 08	4
+12-16 09	3
+12-16 10	2
+(12 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.error.where'),1,90) w, substr(json_extract(data,'$.error.error'),1,40) e, COUNT(*) n FROM events WHERE type='rejected' AND json_extract(data,'$.reason') LIKE 'checker error%' AND ts >= datetime('now','-24 hours') GROUP BY w, e ORDER BY n DESC LIMIT 10
+w	e	n
+None	None	51
+(1 row(s))
+
+$ sql: SELECT json_extract(data,'$.reason') r, COUNT(*) n FROM events WHERE type='rejected' AND source='checker' AND json_extract(data,'$.reason')='no verifiable fact' AND ts >= datetime('now','-6 hours')
+r	n
+None	0
+(1 row(s))
+
+$ leadbot ai_guard --report
+🤖 AI $8.82 of $300 this month · $9.30/day, lasts the month
+Last 24 h: $8.82 — finding a quote on their site $4.84 (1591 calls), deciding what kind of firm $3.86 (1673 calls), tidying quotes $0.12 (241 calls), sorting replies $0.01 (7 calls)
