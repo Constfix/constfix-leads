@@ -425,6 +425,13 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
     # ---- channel readiness
     if channel == "email" and not any(contact_sendable(ctx, c) for c in contacts):
         return False, "no sendable published address"
+    from .check import stop_note        # R3 round 4: their own site says no sales approaches / blocks bots
+    try:
+        stop = stop_note(json.loads(firm["form_notes"] or "{}"))
+    except ValueError:
+        stop = None
+    if stop:
+        return False, stop
     if channel == "form":
         notes = json.loads(firm["form_notes"] or "{}")
         if ctx.forms_paused:

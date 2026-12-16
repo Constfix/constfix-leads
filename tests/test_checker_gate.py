@@ -221,7 +221,7 @@ def test_contact_rules(gctx):
     ("UPDATE contacts SET verify_status='unknown'", "email", "first", "no sendable"),
     ("UPDATE contacts SET dead=1", "email", "first", "no sendable"),
     ("UPDATE firms SET channel='form', form_url='https://x.co.uk/c', form_notes='{\"no_solicitation\": true}'",
-     "form", "first", "no usable contact form"),
+     "form", "first", "no sales approaches"),
     ("INSERT INTO messages(firm_id, channel, kind, body, status) SELECT id, 'form', 'first', 'x', 'queued' FROM firms",
      "email", "first", "one channel per touch"),
     ("INSERT INTO kv(key, value) VALUES ('paused', '1')", "email", "first", "paused"),

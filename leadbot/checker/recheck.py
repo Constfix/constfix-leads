@@ -290,3 +290,42 @@ def main(argv: list[str] | None = None, ctx=None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+NO_CONTACT_KEY = "no_contact_swept:"          # no_contact_swept:<firm id> = the channel it had (json; for the undo)
+
+
+def sweep_no_contact(ctx, apply: bool = True) -> list[dict]:
+    """R3 round 4 (16 Dec): verified / contacted firms still on a contact channel whose own site says 'no sales
+    approaches' or blocks bots (check.stop_note; live: #687, #870, #2164, #2168, #3424, #3551, #4159 no sales, #694
+    blocks bots) -> channel 'none'. Reversible: kv no_contact_swept:<id> keeps the channel it had, event
+    channel_changed; undo_no_contact() puts it back. Nothing deleted. Hourly in job recheck (idempotent)."""
+    from .check import stop_note
+    out = []
+    for f in ctx.db.all("SELECT id, name, channel, form_notes FROM firms WHERE status IN ('verified','contacted') "
+                        "AND channel IN ('email','form','assist','ray') AND form_notes IS NOT NULL AND "
+                        "(form_notes LIKE '%no_solicitation%' OR form_notes LIKE '%blocked%')"):
+        why = stop_note(_notes(f))
+        if not why:
+            continue
+        out.append({"id": f["id"], "name": f["name"], "was": f["channel"], "why": why})
+        if not apply:
+            continue
+        cur = ctx.db.execute("UPDATE firms SET channel='none', updated_at=datetime('now') WHERE id=? AND channel=?",
+                             (f["id"], f["channel"]))
+        if cur.rowcount:
+            ctx.db.kv_set(f"{NO_CONTACT_KEY}{f['id']}", json.dumps({"was": f["channel"], "why": why}))
+            ctx.db.log_event("channel_changed", f["id"], "checker", {"from": f["channel"], "to": "none", "reason": why})
+    return out
+
+
+def undo_no_contact(ctx, firm_id: int) -> bool:
+    raw = ctx.db.kv_get(f"{NO_CONTACT_KEY}{firm_id}")
+    if not raw or raw == "undone":
+        return False
+    was = json.loads(raw).get("was")
+    ctx.db.execute("UPDATE firms SET channel=?, updated_at=datetime('now') WHERE id=? AND channel='none'",
+                   (was, firm_id))
+    ctx.db.kv_set(f"{NO_CONTACT_KEY}{firm_id}", "undone")
+    ctx.db.log_event("channel_changed", firm_id, "checker", {"from": "none", "to": was, "reason": "undo no-contact sweep"})
+    return True

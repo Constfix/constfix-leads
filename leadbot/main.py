@@ -217,6 +217,11 @@ def job_recheck(ctx):
         requeue_sic_only(ctx)
     except Exception as e:                  # noqa: BLE001 - never stops the other re-checks
         log.warning("sic-only re-check: %s", e)
+    try:                                    # BLOCKB R3 round 4: 'no sales approaches' / blocks-bots sites -> 'none'
+        from .checker.recheck import sweep_no_contact
+        sweep_no_contact(ctx)
+    except Exception as e:                  # noqa: BLE001
+        log.warning("no-contact sweep: %s", e)
     from .finder.second_chance import second_chance
     second_chance(ctx)
     from .checker.recheck import hourly     # CAPTCHA form leads off the form queue; bad facts re-picked
