@@ -237,6 +237,41 @@ def test_report_counts(rctx, monkeypatch):
     assert "general enquiry form, no CAPTCHA -> forms lane 1" in text and "still no contact form 1" in text
 
 
+def test_forms_lane_no_form_set_asides_are_looked_at_too(rctx, monkeypatch):
+    """Firms the forms lane set aside (channel 'none') because the OLD finder saw no form at send time: same pool.
+    Never a firewall / broken-mail / given-up one, never one skipped by the new finder, never one with a form gone."""
+    db = rctx.db
+
+    def none_firm(key, skip_ts="2026-12-16 01:00:00", reason="no general enquiry form found", extra=None):
+        fid = _email_firm(rctx, key, f"https://{key}.test/", channel="none")
+        db.execute("INSERT INTO events(type, firm_id, source, data, ts) VALUES ('form_skipped', ?, 'forms', ?, ?)",
+                   (fid, json.dumps({"reason": reason}), skip_ts))
+        if extra:
+            db.execute("INSERT INTO events(type, firm_id, source, data) VALUES (?, ?, 'forms', '{}')", (extra, fid))
+        return fid
+    old = none_firm("old")
+    blocked_msg = none_firm("blockedmsg")
+    db.execute("INSERT INTO messages(firm_id, channel, kind, body, status) VALUES (?, 'form', 'first', 'x', 'blocked')",
+               (blocked_msg,))
+    new = none_firm("new", skip_ts="2026-12-16 05:00:00")                   # the current finder said so
+    firewall = none_firm("firewall", extra="form_rerouted")
+    other = none_firm("other", reason="their form has a CAPTCHA")
+    sent = none_firm("sent")
+    db.execute("INSERT INTO messages(firm_id, channel, kind, body, status, sent_at) VALUES "
+               "(?, 'form', 'first', 'x', 'failed', '2026-12-15 10:00:00')", (sent,))
+    got = {f["id"] for f in R.candidates(rctx)}
+    assert got == {old, blocked_msg}, (got, new, firewall, other, sent)
+    make = _fake_look(monkeypatch, {"old": FORM, "blockedmsg": {"has_form": False}})
+    assert R.run(rctx, session_factory=make)["moved"] == 1
+    f = db.one("SELECT * FROM firms WHERE id=?", (old,))
+    assert f["channel"] == "form" and f["form_url"] == FORM["form_url"]
+    assert json.loads(db.scalar("SELECT data FROM events WHERE type=? AND firm_id=?", (R.EVENT, old)))["from"] == "none"
+    assert db.scalar("SELECT channel FROM firms WHERE id=?", (blocked_msg,)) == "none"
+    from leadbot.forms.submit import pick_firms
+    assert old in [r["id"] for r in pick_firms(rctx, 50)]
+    assert R.undo(rctx, apply=True)["restored"] == 1 and db.scalar("SELECT channel FROM firms WHERE id=?", (old,)) == "none"
+
+
 # ------------------------------------------------------------------ the real finder, end to end
 def test_lets_connect_contact_page_moves_an_email_firm_to_forms(fctx, site, browser):
     """Live 16 Dec shape: the old finder only followed 'contact / enquire' links; this firm's contact page is linked
