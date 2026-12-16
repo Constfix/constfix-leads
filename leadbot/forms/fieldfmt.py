@@ -26,6 +26,30 @@ INTL_HINT = re.compile(r"\biti\b|intl-tel|iti__|international|e\.?164|country\s*
 SPACES_PH = re.compile(r"\d[\d]*\s+\d")                     # a placeholder that shows spaces: '020 1234 5678'
 
 
+# BUG2 (live 15 Dec, perfectstaymanagement 'Message | Max 120 characters': our full message went into it and their
+# script refused it without a word): a length limit written in words - label, placeholder, help text, a '0/120'
+# counter, or the site's own error after Send ('Please enter no more than 120 characters.') - counts like maxlength
+CHAR_LIMIT = re.compile(
+    r"(?P<lt>less\s+than|fewer\s+than|under)\s*(?P<n1>\d{2,5})\s*(?:characters?|chars?|letters?)\b|"
+    r"(?:max(?:imum)?\.?|up\s+to|no\s+more\s+than|not\s+(?:be\s+)?(?:more|longer)\s+than|at\s+most|"
+    r"limit(?:ed)?\s+(?:of|to)|cannot\s+exceed|must\s+not\s+exceed|exceed)\s*:?\s*(?P<n2>\d{2,5})\s*"
+    r"(?:characters?|chars?|letters?)\b|"
+    r"(?P<n3>\d{2,5})\s*(?:characters?|chars?)\s*(?:max(?:imum)?|limit|or\s+(?:less|fewer)|allowed|remaining|left)\b|"
+    r"(?<![\d/])0\s*/\s*(?P<n4>\d{2,5})\b", re.I)
+
+
+def text_limit(text: str) -> int | None:
+    """The smallest character limit a box's words state ('Max 120 characters', 'up to 500 characters', '0/250',
+    'Please enter no more than 120 characters.', 'less than 300 characters' -> 299), or None."""
+    best = None
+    for m in CHAR_LIMIT.finditer(text or ""):
+        n = next(int(m.group(k)) for k in ("n1", "n2", "n3", "n4") if m.group(k))
+        n = n - 1 if m.group("lt") else n
+        if n >= 20 and (best is None or n < best):           # never a tiny number read out of context
+            best = n
+    return best
+
+
 def _rx(pattern: str):
     if not pattern:
         return None
@@ -150,6 +174,11 @@ FIELD_ERRORS_JS = r"""
     let s = el.nextElementSibling;
     for (let k = 0; s && k < 4; k++, s = s.nextElementSibling) { const t = errText(s); if (t) { words.push(t); break; }
       for (const c of s.querySelectorAll ? s.querySelectorAll('*') : []) { const t2 = errText(c); if (t2) { words.push(t2); break; } } }
+    // BUG2: Contact Form 7 puts its words in <span class="wpcf7-not-valid-tip"> inside the box's wrap - for a tick box
+    // group several levels up from the box itself (live 16 Dec nriglobalservices: 'Please fill out this field.')
+    const cf7 = el.closest('.wpcf7-form-control-wrap');
+    if (cf7 && !words.length) for (const t of cf7.querySelectorAll('.wpcf7-not-valid-tip'))
+      if (vis(t) && txt(t)) { words.push(txt(t)); break; }
     let w = el.parentElement;
     for (let k = 0; w && w !== f && k < 3 && !words.length; k++, w = w.parentElement) {
       if (w.querySelectorAll('input, select, textarea').length > 3) break;
@@ -235,6 +264,26 @@ def candidates_for(kind: str, f: dict, st: dict, words: str = "") -> list[str]:
     return []
 
 
+def refit_message(page, form: dict, st: dict, i: str, words: str) -> str | None:
+    """Their error names a length limit on OUR message box: our message in its whole-sentence shorter version that fits
+    (submit.fit_message - never cut mid-sentence). -> what changed, or None (no limit / nothing honest fits)."""
+    limit = text_limit(words)
+    ours = (st.get("identity") or {}).get("message") or ""
+    if not limit or not ours or st.get("message_refit_limit") == limit:
+        return None
+    from .submit import fit_message
+    st["message_refit_limit"] = limit
+    fitted = fit_message(ours, limit)
+    if not fitted:
+        st["message_too_long"] = limit
+        return None
+    if not _set(page, form, i, fitted):
+        return None
+    st["message_refit"] = fitted
+    st.setdefault("typed", {})[i] = fitted
+    return f"message shortened to their {limit}-character limit (whole sentences)"
+
+
 def refit(page, form: dict, st: dict, errs: list[dict]) -> list[str]:
     """Put each flagged box we filled in its next format that its rules allow. -> what changed ('phone as 0203...')."""
     info, roles = st.get("field_info") or {}, st.get("roles") or {}
@@ -244,6 +293,11 @@ def refit(page, form: dict, st: dict, errs: list[dict]) -> list[str]:
         i = str(e.get("i"))
         kind = kind_of(e, roles)
         if not kind or i == "None":
+            continue
+        if kind == "message":
+            fx = refit_message(page, form, st, i, e.get("words") or "")
+            if fx:
+                done.append(fx)
             continue
         f = info.get(i) or {"type": e.get("type")}
         seen = tried.setdefault(i, [])

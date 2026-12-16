@@ -651,6 +651,14 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
     'Yes') only when it is true for us, never 'I am a tenant'; an age box gets identity.form_age; a required box
     hidden behind a styled list ('Region', 'Location'...) is answered in the browser (widgets.py: act custom_choice)."""
     plan: list[dict] = []
+    from .fieldfmt import text_limit                   # BUG2: 'Max 120 characters' in words counts like maxlength
+    lims = []
+    for f in form["fields"]:
+        lim = text_limit(" ".join((f.get("label") or "", f.get("ph") or "", f.get("note") or "")))
+        if lim and f.get("tag") in ("input", "textarea") and (not f.get("maxlen") or lim < int(f["maxlen"])):
+            f = {**f, "maxlen": lim}
+        lims.append(f)
+    form = {**form, "fields": lims}
     fields_out, unfillable, blockers, captcha = [], [], [], captcha_signals(info)
     tickbox_label, marketing, message_seen, resident_field, flat_req = "", 0, False, False, False
     marketing_ticked: list[str] = []
