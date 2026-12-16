@@ -766,6 +766,11 @@ def job_hygiene(ctx):
         quarantine_glued(ctx)
     except Exception as e:
         log.warning("quarantine_glued failed: %s", type(e).__name__)
+    try:            # BLOCKB review A1: residents' block office-holders' addresses (directors@ ...) marked 'bad'
+        from .checker.blocks import recheck_contacts
+        recheck_contacts(ctx)
+    except Exception as e:
+        log.warning("block recheck_contacts failed: %s", type(e).__name__)
     try:            # BLOCKB 16 Dec: addresses read from a page without their first letter ('troudgreen@')
         from .checker.email_cleanup import recheck_cut
         recheck_cut(ctx)

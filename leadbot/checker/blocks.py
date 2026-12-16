@@ -125,28 +125,41 @@ def own_host(url: str | None, domains) -> bool:
                               for d in {(x or "").lower().removeprefix("www.") for x in domains} if d)
 
 
-# words a block company's shared / office-holder mailboxes are made of (plus the checker's generic words and digits)
-ROLE_LOCAL = {"secretary", "companysecretary", "cosec", "chair", "chairman", "chairperson", "chairwoman", "board",
-              "theboard", "directors", "thedirectors", "director", "residents", "resident", "committee", "rtm", "rmc",
-              "freeholder", "freeholders", "freehold", "leaseholders", "leaseholder", "owners", "members", "company",
-              "association", "ra", "residentsassociation", "management", "managementcompany", "estate", "building",
-              "block", "the", "and", "of", "ltd", "limited", "court", "house", "mansions", "lodge", "tower", "towers"}
+# Review A1 (16 Dec; Ray's rule: never directors' or private persons' emails): a residents' block company's directors,
+# chair, secretary, treasurer, board and committee ARE residents - private persons - so directors@ / chair@ /
+# secretary@ / board@ / committee@ / rtm@ / a flat number (12@) reach residents' own inboxes. Only the company's own
+# office mailboxes count, and the block's own name as its domain spells it (archercourt@archercourt.co.uk).
+BLOCK_OK_LOCAL = {"info", "enquiries", "enquiry", "office", "contact", "contactus", "hello"}
 
 
 def role_address(email: str | None, domains=()) -> bool:
-    """A generic company address (no person in it): every part of the name before @ is a generic / office-holder
-    word or a number (info@, directors@, company.secretary@, rtm@), or the block's own name as its domain spells it
-    (archercourt@archercourt.co.uk). A first name, a surname or a flat number is a person: False."""
-    import re as _re
-    from .rules import GENERIC_LOCAL
+    """A block company's own office mailbox: info@, enquiries@ / enquiry@, office@, contact@, hello@, or the block's
+    own name as its domain spells it. Never an office-holder's (directors@, chair@, secretary@, board@, treasurer@,
+    committee@, rtm@), a number / flat (12@, flat12@) or a person's name."""
     local, _, dom = str(email or "").lower().partition("@")
     if not local or not dom:
         return False
     stems = {d.lower().removeprefix("www.").split(".")[0] for d in (set(domains or ()) | {dom}) if d}
-    if local in stems or local.replace("-", "").replace(".", "").replace("_", "") in stems:
-        return True
-    toks = [t for t in _re.split(r"[._+-]", local) if t]
-    return bool(toks) and all(t in GENERIC_LOCAL or t in ROLE_LOCAL or t.isdigit() or t in stems for t in toks)
+    flat = local.replace("-", "").replace(".", "").replace("_", "")
+    return local in BLOCK_OK_LOCAL or flat in BLOCK_OK_LOCAL or local in stems or flat in stems
+
+
+def recheck_contacts(ctx, apply: bool = True) -> list[dict]:
+    """Stored contacts of self-managed block firms (source rmc_self) that the rule above refuses (live: #4039
+    Plymouth Wharf, directors@) -> verify_status 'bad' (kept, never deleted; contact_sendable refuses them anyway),
+    event block_contacts_marked. Nightly in job hygiene; read-only with apply=False."""
+    rows = ctx.db.all("SELECT c.id, c.firm_id, c.email, f.domain FROM contacts c JOIN firms f ON f.id=c.firm_id "
+                      "WHERE f.source=? AND c.dead=0 AND COALESCE(c.verify_status,'') NOT IN ('bad','invalid')",
+                      (SOURCE,))
+    out = [{"id": r["id"], "firm_id": r["firm_id"], "email": r["email"]} for r in rows
+           if not role_address(r["email"], {(r["domain"] or "").lower().removeprefix("www.")})]
+    if apply and out:
+        for x in out:
+            ctx.db.execute("UPDATE contacts SET verify_status='bad', verified_at=datetime('now') WHERE id=?", (x["id"],))
+        ctx.db.log_event("block_contacts_marked", source="checker",
+                         data={"n": len(out), "why": "a residents' block's office-holder / person address",
+                               "items": out[:40]})
+    return out
 
 
 def contact_ok(ctx, c) -> bool:
