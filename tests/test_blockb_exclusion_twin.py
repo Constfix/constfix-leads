@@ -20,6 +20,8 @@ def test_other_names_are_not(gctx, name):
 
 
 def test_the_send_gate_refuses_the_twin_and_passes_a_clean_firm(gctx):
+    # the lead also listed this firm by hand (domain + name, 16 Dec): taken out here to prove the general rule
+    gctx.db.execute("DELETE FROM suppression WHERE value IN ('pbm-property.com', 'premier block management')")
     ok, why = send_gate(gctx, mk(gctx, "Premier Block Management Ltd", "pbm-property.com"), "email")
     assert not ok and "premierblockmanagement.co.uk" in why                  # old code: sent (domain-only exclusion)
     assert send_gate(gctx, mk(gctx, "Clean Estates", "cleanestates.co.uk"), "email")[0]
