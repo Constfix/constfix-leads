@@ -1,3 +1,6 @@
+# v12 (16 Dec, lead): finder.safeagent on - probe clean (robots allows us, test search 100 agents / 93 websites, no
+# challenge page); the site publishes no terms of use, and its privacy policy and policies page say nothing about
+# automated reading or reusing the agent finder. A refusal still stops it for 30 days.
 # v11 (16 Dec, FIND1): finder.ctlog 'enabled: false' - crt.sh's robots.txt refuses our user agent, so the CT feed
 # never fetched anything (every 6-hour run and supply pull wasted).
 # v10 (16 Dec, SUPPLY1): everything added since v9 reaches the live bot. It had kept its v9 copy all day, so the
@@ -14,7 +17,7 @@
 # v5 (15 Dec): agent 3's sources (OSM, finder) + agent 6's research. v4 (agent 6): tuned for Ray's goal "form leads with no CAPTCHA". Evidence: Ray's 8-10 Dec form run
 # (docs/LEAD_STRATEGY.md section 2). Estate-agent portal sites had the most CAPTCHAs (~30% of forms); fire/H&S
 # firms and surveyors almost none; block managers ~23%; insurance/loss ~18%.
-version: 11
+version: 12
 
 segments:
   core:
@@ -165,7 +168,7 @@ finder:
                                # the read-only measure: python -m leadbot.finder.rsh --measure --ch 200)
   rsh_every_days: 28           # the list is published monthly: fetched at most this often, loaded only when changed
   rsh_minutes_per_run: 6       # lookups per run (job every 12 h)
-  safeagent: false             # SafeAgent member agents (IMP6): on only after the read-only probe (robots + terms):
+  safeagent: true              # SafeAgent member agents (IMP6): on after the read-only probe (robots + terms):
                                # python -m leadbot.finder.safeagent --probe
   safeagent_calls_per_run: 30  # store-locator searches per run (job every 6 h; polite fetcher pacing per request)
 

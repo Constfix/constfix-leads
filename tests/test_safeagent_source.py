@@ -108,7 +108,9 @@ def test_discover_listing_site_or_finder_then_store(ctx, web, monkeypatch):
     assert f["name"] == "Birch Block Management Ltd" and f["segment"] == "core" and f["keyword"] == "safeagent:KT"
 
 
-def test_off_until_the_probe_is_read(ctx):
+def test_on_after_the_probe_and_switch_still_works(ctx):
+    assert sa.enabled(ctx) is True                     # lead 16 Dec: probe clean, no terms of use published (v12)
+    ctx.tunables.set(["finder", "safeagent"], False, "test")
     assert sa.enabled(ctx) is False and sa.run(ctx) == {"enabled": False}
 
 
