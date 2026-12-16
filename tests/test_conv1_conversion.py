@@ -814,6 +814,15 @@ def test_a_maps_notice_ok_button_is_never_taken_for_send(lane, site, browser):
     assert [b for p, b in Handler.posts if p == "/api/enquiry"], Handler.posts
 
 
+def test_a_title_list_gets_rays_own_title(lane, site, browser):
+    """Live #811 wayoflife.com: 'Title is required' - a label-less drawn list of titles (Dr / Lady / Miss / Mrs / Ms / Mr
+    / Mx / Other) nothing marked required. Ray's title is Mr (as for a plain <select> of titles): never 'Other' or
+    the first one."""
+    m = _send(lane, site, browser, "conv1_title_drawer.html")
+    posts = [b for p, b in Handler.posts if p == "/api/enquiry"]
+    assert posts and posts[-1].get("title") == "Mr", (m["status"], m["blocked_reason"], posts)
+
+
 # ---------------------------------------------------------------- 17. one rule for CAPTCHA forms, whenever it shows
 @pytest.mark.captcha_queue_off
 @pytest.mark.parametrize("addr", [True, False])

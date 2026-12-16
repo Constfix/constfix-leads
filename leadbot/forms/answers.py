@@ -426,6 +426,10 @@ LOCATION_KEY = re.compile(r"\bregion\b|\blocation\b|\barea\b|\bcountry\b|\bcount
                           r"\btown\b|\bcity\b|where\s+are\s+you|nearest", re.I)
 
 
+# a person's title as a list option ('Mr', 'Mrs.', 'Dr', 'Mx' ...)
+TITLE_OPT = re.compile(r"\s*(?:mr|mrs|ms|miss|mx|dr|prof(?:essor)?|sir|lady|lord|dame|rev(?:erend)?)\.?\s*", re.I)
+
+
 def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "t",
            age: int | None = None) -> tuple[str | None, str]:
     """A required select / radio choice by Ray's rule. -> (value, how): how is 'yes_no' / 'who' / 'heard' / 'budget' /
@@ -437,6 +441,11 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
     v, how = yes_no(real, key, k)
     if v is not None:
         return v, how
+    if sum(bool(TITLE_OPT.fullmatch(x[k] or "")) for x in real) >= 3:
+        # CONV1 (live #811 wayoflife.com 'Title is required': Dr / Lady / Miss / Mrs / Ms / Mr / Mx / Other drawn as a
+        # list with no label - 'Other' was picked): a list of titles gets Ray's own, Mr, as a <select> of titles does
+        o = next((x for x in real if re.fullmatch(r"\s*mr\.?\s*", x[k] or "", re.I)), None)
+        return (o["v"], "title") if o else (None, "none")
     new_o = next((x for x in real if re.search(r"^\s*new\b|\bnew\s+(?:customer|client|enquiry|business)", x[k], re.I)), None)
     if new_o and any(re.search(r"\b(?:existing|current|returning)\b", x[k], re.I) for x in real):
         return new_o["v"], "new_not_existing"          # CONV1 (wfs.uk.com): we are not their customer yet - true
