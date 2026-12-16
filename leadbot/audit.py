@@ -90,7 +90,8 @@ class RODB:
         v = value.strip().lower()
         if kind == "domain":
             v = norm_domain(v) or v
-        return self.one("SELECT 1 FROM suppression WHERE kind=? AND value=?", (kind, v)) is not None
+        return self.one("SELECT 1 FROM suppression WHERE kind=? AND value=? AND COALESCE(cleared, '')=''",
+                        (kind, v)) is not None
 
 
 class Result:

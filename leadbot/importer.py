@@ -84,7 +84,8 @@ def sync_exclusions(db: DB, seed_dir: Path | None) -> list[str]:
     """BLOCKB 16 Dec: the seed import runs once (kv seed_imported), so a name or domain added to these lists later
     never reached a running bot. On every start the lists are added to `suppression` - insert only: an existing row is
     never changed or removed. -> the values added (event exclusions_synced when any)."""
-    have = {(r["kind"], r["value"]) for r in db.all("SELECT kind, value FROM suppression")}
+    # a row marked cleared (a form copy misread as a stop) is not 'have': the list puts it back in force
+    have = {(r["kind"], r["value"]) for r in db.all("SELECT kind, value FROM suppression WHERE cleared IS NULL")}
     added: list[str] = []
     for kind, value, reason, source in exclusion_lists(seed_dir):
         key = (kind, _norm_sup(kind, value))

@@ -65,11 +65,8 @@ _BOOKED = re.compile(r"(?i)\b(?:valuation|viewing|appointment|booking|meeting|vi
                      r"ref|number)\b|\byour (?:valuation|viewing|appointment|booking) (?:is|has been|on)\b")
 
 
-_REPLY_PREFIX = re.compile(r"(?i)^\s*(?:re|aw|sv|antw|fw|fwd)\s*:")
 # A site's copy of the form we filled in (live 16 Dec 14:17: Yasmeen Residential's 'WPForms' notification and AJ
-# Estate Agent's 'The message was sent successfully.' were stored as 'stop'), not a reply typed by a person.
-_FORM_COPY = re.compile(r"(?i)\bwpforms\b|\b(?:message|enquiry|inquiry|form|submission|request)\s+(?:was|has been)\s+"
-                        r"(?:sent|submitted)\b|\bsent successfully\b|\bnew (?:form )?(?:entry|submission)\b")
+# Estate Agent's 'The message was sent successfully.' were stored as 'stop'): replies.form_copy, the one rule.
 
 
 def automated(r) -> bool:
@@ -85,7 +82,7 @@ def automated(r) -> bool:
         return True
     if R.approved_us(snip):                    # 'you have been added to our approved contractor list': a person's act
         return False
-    if not _REPLY_PREFIX.match(subj) and _FORM_COPY.search(f"{subj}\n{snip}"):
+    if R.form_copy(subj, snip):                 # the same rule replies.py uses on arrival
         return True
     return bool(R.ACK_SUBJ.search(subj) or R.AUTO_BODY.search(snip) or _BOOKED.search(f"{subj}\n{snip}"))
 
