@@ -279,6 +279,10 @@ MODULES: dict[str, dict] = {
     # READ-ONLY: loads their pages like the checker does (robots.txt, honest user agent), types / ticks / presses nothing,
     # stores nothing. At most 30 sites.
     "forms.formfind": {"pos": set(), "flags": {"--days": _int(1, 7), "--limit": _int(1, 30)}},
+    # SUPPLY1 16 Dec: email-lane firms looked at again with today's form finder. --report reads counts only; --sample
+    # loads up to 30 waiting firms' pages like the checker does (robots.txt, honest user agent), stores nothing.
+    # (No --undo / --apply here.)
+    "forms.relook": {"pos": set(), "flags": {"--report": None, "--examples": _int(1, 30), "--sample": _int(1, 30)}},
     "checker.activity": {"pos": set(), "flags": {"--report": None}},  # still-alive check counts (read-only, agent 6)
     # INV4 (15 Dec investigation): bot vs 8-10 Dec Edge batch ack rates by website platform; page cache only, no network
     "tools.cohort_platforms": {"pos": set(), "flags": {"--days": _int(1, 14), "--list": None}},
