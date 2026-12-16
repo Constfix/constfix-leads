@@ -1,0 +1,218 @@
+== diag 20261216-enh2-h at 2026-12-16T04:11:23Z (server time UTC) ==
+
+$ sql: SELECT f.id, COALESCE(json_extract(f.form_notes,'$.captcha'),0) cap, COALESCE(json_extract(f.form_notes,'$.usable'),'-') us, COALESCE(json_extract(f.form_notes,'$.mailto'),0) mt, (f.form_url IS NOT NULL) url, (SELECT substr(json_extract(e.data,'$.reason'),1,90) FROM events e WHERE e.firm_id=f.id AND e.type='form_skipped' ORDER BY e.id DESC LIMIT 1) skip, (SELECT substr(json_extract(e.data,'$.why'),1,60) FROM events e WHERE e.firm_id=f.id AND e.type='form_rerouted' ORDER BY e.id DESC LIMIT 1) rr, (SELECT substr(m.blocked_reason,1,80) FROM messages m WHERE m.firm_id=f.id AND m.channel='form' ORDER BY m.id DESC LIMIT 1) lastmsg, (SELECT value FROM kv WHERE key='form_plain_retry:'||f.id) plain, (SELECT value FROM kv WHERE key='form_minimal_retry:'||f.id) minimal, (SELECT COUNT(*) FROM contacts c WHERE c.firm_id=f.id AND c.dead=0 AND c.mx_ok=1 AND c.published_on_own_site=1 AND c.email NOT GLOB '[0-9]*' AND NOT EXISTS (SELECT 1 FROM suppression s WHERE s.kind='email' AND s.value=lower(c.email))) addr, (SELECT MAX(h.contacted_on) FROM contact_history h WHERE h.domain=f.domain AND h.source!='forms_used:worked_not_sent') hist, substr(f.updated_at,6,11) upd FROM firms f WHERE f.status='verified' AND f.channel='none' ORDER BY f.id
+id	cap	us	mt	url	skip	rr	lastmsg	plain	minimal	addr	hist	upd
+200	0	-	0	0	None	None	None	None	None	0	2026-12-08	12-15 12:58
+221	1	0	0	1	None	None	None	None	None	0	2026-12-09	12-16 01:54
+225	0	-	0	0	None	None	None	None	None	0	2026-12-09	12-15 13:02
+240	0	-	0	0	None	None	None	None	None	0	2026-12-08	12-15 13:05
+358	1	0	0	1	None	None	None	None	None	0	2026-12-09	12-16 01:54
+397	1	0	0	1	None	None	None	None	None	0	2026-12-09	12-16 01:54
+478	1	0	0	1	None	None	None	None	None	0	2026-12-09	12-16 01:54
+674	1	0	0	1	None	None	None	None	None	0	2026-12-09	12-16 01:54
+676	1	-	0	1	None	None	None	None	None	0	2026-12-09	12-16 01:54
+709	1	0	0	1	None	None	None	None	None	0	2026-12-09	12-16 01:54
+720	1	0	0	1	None	None	None	None	None	0	2026-12-10	12-16 01:54
+733	1	0	0	1	None	None	None	None	None	0	2026-12-10	12-16 01:54
+760	1	0	0	1	None	None	None	None	None	0	2026-12-09	12-16 01:54
+814	1	0	0	1	None	None	None	None	None	0	2026-12-09	12-16 01:54
+828	1	0	0	1	None	None	None	None	None	0	2026-12-09	12-16 01:54
+864	1	0	0	1	None	None	None	None	None	0	2026-12-09	12-16 01:54
+882	1	0	0	1	None	None	None	None	None	0	2026-12-09	12-16 01:54
+896	1	0	0	1	None	None	None	None	None	0	2026-12-10	12-16 01:54
+951	0	-	0	1	send_gate: barrain.co.uk found in sales@ Gmail (0 sent, 1 received)	None	None	None	None	1	None	12-15 14:12
+961	1	0	0	1	None	None	None	None	None	0	None	12-16 01:54
+968	0	-	0	1	send_gate: collinsonhall.co.uk found in sales@ Gmail (1 sent, 0 received)	None	None	None	None	1	2026-12-14	12-15 14:14
+974	1	0	0	1	None	None	None	None	None	0	None	12-16 01:54
+975	1	0	0	1	None	None	None	None	None	0	None	12-16 01:54
+988	0	-	0	1	send_gate: no fact quote (no quote, no send)	None	None	None	None	2	None	12-15 14:15
+989	0	1	0	1	send_gate: gsp.uk.com found in sales@ Gmail (1 sent, 0 received)	None	None	None	None	0	2026-12-14	12-15 14:17
+999	1	0	0	1	None	None	assist: not sent (start error: AssistError)	None	None	0	2026-10-16	12-16 01:54
+1033	1	0	0	1	None	None	None	None	None	0	None	12-16 01:54
+1053	1	0	0	1	None	None	None	None	None	0	None	12-16 01:54
+1092	0	0	0	1	resident_repair_form	None	None	None	None	1	None	12-15 14:24
+1102	0	0	0	1	None	refused again on a fresh page ('An error occurred when submi	their form refused it again on a freshly loaded page ('An error occurred when su	None	None	1	None	12-16 01:17
+1124	0	0	0	1	required fields we can't fill honestly: Your Tele (required)	their firewall turned the form away (HTTP 403)	their site's firewall turned the form away (HTTP 403) – we never try to get roun	2026-12-16	None	2	None	12-16 01:04
+1133	0	1	0	1	send_gate: channel form but the checker chose none	None	no box for our message on this form	None	None	8	None	12-16 00:00
+1145	0	1	0	1	gave up: form failed twice (no confirmation and the form is unchanged (nothing was sent to	None	no confirmation and the form is unchanged (nothing was sent to their site)	None	None	2	None	12-16 00:41
+1158	1	0	0	1	send_gate: form has a CAPTCHA (yes)	None	captcha form (we only use forms without a CAPTCHA)	None	None	0	None	12-15 15:10
+1162	1	0	0	1	None	None	None	None	None	0	None	12-16 01:54
+1182	0	-	0	1	send_gate: no fact quote (no quote, no send)	None	None	None	None	1	None	12-15 14:30
+1185	0	-	0	1	send_gate: no fact quote (no quote, no send)	None	None	None	None	2	None	12-15 14:31
+1205	1	1	0	1	None	None	error or validation message: 'Verification Please confirm you're human.'	None	None	0	None	12-16 01:54
+1249	0	-	0	1	no general enquiry form found	None	None	None	None	0	None	12-15 22:13
+1255	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 23:32
+1276	0	-	0	1	time limit hit (site hung) (second time)	None	None	None	None	1	None	12-16 00:51
+1282	0	1	0	1	gave up: form failed twice (error or validation message: 'Please select an interest')	None	error or validation message: 'Please select an interest'	None	None	0	None	12-16 00:41
+1301	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+1303	0	1	0	1	gave up: form failed twice (error or validation message: 'Please select an interest')	None	error or validation message: 'Please select an interest'	None	None	1	None	12-16 00:00
+1326	0	1	0	1	gave up: form failed twice (browser validation stopped the form: Which sector are you in? 	None	browser validation stopped the form: Which sector are you in? * ('Please select 	None	None	1	None	12-16 01:12
+1348	0	0	0	1	None	refused again on a fresh page (HTTP 404: rest_no_route)	their form refused it again on a freshly loaded page (HTTP 404: rest_no_route) –	None	None	1	None	12-16 01:23
+1390	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	0	None	12-16 01:54
+1405	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	0	None	12-16 01:54
+1417	1	1	0	1	None	None	error or validation message: 'Verification Please confirm you're human.'	None	None	1	None	12-16 01:54
+1428	0	0	0	1	None	their firewall turned the form away (HTTP 403)	their site's firewall turned the form away (HTTP 403) – we never try to get roun	2026-12-16	None	0	None	12-16 01:20
+1445	1	0	0	1	None	None	None	None	None	0	None	12-16 01:54
+1493	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	0	None	12-16 01:54
+1507	0	-	0	1	time limit hit (site hung) (second time)	None	None	None	None	1	None	12-16 01:30
+1518	1	0	0	1	None	None	None	None	None	0	None	12-16 01:54
+1563	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+1582	0	1	0	1	gave up: form failed twice (error or validation message: 'We couldn’t send your message. P	None	error or validation message: 'We couldn’t send your message. Please try again or	None	None	1	None	12-16 01:36
+1587	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+1595	0	0	0	1	this form only opens an email program; nothing goes to their server	this form only opens an email program; nothing goes to their	no confirmation and the form is unchanged	None	None	0	None	12-16 00:53
+1596	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 21:45
+1640	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+1696	1	1	0	1	None	None	error or validation message: 'Verification Please confirm you're human.'	None	None	1	None	12-16 01:54
+1700	0	-	0	1	time limit hit (site hung) (second time)	None	None	None	None	1	None	12-16 01:00
+1715	0	0	0	1	resident_repair_form	None	None	None	None	1	None	12-15 15:36
+1754	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	0	None	12-16 02:54
+1766	0	0	0	1	this form only opens an email program; nothing goes to their server	this form only opens an email program; nothing goes to their	no confirmation and the form is unchanged	None	None	1	None	12-16 01:45
+1770	1	1	0	1	None	None	error or validation message: 'Verification Please confirm you're human.'	None	None	1	None	12-16 01:54
+1788	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+1795	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	0	None	12-16 01:54
+1798	0	1	0	1	gave up: form failed twice (browser validation stopped the form: Survey Type: ('Please sel	None	browser validation stopped the form: Survey Type: ('Please select an item in the	None	None	0	None	12-16 01:53
+1808	0	-	0	1	no general enquiry form found	None	None	None	None	9	None	12-15 21:54
+1849	1	1	0	1	gave up: form failed twice (the site said no: 'reCAPTCHA verification failed')	None	the site said no: 'reCAPTCHA verification failed'	None	None	1	None	12-16 00:53
+1853	1	0	0	1	None	None	None	None	None	0	None	12-16 01:54
+1861	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+1889	0	0	0	1	resident_repair_form	None	None	None	None	6	None	12-15 16:18
+1892	0	1	0	1	gave up: form failed twice (error or validation message: 'Please select a topic')	None	error or validation message: 'Please select a topic'	None	None	6	None	12-16 00:39
+1900	0	1	0	1	gave up: form failed twice (error shown: generic:Email configuration is incomplete. Please	None	error shown: generic:Email configuration is incomplete. Please contact the site 	None	None	0	None	12-16 01:10
+1923	0	0	0	1	required fields we can't fill honestly: I agree to receive other communications from RNH P	None	None	None	None	0	None	12-15 23:38
+1924	0	-	0	1	no general enquiry form found	None	None	None	None	11	None	12-15 21:54
+1938	0	1	0	1	gave up: form failed twice (nothing was sent: their page went to another page, but no requ	None	nothing was sent: their page went to another page, but no request left the brows	None	None	1	None	12-16 00:25
+1969	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+1979	0	1	0	1	gave up: form failed twice (error or validation message: 'Sorry some network error occured	None	error or validation message: 'Sorry some network error occured. Please try again	None	None	1	None	12-16 01:35
+1980	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 20:55
+2033	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 22:35
+2037	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 21:22
+2039	0	0	0	1	this form only opens an email program; nothing goes to their server	this form only opens an email program; nothing goes to their	no confirmation and the form is unchanged	None	None	0	None	12-16 01:14
+2042	1	1	0	1	None	None	error or validation message: 'Verification Please confirm you're human.'	None	None	1	None	12-16 01:54
+2052	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 16:54
+2058	0	0	0	1	this form only opens an email program; nothing goes to their server	this form only opens an email program; nothing goes to their	no confirmation and the form is unchanged	None	None	1	None	12-16 01:15
+2063	1	1	0	1	gave up: form failed twice (the site's app didn't receive our details (CAPTCHA refused: 'V	None	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please	None	None	0	None	12-16 01:54
+2106	0	1	0	1	message box too small (max 200 characters)	None	message box too small (max 200 characters)	None	None	1	None	12-16 01:31
+2108	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 17:06
+2115	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2121	0	0	0	1	None	their website's email is broken	their website's email is broken, so the message never reached them – their form 	2026-12-16	None	1	None	12-16 01:54
+2122	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 21:36
+2133	0	1	0	1	gave up: form failed twice (the Send button stayed greyed out – their form didn't accept o	None	the Send button stayed greyed out – their form didn't accept our entries (no box	None	None	1	None	12-16 01:15
+2139	0	0	0	1	None	their firewall turned the form away (HTTP 403)	their site's firewall turned the form away (HTTP 403) – we never try to get roun	2026-12-16	None	1	None	12-16 02:01
+2158	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	not sent: Error: Locator.check: Element is not visible
+Call log:
+  - waiting for	None	None	1	None	12-16 01:54
+2159	0	0	0	1	this form only opens an email program; nothing goes to their server	this form only opens an email program; nothing goes to their	no confirmation and the form is unchanged	None	None	0	None	12-16 01:54
+2160	0	1	0	1	TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locato	None	not sent: TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  	None	None	2	None	12-16 00:26
+2166	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2184	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2204	0	1	0	1	gave up: form failed twice (error or validation message: 'A PHP Error was encountered Seve	None	error or validation message: 'A PHP Error was encountered Severity: Warning Mess	None	None	2	None	12-16 03:32
+2210	0	-	0	1	time limit hit (site hung) (second time)	None	None	None	None	1	None	12-16 01:49
+2244	0	0	0	1	required fields we can't fill honestly: I am happy for Mr Leak to contact me about this en	None	None	None	None	1	None	12-15 22:31
+2247	1	1	0	1	None	None	error or validation message: 'Verification Please confirm you're human.'	None	None	1	None	12-16 01:54
+2251	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 23:42
+2258	0	1	0	1	message box too small (max 180 characters)	None	message box too small (max 180 characters)	None	None	1	None	12-15 21:28
+2265	1	1	0	1	None	None	error or validation message: 'Verification Please confirm you're human.'	None	None	1	None	12-16 03:33
+2313	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2368	0	1	0	1	gave up: form failed twice (no confirmation and the form is unchanged (nothing was sent to	None	no confirmation and the form is unchanged (nothing was sent to their site)	None	None	1	None	12-16 00:29
+2375	0	0	0	1	required fields we can't fill honestly: Bedrooms *, Expected rent (pcm) *, Property locati	None	None	None	None	0	None	12-15 18:57
+2381	1	1	0	1	message blocked by the phrase checker	None	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please	None	None	0	None	12-16 01:54
+2384	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2385	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 18:57
+2388	0	1	0	1	no box for our message on this form	None	no box for our message on this form	None	None	1	None	12-16 03:35
+2400	0	1	0	1	gave up: form failed twice (no confirmation and the form is unchanged (nothing was sent to	None	no confirmation and the form is unchanged (nothing was sent to their site)	None	None	1	None	12-16 00:30
+2404	1	1	0	1	None	None	error or validation message: 'Verification Please confirm you're human.'	None	None	9	None	12-16 01:54
+2417	0	-	0	1	site not loading (TimeoutError) (second time)	None	None	None	None	1	None	12-16 01:45
+2434	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2464	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2492	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 02:54
+2495	0	0	0	1	None	their firewall turned the form away (HTTP 403)	their site's firewall turned the form away (HTTP 403) – we never try to get roun	2026-12-16	None	1	None	12-16 01:04
+2501	0	-	0	1	no general enquiry form found	None	None	None	None	2	None	12-15 23:43
+2513	0	1	0	1	gave up: form failed twice (the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.')	None	the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'	None	None	1	None	12-16 00:30
+2515	0	0	0	1	Error: Locator.check: Element is outside of the viewport
+Call log:
+  - waiting for locator	refused again on a fresh page ('An error occurred when submi	their form refused it again on a freshly loaded page ('An error occurred when su	None	None	1	None	12-16 01:59
+2518	1	1	0	1	None	None	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please	None	None	0	None	12-16 03:37
+2538	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 19:10
+2540	0	0	0	1	None	their firewall turned the form away (HTTP 403)	their site's firewall turned the form away (HTTP 403) – we never try to get roun	2026-12-16	None	0	None	12-16 01:03
+2541	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2607	0	1	0	1	TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locato	None	not sent: TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  	None	None	1	None	12-16 00:32
+2609	0	1	0	1	gave up: form failed twice (no confirmation and the form is unchanged (nothing was sent to	None	no confirmation and the form is unchanged (nothing was sent to their site)	None	None	0	None	12-16 01:50
+2610	1	1	0	1	None	None	error or validation message: 'Verification Please confirm you're human.'	None	None	1	None	12-16 01:54
+2614	0	1	0	1	TimeoutError: Locator.select_option: Timeout 8000ms exceeded.
+Call log:
+  - waiting for lo	None	not sent: TimeoutError: Locator.select_option: Timeout 8000ms exceeded.
+Call log	None	None	0	None	12-16 01:42
+2630	0	-	0	1	no general enquiry form found	None	None	None	None	3	None	12-15 21:20
+2634	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2643	0	-	0	1	no general enquiry form found	None	None	None	None	2	None	12-15 21:45
+2652	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2664	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2666	0	1	0	1	Error: Locator.evaluate: TypeError: object is not iterable (cannot read property Symbol(Sy	None	not sent: Error: Locator.evaluate: TypeError: object is not iterable (cannot rea	None	None	1	None	12-16 00:47
+2671	0	0	0	1	None	their site errored twice (HTTP 500)	their site had an error again (HTTP 500): their form looks broken – their form i	None	None	1	None	12-16 00:51
+2680	0	1	0	1	gave up: form failed twice (no confirmation and the form is unchanged)	None	no confirmation and the form is unchanged	None	None	2	None	12-16 00:02
+2681	0	1	0	1	gave up: form failed twice (the site said no: 'Something went wrong.')	None	the site said no: 'Something went wrong.'	None	None	1	None	12-16 00:41
+2683	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 19:57
+2684	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 19:57
+2727	0	0	0	1	None	their website's email is broken	their website's email is broken, so the message never reached them – put on your	None	None	2	None	12-16 00:53
+2729	0	0	0	1	required fields we can't fill honestly: YES, I AM OKAY WITH THIS	None	None	None	None	1	None	12-16 00:46
+2739	0	1	0	1	Error: Locator.evaluate: TypeError: object is not iterable (cannot read property Symbol(Sy	None	not sent: Error: Locator.evaluate: TypeError: object is not iterable (cannot rea	None	None	1	None	12-16 00:42
+2745	0	1	0	1	gave up: form failed twice (the Send button stayed greyed out – their form didn't accept o	None	the Send button stayed greyed out – their form didn't accept our entries (region	None	None	0	None	12-16 00:31
+2746	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2748	0	0	0	1	this form only opens an email program; nothing goes to their server	this form only opens an email program; nothing goes to their	no confirmation and the form is unchanged	None	None	1	None	12-16 00:53
+2762	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2790	0	0	0	1	None	their website's email is broken	their website's email is broken, so the message never reached them – put on your	None	None	1	None	12-16 00:53
+2793	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	3	None	12-16 01:54
+2829	0	0	0	1	None	their website's email is broken	their website's email is broken, so the message never reached them – their form 	None	None	1	None	12-16 00:48
+2840	0	1	0	1	gave up: form failed twice (the site said no (Elementor: 'Your submission failed because o	None	the site said no (Elementor: 'Your submission failed because of a server error. 	None	None	1	None	12-16 01:42
+2844	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2863	0	1	0	1	gave up: form failed twice (the site said no: 'There was an error sending your message. Pl	None	the site said no: 'There was an error sending your message. Please try again or'	None	None	1	None	12-16 00:32
+2864	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+2875	0	0	0	1	None	their firewall turned the form away (HTTP 403)	their site's firewall turned the form away (HTTP 403) – we never try to get roun	2026-12-16	None	1	None	12-16 01:06
+2892	1	1	0	1	None	None	error or validation message: 'Verification Please confirm you're human.'	None	None	0	None	12-16 01:54
+2895	0	-	0	1	time limit hit (site hung) (second time)	None	None	None	None	1	None	12-16 00:50
+2924	0	1	0	1	gave up: form failed twice (error or validation message: 'Internal Server Error The server	None	error or validation message: 'Internal Server Error The server encountered an in	None	None	0	None	12-16 01:54
+2926	0	1	0	1	gave up: form failed twice (no confirmation and the form is unchanged)	None	no confirmation and the form is unchanged	None	None	1	None	12-16 00:33
+2949	1	1	0	1	None	None	error or validation message: 'Verification Please confirm you're human.'	None	None	1	None	12-16 01:54
+2957	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 22:26
+2965	0	0	0	1	required fields we can't fill honestly: Age of property *	None	None	None	None	1	None	12-15 21:36
+2978	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-15 22:34
+2980	0	-	0	1	no general enquiry form found	None	None	None	None	2	None	12-15 22:31
+2981	0	1	0	1	gave up: form failed twice (error or validation message: 'Please select an interest')	None	error or validation message: 'Please select an interest'	None	None	4	None	12-15 23:58
+3008	1	1	0	1	None	None	error or validation message: 'Verification Please confirm you're human.'	None	None	0	None	12-16 01:54
+3012	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+3030	0	1	0	1	TimeoutError: Locator.select_option: Timeout 8000ms exceeded.
+Call log:
+  - waiting for lo	None	not sent: TimeoutError: Locator.select_option: Timeout 8000ms exceeded.
+Call log	None	None	1	None	12-16 00:34
+3038	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+3046	0	-	0	1	time limit hit (site hung) (second time)	None	None	None	None	0	None	12-16 00:14
+3059	0	1	0	1	gave up: form failed twice (error or validation message: 'This field is required.')	None	error or validation message: 'This field is required.'	None	None	0	None	12-16 00:42
+3064	0	-	0	1	no general enquiry form found	None	None	None	None	8	None	12-15 23:03
+3086	0	1	0	1	gave up: form failed twice (no confirmation and the form is unchanged)	None	no confirmation and the form is unchanged	None	None	0	None	12-16 01:52
+3093	0	-	0	1	no general enquiry form found	None	None	None	None	0	None	12-15 23:30
+3096	0	-	0	1	time limit hit (site hung) (second time)	None	None	None	None	1	None	12-16 01:16
+3098	0	1	0	1	gave up: form failed twice (the site said: Please tick the box to confirm you will send yo	None	the site said: Please tick the box to confirm you will send your certificates an	None	None	0	None	12-16 01:55
+3105	0	1	0	1	gave up: form failed twice (error or validation message: 'be submitted due to the problems	None	error or validation message: 'be submitted due to the problems detailed below. P	None	None	0	None	12-16 01:23
+3132	0	0	0	1	None	their website's email is broken	their website's email is broken, so the message never reached them – put on your	None	None	1	None	12-16 00:53
+3134	0	-	0	1	no general enquiry form found	None	None	None	None	0	None	12-16 02:30
+3142	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	14	None	12-16 01:54
+3168	0	0	0	1	None	refused again on a fresh page ('Something went wrong. Please	their form refused it again on a freshly loaded page ('Something went wrong. Ple	None	None	1	None	12-16 01:44
+3207	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+3218	0	-	0	1	no general enquiry form found	their firewall turned the form away (HTTP 403)	their site's firewall turned the form away (HTTP 403) – we never try to get roun	2026-12-16	None	4	None	12-16 01:59
+3224	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	0	None	12-16 02:24
+3331	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	captcha form (we only use forms without a CAPTCHA)	None	None	1	None	12-16 01:54
+3350	1	1	0	1	None	None	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please	None	None	1	None	12-16 02:24
+3380	0	0	0	1	None	their firewall turned the form away (HTTP 403)	their site's firewall turned the form away (HTTP 403) – we never try to get roun	2026-12-16	None	1	None	12-16 01:05
+3455	1	0	0	1	captcha form (we only use forms without a CAPTCHA)	None	None	None	None	1	None	12-16 01:54
+3473	0	-	0	1	no general enquiry form found	None	None	None	None	1	None	12-16 01:53
+3486	1	1	0	1	None	None	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please	None	None	1	None	12-16 02:24
+3512	0	0	0	1	no_solicitation	None	None	None	None	1	None	12-16 04:05
+(195 row(s))
