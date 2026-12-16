@@ -26,11 +26,12 @@ FIND_SEND_JS = r"""
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
   const txt = el => ((el.innerText || el.value || el.getAttribute('aria-label') || el.title || '') + '').replace(/\s+/g, ' ').trim();
   document.querySelectorAll('[data-lbsend]').forEach(e => e.removeAttribute('data-lbsend'));
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return null;
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return null;
   const msg = f.querySelector('textarea') || f;
   const isSubmit = b => (b.tagName === 'BUTTON' && (b.getAttribute('type') || 'submit').toLowerCase() === 'submit') ||
                         (b.tagName === 'INPUT' && /^(submit|image)$/i.test(b.type));
-  const sel = 'button, input[type=submit], input[type=image], input[type=button], a[role=button], [role=button], a.btn, a.button, a[href^="javascript"]';
+  // + plain '#' links: a contact widget's Send is often <a href="#">Send message</a> (IMP6; it only wins on its words)
+  const sel = 'button, input[type=submit], input[type=image], input[type=button], a[role=button], [role=button], a.btn, a.button, a[href^="javascript"], a[href="#"], a:not([href])';
   const inside = Array.from(f.querySelectorAll(sel));
   const outside = f.id ? Array.from(document.querySelectorAll('[form="' + CSS.escape(f.id) + '"]')).filter(b => !f.contains(b)) : [];
   let near = [];       // a JS 'Send' button just after the form (same wrapper), not in another form
@@ -69,7 +70,7 @@ DISABLED_JS = r"""
 """
 INVALID_JS = r"""
 (formIndex) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none'; };
   const out = [];
@@ -89,7 +90,7 @@ INVALID_JS = r"""
 """
 UNTICKED_JS = r"""
 (formIndex) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
   for (const c of f.querySelectorAll('input[type=checkbox]'))
     if (!c.getAttribute('data-lb')) c.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
@@ -101,7 +102,7 @@ UNTICKED_JS = r"""
 
 EMPTY_JS = r"""
 (formIndex) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
   const out = [];
@@ -164,7 +165,7 @@ BUSY_JS = r"""
 (formIndex) => {
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return false;
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return false;
   let w = f; for (let k = 0; k < 2 && w.parentElement && w.parentElement !== document.body; k++) w = w.parentElement;
   if (f.getAttribute('aria-busy') === 'true' || w.querySelector('[aria-busy="true"]')) return true;
   for (const e of w.querySelectorAll('[class*="spinner" i], [class*="loading" i], [class*="loader" i], [class*="sending" i], ' +
@@ -174,6 +175,10 @@ BUSY_JS = r"""
   return !!(b && /sending|please\s+wait|submitting|processing|loading/i.test((b.innerText || b.value || '') + ''));
 }
 """
+# a <form>'s own check, or for a contact widget (no <form>, IMP6 16 Dec) the browser check of each of its boxes
+VALID_JS = ("f => f.checkValidity ? f.checkValidity() : Array.from(f.querySelectorAll('input, select, textarea')).every(e => !e.willValidate || e.checkValidity())")
+
+
 PHONE_ERR = re.compile(r"phone|telephone|\btel\b|mobile|contact\s+number|valid\s+number|digits", re.I)
 PRIVACY_ERR = re.compile(r"privacy|consent|agree|accept|terms|gdpr|tick|check\s+(?:the\s+)?box|confirm\s+that", re.I)
 # Ray 16 Dec 04:30: the form's own error says its marketing box MUST be ticked ('You must agree to receive updates')
@@ -332,7 +337,7 @@ def tick_privacy(page, form: dict, st: dict) -> str | None:
 # unticked boxes a person can see (the box or its label): a hidden box is never ticked for the marketing rule
 SEEN_BOXES_JS = r"""
 (formIndex) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
   const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none'; };
@@ -503,7 +508,7 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
 
 GROUPS_JS = r"""
 ([formIndex, all]) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
@@ -629,7 +634,7 @@ def answer_groups(page, form: dict, st: dict, words: str = "", every: bool = Fal
 
 PLACEHOLDER_SELECTS_JS = r"""
 ([formIndex, phSrc]) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const PH = new RegExp(phSrc, 'i');
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
   const out = [];
@@ -699,11 +704,11 @@ def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple
     order, until it is ready. -> (ready?, why not (plain words), fixes tried)."""
     fixes: list[str] = []
     fr = page.frames[form["frame"]]
-    floc = fr.locator(f'form[data-lbf="{form["index"]}"]')
+    floc = fr.locator(f'[data-lbf="{form["index"]}"]')
 
     def ready() -> bool:
         try:
-            valid = bool(floc.evaluate("f => f.checkValidity()"))
+            valid = bool(floc.evaluate(VALID_JS))          # a form, or a contact widget's own boxes (IMP6)
         except Exception:
             valid = True
         return valid and not send_disabled(page, form)

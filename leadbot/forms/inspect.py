@@ -889,6 +889,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         "unfillable_required": sorted(set(unfillable))[:10], "blockers": sorted(set(blockers)), "fields": fields_out,
         "choice_last_resort": last_resort[:4], "multi_step": bool(form.get("next_vis")),
         "signup_form": signup, "consent_ticks": consent_labels[:4], "marketing_ticked": marketing_ticked[:3],
+        "widget": bool(form.get("widget")),        # IMP6: a contact box not inside a <form> (JavaScript widget)
         "auto_answers": [{"label": st["label"][:40], "as": A.describe(st["auto"])} for st in plan if st.get("auto")][:10],
         **_captcha_note(info, captcha),
     }

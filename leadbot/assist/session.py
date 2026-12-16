@@ -93,7 +93,7 @@ REGION_JS = r"""
   }
   let what = 'captcha';
   if (!els.length) {                                                // nothing marked: the form itself (form area)
-    const f = formIndex === null ? null : document.querySelector('form[data-lbf="' + formIndex + '"]');
+    const f = formIndex === null ? null : document.querySelector('[data-lbf="' + formIndex + '"]');
     if (!f || !vis(f)) return null;
     els.push(f); what = 'form';
   }

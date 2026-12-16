@@ -923,8 +923,9 @@ def _get_submitted(page, before: dict) -> bool:
         return False
 
 
-REQUEST_SUBMIT_JS = ("f => { const b = f.querySelector('button[type=submit], input[type=submit], input[type=image], "
-                     "button:not([type])'); f.requestSubmit(b || undefined); }")
+REQUEST_SUBMIT_JS = ("f => { if (!f.requestSubmit) return false;   /* a contact widget has no form submit (IMP6) */"
+                     " const b = f.querySelector('button[type=submit], input[type=submit], input[type=image], "
+                     "button:not([type])'); f.requestSubmit(b || undefined); return true; }")
 
 
 def _click(page, form: dict, floc, send: dict) -> None:
@@ -968,11 +969,11 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     fixes (what was tried), before (the last snapshot)."""
     st = state if state is not None else {}
     fr = page.frames[form["frame"]]
-    floc = fr.locator(f'form[data-lbf="{form["index"]}"]')
+    floc = fr.locator(f'[data-lbf="{form["index"]}"]')          # a <form> or a contact widget (IMP6)
     send = U.find_send(page, form)
     st["send"] = {k: send.get(k) for k in ("found", "text", "inside", "count", "aspnet")}
     st.setdefault("fixes", [])
-    if not floc.evaluate("f => f.checkValidity()") or send.get("disabled"):
+    if not floc.evaluate(U.VALID_JS) or send.get("disabled"):
         ok, why, fixes = U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])
         st["fixes"] += fixes
         if not ok:
