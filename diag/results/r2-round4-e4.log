@@ -1,0 +1,50 @@
+== diag r2-round4-e4 at 2026-12-16T15:28:06Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, h.source, h.contacted_on, h.replied FROM firms f JOIN contact_history h ON h.domain=f.domain WHERE f.id IN (143,335,367,1164,3778,4182,243,3963,4146,500,4165,3959,3829,3498,3588,3830,3845,3896,4129,2354) ORDER BY f.id, h.contacted_on
+id	name	source	contacted_on	replied
+143	Aspire Block and Estate Management	ray_sent	2026-10-16	0
+143	Aspire Block and Estate Management	forms_used:sent	2026-12-08	0
+243	Goodfellows	ray_sent	2026-10-23	0
+243	Goodfellows	forms_used:sent	2026-12-08	0
+335	Mylako	forms_used:sent	2026-12-08	0
+367	Qbit Property Management	forms_used:sent	2026-12-09	0
+500	Brookings	forms_used:probably_sent	2026-12-09	0
+1164	POD Management	forms_used:worked_not_sent	2026-12-08	0
+(8 row(s))
+
+$ sql: SELECT f.id, f.name, h.source, h.contacted_on FROM firms f JOIN contact_history h ON h.domain=f.domain WHERE f.status IN ('verified','contacted') AND f.channel='form' AND h.source='ray_sent' AND h.contacted_on > date('now','-30 days') ORDER BY f.id
+id	name	source	contacted_on
+256	Harvey W James	ray_sent	2026-12-14
+329	Morello Estates	ray_sent	2026-12-14
+347	Parc Properties Management	ray_sent	2026-12-14
+354	Platinum Associates	ray_sent	2026-12-14
+383	Rochester Place	ray_sent	2026-12-14
+704	Barringtons Property	ray_sent	2026-12-14
+816	Kenton Homes	ray_sent	2026-12-14
+840	Masterkey Estates	ray_sent	2026-12-14
+888	Salter Rex	ray_sent	2026-12-14
+894	Shores Properties	ray_sent	2026-12-14
+1263	HOUSINGBRITAIN LIMITED	ray_sent	2026-12-14
+1364	Red Rock Estate & Property Management Ltd	ray_sent	2026-12-14
+1434	LIVING LONDON PROPERTY MANAGEMENT LTD	ray_sent	2026-12-14
+(13 row(s))
+
+$ sql: SELECT m.id, f.id, f.name, m.status, substr(COALESCE(m.blocked_reason,''),1,60), m.created_at FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at > '2026-12-16 15:20' AND EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.replied=1 OR (h.source='ray_sent' AND h.contacted_on > date('now','-30 days')))) ORDER BY m.id
+id	id	name	status	substr(COALESCE(m.blocked_reason,''),1,60)	created_at
+(0 row(s))
+
+$ sql: SELECT substr(data,1,120) d, COUNT(*) FROM events WHERE type='send_gate' AND ts > '2026-12-16 15:20' GROUP BY 1 ORDER BY 2 DESC LIMIT 12
+d	COUNT(*)
+{"ok": true, "reason": "ok", "channel": "form", "kind": "rotation"}	97
+{"ok": false, "reason": "form has a CAPTCHA (browser, recaptcha)", "channel": "form", "kind": "rotation"}	60
+{"ok": false, "reason": "form has a CAPTCHA (browser, captcha, recaptcha)", "channel": "form", "kind": "rotation"}	30
+{"ok": false, "reason": "needs a human check (Ray's CAPTCHA queue, not the bot) - Wix form: Wix asks automated senders t	16
+{"ok": false, "reason": "form has a CAPTCHA (browser, captcha)", "channel": "form", "kind": "rotation"}	16
+{"ok": false, "reason": "no usable contact form without CAPTCHA", "channel": "form", "kind": "rotation"}	14
+{"ok": false, "reason": "form has a CAPTCHA (recaptcha)", "channel": "form", "kind": "rotation"}	13
+{"ok": false, "reason": "form has a CAPTCHA (captcha, recaptcha)", "channel": "form", "kind": "rotation"}	7
+{"ok": false, "reason": "form has a CAPTCHA (captcha)", "channel": "form", "kind": "rotation"}	5
+{"ok": false, "reason": "Fixflo user: moved to the email lane (no more forms)", "channel": "form", "kind": "rotation"}	5
+{"ok": false, "reason": "form has a CAPTCHA (browser)", "channel": "form", "kind": "rotation"}	4
+{"ok": false, "reason": "form has a CAPTCHA (yes)", "channel": "form", "kind": "rotation"}	3
+(12 row(s))
