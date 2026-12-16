@@ -114,6 +114,7 @@ def _proof_guess(ctx, name: str, proof: str) -> str | None:
 
 PROOF_GUESS = _proof_guess  # tests swap this for a fake
 SEEN_DAYS = 60              # a profile fetched in the last 60 days is not fetched again
+NOSEC_ALL = 12              # this many offices in a run, none with the services heading: the template changed
 
 WEBSITE_TEXT = r"(?i)\bwebsite\b|visit (our |their )?site|\bwww\.|^https?://"
 NEXT_TEXT = r"(?i)^\s*(next|next page|›|»|>)\s*$"
@@ -189,6 +190,9 @@ DIRECTORIES = [
     # The unfiltered listing shows 12 cards in HTML, the rest via a JS "Load more"; profiles /company/<slug>.html are
     # static (address, phone, website link whose text is the URL; email obfuscated). Without an allowed paginated
     # listing this yields almost nothing: keep off unless a live check finds an allowed endpoint. Never use searchQuery.
+    # ENH2 16 Dec: server check (read-only): leadbot tools.sitepolicy --source propertymark (robots rules + verdicts,
+    # terms passages, listing as served, page-2 check, sitemaps). NB the bot read '/*?searchQuery=' as allowed until
+    # leadbot/robots.py (Python 3.12's robotparser ignores '*'); it never ran with this config on, so nothing was read.
     {"name": "propertymark", "enabled": False, "render": False, "segment": "core",
      "firm_type": "letting agent (Propertymark member)", "areas": None,
      "start_urls": ["https://www.propertymark.co.uk/find-an-expert.html"],
@@ -259,6 +263,9 @@ DIRECTORIES = [
     # ATaC (asbestos testing & consultancy, ~70 member firms): static county pages
     # /asbestos-industry-directory/asbestos-testing-consultancy-specialist-<county>; entries show name, address,
     # email; website only via some 'More about us' pages. Small; LIVE CHECK the London/Kent/Surrey pages.
+    # BUG1 16 Dec (sitepolicy, diag 20261216-bug1-dir4): robots.txt allows the county pages, but ATaC's terms (3.5) say
+    # no part of the site's materials may be used for commercial purposes without a licence from ATaC: OFF for good
+    # unless Ray gets that licence. (The London page also shows no profile links as served.)
     {"name": "atac", "enabled": False, "render": False, "segment": "finders",
      "firm_type": "asbestos surveying consultancy (ATaC member)", "areas": None,
      "start_urls": [f"https://www.atac.org.uk/asbestos-industry-directory/asbestos-testing-consultancy-specialist-{c}"
@@ -281,7 +288,15 @@ DIRECTORIES = [
      "profile": r"^/(?!(?:tag|category|member-search|members?|news|events?|about|contact|privacy|cookies?|terms|"
                 r"wp-[\w-]*|login|log-in|join|membership|resources|code-of-practice|search|page|feed|author|"
                 r"training|careers|jobs|sitemap)(?:[/-]|$))[A-Za-z0-9][A-Za-z0-9-]{2,}/?$",
-     "name_skip": r"(?i)^\s*(home|about|contact|news|events?|members?|join|login|search|read more|more)\s*$",
+     "name_skip": r"(?i)^\s*(home|about|contact|news|events?|members?|join|login|search|read more|more|"
+                  r"partner organisations|sector news|publications|forming a residents association|"
+                  r"leasehold information sheets|annual conference|how to join|useful contacts|complaints)\s*$",
+     # BUG1 16 Dec (live dircheck + sitepolicy, diag 20261216-bug1-dir4): the member list shares the page with ~10 site
+     # menu links (Publications, How to Join ...); a member's page has the h1 'Member Details' and a website link, so
+     # the name comes from the listing link and only pages with that heading count (9 of the first 11 member links kept).
+     # STAYS OFF: ARHM's terms of use allow downloading / printing for personal, non-commercial use only and prohibit
+     # any other use without ARHM's prior written permission - lead generation needs that permission (NEEDS RAY).
+     "name_from_listing": True, "profile_keep": r"(?i)\bmember details\b",
      "scope": None, "next": r"(?!)"},
     # RICS Find a Surveyor (ricsfirms.com; agent 6, 15 Dec evening, WebFetch). The search pages
     # (/search/London_25837/, /commercial/property-management/estate-block-management/?search=true) fill their
@@ -823,7 +838,9 @@ def profile_details(ctx, cfg: dict, html: str, final_url: str, host: str, listed
     filters keep it ('why' says why not; 'structure_ok' False = the page shape wasn't recognised). Used by the
     crawler and by dircheck --profile / --source (guess=False there: no name -> domain lookups)."""
     plinks, h1 = parse(html, final_url, cfg.get("profile_scope"))
-    name = " ".join((h1 or listed_name or "").split())
+    # "name_from_listing" (ARHM): every profile's h1 is the same label ('Member Details'); the listing link names it
+    first = (listed_name or h1) if cfg.get("name_from_listing") else (h1 or listed_name)
+    name = " ".join((first or "").split())
     text = page_text(html, cfg.get("text_scope"))
     out = {"name": name, "website": own_website(plinks, host), "postcode": None, "company_no": None, "why": None,
            "segment": cfg.get("segment"), "firm_type": cfg.get("firm_type"), "structure_ok": True, "services": None}
@@ -843,6 +860,9 @@ def profile_details(ctx, cfg: dict, html: str, final_url: str, host: str, listed
         out["company_no"] = company_no_of(text)
     if cfg.get("keep_section") and (not h1 or (sec is None and not out["postcode"] and not country)):
         out["structure_ok"] = False
+    # BUG1 16 Dec: the office template's own postcode + country tags are there (many RICS offices list no services)
+    out["template_ok"] = bool(cfg.get("profile_postcode") == "meta" and h1 and country and
+                              postcode_of(meta_content(html, "business:contact_data:postal_code")))
     seg = None
     if cfg.get("profile_segments"):
         seg = next(((s, ft) for rx, s, ft in cfg["profile_segments"] if re.search(rx, keep_text)), None)
@@ -973,6 +993,7 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
         else:
             extra_cap, extra_n, odd, parsed = int(cfg.get("slug_extra_per_run", 0) or 0), 0, 0, 0
             nosec: list[str] = []
+            bare: list[str] = []
             for prof, listed, second in _profiles_of(ctx, cfg, page, links, host):
                 if _seen_recently(ctx, cfg, prof):
                     continue
@@ -999,7 +1020,14 @@ def _crawl_listing(ctx, store: Store, cfg: dict, url: str, area: str | None, max
                     parsed += 1
                     if d["services"] is None:
                         nosec.append(prof)
-                        if len(nosec) >= 5 and len(nosec) >= 0.8 * parsed:
+                        if not d.get("template_ok"):
+                            bare.append(prof)
+                        # BUG1 16 Dec (live: RICS re-read the same 5 offices every 2 minutes, 'no services heading',
+                        # and never got further): an office whose page still carries the template's postcode +
+                        # country tags just lists no services - seen, 'services not ours'. The template has changed
+                        # when such pages lack those tags too, or when not one of NOSEC_ALL offices has the heading.
+                        if (len(bare) >= 5 and len(bare) >= 0.8 * parsed) or \
+                                (parsed >= NOSEC_ALL and len(nosec) == parsed):
                             # Nearly every office lacks the services heading: the template changed, not the
                             # offices. Un-hide them (a fixed config sees them again) and stop for this run.
                             for u in nosec:

@@ -191,3 +191,147 @@ def test_a_page_that_keeps_emptying_our_answers_is_never_sent_empty(live, site, 
     assert _event(live, "form_failed", fid)["submitted"] is False
     from leadbot.tools.failure_report import classify
     assert classify(m["blocked_reason"])[0] == "answers_wiped"
+
+
+# ---------------------------------------------------------------- the normal no-form route (lead decision 16 Dec)
+def _good_contact(ctx, fid, email):
+    ctx.db.insert("INSERT INTO contacts(firm_id, email, is_generic, source_url, source_kind, published_on_own_site, "
+                  "mx_ok, verify_status) VALUES (?,?,?,?,?,?,?,?)",
+                  (fid, email, 1, "http://x.test/contact", "own_site", 1, 1, "good"))
+
+
+@pytest.mark.by_hand_off
+@pytest.mark.parametrize("w,where", [("", "at Send"), ("note", "before filling")])
+def test_an_email_app_form_goes_the_normal_no_form_route_to_email(live, site, browser, w, where):
+    """Ray 04:04 (lead's decision for BUG2): a mailto-only form takes the normal no-form route - email when the address
+    passes the checks (the email lane's own limits apply) - whether it is found before filling or at Send."""
+    fid = add_firm(live, site, "composer.html" + (f"?w={w}" if w else ""), key=f"cmail{w or 'send'}")
+    _good_contact(live, fid, f"info@cmail{w or 'send'}.test")
+    _run(live, browser)
+    assert not Handler.posts
+    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "email"
+    assert live.db.scalar("SELECT status FROM firms WHERE id=?", (fid,)) == "verified"     # not counted as contacted
+    assert _event(live, "form_mailto_to_email", fid)["address"] == "info@…"
+    if where == "at Send":
+        assert "moved to the email lane" in _msg(live, fid)["blocked_reason"]
+
+
+@pytest.mark.by_hand_off
+def test_an_email_app_form_with_no_usable_address_gets_no_channel(live, site, browser):
+    fid = add_firm(live, site, "composer.html", key="cmailbad")
+    live.db.insert("INSERT INTO contacts(firm_id, email, is_generic, source_url, source_kind, published_on_own_site, "
+                   "mx_ok, verify_status) VALUES (?,?,?,?,?,?,?,?)",
+                   (fid, "info@cmailbad.test", 1, "http://x.test/contact", "own_site", 1, 0, "bad"))   # no MX, bad
+    _run(live, browser)
+    assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "none"
+    assert _event(live, "form_mailto_to_email", fid) is None
+
+
+# ---------------------------------------------------------------- a length limit written in words (task 2)
+@pytest.mark.parametrize("w", ["label", "after"])
+def test_a_length_limit_in_words_gets_our_whole_sentence_shorter_message(live, site, browser, w):
+    """perfectstaymanagement 'Message | Max 120 characters': our full message went in and their script refused it.
+    A limit in the label, or named by their error after Send, now counts like maxlength: the shorter version
+    (whole sentences, the ask / who we are / opt-out / name kept) goes, and the record says exactly what went."""
+    fid = add_firm(live, site, f"length_limit.html?w={w}", key=f"len{w}")
+    assert _run(live, browser)["sent"] == 1
+    p = _posts("/submit")[-1]
+    assert len(p["message"].replace("\r\n", "\n")) <= 300
+    assert "Could we be added to your approved contractor list?" in p["message"]
+    assert "rather not hear from us" in p["message"] and "I saw on your website" not in p["message"]
+    m = _msg(live, fid)
+    assert m["body"].replace("\r\n", "\n") == p["message"].replace("\r\n", "\n")      # the record = what went
+    if w == "after":
+        ev = _event(live, "form_message_shortened", fid)
+        assert ev["after_their_error"] and ev["limit"] == 300
+        assert any("300-character limit" in f for f in _event(live, "form_sent", fid)["fixes"])
+
+
+def test_a_box_too_small_for_any_honest_message_is_never_pressed(live, site, browser):
+    fid = add_firm(live, site, "length_limit.html?w=small", key="lensmall")
+    _run(live, browser)
+    assert not _posts("/submit")
+    assert "message box too small (max 120 characters)" in (_event(live, "form_skipped", fid) or {}).get("reason", "")
+
+
+# ---------------------------------------------------------------- Contact Form 7 names the box (task 3)
+class CF7Handler(Handler):
+    """Contact Form 7's REST feedback, as live: 'validation_failed' with invalid_fields naming each box."""
+    def do_POST(self):
+        if not self.path.startswith("/wp-json/contact-form-7/v1/contact-forms/9/feedback"):
+            return super().do_POST()
+        from urllib.parse import parse_qs
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        data = {k: v[0] for k, v in parse_qs(raw).items()}
+        Handler.posts.append(("/cf7", data))
+        bad = []
+        if "postcode" in self.path:
+            bad.append({"field": "your-postcode", "message": "Please enter a postcode in our area.", "idref": None})
+        if bad:
+            body = {"status": "validation_failed", "message": "One or more fields have an error. Please check and try again.",
+                    "invalid_fields": bad, "into": "#wpcf7-f9-o1"}
+        else:
+            body = {"status": "mail_sent", "message": "Thank you for your message. It has been sent.", "into": "#wpcf7-f9-o1"}
+        return self._send(200, json.dumps(body), "application/json")
+
+
+@pytest.fixture(scope="module")
+def cf7site():
+    import threading
+    from http.server import ThreadingHTTPServer
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), CF7Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+
+
+def test_cf7_tip_under_a_tick_box_group_is_read(cf7site, browser):
+    """nriglobalservices: CF7's 'Please fill out this field.' sits in the tick-box group's wrap, several levels above
+    the box - before, no box was flagged, so the next try had nothing to answer and the reason named nothing."""
+    from leadbot.forms import browser as B
+    from leadbot.forms import fieldfmt as F
+    page = B.new_page(browser)
+    try:
+        page.goto(f"{cf7site}/cf7_fields.html?w=tick")
+        form = B.analyse(page)["forms"][0]
+        page.evaluate("() => { const w = document.querySelector('[data-name=\"checkbox-354\"]');"
+                      " const t = document.createElement('span'); t.className = 'wpcf7-not-valid-tip';"
+                      " t.textContent = 'Please fill out this field.'; w.appendChild(t); }")
+        errs = F.field_errors(page, form)
+        assert any(e["type"] == "checkbox" and e["words"] == "Please fill out this field." for e in errs), errs
+    finally:
+        B.close_page(page)
+
+
+def test_cf7_rest_answer_names_each_box():
+    from leadbot.forms.proof import classify_response
+    body = json.dumps({"status": "validation_failed", "message": "One or more fields have an error.",
+                       "invalid_fields": [{"into": "span.wpcf7-form-control-wrap.your-phone",
+                                           "message": "The telephone number is invalid."}]})
+    r = classify_response("https://x.test/wp-json/contact-form-7/v1/contact-forms/5/feedback", "POST", 200,
+                          "application/json", body, page_host="x.test")
+    assert r["verdict"] == "reject" and r["fields"][0] == {"field": "your-phone", "message": "The telephone number is invalid."}
+    assert "your-phone 'The telephone number is invalid.'" in r["note"]
+
+
+def test_cf7_refusal_names_the_box_and_their_words(live, cf7site, browser):
+    """avanton: CF7 refused a box we can't answer differently - the reason says which box and what CF7 said."""
+    fid = add_firm(live, cf7site, "cf7_fields.html?w=postcode", key="cfpostcode")
+    assert _run(live, browser)["failed"] == 1
+    why = _msg(live, fid)["blocked_reason"]
+    assert "Contact Form 7" in why and "Please enter a postcode in our area." in why and "Postcode" in why
+
+
+# ---------------------------------------------------------------- required questions still unanswered (task 4)
+@pytest.mark.parametrize("w,field,want", [("sector", "sector", None), ("wix", "survey", None), ("tiles", None, None)])
+def test_a_required_question_that_shows_late_snaps_back_or_is_tiles_gets_answered(live, site, browser, w, field, want):
+    """wfs.uk.com 'Which sector are you in?' (shown after the first answer, behind a styled list), fernbuildingsurveyors
+    (Wix 'Survey Type' snapping back), noorfire (tiles + "Choose what you need, or 'Advice required'.")."""
+    fid = add_firm(live, site, f"late_choices.html?w={w}", key=f"late{w}")
+    c = _run(live, browser)
+    assert c["sent"] == 1, (c, _msg(live, fid)["blocked_reason"])
+    p = _posts("/submit")[-1]
+    if field:
+        assert p.get(field), p
+    else:
+        assert any(k.startswith("svc") for k in p), p

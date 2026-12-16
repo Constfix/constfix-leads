@@ -96,8 +96,12 @@ def name_tokens(name: str) -> tuple[str, ...]:
 
 
 def norm_company_no(no: str | None) -> str | None:
-    """'8123456' -> '08123456', 'SC 12345' -> 'SC012345', 'oc301234' -> 'OC301234'; junk -> None."""
+    """'8123456' -> '08123456', 'SC 12345' -> 'SC012345', 'oc301234' -> 'OC301234'; junk -> None.
+    Registered societies keep Companies House's own form: 'IP28120R' (IP / SP / NP + 5 digits + R)."""
     s = re.sub(r"[\s.\-]", "", (no or "")).upper()
+    soc = re.fullmatch(r"(IP|SP|NP)(\d{1,5})R", s)
+    if soc and soc.group(2).strip("0"):
+        return soc.group(1) + soc.group(2).zfill(5) + "R"
     m = re.fullmatch(r"([A-Z]{2})?(\d{1,8})", s)
     if not m or not m.group(2).strip("0"):
         return None
@@ -141,18 +145,19 @@ class Store:
     def halt(self) -> bool:
         return self.ctx.paused
 
-    def take(self, kind: str) -> bool:
-        """Use one unit of this run's allowance for `kind` (brave, places, ch_requests, directory_pages)."""
-        if not self.can(kind):
+    def take(self, kind: str, keep: int = 0) -> bool:
+        """Use one unit of this run's allowance for `kind` (brave, places, ch_requests, directory_pages); `keep`
+        units of today's allowance stay for another caller (brave.held_back: the Fixflo portal search)."""
+        if not self.can(kind, keep):
             return False
         key = f"finder_used:{kind}:{self.ctx.now().date()}"
         self.db.kv_set(key, str(int(self.db.kv_get(key, "0") or 0) + 1))
         self.used[kind] += 1
         return True
 
-    def can(self, kind: str) -> bool:
+    def can(self, kind: str, keep: int = 0) -> bool:
         day = int(self.db.kv_get(f"finder_used:{kind}:{self.ctx.now().date()}", "0") or 0)
-        return kind not in self.dead and self.used[kind] < self.caps[kind] and day < self.daily[kind]
+        return kind not in self.dead and self.used[kind] < self.caps[kind] and day + int(keep or 0) < self.daily[kind]
 
     @staticmethod
     def norm_name(name: str | None) -> str | None:

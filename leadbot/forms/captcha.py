@@ -181,13 +181,19 @@ def _squash_ok(fam: str, text: str, toks: list[str]) -> bool:
 
 
 def _host(url: str) -> str:
-    return (urlparse(url).hostname or "").lower().removeprefix("www.")
+    try:
+        return (urlparse(url).hostname or "").lower().removeprefix("www.")
+    except ValueError:                 # a template address like 'https://[portal]/x': no host (BUG2 16 Dec)
+        return ""
 
 
 def _src_family(src: str, page_url: str, toks: list[str]) -> str | None:
     if not src or src.startswith(("data:", "blob:", "javascript:")):
         return None
-    u = urlparse(urljoin(page_url or "https://x.invalid/", src))
+    try:
+        u = urlparse(urljoin(page_url or "https://x.invalid/", src))
+    except ValueError:                 # BUG2 (16 Dec, #3412): a link Python can't read is skipped, never the check
+        return None
     host, own = _host(u.geturl()), _host(page_url or "")
     ownish = not host or host == "x.invalid" or (own and (host == own or host.endswith("." + own) or own.endswith("." + host)))
     ownish = ownish or any(t in host for t in toks if "." in t)
@@ -608,13 +614,13 @@ def _result(evs: list[Ev], ours: list[Ev], pa: PageCaptcha, elsewhere: list[str]
 def _pick(soup: BeautifulSoup, form) -> Tag | None:
     if form is None or isinstance(form, Tag):
         return form
-    marked = soup.find("form", attrs={"data-lbcap": "1"})
+    marked = soup.find(attrs={"data-lbcap": "1"})
     if marked is not None:
         return marked
     idx = form.get("index") if isinstance(form, dict) else form
     if idx is None:
         return None
-    hit = soup.find("form", attrs={"data-lbf": str(idx)})
+    hit = soup.find(attrs={"data-lbf": str(idx)})
     if hit is not None:
         return hit
     forms = soup.find_all("form")
@@ -641,7 +647,9 @@ SERIALIZE_JS = r"""
   const KW = /captcha|recaptcha|turnstile|hcaptcha|frc-|friendly|wpcf7|sitekey|geetest|arkose|cookie|consent/i;
   const root = document.documentElement.cloneNode(true);
   const forms = root.querySelectorAll('form');
-  if (idx !== null && idx >= 0 && idx < forms.length) forms[idx].setAttribute('data-lbcap', '1');
+  const mine = idx !== null ? root.querySelector('[data-lbf="' + idx + '"]') : null;  // a form or a contact widget
+  if (mine) mine.setAttribute('data-lbcap', '1');
+  else if (idx !== null && idx >= 0 && idx < forms.length) forms[idx].setAttribute('data-lbcap', '1');
   root.querySelectorAll('style, svg, video, audio, picture, source, canvas').forEach(e => e.remove());
   root.querySelectorAll('img').forEach(e => {
     const s = (e.getAttribute('src') || '') + ' ' + (e.getAttribute('alt') || '') + ' ' +
@@ -667,7 +675,7 @@ def classify_live(page, form: dict) -> dict:
     fr = frames[fi] if 0 <= fi < len(frames) else page.main_frame
     r = fr.evaluate(SERIALIZE_JS, int(form.get("index", 0) or 0))
     soup = BeautifulSoup(r.get("html") or "", "lxml")
-    f = soup.find("form", attrs={"data-lbcap": "1"})
+    f = soup.find(attrs={"data-lbcap": "1"})        # a <form>, or a contact widget's container (IMP6)
     pa = analyse_page(soup, {_host(r.get("url") or "")}, r.get("url") or "", r.get("globals") or [])
     return decide(pa, f)
 

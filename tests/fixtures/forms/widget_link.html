@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Get in touch</title></head><body>
+<h1>Get in touch</h1>
+<section class="enquiry">
+  <input id="n" name="fullname" placeholder="Full name">
+  <input id="e" name="email-address" placeholder="Email address">
+  <input id="p" name="tel" placeholder="Phone">
+  <textarea id="m" placeholder="How can we help?"></textarea>
+  <a href="#" class="cta" id="go">Send enquiry</a>
+</section>
+<script>
+const $ = id => document.getElementById(id);
+$('go').addEventListener('click', async e => { e.preventDefault();
+  if (!$('e').value || !$('m').value) return;
+  const r = new XMLHttpRequest(); r.open('POST', '/api/enquiry');
+  r.onload = () => { document.querySelector('.enquiry').innerHTML = '<p>Thanks, your enquiry has been sent.</p>'; };
+  r.send(new URLSearchParams({fullname: $('n').value, email: $('e').value, phone: $('p').value, message: $('m').value}));
+});
+</script></body></html>

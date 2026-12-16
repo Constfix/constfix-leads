@@ -40,11 +40,12 @@ FIND_SEND_JS = r"""
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
   const txt = el => ((el.innerText || el.value || el.getAttribute('aria-label') || el.title || '') + '').replace(/\s+/g, ' ').trim();
   document.querySelectorAll('[data-lbsend]').forEach(e => e.removeAttribute('data-lbsend'));
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return null;
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return null;
   const msg = f.querySelector('textarea') || f;
   const isSubmit = b => (b.tagName === 'BUTTON' && (b.getAttribute('type') || 'submit').toLowerCase() === 'submit') ||
                         (b.tagName === 'INPUT' && /^(submit|image)$/i.test(b.type));
-  const sel = 'button, input[type=submit], input[type=image], input[type=button], a[role=button], [role=button], a.btn, a.button, a[href^="javascript"]';
+  // + plain '#' links: a contact widget's Send is often <a href="#">Send message</a> (IMP6; it only wins on its words)
+  const sel = 'button, input[type=submit], input[type=image], input[type=button], a[role=button], [role=button], a.btn, a.button, a[href^="javascript"], a[href="#"], a:not([href])';
   const inside = Array.from(f.querySelectorAll(sel));
   const outside = f.id ? Array.from(document.querySelectorAll('[form="' + CSS.escape(f.id) + '"]')).filter(b => !f.contains(b)) : [];
   let near = [];       // a JS 'Send' button just after the form (same wrapper), not in another form
@@ -85,7 +86,7 @@ DISABLED_JS = r"""
 """
 INVALID_JS = r"""
 (formIndex) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none'; };
   const out = [];
@@ -105,7 +106,7 @@ INVALID_JS = r"""
 """
 UNTICKED_JS = r"""
 (formIndex) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
   for (const c of f.querySelectorAll('input[type=checkbox]'))
     if (!c.getAttribute('data-lb')) c.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
@@ -117,7 +118,7 @@ UNTICKED_JS = r"""
 
 EMPTY_JS = r"""
 (formIndex) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
   const out = [];
@@ -191,7 +192,7 @@ BUSY_JS = r"""
 (formIndex) => {
   const vis = el => { if (!el || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return false;
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return false;
   let w = f; for (let k = 0; k < 2 && w.parentElement && w.parentElement !== document.body; k++) w = w.parentElement;
   if (f.getAttribute('aria-busy') === 'true' || w.querySelector('[aria-busy="true"]')) return true;
   for (const e of w.querySelectorAll('[class*="spinner" i], [class*="loading" i], [class*="loader" i], [class*="sending" i], ' +
@@ -201,6 +202,10 @@ BUSY_JS = r"""
   return !!(b && /sending|please\s+wait|submitting|processing|loading/i.test((b.innerText || b.value || '') + ''));
 }
 """
+# a <form>'s own check, or for a contact widget (no <form>, IMP6 16 Dec) the browser check of each of its boxes
+VALID_JS = ("f => f.checkValidity ? f.checkValidity() : Array.from(f.querySelectorAll('input, select, textarea')).every(e => !e.willValidate || e.checkValidity())")
+
+
 PHONE_ERR = re.compile(r"phone|telephone|\btel\b|mobile|contact\s+number|valid\s+number|digits", re.I)
 PRIVACY_ERR = re.compile(r"privacy|consent|agree|accept|terms|gdpr|tick|check\s+(?:the\s+)?box|confirm\s+that", re.I)
 # Ray 16 Dec 04:30: the form's own error says its marketing box MUST be ticked ('You must agree to receive updates')
@@ -359,7 +364,7 @@ def tick_privacy(page, form: dict, st: dict) -> str | None:
 # unticked boxes a person can see (the box or its label): a hidden box is never ticked for the marketing rule
 SEEN_BOXES_JS = r"""
 (formIndex) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
   const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none'; };
@@ -512,10 +517,8 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
         try:
             if b.get("tag") == "select":
                 v, how = A.choose(b.get("options") or [], key, age=st.get("form_age"))
-                if v is None:
+                if v is None or not set_select(loc, v):    # BUG2: a choice their page snaps back
                     continue
-                loc.select_option(value=v, force=True)
-                loc.evaluate("e => e.dispatchEvent(new Event('change', {bubbles: true}))")
             else:
                 tk = A.text_kind(key) or "other"
                 v = A.text_value(tk, {"type": b.get("type") or "text", "maxlen": b.get("maxlen"), "label": b["label"]},
@@ -534,7 +537,7 @@ def fill_empty(page, form: dict, st: dict) -> list[str]:
 
 GROUPS_JS = r"""
 ([formIndex, all]) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
@@ -660,7 +663,7 @@ def answer_groups(page, form: dict, st: dict, words: str = "", every: bool = Fal
 
 PLACEHOLDER_SELECTS_JS = r"""
 ([formIndex, phSrc]) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const PH = new RegExp(phSrc, 'i');
   const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
   const out = [];
@@ -692,6 +695,36 @@ PLACEHOLDER_SELECTS_JS = r"""
 """
 
 
+def set_select(loc, value: str, hidden: bool = False) -> bool:
+    """Choose an option in a <select>: the normal way first; when their page snaps it back (a script that only takes a
+    real key or mouse choice - live 15 Dec fernbuildingsurveyors, Wix 'Survey Type': 'Please select an item in the
+    list.' with our choice made twice) the same option with the arrow keys, as a person does. -> chosen?"""
+    loc.select_option(value=value, force=hidden, timeout=8000)
+    try:
+        loc.evaluate("e => { for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true})); }")
+    except Exception:
+        pass
+    if hidden:
+        return True
+    try:
+        loc.page.wait_for_timeout(150)
+        if loc.input_value() == value:
+            return True
+        target = loc.evaluate("(e, v) => Array.from(e.options).findIndex(o => o.value === v)", value)
+        if target is None or target < 0:
+            return False
+        loc.focus()
+        for _ in range(40):
+            cur = loc.evaluate("e => e.selectedIndex")
+            if cur == target:
+                break
+            loc.press("ArrowDown" if cur < target else "ArrowUp")
+        loc.page.wait_for_timeout(150)
+        return loc.input_value() == value
+    except Exception:
+        return False
+
+
 def answer_placeholders(page, form: dict, st: dict) -> list[str]:
     """Ray (15 Dec 01:42, 'select random'): before Send, no select is left on its placeholder ('I'm interested in…',
     'Please select', '-- Select --', empty value) and no choice question unanswered - required or not. The true answer
@@ -717,10 +750,8 @@ def answer_placeholders(page, form: dict, st: dict) -> list[str]:
         if pick is None:
             continue
         try:
-            page.frames[form["frame"]].locator(f'[data-lb="{sel["i"]}"]').select_option(
-                value=pick, force=bool(sel.get("hidden")), timeout=5000)
-            page.frames[form["frame"]].locator(f'[data-lb="{sel["i"]}"]').evaluate(
-                "e => { for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true})); }")
+            if not set_select(page.frames[form["frame"]].locator(f'[data-lb="{sel["i"]}"]'), pick, bool(sel.get("hidden"))):
+                continue
             out.append((sel["label"] or sel["name"])[:40])
             st.setdefault("auto", []).append({"label": (sel["label"] or sel["name"])[:40], "as": "closest option"})
         except Exception:
@@ -742,11 +773,11 @@ def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple
     order, until it is ready. -> (ready?, why not (plain words), fixes tried)."""
     fixes: list[str] = []
     fr = page.frames[form["frame"]]
-    floc = fr.locator(f'form[data-lbf="{form["index"]}"]')
+    floc = fr.locator(f'[data-lbf="{form["index"]}"]')
 
     def ready() -> bool:
         try:
-            valid = bool(floc.evaluate("f => f.checkValidity()"))
+            valid = bool(floc.evaluate(VALID_JS))          # a form, or a contact widget's own boxes (IMP6)
         except Exception:
             valid = True
         return valid and not send_disabled(page, form)
@@ -797,6 +828,9 @@ def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple
         if ready():
             return True, "", fixes
     filled = fill_empty(page, form, st) + answer_groups(page, form, st)
+    # BUG2 (live 15 Dec wfs.uk.com): a required list that showed up only after an earlier answer, its real <select>
+    # hidden behind a styled one - answered like any choice left on its placeholder
+    filled += [x for x in answer_placeholders(page, form, st) if x not in filled]
     if filled:
         fixes.append("answered: " + ", ".join(filled[:4]))
         page.wait_for_timeout(300)
@@ -836,7 +870,9 @@ def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
         t = tick_required_marketing(page, form, st, error_words)     # their words are about the marketing box
         if t:
             return f"ticked required marketing box '{t}'"
-    if PRIVACY_ERR.search(error_words or "") or any(b.get("type") == "checkbox" and b.get("required") for b in bad):
+    boxes_flagged = any(e.get("type") == "checkbox" and (e.get("words") or e.get("flagged")) for e in errs)
+    if PRIVACY_ERR.search(error_words or "") or boxes_flagged or \
+            any(b.get("type") == "checkbox" and b.get("required") for b in bad):
         t = tick_privacy(page, form, st)
         if t:
             return f"ticked '{t}'"
@@ -844,7 +880,7 @@ def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
     if t:
         return f"ticked required marketing box '{t}'"
     filled = fill_empty(page, form, st)       # e.g. 'All fields are required': answer the boxes we left empty
-    filled += answer_groups(page, form, st, error_words)
+    filled += answer_groups(page, form, st, error_words, every=boxes_flagged)   # BUG2: a flagged tick-box question
     filled += answer_placeholders(page, form, st)
     if filled:
         return "answered: " + ", ".join(filled[:4])

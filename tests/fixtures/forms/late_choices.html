@@ -1,0 +1,46 @@
+<!doctype html><html><head><title>Contact</title>
+<style>.tile input{position:absolute;opacity:0;width:1px;height:1px}.tile{display:inline-block;border:1px solid #c60;padding:8px;margin:4px}</style>
+</head><body><h2>Contact us</h2>
+<!-- BUG2 task 4, live 15 Dec: ?w=sector (wfs.uk.com): 'Which sector are you in? *' shows up only after 'Are you a
+     new or existing customer?' is answered, its real select hidden behind a styled list -> 'Please select an item in
+     the list.'. ?w=wix (fernbuildingsurveyors, Wix): 'Survey Type' takes a choice only from a real key / mouse - a
+     value set by script snaps back. ?w=tiles (noorfire): tick tiles, their script says "Choose what you need, or
+     'Advice required'." -->
+<form id="f" action="/submit" method="post">
+  <p><label for="n">Name *</label><input id="n" name="name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="email" required></p>
+  <div id="q"></div>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send Message</button>
+  <p id="st"></p>
+</form>
+<script>
+const w = new URLSearchParams(location.search).get('w') || 'sector';
+const q = document.getElementById('q'), f = document.getElementById('f');
+if (w === 'sector') {
+  q.innerHTML = '<p><label for="c">Are you a new or existing customer? *</label><select id="c" name="customer" required>' +
+    '<option value="">Please select</option><option>New customer</option><option>Existing customer</option></select></p><div id="sec"></div>';
+  document.getElementById('c').addEventListener('change', () => {
+    if (document.getElementById('s')) return;
+    document.getElementById('sec').innerHTML = '<p><label for="s">Which sector are you in? *</label>' +
+      '<select id="s" name="sector" required style="display:none"><option value="">Select a sector</option>' +
+      '<option>Education</option><option>Healthcare</option><option>Residential</option><option>Commercial</option><option>Other</option></select>' +
+      '<span class="styled-select">Select a sector</span></p>';
+  });
+} else if (w === 'wix') {
+  q.innerHTML = '<p><label for="s">Survey Type: *</label><select id="s" name="survey" required>' +
+    '<option value="" disabled selected>Choose an option</option><option>Level 2 Survey</option><option>Level 3 Survey</option>' +
+    '<option>Schedule of Condition</option><option>Other</option></select></p>';
+  let state = '';
+  const s = document.getElementById('s');
+  for (const t of ['input', 'change']) s.addEventListener(t, e => { if (e.isTrusted) state = s.value; else setTimeout(() => { s.value = state; }, 0); });
+} else {
+  q.innerHTML = '<fieldset id="svc"><legend>Services required</legend><p class="help">Choose all that apply.</p>' +
+    ['Fire risk assessment', 'Fire strategy', 'Fire doors', 'Training', 'Advice required'].map((t, k) =>
+      '<label class="tile"><input type="checkbox" name="svc' + k + '" value="' + t + '"> ' + t + '</label>').join('') + '</fieldset>';
+  f.addEventListener('submit', e => {
+    if (!q.querySelector('input:checked')) { e.preventDefault(); document.getElementById('st').textContent = "Choose what you need, or 'Advice required'."; }
+  });
+}
+</script>
+</body></html>

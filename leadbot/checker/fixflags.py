@@ -48,4 +48,12 @@ ON = {
                               # IS mortgages / conveyancing / law; surveyors and agents are judged as what they are
     "area_more": True,        # ENH1: area check also reads the wider postcodes, ONE more page when the site shows an
                               # in-area sign, and a London / nearby landline when the site shows no postcode at all
+    "ch_agent_number": True,  # ENH1: a block-company managing agent's Companies House number proves corporate when the
+                              # company is active, its number / exact name is on the site and no other entity is named
+    "umbrella": True,         # ENH1: membership / umbrella bodies, directories and redress schemes are not leads (a
+                              # member body that runs its own homes stays); verified, never-contacted ones out once
+                              # (reversible: python -m leadbot.checker.umbrella --undo --apply)
+    # 16 Dec (BUG1, coordinator: live V&M LETTINGS LTD dropped as a deal sourcer)
+    "lettings_name": True,    # a firm whose own name says Lettings / Property Management is not dropped by the page
+                              # words of the 'property sourcing' / 'inventory clerk' rules (checker/firm_types.judged)
 }

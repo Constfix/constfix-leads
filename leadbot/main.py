@@ -173,14 +173,26 @@ def job_supply(ctx):
 
 
 def job_new_companies(ctx):
-    """Companies House: our SIC codes incorporated in the last 3 days, our postcode areas -> the bulk queue (free)."""
+    """Companies House: our SIC codes incorporated in the last 3 days, our postcode areas -> the bulk queue (free).
+    ENH1: while the register file is used up, once per snapshot the last 3 weeks too (finder/gap.py)."""
     from .finder.new_companies import run
     run(ctx)
+    try:
+        from .finder.gap import backfill
+        res = backfill(ctx)
+        if res:
+            log.info("gap backfill: %s new companies queued from %s SIC codes", res["queued"], res["codes"])
+    except Exception:
+        log.exception("gap backfill failed")
 
 
 def job_new_blocks(ctx):
     """Weekly (IMP6): residents' block companies set up in the last 14 days -> their managing agent gets a 'new block'
-    boost and goes to the front of the agent queue (finder/new_blocks.py; Companies House, free)."""
+    boost and goes to the front of the agent queue (finder/new_blocks.py; Companies House, free). ENH1: checked daily,
+    runs daily while the register file is used up, weekly otherwise (finder/gap.py)."""
+    from .finder.gap import new_blocks_due
+    if not new_blocks_due(ctx):
+        return
     from .finder.new_blocks import run
     run(ctx)
 
@@ -242,6 +254,11 @@ def job_big_managers(ctx):
     """IMP4 (Ray 16 Dec 03:12 / 03:34): verified form-lane firms managing 20+ blocks, and Fixflo / Dwellant users,
     move to the email lane."""
     from .checker.big_managers import sweep
+    try:                     # ENH2 16 Dec: once - firms parked on closed routes get today's route (checker/recover.py)
+        from .checker.recover import auto_once
+        auto_once(ctx)
+    except Exception as e:   # noqa: BLE001 - never stops the sweep
+        log.warning("park_recover failed: %s", type(e).__name__)
     res = sweep(ctx)
     if res.get("moved"):
         log.info("email lane: %s moved (%s Fixflo / Dwellant users; %s without an address)", res["moved"],
@@ -446,6 +463,26 @@ def job_rejudge(ctx):
                  res["dropped"], res["rules"], res["no_site"])
 
 
+def job_proof_rejudge(ctx):
+    """BUG1 (coordinator 16 Dec): the daily cap counts ACCEPTED forms, so the last days' stored proof levels are judged
+    again with today's rules on their stored evidence (refused-only thank-yous, FormSubmit with no thank-you):
+    accepted -> not sure, the old level kept (forms/proof_rejudge.py; undo there). Switch: limits forms.proof_rejudge."""
+    from .forms.proof_rejudge import apply
+    res = apply(ctx)
+    if res and res.get("changed"):
+        log.info("proof re-judge: %s stored proofs changed %s (today's accepted count -%s)", res["changed"],
+                 res["by_rule"], res["today_accepted_less"])
+
+
+def job_umbrella_sweep(ctx):
+    """ENH1: verified firms nobody has contacted that are membership / umbrella bodies, directories or redress schemes
+    are taken out, once per firm (checker/umbrella.py; reversible with its --undo)."""
+    from .checker.umbrella import sweep
+    res = sweep(ctx, apply=True)
+    if res and res.get("looked"):
+        log.info("umbrella re-check: %s verified firms looked at, %s taken out", res["looked"], res["out"])
+
+
 def job_area_sweep(ctx):
     """ENH1: the 9 days of 'area unknown' / 'outside area' rejects before this release that the area check now places
     in London + about an hour go back to the checker, once per firm (checker/area.py)."""
@@ -460,6 +497,14 @@ def job_ico(ctx):
     """Agent 6 (idea #8): ICO register of fee payers -> companies with a property name in our areas -> finder.
     The register is downloaded at most once a day (only when the ICO's file changed); lookups every run."""
     from .finder.ico import run
+    run(ctx)
+
+
+def job_rsh(ctx):
+    """IMP6 (16 Dec): Regulator of Social Housing list of registered providers -> providers registered in our area
+    -> finder. The list is fetched at most every 28 days (only when it changed); lookups every run (tunables
+    finder.rsh, on since 16 Dec after the read-only measure)."""
+    from .finder.rsh import run
     run(ctx)
 
 
@@ -620,7 +665,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("bulk_load", job_bulk_load, every=timedelta(minutes=20), lane="find", urgent=_bulk_load_urgent,
             urgent_every=TOPUP_EVERY),
         Job("new_companies", job_new_companies, every=timedelta(hours=6), lane="find"),
-        Job("new_blocks", job_new_blocks, every=timedelta(days=7), lane="find"),   # IMP6: weekly, first run at start
+        Job("new_blocks", job_new_blocks, every=timedelta(days=1), lane="find"),   # IMP6 weekly; ENH1: daily in the gap
         Job("awards", job_awards, at="07:40", lane="find"),
         Job("check", job_check, every=timedelta(minutes=1), lane="check"),
         Job("recheck", job_recheck, every=timedelta(hours=1), lane="check"),
@@ -650,6 +695,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("ctlog", job_ctlog, every=timedelta(hours=6), lane="find"),
         Job("rewatch", job_rewatch, every=timedelta(hours=2), lane="find"),
         Job("ico", job_ico, every=timedelta(hours=6), lane="find"),
+        Job("rsh", job_rsh, every=timedelta(hours=12), lane="find"),
         Job("form_predict", job_form_predict, at="02:40"),
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
@@ -657,7 +703,9 @@ def jobs(ctx=None) -> list[Job]:
         Job("landlord_sweep", job_landlord_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("finance_legal_sweep", job_finance_legal_sweep, every=timedelta(hours=2), lane="find"),  # ENH1: once
         Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm
+        Job("umbrella_sweep", job_umbrella_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("rejudge", job_rejudge, every=timedelta(hours=1), lane="find"),     # BUG1: once per firm, off by default
+        Job("proof_rejudge", job_proof_rejudge, every=timedelta(hours=1)),       # BUG1: idempotent, off by default
         Job("potential", job_potential, every=timedelta(hours=1), lane="find"),
         Job("doc_expiry", job_doc_expiry, at="07:25"),
         Job("brain", job_brain, at="06:30", weekday=0),
@@ -679,7 +727,7 @@ PREIMPORT = ("outreach_mail.reclassify", "outreach_mail.reply_kit",
              "outreach_mail.replies", "ray_sync", "bounces", "report", "hygiene", "assist.core", "assist.server",
              "supply", "registrations.discover", "registrations.networks", "finder.member_lists",
              "portal_hosts", "finder.portal_users", "finder.portal_sources", "finder.ctlog", "finder.rewatch",
-             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "checker.namepostcode", "checker.landlords", "checker.finance_legal", "checker.area", "tools.failure_report",
+             "finder.ico", "checker.records", "forms.signals", "forms.prefilter", "checker.activity", "checker.potential", "checker.namepostcode", "checker.landlords", "checker.finance_legal", "checker.area", "checker.umbrella", "tools.failure_report",
              "ai_guard", "checker.big_managers")
 PREIMPORT_SKIP = ("webapp.__main__",)       # entry points run code when imported
 

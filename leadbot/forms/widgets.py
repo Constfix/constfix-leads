@@ -23,7 +23,7 @@ from . import answers as A
 
 FIND_JS = r"""
 (formIndex) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
   const txt = el => el ? clean(el.innerText || el.textContent) : '';
   const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);

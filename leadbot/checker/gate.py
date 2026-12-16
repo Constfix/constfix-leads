@@ -215,6 +215,22 @@ def send_gate(ctx, firm_id: int, channel: str, kind: str = "first", *, assist: b
     return ok, reason
 
 
+def held_for_ray(ctx, firm) -> str | None:
+    """contact_rules.hold_for_ray {domain: reason}: the firm's own domain (www or not) is held -> reason. Exact
+    domains only: a hold never reaches another firm (twins of EXCLUDED domains are rules.suppressed_domain's job)."""
+    try:
+        hold = ctx.limits.get("contact_rules", "hold_for_ray", default={}) or {}
+    except Exception:          # noqa: BLE001
+        return None
+    if not hold:
+        return None
+    mine = {d for d in (norm_domain(firm["domain"]), norm_domain(firm["website"])) if d}
+    for dom, why in dict(hold).items():
+        if (norm_domain(str(dom)) or str(dom)) in mine:
+            return str(why or "held for Ray")
+    return None
+
+
 def _suppression(ctx, firm, contacts) -> str | None:
     db = ctx.db
     hit = rules.suppressed_domain(db, firm["domain"], firm["website"])
@@ -272,6 +288,9 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
             return False, why
     if firm["status"] not in ("verified", "contacted"):
         return False, f"firm status is {firm['status']}"
+    held = held_for_ray(ctx, firm)                 # BUG2 (16 Dec pre-flight): Ray decides first; held, never deleted
+    if held:
+        return False, held
     from . import big_managers           # IMP4 (Ray 16 Dec): big block managers and Fixflo / Dwellant users get
     lane = big_managers.lane(ctx, firm) if firm["channel"] == "email" else None   # emails instead of forms
     big, who = bool(lane), big_managers.lane_label(lane)

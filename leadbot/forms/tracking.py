@@ -74,6 +74,10 @@ PROVIDERS = (
     (r"agentplus", "AgentPlus"),
     (r"reapit", "Reapit"),
     (r"formidable", "Formidable"),
+    # BUG1: the services that take the message, as proof_net's 'carrier: ...' names them
+    (r"getform", "Getform"), (r"\bbasin\b", "Basin"), (r"formsubmit", "FormSubmit"), (r"netlify", "Netlify Forms"),
+    (r"google forms", "Google Forms"), (r"web3forms", "Web3Forms"), (r"emailjs", "EmailJS"), (r"webflow", "Webflow"),
+    (r"cognito forms|cognitoforms", "Cognito Forms"), (r"formspark", "Formspark"),
     (r"wordpress form", "WordPress (other plugin)"),
 )
 

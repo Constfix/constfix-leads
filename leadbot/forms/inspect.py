@@ -232,8 +232,11 @@ BOOKING_FORM = re.compile(
 BOOKING_FIELD = re.compile(
     r"viewing|valuation|apprais|appointment|\bvisit\b|\barriv|\bdepart|check[\s-]?in|check[\s-]?out|move[\s-]?in|"
     r"\bguests?\b|\bnights?\b|length\s+of\s+stay|time\s*slot|\bslot\b|\bstart\s+date\b|\bhome\s+type\b|\broom\s+type\b|"
-    r"(?:preferred|desired|requested|proposed|choose|select|pick)\s+(?:an?\s+)?(?:[a-z]+\s+)?(?:date|time|day)\b|"
     r"date\s+of\s+(?:visit|viewing|valuation|survey|inspection|appointment|clean)|would\s+you\s+like\s+to\s+live", re.I)
+# a generic 'preferred / desired / requested date or time' box makes it a booking form only when it is REQUIRED: an
+# optional one is simply left empty (optional unknowns are never filled), so sending the form books nothing
+BOOKING_WHEN = re.compile(r"(?:preferred|desired|requested|proposed|choose|select|pick)\s+(?:an?\s+)?(?:[a-z]+\s+)?"
+                          r"(?:date|time|day)\b", re.I)
 NOT_BOOKING_FIELD = re.compile(r"\b(?:call|calling|contact|ring|reach|speak|respond|reply)\b|date\s+of\s+birth", re.I)
 # a clock time; slot buttons often run together in the form's text ('09:0010:0011:00'), so no word boundaries
 TIME_TOKEN = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*(?:am|pm))?", re.I)
@@ -278,7 +281,8 @@ def booking_form(form: dict) -> str | None:
                         f.get("name") or "", f.get("id") or ""))
         if NOT_BOOKING_FIELD.search(key):
             continue
-        if BOOKING_FIELD.search(key) or (f.get("type") in ("date", "time", "datetime-local") and f.get("req")):
+        if BOOKING_FIELD.search(key) or (f.get("req") and (BOOKING_WHEN.search(key) or
+                                                         f.get("type") in ("date", "time", "datetime-local"))):
             return f"a booking form (it asks '{' '.join((f.get('label') or f.get('name') or f['type']).split())[:40]}')"
     return None
 
@@ -420,6 +424,23 @@ MESSAGE_INPUT = re.compile(r"\bmessage\b|\benquiry\b|\binquiry\b|how\s+can\s+we\
                            re.I)
 
 
+def _own_move(label: str, options: list[dict], key: str = "t") -> str:
+    """How a buying / selling position question shows in the skip reason (its label is often just its options)."""
+    shown = ", ".join(o[key].strip()[:20] for o in _real_options(options, key)[:3])
+    own = (label or "").strip()
+    head = own[:40] if own and not own.lower().startswith(shown.split(",")[0].lower()[:12]) else "a required question"
+    return f"{head} asks our own buying / selling position ({shown}...)"
+
+
+def _says_message(f: dict) -> bool:
+    """The box's OWN label (its placeholder when it has none) plainly asks for a message - 'Message *', 'How can we
+    help? *', 'Your enquiry' - and names no address part. Its placeholder's hints ('Property address and details of
+    the work', 'Property location') then don't make it an address box: our message goes in, never our office address
+    (BUG2 / ENH2 audit 16 Dec: Dogan Property Compliance 'Message *', Avenor Stays 'How can we help? *')."""
+    own = (f.get("label") or f.get("ph") or "").strip()
+    return bool(MESSAGE_INPUT.search(own)) and A.text_kind(own.lower()) not in ADDRESS_KINDS
+
+
 def _text_boxes(f: dict) -> list[dict]:
     return [x for x in f["fields"] if x["vis"] and x["tag"] == "input" and x["type"] in ("text", "email", "tel", "")
             and not x.get("hp")]
@@ -504,7 +525,10 @@ def src_is_captcha(src: str, page_url: str) -> bool:
     (www.google.com/recaptcha, challenges.cloudflare.com/turnstile, hcaptcha.com...); on the firm's own host only
     the path does, without the firm's own name - a firm called e.g. 'Turnstile Homes' must not look like a CAPTCHA
     on every script it serves."""
-    u = urlparse(urljoin(page_url or "", src or ""))
+    try:
+        u = urlparse(urljoin(page_url or "", src or ""))
+    except ValueError:                 # BUG2 (16 Dec, #3412): 'https://[x]/...' is no CAPTCHA, and no reason to stop
+        return False
     host, own = _host(u.geturl()), _host(page_url or "")
     same = not host or (bool(own) and (host == own or host.endswith("." + own) or own.endswith("." + host)))
     target = (u.path or "") + ("?" + u.query if u.query else "")
@@ -647,6 +671,14 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
     'Yes') only when it is true for us, never 'I am a tenant'; an age box gets identity.form_age; a required box
     hidden behind a styled list ('Region', 'Location'...) is answered in the browser (widgets.py: act custom_choice)."""
     plan: list[dict] = []
+    from .fieldfmt import text_limit                   # BUG2: 'Max 120 characters' in words counts like maxlength
+    lims = []
+    for f in form["fields"]:
+        lim = text_limit(" ".join((f.get("label") or "", f.get("ph") or "", f.get("note") or "")))
+        if lim and f.get("tag") in ("input", "textarea") and (not f.get("maxlen") or lim < int(f["maxlen"])):
+            f = {**f, "maxlen": lim}
+        lims.append(f)
+    form = {**form, "fields": lims}
     fields_out, unfillable, blockers, captcha = [], [], [], captcha_signals(info)
     tickbox_label, marketing, message_seen, resident_field, flat_req = "", 0, False, False, False
     marketing_ticked: list[str] = []
@@ -699,7 +731,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
             # it has an answer; never a reason to skip the form (it may belong to a hidden variant)
             key = " ".join((f["label"], f["name"], f["id"], f["ph"], f["group"])).lower()
             kind = _kind(key)
-            if not A.forbidden(key) and not re.search(r"title|salutation", key):
+            if not A.forbidden(key) and not re.search(r"title|salutation", key) and not A.own_move_question(f["options"]):
                 choice = (_pick_option(f["options"], KIND_PREF[kind]) if kind in KIND_PREF
                           else pick_choice(f["options"], SELECT_PREF, True)[0])
                 auto = None
@@ -770,6 +802,10 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
                 role = forb
                 if f["req"]:
                     block(label, forb)
+            elif A.own_move_question(f["options"]):     # BUG2: our own buying / selling position - never answered
+                role = forb = "own_move"
+                if f["req"]:
+                    block(_own_move(label, f["options"]), "own_move")
             elif A.TOPIC_KEY.search(key) and (f["req"] or on_placeholder(f)) and not tenant and \
                     A.choose(f["options"], key, kind)[1] == "topic":
                 # Ray 16 Dec 04:50: a topic / reason / enquiry-type list -> general enquiry / other / call back...
@@ -811,6 +847,8 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
             tk = None if ours or forb or capq else A.text_kind(key)
             if tk and tk not in ADDRESS_KINDS and _kind(key):
                 tk = None                              # 'Best time to call', 'How did you hear': the KINDS answers
+            if tk in ADDRESS_KINDS and f["tag"] != "textarea" and role == "message" and _says_message(f):
+                tk = None                              # BUG2: a one-line 'Message *' box is our message box
             if f["tag"] == "textarea" and not forb and not capq:
                 if tk and not MESSAGE_LABEL.search(key):
                     role = tk                          # e.g. a 'Property address' text area
@@ -906,6 +944,11 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         kind = _kind(key)
         auto = None
         pick = None
+        if A.own_move_question(opts):              # BUG2: our own buying / selling position - never answered
+            if req:
+                block(_own_move(glabel, opts), "own_move")
+            fields_out.append({"label": glabel, "type": "radio", "role": "own_move", "required": req})
+            continue
         if req or (not tenant and not any(g.get("checked") for g in group)):   # Ray 01:42: never left unanswered
             tv, th = A.choose(opts, key, kind) if A.TOPIC_KEY.search(key) else (None, None)
             if th == "topic":                  # Ray 16 Dec 04:49/04:50: enquiry type -> General / Other ...
@@ -937,6 +980,11 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         name = group[0]["name"] or gkey
         glabel = (group[0].get("group") or "")[:80] or name
         req = any(g["req"] for g in group) or "*" in (group[0].get("group") or "")[:120]
+        if A.own_move_question([{"v": str(g["i"]), "t": g["label"]} for g in group]):     # BUG2: never answered
+            if req:
+                block(_own_move(glabel, [{"t": g["label"]} for g in group]), "own_move")
+            fields_out.append({"label": glabel, "type": "checkboxes", "role": "own_move", "required": req})
+            continue
         if req or (not tenant and group[0].get("group") and not any(g.get("checked") for g in group)):
             key = (glabel + " " + name).lower()
             opts = [{"v": str(g["i"]), "t": g["label"]} for g in group]
@@ -976,6 +1024,7 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         "unfillable_required": sorted(set(unfillable))[:10], "blockers": sorted(set(blockers)), "fields": fields_out,
         "choice_last_resort": last_resort[:4], "multi_step": bool(form.get("next_vis")),
         "signup_form": signup, "consent_ticks": consent_labels[:4], "marketing_ticked": marketing_ticked[:3],
+        "widget": bool(form.get("widget")),        # IMP6: a contact box not inside a <form> (JavaScript widget)
         "auto_answers": [{"label": st["label"][:40], "as": A.describe(st["auto"])} for st in plan if st.get("auto")][:10],
         **_captcha_note(info, captcha),
     }

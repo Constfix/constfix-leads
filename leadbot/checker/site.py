@@ -65,7 +65,11 @@ NOT_CO_NO = re.compile(r"charit|vat|society|fca|financial conduct|\bico\b|data p
                        r"propertymark|arla|naea|rics|membership|licen[cs]e", re.I)
 _CO_NO_CUT = re.compile(r"[.|\u2022\u00b7;]\s")
 SOCIETY_RE = re.compile(r"registered\s+society|co-?operative\s+and\s+community\s+benefit\s+societ|"
-                        r"industrial\s+and\s+provident\s+societ", re.I)
+                        r"industrial\s+and\s+provident\s+societ|"
+                        # IMP6 16 Dec (housing associations / co-ops 'not confirmed corporate'): 'a community benefit
+                        # society', and a society's FCA Mutuals Public Register number (digits + R) after the FCA
+                        r"community\s+benefit\s+societ|(?:financial\s+conduct\s+authority|\bfca\b|mutuals?\s+public\s+"
+                        r"register)(?:[^.\n]|(?<=no)\.|(?<=reg)\.){0,80}?(?<![a-z0-9])(?:ip\s?)?\d{4,6}\s?r\b", re.I)
 CIO_RE = re.compile(r"charitable\s+incorporated\s+organi[sz]ation", re.I)
 CHARTER_RE = re.compile(r"incorporated\s+by\s+royal\s+charter", re.I)
 CHARITY_RE = re.compile(r"charity\s*(?:reg(?:istration|istered)?\.?\s*)?(?:no\.?|number)\s*[:.]?\s*\d{6,7}", re.I)
@@ -197,6 +201,19 @@ def fact_pages(site: Site) -> list[SitePage]:
     return sorted(site.pages, key=lambda p: order.get(p.kind, 3))
 
 
+def safe_join(base: str, href: str | None) -> str | None:
+    """urljoin + a parse check; None for a link Python can't read (BUG2 16 Dec, #3412 primeresidentialpm.com: a
+    template link 'https://[your-domain]/contact' / 'http://[object Object]' raised ValueError and aborted the whole
+    check as 'checker error (ValueError)'). One bad link is skipped, never the firm."""
+    try:
+        url = urljoin(base, str(href or "").strip())
+        p = urlparse(url)
+        p.hostname, p.port                         # both raise ValueError on '[x]' hosts / 'host:abc' ports
+        return url
+    except ValueError:
+        return None
+
+
 def cf_decode(hexstr: str) -> str:
     """Cloudflare email protection (data-cfemail / #hex)."""
     try:
@@ -310,7 +327,10 @@ def more_links(html: str, base: str, domains: set[str]) -> list[str]:
     more page may show the firm's address (PECR proof)."""
     ranked: dict[str, int] = {}
     for a in BeautifulSoup(html or "", "lxml").find_all("a", href=True):
-        url = urljoin(base, a["href"].strip()).split("#")[0]
+        url = safe_join(base, a["href"])
+        if url is None:
+            continue
+        url = url.split("#")[0]
         p = urlparse(url)
         if p.scheme not in ("http", "https") or not _same_site(url, domains) or p.path.lower().endswith(SKIP_EXT) \
                 or p.path in ("", "/"):
@@ -410,7 +430,7 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
     from leadbot.portal_hosts import portal_of                              # no dependencies: no import cycle
     for el, attr in ((e, a) for a, tags in (("href", ("a",)), ("src", ("iframe", "script")), ("action", ("form",)))
                      for e in soup.find_all(list(tags), attrs={a: True})):
-        link = urljoin(url, str(el.get(attr) or "").strip())
+        link = safe_join(url, el.get(attr)) or ""
         name = portal_of(link) if link.startswith(("http://", "https://")) else None
         if name and name not in site.portals:
             site.portals[name] = link.split("#")[0][:300]
@@ -611,7 +631,7 @@ def analyse_form(form, url: str, title: str = "") -> dict:
     from leadbot.portal_hosts import portal_of
     if "password" in types:
         kind = "login"
-    elif portal_of(urljoin(url, str(form.get("action") or ""))):
+    elif portal_of(safe_join(url, form.get("action")) or ""):
         kind = "repair"                 # posts into a tenants' repair portal (Fixflo / Dwellant): never ours to use
     elif CAREERS_RE.search(ctx_text) or any(t == "file" for t in types) and re.search(r"\bcv\b|resume|career", ctx_text, re.I):
         kind = "careers"
@@ -730,7 +750,10 @@ def _links(html: str, base: str, domains: set[str]) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {"contact": [], "contact2": [], "about": [], "services": []}
     soup = BeautifulSoup(html, "lxml")
     for a in soup.find_all("a", href=True):
-        url = urljoin(base, a["href"].strip()).split("#")[0]
+        url = safe_join(base, a["href"])
+        if url is None:
+            continue
+        url = url.split("#")[0]
         p = urlparse(url)
         if p.scheme not in ("http", "https") or not _same_site(url, domains) or p.path.lower().endswith(SKIP_EXT):
             continue
@@ -748,7 +771,10 @@ def legal_links(html: str, base: str, domains: set[str]) -> list[str]:
     """Same-site links to the firm's privacy / terms / complaints / legal / cookie pages, best first (no PDFs)."""
     found: dict[str, int] = {}
     for a in BeautifulSoup(html or "", "lxml").find_all("a", href=True):
-        url = urljoin(base, a["href"].strip()).split("#")[0]
+        url = safe_join(base, a["href"])
+        if url is None:
+            continue
+        url = url.split("#")[0]
         p = urlparse(url)
         if p.scheme not in ("http", "https") or not _same_site(url, domains) or p.path.lower().endswith(SKIP_EXT) \
                 or p.path in ("", "/"):
@@ -817,7 +843,9 @@ def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES,
     start = website if website and website.startswith("http") else f"https://{domain}/"
     home = fetcher.get(start)
     if not home.ok:
-        site.error = home.error or ("blocked" if home.blocked else f"HTTP {home.status}")
+        # 16 Dec: which refusal it was ('blocked HTTP 403' / 'blocked HTTP 429' / 'blocked challenge page')
+        why = getattr(home, "block_why", None)
+        site.error = home.error or ((f"blocked {why}" if why else "blocked") if home.blocked else f"HTTP {home.status}")
         return site
     final = norm_domain(home.final_url)
     if final:

@@ -52,7 +52,9 @@ CONSENT_SEL = ", ".join((
 # failure words, missed before -> reported as 'Send did nothing / form unchanged' (kept apart from the list above)
 ERROR = re.compile(ERROR.pattern + r"|something\s+went\s+wrong|please\s+fix\s+the\s+following|"
                    r"(?:did\s*n[o']t|did\s+not)\s+(?:send|go\s+through)|"
-                   r"(?:could\s*n[o']t|could\s+not|unable\s+to)\s+send\s+(?:your|the|this)\s+(?:message|enquiry|form|request)",
+                   r"(?:could\s*n[o']t|could\s+not|unable\s+to)\s+send\s+(?:your|the|this)\s+(?:message|enquiry|form|request)|"
+                   # noorfire tiles: "Choose what you need, or 'Advice required'."
+                   r"choose\s+(?:at\s+least\s+one|one\s+or\s+more|what\s+you\s+need)|select\s+at\s+least\s+one",
                    re.I)
 
 # ---------------------------------------------------------------- the network side
@@ -77,6 +79,38 @@ FORM_HOSTS = re.compile(r"hsforms\.(?:com|net)|hubspot\.com|hubapi\.com|formspre
                         r"squarespace\.com|netlify|typeform\.com|zoho(?:public)?\.|forms\.zoho|123formbuilder|"
                         r"cognitoforms|formstack|paperform|tally\.so|basin\.|getform\.io|formsubmit\.co|formcarry|"
                         r"web3forms|staticforms|kwesforms|formbold|(?:^|\.)webflow\.com", re.I)
+# BUG1 (16 Dec: 13 of 45 'thank-you on the page' proofs didn't say WHAT took the message): what our details look like
+# in a request body - our email (net.email) or 'constfix' (our name, company, website and signature all carry it)
+OUR_MARK = "constfix"
+# who answered the request that carried our message: a form service by its host (or path / server name), else the
+# firm's own site, else the other host itself
+CARRIERS = (
+    (r"formspree\.io", "Formspree"), (r"getform\.io", "Getform"), (r"hsforms\.|hubspot\.com|hubapi\.com", "HubSpot"),
+    (r"jotform", "Jotform"), (r"usebasin\.com|(?:^|\.)basin\.", "Basin"), (r"formsubmit\.co", "FormSubmit"),
+    (r"docs\.google\.com", "Google Forms"), (r"script\.google\.com", "Google Apps Script"),
+    (r"web3forms", "Web3Forms"), (r"emailjs", "EmailJS"), (r"formcarry", "Formcarry"), (r"staticforms", "Static Forms"),
+    (r"kwesforms", "KwesForms"), (r"formbold", "FormBold"), (r"cognitoforms", "Cognito Forms"),
+    (r"typeform", "Typeform"), (r"(?:^|\.)webflow\.com", "Webflow"), (r"squarespace", "Squarespace"),
+    (r"zoho", "Zoho Forms"), (r"123formbuilder", "123FormBuilder"), (r"formstack", "Formstack"),
+    (r"paperform", "Paperform"), (r"tally\.so", "Tally"), (r"submit-form\.com", "Formspark"),
+    (r"hooks\.zapier\.com", "Zapier"), (r"hook\.[\w.]*make\.com|integromat", "Make"), (r"supabase\.co", "Supabase"),
+    (r"airtable", "Airtable"), (r"forms\.office\.com|forms\.microsoft", "Microsoft Forms"),
+    (r"wix(?:apps|site)?\.|/_api/(?:wix-forms|form-submission-service|forms-submission)/", "Wix forms"),
+    (r"/api/form/formsubmission|/api/form-submission", "Squarespace"))
+
+
+def carrier_name(url: str, page_host: str, server: str = "") -> str:
+    """'Formspree' / 'Netlify Forms' / 'Wix forms' ... / 'their site' / the other host."""
+    p = urlparse(url or "")
+    host, path = (p.hostname or "").lower(), (p.path or "").lower()
+    for rx, name in CARRIERS:
+        if re.search(rx, host) or (name in ("Wix forms", "Squarespace") and re.search(rx, path)):
+            return name
+    if page_host and base_domain(host) == base_domain(page_host):
+        return "Netlify Forms" if "netlify" in (server or "").lower() else "their site"
+    return host.removeprefix("www.") or "another site"
+
+
 STATIC_PAGE = re.compile(r"\.(?:s?html?|txt)$", re.I)
 AJAX_FORM_ACTION = re.compile(r"form|submit|send|contact|enquir|inquir|entr(?:y|ies)|message|lead", re.I)
 KNOWN_AJAX = {"elementor_pro_forms_send_form": "Elementor", "wpforms_submit": "WPForms", "nf_ajax_submit": "Ninja Forms",
@@ -160,6 +194,23 @@ def _json(body: str | None):
         return None
 
 
+def cf7_invalid_fields(items, echo: str = "") -> list[dict]:
+    """Contact Form 7's REST 'invalid_fields' -> [{'field': box name, 'message': CF7's own words}]. Newer CF7 gives
+    'field'; older ones only 'into' ('span.wpcf7-form-control-wrap.your-email' or '...[data-name="your-email"]')."""
+    out = []
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict):
+            continue
+        name = str(it.get("field") or "")
+        if not name:
+            m = re.search(r'data-name=["\']?([\w-]+)|wpcf7-form-control-wrap\.([\w-]+)', str(it.get("into") or ""))
+            name = (m.group(1) or m.group(2)) if m else ""
+        msg = _no_echo(_short(str(it.get("message") or ""), 60), echo)
+        if name or msg:
+            out.append({"field": name[:40], "message": msg})
+    return out
+
+
 def _ajax_action(post_data: str | None) -> str:
     """The admin-ajax 'action' name only (the rest of the request - our message - is never kept)."""
     if not post_data:
@@ -208,6 +259,16 @@ def classify_response(url: str, method: str, status: int, ctype: str, body: str 
         st = str((d or {}).get("status") or "") if isinstance(d, dict) else ""
         if st == "mail_sent":
             return out("cf7", "accept", "Contact Form 7: mail_sent")
+        if st == "validation_failed" and isinstance(d, dict) and d.get("invalid_fields"):
+            # BUG2 (live 16 Dec nriglobalservices, avanton: 'a field was wrong' - but which?): CF7 names each box
+            fields = cf7_invalid_fields(d.get("invalid_fields"), echo)
+            if fields:
+                f0 = fields[0]
+                r = out("cf7", "reject", "", True)
+                r["note"] = (f"{CF7_REJECT[st]} (Contact Form 7: {f0['field'] or 'a box'}"
+                             + (f" '{f0['message']}'" if f0["message"] else "") + ")")[:160]   # whole words, for Ray
+                r["fields"] = fields[:5]
+                return r
         if st in CF7_REJECT:
             return out("cf7", "reject", f"{CF7_REJECT[st]} (Contact Form 7: {st})", True)
         if http_bad:
@@ -308,6 +369,34 @@ def composer_of(url: str) -> tuple[str, str] | None:
     return None
 
 
+def _email_forms(email: str) -> tuple[str, ...]:
+    e = (email or "").lower()
+    return (e, e.replace("@", "%40"), e.replace("@", "\\u0040")) if e else ()
+
+
+_VALUE_START = ("", "=", '"', "'", "\n", ">", ":", "[")
+_VALUE_END = ("", "&", '"', "'", "\r", "\n", "<", ",", ";", "}", "]", "\\")
+# the same marks URL-encoded (a JSON object sent inside one form field: data=%7B%22email%22%3A%22...%22%7D)
+_PCT_START = ("%22", "%27", "%3a", "%3d", "%0a", "%3e", "%5b")
+_PCT_END = ("%22", "%27", "%26", "%2c", "%0d", "%0a", "%7d", "%5d", "%3c")
+
+
+def email_as_value(body_low: str, email: str) -> bool:
+    """Our email address as a value of its OWN in a request body - a form field (email=sales%40...&), a JSON value
+    ("sales@..."), a multipart part - not only inside our message text. Since 16 Dec every form message ends with
+    Ray's signature line '... · sales@constfix.co.uk · ...', so 'the body holds our email' no longer says their app
+    took our email box (BUG2, live 16 Dec doganpropertycompliance #664: 'user.email is required' - the request held
+    our message and its signature but not the email box, and the key-by-key retype never ran)."""
+    for v in _email_forms(email):
+        for m in re.finditer(re.escape(v), body_low):
+            a, b = m.start(), m.end()
+            starts = (body_low[a - 1] if a else "") in _VALUE_START or body_low[max(0, a - 3):a] in _PCT_START
+            ends = (body_low[b] if b < len(body_low) else "") in _VALUE_END or body_low[b:b + 3] in _PCT_END
+            if starts and ends:
+                return True
+    return False
+
+
 class NetLog:
     """Responses the browser saw after the click, in every frame. Armed just before the click."""
 
@@ -321,6 +410,8 @@ class NetLog:
         self._carry: dict[int, bool] = {}        # per POST: did it carry our email address? (INV1, samsonhousing)
         self._rtype: dict[int, str] = {}         # per POST: the browser's resource type (fetch, xhr, document, ping ...)
         self._status: dict[int, int] = {}        # per POST: the HTTP status it got (0 = failed in the browser)
+        self._ours: dict[int, bool] = {}         # per POST with a readable body: did it carry our details? (BUG1)
+        self._server: dict[int, str] = {}        # per POST: the answering server's own name header (Netlify ...)
         self.email = ""
         self._answered: set[int] = set()
         self._handlers: list = []
@@ -373,6 +464,27 @@ class NetLog:
                 out["ok"] += 1                    # a plain web page answering 200 proves nothing (static_posts)
         return out
 
+    def _real(self, i: int) -> bool:
+        p = urlparse(self._posts.get(i, ""))
+        return self._loud(i) and not NOT_FORM.search((p.hostname or "") + p.path + "?" + p.query)
+
+    def carried(self) -> bool | None:
+        """BUG1: did a request after the click carry our details? None when no request body could be read."""
+        seen = [ok for i, ok in self._ours.items() if self._real(i)]
+        return any(seen) if seen else None
+
+    def carrier(self) -> dict | None:
+        """The request that carried our message and who answered it: {'who', 'status'} (status None = no answer
+        yet, 0 = failed in the browser). Answered ones first. Never the request body."""
+        ids = [i for i, ok in self._ours.items() if ok and self._real(i)]
+        if not ids:
+            return None
+        rank = {True: 0, None: 1, False: 2}
+        ids.sort(key=lambda i: rank[(lambda s: None if s is None else 0 < s < 400)(self._status.get(i))])
+        i = ids[0]
+        return {"who": carrier_name(self._posts[i], self.page_host, self._server.get(i, "")),
+                "status": self._status.get(i)}
+
     def refusal(self) -> tuple[str, int] | None:
         """BUG1 (live 16 Dec #432 ecolionhousing: 'Success!' on the page, the only request refused with HTTP 405):
         when every request that left was turned away and none was taken, a thank-you drawn by their page is not
@@ -419,12 +531,15 @@ class NetLog:
                         self._rtype[id(req)] = req.resource_type or ""
                     except Exception:
                         pass
-                    if self.email:            # read-only, in memory: did OUR details go out in it? (never stored)
-                        body = req.post_data or ""
-                        if body:
-                            low = body.lower()
-                            self._carry[id(req)] = self.email in low or self.email.replace("@", "%40") in low or \
-                                self.email.replace("@", "\\u0040") in low
+                    body = req.post_data or ""    # read-only, in memory: did OUR details go out in it? (never stored)
+                    if body:
+                        low = body.lower()
+                        if self.email:
+                            # BUG2: our email as a value of its own (their email box), not just inside our message
+                            self._carry[id(req)] = email_as_value(low, self.email)
+                        # BUG1: our message, name, company or address in it ('constfix' is in all of them)
+                        self._ours[id(req)] = bool(self._carry.get(id(req))) or OUR_MARK in low or \
+                            any(v in low for v in _email_forms(self.email))
             except Exception:
                 pass
 
@@ -434,6 +549,10 @@ class NetLog:
                 self._answered.add(id(req))
                 if id(req) in self._posts:
                     self._status[id(req)] = int(resp.status)
+                    try:
+                        self._server[id(req)] = str((resp.headers or {}).get("server") or "")[:40]
+                    except Exception:
+                        pass
                 if id(req) in self._reqs:
                     self.items.append({"resp": resp, "req": req, "read": False, "res": None, "t": time.monotonic()})
             except Exception:
@@ -576,6 +695,39 @@ class NetLog:
         return out
 
 
+NO_CARRIER = "carrier: none (no request carried our message)"
+
+
+def carrier_note(c: dict | None) -> str:
+    """'carrier: their site (HTTP 200)' / 'carrier: Formspree (no answer yet)' - the first part of proof_net."""
+    if not c:
+        return NO_CARRIER
+    st = c.get("status")
+    how = "no answer yet" if st is None else "failed in the browser" if st == 0 else f"HTTP {st}"
+    return f"carrier: {c['who']} ({how})"
+
+
+def with_carrier(level: str, summary_text: str, nl) -> tuple[str, str]:
+    """BUG1: a thank-you proof names what took our message (proof_net starts 'carrier: ...'). A thank-you on the page
+    with requests whose bodies we could read but none carrying our details is no proof: 'unconfirmed' (not sure),
+    never accepted. -> (level, proof_net)."""
+    try:
+        if level not in ("page", "server") or nl is None or not hasattr(nl, "carrier"):
+            return level, summary_text
+        carried, c = nl.carried(), nl.carrier()
+        if c:
+            note = carrier_note(c)
+        elif carried is False:
+            note = NO_CARRIER
+            if level == "page":
+                level = "unconfirmed"
+        else:
+            note = "carrier: unknown (the requests' contents couldn't be read)"
+        return level, "; ".join(x for x in (note, summary_text) if x)[:200]
+    except Exception:                  # noqa: BLE001 - a proof note never stops a send being recorded
+        return level, summary_text
+
+
 def summary(res: list[dict]) -> str:
     seen, parts = set(), []
     for r in res:
@@ -641,7 +793,7 @@ PREP_JS = r"""
       if (zone && zone.contains(m.target)) add(m.target); } } });   // shown by a class/style change: near the form only
   window.__lbObs.observe(document.documentElement, {childList: true, subtree: true, characterData: true,
     attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-hidden']});
-  if (formIndex !== null) { const f = document.querySelector('form[data-lbf="' + formIndex + '"]');
+  if (formIndex !== null) { const f = document.querySelector('[data-lbf="' + formIndex + '"]');
     if (f) { let w = f;
       for (let k = 0; k < 4; k++) { const p = w.parentElement;
         if (!p || p === document.body || ((p.innerText || '').length > 4000)) break; w = p; }
@@ -736,7 +888,7 @@ MARK_JS = r"""
 SHOT_JS = r"""
 ([consentSel, formIndex]) => {
   const keepers = Array.from(document.querySelectorAll('[data-lbconfirm], [data-lbwrap], [data-lbframe]'));
-  if (formIndex !== null) { const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (f) keepers.push(f); }
+  if (formIndex !== null) { const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (f) keepers.push(f); }
   const keeps = e => keepers.some(k => e.contains(k) || k.contains(e)) || !!e.closest('form');   // never our form
   let n = 0;
   const hide = e => { if (keeps(e)) return; e.setAttribute('data-lbhide', '1'); n++; };
@@ -751,7 +903,7 @@ SHOT_JS = r"""
       'html,body{overflow:auto!important}';
     (document.head || document.documentElement).appendChild(s); }
   let t = document.querySelector('[data-lbconfirm]');
-  if (!t && formIndex !== null) t = document.querySelector('form[data-lbf="' + formIndex + '"]');
+  if (!t && formIndex !== null) t = document.querySelector('[data-lbf="' + formIndex + '"]');
   if (!t) t = document.querySelector('[data-lbwrap]');
   if (t) t.scrollIntoView({block: 'center', inline: 'nearest'});
   return {hidden: n, target: !!t};
@@ -1094,7 +1246,7 @@ def now_mono() -> float:
 # ---------------------------------------------------------------- old PHP / FormMail / static scripts (INV1, Quillo)
 SUCCESS_TARGETS_JS = r"""
 (formIndex) => {
-  const f = document.querySelector('form[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
   const NAME = /^(?:_?redirect(?:_?(?:to|url|page))?|_?next|success(?:_?(?:url|page|redirect))?|thank(?:s|you|_you)(?:_?(?:url|page))?|return(?:_?url)?|goto|redirect_on_success|_success|ok_?url|_after)$/i;
   const out = [];
   for (const el of f.querySelectorAll('input[type=hidden]')) if (NAME.test(el.name || '') && (el.value || '').trim()) out.push(el.value.trim());

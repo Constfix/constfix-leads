@@ -93,6 +93,23 @@ RULES: list[tuple[str, str, re.Pattern, re.Pattern | None, str, object]] = [
     ("retail", "both", re.compile(r"(?i)\b(?:online (?:shop|store)|shopping basket|add to (?:basket|cart)|free p\s?&\s?p|"
                                   r"best brands at|shop now\b)"),
      None, "reject", "shop selling goods: not a lead"),
+    # ENH2 (16 Dec, email-lane sweep: features@standard.co.uk - the Evening Standard, verified as an 'insurance
+    # broker'): newspapers / publishers / broadcasters, banks and building societies, software / web / marketing firms
+    # are no property business. Same name + headline test; a headline that also says it lets / manages property keeps it.
+    ("media", "both", re.compile(r"(?i)\b(?:newspapers?|breaking news|latest (?:uk |london |world )?news|"
+                                 r"news(?:,|\s+&|\s+and)\s+(?:sport|business|politics|entertainment|opinion|weather)|"
+                                 r"(?:news|media|publishing|magazine) (?:group|company|house|publishers?)|"
+                                 r"publishers? of|broadcast(?:er|ing)\b|radio station|tv channel)"),
+     None, "reject", "newspaper / publisher / broadcaster: not a property business"),
+    ("bank", "both", re.compile(r"(?i)(?:\b(?:bank|banking group|building society)\s*(?:plc|ltd|limited|uk|group)?\s*$|"
+                                r"\b(?:retail|private|investment|challenger) bank(?:ing)?\b|\bbuilding society\b|"
+                                r"\b(?:current accounts?|savings accounts?|personal loans?) (?:and|&|,))"),
+     None, "reject", "bank / building society: not a firm that hires repair contractors"),
+    ("software", "both", re.compile(r"(?i)\b(?:software|saas|proptech|property technology|crm (?:for|software|system)|"
+                                    r"app developers?|web (?:design|development) (?:agency|company|studio)|"
+                                    r"digital (?:marketing )?agency|marketing agency|seo agency|"
+                                    r"it (?:services|support|solutions) (?:company|provider|for))"),
+     None, "reject", "software / web / marketing company: not a firm that hires repair contractors"),
     ("water_hygiene", "name", re.compile(r"(?i)\b(?:water hygiene|legionella|water treatment|water risk)"),
      None, "relabel", ("finders", "water hygiene / Legionella assessor")),
     ("hs_consultant", "name", re.compile(r"(?i)\b(?:safety consult\w*|health (?:and|&) safety)"),
@@ -135,11 +152,18 @@ def abroad(strong: str | None, text: str | None, postcodes=()) -> str | None:
     return None
 
 
+# ENH2: '<property management> software / platform / app / CRM' is a product name, not a firm that manages property
+_PRODUCT_OF = re.compile(r"(?i)\b(?:property management|lettings?|letting agents?|block management|estate agents?|"
+                         r"estate agency)\s+(?:software|platform|app|system|crm|portal software)\b")
+
+
 def judge(name: str | None, strong: str | None, segment: str | None, firm_type: str | None) \
         -> tuple[str | None, str | None, str | None, str | None]:
     """What the firm IS by its own name / headline: (action, reason, segment, firm_type). action None = no change."""
     if not enabled():
         return None, None, segment, firm_type
+    if strong and _PRODUCT_OF.search(strong):
+        strong = _PRODUCT_OF.sub(lambda m: m.group(0).split()[-1], strong)    # 'property management software' -> 'software'
     both = f"{name or ''} | {strong or ''}"
     for key, where, pat, unless, action, what in RULES:
         # The firm's NAME decides on its own (DATUM FIRE SYSTEMS is an installer even if its headline says it works

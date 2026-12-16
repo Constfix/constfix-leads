@@ -44,6 +44,11 @@ def check_firm(ctx, firm_id: int) -> str:
         reason = str(r)
     except Exception as e:     # never leave a firm half-checked; a retry can run later
         reason = f"checker error ({type(e).__name__}), retry later"
+        try:                   # BUG2 (16 Dec): what and where (redacted message, our file:line), like job_failed
+            from leadbot.main import failure_info
+            ev["error"] = failure_info(e)
+        except Exception:      # noqa: BLE001 - the record is extra, the reject still happens
+            ev["error"] = {"error": type(e).__name__}
     else:
         cols = ", ".join(f"{k}=?" for k in upd)
         cur = db.execute(f"UPDATE firms SET {cols}, status='verified', reject_reason=NULL, checked_at=datetime('now'), "
@@ -67,8 +72,9 @@ def check_firm(ctx, firm_id: int) -> str:
 
 
 # Rejections that say nothing about the firm itself: our own error, Companies House down, a site that timed out.
+# 16 Dec: 'blocked HTTP 429' too - 'too many requests' means try later (same identity, 6 h on, at most 3 times)
 RETRYABLE = re.compile(r"retry later$|^site unreachable or blocks bots \((?:ConnectTimeout|ReadTimeout|PoolTimeout|"
-                       r"WriteTimeout|ConnectError|RemoteProtocolError)\)$")
+                       r"WriteTimeout|ConnectError|RemoteProtocolError|blocked HTTP 429)\)$")
 
 
 def requeue_retryable(ctx, after_hours: int = 6, max_tries: int = 3, stale_checking_hours: int = 1) -> dict:
@@ -193,6 +199,12 @@ def _check(ctx, firm, ev: dict) -> dict:
     if landlords.enabled() and not on_fixflo and finance_legal.KEY not in skip and \
             landlords.finance_only(firm["name"], site.strong, text, sic):
         raise Reject(landlords.FINANCE_REASON)          # ENH1: only funds / lends / advises / invests
+    from . import umbrella as _umb           # ENH1: membership / umbrella bodies, directories, redress schemes
+    if _umb.enabled() and not on_fixflo:
+        umb, umb_why = _umb.judge(firm["name"], site.strong, text, site.domains | {domain})
+        if umb:
+            ev["umbrella"] = umb_why
+            raise Reject(_umb.UMBRELLA)
     if ftv.reason:
         ev["firm_type_rank"] = ftv.reason
     if not ai_segment:
@@ -579,6 +591,9 @@ def _corporate(ctx, firm, site, domain: str) -> dict:
     has_key = bool(ctx.settings.companies_house_key)
     if (reg := corpname.from_register(ctx, firm, site)):    # register firm + number/postcode on its site (agent 12)
         return {**out, **reg}
+    from ..finder.rsh import rsh_proof                      # IMP6: a registered provider of social housing whose
+    if (reg := rsh_proof(ctx, firm, site)):                 # site shows its regulator number; corporate form from
+        return {**out, **reg}                               # the regulator's list (a plain 'Charity' never counts)
     # Directory listings (agent 3): the directory gave the company number; one Companies House look-up confirms it
     if firm["company_no"] and (firm["source"] or "").startswith("directory:") and has_key and not site.company_numbers:
         try:
@@ -640,6 +655,10 @@ def _legal_corporate(ctx, firm, site, reason: str, ev: dict) -> dict:
             ev["corporate_via"] = "legal_page"
             return res
     from . import namepostcode
+    res = namepostcode.prove_agent(ctx, firm, site, pages, ev)      # ENH1: a block-company agent's own number
+    if res is not None:
+        ev["corporate_via"] = namepostcode.AGENT_PROOF
+        return res
     res = namepostcode.prove(ctx, firm, site, pages, ev)
     if res is None:
         raise Reject(reason)
@@ -750,6 +769,19 @@ def _fact(ctx, name: str, site, places, use_llm: bool = True) -> tuple[str, str,
 
 # ---------------------------------------------------------------- contacts
 def contact_sendable(ctx, c) -> bool:
+    """base_sendable + the cold-email address rules (ENH2 16 Dec, outreach_mail/address_rules.py: no glued digits,
+    no malformed domain, published on the firm's own site and seen there in 90 days, the firm's own domain, never a
+    mailbox that bounced at a twin domain, no domain that answered 5.4.1). No network here."""
+    if not base_sendable(ctx, c):
+        return False
+    try:
+        from leadbot.outreach_mail.address_rules import static_hold
+        return static_hold(ctx, c) is None
+    except Exception:                                            # noqa: BLE001 - a rule error never sends: hold
+        return False
+
+
+def base_sendable(ctx, c) -> bool:
     """Per limits email.verification: good; catch_all only if published on own site; unverified only in dry run."""
     if c["dead"] or c["mx_ok"] != 1 or not c["source_url"]:
         return False
@@ -778,6 +810,11 @@ def _store(db, firm_id, email, url, kind, own, first_name=None, role=None) -> No
     elif own and row["firm_id"] == firm_id and not row["published_on_own_site"]:
         # an address we already had (e.g. Ray's prospects file) that the crawl now finds on the firm's own site
         db.execute("UPDATE contacts SET published_on_own_site=1, source_url=? WHERE email=?", (url, email))
+    if own and (row is None or row["firm_id"] == firm_id):
+        try:                       # ENH2: last time the crawl found it on their own site (cold email: within 90 days)
+            db.execute("UPDATE contacts SET seen_at=datetime('now') WHERE email=?", (email,))
+        except Exception:          # noqa: BLE001 - a DB without the column yet: created_at stands in
+            pass
 
 
 def _contacts(ctx, firm_id: int, site, domain: str) -> list:

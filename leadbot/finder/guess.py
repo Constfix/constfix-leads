@@ -17,7 +17,6 @@ import json
 import re
 import threading
 import time
-import urllib.robotparser
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from urllib.parse import urlparse
@@ -118,6 +117,15 @@ LOSS_EXCLUDE = re.compile(
     r"wealth|financial (?:advice|planning|services)|personal injury|accident|legal|solicitors?|ppi|medical|dental|marine)\b")
 OPERATOR_WORDS = re.compile(r"(?i)\b(" + REQUIRE_NAME["68209"] + r"|stays?|accommodation|rooms|rentals?)")
 PROPERTIES_NEEDS = re.compile(r"(?i)\b(letting|lettings|management|managing|estates?)\b")
+# BUG1 16 Dec (coordinator: is the name rule throwing real managers away?): under the property-management code 68320
+# and for an RMC's care-of agent (code 98000 here: a block company's named agent IS its managing agent), names like
+# these are real managing agents often enough to look for a website. Live test: of 500 verified / contacted core
+# firms found by other sources, the rule skipped 36 - 16 'X Properties' (Fairdeal, Islington, Knight Young, Majestic,
+# Yes Properties ...), 3 'X Asset Management' (Ballymore, Amanah, DeMachin) and 2 plain names (Estate Management
+# London, London Estates). Elsewhere (68209 / 68201 landlords, ICO names) they stay skipped. A plain name still needs
+# the company number or registered postcode on the site before it is taken (needs_proof).
+MGMT_CODES = ("68320", "98000")
+ASSET_MGMT = re.compile(r"(?i)\b(?:property |estate |real estate )?asset management\b")
 
 
 def relevance(name: str, code: str | None = None) -> tuple[int, str]:
@@ -139,13 +147,15 @@ def relevance(name: str, code: str | None = None) -> tuple[int, str]:
         return 0, "other trade / competitor"
     if CONSULTING.search(n) and not CONSULTING_OK.search(n):
         return 0, "consultancy outside property"
-    agent = bool(AGENT_WORDS.search(n)) or named
+    agent = bool(AGENT_WORDS.search(n)) or named or (code in MGMT_CODES and bool(ASSET_MGMT.search(n)))
     if SPV_ALWAYS.search(n) or BUILDING.search(n) or (SPV_UNLESS_AGENT.search(n) and not agent):
         return 0, "landlord vehicle or residents' company"
-    if re.search(r"(?i)\bproperties\b", n) and not PROPERTIES_NEEDS.search(n):
+    if re.search(r"(?i)\bproperties\b", n) and not PROPERTIES_NEEDS.search(n) and code not in MGMT_CODES:
         return 0, "'... properties' landlord vehicle"
     toks = [t for t in name_tokens(n) if t != "and"]
     if not [t for t in toks if t not in GENERIC]:
+        if code in MGMT_CODES and agent:
+            return 1, "ok (plain agent name)"
         return 0, "only generic words"
     return (3 if agent else 1), "ok"
 
@@ -205,6 +215,58 @@ def candidates(name: str) -> list[str]:
     return out[:13]
 
 
+# BUG1 16 Dec: more shapes small firms use for their domain, tried after candidates() (the website step finds a site
+# for only ~2% of name-passing Companies House companies). Measured before / after on a live sample with
+# finder/guess_sample.py; the proof rules are the same (number / registered postcode / the full name).
+FILLER = {"management", "managing", "services", "solutions", "group", "company", "uk", "co", "of", "holdings"}
+WIDE_TLDS = (".co.uk", ".com", ".uk", ".london", ".net")
+WIDE_MAX = 30
+WIDE_FETCHES, WIDE_DEADLINE_S = 5, 12.0
+WIDE_DEFAULT = True         # tunables finder.guess_wide overrides (false = today's 13 shapes, 3 fetches, 8 s)
+
+
+def wide_on(ctx) -> bool:
+    try:
+        v = (ctx.tunables.get("finder", default={}) or {}).get("guess_wide")
+    except Exception:                  # noqa: BLE001
+        v = None
+    return WIDE_DEFAULT if v is None else bool(v)
+
+
+def candidates_wide(name: str) -> list[str]:
+    out = list(candidates(name))
+    clean = LEGAL.sub(" ", name or "")
+    raw = re.sub(r"[^a-z0-9& ]+", " ", clean.lower()).replace("&", " and ").split()
+    toks = [t for t in name_tokens(clean) if t not in ("and", "the")]
+    distinct = [t for t in toks if t not in GENERIC]
+    gens = [t for t in toks if t in GENERIC and t not in FILLER]
+    kept = [t for t in toks if t not in FILLER]
+    labels: list[str] = []
+    if "and" in raw[1:-1] and distinct:                                    # 'Smith & Jones' -> smithandjones
+        w = [t for t in raw if t in distinct or t == "and"]
+        while w and w[0] == "and":
+            w.pop(0)
+        while w and w[-1] == "and":
+            w.pop()
+        if "and" in w:
+            labels += ["".join(w), "".join(w + gens[:1])]
+    if kept and kept != toks:
+        labels += ["".join(kept), "-".join(kept)]                         # 'Acme Lettings Management' -> acmelettings
+    if distinct:
+        labels += ["".join(distinct) + g for g in gens]                    # acme + estates / property / homes ...
+        labels += ["-".join(distinct + [g]) for g in gens[:1]]
+        if len(distinct) >= 2:
+            labels.append("-".join(distinct))
+    if len(distinct) == 1 and distinct[0] in PLACES:
+        labels = [lab for lab in labels if lab.replace("-", "") != distinct[0]]
+    for lab in dict.fromkeys(labels):
+        for tld in WIDE_TLDS:
+            d = lab + tld
+            if len(lab.replace("-", "")) >= 5 and len(lab) <= 63 and d not in out:
+                out.append(d)
+    return out[:WIDE_MAX]
+
+
 # ---------------------------------------------------------------- network (patchable in tests)
 def resolves(host: str) -> bool:
     try:
@@ -243,7 +305,8 @@ def _robots_ok(client: httpx.Client, base: str, ua: str, timeout: float) -> bool
     r = _get(client, base + "/robots.txt", timeout)
     if r is None or r.status_code != 200 or "<html" in r.text[:500].lower():
         return True                 # no robots.txt (or an HTML error page) = allowed
-    rp = urllib.robotparser.RobotFileParser()
+    from ..robots import Robots                  # ENH2: '*' / '$' rules honoured (Python 3.12's parser ignores them)
+    rp = Robots()
     rp.parse(r.text.splitlines())
     return rp.can_fetch(ua, base + "/")
 
@@ -282,6 +345,9 @@ def proof_of(html: str, name: str, company_no: str | None, postcode: str | None,
         no = company_no.strip().upper()
         digits = no.lstrip("0") if no.isdigit() else no
         if digits and re.search(r"(?i)\b0*" + re.escape(digits) + r"\b", text):
+            return "company_no"
+        soc = re.fullmatch(r"(IP|SP|NP)0*(\d{3,5})R", no)        # a registered society prints 'IP28120R' as '28120R'
+        if soc and re.search(r"(?i)(?<![a-z0-9])(?:" + soc.group(1) + r"\s?)?0*" + soc.group(2) + r"\s?r\b", text):
             return "company_no"
     words = re.sub(r"[^a-z0-9 ]", " ", text.replace("&", " and "))
     words = " " + " ".join(words.split()) + " "
@@ -451,56 +517,73 @@ def _mentions_name(html: str, name: str, domain: str = "") -> bool:
 
 def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = None, postcode: str | None = None,
           deadline_s: float = DEADLINE_S, alt_names: tuple[str, ...] | list[str] = (),
-          cache: LookupCache | None = None) -> Guess:
+          cache: LookupCache | None = None, candidates_for=None, trace: list | None = None,
+          max_fetches: int = MAX_FETCHES) -> Guess:
     """alt_names: previous company names. Their domains are tried after the current name's (a renamed firm often
     keeps its old domain). A page only counts for an old name with hard proof (company number, or registered
-    postcode + a word of that name): someone else may use the old name now."""
+    postcode + a word of that name): someone else may use the old name now.
+    candidates_for: another domain list for the current name (finder/rsh.py: .org.uk first); same proof rules.
+    trace: a list that gets one dict per step (BUG1 16 Dec, finder/guess_sample.py: why no site was found)."""
+    note = trace.append if trace is not None else (lambda _d: None)
     t0 = time.monotonic()
     left = lambda: deadline_s - (time.monotonic() - t0)          # noqa: E731
-    cands = [d for d in candidates(name) if not site_blocked(d)]
+    cands = [d for d in (candidates_for or candidates)(name) if not site_blocked(d)]
     alts = [a for a in (alt_names or ())[:2] if a and a != name]
     alt_doms: list[str] = []
     if company_no or postcode:                                     # no proof possible without them
         for a in alts:
             alt_doms += [d for d in candidates(a)[:ALT_CANDIDATES]
                          if not site_blocked(d) and d not in cands and d not in alt_doms]
+    note({"step": "candidates", "n": len(cands), "alt": len(alt_doms)})
     if not cands and not alt_doms:
         return Guess(None, 0, 0.0, "no candidate domains")
     hosts = [h for d in cands + alt_doms for h in (d, "www." + d)]
     look = cache.resolves if cache is not None else resolves
     with ThreadPoolExecutor(max_workers=min(10, len(hosts))) as pool:
         ok = dict(zip(hosts, pool.map(look, hosts)))
-    live = [d for d in cands if ok.get(d) or ok.get("www." + d)][:MAX_FETCHES]
+    resolving = [d for d in cands if ok.get(d) or ok.get("www." + d)]
+    live = resolving[:max_fetches]
     live += [d for d in alt_doms if ok.get(d) or ok.get("www." + d)][:MAX_ALT_FETCHES]
+    note({"step": "dns", "resolving": resolving, "fetching": live})
     tried = 0
     for d in live:
         if left() < 1.0:
+            note({"step": "time box", "dom": d})
             return Guess(None, tried, time.monotonic() - t0, "time box")
         host = d if ok.get(d) else "www." + d
         if cache is not None:
             if cache.is_dead(host):
+                note({"step": "fetch", "dom": d, "result": "dead (cached)"})
                 continue
             cache.wait_host(host)
         tried += 1
-        page = None
+        page, robots_no = None, False
         for scheme in ("https", "http"):
             t = min(FETCH_TIMEOUT_S, max(0.5, left() - 0.5))
             if not _robots_ok(client, f"{scheme}://{host}", ua, min(t, 3.0)):
-                page = None
+                page, robots_no = None, True
                 break
             page = _get(client, f"{scheme}://{host}/", t)
             if page is not None or left() < 1.0:
                 break
         if page is None or page.status_code != 200:
+            note({"step": "fetch", "dom": d, "result": "robots.txt refuses" if robots_no else
+                  f"HTTP {page.status_code}" if page is not None else "no answer"})
             if cache is not None and (page is None or page.status_code >= 400) and left() >= 1.0:
                 cache.mark_dead(host)          # a real failure, not our own time box running out
             continue
         final = homepage(page.final_url) or f"https://{host}/"
         final_dom = (urlparse(final).hostname or "").removeprefix("www.")
         if site_blocked(final_dom):
+            note({"step": "fetch", "dom": d, "result": f"goes to a blocked site ({final_dom})"})
             continue
         from_alt = d in alt_doms                       # this domain only came from a previous name
         pf = proof_of(page.text, name, company_no, postcode, domain=d, strict=True if from_alt else None)
+        if trace is not None and not pf:
+            txt = _text(page.text).lower()[:3000]
+            note({"step": "fetch", "dom": d, "result": "parked / for sale" if PARKED.search(txt) else
+                  "names the firm, no proof" if _mentions_name(page.text, name, d) else "another firm's site",
+                  "final": final_dom})
         if pf:
             return Guess(final, tried, time.monotonic() - t0, "previous name, proved" if from_alt else "names the firm",
                          site_hints(page.text), pf)
@@ -530,17 +613,21 @@ def guess_website(ctx, name: str, company_no: str | None = None, postcode: str |
     return guess(ctx.fetcher.client, USER_AGENT, name, company_no, postcode).site
 
 
-def guess_many(ctx, items: list[tuple], workers: int = 8) -> list[Guess]:
+def guess_many(ctx, items: list[tuple], workers: int = 8, candidates_for=None) -> list[Guess]:
     """Look up many (name, company_no, postcode[, previous names]) at once; results in the same order. Different
     firms are different hosts, so running them side by side stays polite to each site."""
     from ..http import USER_AGENT
     if not items:
         return []
+    extra: dict = {}
+    if candidates_for is None and wide_on(ctx):          # BUG1 16 Dec: wider domain shapes (same proof rules)
+        candidates_for = candidates_wide
+        extra = {"max_fetches": WIDE_FETCHES, "deadline_s": WIDE_DEADLINE_S}
 
     cache = None
     try:
         hosts = [h for it in items for n in (it[0], *((it[3] or [])[:2] if len(it) > 3 else []))
-                 for d in candidates(n) for h in (d, "www." + d)]
+                 for d in (candidates_for or candidates)(n) for h in (d, "www." + d)]
         cache = LookupCache.load(ctx.db, hosts)
     except Exception:
         cache = None                                   # the cache only saves time; never let it stop lookups
@@ -548,7 +635,8 @@ def guess_many(ctx, items: list[tuple], workers: int = 8) -> list[Guess]:
     def one(it):
         try:
             return guess(ctx.fetcher.client, USER_AGENT, it[0], it[1], it[2],
-                         alt_names=tuple(it[3]) if len(it) > 3 and it[3] else (), cache=cache)
+                         alt_names=tuple(it[3]) if len(it) > 3 and it[3] else (), cache=cache,
+                         **({"candidates_for": candidates_for} if candidates_for else {}), **extra)
         except Exception as e:          # noqa: BLE001 - one odd site never stops the other lookups (ENH1)
             return Guess(None, 0, 0.0, f"lookup error ({type(e).__name__})")
     with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items)))) as pool:

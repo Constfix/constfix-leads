@@ -23,7 +23,8 @@ SOURCE_BASE = {"forms_used": 0.9, "osm": 0.45, "directory": 0.4, "ch_bulk": 0.35
                "places": 0.3, "tender": 0.2, "seed_prospects": 0.5,
                "portal": 0.85,     # agents found through their Fixflo portal (portal_users.py): checked first
                "ctlog": 0.45,      # new letting / block-management websites from Certificate Transparency (ctlog.py)
-               "ico": 0.35}        # ICO register of fee payers (finder/ico.py): companies with a property name
+               "ico": 0.35,        # ICO register of fee payers (finder/ico.py): companies with a property name
+               "rsh": 0.4}         # registered providers of social housing (finder/rsh.py): landlords that order repairs
 FORM_PLUGINS = ("cf7", "wpforms", "gravity", "elementor_form")
 
 # One-line ORDER BY for the checker queue (same order as next_to_check).

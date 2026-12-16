@@ -149,6 +149,27 @@ def _real(options: list[dict], key: str = "t") -> list[dict]:
             and not o[key].strip().endswith("?")]
 
 
+# BUG2 (ENH2 audit 16 Dec, Warren London #3383 contact.aspx): a required list 'First Time Buyer / Cash Buyer / Company /
+# Bridge / Assisted move / Nothing to Sell / ...' and another 'Property on market / not on market / under offer / sold'
+# - questions about the sender's OWN move. The bot was about to answer 'First Time Buyer' (the word 'Time' read as a
+# time question) and 'Property on market'. Every option there is a false statement about us (we are not buying or
+# selling a home - Ray 15 Dec: never a client identity or request), so such a list is never answered.
+OWN_MOVE = re.compile(
+    r"\bfirst[\s-]*time\s+buyer|\bcash\s+buyer|\bbuy[\s-]*to[\s-]*let\s+buyer|\binvestor\s+buyer|\bnothing\s+to\s+sell\b|"
+    r"\b(?:property|home|house|flat)\s+to\s+sell\b|\b(?:not\s+)?(?:yet\s+)?on\s+(?:the\s+)?market\b|\bunder\s+offer\b|"
+    r"\bsold\b|\bsstc\b|\bstc\b|\bmortgage\s+(?:agreed|approved|in\s+principle|required|needed)|\bchain[\s-]*free\b|"
+    r"\bno\s+chain\b|\bin\s+a\s+chain\b|\bbridg(?:e|ing)(?:\s+loan|\s+finance)?\b|\bassisted\s+move\b|"
+    r"\bpart[\s-]*exchange\b|\bneed\s+to\s+sell\b|\bproceedable\b|\bexchanged\b|\bcompleted\s+sale\b", re.I)
+
+
+def own_move_question(options: list[dict], k: str = "t") -> bool:
+    """A list whose options are mostly the sender's own buying / selling position (OWN_MOVE): at least two of them
+    and at least half of the real options."""
+    real = _real(options, k)
+    hits = sum(1 for o in real if OWN_MOVE.search(o.get(k) or ""))
+    return hits >= 2 and hits * 2 >= len(real)
+
+
 # Ray 16 Dec 04:50 (Brecker Grossmith, 'Please select a topic' - 'What would you like to speak about?' left empty): a
 # topic / subject / reason / enquiry-type list -> the honest fit in this order; never a viewing, valuation, buying,
 # selling, complaint, praise or tenancy / repair topic; else the first real option
@@ -400,7 +421,7 @@ def choose(options: list[dict], key: str, kind: str | None = None, *, k: str = "
     'count' / 'date' / 'age' / 'location' / 'property_side' / 'any' / 'client_side' (only when nothing else exists),
     or (None, 'none'). age = identity.form_age (an 'Age' list: the band holding it)."""
     real = [o for o in _real(options, k) if not NEVER_PICK.search(o[k])]
-    if not real:
+    if not real or own_move_question(options, k):    # BUG2: our own buying / selling position - never answered
         return None, "none"
     v, how = yes_no(real, key, k)
     if v is not None:

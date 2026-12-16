@@ -68,7 +68,8 @@ def _distinct(norm: str, firm_name: str, domains: set[str]) -> bool:
 
 def _named_on_site(name: str, *texts: str) -> bool:
     core = r"\W+".join(re.escape(w) for w in rules.norm_name(name).split())
-    return bool(core) and any(re.search(r"\b" + core + r"\W*(?:ltd|limited|llp|plc)\b", t.lower()) for t in texts if t)
+    return bool(core) and any(re.search(r"\b" + core + r"\W*(?:ltd|limited|llp|plc)\b",
+                                        rules.COOP_RE.sub("cooperative", t.lower())) for t in texts if t)
 
 
 def candidates(firm_name: str, site) -> list[tuple[str, str]]:
@@ -147,7 +148,7 @@ def by_name(ctx, firm, site, out: dict, fail_reason: str) -> dict:
 
 
 # ---------------------------------------------------------------- Companies House register firms (16 Dec)
-REGISTER_SOURCES = ("ch_bulk", "companies_house")
+REGISTER_SOURCES = ("ch_bulk", "companies_house", "rsh")     # rsh: registered providers of social housing (IMP6)
 BULK_FRESH_DAYS = 35
 _CATEGORY_TYPES = [            # CompanyCategory in the free bulk file -> Companies House company_type
     (r"limited liability partnership", "llp"),
@@ -183,6 +184,8 @@ def hard_proof(ctx, firm, site) -> str | None:
         digits = no.lstrip("0") if no.isdigit() else no
         if len(re.sub(r"\D", "", digits)) >= 5 and re.search(r"(?i)\b0*" + re.escape(digits.lower()) + r"\b", text):
             return "company number on the site"
+        if society_number_on(no, text):
+            return "society number on the site"
     pc = firm["postcode"]
     virtual = _extra_virtual(ctx)
     if pc and not is_virtual_office(pc, virtual) and pc.replace(" ", "").upper() in text.replace(" ", "").upper():
@@ -198,6 +201,14 @@ def hard_proof(ctx, firm, site) -> str | None:
     if ev.get("proof") == "postcode" and pc and not is_virtual_office(pc, virtual):
         return "registered postcode + name on the site (website lookup)"
     return None
+
+
+def society_number_on(no: str, text: str) -> bool:
+    """A registered society's Companies House number IP28120R is printed by the society as its FCA (Mutuals Public
+    Register) number '28120R' / '28120 R' / 'IP28120R': any of these on the page counts as the number."""
+    m = re.fullmatch(r"(IP|SP|NP)0*(\d{3,5})R", (no or "").strip().upper())
+    return bool(m) and re.search(r"(?i)(?<![a-z0-9])(?:" + m.group(1).lower() + r"\s?)?0*" + m.group(2) + r"\s?r\b",
+                                 text or "") is not None
 
 
 def _bulk_row(db, no: str):

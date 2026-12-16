@@ -193,6 +193,7 @@ class RequestRejected(ValueError):
 INT = ("int",)
 WORD = ("word",)
 DATE = ("date",)          # YYYY-MM-DD
+CRAWL = ("crawl",)        # Common Crawl crawl id CC-MAIN-YYYY-WW
 
 
 def _int(lo: int, hi: int):
@@ -205,6 +206,8 @@ def _choice(*names: str):
 
 # leadbot/finder/directories.py DIRECTORIES names (a test keeps the two lists equal). The updater runs on the host
 # without the bot's code, so the names are listed here.
+CH_CODES = ("68320", "68310", "68201", "68209", "55900", "98000", "74909", "70229", "71122", "71129", "71200",
+            "74901", "74902", "66210", "66220", "66290")   # finder/companies_house.SIC (+ 98000)
 DIRECTORY_NAMES = ("tpi", "tpo", "prs", "020", "propertymark", "safeagent", "lca", "fia", "ipla", "atac", "rics", "arhm",
                    "ukala")
 
@@ -232,12 +235,43 @@ MODULES: dict[str, dict] = {
     "checker.segment_rescue": {"pos": set(), "flags": {"--limit": _int(1, 2000)}},   # IMP1: dry run only (no --apply)
     # read-only live parse of one directory config (no URL argument: the config's own start URLs; nothing stored)
     "tools.dircheck": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--pages": _int(1, 3),
-                                               "--profiles": _int(0, 20), "--calls": None}},
+                                               "--profiles": _int(0, 20), "--calls": None, "--anchors": None}},
     "finder.portal_users": {"pos": set(), "flags": {"--report": None, "--sources": None}},
+    # ENH2: read-only - does Certificate Transparency name each agent's Fixflo / Dwellant portal, or only a wildcard?
+    # (crt.sh / Cert Spotter, a few polite requests, throw-away cache, nothing stored) + the portal sources' robots.txt
+    "finder.portal_ct": {"pos": set(), "flags": {"--report": None, "--portal": _choice("fixflo", "dwellant", "all")}},
+    # ENH2: read-only - agents' portals in Common Crawl's PUBLISHED index files (data.commoncrawl.org byte ranges of
+    # cluster.idx + the few index blocks for *.fixflo.com / *.dwellant.com; terms passages + robots.txt printed; a
+    # small sample of portal landing pages + agents' home pages for the area estimate; throw-away cache, no writes)
+    # ENH2: read-only - may the bot read a member directory's public listing? robots.txt rules + verdicts, the site's
+    # terms passages, the listing as served (no JavaScript, nothing clicked), at most one allowed page-2 GET, sitemaps
+    # ENH2: read-only - today's cold-email queue (send order) judged by the address rules: sendable before / after,
+    # held back by reason with examples, the past bounces judged again; DNS MX lookups only (no SMTP, nothing stored)
+    "outreach_mail.address_rules": {"pos": set(), "flags": {"--report": None, "--examples": _int(1, 50),
+                                                            "--no-mx": None}},
+    # ENH2: read-only - parked firms that get today's route (plan, no --apply here) + the waiting pool for Ray
+    "checker.recover": {"pos": set(), "flags": {"--report": None}},
+    # ENH2: read-only - today's cold emails in send order (first N, why each, skipped, best left out, near-duplicates)
+    "outreach_mail.send_order": {"pos": set(), "flags": {"--report": None, "--n": _int(1, 200), "--left": _int(0, 50),
+                                                         "--no-mx": None}},
+    "tools.sitepolicy": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--sitemaps": _int(0, 10)}},
+    # BUG1 16 Dec: which Companies House names the name rule skips, and why (read-only; <= 3 CH requests, nothing stored)
+    "finder.ch_names": {"pos": set(), "flags": {"--code": _choice(*CH_CODES), "--kw": _int(1, 999999),
+                                                "--start": _int(0, 9900), "--pages": _int(1, 3)}},
+    # BUG1 16 Dec: why looked-up register companies got no website; before / after wider domain shapes (read-only,
+    # <= 50 companies, the finder's own polite lookups; nothing stored)
+    "finder.guess_sample": {"pos": set(), "flags": {"--sic": _choice(*CH_CODES), "--n": _int(1, 50),
+                                                    "--seed": _int(1, 1000)}},
+    "finder.cc_files": {"pos": set(), "flags": {"--report": None, "--portal": _choice("fixflo", "dwellant", "all"),
+                                                "--sample": _int(0, 40), "--crawl": CRAWL}},
     "forms.prefilter": {"pos": set(), "flags": {"--report": None}},     # agent 10: learned form success rates
     # Ray 16 Dec 04:30 ('firewall turns the bot around, check why'): refusals by class + plain-words resend results.
     # Read-only (messages / kv only, no network).
     "forms.firewall_report": {"pos": set(), "flags": {"--days": _int(1, 14)}},
+    # BACKLOG 16 Dec ('site unreachable or blocks bots (blocked)'): READ-ONLY probe of a sample of those firms' home
+    # pages with the checker's own client (same honest identity, robots.txt, per-site delay, nothing stored, no
+    # second try at the same address). At most 40 firms.
+    "tools.blockprobe": {"pos": set(), "flags": {"--limit": _int(1, 40), "--days": _int(1, 14), "--agents": None}},
     # Ray 16 Dec 04:30 ('no contact form found'): re-look at the sites skipped that way with the current finder.
     # READ-ONLY: loads their pages like the checker does (robots.txt, honest user agent), types / ticks / presses nothing,
     # stores nothing. At most 30 sites.
@@ -259,6 +293,9 @@ MODULES: dict[str, dict] = {
     "finder.new_blocks": {"pos": set(), "flags": {"--report": None}},   # IMP6: new block companies (read-only)
     "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
     "finder.ico": {"pos": set(), "flags": {"--report": None}},          # read-only report (agent 6)
+    # IMP6 16 Dec: registered providers of social housing - report, or fetch the gov.uk list to a temp file and count
+    # (nothing stored; --ch = up to N exact-name Companies House searches, 1 per second)
+    "finder.rsh": {"pos": set(), "flags": {"--report": None, "--measure": None, "--ch": _int(0, 250)}},
     "checker.records": {"pos": set(), "flags": {"--limit": _int(1, 5000)}},   # dry run only: no --apply here
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
     "checker.oddities": {"pos": set(), "flags": {"--report": None, "--status": _choice("verified", "contacted"),
@@ -266,6 +303,8 @@ MODULES: dict[str, dict] = {
     # BUG1: read-only dry run of the one-time re-judge of verified, never-contacted firms (crawl cache, no AI; no
     # --undo / --apply here)
     "checker.rejudge": {"pos": set(), "flags": {"--report": None, "--limit": _int(1, 5000), "--examples": _int(1, 50)}},
+    # BUG1: read-only dry run of the stored proof-level re-judge (no --undo / --apply here)
+    "forms.proof_rejudge": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30), "--examples": _int(1, 50)}},
     # IMP3: read-only - the last N hours' form failures grouped by what went wrong (no --db, nothing written)
     "tools.failure_report": {"pos": set(), "flags": {"--hours": _int(1, 168), "--top": _int(1, 30)}},
     # IMP3: read-only - AI spend this month, pace, the date the monthly cap would run out, spend by purpose
@@ -280,13 +319,18 @@ MODULES: dict[str, dict] = {
     "checker.finance_legal": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14)}},
     # ENH1: read-only - past area rejects decided again (crawl cache; --fetch-extra: one polite page per firm into a
     # throw-away cache, max 200, nothing stored)
+    # ENH1: read-only - umbrella / membership bodies among verified-not-contacted firms and recent rejects (cache)
+    "checker.umbrella": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--n": _int(1, 3000),
+                                                 "--examples": _int(1, 30)}},
     "finder.quota": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30)}},   # ENH1: source yield (read-only)
+    "finder.agent_fold": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 50)}},  # ENH1: agent fold (read-only)
     "checker.area": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--examples": _int(1, 30),
                                              "--fetch-extra": None}},
     # --fetch-extra: at most one more page per firm (max 200), politely, into a throw-away cache (nothing stored)
     "checker.namepostcode": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 14), "--n": _int(1, 2000),
                                                      "--ch-max": _int(1, 3000), "--examples": _int(1, 30),
-                                                     "--no-postcode-only": None, "--fetch-extra": None}},
+                                                     "--no-postcode-only": None, "--fetch-extra": None,
+                                                     "--agents": None}},
 }
 SERVICES = ("leadbot", "webapp", "settings", "caddy")
 BUILTINS = ("ps", "status", "df", "uptime", "free", "version")
@@ -322,6 +366,8 @@ class Cmd:
 def _validate_value(v: str, rule) -> bool:
     if rule == WORD:
         return bool(re.fullmatch(r"[a-z_]{1,30}", v))
+    if rule == CRAWL:
+        return bool(re.fullmatch(r"CC-MAIN-20\d\d-\d\d", v))
     if rule == DATE:
         return bool(re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])", v))
     if isinstance(rule, tuple) and rule and rule[0] == "choice":

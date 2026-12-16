@@ -91,7 +91,8 @@ CREATE INDEX IF NOT EXISTS ch_agents_queue ON ch_agents(state, gained, new_block
 """
 
 
-FRESH_COLUMNS = (("fresh_blocks", "INTEGER NOT NULL DEFAULT 0"), ("fresh_names", "TEXT"))
+FRESH_COLUMNS = (("fresh_blocks", "INTEGER NOT NULL DEFAULT 0"), ("fresh_names", "TEXT"),
+                 ("merged_into", "TEXT"))      # ENH1: a stale old label / a name variant -> the agent's key
 
 
 def ensure_table(ctx) -> None:
@@ -172,7 +173,7 @@ def refresh(ctx, force: bool = False) -> int:
         if k and (k not in firms or f["status"] in ("verified", "contacted", "replied")):
             firms[k] = f["id"]
     upd = []
-    for r in ctx.db.all("SELECT key, state, firm_id FROM ch_agents WHERE state != 'stale'"):
+    for r in ctx.db.all("SELECT key, state, firm_id FROM ch_agents WHERE state NOT IN ('stale', 'merged')"):
         fid = r["firm_id"] or firms.get(r["key"])
         if not fid and ctx.db.kv_get(f"ch_agent_retry:{r['key']}") == "open":
             continue                     # reopened for one more lookup (reopen_lost): leave it queued
@@ -183,6 +184,12 @@ def refresh(ctx, force: bool = False) -> int:
         ctx.db.conn.executemany("UPDATE ch_agents SET state='done', firm_id=?, done_at=COALESCE(done_at, "
                                 "datetime('now')) WHERE key=?", upd)
     _mark_fresh(ctx, today)
+    try:                                 # ENH1: name variants of one agent add up; stale rows point to their agent
+        from .agent_fold import apply as fold
+        fold(ctx)
+    except Exception as e:               # noqa: BLE001 - the fold is a refinement, never stops the recount
+        ctx.db.log_event("source_error", source="ch_agents:fold", data={"error": type(e).__name__,
+                                                                         "msg": str(e)[:200]})
     ctx.db.kv_set("ch_agents_refreshed", stamp)
     return len(rows)
 

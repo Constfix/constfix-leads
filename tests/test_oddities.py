@@ -87,3 +87,29 @@ def test_sweep_drops_and_relabels_verified_firms(ctx, web):
     assert firm(ctx, a)["status"] == "rejected" and "installer" in firm(ctx, a)["reject_reason"]
     assert (firm(ctx, b)["status"], firm(ctx, b)["segment"]) == ("verified", "finders")
     assert "fire-alarm / sprinkler / security installer 1" in A.report_line(ctx, "2000-01-01 00:00:00")
+
+
+# ---------------------------------------------------------------- ENH2 16 Dec: newspapers, banks, software firms
+import pytest as _pt  # noqa: E402
+
+
+@_pt.mark.parametrize("name,head,want", [
+    ("The Standard", "London Evening Standard | Latest news, sport, showbiz and business", "newspaper"),
+    ("The Standard", "Breaking news, sport, business and showbiz | The Standard", "newspaper"),
+    ("Metro Bank PLC", "Metro Bank | Personal and business banking", "bank"),
+    ("Coventry Building Society", "Coventry Building Society | Savings and mortgages", "bank"),
+    ("Arthur Online", "Arthur Online | Property management software for landlords and letting agents", "software"),
+    ("Pixel Web Ltd", "Pixel | Web design agency for estate agents", "software"),
+    ("Smith Lettings", "Smith Lettings | Letting agents in Hackney | Latest news", None),
+    ("Riverbank Lettings Ltd", "Riverbank Lettings - letting agents in Croydon", None),
+    ("West Bank Properties", "West Bank Properties | Property management in London", None),
+    ("Halifax Estates", "Halifax Estates | lettings and property management", None),
+    ("Acme Block Management", "Acme Block Management | Block management and property management software", None),
+])
+def test_media_bank_software_are_not_property_businesses(name, head, want):
+    from leadbot.checker import oddities as O
+    act, why, _s, _f = O.judge(name, head, "core", "letting agent")
+    if want is None:
+        assert act is None, (name, why)
+    else:
+        assert act == "reject" and want in why, (name, why)

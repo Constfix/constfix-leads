@@ -23,6 +23,9 @@ per portal stays in portal_users.resolve), and none sends anything.
 5. Job ads (off until Ray adds a free key on the settings page): Reed.co.uk Jobs API and Adzuna API, "Fixflo" in
    London ads. The employer uses Fixflo and is hiring; recruitment agencies are skipped. Employer -> own website
    -> area -> Store.add (source 'jobs:reed' / 'jobs:adzuna') + tag ('jobs').
+6b. The agent's own repair page (ENH2, 16 Dec; repair_pages_step): for verified / contacted leads not tagged yet, the
+   'Report a repair' / 'Maintenance' / 'Tenants' page linked from their own home page (one or two GETs on their own
+   site, polite fetcher) - a link to, embed of or redirect to an agent's portal tags the firm ('repairpage').
 6. Agencies that already send ConstFix jobs through Fixflo (no-reply@fixflo.com in the sales@ inbox, read by
    ray_sync) are existing clients: their name / reply-to domain go on the suppression list (never cold-pitched) and
    their portal is marked 'client' so it is never resolved into a lead (mark_client_from_fixflo_email).
@@ -248,6 +251,120 @@ def cc_confirm_sites(ctx) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- the agent's own repair page (ENH2, 16 Dec)
+# Agents put their Fixflo / Dwellant link on a 'Report a repair' / 'Maintenance' / 'Tenants' page more often than on
+# the home, contact and about pages the checker reads (live 16 Dec: the cache back-scan found 66 tagged firms in
+# 13,109 cached pages; the Common Crawl look-up of those pages is refused by index.commoncrawl.org's robots.txt).
+# So for leads we already have (verified / contacted, not tagged), ONE look at that page on the firm's OWN site:
+# the home page (usually in the cache already), its best 'report a repair / maintenance / tenants' link (same site),
+# at most RP_PAGES pages; a link to, embed of or redirect to an agent's portal tags the firm ('repairpage'). The
+# polite fetcher as everywhere (robots.txt, honest user agent, per-host delay, cache); GET only, no form touched, no
+# log-in; the portal itself is never used. Each firm once per RP_DAYS days; at most RP_PER_RUN firms a run.
+# Switch: tunables finder.portal_repair_pages {enabled, per_run}.
+RP_PER_RUN = 40
+RP_DAYS = 90
+RP_PAGES = 2
+RP_SECONDS = 300
+REPAIR_RANKS = (
+    re.compile(r"(?i)report(?:ing)?[\s_/-]*(?:an?[\s_-]*)?(?:repair|fault|issue|maintenance|problem|defect)|"
+               r"repairs?[\s_-]*(?:request|reporting|report)|maintenance[\s_-]*(?:request|report|reporting)|"
+               r"fault[\s_-]*report"),
+    re.compile(r"(?i)(?:^|[^a-z])(?:repairs?|maintenance)(?:[^a-z]|$)"),
+    re.compile(r"(?i)(?:^|[^a-z])(?:tenants?|residents?|leaseholders?)(?:[\s_-]*(?:area|portal|zone|hub|centre|center|"
+               r"info|information|services?|login|page))?(?:[^a-z]|$)|for[\s_-]*tenants"))
+NOT_REPAIR = re.compile(r"(?i)\.(?:pdf|docx?|xlsx?|jpe?g|png|gif|zip)$|/(?:wp-content|wp-json|feed|tag|category)/|"
+                        r"^mailto:|^tel:|careers?|vacanc|jobs?\b|blog|news")
+RAW_PORTAL = re.compile(r"(?i)https?://([a-z0-9][a-z0-9-]*\.(?:fixflo|dwellant)\.com)\b[^\s\"'<>\\]*")
+
+
+def repair_links(html: str | None, base: str, domains: set[str]) -> list[str]:
+    """Same-site links to the firm's own repair / maintenance / tenants pages, best first."""
+    from urllib.parse import urljoin, urlparse
+
+    from bs4 import BeautifulSoup
+
+    from ..checker.site import _same_site
+    found: dict[str, int] = {}
+    for a in BeautifulSoup(html or "", "lxml").find_all("a", href=True):
+        href = a["href"].strip()
+        url = urljoin(base, href).split("#")[0]
+        p = urlparse(url)
+        if p.scheme not in ("http", "https") or p.path in ("", "/") or not _same_site(url, domains) \
+                or NOT_REPAIR.search(href) or NOT_REPAIR.search(p.path):
+            continue
+        label = f"{p.path} {a.get_text(' ')}"
+        rank = next((i for i, rx in enumerate(REPAIR_RANKS) if rx.search(label)), None)
+        if rank is not None and (url not in found or rank < found[url]):
+            found[url] = rank
+    return sorted(found, key=lambda u: (found[u], len(u)))
+
+
+def portal_mentions(html: str | None) -> dict[str, str]:
+    """{portal: link} for an AGENT'S portal (acme.fixflo.com, acme-secure.dwellant.com) linked (href / src / action)
+    or written in a script (an embedded widget). Fixflo's / Dwellant's own sites (www, help, blog...) don't count."""
+    out: dict[str, str] = {}
+    for url in [m.group(1) for m in LINK.finditer(html or "")] + [m.group(0) for m in RAW_PORTAL.finditer(html or "")]:
+        name = portal_of(url)
+        if name and name not in out and agent_sub(url, name):
+            out[name] = url[:300]
+    return out
+
+
+def _rp_cfg(ctx) -> dict:
+    try:
+        return ctx.tunables.get("finder", "portal_repair_pages", default={}) or {}
+    except Exception:                                            # noqa: BLE001
+        return {}
+
+
+def repair_pages_step(ctx, now_s=None) -> dict:
+    """Known leads (verified / contacted, not tagged): does their own repair page link to Fixflo / Dwellant?"""
+    import time as _time
+
+    from ..checker.site import _same_site
+    cfg = _rp_cfg(ctx)
+    out = {"firms": 0, "pages": 0, "tagged": 0}
+    if not cfg.get("enabled", True):          # ('enabled', not 'on': YAML reads a bare on as True)
+        return {**out, "off": True}
+    clock = now_s or _time.monotonic
+    t0 = clock()
+    since = (ctx.now().date() - timedelta(days=RP_DAYS)).isoformat()
+    firms = ctx.db.all(
+        "SELECT f.id, f.domain, f.website FROM firms f WHERE f.domain IS NOT NULL AND f.domain != '' "
+        "AND f.status IN ('verified','contacted') "
+        "AND NOT EXISTS (SELECT 1 FROM firm_portals p WHERE p.firm_id=f.id) "
+        "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key='portal_rp:'||f.id AND kv.value >= ?) "
+        "ORDER BY COALESCE(f.segment,'')='core' DESC, f.status='verified' DESC, COALESCE(f.score,0) DESC, f.id LIMIT ?",
+        (since, int(cfg.get("per_run", RP_PER_RUN))))
+    for f in firms:
+        if ctx.paused or clock() - t0 > RP_SECONDS:
+            break
+        ctx.db.kv_set(f"portal_rp:{f['id']}", ctx.now().date().isoformat())
+        out["firms"] += 1
+        start = f["website"] if str(f["website"] or "").startswith("http") else f"https://{f['domain']}/"
+        home = ctx.fetcher.get(start)
+        if not home.ok:
+            continue
+        found = portal_mentions(home.text)
+        doms = {f["domain"], norm_domain(home.final_url or start) or f["domain"]}
+        for url in ([] if found else repair_links(home.text, home.final_url or start, doms)[:RP_PAGES]):
+            page = ctx.fetcher.get(url)
+            out["pages"] += 1
+            if portal_of(page.final_url or "") and agent_sub(page.final_url, portal_of(page.final_url)):
+                found = {portal_of(page.final_url): page.final_url[:300]}      # their link goes straight there
+            elif page.ok and _same_site(page.final_url or url, doms):          # their own page, not where it went
+                found = portal_mentions(page.text)
+            if found:
+                break
+        for name, link in found.items():
+            if tag(ctx.db, f["id"], name, link, "repairpage"):
+                out["tagged"] += 1
+                out[name] = out.get(name, 0) + 1
+                ctx.db.log_event("portal_tagged", f["id"], "finder", {"portal": name, "how": "repairpage",
+                                                                       "url": link[:200]})
+    return out
+
+
 # ---------------------------------------------------------------- our own cache (zero requests)
 def cache_backscan(ctx, cache_dir: str | Path | None = None, max_files: int = CACHE_FILES_PER_RUN) -> dict:
     """Pages already fetched (the fetcher's cache), searched for portal links; the firm on that domain is tagged."""
@@ -445,6 +562,13 @@ def sources_report(db) -> list[str]:
     until = q("SELECT value FROM kv WHERE key='cc_backoff_until'", default=None)
     if until:
         lines.append(f"  Common Crawl backing off until {until}")
+    ccf = q("SELECT value FROM kv WHERE key='ccf_crawl'", default=None)
+    ccf_done = [r["key"][9:] for r in rows("SELECT key FROM kv WHERE key LIKE 'ccf_done:%' ORDER BY key DESC LIMIT 4")]
+    lines.append("  Common Crawl index files: " + (f"crawl {json.loads(ccf).get('crawl')}" if ccf else
+                                                   "not run (finder.cc_files switched off until checked)")
+                 + (f"; read {', '.join(ccf_done)}" if ccf_done else ""))
+    rp = q("SELECT COUNT(*) FROM kv WHERE key LIKE 'portal_rp:%'")
+    lines.append(f"  own repair pages looked at: {rp} firms")
     warc = q("SELECT COUNT(*) FROM kv WHERE key LIKE 'cc_warc:%'")
     mtime = q("SELECT value FROM kv WHERE key='portal_cache_mtime'", default="never")
     requeued = q("SELECT COUNT(*) FROM kv WHERE key LIKE 'portal_requeued:%'")

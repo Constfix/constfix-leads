@@ -90,8 +90,16 @@ def block_count(db, firm, text: str = "") -> tuple[int, str]:
 
 
 def is_big(ctx, firm) -> bool:
+    """big_blocks >= the threshold; a firm put in the email lane before big_blocks was recorded (big_blocks NULL - live
+    16 Dec: CRAIG SHEEHAN 32, Aspire 64, Mylako 17 Companies House blocks) uses its own Companies House count."""
     try:
-        return int(firm["big_blocks"] or 0) >= min_blocks(ctx)
+        n = firm["big_blocks"]
+    except (KeyError, IndexError, TypeError):
+        n = None
+    try:
+        if n is None:
+            n = ch_blocks(ctx.db, firm, by_name=False)
+        return int(n or 0) >= min_blocks(ctx)
     except (KeyError, IndexError, TypeError, ValueError):
         return False
 

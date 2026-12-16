@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Willowmere Estates</title></head><body>
+<h1>Willowmere Estates</h1><p>Call us on 020 0000 0000.</p>
+<div class="newsletter"><p>Sign up for news</p><input type="email" name="email" placeholder="Email address">
+  <a href="#" id="sub">Subscribe</a></div>
+<div class="signup"><input name="name" placeholder="Name"><input type="email" name="em2" placeholder="Email"><button type="button">Send</button></div>
+<script>document.getElementById('sub').addEventListener('click', e => { e.preventDefault();
+  fetch('/api/enquiry', {method: 'POST', body: new URLSearchParams({newsletter: 'x'})}); });</script>
+</body></html>

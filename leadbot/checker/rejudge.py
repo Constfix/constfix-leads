@@ -1,7 +1,7 @@
 """One-time re-judge of verified firms nobody has contacted yet, with the CURRENT fit rules (BUG1, coordinator 16 Dec).
 
 New rules only judge new checks: BUG1's 'not a property business' rules and the 'works abroad' check
-(checker/oddities.py), ENH1's finance-only rule (checker/landlords.py) and the second look at the 'mortgage broker /
+(checker/oddities.py), ENH1's finance-only rule (checker/landlords.py), ENH1's umbrella-body rule (checker/umbrella.py) and the second look at the 'mortgage broker /
 conveyancer' and 'property sourcing' drops (firm_types.judged). Firms verified before them - and not yet contacted -
 would still get forms. This applies the same rules, the same way the checker does, to those firms once:
 
@@ -27,7 +27,7 @@ import json
 import sys
 from collections import Counter
 
-VERSION = "1"
+VERSION = "2"     # ENH2 16 Dec: + newspaper / bank / software rules (oddities); v1 never ran live (0 kv at 04:38 UTC)
 KV = f"rejudge:{VERSION}:"
 DONE = f"rejudge_done:{VERSION}"
 SOURCE = "rejudge"
@@ -84,6 +84,10 @@ def verdict(ctx, firm, site) -> tuple[str | None, str | None]:
     if landlords.enabled() and not on_fixflo and finance_legal.KEY not in skip and \
             landlords.finance_only(name, strong, text, sic):
         return "finance_only", landlords.FINANCE_REASON
+    from . import umbrella               # ENH1: membership / umbrella bodies, directories, redress schemes
+    if umbrella.enabled() and not on_fixflo and umbrella.judge(name, strong, text,
+                                                               set(site.domains or ()) | {domain})[0]:
+        return "umbrella", umbrella.UMBRELLA
     act, why, _seg, _ft = oddities.judge(name, strong, firm["segment"], firm["firm_type"])
     if act == "reject":
         return "not_property", why

@@ -125,6 +125,9 @@ REGISTRY: dict[str, Setting] = {s.id: s for s in [
        choices=(("old", "Old"), ("pro", "Pro"), ("both", "Both")),
        help="Firms we wrote to before get a form again every 2 weeks: the older wording, your professional "
             "style, or both side by side."),
+    _s("proof_rejudge_on", "Re-check stored form proofs", "Forms", "bool", paths=(("forms", "proof_rejudge", "on"),),
+       help="The last week's 'accepted' forms are judged again with today's proof rules; any that today's rules "
+            "wouldn't accept become 'not sure' (and stop counting toward the daily target). Can be undone."),
     _s("subject_test", "Subject line test", "Forms", "choice", paths=(("forms", "subject_set"),),
        choices=(("single", "One subject"), ("ab", "Test 2 subjects")),
        help="Where a form has a Subject box: always the same subject, or your two options side by side."),

@@ -45,6 +45,8 @@ OUTER = {"BR", "CR", "DA", "EN", "HA", "IG", "KT", "RM", "SM", "TW", "UB", "WD"}
 STRONG_NAME = re.compile(r"(?i)\b(block management|managing agents?|lettings|estates|property management|"
                          r"leasehold|estate management|residential management)\b")
 SCORE_VERSION = 2
+NAME_RULES_KEY = "ch_bulk_name_rules"
+NAME_RULES_VERSION = "2"    # BUG1 16 Dec: guess.MGMT_CODES names kept -> the snapshot is read once more
 PRIOR_ROWS = 20          # smoothing: a group's hit rate counts as the overall rate until it has some rows
 PRIOR_CHECKED = 30       # smoothing for form yield: a SIC's form-ready rate counts as the bulk rate until checked
 DEAD_ROWS = 300          # a group looked up this often ...
@@ -104,6 +106,16 @@ def ensure_table(ctx) -> None:
                              data={"snapshot": ctx.db.kv_get("ch_bulk_snapshot"), "why": "previous names"})
             ctx.db.kv_set("ch_bulk_snapshot", "")
             ctx.db.kv_set("ch_bulk_checked", "")
+    # BUG1 16 Dec: the name rule now keeps 'X Properties' / 'X Asset Management' / plain agent names under 68320 and
+    # for care-of agents (guess.MGMT_CODES). Those rows were never stored, so the current snapshot is read once more
+    # (same 240 s steps; rows already here keep their state - nothing is looked up twice).
+    if ctx.db.kv_get(NAME_RULES_KEY) != NAME_RULES_VERSION and not ctx.db.kv_get(LOAD_KEY):   # (a load part-way:
+        if ctx.db.kv_get("ch_bulk_snapshot"):                                                  # after it ends)
+            ctx.db.log_event("ch_bulk_reload", source="ch_bulk",
+                             data={"snapshot": ctx.db.kv_get("ch_bulk_snapshot"), "why": "name rules v2"})
+            ctx.db.kv_set("ch_bulk_snapshot", "")
+            ctx.db.kv_set("ch_bulk_checked", "")
+        ctx.db.kv_set(NAME_RULES_KEY, NAME_RULES_VERSION)
 
 
 def wanted_codes() -> dict[str, str]:
@@ -195,7 +207,7 @@ def keep(row: dict, codes: dict[str, str], today: date | None = None) -> dict | 
     care = None
     if hit == chm.RMC:
         care = care_of_name(row)
-        if not care or not guess.relevance(care)[0]:
+        if not care or not guess.relevance(care, chm.RMC)[0]:
             return None
         base, scored_name = 3, care
     else:
@@ -628,6 +640,12 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
     except Exception as e:
         ctx.db.log_event("source_error", source="ch_bulk:agents", data={"error": type(e).__name__,
                                                                          "msg": str(e)[:200]})
+    try:                                          # ENH1: register file used up -> big block agents' websites
+        from . import gap
+        if gap.active(ctx) and len(ids) < max_new:
+            ids += gap.agent_websites(ctx, store, max_new - len(ids))
+    except Exception as e:                        # noqa: BLE001
+        ctx.db.log_event("source_error", source="ch_bulk:gap", data={"error": type(e).__name__, "msg": str(e)[:200]})
     budget_s = 60 * float(ctx.tunables.get("finder", "bulk_minutes_per_run", default=5) or 5)
     while len(ids) < max_new and not store.halt and time.monotonic() - t0 < budget_s:
         rows = next_batch(ctx.db, off, max(BATCH, workers * 6), factors)

@@ -433,6 +433,114 @@ def prove(ctx, firm, site, pages=(), ev: dict | None = None) -> dict | None:
             "evidence": v.evidence, "ch_name": r["name"]}
 
 
+# ---------------------------------------------------------------- managing agents with a Companies House number
+AGENT_PROOF = "ch_agent_number"
+AGENT_FLAG = "ch_agent_number"
+
+
+def agent_blocks(ctx, firm) -> int | None:
+    """Block companies care of this firm, when the finder found it as a managing agent of block companies (Companies
+    House 'care of' names, new blocks, the big-agent website look-up); None for any other firm."""
+    ft = _get(firm, "firm_type") or ""
+    try:
+        row = ctx.db.one("SELECT blocks FROM ch_agents WHERE firm_id=? ORDER BY blocks DESC LIMIT 1", (_get(firm, "id"),))
+    except Exception:                  # noqa: BLE001 - no ch_agents table
+        row = None
+    if row is not None:
+        return int(row["blocks"] or 0)
+    m = re.match(r"managing agent \((\d+) block compan", ft)
+    if m:
+        return int(m.group(1))
+    return 0 if ft.startswith("managing agent") else None
+
+
+def agent_number(ctx, firm) -> str | None:
+    """A linked agent that came in from another source (Ray's list, a directory) carries no number: the agent's own
+    company by its exact name - our register table first (free), else ONE Companies House search where exactly one
+    active corporate company has exactly that name."""
+    from ..finder.store import name_tokens
+    try:
+        row = ctx.db.one("SELECT label FROM ch_agents WHERE firm_id=? ORDER BY blocks DESC LIMIT 1", (_get(firm, "id"),))
+    except Exception:                  # noqa: BLE001
+        row = None
+    names = [n for n in ((row["label"] if row else None), _get(firm, "name")) if n]
+    for n in names:
+        try:
+            hit = ctx.db.one("SELECT company_no FROM ch_bulk WHERE name_norm=? AND sic != '98000'",
+                             (" ".join(name_tokens(n)),))
+        except Exception:              # noqa: BLE001 - no register table
+            hit = None
+        if hit and hit["company_no"]:
+            return hit["company_no"]
+    for n in names[:1]:
+        want = keys(n)
+        recs = [r for r in apis.ch_search(ctx, n) if apis.is_corporate_record(r) and keys(r["name"]) & want]
+        if len(recs) == 1:
+            return recs[0]["number"]
+    return None
+
+
+def agent_decide(ctx, firm, site, pages=()) -> Verdict:
+    """ENH1 (coordinator-approved): a managing agent the finder found through block companies arrives with a company
+    number. It proves the firm is a company only when the match is solid: the company is ACTIVE and corporate at
+    Companies House, its number is on the site (strongest) or the site's own name (domain label / headline / legal
+    name) is exactly the company's name, and nothing on the site names another legal entity or a sole trader.
+    Raises apis.APIError when Companies House can't be asked."""
+    if not fixflags.ON.get(AGENT_FLAG, True):
+        return Verdict(False, "switched off")
+    blocks = agent_blocks(ctx, firm)
+    if blocks is None:
+        return Verdict(False, "not a block-company managing agent")
+    if not getattr(ctx.settings, "companies_house_key", None) or site is None or not site.pages:
+        return Verdict(False, "no Companies House key / no pages")
+    no = (_get(firm, "company_no") or "").strip().upper() or agent_number(ctx, firm)
+    if not no:
+        return Verdict(False, "no company number for the agent")
+    rec = apis.ch_profile(ctx, no)
+    if not apis.is_corporate_record(rec):
+        return Verdict(False, "the company is not active / not a corporate body", calls=1)
+    rec = {**rec, "number": rec.get("number") or no}
+    mine = no.lstrip("0")
+    nums = {n.upper().lstrip("0") for n, _q, _u in site.company_numbers}
+    for p in pages or ():
+        nums |= {n.upper().lstrip("0") for n, _q in company_numbers(p.scan or p.text or "")}
+    for _url, t in _texts(site, pages):
+        m = SOLE.search(t)
+        if m:
+            return Verdict(False, f"another entity / sole trader: the site says '{' '.join(m.group(0).split())}'",
+                           rec=rec, calls=1)
+    if mine in nums:
+        how = "its company number is on the site"
+    else:
+        if nums:
+            return Verdict(False, "another entity / sole trader: another company number on the site", rec=rec, calls=1)
+        how = name_match(rec["name"], labels(_get(firm, "domain"), site.domains), headline_names(site))
+        if not how:
+            return Verdict(False, "the site's own name is not exactly the company's", rec=rec, calls=1)
+    why = conflict(firm, site, pages, rec)
+    if why:
+        return Verdict(False, f"another entity / sole trader: {why}", rec=rec, calls=1)
+    ev = {"proof": AGENT_PROOF, "match": AGENT_PROOF, "companies_house": rec["name"], "company_no": rec["number"],
+          "name": how, "agent_blocks": blocks}
+    return Verdict(True, AGENT_PROOF, rec=rec, evidence=ev, calls=1, named=True)
+
+
+def prove_agent(ctx, firm, site, pages=(), ev: dict | None = None) -> dict | None:
+    """check._corporate-shaped result for a block-company managing agent, or None (see agent_decide)."""
+    from .check import NOT_CORPORATE, Reject
+    try:
+        v = agent_decide(ctx, firm, site, pages)
+    except apis.APIError as e:
+        raise Reject(f"{NOT_CORPORATE}: {e}, retry later")
+    if ev is not None and agent_blocks(ctx, firm) is not None:
+        ev["ch_agent"] = v.why[:120]
+    if not v.ok:
+        return None
+    r = v.rec
+    return {"company_no": r["number"], "company_type": r["type"], "company_status": "active", "strong": True,
+            "evidence": v.evidence, "ch_name": r["name"]}
+
+
 # ---------------------------------------------------------------- one-off re-run of the 7 days before the release
 # Version 2 (16 Dec, 2nd step: one more page + the wider postcode reading) looks again at every firm version 1 left
 # rejected. The window is the 7 days before version 1's first run (or this one's, if version 1 never ran) up to
@@ -553,6 +661,8 @@ def report(a) -> str:
     db, fetcher, ctx, _places, _segs = _setup(a)
     more_fetcher = _CacheThenPolite(fetcher) if getattr(a, "fetch_extra", False) else fetcher
     rows = sweep_candidates(ctx, None, days=a.days, skip_done=False)[: a.n]
+    if getattr(a, "agents", False):
+        return agent_report(a, ctx, fetcher, rows)
     stops, passed, form_ready, cached = Counter(), [], 0, 0
     nopc = Counter()          # firms with no postcode in the usual reading of the pages read (the old rule's view)
     for f in rows:
@@ -619,6 +729,38 @@ def report(a) -> str:
     return "\n".join(out)
 
 
+def agent_report(a, ctx, fetcher, rows) -> str:
+    """--agents: the 'ch_agent_number' proof replayed on recent PECR rejects that are block-company agents."""
+    from ..tools.reject_sample import build_site, mask
+    from .site import fetch_legal
+    agents_rows = [f for f in rows if agent_blocks(ctx, f) is not None]
+    passed, stops = [], Counter()
+    for f in agents_rows:
+        site = build_site(fetcher, f)
+        if site is None or not site.pages:
+            stops["no pages in the crawl cache"] += 1
+            continue
+        try:
+            pages, _ = fetch_legal(fetcher, site, 3)
+            v = agent_decide(ctx, f, site, pages)
+        except apis.APIError:
+            stops["Companies House look-up failed / cap reached"] += 1
+            continue
+        if v.ok:
+            passed.append((f, v))
+        else:
+            stops[re.sub(r"'[^']*'", "…", v.why)[:80]] += 1
+    out = [f"{len(rows)} PECR rejects in the last {a.days} days; {len(agents_rows)} are block-company managing agents. "
+           f"PASS 'ch_agent_number': {len(passed)}. Companies House look-ups: {fetcher.ch_calls}.", "Where the others stop:"]
+    out += [f"  {n:4}  {w}" for w, n in stops.most_common()]
+    out += ["", "Passed:"]
+    for f, v in passed[: a.examples]:
+        e = v.evidence
+        out.append(f"  - {mask(f['name'], 50)}  {f['domain']}: {e['companies_house']} {e['company_no']}, {e['name']}, "
+                   f"{e['agent_blocks']} block companies")
+    return "\n".join(out)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m leadbot.checker.namepostcode",
                                  description="Read-only: how many past PECR rejects the 'name+domain+postcode' proof "
@@ -630,6 +772,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--examples", type=int, default=10, help="examples to print")
     ap.add_argument("--no-postcode-only", action="store_true",
                     help="only firms whose pages show no postcode in the usual reading")
+    ap.add_argument("--agents", action="store_true",
+                    help="replay the 'ch_agent_number' proof on block-company managing agents instead")
     ap.add_argument("--fetch-extra", action="store_true",
                     help="read the one more page politely when it isn't cached (max 200; nothing stored)")
     ap.add_argument("--db", help="database path (default: the bot's)")

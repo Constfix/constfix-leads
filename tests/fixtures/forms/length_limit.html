@@ -1,0 +1,24 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Get In Touch</h2>
+<!-- BUG2, live 15 Dec (perfectstaymanagement 'Message | Max 120 characters'): a length limit written only in words;
+     their script refuses a longer message. ?w=label: 'Message (max 300 characters)'; ?w=after: no hint until their
+     error after Send 'Please enter no more than 300 characters.'; ?w=small: 'Message Max 120 characters'. -->
+<form id="f" action="/submit" method="post" novalidate>
+  <p><label for="n">Full Name*</label><input id="n" name="name" required></p>
+  <p><label for="e">Email*</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m" id="ml">Message</label><textarea id="m" name="message" required></textarea><span id="err"></span></p>
+  <button type="submit">Send</button>
+</form>
+<script>
+const w = new URLSearchParams(location.search).get('w') || 'label';
+const lim = w === 'small' ? 120 : 300;
+if (w !== 'after') document.getElementById('ml').textContent = w === 'small' ? 'Message Max 120 characters' : 'Message (max 300 characters)';
+document.getElementById('f').addEventListener('submit', e => {
+  const m = document.getElementById('m');
+  if (m.value.length > lim) {
+    e.preventDefault();
+    if (w === 'after') { const s = document.getElementById('err'); s.className = 'error'; s.textContent = 'Please enter no more than ' + lim + ' characters.';
+                         m.setAttribute('aria-invalid', 'true'); }
+  }
+});
+</script>
+</body></html>
