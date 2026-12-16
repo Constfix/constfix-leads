@@ -1,0 +1,27 @@
+== diag blockb-trunc-1 at 2026-12-16T15:58:43Z (server time UTC) ==
+
+$ sql: SELECT c.id, c.email, c.source_url, c.source_kind, c.verify_status, c.dead, c.mx_ok, c.published_on_own_site, c.created_at FROM contacts c WHERE c.firm_id=3959
+id	email	source_url	source_kind	verify_status	dead	mx_ok	published_on_own_site	created_at
+3554	archway@davidandrew.co.uk	https://www.davidandrew.co.uk/	own_site	None	0	1	1	2026-12-16 13:50:01
+3555	highbury@davidandrew.co.uk	https://www.davidandrew.co.uk/	own_site	None	0	1	1	2026-12-16 13:50:01
+3556	troudgreen@davidandrew.co.uk	https://www.davidandrew.co.uk/	own_site	None	0	1	1	2026-12-16 13:50:01
+3557	blackstock@davidandrew.co.uk	https://www.davidandrew.co.uk/	own_site	None	0	1	1	2026-12-16 13:50:01
+(4 row(s))
+
+$ sql: SELECT id, name, domain, website, status, channel, updated_at FROM firms WHERE id=3959
+id	name	domain	website	status	channel	updated_at
+3959	David Andrew Estates Ltd	davidandrew.co.uk	http://www.davidandrew.co.uk/	verified	email	2026-12-16 13:50:12
+(1 row(s))
+
+$ sql: SELECT id, type, source, substr(data,1,600) d, created_at FROM events WHERE firm_id=3959 ORDER BY id DESC LIMIT 15
+(error: OperationalError: no such column: created_at)
+
+$ sql: SELECT id, channel, kind, status, mailbox, sent_at, contact_id FROM messages WHERE firm_id=3959
+id	channel	kind	status	mailbox	sent_at	contact_id
+(0 row(s))
+
+$ sql: SELECT source_kind, COUNT(*) n FROM contacts WHERE dead=0 GROUP BY source_kind
+source_kind	n
+form_error	1
+own_site	3835
+(2 row(s))
