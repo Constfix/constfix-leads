@@ -465,11 +465,29 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
     per_hour = round(real * 3600 / run["secs"], 1) if run["secs"] > 0 else 0.0
     found = run["forms_found"]
     no_captcha_rate = round(100.0 * (found - run["skipped_captcha"] - run["queued_captcha"]) / found, 1) if found else None
-    days = _lim(limits, "send_window", "days", default=[0, 1, 2, 3, 4]) or []
-    sh, sm = _hm(_lim(limits, "send_window", "start", default="08:00"), "08:00")
-    eh, em = _hm(_lim(limits, "send_window", "end", default="17:30"), "17:30")
+    # Ray 16 Dec 04:09: forms run on their own hours (forms.window, 24/7 live) - not the email send_window
+    fw = _lim(limits, "forms", "window", default=None)
+    fw = fw if isinstance(fw, dict) else {}
+    days = fw.get("days", _lim(limits, "send_window", "days", default=[0, 1, 2, 3, 4])) or []
+    sh, sm = _hm(str(fw.get("start") or _lim(limits, "send_window", "start", default="08:00")), "08:00")
+    end_txt = str(fw.get("end") or _lim(limits, "send_window", "end", default="17:30"))
     start = now.replace(hour=sh, minute=sm, second=0, microsecond=0)
-    end = now.replace(hour=eh, minute=em, second=0, microsecond=0)
+    if end_txt.strip() in ("24:00", "00:00"):
+        end = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+        end_label = "midnight"
+    else:
+        eh, em = _hm(end_txt, "17:30")
+        end = now.replace(hour=eh, minute=em, second=0, microsecond=0)
+        end_label = end.strftime("%H:%M")
+    if not per_hour and rows:                  # no finished forms run yet today: the rate from the sends so far
+        firsts = sorted((r["t"] or "") for r in rows if r["t"])
+        if firsts:
+            try:
+                t0 = datetime.strptime(firsts[0][:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                hrs = max((now.astimezone(timezone.utc) - t0).total_seconds() / 3600, 0.25)
+                per_hour = round(len(rows) / hrs, 1) if hrs < 1 else float(last_hour)
+            except ValueError:
+                pass
     # Ray (16 Dec 02:41): the 500 counts only forms the site ACCEPTED; 'tried' = every click (forms.cap_counts)
     by_attempts = str(_lim(limits, "forms", "cap_counts", default="accepted") or "accepted").lower().startswith("attempt")
     tried = cnt["sent"] + cnt["unconfirmed"] + cnt["failed"] + cnt["dry run"]
@@ -503,7 +521,7 @@ def forms_tab(c, limits, now: datetime, dry_run: bool, data_dir: Path | None = N
             "unconfirmed": cnt["unconfirmed"], "failed": cnt["failed"] - theirs, "failed_theirs": theirs,
             "failed_all": cnt["failed"],
             "dry_run": cnt["dry run"], "done": done, "last_hour": last_hour, "per_hour": per_hour,
-            "projected": projected, "window": window, "captcha_skipped": run["skipped_captcha"] + run["queued_captcha"],
+            "projected": projected, "window": window, "end_label": end_label, "captcha_skipped": run["skipped_captcha"] + run["queued_captcha"],
             "forms_found": found, "no_captcha_rate": no_captcha_rate, "recent": recent}
 
 

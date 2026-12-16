@@ -25,10 +25,22 @@ def _rows(conn, sql: str, params=()) -> list:
     return list(conn.execute(sql, tuple(params)).fetchall())
 
 
+def enabled(limits) -> bool:
+    """forms.by_hand_list. Ray (16 Dec 04:04 Tbilisi): OFF live - "i never asked for this". Off: nothing is added,
+    the list is empty, open items are closed by close_open(). Missing key (older test stubs) = on."""
+    try:
+        v = limits.get("forms", "by_hand_list", default=True) if limits is not None else True
+    except (TypeError, AttributeError):
+        return True
+    if isinstance(v, str):
+        return v.strip().lower() not in ("false", "no", "off", "0", "")
+    return bool(v)
+
+
 def per_day(limits) -> int:
     try:
-        return max(0, int((limits.get("forms", "by_hand_per_day", default=DEFAULT_PER_DAY) if limits else None)
-                          or DEFAULT_PER_DAY))
+        v = limits.get("forms", "by_hand_per_day", default=DEFAULT_PER_DAY) if limits else None
+        return max(0, int(DEFAULT_PER_DAY if v is None else v))       # 0 now means 0 (was turned back into 30)
     except (TypeError, ValueError, AttributeError):
         return DEFAULT_PER_DAY
 
@@ -42,6 +54,9 @@ def _uk_day_start_utc(now: datetime) -> str:
 
 def add(ctx, firm, why: str, url: str | None, message_id: int | None, emails=()) -> int:
     """Put a firm on Ray's 'send by hand' list (once: an open item for the firm is kept, its reason updated)."""
+    if not enabled(getattr(ctx, "limits", None)):
+        ctx.db.log_event("form_by_hand_off", firm["id"], "forms", {"why": (why or "")[:120]})
+        return 0
     d = {"why": why[:240], "message_id": message_id, "emails": list(emails)[:3]}
     old = ctx.db.one("SELECT id, detail FROM ray_queue WHERE kind=? AND firm_id=? AND status='open'", (KIND, firm["id"]))
     if old:
@@ -70,6 +85,8 @@ def done_today(conn, now: datetime) -> int:
 def todays(conn, limits, now: datetime) -> dict:
     """{'items': [...], 'waiting': all open, 'cap': per day, 'done_today': n}. Items: best firms first, at most what is
     left of today's cap. Read-only: works on the dashboard's read-only connection too."""
+    if not enabled(limits):
+        return {"items": [], "waiting": 0, "cap": 0, "done_today": 0, "off": True}
     cap = per_day(limits)
     left = max(0, cap - done_today(conn, now))
     rows = _rows(conn, "SELECT q.id, q.firm_id, q.detail, q.url, q.created_at, f.name, f.score, f.domain "
@@ -132,3 +149,19 @@ def expire_old(ctx, days: int = 14) -> int:
     cut = (ctx.now().astimezone(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
     return ctx.db.execute("UPDATE ray_queue SET status='dismissed' WHERE kind=? AND status='open' AND created_at < ?",
                           (KIND, cut)).rowcount
+
+
+def close_open(ctx) -> int:
+    """List switched off (forms.by_hand_list false): open items are closed ('dismissed' - kept, never deleted) and
+    their firms, parked on channel 'ray' for the list, are marked 'form doesn't work' (channel 'none'). -> items."""
+    if enabled(getattr(ctx, "limits", None)):
+        return 0
+    rows = ctx.db.all("SELECT id, firm_id FROM ray_queue WHERE kind=? AND status='open'", (KIND,))
+    for r in rows:
+        ctx.db.execute("UPDATE ray_queue SET status='dismissed' WHERE id=? AND status='open'", (r["id"],))
+        if r["firm_id"]:
+            ctx.db.execute("UPDATE firms SET channel='none', updated_at=datetime('now') WHERE id=? AND channel='ray'",
+                           (r["firm_id"],))
+    if rows:
+        ctx.db.log_event("form_by_hand_closed", source="forms", data={"items": len(rows), "why": "list switched off"})
+    return len(rows)

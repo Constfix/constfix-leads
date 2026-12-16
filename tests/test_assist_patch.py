@@ -15,7 +15,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # forms_cap_assist.patch is built in since INV1's accepted-forms cap (16 Dec): submit._OWN leaves 'assist' and 'by_hand'
 # rows out of every daily count (test below), so the old patch no longer applies either way.
-PATCHES = [ROOT / "docs" / "patches" / n for n in ("gate_assist.patch", "check_assist.patch")]
+# gate_assist.patch is built in too (send_gate(..., assist=False), test below); IMP4's email lane (16 Dec) moved the
+# lines around it, so the old patch no longer applies either way.
+PATCHES = [ROOT / "docs" / "patches" / n for n in ("check_assist.patch",)]
+
+
+def test_send_gate_assist_is_built_in():
+    import inspect
+    from leadbot.checker import gate as G
+    sig = inspect.signature(G.send_gate)
+    assert "assist" in sig.parameters and sig.parameters["assist"].default is False
+    assert "assist" in inspect.signature(G._gate).parameters
 
 
 def test_forms_cap_leaves_assist_and_by_hand_out():

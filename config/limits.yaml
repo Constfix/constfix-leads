@@ -129,6 +129,14 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
                                    # account, payment or declaration pages. ALLOW_PRIVACY_TICKBOX=no still wins.
   server_error_retry_hours: 6      # their site errored (HTTP 5xx): one more try this many hours later, then broken
   by_hand_per_day: 30              # Ray (16 Dec 00:13): 'send by hand' list (their firewall / broken mail), best first
+  plain_retry_after_firewall: true # Ray (16 Dec 04:12 Tbilisi): a form a firewall refused for its CONTENT (403 / 406)
+                                   # gets ONE resend with plainer wording (forms/reword.py). Never a bot challenge,
+                                   # 'bad bot' or rate limit: those would need disguising the bot.
+  by_hand_list: false              # Ray (16 Dec 04:04 Tbilisi, 'i never asked for this'): NO send-by-hand list.
+                                   # A form the bot can't send (their firewall, their broken mail, a form that
+                                   # posts nowhere) is marked 'form doesn't work' (channel none); nothing lands on Ray.
+                                   # Open items are closed (kept, never deleted). A mailto-only 'form' takes the
+                                   # normal no-form route (email when the address passes the checks).
 
 budget:
   default_monthly_usd: 0           # Ray (15 Dec): free only. Free allowances (Brave's $5 credit) still work.

@@ -258,7 +258,7 @@ def _check(ctx, firm, ev: dict) -> dict:
         notes["platform_widget"] = True
     if form_url and usable_form(notes) and not (platform_widget and sendable):
         channel = "form"
-    elif form_url and notes.get("mailto"):          # agent 10: a mailto 'form' -> Ray's send-by-hand list
+    elif form_url and notes.get("mailto") and _by_hand_on(ctx):   # agent 10: a mailto 'form' -> by-hand list (off live)
         channel = "ray"
     elif form_url and notes.get("human_check") and _assist_wanted(ctx, notes):
         channel = "assist"                          # agent 10: a human check on the page -> Ray's CAPTCHA queue
@@ -814,6 +814,16 @@ _BROWSERS = threading.BoundedSemaphore(2)
 
 
 ASSIST_HOOK = 1      # agent 14: CAPTCHA-only firms become channel 'assist' while Ray has /assist on
+
+
+def _by_hand_on(ctx) -> bool:
+    """forms.by_hand_list (Ray 16 Dec 04:04 Tbilisi: off - no send-by-hand list; a mailto 'form' takes the normal
+    no-form route instead)."""
+    try:
+        from leadbot.forms import by_hand
+        return by_hand.enabled(ctx.limits)
+    except Exception:                                   # noqa: BLE001
+        return True
 
 
 def _assist_wanted(ctx, notes: dict) -> bool:

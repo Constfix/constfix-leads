@@ -51,3 +51,26 @@ def waf_safe(text: str) -> str:
 
 def has_opt_out(body: str | None) -> bool:
     return any(x in (body or "") for x in OPT_OUT_LINES)
+
+
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_DOMAIN = re.compile(r"(?:https?://)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:co\.uk|org\.uk|com|uk|net|org|london)\b"
+                     r"(?:/\S*)?", re.I)
+
+
+def plain(text: str) -> str:
+    """Ray (16 Dec 04:12 Tbilisi): "firewall blocking ones change their message differently and resent". The same
+    message, plainer still than waf_safe: no web or email addresses in the text (they are in the form's own email /
+    website boxes), no '·' or '|' separators, nothing that reads like code. Honest wording only - nothing hidden,
+    nothing about who is sending changes."""
+    out = []
+    for line in waf_safe(text).split("\n"):
+        t = _DOMAIN.sub("", _EMAIL.sub("", line)).replace("|", "·")
+        t = re.sub(r"\s*·\s*", ", ", t)
+        t = re.sub(r"(?:,\s*){2,}", ", ", t)
+        t = re.sub(r"[ \t]{2,}", " ", t).strip().lstrip(",").strip()
+        if t != line.strip():              # only where an address or separator was taken out: no comma left dangling
+            t = re.sub(r", Fully\b", ", fully", t.rstrip(",").strip())
+        if t or not line.strip():          # keep blank lines between paragraphs; drop lines that held only addresses
+            out.append(t)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()

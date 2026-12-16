@@ -432,7 +432,7 @@ function healthStrip() {
   return `<div class="strip">${lane("Bot", ["send", "replies", "placement"])}${lane("Finding", ["discovery", "check"])}${lane("Forms", ["forms"])}
     <span>Errors 24h <b style="color:${H.failed_24h ? "var(--bad)" : "inherit"}">${H.failed_24h}</b></span>
     ${H.disk_used_pct != null ? `<span>Disk <b>${H.disk_used_pct}%</b></span>` : ""}${H.db_mb != null ? `<span>DB <b>${H.db_mb} MB</b></span>` : ""}
-    ${H.version ? `<span>Version <b>${esc(H.version.version)}</b>${H.version.deployed ? " · " + esc(H.version.deployed) : ""}</span>` : ""}</div>`;
+    ${H.version ? `<span>${H.version.version === "unknown" ? "Updated" : `Version <b>${esc(H.version.version)}</b> ·`}${H.version.deployed ? " " + esc(H.version.deployed) : ""}</span>` : ""}</div>`;
 }
 
 function healthCard() {
@@ -458,13 +458,15 @@ function vForms() {
   const w = v => Math.min(100, 100 * v / T);
   let h = healthStrip();
   h += card(dry ? "No-CAPTCHA forms today (dry run: filled, not sent)" : "No-CAPTCHA forms today",
-    `<div class="big">${F.done} <span class="sub">${F.counts === "attempts" ? `of ${F.target}` : `of ${F.target} accepted`}${F.tried != null && !dry ? ` · ${F.tried} tried` : ""}</span></div>
+    (F.counts === "attempts" || dry || F.tried == null
+      ? `<div class="big">${F.done} <span class="sub">${F.counts === "attempts" ? `of ${F.target}` : `of ${F.target} accepted`}</span></div>`
+      : `<div class="big">${F.tried} <span class="sub">submitted</span> · ${F.done} <span class="sub">of ${F.target} accepted by the site</span></div>`) + `
      <div class="bar" style="margin:8px 0;height:14px"><i class="sent" style="width:${w(dry ? F.dry_run : F.sent)}%"></i><i class="unconfirmed" style="width:${w(F.unconfirmed)}%"></i><i class="failed" style="width:${w(F.failed)}%"></i></div>
-     <div class="sub">${dry ? `■ ${F.dry_run} filled` : `✅ ${F.sent} accepted by the site${F.by_email ? ` (✉️ ${F.by_email} also emailed us)` : ""}`} · 🟡 ${F.unconfirmed} no clear answer · ❌ ${F.failed} failed (bot's side)${F.failed_theirs ? ` · ↪ ${F.failed_theirs} their side (broken form / firewall / human check: your list or CAPTCHA queue)` : ""}</div>
+     <div class="sub">${dry ? `■ ${F.dry_run} filled` : `✅ ${F.sent} accepted by the site${F.by_email ? ` (✉️ ${F.by_email} also emailed us)` : ""}`} · 🟡 ${F.unconfirmed} no clear answer · ❌ ${F.failed} failed (bot's side)${F.failed_theirs ? ` · ↪ ${F.failed_theirs} their side (broken form / firewall / human check)` : ""}</div>
      ${dry ? "" : `<div class="sub">Accepted = their form server, a thank-you page or an email from them said it went in. No clear answer = Send was pressed, the site said nothing.</div>`}
      ${dry ? "" : trackingLine(F.tracking)}`);
   h += `<div class="grid">` + card("Per hour", `<div class="big">${F.per_hour}</div><div class="sub">${F.last_hour} in the last hour</div>`)
-     + card("By 17:30", `<div class="big">${F.projected == null ? "–" : F.projected}</div><div class="sub">window ${esc(F.window)}</div>`) + `</div>`;
+     + card(`By ${esc(F.end_label || "17:30")}`, `<div class="big">${F.projected == null ? "–" : F.projected}</div><div class="sub">window ${esc(F.window)}</div>`) + `</div>`;
   h += card("CAPTCHA filter today", row("Forms found", F.forms_found) + row("Skipped (had a CAPTCHA)", F.captcha_skipped)
        + row("No-CAPTCHA share", F.no_captcha_rate == null ? "–" : F.no_captcha_rate + "%"));
   h += byHandCard() + blockersCard();

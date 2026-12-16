@@ -1101,7 +1101,9 @@ def pulse_line(ctx, a, b, problems: list[str] | None = None) -> str | None:
     try:                                   # agent 10: forms filtered before sending today
         from .forms.prefilter import filtered_line
         day0 = ctx.now().replace(hour=0, minute=0, second=0, microsecond=0)
-        fl = filtered_line(ctx.db, day0.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+        from .forms import by_hand as _bh
+        fl = filtered_line(ctx.db, day0.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                           hand_on=_bh.enabled(ctx.limits))
         if fl:
             line += "\n   🧹 " + fl
     except Exception:

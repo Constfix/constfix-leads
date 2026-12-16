@@ -286,7 +286,8 @@ def form_blockers(conn, limits, now: datetime, dry_run: bool) -> dict:
     try:                            # agent 10: filtered before sending today (human check / mailto / broken)
         from leadbot.forms.prefilter import filtered_line
         day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        line = filtered_line(_ReadOnlyDB(conn), _utc(day0))
+        from leadbot.forms import by_hand as _bh
+        line = filtered_line(_ReadOnlyDB(conn), _utc(day0), hand_on=_bh.enabled(limits))
         if line:
             res["filtered_line"] = line
     except Exception:               # noqa: BLE001 - extra line only
