@@ -696,26 +696,45 @@ def analyse_form(form, url: str, title: str = "") -> dict:
     return {"url": url, "kind": kind, "message_field": message}
 
 
+# REVIEW1 S1 (16 Dec): the pages whose 'no sales approaches' notice speaks for the whole firm - never legal / privacy /
+# terms pages, which say 'we never send unsolicited email' for other reasons
+NOTICE_KINDS = ("home", "contact", "contact2", "contact_link", "sitemap_contact", "about")
+
+
+def site_no_solicit(site: Site) -> str | None:
+    """The first home / contact / about page that says no sales or marketing approaches (its URL), else None."""
+    for p in site.pages:
+        if p.kind in NOTICE_KINDS and site.page_no_solicit.get(p.url):
+            return p.url
+    return None
+
+
 def choose_form(site: Site) -> tuple[str | None, dict]:
     """Best form for us: a general enquiry form with no CAPTCHA on its page, contact pages first. Then a JS-only
-    embed (the browser decides). Then a general form that has a CAPTCHA (recorded, not usable). -> (url, flags)"""
+    embed (the browser decides). Then a general form that has a CAPTCHA (recorded, not usable). -> (url, flags)
+    REVIEW1 S1: a 'no sales approaches' notice on the home / contact / about page makes EVERY form on the site
+    unusable (never another page's form instead)."""
+    nos = site_no_solicit(site)
+
     def flags(f: dict, **extra) -> dict:
         caps = f.get("captcha_kinds") or []
         cap_info = {k: f[k] for k in CAPTCHA_NOTE_KEYS if k in f and (caps or k == "captcha_elsewhere")}
         return {"has_form": True, "form_kind": f.get("kind", "general"), "captcha": bool(caps), "captcha_kind": caps,
                 **cap_info, **({"signals": f["signals"]} if f.get("signals") else {}),
                 "unknown_js": False, "resident_repair_form": f.get("kind") == "repair",
-                "careers": f.get("kind") == "careers", "no_solicitation": bool(site.page_no_solicit.get(f["url"])),
+                "careers": f.get("kind") == "careers",
+                "no_solicitation": bool(site.page_no_solicit.get(f["url"])) or bool(nos),
+                **({"no_solicitation_site": nos} if nos else {}),
                 "platform": site.platform, "platform_widget": bool(f.get("platform_widget")), **extra}
     # a tenant-only / room / viewing form is used only when the site has no other general form (agent 10)
     general = sorted((f for f in site.forms if f["kind"] == "general"),
                      key=lambda f: (bool((f.get("signals") or {}).get("tenant_only")),
                                     PAGE_PRIORITY.get(f["page_kind"], 4), f["index"]))
-    usable = [f for f in general if not f["captcha_kinds"] and not site.page_no_solicit.get(f["url"])]
+    usable = [f for f in general if not f["captcha_kinds"] and not site.page_no_solicit.get(f["url"]) and not nos]
     if usable:
         return usable[0]["url"], flags(usable[0])
     js = sorted(site.js_forms, key=lambda j: (bool(j["captcha_kinds"]), PAGE_PRIORITY.get(j["page_kind"], 4)))
-    if js and not js[0]["captcha_kinds"] and not site.page_no_solicit.get(js[0]["url"]):
+    if js and not js[0]["captcha_kinds"] and not site.page_no_solicit.get(js[0]["url"]) and not nos:
         j = js[0]
         return j["url"], {"has_form": True, "form_kind": "unknown", "captcha": False, "captcha_kind": [],
                           "unknown_js": True, "js_vendors": j["vendors"], "resident_repair_form": False,
@@ -728,7 +747,8 @@ def choose_form(site: Site) -> tuple[str | None, dict]:
                           "captcha_kind": j["captcha_kinds"], "unknown_js": True, "js_vendors": j["vendors"],
                           **{k: j[k] for k in CAPTCHA_NOTE_KEYS if k in j and j["captcha_kinds"]},
                           "resident_repair_form": False, "careers": False,
-                          "no_solicitation": bool(site.page_no_solicit.get(j["url"]))}
+                          "no_solicitation": bool(site.page_no_solicit.get(j["url"])) or bool(nos),
+                          **({"no_solicitation_site": nos} if nos else {})}
     other = sorted((f for f in site.forms if f["kind"] in ("repair", "careers", "valuation")),
                    key=lambda f: PAGE_PRIORITY.get(f["page_kind"], 4))
     if other:                       # recorded so the reason is clear; never usable
@@ -1042,9 +1062,11 @@ def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES,
             return True
         return False
 
-    # 1) contact pages (links from the home page, else the usual addresses until one exists); stop at a usable form
-    for url in links["contact"][:2]:
-        if has_usable_form(site):
+    # 1) contact pages (links from the home page, else the usual addresses until one exists); stop at a usable form.
+    # REVIEW1 S1: the first contact page is always read, even when the home page has a usable form - its 'no sales
+    # approaches' notice speaks for the whole firm
+    for i, url in enumerate(links["contact"][:2]):
+        if i > 0 and has_usable_form(site):
             break
         visit("contact", url)
     if not links["contact"]:

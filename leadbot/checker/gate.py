@@ -425,11 +425,8 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
     # ---- channel readiness
     if channel == "email" and not any(contact_sendable(ctx, c) for c in contacts):
         return False, "no sendable published address"
-    from .check import stop_note        # R3 round 4: their own site says no sales approaches / blocks bots
-    try:
-        stop = stop_note(json.loads(firm["form_notes"] or "{}"))
-    except ValueError:
-        stop = None
+    from .check import firm_stop        # R3 round 4 / REVIEW1 S1: their own site says no sales / blocks all bots
+    stop = firm_stop(db, firm)
     if stop:
         return False, stop
     if channel == "form":
@@ -522,6 +519,10 @@ def _registration_gate(ctx, firm_id: int) -> tuple[bool, str]:
         return False, "already registered with this firm (once per firm)"
     contacts = db.all("SELECT * FROM contacts WHERE firm_id=?", (firm_id,))
     why = _suppression(ctx, firm, contacts)
+    if why:
+        return False, why
+    from .check import firm_stop        # REVIEW1 N2: 'no sales approaches' / blocks all bots - no registration either
+    why = firm_stop(db, firm)
     if why:
         return False, why
     past, replied = touches(ctx, firm)
