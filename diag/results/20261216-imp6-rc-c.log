@@ -1,0 +1,52 @@
+== diag 20261216-imp6-rc-c at 2026-12-16T07:27:46Z (server time UTC) ==
+
+$ sql: SELECT id, name, domain, source, COALESCE(score,0) score FROM firms f WHERE status='rejected' AND reject_reason LIKE 'not confirmed corporate%' AND checked_at < '2026-12-16 06:13:00' AND COALESCE(source,'') NOT IN ('ch_bulk','companies_house') AND (name LIKE '%housing%' OR name LIKE '%almshouse%' OR name LIKE '%alms-house%' OR name LIKE '%co-op%' OR name LIKE '%coop%' OR name LIKE '%cooperative%' OR name LIKE '%charit%' OR name LIKE '%homes trust%' OR name LIKE '%registered provider%' OR name LIKE '%social housing%' OR firm_type LIKE '%housing%' OR firm_type LIKE '%almshouse%' OR firm_type LIKE '%co-op%' OR firm_type LIKE '%charit%' OR source='rsh') AND NOT EXISTS (SELECT 1 FROM kv k WHERE k.key='supply_recheck:'||f.id AND k.value='housing_providers_16dec') ORDER BY COALESCE(score,0) DESC, checked_at DESC
+id	name	domain	source	score
+3210	About Us	stmartinalmshouse.co.uk	brave	0.491
+2854	Tonic Housing Association Limited	tonichousing.org.uk	member_list:arco	0.34
+1048	Pinnocks Charity (St Thomas's Almshouses)	pinnocks.org	forms_used	0
+86	OpenCharities	opencharities.uk	brave	0
+27	Almshouses	merchant-taylors.co.uk	brave	0
+19	Home	lpcharities.co.uk	brave	0
+1134	Hexagon Housing Association	hexagon.org.uk	forms_used	0
+1105	Carey Gardens Co-operative	careygardenscoop.co.uk	forms_used	0
+929	West Kent Housing Association	westkent.org	forms_used	0
+912	The Richmond Charities	richmondcharities.org.uk	forms_used	0
+852	North Camden Housing Co-operative (NCHC)	nchc.org.uk	forms_used	0
+850	Newbury Church and Almshouse Charity	newburyalmshouses.com	forms_used	0
+811	John Whitgift Foundation (Whitgift Care / Whitgift Almshouses)	johnwhitgiftfoundation.org	forms_used	0
+804	Innisfree Housing Association	innisfree.org.uk	forms_used	0
+755	English Rural Housing Association	englishrural.org.uk	forms_used	0
+745	Dulwich Almshouse Charity	dulwichalmshousecharity.org.uk	forms_used	0
+732	Cyron Housing Co-operative	cyron.co.uk	forms_used	0
+696	Ash-Shahada Housing Association	ash-shahada.org	forms_used	0
+605	Major Housing Association	majorhousingassociation.uk	forms_used	0
+505	Canterbury Almshouses	canterburyalmshouse.org	forms_used	0
+470	Amersham Almshouses	amershamalmshouses.org.uk	forms_used	0
+449	Wilfrid East London Housing Co-operative	wilfrid-east.org	forms_used	0
+446	Walthamstow and Chingford Almshouse Charity	wcac.org.uk	forms_used	0
+428	Thomas Hickman's Charity (Almshouses)	thomashickmancharity.co.uk	forms_used	0
+422	Thatcham Parochial Charities	thatchamcharities.org.uk	forms_used	0
+395	Sevenoaks Almshouse Charity	sevenoaksalmshouses.org	forms_used	0
+281	Jesus Hospital Charity	jesushospitalcharity.org.uk	forms_used	0
+245	Gravesend Churches Housing Association (GCHA)	gcha.org.uk	forms_used	0
+223	Everbrook Housing Co-operative	everbrook.org	forms_used	0
+212	Egham United Charity	eghamunitedcharity.org	forms_used	0
+199	Croydon Almshouse Charities	croydonalmshouses.org.uk	forms_used	0
+176	CDS Co-operatives	cds.coop	forms_used	0
+157	Bexley United Charities	bexleyunitedcharities.co.uk	forms_used	0
+133	Andrew Windsor Almshouses	andrewwindsoralmshouses.co.uk	forms_used	0
+(34 row(s))
+
+$ sql: SELECT id, name, domain, source FROM firms WHERE status='rejected' AND reject_reason LIKE 'not confirmed corporate%' AND source='forms_used' AND id IN (417,421,717,390,763,794,357,246,595)
+id	name	domain	source
+246	Greater London Supported Accommodation (GLSA CIC)	glsa.org.uk	forms_used
+357	Prestige Homes UK	prestigehomesuk.com	forms_used
+390	Sackville College	sackvillecollege.org.uk	forms_used
+417	Stoll	stoll.org.uk	forms_used
+421	Thames Reach	thamesreach.org.uk	forms_used
+595	LBB Chartered Surveyors	lbb.org.uk	forms_used
+717	Central & Cecil (C&C)	ccht.org.uk	forms_used
+763	Fox Grove Homes	foxgrovehomes.com	forms_used
+794	Homes & Co	homesandco.com	forms_used
+(9 row(s))
