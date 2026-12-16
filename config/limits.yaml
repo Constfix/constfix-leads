@@ -145,7 +145,7 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
   hidden_token_wait_seconds: 8     # the site's own hidden check fields (nonce, Akismet ak_js, CleanTalk JS check):
   empty_token_action: retry        # wait for its own script to fill them; still empty -> retry another day once, then
                                    # send flagged. retry | send (log only) | off. We never fill them ourselves
-  rotation_days: 14                # Ray (15 Dec): forms rotate - firms we used before get the form again every 2 weeks
+  rotation_days: 7                 # Ray (16 Dec 15:14 UK, "lets do 7 day rotation"; was 14 from 15 Dec): firms we used before get the form again every week
   rotation_max: 0                  # 0 = keep rotating until crossed off: they approve us, ask us to stop, complain,
                                    # or reply (a reply is Ray's conversation, so cold forms stop)
   complaint_halves_cap: true
