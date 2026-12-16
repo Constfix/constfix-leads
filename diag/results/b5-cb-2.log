@@ -1,0 +1,30 @@
+== diag b5-cb-2 at 2026-12-16T19:18:46Z (server time UTC) ==
+
+$ sql: SELECT a.key, a.blocks, a.link_how, f.id, f.name, f.status, COALESCE(f.channel, '-'), f.big_blocks FROM ch_agents a JOIN firms f ON f.id = a.firm_id WHERE a.link_how LIKE '%(site re-check)' ORDER BY a.blocks DESC
+key	blocks	link_how	id	name	status	COALESCE(f.channel, '-')	big_blocks
+gateway property management	81	name + office postcode (site re-check)	986	Gateway Property Management	rejected	-	None
+hamilton chase	59	name + office postcode (site re-check)	994	Hamilton Chase	rejected	-	None
+managed partnerships	38	company number (site re-check)	319	Managed Partnerships	rejected	-	None
+butler stag	8	name + office postcode (site re-check)	167	Butler & Stag	verified	form	None
+cooper hirst	7	name + office postcode (site re-check)	728	Cooper Hirst	verified	email	None
+(5 row(s))
+
+$ sql: SELECT kind, value, reason FROM suppression WHERE kind = 'name' AND (lower(value) LIKE '%managed partnership%' OR lower(value) LIKE '%gateway property%' OR lower(value) LIKE '%hamilton chase%' OR lower(value) LIKE '%cooper hirst%' OR lower(value) LIKE '%butler%stag%') AND cleared IS NULL
+kind	value	reason
+name	gateway property hub	exclude list
+name	managed partnerships	client / partner / warm lead / group-owned (memory 5-7)
+(2 row(s))
+
+$ sql: SELECT substr(key, 17) AS agent, value FROM kv WHERE key LIKE 'link_recheck:v1:%' ORDER BY 1
+agent	value
+alfred property management	not proved (link stays a name hint)
+averys property management	not proved (link stays a name hint)
+butler stag	proved: name + office postcode
+cadmus property	not proved (link stays a name hint)
+cooper hirst	proved: name + office postcode
+gateway property management	proved: name + office postcode
+hamilton chase	proved: name + office postcode
+honeydell block management	not proved (link stays a name hint)
+managed partnerships	proved: company number
+pineflat	not proved (link stays a name hint)
+(10 row(s))
