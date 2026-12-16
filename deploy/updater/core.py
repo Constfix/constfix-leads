@@ -231,7 +231,8 @@ MODULES: dict[str, dict] = {
     "golive_check": {"pos": set(), "flags": {}},
     "checker.recheck": {"pos": set(), "flags": {"--limit": _int(1, 5000), "--refact-all": None}},
     "checker.email_cleanup": {"pos": set(), "flags": {}},
-    "supply": {"pos": set(), "flags": {"--report": None, "--loosened": None}},   # --loosened: read-only list
+    # --loosened: read-only list; --watch (B6): read-only per-day supply / rotation-wave / opt-out watch, last 7 days
+    "supply": {"pos": set(), "flags": {"--report": None, "--loosened": None, "--watch": None}},
     "finder.source_score": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 120)}},  # IMP1 (read-only)
     "checker.segment_rescue": {"pos": set(), "flags": {"--limit": _int(1, 2000)}},   # IMP1: dry run only (no --apply)
     # read-only live parse of one directory config (no URL argument: the config's own start URLs; nothing stored)

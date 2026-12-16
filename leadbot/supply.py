@@ -32,6 +32,7 @@ Every 15 minutes (job 'supply', find lane):
    slow, checker behind, or still well behind after its fixes), at most every 6 hours and only 06:00-20:00 UK.
 
 Read-only report (diagnostics allowlist):  python -m leadbot.supply --report
+Daily watch, last 7 days (diagnostics allowlist):  python -m leadbot.supply --watch   (leadbot/supply_watch.py)
 """
 from __future__ import annotations
 
@@ -747,6 +748,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m leadbot.supply",
                                  description="Read-only: form supply, today's forecast and what the autopilot would do.")
     ap.add_argument("--report", action="store_true", help="print the report (the default; nothing is changed)")
+    ap.add_argument("--watch", action="store_true",
+                    help="read-only: per day for the last 7 days - new form-ready firms by source, forms tried / "
+                         "accepted (first vs rotation, the 7-day rotation wave), stops + complaints per 100 touches")
     ap.add_argument("--loosened", action="store_true",
                     help="read-only: the firms each loosened-rule entry would send back to the checker next")
     ap.add_argument("--undo-loosened", metavar="ENTRY", help="put back the firms that entry re-checked (dry run "
@@ -771,6 +775,10 @@ def main(argv: list[str] | None = None) -> int:
         limits = None
     tun = getattr(st, "tunable_path", None) or (Path(st.limits_path).parent / "tunable.yaml")
     rc = RoCtx(db, limits, st, tunables_path=tun)
+    if a.watch:                            # B6: daily supply watch (leadbot/supply_watch.py), read-only
+        from .supply_watch import watch
+        print(watch(rc))
+        return 0
     if a.loosened:
         for e in LOOSENED:
             rows = loosened_candidates(rc, e, RECHECK_PER_DAY, apply=False)
