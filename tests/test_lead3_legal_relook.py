@@ -254,3 +254,30 @@ def test_agents_never_keep_a_bot_wall(day, monkeypatch):
     assert not ctx.db.one("SELECT 1 FROM firms WHERE domain='walledblocks-example.co.uk'")
     assert not G.captcha_site_ok({"captcha": True, "captcha_kind": "challenge", "bot_wall": True})
     assert G.captcha_site_ok({"captcha": ["recaptcha"]})                     # older hints without a kind: a widget
+
+
+def test_the_legal_step_says_why_it_proved_nothing(web):
+    no_number = page("<p>Crown Properties privacy notice. We keep your data safe.</p>")
+    n, c = web({"crownproperties.co.uk": {"/": HOME, "/privacy-notice": no_number}})
+    tr = []
+    assert G.guess(c, USER_AGENT, "CROWN PROPERTIES LIMITED", "09876543", "N1 1AA", legal_pages=True,
+                   trace=tr).site is None
+    legal = [t["result"] for t in tr if t.get("step") == "legal"]
+    assert legal[0] == "2 own legal / about links, 1 usual paths"
+    assert "legal page read, no number / registered postcode" in legal and "legal page missing / error" in legal
+
+
+def test_measure_can_start_at_a_tier_and_summarises_the_legal_step(pool):
+    def look(client, ua, name, no, pc, legal_pages=False, deadline_s=None, trace=None, **kw):
+        trace.append({"step": "fetch", "result": "names the firm, no proof"})
+        trace.append({"step": "legal", "result": "3 own legal / about links, 0 usual paths"})
+        trace.append({"step": "legal", "result": "legal page read, no number / registered postcode"})
+        return G.Guess(None, 1, 0.1, "no site names the firm")
+    out = "\n".join(legal_relook.measure(pool.db, None, "UA", TODAY, 50, look=look, tier="L2"))
+    assert "1 pool rows (L2 1)" in out
+    assert "N own legal / about links, 0 usual paths 1" in out and "no number / registered postcode 1" in out
+
+
+def test_tier_flag_is_allowlisted():
+    from deploy.updater import core
+    assert core.parse_request("leadbot finder.legal_relook --measure --n 50 --tier L2")

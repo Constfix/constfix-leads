@@ -455,7 +455,8 @@ MODULES: dict[str, dict] = {
     "finder.wrong_site": {"pos": set(), "flags": {"--report": None}},   # LEAD3: R6 / R7 wrong-site sweep (read-only)
     "finder.brave": {"pos": set(), "flags": {"--report": None}},   # LEAD3: what is kept from Brave results (read-only)
     "finder.slug_rerun": {"pos": set(), "flags": {"--report": None}},   # LEAD3 F1: re-run tiers (read-only)
-    "finder.legal_relook": {"pos": set(), "flags": {"--report": None, "--measure": None, "--n": _int(1, 50)}},
+    "finder.legal_relook": {"pos": set(), "flags": {"--report": None, "--measure": None, "--n": _int(1, 50),
+                                                    "--tier": _choice("L1", "L2", "L3", "L4", "L5")}},
     "finder.relook": {"pos": set(), "flags": {"--report": None, "--measure": None, "--n": _int(1, 30)}},  # LEAD3
     "finder.claude_search": {"pos": set(), "flags": {"--report": None, "--probe": None, "--n": _int(1, 5)}},  # LEAD3
     # LEAD3: subcontract judge dry run on the last days' competitor rejects (crawl cache, no AI; <= 60 CH profiles)

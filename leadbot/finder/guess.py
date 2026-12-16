@@ -1205,18 +1205,30 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
                 if pf:
                     return Guess(final, tried, time.monotonic() - t0, f"proof on {path}", site_hints(page.text), pf)
             # LEAD3 card A: the firm's own legal / about pages - company number or registered name + postcode only
+            if legal_pages and left() < 1.5:
+                note({"step": "legal", "dom": d, "result": "no time left for the legal pages"})
             if legal_pages and left() >= 1.5:
                 rules = _robots_rules(client, base, min(3.0, max(0.5, left() - 1.0)))
-                for url in legal_links(page.text, final, PROOF_PATHS):
+                links = legal_links(page.text, final, PROOF_PATHS)
+                own = sum(1 for u in links if urlparse(u).path not in LEGAL_FALLBACK)
+                note({"step": "legal", "dom": d, "result": f"{own} own legal / about links, "
+                                                           f"{len(links) - own} usual paths"})
+                for url in links:
                     if left() < 1.5:
+                        note({"step": "legal", "dom": d, "result": "time box before all legal pages"})
                         break
                     path = urlparse(url).path
                     if rules is not None and not rules.can_fetch(ua, url):
                         note({"step": "fetch", "dom": d, "result": f"robots.txt refuses {path}"})
+                        note({"step": "legal", "dom": d, "result": "robots.txt refuses a legal page"})
                         continue
                     sub = _get(client, url, min(FETCH_TIMEOUT_S, max(0.5, left() - 0.5)))
                     if sub is None or sub.status_code != 200:
+                        note({"step": "legal", "dom": d, "result": "legal page missing / error"})
                         continue
+                    note({"step": "legal", "dom": d, "result": "legal page read, no number / registered postcode"
+                          if not (_CO_NO.search(_text(sub.text)) or UK_POSTCODE.search(_text(sub.text)))
+                          else "legal page read"})
                     subs.append(sub.text)
                     pf = next((x for n in (name, *alts) if (x := proof_of(sub.text, n, company_no, postcode, domain=d,
                                                                            strict=False)) in HARD_PROOFS), None)
