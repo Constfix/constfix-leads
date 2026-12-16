@@ -1,0 +1,29 @@
+== diag 20261216-blk1-g at 2026-12-16T13:16:41Z (server time UTC) ==
+
+$ sql: SELECT COUNT(*) AS rmc_rows, SUM(care_of IS NULL OR TRIM(care_of)='') AS no_care_of, SUM(care_of IS NOT NULL AND TRIM(care_of)<>'') AS with_care_of, SUM(state='done') AS done, SUM(skipped='agent seen') AS skipped_agent_seen FROM ch_bulk WHERE sic='98000'
+rmc_rows	no_care_of	with_care_of	done	skipped_agent_seen
+3927	0	3927	3927	2858
+(1 row(s))
+
+$ sql: SELECT area, COUNT(*) AS no_care_of FROM ch_bulk WHERE sic='98000' AND (care_of IS NULL OR TRIM(care_of)='') GROUP BY area ORDER BY 2 DESC LIMIT 15
+area	no_care_of
+(0 row(s))
+
+$ sql: SELECT SUM(CASE WHEN name LIKE '%RTM%' OR name LIKE '%RIGHT TO MANAGE%' THEN 1 ELSE 0 END) AS rtm_named, SUM(CASE WHEN name LIKE '%RESIDENTS%' THEN 1 ELSE 0 END) AS residents_named FROM ch_bulk WHERE sic='98000' AND (care_of IS NULL OR TRIM(care_of)='')
+rtm_named	residents_named
+None	None
+(1 row(s))
+
+$ sql: SELECT date(ts) AS d, type, source, COUNT(*) AS runs, SUM(CAST(json_extract(data,'$.skip_rmc') AS INTEGER)) AS skip_rmc FROM events WHERE ts >= datetime('now','-3 days') AND json_extract(data,'$.skip_rmc') IS NOT NULL GROUP BY 1,2,3 ORDER BY 1
+d	type	source	runs	skip_rmc
+2026-12-15	ch_bulk_run	ch_bulk	14	2358
+2026-12-15	ch_run	companies_house	19	9759
+2026-12-16	ch_bulk_run	ch_bulk	2	142
+2026-12-16	ch_run	companies_house	97	39917
+(4 row(s))
+
+$ sql: SELECT name FROM sqlite_master WHERE type='table' AND name IN ('rmc_self','ch_bulk','ch_agents')
+name
+ch_bulk
+ch_agents
+(2 row(s))

@@ -1,0 +1,255 @@
+== diag conv1-b-fail1 at 2026-12-16T13:16:41Z (server time UTC) ==
+
+$ leadbot tools.failure_report --hours 48 --top 30
+🧯 Form failures, last 48 h: 293 of 711 tries (41%) · our side 116 · their side 125 · unclear 52
+Our side (the bot got it wrong):
+ 51 × Send did nothing: no request, form unchanged (e.g. bekindliving.org.uk, alixproperty.co.uk, coverahousing.co.uk) · they said: "s app didn"
+ 17 × A dropdown / choice / tick-box question was left unanswered (e.g. mu-property.com, wixamsholidaylets.com, fernbuildingsurveyors.com) · they said: "Please select an interest"
+ 15 × The bot couldn't reach a box (hidden, off-screen or slow) (e.g. mayfairlivingcollection.co.uk, aohomelettings.co.uk, platform.life)
+ 13 × A required box was left empty (e.g. doganpropertycompliance.com, remlimited.com, vitolivingestates.co.uk) · they said: "user.email is required"
+ 12 × Form over several pages not finished (e.g. hestia.org, lmvproperty.co.uk, keyriseproperty.co.uk)
+ 3 × Their message box is too small for our message (e.g. graysconsultants.co.uk, aapsurveyors.com, cortadoproperty.co.uk)
+ 2 × A required question the bot couldn't answer (e.g. robteeservices.co.uk, anthealettings.com)
+ 🆕 1 × Their page kept emptying our answers before Send (never pressed) (e.g. remlimited.com)
+Their side (the site failed or refused):
+ 41 × Their firewall or form service refused it (403) (e.g. gemfproperty.co.uk, expandstays.com, hmorley.co.uk) · they said: "s firewall turned the form away (HTTP 403) – we never try to get round it; put on your"
+ 29 × Hidden 'confirm you're human' check after Send (goes to your CAPTCHA queue) (e.g. mbrpropertymanagement.co.uk, fealproperty.co.uk, hyperionproperty.co.uk) · they said: "Verification Please confirm you"
+ 21 × Their own email is broken, so nobody's messages reach them (e.g. hcspropertymanagement.com, amksafetyconsultancy.co.uk, renovaltd.co.uk) · they said: "We couldn"
+ 20 × Their website crashed on Send (server error 5xx) (e.g. yieldbase.co.uk, grandpropertiesuk.co.uk, countyestatepubs.co.uk) · they said: "Internal Server Error The server encountered an internal error or misco"
+ 10 × Their form sends to a broken address (404 / 409) (e.g. mdaproperty.co.uk, lettsgetsmart.com, parkmeadestates.co.uk) · they said: "Server Error 404 Page Not Found This page either doesn"
+ 4 × Form only opens an email program or WhatsApp (nothing goes to their website) (e.g. rbwestates.co.uk, constellar.co.uk, gatetosolutions.co.uk) · they said: "s computer (mailto) - nothing goes to their website; their Send button says"
+Unclear (the site gave no reason):
+ 16 × The site said 'something went wrong / try again' (e.g. dorchesterestates.co.uk, reworkslondon.com, defirecompliance.co.uk) · they said: "Sorry!Something Went Wrong."
+ 6 × The site showed an error without saying what (e.g. ajfire.co.uk, giriklettings.com, trustedcommunityhousing.co.uk)
+ 5 × Other: nothing was sent: their page showed a thank-you (success message seen) but no re (e.g. ejstewartproperties.co.uk, snedition.co.uk, ainsleywilmot.co.uk)
+ 5 × Send button stayed greyed out (their form didn't accept our entries) (e.g. burstone.com, nationalbuildingconsultants.co.uk, toplandlord.co.uk)
+ 4 × Other: the site said a field was wrong (Contact Form 7: validation_failed) (e.g. goodbyeasbestos.co.uk, mdbespokesolutions.com, nriglobalservices.com)
+ 3 × Other: nothing was sent: their page went to another page, but no request left the brows (e.g. mdlettings.com, step4property.co.uk, mcrosesolutions.co.uk)
+ 2 × Other: A PHP Error was encountered Severity: Warning Message: mail() (e.g. allisonlodge.co.uk)
+ 2 × Other: Bir hata oluştu. Lütfen tekrar deneyin. (e.g. hrinternational.co.uk)
+ 2 × Other: no box for our message on this form (e.g. mashki.co.uk, hestia.org)
+ 🆕 1 × Other: browser validation stopped the form (e.g. wfs.uk.com)
+ 🆕 1 × Other: not sent: the site's own hidden check field stayed empty (csrf_token) (e.g. smsonsproperties.com)
+ 1 × Other: Please check this box if you want to proceed. (e.g. keystagecic.co.uk)
+ 🆕 1 × Other: Please match the requested format. (e.g. farrisknight.com)
+ 1 × Other: the site's server refused it (HTTP 410) (e.g. evergreentradesolution.com)
+ 🆕 1 × Other: their page re-drew the whole form while we filled it, so our answers were lost - (e.g. retailtrust.org.uk)
+ 1 × Other: We couldn (e.g. airleakagetesting.co.uk)
+ … and 2 more in 2 smaller groups
+🆕 = not seen before (5 new kinds of failure)
+
+$ leadbot forms.prefilter --report
+Form success predictor (accepted ÷ tried, last 30 days)
+Overall: 301/598 accepted (50%) · learned 2026-12-16T02:40
+  posts:own: 249/479 = 52%
+  tool:custom: 139/270 = 52%
+  builder:static: 136/257 = 53%
+  builder:wordpress: 108/194 = 56%
+  tool:Contact Form 7: 30/74 = 40%
+  tool:WordPress (other plugin): 42/66 = 64%
+  posts:js: 13/34 = 38%
+  tool:Elementor: 22/30 = 73%
+  builder:wix: 1/28 = 4% ⬇ demoted (end of queue)
+  tool:Wix: 0/28 = 0% ⬇ demoted (end of queue)
+  builder:static_php: 11/27 = 41%
+  tool:Gravity Forms: 14/23 = 61%
+  hc:cleantalk: 11/17 = 65%
+  builder:godaddy: 7/15 = 47%
+  posts:third-party: 6/13 = 46%
+  tool:WPForms: 8/12 = 67%
+  tool:Fluent Forms: 7/11 = 64%
+  hc:recaptcha_v3: 6/8 = 75% (too few tries yet)
+  tool:Formspree: 8/8 = 100% (too few tries yet)
+  form:tenant-only: 5/7 = 71% (too few tries yet)
+  tool:HubSpot: 4/6 = 67% (too few tries yet)
+  tool:Jotform: 2/5 = 40% (too few tries yet)
+  tool:Ninja Forms: 4/4 = 100% (too few tries yet)
+  builder:webflow: 3/3 = 100% (too few tries yet)
+  builder:drupal: 2/2 = 100% (too few tries yet)
+  hc:recaptcha_invisible: 1/2 = 50% (too few tries yet)
+  tool:Formidable: 0/2 = 0% (too few tries yet)
+  builder:joomla: 0/1 = 0% (too few tries yet)
+  posts:mailto: 0/1 = 0% (too few tries yet)
+  tool:Formstack: 1/1 = 100% (too few tries yet)
+Firms filtered before sending: 46 (broken 11, human_check 25, mailto 1, notfound 9)
+Forms queue, what decides each firm's place: tool:custom: 139/270 accepted (225); posts:own: 249/479 accepted (159); overall rate (77); tool:Contact Form 7: 30/74 accepted (35); builder:static_php: 11/27 accepted (26); posts:js: 13/34 accepted (25)
+
+$ sql: WITH f AS (SELECT m.*, (SELECT COUNT(*) FROM messages p WHERE p.firm_id=m.firm_id AND p.channel='form' AND p.id<m.id) AS prior FROM messages m WHERE m.channel='form' AND m.created_at>=datetime('now','-48 hours')) SELECT date(created_at) d, prior>0 AS retry, COUNT(*) n, SUM(status='sent' AND (COALESCE(proof_level,'') IN ('email','server','page') OR (COALESCE(proof_level,'') NOT IN ('unconfirmed','failed') AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%'))) acc, SUM(status='failed') failed, SUM(status='blocked') blocked, SUM(COALESCE(proof_level,'')='unconfirmed') unsure FROM f GROUP BY 1,2
+d	retry	n	acc	failed	blocked	unsure
+2026-12-15	0	416	219	118	39	28
+2026-12-15	1	16	8	5	2	1
+2026-12-16	0	173	101	57	5	10
+2026-12-16	1	135	29	76	8	22
+(4 row(s))
+
+$ sql: WITH r AS (SELECT m.id, m.status, m.proof_level, m.blocked_reason, (SELECT substr(p.blocked_reason,1,50) FROM messages p WHERE p.firm_id=m.firm_id AND p.channel='form' AND p.id<m.id ORDER BY p.id DESC LIMIT 1) prev FROM messages m WHERE m.channel='form' AND m.created_at>=datetime('now','-7 days')) SELECT prev, COUNT(*) n, SUM(status='sent' AND COALESCE(proof_level,'') IN ('email','server','page')) acc, SUM(status='failed') failed FROM r WHERE prev IS NOT NULL GROUP BY prev ORDER BY n DESC LIMIT 45
+prev	n	acc	failed
+no confirmation and the form is unchanged	23	2	18
+their site's firewall turned the form away (HTTP 4	16	5	7
+multi-step form: never reached a message box	12	7	1
+the site's server refused it (Contact Form 7, HTTP	7	0	7
+the site's server refused it (HTTP 403)	5	0	0
+stopped while pacing	5	3	1
+fact looks like marketing fluff (boilerplate, a pe	4	2	1
+their site had an error (HTTP 500), so we can't te	3	0	3
+the Send button stayed greyed out – their form did	3	0	3
+not sent: TimeoutError: Locator.fill: Timeout 1500	3	0	0
+error or validation message: 'This field is requir	3	0	2
+error or validation message: 'Please select an int	3	0	3
+error or validation message	3	2	0
+their form said 'An error occurred when submitting	2	0	2
+the site's server refused it (HTTP 500)	2	0	2
+not sent: Error: Locator.check: Element is outside	2	1	1
+no confirmation and the form is unchanged (the Sen	2	1	0
+form service refused it (HTTP 403)	2	0	0
+browser validation stopped the form: Which sector 	2	0	2
+browser validation stopped the form: Survey Type: 	2	0	2
+their website's email is broken, so the message ne	1	0	0
+their page had gone stale (HTTP 404: rest_no_route	1	0	1
+their page had gone stale (HTTP 404) – one more tr	1	0	1
+their form said 'Sorry!Something Went Wrong.' – on	1	0	1
+their form said 'Something went wrong. Please try 	1	0	1
+the site said no: 'user.email or user.mobile is re	1	0	1
+the site said no: 'There was an error sending your	1	0	1
+the site said no: 'Something went wrong.'	1	0	1
+the site said no: 'Bir hata oluştu. Lütfen tekrar 	1	0	1
+the site said no (Elementor: 'Your submission fail	1	0	1
+the site said a field was wrong (Contact Form 7: v	1	1	0
+required fields we can't fill honestly: Postcode	1	1	0
+not sent: TimeoutError: Locator.select_option: Tim	1	0	0
+not sent: Error: Locator.check: Clicking the check	1	1	0
+no confirmation and the form is unchanged; left em	1	1	0
+error shown: gravity:There was a problem with your	1	0	1
+error shown: generic:Error! There was an error sen	1	0	1
+error shown: generic:Email configuration is incomp	1	0	1
+error or validation message: 'be submitted due to 	1	0	1
+error or validation message: 'We couldn’t send you	1	0	1
+error or validation message: 'We could not submit 	1	0	1
+error or validation message: 'Server Error 500 - I	1	0	1
+error or validation message: 'Rent Fees & Terms Ab	1	0	0
+error or validation message: 'Please tick the box 	1	0	1
+error or validation message: 'Please refresh the p	1	1	0
+(45 row(s))
+
+$ sql: SELECT substr(blocked_reason,1,70) reason, COUNT(*) n, SUM((SELECT COUNT(*) FROM messages p WHERE p.firm_id=m.firm_id AND p.channel='form' AND p.id<m.id)>0) retries FROM messages m WHERE channel='form' AND status IN ('failed','blocked') AND created_at>=datetime('now','-48 hours') GROUP BY 1 ORDER BY n DESC LIMIT 50
+reason	n	retries
+no confirmation and the form is unchanged	42	7
+their site's firewall turned the form away (HTTP 403) – we never try t	25	19
+multi-step form: never reached a message box	12	0
+error or validation message: 'Verification Please confirm you're human	12	0
+error or validation message: 'Please select an interest'	9	3
+CAPTCHA refused: 'Verification Please confirm you're human.'	8	1
+the site's server refused it (Contact Form 7, HTTP 403)	7	0
+no confirmation and the form is unchanged (nothing was sent to their s	7	4
+the site's server refused it (HTTP 403)	6	0
+the site's own email is broken – they never got it (Contact Form 7: ma	6	0
+error or validation message	6	1
+their site had an error again (HTTP 500): their form looks broken – th	5	5
+the site's app didn't receive our details (CAPTCHA refused: 'Verificat	5	2
+the Send button stayed greyed out – their form didn't accept our entri	5	3
+stopped while pacing	5	1
+nothing was sent: their page showed a thank-you (success message seen)	5	0
+their website's email is broken, so the message never reached them – p	4	3
+the site said a field was wrong (Contact Form 7: validation_failed)	4	0
+not sent: their form only opens an email program on the visitor's comp	4	0
+fact looks like marketing fluff (boilerplate, a person, an address, a 	4	0
+their site had an error (HTTP 500), so we can't tell whether it arrive	3	1
+the site said no (Elementor: 'Your submission failed because of a serv	3	2
+nothing was sent: their page went to another page, but no request left	3	1
+not sent: TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call l	3	0
+not sent: TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Ca	3	2
+their website's email is broken, so the message never reached them – t	2	2
+their page had gone stale (HTTP 404: rest_no_route) – one more try on 	2	1
+their form said 'An error occurred when submitting the form, please tr	2	2
+their form refused it again on a freshly loaded page ('An error occurr	2	2
+the site's server refused it (HTTP 500)	2	0
+the site's server refused it (Contact Form 7, HTTP 404)	2	0
+the site said no: 'There was an error sending your message. Please try	2	1
+the site said no: 'Something went wrong.'	2	1
+the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'	2	1
+not sent: TimeoutError: Locator.select_option: Timeout 8000ms exceeded	2	2
+not sent: Error: Locator.evaluate: TypeError: object is not iterable (	2	2
+not sent: Error: Locator.check: Element is outside of the viewport
+Cal	2	0
+no confirmation and the form is unchanged (the Send button went grey a	2	0
+no box for our message on this form	2	2
+form service refused it (HTTP 403)	2	0
+error shown: generic:Email configuration is incomplete. Please contact	2	1
+error or validation message: 'be submitted due to the problems detaile	2	1
+error or validation message: 'We couldn’t send your message. Please tr	2	1
+error or validation message: 'This field is required.'	2	1
+error or validation message: 'Network error. Please try again or call 	2	1
+error or validation message: 'Internal Server Error The server encount	2	1
+error or validation message: 'A PHP Error was encountered Severity: Wa	2	1
+captcha form (we only use forms without a CAPTCHA)	2	0
+browser validation stopped the form: Which sector are you in? * ('Plea	2	1
+browser validation stopped the form: Survey Type: ('Please select an i	2	1
+(50 row(s))
+
+$ sql: SELECT m.id, f.domain, substr(m.blocked_reason,1,230) r FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='failed' AND m.created_at>=datetime('now','-48 hours') AND (m.blocked_reason LIKE '%required%' OR m.blocked_reason LIKE '%choose%' OR m.blocked_reason LIKE '%select%' OR m.blocked_reason LIKE '%please enter%') ORDER BY m.id DESC LIMIT 40
+id	domain	r
+808	mu-property.com	error or validation message: 'Please select an interest'
+670	fernbuildingsurveyors.com	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:
+664	doganpropertycompliance.com	the site said no: 'user.email is required'
+604	wfs.uk.com	browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.')
+586	primelondonresidential.com	error or validation message: 'Please select an interest'
+559	vitolivingestates.co.uk	error or validation message: 'This field is required.'
+555	londonrealestateoffice.co.uk	error or validation message: 'Please select an interest'
+552	breckergrossmith.co.uk	error or validation message: 'Please select a topic'
+526	regalestate.co.uk	error or validation message: 'Please select an interest'
+478	woodward.co.uk	error or validation message: 'Please select an interest'
+474	expertestateagents.co.uk	error or validation message: 'Please select an interest'
+454	lexadon.co.uk	error or validation message: 'Contact NAME EMAIL ADDRESS MOBILE NUMBER SUBJECT Please Select Please Select Property Tenant Please '
+430	wfs.uk.com	browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.')
+415	vitolivingestates.co.uk	error or validation message: 'This field is required.'
+399	stgeorgespark.co.uk	error or validation message: 'Contact Us Sorry, but you have not yet filled in all of the required fields: It appears you are not '; left empty: Address, Postcode, We just need to check that you
+377	fernbuildingsurveyors.com	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:
+330	superaliving.co.uk	error or validation message: 'This field is required'
+290	londonrealestateoffice.co.uk	error or validation message: 'Please select an interest'
+286	samsonhousing.org.uk	the site said no: 'user.email or user.mobile is required'
+284	expertestateagents.co.uk	error or validation message: 'Please select an interest'
+278	gorangates.co.uk	error or validation message: 'Rent Fees & Terms About Us Contact Us Contact Us Please enter all the required fields... Thank you. '
+268	woodward.co.uk	error or validation message: 'Please select an interest'
+205	agrichards.co.uk	error or validation message: 'This field is required.'; left empty: Email
+(23 row(s))
+
+$ sql: SELECT m.id, f.domain, substr(m.blocked_reason,1,160) r, substr(json_extract(e.data,'$.fixes'),1,300) fixes, substr(json_extract(e.data,'$.send_button'),1,160) sb, substr(json_extract(e.data,'$.net'),1,160) net FROM messages m JOIN firms f ON f.id=m.firm_id LEFT JOIN events e ON e.type='form_failed' AND json_extract(e.data,'$.message_id')=m.id WHERE m.channel='form' AND m.status='failed' AND m.created_at>=datetime('now','-48 hours') AND (m.blocked_reason LIKE '%unchanged%' OR m.blocked_reason LIKE '%did nothing%' OR m.blocked_reason LIKE '%nothing was sent%') ORDER BY m.id DESC LIMIT 35
+id	domain	r	fixes	sb	net
+798	mdlettings.com	nothing was sent: their page went to another page, but no request left the browser	[]	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	
+796	retailtrust.org.uk	their page re-drew the whole form while we filled it, so our answers were lost - nothing was sent	["their page re-drew the first_name box as we typed (answered again before Send)","their page re-drew the last_name box before we typed (answered again before Send)","their page re-drew the company box before we typed (answered again before Send)"]	None	
+788	step4property.co.uk	nothing was sent: their page went to another page, but no request left the browser	[]	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}	
+785	bekindliving.org.uk	no confirmation and the form is unchanged (nothing was sent to their site)	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: first_name, last_name, email, phone, message"]	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}	
+780	alixproperty.co.uk	no confirmation and the form is unchanged	[]	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}	
+736	ejstewartproperties.co.uk	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	[]	{"found":true,"text":"Send Message","inside":true,"count":5,"aspnet":false}	
+730	coverahousing.co.uk	no confirmation and the form is unchanged	["after 'Sorry, that didn't send. Please try again, or call': answered: Postcode"]	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	
+727	snedition.co.uk	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	["pressed Send again via the form's own submit (nothing had left the browser)","after 'Invalid email address': answered: Full Name, Email, Phone (optional), Subject"]	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}	
+715	resadore.com	no confirmation and the form is unchanged	[]	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}	
+703	ainsleywilmot.co.uk	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	["pressed Send again via the form's own submit (nothing had left the browser)","after 'nothing was sent: their page showed a thank-you (s': answered: Full name, Email, Phone, Message"]	{"found":true,"text":"Send enquiry","inside":true,"count":3,"aspnet":false}	
+687	goldlandsurveyors.co.uk	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	["pressed Send again via the form's own submit (nothing had left the browser)","after 'nothing was sent: their page showed a thank-you (s': answered: Full Name, Email, Phone Number, Message"]	{"found":true,"text":"Submit Inquiry","inside":true,"count":1,"aspnet":false}	
+683	leaksfinder.co.uk	the site's app didn't receive our details (no confirmation and the form is unchanged)	["their app hadn't received our details: typed them key by key: first_name, email, phone, address, postcode"]	{"found":true,"text":"Request a Callback Now","inside":true,"count":2,"aspnet":false}	
+668	perfectstaymanagement.com	no confirmation and the form is unchanged	[]	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	
+665	nomalivingconcierge.co.uk	no confirmation and the form is unchanged (nothing was sent to their site)	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, email, phone, message"]	{"found":true,"text":"SEND REQUEST","inside":true,"count":1,"aspnet":false}	
+637	frameboundsurveys.co.uk	no confirmation and the form is unchanged	[]	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}	
+626	mandmproperties.co.uk	no confirmation and the form is unchanged (nothing was sent to their site)	["after 'This field cannot be blank.': answered: Next, Next, Number of people who require t, What rent level","pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: first_name, last_name, other, message, message"]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	
+624	krisleakdetection.co.uk	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	[]	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	
+603	firedoorspro.co.uk	no confirmation and the form is unchanged	["after '\u274c Something went wrong. Please call 020 3488 2247 ': answered: PROPERTY POSTCODE, APPROX. NUMBER OF DOORS"]	{"found":true,"text":"REQUEST FREE SURVEY QUOTE \u2192","inside":true,"count":3,"aspnet":false}	
+553	jeffreynicholas.co.uk	no confirmation and the form is unchanged (nothing was sent to their site)	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, phone, email, message"]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	
+541	boxfreshliving.com	no confirmation and the form is unchanged	[]	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	
+535	mayfairatrium.com	no confirmation and the form is unchanged (nothing was sent to their site)	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, email, phone, message"]	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}	
+533	bank-bridge.co.uk	no confirmation and the form is unchanged (nothing was sent to their site)	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, phone, email, message"]	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	
+529	mcrosesolutions.co.uk	nothing was sent: their page went to another page, but no request left the browser	["pressed Send again via the form's own submit (nothing had left the browser)"]	{"found":true,"text":"WhatsApp quote","inside":true,"count":2,"aspnet":false}	
+502	dreamsupportsolutions.com	no confirmation and the form is unchanged (nothing was sent to their site)	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, email, phone, postcode, message"]	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	
+483	housecure.co.uk	no confirmation and the form is unchanged	[]	{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}	
+471	nomalivingconcierge.co.uk	no confirmation and the form is unchanged	[]	{"found":true,"text":"SEND REQUEST","inside":true,"count":1,"aspnet":false}	
+451	lysara.com	no confirmation and the form is unchanged	[]	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}	
+449	housecure.co.uk	no confirmation and the form is unchanged	[]	{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}	
+448	mcrosesolutions.co.uk	no confirmation and the form is unchanged	[]	{"found":true,"text":"WhatsApp quote","inside":true,"count":2,"aspnet":false}	
+436	perfectstaymanagement.com	no confirmation and the form is unchanged	[]	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	
+419	jeffreynicholas.co.uk	no confirmation and the form is unchanged	[]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	
+412	hanssonhousing.co.uk	no confirmation and the form is unchanged	["after 'Something went wrong. Please try again later.': answered: some-randome-random"]	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}	
+400	primezoneestates.co.uk	no confirmation and the form is unchanged	["after 'ion operators offering guaranteed monthly income. ': answered: Number of Bedrooms, Number of Bathrooms, Property Available From"]	{"found":true,"text":"Get My Property Assessment \u2192","inside":true,"count":1,"aspnet":false}	
+395	datumfire.co.uk	no confirmation and the form is unchanged	["after 'no confirmation and the form is unchanged': answered: Site postcode, Number of sites, Current fire alarm provider (o, When is your next service due?"]	{"found":true,"text":"Request a quote","inside":true,"count":1,"aspnet":false}	
+394	tuxestates.com	no confirmation and the form is unchanged	[]	{"found":true,"text":"Prepare my enquiry","inside":true,"count":1,"aspnet":false}	
+(35 row(s))
