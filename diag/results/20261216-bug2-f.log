@@ -1,0 +1,20 @@
+== diag 20261216-bug2-f at 2026-12-16T01:06:46Z (server time UTC) ==
+
+$ sql: SELECT m.id, substr(m.created_at,6,11) AS at, f.domain, m.mailbox AS url, m.status, substr(m.blocked_reason,1,250) AS why, m.full_shot_path FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= '2026-12-16 00:30' AND (m.blocked_reason LIKE '%Please fill out this field%' OR m.blocked_reason LIKE '%browser validation stopped%') ORDER BY m.id DESC LIMIT 20
+id	at	domain	url	status	why	full_shot_path
+585	12-16 01:01	remlimited.com	https://www.remlimited.com/contact-us/	failed	browser validation stopped the form: Your Name ('Please fill out this field.'), Email Address ('Please fill out this field.'), Message ('Please fill out this field.'); left empty: Your Name, Email Address, Contact Number, Message	/data/screenshots/forms/2026-12-16/3469-remlimited.com-after.png
+562	12-16 00:46	keystagecic.co.uk	https://keystagecic.co.uk/contact-form/	failed	browser validation stopped the form: General ('Please check this box if you want to proceed.'), Praise ('Please check this box if you want to proceed.'), Suggestion ('Please check this box if you want to proceed.'), Interested in Joining Organisation	/data/screenshots/forms/2026-12-16/3018-keystagecic.co.uk-after.png
+537	12-16 00:31	burstone.com	https://burstone.com/	failed	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))	/data/screenshots/forms/2026-12-16/2745-burstone.com-after.png
+(3 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.message_id') AS mid, substr(json_extract(e.data,'$.fixes'),1,300) AS fixes, json_extract(e.data,'$.send_button') AS send, substr(json_extract(e.data,'$.auto_answered'),1,300) AS auto, json_extract(e.data,'$.secs') AS secs, json_extract(e.data,'$.filled_shot') AS filled FROM events e WHERE e.type='form_failed' AND e.ts >= '2026-12-16 00:30' AND (json_extract(e.data,'$.detail') LIKE '%Please fill out this field%' OR json_extract(e.data,'$.detail') LIKE '%browser validation stopped%') ORDER BY e.id DESC LIMIT 20
+mid	fixes	send	auto	secs	filled
+585	["events","answered: Your Name, Email Address, Contact Number, Message"]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[{"label":"Your Name","as":"our name"},{"label":"Email Address","as":"our email"},{"label":"Contact Number","as":"our phone"},{"label":"Message","as":"our message"}]	4.0	/data/screenshots/forms/2026-12-16/3469-remlimited.com-filled-proof.jpg
+562	["events"]	{"found":true,"text":"SUBMIT","inside":true,"count":1,"aspnet":false}	[{"label":"Please check the relevant box: *","as":"closest option (Ray's order)"}]	3.9	/data/screenshots/forms/2026-12-16/3018-keystagecic.co.uk-filled-proof.jpg
+537	["events"]	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}	[]	4.7	/data/screenshots/forms/2026-12-16/2745-burstone.com-filled-proof.jpg
+(3 row(s))
+
+$ sql: SELECT m.id, f.domain, json_extract(f.form_notes,'$.form_url') AS form_url, json_extract(f.form_notes,'$.multi_step') AS ms, substr(json_extract(f.form_notes,'$.fields'),1,900) AS fields, json_extract(f.form_notes,'$.signals') AS signals FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= '2026-12-16 00:30' AND m.blocked_reason LIKE '%Your Name (%' ORDER BY m.id DESC LIMIT 5
+id	domain	form_url	ms	fields	signals
+585	remlimited.com	https://www.remlimited.com/contact-us/	0	[{"label":"Your Name","type":"text","role":"name","required":true},{"label":"Email Address","type":"text","role":"email","required":true},{"label":"Contact Number","type":"text","role":"phone","required":false},{"label":"Enquiry Type","type":"select-one","role":"message","required":false},{"label":"	None
+(1 row(s))
