@@ -50,6 +50,7 @@ KNOWN = {
     "safecontractor.com", "yell.com", "checkatrade.com", "trustatrader.com", "ratedpeople.com", "mybuilder.com",
     "nationalhousing.org.uk", "londoncouncils.gov.uk", "lawsociety.org.uk", "charitycommission.gov.uk",
     "rla.org.uk", "nla.org.uk", "propertyombudsman.co.uk", "ombudsman-services.org", "leaseholdadvice.org",
+    "mutualhomeexchange.co.uk",
 }
 NAME_RX = re.compile(r"(?i)\b(?:association|federation|institute|institution|society|chamber|guild|alliance|"
                      r"confederation|ombudsman|redress|council|forum|network|directory|trade body)\b")
@@ -70,8 +71,10 @@ KEEP_RX = re.compile(r"(?i)\bour (?:almshouses|residents|tenants|homes|flats|pro
                      r"\breport (?:a|your) repair\b|\brepairs? (?:request|reporting)\b|\bwe (?:own|manage|provide|run|"
                      r"look after) (?:over |more than |some |around )?(?:\d[\d,]* )?(?:homes|almshouses|flats|"
                      r"properties|blocks|developments|buildings|estates|sheltered)\b|\bcurrent vacancies\b|"
-                     r"\b(?:block|property|estate|residential) management services\b|\bour (?:lettings?|block "
-                     r"management|property management) (?:service|team)\b")
+                     r"\b(?:block|property|estate|residential) management services?\b|\bour (?:lettings?|block "
+                     r"management|property management) (?:service|team)\b|\bfully managed\b|\brent collection\b|"
+                     r"\btenant find\b|\bproperties to (?:let|rent)\b|\b(?:book a|free|instant) (?:rental )?"
+                     r"valuation\b")
 
 
 def enabled() -> bool:

@@ -74,6 +74,12 @@ def test_judge():
     # a letting agent that is a member of a body is not that body
     assert not j("Acme Lettings Ltd", "", "we are members of propertymark, the professional body. our members")[0]
     assert not j("Austin Chambers And Co", "", "become a member")[0]           # 'Chambers' is a surname
+    # live: a page title taken as the name of a letting agent (samanthajaneltd.co.uk)
+    assert not j("All our staff are National Federation of Property Professionals", "",
+                 "nfopp, the professional body. fully managed lettings and rent collection")[0]
+    assert not j("Owen Isherwood (Guildford) Limited", "", "our members")[0]   # 'Guildford' is not 'guild'
+    assert j("Construction London Directory", "", "list your business free")[0]
+    assert j("J49: Almshouse Charity, 33 Homes in Lewisham", "", "", {"mutualhomeexchange.co.uk"})[0]
     assert not j("Kensington Residents Association", "", "become a member. membership fees")[0]
     assert not j("Lambeth Self Help Housing Association", "", "our members")[0]
     assert not j("Acme Society", "", "nothing about members here")[0]
