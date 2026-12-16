@@ -1,0 +1,10 @@
+== diag review1-f-1 at 2026-12-16T16:35:57Z (server time UTC) ==
+
+$ sql: SELECT id, firm_id, category, substr(subject,1,60) subj, substr(replace_none,1,1) x FROM (SELECT r.*, '' AS replace_none FROM replies r) WHERE 1=0
+id	firm_id	category	subj	x
+(0 row(s))
+
+$ sql: SELECT category, COUNT(*) n, SUM(lower(trim(COALESCE(subject,''))) LIKE 're:%') re_prefix FROM replies WHERE category IN ('stop','complaint') GROUP BY 1
+category	n	re_prefix
+stop	7	4
+(1 row(s))
