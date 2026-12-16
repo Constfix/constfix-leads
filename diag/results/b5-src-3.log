@@ -1,0 +1,15 @@
+== diag b5-src-3 at 2026-12-16T16:42:46Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('job_last:ray_sync', 'ray_inbox:ok_at', 'ray_inbox:last_uid', 'lead_outcomes:inbox_backfill') OR key LIKE 'job_last:ray%'
+key	value
+job_last:ray_sync	2026-12-16T16:20:56.033072+00:00
+ray_inbox:last_uid	12640
+ray_inbox:ok_at	2026-12-16T16:20:59.165779+00:00
+(3 row(s))
+
+$ sql: SELECT ts, type, substr(data, 1, 200) FROM events WHERE type IN ('ray_inbox', 'lead_outcomes_backfill_error', 'job_failed') AND ts >= '2026-12-16 12:00:00' AND (type != 'job_failed' OR data LIKE '%ray_sync%') ORDER BY id DESC LIMIT 6
+ts	type	substr(data, 1, 200)
+2026-12-16 16:20:59	ray_inbox	{"messages": 16, "own": 1, "bot_thread": 1, "bounce": 0, "human": 13, "rows": 1, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12640, "autoack": 1, "examples": []}
+2026-12-16 14:20:55	ray_inbox	{"messages": 12, "own": 0, "bot_thread": 5, "bounce": 0, "human": 7, "rows": 4, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12606, "examples": []}
+2026-12-16 12:20:43	ray_inbox	{"messages": 10, "own": 0, "bot_thread": 6, "bounce": 0, "human": 3, "rows": 2, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12575, "fixflo_client": 1, "examples": []}
+(3 row(s))
