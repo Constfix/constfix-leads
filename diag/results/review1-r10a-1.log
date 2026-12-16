@@ -1,0 +1,15 @@
+== diag review1-r10a-1 at 2026-12-16T19:47:09Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key='prospects_ok' OR key LIKE 'prospect:%' ORDER BY key LIMIT 40
+key	value
+prospect:5	queued
+prospects_ok	1
+(2 row(s))
+
+$ sql: SELECT m.status, COUNT(*) n, MAX(m.created_at) last FROM messages m WHERE m.kind='prospect' GROUP BY 1
+status	n	last
+(0 row(s))
+
+$ sql: SELECT m.status, substr(c.email,1,instr(c.email,'@')-1) local_part, m.blocked_reason FROM messages m JOIN contacts c ON c.id=m.contact_id WHERE m.kind='prospect' AND c.is_generic=0
+status	local_part	blocked_reason
+(0 row(s))
