@@ -1,0 +1,359 @@
+"""Regulator of Social Housing list of registered providers as a finder source (IMP6, 16 Dec) + the checker treating
+registered societies / CIOs / charitable companies as corporate bodies (PECR) and plain charities as not proven.
+Offline: the gov.uk page, the spreadsheet, Companies House and the providers' sites are fakes."""
+import io
+import json
+import zipfile
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from leadbot.checker import corpname
+from leadbot.checker.site import SOCIETY_RE
+from leadbot.finder import guess, rsh
+from leadbot.finder.guess import Guess
+from leadbot.finder.store import Store, norm_company_no
+from tests.test_finder_supply import mock
+from tests.test_namepostcode import add, event, row, web  # noqa: F401  (fixture)
+from leadbot.checker import check_firm
+from leadbot.checker.check import NOT_CORPORATE
+
+HEADER = ["Organisation name", "Registration number", "Registration date", "Designation", "Corporate form"]
+ROWS = [
+    ["Everbrook Housing Co-operative Limited", "L4567", "35000", "Non-profit", "Registered society"],
+    ["Hillside Homes Limited", "4811", "2019-03-01", "Profit", "Company"],
+    ["Dulwich Almshouse Charity", "A0999", "12/05/1999", "Non-profit", "Charity"],
+    ["Northgate Housing Trust", "LH0123", "", "Non-profit", "Charitable company"],
+    ["Fenwick Community Homes", "C3321", "", "Non-profit", "Charitable incorporated organisation"],
+    ["London Borough of Anyplace", "45UB", "", "Local authority", ""],
+    ["Farshire Housing Association Limited", "L0777", "", "Non-profit", "Registered society"],
+]
+
+
+def xlsx(rows=ROWS, header=HEADER, title=True) -> bytes:
+    """A minimal .xlsx the way Excel writes it: shared strings + one sheet, a title row above the header."""
+    strings: list[str] = []
+
+    def s(v):
+        if v not in strings:
+            strings.append(v)
+        return strings.index(v)
+
+    def cell(ref, v):
+        if v == "":
+            return ""
+        if v.isdigit() and len(v) == 5:                         # an Excel serial date
+            return f'<c r="{ref}"><v>{v}</v></c>'
+        return f'<c r="{ref}" t="s"><v>{s(v)}</v></c>'
+    sheet_rows = []
+    all_rows = ([["List of registered providers"]] if title else []) + [header] + rows
+    for i, r in enumerate(all_rows, 1):
+        cells = "".join(cell(f"{chr(65 + j)}{i}", v) for j, v in enumerate(r))
+        sheet_rows.append(f'<row r="{i}">{cells}</row>')
+    ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    sheet = f'<?xml version="1.0" encoding="UTF-8"?><worksheet {ns}><sheetData>{"".join(sheet_rows)}</sheetData></worksheet>'
+    sst = f'<?xml version="1.0" encoding="UTF-8"?><sst {ns}>' + "".join(
+        f"<si><t>{v.replace('&', '&amp;')}</t></si>" for v in strings) + "</sst>"
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", "<Types/>")
+        zf.writestr("xl/workbook.xml", "<workbook/>")
+        zf.writestr("xl/sharedStrings.xml", sst)
+        zf.writestr("xl/worksheets/sheet1.xml", sheet)
+    return b.getvalue()
+
+
+PAGE = ('<p>All content is available under the <a href="/ogl">Open Government Licence v3.0</a>, except where '
+        'otherwise stated</p><a href="https://assets.publishing.service.gov.uk/media/x/Guidance.pdf">guide</a>'
+        '<a href="https://assets.publishing.service.gov.uk/media/abc/List_of_registered_providers_18_November_2026'
+        '.xlsx">List</a>')
+
+
+# ---------------------------------------------------------------- reading the list
+def test_read_list_xlsx_drops_local_authorities_and_keeps_forms(tmp_path):
+    p = tmp_path / "l.xlsx"
+    p.write_bytes(xlsx())
+    recs, stats = rsh.read_list(p)
+    by = {r["reg_no"]: r for r in recs}
+    assert set(by) == {"L4567", "4811", "A0999", "LH0123", "C3321", "L0777"}         # the council is left out
+    assert stats == {"rows": 7, "local_authorities": 1, "kept": 6}
+    assert by["L4567"]["reg_date"] == "1995-10-28"                                  # Excel serial day 35000
+    assert by["4811"]["reg_date"] == "2019-03-01" and by["4811"]["designation"] == "Profit"
+    assert by["A0999"]["corporate_form"] == "Charity"
+    with pytest.raises(ValueError):
+        q = tmp_path / "x.xlsx"
+        q.write_bytes(xlsx(header=["Town", "Thing"]))
+        rsh.read_list(q)
+
+
+def test_corporate_forms():
+    t = rsh.corporate_type
+    assert t("Registered society") == "registered-society" and t("Industrial and provident society") == \
+        "registered-society"
+    assert t("Charitable incorporated organisation") == "charitable-incorporated-organisation"
+    assert t("Charitable company") == "charitable-company" and t("Company") == "company"
+    assert t("Limited liability partnership") == "llp"
+    assert t("Charity") is None and t("") is None and t(None) is None            # trusts are not bodies corporate
+
+
+def test_publication_page_link_and_licence(ctx):
+    calls = []
+
+    def handler(req):
+        calls.append(str(req.url))
+        if req.url.host == "www.gov.uk":
+            return httpx.Response(200, html=PAGE if not calls[1:] else PAGE.replace("Open Government Licence", "x"))
+        return httpx.Response(404)
+    mock(ctx, handler)
+    url, why = rsh.dataset_url(ctx)
+    assert url.endswith("List_of_registered_providers_18_November_2026.xlsx") and why == ""
+    url, why = rsh.dataset_url(ctx)                                              # licence line gone: refused
+    assert url is None and "licence" in why
+
+
+def test_monthly_download_only_when_changed(ctx):
+    calls = []
+
+    def handler(req):
+        calls.append((req.url.host, req.url.path, dict(req.headers)))
+        if req.url.host == "www.gov.uk":
+            return httpx.Response(200, html=PAGE)
+        if req.headers.get("if-none-match") == '"v1"':
+            return httpx.Response(304)
+        return httpx.Response(200, content=xlsx(), headers={"ETag": '"v1"'})
+    mock(ctx, handler)
+    out = rsh.refresh(ctx)
+    assert out["kept"] == 6 and out["new"] == 6
+    assert ctx.db.scalar("SELECT COUNT(*) FROM rsh_providers") == 6
+    assert rsh.refresh(ctx) is None                                               # within 28 days: not fetched
+    n = len(calls)
+    ctx.db.kv_set("rsh_checked_on", "2000-01-01")
+    assert rsh.refresh(ctx) is None                                               # a month on: conditional GET, 304
+    assert [c for c in calls[n:] if c[1].endswith(".xlsx")][-1][2].get("if-none-match") == '"v1"'
+
+
+def test_switch_is_off_until_measured(ctx):
+    assert rsh.enabled(ctx) is False
+    assert rsh.run(ctx) == {"enabled": False}
+
+
+# ---------------------------------------------------------------- linking + website finding
+def _load(ctx, tmp_path, rows=ROWS):
+    p = tmp_path / "l.xlsx"
+    p.write_bytes(xlsx(rows))
+    rsh.load(ctx, p)
+
+
+CH = {
+    "Everbrook Housing Co-operative Limited": {"title": "EVERBROOK HOUSING CO-OPERATIVE LIMITED",
+                                               "company_number": "IP23456R", "company_status": "active",
+                                               "company_type": "registered-society-non-jurisdictional",
+                                               "address": {"postal_code": "SE13 5AA", "locality": "London"}},
+    "Hillside Homes Limited": {"title": "HILLSIDE HOMES LIMITED", "company_number": "07000001",
+                               "company_status": "active", "company_type": "ltd",
+                               "address": {"postal_code": "KT1 1AA", "locality": "Kingston"}},
+    "Northgate Housing Trust": {"title": "NORTHGATE HOUSING TRUST", "company_number": "02000002",
+                                "company_status": "active", "company_type": "private-limited-guarant-nsc",
+                                "address": {"postal_code": "N1 1AA", "locality": "London"}},
+    "Fenwick Community Homes": {"title": "FENWICK COMMUNITY HOMES", "company_number": "CE000123",
+                                "company_status": "active", "company_type": "charitable-incorporated-organisation",
+                                "address": {"postal_code": "M1 1AA", "locality": "Manchester"}},
+    "Farshire Housing Association Limited": {"title": "FARSHIRE HOUSING ASSOCIATION LIMITED",
+                                             "company_number": "IP00777R", "company_status": "dissolved",
+                                             "company_type": "registered-society-non-jurisdictional",
+                                             "address": {"postal_code": "SE1 1AA"}},
+}
+
+
+def test_discover_area_from_companies_house_then_finder_then_store(ctx, tmp_path, monkeypatch):
+    _load(ctx, tmp_path)
+    ctx.settings.companies_house_key = "k"
+    asked = []
+
+    def handler(req):
+        if req.url.host == "api.company-information.service.gov.uk":
+            q = req.url.params["q"]
+            asked.append(q)
+            items = [{"title": q.upper() + " SERVICES LTD", "company_number": "09999999"}]
+            return httpx.Response(200, json={"items": items + ([CH[q]] if q in CH else [])})
+        return httpx.Response(404)
+    mock(ctx, handler)
+    seen = {}
+
+    def fake_many(c, items, workers=8, candidates_for=None):
+        seen["items"], seen["cands"] = items, candidates_for
+        return [Guess(f"https://{it[0].split()[0].lower()}.org.uk/", 1, 0.1, "names the firm", {}, "postcode")
+                for it in items]
+    monkeypatch.setattr(guess, "guess_many", fake_many)
+    ids, stats = rsh.discover(ctx, Store(ctx), 20, budget_s=60)
+    assert stats["added"] == 3 and stats["outside_area"] == 1 and stats["no_ch_match"] == 1
+    firms = {r["company_no"]: r for r in ctx.db.all("SELECT * FROM firms WHERE source='rsh'")}
+    assert set(firms) == {"IP23456R", "07000001", "02000002"}                     # society number kept as CH has it
+    ev = json.loads(firms["IP23456R"]["corporate_evidence"])
+    assert ev["rsh_no"] == "L4567" and ev["rsh_form"] == "Registered society" and ev["proof"] == "postcode"
+    assert firms["IP23456R"]["keyword"] == "rsh:SE" and firms["IP23456R"]["segment"] == "core"
+    assert firms["IP23456R"]["firm_type"] == "housing co-op"
+    assert firms["02000002"]["firm_type"] == "housing association"
+    st = {r["reg_no"]: r for r in ctx.db.all("SELECT * FROM rsh_providers")}
+    assert st["C3321"]["state"] == "out" and st["C3321"]["area"] == "M"            # Manchester: not ours
+    assert "not shown to be a corporate body" in st["A0999"]["result"]             # plain charity, no CH record
+    assert "dissolved" in st["L0777"]["result"]
+    assert st["L4567"]["firm_id"] and st["L4567"]["state"] == "done"
+    assert seen["cands"] is rsh._org_first                                         # .org.uk tried first
+    assert ctx.db.scalar("SELECT COUNT(*) FROM rsh_providers WHERE state='new'") == 0
+
+
+def test_discover_skips_known_names_and_waits_without_ch_key(ctx, tmp_path, monkeypatch):
+    _load(ctx, tmp_path, ROWS[:2])
+    ctx.db.execute("INSERT INTO firms(name, domain, website, source, status) VALUES "
+                   "('Hillside Homes Ltd', 'hillsidehomes.co.uk', 'https://hillsidehomes.co.uk/', 'forms_used', 'verified')")
+    ctx.settings.companies_house_key = None
+    ids, stats = rsh.discover(ctx, Store(ctx), 20, budget_s=60)
+    st = {r["reg_no"]: r for r in ctx.db.all("SELECT * FROM rsh_providers")}
+    assert "already a firm we know" in st["4811"]["result"]
+    assert st["L4567"]["state"] == "new"                                           # tried again when CH is back
+
+
+def test_org_uk_candidates_first():
+    c = rsh._org_first("Peabody Trust")
+    assert c[0] == "peabody.org.uk" and "peabodytrust.co.uk" in c
+    assert "gcha.org.uk" in rsh._org_first("Gravesend Churches Housing Association")
+
+
+# ---------------------------------------------------------------- numbers + statements
+def test_society_numbers():
+    assert norm_company_no("IP28120R") == "IP28120R" and norm_company_no("ip 2812 r") == "IP02812R"
+    assert norm_company_no("08123456") == "08123456" and norm_company_no("RS007654") == "RS007654"
+    assert corpname.society_number_on("IP28120R", "fca registration no. 28120r")
+    assert corpname.society_number_on("IP28120R", "society number ip28120r")
+    assert not corpname.society_number_on("IP28120R", "ref 128120r")
+    html = "<p>Everbrook Housing Co-operative. FCA No. 23456R</p>"
+    assert guess.proof_of(html, "EVERBROOK HOUSING CO-OPERATIVE LIMITED", "IP23456R", None) == "company_no"
+
+
+def test_society_statements():
+    yes = ["Registered with the Financial Conduct Authority No. 23590R", "We are a community benefit society",
+           "FCA Reg. No: IP 28120R", "a registered society under the Co-operative and Community Benefit Societies Act"]
+    no = ["FCA registration number 612345", "Authorised by the FCA, FRN 612345. Registered in England 08123456",
+          "Regulated by the FCA. 1234R is our ref"]
+    assert all(SOCIETY_RE.search(t) for t in yes) and not any(SOCIETY_RE.search(t) for t in no)
+
+
+def test_regulator_numbers_on_a_page():
+    assert rsh.numbers_on("Registered with the Regulator of Social Housing number L4567. Founded 2014.")[0][0] == "L4567"
+    assert [n for n, _ in rsh.numbers_on("Registered Provider No. 4811 and since 2014")] == ["4811"]
+    assert rsh.numbers_on("Homes England (registered no. LH 0123)")[0][0] == "LH0123"
+    assert rsh.numbers_on("Since 2014 we have been a registered provider of social housing") == []
+
+
+def test_hard_proof_takes_the_society_number(ctx):
+    firm = {"company_no": "IP23456R", "postcode": None, "name": "Everbrook Housing Co-operative",
+            "corporate_evidence": None}
+    st = SimpleNamespace(text="Everbrook Housing Co-operative Ltd, FCA registered society no. 23456R", scan="")
+    assert corpname.hard_proof(ctx, firm, st) == "society number on the site"
+    assert "rsh" in corpname.REGISTER_SOURCES
+
+
+def test_rsh_proof_needs_the_number_the_name_and_a_corporate_form(ctx, tmp_path):
+    _load(ctx, tmp_path)
+    firm = {"id": 999, "name": "Everbrook Housing Co-op"}
+    ok = SimpleNamespace(text="Everbrook Housing Co-operative. Registered with the Regulator of Social Housing, "
+                              "number L4567.", scan="")
+    res = rsh.rsh_proof(ctx, firm, ok)
+    assert res["company_type"] == "registered-society" and res["evidence"]["rsh_no"] == "L4567"
+    other = SimpleNamespace(text="We manage homes for a partner (Regulator of Social Housing number L4567).", scan="")
+    assert rsh.rsh_proof(ctx, {"id": 5, "name": "Acme Lettings"}, other) is None   # another provider's number
+    alms = SimpleNamespace(text="Dulwich Almshouse Charity - Regulator of Social Housing registration A0999", scan="")
+    assert rsh.rsh_proof(ctx, {"id": 6, "name": "Dulwich Almshouse Charity"}, alms) is None   # plain charity
+
+
+# ---------------------------------------------------------------- through the whole checker
+def ha_home(footer, name="Everbrook Housing Co-operative"):
+    return f"""<html><head><title>{name} | Homes in Lewisham</title>
+<meta name="description" content="A fully mutual housing co-operative providing affordable homes in Lewisham."></head>
+<body><nav><a href="/about-us">About us</a> <a href="/contact-us">Contact</a></nav>
+<h1>{name}</h1>
+<p>We are a housing co-op managing 120 homes for our members and tenants in Lewisham.</p>
+<p>Our housing co-op looks after its homes with a maintenance team; report a repair any time.</p>
+<footer><p>Office: 12 Brook Road, London SE13 5AA.</p><p>Tel: <a href="tel:02071234567">020 7123 4567</a></p>
+<p>{footer}</p></footer></body></html>"""
+
+
+CONTACT = """<html><body><h2>Contact us</h2><p>Write to us below.</p>
+<form action="/send" method="post"><input name="name"><textarea name="message"></textarea><button>Send</button></form>
+</body></html>"""
+ABOUT = "<html><body><h2>About us</h2><p>Founded in 1979, our housing co-op has 120 homes across Lewisham.</p></body></html>"
+DOM = "everbrook.org.uk"
+
+
+def ha_site(web, footer, dom=DOM, **kw):  # noqa: F811
+    web["sites"][dom] = {"/": ha_home(footer, **kw), "/about-us": ABOUT, "/contact-us": CONTACT}
+    web["search"] = []                                       # Companies House: no exact name match
+
+
+def test_checker_society_with_fca_number_is_corporate(ctx, web):  # noqa: F811
+    ha_site(web, "Everbrook Housing Co-operative Limited is registered with the Financial Conduct Authority No. 23456R.")
+    fid = add(ctx, name="Everbrook Housing Co-operative", dom=DOM)
+    assert check_firm(ctx, fid) == "verified", row(ctx, fid)["reject_reason"]
+    assert row(ctx, fid)["company_type"] == "registered-society"
+
+
+def test_checker_regulator_number_with_the_list_is_corporate(ctx, web, tmp_path):  # noqa: F811
+    _load(ctx, tmp_path)
+    ha_site(web, "Registered with the Regulator of Social Housing, number L4567.")
+    fid = add(ctx, name="Everbrook Housing Co-operative", dom=DOM)
+    assert check_firm(ctx, fid) == "verified", row(ctx, fid)["reject_reason"]
+    f = row(ctx, fid)
+    assert f["company_type"] == "registered-society" and f["is_corporate"] == 1
+    assert event(ctx, fid, "verified")["corporate_evidence"]["rsh_no"] == "L4567"
+
+
+def test_checker_plain_charity_stays_not_proven(ctx, web, tmp_path):  # noqa: F811
+    _load(ctx, tmp_path)
+    ha_site(web, "Registered with the Regulator of Social Housing, number A0999. Registered charity no. 212345.",
+            dom="dulwichalmshouse.org.uk", name="Dulwich Almshouse Charity")
+    fid = add(ctx, name="Dulwich Almshouse Charity", dom="dulwichalmshouse.org.uk")
+    assert check_firm(ctx, fid) == "rejected" and row(ctx, fid)["reject_reason"].startswith(NOT_CORPORATE)
+
+
+# ---------------------------------------------------------------- measuring + wiring
+def test_measure_counts_without_network(ctx, tmp_path):
+    p = tmp_path / "l.xlsx"
+    p.write_bytes(xlsx())
+    recs, stats = rsh.read_list(p)
+    before = rsh.measure(ctx, ctx.db, recs, stats, ch=0)       # the test database holds Ray's real history too
+    ctx.db.execute("INSERT INTO firms(name, domain, website, source, status) VALUES "
+                   "('Northgate Housing Trust (NHT)', 'nht.org.uk', 'https://nht.org.uk/', 'forms_used', 'rejected')")
+    ctx.db.execute("INSERT INTO contact_history(domain, firm_name, channel, contacted_on, source) VALUES "
+                   "('fenwick.org.uk', 'Fenwick Community Homes', 'form', '2026-12-10', 'forms_used:sent')")
+    out = rsh.measure(ctx, ctx.db, recs, stats, ch=0)
+    assert out["list"]["kept"] == 6 and out["corporate_by_form"] == 5 and out["designation"]["Non-profit"] == 5
+    assert out["already_in_firms"].get("exact", 0) == before["already_in_firms"].get("exact", 0) + 1
+    assert out["in_contact_history"] == before["in_contact_history"] + 1
+    assert out["new_to_us"] == before["new_to_us"] - 2
+
+
+def test_source_wiring():
+    import importlib.util
+    import sys
+    from pathlib import Path
+    from leadbot.finder import priority
+    import leadbot.main as m
+    assert priority.SOURCE_BASE["rsh"] > 0
+    assert any(j.name == "rsh" and j.lane == "find" for j in m.jobs())
+    spec = importlib.util.spec_from_file_location("upd_core_rsh", Path(__file__).parents[1] / "deploy/updater/core.py")
+    core = importlib.util.module_from_spec(spec)
+    sys.modules["upd_core_rsh"] = core
+    spec.loader.exec_module(core)
+    assert core.parse_request("leadbot finder.rsh --measure --ch 200\n")
+    assert core.parse_request("leadbot finder.rsh --report\n")
+    with pytest.raises(core.RequestRejected):
+        core.parse_request("leadbot finder.rsh --measure --ch 999\n")
+
+
+def test_yield_report_measures_the_source(ctx):
+    from leadbot.finder import quota
+    ctx.db.execute("INSERT INTO firms(name, domain, website, source, status, created_at) VALUES "
+                   "('X HA', 'xha.org.uk', 'https://xha.org.uk/', 'rsh', 'rejected', datetime('now'))")
+    assert "source:rsh" in quota.measure(ctx, 7)

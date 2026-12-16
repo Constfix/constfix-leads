@@ -770,7 +770,8 @@ def handle_callback(ctx, data: str) -> str:
 # ------------------------------------------------------------------ weekly win report (Monday)
 SOURCE_LABEL = {"companies_house": "Companies House", "ch_bulk": "Companies House", "osm": "OpenStreetMap",
                 "directories": "directories", "brave": "web search", "places": "Google Places",
-                "forms_used": "8-10 Dec forms", "seed_prospects": "Ray's prospects", "tenders": "tenders"}
+                "forms_used": "8-10 Dec forms", "seed_prospects": "Ray's prospects", "tenders": "tenders",
+                "ico": "ICO register", "rsh": "social housing register"}
 COLD_KINDS_SENT = ("first", "followup", "rotation", "prospect")
 
 

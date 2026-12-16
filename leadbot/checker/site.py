@@ -65,7 +65,11 @@ NOT_CO_NO = re.compile(r"charit|vat|society|fca|financial conduct|\bico\b|data p
                        r"propertymark|arla|naea|rics|membership|licen[cs]e", re.I)
 _CO_NO_CUT = re.compile(r"[.|\u2022\u00b7;]\s")
 SOCIETY_RE = re.compile(r"registered\s+society|co-?operative\s+and\s+community\s+benefit\s+societ|"
-                        r"industrial\s+and\s+provident\s+societ", re.I)
+                        r"industrial\s+and\s+provident\s+societ|"
+                        # IMP6 16 Dec (housing associations / co-ops 'not confirmed corporate'): 'a community benefit
+                        # society', and a society's FCA Mutuals Public Register number (digits + R) after the FCA
+                        r"community\s+benefit\s+societ|(?:financial\s+conduct\s+authority|\bfca\b|mutuals?\s+public\s+"
+                        r"register)(?:[^.\n]|(?<=no)\.|(?<=reg)\.){0,80}?(?<![a-z0-9])(?:ip\s?)?\d{4,6}\s?r\b", re.I)
 CIO_RE = re.compile(r"charitable\s+incorporated\s+organi[sz]ation", re.I)
 CHARTER_RE = re.compile(r"incorporated\s+by\s+royal\s+charter", re.I)
 CHARITY_RE = re.compile(r"charity\s*(?:reg(?:istration|istered)?\.?\s*)?(?:no\.?|number)\s*[:.]?\s*\d{6,7}", re.I)
