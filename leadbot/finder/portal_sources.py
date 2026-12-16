@@ -562,6 +562,11 @@ def sources_report(db) -> list[str]:
     until = q("SELECT value FROM kv WHERE key='cc_backoff_until'", default=None)
     if until:
         lines.append(f"  Common Crawl backing off until {until}")
+    ccf = q("SELECT value FROM kv WHERE key='ccf_crawl'", default=None)
+    ccf_done = [r["key"][9:] for r in rows("SELECT key FROM kv WHERE key LIKE 'ccf_done:%' ORDER BY key DESC LIMIT 4")]
+    lines.append("  Common Crawl index files: " + (f"crawl {json.loads(ccf).get('crawl')}" if ccf else
+                                                   "not run (finder.cc_files switched off until checked)")
+                 + (f"; read {', '.join(ccf_done)}" if ccf_done else ""))
     rp = q("SELECT COUNT(*) FROM kv WHERE key LIKE 'portal_rp:%'")
     lines.append(f"  own repair pages looked at: {rp} firms")
     warc = q("SELECT COUNT(*) FROM kv WHERE key LIKE 'cc_warc:%'")

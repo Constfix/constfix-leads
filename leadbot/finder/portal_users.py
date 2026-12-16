@@ -55,6 +55,7 @@ PER_RUN = 30
 RETRY_MAX = 3
 SOURCE = f"portal:{PORTAL}"
 FIRM_TYPE = "managing / letting agent (uses Fixflo)"
+DOMAINS = {"fixflo": "fixflo.com", "dwellant": "dwellant.com"}        # ENH2: Dwellant portals resolve the same way
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS portal_subs (
   portal TEXT NOT NULL,
@@ -76,7 +77,7 @@ NOISE = re.compile(
     r"(?i)\b(?:tenants?|residents?|leaseholders?|landlords?|owners?|customers?|occupiers?)?\s*(?:repairs?|maintenance|"
     r"issues?|faults?|property)\s*(?:and\s+maintenance\s+)?(?:reporting|portal|centre|center|requests?|system)\b|"
     r"\breport\s+(?:a|an)\s+(?:repair|issue|fault|problem|defect)\b|\bfixflo\b|\bwelcome\s+to\b|\blog\s*-?\s*in\b|"
-    r"\bsign\s*-?\s*in\b|\bportal\b|\bpowered\s+by\b|\blogo\b|^\s*home\s*$")
+    r"\bsign\s*-?\s*in\b|\blog\s*-?\s*on\b|\bdwellant\b|\bportal\b|\bpowered\s+by\b|\blogo\b|^\s*home\s*$")
 NOT_A_NAME = re.compile(r"(?i)^(?:home|report|repairs?|issues?|login|tenants?|residents?|landlords?|contractors?|"
                         r"page not found|not found|error|access denied|untitled)$")
 WEBSITE_TEXT = re.compile(r"(?i)website|visit|back to|return to|www\.|^home$|main site")
@@ -157,11 +158,13 @@ def search_portals(ctx, store) -> list[tuple[str, str]]:
     return out
 
 
-def remember(db, sub: str, found_by: str, title: str | None = None) -> bool:
+def remember(db, sub: str | None, found_by: str, title: str | None = None, portal: str = PORTAL) -> bool:
+    if not sub:
+        return False
     cur = db.execute("INSERT OR IGNORE INTO portal_subs(portal, sub, found_by, title) VALUES (?,?,?,?)",
-                     (PORTAL, sub, found_by, title))
+                     (portal, sub, found_by, title))
     if not cur.rowcount and title:
-        db.execute("UPDATE portal_subs SET title=COALESCE(title, ?) WHERE portal=? AND sub=?", (title, PORTAL, sub))
+        db.execute("UPDATE portal_subs SET title=COALESCE(title, ?) WHERE portal=? AND sub=?", (title, portal, sub))
     return bool(cur.rowcount)
 
 
@@ -222,7 +225,8 @@ def _lookup_company(ctx, store, name: str) -> dict:
 def resolve(ctx, store, row) -> dict:
     """One portal -> the agent: added / tagged / skipped / retry, with why."""
     sub = row["sub"]
-    portal_url = f"https://{sub}.fixflo.com/"
+    portal = row["portal"] if row["portal"] in DOMAINS else PORTAL
+    portal_url = f"https://{sub}.{DOMAINS[portal]}/"
     page = ctx.fetcher.get(portal_url)
     if page.blocked or (page.error or "").startswith("robots"):
         return {"status": "skipped", "why": "portal refuses us (robots / block)"}
@@ -232,12 +236,12 @@ def resolve(ctx, store, row) -> dict:
     name = info["name"] or clean_name(row["title"])
     if not name:
         return {"status": "skipped", "why": "no agent name on the portal page"}
-    return resolve_agent(ctx, store, name, info["website"], source=SOURCE, keyword=portal_url,
-                         tag_url=portal_url, how=row["found_by"])
+    return resolve_agent(ctx, store, name, info["website"], source=f"portal:{portal}", keyword=portal_url,
+                         tag_url=portal_url, how=row["found_by"], portal=portal)
 
 
 def resolve_agent(ctx, store, name: str, website: str | None, *, source: str, keyword: str, tag_url: str | None,
-                  how: str) -> dict:
+                  how: str, portal: str = PORTAL) -> dict:
     """An agent known to use Fixflo -> its own website (given, else Companies House match + name guess) -> London +
     1 hour postcode -> Store.add + firm_portals tag (or just the tag for a firm we already have)."""
     from .directories import GUESS, first_postcode, in_our_areas, page_text
@@ -250,7 +254,7 @@ def resolve_agent(ctx, store, name: str, website: str | None, *, source: str, ke
     site = homepage(website)
     known = db.one("SELECT id FROM firms WHERE domain=?", (norm_domain(site),))
     if known:                                   # already ours: tag only (the checker / gate decide the rest)
-        tag(db, known["id"], PORTAL, tag_url, how)
+        tag(db, known["id"], portal, tag_url, how)
         return {"status": "tagged", "name": name, "website": site, "firm_id": known["id"], "why": None}
     home = ctx.fetcher.get(site)
     postcode = first_postcode(page_text(home.text)) if home.ok else None
@@ -259,11 +263,12 @@ def resolve_agent(ctx, store, name: str, website: str | None, *, source: str, ke
     if not area:
         return {"status": "skipped", "name": name, "website": site,
                 "why": f"outside London + 1 hour ({postcode})" if area is False else "no postcode to check the area"}
-    fid = store.add(name=name, website=site, source=source, keyword=keyword, segment="core", firm_type=FIRM_TYPE,
-                    postcode=postcode, company_no=company.get("company_no"), hints={"portal": PORTAL})
+    fid = store.add(name=name, website=site, source=source, keyword=keyword, segment="core",
+                    firm_type=FIRM_TYPE.replace("Fixflo", portal.capitalize()), postcode=postcode,
+                    company_no=company.get("company_no"), hints={"portal": portal})
     if not fid:
         return {"status": "skipped", "why": "not added (suppressed or duplicate name)", "name": name, "website": site}
-    tag(db, fid, PORTAL, tag_url, how)
+    tag(db, fid, portal, tag_url, how)
     return {"status": "added", "name": name, "website": site, "firm_id": fid, "why": None}
 
 
@@ -283,20 +288,23 @@ def run(ctx, max_n: int = PER_RUN) -> dict:
     found = search_portals(ctx, store)
     out["search"] = len(found)
     out["new"] += sum(remember(db, s, "search", t) for s, t in found)
-    from . import portal_sources as PS                         # Ray 16 Dec 01:11: many more Fixflo users
+    from . import portal_sources as PS  # Ray 16 Dec 01:11: many more Fixflo users
+    from .cc_files import (
+        step as cc_files_step,  # ENH2: Common Crawl's published index files (off until checked)
+    )
     for key, step in (("commoncrawl", PS.cc_subdomains_step), ("cache", PS.cache_backscan),
-                      ("warc", PS.cc_confirm_sites), ("repairpage", PS.repair_pages_step), ("jobs", PS.jobs_step),
-                      ("requeue", PS.requeue_tagged)):
+                      ("warc", PS.cc_confirm_sites), ("ccfiles", cc_files_step), ("repairpage", PS.repair_pages_step),
+                      ("jobs", PS.jobs_step), ("requeue", PS.requeue_tagged)):
         try:
             out[key] = step(ctx, store) if key == "jobs" else step(ctx)
         except Exception as e:                                   # noqa: BLE001 - one source never stops the rest
             out[key] = {"error": type(e).__name__}
             db.log_event("source_error", source=f"portal_users:{key}", data={"error": type(e).__name__,
                                                                              "msg": str(e)[:200]})
-    out["new"] += (out.get("commoncrawl") or {}).get("new", 0)
-    rows = db.all("SELECT * FROM portal_subs WHERE portal=? AND (status='new' OR (status='retry' AND tries < ? AND "
-                  "looked_at <= datetime('now','-1 day'))) ORDER BY status='retry', first_seen, sub LIMIT ?",
-                  (PORTAL, RETRY_MAX, int(max_n)))
+    out["new"] += (out.get("commoncrawl") or {}).get("new", 0) + (out.get("ccfiles") or {}).get("new", 0)
+    rows = db.all("SELECT * FROM portal_subs WHERE portal IN ('fixflo','dwellant') AND (status='new' OR "
+                  "(status='retry' AND tries < ? AND looked_at <= datetime('now','-1 day'))) "
+                  "ORDER BY status='retry', first_seen, sub LIMIT ?", (RETRY_MAX, int(max_n)))
     for row in rows:
         if ctx.paused or store.halt:
             break
@@ -308,8 +316,8 @@ def run(ctx, max_n: int = PER_RUN) -> dict:
         out[res["status"]] = out.get(res["status"], 0) + 1
         db.execute("UPDATE portal_subs SET status=?, why=?, name=COALESCE(?, name), website=COALESCE(?, website), "
                    "firm_id=COALESCE(?, firm_id), looked_at=datetime('now'), tries=tries+1 WHERE portal=? AND sub=?",
-                   (res["status"], res.get("why"), res.get("name"), res.get("website"), res.get("firm_id"), PORTAL,
-                    row["sub"]))
+                   (res["status"], res.get("why"), res.get("name"), res.get("website"), res.get("firm_id"),
+                    row["portal"], row["sub"]))
     db.log_event("portal_users", source="finder", data=out)
     return out
 
