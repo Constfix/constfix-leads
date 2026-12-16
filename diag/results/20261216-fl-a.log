@@ -1,0 +1,47 @@
+== diag 20261216-fl-a at 2026-12-16T01:55:17Z (server time UTC) ==
+
+$ sql: SELECT COUNT(DISTINCT e.firm_id) n FROM events e WHERE e.type='form_skipped' AND json_extract(e.data,'$.reason') LIKE '%no general enquiry form%' AND e.ts >= datetime('now','-3 days')
+n
+29
+(1 row(s))
+
+$ sql: SELECT x.type, COUNT(DISTINCT x.firm_id) firms FROM events x WHERE x.firm_id IN (SELECT e.firm_id FROM events e WHERE e.type='form_skipped' AND json_extract(e.data,'$.reason') LIKE '%no general enquiry form%' AND e.ts >= datetime('now','-3 days')) AND (x.data LIKE '%unknown_js%' OR x.data LIKE '%js_vendors%') GROUP BY x.type
+type	firms
+(0 row(s))
+
+$ sql: SELECT x.firm_id, f.domain, x.type, substr(x.data, instr(x.data,'js_vendors'), 80) v FROM events x JOIN firms f ON f.id=x.firm_id WHERE x.firm_id IN (SELECT e.firm_id FROM events e WHERE e.type='form_skipped' AND json_extract(e.data,'$.reason') LIKE '%no general enquiry form%' AND e.ts >= datetime('now','-3 days')) AND x.data LIKE '%js_vendors%' ORDER BY x.id DESC LIMIT 40
+firm_id	domain	type	v
+(0 row(s))
+
+$ sql: SELECT f.domain, substr(json_extract(f.form_notes,'$.pages'),1,200) pages FROM firms f WHERE f.id IN (SELECT e.firm_id FROM events e WHERE e.type='form_skipped' AND json_extract(e.data,'$.reason') LIKE '%no general enquiry form%' AND e.ts >= datetime('now','-3 days')) LIMIT 40
+domain	pages
+dmlpropertyservices.com	["https://dmlpropertyservices.com/contact"]
+portugalholidaylettings.com	["https://portugalholidaylettings.com/contact-us.html"]
+coultons.co.uk	["https://www.coultons.co.uk/contactus"]
+aventralettings.com	["https://aventralettings.com/"]
+kolarealestate.co.uk	["https://kolarealestate.co.uk/","https://kolarealestate.co.uk/contact-us-3/"]
+parkestates.co.uk	["https://www.parkestates.co.uk/","https://www.parkestates.co.uk/Contact-Us"]
+ecargfinancialsolutions.co.uk	None
+mapleestate.co.uk	["https://www.mapleestate.co.uk/","https://www.mapleestate.co.uk/Contact-Us/4/Maple%20Estate%20Agents"]
+laurentresidential.co.uk	["https://laurentresidential.co.uk/","https://laurentresidential.co.uk/contact/"]
+hostair.co.uk	["https://www.hostair.co.uk/contact"]
+pwssurveyors.co.uk	["https://pwssurveyors.co.uk/"]
+unit3dpropertypartners.com	["https://unit3dpropertypartners.com/for-landlords","https://unit3dpropertypartners.com/contact"]
+dijazsafetyservices.com	["https://dijazsafetyservices.com/contact/"]
+arberysurveyors.co.uk	["https://arberysurveyors.co.uk/contact/"]
+d2dassociates.co.uk	["https://d2dassociates.co.uk/","https://d2dassociates.co.uk/contact/"]
+arrowclaims.co.uk	["https://arrowclaims.co.uk/","https://arrowclaims.co.uk/contact-us/"]
+keypathlettings.com	["https://keypathlettings.com/contact"]
+ovalrealestate.com	["https://www.ovalrealestate.com/","https://www.ovalrealestate.com/get-in-touch"]
+easyarthomes.com	["https://easyarthomes.com/contact/"]
+mayhewestates.co.uk	["https://mayhewestates.co.uk/contact-us/"]
+timehomesrealestate.com	["https://timehomesrealestate.com/"]
+stayful.co.uk	["https://www.stayful.co.uk/","https://www.stayful.co.uk/contact-us","https://www.stayful.co.uk/airbnb-guaranteed-rent","https://www.stayful.co.uk/direct-booking-form"]
+lbshomes.co.uk	["https://lbshomes.co.uk/"]
+dacsurveys.co.uk	["https://dacsurveys.co.uk/contact/","https://dacsurveys.co.uk/contact"]
+eastcoteheritagepalace.co.uk	["https://eastcoteheritagepalace.co.uk/"]
+tara-homes.co.uk	["https://tara-homes.co.uk/"]
+goldwynknight.co.uk	["https://goldwynknight.co.uk/","https://goldwynknight.co.uk/contact-us/"]
+solemove.co.uk	["https://solemove.co.uk/contact.html","https://solemove.co.uk/contact.html?enquiry=valuation","https://solemove.co.uk/contact.html?enquiry=appraisal"]
+black-velvet.co.uk	["https://www.black-velvet.co.uk/contact"]
+(29 row(s))

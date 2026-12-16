@@ -1,0 +1,183 @@
+== diag 20261216-enh1-i at 2026-12-16T01:55:16Z (server time UTC) ==
+
+$ leadbot finder.source_score --report --days 7
+Sources, last 7 days (firms): found -> checked -> leads -> sent -> accepted -> auto-reply -> person replied -> positive | weight
+ALL: 3496 -> 3496 -> 1302 -> 384 -> 298 -> 21 -> 4 -> 2  (weights start at 5 person replies)
+source:ch_bulk: 1093 -> 1093 -> 486 -> 249 -> 192 (77%) -> 13 -> 2 (1%) -> 1 | -
+sic:68320: 594 -> 594 -> 284 -> 140 -> 107 (76%) -> 9 -> 1 (1%) -> 1 | -
+source:companies_house: 603 -> 603 -> 189 -> 92 -> 74 (80%) -> 7 -> 0 (0%) -> 0 | -
+sic:68310: 77 -> 77 -> 42 -> 25 -> 18 (72%) -> 0 -> 0 (0%) -> 0 | -
+sic:74909: 102 -> 102 -> 47 -> 23 -> 21 (91%) -> 2 -> 0 (0%) -> 0 | -
+source:brave: 347 -> 347 -> 62 -> 18 -> 14 (78%) -> 1 -> 1 (7%) -> 1 | -
+sic:68209: 71 -> 71 -> 30 -> 17 -> 14 (82%) -> 0 -> 1 (7%) -> 0 | -
+source:directories: 320 -> 320 -> 86 -> 16 -> 11 (69%) -> 0 -> 1 (9%) -> 0 | -
+sic:68201: 101 -> 101 -> 26 -> 16 -> 11 (69%) -> 0 -> 0 (0%) -> 0 | -
+source:forms_used: 1081 -> 1081 -> 470 -> 7 -> 6 (86%) -> 0 -> 0 (0%) -> 0 | -
+dir:tpi: 72 -> 72 -> 16 -> 6 -> 3 (50%) -> 0 -> 1 (33%) -> 0 | -
+sic:71122: 11 -> 11 -> 7 -> 6 -> 6 (100%) -> 1 -> 0 (0%) -> 0 | -
+dir:tpo: 116 -> 116 -> 53 -> 5 -> 4 (80%) -> 0 -> 0 (0%) -> 0 | -
+sic:98000: 37 -> 37 -> 15 -> 5 -> 1 (20%) -> 0 -> 0 (0%) -> 0 | -
+sic:70229: 20 -> 20 -> 7 -> 5 -> 5 (100%) -> 0 -> 0 (0%) -> 0 | -
+dir:lca: 100 -> 100 -> 11 -> 4 -> 3 (75%) -> 0 -> 0 (0%) -> 0 | -
+sic:74902: 23 -> 23 -> 10 -> 4 -> 4 (100%) -> 1 -> 0 (0%) -> 0 | -
+sic:71129: 17 -> 17 -> 7 -> 3 -> 2 (67%) -> 0 -> 0 (0%) -> 0 | -
+sic:71200: 14 -> 14 -> 3 -> 2 -> 2 (100%) -> 0 -> 0 (0%) -> 0 | -
+sic:66210: 5 -> 5 -> 3 -> 2 -> 1 (50%) -> 0 -> 0 (0%) -> 0 | -
+dir:fia: 19 -> 19 -> 5 -> 1 -> 1 (100%) -> 0 -> 0 (0%) -> 0 | -
+source:ico: 16 -> 16 -> 6 -> 1 -> 1 (100%) -> 0 -> 0 (0%) -> 0 | -
+source:member_list: 7 -> 7 -> 1 -> 1 -> 0 (0%) -> 0 -> 0 (-) -> 0 | -
+sic:66290: 3 -> 3 -> 1 -> 1 -> 0 (0%) -> 0 -> 0 (-) -> 0 | -
+source:osm: 19 -> 19 -> 2 -> 0 -> 0 (-) -> 0 -> 0 (-) -> 0 | -
+
+$ sql: SELECT COALESCE(source,'-') src, COUNT(*) found, SUM(status NOT IN ('found','checking')) checked, SUM(status IN ('verified','contacted','replied','approved')) verified, SUM(status IN ('verified','contacted','replied','approved') AND channel='form') form_leads, SUM(status='rejected') rejected FROM firms WHERE created_at >= datetime('now','-7 days') GROUP BY src ORDER BY checked DESC LIMIT 60
+src	found	checked	verified	form_leads	rejected
+ch_bulk	1093	1093	603	236	490
+forms_used	1081	1081	508	162	572
+companies_house	603	603	236	87	367
+brave	347	347	67	27	280
+directory:tpo	116	116	61	11	55
+directory:lca	100	100	11	4	89
+directory:tpi	72	72	18	4	53
+osm	19	19	2	0	17
+directory:fia	19	19	6	1	13
+ico	16	16	8	2	8
+directory:rics	9	9	1	0	8
+award	8	8	0	0	8
+member_list:arco	7	7	1	1	6
+directory:ipla	4	4	1	0	3
+network:fortem	1	1	0	0	1
+network:fixflo_marketplace	1	1	0	0	1
+(16 row(s))
+
+$ sql: SELECT CASE WHEN source='ch_bulk' THEN 'sic:'||substr(keyword,6,5) ELSE source END grp, COUNT(*) found, SUM(status NOT IN ('found','checking')) checked, SUM(status IN ('verified','contacted','replied','approved')) verified FROM firms WHERE created_at >= datetime('now','-7 days') AND source='ch_bulk' GROUP BY grp ORDER BY checked DESC LIMIT 40
+grp	found	checked	verified
+sic:68320	594	594	347
+sic:74909	102	102	60
+sic:68201	101	101	32
+sic:68310	77	77	50
+sic:68209	71	71	40
+sic:98000	37	37	17
+sic:74902	23	23	14
+sic:70229	20	20	11
+sic:71129	17	17	9
+sic:71200	14	14	4
+sic:71122	11	11	8
+sic:66220	8	8	5
+sic:55900	8	8	0
+sic:66210	5	5	4
+sic:66290	3	3	1
+sic:74901	2	2	1
+(16 row(s))
+
+$ sql: SELECT COALESCE(f.source,'-') src, COUNT(DISTINCT m.firm_id) sent_firms, COUNT(DISTINCT CASE WHEN m.track_state='accepted' OR m.proof_level IN ('server','email','page') THEN m.firm_id END) accepted FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='sent' AND m.created_at >= datetime('now','-7 days') GROUP BY src ORDER BY sent_firms DESC LIMIT 40
+src	sent_firms	accepted
+ch_bulk	227	192
+companies_house	87	74
+brave	17	14
+forms_used	7	6
+directory:tpo	5	4
+directory:lca	4	3
+directory:tpi	3	3
+member_list:arco	1	0
+ico	1	1
+directory:fia	1	1
+(10 row(s))
+
+$ sql: SELECT COALESCE(source,'-') src, substr(reject_reason,1,45) rr, COUNT(*) n FROM firms WHERE created_at >= datetime('now','-7 days') AND status='rejected' AND source IN ('directory:lca','brave','osm','directory:tpo','directory:fia','award','ico','member_list:arco') GROUP BY src, rr ORDER BY src, n DESC LIMIT 80
+src	rr	n
+award	no target segment fit (site doesn't show a ta	7
+award	site isn't in English (its pages are in anoth	1
+brave	not confirmed corporate (PECR)	64
+brave	site unreachable or blocks bots (blocked)	50
+brave	area unknown	32
+brave	segment 'sellers' is switched off	26
+brave	outside area (London and the towns within abo	19
+brave	no target segment fit (site doesn't show a ta	18
+brave	fire-protection installer: does the same work	8
+brave	site unreachable or blocks bots (ConnectError	7
+brave	site unreachable or blocks bots (ConnectTimeo	6
+brave	no usable form without CAPTCHA, no email (for	6
+brave	repair contractor that competes with us	5
+brave	fire-alarm / sprinkler / security installer: 	4
+brave	council / large housing association: supplier	4
+brave	sole trader / ordinary partnership (PECR)	3
+brave	first-aid / safety training provider (doesn't	3
+brave	site unreachable or blocks bots (HTTP 503)	2
+brave	not a firm type that hires contractors (prope	2
+brave	not a firm type that hires contractors (mortg	2
+brave	looks inactive: files dormant accounts at Com	2
+brave	looks inactive: confirmation statement overdu	2
+brave	site unreachable or blocks bots (HTTP 522)	1
+brave	site unreachable or blocks bots (HTTP 502)	1
+brave	site unreachable or blocks bots (HTTP 404)	1
+brave	segment check failed (AI error), retry later	1
+brave	registered name matches suppressed 'mayfords'	1
+brave	registered name matches suppressed 'foxtons'	1
+brave	not a firm type that hires contractors (sales	1
+brave	not a firm type that hires contractors (inven	1
+brave	no usable form without CAPTCHA, no email (onl	1
+brave	group-owned ('part of the SCUTUM Group')	1
+brave	group-owned ('part of the LS Fire Group')	1
+brave	group-owned ('part of Trinity Property Group'	1
+brave	group-owned ('member of the Lawfront Group')	1
+brave	checker error (ValueError), retry later	1
+brave	big chain ('377 branches')	1
+directory:fia	site unreachable or blocks bots (ConnectError	3
+directory:fia	site unreachable or blocks bots (blocked)	2
+directory:fia	not confirmed corporate (PECR)	2
+directory:fia	site unreachable or blocks bots (robots.txt d	1
+directory:fia	outside area (London and the towns within abo	1
+directory:fia	group-owned ('part of the Moyne Roberts Group	1
+directory:fia	group-owned ('part of the Marlowe Group')	1
+directory:fia	fire-protection installer: does the same work	1
+directory:fia	council / large housing association: supplier	1
+directory:lca	outside area (London and the towns within abo	30
+directory:lca	segment check failed (AI error), retry later	16
+directory:lca	site unreachable or blocks bots (blocked)	14
+directory:lca	no target segment fit (site doesn't show a ta	8
+directory:lca	repair contractor that competes with us	5
+directory:lca	big chain ('19 offices')	3
+directory:lca	not confirmed corporate (PECR)	2
+directory:lca	no usable form without CAPTCHA, no email (for	2
+directory:lca	looks inactive: the website is an unfinished 	1
+directory:lca	group-owned ('part of the Frankham Group')	1
+directory:lca	group-owned ('part of Phenna Group')	1
+directory:lca	group-owned ('part of Mitie Group plc')	1
+directory:lca	group-owned ('part of Helix International Gro	1
+directory:lca	group-owned ('part of Commercial Kitchen Grou	1
+directory:lca	group-owned ('part of Celnor Group')	1
+directory:lca	group-owned ('member of the Celnor Group')	1
+directory:lca	first-aid / safety training provider (doesn't	1
+directory:tpo	site unreachable or blocks bots (blocked)	21
+directory:tpo	site unreachable or blocks bots (ConnectError	6
+directory:tpo	no usable form without CAPTCHA, no email	5
+directory:tpo	not confirmed corporate (PECR)	4
+directory:tpo	sole trader / ordinary partnership (PECR)	2
+directory:tpo	site unreachable or blocks bots (robots.txt d	2
+directory:tpo	parked or for-sale website	2
+directory:tpo	no usable form without CAPTCHA, no email (for	2
+directory:tpo	looks inactive: confirmation statement overdu	2
+directory:tpo	site unreachable or blocks bots (HTTP 404)	1
+directory:tpo	site unreachable or blocks bots (ConnectTimeo	1
+directory:tpo	phone number on do-not-contact / already-mess	1
+directory:tpo	not a firm type that hires contractors (sales	1
+directory:tpo	not a firm type that hires contractors (inven	1
+directory:tpo	looks inactive: the website is an unfinished 	1
+directory:tpo	council / large housing association: supplier	1
+directory:tpo	big chain ('20 branches')	1
+(80 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MAX(ts) last FROM events WHERE type IN ('discovery_run','source_error') AND ts >= datetime('now','-1 days') GROUP BY type
+type	n	last
+discovery_run	99	2026-12-16 01:54:31
+source_error	65	2026-12-16 01:54:31
+(2 row(s))
+
+$ sql: SELECT substr(data,1,300) d FROM events WHERE type='discovery_run' ORDER BY id DESC LIMIT 5
+d
+{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "osm": 0, "companies_house": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 2, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 13, "in_check": 26, "backlog_limit": 6480, "form_rate": 0.159, "deficit": 737, 
+{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "osm": 0, "companies_house": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 2, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 15, "in_check": 60, "backlog_limit": 6480, "form_rate": 0.162, "deficit": 735, 
+{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "osm": 0, "companies_house": 0, "brave": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 2, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 17, "in_check": 88, "backlog_limit": 6480, "form_rate": 0.163, "def
+{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "osm": 0, "companies_house": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 2, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 23, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.16, "deficit": 727, "w
+{"new": 0, "by_source": {"ch_bulk": 0, "directories": 0, "osm": 0, "companies_house": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 2, "directory_pages": 0, "osm_queries": 0}, "plan": {"target": 750, "form_ready": 28, "in_check": 0, "backlog_limit": 6480, "form_rate": 0.16, "deficit": 722, "w
+(5 row(s))
