@@ -1,0 +1,100 @@
+== diag 20261216-blkb-c at 2026-12-16T13:39:22Z (server time UTC) ==
+
+$ sql: SELECT strftime('%Y-%m-%d %H', ts) AS h, SUM(data LIKE '%max_tokens=250%') AS err250, SUM(data LIKE '%max_tokens=1024%') AS err1024, COUNT(*) AS errors FROM events WHERE type='segment_llm_error' AND ts >= datetime('now','-30 hours') GROUP BY 1 ORDER BY 1
+h	err250	err1024	errors
+2026-12-15 23	121	0	121
+2026-12-16 00	3	0	3
+2026-12-16 01	35	0	35
+2026-12-16 02	4	0	4
+2026-12-16 03	30	0	30
+2026-12-16 04	3	0	3
+2026-12-16 05	8	0	8
+2026-12-16 06	28	0	28
+2026-12-16 07	3	0	3
+2026-12-16 08	4	0	4
+2026-12-16 09	3	0	3
+2026-12-16 10	2	0	2
+2026-12-16 11	2	0	2
+(13 row(s))
+
+$ sql: SELECT strftime('%Y-%m-%d %H', ts) AS h, SUM(json_extract(data,'$.ok')=1) AS ok, SUM(json_extract(data,'$.ok')=0) AS not_ok, COUNT(*) AS n, substr(MAX(json_extract(data,'$.first')),1,100) AS sample FROM events WHERE type='segment_llm_retry' GROUP BY 1 ORDER BY 1
+h	ok	not_ok	n	sample
+2026-12-16 11	5	0	5	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')
+2026-12-16 12	6	0	6	no JSON in answer (stop=max_tokens, 57 chars, max_tokens=250, head='{"segment": "none", "firm_type":
+2026-12-16 13	1	0	1	no JSON in answer (stop=max_tokens, 0 chars, max_tokens=250, head='')
+(3 row(s))
+
+$ sql: SELECT strftime('%Y-%m-%d %H', ts) AS h, COUNT(*) AS calls, ROUND(AVG(units)) AS units, ROUND(AVG((cost_usd*1000000 - units)/4.0)) AS out_tok_if_1_5, ROUND(AVG(cost_usd)*1000000) AS micro_usd, MIN(units), MAX(units) FROM spend WHERE provider='llm' AND note='checker:segment' AND ts >= datetime('now','-30 hours') GROUP BY 1 ORDER BY 1
+h	calls	units	out_tok_if_1_5	micro_usd	MIN(units)	MAX(units)
+2026-12-15 11	10	1665.0	116.0	2130.0	623	2201
+2026-12-15 12	25	1815.0	139.0	2371.0	590	2762
+2026-12-15 13	22	1701.0	141.0	2265.0	582	2158
+2026-12-15 14	139	1568.0	129.0	2085.0	554	2616
+2026-12-15 15	82	1726.0	130.0	2247.0	599	4198
+2026-12-15 16	88	1781.0	133.0	2315.0	621	2456
+2026-12-15 17	111	1750.0	133.0	2281.0	592	3353
+2026-12-15 18	59	1834.0	127.0	2344.0	632	3111
+2026-12-15 19	38	1654.0	126.0	2159.0	717	2383
+2026-12-15 20	87	1800.0	126.0	2302.0	615	2879
+2026-12-15 21	178	1764.0	128.0	2277.0	600	2781
+2026-12-15 22	116	1631.0	133.0	2161.0	556	4219
+2026-12-15 23	532	1761.0	166.0	2423.0	568	3365
+2026-12-16 00	42	1653.0	154.0	2269.0	588	2655
+2026-12-16 01	44	1348.0	237.0	2295.0	781	1521
+2026-12-16 02	5	1295.0	240.0	2254.0	956	1521
+2026-12-16 03	35	1482.0	247.0	2468.0	872	1642
+2026-12-16 04	4	1269.0	250.0	2269.0	956	1512
+2026-12-16 05	9	1354.0	249.0	2350.0	865	1642
+2026-12-16 06	31	1446.0	241.0	2410.0	774	1631
+2026-12-16 07	5	1330.0	223.0	2220.0	1011	1524
+2026-12-16 08	6	1154.0	221.0	2037.0	811	1450
+2026-12-16 09	3	1433.0	250.0	2433.0	1361	1524
+2026-12-16 10	4	1262.0	186.0	2004.0	731	1472
+2026-12-16 11	16	1480.0	331.0	2805.0	776	2247
+2026-12-16 12	14	1530.0	266.0	2595.0	874	1827
+2026-12-16 13	5	1387.0	309.0	2625.0	810	1856
+(27 row(s))
+
+$ sql: SELECT ROUND((cost_usd*1000000 - units)/4.0) AS out_tok, COUNT(*) AS n FROM spend WHERE provider='llm' AND note='checker:segment' AND ts >= datetime('now','-30 hours') GROUP BY 1 ORDER BY 2 DESC LIMIT 15
+out_tok	n
+150.0	480
+250.0	277
+111.0	26
+100.0	17
+98.0	16
+92.0	16
+114.0	15
+105.0	15
+115.0	14
+113.0	14
+108.0	14
+104.0	14
+102.0	14
+125.0	13
+110.0	13
+(15 row(s))
+
+$ sql: SELECT note, COUNT(*) AS n, ROUND(AVG((cost_usd*1000000 - units)/4.0)) AS out_tok, ROUND(AVG(units)) AS units FROM spend WHERE provider='llm' AND ts >= datetime('now','-30 hours') GROUP BY note
+note	n	out_tok	units
+checker:fact	1591	200.0	2241.0
+checker:segment	1710	155.0	1697.0
+reply_classify	11	182.0	587.0
+smooth_fact	241	69.0	203.0
+(4 row(s))
+
+$ sql: SELECT strftime('%Y-%m-%d %H', ts) AS h, substr(json_extract(data,'$.error'),1,100) AS err, COUNT(*) AS n FROM events WHERE type IN ('fact_llm_error','llm_error','reply_classify_error') AND ts >= datetime('now','-30 hours') GROUP BY 1,2 ORDER BY 1 DESC LIMIT 10
+h	err	n
+2026-12-15 22	LLMError	29
+2026-12-15 21	LLMError	164
+2026-12-15 20	LLMError	111
+2026-12-15 19	LLMError	102
+2026-12-15 18	LLMError	176
+2026-12-15 17	LLMError	123
+2026-12-15 16	LLMError	185
+2026-12-15 15	LLMError	120
+2026-12-15 14	LLMError	293
+2026-12-15 13	LLMError	231
+(10 row(s))
+
+$ logs leadbot --since 6h --tail 400 --grep prefill|anthropic 400|thinking
+

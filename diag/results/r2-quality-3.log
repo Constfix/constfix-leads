@@ -1,0 +1,320 @@
+== diag r2-quality-3 at 2026-12-16T13:39:22Z (server time UTC) ==
+
+$ sql: SELECT substr(COALESCE(m.blocked_reason,'?'),1,70) why, COUNT(DISTINCT m.firm_id) FROM messages m WHERE m.channel='form' AND m.status='failed' AND m.sent_at IS NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 25
+why	COUNT(DISTINCT m.firm_id)
+no confirmation and the form is unchanged	39
+their site's firewall turned the form away (HTTP 403) – we never try t	19
+error or validation message: 'Verification Please confirm you're human	12
+CAPTCHA refused: 'Verification Please confirm you're human.'	9
+the site's server refused it (Contact Form 7, HTTP 403)	7
+no confirmation and the form is unchanged (nothing was sent to their s	7
+error or validation message: 'Please select an interest'	7
+the site's server refused it (HTTP 403)	6
+the site's own email is broken – they never got it (Contact Form 7: ma	6
+error or validation message	6
+their site had an error again (HTTP 500): their form looks broken – th	5
+the site's app didn't receive our details (CAPTCHA refused: 'Verificat	5
+nothing was sent: their page showed a thank-you (success message seen)	5
+their website's email is broken, so the message never reached them – p	4
+the site said a field was wrong (Contact Form 7: validation_failed)	4
+not sent: their form only opens an email program on the visitor's comp	4
+their website's email is broken, so the message never reached them – t	3
+their site had an error (HTTP 500), so we can't tell whether it arrive	3
+nothing was sent: their page went to another page, but no request left	3
+their page had gone stale (HTTP 404: rest_no_route) – one more try on 	2
+their form said 'An error occurred when submitting the form, please tr	2
+their form refused it again on a freshly loaded page ('An error occurr	2
+the site's server refused it (HTTP 500)	2
+the site's server refused it (Contact Form 7, HTTP 404)	2
+the site said no: 'Something went wrong.'	2
+(25 row(s))
+
+$ sql: SELECT substr(f.form_pred_why,1,90) w, COUNT(*) n, SUM(EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND m.status='sent' AND COALESCE(m.blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(m.proof_level,'') NOT IN ('unconfirmed','failed'))) acc FROM firms f WHERE EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND m.status IN ('sent','failed')) GROUP BY 1 ORDER BY 2 DESC LIMIT 25
+w	n	acc
+tool:custom: 139/270 accepted	186	150
+posts:own: 249/479 accepted	116	100
+overall rate	61	36
+tool:custom: 83/150 accepted	41	2
+tool:Contact Form 7: 30/74 accepted	28	25
+posts:own: 160/276 accepted	28	2
+builder:static_php: 11/27 accepted	20	14
+tool:Wix: 0/18 accepted	19	0
+None	19	3
+posts:js: 13/34 accepted	17	13
+tool:Wix: 0/28 accepted	13	0
+posts:third-party: 6/13 accepted	10	8
+builder:godaddy: 7/15 accepted	9	4
+posts:js: 8/18 accepted	7	0
+builder:static_php: 6/15 accepted	3	0
+builder:wix: 1/28 accepted	1	1
+(16 row(s))
+
+$ sql: SELECT date(m.sent_at) d, m.variant, COUNT(*) clicked, SUM(m.status='sent' AND COALESCE(m.blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(m.proof_level,'') NOT IN ('unconfirmed','failed')) acc, SUM(EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=m.firm_id AND r.category='autoack')) ack FROM messages m WHERE m.channel='form' AND m.status IN ('sent','failed') AND m.sent_at IS NOT NULL AND COALESCE(m.variant,'') NOT IN ('assist','by_hand') GROUP BY 1,2 ORDER BY 1,2
+d	variant	clicked	acc	ack
+2026-12-15	form-approved-1	26	24	2
+2026-12-15	form-approved-1-nf	10	9	0
+2026-12-15	form-approved-2	25	20	2
+2026-12-15	form-approved-2-nf	15	14	0
+2026-12-15	form-approved-3	28	23	0
+2026-12-15	form-approved-3-nf	12	11	1
+2026-12-15	form-approved-4	8	7	0
+2026-12-15	form-approved-4-nf	9	8	0
+2026-12-15	form-approved-5	6	6	1
+2026-12-15	form-approved-5-nf	9	7	0
+2026-12-15	form-approved-6	7	6	0
+2026-12-15	form-approved-6-nf	12	9	1
+2026-12-15	form-pro-1	20	18	2
+2026-12-15	form-pro-2	16	14	1
+2026-12-15	form-pro-3	20	17	0
+2026-12-15	form-referral-1	4	4	0
+2026-12-15	form-referral-1-nf	6	6	1
+2026-12-15	form-referral-2	5	5	0
+2026-12-15	form-referral-2-nf	6	6	0
+2026-12-15	form-referral-3	5	5	1
+2026-12-15	form-referral-3-nf	4	3	1
+2026-12-15	form-reinstate-1	1	1	1
+2026-12-15	form-reinstate-1-nf	1	1	0
+2026-12-15	form-reinstate-3	1	1	0
+2026-12-16	form-pro-1	54	46	8
+2026-12-16	form-pro-2	50	44	3
+2026-12-16	form-pro-3	49	43	4
+(27 row(s))
+
+$ sql: SELECT substr(data,1,80) d, COUNT(*) FROM events WHERE type='send_gate' AND ts > datetime('now','-2 days') GROUP BY 1 ORDER BY 2 DESC LIMIT 25
+d	COUNT(*)
+{"ok": true, "reason": "ok", "channel": "form", "kind": "first"}	928
+{"ok": true, "reason": "ok", "channel": "email", "kind": "first"}	61
+{"ok": true, "reason": "ok", "channel": "form", "kind": "first", "assist": true}	18
+{"ok": false, "reason": "contacted on 2026-12-09 by form (14-day form rotation)"	13
+{"ok": false, "reason": "no fact quote (no quote, no send)", "channel": "form", 	5
+{"ok": false, "reason": "contacted on 2026-12-10 by form (14-day form rotation)"	3
+{"ok": true, "reason": "ok", "channel": "registration", "kind": "registration"}	2
+{"ok": false, "reason": "they replied before: Ray's conversation", "channel": "r	1
+{"ok": false, "reason": "sales@ emailed rushbrook.co in the last 30 days", "chan	1
+{"ok": false, "reason": "held for Ray: FTSE-100 landlord", "channel": "email", "	1
+{"ok": false, "reason": "gsp.uk.com found in sales@ Gmail (1 sent, 0 received)",	1
+{"ok": false, "reason": "form has a CAPTCHA (yes)", "channel": "form", "kind": "	1
+{"ok": false, "reason": "firm status is rejected", "channel": "form", "kind": "f	1
+{"ok": false, "reason": "collinsonhall.co.uk found in sales@ Gmail (1 sent, 0 re	1
+{"ok": false, "reason": "channel form but the checker chose none", "channel": "f	1
+{"ok": false, "reason": "barrain.co.uk found in sales@ Gmail (0 sent, 1 received	1
+(16 row(s))
+
+$ sql: SELECT substr(data,1,80) d, COUNT(*) FROM events WHERE type='form_skipped' AND ts > datetime('now','-2 days') GROUP BY 1 ORDER BY 2 DESC LIMIT 25
+d	COUNT(*)
+{"reason": "captcha form (we only use forms without a CAPTCHA)", "captcha": true	52
+{"reason": "no general enquiry form found"}	38
+{"reason": "stopped while pacing (paused or window closed)"}	13
+{"reason": "time limit hit (site hung) (will retry another day)"}	12
+{"reason": "multi-step form: never reached a message box"}	12
+{"reason": "required fields we can't fill honestly: I hereby agree that this dat	10
+{"reason": "this form only opens an email program; nothing goes to their server"	8
+{"reason": "time limit hit (site hung) (second time)"}	7
+{"reason": "gave up: form failed twice (no confirmation and the form is unchange	7
+{"reason": "message blocked by the phrase checker"}	6
+{"reason": "required fields we can't fill honestly: Message *"}	4
+{"reason": "gave up: form failed twice (error or validation message: 'Please sel	4
+{"reason": "send_gate: no fact quote (no quote, no send)"}	3
+{"reason": "resident_repair_form"}	3
+{"reason": "TimeoutError: Locator.fill: Timeout 15000ms exceeded.\nCall log:\n  	3
+{"reason": "TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.\nCall log:	3
+{"reason": "they replied before, or never had a form from us: no cold form"}	2
+{"reason": "required fields we can't fill honestly: YES, I AM OKAY WITH THIS"}	2
+{"reason": "required fields we can't fill honestly: HOW CAN WE HELP?"}	2
+{"reason": "no box for our message on this form"}	2
+{"reason": "gave up: form failed twice (the Send button stayed greyed out \u2013	2
+{"reason": "TimeoutError: Locator.select_option: Timeout 8000ms exceeded.\nCall 	2
+{"reason": "Error: Locator.evaluate: TypeError: object is not iterable (cannot r	2
+{"reason": "Error: Locator.check: Element is outside of the viewport\nCall log:\	2
+{"reason": "the site's own hidden check field stayed empty (csrf_token) (will re	1
+(25 row(s))
+
+$ sql: SELECT f.segment, CASE WHEN f.form_pred IS NULL THEN 'none' ELSE printf('%.1f', f.form_pred) END fp, COUNT(*), ROUND(AVG(f.score),3), SUM(EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=f.id)) had_msg FROM firms f WHERE f.status='verified' AND f.channel='form' GROUP BY 1,2 ORDER BY 3 DESC
+segment	fp	COUNT(*)	ROUND(AVG(f.score),3)	had_msg
+core	0.5	113	0.729	22
+finders	0.5	25	0.451	5
+core	0.4	22	0.593	4
+core	0.1	17	0.01	2
+event_driven	0.5	9	0.291	0
+core	0.6	5	0.657	3
+finders	0.4	5	0.342	2
+finders	0.1	4	0.004	1
+operators	0.5	4	0.148	2
+finders	0.6	3	0.513	1
+event_driven	0.4	2	0.203	0
+operators	0.4	2	0.129	0
+event_driven	0.1	1	0.004	0
+operators	0.1	1	0.002	0
+(14 row(s))
+
+$ sql: SELECT f.firm_type, COUNT(DISTINCT m.firm_id) acc_firms, SUM(EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=m.firm_id AND r.category='autoack')) ack FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='sent' AND COALESCE(m.blocked_reason,'') NOT LIKE 'sent_unconfirmed%' GROUP BY 1 HAVING COUNT(DISTINCT m.firm_id)>=5 ORDER BY 2 DESC
+firm_type	acc_firms	ack
+letting agent that manages property	119	9
+property management firm	95	6
+property / block management (SIC 68320)	26	1
+building surveyor	23	3
+serviced accommodation operator	21	0
+housing association	14	1
+block manager	12	2
+fire risk assessor	11	1
+damp and leak detection firm	5	0
+EICR testing firm	5	0
+(10 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.firm_type, f.source, f.potential, f.potential_why FROM firms f WHERE EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=f.id AND r.category NOT IN ('bounce','ooo','newsletter'))
+id	name	domain	firm_type	source	potential	potential_why
+990	Griffin Group (block management arm)	griffingroup.co.uk	block manager	forms_used	0.65	uses Fixflo for repairs
+1015	Knights Lettings	knights-lettings.co.uk	letting agent that manages property	forms_used	0.62	uses Fixflo for repairs
+1392	Courtney Green Block & Estate Management	courtneygreen.co.uk	letting agent that manages property	directory:tpi	None	None
+1425	NOOR FIRE ENGINEERING LTD	noorfire.co.uk	fire risk assessor	ch_bulk	0.575	its form sent an automatic reply
+1440	Glide Property Management	glidepm.co.uk	property management firm	directory:tpi	0.895	uses Fixflo for repairs · manages ~200 blocks/developments
+1485	HIKMAH STAYS LTD	hikmahstays.co.uk	property management firm	companies_house	0.575	its form sent an automatic reply
+1486	MATTHEW ESTATES LIMITED	matthewestates.co.uk	block manager	ch_bulk	0.575	its form sent an automatic reply
+1588	VELLUM ESTATES LTD	vellumestates.co.uk	property management firm	ch_bulk	0.575	its form sent an automatic reply
+1618	FOUR KEY ASSET AND BLOCK MANAGEMENT LTD	fourkey.co.uk	block manager	ch_bulk	0.525	
+1641	STAYZEN PROPERTY MANAGEMENT LTD	stayzenpm.co.uk	property management firm	ch_bulk	None	None
+1709	H&T EXPERTS LIMITED	htexperts.uk	housing association	ch_bulk	0.575	its form sent an automatic reply
+1714	CHARM LIVING (OPCO) LIMITED	charmliving.co.uk	property management firm	ch_bulk	0.895	uses Fixflo for repairs · manages ~3 blocks/developments
+1756	MOSTYN MANAGEMENT LIMITED	mostynmanagement.co.uk	property management firm	companies_house	0.575	its form sent an automatic reply
+1789	PAYINLESS PROPERTY MANAGEMENT LIMITED	payinlesspm.co.uk	property management firm	ch_bulk	0.495	
+2034	HOUSE OF HAVRE LIMITED	houseofhavre.com	property management firm	ch_bulk	0.575	its form sent an automatic reply
+2092	ECCORD LIMITED	eccord.com	letting agent that manages property	companies_house	0.746	manages ~400 homes/units · its form sent an automatic reply
+2096	OLIVER JAMES SURVEYORS LTD	oliverjamessurveyors.com	building surveyor	ch_bulk	0.575	its form sent an automatic reply
+2126	MARSHALL LAURENCE SURVEYORS LTD	marshalllaurencesurveyors.com	building surveyor	ch_bulk	0.575	its form sent an automatic reply
+2173	ROBTEE SERVICES LIMITED	robteeservices.co.uk	letting agent that manages property	ch_bulk	0.575	its form sent an automatic reply
+2290	LONGBOW PROPERTY LIMITED	longbowproperty.london	letting agent that manages property	companies_house	0.525	
+2508	VINCENT'S YARD LTD	vincentsyard.co.uk	letting agent that manages property	ch_bulk	0.575	its form sent an automatic reply
+2534	PANEK&PUGLESI LIMITED	panekpuglesi.co.uk	letting agent that manages property	companies_house	0.575	its form sent an automatic reply
+2565	DEFOE LETTINGS LIMITED	defoelettings.com	letting agent that manages property	ch_bulk	None	None
+2740	THE ROYAL PARKS LIMITED	royalparks.org.uk	restoration firm	ch_bulk	0.575	its form sent an automatic reply
+2771	ARONCORP LIMITED	aroncorp.co.uk	property / block management (SIC 68320)	ch_bulk	0.6	active: filed at Companies House (Jun 2026) · its form sent an automatic reply
+2792	CITY CARERS LTD	citycarers.com	care home	ch_bulk	0.525	
+2823	LIMA SURVEYS LTD	limasurveys.co.uk	building surveyor	ch_bulk	0.545	its form sent an automatic reply
+2938	SILWOODS LIMITED	silwoods.co.uk	letting agent that manages property	companies_house	0.545	its form sent an automatic reply
+2987	LATHAM SMITH LTD	lathamsmith.co.uk	letting agent that manages property	ch_bulk	0.495	
+3053	G PEERS PROPERTY LTD	gpeersproperty.com	probate solicitor	companies_house	0.775	manages ~750 homes/units · its form sent an automatic reply
+3111	KPG ESTATE AGENTS LTD	kpgestateagents.co.uk	letting agent that manages property	companies_house	0.62	active: filed at Companies House (Jun 2026) · its form sent an automatic reply
+3254	Damp & Mould Solutions UK	dampmouldsolutions.co.uk	damp and mould surveyor	brave	0.57	active: new company (formed Sep 2025)
+3535	FENIXOS LTD	fenixos.co.uk	letting agent that manages property	companies_house	0.57	active: new company (formed Sep 2026)
+3540	GEM-F PROPERTY SERVICES LTD	gemfproperty.co.uk	property management firm	companies_house	0.57	active: new company (formed Oct 2026)
+3545	SMART HOME PROPERTY SERVICES LTD	smarthomepropertyservices.com	managing agent	companies_house	0.51	active: new company (formed May 2026)
+3549	MAK GUD LIMITED	makgudltd.co.uk	property management firm	companies_house	0.632	repair reporting / approved contractors on its site · active: new company (formed Jul 2026)
+3561	LETTING PARTNERS LTD.	lettingpartners.co.uk	letting agent that manages property	companies_house	0.57	active: new company (formed Sep 2026)
+3562	GLORIANNA ESTATES LTD	gloriannaestates.co.uk	property management firm	companies_house	0.57	active: new company (formed May 2026)
+3704	RIVERMARK PROPERTY LTD	rivermarkproperty.com	letting agent that manages property	companies_house	0.57	active: new company (formed Mar 2026)
+3758	BERON HOMES UK LTD	beronhomes.co.uk	short-stay serviced accommodation operator	companies_house	0.54	active: new company (formed Sep 2026)
+(40 row(s))
+
+$ sql: SELECT LOWER(firm_type) ft, COUNT(*) n, SUM(status IN ('verified','contacted','replied')) good, SUM(channel='form' AND status IN ('verified','contacted','replied')) form, SUM(channel='email' AND status IN ('verified','contacted','replied')) email, SUM(channel='none' AND status IN ('verified','contacted','replied')) none FROM firms GROUP BY 1 HAVING COUNT(*)>=15 ORDER BY 2 DESC LIMIT 40
+ft	n	good	form	email	none
+letting agent that manages property	699	657	216	355	85
+property / block management (sic 68320)	681	106	28	62	16
+None	565	0	0	0	0
+property management firm	377	358	144	166	48
+building surveyor	111	108	43	51	14
+agent (tpo member)	86	0	0	0	0
+legionella / water hygiene risk assessor (lca member)	85	0	0	0	0
+housing association (sic 68201)	83	0	0	0	0
+block manager	68	66	23	35	8
+property management (sic 68320)	58	0	0	0	0
+letting agent (safeagent member)	58	0	0	0	0
+serviced accommodation operator	57	54	24	14	16
+fire risk assessor	53	50	21	26	3
+block / estate manager (tpi member)	53	0	0	0	0
+housing association	45	38	21	13	4
+fire / h&s / surveying consultancy (sic 74909)	40	0	0	0	0
+letting operator (sic 68209)	31	0	0	0	0
+letting agent with management (sic 68310)	30	0	0	0	0
+facilities management (sic 81100)	28	0	0	0	0
+bathroom supplier	26	0	0	0	0
+supported / social housing provider	24	22	6	10	6
+residential property management	23	0	0	0	0
+property / estate firm (ico register)	23	0	0	0	0
+managing agent (c/o on an rmc's registered office)	22	0	0	0	0
+managing agent	22	12	5	7	0
+fire door inspection	20	0	0	0	0
+estate / letting agent (openstreetmap)	18	0	0	0	0
+insurance broker	17	14	5	7	2
+legionella risk assessment	16	0	0	0	0
+leasehold management company	16	0	0	0	0
+restoration firm	15	15	6	6	3
+(31 row(s))
+
+$ sql: SELECT CASE WHEN potential>=0.7 THEN 'strong' WHEN potential>=0.5 THEN 'good' WHEN potential IS NULL THEN 'none' ELSE 'weak' END p, status, channel, COUNT(*) FROM firms WHERE status IN ('verified','contacted','replied') GROUP BY 1,2,3 ORDER BY 1,4 DESC
+p	status	channel	COUNT(*)
+good	verified	email	655
+good	contacted	form	342
+good	verified	none	193
+good	verified	form	172
+good	contacted	email	42
+good	contacted	none	11
+good	replied	form	2
+good	replied	email	1
+good	verified	assist	1
+none	replied	form	2
+strong	verified	email	28
+strong	contacted	form	12
+strong	contacted	email	11
+strong	verified	form	6
+strong	verified	none	4
+weak	verified	email	98
+weak	contacted	form	44
+weak	verified	form	35
+weak	verified	none	26
+weak	contacted	email	2
+(20 row(s))
+
+$ sql: SELECT key, substr(value,1,250) FROM kv WHERE key IN ('form_success_rates','found_priority_yields')
+key	substr(value,1,250)
+form_success_rates	{"at": "2026-12-16T02:40:13.890221+00:00", "days": 30, "overall": {"n": 598, "ok": 301, "rate": 0.503}, "groups": {"tool:custom": {"n": 270, "ok": 139, "rate": 0.515}, "builder:static": {"n": 257, "ok": 136, "rate": 0.529}, "posts:own": {"n": 479, "o
+found_priority_yields	{"at": "2026-12-16T13:27:30.548839+00:00", "y": {"all": [3920, 626], "source:award": [8, 0], "source:brave": [347, 26], "source:ch_bulk": [1137, 261], "sic:55900": [8, 1], "sic:66210": [5, 2], "sic:66220": [8, 0], "sic:66290": [3, 1], "sic:68201": [1
+(2 row(s))
+
+$ leadbot forms.prefilter --report
+Form success predictor (accepted ÷ tried, last 30 days)
+Overall: 301/598 accepted (50%) · learned 2026-12-16T02:40
+  posts:own: 249/479 = 52%
+  tool:custom: 139/270 = 52%
+  builder:static: 136/257 = 53%
+  builder:wordpress: 108/194 = 56%
+  tool:Contact Form 7: 30/74 = 40%
+  tool:WordPress (other plugin): 42/66 = 64%
+  posts:js: 13/34 = 38%
+  tool:Elementor: 22/30 = 73%
+  builder:wix: 1/28 = 4% ⬇ demoted (end of queue)
+  tool:Wix: 0/28 = 0% ⬇ demoted (end of queue)
+  builder:static_php: 11/27 = 41%
+  tool:Gravity Forms: 14/23 = 61%
+  hc:cleantalk: 11/17 = 65%
+  builder:godaddy: 7/15 = 47%
+  posts:third-party: 6/13 = 46%
+  tool:WPForms: 8/12 = 67%
+  tool:Fluent Forms: 7/11 = 64%
+  hc:recaptcha_v3: 6/8 = 75% (too few tries yet)
+  tool:Formspree: 8/8 = 100% (too few tries yet)
+  form:tenant-only: 5/7 = 71% (too few tries yet)
+  tool:HubSpot: 4/6 = 67% (too few tries yet)
+  tool:Jotform: 2/5 = 40% (too few tries yet)
+  tool:Ninja Forms: 4/4 = 100% (too few tries yet)
+  builder:webflow: 3/3 = 100% (too few tries yet)
+  builder:drupal: 2/2 = 100% (too few tries yet)
+  hc:recaptcha_invisible: 1/2 = 50% (too few tries yet)
+  tool:Formidable: 0/2 = 0% (too few tries yet)
+  builder:joomla: 0/1 = 0% (too few tries yet)
+  posts:mailto: 0/1 = 0% (too few tries yet)
+  tool:Formstack: 1/1 = 100% (too few tries yet)
+Firms filtered before sending: 49 (broken 12, human_check 27, mailto 1, notfound 9)
+Forms queue, what decides each firm's place: tool:custom: 139/270 accepted (227); posts:own: 249/479 accepted (160); overall rate (80); tool:Contact Form 7: 30/74 accepted (36); builder:static_php: 11/27 accepted (26); posts:js: 13/34 accepted (25)
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 13:39 (UK)
+Today: 133/1000 forms · firms tried 335 · real sends per firm tried 0.4
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 981.8/h (6 workers) · actual 9/h (last 3 h) · 10.34 h of window left
+Checker: 1 waiting (limit 6480) · 104 checked/h · +15 form-ready/h · form-ready rate 16.0%
+Finder last 3 h: directories 150, companies_house 61, ico 21, rsh 1
+Accepted by the sites today: 133 of 133 real sends · accept rate 100% (today)
+Forecast: 195/1000 (capacity 10152, from supply 62), ~195 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days)
+In force: discovery boost level 2 until 14:12 · bulk widened yes
+Last run 13:32: short of firms - did: finder sped up, more bulk-file groups, 1 timed-out firms re-checked
