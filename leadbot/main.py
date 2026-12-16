@@ -217,6 +217,11 @@ def job_recheck(ctx):
         requeue_sic_only(ctx)
     except Exception as e:                  # noqa: BLE001 - never stops the other re-checks
         log.warning("sic-only re-check: %s", e)
+    try:                                    # REVIEW1 S1-r: one-off, cached pages only (no web request), until done
+        from .checker.recheck import no_sales_from_cache
+        no_sales_from_cache(ctx)
+    except Exception as e:                  # noqa: BLE001
+        log.warning("no-sales cache sweep: %s", e)
     try:                                    # BLOCKB R3 round 4: 'no sales approaches' / blocks-bots sites -> 'none'
         from .checker.recheck import sweep_no_contact
         sweep_no_contact(ctx)
