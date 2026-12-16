@@ -1,0 +1,21 @@
+== diag 20261216-bug1-ar1 at 2026-12-16T08:15:57Z (server time UTC) ==
+
+$ sql: SELECT substr(ts,1,10) d, json_extract(data,'$.reason') r, COUNT(*) n FROM events WHERE type='rejected' AND (json_extract(data,'$.reason') LIKE 'area unknown%' OR json_extract(data,'$.reason') LIKE 'outside area%') AND ts >= '2026-12-14' GROUP BY d, r ORDER BY d
+d	r	n
+2026-12-15	area unknown	63
+2026-12-15	outside area (London and the towns within about an hour of it)	75
+2026-12-16	area unknown	49
+2026-12-16	outside area (London and the towns within about an hour of it)	36
+(4 row(s))
+
+$ sql: SELECT e.firm_id, substr(e.ts,6,11) ts, f.name, f.domain, f.source, f.postcode reg_pc, substr(json_extract(e.data,'$.reason'),1,12) r, json_extract(e.data,'$.postcodes') pcs, json_extract(e.data,'$.postcodes_more') more, json_extract(e.data,'$.area_how') how, substr(json_extract(e.data,'$.area_more'),1,140) amore, json_extract(e.data,'$.phones') phones, json_extract(e.data,'$.segment') seg FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND (json_extract(e.data,'$.reason') LIKE 'area unknown%' OR json_extract(e.data,'$.reason') LIKE 'outside area%') AND e.ts >= '2026-12-16 02:28' ORDER BY e.id DESC LIMIT 80
+firm_id	ts	name	domain	source	reg_pc	r	pcs	more	how	amore	phones	seg
+3678	12-16 08:06	Magna Housing Limited	magna.org.uk	rsh	None	outside area	["DT1 2PJ"]	None	None	None	["441218276625","448000121700","448003586025"]	core
+3679	12-16 08:06	Westward Housing Group Limited	westwardhousing.org.uk	rsh	None	outside area	["TQ12 4PH","EX39 3HN"]	None	None	None	["441237428094","441626355137","443001001010","447515197006","447990536536"]	core
+3674	12-16 08:04	Granville Community Homes Limited	granvillecommunityhomes.co.uk	rsh	None	outside area	["L1 5JW"]	None	None	None	[]	core
+3676	12-16 08:04	Shepton Mallet United Charities	smuc.org.uk	rsh	None	area unknown	[]	None	None	None	[]	core
+3675	12-16 08:04	Colonel Slater Homes	colonelslaterhomes.co.uk	rsh	None	area unknown	[]	None	None	None	[]	None
+3612	12-16 07:03	GREYHOLD LIMITED	greyhold.co.uk	companies_house	SK10 4DU	outside area	["SK10 4DU"]	None	None	None	["447503279762","44800111999"]	core
+1410	12-16 02:31	MARY O'SULLIVAN	maryosullivan.com	ch_bulk	None	area unknown	[]	None	None	None	[]	core
+3289	12-16 02:30	Woodstead	woodstead.uk	brave	None	outside area	[]	["NG1 1HS"]	None	None	["441157954564","441159455447"]	core
+(8 row(s))

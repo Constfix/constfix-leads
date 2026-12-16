@@ -1,0 +1,65 @@
+== diag 20261216-app1-e at 2026-12-16T08:15:57Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.domain, f.status fstatus, f.channel, m.id mid, m.status, substr(COALESCE(m.sent_at, m.created_at),1,16) t, m.proof_level, substr(m.blocked_reason,1,170) reason FROM firms f JOIN messages m ON m.firm_id=f.id AND m.channel='form' WHERE (f.domain LIKE '%wfs.uk%' OR f.domain LIKE '%fernbuilding%' OR f.domain LIKE '%noorfire%' OR f.domain LIKE '%burstone%' OR f.domain LIKE '%keystagecic%' OR f.domain LIKE '%perfectstay%' OR f.domain LIKE '%warrenputney%') ORDER BY f.domain, m.id DESC LIMIT 40
+id	domain	fstatus	channel	mid	status	t	proof_level	reason
+2745	burstone.com	verified	none	537	failed	2026-12-16 00:31	failed	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))
+2745	burstone.com	verified	none	450	failed	2026-12-15 23:40	failed	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))
+1798	fernbuildingsurveyors.com	verified	none	670	failed	2026-12-16 01:53	failed	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:
+1798	fernbuildingsurveyors.com	verified	none	377	failed	2026-12-15 22:25	failed	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:
+3018	keystagecic.co.uk	verified	form	562	failed	2026-12-16 00:46	failed	browser validation stopped the form: General ('Please check this box if you want to proceed.'), Praise ('Please check this box if you want to proceed.'), Suggestion ('Ple
+1425	noorfire.co.uk	contacted	form	608	sent	2026-12-16 01:14	email	None
+1425	noorfire.co.uk	contacted	form	363	failed	2026-12-15 22:19	failed	no confirmation and the form is unchanged; left empty: Leave this field empty
+3086	perfectstaymanagement.com	verified	none	668	failed	2026-12-16 01:51	failed	no confirmation and the form is unchanged
+3086	perfectstaymanagement.com	verified	none	436	failed	2026-12-15 23:31	failed	no confirmation and the form is unchanged
+3383	warrenputney.co.uk	verified	form	551	blocked	2026-12-16 00:38	None	not sent: TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("form[data-lbf=\"0\"]")
+
+1326	wfs.uk.com	verified	none	604	failed	2026-12-16 01:12	failed	browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.')
+1326	wfs.uk.com	verified	none	430	failed	2026-12-15 23:29	failed	browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.')
+(12 row(s))
+
+$ sql: SELECT e.ts, f.domain, e.type, substr(e.data,1,200) d FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type IN ('form_skipped','form_error','form_field_blockers','form_given_up') AND (f.domain LIKE '%wfs.uk%' OR f.domain LIKE '%fernbuilding%' OR f.domain LIKE '%noorfire%' OR f.domain LIKE '%burstone%' OR f.domain LIKE '%keystagecic%' OR f.domain LIKE '%perfectstay%' OR f.domain LIKE '%warrenputney%') ORDER BY e.id DESC LIMIT 30
+ts	domain	type	d
+2026-12-16 01:53:33	fernbuildingsurveyors.com	form_given_up	{"reason": "gave up: form failed twice (browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:)"}
+2026-12-16 01:53:33	fernbuildingsurveyors.com	form_skipped	{"reason": "gave up: form failed twice (browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:)"}
+2026-12-16 01:52:25	perfectstaymanagement.com	form_given_up	{"reason": "gave up: form failed twice (no confirmation and the form is unchanged)"}
+2026-12-16 01:52:25	perfectstaymanagement.com	form_skipped	{"reason": "gave up: form failed twice (no confirmation and the form is unchanged)"}
+2026-12-16 01:12:20	wfs.uk.com	form_given_up	{"reason": "gave up: form failed twice (browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.'))"}
+2026-12-16 01:12:20	wfs.uk.com	form_skipped	{"reason": "gave up: form failed twice (browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.'))"}
+2026-12-16 00:39:14	warrenputney.co.uk	form_skipped	{"reason": "TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator(\"form[data-lbf=\\\"0\\\"]\")\n (will retry another day)"}
+2026-12-16 00:39:14	warrenputney.co.uk	form_error	{"error": "TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator(\"form[data-lbf=\\\"0\\\"]\")\n", "after_click": false}
+2026-12-16 00:31:41	burstone.com	form_given_up	{"reason": "gave up: form failed twice (the Send button stayed greyed out \u2013 their form didn't accept our entries (region ('Please fill out this field.')))"}
+2026-12-16 00:31:41	burstone.com	form_skipped	{"reason": "gave up: form failed twice (the Send button stayed greyed out \u2013 their form didn't accept our entries (region ('Please fill out this field.')))"}
+2026-12-15 22:06:44	keystagecic.co.uk	form_skipped	{"reason": "required fields we can't fill honestly: General, I am a Landlord with a property to let, Interested in Joining Organisation, Praise, Suggestion"}
+2026-12-15 22:06:44	keystagecic.co.uk	form_field_blockers	{"fields": ["other_tickbox"]}
+(12 row(s))
+
+$ sql: SELECT substr(blocked_reason,1,90) reason, COUNT(*) n FROM messages WHERE channel='form' AND status='failed' AND created_at >= datetime('now','-12 hours') GROUP BY reason ORDER BY n DESC LIMIT 25
+reason	n
+no confirmation and the form is unchanged	32
+their site's firewall turned the form away (HTTP 403) – we never try to get round it; thei	16
+error or validation message: 'Verification Please confirm you're human.'	11
+their site's firewall turned the form away (HTTP 403) – we never try to get round it; put 	9
+error or validation message: 'Please select an interest'	8
+no confirmation and the form is unchanged (nothing was sent to their site)	6
+the site's server refused it (HTTP 403)	5
+the site's own email is broken – they never got it (Contact Form 7: mail_failed)	5
+the site's app didn't receive our details (CAPTCHA refused: 'Verification Please confirm y	5
+nothing was sent: their page showed a thank-you (success message seen) but no request left	5
+their website's email is broken, so the message never reached them – put on your 'send by 	4
+their site had an error again (HTTP 500): their form looks broken – their form is marked b	4
+the site's server refused it (Contact Form 7, HTTP 403)	4
+the site said a field was wrong (Contact Form 7: validation_failed)	4
+their site had an error (HTTP 500), so we can't tell whether it arrived – one more try in 	3
+the site said no (Elementor: 'Your submission failed because of a server error. Your submi	3
+CAPTCHA refused: 'Verification Please confirm you're human.'	3
+their website's email is broken, so the message never reached them – their form is marked 	2
+their page had gone stale (HTTP 404: rest_no_route) – one more try on a freshly loaded pag	2
+their form said 'An error occurred when submitting the form, please try again' – one more 	2
+their form refused it again on a freshly loaded page ('An error occurred when submitting t	2
+the site said no: 'There was an error sending your message. Please try again or'	2
+the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'	2
+the Send button stayed greyed out – their form didn't accept our entries (region ('Please 	2
+the Send button stayed greyed out – their form didn't accept our entries (no box flagged: 	2
+(25 row(s))
