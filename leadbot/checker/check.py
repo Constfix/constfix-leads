@@ -207,6 +207,14 @@ def _check(ctx, firm, ev: dict) -> dict:
             segment, firm_type, seg_score = "core", landlords.LABEL, max(seg_score, 2)
             ev["segment_from"] = "landlord"
             ev["landlord"] = {"why": j.why, "signals": j.signals[:6]}
+    if segment is None and (firm["segment"] or "") == "subcontract_partner":    # LEAD3 (R1 A2): a contractor the
+        from . import subcontract                     # register finder found (lane OFF: at_check is None, as before)
+        sub = subcontract.at_check(ctx, firm, site, text)
+        if sub is not None:
+            ev["subcontract"] = sub.as_ev()
+            if sub.lead:
+                segment, firm_type, seg_score = subcontract.SEGMENT, subcontract.FIRM_TYPE, max(seg_score, 2)
+                ev["segment_from"] = "subcontract judge"
     # IMP3b (16 Dec, AI cost): when the free rules can't tell, the paid AI segment call waits until the free checks
     # below (area, PECR, still alive) have passed - a firm those reject never costs an AI call.
     ev["segment_by"] = "rules" if segment else "none"          # IMP1: where the segment came from
@@ -473,7 +481,8 @@ def _segment_rules_after(ctx, firm, site, text, ev, segment, firm_type, seg_scor
     if seg_weight <= 0:
         raise Reject(f"segment '{segment}' is switched off")
     from . import blocks                      # BLOCK1: a residents' block company at Companies House is no contractor
-    if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER and not blocks.is_block_firm(firm):
+    if comp >= 3 and comp > seg_score and segment not in rules.FINDER_SELLER and not blocks.is_block_firm(firm) \
+            and segment != "subcontract_partner":          # LEAD3: already judged a firm that gives work out
         from . import subcontract           # LEAD3 (Ray 16 Dec: contractors that subcontract are a lead type) -
         sub = subcontract.at_check(ctx, firm, site, text)     # None while contact_rules.subcontract_lane is off
         if sub is not None:

@@ -12,6 +12,7 @@ import pytest
 from leadbot.checker import check_firm, gate, subcontract as S
 from leadbot.outreach_mail import writer
 from tests.test_checker import add_firm, firm, web  # noqa: F401  fixtures / helpers
+from tests.test_finder_leads import day  # noqa: F401  fixture
 
 FM_HOME = """<html><head><title>Brightwell Property Services | Property maintenance and facilities management</title>
 <meta name="description" content="Property maintenance and facilities management across London."></head><body>
@@ -208,3 +209,140 @@ def test_dry_run_report_reads_the_crawl_cache_only(ctx, web, tmp_path):
     assert len(web["calls"]) == n                              # no web request, no Companies House call
     from deploy.updater import core
     assert core.parse_request("leadbot checker.subcontract --report --days 7 --ch-max 20")
+
+
+# ---------------------------------------------------------------- A2: the Companies House slice (lane OFF)
+import io
+import zipfile
+from datetime import date
+
+from leadbot.finder import ch_bulk, guess
+from leadbot.finder import companies_house as chm
+
+
+@pytest.mark.parametrize("name", ["THINK FM SOLUTIONS LTD", "ABM FACILITY SERVICES UK LIMITED", "WORKPLACE FM LTD",
+                                  "KILTUIR BUILDING SERVICES LTD", "TJM MAINTENANCE LTD"])
+def test_contractor_names_kept_under_the_contractor_codes(name):
+    # first-page London names of SIC 81100 / 43999 (research R1, Companies House advanced search)
+    assert guess.relevance(name, "81100")[0] == 2 and guess.relevance(name, "43999")[0] == 2
+
+
+@pytest.mark.parametrize("name", ["ACME CLEANING SERVICES LTD", "SECURE GUARDING LTD", "ABC HOLDINGS LTD",
+                                  "XYZ DEVELOPMENTS LTD", "BRIGHT RECRUITMENT LTD", "JOHN SMITH LTD",
+                                  "LONDON SCAFFOLDING LTD"])
+def test_cleaners_security_vehicles_and_plain_names_skipped(name):
+    assert guess.relevance(name, "81100")[0] == 0
+
+
+def _row(no, name, sic="81100", accounts="FULL", inc="01/01/2015", pc="E8 1AA"):
+    return {"CompanyStatus": "Active", "RegAddress.PostCode": pc, "SICCode.SicText_1": f"{sic} - x",
+            "CompanyName": name, "IncorporationDate": inc, "CompanyNumber": no, "RegAddress.PostTown": "LONDON",
+            "CompanyCategory": "Private Limited Company", "Accounts.AccountCategory": accounts}
+
+
+def test_size_filter_and_codes_only_with_the_lane():
+    today = date(2026, 12, 16)
+    off, on = ch_bulk.wanted_codes(), ch_bulk.wanted_codes(subcontract=True)
+    assert "81100" not in off and on["81100"] == "subcontract_partner" and on["68320"] == off["68320"]
+    assert ch_bulk.keep(_row("1", "THINK FM SOLUTIONS LTD"), off, today) is None          # lane off: never loaded
+    rec = ch_bulk.keep(_row("1", "THINK FM SOLUTIONS LTD"), on, today)
+    assert rec["segment"] == "subcontract_partner" and rec["accounts"] == "FULL"
+    for acc in ("MICRO ENTITY", "DORMANT", "NO ACCOUNTS FILED", ""):                     # too small / unknown
+        assert ch_bulk.keep(_row("2", "WORKPLACE FM LTD", accounts=acc), on, today) is None
+    assert ch_bulk.keep(_row("3", "WORKPLACE FM LTD", inc="01/06/2025"), on, today) is None   # under 2 years
+    small = ch_bulk.keep(_row("4", "WORKPLACE FM LTD", accounts="TOTAL EXEMPTION FULL"), on, today)
+    assert small and small["score"] < rec["score"]                                       # full accounts first
+    assert ch_bulk.keep(_row("5", "ACME BLOCK MANAGEMENT LTD", sic="68320", accounts="MICRO ENTITY"), on, today)
+
+
+def _zip(tmp_path, rows):
+    header = list(rows[0].keys())
+    buf = io.StringIO()
+    buf.write(",".join(header) + "\n")
+    for r in rows:
+        buf.write(",".join(r[h] for h in header) + "\n")
+    p = tmp_path / "part.zip"
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("part.csv", buf.getvalue())
+    return p
+
+
+def test_load_and_pick_only_while_the_lane_is_on(day, tmp_path, monkeypatch):
+    ctx = day
+    rows = [_row("01000001", "THINK FM SOLUTIONS LTD"), _row("01000002", "WORKPLACE FM LTD", accounts="MICRO ENTITY"),
+            _row("01000003", "ACME BLOCK MANAGEMENT LTD", sic="68320")]
+    p = _zip(tmp_path, rows)
+    n = ch_bulk.parse_zip(p, "2026-12-01", ctx.db, codes=ch_bulk.wanted_codes(subcontract=False))
+    assert n["kept"] == 1                                                           # lane off: as before
+    n = ch_bulk.parse_zip(p, "2026-12-01", ctx.db, codes=ch_bulk.wanted_codes(subcontract=True))
+    assert n["kept"] == 2
+    r = ctx.db.one("SELECT * FROM ch_bulk WHERE company_no='01000001'")
+    assert (r["segment"], r["accounts"], r["state"]) == ("subcontract_partner", "FULL", "new")
+    # never picked while the lane is off; the bulk queue's normal rows go on
+    seen = []
+    monkeypatch.setattr(guess, "guess", lambda client, ua, name, no=None, postcode=None, **kw:
+                        seen.append(name) or guess.Guess(None, 1, 0.1, "none"))
+    from leadbot.finder import agents
+    monkeypatch.setattr(agents, "discover", lambda *a, **k: [])
+    ctx.db.kv_set("ch_bulk_job_at", "9999-12-31")
+    from leadbot.finder.store import Store
+    ch_bulk.discover(ctx, Store(ctx), 10)
+    assert "THINK FM SOLUTIONS LTD" not in seen and "ACME BLOCK MANAGEMENT LTD" in seen
+    assert ctx.db.scalar("SELECT state FROM ch_bulk WHERE company_no='01000001'") == "new"
+    monkeypatch.setattr(S, "lane_on", lambda ctx: True)
+    ctx.db.kv_set("agent_relink_at", "9999")                                        # (not this test's subject)
+    ch_bulk.discover(ctx, Store(ctx), 10)
+    assert "THINK FM SOLUTIONS LTD" in seen
+
+
+def test_switching_the_lane_on_reads_the_snapshot_once_more(day, monkeypatch):
+    ctx = day
+    ctx.db.kv_set("ch_bulk_snapshot", "2026-12-01")
+    ch_bulk.ensure_table(ctx)
+    assert ctx.db.kv_get("ch_bulk_snapshot") == "2026-12-01"                        # lane off: nothing happens
+    monkeypatch.setattr(S, "lane_on", lambda ctx: True)
+    ch_bulk.ensure_table(ctx)
+    assert ctx.db.kv_get("ch_bulk_snapshot") == ""                                  # re-read for the new codes
+    ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='ch_bulk_reload' ORDER BY id DESC LIMIT 1"))
+    assert ev["why"] == "subcontract codes"
+    ctx.db.kv_set("ch_bulk_snapshot", "2026-12-01")
+    ch_bulk.ensure_table(ctx)
+    assert ctx.db.kv_get("ch_bulk_snapshot") == "2026-12-01"                        # once
+
+
+FM_ONLY = """<html><head><title>Kiltuir Building Services | Facilities maintenance</title></head><body>
+<nav><a href="/contact-us">Contact</a></nav><h1>Facilities maintenance for commercial clients</h1>
+<p>Planned preventative maintenance and reactive maintenance contracts for local authorities, schools and commercial
+clients across London. Plumbing, electrical, roofing, carpentry and decorating. CHAS and SafeContractor accredited.
+Subcontractors wanted: join our supply chain.</p>
+<footer>Kiltuir Building Services Ltd, Company No. 07654321, 4 Mare Street, London E8 1AA.</footer></body></html>"""
+
+
+def test_register_contractor_with_no_target_words_judged_only_with_the_lane(ctx, web, monkeypatch):
+    web["sites"]["kiltuir.co.uk"] = {"/": FM_ONLY, "/contact-us": FM_CONTACT}
+    web["ch"]["07654321"] = {**CH_FM, "company_name": "KILTUIR BUILDING SERVICES LTD", "company_number": "07654321"}
+    fid = add_firm(ctx, "KILTUIR BUILDING SERVICES LTD", "kiltuir.co.uk", segment="subcontract_partner",
+                   company_no="07654321", source="ch_bulk")
+    assert check_firm(ctx, fid) == "rejected"                                      # lane off: as before
+    assert firm(ctx, fid)["reject_reason"].startswith("no target segment fit")
+    monkeypatch.setattr(S, "lane_on", lambda ctx: True)
+    fid2 = add_firm(ctx, "KILTUIR BUILDING SERVICES LTD", "www.kiltuir.co.uk", segment="subcontract_partner",
+                    company_no="07654322", source="test")
+    web["sites"]["www.kiltuir.co.uk"] = web["sites"]["kiltuir.co.uk"]
+    assert check_firm(ctx, fid2) == "verified"
+    assert firm(ctx, fid2)["segment"] == "subcontract_partner"
+
+
+def test_ch_names_measures_a_contractor_code_read_only(ctx):
+    from leadbot.finder import ch_names
+    calls = []
+
+    def get(params):
+        calls.append(params)
+        return {"items": [{"company_name": "THINK FM SOLUTIONS LTD"}, {"company_name": "ACME CLEANING LTD"}],
+                "hits": 2330}
+    text = ch_names.report(ctx.db, get, code="81100", pages=1)
+    assert calls[0]["sic_codes"] == "81100" and calls[0]["location"] == "London"
+    assert "kept 1, skipped 1" in text and "THINK FM SOLUTIONS LTD" in text
+    from deploy.updater import core
+    assert core.parse_request("leadbot finder.ch_names --code 81100 --pages 1")

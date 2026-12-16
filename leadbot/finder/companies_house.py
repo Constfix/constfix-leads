@@ -59,6 +59,14 @@ SIC = {
     "event_driven": {"66210": "loss adjuster / assessor (SIC 66210)", "66290": "claims management (SIC 66290)",
                      "66220": "insurance broker (SIC 66220)"},
 }
+# LEAD3 16 Dec (research R1 card A2): repairs / FM contractors that SUBCONTRACT - the lane is OFF (Ray's wording not
+# approved; checker/subcontract.py). These codes are NOT in SIC above: the bulk file loads them only while limits
+# contact_rules.subcontract_lane is on (ch_bulk.wanted_codes(subcontract=True)), never as API slices, with their own
+# name rule (guess.SUB_CODES) and a size filter on the bulk file's accounts category (ch_bulk.SUB_ACCOUNTS_KEPT).
+SUBCONTRACT_SIC = {"81100": "facilities management contractor (SIC 81100)",
+                   "43999": "specialist building contractor (SIC 43999)",
+                   "43390": "building completion contractor (SIC 43390)",
+                   "43290": "building installation contractor (SIC 43290)"}
 COMPANY_TYPES = {"68201": None, RMC: None}          # default 'ltd,llp,plc'; housing / RMCs: any type
 SLICED_BY_YEAR = ("68320", "68310", RMC)           # London slices for the big codes
 FIRST_YEAR = 1990

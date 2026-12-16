@@ -142,6 +142,19 @@ LOSS_WORDS = re.compile(
 LOSS_EXCLUDE = re.compile(
     r"(?i)\b(life|health insurance|pet|motor|cars?|van|taxi|fleet|travel|mortgages?|pensions?|"
     r"wealth|financial (?:advice|planning|services)|personal injury|accident|legal|solicitors?|ppi|medical|dental|marine)\b")
+# LEAD3 16 Dec (R1 card A2, lane OFF): contractors that subcontract, by name - facilities / FM / property or building
+# maintenance / services / reactive / M&E / multi-trade; never cleaning (unless FM too), security, recruitment,
+# catering, cars, IT, holdings, investments, developments, homes, scaffolding, demolition.
+SUB_CODES = {"81100", "43999", "43390", "43290"}
+SUB_WORDS = re.compile(
+    r"(?i)\b(facilit\w*|fm|property (?:services|maintenance|care|solutions)|building (?:services|maintenance)|"
+    r"maintenance(?: services| solutions| group)?|estates? services|planned maintenance|reactive|"
+    r"repairs?(?: group| services)?|contractors|construction services|m ?& ?e|technical services|asset services|"
+    r"multi-?trade)\b")
+SUB_EXCLUDE = re.compile(
+    r"(?i)\b(security|guarding|recruit\w*|staffing|catering|cars?|motors?|vehicles?|it|computers?|holdings?|"
+    r"investments?|developments?|homes|scaffold\w*|demolition|nominees?)\b")
+SUB_CLEANING = re.compile(r"(?i)\bclean(?:ing|ers?)?\b")
 OPERATOR_WORDS = re.compile(r"(?i)\b(" + REQUIRE_NAME["68209"] + r"|stays?|accommodation|rooms|rentals?)")
 PROPERTIES_NEEDS = re.compile(r"(?i)\b(letting|lettings|management|managing|estates?)\b")
 # BUG1 16 Dec (coordinator: is the name rule throwing real managers away?): under the property-management code 68320
@@ -166,6 +179,10 @@ def relevance(name: str, code: str | None = None) -> tuple[int, str]:
         return (2, "finder") if FINDER_WORDS.search(n) and not FINDER_EXCLUDE.search(n) else (0, "not a finder name")
     if code in LOSS_CODES:
         return (2, "loss/claims") if LOSS_WORDS.search(n) and not LOSS_EXCLUDE.search(n) else (0, "not a loss/claims name")
+    if code in SUB_CODES:                     # LEAD3: contractors that subcontract (lane OFF)
+        fm = bool(re.search(r"(?i)\b(facilit\w*|fm)\b", n))
+        ok = SUB_WORDS.search(n) and not SUB_EXCLUDE.search(n) and (fm or not SUB_CLEANING.search(n))
+        return (2, "maintenance / FM contractor") if ok else (0, "not a maintenance / FM contractor name")
     need = REQUIRE_NAME.get(code or "")
     named = bool(need and re.search(r"(?i)\b(?:" + need + ")", n))
     if need and not named:

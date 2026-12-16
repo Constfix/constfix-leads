@@ -47,6 +47,14 @@ STRONG_NAME = re.compile(r"(?i)\b(block management|managing agents?|lettings|est
 SCORE_VERSION = 2
 NAME_RULES_KEY = "ch_bulk_name_rules"
 NAME_RULES_VERSION = "2"    # BUG1 16 Dec: guess.MGMT_CODES names kept -> the snapshot is read once more
+SUB_SEGMENT = "subcontract_partner"     # LEAD3 (R1 card A2): contractors that subcontract - lane OFF
+SUB_RULES_KEY = "ch_bulk_sub_rules"
+SUB_RULES_VERSION = "1"     # the snapshot is read once more when contact_rules.subcontract_lane is first switched on
+# Size filter for those codes (bulk 'Accounts.AccountCategory'): a supply chain needs more than a micro company.
+SUB_ACCOUNTS_KEPT = {"FULL", "SMALL", "MEDIUM", "GROUP", "AUDIT EXEMPTION SUBSIDIARY", "FILING EXEMPTION SUBSIDIARY",
+                     "AUDITED ABRIDGED", "TOTAL EXEMPTION FULL", "UNAUDITED ABRIDGED"}
+SUB_ACCOUNTS_BIG = {"FULL", "MEDIUM", "GROUP", "AUDIT EXEMPTION SUBSIDIARY"}
+SUB_MIN_YEARS = 2
 PRIOR_ROWS = 20          # smoothing: a group's hit rate counts as the overall rate until it has some rows
 PRIOR_CHECKED = 30       # smoothing for form yield: a SIC's form-ready rate counts as the bulk rate until checked
 DEAD_ROWS = 300          # a group looked up this often ...
@@ -94,7 +102,7 @@ def ensure_table(ctx) -> None:
             "SELECT 1 FROM ch_bulk b WHERE b.sic=? AND b.state='done' AND b.care_of=ch_bulk.care_of "
             "AND (COALESCE(b.done_at,'') < COALESCE(ch_bulk.done_at,'') OR (COALESCE(b.done_at,'') = "
             "COALESCE(ch_bulk.done_at,'') AND b.company_no < ch_bulk.company_no)))", (chm.RMC, chm.RMC))
-    for col in ("prev_care_of", "care_changed_on"):
+    for col in ("prev_care_of", "care_changed_on", "accounts"):    # accounts: LEAD3 (bulk AccountCategory)
         if col not in cols:
             ctx.db.execute(f"ALTER TABLE ch_bulk ADD COLUMN {col} TEXT")
     if "prev_names" not in cols:
@@ -116,12 +124,31 @@ def ensure_table(ctx) -> None:
             ctx.db.kv_set("ch_bulk_snapshot", "")
             ctx.db.kv_set("ch_bulk_checked", "")
         ctx.db.kv_set(NAME_RULES_KEY, NAME_RULES_VERSION)
+    # LEAD3: the contractor codes are loaded only while the subcontract lane is on: the first time it is on, the
+    # current snapshot is read once more (rows already here keep their state). While off: nothing happens.
+    if _sub_lane(ctx) and ctx.db.kv_get(SUB_RULES_KEY) != SUB_RULES_VERSION and not ctx.db.kv_get(LOAD_KEY):
+        if ctx.db.kv_get("ch_bulk_snapshot"):
+            ctx.db.log_event("ch_bulk_reload", source="ch_bulk",
+                             data={"snapshot": ctx.db.kv_get("ch_bulk_snapshot"), "why": "subcontract codes"})
+            ctx.db.kv_set("ch_bulk_snapshot", "")
+            ctx.db.kv_set("ch_bulk_checked", "")
+        ctx.db.kv_set(SUB_RULES_KEY, SUB_RULES_VERSION)
 
 
-def wanted_codes() -> dict[str, str]:
-    """SIC code -> segment."""
+def _sub_lane(ctx) -> bool:
+    try:
+        from ..checker.subcontract import lane_on
+        return lane_on(ctx)
+    except Exception:                    # noqa: BLE001 - no limits (tools): off
+        return False
+
+
+def wanted_codes(subcontract: bool = False) -> dict[str, str]:
+    """SIC code -> segment. subcontract: + the contractor codes (only while contact_rules.subcontract_lane is on)."""
     out = {code: seg for seg, codes in chm.SIC.items() for code in codes}
     out[chm.RMC] = "core"
+    if subcontract:
+        out.update({code: SUB_SEGMENT for code in chm.SUBCONTRACT_SIC})
     return out
 
 
@@ -216,6 +243,13 @@ def keep(row: dict, codes: dict[str, str], today: date | None = None) -> dict | 
             return None
         scored_name = name
     inc = (row.get("IncorporationDate") or "").strip()
+    accounts = " ".join((row.get("Accounts.AccountCategory") or "").upper().split()) or None
+    if codes.get(hit) == SUB_SEGMENT:     # LEAD3: contractors that subcontract - larger than micro, 2+ years old
+        born = parse_day(inc)
+        if accounts not in SUB_ACCOUNTS_KEPT or born is None or \
+                ((today or date.today()) - born).days < 365 * SUB_MIN_YEARS:
+            return None
+        base += 1 if accounts in SUB_ACCOUNTS_BIG else 0
     score = score_of(base, scored_name, area, inc, today or date.today())
     prev = prev_names_of(row, name) if hit != chm.RMC else []
     return {"company_no": (row.get("CompanyNumber") or "").strip(), "name": name,
@@ -224,17 +258,17 @@ def keep(row: dict, codes: dict[str, str], today: date | None = None) -> dict | 
             "post_town": (row.get("RegAddress.PostTown") or "").strip(), "care_of": care,
             "category": (row.get("CompanyCategory") or "").strip(),
             "incorporated": (row.get("IncorporationDate") or "").strip(), "score": score,
-            "prev_names": json.dumps(prev) if prev else None}
+            "prev_names": json.dumps(prev) if prev else None, "accounts": accounts}
 
 
 def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float | None = None,
-              prev_snapshot: str | None = None) -> dict:
+              prev_snapshot: str | None = None, codes: dict[str, str] | None = None) -> dict:
     """Stream the CSV(s) inside one ZIP part into ch_bulk, from data row `start_row` until the part ends or the
     deadline (time.monotonic()) passes. Returns {'rows', 'kept', 'next_row', 'finished'}.
     prev_snapshot (an older snapshot is already in the table): a block company (98000) whose care-of agent changed
     keeps the old agent in prev_care_of and this snapshot in care_changed_on (a management takeover); one that is
     new to the table but older than NEW_BLOCK_DAYS came to a named agent since the last snapshot (same mark)."""
-    codes = wanted_codes()
+    codes = codes or wanted_codes()
     try:
         snap_day = datetime.strptime(snapshot, "%Y-%m-%d").date()
     except ValueError:
@@ -248,11 +282,11 @@ def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float
             db.conn.execute("BEGIN")
             db.conn.executemany(
                 "INSERT INTO ch_bulk(company_no, name, name_norm, sic, segment, postcode, area, post_town, care_of,"
-                " category, incorporated, score, snapshot, prev_names, care_changed_on)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+                " category, incorporated, score, snapshot, prev_names, care_changed_on, accounts)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
                 " ON CONFLICT(company_no) DO UPDATE SET snapshot=excluded.snapshot, postcode=excluded.postcode,"
                 " area=excluded.area, care_of=excluded.care_of, name=excluded.name, name_norm=excluded.name_norm,"
-                " prev_names=excluded.prev_names,"
+                " prev_names=excluded.prev_names, accounts=excluded.accounts,"
                 # SQLite evaluates every right-hand side against the old row, so these see the old care_of
                 " prev_care_of=CASE WHEN ? AND ch_bulk.care_of IS NOT NULL AND excluded.care_of IS NOT NULL AND"
                 "  lower(trim(ch_bulk.care_of)) != lower(trim(excluded.care_of)) THEN ch_bulk.care_of"
@@ -292,7 +326,7 @@ def parse_zip(path: Path, snapshot: str, db, start_row: int = 0, deadline: float
                         batch.append((rec["company_no"], rec["name"], rec["name_norm"], rec["sic"], rec["segment"],
                                       rec["postcode"], rec["area"], rec["post_town"], rec["care_of"], rec["category"],
                                       rec["incorporated"], rec["score"], snapshot, rec["prev_names"], gained,
-                                      diff, diff))
+                                      rec.get("accounts"), diff, diff))
                         if len(batch) >= 2000:
                             flush()
     flush()
@@ -383,7 +417,7 @@ def load_step(ctx, budget_s: float | None = None) -> dict | None:
                 break                            # try again next run
             ctx.db.kv_set("ch_bulk_file", url)
         n = parse_zip(tmp, st["snapshot"], ctx.db, start_row=st["row"], deadline=t0 + budget,
-                      prev_snapshot=st.get("prev"))
+                      prev_snapshot=st.get("prev"), codes=wanted_codes(subcontract=_sub_lane(ctx)))
         st["rows"] += n["rows"]
         st["kept"] += n["kept"]
         st["row"] = n["next_row"]
@@ -626,6 +660,8 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
         workers = max(workers, int(ctx.tunables.get("finder", "guess_workers_topup", default=24) or 24))
     segs = ctx.tunables.get("segments", default={}) or {}
     off = [k for k, v in segs.items() if float((v or {}).get("weight", 0.5)) <= 0] or ["-"]
+    if not _sub_lane(ctx):                        # LEAD3: contractors that subcontract - only while the lane is on
+        off.append(SUB_SEGMENT)
     rescore(ctx)
     factors = group_factors(ctx)
     try:                                          # supply autopilot well behind: given-up groups back, last in line
@@ -721,7 +757,7 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
                     rec = {"name": r["name"], "no": r["company_no"], "postcode": r["postcode"],
                            "town": r["post_town"], "prev": prev}
                     seg = r["segment"]
-                    ftype = chm.SIC.get(seg, {}).get(r["sic"])
+                    ftype = chm.SIC.get(seg, {}).get(r["sic"]) or chm.SUBCONTRACT_SIC.get(r["sic"])
                 pool.start((rec["name"], rec["no"], rec["postcode"], rec.get("prev") or []), (r, rec, seg, ftype))
         pool.drain(result)
     finally:
