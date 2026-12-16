@@ -613,6 +613,19 @@ def _guess(ctx, items: list[tuple], workers: int):
     return guess.guess_many(ctx, items, workers=workers, candidates_for=_org_first)
 
 
+def pending(ctx) -> bool:
+    """Switched on and the list never loaded yet, or providers still waiting for a lookup (job 'rsh' runs every 2 h
+    then, not 12)."""
+    if not enabled(ctx):
+        return False
+    if not ctx.db.kv_get("rsh_last_load"):
+        return True
+    try:
+        return bool(ctx.db.scalar("SELECT COUNT(*) FROM rsh_providers WHERE state='new'", default=0))
+    except Exception:                                    # noqa: BLE001
+        return False
+
+
 def run(ctx, max_new: int = 120) -> dict:
     """The job: refresh the list (at most every rsh_every_days, only when changed), then a bounded lookup batch."""
     out: dict = {"enabled": enabled(ctx)}
