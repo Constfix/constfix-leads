@@ -1,0 +1,54 @@
+== diag r1src7-chline-1 at 2026-12-16T15:04:52Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM app_settings WHERE key LIKE '%block%' OR key LIKE '%line%' OR key LIKE '%message_set%'
+key	value
+big_manager_blocks	15
+(1 row(s))
+
+$ sql: SELECT count(*), sum(firm_id IS NOT NULL), sum(firm_id IS NOT NULL AND blocks >= 3), sum(firm_id IS NOT NULL AND blocks >= 3 AND blocks < 20), sum(blocks >= 3) FROM ch_agents
+count(*)	sum(firm_id IS NOT NULL)	sum(firm_id IS NOT NULL AND blocks >= 3)	sum(firm_id IS NOT NULL AND blocks >= 3 AND blocks < 20)	sum(blocks >= 3)
+1347	132	62	54	293
+(1 row(s))
+
+$ sql: SELECT f.status, f.channel, count(*) FROM ch_agents a JOIN firms f ON f.id = a.firm_id WHERE a.blocks >= 3 GROUP BY 1, 2 ORDER BY 3 DESC
+status	channel	count(*)
+rejected	None	24
+verified	email	22
+contacted	email	5
+verified	form	4
+contacted	form	2
+verified	none	2
+excluded	none	1
+rejected	email	1
+rejected	form	1
+(9 row(s))
+
+$ sql: SELECT m.channel, m.kind, m.status, m.personal_line, count(*) FROM messages m JOIN ch_agents a ON a.firm_id = m.firm_id WHERE a.blocks >= 3 GROUP BY 1, 2, 3, 4
+channel	kind	status	personal_line	count(*)
+email	first	sent	0	2
+email	first	sent	1	3
+form	first	dry_run	0	2
+form	first	failed	0	3
+form	first	sent	0	2
+(5 row(s))
+
+$ sql: SELECT a.blocks, f.name, f.channel, f.status, m.variant, m.personal_line, length(m.body) FROM messages m JOIN ch_agents a ON a.firm_id = m.firm_id JOIN firms f ON f.id = m.firm_id WHERE a.blocks >= 3 AND m.channel = 'form' LIMIT 10
+blocks	name	channel	status	variant	personal_line	length(m.body)
+8	Hallmark Property Management	form	contacted	form-approved-3	0	548
+8	Hallmark Property Management	form	contacted	form-approved-1	0	607
+4	WOODWARD PROPERTY MANAGEMENT LIMITED	none	verified	form-approved-6	0	501
+4	WOODWARD PROPERTY MANAGEMENT LIMITED	none	verified	form-pro-2	0	673
+3	Fowler & Spenceley Property Management	form	contacted	form-pro-1	0	738
+10	JSG BLOCK MANAGEMENT LTD	form	rejected	form-approved-2	0	527
+10	JSG BLOCK MANAGEMENT LTD	form	rejected	form-approved-1	0	539
+(7 row(s))
+
+$ sql: SELECT count(*) FROM messages WHERE body LIKE '%Companies House lists%'
+count(*)
+2
+(1 row(s))
+
+$ sql: SELECT status, count(*), max(created_at) FROM messages WHERE personal_line = 1 GROUP BY 1
+status	count(*)	max(created_at)
+sent	2	2026-12-16 08:11:26
+(1 row(s))
