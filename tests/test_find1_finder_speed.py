@@ -40,9 +40,18 @@ def _setup(ctx, monkeypatch, items):
 
 
 def test_lookups_go_in_full_batches(ctx, monkeypatch):
+    ctx.tunables.set(["finder", "guess_workers"], 8, "test")      # FIND1's measurement was made at 8 (v14: 16)
     batches = _setup(ctx, monkeypatch, _items())
     assert CH.discover(ctx, Store(ctx), 150) == []
     assert batches == [(8, 8)]                     # one round of 8 lookups side by side (was 4 rounds of 2)
+
+
+def test_sixteen_side_by_side_from_tunables_v14(ctx, monkeypatch):
+    """SOURCE1 16 Dec: live ch_run 11:44 UTC - 351 lookups, 717 s of lookup time in a 328 s run (~2 side by side: each
+    batch of 8 waits for its slowest lookup). v14 runs 16 per batch: half the rounds for the same lookups."""
+    batches = _setup(ctx, monkeypatch, _items(every=2))           # 32 property names among 64 companies
+    assert CH.discover(ctx, Store(ctx), 150) == []
+    assert batches == [(16, 16), (16, 16)]          # was 4 rounds of (8, 8)
 
 
 def test_never_more_lookups_than_firms_still_wanted(ctx, monkeypatch):

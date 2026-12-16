@@ -180,8 +180,12 @@ DIRECTORIES = [
                                            r"|property management",
      "profile_postcode": True, "profile_company_no": True, "our_areas": True},
     # Property Redress Scheme: single-lookup form, no list. Off for good.
-    {"name": "prs", "enabled": False, "segment": "core", "firm_type": "agent (PRS member)", "areas": "boroughs+towns",
-     "start_urls": ["https://www.theprs.co.uk/members/search?location={area}"],
+    # SOURCE1 16 Dec (diag 20261216-src1-a): theprs.co.uk now sends every address (robots.txt too) to the home page of
+    # propertyredress.co.uk (Webflow), which states ~20,000 members. The member search is read by
+    # leadbot/finder/member_search.py (register 'prs', off until its probe + terms are read); this config only points
+    # tools.sitepolicy / tools.dircheck --calls at the new site's agent finder.
+    {"name": "prs", "enabled": False, "segment": "core", "firm_type": "agent (PRS member)", "areas": None,
+     "start_urls": ["https://www.propertyredress.co.uk/agent-finder"],
      "profile": r"/members?/(details|view)?/?[\w-]+", "scope": None},
     {"name": "020", "enabled": False, "segment": "core", "firm_type": "property management (020.co.uk)",
      "areas": None, "start_urls": ["https://www.020.co.uk/property-management/", "https://www.020.co.uk/block-management/"],

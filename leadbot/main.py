@@ -570,6 +570,46 @@ def _rsh_urgent(ctx) -> bool:
     return pending(ctx)
 
 
+def _safeagent_urgent(ctx) -> bool:
+    """SOURCE1: every 30 min instead of 6 h while SafeAgent is on and its sweep / lookups are not finished."""
+    from .finder.safeagent import pending
+    return pending(ctx)
+
+
+def _ico_urgent(ctx) -> bool:
+    """SOURCE1: every 2 h instead of 6 while ICO register rows still wait for a lookup."""
+    from .finder.ico import pending
+    return pending(ctx)
+
+
+def job_member_search(ctx):
+    """SOURCE1 (16 Dec): member-search registers (Property Redress Scheme, client money protection schemes) -> member
+    agents in London + ~1 h -> finder. Each register is off until a person has read its terms + the read-only probe
+    and set tunables finder.member_search.<register> (enabled + the search call)."""
+    from .finder.member_search import run
+    run(ctx)
+
+
+def _member_search_urgent(ctx) -> bool:
+    """Every 30 min instead of 6 h while a switched-on register has places left to search or members waiting for a
+    website lookup (a first sweep of ~190 places at 30 searches a run then takes hours, not days)."""
+    from .finder.member_search import pending
+    return pending(ctx)
+
+
+def job_licensing(ctx):
+    """SOURCE1 (16 Dec): council licence registers (HMO / selective) -> company licence holders / managers ->
+    Companies House (active corporate, registered in our area) -> finder. Off until a person lists a council's file
+    after reading its terms: tunables finder.licensing {enabled, files}."""
+    from .finder.licensing import run
+    run(ctx)
+
+
+def _licensing_urgent(ctx) -> bool:
+    from .finder.licensing import pending
+    return pending(ctx)
+
+
 def job_form_predict(ctx):
     """Agent 10 (Ray 16 Dec 02:11): nightly - learn real form delivery rates per tool / builder / human check, filter
     firms whose forms proved broken, and re-order the forms queue by predicted success x score."""
@@ -757,10 +797,16 @@ def jobs(ctx=None) -> list[Job]:
         Job("ctlog", job_ctlog, every=timedelta(hours=6), lane="find"),
         Job("rewatch", job_rewatch, every=timedelta(hours=2), lane="find"),
         Job("refind", job_refind, every=timedelta(minutes=30), lane="check"),     # FIND1: once per firm, 40 a day
-        Job("ico", job_ico, every=timedelta(hours=6), lane="find"),
+        Job("ico", job_ico, every=timedelta(hours=6), lane="find", urgent=_ico_urgent,
+            urgent_every=timedelta(hours=2)),                                    # SOURCE1: while rows wait
+        Job("member_search", job_member_search, every=timedelta(hours=6), lane="find", urgent=_member_search_urgent,
+            urgent_every=timedelta(minutes=30)),                                 # SOURCE1: off until switched on
+        Job("licensing", job_licensing, every=timedelta(hours=12), lane="find", urgent=_licensing_urgent,
+            urgent_every=timedelta(hours=2)),                                    # SOURCE1: off until switched on
         Job("rsh", job_rsh, every=timedelta(hours=12), lane="find", urgent=_rsh_urgent,
             urgent_every=timedelta(hours=2)),
-        Job("safeagent", job_safeagent, every=timedelta(hours=6), lane="find"),
+        Job("safeagent", job_safeagent, every=timedelta(hours=6), lane="find", urgent=_safeagent_urgent,
+            urgent_every=timedelta(minutes=30)),                                 # SOURCE1: while work is left
         Job("form_predict", job_form_predict, at="02:40"),
         Job("form_filter", job_form_filter, every=timedelta(minutes=30)),
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),

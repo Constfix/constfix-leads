@@ -306,6 +306,18 @@ MODULES: dict[str, dict] = {
     "finder.rsh": {"pos": set(), "flags": {"--report": None, "--measure": None, "--ch": _int(0, 250)}},
     # IMP6 16 Dec: SafeAgent - report, or the read-only probe (robots, the terms' lines on automated use, one search)
     "finder.safeagent": {"pos": set(), "flags": {"--report": None, "--probe": None}},
+    # SOURCE1 16 Dec: member-search registers (Property Redress Scheme, client money protection schemes) - report, or
+    # the read-only probe: robots.txt as served, the search / legal links, terms lines on automated use, the search
+    # page's forms + endpoints, one test search typed into the public search box of a headless browser (the calls it
+    # makes, robots verdict per call, members per answer); throw-away cache, nothing stored
+    "finder.member_search": {"pos": set(), "flags": {"--report": None, "--probe": None, "--no-browser": None,
+                                                     "--register": _choice("prs", "cmp", "moneyshield"),
+                                                     "--term": WORD}},
+    # SOURCE1 16 Dec: council licence registers - read-only probe: catalogue searches (data.gov.uk, London Datastore)
+    # with each dataset's publisher / licence / notes, and inside up to --files our-area CSV / XLSX files: columns,
+    # rows, company holders / managers (company names only); throw-away files, nothing stored
+    "finder.licensing": {"pos": set(), "flags": {"--probe": None, "--report": None, "--files": _int(0, 12),
+                                                 "--councils": None}},
     # IMP6 16 Dec: would the society / regulator registration-number proof confirm the housing providers still 'not
     # confirmed corporate'? Crawl cache only, read-only Companies House look-ups (at most --ch-max)
     "checker.society": {"pos": set(), "flags": {"--housing": None, "--limit": _int(1, 200), "--ch-max": _int(0, 100)}},

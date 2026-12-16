@@ -483,6 +483,19 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
     return ids, stats
 
 
+def pending(ctx) -> bool:
+    """SOURCE1 16 Dec: register rows still waiting for a lookup -> the job runs every 2 h instead of 6 (live 11:38 UTC:
+    5,149 rows left, ~740 looked at and ~12 firms added per 8-minute run). Each run keeps its own time box."""
+    if not enabled(ctx):
+        return False
+    try:
+        latest = ctx.db.scalar("SELECT MAX(last_seen) FROM ico_orgs", default=None)
+        return bool(latest and ctx.db.scalar("SELECT COUNT(*) FROM ico_orgs WHERE state='new' AND last_seen=?",
+                                             (latest,), default=0))
+    except Exception:                                    # noqa: BLE001 - no table yet: the normal 6-hourly run loads it
+        return False
+
+
 def run(ctx, max_new: int = 200) -> dict:
     """The job: refresh the register (at most daily, only when changed), then look up a bounded batch."""
     out: dict = {"enabled": enabled(ctx)}
